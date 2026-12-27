@@ -14,8 +14,10 @@ final class StartStage: UIViewController, UIGestureRecognizerDelegate {
     private var slide: UIViewPropertyAnimator?
     /// The step the finger is pulling in, and from which side: -1 the one before, 1 the next.
     private var pulling: (id: String, by: Int)?
-    /// The finger has gone there already, the workspace only follows.
+    /// The step the finger has left already, until the workspace has followed.
     private var ahead: String?
+    /// Counts these ways, so the end of an older wait doesn't end a newer one.
+    private var trips = 0
     private lazy var pan: UIPanGestureRecognizer = {
         let made = UIPanGestureRecognizer(target: self, action: #selector(pull))
         made.maximumNumberOfTouches = 1
@@ -44,12 +46,21 @@ final class StartStage: UIViewController, UIGestureRecognizerDelegate {
         defer { order = ids }
         for step in model.steps { hosts[step.id]?.overrideUserInterfaceStyle = step.isAllDesk ? .light : .unspecified }
         if let ahead {
-            guard model.at == ahead else { return }
+            // Still the step the finger came from: that was said before the workspace heard of it. Busy it won't follow, and
+            // any other step is its answer.
+            if model.at == ahead, store.startSteps[ahead]?.busy != true { return }
             self.ahead = nil
         }
         // A finger that is just pulling decides first.
         guard pulling == nil else { return }
         go(to: model.at, ids)
+        if slide == nil { store.forgetSteps(but: at) }
+    }
+
+    /// The step beside the open one, while one may go there: the workspace is at the open one too, and it isn't busy.
+    private func beside(_ by: Int) -> String? {
+        guard let at, store.start?.at == at, let step = store.startSteps[at], step.busy != true else { return nil }
+        return by < 0 ? step.back : step.next
     }
 
     private func go(to next: String, _ ids: [String]) {
@@ -86,8 +97,11 @@ final class StartStage: UIViewController, UIGestureRecognizerDelegate {
             host.view.removeFromSuperview()
             host.removeFromParent()
         }
+        store.forgetSteps(but: at)
         guard let at, let host = hosts[at] else { return }
         host.view.transform = .identity
+        // The screen may have been turned on the way.
+        host.view.frame = view.bounds
         host.view.accessibilityElementsHidden = false
         UIAccessibility.post(notification: .screenChanged, argument: host.view)
     }
@@ -129,6 +143,7 @@ final class StartStage: UIViewController, UIGestureRecognizerDelegate {
     }
 
     private func run(from old: UIView, to next: UIView, _ by: Int, part: CGFloat, time: TimeInterval, done: @escaping () -> Void) {
+        guard !UIAccessibility.isReduceMotionEnabled else { done(); return }
         let run = UIViewPropertyAnimator(duration: time, dampingRatio: 1) { [weak self] in self?.place(part, from: old, to: next, by) }
         run.addCompletion { [weak self] _ in
             self?.slide = nil
@@ -144,11 +159,11 @@ final class StartStage: UIViewController, UIGestureRecognizerDelegate {
     /// and in both directions, as in the workspace.
     func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
         guard gesture === pan else { return true }
-        guard slide == nil, ahead == nil, let step = at.flatMap({ store.startSteps[$0] }), step.busy != true else { return false }
+        guard slide == nil, ahead == nil, let step = at.flatMap({ store.startSteps[$0] }) else { return false }
         let speed = pan.velocity(in: view)
         guard abs(speed.x) > abs(speed.y) * 1.2 else { return false }
         let start = pan.location(in: view).x - pan.translation(in: view).x
-        return speed.x > 0 ? step.back != nil && (step.place != nil || start < 28) : step.next != nil && step.place != nil
+        return speed.x > 0 ? beside(-1) != nil && (step.place != nil || start < 28) : beside(1) != nil && step.place != nil
     }
 
     /// What rolls below waits until it is clear that the finger doesn't go sideways.
@@ -165,8 +180,14 @@ final class StartStage: UIViewController, UIGestureRecognizerDelegate {
         case .began, .changed: place(part, from: old, to: next, pulling.by)
         case .ended, .cancelled, .failed:
             let speed = gesture.velocity(in: view).x * (pulling.by < 0 ? 1 : -1)
-            let goes = gesture.state == .ended && (part > 0.4 && speed > -100 || speed > 500)
-            if goes { Haptics.shared.play(.soft) }
+            let wants = gesture.state == .ended && (part > 0.4 && speed > -100 || speed > 500)
+            // Meanwhile the workspace may have gone on, or be busy with this step.
+            let goes = wants && beside(pulling.by) == pulling.id
+            if goes {
+                Haptics.shared.play(.soft)
+                // Only now: who lets go again keeps the keyboard and the place in the field.
+                view.endEditing(true)
+            }
             run(from: old, to: next, pulling.by, part: goes ? 1 : 0, time: max(0.15, 0.38 * Double(goes ? 1 - part : part))) { [weak self] in
                 self?.landed(on: goes ? pulling.id : nil)
             }
@@ -175,9 +196,7 @@ final class StartStage: UIViewController, UIGestureRecognizerDelegate {
     }
 
     private func take(_ by: Int) {
-        guard let step = at.flatMap({ store.startSteps[$0] }), let id = by < 0 ? step.back : step.next,
-              let old = at.flatMap({ hosts[$0]?.view }), let next = host(id)?.view else { return }
-        view.endEditing(true)
+        guard let id = beside(by), let old = at.flatMap({ hosts[$0]?.view }), let next = host(id)?.view else { return }
         pulling = (id, by)
         stack(from: old, to: next, by)
         place(0, from: old, to: next, by)
@@ -185,20 +204,27 @@ final class StartStage: UIViewController, UIGestureRecognizerDelegate {
     }
 
     private func landed(on id: String?) {
+        let by = pulling?.by
         pulling = nil
-        if let id {
+        // It went to this very step by itself.
+        if let id, store.start?.at == id { at = id }
+        // While the step slid home the workspace may have gone on, or become busy with the one the finger came from.
+        let goes = by != nil && beside(by ?? 0) == id
+        if let id, let from = at, goes {
             at = id
-            ahead = id
-            store.act(.start, "go", id)
+            ahead = from
+            trips += 1
+            let trip = trips
+            store.act(.start, seat: from, "go", id)
             // The workspace may have stayed. Then its step comes back.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
-                guard let self, self.ahead == id else { return }
+                guard let self, self.ahead != nil, self.trips == trip else { return }
                 self.ahead = nil
                 self.follow()
             }
         }
         rest()
-        if id == nil { follow() }
+        if !goes || id == nil { follow() }
     }
 
     /// To where the workspace is, in case it went on while the finger was busy.
@@ -209,8 +235,8 @@ final class StartStage: UIViewController, UIGestureRecognizerDelegate {
 
     /// VoiceOver: two fingers drawn as a Z lead back.
     override func accessibilityPerformEscape() -> Bool {
-        guard let back = at.flatMap({ store.startSteps[$0] })?.back else { return false }
-        store.act(.start, "go", back)
+        guard slide == nil, pulling == nil, ahead == nil, let at, let back = beside(-1) else { return false }
+        store.act(.start, seat: at, "go", back)
         return true
     }
 }

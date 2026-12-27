@@ -89,6 +89,14 @@ for (const theme of ["light", "dark"] as const) {
     const db = page.getByTestId("runs-database");
     await expect(db.getByRole("tab", { name: "Board" })).toHaveAttribute("aria-selected", "true");
     for (const column of ["Queued", "Needs you", "Working", "Done", "Failed"]) await expect(db.getByText(column, { exact: true }).first()).toBeVisible();
+    for (const [label, state] of Object.entries({ Queued: "open", "Needs you": "needs", Working: "running", Done: "done", Failed: "failed" })) {
+      const head = db.locator(".dbui-board-head").filter({ has: page.getByText(label, { exact: true }) });
+      await expect(head.locator(".status-circle")).toHaveAttribute("data-state", state);
+    }
+    const board = db.getByTestId("board");
+    await expect(board.locator(".dbui-board-col")).toHaveCount(5);
+    await expect.poll(() => board.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    await expect(db.getByRole("region", { name: "Hidden groups" })).toBeVisible();
     await expect(db).toContainText("Clean up the wiki and archive outdated pages");
     await expect(db).toContainText("Wants to move a page to the Trash");
     await expect(db).toContainText("The mail account is not connected.");
@@ -108,6 +116,7 @@ for (const theme of ["light", "dark"] as const) {
     await pickView(db, "All runs");
     await expect(db.getByRole("button", { name: /^New/ })).toHaveCount(0);
     const status = db.locator(".dbui-vrow", { hasText: "Clean up the wiki" }).locator("[data-cell]").filter({ hasText: "Needs you" });
+    await expect(status.locator(".status-circle")).toHaveAttribute("data-state", "needs");
     await status.click();
     await expect(page.getByRole("listbox")).toHaveCount(0);
     await page.keyboard.press("Delete");

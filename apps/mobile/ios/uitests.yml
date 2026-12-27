@@ -15,6 +15,8 @@ targets:
         buildPhase: resources
       - path: UITests/mail.js
         buildPhase: resources
+      - path: UITests/models.js
+        buildPhase: resources
     dependencies:
       - target: Based
     settings:

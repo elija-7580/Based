@@ -297,7 +297,7 @@ export function registerCaptureIdeas(router: Router, opts: Options) {
       if (audio) for (const block of store.children("b:" + page)) if (store.blocks.get(block)?.type === "meeting") dropRepeatedTranscript(store, block);
       if (controller.signal.aborted || !permitted() || !validParent(destination) || content(page, current.data) !== text
         || store.blocks.has(pageID) || store.persistence?.tombstone(`block:${pageID}`)) {
-        return record("failed", "Source or destination changed. Check the note before retrying.");
+        return record("failed", "DIAG " + JSON.stringify({ ab: controller.signal.aborted, per: permitted(), par: validParent(destination), has: store.blocks.has(pageID), tomb: !!store.persistence?.tombstone(`block:${pageID}`), text, now: content(page, current.data), page: validParent(page), kids: store.children("b:" + page).map(k => { const b = store.blocks.get(k); return [k, b?.type, b?.trashedAt, meetingInfo(store, k)?.tracks?.map(t => t.asset.id.slice(0, 8)), store.children("b:" + k).map(c => [c, store.blocks.get(c)?.type, store.blocks.get(c)?.trashedAt, JSON.stringify(store.blocks.get(c)?.props ?? {}).slice(0, 200)])]; }), file: current.data.captureFile }));
       }
       record("filed", undefined, answer);
       filed = true;

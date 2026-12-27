@@ -67,10 +67,18 @@ import SwiftUI
                 // A little air, so a full surface is no heavier than the lines beside it.
                 context.translateBy(x: size / 12, y: size / 12)
                 context.scaleBy(x: size / 24 * 5 / 6, y: size / 24 * 5 / 6)
-                // Laid into the drawing: SwiftUI passes over a tint given to the finished image, and every logo would be black.
-                if let color = logo.color { context.setFillColor(red: CGFloat(color >> 16 & 0xFF) / 255, green: CGFloat(color >> 8 & 0xFF) / 255, blue: CGFloat(color & 0xFF) / 255, alpha: 1) }
-                context.addPath(Strokes.path(logo.path))
-                context.fillPath(using: logo.evenOdd ? .evenOdd : .winding)
+                for part in [logo] + logo.more {
+                    context.addPath(Strokes.path(part.path))
+                    if part.line {
+                        context.setLineWidth(2)
+                        context.setLineJoin(.round)
+                        context.strokePath()
+                        continue
+                    }
+                    // Laid into the drawing: SwiftUI passes over a tint given to the finished image, and every logo would be black.
+                    if let color = part.color { context.setFillColor(red: CGFloat(color >> 16 & 0xFF) / 255, green: CGFloat(color >> 8 & 0xFF) / 255, blue: CGFloat(color & 0xFF) / 255, alpha: 1) }
+                    context.fillPath(using: part.evenOdd ? .evenOdd : .winding)
+                }
             }.withRenderingMode(logo.color == nil ? .alwaysTemplate : .alwaysOriginal)
             held[key] = made
             return made

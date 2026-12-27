@@ -53,7 +53,7 @@
 .cal-layout:not([data-days="1"]) .cal-hours[data-today], .cal-date[data-today] { background-color:color-mix(in srgb,var(--selected) 42%,transparent); }
 .cal-event {
   --marker:var(--ink-2); position:absolute; overflow:hidden; min-height:1.4rem; padding:var(--space-1); cursor:pointer;
-  color:var(--ink); border-radius:var(--radius-sm); border-left:3px solid var(--marker); background:color-mix(in srgb,var(--marker) 13%,var(--bg));
+  color:var(--ink); border-radius:var(--radius-sm); background:color-mix(in srgb,var(--marker) 13%,var(--bg));
   font-size:var(--type-ui-size); line-height:1.25; overflow-wrap:anywhere;
 }
 /* Nie eine halbe Zeile: der Titel bekommt nur ganze Zeilen, und was darunter nicht mehr passt, bricht in eine zweite Spalte
@@ -143,8 +143,7 @@
 }
 .cal-summary { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-2); }
 .cal-summary button { font-size:var(--type-meta-size); }
-.cal-clash,.cal-mobile-count[data-conflict] { color:var(--danger); }
-.cal-event[data-conflict] { border-left-color:var(--danger); }
+.cal-clash,.cal-mobile-count[data-conflict] { color:var(--ink); font-weight:var(--weight-heading); }
 .cal-scroll[data-count="1"], .cal-list, .cal-month { touch-action:pan-y pinch-zoom; }
 @media (pointer:coarse), (max-width:40rem) {
   .cal-workbench { gap:var(--space-2); }
@@ -258,9 +257,10 @@
 .cal-due-task label, .cal-due-task .t-desc { overflow:hidden; overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; }
 /* Derselbe runde Abhak-Kreis wie in Agenda, Tasks und Datenbank. Überfälliges: nur Kreis und Datum rot, der Titel bleibt
    lesbar (24. 12. 2026: 31 überfällige Titel in Rot färbten die ganze Liste). */
-.cal-due-task .astryx-checkbox-indicator { width:var(--space-4); height:var(--space-4); border-radius:var(--radius-pill); }
+.cal-due-task .astryx-checkbox-indicator { width:var(--space-4); height:var(--space-4); border-radius:var(--radius-pill); border-color:var(--ring); }
 .cal-due-task[data-overdue] .astryx-checkbox-indicator { border-color:var(--danger); }
-.cal-due-task > .cal-due-date { flex:none; color:var(--danger); font-variant-numeric:tabular-nums; }
+.cal-due-task > .cal-due-date { flex:none; font-variant-numeric:tabular-nums; }
+.cal-due-task[data-overdue] > .cal-due-date { color:var(--danger); }
 .cal-due-task > button { flex:none; }
 /* Liste: Stelle der Tasten und gewählte Aufgaben wie bei den Terminen darunter. */
 .cal-due-task[data-selected] { outline:1px solid var(--ink); outline-offset:-1px; }

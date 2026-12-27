@@ -25,11 +25,20 @@ const VERB: [RegExp, string][] = [
   [/^copy.*link/i, "link"], [/^connected/i, "point.3.connected.trianglepath.dotted"], [/^(delete|remove|move to trash|empty)/i, "trash"], [/^rename|^edit|^write/i, "pencil"], [/^(duplicate|copy)\b/i, "doc.on.doc"], [/^share|^export/i, "square.and.arrow.up"],
   [/^print/i, "printer"], [/^agenda|^calendar|event/i, "calendar"], [/^customize|^filter/i, "slider.horizontal.3"], [/^settings|^preferences/i, "gearshape"], [/^archive/i, "archivebox"],
   [/^move/i, "folder"], [/^mark .*unread/i, "envelope.badge"], [/^mark/i, "checkmark.circle"], [/^new chat/i, "square.and.pencil"], [/^(new|add|create)/i, "plus"], [/^import/i, "square.and.arrow.down"], [/^refresh|^sync|^retry/i, "arrow.clockwise"],
-  [/^assign task/i, "text.badge.plus"], [/^assign/i, "person.badge.plus"], [/^open/i, "arrow.up.forward"], [/^(stop|cancel)/i, "xmark"], [/^(mute|unsubscribe)/i, "bell.slash"], [/^show|^view/i, "eye"], [/^hide/i, "eye.slash"],
+  [/^assign task/i, "plus"], [/^assign/i, "person.badge.plus"], [/^open/i, "arrow.up.forward"], [/^(stop|cancel)/i, "xmark"], [/^(mute|unsubscribe)/i, "bell.slash"], [/^show|^view/i, "eye"], [/^hide/i, "eye.slash"],
 ];
+
+/** Zeichen der Datenbanken (packages/database-ui/src/ui.tsx), dort `db-…` genannt: Ein paar heißen wie eines oben und meinen etwas anderes. */
+const DATABASE: Record<string, string> = {
+  text: "text.alignleft", hash: "number", chevronDown: "chevron.down.circle", list: "list.bullet", check: "checkmark", calendar: "calendar", person: "person", file: "paperclip", link: "link",
+  formula: "function", open: "arrow.up.right.square", search: "magnifyingglass", plus: "plus", pin: "mappin.and.ellipse", table: "tablecells", board: "rectangle.split.3x1", gallery: "square.grid.2x2",
+  chart: "chart.bar", timeline: "chart.bar.xaxis", form: "list.bullet.rectangle", dashboard: "rectangle.3.group", eye: "eye", eyeOff: "eye.slash", group: "rectangle.grid.1x2", filter: "line.3.horizontal.decrease",
+  sort: "arrow.up.arrow.down", trash: "trash", copy: "plus.square.on.square", lock: "lock", arrowUp: "arrow.up", arrowDown: "arrow.down", close: "xmark", settings: "slider.horizontal.3", more: "ellipsis",
+  warning: "exclamationmark.triangle", target: "target", arrowLeft: "arrow.left", arrowRight: "arrow.right",
+};
 
 export function systemSymbol(icon: string | undefined, label = ""): string | undefined {
   if (/^find related/i.test(label)) return "text.magnifyingglass"; // sonst zweimal dieselbe Lupe im Menü der Seite
-  const own = icon ? SYMBOL[icon as IconName] : undefined;
+  const own = icon?.startsWith("db-") ? DATABASE[icon.slice(3)] : icon ? SYMBOL[icon as IconName] : undefined;
   return own ?? VERB.find(([test]) => test.test(label))?.[1];
 }

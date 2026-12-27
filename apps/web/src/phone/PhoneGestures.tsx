@@ -190,9 +190,11 @@ export function PhoneGestures({ history, onSearch, onCreate, quickNote, enabled 
       reset();
       if (page) {
         if (e.cancelable) e.preventDefault();
+        // Der Finger kann weiter sein als seine letzte Meldung, und inzwischen kann etwas über der Seite liegen.
+        const same = !!d && p?.identifier === d.id && !e.touches.length, x = same ? p.clientX - d.x : 0, time = e.timeStamp - page.time;
         // Wie bei iOS entscheidet zuerst der Schwung, sonst die Mitte des Schirms.
-        const speed = e.timeStamp - page.time > 80 ? 0 : page.speed;
-        slide.current?.release(speed > .3 || speed > -.3 && page.x > innerWidth / 2);
+        const speed = Math.abs(x - page.x) > 10 ? (x - page.x) / Math.max(16, time) : time > 80 ? 0 : page.speed;
+        slide.current?.release(same && !blocked(false) && (speed > .3 || speed > -.3 && x > innerWidth / 2));
         return;
       }
       if (!d?.lock) return;

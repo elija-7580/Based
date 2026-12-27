@@ -1,14 +1,14 @@
 // BSD-314: echtes Terminal der Coding-Sitzung (xterm.js, MIT). Verbindet sich per WebSocket mit
 // /coding/terminal/<sitzung> auf dem Server; das Token geht als erste Nachricht, nie in der URL. Farben aus den
 // Tokens (hell/dunkel), Größe folgt dem Fenster. xterm wird erst geladen, wenn das Terminal aufgeht.
-import { Banner } from "@astryxdesign/core/Banner";
+
 import { useEffect, useRef, useState } from "react";
 import type { CodingModel } from "./model.js";
 
 function themeFromTokens(el: HTMLElement) {
   const css = getComputedStyle(el);
   const v = (name: string) => css.getPropertyValue(name).trim() || undefined;
-  return { background: v("--surface-raised") ?? v("--bg"), foreground: v("--ink"), cursor: v("--ink"), selectionBackground: v("--marker") };
+  return { background: v("--bg"), foreground: v("--ink"), cursor: v("--ink"), selectionBackground: v("--accent-soft") };
 }
 
 export function TerminalView({ model, sessionId }: { model: CodingModel; sessionId: string }) {
@@ -69,8 +69,8 @@ export function TerminalView({ model, sessionId }: { model: CodingModel; session
 
   return (
     <>
-      {error ? <Banner status="error" title="Terminal" description={error} /> : null}
-      {ended && !error ? <Banner status="info" title="Terminal ended" description="The shell exited or the session ended." /> : null}
+      {error ? <p role="alert">{error}</p> : null}
+      {ended && !error ? <p role="status">Terminal ended. The shell exited or the session ended.</p> : null}
       <div ref={host} className="coding-terminal" data-testid="coding-terminal" />
     </>
   );

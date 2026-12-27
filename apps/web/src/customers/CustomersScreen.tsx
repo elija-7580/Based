@@ -12,7 +12,7 @@ import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { LoadFailure } from "../shell/useSnapshot.js";
 import type { WorkspaceStore } from "@based/core";
-import { BasedButton, BasedEmpty, BasedPicker, BasedSwitcher, BasedField, BasedToast } from "@based/ui/astryx";
+import { BasedButton, BasedEmpty, BasedPicker, BasedSwitcher, BasedToolbar, BasedField, BasedToast } from "@based/ui/astryx";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useNow } from "../home/hooks.js";
 import { Icon } from "../icons.js";
@@ -469,7 +469,7 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
         {editing?.kind === "pipeline" ? <NewPipelineDialog client={client} onClose={() => setEditing(undefined)} onDone={(p) => { setEditing(undefined); reload(); go("pipelines", p.id); }} /> : null}
         {editing?.kind === "entry" && data ? <AddEntryDialog client={client} pipeline={editing.pipeline} data={data} onClose={() => setEditing(undefined)} onDone={(text) => { setEditing(undefined); setNotice(text); reload(); }} /> : null}
         <div className="form-behind" hidden={!!editing}>
-        <div className="cust-bar">
+        <BasedToolbar label="Contacts tools" className="based-tools based-tools-filters cust-bar">
           {/* Am Rechner führt der Pfad im Kopf zur Library. Am Telefon fehlt er neben „Back“, dort bleibt der Weg nach oben hier. */}
           {isPhone && !sideShown ? <LibraryTabs value="customers" onNavigate={to => { if (to !== "customers") onNavigate({ name: to }); }} /> : null}
           {sideShown ? null : <BasedSwitcher label="List" value={at.list} onChange={(v) => go(LISTS.find((l) => l.id === v)?.id ?? "companies")} items={[...LISTS]} testID="customers-lists" />}
@@ -482,13 +482,13 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
           ) : at.list === "sales" ? null : (
             <>
               <BasedPicker label="Show" options={[...VISIBILITY]} value={archived ? "archived" : "visible"} defaultValue="visible" onChange={(v) => setArchived(v === "archived")} testID="customers-visibility" />
-              <span className="cust-search">
+              <span className="based-tools-search cust-search">
                 <BasedField label={at.list === "people" ? "Search people" : "Search companies"} labelHidden type="search" value={query} onChange={setQuery}
                   placeholder={at.list === "people" ? "Search people" : "Search companies"} />
               </span>
             </>
           )}
-        </div>
+        </BasedToolbar>
 
         {failed && <LoadFailure label="Customers" retry={reload} />}
         {!data && failed ? null : !data ? <p className="t-desc" aria-busy="true">Loading…</p> : at.list === "pipelines" ? (

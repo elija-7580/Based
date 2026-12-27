@@ -2,7 +2,7 @@
 import { cardKeys } from "../cardKeys.js";
 import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
-import { dbops, deleteRows, isCompleted, isTaskTracker, plainText, propertyOf, setCompleted, sortByHand, valueCase, type Completion, type Database, type DateValue, type Block, type DatabaseView, type PropertySchema, type QueryResult, type WorkspaceStore } from "@based/core";
+import { dbops, deleteRows, isCompleted, isTaskTracker, plainText, propertyOf, RUN_ROW_PROPERTIES, setCompleted, sortByHand, valueCase, type Completion, type Database, type DateValue, type Block, type DatabaseView, type PropertySchema, type QueryResult, type WorkspaceStore } from "@based/core";
 import { CellView, Check } from "../cells/CellView.js";
 import { CellEditor } from "../cells/CellEditor.js";
 import { canEdit, checkable, hasAppRows, isAppProperty } from "../logic/appRows.js";
@@ -45,8 +45,9 @@ function RowIcon({ row }: { row: Block }) {
 /** Aufgabe am Telefon wie bei Things: Kästchen vorn, Fälligkeit rechts, darunter klein, was sonst noch dazugehört. */
 interface TaskRow { completion: Completion; due: PropertySchema | undefined; onToggle: ((row: Block, done: boolean) => void) | undefined }
 
-const ListRow = memo(function ListRow({ row, props, agent, icons, onMenu, groupID, drag, drop, onEdit, onTool, canDuplicate, stacked, task, picked }: {
+const ListRow = memo(function ListRow({ row, props, summary, agent, icons, onMenu, groupID, drag, drop, onEdit, onTool, canDuplicate, stacked, task, picked }: {
   picked: boolean;
+  summary: PropertySchema | undefined;
   /** Handy: Name, darunter die ersten zwei Felder mit Wert; die ganze Zeile öffnet die Seite. */
   stacked: boolean;
   task: TaskRow | undefined;
@@ -63,11 +64,17 @@ const ListRow = memo(function ListRow({ row, props, agent, icons, onMenu, groupI
   // Bei Aufgaben sagt das Kästchen, ob sie offen oder erledigt ist; der Status steht nur da, wenn er mehr sagt („In review“).
   const told = (p: PropertySchema) => task !== undefined && (p.id === task.due?.id || (p.id === task.completion.property.id && (done || status === task.completion.open)));
   const fields = stacked ? props.filter((p) => hasValue(row, p) && !told(p)).slice(0, 2) : props;
+  const titleButton = (
+    <button type="button" className="dbui-list-title" aria-description={picked ? "Selected" : undefined} onClick={() => onOpenPage?.(row.id)}>{icons && (!task || emojiOf(row)) && <RowIcon row={row} />}<CellView row={row} prop={title} /></button>
+  );
   const dueCase = task?.due ? valueCase(row.values?.[task.due.id]) : undefined;
   const due = dueCase?.[0] === "date" ? dueLabel(dueCase[1] as DateValue, task!.due) : undefined;
   return (
     <div className="dbui-list-row" data-stacked={stacked ? "" : undefined} data-picked={picked ? "" : undefined} data-task={task ? (done ? "done" : "open") : undefined}
-      onClick={stacked ? (e) => { if (!(e.target as Element).closest("button, a, input")) onOpenPage?.(row.id); } : undefined} role="listitem" data-row-id={row.id} data-group-id={groupID ?? undefined} data-drop={drop} {...drag(row.id, groupID)}
+      onClick={stacked || summary ? (e) => {
+        const target = e.target as Element;
+        if ((stacked || target.closest(".based-row-text")) && !target.closest("button, a, input")) onOpenPage?.(row.id);
+      } : undefined} role="listitem" data-row-id={row.id} data-group-id={groupID ?? undefined} data-drop={drop} {...drag(row.id, groupID)}
       onContextMenu={(e) => { e.preventDefault(); onMenu(row, e.currentTarget); }}
       // ⌘D / ⌘⌫ wie in der Tabelle (15.12.2026), solange der Fokus auf dem Namen der Zeile steht.
       onKeyDown={(e) => {
@@ -78,7 +85,14 @@ const ListRow = memo(function ListRow({ row, props, agent, icons, onMenu, groupI
       }}>
       {agent ? <span className="dbui-agent-bar" role="img" aria-label="Changed by Based" /> : <span className="dbui-agent-bar off" aria-hidden />}
       {task && <span className="dbui-list-check"><Check checked={done} label={`${done ? "Reopen" : "Complete"} ${rowTitle(row)}`} onToggle={task.onToggle && (() => task.onToggle!(row, !done))} /></span>}
-      <button type="button" className="dbui-list-title" aria-description={picked ? "Selected" : undefined} onClick={() => onOpenPage?.(row.id)}>{icons && (!task || emojiOf(row)) && <RowIcon row={row} />}<CellView row={row} prop={title} /></button>
+      {summary && hasValue(row, summary) ? (
+        <span className="based-row-text" style={{ paddingBlock: "var(--space-1)", cursor: "pointer" }}>
+          {titleButton}
+          <span className="dbui-muted" style={{ display: "flex", paddingInlineStart: icons ? "calc(var(--space-5) + var(--space-2))" : undefined, fontSize: "var(--type-description-size)" }}>
+            <CellView row={row} prop={summary} compact />
+          </span>
+        </span>
+      ) : titleButton}
       {due && <span className="dbui-list-due" data-tone={done ? undefined : due.tone} title={task!.due!.name}>{due.text}</span>}
       {fields.length > 0 && <span className="dbui-list-props">
         {fields.map((p) => onEdit && p.type !== "checkbox" && canEdit(store, db, p) ? (
@@ -181,7 +195,14 @@ function useGroups(result: QueryResult, locked: boolean, columns?: number) {
 export function ListLayout({ view, result, search }: { view: DatabaseView; result: QueryResult; search?: string }) {
   const stacked = useContext(PhoneRows);
   const { store, db, engine, locked, scope, isAgentEdit, onOpenPage } = useDB();
-  const props = useMemo(() => cardProperties(view, db), [view, db]);
+  // Zeigt ein schmales Board die Läufe als Liste, gehört die Zusammenfassung zur
+  // Entscheidung unter dem Titel. Agent und übrige Felder bleiben in ihren Spalten.
+  const compactBoard = !stacked && store.views.get(view.id)?.type === "board" && hasAppRows(store, db);
+  const { props, summary } = useMemo(() => {
+    const fields = cardProperties(view, db);
+    const summary = compactBoard ? fields.find(p => p.id === RUN_ROW_PROPERTIES.summary) : undefined;
+    return { props: summary ? fields.filter(p => p !== summary) : fields, summary };
+  }, [view, db, compactBoard]);
   const { items, toggle } = useGroups(result, locked || hasAppRows(store, db));
   const { menu, setMenu, onMenu } = useMenus();
   const addRow = useAddRow(view);
@@ -289,7 +310,7 @@ export function ListLayout({ view, result, search }: { view: DatabaseView; resul
           const id = addRow(it.groupID);
           if (stacked && id) onOpenPage?.(id);
         }}><Icon name="plus" size={14} />New</button>;
-        if (it.kind === "row") return <ListRow row={it.row} props={props} agent={isAgentEdit(it.row)} icons={view.showIcons !== false} onMenu={onMenu} groupID={it.groupID} drag={drag.row} drop={drag.marker(it.row.id)} onEdit={stacked ? undefined : onEdit} onTool={onTool} canDuplicate={!hasAppRows(store, db)} stacked={stacked} task={task} picked={pick.has(it.row.id)} />;
+        if (it.kind === "row") return <ListRow row={it.row} props={props} summary={summary} agent={isAgentEdit(it.row)} icons={view.showIcons !== false} onMenu={onMenu} groupID={it.groupID} drag={drag.row} drop={drag.marker(it.row.id)} onEdit={stacked ? undefined : onEdit} onTool={onTool} canDuplicate={!hasAppRows(store, db)} stacked={stacked} task={task} picked={pick.has(it.row.id)} />;
         return null;
       }} />
       {result.rows.length === 0 && <NoRows search={search} filtered={!!view.filter?.items.length} />}

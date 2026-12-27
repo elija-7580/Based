@@ -66,7 +66,7 @@ export function readablePreview(text: string): string {
   return text.split("\n").map((line) => {
     const at = / — on “([^“”]*)”$/.exec(line), where = at ? ` on “${at[1]}”` : "", what = at ? line.slice(0, at.index) : line;
     let m = /^\+ (\w+)(?:: “(.*)”)?$/s.exec(what);
-    if (m) return m[1] === "page" ? `New page “${m[2] || "Untitled"}”` : m[2] ? `Adds “${m[2]}”${where}` : `Adds a ${piece(m[1]!)}${where}`;
+    if (m) return m[1] === "page" ? `New page “${m[2] || "Untitled"}”${where}` : m[2] ? `Adds “${m[2]}”${where}` : `Adds a ${piece(m[1]!)}${where}`;
     m = /^− (\w+)(?:: “(.*)”)?( \(to trash\))?$/s.exec(what);
     if (m) return `${m[3] ? "Moves" : "Deletes"} ${m[1] === "page" ? "the page " : ""}${m[2] ? `“${m[2]}”` : `a ${piece(m[1]!)}`}${where}${m[3] ? " to the Trash" : ""}`;
     m = /^~ moved (\w+)(?:: “(.*)”)?$/s.exec(what);

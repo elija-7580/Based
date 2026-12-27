@@ -10,17 +10,24 @@ type Sound = File | NonNullable<NotificationData["captureFile"]>;
 
 export function useNotePlayer(client: StoreClient | undefined) {
   const held = useRef<{ id: string; audio: HTMLAudioElement } | undefined>(undefined);
+  /** Lässt den Ton los, auch einen, der nie anlief. */
+  const release = (audio: HTMLAudioElement) => { audio.pause(); if (audio.src) URL.revokeObjectURL(audio.src); };
   const [now, setNow] = useState<{ id: string; playing: boolean; failed?: true }>();
   const stop = () => {
     const old = held.current;
     held.current = undefined;
-    if (old) { old.audio.pause(); URL.revokeObjectURL(old.audio.src); }
+    if (old) release(old.audio);
     setNow(undefined);
   };
-  useEffect(() => () => { const old = held.current; held.current = undefined; if (old) { old.audio.pause(); URL.revokeObjectURL(old.audio.src); } }, []);
+  useEffect(() => () => { const old = held.current; held.current = undefined; if (old) release(old.audio); }, []);
   const toggle = async (id: string, sound: Sound) => {
     const old = held.current;
-    if (old?.id === id) { if (old.audio.paused) await old.audio.play().catch(() => setNow({ id, playing: false, failed: true })); else old.audio.pause(); return; }
+    if (old?.id === id) {
+      // Sie wird noch geholt und spielt dann von selbst.
+      if (!old.audio.src) return;
+      if (old.audio.paused) await old.audio.play().catch(() => { if (held.current === old) setNow({ id, playing: false, failed: true }); }); else old.audio.pause();
+      return;
+    }
     stop();
     const audio = new Audio(), mine = { id, audio };
     held.current = mine;
@@ -38,7 +45,7 @@ export function useNotePlayer(client: StoreClient | undefined) {
       if (held.current !== mine) return;
       audio.src = URL.createObjectURL(blob);
       await audio.play();
-    } catch { if (held.current === mine) { held.current = undefined; setNow({ id, playing: false, failed: true }); } }
+    } catch { if (held.current === mine) { release(audio); held.current = undefined; setNow({ id, playing: false, failed: true }); } }
   };
   return { now, toggle, stop };
 }

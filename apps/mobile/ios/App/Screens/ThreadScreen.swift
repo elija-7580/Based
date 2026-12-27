@@ -70,8 +70,9 @@ struct ThreadScreen: View {
     private func follow(_ url: URL) {
         switch url.scheme?.lowercased() {
         case "mailto":
-            let address = URLComponents(url: url, resolvingAgainstBaseURL: false)?.path ?? ""
-            if !address.isEmpty { Haptics.shared.play(.soft); store.act(.thread, "write", address) }
+            // Whole, because a subject, copies and a text may stand in it too. The workspace reads it.
+            Haptics.shared.play(.soft)
+            store.act(.thread, "write", url.absoluteString)
         case "https", "http", "tel": UIApplication.shared.open(url)
         default: break
         }
@@ -109,6 +110,7 @@ private struct MessageCard: View {
     let show: (URL) -> Void
     @State private var details = false
     @State private var quote = false
+    @Environment(\.dynamicTypeSize) private var type
     /// The file on its way.
     @State private var fetching: String?
 
@@ -181,10 +183,25 @@ private struct MessageCard: View {
 
     private var facts: some View {
         VStack(alignment: .leading, spacing: 8) {
-            ForEach(Array((message.details ?? []).enumerated()), id: \.offset) { _, field in
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    Text(field.label).foregroundStyle(Palette.quiet).frame(width: 44, alignment: .leading)
-                    Text(field.value).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+            let fields = Array((message.details ?? []).enumerated())
+            if type.isAccessibilitySize {
+                // Beside each other the words would break in the middle.
+                ForEach(fields, id: \.offset) { _, field in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(field.label).foregroundStyle(Palette.quiet)
+                        Text(field.value).textSelection(.enabled)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            } else {
+                // The first column is as wide as its longest word, at every size.
+                Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 8) {
+                    ForEach(fields, id: \.offset) { _, field in
+                        GridRow {
+                            Text(field.label).foregroundStyle(Palette.quiet).lineLimit(1).fixedSize()
+                            Text(field.value).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
                 }
             }
             Button("Write to \(message.address)", sign: "square.and.pencil") { Haptics.shared.play(.soft); store.act(.thread, "write", message.address) }
@@ -249,9 +266,9 @@ private struct MessageCard: View {
         guard fetching == nil else { return }
         Haptics.shared.play(.soft)
         fetching = file
-        MailFiles.fetch(store, message: message.id, file: file) { url in
+        MailFiles.fetch(store, message: message.id, file: file) { url, left in
             fetching = nil
-            if let url { show(url) } else { Haptics.shared.play(.error) }
+            if let url { show(url) } else if !left { Haptics.shared.play(.error) }
         }
     }
 }
@@ -259,12 +276,14 @@ private struct MessageCard: View {
 /// Files of a mail on their way to iOS. They lie in a folder of their own and go when they are closed.
 @MainActor
 enum MailFiles {
-    static func fetch(_ store: ScreenStore, message: String, file: String, done: @escaping (URL?) -> Void) {
-        store.call(ScreenStore.Part.thread.rawValue, "file", [message, file]) { value in
-            guard let said = value as? [String: Any], let name = said["name"] as? String, let text = said["data"] as? String else { done(nil); return }
+    /// `left`: by the time the file was there, another screen stood in place of its conversation. Then nothing opens.
+    static func fetch(_ store: ScreenStore, message: String, file: String, done: @escaping (_ url: URL?, _ left: Bool) -> Void) {
+        store.call(ScreenStore.Part.thread.rawValue, "file", [message, file, true]) { value in
+            let said = value as? [String: Any]
+            guard let name = said?["name"] as? String, let text = said?["data"] as? String else { done(nil, said?["left"] as? Bool == true); return }
             Task {
                 let url = await Task.detached(priority: .userInitiated) { write(name, text) }.value
-                done(url)
+                done(url, false)
             }
         }
     }

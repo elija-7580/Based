@@ -29,29 +29,51 @@ struct CalendarModel: Decodable, Equatable {
 struct CalendarScreen: View {
     let store: ScreenStore
     @State private var searches = false
+    @State private var typed = ""
+    /// The first letter asks for months instead of weeks. Until they are there the workspace describes nothing, and
+    /// without this the field would go with the rest.
+    @State private var last: CalendarModel?
 
-    private var model: CalendarModel? { store.calendar }
+    private var model: CalendarModel? { store.calendar ?? (searches ? last : nil) }
 
     var body: some View {
         Group {
             if let model {
-                switch model.layout {
-                case .day, .days: grid(model)
-                case .month, .list: rows(model)
+                // Results are a list, whatever stood there before. The field must live through that change: a second one
+                // in the list would begin empty while the finger still types into the first.
+                VStack(spacing: 0) {
+                    if searches {
+                        VStack(spacing: 0) {
+                            controls(model)
+                            search.padding(.top, 4)
+                        }
+                        .padding(.horizontal, 16).padding(.bottom, 8)
+                    }
+                    switch model.layout {
+                    case .day, .days: grid(model)
+                    case .month, .list: rows(model)
+                    }
                 }
             } else {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .background(Palette.ground.ignoresSafeArea())
-        // Coming back, the workspace shows everything again: the field must not claim otherwise.
-        .onChange(of: store.calendar?.layout) { old, new in if old == .list, new != .list { searches = false } }
+        // Coming back, the workspace shows everything again: the field must not claim otherwise. Emptied by hand it stays,
+        // and the answer to that may arrive while the next word is already begun.
+        .onChange(of: store.calendar, initial: true) { _, new in if let new { last = new } }
+        .task(id: "\(store.calendar == nil) \(store.calendar?.searching == true) \(typed.isEmpty)") {
+            guard searches, !typed.isEmpty, let now = store.calendar, now.searching != true else { return }
+            try? await Task.sleep(for: .seconds(1))
+            if !Task.isCancelled { searches = false }
+        }
+        .onChange(of: searches) { typed = "" }
     }
 
     // MARK: Head
 
     private func controls(_ model: CalendarModel) -> some View {
-        ScreenControls(store: store, part: .calendar, name: model.title, views: model.views, tools: model.tools, find: "Search events", searches: searches) {
+        ScreenControls(store: store, part: .calendar, name: model.searching == true ? "Results" : model.title, views: model.views, tools: model.tools, find: "Search events", searches: searches) {
             searches.toggle()
             if !searches { store.act(.calendar, "search", "") }
         } extra: {
@@ -62,7 +84,7 @@ struct CalendarScreen: View {
         }
     }
 
-    private var search: some View { ScreenSearch(store: store, part: .calendar, prompt: "Title, guest or location") }
+    private var search: some View { ScreenSearch(store: store, part: .calendar, prompt: "Title, guest or location") { typed = $0 } }
 
     @ViewBuilder private func note(_ model: CalendarModel) -> some View {
         if let note = model.note {
@@ -79,14 +101,17 @@ struct CalendarScreen: View {
     private func grid(_ model: CalendarModel) -> some View {
         VStack(spacing: 0) {
             VStack(spacing: 0) {
-                controls(model)
-                if searches { search.padding(.top, 4) }
+                if !searches { controls(model) }
                 note(model)
             }
             .padding(.horizontal, 16)
-            if let empty = model.empty { EmptyScreen(model: empty, symbol: "calendar") { store.act(.calendar, "clear") }.frame(maxHeight: .infinity) } else {
-                if model.layout == .day { WeekStrip(store: store, model: model).padding(.horizontal, 8).padding(.bottom, 8) }
-                HourGrid(store: store, model: model, count: model.layout == .day ? 1 : max(2, model.columns)).id(model.layout == .day ? 1 : model.columns)
+            if let empty = model.empty { EmptyScreen(model: empty, symbol: searches ? "magnifyingglass" : "calendar") { store.act(.calendar, "clear") }.frame(maxHeight: .infinity) } else {
+                // The columns are as wide as the screen allows: beyond this size a number would only be cut ("2…"). The list has room for every size.
+                VStack(spacing: 0) {
+                    if model.layout == .day { WeekStrip(store: store, model: model).padding(.horizontal, 8).padding(.bottom, 8) }
+                    HourGrid(store: store, model: model, count: model.layout == .day ? 1 : max(2, model.columns)).id(model.layout == .day ? 1 : model.columns)
+                }
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             }
         }
     }
@@ -95,12 +120,9 @@ struct CalendarScreen: View {
 
     private func rows(_ model: CalendarModel) -> some View {
         List {
-            Section {
-                controls(model).plainRow()
-                if searches { search.plainRow(top: 4) }
-            }
+            if !searches { Section { controls(model).plainRow() } }
             if model.note != nil { Section { note(model).listRowBackground(Palette.card) } }
-            if let empty = model.empty { Section { EmptyScreen(model: empty, symbol: "calendar") { store.act(.calendar, "clear") } } } else {
+            if let empty = model.empty { Section { EmptyScreen(model: empty, symbol: searches ? "magnifyingglass" : "calendar") { store.act(.calendar, "clear") } } } else {
                 if model.layout == .month { month(model) } else {
                     ForEach(model.days) { day in Section { entries(day) } header: { header(day.label, today: day.day == model.today) } }
                 }
@@ -189,7 +211,7 @@ private struct WeekStrip: View {
         } label: {
             VStack(spacing: 4) {
                 Text(String(DayName.name(day).prefix(1))).font(.caption2.weight(.semibold)).foregroundStyle(Palette.quiet)
-                Text(DayName.number(day)).font(.title3.weight(chosen || today ? .semibold : .regular)).monospacedDigit()
+                Text(DayName.number(day)).font(.title3.weight(chosen || today ? .semibold : .regular)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
                     .foregroundStyle(chosen ? (today ? Color.white : Palette.ground) : today ? Palette.accent : weekend ? Palette.quiet : Color.primary)
                     .frame(width: 38, height: 38).background(chosen ? (today ? Palette.action : Color.primary) : .clear, in: Circle())
                 Circle().fill(Palette.quiet).frame(width: 5, height: 5).opacity(count > 0 ? 1 : 0)
@@ -198,7 +220,7 @@ private struct WeekStrip: View {
         }
         .buttonStyle(PressStyle())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(DayName.spoken(day)).accessibilityValue(count == 0 ? "No events" : count == 1 ? "1 event" : "\(count) events")
+        .accessibilityLabel(DayName.spoken(day)).accessibilityValue(count == 0 ? "Nothing planned" : count == 1 ? "1 item" : "\(count) items")
         .accessibilityAddTraits(chosen ? AccessibilityTraits([.isButton, .isSelected]) : .isButton)
     }
 }

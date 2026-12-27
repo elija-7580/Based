@@ -30,7 +30,7 @@ interface Grant { url: string; submit(code: string): boolean }
 // and finishes without a code.
 function signIn(path: string, host: CodingHost, abort: AbortSignal, done: (success: boolean) => void) {
   return new Promise<Grant>((resolve, reject) => {
-    const child = spawn(path, ["auth", "login", "--claudeai"], {
+    const child = spawn(host.guard?.command ?? path, [...(host.guard ? [...host.guard.args, path] : []), "auth", "login", "--claudeai"], {
       env: childEnvironment(host.env, { agentId: "claude", extra: { HOME: host.home } }),
       cwd: host.home, stdio: ["pipe", "pipe", "ignore"], windowsHide: true,
     });
@@ -83,9 +83,14 @@ function signIn(path: string, host: CodingHost, abort: AbortSignal, done: (succe
 }
 
 export function registerClaudeLogin(router: Router, coding: CodingSessions, host: CodingHost) {
+  router.add("POST", "/coding/claude/login", claudeLoginHandler(coding, host), { access: "owner", bodyLimit: 2048 });
+}
+
+/** Only the owner account route supplies a scoped grant for an explicit sign-in, including a renewal. */
+export function claudeLoginHandler(coding: CodingSessions, host: CodingHost, renewal?: { finished: (ok: boolean) => void }): import("./router.js").Route["handler"] {
   let active: { ticket: string; controller: AbortController; state: State; grant?: Grant } | undefined;
   const headers = { "Cache-Control": "no-store" };
-  router.add("POST", "/coding/claude/login", async ({ body, caller, signal }) => {
+  return async ({ body, caller, signal }) => {
     if (caller?.kind !== "owner") return error("Owner access required", 403);
     let action, ticket, code;
     try { ({ action, ticket, code } = JSON.parse(body.toString("utf8"))); } catch { return error("Invalid request", 400); }
@@ -99,9 +104,9 @@ export function registerClaudeLogin(router: Router, coding: CodingSessions, host
       return { status: 200, headers, json: { state: active.state } };
     }
     if (action !== "start") return error("Invalid request", 400);
-    const status = await claudeStatusOf(coding, host);
+    const status = renewal ? undefined : await claudeStatusOf(coding, host);
     const path = await which("claude", host.env);
-    if (!path || status.loggedIn || status.fix !== "claude" || !coding.agents().some(a => a.id === "claude"))
+    if (!path || (status && (status.loggedIn || status.fix !== "claude")) || !coding.agents().some(a => a.id === "claude"))
       return error("Check your Claude Code setup before signing in", 409);
     if (active?.state === "waiting") return error("Sign-in already in progress", 409);
     if (signal.aborted) return;
@@ -110,7 +115,11 @@ export function registerClaudeLogin(router: Router, coding: CodingSessions, host
     const cancel = () => entry.controller.abort();
     signal.addEventListener("abort", cancel, { once: true });
     try {
-      entry.grant = await signIn(path, host, entry.controller.signal, ok => { entry.state = ok ? "complete" : "failed"; if (ok) coding.forgetLogin("claude"); });
+      entry.grant = await signIn(path, host, entry.controller.signal, ok => {
+        entry.state = ok ? "complete" : "failed";
+        if (ok) coding.forgetLogin("claude");
+        renewal?.finished(ok);
+      });
       return { status: 200, headers, json: { url: entry.grant.url, ticket: entry.ticket } };
     } catch {
       // On a Mac the browser may finish the sign-in before an address was read.
@@ -120,5 +129,5 @@ export function registerClaudeLogin(router: Router, coding: CodingSessions, host
     } finally {
       signal.removeEventListener("abort", cancel);
     }
-  }, { access: "owner", bodyLimit: 2048 });
+  };
 }

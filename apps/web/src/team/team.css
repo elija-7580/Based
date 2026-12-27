@@ -8,18 +8,20 @@
 .team-work h2 { margin: 0; }
 .team-members { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
 .team-members legend { padding: 0; margin-bottom: var(--space-1); user-select: none; }
-/* Routines und Analytics: dieselben Listen; Kennzahlen als Kacheln, Läufe je Tag als Balken, Tabellen ohne Linienraster. */
+/* Routines und Analytics: dieselben Listen; Kennzahlen nebeneinander, Läufe je Tag als Balken, Tabellen ohne Linienraster. */
 .team-routines, .team-stats { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
 .team-routines h2, .team-stats h2 { margin: var(--space-2) 0 0; }
 .team-routines p, .team-stats p { margin: 0; }
+.team-routines .group.lines .row { padding: var(--space-3) 0; }
+.routine-icon { display: inline-flex; flex: none; color: var(--muted); }
 .team-routines .row[data-off] strong { color: var(--muted); }
 .team-stats { container-type: inline-size; }
-/* Sechs Kacheln: alle nebeneinander oder zwei volle Reihen, nie eine allein (25.12.2026). */
-.team-tiles { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--space-2); margin: 0; }
-.team-tile { display: flex; flex-direction: column; gap: var(--space-half); padding: var(--space-3); border-radius: var(--radius-xl); background: var(--surface-raised); min-width: 0; }
+/* Kennzahlen auf gemeinsamen Grundlinien, in schmalen Fenstern je drei pro Zeile. */
+.team-tiles { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--space-3); margin: var(--space-2) 0; font-variant-numeric: tabular-nums; }
+.team-tile { display: flex; flex-direction: column; gap: var(--space-half); min-width: 0; overflow-wrap: anywhere; }
 .team-tile dd { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--space-2); }
 @container (max-width: 46rem) { .team-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-.team-chart { display: flex; align-items: flex-end; gap: var(--space-2); padding: var(--space-3); border-radius: var(--radius-xl); background: var(--surface-soft); user-select: none; }
+.team-chart { display: flex; align-items: flex-end; gap: var(--space-2); padding-inline: var(--space-3); user-select: none; }
 .team-chart-day { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: var(--space-1); }
 .team-chart-day .t-meta { white-space: nowrap; }
 .team-chart-track { display: flex; align-items: flex-end; width: 100%; max-width: var(--space-6); height: calc(var(--space-6) * 3); border-bottom: 1px solid var(--line); }
@@ -31,7 +33,7 @@
 .team-table th, .team-table td { padding: var(--space-2) var(--space-3); text-align: right; white-space: nowrap; font-weight: inherit; }
 .team-table th:first-child { text-align: left; overflow: hidden; text-overflow: ellipsis; max-width: 16rem; }
 .team-table thead th { color: var(--muted); font-size: var(--type-meta-size); }
-.team-table tbody tr:nth-child(odd) { background: var(--surface-raised); }
+.team-table tbody tr { border-top: 1px solid var(--line); }
 .team-table tbody th { color: var(--ink); }
 /* Routinen mit Auslösern: Auswahl-Pillen des Dialogs in einer umbrechenden Reihe, Fehler am Formular. */
 /* Der Satz „was sie startet“ darf zwei Zeilen haben (900 px: drei Aktionen daneben), erst dann kürzt er. */
@@ -60,7 +62,6 @@
 .team-squad-dots { flex: none; display: flex; align-items: center; gap: var(--space-1); }
 .team-squad-dots > span { display: flex; }
 /* Analytics: Zeitraum und Größe als Umschalter, fehlgeschlagener Anteil im Balken, Rangliste mit Balken, Fehlergründe, Aktivität als Kalender. */
-.team-controls { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .team-chart[data-dense] { gap: var(--space-half); }
 .team-chart-bar { display: flex; flex-direction: column; overflow: hidden; }
 .team-chart-failed { display: block; width: 100%; flex: none; background: var(--danger); }
@@ -68,6 +69,7 @@
 .team-table .team-rank-head { text-align: left; }
 .team-rank-track { display: block; height: var(--space-2); border-radius: var(--radius-pill); background: var(--surface-soft); overflow: hidden; }
 .team-rank-bar { display: block; height: 100%; min-width: var(--space-half); border-radius: var(--radius-pill); background: var(--ink); }
+.team-table .team-rank-bar { min-width: 0; }
 .team-failures, .team-heat-section { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
 .team-mix { display: flex; gap: var(--space-half); height: var(--space-3); border-radius: var(--radius-pill); overflow: hidden; }
 .team-mix-part, .team-mix-key { background: var(--ink); }
@@ -81,7 +83,7 @@
 .team-chart-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-4); }
 .team-chart-legend { display: flex; align-items: center; gap: var(--space-1); }
 .team-mix-key { width: var(--space-2); height: var(--space-2); border-radius: var(--radius-xs); flex: none; }
-.team-heat-wrap { display: flex; gap: var(--space-2); padding: var(--space-3); border-radius: var(--radius-xl); background: var(--surface-soft); overflow-x: auto; user-select: none; }
+.team-heat-wrap { display: flex; gap: var(--space-2); overflow-x: auto; user-select: none; }
 .team-heat-days { display: grid; grid-template-rows: repeat(7, var(--space-3)); gap: var(--space-half); line-height: var(--space-3); flex: none; }
 .team-heat { display: flex; gap: var(--space-half); }
 .team-heat-week { display: grid; grid-template-rows: repeat(7, var(--space-3)); gap: var(--space-half); }
@@ -233,8 +235,10 @@ a.plan-tile:hover { background: var(--surface-raised); }
 .team-usage-row { display: grid; grid-template-columns: 6.5rem minmax(4rem, 1fr) auto; align-items: center; gap: var(--space-2); }
 .team-usage-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .team-usage-value { white-space: nowrap; font-variant-numeric: tabular-nums; }
-.team-usage-row[data-warn] .team-rank-bar { background: var(--danger); }
-.team-usage-row[data-warn] .team-usage-value { color: var(--danger); }
+.team-usage-row[data-warn] .team-rank-bar { background: var(--ink); }
+.team-usage-row[data-warn] .team-usage-value { color: var(--ink); font-weight: 600; }
+.group.lines.runtime-list > .row { padding-block: var(--space-3); }
+.runtime-list .team-text .t-desc { white-space: normal; }
 .team-usage-warning { color: var(--ink); }
 
 /* Etappe 7: Kopf einer Agenten-Gruppe im Reiter „Memory“ – „Show all agents“ rechts in derselben Zeile */

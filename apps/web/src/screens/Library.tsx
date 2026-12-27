@@ -23,7 +23,7 @@ import { ToggleButton } from "@astryxdesign/core/ToggleButton";
 import { Toolbar } from "@astryxdesign/core/Toolbar";
 import { LIBRARY_PRESETS, duplicateTitleKeys, filterLibrary, type LibraryItem, type LibraryType, type LibraryKind, type LibraryQuery, type LibrarySort } from "@based/core";
 import { VirtualList } from "@based/ui";
-import { BasedConfirm, BasedEmpty, BasedField, SystemMenuButton } from "@based/ui/astryx";
+import { BasedConfirm, BasedEmpty, BasedIconButton, BasedToolbar, BasedField, SystemMenuButton } from "@based/ui/astryx";
 import { systemUI, type MenuEntry } from "@based/ui/native";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import { MoveDialog } from "../components/MoveDialog.js";
@@ -72,7 +72,7 @@ const none = <span className="lib-nocheck" aria-hidden="true" />;
 /** Auswahl in der Werkzeugleiste. In der iPhone-App öffnet iOS das Menü, und in der Kapsel steht nur der Wert. */
 function FilterMenu({ label, value, items }: { label: string; value: string; items: DropdownMenuOption[] }) {
   const name = `${label}: ${value}`;
-  if (!systemUI()) return <DropdownMenu button={{ label: name, variant: "secondary" }} items={items} menuWidth={240} alignment="start" />;
+  if (!systemUI()) return <DropdownMenu button={{ label: name, variant: "secondary", children: value }} items={items} menuWidth={240} alignment="start" />;
   const entries = () => items.map((i): MenuEntry => "onClick" in i && typeof i.label === "string"
     ? { label: i.label, checked: i.icon === check, run: i.onClick as () => void } : { separator: true });
   return <SystemMenuButton label={name} variant="secondary" entries={entries}>{value}</SystemMenuButton>;
@@ -358,14 +358,14 @@ function LibraryContent({ client, state, onOpenPage, onSwitch, onNewPage }: Prop
   }
   const tabs = onSwitch && !sideShown ? <LibraryTabs value="library" onNavigate={onSwitch} /> : null;
   // Neben der Werkzeugleiste, nicht darin: dort wäre das Feld mit Tab nicht erreichbar (nur mit Pfeiltasten).
-  const search = <span className="lib-search"><BasedField type="search" label="Search the library" labelHidden placeholder="Search the library" value={text} onChange={setText} /></span>;
+  const search = <span className={isPhone ? "lib-search" : "based-tools-search lib-search"}><BasedField type="search" label="Search the library" labelHidden placeholder="Search the library" value={text} onChange={setText} /></span>;
   // Mit Umschalter zwei Zeilen: Umschalter und Suche, darunter alle Filter. Am Telefon bleibt er in der Reihe der Filter.
   const twoLines = !!tabs && !isPhone;
   return (
     <div className="lib" ref={keys.root} data-testid="library" data-count={rows.length} data-loaded={loaded ? "" : undefined}>
       {head}
 
-      <div className="lib-switch" data-lines={twoLines ? "2" : undefined}>
+      <BasedToolbar label="Library tools" className={twoLines ? "based-tools lib-switch lib-with-tabs" : "based-tools lib-switch"}>
       {twoLines ? <>{tabs}{search}</> : null}
       <Toolbar
         label="Library filters"
@@ -375,14 +375,14 @@ function LibraryContent({ client, state, onOpenPage, onSwitch, onNewPage }: Prop
             {twoLines ? null : tabs}
             <FilterMenu label="Type" value={typeLabel} items={typeItems} />
             <FilterMenu label="In" value={locationLabel} items={locationItems} />
-            <ToggleButton label="Favorites" icon={<Icon name="star" size={16} />} isPressed={favoritesOnly} onPressedChange={setFavoritesOnly} />
+            <BasedIconButton label="Favorites" icon={<Icon name="star" size={16} filled={favoritesOnly} />} pressed={favoritesOnly} onClick={() => setFavoritesOnly(!favoritesOnly)} />
             <FilterMenu label="Sort" value={sortLabel} items={sortItems} />
             {sameTitle ? <ToggleButton label="Same title" icon={<Icon name="duplicate" size={16} />} isPressed onPressedChange={() => setSameTitle(false)} /> : null}
           </>
         }
       />
       {twoLines ? null : search}
-      </div>
+      </BasedToolbar>
 
       {n > 0 ? (
         <Toolbar

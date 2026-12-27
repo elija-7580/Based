@@ -35,7 +35,7 @@ async function mcp(name: string, args: Record<string, unknown> = {}, token = TOK
 
 for (const interrupted of [false, true]) test("Offline-Ideen überstehen den Neustart mit einer Ablage pro Original · " + (interrupted ? "Abbruch" : "Bestätigung"), async ({ playwright, browserName, baseURL }) => {
   test.setTimeout(100_000);
-  const port = webPort + (interrupted ? 26_300 : 26_000) + (browserName === "webkit" ? 100 : 0);
+  const port = webPort + (interrupted ? 26_300 : 26_000) + (browserName === "webkit" ? 100 : 0) + test.info().parallelIndex;
   serverURL = "http://127.0.0.1:" + port;
   const dir = mkdtempSync(join(tmpdir(), "based-ideas-"));
   const profile = join(dir, "profile");
@@ -52,7 +52,7 @@ const arg = flag => process.argv[process.argv.indexOf(flag) + 1];
 const audio = fs.readFileSync(arg("-f"));
 if (audio.readUInt32LE(24) !== 16000 || audio.length < 32000) process.exit(1);
 fs.writeFileSync(arg("-of") + ".json", JSON.stringify({ transcription: [
-  { text: "Kundeninterviews planen", offsets: { from: 0, to: 1500 } }
+  { text: "Kundeninterviews planen [slow]", offsets: { from: 0, to: 1500 } }
 ] }));`, { mode: 0o700 });
   let child: ChildProcess | undefined;
   async function start() {

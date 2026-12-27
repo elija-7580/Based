@@ -424,3 +424,9 @@ gehen: Fehlt er (Datei einer älteren Version, noch nicht hinausgeschickte Ände
 der spätere Stand. Ältere Versionen lesen ihn nicht. Hat danach eine ältere Version in dieselbe Datei geschrieben, kann
 ein Eintrag veraltet sein: Es wird dann gegen einen älteren gemeinsamen Stand zusammengeführt. Kein Record und keine
 Tabelle ändert sich, keine Migration.
+
+### Benannte Abo-Konten · 26.12.2026
+
+Die optionale Kennung `account` in der Coding-Sitzung bezeichnet ein lokales Konto. Ohne Kennung gelten die bisherigen Ordner. Namen und Verbindungszustand stehen nur in der privaten Datei `~/.based-agent-accounts/accounts.json` (v1), die erst bei Änderungen entsteht. Die Anmeldung bleibt im jeweiligen Programm. Weder Workspace-Datei noch Exportformat ändern sich.
+
+Das von Elijá am 26.12. freigegebene optionale Feld `account` steht neben `model` in den lokalen Chat-Einstellungen und auf dem Agenten. Beim Zuweisen übernimmt der Lauf die Kennung. `model` und `modelRef` behalten das bisherige Format einschließlich Denkstufe. Ohne Feld gilt die bisherige Anmeldung. Ältere Apps lesen die Modellwahl unverändert und kennen nur das ursprüngliche Konto. Die Kennung ist eine servergebundene UUID ohne Namen, Pfad oder Anmeldedaten. Es werden keine Records umgeschrieben.

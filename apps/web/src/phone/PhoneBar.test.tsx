@@ -57,6 +57,29 @@ it("keeps the four quick jobs one tap away and offers writing only in writable w
   }
 });
 
+it("in der iPhone-App schaltet die getippte Notiz nie das Mikrofon ein (P1-006)", () => {
+  const sent: { state: { speak?: string; types?: true } | null }[] = [], voice = vi.fn();
+  Object.assign(window, { webkit: { messageHandlers: { basedBars: { postMessage: async (m: (typeof sent)[number]) => { if (m.state) sent.push(m); return true; } } } } });
+  window.addEventListener("based:voice-note", voice);
+  const root = createRoot(document.body.appendChild(document.createElement("div")));
+  // Lässt sich nichts anlegen, gibt es auch keine getippte Notiz.
+  flushSync(() => root.render(<PhoneBar history={new History()} route={{ name: "home" }} notifications={undefined} writable
+    ai advanced={false} onNavigate={vi.fn()} onSearch={vi.fn()} onHome={vi.fn()} create={[]} />));
+  const speak = (kind: string) => (window as unknown as { basedBars: { speak(kind: string): void } }).basedBars.speak(kind);
+  try {
+    expect(sent.at(-1)!.state!.speak).toBe("Record a voice note");
+    expect(sent.at(-1)!.state!.types).toBeUndefined();
+    speak("text");
+    expect(voice).not.toHaveBeenCalled();
+    speak("voice");
+    expect(voice).toHaveBeenCalledTimes(1);
+  } finally {
+    window.removeEventListener("based:voice-note", voice);
+    root.unmount();
+    Reflect.deleteProperty(window, "webkit");
+  }
+});
+
 it("keeps the composer above the iOS keyboard and ignores pinch zoom", () => {
   const viewport = Object.assign(new EventTarget(), { height: window.innerHeight, scale: 1, offsetTop: 0 });
   vi.stubGlobal("visualViewport", viewport);

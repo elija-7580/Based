@@ -17,7 +17,7 @@ extension ListScreen {
         VStack(spacing: 0) {
             top(list)
             if entry == Self.top, let create = list.create {
-                entryField(create, group: list.sections.first?.id ?? "")
+                entryField(create, at: Self.top)
                     .padding(12).background(Palette.card, in: Self.card).padding(.horizontal, 16).padding(.bottom, 12)
             }
             if let empty = list.empty, entry == nil {
@@ -42,14 +42,14 @@ extension ListScreen {
                 ScrollView(.vertical) {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(lanes) { lane in
-                            GroupBar(title: lane.title, state: lane.state, count: lane.count, open: lane.open) { store.act(.list, "toggle", lane.id) }
+                            GroupBar(title: lane.title, state: lane.state, count: lane.count, open: lane.open) { store.act(.list, seat: list.seat, "toggle", lane.id) }
                                 .frame(width: seen).modifier(Pinned())
                             if lane.open { laneRow(list, lane, wide: wide, gap: gap) }
                         }
                         if list.more == true {
                             ProgressView().frame(width: seen, height: 44).modifier(Pinned())
                                 .id("more-\(lanes.count)-\(told)")
-                                .onAppear { store.act(.list, "more") }
+                                .onAppear { store.act(.list, seat: list.seat, "more") }
                         }
                     }
                     .padding(.bottom, 72)
@@ -87,12 +87,12 @@ extension ListScreen {
         return VStack(spacing: 8) {
             ForEach(store.rows(section.rows)) { laneCard(list, $0, in: section) }
             if rest > 0 {
-                Button { Haptics.shared.play(.soft); store.act(.list, "more", section.id) } label: { laneButton("\(rest) more", "chevron.down") }
+                Button { Haptics.shared.play(.soft); store.act(.list, seat: list.seat, "more", section.id) } label: { laneButton("\(rest) more", "chevron.down") }
                     .accessibilityLabel("\(rest) more in \(name)").accessibilityIdentifier("lane-more")
             }
             if let create = list.create {
                 if entry == section.id {
-                    entryField(create, group: section.id).padding(12).background(Palette.card, in: Self.card)
+                    entryField(create, at: section.id).padding(12).background(Palette.card, in: Self.card)
                 } else {
                     Button { Haptics.shared.play(.soft); write(in: section.id) } label: { laneButton(create.label, "plus") }
                         .accessibilityLabel("\(create.label) in \(name)").accessibilityIdentifier("lane-add")
@@ -124,17 +124,16 @@ extension ListScreen {
             .dropDestination(for: String.self) { ids, _ in dropInLane(ids, before: row.id, in: section) }
     }
 
-    /// Between a card and the cell it comes from. A card with two options stands in two columns, so its id alone would not do.
-    private static var origin: String { "\u{1E}" }
-
     private func dropInLane(_ ids: [String], before: String?, in section: SectionModel) -> Bool {
-        // Text dragged in from another app is no card of this board.
-        guard let parts = ids.first?.components(separatedBy: Self.origin), parts.count == 2, let lanes = store.lists[page]?.lanes else { return false }
+        // Text dragged in from another app is no card of this board, several cards would arrive as one, and meanwhile the
+        // board may have been locked.
+        guard ids.count == 1, let list = store.lists[page], list.create != nil, let lanes = list.lanes,
+              let parts = ids.first?.components(separatedBy: Self.origin), parts.count == 2 else { return false }
         let id = parts[0], from = parts[1]
         guard id != before, lanes.contains(where: { lane in lane.sections.contains { $0.id == from && $0.rows.contains { $0.id == id } } }) else { return false }
         Haptics.shared.play(.medium)
         let last = section.rows.last { $0.id != id }?.id
-        store.act(.list, "move", id, before ?? last ?? "", before == nil ? "after" : "before", section.id, from)
+        store.act(.list, seat: list.seat, "move", id, before ?? last ?? "", before == nil ? "after" : "before", section.id, from)
         return true
     }
 }
@@ -171,6 +170,8 @@ struct ColumnSteps: ScrollTargetBehavior {
     func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
         guard step > 0 else { return }
         let end = max(0, context.contentSize.width - context.containerSize.width)
-        target.rect.origin.x = min(end, max(0, (target.rect.origin.x / step).rounded() * step))
+        let x = target.rect.origin.x, column = min(end, max(0, (x / step).rounded() * step))
+        // The end is a place to rest as well: otherwise the last column would never be seen whole.
+        target.rect.origin.x = abs(end - x) < abs(column - x) ? end : column
     }
 }

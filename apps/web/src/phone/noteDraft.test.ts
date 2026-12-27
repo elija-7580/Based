@@ -1,8 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // @vitest-environment jsdom
-import { beforeEach, expect, it } from "vitest";
-import { noteDraft } from "./noteDraft.js";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { dropFile, keepFile, keptFile, noteDraft } from "./noteDraft.js";
+
+const kv = vi.hoisted(() => ({ held: new Map<string, unknown>(), gate: Promise.resolve() }));
+vi.mock("../shell/secrets.js", async (original) => ({
+  ...await original<object>(),
+  indexedDBKV: () => ({
+    get: async (k: string) => { await kv.gate; return kv.held.get(k); }, set: async (k: string, v: unknown) => { await kv.gate; kv.held.set(k, v); }, delete: async (k: string) => { await kv.gate; kv.held.delete(k); },
+  }),
+}));
+afterEach(() => { vi.restoreAllMocks(); kv.held.clear(); });
 
 const device = (node: string) => localStorage.setItem("based.device", JSON.stringify(node));
 beforeEach(() => { sessionStorage.clear(); localStorage.clear(); device("one"); });
@@ -35,4 +44,28 @@ it("zeigt einem neu angelegten Workspace nichts vom alten", () => {
   expect(noteDraft(true).read()).toBe("");
   device("one");
   expect(noteDraft(true).read()).toBe("private");
+});
+
+it("sagt, wenn der neue Stand nicht mehr auf das Gerät passt", () => {
+  const draft = noteDraft(true);
+  expect(draft.write("A")).toBe(true);
+  const spy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new DOMException("full", "QuotaExceededError"); });
+  expect(draft.write("B")).toBe(false);
+  spy.mockRestore();
+  expect(draft.write("B")).toBe(true);
+  expect(draft.write("")).toBe(true);
+  expect(noteDraft(false).write("C")).toBe(true);
+});
+
+it("trifft mit einer eingereihten Datei den Workspace, für den sie gedacht war", async () => {
+  const slot = (name: string) => ({ bytes: new ArrayBuffer(1), name, type: "" });
+  kv.held.set("two", slot("theirs.txt"));
+  let go = () => undefined as void;
+  kv.gate = new Promise((done) => { go = done; });
+  const all = [keepFile(new File(["a"], "mine.txt")), keptFile(), dropFile()] as const;
+  device("two");
+  go();
+  expect((await all[1])?.file.name).toBe("mine.txt");
+  await all[2];
+  expect([...kv.held]).toEqual([["two", slot("theirs.txt")]]);
 });

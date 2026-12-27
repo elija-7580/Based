@@ -21,13 +21,16 @@ const token = "local-smoke-owner-synthetic";
 const origin = mac ? "tauri://localhost" : "http://127.0.0.1:47824";
 const env = { HOME: home, SHELL: "/bin/sh", BASED_APP_ORIGIN: origin, BASED_ACTION: "local", BASED_TOKEN: token,
   BASED_CHANNEL: mac ? "preview" : "portable", BASED_CLOUD_ROOTS: JSON.stringify([{ path: folder, provider: "google" }]),
-  BASED_CODING_ROOT: home, BASED_PORT: "0", BASED_DB: db, BASED_LOG_LEVEL: "error" };
+  BASED_PORT: "0", BASED_DB: db, BASED_LOG_LEVEL: "error" };
 let child;
 try {
   mkdirSync(folder);
+  const projects = join(home, "Local projects");
+  mkdirSync(projects);
   writeFileSync(join(folder, "sample.txt"), "synthetic");
   // Unused API credentials and a closed local model endpoint only exercise configuration.
   writeFileSync(join(home, ".based-server.env"), [
+    "BASED_CODING_ROOT=" + JSON.stringify(projects),
     "BASED_PROJECT_MODEL=ollama/smoke", "BASED_OLLAMA_URL=http://127.0.0.1:9",
     "BASED_GITHUB_PROJECTS='{\"owner/repo\":\"example-project\"}'",
     "BASED_GITHUB_TOKEN=synthetic-smoke-token", "BASED_GITHUB_WEBHOOK_SECRET=synthetic-smoke-secret",
@@ -67,6 +70,10 @@ try {
     assert.equal(response.headers.get("Access-Control-Allow-Origin"), origin);
     return response.json();
   };
+  // Finder gets its project folder from the private settings file. The default home overlaps agent profiles.
+  const renamed = await api("/coding/accounts", token, { action: "rename", id: "codex", name: "Example" });
+  assert.equal(renamed.name, "Example");
+  assert.ok((await api("/coding/accounts", token)).accounts.some(a => a.id === "codex" && a.name === "Example"));
   const { ticket } = await api("/pairing/start", token, { name: "Test browser" }, 201);
   const { receipt, code } = await api("/pairing/claim", null, { ticket });
   await api("/pairing/redeem", null, { receipt }, 202);

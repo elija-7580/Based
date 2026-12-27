@@ -120,6 +120,7 @@ function Column({ group, gp, view, props, onMenu, onEditTitle, lane, touch }: {
 
   return (
     <section className={"dbui-board-col" + (drop ? " drop" : "")} aria-label={group.title} data-group-id={group.id} data-lane-id={lane?.id}
+      style={appRows && !phone && !lane ? { minWidth: "calc(var(--space-8) * 2 + var(--space-5))" } : undefined}
       onDragOver={onDragOver} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrop(null); }} onDrop={onDrop}>
       <header className="dbui-board-head">
         {isOption ? <OptionPill name={group.title} color={group.color} of={gp} /> : <span className="dbui-group-title" title={group.title}>{group.title}</span>}
@@ -261,6 +262,20 @@ function GroupedBoard({ view, result, gp, groups }: { view: DatabaseView; result
   useRowGestures(boardRef, phone ? { row: ".dbui-card[data-row-id]", ghost: "dbui-root", free: true, at: (el) => (locked || isAppProperty(store, db, gp.id) || lanes && isAppProperty(store, db, lanes.prop.id) ? {} : { lift: () => lift(el) }) } : undefined);
   const hidden = view.groupBy?.hiddenGroups ?? [];
   const hiddenNames = hidden.map((id) => ({ id, name: id === "" ? `No ${gp.name}` : gp.options?.find((o) => o.id === id)?.name ?? id }));
+  // Ausgeblendete Gruppen sind Werkzeuge, keine weitere Statusspalte. Im Laufboard stehen
+  // sie unter den Spalten, auch wenn gerade alle fünf Statuswerte vorkommen.
+  const runs = !phone && !lanes && hasAppRows(store, db);
+  const hiddenGroups = hiddenNames.length > 0 && (
+    <section className={runs ? "based-tools" : "dbui-board-hidden"} aria-label="Hidden groups"
+      style={runs ? { marginInline: "var(--dbui-inset)", marginBottom: "var(--space-3)" } : undefined}>
+      <span className="dbui-field-label">Hidden groups</span>
+      {hiddenNames.map((h) => (
+        <button key={h.id} type="button" className="dbui-btn ghost small" disabled={locked} onClick={() => setGroupHidden(store, view.id, h.id, false)}>
+          <Icon name="eye" size={14} />{h.name}
+        </button>
+      ))}
+    </section>
+  );
   const menuRow = menu ? store.blocks.get(menu.rowID) : undefined;
   const editRow = editing ? store.blocks.get(editing.rowID) : undefined;
   const title = db.properties.find((p) => p.type === "title") ?? { id: "title", name: "Name", type: "title" };
@@ -271,23 +286,16 @@ function GroupedBoard({ view, result, gp, groups }: { view: DatabaseView; result
     <div className="dbui-board-wrap" {...pick.props}>
     {pick.ids.length ? <SelectionBar ids={pick.ids} onClear={pick.clear} onDeleted={(d) => { setNote(null); setDeleted(d); }} onDone={markDone} />
       : note ? <GestureNote note={note} onDone={() => setNote(null)} /> : deleted ? <DeletedBar deleted={deleted} onDone={() => setDeleted(null)} /> : null}
-    <div className={"dbui-board" + (lanes ? " lanes" : "")} data-testid="board" onKeyDown={cardKeys} ref={boardRef} data-more-left={more.left ? "" : undefined} data-more-right={more.right ? "" : undefined}>
+    {/* Im Laufboard fehlen die Anlegeknöpfe. So passen alle fünf Zustände neben die Leisten. */}
+    <div className={"dbui-board" + (lanes ? " lanes" : "")} style={runs ? { columnGap: "var(--space-3)" } : undefined} data-testid="board" onKeyDown={cardKeys} ref={boardRef} data-more-left={more.left ? "" : undefined} data-more-right={more.right ? "" : undefined}>
       {/* Die Spalte „No …“ steht nur da, wenn etwas drin liegt – leer nimmt sie dem Board den ersten Platz weg. */}
       {lanes ? <Lanes view={view} gp={gp} props={props} prop={lanes.prop} lanes={lanes.lanes} onMenu={onMenu} onEditTitle={onEditTitle} touch={touch} />
         : groups.filter((g) => g.id !== "" || g.rows.length > 0).map((g) => <Column key={g.id} group={g} gp={gp} view={view} props={props} onMenu={onMenu} onEditTitle={onEditTitle} touch={touch} />)}
-      {hiddenNames.length > 0 && (
-        <section className="dbui-board-hidden" aria-label="Hidden groups">
-          <span className="dbui-field-label">Hidden groups</span>
-          {hiddenNames.map((h) => (
-            <button key={h.id} type="button" className="dbui-btn ghost small" disabled={locked} onClick={() => setGroupHidden(store, view.id, h.id, false)}>
-              <Icon name="eye" size={14} />{h.name}
-            </button>
-          ))}
-        </section>
-      )}
+      {!runs && hiddenGroups}
       {menu && menuRow && <RowMenu row={menuRow} anchor={menu.anchor} onClose={() => setMenu(null)} />}
       {editing && editRow && <CellEditor row={editRow} prop={title} anchor={editing.anchor} onClose={() => setEditing(null)} />}
     </div>
+    {runs && hiddenGroups}
     </div>
     </Picked.Provider>
   );

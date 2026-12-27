@@ -46,6 +46,8 @@ export function changeRecipients(value: string, text: string, on: boolean): stri
   const said = parseAddressList(text);
   return (on ? [...now, ...said.filter((a) => !now.some((b) => same(a, b)))] : now.filter((a) => !said.some((b) => same(a, b)))).map(formatAddress).join(", ");
 }
+/** Was in der Zeile angefangen ist, ohne die Trenner am Rand. */
+export const begunAddress = (text: string) => text.replace(/^[\s,;]+|[\s,;]+$/g, "");
 export async function suggestRecipients(query: string, known: (query: string) => Promise<MailAddress[]>, client: StoreClient | undefined) {
   if (!query.trim()) return [];
   const [people, before] = await Promise.all([peopleOf(client), known(query).catch(() => [])]);

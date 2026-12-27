@@ -30,7 +30,8 @@ struct StartModel: Decodable, Equatable {
         let back: String?; let next: String?
         let points: [Point]?; let pen: Pen?; let ways: [Way]?; let desks: Desks?; let cards: [Card]?
         let fields: [Field]?; let code: Code?; let tools: [ButtonModel]?; let link: Bool?
-        let status: String?; let error: String?; let foot: String?; let buttons: [ButtonModel]; let busy: Bool?
+        /// `tries` counts the failures: the same error may come twice.
+        let status: String?; let error: String?; let tries: Int?; let foot: String?; let buttons: [ButtonModel]; let busy: Bool?
 
         /// Without paper the table is all there is, and it stays light in the dark.
         var isAllDesk: Bool { whole == true || fields != nil }

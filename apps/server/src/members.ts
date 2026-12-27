@@ -205,7 +205,7 @@ export function memberOf(members: MemberAccounts, caller: Caller<unknown> | unde
 const CODING_READS = new Set(["/coding/agents", "/coding/models", "/coding/chatgpt", "/coding/claude"]);
 /** `path` ist das Muster der Route, nicht die Adresse der Anfrage. */
 export function ownerOnlyRoute(method: string, path: string): boolean {
-  if (path === "/contacts/v1/phone" || path === "/github/v1/connection/webhook") return true;
+  if (path === "/agents/v1/usage" || path === "/contacts/v1/phone" || path === "/github/v1/connection/webhook") return true;
   return path.startsWith("/coding/") && !(method === "GET" && CODING_READS.has(path));
 }
 

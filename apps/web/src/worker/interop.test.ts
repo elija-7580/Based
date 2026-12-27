@@ -241,7 +241,7 @@ describe("Export", () => {
     expect(md.name).toBe("Welcome to Based.md");
     const text = new TextDecoder().decode(md.data);
     expect(text).toMatch(/^# Welcome to Based/);
-    expect(text).toContain("- [ ] Create a page");
+    expect(text).toContain("- [ ] Create your first page");
     const html = await client.exportPage(homePageID!, "html");
     expect(html.mime).toMatch(/^text\/html/);
     expect(new TextDecoder().decode(html.data)).toContain("<h1 class=\"title\">Welcome to Based</h1>");

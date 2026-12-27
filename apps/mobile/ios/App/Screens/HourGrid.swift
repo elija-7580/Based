@@ -3,8 +3,8 @@
 import SwiftUI
 import UIKit
 
-/// The hours of one day or several beside each other. Sideways it goes on to the next days: three weeks are there
-/// already, the workspace brings the others as one gets near.
+/// The hours of one day or several beside each other. Sideways it goes on to the next days: the columns of a
+/// year are there already, the workspace brings what is in them as one gets near.
 struct HourGrid: View {
     let store: ScreenStore
     let model: CalendarModel
@@ -15,6 +15,8 @@ struct HourGrid: View {
     @State private var told: [Int] = []
     @State private var held: Held?
     @State private var all = false
+    /// The day the columns were laid out around.
+    @State private var middle: Int?
 
     /// What the finger holds: an event on its way, or the place of a new one.
     struct Held: Equatable {
@@ -25,12 +27,25 @@ struct HourGrid: View {
         /// Minutes between the start of the event and the finger.
         let grip: Int
         var landed = false
+        /// One hold and no other, however alike two of them are.
+        let mark = UUID()
     }
+
+    /// Where an event stands in its column. Drawing and holding both ask here: what is seen is what is held.
+    static func place(_ spot: [Int], in width: CGFloat, hour: CGFloat, narrow: Bool) -> CGRect {
+        let share = (width - (narrow ? 2 : 10)) / CGFloat(max(spot[3], 1))
+        return CGRect(x: CGFloat(spot[2]) * share + 1, y: CGFloat(spot[0]) / 60 * hour, width: max(8, share - 2), height: height(spot[0], spot[1], hour: hour))
+    }
+    /// A short event still holds a line of text.
+    static func height(_ from: Int, _ to: Int, hour: CGFloat) -> CGFloat { max(22, CGFloat(to - from) / 60 * hour - 1) }
 
     private static let gutter: CGFloat = 50
     private var hour: CGFloat { 60 * CGFloat(min(max(model.zoom, 0.5), 3)) }
     private var first: Int { shown ?? model.day }
-    private var days: [Int] { let week = model.week(of: model.day); return Array(week - 7..<week + 14) }
+    /// Half a year to each side, and they stay as they are while the finger goes through them. When they moved along with the
+    /// chosen day, a swipe from Saturday to Sunday pushed the week away below its own glide: that chose the next day, which
+    /// pushed again, and it ended five weeks further on.
+    private var days: Range<Int> { let week = model.week(of: middle ?? model.day); return week - 26 * 7..<week + 27 * 7 }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -47,7 +62,7 @@ struct HourGrid: View {
                 }
                 .refreshable { await store.refresh(.calendar) }
                 .onAppear {
-                    if shown == nil { shown = model.day }
+                    if shown == nil { middle = model.day; shown = model.day }
                     // The grid has its height only after the first layout. The hour stands across its line, so a little room stays above.
                     DispatchQueue.main.async { reader.scrollTo(model.open / 60, anchor: UnitPoint(x: 0.5, y: 0.03)) }
                 }
@@ -55,14 +70,28 @@ struct HourGrid: View {
         }
         .background(Palette.card)
         .onChange(of: shown) { _, new in
-            guard let new, new != model.day, told.last != new else { return }
+            // Compared with the last wish, not with what the workspace has answered so far: back again is a wish too.
+            guard let new, new != told.last ?? model.day else { return }
             Haptics.shared.play(.selection)
             told.append(new)
             store.act(.calendar, "day", new)
-            Task { try? await Task.sleep(for: .seconds(3)); told.removeAll { $0 == new } }
+            Task {
+                try? await Task.sleep(for: .seconds(3))
+                told.removeAll { $0 == new }
+                // Two wishes answered as one leave no answer to the last. Then what the workspace shows counts.
+                if told.isEmpty, let day = store.calendar?.day, day != shown { withAnimation(.snappy) { shown = day } }
+            }
         }
         .onChange(of: model.day) { _, new in
-            if let at = told.firstIndex(of: new) { told.removeFirst(at + 1) } else if told.isEmpty, new != shown { withAnimation(.snappy) { shown = new } }
+            if let at = told.firstIndex(of: new) { told.removeFirst(at + 1); return }
+            // Chosen elsewhere, in the week above for one: that is newer than what is still on its way from here.
+            told = []
+            guard new != shown else { return }
+            if days.contains(new) { withAnimation(.snappy) { shown = new }; return }
+            // Further away than the columns reach: they are laid out again around it.
+            middle = new
+            shown = nil
+            DispatchQueue.main.async { shown = new }
         }
         .onChange(of: model.days) { if held?.landed == true { held = nil } }
     }
@@ -103,15 +132,24 @@ struct HourGrid: View {
                         .buttonStyle(PressStyle()).accessibilityLabel(all ? "Show less" : "Show all \(most)")
                     } else { Color.clear.frame(width: Self.gutter, height: 1) }
                 }
-                ForEach(lists, id: \.day) { list in
-                    VStack(spacing: 0) {
-                        ForEach(all ? list.rows : Array(list.rows.prefix(2))) { WholeRow(store: store, row: $0, narrow: count > 1) }
-                        if !all, list.rows.count > 2 { Text("\(list.rows.count - 2) more").font(.caption).foregroundStyle(Palette.quiet).frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 6) }
-                    }
-                    .padding(.trailing, count > 1 ? 2 : 12).frame(maxWidth: .infinity, alignment: .top)
-                }
+                if all, most > 4 {
+                    // The hours keep their room, however much stands above them. Half a line in sight says that it goes on.
+                    ScrollView(.vertical) { wholeDays(lists) }.frame(height: (count > 1 ? 30 : 44) * 4.5)
+                } else { wholeDays(lists) }
             }
             .padding(.vertical, 6)
+        }
+    }
+
+    private func wholeDays(_ lists: [(day: Int, rows: [RowModel])]) -> some View {
+        HStack(alignment: .top, spacing: 0) {
+            ForEach(lists, id: \.day) { list in
+                VStack(spacing: 0) {
+                    ForEach(all ? list.rows : Array(list.rows.prefix(2))) { WholeRow(store: store, row: $0, narrow: count > 1) }
+                    if !all, list.rows.count > 2 { Text("\(list.rows.count - 2) more").font(.caption).foregroundStyle(Palette.quiet).frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 6) }
+                }
+                .padding(.trailing, count > 1 ? 2 : 12).frame(maxWidth: .infinity, alignment: .top)
+            }
         }
     }
 
@@ -120,7 +158,7 @@ struct HourGrid: View {
     private var hours: some View {
         VStack(spacing: 0) {
             ForEach(0..<24, id: \.self) { at in
-                Text(at == 0 ? "" : DayName.clock(at * 60)).font(.caption2).monospacedDigit().foregroundStyle(Palette.quiet)
+                Text(at == 0 ? "" : DayName.clock(at * 60)).font(.caption2).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6).foregroundStyle(Palette.quiet)
                     .offset(y: -7).frame(width: Self.gutter, height: hour, alignment: .top).id(at)
             }
         }
@@ -142,32 +180,33 @@ struct HourGrid: View {
         .scrollTargetBehavior(.viewAligned)
         .scrollPosition(id: $shown, anchor: .leading)
         .scrollDisabled(held != nil)
+        .id(middle)
         .frame(height: 24 * hour)
     }
 
     // MARK: Holding
 
-    /// Where the finger is: the day, the minute, and how far into the width of the day.
-    private func place(_ point: CGPoint, _ size: CGSize) -> (day: Int, minute: Int, share: CGFloat)? {
+    /// Where the finger is: the day, the minute, and the point in the column of that day, which is `width` wide.
+    private func place(_ point: CGPoint, _ size: CGSize) -> (day: Int, minute: Int, point: CGPoint, width: CGFloat)? {
         let width = size.width / CGFloat(days.count)
         guard width > 0 else { return nil }
         let at = min(max(Int(point.x / width), 0), days.count - 1)
-        return (days[at], Int(point.y / hour * 60), point.x / width - CGFloat(at))
+        return (days.lowerBound + at, Int(point.y / hour * 60), CGPoint(x: point.x - width * CGFloat(at), y: point.y), width)
     }
 
     private func began(_ point: CGPoint, _ size: CGSize) -> Bool {
         guard let at = place(point, size) else { return false }
         let hit = store.rows(model.on(at.day)?.rows ?? []).last { row in
             guard let spot = row.spot, spot.count == 4 else { return false }
-            let left = CGFloat(spot[2]) / CGFloat(spot[3])
-            return at.minute >= spot[0] && at.minute <= max(spot[1], spot[0] + 24) && at.share >= left && at.share <= left + 1 / CGFloat(spot[3])
+            return Self.place(spot, in: at.width, hour: hour, narrow: count > 1).contains(at.point)
         }
         if let hit {
             guard hit.moves == true, let spot = hit.spot else { return false }
             held = Held(row: hit, day: at.day, minute: spot[0], length: spot[1] - spot[0], grip: at.minute - spot[0])
         } else {
             guard model.create == true else { return false }
-            held = Held(row: nil, day: at.day, minute: max(0, min(at.minute / 30 * 30, 23 * 60)), length: 60, grip: 30)
+            let start = max(0, min(at.minute / 30 * 30, 23 * 60))
+            held = Held(row: nil, day: at.day, minute: start, length: 60, grip: at.minute - start)
         }
         Haptics.shared.play(.medium)
         return true
@@ -175,8 +214,10 @@ struct HourGrid: View {
 
     private func moved(_ point: CGPoint, _ size: CGSize) {
         guard var next = held, !next.landed, let at = place(point, size) else { return }
-        let start = Int((Double(at.minute - next.grip) / 15).rounded()) * 15
-        next.minute = min(max(start, 0), 24 * 60 - 15)
+        // An event goes in steps from its own start: 10:07 becomes 10:22, and moved to another day only it stays 10:07.
+        let from = next.row?.spot?.first ?? 0
+        let start = from + Int((Double(at.minute - next.grip - from) / 15).rounded()) * 15
+        next.minute = min(max(start, 0), max(from, 24 * 60 - 15))
         next.day = at.day
         guard next != held else { return }
         Haptics.shared.play(.selection)
@@ -187,14 +228,15 @@ struct HourGrid: View {
         guard let now = held, !now.landed else { return }
         guard kept else { held = nil; return }
         if let row = now.row {
-            let old = row.spot?.first, day = days.first { model.on($0)?.rows.contains(row) == true }
-            guard old != now.minute || day != now.day else { held = nil; return }
+            // Changed or gone while the finger held it: what another hand did is not written over.
+            let day = model.days.first { $0.rows.contains { $0.id == row.id && $0.moves == true && $0.spot?.prefix(2) == row.spot?.prefix(2) } }?.day
+            guard let day, row.spot?.first != now.minute || day != now.day else { held = nil; return }
             store.act(.calendar, "move", row.id, now.day, now.minute)
         } else { store.act(.calendar, "create", now.day, now.minute) }
         Haptics.shared.play(.light)
         // It stays where it was let go until the workspace has moved it, but never for long.
         held?.landed = true
-        Task { try? await Task.sleep(for: .seconds(2)); if held?.landed == true { withAnimation(.snappy) { held = nil } } }
+        Task { try? await Task.sleep(for: .seconds(2)); if let held, held.landed, held.mark == now.mark { withAnimation(.snappy) { self.held = nil } } }
     }
 }
 
@@ -211,18 +253,22 @@ private struct DayColumn: View {
         GeometryReader { room in
             ZStack(alignment: .topLeading) {
                 ground
+                // The line runs behind the events: across a title it reads as crossed out. The dot stays in front.
+                if day == model.today { now(line: true) }
                 ForEach(store.rows(model.on(day)?.rows ?? [])) { row in
                     if let spot = row.spot, spot.count == 4 {
-                        let width = (room.size.width - (narrow ? 2 : 10)) / CGFloat(max(spot[3], 1))
-                        Button { store.tap(.calendar, row) } label: { EventBlock(row: row, height: height(spot[0], spot[1]), narrow: narrow || spot[3] > 1) }
+                        let place = HourGrid.place(spot, in: room.size.width, hour: hour, narrow: narrow)
+                        Button { store.tap(.calendar, row) } label: { EventBlock(row: row, height: place.height, narrow: narrow || spot[3] > 1, slim: place.width < 44) }
                             .buttonStyle(PressStyle())
-                            .frame(width: max(8, width - 2), height: height(spot[0], spot[1]))
+                            .frame(width: place.width, height: place.height)
+                            // What can't be dragged says on holding what else can be done with it.
+                            .modifier(StillMenu(store: store, row: row))
                             .opacity(held?.row?.id == row.id ? 0.35 : 1)
-                            .offset(x: CGFloat(spot[2]) * width + 1, y: y(spot[0]))
+                            .offset(x: place.minX, y: place.minY)
                     }
                 }
-                if let held, held.day == day { ghost(held).frame(width: room.size.width - (narrow ? 2 : 10), height: height(held.minute, held.minute + held.length)).offset(x: 1, y: y(held.minute)) }
-                if day == model.today { now }
+                if let held, held.day == day { ghost(held).frame(width: room.size.width - (narrow ? 2 : 10), height: HourGrid.height(held.minute, held.minute + held.length, hour: hour)).offset(x: 1, y: y(held.minute)) }
+                if day == model.today { now(line: false) }
             }
         }
         .frame(height: 24 * hour)
@@ -230,8 +276,6 @@ private struct DayColumn: View {
     }
 
     private func y(_ minute: Int) -> CGFloat { CGFloat(minute) / 60 * hour }
-    /// A short event still holds a line of text.
-    private func height(_ from: Int, _ to: Int) -> CGFloat { max(22, y(to) - y(from) - 1) }
 
     private var ground: some View {
         Canvas { context, size in
@@ -245,23 +289,28 @@ private struct DayColumn: View {
         .accessibilityHidden(true)
     }
 
-    private var now: some View {
+    private func now(line drawn: Bool) -> some View {
         TimelineView(.everyMinute) { line in
             let parts = Calendar(identifier: .gregorian).dateComponents([.hour, .minute], from: line.date)
             HStack(spacing: 0) {
-                Circle().fill(Palette.danger).frame(width: 8, height: 8)
-                Rectangle().fill(Palette.danger).frame(height: 1.5)
+                Circle().fill(Palette.danger).frame(width: 8, height: 8).opacity(drawn ? 0 : 1)
+                Rectangle().fill(Palette.danger).frame(height: 1.5).opacity(drawn ? 1 : 0)
             }
+            // It ends where the events end, or a red stub would look out beside them.
+            .padding(.trailing, narrow ? 3 : 11)
             .offset(y: y((parts.hour ?? 0) * 60 + (parts.minute ?? 0)) - 4)
         }
         .allowsHitTesting(false).accessibilityHidden(true)
     }
 
+    /// Past midnight it says so, as the form does that opens next.
+    private static func end(_ minute: Int) -> String { minute > 1440 ? DayName.clock(minute - 1440) + " next day" : DayName.clock(minute) }
+
     private func ghost(_ held: HourGrid.Held) -> some View {
         let ink = Color(uiColor: Palette.inks[held.row?.tint ?? "blue"] ?? Palette.quietColor)
         return VStack(alignment: .leading, spacing: 2) {
             Text(held.row?.title ?? "New event").font(.footnote.weight(.semibold)).lineLimit(1)
-            Text("\(DayName.clock(held.minute)) – \(DayName.clock(min(held.minute + held.length, 1440)))").font(.caption).monospacedDigit().lineLimit(1)
+            Text("\(DayName.clock(held.minute)) – \(Self.end(held.minute + held.length))").font(.caption).monospacedDigit().lineLimit(1)
         }
         .foregroundStyle(.white).padding(.horizontal, 8).padding(.vertical, 4)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -271,11 +320,22 @@ private struct DayColumn: View {
     }
 }
 
+/// The menu of an event that stays where it is. One that moves is taken by the hold itself.
+private struct StillMenu: ViewModifier {
+    let store: ScreenStore
+    let row: RowModel
+    @ViewBuilder func body(content: Content) -> some View {
+        if row.moves == true { content } else { content.modifier(HoldMenu(store: store, part: .calendar, row: row)) }
+    }
+}
+
 /// An event in the hours: the colour of its calendar, its name, and with room its time and place.
 private struct EventBlock: View {
     let row: RowModel
     let height: CGFloat
     let narrow: Bool
+    /// Room for a word and no more: the hours at the side say when.
+    let slim: Bool
     private static let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
 
     var body: some View {
@@ -283,13 +343,13 @@ private struct EventBlock: View {
         HStack(spacing: 0) {
             Rectangle().fill(row.clash == true ? Palette.danger : ink).frame(width: 3)
             VStack(alignment: .leading, spacing: 1) {
-                Text(row.title).font(narrow ? .caption.weight(.semibold) : .footnote.weight(.semibold)).lineLimit(narrow && height > 54 ? 3 : 1)
-                if height > 38 {
+                Text(row.title).font(slim ? .caption2.weight(.semibold) : narrow ? .caption.weight(.semibold) : .footnote.weight(.semibold)).lineLimit(slim ? max(1, Int((height - 8) / 13)) : narrow && height > 54 ? 3 : 1)
+                if height > 38, !slim {
                     Text([narrow ? row.end : row.end.map { $0 + (row.until.map { " – " + $0 } ?? "") }, narrow ? nil : row.detail].compactMap { $0 }.joined(separator: " · "))
                         .font(.caption).monospacedDigit().foregroundStyle(Palette.quiet).lineLimit(height > 70 ? 2 : 1)
                 }
             }
-            .padding(.horizontal, narrow ? 4 : 8).padding(.vertical, height < 26 ? 2 : 4)
+            .padding(.horizontal, slim ? 2 : narrow ? 4 : 8).padding(.vertical, height < 26 ? 2 : 4)
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -300,6 +360,7 @@ private struct EventBlock: View {
         .foregroundStyle(.primary)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel([row.title, row.end.map { $0 + (row.until.map { " to " + $0 } ?? "") }, row.detail].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityValue(row.free == true ? "Free" : "")
         .accessibilityAddTraits(.isButton)
     }
 }
@@ -312,20 +373,20 @@ private struct WholeRow: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            if row.lead?.check == true, !narrow, let done = row.actions?.first(where: { $0.leaves == true }) {
-                CheckButton(title: row.title) { _ in store.run(done, on: row, in: .calendar) }.padding(.leading, 4)
+            if row.lead?.check == true, !narrow, row.actions?.contains(where: { $0.leaves == true }) == true {
+                CheckButton(title: row.title) { store.act(.calendar, "check", row.id, $0) }.padding(.leading, 4)
             }
             Button { store.tap(.calendar, row) } label: {
                 HStack(spacing: 6) {
-                    if row.lead?.check == true, narrow { Image(systemName: "circle").font(.caption2).foregroundStyle(Palette.quiet) }
+                    if row.lead != nil, narrow { Image(systemName: "circle").font(.caption2).foregroundStyle(Palette.quiet) }
                     Text(row.title).font(narrow ? .caption.weight(.medium) : .footnote.weight(.medium)).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-                    if !narrow, let end = row.end, row.lead?.check == true { Text(end).font(.caption).monospacedDigit().foregroundStyle(row.tone == "danger" ? Palette.danger : Palette.quiet) }
+                    if !narrow, let end = row.end, row.lead != nil { Text(end).font(.caption).monospacedDigit().foregroundStyle(row.tone == "danger" ? Palette.danger : Palette.quiet) }
                 }
                 .padding(.horizontal, narrow ? 5 : 10).frame(minHeight: narrow ? 26 : 36)
                 .background(Color(uiColor: row.tint.flatMap { Palette.grounds[$0] } ?? Palette.wellColor), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                 .frame(minHeight: narrow ? 30 : 44).contentShape(Rectangle())
             }
-            .buttonStyle(PressStyle())
+            .buttonStyle(PressStyle()).accessibilityValue(row.free == true ? "Free" : "")
         }
         .modifier(HoldMenu(store: store, part: .calendar, row: row))
     }

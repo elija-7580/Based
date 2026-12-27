@@ -74,3 +74,20 @@ it("surfaces a cold-start one-time link once, without changing browser history",
     expect(location.href).toBe(before);
   } finally { stop(); }
 });
+
+it("asks for one pairing link at a time, so an older answer never replaces a newer link (Astra Pro P7-033)", async () => {
+  const link = (code: string) => `based://pair?url=https%3A%2F%2Fexample.com&token=bdp_${code}`;
+  const receive = vi.fn(), answers: ((value: unknown) => void)[] = [];
+  vi.stubGlobal("webkit", { messageHandlers: { basedCapture: { postMessage: () => new Promise((done) => answers.push(done)) } } });
+  const stop = subscribeNativePairing(receive);
+  try {
+    window.dispatchEvent(new Event("based:pair"));
+    window.dispatchEvent(new Event("pageshow"));
+    expect(answers).toHaveLength(1);
+    answers[0]!(link("old"));
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    answers[1]!(link("new"));
+    await vi.waitFor(() => expect(receive.mock.calls).toEqual([[link("old")], [link("new")]]));
+    expect(answers).toHaveLength(2);
+  } finally { stop(); }
+});

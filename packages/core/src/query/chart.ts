@@ -90,7 +90,8 @@ function bucketKeys(engine: QueryEngine, row: Block, p: PropertySchema | undefin
     case "empty": return empty(p.type === "date" ? "No date" : "Empty");
     default: {
       const t = cellText(engine.store, v);
-      return t ? [{ key: "t:" + t, label: t, color: null }] : empty();
+      // „é“ gibt es als ein Zeichen oder als zwei: Es sieht gleich aus und ist dieselbe Gruppe.
+      return t ? [{ key: "t:" + t.normalize(), label: t, color: null }] : empty();
     }
   }
 }
@@ -140,7 +141,8 @@ export function chartPoints(engine: QueryEngine, rows: Block[], db: Database, co
   const limit = config.limit;
   if (limit !== undefined && limit > 0 && pts.length > limit) {
     const rest = pts.slice(limit).reduce((a, p) => a + p.value, 0);
-    pts = [...pts.slice(0, limit), { key: "__other", label: "Other", value: rest, color: "gray", rowIDs: pts.slice(limit).flatMap((p) => p.rowIDs ?? []) }];
+    // Mit mehreren Optionen liegt eine Zeile in mehreren Gruppen, hinter „Other“ steht sie einmal.
+    pts = [...pts.slice(0, limit), { key: "__other", label: "Other", value: rest, color: "gray", rowIDs: [...new Set(pts.slice(limit).flatMap((p) => p.rowIDs ?? []))] }];
   }
   return pts;
 }

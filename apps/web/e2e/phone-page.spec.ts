@@ -82,12 +82,3 @@ test("„/“ bietet die Blöcke an; eine Besprechung beginnt gleich in ihrer er
   await expect(page.getByTestId("block-editor")).toHaveCount(0);
   await expect.poll(async () => (await bars(page))?.screen).toBe("page:" + id);
 });
-
-test("Kommentare öffnen sich weiter aus dem Web, über der Seite", async ({ page }) => {
-  const id = await open(page, "Notes");
-  await expect.poll(async () => (await bars(page))?.actions.map((a) => a.label)).toContain("Page comments");
-  await page.evaluate(() => { const s = window as unknown as Shell; s.basedBars!["press"]!(s.bars!.actions.find((a) => a.label === "Page comments")!.id); });
-  await expect(page.getByRole("complementary", { name: "Page comments" })).toBeVisible();
-  await expect.poll(async () => (await bars(page))?.screen).toBeUndefined();
-  expect(await page.evaluate(() => location.hash)).toContain(id);
-});

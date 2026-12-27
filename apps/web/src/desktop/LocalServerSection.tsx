@@ -22,6 +22,7 @@ import { Group, Row, Value } from "../screens/settings/parts.js";
 import { registerSettingsSection, type SettingsSectionProps } from "../screens/settings/registry.js";
 import { connectSync } from "../shell/serverChange.js";
 import { syncConfig } from "../shell/storage.js";
+import { appShellPort } from "../desktop.js";
 import { localServer, PLACES } from "./localServer.js";
 
 const STATUS: Record<string, string> = { off: "Off", starting: "Starting…", running: "Running", stopping: "Stopping…", failed: "Stopped with an error", unavailable: "Only in the desktop app" };
@@ -132,7 +133,8 @@ function LocalServerSection({ client, navigate }: SettingsSectionProps) {
   );
 }
 
-registerSettingsSection({ id: "local-server", page: "sync", title: "This computer", order: 20, component: LocalServerSection, keywords: ["Local server", "AI apps", "MCP", "Backups", "Backup folder", "iCloud Drive", "Google Drive", "kDrive", "Tailscale", "Pair a device", "Reachable from your phone"] });
+// Am iPhone gibt es keinen lokalen Server; „Only in the desktop app“ half dort niemandem.
+if (!appShellPort()) registerSettingsSection({ id: "local-server", page: "sync", title: "This computer", order: 20, component: LocalServerSection, keywords: ["Local server", "AI apps", "MCP", "Backups", "Backup folder", "iCloud Drive", "Google Drive", "kDrive", "Tailscale", "Pair a device", "Reachable from your phone"] });
 
 /**
  * Elijá, 24.12.2026 („Sync und Connect … so unfassbar viel Zeug in den Einstellungen“): „This computer“ zeigt vorn nur
@@ -175,4 +177,4 @@ function ComputerToolsSection({ client }: SettingsSectionProps) {
   );
 }
 
-registerSettingsSection({ id: "computer-tools", page: "sync-advanced", title: "This computer", order: 20, component: ComputerToolsSection, keywords: ["Command line tool", "Terminal command", "based", "Connected folders", "Folder access", "iCloud Drive", "Google Drive", "Dropbox"] });
+if (!appShellPort()) registerSettingsSection({ id: "computer-tools", page: "sync-advanced", title: "This computer", order: 20, component: ComputerToolsSection, keywords: ["Command line tool", "Terminal command", "based", "Connected folders", "Folder access", "iCloud Drive", "Google Drive", "Dropbox"] });

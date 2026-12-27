@@ -6,7 +6,7 @@
 // Based zeichnet nur eine Fläche und tauscht ihren Inhalt. Die Seite, die gerade nicht mehr oder noch nicht da ist,
 // steht deshalb als Abbild daneben (`data-slide`): eine Kopie des DOM, taub für Finger und VoiceOver, nur so lange,
 // wie die Bewegung dauert. Nur in der iPhone-App; Regeln: docs/design/elements.md, „In der iPhone-App“.
-import type { History } from "../shell/router.js";
+import { sameRoute, type History } from "../shell/router.js";
 import { MOTION, reducedMotion } from "../shell/motion.js";
 import { NATIVE_TAP } from "../mobile/nativeScreens.js";
 
@@ -21,6 +21,8 @@ const PARALLAX = -30;
 const beside = (other: Element | undefined) => (other?.querySelector(NATIVE) ? -100 : PARALLAX);
 const KEPT = 6;
 
+/** `answered`: losgelassen; der Wechsel, der jetzt kommt, ist die Antwort. `cancel`: Vorher ging es schon woanders hin, der Zug gilt nicht mehr. */
+interface Drag { live: HTMLElement; under: Shot | undefined; x: number; answered: (() => void) | undefined; cancel: (() => void) | undefined }
 interface Shot { node: HTMLElement; scroll: { el: Element; top: number; left: number }[] }
 
 /**
@@ -94,12 +96,14 @@ export function installPageSlide(history: History): PageSlide {
   let finish: (() => void) | undefined;
   /** Nach einem Wechsel des Bereichs schließen und öffnen sich Ebenen von selbst; das ist kein eigener Schritt. */
   let settled = 0;
-  let drag: { live: HTMLElement; under: Shot | undefined; x: number; answered: (() => void) | undefined } | undefined;
+  let drag: Drag | undefined;
   const find = () => document.querySelector<HTMLElement>(LIVE);
   const keep = (key: string, shot: Shot) => {
     shots.delete(key);
     shots.set(key, shot);
     for (const old of shots.keys()) { if (shots.size <= KEPT) break; shots.delete(old); }
+    // Ohne Abbild nützt auch die Herkunft nichts mehr; sonst wüchse sie mit jeder Seite.
+    for (const [to, from] of cameFrom) if (!shots.has(from)) cameFrom.delete(to);
   };
   const show = (live: HTMLElement, { node, scroll }: Shot, layer: "over" | "under") => {
     node.dataset.slide = layer;
@@ -156,6 +160,14 @@ export function installPageSlide(history: History): PageSlide {
     moves[0]!.finished.then(() => { if (there || !under) end(); else old.node.remove(); }, () => undefined);
   }
 
+  const clean = (d: Drag) => {
+    if (drag !== d) return;
+    drag = undefined;
+    d.live.style.transform = "";
+    delete d.live.dataset.sliding;
+    if (d.under) { d.under.node.remove(); d.under.node.style.transform = ""; }
+  };
+
   const changed = () => {
     const next = history.place, before = at;
     if (next.key === before.key) return;
@@ -164,7 +176,8 @@ export function installPageSlide(history: History): PageSlide {
     const moved = next.key.slice(0, next.key.lastIndexOf(":")) !== before.key.slice(0, before.key.lastIndexOf(":"));
     const now = performance.now();
     if (moved) settled = now + 500;
-    if (drag?.answered) { drag.answered(); return; }
+    if (drag?.cancel) drag.cancel();
+    else if (drag?.answered) { drag.answered(); return; }
     if (!live) return;
     // Mitten in der vorigen Bewegung: erst an ihr Ende, sonst entsteht das Abbild an der falschen Stelle.
     finish?.();
@@ -191,7 +204,7 @@ export function installPageSlide(history: History): PageSlide {
       if (!live || drag || reducedMotion() || !history.canBack) return false;
       finish?.();
       const from = cameFrom.get(at.key), under = from === undefined ? undefined : shots.get(from);
-      drag = { live, under, x: 0, answered: undefined };
+      const d: Drag = drag = { live, under, x: 0, answered: undefined, cancel: () => clean(d) };
       if (under) show(live, under, "under");
       live.dataset.sliding = "over";
       slide.move(0);
@@ -208,16 +221,12 @@ export function installPageSlide(history: History): PageSlide {
       const d = drag;
       if (!d || d.answered) return;
       const { live, under } = d, part = d.x / live.offsetWidth * 100;
-      const clean = () => {
-        drag = undefined;
-        live.style.transform = "";
-        delete live.dataset.sliding;
-        if (under) { under.node.remove(); under.node.style.transform = ""; }
-      };
+      const moves: Animation[] = [], held = history.route, done = () => clean(d);
       /** Bewegt beide Flächen an ihr Ziel und lässt sie dort stehen. */
       const settle = (start: number, to: number) => {
         const share = Math.abs(to - start) / 100, page = play(live, start, to, share);
         const below = under && play(under.node, PARALLAX * (1 - start / 100), PARALLAX * (1 - to / 100), share);
+        moves.push(page, ...(below ? [below] : []));
         return page.finished.then(() => {
           live.style.transform = `translateX(${to}%)`;
           if (under) under.node.style.transform = `translateX(${PARALLAX * (1 - to / 100)}%)`;
@@ -225,16 +234,23 @@ export function installPageSlide(history: History): PageSlide {
         });
       };
       d.answered = () => undefined;
-      if (!back) { void settle(part, 0).then(clean, clean); return; }
+      // Öffnet sich unterwegs eine andere Seite, bleibt sie: Der Schritt zurück galt der, die der Finger hielt.
+      d.cancel = () => { for (const m of moves) m.cancel(); done(); };
+      if (!back) { void settle(part, 0).then(done, done); return; }
       void settle(part, 100).then(() => {
+        if (drag !== d) return;
+        // Auch eine Seite, die an derselben Stelle steht statt darüber (`replace`).
+        if (!sameRoute(history.route, held)) { done(); return; }
+        d.cancel = undefined;
         // Hält ein Entwurf auf („Save or discard?“), kommt keine Antwort, und die Seite fährt wieder herein.
-        const none = setTimeout(() => { d.answered = () => undefined; void settle(100, 0).then(clean, clean); }, 400);
-        d.answered = () => { clearTimeout(none); d.answered = () => undefined; ready(live, 400, clean); };
+        const none = setTimeout(() => { d.answered = () => undefined; void settle(100, 0).then(done, done); }, 400);
+        d.answered = () => { clearTimeout(none); d.answered = () => undefined; ready(live, 400, done); };
         history.back();
-      }, clean);
+      }, done);
     },
     still(change) { quiet = true; try { change(); } finally { quiet = false; } },
     stop() {
+      if (drag) (drag.cancel ?? drag.answered)?.();
       finish?.();
       unsubscribe();
       document.removeEventListener("click", tapped, true);

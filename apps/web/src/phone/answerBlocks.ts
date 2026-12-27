@@ -11,9 +11,9 @@ const ITEM = /^(\s*)(?:([-*+])|(\d{1,9})[.)])\s+(.*)$/;
 const RULE = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
 const cellsOf = (line: string) => line.trim().replace(/^\||\|$/g, "").split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, "|"));
 /** Ein Bild, auch eines, das selbst ein Link ist. Was in Code steht, bleibt Code. */
-const IMAGE = /(`+)(?!`)[^]*?[^`]\1(?!`)|\[!\[([^\]]*)\]\(\s*<?((?:[^\s()<>]|\([^\s()]*\))+)>?[^)]*\)\]\([^)]*\)|!\[([^\]]*)\]\(\s*<?((?:[^\s()<>]|\([^\s()]*\))+)>?(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/g;
-/** Nackte Adressen werden Links; in einer Überschrift oder Tabelle steht ein Bild als Name. */
-const inline = (s: string) => s.replace(/(`+)(?!`)[^]*?[^`]\1(?!`)|!\[([^\]]*)\]\((?:[^()]|\([^()]*\))*\)/g, (all, code, alt) => (code ? all : alt)).replace(/(?<![\w/(<[])(based:\/\/[a-z][a-z0-9-]*\/[^\s)<>"'\]]*[^\s)<>"'\].,;:!?])/g, "[$1]($1)");
+const IMAGE = /(`+)(?!`)[^]*?[^`]\1(?!`)|\[!\[([^\]]*)\]\(\s*<?((?:[^\s()<>]|\([^\s()]*\))+)>?[^)]*\)\]\(((?:[^()]|\([^()]*\))*)\)|!\[([^\]]*)\]\(\s*<?((?:[^\s()<>]|\([^\s()]*\))+)>?(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/g;
+/** Nackte Adressen werden Links; in einer Überschrift oder Tabelle steht ein Bild als Name. Was in Code steht, bleibt, wie es ist. */
+const inline = (s: string) => s.replace(/(`+)(?!`)[^]*?[^`]\1(?!`)|!\[([^\]]*)\]\((?:[^()]|\([^()]*\))*\)|(?<![\w/(<[])(based:\/\/[a-z][a-z0-9-]*\/[^\s)<>"'\]]*[^\s)<>"'\].,;:!?])/g, (all: string, code?: string, alt?: string, link?: string) => (code ? all : link ? `[${link}](${link})` : alt ?? ""));
 
 export function answerBlocks(markdown: string): NativeBlock[] {
   const out: NativeBlock[] = [], lines = markdown.replace(/\r\n?/g, "\n").split("\n");
@@ -23,12 +23,14 @@ export function answerBlocks(markdown: string): NativeBlock[] {
     let from = 0;
     const words = (to: number) => { const t = text.slice(from, to).trim(); if (t) out.push(make(inline(t))); };
     for (const m of text.matchAll(IMAGE)) {
-      const src = m[3] ?? m[5], alt = (m[2] ?? m[4] ?? "").trim(), source = src && imageSource(src, ASSET_URL_PREFIX);
+      const src = m[3] ?? m[6], alt = (m[2] ?? m[5] ?? "").trim(), target = m[4]?.trim(), source = src && imageSource(src, ASSET_URL_PREFIX);
       if (!source || source.kind === "other") continue;
       words(m.index);
       from = m.index + m[0].length;
       // Eine fremde Adresse lädt erst, wenn man es will: Schon das Laden sagt ihr, dass jemand die Antwort liest.
       out.push({ kind: "image", src: source.src, text: alt, ...(source.kind === "remote" ? { host: source.host } : {}) });
+      // Führt das Bild selbst irgendwohin, steht das Ziel als Link darunter: Ein Tipp auf das Bild lädt es nur.
+      if (target && target !== src) out.push({ kind: "text", text: `[${alt || "Open link"}](${target})` });
     }
     words(text.length);
   };
@@ -45,14 +47,16 @@ export function answerBlocks(markdown: string): NativeBlock[] {
       continue;
     }
     if (!line.trim()) { flush(); continue; }
-    const heading = /^\s{0,3}(#{1,6})\s+(.*?)\s*#*$/.exec(line), item = ITEM.exec(line), last = out.at(-1);
+    const heading = /^\s{0,3}(#{1,6})\s+(.*?)(?:\s+#+)?\s*$/.exec(line), item = ITEM.exec(line), last = out.at(-1);
     if (heading) { flush(); out.push({ kind: "heading", text: inline(heading[2]!), level: heading[1]!.length }); continue; }
     if (/^\s{0,3}([-*_])(\s*\1){2,}\s*$/.test(line)) { flush(); continue; }
     if (item) {
       flush();
       const box = /^\[([ xX])\]\s+(.*)$/.exec(item[4]!);
       const mark = box ? (box[1] === " " ? "☐" : "☑") : item[3] ? item[3] + "." : "•", depth = Math.min(3, Math.floor(item[1]!.replace(/\t/g, "    ").length / 2));
-      say(box ? box[2]! : item[4]!, (text) => ({ kind: "item", mark, depth, text }));
+      // Steht ein Bild mitten im Punkt, geht er danach weiter: kein zweites Zeichen davor.
+      let rest = false;
+      say(box ? box[2]! : item[4]!, (text) => { const made: NativeBlock = { kind: "item", mark, depth, text, ...(rest ? { rest: true as const } : {}) }; rest = true; return made; });
       continue;
     }
     if (line.includes("|") && lines[i + 1]?.includes("|") && RULE.test(lines[i + 1]!)) {

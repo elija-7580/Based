@@ -42,8 +42,8 @@ export function RunBody({ rowID, readOnly, onOpenPage, children }: RunBodyProps)
 export function RunRow({ rowID, readOnly, drawn }: RowActivityProps) {
   const c = client;
   const runID = useRunOfRow(c, rowID) ?? undefined;
-  // In der iPhone-App führt eine Zeile zum Lauf: Dort stehen seine Schritte und was er braucht.
+  // In der iPhone-App führt eine Zeile zum Lauf: Dort stehen seine Schritte und was er braucht. „agent-“ führte wieder hierher.
   const rows = nativeRows();
-  useNativePart("run", drawn && runID ? { page: rowID, row: rows.row({ id: runID, title: "Open run", lead: symbolLead("agent") }, () => { location.hash = "agent-" + runID; }) } : undefined, rows.on);
+  useNativePart("run", drawn && runID ? { page: rowID, row: rows.row({ id: runID, title: "Open run", lead: symbolLead("agent") }, () => { location.hash = "agentlog-" + runID; }) } : undefined, rows.on);
   return c && runID && !drawn ? <Suspense fallback={null}><Body client={c} runID={runID} readOnly={readOnly} /></Suspense> : null;
 }

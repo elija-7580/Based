@@ -108,6 +108,19 @@ it("a pairing link still fills in address and ticket together", async () => {
   expect(all.some((r) => r.body.includes("secret for a 1"))).toBe(false);
 });
 
+it("a link still being typed asks for no credentials and is read by Connect", async () => {
+  requests(accounts);
+  const page = await signInForm(), link = "based://pair?url=https%3A%2F%2Fb.example&token=bdp_moc";
+  for (let n = 1; n <= link.length; n++) page.type("Server URL", link.slice(0, n));
+  expect(page.field("Server URL")!.value).toBe(link);
+  expect(page.field("Password")).toBeFalsy();
+  expect(page.field("Token")).toBeFalsy();
+  expect(page.button("Sign in")).toBeUndefined();
+  page.press("Connect");
+  expect(page.field("Server URL")!.value).toBe("https://b.example");
+  expect(page.button("Discard link")).toBeDefined();
+});
+
 it("a company sign-in that finishes after the address was replaced by a link does not connect", async () => {
   const finish = later<Response>();
   vi.stubGlobal("open", () => ({ opener: null, location: { replace() {} }, close() {} }));

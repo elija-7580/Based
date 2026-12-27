@@ -10,7 +10,7 @@ import { StrictMode, useEffect, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App.js";
 import { appearanceStore, applyAppearance, effectiveTheme, onSystemThemeChange } from "./appearance.js";
-import { desktopClipboard, desktopSpelling, isMobileShell, isPageWindow, isTauri, startDesktop } from "./desktop.js";
+import { appShellPort, desktopClipboard, desktopSpelling, isMobileShell, isPageWindow, isTauri, startDesktop } from "./desktop.js";
 import { browserTabsStorage, History, routeToHash } from "./shell/router.js";
 import { installShareLinks, resolveShare } from "./shell/shareLinks.js";
 import { aiSetting } from "./shell/ai.js";
@@ -203,7 +203,7 @@ async function startOwner() {
     addEventListener("popstate", receive, true);
     addEventListener("hashchange", receive, true);
   }
-  if (import.meta.env.PROD && !isTauri() && !nativePort()) {
+  if (import.meta.env.PROD && !isTauri() && !nativePort() && !appShellPort()) {
     registerSettingsSection({ id: "web-app", page: "account", title: "Web app", order: 20, component: WebAppSection,
       keywords: ["Offline access", "Install Based", "Home Screen", "Add to Dock", "PWA"] });
     installWebApp();

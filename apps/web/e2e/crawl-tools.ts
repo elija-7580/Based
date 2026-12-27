@@ -83,12 +83,18 @@ export async function probe(page: Page, scope: string, t: Target, still = 60): P
   const target = page.locator("[data-crawl-target]");
   // Den Zeiger hinbewegen wie eine Hand: Knöpfe einer Tabellenzeile nehmen Klicks erst an, wenn er über der Zeile steht.
   // `hover` allein wartet darauf vergeblich und verschiebt dabei die Liste.
-  const box = await target.boundingBox().catch(() => null);
-  if (box) await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 4 });
-  await target.hover({ timeout: 500 }).catch(() => undefined);
-  // Zeilenwerkzeuge tauschen den ruhenden Knopf gegen den eigentlichen, sobald der Zeiger darauf liegt (RowTools.tsx):
-  // geklickt wird der, der jetzt an der Stelle steht und genauso heißt.
-  if (await target.count() === 0) await mark();
+  // Zeilenwerkzeuge tauschen den ruhenden Knopf gegen den eigentlichen, sobald sich der Zeiger auf ihm bewegt (RowTools.tsx),
+  // und `mark` kann die Tabelle rollen. Geklickt wird deshalb der Knopf mit diesem Namen, der am Ende unter dem Zeiger liegt.
+  for (let i = 0; i < 4; i++) {
+    if (await target.count() === 0 && !await mark()) break;
+    const box = await target.boundingBox().catch(() => null);
+    if (!box) continue;
+    const x = box.x + box.width / 2, y = box.y + box.height / 2;
+    await page.mouse.move(x, y, { steps: 4 });
+    await target.hover({ timeout: 500 }).catch(() => undefined);
+    await page.mouse.move(x + 1, y);
+    if (await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest("[data-crawl-target]"), [x + 1, y] as const)) break;
+  }
   // Die App rendert weiter, während Playwright auf einen stabilen Treffer wartet.
   // Nach dem Lernfenster bis zum Zeigerdruck weder neue Störquellen noch Treffer zählen.
   const observation = await page.evaluateHandle(() => {

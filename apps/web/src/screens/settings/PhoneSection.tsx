@@ -3,8 +3,9 @@
 import { useSyncExternalStore } from "react";
 import { BasedPicker, BasedSwitcher } from "@based/ui/astryx";
 import { nativePort } from "../../mobile/nativeInbox.js";
+import { nativeScreens } from "../../mobile/nativeScreens.js";
 import { phoneGestures, phoneHaptics, phoneShortcut } from "../../phone/phonePrefs.js";
-import { phoneNavigation, PLACE_LABEL } from "../../phone/navigation.js";
+import { capsuleNavigation, phoneNavigation, PLACE_LABEL } from "../../phone/navigation.js";
 import { aiSetting } from "../../shell/ai.js";
 import { Group, Note, Row } from "./parts.js";
 import type { SettingsSectionProps } from "./registry.js";
@@ -26,9 +27,9 @@ export function PhoneSection({ appearance }: SettingsSectionProps) {
   const choice = useSyncExternalStore(phoneShortcut.subscribe, phoneShortcut.get);
   const swipe = useSyncExternalStore(phoneGestures.subscribe, phoneGestures.get) !== "off";
   const haptics = useSyncExternalStore(phoneHaptics.subscribe, phoneHaptics.get) !== "off";
-  const { shortcut, options } = phoneNavigation({ ai, advanced: appearance.agentDetails }, choice);
+  const { shortcut, options } = (nativeScreens() ? capsuleNavigation : phoneNavigation)({ ai, advanced: appearance.agentDetails }, choice);
   return <Group>
-    {shortcut ? <Row label="Place in the bar" hint="Next to Home, Inbox and Search">
+    {shortcut ? <Row label="Place in the bar" hint={nativeScreens() ? "Between Inbox and Chat" : "Next to Home, Inbox and Search"}>
       <BasedPicker label="Place in the bar" value={shortcut} testID="phone-shortcut" options={options.map((id) => ({ id, label: PLACE_LABEL[id] }))} onChange={phoneShortcut.set} />
     </Row> : null}
     <Row label="Swipe gestures" hint="Tapping and holding always work">
