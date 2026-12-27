@@ -46,7 +46,7 @@ export class SharedRequestError extends Error {
 }
 
 /** Anbieter, deren Schlüssel der Server verwenden kann (apps/server/src/shared-routes.ts). */
-const SHARED_KINDS = ["anthropic", "openai", "openrouter", "compatible"];
+const SHARED_KINDS = ["anthropic", "openai", "google", "mistral", "deepseek", "openrouter", "compatible"];
 const base = (url: string) => url.replace(/\/+$/, "");
 const sameAddress = (a: string, b: string) => { try { return new URL(a).href === new URL(b).href; } catch { return false; } };
 const hostname = (url: string) => { try { return new URL(url).hostname; } catch { return ""; } };

@@ -288,7 +288,10 @@ test("Mouse: drag across days in the grid and in the all-day row, stretch an eve
     await page.setViewportSize(size);
     expect(await noSideScroll(page)).toBe(true);
     // Schmal zeigt der Kalender drei Tage ab heute; die Reise kann davor liegen.
-    if (await columns.count() === 7) await expect(whole.locator(".cal-event", { hasText: "Trip" }).first()).toBeVisible();
+    // Erst warten, bis er umgeschaltet hat: sonst zählt der Test noch die sieben alten Spalten (WebKit, Sonntag, 27.12.2026).
+    const wide = size.width > 900;
+    await expect(columns).toHaveCount(wide ? 7 : 3);
+    if (wide) await expect(whole.locator(".cal-event", { hasText: "Trip" }).first()).toBeVisible();
     if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") await page.screenshot({ path: `test-results/screens/web-calendar-multi-day-light-${size.width}.png` });
   }
 });
