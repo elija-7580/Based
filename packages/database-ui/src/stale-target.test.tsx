@@ -521,7 +521,7 @@ describe("Kalender, Karte, Diagramm", () => {
     expect(host.querySelector("[data-testid=map-basemap]")).toBeTruthy();
   });
   it("Diagramm: negative Werte liegen unter null", () => {
-    const pts = (...v: number[]) => v.map((x, i) => ({ key: String(i), label: String(i), value: x }));
+    const pts = (...v: number[]) => v.map((x, i) => ({ key: String(i), label: String(i), value: x, color: null }));
     const s = chartScale(pts(-5, 0, 5));
     expect([s.at(-5), s.at(0), s.at(5), s.zero]).toEqual([0, 0.5, 1, 0.5]);
     expect(chartScale(pts(-4, -2)).zero).toBe(1);

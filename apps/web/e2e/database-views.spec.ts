@@ -256,7 +256,7 @@ test("Formular: Fragen bearbeiten, ausfüllen, Pflicht/Typ prüfen, absenden →
   await page.getByRole("option", { name: "Doing" }).click();
   await form.getByRole("button", { name: "Submit" }).click();
   await expect(form.getByText("Response submitted")).toBeVisible();
-  await expect(form.getByText("1 response", { exact: true })).toBeVisible();
+  await expect(form.getByText("1 page in this database", { exact: true })).toBeVisible();
   await expect(form.getByRole("textbox", { name: /Name/ })).toHaveValue("");
   await shots(page, "web-db-form");
 

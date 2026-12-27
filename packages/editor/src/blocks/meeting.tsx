@@ -301,8 +301,10 @@ function TitleField(props: { store: WorkspaceStore; id: string; title: string; e
     {conflict ? (
       <span className="bx2-btn-confirm" role="alert" data-testid="meeting-title-conflict">
         <span>The title was changed elsewhere to “{props.title || "Meeting notes"}”.</span>
-        <BasedButton label="Use that title" variant="ghost" onClick={() => setDraft(undefined)} />
-        <BasedButton label="Keep mine" onClick={save} />
+        <span className="bx2-confirm-pair">
+          <BasedButton label="Use that title" variant="ghost" onClick={() => setDraft(undefined)} />
+          <BasedButton label="Keep mine" onClick={save} />
+        </span>
       </span>
     ) : null}
     </>
