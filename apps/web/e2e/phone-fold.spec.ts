@@ -8,6 +8,14 @@ import { createNew, openAsk } from "./phone-helpers.js";
 const FOLDED = { width: 344, height: 882 }, OPEN = { width: 1024, height: 768 };
 test.use({ viewport: FOLDED, hasTouch: true });
 
+// Gespeichert wird in WebKit nur mit einem festen Profil (OPFS); für "" legt Playwright je Test ein eigenes an.
+const lasting = test.extend({
+  page: async ({ playwright, browserName, baseURL }, use) => {
+    const context = await playwright[browserName].launchPersistentContext("", { baseURL: baseURL!, viewport: FOLDED, hasTouch: true });
+    try { await use(context.pages()[0] ?? await context.newPage()); } finally { await context.close(); }
+  },
+});
+
 const start = async (page: Page, hash = "") => {
   await page.goto("/" + hash);
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
@@ -33,7 +41,7 @@ test("Aufklappen lässt „Ask Based“ offen, mit Text und Schreibmarke", async
   await expect(sheet).toHaveCount(0);
 });
 
-test("Aufklappen lässt eine angefangene Notiz offen, mit Text und Schreibmarke", async ({ page }) => {
+lasting("Aufklappen lässt eine angefangene Notiz offen, mit Text und Schreibmarke", async ({ page }) => {
   await start(page);
   await createNew(page, "Quick note");
   const sheet = page.getByTestId("phone-note"), note = sheet.getByRole("textbox", { name: "Note" });
@@ -54,7 +62,7 @@ test("Aufklappen lässt eine angefangene Notiz offen, mit Text und Schreibmarke"
   await expect(sheet).toHaveCount(0);
 });
 
-test("Aufklappen beendet keine laufende Aufnahme", async ({ page }) => {
+lasting("Aufklappen beendet keine laufende Aufnahme", async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia: async () => ({ getTracks: () => [{ stop: () => { document.documentElement.dataset.released = ""; } }] }) } });
     Object.defineProperty(window, "MediaRecorder", { configurable: true, value: class extends EventTarget {
