@@ -1,10 +1,31 @@
-2026-12-27 10:55:39.906 F  Based[47672:1fea9] [com.friedrich-ulrich.based.next:bridge] A tap on the search led nowhere
-2026-12-27 10:55:45.844 F  Based[47672:1fea9] [com.friedrich-ulrich.based.next:bridge] A tap on the search led nowhere
-2026-12-27 10:55:51.445 F  Based[47672:1fea9] [com.friedrich-ulrich.based.next:bridge] A tap on the search led nowhere
-2026-12-27 10:55:56.622 F  Based[47672:1fea9] [com.friedrich-ulrich.based.next:bridge] A tap on the search led nowhere
-2026-12-27 10:56:01.890 F  Based[47672:1fea9] [com.friedrich-ulrich.based.next:bridge] A tap on the search led nowhere
-2026-12-27 10:56:08.087 F  Based[47672:1fea9] [com.friedrich-ulrich.based.next:bridge] A tap on the search led nowhere
-2026-12-27 10:56:13.905 F  Based[47672:1fea9] [com.friedrich-ulrich.based.next:bridge] A tap on the search led nowhere
-2026-12-27 10:56:18.911 F  Based[47672:1fea9] [com.friedrich-ulrich.based.next:bridge] A tap on the search led nowhere
-2026-12-27 10:56:24.238 F  Based[47672:1fea9] [com.friedrich-ulrich.based.next:bridge] A tap on the search led nowhere
-2026-12-27 10:56:29.305 F  Based[47672:1fea9] [com.friedrich-ulrich.based.next:bridge] A tap on the search led nowhere
+2026-12-27 13:19:28.802 F  Based[56079:255e5] [com.friedrich-ulrich.based.next:touch] Touch began at 42,824 on UIButton native-search
+2026-12-27 13:19:28.824 F  Based[56079:255e5] [com.friedrich-ulrich.based.next:touch] Touch ended at 42,824 on UIButton native-search
+2026-12-27 13:19:39.194 F  Based[56079:255e5] [com.friedrich-ulrich.based.next:touch] Touch began at 201,253 on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2026-12-27 13:19:39.260 F  Based[56079:255e5] [com.friedrich-ulrich.based.next:touch] Touch ended at 201,253 on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2026-12-27 13:19:45.736 F  Based[56079:255e5] [com.friedrich-ulrich.based.next:touch] Touch began at 201,221 on HostingUIButton
+2026-12-27 13:19:45.795 F  Based[56079:255e5] [com.friedrich-ulrich.based.next:touch] Touch ended at 201,221 on HostingUIButton
+2026-12-27 13:19:54.527 F  Based[56079:255e5] [com.friedrich-ulrich.based.next:touch] Touch began at 201,265 on UIHostingContentView<ModifiedContent<ModifiedContent<FieldsView, _EnvironmentKeyWritingModifier<Optional<String>>>, _EnvironmentKeyWritingModifier<DynamicTypeSize>>, EmptyView>
+2026-12-27 13:20:02.646 F  Based[56079:255e5] [com.friedrich-ulrich.based.next:touch] Touch began at 201,309 on UIHostingContentView<ModifiedContent<ModifiedContent<FieldsView, _EnvironmentKeyWritingModifier<Optional<String>>>, _EnvironmentKeyWritingModifier<DynamicTypeSize>>, EmptyView>
+2026-12-27 13:20:15.697 F  Based[56079:255e5] [com.friedrich-ulrich.based.next:touch] Touch began at 201,353 on UIHostingContentView<ModifiedContent<ModifiedContent<FieldsView, _EnvironmentKeyWritingModifier<Optional<String>>>, _EnvironmentKeyWritingModifier<DynamicTypeSize>>, EmptyView>
+2026-12-27 13:20:32.164 F  Based[56079:255e5] [com.friedrich-ulrich.based.next:touch] Touch began at 201,398 on UIHostingContentView<ModifiedContent<ModifiedContent<FieldsView, _EnvironmentKeyWritingModifier<Optional<String>>>, _EnvironmentKeyWritingModifier<DynamicTypeSize>>, EmptyView>
+2026-12-27 13:20:34.325 F  Based[56079:255e5] [com.friedrich-ulrich.based.next:touch] Touch began at 201,537 on UIHostingContentView<ModifiedContent<ModifiedContent<FieldsView, _EnvironmentKeyWritingModifier<Optional<String>>>, _EnvironmentKeyWritingModifier<DynamicTypeSize>>, EmptyView>
+2026-12-27 13:20:37.587 F  Based[56079:255e5] [com.friedrich-ulrich.based.next:touch] Touch began at 38,84 on _UIButtonBarButton native-back
+2026-12-27 13:20:37.663 F  Based[56079:255e5] [com.friedrich-ulrich.based.next:touch] Touch ended at 38,84 on _UIButtonBarButton native-back
+2026-12-27 13:23:53.992 F  Based[67384:2c716] [com.friedrich-ulrich.based.next:touch] Touch began at 42,824 on UIButton native-search
+2026-12-27 13:23:54.013 F  Based[67384:2c716] [com.friedrich-ulrich.based.next:touch] Touch ended at 42,824 on UIButton native-search
+2026-12-27 13:23:57.133 F  Based[67384:2c716] [com.friedrich-ulrich.based.next:touch] Touch began at 343,84 on _UIButtonBarButton search-cancel
+2026-12-27 13:23:57.210 F  Based[67384:2c716] [com.friedrich-ulrich.based.next:touch] Touch ended at 343,84 on _UIButtonBarButton search-cancel
+2026-12-27 13:23:58.059 F  Based[67384:2c716] [com.friedrich-ulrich.based.next:bridge] A tap on the search led nowhere
+2026-12-27 13:24:00.015 F  Based[67384:2c716] [com.friedrich-ulrich.based.next:touch] Touch began at 42,824 on UIButton native-search
+2026-12-27 13:24:00.094 F  Based[67384:2c716] [com.friedrich-ulrich.based.next:touch] Touch ended at 42,824 on UIButton native-search
+2026-12-27 13:24:02.469 F  Based[67384:2c716] [com.friedrich-ulrich.based.next:touch] Touch began at 343,84 on _UIButtonBarButton search-cancel
+2026-12-27 13:24:02.544 F  Based[67384:2c716] [com.friedrich-ulrich.based.next:touch] Touch ended at 343,84 on _UIButtonBarButton search-cancel
+2026-12-27 13:24:04.296 F  Based[67384:2c716] [com.friedrich-ulrich.based.next:bridge] A tap on the search led nowhere
+2026-12-27 13:24:09.461 F  Based[67384:2c716] [com.friedrich-ulrich.based.next:bridge] A tap on the search led nowhere
+2026-12-27 13:24:14.521 F  Based[67384:2c716] [com.friedrich-ulrich.based.next:bridge] A tap on the search led nowhere
+2026-12-27 13:24:19.995 F  Based[67384:2c716] [com.friedrich-ulrich.based.next:bridge] A tap on the search led nowhere
+2026-12-27 13:24:25.428 F  Based[67384:2c716] [com.friedrich-ulrich.based.next:bridge] A tap on the search led nowhere
+2026-12-27 13:24:31.255 F  Based[67384:2c716] [com.friedrich-ulrich.based.next:bridge] A tap on the search led nowhere
+2026-12-27 13:24:36.806 F  Based[67384:2c716] [com.friedrich-ulrich.based.next:bridge] A tap on the search led nowhere
+2026-12-27 13:24:42.129 F  Based[67384:2c716] [com.friedrich-ulrich.based.next:bridge] A tap on the search led nowhere
+2026-12-27 13:24:47.494 F  Based[67384:2c716] [com.friedrich-ulrich.based.next:bridge] A tap on the search led nowhere

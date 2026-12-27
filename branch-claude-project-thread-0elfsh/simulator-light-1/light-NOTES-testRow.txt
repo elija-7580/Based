@@ -1,0 +1,13 @@
+2026-12-27 13:19:28.802 F  Based[56079:255e5] [com.friedrich-ulrich.based.next:touch] Touch began at 42,824 on UIButton native-search
+2026-12-27 13:19:28.824 F  Based[56079:255e5] [com.friedrich-ulrich.based.next:touch] Touch ended at 42,824 on UIButton native-search
+2026-12-27 13:19:39.194 F  Based[56079:255e5] [com.friedrich-ulrich.based.next:touch] Touch began at 201,253 on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2026-12-27 13:19:39.260 F  Based[56079:255e5] [com.friedrich-ulrich.based.next:touch] Touch ended at 201,253 on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2026-12-27 13:19:45.736 F  Based[56079:255e5] [com.friedrich-ulrich.based.next:touch] Touch began at 201,221 on HostingUIButton
+2026-12-27 13:19:45.795 F  Based[56079:255e5] [com.friedrich-ulrich.based.next:touch] Touch ended at 201,221 on HostingUIButton
+2026-12-27 13:19:54.527 F  Based[56079:255e5] [com.friedrich-ulrich.based.next:touch] Touch began at 201,265 on UIHostingContentView<ModifiedContent<ModifiedContent<FieldsView, _EnvironmentKeyWritingModifier<Optional<String>>>, _EnvironmentKeyWritingModifier<DynamicTypeSize>>, EmptyView>
+2026-12-27 13:20:02.646 F  Based[56079:255e5] [com.friedrich-ulrich.based.next:touch] Touch began at 201,309 on UIHostingContentView<ModifiedContent<ModifiedContent<FieldsView, _EnvironmentKeyWritingModifier<Optional<String>>>, _EnvironmentKeyWritingModifier<DynamicTypeSize>>, EmptyView>
+2026-12-27 13:20:15.697 F  Based[56079:255e5] [com.friedrich-ulrich.based.next:touch] Touch began at 201,353 on UIHostingContentView<ModifiedContent<ModifiedContent<FieldsView, _EnvironmentKeyWritingModifier<Optional<String>>>, _EnvironmentKeyWritingModifier<DynamicTypeSize>>, EmptyView>
+2026-12-27 13:20:32.164 F  Based[56079:255e5] [com.friedrich-ulrich.based.next:touch] Touch began at 201,398 on UIHostingContentView<ModifiedContent<ModifiedContent<FieldsView, _EnvironmentKeyWritingModifier<Optional<String>>>, _EnvironmentKeyWritingModifier<DynamicTypeSize>>, EmptyView>
+2026-12-27 13:20:34.325 F  Based[56079:255e5] [com.friedrich-ulrich.based.next:touch] Touch began at 201,537 on UIHostingContentView<ModifiedContent<ModifiedContent<FieldsView, _EnvironmentKeyWritingModifier<Optional<String>>>, _EnvironmentKeyWritingModifier<DynamicTypeSize>>, EmptyView>
+2026-12-27 13:20:37.587 F  Based[56079:255e5] [com.friedrich-ulrich.based.next:touch] Touch began at 38,84 on _UIButtonBarButton native-back
+2026-12-27 13:20:37.663 F  Based[56079:255e5] [com.friedrich-ulrich.based.next:touch] Touch ended at 38,84 on _UIButtonBarButton native-back
