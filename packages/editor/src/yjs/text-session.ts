@@ -206,6 +206,11 @@ export type LiveText = readonly [blockID: string, text: RichText | undefined];
 /** So viele unbestätigte Texte je Block, und so viele Zeichen zusammen (die Verbindung bestätigt sonst nach Millisekunden). */
 const MAX_UNCONFIRMED = 200;
 const MAX_UNCONFIRMED_CHARS = 200_000;
+const mostTexts = (text: RichText | undefined) => Math.max(8, Math.min(MAX_UNCONFIRMED, Math.floor(MAX_UNCONFIRMED_CHARS / (1 + plainText(text).length))));
+/** So lange kann ein bestätigter Text beim Server noch ungespeichert sein (er speichert spätestens nach 10 s). */
+const RECENT_MS = 15_000;
+/** Einer davon ist älter: Der steht beim Server auf der Platte. */
+const fresh = <T extends { at: number }>(texts: readonly T[]): T[] => texts.slice(Math.max(0, texts.findLastIndex((t) => t.at < Date.now() - RECENT_MS)));
 /** So lange wartet der Server nach einem fehlgeschlagenen Schreiben, bevor er es noch einmal versucht. */
 const RETRY_MS = 5000;
 
@@ -243,6 +248,8 @@ export class TextSession {
   private readonly unbound = new Set<string>();
   /** Gerät: hier geänderte Blöcke, deren Text der Server noch nicht bestätigt hat. */
   private readonly unconfirmed = new Map<string, (RichText | undefined)[]>();
+  /** Gerät: die letzten bestätigten Texte je Block (`close`). */
+  private readonly recent = new Map<string, { at: number; text: RichText | undefined }[]>();
   private readonly unobserve: () => void;
   private readonly writes = (id: string) => this.texts.has(id);
   private readonly onY: (events: Y.YEvent<Y.AbstractType<unknown>>[], tx: Y.Transaction) => void;
@@ -251,6 +258,7 @@ export class TextSession {
     this.texts = opts.doc.getMap<Y.Text>(TEXTS);
     if (opts.role === "server") this.guarded(() => this.fill());
     else this.guarded(() => {
+      for (const [id, yt] of this.texts) this.keep(id, [richTextOf(yt)]);
       const changed = this.materialize([...this.texts.keys()]);
       if (changed.length > 0) opts.onSent?.(changed, false);
     });
@@ -463,7 +471,12 @@ export class TextSession {
   }
 
   private sent(id: string, text: RichText | undefined) {
-    this.unconfirmed.set(id, [...(this.unconfirmed.get(id) ?? []), text].slice(-Math.max(8, Math.min(MAX_UNCONFIRMED, Math.floor(MAX_UNCONFIRMED_CHARS / (1 + plainText(text).length))))));
+    this.unconfirmed.set(id, [...(this.unconfirmed.get(id) ?? []), text].slice(-mostTexts(text)));
+  }
+
+  private keep(id: string, texts: readonly (RichText | undefined)[]) {
+    const at = Date.now(), all = fresh([...(this.recent.get(id) ?? []), ...texts.map((text) => ({ at, text }))]);
+    this.recent.set(id, all.slice(-mostTexts(all.at(-1)?.text)));
   }
 
   /** Kam etwas vom Server und ist hier nichts unbestätigt, hat er genau diesen Text. */
@@ -473,15 +486,19 @@ export class TextSession {
       const yt = this.texts.get(id);
       if (!yt || this.unbound.has(id)) continue;
       if (this.unconfirmed.has(id)) this.sent(id, richTextOf(yt));
-      else same.push([id, richTextOf(yt)]);
+      else {
+        same.push([id, richTextOf(yt)]);
+        this.keep(id, [richTextOf(yt)]);
+      }
     }
     if (same.length > 0) this.opts.onSent?.(same, true);
   }
 
   /** Gerät: Der Server hat alles bis hierher. */
   confirmed() {
-    const texts = [...this.unconfirmed.keys()].flatMap((id): LiveText[] => {
+    const texts = [...this.unconfirmed].flatMap(([id, list]): LiveText[] => {
       const yt = this.texts.get(id);
+      this.keep(id, list);
       return yt ? [[id, richTextOf(yt)]] : [];
     });
     this.unconfirmed.clear();
@@ -530,8 +547,12 @@ export class TextSession {
   close() {
     if (this.closed) return;
     this.store.liveText.delete(this.writes);
-    // Was der Server nicht mehr bestätigt hat, kam vielleicht trotzdem an
-    const left = [...this.unconfirmed].flatMap(([id, list]) => list.map((t): LiveText => [id, t]));
+    // Bestätigt heißt: beim Server im Speicher. Startet er neu, bevor er speichern konnte (Platte voll), steht dort ein
+    // Text von davor. Und was er nicht mehr bestätigt hat, kam vielleicht trotzdem an.
+    const left = [
+      ...[...this.recent].flatMap(([id, list]) => (fresh(list).length > 1 ? fresh(list).map((r): LiveText => [id, r.text]) : [])),
+      ...[...this.unconfirmed].flatMap(([id, list]) => list.map((t): LiveText => [id, t])),
+    ];
     this.unconfirmed.clear();
     if (left.length > 0) this.opts.onSent?.(left, false);
     if (this.opts.role === "server") this.flush();

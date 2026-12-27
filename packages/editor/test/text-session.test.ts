@@ -1,6 +1,6 @@
 // ADR 0016 (E7): Echtzeit-Text des neuen Editors – Y.Text je Block. Server + zwei Geräte im Speicher: Yjs-Updates
 // und Records (Sync v2) werden direkt weitergereicht, Verbindungen lassen sich anhalten (gleichzeitiges Tippen).
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { blockCommands as cmd, MemoryPersistence, plainText, WorkspaceStore, type Block, type RecordKeyString, type WireRecord } from "@based/core";
 import * as Y from "yjs";
 import { richTextOf, TEXTS, TextSession, writeRuns } from "../src/yjs/text-session.js";
@@ -126,6 +126,31 @@ describe("Echtzeit-Text: Server und zwei Geräte", () => {
     const doc = new Y.Doc(), session = new TextSession(store, "P", { doc, role: "server", debounceMs: 60_000 });
     return { store, doc, session, y: () => doc.getMap<Y.Text>(TEXTS).get("t"), text: () => plainText(store.blocks.get("t")?.text) };
   };
+
+  it("Gerät: Nach dem Ende nennt es auch die Texte vor dem zuletzt bestätigten, der Server hat vielleicht nur sie gespeichert", () => {
+    vi.useFakeTimers();
+    try {
+      const { store, doc, session } = lone(), sent: [string, boolean][] = [];
+      session.close();
+      const device = new TextSession(store, "P", { doc, role: "device", onSent: (texts, confirmed) => { for (const [, text] of texts) sent.push([plainText(text), confirmed]); } });
+      const type = (text: string) => { store.transact("t", (tx) => tx.update("t", (b) => { b.text = text; })); device.confirmed(); };
+      type("milk 1");
+      vi.advanceTimersByTime(60_000);
+      type("milk 1 2");
+      type("milk 1 2 3");
+      expect(sent.splice(0)).toEqual([["milk 1", true], ["milk 1 2", true], ["milk 1 2 3", true]]);
+      device.close();
+      expect(sent).toEqual([["milk 1", false], ["milk 1 2", false], ["milk 1 2 3", false]]);
+      // Lange nichts getippt: Was bestätigt ist, ist auch gespeichert
+      sent.length = 0;
+      const later = new TextSession(store, "P", { doc, role: "device", onSent: (texts, confirmed) => { for (const [, text] of texts) sent.push([plainText(text), confirmed]); } });
+      vi.advanceTimersByTime(60_000);
+      later.close();
+      expect(sent).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 
   it("Block wird auf eine andere Seite gezogen, während Getipptes wartet: Es steht danach im Record", () => {
     const { store, doc, session, y, text } = lone();
