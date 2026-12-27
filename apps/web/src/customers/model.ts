@@ -143,7 +143,7 @@ export function durationLabel(seconds: number | undefined): string {
 
 /** Fälligkeit in Worten: „due today“, „3 days overdue“, „in 5 days“. */
 export function dueLabel(ms: number, now: number): string {
-  const days = Math.floor((startOfDay(ms) - startOfDay(now)) / DAY);
+  const days = Math.round((startOfDay(ms) - startOfDay(now)) / DAY);
   if (days === 0) return "due today";
   if (days < 0) return `${-days} ${days === -1 ? "day" : "days"} overdue`;
   return `in ${days} ${days === 1 ? "day" : "days"}`;

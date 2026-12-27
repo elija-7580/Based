@@ -8,7 +8,7 @@ import type { Block, Database, DatabaseView, PropertySchema, PropertyValue, Rich
 import type { WorkspaceStore } from "../store/store.js";
 import { Formula, FormulaError, type FormulaEnvironment } from "./formula.js";
 import {
-  addCalendar, typeName, asList, bool, compareValues, date, describe, EMPTY, formatICU, fromJSDate, isEmptyValue, list,
+  addCalendar, typeName, asList, bool, compareValues, date, daysBetween, describe, EMPTY, formatICU, fromJSDate, isEmptyValue, list,
   localizedStandardCompare, num, parseDate, parseSwiftDouble, plainNumber, startOfDay, str, toJSDate, truthy,
   type DateValue, type Value,
 } from "./value.js";
@@ -489,7 +489,7 @@ export class QueryEngine {
       case "range": return nums.length ? num(Math.max(...nums) - Math.min(...nums)) : EMPTY;
       case "earliest": return dates.length ? date({ start: Math.min(...dates), includeTime: false }) : EMPTY;
       case "latest": return dates.length ? date({ start: Math.max(...dates), includeTime: false }) : EMPTY;
-      case "dateRange": return dates.length ? str(durationText(Math.max(...dates) - Math.min(...dates))) : EMPTY;
+      case "dateRange": return dates.length ? str(durationText(daysBetween(Math.min(...dates), Math.max(...dates), flat.some((v) => v.t === "date" && v.v.includeTime)))) : EMPTY;
       case "checked": return num(bools.filter((b) => b).length);
       case "unchecked": return num(bools.filter((b) => !b).length);
       case "percentChecked": return pct(bools.filter((b) => b).length);
@@ -988,9 +988,8 @@ function containsCaseInsensitive(hay: string, needle: string): boolean {
   return hay.toLocaleLowerCase().includes(needle.toLocaleLowerCase());
 }
 
-/** Dauer für „Date range“ (Swift `durationText`). */
-export function durationText(seconds: number): string {
-  const days = Math.trunc(seconds / 86_400);
+/** Dauer in Tagen für „Date range“ (Swift `durationText`). */
+export function durationText(days: number): string {
   if (days >= 365) { const n = Math.trunc(days / 365); return `${n} year${n === 1 ? "" : "s"}`; }
   if (days >= 30) { const n = Math.trunc(days / 30); return `${n} month${n === 1 ? "" : "s"}`; }
   if (days >= 7) { const n = Math.trunc(days / 7); return `${n} week${n === 1 ? "" : "s"}`; }
