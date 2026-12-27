@@ -76,6 +76,14 @@ final class BasedUITests: XCTestCase {
     /// The button at the bottom right makes what fits the screen.
     private func create(line: UInt = #line) { press(app.buttons["native-create"].firstMatch, "the button for something new", line: line) }
     private var top: XCUIElement { app.staticTexts["home-date"].firstMatch }
+    /// Home shows its beginning. Asked whether it can be tapped while the list still runs, XCTest ends the test by itself.
+    private func atTop() -> Bool {
+        for _ in 0..<12 {
+            if top.exists, top.frame.minY >= app.navigationBars.firstMatch.frame.maxY - 8 { return true }
+            pause(0.4)
+        }
+        return false
+    }
     private func bar(_ id: String, line: UInt = #line) { press(app.navigationBars.buttons[id].firstMatch, id, line: line) }
     private func row(_ words: String, line: UInt = #line) {
         var wanted = find(words)
@@ -291,12 +299,12 @@ final class BasedUITests: XCTestCase {
         // A tap on the clock leads to the top, like in every app of iOS.
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 60, dy: 20)).tap()
         pause(1)
-        XCTAssertTrue(top.isHittable, "The clock did not lead to the top")
+        XCTAssertTrue(atTop(), "The clock did not lead to the top")
         list.swipeUp(velocity: .slow)
         pause(0.8)
         // A second tap on the capsule leads back to the top.
         tab("Home")
-        XCTAssertTrue(top.isHittable, "The capsule did not lead to the top")
+        XCTAssertTrue(atTop(), "The capsule did not lead to the top")
 
         // The places lie beside each other: a swipe over the capsules, and one from the right edge.
         app.navigationBars.firstMatch.swipeLeft()
