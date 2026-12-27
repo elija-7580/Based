@@ -1,38 +1,34 @@
 ** TEST BUILD SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testPanel]' started.
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:41: error: -[BasedUITests.BasedUITests testPanel] : Failed to get matching snapshots: Timed out while evaluating UI query.
-Test Case '-[BasedUITests.BasedUITests testPanel]' failed (89.187 seconds).
-Test Suite 'BasedUITests' failed at 2026-12-27 07:34:29.608.
-Test Suite 'BasedUITests.xctest' failed at 2026-12-27 07:34:29.609.
-Test Suite 'Selected tests' failed at 2026-12-27 07:34:29.609.
-** TEST EXECUTE FAILED **
+Test Case '-[BasedUITests.BasedUITests testPanel]' passed (243.410 seconds).
+** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testPage]' started.
-Test Case '-[BasedUITests.BasedUITests testPage]' passed (225.558 seconds).
+Test Case '-[BasedUITests.BasedUITests testPage]' passed (190.474 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testViews]' started.
-Test Case '-[BasedUITests.BasedUITests testViews]' passed (157.633 seconds).
+Test Case '-[BasedUITests.BasedUITests testViews]' passed (133.990 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testMail]' started.
-Test Case '-[BasedUITests.BasedUITests testMail]' passed (279.175 seconds).
+Test Case '-[BasedUITests.BasedUITests testMail]' passed (246.370 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testTapToWrite]' started.
-Test Case '-[BasedUITests.BasedUITests testTapToWrite]' passed (85.351 seconds).
+Test Case '-[BasedUITests.BasedUITests testTapToWrite]' passed (75.845 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testLanes]' started.
-Test Case '-[BasedUITests.BasedUITests testLanes]' passed (166.081 seconds).
+Test Case '-[BasedUITests.BasedUITests testLanes]' passed (153.511 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testFormTwice]' started.
-Test Case '-[BasedUITests.BasedUITests testFormTwice]' passed (159.348 seconds).
+Test Case '-[BasedUITests.BasedUITests testFormTwice]' passed (162.638 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testGraph]' started.
-Test Case '-[BasedUITests.BasedUITests testGraph]' passed (174.929 seconds).
+Test Case '-[BasedUITests.BasedUITests testGraph]' passed (173.853 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testStill]' started.
-Test Case '-[BasedUITests.BasedUITests testStill]' passed (164.315 seconds).
+Test Case '-[BasedUITests.BasedUITests testStill]' passed (172.616 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testTickAndLeave]' started.
-Test Case '-[BasedUITests.BasedUITests testTickAndLeave]' passed (106.602 seconds).
+Test Case '-[BasedUITests.BasedUITests testTickAndLeave]' passed (107.355 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testAnswerInChat]' started.
-Test Case '-[BasedUITests.BasedUITests testAnswerInChat]' passed (109.789 seconds).
+Test Case '-[BasedUITests.BasedUITests testAnswerInChat]' passed (102.862 seconds).
 ** TEST EXECUTE SUCCEEDED **
