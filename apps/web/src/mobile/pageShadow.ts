@@ -67,12 +67,15 @@ export class PageShadow {
     return undefined;
   }
 
-  /** Hinter dem letzten Umbruch steht nichts mehr: Dort gibt es kein Stück. */
+  /**
+   * Hinter dem letzten Umbruch steht nichts mehr: Dort gibt es kein Stück. Ist die letzte Zeile leer, ist sie gemeint: iOS
+   * notiert wartende Tasten manchmal dahinter, und sonst bliebe sie als leere Zeile davor stehen.
+   */
   private find(pos: number): Found | undefined {
     let start = 0;
     for (let index = 0; index < this.parts.length; index++) {
       const part = this.parts[index]!, end = start + part.text.length;
-      if (pos < end || (pos === end && index === this.parts.length - 1 && !part.text.endsWith("\n"))) return { part, index, start };
+      if (pos < end || (pos === end && index === this.parts.length - 1 && (!part.text.endsWith("\n") || part.text === "\n" || part.text.endsWith("\n\n")))) return { part, index, start };
       start = end;
     }
     return undefined;

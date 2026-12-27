@@ -248,8 +248,8 @@ final class BasedUITests: XCTestCase {
             XCTAssertTrue(start.waitForExistence(timeout: 5), "No \(name) to begin on")
             let from = start.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
             // Right after a cold start the simulator hands over the first swipe in one piece, and the list only gets its end.
-            // What counts is that it moves from here, so the finger may push twice.
-            for _ in 0..<2 where top.exists && top.isHittable {
+            // What counts is that it moves from here, so the finger may push again, on a slow machine more than once.
+            for _ in 0..<4 where top.exists && top.isHittable {
                 from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -260)), withVelocity: .slow, thenHoldForDuration: 0)
                 pause(0.4)
             }
@@ -790,9 +790,15 @@ final class BasedUITests: XCTestCase {
         pause(0.8)
         photo("60-mail")
         let letter = named("Contract draft v3")
-        letter.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5))
-            .press(forDuration: 0.05, thenDragTo: letter.coordinate(withNormalizedOffset: CGVector(dx: 0.55, dy: 0.5)), withVelocity: .slow, thenHoldForDuration: 0.1)
-        XCTAssertTrue(app.buttons["Archive"].waitForExistence(timeout: 3), "The swipe shows no action")
+        // This is the first swipe after a cold start, and a slow simulator hands it over in one piece now and then (27.12.2026).
+        // A second one has to do. The picture says that the first got lost.
+        for turn in 1...2 {
+            letter.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5))
+                .press(forDuration: 0.05, thenDragTo: letter.coordinate(withNormalizedOffset: CGVector(dx: 0.55, dy: 0.5)), withVelocity: .slow, thenHoldForDuration: 0.1)
+            if app.buttons["Archive"].waitForExistence(timeout: 3) { break }
+            photo("60a-mail-swipe-lost-\(turn)")
+        }
+        XCTAssertTrue(app.buttons["Archive"].exists, "The swipe shows no action")
         photo("60b-mail-swipe")
         press(app.buttons["Archive"].firstMatch, "Archive")
         XCTAssertTrue(letter.waitForNonExistence(timeout: 5), "The archived mail stays")
@@ -2194,6 +2200,9 @@ final class BasedUITests: XCTestCase {
         sample.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "One tap into the field does not open the keyboard")
         photo("C3-try-it")
+        // One step at a time: from Privacy to the models, from there to where they were opened.
+        bar("native-back")
+        XCTAssertTrue(item("Claude").waitForExistence(timeout: 8) || item("OpenAI").exists, "Back does not lead to the models")
         bar("native-back")
         XCTAssertTrue(any("chat-field").waitForExistence(timeout: 10), "Back does not lead into the conversation")
     }

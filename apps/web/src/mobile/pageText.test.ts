@@ -108,6 +108,26 @@ describe("Seite als Text der iPhone-App", () => {
     expect(field.text).toBe("Light\nHeating\nCosts\nRent\n");
   });
 
+  // UI-Test `testTyping`, 27.12.2026: Wartende Tasten notierte iOS hinter dem letzten Umbruch, davor stand dann eine leere Zeile zu viel.
+  it("meint hinter dem letzten Umbruch die leere letzte Zeile", () => {
+    const { store, pageID, field } = open([""]);
+    field.caret = 0;
+    field.type("## Costs\n");
+    field.caret = field.text.length;
+    for (const c of "Rent and v") field.put(c);
+    field.settle();
+    for (const c of "an\n1. Keys") field.put(c);
+    field.settle();
+    expect(kinds(store, pageID)).toEqual(["heading2:Costs", "text:Rent and van", "numberedList:Keys"]);
+    expect(field.text).toBe("Costs\nRent and van\nKeys\n");
+    expect(field.caret).toBe(field.text.length - 1);
+    // Steht dort schon etwas, beginnt dahinter eine neue Zeile.
+    field.caret = field.text.length;
+    for (const c of "Neu") field.put(c);
+    field.settle();
+    expect(kinds(store, pageID).at(-1)).toBe("text:Neu");
+  });
+
   it("schreibt an der richtigen Stelle weiter, wenn ein anderes Gerät davor etwas einfügt", () => {
     const { store, pageID, field } = open(["Anfang", "Mitte"]);
     field.at("Mitte");

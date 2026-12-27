@@ -558,7 +558,9 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
             next = NSRange(location: move(before.location), length: 0)
             next.length = max(0, move(before.upperBound) - next.location)
         }
-        next = NSIntersectionRange(next, NSRange(location: 0, length: length)).length > 0 ? next : NSRange(location: min(next.location, length), length: 0)
+        // Behind the last break only if something stands in the last line. An empty one is meant itself, as in `textViewDidChangeSelection`.
+        let most = lines.last?.text.isEmpty == true ? length - 1 : length
+        next = NSIntersectionRange(next, NSRange(location: 0, length: length)).length > 0 ? next : NSRange(location: min(next.location, most), length: 0)
         if next.length == 0, lost == nil { next.location = gather(at: next.location) } else if field.selectedRange != next { field.selectedRange = next }
         sent = nil
         rest = next
