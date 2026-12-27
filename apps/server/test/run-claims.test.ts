@@ -91,12 +91,12 @@ it("ein erlaubter Aufruf geht an ein Gerät; meldet es sich nicht mehr, wird er 
 });
 
 it("führt der Server selbst aus, legen Geräte Läufe nur an, jeden einmal", () => {
-  let known: Known | undefined;
-  const { ask } = claims(() => known, true);
+  const run: { known?: Known } = {};
+  const { ask } = claims(() => run.known, true);
   expect(ask("a")).toBe(false);
   expect(ask("a", RUN_NEW)).toBe(true);
   expect(ask("b", RUN_NEW)).toBe(false);
-  known = { status: "done" };
+  run.known = { status: "done" };
   expect(ask("a", RUN_NEW)).toBe(false);
 });
 

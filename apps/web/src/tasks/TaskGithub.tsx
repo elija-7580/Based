@@ -69,7 +69,6 @@ function IssuePanel({ task, readOnly, server, drawnFor }: { task: Task; readOnly
   const [comment, setComment] = useKeptDraft("github-comment:" + scope);
   // Kennung des abgeschickten Kommentars, bis GitHub ihn hat: Derselbe Text geht auch nach einem Neustart nicht zweimal hinaus.
   const [posting, setPosting] = useKeptDraft("github-comment-sent:" + scope);
-  const [requestID, setRequestID] = useState(() => crypto.randomUUID());
   useEffect(() => {
     let live = true;
     setInfo(undefined);
@@ -85,7 +84,7 @@ function IssuePanel({ task, readOnly, server, drawnFor }: { task: Task; readOnly
   const act = async (run: (s: GithubServer) => Promise<string>) => {
     if (!server || busy) return;
     setBusy(true); setError(undefined);
-    try { setNote(await run(server)); setOpen(undefined); setRequestID(crypto.randomUUID()); }
+    try { setNote(await run(server)); setOpen(undefined); }
     catch (e) { setError(message(e)); }
     finally { setBusy(false); }
   };
