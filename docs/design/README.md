@@ -203,6 +203,13 @@ ersten Start und in der Tour gilt eine Ausnahme von „Eine Farbe“ und „kein
 - **Vorlagen** (letzter Schritt; Elijá, 26. 12. 2026, zu den Karten mit grauen Symbolen: „diese kacheln schauen da nicht so
   cool aus“): jede hat einen eigenen kleinen Tisch in ihrer Farbe, der Name steht oben, die Figur unten auf der Kante. Vier
   in einer Reihe, am Telefon zwei. Kein Symbol, kein Schatten. „Import from Notion“ und „Start empty“ sind Zeilen mit Pfeil.
+- **Einrichten mit KI** (Elijá, 26. 12. 2026: „so wirklich ein gut durchgeführtes Onboarding … nicht nur Daten importieren,
+  sondern eigentlich gesamten Kontext geben“): vier Schritte zwischen „Your data“ und „This is a beta“, jeder überspringbar.
+  Modelle verbinden, Team mit einem Modell je Agent, Wissen aus anderen Assistenten, andere KI-Apps am selben Gedächtnis.
+  „Skip“ führt zur Wahl am Ende, „Not now“ nur zum nächsten Schritt. Das Team ist ein Vorschlag als Liste: jede Zeile lässt
+  sich ändern, ein Satz an den Main Agent ergänzt sie, angelegt wird erst mit dem Knopf. Übernommene Memories sieht man
+  vor dem Speichern; Privates bleibt draußen, bis man es dazunimmt. „team“ gibt es erst mit einem Modell. Am Telefon, im
+  Build ohne AI und beim erneuten Öffnen fehlen alle vier. Code: `screens/AiSetup.tsx`, Regeln fürs Team: `team/onboardingTeam.ts`.
 - **Am Telefon** reicht der Tisch hinter die Uhr, der Knopf weiter liegt auf jedem Schritt an derselben Stelle unten (50 px,
   volle Breite), „Back“ und „Skip“ leise darunter. Man wischt durch die Schritte. Es gibt noch keine Leiste.
 - **iPhone-App, eine Ausnahme mehr** (Elijá, 25. 12. 2026, 18:03: „Funktionen sollen ruhig sein, aber halt das Onboarding und

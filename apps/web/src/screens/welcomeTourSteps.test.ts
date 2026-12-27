@@ -1,10 +1,10 @@
 // BSD-551: Schritte und Texte des Einstiegs.
 import { describe, expect, it } from "vitest";
-import { skipTarget, stepAfter, tourStepText, tourSteps, type TourEnv } from "./welcomeTourSteps.js";
+import { isSetupStep, skipTarget, stepAfter, tourStepText, tourSteps, type TourEnv } from "./welcomeTourSteps.js";
 
 const mac: TourEnv = { mac: true, meetings: true };
-const allText = (env: TourEnv) => tourSteps(env).filter((s) => s !== "start")
-  .map((s) => tourStepText(s as Exclude<typeof s, "start">, env)).flatMap((t) => [t.title, t.lead, ...t.points.flatMap((p) => [p.title, p.text])]).join("\n");
+const allText = (env: TourEnv) => tourSteps(env).filter((s) => s !== "start" && !isSetupStep(s))
+  .map((s) => tourStepText(s as Parameters<typeof tourStepText>[0], env)).flatMap((t) => [t.title, t.lead, ...t.points.flatMap((p) => [p.title, p.text])]).join("\n");
 
 describe("welcomeTour", () => {
   it("fünf Schritte in der Mac-App; ohne Meetings vier; Wiederaufruf ohne die Wahl", () => {
@@ -16,6 +16,14 @@ describe("welcomeTour", () => {
   it("Based Notes (stable) nennt sich nicht Beta", () => {
     expect(tourSteps(mac, "stable")).toEqual(["welcome", "data", "meetings", "start"]);
     expect(tourSteps({ ...mac, revisit: true }, "stable")).toEqual(["welcome", "data", "meetings"]);
+  });
+
+  it("mit KI: erst Modelle, das Team nur mit eingeschalteter AI, dann Kontext und andere Apps", () => {
+    const ai = { ...mac, meetings: false, ai: true };
+    expect(tourSteps(ai)).toEqual(["welcome", "data", "models", "context", "apps", "beta", "start"]);
+    expect(tourSteps({ ...ai, team: true })).toEqual(["welcome", "data", "models", "team", "context", "apps", "beta", "start"]);
+    expect(tourSteps({ ...ai, team: true, revisit: true })).toEqual(["welcome", "data", "beta"]);
+    expect(tourSteps({ ...mac, meetings: false, team: true })).toEqual(["welcome", "data", "beta", "start"]);
   });
 
   it("Weiter, Zurück und Skip", () => {

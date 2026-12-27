@@ -37,15 +37,17 @@ const dialog = (page: Page) => page.getByTestId("connection-dialog");
 const toast = (page: Page) => page.getByTestId("connections-message");
 
 // Seit der Abnahme Google Calendar (22.12.2026) fünf: „Google Calendar“ ist der Kalender selbst (lesen und schreiben).
-test("Suche „Google“: fünf Einträge, die sagen, was sie verbinden; der Link heißt Link und „Read only“", async ({ page }) => {
+// Seit 27.12.2026 sechs: „Google Gemini“ sind Modelle mit eigenem Schlüssel und stehen außerhalb der Gruppe „Google“.
+test("Suche „Google“: sechs Einträge, die sagen, was sie verbinden; der Link heißt Link und „Read only“", async ({ page }) => {
   await open(page);
   await search(page).fill("google");
-  await expect(offers(page)).toHaveCount(5);
-  expect(await names(page)).toEqual(["Gmail", "Google Calendar", "Google Contacts", "Google Workspace tools", "Google calendar link"]);
+  await expect(offers(page)).toHaveCount(6);
+  expect(await names(page)).toEqual(["Gmail", "Google Calendar", "Google Contacts", "Google Workspace tools", "Google calendar link", "Google Gemini"]);
   // Eine Gruppe „Google“ mit einem Satz, welche Anmeldung was abdeckt – nicht zehn einzelne Zeilen.
   const family = page.getByTestId("connections-provider");
   await expect(family).toHaveCount(1);
   await expect(family).toHaveAttribute("data-provider", "google");
+  await expect(family.getByTestId("connection-offer")).toHaveCount(5);
   await expect(family.getByTestId("provider-note")).toContainText("Gmail, Calendar, Contacts and the Workspace tools share one sign-in");
   // Jede Zeile nennt, wo sie wirkt und ob sie schreibt.
   const facts = (name: string) => offers(page).and(page.getByRole("listitem", { name, exact: true })).getByTestId("connection-how");
@@ -263,7 +265,7 @@ for (const theme of ["light", "dark"] as const) {
       await page.setViewportSize(size);
       await open(page);
       await search(page).fill("google");
-      await expect(offers(page)).toHaveCount(5);
+      await expect(offers(page)).toHaveCount(6);
       const root = page.getByTestId("connections");
       expect(await root.evaluate((el) => el.scrollWidth - el.clientWidth), `${size.width}`).toBeLessThanOrEqual(1);
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${size.width}`).toBeLessThanOrEqual(1);
@@ -275,6 +277,8 @@ for (const theme of ["light", "dark"] as const) {
         expect(button.x + button.width, `${size.width}`).toBeLessThanOrEqual(size.width);
         expect(button.height).toBeGreaterThanOrEqual(24);
         const facts = row.getByTestId("connection-how");
+        // Modelle nennen keinen Ort: sie wirken überall, wo man ein Modell wählt.
+        if ((await row.getAttribute("aria-label")) === "Google Gemini") { await expect(facts).toHaveCount(0); continue; }
         expect(await facts.evaluate((el) => el.scrollWidth - el.clientWidth), `${size.width} facts`).toBeLessThanOrEqual(1);
       }
       await search(page).fill("");

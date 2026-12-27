@@ -11,11 +11,13 @@ import { Icon } from "../icons.js";
 import { useTranscriptionSetup } from "../meeting/useTranscription.js";
 import { downloadPercent, megabytes, type TranscribeModelChoice, type TranscriptionStep } from "../meeting/whisper.js";
 import { featureVisible } from "../shell/beta.js";
-import { type TourStepID } from "../shell/firstRun.js";
-import { aiEnabled } from "../shell/ai.js";
+import type { SetupStepID, TourStepID } from "../shell/firstRun.js";
+import { AI_OPTION, aiEnabled } from "../shell/ai.js";
+import { isGuest } from "../shell/guest.js";
+import { PHONE_LAYOUT_QUERY } from "../phone/usePhoneLayout.js";
 import type { Route } from "../shell/router.js";
 import { Desk, Fix, Pen, type FigureName, type Tone } from "./Desk.js";
-import { skipTarget, stepAfter, tourStepText, tourSteps, type TourEnv, type TourStepText } from "./welcomeTourSteps.js";
+import { isSetupStep, skipTarget, stepAfter, tourStepText, tourSteps, type TourEnv, type TourStepText } from "./welcomeTourSteps.js";
 import { nativePen, nativeTourText, useNativeStart, type NativeStartStep } from "../mobile/nativeStart.js";
 import "./welcome.css";
 
@@ -36,7 +38,9 @@ export const lastInputWasPointer = (): boolean => pointerLast;
 export function tourEnv(revisit = false): TourEnv {
   const mac = isTauri();
   const force = (globalThis as { __basedTourMeetings?: unknown }).__basedTourMeetings === true;
-  return { mac, meetings: (mac || force) && featureVisible("meetings"), revisit };
+  // Am Telefon bleibt der Einstieg kurz: Anmelden, Einfügen und Einrichten anderer Apps gehören an den Rechner.
+  const ai = AI_OPTION && !isGuest() && !globalThis.matchMedia?.(PHONE_LAYOUT_QUERY).matches;
+  return { mac, meetings: (mac || force) && featureVisible("meetings"), revisit, ai, team: aiEnabled() };
 }
 
 /** Fortschrittspunkte oben (nur Anzeige, nicht anklickbar). */
@@ -65,7 +69,7 @@ export function useStepSwipe(next: (() => void) | undefined, back: (() => void) 
 }
 
 interface StepProps {
-  step: Exclude<TourStepID, "start">;
+  step: Exclude<TourStepID, "start" | SetupStepID>;
   env: TourEnv;
   /** zu einem anderen Schritt (Weiter, Zurück, Skip beim ersten Start) */
   onGo: (s: TourStepID) => void;
@@ -106,7 +110,7 @@ function tourWays(step: StepProps["step"], env: TourEnv, onGo: (s: TourStepID) =
 /** Die Schritte der Tour für die iPhone-App (mobile/nativeStart.ts), in ihrer Reihenfolge und ohne die Wahl am Ende. */
 export function nativeTour(env: TourEnv): NativeStartStep[] {
   const steps = tourSteps(env);
-  return steps.filter((s): s is StepProps["step"] => s !== "start").map((s) => {
+  return steps.filter((s): s is StepProps["step"] => s !== "start" && !isSetupStep(s)).map((s) => {
     const w = tourWays(s, env, () => undefined);
     return {
       id: s, tone: DESK[s][0], figure: DESK[s][1], ...nativeTourText(textOf(s, env)), place: [steps.indexOf(s) + 1, steps.length], ...(s === "welcome" ? { logo: true as const } : {}),
@@ -117,7 +121,7 @@ export function nativeTour(env: TourEnv): NativeStartStep[] {
 }
 /** Was ein Tipp dort bewirkt. */
 export function nativeTourHandlers(at: TourStepID, env: TourEnv, onGo: (s: TourStepID) => void, onClose?: () => void) {
-  const steps = tourSteps(env), w = at === "start" ? undefined : tourWays(at, env, onGo, onClose);
+  const steps = tourSteps(env), w = at === "start" || isSetupStep(at) ? undefined : tourWays(at, env, onGo, onClose);
   return {
     go: (to: string) => { const s = steps.find((x) => x === to); if (s) onGo(s); },
     press: (id: string) => { if (id === "back") onGo(stepAfter(steps, at, -1)); else if (id === "next") w?.next(); else if (id === "skip") w?.skip(); },
@@ -190,7 +194,7 @@ export const WelcomeTourScreen = guarded("WelcomeTourScreen", WelcomeTourScreenC
 function WelcomeTourScreenContent({ onClose, onNavigate }: { onClose: () => void; onNavigate: (r: Route) => void }) {
   const env = tourEnv(true);
   const [step, setStep] = useState<TourStepID>("welcome");
-  const s = step === "start" ? "welcome" : step;
+  const s = step === "start" || isSetupStep(step) ? "welcome" : step;
   useNativeStart({ at: s, steps: nativeTour(env) }, nativeTourHandlers(s, env, setStep, onClose));
   return (
     <div className="content welcome" data-testid="welcome-tour">
