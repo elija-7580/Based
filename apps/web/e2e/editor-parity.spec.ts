@@ -309,6 +309,34 @@ test("Button-Block: Vorlage einfügen, Seite in Datenbank anlegen, Rückfrage, �
 // Titel live, Backlink und Papierkorb, Gliederung, Synced Block über drei Seiten mit Unsync und Papierkorb-Hinweis,
 // Blockmenü- und Auswahl-Abläufe, Toggles, Nummerierung und Spalten, Callout-Icon, Datei-Uploads, Seiten-Optionen.
 
+// CI-Lauf 52083770497: Kam die Suche dem letzten Buchstaben nicht nach, schluckte die Erwähnung beide Enter und das
+// „/File“ danach und legte eine Seite „Zepp/File“ an.
+test("@ mit Enter vor den Treffern: weiter schreiben geht, die Erwähnung kommt an ihre Stelle", async ({ page }) => {
+  const zeppelin = await createPage(page, "Project Zeppelin");
+  await createPage(page, "Fast notes");
+  await openBlockPage(page, "Fast notes");
+  await page.evaluate(() => {
+    const client = (globalThis as unknown as { __based: { client: { findPages: (text: string, limit: number) => Promise<unknown> } } }).__based.client, find = client.findPages.bind(client);
+    client.findPages = async (text, limit) => { if (text === "Zepp") await new Promise((r) => setTimeout(r, 700)); return find(text, limit); };
+  });
+  await focusEditorEnd(page);
+  await page.keyboard.type("See @Zep");
+  const option = page.getByTestId("mention-menu").getByRole("option", { name: /Project Zeppelin/ });
+  await expect(option).toBeVisible();
+  await page.keyboard.type("p");
+  // Ohne zu warten: Nach 700 ms wären die Treffer da, und es ginge auch so.
+  await page.keyboard.press("Enter");
+  await page.keyboard.type(" today");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Next");
+  const mention = editor(page).locator(".bx2-mention[data-page]");
+  await expect(mention).toHaveAttribute("data-page", zeppelin);
+  await page.keyboard.type(" line");
+  const lines = editor(page).locator("[data-editable-id]");
+  await expect(lines.filter({ hasText: "See" })).toHaveText(/^See\s+Project Zeppelin\s+today$/);
+  await expect(lines.filter({ hasText: "Next" })).toHaveText("Next line");
+});
+
 test("@ erwähnt Seiten: Titel live, Klick navigiert, Backlink sichtbar, Papierkorb markiert", async ({ page }) => {
   const zeppelin = await createPage(page, "Project Zeppelin");
   await createPage(page, "Notes");

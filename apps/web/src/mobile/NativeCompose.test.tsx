@@ -122,6 +122,24 @@ it("sichert nicht ohne eine Datei, die sich nicht lesen ließ", async () => {
   expect(names(t)).toEqual(["b.txt"]);
 });
 
+it("sichert nicht mehr von selbst, wenn man weiterschreiben will", async () => {
+  const t = await mount();
+  const save = vi.spyOn(t.store, "saveDraft").mockResolvedValue(true);
+  void t.say("expect", 1);
+  void t.say("save");
+  void t.say("stay");
+  expect(shown!.saves).toBeUndefined();
+  file(t, "a.txt");
+  expect(save).not.toHaveBeenCalled();
+  expect(t.store.getState().composing).toBe(NEW_DRAFT);
+});
+
+it("nennt eine unlesbare Datei nicht zu groß", async () => {
+  const t = await mount();
+  void t.say("expect", 1);
+  expect(t.say("attach", "note.txt", "unread", null)).toBe("It could not be read. Open it once in its own app, then try again.");
+});
+
 it("sagt je Datei, warum sie fehlt, und nimmt die nächste trotzdem", async () => {
   const t = await mount();
   expect(t.say("attach", "x".repeat(256), "text/plain", btoa("x"))).toBe("Choose a file with a name of 1 to 255 characters.");

@@ -828,6 +828,7 @@ export class SyncClient {
       const seen = this.seenStates(records);
       // Vorher: Geht die Antwort verloren, war der Stand trotzdem beim Server
       this.noteSent(records, this.store.clock.wallClock());
+      this.persistence.requestStarts();
       const body = new JSONText(`{"records":[${records.map(textOf).join(",")}],"deletions":${JSON.stringify(deletions)}${seen ? `,"seen":${JSON.stringify(seen)}` : ""}}`);
       try {
         reply = await this.request<PushReply>("POST", "sync/v2/push" + (this.boot ? "?boot=1" : ""), body, signal, caps.gzip && !this.gzipRefused, epoch);
@@ -1051,6 +1052,7 @@ export class SyncClient {
       false,
       epoch,
     );
+    this.persistence.requestStarts();
     /** Die nächste Seite, schon unterwegs, während die vorige angewendet wird. Angewendet wird streng nacheinander. */
     let ahead: { from: number; page: Promise<PullReply> } | undefined;
     /** Eine Seite ab `from` holen, prüfen und anwenden. Schreibt keinen Cursor. */
@@ -1230,6 +1232,7 @@ export class SyncClient {
     // haben. Also noch einmal nachsehen, bis nichts dazwischenkam (begrenzt: der Pull danach holt den Rest).
     for (let tries = 0; tries < MERGE_LOOKS; tries++) {
       since = this.store.clock.wallClock();
+      this.persistence.requestStarts();
       for (;;) {
         const reply = await this.request<{ records?: unknown; next?: unknown; more?: unknown; boot?: unknown; blind?: unknown; had?: unknown } | null>("GET", `sync/v2/pull?after=${from}&${page}${this.boot ? "&boot=1" : ""}`, undefined, signal, false, epoch);
         // Eine kaputte Seite meldet der Pull danach
@@ -1389,7 +1392,7 @@ export class SyncClient {
       const ours = this.store.record(key);
       if (!ours || forced?.has(key) || WorkspaceStore.sameContent(ours, theirs)) return true;
       const stamp = theirs.data.stamp as Stamp | undefined;
-      const bases = this.persistence.bases(theirs.data.id);
+      const bases = this.persistence.basesForReply(theirs.data.id);
       // Älter als der Stand, von dem hier ausgegangen wurde: nichts Neues. Solange der erste eigene Push unbestätigt ist,
       // sagt sein Stempel das nicht (die Uhr kann vorgehen, und der Server hat ihn dann neu gestempelt).
       const first = bases[0]?.record.data.stamp as Stamp | undefined;

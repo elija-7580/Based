@@ -170,7 +170,8 @@ private struct MailFrame: UIViewRepresentable {
                 self.last.width = width
                 guard next != self.last.height else { return }
                 if self.last.height > 0, next > self.last.height { self.last.steps += 1 }
-                guard self.last.steps <= Self.steps else { return }
+                // What still grows after that stays within reach: there the mail scrolls in itself.
+                guard self.last.steps <= Self.steps else { view.scrollView.isScrollEnabled = true; return }
                 self.last.height = next
                 self.tell(next)
             }

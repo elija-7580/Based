@@ -60,3 +60,13 @@ it("zweimal „Close“ schließt einmal", async () => {
   await settle();
   expect(closed).toHaveBeenCalledTimes(2);
 });
+
+it("ein Knopf, der erst während der Fahrt kam, wird nicht gedrückt (R2-015)", async () => {
+  const button = sheet.querySelector("button")!, next = button.cloneNode() as HTMLButtonElement, other = vi.fn();
+  next.addEventListener("click", other);
+  button.click();
+  button.replaceWith(next);
+  await settle();
+  expect(closed).not.toHaveBeenCalled();
+  expect(other).not.toHaveBeenCalled();
+});

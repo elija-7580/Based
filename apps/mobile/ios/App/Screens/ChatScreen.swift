@@ -185,7 +185,7 @@ struct ChatScreen: View {
                 if let field = store.chat?.field { ChatComposer(store: store, field: field, writing: $writing) { atEnd = true; toEnd(reader, animated: true) } }
             }
             .onChange(of: store.turns.beat) { if atEnd, leap == nil { toEnd(reader, animated: false) } }
-            .onChange(of: store.chat?.approval?.key) { _, key in if key != nil { toEnd(reader, animated: true) } }
+            .onChange(of: store.chat?.approval?.key) { _, key in if key != nil, atEnd, leap == nil { toEnd(reader, animated: true) } }
             // Requests arrive after the words, also in an answer that has some. Unfolding them must not move what is being read.
             .onChange(of: requests) { old, now in if now > old, atEnd { toEnd(reader, animated: true) } }
             .onChange(of: store.chat?.focus, initial: true) { _, focus in

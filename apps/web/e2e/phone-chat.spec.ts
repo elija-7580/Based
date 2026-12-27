@@ -4,7 +4,7 @@
 // Den Chat zeichnet in der iPhone-App SwiftUI (Elijá, 25.12.2026: „Die gesamte iPhone App gehört in Swift ui gebaut“).
 // Geprüft wird, was das Web beschreibt und was ein Tipp dort bewirkt.
 import { expect, test, type Page } from "@playwright/test";
-import { act, back, bars, openShell, part, type Row, type Shell } from "./native-shell.js";
+import { act, back, bars, openShell, part, tab, type Row, type Shell } from "./native-shell.js";
 
 test.use({ viewport: { width: 402, height: 874 }, hasTouch: true, timezoneId: "Europe/Vienna" });
 
@@ -312,6 +312,28 @@ test("Einstellungen des Chats sind ein Schirm von iOS, zurück geht es ins Gespr
   const more = ((await part(page, "form"))!.sections as unknown as { items: { id: string; label: string }[] }[]).flatMap((s) => s.items).find((x) => x.label === "Models and providers…")!;
   await act(page, "form", "press", more.id);
   await expect.poll(async () => (await bars(page))?.screen).toBe("panel:settings/agents");
+});
+
+// Astra F107: Der zuletzt offene Chat, aus der Liste geöffnet, führte aus den Einstellungen zurück in die Liste.
+test("Aus der Liste in den zuletzt offenen Chat, in die Einstellungen und zurück: Es steht wieder das Gespräch, danach die Liste", async ({ page }) => {
+  await newChat(page, [{ text: "Sunny." }]);
+  await act(page, "chat", "type", "How is Lisbon?", 14);
+  await act(page, "chat", "send", "How is Lisbon?");
+  await expect.poll(() => words(page)).toBe("Sunny.");
+  await tab(page, "home");
+  await expect.poll(async () => (await bars(page))?.screen).toBe("home");
+  await tab(page, "chat");
+  await expect.poll(async () => (await bars(page))?.screen).toBe("list:chats");
+  const rows = ((await part(page, "list"))!["sections"] as { rows: { id: string }[] }[]).flatMap((s) => s.rows);
+  await act(page, "list", "tap", rows[0]!.id);
+  await expect.poll(() => words(page)).toBe("Sunny.");
+  await pick(page, "Chat settings…");
+  await expect.poll(async () => (await bars(page))?.screen).toBe("panel:settings/agents");
+  await back(page);
+  await expect.poll(async () => (await bars(page))?.screen).toBe("chat:main");
+  await expect.poll(() => words(page)).toBe("Sunny.");
+  await back(page);
+  await expect.poll(async () => (await bars(page))?.screen).toBe("list:chats");
 });
 
 test("Eine Aufgabe planen ist ein Blatt mit Tag und Uhrzeit von iOS", async ({ page }) => {

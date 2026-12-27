@@ -411,7 +411,7 @@ private struct ThreadLinks: View {
         .tint(.primary)
         .padding(.horizontal, 16).padding(.vertical, 4)
         .background(Palette.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .opacity(rows.isEmpty && model.tools.isEmpty ? 0 : 1)
+        .opacity(rows.isEmpty && model.tools.isEmpty && model.note == nil ? 0 : 1)
     }
 
     private var tools: some View {

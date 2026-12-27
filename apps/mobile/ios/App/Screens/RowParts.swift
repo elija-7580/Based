@@ -185,7 +185,7 @@ struct FieldsView: View {
         let field: PropertyModel
         func body(content: Content) -> some View {
             content.accessibilityElement(children: .ignore).accessibilityLabel(field.label)
-                .accessibilityValue(field.on.map { $0 ? "On" : "Off" } ?? (field.text.isEmpty ? "Empty" : field.text))
+                .accessibilityValue(field.on.map { $0 ? "On" : "Off" } ?? (!field.text.isEmpty ? field.text : field.pills?.isEmpty == false ? field.pills!.map(\.label).joined(separator: ", ") : "Empty"))
                 .accessibilityAddTraits(field.edit == nil && field.address == nil && field.pages == nil ? [] : .isButton)
                 .accessibilityIdentifier("field-" + field.label)
         }
@@ -476,6 +476,8 @@ struct WriteSheet: View {
                 ToolbarItem(placement: .confirmationAction) { Button(button) { if queue != nil { key.press() } else { go() } }.fontWeight(.semibold).tint(Palette.accent).disabled(busy) }
             }
         }
+        // One text on its way: opened again, the sheet would offer it once more. “Cancel” still leads out.
+        .interactiveDismissDisabled(busy && queue == nil)
         .onAppear { writing = true }
         .onChange(of: text) { _, now in
             error = nil
@@ -575,7 +577,7 @@ struct FindSheet: View {
                         }
                         .accessibilityAddTraits(choice.on == true ? .isSelected : [])
                     }
-                    if let name = found?.add { Button { if fits { Haptics.shared.play(.soft); add(name); query = ""; after() } } label: { Label("Add “\(name)”", sign: "plus") } }
+                    if let name = found?.add { Button { if fits { Haptics.shared.play(.soft); add(name); if field.many == true, !query.isEmpty { query = "" } else { after() } } } label: { Label("Add “\(name)”", sign: "plus") } }
                     if let found, found.choices.isEmpty, found.add == nil { Text(found.hint ?? "Nothing found").foregroundStyle(Palette.quiet) }
                     if failed {
                         Text("Couldn’t search.").foregroundStyle(Palette.quiet)
@@ -593,7 +595,8 @@ struct FindSheet: View {
         .onChange(of: query) { _, _ in look() }
     }
 
-    private func after() { if field.many == true { look() } else { dismiss() } }
+    /// Until the new answer is there, the old marks are no choice: a second tap would mean the opposite.
+    private func after() { if field.many == true { shown = nil; look() } else { dismiss() } }
 
     private func look() {
         asked += 1

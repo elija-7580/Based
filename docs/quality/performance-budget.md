@@ -27,10 +27,10 @@ gleich. Verlässlich ist `cpu` (Thread-Uhr), `wait` schwankt.
 
 | Kennzahl | Ziel | Stand | Wächter |
 | --- | --- | --- | --- |
-| Erststart-JS (index-*.js, gzip) | so klein wie möglich; Grenze 965 KiB (BSD-595) | 918,8 kB (1 065,7) nach BSD-595; nach Review 19.11. (Karten-Küstenlinien als eigener Chunk): 893,3 kB, roh 2 751 kB | `apps/web/scripts/bundle-budget.mjs` |
-| Store-Worker (store.worker-*.js, gzip) | Grenze 295 KiB (BSD-595) | 19.11.: 319 → 281 KiB (Agenten-Werkzeuge als eigener Chunk) | `bundle-budget.mjs` |
-| Erststart-JS gesamt mit Workern (gzip) | – | 1 178 kB nach Review (1 387), 3 Dateien | `ci/perf/measure.mjs` |
-| Erststart-CSS (gzip) | Grenze 95 kB | 77 kB | `bundle-budget.mjs` |
+| Erststart-JS (index-*.js mit fest importierten Teilen, gzip) | so klein wie möglich; Grenze 570 KiB, die CI prüft sie bei jedem Lauf (27.12.) | 552 KiB (27.12.; davor kurz 625, weil `assetBridge.ts` den ganzen Import mitholte) · 918,8 kB (1 065,7) nach BSD-595 | `apps/web/scripts/bundle-budget.mjs` |
+| Store-Worker (store.worker-*.js, gzip) | Grenze 243 KiB | 234 KiB (27.12.) · 19.11.: 319 → 281 KiB | `bundle-budget.mjs` |
+| Erststart-JS (index-*.js mit fest importierten Teilen, gzip) | so klein wie möglich; Grenze 570 KiB, die CI prüft sie bei jedem Lauf (27.12.) | 552 KiB (27.12.; davor kurz 625, weil `assetBridge.ts` den ganzen Import mitholte) · 918,8 kB (1 065,7) nach BSD-595 | `apps/web/scripts/bundle-budget.mjs` |
+| Erststart-CSS (gzip) | Grenze 97 KiB | 94 KiB (27.12.) | `bundle-budget.mjs` |
 | Web-Bundle gesamt (dist) | so klein wie möglich | 27,0 MB, davon 11,0 MB `ort-wasm-simd-threaded.wasm` | – |
 | Kaltstart bis Seitenleiste, leerer Workspace | < 1 s | 0,69 s (0,78); 23.11.: 0,82 s, abwechselnd gegen den Stand vom 22.11. gemessen 0,78 s (Median je 6 Läufe, +4,7 % im Rauschen, Einzelwerte 0,70–1,25 s) | `measure.mjs` |
 | Start mit 20 000 Seiten bis Seitenleiste | < 2 s | 1,0 s (1,56), längste Aufgabe < 50 ms | `e2e/startup-perf.spec.ts`, `scale-perf.spec.ts` |
@@ -74,6 +74,29 @@ Antworten neu und ließ das Gespräch neu anordnen.
 Nicht schneller: eine Seite mit 2 000 Blöcken öffnen (rund 1 250 ms), eine Datenbank öffnen, Dialoge auf langen Seiten
 (der Browser rechnet beim Sperren des Hintergrunds die ganze Seite neu), Enter in WebKit bleibt spürbar. Die erste
 Änderung in 100 000 Zeilen rechnet mehr als vorher (267 → 354 ms), steht aber früher da (175 → 67 ms).
+
+WebKitGTK, zweite Runde (gegen main 08c147680 gemessen, 27.12.2026; Median, ms bis zum nächsten Bild, vorher → nachher):
+lange Seite öffnen, erstes Bild 1 894 → 270 (alle 2 000 Blöcke 1 894 → 1 247), Chat mit 200 Nachrichten 2 025 → 128, Enter
+209 → 78, Löschtaste 181 → 73. Bis der Chat ganz dasteht, dauert es länger (2 025 → 2 576), dafür ist er währenddessen
+bedienbar (längste Lücke 2 025 → 220). Tippen blieb gleich (Seite und Chat rund 40). Lange Listen zeichnen zuerst den
+sichtbaren Teil (`packages/ui/src/drawing.ts`); wer das ganze DOM braucht, ruft `drawEverything()`.
+
+Bereiche wechseln und durch Listen gehen, WebKitGTK, rund 5 400 Seiten (gegen main 08c147680, 27.12.2026; Ziel 100 ms je
+Wechsel, 50 ms je Taste). Median aus fünf Wechseln, bei den Tasten die erste nach dem Öffnen:
+
+| Handlung | vorher | nachher |
+| --- | --- | --- |
+| Einstellungen öffnen / von dort nach Home | 100 / 164 | 59 / 86 |
+| Bibliothek öffnen / von dort nach Home | 240 / 172 | 100 / 92 |
+| Inbox / Kalender | 169 / 166 | 86 / 84 |
+| Chat / Aufgaben / Agents / Mail | 118 / 86 / 111 / 81 | 60 / 44 / 56 / 39 |
+| Home: Pfeiltaste, E | 181, 141 | 28, 23 |
+| Inbox: Pfeiltaste, E | 78, 44 | 28, 22 |
+
+Die Bibliothek liegt genau am Ziel, einzelne Wechsel zur Inbox brauchten bis 145 ms. Ändert der Sync einen fremden
+Titel, zeichnet nur noch neu, wer ihn zeigt (`apps/web/src/shell/shellState.tsx`; Inbox 354 → 1 Komponenten).
+„Langsame Eingaben“ in der Diagnose sind in WebKit nicht immer echt: Eine Taste ohne sichtbare Wirkung (gehaltenes ⌘)
+galt bis zum nächsten Bild als laufend. Seitdem fordert `shell/hangs.ts` nach jeder Eingabe ein Bild an.
 
 Der größte Teil kam von einzelnen CSS-Regeln, die bei jeder Eingabe die ganze App neu rechnen ließen. Regeln dazu:
 `docs/design/elements.md`, „Schnelle Selektoren“, Wächter `ci/css-speed.test.mjs`.

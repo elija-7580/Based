@@ -8,7 +8,7 @@ import type { NativeButton } from "../mobile/nativeScreens.js";
 
 export function askLines(card: TaskCardView): string[] {
   if (card.phase === "question") return card.question ? [card.question.text] : [];
-  if (card.phase === "proposal") return [...(card.danger ? card.plan.map((a) => a.label) : []), ...card.reasons];
+  if (card.phase === "proposal") return [...card.reasons];
   if (card.phase === "fallback") return [card.result ?? card.error ?? "Something went wrong.", ...(card.result && card.error ? [`Reason: ${card.error}`] : [])];
   return card.phase !== "answered" && card.result ? [card.result] : [];
 }

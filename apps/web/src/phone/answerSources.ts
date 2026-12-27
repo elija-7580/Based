@@ -12,12 +12,15 @@ const prose = (text: string) => splitFences(text.replace(/\r\n?/g, "\n")).filter
 /** `[Titel](based://…)` oder die bloße Adresse, die im Blatt auch ein Link ist (answerBlocks.ts). */
 const LINK = /(?<!!)\[([^\]]{1,300})\]\((based:\/\/[^\s)]+)\)|(?<![\w/(<[])(based:\/\/[a-z][a-z0-9-]*\/[^\s)<>"'\]]*[^\s)<>"'\].,;:!?])/g;
 
+/** Ein Bild, das selbst ein Link ist: Sein Ziel steht im Blatt darunter und zählt wie jedes andere, mit dem Namen des Bilds. */
+const PICTURED = /\[!\[([^\]]*)\]\((?:[^()]|\([^()]*\))*\)\](?=\()/g;
+
 /** Worauf sich eine Antwort stützt: jedes Ding in Based, das sie oder die Frage nennt, einmal, in dieser Reihenfolge. `nameOf`: wie heißt, was nur mit seiner Adresse dasteht. */
 export function answerSources(answer: string, question = "", nameOf: (ref: ObjectLinkRef) => string = (ref) => ref.type, most = 4): AnswerSource[] {
   const found = new Map<string, AnswerSource>();
-  for (const [, title, named, bare] of `${prose(answer)}\n${prose(question)}`.matchAll(LINK)) {
+  for (const [, title, named, bare] of `${prose(answer)}\n${prose(question)}`.replace(PICTURED, (_, alt: string) => `[${alt.trim() || " "}]`).matchAll(LINK)) {
     const ref = parseObjectLink((named ?? bare)!), route = ref && routeOfObject(ref);
-    if (ref && route && !found.has(ref.type + ref.id)) found.set(ref.type + ref.id, { key: ref.type + ref.id, title: (title ?? nameOf(ref)).replace(/\s+/g, " ").trim(), type: ref.type, route });
+    if (ref && route && !found.has(ref.type + ref.id)) found.set(ref.type + ref.id, { key: ref.type + ref.id, title: (title?.trim() || nameOf(ref)).replace(/\s+/g, " ").trim(), type: ref.type, route });
   }
   return [...found.values()].slice(0, most);
 }

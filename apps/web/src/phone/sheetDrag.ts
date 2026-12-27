@@ -27,9 +27,11 @@ export function installSheetDrag(doc: Document = document): () => void {
   async function dismiss(sheet: HTMLDialogElement, side: boolean, from: number) {
     const far = side ? innerWidth : innerHeight - sheet.getBoundingClientRect().top + from;
     leaving.add(sheet);
+    const meant = closer(sheet);
     await glide(sheet, side, from, far);
     ours = sheet;
-    try { closer(sheet)?.click(); } finally { ours = undefined; }
+    // Steht inzwischen ein anderer Knopf da, war der nicht gemeint: Das Blatt kommt zurück.
+    try { if (meant && meant === closer(sheet)) meant.click(); } finally { ours = undefined; }
     // Bleibt es offen, wartet eine Rückfrage: Das Blatt kommt zurück.
     setTimeout(() => { leaving.delete(sheet); if (sheet.isConnected && sheet.open) void glide(sheet, side, far, 0); else sheet.style.translate = ""; }, 200);
   }

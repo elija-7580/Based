@@ -453,6 +453,11 @@ export class TextSession {
     if (this.store.isReadOnly) again();
   }
 
+  /** Wie `flush`; ein Fehler geht an `onError`, der Text bleibt vorgemerkt. */
+  flushSafely() {
+    if (!this.closed && this.pending.size > 0) this.guarded(() => this.flush());
+  }
+
   /**
    * Server, vor dem Einspielen eines Pushs: Was über Yjs schon da ist, aber noch nicht als Record steht, kennt kein
    * Gerät ohne Echtzeit-Text. Als Record geschrieben ist es der neuere Stand; das Gerät führt dann seine Änderung damit

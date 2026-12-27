@@ -208,6 +208,8 @@ export class WaitLimit extends Error {
 export class SyncService {
   /** Läuft vor dem Einspielen eines Pushs (Echtzeit-Text schreibt, was noch aussteht, als Records). */
   beforePush?: (records: readonly WireRecord[]) => void;
+  /** Läuft, bevor Records an ein Gerät gehen (Echtzeit-Text schreibt alles, was er schon bestätigt hat). */
+  beforeReply?: () => void;
   /** Schreibt dieses Gerät dessen, der gerade pusht (`pushing`), den Block über Echtzeit-Text? Dann zählt sein Text erst, wenn er im Y.Doc steht. */
   isLive?: (blockID: string, node: string) => boolean;
   /** Wessen Push gerade eingespielt wird: ein Gast; `undefined`: der Besitzer oder keiner. */
@@ -372,6 +374,7 @@ export class SyncService {
       if (!stale.has(k)) newer.push(r);
       back.push(wireDeletion(k, undefined));
     }
+    if (unseen.size > 0) this.beforeReply?.();
     for (const k of unseen.keys()) {
       const r = this.store.record(k);
       if (r) newer.push(r);
@@ -575,6 +578,7 @@ export class SyncService {
    * älteres Gerät folgt `more`.
    */
   pull(after: number, limit = DEFAULT_PAGE, maxBytes?: number): PullPage {
+    this.beforeReply?.();
     const n = Math.max(1, Math.min(Math.floor(limit), MAX_PAGE));
     const budget = maxBytes !== undefined && Number.isFinite(maxBytes) && maxBytes > 0 ? Math.min(Math.floor(maxBytes), MAX_PAGE_BYTES) : MAX_PAGE_BYTES;
     // Mit Byte-Grenze in Stücken: bei großen Records endet die Seite lange vor `n` Einträgen, und der Rest des Logs wäre

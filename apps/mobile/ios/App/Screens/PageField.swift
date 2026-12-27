@@ -188,6 +188,8 @@ final class PageHeader: UIView, UITextViewDelegate {
     private var model: PageModel?
     /// The title written here that the workspace has not confirmed yet.
     private var said: String?
+    /// The workspace didn’t take this title. It stays here until it does, or until it is given up.
+    var unsaved: String?
     /// The part of the cover that lies under the clock and the bar.
     var above: CGFloat = 0 { didSet { if above != oldValue { setNeedsLayout() } } }
     var margin: CGFloat = 20
@@ -235,7 +237,8 @@ final class PageHeader: UIView, UITextViewDelegate {
         if next.title == said { said = nil }
         title.isEditable = next.readOnly != true
         // Who is writing sees what they write; the answers come later than the next key.
-        if !title.isFirstResponder, title.text != next.title { title.text = next.title }
+        // What was written and has no answer yet stays, too: it may still be refused.
+        if !title.isFirstResponder, said == nil, title.text != unsaved ?? next.title { title.text = unsaved ?? next.title }
         detail.text = next.detail
         if old?.cover != next.cover {
             cover.image = nil
@@ -311,13 +314,30 @@ final class PageHeader: UIView, UITextViewDelegate {
     func textViewDidEndEditing(_ view: UITextView) {
         sign()
         // Somebody else may have renamed the page meanwhile. Who only looked in here sees that now.
-        if let model, title.text != model.title, said == nil || title.text.isEmpty { title.text = model.title }
+        if let model, unsaved == nil, title.text != model.title, said == nil || title.text.isEmpty { title.text = model.title }
         resized?()
     }
     func textViewDidChange(_ view: UITextView) {
         if view.markedTextRange == nil { wrote(view.text) }
         resized?()
     }
+    /// The workspace has this title now. Its answer may be here before the title itself.
+    func arrived(_ text: String) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+            guard let self, self.said == text else { return }
+            self.said = nil
+            if let model = self.model, !self.title.isFirstResponder, self.unsaved == nil, self.title.text != model.title { self.title.text = model.title; self.resized?() }
+        }
+    }
+
+    /// Given up: what the workspace says counts again.
+    func forget() {
+        said = nil
+        unsaved = nil
+        if let model { title.text = model.title }
+        resized?()
+    }
+
     /// Not "rename": iOS has an action of that name for every view, Swift takes it for this one, and nobody answers it.
     private func wrote(_ text: String) {
         said = text

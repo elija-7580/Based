@@ -2,6 +2,7 @@
 // Liste ist. Der Inhalt jeder Zeile kommt von `renderRow`; Schlüssel über `rowKey`, damit Zeilen beim Scrollen
 // ihren DOM-Knoten behalten. Rendert bei jedem Scroll nur, wenn sich das Fenster ändert.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { afterPaint } from "./afterPaint.js";
 import { sameRange, scrollToReveal, windowRange, type WindowRange } from "./virtual.js";
 
 export interface VirtualListProps {
@@ -23,13 +24,17 @@ export interface VirtualListProps {
 
 export function VirtualList({ count, rowHeight, rowKey, renderRow, overscan = 8, trimTop = 0, className, revealIndex, onRangeChange, ...aria }: VirtualListProps) {
   const ref = useRef<HTMLDivElement>(null);
-  const [range, setRange] = useState<WindowRange>(() => windowRange(count, rowHeight, 0, 800, overscan));
+  // Das erste Bild zeigt nur, was ins Fenster passt; der Vorrat ober- und unterhalb kommt gleich danach.
+  const [range, setRange] = useState<WindowRange>(() => windowRange(count, rowHeight, 0, typeof window === "undefined" ? 800 : window.innerHeight || 800, 0));
   const rangeRef = useRef(range);
+  const painted = useRef(false);
 
   const update = useCallback(() => {
     const el = ref.current;
     if (!el) return;
-    const next = windowRange(count, rowHeight, el.scrollTop + trimTop, el.clientHeight || 800, overscan);
+    const next = windowRange(count, rowHeight, el.scrollTop + trimTop, el.clientHeight || 800, painted.current ? overscan : 0);
+    // Vor dem ersten Bild nichts wegnehmen, das schon steht.
+    if (!painted.current && next.start >= rangeRef.current.start && next.end <= rangeRef.current.end) return;
     if (!sameRange(next, rangeRef.current)) {
       rangeRef.current = next;
       setRange(next);
@@ -37,6 +42,9 @@ export function VirtualList({ count, rowHeight, rowKey, renderRow, overscan = 8,
   }, [count, rowHeight, overscan, trimTop]);
 
   useLayoutEffect(update, [update]);
+  const latest = useRef(update);
+  useLayoutEffect(() => { latest.current = update; });
+  useEffect(() => afterPaint(() => { painted.current = true; latest.current(); }), []);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;

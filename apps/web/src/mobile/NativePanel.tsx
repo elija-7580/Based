@@ -17,7 +17,7 @@ const AREAS: ReadonlySet<Route["name"]> = new Set(["team", "agent", "project", "
 const OWN: ReadonlySet<Route["name"]> = new Set(["library", "notifications", "mail", "tasks", "home"]);
 /** Home hat seinen eigenen Schirm; hier entstehen nur die Tage und was man darin öffnet. */
 const HOME = ".home-agenda, .home-preview";
-const SEEN = ["class", "hidden", "value", "disabled", "open", "data-state", "data-variant", "data-tone", "data-unread", "data-selected", "data-part", "data-active", "data-waiting", "placeholder", "required", "readonly", "aria-describedby", "aria-checked", "aria-selected", "aria-pressed", "aria-expanded", "aria-disabled", "aria-current", "aria-label"];
+const SEEN = ["class", "hidden", "value", "disabled", "open", "data-state", "data-variant", "data-tone", "data-unread", "data-selected", "data-part", "data-active", "data-waiting", "placeholder", "required", "readonly", "aria-describedby", "aria-checked", "aria-selected", "aria-pressed", "aria-expanded", "aria-disabled", "aria-current", "aria-label", "aria-hidden", "min"];
 
 /**
  * Liest nach jeder Änderung neu, kurz gesammelt: Ein Bereich zeichnet oft in mehreren Schritten hintereinander. Solange `bare`
@@ -98,7 +98,8 @@ const wordOf = (x: Element) => x.getAttribute("aria-label") ?? nameOf(x);
  */
 function leaverOf(at: Element): HTMLElement | undefined {
   const all = [...at.querySelectorAll<HTMLElement>("button")].filter((x) => x.getClientRects().length > 0), saves = all.some((x) => x.dataset["variant"] === "primary");
-  const ways = all.filter((x) => x.dataset["variant"] !== "primary");
+  // Ein gesperrtes „Cancel“ führt nirgends hin, das „Close“ daneben schon.
+  const ways = all.filter((x) => x.dataset["variant"] !== "primary" && !(x as HTMLButtonElement).disabled && x.getAttribute("aria-disabled") !== "true");
   for (const word of LEAVE_ORDER[saves ? "save" : "done"]) { const found = ways.filter((x) => word.test(wordOf(x))).at(-1); if (found) return found; }
   return undefined;
 }

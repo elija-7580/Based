@@ -36,6 +36,10 @@ final class ShareViewController: UIViewController {
         summary.text = count == 1
             ? "This item will appear in your Inbox next time you open Based."
             : "These \(count) items will appear in your Inbox next time you open Based."
+        // Known from the start: nobody is promised what the button would then refuse (Astra F105).
+        let fits = parts.count <= CaptureQueue.maxItems
+        if !fits { summary.text = CaptureError.tooMany.localizedDescription }
+        save.isEnabled = fits
         var config = UIButton.Configuration.filled()
         config.title = "Save to Inbox"
         config.baseBackgroundColor = .label
@@ -126,7 +130,11 @@ final class ShareViewController: UIViewController {
 
     private static func load(_ provider: NSItemProvider) async throws -> (Capture, Data) {
         if provider.hasItemConformingToTypeIdentifier(UTType.image.identifier) {
-            if let data = try await file(provider, .image), let found = imageCapture(data) { return (found, data) }
+            if let data = try await file(provider, .image) {
+                if let found = imageCapture(data) { return (found, data) }
+                // A format that Based can't show, a TIFF for one: its bytes are here already.
+                if let made = try? png(data), made.count <= CaptureQueue.maxBytes, let found = imageCapture(made) { return (found, made) }
+            }
             // An app may hand over the picture itself instead of a file, or in a format that Based can't show.
             guard let picture = try await item(provider, .image) else { throw CaptureError.unsupported }
             if let url = picture as? URL, !url.isFileURL { return try link(url) }
@@ -145,12 +153,11 @@ final class ShareViewController: UIViewController {
             return (found, made)
         }
         if provider.canLoadObject(ofClass: NSURL.self) {
-            let url: URL = try await withCheckedThrowingContinuation { continuation in
-                provider.loadObject(ofClass: NSURL.self) { value, error in
-                    if let url = value as? URL { continuation.resume(returning: url) } else { continuation.resume(throwing: error ?? CaptureError.unsupported) }
-                }
+            let url: URL? = await withCheckedContinuation { continuation in
+                provider.loadObject(ofClass: NSURL.self) { value, _ in continuation.resume(returning: value as? URL) }
             }
-            return try link(url)
+            // The address of a file says nothing outside of that app. Words that lie beside it do.
+            if let url, let found = try? link(url) { return found }
         }
         if provider.hasItemConformingToTypeIdentifier(UTType.text.identifier) || provider.canLoadObject(ofClass: NSString.self) {
             // Its bytes come as a file before anything reads all of it into the memory.

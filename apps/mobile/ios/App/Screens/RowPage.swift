@@ -75,7 +75,7 @@ extension PageScreen: RowPartsHost {
 
     func comment() {
         Haptics.shared.play(.soft)
-        sheet(WriteSheet(title: "Comment", about: doc.model?.title ?? "", button: "Send", hint: "@Main agent to ask an agent", long: true, text: doc.written["comment"] ?? "", kept: keep("comment"), send: { [store, doc] text, done in
+        sheet(WriteSheet(title: "Comment", about: doc.model?.title ?? "", button: "Send", hint: "@Main agent to ask an agent", long: true, text: doc.written["comment"] ?? "", kept: keep("comment"), cancelled: { [doc] in doc.written["comment"] = nil }, send: { [store, doc] text, done in
             guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { done(.refused("Write something first.")); return }
             store.call("talk", "post", [text], seat: doc.id) { value in
                 guard value as? Bool == true else { done(.refused("Couldn’t send this. It stays here.")); return }

@@ -8,8 +8,6 @@
   -webkit-user-select: text; user-select: text;
 }
 .settings-nav { background: var(--sidebar); }
-/* In der Leiste des Bereichs (seit 15.12.2026): keine eigene Fläche, gleiche Kante wie die anderen Bereichsleisten. */
-.settings-nav-side { background: none; }
 /* „Back“ über der Liste: bündig mit den Zeilen darunter (der Knopf bringt seinen eigenen Innenabstand mit). */
 .settings-leave { display: block; margin-block-end: calc(-1 * var(--space-2)); }
 /* Suche über der Seitenliste: füllt die Breite der Leiste; der Hinweis „nichts gefunden“ steht bündig mit den Zeilen. */
@@ -34,7 +32,6 @@
 .settings-title:focus { outline: none; }
 .settings-section { min-inline-size: 0; scroll-margin-top: var(--space-4); }
 .settings-nav-icon { color: var(--ink-2); display: inline-flex; align-items: center; }
-.settings-link-hint { font-size: var(--type-meta-size); color: var(--ink-2); line-height: var(--type-meta-leading); }
 .settings-nav [aria-current] .settings-nav-icon { color: var(--ink); }
 .settings-nav [data-testid^="settings-link-"] { min-width: 0; }
 .settings-nav [data-testid^="settings-link-"] button { overflow-wrap: anywhere; }

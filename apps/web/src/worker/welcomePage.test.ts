@@ -35,8 +35,8 @@ describe("Willkommensseite beim Verbinden", () => {
 
   it("erkennt auch die unberührte Seite früherer Fassungen, eine geänderte Zeile darin nicht", () => {
     const former: Record<string, string> = {
-      "Create your first page. The button is at the top of the sidebar, on a phone at the bottom right.": "Create a page with + next to Private in the sidebar",
-      "Find any page with Search. With a keyboard, press ⌘K or Ctrl+K.": "Press ⌘K (Ctrl+K) to find any page",
+      "Create your first page. On a phone the button is at the bottom right, on a computer at the top of the sidebar.": "Create a page with + next to Private in the sidebar",
+      "Find any page with Search. On a phone it is at the bottom left, with a keyboard press ⌘K or Ctrl+K.": "Press ⌘K (Ctrl+K) to find any page",
       "Put pages inside other pages. On a computer, drag them onto each other in the sidebar.": "Nest pages by dragging them onto each other in the sidebar.",
       "Right-click a page to rename or move it. On a phone, touch and hold it.": "Right-click a page in the sidebar to rename, move or set it as Home.",
       "Move a block by the handle next to it, on a phone with the arrows above the keyboard.": "Drag the handle next to a block to move it.",
