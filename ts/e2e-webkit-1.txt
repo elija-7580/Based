@@ -1,61 +1,17 @@
-success 3d9d17c5ead0eb121bfd23a482a935ebecd1d515
-
-  1) [webkit] › e2e/navigation-work.spec.ts:151:1 › Auch der Wert einer Textspalte führt zur Zeilenseite 
-
-    Error: expect(locator).toContainText(expected) failed
-
-    Locator: getByRole('grid')
-    Expected substring: "Rosenquarz"
-    Received string:    "NameTagsTextRow 1nquarzRow 2New"
-    Timeout: 5000ms
-
-    Call log:
-      - Expect "toContainText" getByRole('grid') with timeout 5000ms
-      - waiting for getByRole('grid')
-        14 × locator resolved to <div role="grid" tabindex="0" aria-rowcount="3" aria-colcount="3" class="dbui-table" aria-label="Table" data-based-table="" aria-activedescendant="dbui-active-E8FAF384-3A06-47ED-A068-3CCBA2299002-2">…</div>
-           - unexpected value "NameTagsTextRow 1nquarzRow 2New"
-
-
-      162 |   await page.keyboard.type("Rosenquarz");
-      163 |   await page.keyboard.press("Enter");
-    > 164 |   await expect(grid).toContainText("Rosenquarz");
-          |                      ^
-      165 |   await page.keyboard.press("ControlOrMeta+k");
-      166 |   await page.getByLabel("Search pages").pressSequentially("Rosenquarz");
-      167 |   await expect(page.locator(".qf-item").first()).toContainText("Row 1");
-        at /home/runner/work/Based/Based/apps/web/e2e/navigation-work.spec.ts:164:22
-
-    Error Context: test-results/navigation-work-Auch-der-W-6560f-palte-führt-zur-Zeilenseite-webkit/error-context.md
-
-  2) [webkit] › e2e/ui-finish-tools.spec.ts:6:1 › Die Suche sitzt rechts neben den Filtern und bleibt mit Tab erreichbar 
-
-    Error: expect(locator).toBeFocused() failed
-
-    Locator:  getByRole('searchbox', { name: /^Search / })
-    Expected: focused
-    Received: inactive
-    Timeout:  5000ms
-
-    Call log:
-      - Expect "toBeFocused" getByRole('searchbox', { name: /^Search / }) with timeout 5000ms
-      - waiting for getByRole('searchbox', { name: /^Search / })
-        14 × locator resolved to <input value="" id="_r_38_" type="search" placeholder="Search the library" class="x1lliihq x98rzlu xeuugli xc342km xng3xce x1717udv x9ynric xjm74w1 xf9zqsd xw6l6zx x1tgivj0 xjbqb8w x1a2a7pz xeyghm5"/>
-           - unexpected value "inactive"
-
-
-      30 |       await page.keyboard.press("Shift+Tab");
-      31 |       await page.keyboard.press("Tab");
-    > 32 |       await expect(search).toBeFocused();
-         |                            ^
-      33 |     }
-      34 |     if (hash === "library") {
-      35 |       const star = tools.getByRole("button", { name: "Favorites", exact: true });
-        at /home/runner/work/Based/Based/apps/web/e2e/ui-finish-tools.spec.ts:32:28
-
-    Error Context: test-results/ui-finish-tools-Die-Suche--8d0fc-d-bleibt-mit-Tab-erreichbar-webkit/error-context.md
-
-  2 flaky
-    [webkit] › e2e/navigation-work.spec.ts:151:1 › Auch der Wert einer Textspalte führt zur Zeilenseite 
-    [webkit] › e2e/ui-finish-tools.spec.ts:6:1 › Die Suche sitzt rechts neben den Filtern und bleibt mit Tab erreichbar 
-  7 skipped
-  410 passed (21.5m)
+cancelled 1b1b1167394be48433b7bae96720463094967531
+(kein Testlog – Lauf vor den Tests beendet; Ende des Playwright-Setups:)
+Setting up libavif16:amd64 (1.0.4-1ubuntu3) ...
+Setting up libpulse0:amd64 (1:16.1+dfsg1-2ubuntu10.1) ...
+Setting up liblrdf0:amd64 (0.6.1-4build1) ...
+Setting up librsvg2-2:amd64 (2.58.0+dfsg-1ubuntu0.1) ...
+Setting up libsphinxbase3t64:amd64 (0.8+5prealpha+1-17build2) ...
+Setting up libavcodec60:amd64 (7:6.1.1-3ubuntu5) ...
+Setting up gcc-14-x86-64-linux-gnu (14.2.0-4ubuntu2~24.04.2) ...
+Setting up libsdl2-2.0-0:amd64 (2.30.0+dfsg-1ubuntu3.1) ...
+Setting up libfluidsynth3:amd64 (2.3.4-1build3) ...
+Setting up libavformat60:amd64 (7:6.1.1-3ubuntu5) ...
+Setting up gcc-14 (14.2.0-4ubuntu2~24.04.2) ...
+Setting up gfortran-14-x86-64-linux-gnu (14.2.0-4ubuntu2~24.04.2) ...
+Setting up libpocketsphinx3:amd64 (0.8.0+real5prealpha+1-15ubuntu5) ...
+Setting up g++-14-x86-64-linux-gnu (14.2.0-4ubuntu2~24.04.2) ...
+Setting up g++-14 (14.2.0-4ubuntu2~24.04.2) ...

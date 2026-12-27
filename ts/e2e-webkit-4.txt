@@ -1,61 +1,17 @@
-success 3d9d17c5ead0eb121bfd23a482a935ebecd1d515
-  ✓  427 [webkit] › e2e/settings.spec.ts:379:3 › Aufbau: jede Seite kurz, ohne Kästen, Linien bündig mit dem Titel (light) (5.1s)
-  ✓  429 [webkit] › e2e/shell-parity.spec.ts:192:1 › Import eines ZIPs mit Bild: der Bildblock zeigt das Bild aus dem Asset-Speicher (3.8s)
-  ✓  430 [webkit] › e2e/settings.spec.ts:379:3 › Aufbau: jede Seite kurz, ohne Kästen, Linien bündig mit dem Titel (dark) (5.6s)
-  ✓  431 [webkit] › e2e/shell-parity.spec.ts:217:1 › Graph zeigt echte Seiten; Suche, Hervorheben, Klick öffnet (4.4s)
-  ✓  432 [webkit] › e2e/settings.spec.ts:420:1 › Übersicht: Theme mit Vorschau, Freigabe und Wege wirken sofort und führen zur Seite (3.2s)
-  ✓  434 [webkit] › e2e/settings.spec.ts:449:1 › Alte Adressen öffnen die Seite, auf der ihr Abschnitt jetzt steht, und rollen dorthin (2.1s)
-  ✓  433 [webkit] › e2e/sidebar-inline-db.spec.ts:10:1 › Seitenleiste: Inline-Datenbank steht unter ihrer Seite und öffnet sich als ganze Seite (4.5s)
-  ✓  435 [webkit] › e2e/settings.spec.ts:460:1 › Agents: Regeln und Budget stehen mit ihrem „Save“ in einer Karte; Background work ist eine Karte wie die anderen (1.8s)
-  ✓  437 [webkit] › e2e/settings.spec.ts:479:1 › Based MCP verbindet nur Apps; Ideen und Suche stehen bei Models; Sync & server ohne Terminal und Ordner (2.6s)
-  ✓  436 [webkit] › e2e/split.spec.ts:23:1 › ⌥-Klick öffnet daneben; jede Hälfte hat ihren Verlauf; Leisten wirken auf die aktive Hälfte (4.4s)
-  ✓  438 [webkit] › e2e/start-cost.spec.ts:35:1 › Start: Home fragt jeden Stand einmal ab, nicht nach jeder Nachricht neu (2.9s)
-  ✓  439 [webkit] › e2e/split.spec.ts:77:1 › Rechtsklick → Open in split view; zweites Ziel ersetzt die andere Hälfte; Tab schließen löst auf (3.9s)
-  ✓  440 [webkit] › e2e/start-cost.spec.ts:49:1 › Sync-Stand und Hinweise zeichnen Home nicht neu (2.9s)
-  -  442 [webkit] › e2e/start-cost.spec.ts:66:1 › Viele Wechsel zwischen den Bereichen lassen keine Knoten und Listener liegen
-  ✓  441 [webkit] › e2e/split.spec.ts:99:3 › Geteilte Ansicht in drei Größen (light): nichts ragt hinaus; im kleinen Fenster weicht die Seitenleiste (3.7s)
-  ✓  444 [webkit] › e2e/split.spec.ts:99:3 › Geteilte Ansicht in drei Größen (dark): nichts ragt hinaus; im kleinen Fenster weicht die Seitenleiste (3.3s)
-  ✓  443 [webkit] › e2e/storage.spec.ts:55:1 › Versionsverlauf übersteht das Neuladen; keine Speicher-Warnung (6.6s)
-  ✓  445 [webkit] › e2e/split.spec.ts:122:1 › Library in der halben Fläche: der Name bekommt den Platz, Art und Ort fallen weg (2.0s)
-  ✓  446 [webkit] › e2e/storage.spec.ts:76:1 › erzwungener Speicher-Fallback von history.sqlite ist sichtbar, nicht nur in der Konsole (3.5s)
-  -  448 [webkit] › e2e/storage.spec.ts:93:1 › Screenshots web-storage-warning-*
-  ✓  447 [webkit] › e2e/split.spec.ts:141:1 › Geteilt: Tasten eines Bereichs wirken nur in der aktiven Hälfte (3.2s)
-  ✓  450 [webkit] › e2e/split.spec.ts:160:1 › drag Tasks beside Home, resize, close and pair the existing tabs again (4.1s)
-  ✓  451 [webkit] › e2e/split.spec.ts:185:1 › Split view menu opens Tasks next to a page (2.8s)
-  ✓  452 [webkit] › e2e/split.spec.ts:195:1 › Split view menu stays open while the page is still loading (1.6s)
-  ✓  453 [webkit] › e2e/split.spec.ts:216:1 › Escape returns to Split view after keyboard navigation on Home, Library and People (2.8s)
-  ✓  449 [webkit] › e2e/tasks.spec.ts:42:1 › Eingabe → Received → Plan → ausgeführt → Undo; Rückfrage; Neuladen (12.9s)
-  ✓  454 [webkit] › e2e/ui-finish-navigation.spec.ts:8:3 › Mail markiert nur den Ordner mit einer Fläche, Tasks richtet die Ziele an den Symbolen aus (light) (2.5s)
-  ✓  456 [webkit] › e2e/ui-finish-navigation.spec.ts:8:3 › Mail markiert nur den Ordner mit einer Fläche, Tasks richtet die Ziele an den Symbolen aus (dark) (2.9s)
-  ✓  455 [webkit] › e2e/tasks.spec.ts:119:1 › Budget und Regeln in den Einstellungen; Unteragent über Budget → Vorschlag (5.2s)
-  ✓  458 [webkit] › e2e/tasks.spec.ts:152:1 › Plan-Graph: Vorschlag mit Wellen, Go ahead startet je Schritt einen Lauf (2.5s)
-  ✓  457 [webkit] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · compact (3.7s)
-  -  459 [webkit] › e2e/tasks.spec.ts:170:3 › Screenshot Auftragsliste (light)
-  -  461 [webkit] › e2e/tasks.spec.ts:170:3 › Screenshot Auftragsliste (dark)
-  ✓  460 [webkit] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · comfortable (3.6s)
-  ✓  463 [webkit] › e2e/work-pieces.spec.ts:74:1 › Geschützte Felder bleiben auf der ganzen Seite geschützt (3.6s)
-  ✓  462 [webkit] › e2e/screen-review.spec.ts:26:1 › Freigaben: wer fragt und um welche Seite es geht, auf Home und unter Agents (10.6s)
-  ✓  464 [webkit] › e2e/work-pieces.spec.ts:84:1 › Design-Kit · Aktionen im Fokus, eine Leeraktion und Dialogfuß (4.5s)
-  ✓  466 [webkit] › e2e/scrollbars.spec.ts:43:1 › Rollbalken: Standard-Eigenschaften nur ohne ::-webkit-scrollbar (1.6s)
-  ✓  467 [webkit] › e2e/scrollbars.spec.ts:48:1 › Rollbalken: schmale feste Spalte (8 px) in Chromium und WebKit, ohne Eckkasten (2.4s)
-  ✓  468 [webkit] › e2e/scrollbars.spec.ts:54:1 › Rollbalken: scrollbar-color von Astryx (ScrollableArea) schaltet den Based-Balken nicht ab (1.7s)
-  ✓  465 [webkit] › e2e/screen-review.spec.ts:47:1 › Tasks: Suche ohne Treffer nennt den Suchtext, der Hinweis am Feld bleibt weg (7.5s)
-  ✓  469 [webkit] › e2e/scrollbars.spec.ts:60:1 › Rollbalken: Seite mit Inline-Tabelle rollt, Balken sichtbar; Bildschirmfotos hell/dunkel in drei Größen (4.9s)
-  ✓  470 [webkit] › e2e/screen-review.spec.ts:61:49 › Analytics: Balken auf einer Linie, Kacheln in vollen Reihen, Reiter ohne Laufleiste · light (6.7s)
-  ✓  471 [webkit] › e2e/scrollbars.spec.ts:95:1 › Rollbalken: Menü „New property“ rollt nicht waagrecht (3.7s)
-  ✓  472 [webkit] › e2e/screen-review.spec.ts:61:49 › Analytics: Balken auf einer Linie, Kacheln in vollen Reihen, Reiter ohne Laufleiste · dark (4.5s)
-  ✓  473 [webkit] › e2e/screen-review.spec.ts:83:1 › Graph: alle Linkarten aus sagt, was zu tun ist (4.7s)
-  ✓  474 [webkit] › e2e/screen-review.spec.ts:91:1 › Seite: Elternseite behält ihren Namen im Kopf, Erwähnungen beginnen an der Textkante (4.3s)
-  ✓  475 [webkit] › e2e/screen-review.spec.ts:112:1 › Home: die Vorschau einer Aufgabe hat höchstens eine Laufleiste (3.7s)
-  ✓  476 [webkit] › e2e/screen-review.spec.ts:123:1 › 1, 3, 10: Freigabe zeigt Seite, Ort und Anfang; Home und Eingang zählen gleich (5.8s)
-  ✓  477 [webkit] › e2e/screen-review.spec.ts:143:1 › 4, 13: leere Suche lässt sich leeren, was nicht passt, steht unter „More views“ (4.2s)
-  ✓  478 [webkit] › e2e/screen-review.spec.ts:168:1 › 6, 7: Sprachnotiz ist die Hauptaktion, Benachrichtigungen haben eine eigene Seite (3.4s)
-  ✓  479 [webkit] › e2e/screen-review.spec.ts:179:1 › 8, 9: das ruhige Eingabefeld verdeckt keine Entscheidung, Knöpfe stehen bei ihrer Bitte (6.0s)
-  ✓  480 [webkit] › e2e/screen-review.spec.ts:196:1 › 11, 12: Woche schneidet keinen Tag ab, Runs rollt im schmalen Fenster nur nach unten (3.9s)
-  ✓  481 [webkit] › e2e/screen-review.spec.ts:214:1 › 14, 17, 18: nächste Schritte ganz, Prozent mit Nenner, ein Umschalter bei People (3.7s)
-  ✓  482 [webkit] › e2e/screen-review.spec.ts:228:1 › 15: Eingang ohne Auswahl breit, mit Auswahl teilbar und gemerkt (4.3s)
-  ✓  483 [webkit] › e2e/screen-review.spec.ts:252:1 › 15: Doppelklick öffnet die Meldung, auch wenn die Vorschau unter dem Zeiger aufgeht (5.6s)
-  ✓  484 [webkit] › e2e/screen-review.spec.ts:264:1 › 19: ohne Modell steht die Einrichtung einmal, am Eingabefeld (3.8s)
+cancelled 1b1b1167394be48433b7bae96720463094967531
+(kein Testlog – Lauf vor den Tests beendet; Ende des Playwright-Setups:)
+ systemctl restart multipathd.service packagekit.service php8.3-fpm.service
 
-  51 skipped
-  433 passed (16.5m)
+Service restarts being deferred:
+ /etc/needrestart/restart.d/dbus.service
+ systemctl restart hosted-compute-agent.service
+ systemctl restart networkd-dispatcher.service
+
+No containers need to be restarted.
+
+No user sessions are running outdated binaries.
+
+No VM guests are running outdated hypervisor (qemu) binaries on this host.
+Playwright-Setup: Systempakete (apt) fertig in 28 s (Versuch 1/2)
+Playwright-Setup: Browser-Download fertig in 1 s (Versuch 1/2)
+Playwright-Setup: bereit
