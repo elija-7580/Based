@@ -1,0 +1,17 @@
+cancelled 6e9b35d6cf0b94c360b3e0b602bd913694577bbe
+(kein Testlog – Lauf vor den Tests beendet; Ende des Playwright-Setups:)
+ systemctl restart multipathd.service packagekit.service php8.3-fpm.service
+
+Service restarts being deferred:
+ /etc/needrestart/restart.d/dbus.service
+ systemctl restart hosted-compute-agent.service
+ systemctl restart networkd-dispatcher.service
+
+No containers need to be restarted.
+
+No user sessions are running outdated binaries.
+
+No VM guests are running outdated hypervisor (qemu) binaries on this host.
+Playwright-Setup: Systempakete (apt) fertig in 35 s (Versuch 1/2)
+Playwright-Setup: Browser-Download fertig in 1 s (Versuch 1/2)
+Playwright-Setup: bereit
