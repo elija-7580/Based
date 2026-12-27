@@ -500,12 +500,15 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
   const typeAhead = useRef<string | null>(null);
   /** Neue Zeile, deren Namensfeld noch nicht offen ist (sofort gesetzt, nicht erst nach dem Zeichnen). */
   const opening = useRef<string | null>(null);
-  useEffect(() => { if (!editing) typeAhead.current = null; }, [editing]);
+  /** Das Feld ist bestellt, aber noch nicht gezeichnet: `editing` aus dem letzten Bild weiß davon nichts. */
+  const coming = useRef(false);
+  useEffect(() => { coming.current = false; if (!editing) typeAhead.current = null; }, [editing]);
   const beginEdit = useCallback((rowID: string, col: number, initialText?: string) => {
     const row = store.blocks.get(rowID);
     const p = props[col];
     typeAhead.current = null;
     opening.current = null;
+    coming.current = false;
     if (!row || !p || locked || isAppProperty(store, db, p.id)) return;
     if (initialText !== undefined && p.type !== "place") typeAhead.current = initialText;
     if (p.type === "checkbox") {
@@ -518,13 +521,16 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
     if (!el) {
       // Spalte (noch) nicht gerendert: hinscrollen, dann im nächsten Frame öffnen.
       revealCol(col);
+      coming.current = true;
       requestAnimationFrame(() => requestAnimationFrame(() => {
         el = cellEl(rowID, col);
-        if (el) setEditing({ rowID, propID: p.id, anchor: el, ...(initialText !== undefined ? { initialText } : {}) });
+        if (!el) coming.current = false;
+        else setEditing({ rowID, propID: p.id, anchor: el, ...(initialText !== undefined ? { initialText } : {}) });
       }));
       return;
     }
-    if (el) setEditing({ rowID, propID: p.id, anchor: el, ...(initialText !== undefined ? { initialText } : {}) });
+    coming.current = true;
+    setEditing({ rowID, propID: p.id, anchor: el, ...(initialText !== undefined ? { initialText } : {}) });
   }, [store, db, props, locked, revealCol]);
 
   // BSD-372: Ein Klick auf eine Zelle fokussiert die Tabelle selbst. Der Fokus-Handler darf dann nicht „erste Zelle“
@@ -701,8 +707,9 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
       setPendingEdit(null);
       return;
     }
-    // Das Feld ist schon da, hat den Fokus aber noch nicht: Das Enter wartet mit dem Getippten auf es, sonst bliebe der Name liegen.
-    if (editing && typeAhead.current && e.key === "Enter" && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
+    // Das Feld ist schon da, hat den Fokus aber noch nicht, oder es ist bestellt und noch nicht gezeichnet: Das Enter
+    // wartet mit dem Getippten auf es. Sonst ginge es verloren, und der Name bliebe im offenen Feld liegen.
+    if ((editing || coming.current) && typeAhead.current && e.key === "Enter" && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
       e.preventDefault();
       if (!typeAhead.current.endsWith("\n")) typeAhead.current += "\n";
       return;
