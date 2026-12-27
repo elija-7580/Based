@@ -1,0 +1,318 @@
+    t =      nans Interface orientation changed to Portrait
+    t =     0.01s Start Test at 2026-12-27 15:13:18.743
+    t =     0.29s Set Up
+    t =     0.30s Open com.friedrich-ulrich.based.next
+    t =     0.30s     Launch com.friedrich-ulrich.based.next
+    t =     5.79s         Setting up automation session
+    t =     8.30s         Wait for com.friedrich-ulrich.based.next to idle
+    t =    13.56s Waiting 90.0s for "start-begin" Button to exist
+    t =    14.61s     Checking `Expect predicate `existsNoRetry == 1` for object "start-begin" Button`
+    t =    14.61s         Checking existence of `"start-begin" Button`
+    t =    15.40s         Capturing element debug description
+    t =    15.60s     Checking `Expect predicate `existsNoRetry == 1` for object "start-begin" Button`
+    t =    15.60s         Checking existence of `"start-begin" Button`
+    t =    18.33s Waiting 8.0s for "start-join" Button to exist
+    t =    19.37s     Checking `Expect predicate `existsNoRetry == 1` for object "start-join" Button`
+    t =    19.37s         Checking existence of `"start-join" Button`
+    t =    19.52s Tap "start-join" Button
+    t =    19.52s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    19.52s     Find the "start-join" Button
+    t =    19.61s     Check for interrupting elements affecting "start-join" Button
+    t =    19.70s     Synthesize event
+    t =    20.05s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    21.47s Waiting 8.0s for "start-field-url" TextField to exist
+    t =    22.52s     Checking `Expect predicate `existsNoRetry == 1` for object "start-field-url" TextField`
+    t =    22.53s         Checking existence of `"start-field-url" TextField`
+    t =    22.94s Find the "start-send" Button
+    t =    23.11s Waiting 8.0s for "start-field-url" TextField to exist
+    t =    24.13s     Checking `Expect predicate `existsNoRetry == 1` for object "start-field-url" TextField`
+    t =    24.13s         Checking existence of `"start-field-url" TextField`
+    t =    24.21s Tap "start-field-url" TextField
+    t =    24.21s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    24.22s     Find the "start-field-url" TextField
+    t =    24.28s     Check for interrupting elements affecting "start-field-url" TextField
+    t =    24.34s     Synthesize event
+    t =    24.66s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    27.19s Type 'https://sync.examp...' into "start-field-url" TextField
+    t =    27.19s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    27.19s     Find the "start-field-url" TextField
+    t =    27.61s     Check for interrupting elements affecting "start-field-url" TextField
+    t =    27.70s     Synthesize event
+    t =    28.43s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    30.30s Waiting 5.0s for "start-field-token" TextField to exist
+    t =    31.32s     Checking `Expect predicate `existsNoRetry == 1` for object "start-field-token" TextField`
+    t =    31.32s         Checking existence of `"start-field-token" TextField`
+    t =    31.58s Type 'bdo_test' into "start-field-token" TextField
+    t =    31.58s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    31.58s     Find the "start-field-token" TextField
+    t =    31.79s     Check for interrupting elements affecting "start-field-token" TextField
+    t =    31.86s     Synthesize event
+    t =    32.21s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    32.27s Checking existence of `"start-field-token" TextField`
+    t =    32.93s Find the "start-field-token" TextField
+    t =    33.51s Checking existence of `Keyboard (First Match)`
+    t =    33.72s Find the "start-send" Button
+    t =    34.63s Waiting 8.0s for "start-field-url" TextField to exist
+    t =    35.66s     Checking `Expect predicate `existsNoRetry == 1` for object "start-field-url" TextField`
+    t =    35.66s         Checking existence of `"start-field-url" TextField`
+    t =    37.00s Tap "start-field-url" TextField
+    t =    37.00s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    37.01s     Find the "start-field-url" TextField
+    t =    37.14s     Check for interrupting elements affecting "start-field-url" TextField
+    t =    37.22s     Synthesize event
+    t =    37.53s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    38.97s Waiting 5.0s for "start-field-token" SecureTextField to exist
+    t =    40.02s     Checking `Expect predicate `existsNoRetry == 1` for object "start-field-token" SecureTextField`
+    t =    40.02s         Checking existence of `"start-field-token" SecureTextField`
+    t =    42.28s Find the "start-field-token" SecureTextField
+    t =    42.72s Find the "start-field-token" SecureTextField
+    t =    43.04s Waiting 8.0s for "start-field-token" SecureTextField to exist
+    t =    44.04s     Checking `Expect predicate `existsNoRetry == 1` for object "start-field-token" SecureTextField`
+    t =    44.04s         Checking existence of `"start-field-token" SecureTextField`
+    t =    44.22s Tap "start-field-token" SecureTextField
+    t =    44.22s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    44.23s     Find the "start-field-token" SecureTextField
+    t =    44.48s     Check for interrupting elements affecting "start-field-token" SecureTextField
+    t =    44.57s     Synthesize event
+    t =    44.89s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    46.44s Checking existence of `Keyboard (First Match)`
+    t =    46.47s Type 'ab12' into Target Application 'com.friedrich-ulrich.based.next'
+    t =    46.47s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    46.48s     Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =    46.54s     Check for interrupting elements affecting "Based" Application
+    t =    46.60s     Synthesize event
+    t =    46.61s         Get number of matches for: Elements containing elements matching predicate 'hasKeyboardFocus == 1'
+    t =    46.97s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    47.07s Find the "start-field-token" SecureTextField
+    t =    47.38s Checking existence of `Keyboard (First Match)`
+    t =    47.68s Waiting 8.0s for "start-account" Button to exist
+    t =    48.73s     Checking `Expect predicate `existsNoRetry == 1` for object "start-account" Button`
+    t =    48.73s         Checking existence of `"start-account" Button`
+    t =    48.91s Tap "start-account" Button
+    t =    48.91s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    48.91s     Find the "start-account" Button
+    t =    49.09s     Check for interrupting elements affecting "start-account" Button
+    t =    49.15s     Synthesize event
+    t =    49.51s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    50.75s Waiting 5.0s for "start-field-email" TextField to exist
+    t =    51.81s     Checking `Expect predicate `existsNoRetry == 1` for object "start-field-email" TextField`
+    t =    51.81s         Checking existence of `"start-field-email" TextField`
+    t =    52.11s Press Target Application 'com.friedrich-ulrich.based.next'[0.01, 0.30] for 0.1 seconds, then drag to Target Application 'com.friedrich-ulrich.based.next'[0.90, 0.30] with velocity of 500.00 pixels per s
+    t =    52.11s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    52.12s     Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =    52.18s     Check for interrupting elements affecting "Based" Application
+    t =    52.23s     Synthesize event
+    t =    52.24s         Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =    52.27s         Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =    52.32s         Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =    52.35s         Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =    52.39s         Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =    53.43s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    53.43s Waiting 8.0s for "start-begin" Button to exist
+    t =    54.48s     Checking `Expect predicate `existsNoRetry == 1` for object "start-begin" Button`
+    t =    54.48s         Checking existence of `"start-begin" Button`
+    t =    54.64s         Capturing element debug description
+    t =    55.47s     Checking `Expect predicate `existsNoRetry == 1` for object "start-begin" Button`
+    t =    55.47s         Checking existence of `"start-begin" Button`
+    t =    55.60s         Capturing element debug description
+    t =    56.44s     Checking `Expect predicate `existsNoRetry == 1` for object "start-begin" Button`
+    t =    56.45s         Checking existence of `"start-begin" Button`
+    t =    56.58s         Capturing element debug description
+    t =    57.54s     Checking `Expect predicate `existsNoRetry == 1` for object "start-begin" Button`
+    t =    57.54s         Checking existence of `"start-begin" Button`
+    t =    57.93s         Capturing element debug description
+    t =    58.44s     Checking `Expect predicate `existsNoRetry == 1` for object "start-begin" Button`
+    t =    58.44s         Checking existence of `"start-begin" Button`
+    t =    58.61s         Capturing element debug description
+    t =    59.46s     Checking `Expect predicate `existsNoRetry == 1` for object "start-begin" Button`
+    t =    59.46s         Checking existence of `"start-begin" Button`
+    t =    59.78s         Capturing element debug description
+    t =    60.51s     Checking `Expect predicate `existsNoRetry == 1` for object "start-begin" Button`
+    t =    60.51s         Checking existence of `"start-begin" Button`
+    t =    60.67s         Capturing element debug description
+    t =    61.44s     Checking `Expect predicate `existsNoRetry == 1` for object "start-begin" Button`
+    t =    61.44s         Checking existence of `"start-begin" Button`
+    t =    61.57s         Capturing element debug description
+    t =    61.57s     Checking existence of `"start-begin" Button`
+    t =    61.72s Collecting debug information to assist test failure triage
+    t =    61.72s     Requesting snapshot of accessibility hierarchy for app with pid 95970
+    t =    62.07s Requesting snapshot of accessibility hierarchy for app with pid 95970
+    t =    62.38s Requesting snapshot of accessibility hierarchy for app with pid 95970
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:1857: error: -[BasedUITests.BasedUITests testStart] : XCTAssertTrue failed - The edge does not lead back
+    t =    63.97s Waiting 8.0s for "start-begin" Button to exist
+    t =    65.01s     Checking `Expect predicate `existsNoRetry == 1` for object "start-begin" Button`
+    t =    65.01s         Checking existence of `"start-begin" Button`
+    t =    65.16s         Capturing element debug description
+    t =    66.01s     Checking `Expect predicate `existsNoRetry == 1` for object "start-begin" Button`
+    t =    66.01s         Checking existence of `"start-begin" Button`
+    t =    66.14s         Capturing element debug description
+    t =    66.99s     Checking `Expect predicate `existsNoRetry == 1` for object "start-begin" Button`
+    t =    66.99s         Checking existence of `"start-begin" Button`
+    t =    67.16s         Capturing element debug description
+    t =    67.98s     Checking `Expect predicate `existsNoRetry == 1` for object "start-begin" Button`
+    t =    67.98s         Checking existence of `"start-begin" Button`
+    t =    68.10s         Capturing element debug description
+    t =    69.04s     Checking `Expect predicate `existsNoRetry == 1` for object "start-begin" Button`
+    t =    69.04s         Checking existence of `"start-begin" Button`
+    t =    69.47s         Capturing element debug description
+    t =    69.98s     Checking `Expect predicate `existsNoRetry == 1` for object "start-begin" Button`
+    t =    69.98s         Checking existence of `"start-begin" Button`
+    t =    70.27s         Capturing element debug description
+    t =    70.99s     Checking `Expect predicate `existsNoRetry == 1` for object "start-begin" Button`
+    t =    71.00s         Checking existence of `"start-begin" Button`
+    t =    71.20s         Capturing element debug description
+    t =    71.98s     Checking `Expect predicate `existsNoRetry == 1` for object "start-begin" Button`
+    t =    71.98s         Checking existence of `"start-begin" Button`
+    t =    72.10s         Capturing element debug description
+    t =    72.10s     Checking existence of `"start-begin" Button`
+    t =    72.22s Collecting debug information to assist test failure triage
+    t =    72.22s     Requesting snapshot of accessibility hierarchy for app with pid 95970
+    t =    72.53s Requesting snapshot of accessibility hierarchy for app with pid 95970
+    t =    72.73s Requesting snapshot of accessibility hierarchy for app with pid 95970
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:1860: error: -[BasedUITests.BasedUITests testStart] : failed - Missing: Start on this device
+    t =    72.79s Waiting 30.0s for "start-next" Button to exist
+    t =    73.79s     Checking `Expect predicate `existsNoRetry == 1` for object "start-next" Button`
+    t =    73.79s         Checking existence of `"start-next" Button`
+    t =    73.90s         Capturing element debug description
+    t =    74.80s     Checking `Expect predicate `existsNoRetry == 1` for object "start-next" Button`
+    t =    74.80s         Checking existence of `"start-next" Button`
+    t =    75.06s         Capturing element debug description
+    t =    75.79s     Checking `Expect predicate `existsNoRetry == 1` for object "start-next" Button`
+    t =    75.79s         Checking existence of `"start-next" Button`
+    t =    75.91s         Capturing element debug description
+    t =    76.84s     Checking `Expect predicate `existsNoRetry == 1` for object "start-next" Button`
+    t =    76.84s         Checking existence of `"start-next" Button`
+    t =    76.93s         Capturing element debug description
+    t =    77.87s     Checking `Expect predicate `existsNoRetry == 1` for object "start-next" Button`
+    t =    77.87s         Checking existence of `"start-next" Button`
+    t =    78.07s         Capturing element debug description
+    t =    78.79s     Checking `Expect predicate `existsNoRetry == 1` for object "start-next" Button`
+    t =    78.79s         Checking existence of `"start-next" Button`
+    t =    78.90s         Capturing element debug description
+    t =    79.79s     Checking `Expect predicate `existsNoRetry == 1` for object "start-next" Button`
+    t =    79.80s         Checking existence of `"start-next" Button`
+    t =    79.98s         Capturing element debug description
+    t =    80.80s     Checking `Expect predicate `existsNoRetry == 1` for object "start-next" Button`
+    t =    80.80s         Checking existence of `"start-next" Button`
+    t =    80.98s         Capturing element debug description
+    t =    81.81s     Checking `Expect predicate `existsNoRetry == 1` for object "start-next" Button`
+    t =    81.81s         Checking existence of `"start-next" Button`
+    t =    81.94s         Capturing element debug description
+    t =    82.87s     Checking `Expect predicate `existsNoRetry == 1` for object "start-next" Button`
+    t =    82.87s         Checking existence of `"start-next" Button`
+    t =    83.02s         Capturing element debug description
+    t =    83.84s     Checking `Expect predicate `existsNoRetry == 1` for object "start-next" Button`
+    t =    83.84s         Checking existence of `"start-next" Button`
+    t =    84.02s         Capturing element debug description
+    t =    84.85s     Checking `Expect predicate `existsNoRetry == 1` for object "start-next" Button`
+    t =    84.85s         Checking existence of `"start-next" Button`
+    t =    85.03s         Capturing element debug description
+    t =    85.86s     Checking `Expect predicate `existsNoRetry == 1` for object "start-next" Button`
+    t =    85.86s         Checking existence of `"start-next" Button`
+    t =    86.01s         Capturing element debug description
+    t =    86.84s     Checking `Expect predicate `existsNoRetry == 1` for object "start-next" Button`
+    t =    86.84s         Checking existence of `"start-next" Button`
+    t =    86.99s         Capturing element debug description
+    t =    87.80s     Checking `Expect predicate `existsNoRetry == 1` for object "start-next" Button`
+    t =    87.80s         Checking existence of `"start-next" Button`
+    t =    87.94s         Capturing element debug description
+    t =    88.87s     Checking `Expect predicate `existsNoRetry == 1` for object "start-next" Button`
+    t =    88.87s         Checking existence of `"start-next" Button`
+    t =    89.03s         Capturing element debug description
+    t =    89.84s     Checking `Expect predicate `existsNoRetry == 1` for object "start-next" Button`
+    t =    89.84s         Checking existence of `"start-next" Button`
+    t =    89.99s         Capturing element debug description
+    t =    90.84s     Checking `Expect predicate `existsNoRetry == 1` for object "start-next" Button`
+    t =    90.84s         Checking existence of `"start-next" Button`
+    t =    91.07s         Capturing element debug description
+    t =    91.79s     Checking `Expect predicate `existsNoRetry == 1` for object "start-next" Button`
+    t =    91.79s         Checking existence of `"start-next" Button`
+    t =    91.94s         Capturing element debug description
+    t =    92.79s     Checking `Expect predicate `existsNoRetry == 1` for object "start-next" Button`
+    t =    92.79s         Checking existence of `"start-next" Button`
+    t =    92.92s         Capturing element debug description
+    t =    93.86s     Checking `Expect predicate `existsNoRetry == 1` for object "start-next" Button`
+    t =    93.87s         Checking existence of `"start-next" Button`
+    t =    93.98s         Capturing element debug description
+    t =    94.79s     Checking `Expect predicate `existsNoRetry == 1` for object "start-next" Button`
+    t =    94.79s         Checking existence of `"start-next" Button`
+    t =    94.93s         Capturing element debug description
+    t =    95.84s     Checking `Expect predicate `existsNoRetry == 1` for object "start-next" Button`
+    t =    95.84s         Checking existence of `"start-next" Button`
+    t =    95.95s         Capturing element debug description
+    t =    96.79s     Checking `Expect predicate `existsNoRetry == 1` for object "start-next" Button`
+    t =    96.79s         Checking existence of `"start-next" Button`
+    t =    96.95s         Capturing element debug description
+    t =    97.86s     Checking `Expect predicate `existsNoRetry == 1` for object "start-next" Button`
+    t =    97.86s         Checking existence of `"start-next" Button`
+    t =    97.95s         Capturing element debug description
+    t =    98.79s     Checking `Expect predicate `existsNoRetry == 1` for object "start-next" Button`
+    t =    98.79s         Checking existence of `"start-next" Button`
+    t =    98.88s         Capturing element debug description
+    t =    99.81s     Checking `Expect predicate `existsNoRetry == 1` for object "start-next" Button`
+    t =    99.81s         Checking existence of `"start-next" Button`
+    t =    99.96s         Capturing element debug description
+    t =   100.79s     Checking `Expect predicate `existsNoRetry == 1` for object "start-next" Button`
+    t =   100.79s         Checking existence of `"start-next" Button`
+    t =   100.90s         Capturing element debug description
+    t =   101.82s     Checking `Expect predicate `existsNoRetry == 1` for object "start-next" Button`
+    t =   101.82s         Checking existence of `"start-next" Button`
+    t =   101.95s         Capturing element debug description
+    t =   102.79s     Checking `Expect predicate `existsNoRetry == 1` for object "start-next" Button`
+    t =   102.79s         Checking existence of `"start-next" Button`
+    t =   102.97s         Capturing element debug description
+    t =   102.97s     Checking existence of `"start-next" Button`
+    t =   103.15s Collecting debug information to assist test failure triage
+    t =   103.15s     Requesting snapshot of accessibility hierarchy for app with pid 95970
+    t =   103.47s Requesting snapshot of accessibility hierarchy for app with pid 95970
+    t =   103.68s Requesting snapshot of accessibility hierarchy for app with pid 95970
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:1862: error: -[BasedUITests.BasedUITests testStart] : XCTAssertTrue failed - The tour is not drawn by SwiftUI
+    t =   104.94s Press Target Application 'com.friedrich-ulrich.based.next'[0.85, 0.55] for 0.1 seconds, then drag to Target Application 'com.friedrich-ulrich.based.next'[0.10, 0.55] with velocity of 500.00 pixels per s
+    t =   104.94s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   104.95s     Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =   105.00s     Check for interrupting elements affecting "Based" Application
+    t =   105.05s     Synthesize event
+    t =   105.06s         Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =   105.15s         Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =   105.19s         Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =   105.23s         Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =   105.29s         Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =   106.26s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   106.26s Waiting 5.0s for "Your data stays on this device" Any to exist
+    t =   107.31s     Checking `Expect predicate `existsNoRetry == 1` for object "Your data stays on this device" Any`
+    t =   107.31s         Checking existence of `"Your data stays on this device" Any`
+    t =   107.47s         Capturing element debug description
+    t =   108.32s     Checking `Expect predicate `existsNoRetry == 1` for object "Your data stays on this device" Any`
+    t =   108.32s         Checking existence of `"Your data stays on this device" Any`
+    t =   108.47s         Capturing element debug description
+    t =   109.30s     Checking `Expect predicate `existsNoRetry == 1` for object "Your data stays on this device" Any`
+    t =   109.30s         Checking existence of `"Your data stays on this device" Any`
+    t =   109.59s         Capturing element debug description
+    t =   110.31s     Checking `Expect predicate `existsNoRetry == 1` for object "Your data stays on this device" Any`
+    t =   110.31s         Checking existence of `"Your data stays on this device" Any`
+    t =   110.46s         Capturing element debug description
+    t =   111.27s     Checking `Expect predicate `existsNoRetry == 1` for object "Your data stays on this device" Any`
+    t =   111.27s         Checking existence of `"Your data stays on this device" Any`
+    t =   111.44s         Capturing element debug description
+    t =   111.44s     Checking existence of `"Your data stays on this device" Any`
+    t =   111.74s Collecting debug information to assist test failure triage
+    t =   111.74s     Requesting snapshot of accessibility hierarchy for app with pid 95970
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:1867: error: -[BasedUITests.BasedUITests testStart] : XCTAssertTrue failed - The finger does not lead on
+    t =   112.95s Waiting 8.0s for "start-back" Button to exist
+    t =   113.99s     Checking `Expect predicate `existsNoRetry == 1` for object "start-back" Button`
+    t =   113.99s         Checking existence of `"start-back" Button`
+    t =   114.04s Tap "start-back" Button
+    t =   114.04s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   114.05s     Find the "start-back" Button
+    t =   114.11s     Check for interrupting elements affecting "start-back" Button
+    t =   114.14s     Synthesize event
+    t =   114.45s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   115.71s Checking existence of `"start-back" Button`
+    t =   115.85s Double tap "start-next" Button
+    t =   115.85s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   115.85s     Find the "start-next" Button
+    t =   117.00s         Find the "start-next" Button (retry 1)
+    t =   118.13s         Find the "start-next" Button (retry 2)
+    t =   118.23s Requesting snapshot of accessibility hierarchy for app with pid 95970
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:1873: error: -[BasedUITests.BasedUITests testStart] : Failed to double tap "start-next" Button: No matches found for first query match sequence: `
+    t =   118.27s Tear Down
