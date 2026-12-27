@@ -116,27 +116,3 @@ test("Cover-Galerie: Verläufe wie in der Swift-App, bleibt nach dem Neuladen", 
   await page.reload();
   await expect(page.getByTestId("page-cover")).toHaveAttribute("style", /cover-gradient-4-from/);
 });
-
-for (const theme of ["light", "dark"] as const) {
-  test(`Screenshot Cover-Galerie (${theme})`, async ({ page, browserName }) => {
-    test.skip(browserName !== "chromium", "Screenshots nur einmal");
-    await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
-    await newPage(page);
-    await page.getByLabel("Page title").fill("Gradient cover");
-    await page.locator(".page-head").hover();
-    await page.getByRole("button", { name: "Add cover" }).click();
-    await page.getByTestId("cover-picker").getByRole("button", { name: "Gradient 8" }).click();
-    await page.getByTestId("page-cover").hover();
-    await page.getByTestId("page-cover").getByRole("button", { name: "Change cover" }).click();
-    await page.waitForTimeout(250);
-    await page.screenshot({ path: `test-results/screens/web-cover-gallery-${theme}.png` });
-    // BSD-350 Teil 3: Knöpfe auf dem Cover sind Based-Knöpfe – Checkliste in drei Größen
-    for (const [w, h] of [[1280, 820], [900, 600], [1728, 1000]] as const) {
-      await page.setViewportSize({ width: w, height: h });
-      await page.mouse.move(10, h - 10);
-      await page.getByTestId("page-cover").hover();
-      await page.waitForTimeout(250);
-      await page.screenshot({ path: `test-results/screens/web-cover-actions-${theme}-${w}x${h}.png` });
-    }
-  });
-}

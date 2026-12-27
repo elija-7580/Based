@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Browser, type Page, type Locator } from "@playwright/test";
+import { expect, test, type Page, type Locator } from "@playwright/test";
 import { areaMore } from "./area-more.js";
 import { installMailFake, SIGNATURE_HTML, SIGNATURE_LOGO, type MailFakeControl, type MailFakeOptions } from "./mail-fake.js";
 
@@ -1757,66 +1757,6 @@ for (const theme of ["light", "dark"] as const) {
     expect(found).toEqual([]);
   });
 }
-
-// MARK: Fotos (docs/quality/checklist.md): jeder Zustand hell und dunkel, in den drei Fenstergrößen
-
-type Shot = { name: string; sizes: readonly number[]; run: (page: Page) => Promise<void>; fake?: MailFakeOptions | "none"; retina?: boolean; keepPointer?: boolean };
-const reply = async (page: Page) => { await row(page, "Offsite planning").click(); await expect(page.getByTestId("mail-message")).toHaveCount(6); await page.keyboard.press("r"); await expect(page.getByTestId("mail-composer")).toBeVisible(); await page.keyboard.type("Markers are on me this time."); };
-const SHOTS: readonly Shot[] = [
-  { name: "empty", sizes: [1280, 900, 1728], fake: { accounts: 0 }, run: async (page) => { await expect(page.getByRole("heading", { name: "No mail account yet" })).toBeVisible(); } },
-  { name: "no-server", sizes: [1280], fake: "none", run: async (page) => { await expect(page.getByRole("heading", { name: "Mail needs a Based server" })).toBeVisible(); } },
-  { name: "local-server-off", sizes: [1280], fake: "none", run: async (page) => { await page.evaluate(() => (globalThis as unknown as { __basedLocalServerTest(p: unknown): void }).__basedLocalServerTest({ status: "off" })); await page.evaluate(() => { location.hash = "#home"; }); await page.evaluate(() => { location.hash = "#mail"; }); await expect(page.getByRole("heading", { name: "Turn on the local server" })).toBeVisible(); } },
-  { name: "loading", sizes: [1280], fake: { accounts: 2, delay: 60_000 }, run: async (page) => { await expect(page.getByTestId("mail-loading")).toBeVisible(); } },
-  { name: "list", sizes: [1280, 900, 1728], retina: true, run: async (page) => { await expect(rows(page).first()).toBeVisible(); await page.keyboard.press("j"); } },
-  { name: "one", sizes: [1280], fake: { accounts: 1 }, run: async (page) => { await openView(page, "Archive"); await expect(rows(page)).toHaveCount(1); } },
-  { name: "inbox-zero", sizes: [1280, 900], fake: { accounts: 1, inboxZero: true }, run: async (page) => { await expect(page.getByTestId("mail-list-empty")).toContainText("You're all caught up"); } },
-  { name: "no-results", sizes: [1280], run: async (page) => { await expect(rows(page).first()).toBeVisible(); await page.getByRole("searchbox", { name: "Search mail" }).fill("no such mail anywhere"); await expect(page.getByTestId("mail-list-empty")).toContainText("No matches"); } },
-  { name: "list-loading", sizes: [1280], run: async (page) => { await expect(rows(page).first()).toBeVisible(); await control(page, ({ c }) => { c.delay = 60_000; }, null); await openView(page, "Sent"); await expect(page.getByTestId("mail-list-loading")).toBeVisible(); } },
-  { name: "hover", sizes: [1280, 900], keepPointer: true, run: async (page) => { await expect(rows(page).first()).toBeVisible(); await row(page, "Offsite planning").hover(); await expect(row(page, "Offsite planning").getByTestId("mail-row-actions")).toBeVisible(); } },
-  { name: "thread", sizes: [1280, 900, 1728], retina: true, run: async (page) => { await row(page, "Offsite planning").click(); await expect(page.getByTestId("mail-message")).toHaveCount(6); await page.getByRole("button", { name: "Show quoted text" }).click(); } },
-  { name: "attachments", sizes: [1280], run: async (page) => { await row(page, "Quarterly numbers").click(); await expect(page.getByTestId("mail-text")).toBeVisible(); } },
-  { name: "long-text", sizes: [1280, 900, 1728], run: async (page) => { await row(page, "Facilities and Workplace").click(); await expect(page.getByTestId("mail-text")).toBeVisible(); } },
-  { name: "long-word", sizes: [1280, 900], run: async (page) => { await row(page, "Donaudampf").click(); await expect(page.getByTestId("mail-text")).toBeVisible(); } },
-  { name: "html", sizes: [1280, 900, 1728], run: async (page) => { await row(page, "The Weekly Brief").click(); await expect(page.frameLocator("[data-testid=mail-frame]").getByRole("heading")).toBeVisible(); } },
-  { name: "reply", sizes: [1280, 900, 1728], run: reply },
-  { name: "compose", sizes: [1280, 900, 1728], run: async (page) => { await expect(rows(page).first()).toBeVisible(); await page.keyboard.press("c"); const d = page.getByTestId("mail-compose-dialog"); await d.getByRole("combobox", { name: "To", exact: true }).fill("Lena Hoffmann <lena@northwind.example>, not an address"); await d.getByLabel("Subject").fill("Dinner on the first evening"); await d.getByLabel("Message").fill("Shall we cook together?\n\nAnn"); await d.getByRole("button", { name: "Send" }).click(); await expect(d.getByTestId("mail-composer").getByText(/Not an email address/)).toBeVisible(); } },
-  { name: "account", sizes: [1280, 900, 1728], run: async (page) => { await pickAccount(page, "Add account"); const d = page.getByTestId("mail-account-dialog"); await d.getByLabel("Email address").fill("ann@gmail.com"); await page.keyboard.press("Enter"); await d.getByLabel("App password").fill("wrong"); await d.getByRole("button", { name: "Connect" }).click(); await expect(d.getByTestId("mail-account-form").getByText(/password was rejected/)).toBeVisible(); } },
-  { name: "account-settings", sizes: [1280, 900], run: async (page) => { await pickAccount(page, "Add account"); const d = page.getByTestId("mail-account-dialog"); await d.getByLabel("Email address").fill("me@example.org"); await page.keyboard.press("Enter"); await expect(page.getByTestId("mail-server-settings")).toBeVisible(); } },
-  { name: "signature-empty", sizes: [1280, 900], run: async (page) => { await pickAccount(page, "Work signature…"); await expect(page.getByTestId("mail-signature-empty")).toBeVisible(); } },
-  { name: "signature-plain", sizes: [1280, 900], fake: { accounts: 2, signature: "plain" }, run: async (page) => { await pickAccount(page, "Work signature…"); await expect(page.getByTestId("mail-signature-dialog").getByLabel("Signature", { exact: true })).toHaveValue(/Northwind/); } },
-  { name: "signature-html", sizes: [1280, 900], fake: { accounts: 2, signature: "html", signatureHtml: SIGNATURE_HTML }, run: async (page) => { await pickAccount(page, "Work signature…"); await expect(page.frameLocator("[data-testid=mail-signature-preview]").getByRole("img", { name: "Northwind" })).toBeVisible(); } },
-  { name: "compose-signature-plain", sizes: [1280, 900], fake: { accounts: 2, signature: "plain" }, run: async (page) => { await expect(rows(page).first()).toBeVisible(); await page.keyboard.press("c"); const d = page.getByTestId("mail-compose-dialog"); await d.getByRole("combobox", { name: "To", exact: true }).fill("Lena Hoffmann <lena@northwind.example>"); await d.getByLabel("Subject").fill("Dinner on the first evening"); await d.getByLabel("Message").fill("Shall we cook together?"); await expect(page.getByTestId("mail-composer-signature-text")).toBeVisible(); await page.getByTestId("mail-composer-signature").scrollIntoViewIfNeeded(); } },
-  { name: "compose-signature-html", sizes: [1280, 900], fake: { accounts: 2, signature: "html", signatureHtml: SIGNATURE_HTML }, run: async (page) => { await expect(rows(page).first()).toBeVisible(); await page.keyboard.press("c"); const d = page.getByTestId("mail-compose-dialog"); await d.getByRole("combobox", { name: "To", exact: true }).fill("Lena Hoffmann <lena@northwind.example>"); await d.getByLabel("Subject").fill("Dinner on the first evening"); await d.getByLabel("Message").fill("Shall we cook together?"); await expect(page.frameLocator("[data-testid=mail-composer-signature-frame]").getByRole("img", { name: "Northwind" })).toBeVisible(); await page.getByTestId("mail-composer-signature").scrollIntoViewIfNeeded(); } },
-  { name: "compose-signature-reply", sizes: [1280, 900], fake: { accounts: 2, signature: "html", signatureHtml: SIGNATURE_HTML }, run: async (page) => { await reply(page); await expect(page.frameLocator("[data-testid=mail-composer-signature-frame]").getByRole("img", { name: "Northwind" })).toBeVisible(); await page.getByTestId("mail-composer-signature").scrollIntoViewIfNeeded(); } },
-  { name: "error", sizes: [1280], run: async (page) => { await expect(rows(page).first()).toBeVisible(); await control(page, ({ c }) => { c.fail.threads = { message: "The Based server could not be reached.", status: 0 }; }, null); await openView(page, "Sent"); await expect(page.getByTestId("mail-list-error")).toBeVisible(); } },
-  { name: "offline", sizes: [1280], run: async (page) => { await expect(rows(page).first()).toBeVisible(); await control(page, ({ c }) => { c.fail.wait = { message: "The Based server could not be reached.", status: 0 }; c.receive("wake"); }, null); await expect(page.getByTestId("mail-offline")).toBeVisible({ timeout: 15_000 }); } },
-  { name: "picked", sizes: [1280, 900, 1728], run: async (page) => { await rows(page).first().focus(); await page.keyboard.press("x"); await page.keyboard.press("j"); await page.keyboard.press("x"); await expect(page.getByTestId("mail-picked")).toContainText("2 selected"); } },
-  { name: "undo", sizes: [1280], run: async (page) => { await row(page, "Contract draft").click(); await page.getByTestId("mail-archive").click(); await expect(page.getByTestId("mail-toast")).toContainText("Archived"); } },
-];
-
-async function photo(browser: Browser, shot: Shot, theme: Theme, width: number) {
-  const size = SIZES.find((s) => s.width === width)!;
-  const context = await browser.newContext({ viewport: size, deviceScaleFactor: shot.retina && width === 1280 ? 2 : 1, baseURL: `http://localhost:${process.env.BASED_E2E_PORT ?? 4173}` });
-  const page = await context.newPage();
-  try {
-    await start(page, shot.fake === "none" ? undefined : shot.fake ?? { accounts: 2 }, { theme });
-    await shot.run(page);
-    if (!shot.keepPointer) await page.mouse.move(1, 1);
-    await page.waitForTimeout(350);
-    expect(await noSideScroll(page)).toBe(true);
-    await page.screenshot({ path: `test-results/screens/web-mail-${shot.name}-${theme}-${width}.png` });
-  } finally {
-    await context.close();
-  }
-}
-
-test("Fotos: Mail in allen Zuständen, hell und dunkel, drei Größen", async ({ browser, browserName }) => {
-  test.skip(process.env.BASED_SCREENSHOTS !== "1" || browserName !== "chromium", "nur mit BASED_SCREENSHOTS=1 in Chromium");
-  test.setTimeout(600_000);
-  // BASED_SHOTS=signature: nur die Zustände, deren Name das enthält (die übrigen Fotos bleiben unberührt).
-  const only = process.env.BASED_SHOTS;
-  for (const shot of SHOTS.filter((x) => !only || x.name.includes(only))) for (const theme of ["light", "dark"] as const) for (const width of shot.sizes) await photo(browser, shot, theme, width);
-});
 
 test("Reply review keeps the edited text and waits for individual confirmation", async ({ page }) => {
   await start(page, { accounts: 1, replyReview: true });

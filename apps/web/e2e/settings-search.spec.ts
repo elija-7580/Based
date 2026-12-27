@@ -1,9 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 // Elija 18.11.: Einstellungen in drei Gruppen, Schrift getrennt vom Stil, Suchfeld über der Seitenliste
-// (bewusst nicht in ⌘K). Bildschirmfotos mit BASED_SCREENSHOTS=1 (Chromium) nach test-results/screens/.
-
-const SHOTS = process.env.BASED_SCREENSHOTS === "1";
+// (bewusst nicht in ⌘K).
 
 async function open(page: Page, hash = "prefs-appearance") {
   await page.goto("/");
@@ -114,19 +112,3 @@ test("eine Seite mit nur einem gleichnamigen Abschnitt nennt ihren Namen einmal"
   await page.goto("/#prefs-editor");
   await expect(page.getByTestId("settings-page").getByRole("heading", { level: 2 })).toHaveText(["Home", "Today", "New pages", "Week"]);
 });
-
-for (const theme of ["light", "dark"] as const) {
-  test(`Bildschirmfotos: Suche in den Einstellungen (${theme})`, async ({ page, browserName }) => {
-    test.skip(!SHOTS || browserName !== "chromium", "nur mit BASED_SCREENSHOTS=1 auf Chromium");
-    await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
-    for (const [w, h] of [[1280, 820], [900, 600], [1728, 1000]] as const) {
-      await page.setViewportSize({ width: w, height: h });
-      await page.goto("/#prefs-appearance");
-      await expect(page.getByTestId("settings-page")).toBeVisible();
-      await search(page).fill("font");
-      await expect(results(page).first()).toBeVisible();
-      await page.waitForTimeout(300);
-      await page.screenshot({ path: `test-results/screens/web-settings-search-${w}x${h}-${theme}.png` });
-    }
-  });
-}

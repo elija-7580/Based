@@ -95,7 +95,7 @@ TypeScript client guards against“. Diese Datei hält fest, was geprüft wurde 
 8. **`StampClock.now()`** (`packages/core/src/hlc.ts`, außerhalb dieses Auftrags) übernimmt jede Zahl der Geräte-Uhr
    ungeprüft. Der Sync rundet jetzt selbst; ein `Math.floor` dort wäre der zweite Riegel gegen Uhren mit Bruchteilen.
 7. **Swift-Server und Swift-App** (`legacy/`) sind nicht geprüft und nicht geändert; die neuen Regeln gelten nur im
-   TypeScript-Client. `packages/sync/test/swift-server.test.ts` läuft nur mit `BASED_SERVER_BIN`.
+   TypeScript-Client.
 
 ## Offene Fragen
 

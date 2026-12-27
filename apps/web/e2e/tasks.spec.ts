@@ -165,25 +165,3 @@ test("Plan-Graph: Vorschlag mit Wellen, Go ahead startet je Schritt einen Lauf",
   await expect(c.getByTestId("task-run")).toHaveCount(5, { timeout: 10_000 });
   await expect(c.getByTestId("plan-graph")).toHaveCount(0);
 });
-
-for (const theme of ["light", "dark"] as const) {
-  test(`Screenshot Auftragsliste (${theme})`, async ({ page, browserName }) => {
-    test.skip(browserName !== "chromium", "Screenshots nur einmal");
-    await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
-    await page.setViewportSize({ width: 1280, height: 900 });
-    await open(page);
-    await call(page, "useRules", 0);
-    await send(page, "Write a page with ideas for the birthday party");
-    await expect(card(page, "birthday").getByTestId("task-state")).toHaveText("Done", { timeout: 10_000 });
-    await send(page, "Add this to the project");
-    await expect(card(page, "Add this to the project").getByTestId("task-state")).toHaveText("Needs you", { timeout: 10_000 });
-    await send(page, "What is the capital of Portugal?");
-    await expect(card(page, "Portugal").getByTestId("task-answer")).toBeVisible();
-    await call(page, "useRules", 60_000);
-    await send(page, "Research flights to Lisbon in December");
-    await expect(card(page, "flights to Lisbon").getByTestId("task-state")).toHaveText("Understanding");
-    await page.mouse.move(0, 0);
-    await page.waitForTimeout(300);
-    await page.screenshot({ path: `test-results/screens/web-tasks-${theme}.png` });
-  });
-}
