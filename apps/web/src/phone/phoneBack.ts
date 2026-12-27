@@ -12,7 +12,8 @@ import type { History } from "../shell/router.js";
 
 /** Eine Zeile im Peek zählt nicht, sie meldet sich selbst als Ebene. Was auf ihr liegt, schon. */
 const OWN = ":not(:has(.row-peek-body))";
-const ROLES = `[aria-modal=true]${OWN}, [role=dialog]${OWN}, [role=alertdialog], [role=menu]`;
+/** Die Listen am Schreibfeld (Erwähnung, Rechte) und im Text einer Seite („/“, „@“) gibt es nur, solange sie offen sind. Andere Listen stehen fest auf der Seite. */
+const ROLES = `[aria-modal=true]${OWN}, [role=dialog]${OWN}, [role=alertdialog], [role=menu], .composer [role=listbox], .bx2-menu[role=listbox]`;
 
 function closeTop(over: Element) {
   const focus = document.activeElement;

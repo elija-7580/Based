@@ -55,6 +55,35 @@ test("Search, Ask, Menü und Quick note: Zurück schließt sie, die Seite bleibt
   await expect.poll(() => hash(page)).toBe("#tasks");
 });
 
+test("Chat: Zurück schließt die Listen am Schreibfeld, der Chat bleibt", async ({ page }) => {
+  await wayTo(page, "home", "chat");
+  for (const name of [/^Mention/, /^Permission/]) {
+    await page.getByRole("button", { name }).filter({ visible: true }).first().tap();
+    const list = page.locator(".composer [role=listbox]");
+    await expect(list).toBeVisible();
+    await page.goBack();
+    await expect(list).toHaveCount(0);
+    expect(await hash(page)).toBe("#chat");
+  }
+  await page.goBack();
+  await expect.poll(() => hash(page)).toBe("#home");
+});
+
+test("Seite: Zurück schließt das Menü zu „/“, die Seite und ihr Text bleiben", async ({ page }) => {
+  await wayTo(page, "home");
+  await page.evaluate(async () => { location.hash = "page-" + await (globalThis as unknown as { __based: { client: { command(c: unknown): Promise<string> } } }).__based.client.command({ op: "createPage", title: "Garden plan" }); });
+  await page.getByTestId("block-editor-tail").first().tap();
+  await page.keyboard.type("Buy /");
+  const blocks = page.getByRole("listbox", { name: "Blocks" });
+  await expect(blocks).toBeVisible();
+  await page.goBack();
+  await expect(blocks).toHaveCount(0);
+  expect(await hash(page)).toMatch(/^#page-/);
+  await expect(page.getByTestId("block-editor").first()).toContainText("Buy /");
+  await page.goBack();
+  await expect.poll(() => hash(page)).toBe("#home");
+});
+
 test("Quick note mit Text: Zurück wirft ihn nicht weg", async ({ page }) => {
   await wayTo(page, "tasks", "home");
   await createNew(page, "Quick note");
