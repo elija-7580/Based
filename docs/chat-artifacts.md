@@ -36,7 +36,7 @@ Wird ein Kommentar bearbeitet oder gelöscht, zieht die Meldung im Eingang des B
 
 ## App-Zustand auf diesem Gerät
 
-**Remember app state** startet die HTML-Vorschau neu und aktiviert den verschlüsselten Gerätespeicher für genau diesen Chat oder dieses Projekt und diesen Quelltext. Ausschalten löscht den Zustand. Die Zuordnung zur gespeicherten Seite liegt ebenfalls im Gerätespeicher. Ein Export oder eine Freigabe der Seite enthält weder den lokalen App-Zustand noch die MCP-Verbindung. Der Verlauf manueller Codefassungen bleibt im Tab.
+**Artifact actions → Remember app state** (in der iPhone-App unter „…“) startet die HTML-Vorschau neu und aktiviert den verschlüsselten Gerätespeicher für genau diesen Chat oder dieses Projekt und diesen Quelltext. **Forget app state** löscht den Zustand. Die Zuordnung zur gespeicherten Seite liegt ebenfalls im Gerätespeicher. Ein Export oder eine Freigabe der Seite enthält weder den lokalen App-Zustand noch die MCP-Verbindung. Der Verlauf manueller Codefassungen bleibt im Tab.
 
 Einfache Formulare können mit stabilen IDs oder Namen arbeiten. Beim Öffnen stellt Based geeignete Eingaben wieder her und löst die Ereignisse `input` und `change` aus. Komplexere Apps lesen `window.basedState` beim Start und speichern bei Änderungen mit `window.saveBasedState?.({ selected: 3 })`. Der gesamte JSON-Zustand ist auf 65.536 Zeichen begrenzt. Die App entscheidet selbst, was sie übergibt. Nur bei vertrauenswürdigem Code einschalten und keine vertraulichen Daten eingeben.
 
@@ -60,7 +60,13 @@ Bei HTML mit `basedCounts` im Quelltext lässt sich die Übergabe von drei Anzah
 
 Die Erkennung akzeptiert vollständige Markdown-Blöcke mit `html`, `htm`, `svg` mit SVG-Element sowie `md` oder `markdown` mit führender Hauptüberschrift bis zur HTML-Größengrenze des Editors. Die Liste entsteht aus abgeschlossenen Antworten und deren Varianten. Es gibt keine Änderung am Workspace-Format.
 
-HTML und SVG nutzen die Vorschau des Editors in einem iframe mit `sandbox="allow-scripts"` und `referrerpolicy="no-referrer"`. Die Content Security Policy sperrt externe Skripte und Fetch-Aufrufe. Das Fenster akzeptiert aus der aktiven Vorschau ein festes Fehlersignal und bei aktiviertem Gerätespeicher eine begrenzte JSON-Nachricht für diese Fassung. Kein Werkzeugaufruf und kein automatisches Senden. Markdown nutzt die bestehende Antwortdarstellung.
+HTML und SVG nutzen die Vorschau des Editors in einem iframe mit `sandbox="allow-scripts"` und `referrerpolicy="no-referrer"`. Die Content Security Policy sperrt externe Skripte und Fetch-Aufrufe. Das Fenster akzeptiert aus der aktiven Vorschau ein festes Fehlersignal und bei aktiviertem Gerätespeicher eine begrenzte JSON-Nachricht für diese Fassung. Kein Werkzeugaufruf und kein automatisches Senden.
+
+In der iPhone-App läuft die Seite nicht im Fenster von Based, dort sind Rahmen und Skripte im Text gesperrt. Sie bekommt eine eigene Ansicht von iOS ohne Speicher und mit derselben Content Security Policy (`mobile/ArtifactFrame.tsx`, `Screens/ArtifactFrame.swift`). Links darin führen nirgends hin.
+
+Eine Vorschau bleibt nie wortlos leer (`chat/previewReport.ts`): Sie meldet Skriptfehler, gesperrte Adressen aus dem Netz und eine Seite ohne sichtbaren Inhalt. Angezeigt wird nur der Name des Rechners, nie ein Text aus der Seite. **Ask to fix** bereitet eine Bitte um eine Fassung ohne Netz vor.
+
+Markdown nutzt die bestehende Antwortdarstellung.
 
 Fremden Code vor dem Start prüfen und keine Zugangsdaten eingeben. Der Rahmen begrenzt weder Rechenzeit noch Speicher und ist keine allgemeine Netzisolation. Externe Programme öffnen heruntergeladene Quellen ohne die Based-Sandbox. Ohne aktivierten App-Speicher gehen Eingaben und Reglerstände bei einem Neustart der Vorschau verloren.
 
