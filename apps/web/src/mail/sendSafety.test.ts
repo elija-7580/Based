@@ -736,3 +736,69 @@ it("Undo without an answer: sent again meanwhile it is the same operation, and n
   await next();
   expect(sent(A, `DELETE delivery/${id}`)).toHaveLength(before);
 });
+
+/** Wie `undoLost`, dann endet die App, bevor der Server über das „Undo“ Bescheid gab. */
+async function undoLostAndClosed(patch: Partial<MailDraft> = {}) {
+  const { id } = await undoLost(() => {});
+  if (Object.keys(patch).length) { store.compose("new"); store.updateDraft(NEW_DRAFT, patch); await store.flushDrafts(); }
+  return id;
+}
+const wentOut = (id: string) => {
+  servers[A]!.answers[`DELETE delivery/${id}`] = () => new Refused(409, "Too late.");
+  servers[A]!.answers["GET delivery"] = () => ({ entries: [entry({ id, state: "sent" })] });
+};
+
+it("Undo without an answer, app closed: it says after the start that the message had gone out, and the text is no draft any more", async () => {
+  wentOut(await undoLostAndClosed());
+  await reload();
+  expect(store.getState().toast?.text).toBe("Too late to undo. The message was sent.");
+  expect(store.getState().drafts).toEqual({});
+  await settled();
+  expect(rows.size).toBe(0);
+});
+
+it("Undo without an answer, app closed: text changed since stays, and it says that the first one went out", async () => {
+  const id = await undoLostAndClosed({ text: "Hello again" });
+  wentOut(id);
+  await reload();
+  expect(store.getState().toast?.text).toBe("Too late to undo. The message was sent.");
+  expect(draft().text).toBe("Hello again");
+  await reload();
+  expect(store.getState().toast).toBeUndefined();
+});
+
+it("Undo without an answer, app closed: still waiting at the server it is taken back after the start", async () => {
+  const id = await undoLostAndClosed();
+  servers[A]!.answers[`DELETE delivery/${id}`] = () => ({});
+  await reload();
+  expect(store.getState().toast?.text).toMatch(/^Sending cancelled/);
+  expect(draft().text).toBe("Hello");
+  expect(await plan()).toBe(true);
+  expect(orders().at(-1)).not.toBe(id);
+});
+
+it("Undo without an answer, app closed: the server does not know it, that is said once", async () => {
+  const id = await undoLostAndClosed();
+  servers[A]!.answers[`DELETE delivery/${id}`] = () => new Refused(404, "Not found.");
+  await reload();
+  expect(store.getState().toast?.text).toBe("Undo not confirmed. Check Sent.");
+  await reload();
+  expect(store.getState().toast).toBeUndefined();
+  expect(draft().text).toBe("Hello");
+});
+
+it("a planned message without an answer, app closed: gone out it does not lie there as a draft, still planned nothing takes it back", async () => {
+  await start();
+  servers[A]!.answers["POST delivery"] = lost;
+  write();
+  expect(await plan()).toBe(false);
+  const id = orders()[0]!;
+  servers[A]!.answers["GET delivery"] = () => ({ entries: [entry({ id })] });
+  await reload();
+  expect(draft().text).toBe("Hello");
+  expect(sent(A, `DELETE delivery/${id}`)).toEqual([]);
+  wentOut(id);
+  await reload();
+  expect(store.getState().toast?.text).toBe("“Hi” was sent.");
+  expect(store.getState().drafts).toEqual({});
+});

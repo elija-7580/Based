@@ -20,7 +20,7 @@ export async function gmailRequest<T>(server: GoogleMailServer, action: "config"
     headers: { Authorization: "Bearer " + server.token, "Content-Type": "application/json" },
     body: JSON.stringify(body),
     signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(120_000)]) : AbortSignal.timeout(120_000),
-  });
+  }).catch((e: unknown) => { throw signal?.aborted || writes ? e : new Error("Your Based server could not be reached. Check the connection and try again."); });
   if (!res.ok) {
     const problem = await res.json().catch(() => null) as { error?: unknown } | null;
     throw new Error(typeof problem?.error === "string" ? problem.error : res.status === 404

@@ -298,11 +298,13 @@ export class MailStore {
   private async order(key: string, draft: MailDraft, content: string) {
     const uid = draft.uid ?? key, asked = this.deliveryIDs.get(uid);
     const id = asked?.content === content ? asked.id : crypto.randomUUID();
-    if (asked?.id !== id) this.deliveryIDs.set(uid, { id, content });
+    // Neu gedrückt gilt der neue Klick, nicht mehr das „Undo“ davor.
+    if (asked?.id !== id || asked.undo) this.deliveryIDs.set(uid, { id, content });
     await this.keepOrder();
     // Nur die eigene Kennung: Nach einem Serverwechsel kann derselbe Entwurf inzwischen einen neueren Auftrag haben.
-    return { id, uid, settled: () => { this.endedOrders.add(id); if (this.deliveryIDs.get(uid)?.id === id) this.deliveryIDs.delete(uid); } };
+    return { id, uid, settled: this.settling(uid, id) };
   }
+  private settling = (uid: string, id: string) => () => { this.endedOrders.add(id); if (this.deliveryIDs.get(uid)?.id === id) this.deliveryIDs.delete(uid); };
   /** Kennungen anderer Handlungen, deren Antwort noch fehlt (weiterreichen, zusagen, sichern). */
   private readonly operations = new OpenOperations();
   private orderOf = (key: string, draft: MailDraft | undefined) => draft && this.deliveryIDs.get(draft.uid ?? key);
@@ -529,8 +531,35 @@ export class MailStore {
     this.kept = { drafts: stored, composing: kept[NEW_DRAFT]?.open ? NEW_DRAFT : undefined, orders: Object.fromEntries(Object.entries(kept).map(([key, k]) => [key, k.order])) };
     this.set({ drafts, composing: this.state.composing ?? this.kept.composing });
     globalThis.addEventListener?.("pagehide", this.keepNow);
+    void this.askOpenOrders(kept);
     // Am Telefon kommt vor dem Beenden kein `pagehide`: Die App geht in den Hintergrund und wird dort irgendwann beendet.
     globalThis.document?.addEventListener("visibilitychange", this.keepHidden);
+  }
+
+  /**
+   * Die App endete, bevor der Server über einen Auftrag Bescheid gab: jetzt fragen. Ein „Undo“ gilt weiter; ist die Mail
+   * hinaus, soll ihr Text nicht wie ein Entwurf dastehen. Sofort gesendete kennt der Server nur unter ihrer Kennung.
+   */
+  private async askOpenOrders(kept: Record<string, KeptDraft>) {
+    const queue = this.deliveryApi(), { session } = this;
+    const open = Object.entries(this.state.drafts).flatMap(([key, d]) => {
+      const order = this.deliveryIDs.get(d.uid!);
+      return order && !order.content.startsWith(NOW) && Object.values(kept).some((k) => k.order?.id === order.id) ? [{ key, d, order }] : [];
+    });
+    if (!queue || !open.length) return;
+    // Weitergeschrieben nach dem Auftrag: der Text bleibt in jedem Fall.
+    const again = ({ d, order }: (typeof open)[number]) => (standOf(d) === order.content ? d : undefined);
+    for (const o of open) if (o.order.undo) void this.awaitUndo(queue, { id: o.order.id, uid: o.d.uid!, key: o.key, at: o.key, again: again(o), settled: this.settling(o.d.uid!, o.order.id), asked: false });
+    const others = open.filter((o) => !o.order.undo);
+    if (!others.length) return;
+    const list = await queue.list().catch(() => []);
+    if (session !== this.session) return;
+    for (const o of others) {
+      if (this.state.sending || this.deliveryIDs.get(o.d.uid!) !== o.order || list.find((x) => x.id === o.order.id)?.state !== "sent") continue;
+      this.settling(o.d.uid!, o.order.id)();
+      this.dropSent(o.key, again(o));
+      this.toast(`“${o.d.subject.trim() || "No subject"}” was sent.`, "info");
+    }
   }
 
   // MARK: Server finden
@@ -2164,31 +2193,48 @@ export class MailStore {
    * bis der Server antwortet; Zurücknehmen darf man beliebig oft.
    */
   private async checkUndo(queue: MailDeliveryApi, { id, uid, key, again, settled }: { id: string; uid: string; key: string; again: MailDraft; settled: () => void }): Promise<void> {
-    const { session } = this, at = this.state.drafts[key] ? asideKey(key, again) : key;
+    const at = this.state.drafts[key] ? asideKey(key, again) : key;
     this.endedOrders.delete(id);
-    this.deliveryIDs.set(uid, { id, content: standOf(again) });
+    this.deliveryIDs.set(uid, { id, content: standOf(again), undo: true });
     this.set({ drafts: { ...this.state.drafts, [at]: again } });
     this.toast("Checking Undo. Your text is kept.", "error", undefined, true);
     void this.flushDrafts();
-    const sleep = this.opts.sleep ?? defaultSleep, { signal } = new AbortController();
+    await this.awaitUndo(queue, { id, uid, key, at, again, settled, asked: true });
+  }
+
+  /** Hinausgegangen: nur der unveränderte Text geht weg, was jemand inzwischen weitergeschrieben hat, bleibt. */
+  private dropSent(at: string, again: MailDraft | undefined) {
+    if (again && this.state.drafts[at] === again) this.set({ drafts: this.dropDraft(at), ...(this.state.composing === at ? { composing: undefined } : {}) });
+    else void this.flushDrafts();
+  }
+
+  /** `at`: wo der Text liegt; `again`: sein Stand beim Auftrag (fehlt: seitdem geändert); `asked`: eben ohne Antwort gefragt. */
+  private async awaitUndo(queue: MailDeliveryApi, { id, uid, key, at, again, settled, asked }: { id: string; uid: string; key: string; at: string; again: MailDraft | undefined; settled: () => void; asked: boolean }): Promise<void> {
+    const { session } = this, sleep = this.opts.sleep ?? defaultSleep, { signal } = new AbortController();
     for (let n = 0; ; n++) {
-      await sleep(BACKOFF_MS[Math.min(n, BACKOFF_MS.length - 1)]!, signal);
+      if (asked) await sleep(BACKOFF_MS[Math.min(n, BACKOFF_MS.length - 1)]!, signal);
       // Inzwischen wieder gesendet: dann gilt der neue Klick, zurückgenommen wird nichts mehr.
       if (session !== this.session || queue !== this.deliveryApi() || this.endedOrders.has(id)) return;
       if (this.state.sending) continue;
       let state: DeliveryEntry["state"] | undefined;
-      try { state = await this.takeBack(queue, id); } catch (e) { if (unanswered(e)) continue; }
+      try { state = await this.takeBack(queue, id); }
+      catch (e) {
+        if (unanswered(e)) {
+          if (!asked && session === this.session) this.toast("Checking Undo. Your text is kept.", "error", undefined, true);
+          asked = true;
+          continue;
+        }
+      }
+      asked = true;
       if (session !== this.session) return;
       if (state === "sending") continue;
       void this.loadAccounts();
       // Zurückgenommen, während derselbe Text gerade wieder hinausging: er geht nicht verloren, sondern liegt wieder da.
-      if (state === "cancelled" && this.endedOrders.has(id) && !this.state.drafts[at]) this.set({ drafts: { ...this.state.drafts, [at]: again } });
-      const kept = this.state.drafts[at] === again;
+      if (again && state === "cancelled" && this.endedOrders.has(id) && !this.state.drafts[at]) this.set({ drafts: { ...this.state.drafts, [at]: again } });
+      const kept = !!again && this.state.drafts[at] === again;
       if (state === "sent") {
         settled();
-        // Hinausgegangen: nur der unveränderte Text geht weg, was jemand inzwischen weitergeschrieben hat, bleibt.
-        if (kept) this.set({ drafts: this.dropDraft(at), ...(this.state.composing === at ? { composing: undefined } : {}) });
-        else void this.flushDrafts();
+        this.dropSent(at, again);
         this.toast("Too late to undo. The message was sent.", "error");
         return;
       }
@@ -2201,6 +2247,9 @@ export class MailStore {
         this.toast(open || !kept ? what : key === NEW_DRAFT ? `${what}. The draft opens again after the current message.` : `${what}. The draft waits in its conversation.`, "info");
         return;
       }
+      // Einmal gesagt reicht: Die Kennung bleibt am Text, gefragt wird nach einem Neustart nicht mehr.
+      const order = this.deliveryIDs.get(uid);
+      if (order?.id === id) { this.deliveryIDs.set(uid, { id, content: order.content }); void this.flushDrafts(); }
       this.toast("Undo not confirmed. Check Sent.", "error");
       return;
     }
