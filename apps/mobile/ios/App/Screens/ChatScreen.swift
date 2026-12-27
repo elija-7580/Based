@@ -149,9 +149,10 @@ struct ChatScreen: View {
     /// On the way to a message that was searched for. Until it is there, new words don't pull to the end.
     @State private var leap: Task<Void, Never>?
     @State private var place = Place()
+    @Environment(\.dynamicTypeSize) private var type
 
     /// Where the content begins, read while a finger moves it. Nothing is drawn from it, so nothing observes it.
-    private final class Place { var top: CGFloat = 0 }
+    private final class Place { var top: CGFloat = 0; var left = Date.distantPast }
 
     private static let end = "end"
     static let card = RoundedRectangle(cornerRadius: 20, style: .continuous)
@@ -171,7 +172,10 @@ struct ChatScreen: View {
                 .background {
                     GeometryReader { room in
                         let near = room.frame(in: .scrollView).maxY - (room.bounds(of: .scrollView)?.height ?? 0) < 60
-                        Color.clear.onChange(of: near, initial: true) { _, near in if atEnd != near { atEnd = near } }
+                        Color.clear.onChange(of: near, initial: true) { _, near in
+                            if !near { place.left = .now }
+                            if atEnd != near { atEnd = near }
+                        }
                             .onChange(of: room.frame(in: .scrollView).minY, initial: true) { _, top in place.top = top }
                     }
                 }
@@ -190,6 +194,18 @@ struct ChatScreen: View {
             .onChange(of: requests) { old, now in if now > old, atEnd { toEnd(reader, animated: true) } }
             .onChange(of: store.chat?.focus, initial: true) { _, focus in
                 if let focus { go(to: focus.at, reader) }
+            }
+            // Larger text makes every message taller: whoever read the end stays there (Astra F150). The end may have left
+            // the screen by the same change, a moment before this is called.
+            .onChange(of: type) {
+                guard atEnd || Date.now.timeIntervalSince(place.left) < 0.5, leap == nil else { return }
+                let chat = store.turns.chat
+                Task {
+                    for pause in [60, 300] {
+                        try? await Task.sleep(for: .milliseconds(pause))
+                        if store.turns.chat == chat, leap == nil { toEnd(reader, animated: false) }
+                    }
+                }
             }
             .onChange(of: writing) { _, on in
                 // The keyboard takes half the screen: the last words move up with the field.

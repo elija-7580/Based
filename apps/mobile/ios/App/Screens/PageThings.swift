@@ -43,6 +43,9 @@ enum ThingRoom {
     /// The accessibility sizes: there a name may take a second line.
     static var large: Bool { body.pointSize > 24 }
 
+    /// How many lines the quiet words get: with very large text they need more to reach their end (Astra F146).
+    static var details: Int { large ? 6 : 2 }
+
     static let pad: CGFloat = 12, sign: CGFloat = 28, gap: CGFloat = 10, most = 12
 
     static func height(_ thing: PageLine.Thing, _ width: CGFloat) -> CGFloat {
@@ -66,7 +69,7 @@ enum ThingRoom {
     static func flat(_ thing: PageLine.Thing, _ width: CGFloat) -> CGFloat {
         let room = width - pad * 2 - sign * 2 - gap * 2
         guard let detail = thing.detail else { return max(48, tall(thing.title, body, room, 2) + 22) }
-        return max(60, tall(thing.title, name, room, large ? 2 : 1) + tall(detail, foot, room, 2) + 24)
+        return max(60, tall(thing.title, name, room, large ? 2 : 1) + tall(detail, foot, room, details) + 24)
     }
 
     static func head(_ thing: PageLine.Thing, _ width: CGFloat) -> CGFloat { thing.lead == nil ? 0 : flat(thing, width) }
@@ -205,7 +208,7 @@ private struct ThingLine: View {
                     .font(thing.detail == nil ? .body : .subheadline.weight(.semibold))
                     .foregroundStyle(quiet && thing.detail == nil ? Palette.quiet : Color.primary)
                     .lineLimit(thing.detail == nil || ThingRoom.large ? 2 : 1)
-                if let detail = thing.detail { Text(detail).font(.footnote).foregroundStyle(Palette.quiet).lineLimit(2) }
+                if let detail = thing.detail { Text(detail).font(.footnote).foregroundStyle(Palette.quiet).lineLimit(ThingRoom.details) }
             }
             .multilineTextAlignment(.leading)
             Spacer(minLength: 0)
@@ -680,7 +683,10 @@ final class PageThings: NSObject {
     private func card(_ id: String, _ thing: PageLine.Thing, _ size: CGSize, _ type: CGFloat, _ field: PageField) -> UIView {
         let old = cards[id], held = old?.view
         if let old, let held, old.thing == thing, old.size == size, old.type == type { return held }
-        let look = UIHostingConfiguration { ThingView(id: id, thing: thing, things: self, size: size) }.margins(.all, 0)
+        // Another text size begins the view anew. The parts of a list ask ThingRoom for their heights and never learned of it:
+        // the list stayed taller than its room and lay under the button below (Astra F147).
+        let text = DynamicTypeSize(field.traitCollection.preferredContentSizeCategory) ?? .large
+        let look = UIHostingConfiguration { ThingView(id: id, thing: thing, things: self, size: size).id(type).environment(\.dynamicTypeSize, text) }.margins(.all, 0)
         if let held {
             held.configuration = look
             cards[id] = Held(thing: thing, size: size, type: type, view: held)

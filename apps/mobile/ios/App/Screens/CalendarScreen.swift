@@ -79,7 +79,7 @@ struct CalendarScreen: View {
     @ViewBuilder private func controls(_ model: CalendarModel) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             head(model)
-            if type.isAccessibilitySize { today(model) }
+            if below { today(model) }
         }
     }
 
@@ -87,8 +87,10 @@ struct CalendarScreen: View {
         ScreenControls(store: store, part: .calendar, name: model.searching == true ? "Results" : model.title, views: model.views, tools: model.tools, find: "Search events", searches: searches) {
             searches.toggle()
             if !searches { store.act(.calendar, "search", "") }
-        } extra: { if !type.isAccessibilitySize { today(model) } }
+        } extra: { if !below { today(model) } }
     }
+
+    private var below: Bool { type >= .xxxLarge }
 
     /// With very large text it stands on a line of its own, or the month beside it would be cut off.
     @ViewBuilder private func today(_ model: CalendarModel) -> some View {

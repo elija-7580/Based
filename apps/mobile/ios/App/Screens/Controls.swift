@@ -75,7 +75,8 @@ struct ShowMenu: View {
                 if small { ControlSymbol(name: view?.symbol ?? "list.bullet") } else {
                     HStack(spacing: 7) {
                         if let symbol = view?.symbol ?? open?.symbol { SignView(name: symbol, size: 18) }
-                        Text(label).lineLimit(1)
+                        // What is shown is read whole, on two lines if it must be.
+                        Text(label).lineLimit(2).multilineTextAlignment(.leading)
                         Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(Palette.quiet)
                     }
                     .modifier(PillLook())
@@ -95,7 +96,9 @@ struct ShowMenu: View {
 struct PillLook: ViewModifier {
     func body(content: Content) -> some View {
         content.font(.callout.weight(.semibold)).foregroundStyle(.primary)
-            .padding(.horizontal, 14).frame(minHeight: 36).background(Palette.raised, in: Capsule())
+            .padding(.horizontal, 14).padding(.vertical, 4).frame(minHeight: 36)
+            // Round at the ends on one line, a calm corner on two.
+            .background(Palette.raised, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
             .frame(minHeight: 44).contentShape(Rectangle())
     }
 }

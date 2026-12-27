@@ -132,6 +132,44 @@ struct CheckButton: View {
     }
 }
 
+/// A name and what belongs to it. They stand beside each other while the value fits on one line and leaves the name room to
+/// be read. Otherwise the value goes below. Neither of the two loses its end (Astra F148, F152, F154, F159).
+struct NameAndValue: Layout {
+    /// What a name needs to read as words. It grows with the text, see `column` where it is used.
+    static let column: CGFloat = 120
+    private static let gap: CGFloat = 8, below: CGFloat = 2
+    let column: CGFloat
+
+    private struct Room { let name: CGSize; let value: CGSize; let beside: Bool }
+
+    private func measure(_ width: CGFloat?, _ parts: Subviews) -> Room {
+        let name = parts[0].sizeThatFits(.unspecified), value = parts[1].sizeThatFits(.unspecified)
+        guard let width, width.isFinite else { return Room(name: name, value: value, beside: true) }
+        if value.width + Self.gap + min(name.width, max(width * 0.4, column)) <= width {
+            return Room(name: parts[0].sizeThatFits(ProposedViewSize(width: width - value.width - Self.gap, height: nil)), value: value, beside: true)
+        }
+        let all = ProposedViewSize(width: width, height: nil)
+        return Room(name: parts[0].sizeThatFits(all), value: parts[1].sizeThatFits(all), beside: false)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let room = measure(proposal.width, subviews)
+        return CGSize(width: proposal.width ?? room.name.width + Self.gap + room.value.width,
+                      height: room.beside ? max(room.name.height, room.value.height) : room.name.height + Self.below + room.value.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let room = measure(bounds.width, subviews)
+        if room.beside {
+            subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading, proposal: ProposedViewSize(width: bounds.width - room.value.width - Self.gap, height: room.name.height))
+            subviews[1].place(at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing, proposal: ProposedViewSize(room.value))
+        } else {
+            subviews[0].place(at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(width: bounds.width, height: room.name.height))
+            subviews[1].place(at: CGPoint(x: bounds.minX, y: bounds.maxY), anchor: .bottomLeading, proposal: ProposedViewSize(width: bounds.width, height: room.value.height))
+        }
+    }
+}
+
 /// One row of a list: sign, title with a second line, and a short word on the right.
 struct RowLine: View {
     let row: RowModel
@@ -140,6 +178,7 @@ struct RowLine: View {
     /// The one that counts among several: a check mark at its end.
     var chosen = false
     @Environment(\.dynamicTypeSize) private var type
+    @ScaledMetric(relativeTo: .body) private var column = NameAndValue.column
     /// Large text takes more lines instead of losing its end.
     private var limit: Int { type.isAccessibilitySize ? max(lines, 3) : lines }
     /// The state or the progress of the sign in front, for VoiceOver, unless the words beside it name it already.
@@ -154,26 +193,33 @@ struct RowLine: View {
         HStack(spacing: 12) {
             if showsLead, row.lead != nil { LeadView(lead: row.lead) }
             if let tint = row.tint { Capsule().fill(Color(uiColor: Palette.inks[tint] ?? Palette.quietColor)).frame(width: 4).padding(.vertical, 2).accessibilityHidden(true) }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(row.title).font(.body).fontWeight(row.unread == true || row.strong == true ? .semibold : .regular)
-                    .strikethrough(row.lead?.on == true, color: Palette.quiet)
-                    .foregroundStyle(row.lead?.on == true ? Palette.quiet : Color.primary).lineLimit(row.detail == nil ? max(2, limit) : limit)
-                    .accessibilityLabel(said.map { "\(row.title), \($0)" } ?? row.title)
-                if let detail = row.detail { Text(detail).font(.subheadline).foregroundStyle(Palette.quiet).lineLimit(limit) }
+            Group {
+                if let end = row.end { NameAndValue(column: column) { words; ending(end) } } else { words }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
             .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
-            if let end = row.end {
-                VStack(alignment: .trailing, spacing: 2) {
-                    Text(end).foregroundStyle(row.tone == "danger" ? Palette.danger : row.tone == "needs" ? Palette.accent : row.until == nil ? Palette.quiet : Color.primary)
-                    if let until = row.until { Text(until).foregroundStyle(Palette.quiet) }
-                }
-                .font(.subheadline).monospacedDigit().lineLimit(1).layoutPriority(1)
-            }
             if row.unread == true { Circle().fill(Palette.action).frame(width: 8, height: 8).accessibilityLabel("Unread") }
             if chosen { Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(Palette.action).accessibilityHidden(true) }
         }
         .contentShape(Rectangle())
+    }
+
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(row.title).font(.body).fontWeight(row.unread == true || row.strong == true ? .semibold : .regular)
+                .strikethrough(row.lead?.on == true, color: Palette.quiet)
+                .foregroundStyle(row.lead?.on == true ? Palette.quiet : Color.primary).lineLimit(row.detail == nil ? max(2, limit) : limit)
+                .accessibilityLabel(said.map { "\(row.title), \($0)" } ?? row.title)
+            if let detail = row.detail { Text(detail).font(.subheadline).foregroundStyle(Palette.quiet).lineLimit(limit) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func ending(_ end: String) -> some View {
+        VStack(alignment: .trailing, spacing: 2) {
+            Text(end).foregroundStyle(row.tone == "danger" ? Palette.danger : row.tone == "needs" ? Palette.accent : row.until == nil ? Palette.quiet : Color.primary)
+            if let until = row.until { Text(until).foregroundStyle(Palette.quiet) }
+        }
+        .font(.subheadline).monospacedDigit()
     }
 }
 
@@ -260,9 +306,11 @@ struct HoldMenu: ViewModifier {
                     if let choices = action.choices {
                         Menu {
                             ForEach(choices) { choice in
-                                Button { store.run(action, on: row, in: part, choice: choice.id, seat: seat) } label: {
-                                    if choice.on == true { Label(choice.label, sign: "checkmark") } else if let symbol = choice.symbol { Label(choice.label, sign: symbol) } else { Text(choice.label) }
-                                }
+                                let choose: () -> Void = { store.run(action, on: row, in: part, choice: choice.id, seat: seat) }
+                                // The check mark is the one of iOS: a sign of our own left the menu with very large text (Astra F144).
+                                if choice.on == true {
+                                    Toggle(isOn: Binding(get: { true }, set: { _ in choose() })) { sign(choice) }
+                                } else { Button(action: choose) { sign(choice) } }
                             }
                         } label: { Label(action.label, sign: action.symbol ?? "circle") }
                     } else {
@@ -271,6 +319,10 @@ struct HoldMenu: ViewModifier {
                 }
             }
         } else { content }
+    }
+
+    @ViewBuilder private func sign(_ choice: ChoiceModel) -> some View {
+        if let symbol = choice.symbol { Label(choice.label, sign: symbol) } else { Text(choice.label) }
     }
 }
 
