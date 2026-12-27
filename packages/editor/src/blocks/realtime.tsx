@@ -92,7 +92,8 @@ export function useRealtime(store: WorkspaceStore, pageID: string, collab: Colla
       session = new TextSession(store, pageID, {
         doc: h.doc,
         role: "device",
-        onRemoteEdit: (id, delta) => ctrl.shiftCaret(id, delta),
+        // `stay` wie in `textArrived`: Schreiben beide am selben Ende, wechselten sich sonst die Buchstaben ab
+        onRemoteEdit: (id, delta) => ctrl.shiftCaret(id, delta, true),
         ...(h.sent ? { onSent: (texts, confirmed) => h.sent!(texts, confirmed) } : {}),
       });
       channel = h.presence;
