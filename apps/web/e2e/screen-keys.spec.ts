@@ -371,9 +371,13 @@ for (const theme of ["light", "dark"] as const) {
       expect(await titles.evaluate((seen) => [...seen])).toHaveLength(1);
       await shots(page, "calendar", theme, browserName);
     });
+    // Nach dem Ändern der Fenstergröße misst der Kalender die Wochen neu. Am Monatsende steht der Eintrag bis dahin unter der
+    // Kante, und ↓ hielte das Raster statt des Eintrags (WebKit, 27.12.2026).
+    const plan = calendar.locator(".dbui-cal-entry").filter({ hasText: "Plan" }).first();
+    await expect(plan).toBeInViewport({ ratio: 1 });
     await page.getByRole("tab", { name: "Calendar" }).focus();
     await page.keyboard.press("ArrowDown");
-    await expect(calendar.locator(".dbui-cal-entry").filter({ hasText: "Plan" }).first()).toBeFocused();
+    await expect(plan).toBeFocused();
     const month = await calendar.locator(".dbui-cal-title").textContent();
     await page.keyboard.press("Shift+ArrowRight");
     await expect(calendar.locator(".dbui-cal-title")).not.toHaveText(month!);
