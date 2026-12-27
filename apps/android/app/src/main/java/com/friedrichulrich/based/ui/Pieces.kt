@@ -105,6 +105,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.friedrichulrich.based.Haptics
 import com.friedrichulrich.based.Part
 import com.friedrichulrich.based.Shell
@@ -515,7 +516,8 @@ fun Refreshed(shell: Shell, part: Part, top: Dp, content: @Composable () -> Unit
 /** Ties a list to the bars: the small title once the large one has gone, and to the top at a second tap on its place. */
 @Composable
 fun Follow(shell: Shell, name: String, state: LazyListState) {
-    val edge = with(LocalDensity.current) { 44.dp.roundToPx() }
+    // The large title grows with the size of the text.
+    val edge = with(LocalDensity.current) { maxOf(44.dp.roundToPx(), 40.sp.roundToPx()) }
     val gone by remember(state, edge) { derivedStateOf { state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > edge } }
     val open = shell.screen == name
     LaunchedEffect(gone, open) { if (open) shell.scrolled = gone }

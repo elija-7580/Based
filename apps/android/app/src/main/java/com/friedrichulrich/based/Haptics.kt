@@ -22,9 +22,10 @@ class Haptics(private val context: Context?) {
         else @Suppress("DEPRECATION") (context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator)
 
     fun play(kind: Kind) {
+        if (context == null) return
         val now = SystemClock.uptimeMillis()
         // Ticks closer than this blur into a buzz. An outcome is never dropped.
-        if (context == null || !enabled || motor?.hasVibrator() != true || (now - last < 50 && kind < Kind.Success)) return
+        if (!enabled || motor?.hasVibrator() != true || (now - last < 50 && kind < Kind.Success)) return
         @Suppress("DEPRECATION")
         if (Settings.System.getInt(context.contentResolver, Settings.System.HAPTIC_FEEDBACK_ENABLED, 1) == 0) return
         last = now

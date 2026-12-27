@@ -6,7 +6,7 @@ import com.friedrichulrich.based.model.MailLine
 import com.friedrichulrich.based.model.Told
 import com.friedrichulrich.based.ui.MailPen
 import com.friedrichulrich.based.ui.folds
-import com.friedrichulrich.based.ui.kept
+import com.friedrichulrich.based.ui.merged
 import com.friedrichulrich.based.ui.returned
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -20,14 +20,13 @@ import org.junit.Test
 
 class MailChatStartTest {
     @Test fun writtenOnSinceStays() {
-        // The workspace knew what stands there, or says nothing about it.
-        assertEquals("", kept("Hello", "", listOf("Hello")))
-        assertEquals("Other", kept("Hello", "Other", null))
+        // The workspace knew what stands there.
+        assertEquals("", merged("Hello", "", listOf("Hello")))
         // Sent, and written on: only what was sent goes, the longest that fits.
-        assertEquals(" and more", kept("Hello and more", "", listOf("Hel", "Hello", "")))
+        assertEquals(" and more", merged("Hello and more", "", listOf("Hel", "Hello", "")))
         // Something is put in over words it doesn't know: they stay.
-        assertEquals("Hello!", kept("Hello!", "/summary", listOf("Hello")))
-        assertEquals("Else", kept("Else", "", listOf("Hello")))
+        assertEquals("Hello!", merged("Hello!", "/summary", listOf("Hello")))
+        assertEquals("Else", merged("Else", "", listOf("Hello")))
     }
 
     @Test fun moreThanTwoLines() {

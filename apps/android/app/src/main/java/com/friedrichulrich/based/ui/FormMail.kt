@@ -23,8 +23,6 @@ import com.friedrichulrich.based.Part
 import com.friedrichulrich.based.Shell
 import com.friedrichulrich.based.model.FormModel
 import com.friedrichulrich.based.text
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 // What a sheet of Mail has beyond other forms: a formatted text, and a look at the HTML that comes of it.
 
@@ -35,19 +33,12 @@ fun FormRich(shell: Shell, part: Part, item: FormModel.Item, pen: MailPen, enabl
     val rev = item.rev ?: 0
     // A row that comes back into sight still holds what was written.
     remember(pen, rev, seat) {
-        pen.changed = { lines ->
-            val now = pen.lines
-            shell.scope.launch {
-                // Every message holds all lines, so only the last ones are worth another try.
-                var tries = 0
-                while (store.ask(part, "lines", item.id, lines, seat = seat).text != "true" && tries++ < 5) { delay(1000); if (pen.lines !== now) break }
-            }
-        }
+        pen.tells(shell.scope) { lines -> if (store.ask(part, "lines", item.id, lines, seat = seat).text == "true") pen.rev ?: rev else null }
         pen.address = { store.ask(part, "link", it, seat = seat).text }
         if (pen.rev == null) pen.load(item.lines.orEmpty(), rev)
         rev
     }
-    LaunchedEffect(rev) { if (pen.rev != rev) pen.load(item.lines.orEmpty(), rev) }
+    LaunchedEffect(rev) { if (pen.rev != rev) pen.renew(item.lines.orEmpty(), rev) }
     Column(modifier.padding(vertical = 6.dp), Arrangement.spacedBy(4.dp)) {
         MailTools(shell, pen, Modifier.offset(x = (-12).dp), enabled)
         MailField(shell, pen, item.label, "form-" + item.id, enabled = enabled, least = 110.dp, hint = item.placeholder)

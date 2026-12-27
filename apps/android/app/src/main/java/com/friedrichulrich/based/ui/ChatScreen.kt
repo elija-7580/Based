@@ -385,13 +385,6 @@ fun QuietButton(label: String, modifier: Modifier = Modifier, color: Color = pal
 
 // Field
 
-/** What a chat's field shows after the workspace put `put` there. `over` is what it knew to stand in the field: what was written on since stays. */
-internal fun kept(text: String, put: String, over: List<String>?): String = when {
-    over == null || text in over -> put
-    put.isNotEmpty() -> text
-    else -> text.removePrefix(over.filter { it.isNotEmpty() && text.startsWith(it) }.maxByOrNull { it.length }.orEmpty())
-}
-
 /** The field at the bottom. The text lives in the workspace: it knows "@", "/" and the draft of every chat. */
 @Composable
 private fun Composer(shell: Shell, field: ChatModel.Field, sent: () -> Unit) {
@@ -416,7 +409,7 @@ private fun Composer(shell: Shell, field: ChatModel.Field, sent: () -> Unit) {
         else {
             val known = draft.text in next.over
             // Only a hand that is in the field has written on. If the workspace heard something else, it hears now what stands here.
-            val text = if (writing) kept(draft.text, next.text, next.over) else next.text
+            val text = if (writing && next.over != null) merged(draft.text, next.text, next.over) else next.text
             if (text != draft.text) { draft.put(text); if (!known) typed(text, text.length) } else if (known) draft.put(text)
         }
     }
