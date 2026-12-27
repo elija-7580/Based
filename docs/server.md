@@ -301,6 +301,10 @@ nicht (die CLI meldet nur Tokens), Budgets in € greifen dort also nicht.
 Zustand für die Oberfläche: `GET /agents/v1/providers` (Owner) → `{ executes, providers: [{ id, name, kind: "plan" |
 "key", ready, summary, fix, isDefault }] }`; nennt nie einen Schlüssel.
 
+Führt der Server keine Läufe aus, tun es die offenen Apps. Damit ein Lauf nur auf einem Gerät beginnt, fragt die App vorher
+`POST /agents/v1/runs/claim` (Owner) mit `{ run, attempt, owner }` → `{ granted }`. Die Zusage gilt fünf Minuten, steht nur im
+Speicher und ist für denselben `owner` wiederholbar. Ältere Server antworten 404, dann beginnt die App wie früher.
+
 Abo-Verbrauch (12.12.2026, Vorbild Orca): `GET /agents/v1/usage` (Owner) → `{ usage: [{ id: "claude" | "chatgpt",
 name, state: "ok" | "signedOut" | "expired" | "error", plan?, note?, windows: [{ label, usedPercent, resetsAt? }] }] }`.
 Der Server fragt die beiden ursprünglichen Konten über Claude Code und Codex ab und hält das Ergebnis zwei Minuten.

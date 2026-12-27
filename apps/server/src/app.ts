@@ -14,6 +14,7 @@ import { Collab, YStateStore } from "./collab.js";
 import { createLogger, type Logger } from "./log.js";
 import { RunOwners } from "./run-owners.js";
 import { OnceRequests } from "./once.js";
+import { RunClaims } from "./run-claims.js";
 import { EffectLedger } from "./effect-ledger.js";
 import { createMcpServer, mcpInventory, mcpRuleRefusal, mcpToolHandlers, mcpToolList, type McpServerOptions } from "./mcp.js";
 import { answerDirect, directRequest } from "./mcp-direct.js";
@@ -723,6 +724,9 @@ export function createApp(opts: AppOptions): App {
     const providers = await providerStatus();
     return json({ executes: scheduler.executes || !!opts.agentPinnedOnly, calendarTriggers: scheduler.executes, providers, model: resolveServerModel(providers) });
   });
+  // Zwei offene Geräte, ein Lauf: Wer zuerst fragt, führt ihn aus (docs/architecture/automation-reliability.md).
+  const claims = new RunClaims((id) => getRecord<RunData>(sync.store, RUN_TYPE, id)?.data, opts.nowMillis);
+  router.add("POST", "/agents/v1/runs/claim", ({ body }) => handle(() => json({ granted: !scheduler.executes && claims.claim(parseJSON(body)) })));
   if (models) registerModelStream(router, models);
   router.add("GET", "/agents/v1/usage", async () => json({ usage: opts.planUsage ? await opts.planUsage() : [] }));
 

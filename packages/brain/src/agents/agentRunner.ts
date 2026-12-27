@@ -17,7 +17,7 @@ import { reviewDenied } from "../mail/review.js";
 import { busyRoutines, causeOf, routineInstructions } from "./routines.js";
 import { BUDGET_BUSY, budgetForceLow, budgetLevel, projectSpentThisMonth, scheduleBudgetStop } from "./budget.js";
 import type { AgentReplays } from "./replay.js";
-import { autoRetry, interruptedText, retryWaits } from "./recovery.js";
+import { autoRetry, interruptedText, retryWaits, runAttempt } from "./recovery.js";
 import { meteredEngine } from "./meteredEngine.js";
 import { Permissions, touchedPages } from "./permissions.js";
 import { readsForeign, readsWeb, returnsForeign, startsForeign } from "./foreignReads.js";
@@ -26,7 +26,7 @@ import type { JSONValue } from "@based/core";
 import { MEMORIES_CALL } from "./approvalText.js";
 import { MEMORY_BATCH_MAX } from "../tools/brain-tools.js";
 import { fromMs, onAgentDevice, isRunFinished, isServerOwner, MAIN_AGENT_ID, toMs, type AgentData, type ProjectData, type Rec, type RunApproval, type RunData, type ScheduleData } from "./records.js";
-import type { NewRun, RunPatch } from "./store.js";
+import { scheduleRunID, type NewRun, type RunPatch } from "./store.js";
 import { FINISH_PROMPT, lacksResult, NO_RESULT, runPages } from "./runOutcome.js";
 
 
@@ -116,6 +116,12 @@ export interface AgentRunnerOptions {
   deadOwner?: (owner: string) => boolean;
   recover?: (run: Rec<RunData>) => boolean;
   canStart?: (run: Rec<RunData>) => boolean;
+  /**
+   * Fragt vor dem Anlegen eines fälligen Laufs und vor jedem Versuch die Stelle, die alle Geräte teilen (der Server). Die
+   * Lease allein reicht nicht: Bis sie abgeglichen ist, sieht ein zweites Gerät den Lauf noch frei. `false`: ein anderes
+   * Gerät hat ihn, oder es kam keine Antwort; der nächste Takt fragt wieder. Bis dahin schreibt dieses Gerät nichts.
+   */
+  reserve?: (runID: string, attempt: string, owner: string) => Promise<boolean>;
   /** Läufe nach Netz-, Überlast-, Kontingent- und Neustartfehlern von selbst wiederholen, solange nichts geschrieben wurde. */
   autoRetry?: boolean;
   now?: () => number;
@@ -159,6 +165,11 @@ export class AgentRunner {
 
   constructor(private readonly o: AgentRunnerOptions) {
     this.owner = o.owner ?? "agents-" + Math.random().toString(36).slice(2, 10);
+  }
+
+  /** Kennung, unter der dieser Runner Läufe übernimmt. */
+  get id(): string {
+    return this.owner;
   }
 
   /** Neue Kennung, solange noch nichts läuft (ein duplizierter Tab hat die Kennung des ersten geerbt). */
@@ -349,6 +360,11 @@ export class AgentRunner {
     for (const s of await this.o.backend.schedules()) {
       if (!s.data.enabled || s.data.nextAt === undefined || !onAgentDevice(s.data, this.o.deviceID, this.o.pinnedOnly)) continue;
       if (this.o.backend.fireDueSchedule) {
+        if (this.o.reserve && toMs(s.data.nextAt) <= now) {
+          const id = scheduleRunID(s.id, s.data.nextAt);
+          // Gibt es den Lauf hier schon, rückt `fireDueSchedule` nur den Termin weiter.
+          if (!(await this.run(id)) && !(await this.o.reserve(id, runAttempt({}), this.owner))) continue;
+        }
         if (await this.o.backend.fireDueSchedule(s.id, now)) fired += 1;
         continue;
       }
@@ -369,6 +385,11 @@ export class AgentRunner {
     if (this.stopped || this.running.has(runID) || this.claiming.has(runID)) return undefined;
     this.claiming.add(runID);
     try {
+      if (this.o.reserve) {
+        const run = await this.run(runID);
+        // Eine Freigabe hat jemand auf diesem Gerät erteilt: Sie läuft hier weiter.
+        if (!run || (!run.data.resume && !(await this.o.reserve(runID, runAttempt(run.data), this.owner))) || this.stopped) return undefined;
+      }
       if (!(await this.o.backend.claimRun(runID, this.owner))) return undefined;
       const abort = new AbortController();
       this.running.set(runID, abort);

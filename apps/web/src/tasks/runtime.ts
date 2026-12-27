@@ -7,7 +7,7 @@
 import { loadCompanyRules } from "./companyRules.js";
 import {
   AgentRunner, MAIN_AGENT_ID, calendarFires, combineToolHosts, triggerOf, RulesPlannerEngine, ScriptedEngine, TaskRunner,
-  type AgentData, type AgentSnapshot, type AgentEngineRequest, type AgentRunBackend, type ChatEngine, type PlanningContext, type ScriptStep, type Rec, type RunData, type TaskBackend, type TaskView, type ToolHost,
+  routineRunID, runAttempt, type AgentData, type AgentRunnerOptions, type AgentSnapshot, type AgentEngineRequest, type AgentRunBackend, type ChatEngine, type PlanningContext, type ScriptStep, type Rec, type RunData, type TaskBackend, type TaskView, type ToolHost,
 } from "@based/brain";
 import { BrainClient } from "../brain/client.js";
 import { maskPeople } from "../brain/mask.js";
@@ -22,6 +22,8 @@ import { connectedTools } from "../chat/stations.js";
 import { computerTools } from "../drive/computerTools.js";
 import { cloudStorageTools } from "../drive/cloudTools.js";
 import { mcpRuntime } from "../chat/mcp.js";
+import { syncConfig } from "../shell/storage.js";
+import { claimOnServer } from "./runClaims.js";
 import { serverRuntime, type ServerRuntime } from "../chat/serverRuntime.js";
 import type { ToolCatalog } from "../worker/chat.js";
 
@@ -112,7 +114,7 @@ export class TasksRuntime {
   /** Was `start()` angemeldet hat; `stop()` meldet es ab. */
   private undo: (() => void)[] = [];
 
-  constructor(private readonly client: StoreClient, private readonly config: AiConfig = aiConfig(), private readonly server: () => ServerRuntime | undefined = () => serverRuntime()) {
+  constructor(private readonly client: StoreClient, private readonly config: AiConfig = aiConfig(), private readonly server: () => ServerRuntime | undefined = () => serverRuntime(), private readonly claimAt: AgentRunnerOptions["reserve"] & {} = claimOnServer(syncConfig.get)) {
     maskPeople(() => new BrainClient(client).personNames());
     const online = () => this.onlineOverride ?? (typeof navigator === "undefined" ? true : navigator.onLine !== false);
     const owner = tabOwner();
@@ -121,6 +123,7 @@ export class TasksRuntime {
       backend: clientRunBackend(client), engine: (req) => this.agentEngine(req), owner: owner + "-agents", autoRetry: true, onChange: () => this.refresh(),
       onFree: () => { if (this.started) void this.agentsTick(); },
       pathOf: (id) => client.chatPagePaths(id), // BSD-245: Pfad-Regeln
+      reserve: (runID, attempt, owner) => this.reserve(runID, attempt, owner),
     });
     this.state = { ...this.state, ready: this.isReady() };
     config.subscribe(() => {
@@ -228,7 +231,19 @@ export class TasksRuntime {
     await calendarStore().refresh().catch(() => undefined); // holt nur, wenn der Stand älter als zehn Minuten ist
     const events = calendarStore().getState().events;
     const fires = deviceCalendarFires(schedules, events, nowMs);
-    for (const f of fires) await q({ op: "fireRoutine", id: f.routineID, cause: f.cause }).catch(() => undefined);
+    for (const f of fires) {
+      const runID = f.cause.key ? routineRunID(f.routineID, f.cause.key) : undefined;
+      // Andere Geräte sehen denselben Termin: Nur eines legt den Lauf an.
+      if (runID && !(await q({ op: "run", id: runID }).catch(() => undefined)) && !(await this.reserve(runID, runAttempt({}), this.agents.id))) continue;
+      await q({ op: "fireRoutine", id: f.routineID, cause: f.cause }).catch(() => undefined);
+    }
+  }
+
+  private async reserve(runID: string, attempt: string, owner: string): Promise<boolean> {
+    const started = this.started;
+    const granted = await this.claimAt(runID, attempt, owner);
+    // Währenddessen ausgeschaltet: nichts mehr beginnen.
+    return granted && this.started === started;
   }
 
   /**

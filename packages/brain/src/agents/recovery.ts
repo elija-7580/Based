@@ -94,6 +94,9 @@ export function autoRetry(run: RunData, message: string, nowMs: number): AutoRet
 /** Wartet dieser eingereihte Lauf noch auf seinen nächsten Versuch? */
 export const retryWaits = (run: RunData, nowMs: number): boolean => run.status === "queued" && typeof run.retryAt === "number" && run.retryAt > fromMs(nowMs);
 
+/** Der wievielte Versuch eines Laufs (von Hand und von selbst wiederholt): Jeder wird für sich vergeben. */
+export const runAttempt = (run: Pick<RunData, "retryCount" | "autoRetries">): string => `${run.retryCount ?? 0}.${run.autoRetries ?? 0}`;
+
 /** Zustand für Karten und Listen, z. B. „Tries again 07:05“ (Uhrzeit des anzeigenden Geräts). */
 export function retryText(run: RunData): string {
   const at = new Date(toMs(run.retryAt ?? 0));
