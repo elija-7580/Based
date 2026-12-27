@@ -358,6 +358,30 @@ describe("Getipptes geht nicht verloren (Durchsicht 26. 12. 2026)", () => {
     expect(s.session.objects.map((o) => "text" in o && o.text)).toEqual(["one two three"]);
   });
 
+  it("zwischendurch gesichert ist es trotzdem ein Schritt: Undo holt den Stand vor dem Schreiben zurück", () => {
+    const s = setup([note("a", 0, 0, "a0", { text: "old" }), note("b", 300, 0, "a1")]);
+    s.ctl.startEdit("a");
+    for (const typed of ["old o", "old one", "old one two"]) { s.ctl.draftEdit(typed); s.ctl.saveDraft(); }
+    s.ctl.commitEdit("old one two three");
+    expect(text(s, "a")).toBe("old one two three");
+    s.ctl.undo();
+    expect(text(s, "a")).toBe("old");
+    s.ctl.redo();
+    expect(text(s, "a")).toBe("old one two three");
+    // Eine zweite Bearbeitung und was dazwischen geschah, bleiben eigene Schritte.
+    s.ctl.startEdit("a");
+    s.ctl.draftEdit("second");
+    s.ctl.saveDraft();
+    s.session.patch(new Map([["b", { x: 400 }]]));
+    s.ctl.commitEdit("second time");
+    s.ctl.undo();
+    expect(text(s, "a")).toBe("second");
+    s.ctl.undo();
+    expect(s.session.get("b")).toMatchObject({ x: 300 });
+    s.ctl.undo();
+    expect(text(s, "a")).toBe("old one two three");
+  });
+
   it("nur angesehen: der Text, der inzwischen von woanders kam, bleibt", () => {
     const s = setup([note("a", 0, 0, "a0", { text: "old" })]);
     s.ctl.startEdit("a");

@@ -670,13 +670,14 @@ function BoardSurface({ ctl, host, pageID, titles }: { ctl: BoardController; hos
   // Fläche danach zeigt (Überschriften größer, Zaunzeilen weg).
   const heightOf = (el: HTMLTextAreaElement) => (edit?.kind === "text" ? boardTextHeight(el.value.replace(/\s+$/, ""), edit.rect.w) : undefined) ?? el.scrollHeight;
   const typed = (el: HTMLTextAreaElement) => ctl.draftEdit(el.value, heightOf(el));
-  // Nach einer Tipp-Pause sichern: Beenden der Mac-App meldet sich beim Fenster nicht mehr.
+  // Spätestens 1,5 s nach dem ersten neuen Zeichen sichern, auch wenn ohne Pause weitergetippt wird: Beenden der Mac-App
+  // meldet sich beim Fenster nicht mehr.
   useEffect(() => {
     if (!edit) return;
     let last: number | undefined;
     const save = () => ctl.saveDraft();
     const el = editRef.current;
-    const later = () => { window.clearTimeout(last); last = window.setTimeout(save, 1500); };
+    const later = () => { last ??= window.setTimeout(() => { last = undefined; save(); }, 1500); };
     el?.addEventListener("input", later);
     window.addEventListener("pagehide", save);
     return () => { window.clearTimeout(last); el?.removeEventListener("input", later); window.removeEventListener("pagehide", save); };

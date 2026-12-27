@@ -776,23 +776,25 @@ export class BoardController {
     this.draft = undefined;
     const value = text.replace(/\s+$/, "");
     let id = e.id;
-    if (!id) {
-      if (value !== "") {
-        id = this.newID();
-        const h = Math.max(TEXT_LINE, Math.ceil(opts.height ?? TEXT_LINE));
-        if (this.session.add([{ id, kind: "text", z: frontZs(this.session.objects, 1)[0]!, x: e.rect.x, y: e.rect.y, w: e.rect.w, h, rot: 0, text: value }])) this.select([id]);
+    this.session.sameStep(e.n, () => {
+      if (!id) {
+        if (value !== "") {
+          id = this.newID();
+          const h = Math.max(TEXT_LINE, Math.ceil(opts.height ?? TEXT_LINE));
+          if (this.session.add([{ id, kind: "text", z: frontZs(this.session.objects, 1)[0]!, x: e.rect.x, y: e.rect.y, w: e.rect.w, h, rot: 0, text: value }])) this.select([id]);
+        }
+      } else {
+        const o = this.session.get(id), opened = e.text.replace(/\s+$/, "");
+        const theirs = o ? ((isConnector(o) ? o.label : o.text) ?? "") : "", changed = theirs.replace(/\s+$/, "") !== opened;
+        // Nichts geändert: nichts schreiben. Sonst überschriebe bloßes Ansehen, was jemand inzwischen geändert hat.
+        // Ebenso, wenn hier nur geleert und dort weitergeschrieben wurde.
+        if (value === opened || (value === "" && changed)) { /* unberührt */ }
+        else if (o && o.kind === "text" && value === "") this.session.remove([id]);
+        else if (o && changed && theirs.trim() && theirs.replace(/\s+$/, "") !== value && this.keepTheirs(e, o, theirs) === undefined) { /* nur lesbar */ }
+        else if (o && isConnector(o)) this.session.patch(new Map([[id, { label: value === "" ? undefined : value }]]));
+        else if (o) this.session.patch(new Map([[id, { text: value === "" ? undefined : value, ...(o.kind === "text" && opts.height ? { h: Math.max(TEXT_LINE, Math.ceil(opts.height)) } : {}) }]]));
       }
-    } else {
-      const o = this.session.get(id), opened = e.text.replace(/\s+$/, "");
-      const theirs = o ? ((isConnector(o) ? o.label : o.text) ?? "") : "", changed = theirs.replace(/\s+$/, "") !== opened;
-      // Nichts geändert: nichts schreiben. Sonst überschriebe bloßes Ansehen, was jemand inzwischen geändert hat.
-      // Ebenso, wenn hier nur geleert und dort weitergeschrieben wurde.
-      if (value === opened || (value === "" && changed)) { /* unberührt */ }
-      else if (o && o.kind === "text" && value === "") this.session.remove([id]);
-      else if (o && changed && theirs.trim() && theirs.replace(/\s+$/, "") !== value && this.keepTheirs(e, o, theirs) === undefined) { /* nur lesbar */ }
-      else if (o && isConnector(o)) this.session.patch(new Map([[id, { label: value === "" ? undefined : value }]]));
-      else if (o) this.session.patch(new Map([[id, { text: value === "" ? undefined : value, ...(o.kind === "text" && opts.height ? { h: Math.max(TEXT_LINE, Math.ceil(opts.height)) } : {}) }]]));
-    }
+    });
     if (opts.next && e.kind === "note" && id) {
       const o = this.session.get(id);
       if (o && isShape(o)) this.create("note", { x: o.x + o.w + 16, y: o.y, w: o.w, h: o.h }, { edit: true });
