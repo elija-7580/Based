@@ -36,6 +36,8 @@ export const RETIRED_DOC_MESSAGE = "This page document format is no longer suppo
 export const TEXT_DOC_PREFIX = "text:";
 /** Größte WebSocket-Nachricht (ein Yjs-Update). */
 export const MAX_MESSAGE = 16 << 20;
+/** So viel wartet höchstens auf einen Leser, der nichts abnimmt (wie beim Terminal). Über der größten Nachricht. */
+export const COLLAB_BACKLOG_BYTES = 32 << 20;
 /** Y.Map mit Metadaten im Dokument; `origin: "server"` = vom Server aus den Records gefüllt (Abstammung). */
 export const META_MAP = "based";
 export const META_ORIGIN = "origin";
@@ -94,6 +96,8 @@ export interface CollabOptions {
   pushing?: () => string | undefined;
   /** Bevor Text, an dem ein Gast schrieb, als Record gilt (Dateiverweise, share-assets.ts); das Ergebnis läuft danach. */
   guestWrote?: (guest: { who: string; token: string }, blocks: readonly Block[]) => () => void;
+  /** Standard `COLLAB_BACKLOG_BYTES`. */
+  maxBacklog?: number;
   /** Sperre nach falschen Tokens (auth-guard.ts); ohne: eine eigene. */
   guard?: AuthGuard;
   /** Abstand der Versuche, ein nicht gespeichertes Dokument doch zu speichern (Standard 5 s). */
@@ -365,6 +369,14 @@ export class Collab {
   private connect(ws: WebSocket, req: IncomingMessage) {
     // `ws` schließt die Verbindung bei einem Fehler selbst.
     ws.on("error", () => this.opts.log.debug("collab connection failed"));
+    // Steht die Verbindung still, sammelt sich hier jede Änderung der anderen. Getrennt holt sich der Leser beim Wiederkommen,
+    // was ihm fehlt.
+    const send = ws.send.bind(ws) as (...args: unknown[]) => void;
+    ws.send = (...args: unknown[]) => {
+      if (ws.readyState !== ws.OPEN || ws.bufferedAmount <= (this.opts.maxBacklog ?? COLLAB_BACKLOG_BYTES)) return send(...args);
+      this.opts.log.warning("collab reader too slow, connection closed");
+      ws.terminate();
+    };
     const headers = new Headers();
     for (const [k, v] of Object.entries(req.headers)) if (typeof v === "string") headers.set(k, v);
     headers.set(CLIENT_HEADER, clientAddress(req)); // überschreibt, was der Client selbst geschickt hat

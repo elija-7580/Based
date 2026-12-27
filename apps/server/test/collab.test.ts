@@ -14,6 +14,8 @@ import { TEXTS } from "@based/editor/headless";
 import { openWorkspace, SyncClient } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
 import { META_MAP, META_ORIGIN, RETIRED_DOC_MESSAGE } from "../src/collab.js";
+import type { Socket } from "node:net";
+import { WebSocket } from "ws";
 import * as Y from "yjs";
 import { createLogger } from "../src/log.js";
 import { post, startApp, TOKEN } from "./helpers.js";
@@ -268,3 +270,27 @@ describe("Hocuspocus /collab", () => {
     expect(result).toBe("error");
   });
 });
+
+it("ein Leser, dessen Verbindung stillsteht, wird getrennt; die anderen schreiben weiter", async () => {
+  const app = await startApp({ collabMaxBacklog: 200_000 });
+  cleanup.push(() => app.close());
+  const id = createPage(app.sync.store, { title: "Lang" });
+  addChild(app.sync.store, id, "x1", "start");
+  const sockets: WebSocket[] = [];
+  class Still extends WebSocket { constructor(url: string, protocols?: string[]) { super(url, protocols); sockets.push(this); } }
+  const reader = new HocuspocusProvider({ url: app.url.replace("http", "ws") + "/collab", name: `text:${id}`, token: TOKEN, document: new Y.Doc(), WebSocketPolyfill: Still } as never);
+  cleanup.push(() => reader.destroy());
+  const writer = provider(app.url, `text:${id}`);
+  await expect.poll(() => reader.isSynced && writer.p.isSynced, { timeout: 5000 }).toBe(true);
+  const connections = () => app.collab.hocuspocus.documents.get(`text:${id}`)?.getConnections().length;
+  expect(connections()).toBe(2);
+  (sockets[0] as unknown as { _socket: Socket })._socket.pause();
+  const t = ytext(writer.document, "x1")!;
+  for (let i = 0; i < 150 && connections() === 2; i++) {
+    t.delete(0, t.length);
+    t.insert(0, "x".repeat(100_000) + i);
+    await new Promise((r) => setTimeout(r, 5));
+  }
+  expect(connections()).toBe(1);
+  expect(writer.p.isSynced).toBe(true);
+}, 20_000);
