@@ -614,7 +614,16 @@ function Inner({ startView, historyEntry, createRowRef, blockID, viewID, onViewC
   const setPeek = useCallback((s: PeekState | undefined) => { setPeekState(s); storage?.set(serializePeek(s)); }, [storage]);
   // Eine neue Aufgabe, die im Peek unberührt blieb, geht mit ihm (logic/draftRow.ts).
   const peekRow = peek?.rowID;
-  useEffect(() => (peekRow ? () => { dropDraft(store, peekRow); } : undefined), [peekRow, store]);
+  useEffect(() => {
+    if (!peekRow) return;
+    // Auch wenn der Tab geht. Steht in einem offenen Feld schon etwas, das noch nicht in der Zeile ist, bleibt sie.
+    const leaving = (e: PageTransitionEvent) => {
+      const el = document.activeElement as HTMLInputElement | null;
+      if (!e.persisted && !(el?.value ?? (el?.isContentEditable ? el.textContent : ""))?.trim()) dropDraft(store, peekRow);
+    };
+    window.addEventListener("pagehide", leaving, true);
+    return () => { window.removeEventListener("pagehide", leaving, true); dropDraft(store, peekRow); };
+  }, [peekRow, store]);
   const restored = useRef(false);
   useEffect(() => {
     if (restored.current || !peekOptions || !active) return;

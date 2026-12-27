@@ -23,7 +23,7 @@ import type { AgentSnapshot, ChatInfo, ChatMeta, StoredChatEvent, ToolResult } f
 import type { LiveText } from "@based/sync";
 import type { AgentAction } from "./agents.js";
 import type { DriveAction } from "./drive.js";
-import type { DriveSnapshot, HybridContentResult, HybridPageContent, HybridPendingPage, HybridStructureResult, HybridStructureWire, JSONValue, SearchFilters, SearchSort } from "@based/core";
+import type { RecordKeyString, DriveSnapshot, HybridContentResult, HybridPageContent, HybridPendingPage, HybridStructureResult, HybridStructureWire, JSONValue, SearchFilters, SearchSort } from "@based/core";
 import type { ChatDeleted, ChatLoaded, ToolCatalog } from "./chat.js";
 import type { AssetGetResult, AssetInfo, Command, LocalModelAction, LocalModelInfo, LocalModelPurpose, DatabaseInfo, Endpoint, Event, GraphResult, HistoryContent, HistoryList, HistoryRestoreResult, InitResult, PageInfo, ConnectedItem, LinkObjectsResult, PageRecords, RelationCandidates, Request, RequestMessage, SearchResult, StatusInfo, SyncConfig, SyncedRecords } from "./protocol.js";
 
@@ -161,18 +161,18 @@ export class StoreClient {
    */
   journalUnsaved(storage: JournalStorage | undefined, key = `${JOURNAL_PREFIX}${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`): number {
     if (!storage) return 0;
-    const byKey = new Map<string, WireRecord>();
+    const byKey = new Map<string, WireRecord>(), gone = new Set<RecordKeyString>();
     for (const id of [...this.writes].sort((a, b) => a - b)) {
       const req = this.pending.get(id)?.req;
       if (req?.type !== "applyLocal" || req.derived) continue;
-      for (const r of req.upserts) byKey.set(`${r.kind}:${r.data.id}`, r);
-      for (const k of req.deletions) byKey.delete(k); // danach gelöscht: nicht beim nächsten Start zurückholen
+      for (const r of req.upserts) { byKey.set(`${r.kind}:${r.data.id}`, r); gone.delete(`${r.kind}:${r.data.id}`); }
+      for (const k of req.deletions) { byKey.delete(k); gone.add(k); } // danach gelöscht: nicht beim nächsten Start zurückholen
     }
-    if (byKey.size === 0) return 0;
-    const text = JSON.stringify({ v: 1, at: Date.now(), upserts: [...byKey.values()] });
+    if (byKey.size + gone.size === 0) return 0;
+    const text = JSON.stringify({ v: 1, at: Date.now(), upserts: [...byKey.values()], ...(gone.size ? { gone: [...gone] } : {}) });
     if (text.length > JOURNAL_MAX_CHARS) return 0;
     try { storage.setItem(key, text); } catch { return 0; }
-    return byKey.size;
+    return byKey.size + gone.size;
   }
 
   /** BSD-416: Gesicherte Änderungen früherer Sitzungen nachholen (nach `init`), dann löschen. */
@@ -182,14 +182,16 @@ export class StoreClient {
     const keys: string[] = [];
     try { for (let i = 0; i < storage.length; i++) { const k = storage.key(i); if (k?.startsWith(JOURNAL_PREFIX)) keys.push(k); } } catch { return 0; }
     for (const k of keys.sort()) {
-      let upserts: WireRecord[] = [];
+      let upserts: WireRecord[] = [], gone: RecordKeyString[] = [], at = 0;
       try {
-        const v = JSON.parse(storage.getItem(k) ?? "null") as { v?: unknown; upserts?: unknown } | null;
+        const v = JSON.parse(storage.getItem(k) ?? "null") as { v?: unknown; at?: unknown; upserts?: unknown; gone?: unknown } | null;
         if (v?.v === 1 && Array.isArray(v.upserts)) upserts = v.upserts as WireRecord[];
+        // Was ohne Zeit dasteht, wird nicht gelöscht: Dann wäre nicht zu entscheiden, was neuer ist.
+        if (v?.v === 1 && Array.isArray(v.gone) && typeof v.at === "number") { gone = v.gone.filter((g) => typeof g === "string") as RecordKeyString[]; at = v.at; }
       } catch { /* kaputt: verwerfen */ }
-      if (upserts.length) {
-        await this.request({ type: "applyLocal", pageID: "", upserts, deletions: [], lww: true });
-        n += upserts.length;
+      if (upserts.length + gone.length) {
+        await this.request({ type: "applyLocal", pageID: "", upserts, deletions: gone, lww: true, ...(gone.length ? { at } : {}) });
+        n += upserts.length + gone.length;
       }
       try { storage.removeItem(k); } catch { /* gesperrt */ }
     }

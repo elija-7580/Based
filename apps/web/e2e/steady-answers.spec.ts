@@ -110,3 +110,26 @@ test("Galerie: ein doppelter Klick auf New unter den Karten legt eine an", async
   await expect(cards.filter({ hasText: "Water the roses" })).toHaveCount(1);
   await expect(cards).toHaveCount(2);
 });
+
+test("Aufgaben: Neuladen direkt nach New task lässt keine leere Aufgabe stehen, eine getippte bleibt", async ({ page }) => {
+  await page.goto("/#tasks");
+  await ready(page);
+  const rows = page.locator("[data-row-id]");
+  const add = page.getByRole("button", { name: "New task", exact: true }).first();
+  await add.click();
+  await expect(rows).toHaveCount(1);
+  await page.waitForTimeout(400);
+  await page.reload();
+  await ready(page);
+  await expect(add).toBeVisible();
+  await page.waitForTimeout(1200);
+  await expect(rows).toHaveCount(0);
+  await add.click();
+  await expect(rows).toHaveCount(1);
+  await page.waitForTimeout(400);
+  await page.keyboard.type("Water the beans");
+  await page.reload();
+  await ready(page);
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText("Water the beans");
+});
