@@ -1,61 +1,61 @@
-success 690b131deb18fa52f9f7827cbae0c1410921cfaf
-  -  456 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Trash
-  -  457 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Chat
-  -  458 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections
-  -  459 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections setup
-  -  460 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections welcome
-  -  461 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings sync
-  -  462 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings agents
-  -  463 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings notifications
-  -  464 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings workspace
-  -  465 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings import
-  -  466 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance
-  -  467 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor
-  -  468 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings
-  -  469 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language
-  -  470 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account
-  -  471 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps
-  -  472 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates
-  -  473 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics
-  -  474 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about
-  ✓  433 [webkit] › e2e/today.spec.ts:192:1 › Mehrmals zurückstellen ohne zugänglichen Sitzungsspeicher (2.9s)
+success 813c5ac2534af7bc5bb14f461e4bac01e108db18
+  ✓  422 [webkit] › e2e/today.spec.ts:19:1 › Eine Idee ohne Maus oder verlorene Zeichen speichern und aus Home öffnen (3.6s)
+  ✓  419 [webkit] › e2e/shared-accounts.spec.ts:224:3 › kDrive: einmal angemeldet, am zweiten Gerät da, für Agenten erst nach dem Schalter (light) (11.6s)
+(node:38257) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  423 [webkit] › e2e/today.spec.ts:38:1 › Mail in der Arbeitsliste und ein vollständiger fälliger Eintrag bei 900 (4.1s)
+  ✓  425 [webkit] › e2e/today.spec.ts:88:1 › Zurückstellen überlebt Bereichswechsel und lässt Fälligkeit unverändert (3.6s)
+  ✓  426 [webkit] › e2e/today.spec.ts:113:1 › Modellhinweis auf Home folgt Anmeldung, offline und erneuter Verbindung (3.9s)
+  ✓  424 [webkit] › e2e/shared-accounts.spec.ts:224:3 › kDrive: einmal angemeldet, am zweiten Gerät da, für Agenten erst nach dem Schalter (dark) (11.7s)
+  ✓  427 [webkit] › e2e/today.spec.ts:145:1 › Grund in der Zeile, erneuter Versuch aus der Auswahl mit R (3.9s)
+(node:38591) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  429 [webkit] › e2e/today.spec.ts:177:1 › Gedrücktes E erledigt der Reihe nach, ein Undo holt die Folge zurück (3.0s)
+  ✓  428 [webkit] › e2e/shared-accounts.spec.ts:264:1 › kDrive nur an diesem Gerät zieht erst auf Klick zum Server um (5.8s)
+  ✓  430 [webkit] › e2e/today.spec.ts:192:1 › Mehrmals zurückstellen ohne zugänglichen Sitzungsspeicher (2.6s)
+  -  432 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Home
+  -  433 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Inbox
+  -  434 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Library
+  -  435 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Page
+  -  436 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Database
+  -  437 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Tasks
+  -  438 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Projects
+  -  439 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Project
+  -  440 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Agents
+  -  441 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Runs
+  -  442 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Routines
+  -  443 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Squads
+  -  444 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Plans
+  -  445 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Analytics
+  -  446 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Memory
+  -  447 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Calendar
+  -  448 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Mail
+  -  449 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Meetings
+  -  450 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Voice notes
+  -  451 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf People
+  -  452 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Drive
+  -  453 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Graph
+  -  454 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Trash
+  -  455 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Chat
+  -  456 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections
+  -  457 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections setup
+  -  458 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections welcome
+  -  459 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings sync
+  -  460 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings agents
+  -  461 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings notifications
+  -  462 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings workspace
+  -  463 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings import
+  -  464 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance
+  -  465 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor
+  -  466 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings
+  -  467 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language
+  -  468 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account
+  -  469 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps
+  -  470 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates
+  -  471 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics
+  -  472 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about
+  ✓  431 [webkit] › e2e/ui-finish-widths.spec.ts:8:1 › Vier Standardspalten und der Aufgabenplan passen ins kleine Fenster (3.2s)
+  ✓  473 [webkit] › e2e/ui-finish-widths.spec.ts:26:1 › Assignee und Priority bleiben in der Aufgabenliste deutlich getrennt (2.3s)
 
-
-  1) [webkit] › e2e/page-comments.spec.ts:10:1 › Besitzer kommentiert ohne Verbindung; die Zahl steht am Knopf und bleibt nach Neuladen 
-
-    Test timeout of 30000ms exceeded.
-
-    Error Context: test-results/page-comments-Besitzer-kom-0ae71-pf-und-bleibt-nach-Neuladen-webkit/error-context.md
-
-  2) [webkit] › e2e/server-model.spec.ts:62:5 › claude › Serverabo nach früherer Übernahme und Neustart ohne lokalen Schlüssel 
-
-    Error: expect(locator).toBeVisible() failed
-
-    Locator: getByTestId('chat-panel')
-    Expected: visible
-    Timeout: 5000ms
-    Error: element(s) not found
-
-    Call log:
-      - Expect "toBeVisible" getByTestId('chat-panel') with timeout 5000ms
-      - waiting for getByTestId('chat-panel')
-
-
-      84 |           if (!await page.getByTestId("chat-panel").isVisible()) await page.keyboard.press(`${process.platform === "darwin" ? "Meta" : "Control"}+j`);
-      85 |           const panel = page.getByTestId("chat-panel");
-    > 86 |           await expect(panel).toBeVisible();
-         |                               ^
-      87 |           await expect(panel.getByTestId("chat-model")).toHaveText(provider === "claude" ? "Claude" : "ChatGPT · Standard");
-      88 |           // Im Panel steht der kurze Name; dass es das Abo ist, sagt das Menü
-      89 |           await panel.getByRole("button", { name: /^Model:/ }).click();
-        at /home/runner/work/Based/Based/apps/web/e2e/server-model.spec.ts:86:31
-
-    Error Context: test-results/server-model-claude-Server-3b837-tart-ohne-lokalen-Schlüssel-webkit/error-context.md
-
-    Error Context: test-results/server-model-claude-Server-3b837-tart-ohne-lokalen-Schlüssel-webkit/error-context.md
-
-  2 flaky
-    [webkit] › e2e/page-comments.spec.ts:10:1 › Besitzer kommentiert ohne Verbindung; die Zahl steht am Knopf und bleibt nach Neuladen 
-    [webkit] › e2e/server-model.spec.ts:62:5 › claude › Serverabo nach früherer Übernahme und Neustart ohne lokalen Schlüssel 
   55 skipped
-  415 passed (21.4m)
+  418 passed (18.4m)
