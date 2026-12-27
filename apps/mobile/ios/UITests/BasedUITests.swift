@@ -1579,6 +1579,23 @@ final class BasedUITests: XCTestCase {
         press(any("chart-close"), "Close")
         XCTAssertTrue(any("chart-close").waitForNonExistence(timeout: 5), "The rows of the bar stay")
 
+        // A value below zero hangs from the zero line, and a tap down there meets its bar.
+        show("Growth")
+        XCTAssertTrue(plot.waitForExistence(timeout: 8), "No chart with values below zero")
+        pause(0.8)
+        photo("80c-chart-below-zero")
+        plot.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)).tap()
+        XCTAssertTrue(find("Corso").waitForExistence(timeout: 5), "The bar below zero does not show its rows")
+        press(any("chart-close"), "Close")
+        show("Growth across")
+        XCTAssertTrue(plot.waitForExistence(timeout: 8), "No lying chart with values below zero")
+        pause(0.8)
+        photo("80d-chart-across-below-zero")
+        show("Growth line")
+        XCTAssertTrue(plot.waitForExistence(timeout: 8), "No line with values below zero")
+        pause(0.8)
+        photo("80e-chart-line-below-zero")
+
         show("Overview")
         XCTAssertTrue(any("widget-Copies by kind").waitForExistence(timeout: 8), "The dashboard has no cards")
         photo("81-dashboard")

@@ -13,8 +13,16 @@ struct ChartModel: Decodable, Equatable {
     let kind: String; let height: Double; let values: Bool; let legend: Bool; let soft: Bool?
     let marks: [Mark]; let total: String?; let number: Number?; let caption: String?; let note: String?; let picked: Picked?
 
+    /// The lowest value, zero at most: what is negative stands below the zero line.
+    var low: Double { min(0, marks.map(\.value).min() ?? 0) }
     /// Bars grow from zero and never fill the whole height for a single one.
-    var top: Double { max(1, marks.map(\.value).max() ?? 1) }
+    var top: Double { max(low < 0 ? 0 : 1, marks.map(\.value).max() ?? 1) }
+
+    /// From the lowest to the highest value, with `air` for the words behind the last bar on either side.
+    func reach(_ air: Double) -> ClosedRange<Double> {
+        let room = (top - low) * air
+        return (low < 0 ? low - room : 0)...(top + room)
+    }
 
     /// Two groups may have the same name. VoiceOver tells them apart by nothing else, so here each one has its own.
     var names: [String] {
@@ -304,18 +312,18 @@ private struct StandingBars: View {
             RuleMark(y: .value("Zero", 0.0)).foregroundStyle(Palette.raised).lineStyle(StrokeStyle(lineWidth: 1))
         }
         .chartXScale(domain: chart.marks.map(\.id))
-        .chartYScale(domain: 0...chart.top * 1.12)
+        .chartYScale(domain: chart.reach(0.12))
         .chartYAxis(.hidden)
         .chartLegend(.hidden)
         .chartXAxis { names(chart.marks, slot: slot, need: need) }
     }
 
     private func bar(_ mark: ChartModel.Mark) -> some ChartContent {
-        BarMark(x: .value("Group", mark.id), y: .value("Value", max(0, mark.value)), width: .fixed(max(2, min(56, slot * 0.7))))
+        BarMark(x: .value("Group", mark.id), y: .value("Value", mark.value), width: .fixed(max(2, min(56, slot * 0.7))))
             .cornerRadius(4)
             .foregroundStyle(chart.color(mark))
             .opacity(picked == nil || picked == mark.id ? 1 : 0.4)
-            .annotation(position: .top, spacing: 4) {
+            .annotation(position: mark.value < 0 ? .bottom : .top, spacing: 4) {
                 if picked == mark.id || chart.values && slot >= need * 0.9 { ValueText(text: mark.text) }
             }
     }
@@ -331,28 +339,29 @@ private struct LinePlot: View {
     var body: some View {
         Chart {
             if chart.kind == "area" { ForEach(chart.marks) { area($0) } }
+            if chart.low < 0 { RuleMark(y: .value("Zero", 0.0)).foregroundStyle(Palette.raised).lineStyle(StrokeStyle(lineWidth: 1)) }
             ForEach(chart.marks) { line($0) }
             ForEach(chart.marks) { dot($0) }
         }
         .chartXScale(domain: chart.marks.map(\.id))
-        .chartYScale(domain: 0...chart.top * 1.12)
+        .chartYScale(domain: chart.reach(0.12))
         .chartYAxis(.hidden)
         .chartLegend(.hidden)
         .chartXAxis { names(chart.marks, slot: slot, need: need) }
     }
 
     private func area(_ mark: ChartModel.Mark) -> some ChartContent {
-        AreaMark(x: .value("Group", mark.id), y: .value("Value", max(0, mark.value))).foregroundStyle(Palette.raised)
+        AreaMark(x: .value("Group", mark.id), y: .value("Value", mark.value)).foregroundStyle(Palette.raised)
     }
 
     private func line(_ mark: ChartModel.Mark) -> some ChartContent {
-        LineMark(x: .value("Group", mark.id), y: .value("Value", max(0, mark.value)))
+        LineMark(x: .value("Group", mark.id), y: .value("Value", mark.value))
             .foregroundStyle(ink).lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
     }
 
     /// With many points the line says it all; only the chosen one keeps its dot.
     private func dot(_ mark: ChartModel.Mark) -> some ChartContent {
-        PointMark(x: .value("Group", mark.id), y: .value("Value", max(0, mark.value)))
+        PointMark(x: .value("Group", mark.id), y: .value("Value", mark.value))
             .symbolSize(picked == mark.id ? 110 : slot >= 16 ? 40 : 0)
             .foregroundStyle(picked == mark.id ? Palette.accent : ink)
             .annotation(position: .top, spacing: 4) {
@@ -371,9 +380,10 @@ private struct LyingBars: View {
     var body: some View {
         Chart {
             ForEach(marks) { bar($0) }
+            if chart.low < 0 { RuleMark(x: .value("Zero", 0.0)).foregroundStyle(Palette.raised).lineStyle(StrokeStyle(lineWidth: 1)) }
         }
         .chartYScale(domain: marks.map(\.id))
-        .chartXScale(domain: 0...chart.top * (chart.values ? 1.3 : 1.05))
+        .chartXScale(domain: chart.reach(chart.values ? 0.3 : 0.05))
         .chartXAxis(.hidden)
         .chartLegend(.hidden)
         .chartYAxis { labels }
@@ -391,11 +401,11 @@ private struct LyingBars: View {
     }
 
     private func bar(_ mark: ChartModel.Mark) -> some ChartContent {
-        BarMark(x: .value("Value", max(0, mark.value)), y: .value("Group", mark.id), height: .fixed(20))
+        BarMark(x: .value("Value", mark.value), y: .value("Group", mark.id), height: .fixed(20))
             .cornerRadius(4)
             .foregroundStyle(chart.color(mark))
             .opacity(picked == nil || picked == mark.id ? 1 : 0.4)
-            .annotation(position: .trailing, spacing: 6) {
+            .annotation(position: mark.value < 0 ? .leading : .trailing, spacing: 6) {
                 if picked == mark.id || chart.values { ValueText(text: mark.text) }
             }
     }
@@ -477,7 +487,7 @@ private struct ChartSound: AXChartDescriptorRepresentable {
     }
 
     func makeChartDescriptor() -> AXChartDescriptor {
-        let low: Double = min(0, chart.marks.map(\.value).min() ?? 0)
+        let low = chart.low
         let names = chart.names
         let x = AXCategoricalDataAxisDescriptor(title: "Group", categoryOrder: names)
         let y = AXNumericDataAxisDescriptor(title: "Value", range: low...chart.top, gridlinePositions: []) { $0.formatted() }
