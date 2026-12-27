@@ -1,0 +1,116 @@
+Failed to not hittable: Button, {{133.0, 375.0}, {69.7, 44.0}}, label: 'Notes'
+Attributes: Application, 0x117604280, pid: 22692, label: 'Based'
+Element subtree:
+ →Application, 0x117604280, pid: 22692, label: 'Based'
+    Window (Main), 0x1176043c0, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x117604500, {{0.0, 0.0}, {402.0, 874.0}}
+        Other, 0x117604640, {{0.0, 0.0}, {402.0, 874.0}}
+          Other, 0x117604780, {{0.0, 0.0}, {402.0, 874.0}}
+            Other, 0x1176048c0, {{0.0, 0.0}, {402.0, 874.0}}
+              NavigationBar, 0x117604a00, {{0.0, 62.0}, {402.0, 54.0}}, identifier: 'Based.BarsPage'
+                Button, 0x117604b40, {{20.0, 66.0}, {36.0, 36.0}}, identifier: 'native-back', label: 'Back'
+                StaticText, 0x117604c80, {{172.7, 73.7}, {56.3, 20.7}}
+                Button, 0x117604dc0, {{290.0, 66.0}, {38.0, 36.0}}, identifier: 'native-Page comments', label: 'Page comments'
+                Button, 0x117604f00, {{344.0, 66.0}, {38.0, 36.0}}, identifier: 'native-Page menu', label: 'Page menu'
+              Other, 0x117605040, {{0.0, 0.0}, {402.0, 874.0}}
+                Other, 0x117605180, {{0.0, 0.0}, {402.0, 874.0}}
+                  Other, 0x1176052c0, {{0.0, 0.0}, {402.0, 874.0}}
+                    Other, 0x117605400, {{0.0, 0.0}, {402.0, 874.0}}
+                      Other, 0x117605540, {{0.0, 0.0}, {402.0, 874.0}}
+                        Other, 0x117605680, {{0.0, 0.0}, {402.0, 116.0}}
+                        TextView, 0x1176057c0, {{0.0, 0.0}, {402.0, 874.0}}, identifier: 'page-text', value: ￼
+Decisions
+The Ja...
+                          TextView, 0x117605900, {{20.0, 124.0}, {362.0, 39.0}}, identifier: 'page-title', label: 'Title', value: Printer call
+                            Other, 0x117605a40, {{349.0, 143.5}, {30.0, 19.5}}, label: 'Vertical scroll bar, 1 page', value: 0%
+                              Other, 0x117605b80, {{376.0, 124.0}, {3.0, 36.0}}
+                            Other, 0x117605cc0, {{20.0, 140.5}, {362.0, 19.5}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+                              Other, 0x117605e00, {{23.0, 157.0}, {356.0, 3.0}}
+                          StaticText, 0x117605f40, {{20.0, 167.0}, {362.0, 18.0}}, label: 'Created 27 Dec 2026'
+                          Other, 0x117606080, {{20.0, 199.0}, {362.0, 257.7}}, identifier: 'thing-meeting'
+                            Button, 0x1176061c0, {{32.0, 211.0}, {338.0, 44.0}}, identifier: 'meeting-title', label: 'Printer call, Dec 26, 2026 at 12:20 PM · 1:35 · 2 speakers'
+                              StaticText, 0x117606300, {{32.0, 214.0}, {85.7, 20.3}}, label: 'Printer call'
+                              StaticText, 0x117606440, {{32.0, 236.3}, {271.3, 15.7}}, label: 'Dec 26, 2026 at 12:20 PM · 1:35 · 2 speakers'
+                            Button, 0x117606580, {{32.0, 265.0}, {160.3, 44.0}}, identifier: 'meeting-start', label: 'Start recording'
+                              Image, 0x1176066c0, {{46.0, 278.0}, {18.0, 18.0}}
+                              StaticText, 0x117606800, {{70.0, 278.0}, {108.3, 18.0}}, label: 'Start recording'
+                            Button, 0x117606940, {{32.0, 319.0}, {123.0, 44.0}}, identifier: 'meeting-add', label: 'Add context'
+                              Button, 0x117606a80, {{32.0, 319.0}, {123.0, 44.0}}
+                                Image, 0x117606bc0, {{32.0, 330.0}, {22.0, 22.0}}
+                                StaticText, 0x117606d00, {{32.0, 319.0}, {123.0, 44.0}}, label: 'Add context'
+                            ScrollView, 0x117606e40, {{32.0, 375.0}, {338.0, 44.0}}, identifier: 'tabs'
+                              Other, 0x117606f80, {{32.0, 375.0}, {276.3, 44.0}}
+                                Button, 0x1176070c0, {{36.0, 375.0}, {95.0, 44.0}}, label: 'Summary', Selected
+                                Button, 0x117607200, {{133.0, 375.0}, {69.7, 44.0}}, label: 'Notes'
+                                Button, 0x117607340, {{204.7, 375.0}, {99.7, 44.0}}, label: 'Transcript'
+                            StaticText, 0x117607480, {{32.0, 429.0}, {168.7, 15.7}}, label: 'Based · from your recording'
+                          Other, 0x1176075c0, {{20.0, 541.5}, {362.0, 8.0}}, identifier: 'thing-meetingFoot'
+                          Other, 0x117607700, {{369.0, 116.0}, {30.0, 674.0}}, label: 'Vertical scroll bar, 1 page', value: 0%
+                            Other, 0x117607840, {{396.0, 763.0}, {3.0, 24.0}}
+                          Other, 0x117607980, {{62.0, 757.0}, {278.0, 30.0}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+                            Other, 0x117607ac0, {{65.0, 784.0}, {272.0, 3.0}}
+                    WebView, 0x117607c00, {{0.0, 0.0}, {402.0, 874.0}}
+                      WebView, 0x117607d40, {{0.0, 0.0}, {402.0, 874.0}}
+                        Other, 0x117607e80, {{0.0, 0.0}, {402.0, 874.0}}
+                          Other, 0x11762c000, {{0.0, 0.0}, {402.0, 170.8}}
+                        WebView, 0x11762c140, {{0.0, 0.0}, {402.0, 874.0}}
+                          Other, 0x11762c280, {{0.0, 0.0}, {402.0, 874.0}}
+                            Other, 0x11762c3c0, {{0.0, 0.0}, {402.0, 874.0}}
+                              Other, 0x11762c500, {{0.0, 0.0}, {402.0, 874.0}}
+                                Other, 0x11762c640, {{0.0, 0.0}, {402.0, 874.0}}, label: 'Based', Focused
+                                  Other, 0x11762c780, {{0.0, 0.0}, {402.0, 874.0}}, Focused
+                                    Other, 0x11762c8c0, {{0.0, 0.0}, {402.0, 874.0}}, label: 'main', Focused
+                                      Other, 0x11762ca00, {{0.0, 0.0}, {402.0, 10.0}}, Focused
+                                    Other, 0x11762cb40, {{0.0, 0.0}, {402.0, 10.0}}, label: 'application status', Focused
+                                    Other, 0x11762cc80, {{0.0, 0.0}, {402.0, 10.0}}, label: 'content information', Focused
+                                  Image, 0x11762cdc0, {{0.0, 437.0}, {1.0, 1.0}}, label: 'Examples ready', Focused
+                        Other, 0x11762cf00, {{0.0, 0.0}, {402.0, 874.0}}
+                        Other, 0x11762d040, {{369.0, 116.0}, {30.0, 674.0}}, label: 'Vertical scroll bar, 1 page', value: 0%
+                          Other, 0x11762d180, {{396.0, 119.0}, {3.0, 668.0}}
+                        Other, 0x11762d2c0, {{62.0, 757.0}, {278.0, 30.0}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+                          Other, 0x11762d400, {{65.0, 784.0}, {272.0, 3.0}}
+                        Other, 0x11762d540, {{369.0, 116.0}, {30.0, 674.0}}, label: 'Vertical scroll bar, 1 page', value: 0%
+                          Other, 0x11762d680, {{396.0, 119.0}, {3.0, 668.0}}
+                        Other, 0x11762d7c0, {{62.0, 757.0}, {278.0, 30.0}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+                          Other, 0x11762d900, {{65.0, 784.0}, {272.0, 3.0}}
+              ScrollView, 0x11762da40, {{0.0, 0.0}, {402.0, 874.0}}
+                Other, 0x11762db80, {{0.0, 0.0}, {402.0, 874.0}}
+                  Other, 0x11762dcc0, {{0.0, 0.0}, {402.0, 170.8}}
+                Other, 0x11762de00, {{0.0, 0.0}, {402.0, 874.0}}
+                  Other, 0x11762df40, {{0.0, 0.0}, {402.0, 170.8}}
+                    Image, 0x11762e080, {{-120.0, -166.0}, {642.0, 332.0}}, identifier: 'AdditionalDimmingOverlay'
+                    Other, 0x11762e1c0, {{0.0, 0.0}, {402.0, 106.0}}
+                    Other, 0x11762e300, {{0.0, 0.0}, {402.0, 170.8}}
+                      Other, 0x11762e440, {{0.0, 0.0}, {402.0, 170.8}}
+                    Other, 0x11762e580, {{0.0, 0.0}, {402.0, 170.8}}
+                      Other, 0x11762e6c0, {{0.0, 0.0}, {402.0, 170.8}}
+                    Other, 0x11762e800, {{0.0, 0.0}, {402.0, 170.8}}
+                      Other, 0x11762e940, {{0.0, 0.0}, {402.0, 170.8}}
+                      Other, 0x11762ea80, {{0.0, 0.0}, {402.0, 170.8}}
+                Other, 0x11762ebc0, {{62.0, 841.0}, {278.0, 30.0}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+                  Other, 0x11762ed00, {{336.0, 868.0}, {7.0, 3.0}}
+                Other, 0x11762ee40, {{62.0, 841.0}, {278.0, 30.0}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+                  Other, 0x11762ef80, {{336.0, 868.0}, {7.0, 3.0}}
+              Other, 0x11762f0c0, {{0.0, 0.0}, {402.0, 874.0}}
+                Other, 0x11762f200, {{0.0, 0.0}, {402.0, 874.0}}
+              Other, 0x11762f340, {{16.0, 798.0}, {370.0, 52.0}}
+                Other, 0x11762f480, {{16.0, 798.0}, {52.0, 52.0}}
+                  Other, 0x11762f5c0, {{16.0, 798.0}, {52.0, 52.0}}
+                    Button, 0x11762f700, {{16.0, 798.0}, {52.0, 52.0}}, identifier: 'native-search', label: 'Search'
+                Other, 0x11762f840, {{78.0, 798.0}, {246.0, 52.0}}
+                  Other, 0x11762f980, {{78.0, 798.0}, {246.0, 52.0}}
+                    Other, 0x11762fac0, {{78.0, 798.0}, {246.0, 52.0}}
+                      Other, 0x11762fc00, {{78.0, 798.0}, {246.0, 52.0}}
+                        Button, 0x11762fd40, {{78.0, 798.0}, {190.0, 52.0}}, identifier: 'native-ask', label: 'No model yet'
+                          StaticText, 0x11762fe80, {{96.0, 813.7}, {101.3, 20.3}}, label: 'No model yet'
+                        Button, 0x117638000, {{268.0, 798.0}, {56.0, 52.0}}, identifier: 'native-speak', label: 'Record an idea'
+                Other, 0x117638140, {{334.0, 798.0}, {52.0, 52.0}}
+                  Other, 0x117638280, {{334.0, 798.0}, {52.0, 52.0}}
+                    Button, 0x1176383c0, {{334.0, 798.0}, {52.0, 52.0}}, identifier: 'native-create', label: 'New'
+Path to element:
+ →Application, 0x117604280, pid: 22692, label: 'Based'
+Query chain:
+ →Find: Target Application 'com.friedrich-ulrich.based.next'
+  Output: {
+    Application, 0x117638500, pid: 22692, label: 'Based'
+  }

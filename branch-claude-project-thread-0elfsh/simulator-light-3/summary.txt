@@ -1,38 +1,42 @@
 ** TEST BUILD SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testLooks]' started.
-Test Case '-[BasedUITests.BasedUITests testLooks]' passed (190.233 seconds).
-** TEST EXECUTE SUCCEEDED **
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:50: error: -[BasedUITests.BasedUITests testLooks] : Failed to get screenshot: Timed out while requesting screenshot.
+Test Case '-[BasedUITests.BasedUITests testLooks]' failed (114.610 seconds).
+Test Suite 'BasedUITests' failed at 2026-12-27 11:40:44.547.
+Test Suite 'BasedUITests.xctest' failed at 2026-12-27 11:40:44.549.
+Test Suite 'Selected tests' failed at 2026-12-27 11:40:44.549.
+** TEST EXECUTE FAILED **
 Test Case '-[BasedUITests.BasedUITests testTyping]' started.
-Test Case '-[BasedUITests.BasedUITests testTyping]' passed (133.342 seconds).
+Test Case '-[BasedUITests.BasedUITests testTyping]' passed (134.093 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testCalendar]' started.
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:672: error: -[BasedUITests.BasedUITests testCalendar] : XCTAssertTrue failed - The search does not open
-Test Case '-[BasedUITests.BasedUITests testCalendar]' failed (332.372 seconds).
-Test Suite 'BasedUITests' failed at 2026-12-27 07:48:25.793.
-Test Suite 'BasedUITests.xctest' failed at 2026-12-27 07:48:25.795.
-Test Suite 'Selected tests' failed at 2026-12-27 07:48:25.795.
-** TEST EXECUTE FAILED **
+Test Case '-[BasedUITests.BasedUITests testCalendar]' passed (293.551 seconds).
+** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testChat]' started.
-Test Case '-[BasedUITests.BasedUITests testChat]' passed (167.615 seconds).
+Test Case '-[BasedUITests.BasedUITests testChat]' passed (170.863 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testPeers]' started.
-Test Case '-[BasedUITests.BasedUITests testPeers]' passed (58.089 seconds).
+Test Case '-[BasedUITests.BasedUITests testPeers]' passed (74.619 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testTable]' started.
-Test Case '-[BasedUITests.BasedUITests testTable]' passed (447.532 seconds).
+Test Case '-[BasedUITests.BasedUITests testTable]' passed (419.225 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testThings]' started.
-Test Case '-[BasedUITests.BasedUITests testThings]' passed (300.623 seconds).
+Test Case '-[BasedUITests.BasedUITests testThings]' passed (312.559 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testMailWriting]' started.
-Test Case '-[BasedUITests.BasedUITests testMailWriting]' passed (272.613 seconds).
+Test Case '-[BasedUITests.BasedUITests testMailWriting]' passed (255.778 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testTalk]' started.
-Test Case '-[BasedUITests.BasedUITests testTalk]' passed (308.606 seconds).
-** TEST EXECUTE SUCCEEDED **
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:57: error: -[BasedUITests.BasedUITests testTalk] : Failed to not hittable: Button, {{133.0, 375.0}, {69.7, 44.0}}, label: 'Notes'
+Test Case '-[BasedUITests.BasedUITests testTalk]' failed (81.152 seconds).
+Test Suite 'BasedUITests' failed at 2026-12-27 12:21:45.206.
+Test Suite 'BasedUITests.xctest' failed at 2026-12-27 12:21:45.207.
+Test Suite 'Selected tests' failed at 2026-12-27 12:21:45.208.
+** TEST EXECUTE FAILED **
 Test Case '-[BasedUITests.BasedUITests testModels]' started.
-Test Case '-[BasedUITests.BasedUITests testModels]' passed (110.768 seconds).
+Test Case '-[BasedUITests.BasedUITests testModels]' passed (91.069 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testArtifact]' started.
-Test Case '-[BasedUITests.BasedUITests testArtifact]' passed (116.876 seconds).
+Test Case '-[BasedUITests.BasedUITests testArtifact]' passed (110.200 seconds).
 ** TEST EXECUTE SUCCEEDED **
