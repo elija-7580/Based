@@ -230,10 +230,18 @@ final class BasedUITests: XCTestCase {
         XCTAssertTrue(top.waitForExistence(timeout: 10), "Home does not begin with the day")
         photo("90-home-large-text")
         XCTAssertTrue(capsule("Chat").isHittable, "Large text pushes the last place out of the bar")
-        list.swipeUp(velocity: .slow)
-        pause(0.8)
-        photo("90b-home-large-text-below")
-        XCTAssertFalse(top.exists && top.isHittable, "Home does not scroll with large text")
+        // The list follows the finger wherever it lands: on the title of a request, and on a field whose text can be marked.
+        for (name, words) in [("title", "Book the studio"), ("field", "Thu 14 Jan 2027")] {
+            let start = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", words)).firstMatch
+            XCTAssertTrue(start.waitForExistence(timeout: 5), "No \(name) to begin on")
+            let from = start.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
+            from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -260)), withVelocity: .slow, thenHoldForDuration: 0)
+            photo("90b-home-large-text-\(name)-lifted")
+            pause(0.8)
+            photo("90b-home-large-text-\(name)")
+            XCTAssertFalse(top.exists && top.isHittable, "Home does not scroll with large text, the finger on the \(name)")
+            if name == "title" { list.swipeDown(velocity: .fast); pause(1.2) }
+        }
         // What "@" offers: every row keeps its own height, and the field stays in reach (F047).
         press(app.buttons["native-ask"].firstMatch, "Ask Based…")
         let field = app.descendants(matching: .any)["native-ask-field"].firstMatch

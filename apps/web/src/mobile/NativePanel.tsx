@@ -5,6 +5,7 @@
 // jeden Dialog: Beide lesen, was Based gezeichnet hat (nativeMirror.ts), und schicken es an PanelScreen.swift und
 // FormSheet.swift. Der Bereich und der Dialog selbst wissen davon nichts.
 import { useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import type { Route } from "../shell/router.js";
 import type { NativeForm } from "./nativeForm.js";
 import { idOf, mirrorHandlers, nameOf, readMirror, type PanelItem, type PanelSection, type PanelView, type Pressed } from "./nativeMirror.js";
@@ -18,13 +19,16 @@ const OWN: ReadonlySet<Route["name"]> = new Set(["library", "notifications", "ma
 const HOME = ".home-agenda, .home-preview";
 const SEEN = ["class", "hidden", "value", "disabled", "open", "data-state", "data-variant", "data-tone", "data-unread", "data-selected", "data-part", "data-active", "data-waiting", "placeholder", "required", "readonly", "aria-describedby", "aria-checked", "aria-selected", "aria-pressed", "aria-expanded", "aria-disabled", "aria-current", "aria-label"];
 
-/** Liest nach jeder Änderung neu, kurz gesammelt: Ein Bereich zeichnet oft in mehreren Schritten hintereinander. */
-function follow(root: Element, read: () => void) {
+/**
+ * Liest nach jeder Änderung neu, kurz gesammelt: Ein Bereich zeichnet oft in mehreren Schritten hintereinander. Solange `bare`
+ * gilt, steht noch kein Schirm da: Dann liest es vor dem nächsten Bild, sonst wäre bis dahin die Fassung des Webs zu sehen.
+ */
+function follow(root: Element, read: () => void, bare?: () => boolean) {
   let wait: ReturnType<typeof setTimeout> | undefined;
   const now = () => { clearTimeout(wait); wait = undefined; read(); };
   const soon = () => { wait ??= setTimeout(now, 60); };
   // Ein Dialog, der aufgeht, wartet nicht: Bis das Blatt da ist, stünde sonst kurz die Fassung des Webs im Bild und die Leisten verschwänden.
-  const watch = new MutationObserver((seen) => { if (seen.some((x) => x.attributeName === "open" || [...x.addedNodes].some((n) => n instanceof Element && n.matches(".dbui-popover, .page-talk, .page-assignment, .based-form")))) now(); else soon(); }), events = ["input", "change", "toggle"];
+  const watch = new MutationObserver((seen) => { if (bare?.()) flushSync(now); else if (seen.some((x) => x.attributeName === "open" || [...x.addedNodes].some((n) => n instanceof Element && n.matches(".dbui-popover, .page-talk, .page-assignment, .based-form")))) now(); else soon(); }), events = ["input", "change", "toggle"];
   watch.observe(root, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: SEEN });
   for (const name of events) root.addEventListener(name, soon, true);
   read();
@@ -67,7 +71,7 @@ function Mirror({ page, own }: { page: string; own: boolean }) {
       const next = !seen || own && (loading || seen.empty?.other) ? undefined : { ...seen, title: name, ...(loading ? { loading: true as const } : {}) };
       const text = JSON.stringify(next) ?? "";
       if (text !== last) { last = text; setView(next); }
-    });
+    }, () => !last);
   }, [own, page, pressed]);
   const [on] = useState(() => mirrorHandlers(pressed));
   useNativePart("panel", view && { page, ...view }, on);

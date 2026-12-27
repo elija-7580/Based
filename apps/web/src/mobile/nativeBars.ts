@@ -112,12 +112,15 @@ type Given = Pick<BarState, "tabs" | "tab" | "ask" | "speak" | "types" | "worksp
 /** Hält die Leisten der Hülle auf dem Stand der Seite, bis die zurückgegebene Funktion läuft. */
 /** So lange (ms) darf ein Dialog brauchen, bis feststeht, ob iOS ihn zeichnet. Etwas mehr, als NativePanel.tsx sammelt. */
 const HOLD = 100;
+/** So lange (ms) bleibt der letzte Schirm der Hülle stehen, während der nächste lädt. Danach sagt das Web selbst, dass es lädt. */
+const WAIT = 600;
+const LOADS = ".shell[data-phone] .panel:not([data-slide]) :is(.screen-loading, .page-opening)";
 
 export function followBars(port: Port, given: () => Given, on: BarHandlers) {
   const root = document.documentElement;
   const buttons = new Map<string, HTMLElement>();
   // `taken`: Die Hülle hat schon einmal Leisten gezeichnet. `freed`: Sie kann es nicht, also zeigt das Web seine eigenen.
-  let sent = "", frame = 0, misses = 0, over = 0, taken = false, freed = false, stopped = false, again: ReturnType<typeof setTimeout> | undefined, late: ReturnType<typeof setTimeout> | undefined;
+  let sent = "", frame = 0, misses = 0, over = 0, held = 0, taken = false, freed = false, stopped = false, again: ReturnType<typeof setTimeout> | undefined, late: ReturnType<typeof setTimeout> | undefined;
   // Je Knopf das Menü, das iOS dafür zuletzt geholt hat: Zwei Menüs dicht hintereinander vertauschen ihre Zeilen nicht.
   const open = new Map<string, readonly MenuEntry[]>();
   const send = () => {
@@ -134,6 +137,10 @@ export function followBars(port: Port, given: () => Given, on: BarHandlers) {
     // Einen Schritt tiefer steht oben „Zurück“ statt der Kapseln, sonst führte aus der Agenda nichts Sichtbares hinaus.
     else if (head.step) delete now.root;
     delete head.step;
+    // Zwischen zwei Schirmen lädt der nächste. Bis dahin liegt das Web durchsichtig über dem letzten, statt kurz „Opening…“ darüberzulegen.
+    const loads = !head.screen && !freed && (held > 0 || !!root.dataset.nativeScreen) && [...document.querySelectorAll(LOADS)].some(drawn);
+    if (loads && !held) { held = performance.now(); setTimeout(soon, WAIT); } else if (!loads) held = 0;
+    root.toggleAttribute("data-native-waits", loads && performance.now() - held < WAIT);
     if (head.screen && !freed) root.dataset.nativeScreen = head.screen; else delete root.dataset.nativeScreen;
     // Fast jeder Dialog wird gleich ein Blatt von iOS (NativePanel.tsx). Bis das feststeht, bleibt der Schirm: Sonst zuckte er für ein Bild weg.
     if (head.covered && head.screen && !root.hasAttribute("data-bars-covered")) {
@@ -165,7 +172,7 @@ export function followBars(port: Port, given: () => Given, on: BarHandlers) {
       // Beim Start kann die Hülle noch nicht bereit sein. Bleibt sie stumm, holt es die nächste Änderung nach.
       if (++misses <= 5) { clearTimeout(again); again = setTimeout(soon, 300 * misses); }
       // Hat sie noch nie eine gezeichnet, gäbe es sonst gar keine Leiste.
-      else if (!taken && !freed) { freed = true; root.removeAttribute("data-native-bars"); delete root.dataset.nativeScreen; }
+      else if (!taken && !freed) { freed = true; root.removeAttribute("data-native-bars"); root.removeAttribute("data-native-waits"); delete root.dataset.nativeScreen; }
     });
   };
   const soon = () => { frame ||= requestAnimationFrame(send); };
@@ -216,7 +223,7 @@ export function followBars(port: Port, given: () => Given, on: BarHandlers) {
     document.removeEventListener("transitionend", settled);
     delete (window as Window & { basedBars?: typeof api }).basedBars;
     for (const key of ["--bar-top", "--bar-bottom"]) root.style.removeProperty(key);
-    root.removeAttribute("data-native-bars"); delete root.dataset.nativeScreen; root.removeAttribute("data-bars-covered");
+    root.removeAttribute("data-native-bars"); root.removeAttribute("data-native-waits"); delete root.dataset.nativeScreen; root.removeAttribute("data-bars-covered");
     void port.postMessage({ op: "bars", state: null }).catch(() => undefined);
   } };
 }

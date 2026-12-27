@@ -69,6 +69,10 @@ html[data-native-bars] .shell[data-phone] .panel:has([data-native-page])::before
 html[data-native-bars] .shell[data-phone] .panel[data-sliding="waiting"] { visibility: hidden; }
 html[data-native-screen] .shell[data-phone]::before { display: none; }
 html[data-native-screen="search"] .shell[data-phone] .main { visibility: hidden; }
+/* Der nächste Schirm lädt noch (nativeBars.ts): Der letzte bleibt so lange zu sehen. */
+html[data-native-waits] .shell[data-phone] { background: none; }
+html[data-native-waits] .shell[data-phone]::before { display: none; }
+html[data-native-waits] .shell[data-phone] .main { visibility: hidden; }
 html[data-native-bars] :is(dialog[open], dialog[popover], [aria-modal="true"], .based-toast, .app-notice, .vh-toast, .dbui-popover) { visibility: visible; }
 /* Ein Dialog oder eine Auswahl, die iOS als Blatt zeigt (mobile/NativePanel.tsx), bleibt gebaut, aber unsichtbar. */
 html[data-native-bars] [data-native-sheet][data-native-sheet][data-native-sheet] { visibility: hidden; pointer-events: none; }

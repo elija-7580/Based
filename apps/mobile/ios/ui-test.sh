@@ -37,14 +37,21 @@ run() {
     CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO COMPILER_INDEX_STORE_ENABLE=NO
 }
 run build-for-testing
-# Auf einem kalten Rechner (CI, 25.12.2026, zweimal) antwortete der Simulator beim ersten Bild zu spät: „Timed out while
-# requesting screenshot“. Vor dem ersten Durchgang muss er deshalb ein Bild geliefert haben.
-warm=0
-until xcrun simctl io "$device" screenshot "${TMPDIR:-/tmp}/based-ui-warm.png" >/dev/null 2>&1; do
+# Auf einem kalten Rechner (CI, 25. und 26.12.2026) antwortete der Simulator beim ersten Bild zu spät: „Timed out while
+# requesting screenshot“. Auch der erste Start der App hält ihn auf (Webansicht, Grafik). Vor dem ersten Durchgang lief sie
+# deshalb schon einmal, und zwei Bilder hintereinander kamen zügig.
+app=.build/ui/Build/Products/Debug-iphonesimulator/Based.app
+xcrun simctl install "$device" "$app"
+xcrun simctl launch "$device" "$bundle" >/dev/null
+warm=0; quick=0
+until [ "$quick" -ge 2 ]; do
   warm=$((warm + 1))
-  [ "$warm" -lt 12 ] || { echo "The simulator delivers no picture." >&2; exit 1; }
+  [ "$warm" -le 24 ] || { echo "The simulator delivers no picture." >&2; exit 1; }
   sleep 5
+  before=$(date +%s)
+  if xcrun simctl io "$device" screenshot "${TMPDIR:-/tmp}/based-ui-warm.png" >/dev/null 2>&1 && [ $(($(date +%s) - before)) -le 3 ]; then quick=$((quick + 1)); else quick=0; fi
 done
+xcrun simctl terminate "$device" "$bundle" 2>/dev/null || true
 tests=$(printf '%s\n' ${BASED_TESTS:-$(sed -n 's/^ *func \(test[A-Za-z]*\)().*/\1/p' UITests/BasedUITests.swift)} \
   | awk -v part="${BASED_PART:-1/1}" 'BEGIN { split(part, p, "/") } (NR - 1) % p[2] == p[1] - 1')
 status=0
