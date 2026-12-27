@@ -99,8 +99,10 @@ final class BasedUITests: XCTestCase {
         return false
     }
     /// From the darkest to the brightest point of an element, 0 to 1.
-    private func contrast(_ element: XCUIElement) -> CGFloat {
-        guard let image = element.screenshot().image.cgImage else { return 0 }
+    private func contrast(_ element: XCUIElement, in part: CGRect? = nil) -> CGFloat {
+        let shot = element.screenshot().image, scale = shot.scale
+        let whole = shot.cgImage
+        guard let image = part.map({ whole?.cropping(to: CGRect(x: $0.minX * scale, y: $0.minY * scale, width: $0.width * scale, height: $0.height * scale)) }) ?? whole else { return 0 }
         let width = image.width, height = image.height
         var points = [UInt8](repeating: 0, count: width * height)
         guard let paper = CGContext(data: &points, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return 0 }
@@ -320,6 +322,10 @@ final class BasedUITests: XCTestCase {
         list.swipeUp(velocity: .slow)
         pause(0.8)
         photo("02-home-scrolled")
+        // Behind the bars lies nothing, no strip and no line: beside the cards the ground is the same all the way.
+        for (name, top) in [("top", CGFloat(60)), ("bottom", app.frame.height - 130)] {
+            XCTAssertLessThan(contrast(app, in: CGRect(x: 2, y: top, width: 5, height: 110)), 0.03, "Something lies behind the bar at the \(name)")
+        }
         // A tap on the clock leads to the top, like in every app of iOS.
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 60, dy: 20)).tap()
         pause(1)

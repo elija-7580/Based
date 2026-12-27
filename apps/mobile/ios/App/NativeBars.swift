@@ -269,8 +269,6 @@ final class BarsController: UINavigationController, UIScrollViewDelegate {
     private var state: BarsState?
     private var pinned: NSKeyValueObservation?
     private var ground: NSLayoutConstraint?
-    /// Lets the content fade below the bottom row (iOS 26).
-    private var fade: UIInteraction?
     /// A tap on the clock scrolls to the top. iOS offers it to the one scroll view that asks for it, and the workspace
     /// scrolls inside its page, so an empty one behind it takes the tap and passes it on. It lies behind the page, not
     /// inside it: UIKit takes the first scroll view of a page for its content and ties bars and safe area to it.
@@ -331,6 +329,12 @@ final class BarsController: UINavigationController, UIScrollViewDelegate {
             browser.scrollView.topEdgeEffect.isHidden = true
             browser.scrollView.bottomEdgeEffect.isHidden = true
         }
+        // Nor does the bar lay a ground or a line of its own over the content, as it does with "Reduce Transparency" for one.
+        let clear = UINavigationBarAppearance()
+        clear.configureWithTransparentBackground()
+        navigationBar.standardAppearance = clear
+        navigationBar.scrollEdgeAppearance = clear
+        navigationBar.compactAppearance = clear
         clock.delegate = self
         clock.isAccessibilityElement = false
         clock.showsVerticalScrollIndicator = false
@@ -344,12 +348,6 @@ final class BarsController: UINavigationController, UIScrollViewDelegate {
             row.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 16),
             row.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -16), bottom
         ])
-        if #available(iOS 26, *) {
-            let edge = UIScrollEdgeElementContainerInteraction()
-            edge.edge = .bottom
-            row.addInteraction(edge)
-            fade = edge
-        }
         for direction in [UISwipeGestureRecognizer.Direction.left, .right] {
             let swipe = UISwipeGestureRecognizer(target: self, action: #selector(swiped))
             swipe.direction = direction
@@ -490,9 +488,10 @@ final class BarsController: UINavigationController, UIScrollViewDelegate {
         let list = native ? stage.list : nil
         page.setContentScrollView(list ?? browser.scrollView)
         if #available(iOS 26, *) {
-            (fade as? UIScrollEdgeElementContainerInteraction)?.scrollView = list
-            // The screens bring their own upper edge (ScreenEdge).
+            // The screens bring their own upper edge (ScreenEdge). At the bottom only the three buttons float over the list: the
+            // edge of iOS is a solid strip with a line on some devices, and cuts off what lies below.
             list?.topEdgeEffect.isHidden = true
+            list?.bottomEdgeEffect.isHidden = true
         }
         stage.list?.scrollsToTop = native
         clock.scrollsToTop = !native

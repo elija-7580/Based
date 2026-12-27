@@ -467,6 +467,8 @@ beibehältst.“ Quelle: `App/NativeRow.swift`, `App/NativeBars.swift`; was dari
 - **Alles Übrige hinter dem Zeichen des Workspace** (Menü `places`), Settings und Trash zuletzt. Kein „More“, kein zweiter Weg.
 - **Eine Ebene tiefer** steht an Stelle der Kapseln der Weg zurück; gehalten führt er nach Home.
 - **Unten genau eine Zeile:** Suche, „Ask Based…“ mit Mikrofon, Neu (52 pt, Glas ab iOS 26, davor Material mit Schatten).
+  Hinter der Zeile liegt nichts: keine Fläche, keine Linie, kein Verlauf. Nur die drei Knöpfe schweben über dem Inhalt (Elijá,
+  27. 12. 2026: „Da ist dahinter noch ein Element unten …, das nicht sein muss.“); auch die Leiste oben zieht keine Linie.
   „Neu“ macht, was zum Schirm passt (der Knopf im Kopf, der etwas anlegt, `CREATES` in `nativeBars.ts`), sonst öffnet es das Menü. In einem Gespräch entfällt
   die Zeile: Es hat sein eigenes Feld.
 - **Höchstens eine Zeile Bedienung je Schirm:** links die Ansicht als Kapsel (`ShowMenu`), rechts Suche und „View options“.

@@ -60,6 +60,9 @@ status=0
 steps=${TMPDIR:-/tmp}/based-ui-steps.txt
 for look in ${BASED_LOOKS:-light dark}; do
   xcrun simctl ui "$device" appearance "$look"
+  # Dunkel zugleich mit „Reduce Transparency“: iOS legt dann Flächen und Linien hinter seine Leisten (Elijá, 27. 12. 2026).
+  if [ "$look" = dark ]; then clear=true; else clear=false; fi
+  xcrun simctl spawn "$device" defaults write com.apple.Accessibility EnhancedBackgroundContrastEnabled -bool "$clear"
   # Jeder Test beginnt mit einer frischen App: Was der vorige geöffnet, abgehakt oder gefragt hat, ließ sonst den nächsten scheitern.
   for test in $tests; do
     xcrun simctl uninstall "$device" "$bundle" 2>/dev/null || true
