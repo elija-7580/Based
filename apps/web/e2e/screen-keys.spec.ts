@@ -376,11 +376,14 @@ for (const theme of ["light", "dark"] as const) {
     await expect(calendar.locator(".dbui-cal-entry").filter({ hasText: "Plan" }).first()).toBeFocused();
     // Liegt der erste Eintrag unter dem Rand (am Monatsende der Normalfall), holt ↓ ihn ins Bild
     const plan = calendar.locator(".dbui-cal-entry").filter({ hasText: "Plan" }).first();
-    await grid.evaluate((el) => {
-      const entry = el.querySelector(".dbui-cal-entry")!.getBoundingClientRect(), box = el.getBoundingClientRect();
-      el.scrollTop -= box.bottom - entry.top + 10;
-    });
-    await expect(plan).not.toBeInViewport();
+    // WebKit rollt nach der Taste davor manchmal noch einmal zurück: erst weiter, wenn der Eintrag wirklich draußen steht
+    await expect(async () => {
+      await grid.evaluate((el) => {
+        const entry = el.querySelector(".dbui-cal-entry")!.getBoundingClientRect(), box = el.getBoundingClientRect();
+        if (entry.top < box.bottom) el.scrollTop -= box.bottom - entry.top + 10;
+      });
+      await expect(plan).not.toBeInViewport({ timeout: 500 });
+    }).toPass({ timeout: 5000 });
     await page.getByRole("tab", { name: "Calendar" }).focus();
     await page.keyboard.press("ArrowDown");
     await expect(plan).toBeFocused();
