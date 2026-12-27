@@ -2,6 +2,8 @@
 // Strg sonst. Im normalen Browser-Tab behält der Browser einige für sich (⌘N neues Fenster, ⌘T/⌘W, ⌘1–9 in
 // Chrome/Safari); in der App (Tauri), als PWA und in Tests kommen sie an. ⌘P ist im Browser abfangbar (sonst Drucken).
 
+import { isApple } from "./keyHints.js";
+
 export type ShortcutAction =
   | { kind: "quickFind" }
   | { kind: "voiceNote" }
@@ -56,8 +58,14 @@ export interface KeyLike {
   altKey: boolean;
 }
 
-export function matchShortcut(e: KeyLike): ShortcutAction | undefined {
-  const mod = e.metaKey || e.ctrlKey;
+/**
+ * Am Mac gehört ⌃ dem Text (⌃K löscht bis zum Zeilenende, ⌃N und ⌃P wechseln die Zeile): dort zählt nur ⌘. Ferngesteuerte
+ * Browser geben sich als Mac aus, drücken aber die Tasten des Rechners, auf dem sie laufen (Linux: Strg).
+ */
+const commandOnly = () => isApple() && !globalThis.navigator?.webdriver;
+
+export function matchShortcut(e: KeyLike, { apple = commandOnly() }: { apple?: boolean } = {}): ShortcutAction | undefined {
+  const mod = e.metaKey || (e.ctrlKey && !apple);
   if (!mod) return undefined;
   const k = e.key.toLowerCase();
   const code = e.code ?? "";

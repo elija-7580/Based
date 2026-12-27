@@ -1,6 +1,7 @@
 // BSD-217 Teil 2: „Import from Notion“ über die Notion-API – Seiten, Datenbanken mit ihren Ansichten (Filter,
 // Sortierung, Gruppen, Layouts), Spalten und Struktur. Token nur auf diesem Gerät (verschlüsselt, shell/secrets.ts),
 // Anfragen gehen direkt an Notion (Desktop-App), nicht über einen Based-Server.
+import { BasedButton } from "@based/ui/astryx";
 import { copyText } from "../shell/copyText.js";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { hybridDeviationWarnings, NotionWorkspaceImport, parseNotionTargets, type HybridMode } from "@based/core";
@@ -184,6 +185,7 @@ export function NotionImport({ client, onBack, onDone, onBusy, onClose }: Props)
       {hybrid.k === "error" ? (
         <div className="dialog-report" role="alert" data-testid="hybrid-error">
           <p className="dialog-error">Import stopped: {describeNotionError(new Error(hybrid.error ?? ""), { customBase: base !== undefined })}{hybrid.structureReady ? " Nothing is lost — continue when you’re ready." : ""}</p>
+          {hybrid.structureReady ? <BasedButton label="Continue" variant="secondary" onClick={() => hybridImport.dismiss()} /> : null}
           {hybrid.diagnostic ? <CopyReport report={hybrid.diagnostic} /> : null}
         </div>
       ) : null}

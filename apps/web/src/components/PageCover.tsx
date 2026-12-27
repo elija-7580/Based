@@ -57,6 +57,7 @@ export function CoverPicker({ store, pageID, onClose, hasCover }: { store: Works
   const [link, setLink] = useState("");
   const file = useRef<HTMLInputElement>(null);
   const set = (c: PageCoverValue | undefined) => { setPageCover(store, pageID, c); onClose(); };
+  const [upload, setUpload] = useState<"busy" | "failed">();
   useEffect(() => {
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
     window.addEventListener("keydown", esc);
@@ -76,11 +77,18 @@ export function CoverPicker({ store, pageID, onClose, hasCover }: { store: Works
       </div>
       <button type="button" className="menu-item" onClick={() => file.current?.click()}>Upload image…</button>
       <input ref={file} type="file" accept="image/*" hidden data-testid="cover-file" onChange={async (e) => {
-        const f = e.target.files?.[0];
+        const input = e.currentTarget, f = input.files?.[0];
         if (!f) return;
-        const a = await uploadImage(f);
-        if (a) set({ asset: { _0: a } });
+        setUpload("busy");
+        try {
+          const a = await uploadImage(f);
+          setUpload(undefined);
+          if (a) set({ asset: { _0: a } });
+        } catch { setUpload("failed"); }
+        // Sonst meldet der Browser dieselbe Datei beim nächsten Versuch nicht.
+        finally { input.value = ""; }
       }} />
+      {upload ? <p className="menu-foot t-desc" role={upload === "failed" ? "alert" : "status"}>{upload === "failed" ? "Couldn’t save this image. Try again." : "Uploading…"}</p> : null}
       <form className="cover-link" onSubmit={(e) => { e.preventDefault(); if (/^https?:\/\//.test(link.trim())) set({ url: { _0: link.trim() } }); }}>
         <input className="field" aria-label="Image link" placeholder="Paste an image link…" value={link} onChange={(e) => setLink(e.target.value)} />
         <BasedButton type="submit" variant="ghost" label="Apply" />
@@ -105,12 +113,13 @@ export function PageCoverBand({ store, pageID, readOnly, position }: { store: Wo
   useEffect(() => {
     if (!editing) return;
     const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") { e.preventDefault(); setEditing(false); setDraft(undefined); }
+      if (e.key === "Escape") { e.preventDefault(); cancel(); }
       else if (e.key === "Enter") { e.preventDefault(); save(); }
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   });
+  const cancel = () => { setEditing(false); setDraft(undefined); setLiveHeight(undefined); };
   if (!cover) return null;
   const pos = draft ?? position;
   const scale = liveHeight ?? coverHeight(store, pageID);
@@ -120,7 +129,6 @@ export function PageCoverBand({ store, pageID, readOnly, position }: { store: Wo
     if (liveHeight !== undefined) setCoverHeight(store, pageID, liveHeight);
     setEditing(false); setDraft(undefined); setLiveHeight(undefined);
   };
-  const cancel = () => { setEditing(false); setDraft(undefined); setLiveHeight(undefined); };
   return (
     <div className="page-cover" data-testid="page-cover"
       style={{ ["--cover-scale" as string]: String(scale), ...(image ? {} : { background: coverBackground(cover) }) }}

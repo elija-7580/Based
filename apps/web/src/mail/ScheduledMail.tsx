@@ -93,7 +93,7 @@ function DeliveryList({ queue, store, onClose }: { queue: MailDeliveryApi; store
           setEntries(rows => rows.map(row => row.id === entry.id ? { ...row, state: "cancelled" } : row));
         }
       } else {
-        await store.restoreDelivery(entry.id);
+        await store.copyDelivery(entry.id, entry.state === "failed");
         onClose();
       }
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }

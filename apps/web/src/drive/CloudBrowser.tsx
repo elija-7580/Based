@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { driveIndex, driveTrashed, formatBytes } from "@based/core";
 import { BasedButton, BasedChip, BasedConfirm, BasedEmpty, BasedField, BasedLinkRow, BasedPicker, BasedShowMore } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
+import { showMessage } from "../shell/prompts.js";
 import { copyText } from "../shell/copyText.js";
 import type { Route } from "../shell/router.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
@@ -110,14 +111,20 @@ function CloudFolder({ client, state, source, route, onNavigate, google, open, i
   const act = async (f: () => Promise<void>) => {
     if (busy) return;
     setBusy(true); setNote(undefined); setError(undefined);
-    try { await f(); } catch (e) { setError(problem(e)); }
+    try { await f(); } catch (e) {
+      if (here.current) setError(problem(e));
+      else void showMessage(problem(e), { title: driveSources[source] });
+    }
     finally { setBusy(false); }
   };
+  // Eine Kopie kann eine Minute dauern: Wer inzwischen woanders ist, bleibt dort und findet sie in My Drive.
+  const here = useRef(true);
+  useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
   const importCopy = async (entry: CloudEntry) => {
     const file = source === "computer" ? await readComputer(entry, origin.server) : await readCloudFile(client, source, entry, { account: origin.account ?? "" });
     const asset = await client.assetPut(file.name, await file.arrayBuffer(), file.type || undefined);
     const item = await client.drive<{ id: string }>({ op: "addFile", asset: { ...asset } });
-    onNavigate({ name: "drive", file: item.id });
+    if (here.current) onNavigate({ name: "drive", file: item.id });
   };
   const savePage = async (entry: CloudEntry) => {
     if (!entry.url) return;
@@ -125,7 +132,7 @@ function CloudFolder({ client, state, source, route, onNavigate, google, open, i
     const res = await client.chatTool("create_page", { title: entry.name, markdown: "[Open in " + driveSources[source] + "](" + url + ")" });
     const id = /\(id: ([^)]+)\)/.exec(res.text)?.[1];
     if (res.isError || !id) throw new Error("Could not save this link as a page.");
-    onNavigate({ name: "page", id });
+    if (here.current) onNavigate({ name: "page", id });
   };
 
   if (!loading && source === "kdrive" && !account) return <KDriveSetup onDone={() => {

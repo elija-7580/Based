@@ -1,4 +1,5 @@
 // Settings are driven by the section registry. Compact widths show one level at a time.
+import { composing } from "../shell/composing.js";
 import { deviceIcon } from "./settings/device.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { Layout, LayoutContent, LayoutPanel, VStack } from "@astryxdesign/core/Layout";
@@ -104,7 +105,7 @@ function SettingsContent({ page: pageID, value, onChange, client, state, onNavig
   const onSearchKey = (e: KeyboardEvent<HTMLInputElement>) => {
     // A search result can focus an action immediately. Enter must never activate
     // that action as a side effect (for example, issuing a pairing invitation).
-    if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+    if (e.key === "Enter" && !composing(e)) {
       e.preventDefault();
       e.stopPropagation();
       const hit = hits[cur];

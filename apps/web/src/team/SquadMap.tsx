@@ -34,7 +34,7 @@ interface Actions {
   client: StoreClient;
   onNavigate: (r: Route) => void;
   approvals: TasksUiState["approvals"];
-  decide: (run: string, call: string, ok: boolean) => void;
+  decide: (run: string, call: string, tool: string, ok: boolean) => Promise<unknown>;
 }
 
 function Decision({ id, title, tool, args, input, preview, answer }: {
@@ -98,7 +98,7 @@ function Node({ n, lead, now, onNavigate, approvals, decide, runs, client, edit,
         return owner && <Decision key={JSON.stringify([a.runID, a.callID])} id={owner.id}
           title={owner.data.title + " · " + approvalText(a.name, a.input, askedPage(a.input))} tool={a.name} args={a.input}
           input={a.name === "remember" && memoryFacts(a.input).length ? memoryFacts(a.input).join("\n") : JSON.stringify(a.input, null, 2)}
-          answer={async ok => decide(a.runID, a.callID, ok)} />;
+          answer={ok => decide(a.runID, a.callID, a.name, ok)} />;
       })}
       {pendingReviews(runs.filter(r => r.data.agentID === n.id)).map(r =>
         <Decision key={r.revision + r.id} id={r.id} title={r.app + " · " + r.question} tool={r.tool} args={r.input}

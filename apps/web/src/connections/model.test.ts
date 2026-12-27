@@ -115,6 +115,8 @@ describe("Verbindungen: Tastatur", () => {
     expect(primaryAction({ state: "reconnect", actions: [act("reconnect")], Edit })).toEqual({ kind: "action", id: "reconnect" });
     expect(primaryAction({ state: "connected", actions: [act("reconnect")], Edit })).toEqual({ kind: "edit" });
     expect(primaryAction({ state: "connected", actions: [act("reconnect"), act("pause")] })).toEqual({ kind: "action", id: "reconnect" });
+    // C08-5: die Mail lehnt das Passwort ab, da hilft kein neuer Versuch.
+    expect(primaryAction({ state: "reconnect", actions: [act("reconnect")], Edit, fixInEdit: true })).toEqual({ kind: "edit" });
     expect(primaryAction({ state: "paused", actions: [act("resume"), act("remove")] })).toEqual({ kind: "action", id: "resume" });
     expect(primaryAction({ state: "connected", actions: [act("remove")] })).toBeUndefined();
   });

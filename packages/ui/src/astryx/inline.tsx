@@ -141,10 +141,12 @@ export interface BasedInlineNameProps {
   select?: number;
   /** Tastatur am Telefon, z. B. „decimal“ für einen Betrag. */
   inputMode?: "text" | "decimal" | "numeric";
+  /** Leer ist erlaubt (Ziel, Budget): speichert den leeren Wert. */
+  allowEmpty?: boolean;
   testID?: string;
 }
 
-export function BasedInlineName({ label, value, onSave, onClose, placeholder, select, inputMode, testID }: BasedInlineNameProps) {
+export function BasedInlineName({ label, value, onSave, onClose, placeholder, select, inputMode, allowEmpty, testID }: BasedInlineNameProps) {
   const [name, setName] = useState(value);
   const [error, setError] = useState<string>();
   const input = useRef<HTMLInputElement>(null);
@@ -161,7 +163,7 @@ export function BasedInlineName({ label, value, onSave, onClose, placeholder, se
   const save = async (left: boolean) => {
     if (done.current) return;
     const next = name.trim();
-    if (!next || next === value.trim()) return !next && !left ? setError("Enter a name.") : close();
+    if ((!next && !allowEmpty) || next === value.trim()) return !next && !allowEmpty && !left ? setError("Enter a name.") : close();
     done.current = true;
     try { await onSave(next); onClose(); } catch (e) { done.current = false; setError(e instanceof Error ? e.message : String(e)); }
   };

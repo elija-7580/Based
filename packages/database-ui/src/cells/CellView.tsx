@@ -175,7 +175,7 @@ function CellViewInner({ row, prop, wrap, onToggleCheckbox, onButton, blankEmpty
       return <ComputedValue v={v} prop={prop} wrap={wrap} />;
     }
     case "button":
-      return <button type="button" className="dbui-btn small" disabled={locked} onClick={(e) => { e.stopPropagation(); onButton?.(); }}>{prop.name}</button>;
+      return <button type="button" className="dbui-btn small" disabled={locked || !onButton} title={onButton ? undefined : "Buttons don’t run in Based yet"} onClick={(e) => { e.stopPropagation(); onButton?.(); }}>{prop.name}</button>;
     default: {
       const v = engine.value(row, prop, db);
       const t = v.t === "empty" ? "" : cellText(store, v);

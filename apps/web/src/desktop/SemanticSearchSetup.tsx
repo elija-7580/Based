@@ -51,7 +51,7 @@ export function SemanticSearchSetup({ onOpenSync }: { onOpenSync?: (() => void) 
   return (
     <Lines gap={0} testID="semantic-search">
     <Row label="Search by meaning" hint={problem ? `${hint} ${problem}` : hint}>
-      {step === "no-server" && !desktop && onOpenSync ? <BasedButton label="Open Sync & server" variant="ghost" onClick={onOpenSync} /> : null}
+      {step === "no-server" && onOpenSync ? <BasedButton label="Open Sync & server" variant="ghost" onClick={onOpenSync} /> : null}
       {step === "off" ? <BasedButton label="Turn on" busy={busy} onClick={() => act("download")} /> : null}
       {step === "error" ? <BasedButton label="Try again" busy={busy} onClick={() => act("download")} /> : null}
       {step === "downloading" ? <BasedButton label="Cancel" variant="ghost" onClick={() => act("cancel")} /> : null}

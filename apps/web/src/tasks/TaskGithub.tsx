@@ -10,6 +10,7 @@ import { BasedButton, BasedDialog, BasedField, BasedMenu, BasedTextArea, BasedTo
 import { githubTaskOfRow, issueURL, pullLine, pullURL, type AgentSnapshot } from "@based/brain";
 import type { CircleState } from "@based/ui";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useKeptDraft } from "../shell/useKeptDraft.js";
 import { githubApi, reviewGitHubTask, type GithubIssueInfo, type GithubServer } from "../brain/github.js";
 import { Icon } from "../icons.js";
 import { nativeRows, useNativePart } from "../mobile/nativeScreens.js";
@@ -58,6 +59,8 @@ function IssuePanel({ task, readOnly, server, drawnFor }: { task: Task; readOnly
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [note, setNote] = useState<string>();
+  // Nicht abgeschickt ist nicht verworfen: der Kommentar steht beim nächsten Öffnen wieder da.
+  const [comment, setComment] = useKeptDraft("github-comment:" + JSON.stringify([server?.url, task.id, issue.repo, issue.number]));
   const [requestID, setRequestID] = useState(() => crypto.randomUUID());
   useEffect(() => {
     let live = true;
@@ -78,6 +81,10 @@ function IssuePanel({ task, readOnly, server, drawnFor }: { task: Task; readOnly
     catch (e) { setError(message(e)); }
     finally { setBusy(false); }
   };
+  const post = () => {
+    if (open?.kind !== "comment" || !open.text.trim()) return;
+    void act(async (s) => { await githubApi.comment(s, task.id, open.text.trim(), requestID); setComment(""); return "Comment posted on GitHub."; });
+  };
   const startClose = async () => {
     begin({ kind: "close" });
     if (!server) return;
@@ -86,7 +93,7 @@ function IssuePanel({ task, readOnly, server, drawnFor }: { task: Task; readOnly
     catch (e) { if (mine === opening.current) setError(message(e)); }
   };
   const writes: { id: string; label: string; symbol: string; description: string; run: () => void }[] = canWrite && issue.state === "open" ? [
-    { id: "comment", label: "Comment…", symbol: "text.bubble", description: "Post a comment on the issue", run: () => begin({ kind: "comment", text: "" }) },
+    { id: "comment", label: "Comment…", symbol: "text.bubble", description: "Post a comment on the issue", run: () => begin({ kind: "comment", text: comment }) },
     { id: "labels", label: "Set labels…", symbol: "tag", description: "Replace the labels of the issue", run: () => begin({ kind: "labels", text: (issue.labels ?? []).join(", ") }) },
     ...(closing ? [] : [{ id: "close", label: "Close issue…", symbol: "checkmark.circle", description: "Close it on GitHub and complete the task", run: () => void startClose() }]),
   ] : [];
@@ -110,14 +117,14 @@ function IssuePanel({ task, readOnly, server, drawnFor }: { task: Task; readOnly
   const dialogs = (
     <>
       {dialog("comment") ? <BasedDialog open={open?.kind === "comment"} onClose={() => setOpen(undefined)} title="Comment on GitHub" subtitle={where} form busy={busy} testID="github-comment-dialog"
-        onSubmit={() => { if (open?.kind === "comment" && open.text.trim()) void act(async (s) => { await githubApi.comment(s, task.id, open.text.trim(), requestID); return "Comment posted on GitHub."; }); }}
+        onSubmit={post}
         actions={<>
           <BasedButton label="Cancel" variant="ghost" disabled={busy} onClick={() => setOpen(undefined)} />
           <BasedButton label="Post to GitHub" variant="primary" keys="Mod+Enter" busy={busy} disabled={open?.kind !== "comment" || !open.text.trim()}
-            onClick={() => { if (open?.kind === "comment") void act(async (s) => { await githubApi.comment(s, task.id, open.text.trim(), requestID); return "Comment posted on GitHub."; }); }} />
+            onClick={post} />
         </>}>
         <p className="t-desc">Everyone who can see {where} on GitHub can read this. It is posted in your name and cannot be taken back from Based.</p>
-        <BasedTextArea label="Comment" value={open?.kind === "comment" ? open.text : ""} onChange={(text) => setOpen({ kind: "comment", text })} rows={5} autoFocus {...(error ? { error } : {})} />
+        <BasedTextArea label="Comment" value={open?.kind === "comment" ? open.text : ""} onChange={(text) => { setOpen({ kind: "comment", text }); setComment(text); }} rows={5} autoFocus {...(error ? { error } : {})} />
       </BasedDialog> : null}
       {dialog("labels") ? <BasedDialog open={open?.kind === "labels"} onClose={() => setOpen(undefined)} title="Set labels on GitHub" subtitle={where} form busy={busy} testID="github-labels-dialog"
         actions={<>

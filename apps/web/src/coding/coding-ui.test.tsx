@@ -39,7 +39,7 @@ it("ein anderer Server zeigt kein CLI-Gespräch des vorigen und setzt es dort ni
   const state = { agents: [], sessions: [], selected: undefined, events: [], items: [], inbox: [], error: undefined, loading: false };
   const model = (title: string) => {
     const s = { tool: "codex", id: title, title, cwd: "/w", updatedAt: 1 };
-    return { subscribe: () => () => undefined, getState: () => state, start: async () => undefined, create: vi.fn(),
+    return { subscribe: () => () => undefined, getState: () => state, start: async () => undefined, watch: () => () => undefined, create: vi.fn(),
       client: { history: async () => [s], historyTranscript: async () => ({ session: s, events: [] }) } };
   };
   now.models = { "http://a": model("Talk on A"), "http://b": model("Talk on B") };
@@ -109,7 +109,7 @@ it("Freigabe: die erste Antwort sperrt die Frage, das Argument steht immer da", 
   const ask = { id: "q", agent: "Fake", title: "Run rm safely", argument: "rm", options: [
     { optionId: "y", name: "Allow", kind: "allow_once" }, { optionId: "n", name: "Reject", kind: "reject_once" }] };
   const state = { agents: [], sessions: [], selected: undefined, events: [], items: [], inbox: [ask], error: undefined, loading: false };
-  now.models = { "http://a": { subscribe: () => () => undefined, getState: () => state, start: async () => undefined, answer } };
+  now.models = { "http://a": { subscribe: () => () => undefined, getState: () => state, start: async () => undefined, watch: () => () => undefined, answer } };
   now.connection = { url: "http://a", token: "t" };
   await act(async () => root.render(<CodingScreen />));
   expect(host.querySelector("[data-testid=coding-permission] .coding-mono")?.textContent).toBe("rm");
@@ -131,6 +131,29 @@ it("Freigabe: widerspricht der Name der Art, nennt der Knopf die Art", () => {
     ["reject_once", "Reject"], ["reject_once", "No, and tell Claude what to do differently"], ["reject_always", "Never allow"]] as const) expect(optionLabel({ kind, name })).toBe(name);
 });
 
+it("C02-6: zweimal ⌘↩ sendet einmal, und was beim Senden dazukommt, bleibt stehen", async () => {
+  sessionStorage.clear();
+  let done!: (ok: boolean) => void;
+  const send = vi.fn(() => new Promise<boolean>((r) => { done = r; }));
+  const model = { send, searchFiles: async () => [] } as unknown as CodingModel;
+  await act(async () => root.render(<Composer model={model} session={{ id: "s", state: "idle" } as unknown as CodingSessionView} />));
+  const area = () => host.querySelector("textarea")!;
+  const type = (value: string) => act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(area(), value);
+    area().dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  const press = () => area().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", metaKey: true, bubbles: true, cancelable: true }));
+  await type("First");
+  await act(async () => { press(); press(); });
+  expect(send).toHaveBeenCalledTimes(1);
+  await type("First and more");
+  await act(async () => done(true));
+  expect(area().value).toBe("First and more");
+  await act(async () => press());
+  await act(async () => done(true));
+  expect(area().value).toBe("");
+});
+
 it("refreshes the session list once after the server resumes a scheduled session", async () => {
   vi.useFakeTimers();
   const state = { agents: [], sessions: [], selected: undefined, events: [], items: [], inbox: [], loading: false };
@@ -139,7 +162,7 @@ it("refreshes the session list once after the server resumes a scheduled session
   const fetch = async (url: string) => Response.json(url.endsWith("/resets")
     ? queued ? [{ id: "original", at: Date.now() + 5000, agentId: "codex" }] : [] : { accounts: [] });
   now.connection = { url: "http://a", token: "t" };
-  now.models = { "http://a": { subscribe: () => () => undefined, getState: () => state, start: async () => {},
+  now.models = { "http://a": { subscribe: () => () => undefined, getState: () => state, watch: () => () => undefined,
     refreshSessions, client: { opts: { ...now.connection, fetch } } } };
   await act(async () => root.render(<CodingScreen />));
   expect(host.textContent).toContain("Waiting for a reset");

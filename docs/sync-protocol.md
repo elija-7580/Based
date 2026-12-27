@@ -178,7 +178,8 @@ server versions it knows. The reply then may carry `unseen`:
 - **Real-time text:** while the device that stamped the block is connected to the open real-time document containing it,
   a push with a different text is held even if the stamp is known, or the block has no entry. Accepted, that text would
   be replaced from the document at once and the device would take it for delivered. Such an entry in `unseen` carries
-  `"live": true`. It needs a `seen` in the body (possibly empty) and does not apply to guests of a shared page.
+  `"live": true`. It needs a `seen` in the body (possibly empty) and for guests of a shared page it
+  speaks only about their own device: whether someone else has the page open stays with them.
 - **Client:** it merges the returned version into its own (see "Two devices edited the same block") and pushes the block
   again with a new stamp, also when there was nothing to merge. After five returns in a row it sends the block without
   `seen`, so the later stamp decides and nothing gets stuck. Returns with `live` don't count: they end by themselves.

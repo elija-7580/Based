@@ -6,7 +6,7 @@
 // Menü darunter, Eingabe übernimmt, Rücktaste im leeren Feld nimmt den letzten Eintrag weg.
 import { Tokenizer } from "@astryxdesign/core/Tokenizer";
 import { TypeaheadItem } from "@astryxdesign/core/Typeahead";
-import { useMemo, useRef, type ClipboardEvent, type FocusEvent, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, type ClipboardEvent, type FocusEvent, type KeyboardEvent } from "react";
 import { fieldStatus } from "./variants.js";
 
 export interface BasedTokenItem {
@@ -26,13 +26,15 @@ export interface BasedTokenFieldProps {
   onQuery?: (query: string) => void;
   /** Macht aus getipptem oder eingefügtem Text Einträge (bei Komma, Semikolon, Einfügen und Verlassen). Leer: nichts Gültiges. */
   parse?: (text: string) => BasedTokenItem[];
+  /** Getippter Text, der beim ersten Anzeigen schon im Feld steht. */
+  defaultQuery?: string;
   placeholder?: string;
   error?: string | undefined;
   disabled?: boolean;
   autoFocus?: boolean;
 }
 
-export function BasedTokenField({ label, value, onChange, search, onQuery, parse, placeholder, error, disabled = false, autoFocus = false }: BasedTokenFieldProps) {
+export function BasedTokenField({ label, value, onChange, search, onQuery, parse, defaultQuery, placeholder, error, disabled = false, autoFocus = false }: BasedTokenFieldProps) {
   const input = useRef<HTMLInputElement>(null);
   const live = useRef({ search, value, query: "" });
   live.current.search = search;
@@ -40,6 +42,13 @@ export function BasedTokenField({ label, value, onChange, search, onQuery, parse
   const source = useMemo(() => ({ search: (q: string) => live.current.search(q), bootstrap: () => [] as BasedTokenItem[] }), []);
   const status = fieldStatus(error);
   const setQuery = (q: string) => { live.current.query = q; onQuery?.(q); };
+  const write = (text: string) => {
+    if (!input.current) return;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input.current, text);
+    input.current.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  // Nur beim ersten Anzeigen: danach gehört der Text dem, der tippt.
+  useEffect(() => { if (defaultQuery) write(defaultQuery); }, []);
   /** Getipptes übernehmen, wenn es etwas Gültiges ist. */
   const commit = (text: string): boolean => {
     const items = parse?.(text) ?? [];
@@ -47,10 +56,7 @@ export function BasedTokenField({ label, value, onChange, search, onQuery, parse
     const have = new Set(live.current.value.map((t) => t.id.toLowerCase()));
     onChange([...live.current.value, ...items.filter((t) => !have.has(t.id.toLowerCase()))]);
     // Das Feld hält den getippten Text selbst: leeren wie eine Eingabe, damit es und `onQuery` denselben Stand haben.
-    if (input.current) {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input.current, "");
-      input.current.dispatchEvent(new Event("input", { bubbles: true }));
-    }
+    write("");
     setQuery("");
     return true;
   };

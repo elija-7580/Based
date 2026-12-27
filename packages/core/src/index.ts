@@ -18,6 +18,7 @@ export type { DatabaseCore, MigrationReport, PropertyDiff, SchemaIssue } from ".
 export { StampClock, ZERO_STAMP, compareStamps, parseStamp, stampToString, type Stamp } from "./hlc.js";
 export { FIRST_KEY, isValidKey, keyBetween, keysBetween } from "./sortkeys.js";
 export { plainText } from "./richtext.js";
+export { personOf, presenceName } from "./person.js";
 export { MemoryPersistence, StoreReadOnlyError, Tx, WorkspaceStore, keyOf, parseKey, recordKey, WORKSPACE_ID, SKELETON_TYPES, isSkeletonBlock } from "./store/store.js";
 export type { LazyPersistence } from "./store/store.js";
 export { heldMeetings, liveScan, meetingBlocks, prepareScans, rowCount, type LiveScan } from "./store/live.js";
@@ -122,7 +123,7 @@ export {
   dashboardInsert, dashboardMove, dashboardRemove, dashboardSetWidth, dashboardWidgetIDs, defaultViewName, deleteOption, deleteProperty,
   deleteRows, deleteView, duplicateProperty, duplicateRow, duplicateView, evenWidths, filledCellCount, filterRemovingOption,
   filterRemovingProperty, forgetOption, forgetProperty, formulaPropertyReferences, linkMirrors, makeRelationTwoWay, makeWidgetView,
-  movePropertyInView, placeProperty, moveDashboardWidget, moveRow, moveRowToCell, moveRowToGroup, setSwimlanes, moveView, propertyNamed, propertyOf, pv, removeDashboardWidget,
+  movePropertyInView, placeProperty, moveDashboardWidget, moveRow, moveRowToCell, moveRowToGroup, groupSettable, setSwimlanes, moveView, propertyNamed, propertyOf, pv, removeDashboardWidget,
   renameProperty, renameView, renamingFormulaReferences, renamingRelatedReferences, setAllPropertiesVisible, setCalculation,
   setColumnWidth, setColumnWidths, setDashboardRowHeight, setDashboardWidgetWidth, setDatabaseLocked, setDatabaseTitle, setFilter, setGroupBy,
   setGroupHidden, setPropertyVisible, setRelationLimitOne, setRelationTarget, setRollup, setRowTitle, setSorts, setValue, setValues, setViewType,

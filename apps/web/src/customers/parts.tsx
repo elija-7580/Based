@@ -85,6 +85,10 @@ export function matchesOf<T extends CompanyItem | PersonItem>(items: readonly T[
   return exact ? [exact] : items.filter((r) => !r.archived && r.name.toLowerCase() === low);
 }
 
+/** Zeilen der eigenen Personen-Datenbank stehen nicht in Customers: Pipelines und Beziehungen kennen sie nicht (C08-7). */
+const fromElsewhere = (r: CompanyItem | PersonItem | undefined) =>
+  r && "source" in r && r.source ? `${personLabel(r as PersonItem)} comes from your own database “${r.source}”. Add them to Customers first.` : undefined;
+
 /** Auswahl bei mehreren Treffern; ohne Wahl wird nichts gespeichert. */
 function SameName({ matches, value, onChange, noun }: { matches: readonly (CompanyItem | PersonItem)[]; value: string; onChange: (id: string) => void; noun: string }) {
   return <BasedPicker label={`Which ${noun}`} testID="customers-same-name" value={value} onChange={onChange}
@@ -241,6 +245,8 @@ function AddEntryDialogContent({ client, onClose, onDone, pipeline, data }: Dial
     : `No ${noun} with this ${company ? "name or domain" : "name or address"} yet. It will be created and added to ${pipeline.name}.`;
   const save = async () => {
     if (!q || busy || unclear) return;
+    const foreign = fromElsewhere(match);
+    if (foreign) return setError(foreign);
     setBusy(true);
     setError(undefined);
     try {
@@ -300,6 +306,8 @@ function AddRelationDialogContent({ client, onClose, onDone, person, people }: D
   const plan = !q || self || unclear ? "" : `${person.name}: ${label.toLowerCase()} ${match ? chosenLabel(match, matches) : q}.${match ? "" : " This person isn't in Customers yet and will be added."}`;
   const save = async () => {
     if (!q || busy || self || unclear) return;
+    const foreign = fromElsewhere(match) ?? fromElsewhere(people.find((p) => p.id === person.id));
+    if (foreign) return setError(foreign);
     setBusy(true);
     setError(undefined);
     try {

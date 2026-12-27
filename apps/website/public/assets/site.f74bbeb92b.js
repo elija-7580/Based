@@ -687,6 +687,8 @@ function findTime(text        , datedAt = -1)                                   
     if (start && end && marked) {
       let stop = end.minute;
       if (stop <= start.minute && stop + 720 <= 1440 && !end.meridiem) stop += 720;
+      // „22:00-02:00“ endet am nächsten Tag, gerechnet ab der Zahl, die dasteht (ein geratener Nachmittag zählt nicht).
+      if (stop < start.minute) stop = end.minute - (end.meridiem ? 0 : 720) + 1440;
       if (stop > start.minute) return { index: range.index, length: range[0].length, start: start.minute, end: stop };
     }
   }
@@ -820,7 +822,10 @@ function parseQuickEntry(input        , nowMs        , fallbackDay         )    
   const title = restore(rest.replace(/\s+/g, " ").replace(/(?:\s|^)(?:on|at|am|um|from|von|ab|,|-|–)$/iu, "").replace(/^[,;\s]+|[,;\s]+$/g, ""));
   if (location) location = restore(location);
 
-  const base = date?.day ?? repeatDay ?? fallbackDay ?? today;
+  let base = date?.day ?? repeatDay ?? fallbackDay ?? today;
+  // „every weekday“ am Samstag beginnt am Montag; nur ein genanntes Datum erweitert die Regel (unten).
+  const days = recurrence?.weekdays;
+  if (days?.length && !date) base = addDays(base, Math.min(...days.map((w) => (w - parts(base).w + 7) % 7)));
   if (!title) {
     return date && !time && !recurrence && !location && !url ? { ...empty, kind: "jump", startMs: base, endMs: addDays(base, 1) } : empty;
   }
