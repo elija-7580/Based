@@ -55,11 +55,20 @@ const kDriveBody = z.object({ driveID: z.string().trim().regex(/^\d{1,25}$/), em
 const kDriveUse = z.object({ chat: z.boolean().optional(), agents: z.boolean().optional() });
 const relayBody = z.object({ message: z.unknown(), session: short.optional(), version: short.optional() });
 
-/** Die Antwort der Gegenseite an die App weitergeben. */
-async function pass(reply: Response, limit: number, res: ServerResponse, signal: AbortSignal): Promise<undefined> {
+/** Die Antwort der Gegenseite an die App weitergeben. `keep`: gesammelt statt Stück für Stück, damit once.ts sie behalten kann. */
+async function pass(reply: Response, limit: number, res: ServerResponse, signal: AbortSignal, keep = false): Promise<RouteResult> {
   // Status und Kopfzeilen der Gegenseite stehen in einer ersten Zeile, der Rest ist ihr Körper: so bleiben ihre
   // Fehler von denen dieses Servers unterscheidbar, und ein Browser braucht keine weiteren CORS-Freigaben.
   const head = { status: reply.status, retryAfter: reply.headers.get("retry-after") ?? undefined, type: reply.headers.get("content-type") ?? undefined, session: reply.headers.get("mcp-session-id") ?? undefined };
+  if (keep) {
+    const parts: Uint8Array[] = [Buffer.from(JSON.stringify(head) + "\n")];
+    let bytes = 0;
+    if (reply.body) for await (const chunk of reply.body as unknown as AsyncIterable<Uint8Array>) {
+      if ((bytes += chunk.byteLength) > limit) throw new Error("The answer is too large.");
+      parts.push(chunk);
+    }
+    return { status: 200, body: Buffer.concat(parts), headers: { "Content-Type": "application/octet-stream", "Cache-Control": "no-store" } };
+  }
   res.writeHead(200, { "Content-Type": "application/octet-stream", "Cache-Control": "no-store" });
   res.write(JSON.stringify(head) + "\n");
   let size = 0;
@@ -120,7 +129,7 @@ export function registerSharedAccounts(router: Router, shared: SharedAccounts, s
     const {key}=parse(z.object({key:z.string().uuid().optional()}),body);
     return json(shared.notionProposals(params.id!,key));
   })(),{bodyLimit:1024});
-  router.add("POST", "/connections/v1/mcp/:id/relay", ({ params, body, signal, res, caller }) => guarded(async () => {
+  router.add("POST", "/connections/v1/mcp/:id/relay", ({ params, body, signal, res, caller, once }) => guarded(async () => {
     const row = shared.connections().find((c) => c.id === params.id);
     if (!row) return error("This connection is not on the server.", 404);
     if (notion(row.url) && !owner(caller)) return denied();
@@ -135,10 +144,10 @@ export function registerSharedAccounts(router: Router, shared: SharedAccounts, s
       if (e instanceof SharedAccountError || signal.aborted) throw e;
       return error("The server of this connection could not be reached. Try again.", 502);
     }
-    return pass(reply, RELAY_BYTES, res, signal);
-  })(), { bodyLimit: RELAY_BYTES });
+    return pass(reply, RELAY_BYTES, res, signal, once);
+  })(), { bodyLimit: RELAY_BYTES, once: { unsure: "It may already have happened. Check there before you try again." } });
 
-  const driveFile: Parameters<Router["add"]>[2] = ({ params, url, req, body, signal, res }) => guarded(async () => {
+  const driveFile: Parameters<Router["add"]>[2] = ({ params, url, req, body, signal, res, once }) => guarded(async () => {
     const upload = req.method === "POST" ? { body, type: String(req.headers["content-type"] ?? "") } : undefined;
     if (upload && !/^multipart\/related; boundary=[A-Za-z0-9_-]{1,100}$/.test(upload.type)) return error("Check the file.", 400);
     let reply: Response;
@@ -147,10 +156,10 @@ export function registerSharedAccounts(router: Router, shared: SharedAccounts, s
       if (e instanceof SharedAccountError || signal.aborted) throw e;
       return error("Google Drive could not be reached. Try again.", 502);
     }
-    return pass(reply, FILE_BYTES, res, signal);
+    return pass(reply, FILE_BYTES, res, signal, once);
   })();
   router.add("GET", "/connections/v1/mcp/:id/files", driveFile);
-  router.add("POST", "/connections/v1/mcp/:id/files", driveFile, { bodyLimit: FILE_BYTES });
+  router.add("POST", "/connections/v1/mcp/:id/files", driveFile, { bodyLimit: FILE_BYTES, once: { unsure: "The file may already be in Google Drive. Check there before you try again." } });
 
   router.add("PUT", "/connections/v1/models/:kind", ({ caller, params, body }) => guarded(() => {
     if (!manage(caller)) return denied();

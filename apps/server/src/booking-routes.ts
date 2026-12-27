@@ -25,6 +25,7 @@ export interface BookingSources {
   } | undefined;
 }
 const day = 86400000;
+const LINK_UNSURE = "The link may already exist. Check your scheduling links before you create another.";
 const root = "/calendar/v1/booking-links";
 const page = "/share/v1/booking";
 const digest = (value: string) => createHash("sha256").update(value).digest("hex");
@@ -168,7 +169,7 @@ export function registerBookingRoutes(router: Router, { db, store, providers, sh
   // `tools`: dieser Server führt die Werkzeuge für den Chat der App aus (POST …/tool); ältere nennen das Feld nicht.
   router.add("GET", root, () => reply({ ...list(), tools: true }));
   router.add("DELETE", root + "/:id", ({ params }) => { remove(params.id!); return reply({ ok: true }); });
-  router.add("POST", root, ({ body }) => create(parse(body)), { bodyLimit: 32768 });
+  router.add("POST", root, async ({ body }) => { const made = await create(parse(body)); return { ...made, undone: made.status !== 201 }; }, { bodyLimit: 32768, once: { unsure: LINK_UNSURE } });
 
   router.add("GET", page, () => bookingPage(), { access: "public" });
   const publicPost = { access: "public" as const, bodyLimit: 2048 };
@@ -249,8 +250,8 @@ export function registerBookingRoutes(router: Router, { db, store, providers, sh
     const barred = companyVerdict(companyCall(name, input ?? {}), tools.isWrite(name));
     if (barred?.effect === "deny") return reply({ text: `Not allowed on this server (${barred.reason}).`, isError: true });
     const result = await tools.call(name, (input ?? {}) as JSONValue);
-    return reply({ text: result.text, isError: result.isError });
-  }, { bodyLimit: 8192 });
+    return { ...reply({ text: result.text, isError: result.isError }), undone: result.isError };
+  }, { bodyLimit: 8192, once: { unsure: LINK_UNSURE } });
   return api;
 }
 

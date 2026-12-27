@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import { BasedButton, BasedField, BasedPicker } from "@based/ui/astryx";
+import { withOperation } from "@based/brain/mail";
 import { useEffect, useRef, useState } from "react";
 import { copyText } from "../shell/copyText.js";
 import { googleSetupPrompt, secretSetupPrompt } from "./setupPrompt.js";
@@ -24,7 +25,7 @@ const source = "/contacts/v1/sources/";
 const sync = "/contacts/v1/sync";
 
 async function request<T>(server: Server, path: string, method = "GET", payload?: object): Promise<T> {
-  const response = await fetch(server.url.replace(/\/+$/, "") + path, { method,
+  const response = await fetch(server.url.replace(/\/+$/, "") + (method === "POST" ? withOperation(path) : path), { method,
     headers: { Authorization: "Bearer " + server.token, ...(payload ? { "Content-Type": "application/json" } : {}) },
     ...(payload ? { body: JSON.stringify(payload) } : {}), redirect: "error", cache: "no-store" });
   if (!response.ok) {

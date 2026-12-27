@@ -13,6 +13,7 @@ import { ASSET_CHUNK_LIMIT, ASSET_HASH, AssetError, AssetStore, assetHashesIn, p
 import { Collab, YStateStore } from "./collab.js";
 import { createLogger, type Logger } from "./log.js";
 import { RunOwners } from "./run-owners.js";
+import { OnceRequests } from "./once.js";
 import { EffectLedger } from "./effect-ledger.js";
 import { createMcpServer, mcpInventory, mcpRuleRefusal, mcpToolHandlers, mcpToolList, type McpServerOptions } from "./mcp.js";
 import { answerDirect, directRequest } from "./mcp-direct.js";
@@ -318,7 +319,7 @@ export function createApp(opts: AppOptions): App {
     const who = audit.actor(), result = await run();
     audit.noteRoute(at, result?.status, who);
     return result;
-  }), mainToken: (req) => account.tokenRemote() || isLoopbackRequest(req), token: opts.token, allowedOrigin: opts.allowedOrigin, log, sharedPrincipal: (t) => share.principal(t), ownerDevice: (t) => devices.check(t)?.id, selfMcp: (t, req) => opts.selfAccess?.accepts(t, req) === true, mcpClient: (t) => devices.check(t, "mcp")?.id ?? grants.device(t),
+  }), once: new OnceRequests(ledger, log, opts.nowMillis), mainToken: (req) => account.tokenRemote() || isLoopbackRequest(req), token: opts.token, allowedOrigin: opts.allowedOrigin, log, sharedPrincipal: (t) => share.principal(t), ownerDevice: (t) => devices.check(t)?.id, selfMcp: (t, req) => opts.selfAccess?.accepts(t, req) === true, mcpClient: (t) => devices.check(t, "mcp")?.id ?? grants.device(t),
     challenge: (req, route, hadToken) => (route.path === "/mcp" ? mcpChallenge(requestOrigin(req, opts.publicURL), hadToken) : undefined) });
   const collabPath = opts.collabDb ?? (typeof opts.db === "string" && opts.db !== ":memory:" ? opts.db.replace(/(\.sqlite)?$/, ".collab.sqlite") : ":memory:");
   const collabDb = typeof collabPath === "string" ? openNodeDatabase(collabPath) : collabPath;

@@ -4,6 +4,7 @@
 import { copyText } from "../shell/copyText.js";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { BasedButton, BasedCheck, BasedConfirm, BasedInlineForm, BasedField, BasedPicker } from "@based/ui/astryx";
+import { markUnanswered, noReply, OpenOperations, unanswered, withOperation } from "@based/brain/calendar";
 import { syncConfig } from "../shell/storage.js";
 import { joinTarget } from "../shell/join.js";
 import { isGuest } from "../shell/guest.js";
@@ -50,14 +51,21 @@ async function owner<T>(server: SyncConfig, path = "", init: RequestInit = {}): 
   const response = await fetch(config.url + "/calendar/v1/booking-links" + path, {
     ...init, signal: AbortSignal.timeout(30000), redirect: "error", cache: "no-store", referrerPolicy: "no-referrer", credentials: "omit",
     headers: { Authorization: "Bearer " + config.token, ...(init.body ? { "Content-Type": "application/json" } : {}) },
-  }).catch(() => { throw new Error("Server unavailable. Check the connection or copy times as text."); });
+  }).catch(() => { throw markUnanswered(new Error("Server unavailable. Check the connection or copy times as text.")); });
   if (response.status === 401 || response.status === 403) throw new Error("Connect with a workspace owner or paired device to manage links.");
   if (response.status === 404) throw new Error("Update your Based server to enable booking links.");
+  if (!response.ok) {
+    const told = await response.json().catch(() => ({})) as { error?: unknown; uncertain?: unknown };
+    if (noReply(response.status, told)) throw markUnanswered(new Error("Server unavailable. Check the connection or copy times as text."));
+    if (told.uncertain === true && typeof told.error === "string") throw new Error(told.error);
+  }
   if (!response.ok) throw new Error(response.status === 409 ? "Those times are no longer free. Refresh your calendar." :
     response.status === 400 ? "Check your title and dates. Keep the selection within the next 180 days." :
       "Could not verify all connected calendars. Check the server and try again.");
   return response.json() as Promise<T>;
 }
+
+const operations = new OpenOperations();
 
 export function BookingDialog({ events, fromMs, incomplete, onClose }: Options) {
   const saved = useSyncExternalStore(syncConfig.subscribe, syncConfig.get);
@@ -126,10 +134,11 @@ function BookingForm({ server, events, fromMs, incomplete, onClose }: Options & 
     if (!server || busy || !configured || !selected.length || incomplete) return;
     setBusy(true); setError(""); setNote(""); setManual("");
     try {
-      const link = await owner<Created>(server, "", { method: "POST", body: JSON.stringify({ title, singleUse, slots: selected, zone }) });
+      const body = JSON.stringify({ title, singleUse, slots: selected, zone });
+      const link = await operations.run([server.url, body], (op) => owner<Created>(server, withOperation("", op), { method: "POST", body }));
       setCreated(link);
       setLinks((current) => [link, ...current]);
-    } catch (e) { setError(e instanceof Error ? e.message : "Could not create link."); }
+    } catch (e) { setError(unanswered(e) ? "Server did not answer. The link may already exist. Create it again to get the same one." : e instanceof Error ? e.message : "Could not create link."); }
     finally { setBusy(false); }
   };
   const remove = async (id: string) => {

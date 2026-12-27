@@ -298,7 +298,7 @@ test("Der Chat legt einen Buchungslink an, erst nach Freigabe und in der Zeitzon
   await expect(card).toHaveAttribute("data-status", "waiting");
   await expect(card).toContainText("Create scheduling link");
   expect(await links()).toHaveLength(0);
-  const answered = page.waitForResponse((r) => r.url().endsWith("/calendar/v1/booking-links/tool"));
+  const answered = page.waitForResponse((r) => r.url().includes("/calendar/v1/booking-links/tool"));
   await card.getByRole("button", { name: /^Allow/ }).first().click();
   const made = (await (await answered).json()) as { text: string; isError: boolean };
   expect(made.isError, made.text).toBe(false);

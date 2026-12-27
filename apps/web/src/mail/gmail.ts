@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
-import type { MailAccount } from "@based/brain/mail";
+import { withOperation, type MailAccount } from "@based/brain/mail";
 import { serverAccess } from "./store.js";
 
 export function supportsGmailLabels(a: MailAccount): boolean {
@@ -14,7 +14,8 @@ export type GoogleMailServer = NonNullable<Awaited<ReturnType<typeof serverAcces
 export async function gmailRequest<T>(server: GoogleMailServer, action: "config" | "start" | "finish" | "labels" | "workspace", body: object, signal?: AbortSignal): Promise<T> {
   const active = await serverAccess();
   if (active?.url !== server.url || active.token !== server.token) throw new Error("Your Based server changed. Start again.");
-  const res = await fetch(server.url.replace(/\/+$/, "") + "/mail/v1/gmail/" + action, {
+  const path = "/mail/v1/gmail/" + action, writes = action === "finish" || (action === "workspace" && (body as { message?: { method?: string } }).message?.method === "tools/call");
+  const res = await fetch(server.url.replace(/\/+$/, "") + (writes ? withOperation(path) : path), {
     method: "POST", redirect: "error", cache: "no-store", credentials: "omit",
     headers: { Authorization: "Bearer " + server.token, "Content-Type": "application/json" },
     body: JSON.stringify(body),

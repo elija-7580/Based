@@ -3,6 +3,7 @@
 //
 // Wie oft die App den Server nach Terminen fragt: dieselbe Woche nicht zugleich zweimal, nach dem Speichern immer neu,
 // und nach einem langsamen Konto von selbst noch einmal.
+import { CALENDAR_UNSURE } from "@based/brain/calendar";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 vi.mock("../mail/store.js", () => ({
@@ -85,7 +86,7 @@ it("eine unklare Antwort gilt nicht als gespeichert", async () => {
   const real = globalThis.fetch;
   for (const body of ["<html>proxy</html>", "{}", '{"text":"ok"}', "null"]) {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
-      String(input).endsWith("/tool") ? new Response(body, { status: 200 }) : real(input as string, init)));
+      String(input).includes("/tool?") ? new Response(body, { status: 200 }) : real(input as string, init)));
     await expect(store.run("calendar_create_event", {}), body).rejects.toThrow(/did not confirm/);
   }
 });
@@ -106,4 +107,32 @@ it("Lesen hat eine Frist, Schreiben nicht (nach einem Abbruch wüsste niemand, o
   const calls = vi.mocked(fetch).mock.calls.map(([url, init]) => [new URL(String(url)).pathname, init?.signal instanceof AbortSignal] as const);
   expect(calls.filter(([p]) => p.endsWith("/events")).every(([, timed]) => timed)).toBe(true);
   expect(calls.find(([p]) => p.endsWith("/tool"))?.[1]).toBe(false);
+});
+
+it("kam keine Antwort, ist dasselbe noch einmal dieselbe Handlung, und die Meldung sagt, dass es offen ist", async () => {
+  const store = caldavStore();
+  await store.load(true);
+  const real = globalThis.fetch, ops: (string | null)[] = [];
+  let reply = (): Response => { throw new TypeError("Failed to fetch"); };
+  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input));
+    if (!url.pathname.endsWith("/tool")) return real(input as string, init);
+    ops.push(url.searchParams.get("op"));
+    return reply();
+  }));
+  const create = () => store.run("calendar_create_event", { title: "Lunch" });
+  asked = [];
+  await expect(create()).rejects.toThrow("Your Based server did not answer. " + CALENDAR_UNSURE);
+  // Der Kalender zeigt danach, was wirklich dort steht.
+  await vi.waitFor(() => expect(asked).toContain(EVENTS + " partial"));
+  reply = () => new Response("<html>502</html>", { status: 502 });
+  await expect(create()).rejects.toThrow(CALENDAR_UNSURE);
+  reply = () => Response.json({ text: "Calendar failed: No answer. " + CALENDAR_UNSURE, isError: true });
+  await expect(create()).rejects.toThrow("No answer. " + CALENDAR_UNSURE);
+  reply = () => Response.json({ text: "ok", isError: false });
+  await create();
+  await create();
+  expect(ops[0]).toMatch(/^[\w-]{36}$/);
+  expect(ops.slice(0, 4)).toEqual([ops[0], ops[0], ops[0], ops[0]]);
+  expect(ops[4]).not.toBe(ops[0]);
 });

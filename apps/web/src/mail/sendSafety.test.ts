@@ -28,7 +28,7 @@ const pdf = (id: string): MailAttachment => ({ id, filename: `${id}.pdf`, conten
 const entry = (patch: Partial<DeliveryEntry> = {}): DeliveryEntry => ({ id: "d1", accountId: "work", zone: "UTC", at: Date.now() + 10_000, recipients: 1, first: "anna@x.example", subject: "Hi", files: 0, state: "queued", ...patch });
 
 type Answer = (body: unknown) => unknown;
-interface FakeServer { accounts: MailAccount[]; messages: MailMessage[]; calls: { at: string; body: unknown }[]; answers: Record<string, Answer> }
+interface FakeServer { accounts: MailAccount[]; messages: MailMessage[]; calls: { at: string; body: unknown }[]; ops: (string | null)[]; answers: Record<string, Answer> }
 class Refused { constructor(readonly status: number, readonly error: string) {} }
 let servers: Record<string, FakeServer>;
 let rows: Map<string, KeptDraft>;
@@ -40,7 +40,7 @@ beforeEach(() => {
   vi.stubGlobal("localStorage", { getItem: (k: string) => kv.get(k) ?? null, setItem: (k: string, v: string) => { kv.set(k, v); }, removeItem: (k: string) => { kv.delete(k); } });
   local.status = "unavailable";
   local.listeners.clear();
-  servers = Object.fromEntries([A, B, local.url].map((url) => [url, { accounts: [box("work"), box("home")], messages: [msg("alice", "alice", 1000), msg("bob", "bob", 2000)], calls: [], answers: {} }]));
+  servers = Object.fromEntries([A, B, local.url].map((url) => [url, { accounts: [box("work"), box("home")], messages: [msg("alice", "alice", 1000), msg("bob", "bob", 2000)], calls: [], ops: [], answers: {} }]));
   rows = new Map();
   const at = (scope: string, key: string) => JSON.stringify([scope, key]);
   drafts = {
@@ -50,7 +50,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", async (url: string, init: RequestInit = {}) => {
     const u = new URL(url), s = servers[u.origin]!, path = u.pathname.replace("/mail/v1/", ""), at = `${init.method ?? "GET"} ${path}`;
     const body = typeof init.body === "string" ? JSON.parse(init.body) as unknown : undefined;
-    if (init.method && init.method !== "GET") s.calls.push({ at, body });
+    if (init.method && init.method !== "GET") { s.calls.push({ at, body }); if (at === "POST send") s.ops.push(u.searchParams.get("op")); }
     const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status, headers: { "Content-Type": "application/json" } });
     if (path.includes("/attachments/")) return new Response("x");
     const last = s.messages.at(-1)!;
@@ -67,10 +67,10 @@ afterEach(() => { store?.dispose(); syncConfig.set(undefined); vi.unstubAllGloba
 const settled = () => new Promise((r) => setTimeout(r, 20));
 const connect = async (url: string) => { await syncConfig.save({ url, token: "t" }); };
 const move = async (url: string) => { await connect(url); await store.init(); await settled(); };
-async function start(url: string | null = A) {
+async function start(url: string | null = A, sleep?: () => Promise<void>) {
   syncConfig._use(new SecretStore(memoryKV()));
   if (url) await connect(url);
-  store = new MailStore({ drafts });
+  store = new MailStore({ drafts, ...(sleep ? { sleep } : {}) });
   await store.init();
   await settled();
 }
@@ -615,4 +615,63 @@ it("when the local server stops, Mail offers to start it, and what was typed is 
   await move(A);
   await turn("off");
   expect(store.getState().availability).toBe("ready");
+});
+
+const lost = () => { throw new TypeError("Failed to fetch"); };
+const send = (key = NEW_DRAFT) => store.send(key, inputOf(draft(key)));
+
+it("sending again after a lost answer is the same operation, also after a restart; a changed or a new message is not", async () => {
+  await start();
+  servers[A]!.answers["POST send"] = lost;
+  write();
+  expect(await send()).toBe(false);
+  expect(store.getState().sendError).toMatch(/may already have been sent. Check Sent/i);
+  expect(await send()).toBe(false);
+  store.dispose();
+  await start();
+  store.compose("new");
+  expect(await send()).toBe(false);
+  store.updateDraft(NEW_DRAFT, { text: "Hello again" });
+  expect(await send()).toBe(false);
+  servers[A]!.answers["POST send"] = () => ({});
+  expect(await send()).toBe(true);
+  write({ text: "Hello again" });
+  expect(await send()).toBe(true);
+  const [first, second, third, changed, done, next] = servers[A]!.ops;
+  expect(first).toMatch(/^[\w-]{36}$/);
+  expect([second, third, done]).toEqual([first, first, changed]);
+  expect(new Set([first, changed, next]).size).toBe(3);
+});
+
+it("an answered refusal ends the operation", async () => {
+  await start();
+  servers[A]!.answers["POST send"] = () => new Refused(409, "Based could not confirm this. Check Sent.");
+  write();
+  expect(await send()).toBe(false);
+  expect(await send()).toBe(false);
+  expect(new Set(servers[A]!.ops).size).toBe(2);
+});
+
+it("the same text never goes out on both ways: a planned message is taken back before it is sent now", async () => {
+  await start();
+  servers[A]!.answers["POST delivery"] = lost;
+  write();
+  expect(await plan()).toBe(false);
+  const id = (sent(A, "POST delivery")[0] as { id: string }).id;
+  servers[A]!.answers[`DELETE delivery/${id}`] = () => new Refused(409, "Too late.");
+  servers[A]!.answers["GET delivery"] = () => ({ entries: [entry({ id, state: "sent" })] });
+  expect(await send()).toBe(false);
+  expect(store.getState().sendError).toContain("already on its way");
+  expect(servers[A]!.ops).toEqual([]);
+});
+
+it("scheduling after a lost send says that it is not confirmed first", async () => {
+  await start();
+  servers[A]!.answers["POST send"] = lost;
+  write();
+  await send();
+  expect(await plan()).toBe(false);
+  expect(store.getState().sendError).toMatch(/could not confirm.*Check Sent/);
+  expect(sent(A, "POST delivery")).toEqual([]);
+  expect(await plan()).toBe(true);
 });

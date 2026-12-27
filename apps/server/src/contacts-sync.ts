@@ -236,9 +236,9 @@ export function registerContactsSyncRoutes(router: Router, sync: ContactsSync) {
         for (const [key, value] of Object.entries(fields)) if (typeof value === "string") data[key] = value;
         return json(await handler(data));
       } catch (e) {
-        return e instanceof CalDavError ? error(e.message, 400) : error("Could not connect to the contact provider.", 502);
+        return e instanceof CalDavError ? error(e.message, 400) : { status: 502, json: { error: "Could not connect to the contact provider." }, undone: true };
       }
-    }, { bodyLimit: 16 * 1024 });
+    }, { bodyLimit: 16 * 1024, once: { unsure: "The address book may already be connected. Check Connections before you try again." } });
   };
   enroll("carddav", async (d) => {
     if (d.provider !== "icloud" && d.provider !== "infomaniak") throw new CalDavError("Choose iCloud or Infomaniak.", 400);

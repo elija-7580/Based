@@ -9,7 +9,7 @@
 import { offerUndo, type UndoOptions } from "../shell/pageUndo.js";
 import type { Assignee, ToolHost } from "@based/brain";
 import { deliveryDate, deliveryDraft, type DeliveryChoice } from "./delivery.js";
-import { type DeliveryTiming, formatAddress, httpMailApi, invalidAddresses, mailAttachmentPath, mailSourcePath, mailToolHost, MailError, parseAddressList, replyDraft, type MailAccount, type MailMoved, type MailFlagColor, type MailInvite, type MailInviteAnswer, type MailAccountInput, type MailAccountPatch, type MailAddress, type MailApi, type MailEvent, type MailFolder, type MailMarkChange, type MailMessage, type MailReminderEvent, savedIDOf, savedView, type MailSavedInput, type MailSavedSearch, type MailSender, type MailSenderPatch, type MailSendInput, type MailThread, type MailThreadQuery, type MailThreadSummary, type DeliveryEntry } from "@based/brain/mail";
+import { type DeliveryTiming, formatAddress, httpMailApi, invalidAddresses, mailAttachmentPath, mailSourcePath, mailToolHost, MailError, OpenOperations, markUnanswered, parseAddressList, unanswered, withOperation, replyDraft, type MailAccount, type MailMoved, type MailFlagColor, type MailInvite, type MailInviteAnswer, type MailAccountInput, type MailAccountPatch, type MailAddress, type MailApi, type MailEvent, type MailFolder, type MailMarkChange, type MailMessage, type MailReminderEvent, savedIDOf, savedView, type MailSavedInput, type MailSavedSearch, type MailSender, type MailSenderPatch, type MailSendInput, type MailThread, type MailThreadQuery, type MailThreadSummary, type DeliveryEntry, type MailDeliveryApi } from "@based/brain/mail";
 import { draftParts, reopenRich } from "./richText.js";
 import { whenText, type ReminderChoice } from "./remind.js";
 import { imageDataUrl, recipientLine, remoteImageUrls } from "./body.js";
@@ -159,6 +159,8 @@ export const NEW_DRAFT = "new";
 /** Geht der Entwurf an dieser Stelle gerade hinaus? */
 export const sendingAt = (s: Pick<MailState, "sending" | "sendingKey">, key: string) => s.sending && s.sendingKey === key;
 /** Platz eines Entwurfs, der wartet, während an derselben Stelle ein anderer offen ist. */
+/** Vor dem Inhalt eines Auftrags, der sofort hinausgeht (`send`), nicht über die Warteschlange. */
+const NOW = "now\n";
 const asideKey = (key: string, d: MailDraft) => key + "\n" + (d.uid ?? crypto.randomUUID());
 const asideOf = (drafts: MailState["drafts"], key: string) => Object.entries(drafts).filter(([k]) => k.startsWith(key + "\n"));
 export const PAGE_SIZE = 50;
@@ -288,6 +290,17 @@ export class MailStore {
   private deliveryIDs = new Map<string, SendOrder>();
   /** Aufträge, deren Ende hier schon bekannt ist: eine Zeile auf dem Gerät, die noch davon weiß, gilt nicht mehr. */
   private readonly endedOrders = new Set<string>();
+  /** Der Auftrag zu diesem Entwurf: dieselbe Kennung wie beim letzten Mal, solange der Inhalt derselbe ist und kein Ende bekannt. */
+  private async order(key: string, draft: MailDraft, content: string) {
+    const uid = draft.uid ?? key, asked = this.deliveryIDs.get(uid);
+    const id = asked?.content === content ? asked.id : crypto.randomUUID();
+    if (asked?.id !== id) this.deliveryIDs.set(uid, { id, content });
+    await this.keepOrder();
+    // Nur die eigene Kennung: Nach einem Serverwechsel kann derselbe Entwurf inzwischen einen neueren Auftrag haben.
+    return { id, uid, settled: () => { this.endedOrders.add(id); if (this.deliveryIDs.get(uid)?.id === id) this.deliveryIDs.delete(uid); } };
+  }
+  /** Kennungen anderer Handlungen, deren Antwort noch fehlt (weiterreichen, zusagen, sichern). */
+  private readonly operations = new OpenOperations();
   private orderOf = (key: string, draft: MailDraft | undefined) => draft && this.deliveryIDs.get(draft.uid ?? key);
   private holders = 0;
   private reviewHolders = 0;
@@ -308,13 +321,17 @@ export class MailStore {
 
   private async taskLink<T>(path: string, body?: object): Promise<T> {
     await this.init();
+    // Verbinden darf doppelt ankommen (`existed`); eine Aufgabe anlegen oder einem Agenten geben nicht.
+    return body && path !== "link" ? this.operations.run([this.server?.url, path, body], (op) => this.askTaskLink<T>(withOperation(path, op), body)) : this.askTaskLink<T>(path, body);
+  }
+  private async askTaskLink<T>(path: string, body?: object): Promise<T> {
     const server = this.server;
     if (!server) throw new Error("Connect to the mail server to open or assign a task.");
     const response = await fetch(server.url.replace(/\/+$/, "") + "/mail/v1/" + path, {
       redirect: "error", cache: "no-store", credentials: "omit",
       headers: { Authorization: "Bearer " + server.token, "Content-Type": "application/json" },
       ...(body ? { method: "POST", body: JSON.stringify(body) } : {}),
-    });
+    }).catch((e: unknown) => { throw markUnanswered(e instanceof Error ? e : new Error("The mail server did not answer.")); });
     if (!response.ok) {
       // 409: der Server nennt den Grund in Menschensprache („This can't be linked.“, „Restore the Tasks database first.“).
       const told = response.status === 409 ? await response.json().then((b: { error?: unknown }) => (typeof b.error === "string" ? b.error : ""), () => "") : "";
@@ -1302,7 +1319,7 @@ export class MailStore {
     const api = this.api, session = this.session;
     if (!api?.answerInvite) { this.toast("Update your Based server to answer invitations from here.", "error"); return false; }
     try {
-      const invite = await api.answerInvite(messageId, answer);
+      const invite = await this.operations.run([this.server?.url, "invite", messageId, answer], (op) => api.answerInvite!(messageId, answer, op));
       if (session !== this.session) return false;
       this.setInvite(messageId, invite);
       return true;
@@ -1326,7 +1343,7 @@ export class MailStore {
     if (this.redirecting.has(messageId)) { this.toast("This message is still being redirected. Try again in a moment.", "error"); return false; }
     this.redirecting.add(messageId);
     try {
-      await api.redirect(messageId, to);
+      await this.operations.run([this.server?.url, "redirect", messageId, to], (op) => api.redirect!(messageId, to, op));
       this.toast(`Redirected to ${to.length === 1 ? formatAddress(to[0]!) : `${to.length} people`}`, "info");
       return true;
     } catch (e) { this.toast(message(e), "error"); return false; }
@@ -2050,13 +2067,9 @@ export class MailStore {
       const payload = await this.payload(job, input);
       // Reuse the operation ID after a lost HTTP response. The server verifies the complete payload.
       // Nach dem Inhalt, nicht nach dem Objekt: nach einem Serverwechsel kommt derselbe Entwurf neu vom Gerät.
-      const uid = draft.uid ?? key, content = standOf(draft), asked = this.deliveryIDs.get(uid);
-      const id = asked?.content === content ? asked.id : crypto.randomUUID();
-      if (asked?.id !== id) this.deliveryIDs.set(uid, { id, content });
-      await this.keepOrder();
+      await this.otherWay(job, false);
+      const { id, settled } = await this.order(key, draft, standOf(draft));
       const entry = await queue.enqueue({ id, timing, input: payload });
-      // Nur die eigene Kennung: Nach einem Serverwechsel kann derselbe Entwurf inzwischen einen neueren Auftrag haben.
-      const settled = () => { this.endedOrders.add(id); if (this.deliveryIDs.get(uid)?.id === id) this.deliveryIDs.delete(uid); };
       if (entry.state === "failed" || entry.state === "cancelled") {
         settled();
         void this.flushDrafts();
@@ -2080,13 +2093,13 @@ export class MailStore {
       if (queue !== this.deliveryApi()) { this.toast(delay ? "Sending shortly" : "Scheduled · " + deliveryDate(entry.at), "info"); return true; }
       // Der gesicherte Entwurf, an dem die Anhänge hingen, liegt jetzt im Papierkorb: ab hier gehören sie zum Entwurf selbst.
       const own = draft.savedAs && draft.included?.length ? deliveryDraft(payload).files ?? [] : undefined;
+      const { original, included, savedAs: _, ...rest } = draft;
+      const again: MailDraft = own ? { ...rest, files: own } : { ...rest, ...(original ? { original } : {}), ...(included ? { included } : {}) };
       const cancel = async () => {
         try {
           await queue.cancel(id);
           if (this.deliveryApi() !== queue) return;
           void this.loadAccounts();
-          const { original, included, savedAs: _, ...rest } = draft;
-          const again: MailDraft = own ? { ...rest, files: own } : { ...rest, ...(original ? { original } : {}), ...(included ? { included } : {}) };
           const canOpen = !this.state.composing && !this.state.sending && !this.state.drafts[key] && (key === NEW_DRAFT || this.state.open?.id === key);
           if (canOpen) {
             this.set({ drafts: { ...this.state.drafts, [key]: again }, composing: key, sendError: undefined });
@@ -2096,7 +2109,10 @@ export class MailStore {
           // Dort steht ein anderer Text, oder man ist woanders: der zurückgeholte wartet an seinem Platz, sonst zur Seite gelegt.
           this.set({ drafts: { ...this.state.drafts, [this.state.drafts[key] ? asideKey(key, again) : key]: again } });
           this.toast(key === NEW_DRAFT ? "Sending cancelled. The draft opens again after the current message." : "Sending cancelled. The draft waits in its conversation.", "info");
-        } catch (e) { if (queue === this.deliveryApi()) this.toast(message(e), "error"); throw e; }
+        } catch (e) {
+          if (queue === this.deliveryApi()) this.toast(message(e), "error");
+          throw e;
+        }
       };
       const until = delay ? Math.min(Date.now() + timing.delay * 1000, entry.at) : entry.at;
       this.undoAction = this.offer(delay ? "Send" : "Scheduled send", cancel, { valid: () => Date.now() < until });
@@ -2111,13 +2127,39 @@ export class MailStore {
     }
   }
 
+  /** Den Auftrag zurücknehmen; was der Server sonst über ihn weiß, wenn es dafür zu spät ist (`undefined`: nichts). */
+  private async takeBack(queue: MailDeliveryApi, id: string): Promise<DeliveryEntry["state"] | undefined> {
+    try { await queue.cancel(id); return "cancelled"; }
+    catch (e) { if (unanswered(e)) throw e; return (await queue.list()).find((x) => x.id === id)?.state; }
+  }
+
+  /**
+   * Derselbe Text wurde schon auf dem anderen Weg abgeschickt (gleich oder geplant), und die Antwort fehlt. Der geplante
+   * Auftrag wird erst zurückgenommen; ob ein sofortiges Senden ankam, kann nur ein Mensch nachsehen.
+   */
+  private async otherWay(job: { key: string; draft: MailDraft }, now: boolean): Promise<void> {
+    const uid = job.draft.uid ?? job.key, open = this.deliveryIDs.get(uid), queue = this.deliveryApi();
+    if (open?.content !== (now ? "" : NOW) + standOf(job.draft)) return;
+    if (now) {
+      const state = queue && await this.takeBack(queue, open.id);
+      if (state && state !== "cancelled" && state !== "failed") throw new MailError("This message is already on its way. Check Sent before you send it again.", 409);
+    }
+    this.endedOrders.add(open.id);
+    this.deliveryIDs.delete(uid);
+    if (!now) throw new MailError("Based could not confirm if this message was sent. Check Sent before you send it again.", 409);
+  }
+
   /** Senden. Bei einem Fehler bleibt der Entwurf, der Grund steht am Formular. */
   async send(key: string, input: MailSendInput, afterSend?: () => Promise<boolean>): Promise<boolean> {
     const job = this.begin(key, input, true);
     if (!job) return false;
     try {
       const payload = await this.payload(job, input);
-      await job.api.send(payload);
+      await this.otherWay(job, true);
+      const { id, settled } = await this.order(key, job.draft, NOW + standOf(job.draft));
+      // Ohne Antwort bleibt die Kennung: noch einmal gedrückt, auch nach einem Neustart, gibt der Server das erste Ergebnis.
+      try { await job.api.send(payload, id); } catch (e) { if (!unanswered(e)) { settled(); void this.flushDrafts(); } throw e; }
+      settled();
       this.done(job);
       this.toast("Sent", "info");
       if (afterSend) {
@@ -2139,7 +2181,7 @@ export class MailStore {
     if (!job) return false;
     try {
       const payload = await this.payload(job, input);
-      await job.api.saveDraft(payload);
+      await this.operations.run([this.server?.url, "draft", job.draft.uid, payload], (op) => job.api.saveDraft(payload, op));
       this.done(job);
       this.toast("Saved to Drafts", "info");
       void this.loadFolders();

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { describe, expect, it } from "vitest";
-import { CALDAV_PRESETS, CalDavClient, CalDavError, caldavApiOf, caldavToolHost, eventICS, GOOGLE_CALENDAR_SIGN_IN, googleCalDavClient, googleCalDavPrimary, googleCalDavServer, hasGuests, httpCalDavTools, isRecurring, parseMultistatus, replaceEvent, uidOf, unreachableHint, type CalDavFetch } from "../src/calendar/index.js";
+import { CALDAV_PRESETS, CALENDAR_UNSURE, CalDavClient, CalDavError, caldavApiOf, caldavToolHost, eventICS, GOOGLE_CALENDAR_SIGN_IN, googleCalDavClient, googleCalDavPrimary, googleCalDavServer, hasGuests, httpCalDavTools, isRecurring, parseMultistatus, replaceEvent, uidOf, unreachableHint, type CalDavFetch } from "../src/calendar/index.js";
 import { mustAsk } from "../src/index.js";
 
 /** Ein kleiner CalDAV-Server im Speicher (Verhalten wie iCloud: Principal → Home → Kalender). */
@@ -384,5 +384,80 @@ describe("CalDAV nicht erreichbar", () => {
     const none = caldavApiOf(async () => [bad]);
     await expect(none.calendars()).rejects.toMatchObject({ message: GOOGLE_CALENDAR_SIGN_IN });
     expect((await caldavToolHost(none).call("calendar_list", {})).text).toBe("Calendar failed: " + GOOGLE_CALENDAR_SIGN_IN);
+  });
+});
+
+describe("CalDAV: die Antwort kommt nicht an", () => {
+  const OP = "4f0c1c1e-0000-4000-8000-000000000001";
+  /** Der Kalenderserver schreibt, seine Antwort geht verloren; `blind`: danach antwortet er auch auf Lesen nicht. */
+  function lossy() {
+    const s = fakeServer(), state = { lose: "", blind: false, down: false };
+    const fetch: CalDavFetch = async (url, init) => {
+      if (state.down) throw new TypeError("fetch failed");
+      const r = await s.fetch(url, init);
+      if (init.method !== state.lose) return r;
+      state.lose = "";
+      state.down = state.blind;
+      throw new TypeError("fetch failed");
+    };
+    const client = new CalDavClient({ server: s.base, user: "ann@icloud.com", password: "pw" }, fetch);
+    const host = caldavToolHost(caldavApiOf(async () => [{ info: { id: "a1", name: "iCloud", user: "ann@icloud.com", server: s.base }, client }]), { now: () => NOW, zone: "Europe/Berlin" });
+    return { s, state, host };
+  }
+  const lunch = { title: "Lunch", start: "2026-12-12T12:00:00+01:00" };
+  const text = (s: ReturnType<typeof fakeServer>) => [...s.files.values()].map((f) => f.ics).join("\n");
+
+  it("derselbe neue Termin noch einmal ist derselbe Termin", async () => {
+    const { s, host } = lossy();
+    const first = await host.call("calendar_create_event", lunch, undefined, OP);
+    expect(first.isError).toBeFalsy();
+    expect(await host.call("calendar_create_event", lunch, undefined, OP)).toEqual(first);
+    expect(s.files.size).toBe(1);
+    await host.call("calendar_create_event", lunch);
+    expect(s.files.size).toBe(2);
+  });
+
+  it("anlegen, ändern, löschen: Based sieht nach und meldet, was geschah", async () => {
+    const { s, state, host } = lossy();
+    state.lose = "PUT";
+    const made = await host.call("calendar_create_event", lunch);
+    expect(made.text).toMatch(/^Created "Lunch"/);
+    const id = /id: (\S+)/.exec(made.text)![1]!, seen = [...s.files.values()][0]!.etag;
+    state.lose = "PUT";
+    expect(await host.call("calendar_update_event", { id, title: "Late lunch", ifVersion: seen })).toMatchObject({ text: 'Updated "Late lunch".' });
+    expect(text(s)).toContain("SUMMARY:Late lunch");
+    // Dieselbe Änderung noch einmal, mit der alten Fassung: steht schon da. Eine andere bleibt ein Widerspruch.
+    expect((await host.call("calendar_update_event", { id, title: "Late lunch", ifVersion: seen })).isError).toBeFalsy();
+    expect(await host.call("calendar_update_event", { id, title: "Early lunch", ifVersion: seen })).toMatchObject({ isError: true, text: expect.stringMatching(/changed in another app/) });
+    state.lose = "DELETE";
+    expect((await host.call("calendar_delete_event", { id })).isError).toBeFalsy();
+    expect((await host.call("calendar_delete_event", { id })).isError).toBeFalsy();
+    expect(s.files.size).toBe(0);
+  });
+
+  it("antwortet der Anbieter gar nicht mehr, sagt die Meldung, dass es offen ist; dieselbe Handlung legt danach nichts doppelt an", async () => {
+    const { s, state, host } = lossy();
+    state.lose = "PUT"; state.blind = true;
+    const open = await host.call("calendar_create_event", lunch, undefined, OP);
+    expect(open).toMatchObject({ isError: true, text: expect.stringContaining(CALENDAR_UNSURE) });
+    state.down = false;
+    expect((await host.call("calendar_create_event", lunch, undefined, OP)).isError).toBeFalsy();
+    expect(s.files.size).toBe(1);
+  });
+
+  it("wurde nichts geschrieben, bleibt es ein Fehler", async () => {
+    const { s, state, host } = lossy();
+    state.down = true;
+    expect((await host.call("calendar_create_event", lunch)).isError).toBe(true);
+    expect(s.files.size).toBe(0);
+  });
+
+  it("die App schickt Änderungen mit Kennung, Fragen ohne", async () => {
+    const urls: string[] = [];
+    const tools = httpCalDavTools({ url: "https://based.example", token: "t" }, { fetch: (async (url: string) => { urls.push(url); throw new TypeError("Failed to fetch"); }) as unknown as typeof fetch });
+    expect((await tools.call("calendar_create_event", lunch)).text).toContain(CALENDAR_UNSURE);
+    expect((await tools.call("calendar_find", {})).text).not.toContain(CALENDAR_UNSURE);
+    expect(urls[0]).toMatch(/\/calendar\/v1\/tool\?op=[\w-]{36}$/);
+    expect(urls[1]).toMatch(/\/calendar\/v1\/tool$/);
   });
 });

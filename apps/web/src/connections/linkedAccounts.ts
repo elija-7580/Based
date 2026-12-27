@@ -5,7 +5,7 @@
 // ein Konto mit allem anzulegen, was derselbe Login öffnet (`POST /accounts/v1`, apps/server/src/accounts-routes.ts).
 // Connections („iCloud“, „Fastmail“) und Mail („Add account“ mit einer iCloud- oder Fastmail-Adresse) nehmen beide
 // diesen Weg; ohne UI-Abhängigkeiten, damit Mail ihn ohne Kreis über die Connections-Formulare nutzen kann.
-import { calendarOfMail, type AccountProvider, type LinkedAccount } from "@based/brain/mail";
+import { calendarOfMail, withOperation, type AccountProvider, type LinkedAccount } from "@based/brain/mail";
 import { caldavStore } from "../calendar/caldav.js";
 import { mailStore, serverAccess } from "../mail/store.js";
 import { connectionSources } from "./sources.js";
@@ -23,7 +23,7 @@ export async function addAccount(input: { email: string; password: string; provi
   const server = await serverAccess();
   if (!server) throw new Error("Accounts live on your Based server. Connect one under Settings → Sync first.");
   if (expectedURL && server.url !== expectedURL) throw new Error("The Based server changed. Reopen the account form.");
-  const res = await fetch(server.url.replace(/\/+$/, "") + "/accounts/v1", { method: "POST", redirect: "error", cache: "no-store", headers: { Authorization: `Bearer ${server.token}`, "Content-Type": "application/json" }, body: JSON.stringify(input) });
+  const res = await fetch(server.url.replace(/\/+$/, "") + withOperation("/accounts/v1"), { method: "POST", redirect: "error", cache: "no-store", headers: { Authorization: `Bearer ${server.token}`, "Content-Type": "application/json" }, body: JSON.stringify(input) });
   const data = (await res.json().catch(() => ({}))) as AddAccountResult & { field?: string };
   if (res.status === 404 && !data.error) throw new Error("Your Based server is too old for this. Update it and try again.");
   if (!res.ok) throw new LinkedAccountError(data.error ?? `HTTP ${res.status}`, data.field ?? (data.mail && !data.mail.ok ? data.mail.field : undefined));

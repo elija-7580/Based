@@ -338,7 +338,7 @@ describe("Google Drive am Based-Server, während eine Änderung bestätigt wird"
     await mac.rt.setServerDrive(c.id, "edit");
     await mac.rt.verify(c.id);
     const host = mac.rt.tools()!;
-    const calls = () => server.log.filter((l) => l.endsWith("/relay")).length;
+    const calls = () => server.log.filter((l) => /\/relay(\?|$)/.test(l)).length;
     const change = async (access: "read" | "edit") => {
       const before = calls();
       const result = host.call("mcp__google_drive__trash_file", { id: "f1" });

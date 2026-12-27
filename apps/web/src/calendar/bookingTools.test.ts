@@ -30,7 +30,7 @@ it("gives the chat the scheduling link tools and fills in this device's time zon
   expect(host.specs.map((s) => s.name)).toEqual(["booking_link_list", "booking_link_create", "booking_link_delete"]);
   expect(host.isWrite("booking_link_create")).toBe(true);
   expect(await host.call("booking_link_create", { title: "Intro", from: "2027-01-11", to: "2027-01-11" })).toEqual({ text: "made", isError: false });
-  expect(calls[1]).toMatchObject({ url: "https://one.invalid/calendar/v1/booking-links/tool", body: { name: "booking_link_create", input: { title: "Intro", zone: deviceZone() } } });
+  expect(calls[1]).toMatchObject({ url: expect.stringMatching(/^https:\/\/one\.invalid\/calendar\/v1\/booking-links\/tool\?op=[\w-]{36}$/), body: { name: "booking_link_create", input: { title: "Intro", zone: deviceZone() } } });
   await host.call("booking_link_create", { title: "Intro", zone: "Asia/Tokyo" });
   expect(calls[2]!.body!.input.zone).toBe("Asia/Tokyo");
 });
