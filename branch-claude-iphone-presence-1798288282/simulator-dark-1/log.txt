@@ -1,0 +1,300 @@
+    t =    30.35s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    30.35s         Checking existence of `"Examples ready" Image`
+    t =    36.30s Waiting 8.0s for "tab-home" Button to exist
+    t =    37.31s     Checking `Expect predicate `existsNoRetry == 1` for object "tab-home" Button`
+    t =    37.31s         Checking existence of `"tab-home" Button`
+    t =    39.79s Checking existence of `"tab-home" Button`
+    t =    40.00s Checking existence of `"tab-home" Button`
+    t =    40.28s Checking existence of `"tab-home" Button`
+    t =    40.92s Checking existence of `"tab-home" Button`
+    t =    41.31s Checking existence of `"tab-home" Button`
+    t =    41.96s Waiting 8.0s for "tab-home" Button to exist
+    t =    43.00s     Checking `Expect predicate `existsNoRetry == 1` for object "tab-home" Button`
+    t =    43.00s         Checking existence of `"tab-home" Button`
+    t =    43.16s Tap "tab-home" Button
+    t =    43.16s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    43.16s     Find the "tab-home" Button
+    t =    43.37s     Check for interrupting elements affecting "tab-home" Button
+    t =    43.65s     Synthesize event
+    t =    44.13s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    45.39s Waiting 4.0s for Button (First Match) to exist
+    t =    46.44s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    46.44s         Checking existence of `Button (First Match)`
+    t =    47.45s Checking existence of `Button (First Match)`
+    t =    48.69s Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =    48.82s Checking existence of `Button (First Match)`
+    t =    50.46s Find the Button (First Match)
+    t =    51.00s Find the "Studio move, Now" Button
+    t =    51.56s Find the "Studio move, Now" Button
+    t =    52.00s Press Target Application 'com.friedrich-ulrich.based.next'[0.00, 0.00] -> (201.0, 756.8) for 0.1 seconds, then drag to Target Application 'com.friedrich-ulrich.based.next'[0.00, 0.00] -> (201.0, 756.8) -> (-180.9, 0.0) with velocity of 500.00 pixels per second, and then hold for 0.1 seconds 
+    t =    52.00s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    52.00s     Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =    52.10s     Check for interrupting elements affecting "Based" Application
+    t =    52.24s     Synthesize event
+    t =    52.26s         Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =    52.39s         Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =    52.51s         Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =    52.64s         Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =    52.76s         Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =    53.66s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    55.04s Checking existence of `"Studio move, Now" Button`
+    t =    55.64s Find the "Studio move, Now" Button
+    t =    56.25s Waiting 8.0s for "Studio move, Now" Button to exist
+    t =    57.29s     Checking `Expect predicate `existsNoRetry == 1` for object "Studio move, Now" Button`
+    t =    57.34s         Checking existence of `"Studio move, Now" Button`
+    t =    57.83s Tap "Studio move, Now" Button
+    t =    57.83s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    57.83s     Find the "Studio move, Now" Button
+    t =    58.29s     Check for interrupting elements affecting "Studio move, Now" Button
+    t =    58.42s     Synthesize event
+    t =    58.77s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    61.19s Waiting 15.0s for "page-text" TextView to exist
+    t =    62.27s     Checking `Expect predicate `existsNoRetry == 1` for object "page-text" TextView`
+    t =    62.28s         Checking existence of `"page-text" TextView`
+    t =    63.69s Waiting 10.0s for Any (First Match) to exist
+    t =    64.74s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    64.74s         Checking existence of `Any (First Match)`
+    t =    64.87s Checking existence of `Any (First Match)`
+    t =    66.10s Find the Any (First Match)
+    t =    66.31s Swipe up "page-text" TextView
+    t =    66.31s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    66.31s     Find the "page-text" TextView
+    t =    66.44s     Check for interrupting elements affecting "page-text" TextView
+    t =    66.51s     Synthesize event
+    t =    67.12s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    68.69s Swipe down "page-text" TextView
+    t =    68.69s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    68.70s     Find the "page-text" TextView
+    t =    68.82s     Check for interrupting elements affecting "page-text" TextView
+    t =    68.89s     Synthesize event
+    t =    69.53s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    71.72s Find the Any (First Match)
+    t =    71.90s Tap "page-text" TextView[0.30, 0.56]
+    t =    71.90s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    71.91s     Find the "page-text" TextView
+    t =    72.03s     Check for interrupting elements affecting "page-text" TextView
+    t =    72.11s     Synthesize event
+    t =    72.12s         Find the "page-text" TextView
+    t =    72.23s         Find the "page-text" TextView
+    t =    72.37s         Find the "page-text" TextView
+    t =    72.77s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    75.64s Waiting 8.0s for Keyboard (First Match) to exist
+    t =    76.68s     Checking `Expect predicate `existsNoRetry == 1` for object Keyboard (First Match)`
+    t =    76.68s         Checking existence of `Keyboard (First Match)`
+    t =    77.84s Tear Down
+Test Case '-[BasedUITests.BasedUITests testPeers]' passed (78.526 seconds).
+Test Suite 'BasedUITests' passed at 2026-12-27 05:53:44.061.
+	 Executed 1 test, with 0 failures (0 unexpected) in 78.526 (78.530) seconds
+Test Suite 'BasedUITests.xctest' passed at 2026-12-27 05:53:44.064.
+	 Executed 1 test, with 0 failures (0 unexpected) in 78.526 (78.533) seconds
+Test Suite 'Selected tests' passed at 2026-12-27 05:53:44.065.
+	 Executed 1 test, with 0 failures (0 unexpected) in 78.526 (78.535) seconds
+2026-12-27 05:54:48.794 xcodebuild[32372:92446] [MT] IDETestOperationsObserverDebug: 160.039 elapsed -- Testing started completed.
+2026-12-27 05:54:48.795 xcodebuild[32372:92446] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-27 05:54:48.795 xcodebuild[32372:92446] [MT] IDETestOperationsObserverDebug: 160.039 sec, +160.039 sec -- end
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Logs/Test/Test-BasedUITests-2026.12.27_05-52-06-+0000.xcresult
+
+** TEST EXECUTE SUCCEEDED **
+
+Testing started
+Command line invocation:
+    /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/xcodebuild test-without-building "-only-testing:BasedUITests/BasedUITests/testTapToWrite" -project Based.xcodeproj -scheme BasedUITests -destination id=8F372046-525F-413B-8C21-6B88E89B4FAB -derivedDataPath /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui -parallel-testing-enabled NO CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO COMPILER_INDEX_STORE_ENABLE=NO
+
+Build settings from command line:
+    CODE_SIGN_IDENTITY = -
+    CODE_SIGNING_REQUIRED = NO
+    COMPILER_INDEX_STORE_ENABLE = NO
+
+--- xcodebuild: WARNING: Using the first of multiple matching destinations:
+{ platform:iOS Simulator, arch:arm64, id:8F372046-525F-413B-8C21-6B88E89B4FAB, OS:26.5, name:Based UI }
+{ platform:iOS Simulator, arch:x86_64, id:8F372046-525F-413B-8C21-6B88E89B4FAB, OS:26.5, name:Based UI }
+2026-12-27 05:55:17.450127+0000 BasedUITests-Runner[38152:109258] [Default] Running tests...
+2026-12-27 05:55:17.634505+0000 BasedUITests-Runner[38152:109458] [General] Failed to send CA Event for app launch measurements for ca_event_type: 0 event_name: com.apple.app_launch_measurement.FirstFramePresentationMetric
+    t =      nans Interface orientation changed to Portrait
+2026-12-27 05:55:19.184712+0000 BasedUITests-Runner[38152:109457] [General] Failed to send CA Event for app launch measurements for ca_event_type: 1 event_name: com.apple.app_launch_measurement.ExtendedLaunchMetrics
+Test Suite 'Selected tests' started at 2026-12-27 05:55:19.317.
+Test Suite 'BasedUITests.xctest' started at 2026-12-27 05:55:19.317.
+Test Suite 'BasedUITests' started at 2026-12-27 05:55:19.317.
+Test Case '-[BasedUITests.BasedUITests testTapToWrite]' started.
+    t =     0.00s Start Test at 2026-12-27 05:55:19.319
+    t =     0.21s Set Up
+    t =     0.23s Open com.friedrich-ulrich.based.next
+    t =     0.23s     Launch com.friedrich-ulrich.based.next
+2026-12-27 05:55:21.692 xcodebuild[37502:107504] [MT] IDELaunchParametersSnapshot: The operation couldn’t be completed. (DebuggerLLDB.DebuggerVersionStore.StoreError error 0.)
+2026-12-27 05:55:21.692 xcodebuild[37502:107504] [MT] IDELaunchParametersSnapshot: no debugger version
+objc[38152]: Class UIAccessibilityLoaderWebShared is implemented in both /Library/Developer/CoreSimulator/Volumes/iOS_23F77/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x10b258310) and /Library/Developer/CoreSimulator/Volumes/iOS_23F77/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x10b1bc398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+    t =     6.75s         Setting up automation session
+    t =     8.69s         Wait for com.friedrich-ulrich.based.next to idle
+    t =    13.40s Waiting 120.0s for "Examples ready" Image to exist
+    t =    14.46s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    14.46s         Checking existence of `"Examples ready" Image`
+    t =    15.50s         Capturing element debug description
+    t =    16.48s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    16.48s         Checking existence of `"Examples ready" Image`
+    t =    19.13s         Capturing element debug description
+    t =    19.47s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    19.47s         Checking existence of `"Examples ready" Image`
+    t =    27.14s         Capturing element debug description
+    t =    27.47s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    27.48s         Checking existence of `"Examples ready" Image`
+    t =    28.45s         Capturing element debug description
+    t =    29.47s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    29.47s         Checking existence of `"Examples ready" Image`
+    t =    29.59s         Capturing element debug description
+    t =    30.49s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    30.50s         Checking existence of `"Examples ready" Image`
+    t =    31.89s Waiting 8.0s for "tab-home" Button to exist
+    t =    32.92s     Checking `Expect predicate `existsNoRetry == 1` for object "tab-home" Button`
+    t =    32.92s         Checking existence of `"tab-home" Button`
+    t =    34.55s Checking existence of `"tab-home" Button`
+    t =    34.62s Checking existence of `"tab-home" Button`
+    t =    34.70s Checking existence of `"tab-home" Button`
+    t =    34.76s Checking existence of `"tab-home" Button`
+    t =    34.81s Checking existence of `"tab-home" Button`
+    t =    34.87s Waiting 8.0s for "tab-home" Button to exist
+    t =    35.91s     Checking `Expect predicate `existsNoRetry == 1` for object "tab-home" Button`
+    t =    35.91s         Checking existence of `"tab-home" Button`
+    t =    35.98s Tap "tab-home" Button
+    t =    35.98s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    35.98s     Find the "tab-home" Button
+    t =    36.03s     Check for interrupting elements affecting "tab-home" Button
+    t =    37.28s     Synthesize event
+    t =    37.65s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    38.92s Waiting 4.0s for Button (First Match) to exist
+    t =    39.97s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    39.98s         Checking existence of `Button (First Match)`
+    t =    40.30s Checking existence of `Button (First Match)`
+    t =    40.53s Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =    40.61s Checking existence of `Button (First Match)`
+    t =    40.96s Find the Button (First Match)
+    t =    41.27s Find the "Studio move, Now" Button
+    t =    41.49s Find the "Studio move, Now" Button
+    t =    41.76s Press Target Application 'com.friedrich-ulrich.based.next'[0.00, 0.00] -> (201.0, 756.8) for 0.1 seconds, then drag to Target Application 'com.friedrich-ulrich.based.next'[0.00, 0.00] -> (201.0, 756.8) -> (-180.9, 0.0) with velocity of 500.00 pixels per second, and then hold for 0.1 seconds 
+    t =    41.76s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    41.77s     Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =    41.84s     Check for interrupting elements affecting "Based" Application
+    t =    41.92s     Synthesize event
+    t =    41.92s         Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =    42.00s         Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =    42.06s         Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =    42.14s         Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =    42.20s         Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =    43.06s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    44.46s Checking existence of `"Studio move, Now" Button`
+    t =    44.79s Find the "Studio move, Now" Button
+    t =    45.28s Waiting 8.0s for "Studio move, Now" Button to exist
+    t =    46.32s     Checking `Expect predicate `existsNoRetry == 1` for object "Studio move, Now" Button`
+    t =    46.32s         Checking existence of `"Studio move, Now" Button`
+    t =    46.84s Tap "Studio move, Now" Button
+    t =    46.84s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    46.85s     Find the "Studio move, Now" Button
+    t =    47.27s     Check for interrupting elements affecting "Studio move, Now" Button
+    t =    47.38s     Synthesize event
+    t =    47.82s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    49.22s Waiting 15.0s for "page-text" TextView to exist
+    t =    50.28s     Checking `Expect predicate `existsNoRetry == 1` for object "page-text" TextView`
+    t =    50.28s         Checking existence of `"page-text" TextView`
+    t =    51.46s Tap Window (First Match)[0.30, 0.56]
+    t =    51.46s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    51.47s     Find the Window (First Match)
+    t =    51.60s     Check for interrupting elements affecting Window
+    t =    51.70s     Synthesize event
+    t =    51.71s         Find the Window at {{0.0, 0.0}, {402.0, 874.0}}
+    t =    51.75s         Find the Window at {{0.0, 0.0}, {402.0, 874.0}}
+    t =    51.82s         Find the Window at {{0.0, 0.0}, {402.0, 874.0}}
+    t =    52.15s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    53.99s Waiting 8.0s for Keyboard (First Match) to exist
+    t =    55.06s     Checking `Expect predicate `existsNoRetry == 1` for object Keyboard (First Match)`
+    t =    55.06s         Checking existence of `Keyboard (First Match)`
+    t =    55.23s Checking existence of `Keyboard (First Match)`
+    t =    55.26s Waiting 8.0s for "page-Hide keyboard" Button to exist
+    t =    56.31s     Checking `Expect predicate `existsNoRetry == 1` for object "page-Hide keyboard" Button`
+    t =    56.31s         Checking existence of `"page-Hide keyboard" Button`
+    t =    56.45s Tap "page-Hide keyboard" Button
+    t =    56.45s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    56.46s     Find the "page-Hide keyboard" Button
+    t =    56.54s     Check for interrupting elements affecting "page-Hide keyboard" Button
+    t =    56.70s     Synthesize event
+    t =    57.13s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    59.33s Swipe down "page-text" TextView
+    t =    59.33s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    59.34s     Find the "page-text" TextView
+    t =    59.50s     Check for interrupting elements affecting "page-text" TextView
+    t =    59.56s     Synthesize event
+    t =    60.08s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    62.16s Tap Window (First Match)[0.50, 0.50]
+    t =    62.16s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    62.18s     Find the Window (First Match)
+    t =    62.28s     Check for interrupting elements affecting Window
+    t =    62.36s     Synthesize event
+    t =    62.37s         Find the Window at {{0.0, 0.0}, {402.0, 874.0}}
+    t =    62.39s         Find the Window at {{0.0, 0.0}, {402.0, 874.0}}
+    t =    62.43s         Find the Window at {{0.0, 0.0}, {402.0, 874.0}}
+    t =    62.85s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    63.73s Waiting 8.0s for Keyboard (First Match) to exist
+    t =    64.78s     Checking `Expect predicate `existsNoRetry == 1` for object Keyboard (First Match)`
+    t =    64.78s         Checking existence of `Keyboard (First Match)`
+    t =    64.83s Checking existence of `Keyboard (First Match)`
+    t =    64.86s Waiting 8.0s for "page-Hide keyboard" Button to exist
+    t =    65.90s     Checking `Expect predicate `existsNoRetry == 1` for object "page-Hide keyboard" Button`
+    t =    65.90s         Checking existence of `"page-Hide keyboard" Button`
+    t =    65.96s Tap "page-Hide keyboard" Button
+    t =    65.96s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    65.96s     Find the "page-Hide keyboard" Button
+    t =    66.02s     Check for interrupting elements affecting "page-Hide keyboard" Button
+    t =    66.11s     Synthesize event
+    t =    66.43s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    67.93s Swipe down "page-text" TextView
+    t =    67.93s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    67.94s     Find the "page-text" TextView
+    t =    68.03s     Check for interrupting elements affecting "page-text" TextView
+    t =    68.11s     Synthesize event
+    t =    68.57s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    70.90s Tap Window (First Match)[0.85, 0.67]
+    t =    70.90s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    70.91s     Find the Window (First Match)
+    t =    70.93s     Check for interrupting elements affecting Window
+    t =    71.01s     Synthesize event
+    t =    71.01s         Find the Window at {{0.0, 0.0}, {402.0, 874.0}}
+    t =    71.04s         Find the Window at {{0.0, 0.0}, {402.0, 874.0}}
+    t =    71.06s         Find the Window at {{0.0, 0.0}, {402.0, 874.0}}
+    t =    71.35s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    73.08s Waiting 8.0s for Keyboard (First Match) to exist
+    t =    74.13s     Checking `Expect predicate `existsNoRetry == 1` for object Keyboard (First Match)`
+    t =    74.13s         Checking existence of `Keyboard (First Match)`
+    t =    74.17s Checking existence of `Keyboard (First Match)`
+    t =    74.21s Waiting 8.0s for "page-Hide keyboard" Button to exist
+    t =    75.28s     Checking `Expect predicate `existsNoRetry == 1` for object "page-Hide keyboard" Button`
+    t =    75.28s         Checking existence of `"page-Hide keyboard" Button`
+    t =    75.37s Tap "page-Hide keyboard" Button
+    t =    75.37s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    75.37s     Find the "page-Hide keyboard" Button
+    t =    75.44s     Check for interrupting elements affecting "page-Hide keyboard" Button
+    t =    75.56s     Synthesize event
+    t =    75.88s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    77.97s Swipe down "page-text" TextView
+    t =    77.97s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    77.98s     Find the "page-text" TextView
+    t =    78.15s     Check for interrupting elements affecting "page-text" TextView
+    t =    78.26s     Synthesize event
+    t =    78.72s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    80.87s Tear Down
+Test Case '-[BasedUITests.BasedUITests testTapToWrite]' passed (81.632 seconds).
+Test Suite 'BasedUITests' passed at 2026-12-27 05:56:40.952.
+	 Executed 1 test, with 0 failures (0 unexpected) in 81.632 (81.634) seconds
+Test Suite 'BasedUITests.xctest' passed at 2026-12-27 05:56:40.953.
+	 Executed 1 test, with 0 failures (0 unexpected) in 81.632 (81.635) seconds
+Test Suite 'Selected tests' passed at 2026-12-27 05:56:40.953.
+	 Executed 1 test, with 0 failures (0 unexpected) in 81.632 (81.637) seconds
+2026-12-27 05:57:12.607 xcodebuild[37502:107504] [MT] IDETestOperationsObserverDebug: 128.691 elapsed -- Testing started completed.
+2026-12-27 05:57:12.607 xcodebuild[37502:107504] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-27 05:57:12.607 xcodebuild[37502:107504] [MT] IDETestOperationsObserverDebug: 128.691 sec, +128.691 sec -- end
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Logs/Test/Test-BasedUITests-2026.12.27_05-55-00-+0000.xcresult
+
+** TEST EXECUTE SUCCEEDED **
+
+Testing started
