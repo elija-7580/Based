@@ -18,6 +18,8 @@ export interface DateDrag {
 }
 
 export interface DateDragOptions {
+  /** Was geschrieben würde (Ansicht und Felder, leer: nichts). Ändert es sich beim Ziehen, bricht der Zug ab: Sonst verschöbe er ein anderes Feld. */
+  target: string;
   /** Tag unter einem Bildschirmpunkt (oder undefined). */
   dayAt: (x: number, y: number) => number | undefined;
   /** Loslassen nach echtem Ziehen. */
@@ -35,6 +37,9 @@ export function useDateDrag(opts: DateDragOptions) {
   optsRef.current = opts;
   const cleanup = useRef<(() => void) | null>(null);
   useEffect(() => () => cleanup.current?.(), []);
+
+  const abort = useRef<(() => void) | null>(null);
+  useEffect(() => () => abort.current?.(), [opts.target]);
 
   const begin = useCallback((e: ReactPointerEvent<HTMLElement>, rowID: string, kind: DragKind, originDay?: number) => {
     if (e.button !== 0 || e.ctrlKey || e.metaKey) return;
@@ -82,21 +87,35 @@ export function useDateDrag(opts: DateDragOptions) {
         setDrag(next);
       }
     };
-    const end = (ev: PointerEvent | null) => {
-      stop();
-      if (!active) return;
+    /** Der Klick, der auf dieses Loslassen folgt, öffnet nichts; jeder spätere gilt wieder. */
+    const swallowClick = () => {
       const swallow = (c: MouseEvent) => { c.stopPropagation(); c.preventDefault(); };
       window.addEventListener("click", swallow, { capture: true, once: true });
-      setTimeout(() => window.removeEventListener("click", swallow, { capture: true }), ev ? 0 : 1000);
-      if (!ev) return;
+      setTimeout(() => window.removeEventListener("click", swallow, { capture: true }), 0);
+    };
+    const end = (ev: PointerEvent) => {
+      stop();
+      if (!active) return;
+      swallowClick();
       const at = optsRef.current.dayAt(ev.clientX, ev.clientY);
       // Ablegen außerhalb der Fläche: verschieben behält den letzten Tag, „place“ (ohne Datum) bricht ab.
       const day = kind === "place" ? at : at ?? current.day;
       optsRef.current.onDrop({ ...current, day, delta: (day ?? origin) - origin });
     };
     const up = (ev: PointerEvent) => end(ev);
-    const cancel = () => end(null);
-    const key = (ev: KeyboardEvent) => { if (ev.key === "Escape") { ev.preventDefault(); cancel(); } };
+    // Vom System abgebrochen: es folgt kein Klick.
+    const cancel = () => stop();
+    // Abgebrochen, solange die Taste noch gedrückt ist: Erst das Loslassen löst den Klick aus.
+    const drop = () => {
+      stop();
+      if (!active) return;
+      const released = (r: PointerEvent) => {
+        for (const type of ["pointerup", "pointercancel", "pointerdown"] as const) window.removeEventListener(type, released, true);
+        if (r.type === "pointerup") swallowClick();
+      };
+      for (const type of ["pointerup", "pointercancel", "pointerdown"] as const) window.addEventListener(type, released, true);
+    };
+    const key = (ev: KeyboardEvent) => { if (ev.key === "Escape") { ev.preventDefault(); drop(); } };
     const stop = () => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
@@ -105,6 +124,7 @@ export function useDateDrag(opts: DateDragOptions) {
       cancelAnimationFrame(frame);
       document.body.classList.remove("dbui-dragging");
       cleanup.current = null;
+      abort.current = null;
       setDrag(null);
     };
     window.addEventListener("pointermove", move);
@@ -112,6 +132,7 @@ export function useDateDrag(opts: DateDragOptions) {
     window.addEventListener("pointercancel", cancel);
     window.addEventListener("keydown", key, true);
     cleanup.current = stop;
+    abort.current = drop;
   }, []);
 
   return { drag, begin };

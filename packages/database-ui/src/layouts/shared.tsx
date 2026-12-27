@@ -2,8 +2,8 @@
 // Agent-Strich, Kartenfelder.
 import { memo, useContext, useEffect, useState } from "react";
 import {
-  addRow, deleteRows, duplicateRow, propertyOf, setTaskRepeat, setValue, pv, TASK_REPEATS, valueCase, valueForGroup, visiblePropertyIDs,
-  type Block, type Database, type DatabaseView, type PropertySchema, type PropertyValue, type RowGroup, type TaskRepeat,
+  addRow, deleteRows, duplicateRow, propertyOf, setTaskRepeat, setValue, sortByHand, pv, TASK_REPEATS, valueCase, valueForGroup, visiblePropertyIDs,
+  type Block, type Database, type DatabaseView, type PropertySchema, type PropertyValue, type QueryResult, type RowGroup, type TaskRepeat, type WorkspaceStore,
 } from "@based/core";
 import { hasAppRows } from "../logic/appRows.js";
 import { BasedButton, BasedIconButton } from "@based/ui/astryx";
@@ -25,7 +25,11 @@ export function newRowValues(db: Database, view: DatabaseView, groupProp: Proper
       const v = valueCase(c?.value as never);
       if (!c || !p || !v || (c.op !== "equals" && c.op !== "contains")) continue;
       if ((p.type === "select" || p.type === "status") && v[0] === "options" && (v[1] as string[]).length === 1) out[p.id] = pv(p.type, (v[1] as string[])[0]);
-      else if (p.type === "multiSelect" && v[0] === "options" && (v[1] as string[]).length >= 1) out[p.id] = pv("multiSelect", [(v[1] as string[])[0]]);
+      else if (p.type === "multiSelect" && v[0] === "options" && (v[1] as string[]).length >= 1) {
+        // „enthält A“ und „enthält B“: Die neue Zeile braucht beide. Eine Bedingung mit mehreren Werten ist mit einem erfüllt.
+        const wanted = v[1] as string[], have = (valueCase(out[p.id])?.[1] as string[] | undefined) ?? [];
+        if (!wanted.some((id) => have.includes(id))) out[p.id] = pv("multiSelect", [...have, wanted[0]!]);
+      }
       else if (p.type === "checkbox" && v[0] === "bool") out[p.id] = pv("checkbox", v[1]);
       else if (["text", "url", "email", "phone"].includes(p.type) && v[0] === "text" && c.op === "equals") out[p.id] = pv(p.type, v[1]);
     }
@@ -65,6 +69,18 @@ export function GestureNote({ note, onDone }: { note: NoteAction; onDone: () => 
   );
 }
 
+/** Die Sortierung der Ansicht bestimmt den Platz. Statt still zurückzuspringen, sagt die Liste das und bietet den Wechsel an. */
+export function sortedNote(store: WorkspaceStore, db: Database, view: DatabaseView, result: QueryResult, rowID: string, drop: { rowID?: string; side?: "before" | "after" }): NoteAction {
+  const by = view.sorts!.map((s) => propertyOf(db, s.propertyID)?.name).filter(Boolean).join(" and ");
+  return { text: by ? `Sorted by ${by}` : "This view is sorted", label: "Sort by hand", run: () => {
+    const order = result.rows.map((r) => r.id).filter((id) => id !== rowID);
+    const at = order.indexOf(drop.rowID!);
+    if (at < 0) return;
+    order.splice(drop.side === "before" ? at : at + 1, 0, rowID);
+    sortByHand(store, view.id, order);
+  } };
+}
+
 /** Neue Zeile anlegen; gibt die ID zurück. */
 export function useAddRow(view: DatabaseView, lane?: { propertyID: string; id: string }) {
   const { store, db, scope, engine } = useDB();
@@ -80,6 +96,9 @@ export function useAddRow(view: DatabaseView, lane?: { propertyID: string; id: s
 
 /** Unterseite „Repeat“ des Zeilenmenüs (keine Kennung eines Feldes). */
 const REPEAT_SUB = "@repeat";
+/** Unterseite mit allen Vorgängern, wenn sie nicht ins Menü passen. */
+const WAITS_SUB = "@waits";
+const WAITS_SHOWN = 4;
 
 // Elija 15.12.2026 (Bedienung): Rechtsklick auf eine Zeile öffnet überall dieses Menü (auch in der Tabelle). Wie in
 // Linear und Notion setzt man dort Status, Priorität und andere Auswahl-Felder direkt, ohne die Zelle zu treffen –
@@ -100,6 +119,21 @@ export function RowMenu({ row, anchor, onClose }: { row: Block; anchor: Anchor; 
         <MenuSeparator />
         <MenuItem selected={!cur} testID="row-repeat-never" onClick={() => pick(undefined)}>Never</MenuItem>
         {TASK_REPEATS.map((r) => <MenuItem key={r} selected={r === cur} testID={`row-repeat-${r.toLowerCase()}`} onClick={() => pick(r)}>{r}</MenuItem>)}
+      </Popover>
+    );
+  }
+  const release = waits?.ids.map((id) => (
+    <MenuItem key={"dep-" + id} testID="row-unblock"
+      onClick={() => { stopWaiting(store, row.id, waits, id); onClose(); }}>
+      {`Stop waiting for “${rowTitle(store.blocks.get(id)!)}”`}
+    </MenuItem>
+  )) ?? [];
+  if (sub === WAITS_SUB) {
+    return (
+      <Popover anchor={anchor} onClose={onClose} role="menu" label="Waiting for">
+        <MenuItem icon={<Icon name="chevronLeft" />} label="Back from Waiting for" onClick={() => setSub(undefined)}>Waiting for</MenuItem>
+        <MenuSeparator />
+        {release}
       </Popover>
     );
   }
@@ -127,12 +161,9 @@ export function RowMenu({ row, anchor, onClose }: { row: Block; anchor: Anchor; 
         return <MenuItem key={p.id} more hint={cur?.name ?? "Empty"} testID={`row-prop-${p.id}`} onClick={() => setSub(p.id)}>{p.name}</MenuItem>;
       })}
       {repeat && <MenuItem more hint={repeat.current ?? "Never"} testID="row-repeat" onClick={() => setSub(REPEAT_SUB)}>Repeat</MenuItem>}
-      {waits?.ids.slice(0, 4).map((id) => (
-        <MenuItem key={"dep-" + id} testID="row-unblock"
-          onClick={() => { stopWaiting(store, row.id, waits, id); onClose(); }}>
-          {`Stop waiting for “${rowTitle(store.blocks.get(id)!)}”`}
-        </MenuItem>
-      ))}
+      {release.length > WAITS_SHOWN
+        ? <MenuItem more hint={String(release.length)} testID="row-waits" onClick={() => setSub(WAITS_SUB)}>Waiting for</MenuItem>
+        : release}
       {shared.length > 0 && <MenuSeparator />}
       {shared.map((a) => <MenuItem key={a.label} onClick={() => { onClose(); a.run(); }}>{a.label}</MenuItem>)}
       {!locked && (

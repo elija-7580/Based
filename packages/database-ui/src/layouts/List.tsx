@@ -2,7 +2,7 @@
 import { cardKeys } from "../cardKeys.js";
 import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
-import { dbops, deleteRows, isCompleted, isTaskTracker, plainText, propertyOf, RUN_ROW_PROPERTIES, setCompleted, sortByHand, valueCase, type Completion, type Database, type DateValue, type Block, type DatabaseView, type PropertySchema, type QueryResult, type WorkspaceStore } from "@based/core";
+import { dbops, deleteRows, isCompleted, isTaskTracker, plainText, propertyOf, RUN_ROW_PROPERTIES, setCompleted, valueCase, type Completion, type Database, type DateValue, type Block, type DatabaseView, type PropertySchema, type QueryResult, type WorkspaceStore } from "@based/core";
 import { CellView, Check } from "../cells/CellView.js";
 import { CellEditor } from "../cells/CellEditor.js";
 import { canEdit, checkable, hasAppRows, isAppProperty } from "../logic/appRows.js";
@@ -13,11 +13,11 @@ import { rowTitle } from "../logic/rowTitle.js";
 import { flatten, galleryColumns, limitRows, type FlatItem } from "../logic/layout.js";
 import { cardCover } from "../logic/cover.js";
 import { Icon, type Anchor } from "../ui.js";
-import { CardBody, cardProperties, GestureNote, GroupHeader, groupProperty, hasValue, NoRows, RowMenu, useAddRow, type NoteAction } from "./shared.js";
-import { useRowDrag, type RowDrop } from "./rowDrag.js";
+import { CardBody, cardProperties, GestureNote, GroupHeader, groupProperty, hasValue, NoRows, RowMenu, sortedNote, useAddRow, type NoteAction } from "./shared.js";
+import { useRowDrag } from "./rowDrag.js";
 import { completedNote, completeRows, DeletedBar, SelectionBar, touchOnly, type RowTool } from "./Table.js";
 import { useItemKeys } from "./itemKeys.js";
-import { useRowPick } from "./rowPick.js";
+import { drawnSpots, useRowPick, type RowSpot } from "./rowPick.js";
 import { justDeleted, undoThis, type Deleted } from "../logic/undoNote.js";
 import { RowTools } from "./RowTools.js";
 import { BasedRowEntry } from "@based/ui/astryx";
@@ -81,7 +81,9 @@ const ListRow = memo(function ListRow({ row, props, summary, agent, icons, onMen
         if (!onTool || !(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || !(e.target as Element).matches(".dbui-list-title")) return;
         const tool: RowTool | null = e.key.toLowerCase() === "d" ? "duplicate" : e.key === "Backspace" ? "delete" : null;
         if (!tool) return;
-        e.preventDefault(); e.stopPropagation(); onTool(row, tool, true);
+        e.preventDefault(); e.stopPropagation();
+        // Gehalten nur einmal: Danach ist die Auswahl leer, und die Wiederholung träfe die Zeile mit dem Fokus.
+        if (!e.repeat) onTool(row, tool, true);
       }}>
       {agent ? <span className="dbui-agent-bar" role="img" aria-label="Changed by Based" /> : <span className="dbui-agent-bar off" aria-hidden />}
       {task && <span className="dbui-list-check"><Check checked={done} label={`${done ? "Reopen" : "Complete"} ${rowTitle(row)}`} onToggle={task.onToggle && (() => task.onToggle!(row, !done))} /></span>}
@@ -192,18 +194,6 @@ function useGroups(result: QueryResult, locked: boolean, columns?: number) {
   return { items, toggle };
 }
 
-/** Die Sortierung der Ansicht bestimmt den Platz. Statt still zurückzuspringen, sagt die Liste das und bietet den Wechsel an. */
-function sortedNote(store: WorkspaceStore, db: Database, view: DatabaseView, result: QueryResult, rowID: string, drop: RowDrop): NoteAction {
-  const by = view.sorts!.map((s) => propertyOf(db, s.propertyID)?.name).filter(Boolean).join(" and ");
-  return { text: by ? `Sorted by ${by}` : "This view is sorted", label: "Sort by hand", run: () => {
-    const order = result.rows.map((r) => r.id).filter((id) => id !== rowID);
-    const at = order.indexOf(drop.rowID!);
-    if (at < 0) return;
-    order.splice(drop.side === "before" ? at : at + 1, 0, rowID);
-    sortByHand(store, view.id, order);
-  } };
-}
-
 export function ListLayout({ view, result, search }: { view: DatabaseView; result: QueryResult; search?: string }) {
   const stacked = useContext(PhoneRows);
   const { store, db, engine, locked, scope, isAgentEdit, onOpenPage } = useDB();
@@ -221,7 +211,11 @@ export function ListLayout({ view, result, search }: { view: DatabaseView; resul
   const gp = groupProperty(db, view);
   const menuRow = menu ? store.blocks.get(menu.rowID) : undefined;
   const wrap = useRef<HTMLDivElement>(null);
-  const [note, setNote] = useState<NoteAction | null>(null);
+  const [note, setNoteState] = useState<NoteAction | null>(null);
+  const [deleted, setDeletedState] = useState<Deleted | null>(null);
+  // Ein Hinweis zur Zeit: Zwei „Undo“ nebeneinander meinten verschiedene Schritte.
+  const setNote = (n: NoteAction | null) => { setDeletedState(null); setNoteState(n); };
+  const setDeleted = (d: Deleted | null) => { setNoteState(null); setDeletedState(d); };
   const undo = (text: string): NoteAction => ({ text, label: "Undo", run: undoThis(store) });
   const drag = useRowDrag({ store, view, group: gp, locked: locked || !!gp && isAppProperty(store, db, gp.id), axis: "y", touch: stacked, onSorted: (rowID, drop) => setNote(sortedNote(store, db, view, result, rowID, drop)) });
   const completion = useMemo(() => (stacked ? checkable(store, db) : undefined), [stacked, store, db]);
@@ -229,7 +223,6 @@ export function ListLayout({ view, result, search }: { view: DatabaseView; resul
   const onEdit = useMemo<EditProp | undefined>(() => (locked ? undefined : (row, prop, el) => setEditing({ rowID: row.id, propID: prop.id, anchor: el })), [locked]);
   const editRow = editing ? store.blocks.get(editing.rowID) : undefined;
   const editProp = editing ? propertyOf(db, editing.propID) : undefined;
-  const [deleted, setDeleted] = useState<Deleted | null>(null);
   const due = completion ? props.find((p) => p.type === "date") : undefined;
   /** Erledigt per Kästchen: die Zeile bleibt durchgestrichen stehen, auch wenn der Filter der Ansicht Erledigtes ausblendet. */
   const complete = useRef<(row: Block, done: boolean, stay: boolean) => void>(() => undefined);
@@ -301,7 +294,9 @@ export function ListLayout({ view, result, search }: { view: DatabaseView; resul
     pick.clear();
     if (n) setNote(undo(completedNote(n)));
   };
-  const pick = useRowPick(order, !locked && !stacked, checkable(store, db) ? markDone : undefined);
+  const inline = useContext(InlineView);
+  const shown = (root: HTMLElement): RowSpot[] => (inline ? drawnSpots(root) : items.flatMap((it) => (it.kind === "row" ? { id: it.row.id, group: it.groupID } : [])));
+  const pick = useRowPick(order, shown, !locked && !stacked, checkable(store, db) ? markDone : undefined);
   return (
     <div className="dbui-list-wrap" ref={wrap} {...pick.props} data-row-entry-start={startEntry ? "" : undefined}>
       {pick.ids.length ? <SelectionBar ids={pick.ids} onClear={pick.clear} onDeleted={setDeleted} onDone={markDone} /> : null}
@@ -345,15 +340,16 @@ function Cover({ row, view }: { row: Block; view: DatabaseView }) {
 /** Karte der Galerie: beim Rollen zeichnen sich nur neu hereingerollte Karten, nicht alle sichtbaren. */
 const GalleryCard = memo(function GalleryCard({ row, view, props, agent, groupID, drop, drag, onMenu, onEditTitle }: {
   row: Block; view: DatabaseView; /** Nur damit die Karte neu zeichnet, wenn sich der Seiteninhalt ändert. */ preview: string; props: PropertySchema[]; agent: boolean; groupID: string | null; drop: string | undefined; drag: DragRow;
-  onMenu: (row: Block, el: HTMLElement) => void; onEditTitle: (row: Block) => void;
+  onMenu: (row: Block, el: HTMLElement) => void; onEditTitle: (row: Block, el: HTMLElement) => void;
 }) {
+  const ref = useRef<HTMLDivElement>(null);
   return (
-    <div className={"dbui-card gallery size-" + (view.cardSize ?? "medium")} data-row-id={row.id} data-group-id={groupID ?? undefined} data-drop={drop} role="listitem" {...drag(row.id, groupID)}
+    <div ref={ref} className={"dbui-card gallery size-" + (view.cardSize ?? "medium")} data-row-id={row.id} data-group-id={groupID ?? undefined} data-drop={drop} role="listitem" {...drag(row.id, groupID)}
       onContextMenu={(e) => { e.preventDefault(); onMenu(row, e.currentTarget); }}>
       {agent ? <span className="dbui-card-bar changed" role="img" aria-label="Changed by Based" /> : <span className="dbui-card-bar" aria-hidden />}
       <Cover row={row} view={view} />
       <div className="dbui-card-text">
-        <CardBody row={row} props={props} onEditTitle={() => onEditTitle(row)} />
+        <CardBody row={row} props={props} onEditTitle={() => ref.current && onEditTitle(row, ref.current)} />
       </div>
       <button type="button" className="dbui-card-menu" aria-label="Card actions" onClick={(e) => onMenu(row, e.currentTarget)}><Icon name="more" size={14} /></button>
     </div>
@@ -384,10 +380,8 @@ export function GalleryLayout({ view, result, search }: { view: DatabaseView; re
   const menuRow = menu ? store.blocks.get(menu.rowID) : undefined;
   const editRow = editing ? store.blocks.get(editing.rowID) : undefined;
   const title = db.properties.find((p) => p.type === "title") ?? { id: "title", name: "Name", type: "title" };
-  const onEditTitle = useCallback((row: Block) => {
-    const el = document.querySelector<HTMLElement>(`[data-row-id="${CSS.escape(row.id)}"]`);
-    if (el) setEditing({ rowID: row.id, anchor: el });
-  }, []);
+  // An der Karte, auf die geklickt wurde: Nach Tags gruppiert steht dieselbe Seite mehrmals da.
+  const onEditTitle = useCallback((row: Block, el: HTMLElement) => setEditing({ rowID: row.id, anchor: el }), []);
   const [note, setNote] = useState<NoteAction | null>(null);
   const drag = useRowDrag({ store, view, group: gp, locked: locked || !!gp && isAppProperty(store, db, gp.id), axis: "x", touch: phone, onSorted: (rowID, drop) => setNote(sortedNote(store, db, view, result, rowID, drop)) });
   useRowGestures(outer, phone ? { row: ".dbui-card[data-row-id]", ghost: "dbui-root", free: true, at: (el) => (locked || gp && isAppProperty(store, db, gp.id) ? {}

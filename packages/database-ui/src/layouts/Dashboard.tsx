@@ -117,12 +117,15 @@ export function DashboardLayout({ view, Body }: { view: DatabaseView; Body: Widg
   // die gewählte in den Store dieser Seite)
   const { databases } = useContext(ShellSlots);
   const [listed, setListed] = useState<{ id: string; title: string }[]>([]);
+  // Ohne die Liste fehlte die Wahl der Quelle ohne ein Wort: sagen und noch einmal versuchen lassen.
+  const [unlisted, setUnlisted] = useState(false);
+  const [tries, setTries] = useState(0);
   useEffect(() => {
     if (!add || !databases) return;
     let live = true;
-    databases.list().then((l) => { if (live) setListed(l); }, () => undefined);
+    databases.list().then((l) => { if (live) { setListed(l); setUnlisted(false); } }, () => { if (live) { setListed([]); setSource(undefined); setUnlisted(true); } });
     return () => { live = false; };
-  }, [add, databases]);
+  }, [add, databases, tries]);
   const sources = [{ id: db.id, title: plainText(db.title) || "Untitled" }, ...listed.filter((d) => d.id !== db.id)];
   const addWidget = async (t: string) => {
     const src = source && source !== db.id ? source : undefined;
@@ -149,7 +152,14 @@ export function DashboardLayout({ view, Body }: { view: DatabaseView; Body: Widg
       {problem && <p className="dbui-hint danger" role="alert">Couldn’t load that database. Check your connection and try again.</p>}
       {!locked && <button type="button" className="dbui-new-row" onClick={(e) => setAdd(e.currentTarget)}><Icon name="plus" size={14} />Add widget</button>}
       {add && (
-        <Popover anchor={add} onClose={() => { setAdd(null); setSource(undefined); }} role="menu" label="Add widget" layoutKey={sources.length}>
+        <Popover anchor={add} onClose={() => { setAdd(null); setSource(undefined); }} role="menu" label="Add widget" layoutKey={unlisted ? -1 : sources.length}>
+          {unlisted && (
+            <>
+              <p className="dbui-hint danger" role="alert">Couldn’t load your other databases.</p>
+              <MenuItem testID="widget-sources-retry" onClick={() => setTries((n) => n + 1)}>Try again</MenuItem>
+              <MenuSeparator />
+            </>
+          )}
           {sources.length > 1 && (
             <>
               <MenuLabel>Source</MenuLabel>
