@@ -1,39 +1,29 @@
 ** TEST BUILD SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testAFirstStart]' started.
-Test Case '-[BasedUITests.BasedUITests testAFirstStart]' passed (61.567 seconds).
+Test Case '-[BasedUITests.BasedUITests testTyping]' started.
+Test Case '-[BasedUITests.BasedUITests testTyping]' passed (158.309 seconds).
 ** TEST EXECUTE SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testWalk]' started.
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:331: error: -[BasedUITests.BasedUITests testWalk] : failed - Missing: the second request in the inbox
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:332: error: -[BasedUITests.BasedUITests testWalk] : failed - Missing: Send the issue to 240 readers
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:333: error: -[BasedUITests.BasedUITests testWalk] : XCTAssertTrue failed - The request does not open
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:337: error: -[BasedUITests.BasedUITests testWalk] : XCTAssertTrue failed - The decision is cut off
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:338: error: -[BasedUITests.BasedUITests testWalk] : Failed to get matching snapshot: No matches found for first query match sequence: `Descendants matching type Button` -> `Elements matching predicate '"Allow" IN identifiers'`, given input App element pid: 25183
-Test Case '-[BasedUITests.BasedUITests testWalk]' failed (187.225 seconds).
-Test Suite 'BasedUITests' failed at 2026-12-27 04:42:35.916.
-Test Suite 'BasedUITests.xctest' failed at 2026-12-27 04:42:35.917.
-Test Suite 'Selected tests' failed at 2026-12-27 04:42:35.918.
-** TEST EXECUTE FAILED **
-Test Case '-[BasedUITests.BasedUITests testRow]' started.
-Test Case '-[BasedUITests.BasedUITests testRow]' passed (177.430 seconds).
+Test Case '-[BasedUITests.BasedUITests testTyping]' started.
+Test Case '-[BasedUITests.BasedUITests testTyping]' passed (128.328 seconds).
 ** TEST EXECUTE SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testSearchAgain]' started.
-Test Case '-[BasedUITests.BasedUITests testSearchAgain]' passed (88.724 seconds).
+Test Case '-[BasedUITests.BasedUITests testTyping]' started.
+Test Case '-[BasedUITests.BasedUITests testTyping]' passed (131.895 seconds).
 ** TEST EXECUTE SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testChatRolls]' started.
-Test Case '-[BasedUITests.BasedUITests testChatRolls]' passed (95.109 seconds).
+Test Case '-[BasedUITests.BasedUITests testPage]' started.
+Test Case '-[BasedUITests.BasedUITests testPage]' passed (209.897 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testTable]' started.
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:1289: error: -[BasedUITests.BasedUITests testTable] : XCTAssertTrue failed - The table is not there after a new start
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:1257: error: -[BasedUITests.BasedUITests testTable] : Failed to get matching snapshot: No matches found for first query match sequence: `Descendants matching type Any` -> `Elements matching predicate '"table-cell-1-0" IN identifiers'`, given input App element pid: 79527
-Test Case '-[BasedUITests.BasedUITests testTable]' failed (462.203 seconds).
-Test Suite 'BasedUITests' failed at 2026-12-27 05:00:44.560.
-Test Suite 'BasedUITests.xctest' failed at 2026-12-27 05:00:44.561.
-Test Suite 'Selected tests' failed at 2026-12-27 05:00:44.563.
+Test Case '-[BasedUITests.BasedUITests testTable]' passed (486.796 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testTable]' started.
+Test Case '-[BasedUITests.BasedUITests testTable]' passed (433.053 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testViews]' started.
+Test Case '-[BasedUITests.BasedUITests testViews]' passed (142.146 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testWalk]' started.
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:299: error: -[BasedUITests.BasedUITests testWalk] : Failed to determine hittability of "home-date" StaticText: Activation point invalid and no suggested hit points based on element frame
+Test Case '-[BasedUITests.BasedUITests testWalk]' failed (57.040 seconds).
+Test Suite 'BasedUITests' failed at 2026-12-27 06:12:25.195.
+Test Suite 'BasedUITests.xctest' failed at 2026-12-27 06:12:25.196.
+Test Suite 'Selected tests' failed at 2026-12-27 06:12:25.196.
 ** TEST EXECUTE FAILED **
-Test Case '-[BasedUITests.BasedUITests testThings]' started.
-Test Case '-[BasedUITests.BasedUITests testThings]' passed (324.480 seconds).
-** TEST EXECUTE SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testMailWriting]' started.
-Test Case '-[BasedUITests.BasedUITests testMailWriting]' passed (254.823 seconds).
-** TEST EXECUTE SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testTalk]' started.
