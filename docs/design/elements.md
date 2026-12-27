@@ -121,6 +121,11 @@ Aus einer Seite nach Home ist ebenfalls eine Rückkehr: Zurück öffnet die Seit
 Die Einstellungen bleiben zusammen ein Halt. Die Knöpfe dafür stehen in jedem Kopf, auch im Chat. Test:
 `apps/web/e2e/back-and-sidebar.spec.ts`.
 
+**Zurück am Telefon** (Browser, seit 27. 12. 2026, `phone/phoneBack.ts`): erst Menü, dann Blatt, dann Ebene, dann die Seite,
+wie in der Android-App. Was offen ist, schließt wie mit Escape, Ungesichertes behält also seine Rückfrage oder seinen Entwurf. Auf der
+ersten Ansicht verlässt Zurück Based erst, wenn nichts mehr offen ist. Neue Blätter und Menüs aus `@based/ui/astryx` brauchen
+dafür nichts. Am Rechner und in den Apps bleibt es, wie es ist. Test: `apps/web/e2e/phone-back.spec.ts`.
+
 **13 · Ecken und Tiefe.** `radius-md` 9 für Zeilen und Knöpfe, `radius-lg` 12 für Menüs und Karten, `radius-xl` 14 für das,
 was schwebt. Schatten nur für das, was wirklich darüber liegt; Flächen haben keinen.
 

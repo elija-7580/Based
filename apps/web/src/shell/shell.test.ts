@@ -433,6 +433,34 @@ describe("Zurück führt dorthin, wo man herkam (22.12.2026)", () => {
     over();
   });
 
+  it("Zurück am Telefon schließt, was über der Ansicht liegt, auch vor dem ersten Eintrag; ohne etwas Offenes geht es hinaus", () => {
+    const { win, entries, popTo } = fakeWindow();
+    const h = new History(win, isolatedTabs);
+    let open = true, asked = 0;
+    const off = backSteps.cover(() => open ? { close: () => { open = false; } } : undefined);
+    h.setLeaveGuard({ needs: () => { asked += 1; return true; }, ask: () => undefined } as never);
+    h.keepOneBehind();
+    h.keepOneBehind();
+    expect(entries.map((e) => (e.state as { b: number }).b)).toEqual([0, 1]);
+    popTo(0);
+    expect(open).toBe(false);
+    expect(asked).toBe(0);
+    expect(h.route).toEqual({ name: "home" });
+    expect(entries).toHaveLength(2);
+    // Nichts mehr offen: der Halt hält nicht auf.
+    let left = 0;
+    win.history.back = () => { left += 1; };
+    popTo(0);
+    expect(left).toBe(1);
+    h.setLeaveGuard(undefined);
+    h.navigate(page("a"));
+    open = true;
+    popTo(0);
+    expect(h.route).toEqual(page("a"));
+    popTo(0);
+    off();
+  });
+
   it("nach einem Neustart bleiben Tabs und Seite, aber nicht der Weg aus der vorigen Sitzung", () => {
     const store = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) }; };
     vi.stubGlobal("localStorage", store());
