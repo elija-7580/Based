@@ -125,8 +125,8 @@ function TextEditor({ row, prop, anchor, onClose, onCommitNext, onTab, initialTe
       if (mentions && prop.type === "text" && el.value === "@" && initialText === "@") setPicking({ text: "@", start: 1, range: [0, 1] });
     };
     if (document.activeElement === el) { take(); return; }
+    // Den Fokus gibt das Popover, sobald es sichtbar ist. Ein eigener Versuch vorher ließ ihn in WebKit auf die Seite fallen.
     el.addEventListener("focus", take, { once: true });
-    el.focus();
     return () => el.removeEventListener("focus", take);
   }, []);
   const taskTitle = prop.type === "title" && !!onCommitNext && isTaskTracker(store.blocks.get(db.blockID));

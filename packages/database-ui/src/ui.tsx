@@ -159,7 +159,10 @@ export function Popover({ anchor, onClose, children, label, className, matchWidt
     if (style.visibility === "hidden") return;
     const el = ref.current;
     const field = el ? focusTarget(el) : null;
-    if (field && !el?.contains(document.activeElement)) field.focus({ preventScroll: true });
+    if (!field || el?.contains(document.activeElement)) return;
+    // Erst den Stil lesen: WebKit entscheidet sonst manchmal noch nach dem unsichtbaren Stand und lässt den Fokus fallen.
+    void getComputedStyle(field).visibility;
+    field.focus({ preventScroll: true });
   }, [style.visibility]);
 
   useEffect(() => {
@@ -181,8 +184,10 @@ export function Popover({ anchor, onClose, children, label, className, matchWidt
       && from.matches("[role=grid], .dbui-card-open, .dbui-list-title") ? from : null;
     // BSD-238: Fokus ins Popover (Feld, sonst erster Menüeintrag), beim Schließen zurück an den Auslöser.
     const auto = focusTarget(el);
-    auto?.focus({ preventScroll: true });
-    // Beim ersten Rendern ist das Popover noch unsichtbar (Position folgt im Layout-Effekt): dann im nächsten Frame.
+    // Beim ersten Rendern ist das Popover oft noch unsichtbar, den Fokus gibt dann das Platzieren (oben). Hier nicht versuchen:
+    // WebKit nahm ihn dabei der Tabelle und ließ ihn auf die Seite fallen, das Getippte war weg (27. 12., 1 von 30 Läufen).
+    if (el.style.visibility !== "hidden") auto?.focus({ preventScroll: true });
+    // Für alle Fälle im nächsten Frame noch einmal.
     const retry = auto && document.activeElement !== auto ? requestAnimationFrame(() => { if (auto.isConnected && !el.contains(document.activeElement)) auto.focus({ preventScroll: true }); }) : undefined;
     return () => {
       if (retry !== undefined) cancelAnimationFrame(retry);

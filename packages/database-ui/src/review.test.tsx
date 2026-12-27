@@ -418,3 +418,24 @@ describe("Durchsicht vom 26.12.2026, mittlere Befunde, zweiter Teil", () => {
     expect([...host.querySelectorAll<HTMLButtonElement>(".dbui-btn.small")][0]!.disabled).toBe(true);
   });
 });
+
+describe("Fokus beim Öffnen", () => {
+  // 27. 12. 2026 (CI, WebKit): Ein Versuch am noch unsichtbaren Feld nahm der Tabelle den Fokus und ließ ihn auf die Seite
+  // fallen. Was man gleich nach Enter tippte, war weg.
+  it("nimmt das Feld erst, wenn es sichtbar ist, und dann sofort", () => {
+    const m = make();
+    const tried: string[] = [];
+    const focus = HTMLElement.prototype.focus;
+    vi.spyOn(HTMLElement.prototype, "focus").mockImplementation(function (this: HTMLElement, o?: FocusOptions) {
+      const pop = this.closest<HTMLElement>(".dbui-popover");
+      if (pop) tried.push(pop.style.visibility || "visible");
+      focus.call(this, o);
+    });
+    show(m);
+    act(() => cell(m.rows[0]!, 1).click());
+    expect(field()).not.toBeNull();
+    expect(document.activeElement).toBe(field());
+    expect(tried).not.toContain("hidden");
+    expect(tried[0]).toBe("visible");
+  });
+});
