@@ -457,9 +457,19 @@ final class ScreenSheets: NSObject, UIAdaptivePresentationControllerDelegate {
         switch shown.kind {
         case .ask: leave(.ask, nil); store.act(.ask, "close")
         case .request: leave(.request, id ?? store.request?.key); store.act(.request, "close")
-        case .form: refused = id ?? store.form?.id; store.act(.form, seat: refused, "close"); update()
+        case .form: refused = id ?? store.form?.id; store.act(.form, seat: refused, "close"); update(); again()
         // If the next mail has come meanwhile, it wasn't pulled down: it stays and comes up again.
-        case .compose: refused = id ?? store.compose?.id; store.act(.compose, seat: refused, "close", false); update()
+        case .compose: refused = id ?? store.compose?.id; store.act(.compose, seat: refused, "close", false); update(); again()
+        }
+    }
+
+    /// A form or a message that the workspace could not close is still open there. After a moment it stands here again.
+    private func again() {
+        let id = refused
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+            guard let self, let id, self.refused == id else { return }
+            self.refused = nil
+            self.update()
         }
     }
 }

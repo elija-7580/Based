@@ -2855,6 +2855,7 @@ const freshButtons = new Set<string>();
 function ButtonBlock({ block: b, depth }: { block: Block; depth: number }) {
   const { store, props, editable, ctrl } = useLiveCtx();
   const [editing, setEditing] = useState(() => editable && freshButtons.delete(b.id));
+  const [led, setLed] = useState(false);
   const [pause, setPause] = useState<ButtonPause | undefined>();
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | undefined>();
@@ -2907,7 +2908,7 @@ function ButtonBlock({ block: b, depth }: { block: Block; depth: number }) {
       if (r.pause) setPause(r.pause);
     } finally { running.current = false; setBusy(false); }
   };
-  useEffect(() => { if (editable && wanted === b.id) { wanted = undefined; setEditing(true); } }, [b.id, editable]);
+  useEffect(() => { if (editable && wanted === b.id) { wanted = undefined; setLed(true); setEditing(true); } }, [b.id, editable]);
   return (
     <div className="bx2-embed bx2-btn" data-embed="" contentEditable={false} data-editing={editing ? "" : undefined}>
       <span className="bx2-btn-row">
@@ -2922,7 +2923,7 @@ function ButtonBlock({ block: b, depth }: { block: Block; depth: number }) {
           <BasedButton label="Continue" variant="primary" onClick={() => void run(pause.next, pause.added)} />
         </span>
       ) : null}
-      {editing ? <ButtonSetup block={b} depth={depth} onDone={() => setEditing(false)} /> : null}
+      {editing ? <ButtonSetup block={b} depth={depth} led={led} onDone={() => { setLed(false); setEditing(false); }} /> : null}
     </div>
   );
 }
@@ -2932,8 +2933,16 @@ function ButtonBlock({ block: b, depth }: { block: Block; depth: number }) {
 let wanted: string | undefined;
 export function openButtonSetup(id: string | undefined) { wanted = id; }
 
-function ButtonSetup({ block: b, depth, onDone }: { block: Block; depth: number; onDone: () => void }) {
+function ButtonSetup({ block: b, depth, led, onDone }: { block: Block; depth: number; /** Aus der iPhone-App hierher geführt. */ led: boolean; onDone: () => void }) {
   const { store, props, ctrl } = useLiveCtx();
+  const name = useRef<HTMLInputElement>(null);
+  // WebKit rollt zu einem Feld, das ohne Tipp den Fokus bekommt, nicht von selbst hin. Es stand unter dem Rand. Die Seite schiebt sich noch herein, deshalb danach noch einmal.
+  useEffect(() => {
+    if (!led) return;
+    const show = () => name.current?.scrollIntoView({ block: "center" }), later = setTimeout(show, 400);
+    show();
+    return () => clearTimeout(later);
+  }, [led]);
   const [label, setLabel] = useState(b.props?.buttonLabel ?? "");
   const steps = effectiveButtonActions(b.props);
   const [picking, setPicking] = useState<{ step: number; kind: "database" | "page" } | undefined>();
@@ -2957,7 +2966,7 @@ function ButtonSetup({ block: b, depth, onDone }: { block: Block; depth: number;
     <div className="bx2-btn-setup" role="group" aria-label="Button settings" onKeyDown={(e) => { if (e.key !== "Escape") e.stopPropagation(); }}>
       <label className="bx2-btn-field">
         <span className="bx2-btn-caption">Button name</span>
-        <input className="bx2-link-input" value={label} placeholder="Button" aria-label="Button name" autoFocus
+        <input className="bx2-link-input" value={label} placeholder="Button" aria-label="Button name" ref={name} autoFocus
           onChange={(e) => { setLabel(e.target.value); setButton(store, b.id, { label: e.target.value }, "button-label:" + b.id); }}
           onKeyDown={(e) => { if (e.key === "Enter") onDone(); }} />
       </label>

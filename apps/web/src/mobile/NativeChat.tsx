@@ -243,10 +243,11 @@ function useNativeTurns(input: TurnsInput) {
       return { id: item.id, kind: "answer", pieces, ...(count > 1 && turn.done ? { version: { at, count, ...(label ? { label } : {}) } } : {}),
         ...(seen && (actions || active) ? { activity: { label: seen.label, ...(active ? { live: true as const } : {}), ...(seen.pending ? { needs: true as const } : {}), ...(active && seen.count ? { count: seen.count } : {}), ...(active && since !== undefined ? { since } : {}), ...(seen.canExpand && actions ? { open: all } : {}) } } : {}),
         ...(meta && (all || viewing) ? { meta } : {}),
-        lines: [...turn.notices, ...(turn.error && turn.stopped ? ["Stopped."] : []), ...(turn.error && !turn.stopped && !last ? ["This answer failed."] : []), ...(skills.length ? ["Skills: " + skills.join(", ")] : []), ...(hidden ? [`${hidden.count} detail${hidden.count === 1 ? "" : "s"} redacted. The provider saw placeholders.`] : []),
+        lines: [...turn.notices, ...(!viewing && turn.error && turn.stopped ? ["Stopped."] : []), ...(!viewing && turn.error && !turn.stopped && !last ? ["This answer failed."] : []), ...(skills.length ? ["Skills: " + skills.join(", ")] : []), ...(hidden ? [`${hidden.count} detail${hidden.count === 1 ? "" : "s"} redacted. The provider saw placeholders.`] : []),
           ...memories.filter((m) => m.state !== "pending").map((m) => (m.state === "saved" ? "Saved to memories: " : "Not saved: ") + m.suggestion.title)],
         notes: [
-          ...(turn.error && !turn.stopped && last ? [{ id: "error", symbol: "exclamationmark.triangle", danger: true as const, title: turn.error === SERVER_RESTARTED ? "The answer was interrupted" : "The answer failed", lines: [failureText(turn.error)], buttons: retry }] : []),
+          // Was scheiterte, war die neueste Fassung. Unter einer älteren stünde es an der falschen Antwort.
+          ...(!viewing && turn.error && !turn.stopped && last ? [{ id: "error", symbol: "exclamationmark.triangle", danger: true as const, title: turn.error === SERVER_RESTARTED ? "The answer was interrupted" : "The answer failed", lines: [failureText(turn.error)], buttons: retry }] : []),
           ...(input.resumable && !s.running && !turn.done && end ? [{ id: "error", symbol: "arrow.clockwise", title: "This answer didn’t finish", lines: ["Based was closed or lost the connection while answering."], buttons: retry }] : []),
           ...memories.filter((m) => m.state === "pending").map((m): NativeNote => ({ id: "memory:" + m.id, symbol: "bookmark", title: (m.suggestion.updates ? "Update memory: " : "Remember: ") + m.suggestion.title, lines: [(m.suggestion.sensitive ? "Sensitive, saved only if you confirm. " : "") + m.suggestion.body], buttons: [{ id: "save", label: "Save", primary: true }, { id: "dismiss", label: "Dismiss", quiet: true }] })),
         ],
@@ -458,7 +459,7 @@ export function NativeConversation(p: NativeConversationProps) {
     ...(others.length ? [{ id: "skill", label: "Add a skill", symbol: "wand.and.stars", choices: others.map((a) => ({ id: a.id, label: a.name })), run: (id: string) => { const a = others.find((x) => x.id === id); if (a) brain!.swapChip(undefined, a); } }] : []),
     ...(p.writable ? [{ id: "schedule", label: "Schedule…", symbol: "calendar", run: () => p.onSchedule(field.latest.current) }] : []),
     // Ist schon etwas geschrieben, kommen die Befehle in einem eigenen Blatt: Ein „/“ an seiner Stelle nähme den Entwurf mit.
-    { id: "commands", label: "Commands", symbol: "command", run: () => { if (!field.latest.current.trim()) field.put("/"); else { setCommanding(true); void brain?.client.skills().then((k) => setSkills(skillCommands(k)), () => undefined); } } },
+    ...(s.loading ? [] : [{ id: "commands", label: "Commands", symbol: "command", run: () => { if (!field.latest.current.trim()) field.put("/"); else { setCommanding(true); void brain?.client.skills().then((k) => setSkills(skillCommands(k)), () => undefined); } } }]),
     // Nach dem Namen, nicht nach dem Platz: Kommt ein Knopf dazu, während das Menü offen steht, träfe ein Tipp sonst den Nachbarn.
     ...found.map((label) => ({ id: "extra:" + label, label, symbol: label === "Devices" ? "desktopcomputer" : "key", run: () => [...extras.current?.querySelectorAll<HTMLButtonElement>(":scope > * button") ?? []].find((b) => b.textContent?.trim() === label)?.click() })),
   ];

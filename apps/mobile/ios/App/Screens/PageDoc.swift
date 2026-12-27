@@ -75,6 +75,8 @@ final class PageDoc {
         self.written = written
     }
 
+    /// How many of our edits the workspace had answered when it was loaded anew.
+    private(set) var reached = 0
     /// Everything we sent is in what the workspace says now.
     var settled: Bool { ack >= seq || seq == past }
     /// The number of our last edit.
@@ -106,7 +108,7 @@ final class PageDoc {
         guard first || patch.feed == feed && patch.rev == rev + 1, patch.at >= 0, patch.gone >= 0, patch.at <= count, patch.gone <= count - patch.at else { return false }
         guard (patch.tables ?? []).allSatisfy({ TableSheet.fits($0, on: tables[$0.id]?.rows.count ?? 0) }) else { return false }
         if patch.first == true {
-            if !feed.isEmpty, patch.feed != feed, !settled { unheard = true }
+            if !feed.isEmpty, patch.feed != feed, !settled { unheard = true; reached = max(ack, past) }
             feed = patch.feed
             past = seq
             lines = []

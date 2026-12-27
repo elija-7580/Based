@@ -303,7 +303,7 @@ private struct StartForm: View {
     /// Return leads to the next field, in the last one it sends.
     private func go(after id: String) {
         guard !parts, let at = fields.firstIndex(where: { $0.id == id }) else { return }
-        if at + 1 < fields.count { focus = fields[at + 1].id } else {
+        if let next = fields[(at + 1)...].first(where: { $0.disabled != true }) { focus = next.id } else {
             Haptics.shared.play(.medium)
             store.act(.start, seat: step.id, "submit")
         }

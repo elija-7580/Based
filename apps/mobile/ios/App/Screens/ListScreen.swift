@@ -461,10 +461,11 @@ struct ListScreen: View {
     func write(in group: String) {
         guard entry != group else { calls += 1; return }
         // What stands in the other group still belongs there.
-        let note = take()
+        let back = returned, note = take()
         opened = seat
         withAnimation(.snappy) { entry = group }
-        if let note { hand(note) }
+        // One that came back untouched waits on: nobody has asked for a second try.
+        if let note { if note == back { park(note) } else { hand(note) } }
     }
 
     /// Return keeps the field open for the next one; empty, it closes it.
@@ -546,7 +547,7 @@ struct ListScreen: View {
     /// Its group is there and unfolded. The columns of a board don't fold.
     private func shows(_ group: String) -> Bool {
         guard let list else { return false }
-        return list.sections.contains { $0.id == group && ($0.open != false || list.layout == .board) } || (list.lanes ?? []).contains { lane in lane.open && lane.sections.contains { $0.id == group } }
+        return list.sections.contains { $0.id == group && (list.layout == .board || $0.open != false && ($0.title != nil || !$0.rows.isEmpty)) } || (list.lanes ?? []).contains { lane in lane.open && lane.sections.contains { $0.id == group } }
     }
 
     // MARK: Undo

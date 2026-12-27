@@ -185,7 +185,7 @@ struct FieldsView: View {
         let field: PropertyModel
         func body(content: Content) -> some View {
             content.accessibilityElement(children: .ignore).accessibilityLabel(field.label)
-                .accessibilityValue(field.on.map { $0 ? "On" : "Off" } ?? (field.text.isEmpty ? "Empty" : field.text))
+                .accessibilityValue(field.on.map { $0 ? "On" : "Off" } ?? (!field.text.isEmpty ? field.text : field.pills?.isEmpty == false ? field.pills!.map(\.label).joined(separator: ", ") : "Empty"))
                 .accessibilityAddTraits(field.edit == nil && field.address == nil && field.pages == nil ? [] : .isButton)
                 .accessibilityIdentifier("field-" + field.label)
         }
@@ -476,6 +476,8 @@ struct WriteSheet: View {
                 ToolbarItem(placement: .confirmationAction) { Button(button) { if queue != nil { key.press() } else { go() } }.fontWeight(.semibold).tint(Palette.accent).disabled(busy) }
             }
         }
+        // One text on its way: opened again, the sheet would offer it once more. “Cancel” still leads out.
+        .interactiveDismissDisabled(busy && queue == nil)
         .onAppear { writing = true }
         .onChange(of: text) { _, now in
             error = nil

@@ -60,9 +60,9 @@ struct CalendarScreen: View {
         }
         .background(Palette.ground.ignoresSafeArea())
         // Coming back, the workspace shows everything again: the field must not claim otherwise. Emptied by hand it stays,
-        // and the answer to that may arrive while the next word is already begun.
+        // and the answer to that may arrive while the next word is already begun. Whoever is still typing keeps the field.
         .onChange(of: store.calendar, initial: true) { _, new in if let new { last = new } }
-        .task(id: "\(store.calendar == nil) \(store.calendar?.searching == true) \(typed.isEmpty)") {
+        .task(id: "\(store.calendar == nil) \(store.calendar?.searching == true) \(typed)") {
             guard searches, !typed.isEmpty, let now = store.calendar, now.searching != true else { return }
             try? await Task.sleep(for: .seconds(1))
             if !Task.isCancelled { searches = false }

@@ -556,7 +556,14 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
     private func missing(in whole: String) -> (range: NSRange, text: String)? {
         let was = Array((base as String).utf16), mine = Array(field.textStorage.string.utf16), now = Array(whole.utf16)
         let (head, tail) = Self.shared(was, mine)
-        guard now.count >= head + tail, now[..<head] == was[..<head], now[(now.count - tail)...] == was[(was.count - tail)...] else { return nil }
+        guard now.count >= head + tail, now[..<head] == was[..<head], now[(now.count - tail)...] == was[(was.count - tail)...] else {
+            // Somebody else has written in the meantime. Before or behind that place what was typed still belongs where it was.
+            let other = Self.shared(was, now), typed = String(decoding: mine[head..<(mine.count - tail)], as: UTF16.self), gone = was.count - tail - head
+            guard gone > 0 || !typed.isEmpty else { return nil }
+            if head + gone <= other.0 { return (NSRange(location: head, length: gone), typed) }
+            guard head >= was.count - other.1 else { return nil }
+            return (NSRange(location: head + now.count - was.count, length: gone), typed)
+        }
         let there = now[head..<(now.count - tail)], typed = mine[head..<(mine.count - tail)]
         guard there != typed, there == was[head..<(was.count - tail)] || typed.starts(with: there) else { return nil }
         return (NSRange(location: head, length: there.count), String(decoding: typed, as: UTF16.self))
@@ -592,10 +599,19 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         return true
     }
 
-    private func load(_ source: String) {
+    private func load(_ source: String, tries: Int = 5) {
         guard PagePictures.shared.held(source) == nil else { return }
-        PagePictures.shared.load(source, from: store) { [weak self] image in
-            guard image != nil, let self else { return }
+        PagePictures.shared.load(source, from: store, again: tries < 5) { [weak self] image in
+            guard let self else { return }
+            guard image != nil else {
+                // The network may come back while the page is open.
+                guard tries > 0 else { return }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 30) { [weak self] in
+                    guard let self, self.view.window != nil, self.doc.lines.contains(where: { $0.thing?.image == source }) else { return }
+                    self.load(source, tries: tries - 1)
+                }
+                return
+            }
             // The room was a guess. Now that the picture is there, its line is laid out again.
             self.lay { thing, _ in thing.image == source }
         }

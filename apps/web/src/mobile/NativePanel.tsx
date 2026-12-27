@@ -98,7 +98,8 @@ const wordOf = (x: Element) => x.getAttribute("aria-label") ?? nameOf(x);
  */
 function leaverOf(at: Element): HTMLElement | undefined {
   const all = [...at.querySelectorAll<HTMLElement>("button")].filter((x) => x.getClientRects().length > 0), saves = all.some((x) => x.dataset["variant"] === "primary");
-  const ways = all.filter((x) => x.dataset["variant"] !== "primary");
+  // Ein gesperrtes „Cancel“ führt nirgends hin, das „Close“ daneben schon.
+  const ways = all.filter((x) => x.dataset["variant"] !== "primary" && !(x as HTMLButtonElement).disabled && x.getAttribute("aria-disabled") !== "true");
   for (const word of LEAVE_ORDER[saves ? "save" : "done"]) { const found = ways.filter((x) => word.test(wordOf(x))).at(-1); if (found) return found; }
   return undefined;
 }

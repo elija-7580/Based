@@ -15,11 +15,12 @@ const args = JSON.stringify({ id: "p1" });
 const run = { id: "r1", name: "Trash page", data: { kind: "request", status: "needsYou", title: "Trash page", approval: { callID: "c1", name: "trash_page", arguments: args } } };
 const snap = { runs: [run], agents: [], projects: [], tasks: [], main: { permissions: { rules: [] } } } as unknown as AgentSnapshot;
 const item = { key: "k1", kind: "approval", group: "needs", title: "Trash page", atMs: 0, canDone: false, runID: "r1", needs: { kind: "approval", id: "a", runID: "r1", callID: "c1", title: "Trash page", tool: "trash_page", args } } as unknown as HomeItem;
-let root: Root, sent: NativeApproval | undefined, status: string | undefined, loads: number, broken: boolean, opened: number;
+let root: Root, sent: NativeApproval | undefined, status: string | undefined, loads: number, broken: boolean, opened: number, empty: boolean, decided: string[], hold: Promise<unknown> | undefined;
 const client = {
   subscribe: () => () => {}, getState: () => ({ outline: [], status: { state: "ready" } }),
   agents: (q: { op: string }) => {
-    if (q.op === "pendingReviews") { loads += 1; if (broken) return Promise.reject(new Error("Offline")); return Promise.resolve([{ id: "r1", tool: "trash_page", app: "Claude", details: args, revision: "v1", effect: "Moves it to the trash." }]); }
+    if (q.op === "pendingReviews") { loads += 1; if (broken) return Promise.reject(new Error("Offline")); return Promise.resolve(empty ? [] : ["r1", "r2"].map((id) => ({ id, tool: "trash_page", app: "Claude", details: args, revision: "v1", effect: "Moves it to the trash." }))); }
+    if (q.op === "reviewRequest") { decided.push((q as unknown as { id: string }).id); if (hold) return hold.then(() => status); }
     return Promise.resolve(q.op === "reviewRequest" ? status : undefined);
   },
 } as unknown as StoreClient;
@@ -28,6 +29,9 @@ beforeEach(() => {
   loads = 0;
   opened = 0;
   broken = false;
+  empty = false;
+  decided = [];
+  hold = undefined;
   sent = undefined;
   shell.basedShell = { screens: true };
   shell.webkit = { messageHandlers: { basedBars: { postMessage: (m: { part?: string; model?: NativeApproval | null }) => { if (m.part === "approval") sent = m.model ?? undefined; return Promise.resolve(); } } } };
@@ -77,4 +81,38 @@ it("„Open“ gilt nur der Karte, auf der es stand", async () => {
   expect(opened).toBe(0);
   shell.basedScreens.act("approval", "open", sent!.key);
   expect(opened).toBe(1);
+});
+
+it("fehlt die Anfrage in der Liste, fragt die Karte von selbst noch einmal", async () => {
+  await vi.waitFor(() => expect(sent).toMatchObject({ busy: false }));
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  empty = true;
+  again();
+  await vi.waitFor(() => expect(sent).toMatchObject({ busy: true }));
+  empty = false;
+  await vi.advanceTimersByTimeAsync(3100);
+  await vi.waitFor(() => expect(sent).toMatchObject({ busy: false, decide: true }));
+});
+
+it("wer während der Antwort eine andere ansieht, kann dieselbe nicht noch einmal entscheiden", async () => {
+  const other = { ...item, key: "k2", runID: "r2", title: "Second", needs: { ...item.needs, id: "b", runID: "r2" } } as unknown as HomeItem;
+  let go = () => {}, waiting: { rows: { id: string }[] } | undefined;
+  const port = (shell.webkit as { messageHandlers: { basedBars: { postMessage: (m: { part?: string; model?: unknown }) => Promise<void> } } }).messageHandlers.basedBars, was = port.postMessage;
+  port.postMessage = (m) => { if (m.part === "waiting") waiting = m.model as typeof waiting; return was(m); };
+  flushSync(() => root.render(<PhoneApprovals client={client} snap={{ ...snap, runs: [run, { ...run, id: "r2" }] } as unknown as AgentSnapshot} items={[item, other]} approvals={[]} writable onOpen={() => {}} onAll={() => {}} />));
+  hold = new Promise<void>((done) => { go = done; });
+  status = "done";
+  const first = async (key: string) => { await vi.waitFor(() => expect(waiting?.rows.map((r) => r.id)).toEqual([key])); };
+  await first("k2");
+  await answer(true);
+  await vi.waitFor(() => expect(decided).toEqual(["r1"]));
+  void shell.basedScreens.act("waiting", "tap", "k2");
+  await first("k1");
+  void shell.basedScreens.act("waiting", "tap", "k1");
+  await first("k2");
+  await vi.waitFor(() => expect(sent).toMatchObject({ busy: true }));
+  void shell.basedScreens.act("approval", "answer", sent!.key, true, false);
+  expect(decided).toEqual(["r1"]);
+  go();
+  await vi.waitFor(() => expect(sent?.title).toBe("Second"));
 });
