@@ -195,3 +195,94 @@ it("Slash-Menü: davor Eingefügtes bleibt, ersetzter Text auch", () => {
   expect(text(typed, "t0")).toContain("entirely");
   expect(alive(typed).map((id) => text(typed, id)).join("")).toBe("entirely other words");
 });
+
+it("[[Titel]]: kommt die Antwort spät, sitzt die Erwähnung an ihrer Stelle; ohne Suche bleibt der Wortlaut", async () => {
+  for (const [found, want] of [[true, "Neu X Plan "], [false, "Neu X [[Plan]]"]] as const) {
+    const m = make(["X "]);
+    let settle: () => void = () => undefined;
+    const create = vi.fn(async () => "new");
+    const search = () => new Promise<{ id: string; title: string }[]>((ok, fail) => { settle = () => (found ? ok([{ id: "p1", title: "Plan" }]) : fail(new Error("offline"))); });
+    show(m, { pages: { search, create, get: () => undefined, subscribe: () => () => undefined } as never });
+    place(field("t0"), 2);
+    typeIn(field("t0"), "[[Plan]]");
+    await later();
+    remote(m, "t0", "Neu " + text(m, "t0"));
+    settle();
+    await later();
+    expect(text(m, "t0")).toBe(want);
+    expect(create).not.toHaveBeenCalled();
+    act(() => root.render(null));
+  }
+});
+
+it("Link: „Open link“ nimmt die eben geänderte Adresse und behält sie; Tab zu den Knöpfen schließt nicht", () => {
+  const m = make(["see here"]);
+  cmd.formatText(m.store, [{ blockId: "t0", from: 4, to: 8 }], "link", "https://example.org/a");
+  show(m);
+  act(() => {
+    field("t0").focus();
+    document.getSelection()!.selectAllChildren(field("t0").querySelector("a")!);
+    document.dispatchEvent(new Event("selectionchange"));
+  });
+  press(field("t0"), "k", { metaKey: true, code: "KeyK" });
+  const input = document.querySelector<HTMLInputElement>("[data-testid=link-popover] input")!;
+  act(() => input.focus());
+  fill(input, "https://example.org/b");
+  act(() => button("Open link").focus());
+  expect(document.querySelector("[data-testid=link-popover]")).toBeTruthy();
+  const opened: string[] = [];
+  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) { opened.push(this.href); });
+  act(() => button("Open link").click());
+  expect(opened).toEqual(["https://example.org/b"]);
+  expect(JSON.stringify(m.store.blocks.get("t0")?.text)).toContain("https://example.org/b");
+});
+
+/** Eine Seite mit genau einem Block dieser Art. */
+const single = (type: string, props: object) => {
+  const m = make([]);
+  m.store.transact("seed", (tx) => tx.put({ kind: "block", data: { id: "x", type, parent: "b:" + m.page, sk: "a", props, createdAt: 1, updatedAt: 1 } as never }), { undoable: false });
+  return m;
+};
+
+it("Bild: der jüngste Upload zählt, und bis die neue Datei da ist, lädt niemand die alte unter ihrem Namen", async () => {
+  const m = single("image", { asset: { id: "a", name: "a.png" } });
+  const done: Record<string, () => void> = {};
+  show(m, {
+    uploadFile: (f: File) => new Promise<string>((r) => { done[f.name] = () => r("based-asset:" + f.name); }),
+    resolveFileUrl: async (url: string) => { if (url !== "based-asset:a") throw new Error("missing"); return "blob:a"; },
+  } as never);
+  await later();
+  expect(host.querySelector(".bx2-image img")?.getAttribute("src")).toBe("blob:a");
+  const drop = (name: string) => act(() => {
+    const e = new Event("drop", { bubbles: true, cancelable: true });
+    Object.assign(e, { dataTransfer: { files: [new File(["x"], name, { type: "image/png" })], types: ["Files"] } });
+    host.querySelector(".bx2-image")!.dispatchEvent(e);
+  });
+  drop("old.png");
+  drop("new.png");
+  done["new.png"]!();
+  await later();
+  done["old.png"]!();
+  await later();
+  expect(m.store.blocks.get("x")?.props?.asset?.id).toBe("new.png");
+  expect(button("Download")).toBeUndefined();
+});
+
+it("Knopf einrichten: Getipptes übersteht eine Änderung von außen, und „Open added“ folgt seinem Schritt", async () => {
+  const m = single("button", { buttonLabel: "Go", buttonActions: [{ kind: "confirm", message: "Sure?" }, { kind: "addPage", title: "A" }, { kind: "openAdded", step: 1 }] });
+  show(m);
+  await later();
+  act(() => button("Edit button").click());
+  const message = () => host.querySelector<HTMLInputElement>("input[aria-label=Message]")!;
+  act(() => message().focus());
+  fill(message(), "Really send it?");
+  act(() => cmd.setBlockProps(m.store, ["x"], { buttonActions: [{ kind: "confirm", message: "From my phone" }, { kind: "addPage", title: "A" }, { kind: "openAdded", step: 1 }] } as never, "Edit"));
+  expect(message().value).toBe("Really send it?");
+  act(() => message().blur());
+  const steps = () => m.store.blocks.get("x")!.props!.buttonActions!;
+  expect(steps()[0]).toMatchObject({ message: "Really send it?" });
+  act(() => button("Remove step 1").click());
+  expect(steps()).toMatchObject([{ kind: "addPage" }, { kind: "openAdded", step: 0 }]);
+  act(() => button("Remove step 1").click());
+  expect(steps()).toEqual([{ kind: "openAdded" }]);
+});
