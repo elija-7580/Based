@@ -592,6 +592,8 @@ final class GraphField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
         let now = view, at = now.place(net.points[node])
         let free = CGRect(x: 0, y: 0, width: bounds.width, height: max(1, bounds.height - covered)).insetBy(dx: 30, dy: 30)
         guard !free.contains(at) else { return }
+        // Otherwise a move under way would carry it out again.
+        halt()
         fits = false
         jump(to: .at(now.k, net.points[node], on: middle))
     }

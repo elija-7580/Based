@@ -40,6 +40,8 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
     private var marks: String?
     /// The selection right after the last edit went out. If it has moved since, the answer must not pull it back.
     private var sent: NSRange?
+    /// The blocks of the lines the field shows, as last put in.
+    private var laid: [String] = []
     /// The text as the last state of the workspace put it here.
     private var base: NSString = ""
     /// Everything has to be drawn again, but an answer was still missing.
@@ -513,7 +515,8 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         starts.append(length)
         if doc.unheard { lost = missing(in: whole) }
         pending = nil
-        let old = Array(storage.string.utf16), new = Array(whole.utf16)
+        let old = Array(storage.string.utf16), new = Array(whole.utf16), rows = laid
+        laid = lines.map(\.id)
         let (head, tail) = Self.shared(old, new)
         let out = NSRange(location: head, length: old.count - head - tail), into = NSRange(location: head, length: new.count - head - tail)
         // Lines the difference touches, and one more on each side: a box ends where its neighbour is another.
@@ -551,7 +554,7 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         shown = doc.rev
         var next = before
         if let caret, before == sent || sent == nil { next = NSRange(location: caret.from, length: max(0, caret.to - caret.from)) } else {
-            let move = { (at: Int) -> Int in at <= head ? at : at >= out.upperBound ? at + into.length - out.length : min(at, into.upperBound) }
+            let move = { (at: Int) -> Int in at <= head ? at : at >= out.upperBound ? at + into.length - out.length : Self.carried(at, old, rows, new, starts, lines) ?? min(at, into.upperBound) }
             next = NSRange(location: move(before.location), length: 0)
             next.length = max(0, move(before.upperBound) - next.location)
         }
@@ -644,6 +647,16 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         storage.replaceCharacters(in: range, with: NSAttributedString(string: text, attributes: look))
         field.selectedRange = NSRange(location: range.location + (text as NSString).length, length: 0)
         flush()
+    }
+
+    /// Between two changes at once, a place keeps its line: by the block it stood in, then by what stayed the same there.
+    private static func carried(_ at: Int, _ old: [UInt16], _ ids: [String], _ new: [UInt16], _ starts: [Int], _ lines: [PageLine]) -> Int? {
+        let ends = old.indices.filter { old[$0] == 10 }
+        guard ends.count == ids.count, let row = ends.firstIndex(where: { $0 >= at }), let next = lines.firstIndex(where: { $0.id == ids[row] }) else { return nil }
+        let from = row == 0 ? 0 : ends[row - 1] + 1
+        let was = Array(old[from..<ends[row]]), now = Array(new[starts[next]..<(starts[next + 1] - 1)])
+        let (head, tail) = shared(was, now), place = at - from
+        return starts[next] + (place <= head ? place : place >= was.count - tail ? place + now.count - was.count : min(place, now.count - tail))
     }
 
     private static func line(at place: Int, _ starts: [Int]) -> Int {
