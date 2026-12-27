@@ -23,8 +23,8 @@ import com.friedrichulrich.based.model.DashboardModel
 private class Piece(val key: String, val content: @Composable () -> Unit)
 
 /** The widgets of a dashboard one below the other, each a card. The whole view of one is a screen of its own, which the workspace opens. */
-internal fun LazyListScope.widgets(store: Store, dashboard: DashboardModel) = dashboard.widgets.distinctBy { it.id }.forEach { widget ->
-    val enter = { store.haptics.play(Haptics.Kind.Soft); store.act(Part.list, "widget", widget.id) }
+internal fun LazyListScope.widgets(store: Store, dashboard: DashboardModel, seat: String?) = dashboard.widgets.distinctBy { it.id }.forEach { widget ->
+    val enter = { store.haptics.play(Haptics.Kind.Soft); store.act(Part.list, "widget", widget.id, seat = seat) }
     val pieces = buildList {
         add(Piece("head") { Column { WidgetHead(widget, enter); widget.chart?.let { chart ->
             Column((if (widget.open == true) Modifier.press(act = enter) else Modifier).fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 14.dp), Arrangement.spacedBy(8.dp)) {
@@ -33,7 +33,7 @@ internal fun LazyListScope.widgets(store: Store, dashboard: DashboardModel) = da
             }
         } } })
         widget.note?.let { note -> add(Piece("note") { Words(note, Modifier.padding(horizontal = 16.dp, vertical = 14.dp), Type.sub, palette.quiet) }) }
-        store.rows(widget.rows.orEmpty()).distinctBy { it.id }.forEach { row -> add(Piece("row/" + row.id) { ListRow(store, Part.list, row) }) }
+        store.rows(widget.rows.orEmpty()).distinctBy { it.id }.forEach { row -> add(Piece("row/" + row.id) { ListRow(store, Part.list, row, seat = seat) }) }
         widget.more?.let { more -> add(Piece("more") { Row(Modifier.fillMaxWidth().press(act = enter).heightIn(min = 52.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) { Words(more, style = Type.sub.medium(), color = palette.accent) } }) }
     }
     pieces.forEachIndexed { at, piece -> item("widget/" + widget.id + "/" + piece.key) {

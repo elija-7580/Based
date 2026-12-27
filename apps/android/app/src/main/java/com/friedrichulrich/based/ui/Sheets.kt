@@ -48,18 +48,22 @@ fun Sheets(shell: Shell) {
     val request = store.request.takeIf { ask == null }
     val compose = store.compose.takeIf { ask == null && request == null }
     val form = store.form.takeIf { ask == null && request == null && compose == null }
-    Sheet(ask, { "ask" }, { if (it.asked) 0.94f else 0.72f }, waits = true, gone = { store.act(Part.ask, "close") }) { AskSheet(shell, it) }
-    Sheet(request, { it.key }, { null }, waits = true, gone = { store.act(Part.request, "close") }) { model ->
-        SheetHead("Approval") { store.act(Part.request, "close") }
+    // By its task: a question that comes up while another is pulled down stays. The states of one question share the front of its key.
+    Sheet(ask, { it.key.substringBefore(':') }, { if (it.asked) 0.94f else 0.72f }, waits = true, gone = { store.act(Part.ask, "close", it.key) }) { AskSheet(shell, it) }
+    Sheet(request, { it.key }, { null }, waits = true, gone = { store.act(Part.request, "close", it.key) }) { model ->
+        SheetHead("Approval") { store.act(Part.request, "close", model.key) }
         Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 20.dp)) { ApprovalCard(store, Part.request, model) }
     }
     // What was written isn't pulled away without a question.
     var leaves by remember(compose?.id) { mutableStateOf(false) }
     var loose by remember(compose?.id) { mutableStateOf(false) }
-    Sheet(compose, { it.id }, { 0.96f }, { loose || it.dirty == true || it.busy == true }, { if (it.busy != true) leaves = true }, { store.act(Part.compose, "close", false, seat = it.seat) }) { ComposeSheet(shell, it, leaves, { on -> leaves = on }) { on -> loose = on } }
+    val begun = remember(store.compose?.id) { Begun() }
+    // Both go down together: a sheet on its way out keeps what is written in it.
+    Sheet(compose?.let { it to begun }, { it.first.id }, { 0.96f }, { (it) -> loose || it.dirty == true || it.busy == true }, { (it) -> if (it.busy != true) leaves = true }, { (it) -> store.act(Part.compose, "close", false, seat = it.seat) }, waits = true) { (it, begun) -> ComposeSheet(shell, it, begun, leaves, { on -> leaves = on }) { on -> loose = on } }
     // A form that stays open against the wish to close it comes again under a new id. What was written in it is still there.
     var seat by remember { mutableStateOf("") }
-    val next = form?.let { seatOf(it.id) } ?: seat.takeIf { it == seatOf("$it:1") }.orEmpty()
+    // Something above it, such as "Ask Based", only covers it.
+    val next = store.form?.let { seatOf(it.id) } ?: seat.takeIf { it == seatOf("$it:1") }.orEmpty()
     if (next != seat) seat = next
     val spots = remember(seat) { Spots() }
     // What is only read is as high as it needs, what is filled in takes the whole one.

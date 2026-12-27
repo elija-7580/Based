@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.friedrichulrich.based.PageDoc
 import com.friedrichulrich.based.model.PeerModel
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
@@ -53,6 +54,16 @@ fun peerRange(peer: PeerModel, start: Int, end: Int): IntRange {
 
 /** Where the name begins, so that it stays inside the screen. */
 fun peerLeft(x: Float, name: Int, room: Int, edge: Float): Float = maxOf(edge, minOf(x, room - edge - name))
+
+/** How far up each name moves, so that those in the same place stand above one another. `near`: closer than that they would meet. */
+fun peerSteps(spots: List<PeerSpot>, near: Float): List<Int> {
+    val steps = ArrayList<Int>()
+    for ((at, spot) in spots.withIndex()) {
+        val taken = (0 until at).filter { abs(spots[it].x - spot.x) < near && abs(spots[it].top - spot.top) < (spot.bottom - spot.top) / 2 }.map { steps[it] }
+        steps += generateSequence(0) { it + 1 }.first { it !in taken }
+    }
+    return steps
+}
 
 /**
  * Where others are writing on this page: a line in ink, a tinted selection, and for three seconds after every move the name
@@ -73,12 +84,13 @@ fun BoxScope.PeersLayer(field: PageField, doc: PageDoc) {
             drawRoundRect(colors.text, Offset(spot.x - 1.dp.toPx(), spot.top), Size(2.dp.toPx(), spot.bottom - spot.top), CornerRadius(1.dp.toPx()))
         }
     }
-    for (spot in spots) key(spot.peer.id) { PeerName(spot) }
+    val steps = peerSteps(spots, with(LocalDensity.current) { 160.dp.toPx() })
+    spots.forEachIndexed { at, spot -> key(spot.peer.id) { PeerName(spot, steps[at]) } }
 }
 
 /** The name, until nothing has moved for three seconds. Longer it would cover the line above. Then a dot says that somebody is here. */
 @Composable
-private fun BoxScope.PeerName(spot: PeerSpot) {
+private fun BoxScope.PeerName(spot: PeerSpot, step: Int) {
     val peer = spot.peer
     var fresh by remember { mutableStateOf(true) }
     LaunchedEffect(peer.block, peer.from, peer.to) { fresh = true; delay(3000); fresh = false }
@@ -86,13 +98,14 @@ private fun BoxScope.PeerName(spot: PeerSpot) {
     val tone = palette.desk(peer.tone)
     val density = LocalDensity.current
     val letters = with(density) { minOf(12.sp.toPx(), 20.dp.toPx()).toSp() }
-    val dot = with(density) { 4.dp.toPx() to 6.dp.toPx() }
-    if (shown < 1f) Box(Modifier.offset { IntOffset((spot.x - dot.first).roundToInt(), (spot.top - dot.second).roundToInt()) }.alpha(1 - shown).size(8.dp).background(tone, CircleShape).border(1.dp, palette.ink, CircleShape))
+    val dot = with(density) { (4 - 10 * step).dp.toPx() to 6.dp.toPx() }
+    // Whoever doesn't see the dot hears whose it is.
+    if (shown < 1f) Box(Modifier.offset { IntOffset((spot.x - dot.first).roundToInt(), (spot.top - dot.second).roundToInt()) }.alpha(1 - shown).then(if (shown > 0f) Modifier else Modifier.clearAndSetSemantics { contentDescription = "${peer.name} is here"; testTag = "page-peer" }).size(8.dp).background(tone, CircleShape).border(1.dp, palette.ink, CircleShape))
     if (shown > 0f) Box(Modifier.matchParentSize()) {
         Box(Modifier.layout { measurable, room ->
             val edge = 8.dp.toPx()
             val made = measurable.measure(room.copy(minWidth = 0, minHeight = 0, maxWidth = (room.maxWidth - 2 * edge).roundToInt().coerceAtLeast(0)))
-            layout(made.width, made.height) { made.place(peerLeft(spot.x - 1.dp.toPx(), made.width, room.maxWidth, edge).roundToInt(), (spot.top - made.height + 2.dp.toPx()).roundToInt()) }
+            layout(made.width, made.height) { made.place(peerLeft(spot.x - 1.dp.toPx(), made.width, room.maxWidth, edge).roundToInt(), (spot.top - made.height * (step + 1) + 2.dp.toPx()).roundToInt()) }
         }.alpha(shown).clearAndSetSemantics { contentDescription = "${peer.name} is here"; testTag = "page-peer" }.background(tone, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 1.dp)) {
             Words(peer.name, style = Type.foot.copy(fontSize = letters, lineHeight = letters * 1.35f, fontWeight = FontWeight.SemiBold), color = palette.ink, lines = 1)
         }

@@ -94,7 +94,7 @@ internal fun LaneBoard(shell: Shell, name: String, list: ListModel, lanes: List<
                 Box(Modifier.fillMaxWidth().height(0.7.dp).background(palette.line))
                 LazyColumn(Modifier.fillMaxWidth().weight(1f).semantics { testTag = "list-lanes" }, contentPadding = endRoom(56.dp)) {
                     lanes.distinctBy { it.id }.forEach { lane ->
-                        item("lane/" + lane.id, "lane") { GroupHead(shell, lane.title, Section(lane.id, lane.title, state = lane.state, count = lane.count, open = lane.open, rows = emptyList()), Modifier.pinned(state).width(seen).padding(horizontal = Margin + 4.dp)) }
+                        item("lane/" + lane.id, "lane") { GroupHead(shell, lane.title, Section(lane.id, lane.title, state = lane.state, count = lane.count, open = lane.open, rows = emptyList()), list.seat, Modifier.pinned(state).width(seen).padding(horizontal = Margin + 4.dp)) }
                         if (lane.open) item("cells/" + lane.id, "cells") {
                             // Every cell is as high as the fullest one.
                             Row(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp).height(IntrinsicSize.Min), Arrangement.spacedBy(Gap)) {
@@ -102,7 +102,7 @@ internal fun LaneBoard(shell: Shell, name: String, list: ListModel, lanes: List<
                             }
                         }
                     }
-                    if (list.more == true) item("more/" + lanes.size + "/" + lanes.sumOf { lane -> lane.sections.sumOf { it.rows.size } }) { Box(Modifier.pinned(state).width(seen)) { More(store, Part.list) } }
+                    if (list.more == true) item(moreKey(lanes.size, lanes.sumOf { lane -> lane.sections.sumOf { it.rows.size } })) { Box(Modifier.pinned(state).width(seen)) { More(store, Part.list, list.seat) } }
                 }
             }
         }
@@ -123,10 +123,10 @@ private fun LaneCell(store: Store, list: ListModel, lanes: List<LaneModel>, lane
     val rest = (cell.count ?: 0) - cell.rows.size
     val name = cell.title.orEmpty() + ", " + lane.title
     Column(modifier.fillMaxHeight().heightIn(min = 60.dp).background(palette.well, RoundedCornerShape(20.dp)).padding(8.dp), Arrangement.spacedBy(8.dp)) {
-        store.rows(cell.rows).distinctBy { it.id }.forEach { row ->
-            key(row.id) { BoardCard(store, row, Modifier.fillMaxWidth()) { if (list.create == null) emptyList() else laneMoves(store, lanes, lane, cell, row) } }
+        store.rows(cell.rows, "list:" + list.page).distinctBy { it.id }.forEach { row ->
+            key(row.id) { BoardCard(store, row, list.seat, Modifier.fillMaxWidth()) { if (list.create == null) emptyList() else laneMoves(store, list.seat, lanes, lane, cell, row) } }
         }
-        if (rest > 0) LaneButton("$rest more", "chevron.down", "$rest more in $name", "lane-more") { store.haptics.play(Haptics.Kind.Soft); store.act(Part.list, "more", cell.id) }
+        if (rest > 0) LaneButton("$rest more", "chevron.down", "$rest more in $name", "lane-more") { store.haptics.play(Haptics.Kind.Soft); store.act(Part.list, "more", cell.id, seat = list.seat) }
         list.create?.let {
             if (entry == cell.id) field(it, cell.id, Modifier.background(palette.card, Tile))
             else LaneButton(it.label, "plus", it.label + " in " + name, "lane-add") { write(cell.id) }
@@ -143,10 +143,10 @@ private fun LaneButton(label: String, symbol: String, words: String, tag: String
 
 /** Where a card can go: to the other columns of its lane, and to the other lanes in a second step. A card with two options stands
  *  in two columns, so the workspace also hears which cell it leaves. A folded lane says nothing about its cells. */
-private fun laneMoves(store: Store, lanes: List<LaneModel>, lane: LaneModel, cell: Section, row: RowModel): List<Entry> {
+private fun laneMoves(store: Store, seat: String?, lanes: List<LaneModel>, lane: LaneModel, cell: Section, row: RowModel): List<Entry> {
     fun entry(to: Section, label: String) = Entry(label, "arrow.right") {
         store.haptics.play(Haptics.Kind.Medium)
-        store.act(Part.list, "move", row.id, to.rows.lastOrNull { it.id != row.id }?.id ?: "", "after", to.id, cell.id)
+        store.act(Part.list, "move", row.id, to.rows.lastOrNull { it.id != row.id }?.id ?: "", "after", to.id, cell.id, seat = seat)
     }
     return lane.sections.filter { it.id != cell.id }.map { entry(it, "Move to " + it.title.orEmpty()) } +
         lanes.filter { it.id != lane.id && it.sections.isNotEmpty() }.map { other -> Entry("Move to " + other.title, "arrow.right", choices = other.sections.map { entry(it, it.title.orEmpty()) }) }
@@ -154,10 +154,10 @@ private fun laneMoves(store: Store, lanes: List<LaneModel>, lane: LaneModel, cel
 
 /** A card of a board. Its box ticks it off, the rest opens it, held it says where it can go. */
 @Composable
-internal fun BoardCard(store: Store, row: RowModel, modifier: Modifier = Modifier, extra: () -> List<Entry>) {
+internal fun BoardCard(store: Store, row: RowModel, seat: String?, modifier: Modifier = Modifier, extra: () -> List<Entry>) {
     Row(modifier.clip(Tile).background(palette.card), verticalAlignment = Alignment.CenterVertically) {
         val checks = row.lead?.check == true
-        if (checks) Box(Modifier.padding(start = 12.dp)) { CheckButton(store, row.title, row.lead?.on == true) { store.act(Part.list, "check", row.id, it) } }
-        HoldBox(store, Part.list, row, Modifier.weight(1f), extra) { RowLine(row, Modifier.fillMaxWidth().padding(start = if (checks) 0.dp else 14.dp, end = 14.dp, top = 12.dp, bottom = 12.dp), 2, !checks) }
+        if (checks) Box(Modifier.padding(start = 12.dp)) { CheckButton(store, row.title, row.lead?.on == true) { store.act(Part.list, "check", row.id, it, seat = seat) } }
+        HoldBox(store, Part.list, row, Modifier.weight(1f), extra, seat) { RowLine(row, Modifier.fillMaxWidth().padding(start = if (checks) 0.dp else 14.dp, end = 14.dp, top = 12.dp, bottom = 12.dp), 2, !checks) }
     }
 }

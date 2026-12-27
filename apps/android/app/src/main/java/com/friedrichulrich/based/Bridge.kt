@@ -73,14 +73,18 @@ class Bridge(private val receive: (to: String, body: JsonObject, reply: (Any?, S
         val to = page ?: run { done?.invoke(null); return }
         val id = ++count
         if (done != null) waiting[id] = done
-        send(to, mapOf("call" to id, "target" to target, "name" to name, "values" to values))
+        if (!send(to, mapOf("call" to id, "target" to target, "name" to name, "values" to values))) waiting.remove(id)?.invoke(null)
     }
 
     /** An event on the window of the workspace. */
     fun tell(event: String) { page?.let { send(it, mapOf("event" to event)) } }
 
+    /** False when it could not be sent, for example for want of memory. */
     @SuppressLint("RequiresFeature")
-    private fun send(to: JavaScriptReplyProxy, message: Map<String, Any?>) { runCatching { to.postMessage(json(message).toString()) } }
+    private fun send(to: JavaScriptReplyProxy, message: Map<String, Any?>): Boolean = runCatching { to.postMessage(json(message).toString()) }.isSuccess
+
+    /** Whoever asked always hears something. A question without an answer would hold up everything behind it. */
+    private fun answer(to: JavaScriptReplyProxy, id: Int, value: Any?, error: String?) = answered(value, error) { send(to, mapOf("reply" to id) + it) }
 
     private fun take(text: String, proxy: JavaScriptReplyProxy) {
         val message = runCatching { Reader.parseToJsonElement(text).jsonObject }.getOrNull() ?: return
@@ -91,6 +95,23 @@ class Bridge(private val receive: (to: String, body: JsonObject, reply: (Any?, S
         val id = message["id"]?.jsonPrimitive?.intOrNull ?: return
         val to = message["to"].text ?: return
         val body = message["body"] as? JsonObject ?: return
-        receive(to, body) { value, error -> send(proxy, if (error == null) mapOf("reply" to id, "value" to value) else mapOf("reply" to id, "error" to error)) }
+        receive(to, body) { value, error -> answer(proxy, id, value, error) }
     }
+}
+
+/** How often the workspace has ended by itself lately. Three times within a minute is enough. */
+class Crashes {
+    private val times = ArrayDeque<Long>()
+    fun again(now: Long): Boolean {
+        times += now
+        while (now - times.first() > 60_000) times.removeFirst()
+        if (times.size < 3) return true
+        times.clear()
+        return false
+    }
+}
+
+/** Sends the answer, or a short word that there is none when it is too large to be sent. */
+internal fun answered(value: Any?, error: String?, send: (Map<String, Any?>) -> Boolean) {
+    if (!send(if (error == null) mapOf("value" to value) else mapOf("error" to error)) && error == null) send(mapOf("error" to "This is too large for this device."))
 }

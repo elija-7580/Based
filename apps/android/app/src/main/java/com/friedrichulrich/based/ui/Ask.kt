@@ -219,7 +219,7 @@ fun ColumnScope.AskSheet(shell: Shell, model: AskModel) {
     /** What the field has taken over last. */
     val rev = remember { intArrayOf(model.draft.rev) }
     LaunchedEffect(model.draft.rev) { if (rev[0] != model.draft.rev) { rev[0] = model.draft.rev; draft.follow(model.draft.text, over = model.draft.over, typed = typed) } }
-    SheetHead(if (model.asked) "" else model.title) { store.act(Part.ask, "close") }
+    SheetHead(if (model.asked) "" else model.title) { store.act(Part.ask, "close", model.key) }
     CompositionLocalProvider(LocalOpen provides { url ->
         // Everything else is a thing of Based or nothing at all, as in a conversation. The workspace knows which.
         if (leaves(url)) MainActivity.visit(shell.context, url.toUri()) else store.act(Part.ask, "link", url)

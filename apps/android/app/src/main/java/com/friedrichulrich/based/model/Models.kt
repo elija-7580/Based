@@ -164,7 +164,8 @@ object TickReader : KSerializer<Tick> {
     override fun serialize(encoder: Encoder, value: Tick) = encoder.encodeSerializableValue(String.serializer(), value.label)
 }
 
-@Serializable data class Undo(val text: String, val button: String)
+/** `id`: which change it takes back. It goes back with the tap, as the next one may stand there by then. */
+@Serializable data class Undo(val text: String, val button: String, val id: Int? = null)
 
 /** The list of a database, tasks among them. `page` says which one. */
 @Serializable data class ListModel(
@@ -196,8 +197,10 @@ object TickReader : KSerializer<Tick> {
     val title: String, val layout: Layout, val views: List<Choice>, val tools: List<Choice>, val day: Int, val today: Int,
     val weekStart: Int, val columns: Int, val zoom: Double, val work: List<Int>? = null, val open: Int,
     val days: List<Day>, val marks: Map<String, Int>, val searching: Boolean? = null, val more: Boolean? = null,
-    val create: Boolean? = null, val note: Undo? = null, val empty: Empty? = null,
+    val create: Boolean? = null, val note: Undo? = null, val empty: Empty? = null, /** The first day that is loaded, and the one after the last. */ val range: List<Int>? = null,
 ) {
+    /** Whether a day without anything is a free one. */
+    fun knows(day: Int) = range == null || range.size != 2 || day in range[0] until range[1]
     @Serializable enum class Layout { @SerialName("day") Day, @SerialName("days") Days, @SerialName("month") Month, @SerialName("list") List }
     /** `whole`: all day and due. */
     @Serializable data class Day(val day: Int, val label: String, val whole: List<RowModel>, val rows: List<RowModel>)
@@ -217,6 +220,8 @@ object TickReader : KSerializer<Tick> {
     val readOnly: Boolean? = null, val links: List<RowModel>, val linksTitle: String? = null, val focus: Focus? = null, val find: Int? = null,
     /** Why the page can only be read, and the way out. */
     val notes: List<Note>? = null,
+    /** Its text did not arrive, also when it was sent again. */
+    val stuck: Boolean? = null,
 ) {
     @Serializable data class Focus(val at: String, val rev: Double)
 }
@@ -238,6 +243,8 @@ object TickReader : KSerializer<Tick> {
     val lines: List<PageLine>, val caret: Caret? = null, val suggest: List<PageSuggestion>? = null, val begin: String? = null,
     /** Tables that changed, and the cell where writing goes on. */
     val tables: List<PageTablePatch>? = null, val cell: PageCell? = null,
+    /** With `first`: our edit of this number was not taken. What it said stands only here. */
+    val refused: Int? = null,
 ) {
     @Serializable data class Caret(val from: Int, val to: Int)
 }
@@ -261,6 +268,8 @@ object TickReader : KSerializer<Tick> {
 @Serializable data class SubtasksModel(val page: String, val rows: List<RowModel>, val done: Int, val create: Boolean? = null)
 @Serializable data class TalkModel(
     val page: String, val items: List<Post>, val quick: List<Choice>, val writable: Boolean? = null, val assign: Boolean? = null, val busy: Boolean? = null, val error: String? = null,
+    /** The post somebody came here for. */
+    val focus: String? = null,
 ) {
     @Serializable data class Post(
         val id: String, val who: String, val `when`: String, val text: List<Block>? = null, val source: String? = null, val state: String? = null, val line: String? = null,
@@ -409,6 +418,8 @@ object TickReader : KSerializer<Tick> {
     val types: Boolean? = null,
     /** False: Settings > Phone > Swipe gestures is off. Then no swipe leads anywhere. */
     val swipes: Boolean? = null,
+    /** The screen of ours is still the one before. Until the new one stands, a finger would hit what is about to go. */
+    val settles: Boolean? = null,
 ) {
     @Serializable data class Tab(val id: String, val label: String, val symbol: String, val badge: Int? = null)
     /** `create`: it makes something new and stands at the bottom right. */
