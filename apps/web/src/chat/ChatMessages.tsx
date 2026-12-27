@@ -20,7 +20,7 @@ import { createContext, memo, useSyncExternalStore, useContext, useEffect, useMe
 import { BasedButton, BasedApproval, BasedIconButton } from "@based/ui/astryx";
 import { showMenu } from "@based/ui/native";
 import { StatusCircle } from "@based/ui";
-import { cutOffText, NOT_CONFIRMED, activityOf, blocksOf, requestsByTurn, shownSteps, STEP_STATE, versionLabel } from "./answerView.js";
+import { cutOffText, NOT_CONFIRMED, unfinished, activityOf, blocksOf, requestsByTurn, shownSteps, STEP_STATE, versionLabel } from "./answerView.js";
 import { ChatRequests } from "./ChatRequests.js";
 import type { StoreClient } from "../worker/client.js";
 import { acpKind, approvalDetail, basedTool, isCommand, plainOutput, stepPage, stepTarget, targetName, waitingTarget, type StepGroup } from "./steps.js";
@@ -246,7 +246,7 @@ export function StepRow({ group, approval, onAnswer, undo, cut = false }: { /** 
   const command = isCommand(part);
   const wanted = approval && !approval.preview ? approvalDetail(approval.call.name, approval.call.arguments) : undefined;
   const target = targetName(many && !same ? "" : waitingTarget(part, approval), title);
-  const unconfirmed = cut && group.parts.some((p) => p.status === "running");
+  const unconfirmed = cut && group.parts.some(unfinished);
   const token = !many && part.status === "done" && undo?.session && part.undo?.startsWith(undo.session + ":") ? part.undo : undefined;
   const result = many || !part.undo ? undefined : undo?.results[part.undo];
   const misses = group.parts.filter((p) => p.status === "failed").length;

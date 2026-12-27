@@ -47,6 +47,10 @@ it("does not show a step as running after the answer was cut off, and says what 
     show(mail, {});
     expect(host.querySelector(".chat-step")?.textContent).toContain("Not confirmed");
     expect(host.textContent).toContain("may already be done. Check before you retry.");
+    // Whether it was allowed before the app went away is not stored, so it may have run as well.
+    show([...mail, { type: "permissionRequest", id: "call_0", name: "send_mail", input: { to: "ada@example.com" } } as StoredChatEvent], {});
+    expect(host.querySelector(".chat-step")?.textContent).toContain("Not confirmed");
+    expect(host.textContent).toContain("may already be done. Check before you retry.");
     // Another window can still be working on it.
     show(mail, { resumable: false });
     expect(host.textContent).not.toContain("Not confirmed");

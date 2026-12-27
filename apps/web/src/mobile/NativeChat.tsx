@@ -11,7 +11,7 @@ import type { useModel } from "../ai/model.js";
 import { appearanceStore } from "../appearance.js";
 import { jumpToBlock } from "../brain/jump.js";
 import type { BrainChat } from "../brain/runtime.js";
-import { cutOffText, NOT_CONFIRMED, activityOf, blocksOf, requestsByTurn, shownSteps, STEP_STATE, versionLabel } from "../chat/answerView.js";
+import { cutOffText, NOT_CONFIRMED, unfinished, activityOf, blocksOf, requestsByTurn, shownSteps, STEP_STATE, versionLabel } from "../chat/answerView.js";
 import type { AiConfig } from "../chat/aiConfig.js";
 import { formatLabel, splitArtifacts, type Artifact } from "../chat/artifacts.js";
 import { ArtifactDock, useShelf, useShelfOpen } from "../chat/ArtifactWorkspace.js";
@@ -199,9 +199,9 @@ function useNativeTurns(input: TurnsInput) {
       const token = !many && part.status === "done" && s.undoSession && part.undo?.startsWith(s.undoSession + ":") ? part.undo : undefined;
       const result = many || !part.undo ? undefined : s.undone[part.undo], failed = g.parts.every((p) => p.status === "failed"), targets = many && !same ? g.parts.map((p) => named(stepTarget(p))).filter(Boolean) : [];
       const output = (!many || same) && part.output && !failed ? plainOutput(part.output) : "", cut = output.length > OUTPUT && !whole.has(turn + "\n" + g.id);
-      return { id: g.id, label: g.label, state: failed || (stale && g.parts.some((p) => p.status === "running")) ? "stopped" : many ? "done" : STEP_STATE[part.status] ?? "done", ...(target ? { target } : {}), ...(many ? { count: g.parts.length } : {}), ...(failed ? { failed: part.output ? plainOutput(part.output) : "This step didn’t work." } : {}),
+      return { id: g.id, label: g.label, state: failed || (stale && g.parts.some(unfinished)) ? "stopped" : many ? "done" : STEP_STATE[part.status] ?? "done", ...(target ? { target } : {}), ...(many ? { count: g.parts.length } : {}), ...(failed ? { failed: part.output ? plainOutput(part.output) : "This step didn’t work." } : {}),
         ...(targets.length ? { items: targets } : {}), ...(output ? { output: cut ? output.slice(0, OUTPUT) : output } : {}), ...(cut ? { cut: true as const } : {}), ...(!many && stepPage(part) && !(result?.ok && !result.pending) ? { open: true as const } : {}),
-        ...(token && !result?.ok ? { undo: result?.pending ? "busy" as const : "ready" as const } : {}), ...(result && !result.pending ? { note: result.text } : stale && g.parts.some((p) => p.status === "running") ? { note: NOT_CONFIRMED } : {}) };
+        ...(token && !result?.ok ? { undo: result?.pending ? "busy" as const : "ready" as const } : {}), ...(result && !result.pending ? { note: result.text } : stale && g.parts.some(unfinished) ? { note: NOT_CONFIRMED } : {}) };
     };
     const lastAnswer = items.findLastIndex((i) => i.kind === "assistant"), since = items.findLast((i) => i.kind === "user")?.at;
     let asked: Extract<TranscriptItem, { kind: "user" }> | undefined;

@@ -35,9 +35,11 @@ export const shownSteps = (block: readonly ChatPart[], all: boolean, waits: (p: 
 
 /** Der Schritt lief noch, als die Antwort abbrach: ob er etwas getan hat, weiß hier niemand. */
 export const NOT_CONFIRMED = "Not confirmed";
+/** Auch ein Schritt, der zuletzt auf ein Ja wartete: Ob es noch kam, steht nicht im Verlauf. */
+export const unfinished = (p: ChatPart): boolean => p.status === "running" || p.status === "waiting";
 /** Der Satz über „Retry“ an einer Antwort ohne Ende. Blieb ein Schritt offen, der etwas ändert oder verschickt, steht er dabei. */
 export function cutOffText(turn: ChatTurnBuilder): string {
-  const open = turn.parts.find((p) => p.kind === "tool" && p.status === "running" && !isReadStep(p));
+  const open = turn.parts.find((p) => p.kind === "tool" && unfinished(p) && !isReadStep(p));
   return "Based was closed or lost the connection while answering." + (open ? ` “${stepLabel(open.toolName, open.input)}” may already be done. Check before you retry.` : "");
 }
 
