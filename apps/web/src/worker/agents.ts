@@ -403,22 +403,7 @@ export class AgentHost {
         const schedule = s.schedules().find(item => item.id === a.id);
         return schedule && scheduleActivity(schedule, s.runs(), triggerOf(schedule.data)?.serverCalendar ? workspaceEvents(this.store) : [], Date.now(), run => s.activity(run));
       }
-      case "retryRun": return this.checked(() => {
-        const run = s.run(a.id);
-        if (!run || (a.attempt ?? 0) !== (run.data.retryCount ?? 0) || !["failed", "cancelled"].includes(run.data.status))
-          throw new Error("This run has changed. Open it again.");
-        const info = s.activity(run);
-        if (!info.retry) throw new Error(info.blocked ?? "This run cannot be restarted.");
-        if (run.data.kind === "main" && run.data.taskID) {
-          const task = s.task(run.data.taskID);
-          if (task.data.runID !== run.id || task.data.state !== "failed") throw new Error("The task has changed. Open it again.");
-          s.apply(task.id, { type: "retry" });
-          return s.run(run.id);
-        }
-        const result = s.retryRun(a.id);
-        if (result?.data.status === "failed") throw new Error("This run can't be restarted. Check the plan.");
-        return result;
-      });
+      case "retryRun": return this.checked(() => s.restartRun(a.id, a.attempt ?? 0));
       case "followUp": return this.checked(() => s.followUp(a.id, a.text));
       case "ensureRuns": {
         const home = ensureWorkspaceRuns(this.store);

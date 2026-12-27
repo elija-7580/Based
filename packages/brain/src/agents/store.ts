@@ -1048,6 +1048,27 @@ export class AgentStore {
     return this.updateRun(id, { retry: true, status: "queued", result: "", lease: null, approval: null, resume: null });
   }
 
+  /**
+   * „Retry“ aus der App und das Werkzeug `retry_run`: prüft wie die Oberfläche und sagt, warum es nicht geht. `attempt`:
+   * der Versuch, den der Aufrufer gesehen hat; ist inzwischen ein weiterer gestartet, geschieht nichts.
+   */
+  restartRun(id: string, attempt?: number): Rec<RunData> {
+    const run = this.run(id);
+    if (!run || (attempt !== undefined && attempt !== (run.data.retryCount ?? 0)) || !["failed", "cancelled"].includes(run.data.status))
+      throw new Error("This run has changed. Open it again.");
+    const info = this.activity(run);
+    if (!info.retry) throw new Error(info.blocked ?? "This run cannot be restarted.");
+    if (run.data.kind === "main" && run.data.taskID) {
+      const task = this.task(run.data.taskID);
+      if (task.data.runID !== run.id || task.data.state !== "failed") throw new Error("The task has changed. Open it again.");
+      this.apply(task.id, { type: "retry" });
+      return this.run(run.id)!;
+    }
+    const result = this.retryRun(id);
+    if (!result || result.data.status !== "queued") throw new Error("This run can't be restarted. Check the plan.");
+    return result;
+  }
+
   // MARK: Pläne (Agenten-Graph, graph.ts)
 
   plans(): Rec<AgentPlanData>[] {
