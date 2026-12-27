@@ -10,6 +10,8 @@ import { slotParts } from "../slotParts.js";
 export const PageView = part(() => Promise.all([import("../screens/PageView.js"), slotParts.preload()]).then(([m]) => m.PageView));
 export const BoardView = sidePart("Board", () => import("@based/editor").then((m) => m.BoardView));
 export const PhoneBar = sidePart("Phone bar", () => import("../phone/PhoneBar.js").then((m) => m.PhoneBar));
+/** Kommt mit der Leiste: Ihr Mikrofon soll beim ersten Tipp schon jemanden erreichen. */
+export const PhoneCapture = sidePart("Phone capture", () => import("../phone/PhoneBar.js").then((m) => m.PhoneCapture));
 /** Schirm und Blätter, die iOS aus dem gezeichneten Web liest (nur iPhone-App). */
 export const NativePanel = sidePart("Phone screen", () => import("../mobile/NativePanel.js").then((m) => m.NativePanel));
 export const NativeDialogs = sidePart("Phone sheets", () => import("../mobile/NativePanel.js").then((m) => m.NativeDialogs));

@@ -34,7 +34,9 @@ import { releaseNativeStart } from "./mobile/nativeStart.js";
 import { phoneNavigation, phonePlaces } from "./phone/places.js";
 import { phoneShortcut } from "./phone/phonePrefs.js";
 import { PhoneAskSheet } from "./phone/PhoneAskSheet.js";
+import { PhoneCaptureHost } from "./phone/PhoneCaptureHost.js";
 import { PHONE_CREATE } from "./phone/phoneNew.js";
+import { keepPlace } from "./phone/keepPlace.js";
 import { usePhoneLayout } from "./phone/usePhoneLayout.js";
 import { Sidebar } from "./components/Sidebar.js";
 import { AreaViewContext, type AreaView } from "./shell/areaView.js";
@@ -164,6 +166,7 @@ export function App({ client, history }: { client: StoreClient; history: History
   /** Ein älteres Fenster hält den Workspace: es liefert die Termine noch nicht mit. */
   const outdated = useShell(client, (s) => s.ready && !!s.agents && s.agents.workspaceEvents === undefined);
   const phone = usePhoneLayout();
+  useEffect(keepPlace, []);
   const route = useSyncExternalStore(history.subscribe, () => history.route);
   const [assignmentError, setAssignmentError] = useState<{ id: number; message: string }>();
   const dismissAssignmentError = useCallback(() => setAssignmentError(undefined), []);
@@ -791,6 +794,8 @@ export function App({ client, history }: { client: StoreClient; history: History
       ) : null}
       {phone && guest ? live("nativeGuest", ({ titles }) => <NativeGuest route={route} home={homePage} title={(homePage && titles.get(homePage)) || ""} onNavigate={navigate} onSearch={() => setQuickFind(true)} />) : null}
       {!guest ? <PhoneAskSheet client={client} phone={phone} ai={ai} route={route} create={readOnly ? undefined : commands} onNavigate={navigate} /> : null}
+      {!guest ? live("captureHost", ({ agents }) => <PhoneCaptureHost inbox={route.name === "notifications"} openRecording={false} writable={ready && !readOnly} notifications={agents?.notifications}
+        openPage={openPage} openInbox={() => navigate({ name: "notifications" })} />) : null}
       <VoiceNote client={client} enabled={ready && !readOnly && !isGuest()} recover={!phone} onSaved={openPage} />
       {ai ? <ViewBoundary area="Chat"><Suspense fallback={null}><ChatDock client={client} history={history} route={route} /></Suspense></ViewBoundary> : null}
       <Notice notice={assignmentError ?? notice} onDismiss={assignmentError ? dismissAssignmentError : client.dismissNotice} />

@@ -131,12 +131,12 @@ it("lässt nach einer gescheiterten Suche nichts von der vorigen stehen und such
   flushSync(() => t.linkDatabase("e"));
   await t.act("search", "Alpha");
   const ids = () => form!.sections.flatMap((s) => s.items.map((i) => i.id));
-  expect(ids()).toEqual(["Alpha"]);
+  await vi.waitFor(() => expect(ids()).toEqual(["Alpha"]));
   await t.act("search", "Beta");
-  expect(ids()).toEqual(["lost", "search:again"]);
+  await vi.waitFor(() => expect(ids()).toEqual(["lost", "search:again"]));
   down = false;
   await t.act("press", "search:again");
-  expect(ids()).toEqual(["Beta"]);
+  await vi.waitFor(() => expect(ids()).toEqual(["Beta"]));
 });
 
 it("schließt das Blatt erst, wenn die Datenbank da ist, und lässt es noch einmal versuchen", async () => {

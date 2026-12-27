@@ -236,7 +236,7 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
   const [cli, setCli] = useState<{ session: CliSession; connection: CodingConnection }>();
   const t = useTranscript(s.events);
   const sources = useSame(useMemo(() => answerSources(t.items), [t]), sameList);
-  const [scheduled, setScheduled] = useState<string>();
+  const [scheduled, setScheduled] = useState<string>(), [scheduledIn, setScheduledIn] = useState<string>();
   /** Je Aufruf ein frisches Formular, sonst stünde noch der Text der vorigen Nachricht darin. */
   const asked = useRef(0);
   const [jump, setJump] = useState<{ id: string; message?: string }>();
@@ -299,8 +299,8 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
   const opened = useRef(s.chatID);
   useEffect(() => {
     if (opened.current === s.chatID) return;
-    // Ein offenes „Schedule task“ gehört zu dem Chat, aus dem es kam.
-    if (opened.current) setScheduled(undefined);
+    // Ein offenes „Schedule task“ gehört zu dem Chat, aus dem es kam: Dort steht es mit dem Geschriebenen wieder da.
+    if (!opened.current) setScheduledIn((chat) => chat ?? s.chatID);
     opened.current = s.chatID;
     const at = history?.route, id = controller.getState().chatID;
     if (at?.name === "chat" && !at.projectID && at.id !== id) history!.navigate({ name: "chat", ...(id ? { id } : {}) }, { replace: true });
@@ -386,8 +386,11 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
     if (isGuest() || status.state === "readonly") return toast.show("Scheduling needs a writable workspace.");
     const command = parseChatCommand(text);
     asked.current++;
+    setScheduledIn(s.chatID);
     setScheduled(command?.name === "schedule" ? command.arg : researchQuestion(text) ?? text.trim());
   };
+  /** Das Formular ist offen und gehört hierher. Sonst wartet es verborgen: Was darin steht, ginge mit ihm verloren. */
+  const scheduling = scheduled !== undefined && scheduledIn === s.chatID;
   // Die Rückfrage zu privaten Angaben gilt dem Chat, in dem sie gestellt wurde.
   useEffect(() => () => brain?.dismissPrivacyCheck(), [brain, s.chatID]);
   const lastUser = t.items.filter((i) => i.kind === "user").length;
@@ -648,8 +651,8 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
           more={[...(info ? [{ label: "Rename…", onSelect: () => setRenaming({ id: info.id, title, at: "title" }) }, { label: info.pinned ? "Unpin" : "Pin to top", onSelect: () => rowActions.pin?.(info) }, { label: "Copy link", onSelect: () => rowActions.copyLink?.(info) }, { label: "Export as Markdown", onSelect: () => rowActions.exportChat?.({ ...info, title }) }, {}] : []), ...moreItems, ...(info ? [{}, { label: "Delete chat", danger: true, onSelect: () => { deleteChat(info.id); if (fromList) setPane("history"); } }] : [])]}
           submit={submitNative} again={submitRequest} onDraft={onDraft} onRetry={() => report(controller.retry())} onOpen={openHit} onSettings={openModelSettings} onSchedule={schedule} onCancelEdit={cancelEdit} onNew={nothingNew ? undefined : startNew} onChats={() => { setFromList(true); setPane("history"); }} fromList={fromList}
           onProject={(projectID) => history?.navigate({ name: "chat", projectID })} jump={jump?.message && jump.id === s.chatID && !s.loading ? jump.message : undefined} onJumped={() => setJump(undefined)} onGithub={(text) => setGithub((g) => ({ text, n: g.n + 1 }))} extras={extras} />}
-      {scheduled !== undefined && !agents && !loadError ? <NativeScheduleWait close={() => setScheduled(undefined)} /> : null}
-      {scheduled !== undefined && agents && writable ? <NativeSchedule client={client} snap={agents} initial={scheduled} close={() => setScheduled(undefined)} manage={manageSchedule} /> : null}
+      {scheduling && !agents && !loadError ? <NativeScheduleWait close={() => setScheduled(undefined)} /> : null}
+      {scheduling && agents && writable ? <NativeSchedule client={client} snap={agents} initial={scheduled} close={() => setScheduled(undefined)} manage={manageSchedule} /> : null}
       {renaming?.at === "title" ? <NativeChatName title={renaming.title} onSave={saveName} onClose={endRename} /> : null}
       {skillDraft ? <NativeSkill draft={skillDraft} onSave={saveSkill} onClose={() => setSkillDraft(undefined)} /> : null}
       {comparing && <CompareDialog controller={controller} config={config} close={() => setComparing(false)} settings={() => { setComparing(false); chatSettings(); }} />}
@@ -687,9 +690,9 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
           {onClose ? <IconButton variant="ghost" label="Close chat" icon={<Icon name="close" size={18} />} onClick={onClose} /> : null}
         </span>
       </header>
-      {scheduled !== undefined && !agents && !loadError && <BasedInlineStatus message="Loading routines…"
+      {scheduling && !agents && !loadError && <BasedInlineStatus message="Loading routines…"
         action={<BasedButton variant="ghost" label="Cancel" onClick={() => setScheduled(undefined)} />} />}
-      {scheduled !== undefined && agents && writable && <div className="chat-fill"><ChatSchedule key={asked.current} client={client} snap={agents} initial={scheduled}
+      {scheduled !== undefined && agents && <div className={scheduling && writable ? "chat-fill" : undefined} hidden={!scheduling || !writable}><ChatSchedule key={asked.current} client={client} snap={agents} initial={scheduled}
         close={() => setScheduled(undefined)} manage={manageSchedule} /></div>}
       {comparing && <CompareDialog controller={controller} config={config} close={() => setComparing(false)} settings={() => { setComparing(false); chatSettings(); }} />}
       <div className="chat-body">
