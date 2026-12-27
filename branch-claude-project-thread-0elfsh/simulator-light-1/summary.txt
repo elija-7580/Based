@@ -1,29 +1,40 @@
 ** TEST BUILD SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testTyping]' started.
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:525: error: -[BasedUITests.BasedUITests testTyping] : XCTAssertEqual failed: ("Light|Heating|Costs|Rent and van|Keys|Boxes|Light|Heating|Costs|Rent and van|Keys|Boxes|Light|Heating|Costs|Rent and van|Keys|Bo|xes||") is not equal to ("Light|Heating|Costs|Rent and van|Keys|Boxes|Light|Heating|Costs|Rent and van|Keys|Boxes|Light|Heating|Costs|Rent and van|Keys|Boxes||") - Round 3
-Test Case '-[BasedUITests.BasedUITests testTyping]' failed (125.175 seconds).
-Test Suite 'BasedUITests' failed at 2026-12-27 05:35:39.089.
-Test Suite 'BasedUITests.xctest' failed at 2026-12-27 05:35:39.090.
-Test Suite 'Selected tests' failed at 2026-12-27 05:35:39.091.
+Test Case '-[BasedUITests.BasedUITests testTyping]' passed (177.401 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testTyping]' started.
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:533: error: -[BasedUITests.BasedUITests testTyping] : XCTAssertEqual failed: ("Light|Heating|Costs|Rent and van|Key|s|Boxes||") is not equal to ("Light|Heating|Costs|Rent and van|Keys|Boxes||") - Round 1
+Test Case '-[BasedUITests.BasedUITests testTyping]' failed (124.123 seconds).
+Test Suite 'BasedUITests' failed at 2026-12-27 06:46:40.713.
+Test Suite 'BasedUITests.xctest' failed at 2026-12-27 06:46:40.716.
+Test Suite 'Selected tests' failed at 2026-12-27 06:46:40.717.
 ** TEST EXECUTE FAILED **
 Test Case '-[BasedUITests.BasedUITests testTyping]' started.
-Test Case '-[BasedUITests.BasedUITests testTyping]' passed (118.419 seconds).
+Test Case '-[BasedUITests.BasedUITests testTyping]' passed (160.380 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testTyping]' started.
-Test Case '-[BasedUITests.BasedUITests testTyping]' passed (124.338 seconds).
+Test Case '-[BasedUITests.BasedUITests testTyping]' passed (131.753 seconds).
 ** TEST EXECUTE SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testPage]' started.
-Test Case '-[BasedUITests.BasedUITests testPage]' passed (188.221 seconds).
+Test Case '-[BasedUITests.BasedUITests testTyping]' started.
+Test Case '-[BasedUITests.BasedUITests testTyping]' passed (113.034 seconds).
 ** TEST EXECUTE SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testTable]' started.
-Test Case '-[BasedUITests.BasedUITests testTable]' passed (464.215 seconds).
+Test Case '-[BasedUITests.BasedUITests testTyping]' started.
+Test Case '-[BasedUITests.BasedUITests testTyping]' passed (151.794 seconds).
 ** TEST EXECUTE SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testTable]' started.
-Test Case '-[BasedUITests.BasedUITests testTable]' passed (420.796 seconds).
-** TEST EXECUTE SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testViews]' started.
-Test Case '-[BasedUITests.BasedUITests testViews]' passed (141.108 seconds).
-** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testTyping]' started.
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:533: error: -[BasedUITests.BasedUITests testTyping] : XCTAssertEqual failed: ("Light|Heating|#|Costs|Rent and van1. Keys|Boxes|||") is not equal to ("Light|Heating|Costs|Rent and van|Keys|Boxes||") - Round 1
+Test Case '-[BasedUITests.BasedUITests testTyping]' failed (108.139 seconds).
+Test Suite 'BasedUITests' failed at 2026-12-27 07:03:35.321.
+Test Suite 'BasedUITests.xctest' failed at 2026-12-27 07:03:35.322.
+Test Suite 'Selected tests' failed at 2026-12-27 07:03:35.322.
+** TEST EXECUTE FAILED **
+Test Case '-[BasedUITests.BasedUITests testTyping]' started.
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:533: error: -[BasedUITests.BasedUITests testTyping] : XCTAssertEqual failed: ("Light|Heating|Costs|Rent and van|Ke|ys|Boxes||") is not equal to ("Light|Heating|Costs|Rent and van|Keys|Boxes||") - Round 1
+Test Case '-[BasedUITests.BasedUITests testTyping]' failed (106.711 seconds).
+Test Suite 'BasedUITests' failed at 2026-12-27 07:06:48.472.
+Test Suite 'BasedUITests.xctest' failed at 2026-12-27 07:06:48.474.
+Test Suite 'Selected tests' failed at 2026-12-27 07:06:48.475.
+** TEST EXECUTE FAILED **
 Test Case '-[BasedUITests.BasedUITests testWalk]' started.
-Test Case '-[BasedUITests.BasedUITests testWalk]' passed (429.697 seconds).
+Test Case '-[BasedUITests.BasedUITests testWalk]' passed (408.653 seconds).
 ** TEST EXECUTE SUCCEEDED **
