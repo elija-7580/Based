@@ -900,7 +900,7 @@ export class StoreHost {
       if (history.pending && !this.historyTimer && !this.stopped) this.historyTimer = setInterval(tick, 20_000);
     });
     // Alte Versionen ausdünnen, nicht beim Start selbst.
-    setTimeout(() => history.maintain(), 30_000);
+    setTimeout(() => { if (!this.stopped) void this.inSlices("history maintain", history.maintainSteps()).catch(() => undefined); }, 30_000);
   }
 
   historyAction(a: HistoryAction): unknown {

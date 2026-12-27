@@ -16,7 +16,9 @@ import {
   type HistoryStats,
   type HistoryVersion,
   type StoreChange,
+  runAtOnce,
   type VersionHistory,
+  type Work,
   type WorkspaceStore,
 } from "@based/core";
 import type { HistoryContent, HistoryList, HistoryRestoreResult } from "./protocol.js";
@@ -194,8 +196,14 @@ export class PageHistory {
 
   /** Alte Versionen ausdünnen und unbenutzte Objekte wegräumen. */
   maintain(): { removed: number; swept: number } {
+    return runAtOnce(this.maintainSteps());
+  }
+
+  *maintainSteps(): Work<{ removed: number; swept: number }> {
     try {
-      return { removed: this.history.prune(this.now() / 1000), swept: this.history.collectGarbage() };
+      const removed = this.history.prune(this.now() / 1000);
+      yield;
+      return { removed, swept: yield* this.history.collectGarbageSteps() };
     } catch (e) {
       this.lastError = e instanceof Error ? e.message : String(e);
       return { removed: 0, swept: 0 };

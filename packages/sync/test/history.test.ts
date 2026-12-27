@@ -86,4 +86,61 @@ describe("SqliteHistoryStorage", () => {
     h.forget("P");
     expect(h.versions("P")).toEqual([]);
   });
+
+  it("aufräumen in Stücken: Versionen, die währenddessen entstehen, behalten ihre Objekte", () => {
+    const db = openNodeDatabase();
+    const h = new VersionHistory(new SqliteHistoryStorage(db));
+    const page = (id: string, n: number) => [block(id, "w", id), ...Array.from({ length: n }, (_, i) => block(`${id}-${i}`, `b:${id}`, `Text ${i} auf ${id}`))];
+    h.record("weg", page("weg", 1500), "weg");
+    h.record("bleibt", page("bleibt", 3), "bleibt");
+    h.forget("weg"); // seine Objekte sind jetzt frei – bis eine neue Version sie wieder braucht
+    const after = new VersionHistory(h.storage);
+    const sweep = after.collectGarbageSteps();
+    sweep.next();
+    // Fertig, bevor gelöscht wird: dieselben Objekte, nur wiederverwendet
+    const again = after.record("weg", page("weg", 700), "weg")!;
+    // Mitten in der Arbeit, während gelöscht wird
+    const open = after.recordSteps("zwei", [block("zwei", "w", "zwei"), ...page("weg", 1200).slice(701)], "zwei");
+    for (let i = 0; i < 300; i++) open.next();
+    let r = sweep.next();
+    while (!r.done) { open.next(); r = sweep.next(); }
+    let made = open.next();
+    while (!made.done) made = open.next();
+    expect(r.value).toBeGreaterThan(0);
+    for (const v of [again, made.value!, after.versions("bleibt")[0]!]) expect(after.blocksOf(v).missing).toEqual([]);
+    expect(after.blocksOf(again).blocks.length).toBe(701);
+    after.collectGarbage();
+    for (const v of [again, made.value!]) expect(after.blocksOf(v).missing).toEqual([]);
+    expect(after.collectGarbage()).toBe(0);
+  });
+
+  it("aufräumen abgebrochen: der nächste Lauf holt es nach, keine Version verliert etwas", () => {
+    const storage = new SqliteHistoryStorage(openNodeDatabase());
+    const h = new VersionHistory(storage);
+    const page = (id: string) => [block(id, "w", id), ...Array.from({ length: 2500 }, (_, i) => block(`${id}-${i}`, `b:${id}`, `Text ${i} auf ${id}`))];
+    h.record("weg", page("weg"), "weg");
+    const kept = h.record("bleibt", page("bleibt"), "bleibt")!;
+    h.forget("weg");
+    const sweep = new VersionHistory(storage).collectGarbageSteps(); // Prozess endet nach drei Stücken
+    for (let i = 0; i < 3; i++) sweep.next();
+    const next = new VersionHistory(storage);
+    expect(next.collectGarbage()).toBeGreaterThan(0);
+    expect(next.blocksOf(kept)).toMatchObject({ missing: [] });
+    expect(storage.objectHashes().length).toBe(2502);
+  });
+
+  it("unveränderte Seite: keine Transaktion, kein Schreiben; ein fehlendes Objekt wird ersetzt", () => {
+    const db = openNodeDatabase();
+    const blocks = [block("P", "w", "Seite"), block("t", "b:P", "eins")];
+    const v = new VersionHistory(new SqliteHistoryStorage(db)).record("P", blocks, "Seite")!;
+    const again = new VersionHistory(new SqliteHistoryStorage(db)); // neue Sitzung: kennt noch keine Hashes
+    const wrote: string[] = [], run = db.run.bind(db), exec = db.exec.bind(db);
+    db.run = (sql, params) => { wrote.push(sql); run(sql, params); };
+    db.exec = (sql) => { wrote.push(sql); exec(sql); };
+    expect(again.record("P", blocks, "Seite")).toBeNull();
+    expect(wrote).toEqual([]);
+    run("DELETE FROM objects WHERE hash != ?", [v.manifest]);
+    expect(new VersionHistory(new SqliteHistoryStorage(db)).record("P", blocks, "Seite")).toBeNull();
+    expect(again.blocksOf(v).missing).toEqual([]);
+  });
 });
