@@ -145,4 +145,12 @@ describe("mail_read mit attachment", () => {
     expect(await api.attachment!("m1", "f1")).toEqual({ filename: "a.txt", contentType: "application/octet-stream", bytes: utf8("hi") });
     expect(paths).toEqual(["/mail/v1/messages/m1", "/mail/v1/messages/m1/attachments/f1"]);
   });
+
+  it("über HTTP: Eine Seite statt JSON (Anmeldung im WLAN) ist ein Fehler, keine leere Antwort", async () => {
+    const answers = (body: string | null, status: number) => httpMailApi({ url: "http://s", token: "t", fetch: async () => new Response(body, { status }) });
+    await expect(answers("<html>Please sign in</html>", 200).accounts()).rejects.toMatchObject({ status: 0 });
+    await expect(answers("<html>Bad gateway</html>", 502).accounts()).rejects.toMatchObject({ status: 502 });
+    await expect(answers('{"accounts":[]}', 200).accounts()).resolves.toEqual([]);
+    await expect(answers(null, 204).removeAccount("a")).resolves.toBeUndefined();
+  });
 });

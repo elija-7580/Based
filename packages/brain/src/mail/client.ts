@@ -31,7 +31,14 @@ export function httpMailApi(opts: MailHttpOptions): MailApi {
       if (e instanceof Error && e.name === "AbortError") throw e;
       throw new MailError("The Based server could not be reached.", 0);
     }
-    const data = (await res.json().catch(() => ({}))) as { error?: string; field?: MailError["field"] } & T;
+    const text = await res.text().catch(() => "");
+    let data = {} as { error?: string; field?: MailError["field"] } & T;
+    try {
+      if (text) data = JSON.parse(text) as typeof data;
+    } catch {
+      // Die Anmeldeseite eines WLANs etwa antwortet auf alles mit HTTP 200
+      if (res.ok) throw new MailError("Something else answered instead of the Based server.", 0);
+    }
     if (!res.ok) {
       if (res.status === 404 && !data.error) throw new MailError("Your Based server is too old for mail. Update it and try again.", 404);
       throw new MailError(data.error ?? `Mail request failed (HTTP ${res.status}).`, res.status, data.field);
