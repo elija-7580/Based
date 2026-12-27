@@ -2,6 +2,7 @@
 // Transaktion (`commitImport`). Port von Swift Interop/ImportBuilder.swift und NotionImport.swift (`ImportReport`).
 // Records behalten ihre Quell-IDs: ein zweiter Import derselben Seite aktualisiert sie an Ort und Stelle; was in Based
 // seitdem geändert oder hinzugefügt wurde, bleibt (Reimport-Schutz, BSD-32).
+import { DEFAULT_MAX_ASSET_BYTES, formatBytes } from "./asset-size.js";
 import type { Block, BlockProps, Database, DatabaseView, PropertyValue, RichText } from "../model/records.js";
 import { keyBetween, keysBetween } from "../sortkeys.js";
 import { keyOf, type Tx, type WorkspaceStore } from "../store/store.js";
@@ -70,15 +71,6 @@ export class AssetRejected extends Error {
     super(message);
     this.name = "AssetRejected";
   }
-}
-
-/** Größenlimit je Datei beim Import (100 MB). */
-export const DEFAULT_MAX_ASSET_BYTES = 100 * 1024 * 1024;
-
-export function formatBytes(n: number): string {
-  if (n < 1024) return `${n} B`;
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(n < 10 * 1024 ? 1 : 0)} KB`;
-  return `${(n / (1024 * 1024)).toFixed(n < 10 * 1024 * 1024 ? 1 : 0)} MB`;
 }
 
 /** Lässt nur Dateien bis `maxBytes` durch; größere werden abgelehnt (`AssetRejected`) und in `skipped` gemerkt. */

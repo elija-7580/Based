@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { notionIDInName, notionUUID, type JSONValue } from "@based/core";
+import { notionUUID, type JSONValue } from "@based/core";
 import type { McpConnection } from "./client.js";
+import { notionLink } from "./notion-link.js";
 
 export const NOTION_ENDPOINT = "https://mcp.notion.com/mcp";
 type Data = Record<string, unknown>;
@@ -12,13 +13,6 @@ function unpack(text: string): Data {
     const value = JSON.parse(text);
     return Array.isArray(value) ? { results: value } : record(value);
   } catch { return { text }; }
-}
-export function notionLink(raw: string) {
-  try {
-    const u = new URL(raw);
-    if (u.protocol !== "https:" || u.username || u.password || u.port || !/(^|\.)notion\.(so|site|com)$/i.test(u.hostname)) return;
-    return notionIDInName(u.pathname);
-  } catch { return; }
 }
 const uuid = (v: unknown) => notionUUID(str(v)) ?? notionLink(str(v));
 export interface NotionHit { id: string; title: string; icon: string; database: boolean }

@@ -22,6 +22,7 @@ import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { BasedButton, BasedEmpty, BasedInlineForm, BasedFaces, BasedIconButton, BasedListRow, BasedNavRow, BasedPicker, BasedSwitcher, BasedToast, BasedToken } from "@based/ui/astryx";
 import { pastedFile } from "./pastedFile.js";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type RefObject } from "react";
+import { LateDetail, useLate } from "../shell/LateDetail.js";
 import { StatusCircle } from "@based/ui";
 import { showMenu, useRowGestures } from "@based/ui/native";
 import { useNow } from "../home/hooks.js";
@@ -128,6 +129,13 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
   const asked = useAskedRun(client, state, current?.head.target);
   const sheet = drawn ? asked : undefined;
 
+  // Die erste Taste zeigt nur die Markierung, die Fläche daneben klappt im nächsten Bild auf (ihr Aufbau samt neuer
+  // Zeilenbreite kostete in WebKit 40 bis 60 ms). Ein Klick, eine schmale Ansicht und das Schließen warten nie.
+  const latePreview = useRef(false);
+  const opened = useLate(!!current && !sheet, latePreview.current && !!current);
+  const wasOpen = useRef(false);
+  useEffect(() => { wasOpen.current = opened; }, [opened]);
+
   // Schmal ersetzt die Vorschau die Liste (mit eigenem „Back“); breit steht sie daneben und ist kein Schritt.
   useBackStep(!!current && !sheet, () => setSelected(undefined), () => shownIn(rootRef.current, ".inbox-back"));
   const currentCapture = current && captures.get(current.head.id)?.data;
@@ -145,7 +153,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
 
   useEffect(() => {
     if (selected) listRef.current?.querySelector(`[data-key="${CSS.escape(selected)}"]`)?.scrollIntoView({ block: "nearest" });
-  }, [selected]);
+  }, [selected, opened]);
   // Schmal verschwindet die Liste hinter der Vorschau und mit ihr der Fokus: E, U und Enter gelten weiter.
   useLayoutEffect(() => {
     const root = rootRef.current, list = listRef.current;
@@ -160,6 +168,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
   const fresh = useRef<InboxRow | undefined>(undefined);
   const panesRef = useRef<HTMLDivElement>(null);
   const pick = (row: InboxRow) => {
+    latePreview.current = false;
     if (!current) {
       fresh.current = row;
       panesRef.current?.setAttribute("data-fresh", "");
@@ -290,7 +299,8 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
       return;
     }
     switch (k.do) {
-      case "move": setSelected(moveSelection(keys, selected, k.by)); break;
+      // Steht die Vorschau daneben, folgt sie ein Bild später (shell/LateDetail.tsx); schmal ersetzt sie die Liste sofort.
+      case "move": latePreview.current = !!panesRef.current && getComputedStyle(panesRef.current).getPropertyValue("--beside").trim() === "1"; setSelected(moveSelection(keys, selected, k.by)); break;
       case "open": if (!current) return; if (k.beside) asSplit(() => open(current)); else open(current); break;
       case "done": if (current) done(current); else return; break;
       // Nicht am gezeichneten Hinweis prüfen: zwischen Antwort und Zeichnen gäbe es sonst eine Lücke, in der Z verloren geht.
@@ -339,7 +349,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
         if (e.dataTransfer.files.length > 1) { setToast({ text: "Drop one file at a time." }); return; }
         const file = e.dataTransfer.files[0]!;
         setCapture((now) => ({ ...now, file }));
-      }} data-testid="notifications-screen" tabIndex={-1} ref={rootRef} data-open={current && !sheet ? "" : undefined} onKeyDown={onKeyDown}>
+      }} data-testid="notifications-screen" tabIndex={-1} ref={rootRef} data-open={opened ? "" : undefined} onKeyDown={onKeyDown}>
       {/* 13.12.2026: Der Bereich Inbox hat eine Leiste, egal ob Notifications oder For you offen ist. Vorher stand hier
           der Seitenbaum und bei For you plötzlich die Inbox-Leiste – die Seitenleiste wechselte die Bedeutung im selben Bereich. */}
       <AreaSidebar label="Inbox" sub={<>
@@ -393,9 +403,10 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
                   waits={waits(line.row)} fixed={!writable} now={expanded.has(line.row.key) ? now : undefined} selected={line.row.key === selected} picked={picked.has(line.row.key)} />
               ))}
             </ul>
-            {current && !sheet ? <PaneDivider initial={0.4} label="Resize list and preview" storageKey="based.inbox.share" /> : null}
+            {opened ? <PaneDivider initial={0.4} label="Resize list and preview" storageKey="based.inbox.share" /> : null}
             <section className="inbox-preview" aria-label="Preview" data-testid="notifications-preview">
-              {sheet && state.agents ? <PhoneRequest key={"sheet-" + sheet.id} client={client} snap={state.agents} runID={sheet.id} approvals={sheet.approvals} writable={writable} onOpen={() => { setSelected(undefined); onNavigate({ name: "agent", id: sheet.id }); }} onClose={() => setSelected(undefined)} /> : current ? <Preview row={current} client={client} state={state} onNavigate={onNavigate} onSetup={() => onNavigate({ name: "settings", page: "meetings" })} onFiling={ideaFiling.open} capture={currentCapture} revision={failedAt ?? 0} writable={writable} onOriginal={() => {
+              <LateDetail id={sheet ? "sheet" : opened ? current?.key : undefined} late={latePreview.current && wasOpen.current}>
+              {sheet && state.agents ? <PhoneRequest key={"sheet-" + sheet.id} client={client} snap={state.agents} runID={sheet.id} approvals={sheet.approvals} writable={writable} onOpen={() => { setSelected(undefined); onNavigate({ name: "agent", id: sheet.id }); }} onClose={() => setSelected(undefined)} /> : current && opened ? <Preview row={current} client={client} state={state} onNavigate={onNavigate} onSetup={() => onNavigate({ name: "settings", page: "meetings" })} onFiling={ideaFiling.open} capture={currentCapture} revision={failedAt ?? 0} writable={writable} onOriginal={() => {
                 const route = targetRoute(current.head.target);
                 if (route) onNavigate(route);
               }} onBack={() => setSelected(undefined)} onOpen={() => open(current)} onDone={() => done(current)} /> : (
@@ -404,6 +415,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
                   <p className="t-desc">Pick a notification to see it here.</p>
                 </div>
               )}
+              </LateDetail>
             </section>
           </>
         )}
