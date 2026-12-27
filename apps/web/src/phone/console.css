@@ -123,7 +123,7 @@ html[data-phone] .qf .qf-item .tile { background: none; color: var(--muted); }
 .shell[data-phone][data-route="trash"] [data-batch-list] > .row > .grow { flex-basis: calc(100% - 9rem); }
 .shell[data-phone] .area-topbar .area-actions { flex: none; flex-wrap: nowrap; margin-inline-start: auto; }
 .shell[data-phone] .area-topbar .area-split { display: none; }
-.shell[data-phone] .area-topbar :is(.area-actions, .area-more) .astryx-button { min-width: 3rem; height: 2.75rem; border: 0; border-radius: var(--radius-pill); background: none; color: var(--ink); box-shadow: none; }
+.shell[data-phone] .area-topbar :is(.area-actions, .area-more) .astryx-button { min-width: calc(var(--phone-hit) + var(--space-1)); height: var(--phone-hit); border: 0; border-radius: var(--radius-pill); background: none; color: var(--ink); box-shadow: none; }
 .shell[data-phone] .area-topbar .area-actions:has(.area-action-main), .shell[data-phone] .area-topbar .area-more:not(:empty) { background: var(--phone-card); border-radius: var(--radius-pill); box-shadow: var(--phone-shadow); }
 .shell[data-phone] .area-topbar:has(.area-more:not(:empty)) .area-actions:has(.area-action-main) { border-start-end-radius: 0; border-end-end-radius: 0; clip-path: inset(-1rem 0 -1rem -1rem); }
 .shell[data-phone] .area-topbar .area-actions:has(.area-action-main) ~ .area-more:not(:empty) { border-start-start-radius: 0; border-end-start-radius: 0; clip-path: inset(-1rem -1rem -1rem 0); }
@@ -215,7 +215,7 @@ html[data-phone] .qf .qf-item .tile { background: none; color: var(--muted); }
 
 /* Umschalter wie bei Linear: einzelne Kapseln ohne Kasten darum. Gezeichnet 34 px hoch, getroffen 44 px. */
 .shell[data-phone] .astryx-segmented-control.astryx-segmented-control { min-height: var(--phone-hit); gap: .125rem; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
-.shell[data-phone] .astryx-segmented-control-item.astryx-segmented-control-item { position: relative; isolation: isolate; min-height: var(--phone-hit); padding-inline: .8125rem; border: 0; border-radius: var(--radius-pill); background: none; box-shadow: none; color: var(--muted); font-size: .9375rem; font-weight: var(--type-label-weight); }
+.shell[data-phone] .astryx-segmented-control-item.astryx-segmented-control-item { position: relative; isolation: isolate; min-height: max(var(--phone-hit), 2.75rem); padding-inline: .8125rem; border: 0; border-radius: var(--radius-pill); background: none; box-shadow: none; color: var(--muted); font-size: .9375rem; font-weight: var(--type-label-weight); }
 .shell[data-phone] .astryx-segmented-control-item.astryx-segmented-control-item[aria-checked="true"] { color: var(--ink); }
 .shell[data-phone] .astryx-segmented-control-item[aria-checked="true"]::before { content: ""; position: absolute; z-index: -1; inset: .3125rem 0; border-radius: inherit; background: var(--phone-chosen); box-shadow: var(--phone-shadow); }
 
