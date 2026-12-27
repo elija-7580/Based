@@ -48,6 +48,12 @@ globalThis.addEventListener("activate", (event) => {
     .filter((key) => key.startsWith(prefix) && key !== current).map((key) => caches.delete(key)))));
 });
 
+// The very first page was loaded before this worker existed and would go past the cache until it is reloaded: offline,
+// a view it has not opened yet then fails although it is stored. That page asks once it can (src/shell/webApp.ts).
+globalThis.addEventListener("message", (event) => {
+  if (event.data === "based-claim") event.waitUntil(globalThis.clients.claim());
+});
+
 // A cache that never answers must not hold up the start: after this long the network serves the file.
 const CACHE_WAIT_MS = 3000;
 

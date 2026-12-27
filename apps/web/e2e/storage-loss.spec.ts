@@ -6,6 +6,7 @@ import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fullShell } from "./full-shell.js";
 
 let ctx: BrowserContext;
 let dir: string;
@@ -104,4 +105,18 @@ test("Websitedaten gelöscht, während Based offen ist: nicht mehr „On this de
   await expect(page.getByTestId("sync-status")).toHaveAttribute("data-state", "memory");
   await notice(page).getByRole("button", { name: "Export…" }).click();
   await expect(page.getByRole("dialog", { name: /Export/ })).toBeVisible();
+});
+
+test("Erster Besuch, dann offline: noch nie geöffnete Ansichten gehen auf", async ({ playwright, browserName, baseURL }) => {
+  const page = await open(playwright as never, browserName, baseURL!);
+  await fullShell(ctx);
+  await ready(page, "/#prefs-account");
+  await expect(page.getByTestId("web-app-status")).toHaveText("Ready", { timeout: 30_000 });
+  await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
+  await ctx.setOffline(true);
+  for (const [route, heading] of [["chat", "Ask Based"], ["trash", "Trash"]] as const) {
+    await page.evaluate((r) => { location.hash = r; }, route);
+    await expect(page.getByRole("main").getByRole("heading", { name: heading }).first()).toBeVisible();
+    await expect(page.getByText("Something went wrong")).toHaveCount(0);
+  }
 });
