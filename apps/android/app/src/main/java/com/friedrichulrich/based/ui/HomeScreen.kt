@@ -4,12 +4,15 @@ package com.friedrichulrich.based.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -20,9 +23,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,6 +52,7 @@ import com.friedrichulrich.based.model.Section
 fun HomeScreen(shell: Shell) {
     val store = shell.store
     val home = store.home ?: return
+    val large = largeText()
     ScreenList(shell, "home", Part.home) {
         item("date") { Words(home.date, Modifier.padding(horizontal = Margin + 4.dp).padding(bottom = 14.dp).semantics { heading(); testTag = "home-date" }, Type.sub, palette.quiet) }
         home.note?.let { item("note") { Trouble(it, Modifier.padding(horizontal = Margin + 4.dp).padding(bottom = 16.dp)) } }
@@ -56,26 +62,26 @@ fun HomeScreen(shell: Shell) {
             when {
                 section.faces == true -> faces(section.id, section.title, section.rows) { store.tap(Part.home, it) }
                 section.cards == true -> shelf(shell, section)
-                section.tiles == true -> tiles(section) { store.tap(Part.home, it) }
+                section.tiles == true -> tiles(section, large) { store.tap(Part.home, it) }
                 else -> section(store, Part.home, section)
             }
         }
     }
 }
 
-/** Places in two columns: a whole list of them would push everything else away. */
-private fun LazyListScope.tiles(section: Section, open: (RowModel) -> Unit) {
+/** Places in two columns: a whole list of them would push everything else away. With very large text a name needs the whole width. */
+private fun LazyListScope.tiles(section: Section, large: Boolean, open: (RowModel) -> Unit) {
     title(section.id, section.title)
-    items(section.rows.chunked(2), { section.id + "/" + it[0].id }) { pair ->
+    items(section.rows.chunked(if (large) 1 else 2), { section.id + "/" + it[0].id }) { pair ->
         Row(Modifier.padding(horizontal = Margin).padding(bottom = 10.dp), Arrangement.spacedBy(10.dp)) {
             pair.forEach { row ->
                 Row(Modifier.weight(1f).press { open(row) }.background(palette.card, RoundedCornerShape(18.dp)).heightIn(min = 56.dp).padding(horizontal = 14.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                     LeadView(row.lead)
-                    Words(row.title, Modifier.weight(1f), lines = 1)
+                    Words(row.title, Modifier.weight(1f), lines = if (large) 2 else 1)
                     row.end?.let { Words(it, style = Type.sub.digits(), color = palette.quiet, lines = 1) }
                 }
             }
-            if (pair.size == 1) Spacer(Modifier.weight(1f))
+            if (pair.size == 1 && !large) Spacer(Modifier.weight(1f))
         }
     }
     gap(section.id, 12.dp)
@@ -86,17 +92,18 @@ private fun LazyListScope.shelf(shell: Shell, section: Section) {
     if (section.rows.isEmpty()) return
     title(section.id, section.title)
     item(section.id) {
-        LazyRow(contentPadding = PaddingValues(horizontal = Margin), horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(bottom = 22.dp)) {
-            items(section.rows, { it.id }) { row ->
-                Box(Modifier.width(150.dp).press { shell.store.tap(Part.home, row) }.shadow(2.dp, CardShape, ambientColor = Color.Black.copy(alpha = 0.15f), spotColor = Color.Black.copy(alpha = 0.15f)).clip(CardShape).background(palette.card)) {
+        // All as high as the highest.
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = Margin, end = Margin, bottom = 22.dp).height(IntrinsicSize.Max), Arrangement.spacedBy(10.dp)) {
+            section.rows.forEach { row -> key(row.id) {
+                Box(Modifier.width(150.dp).fillMaxHeight().press { shell.store.tap(Part.home, row) }.shadow(2.dp, CardShape, ambientColor = Color.Black.copy(alpha = 0.15f), spotColor = Color.Black.copy(alpha = 0.15f)).clip(CardShape).background(palette.card)) {
                     Box(Modifier.fillMaxWidth().height(58.dp).background(palette.desk(row.cover?.color)))
                     Box(Modifier.offset(11.dp, 36.dp).size(40.dp).background(palette.card, RoundedCornerShape(13.dp)), Alignment.Center) { LeadView(row.lead) }
                     Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 82.dp, bottom = 13.dp)) {
-                        Words(row.title, style = Type.body.medium(), lines = 1)
+                        Words(row.title, style = Type.body.medium(), lines = 2)
                         Words(row.end ?: " ", style = Type.foot, color = palette.quiet, lines = 1)
                     }
                 }
-            }
+            } }
         }
     }
 }

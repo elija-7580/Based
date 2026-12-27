@@ -96,14 +96,15 @@ class MainActivity : ComponentActivity() {
     private lateinit var root: FrameLayout
     private lateinit var stage: ComposeView
     private val bridge = Bridge(::receive)
-    private val stopRecording: () -> Unit = { bridge.tell("based:recording-stop") }
+    /** The workspace says whether that recording really ends. Knows it nothing of it, the notification has outlived it. */
+    private val stopRecording: (String) -> Unit = { id -> bridge.call("stop", "", listOf(id)) { if (it.text == "false") RecordingService.report(applicationContext, id, "ended", 0) } }
     private var browser: BasedWebView? = null
     private val artifact by lazy { ArtifactFrame(shell.store, scope) }
     private var link: String? = null
     private val paper = PrintSheet(this)
     /** Told once the person is back from signing in at a service. No password and no code passes through here: the service hands
      *  the code to the Based server (apps/web/src/mobile/signInSheet.ts). */
-    private var signing: (() -> Unit)? = null
+    private var signing: ((opened: Boolean) -> Unit)? = null
     private var away = false
     private var safe = floatArrayOf(0f, 0f, 0f, 0f)
     private var keyboard = 0f
@@ -177,7 +178,7 @@ class MainActivity : ComponentActivity() {
         }
         setContentView(root)
         RecordingService.stop = stopRecording
-        RecordingService.report(this, "ended", 0)
+        RecordingService.report(this, null, "ended", 0)
         paint()
         // Made anew, the activity still has the intent it once began with.
         if (savedInstanceState == null) take(intent)
@@ -205,7 +206,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         // Opened again at once, the next activity stands before this one is gone: then the recording is no longer ours.
-        if (RecordingService.stop === stopRecording) { RecordingService.stop = null; RecordingService.report(applicationContext, "ended", 0) }
+        if (RecordingService.stop === stopRecording) { RecordingService.stop = null; RecordingService.report(applicationContext, null, "ended", 0) }
         scope.cancel()
         paper.close()
         artifact.remove()
@@ -368,20 +369,21 @@ class MainActivity : ComponentActivity() {
                 shell.confirm = Shell.ConfirmAsk(ask) { reply(it, null) }
             }
             "print" -> body["html"].text?.let { html -> paper.print(html, body["title"].text ?: "") { reply(it, null) } } ?: reply(false, null)
-            // Without an address the workspace is done with the page. The answer to the first call comes once one is back here.
+            // Without an address the workspace is done with the page. The answer to the first call comes once one is back here:
+            // true, or false where the page never opened.
             "signin" -> {
                 signed()
-                val url = body["url"].text?.toUri()
-                if (url?.scheme?.lowercase() != "https") return reply(true, null)
-                signing = { reply(true, null) }
+                val url = (body["url"].text ?: return reply(true, null)).toUri()
+                if (url.scheme?.lowercase() != "https") return reply(false, null)
+                signing = { reply(it, null) }
                 // Nobody comes back from a browser that isn't there.
-                if (!opens(this, url)) signed()
+                if (!opens(this, url)) signed(false)
             }
             else -> reply(null, "Unknown request.")
         }
     }
 
-    private fun signed() { signing?.also { signing = null }?.invoke() }
+    private fun signed(opened: Boolean = true) { signing?.also { signing = null }?.invoke(opened) }
 
     private fun capture(body: JsonObject, reply: (Any?, String?) -> Unit) {
         val id = body["id"].text?.lowercase()
@@ -391,14 +393,14 @@ class MainActivity : ComponentActivity() {
                 Haptics.Kind.entries.firstOrNull { it.name.lowercase() == body["kind"].text }?.let { haptics.enabled = true; haptics.play(it) }
                 reply(true, null)
             }
-            "recording" -> { RecordingService.report(this, body["state"].text ?: "", body["seconds"].text?.toDoubleOrNull()?.toInt() ?: 0); reply(true, null) }
+            "recording" -> { RecordingService.report(this, body["id"].text ?: "", body["state"].text ?: "", body["seconds"].text?.toDoubleOrNull()?.toInt() ?: 0); reply(true, null) }
             "pair" -> { reply(link ?: "", null); link = null }
             "pending", "read", "done" -> scope.launch {
                 val answer = withContext(Dispatchers.IO) {
                     runCatching {
                         val queue = CaptureQueue.of(applicationContext)
                         when (op) {
-                            "pending" -> Reader.encodeToJsonElement(queue.pending())
+                            "pending" -> { queue.sweep(); Reader.encodeToJsonElement(queue.pending()) }
                             "read" -> Base64.encodeToString(queue.read(id!!), Base64.NO_WRAP)
                             else -> { queue.done(id!!); true }
                         }
@@ -439,13 +441,13 @@ class MainActivity : ComponentActivity() {
             return true
         }
 
-        override fun onPageStarted(view: WebView, url: String, icon: android.graphics.Bitmap?) { shell.show(null); shell.endStart(); RecordingService.report(this@MainActivity, "ended", 0); shell.changed() }
+        override fun onPageStarted(view: WebView, url: String, icon: android.graphics.Bitmap?) { shell.show(null); shell.endStart(); RecordingService.report(this@MainActivity, null, "ended", 0); shell.changed() }
         override fun onPageFinished(view: WebView, url: String) { shell.ready = true; settle() }
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) { if (request.isForMainFrame) fail() }
         override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, answer: WebResourceResponse) { if (request.isForMainFrame) fail() }
 
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
-            if (view === browser) { bridge.reset(); shell.show(null); RecordingService.report(this@MainActivity, "ended", 0); open() }
+            if (view === browser) { bridge.reset(); shell.show(null); RecordingService.report(this@MainActivity, null, "ended", 0); open() }
             return true
         }
     }

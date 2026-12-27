@@ -84,11 +84,15 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.friedrichulrich.based.Haptics
 import com.friedrichulrich.based.Shell
 import com.friedrichulrich.based.apart
+import com.friedrichulrich.based.model.MailBody
 import com.friedrichulrich.based.model.MailLine
 import com.friedrichulrich.based.model.MailLook
 import com.friedrichulrich.based.model.MailText
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -98,7 +102,9 @@ import kotlinx.coroutines.launch
 @Stable
 class MailPen {
     /** What a question for an address is about: a stretch of the text, its words, and the link they have. */
-    class Asking(val from: Int, val to: Int, val words: String, val old: String)
+    class Asking internal constructor(val from: Int, val to: Int, val words: String, val old: String, internal val edition: Int, internal val changes: Int)
+    /** Text and caret at one moment. What was asked about them may only be put in while they are still the same. */
+    data class Stand(val edition: Int, val changes: Int, val from: Int, val to: Int)
 
     /** Letters out of "bius" that hold for the whole selection. */
     var marks by mutableStateOf(""); private set
@@ -113,6 +119,10 @@ class MailPen {
     var lines: List<MailLine> = emptyList(); private set
 
     var changed: (List<Map<String, Any>>) -> Unit = {}
+    /** As `changed`, with an answer: the `rev` of the workspace that the lines went into, or nothing if it did not take them. */
+    private var told: (suspend (List<Map<String, Any>>) -> Int?)? = null
+    private var scope: CoroutineScope? = null
+    fun tells(scope: CoroutineScope, told: suspend (List<Map<String, Any>>) -> Int?) { this.scope = scope; this.told = told }
     /** The line up to the caret, whenever an "@" stands in it. The workspace knows whether that is a question. */
     var asked: (String) -> Unit = {}
     /** Makes an address out of what was typed, or nothing. */
@@ -125,11 +135,35 @@ class MailPen {
     internal var view: MailEdit? = null
     /** The line up to the caret, as the workspace was last told. */
     internal var question = ""; private set
+    /** Counts the texts put in from outside. What was asked about an earlier one no longer has a place here. */
+    private var edition = 0
+    /** Counts what changed in the text by hand. */
+    private var changes = 0
+    internal val stand get() = Stand(edition, changes, from, to)
+    /** How often the lines went to the workspace, and how many of these it has answered. */
+    private var sent = 0
+    private var heard = 0
+    /** The workspace did not take the lines it was sent last. */
+    private var due = false
+    private var tries = 0
+    /** Whoever has to know first whether the workspace has everything. */
+    private var eager = ArrayList<CompletableDeferred<Boolean>>()
+    /** Lines of the workspace that came while an answer was still missing. */
+    private var waiting: MailBody? = null
 
     fun load(next: List<MailLine>, rev: Int) {
         this.rev = rev
-        lines = next
+        edition++
+        heard = sent
+        due = false
+        tries = 0
+        waiting = null
+        val left = eager
+        eager = ArrayList()
+        left.forEach { it.complete(false) }
         text.load(next)
+        // As the field says it, so that leaving it untouched is no change.
+        lines = text.read()
         empty = text.blank
         question = ""
         // The words it was about are gone.
@@ -138,6 +172,48 @@ class MailPen {
         to = 0
         view?.show(true)
         settle()
+    }
+
+    /** The workspace has written the lines of this text anew. What the hand wrote is on its way there and counts more. */
+    fun renew(next: List<MailLine>, rev: Int) {
+        // Only the newest counts, also when it says again what stands here already.
+        if (MailText().apply { load(next) }.read() == lines) { waiting = null; this.rev = rev; return }
+        if (sent != heard || due) { waiting = MailBody(next, rev); return }
+        val place = from
+        load(next, rev)
+        if (!writes) return
+        from = place.coerceAtMost(text.length - 1)
+        // Never between the two halves of one sign.
+        if (text.text[from].isLowSurrogate() && from > 0) from--
+        to = from
+        settle()
+        view?.show(true)
+    }
+
+    private fun answered(mine: Int, about: Int, rev: Int?) {
+        if (about != edition) return
+        heard = maxOf(heard, mine)
+        // Every message holds all lines, so only the last one counts.
+        if (sent != heard) return
+        due = rev == null
+        val done = eager
+        eager = ArrayList()
+        if (rev != null) {
+            tries = 0
+            // A newer text of the workspace came before this answer. An older one has just been replaced by what the hand wrote.
+            waiting?.let { held -> waiting = null; if (held.rev > rev) renew(held.lines, held.rev) else this.rev = maxOf(held.rev, this.rev ?: 0) }
+        } else if (tries < 5) {
+            tries++
+            scope?.launch { delay(1000); if (about == edition && due) tell() }
+        }
+        done.forEach { it.complete(rev != null) }
+    }
+
+    /** Waits until the workspace has answered to the last lines: true if it has them all. */
+    suspend fun settled(): Boolean {
+        tell()
+        if (sent == heard) return !due
+        return CompletableDeferred<Boolean>().also { eager.add(it) }.await()
     }
 
     fun focus() { view?.enter() }
@@ -175,10 +251,18 @@ class MailPen {
 
     private fun tell() {
         val now = text.read()
-        if (now == lines) return
+        val new = now != lines
+        if (!new && !due) return
+        if (new) { changes++; waiting = null }
         lines = now
         empty = text.blank
-        changed(now.map { it.plain })
+        val plain = now.map { it.plain }
+        if (new) changed(plain)
+        val (told, scope) = (told ?: return) to (scope ?: return)
+        sent++
+        due = false
+        val (mine, about) = sent to edition
+        scope.launch { answered(mine, about, told(plain)) }
     }
 
     private fun settle() {
@@ -195,8 +279,9 @@ class MailPen {
     private fun change(work: () -> Unit) { work(); settle(); tell(); view?.show(true) }
 
     fun insert(given: String) { land(text.insert(from, to, given, typing), given.contains('\n')); view?.show(true) }
-    /** Puts words in the place of the last ones before the caret, for what was chosen from a list. */
-    fun insert(given: String, over: Int) { land(text.insert((from - over).coerceAtLeast(0), from, given, typing.copy(link = ""))); view?.show(true) }
+    /** Puts words in the place of the last ones before the caret, for what was chosen from a list. Only while the line up to the
+     *  caret (`question`) is still the one that was asked about, in the same place: another line may read the same. */
+    fun insert(given: String, over: Int, of: String, at: Stand) { if (at != stand || of != question || over !in 1..of.length) return; land(text.insert((from - over).coerceAtLeast(0), from, given, typing.copy(link = ""))); view?.show(true) }
 
     fun toggle(mark: Char) {
         val on = mark !in marks
@@ -211,14 +296,15 @@ class MailPen {
     }
 
     /** With words chosen they become the link, in a link that one is changed, otherwise the address itself is written. */
-    fun link() { val (a, b, old) = text.link(from, to); asking = Asking(a, b, text.text.substring(a, b), old) }
+    fun link() { val (a, b, old) = text.link(from, to); asking = Asking(a, b, text.text.substring(a, b), old, edition, changes) }
 
-    /** Only where the words still stand: the workspace may have written the text anew in the meantime. */
-    internal fun connect(ask: Asking, href: String, typed: String) {
+    /** Only where the words still stand: the text may have changed in the meantime. Then the keyboard stays where it is, too. */
+    internal fun connect(ask: Asking, href: String, typed: String): Boolean {
+        if (ask.edition != edition || ask.changes != changes || ask.to > text.length || text.text.substring(ask.from, ask.to) != ask.words) return false
         focus()
-        if (ask.to > text.length || text.text.substring(ask.from, ask.to) != ask.words) return
         if (ask.from < ask.to) change { text.paint(ask.from, ask.to) { it.copy(link = href) }; from = ask.from; to = ask.to }
         else { land(text.insert(ask.from, ask.from, typed, typing.copy(link = href))); view?.show(true) }
+        return true
     }
 }
 
@@ -535,9 +621,10 @@ private fun MailLinkAsk(shell: Shell, pen: MailPen, ask: MailPen.Asking) {
         AlertDialog(::close, { TextButton("OK", color = palette.accent, style = Type.body.semi()) { close() } }, title = { Words("Use a web address or an email address.", style = Type.strong) }, containerColor = palette.panel)
         return
     }
+    fun connect(href: String, words: String) { pen.asking = null; if (!pen.connect(ask, href, words)) shell.haptics.play(Haptics.Kind.Error) }
     fun done() {
         val words = typed.text.trim()
-        if (words.isEmpty()) { pen.asking = null; if (ask.old.isEmpty()) pen.focus() else pen.connect(ask, "", ""); return }
+        if (words.isEmpty()) { if (ask.old.isEmpty()) close() else connect("", ""); return }
         if (checks) return
         checks = true
         scope.launch {
@@ -545,12 +632,12 @@ private fun MailLinkAsk(shell: Shell, pen: MailPen, ask: MailPen.Asking) {
             checks = false
             // Cancelled meanwhile, or the text is another one.
             if (pen.asking !== ask) return@launch
-            if (href == null) { shell.haptics.play(Haptics.Kind.Error); refused = true } else { pen.asking = null; pen.connect(ask, href, words) }
+            if (href == null) { shell.haptics.play(Haptics.Kind.Error); refused = true } else connect(href, words)
         }
     }
     val quiet = palette.quiet
     AlertDialog(::close, { TextButton("Done", color = palette.accent, style = Type.body.semi()) { done() } }, title = { Words("Link", style = Type.strong) }, modifier = Modifier.semantics { testTagsAsResourceId = true }, containerColor = palette.panel,
-        dismissButton = { Row { if (ask.old.isNotEmpty()) TextButton("Remove link", color = palette.danger) { pen.asking = null; pen.connect(ask, "", "") }; TextButton("Cancel") { close() } } },
+        dismissButton = { Row { if (ask.old.isNotEmpty()) TextButton("Remove link", color = palette.danger) { connect("", "") }; TextButton("Cancel") { close() } } },
         text = {
             BasicTextField(typed, { typed = it }, Modifier.fillMaxWidth().background(palette.well, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 13.dp).focusRequester(focus).semantics { contentDescription = "Link"; testTag = "mail-link" }, singleLine = true, textStyle = Type.body.copy(color = palette.text),
                 cursorBrush = SolidColor(palette.accent), keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, false, KeyboardType.Uri, ImeAction.Done), keyboardActions = KeyboardActions { done() },

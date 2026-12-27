@@ -447,7 +447,7 @@ suspend fun picture(store: Store, part: Part, source: String): ImageBitmap? {
 }
 
 /** Any address can stand in a cover: one that never answers or never ends must not hold a thread or fill the memory. */
-private fun fetched(source: String): ByteArray? = java.net.URL(source).openConnection().run {
+internal fun fetched(source: String): ByteArray? = java.net.URL(source).openConnection().run {
     connectTimeout = 10_000; readTimeout = 20_000
     getInputStream().use { from ->
         val (all, piece) = java.io.ByteArrayOutputStream() to ByteArray(1 shl 16)

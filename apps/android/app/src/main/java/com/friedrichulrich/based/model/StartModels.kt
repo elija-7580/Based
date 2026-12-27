@@ -8,6 +8,8 @@ import kotlinx.serialization.Serializable
 class Told {
     private val open = ArrayList<String>()
     fun add(text: String) { open.add(text) }
+    /** Words the workspace took two at a time get no answer of their own. Once both sides agree for a while, nothing is on its way. */
+    fun rest() { open.clear() }
     /** Whether the workspace put in something of its own, which the field has to show. Answers come in order: each one settles the
      *  oldest that says the same, so what was typed after it still waits for its own. */
     fun isNews(value: String, shown: String): Boolean {

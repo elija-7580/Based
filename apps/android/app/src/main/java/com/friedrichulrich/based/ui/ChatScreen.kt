@@ -38,6 +38,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
@@ -47,6 +48,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -59,6 +61,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -79,6 +82,7 @@ import androidx.core.net.toUri
 import com.friedrichulrich.based.Haptics
 import com.friedrichulrich.based.MainActivity
 import com.friedrichulrich.based.Part
+import com.friedrichulrich.based.RecordingService
 import com.friedrichulrich.based.Shell
 import com.friedrichulrich.based.Store
 import com.friedrichulrich.based.Turn
@@ -88,6 +92,7 @@ import com.friedrichulrich.based.model.TurnModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** A card inside a screen that is one long column. */
 @Composable
@@ -118,17 +123,27 @@ fun ChatScreen(shell: Shell, name: String) {
         if (slow) list.animateScrollToItem(last) else list.scrollToItem(last)
     }
     LaunchedEffect(turns.chat) { follows = true; speaker.stop() }
-    LaunchedEffect(turns.beat, turns.chat) { if (follows) toEnd(false) }
+    // A recording begins: it must not hear this.
+    LaunchedEffect(RecordingService.on) { if (RecordingService.on) speaker.stop() }
+    /** On the way to a message that was searched for. Until it is there, new words don't pull to the end. */
+    var leaps by remember { mutableStateOf(false) }
+    LaunchedEffect(turns.beat, turns.chat) { if (follows && !leaps) toEnd(false) }
     LaunchedEffect(model?.approval?.key) { if (model?.approval != null) toEnd(true) }
-    LaunchedEffect(store.asked.values.sumOf { 1 + (it.waits ?: 0) }) { if (follows && store.asked.isNotEmpty()) toEnd(true) }
+    // Requests arrive after the words, also in an answer that has some. One that is gone must not move what is being read.
+    val requests = store.asked.values.sumOf { 1 + (it.waits ?: 0) }
+    val before = remember { intArrayOf(0) }
+    LaunchedEffect(requests) { val more = requests > before[0]; before[0] = requests; if (more && follows && !leaps) toEnd(true) }
     LaunchedEffect(model?.focus) {
         val focus = model?.focus ?: return@LaunchedEffect
-        delay(250)
-        // The messages may come later than the wish.
-        val at = snapshotFlow { turns.all.indexOfFirst { it.id == focus.at } }.first { it >= 0 }
-        follows = false
-        list.animateScrollToItem(at + 1)
-        follows = near
+        leaps = true
+        try {
+            delay(250)
+            // The messages may come later than the wish. One that never comes must not pull the hand back much later.
+            val at = withTimeoutOrNull(6000) { snapshotFlow { turns.all.indexOfFirst { it.id == focus.at } }.first { it >= 0 } } ?: return@LaunchedEffect
+            follows = false
+            list.animateScrollToItem(at + 1)
+            follows = near
+        } finally { leaps = false }
     }
     LaunchedEffect(shell.screen) { if (shell.screen == name) shell.scrolled = false }
     val keyboard = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
@@ -148,7 +163,7 @@ fun ChatScreen(shell: Shell, name: String) {
                     items(turns.all, { "turn/" + it.id }) { TurnView(shell, it, speaker) }
                     if (model != null) {
                         items(model.queue, { "wait/" + it.id }) { Waiting(store, it) }
-                        model.approval?.let { item("approval") { Box(Modifier.card().padding(16.dp)) { ApprovalCard(store, Part.chat, it) } } }
+                        model.approval?.let { item("approval") { Box(Modifier.card().padding(16.dp)) { key(it.key) { ApprovalCard(store, Part.chat, it) } } } }
                         items(model.notes, { "note/" + it.id }) { note -> NoteCard(store, note, Modifier.card().padding(16.dp)) { store.act(Part.chat, "button", note.id, it.id) } }
                         model.error?.let { item("error") { Trouble(it, Modifier.padding(horizontal = 4.dp)) } }
                     }
@@ -164,11 +179,11 @@ fun ChatScreen(shell: Shell, name: String) {
     }
 }
 
-/** Written while Based still answered. It goes out next, unless one sends it now. */
+/** Written while Based still answered. It goes out next, unless one sends it now. Whole: "Send now" and "Remove" are about all of it. */
 @Composable
 private fun Waiting(store: Store, item: ChatModel.Waiting) {
     Row(Modifier.fillMaxWidth().padding(start = 32.dp), Arrangement.End, Alignment.CenterVertically) {
-        Words(item.text, Modifier.weight(1f, false).border(1.5.dp, palette.raised, RoundedCornerShape(20.dp)).padding(horizontal = 16.dp, vertical = 10.dp), color = palette.quiet, lines = 3)
+        Words(item.text, Modifier.weight(1f, false).border(1.5.dp, palette.raised, RoundedCornerShape(20.dp)).padding(horizontal = 16.dp, vertical = 10.dp), color = palette.quiet)
         MenuBox({ listOf(Entry("Send now", "arrow.up") { store.haptics.play(Haptics.Kind.Soft); store.act(Part.chat, "now", item.id) }, Entry("Remove", "trash", danger = true) { store.haptics.play(Haptics.Kind.Light); store.act(Part.chat, "drop", item.id) }) }) {
             SignButton("ellipsis", "Queued message", color = palette.quiet, act = it)
         }
@@ -182,14 +197,19 @@ private fun TurnView(shell: Shell, turn: Turn, speaker: Speaker) {
     val store = shell.store
     val model = turn.model
     val scope = rememberCoroutineScope()
+    /** Wanted to read aloud while something records. */
+    var busy by remember { mutableStateOf(false) }
+    if (busy) AlertDialog({ busy = false }, { TextButton("OK", color = palette.accent, style = Type.body.semi()) { busy = false } }, text = { Words("Stop the recording first. Then this can be read aloud.") }, containerColor = palette.panel)
     /** The workspace knows the text: copying and reading come back as an errand. */
     fun use(tool: String) {
         store.haptics.play(Haptics.Kind.Soft)
         if (tool == "speak" && speaker.reading == turn.id) { speaker.stop(); return }
+        val wish = if (tool == "speak") speaker.ask() else 0
         scope.launch {
-            val errand = store.ask(Part.chat, "tool", turn.id, tool)
+            // With the version that stands here: the workspace may have turned to another one already.
+            val errand = store.ask(Part.chat, "tool", turn.id, tool, model.version?.at ?: 0)
             errand.errand("copy")?.let { copy(shell.context, store.haptics, it) }
-            errand.errand("speak")?.let { speaker.read(it, turn.id) }
+            errand.errand("speak")?.let { if (!speaker.read(it, turn.id, wish)) { store.haptics.play(Haptics.Kind.Warning); busy = true } }
         }
     }
     when (model.kind) {
@@ -200,7 +220,7 @@ private fun TurnView(shell: Shell, turn: Turn, speaker: Speaker) {
 }
 
 private fun List<Choice>.entries(reading: Boolean = false, use: (String) -> Unit) = map { tool ->
-    if (tool.id == "speak" && reading) Entry("Stop reading", "stop.circle") { use(tool.id) } else Entry(tool.label, tool.symbol ?: "circle") { use(tool.id) }
+    if (tool.id == "speak" && reading) Entry("Stop reading", "stop.circle") { use(tool.id) } else Entry(tool.label, tool.symbol ?: "circle", enabled = tool.disabled != true) { use(tool.id) }
 }
 
 /** One's own message: on the right, held for what can be done with it. */
@@ -285,7 +305,7 @@ private fun Answered(store: Store, model: TurnModel, reading: Boolean, use: (Str
             piece.steps?.let { Steps(store, model.id, it) }
             piece.thought?.let { Quoted { CompositionLocalProvider(LocalTextStyle provides Type.sub) { AnswerView(it, store = store) } } }
             piece.artifact?.let { artifact ->
-                Row(Modifier.press { store.haptics.play(Haptics.Kind.Soft); store.act(Part.chat, "artifact", model.id, piece.id) }.fillMaxWidth().card().padding(horizontal = 16.dp, vertical = 12.dp).semantics { testTag = "chat-artifact" }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                Row(Modifier.press { store.haptics.play(Haptics.Kind.Soft); store.act(Part.chat, "artifact", model.id, piece.id, model.version?.at ?: 0) }.fillMaxWidth().card().padding(horizontal = 16.dp, vertical = 12.dp).semantics { testTag = "chat-artifact" }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                     SignView(artifact.symbol, size = 25.dp, color = palette.quiet)
                     Column(Modifier.weight(1f)) { Words(artifact.title, style = Type.body.medium(), lines = 1); Words(artifact.detail, style = Type.sub, color = palette.quiet) }
                     SignView("chevron.forward", size = 16.dp, color = palette.quiet)
@@ -323,10 +343,11 @@ private fun Foot(store: Store, model: TurnModel, reading: Boolean, use: (String)
 @Composable
 private fun Steps(store: Store, turn: String, steps: List<TurnModel.Step>) {
     var open by remember { mutableStateOf(emptySet<String>()) }
+    val large = largeText()
     Column(Modifier.fillMaxWidth().card().animateContentSize().semantics { testTag = "chat-steps" }) {
         steps.forEachIndexed { index, step ->
             if (index > 0) Box(Modifier.padding(start = 48.dp, end = 14.dp).fillMaxWidth().height(0.7.dp).background(palette.line))
-            val more = !step.output.isNullOrEmpty() || !step.items.isNullOrEmpty() || (step.failed?.length ?: 0) > 80
+            val more = !step.output.isNullOrEmpty() || !step.items.isNullOrEmpty() || folds(step.failed.orEmpty(), large)
             val shown = step.id in open
             Column(Modifier.padding(horizontal = 14.dp, vertical = 4.dp), Arrangement.spacedBy(8.dp)) {
                 val line = @Composable {
@@ -341,7 +362,8 @@ private fun Steps(store: Store, turn: String, steps: List<TurnModel.Step>) {
                 step.failed?.let { Words(it, inside, Type.sub, palette.danger, if (shown) Int.MAX_VALUE else 2) }
                 if (shown) {
                     step.items.orEmpty().forEach { Words(it, inside, Type.sub, palette.quiet) }
-                    step.output?.let { SelectionContainer(inside) { Words(it, style = Type.foot.copy(fontFamily = FontFamily.Monospace), color = palette.quiet, lines = 40) } }
+                    step.output?.let { SelectionContainer(inside) { Words(it, style = Type.foot.copy(fontFamily = FontFamily.Monospace), color = palette.quiet) } }
+                    if (step.cut == true) QuietButton("Show all", inside) { store.haptics.play(Haptics.Kind.Soft); store.act(Part.chat, "whole", turn, step.id) }
                 }
                 step.note?.let { Words(it, inside, Type.sub, palette.quiet) }
                 if (step.open == true || step.undo != null) Row(inside, Arrangement.spacedBy(8.dp)) {
@@ -353,12 +375,22 @@ private fun Steps(store: Store, turn: String, steps: List<TurnModel.Step>) {
     }
 }
 
+/** More than the two lines that stand there anyway. */
+internal fun folds(failed: String, large: Boolean) = failed.length > (if (large) 24 else 60) || '\n' in failed
+
 /** A small capsule at the end of a row. */
 @Composable
 fun QuietButton(label: String, modifier: Modifier = Modifier, color: Color = palette.text, enabled: Boolean = true, act: () -> Unit) =
     Box(modifier.press(enabled, act = act).alpha(if (enabled) 1f else 0.4f).heightIn(min = 44.dp), Alignment.Center) { Words(label, Modifier.background(palette.raised, CircleShape).padding(horizontal = 14.dp, vertical = 7.dp), Type.sub.semi(), color, 1) }
 
 // Field
+
+/** What a chat's field shows after the workspace put `put` there. `over` is what it knew to stand in the field: what was written on since stays. */
+internal fun kept(text: String, put: String, over: List<String>?): String = when {
+    over == null || text in over -> put
+    put.isNotEmpty() -> text
+    else -> text.removePrefix(over.filter { it.isNotEmpty() && text.startsWith(it) }.maxByOrNull { it.length }.orEmpty())
+}
 
 /** The field at the bottom. The text lives in the workspace: it knows "@", "/" and the draft of every chat. */
 @Composable
@@ -368,7 +400,9 @@ private fun Composer(shell: Shell, field: ChatModel.Field, sent: () -> Unit) {
     var from by remember { mutableStateOf(field.draft) }
     val focus = remember { FocusRequester() }
     val manager = LocalFocusManager.current
-    val typed = { text: String, cursor: Int -> store.act(Part.chat, "type", text, cursor) }
+    var writing by remember { mutableStateOf(false) }
+    // To the chat it was written in, even if another one opens at this moment.
+    val typed = { text: String, cursor: Int -> store.act(Part.chat, "type", text, cursor, seat = from.id) }
     // Also with the same number: back from another screen the workspace counts from the start again.
     LaunchedEffect(field.draft) {
         val next = field.draft
@@ -377,7 +411,14 @@ private fun Composer(shell: Shell, field: ChatModel.Field, sent: () -> Unit) {
         if (from.id == next.id && from.rev != next.rev && next.text.isNotEmpty()) runCatching { focus.requestFocus() }
         val same = from.id == next.id
         from = next
-        if (same) draft.follow(next.text, typed = typed) else draft.put(next.text)
+        if (!same) draft.put(next.text)
+        else if (next.over == null) draft.follow(next.text, typed = typed)
+        else {
+            val known = draft.text in next.over
+            // Only a hand that is in the field has written on. If the workspace heard something else, it hears now what stands here.
+            val text = if (writing) kept(draft.text, next.text, next.over) else next.text
+            if (text != draft.text) { draft.put(text); if (!known) typed(text, text.length) } else if (known) draft.put(text)
+        }
     }
     Column(Modifier.background(palette.ground).padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
         if (field.suggest.isNotEmpty()) Column(Modifier.heightIn(max = 260.dp).card().verticalScroll(rememberScrollState()).semantics { testTag = "chat-suggestions" }) {
@@ -391,7 +432,7 @@ private fun Composer(shell: Shell, field: ChatModel.Field, sent: () -> Unit) {
                     }
                 }
             }
-            Field(draft, field.placeholder, Modifier.padding(vertical = 8.dp).semantics { testTag = "chat-field" }, field.write, 7, focus = focus, typed = typed)
+            Field(draft, field.placeholder, Modifier.padding(vertical = 8.dp).onFocusChanged { writing = it.isFocused }.semantics { testTag = "chat-field" }, field.write, 7, focus = focus, typed = typed)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (field.menu.isNotEmpty()) MenuBox({
                     field.menu.map { it.tool { id, choice -> store.haptics.play(if (choice == null) Haptics.Kind.Soft else Haptics.Kind.Selection); if (choice == null) store.act(Part.chat, "menu", id) else store.act(Part.chat, "menu", id, choice) } }
@@ -404,11 +445,11 @@ private fun Composer(shell: Shell, field: ChatModel.Field, sent: () -> Unit) {
                 }
                 Fill()
                 // While Based answers and nothing is written, it stops the answer.
-                if (field.running == true && draft.empty) Box(Modifier.size(44.dp).press { if (!draft.justSent()) { store.haptics.play(Haptics.Kind.Medium); store.act(Part.chat, "stop") } }.semantics { contentDescription = "Stop"; testTag = "chat-send" }, Alignment.Center) {
+                if (field.running == true && draft.empty) Box(Modifier.size(44.dp).press { if (!draft.justSent()) { store.haptics.play(Haptics.Kind.Medium); store.act(Part.chat, "stop", seat = field.draft.id) } }.semantics { contentDescription = "Stop"; testTag = "chat-send" }, Alignment.Center) {
                     Box(Modifier.size(36.dp).background(palette.text, CircleShape), Alignment.Center) { SignView("stop.fill", size = 17.dp, color = palette.ground) }
                 } else Box(Modifier.semantics { testTag = "chat-send" }) {
                     SendButton(!draft.empty && field.send && field.write, label = if (field.running == true) "Queue message" else "Send") {
-                        if (draft.send()) { store.haptics.play(Haptics.Kind.Soft); store.act(Part.chat, "send", draft.text); manager.clearFocus(); sent() }
+                        if (draft.send()) { store.haptics.play(Haptics.Kind.Soft); store.act(Part.chat, "send", draft.text, from.rev, seat = from.id); manager.clearFocus(); sent() }
                     }
                 }
             }
