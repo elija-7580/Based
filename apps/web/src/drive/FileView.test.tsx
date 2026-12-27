@@ -46,6 +46,7 @@ const edit = async (text: string) => {
 beforeEach(async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+  sessionStorage.clear();
   files = [file()];
   actions = [];
   Object.assign(asked, { answer: "cancel", count: 0 });
@@ -87,4 +88,21 @@ it("„Move to Trash“ löst erst den Entwurf auf: „Keep editing“ lässt di
   expect(asked.count).toBe(1);
   expect(actions).toEqual([]);
   expect(host.querySelector("textarea")!.value).toBe("mine");
+});
+
+it("endete die App beim Bearbeiten, geht es weiter; ersetzt wird auch dann nichts Neueres, und danach kommt nichts wieder", async () => {
+  const again = async () => { await act(async () => root.unmount()); root = createRoot(host); await show(); };
+  await edit("mine");
+  files = [{ ...file(), asset: { ...file().asset, id: "h:theirs" } }];
+  await again();
+  expect(host.querySelector("textarea")!.value).toBe("mine");
+  await click("Save");
+  expect(files.map((f) => [f.name, f.asset.id])).toEqual([["notes.txt", "h:theirs"], ["notes (your edit).txt", "h:mine"]]);
+  await again();
+  expect(host.querySelector("textarea")).toBeNull();
+  await edit("never mind");
+  asked.answer = "alt";
+  await click("Cancel");
+  await again();
+  expect(host.querySelector("textarea")).toBeNull();
 });

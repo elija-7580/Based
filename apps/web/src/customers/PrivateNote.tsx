@@ -10,6 +10,7 @@ import type { StoreClient } from "../worker/client.js";
 import type { PrivateNote as Note } from "../worker/customers.js";
 
 const SAVE_MS = 700;
+const MAX_WAIT_MS = 2_000;
 /** Nach einem gescheiterten Speichern wieder versuchen, erst bald, dann seltener. */
 const RETRY_MS = [2_000, 10_000, 60_000];
 const wait = (n: number) => RETRY_MS[Math.min(n, RETRY_MS.length - 1)]!;
@@ -49,6 +50,8 @@ function NoteEditor({ client, personID, name }: { client: StoreClient; personID:
   /** Getippt, aber noch nicht gespeichert. */
   const pending = useRef(kept);
   const tries = useRef(0);
+  /** Seit wann das erste Ungesicherte wartet. */
+  const since = useRef(0);
   const revision = useObjectRevision(client);
   const save = (patch: { body?: string; agents?: boolean }) =>
     client.customers<Note>({ op: "saveNote", id: personID, ...patch }).then((n) => {
@@ -65,7 +68,7 @@ function NoteEditor({ client, personID, name }: { client: StoreClient; personID:
     });
   const later = (v: string, ms: number) => {
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => void save({ body: v }), ms);
+    timer.current = setTimeout(() => { timer.current = undefined; void save({ body: v }); }, ms);
   };
   // Auch nach dem Zusammenführen, Rückgängig oder einer Änderung auf einem anderen Gerät; Getipptes bleibt stehen.
   useEffect(() => {
@@ -95,7 +98,10 @@ function NoteEditor({ client, personID, name }: { client: StoreClient; personID:
     setState("saving");
     pending.current = v;
     tries.current = 0;
-    later(v, SAVE_MS);
+    // Wer durchschreibt, bekommt trotzdem alle paar Augenblicke etwas gesichert, nicht erst nach einer Pause.
+    const now = Date.now();
+    if (timer.current === undefined || !since.current) since.current = now;
+    later(v, now - since.current >= MAX_WAIT_MS ? 0 : SAVE_MS);
   };
   return (
     <section className="cust-section" aria-label="Private note" data-testid="customer-private-note">

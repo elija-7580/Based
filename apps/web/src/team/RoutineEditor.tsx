@@ -11,6 +11,7 @@ import { guarded } from "../shell/ViewBoundary.js";
 import { DevicePicker } from "./DevicePicker.js";
 import { MAIL_EVENT, MAIN_AGENT_ID, type AgentSnapshot } from "@based/brain";
 import { BasedButton, BasedCheck, BasedConfirm, BasedField, BasedInlineForm, BasedPicker, BasedSwitcher, BasedTextArea } from "@based/ui/astryx";
+import { keptForm } from "../shell/keptForm.js";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { aiConfig } from "../chat/aiConfig.js";
 import { modelText } from "../chat/modelChoices.js";
@@ -42,10 +43,13 @@ export interface RoutineEditorProps {
 }
 
 export const RoutineEditor = guarded("RoutineEditor", RoutineEditorContent);
-function RoutineEditorContent({ client, snap, id, preset, onClose, onNavigate }: RoutineEditorProps) {
+function RoutineEditorContent({ client, snap, id, preset, onClose: closed, onNavigate }: RoutineEditorProps) {
   const cur = id ? snap.schedules.find((x) => x.id === id) : undefined;
   const [deviceID, setDeviceID] = useState(cur?.data.deviceID ?? "");
-  const [form, setForm] = useState<RoutineForm>(() => routineForm(cur, preset));
+  const [kept] = useState(() => keptForm("routine:" + (id ?? ""), routineForm(cur, preset)));
+  const [form, setForm] = useState<RoutineForm>(() => kept.begun ?? routineForm(cur, preset));
+  useEffect(() => kept.keep(form), [kept, form]);
+  const onClose = () => { kept.drop(); closed(); };
   const [error, setError] = useState<{ field: string; message: string }>();
   const [busy, setBusy] = useState(false);
   const [removing, setRemoving] = useState(false);
@@ -178,7 +182,7 @@ function RoutineEditorContent({ client, snap, id, preset, onClose, onNavigate }:
 
   return (
     <>
-      <BasedInlineForm onClose={onClose} title={id ? "Edit routine" : "New routine"} busy={busy} testID="team-routine-form" onSubmit={save}
+      <BasedInlineForm onClose={onClose} title={id ? "Edit routine" : "New routine"} busy={busy} testID="team-routine-form" restored={!!kept.begun} onSubmit={save}
         actions={<>
           {id ? <BasedButton label="Remove routine" variant="danger" onClick={() => setRemoving(true)} disabled={busy} /> : null}
           <BasedButton label="Cancel" variant="ghost" onClick={onClose} disabled={busy} />

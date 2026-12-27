@@ -15,7 +15,7 @@ import { useComposeMention } from "../components/useComposeMention.js";
 import { AgentText } from "../components/AgentText.js";
 import { MentionText } from "../components/MentionText.js";
 import { BasedFaces, BasedButton, BasedConfirm, BasedDialog, BasedMenu, BasedTextArea, BasedToolbar } from "@based/ui/astryx";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { mentionMarkdown } from "../mobile/NativeFields.js";
 import { picture } from "../mobile/nativePicture.js";
 import { useNativePart } from "../mobile/nativeScreens.js";
@@ -48,7 +48,10 @@ export function TaskActivity({ rowID, readOnly, focusPost, drawn }: RowActivityP
   const [draft, setDraft] = useKeptDraft("task:" + rowID);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
-  const [editing, setEditing] = useState<{ id: string; body: string }>();
+  // Auch eine angefangene Änderung wartet, bis sie gespeichert oder verworfen ist.
+  const [edited, setEdited] = useKeptDraft("task-comment-edit:" + rowID);
+  const editing = useMemo(() => (edited ? JSON.parse(edited) as { id: string; body: string } : undefined), [edited]);
+  const setEditing = (to: { id: string; body: string } | undefined) => setEdited(to ? JSON.stringify(to) : "");
   const [removing, setRemoving] = useState<string>();
   const now = useNow(30_000);
   const load = useCallback(() => {
