@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { describe, expect, it } from "vitest";
-import { currentArea, phoneNavigation } from "./navigation.js";
+import { capsuleNavigation, currentArea, phoneNavigation } from "./navigation.js";
 
 describe("phone destinations", () => {
   it("keeps home, inbox, tasks and search in reach and lists every other place once", () => {
@@ -51,5 +51,13 @@ describe("phone destinations", () => {
     expect(currentArea({ name: "customer", id: "c" })).toBe("customers");
     expect(currentArea({ name: "call", id: "m" })).toBe("calls");
     expect(currentArea({ name: "agent", id: "a" })).toBe("team");
+  });
+
+  // In der iPhone-App steht Chat schon fest oben; als Wahl für den dritten Platz bewirkte er nichts.
+  it("offers only places that change the bar of the iPhone app", () => {
+    const opts = { advanced: false, ai: true, channel: "dev" as const };
+    const { options } = capsuleNavigation(opts);
+    expect(options).not.toContain("chat");
+    for (const id of options) expect(capsuleNavigation(opts, id).tabs).toEqual(["home", "notifications", id, "chat"]);
   });
 });

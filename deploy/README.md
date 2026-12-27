@@ -9,6 +9,10 @@ endpoints, limits): [`docs/server.md`](../docs/server.md). The step-by-step guid
 > no longer maintained. Both read and write the **same SQLite file** – to switch, stop the old container and start this
 > one on the same volume. Never run both on one file at the same time.
 
+> **Ready-made image:** with every release of Based Notes comes a package `based-server-<version>.tar.gz` that starts a tested
+> image instead of building one ([`release/README.md`](release/README.md) is its guide, [`docs/releases/`](../docs/releases/README.md)
+> how it is made). Until the first release is out, build it yourself as described here.
+
 ## Docker (recommended)
 
 ```bash

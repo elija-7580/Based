@@ -412,7 +412,7 @@ test("Export: Seite als Markdown, Workspace als Based-Archiv", { tag: "@smoke" }
   expect(md.suggestedFilename()).toMatch(/^Welcome.to.Based\.md$/); // WebKit ersetzt Leerzeichen
   const text = readFileSync((await md.path())!, "utf8");
   expect(text).toMatch(/^# Welcome to Based/);
-  expect(text).toContain("Press ⌘K");
+  expect(text).toContain("press ⌘K");
   await dialog.getByRole("button", { name: "Done" }).click();
 
   await page.getByRole("button", { name: "Settings" }).click();

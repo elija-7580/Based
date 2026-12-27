@@ -70,7 +70,7 @@ final class BoardDrawing: @unchecked Sendable {
         let made = CGMutablePath()
         var index = 0
         while index < way.count {
-            let code = Int(way[index]), size = code >= 0 && code < lengths.count ? lengths[code] : -1
+            let code = Int(exactly: way[index]) ?? -1, size = lengths.indices.contains(code) ? lengths[code] : -1
             index += 1
             guard size >= 0, index + size <= way.count else { break }
             let at = way[index ..< index + size].map { CGFloat($0) }
@@ -175,7 +175,7 @@ final class BoardPainter: @unchecked Sendable {
     private let queue = DispatchQueue(label: "based.board", qos: .userInitiated)
 
     /// `last` is the same part of the board a moment ago, and only `spoilt` (in points of the field) is different there now.
-    func draw(_ shot: BoardShot, last: UIImage?, spoilt: CGRect?, done: @escaping (BoardPicture) -> Void) {
+    func draw(_ shot: BoardShot, last: UIImage?, spoilt: CGRect?, done: @escaping @MainActor @Sendable (BoardPicture) -> Void) {
         queue.async { [self] in
             let made = paint(shot, last, spoilt)
             DispatchQueue.main.async { done(made) }

@@ -1,0 +1,33 @@
+# Server-Image bei Änderungen an deploy/ bauen und prüfen: Start, Sicherung, Zurückspielen, Update auf eine neue
+# Version (deploy/smoke-test.sh). Veröffentlicht nichts; das macht nur release.yml von Hand.
+name: Server image
+
+on:
+  pull_request:
+    paths:
+      - "deploy/*"
+      - "apps/server/scripts/bundle.mjs"
+      - ".github/workflows/server-image.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: server-image-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: Server-Image bauen und prüfen
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            /*
+            !/docs/design/screens/
+          sparse-checkout-cone-mode: false
+      - run: bash deploy/build-image.sh 0.0.1 ghcr.io/elija-7580/based-server:0.0.1
+      - run: bash deploy/smoke-test.sh ghcr.io/elija-7580/based-server:0.0.1 0.0.1

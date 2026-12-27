@@ -12,6 +12,8 @@ struct AskedModel: Decodable, Equatable, Identifiable {
         let status: String?; let missed: String?; let busy: Bool?; let off: Bool?
     }
     let id: String; let line: String?; let outcomes: [Outcome]; let pages: Pages?; let asks: [ApprovalModel]; let more: String?; let error: String?
+    /// How many can be decided here, the folded ones among them.
+    let waits: Int?
 }
 
 struct AskedPart: Decodable { let page: String; let chat: String; let turns: [AskedModel] }
@@ -44,8 +46,8 @@ struct RequestCards: View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             StateMark(state: item.state).frame(width: 24).alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 5 }.accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
-                (Text(item.label) + Text(" " + item.text).foregroundStyle(Palette.quiet)).lineLimit(3)
-                if let reason = item.reason { Text(reason).foregroundStyle(Palette.quiet).lineLimit(4) }
+                Text(item.label) + Text(" " + item.text).foregroundStyle(Palette.quiet)
+                if let reason = item.reason { Text(reason).foregroundStyle(Palette.quiet) }
             }
             .fixedSize(horizontal: false, vertical: true)
         }
@@ -59,8 +61,17 @@ private struct PagesCard: View {
     let store: ScreenStore
     let turn: String
     let model: AskedModel.Pages
-    /// As in `ApprovalCard`: a list that changes under a finger already on its way is not approved by it.
-    @State private var armed = false
+    /// As in `ApprovalCard`: a list that changes under a finger already on its way is not approved by it. What stood here
+    /// for half a second, word for word: only that can be decided.
+    @State private var read: String?
+    /// Decided, and the workspace has not finished yet. A second tap comes too late.
+    @State private var sent = false
+
+    private var stand: String {
+        let rows = model.rows.map { [$0.id, $0.title, $0.detail ?? "", $0.on ? "on" : ""].joined(separator: "|") }
+        return ([model.key, model.all ?? "", model.off == true ? "off" : ""] + rows).joined(separator: "\n")
+    }
+    private var decides: Bool { read == stand && !sent && model.all == nil && model.off != true && model.busy != true }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -85,20 +96,27 @@ private struct PagesCard: View {
                     HStack(spacing: 10) { buttons }
                     VStack(spacing: 10) { buttons }
                 }
-                .font(.body.weight(.semibold)).disabled(!armed || model.off == true)
+                .font(.body.weight(.semibold)).disabled(!decides)
             }
         }
         .accessibilityElement(children: .contain).accessibilityIdentifier("chat-requests-pages")
-        .task(id: model.key + (model.off == true ? "|" : "")) {
-            armed = false
+        .task(id: stand) {
+            read = nil
             try? await Task.sleep(for: .milliseconds(500))
-            if !Task.isCancelled { armed = true }
+            if !Task.isCancelled { read = stand }
         }
     }
 
+    /// The answer comes when every page has been decided, or at once if the workspace did not accept the tap.
+    private func decide(_ allow: Bool) {
+        guard decides else { return }
+        sent = true
+        store.call(ScreenStore.Part.asked.rawValue, "decide", [turn, model.key, allow]) { _ in sent = false }
+    }
+
     @ViewBuilder private var buttons: some View {
-        Button { store.act(.asked, "decide", turn, model.key, false) } label: { Text(model.deny).lineLimit(1).frame(maxWidth: .infinity) }.buttonStyle(SoftStyle())
-        Button { store.act(.asked, "decide", turn, model.key, true) } label: {
+        Button { decide(false) } label: { Text(model.deny).lineLimit(1).frame(maxWidth: .infinity) }.buttonStyle(SoftStyle())
+        Button { decide(true) } label: {
             ZStack { Text(model.allow).lineLimit(1).opacity(model.busy == true ? 0 : 1); if model.busy == true { ProgressView() } }.frame(maxWidth: .infinity)
         }
         .buttonStyle(AllowStyle())
@@ -110,14 +128,15 @@ private struct PagesCard: View {
                 HStack(spacing: 12) {
                     Image(systemName: row.on ? "checkmark.circle.fill" : "circle").font(.title2).foregroundStyle(row.on ? Palette.action : Palette.quiet).frame(width: 28).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(row.title).lineLimit(2).multilineTextAlignment(.leading)
-                        if let detail = row.detail { Text(detail).font(.subheadline).foregroundStyle(Palette.quiet).lineLimit(2).multilineTextAlignment(.leading) }
+                        // In full: two names may differ only at their end.
+                        Text(row.title).multilineTextAlignment(.leading)
+                        if let detail = row.detail { Text(detail).font(.subheadline).foregroundStyle(Palette.quiet).multilineTextAlignment(.leading) }
                     }
                     Spacer(minLength: 0)
                 }
                 .padding(.vertical, 6).frame(minHeight: 44).contentShape(Rectangle())
             }
-            .buttonStyle(PressStyle()).disabled(model.busy == true)
+            .buttonStyle(PressStyle()).disabled(model.busy == true || sent)
             .accessibilityAddTraits(row.on ? .isSelected : [])
             Button { Haptics.shared.play(.soft); store.act(.asked, "page", row.page) } label: {
                 Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(Palette.quiet).frame(width: 44, height: 44).contentShape(Rectangle())

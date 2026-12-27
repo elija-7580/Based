@@ -12,11 +12,27 @@ final class BundleHost {
     private var listener: NWListener?
     private var assets: [String: URL] = [:]
     private var policy = ""
+    /// Counts the starts, so one that was stopped while it was still reading doesn't come up.
+    private var turn = 0
 
+    /// Reads hundreds of files, and the first picture of the app must not wait for that. `ready` and `failed` come on the main queue.
     func start(ready: @escaping () -> Void, failed: @escaping () -> Void) {
+        turn += 1
+        let mine = turn
+        queue.async { [weak self] in
+            let found = self?.read() == true
+            DispatchQueue.main.async {
+                guard let self, self.turn == mine else { return }
+                if found { self.listen(ready: ready, failed: failed) } else { failed() }
+            }
+        }
+    }
+
+    /// Everything the workspace may ask for, and what its pages may do. Only on `queue`, where the answers are given, too.
+    private func read() -> Bool {
         guard let folder = Bundle.main.url(forResource: "dist", withExtension: nil),
               let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.isRegularFileKey],
-                                                          options: [.skipsHiddenFiles]) else { failed(); return }
+                                                          options: [.skipsHiddenFiles]) else { return false }
         // Bundle URLs and enumerator results may use different aliases (/var vs /private/var).
         let directory = folder.resolvingSymlinksInPath().path
         for case let file as URL in files {
@@ -30,9 +46,7 @@ final class BundleHost {
         if let page = Bundle.main.url(forResource: "based-upgrade", withExtension: "html") {
             assets["/based-upgrade.html"] = page
         }
-        guard let index = assets["/index.html"], let html = try? String(contentsOf: index, encoding: .utf8) else {
-            failed(); return
-        }
+        guard let index = assets["/index.html"], let html = try? String(contentsOf: index, encoding: .utf8) else { return false }
         // Permit the inline appearance bootstrap by its exact digest; no general inline scripts.
         var scripts = "'self' 'wasm-unsafe-eval' blob:"
         for part in html.components(separatedBy: "<script>").dropFirst() {
@@ -44,6 +58,10 @@ final class BundleHost {
             + "connect-src 'self' https: http: wss: ws: blob: data:; img-src 'self' blob: data: https:; "
             + "media-src 'self' blob: data: https:; font-src 'self' data:; object-src 'none'; base-uri 'none'; "
             + "frame-src 'self' blob:; frame-ancestors 'none'; form-action 'self'"
+        return true
+    }
+
+    private func listen(ready: @escaping () -> Void, failed: @escaping () -> Void) {
         do {
             let parameters = NWParameters.tcp
             parameters.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: NWEndpoint.Port(rawValue: AppRoutes.port)!)
@@ -67,6 +85,7 @@ final class BundleHost {
     }
 
     func stop() {
+        turn += 1
         listener?.cancel()
         listener = nil
     }

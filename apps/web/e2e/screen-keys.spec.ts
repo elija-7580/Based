@@ -374,6 +374,17 @@ for (const theme of ["light", "dark"] as const) {
     await page.getByRole("tab", { name: "Calendar" }).focus();
     await page.keyboard.press("ArrowDown");
     await expect(calendar.locator(".dbui-cal-entry").filter({ hasText: "Plan" }).first()).toBeFocused();
+    // Liegt der erste Eintrag unter dem Rand (am Monatsende der Normalfall), holt ↓ ihn ins Bild
+    const plan = calendar.locator(".dbui-cal-entry").filter({ hasText: "Plan" }).first();
+    await grid.evaluate((el) => {
+      const entry = el.querySelector(".dbui-cal-entry")!.getBoundingClientRect(), box = el.getBoundingClientRect();
+      el.scrollTop -= box.bottom - entry.top + 10;
+    });
+    await expect(plan).not.toBeInViewport();
+    await page.getByRole("tab", { name: "Calendar" }).focus();
+    await page.keyboard.press("ArrowDown");
+    await expect(plan).toBeFocused();
+    await expect(plan).toBeInViewport({ ratio: 1 });
     const month = await calendar.locator(".dbui-cal-title").textContent();
     await page.keyboard.press("Shift+ArrowRight");
     await expect(calendar.locator(".dbui-cal-title")).not.toHaveText(month!);

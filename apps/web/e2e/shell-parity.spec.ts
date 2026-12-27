@@ -182,7 +182,7 @@ test("HTML-Export: Download enthält Titel und Text, Stylesheet aus den Tokens",
   const html = readFileSync((await file.path())!, "utf8");
   expect(html).toContain("<title>Welcome to Based</title>");
   expect(html).toContain("<h1 class=\"title\">Welcome to Based</h1>");
-  expect(html).toContain("Press ⌘K");
+  expect(html).toContain("press ⌘K");
   expect(html).toContain("--ink:");
   expect(html).toContain("prefers-color-scheme: dark");
   expect(html).not.toMatch(/<script src=|<link /);

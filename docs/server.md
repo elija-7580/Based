@@ -46,7 +46,7 @@ verweigert den Start.
 | Methode | Pfad | Zugriff | Body-Grenze | |
 |---|---|---|---|---|
 | GET | `/connections/v1` | Besitzer-Geräte | | Was am Server für alle Geräte liegt: Verbindungen, KI-Anbieter, Kalender-Links. Nie ein Geheimnis. `manage`: dieses Gerät darf ablegen |
-| PUT | `/connections/v1/mcp/:id`, `/models/:kind`, `/calendars/:id` | Haupt-Token, angemeldete Geräte | | Anmeldung ablegen oder ersetzen; nur https-Adressen |
+| PUT | `/connections/v1/mcp/:id`, `/models/:kind`, `/calendars/:id` | Haupt-Token, angemeldete Geräte | | Anmeldung ablegen oder ersetzen; nur https-Adressen. Modellserver im eigenen Netz und im Tailnet auch über http (`keyNeedsHttps`, wie in der App) |
 | DELETE | dieselben | Besitzer-Geräte | | Anmeldung vergessen |
 | POST | `/connections/v1/mcp/:id/relay` | Besitzer-Geräte | 8 MB | eine MCP-Nachricht mit der abgelegten Anmeldung weiterreichen; 409 mit `signIn` = neu anmelden |
 | GET | `/health`, `/` | öffentlich | | `{ok, name, impl: "ts", protocol: 2, time}` |
@@ -70,7 +70,7 @@ verweigert den Start.
 | POST | `/mail/v1/searches/delete` | Owner | 1 MiB | `{id}` → `{ok: true}`; Mails bleiben, wo sie sind |
 | POST | `/mail/v1/messages/:id/invite` | Owner | 1 MiB | Auf eine Termineinladung antworten: `{answer}` (`accepted`, `tentative`, `declined`) schickt dem Einladenden eine Mail; `{eventId}` merkt den Termin im Based-Kalender dazu (`null` vergisst ihn) → `{invite}`; 409, wenn der Termin geändert oder abgesagt ist |
 | POST | `/mail/v1/messages/:id/redirect` | Owner | 1 MiB | Eine Mail unverändert weiterreichen: `{to}` mit 1 bis 50 Adressen → `{ok: true}` |
-| POST | `/mail/v1/messages/move` | Owner | 1 MiB | `{ids, to}` – `to` ist eine Rolle (`archive`, `trash`, `inbox` …) oder ein IMAP-Pfad |
+| POST | `/mail/v1/messages/move` | Owner | 1 MiB | `{ids, to}` – `to` ist eine Rolle (`archive`, `trash`, `inbox` …) oder ein IMAP-Pfad → `{ok: true, moved?}`. `moved` nennt zu verlangten Kennungen die neuen, aber nur, soweit der Mailserver sie selbst genannt hat (COPYUID, RFC 4315); was dort fehlt, ist trotzdem verschoben. Undo und Redo der App nehmen diese Kennungen und finden die Nachrichten so auch nach einem Neustart des Servers |
 | POST | `/mail/v1/send`, `/mail/v1/drafts` | Owner | 8 MiB | `MailSendInput` → `{ok: true}`. Senden über SMTP (Kopie in „Gesendet“, außer der Anbieter legt sie selbst ab); Entwurf per APPEND in „Drafts“. Betreff einzeilig, Text bis 4 MiB; mit `html` (bereinigt) als `multipart/alternative` |
 | POST | `/mail/v1/threads/messages` | Owner | 1 MiB | `{ids}` → `{ids, threads}`: Kennungen von Unterhaltungen in die ihrer Nachrichten auflösen, ohne Inhalte zu laden |
 | POST | `/mail/v1/threads/marks` | Owner | 1 MiB | `{ids, remind?, muted?}` – `remind` ist `{at, kind}` (`later` oder `no-reply`, höchstens ein Jahr voraus) oder `null` → `{ok: true}` |
@@ -290,9 +290,8 @@ Zustand für die Oberfläche: `GET /agents/v1/providers` (Owner) → `{ executes
 
 Abo-Verbrauch (12.12.2026, Vorbild Orca): `GET /agents/v1/usage` (Owner) → `{ usage: [{ id: "claude" | "chatgpt",
 name, state: "ok" | "signedOut" | "expired" | "error", plan?, note?, windows: [{ label, usedPercent, resetsAt? }] }] }`.
-Der Server liest die Anmeldung der CLIs (`~/.claude/.credentials.json`, `$CODEX_HOME/auth.json` bzw. `~/.codex`) und
-fragt `api.anthropic.com/api/oauth/usage` bzw. `chatgpt.com/backend-api/wham/usage`; Ergebnis 2 Minuten gehalten.
-Abgelaufene Tokens erneuert er nicht (das macht die CLI beim nächsten Lauf); nach außen gehen nur Prozente und Zeiten.
+Der Server fragt die beiden ursprünglichen Konten über Claude Code und Codex ab und hält das Ergebnis zwei Minuten.
+Je nach Programm fehlen Verbrauch oder Zeitpunkt der Rücksetzung. Die Kontenliste zeigt den letzten manuellen Abruf je Konto.
 Die App warnt in Agents ab 80 % und zeigt die Balken unter Agents → Runtimes (`apps/server/src/plan-usage.ts`,
 `apps/web/src/team/planUsage.ts`).
 
@@ -421,6 +420,7 @@ Code: `apps/server/src/account.ts`, Oberfläche: Settings → Sync & server → 
 | POST | `/account/v1/logout` | angemeldetes Gerät | widerruft dieses Gerät |
 | POST | `/account/v1/password` | verwaltend | `{current, password, signOutOthers?}` → `{signedOut}` |
 | POST | `/account/v1/recovery-codes` | verwaltend | `{current, keepUntilReceived?}` → 201 `{recoveryCodes, batch?}`; alte Codes verfallen, mit `keepUntilReceived: true` erst nach der Bestätigung |
+| POST | `/account/v1/delete` | verwaltend | `{current, secondFactor?}` → `{signedOut}`; löscht Konto, Codes, zweiten Faktor, Firmen-Verbindung, Anmeldungen und verbundene Apps. Seiten, Mitglieder und gekoppelte Geräte bleiben, das Haupt-Token gilt wieder überall |
 | POST | `/account/v1/token-access` | verwaltend | `{current, remote}`; Abschalten nur von einem angemeldeten Gerät |
 
 MCP-Clients wie claude.ai melden sich seit dem 24.12.2026 mit diesem Konto an (OAuth 2.1, `mcp-oauth.ts`,
@@ -498,6 +498,7 @@ Server lässt die Tabellen liegen.
 | POST | `/members/v1/join` | öffentlich | `{code, password, name?, device?}` → 201 `{token, role, login, name}`; der Code gilt einmal |
 | GET | `/members/v1/me` | jede Anmeldung | `{role, login?, name?, manage}`; Gäste über einen Link: `role: "guest"` |
 | POST | `/members/v1/me/password` | Mitglied, Admin | `{current, password, signOutOthers?}` → `{signedOut}` |
+| POST | `/members/v1/me/delete` | Mitglied, Admin | `{current, secondFactor?}` → `{signedOut}`; nur mit Firmen-Login: `{confirm: <eigene Adresse>}`. Löscht das eigene Konto; Seiten bleiben im Arbeitsbereich, das Protokoll nennt die Adresse bis zum Ende seiner Aufbewahrung |
 | POST | `/members/v1/me/logout` | Mitglied, Admin | meldet dieses Gerät ab |
 
 Noch nicht gebaut: eigene Mail-, Kalender- und Agenten-Bereiche je Mitglied (ein Mitglied arbeitet heute nur an
@@ -656,6 +657,13 @@ leer, wenn der Server von keiner Sicherung weiß. `GET /server/info` meldet `cap
 - `reason` ist ein festes Wort (`disk_full`, `folder_missing`, `not_allowed`, `workspace`, `text`, `files`, `setup`,
   `other`); Pfade und Fehlertexte bleiben im Log.
 
+**Wiederherstellen nur, was in der Vorschau stand (26.12.2026).** `GET /backups/:name/preview` nennt zusätzlich `id`, die
+SHA-256 des Stands. `POST /backups/:name/restore` nimmt optional `{id}`: liegt unter dem Namen ein anderer Stand oder keiner
+mehr (Ordner gewechselt, Datei ersetzt oder weggeräumt), antwortet der Server mit 409 und spielt nichts ein. Geprüft werden
+dieselben Bytes, die danach gelten. Ohne Inhalt gilt wie bisher nur der Name. Ein älterer Server beachtet `id` nicht; dort
+prüft weiter nur die App vorher Ordner, Zeitpunkt und Vorschau. `deploy/restore.sh` ist davon nicht berührt.
+Test: `apps/server/test/backup-identity.test.ts`.
+
 ## Regeln für alle Agenten (24.12.2026)
 
 Der Besitzer legt fest, was Agenten auf seinem Server dürfen. Das gilt für alle, auch wenn jemand für sich mehr erlaubt.
@@ -751,20 +759,21 @@ Befehle ausführen, und MCP-Server aus seiner eigenen Konfiguration lassen sich 
 
 ## Coding-Agenten (BSD-223)
 
-Aus, solange der Server ohne `--coding-root <ordner>` (wiederholbar; oder `BASED_CODING_ROOTS=/a:/b`) startet.
+Der lokale Server der Mac-App legt beim ersten Start `~/Based Projects` als [privaten Projektordner](#personal-subscriptions-and-switching) an.
+Beim eigenständigen Server aktivierst du Coding mit `--coding-root <ordner>` (wiederholbar) oder `BASED_CODING_ROOTS=/a:/b`.
 Sitzungen laufen nur in diesen Ordnern; der Agent darf über `fs/*` nur im Sitzungsordner lesen und schreiben
 (Symlinks aufgelöst). Agenten: Standardliste aus `@based/brain` (`DEFAULT_AGENTS`: Claude Code, Codex, Gemini CLI,
 OpenCode), gestartet mit gefilterter Umgebung (Allowlist, BSD-33; `BASED_*` und Geheimnis-Namen nie). Für einen
 Agenten freigegebene Variablen: `BASED_CODING_ENV="claude=ANTHROPIC_API_KEY,gemini=GEMINI_API_KEY"`. Token auf der
 Kommandozeile eines Agenten werden abgelehnt. Eigene oder geänderte Agenten: `--coding-agents agents.json`
 (bzw. `BASED_CODING_AGENTS`), eine Liste wie `[{"id":"mine","name":"Mein Agent","command":"my-acp","args":["--acp"]},
-{"id":"gemini","enabled":false}]` – gleiche `id` ändert einen Standard-Agenten. Im Web-Client: Seitenleiste → Coding
+{"id":"gemini","enabled":false}]` – gleiche `id` ändert einen Standard-Agenten. Im Web-Client unter „Erweitert“ → Coding
 (`#coding`). Alle Routen nur mit Owner-Token:
 
 | Route | Zweck |
 |---|---|
 | `GET /coding/agents` | eingeschaltete Agenten |
-| `GET/POST /coding/sessions` | Sitzungen; anlegen mit `{agent, cwd, mode?, resume?, handoffFrom?, model?, thinking?}` (`handoffFrom` = Agentenwechsel, das Transkript der alten Sitzung geht mit; `model`/`thinking` = Wahl aus `GET /coding/models`) |
+| `GET/POST /coding/sessions` | Neue Sitzung mit `{agent, cwd, account?, mode?, resume?, handoffFrom?, carryTranscript?, model?, thinking?}`. Eine Übergabe mit `handoffFrom` startet eine neue Sitzung mit dem bisherigen Kontext. Mit `carryTranscript: true` zeigt auch die neue Sitzung den bisherigen Verlauf an. Die Auswahl für `model` und `thinking` liefert `GET /coding/models`. |
 | `GET /coding/models?agent=<id>[&refresh=1]` | Modelle und Denkstufen, die die angemeldete CLI anbietet: `{agent, models: [{id, name, description?, efforts?: [{id, name}], effort?}], current, at}`. Der Server startet dafür eine kurze Sitzung ohne Prompt und merkt sich das Ergebnis 30 Minuten; meldet die CLI keine Auswahl, ist die Liste leer |
 | `GET /coding/sessions/:id/events?since=N&wait=ms` | ChatEvents ab N, Long-Poll bis 25 s |
 | `POST /coding/sessions/:id/prompt` `{prompt}` | Turn starten (202; läuft schon einer: 409) |
@@ -888,3 +897,15 @@ Werkzeug `remember`. Die Herkunft kommt aus dem laufenden Auftrag.
 Im Reiter Memory nach Agent filtern und bei Bedarf „Forget“ wählen. Der Besitzer kann auch
 `DELETE /agents/v1/:agentID/memories/:id` aufrufen. Der Eintrag wandert bei passender Zuordnung in den
 Papierkorb. Frühere Laufprotokolle bleiben erhalten.
+
+### Personal subscriptions and switching
+
+Use only your own login in the provider's official program on a private single-owner host. [OpenAI's terms](https://openai.com/policies/terms-of-use/) prohibit sharing credentials, making an account available to others and circumventing usage restrictions. [Anthropic's consumer terms](https://www.anthropic.com/legal/consumer-terms) also restrict account sharing. Its [Claude Code guidance](https://code.claude.com/docs/en/legal-and-compliance) reserves consumer OAuth for supported first-party use. For programmatic integrations use the supported API or a commercial arrangement. Check that the provider permits your particular adapter and workflow before connecting it. An account picker does not grant permission to resell access or evade a limit.
+
+On Mac, the local server creates `~/Based Projects` for the current user with mode 700. Coding and Herdr suggest this folder automatically. You can enter a project subfolder. If the name is taken by a file, a link or a directory without private ownership and permissions, Based tries `~/Based Projects (Local)`. It leaves existing files and permissions intact. If neither folder works, the local server starts with Coding disabled.
+
+Existing explicit settings take precedence. To change the Mac default, you can optionally set `BASED_CODING_ROOT="/Users/example/Projects"` in the private `.based-server.env` next to the local database (owned by the server user, mode 600) and restart. For the standalone server use `--coding-root /path/to/projects`. Keep projects separate from `~/.based-agent-accounts` so Based can save account settings, programs, scheduled continuations and the Herdr switch. Additional accounts require macOS sandbox-exec or Linux bubblewrap.
+
+Use Agents → Runtimes for sign-in and plan reports. Account names are private to the server. Select an account next to the model. A new prompt in the current session keeps its process. An explicit handoff starts a new session even when the program and account stay the same. The next prompt includes the previous transcript. Review what the destination may see. There is no automatic rotation. A provider may omit usage or a reset time.
+
+A Coding failure with an explicit future reset offers one scheduled continuation on that account. If the start fails, choose **Try again** or **Stop**. The server stores this specific transcript in a private resume.json inside .based-agent-accounts until cancellation or dispatch. A restart recreates the session with permission checks. The job is claimed before dispatch. If the machine fails during dispatch, check the result manually. An unknown time never schedules a guessed retry.

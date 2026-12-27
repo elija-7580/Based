@@ -58,7 +58,7 @@ import { MemberAccounts, memberOf, ownerOnlyRoute, registerMembers } from "./mem
 import { AuditRetention, registerAuditRetention } from "./audit-retention.js";
 import { BackupStatus, registerBackupStatus } from "./backup-status.js";
 import { AuditLog, registerAudit, SERVER_ACTOR, type AuditActor } from "./audit.js";
-import { Backups, unreachableMessage } from "./backups.js";
+import { BackupChanged, Backups, unreachableMessage } from "./backups.js";
 import { FolderSyncService } from "./folder-sync.js";
 import { registerSandboxRoutes } from "./sandbox-routes.js";
 import { registerTranscribeRoutes, type WhisperConfig } from "./transcribe.js";
@@ -664,7 +664,7 @@ export function createApp(opts: AppOptions): App {
   // Das Modell lädt an einem Stück; bis dahin sucht `recall` nach Wörtern und Nachbarn, wie ohne Modell.
   const modelStart = setTimeout(() => { void brain.start(); void images.start(); }, MODEL_DELAY_MS);
   modelStart.unref();
-  if (opts.coding) registerCodingRoutes(router, opts.coding, log, opts.codingLongPollMs, opts.codingHost);
+  const disposeCoding = opts.coding && registerCodingRoutes(router, opts.coding, log, opts.codingLongPollMs, opts.codingHost);
   // Womit der Server Läufe ausführt (Abo-Anmeldungen, API-Keys): Zustand für die Verbindungen-Seite, nie ein Schlüssel.
   const ideas = registerCaptureIdeas(router, {
     assets, transcribe,
@@ -735,7 +735,16 @@ export function createApp(opts: AppOptions): App {
     });
     router.add("POST", "/backups", async () => (await backups.reachable()) ? json({ snapshot: (await backups.snapshot(true)) ?? null }, 201) : error(unreachableMessage(backups.dir), 409));
     router.add("GET", "/backups/:name/preview", async ({ params }) => nameOK(params.name!) ? json(await backups.preview(params.name!)) : error("not a backup", 400));
-    router.add("POST", "/backups/:name/restore", async ({ params }) => nameOK(params.name!) ? json(await backups.restore(params.name!)) : error("not a backup", 400));
+    router.add("POST", "/backups/:name/restore", async ({ params, body }) => {
+      if (!nameOK(params.name!)) return error("not a backup", 400);
+      // Ohne Inhalt wie bisher (ältere Apps). Mit `{id}` nur genau die Sicherung aus der Vorschau.
+      let input: unknown = {};
+      try { if (body.length) input = JSON.parse(body.toString("utf8")); } catch { return error("invalid JSON", 400); }
+      if (!input || typeof input !== "object" || Array.isArray(input)) return error("invalid input", 400);
+      const { id } = input as { id?: unknown };
+      if (id !== undefined && (typeof id !== "string" || !id)) return error("id must be the id from the preview", 400);
+      try { return json(await backups.restore(params.name!, id)); } catch (e) { if (e instanceof BackupChanged) return error(e.message, 409); throw e; }
+    });
   }
 
   const revision = process.env.BASED_BUILD ?? "";
@@ -753,9 +762,11 @@ export function createApp(opts: AppOptions): App {
   const work = new PasswordWork();
   const otherAccounts = registerMembers(router, { work, members, account, devices, share, audit, manage: mainOnly, ...clock, second,
     extra: (id) => { const c = company.of(id); return { twoFactor: twoFactor.enabled(id), companySignIn: c !== undefined, companyOnly: c?.only === true }; },
-    onRemoved: (id) => { twoFactor.remove(id); company.block(id); },
+    // Wer selbst geht, darf über die Firma wiederkommen; wer entfernt wurde, nur mit einer neuen Einladung.
+    onRemoved: (id, bySelf) => { twoFactor.remove(id); if (bySelf) company.disconnect(id); else company.block(id); },
     onPasswordSet: (id) => company.hasPassword(id) });
-  const { attempt, withPassword, signIn } = registerAccount(router, account, devices, work, opts.nowMillis, grants, otherAccounts, audit, second);
+  const { attempt, withPassword, signIn } = registerAccount(router, account, devices, work, opts.nowMillis, grants, otherAccounts, audit, second,
+    () => { twoFactor.remove(OWNER_ACCOUNT); company.disconnect(OWNER_ACCOUNT); });
   registerAgentPolicy(router, sync.agentPolicy, account, withPassword, audit);
   // Offene Sitzungen von Claude Code und Codex liefen noch mit den alten Regeln: beenden, die nächste startet mit den neuen.
   sync.agentPolicy.onChange.add(() => opts.coding?.closeAll());
@@ -934,6 +945,7 @@ export function createApp(opts: AppOptions): App {
         ...(session && opts.coding ? { placeholders: () => opts.coding!.placeholders(session) } : {}),
         commands: caller?.kind === "mcp" ? devices.commands(caller.device) : undefined,
         appActor: app ? { kind: "agent", name: app.name + " · " + app.id } : undefined,
+        appName: app ? app.name : undefined,
         registerEffect: (id, name, input) => ledger.record(id, device, name, effectInput(name, input)),
       };
       // Gewöhnliche Werkzeugaufrufe ohne den Umweg über das SDK (mcp-direct.ts); Rechte und Aufrufer wie unten.
@@ -1051,6 +1063,7 @@ export function createApp(opts: AppOptions): App {
       });
     },
     async close() {
+      disposeCoding?.();
       clearInterval(companySweep);
       stopRetention();
       if (gc) clearInterval(gc);

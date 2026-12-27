@@ -23,7 +23,8 @@ export function modelText(config: AiConfig, choice: ModelChoice) {
   const provider = choice.source === "server" && kind === "compatible" ? ref.split("/")[0] : providerInfo(kind).name;
   const detail = subscription ? "Subscription" : local ? "Local" :
     choice.source !== "server" && (kind === "compatible" || kind === "ollama") ? "Remote · May charge" : provider + " API";
-  return { name, detail, api, title: name + " · " + detail, ...(effort ? { effort } : {}) };
+  // „Default“ ist nur in der Liste der Modelle eine Antwort. Allein stehend sagt es niemandem etwas (Elijá 26.12.2026: „Claude · Default · Subscription · Default“).
+  return { name, detail, api, title: (planName === "Default" ? brand : name) + " · " + detail, ...(effort ? { effort } : {}) };
 }
 
 /** Beschriftung am Knopf, wo wenig Platz ist (Home): „ChatGPT“ oder das beim Namen gewählte Modell („GPT-6“), mit Denkstufe „ChatGPT · Standard“, bei Kosten je Aufruf „gpt-5 · OpenAI API“. */
@@ -113,5 +114,8 @@ export function applyRow(config: AiConfig, row: ModelRow, from: string | undefin
   if (row.catalog && !config.addModel(row.id)) return;
   if (row.level) config.setCompute(row.level);
   else if (row.id === "server") config.followServer();
-  else config.setModel(config.keepThinking(row.id, from));
+  else {
+    const active = config.activeModel();
+    config.setModel(config.keepThinking(row.id, from, active?.account), active && row.id.startsWith(active.kind + "/") ? active.account : undefined);
+  }
 }
