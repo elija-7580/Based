@@ -1,7 +1,7 @@
 // Formular-Ansicht (Notion „Forms“) aus Astryx-Formkomponenten. Zwei Modi: „Edit form“ (Fragen aus den Properties
 // ein-/ausblenden, ordnen, Pflicht, Hilfetext, Titel/Beschreibung) und „Fill out“ (ausfüllen, absenden → neue Zeile).
 // Logik und Speicherformat: @based/database-ui logic/form.ts.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
@@ -22,6 +22,7 @@ import {
   formDescription, formQuestions, formTitle, hiddenFormProperties, setFormDescription, setFormTitle, setQuestionDescription,
   setQuestionRequired, useFormFill, type FormAnswer, type FormQuestion, type FormRenderProps, type PlaceAnswer,
 } from "@based/database-ui";
+import { editorClient } from "../editorSlot.js";
 import { Icon } from "../icons.js";
 import "./form.css";
 import { BasedSwitcher } from "@based/ui/astryx";
@@ -117,9 +118,39 @@ function Field({ q, value, onChange, error }: { q: FormQuestion; value: FormAnsw
   }
 }
 
+const NO_CHANGES = () => () => undefined;
+const SLOW_MS = 3000;
+
+/**
+ * Ist die letzte Antwort sicher? Auf einem Gerät mit Speicher sofort. Ein Gast hat keinen: Seine Antwort lebt nur in diesem
+ * Fenster, bis der Server sie hat (`status.unsent`), und ginge mit ihm verloren.
+ */
+function useDelivery(submitted: number): "sent" | "sending" | "waiting" {
+  const client = editorClient();
+  const status = useSyncExternalStore(client?.subscribe ?? NO_CHANGES, () => client?.getState().status);
+  const [told, setTold] = useState(0), [sent, setSent] = useState(0), [slow, setSlow] = useState(false);
+  const kept = !client || !status || status.persistent;
+  useEffect(() => {
+    setSlow(false);
+    if (!submitted || kept) return;
+    let on = true;
+    // Der Stand, der diese Antwort schon kennt, kommt nach der Bestätigung des Schreibens: Eine Frage danach wartet ihn ab.
+    void client.settled().then(() => client.command({ op: "unsentText" })).then(() => { if (on) setTold(submitted); }, () => undefined);
+    const t = setTimeout(() => setSlow(true), SLOW_MS);
+    return () => { on = false; clearTimeout(t); };
+  }, [client, submitted, kept]);
+  const arrived = kept || (told === submitted && !status.unsent);
+  // Einmal angekommen bleibt es dabei, auch wenn danach anderes noch unterwegs ist.
+  useEffect(() => { if (arrived) setSent(submitted); }, [arrived, submitted]);
+  if (arrived || sent === submitted) return "sent";
+  const sync = status.sync ?? status.state;
+  return slow || sync === "offline" || sync === "error" ? "waiting" : "sending";
+}
+
 function Filler({ p }: { p: FormRenderProps }) {
   const { questions, answers, errors, submitted, set, submit, dismiss } = useFormFill(p.store, p.db, p.view);
   const description = formDescription(p.view, p.db);
+  const delivery = useDelivery(submitted);
   return (
     <form className="db-form-fill" noValidate onSubmit={(e) => { e.preventDefault(); submit(); }} onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); submit(); } }}>
       <VStack gap={5}>
@@ -127,7 +158,11 @@ function Filler({ p }: { p: FormRenderProps }) {
           <Heading level={2}>{formTitle(p.view)}</Heading>
           {description && <Text type="supporting" display="block">{description}</Text>}
         </VStack>
-        {submitted > 0 && (
+        {submitted > 0 && delivery !== "sent" && (
+          delivery === "sending" ? <Banner status="info" title="Sending your response…" description="Keep this window open until it’s sent." />
+            : <Banner status="warning" title="Not sent yet" description="Can’t reach the server. Keep this window open: your response is sent as soon as the server answers." />
+        )}
+        {submitted > 0 && delivery === "sent" && (
           <Banner status="success" title={submitted === 1 ? "Response submitted" : `${submitted} responses submitted`} description="A new page was added to the database." isDismissable onDismiss={dismiss} />
         )}
         {errors[""] && <Banner status="error" title={errors[""]} />}
@@ -137,6 +172,7 @@ function Filler({ p }: { p: FormRenderProps }) {
         <HStack gap={3}>
           <Button label="Submit" variant="primary" type="submit" isDisabled={p.locked} tooltip="Submit (⌘↩)" />
           <Text type="supporting" hasTabularNumbers>{p.responses.toLocaleString("en-US")} {p.responses === 1 ? "response" : "responses"}</Text>
+          {p.locked && <Text type="supporting">You can view this form, but not submit it.</Text>}
         </HStack>
       </VStack>
     </form>
