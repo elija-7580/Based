@@ -305,7 +305,7 @@ private fun Answered(store: Store, model: TurnModel, reading: Boolean, use: (Str
             piece.steps?.let { Steps(store, model.id, it) }
             piece.thought?.let { Quoted { CompositionLocalProvider(LocalTextStyle provides Type.sub) { AnswerView(it, store = store) } } }
             piece.artifact?.let { artifact ->
-                Row(Modifier.press { store.haptics.play(Haptics.Kind.Soft); store.act(Part.chat, "artifact", model.id, piece.id, model.version?.at ?: 0) }.fillMaxWidth().card().padding(horizontal = 16.dp, vertical = 12.dp).semantics { testTag = "chat-artifact" }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                Row(Modifier.press { store.haptics.play(Haptics.Kind.Soft); store.act(Part.chat, "artifact", model.id, piece.id, model.version?.at) }.fillMaxWidth().card().padding(horizontal = 16.dp, vertical = 12.dp).semantics { testTag = "chat-artifact" }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                     SignView(artifact.symbol, size = 25.dp, color = palette.quiet)
                     Column(Modifier.weight(1f)) { Words(artifact.title, style = Type.body.medium(), lines = 1); Words(artifact.detail, style = Type.sub, color = palette.quiet) }
                     SignView("chevron.forward", size = 16.dp, color = palette.quiet)

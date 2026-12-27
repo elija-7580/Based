@@ -133,6 +133,8 @@ class PageTables(private val shell: Shell, private val doc: PageDoc, private val
     private var sent = ""
     /** The last letters still have to be said again. */
     private var owed = false
+    /** The workspace was loaded again: what was typed in cells that were left may never have reached it. */
+    private var missed = false
     /** What the field showed before something else was put into it, until it shows that. A key pressed in between was meant for the old words. */
     private var before: String? = null
     /** That was another cell. */
@@ -142,7 +144,10 @@ class PageTables(private val shell: Shell, private val doc: PageDoc, private val
     init {
         doc.tablesChanged = taken
         // The text shows what the workspace said.
-        field.caughtUp = { if (owed) { owed = false; say() } }
+        field.caughtUp = {
+            if (missed) { missed = false; for (sheet in doc.tables.values) for ((spot, words) in sheet.owed()) send(spot, "op" to "cell", "text" to words) }
+            if (owed) { owed = false; say() }
+        }
     }
 
     fun close() { finish(); if (doc.tablesChanged === taken) doc.tablesChanged = null }
@@ -150,6 +155,7 @@ class PageTables(private val shell: Shell, private val doc: PageDoc, private val
     // From the workspace
 
     private fun changed(ids: List<String>, next: PageCell?) {
+        if (doc.unheard) missed = true else if (!missed) ids.forEach { doc.tables[it]?.owed() }
         // Without a cell it is a table just put into the text: its first cell takes over while somebody still writes there.
         if (next != null && (waits || at == null && field.writing)) want = next to System.currentTimeMillis() + 2000
         if (doc.settled) { waits = false; moving = null }

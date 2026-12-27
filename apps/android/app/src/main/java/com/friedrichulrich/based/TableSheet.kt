@@ -26,6 +26,14 @@ class TableSheet(val id: String) {
     /** A cell that was left before the workspace had answered edit `seq`. Until then it says what was typed there. */
     private class Late(val rid: String?, val row: Int, val col: Int, val text: String, val seq: Int)
     private var late = emptyList<Late>()
+    /** Those the table lost with a new beginning. Rows without a name could be any other now. */
+    private var left = emptyList<Late>()
+    /** What was typed in cells that were left, and is not what they say after a new beginning. Each once. */
+    fun owed(): List<Pair<TableSpot, String>> {
+        val last = left.associateBy { it.rid to it.col }.values
+        left = emptyList()
+        return last.mapNotNull { one -> rows.indexOfFirst { it.id == one.rid }.takeIf { has(it, one.col) && plain(it, one.col) != one.text }?.let { spot(it, one.col) to one.text } }
+    }
     /** Changes with everything that can be seen. */
     var version by mutableIntStateOf(0); private set
 
@@ -37,7 +45,8 @@ class TableSheet(val id: String) {
         rows = old.subList(0, patch.at) + patch.rows + old.subList(patch.at + patch.gone, old.size)
         // What is written in a cell changes one row. When more say something else, one went and another came in one step.
         steady = before.isEmpty() || before.size == rows.size && before.indices.count { before[it].cells != rows[it].cells } < 2
-        if (patch.first == true || maxOf(1, patch.cols) != cols) late = emptyList()
+        val same = maxOf(1, patch.cols) == cols
+        if (patch.first == true || !same) { left = if (same) left + late.filter { it.rid != null } else emptyList(); late = emptyList() }
         cols = maxOf(1, patch.cols)
         headerRow = patch.headerRow == true
         headerColumn = patch.headerColumn == true

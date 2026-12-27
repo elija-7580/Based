@@ -63,7 +63,7 @@ fun Sheets(shell: Shell) {
     if (next != seat) seat = next
     val spots = remember(seat) { Spots() }
     // What is only read is as high as it needs, what is filled in takes the whole one.
-    Sheet(form, { it.id }, { if (it.half == true) null else 0.94f }, { it.dirty == true || it.busy == true }, { if (it.busy != true) store.act(Part.form, "close", seat = it.seat) }, { store.act(Part.form, "close", seat = it.seat) }, backs = false) { FormSheet(shell, it, spots) }
+    Sheet(form, { it.id }, { if (it.half == true) null else 0.94f }, { it.dirty == true || it.busy == true }, { if (it.busy != true) store.act(Part.form, "close", seat = it.seat) }, { store.act(Part.form, "close", seat = it.seat) }, waits = true, backs = false) { FormSheet(shell, it, spots) }
     store.dating?.let { DaySheet(shell, it) }
 }
 

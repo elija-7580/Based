@@ -222,6 +222,10 @@ private fun HourGrid(shell: Shell, model: CalendarModel, count: Int) {
         // Further away than the columns reach: they are laid out again around it.
         if (model.day in days) side.animateScrollToItem(model.day - days.first) else middle = model.day
     }
+    // Near the end of the columns they are laid out again, once the finger rests and the workspace has said the day itself.
+    LaunchedEffect(side) {
+        snapshotFlow { !side.isScrollInProgress && told.isEmpty() && shown == now.day && (now.day - days.first < 6 * 7 || days.last - now.day < 6 * 7) }.collect { if (it) middle = now.day }
+    }
     var held by remember { mutableStateOf<Held?>(null) }
     LaunchedEffect(model.days) { if (held?.landed == true) held = null }
     val first = shown ?: model.day

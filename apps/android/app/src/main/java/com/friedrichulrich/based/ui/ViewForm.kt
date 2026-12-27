@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -60,6 +61,8 @@ internal fun QuestionScreen(shell: Shell, name: String, page: String, form: Ques
     val state = rememberLazyListState()
     /** On its way: a second tap would send another, empty answer, and what is changed now would not be in it. */
     var sending by remember { mutableStateOf(false) }
+    /** Counts them: an earlier one that ends late must not free the button of the next. */
+    var turn by remember { mutableIntStateOf(0) }
     /** The last try never reached the workspace. Everything written is still there. */
     var lost by remember { mutableStateOf(false) }
     var refused by remember { mutableStateOf<Refused?>(null) }
@@ -80,6 +83,7 @@ internal fun QuestionScreen(shell: Shell, name: String, page: String, form: Ques
     fun submit() {
         if (sending || sent) return
         sending = true
+        val mine = ++turn
         lost = false
         refused = null
         store.haptics.play(Haptics.Kind.Light)
@@ -89,7 +93,7 @@ internal fun QuestionScreen(shell: Shell, name: String, page: String, form: Ques
             val answer = store.ask(Part.list, "press", "submit", seat = seat).text
             // Sent, the thanks take its place and let go of it. Unless they were lost with a workspace that was loaded anew: then the
             // form must not stay locked. It takes no second answer while the first one still has its thanks.
-            if (answer == "true") { delay(5000); sending = false; return@launch }
+            if (answer == "true") { delay(5000); if (mine == turn) sending = false; return@launch }
             sending = false
             store.haptics.play(Haptics.Kind.Error)
             if (answer == "false") refused = Refused(before) else lost = true

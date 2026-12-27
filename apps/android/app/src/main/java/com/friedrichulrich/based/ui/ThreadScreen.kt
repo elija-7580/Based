@@ -108,9 +108,9 @@ fun ThreadScreen(shell: Shell, page: String) {
     val edge = with(LocalDensity.current) { 44.dp.roundToPx() }
     Follow(shell, "thread:$page", roll) { if (ends > 0) ends else edge }
     /** An address writes, everything else leaves the app. Links of Based in a mail come from outside and do nothing. */
-    val follow = remember(store) { { url: String ->
+    val follow = remember(store, page) { { url: String ->
         // Whole, because a subject, copies and a text may stand in it too. The workspace reads it.
-        if (url.startsWith("mailto:", true)) { store.haptics.play(Haptics.Kind.Soft); store.act(Part.thread, "write", url) }
+        if (url.startsWith("mailto:", true)) { store.haptics.play(Haptics.Kind.Soft); store.act(Part.thread, "write", url, seat = page) }
         else if (leaves(url)) MainActivity.visit(shell.context, url.toUri())
         Unit
     } }
@@ -131,8 +131,8 @@ fun ThreadScreen(shell: Shell, page: String) {
             Column(Modifier.fillMaxSize().semantics { testTag = "screen-thread" }.verticalScroll(roll).padding(start = 16.dp, end = 16.dp, top = room.top + 4.dp, bottom = room.bottom + 80.dp), Arrangement.spacedBy(12.dp)) {
                 if (model == null) { Box(Modifier.fillMaxWidth().padding(top = 48.dp), Alignment.Center) { Ring() }; return@Column }
                 SelectionContainer { Words(model.title, Modifier.padding(horizontal = 4.dp).onSizeChanged { ends = it.height }.semantics { heading() }, Type.head) }
-                model.notes.forEach { note -> NoteCard(store, note, Modifier.card().padding(16.dp)) { store.act(Part.thread, "note", "", note.id, it.id) } }
-                if (model.error != null) EmptyScreen(shell, Empty("This mail could not be loaded", model.error, "exclamationmark.triangle", "Try again"), "envelope") { store.act(Part.thread, "retry") }
+                model.notes.forEach { note -> NoteCard(store, note, Modifier.card().padding(16.dp)) { store.act(Part.thread, "note", "", note.id, it.id, seat = model.page) } }
+                if (model.error != null) EmptyScreen(shell, Empty("This mail could not be loaded", model.error, "exclamationmark.triangle", "Try again"), "envelope") { store.act(Part.thread, "retry", seat = model.page) }
                 else if (model.loading == true) Box(Modifier.fillMaxWidth().padding(top = 48.dp), Alignment.Center) { Ring() }
                 val above = with(LocalDensity.current) { (room.top + 4.dp).roundToPx() }
                 model.messages.forEach { message ->
@@ -140,20 +140,20 @@ fun ThreadScreen(shell: Shell, page: String) {
                 }
                 model.links?.let { store.links[it] }?.let { ThreadLinks(store, it) }
             }
-            if (model != null && model.buttons.isNotEmpty()) Answers(store, model.buttons, Modifier.align(Alignment.BottomCenter).padding(bottom = lift(room.bottom)))
+            if (model != null && model.buttons.isNotEmpty()) Answers(store, model.page, model.buttons, Modifier.align(Alignment.BottomCenter).padding(bottom = lift(room.bottom)))
         }
     }
 }
 
 @Composable
-private fun Answers(store: Store, buttons: List<Press>, modifier: Modifier) {
+private fun Answers(store: Store, page: String, buttons: List<Press>, modifier: Modifier) {
     Row(modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         buttons.forEachIndexed { index, button ->
             if (index == 1) Fill()
             val front = if (button.primary == true) Color.White else palette.text
             // The first says what it does, the others are the signs known from every mail app.
             val named = index == 0 || button.symbol == null
-            Row(Modifier.floats().then(if (button.primary == true) Modifier.background(palette.action, CircleShape) else Modifier).clickable { store.haptics.play(Haptics.Kind.Soft); store.act(Part.thread, "press", button.id) }
+            Row(Modifier.floats().then(if (button.primary == true) Modifier.background(palette.action, CircleShape) else Modifier).clickable { store.haptics.play(Haptics.Kind.Soft); store.act(Part.thread, "press", button.id, seat = page) }
                 .semantics { contentDescription = button.label; testTag = "thread-" + button.id }.height(50.dp).padding(horizontal = if (named) 20.dp else 14.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 button.symbol?.let { SignView(it, color = front) }
                 if (named) Words(button.label, style = Type.body.semi(), color = front, lines = 1)
@@ -305,7 +305,7 @@ fun Linked(text: String, style: TextStyle = LocalTextStyle.current) {
 private fun ThreadLinks(store: Store, model: ConnectedModel) {
     val rows = model.sections.flatMap { it.rows }
     if (rows.isEmpty() && model.tools.isEmpty()) return
-    val tools = { model.tools.map { tool -> Entry(tool.label, tool.symbol ?: "link") { store.haptics.play(Haptics.Kind.Soft); store.act(Part.connected, "tool", tool.id) } } }
+    val tools = { model.tools.map { tool -> Entry(tool.label, tool.symbol ?: "link") { store.haptics.play(Haptics.Kind.Soft); store.act(Part.connected, "tool", tool.id, seat = model.page) } } }
     Column(Modifier.fillMaxWidth().card().padding(vertical = 4.dp)) {
         if (rows.isEmpty()) MenuBox(tools) { open ->
             Row(Modifier.press(act = open).fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp).semantics { testTag = "thread-connect" }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { SignView("link", color = palette.quiet); Words("Connect to a task, a person or a page", style = Type.sub, color = palette.quiet) }
@@ -314,9 +314,9 @@ private fun ThreadLinks(store: Store, model: ConnectedModel) {
                 Words("Connected", Modifier.weight(1f).semantics { heading() }, Type.body.semi())
                 if (model.tools.isNotEmpty()) MenuBox(tools) { SignButton("plus", "Connect", Modifier.semantics { testTag = "thread-connect" }, color = palette.quiet, act = it) }
             }
-            rows.forEach { row -> key(row.id) { HoldBox(store, Part.connected, row) { RowLine(row, Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 6.dp)) } } }
+            rows.forEach { row -> key(row.id) { HoldBox(store, Part.connected, row, seat = model.page) { RowLine(row, Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 6.dp)) } } }
         }
-        model.note?.let { note -> Row(Modifier.padding(horizontal = 16.dp).heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) { Words(note.text, Modifier.weight(1f, false), Type.sub, palette.quiet); note.button?.let { TextButton(it, style = Type.sub.semi()) { store.haptics.play(Haptics.Kind.Light); store.act(Part.connected, "note") } } } }
+        model.note?.let { note -> Row(Modifier.padding(horizontal = 16.dp).heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) { Words(note.text, Modifier.weight(1f, false), Type.sub, palette.quiet); note.button?.let { TextButton(it, style = Type.sub.semi()) { store.haptics.play(Haptics.Kind.Light); store.act(Part.connected, "note", seat = model.page) } } } }
     }
 }
 

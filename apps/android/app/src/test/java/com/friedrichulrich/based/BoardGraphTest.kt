@@ -25,11 +25,13 @@ import org.junit.Test
 
 /** Strokes that outlive the app, boards in many pieces, and what became new in the parts of whiteboard and graph. */
 class BoardGraphTest {
-    private val root = Files.createTempDirectory("strokes").toFile()
+    /** A folder of its own around it: in that of the machine an "out" may lie already. */
+    private val around = Files.createTempDirectory("strokes").toFile()
+    private val root = File(around, "root").apply { mkdir() }
     private val later = ArrayList<() -> Unit>()
     private val box = BoardOutbox(root, { after, act -> if (after == 0L) act() else later += act }) { it() }
     private fun kept() = File(root, "p").list().orEmpty().sorted()
-    @After fun clean() { root.deleteRecursively() }
+    @After fun clean() { around.deleteRecursively() }
 
     private fun json(text: String) = Json.parseToJsonElement(text) as JsonObject
     private fun item(id: String, z: String) = """{"id":"$id","z":"$z","at":[1,2],"size":[30,40],"label":"$id","ops":[]}"""
@@ -70,7 +72,7 @@ class BoardGraphTest {
         for (page in listOf("../out", "", "a/b", "ä")) box.keep(stroke("a"), page)
         box.keep(stroke("../a"), "p")
         assertTrue(root.list().orEmpty().isEmpty())
-        assertFalse(File(root.parentFile, "out").exists())
+        assertFalse(File(around, "out").exists())
     }
 
     @Test fun aNewBeginningCountsOnceItIsWhole() {
