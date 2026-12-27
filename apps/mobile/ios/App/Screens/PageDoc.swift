@@ -9,6 +9,8 @@ struct PageModel: Decodable, Equatable {
     let readOnly: Bool?; let links: [RowModel]; let linksTitle: String?; let focus: Focus?; let find: Int?
     /// Between title and text: Trash, lock, import, shared (PageNotes.swift).
     let notes: [NoteModel]?
+    /// The text did not arrive after several tries. `again` asks for it once more.
+    let stuck: Bool?
 }
 
 /// One block of a page, as a line of the text (apps/web/src/mobile/pageText.ts).
@@ -31,6 +33,8 @@ struct PagePatch: Decodable {
     let lines: [PageLine]; let caret: Caret?; let suggest: [PageSuggestion]?; let begin: String?
     /// Tables that changed, and the cell where writing goes on.
     let tables: [PageTablePatch]?; let cell: PageCell?
+    /// With `first`: this edit of ours was not taken. What it said stands only in the text view now.
+    let refused: Int?
 }
 
 /// Where somebody else is writing on this page. Places count in UTF-16 within the text of the block.
@@ -55,7 +59,9 @@ final class PageDoc {
     private var seq = 0
     /// Counted before the workspace began anew. It never answers those, and the numbers after them stay new to it.
     private var past = 0
-    /// The workspace was loaded again before it had answered everything. What it never heard still stands in the text view.
+    /// The first edit since the text view last took back what was never heard. A refusal of an older one is known already.
+    private var since = 0
+    /// The workspace was loaded again before it had answered everything, or it refused something. What it never heard still stands in the text view.
     private(set) var unheard = false
     /// What stands in the tables of the page, by block.
     private(set) var tables: [String: TableSheet] = [:]
@@ -67,6 +73,10 @@ final class PageDoc {
     var peersChanged: (() -> Void)?
     /// What was written on the sheets of this page and has not arrived.
     let written: PageDrafts
+    /// Typed while the page was being locked or thrown away, and taken by nobody. It waits above the text until the hand has decided.
+    var kept: String? { get { written["kept-text"] } set { written["kept-text"] = newValue } }
+    /// A title the workspace did not take.
+    var titled: String? { get { written["kept-title"] } set { written["kept-title"] = newValue } }
     var modelChanged: (() -> Void)?
     var textChanged: (() -> Void)?
 
@@ -94,7 +104,7 @@ final class PageDoc {
         peersChanged?()
     }
 
-    func take<Model>(_ part: WritableKeyPath<RowParts, Model?>, _ next: Model) {
+    func take<Model>(_ part: WritableKeyPath<RowParts, Model?>, _ next: Model?) {
         let old = row
         row[keyPath: part] = next
         if row != old { modelChanged?() }
@@ -108,9 +118,11 @@ final class PageDoc {
         guard first || patch.feed == feed && patch.rev == rev + 1, patch.at >= 0, patch.gone >= 0, patch.at <= count, patch.gone <= count - patch.at else { return false }
         guard (patch.tables ?? []).allSatisfy({ TableSheet.fits($0, on: tables[$0.id]?.rows.count ?? 0) }) else { return false }
         if patch.first == true {
-            if !feed.isEmpty, patch.feed != feed, !settled { unheard = true; reached = max(ack, past) }
+            let anew = patch.feed != feed, refused = !anew && (patch.refused ?? -1) >= max(since, 1)
+            if !feed.isEmpty, anew && !settled || refused { unheard = true; reached = max(ack, past) }
             feed = patch.feed
-            past = seq
+            // An edit that was refused before the text was put back says nothing about the ones after it: their answer is still to come.
+            if anew || refused || patch.refused == nil { past = seq }
             lines = []
             suggest = []
             changed = nil
@@ -143,7 +155,12 @@ final class PageDoc {
     }
 
     /// The text view shows `lines` now. Where the caret goes is said once: drawn again later, it stays where the hand has put it.
-    func shown() { changed = nil; caret = nil; unheard = false }
+    func shown() {
+        changed = nil
+        caret = nil
+        if unheard { since = seq + 1 }
+        unheard = false
+    }
 
     func next() -> Int { seq += 1; return seq }
 }

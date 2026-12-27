@@ -721,6 +721,8 @@ final class NativeBars: NSObject, WKScriptMessageHandlerWithReply {
             reply(true, nil)
         case "part":
             guard let part = body["part"] as? String, store.take(part, body["model"]) else { reply(nil, "Unreadable part."); return }
+            // Only a section of a page that is still open: gone for good, not covered by the next screen.
+            if body["model"] is NSNull, let page = body["page"] as? String { store.drop(part, of: page) }
             sheets.update()
             if part == ScreenStore.Part.frame.rawValue { lay() }
             self.controller?.redrawn()

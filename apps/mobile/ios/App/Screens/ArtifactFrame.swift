@@ -20,6 +20,8 @@ final class ArtifactFrame: NSObject, WKNavigationDelegate, WKScriptMessageHandle
     private var id: String?
     /// Reports the workspace has not taken yet. A page that never stops talking is not listened to for a while.
     private var waiting = 0
+    /// The last state of its app that found no room. It goes as soon as there is some, or it would never be kept.
+    private var state: String?
     private static let most = 20
     /// The state of an app is at most 64 KiB of JSON (artifactStorage.ts), packed once more it may double.
     private static let longest = 200_000
@@ -85,6 +87,7 @@ final class ArtifactFrame: NSObject, WKNavigationDelegate, WKScriptMessageHandle
     private func remove() {
         id = nil
         waiting = 0
+        state = nil
         guard let page else { return }
         self.page = nil
         page.navigationDelegate = nil
@@ -99,12 +102,22 @@ final class ArtifactFrame: NSObject, WKNavigationDelegate, WKScriptMessageHandle
     }
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard message.webView === page, message.frameInfo.isMainFrame, let id, let text = message.body as? String,
-              text.utf16.count <= Self.longest, waiting < Self.most else { return }
+        guard message.webView === page, message.frameInfo.isMainFrame, let text = message.body as? String,
+              text.utf16.count <= Self.longest else { return }
+        hear(text)
+    }
+
+    private func hear(_ text: String) {
+        guard let id else { return }
+        guard waiting < Self.most else {
+            if text.hasPrefix("{\"ticket\"") { state = text }
+            return
+        }
         waiting += 1
         store.call(ScreenStore.Part.frame.rawValue, "said", [id, text]) { [weak self] _ in
             guard let self, self.id == id else { return }
             self.waiting = max(0, self.waiting - 1)
+            if let last = self.state { self.state = nil; self.hear(last) }
         }
     }
 

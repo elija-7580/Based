@@ -787,7 +787,7 @@ final class PageThings: NSObject {
         Task { [weak self] in
             guard let self else { return }
             do {
-                let file = try await self.fetch(id, while: { self.visible && self.turns[lane] == mine })
+                let file = try await self.fetch(id, source, while: { self.visible && self.turns[lane] == mine })
                 var may: Bool? = true
                 // A recording may have begun while it was loading. It must not hear this.
                 if lane == "sound" { may = await self.ask("sounds", []) as? Bool }
@@ -808,7 +808,8 @@ final class PageThings: NSObject {
     }
 
     /// Piece by piece into a file, so not even a long film has to fit into the memory as one text. What is not whole counts as nothing.
-    private func fetch(_ id: String, while wanted: () -> Bool) async throws -> URL {
+    /// `source`: the file that was opened. If another one lies there by now, the workspace says so instead of sending it.
+    private func fetch(_ id: String, _ source: String?, while wanted: () -> Bool) async throws -> URL {
         parts[id] = 0
         defer { parts[id] = nil }
         var at = 0
@@ -816,7 +817,7 @@ final class PageThings: NSObject {
         let broken = ThingFault(text: "This file could not be loaded.")
         do {
             while true {
-                let answer = await ask("file", [id, at])
+                let answer = await ask("file", [id, at] + (source.map { [$0] } ?? []))
                 guard wanted() else { throw CancellationError() }
                 guard let said = answer as? [String: Any] else { throw broken }
                 if let text = said["error"] as? String { throw ThingFault(text: text) }

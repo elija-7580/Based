@@ -221,6 +221,20 @@ final class ScreenStore {
     /// the time this arrives, nothing happens, and the answer is nil, as if it had never arrived.
     func call(_ part: String, _ name: String, _ values: [Any], seat: String? = nil, _ done: ((Any?) -> Void)? = nil) { bridge(part, seat, name, values, done) }
 
+    /// This page no longer has that section.
+    func drop(_ name: String, of page: String) {
+        guard let doc = docs[page] else { return }
+        switch Part(rawValue: name) {
+        case .fields: doc.take(\.fields, nil)
+        case .run: doc.take(\.run, nil)
+        case .subtasks: doc.take(\.subtasks, nil)
+        case .github: doc.take(\.github, nil)
+        case .connected: doc.take(\.connected, nil)
+        case .talk: doc.take(\.talk, nil)
+        default: break
+        }
+    }
+
     /// False when the message can't be read, so the workspace learns that this shell is older than it is. Then nothing
     /// changes: a sheet on the screen keeps what it shows until the workspace takes it away.
     func take(_ name: String, _ value: Any?) -> Bool {
