@@ -41,6 +41,7 @@ export function connectLiveText(client: StoreClient) {
   let repeat: ReturnType<typeof setTimeout> | undefined;
   textCollab = createCollab(prefixedDocStore(docStore, "text:"), () => syncConfig.get(), (rootID) => client.pendingLocal(rootID), textDocName, (waiting) => {
     clearTimeout(repeat);
+    if (waiting) client.onLiveTextLost?.();
     // Wiederholen: stößt den Sync an, sobald der Server zurück ist, und erreicht auch einen neuen Store-Tab.
     const report = (wait: number) => {
       client.liveTextWaiting(tab, waiting).catch(() => undefined);

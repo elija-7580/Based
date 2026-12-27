@@ -85,7 +85,7 @@ import {
   type Stamp,
   isTaskTracker,
 } from "@based/core";
-import { AssetError, AssetSync, limitedFetch, MemoryAssetBlobStore, MemoryYDocStorage, pendingServerChange, PULLED_KEY, PUSH_ALL_KEY, PUSHED_KEY, SERVER_CONSENT_KEY, SERVER_RUNS_KEY, SERVER_CHANGE_PAUSED, recoverWrites, SyncClient, type WriteRecovery, type AssetBlobStore, type DeviceNodeStore, type SqlitePersistence, type YDocStorage } from "@based/sync";
+import { AssetError, AssetSync, limitedFetch, MemoryAssetBlobStore, MemoryYDocStorage, pendingServerChange, PULLED_KEY, PUSH_ALL_KEY, PUSHED_KEY, SERVER_CONSENT_KEY, SERVER_RUNS_KEY, SERVER_CHANGE_PAUSED, SYNC_WAITING, recoverWrites, SyncClient, type WriteRecovery, type AssetBlobStore, type DeviceNodeStore, type SqlitePersistence, type YDocStorage } from "@based/sync";
 import type { AssetStore, StoredAsset } from "./assets.js";
 import type { ImportSummary } from "./interop.js";
 import type { ImportPayload, PackedImportPayload } from "./importer.js";
@@ -208,6 +208,8 @@ interface RelatedSet {
 
 /** So lange nach einer Änderung vom Sync kann ein Fenster noch auf dem Stand davor weiterschreiben. */
 const SYNC_JUST_NOW_MS = 10_000;
+/** So lange gilt ein abgelehnter Text als eben erst getippt. */
+const REFUSED_KEPT_MS = 60_000;
 /** So lange wartet eine Seite beim Öffnen auf die Auskunft, ob der Server wieder da ist. */
 const PENDING_CHECK_MS = 2_000;
 /** So lange gehen Dateien den Records voraus, die sie nennen; danach überholen die Records. */
@@ -577,6 +579,40 @@ export class StoreHost {
     }
   }
 
+  /** Texte, die der Server nicht annahm: `applyRemote` ersetzt sie gleich durch seine. */
+  private readonly refusedTexts = new Map<string, { text: string; at: number }>();
+
+  /** Eigene Änderungen, die noch hinter dem Push-Cursor warten. */
+  private *unsentKeys(): Generator<RecordKeyString> {
+    const p = this.ws?.persistence;
+    if (!p || !this.sync) return;
+    for (let after = p.metaInt(PUSHED_KEY), page = p.changes(after, 1000); page.length > 0; page = page.length < 1000 ? [] : p.changes(after, 1000)) {
+      for (const e of page) if (e.local && (e.deleted || this.onSharedPage(e.key))) yield e.key;
+      after = page[page.length - 1]!.seq;
+    }
+  }
+
+  /**
+   * Gehört der Record zu einer Seite, die der Server kennt? Eigene Vorlagen, die jeder neue Speicher mitbringt, nimmt er
+   * von einem Gast nie an; über sie hat niemand etwas zu erfahren. `refused`: eben abgelehnt, `theirs`: davon hat er eine
+   * eigene Fassung.
+   */
+  private onSharedPage(key: RecordKeyString, refused?: ReadonlySet<RecordKeyString>, theirs?: ReadonlySet<RecordKeyString>): boolean {
+    const store = this.store, p = this.ws!.persistence, record = store.record(key);
+    const id = record?.kind === "block" ? record.data.id : record?.kind === "database" ? record.data.blockID
+      : record?.kind === "view" || record?.kind === "property" ? store.databases.get(record.data.databaseID)?.blockID : undefined;
+    return id !== undefined && [id, ...pageAncestors(store, id)].some((page) => (refused?.has(`block:${page}`) ? theirs?.has(`block:${page}`) : p.change(`block:${page}`)?.local === false || p.bases(page).some((b) => !b.open)));
+  }
+
+  private unsentText(): string {
+    const texts = new Map([...this.refusedTexts].flatMap(([id, r]) => (Date.now() - r.at < REFUSED_KEPT_MS ? [[id, r.text] as const] : [])));
+    for (const key of this.unsentKeys()) {
+      const id = key.startsWith("block:") ? key.slice(6) : undefined, b = id === undefined ? undefined : this.store.blocks.get(id);
+      if (b && b.trashedAt === undefined) texts.set(b.id, plainText(b.text));
+    }
+    return [...texts.values()].filter((t) => t.trim()).join("\n");
+  }
+
   /** Tabs mit getrenntem Echtzeit-Text (packages/editor/src/yjs/collab.ts, `settle`). */
   private readonly liveTextTabs = new Set<string>();
   private liveTextUsed = false;
@@ -750,6 +786,8 @@ export class StoreHost {
         return store.blocks.has(id) ? id : undefined;
       }
       case "pageAncestors": return pageAncestors(store, c.id);
+      case "pageDeleted": return !store.blocks.has(c.id) && this.ws?.persistence.change(`block:${c.id}` as RecordKeyString)?.deleted === true;
+      case "unsentText": return this.unsentText();
       case "addWelcomeGuides": return this.f.addWelcomeGuides(store, c.parent);
       case "addStarterTemplate": return this.f.addStarterTemplate(store, c.template);
       case "createMeetingPage": {
@@ -2280,6 +2318,13 @@ export class StoreHost {
       // Sitzung den Zustand der neuen nicht überschreiben (der Client verwirft sie ohnehin, das hier ist der zweite Riegel).
       onStatus: (s) => { if (this.sync === sync) this.onSyncStatus(s); },
       onClockSkew: () => this.postStatus(),
+      onRefused: (keys, theirs) => {
+        if (ws.persistent) return;
+        for (const key of keys) {
+          const b = key.startsWith("block:") ? ws.store.blocks.get(key.slice(6)) : undefined;
+          if (b && this.onSharedPage(key, keys, theirs)) this.refusedTexts.set(b.id, { text: plainText(b.text), at: Date.now() });
+        }
+      },
       onServerChange: (change) => {
         if (this.sync !== sync) return;
         if (change && !this.assetsOnHold) {
@@ -2505,6 +2550,11 @@ export class StoreHost {
       if (this.structureDirty || this.agentsLane.urgent) this.flush();
       this.syncState = "synced";
       this.syncDetail = s;
+    } else if (s === SYNC_WAITING) {
+      // Die Runde ist noch offen. Ein Fehler von vorhin bleibt stehen, bis sie endet.
+      if (this.syncState !== "synced") return;
+      this.syncState = "syncing";
+      this.syncDetail = undefined;
     } else if (s === SERVER_CHANGE_PAUSED) {
       // Kein Fehler des Speichers („readonly“): der Sync wartet auf eine Entscheidung, `status().serverChange` sagt welche.
       this.syncState = "error";
@@ -2541,6 +2591,7 @@ export class StoreHost {
     }
     const s: StatusInfo = { state, persistent: this.ws?.persistent ?? false, canUndo: store?.canUndo ?? false, canRedo: store?.canRedo ?? false };
     if (detail) s.detail = detail;
+    if (this.ws && !this.ws.persistent && !this.unsentKeys().next().done) s.unsent = true;
     if (state !== syncState) s.sync = syncState;
     if (this.sync?.serverChange) {
       s.serverChange = { ...this.sync.serverChange };

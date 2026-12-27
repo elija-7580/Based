@@ -80,13 +80,27 @@ export async function loadGuest(vault: GuestVault, id: string): Promise<GuestCon
  */
 export interface GuestMe { kind: string; name: string; pages: { id: string; title: string; role: string }[]; workspace?: string; ownTrash?: boolean }
 
-/** Wer bin ich auf dem Server? `undefined` bei 401/403 (Link widerrufen oder abgelaufen) oder Netzfehler. */
+/** So lange darf die Frage „Wer bin ich?“ dauern: Eine Leitung, die annimmt und schweigt, hielte den Start sonst für immer auf. */
+const GUEST_ME_LIMIT_MS = 8000;
+
+/**
+ * Lehnt der Based-Server selbst ab? Ein Proxy oder Netzfilter davor antwortet auch mit 401, 403 oder 404, etwa während
+ * der Server neu startet; über den Link sagt das nichts.
+ */
+async function refusedByServer(r: Response): Promise<boolean> {
+  if (r.status !== 401 && r.status !== 403 && r.status !== 404) return false;
+  const error = (await r.json().catch(() => undefined) as { error?: unknown } | null | undefined)?.error;
+  return typeof error === "string" && (r.status !== 404 || error === "not found");
+}
+
+/** Wer bin ich auf dem Server? „revoked“: Der Link gilt nicht mehr. `undefined`: Der Server ist nicht zu erreichen. */
 export async function fetchGuestMe(cfg: GuestConfig, fetcher: typeof fetch = (...a) => fetch(...a)): Promise<GuestMe | "revoked" | undefined> {
   try {
-    const r = await fetcher(`${cfg.server.replace(/\/+$/, "")}/share/v1/me`, { headers: { Authorization: `Bearer ${cfg.secret}` } });
-    if (r.status === 401 || r.status === 403 || r.status === 404) return "revoked";
+    const r = await fetcher(`${cfg.server.replace(/\/+$/, "")}/share/v1/me`, { headers: { Authorization: `Bearer ${cfg.secret}` }, signal: AbortSignal.timeout(GUEST_ME_LIMIT_MS) });
+    if (await refusedByServer(r)) return "revoked";
     if (!r.ok) return undefined;
-    return (await r.json()) as GuestMe;
+    const me = (await r.json()) as GuestMe | null;
+    return Array.isArray(me?.pages) ? me : undefined;
   } catch {
     return undefined;
   }
@@ -266,16 +280,21 @@ export function takeGuestNotice(kv: Pick<Storage, "getItem" | "removeItem"> = se
 /**
  * BSD-235 Teil 3: Widerruf wirkt, während der Gast die Seite offen hat. Prüft `/share/v1/me` alle `intervalMs`, beim
  * Zurückkommen ins Fenster und wenn `poke()` gerufen wird (z. B. bei einem Sync-Fehler); ist der Link widerrufen oder
- * entfernt, wird `onRevoked` genau einmal gerufen. Gibt `{ stop, poke }` zurück. Netzfehler zählen nicht als Widerruf.
+ * entfernt, wird `onRevoked` genau einmal gerufen. Gibt `{ stop, poke }` zurück. Netzfehler zählen nicht als Widerruf,
+ * und erst die zweite Absage nach `confirmMs` gilt: Danach lädt der Tab neu, und was noch nicht gesendet ist, wäre weg.
  */
-export function watchGuestRevocation(cfg: GuestConfig, onRevoked: () => void, o: { intervalMs?: number; fetcher?: typeof fetch; events?: Pick<EventTarget, "addEventListener" | "removeEventListener">; onAccess?: (me: GuestMe) => void } = {}): { stop(): void; poke(): void } {
+export function watchGuestRevocation(cfg: GuestConfig, onRevoked: () => void, o: { intervalMs?: number; confirmMs?: number; fetcher?: typeof fetch; events?: Pick<EventTarget, "addEventListener" | "removeEventListener">; onAccess?: (me: GuestMe) => void } = {}): { stop(): void; poke(): void } {
   let stopped = false;
   let busy = false;
   const check = async () => {
     if (stopped || busy) return;
     busy = true;
     try {
-      const me = await fetchGuestMe(cfg, o.fetcher);
+      let me = await fetchGuestMe(cfg, o.fetcher);
+      if (me === "revoked") {
+        await new Promise((r) => setTimeout(r, o.confirmMs ?? 1500));
+        if (!stopped) me = await fetchGuestMe(cfg, o.fetcher);
+      }
       if (stopped) return;
       if (me === "revoked") { stop(); onRevoked(); }
       else if (me) o.onAccess?.(me);

@@ -42,6 +42,8 @@ export interface StatusInfo {
   detail?: string;
   /** Daten liegen dauerhaft im OPFS. */
   persistent: boolean;
+  /** Nur im Speicher: Etwas davon hat der Server noch nicht. Schließt das Fenster, ist es weg. */
+  unsent?: boolean;
   canUndo: boolean;
   canRedo: boolean;
   /** Dateien (BSD-78): nur gesetzt, wenn etwas aussteht oder gescheitert ist. */
@@ -117,6 +119,10 @@ export type Command =
   | { op: "addStarterTemplate"; template: StarterTemplateID }
   /** BSD-168: Seiten über einer Seite (oberste zuerst), auch für Datenbank-Zeilen – Breadcrumb und ⇧⌘U. */
   | { op: "pageAncestors"; id: string }
+  /** Weiß dieses Gerät, dass es die Seite gab und sie gelöscht wurde? Sonst ist sie vielleicht nur noch nicht hier. */
+  | { op: "pageDeleted"; id: string }
+  /** Text dieses Geräts, den der Server nicht hat oder nicht annahm (Gast, dessen Zugang sich ändert); eine Zeile je Block. */
+  | { op: "unsentText" }
   | { op: "linkedTask"; from: string; title: string }
   /** Quick Entry im Kalender: eine Aufgabe im Tracker des Bereichs „Tasks“, fällig am Tag `due` (YYYY-MM-DD) um `dueTime` (HH:MM). */
   | { op: "newTask"; title: string; due?: string; dueTime?: string }

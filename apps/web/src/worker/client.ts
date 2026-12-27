@@ -55,7 +55,7 @@ export class RequestCancelled extends Error {
 /** BSD-336: Anfragen, die etwas speichern (Lesen, Suchen, Öffnen zählen nicht). */
 const WRITE_TYPES = new Set(["command", "applyLocal", "commitImport", "importAsset", "assetPut", "ydocSave", "discardImport", "linkObjects", "unlinkObjects", "undoUnlink",
   "completeDue", "completeTodo", "todoToTask", "hybridStructure", "hybridContent"]);
-const READ_COMMANDS = new Set(["pageAncestors"]);
+const READ_COMMANDS = new Set(["pageAncestors", "pageDeleted", "unsentText"]);
 const READ_CALLS = new Set<CallsQuery["op"]>(["list", "get", "search", "contacts", "followUpSource"]);
 const receiptWrites = new Set<AgentAction["op"]>(["calendarImport", "calendarChange", "saveCapture"]);
 /** Was Agenten, Chat, Drive und Brain nur lesen. Alles andere zählt als Änderung: Eine neue Aktion fragt lieber einmal zu viel nach (C18-7). */
@@ -733,6 +733,8 @@ export class StoreClient {
 
   /** Vor einem Push: getrennten Echtzeit-Text abgleichen oder verwerfen (editorSlot.tsx). */
   onLiveText: ((discard: boolean, at: number) => void) | undefined;
+  /** Die Verbindung des Echtzeit-Texts ist abgebrochen, oder der Server hat sie beendet. */
+  onLiveTextLost: (() => void) | undefined;
 
   /** Texte, die über Echtzeit-Text hinausgingen (Ausgangsstand für das Zusammenführen). */
   liveTextSent(texts: readonly LiveText[], confirmed: boolean): Promise<boolean> {

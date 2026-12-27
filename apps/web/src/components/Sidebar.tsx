@@ -18,6 +18,7 @@ import { WorkspaceMenu } from "./WorkspaceMenu.js";
 import { DeleteTeamspaceDialog, MemberAccount, MoveDialog, TeamspaceDialog } from "./viewParts.js";
 import type { TeamspaceEdit } from "./TeamspaceDialog.js";
 import { routeToHash, type Route } from "../shell/router.js";
+import { clockSkewText } from "../screens/settings/clockSkew.js";
 import { SYNC_LABEL, syncText } from "../shell/syncText.js";
 import { openPageWindow } from "../desktop.js";
 import { asNewTabs, asSplit } from "../shell/newTabIntent.js";
@@ -668,16 +669,18 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
   // Klick öffnet Einstellungen → Sync.
   // Wer mit eigenem Zugang da ist, hat keinen Link geöffnet.
   const guestLabel = memberServer ? "Shared with you" : "Shared link";
+  const waitingForServer = status.unsent && status.sync === "syncing";
+  const statusLabel = guest && status.state === "memory" ? (waitingForServer ? SYNC_LABEL.syncing : guestLabel) : SYNC_LABEL[status.state];
   const syncLines = syncDetails(status, syncConfig.get()?.url, isGuest());
   const syncStatus = (
     <div className="synced t-meta" data-testid="sync-status" data-state={status.state} data-sync={status.sync ?? status.state} data-assets={assetsLabel(status.assets) || undefined}
-      role={guest ? "note" : "link"} tabIndex={0} aria-describedby="sync-card" aria-label={`Sync status: ${guest && status.state === "memory" ? guestLabel : SYNC_LABEL[status.state]}`}
+      role={guest ? "note" : "link"} tabIndex={0} aria-describedby="sync-card" aria-label={`Sync status: ${statusLabel}`}
       // Ein Gast hat keine Einstellungen: der Stand steht nur da (die Karte daneben nennt den Server).
       onClick={guest ? undefined : () => onNavigate({ name: "settings", page: "sync" })}
       onKeyDown={guest ? undefined : (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onNavigate({ name: "settings", page: "sync" }); } }}>
       <span className={`dot ${status.state === "synced" ? "synced-dot" : status.state === "error" || status.state === "readonly" ? "error-dot" : ""}`} aria-hidden="true" />
       <span className="synced-text">
-        {guest && status.state === "memory" ? guestLabel : SYNC_LABEL[status.state]}
+        {statusLabel}
         {status.assets ? <span data-testid="sync-assets"> · {assetsLabel(status.assets)}</span> : null}
       </span>
     </div>
@@ -1373,11 +1376,13 @@ export function syncDetails(status: ShellState["status"], serverURL: string | un
   const out: { label: string; value: string }[] = [];
   let host: string | undefined;
   try { host = serverURL ? new URL(serverURL).host : undefined; } catch { host = serverURL; }
-  out.push({ label: "Stored", value: status.state === "memory" ? (guest ? "On the server, not on this device" : "In memory only (not saved)") : host ? `This device and ${host}` : "This device only" });
-  out.push({ label: "Status", value: syncText(status) });
-  if (status.sync && status.sync !== status.state) out.push({ label: "Sync", value: SYNC_LABEL[status.sync] });
+  out.push({ label: "Stored", value: status.state === "memory" || (!status.persistent && status.state !== "starting") ? (status.unsent && host ? "Not on the server yet. Keep this window open." : guest ? "On the server, not on this device" : "In memory only (not saved)") : host ? `This device and ${host}` : "This device only" });
+  // Dass beim Gast nichts auf dem Gerät liegt, steht in der Zeile darüber; hier zählt nur der Abgleich.
+  const shared = guest && !status.persistent;
+  out.push({ label: "Status", value: shared ? syncText({ state: status.sync ?? status.state, ...(status.detail && status.state !== "memory" ? { detail: status.detail.replace(/ · [^·]*$/, "") } : {}) }) : syncText(status) });
+  if (!shared && status.sync && status.sync !== status.state) out.push({ label: "Sync", value: SYNC_LABEL[status.sync] });
   if (status.assets) out.push({ label: "Files", value: assetsLabel(status.assets) || "Up to date" });
-  if (status.clockSkew) out.push({ label: "Clock", value: `This device is ${Math.abs(Math.round(status.clockSkew))} s ${status.clockSkew > 0 ? "behind" : "ahead of"} the server` });
+  if (status.clockSkew) out.push({ label: "Clock", value: clockSkewText(status.clockSkew) });
   for (const w of status.storageWarnings ?? []) out.push({ label: "Warning", value: w });
   return out;
 }
