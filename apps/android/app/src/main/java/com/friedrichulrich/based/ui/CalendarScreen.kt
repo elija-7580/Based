@@ -63,6 +63,8 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
@@ -259,14 +261,22 @@ private fun HourGrid(shell: Shell, model: CalendarModel, wishes: Wishes, go: (In
     val first = shown ?: model.day
     val visible = (first until first + count).toList()
     Column(Modifier.fillMaxSize().padding(top = 6.dp).background(palette.card, RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)).clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))) {
-        if (count > 1) Row(Modifier.height(40.dp).padding(start = Gutter), verticalAlignment = Alignment.CenterVertically) {
+        if (count > 1) BoxWithConstraints(Modifier.padding(start = Gutter)) {
+          // The names of all days grow shorter together, so that no number is cut: "Mon", "M", or none.
+          val measure = rememberTextMeasurer()
+          val scale = LocalDensity.current
+          fun wide(text: String, style: TextStyle) = with(scale) { measure.measure(text, style, maxLines = 1).size.width.toDp() }
+          val rest = maxWidth / count - visible.maxOf { wide(Day.number(it), Type.sub.semi().digits()) } - 14.dp - 5.dp
+          val letters = listOf(3, 1).firstOrNull { length -> visible.all { wide(Day.name(it).take(length), Type.sub) <= rest } } ?: 0
+          Row(Modifier.heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
             visible.forEach { day ->
                 val today = day == model.today
                 Row(Modifier.weight(1f).semantics(true) { contentDescription = Day.spoken(day); heading() }, Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
-                    Words(Day.name(day), style = Type.sub, color = if (today) palette.accent else palette.quiet, lines = 1)
-                    Box(if (today) Modifier.background(palette.action, CircleShape).padding(horizontal = 7.dp, vertical = 2.dp) else Modifier) { Words(Day.number(day), style = Type.sub.semi().digits(), color = if (today) Color.White else palette.text) }
+                    if (letters > 0) Words(Day.name(day).take(letters), style = Type.sub, color = if (today) palette.accent else palette.quiet, lines = 1)
+                    Box(if (today) Modifier.background(palette.action, CircleShape).padding(horizontal = 7.dp, vertical = 2.dp) else Modifier) { Words(Day.number(day), style = Type.sub.semi().digits(), color = if (today) Color.White else palette.text, lines = 1) }
                 }
             }
+          }
         }
         WholeDay(shell, model, visible, count > 1)
         Box(Modifier.fillMaxWidth().height(0.7.dp).background(palette.raised))
