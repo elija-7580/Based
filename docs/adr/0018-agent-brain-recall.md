@@ -64,6 +64,10 @@ Sidecar-Bundle bei – keine native Datei, nichts zu signieren).
 | Arbeitsspeicher des Prozesses mit Modell | ~900 MB mit WebAssembly (inkl. tsx), ~245 MB mit onnxruntime-node (nur Modell) |
 | `recall` mit Modell auf kleinem Workspace | 7–15 ms je Anfrage |
 
+Nachtrag 27.12.2026: Das Modell rechnet in einem eigenen Thread (`apps/server/src/embed-thread.ts`). Vorher stand der
+Server beim Aufbau des Index für alle still (x64, 4 Kerne, 150 000 Records, Modell gleicher Bauart mit Zufallsgewichten):
+eine gespeicherte Änderung 1 210 ms, jetzt 2,8 ms; `recall` 1 366 ms, jetzt 87 ms. Die Vektoren sind bitgleich.
+
 Nicht gemessen: ein echter großer Workspace (20 000 Seiten), die Mac-App selbst, die Trefferqualität jenseits der
 acht Probeanfragen.
 

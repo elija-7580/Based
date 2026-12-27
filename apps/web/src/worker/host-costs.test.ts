@@ -104,4 +104,26 @@ describe("Store-Worker: Kosten je Änderung", () => {
     expect(timer()).toBeUndefined();
     expect(store.blocks.has(page)).toBe(true);
   });
+
+  it("Seite öffnen: die Antwort wartet nicht auf die Version; vor der ersten Änderung ist sie gespeichert", async () => {
+    const { host, events, call, store } = await setup();
+    const text = (i: number, t: string): WireRecord => ({ kind: "block", data: { id: `T${i}`, type: "text", parent: "b:LONG", sk: `a${String(i).padStart(5, "0")}5`, text: t, createdAt: 0, updatedAt: 0, stamp: store.clock.now() } });
+    store.applyRemote([{ kind: "block", data: { id: "LONG", type: "page", parent: "w", sk: "a5", text: "Long", createdAt: 0, updatedAt: 0, stamp: store.clock.now() } }, ...Array.from({ length: 500 }, (_, i) => text(i, `Line ${i}`))]);
+    const versions = () => host.history!.history.versions("LONG");
+    let atReply: number | undefined;
+    const push = events.push.bind(events);
+    events.push = (...e) => { if (e[0]?.type === "reply") atReply ??= versions().length; return push(...e); };
+    await call({ type: "openPage", pageID: "LONG" } as never);
+    expect(atReply).toBe(0);
+    const write = store.persistence!.write.bind(store.persistence!);
+    let atWrite: number | undefined;
+    store.persistence!.write = (...a) => { atWrite ??= versions().length; write(...a); };
+    await call({ type: "applyLocal", pageID: "LONG", upserts: [text(3, "Changed")], deletions: [] } as never);
+    expect(atWrite).toBe(1);
+    expect(host.history!.history.blocksOf(versions()[0]!).blocks.find((b) => b.id === "T3")?.text).toBe("Line 3");
+    // Ohne Änderung entsteht sie von selbst.
+    store.applyRemote([{ kind: "block", data: { id: "OTHER", type: "page", parent: "w", sk: "a6", text: "Other", createdAt: 0, updatedAt: 0, stamp: store.clock.now() } }]);
+    await call({ type: "openPage", pageID: "OTHER" } as never);
+    await vi.waitFor(() => expect(host.history!.history.versions("OTHER").length).toBe(1));
+  });
 });

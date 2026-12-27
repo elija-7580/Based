@@ -13,6 +13,7 @@
 // Abweichend von Swift (BSD-73): Schreibfehler werden nicht geschluckt – `record` wirft, und `known` merkt sich
 // einen Hash erst, wenn die Transaktion gespeichert ist; fehlende Objekte meldet `blocksOf` (`missing`).
 import { deflateSync, inflateSync } from "fflate";
+import { runAtOnce, type Work } from "../backup/steps.js";
 import { canonicalStringify } from "../json.js";
 import type { Block } from "../model/records.js";
 import { plainText } from "../richtext.js";
@@ -51,6 +52,10 @@ export interface HistoryStorage {
   deletePageVersions(pageID: string): void;
   manifests(): string[];
   objectHashes(): string[];
+  /** Höchstens `limit` Hashes hinter `after`, aufsteigend (Aufräumen in Stücken). */
+  objectHashesAfter(after: string, limit: number): string[];
+  /** Gibt es dieses Objekt schon? Ohne seinen Inhalt zu lesen. */
+  hasObject(hash: string): boolean;
   deleteObjects(hashes: string[]): void;
   stats(): HistoryStats;
   /** Führt `body` atomar aus (bei einem Fehler zurückgerollt). */
@@ -99,6 +104,12 @@ export class MemoryHistoryStorage implements HistoryStorage {
   }
   objectHashes() {
     return [...this.objects.keys()];
+  }
+  objectHashesAfter(after: string, limit: number) {
+    return [...this.objects.keys()].filter((h) => h > after).sort().slice(0, limit);
+  }
+  hasObject(hash: string) {
+    return this.objects.has(hash);
   }
   deleteObjects(hashes: string[]) {
     for (const h of hashes) this.objects.delete(h);
@@ -150,15 +161,6 @@ function swiftShape(b: Block): Block {
 const M32 = 0x1_0000_0000;
 const MASK64 = (1n << 64n) - 1n;
 
-/** 64-Bit-Wert als (hi, lo) mal FNV-Primzahl 0x100000001b3 = 2^40 + 0x1b3, modulo 2^64. */
-function mulPrime(hi: number, lo: number): [number, number] {
-  const pl = lo * 0x1b3;
-  const carry = Math.floor(pl / M32);
-  const nlo = pl - carry * M32;
-  const nhi = (hi * 0x1b3 + carry + ((lo << 8) >>> 0)) % M32;
-  return [nhi >>> 0, nlo >>> 0];
-}
-
 function mix(x: bigint): bigint {
   let z = x;
   z = ((z ^ (z >> 30n)) * 0xbf58476d1ce4e5b9n) & MASK64;
@@ -170,7 +172,8 @@ const big = (hi: number, lo: number) => (BigInt(hi) << 32n) | BigInt(lo);
 
 /**
  * 128-Bit-Inhaltshash wie Swift `VersionHistory.hash`: zwei unabhängige FNV-1a-Spuren mit Avalanche am Ende, hex.
- * Nicht kryptographisch. Die Schleife rechnet in 32-Bit-Hälften (BigInt pro Byte wäre zu langsam).
+ * Nicht kryptographisch. Die Schleife rechnet in 32-Bit-Hälften (BigInt pro Byte wäre zu langsam),
+ * ohne je Byte Objekte anzulegen: x mal FNV-Primzahl 0x100000001b3 = x·2^40 + x·0x1b3, modulo 2^64.
  */
 export function versionHash(data: Uint8Array | string): string {
   const bytes = typeof data === "string" ? encoder.encode(data) : data;
@@ -180,13 +183,18 @@ export function versionHash(data: Uint8Array | string): string {
   let bhi = (0x84222325 ^ Math.floor(n / M32)) >>> 0, blo = (0xcbf29ce4 ^ n) >>> 0;
   for (let i = 0; i < n; i++) {
     const byte = bytes[i]!;
-    [ahi, alo] = mulPrime(ahi, (alo ^ byte) >>> 0);
-    [bhi, blo] = mulPrime(bhi, (blo ^ byte) >>> 0);
+    let low = (alo ^ byte) >>> 0;
+    let product = low * 0x1b3;
+    alo = product >>> 0;
+    ahi = (ahi * 0x1b3 + (product - alo) / M32 + ((low << 8) >>> 0)) >>> 0;
+    low = (blo ^ byte) >>> 0;
+    product = low * 0x1b3;
+    blo = product >>> 0;
+    bhi = (bhi * 0x1b3 + (product - blo) / M32 + ((low << 8) >>> 0)) >>> 0;
     // + 0x9E3779B97F4A7C15
-    const lsum = blo + 0x7f4a7c15;
-    const c = lsum >= M32 ? 1 : 0;
-    blo = (lsum - c * M32) >>> 0;
-    bhi = (bhi + 0x9e3779b9 + c) % M32 >>> 0;
+    const sum = blo + 0x7f4a7c15;
+    blo = sum >>> 0;
+    bhi = (bhi + 0x9e3779b9 + (sum >= M32 ? 1 : 0)) >>> 0;
   }
   const a = big(ahi, alo), b = big(bhi, blo);
   return mix(a).toString(16).padStart(16, "0") + mix(b ^ a).toString(16).padStart(16, "0");
@@ -226,6 +234,9 @@ export function decompressObject(stored: Uint8Array): Uint8Array | undefined {
 /** Wörter wie Swift (`split` an Leerraum und Zeilenumbrüchen). */
 export const wordCount = (b: Block): number => plainText(b.text).split(/\s+/u).filter((w) => w !== "").length;
 
+/** Objekte je Stück beim Aufräumen. */
+const SWEEP_BATCH = 1000;
+
 export interface VersionContent {
   /** Seitenblock zuerst, dann der Inhalt in Dokumentreihenfolge. */
   blocks: Block[];
@@ -252,38 +263,57 @@ export class VersionHistory {
    * Speichert eine Version der Seite aus ihren Blöcken (Seitenblock zuerst, siehe `versionBlocks`). `null`, wenn sich
    * seit der letzten Version nichts geändert hat. Wirft, wenn das Speichern scheitert (nichts halb Gespeichertes).
    */
-  record(pageID: string, blocks: Block[], title: string, reason = "edit", at = Date.now() / 1000): HistoryVersion | null {
+  record(pageID: string, blocks: readonly Block[], title: string, reason = "edit", at = Date.now() / 1000): HistoryVersion | null {
+    return runAtOnce(this.recordSteps(pageID, blocks, title, reason, at));
+  }
+
+  /**
+   * Wie `record`, in Stücken: Kodieren, Hashen und Packen (fast die ganze Zeit) laufen vor der Transaktion, gespeichert
+   * wird am Ende in einem Zug. `blocks` ist der Stand beim Aufruf; Blöcke im Store werden nie an Ort und Stelle geändert.
+   */
+  *recordSteps(pageID: string, blocks: readonly Block[], title: string, reason = "edit", at = Date.now() / 1000): Work<HistoryVersion | null> {
     if (blocks.length === 0) return null;
-    const stored: string[] = [];
-    const result = this.storage.transaction(() => {
+    /** Alle Objekte dieser Version; gepackt nur, was noch nicht gespeichert ist. */
+    const objects = new Map<string, Uint8Array | undefined>();
+    const add = (data: Uint8Array) => {
+      const hash = versionHash(data);
+      if (!objects.has(hash)) objects.set(hash, this.known.has(hash) || this.storage.hasObject(hash) ? undefined : compressObject(data, this.compress));
+      return hash;
+    };
+    this.recording.add(objects);
+    try {
       const lines: string[] = [];
       let words = 0;
       for (const b of blocks) {
         // Jeder Block wird kodiert und gehasht (Swift cachte pro `updatedAt`; das verfehlt Änderungen mit
         // übernommenem Zeitstempel). Gespeichert wird nur, was noch nicht als Objekt da ist.
-        const data = encoder.encode(encodeVersionBlock(b));
-        const hash = versionHash(data);
-        if (!this.known.has(hash)) {
-          this.storage.putObject(hash, compressObject(data, this.compress));
-          stored.push(hash);
-        }
-        lines.push(b.id + "\t" + hash);
+        lines.push(b.id + "\t" + add(encoder.encode(encodeVersionBlock(b))));
         if (b.id !== pageID) words += wordCount(b);
+        yield;
       }
-      const manifestData = encoder.encode(lines.join("\n"));
-      const manifest = versionHash(manifestData);
-      if (this.storage.versions(pageID, 1)[0]?.manifest === manifest) return null;
-      if (!this.known.has(manifest)) {
-        this.storage.putObject(manifest, compressObject(manifestData, this.compress));
-        stored.push(manifest);
-      }
+      const manifest = add(encoder.encode(lines.join("\n")));
       const v: Omit<HistoryVersion, "id"> = { pageID, at, manifest, title, blockCount: blocks.length - 1, wordCount: words, reason };
-      return { id: this.storage.insertVersion(v), ...v };
-    });
-    // Erst nach dem Speichern merken (Swift merkte sich Hashes auch bei gescheitertem INSERT, BSD-73).
-    for (const h of stored) this.known.add(h);
-    return result;
+      const missing = [...objects].filter((o): o is [string, Uint8Array] => o[1] !== undefined);
+      const same = this.storage.versions(pageID, 1)[0]?.manifest === manifest;
+      const result = same && missing.length === 0 ? null : this.storage.transaction(() => {
+        for (const [hash, stored] of missing) this.storage.putObject(hash, stored);
+        return same ? null : { id: this.storage.insertVersion(v), ...v };
+      });
+      // Erst nach dem Speichern merken (Swift merkte sich Hashes auch bei gescheitertem INSERT, BSD-73).
+      for (const h of objects.keys()) {
+        this.known.add(h);
+        this.live?.add(h);
+      }
+      return result;
+    } finally {
+      this.recording.delete(objects);
+    }
   }
+
+  /** Versionen, die gerade entstehen: Ihre Objekte bleiben beim Aufräumen, auch wenn noch keine Version auf sie zeigt. */
+  private readonly recording = new Set<ReadonlyMap<string, unknown>>();
+  /** Während `collectGarbageSteps`: gebrauchte Objekte, auch die der inzwischen gespeicherten Versionen. */
+  private live: Set<string> | undefined;
 
   /** Versionen einer Seite, neueste zuerst. */
   versions(pageID: string, limit = 500): HistoryVersion[] {
@@ -350,22 +380,45 @@ export class VersionHistory {
 
   /** Löscht Objekte, auf die keine Version mehr verweist (markieren über alle Manifeste, Rest wegräumen). */
   collectGarbage(): number {
-    const live = new Set<string>();
-    for (const m of this.storage.manifests()) {
-      live.add(m);
-      const d = this.object(m);
-      // Unlesbar: Welche Objekte diese Version braucht, ist unbekannt. Dann wird nichts weggeräumt.
-      if (!d) return 0;
-      for (const line of decoder.decode(d).split("\n")) {
-        const tab = line.indexOf("\t");
-        if (tab >= 0) live.add(line.slice(tab + 1));
+    return runAtOnce(this.collectGarbageSteps());
+  }
+
+  /**
+   * Wie `collectGarbage`, in Stücken: Bei 20 000 Seiten sind das mehrere Sekunden. Dazwischen dürfen Versionen entstehen
+   * und verschwinden; was eine neue braucht, bleibt (`live`, `recording`), was dabei frei wird, räumt der nächste Lauf weg.
+   */
+  *collectGarbageSteps(): Work<number> {
+    if (this.live) return 0; // läuft schon
+    const live = (this.live = new Set<string>());
+    try {
+      for (const m of this.storage.manifests()) {
+        live.add(m);
+        const d = this.object(m);
+        // Unlesbar: Welche Objekte diese Version braucht, ist unbekannt. Dann wird nichts weggeräumt.
+        if (!d) return 0;
+        for (const line of decoder.decode(d).split("\n")) {
+          const tab = line.indexOf("\t");
+          if (tab >= 0) live.add(line.slice(tab + 1));
+        }
+        yield;
       }
+      let swept = 0;
+      for (let after = ""; ; ) {
+        const hashes = this.storage.objectHashesAfter(after, SWEEP_BATCH);
+        // Prüfen und Löschen ohne Unterbrechung dazwischen: Sonst könnte eine neue Version das Objekt eben noch gebraucht haben.
+        const dead = hashes.filter((h) => !live.has(h) && ![...this.recording].some((r) => r.has(h)));
+        if (dead.length > 0) {
+          this.storage.transaction(() => this.storage.deleteObjects(dead));
+          for (const h of dead) this.known.delete(h);
+          swept += dead.length;
+        }
+        if (hashes.length < SWEEP_BATCH) return swept;
+        after = hashes[hashes.length - 1]!;
+        yield;
+      }
+    } finally {
+      this.live = undefined;
     }
-    const dead = this.storage.objectHashes().filter((h) => !live.has(h));
-    if (!dead.length) return 0;
-    this.storage.transaction(() => this.storage.deleteObjects(dead));
-    for (const h of dead) this.known.delete(h);
-    return dead.length;
   }
 
   /** Entfernt alle Versionen einer Seite (endgültig gelöscht); Objekte räumt `collectGarbage` weg. */
