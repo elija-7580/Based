@@ -1,0 +1,17 @@
+BoardGraphTest > aPageNeverBecomesAnotherFolder FAILED
+    java.lang.AssertionError at BoardGraphTest.kt:73
+
+128 tests completed, 1 failed
+--
+> Task :app:testDebugUnitTest FAILED
+> Task :app:lintVitalAnalyzeRelease
+> Task :app:lintVitalReportRelease
+> Task :app:lintVitalRelease
+--
+* What went wrong:
+Execution failed for task ':app:testDebugUnitTest'.
+> There were failing tests. See the report at: file:///home/runner/work/Based/Based/apps/android/app/build/reports/tests/testDebugUnitTest/index.html
+
+--
+BUILD FAILED in 3m 23s
+75 actionable tasks: 59 executed, 16 from cache
