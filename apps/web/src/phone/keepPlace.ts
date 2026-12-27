@@ -7,8 +7,10 @@
 const FIELD = ".bx2-field[data-editable-id]";
 /** So lange darf die Seite nach dem Wechsel noch wachsen (Bilder, nachgeladene Blöcke). */
 const SETTLE_MS = 600;
+/** Platz unter der Schreibzeile, damit die Leiste am unteren Rand sie nicht verdeckt. */
+const BELOW = 96;
 
-interface Place { id: string; /** Abstand zur Oberkante des Panels. */ top: number; writing: boolean }
+interface Place { id: string; /** Abstand zur Oberkante des Panels. */ top: number; writing: boolean; /** Die Seite stand ganz oben, der Titel war zu sehen. */ start: boolean }
 
 const panel = () => document.querySelector<HTMLElement>(".panel[data-active]") ?? document.querySelector<HTMLElement>(".main .panel:not([data-slide])");
 const topIn = (el: Element, box: HTMLElement) => el.getBoundingClientRect().top - box.getBoundingClientRect().top;
@@ -17,7 +19,7 @@ function placeIn(box: HTMLElement): Place | undefined {
   const active = document.activeElement?.closest<HTMLElement>(FIELD);
   if (active && box.contains(active)) {
     const top = topIn(active, box);
-    if (top > -active.offsetHeight && top < box.clientHeight) return { id: active.dataset.editableId!, top, writing: true };
+    if (top > -active.offsetHeight && top < box.clientHeight) return { id: active.dataset.editableId!, top, writing: true, start: box.scrollTop < 1 };
   }
   // Ganz oben gibt es nichts zu halten: Titel und Kopf sollen dort bleiben.
   if (box.scrollTop < 1) return undefined;
@@ -25,7 +27,7 @@ function placeIn(box: HTMLElement): Place | undefined {
   let low = 0, high = fields.length;
   while (low < high) { const mid = (low + high) >> 1; if (topIn(fields[mid]!, box) < 0) low = mid + 1; else high = mid; }
   const first = fields[low];
-  return first && { id: first.dataset.editableId!, top: topIn(first, box), writing: false };
+  return first && { id: first.dataset.editableId!, top: topIn(first, box), writing: false, start: false };
 }
 
 /** Für die ganze App einmal einrichten; gibt das Aufräumen zurück. */
@@ -41,7 +43,10 @@ export function keepPlace(): () => void {
     if (box && el) {
       // Die Zeile der Schreibmarke bleibt ganz im Bild, auch wenn der Schirm jetzt niedriger ist.
       const most = Math.max(0, box.clientHeight / 2);
-      const off = topIn(el, box) - (at.writing ? Math.min(Math.max(at.top, 0), most) : at.top);
+      const now = topIn(el, box);
+      // Stand die Seite ganz oben und passt die Zeile auch so ins Bild, bleibt sie dort: Der Titel soll nicht hinausrutschen.
+      const stays = at.start && now + box.scrollTop + el.offsetHeight + BELOW <= box.clientHeight;
+      const off = stays ? -box.scrollTop : now - (at.writing ? Math.min(Math.max(at.top, 0), most) : at.top);
       if (Math.abs(off) >= 1) box.scrollTop += off;
     }
     if (performance.now() < until) frame = requestAnimationFrame(hold);

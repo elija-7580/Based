@@ -125,6 +125,23 @@ test("Klappen hält auf einer langen Seite die Stelle, beim Schreiben und beim L
   }
 });
 
+test("Klappen lässt den Titel stehen, wenn die Seite ganz oben steht und die Zeile auch so ins Bild passt", async ({ page }) => {
+  await start(page);
+  await createNew(page, "New page");
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.waitForTimeout(900); // das Halten nach dem Wechsel ist vorbei
+  await page.keyboard.type("Garden diary");
+  for (let i = 0; i < 10; i++) { await page.keyboard.press("Enter"); await page.keyboard.type(`Day ${i}`); }
+  await page.waitForTimeout(200);
+  const last = page.locator(".bx2-field", { hasText: /^Day 9$/ });
+  const top = await last.evaluate((e) => e.getBoundingClientRect().top - e.closest(".panel")!.getBoundingClientRect().top);
+  expect(top).toBeGreaterThan(300); // sonst griffe die Regel für die obere Hälfte gar nicht
+  await page.setViewportSize({ width: 900, height: 600 });
+  await page.waitForTimeout(900);
+  expect(await page.locator(".main .panel").first().evaluate((e) => e.scrollTop)).toBe(0);
+  await expect(last).toBeInViewport({ ratio: 1 });
+});
+
 for (const width of [320, 344, 360, 390]) {
   for (const view of ["Day", "Month"]) {
     test(`Kalender: Schritte und Werkzeuge stehen nebeneinander, nichts überdeckt sich (${width}, ${view})`, async ({ page }) => {
