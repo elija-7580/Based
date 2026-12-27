@@ -61,7 +61,7 @@ test("verlässt jemand die Seite, während Teile laden, fragt sie nichts mehr ab
 
 test("der Workspace ging ohne Verbindung nicht auf: neu laden, sobald der Server wieder da ist, nicht in einer Schleife", async () => {
   const kept = new Map<string, string>();
-  let now = 1_000_000, tick = () => {}, html: string | undefined, dirty = false;
+  let now = 1_000_000, tick = () => {}, html = "", dirty = false;
   const reload = vi.fn();
   const step = async (ms = 2000) => { now += ms; tick(); await new Promise((r) => setTimeout(r)); };
   reloadWhenBack(() => dirty, {
