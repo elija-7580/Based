@@ -42,9 +42,14 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
@@ -146,8 +151,19 @@ class Draft(start: String = "") {
     }
     /** A text went a moment ago. "Stop" then stands where "Send" was, and the second tap of a double one must not end the answer. */
     fun justSent(now: Long = SystemClock.uptimeMillis()) = now - sentAt < 600
-    /** As `put`, but what the hand wrote behind a text just sent stays when the workspace empties the field for that one. */
-    fun follow(next: String, now: Long = SystemClock.uptimeMillis(), typed: (String, Int) -> Unit) {
+    /** As `put`, but what the hand wrote behind a text just sent stays when the workspace empties the field for that one.
+     *  `over`: what the workspace knew to stand here (`merged`). */
+    fun follow(next: String, now: Long = SystemClock.uptimeMillis(), typed: (String, Int) -> Unit, over: List<String>? = null) {
+        if (over != null) {
+            val left = merged(text, next, over)
+            if (left == next) { put(next); return }
+            sent = null
+            once = Once()
+            // What is left of one's own words the workspace has yet to hear.
+            val gone = text.length - left.length
+            if (gone > 0) type(TextFieldValue(left, TextRange((value.selection.start - gone).coerceAtLeast(0), (value.selection.end - gone).coerceAtLeast(0))), typed)
+            return
+        }
         val old = sent
         val rest = if (next.isEmpty() && old != null && now - sentAt < 2000 && text.startsWith(old)) text.substring(old.length) else ""
         put(next)
@@ -166,6 +182,11 @@ class Draft(start: String = "") {
         type(TextFieldValue(before + gap + more + text.substring(value.selection.max), TextRange(at + gap.length + more.length)), typed)
     }
 }
+
+/** What stands in a field after the workspace has put something into it. `over` is what it knew to stand there. If it is
+ *  something else, that was written meanwhile and stays; only what was sent goes from its beginning. */
+internal fun merged(text: String, put: String, over: List<String>): String =
+    if (text in over) put else if (put.isNotEmpty()) text else text.removePrefix(over.filter { text.startsWith(it) }.maxByOrNull { it.length }.orEmpty())
 
 /** A field without a frame of its own; it grows with its text. */
 @Composable
@@ -195,10 +216,13 @@ fun ColumnScope.AskSheet(shell: Shell, model: AskModel) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { if (!model.asked && model.writable) { delay(200); runCatching { focus.requestFocus() } } }
     val typed = { text: String, cursor: Int -> store.act(Part.ask, "type", text, cursor) }
-    LaunchedEffect(model.draft.rev) { draft.follow(model.draft.text, typed = typed) }
+    /** What the field has taken over last. */
+    val rev = remember { intArrayOf(model.draft.rev) }
+    LaunchedEffect(model.draft.rev) { if (rev[0] != model.draft.rev) { rev[0] = model.draft.rev; draft.follow(model.draft.text, over = model.draft.over, typed = typed) } }
     SheetHead(if (model.asked) "" else model.title) { store.act(Part.ask, "close") }
     CompositionLocalProvider(LocalOpen provides { url ->
-        if (url.startsWith("based:")) store.act(Part.ask, "link", url) else MainActivity.visit(shell.context, url.toUri())
+        // Everything else is a thing of Based or nothing at all, as in a conversation. The workspace knows which.
+        if (leaves(url)) MainActivity.visit(shell.context, url.toUri()) else store.act(Part.ask, "link", url)
     }) {
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp), Arrangement.spacedBy(18.dp)) {
             if (model.asked) {
@@ -208,17 +232,18 @@ fun ColumnScope.AskSheet(shell: Shell, model: AskModel) {
                 Group(store, Part.ask, model.steps)
                 if (model.answer.isNotEmpty()) AnswerView(model.answer, store = store, part = Part.ask)
                 if (model.buttons.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    model.buttons.forEach { button -> SmallButton(button) { if (once.may(button.id)) { store.haptics.play(Haptics.Kind.Soft); store.act(Part.ask, "press", button.id) } } }
+                    model.buttons.forEach { button -> SmallButton(button) { if (once.may(button.id + "\n" + model.key)) { store.haptics.play(Haptics.Kind.Soft); store.act(Part.ask, "press", button.id, model.key) } } }
                 }
                 if (model.sources.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Words("Sources", style = Type.sub.semi(), color = palette.quiet); Group(store, Part.ask, model.sources) }
             } else {
                 if (draft.text.isEmpty()) FigureDesk("call", "sky", height = 96.dp)
-                Column { model.ideas.forEach { row -> RowLine(row, Modifier.press { store.tap(Part.ask, row) }.heightIn(min = 48.dp)) } }
+                Column(Modifier.alpha(if (model.writable) 1f else 0.4f)) { model.ideas.forEach { row -> RowLine(row, Modifier.press(model.writable && !model.sending) { store.tap(Part.ask, row) }.heightIn(min = 48.dp)) } }
             }
         }
     }
     Column(Modifier.padding(horizontal = 12.dp).padding(top = 8.dp, bottom = 10.dp), Arrangement.spacedBy(8.dp)) {
-        Group(store, Part.ask, model.suggest)
+        // The field below gets its height first.
+        SuggestRows(store, Part.ask, model.suggest, Modifier.weight(1f, false))
         model.error?.let { Words(it, Modifier.padding(horizontal = 6.dp), Type.foot, palette.danger) }
         Column(Modifier.background(palette.well, RoundedCornerShape(24.dp)).padding(horizontal = 16.dp, vertical = 6.dp)) {
             model.notice?.let { notice ->
@@ -231,14 +256,14 @@ fun ColumnScope.AskSheet(shell: Shell, model: AskModel) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SignButton("at", "Mention", size = 21.dp, modifier = Modifier.padding(end = 2.dp), enabled = model.writable) { store.haptics.play(Haptics.Kind.Soft); draft.insert("@", typed); focus.requestFocus() }
                 model.about?.let { about ->
-                    Row(Modifier.weight(1f, false).heightIn(min = 36.dp).clip(CircleShape).background(if (about.on) palette.raised else Color.Transparent).press { store.haptics.play(Haptics.Kind.Selection); store.act(Part.ask, "about") }.padding(horizontal = 12.dp),
+                    Box(Modifier.weight(1f, false).press(role = Role.Switch) { store.haptics.play(Haptics.Kind.Selection); store.act(Part.ask, "about") }.heightIn(min = 44.dp).clearAndSetSemantics { contentDescription = "About this page"; stateDescription = if (about.on) "On" else "Off"; role = Role.Switch; onClick { store.act(Part.ask, "about"); true } }, Alignment.Center) { Row(Modifier.heightIn(min = 36.dp).clip(CircleShape).background(if (about.on) palette.raised else Color.Transparent).padding(horizontal = 12.dp),
                         Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
                         val color = if (about.on) palette.text else palette.quiet
                         SignView(if (about.on) "doc.text.fill" else "doc.text", size = 17.dp, color = color); Words(about.title, style = Type.sub, color = color, lines = 1)
-                    }
+                    } }
                 }
                 Fill()
-                SendButton(!draft.empty && model.writable, model.sending) { if (draft.send()) store.act(Part.ask, "send", draft.text) }
+                SendButton(!draft.empty && model.writable, model.sending) { if (draft.send()) store.act(Part.ask, "send", draft.text, rev[0]) }
             }
         }
     }
@@ -251,15 +276,24 @@ fun Group(store: Store, part: Part, rows: List<RowModel>) {
     Column(Modifier.clip(RoundedCornerShape(18.dp)).background(palette.well)) {
         rows.forEachIndexed { index, row ->
             if (index > 0) Box(Modifier.padding(start = if (row.lead != null) 54.dp else 14.dp, end = 14.dp).fillMaxWidth().heightIn(min = 0.7.dp).background(palette.line))
-            RowLine(row, Modifier.press { store.tap(part, row) }.heightIn(min = 50.dp).padding(horizontal = 14.dp, vertical = 8.dp))
+            // Only to read: no button.
+            RowLine(row, (if (row.plain == true) Modifier.semantics(mergeDescendants = true) {} else Modifier.press { store.tap(part, row) }).heightIn(min = 50.dp).padding(horizontal = 14.dp, vertical = 8.dp))
         }
     }
 }
 
+/** What "/" and "@" offer above a field. All of them together are as low as they are, and where there is little room (large
+ *  text, the phone on its side) they give way to the field and scroll. */
 @Composable
-fun SheetHead(title: String, trailing: @Composable () -> Unit = {}, close: () -> Unit) {
+fun SuggestRows(store: Store, part: Part, rows: List<RowModel>, modifier: Modifier = Modifier) {
+    if (rows.isEmpty()) return
+    Box(modifier.semantics { testTag = part.name + "-suggestions" }.heightIn(max = 260.dp).clip(RoundedCornerShape(18.dp)).verticalScroll(rememberScrollState())) { Group(store, part, rows) }
+}
+
+@Composable
+fun SheetHead(title: String, trailing: @Composable () -> Unit = {}, back: Boolean = false, enabled: Boolean = true, close: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        SignButton("xmark", "Close", act = close)
+        if (back) SignButton("chevron.backward", "Back", Modifier.semantics { testTag = "form-back" }, enabled = enabled, act = close) else SignButton("xmark", "Close", enabled = enabled, act = close)
         Words(title, Modifier.weight(1f).padding(horizontal = 6.dp).semantics { heading() }, Type.strong, lines = 1, align = TextAlign.Start)
         trailing()
     }

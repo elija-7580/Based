@@ -32,6 +32,8 @@ class PageDoc(val id: String) {
     val drafts = HashMap<String, String>()
     /** `start` stood there before anybody wrote. */
     fun keep(what: String, text: String, start: String = "") { if (text.isBlank() || text == start) drafts.remove(what) else drafts[what] = text }
+    /** Only what was sent goes. Meanwhile something else may have been written there. */
+    fun arrived(what: String, text: String) { if (drafts[what] == text) drafts.remove(what) }
     /** Sub-tasks that could not be added, each with the reason. They come back into the field one after the other. */
     val refused = ArrayDeque<Pair<String, String>>()
     var allFields by mutableStateOf(false)

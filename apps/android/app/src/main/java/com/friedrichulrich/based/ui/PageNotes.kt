@@ -45,7 +45,7 @@ fun GithubPart(shell: Shell, model: GithubModel, follow: (String) -> Unit) = Col
     val soft = { shell.haptics.play(Haptics.Kind.Soft) }
     Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         Words("GitHub", Modifier.weight(1f).semantics { heading() }, Type.strong)
-        if (model.tools.isNotEmpty()) MenuBox({ model.tools.map { tool -> Entry(tool.label, tool.symbol ?: "circle") { soft(); shell.store.act(Part.github, "tool", tool.id) } } }) { open -> SignButton("ellipsis", "GitHub actions", Modifier.semantics { testTag = "row-github" }, color = palette.quiet, act = open) }
+        if (model.tools.isNotEmpty()) MenuBox({ model.tools.map { tool -> Entry(tool.label, tool.symbol ?: "circle") { soft(); shell.store.act(Part.github, "tool", tool.id, seat = model.page) } } }) { open -> SignButton("ellipsis", "GitHub actions", Modifier.semantics { testTag = "row-github" }, color = palette.quiet, act = open) }
     }
     model.rows.distinctBy { it.id }.forEach { row ->
         key(row.id) {

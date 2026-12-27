@@ -23,18 +23,27 @@ import com.friedrichulrich.based.Part
 import com.friedrichulrich.based.Shell
 import com.friedrichulrich.based.model.FormModel
 import com.friedrichulrich.based.text
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 // What a sheet of Mail has beyond other forms: a formatted text, and a look at the HTML that comes of it.
 
 /** A formatted text in a form, for a signature. */
 @Composable
-fun FormRich(shell: Shell, part: Part, item: FormModel.Item, pen: MailPen, enabled: Boolean, modifier: Modifier = Modifier) {
+fun FormRich(shell: Shell, part: Part, item: FormModel.Item, pen: MailPen, enabled: Boolean, modifier: Modifier = Modifier, seat: String? = shell.store.seat(part)) {
     val store = shell.store
     val rev = item.rev ?: 0
     // A row that comes back into sight still holds what was written.
-    remember(pen, rev) {
-        pen.changed = { store.act(part, "lines", item.id, it) }
-        pen.address = { store.ask(part, "link", it).text }
+    remember(pen, rev, seat) {
+        pen.changed = { lines ->
+            val now = pen.lines
+            shell.scope.launch {
+                // Every message holds all lines, so only the last ones are worth another try.
+                var tries = 0
+                while (store.ask(part, "lines", item.id, lines, seat = seat).text != "true" && tries++ < 5) { delay(1000); if (pen.lines !== now) break }
+            }
+        }
+        pen.address = { store.ask(part, "link", it, seat = seat).text }
         if (pen.rev == null) pen.load(item.lines.orEmpty(), rev)
         rev
     }

@@ -95,11 +95,13 @@ private const val FEW = 8
 fun FieldsView(shell: Shell, doc: PageDoc, model: FieldsModel, modifier: Modifier, follow: (String) -> Unit, ask: (Asked) -> Unit) {
     val store = shell.store
     // Sub-tasks have their own list below the text.
-    val fields = if (doc.subtasks?.rows.isNullOrEmpty()) model.fields else model.fields.filter { it.label != "Sub-tasks" }
+    val fields = if (doc.subtasks?.rows.isNullOrEmpty()) model.fields else model.fields.filter { it.listed != true }
+    /** Long values shown to their end. */
+    var unfolded by remember(doc) { mutableStateOf(emptySet<String>()) }
     val shown = if (doc.allFields || fields.size <= FEW) fields else fields.filterIndexed { index, it -> !it.empty || index < 4 }
     Column(modifier.fillMaxWidth()) {
-        model.failed?.let { Row(Modifier.heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) { Words(it, style = Type.sub, color = palette.quiet); TextButton("Try again", style = Type.sub.semi()) { store.act(Part.fields, "retry") } } }
-        shown.forEach { field -> key(field.id) { FieldRow(shell, field, follow, ask) } }
+        model.failed?.let { Row(Modifier.heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) { Words(it, style = Type.sub, color = palette.quiet); TextButton("Try again", style = Type.sub.semi()) { store.act(Part.fields, "retry", seat = doc.id) } } }
+        shown.forEach { field -> key(field.id) { FieldRow(shell, doc, field, field.id in unfolded, { unfolded = if (field.id in unfolded) unfolded - field.id else unfolded + field.id }, follow, ask) } }
         val rest = fields.size - shown.size
         if (rest > 0) Row(Modifier.fillMaxWidth().press { shell.haptics.play(Haptics.Kind.Soft); doc.allFields = true }.heightIn(min = 44.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             Box(Modifier.width(20.dp), Alignment.Center) { SignView("chevron.down", size = 16.dp, color = palette.quiet) }
@@ -110,49 +112,55 @@ fun FieldsView(shell: Shell, doc: PageDoc, model: FieldsModel, modifier: Modifie
 }
 
 /** Where a value leads: its address, or the pages it links. */
-private fun away(shell: Shell, field: PropertyModel, follow: (String) -> Unit): List<Entry> {
+private fun away(shell: Shell, doc: PageDoc, field: PropertyModel, follow: (String) -> Unit): List<Entry> {
     val address = field.link?.takeIf(::leaves)
     val kind = address?.substringBefore(':')
     return listOfNotNull(
         address?.let { Entry(if (kind == "tel") "Call" else if (kind == "mailto") "Write a mail" else "Open link", if (kind == "tel") "phone" else if (kind == "mailto") "envelope" else "safari") { follow(it) } },
         address?.let { Entry("Copy", "doc.on.doc") { copy(shell.context, shell.haptics, field.source ?: field.text) } },
-    ) + field.pages.orEmpty().map { page -> Entry(page.label.ifEmpty { "Untitled" }, "arrow.up.forward") { shell.haptics.play(Haptics.Kind.Soft); shell.store.act(Part.fields, "open", page.id) } }
+    ) + field.pages.orEmpty().map { page -> Entry(page.label.ifEmpty { "Untitled" }, "arrow.up.forward") { shell.haptics.play(Haptics.Kind.Soft); shell.store.act(Part.fields, "open", page.id, seat = doc.id) } }
 }
 
 @Composable
-private fun FieldRow(shell: Shell, field: PropertyModel, follow: (String) -> Unit, ask: (Asked) -> Unit) {
+private fun FieldRow(shell: Shell, doc: PageDoc, field: PropertyModel, unfolded: Boolean, unfold: () -> Unit, follow: (String) -> Unit, ask: (Asked) -> Unit) {
     val store = shell.store
     val soft = { act: () -> Unit -> { shell.haptics.play(Haptics.Kind.Soft); act() } }
     val leads = field.link?.takeIf(::leaves)
     val page = field.pages?.firstOrNull()
     var menu by remember { mutableStateOf<List<Entry>?>(null) }
     val act: (() -> Unit)? = when (field.edit) {
-        "pick" -> ({ menu = field.choices.orEmpty().map { choice -> Entry(choice.label, on = choice.on) { shell.haptics.play(Haptics.Kind.Selection); store.act(Part.fields, "pick", field.id, choice.id) } } + listOf(Entry(), Entry("Search or create…", "magnifyingglass") { ask(Asked.Find(field)) }) })
-        "check" -> ({ shell.haptics.play(Haptics.Kind.Selection); store.act(Part.fields, "check", field.id, field.on != true) })
+        "pick" -> ({ menu = field.choices.orEmpty().map { choice -> Entry(choice.label, on = choice.on) { shell.haptics.play(Haptics.Kind.Selection); store.act(Part.fields, "pick", field.id, choice.id, seat = doc.id) } } + listOf(Entry(), Entry("Search or create…", "magnifyingglass") { ask(Asked.Find(field)) }) })
+        "check" -> ({ shell.haptics.play(Haptics.Kind.Selection); store.act(Part.fields, "check", field.id, field.on != true, seat = doc.id) })
         "find" -> soft { ask(Asked.Find(field)) }
         "date" -> soft { ask(Asked.Days(field)) }
         "line", "text" -> soft { ask(Asked.Words(field)) }
-        "web" -> soft { store.act(Part.fields, "web", field.id) }
+        "web" -> soft { store.act(Part.fields, "web", field.id, seat = doc.id) }
         // Only to read, but with more than one page to go to: which one?
-        null -> if (leads != null) ({ follow(leads) }) else if (field.pages.orEmpty().size > 1) ({ shell.haptics.play(Haptics.Kind.Soft); menu = away(shell, field, follow) }) else if (page != null) soft { store.act(Part.fields, "open", page.id) } else null
+        null -> if (leads != null) ({ follow(leads) }) else if (field.pages.orEmpty().size > 1) ({ shell.haptics.play(Haptics.Kind.Soft); menu = away(shell, doc, field, follow) }) else if (page != null) soft { store.act(Part.fields, "open", page.id, seat = doc.id) } else if (isLong(field)) soft(unfold) else null
         else -> null
     }
     val holds = field.edit != null && (leads != null || page != null)
+    val large = largeText()
     Box {
-        Row(Modifier.fillMaxWidth().then(if (act == null) Modifier else Modifier.combinedClickable(null, null, role = if (field.on == null) Role.Button else Role.Checkbox, onLongClick = if (holds) ({ shell.haptics.play(Haptics.Kind.Medium); menu = away(shell, field, follow) }) else null, onClick = act))
-            .heightIn(min = 44.dp).padding(vertical = 9.dp).clearAndSetSemantics { contentDescription = field.label; stateDescription = field.on?.let { if (it) "On" else "Off" } ?: field.text.ifEmpty { "Empty" }; testTag = "field-" + field.label }, Arrangement.spacedBy(12.dp)) {
-            Row(Modifier.width(132.dp).heightIn(min = 24.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        val line = Modifier.fillMaxWidth().then(if (act == null) Modifier else Modifier.combinedClickable(null, null, role = if (field.on == null) Role.Button else Role.Checkbox, onLongClick = if (holds) ({ shell.haptics.play(Haptics.Kind.Medium); menu = away(shell, doc, field, follow) }) else null, onClick = act))
+            .heightIn(min = 44.dp).padding(vertical = 9.dp).clearAndSetSemantics { contentDescription = field.label; stateDescription = field.on?.let { if (it) "On" else "Off" } ?: field.text.ifEmpty { "Empty" }; testTag = "field-" + field.label }
+        val name = @Composable {
+            Row((if (large) Modifier else Modifier.width(132.dp)).heightIn(min = 24.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 Box(Modifier.width(20.dp), Alignment.Center) { SignView(field.symbol, size = 17.dp, color = palette.quiet) }
-                Words(field.label, style = Type.sub, color = palette.quiet, lines = 1)
+                Words(field.label, style = Type.sub, color = palette.quiet, lines = if (large) Int.MAX_VALUE else 2)
             }
-            Box(Modifier.weight(1f).heightIn(min = 24.dp), Alignment.CenterStart) { FieldValue(field) }
         }
+        if (large) Column(line, Arrangement.spacedBy(2.dp)) { name(); FieldValue(field, unfolded) }
+        else Row(line, Arrangement.spacedBy(12.dp)) { name(); Box(Modifier.weight(1f).heightIn(min = 24.dp), Alignment.CenterStart) { FieldValue(field, unfolded) } }
         EntryMenu(menu != null, menu.orEmpty()) { menu = null }
     }
 }
 
+/** It may not fit into the lines it gets, and there is no sheet that shows all of it. */
+internal fun isLong(field: PropertyModel) = field.on == null && field.pills == null && field.state == null && (field.text.length > 40 || '\n' in field.text)
+
 @Composable
-private fun FieldValue(field: PropertyModel) {
+private fun FieldValue(field: PropertyModel, unfolded: Boolean) {
     when {
         field.on != null -> Box(Modifier.size(24.dp).background(if (field.on) palette.action else Color.Transparent, BoxShape).then(if (field.on) Modifier else Modifier.border(1.5.dp, palette.quiet, BoxShape)), Alignment.Center) { if (field.on) SignView("checkmark", size = 16.dp, color = Color.White) }
         field.pills != null -> FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -160,7 +168,7 @@ private fun FieldValue(field: PropertyModel) {
         }
         field.text.isEmpty() -> Words("Empty", color = palette.quiet.copy(alpha = if (field.edit == null) 0.6f else 1f))
         field.state != null -> Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) { StateDisc(field.state, 17.dp); Words(field.text) }
-        else -> Words(field.text, lines = 4)
+        else -> Words(field.text, lines = if (unfolded) Int.MAX_VALUE else 4)
     }
 }
 private val BoxShape = RoundedCornerShape(8.dp)
@@ -177,16 +185,16 @@ fun PageBelow(shell: Shell, doc: PageDoc, model: PageModel?, modifier: Modifier,
         Column(modifier.fillMaxWidth(), Arrangement.spacedBy(28.dp)) {
             // The same air to the text above as between the parts, the gap itself counts once.
             Spacer(Modifier.height(0.dp))
-            doc.run?.let { Rows(shell, listOf(it.row), Part.run) }
-            doc.subtasks?.let { Subtasks(shell, it) { ask(Asked.Subtask) } }
+            doc.run?.let { Rows(shell, listOf(it.row), Part.run, doc.id) }
+            doc.subtasks?.let { Subtasks(shell, it, doc.id) { ask(Asked.Subtask) } }
             doc.github?.let { GithubPart(shell, it, follow) }
-            connected?.let { Connected(shell, it) }
-            doc.talk?.let { Activity(shell, it, ask) }
+            connected?.let { Connected(shell, it, doc.id) }
+            doc.talk?.let { Activity(shell, it, doc.id, ask) }
             val title = model?.linksTitle
             if (links.isNotEmpty() && title != null) Column {
                 Box(Modifier.fillMaxWidth().height(1.dp).background(palette.line))
                 Words(title, Modifier.padding(top = 12.dp, bottom = 4.dp).semantics { heading() }, Type.sub.semi(), palette.quiet)
-                Rows(shell, links, Part.page)
+                Rows(shell, links, Part.page, doc.id)
             }
         }
     }
@@ -198,39 +206,39 @@ private fun Title(text: String, modifier: Modifier = Modifier, detail: String? =
 }
 
 @Composable
-private fun Rows(shell: Shell, rows: List<RowModel>, part: Part) = Column {
-    rows.forEach { row -> key(row.id) { HoldBox(shell.store, part, row) { RowLine(row, Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 6.dp)) } } }
+private fun Rows(shell: Shell, rows: List<RowModel>, part: Part, seat: String) = Column {
+    rows.forEach { row -> key(row.id) { HoldBox(shell.store, part, row, seat = seat) { RowLine(row, Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 6.dp)) } } }
 }
 
 @Composable
-private fun Subtasks(shell: Shell, model: SubtasksModel, add: () -> Unit) = Column {
+private fun Subtasks(shell: Shell, model: SubtasksModel, seat: String, add: () -> Unit) = Column {
     Title("Sub-tasks", Modifier.padding(bottom = 4.dp), if (model.rows.isEmpty()) null else "${model.done}/${model.rows.size}")
-    Rows(shell, model.rows, Part.subtasks)
+    Rows(shell, model.rows, Part.subtasks, seat)
     if (model.create == true) Row(Modifier.fillMaxWidth().press { shell.haptics.play(Haptics.Kind.Soft); add() }.heightIn(min = 48.dp).semantics { testTag = "row-add-subtask" }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Box(Modifier.size(28.dp), Alignment.Center) { SignView("plus", color = palette.quiet) }; Words("Add a sub-task", color = palette.quiet)
     }
 }
 
 @Composable
-private fun Connected(shell: Shell, model: ConnectedModel) = Column {
+private fun Connected(shell: Shell, model: ConnectedModel, seat: String) = Column {
     val store = shell.store
     Row(verticalAlignment = Alignment.CenterVertically) {
         Title("Connected", Modifier.weight(1f))
-        if (model.tools.isNotEmpty()) MenuBox({ model.tools.map { tool -> Entry(tool.label, tool.symbol ?: "link") { shell.haptics.play(Haptics.Kind.Soft); store.act(Part.connected, "tool", tool.id) } } }) { SignButton("plus", "Connect", Modifier.semantics { testTag = "row-connect" }, color = palette.quiet, act = it) }
+        if (model.tools.isNotEmpty()) MenuBox({ model.tools.map { tool -> Entry(tool.label, tool.symbol ?: "link") { shell.haptics.play(Haptics.Kind.Soft); store.act(Part.connected, "tool", tool.id, seat = seat) } } }) { SignButton("plus", "Connect", Modifier.semantics { testTag = "row-connect" }, color = palette.quiet, act = it) }
     }
-    model.note?.let { note -> Row(Modifier.heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) { Words(note.text, Modifier.weight(1f, false), Type.sub, palette.quiet); note.button?.let { TextButton(it, style = Type.sub.semi()) { shell.haptics.play(Haptics.Kind.Light); store.act(Part.connected, "note") } } } }
+    model.note?.let { note -> Row(Modifier.heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) { Words(note.text, Modifier.weight(1f, false), Type.sub, palette.quiet); note.button?.let { TextButton(it, style = Type.sub.semi()) { shell.haptics.play(Haptics.Kind.Light); store.act(Part.connected, "note", seat = seat) } } } }
     if (model.sections.isEmpty()) Words("Nothing linked yet.", Modifier.padding(vertical = 6.dp), Type.sub, palette.quiet)
-    model.sections.forEach { Rows(shell, it.rows, Part.connected) }
+    model.sections.forEach { Rows(shell, it.rows, Part.connected, seat) }
 }
 
 @Composable
-private fun Activity(shell: Shell, model: TalkModel, ask: (Asked) -> Unit) = Column {
+private fun Activity(shell: Shell, model: TalkModel, seat: String, ask: (Asked) -> Unit) = Column {
     val store = shell.store
     val soft = { act: () -> Unit -> shell.haptics.play(Haptics.Kind.Soft); act() }
     Title("Activity", Modifier.padding(bottom = 4.dp))
     model.items.forEach { post ->
         key(post.id) {
-            if (post.line != null) Row(Modifier.fillMaxWidth().press { soft { store.act(Part.talk, "run", post.id) } }.heightIn(min = 44.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            if (post.line != null) Row(Modifier.fillMaxWidth().press { soft { store.act(Part.talk, "run", post.id, seat = seat) } }.heightIn(min = 44.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 Box(Modifier.width(28.dp), Alignment.Center) { StateMark(post.state ?: "open") }
                 Words(post.line + " · " + post.`when`, Modifier.weight(1f), Type.sub, palette.quiet)
                 SignView("chevron.right", size = 15.dp, color = palette.quiet)
@@ -253,8 +261,8 @@ private fun Activity(shell: Shell, model: TalkModel, ask: (Asked) -> Unit) = Col
             Words("Write a comment…", Modifier.weight(1f), color = palette.quiet); if (model.busy == true) Ring()
         }
         FlowRow(Modifier.padding(top = 10.dp), Arrangement.spacedBy(8.dp)) {
-            model.quick.forEach { quick -> Chip(quick.label, "sparkles", model.busy != true) { soft { store.act(Part.talk, "quick", quick.id) } } }
-            if (model.assign == true) Chip("Assign to agent…", "person.badge.plus") { store.act(Part.talk, "assign") }
+            model.quick.forEach { quick -> Chip(quick.label, "sparkles", model.busy != true) { soft { store.act(Part.talk, "quick", quick.id, seat = seat) } } }
+            if (model.assign == true) Chip("Assign to agent…", "person.badge.plus") { store.act(Part.talk, "assign", seat = seat) }
         }
     }
 }
@@ -271,44 +279,50 @@ fun RowSheet(shell: Shell, doc: PageDoc, asked: Asked, close: () -> Unit) {
     val store = shell.store
     val about = doc.model?.title.orEmpty()
     when (asked) {
-        is Asked.Find -> FieldFind(shell, asked.field, close)
+        is Asked.Find -> FieldFind(shell, doc, asked.field, close)
         is Asked.Days -> FieldDays(shell, doc, asked.field, close)
         is Asked.Words -> asked.field.let { field ->
             val old = field.source.orEmpty()
             // With the value it began from: once that is another one, the draft belongs to nothing any more.
             val name = "field\n" + field.id + "\n" + old
-            WriteSheet(shell, field.label, about, "Save", doc.drafts[name] ?: old, field.unit.orEmpty(), "Empty", field.keys, long = field.edit == "text", kept = { doc.keep(name, it, old) }, drop = { doc.drafts.remove(name); close() }, close = close) { text ->
-                if (store.ask(Part.fields, "text", field.id, text).text == "true") { doc.drafts.remove(name); null } else if (field.keys == "number") "Enter a number" else "Couldn’t save this."
+            WriteSheet(shell, field.label, about, "Save", doc.drafts[name] ?: old, field.unit.orEmpty(), "Empty", field.keys, long = field.edit == "text", left = name in doc.drafts, kept = { doc.keep(name, it, old) }, drop = { doc.drafts.remove(name); close() }, close = close) { text ->
+                store.ask(Part.fields, "text", field.id, text, seat = doc.id).text.let { said ->
+                    // Without an answer it did not arrive: that says nothing about the number.
+                    if (said == "true") { doc.arrived(name, text); null } else if (field.keys == "number" && said == "false") "Enter a number" else "Couldn’t save this."
+                }
             }
         }
         // Return on an empty line ends it, as in a list.
-        Asked.Subtask -> WriteSheet(shell, "New sub-task", "", "Add", doc.drafts["subtask"].orEmpty(), hint = "Name", many = true, back = doc.refused, kept = { doc.keep("subtask", it) }, close = close) { text -> if (text.isBlank() || store.ask(Part.subtasks, "add", text).text == "true") null else "Couldn’t add this. It stays here." }
+        Asked.Subtask -> WriteSheet(shell, "New sub-task", "", "Add", doc.drafts["subtask"].orEmpty(), hint = "Name", many = true, back = doc.refused, kept = { doc.keep("subtask", it) }, close = close) { text -> if (text.isBlank() || store.ask(Part.subtasks, "add", text, seat = doc.id).text == "true") null else "Couldn’t add this. It stays here." }
         Asked.Comment -> WriteSheet(shell, "Comment", about, "Send", doc.drafts["comment"].orEmpty(), hint = "@Main agent to ask an agent", long = true, kept = { doc.keep("comment", it) }, close = close) { text ->
-            if (text.isBlank()) "Write something first." else if (store.ask(Part.talk, "post", text).text == "true") { if (doc.drafts["comment"] == text) doc.drafts.remove("comment"); null } else "Couldn’t send this. It stays here."
+            if (text.isBlank()) "Write something first." else if (store.ask(Part.talk, "post", text, seat = doc.id).text == "true") { doc.arrived("comment", text); null } else "Couldn’t send this. It stays here."
         }
         is Asked.Edit -> {
             val old = asked.post.source.orEmpty()
             val name = "edit\n" + asked.post.id + "\n" + old
-            WriteSheet(shell, "Edit comment", "", "Save", doc.drafts[name] ?: old, long = true, kept = { doc.keep(name, it, old) }, drop = { doc.drafts.remove(name); close() }, close = close) { text ->
-                if (text.isBlank()) "A comment can’t be empty." else if (store.ask(Part.talk, "edit", asked.post.id, text).text == "true") { doc.drafts.remove(name); null } else "Couldn’t save this. It stays here."
+            WriteSheet(shell, "Edit comment", "", "Save", doc.drafts[name] ?: old, long = true, left = name in doc.drafts, kept = { doc.keep(name, it, old) }, drop = { doc.drafts.remove(name); close() }, close = close) { text ->
+                if (text.isBlank()) "A comment can’t be empty." else if (store.ask(Part.talk, "edit", asked.post.id, text, seat = doc.id).text == "true") { doc.arrived(name, text); null } else "Couldn’t save this. It stays here."
             }
         }
-        is Asked.Remove -> AlertDialog(close, { TextButton("Delete", color = palette.danger, style = Type.body.semi()) { shell.haptics.play(Haptics.Kind.Medium); store.act(Part.talk, "remove", asked.post.id); close() } }, dismissButton = { TextButton("Cancel", act = close) },
+        is Asked.Remove -> AlertDialog(close, { TextButton("Delete", color = palette.danger, style = Type.body.semi()) { shell.haptics.play(Haptics.Kind.Medium); store.act(Part.talk, "remove", asked.post.id, seat = doc.id); close() } }, dismissButton = { TextButton("Cancel", act = close) },
             title = { Words("Delete this comment?", style = Type.strong) }, text = { Words("Runs it started and their answers stay.", color = palette.quiet) }, containerColor = palette.panel)
     }
 }
 
 /** Something written into a sheet: a value, a comment, sub-tasks one after the other. `send` answers why it could not be taken.
  *  `drop`: closed with the cross, a change is given up; wiped away, it is kept. `back`: could not be taken while the next one was
- *  already being written, each comes back by itself once the field is free. */
+ *  already being written, each comes back by itself once the field is free. `left`: the text was left here the last time, it does
+ *  not stand on the page yet. */
 @Composable
 private fun WriteSheet(
-    shell: Shell, title: String, about: String, button: String, start: String = "", unit: String = "", hint: String = "", keys: String? = null, long: Boolean = false, many: Boolean = false,
+    shell: Shell, title: String, about: String, button: String, start: String = "", unit: String = "", hint: String = "", keys: String? = null, long: Boolean = false, many: Boolean = false, left: Boolean = false,
     back: ArrayDeque<Pair<String, String>> = ArrayDeque(), kept: (String) -> Unit, close: () -> Unit, drop: () -> Unit = close, send: suspend (String) -> String?,
 ) {
     var value by remember { mutableStateOf(TextFieldValue(start, TextRange(start.length))) }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
+    // Only what stood here at the beginning, not what is being written now.
+    val early = remember { left }
     /** How many of several are on their way, and whether the sheet goes once all of them have arrived. */
     val open = remember { intArrayOf(0) }
     var ends by remember { mutableStateOf(false) }
@@ -357,28 +371,30 @@ private fun WriteSheet(
                 keyboardActions = KeyboardActions { go() }, decorationBox = { inner -> Box { if (value.text.isEmpty()) Words(hint, style = Type.strong.copy(fontWeight = null), color = quiet, lines = 1); inner() } })
             if (unit.isNotEmpty()) Words(unit, color = quiet)
         }
-        error?.let { Words(it, Modifier.padding(horizontal = 20.dp).padding(bottom = 16.dp), Type.sub, palette.danger) }
+        val why = error
+        if (why != null) Words(why, Modifier.padding(horizontal = 20.dp).padding(bottom = 16.dp), Type.sub, palette.danger)
+        else if (early) Words("You wrote this earlier. It’s not saved yet.", Modifier.padding(horizontal = 20.dp).padding(bottom = 16.dp), Type.sub, quiet)
     }
 }
 
 /** A sheet with its button at the top, and under its name the page it belongs to. */
 @Composable
 private fun Sheeted(title: String, about: String, close: () -> Unit, button: @Composable () -> Unit, drop: () -> Unit = close, content: @Composable ColumnScope.() -> Unit) = Bare(close) {
-    SheetHead(title, button, drop)
+    SheetHead(title, button, close = drop)
     if (about.isNotEmpty()) Words(about, Modifier.padding(horizontal = 20.dp).padding(bottom = 4.dp), Type.foot, palette.quiet, 1)
     content()
 }
 
 /** Search in a field and tick: options, people, linked pages. */
 @Composable
-private fun FieldFind(shell: Shell, field: PropertyModel, close: () -> Unit) {
+private fun FieldFind(shell: Shell, doc: PageDoc, field: PropertyModel, close: () -> Unit) {
     val store = shell.store
     var words by remember { mutableStateOf("") }
     /** What was found, and for which words. Null: the search failed. */
     var found by remember { mutableStateOf<Pair<String, FoundModel?>?>(null) }
     /** Grows with each choice: the ticks are asked for again. */
     var turn by remember { mutableIntStateOf(0) }
-    LaunchedEffect(words, turn) { val asked = words.trim(); found = asked to read<FoundModel>(store.ask(Part.fields, "find", field.id, asked)) }
+    LaunchedEffect(words, turn) { val asked = words.trim(); found = asked to read<FoundModel>(store.ask(Part.fields, "find", field.id, asked, seat = doc.id)) }
     // Until the answer to these words is there, the last one stays in sight, but nobody can choose from it.
     val fresh = found?.first == words.trim()
     val now = found?.second
@@ -387,9 +403,9 @@ private fun FieldFind(shell: Shell, field: PropertyModel, close: () -> Unit) {
         SearchLine(words, "Search", Modifier.padding(horizontal = Margin).padding(bottom = 10.dp)) { words = it }
         LazyColumn(Modifier.heightIn(min = 320.dp).fillMaxWidth(), contentPadding = PaddingValues(horizontal = Margin + 4.dp)) {
             items(now?.choices.orEmpty().distinctBy { it.id }, { it.id }) { choice ->
-                Row(Modifier.fillMaxWidth().press(fresh) { shell.haptics.play(Haptics.Kind.Selection); store.act(Part.fields, "pick", field.id, choice.id); after() }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) { Words(choice.label.ifEmpty { "Untitled" }, Modifier.weight(1f)); if (choice.on == true) SignView("checkmark", color = palette.accent) }
+                Row(Modifier.fillMaxWidth().press(fresh) { shell.haptics.play(Haptics.Kind.Selection); store.act(Part.fields, "pick", field.id, choice.id, seat = doc.id); after() }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) { Words(choice.label.ifEmpty { "Untitled" }, Modifier.weight(1f)); if (choice.on == true) SignView("checkmark", color = palette.accent) }
             }
-            now?.add?.let { name -> item("\nadd") { Row(Modifier.fillMaxWidth().press(fresh) { shell.haptics.play(Haptics.Kind.Soft); store.act(Part.fields, "add", field.id, name); words = ""; after() }.heightIn(min = 48.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { SignView("plus", color = palette.quiet); Words("Add “$name”") } } }
+            now?.add?.let { name -> item("\nadd") { Row(Modifier.fillMaxWidth().press(fresh) { shell.haptics.play(Haptics.Kind.Soft); store.act(Part.fields, "add", field.id, name, seat = doc.id); words = ""; after() }.heightIn(min = 48.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { SignView("plus", color = palette.quiet); Words("Add “$name”") } } }
             if (found != null && now == null) item("\nfailed") { Row(verticalAlignment = Alignment.CenterVertically) { Words("Couldn’t search.", color = palette.quiet); TextButton("Try again", style = Type.body.semi()) { turn++ } } }
             now?.let { if (it.choices.isEmpty() && it.add == null) item("\nnone") { Words(it.hint ?: "Nothing found", Modifier.padding(vertical = 24.dp), color = palette.quiet) } }
         }
@@ -418,7 +434,7 @@ private fun FieldDays(shell: Shell, doc: PageDoc, field: PropertyModel, close: (
         val from = if (timed) start + "T" + clock else start
         val to = end?.let { if (timed) it + "T" + endClock else it }
         own += PropertyModel.Date(from, to, if (timed) true else null)
-        shell.store.act(Part.fields, "date", field.id, from, to.orEmpty(), timed)
+        shell.store.act(Part.fields, "date", field.id, from, to.orEmpty(), timed, seat = doc.id)
     }
     LaunchedEffect(now) {
         if (now in own) return@LaunchedEffect
@@ -432,12 +448,14 @@ private fun FieldDays(shell: Shell, doc: PageDoc, field: PropertyModel, close: (
     val today = Day.now
     Sheeted(field.label, "", close, { TextButton("Done", style = Type.body.semi(), act = close) }) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 20.dp)) {
+            // The calendar always marks a day, and choosing that one would look like no change to it.
+            if (!has) Row(Modifier.fillMaxWidth().press { start = Day.iso(today); save() }.heightIn(min = 48.dp).semantics { testTag = "date-today" }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { SignView("star", color = palette.quiet); Words("Today", Modifier.weight(1f)); Words("No date yet", style = Type.sub, color = palette.quiet) }
             MonthView(shell, com.friedrichulrich.based.model.Month(Day.of(start) ?: today, today, 1, emptyMap()), Modifier.background(palette.well, CardShape)) { start = Day.iso(it); save() }
             SwitchLine(timed, { timed = it; save() }, Modifier.padding(top = 8.dp)) { Words("Time") }
             if (timed) DayField(shell, "Starts", start, clock) { next -> start = next.take(10); clock = next.drop(11); save() }
             SwitchLine(end != null, { on -> end = if (on) start else null; save() }) { Words("End date") }
             if (end != null) DayField(shell, "Ends", end, if (timed) endClock else null, start) { next -> end = next.take(10); if (timed) endClock = next.drop(11); save() }
-            if (has) TextButton("Clear", color = palette.danger) { shell.haptics.play(Haptics.Kind.Soft); shell.store.act(Part.fields, "date", field.id, "", "", false); close() }
+            if (has) TextButton("Clear", color = palette.danger) { shell.haptics.play(Haptics.Kind.Soft); shell.store.act(Part.fields, "date", field.id, "", "", false, seat = doc.id); close() }
         }
     }
 }
