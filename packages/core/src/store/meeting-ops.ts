@@ -399,7 +399,15 @@ export function replaceTranscript(store: WorkspaceStore, meeting: string, segmen
     const kids = store.children("b:" + meeting).filter((id) => !old.some((c) => c.id === id));
     const after = kids.length ? store.blocks.get(kids[kids.length - 1]!)?.sk : undefined;
     const keys = keysBetween(parts.length, after, undefined);
-    parts.forEach((part, i) => tx.put({ kind: "block", data: freshBlock(store, "transcript", "b:" + meeting, keys[i]!, now, { segments: part }) }));
+    // App und Server schreiben dieselbe Sprachnotiz oft gleichzeitig ab. Mit fester Kennung ist das erste Transkript auf
+    // allen Geräten derselbe Block (der jüngere Stand gilt), sonst stünde der Text nach dem Sync doppelt da.
+    const first = old.length === 0 && meetingInfo(store, meeting)?.voiceNote === true;
+    parts.forEach((part, i) => {
+      const block = freshBlock(store, "transcript", "b:" + meeting, keys[i]!, now, { segments: part });
+      const shared = first ? derivedID("voice-transcript-v1", meeting, String(i)) : undefined;
+      if (shared && !store.blocks.has(shared) && !store.persistence?.tombstone(keyOf("block", shared))) block.id = shared;
+      tx.put({ kind: "block", data: block });
+    });
     tx.update(meeting, (b) => {
       const m = structuredClone(b.props?.meeting ?? { status: "ready" as const });
       if (engine !== undefined) m.engine = engine;

@@ -11,6 +11,7 @@ import { ModelPicker } from "./ModelPicker.js";
 import { NativeModels } from "./NativeModels.js";
 import { nativeScreens } from "../mobile/nativeScreens.js";
 import { ProviderEditor } from "./ProviderEditor.js";
+import { Programs } from "../coding/Programs.js";
 import { codingErrorMessage, type ChatGPTStatus, type ClaudePlanStatus, type PermissionMode } from "@based/brain";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { aiConfig, PROVIDERS, type AiConfig, type ProviderKind } from "./aiConfig.js";
@@ -76,6 +77,7 @@ function WebModels({ config = aiConfig(), compact = false, initialKind }: { conf
           <QuickModelSetup onChoose={setKind} />
         </Row>
         <div className="ai-settings ai-settings-provider">{picker}{provider}</div>
+        <Programs />
       </Group>
     </section>
   );

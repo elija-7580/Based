@@ -19,7 +19,7 @@
 import { derivedID, parseKey, personRef, plainText, type Block, type Database, type StoreChange, type WorkspaceStore } from "@based/core";
 import { taskGrant } from "./writeScope.js";
 import { AGENT_TYPE, getRecord, RUN_TYPE, SQUAD_TYPE, type SquadData, isRunFinished, MAIN_AGENT_ID, type Rec, type RunData } from "./records.js";
-import type { AgentStore, Assignee } from "./store.js";
+import type { AgentStore, Assignee, AssignOptions } from "./store.js";
 import { rowAgents, statusGroup, statusProperty, taskRowDatabase } from "./taskRows.js";
 import { COMMENT_ASSIGNEE } from "./taskComments.js";
 import { workflowAssignee } from "./taskWorkflow.js";
@@ -45,6 +45,7 @@ export type TaskAssignmentSource =
   | { kind: "comment" };
 
 export interface AssignTaskCommand {
+  selection?: AssignOptions["selection"];
   deviceID?: string;
   type: "assignTask";
   /** Die Aufgabe: Kennung der Zeile im Aufgaben-Tracker. */
@@ -202,6 +203,7 @@ export function assignTask(store: WorkspaceStore, agents: AgentStore, cmd: Assig
   const orderSource = cmd.orderSource && "suffix" in cmd.orderSource ? { start: brief.length - cmd.orderSource.suffix } : cmd.orderSource;
   const run = agents.assign(who.to, brief, {
     ...(cmd.deviceID !== undefined ? { deviceID: cmd.deviceID } : {}),
+    ...(cmd.selection ? { selection: cmd.selection } : {}),
     ...(orderSource ? { orderSource } : {}),
     ...(id ? { id } : {}), taskRowID: cmd.rowID, assignee: value, ...(cmd.projectID ? { projectID: cmd.projectID } : {}),
     ...(id && rowAgents(row, db).includes(value) ? { fromPersonField: true } : {}),
