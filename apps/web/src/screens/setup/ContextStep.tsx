@@ -28,6 +28,8 @@ export function ContextStep({ client, steps, next, back, skip, onImport }: Setup
   const brain = useMemo(() => new BrainClient(client), [client]);
   const [known, setKnown] = useState<{ title: string; body: string }[]>([]);
   const [answer, setAnswer] = useState(draft.get);
+  /** Aus dieser Antwort schon durchgesehen, gespeichert oder weggelassen: Danach folgt der Rest. */
+  const [done, setDone] = useState<readonly string[]>([]);
   const [reviewing, setReviewing] = useState(false);
   /** Von der Vorgabe abgewichen: Gewöhnliches weggelassen, Privates behalten. */
   const [flipped, setFlipped] = useState<ReadonlySet<string>>(new Set());
@@ -38,13 +40,13 @@ export function ContextStep({ client, steps, next, back, skip, onImport }: Setup
   const [error, setError] = useState<string>();
   useEffect(() => { void brain.memories().then((m) => setKnown(m), () => undefined); }, [brain, saved]);
 
-  const found = useMemo(() => parseMemoryImport(answer, known), [answer, known]);
+  const found = useMemo(() => parseMemoryImport(answer, [...known, ...done.map((fact) => ({ title: fact, body: "" }))]), [answer, known, done]);
   const from = found.from ?? "Another assistant";
   const kept = (f: ImportedFact) => f.sensitive === flipped.has(f.fact);
   const keep = found.facts.filter(kept);
   const plain = found.facts.filter((f) => !f.sensitive), hidden = found.facts.filter((f) => f.sensitive);
   const flip = (fact: string) => setFlipped((s) => { const n = new Set(s); if (!n.delete(fact)) n.add(fact); return n; });
-  const write = (text: string) => { setAnswer(text); draft.set(text); setFlipped(new Set()); setSaved(undefined); };
+  const write = (text: string) => { setAnswer(text); draft.set(text); setFlipped(new Set()); setDone([]); setSaved(undefined); };
 
   const copyQuestion = async () => setCopied(await copyText(MEMORY_IMPORT_QUESTION));
   const save = async () => {
@@ -53,7 +55,8 @@ export function ContextStep({ client, steps, next, back, skip, onImport }: Setup
     setError(undefined);
     try {
       const count = await brain.importMemories(keep.map(({ fact, kind }) => ({ fact, kind })), from);
-      write("");
+      if (found.left) { setDone([...done, ...found.facts.map((f) => f.fact)]); setFlipped(new Set()); }
+      else write("");
       setSaved({ count, from });
       setReviewing(false);
       setOpen(false);
@@ -69,8 +72,13 @@ export function ContextStep({ client, steps, next, back, skip, onImport }: Setup
       aside={<BasedButton label={on ? "Leave out" : "Keep"} ariaLabel={`${on ? "Leave out" : "Keep"}: ${f.fact}`} variant="ghost" disabled={busy} onClick={() => flip(f.fact)} />} />;
   };
 
+  const lead = [
+    found.incomplete ? "The answer is incomplete. These are the entries that came through whole." : "",
+    found.left ? `These are the first ${found.facts.length} of ${found.facts.length + found.left}. The rest follows after you save.` : "",
+    "Keep what is right. Nothing is saved before you say so.",
+  ].filter(Boolean).join(" ");
   if (reviewing && found.facts.length) return (
-    <SetupFrame step="context" steps={steps} title={`${things(found.facts.length)} about you`} lead="Keep what is right. Nothing is saved before you say so."
+    <SetupFrame step="context" steps={steps} title={`${things(found.facts.length)} about you`} lead={lead}
       back={() => setReviewing(false)} leave={{ label: "Not now", onClick: drop, disabled: busy }}
       next={{ label: keep.length ? `Save ${memories(keep.length)}` : "Save", onClick: () => void save(), busy, disabled: !keep.length }}>
       <BasedShowMore items={plain} limit={6} noun="memories">{(shown) => <ul className="tour-points" data-testid="setup-facts">{shown.map(fact)}</ul>}</BasedShowMore>
@@ -83,17 +91,17 @@ export function ContextStep({ client, steps, next, back, skip, onImport }: Setup
     </SetupFrame>
   );
 
-  const ready = found.facts.length > 0;
+  const ready = found.facts.length > 0, more = found.facts.length + (found.left ?? 0);
   return (
     <SetupFrame step="context" steps={steps} title="Bring what they know" lead="Your old assistants know you. Take that along, so nobody starts from zero."
       back={back} leave={{ label: "Skip", onClick: skip }} {...(ready ? {} : { forward: next })}
       next={ready ? { label: `Look at ${things(found.facts.length)}`, onClick: () => setReviewing(true) } : { label: "Continue", onClick: next }}>
       <ul className="tour-points">
         <SetupRow testID="setup-memories" mark={icon("agent")} title="Memories from ChatGPT, Claude or Gemini"
-          text={saved ? `Saved ${memories(saved.count)} from ${saved.from}. Ask the next assistant if you have one.` : "Copy our question, ask your old assistant, then paste its answer here."}
+          text={saved ? `Saved ${memories(saved.count)} from ${saved.from}. ${ready ? `${more} more to look at.` : "Ask the next assistant if you have one."}` : "Copy our question, ask your old assistant, then paste its answer here."}
           aside={<BasedButton label={copied ? "Copied" : "Copy question"} variant="secondary" onClick={() => void copyQuestion()} />}>
           <BasedTextArea label="Answer" value={answer} onChange={write} rows={3} placeholder="Paste the answer here"
-            {...(answer.trim() && !ready ? { error: known.length && parseMemoryImport(answer).facts.length ? "Based already knows all of this." : "There is no list in this answer. Ask again with our question." } : {})} />
+            {...(answer.trim() && !ready ? { error: known.length && parseMemoryImport(answer).facts.length ? "Based already knows all of this." : found.incomplete ? "This answer is incomplete. Copy all of it, or ask again with our question." : "There is no list in this answer. Ask again with our question." } : {})} />
           {copied === false ? <p className="t-desc">Your browser didn’t allow copying. Select this text instead: <span className="ai-command">{MEMORY_IMPORT_QUESTION}</span></p> : null}
         </SetupRow>
         <SetupRow mark={icon("chat")} title="Old chats" text="The export file from ChatGPT or Claude. Each chat becomes a page you can search." aside={<BasedButton label="Choose file" variant="secondary" onClick={onImport} />} />
