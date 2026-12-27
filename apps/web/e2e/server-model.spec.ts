@@ -81,7 +81,8 @@ for (const provider of ["chatgpt", "claude"] as const) {
             await page.reload();
             await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
           }
-          if (!await page.getByTestId("chat-panel").isVisible()) await page.keyboard.press(`${process.platform === "darwin" ? "Meta" : "Control"}+j`);
+          // Nach dem Neuladen kommt der offene Chat von selbst wieder: dieselbe Taste schlösse ihn, solange er noch lädt.
+          if (!restart) await page.keyboard.press(`${process.platform === "darwin" ? "Meta" : "Control"}+j`);
           const panel = page.getByTestId("chat-panel");
           await expect(panel).toBeVisible();
           await expect(panel.getByTestId("chat-model")).toHaveText(provider === "claude" ? "Claude" : "ChatGPT · Standard");

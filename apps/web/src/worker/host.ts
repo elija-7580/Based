@@ -1930,7 +1930,8 @@ export class StoreHost {
       this.applyLocal(upserts, msg.deletions, msg.derived === true, msg.live);
       return !this.store.isReadOnly;
     }
-    this.applyLocal(msg.lww ? this.newerOnly(msg.upserts) : msg.derived ? this.withApart(this.onlyText(msg.pageID, msg.upserts)) : msg.upserts, msg.lww ? [] : msg.deletions, msg.derived === true, msg.live);
+    const at = msg.lww && msg.at !== undefined ? { millis: msg.at, counter: 0, node: this.store.clock.node } : undefined;
+    this.applyLocal(msg.lww ? this.newerOnly(msg.upserts) : msg.derived ? this.withApart(this.onlyText(msg.pageID, msg.upserts)) : msg.upserts, at ? this.olderThan(msg.deletions, at) : msg.lww ? [] : msg.deletions, msg.derived === true, msg.live, at);
     if (msg.derived) this.apart?.overwritten(msg.upserts.map((r) => r.data.id));
     return !this.store.isReadOnly;
   }
@@ -1968,14 +1969,23 @@ export class StoreHost {
     });
   }
 
-  applyLocal(upserts: WireRecord[], deletions: RecordKeyString[], derived = false, live: readonly string[] = []) {
+  /** Dasselbe für nachgeholte Löschungen: Was seitdem geändert wurde (auch auf einem anderen Gerät), bleibt. */
+  private olderThan(deletions: RecordKeyString[], at: Stamp): RecordKeyString[] {
+    return deletions.filter((key) => {
+      const local = this.store.record(key)?.data.stamp as Stamp | undefined;
+      return !!local && compareStamps(local, at) < 0;
+    });
+  }
+
+  /** `at`: Zeitpunkt nachgeholter Löschungen. Er geht mit, sonst gälten sie beim Abgleich als eben erst gelöscht. */
+  applyLocal(upserts: WireRecord[], deletions: RecordKeyString[], derived = false, live: readonly string[] = [], at?: Stamp) {
     const store = this.store;
     for (const r of upserts) if (r.data.stamp) store.clock.observe(r.data.stamp as never);
     this.fromLiveText = new Set(live);
     try {
       store.transact("Edit", (tx) => {
         for (const r of upserts) tx.put(r);
-        for (const k of deletions) tx.remove(k);
+        for (const k of deletions) { tx.remove(k); if (at) tx.tombstoneStamps.set(k, at); }
       }, derived ? { undoable: false, keepStamps: true, derived: true } : { undoable: false, keepStamps: true });
     } finally {
       this.fromLiveText = new Set();

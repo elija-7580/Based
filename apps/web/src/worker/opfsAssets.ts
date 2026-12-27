@@ -7,8 +7,8 @@ type SyncHandle = { write(data: Uint8Array, opts?: { at: number }): number; trun
 type FileHandle = FileSystemFileHandle & { createSyncAccessHandle?: () => Promise<SyncHandle> };
 
 export async function openOpfsAssets(dirName = "assets"): Promise<AssetBlobStore> {
-  const root = await navigator.storage.getDirectory();
-  const dir = await root.getDirectoryHandle(dirName, { create: true });
+  const open = async () => (await navigator.storage.getDirectory()).getDirectoryHandle(dirName, { create: true });
+  let dir = await open();
   const handle = async (hash: string, create = false): Promise<FileHandle | undefined> => {
     if (!isAssetHash(hash)) return undefined;
     try {
@@ -43,8 +43,13 @@ export async function openOpfsAssets(dirName = "assets"): Promise<AssetBlobStore
     async put(hash, bytes) {
       if (!isAssetHash(hash) || await sha256Hex(bytes) !== hash) throw new Error("Asset checksum mismatch");
       verified.delete(hash);
-      const h = await handle(hash, true);
-      if (!h) throw new Error("invalid asset id");
+      let h = await handle(hash, true);
+      if (!h) {
+        // Auf einer vollen Platte löscht der Browser mitunter den ganzen Ordner: neu anlegen.
+        dir = await open();
+        h = await handle(hash, true);
+      }
+      if (!h) throw new Error("The file could not be stored on this device");
       if (h.createSyncAccessHandle) {
         const access = await h.createSyncAccessHandle();
         try {

@@ -78,7 +78,7 @@ import { bootMark, diagnosticsLog, installDiagnostics, noteActivity } from "./sh
 import { armHangWatch, installHangMonitor, noteStoreBusy, noteStoreRequest } from "./shell/hangs.js";
 import { installUnloadGuard } from "./shell/unloadGuard.js";
 import { memoryAlertsAllowed, onlyInWindow, storageAlertKind, workspaceMark } from "./shell/storageLoss.js";
-import { installChunkReload } from "./shell/chunkReload.js";
+import { installChunkReload, reloadWhenBack } from "./shell/chunkReload.js";
 import { FormDrafts } from "@based/ui/astryx";
 import { returnWaiting } from "./chat/waitingDraft.js";
 import { openCells, restoreCells } from "./shell/cellDrafts.js";
@@ -305,6 +305,7 @@ function start(guest: GuestBoot | undefined) {
     ...browserLinkOptions(guest ? `based-guest-${guest.id}` : undefined),
     ...(guest ? { lockName: `based-guest-${guest.id}` } : {}),
     onWait: noteBootWait,
+    ...(isTauri() || nativePort() || appShellPort() ? {} : { onUnloaded: () => reloadWhenBack(() => unsaved() > 0) }),
     startStore(attempt) {
       // BSD-330 (Test-Haken): ?based-fail-store=history|ydocs lässt diese Nebendatei absichtlich in den Speicher fallen.
       const fail = new URLSearchParams(location.search).get("based-fail-store");
@@ -312,7 +313,7 @@ function start(guest: GuestBoot | undefined) {
       return {
         endpoint: worker as unknown as Endpoint<Event, RequestMessage>,
         terminate: () => worker.terminate(),
-        onFailed: (fn) => worker.addEventListener("error", (e) => fn(e.message ? `script error: ${e.message.slice(0, 120)}` : "its script did not load")),
+        onFailed: (fn) => worker.addEventListener("error", (e) => fn(e.message ? `script error: ${e.message.slice(0, 120)}` : "its script did not load", !e.message)),
       };
     },
     async initParams() {
@@ -403,7 +404,7 @@ function start(guest: GuestBoot | undefined) {
   // BSD-336: Neuladen/Schließen fragt nur nach, solange eine Änderung noch nicht beim Store-Tab gespeichert ist.
   // Eine laufende Aufnahme liegt bis „Stop“ nur im Speicher (die schnelle Sprachnotiz fragt schon selbst).
   // Nur im Speicher (Gast): Was der Server noch nicht hat, ist mit dem Fenster weg.
-  const unsaved = () => leaving || (guest && agreedToSignOut(guest.config.secret)) ? 0 : client.unsavedWrites + (client.getState().status.unsent ? 1 : 0) + (anyDirtyDraft() ? 1 : 0) + (meetingHost()?.getState().recording ? 1 : 0);
+  const unsaved = () => leaving || (guest && agreedToSignOut(guest.config.secret)) ? 0 : client.unsavedWrites + (client.getState().status.unsent ? 1 : 0) + (anyDirtyDraft() ? 1 : 0) + (meetingHost()?.getState().recording || meetingHost()?.getState().unsaved?.length ? 1 : 0);
   // Speichert dieses Fenster gar nicht (kein Platz, Speicher vom Browser gelöscht), nähme jedes Neuladen alles mit.
   const onlyHere = () => {
     if (guest || !memoryAlertsAllowed()) return false;

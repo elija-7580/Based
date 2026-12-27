@@ -27,6 +27,8 @@ export interface StartPage { id: string; title: string; kind: string; icon?: str
 export interface PhoneStartProps {
   /** Name des Workspace, wie in der Seitenleiste am Desktop. */
   name: string; pages: readonly StartPage[]; snap: AgentSnapshot | undefined; items: readonly HomeItem[]; now: number; ai: boolean;
+  /** Heute oder überfällig ist mehr, als `items` nennt (die Liste endet bei 50 je Tag). */
+  cut?: boolean | undefined;
   /** Karten der Freigaben (PhoneApprovals). */
   approvals: ReactNode;
   onOpenPage: (id: string) => void; onNavigate: (r: Route) => void; onItem: (item: HomeItem) => void; onDone: (item: HomeItem) => void;
@@ -64,7 +66,7 @@ const showFocused = (e: { target: Element }) => {
   if (e.target.matches(":focus-visible")) e.target.scrollIntoView({ block: "nearest", inline: "nearest" });
 };
 
-export function PhoneStart({ name, pages, snap, items, now, ai, approvals, onOpenPage, onNavigate, onItem, onDone, onAgenda, onStart, onCustomize, onBriefing, onRefresh, mail, error }: PhoneStartProps) {
+export function PhoneStart({ name, pages, snap, items, cut, now, ai, approvals, onOpenPage, onNavigate, onItem, onDone, onAgenda, onStart, onCustomize, onBriefing, onRefresh, mail, error }: PhoneStartProps) {
   const minute = Math.floor(now / 60_000);
   const dismissed = useDismissed();
   const answered = useMemo(() => answers(snap, now, dismissed), [snap, minute, dismissed]);
@@ -83,7 +85,7 @@ export function PhoneStart({ name, pages, snap, items, now, ai, approvals, onOpe
   const native = nativeScreens(), rows = nativeRows();
   const section = (id: string, title: string, list: NativeRow[], look?: "cards" | "tiles"): NativeSection[] => list.length ? [{ id, rows: list, ...(title ? { title } : {}), ...(look ? { [look]: true as const } : {}) }] : [];
   // Überfälliges ist nicht „today“.
-  const over = today.length - 4, rest = `${over} more${today.slice(4).every((it) => it.group === "today") ? " today" : ""}`;
+  const over = today.length - 4, rest = `${over}${cut ? "+" : ""} more${today.slice(4).every((it) => it.group === "today") ? " today" : ""}`;
   useNativePart("home", native ? { title: name, date, ...(error ? { note: error } : {}), sections: [
     ...section("mail", "", mail ? [rows.row({ id: "mail", title: mail.label, lead: symbolLead("mail") }, mail.review)] : []),
     ...section("recent", "Jump back in", [

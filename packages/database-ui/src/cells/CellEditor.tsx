@@ -155,12 +155,15 @@ function TextEditor({ row, prop, anchor, onClose, onCommitNext, onTab, initialTe
   useLayoutEffect(() => { if (typed.current || initialText !== undefined) cellDrafts?.keep(row.id, prop.id, opened, text); }, [text, cellDrafts]);
   useLayoutEffect(() => () => cellDrafts?.drop(row.id, prop.id), [cellDrafts]);
   // Der Tab geht zu, die Zelle steht noch offen: Getipptes gleich in die Zeile, vor dem Sichern des Rests (`capture`). Kommt
-  // der Tab zurück, gilt das Feld weiter.
+  // der Tab zurück, gilt das Feld weiter. Steht nichts darin, geht die eben angelegte Aufgabe mit (wie bei Escape).
   useEffect(() => {
-    const leaving = () => { if (typed.current && !store.isReadOnly && !done.current) { commitNow.current(); done.current = false; } };
+    const leaving = (e: PageTransitionEvent) => {
+      if (typed.current && !store.isReadOnly && !done.current) { commitNow.current(); done.current = false; }
+      if (!e.persisted && prop.type === "title" && !field.current?.value.trim()) dropDraft(store, row.id);
+    };
     window.addEventListener("pagehide", leaving, true);
     return () => window.removeEventListener("pagehide", leaving, true);
-  }, [store]);
+  }, [store, row.id, prop.type]);
   /** Eine neue Aufgabe ohne Namen und ohne Angaben bleibt nicht stehen (logic/draftRow.ts). */
   const leave = () => { if (prop.type === "title") dropDraft(store, row.id); };
   finish.current = (now) => { if (commit(now)) { leave(); onClose(); onCommitNext?.(); } };

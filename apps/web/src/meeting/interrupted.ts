@@ -41,6 +41,8 @@ export function holdMeeting(m: ActiveMeeting, locks: Locks | undefined = deviceL
 export interface Tapes {
   /** Eine Datei der Spur im Asset-Speicher: ihre ID (`undefined`: ließ sich nicht speichern). */
   stored(role: MeetingTrack["role"], asset: string | undefined): void;
+  /** Eine Datei, die sich nicht speichern ließ: `undefined`, wenn der Mitschnitt sie ganz hat, sonst die Spur zum Aufheben im Fenster. */
+  unkept(t: { role: MeetingTrack["role"]; data: Blob; mime: string; name: string; offset?: number; duration: number }): Promise<RecoveredTrack | undefined>;
   /** Nach dem Stop: gesicherte Spuren löschen, die übrigen liegen lassen (`true`, wenn etwas liegen bleibt). */
   finish(store: WorkspaceStore): Promise<boolean>;
 }
@@ -52,9 +54,14 @@ export function tapeCapture(capture: CaptureFactory, where: () => { device: stri
     const meeting = opts.meeting;
     if (!device || !page || !meeting) return capture(opts);
     const at = Date.now();
-    const tapes = new Map<MeetingTrack["role"], { journal: ReturnType<typeof journalRecording>; assets: (string | undefined)[] }>();
+    const tapes = new Map<MeetingTrack["role"], { journal: ReturnType<typeof journalRecording>; assets: (string | undefined)[]; id: string }>();
     started({
       stored(role, asset) { tapes.get(role)?.assets.push(asset); },
+      async unkept({ offset = 0, ...t }) {
+        const tape = tapes.get(t.role);
+        // Mit der Kennung des Mitschnitts: was von ihm noch da ist, kommt dann nicht als zweite Spur dazu.
+        return await tape?.journal.holds() ? undefined : { ...t, id: tape?.id ?? globalThis.crypto.randomUUID(), page, meeting: meeting.id, offset: meeting.offset + offset };
+      },
       async finish(store) {
         const inBlock = new Set((meetingInfo(store, meeting.id)?.tracks ?? []).map((t) => t.asset.id));
         let left = false;
@@ -69,7 +76,8 @@ export function tapeCapture(capture: CaptureFactory, where: () => { device: stri
       ...opts,
       onChunk(c) {
         let tape = tapes.get(c.role);
-        if (!tape) tapes.set(c.role, tape = { journal: journalRecording(device, globalThis.crypto.randomUUID(), at, { page, meeting: meeting.id, role: c.role, offset: meeting.offset }, () => opts.onWarning?.(RECORDING_UNKEPT)), assets: [] });
+        const id = globalThis.crypto.randomUUID();
+        if (!tape) tapes.set(c.role, tape = { id, journal: journalRecording(device, id, at, { page, meeting: meeting.id, role: c.role, offset: meeting.offset }, () => opts.onWarning?.(RECORDING_UNKEPT)), assets: [] });
         tape.journal.append(c.data as Blob, c.end, c.start);
         opts.onChunk(c);
       },

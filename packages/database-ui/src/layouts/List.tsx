@@ -392,6 +392,9 @@ export function GalleryLayout({ view, result, search }: { view: DatabaseView; re
   const { menu, setMenu, onMenu } = useMenus();
   const [editing, setEditing] = useState<{ rowID: string; anchor: Anchor } | null>(null);
   const addRow = useAddRow(view);
+  // „New“ bleibt neben der neuen Karte oft stehen: Der zweite Klick eines Doppelklicks legt keine zweite an, er öffnet ihren
+  // Namen wieder (als Klick neben das Feld hatte er ihn eben geschlossen).
+  const added = useRef<string>(undefined);
   const gp = groupProperty(db, view);
   const menuRow = menu ? store.blocks.get(menu.rowID) : undefined;
   const editRow = editing ? store.blocks.get(editing.rowID) : undefined;
@@ -409,7 +412,7 @@ export function GalleryLayout({ view, result, search }: { view: DatabaseView; re
       {note ? <GestureNote note={note} onDone={() => setNote(null)} /> : null}
       <Virtual items={items} label={view.name} testID="gallery-scroll" container={drag.container} estimate={(it) => (it.kind === "cards" ? (CARD_HEIGHT[view.cardSize ?? "medium"] ?? 220) + 16 : GROUP_ROW)} onEditTitle={(row, el) => setEditing({ rowID: row.id, anchor: el })} render={(it, addNamed) => {
         if (it.kind === "group") return <GroupHeader group={it.group} prop={gp} collapsed={it.collapsed} onToggle={() => toggle(it.group.id)} drop={drag.marker(undefined, it.group.id)} />;
-        if (it.kind === "new") return <button type="button" className="dbui-new-row" onClick={() => addNamed(() => addRow(it.groupID))}><Icon name="plus" size={14} />New</button>;
+        if (it.kind === "new") return <button type="button" className="dbui-new-row" onClick={(e) => addNamed(() => (e.detail < 2 ? added.current = addRow(it.groupID) : added.current))}><Icon name="plus" size={14} />New</button>;
         if (it.kind !== "cards") return null;
         return (
           <div className="dbui-gallery-row" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>

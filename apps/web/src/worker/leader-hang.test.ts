@@ -26,8 +26,8 @@ class Workers {
     const listeners = new Set<Fn<Event>>();
     let running = true;
     const post = (e: Event, after = 0) => setTimeout(() => running && listeners.forEach((f) => f({ data: e })), after);
-    const failed = new Set<(reason: string) => void>();
-    if (how === "script") setTimeout(() => failed.forEach((f) => f("its script did not load")));
+    const failed = new Set<(reason: string, unloaded?: boolean) => void>();
+    if (how === "script") setTimeout(() => failed.forEach((f) => f("its script did not load", true)));
     else if (how !== "silent") post({ type: "boot" });
     return {
       endpoint: {
@@ -84,6 +84,30 @@ describe("Store-Worker kommt nicht hoch", () => {
     expect(workers.started).toBe(3);
     expect(workers.alive).toBe(0);
   });
+
+  it("Netz weg beim ersten Laden: der Fehler nennt die Verbindung, und die App versucht es weiter", async () => {
+    let told = 0;
+    const { client } = open(new Workers(["script", "script", "script"]), { onUnloaded: () => { told += 1; } });
+    await expect(client.init({})).rejects.toThrow("Check your connection");
+    expect(told).toBe(1);
+    // Ein Worker, der lädt und dann schweigt, liegt nicht an der Verbindung.
+    const { client: hung } = open(new Workers(["silent", "silent", "silent"]), { onUnloaded: () => { told += 1; } });
+    await expect(hung.init({})).rejects.toThrow("Reload this window");
+    expect(told).toBe(1);
+  }, 10_000);
+
+  it("sehr langsame Leitung: jeder Versuch darf länger laden als der vorige", async () => {
+    const alive: number[] = [];
+    let at = 0;
+    const start = (n: number): StartedStore => {
+      at = Date.now();
+      return { endpoint: { postMessage: () => undefined, addEventListener: () => undefined, removeEventListener: () => undefined }, terminate: () => { alive[n] = Date.now() - at; } };
+    };
+    const { client } = open(new Workers([]), { startStore: start, timing: { noteMs: 15, aliveMs: 150, retryMs: 2, askMs: 20 } });
+    await expect(client.init({})).rejects.toThrow();
+    expect(alive[2]! - alive[1]!).toBeGreaterThan(100);
+    expect(alive[3]! - alive[2]!).toBeGreaterThan(100);
+  }, 10_000);
 
   it("lässt sich gar nicht erst anlegen: neuer Versuch wie bei jedem anderen Fehler", async () => {
     const workers = new Workers([]);

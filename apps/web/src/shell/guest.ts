@@ -126,6 +126,8 @@ let guestTrash = false;
 let guestPerson = false;
 /** Zuletzt gesehene Titel der Seiten dieses Gast-Tabs (nur im Speicher): bleibt stehen, wenn eine Seite verschwindet. */
 const guestTitles = new Map<string, string>();
+/** Seiten, die dieser Tab schon gezeigt hat (die Titel oben nennt auch der Server beim Start). */
+const guestSeen = new Set<string>();
 
 /**
  * BSD-235: Läuft dieser Tab als Gast (geteilter Link)? Die eine Abfrage für alles, was ein Gast nicht sieht; was er
@@ -143,6 +145,7 @@ export function setGuestAccess(me: (Pick<GuestMe, "pages"> & Partial<Pick<GuestM
   guestTrash = me?.ownTrash === true;
   guestPerson = me?.kind === "user";
   guestTitles.clear();
+  guestSeen.clear();
   for (const p of me?.pages ?? []) if (p.title.trim()) guestTitles.set(p.id, p.title);
 }
 
@@ -160,11 +163,19 @@ export function guestTrashHint(forever: boolean = deleteForeverAllowed, person: 
 
 /** Titel einer Seite merken, solange der Gast sie sieht (PageView). */
 export function noteGuestTitle(id: string, title: string) {
-  if (guestMode && title.trim()) guestTitles.set(id, title);
+  if (!guestMode) return;
+  guestSeen.add(id);
+  if (title.trim()) guestTitles.set(id, title);
 }
 
 /** Der Titel, den diese Seite zuletzt hatte (aus dem Tab oder vom Server genannt); `undefined`: nie gesehen. */
 export const guestKnownTitle = (id: string): string | undefined => (guestMode ? guestTitles.get(id) : undefined);
+
+/**
+ * Fehlt die Seite nur, weil der erste Abgleich noch läuft? Nach einem Neuladen ist der Gast-Tab leer, bis der Server
+ * geantwortet hat: „gelöscht“ oder „nicht geteilt“ wäre bis dahin geraten. Hat der Tab sie schon gezeigt, ist sie weg.
+ */
+export const guestStillComing = (id: string, sync: string | undefined): boolean => !guestSeen.has(id) && sync !== "synced" && sync !== "error";
 
 /**
  * Die Seite, die der Gast offen hat, gibt es bei ihm nicht mehr. Was dort steht und wohin es weitergeht:

@@ -1032,13 +1032,14 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
           <BasedSwitcher fill label="Home sections" testID="phone-sections" value={section}
             items={[
               { id: "pages", label: "Home" },
-              { id: "agenda", label: today.items.length ? "Agenda · " + (today.items.length > 99 ? "99+" : today.items.length) : "Agenda" },
+              { id: "agenda", label: today.items.length ? "Agenda · " + (today.items.length > 99 ? "99" : today.items.length) + (today.items.length > 99 || today.groups.some((g) => g.cut) ? "+" : "") : "Agenda" },
             ]}
             onChange={value => { setSection(value); setFocusDay(undefined); }} />
         )}
+        {phone && !state.ready ? <div className="screen-loading" role="status" aria-label="Loading" /> : null}
         {phone && state.ready && section === "pages" && !selected && <>
           {briefExport}
-          <PhoneStart name={state.outline?.workspaceName.trim() || "Workspace"} now={now} ai={ai} onDone={done} snap={snap} items={list.items} onOpenPage={onOpenPage} onNavigate={onNavigate}
+          <PhoneStart name={state.outline?.workspaceName.trim() || "Workspace"} now={now} ai={ai} onDone={done} snap={snap} items={list.items} cut={list.groups.some((g) => g.cut && (g.id === "today" || g.id === "overdue"))} onOpenPage={onOpenPage} onNavigate={onNavigate}
             pages={[...favorites, ...otherPages].map((r) => ({ id: r.id, title: r.title, kind: r.kind, icon: r.icon, at: recentList.find((e) => e.id === r.id)?.at,
               tile: <IconView icon={r.icon} fallback={<PageTile database={r.kind === "database"} />} /> }))}
             approvals={<>{snap ? <PhoneApprovals client={client} snap={snap} items={list.items.filter((it) => it.group === "needs")} approvals={ui.approvals}

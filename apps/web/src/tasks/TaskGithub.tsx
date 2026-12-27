@@ -30,9 +30,10 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 /** „bug, ui , bug“ → ["bug", "ui"] */
 export const parseLabels = (text: string): string[] => [...new Set(text.split(",").map((l) => l.trim()).filter(Boolean))];
 
-/** `{id, text}` des zuletzt abgeschickten Kommentars. */
-function readPosting(json: string): { id: string; text: string } | undefined {
-  try { return json ? JSON.parse(json) as { id: string; text: string } : undefined; } catch { return undefined; }
+/** Der zuletzt abgeschickte Kommentar. `asked`: Dass sein Ausgang offen ist, stand schon da. */
+interface Posting { id: string; text: string; asked?: true }
+function readPosting(json: string): Posting | undefined {
+  try { return json ? JSON.parse(json) as Posting : undefined; } catch { return undefined; }
 }
 
 export function TaskGithub({ rowID, readOnly, drawn }: RowActivityProps) {
@@ -67,7 +68,8 @@ function IssuePanel({ task, readOnly, server, drawnFor }: { task: Task; readOnly
   // Nicht abgeschickt ist nicht verworfen: der Kommentar steht beim nächsten Öffnen wieder da.
   const scope = JSON.stringify([server?.url, task.id, issue.repo, issue.number]);
   const [comment, setComment] = useKeptDraft("github-comment:" + scope);
-  // Kennung des abgeschickten Kommentars, bis GitHub ihn hat: Derselbe Text geht auch nach einem Neustart nicht zweimal hinaus.
+  // Kennung des abgeschickten Kommentars, bis GitHub ihn hat: Derselbe Text geht auch nach einem Neustart nicht zweimal
+  // hinaus. Hat der Server gesagt, dass der Ausgang offen ist, entscheidet der Mensch: der nächste Druck sendet neu.
   const [posting, setPosting] = useKeptDraft("github-comment-sent:" + scope);
   useEffect(() => {
     let live = true;
@@ -90,15 +92,18 @@ function IssuePanel({ task, readOnly, server, drawnFor }: { task: Task; readOnly
   };
   const post = () => {
     if (open?.kind !== "comment" || !open.text.trim()) return;
-    const text = open.text.trim(), sent = readPosting(posting), id = sent?.text === text ? sent.id : crypto.randomUUID();
+    const text = open.text.trim(), sent = readPosting(posting), id = sent?.text === text && !sent.asked ? sent.id : crypto.randomUUID();
     setPosting(JSON.stringify({ id, text }));
     void act(async (s) => {
       try { await githubApi.comment(s, task.id, text, id); }
       catch (e) {
         // Der Server hat abgelehnt: nichts ging hinaus. Ohne Antwort, bei 409 und 5xx (auch von einem Proxy) ist es offen.
-        const { status } = e as { status?: number };
-        if (status !== undefined && status < 500 && status !== 409) setPosting("");
-        throw e;
+        const { status, done, uncertain } = e as { status?: number; done?: boolean; uncertain?: boolean };
+        if (!done) {
+          if (uncertain || status === 409) setPosting(JSON.stringify({ id, text, asked: true }));
+          else if (status !== undefined && status < 500) setPosting("");
+          throw e;
+        }
       }
       setComment(""); setPosting("");
       return "Comment posted on GitHub.";

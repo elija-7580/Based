@@ -25,6 +25,7 @@ export interface FormFill {
  * nicht mit (C10-10). Nur im Speicher dieses Fensters.
  */
 const begun = new Map<string, FormAnswers>();
+const AGAIN_MS = 800;
 
 export function useFormFill(store: WorkspaceStore, db: Database, view: DatabaseView): FormFill {
   const questions = useMemo(() => formQuestions(view, db), [view, db]);
@@ -33,7 +34,7 @@ export function useFormFill(store: WorkspaceStore, db: Database, view: DatabaseV
   const [submitted, setSubmitted] = useState(0);
   const [refused, setRefused] = useState(0);
   // „Submit“ kann gleich auf den letzten Buchstaben folgen, bevor neu gezeichnet wurde.
-  const now = useRef(answers);
+  const now = useRef(answers), sentAt = useRef(0);
   const keep = (next: FormAnswers) => { 
     now.current = next;
     setAnswers(next);
@@ -48,10 +49,13 @@ export function useFormFill(store: WorkspaceStore, db: Database, view: DatabaseV
       if (errors[q.prop.id] && !validateAnswer(q, value)) setErrors((e) => { const n = { ...e }; delete n[q.prop.id]; return n; });
     },
     submit: () => {
+      // Der zweite Klick eines Doppelklicks trifft das eben geleerte Formular: Er legt keine leere Antwort an.
+      if (!Object.keys(now.current).length && Date.now() - sentAt.current < AGAIN_MS) return true;
       const r = submitForm(store, view, now.current);
       if (!r.ok) { setErrors(r.errors); setRefused((n) => n + 1); return false; }
       setErrors({});
       keep({});
+      sentAt.current = Date.now();
       setSubmitted((n) => n + 1);
       return true;
     },

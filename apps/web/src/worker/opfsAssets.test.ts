@@ -59,3 +59,18 @@ it("gives the room back when the disk fills up halfway", async () => {
   expect(size()).toBe(0);
   expect(removeEntry).toHaveBeenCalledWith(id);
 });
+
+it("makes its folder again when the browser deleted it", async () => {
+  const { id } = await setup(9);
+  const { getDirectory } = navigator.storage;
+  const root = await getDirectory() as unknown as { getDirectoryHandle(): Promise<object> };
+  let gone = false;
+  vi.stubGlobal("navigator", { storage: { getDirectory: async () => ({ getDirectoryHandle: async () => {
+    const dir = await root.getDirectoryHandle() as { getFileHandle(): unknown }, made = !gone;
+    return { ...dir, getFileHandle: () => { if (made && gone) throw new DOMException("gone", "NotFoundError"); return dir.getFileHandle(); } };
+  } }) } });
+  const store = await openOpfsAssets();
+  gone = true;
+  await store.put(id, source);
+  expect(await store.get(id)).toEqual(source);
+});

@@ -37,8 +37,8 @@ export interface ChannelLike {
 export interface StartedStore {
   endpoint: Endpoint<Event, RequestMessage>;
   terminate(): void;
-  /** Ruft `fn`, wenn der Worker nicht startet (sein Skript lädt nicht oder wirft beim Auswerten). */
-  onFailed?(fn: (reason: string) => void): void;
+  /** Ruft `fn`, wenn der Worker nicht startet (sein Skript lädt nicht: `unloaded`, oder wirft beim Auswerten). */
+  onFailed?(fn: (reason: string, unloaded?: boolean) => void): void;
 }
 
 export interface InitParams {
@@ -66,6 +66,11 @@ export interface StoreLinkOptions {
   lockName?: string;
   /** Ein Schritt des Starts wartet ungewöhnlich lange, kam doch noch oder wurde neu begonnen (Diagnose-Log). */
   onWait?: (w: BootWait) => void;
+  /**
+   * Das Skript des Workers ließ sich nach allen Versuchen nicht laden (Netz weg): die App versucht es weiter, sobald es
+   * geht, und der Fehler sagt es. Fehlt in Hüllen, die ihr Skript selbst mitbringen.
+   */
+  onUnloaded?: (() => void) | undefined;
   /** Tests: kürzere Fristen. */
   timing?: Partial<typeof LINK_TIMING>;
 }
@@ -73,7 +78,10 @@ export interface StoreLinkOptions {
 export const LINK_TIMING = {
   /** Ab hier steht ein wartender Schritt im Log. */
   noteMs: 3000,
-  /** So lange darf der Worker ganz ohne Lebenszeichen bleiben (Skript laden und auswerten), bevor er neu startet. */
+  /**
+   * So lange darf der Worker ganz ohne Lebenszeichen bleiben (Skript laden und auswerten), bevor er neu startet, mal Zahl
+   * der Versuche: Auf einer sehr langsamen Leitung beginnt das Laden sonst jedes Mal von vorn und wird nie fertig.
+   */
   aliveMs: 20_000,
   /** Pause vor dem nächsten Worker, wenn sein Skript nicht lud (mal Zahl der Versuche). */
   retryMs: 700,
@@ -480,7 +488,7 @@ export class StoreLink implements Endpoint<Event, RequestMessage> {
     for (let attempt = 1; !this.closed; attempt++) {
       const t0 = Date.now();
       let alive = false;
-      let lost!: (reason: string) => void;
+      let lost!: (reason: string) => void, unloaded = false;
       const failed = new Promise<string>((resolve) => (lost = resolve));
       const store = this.startWorker(attempt);
       const relay = new Relay(store.endpoint, (client, ev) => {
@@ -501,10 +509,10 @@ export class StoreLink implements Endpoint<Event, RequestMessage> {
       this.relay = relay;
       const sign = () => { alive = true; };
       store.endpoint.addEventListener("message", sign);
-      store.onFailed?.((reason) => { if (!alive) lost(reason); });
+      store.onFailed?.((reason, script) => { if (!alive) { unloaded = script === true; lost(reason); } });
       // Das Lebenszeichen kann schon da sein und nur warten, weil dieser Thread selbst hing: erst nach einer weiteren
       // Runde durch die Ereignisse gilt der Worker als tot.
-      const timer = setTimeout(() => setTimeout(() => { if (!alive) lost("no sign of life"); }, 500), this.timing.aliveMs);
+      const timer = setTimeout(() => setTimeout(() => { if (!alive) lost("no sign of life"); }, 500), this.timing.aliveMs * attempt);
       // Ein großer Workspace braucht zum Laden selbst einige Sekunden: hier später melden als bei den anderen Schritten.
       const opened = watch("store worker", (async () => relay.start(await params))(), this.timing.noteMs * 3);
       const reason = await Promise.race([opened.then(() => undefined, () => undefined), failed]);
@@ -524,7 +532,10 @@ export class StoreLink implements Endpoint<Event, RequestMessage> {
       store.terminate();
       this.opts.onWait?.({ step: "store worker", state: "failed", ms: Date.now() - t0, detail: `${reason}, ${attempt < WORKER_ATTEMPTS ? "starting it again" : "giving up"}` });
       if (attempt >= WORKER_ATTEMPTS) {
-        relay.fail(new Error("Based couldn't start the part that reads your workspace. Reload this window, or quit Based and open it again. Your data is safe and unchanged."));
+        if (unloaded && this.opts.onUnloaded) {
+          relay.fail(new Error("Based couldn't be loaded completely. Check your connection. Based opens by itself as soon as it can."));
+          this.opts.onUnloaded();
+        } else relay.fail(new Error("Based couldn't start the part that reads your workspace. Reload this window, or quit Based and open it again. Your data is safe and unchanged."));
         return false;
       }
       await new Promise((r) => setTimeout(r, this.timing.retryMs * attempt));

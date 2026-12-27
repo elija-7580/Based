@@ -158,3 +158,42 @@ it("Kommentar ohne Antwort, App neu gestartet: derselbe Text geht mit derselben 
   await vi.waitFor(() => expect(github.comment).toHaveBeenCalledTimes(4));
   expect(ids()[3]).not.toBe(ids()[2]);
 });
+
+it("Ausgang offen und es steht da: der nächste Druck ist die Entscheidung des Menschen und geht neu hinaus", async () => {
+  sessionStorage.clear();
+  github.comment.mockReset().mockResolvedValue({});
+  const ids = () => (github.comment.mock.calls as unknown[][]).map((c) => c[3]);
+  const refuse = (text: string, more: object) => github.comment.mockImplementationOnce(async () => { throw Object.assign(new Error(text), more); });
+  show(5);
+  await choose("Comment…");
+  type("Fixed in 1.2");
+  refuse("Check the issue on GitHub.", { status: 504, uncertain: true });
+  postNow();
+  await vi.waitFor(() => expect(document.querySelector("dialog[open]")!.textContent).toContain("Check the issue on GitHub."));
+  // Auch über ein Schließen hinweg: der Hinweis bleibt, und der Druck danach zählt.
+  flushSync(() => button("Cancel", document.querySelector("dialog[open]")!)!.click());
+  await choose("Comment…");
+  expect(document.body.textContent).toContain("This comment may already be on GitHub.");
+  refuse("This was already sent.", { status: 409 }); // ein älterer Server sagt nicht, was daraus wurde
+  postNow();
+  await vi.waitFor(() => expect(github.comment).toHaveBeenCalledTimes(2));
+  expect(ids()[1]).not.toBe(ids()[0]);
+  await vi.waitFor(() => expect(document.querySelector("dialog[open]")!.textContent).toContain("This was already sent."));
+  postNow();
+  await vi.waitFor(() => expect(document.querySelector("dialog[open]")).toBeNull());
+  expect(ids()[2]).not.toBe(ids()[1]);
+});
+
+it("steht der Kommentar schon auf GitHub, ist er gesendet und kein Fehler", async () => {
+  sessionStorage.clear();
+  github.comment.mockReset().mockResolvedValue({});
+  github.comment.mockImplementationOnce(async () => { throw Object.assign(new Error("This was already sent."), { status: 409, done: true }); });
+  show(6);
+  await choose("Comment…");
+  type("Fixed in 1.2");
+  postNow();
+  await vi.waitFor(() => expect(host.querySelector("[data-testid=task-github-note]")?.textContent).toBe("Comment posted on GitHub."));
+  expect(document.querySelector("dialog[open]")).toBeNull();
+  await choose("Comment…");
+  expect(document.querySelector<HTMLTextAreaElement>("dialog[open] textarea")!.value).toBe("");
+});
