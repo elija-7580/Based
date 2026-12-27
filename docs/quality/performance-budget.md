@@ -27,10 +27,10 @@ gleich. Verlässlich ist `cpu` (Thread-Uhr), `wait` schwankt.
 
 | Kennzahl | Ziel | Stand | Wächter |
 | --- | --- | --- | --- |
-| Erststart-JS (index-*.js, gzip) | so klein wie möglich; Grenze 965 KiB (BSD-595) | 918,8 kB (1 065,7) nach BSD-595; nach Review 19.11. (Karten-Küstenlinien als eigener Chunk): 893,3 kB, roh 2 751 kB | `apps/web/scripts/bundle-budget.mjs` |
-| Store-Worker (store.worker-*.js, gzip) | Grenze 295 KiB (BSD-595) | 19.11.: 319 → 281 KiB (Agenten-Werkzeuge als eigener Chunk) | `bundle-budget.mjs` |
-| Erststart-JS gesamt mit Workern (gzip) | – | 1 178 kB nach Review (1 387), 3 Dateien | `ci/perf/measure.mjs` |
-| Erststart-CSS (gzip) | Grenze 95 kB | 77 kB | `bundle-budget.mjs` |
+| Erststart-JS (index-*.js mit fest importierten Teilen, gzip) | so klein wie möglich; Grenze 570 KiB, die CI prüft sie bei jedem Lauf (27.12.) | 552 KiB (27.12.; davor kurz 625, weil `assetBridge.ts` den ganzen Import mitholte) · 918,8 kB (1 065,7) nach BSD-595 | `apps/web/scripts/bundle-budget.mjs` |
+| Store-Worker (store.worker-*.js, gzip) | Grenze 243 KiB | 234 KiB (27.12.) · 19.11.: 319 → 281 KiB | `bundle-budget.mjs` |
+| Erststart-JS (index-*.js mit fest importierten Teilen, gzip) | so klein wie möglich; Grenze 570 KiB, die CI prüft sie bei jedem Lauf (27.12.) | 552 KiB (27.12.; davor kurz 625, weil `assetBridge.ts` den ganzen Import mitholte) · 918,8 kB (1 065,7) nach BSD-595 | `apps/web/scripts/bundle-budget.mjs` |
+| Erststart-CSS (gzip) | Grenze 97 KiB | 94 KiB (27.12.) | `bundle-budget.mjs` |
 | Web-Bundle gesamt (dist) | so klein wie möglich | 27,0 MB, davon 11,0 MB `ort-wasm-simd-threaded.wasm` | – |
 | Kaltstart bis Seitenleiste, leerer Workspace | < 1 s | 0,69 s (0,78); 23.11.: 0,82 s, abwechselnd gegen den Stand vom 22.11. gemessen 0,78 s (Median je 6 Läufe, +4,7 % im Rauschen, Einzelwerte 0,70–1,25 s) | `measure.mjs` |
 | Start mit 20 000 Seiten bis Seitenleiste | < 2 s | 1,0 s (1,56), längste Aufgabe < 50 ms | `e2e/startup-perf.spec.ts`, `scale-perf.spec.ts` |

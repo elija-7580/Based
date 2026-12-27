@@ -77,7 +77,8 @@ export type { ExtractOptions, ExtractResult, ZipEntry, ZipErrorKind, ZipLimits, 
 export { extractTar, isTar } from "./interop/tar.js";
 export { convertForeignExport } from "./interop/foreign/index.js";
 export type { ForeignExport } from "./interop/foreign/index.js";
-export { AssetRejected, DEFAULT_MAX_ASSET_BYTES, ImportBuilder, LimitedAssetSink, MemoryAssetSink, formatBytes, importAssetFrom, looksLikeLocalFile, cleanBlock, commitImport, emptyReport, makeBlock, makeRecordID, mimeFor } from "./interop/builder.js";
+export { DEFAULT_MAX_ASSET_BYTES, formatBytes } from "./interop/asset-size.js";
+export { AssetRejected, ImportBuilder, LimitedAssetSink, MemoryAssetSink, importAssetFrom, looksLikeLocalFile, cleanBlock, commitImport, emptyReport, makeBlock, makeRecordID, mimeFor } from "./interop/builder.js";
 export type { AssetRef, AssetSink, ImportBuilderOptions, LazyAsset, ImportBuilderWire, ImportReport, NewBlock } from "./interop/builder.js";
 // BSD-260 Teil 12: Vorschau von Text-, Code- und CSV-Dateien in Seiten.
 export { decodeTextBytes, parseDelimited, previewFile, previewKind, previewLanguage, sniffDelimiter } from "./interop/file-preview.js";
@@ -279,7 +280,7 @@ export type { BasedClipboard, BlockPlace, DropZone as BlockDropZone, Focus as Ed
 export { createFuzzyIndex, normalizeSearch, type FuzzyFields, type FuzzyIndex } from "./fuzzy.js";
 
 export { dateText } from "./model/dateText.js";
-export { sameJSON } from "./model/property-records.js";
+export { sameJSON } from "./same-json.js";
 export { calendarDayStart, localDay, normalizeDate, resolveDate, stampDay, withCalendarDays } from "./model/calendar-day.js";
 // Drive (11.12.2026): Dateien und Ordner als Records auf dem Dateispeicher des Syncs.
 export { DRIVE_DEPTH_MAX, DRIVE_FILE_TYPE, DRIVE_FOLDER_TYPE, DRIVE_NAME_MAX, DRIVE_RECORD_TYPES, DriveStore, driveDescendants, driveIndex, driveName, driveParent, drivePath, driveTrashed, splitExtension } from "./drive/drive.js";

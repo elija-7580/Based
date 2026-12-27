@@ -7,6 +7,7 @@
 // Property (Last-Writer-Wins je Record) bleiben beide.
 import { compareStamps, type Stamp } from "../hlc.js";
 import { plainText } from "../richtext.js";
+import { sameJSON } from "../same-json.js";
 import { keysBetween } from "../sortkeys.js";
 import type { Block, Database, DatabaseView, PropertyRecord, PropertySchema, WireRecord } from "./records.js";
 
@@ -19,20 +20,6 @@ export type DatabaseCore = Database & { legacyProperties?: PropertySchema[] };
 export const propertyRecordID = (databaseID: string, propertyID: string) => `${databaseID}/${propertyID}`;
 
 const byOrder = (a: PropertyRecord, b: PropertyRecord) => (a.sk !== b.sk ? (a.sk < b.sk ? -1 : 1) : a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
-
-/** Tiefer Vergleich von JSON-Werten, unabhängig von der Reihenfolge der Schlüssel. */
-export function sameJSON(a: unknown, b: unknown): boolean {
-  if (a === b) return true;
-  if (typeof a !== typeof b || a === null || b === null || typeof a !== "object") return false;
-  if (Array.isArray(a) !== Array.isArray(b)) return false;
-  if (Array.isArray(a)) {
-    const y = b as unknown[];
-    return a.length === y.length && a.every((v, i) => sameJSON(v, y[i]));
-  }
-  const x = a as Record<string, unknown>, y = b as Record<string, unknown>;
-  const kx = Object.keys(x).filter((k) => x[k] !== undefined), ky = Object.keys(y).filter((k) => y[k] !== undefined);
-  return kx.length === ky.length && kx.every((k) => k in y && sameJSON(x[k], y[k]));
-}
 
 export type SplitResult =
   | { ok: true; core: DatabaseCore; properties: PropertyRecord[] }

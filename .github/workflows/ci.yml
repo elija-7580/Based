@@ -176,6 +176,11 @@ jobs:
         run: |
           set -o pipefail
           CI=1 pnpm --filter @based/web exec playwright test --project=chromium --grep @smoke 2>&1 | tee smoke.log
+      # Was fest ins Startskript gerät, lädt vor dem ersten Bild. Die Grenzen stehen im Skript; vor dem Beta-Build, der
+      # denselben Ordner überschreibt.
+      - name: Größe des Startskripts
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: node apps/web/scripts/bundle-budget.mjs
       # BSD-612: Durchgang im echten Beta-Build (erster Start, Einstellungen, Problem melden, Rückfragen von KI-Apps).
       # Ohne BASED_CHANNEL=beta überspringen sich diese Specs – hier eigener Build auf eigenem Port.
       - name: Beta-Build-Durchgang (BASED_CHANNEL=beta, Chromium)

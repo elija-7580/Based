@@ -3,8 +3,9 @@ import { describe, expect, it } from "vitest";
 import { compareStamps, createPage, dbops, MemoryPersistence, WorkspaceStore, type Database, type PropertySchema, type Stamp } from "../src/index.js";
 import {
   checkSchemas, diffProperties, dryRunMigration, formatMigrationReport, isSplit, joinDatabase, mergePropertyRecords, propertyRecordID,
-  restoreLegacy, sameJSON, splitDatabase, viewPropertyReferences, type PropertyRecord,
+  restoreLegacy, splitDatabase, viewPropertyReferences, type PropertyRecord,
 } from "../src/model/property-records.js";
+import { sameJSON } from "../src/same-json.js";
 
 const stamp = (millis: number, node = "a"): Stamp => ({ millis, counter: 0, node });
 const prop = (id: string, name = id, extra: Partial<PropertySchema> = {}): PropertySchema => ({ id, name, type: "text", ...extra });
