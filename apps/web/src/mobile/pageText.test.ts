@@ -97,6 +97,17 @@ describe("Seite als Text der iPhone-App", () => {
     expect(field.caret).toBe("Milch\nBrot\nEnde".length);
   });
 
+  // PageScreen.swift, `catchUp`: Was iOS während des Einsetzens notiert, schickt das Feld danach nach, eine Taste nach der anderen.
+  it("macht aus nachgeschickten Tasten dieselben Listen und Überschriften wie aus sofort gemeldeten", () => {
+    const { store, pageID, field } = open([""]);
+    field.caret = 0;
+    field.type("- Ligh");
+    for (const c of "t\nHeating\n\n## Costs\nRent") field.put(c);
+    field.settle();
+    expect(kinds(store, pageID)).toEqual(["bulletedList:Light", "bulletedList:Heating", "heading2:Costs", "text:Rent"]);
+    expect(field.text).toBe("Light\nHeating\nCosts\nRent\n");
+  });
+
   it("schreibt an der richtigen Stelle weiter, wenn ein anderes Gerät davor etwas einfügt", () => {
     const { store, pageID, field } = open(["Anfang", "Mitte"]);
     field.at("Mitte");

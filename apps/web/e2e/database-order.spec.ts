@@ -143,6 +143,30 @@ test("„+ New“ und sofort lostippen: kein Buchstabe geht verloren", async ({ 
   await expect(page.locator(".dbui-vrow[data-row-id]").last()).toContainText("Fresh");
 });
 
+test("Enter in dem Bild, in dem das Namensfeld bestellt, aber noch nicht gezeichnet ist: der Name steht in der Zeile", async ({ page }) => {
+  await open(page);
+  const row = page.locator(".dbui-vrow[data-row-id]").last();
+  for (const wait of [0, 1, 2, 3]) {
+    const name = `Name nach ${wait} Bildern`;
+    // Name und Enter in einem Zug, so viele Bilder nach dem Klick. Die Pause davor reiht uns hinter die Tabelle ein:
+    // Im ersten Bild hat sie das Feld dann gerade bestellt und noch nicht gezeichnet.
+    await page.locator(".dbui-new-row").evaluate(async (el: HTMLElement, { wait, name }) => {
+      el.focus(); el.click();
+      if (wait) await new Promise((done) => setTimeout(done, 0));
+      for (let i = 0; i < wait; i++) await new Promise((done) => requestAnimationFrame(done));
+      for (const key of [...name, "Enter"]) {
+        const at = document.activeElement!;
+        if (at instanceof HTMLInputElement && key !== "Enter") document.execCommand("insertText", false, key);
+        else at.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+      }
+    }, { wait, name });
+    await expect(row).toContainText(name);
+    await expect(page.locator(".dbui-cell-editor")).toHaveCount(0);
+    // Kam das Enter schon im Feld an, wartet darunter gleich die nächste Zeile auf ihren Namen.
+    if (!(await page.locator(".dbui-new-row").count())) await page.keyboard.press("Escape");
+  }
+});
+
 test.describe("Handy", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   test("Reiter und Werkzeuge der Datenbank sind mindestens 44 px hoch", async ({ page }) => {
