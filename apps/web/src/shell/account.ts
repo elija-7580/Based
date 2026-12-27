@@ -21,7 +21,28 @@ export async function call(url: string, path: string, init: { method?: string; t
     signal: AbortSignal.timeout(15000),
     headers: { ...(init.token ? { Authorization: "Bearer " + init.token } : {}), ...(init.body === undefined ? {} : { "Content-Type": "application/json" }) },
     ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
-  }).catch(() => { throw new Error("Could not reach the server. Check the address and your network."); });
+  }).catch(() => { throw new NoAnswer("Could not reach the server. Check the address and your network."); });
+}
+
+/** Es kam keine Antwort. Der Server kann den Schritt trotzdem ausgeführt haben. */
+export class NoAnswer extends Error {}
+const unanswered = new Set<string>();
+/**
+ * Ein Schritt, der nur einmal geht. Blieb die Antwort aus, jetzt oder beim Versuch davor, sieht `look` nach, ob er schon
+ * ausgeführt ist, bevor hier „gescheitert“ steht. `look` gibt `undefined`, wenn nichts dafür spricht.
+ */
+export async function once<T>(key: string, step: () => Promise<T>, look: (e: unknown) => Promise<T | undefined>): Promise<T> {
+  try {
+    const done = await step();
+    unanswered.delete(key);
+    return done;
+  } catch (e) {
+    if (e instanceof NoAnswer) unanswered.add(key);
+    const done = unanswered.has(key) ? await look(e) : undefined;
+    if (done === undefined) throw e;
+    unanswered.delete(key);
+    return done;
+  }
 }
 
 /** Das Passwort stimmt, der Code aus der Authenticator-App fehlt oder ist falsch (components/SecondFactor.tsx fragt danach). */
@@ -77,9 +98,15 @@ export async function signIn(url: string, login: string, password: string, reque
 }
 
 export async function recoverAccount(url: string, login: string, code: string, password: string, request?: typeof fetch, secondFactor?: string): Promise<SyncConfig> {
-  const r = await call(url, "/account/v1/recover", { body: { login, code, password, name: thisDeviceName(), secondFactor }, ...(request ? { request } : {}) });
-  if (!r.ok) throw await failure(r, "Could not reset the password.");
-  return sessionFrom(url, await r.json().catch(() => undefined));
+  return once(["recover", base(url), login, code].join("\n"), async () => {
+    const r = await call(url, "/account/v1/recover", { body: { login, code, password, name: thisDeviceName(), secondFactor }, ...(request ? { request } : {}) });
+    if (!r.ok) throw await failure(r, "Could not reset the password.");
+    return sessionFrom(url, await r.json().catch(() => undefined));
+  }, () => signIn(url, login, password, request, secondFactor).catch((e: unknown) => {
+    // Nach dem zweiten Schritt fragt der Server nur, wenn das neue Passwort schon gilt.
+    if (e instanceof SecondFactorNeeded) throw e;
+    return undefined;
+  }));
 }
 
 export async function accountInfo(server: SyncConfig): Promise<AccountInfo | undefined> {
@@ -108,8 +135,15 @@ export async function received(server: SyncConfig, codes: NewCodes): Promise<New
   return codes;
 }
 
+/** Das Konto gibt es, aber seine Wiederherstellungs-Codes kamen nie an. */
+export class CodesLost extends Error {}
 export const createAccount = (server: SyncConfig, login: string, password: string) =>
-  owner<{ login: string; recoveryCodes: string[] }>(server, "/account/v1/setup", { login, password }, "Could not create the account.");
+  once(["create", base(server.url), login].join("\n"),
+    () => owner<{ login: string; recoveryCodes: string[] }>(server, "/account/v1/setup", { login, password }, "Could not create the account."),
+    async () => {
+      if (await accountConfigured(server.url)) throw new CodesLost("Your account was created, but its recovery codes didn’t arrive. Sign in, then choose Manage, New recovery codes.");
+      return undefined;
+    });
 export const changePassword = (server: SyncConfig, current: string, password: string, signOutOthers: boolean, secondFactor?: string) =>
   owner<{ signedOut: number }>(server, "/account/v1/password", { current, password, signOutOthers, secondFactor }, "Could not change the password.");
 export const newRecoveryCodes = (server: SyncConfig, current: string, secondFactor?: string) =>
