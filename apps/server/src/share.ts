@@ -373,6 +373,11 @@ export class ShareService {
     return l.revokedAt === undefined && (l.expiresAt === undefined || l.expiresAt > this.now) && (l.usesLeft === undefined || l.usesLeft > 0);
   }
 
+  /** Eine Einladung, die nur deshalb nicht mehr gilt, weil sie schon angenommen ist. */
+  isUsedUp(l: SharingLink): boolean {
+    return l.usesLeft !== undefined && l.usesLeft <= 0 && this.isActive({ ...l, usesLeft: 1 });
+  }
+
   // MARK: Principals
 
   /** Ein Geräte-Token (`bdu_…`) oder ein Access-Link-Geheimnis (`bdl_…`). Den Owner-Token prüft der Router. */
@@ -699,7 +704,7 @@ export class ShareService {
     if (clean === "" || clean.length > 80) throw new ShareError(400, "Enter your name.");
     const l = this.link(secret);
     if (!l || l.kind !== "invite") throw new ShareError(404, "Not found.");
-    if (!this.isActive(l)) throw new ShareError(403, "This invite has expired or was revoked.");
+    if (!this.isActive(l)) throw new ShareError(403, this.isUsedUp(l) ? "This invitation was already used. If that was you, ask for a new one." : "This invite has expired or was revoked.");
     const token = secureToken("bdu_", 32);
     const user: ShareUser = { id: secureToken("", 9), name: clean, createdAt: this.now, tokenHashes: [sha256(token)], lastSeen: this.now };
     this.state.users.push(user);
