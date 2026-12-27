@@ -9,7 +9,7 @@ import { fullShell } from "./full-shell.js";
 // Same PCM fixture as editor-polish, with an audible tone. Playwright's Linux WebKit
 // omits MediaRecorder. Exercise its unavailable path, then supply the device end only.
 function tone() {
-  const n = 16000, b = Buffer.alloc(44 + n);
+  const n = 40000, b = Buffer.alloc(44 + n); // 5 s
   b.write("RIFF", 0); b.writeUInt32LE(36 + n, 4); b.write("WAVEfmt ", 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22);
   b.writeUInt32LE(8000, 24); b.writeUInt32LE(8000, 28); b.writeUInt16LE(1, 32); b.writeUInt16LE(8, 34); b.write("data", 36); b.writeUInt32LE(n, 40);
   for (let i = 0; i < n; i++) b[44 + i] = 128 + Math.round(18 * Math.sin(i * Math.PI * 440 / 4000));
@@ -127,7 +127,9 @@ for (const [width, height] of [[390, 844], [430, 932], [900, 600], [1280, 820], 
           await pause.tap();
           await block.getByRole("button", { name: "Resume" }).tap();
         }
-        await page.waitForTimeout(1600);
+        // Am Ende der Aufnahme geht die Uhr weg. Sie muss also deutlich länger als „0:01“ laufen: Playwright sieht nur
+        // etwa jede Sekunde nach, und danach wird noch angehalten.
+        await page.waitForTimeout(4000);
         if (phone) await block.getByRole("button", { name: /^Stop/ }).tap();
         else await page.keyboard.press(shortcut);
         if (lostReply) {
