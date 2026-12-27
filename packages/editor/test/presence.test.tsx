@@ -4,7 +4,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
-import { peerName, peerTones, usePeers, type PagePeer, type PresenceMe } from "../src/blocks/realtime.js";
+import { peerCarets, peerName, peerTones, usePeers, type PagePeer, type PresenceMe } from "../src/blocks/realtime.js";
 import type { PresenceChannel } from "../src/yjs/collab.js";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -45,6 +45,19 @@ it("meldet je Gerät einmal, wer da ist, und wohin man springen kann", async () 
   await act(async () => root.unmount());
   expect(peers).toEqual([]);
   expect(listeners.size).toBe(0);
+});
+
+it("nennt der iPhone-Hülle nur Schreibmarken, die eine sind", () => {
+  const states = new Map<number, Record<string, unknown>>([
+    [1, { node: "ich", cursor: { block: "b", from: 1, to: 1 } }],
+    [2, { node: "g", person: "Grace", cursor: { block: "b", from: 4, to: 2 } }],
+    [3, { node: "h", person: "Heinz", cursor: null }],
+    [4, { node: "i", cursor: { block: "b", from: -1, to: 2 } }],
+    [5, { node: "j", cursor: { block: 7, from: 0, to: 0 } }],
+    [6, { cursor: { block: "b", from: 0, to: 0 } }],
+  ]);
+  const found = peerCarets({ clientID: 1, getStates: () => states } as unknown as PresenceChannel, { device: "iPhone" });
+  expect(found).toEqual([{ id: "2", name: "Grace", tone: peerTones(states).get("g"), block: "b", from: 4, to: 4 }]);
 });
 
 it("gibt fünf Geräten fünf verschiedene Farben, auf jedem Bildschirm dieselben", () => {
