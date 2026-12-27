@@ -212,12 +212,13 @@ export class NotionCrawler {
    * „nicht gefunden / nicht geteilt“ ist (Netz weg, 5xx, Ratenlimit erschöpft) – ein lückenhafter Stand wäre sonst
    * nicht von einem vollständigen zu unterscheiden. Ausnahme: eine Datei, die Notion nicht (mehr) herausgibt (4xx).
    * Sie käme bei jedem Versuch wieder und hielte den ganzen Import auf; sie steht als Warnung im Bericht. Dasselbe gilt,
-   * wenn Notion den Inhalt einer Seite, eine Ansicht oder einen Property-Wert mit 400 ablehnt.
+   * wenn Notion den Inhalt einer Seite, eine Ansicht oder einen Property-Wert mit 400 ablehnt, und für das Ziel selbst und
+   * eine Datenbank: Die ID einer Datenbank ist keine Seite, eine verknüpfte Datenbank keine eigene; beides meldet Notion mit 400.
    */
   private fatal(e: unknown, job?: Job): boolean {
     if (e instanceof NotionAPIError && (e.kind === "unauthorized" || e.kind === "cancelled")) return true;
     if (job?.k === "download" && e instanceof NotionAPIError && e.status >= 400 && e.status < 500) return false;
-    if ((job?.k === "children" || job?.k === "views" || job?.k === "propertyItem") && e instanceof NotionAPIError && e.status === 400) return false;
+    if ((job?.k === "children" || job?.k === "views" || job?.k === "propertyItem" || job?.k === "resolve" || job?.k === "database") && e instanceof NotionAPIError && e.status === 400) return false;
     return this.options.strict === true && !(e instanceof NotionAPIError && (e.kind === "notFound" || e.kind === "restricted"));
   }
 
@@ -391,7 +392,7 @@ export class NotionCrawler {
   /** Ein Link kann auf eine Seite, eine Datenbank oder eine Datenquelle zeigen. */
   private async resolve(id: string, o: Outcome): Promise<void> {
     let last: unknown;
-    const rethrow = (e: unknown) => { if (this.fatal(e)) throw e; last = e; };
+    const rethrow = (e: unknown) => { if (this.fatal(e, { k: "resolve", id })) throw e; last = e; };
     try {
       const p = await object(this.client, `pages/${id}`);
       o.pages.push(p); this.filesOfPage(p, o); this.cutValues(p, o);

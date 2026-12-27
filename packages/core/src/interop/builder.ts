@@ -573,6 +573,8 @@ export function commitImport(store: WorkspaceStore, builder: ImportBuilder, pare
     for (const src of builder.blocks) {
       const b = structuredClone(src);
       const existing = store.blocks.get(b.id);
+      // Diesmal nicht lesbar (nicht mehr geteilt): Der Platzhalter ersetzt keine vorhandene Datenbank.
+      if (existing?.props?.databaseID !== undefined && b.props?.databaseID === undefined) continue;
       if (existing) reimported += 1;
       // BSD-32: seit dem letzten Import in Based geändert → die lokale Fassung gewinnt.
       if (existing && existing.trashedAt === undefined && blockChanged(existing)) { keptLocal += 1; databases.keepContainer(b.id); continue; }

@@ -5,7 +5,7 @@
 // als vollständig, und ein Filter zeigt nie still weniger als in Notion. Alle Daten sind erfunden.
 import { describe, expect, it } from "vitest";
 import {
-  HybridNotionImport, ImportBuilder, MemoryHybridState, MemoryPersistence, NotionClient, NotionWorkspaceImport, QueryEngine, WorkspaceStore, addView, commitImport,
+  addRow, HybridNotionImport, ImportBuilder, MemoryHybridState, MemoryPersistence, NotionClient, NotionWorkspaceImport, QueryEngine, WorkspaceStore, addView, commitImport,
   chartPoints, commitHybridStructure, convertNotionFormula, emptySnapshot, hybridStructureToWire, mapNotionSnapshot, openNotionExport, planHybridStructure, storeHybridTarget, titleOf, updateView,
 } from "../src/index.js";
 import type { Block, DatabaseView, HybridMode, JSONValue, NotionSnapshot, NotionTransport } from "../src/index.js";
@@ -682,5 +682,50 @@ describe("Notion-Zuordnung: Ansichten sagen, was in Based anders ist", () => {
     const { store, run } = setup(w);
     await run("full", (p) => (p === "users" ? { object: "list", results: [{ object: "user", id: KIM, name: "Kim" }], has_more: false, next_cursor: null } : undefined));
     expect(viewsOf(store, LINKED)[0]!.filter!.items).toMatchObject([{ condition: { _0: { op: "contains", value: { text: { _0: "Kim" } } } } }]);
+  });
+});
+
+describe("Erneuter Import, bei dem etwas nicht ankommt", () => {
+  const ownRow = (store: WorkspaceStore) => addRow(store, IDS.TASKS_DS, { title: "Own row" });
+  const rowTitles = (store: WorkspaceStore) => store.children("d:" + IDS.TASKS_DS).map((id) => titleOf(store, id));
+  const good = async () => { const w = smallWorld(), { store } = await apiImport(w, undefined, [IDS.HOME]); ownRow(store); return { w, store }; };
+
+  it("bricht die Leitung an beliebiger Stelle ab, endet der Import mit einem Fehler und schreibt nichts", async () => {
+    /** Nach `left` gelesenen Antworten ist die Leitung tot. Aufräumen bei Notion (DELETE) zählt nicht mit. */
+    const cut = (w: World, left = Infinity) => { let reads = 0; return { reads: () => reads, transport: { send: async (method: string, ...rest: [string, Record<string, string>, string?]) => { if (method !== "DELETE" && ++reads > left) throw new TypeError("network down"); return w.transport().send(method, ...rest); } } as NotionTransport }; };
+    const again = (store: WorkspaceStore, transport: NotionTransport) => new NotionWorkspaceImport("secret_x", transport, { client: nap }).run([IDS.HOME], store, undefined);
+    const probe = await good(), whole = cut(probe.w);
+    await again(probe.store, whole.transport);
+    expect(rowTitles(probe.store)).toContain("Own row");
+    for (let after = 0; after < whole.reads(); after += 1) {
+      const { w, store } = await good();
+      const was = JSON.stringify([...store.blocks.values()]);
+      await expect(again(store, cut(w, after).transport), `nach ${after}`).rejects.toThrow("network down");
+      expect(JSON.stringify([...store.blocks.values()])).toBe(was);
+    }
+    // Eine Anmeldeseite im WLAN antwortet mit 200 und HTML, ein gestörter Server mit 502.
+    const { w, store } = await good();
+    await expect(apiImport(w, (p) => (p.startsWith("databases/") ? "<html>Sign in</html>" : undefined), [IDS.HOME], store)).rejects.toThrow(/unreadable/);
+    w.broken.add("databases/");
+    await expect(apiImport(w, undefined, [IDS.HOME], store)).rejects.toThrow(/502/);
+    expect(store.blocks.get(IDS.TASKS)!.props?.databaseID).toBe(IDS.TASKS_DS);
+  });
+
+  it("ist eine Datenbank nicht mehr geteilt, bleibt sie mit ihren Zeilen stehen", async () => {
+    const { w, store } = await good();
+    w.databases.get(IDS.TASKS)!.shared = false;
+    const { report } = await apiImport(w, undefined, [IDS.HOME], store);
+    expect(report.warnings.join("\n")).toMatch(/couldn't be read/);
+    expect(store.blocks.get(IDS.TASKS)!.props?.databaseID).toBe(IDS.TASKS_DS);
+    expect(rowTitles(store)).toEqual(expect.arrayContaining(["Write docs", "Plan", "Own row"]));
+  });
+
+  it("die ID einer Datenbank als Ziel: Notion lehnt sie als Seite mit 400 ab, gelesen wird sie trotzdem", async () => {
+    const w = smallWorld(), inner = w.transport();
+    const refuse: NotionTransport = { send: async (method, url, headers, body) => (url.includes(`/pages/${IDS.TASKS}`)
+      ? { status: 400, headers: {}, body: enc.encode(JSON.stringify({ code: "validation_error", message: "is a database, not a page" })) } : inner.send(method, url, headers, body)) };
+    const store = newStore();
+    await new NotionWorkspaceImport("secret_x", refuse, { client: nap }).run([IDS.TASKS], store, undefined);
+    expect(rowTitles(store)).toHaveLength(2);
   });
 });
