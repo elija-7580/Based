@@ -339,7 +339,8 @@ for (const theme of ["light", "dark"] as const) {
     await withAccount(page);
     const account = ((await (await page.request.get(stack.server + "/mail/v1/accounts", { headers: auth() })).json()) as { accounts: { id: string }[] }).accounts[0]!.id;
     const issue = page.getByTestId("mail-delivery-issue");
-    if (theme === "light") {
+    // Dunkel nutzt, was hell angelegt hat. Verteilt die CI die Designs auf die Browser, läuft hell in WebKit nicht mit.
+    if (theme === "light" || process.env["BASED_THEME_SPLIT"]) {
       const queued = await api(page, "/mail/v1/delivery", { id: crypto.randomUUID(), timing: { delay: 10, zone: "Europe/Vienna" }, input: { accountId: account, to: [{ address: "full@northwind.test" }], subject: "Quarterly numbers for the board meeting on Thursday", text: "Attached." } });
       expect(queued.ok(), await queued.text()).toBe(true);
       // Der Ausfall im Test davor hat den nachgestellten Mailserver neu gestartet: Sent ist dort wieder leer.
