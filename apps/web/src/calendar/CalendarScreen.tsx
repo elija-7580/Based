@@ -244,10 +244,9 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
   useEffect(()=>{
     if(!dueOn || view==="year") {setDue([]);return;}
     let active=true;
-    // Zwei Fenster, damit altes Überfälliges die Tage im Blick nicht verdrängt. „Alle erledigen“ meint wirklich alle,
-    // deshalb kommt das Überfällige nicht in Stücken zu 50.
+    // Ohne Grenze: Der Schnitt nähme die späteren Tage weg, und „Alle erledigen“ meint wirklich alle.
     const parts=[client.dueItems(from,to-1)];
-    if(today>=from && today<to) parts.push(client.dueItems(nextDay(today,-366),today-1,500));
+    if(today>=from && today<to) parts.push(client.dueItems(nextDay(today,-366),today-1));
     void Promise.all(parts).then(rows=>{if(active)setDue(rows.flat());},()=>{if(active)setDue([]);});
     return ()=>{active=false;};
   },[client,dueOn,from,to,today,view,reload,now,titles]);

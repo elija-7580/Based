@@ -47,8 +47,8 @@ export function datedSources(store: WorkspaceStore): DatedSource[] {
   return sources(store).map(({ db, date, title }) => ({ databaseID: db.id, title, property: date.name }));
 }
 
-/** Seiten der gewählten Datenbanken, deren Datum das Fenster [fromMs, toMs) berührt, nach Beginn (höchstens `limit`). */
-export function datedPages(store: WorkspaceStore, fromMs: number, toMs_: number, databaseIDs: readonly string[], limit = 300): DatedPage[] {
+/** Seiten der gewählten Datenbanken, deren Datum das Fenster [fromMs, toMs) berührt, nach Beginn. */
+export function datedPages(store: WorkspaceStore, fromMs: number, toMs_: number, databaseIDs: readonly string[]): DatedPage[] {
   const out: DatedPage[] = [];
   const wanted = new Set(databaseIDs);
   for (const { db, date, title } of sources(store)) {
@@ -66,6 +66,5 @@ export function datedPages(store: WorkspaceStore, fromMs: number, toMs_: number,
       out.push({ rowID: row.id, title: titleOf(store, row.id) || "Untitled", databaseID: db.id, databaseTitle: title, startMs, endMs, allDay: !v.includeTime });
     }
   }
-  out.sort((a, b) => a.startMs - b.startMs || (a.rowID < b.rowID ? -1 : 1));
-  return out.slice(0, limit);
+  return out.sort((a, b) => a.startMs - b.startMs || (a.rowID < b.rowID ? -1 : 1));
 }

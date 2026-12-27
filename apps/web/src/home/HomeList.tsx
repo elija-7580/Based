@@ -98,7 +98,7 @@ export function HomeList({ list, nowMs, since, selected, picked, onPick, desktop
         <div key={g.id} role="group" aria-labelledby={`home-group-${g.id}`} className="home-group" data-testid="home-group" data-group={g.id}>
           <div id={`home-group-${g.id}`} role="presentation" className="home-group-label t-meta">
             <span>{g.label}</span>
-            <span className="home-group-count">{g.items.filter((it) => it.kind !== "more").length}</span>
+            <span className="home-group-count">{g.items.filter((it) => it.kind !== "more").length}{g.cut ? "+" : ""}</span>
           </div>
           {g.items.map((it) => {
             const mail = it.key === MAIL_REVIEW;

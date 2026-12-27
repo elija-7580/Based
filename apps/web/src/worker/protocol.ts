@@ -378,7 +378,7 @@ export type Request =
   /** BSD-90: Stellen, an denen der Titel der Seite als reiner Text vorkommt (Antwort: UnlinkedMentionInfo[]). */
   | { type: "unlinkedMentions"; pageID: string }
   /** BSD-278: fällige, offene Datenbank-Zeilen im Fenster (Antwort: DueItem[] aus @based/brain/home). */
-  | { type: "dueItems"; fromMs: number; toMs: number; limit?: number }
+  | { type: "dueItems"; fromMs: number; toMs: number; limit?: number; cuts?: readonly number[] }
   | { type: "datedSources" }
   | { type: "datedPages"; fromMs: number; toMs: number; databaseIDs: string[] }
   | { type: "openTasks" }

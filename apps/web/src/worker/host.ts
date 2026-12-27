@@ -403,7 +403,7 @@ export class StoreHost {
         case "includeDatabase": reply(this.includeDatabase(msg.pageID, msg.databaseID)); break;
         case "listDatabases": reply(this.listDatabases(msg.query, msg.limit)); break;
         case "relationCandidates": reply(this.relationCandidates(msg.pageID, msg.databaseID, msg.query, msg.limit, msg.exclude)); break;
-        case "dueItems": reply(this.f.dueItems(this.store, msg.fromMs, msg.toMs, msg.limit)); break;
+        case "dueItems": reply(this.f.dueItems(this.store, msg.fromMs, msg.toMs, msg.limit, msg.cuts)); break;
         case "datedSources": reply(this.f.datedSources(this.store)); break;
         case "datedPages": reply(this.f.datedPages(this.store, msg.fromMs, msg.toMs, msg.databaseIDs)); break;
         case "openTasks": reply(this.f.openTasks(this.store)); break;

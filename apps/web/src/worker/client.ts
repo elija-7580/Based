@@ -529,8 +529,8 @@ export class StoreClient {
   }
 
   /** BSD-278: fällige Aufgaben aus den Datenbanken für den rechten Bogen der Startseite. */
-  dueItems(fromMs: number, toMs: number, limit?: number): Promise<DueItem[]> {
-    return this.request({ type: "dueItems", fromMs, toMs, ...(limit ? { limit } : {}) });
+  dueItems(fromMs: number, toMs: number, limit?: number, cuts?: readonly number[]): Promise<DueItem[]> {
+    return this.request({ type: "dueItems", fromMs, toMs, ...(limit ? { limit } : {}), ...(cuts ? { cuts } : {}) });
   }
 
   /** Kalender: Datenbanken mit Datum, deren Seiten dort stehen können, und ihre Seiten im Fenster. */
