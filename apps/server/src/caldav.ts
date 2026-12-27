@@ -119,7 +119,8 @@ export class CalDavAccounts {
     const server = input.server.trim().replace(/\/?$/, "/");
     if (!/^https:\/\//i.test(server) && !(this.o.allowHttp && /^http:\/\//i.test(server))) throw new CalDavError("The calendar server address must start with https://.", 400);
     const calendars = await new CalDavClient({ server, user: input.user, password: input.password }, this.fetch).calendars();
-    const id = randomUUID();
+    // Neues Passwort für dieselbe Anmeldung: die Kennung bleibt, daran hängt der Abgleich der Kontakte.
+    const id = this.rows.find((r) => r.server === server && r.user === input.user)?.id ?? randomUUID();
     const row: Row = { id, name: input.name?.trim() || new URL(server).hostname.replace(/^caldav\./, ""), server, user: input.user, sealed: Buffer.from(this.vault.seal(id, input.password)).toString("base64") };
     this.rows = [...this.rows.filter((r) => !(r.server === server && r.user === input.user)), row];
     this.save();

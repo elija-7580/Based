@@ -2,10 +2,13 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { MAIN_AGENT_ID, type AgentSnapshot, type Assignee, type DelegateResult } from "@based/brain";
 import { BasedButton, BasedInlineForm, BasedField, BasedLinkRow, BasedPicker, BasedSwitcher, BasedTextArea } from "@based/ui/astryx";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { aiConfig } from "../chat/aiConfig.js";
+import { ModelPicker } from "../chat/ModelPicker.js";
 import { AiSettingsSection } from "../chat/AiSettingsSection.js";
 import { ModelState } from "../components/ModelState.js";
 import { Icon } from "../icons.js";
+import { composerDraft } from "../shell/composerDraft.js";
 import type { Route } from "../shell/router.js";
 import type { StoreClient } from "../worker/client.js";
 import { assignmentOptions, recipientKey } from "./assignment.js";
@@ -28,16 +31,25 @@ type Props = {
   /** Aus einem Projekt heraus: steht als Projekt schon da. */
   projectID?: string;
 };
+interface Kept { key: string; draft: string; note: string; texts: [string, { draft: string; note: string }[]][] }
+const EMPTY: Kept = { key: "auto", draft: "", note: "", texts: [] };
+function readKept(raw: string): Kept {
+  try { return raw ? { ...EMPTY, ...JSON.parse(raw) as Partial<Kept> } : EMPTY; } catch { return EMPTY; }
+}
+
 export function TaskAssignment({ client, snap, requested, onAssigned, onCancel, ready, readOnly, onNavigate, projectID }: Props) {
   const root = useRef<HTMLElement>(null);
   const pending = useRef(false);
   const [busy, setBusy] = useState(false);
   const [settings, setSettings] = useState(false);
   const [mode, setMode] = useState("new");
-  const [draft, setDraft] = useState("");
-  const [note, setNote] = useState("");
-  const [recipient, setRecipient] = useState("auto");
+  const store = useMemo(() => composerDraft("assign" + (projectID ? ":" + projectID : "")), [projectID]);
+  const [start] = useState(() => readKept(store.read()));
+  const [draft, setDraft] = useState(start.draft);
+  const [note, setNote] = useState(start.note);
+  const [recipient, setRecipient] = useState(start.key);
   const [deviceID, setDeviceID] = useState("");
+  const [selection, setSelection] = useState<{ model: string; account?: string }>();
   const [project, setProject] = useState(projectID ?? "");
   const [error, setError] = useState<string>();
   const [query, setQuery] = useState("");
@@ -58,9 +70,15 @@ export function TaskAssignment({ client, snap, requested, onAssigned, onCancel, 
   // Angefangenes gehört dem, für den es geschrieben war: Wer abbricht und einem anderen etwas gibt, beginnt leer; beim
   // selben Empfänger steht der Text wieder da (Astra, 26.12.2026, Befund 11).
   // Je Empfänger ein Stapel: ein von Hand mitgenommener Text verdrängt den nicht, der dort schon angefangen war.
-  const kept = useRef({ key: "auto", texts: new Map<string, { draft: string; note: string }[]>() });
+  const kept = useRef({ key: start.key, texts: new Map(start.texts) });
   const written = useRef({ draft, note });
   written.current = { draft, note };
+  // Wer kurz nachsieht und zurückkommt, findet alles wieder, auch die Texte für andere Empfänger.
+  const keep = (now: { draft: string; note: string }) => {
+    const { key, texts } = kept.current, waiting = [...texts].filter(([, list]) => list.length);
+    store.write(now.draft || now.note || waiting.length ? JSON.stringify({ key, ...now, texts: waiting } satisfies Kept) : "");
+  };
+  useEffect(() => { keep({ draft, note }); }, [store, draft, note, recipient]);
   const isBlank = (t: { draft: string; note: string }) => !t.draft.trim() && !t.note.trim();
   /** Den zuletzt angefangenen Text für den jetzigen Empfänger ins Feld holen. */
   const takeKept = () => {
@@ -68,7 +86,8 @@ export function TaskAssignment({ client, snap, requested, onAssigned, onCancel, 
     setDraft(mine?.draft ?? "");
     setNote(mine?.note ?? "");
   };
-  useEffect(() => {
+  // Vor dem Zeichnen: Sonst steht das Feld schon ein Bild lang da, und was man darin tippt, räumte der Wechsel wieder weg.
+  useLayoutEffect(() => {
     if (!requested) return;
     const key = requested.to === "auto" ? "auto" : recipientKey(requested.to), k = kept.current;
     if (key !== k.key || isBlank(written.current)) {
@@ -76,8 +95,12 @@ export function TaskAssignment({ client, snap, requested, onAssigned, onCancel, 
       k.key = key;
       takeKept();
     }
+    setSelection(undefined);
     setRecipient(requested.to === "auto" ? "auto" : recipientKey(requested.to));
     setError(undefined);
+    // Sofort zum Formular, sonst ginge ein Escape bis zum nächsten Bild ins Leere. Noch nicht ins Feld: Dort landete die Taste,
+    // die das Formular geöffnet hat.
+    root.current?.focus({ preventScroll: true });
     // Das Bild kann spät kommen (Safari unter Last): Wer inzwischen selbst weitergegangen ist, behält seinen Fokus.
     // Sonst landet ein Enter auf „Set up a model“ im Textfeld und vergibt die Aufgabe.
     const before = document.activeElement;
@@ -101,6 +124,7 @@ export function TaskAssignment({ client, snap, requested, onAssigned, onCancel, 
   // Von Hand umgestellt: das Geschriebene geht mit und gehört ab jetzt dem neuen Empfänger, nicht mehr dem vorigen.
   const pickRecipient = (next: string) => {
     kept.current.key = next;
+    setSelection(undefined);
     setRecipient(next);
     setError(undefined);
   };
@@ -124,7 +148,7 @@ export function TaskAssignment({ client, snap, requested, onAssigned, onCancel, 
     try {
       // delegate writes the Tasks row, assignee and run atomically. The runtime picks up the run.
       const result = await client.agents<DelegateResult>({ op: "delegate", to, text: existing ? note : draft,
-        ...(deviceID ? { deviceID } : {}), ...(existing && picked ? { rowID: picked } : {}), ...(project ? { projectID: project } : {}) });
+        ...(selection && { selection }), ...(deviceID ? { deviceID } : {}), ...(existing && picked ? { rowID: picked } : {}), ...(project ? { projectID: project } : {}) });
       if (result.status === "rejected") return setError(result.message);
       setSaved({ rowID: result.rowID, runID: result.run.id, title: result.run.data.title || result.run.name, duplicate: result.status === "duplicate" });
       if (result.status === "duplicate") {
@@ -135,6 +159,8 @@ export function TaskAssignment({ client, snap, requested, onAssigned, onCancel, 
       // Steht inzwischen ein anderer Empfänger da, gehört das Feld ihm; das Abgeschickte liegt dann obenauf beim vorigen.
       if (moved) kept.current.texts.get(from)?.pop();
       else pickRecipient("auto");
+      // Auch wenn das Formular inzwischen weg ist: Abgeschicktes darf nicht noch einmal dastehen.
+      keep(moved ? written.current : existing ? { draft: written.current.draft, note: "" } : { draft: "", note: written.current.note });
       onAssigned(result.run.id, result.run.data.agentID ?? MAIN_AGENT_ID);
       if (existing) { if (!moved) setNote(""); search(""); setMode("new"); } else if (!moved) setDraft("");
       window.dispatchEvent(new Event("based:relations-changed"));
@@ -158,10 +184,17 @@ export function TaskAssignment({ client, snap, requested, onAssigned, onCancel, 
     }}>
     <div className="team-assignment-options">
       <BasedSwitcher label="Which task" items={[{ id: "new", label: "New task" }, { id: "existing", label: "Existing task" }]} value={mode}
-        disabled={busy} onChange={v => { if (v !== mode) { setMode(v); search(""); } }} testID="team-assign-mode" />
+        disabled={busy} onChange={v => { if (v !== mode) { setMode(v); setSelection(undefined); search(""); } }} testID="team-assign-mode" />
       <BasedPicker label="To" options={options} defaultValue="auto"
         value={recipient} onChange={v => { if (!pending.current) pickRecipient(v); }} testID="team-assign-to" />
-      <DevicePicker snap={snap} value={deviceID} onChange={v => { if (!pending.current) setDeviceID(v); }} />
+      <DevicePicker snap={snap} value={deviceID} onChange={v => { if (!pending.current) { setDeviceID(v); setSelection(undefined); } }} />
+      {!readOnly && (ready || selection) && <ModelPicker config={aiConfig()} label="Task model" short="thinking"
+        testID="assignment-model" disabled={busy} fixed={{
+          value: selection?.model ?? "", account: selection?.account, id: "", label: "Agent default",
+          detail: "", scope: "This task only", onChange: (model, account) => {
+            if (!pending.current) setSelection(model ? { model, ...(account && { account }) } : undefined);
+          },
+        }} />}
       {projects.length || project ? <BasedPicker label="Project" options={[{ id: "", label: "None" }, ...projects.map(p => ({ id: p.id, label: p.name }))]}
         value={project} onChange={v => { if (!pending.current) { setProject(v); setError(undefined); } }} testID="team-assign-project" /> : null}
     </div>

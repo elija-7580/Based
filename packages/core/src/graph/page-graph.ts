@@ -7,6 +7,7 @@ import { titleOf } from "../query/engine.js";
 import type { Block } from "../model/records.js";
 import { PRIVATE_SECTION } from "../store/outline.js";
 import { LINK_HINTS } from "../store/links.js";
+import { runAtOnce, sortSteps, type Work } from "../backup/steps.js";
 import type { WorkspaceStore } from "../store/store.js";
 
 export type GraphNodeKind = "page" | "database" | "row";
@@ -52,10 +53,23 @@ export interface GraphFilter {
   kinds?: readonly GraphEdgeKind[];
 }
 
+const byEnds = (a: GraphEdge, b: GraphEdge) => (a.s < b.s ? -1 : a.s > b.s ? 1 : a.t < b.t ? -1 : a.t > b.t ? 1 : a.k < b.k ? -1 : a.k > b.k ? 1 : 0);
 const byID = (a: { id: string }, b: { id: string }) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
 /** Der ganze Graph eines Stands (ohne Papierkorb). */
 export function buildPageGraph(store: WorkspaceStore): PageGraph {
+  return runAtOnce(pageGraphSteps(store));
+}
+
+/** So viele Seiten bzw. verweisende Blöcke kommen in ein Stück. */
+const GRAPH_BATCH = 64;
+
+/**
+ * Wie `buildPageGraph`, in Stücken. Ändert sich der Store dazwischen, zeigt der Graph für die betroffenen Seiten den
+ * alten oder den neuen Stand; wer ihn aufhebt, merkt sich die Revision vom Anfang. `linking`: die Blöcke, die auf etwas
+ * verweisen, falls sie schon jemand kennt (`LinkIndex.linkingBlocks`), sonst sucht sie ein Durchlauf.
+ */
+export function* pageGraphSteps(store: WorkspaceStore, linking?: readonly string[]): Work<PageGraph> {
   const teamspaces = new Set((store.workspace.teamspaces ?? []).map((t) => t.id));
   // Papierkorb und Abschnitt über die Elternkette, gemerkt.
   const state = new Map<string, { trashed: boolean; section: string }>();
@@ -88,7 +102,9 @@ export function buildPageGraph(store: WorkspaceStore): PageGraph {
 
   const isNode = new Set<string>();
   // BSD-515 (ADR 0017 B2): Knoten sind Seiten und Zeilen – Gerüst, ohne den Workspace in den Speicher zu holen.
+  let n = 0;
   for (const b of store.skeletonBlocks()) {
+    if (++n % (8 * GRAPH_BATCH) === 0) yield;
     if ((b.type === "page" || b.type === "databasePage") && !stateOf(b).trashed) isNode.add(b.id);
   }
 
@@ -122,8 +138,10 @@ export function buildPageGraph(store: WorkspaceStore): PageGraph {
     edges.push({ s, t, k });
   };
 
-  for (const id of isNode) {
-    const b = store.blocks.get(id)!;
+  for (const id of [...isNode]) {
+    if (++n % GRAPH_BATCH === 0) yield;
+    const b = store.blocks.get(id);
+    if (!b) continue; // eben erst entfernt
     const node: GraphNode = {
       id, title: titleOf(store, id), kind: b.type === "databasePage" ? "database" : b.parent.startsWith("d:") ? "row" : "page",
       top: b.parent === "w", section: stateOf(b).section, edited: b.updatedAt,
@@ -147,9 +165,7 @@ export function buildPageGraph(store: WorkspaceStore): PageGraph {
 
   // Erwähnungen und Seitenlinks im Inhalt: von der Seite, die den Block enthält, zur genannten Seite. BSD-515: nur
   // Blöcke, deren JSON überhaupt verweisen kann (LINK_HINTS) – mit Laden nach Bedarf als Suche in der Datei.
-  const linking: Block[] = [];
-  store.scanBlocks(LINK_HINTS, (b) => linking.push(b));
-  for (const b of linking) {
+  const add = (b: Block) => {
     const targets: string[] = [];
     if (Array.isArray(b.text)) {
       for (const r of b.text) {
@@ -164,19 +180,31 @@ export function buildPageGraph(store: WorkspaceStore): PageGraph {
       }
     }
     if ((b.type === "linkToPage" || b.type === "boardObject") && b.props?.linkTarget) targets.push(b.props.linkTarget);
-    if (targets.length === 0) continue;
+    if (targets.length === 0) return;
     const st = stateOf(b);
-    if (st.trashed) continue;
+    if (st.trashed) return;
     // Board: eine Verbindung zwischen zwei Seitenkarten zählt von Seite zu Seite, eine Seitenkarte vom Board zur Seite.
     const source = (b.props as { linkSource?: unknown } | undefined)?.linkSource;
     const from = typeof source === "string" && isNode.has(source) ? source : isNode.has(b.id) ? b.id : owningPage(b.id);
-    if (!from) continue;
+    if (!from) return;
     for (const t of targets) edge(from, t, "mention");
+  };
+  if (linking) {
+    for (const id of linking) {
+      if (++n % GRAPH_BATCH === 0) yield;
+      const b = store.blocks.get(id);
+      if (b) add(b);
+    }
+  } else {
+    const found: Block[] = [];
+    yield* store.scanSteps(LINK_HINTS, (b) => found.push(b));
+    for (const b of found) {
+      if (++n % GRAPH_BATCH === 0) yield;
+      add(b);
+    }
   }
 
-  nodes.sort(byID);
-  edges.sort((a, b) => (a.s < b.s ? -1 : a.s > b.s ? 1 : a.t < b.t ? -1 : a.t > b.t ? 1 : a.k < b.k ? -1 : a.k > b.k ? 1 : 0));
-  return { nodes, edges };
+  return { nodes: yield* sortSteps(nodes, byID), edges: yield* sortSteps(edges, byEnds) };
 }
 
 /** Schneidet den Graph zu. Reihenfolge der Filter: Kantenarten, Abschnitt, Umgebung, „nur verbundene“. */

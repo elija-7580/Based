@@ -23,7 +23,7 @@ import { secretVault } from "../shell/storage.js";
  * BSD-455: Based Beta läuft neben Based Next – Port, Discovery-Datei, Backup- und iCloud-Ordner sowie der Befehl
  * hängen am Kanal (packages/core desktop-channel.ts). App-Daten und Token-Ablage trennt die eigene Bundle-ID.
  */
-export const DESKTOP_CHANNEL: DesktopChannel = CHANNEL === "beta" ? "beta" : DESKTOP_PREVIEW ? "preview" : "next";
+export const DESKTOP_CHANNEL: DesktopChannel = CHANNEL !== "dev" ? CHANNEL : DESKTOP_PREVIEW ? "preview" : "next";
 export const PLACES = desktopPlaces(DESKTOP_CHANNEL);
 export const LOCAL_SERVER_PORT = PLACES.port;
 export const MIN_NODE_MAJOR = 22;
@@ -65,6 +65,8 @@ export interface CliState { installed: boolean; target: string | undefined; mess
 
 export interface CloudFolder { provider: "icloud" | "google" | "kdrive" | "other"; path: string; approval?: string; backgroundAgents?: string[] }
 export interface LocalServerState {
+  /** Selbst gewählter Ort des Befehls `based`. */
+  cliTarget: string | undefined;
   cloudFolders: CloudFolder[];
   status: LocalServerStatus;
   enabled: boolean;
@@ -199,16 +201,17 @@ interface Child {
   stopping: boolean;
 }
 
-function readSettings(): { cloudFolders: CloudFolder[]; enabled: boolean; tailnet: boolean; icloud: boolean; icloudDevice: string | undefined; backupDir: string | undefined } {
+function readSettings(): { cloudFolders: CloudFolder[]; enabled: boolean; tailnet: boolean; icloud: boolean; icloudDevice: string | undefined; backupDir: string | undefined; cliTarget: string | undefined } {
   try {
-    const v = JSON.parse(globalThis.localStorage?.getItem(SETTINGS_KEY) ?? "{}") as { cloudFolders?: unknown; enabled?: unknown; tailnet?: unknown; icloud?: unknown; icloudDevice?: unknown; backupDir?: unknown };
+    const v = JSON.parse(globalThis.localStorage?.getItem(SETTINGS_KEY) ?? "{}") as { cloudFolders?: unknown; enabled?: unknown; tailnet?: unknown; icloud?: unknown; icloudDevice?: unknown; backupDir?: unknown; cliTarget?: unknown };
     const cloudFolders = Array.isArray(v.cloudFolders) ? v.cloudFolders.filter((item) =>
       item && ["icloud", "google", "kdrive", "other"].includes(item.provider) && typeof item.path === "string" && item.path.startsWith("/")
     ).slice(0, 24) as CloudFolder[] : [];
     return { cloudFolders, enabled: v.enabled === true || (v.enabled === undefined && DESKTOP_PREVIEW && isTauri()), tailnet: v.tailnet === true, icloud: v.icloud === true, icloudDevice: typeof v.icloudDevice === "string" ? v.icloudDevice : undefined,
-      backupDir: typeof v.backupDir === "string" && v.backupDir.startsWith("/") ? v.backupDir : undefined };
+      backupDir: typeof v.backupDir === "string" && v.backupDir.startsWith("/") ? v.backupDir : undefined,
+      cliTarget: typeof v.cliTarget === "string" && v.cliTarget ? v.cliTarget : undefined };
   } catch {
-    return { cloudFolders: [], enabled: false, tailnet: false, icloud: false, icloudDevice: undefined, backupDir: undefined };
+    return { cloudFolders: [], enabled: false, tailnet: false, icloud: false, icloudDevice: undefined, backupDir: undefined, cliTarget: undefined };
   }
 }
 
@@ -321,7 +324,7 @@ class LocalServer {
   }
 
   /** Ist `based` installiert (am Standardort bzw. `target`)? */
-  async cliStatus(target?: string): Promise<void> {
+  async cliStatus(target: string | undefined = this.state.cliTarget): Promise<void> {
     if (!isTauri()) return;
     const node = this.state.node ?? (await this.probeNode());
     if (!node?.ok) return;
@@ -336,6 +339,8 @@ class LocalServer {
       if (!node?.ok) { this.setCli({ message: node?.message }); return; }
       const r = await this.action("install-cli", target ? { BASED_TARGET: target } : {});
       this.setCli({ installed: r.ok || this.state.cli.installed, target: r.target ?? target, message: r.message });
+      // Nur ein selbst gewählter Ort muss gemerkt werden: am Standardort sieht die Hülle von allein nach.
+      if (r.ok) this.save({ cliTarget: target ? r.target ?? target : undefined });
     } catch (e) {
       this.setCli({ message: e instanceof Error ? e.message : String(e) });
     } finally {
@@ -348,6 +353,7 @@ class LocalServer {
     try {
       const r = await this.action("uninstall-cli", target ? { BASED_TARGET: target } : {});
       this.setCli({ installed: r.ok ? false : this.state.cli.installed, message: r.message });
+      if (r.ok) this.save({ cliTarget: undefined });
     } catch (e) {
       this.setCli({ message: e instanceof Error ? e.message : String(e) });
     } finally {
@@ -355,13 +361,14 @@ class LocalServer {
     }
   }
 
-  private save(patch: { cloudFolders?: CloudFolder[]; enabled?: boolean; tailnet?: boolean; icloud?: boolean; icloudDevice?: string; backupDir?: string | undefined }) {
+  private save(patch: { cloudFolders?: CloudFolder[]; enabled?: boolean; tailnet?: boolean; icloud?: boolean; icloudDevice?: string; backupDir?: string | undefined; cliTarget?: string | undefined }) {
     try {
       globalThis.localStorage?.setItem(SETTINGS_KEY, JSON.stringify({
         cloudFolders: patch.cloudFolders ?? this.state.cloudFolders,
         enabled: patch.enabled ?? this.state.enabled, tailnet: patch.tailnet ?? this.state.tailnet,
         icloud: patch.icloud ?? this.state.icloud, icloudDevice: patch.icloudDevice ?? this.state.icloudDevice,
         backupDir: "backupDir" in patch ? patch.backupDir : this.state.backupDir,
+        cliTarget: "cliTarget" in patch ? patch.cliTarget : this.state.cliTarget,
       }));
       this.set({ ...patch, unsaved: false });
     } catch {
@@ -417,17 +424,18 @@ class LocalServer {
   }
 
   /** BSD-274: Backups des lokalen Servers. */
-  private async call<T>(method: "GET" | "POST", route: string): Promise<T> {
+  private async call<T>(method: "GET" | "POST", route: string, body?: object): Promise<T> {
     if (!this.state.url) throw new Error("The local server isn't running.");
-    const r = await fetch(`${this.state.url}${route}`, { method, headers: { Authorization: `Bearer ${await this.token()}` } });
+    const r = await fetch(`${this.state.url}${route}`, { method, headers: { Authorization: `Bearer ${await this.token()}`, ...(body ? { "Content-Type": "application/json" } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
     const v = (await r.json().catch(() => ({}))) as T & { error?: string };
     if (!r.ok) throw new Error(v.error ?? `The local server answered ${r.status}.`);
     return v;
   }
   backups() { return this.call<{ dir: string; reachable?: boolean; last?: { at: number; name: string }; error?: string; snapshots: { name: string; at: number }[] }>("GET", "/backups"); }
   backupNow() { return this.call<{ snapshot: { name: string; at: number } | null }>("POST", "/backups"); }
-  backupPreview(name: string) { return this.call<{ pages: { added: number; changed: number; removed: number }; damaged?: { readable: number; expected: number; skipped: number } }>("GET", `/backups/${encodeURIComponent(name)}/preview`); }
-  backupRestore(name: string) { return this.call<{ before?: string; pages: { added: number; changed: number; removed: number }; missing?: string[] }>("POST", `/backups/${encodeURIComponent(name)}/restore`); }
+  /** `id` nennt der Server seit 26.12.2026: `backupRestore` spielt damit nur genau diese Sicherung ein. */
+  backupPreview(name: string) { return this.call<{ id?: string; pages: { added: number; changed: number; removed: number }; damaged?: { readable: number; expected: number; skipped: number } }>("GET", `/backups/${encodeURIComponent(name)}/preview`); }
+  backupRestore(name: string, id?: string) { return this.call<{ before?: string; pages: { added: number; changed: number; removed: number }; missing?: string[] }>("POST", `/backups/${encodeURIComponent(name)}/restore`, id ? { id } : undefined); }
 
   /** Wirft, wenn der Server das Gerät nicht entfernt hat. Ein unbekanntes Gerät (404) ist schon weg. */
   async removeDevice(id: string): Promise<void> {

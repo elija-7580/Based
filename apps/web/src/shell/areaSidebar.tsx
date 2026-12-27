@@ -136,8 +136,11 @@ export function AreaFamily({ label, children }: { label: string; children: React
 
 /** Die Leiste kennt den offenen Bereich und nennt ihn der Spalte (components/Sidebar.tsx). */
 export function AreaName({ name }: { name: string }) {
-  // Noch vor dem Bild: sonst stünde kurz der Name des vorigen Bereichs über der Spalte.
-  useLayoutEffect(() => { areaSlot.setName(name); }, [name]);
+  // Vor dem Zeichnen, damit kein Bild den vorigen Namen zeigt; geht der Bereich, geht sein Name mit
+  useLayoutEffect(() => {
+    areaSlot.setName(name);
+    return () => { if (areaSlot.name() === name) areaSlot.setName(""); };
+  }, [name]);
   return null;
 }
 
@@ -176,9 +179,9 @@ export function AreaColumn() {
   const shown = useSyncExternalStore(subscribe, columnShown, () => false);
   const name = useSyncExternalStore(subscribe, areaSlot.name, () => "");
   return (
-    <aside ref={setColumn} className="area-column" hidden={!shown} data-testid="area-column">
+    <aside ref={setColumn} className="area-column" aria-label={name || undefined} hidden={!shown} data-testid="area-column">
       {/* Auf einer Höhe mit den Fensterknöpfen und dem Kopf der Fläche; am Mac zieht man hier das Fenster (Elijá 26.12.2026). */}
-      <div className="area-column-head" data-tauri-drag-region="" data-testid="area-column-head">{name}</div>
+      <div className="area-column-head" data-tauri-drag-region="" data-testid="area-column-head"><span className="area-column-name">{name}</span></div>
       <div className="area-sub-slot" ref={areaSlot.setSub} />
       <div className="area-family-slot" ref={areaSlot.setFamily} />
       <div className="area-slot" ref={areaSlot.set} />

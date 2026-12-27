@@ -60,7 +60,7 @@ export const SETTINGS_PAGES: readonly SettingsPageDef[] = [
   // „This computer“ bleibt auf der Seite: das Koppeln eines Geräts (#prefs-pair) und die Sicherungen führen dorthin.
   { id: "sync", group: "workspace", title: "Sync & server", summary: "Connect a device, manage server access and check sync.", missing: [] },
   { id: "activity", under: "sync", group: "workspace", title: "Activity log", summary: "Who signed in, was invited, shared pages or allowed an agent to act.", server: true, missing: [] },
-  { id: "account", under: "sync", group: "workspace", title: "This device", summary: "Local storage, installation and offline access.", missing: ["Preferred name and initials", "Based server account (email, password)", "Delete account"] },
+  { id: "account", under: "sync", group: "workspace", title: "This device", summary: "Local storage and offline access.", missing: ["Preferred name and initials", "Based server account (email, password)", "Delete account"] },
   { id: "sync-advanced", under: "sync", group: "workspace", title: "Advanced", summary: "Beta features and how this workspace is stored. You rarely need these.", missing: [] },
   { id: "connections", group: "workspace", title: "Connections", summary: "Connect mail, calendars and tools to this workspace.", ai: "missing", missing: ["MCP connections", "Connected accounts", "Tool permissions"] },
   { id: "people", group: "workspace", title: "People", summary: "Members and guests of this workspace.", missing: ["Members", "Invitations", "Guests"] },
@@ -80,7 +80,7 @@ export const SETTINGS_PAGES: readonly SettingsPageDef[] = [
   { id: "meetings", group: "app", title: "Meeting notes", summary: "Recording and transcription on this device.", missing: ["Meeting voices"] },
   { id: "about", group: "app", title: "About", summary: `${productName()} — the notes app that keeps your data yours.`, missing: [] },
   { id: "updates", into: "about", group: "app", title: "Updates", summary: "How this copy of Based stays current.", missing: [] },
-  { id: "billing", into: "about", group: "app", title: "Billing", summary: "Based is free during the beta. Donations keep it running.", ai: "missing", missing: ["AI usage overview"] },
+  { id: "billing", into: "about", group: "app", title: "Billing", summary: "Based is free for everyone.", ai: "missing", missing: ["AI usage overview"] },
   { id: "diagnostics", under: "about", group: "app", title: "Diagnostics", summary: "Check sync, troubleshoot errors or send a report.", missing: ["Logs", "Hang reports", "Layout audit"] },
 ];
 

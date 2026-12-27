@@ -73,7 +73,8 @@ const LETTERS: Record<string, string> = {
 export function logoFor(id: string | undefined): LogoKind | undefined {
   if (!id) return undefined;
   // Jeder Teil eines Anbieters trägt dessen Zeichen (mail:, calendar:, caldav:, contacts:, account:), auch künftige wie caldav:google.
-  if (id === "google" || /^[a-z]+:google$/.test(id) || id.startsWith("tool:google-")) return { kind: "google" };
+  // „model:google“ sind Gemini-Modelle, kein Google-Konto: sie tragen unten das Zeichen von Gemini.
+  if (id === "google" || (id !== "model:google" && /^[a-z]+:google$/.test(id)) || id.startsWith("tool:google-")) return { kind: "google" };
   if (id === "icloud" || /^[a-z]+:icloud$/.test(id)) return { kind: "cloud" };
   if (/^[a-z]+:infomaniak$/.test(id)) return { kind: "mark", mark: MARKS.infomaniak! };
   // „GitHub issues and pull requests“ am Server (PR 324): eigene Kennung, damit das Katalog-Angebot tool:github nicht als verbunden gilt.
@@ -81,8 +82,8 @@ export function logoFor(id: string | undefined): LogoKind | undefined {
   const [group, name] = id.split(":");
   if (group === "tool" && name && TOOLS.includes(name)) return { kind: "mark", mark: MARKS[name]! };
   if (group === "model" && name) {
-    const key = name === "claude-code" ? "claude" : name === "chatgpt" ? "openai" : name;
-    if (["anthropic", "claude", "openai", "openrouter", "ollama"].includes(key)) return { kind: "mark", mark: MARKS[key]! };
+    const key = name === "claude-code" ? "claude" : name === "chatgpt" ? "openai" : name === "google" ? "gemini" : name;
+    if (["anthropic", "claude", "openai", "gemini", "mistral", "deepseek", "openrouter", "ollama"].includes(key)) return { kind: "mark", mark: MARKS[key]! };
   }
   const letter = LETTERS[id];
   return letter ? { kind: "letter", letter } : undefined;

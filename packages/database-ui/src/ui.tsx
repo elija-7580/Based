@@ -2,8 +2,8 @@
 // Menüeinträge, Icons (2-px-Strich, 24er-Raster, runde Enden), Options-Pillen.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import type { PropertySchema } from "@based/core";
-import { PriorityIcon, priorityOf, StatusCircle, type CircleState } from "@based/ui";
+import { RUN_ROW_PROPERTIES, RUN_ROW_STATUSES, runRowStatusOption, type PropertySchema } from "@based/core";
+import { circleOf, PriorityIcon, priorityOf, StatusCircle, type CircleState } from "@based/ui";
 import { optionTone } from "./logic/values.js";
 
 // MARK: Popover
@@ -23,12 +23,25 @@ export function holdPopovers(): () => void {
   return () => { if (!done) { done = true; held--; } };
 }
 
+/**
+ * Hat der letzte Druck auf die Maus ein Popover geschlossen? Dann ist der Klick damit verbraucht: Flächen, die auf einen
+ * bloßen Klick etwas anlegen (Tag im Kalender), fragen hier nach. Gilt einmal.
+ */
+let dismissed = false;
+export function dismissedPopover(): boolean {
+  const was = dismissed;
+  dismissed = false;
+  return was;
+}
+
 function onPointerDown(e: Event) {
+  dismissed = false;
   if (held) return;
   const top = stack[stack.length - 1];
   const t = e.target as Node | null;
   if (!top || !t) return;
   if (top.el.contains(t) || top.anchor?.contains(t)) return;
+  dismissed = true;
   top.close();
 }
 function onKey(e: KeyboardEvent) {
@@ -124,23 +137,51 @@ export function Popover({ anchor, onClose, children, label, className, matchWidt
     setStyle({ top, left, ...(maxHeight !== undefined ? { maxHeight } : {}), ...(matchWidth ? { minWidth: Math.max(r.width, 200) } : {}) });
   }, [anchor, cover, matchWidth, host, layoutKey]);
 
+  // 26. 12.: Wird der Inhalt später breiter (Liste der Datenbanken einer Relation kommt nach), rückt es nach links,
+  // statt aus dem Fenster zu ragen.
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const watch = new ResizeObserver(() => setStyle((s) => {
+      const max = Math.max(8, window.innerWidth - 8 - el.offsetWidth);
+      return typeof s.left === "number" && s.left > max ? { ...s, left: max } : s;
+    }));
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
+
   // WebKit ignoriert focus() im noch unsichtbaren Editor. Beim Platzieren
   // jedes Textfeld vor der nächsten Taste fokussieren, auch in Zeilendetails.
   // 22.12.2026: Das gilt für jedes Popover, nicht nur für den Textzellen-Editor. Die Datumszelle bekam den Fokus erst
   // ein Bild später (unten, requestAnimationFrame); was bis dahin getippt wurde, ging an die Tabelle und war weg
   // („026-12-25“ statt „2026-12-25“, die Zelle blieb leer – in WebKit unter Last regelmäßig).
+  /** Das Popover hatte den Fokus schon: Schließt es sich dabei gleich wieder (Enter war schon getippt), holt es ihn nicht zurück. */
+  const given = useRef(false);
   useLayoutEffect(() => {
     if (style.visibility === "hidden") return;
     const el = ref.current;
     const field = el ? focusTarget(el) : null;
-    if (field && !el?.contains(document.activeElement)) field.focus({ preventScroll: true });
+    if (!el || !field) return;
+    if (el.contains(document.activeElement)) { given.current = true; return; }
+    // Erst den Stil lesen: WebKit entscheidet sonst manchmal noch nach dem unsichtbaren Stand und lässt den Fokus fallen.
+    void getComputedStyle(field).visibility;
+    const got = () => { given.current = true; };
+    el.addEventListener("focusin", got, { once: true, capture: true });
+    field.focus({ preventScroll: true });
+    el.removeEventListener("focusin", got, true);
   }, [style.visibility]);
 
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
     listen();
-    const entry: StackEntry = { el, anchor: anchor instanceof HTMLElement ? anchor : null, close: (by) => closeRef.current(by) };
+    const entry: StackEntry = { el, anchor: anchor instanceof HTMLElement ? anchor : null, close: (by) => {
+      // Felder, die beim Verlassen speichern (Beschreibung, Optionsname, Limit …), bekommen ihr „blur“, solange sie noch da
+      // sind. Ein Feld, das aus dem Dokument fällt, meldet keins, und das Getippte wäre weg.
+      const field = document.activeElement;
+      if (field instanceof HTMLElement && field.matches("input, textarea") && el.contains(field)) field.blur();
+      closeRef.current(by);
+    } };
     stack.push(entry);
     // ⇧F10 drückt den „⋯“-Knopf der Zeile, der Fokus stand aber auf Karte oder Raster: dorthin geht er zurück. Am Knopf
     // wären Pfeile und Leertaste danach tot, und Enter öffnete wieder das Menü statt der Zeile.
@@ -149,11 +190,14 @@ export function Popover({ anchor, onClose, children, label, className, matchWidt
       && from.matches("[role=grid], .dbui-card-open, .dbui-list-title") ? from : null;
     // BSD-238: Fokus ins Popover (Feld, sonst erster Menüeintrag), beim Schließen zurück an den Auslöser.
     const auto = focusTarget(el);
-    auto?.focus({ preventScroll: true });
-    // Beim ersten Rendern ist das Popover noch unsichtbar (Position folgt im Layout-Effekt): dann im nächsten Frame.
-    const retry = auto && document.activeElement !== auto ? requestAnimationFrame(() => { if (auto.isConnected && !el.contains(document.activeElement)) auto.focus({ preventScroll: true }); }) : undefined;
+    // Beim ersten Rendern ist das Popover oft noch unsichtbar, den Fokus gibt dann das Platzieren (oben). Hier nicht versuchen:
+    // WebKit nahm ihn dabei der Tabelle und ließ ihn auf die Seite fallen, das Getippte war weg (27. 12., 1 von 30 Läufen).
+    if (!given.current && el.style.visibility !== "hidden") auto?.focus({ preventScroll: true });
+    // Für alle Fälle im nächsten Frame noch einmal.
+    const retry = auto && !given.current && document.activeElement !== auto ? requestAnimationFrame(() => { if (!given.current && auto.isConnected && !el.contains(document.activeElement)) auto.focus({ preventScroll: true }); }) : undefined;
     return () => {
       if (retry !== undefined) cancelAnimationFrame(retry);
+      given.current = false;
       const i = stack.indexOf(entry);
       if (i >= 0) stack.splice(i, 1);
       const back = caller?.isConnected ? caller : entry.anchor as HTMLElement | null;
@@ -169,6 +213,13 @@ export function Popover({ anchor, onClose, children, label, className, matchWidt
     </div>,
     host ?? document.body,
   );
+}
+
+/** Enter in einem Feld, das beim Verlassen speichert: speichern, das Menü bleibt offen. */
+export function leaveOnEnter(e: { key: string; currentTarget: HTMLElement; preventDefault(): void; nativeEvent: { isComposing: boolean } }) {
+  if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+  e.preventDefault();
+  e.currentTarget.blur();
 }
 
 /** BSD-238: ↑/↓/Home/End wandern zwischen Menüeinträgen (nicht in Feldern, dort bewegen sie die Schreibmarke). */
@@ -266,7 +317,7 @@ const PATHS: Record<string, string> = {
 
 export function Icon({ name, size = 16, label }: { name: string; size?: number; label?: string }) {
   return (
-    <svg className="dbui-icon" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round"
+    <svg className="dbui-icon" data-icon={"db-" + name} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round"
       strokeLinejoin="round" role={label ? "img" : undefined} aria-label={label} aria-hidden={label ? undefined : true}>
       <path d={PATHS[name] ?? PATHS.more} />
     </svg>
@@ -291,8 +342,15 @@ const CIRCLE_OF: Record<string, CircleState> = { gray: "open", blue: "running", 
 export const isDoneOption = (prop: PropertySchema | undefined, optionID: string | undefined): boolean =>
   prop?.type === "status" && !!optionID && (prop.statusGroups?.at(-1)?.optionIDs.includes(optionID) ?? false);
 
+// Läufe haben feste Kennungen. Die Optionsfarbe ist dort keine Aussage über den Stand.
+const runCircles = new Map(RUN_ROW_STATUSES.map(({ key }) => [runRowStatusOption(key), circleOf(key)]));
+
 /** Kreis eines Status-Werts; grau und abgeschlossen („Canceled“) ist beendet, nicht offen. */
 export function circleOfOption(prop: PropertySchema, option: { id: string; color: string | null } | undefined): CircleState {
+  if (prop.id === RUN_ROW_PROPERTIES.status && option) {
+    const run = runCircles.get(option.id);
+    if (run) return run;
+  }
   const state = CIRCLE_OF[optionTone(option?.color)] ?? "open";
   return state === "open" && isDoneOption(prop, option?.id) ? "stopped" : state;
 }

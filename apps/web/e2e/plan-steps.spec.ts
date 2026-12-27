@@ -43,7 +43,7 @@ test("Plan frei bauen: Blank, E, zwei Schritte parallel, einer wartet auf beide"
   await expect(graph.locator(".plan-wave-title")).toHaveText(["Wave 1", "Wave 2"]);
 });
 
-/** Fotos (BASED_SCREENSHOTS=1, Chromium): docs/design/screens/web-<name>-<theme>-<breite>.png, drei Größen, hell und dunkel. */
+/** Fotos (BASED_SCREENSHOTS=1, Chromium): test-results/screens/web-<name>-<theme>-<breite>.png, drei Größen, hell und dunkel. */
 async function shots(page: Page, name: string) {
   if (process.env.BASED_SCREENSHOTS !== "1" || test.info().project.name !== "chromium") return;
   const back = page.viewportSize();
@@ -53,10 +53,33 @@ async function shots(page: Page, name: string) {
     for (const size of [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }]) {
       await page.setViewportSize(size);
       await page.waitForTimeout(250);
-      await page.screenshot({ path: `../../docs/design/screens/web-${name}-${theme}-${size.width}.png` });
+      await page.screenshot({ path: `test-results/screens/web-${name}-${theme}-${size.width}.png` });
     }
   }
   await page.emulateMedia({ colorScheme: "light" });
   await page.evaluate(() => { document.documentElement.dataset.theme = "light"; document.documentElement.style.colorScheme = "light"; });
   if (back) await page.setViewportSize(back);
 }
+
+test("Schritt ohne Titel, aber mit Anweisung: wird genannt statt still weggelassen; Verlassen fragt", async ({ page }) => {
+  await page.goto("/#team-plans");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  await expect(page.getByTestId("team-plans-empty")).toBeVisible();
+  await page.locator("body").press("n");
+  const dialog = page.getByTestId("team-plan-form");
+  await dialog.getByRole("radio", { name: "Blank" }).click();
+  await dialog.getByLabel("Goal").fill("Plan the offsite");
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect(dialog).toHaveCount(0);
+  await page.keyboard.press("F2");
+  const steps = page.getByTestId("team-plan-steps-form");
+  await steps.getByRole("button", { name: "Add step" }).click();
+  await steps.getByLabel("Instructions").nth(1).fill("Ask three hotels for a quote");
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect(steps.getByRole("alert")).toHaveText("Step 2 needs a title.");
+  await page.evaluate(() => { location.hash = "library"; });
+  const ask = page.getByRole("dialog", { name: "Unsaved changes" });
+  await expect(ask).toBeVisible();
+  await ask.getByRole("button", { name: "Keep editing" }).click();
+  await expect(steps.getByLabel("Instructions").nth(1)).toHaveValue("Ask three hotels for a quote");
+});

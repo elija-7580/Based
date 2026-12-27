@@ -326,3 +326,106 @@ describe("Form der Verbindung", () => {
     expect(boardObjectFromBlock(store.blocks.get("a")!)).toMatchObject({ kind: "note", x: 0 });
   });
 });
+
+describe("Getipptes geht nicht verloren (Durchsicht 26. 12. 2026)", () => {
+  const text = (s: ReturnType<typeof setup>, id: string) => { const o = s.session.get(id); return o && "text" in o ? o.text : undefined; };
+
+  it("eine neue Bearbeitung übernimmt die offene", () => {
+    const s = setup([note("a"), note("b", 300, 0, "a1")]);
+    s.ctl.startEdit("a");
+    s.ctl.draftEdit("alpha");
+    s.ctl.startEdit("b");
+    expect(text(s, "a")).toBe("alpha");
+    s.ctl.draftEdit("beta");
+    s.ctl.startText({ x: 500, y: 500 });
+    expect(text(s, "b")).toBe("beta");
+    s.ctl.draftEdit("free");
+    s.ctl.startText({ x: 900, y: 900 });
+    expect(s.session.objects.filter((o) => o.kind === "text").map((o) => "text" in o && o.text)).toEqual(["free"]);
+  });
+
+  it("Schließen des Boards übernimmt; Sichern in der Tipp-Pause lässt das Feld offen und legt nur ein Objekt an", () => {
+    const s = setup();
+    s.ctl.startText({ x: 10, y: 10 });
+    const field = s.ctl.editing!.n;
+    s.ctl.draftEdit("one");
+    s.ctl.saveDraft();
+    expect(s.ctl.editing?.n).toBe(field);
+    s.ctl.draftEdit("one two");
+    s.ctl.saveDraft();
+    s.ctl.draftEdit("one two three");
+    s.ctl.destroy();
+    expect(s.session.objects.map((o) => "text" in o && o.text)).toEqual(["one two three"]);
+  });
+
+  it("nur angesehen: der Text, der inzwischen von woanders kam, bleibt", () => {
+    const s = setup([note("a", 0, 0, "a0", { text: "old" })]);
+    s.ctl.startEdit("a");
+    s.session.patch(new Map([["a", { text: "new" }]]));
+    s.ctl.commitEdit("old");
+    expect(text(s, "a")).toBe("new");
+  });
+});
+
+describe("Durchsicht 26. 12. 2026", () => {
+  const textOf = (store: WorkspaceStore, id: string) => { const b = store.blocks.get(id); return b ? (boardObjectFromBlock(b) as { text?: string }).text : undefined; };
+  const outside = (store: WorkspaceStore, id: string, text: string) => store.transact("Agent", (tx) => tx.update(id, (b) => { b.text = text; }));
+
+  it("C13-5: beide ändern denselben Zettel – beide Fassungen bleiben, je Bearbeitung nur ein zweiter Zettel", () => {
+    const { ctl, store, session } = setup([note("a", 0, 0, "a0", { text: "old" })]);
+    ctl.startEdit("a");
+    outside(store, "a", "from the agent");
+    ctl.draftEdit("mine");
+    ctl.saveDraft();
+    outside(store, "a", "from the agent again");
+    ctl.commitEdit("mine, longer");
+    expect(textOf(store, "a")).toBe("mine, longer");
+    const others = session.objects.filter((o) => o.id !== "a");
+    expect(others.map((o) => (o as { text?: string }).text)).toEqual(["from the agent again"]);
+    expect(others[0]).toMatchObject({ kind: "note", x: 116, y: 0 });
+  });
+
+  it("C13-5: nur angesehen oder nur geleert schreibt nichts über eine fremde Fassung", () => {
+    const { ctl, store, session } = setup([note("a", 0, 0, "a0", { text: "old" })]);
+    for (const mine of ["old", ""]) {
+      outside(store, "a", "old");
+      ctl.startEdit("a");
+      outside(store, "a", "new");
+      ctl.commitEdit(mine);
+      expect(textOf(store, "a")).toBe("new");
+    }
+    expect(session.objects).toHaveLength(1);
+  });
+
+  it("C13-5: woanders gelöscht, während man schreibt – das Getippte wird ein eigener Text; selbst gelöscht nicht", () => {
+    const { ctl, store, session } = setup([note("a", 0, 0, "a0", { text: "old" }), note("b", 300, 0, "a1", { text: "b" })]);
+    ctl.startEdit("a");
+    ctl.draftEdit("still typing");
+    store.transact("Agent", (tx) => tx.remove("block:a"));
+    ctl.commitEdit("still typing");
+    expect(session.objects.map((o) => (o as { text?: string }).text).sort()).toEqual(["b", "still typing"]);
+    expect(session.byID.has("a")).toBe(false);
+    ctl.startEdit("b");
+    ctl.draftEdit("gone with it");
+    expect(ctl.deleteSelection()).toBe(true);
+    ctl.commitEdit("gone with it");
+    expect(session.objects).toHaveLength(1);
+  });
+
+  it("C13-8: „Lock in place“ gilt auch nach ⌘A – ziehen, Pfeil, Größe, Entf und Radierer lassen es liegen", () => {
+    const { ctl, session, drag, at } = setup([note("free"), note("pinned", 300, 0, "a1", { style: { pin: true } })]);
+    ctl.selectAll();
+    drag([50, 40], [110, 100]);
+    expect([at("free")!.x, at("pinned")!.x]).toEqual([60, 300]);
+    ctl.selectAll();
+    ctl.nudge({ x: 5, y: 0 });
+    expect([at("free")!.x, at("pinned")!.x]).toEqual([65, 300]);
+    ctl.selectAll();
+    expect(ctl.deleteSelection()).toBe(true);
+    expect(session.objects.map((o) => o.id)).toEqual(["pinned"]);
+    ctl.selectAll();
+    ctl.deleteSelection();
+    expect(session.objects).toHaveLength(1);
+    expect(ctl.announcement).toBe("Locked objects stay in place");
+  });
+});

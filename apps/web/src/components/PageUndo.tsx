@@ -8,7 +8,7 @@ import { BasedButton, BasedToast } from "@based/ui/astryx";
 import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { overlayOpen } from "../shell/areaKeys.js";
-import { fromClosingDialog, lastStep, nextRedo, redoNext, subscribeSteps, undoBusy, undoKey, undoNext } from "../shell/pageUndo.js";
+import { fromClosingDialog, lastStep, nextRedo, onUndoFailed, redoNext, subscribeSteps, undoBusy, undoKey, undoNext } from "../shell/pageUndo.js";
 import type { StoreClient } from "../worker/client.js";
 
 const isText = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || t.matches("textarea, select, input:not([type=checkbox], [type=radio], [type=button])"));
@@ -40,6 +40,8 @@ export function PageUndo({ client, onOpenPage }: { client: StoreClient; onOpenPa
   const open = step?.text !== undefined && shown === step.seq;
 
   const say = useCallback((text: string) => setNote((n) => ({ id: (n?.id ?? 0) + 1, text })), []);
+  // Erst im nächsten Bild: der Hinweis, in dem „Undo“ stand, geht gerade zu.
+  useEffect(() => onUndoFailed(() => { requestAnimationFrame(() => { if (!areaSaysIt()) say("Couldn’t undo that."); }); }), [say]);
   const seen = useRef(open);
   seen.current = open;
   const undo = useCallback(async () => {

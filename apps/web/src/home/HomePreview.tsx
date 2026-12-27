@@ -87,6 +87,8 @@ export interface PreviewAssign {
 }
 
 export interface PreviewHandlers {
+  /** Aufgeklappt in der eigenen Zeile von „Needs you“, statt die Fläche zu ersetzen (Elijá 26.12.2026). */
+  inline?: boolean;
   onClose: () => void;
   onOpen: (item: HomeItem) => void;
   onDone: (item: HomeItem) => void;
@@ -143,10 +145,17 @@ export function HomePreview({ item, client, ...h }: { item: HomeItem; client: St
   const next = (item.kind === "finished" && !!h.onFollowUp) || !!h.onOpenTask || !!h.assign;
   const stop = (item.kind === "running" || item.kind === "queued") && item.runID
     ? <BasedButton label="Stop run" icon={<Icon name="stop" size={16} />} onClick={() => h.onStopRun(item.runID!)} /> : null;
+  const project = item.projectID ? h.projectName(item.projectID) : undefined;
+  const title = <h2 tabIndex={-1} className={h.inline ? "t-label home-preview-title" : "t-section home-preview-title"}>{item.title}</h2>;
+  const approval = (ask: Extract<NeedsYou, { kind: "approval" }>) => <div className="home-preview-approval" data-testid="home-approval">
+    {h.reviewInInbox ? <BasedButton label="Review in Inbox" onClick={() => h.onOpen(item)} />
+      : <ApprovalRequest key={ask.callID} tool={ask.tool} input={h.approvalInput ?? ask.args} always={!!h.canRemember} text={approvalSentence(h.agentName ?? "An agent", ask.tool, ask.args, askedPage(h.approvalInput ?? ask.args))}
+        onAnswer={(c) => h.onApprove(ask, c === "deny" ? "no" : c)} />}
+  </div>;
   return (
-    <section className="home-preview" data-testid="home-preview" data-kind={item.kind} aria-label={`Preview: ${item.title}`}>
+    <section className="home-preview" data-inline={h.inline ? "" : undefined} data-testid="home-preview" data-kind={item.kind} aria-label={`Preview: ${item.title}`}>
       <header className="home-preview-head" data-retry={h.onRetry ? "" : undefined}>
-        <span className="home-preview-kind t-meta">{mail ? "Mail" : item.card?.state === "failed" && h.onSnooze ? "Failed" : KIND_LABEL[item.kind]}</span>
+        {h.inline ? title : <span className="home-preview-kind t-meta">{mail ? "Mail" : item.card?.state === "failed" && h.onSnooze ? "Failed" : KIND_LABEL[item.kind]}</span>}
         <span className="home-preview-tools">
           {h.onRetry && <BasedButton label={h.retrying ? "Retrying…" : "Retry"} keys="R" disabled={!!h.retrying} onClick={h.onRetry} />}
           {item.canDone ? (
@@ -156,14 +165,15 @@ export function HomePreview({ item, client, ...h }: { item: HomeItem; client: St
           ) : null}
           {item.canDone && h.onSnooze ? <BasedButton label="Snooze 1h" variant="ghost" keys="H" onClick={() => h.onSnooze?.(item)} /> : null}
           {openable ? <BasedButton label={mail ? "Review replies" : item.pageID ? "Open" : "Details"} variant="ghost" onClick={() => h.onOpen(item)} /> : null}
+          {h.inline && project && item.taskID ? <BasedButton label={project} ariaLabel={`Open project ${project}`} variant="ghost" onClick={() => h.taskHandlers(item.taskID!).onOpenProject(item.projectID!)} /> : null}
           <BasedIconButton label="Close preview" tooltip="Close preview (Esc)" keys="Esc" icon={<Icon name="close" size={20} />} onClick={h.onClose} testID="home-preview-close" />
         </span>
       </header>
-      <h2 tabIndex={-1} className="t-section home-preview-title">{item.title}</h2>
+      {h.inline ? null : title}
       {h.blocked && <p className="t-desc" style={{ overflowWrap: "anywhere" }}>Retry blocked · {h.blocked}</p>}
       {h.sourceTask?.data.githubIssue && <IssueReview task={h.sourceTask} writable={!!h.writable} />}
       {h.answer !== undefined && item.taskID ? <TaskAnswer writable={!!h.writable} answer={h.answer} {...h.taskHandlers(item.taskID)} /> : null}
-      {h.answer === undefined && subtitle ? <p className="t-desc home-preview-sub">{subtitle}</p> : null}
+      {h.answer === undefined && subtitle && !(h.inline && n?.kind === "approval") ? <p className="t-desc home-preview-sub">{subtitle}</p> : null}
       {h.assign?.assigned.length ? (
         <p className="t-desc home-preview-sub" data-testid="home-preview-assignee">Assigned to {h.assign.assigned.join(", ")}{h.assign.status ? ` · ${h.assign.status}` : ""}</p>
       ) : null}
@@ -177,17 +187,11 @@ export function HomePreview({ item, client, ...h }: { item: HomeItem; client: St
           <p className="t-desc">Notes open this event’s page or start a new one. Recording stays off.</p>
         </> : null}
       </section> : null}
-      {item.projectID && h.projectName(item.projectID) ? <p className="t-desc">{h.projectName(item.projectID)}</p> : null}
-      {n?.kind === "approval" ? (
-        <BasedEmbed tone="needs" icon={<Icon name="perm" size={16} />} title={n.tool.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase())}>
-          <div className="home-preview-approval" data-testid="home-approval">
-            {h.reviewInInbox ? <BasedButton label="Review in Inbox" onClick={() => h.onOpen(item)} />
-              : <ApprovalRequest key={n.callID} tool={n.tool} input={h.approvalInput ?? n.args} always={!!h.canRemember} text={approvalSentence(h.agentName ?? "An agent", n.tool, n.args, askedPage(h.approvalInput ?? n.args))}
-                onAnswer={(c) => h.onApprove(n, c === "deny" ? "no" : c)} />}
-          </div>
-        </BasedEmbed>
+      {project && !h.inline ? <p className="t-desc">{project}</p> : null}
+      {n?.kind === "approval" ? (h.inline ? approval(n) :
+        <BasedEmbed tone="needs" icon={<Icon name="perm" size={16} />} title={n.tool.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase())}>{approval(n)}</BasedEmbed>
       ) : null}
-      {n?.kind === "task" ? <TaskCard card={n.card} projectName={h.projectName} {...h.taskHandlers(n.taskID)} /> : null}
+      {n?.kind === "task" ? <TaskCard card={n.card} bare={!!h.inline} projectName={h.projectName} {...h.taskHandlers(n.taskID)} /> : null}
       {n?.kind === "stale" ? (
         <>
           <p className="t-desc home-preview-sub">This run was waiting for an answer when Based was closed. Stop it, or open it to see how far it got.</p>

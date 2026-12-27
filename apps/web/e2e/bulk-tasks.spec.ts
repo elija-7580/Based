@@ -3,7 +3,7 @@
 //
 // Elijá, 25.12.2026 (Bild von Calendar → List mit 31 Überfälligen): „bei so Listen wie den Tasks hätte ich gerne bulk
 // actions wie ⌘A und dann alle tun“. Überall dieselben Tasten wie auf Home und ein Undo für alles.
-// Fotos (BASED_SCREENSHOTS=1, Chromium): docs/design/screens/web-bulk-<zustand>-<theme>-<breite>.png.
+// Fotos (BASED_SCREENSHOTS=1, Chromium): test-results/screens/web-bulk-<zustand>-<theme>-<breite>.png.
 import { expect, test, type Page } from "@playwright/test";
 
 const SIZES = [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }];
@@ -13,7 +13,7 @@ async function shots(page: Page, name: string, theme: string, browserName: strin
   for (const size of SIZES) {
     await page.setViewportSize(size);
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
-    if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") await page.screenshot({ path: `../../docs/design/screens/web-bulk-${name}-${theme}-${size.width}.png` });
+    if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") await page.screenshot({ path: `test-results/screens/web-bulk-${name}-${theme}-${size.width}.png` });
   }
   await page.setViewportSize(SIZES[0]!);
 }

@@ -118,6 +118,9 @@ export class BrainChat {
 
   setDraft(text: string) {
     const s = this.settings.getState();
+    // Anderer Text, andere Frage: Der Hinweis galt dem vorigen. Das iPhone meldet den Text erst nach dem Senden, da ist es derselbe.
+    const asked = this.state.privacyCheck;
+    if (asked && text !== asked.text) this.dismissPrivacyCheck();
     const sensitive = text.trim() ? this.find(text) : [];
     if (text.trim() === "") {
       if (this.routeTimer) clearTimeout(this.routeTimer);
@@ -164,7 +167,8 @@ export class BrainChat {
     this.set({ redactOnce: on });
   }
 
-  private decision: "raw" | "redact" | undefined;
+  /** Die Wahl gilt dem Text, für den gefragt wurde, nicht dem, der inzwischen im Feld steht. */
+  private decision: { choice: "raw" | "redact"; text: string } | undefined;
   private raw: string[] = [];
 
   /**
@@ -176,8 +180,9 @@ export class BrainChat {
     this.raw = [];
     if (!s.check) return true;
     const hits = this.find(text);
-    const g = privacyGate({ hits: hits.length, reach, redactAlways: s.enabled || this.state.redactOnce, decision: this.decision });
-    if (g === "send" && this.decision === "raw" && reach !== "local") this.raw = hits.map((h) => h.value);
+    const decision = this.decision?.text === text ? this.decision.choice : undefined;
+    const g = privacyGate({ hits: hits.length, reach, redactAlways: s.enabled || this.state.redactOnce, decision });
+    if (g === "send" && decision === "raw" && reach !== "local") this.raw = hits.map((h) => h.value);
     this.decision = undefined;
     if (g === "ask") {
       this.set({ privacyCheck: { text, hits } });
@@ -189,8 +194,9 @@ export class BrainChat {
   }
 
   /** Wahl im Hinweis; die nächste Sendung dieser Nachricht nimmt sie (ChatView löst das Senden aus). */
-  decide(d: "raw" | "redact") {
-    this.decision = d;
+  decide(choice: "raw" | "redact") {
+    const text = this.state.privacyCheck?.text;
+    this.decision = text === undefined ? undefined : { choice, text };
     this.set({ privacyCheck: undefined });
   }
 

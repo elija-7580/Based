@@ -6,7 +6,7 @@ import { openMoreArea } from "./more-areas.js";
 
 // Bereich „Customers“ (Elija 11.12.2026): Firmen, Personen, Pipelines. Leer, anlegen, E-Mail-Regel (Arbeitsadresse →
 // Firma), Pipeline mit Board, Seite einer Firma, archivieren, löschen; dann 1 200 Firmen mit sehr langen Namen:
-// suchen, sortieren, drei Fenstergrößen. Fotos (BASED_SCREENSHOTS=1): docs/design/screens/web-customers-<zustand>-<theme>-<breite>.png.
+// suchen, sortieren, drei Fenstergrößen. Fotos (BASED_SCREENSHOTS=1): test-results/screens/web-customers-<zustand>-<theme>-<breite>.png.
 
 type Client = { customers: (q: unknown) => Promise<unknown> };
 const customers = <T,>(page: Page, q: unknown) =>
@@ -27,7 +27,7 @@ async function shots(page: Page, name: string, theme: string, browserName: strin
     await page.setViewportSize(size);
     await page.waitForTimeout(300);
     await page.mouse.move(0, 0);
-    await page.screenshot({ path: `../../docs/design/screens/web-customers-${name}-${theme}-${size.width}.png` });
+    await page.screenshot({ path: `test-results/screens/web-customers-${name}-${theme}-${size.width}.png` });
   }
   await page.setViewportSize({ width: 1280, height: 820 });
 }

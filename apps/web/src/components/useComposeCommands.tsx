@@ -4,6 +4,7 @@
 // „/“ im Eingabefeld (Elijá, 24.12.2026: „/ geht nicht“): dieselbe kleine Liste am Feld wie bei „@“
 // (useComposeMention.tsx, elements.md J7). Der Fokus bleibt im Text, Tippen filtert, ↑/↓ wählt, ↩ oder Tab nimmt,
 // Esc schließt. Der Chat hat eigene Befehle und sein eigenes Menü (chat/ChatTools.tsx) und gibt hier nichts mit.
+import { composing } from "../shell/composing.js";
 import { BasedKeys } from "@based/ui/astryx";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { Icon, type IconName } from "../icons.js";
@@ -59,7 +60,7 @@ export function useComposeCommands(text: string, commands: readonly ComposeComma
   };
   /** true = die Taste gehört der Liste; das Feld sendet dann nicht. */
   const onKeyDown = (e: KeyboardEvent): boolean => {
-    if (!hits.length || e.nativeEvent.isComposing || e.metaKey || e.ctrlKey || e.altKey) return false;
+    if (!hits.length || composing(e) || e.metaKey || e.ctrlKey || e.altKey) return false;
     if (e.key === "ArrowDown") setActive((at + 1) % hits.length);
     else if (e.key === "ArrowUp") setActive((at + hits.length - 1) % hits.length);
     else if (e.key === "Escape") setDismissed(text);

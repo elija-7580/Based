@@ -8,7 +8,7 @@ import { installMailFake, SIGNATURE_HTML, SIGNATURE_LOGO, type MailFakeControl, 
 // Bereich „Mail“ (Elija 11.12.2026): Posteingang lesen, Unterhaltung öffnen, antworten, archivieren – mit Maus und
 // Tastatur. Aufbau seit dem Redesign: Kopf mit Reitern statt Ordnerspalte, eine Zeile je Unterhaltung mit
 // Datumsgruppen, die Lesefläche ersetzt die Liste. Ohne Server: die Attrappe aus mail-fake.ts hängt als `__based.mailApi` in der Seite. Fotos
-// (BASED_SCREENSHOTS=1, Chromium): docs/design/screens/web-mail-<zustand>-<theme>-<breite>.png.
+// (BASED_SCREENSHOTS=1, Chromium): test-results/screens/web-mail-<zustand>-<theme>-<breite>.png.
 
 type Theme = "light" | "dark";
 const SIZES = [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }] as const;
@@ -1465,7 +1465,7 @@ for (const theme of ["light", "dark"] as const) test(`Mail neben der Lesefläche
   if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") for (const size of [SIZES[0], SIZES[2]]) {
     await page.setViewportSize(size);
     await page.waitForTimeout(300);
-    await page.screenshot({ path: `../../docs/design/screens/web-mail-split-picked-${theme}-${size.width}.png` });
+    await page.screenshot({ path: `test-results/screens/web-mail-split-picked-${theme}-${size.width}.png` });
   }
   await page.setViewportSize({ width: 1280, height: 820 });
   // Archivieren gilt für alle drei; danach steht rechts wieder der leere Platz der Lesefläche
@@ -1626,6 +1626,20 @@ test("Mail: Adresse mit Unterhaltung öffnet sie direkt; Esc führt in die Liste
   await page.keyboard.press("Escape");
   await expect(pane(page)).toHaveCount(0);
   await expect(page).toHaveURL(/#mail$/);
+  await expect.poll(() => focusedThread(page)).toBe("t-offsite");
+});
+
+test("Mail: nimmt die Zeile den Fokus nach Esc nicht gleich an, bekommt sie ihn im nächsten Bild", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await start(page, { accounts: 2 }, { hash: "#mail/t-offsite" });
+  await expect(page.getByTestId("mail-message")).toHaveCount(6);
+  await page.evaluate(() => {
+    const focus = HTMLElement.prototype.focus;
+    let refused = 0;
+    HTMLElement.prototype.focus = function (options) { if (this.matches(".mail-row") && refused++ < 2) return; focus.call(this, options); };
+  });
+  await page.keyboard.press("Escape");
+  await expect(pane(page)).toHaveCount(0);
   await expect.poll(() => focusedThread(page)).toBe("t-offsite");
 });
 
@@ -1790,7 +1804,7 @@ async function photo(browser: Browser, shot: Shot, theme: Theme, width: number) 
     if (!shot.keepPointer) await page.mouse.move(1, 1);
     await page.waitForTimeout(350);
     expect(await noSideScroll(page)).toBe(true);
-    await page.screenshot({ path: `../../docs/design/screens/web-mail-${shot.name}-${theme}-${width}.png` });
+    await page.screenshot({ path: `test-results/screens/web-mail-${shot.name}-${theme}-${width}.png` });
   } finally {
     await context.close();
   }
@@ -1918,7 +1932,7 @@ for (const theme of ["light", "dark"] as const) test(`Formatierter Text: Leiste,
     for (const size of [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }]) {
       await page.setViewportSize(size);
       await page.waitForTimeout(300);
-      await page.screenshot({ path: `../../docs/design/screens/web-mail-format-${theme}-${size.width}.png` });
+      await page.screenshot({ path: `test-results/screens/web-mail-format-${theme}-${size.width}.png` });
     }
   }
 
@@ -2003,7 +2017,7 @@ for (const theme of ["light", "dark"] as const) test(`Formatierter Text: Größe
     for (const size of [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }]) {
       await page.setViewportSize(size);
       await page.waitForTimeout(300);
-      await page.screenshot({ path: `../../docs/design/screens/web-mail-format-image-${theme}-${size.width}.png` });
+      await page.screenshot({ path: `test-results/screens/web-mail-format-image-${theme}-${size.width}.png` });
     }
     await page.setViewportSize({ width: 1280, height: 820 });
   }
@@ -2061,4 +2075,22 @@ test("Mail ohne Fenster: Compose, Ordnername, Signatur und Konto stehen auf der 
   await expect(fill.getByLabel("Name")).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(fill).toBeHidden();
+});
+
+test("Eine Antwort als Entwurf: steht nicht in der Unterhaltung und lässt sich aus Drafts fortsetzen", async ({ page }) => {
+  await start(page, { accounts: 1 });
+  await row(page, "Offsite planning").click();
+  await expect(page.getByTestId("mail-message")).toHaveCount(6);
+  await page.keyboard.press("r");
+  const composer = page.getByTestId("mail-composer");
+  await expect(composer.getByLabel("Message")).toBeFocused();
+  await page.keyboard.insertText("Half an answer");
+  await composer.getByRole("button", { name: "Save draft" }).click();
+  await expect(composer).toHaveCount(0);
+  await expect(page.getByTestId("mail-message")).toHaveCount(6);
+  await back(page);
+  await openView(page, "Drafts");
+  await row(page, "Offsite planning").click();
+  await page.getByRole("button", { name: "Continue draft" }).first().click();
+  await expect(page.getByTestId("mail-composer").getByLabel("Message")).toContainText("Half an answer");
 });

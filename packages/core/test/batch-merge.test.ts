@@ -110,6 +110,41 @@ describe("Merge in großen Stapeln", () => {
     checkIndex(s);
   });
 
+  it("ist die Datei mitten im Abgleich nicht lesbar, bleibt nichts halb Übernommenes; der nächste Versuch speichert alles", () => {
+    const file = new MemoryPersistence();
+    const s = open(false, file);
+    const records = Array.from({ length: 40 }, (_, i) => block(`r${i}`, "d:big", keys[i]!, 1000 + i));
+    const real = file.tombstone.bind(file);
+    let asked = 0;
+    file.tombstone = (key) => { if (++asked === 21) throw new Error("disk I/O error"); return real(key); };
+    expect(() => s.applyRemote(records)).toThrow("disk I/O error");
+    expect([s.blocks.size, s.children("d:big")]).toEqual([0, []]);
+    s.applyRemote(records);
+    expect(new WorkspaceStore({ node: "again", persistence: file }).children("d:big")).toHaveLength(40);
+  });
+
+  it("wirft ein Beobachter beim Abgleich, bleibt das Gespeicherte stehen und die anderen erfahren davon", () => {
+    const file = new MemoryPersistence();
+    const s = open(false, file);
+    const seen: number[] = [];
+    s.observe(() => { throw new Error("broken view"); });
+    s.observe((c) => seen.push(c.keys.length));
+    expect(() => s.applyRemote([block("a", "w", keys[0]!, 1)])).toThrow("broken view");
+    expect([s.blocks.has("a"), new WorkspaceStore({ node: "again", persistence: file }).blocks.has("a"), seen]).toEqual([true, true, [1]]);
+  });
+
+  it("lässt sich ein Undo nicht speichern, geht der Schritt nicht verloren", () => {
+    const file = new MemoryPersistence();
+    const s = open(false, file);
+    s.transact("Add", (tx) => tx.put(block("a", "w", keys[0]!, 1)));
+    const write = file.write.bind(file);
+    file.write = () => { throw new Error("disk full"); };
+    expect(s.undo()).toMatchObject({ applied: 0 });
+    expect(s.blocks.has("a")).toBe(true);
+    file.write = write;
+    expect([s.canUndo, s.canRedo]).toEqual([true, false]);
+  });
+
   it("Undo und Redo eines großen Löschens und Umsortierens stellen die Reihenfolge her", () => {
     const s = open(false);
     s.applyRemote(Array.from({ length: 4000 }, (_, i) => block(`r${i}`, "d:big", keys[i]!, 1000 + i)));

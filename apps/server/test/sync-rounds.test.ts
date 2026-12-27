@@ -57,7 +57,7 @@ const fill = (d: ReturnType<typeof device>, from: number, n: number, text = "not
 const texts = (d: { store: ReturnType<typeof device>["store"] }) => new Map([...d.store.blocks.values()].map((b) => [b.id, b.text]));
 
 describe("Sync-Runden: wenig schreiben, nichts verlieren", () => {
-  it("eine Runde ohne Neues schreibt nichts; eine Änderung kostet zwei Transaktionen", async () => {
+  it("eine Runde ohne Neues schreibt nichts; eine Änderung kostet drei Transaktionen", async () => {
     const app = await start();
     const a = device(app, "aaaa");
     fill(a, 0, 1200);
@@ -69,7 +69,8 @@ describe("Sync-Runden: wenig schreiben, nichts verlieren", () => {
     a.store.transact("Edit", (tx) => tx.update("p3", (b) => { b.text = "changed"; }));
     a.reset();
     await a.client.syncOnce();
-    expect(a.counts.commits).toBe(2);
+    // Verlauf des Servers, der hinausgehende Stand (zum Zusammenführen), der Cursor
+    expect(a.counts.commits).toBe(3);
   });
 
   it("große Pakete, wenn der Server sie ankündigt; nach 413 wieder kleine, und alles kommt an", async () => {

@@ -140,18 +140,16 @@ test("Gleichungen rendern offline mit KaTeX und lassen sich bearbeiten", async (
 });
 
 // BSD-488: Der Dialog stand 12vh unter dem oberen Rand (Regel von .qf-backdrop gewann) und schloss unten bündig mit dem
-// Fenster ab – ohne Rundung und Schatten. Jetzt mittig mit Abstand oben und unten, in allen drei Prüfgrößen.
+// Fenster ab – ohne Rundung und Schatten. Seit dem 26.12.2026 ist er wie jeder Dialog eine Fläche am rechten Rand über die
+// volle Höhe (docs/design/elements.md, „Fenster nur im Notfall“).
 for (const [w, h] of [[900, 600], [1280, 820], [1728, 1000]] as const) {
-  test(`Versionsverlauf steht mittig mit Abstand zu beiden Rändern (${w} × ${h}, BSD-488)`, async ({ page }) => {
+  test(`Versionsverlauf liegt am rechten Rand über die volle Höhe (${w} × ${h}, BSD-488)`, async ({ page }) => {
     await page.setViewportSize({ width: w, height: h });
     await openWelcome(page);
     const dialog = await openHistory(page);
     await page.waitForTimeout(300); // rise-in
     const box = (await dialog.boundingBox())!;
-    const top = box.y;
-    const bottom = h - (box.y + box.height);
-    expect(top).toBeGreaterThan(8);
-    expect(bottom).toBeGreaterThan(8);
-    expect(Math.abs(top - bottom)).toBeLessThanOrEqual(2);
+    expect([Math.round(box.x + box.width), Math.round(box.y), Math.round(box.height)]).toEqual([w, 0, h]);
+    expect(box.x).toBeGreaterThanOrEqual(0);
   });
 }

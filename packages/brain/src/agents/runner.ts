@@ -10,9 +10,9 @@ import { ModelEngine, type ChatEngine } from "../engine.js";
 import { REVIEW_SYSTEM, reviewText } from "./goalReview.js";
 import { remaining } from "./budget.js";
 import { meteredEngine } from "./meteredEngine.js";
-import { NO_PLAN, type PlannedAction } from "./plan.js";
+import { isTrashPlan, NO_PLAN, trashedByPlan, type PlannedAction } from "./plan.js";
 import type { Rec, RunData } from "./records.js";
-import { handOver, planOnce, type PlannerExample } from "./planner.js";
+import { directPlan, handOver, planOnce, type PlanAttempt, type PlannerExample } from "./planner.js";
 import { failureKind, LIMIT_PAUSES, TEMPORARY_PAUSES } from "./recovery.js";
 import { Permissions, mainArgument, ruleArguments } from "./permissions.js";
 import { assess, type RuleDecider, type SafetyContext } from "./safety.js";
@@ -82,17 +82,18 @@ export const NOTE_OPTION = "File as note";
 const isOffline = (e: unknown) => e instanceof Error && /failed to fetch|networkerror|network error|load failed|cannot connect|ERR_INTERNET/i.test(e.message);
 
 export function taskSafety(ctx: PlanningContext, projectID?: string, minConfidence?: number): SafetyContext {
-  const project = ctx.projects.find((p) => p.id === projectID);
+  const all: readonly PlanningContext["projects"][number][] = [...ctx.projects, ...(ctx.inactive ?? [])];
+  const project = all.find((p) => p.id === projectID);
   const base = Permissions.from(ctx.main.permissions.rules, ctx.main.permissions.mode).layered(project?.permissions);
   const left = remaining(ctx.spentEUR, ctx.main.monthlyBudgetEUR);
   const projectLeft = remaining(project?.spentEUR ?? 0, project?.budgetEUR);
   const rules: RuleDecider = (a) => {
     const named = a.type === "file_to_project" && a.projectName ? a.projectName.trim().toLowerCase() : undefined;
-    const p = "projectID" in a && a.projectID ? ctx.projects.find((x) => x.id === a.projectID)
+    const p = "projectID" in a && a.projectID ? all.find((x) => x.id === a.projectID)
       : (named ? ctx.projects.find((x) => x.name.toLowerCase() === named) : undefined) ?? project;
     const perms = p === project ? base : base.layered(p?.permissions);
     const arg = a.type === "file_to_project" ? a.projectName ?? p?.name : mainArgument(a as unknown as Record<string, unknown>);
-    return perms.ruleVerdict({ tool: "based." + a.type, argument: arg, args: [...ruleArguments(a), ...projectArguments({ ...a, ...(p ? { projectID: p.id } : {}) }, ctx.projects)] }, false);
+    return perms.ruleVerdict({ tool: "based." + a.type, argument: arg, args: [...ruleArguments(a), ...projectArguments({ ...a, ...(p ? { projectID: p.id } : {}) }, all)] }, false);
   };
   return {
     mode: base.mode, rules, fixedMode: companyAsksBeforeChanges(),
@@ -104,9 +105,11 @@ export function taskSafety(ctx: PlanningContext, projectID?: string, minConfiden
 }
 
 export class TaskRunner {
-  private readonly owner: string;
+  private owner: string;
   private inFlight = new Map<string, Promise<void>>();
   private abort = new AbortController();
+  /** Je Auftrag, damit „Stop“ nur diesen einen beendet. */
+  private stops = new Map<string, AbortController>();
   /** Pause nach Überlast oder Limit, nur im Speicher: ein Neustart darf sofort wieder fragen. */
   private pauses = new Map<string, { tries: number; until: number }>();
 
@@ -114,11 +117,36 @@ export class TaskRunner {
     this.owner = o.owner ?? "runner-" + Math.random().toString(36).slice(2, 10);
   }
 
+  /** Neue Kennung, solange noch nichts läuft (ein duplizierter Tab hat die Kennung des ersten geerbt). */
+  rename(owner: string) {
+    if (!this.inFlight.size) this.owner = owner;
+  }
+
   /** Eingabe → Auftrag (zuerst gespeichert, auch offline) → im Hintergrund planen. */
   async submit(input: string, opts: { source?: string; projectID?: string } = {}): Promise<TaskView> {
+    const same = opts.projectID ? await this.openTwin(input, opts.projectID) : undefined;
+    if (same) return same;
     const t = await this.o.backend.createTask(input.trim(), { ...(opts.source ? { source: opts.source } : {}), ...(opts.projectID ? { projectID: opts.projectID } : {}) });
     this.kick(t.id);
     return t;
+  }
+
+  /**
+   * Dieselbe Nachricht noch einmal, solange die erste im selben Projekt offen ist: keine zweite gleiche Karte
+   * (Elijá, 26.12.2026). Eine Rückfrage bekommt die Wiederholung als Antwort und wird neu geplant, alles andere bleibt.
+   */
+  private async openTwin(input: string, projectID: string): Promise<TaskView | undefined> {
+    const words = (x: string) => x.trim().toLowerCase().replace(/\s+/g, " ").replace(/[\s.!?]+$/, "");
+    const said = words(input);
+    if (!said) return undefined;
+    const open = (await this.o.backend.tasks()).find(({ data }) => data.projectID === projectID && !data.githubIssue && !data.delegatedRunIDs?.length
+      && ["received", "understanding", "question", "proposal"].includes(data.state) && words(data.input) === said);
+    if (!open) return undefined;
+    if (open.data.state === "question") {
+      await this.o.backend.apply(open.id, { type: "answer", option: input.trim() });
+      void this.carryOn(open.id).catch((e: unknown) => this.o.onError?.(e));
+    } else if (needsWork(open.data.state)) this.kick(open.id);
+    return this.o.backend.task(open.id);
   }
 
   /** Nach Start/Neuladen oder wenn die Verbindung zurück ist: alles fortsetzen, was nicht fertig ist. */
@@ -174,6 +202,12 @@ export class TaskRunner {
     this.abort = new AbortController();
   }
 
+  /** „Stop“ an einem Auftrag: die laufende Anfrage ans Modell endet, danach beginnt hier nichts mehr. Wartet, bis er ruht. */
+  async cancel(id: string): Promise<void> {
+    this.stops.get(id)?.abort();
+    await this.inFlight.get(id);
+  }
+
   // MARK: Knöpfe der Karte
 
   /** Antwort auf eine Rückfrage. */
@@ -207,6 +241,15 @@ export class TaskRunner {
 
   /** Vorschlag/Rückfrage verwerfen: die Eingabe landet als Notiz in der Inbox (nichts geht verloren). */
   async dismiss(id: string): Promise<void> {
+    const { data } = await this.o.backend.task(id);
+    if (data.state === "proposal" && isTrashPlan(data.plan)) {
+      // „Keep project“: da gibt es nichts aufzuheben, also auch keine Notiz
+      const { projectID } = trashedByPlan(data.plan)[0]!;
+      const ctx = await this.o.backend.planningContext();
+      const name = [...ctx.projects, ...(ctx.inactive ?? [])].find((p) => p.id === projectID)?.name;
+      await this.o.backend.apply(id, { type: "decline", result: name ? `Kept “${name}”` : "Nothing was deleted" });
+      return;
+    }
     await this.o.backend.fileNote(id, "dismissed", true);
   }
 
@@ -270,7 +313,9 @@ export class TaskRunner {
   private async process(id: string): Promise<void> {
     const b = this.o.backend;
     // Das Signal dieses Laufs: `stop()` setzt für spätere Aufträge ein neues ein.
-    const stop = this.abort.signal;
+    const own = new AbortController();
+    this.stops.set(id, own);
+    const stop = AbortSignal.any([this.abort.signal, own.signal]);
     if (!!(await b.task(id)).data.serverRequest !== !!this.o.serverProjects) return;
     if (!(await b.claim(id, this.owner, TASK_LEASE_SECONDS))) return;
     // Solange dieser Prozess am Auftrag arbeitet, verlängert er die Lease. Wird er geschlossen, läuft sie nach zwei
@@ -306,9 +351,10 @@ export class TaskRunner {
             if (!runID) { await b.apply(id, { type: "understand" }); break; }
             const meter = meteredEngine(engine, (patch) => b.updateRun(runID, patch), (usage, model) => b.addTaskUsage(id, usage, model));
             if (stop.aborted) return;
-            let attempt;
+            let attempt: Pick<PlanAttempt, "parse" | "raw">;
             try {
-              attempt = await planOnce(meter.engine, t.data.input, { projects: ctx.projects, answers: t.data.answers, examples: ctx.examples, agents: ctx.agents, previousError: t.data.attempts > 0 ? t.data.error : undefined, today: this.today() }, stop);
+              const direct = directPlan(t.data.input, t.data.projectID);
+              attempt = direct ? { parse: { ok: true as const, plan: direct }, raw: "" } : await planOnce(meter.engine, t.data.input, { projects: ctx.projects, inactive: ctx.inactive, currentProjectID: t.data.projectID, answers: t.data.answers, examples: ctx.examples, agents: ctx.agents, previousError: t.data.attempts > 0 ? t.data.error : undefined, today: this.today() }, stop);
             } catch (e) {
               if (isAbort(e) || stop.aborted) return;
               if (meter.state.refusal) {
@@ -348,6 +394,7 @@ export class TaskRunner {
               break;
             }
             this.pauses.delete(id);
+            if (stop.aborted) return;
             const r = assess(attempt.parse.plan, taskSafety(await b.planningContext(), t.data.projectID, this.o.minConfidence));
             await b.apply(id, { type: "planned", plan: attempt.parse.plan, decisions: r.decisions, next: r.next, ...(r.question ? { question: r.question } : {}), ...(r.proposal ? { proposal: r.proposal } : {}) });
             break;
@@ -363,6 +410,7 @@ export class TaskRunner {
       }
     } finally {
       clearInterval(renew);
+      this.stops.delete(id);
       await b.release(id, this.owner).catch(() => undefined);
     }
   }

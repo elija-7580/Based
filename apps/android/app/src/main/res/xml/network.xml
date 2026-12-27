@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich -->
+<!-- A server of one's own may stand in the home network without a certificate, as the web app allows it too. -->
+<network-security-config><base-config cleartextTrafficPermitted="true" /></network-security-config>

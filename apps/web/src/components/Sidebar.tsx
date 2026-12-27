@@ -8,7 +8,7 @@ import { VirtualList } from "@based/ui";
 import { unreadCount, unreadLabel } from "@based/brain/inbox";
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
 import { requestSettingsSection } from "../shell/quickCommands.js";
-import { useLayoutOptions, updateLayout } from "../shell/layoutOptions.js";
+import { useLayoutOptions } from "../shell/layoutOptions.js";
 import "./workspace.css";
 import { BasedIconButton, BasedNavRow } from "@based/ui/astryx";
 import { commandVisible as navCommandVisible, featureVisible } from "../shell/beta.js";
@@ -30,6 +30,7 @@ import { collapsedSections, expandedPages, recentPages, sidebarNavPrefs, startPa
 import { AreaFamily, AreaName, useAreaColumnRoom, useAreaSubFilled } from "../shell/areaSidebar.js";
 import { CalendarPlaces, TasksPlaces, TeamPlaces } from "../shell/areaPlaces.js";
 import { AREA_FAMILY, areaParent, cleanNavPrefs, foldRail, RAIL_PITCH, RAIL_PITCH_NAMED, hideNav, moveNav, NAV, navAvailable, navPlace, navRoute, pinNav, shownLayout, showNav, unpinNav, type NavID, type NavPrefs } from "../shell/sidebarNav.js";
+import { resetSidebar } from "../shell/resetSidebar.js";
 import { applySidebar, isSidebarToggle, SIDEBAR_MAX, SIDEBAR_MIN, sidebarSize } from "../shell/sidebarSize.js";
 import { assetsLabel } from "../assetBridge.js";
 import { meetingHost } from "../editorSlot.js";
@@ -83,6 +84,8 @@ interface Props {
 }
 
 interface Menu {
+  /** Zeile, in der das Menü aufging: dort öffnet „Rename“ das Feld (eine Seite kann mehrfach dastehen). */
+  key: string;
   id: string;
   x: number;
   y: number;
@@ -365,10 +368,10 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
   const act = useRef<RowActions>(undefined!);
   act.current = {
     open, pick, toggle, add: addInside, rename: commitRename,
-    menu: (id, x, y) => {
+    menu: (id, x, y, key) => {
       // Rechtsklick außerhalb der Auswahl: nur diese Seite.
       if (picked.size && !picked.has(id)) clearPicked();
-      setMenu({ id, x, y });
+      setMenu({ id, x, y, key });
     },
     cancelRename: () => setRenaming(undefined),
     dragStart: (e, row) => {
@@ -477,7 +480,7 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
         active={row.id === activeID}
         picked={picked.has(row.id)}
         favorite={outline?.favorites.includes(row.id) ?? false}
-        renaming={renaming === row.id && !row.key.startsWith("fav/")}
+        renaming={renaming === row.key}
         dropClass={dropClass}
         canAdd={guestAccess(row.id) !== "read"}
         act={act}
@@ -758,10 +761,6 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
         ) : null}
       </div>
   );
-  const resetNavigation = () => {
-    sidebarNavPrefs.set({ pinned: [], hidden: [] });
-    updateLayout({ actions: "regular", create: true, railLabels: false });
-  };
   return (
     <>
     {tiny ? (
@@ -859,7 +858,7 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
           onPin={() => changeNav((p) => pinNav(p, navMenu.id))} onUnpin={() => changeNav((p) => unpinNav(p, navMenu.id))} onHide={() => changeNav((p) => hideNav(p, navMenu.id))}
           onToggle={(id, on) => changeNav((p) => (on ? showNav(p, id) : hideNav(p, id)))}
           onLower={() => changeNav((p) => moveNav(p, navMenu.id, "footer", undefined, { advanced, ai, workspace: !railOnly }))}
-          onReset={resetNavigation} />
+          onReset={resetSidebar} />
       ) : null}
       {menu && picked.size > 1 && picked.has(menu.id) ? (
         <BulkMenu
@@ -887,7 +886,7 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
           canNest={outline?.nodes[menu.id]?.kind === "page"}
           onClose={() => setMenu(undefined)}
           onFavorite={(on) => void client.command({ op: "favorite", ids: [menu.id], on })}
-          onRename={() => setRenaming(menu.id)}
+          onRename={() => setRenaming(menu.key)}
           onAdd={() => void addInside(menu.id)}
           onMove={() => setMoving([menu.id])}
           onDuplicate={() => void client.command({ op: "duplicate", ids: [menu.id] })}
@@ -958,7 +957,7 @@ interface RowActions {
   pick: (id: string, mode: "toggle" | "range", key: string) => void;
   toggle: (id: string) => void;
   add: (id: string) => void;
-  menu: (id: string, x: number, y: number) => void;
+  menu: (id: string, x: number, y: number, key: string) => void;
   rename: (id: string, title: string) => void;
   cancelRename: () => void;
   dragStart: (e: DragEvent<HTMLElement>, row: PageRowData) => void;
@@ -1032,7 +1031,7 @@ const PageRow = memo(function PageRow(p: RowProps) {
       onDrop={(e) => p.act.current.drop(e, row)}
       onContextMenu={(e) => {
         e.preventDefault();
-        p.act.current.menu(row.id, e.clientX, e.clientY);
+        p.act.current.menu(row.id, e.clientX, e.clientY, row.key);
       }}
     >
       <button
@@ -1077,7 +1076,7 @@ const PageRow = memo(function PageRow(p: RowProps) {
           onClick={(e) => {
             e.stopPropagation();
             const r = e.currentTarget.getBoundingClientRect();
-            p.act.current.menu(row.id, r.left, r.bottom);
+            p.act.current.menu(row.id, r.left, r.bottom, row.key);
           }}
         >
           <Icon name="more" size={16} />

@@ -3,6 +3,7 @@
 // `runPlan` führt sie der Reihe nach aus – Regeln gelten weiter (deny blockiert), „ask“-Regeln gelten als mit dem
 // Plan beantwortet. Jeder Schritt erscheint als Werkzeug-Karte im Transkript (toolUse + toolResult).
 import type { JSONValue } from "@based/core";
+import { alwaysAsks } from "./agents/permissions.js";
 import { executeTool, type ToolHost, type ToolPolicy, type ToolResult } from "./engine.js";
 import type { ChatEvent } from "./events.js";
 import type { ToolCall } from "./messages.js";
@@ -45,15 +46,18 @@ export async function runPlan(
   signal: AbortSignal,
   emit: (e: ChatEvent) => void,
   newID: () => string = () => globalThis.crypto.randomUUID(),
+  /** Fragt den Menschen bei dem, was in jedem Modus fragt (nach außen senden, endgültig löschen); ohne: abgelehnt. */
+  ask: NonNullable<ToolPolicy["approve"]> = async () => false,
 ): Promise<PlanStepResult[]> {
   const out: PlanStepResult[] = [];
-  const approved: ToolPolicy = { mode: "free", rules: policy.rules, paths: policy.paths, approve: async () => true };
+  const approved: ToolPolicy = { mode: "free", rules: policy.rules, paths: policy.paths, approve: async (call, ended) =>
+    (alwaysAsks({ tool: call.name }, host.isWrite(call.name)) !== undefined || host.asks?.(call.name) ? ask(call, ended) : true) };
   for (const step of steps) {
     if (signal.aborted) break;
     const id = newID();
     emit({ type: "toolUse", id, name: step.name, input: step.arguments });
     const result = await executeTool(host, { id, name: step.name, arguments: step.arguments }, approved, signal, () => {});
-    emit({ type: "toolResult", id, output: result.text, isError: result.isError });
+    emit({ type: "toolResult", id, output: result.text, isError: result.isError, ...(result.undo ? { undo: result.undo } : {}) });
     out.push({ step, result });
   }
   return out;

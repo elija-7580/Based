@@ -7,15 +7,15 @@ import { FakeServer } from "./fake-server.js";
 
 describe("Sync-Fähigkeiten", () => {
   it("ohne Angaben: Seiten zu pageSize, kein bytes, kein gzip", () => {
-    expect(syncCapabilities(undefined, 500, PULL_PAGE_BYTES)).toEqual({ pullLimit: 500, pullBytes: undefined, pushLimit: 500, gzip: false });
-    expect(syncCapabilities({ oldestSeq: 3 }, 500, PULL_PAGE_BYTES)).toEqual({ pullLimit: 500, pullBytes: undefined, pushLimit: 500, gzip: false });
-    expect(syncCapabilities({ sync: "ja" as never }, 500, PULL_PAGE_BYTES)).toEqual({ pullLimit: 500, pullBytes: undefined, pushLimit: 500, gzip: false });
+    expect(syncCapabilities(undefined, 500, PULL_PAGE_BYTES)).toEqual({ pullLimit: 500, pullBytes: undefined, pushLimit: 500, gzip: false, seen: false });
+    expect(syncCapabilities({ oldestSeq: 3 }, 500, PULL_PAGE_BYTES)).toEqual({ pullLimit: 500, pullBytes: undefined, pushLimit: 500, gzip: false, seen: false });
+    expect(syncCapabilities({ sync: "ja" as never }, 500, PULL_PAGE_BYTES)).toEqual({ pullLimit: 500, pullBytes: undefined, pushLimit: 500, gzip: false, seen: false });
   });
 
   it("mit Angaben: größere Seiten nur zusammen mit der Byte-Grenze, höchstens 5000", () => {
-    expect(syncCapabilities({ sync: { maxPage: 5000, pageBytes: true, gzip: true } }, 500, 1000)).toEqual({ pullLimit: 5000, pullBytes: 1000, pushLimit: 2000, gzip: true });
-    expect(syncCapabilities({ sync: { maxPage: 100_000, pageBytes: true } }, 500, 1000)).toEqual({ pullLimit: 5000, pullBytes: 1000, pushLimit: 500, gzip: false });
-    expect(syncCapabilities({ sync: { maxPage: 5000, gzip: true } }, 500, 1000)).toEqual({ pullLimit: 500, pullBytes: undefined, pushLimit: 500, gzip: true });
+    expect(syncCapabilities({ sync: { maxPage: 5000, pageBytes: true, gzip: true } }, 500, 1000)).toEqual({ pullLimit: 5000, pullBytes: 1000, pushLimit: 2000, gzip: true, seen: false });
+    expect(syncCapabilities({ sync: { maxPage: 100_000, pageBytes: true } }, 500, 1000)).toEqual({ pullLimit: 5000, pullBytes: 1000, pushLimit: 500, gzip: false, seen: false });
+    expect(syncCapabilities({ sync: { maxPage: 5000, gzip: true } }, 500, 1000)).toEqual({ pullLimit: 500, pullBytes: undefined, pushLimit: 500, gzip: true, seen: false });
     expect(syncCapabilities({ sync: { maxPage: 100, pageBytes: true } }, 500, 1000).pullLimit).toBe(500);
   });
 

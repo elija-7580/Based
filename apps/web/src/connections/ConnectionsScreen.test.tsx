@@ -85,3 +85,41 @@ test("two servers with the same name: Edit opens the row that was clicked", () =
     aiSetting.set(prev);
   }
 });
+
+test("a sign-in that waits for the browser can be cancelled and does not hold up other connections", async () => {
+  let cancelled = false;
+  const pause = vi.fn();
+  const dispose = registerConnectionSource({
+    id: "waiting", subscribe: () => () => {}, getVersion: () => 1,
+    items: () => [
+      { id: "tool:slow", name: "Slow", group: "tools", icon: "link", state: "reconnect", actions: [{ id: "reconnect", label: "Sign in again", waits: true,
+        run: (signal?: AbortSignal) => new Promise<void>((_, no) => signal!.addEventListener("abort", () => { cancelled = true; no(new Error("Cancelled.")); })) }] },
+      { id: "tool:other", name: "Other", group: "tools", icon: "link", state: "reconnect", actions: [{ id: "reconnect", label: "Reconnect", run: pause }] },
+    ],
+    offers: () => [],
+  });
+  const status = { state: "local" };
+  const client = { subscribe: () => () => {}, getState: () => ({ status }) } as unknown as StoreClient;
+  const prev = aiSetting.get();
+  aiSetting.set(true);
+  const host = document.createElement("main");
+  document.body.append(host);
+  const root = createRoot(host);
+  const button = (name: string) => [...host.querySelectorAll<HTMLElement>("button")].find((b) => b.getAttribute("aria-label") === name);
+  try {
+    flushSync(() => root.render(<ConnectionsScreen client={client} embedded />));
+    flushSync(() => button("Sign in again Slow")!.click());
+    flushSync(() => button("Reconnect Other")!.click());
+    await vi.waitFor(() => expect(pause).toHaveBeenCalledOnce());
+    flushSync(() => button("Cancel sign-in for Slow")!.click());
+    await vi.waitFor(() => expect(button("Cancel sign-in for Slow")).toBeUndefined());
+    expect(cancelled).toBe(true);
+    // Selbst abgebrochen: keine Fehlermeldung.
+    expect(document.body.textContent).not.toContain("Cancelled.");
+  } finally {
+    root.unmount();
+    host.remove();
+    dispose();
+    aiSetting.set(prev);
+  }
+});

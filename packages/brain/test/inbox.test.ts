@@ -234,6 +234,15 @@ describe("Pings von Agenten (Werkzeug notify_user)", () => {
 describe("Vorschläge („For you“)", () => {
   const ideas = [{ id: "morning", name: "Morning briefing", when: "daily 07:00", prompt: "Prepare my briefing", description: "Every day at 07:00." }];
 
+  it("fragt der Hauptagent an einer Aufgabe nach, meldet der Lauf keine Freigabe", () => {
+    const { agents, inbox } = setup();
+    const run = agents.createRun({ kind: "main", status: "needsYou", agentID: MAIN_AGENT_ID, title: "Plan the party", taskID: "11111111-1111-4111-8111-111111111111" });
+    expect(inbox.sync().created.filter((n) => n.data.kind === "needsYou")).toEqual([]);
+    // Will er wirklich etwas tun, das eine Freigabe braucht, meldet er sich weiter.
+    agents.updateRun(run.id, { approval: { callID: "c1", name: "trash_page", arguments: {} } });
+    expect(inbox.sync().created.map((n) => n.data.title)).toEqual(["Main agent needs your approval"]);
+  });
+
   it("Regeln: wartende Freigabe, gescheiterter Lauf, Routinen-Idee; nach Wichtigkeit", () => {
     const { agents, inbox, clock } = setup();
     const waiting = agents.assign({ agentID: MAIN_AGENT_ID }, "Clean up the wiki");

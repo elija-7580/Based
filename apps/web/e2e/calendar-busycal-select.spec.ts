@@ -3,7 +3,7 @@
 //
 // Kalender mit der Bedienung von BusyCal, nächste Runde (Elija 25.12.2026, „Alles bitte“): Arbeitszeit und Stunden zoomen,
 // mehrere Termine auswählen, Aufgaben per Quick Entry.
-// Fotos (BASED_SCREENSHOTS=1, Chromium): docs/design/screens/web-calendar-<select|work|task>-…-<theme>-<breite>.png.
+// Fotos (BASED_SCREENSHOTS=1, Chromium): test-results/screens/web-calendar-<select|work|task>-…-<theme>-<breite>.png.
 import { expect, type Locator, type Page } from "@playwright/test";
 import { test } from "./replay/fixture.js";
 
@@ -57,7 +57,7 @@ for (const theme of ["light", "dark"] as const) {
       expect(await noSideScroll(page)).toBe(true);
       await expect(bar.getByRole("button", { name: /^Duplicate/ })).toBeInViewport();
       if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium")
-        await page.screenshot({ path: `../../docs/design/screens/web-calendar-select-${theme}-${size.width}.png` });
+        await page.screenshot({ path: `test-results/screens/web-calendar-select-${theme}-${size.width}.png` });
     }
     await page.setViewportSize(SIZES[0]!);
 
@@ -66,7 +66,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.keyboard.press("Shift+ArrowDown");
     await expect(bar).toContainText("Move 30 min later");
     if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium")
-      await page.screenshot({ path: `../../docs/design/screens/web-calendar-select-move-${theme}-1280.png` });
+      await page.screenshot({ path: `test-results/screens/web-calendar-select-move-${theme}-1280.png` });
     await page.keyboard.press("Enter");
     await expect(chip(screen, "Standup")).toContainText("10:00");
     await expect(chip(screen, "Lunch")).toContainText("12:30");
@@ -117,7 +117,7 @@ for (const theme of ["light", "dark"] as const) {
       if (process.env.BASED_SCREENSHOTS !== "1" || browserName !== "chromium") return;
       for (const size of SIZES) {
         await page.setViewportSize(size);
-        await page.screenshot({ path: `../../docs/design/screens/web-calendar-work-${name}-${theme}-${size.width}.png` });
+        await page.screenshot({ path: `test-results/screens/web-calendar-work-${name}-${theme}-${size.width}.png` });
       }
       await page.setViewportSize(SIZES[0]!);
     };
@@ -184,7 +184,7 @@ for (const theme of ["light", "dark"] as const) {
       await page.setViewportSize(size);
       expect(await noSideScroll(page)).toBe(true);
       if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium")
-        await page.screenshot({ path: `../../docs/design/screens/web-calendar-task-${theme}-${size.width}.png` });
+        await page.screenshot({ path: `test-results/screens/web-calendar-task-${theme}-${size.width}.png` });
     }
     await page.setViewportSize(SIZES[0]!);
     await field.press("Enter");

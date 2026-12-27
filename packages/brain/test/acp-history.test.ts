@@ -105,7 +105,18 @@ describe("CLI-Verlauf", () => {
 describe("Setup-Doctor", () => {
   const tools = (have: Record<string, boolean>): DoctorTool[] => toolCatalog("darwin").map((t) => ({ ...t, path: have[t.id] ? `/usr/bin/${t.id}` : undefined, version: have[t.id] ? "1.0" : undefined }));
   const ctx = (o: Partial<StatusContext> = {}): StatusContext => ({ claudeLoggedIn: true, unapprovedKeys: () => [], found: () => false, approveHint: (a, n) => `BASED_CODING_ENV=${a}=${n.join(",")}`, ...o });
-  const claude = DEFAULT_AGENTS.find((a) => a.id === "claude")!, codex = DEFAULT_AGENTS.find((a) => a.id === "codex")!, gemini = DEFAULT_AGENTS.find((a) => a.id === "gemini")!;
+  // Keep the legacy npx cases below for existing server definitions.
+  const legacy=(id:string)=>({...DEFAULT_AGENTS.find(a=>a.id===id)!,command:"npx",args:["-y","@zed-industries/"+id+"-acp"]});
+  const claude=legacy("claude"),codex=legacy("codex"),gemini=DEFAULT_AGENTS.find(a=>a.id==="gemini")!;
+  it("direct adapters require an installed command and never download at start",()=>{
+    for(const a of DEFAULT_AGENTS.slice(0,2)){
+      expect(a.args).toEqual([]);
+      expect(a.command).toBe(a.id==="codex"?"codex-acp":"claude-agent-acp");
+      const both=tools({claude:true,codex:true});
+      expect(agentStatus(a,both,ctx()).state).toBe("missing");
+      expect(agentStatus(a,both,ctx({found:c=>c===a.command})).state).toBe("ready");
+    }
+  });
 
   it("Claude: bereit, Login fehlt, Schlüssel nicht freigegeben", () => {
     const all = tools({ node: true, npx: true, claude: true });

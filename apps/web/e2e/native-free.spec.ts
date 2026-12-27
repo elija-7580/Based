@@ -173,7 +173,7 @@ test("Blockmenü (⋮⋮) öffnet direkt am Griff, nicht je nach Block verschobe
   await fresh(page);
   await page.getByRole("treeitem", { name: "Welcome to Based" }).click();
   await expect(page.getByTestId("page-content")).toContainText("This is your workspace");
-  for (const text of ["Start here", "Press ⌘K"]) {
+  for (const text of ["Start here", "press ⌘K"]) {
     const h = await openBlockMenu(page, text);
     const menu = page.getByTestId("block-menu");
     await expect(menu).toBeVisible();
@@ -298,7 +298,7 @@ for (const theme of ["light", "dark"] as const) test(`Rechtsklick auf falsch ges
   await expect(menu.getByRole("menuitem", { name: "Learn spelling" })).toBeVisible();
   await expect(menu.getByRole("menuitem", { name: "Ignore spelling" })).toBeVisible();
   await expect(menu.getByRole("menuitem", { name: /^Paste/ })).toBeVisible(); // die Text-Einträge bleiben darunter
-  if (browserName === "chromium") await page.screenshot({ path: `../../docs/design/screens/web-context-spelling-${theme}.png` });
+  if (browserName === "chromium") await page.screenshot({ path: `test-results/screens/web-context-spelling-${theme}.png` });
   await items.nth(0).click();
   await expect(menu).toHaveCount(0);
   await expect(field).toHaveText("Ein Beispiel hier");

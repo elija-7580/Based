@@ -20,9 +20,25 @@ export const sessionKey = (server: SyncConfig): string => server.url + "\n" + se
 
 type Step = "on" | "scan" | "off" | "codes" | "connect" | "disconnect";
 
+/** Kopieren ging nicht: der Text steht markierbar darüber. */
+export const CopyFailed = ({ what }: { what: string }) => <p role="alert" className="dialog-error">Couldn’t copy. Select the {what} above and copy it yourself.</p>;
+
+/** Abmelden ging nicht: der Server lässt dieses Gerät weiter hinein, also bleibt es auch hier angemeldet. */
+export function SignOutFailed({ error, onClose, onRetry }: { error: string; onClose: () => void; onRetry: () => void }) {
+  return (
+    <BasedDialog open onClose={onClose} title="You are still signed in" testID="sign-out-failed"
+      actions={<>
+        <BasedButton label="Close" variant="ghost" onClick={onClose} />
+        <BasedButton label="Try again" variant="primary" onClick={onRetry} />
+      </>}>
+      <p role="alert" className="dialog-error">{error}</p>
+    </BasedDialog>
+  );
+}
+
 /** Wiederherstellungs-Codes gibt es nur einmal zu sehen: der Dialog schließt allein über „I saved them“. */
 export function RecoveryCodes({ codes, twoFactor, onClose }: { codes: string[]; twoFactor: boolean; onClose: () => void }) {
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<boolean>();
   return (
     <BasedDialog open form required onClose={onClose} title="Save your recovery codes" testID="account-codes"
       subtitle={twoFactor
@@ -33,6 +49,7 @@ export function RecoveryCodes({ codes, twoFactor, onClose }: { codes: string[]; 
         <BasedButton label="I saved them" variant="primary" onClick={onClose} />
       </>}>
       <Snippet testID="account-codes-list">{codes.join("\n")}</Snippet>
+      {copied === false ? <CopyFailed what="codes" /> : null}
     </BasedDialog>
   );
 }
@@ -49,6 +66,7 @@ export interface SignInSecurity {
 export function useSignInSecurity(server: SyncConfig, { ownCodes = false, onChanged, revision = 0 }: { ownCodes?: boolean; onChanged?: () => void; revision?: number } = {}): SignInSecurity {
   const [two, setTwo] = useState<TwoFactorState>();
   const [company, setCompany] = useState<CompanySelf>();
+  const [unread, setUnread] = useState(false);
   const [step, setStep] = useState<Step>();
   const [current, setCurrent] = useState("");
   const [code, setCode] = useState("");
@@ -68,6 +86,7 @@ export function useSignInSecurity(server: SyncConfig, { ownCodes = false, onChan
     setOwner(session);
     setTwo(undefined);
     setCompany(undefined);
+    setUnread(false);
     setStep(undefined);
     setCurrent("");
     setCode("");
@@ -80,10 +99,11 @@ export function useSignInSecurity(server: SyncConfig, { ownCodes = false, onChan
   const load = useCallback(async () => {
     const mine = ++asked.current;
     const from = latest.current;
-    const [t, c] = await Promise.all([twoFactorState(from), companySelf(from)]);
+    const [t, c] = await Promise.allSettled([twoFactorState(from), companySelf(from)]);
     if (mine !== asked.current || sessionKey(latest.current) !== sessionKey(from)) return;
-    setTwo(t);
-    setCompany(c);
+    setTwo(t.status === "fulfilled" ? t.value : undefined);
+    setCompany(c.status === "fulfilled" ? c.value : undefined);
+    setUnread(t.status === "rejected" || c.status === "rejected");
   }, [server.url, server.token]);
   useEffect(() => { void load(); }, [load, revision]);
   const changed = async () => { await load(); onChanged?.(); };
@@ -135,6 +155,7 @@ export function useSignInSecurity(server: SyncConfig, { ownCodes = false, onChan
     ...(!company?.configured || !company.account ? [] : company.connected
       ? [{ label: `Disconnect ${name}…`, ...(company.email ? { description: company.email } : {}), onSelect: () => open("disconnect") }]
       : [{ label: `Connect ${name}…`, description: "Sign in with your company account", onSelect: () => open("connect") }]),
+    ...(unread ? [{ label: "Reload sign-in options", description: "Could not be loaded", onSelect: () => void load() }] : []),
   ];
   const texts: Record<Exclude<Step, "scan">, { title: string; subtitle: string; action: string }> = {
     on: { title: "Turn on two-step sign-in", subtitle: "After your password, Based also asks for a code from an authenticator app on your phone. Enter your password to start.", action: "Continue" },

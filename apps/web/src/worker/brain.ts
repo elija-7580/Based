@@ -1,13 +1,14 @@
 // BSD-163 / BSD-198: Agent-Brain-Seite des Store-Hosts (Muster wie worker/chat.ts). Skills und Memories liegen als
 // echte Datenbanken im Store (AgentBrain), der Skill-Router und der lokale Index laufen hier neben den Daten; der
 // Hauptthread bekommt nur Ergebnisse. Schützt die Brain-Seiten vor dem Löschen und repariert nach Änderungen.
-import { isPageLike, isTrashed, meetingInfo, meetingTranscript, parseKey, plainText, titleOf, transcriptText, type StoreChange, type WorkspaceStore } from "@based/core";
+import { isPageLike, isTrashed, meetingInfo, meetingTranscript, parseKey, plainText, runAtOnce, titleOf, transcriptText, type StoreChange, type Work, type WorkspaceStore } from "@based/core";
 import {
   AgentBrain, BrainTools, CHAT_TYPE, chunkTexts, deletableIDs, LEARN_PAGE_CHARS, learnedPageIDs, LocalSemanticIndex, personalContext, protectedIDs, SkillCodecError, skillFoldersFromZip, skillFoldersToZip, SkillRouter,
   E5_CALIBRATION, STYLE_SAMPLE_CHARS,
   type localModels, type Citation, type LearnCandidate, type MemoryKind, type MemoryRecord, type MemorySuggestion, type SemanticHit, type SkillCorrection, type SkillFolder, type SkillRecord, type SkillRouting, type TextEmbedder, type ToolResult, type ToolSpec,
 } from "@based/brain";
 import type { JSONValue } from "@based/core";
+import { nextMessage } from "./nextMessage.js";
 
 export type BrainAction =
   | { op: "status" }
@@ -23,6 +24,8 @@ export type BrainAction =
   | { op: "skillsByID"; ids: string[] }
   | { op: "memories" }
   | { op: "saveMemory"; title: string; kind: MemoryKind; body: string; updates?: string }
+  /** Aus einem anderen Assistenten übernommen und einzeln geprüft; `from` steht als Herkunft an jeder Memory. */
+  | { op: "importMemories"; facts: { fact: string; kind: MemoryKind }[]; from?: string }
   | { op: "personNames" }
   /** Lernen aus Notizen (brain/learner.ts): geänderte Seiten; `seed` nimmt einmal die zuletzt bearbeiteten dazu. */
   | { op: "learnCandidates"; seed?: boolean }
@@ -64,6 +67,8 @@ export type ResolvedCitation = Omit<Citation, "number">;
 export class BrainHost {
   readonly brain: AgentBrain;
   private index: LocalSemanticIndex | undefined;
+  /** Der erste Aufbau von `index`, solange er läuft (siehe `prepareIndex`). */
+  private indexing: Work<void> | undefined;
   private indexDirty = new Set<string>();
   private router: { revision: number; router: SkillRouter } | undefined;
   private repairQueued = false;
@@ -80,7 +85,7 @@ export class BrainHost {
       this.brain.protect();
       this.active = true;
     }
-    this.tools = new BrainTools(store, this.brain, () => this.semantic(), embedder, allowMemoryEmbeddings, openMemoryVectors);
+    this.tools = new BrainTools(store, this.brain, () => this.semantic(), embedder, allowMemoryEmbeddings, openMemoryVectors, { pause: nextMessage });
   }
 
   async rankFacts(query: string, eligible: ReadonlySet<string>): Promise<string[]> {
@@ -107,9 +112,28 @@ export class BrainHost {
       .finally(() => clearTimeout(timer));
   }
 
+  /**
+   * Was über viele Seiten geht, in Stücken: der Host lässt dazwischen Anfragen der Oberfläche vor. `undefined`: die
+   * Aktion ist kurz, `handle` genügt. Das Ergebnis kann ein Promise sein (lokales Modell).
+   */
+  work(a: BrainAction): Work<unknown> | undefined {
+    switch (a.op) {
+      case "learnCandidates": return this.learnCandidates(a.seed === true);
+      case "styleSamples": return this.styleSamples();
+      case "related": return this.withIndex(a);
+      case "tool": return a.name === "semantic_search" || a.name === "related_pages" ? this.withIndex(a) : undefined;
+      default: return undefined;
+    }
+  }
+
+  private *withIndex(a: BrainAction): Work<unknown> {
+    yield* this.prepareIndex();
+    return this.handle(a);
+  }
+
   handle(a: BrainAction): unknown {
     const b = this.brain;
-    if (a.op === "ensure" || a.op === "saveSkill" || a.op === "importSkills" || a.op === "saveMemory" || a.op === "learnSave" || a.op === "saveStyle") this.active = true;
+    if (a.op === "ensure" || a.op === "saveSkill" || a.op === "importSkills" || a.op === "saveMemory" || a.op === "importMemories" || a.op === "learnSave" || a.op === "saveStyle") this.active = true;
     switch (a.op) {
       case "status": {
         const ids = b.find();
@@ -131,13 +155,14 @@ export class BrainHost {
         ...m, createdAt: this.store.blocks.get(m.id)?.createdAt, pinned: this.store.workspace.favorites.includes(m.id),
       }));
       case "saveMemory": return b.saveMemory({ title: a.title, kind: a.kind, body: a.body, updates: a.updates });
+      case "importMemories": return a.facts.filter((f) => b.remember({ fact: f.fact, kind: f.kind, app: a.from }).outcome === "saved").length;
       case "personNames": return b.personNames();
-      case "learnCandidates": return this.learnCandidates(a.seed === true) satisfies LearnCandidate[];
+      case "learnCandidates": return runAtOnce(this.learnCandidates(a.seed === true)) satisfies LearnCandidate[];
       case "learnSave": {
         this.learnDirty.delete(a.pageID);
         return a.suggestions.map((s) => b.saveLearned(s, a.pageID));
       }
-      case "styleSamples": return this.styleSamples();
+      case "styleSamples": return runAtOnce(this.styleSamples());
       case "saveStyle": return b.setStyle(a.body);
       case "learned": {
         const all = b.exists ? b.learnedMemories() : [];
@@ -148,7 +173,7 @@ export class BrainHost {
       case "resolveCitations": return this.resolveCitations(a.markers);
       case "related": return this.related(a.pageID, a.limit ?? 5);
       case "toolSpecs": return this.tools.specs satisfies ToolSpec[];
-      // BSD-231 Teil 3b: asynchron (semantic_search mit lokalem Modell); der Worker wartet auf die Antwort.
+      // BSD-231 Teil 3b: asynchron (semantic_search mit lokalem Modell); der Worker nimmt solange andere Anfragen an.
       case "tool": return this.tools.callAsync(a.name, a.input) satisfies Promise<ToolResult>;
     }
   }
@@ -197,14 +222,38 @@ export class BrainHost {
   // MARK: Lokaler Index (BSD-62)
 
   semantic(): LocalSemanticIndex {
+    runAtOnce(this.prepareIndex());
+    return this.index!;
+  }
+
+  /** Den Index auf den Stand bringen, je Seite ein Stück. Mehrere Aufrufer teilen sich den ersten Aufbau. */
+  private *prepareIndex(): Work<void> {
     if (!this.index) {
       this.index = new LocalSemanticIndex();
-      for (const b of [...this.store.skeletonBlocks()]) if (isPageLike(b)) this.indexPage(b.id);
-      this.indexDirty.clear();
+      this.indexing = this.buildIndex();
     }
-    for (const id of this.indexDirty) this.indexPage(id);
-    this.indexDirty.clear();
-    return this.index;
+    while (this.indexing) {
+      try {
+        if (this.indexing.next().done) this.indexing = undefined;
+      } catch (e) {
+        this.index = this.indexing = undefined; // Datei gerade nicht lesbar: beim nächsten Mal von vorn
+        throw e;
+      }
+      if (this.indexing) yield;
+    }
+    for (const id of [...this.indexDirty]) {
+      this.indexDirty.delete(id);
+      try { this.indexPage(id); } catch (e) {
+        this.indexDirty.add(id); // Datei gerade nicht lesbar: beim nächsten Mal
+        throw e;
+      }
+      yield;
+    }
+  }
+
+  private *buildIndex(): Work<void> {
+    const pages = [...this.store.skeletonBlocks()].filter(isPageLike).map((b) => b.id);
+    for (const id of pages) { this.indexPage(id); yield; }
   }
 
   private indexPage(id: string) {
@@ -230,7 +279,6 @@ export class BrainHost {
 
   /** BSD-231 Teil 3b: mit lokalem Embedding-Modell nach Bedeutung, sonst TF-IDF. */
   private async related(pageID: string, limit: number): Promise<(SemanticHit & { title: string })[]> {
-    this.semantic(); // Index aktuell halten
     return (await this.tools.relatedPages(pageID, limit)).filter((h) => !isTrashed(this.store, h.pageID)).map((h) => ({ ...h, title: titleOf(this.store, h.pageID) }));
   }
 
@@ -278,7 +326,7 @@ export class BrainHost {
     return pages.sort((a, b) => b.updatedAt - a.updatedAt).slice(0, limit).map((b) => b.id);
   }
 
-  private learnCandidates(seed: boolean): LearnCandidate[] {
+  private *learnCandidates(seed: boolean): Work<LearnCandidate[]> {
     if (seed) for (const id of this.recentPages(15)) if (!this.learnDirty.has(id)) this.learnDirty.set(id, { remote: false });
     // Memories, die schon auf eine Seite verweisen: ein anderes Gerät hat daraus gelernt (kein zweiter Aufruf).
     const linked = new Map<string, number>();
@@ -289,6 +337,7 @@ export class BrainHost {
         let at = this.store.blocks.get(m.id)?.updatedAt ?? 0;
         for (const k of this.store.children("b:" + m.id)) at = Math.max(at, this.store.blocks.get(k)?.updatedAt ?? 0);
         for (const pid of sources) linked.set(pid, Math.max(linked.get(pid) ?? 0, at));
+        yield;
       }
     }
     const out: LearnCandidate[] = [];
@@ -297,16 +346,18 @@ export class BrainHost {
       const { text, editedAt } = this.pageText(id, LEARN_PAGE_CHARS);
       if (d.remote && (linked.get(id) ?? 0) >= editedAt) { this.learnDirty.delete(id); continue; }
       out.push({ id, title: titleOf(this.store, id), text, editedAt, ...(d.remote ? { remote: true } : {}) });
+      yield;
     }
     return out;
   }
 
   /** Schreibproben: eigener Text der zuletzt bearbeiteten Seiten (ohne Transkripte – Gesprochenes ist kein Schreibstil). */
-  private styleSamples(): string {
+  private *styleSamples(): Work<string> {
     const parts: string[] = [];
     let size = 0;
     for (const id of this.recentPages(12)) {
       const { text } = this.pageText(id, 1200, false);
+      yield;
       if (text.length < 200) continue;
       parts.push(text);
       size += text.length;

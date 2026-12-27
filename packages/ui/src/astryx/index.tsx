@@ -11,8 +11,8 @@ import { IconButton } from "@astryxdesign/core/IconButton";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Popover } from "@astryxdesign/core/Popover";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import type { KeyboardEvent, ReactNode, Ref } from "react";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import type { CSSProperties, KeyboardEvent, ReactNode, Ref } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { systemUI } from "../native/systemUI.js";
 import { SystemMenuButton } from "./systemMenu.js";
 export { SystemMenuButton, SystemMenuSource } from "./systemMenu.js";
@@ -25,7 +25,7 @@ export type { BasedButtonVariant, BasedMenuItem, BasedPickerOption } from "./var
 export { BasedChip, type BasedChipProps } from "./chip.js";
 export { BasedNavRow, type BasedNavRowDrop, type BasedNavRowProps } from "./navrow.js";
 export { BasedLinkRow, type BasedLinkRowProps } from "./linkrow.js";
-export { BasedEmbed, BasedFaces, faceTone, BasedMoment, BasedStepMark, BasedWorkBar, BasedWorkRow, STEP_LABEL, type BasedStepState, type BasedWorkRowProps } from "./steps.js";
+export { BasedEmbed, BasedFaces, faceTone, BasedMoment, BasedPresence, type BasedPresencePeer, BasedStepMark, BasedWorkBar, BasedWorkRow, STEP_LABEL, type BasedStepState, type BasedWorkRowProps } from "./steps.js";
 export { BasedListRow, type BasedListRowProps } from "./listrow.js";
 export { BasedAskField, BasedJumpCard, BasedPhoneRow, BasedRecordingBar, BasedReviewCard, BasedRing, type BasedPhoneRowProps, type BasedReviewCardProps } from "./phone.js";
 export { BasedChoiceRow, BasedGroupHead, type BasedChoiceRowProps, type BasedGroupHeadProps } from "./workspace.js";
@@ -39,7 +39,7 @@ export { BasedSwitcher, type BasedSwitcherItem, type BasedSwitcherProps } from "
 export { BasedPicker, type BasedPickerProps } from "./picker.js";
 export { BasedTokenField, type BasedTokenItem, type BasedTokenFieldProps } from "./tokenField.js";
 export { BasedSheet, type BasedSheetProps } from "./sheet.js";
-export { BasedFormDialog, BasedInlineForm, BasedInlineName, type BasedInlineFormProps, type BasedInlineNameProps } from "./inline.js";
+export { FormDrafts, type FormDraft, BasedFormDialog, BasedInlineForm, BasedInlineName, type BasedInlineFormProps, type BasedInlineNameProps } from "./inline.js";
 export { BasedToast, TOAST_MS, type BasedToastProps } from "./toast.js";
 export { BasedEditableText, BasedPropertyRow, type BasedPropertyRowProps } from "./property.js";
 export { BasedCheck, BasedTextArea, type BasedCheckProps, type BasedTextAreaProps } from "./form.js";
@@ -141,7 +141,7 @@ export function BasedDialog({ open, onClose, title, subtitle, children, actions,
     return () => { window.removeEventListener("keydown", onButton, true); window.removeEventListener("keydown", onKey); };
   }, [open, !onSubmit]);
   return (
-    <Dialog ref={root} isOpen={open} onOpenChange={change} width={width} purpose={dialogPurpose({ busy, form, required })} {...(testID ? { "data-testid": testID } : {})}>
+    <Dialog ref={root} className="based-side-dialog" isOpen={open} onOpenChange={change} width={width} purpose={dialogPurpose({ busy, form, required })} {...(testID ? { "data-testid": testID } : {})}>
       <DialogHeader title={title} {...(subtitle ? { subtitle } : {})} hasDivider={false} {...(busy || required ? {} : { onOpenChange: change })} />
       {/* Mac-Test 12.12.2026: Der Dialog ist höchstens 75dvh hoch und schneidet ab, was darüber hinausgeht. Zog man ein
           Textfeld groß (New squad, Routine), verschwanden „Cancel“ und „Create“. Deshalb scrollt nur der Inhalt, die
@@ -189,9 +189,30 @@ function SystemConfirmHost({ open, onClose, title, description, actionLabel, onC
   return null;
 }
 
+/** Der letzte Klick: aus einem Menü heraus steht der Fokus beim Öffnen noch nirgends. */
+let pressed: { x: number; y: number; at: number } | undefined;
+if (typeof window !== "undefined") window.addEventListener("pointerdown", (e) => { pressed = { x: e.clientX, y: e.clientY, at: e.timeStamp }; }, { capture: true, passive: true });
+
+const CONFIRM_WIDTH = 320;
+/** Neben dem Knopf, der fragt: darunter, oder darüber, wenn unten kein Platz ist. Ohne Knopf bleibt sie in der Mitte. */
+function besideTrigger(): CSSProperties | undefined {
+  const el = document.activeElement;
+  const box = el instanceof HTMLElement && el !== document.body && !el.matches("dialog, input, textarea, [contenteditable=true], [tabindex='-1']") ? el.getBoundingClientRect() : undefined;
+  const near = box && box.width > 0 && box.width < 480 && box.height < 80 ? box : undefined;
+  const click = pressed && performance.now() - pressed.at < 1500 ? pressed : undefined;
+  const at = near ?? (click && { left: click.x, right: click.x, top: click.y, bottom: click.y });
+  if (!at) return undefined;
+  const gap = 8, left = Math.min(Math.max(gap, at.right - CONFIRM_WIDTH), window.innerWidth - CONFIRM_WIDTH - gap);
+  const under = at.bottom + gap + 200 <= window.innerHeight;
+  return { "--ask-left": `${left}px`, "--ask-top": under ? `${at.bottom + gap}px` : "auto", "--ask-bottom": under ? "auto" : `${window.innerHeight - at.top + gap}px` } as CSSProperties;
+}
+
 function DrawnConfirm({ open, onClose, title, description, actionLabel, onConfirm, danger = true, busy = false }: BasedConfirmProps) {
+  const [place, setPlace] = useState<CSSProperties>();
+  useLayoutEffect(() => { if (open) setPlace(besideTrigger()); }, [open]);
   return (
     <AlertDialog
+      {...(place ? { className: "based-confirm-near", style: place, width: CONFIRM_WIDTH } : {})}
       isOpen={open}
       onOpenChange={(isOpen) => { if (!isOpen) onClose(); }}
       title={title}

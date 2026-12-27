@@ -39,6 +39,8 @@ function resolveResponse(body?: Providers): ServerModel {
   if (m?.ready === true && typeof m.ref === "string" && /^[-\w]+\/.+/.test(m.ref)) {
     if (m.source === "server" || (m.source === "plan" && /^(claude|chatgpt)\//.test(m.ref))) return { ref: m.ref, source: m.source };
   }
+  // Der Server hat gewählt, aber etwas, das diese Fassung nicht kennt: nie still ein anderes Abo nehmen.
+  if (m?.ready === true) return { fix: "This version of Based can't use the model chosen on your server. Update Based, or choose another model on the server." };
   // Ältere Server liefern nur die Liste. Ohne explizite Modellroute niemals einen Schlüssel voraussetzen.
   const plans = body.providers?.filter(p => p?.ready === true && (p.id === "claude" || p.id === "chatgpt"));
   const pinned = body.providers?.find(p => p?.isDefault);
@@ -79,8 +81,8 @@ export class ServerRuntime {
   /** Gehören Hintergrund-Läufe gerade dem Server? */
   owns = (): boolean => runsOnServer(this.state);
 
-  /** Only a known, non-executing server releases work to the device. A failed probe cannot transfer ownership. */
-  reservesQueue = (): boolean => !!this.o.server() && (!this.state.reachable || this.state.executes);
+  /** Only a known, non-executing server releases work to the device. A failed probe or the answer of a previous server cannot transfer ownership. */
+  reservesQueue = (): boolean => !!this.o.server() && (!!this.serverModel()?.checking || !this.state.reachable || this.state.executes);
 
   /** Antwort von `GET /agents/v1/providers` übernehmen (auch aus Connections, die dieselbe Liste holt). */
   note(body: Providers | undefined, source?: Server) {

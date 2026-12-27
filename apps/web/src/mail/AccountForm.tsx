@@ -8,7 +8,7 @@
 import { accountPlan, guessMailSettings, hasSignature, invalidAddresses, mailPreset, mailProviderPreset, parseAddressList, type MailAccount, type MailAccountInput, type MailAccountPatch, type MailPreset, type MailServerSettings } from "@based/brain/mail";
 import { BasedButton, BasedField, BasedPicker } from "@based/ui/astryx";
 import { useState, type ReactNode } from "react";
-import { addAccount, addedMessage } from "../connections/linkedAccounts.js";
+import { addAccount, addedMessage, renewCalendar } from "../connections/linkedAccounts.js";
 import { serverPlace } from "../connections/model.js";
 import { GoogleMailForm } from "./GoogleMailForm.js";
 import { supportsGmailLabels } from "./gmail.js";
@@ -120,7 +120,8 @@ export function useAccountForm({ account, onDone, provider: given }: Pick<Accoun
       if (account) {
         const patch: MailAccountPatch = google ? { senderName: senderName.trim() } : { senderName: senderName.trim(), user: user.trim() || account.email, imap: i.value, smtp: s.value, ...(password ? { password } : {}) };
         await mailStore().updateAccount(account.id, patch);
-        onDone(`Saved ${account.name}.`);
+        const calendar = !google && password ? await renewCalendar(i.value.host, [account.email, user.trim()], password) : true;
+        onDone(`Saved ${account.name}.${calendar ? "" : " The calendar did not accept this password."}`);
       } else {
         // iCloud, Fastmail: derselbe Login öffnet auch den Kalender. Mit den vorgeschlagenen Serverdaten geht das Konto
         // denselben Weg wie in Connections (eine Anmeldung für Mail und Kalender, F19); eigene Angaben bleiben bei Mail allein.
@@ -142,13 +143,16 @@ export function useAccountForm({ account, onDone, provider: given }: Pick<Accoun
     }
   };
 
+  /** Am vorhandenen Konto ist etwas geändert und noch nicht gesichert. */
+  const sameServer = (a: ServerText, b: ServerText) => a.host === b.host && a.port === b.port && a.secure === b.secure;
+  const changed = !!account && (senderName !== (account.senderName ?? "") || user !== (account.user !== account.email ? account.user : "") || password !== "" || !sameServer(imap, toText(account.imap)) || !sameServer(smtp, toText(account.smtp)));
   /** Kalender, den dieselbe Anmeldung mit verbindet (iCloud, Fastmail) – nur beim Anlegen. */
   const linkedCalendar = !editing && step === 2 ? accountPlan(email.trim())?.calendar : undefined;
   const offerGoogle = account ? supportsGmailLabels(account) && account.user.toLowerCase() === account.email.toLowerCase()
     : step === 1 || /^(?:imap|imap4)\.(?:gmail|googlemail)\.com$/i.test(imap.host);
   return {
     editing, google, target, signIn, setSignIn, provider, setProvider, email, setEmail, valid: validEmail(email.trim()), password, setPassword, senderName, setSenderName, user, setUser, imap, setImap, smtp, setSmtp,
-    step, preset, settingsOpen, setSettingsOpen, errors, setErrors, busy, secret, applyEmail, submit, linkedCalendar, offerGoogle,
+    step, preset, settingsOpen, setSettingsOpen, errors, setErrors, busy, changed, secret, applyEmail, submit, linkedCalendar, offerGoogle,
     googleLabel: google ? "Sign in to Gmail again" : "Sign in with Google",
     passwordHint: editing ? "Leave empty to keep the current password." : "Stored on your Based server only.",
     /** Was vor dem Verbinden zu wissen ist, ohne den Link zum App-Passwort. */

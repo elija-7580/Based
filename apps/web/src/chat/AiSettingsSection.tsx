@@ -6,16 +6,20 @@ import { copyText } from "../shell/copyText.js";
 import { routeToHash } from "../shell/router.js";
 import { isChatPanelOpen, toggleChatPanel } from "./panel.js";
 import { ChatGPTLogin } from "./ChatGPTLogin.js";
-import { ClaudeLogin } from "./ClaudeLogin.js";
+import { ClaudeLogin, ownClaudeSignIn } from "./ClaudeLogin.js";
 import { ModelPicker } from "./ModelPicker.js";
+import { NativeModels } from "./NativeModels.js";
+import { nativeScreens } from "../mobile/nativeScreens.js";
 import { ProviderEditor } from "./ProviderEditor.js";
+import { Programs } from "../coding/Programs.js";
 import { codingErrorMessage, type ChatGPTStatus, type ClaudePlanStatus, type PermissionMode } from "@based/brain";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { aiConfig, PROVIDERS, type AiConfig, type ProviderKind } from "./aiConfig.js";
 import "./chat.css";
-import { Group, Row } from "../screens/settings/parts.js";
+import { Group, Row, Value } from "../screens/settings/parts.js";
 import { Icon } from "../icons.js";
 import { ModelLogo } from "../connections/ConnectionIcon.js";
+import { appShellPort } from "../desktop.js";
 import { BasedButton, BasedPicker } from "@based/ui/astryx";
 
 export const PERMISSIONS: { mode: PermissionMode; name: string; short: string; desc: string }[] = [
@@ -36,7 +40,11 @@ export function QuickModelSetup({ onChoose }: { onChoose: (kind: QuickProvider) 
   </div>;
 }
 
-export function AiSettingsSection({ config = aiConfig(), compact = false, initialKind }: { config?: AiConfig; compact?: boolean; initialKind?: ProviderKind }) {
+export function AiSettingsSection(props: { config?: AiConfig; compact?: boolean; initialKind?: ProviderKind }) {
+  return nativeScreens() ? <NativeModels config={props.config ?? aiConfig()} initialKind={props.initialKind} /> : <WebModels {...props} />;
+}
+
+function WebModels({ config = aiConfig(), compact = false, initialKind }: { config?: AiConfig; compact?: boolean; initialKind?: ProviderKind }) {
   const state = useSyncExternalStore(config.subscribe, config.getState);
   const [kind, setKind] = useState<ProviderKind | undefined>(initialKind);
   const active = config.activeModel();
@@ -69,6 +77,7 @@ export function AiSettingsSection({ config = aiConfig(), compact = false, initia
           <QuickModelSetup onChoose={setKind} />
         </Row>
         <div className="ai-settings ai-settings-provider">{picker}{provider}</div>
+        <Programs />
       </Group>
     </section>
   );
@@ -91,14 +100,14 @@ export function AiSettingsSection({ config = aiConfig(), compact = false, initia
   );
 }
 
-type PlanPanelProps = { config: AiConfig; on: boolean };
+type PlanPanelProps = { config: AiConfig; on: boolean; /** Im Blatt des Kontos (NativeModels.tsx): Zeilen statt Sätze. */ sheet?: boolean; onUse?: () => void };
 type Plan = "chatgpt" | "claude";
 export const ChatGPTPanel = guarded("ChatGPTPanel", (p: PlanPanelProps) => <PlanPanel {...p} kind="chatgpt" />);
 export const ClaudePlanPanel = guarded("ClaudePlanPanel", (p: PlanPanelProps) => <PlanPanel {...p} kind="claude" />);
 
 /** Check the connected CLI, never collect account passwords in Based. Switching servers
  *  must invalidate even a successful check on a previous server. */
-function PlanPanel({ config, on, kind }: PlanPanelProps & { kind: Plan }) {
+function PlanPanel({ config, on, kind, sheet = false, onUse }: PlanPanelProps & { kind: Plan }) {
   const ai = useSyncExternalStore(config.subscribe, config.getState);
   const [status, setStatus] = useState<ChatGPTStatus | ClaudePlanStatus>();
   const [error, setError] = useState<string>();
@@ -127,19 +136,39 @@ function PlanPanel({ config, on, kind }: PlanPanelProps & { kind: Plan }) {
     return () => { alive = false; clearTimeout(timeout); };
   }, [attempt, kind, client?.opts.url, client?.opts.token]);
   const canLogin = kind === "chatgpt" ? status && "login" in status && status.login === "none" && status.installed && status.fix === "codex login"
-    : status && "loggedIn" in status && !status.loggedIn && status.installed && status.fix === "claude";
+    : status && "loggedIn" in status && !status.loggedIn && status.installed && status.fix === "claude" && !ownClaudeSignIn(status.signIn);
   useEffect(() => {
     if (!status?.fix || canLogin) return;
     window.addEventListener("focus", check);
     return () => window.removeEventListener("focus", check);
   }, [status, canLogin]);
   const state = !client ? "no-server" : status?.ready ? "ready" : status ? "needs-setup" : error ? "error" : "checking";
+  const usage = () => {
+    if (isChatPanelOpen()) toggleChatPanel();
+    window.location.hash = routeToHash({ name: "team", tab: "runtimes" });
+  };
+  const server = config.executionLocation() === "Your server";
+  if (sheet && status?.ready) return (
+    <div className="fields" data-testid={kind === "claude" ? "claude-plan-status" : "chatgpt-status"} data-state={state}>
+      <Group>
+        <Row label="Status"><Value>{active ? "Connected, in use" : "Connected"}</Value></Row>
+        <Row label="Runs on"><Value>{server ? "Your server" : appShellPort() ? "Your Mac" : "This Mac"}</Value></Row>
+      </Group>
+      <div className="ai-actions">
+        {server && <BasedButton variant="ghost" label="View usage" onClick={() => { onUse?.(); usage(); }} />}
+        <BasedButton variant="ghost" label="Check connection" onClick={check} />
+        {on && <BasedButton variant="danger" label={"Turn off " + name} onClick={() => { enable(false); onUse?.(); }} />}
+        {!active && <BasedButton variant="primary" label="Use" onClick={() => { enable(true); onUse?.(); }} />}
+      </div>
+    </div>
+  );
   return (
     <div className="fields" data-testid={kind === "claude" ? "claude-plan-status" : "chatgpt-status"} data-state={state}>
       {!client ? <>
         <p className="t-desc">Connect the Mac or server that uses your {name} account. Based will check it automatically.</p>
         <div className="ai-actions">
           <BasedButton label="Open Sync & server" onClick={() => {
+            onUse?.();
             if (isChatPanelOpen()) toggleChatPanel();
             window.location.hash = routeToHash({ name: "settings", page: "sync" });
           }} />
@@ -150,6 +179,7 @@ function PlanPanel({ config, on, kind }: PlanPanelProps & { kind: Plan }) {
         {(!canLogin || details) && <p className="t-desc" role="status">{status?.fix && !details
           ? (!status.installed ? tool + " needs to be installed." : "login" in status && status.login === "apiKey"
             ? "Codex is using an API key. Switching accounts affects everyone using this server."
+            : kind === "claude" && status && "signIn" in status && ownClaudeSignIn(status.signIn) ? "Sign in to Claude Code yourself, in a terminal on the connected computer."
             : "Finish setting up " + name + " on the connected computer.")
           : status?.summary ?? error ?? "Checking " + tool + "…"}</p>}
         {status?.fix && !details && <div className="ai-actions">
@@ -168,10 +198,7 @@ function PlanPanel({ config, on, kind }: PlanPanelProps & { kind: Plan }) {
       <div className="ai-actions">
         {status?.ready && (active ? <span className="t-meta" role="status">In use</span> :
           <BasedButton variant="primary" label={"Use " + name} onClick={() => enable(true)} />)}
-        {status?.ready && config.executionLocation() === "Your server" && <BasedButton variant="ghost" label="View usage" onClick={() => {
-          if (isChatPanelOpen()) toggleChatPanel();
-          window.location.hash = routeToHash({ name: "team", tab: "runtimes" });
-        }} />}
+        {status?.ready && server && <BasedButton variant="ghost" label="View usage" onClick={usage} />}
         {client && <BasedButton variant="ghost" label="Check again" onClick={check} />}
         {on && <BasedButton variant="ghost" label={"Turn off " + name} onClick={() => enable(false)} />}
       </div>

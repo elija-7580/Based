@@ -22,10 +22,11 @@ import { embedSource } from "./embedSource.js";
 import { linkPreviewFetcher } from "./linkPreview.js";
 import { slots, type PageEditorProps } from "./slots.js";
 import type { StoreClient } from "./worker/client.js";
-import { LIVE_TEXT_WAIT_MS } from "./worker/protocol.js";
+import { LIVE_TEXT_WAIT_MS, liveTextOn } from "./worker/protocol.js";
 import { WorkerYDocStore } from "./worker/ydocStore.js";
 import { createCollab, pageCollab, prefixedDocStore } from "./collab.js";
 import { syncConfig } from "./shell/storage.js";
+import { usePresenceMe } from "./shell/presenceMe.js";
 
 const HIDDEN_BLOCKS = hiddenBlockTypes();
 
@@ -46,7 +47,7 @@ export function connectLiveText(client: StoreClient) {
       if (waiting) repeat = setTimeout(() => report(Math.min(wait * 2, 15_000)), wait);
     };
     report(1000);
-  });
+  }, (texts, confirmed) => { client.liveTextSent(texts, confirmed).catch(() => undefined); });
   const collab = textCollab;
   client.onLiveText = (discard, at) => {
     const left = LIVE_TEXT_WAIT_MS - 1000 - (Date.now() - at);
@@ -83,12 +84,12 @@ const blockLink = (pageID: string) => (blockID: string) => {
 /** Echtzeit-Text einer Seite, `undefined` ohne. */
 export function usePageCollab(pageID: string) {
   // BSD-220: Echtzeit-Text nur, wenn eingeschaltet (beim Öffnen der Seite entschieden).
-  const collabOn = syncConfig.get()?.collab === true;
+  const collabOn = liveTextOn(syncConfig.get());
   // ADR 0016 (E7): der Block-Editor hat sein eigenes Dokument je Seite (Synced Blocks laufen dort über Records).
   return useMemo(() => (textCollab && collabOn ? pageCollab(textCollab, pageID, () => false) : undefined), [pageID, collabOn]);
 }
 
-export function ShellPageEditor({ store, pageID, readOnly, onOpenPage, focusBlock, embedded, comments, onComment, onOpenComments }: PageEditorProps) {
+export function ShellPageEditor({ store, pageID, readOnly, onOpenPage, focusBlock, embedded, comments, onComment, onOpenComments, onPeers }: PageEditorProps) {
   const theme = useRootTheme();
   const client = editorClient();
   const directory = pageDirectory();
@@ -108,6 +109,7 @@ export function ShellPageEditor({ store, pageID, readOnly, onOpenPage, focusBloc
   const files = assets();
   const uploadFile = useMemo(() => (files ? (f: File) => files.uploadFile(f) : undefined), [files]);
   const resolveFileUrl = useMemo(() => (files ? (u: string) => files.resolveFileUrl(u) : undefined), [files]);
+  const keepOpen = useMemo(() => (client ? () => client.holdPage(pageID) : undefined), [client, pageID]);
   const linkToBlock = useMemo(() => blockLink(pageID), [pageID]);
   const loadSynced = useMemo(() => (client ? (source: string) => client.includeSynced(pageID, source) : undefined), [client, pageID]);
   const databases = useMemo(() => (client ? {
@@ -115,6 +117,7 @@ export function ShellPageEditor({ store, pageID, readOnly, onOpenPage, focusBloc
     include: (id: string) => client.includeDatabase(pageID, id),
   } : undefined), [client, pageID]);
   const pageCollabSource = usePageCollab(pageID);
+  const me = usePresenceMe(!!pageCollabSource);
   // BSD-225: „Ask AI“ über die Chat-Engine (Modell aus Einstellungen → Models; in Tests die Skript-Engine).
   // AI-Schalter (shell/ai.ts): ohne AI kein „Ask AI“ (Slash, Leertaste, Formatleiste).
   const aiOn = useSyncExternalStore(aiSetting.subscribe, aiSetting.get);
@@ -126,8 +129,8 @@ export function ShellPageEditor({ store, pageID, readOnly, onOpenPage, focusBloc
   return (
     <div className="shell-editor">
       <Editor store={store} pageID={pageID} editable={!readOnly} onOpenPage={onOpenPage} blockLink={linkToBlock} onCopy={copyWithNote} focusBlock={focusBlock} comments={comments} onComment={onComment} onOpenComments={onOpenComments} theme={theme} renderDatabase={renderDatabase} {...(renderBoard ? { renderBoard } : {})} renderEquation={renderEquation} renderEquationHTML={renderEquationHTML}
-        {...(directory ? { pages: directory } : {})} {...(objects ? { objects } : {})} {...(loadSynced ? { loadSynced } : {})} {...(meeting ? { meeting } : {})} {...(HIDDEN_BLOCKS.size ? { hiddenBlocks: HIDDEN_BLOCKS } : {})} {...(pageCollabSource ? { collab: pageCollabSource } : {})} {...(copyPages ? { duplicatePages: copyPages } : {})} {...(databases ? { databases } : {})} {...(ai ? { ai } : {})} {...(fetchLinkPreview ? { fetchLinkPreview } : {})} {...(frames ? { embedSource: frames } : {})}
-        {...(uploadFile && resolveFileUrl ? { uploadFile, resolveFileUrl } : {})} />
+        {...(directory ? { pages: directory } : {})} {...(objects ? { objects } : {})} {...(loadSynced ? { loadSynced } : {})} {...(meeting ? { meeting } : {})} {...(HIDDEN_BLOCKS.size ? { hiddenBlocks: HIDDEN_BLOCKS } : {})} {...(pageCollabSource ? { collab: pageCollabSource, me, onPeers } : {})} {...(copyPages ? { duplicatePages: copyPages } : {})} {...(databases ? { databases } : {})} {...(ai ? { ai } : {})} {...(fetchLinkPreview ? { fetchLinkPreview } : {})} {...(frames ? { embedSource: frames } : {})}
+        {...(uploadFile && resolveFileUrl ? { uploadFile, resolveFileUrl } : {})} {...(keepOpen ? { keepOpen } : {})} />
       {client && !hideBacklinks && !embedded ? <div className="shell-backlinks">
         <Backlinks client={client} pageID={pageID} onOpenPage={onOpenPage} />
         {!store.blocks.get(pageID)?.parent.startsWith("d:") &&

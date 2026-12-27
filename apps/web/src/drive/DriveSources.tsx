@@ -61,7 +61,7 @@ export function DriveSources({ client, navigate, google, panel, show }: {
     return () => { controller.abort(); window.removeEventListener("focus", refresh); };
   }, []);
   const go = (r: Route) => { show(undefined); navigate(r); };
-  const settings = () => go({ name: "settings", page: "sync" });
+  const settings = () => go({ name: "settings", page: "sync-advanced" });
   const agents = () => go({ name: "settings", page: "agents" });
   const folders = () => go({name:"drive", source:"computer"});
   const create = async () => {
@@ -101,8 +101,8 @@ export function DriveSources({ client, navigate, google, panel, show }: {
               "Sign in through Connections. Chat can read files within your Google permissions. Access for agents is a separate choice."}</p>
           </>}
           <strong>{googleTab ? "Google Drive for desktop" : "Folders on your Mac"}</strong>
-          <p>{isTauri() ? "In Sync & server, choose a provider and a synced folder. Keep its files downloaded on this Mac." :
-            "In the Mac app, open Sync & server → Connected folders and choose a downloaded folder. Pair this device with that server to see it here."}</p>
+          <p>{isTauri() ? "In Sync & server → Advanced, choose a provider and a synced folder. Keep its files downloaded on this Mac." :
+            "In the Mac app, open Sync & server → Advanced → Connected folders and choose a downloaded folder. Pair this device with that server to see it here."}</p>
           {list.map(r=><BasedLinkRow key={r.id} label={r.name} icon={<Icon name="folder" size={16}/>} meta="Open"
             onClick={()=>go({name:"drive",source:"computer",cloudFolder:r.id})}/>)}
           <p className="t-desc">Each Mac folder needs a separate grant for chat or an agent. Creating files requires confirmation.</p>

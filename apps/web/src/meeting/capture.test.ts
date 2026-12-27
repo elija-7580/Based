@@ -41,3 +41,49 @@ it("scheitert nur der geteilte Ton, endet das Teilen und das Mikrofon nimmt weit
   expect(shared.tracks[0]!.stop).toHaveBeenCalled();
   expect(mic.tracks[0]!.stop).not.toHaveBeenCalled();
 });
+
+/** Tonspur, die von selbst enden kann, und ein Rekorder, der sein letztes Stück erst danach liefert. */
+function live() {
+  const stream = () => {
+    const track = Object.assign(new EventTarget(), { stop: vi.fn() });
+    return { track, getTracks: () => [track], getAudioTracks: () => [track] };
+  };
+  const mic = stream(), shared = stream(), recorders: { stream: unknown; state: string; finish: () => void }[] = [];
+  vi.stubGlobal("navigator", { userAgent: "Chrome/140", mediaDevices: { getUserMedia: async () => mic, getDisplayMedia: async () => shared } });
+  vi.stubGlobal("MediaStream", class { constructor(readonly parts: unknown[]) {} getAudioTracks() { return this.parts; } });
+  vi.stubGlobal("MediaRecorder", class extends EventTarget {
+    static isTypeSupported() { return true; }
+    state = "inactive"; mimeType = "audio/webm"; ondataavailable: ((e: { data: Blob }) => void) | undefined;
+    constructor(readonly stream: unknown) { super(); recorders.push(this as never); }
+    start() { this.state = "recording"; }
+    pause() { this.state = "paused"; }
+    stop() { this.state = "inactive"; queueMicrotask(() => this.finish()); }
+    finish() { this.state = "inactive"; this.ondataavailable?.({ data: new Blob(["last"]) }); this.dispatchEvent(new Event("stop")); }
+  });
+  return { mic, shared, recorders };
+}
+
+it("Mikrofon abgezogen: gemeldet, die Uhr steht, das letzte Stück ist noch dabei", async () => {
+  const { mic, recorders } = live(), onEnded = vi.fn();
+  const capture = await startBrowserCapture({ systemAudio: false, onChunk: () => {}, onEnded });
+  recorders[0]!.state = "inactive";
+  mic.track.dispatchEvent(new Event("ended"));
+  expect(onEnded).toHaveBeenCalledOnce();
+  const at = capture.elapsed();
+  await new Promise((r) => setTimeout(r, 30));
+  expect(capture.elapsed()).toBe(at);
+  const stopped = capture.stop();
+  recorders[0]!.finish();
+  expect((await stopped)[0]!.data).toMatchObject({ size: 4 });
+});
+
+it("läuft noch eine andere Spur, geht die Aufnahme mit einem Hinweis weiter", async () => {
+  const { mic, shared } = live(), onEnded = vi.fn(), onWarning = vi.fn();
+  const capture = await startBrowserCapture({ systemAudio: true, onChunk: () => {}, onEnded, onWarning });
+  mic.track.dispatchEvent(new Event("ended"));
+  expect(onEnded).not.toHaveBeenCalled();
+  expect(onWarning).toHaveBeenCalledWith(expect.stringContaining("microphone was disconnected"));
+  shared.track.dispatchEvent(new Event("ended"));
+  expect(onEnded).toHaveBeenCalledOnce();
+  await capture.stop();
+});

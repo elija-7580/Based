@@ -17,7 +17,7 @@ const test = base.extend({
 
 // Ergebnisse der Läufe auf Home (24.12.2026: „das ist nicht mal Markdown formatiert, gar nichts“): in der Liste und unter
 // „Completed work“ ein lesbarer Satz, in der Vorschau das formatierte Ergebnis.
-// Fotos (BASED_SCREENSHOTS=1): docs/design/screens/web-home-results-<zustand>-<theme>-<breite>.png.
+// Fotos (BASED_SCREENSHOTS=1): test-results/screens/web-home-results-<zustand>-<theme>-<breite>.png.
 const RESULT = "## Venues\n\n**Three venues** are free on the date, see `based://page/0C0A5E00-0000-4000-8000-000000000001`.\n\n- **Harbour Hall:** 80 seats\n- **Old Mill:** 60 seats\n\n## Next step\n\n1. Ask Harbour Hall for an offer.";
 const RAW = /##|\*\*|`|based:\/\//;
 
@@ -26,7 +26,7 @@ async function shots(page: Page, name: string, theme: string, browserName: strin
   for (const size of [{ width: 900, height: 600 }, { width: 1728, height: 1000 }, { width: 1280, height: 820 }]) {
     await page.setViewportSize(size);
     await page.waitForTimeout(300);
-    await page.screenshot({ path: `../../docs/design/screens/web-home-results-${name}-${theme}-${size.width}.png` });
+    await page.screenshot({ path: `test-results/screens/web-home-results-${name}-${theme}-${size.width}.png` });
   }
 }
 

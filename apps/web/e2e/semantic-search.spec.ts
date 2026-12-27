@@ -70,7 +70,7 @@ test("BSD-580: Search by meaning – ohne Server Hinweis, dann aus, Download, In
       for (const theme of ["light", "dark"] as const) {
         await setTheme(page, theme);
         await page.waitForTimeout(300);
-        await page.screenshot({ path: `../../docs/design/screens/web-settings-search-by-meaning-${name}-${z.w}x${z.h}-${theme}.png` });
+        await page.screenshot({ path: `test-results/screens/web-settings-search-by-meaning-${name}-${z.w}x${z.h}-${theme}.png` });
       }
     }
     await setTheme(page, "light");

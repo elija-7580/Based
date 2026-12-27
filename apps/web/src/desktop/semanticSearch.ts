@@ -74,7 +74,7 @@ export function brainHint(step: BrainStep, s: BrainStatus | undefined, o: { loca
   switch (step) {
     case "no-server":
       return o.desktop
-        ? "Needs the local server. Turn it on above, then come back here."
+        ? "Needs the local server. Turn it on in Sync & server."
         : "Needs a Based server. Connect one in Sync & server.";
     case "no-model":
       return "This server has no model for search by meaning.";

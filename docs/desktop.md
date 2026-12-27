@@ -7,9 +7,20 @@ ADR 0011). Sie läuft **neben** der Swift-App „Based“: eigener Name, eigene 
 | | |
 |---|---|
 | Download (immer die neueste) | <https://github.com/elija-7580/Based/releases/download/next-latest/Based-Next.dmg> |
-| Alle Versionen | Releases `next-<version>` (Vorabversionen; „Latest“ bleibt die Swift-App) |
+| Alle Versionen | Releases `next-<version>` (Vorabversionen) |
 | Gebaut von | `.github/workflows/desktop.yml` bei jedem Push auf `main`, der `apps/web`, `apps/desktop` oder `packages` ändert (oder per Hand: Actions → Desktop → Run workflow; dann nur als Artefakt, ohne Release) |
 | Systemvoraussetzung | macOS 13 oder neuer, Apple Silicon oder Intel (universelle App) |
+
+## Drei Apps, drei Kanäle
+
+| App | Für wen | Gebaut | Kennung | Update aus |
+|---|---|---|---|---|
+| Based Next | Entwicklung | jeder Push auf `main` | `com.friedrich-ulrich.based.next` | Release `next-latest` |
+| Based Notes Beta | Tester (nur Notizen) | jeder Push auf `beta` | eigene, siehe `docs/beta/README.md` | Release `beta-latest` |
+| Based Notes | alle | nur von Hand, eine geprüfte Version: `release.yml` | `com.friedrich-ulrich.based.notes` | Release `stable-latest` |
+
+Alle drei laufen nebeneinander: eigene Daten, eigener Port, eigene Kommandozeile (`packages/core/src/desktop-channel.ts`).
+Wer wechselt, nimmt seine Seiten mit dem Archiv mit. Wie eine Version von Based Notes entsteht: `docs/releases/README.md`.
 
 ## Installieren
 

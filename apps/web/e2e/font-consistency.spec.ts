@@ -116,13 +116,13 @@ for (const font of ["system", "based"] as const) {
 
     await pageWithHeadings(page);
     expect(await strays(), "Seite").toEqual([]);
-    // Fotos mit BASED_SCREENSHOTS=1 (Chromium): docs/design/screens/web-font-<font>-<theme>-<breite>.png
+    // Fotos mit BASED_SCREENSHOTS=1 (Chromium): test-results/screens/web-font-<font>-<theme>-<breite>.png
     if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") {
       for (const theme of ["light", "dark"] as const) {
         await page.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
         for (const size of [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }]) {
           await page.setViewportSize(size);
-          await page.screenshot({ path: `../../docs/design/screens/web-font-${font}-${theme}-${size.width}.png` });
+          await page.screenshot({ path: `test-results/screens/web-font-${font}-${theme}-${size.width}.png` });
         }
       }
       await page.evaluate(() => { document.documentElement.dataset.theme = "light"; });

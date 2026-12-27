@@ -5,16 +5,19 @@
 // Aufgaben nicht in einer Liste). Links wählt man den Agenten, in der Mitte stehen seine Aufgaben in Gruppen, rechts
 // die Vorschau: Freigabe, Schritte, Ergebnis und die Knöpfe dazu mit ihrer Taste. Das Eingabefeld ist zu und öffnet
 // sich in der Vorschau. Schmal liegt die Vorschau über den Aufgaben. Gerechnet wird in ./agentWork.ts und ./model.ts.
+import { useKeptDraft } from "../shell/useKeptDraft.js";
+import { composerDraft } from "../shell/composerDraft.js";
 import { EmptyDesk } from "../screens/Desk.js";
 import { circleOf, StatusCircle } from "@based/ui";
 import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { isRunFinished, toMs, type AgentSnapshot, type Assignee, type Rec, type RunData } from "@based/brain";
+import { RunWrittenPages, useRunWritten } from "../home/RunWritten.js";
 import { agentDetail, approvalText, runLanes } from "@based/brain/home";
 import { askedPage } from "../home/ApprovalDetails.js";
 import { BasedButton, BasedChoiceRow, BasedEmpty, BasedGroupHead, BasedIconButton, BasedListRow, BasedNavRow, BasedTextArea } from "@based/ui/astryx";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { ModelState } from "../components/ModelState.js";
-import { runPages } from "../home/runPages.js";
+import { WrittenPages } from "../home/WrittenPages.js";
 import { RunWait } from "../home/RunWait.js";
 import { RunApproval } from "../home/RunApproval.js";
 import { AgentText, TaskText } from "../components/AgentText.js";
@@ -39,7 +42,7 @@ interface Props {
   snap: AgentSnapshot;
   now: number;
   agents: AgentRow[];
-  rt: Pick<TasksRuntime, "runner" | "agents">;
+  rt: Pick<TasksRuntime, "runner" | "agents" | "stopRun">;
   ui: TasksUiState;
   readOnly: boolean;
   /** Agent aus einem Link (#team-agents/<id>): wird gewählt und markiert. */
@@ -59,6 +62,9 @@ interface Props {
   onMemory: (id: string) => void;
 }
 
+/** Das Formular „Assign a task“ stand offen, als man den Bereich verließ (nur dieser Tab). */
+const assignmentOpen = composerDraft("assign-open");
+
 const TONE = { working: "active", needsYou: "danger", queued: "muted", idle: "muted" } as const;
 /** `data-status` wie an den anderen Listen der Läufe. */
 const STATUS = { danger: "needsYou", active: "running", queued: "queued", done: "done", failed: "failed", stopped: "cancelled" } as const;
@@ -73,7 +79,7 @@ export function AgentsView(p: Props) {
   /** Schmal: die Vorschau liegt über den Aufgaben, erst nach einer Wahl. */
   const [front, setFront] = useState(false);
   // Noch nichts vergeben: das Formular steht offen da, ohne den Fokus zu nehmen. Sonst öffnet es N, A oder ein Knopf.
-  const [composing, setComposing] = useState(() => !!request || !agentWork(snap, now).some((g) => g.total));
+  const [composing, setComposing] = useState(() => !!request || assignmentOpen.read() !== "" || !agentWork(snap, now).some((g) => g.total));
   const [asking, setAsking] = useState(false);
   const list = useRef<HTMLDivElement>(null);
   const aside = useRef<HTMLElement>(null);
@@ -90,6 +96,8 @@ export function AgentsView(p: Props) {
   useEffect(() => { setAsking(false); }, [item?.id]);
 
   const closeForm = () => { if (composing) { setComposing(false); onAssignDone(); } };
+  // Mitten im Schreiben woanders nachgesehen: zurück steht das Formular mit dem Text wieder offen.
+  useEffect(() => { assignmentOpen.write(composing ? "1" : ""); }, [composing]);
   const choose = (id: string | undefined) => { setAgentID(id); setPicked(undefined); setFront(false); };
   const pick = (x: WorkItem, show: boolean) => { setPicked(x.id); closeForm(); if (show) setFront(true); };
   const back = () => {
@@ -238,7 +246,7 @@ export function AgentsView(p: Props) {
                 list.current?.focus({ preventScroll: true });
               }} />
           </div>
-          {composing ? null : item ? <Preview key={item.id} {...p} item={item} asking={asking} onAsk={setAsking} onOpen={() => open(item)} onRun={setPicked} />
+          {composing ? null : item ? <Preview key={item.id} {...p} item={item} asking={asking} onAsk={(on) => { if (on) setPicked(item.id); setAsking(on); }} onOpen={() => open(item)} onRun={setPicked} />
             : <p className="t-desc agents-nothing">Choose a task to see its steps and result.</p>}
         </aside>
       </div>
@@ -257,13 +265,14 @@ function Preview({ client, snap, now, rt, ui, readOnly, item, asking, onAsk, onO
 }) {
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
-  const [next, setNext] = useState("");
+  const [next, setNext] = useKeptDraft("follow:" + (item.runID ?? item.id));
   const act = (f: () => Promise<unknown>) => {
     if (busy) return;
     setBusy(true);
     setError(undefined);
     f().catch((e: unknown) => setError(text(e))).finally(() => setBusy(false));
   };
+  const written = useRunWritten(client, item.runID, snap.runs.some((x) => x.id === item.runID && isRunFinished(x.data.status)));
   const head = <header className="agents-preview-head">
     <h2>{item.title}</h2>
     <p className="t-desc"><Mark tone={item.tone} />{item.agent} · {item.state}</p>
@@ -304,7 +313,8 @@ function Preview({ client, snap, now, rt, ui, readOnly, item, asking, onAsk, onO
     </section>) : r.status === "needsYou" && r.approval ? <p>{approvalText(r.approval.name, r.approval.arguments, askedPage(r.approval.arguments))}. Open the run to decide.</p> : null}
     {r.result && ended ? <section aria-label={r.status === "failed" ? "What went wrong" : "Result"}>
       <h3 className="t-label">{r.status === "failed" ? "What went wrong" : "Result"}</h3>
-      <AgentText text={r.result} testID="agents-result" />
+      {written?.pageOnly ? <RunWrittenPages client={client} written={written} readOnly={readOnly} onOpenPage={(id) => onNavigate({ name: "page", id })} />
+        : <AgentText text={r.result} testID="agents-result" />}
     </section> : null}
     {(review?.status === "failed" || review?.status === "cancelled") && review.blocked ? <p className="t-desc">Retry blocked · {review.blocked}</p> : null}
     {error ? <p role="alert" className="routine-error t-desc">{error}</p> : null}
@@ -313,9 +323,9 @@ function Preview({ client, snap, now, rt, ui, readOnly, item, asking, onAsk, onO
       {follow ? <span data-key="follow"><BasedButton label="Follow up" keys="F" onClick={() => onAsk(true)} /></span> : null}
       {retry ? <span data-key="retry"><BasedButton label="Try again" keys="R" busy={busy} onClick={() => act(() => client.agents({ op: "retryRun", id: d.run.id, attempt: review!.attempt }))} /></span> : null}
       {!readOnly && canStop({ status: r.status }) ? <span data-key="stop"><BasedButton label="Stop" keys="Shift+Backspace" busy={busy}
-        onClick={() => act(async () => { rt.agents.cancel(d.run.id); await client.agents({ op: "updateRun", id: d.run.id, patch: { status: "cancelled", lease: null } }); })} /></span> : null}
+        onClick={() => act(() => rt.stopRun(d.run.id))} /></span> : null}
       {r.taskRowID ? <BasedButton label="Open task" variant="ghost" onClick={() => onNavigate({ name: "page", id: r.taskRowID! })} /> : null}
-      {ended ? <Written client={client} run={d.run} skip={r.taskRowID} onOpen={(id) => onNavigate({ name: "page", id })} /> : null}
+      {ended && !written?.pageOnly ? <WrittenPages client={client} run={d.run} skip={r.taskRowID} onOpen={(id) => onNavigate({ name: "page", id })} /> : null}
     </span>
     {asking && follow ? <form className="agents-follow" aria-label="Follow up" onSubmit={(e) => { e.preventDefault(); send(); }}
       onKeyDown={(e) => {
@@ -329,13 +339,6 @@ function Preview({ client, snap, now, rt, ui, readOnly, item, asking, onAsk, onO
     {r.instructions && !same ? <section aria-label="Task text"><h3 className="t-label">Task</h3><TaskText text={r.instructions} /></section> : null}
     <Steps client={client} run={d.run} now={now} />
   </>;
-}
-
-/** Seiten, die der Lauf angelegt oder ergänzt hat: ein Klick führt hin (höchstens drei, der Rest steht auf der Lauf-Seite). */
-function Written({ client, run, skip, onOpen }: { client: StoreClient; run: Rec<RunData>; skip?: string | undefined; onOpen: (pageID: string) => void }) {
-  const events = useRunEvents(client, run.data.chatID, true);
-  const pages = useMemo(() => runPages(events).filter((p) => p.pageID !== skip), [events, skip]);
-  return <>{pages.slice(0, 3).map((p) => <BasedButton key={p.pageID} label={p.label ? `Open “${p.label}”` : "Open page"} variant="ghost" onClick={() => onOpen(p.pageID)} />)}</>;
 }
 
 /** Was der Agent der Reihe nach getan hat: Beginn, Werkzeuge und Texte aus dem Transkript, Ende. */

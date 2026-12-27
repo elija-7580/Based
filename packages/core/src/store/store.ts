@@ -6,6 +6,7 @@ import { withCalendarDays } from "../model/calendar-day.js";
 import { canonicalEqual, cloneRecord } from "../json.js";
 import { compareStamps, StampClock, ZERO_STAMP, type Stamp } from "../hlc.js";
 import { keyBetween, keysBetween } from "../sortkeys.js";
+import type { Work } from "../backup/steps.js";
 import { diffProperties } from "../model/property-records.js";
 import { differentColumns, type Actor } from "../model/provenance.js";
 import { applyProvenance } from "./provenance-ops.js";
@@ -92,7 +93,12 @@ export interface LazyPersistence {
    * Blöcke. `ignoreCase`: Groß/Klein von ASCII-Buchstaben zählt nicht.
    */
   scanBlocks(containing: readonly string[], each: (b: Block) => void, opts?: { ignoreCase?: boolean }): void;
+  /** Wie `scanBlocks`, aber nur das nächste Stück hinter `after` (zuerst 0), etwa `limit` Zeilen; am Ende fehlt `next`. */
+  scanBlocksChunk?(after: number, limit: number, containing: readonly string[], opts?: { ignoreCase?: boolean }): { blocks: Block[]; next: number | undefined };
 }
+
+/** So viele Blöcke sieht ein Stück von `scanSteps` an. */
+const SCAN_ROWS = 512;
 
 /**
  * Gerüst-Blöcke bleiben immer im Speicher: alles mit eigenem Titel (Seiten, Datenbanken, Zeilen) und alles im
@@ -198,6 +204,8 @@ export interface StoreChange {
   moved?: RecordKeyString[];
   /** Keys of newly inserted blocks in this transaction, including offline uploads. */
   created?: ReadonlySet<RecordKeyString>;
+  /** Der Stand vor dieser Transaktion, je angefasstem Record. */
+  before?: ReadonlyMap<RecordKeyString, WireRecord | undefined>;
 }
 
 export interface RemoteMergeResult {
@@ -528,6 +536,8 @@ export class WorkspaceStore {
   /** Wird gerufen, wenn `writeFailure` gesetzt oder gelöscht wird (Banner in der UI). */
   onWriteFailureChanged: (() => void) | undefined;
   private observers = new Set<(change: StoreChange) => void>();
+  /** Wer den Text eines Blocks gerade selbst über Echtzeit-Text verschickt (`TextSession`). */
+  readonly liveText = new Set<(blockID: string) => boolean>();
   private undoStack: UndoEntry[] = [];
   private undoSeq = 0;
   private redoStack: UndoEntry[] = [];
@@ -784,6 +794,38 @@ export class WorkspaceStore {
   scanBlocks(containing: readonly string[], each: (b: Block) => void, opts?: { ignoreCase?: boolean }): void {
     if (this.lazySource) this.lazySource.scanBlocks(containing, each, opts);
     else for (const b of this.blocks.loaded()) each(b);
+  }
+
+  /**
+   * Wie `scanBlocks`, in Stücken. Dazwischen darf beliebig gelesen und geschrieben werden: Weitergegeben wird immer der
+   * jetzige Stand eines Blocks, Gelöschtes nie. Ein Block kann zweimal kommen, und was während des Durchlaufs neu
+   * entsteht, kann fehlen: wer Änderungen braucht, beobachtet den Store daneben (`liveScan`).
+   */
+  *scanSteps(containing: readonly string[], each: (b: Block) => void, opts?: { ignoreCase?: boolean }): Work<void> {
+    for (let after = 0; this.lazySource; ) {
+      const source = this.lazySource;
+      const now = (b: Block) => { if (!this.gone.has(b.id)) each(this.blocks.peek(b.id) ?? b); };
+      if (!source.scanBlocksChunk) return source.scanBlocks(containing, now, opts);
+      const { blocks, next } = source.scanBlocksChunk(after, SCAN_ROWS, containing, opts);
+      for (const b of blocks) now(b);
+      if (next === undefined) return;
+      after = next;
+      yield;
+    }
+    // Voll geladen, von Anfang an oder seit eben (dann noch einmal von vorn, jetzt im Speicher).
+    let n = 0;
+    for (const b of this.blocks.loaded()) {
+      each(b);
+      if (++n % SCAN_ROWS === 0) yield;
+    }
+  }
+
+  /** Alles in den Speicher holen wie `ensureComplete`, in Stücken (`loadMore`). */
+  *loadSteps(): Work<void> {
+    while (this.lazySource && !this.loadMore()) {
+      if (!this.lazySource.loadRemainingChunk) return this.ensureComplete("loadSteps");
+      yield;
+    }
   }
 
   /** Alles in den Speicher holen (für Vorgänge über den ganzen Workspace: Export, Voll-Abgleich, Suche über Inhalt). */
@@ -1344,7 +1386,9 @@ export class WorkspaceStore {
     if (undo) {
       const { before, after } = undo;
       const top = this.undoStack[this.undoStack.length - 1];
-      if (coalesce !== undefined && top && top.coalesceKey === coalesce && now - top.time < this.undoCoalesceInterval) {
+      // Kam dazwischen etwas von einem anderen Gerät, beginnt ein neuer Schritt: Rückgängig nähme sonst dessen Text mit
+      const untouched = () => [...before].every(([k, v]) => !top!.after.has(k) || WorkspaceStore.sameContent(v, top!.after.get(k)));
+      if (coalesce !== undefined && top && top.coalesceKey === coalesce && now - top.time < this.undoCoalesceInterval && untouched()) {
         for (const [k, v] of before) if (!top.before.has(k)) top.before.set(k, v);
         for (const [k, v] of after) top.after.set(k, v);
         top.time = now;
@@ -1371,6 +1415,7 @@ export class WorkspaceStore {
       }
       const change: StoreChange = notified.length > 0 ? { keys, origin, notified, name } : { keys, origin, name };
       if (created) change.created = created;
+      change.before = tx.before;
       if (moved.length > 0) change.moved = moved;
       // Wirft einer, erfahren es die übrigen trotzdem: die Änderung ist gespeichert.
       let failed: { error: unknown } | undefined;

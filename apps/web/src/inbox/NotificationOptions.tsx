@@ -6,7 +6,7 @@
 import { useSyncExternalStore } from "react";
 import type { InboxCategory } from "@based/brain";
 import { BasedCheck, BasedPicker } from "@based/ui/astryx";
-import { isTauri } from "../desktop.js";
+import { appShellPort, isTauri } from "../desktop.js";
 import { MAIL_ALERT_OPTIONS, mailAlerts, type MailAlertMode } from "../mail/alerts.js";
 import { featureVisible } from "../shell/beta.js";
 import type { StoreClient } from "../worker/client.js";
@@ -27,7 +27,9 @@ export function NotifyAbout({ client, muted, disabled = false }: { client: Store
 }
 
 /** Warum es hier geht oder nicht, und wo man es freigibt. */
-export function alertsHint(at: { supported: boolean; blocked: boolean; app: boolean }): string {
+export function alertsHint(at: { supported: boolean; blocked: boolean; app: boolean; phone?: boolean }): string {
+  if (at.phone && !at.supported) return "The iPhone app can’t send notifications yet. The Mac app can.";
+  if (at.phone && at.blocked) return "Blocked. Allow notifications for Based in the Settings app, then come back.";
   if (!at.supported) return "This browser can’t show notifications. Open Based in the Mac app or in another browser.";
   if (at.blocked) return at.app ? "Blocked. Allow Based in System Settings → Notifications, then reopen this page."
     : "Blocked by your browser. Allow notifications for this site in the browser’s site settings, then reload.";
@@ -37,9 +39,9 @@ export function alertsHint(at: { supported: boolean; blocked: boolean; app: bool
 export function NotifyDevice() {
   const alerts = useSyncExternalStore(desktopAlerts.subscribe, desktopAlerts.get);
   const mail = useSyncExternalStore(mailAlerts.subscribe, mailAlerts.get);
-  const supported = desktopAlerts.supported(), blocked = desktopAlerts.blocked();
+  const supported = desktopAlerts.supported(), blocked = desktopAlerts.blocked(), phone = !!appShellPort();
   return <>
-    <BasedCheck label="Desktop notifications" description={alertsHint({ supported, blocked, app: isTauri() })} checked={alerts && supported && !blocked} disabled={!supported || blocked} onChange={(v) => void desktopAlerts.set(v)} />
-    {featureVisible("mail") ? <div className="row"><span className="grow t-desc">Also sets the unread number on the app icon</span><BasedPicker label="Mail" options={MAIL_ALERT_OPTIONS} value={mail} onChange={(id) => mailAlerts.set(id as MailAlertMode)} testID="mail-alerts" /></div> : null}
+    <BasedCheck label={phone ? "Notifications" : "Desktop notifications"} description={alertsHint({ supported, blocked, app: isTauri(), phone })} checked={alerts && supported && !blocked} disabled={!supported || blocked} onChange={(v) => void desktopAlerts.set(v)} />
+    {featureVisible("mail") && (supported && !blocked || !phone) ? <div className="row"><span className="grow t-desc">Also sets the unread number on the app icon</span><BasedPicker label="Mail" options={MAIL_ALERT_OPTIONS} value={mail} onChange={(id) => mailAlerts.set(id as MailAlertMode)} testID="mail-alerts" /></div> : null}
   </>;
 }

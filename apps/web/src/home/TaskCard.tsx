@@ -48,8 +48,13 @@ export function TaskAnswer({ answer, view, onSaveAsPage, onContinueInChat, writa
 
 const WORKING = new Set(["understanding", "executing", "handedOff"]);
 
-export function TaskCard({ card, projectName, ...h }: { card: TaskCardView; projectName: (id: string) => string | undefined } & TaskCardHandlers) {
+/** `bare`: aufgeklappt in der eigenen Zeile von „Needs you“. Dort steht der Wunsch schon als Überschrift, die Karte lässt ihn und ihren Rahmen weg. */
+export function TaskCard({ card, projectName, bare, ...h }: { card: TaskCardView; bare?: boolean; projectName: (id: string) => string | undefined } & TaskCardHandlers) {
   const p = card.phase;
+  if (bare) return <article className="task-bare" data-testid="home-task-card" data-phase={p} data-task-id={card.id} aria-label="Task card" aria-live="polite">
+    <span className="t-desc" data-testid="home-task-head">{card.head}</span>
+    <TaskPhase card={card} projectName={projectName} {...h} />
+  </article>;
   const closable = p === "done" || p === "answered" || p === "fallback" || p === "undone";
   return (
     <article className="task-cardx" data-testid="home-task-card" data-phase={p} data-task-id={card.id} data-working={WORKING.has(p) ? "" : undefined} aria-label="Task card" aria-live="polite">
@@ -86,7 +91,7 @@ export function TaskPhase({ card, projectName, ...h }: { card: TaskCardView; pro
           <li key={a.id} className="task-tile" data-blocked={a.blocked ? "" : undefined}>
             {a.applied ? <Icon name="check" size={14} /> : null}
             {a.label}
-            {a.needsOK && !a.applied ? <span className="t-meta">· needs OK</span> : null}
+            {a.needsOK && !a.applied && !card.danger ? <span className="t-meta">· needs OK</span> : null}
             {a.blocked ? <span className="t-meta">· blocked</span> : null}
           </li>
         ))}
@@ -105,7 +110,8 @@ export function TaskPhase({ card, projectName, ...h }: { card: TaskCardView; pro
           ))}</span>}
         </BasedShowMore> : null}
         <span className="task-actions">
-          {card.question.options.filter((o) => o !== "File as note").map((o) => <Button key={o} variant="secondary" label={o} onClick={() => h.onAnswer(o)} />)}
+          {/* Die erste Antwort ist die naheliegende; vier gleich starke Knöpfe ließen einen raten (Elijá 26.12.2026). */}
+          {card.question.options.filter((o) => o !== "File as note").map((o, i) => <Button key={o} variant={i ? "secondary" : "primary"} label={o} onClick={() => h.onAnswer(o)} />)}
           {card.runID && !card.reviewSteps?.length ? <BasedButton label="Review work" onClick={() => h.onOpenRun(card.runID!)} /> : null}
           <Button variant="ghost" label="File as note" onClick={h.onFile} />
         </span>
@@ -116,9 +122,9 @@ export function TaskPhase({ card, projectName, ...h }: { card: TaskCardView; pro
       <>
         {card.reasons.length > 0 ? <ul className="task-reasons">{card.reasons.map((r) => <li key={r}>{r}</li>)}</ul> : null}
         <span className="task-actions">
-          {card.canConfirm ? <Button variant="primary" label="Go ahead" onClick={h.onConfirm} /> : null}
+          {card.canConfirm ? <BasedButton variant={card.danger ? "danger" : "primary"} label={card.confirmLabel} onClick={h.onConfirm} /> : null}
           {card.aboutBudget ? <Button variant="secondary" label="Raise budget" onClick={h.onRaiseBudget} /> : null}
-          <Button variant="ghost" label="File as note" onClick={h.onFile} />
+          <Button variant="ghost" label={card.dismissLabel} onClick={h.onFile} />
         </span>
       </>
     ) : null}

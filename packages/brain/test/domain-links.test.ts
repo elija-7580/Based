@@ -36,6 +36,24 @@ describe("objectLink", () => {
     expect(domain.objectLinks(s.store)).toHaveLength(1);
   });
 
+  it("keeps live Notion relations distinct from local pages and stores no preview", () => {
+    const { store, agents } = open();
+    const page = createPage(store, { title: "Botany", id:"11111111-2222-4333-8444-555555555555" });
+    const project = agents.createProject("Plants");
+    const external = "notion:" + page;
+    const ix = new domain.RelationIndex(store);
+    ix.attach();
+    expect("id" in domain.linkObjects(store, project.id, page)).toBe(true);
+    expect("id" in domain.linkObjects(store, project.id, external)).toBe(true);
+    expect("id" in domain.linkObjects(store, page, external)).toBe(true);
+    expect(domain.linkObjects(store, page, "notion:invalid")).toEqual({error:"missing"});
+    const links = domain.relationsOf(ix, { type:"project", id:project.id }).outgoing;
+    expect(links.some(l => l.to.type === "notion" && l.to.id === external)).toBe(true);
+    expect(links.some(l => l.to.type === "page" && l.to.id === page)).toBe(true);
+    expect(JSON.stringify(domain.objectLinks(store))).not.toContain("Botany");
+    expect(domain.unlinkObjects(store, page, external)).toBe(true);
+  });
+
   it("lehnt sich selbst und Unbekanntes ab", () => {
     const s = open();
     const page = createPage(s.store, { title: "Notes" });

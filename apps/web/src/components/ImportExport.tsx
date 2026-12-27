@@ -6,7 +6,7 @@ import { guarded } from "../shell/ViewBoundary.js";
 import { BasedButton, BasedSwitcher } from "@based/ui/astryx";
 import { useReturnFocus } from "@based/ui/native";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { download } from "../shell/download.js";
 import { exportStylesheet } from "../shell/exportCss.js";
 import { useModalFocus } from "../shell/modalFocus.js";
@@ -21,7 +21,8 @@ function Dialog({ title, onClose, busy, children }: { title: string; onClose: ()
   const box = useRef<HTMLDivElement>(null);
   useReturnFocus(); // BSD-304
   useModalFocus(box);
-  useEffect(() => {
+  // Vor dem ersten Bild: Nachgeladen ist der Dialog sonst schon zu sehen, bevor er auf Escape hört.
+  useLayoutEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
       if (e.key === "Escape" && !busy) {
         e.preventDefault();

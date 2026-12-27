@@ -6,6 +6,7 @@ export * from "../redact/redactor.js";
 export * from "../redact/wrap.js";
 export * from "../redact/session.js";
 export * from "../memory/suggestions.js";
+export * from "../memory/importText.js";
 export * from "../memory/learn.js";
 export * from "../cite/citations.js";
 export * from "../semantic/text.js";

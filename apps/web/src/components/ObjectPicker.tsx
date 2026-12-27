@@ -5,6 +5,7 @@
 // das @-Menü im Editor – Seiten und Aufgaben über die Seitensuche des Workers, alles andere (Personen, Firmen, Calls,
 // Dateien, Projekte, Agenten, Läufe, Pläne) über das Objekt-Verzeichnis. Für „Connected → Link…“ und überall, wo
 // ein bestehendes Ding gebraucht wird. Ganz per Tastatur: tippen, ↑/↓, ↩ wählt, Esc schließt.
+import { composing } from "../shell/composing.js";
 import { readDeadline } from "../shell/readDeadline.js";
 import { LoadProblem, useRetry } from "../components/LoadProblem.js";
 import { guarded } from "../shell/ViewBoundary.js";
@@ -61,7 +62,7 @@ export function useObjectHits(client: StoreClient, q: string, types?: readonly s
   const [hits, setHits] = useState<PickedObject[]>([]);
   const { failed, setFailed, retry, attempt } = useRetry();
   const [loading, setLoading] = useState(true);
-  const allowed = (t: string) => (types ? types.includes(t) : t !== "mail");
+  const allowed = (t: string) => (types ? types.includes(t) : t !== "mail" && t !== "notion");
   const excludeKey = exclude.join(",");
   const typesKey = types?.join(",") ?? "";
   const seq = useRef(0);
@@ -77,7 +78,7 @@ export function useObjectHits(client: StoreClient, q: string, types?: readonly s
       const dir = objectSearch();
       const objects = dir ? dir.search(query, (type) => { if (allowed(type)) unavailable(); }).then((refs) => refs.flatMap((r): PickedObject[] => {
         const ref = parseObjectLink(r.link);
-        return ref && allowed(ref.type) ? [{ id: ref.id, type: ref.type, title: r.title }] : [];
+        return ref && allowed(ref.type) ? [{ id: ref.type === "notion" ? "notion:" + ref.id : ref.id, type: ref.type, title: r.title }] : [];
       })) : Promise.resolve([]);
       void Promise.all([pages.catch(unavailable), objects.catch(unavailable)]).then(([p, o]) => {
         if (n !== seq.current) return;
@@ -108,7 +109,7 @@ function ObjectPickerContent({ client, title, subtitle, types, exclude = [], act
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "ArrowDown") { e.preventDefault(); setAt((i) => Math.min(hits.length - 1, i + 1)); }
     else if (e.key === "ArrowUp") { e.preventDefault(); setAt((i) => Math.max(0, i - 1)); }
-    else if (e.key === "Enter" && !e.metaKey && !e.ctrlKey) { e.preventDefault(); void choose(hits[at]); }
+    else if (e.key === "Enter" && !e.metaKey && !e.ctrlKey && !composing(e)) { e.preventDefault(); void choose(hits[at]); }
   };
   const current = hits[at];
   return (

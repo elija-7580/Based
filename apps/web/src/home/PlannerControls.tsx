@@ -20,14 +20,14 @@ export function PlannerControls({ client, snap, projectID, setProject, hideProje
   const choices = config.models().filter((m) => m.usable);
   const fallback = config.taskModel();
   const projects = (snap?.projects ?? []).filter((p) => p.data.status === "active");
-  const selected = snap?.main.model ? config.taskModel(snap.main.model) : undefined;
-  const save = async (v: string) => {
+  const selected = snap?.main.model ? config.taskModel(snap.main.model, snap.main.account) : undefined;
+  const save = async (v: string, account?: string) => {
     if (saving || !snap) return;
     setSaving(true);
     onSaving(true);
     onError(undefined);
     try {
-      await client.agents(v ? { op: "saveMain", patch: { model: v } } : { op: "saveMain", patch: {}, clear: ["model"] });
+      await client.agents(v ? { op: "saveMain", patch: { model: v, ...(account && { account }) }, clear: account ? [] : ["account"] } : { op: "saveMain", patch: {}, clear: ["model", "account"] });
     } catch {
       onError("Could not change the planner model. Check your settings.");
     } finally {
@@ -40,7 +40,7 @@ export function PlannerControls({ client, snap, projectID, setProject, hideProje
       options={[{ id: "", label: "None" }, ...projects.map((p) => ({ id: p.id, label: p.name }))]} onChange={setProject} /> : null}
     {snap ? <ModelPicker label="Planner" short={details ? "thinking" : "name"} config={config} testID="home-planner" disabled={saving}
       setup={setup ? { label: choices.length ? "Manage models…" : "Set up a model…", open: () => setup({ name: "settings", page: "agents" }) } : undefined}
-      fixed={{ value: selected?.ref ?? snap.main.model ?? "", id: "", label: choices.length || fallback ? "Auto" : "No model",
+      fixed={{ account: snap.main.account, value: selected?.ref ?? snap.main.model ?? "", id: "", label: choices.length || fallback ? "Auto" : "No model",
         api: !!fallback && modelText(config, fallback).api, detail: fallback ? modelText(config, fallback).title : choices.length ? "Unavailable" : "", scope: "Main agent · Future requests", onChange: save }} /> : null}
     {setup && !hideNotice && <ModelState context={hideProject ? "project" : "planner"} ready={ready} onSetup={setup} />}
     {!hideProject && projectID && !projects.some((p) => p.id === projectID) ? <p role="alert" className="t-desc">This project is unavailable. Choose another before sending.</p> : null}

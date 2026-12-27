@@ -6,7 +6,7 @@ import { join } from "node:path";
 
 // BSD-209: Web-Bookmark – „Fetch preview“ holt Titel und Beschreibung nur auf Klick (Desktop: Tauri-HTTP; hier über
 // den Test-Haken `__based.linkPreviewHTML`). Ohne Haken (Browser-Tab) gibt es den Knopf nicht. Vorschau bleibt nach dem
-// Neuladen. Bildschirmfotos (BASED_SCREENSHOTS=1, Chromium): docs/design/screens/web-editor-bookmark-*.png.
+// Neuladen. Bildschirmfotos (BASED_SCREENSHOTS=1, Chromium): test-results/screens/web-editor-bookmark-*.png.
 
 const test = base.extend<{ page: Page }>({
   page: async ({ playwright, browserName, baseURL }, use) => {
@@ -125,7 +125,7 @@ test("Bildschirmfotos: Bookmark mit Vorschau", async ({ page, browserName }) => 
       await expect(editor(page).locator(".bx2-bookmark-title")).toHaveText("Based — the calm workspace");
       await expect(editor(page).getByRole("button", { name: "Refresh preview" })).toBeVisible();
       await page.waitForTimeout(300);
-      await page.screenshot({ path: `../../docs/design/screens/web-editor-bookmark-${w}x${h}-${theme}.png` });
+      await page.screenshot({ path: `test-results/screens/web-editor-bookmark-${w}x${h}-${theme}.png` });
     }
   }
 });

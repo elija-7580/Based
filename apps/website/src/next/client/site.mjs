@@ -25,6 +25,43 @@ function menus() {
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") for (const d of all) if (d.open) { d.open = false; if (d.contains(document.activeElement)) d.querySelector("summary").focus(); } });
 }
 
+/* On a phone long lists start folded: the footer and the later clauses of the contract. Without a script they stay open. */
+const PHONE = matchMedia("(max-width: 640px)");
+function folds() {
+  for (const d of $$("[data-fold]")) { d.open = !PHONE.matches; d.querySelector("summary").tabIndex = PHONE.matches ? 0 : -1; }
+}
+
+/* While the waitlist form or button at the top is in view, the button in the header would say the same thing twice (phones only, site.css). */
+let watched;
+function twice() {
+  const f = document.querySelector(`.intro form[data-waitlist], .page-h .btn[href="/beta/"]`);
+  watched?.disconnect(); document.body.toggleAttribute("data-form", Boolean(f));
+  if (f) (watched = new IntersectionObserver((es) => { document.body.toggleAttribute("data-form", es.at(-1).isIntersecting); })).observe(f);
+}
+
+/* The folder on a phone: a swipe over the sheet turns to the next tab. */
+function swipes() {
+  for (const el of $$(".leaves")) {
+    const tabs = $$("input[name=area]", el.closest(".folder")); let from = null;
+    el.addEventListener("touchstart", (e) => { const t = e.touches[0]; from = e.touches.length === 1 ? [t.clientX, t.clientY] : null; }, { passive: true });
+    el.addEventListener("touchend", (e) => {
+      if (!from) return;
+      const t = e.changedTouches[0], x = t.clientX - from[0], y = t.clientY - from[1], next = tabs.findIndex((i) => i.checked) + (x < 0 ? 1 : -1); from = null;
+      if (Math.abs(x) > 48 && Math.abs(x) > Math.abs(y) * 1.6 && tabs[next]) tabs[next].checked = true;
+    }, { passive: true });
+  }
+}
+
+/* The screens of the iPhone app stand next to each other. On a phone one fills the width; a swipe or a tap on its name shows the next. */
+function screens() {
+  for (const el of $$(".phones:not([data-ready])")) {
+    el.dataset.ready = ""; const pics = [...el.children], row = document.createElement("div"); row.className = "phones-t";
+    const names = pics.map((p, i) => { const b = document.createElement("button"); b.type = "button"; b.className = "btn"; b.textContent = p.dataset.label; b.addEventListener("click", () => el.scrollTo({ left: i * el.clientWidth, behavior: calm() ? "auto" : "smooth" })); return b; });
+    const mark = () => { const at = Math.round(el.scrollLeft / el.clientWidth); names.forEach((b, i) => b.setAttribute("aria-pressed", String(i === at))); };
+    row.append(...names); el.before(row); el.addEventListener("scroll", mark, { passive: true }); mark();
+  }
+}
+
 /* Key caps show while ⌘ (or Ctrl) is held for a moment, the way the app does it. */
 function keyCaps() {
   const root = document.documentElement; let t;
@@ -168,6 +205,6 @@ function filters() {
   for (const b of $$("[data-copy]")) b.addEventListener("click", async () => { const t = b.parentElement.querySelector("code").textContent; try { await navigator.clipboard.writeText(t); b.textContent = "Copied"; } catch { b.textContent = "Select and copy"; } setTimeout(() => { b.textContent = "Copy"; }, 1600); });
 }
 
-export function start() { menus(); keyCaps(); page(); }
+export function start() { menus(); keyCaps(); PHONE.addEventListener("change", folds); page(); }
 /** Everything inside <main>; the preview calls it again after changing the page. */
-export function page() { papers(); waitlist(); mountAll(); stories(); plans(); flows(); meetings(); minis(); stacks(); bills(); keyboards(); filters(); }
+export function page() { papers(); waitlist(); mountAll(); stories(); plans(); flows(); meetings(); minis(); stacks(); bills(); keyboards(); filters(); swipes(); screens(); folds(); twice(); }

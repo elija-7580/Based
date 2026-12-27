@@ -30,11 +30,19 @@ export class SecondFactorNeeded extends Error {}
 /** Meldung des Servers (kurz, englisch) oder ein allgemeiner Satz. */
 export async function failure(r: Response, fallback: string): Promise<Error> {
   if (r.status === 429) return new Error("Too many attempts. Wait 15 minutes and try again.");
-  if (r.status === 404 || r.status === 405) return new Error("This server has no account sign-in yet. Update the server first.");
+  if (r.status === 404 || r.status === 405) {
+    // Kennt der Server den Weg, sagt er selbst, was fehlt („Not found“: Person oder Einladung gibt es nicht mehr).
+    const known = await r.json().catch(() => undefined) as { error?: unknown } | undefined;
+    if (known?.error === "Not found") return new Error("This no longer exists. The list is up to date again.");
+    return new Error("This server has no account sign-in yet. Update the server first.");
+  }
   const data = await r.json().catch(() => undefined) as { error?: unknown; secondFactor?: unknown } | undefined;
   const text = typeof data?.error === "string" && data.error.length < 300 ? data.error : fallback;
   return data?.secondFactor === true ? new SecondFactorNeeded(text) : new Error(text);
 }
+
+/** Der Server kennt diese Auskunft nicht oder gibt sie diesem Gerät nicht: noch einmal fragen ändert nichts. */
+export const unsupported = (r: Response): boolean => [401, 403, 404, 405].includes(r.status);
 
 /** Name dieses Geräts in der Geräteliste. */
 export function thisDeviceName(agent = globalThis.navigator?.userAgent ?? "", native = "__TAURI_INTERNALS__" in globalThis): string {
@@ -108,6 +116,9 @@ export const newRecoveryCodes = (server: SyncConfig, current: string, secondFact
   owner<NewCodes>(server, "/account/v1/recovery-codes", { current, secondFactor, keepUntilReceived: true }, "Could not create recovery codes.").then((r) => received(server, r));
 export const setTokenAccess = (server: SyncConfig, current: string, remote: boolean, secondFactor?: string) =>
   owner<{ tokenRemote: boolean }>(server, "/account/v1/token-access", { current, remote, secondFactor }, "Could not change the setting.");
+/** Konto des Besitzers löschen: Seiten, Mitglieder und gekoppelte Geräte bleiben am Server. */
+export const deleteAccount = (server: SyncConfig, current: string, secondFactor?: string) =>
+  owner<{ signedOut: number }>(server, "/account/v1/delete", { current, secondFactor }, "Could not delete the account.");
 export const signOut = (server: SyncConfig) => owner<{ ok: true }>(server, "/account/v1/logout", {}, "Could not sign out.");
 
 /** Gleiche Regeln wie der Server (account.ts), damit der Fehler schon im Formular steht. */

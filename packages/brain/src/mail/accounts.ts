@@ -52,6 +52,19 @@ export function accountPlan(email: string, provider: AccountProvider = "auto"): 
   };
 }
 
+/**
+ * Gehört dieser Kalender zum Anbieter dieses Mailservers, gilt dort also dieselbe Anmeldung? Verglichen werden die Server,
+ * nicht der Anmeldename: Denselben Namen kann man bei mehreren Anbietern haben. iCloud nennt nach der Anmeldung auch
+ * Namen wie `p42-caldav.icloud.com`.
+ */
+export function calendarOfMail(imapHost: string, calendarServer: string): boolean {
+  const provider = MAIL_PROVIDERS.find((p) => p.imap?.host === imapHost.trim().toLowerCase());
+  const cal = provider && CALENDAR_BY_MAIL[provider.provider];
+  if (!cal || !URL.canParse(calendarServer)) return false;
+  const is = new URL(calendarServer), own = new URL(CALDAV_PRESETS[cal].server);
+  return is.protocol === own.protocol && is.port === own.port && (cal === "icloud" ? is.hostname.replace(/^p\d+-/, "") : is.hostname) === own.hostname;
+}
+
 /** Ein Konto, wie `GET /accounts/v1` es meldet: alle Dienste mit demselben Login als eine Zeile. Nie ein Passwort. */
 export interface LinkedAccount {
   /** Der Login, klein geschrieben: verbindet Mail- und Kalenderkonto desselben Anbieters. */

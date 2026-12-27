@@ -9,11 +9,11 @@ import { pendingReviews, requestStates } from "../inbox/approval.js";
 import { hasMeta, routineJournal } from "./routineJournal.js";
 import type { WorkspaceTools } from "@based/brain/tools";
 import {
-  cleanScope, type AgentWriteScope, PAGE_COMMENT_TYPE, changePageComment, changeTaskComment, commentOwner, type CommentAnchor, type CommentChange, pageDiscussion, postPageComment, triggerOf, scheduleActivity, isServerOwner, withSavedBy, saveQuickCapture, type QuickCapture, addConnection, addTaskComment, delegateTask, taskAssignees, unassignTask, undoAssign, type AssignBack, domain, taskActivity, readWorkflow, saveWorkflow, type WorkflowStep, taskSubtasks, addSubtask, AGENT_RECORD_TYPES, addCompanyPolicySource, companyPolicyRecord, AgentStore, TaskRowAgents, RunRows, runOfRow, runRowID, INBOX_RECORD_TYPES, InboxStore, RoutineWatcher, answerToolRequest, CONNECTION_TYPE, listConnections, removeConnection, updateConnection,
+  cleanScope, type AgentWriteScope, PAGE_COMMENT_TYPE, changePageComment, changeTaskComment, commentOwner, type CommentAnchor, type CommentChange, pageDiscussion, postPageComment, triggerOf, scheduleActivity, isServerOwner, withSavedBy, saveQuickCapture, type QuickCapture, addConnection, addTaskComment, delegateTask, taskAssignees, unassignTask, undoAssign, type AssignBack, domain, taskActivity, readWorkflow, saveWorkflow, type WorkflowStep, taskSubtasks, addSubtask, AGENT_RECORD_TYPES, addCompanyPolicySource, companyPolicyRecord, AgentStore, TaskRowAgents, RunRows, runOfRow, runRowID, runWritten, INBOX_RECORD_TYPES, InboxStore, RoutineWatcher, answerToolRequest, CONNECTION_TYPE, listConnections, removeConnection, updateConnection,
   type ConnectionPatch, type NewConnection, type InboxCategory, type InboxSyncExtra, type AgentData, type AgentInput, type Assignee, type SquadInput, type TeamInput, type PlanInput, type AgentSnapshot, type NewRun, type PlannerExample, type ProjectStatus, type RunPatch, type RoutineTrigger, type RoutineTargetInput, type RunCause, type TaskEvent } from "@based/brain";
 
 /** Löschen und Verwandtes, das ⌘Z zurückholt. */
-export type AgentRemoval = Extract<AgentAction, { op: "deleteAgent" | "deleteSquad" | "saveTeam" | "deletePlan" | "deleteSchedule" | "removeMilestone" | "changeTaskComment" | "changePageComment" }>;
+export type AgentRemoval = Extract<AgentAction, { op: "deleteAgent" | "deleteSquad" | "saveTeam" | "deletePlan" | "trashProject" | "deleteSchedule" | "removeMilestone" | "changeTaskComment" | "changePageComment" }>;
 
 export type AgentAction =
   | { op: "snapshot" }
@@ -40,6 +40,7 @@ export type AgentAction =
   | { op: "addTaskUsage"; id: string; usage: { inputTokens: number; outputTokens: number; costUSD: number }; model?: string }
   | { op: "execute"; id: string; confirmed?: boolean }
   | { op: "undo"; id: string }
+  | { op: "stopRun"; id: string }
   | { op: "fileNote"; id: string; reason: string; dismiss?: boolean }
   | { op: "deleteTask"; id: string }
   | { op: "planningContext" }
@@ -53,7 +54,7 @@ export type AgentAction =
   | { op: "unassignTask"; rowID: string }
   /** ⌘Z nach „Assign“: nur zurück, was diese Zuweisung geändert hat. */
   | { op: "undoAssign"; rowID: string; back: AssignBack }
-  | { op: "delegate"; deviceID?: string; to: Assignee; text: string; rowID?: string; projectID?: string; source?: { type: "page" | "person"; id: string } }
+  | ({ op: "delegate" } & Parameters<typeof delegateTask>[2])
   /** Offene Aufgaben aller Tracker nach Titel (für „bestehende Aufgabe wählen“). */
   | { op: "assignIssue"; id: string; to: Assignee }
   | { op: "searchTasks"; q: string; limit?: number }
@@ -100,6 +101,7 @@ export type AgentAction =
   /** Lauf hinter einer Zeile der Datenbank „Runs“ und umgekehrt. */
   | { op: "runOfRow"; rowID: string }
   | { op: "rowOfRun"; id: string }
+  | { op: "runWritten"; id: string }
   /** Plans im Bereich Agents (11.12.2026): aus einer Vorlage anlegen, Name/Ziel/Budget ändern, löschen. */
   | { op: "createPlanFromTemplate"; templateID: string; input: { name: string; goal: string; projectID?: string; budgetEUR?: number } }
   | { op: "updatePlan"; id: string; patch: Partial<PlanInput> }
@@ -107,6 +109,9 @@ export type AgentAction =
   | { op: "projects" }
   | { op: "createProject"; name: string; goal?: string }
   | { op: "updateProject"; id: string; patch: { name?: string; status?: ProjectStatus; goal?: string; permissions?: string; autoReview?: boolean; backgroundTasks?: boolean; budgetEUR?: number | null; contextPages?: string[] | null } }
+  /** Projekt in den Papierkorb und zurück (26.12.2026). `projectTrashPreview`: was dabei geschieht, für die Rückfrage. */
+  | { op: "trashProject"; id: string }
+  | { op: "projectTrashPreview" | "restoreProject" | "deleteProjectForever"; id: string }
   | { op: "projectUpdate"; id: string; markdown: string; runID?: string }
   /** Projektseite: Aufgaben des Projekts aus dem Tracker (seine Option „Project“) und, nur bei Mehrdeutigkeit, die Kandidaten zur Wahl. */
   | { op: "projectTasks"; id: string }
@@ -314,6 +319,7 @@ export class AgentHost {
       case "addTaskUsage": return s.addTaskUsage(a.id, a.usage, a.model);
       case "execute": return this.checked(() => s.execute(a.id, a.confirmed));
       case "undo": return this.checked(() => s.undo(a.id));
+      case "stopRun": return this.checked(() => s.stopRun(a.id));
       case "fileNote": return this.checked(() => s.fileNote(a.id, a.reason, a.dismiss));
       case "deleteTask": return s.deleteTask(a.id);
       case "planningContext": return s.planningContext();
@@ -321,7 +327,7 @@ export class AgentHost {
       case "clearExamples": return s.clearExamples();
       case "runs": return s.runs();
       case "run": return s.run(a.id);
-      case "delegate": return this.checked(() => delegateTask(this.store, s, { to: a.to, text: a.text, ...(a.deviceID !== undefined ? { deviceID: a.deviceID } : {}), ...(a.source ? { source: a.source } : {}), ...(a.rowID ? { rowID: a.rowID } : {}), ...(a.projectID ? { projectID: a.projectID } : {}) }));
+      case "delegate": return this.checked(() => delegateTask(this.store, s, a));
       case "taskAssignees": return taskAssignees(this.store, a.rowID);
       case "unassignTask": return this.checked(() => unassignTask(this.store, a.rowID));
       case "undoAssign": return this.checked(() => undoAssign(this.store, a.rowID, a.back));
@@ -384,7 +390,7 @@ export class AgentHost {
           throw new Error("Write targets changed. Reopen the agent and review them.");
         return s.updateAgent(a.id, a.patch);
       });
-      case "deleteAgent": case "deleteSquad": case "saveTeam": case "deletePlan": case "deleteSchedule": case "removeMilestone": return this.remove(a);
+      case "deleteAgent": case "deleteSquad": case "saveTeam": case "deletePlan": case "trashProject": case "deleteSchedule": case "removeMilestone": return this.remove(a);
       case "createSquad": return this.checked(() => s.createSquad(a.input));
       case "updateSquad": return this.checked(() => s.updateSquad(a.id, a.patch));
       case "assign": return this.checked(() => s.assign(a.to, a.task, a.projectID ? { projectID: a.projectID } : {}));
@@ -399,22 +405,7 @@ export class AgentHost {
         const schedule = s.schedules().find(item => item.id === a.id);
         return schedule && scheduleActivity(schedule, s.runs(), triggerOf(schedule.data)?.serverCalendar ? workspaceEvents(this.store) : [], Date.now(), run => s.activity(run));
       }
-      case "retryRun": return this.checked(() => {
-        const run = s.run(a.id);
-        if (!run || (a.attempt ?? 0) !== (run.data.retryCount ?? 0) || !["failed", "cancelled"].includes(run.data.status))
-          throw new Error("This run has changed. Open it again.");
-        const info = s.activity(run);
-        if (!info.retry) throw new Error(info.blocked ?? "This run cannot be restarted.");
-        if (run.data.kind === "main" && run.data.taskID) {
-          const task = s.task(run.data.taskID);
-          if (task.data.runID !== run.id || task.data.state !== "failed") throw new Error("The task has changed. Open it again.");
-          s.apply(task.id, { type: "retry" });
-          return s.run(run.id);
-        }
-        const result = s.retryRun(a.id);
-        if (result?.data.status === "failed") throw new Error("This run can't be restarted. Check the plan.");
-        return result;
-      });
+      case "retryRun": return this.checked(() => s.restartRun(a.id, a.attempt ?? 0));
       case "followUp": return this.checked(() => s.followUp(a.id, a.text));
       case "ensureRuns": {
         const home = ensureWorkspaceRuns(this.store);
@@ -430,11 +421,15 @@ export class AgentHost {
         const row = this.store.blocks.get(runRowID(a.id));
         return row && row.trashedAt === undefined && runOfRow(row) === a.id ? row.id : undefined;
       }
+      case "runWritten": { const run = s.run(a.id); return run ? runWritten(this.store, run) : undefined; }
       case "createPlanFromTemplate": return this.checked(() => s.createPlanFromTemplate(a.templateID, a.input));
       case "updatePlan": return this.checked(() => s.updatePlan(a.id, a.patch));
       case "projects": return s.projects();
       case "createProject": return this.checked(() => s.createProject(a.name, a.goal ? { goal: a.goal } : {}));
       case "updateProject": return this.checked(() => s.updateProject(a.id, a.patch));
+      case "projectTrashPreview": return s.projectTrashPreview(a.id);
+      case "restoreProject": return this.checked(() => s.restoreProject(a.id));
+      case "deleteProjectForever": return this.checked(() => s.deleteProjectForever(a.id));
       case "ensureProjectPage": return this.checked(() => s.ensureProjectPage(a.id));
       case "projectTasks": return domain.projectTasks(this.store, a.id);
       case "linkProjectOption": return this.checked(() => domain.linkProjectOption(this.store, a.id, { databaseID: a.databaseID, optionID: a.optionID }));
@@ -512,6 +507,7 @@ export class AgentHost {
         case "deleteSquad": return s.deleteSquad(a.id);
         case "saveTeam": return s.saveTeam(a.input);
         case "deletePlan": return s.deletePlan(a.id);
+        case "trashProject": return s.trashProject(a.id);
         case "deleteSchedule": return s.deleteSchedule(a.id);
         case "removeMilestone": return domain.removeMilestone(this.store, a.id, a.milestoneID);
         case "changeTaskComment": return changeTaskComment(this.store, a.id, a.body);

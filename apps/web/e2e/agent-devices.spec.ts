@@ -12,7 +12,7 @@ async function checkLayout(page: Page, name: string) {
     await expect(picker).toBeInViewport();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
     if (process.env.BASED_SCREENSHOTS === "1") {
-      await page.screenshot({ path: `../../docs/design/screens/web-device-${name}-${width}.png` });
+      await page.screenshot({ path: `test-results/screens/web-device-${name}-${width}.png` });
     }
   }
   await page.setViewportSize({ width: 1280, height: 820 });

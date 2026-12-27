@@ -3,7 +3,7 @@
 //
 // `MailApi` über HTTP: die App spricht so mit dem Based-Server (lokaler Server der Mac-App oder gehosteter).
 import type { ReplyReview } from "./review.js";
-import { MailError, type MailAccount, type MailAccountInput, type MailAccountPatch, type MailAddress, type MailApi, type MailChanges, type MailFolder, type MailListOptions, type MailMessage, type MailSavedSearch, type MailSender, type MailSendInput, type MailInvite, type MailImage, type MailUnsubscribe, type MailThread, type MailThreadQuery, type MailThreadSummary } from "./types.js";
+import { MailError, type MailAccount, type MailAccountInput, type MailAccountPatch, type MailAddress, type MailApi, type MailChanges, type MailFolder, type MailListOptions, type MailMessage, type MailMoved, type MailSavedSearch, type MailSender, type MailSendInput, type MailInvite, type MailImage, type MailUnsubscribe, type MailThread, type MailThreadQuery, type MailThreadSummary } from "./types.js";
 
 export interface MailHttpOptions {
   /** Adresse des Servers ohne Pfad („http://127.0.0.1:8787“). */
@@ -61,9 +61,9 @@ export function httpMailApi(opts: MailHttpOptions): MailApi {
   const id = encodeURIComponent;
   /** Texte der zuletzt geholten Unterhaltung; beim Auffrischen schickt der Server sie nicht noch einmal. */
   let last: { id: string; texts: string; messages: Map<string, { text: string; html?: string | undefined }> } | undefined;
-  const thread = async (t: string): Promise<MailThread> => {
+  const thread = async (t: string, opts: { drafts?: boolean } = {}): Promise<MailThread> => {
     const known = last?.id === t ? last : undefined;
-    const got = await call<{ thread: MailThread; texts?: string; same?: boolean }>("GET", `/mail/v1/threads/${id(t)}${query({ have: known?.texts })}`);
+    const got = await call<{ thread: MailThread; texts?: string; same?: boolean }>("GET", `/mail/v1/threads/${id(t)}${query({ have: known?.texts, drafts: opts.drafts })}`);
     if (!got.same) {
       last = got.texts ? { id: t, texts: got.texts, messages: new Map(got.thread.messages.map((m) => [m.id, { text: m.text, ...(m.html !== undefined ? { html: m.html } : {}) }])) } : undefined;
       return got.thread;
@@ -88,7 +88,10 @@ export function httpMailApi(opts: MailHttpOptions): MailApi {
     message: async (m: string) => (await call<{ message: MailMessage }>("GET", `/mail/v1/messages/${id(m)}`)).message,
     attachment,
     setFlags: async (ids, flags) => { await call("POST", "/mail/v1/messages/flags", { ids, ...flags }); },
-    move: async (ids, to) => { await call("POST", "/mail/v1/messages/move", { ids, to }); },
+    move: async (ids, to) => {
+      const { moved } = await call<MailMoved>("POST", "/mail/v1/messages/move", { ids, to });
+      return moved ? { moved } : {};
+    },
     mark: async (ids, change) => { await call("POST", "/mail/v1/threads/marks", { ids, ...change }); },
     senders: async () => (await call<{ senders: MailSender[] }>("GET", "/mail/v1/senders")).senders,
     setSender: async (address, patch) => (await call<{ sender: MailSender }>("POST", "/mail/v1/senders", { address, ...patch })).sender,

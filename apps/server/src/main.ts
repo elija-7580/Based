@@ -6,7 +6,7 @@
 // der Based Beta, BSD-455). Ohne Token startet der HTTP-Server nicht (Exit-Code 2).
 import { peerPinnedOnly, startPeerSync } from "./peer-sync.js";
 import { dirname, join, resolve } from "node:path";
-import { planUsage } from "./plan-usage.js";
+import { providerUsage } from "./runtime-account-routes.js";
 import { AssetStore } from "./assets.js";
 import { readFileSync } from "node:fs";
 import { isAgentDeviceID, CLI_AGENTS, CodingSessions, DEFAULT_AGENTS, type AcpMcpServer, type ChatConnections, type AgentDefinition, type ToolHost } from "@based/brain";
@@ -26,7 +26,7 @@ import { createApp } from "./app.js";
 import { githubOptions } from "./github.js";
 import { ServerAgents } from "./agent-engine.js";
 import { CliChecks } from "./cli-checks.js";
-import type { CodingHost } from "./plan-backend.js";
+import { claudeSignInFor, type CodingHost } from "./plan-backend.js";
 import type { MailApi } from "@based/brain/mail";
 import type { WorkspaceStore } from "@based/core";
 import { SharedAccounts, sharedAccountFiles } from "./shared-accounts.js";
@@ -134,7 +134,7 @@ export function parseOptions(argv: string[], env: Record<string, string | undefi
     sandbox: undefined,
     sandboxDir: env.BASED_SANDBOX_DIR,
     codingRoots: (env.BASED_CODING_ROOTS ?? "").split(":").filter((r) => r !== ""),
-    codingEnv: parseCodingEnv(env.BASED_CODING_ENV),
+    codingEnv: parseCodingEnv(env.BASED_CODING_ENV, desktopChannel(env.BASED_CHANNEL) === "stable"),
     codingAgents: env.BASED_CODING_AGENTS,
     local: false,
     tailnet: env.BASED_TAILNET === "1",
@@ -205,12 +205,12 @@ export function parseOptions(argv: string[], env: Record<string, string | undefi
   return o;
 }
 
-/** `claude=ANTHROPIC_API_KEY,gemini=GEMINI_API_KEY` → { claude: [...], gemini: [...] } (nur Namen, nie Werte). */
-export function parseCodingEnv(raw: string | undefined): Record<string, string[]> {
+/** `claude=ANTHROPIC_API_KEY,gemini=GEMINI_API_KEY` → { claude: [...], gemini: [...] } (nur Namen, nie Werte). `ownLogin`: kein abgelegter Claude-Abo-Token (plan-backend.ts, `claudeSignIn`). */
+export function parseCodingEnv(raw: string | undefined, ownLogin = false): Record<string, string[]> {
   const out: Record<string, string[]> = {};
   for (const part of (raw ?? "").split(/[,;\s]+/)) {
     const m = /^([A-Za-z0-9_-]+)=([A-Za-z_][A-Za-z0-9_]*)$/.exec(part);
-    if (m) (out[m[1]!] ??= []).push(m[2]!);
+    if (m && !(ownLogin && m[2] === "CLAUDE_CODE_OAUTH_TOKEN")) (out[m[1]!] ??= []).push(m[2]!);
   }
   return out;
 }
@@ -241,12 +241,26 @@ export function mergeAgents(defaults: readonly AgentDefinition[], extra: unknown
   return out;
 }
 
+/** Resolve the built-in adapters after the Mac sidecar has merged the login shell's PATH.
+ * Discovery only looks up files. Explicit server commands and arguments take precedence. */
+export async function serverAgentDefinitions(env: CodingHost["env"], overrides: unknown = []): Promise<AgentDefinition[]> {
+  const extra = new Set(CLI_AGENTS.map(a => a.id));
+  const base = [...DEFAULT_AGENTS.filter(a => !extra.has(a.id)), ...CLI_AGENTS.map(({ signIn: _s, ...a }) => a)];
+  const agents = mergeAgents(base, overrides);
+  return Promise.all(agents.map(async agent => {
+    if (agent.id !== "claude" && agent.id !== "codex") return agent;
+    if (Array.isArray(overrides) && overrides.some(o => o.id === agent.id && (o.command !== undefined || o.args !== undefined))) return agent;
+    if (await which(agent.command, env)) return agent;
+    const pkg = agent.id === "claude" ? "@zed-industries/claude-code-acp" : "@zed-industries/codex-acp";
+    return { ...agent, command: "npx", args: ["-y", pkg] };
+  }));
+}
+
 /** Coding-Agenten (Standard plus `--coding-agents`); Prozesse über `@based/brain/acp-node`. */
-function codingSessions(opts: Options, log: Logger, host: CodingHost, self: (connections?: ChatConnections, sessionID?: string) => AcpMcpServer[] = () => []): CodingSessions {
+async function codingSessions(opts: Options, log: Logger, host: CodingHost, self: (connections?: ChatConnections, sessionID?: string) => AcpMcpServer[] = () => []): Promise<CodingSessions> {
   // Weitere CLIs (Copilot, Cursor, Goose …) stehen nur in der Liste, solange ihr Befehl im PATH liegt.
   const extra = new Set(CLI_AGENTS.map((a) => a.id));
-  const base = [...DEFAULT_AGENTS.filter((a) => !extra.has(a.id)), ...CLI_AGENTS.map(({ signIn: _s, ...a }) => a)];
-  const agents = opts.codingAgents ? mergeAgents(base, JSON.parse(readFileSync(opts.codingAgents, "utf8")) as unknown) : base;
+  const agents = await serverAgentDefinitions(host.env, opts.codingAgents ? JSON.parse(readFileSync(opts.codingAgents, "utf8")) : []);
   const present = new Set<string>();
   const probe = async () => {
     for (const a of agents) if (extra.has(a.id)) { if (await which(a.command, process.env)) present.add(a.id); else present.delete(a.id); }
@@ -422,8 +436,11 @@ export async function main(argv: string[] = process.argv.slice(2), loginPath?: P
     if (!bound.port) return [];
     return [selfMcpServer(`http://${selfHost(opts.host)}:${bound.port}`, selfAccess, c, session)];
   };
-  const codingHost: CodingHost = { home: homedir(), env: process.env, approvedEnv: opts.codingEnv };
-  const coding: CodingSessions | undefined = opts.codingRoots.length > 0 ? codingSessions(opts, log, codingHost, selfMcp) : undefined;
+  const codingHost: CodingHost = {
+    home: homedir(), env: process.env, approvedEnv: opts.codingEnv, ...claudeSignInFor(process.env.BASED_CHANNEL, opts.local),
+    ...(opts.local && opts.codingRoots[0] && { projectFolder: opts.codingRoots[0] }),
+  };
+  const coding: CodingSessions | undefined = opts.codingRoots.length > 0 ? await codingSessions(opts, log, codingHost, selfMcp) : undefined;
   // Outside the desktop sidecar, only an explicit private host file can grant background access.
   const cloudRoots = opts.local || process.env.BASED_CLOUD_ROOTS_FILE ? cloudSource(process.env) : undefined;
   const agentEnv = {
@@ -443,7 +460,7 @@ export async function main(argv: string[] = process.argv.slice(2), loginPath?: P
     projectModel: serverAgents(dummy).projectModel(), github: githubOptions(process.env),
     agentModels: (store) => serverAgents(store),
     // Abo-Verbrauch der angemeldeten CLIs (Vorbild Orca): nur Prozente und Zeiten, nie ein Token
-    planUsage: planUsage({ home: process.env.HOME ?? homedir(), codexHome: process.env.CODEX_HOME }),
+    planUsage: providerUsage(coding),
     // Wie lange eine offene App beim Transkribieren einer Sprachnotiz Vorrang hat (ms, Standard 20 000).
     ...(/^\d+$/.test(process.env.BASED_VOICE_GRACE_MS ?? "") ? { voiceGraceMs: Number(process.env.BASED_VOICE_GRACE_MS) } : {}),
     ...(whisperFromEnv(process.env, { local: opts.local }) ? { whisper: { ...whisperFromEnv(process.env, { local: opts.local })!, ...(defaultModelsDir(opts.db) ? { modelsDir: defaultModelsDir(opts.db)! } : {}) } } : {}),

@@ -15,7 +15,7 @@ export class BoardImageCache {
   private dead = false;
 
   constructor(
-    private readonly resolve: (ref: string) => Promise<string> | undefined,
+    private readonly resolve: (ref: string, wanted: () => boolean) => Promise<string> | undefined,
     private readonly onLoad: () => void,
     private readonly decode: (blob: Blob) => Promise<ImageBitmap> = decodeScaled,
     private readonly max = IMAGE_CACHE_MAX,
@@ -37,7 +37,7 @@ export class BoardImageCache {
 
   private async load(ref: string) {
     try {
-      const url = await this.resolve(ref);
+      const url = await this.resolve(ref, () => !this.dead);
       if (!url) throw new Error("no file store");
       const blob = await (await fetch(url)).blob();
       const image = await this.decode(blob);

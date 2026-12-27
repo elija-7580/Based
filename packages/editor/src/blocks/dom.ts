@@ -3,7 +3,7 @@
 // Atomare Läufe (Erwähnung, Gleichung) sind `contenteditable=false`-Elemente mit `data-atom`; sie zählen so viele
 // Zeichen wie ihr Text im Modell (`data-len`), auch wenn sie etwas anderes anzeigen (aktueller Seitentitel).
 import { menuIconMarkup, type MenuIconName } from "../ui/menuIcons.js";
-import { blockCommands as cmd, plainText, type RichText } from "@based/core";
+import { blockCommands as cmd, plainText, sanitizeURL, type RichText } from "@based/core";
 
 type Run = cmd.Run;
 
@@ -84,12 +84,38 @@ function runElement(doc: Document, r: Run, atoms: AtomRenderer): Node {
   if (classes.length === 0 && typeof m.link !== "string") return doc.createTextNode(t);
   const el = typeof m.link === "string" ? doc.createElement("a") : doc.createElement("span");
   if (el instanceof HTMLAnchorElement) {
-    el.href = m.link as string;
+    el.href = sanitizeURL(m.link as string);
+    // Nach außen in ein neues Fenster (Mac-App: der Browser), nie an die Stelle von Based. Links in die App bleiben hier.
+    if (!staysInApp(el)) el.target = "_blank";
     el.rel = "noopener noreferrer";
   }
   if (classes.length) el.className = classes.join(" ");
   el.textContent = t;
   return el;
+}
+
+/** Zeigt der Link auf Based selbst (Seite, Block)? */
+export const staysInApp = (a: HTMLAnchorElement): boolean => {
+  const here = a.ownerDocument.location;
+  return !!here && a.href.split("#")[0] === here.href.split("#")[0];
+};
+
+/** Ein getippter Link: „example.com“ meint https, „ada@example.com“ eine Mailadresse. */
+export function typedLink(value: string): string {
+  const v = value.trim();
+  if (!v || /^[a-z][a-z0-9+.-]*:(?!\d)/i.test(v) || /^[#/]/.test(v)) return v;
+  return /^[^\s/@]+@[^\s/@]+\.[^\s/@]+$/.test(v) ? "mailto:" + v : "https://" + v;
+}
+
+/** Einem Link folgen, als wäre er angeklickt (im Text setzt ein Klick sonst nur die Schreibmarke). */
+export function followLink(doc: Document, href: string) {
+  const a = doc.createElement("a");
+  a.href = sanitizeURL(href);
+  a.rel = "noopener noreferrer";
+  if (!staysInApp(a)) a.target = "_blank";
+  doc.body.append(a);
+  a.click();
+  a.remove();
 }
 
 const SWIFT_EPOCH_MS = 978307200 * 1000;
@@ -343,15 +369,18 @@ export function caretX(root: HTMLElement): number | undefined {
 /** Offset im Feld an einer Bildschirmposition (x in der ersten/letzten Zeile). */
 export function offsetAtPoint(root: HTMLElement, x: number, edge: "first" | "last"): number {
   const box = root.getBoundingClientRect();
-  const y = edge === "first" ? box.top + 4 : box.bottom - 4;
+  return offsetAt(root, Math.min(Math.max(x, box.left + 1), box.right - 1), edge === "first" ? box.top + 4 : box.bottom - 4)
+    ?? (edge === "first" ? 0 : textLength(root));
+}
+
+/** Offset im Feld genau an einer Bildschirmposition. */
+export function offsetAt(root: HTMLElement, x: number, y: number): number | undefined {
   const doc = root.ownerDocument as Document & {
     caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null;
     caretRangeFromPoint?: (x: number, y: number) => Range | null;
   };
-  const clampedX = Math.min(Math.max(x, box.left + 1), box.right - 1);
-  const pos = doc.caretPositionFromPoint?.(clampedX, y);
+  const pos = doc.caretPositionFromPoint?.(x, y);
   if (pos && root.contains(pos.offsetNode)) return offsetOf(root, pos.offsetNode, pos.offset);
-  const range = doc.caretRangeFromPoint?.(clampedX, y);
-  if (range && root.contains(range.startContainer)) return offsetOf(root, range.startContainer, range.startOffset);
-  return edge === "first" ? 0 : textLength(root);
+  const range = doc.caretRangeFromPoint?.(x, y);
+  return range && root.contains(range.startContainer) ? offsetOf(root, range.startContainer, range.startOffset) : undefined;
 }

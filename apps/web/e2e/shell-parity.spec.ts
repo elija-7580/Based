@@ -11,7 +11,7 @@ import { openMoreArea } from "./more-areas.js";
 // echten Seiten. Mit BASED_SHOTS=1 entstehen dabei die Screenshots web-library/-teamspaces/-graph (hell und dunkel).
 
 const SHOTS = process.env.BASED_SHOTS === "1";
-const shotDir = fileURLToPath(new URL("../../../docs/design/screens/", import.meta.url));
+const shotDir = fileURLToPath(new URL("../test-results/screens/", import.meta.url));
 
 async function fresh(page: Page) {
   await page.goto("/");
@@ -182,7 +182,7 @@ test("HTML-Export: Download enthält Titel und Text, Stylesheet aus den Tokens",
   const html = readFileSync((await file.path())!, "utf8");
   expect(html).toContain("<title>Welcome to Based</title>");
   expect(html).toContain("<h1 class=\"title\">Welcome to Based</h1>");
-  expect(html).toContain("Press ⌘K");
+  expect(html).toContain("press ⌘K");
   expect(html).toContain("--ink:");
   expect(html).toContain("prefers-color-scheme: dark");
   expect(html).not.toMatch(/<script src=|<link /);

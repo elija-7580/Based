@@ -10,14 +10,14 @@ import { StrictMode, useEffect, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App.js";
 import { appearanceStore, applyAppearance, effectiveTheme, onSystemThemeChange } from "./appearance.js";
-import { desktopClipboard, desktopSpelling, isMobileShell, isPageWindow, isTauri, startDesktop } from "./desktop.js";
+import { appShellPort, desktopClipboard, desktopSpelling, isMobileShell, isPageWindow, isTauri, startDesktop } from "./desktop.js";
 import { browserTabsStorage, History, routeToHash } from "./shell/router.js";
 import { installShareLinks, resolveShare } from "./shell/shareLinks.js";
 import { aiSetting } from "./shell/ai.js";
 import { deviceNode, guestDeviceNode, lazyStoreSetting, propertyRecordsSetting, recentPages, secretVault, startPage, syncConfig, watchInboxLedger } from "./shell/storage.js";
 import type { SyncConfig } from "./worker/protocol.js";
-import { memberSelf } from "./shell/members.js";
-import { fetchGuestMe, guestAccessChange, guestHasNothing, guestIDFromSearch, guestStartPage, keepGuestNotice, loadGuest, parseShareFragment, rememberGuest, setGuestAccess, takeGuestNotice, watchGuestRevocation, type GuestConfig, type GuestMe } from "./shell/guest.js";
+import { memberSelf, signedOutHere } from "./shell/members.js";
+import { fetchGuestMe, guestAccessChange, guestHasNothing, guestIDFromSearch, guestStartPage, keepGuestNotice, leaveGuest, loadGuest, parseShareFragment, rememberGuest, setGuestAccess, takeGuestNotice, watchGuestRevocation, type GuestConfig, type GuestMe } from "./shell/guest.js";
 import { memoryKV, SecretStore } from "./shell/secrets.js";
 import { firstRun, welcomeAllowed } from "./shell/firstRun.js";
 import { handleOAuthReturn } from "./connections/oauthReturn.js";
@@ -32,6 +32,7 @@ import { subscribeNativePairing } from "./mobile/nativePairing.js";
 import { installWebApp } from "./shell/webApp.js";
 import { installBrowserKeep } from "./shell/storagePersist.js";
 import { installSelectAll } from "./shell/selectAll.js";
+import { installSyncWake } from "./shell/syncWake.js";
 import { installWheelLatch } from "./shell/wheelLatch.js";
 import { preloadAfterReady } from "./shell/startParts.js";
 import { installStylesLoading } from "./shell/stylesLoading.js";
@@ -67,7 +68,7 @@ import { iconElement } from "./icons.js";
 import { idleParts, MemberAccount, PageView, PhoneBar, VoiceRecording } from "./components/viewParts.js";
 import { preloadIdle } from "./shell/part.js";
 import { isPhoneLayout } from "./phone/usePhoneLayout.js";
-import { connectSlotParts, DatabaseViewPart, PageEditorPart, RowActivityPart } from "./slotParts.js";
+import { connectSlotParts, DatabaseViewPart, PageEditorPart, RowActivityPart, RunBodyPart } from "./slotParts.js";
 import { connectAssets } from "./assetBridge.js";
 import { guardFileDrops } from "./shell/dropGuard.js";
 import { connectEditor, meetingHost } from "./editorSlot.js";
@@ -77,12 +78,13 @@ import { bootMark, diagnosticsLog, installDiagnostics, noteActivity } from "./sh
 import { armHangWatch, installHangMonitor, noteStoreBusy, noteStoreRequest } from "./shell/hangs.js";
 import { installUnloadGuard } from "./shell/unloadGuard.js";
 import { installChunkReload } from "./shell/chunkReload.js";
-import { anyDirtyDraft, confirmLeave, dirtyDraft } from "./shell/draftGuard.js";
+import { FormDrafts } from "@based/ui/astryx";
+import { anyDirtyDraft, confirmLeave, dirtyDraft, useDraftOwner } from "./shell/draftGuard.js";
 import { exposeReplayHooks, installBugRecorder } from "./shell/bugReport.js";
 import { installReportOutbox } from "./shell/reportSend.js";
 
 capturePairingFragment();
-registerSlots({ PageEditor: PageEditorPart, DatabaseView: DatabaseViewPart, RowActivity: RowActivityPart });
+registerSlots({ PageEditor: PageEditorPart, DatabaseView: DatabaseViewPart, RowActivity: RowActivityPart, RunBody: RunBodyPart });
 /** Kleine Fenster der Mac-App (Meeting erkannt, Write anywhere): ohne Speicher-Worker, Tabs und eigene Diagnose. */
 const isPromptWindow = (): boolean => isMeetingPromptWindow() || isAnywhereWindow();
 
@@ -164,6 +166,7 @@ if (handleOAuthReturn()) {
       }
       // Sync-Einstellungen des Gastes nur im Speicher – nie die des Besitzers überschreiben.
       syncConfig._use(new SecretStore(memoryKV()), { noMigrate: true });
+      // Echtzeit-Text wie beim Besitzer (27.12.2026); wo ihn der Server Gästen nicht gibt, bleibt es beim Sync.
       syncConfig.set({ url: config.server, token: config.secret });
       document.title = "Shared · Based";
       start({ id, config, me, start: guestStartPage(config, me) });
@@ -203,7 +206,7 @@ async function startOwner() {
     addEventListener("popstate", receive, true);
     addEventListener("hashchange", receive, true);
   }
-  if (import.meta.env.PROD && !isTauri() && !nativePort()) {
+  if (import.meta.env.PROD && !isTauri() && !nativePort() && !appShellPort()) {
     registerSettingsSection({ id: "web-app", page: "account", title: "Web app", order: 20, component: WebAppSection,
       keywords: ["Offline access", "Install Based", "Home Screen", "Add to Dock", "PWA"] });
     installWebApp();
@@ -325,13 +328,18 @@ function start(guest: GuestBoot | undefined) {
       client.showNotice("This link no longer works. The owner turned it off, or it was removed.");
     },
   });
+  installSyncWake(window, () => client.syncNow());
   client.onSlowRequest = noteStoreRequest;
   client.onBusy = noteStoreBusy;
   client.onWorkerMessage = armHangWatch;
   // BSD-235 Teil 3: Widerruf wirkt auch, während der Gast die Seite offen hat (Neuladen zeigt dann den Hinweis).
   // Dasselbe für die Rolle: nimmt der Besitzer dem Link das Bearbeiten, lädt der Tab neu und sagt es dem Gast –
   // sonst tippt er weiter in einen Store, den der Server nicht mehr annimmt.
-  const revocation = guest ? watchGuestRevocation(guest.config, () => { diagnosticsLog.add("warning", "guest link revoked while open"); location.reload(); }, {
+  const revocation = guest ? watchGuestRevocation(guest.config, () => {
+    if (signedOutHere(guest.config.secret)) return leaveGuest();
+    diagnosticsLog.add("warning", "guest link revoked while open");
+    location.reload();
+  }, {
     onAccess(me) {
       const changed = guestAccessChange(me);
       if (!changed) return;
@@ -416,13 +424,24 @@ function start(guest: GuestBoot | undefined) {
   // BSD-164: in der Tauri-Hülle Titelleiste, Updates und ⌘W aus dem Menü (im Browser ohne Wirkung).
   void startDesktop({ close: () => history.close(), count: () => history.tabs.length }).catch(() => undefined);
   // BSD-456: Sicherung vor App-Updates = Based-Archiv des ganzen Workspaces (nicht im Gast-Tab).
-  if (isTauri() && !guest) void import("./desktop/preUpdate.js").then((m) => m.setPreUpdateArchive(async () => (await client.exportWorkspace("pre-update")).data));
+  if (isTauri() && !guest) void import("./desktop/preUpdate.js").then((m) => {
+    m.setPreUpdateArchive(async () => (await client.exportWorkspace("pre-update")).data);
+    m.setUpdateNotice((text) => client.showNotice(text));
+    m.setRestartCheck(async () => {
+      if (meetingHost()?.getState().recording) return "A meeting is being recorded. Stop the recording first.";
+      // Jede Ansicht, auch die in der anderen Hälfte und in Tabs im Hintergrund.
+      if (anyDirtyDraft() && !(await confirmLeave(undefined, undefined, history.tabs.map((t) => t.id)))) return "";
+      await Promise.race([client.settled(), new Promise((r) => setTimeout(r, 10_000))]);
+      return unsaved() ? "Some changes aren't saved yet. Try again in a moment." : true;
+    });
+  });
 
   // Startwerte holt der Store-Tab selbst (initParams); `init` verbindet nur.
   void client
     .init({})
     .then((r) => {
-      if (!guest) void client.replayJournal(journalStorage()).then((n) => { if (n > 0) diagnosticsLog.add("info", `restored ${n} unsaved change${n === 1 ? "" : "s"} from the last session`); }, () => undefined);
+      // Ohne dauerhaften Speicher bleibt das Journal liegen: es holte die Zeichen nur in den Arbeitsspeicher und wäre dann gelöscht.
+      if (!guest && r.persistent) void client.replayJournal(journalStorage()).then((n) => { if (n > 0) diagnosticsLog.add("info", `restored ${n} unsaved change${n === 1 ? "" : "s"} from the last session`); }, () => undefined);
       if (r.created && r.homePageID) recentPages.touch(r.homePageID);
       if (!guest && syncConfig.unread()) followSync(client);
       // BSD-275: frischer Workspace → Willkommensbildschirm an Stelle von Home (nicht für Gäste, nicht in E2E-Browsern)
@@ -467,7 +486,7 @@ function start(guest: GuestBoot | undefined) {
     useEffect(() => (appearance.theme === "system" ? onSystemThemeChange(() => bump((n) => n + 1)) : undefined), [appearance.theme]);
     return (
       <Theme theme={astryxThemes[appearance.density]} mode={effectiveTheme(appearance)}>
-        <App client={client} history={history} />
+        <FormDrafts.Provider value={useDraftOwner}><App client={client} history={history} /></FormDrafts.Provider>
         <ObjectActions client={client} />
       </Theme>
     );

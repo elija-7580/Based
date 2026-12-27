@@ -11,15 +11,17 @@ export { fastBlock, type SharedStrings } from "./model/fast-block.js";
 export { AUTHOR_KINDS, PAGE_ORIGINS, ProvenanceError, authorID, authorKindOf, checkOriginChange, contentChanged, isPageOrigin, originAfterEdit, type Actor, type Author, type AuthorKind, type PageOrigin } from "./model/provenance.js";
 export { AGENT_PERSON, SQUAD_PERSON, agentPerson, personLabel, personRef, setPersonDirectory, squadPerson, type PersonRef } from "./model/people.js";
 export { mergeBlockEdit, mergeText } from "./store/merge-edit.js";
+export { arrivedText, mergeConcurrentBlock, mergeConcurrentText, textDistance } from "./store/merge-concurrent.js";
 export { applyProvenance, setPageOrigin } from "./store/provenance-ops.js";
 export * as propertyRecords from "./model/property-records.js";
 export type { DatabaseCore, MigrationReport, PropertyDiff, SchemaIssue } from "./model/property-records.js";
 export { StampClock, ZERO_STAMP, compareStamps, parseStamp, stampToString, type Stamp } from "./hlc.js";
 export { FIRST_KEY, isValidKey, keyBetween, keysBetween } from "./sortkeys.js";
 export { plainText } from "./richtext.js";
+export { personOf, presenceName } from "./person.js";
 export { MemoryPersistence, StoreReadOnlyError, Tx, WorkspaceStore, keyOf, parseKey, recordKey, WORKSPACE_ID, SKELETON_TYPES, isSkeletonBlock } from "./store/store.js";
 export type { LazyPersistence } from "./store/store.js";
-export { meetingBlocks, rowCount } from "./store/live.js";
+export { heldMeetings, liveScan, meetingBlocks, prepareScans, rowCount, type LiveScan } from "./store/live.js";
 export { sidebarTree, type SidebarTree } from "./store/live-outline.js";
 export type { ChangeOrigin, Persistence, RecordKeyString, RemoteMergeResult, StoreChange, StoreOptions, UndoOutcome, WriteFailure } from "./store/store.js";
 export { Formula, FormulaError, FUNCTION_NAMES, referencedProperties } from "./query/formula.js";
@@ -52,7 +54,7 @@ export { previewRowMatch, setRowMatch, clearRowMatch, type MatchDraft, type Matc
 export { LIBRARY_COLORS, LIBRARY_PRESETS, libraryTypeFor, setLibraryType, parseLibraryType, type LibraryType } from "./store/library-type.js";
 export { LIBRARY_KINDS, duplicateTitleKeys, filterLibrary, libraryItems, titleKey } from "./store/library.js";
 export type { LibraryItem, LibraryKind, LibraryQuery, LibrarySort } from "./store/library.js";
-export { GRAPH_EDGE_KINDS, buildPageGraph, filterGraph, graphAdjacency } from "./graph/page-graph.js";
+export { GRAPH_EDGE_KINDS, buildPageGraph, pageGraphSteps, filterGraph, graphAdjacency } from "./graph/page-graph.js";
 export type { GraphEdge, GraphEdgeKind, GraphFilter, GraphNode, GraphNodeKind, PageGraph } from "./graph/page-graph.js";
 export { ForceLayout, hashID, layoutBounds, nodeAtPoint } from "./graph/layout.js";
 export type { LayoutOptions, Point } from "./graph/layout.js";
@@ -106,10 +108,10 @@ export type { HTMLExportOptions, HTMLExportResult } from "./interop/html-export.
 export { ASSETS_FOLDER, defaultHTMLPageLink, encodeExportPath, exportSummary, planWorkspaceExport, relativeExportPath, subpages, topLevelPages, uniqueExportName, writeExportZip } from "./interop/workspace-export.js";
 export type { ExportFormat, ExportPlan, ExportPlanOptions, ExportReport } from "./interop/workspace-export.js";
 export { ARCHIVE_FORMAT, ARCHIVE_PLAIN_VERSION, ARCHIVE_VERSION, ArchiveError, PACKAGE_EXTENSION, PACKAGE_RECORDS, applyImported, applyImportedRecords, archiveAssetRefs, archiveEntryPath,
-  archiveDamage, archiveHeaderLine, archiveRecordLine, assetRefForEntry, compareArchiveRecords, encodeArchive, importArchive, importArchiveRecords, isArchive, loadArchive, mergeWorkspace, readArchive, writeArchive, writeArchivePackage } from "./interop/archive.js";
+  archiveAssetRefSteps, archiveDamage, archiveHeaderLine, archivePackageSteps, archiveRecordLine, assetRefForEntry, compareArchiveRecords, encodeArchive, importArchive, importArchiveRecords, isArchive, loadArchive, mergeWorkspace, readArchive, writeArchive, writeArchivePackage } from "./interop/archive.js";
 export type { ArchiveHeader, ArchiveImportResult, ArchiveReadResult, LoadedArchive } from "./interop/archive.js";
 export * from "./backup/backup.js";
-export { Steps, type StepOptions } from "./backup/steps.js";
+export { runAtOnce, sortSteps, Steps, type StepOptions, type Work } from "./backup/steps.js";
 // BSD-456: Sicherung vor jedem App-Update.
 export * from "./backup/pre-update.js";
 // BSD-455: feste Namen/Ports pro Desktop-Kanal (Based Next / Based Beta).
@@ -121,7 +123,7 @@ export {
   dashboardInsert, dashboardMove, dashboardRemove, dashboardSetWidth, dashboardWidgetIDs, defaultViewName, deleteOption, deleteProperty,
   deleteRows, deleteView, duplicateProperty, duplicateRow, duplicateView, evenWidths, filledCellCount, filterRemovingOption,
   filterRemovingProperty, forgetOption, forgetProperty, formulaPropertyReferences, linkMirrors, makeRelationTwoWay, makeWidgetView,
-  movePropertyInView, placeProperty, moveDashboardWidget, moveRow, moveRowToCell, moveRowToGroup, setSwimlanes, moveView, propertyNamed, propertyOf, pv, removeDashboardWidget,
+  movePropertyInView, placeProperty, moveDashboardWidget, moveRow, moveRowToCell, moveRowToGroup, groupSettable, setSwimlanes, moveView, propertyNamed, propertyOf, pv, removeDashboardWidget,
   renameProperty, renameView, renamingFormulaReferences, renamingRelatedReferences, setAllPropertiesVisible, setCalculation,
   setColumnWidth, setColumnWidths, setDashboardRowHeight, setDashboardWidgetWidth, setDatabaseLocked, setDatabaseTitle, setFilter, setGroupBy,
   setGroupHidden, setPropertyVisible, setRelationLimitOne, setRelationTarget, setRollup, setRowTitle, setSorts, setValue, setValues, setViewType,
@@ -139,6 +141,7 @@ export {
   ADDABLE_PROPERTY_TYPES, CALCULATION_LABELS, FILTER_OP_LABELS, NUMBER_FORMAT_LABELS, NUMBER_FORMATS, PROPERTY_TYPE_LABELS,
   READ_ONLY_TYPES, RELATIVE_DATE_LABELS, calculationOptions, calculationText, formatDateCell, formatDateShort, formatNumber, formatValue, percentShown,
 } from "./query/display.js";
+export { plainDecimal } from "./query/value.js";
 export { changeAffects, databaseDependencies, watchDatabase } from "./query/dependencies.js";
 export { DEFAULT_GEOCODER, geocodeURL, lookupAddress, parseGeocode, tileURL, validateTiles, visibleTiles } from "./query/geocode.js";
 export type { GeocodeHit, GeocoderConfig, TileConfig } from "./query/geocode.js";
@@ -177,13 +180,13 @@ export { CODE_LANGUAGES, CODE_VIEWS, codeLanguageID, codePreviewKind, codeView, 
 export type { SyntaxKind, SyntaxToken } from "./editor/syntax.js";
 export { embedTarget } from "./editor/embed.js";
 export type { EmbedTarget } from "./editor/embed.js";
-export { LINK_HINTS, LinkIndex, backlinksTo, heldBacklinks, containingPage, linkedPages, mentionedPages } from "./store/links.js";
+export { LINK_HINTS, LinkIndex, backlinksTo, heldBacklinks, heldLinks, containingPage, linkedPages, mentionedPages } from "./store/links.js";
 export { syncedCopies, syncedDependencies, syncedInstances, syncedOriginal, syncedPasteProblem, trashedRoot, unsyncCopy } from "./store/synced.js";
 export type { SyncedPasteProblem } from "./store/synced.js";
 // BSD-226: Meeting-Notizen (Datenmodell, Transkript-Chunks, Zeitstempel, Zitate, Zusammenfassung)
 export {
   ME_SPEAKER, OTHERS_SPEAKER, TRANSCRIPT_CHUNK_SIZE, assignSpeakers, citations, secondsFromTimecode, segmentOrder, segmentsFromWords, speakerName,
-  isRecordingCutNote, recordingCutNote, speakerOf, splitCitations, timecode, transcriptParagraphs, transcriptText, vocabularyFromContext,
+  isRecordingCutNote, micLostNote, recordingCutNote, speakerOf, splitCitations, timecode, transcriptParagraphs, transcriptText, vocabularyFromContext,
 } from "./model/meeting.js";
 export type {
   AudioTrackRole, Citation, MeetingContextItem, MeetingInfo, MeetingSectionKind, MeetingSpeaker, MeetingStatus, MeetingTrack, SpeakerTurn,
@@ -191,11 +194,12 @@ export type {
 } from "./model/meeting.js";
 export {
   addMeetingContext, addMeetingTrack, appendTranscript, applyMeetingSummary, applySpeakerTurns, createMeeting, editTranscript, findMeetingSection, insertMeetingAfter,
-  meetingContaining, meetingContextText, meetingInfo, pageHasMeeting, meetingNotesText, meetingSection, meetingSummaryTexts, meetingTitleFor, meetingTranscript, pageHoldsOnly, voiceNoteTitleFor, captureVoiceTitleFor, isGeneratedVoiceTitle, VOICE_NOTES_PAGE_ID, VOICE_NOTES_TITLE, voiceNotesHome, voiceNotePlace, renameVoiceNote, captureTextParts, CAPTURE_TITLE_CHARS,
+  meetingContaining, meetingContextText, meetingInfo, pageHasMeeting, meetingNotesText, meetingSection, meetingSummaryTexts, meetingTitleFor, meetingTranscript, voiceNoteTitleFor, captureVoiceTitleFor, isGeneratedVoiceTitle, VOICE_NOTES_PAGE_ID, VOICE_NOTES_TITLE, voiceNotesHome, voiceNotePlace, renameVoiceNote, captureTextParts, CAPTURE_TITLE_CHARS,
   meetingVocabulary, mergeSpeakers, mergedSpeakers, removeMeetingContext, renameSpeaker, replaceTranscript, setMeetingStatus, setMeetingTitle, nameImportedMeeting, titleFromFileName,
-  setSegmentSpeaker, stampNote, stampedNotes, transcriptChunks, unstampedNotes, updateMeeting,
+  dropRepeatedTranscript, setSegmentSpeaker, stampNote, stampedNotes, transcriptChunks, unstampedNotes, updateMeeting,
 } from "./store/meeting-ops.js";
 export type { CreateMeetingOptions } from "./store/meeting-ops.js";
+export { pageHoldsOnly } from "./store/meeting-title.js";
 // BSD-217: Import über die Notion-API.
 export { NotionWorkspaceImport, NotionClient, NotionAPIError, fetchTransport, notionTarget, parseNotionTargets, NotionCrawler, mapNotionSnapshot,
   convertNotionFormula, readableNotionFormula, emptySnapshot, notionFileKey, defaultNotionImportOptions } from "./interop/notion-api/index.js";

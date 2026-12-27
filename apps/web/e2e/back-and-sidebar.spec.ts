@@ -47,7 +47,7 @@ test("Einstellungen: Zurück, „Back“ und Escape führen zur Seite davor – 
       for (const [w, h] of [[1280, 820], [900, 600], [1728, 1000]] as const) {
         await page.setViewportSize({ width: w, height: h });
         await page.waitForTimeout(150);
-        await page.screenshot({ path: `../../docs/design/screens/web-settings-back-${theme}-${w}x${h}.png` });
+        await page.screenshot({ path: `test-results/screens/web-settings-back-${theme}-${w}x${h}.png` });
       }
     }
     await page.setViewportSize({ width: 1280, height: 820 });
@@ -124,7 +124,7 @@ test("Seitenleiste: der Weg zur offenen Seite klappt nur für sie auf; von Hand 
   await expect(row("Kitchen plan")).toBeVisible();
   expect(await remembered()).toEqual([parent]);
 
-  if (SHOTS && browserName === "chromium") await page.screenshot({ path: "../../docs/design/screens/web-sidebar-open-path-light.png" });
+  if (SHOTS && browserName === "chromium") await page.screenshot({ path: "test-results/screens/web-sidebar-open-path-light.png" });
 });
 
 // Elijá 25.12.2026: „vor und zurück … sollte immer zur letzten Ansicht gehen, manchmal geht das zu weit zurück“.

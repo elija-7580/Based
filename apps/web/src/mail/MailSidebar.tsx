@@ -10,7 +10,8 @@ import { savedIDOf, savedView, type MailFolder, type MailSavedSearch } from "@ba
 import { BasedIconButton, BasedNavRow, type BasedNavRowDrop } from "@based/ui/astryx";
 import { Icon, type IconName } from "../icons.js";
 import { AreaSection, AreaSidebar } from "../shell/areaSidebar.js";
-import type { MailState, MailStore } from "./store.js";
+import { confirmLeave } from "../shell/draftGuard.js";
+import type { MailSelection, MailState, MailStore } from "./store.js";
 
 export const MAIL_VIEWS: readonly { id: string; label: string; icon: IconName }[] = [
   { id: "inbox", label: "Inbox", icon: "inbox" },
@@ -100,28 +101,36 @@ export const MailSidebar = memo(function MailSidebar({ s, store }: { s: MailStat
       void store.moveMany(d.ids, to, (n) => `Moved ${n} to ${label}`);
     },
   });
+  // Ein Ordner schließt ein offenes Formular; stehen dort Änderungen, fragt es erst.
+  const go = (patch: Partial<MailSelection>) => {
+    const { accountDialog, signatureDialog, mailboxDialog } = store.getState();
+    if (!accountDialog && signatureDialog === undefined && !mailboxDialog) { store.select(patch); return; }
+    void confirmLeave().then((ok) => { if (ok) store.select(patch); });
+  };
   return (
     <AreaSidebar label="Mail">
       {several ? (
-        <AreaSection label="Accounts">
-          <BasedNavRow label="All inboxes" icon={icon("mail")} count={s.accounts.reduce((n, a) => n + a.unread, 0)} current={!sel.accountId} onClick={() => store.select({ accountId: undefined, view: "inbox" })} testID="mail-account-all" />
-          {s.accounts.map((a) => (
-            <BasedNavRow key={a.id} label={a.name} icon={icon("agent")} count={a.unread} current={sel.accountId === a.id} onClick={() => store.select({ accountId: a.id, view: "inbox" })} testID="mail-account" />
-          ))}
-        </AreaSection>
+        <div className="mail-accounts">
+          <AreaSection label="Accounts">
+            <BasedNavRow label="All inboxes" icon={icon("mail")} count={s.accounts.reduce((n, a) => n + a.unread, 0)} current={!sel.accountId} onClick={() => go({ accountId: undefined, view: "inbox" })} testID="mail-account-all" />
+            {s.accounts.map((a) => (
+              <BasedNavRow key={a.id} label={a.name} icon={icon("agent")} count={a.unread} current={sel.accountId === a.id} onClick={() => go({ accountId: a.id, view: "inbox" })} testID="mail-account" />
+            ))}
+          </AreaSection>
+        </div>
       ) : null}
       <AreaSection label={several ? s.accounts.find((a) => a.id === sel.accountId)?.name ?? "All accounts" : "Mailboxes"}>
         {MAIL_VIEWS.map((v) => (
-          <BasedNavRow key={v.id} label={v.label} icon={icon(v.icon)} count={viewCount(s.folders, v.id, sel.accountId)} current={sel.view === v.id} onClick={() => store.select({ view: v.id })} testID={`mail-view-${v.id}`} drop={DROP_VIEWS.has(v.id) ? drop(v.id, v.label) : undefined} />
+          <BasedNavRow key={v.id} label={v.label} icon={icon(v.icon)} count={viewCount(s.folders, v.id, sel.accountId)} current={sel.view === v.id} onClick={() => go({ view: v.id })} testID={`mail-view-${v.id}`} drop={DROP_VIEWS.has(v.id) ? drop(v.id, v.label) : undefined} />
         ))}
         {markViews(s).map((v) => (
-          <BasedNavRow key={v.id} label={v.label} icon={icon(v.icon)} count={v.count} current={sel.view === v.id} onClick={() => store.select({ view: v.id })} testID={`mail-view-${v.id}`} />
+          <BasedNavRow key={v.id} label={v.label} icon={icon(v.icon)} count={v.count} current={sel.view === v.id} onClick={() => go({ view: v.id })} testID={`mail-view-${v.id}`} />
         ))}
       </AreaSection>
       {savedHere(s).length ? (
         <AreaSection label="Saved searches">
           {savedHere(s).map((x) => (
-            <BasedNavRow key={x.id} label={x.name} icon={icon("search")} count={x.unread ?? 0} current={sel.view === savedView(x.id)} onClick={() => store.select({ view: savedView(x.id) })} testID="mail-saved" />
+            <BasedNavRow key={x.id} label={x.name} icon={icon("search")} count={x.unread ?? 0} current={sel.view === savedView(x.id)} onClick={() => go({ view: savedView(x.id) })} testID="mail-saved" />
           ))}
         </AreaSection>
       ) : null}
@@ -129,7 +138,7 @@ export const MailSidebar = memo(function MailSidebar({ s, store }: { s: MailStat
         <AreaSection label="More" action={account ? <BasedIconButton label="New mailbox" icon={<Icon name="plus" size={16} />} onClick={() => store.showMailboxDialog({ mode: "new", accountId: account })} testID="mail-new-mailbox" /> : undefined}>
           {others.map((f) => {
             const view = f.role === "junk" ? "junk" : f.path;
-            return <BasedNavRow key={f.path} label={f.name} icon={icon("folder")} count={f.unread} current={sel.view === view} onClick={() => store.select({ accountId: f.accountId, view })} testID="mail-folder" drop={drop(view, f.name, f.accountId)} />;
+            return <BasedNavRow key={f.path} label={f.name} icon={icon("folder")} count={f.unread} current={sel.view === view} onClick={() => go({ accountId: f.accountId, view })} testID="mail-folder" drop={drop(view, f.name, f.accountId)} />;
           })}
         </AreaSection>
       ) : null}

@@ -6,7 +6,7 @@ import { isTrashed } from "../query/engine.js";
 import type { Block, Workspace } from "../model/records.js";
 import { canonicalStringify } from "../json.js";
 import { unlinkRemovedRows, valuesMatchingSchema } from "./database-ops.js";
-import { renameOnlyMeeting } from "./meeting-ops.js";
+import { renameOnlyMeeting } from "./meeting-title.js";
 import { keyOf, type Tx, type WorkspaceStore } from "./store.js";
 
 /** Seitenleisten-Abschnitt einer Seite oben: ein Teamspace oder „Private“. */

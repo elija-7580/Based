@@ -8,18 +8,18 @@ import type { NativeButton } from "../mobile/nativeScreens.js";
 
 export function askLines(card: TaskCardView): string[] {
   if (card.phase === "question") return card.question ? [card.question.text] : [];
-  if (card.phase === "proposal") return [...card.reasons];
+  if (card.phase === "proposal") return [...(card.danger ? card.plan.map((a) => a.label) : []), ...card.reasons];
   if (card.phase === "fallback") return [card.result ?? card.error ?? "Something went wrong.", ...(card.result && card.error ? [`Reason: ${card.error}`] : [])];
   return card.phase !== "answered" && card.result ? [card.result] : [];
 }
 
 export function askButtons(card: TaskCardView, projectName: (id: string) => string | undefined): NativeButton[] {
-  const file: NativeButton = { id: "file", label: "File as note", quiet: true };
+  const file: NativeButton = { id: "file", label: card.dismissLabel, quiet: true };
   switch (card.phase) {
     case "question": return !card.question ? [] : [
       ...card.question.options.filter((o) => o !== "File as note").map((o) => ({ id: "option:" + o, label: o })),
       ...(card.runID && !card.reviewSteps?.length ? [{ id: "run", label: "Review work" }] : []), file];
-    case "proposal": return [...(card.canConfirm ? [{ id: "confirm", label: "Go ahead", primary: true as const }] : []), ...(card.aboutBudget ? [{ id: "budget", label: "Raise budget" }] : []), file];
+    case "proposal": return [...(card.canConfirm ? [{ id: "confirm", label: card.confirmLabel, primary: true as const }] : []), ...(card.aboutBudget ? [{ id: "budget", label: "Raise budget" }] : []), file];
     case "answered": return card.answer === undefined ? [] : [{ id: "save", label: "Save as page" }, { id: "chat", label: "Open in Chat" }, { id: "dismiss", label: "Remove from Home", quiet: true }];
     case "done": case "undone": case "handedOff": {
       const project = card.projectID && projectName(card.projectID), done = card.phase === "done";

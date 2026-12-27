@@ -2,6 +2,7 @@
 // `based-asset:<sha256>` im Block. Anzeigen: `based-asset:<id>` → Bytes aus dem Worker (lokal oder vom Sync-Server
 // geholt) → Blob-URL. Ist die Datei noch nicht da (anderes Gerät hat sie noch nicht hochgeladen, offline), bleibt
 // der Block ein Platzhalter mit Hinweis und die Anfrage wird mit wachsendem Abstand wiederholt.
+import { DEFAULT_MAX_ASSET_BYTES, formatBytes } from "@based/core";
 import { ASSET_URL_PREFIX } from "@based/editor";
 import { safeBlobType } from "@based/sync";
 import type { StoreClient } from "./worker/client.js";
@@ -32,13 +33,17 @@ export function assetsLabel(a: AssetsInfo | undefined): string {
   const parts: string[] = [];
   if (a.uploads > 0) parts.push(n(a.uploads, a.paused ? `waiting to upload (${a.paused === "offline" ? "offline" : a.paused === "unsupported" ? "server doesn't store files" : a.paused})` : "uploading"));
   if (a.downloads > 0) parts.push(n(a.downloads, "downloading"));
-  if (a.failed > 0) parts.push(n(a.failed, "too large for the server"));
+  const large = a.tooLarge ?? 0, missing = a.missing ?? 0, refused = a.failed - large - missing;
+  if (large > 0) parts.push(n(large, "too large for the server"));
+  if (missing > 0) parts.push(n(missing, "missing on this device"));
+  if (refused > 0) parts.push(n(refused, "not accepted by the server"));
   return parts.join(" · ");
 }
 
 export interface AssetBridge {
   uploadFile(file: File): Promise<string>;
-  resolveFileUrl(url: string): Promise<string>;
+  /** `wanted`: wer die Datei ohne eigenes Element zeigt (Zeichenfläche des Boards), sagt hierüber, ob er noch wartet. */
+  resolveFileUrl(url: string, wanted?: () => boolean): Promise<string>;
 }
 
 export interface AssetBridgeOptions {
@@ -87,6 +92,9 @@ export function createAssetBridge(client: StoreClient, opts: AssetBridgeOptions 
     }
   };
 
+  /** Wer eine Datei zeigen will, ohne ein Element dafür zu haben (Board: eine Zeichenfläche). */
+  const askers = new Map<string, Set<() => boolean>>();
+
   async function load(url: string, id: string): Promise<string> {
     let delay = retry.minMs;
     for (let attempt = 0; ; attempt++) {
@@ -104,8 +112,10 @@ export function createAssetBridge(client: StoreClient, opts: AssetBridgeOptions 
       delay = Math.min(delay * 2, retry.maxMs);
       // Niemand zeigt die Datei mehr (Seite geschlossen): aufhören, ohne abzulehnen – wer sie später zeigt,
       // beginnt neu. (Ablehnen würde einen Block treffen, der genau jetzt erscheint.)
-      if (elements(url).length === 0) {
+      const still = [...(askers.get(id) ?? [])].some((wanted) => wanted());
+      if (elements(url).length === 0 && !still) {
         pending.delete(id);
+        askers.delete(id);
         return new Promise<string>(() => undefined);
       }
     }
@@ -113,19 +123,26 @@ export function createAssetBridge(client: StoreClient, opts: AssetBridgeOptions 
 
   return {
     async uploadFile(file) {
+      // Wie in Drive: was der Server nie annimmt, bliebe für immer nur auf diesem Gerät.
+      if (file.size > DEFAULT_MAX_ASSET_BYTES) throw new Error(`“${file.name}” is larger than ${formatBytes(DEFAULT_MAX_ASSET_BYTES)}.`);
       const bytes = await file.arrayBuffer();
       const info = await client.assetPut(file.name, bytes, file.type || undefined);
       if (!urls.has(info.id)) urls.set(info.id, blobURL(bytes));
       return ASSET_URL_PREFIX + info.id;
     },
-    resolveFileUrl(url) {
+    resolveFileUrl(url, wanted) {
       if (!url.startsWith(ASSET_URL_PREFIX)) return Promise.resolve(url);
       const id = url.slice(ASSET_URL_PREFIX.length);
       const known = urls.get(id);
       if (known) return Promise.resolve(known);
+      if (wanted) {
+        let set = askers.get(id);
+        if (!set) askers.set(id, (set = new Set()));
+        set.add(wanted);
+      }
       let p = pending.get(id);
       if (!p) {
-        p = load(url, id).finally(() => pending.get(id) === p && pending.delete(id));
+        p = load(url, id).finally(() => { if (pending.get(id) === p) { pending.delete(id); askers.delete(id); } });
         pending.set(id, p);
       }
       return p;

@@ -3,7 +3,7 @@
 // Gelesen wird nur, was die Records über eine Datei wissen (Name, Art, Größe, Bildmaße auf Boards); die Bytes liegen
 // im Dateispeicher und kommen über den Host dazu (Server: erkennt Maße und PDF-Seiten aus den Bytes).
 import type { Block } from "../model/records.js";
-import { LiveBlocks, liveState } from "../store/live.js";
+import { LiveBlocks, liveScan } from "../store/live.js";
 import type { WorkspaceStore } from "../store/store.js";
 import { boardObjectFromBlock } from "./records.js";
 import type { BoardFileInfo } from "./placefile.js";
@@ -69,7 +69,7 @@ export function workspaceFiles(store: WorkspaceStore): Map<string, WorkspaceFile
   return merged(found);
 }
 
-const heldFiles = liveState((store) => new LiveBlocks(store, FILE_HINTS, filesIn));
+const heldFiles = liveScan(FILE_HINTS, () => new LiveBlocks(filesIn), (s, b) => s.add(b));
 
 /** Wie `workspaceFiles`, mit einem Verzeichnis, das dem Store folgt: für alles, was wiederholt fragt. */
 export function heldWorkspaceFiles(store: WorkspaceStore): Map<string, WorkspaceFile> {

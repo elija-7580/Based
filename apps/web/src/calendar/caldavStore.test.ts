@@ -97,3 +97,13 @@ it("ein anderes Fenster nennt die Konten, deren Termine darin fehlen, auch wenn 
   answer = () => ({ calendars: [], events: [{ id: "x" }], problems: [{ account: "a", message: "unreachable" }] });
   expect(await store.rangeBetween(5, 6, true)).toEqual({ events: [{ id: "x" }], problems: [{ account: "a", message: "unreachable" }] });
 });
+
+it("Lesen hat eine Frist, Schreiben nicht (nach einem Abbruch wüsste niemand, ob der Termin angelegt ist)", async () => {
+  const store = caldavStore();
+  await store.load(true);
+  await store.eventsBetween(100, 200);
+  await store.run("calendar_create_event", {});
+  const calls = vi.mocked(fetch).mock.calls.map(([url, init]) => [new URL(String(url)).pathname, init?.signal instanceof AbortSignal] as const);
+  expect(calls.filter(([p]) => p.endsWith("/events")).every(([, timed]) => timed)).toBe(true);
+  expect(calls.find(([p]) => p.endsWith("/tool"))?.[1]).toBe(false);
+});

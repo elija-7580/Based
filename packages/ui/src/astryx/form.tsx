@@ -21,13 +21,20 @@ export interface BasedTextAreaProps {
   required?: boolean;
   maxLength?: number;
   autoFocus?: boolean;
+  inputRef?: React.Ref<HTMLTextAreaElement>;
+  labelHidden?: boolean;
+  onKeyDown?: React.KeyboardEventHandler<HTMLTextAreaElement>;
+  onKeyUp?: React.KeyboardEventHandler<HTMLTextAreaElement>;
+  onClick?: React.MouseEventHandler<HTMLTextAreaElement>;
 }
 
 /** Mehrzeiliges Formularfeld mit sichtbarem Label; nimmt die volle Breite seines Containers. */
-export function BasedTextArea({ label, value, onChange, rows = 4, hint, placeholder, error, disabled = false, required = false, maxLength, autoFocus }: BasedTextAreaProps) {
+export function BasedTextArea({ inputRef,labelHidden,onKeyDown,onKeyUp,onClick,label, value, onChange, rows = 4, hint, placeholder, error, disabled = false, required = false, maxLength, autoFocus }: BasedTextAreaProps) {
   const status = fieldStatus(error);
   return (
     <TextArea
+      {...(inputRef && {ref:inputRef})} isLabelHidden={labelHidden??false}
+      {...(onKeyDown && {onKeyDown})} {...(onKeyUp && {onKeyUp})} {...(onClick && {onClick})}
       label={label}
       value={value}
       onChange={(v) => onChange(v)}

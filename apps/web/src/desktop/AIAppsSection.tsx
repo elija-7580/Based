@@ -18,11 +18,11 @@ import { AI_APP_CLIENTS, macSetup, serverSetup, serverTarget, tokenName, whereTo
 import { localServer, PLACES } from "./localServer.js";
 import { SemanticSearchSetup } from "./SemanticSearchSetup.js";
 
-interface ServerToken { scope?: "mcp"; id: string; name: string; createdAt: number; lastSeenAt?: number }
+export interface ServerToken { scope?: "mcp"; id: string; name: string; createdAt: number; lastSeenAt?: number }
 
 const TARGETS = [{ id: "mac", label: "This Mac" }, { id: "server", label: "Server" }] as const;
 
-async function serverCall<T>(target: { url: string; token: string }, method: "GET" | "POST" | "DELETE", route: string, body?: unknown): Promise<T> {
+export async function serverCall<T>(target: { url: string; token: string }, method: "GET" | "POST" | "DELETE", route: string, body?: unknown): Promise<T> {
   const r = await fetch(`${target.url}${route}`, {
     method, redirect: "error", cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(30_000),
     headers: { Authorization: `Bearer ${target.token}`, ...(body ? { "Content-Type": "application/json" } : {}) },
@@ -143,11 +143,11 @@ function MacTarget() {
 }
 
 type Target = NonNullable<ReturnType<typeof serverTarget>>;
-interface CommandRight {
+export interface CommandRight {
   name: string; group: string; write: boolean; approval: "none" | "conditional" | "required"; available: boolean; enabled?: boolean;
 }
 interface Catalog { restricted?: boolean; commands: CommandRight[] }
-const readable = (commands: CommandRight[]) => commands.filter(c => c.available && !c.write).map(c => c.name);
+export const readable = (commands: CommandRight[]) => commands.filter(c => c.available && !c.write).map(c => c.name);
 function accessSummary(catalog: Catalog, names: string[]) {
   if (!names.length) return "No commands allowed";
   const chosen = catalog.commands.filter(c => names.includes(c.name));
@@ -223,6 +223,8 @@ function ServerTarget({ onOpenSync }: { onOpenSync: () => void }) {
   const s = useSyncExternalStore(ls.subscribe, ls.getState);
   const sync = useSyncExternalStore(syncConfig.subscribe, syncConfig.get);
   const target = serverTarget(sync, s.url);
+  // Claude Desktop startet den Befehl selbst und kennt den PATH der Shell nicht: dafür braucht es den vollen Pfad.
+  useEffect(() => { void ls.cliStatus(); }, [ls]);
   const [session, setSession] = useState({ sync, version: 0 });
   if (sync !== session.sync) setSession({ sync, version: session.version + 1 });
   if (!target) {
@@ -233,10 +235,10 @@ function ServerTarget({ onOpenSync }: { onOpenSync: () => void }) {
       </Lines>
     );
   }
-  return <ServerApps key={session.version} target={target} command={s.cli.target ?? PLACES.cliName} />;
+  return <ServerApps key={session.version} target={target} command={s.cli.target ?? PLACES.cliName} missing={s.status !== "unavailable" && !s.cli.installed} />;
 }
 
-function ServerApps({ target, command }: { target: Target; command: string }) {
+function ServerApps({ target, command, missing }: { target: Target; command: string; /** Am Mac: der Befehl ist nicht installiert. */ missing: boolean }) {
   const [tokens, setTokens] = useState<ServerToken[]>([]);
   /** Das Gerät, mit dem diese App selbst angemeldet ist: es kann sich hier nicht den eigenen Zugang nehmen. */
   const [current, setCurrent] = useState<string>();
@@ -269,6 +271,7 @@ function ServerApps({ target, command }: { target: Target; command: string }) {
     return () => { live = false; };
   }, [url, token, attempt]);
   const make = async (c: AIAppClient) => {
+    if (c === "claude-desktop" && missing) throw new Error("Install the Based command first (Sync & server → Advanced). Claude Desktop starts it.");
     if (!names) throw new Error("Load command access before creating a token.");
     const r = await serverCall<{ token: string; device?: { id: string } }>(target, "POST", "/devices/mcp", { commands: names, name: tokenName(c, tokens.map((t) => t.name)) });
     if (!r.token?.startsWith("bdm_")) {

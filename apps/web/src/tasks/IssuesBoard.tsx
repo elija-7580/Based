@@ -70,7 +70,7 @@ export function IssuesBoard({ client, snap, writable }: { client: StoreClient; s
   const any = sizes.some((n) => n > 0);
   useEffect(() => { if (any && paneActive && idleFocus(document.activeElement)) focusCard(selected?.taskID); }, [any, paneActive]);
 
-  const open = (c: IssueCard) => { setPicked(c.taskID); setOpened(c.taskID); };
+  const open = (c: IssueCard) => { setError(undefined); setPicked(c.taskID); setOpened(c.taskID); };
   // Zurück zur Karte, auch wenn sie inzwischen in einer anderen Spalte steht. Wer schon weiter ist, behält seine Auswahl.
   const closeSheet = () => {
     const id = opened;
@@ -136,7 +136,7 @@ export function IssuesBoard({ client, snap, writable }: { client: StoreClient; s
           <BasedButton label="Open on GitHub" variant="ghost" keys="O" onClick={() => github(selected)} />
         </span> : null}
       </div>
-      {error ? <p className="t-desc plan-error" role="alert">{error}</p> : null}
+      {error && !detail ? <p className="t-desc plan-error" role="alert">{error}</p> : null}
       <div className="runs-board" ref={board} role="group" aria-label="Issues by state" data-arrow-nav="off" onKeyDown={onBoardKey}>
         {cols.map((col) => (
           <section key={col.id} className="runs-col" aria-label={`${col.label}: ${col.total}`} data-testid={`issues-${col.id}`}>
@@ -159,6 +159,8 @@ export function IssuesBoard({ client, snap, writable }: { client: StoreClient; s
         {detail && detailTask ? <span className="issue-detail">
           {result ? <AgentText text={result} testID="issue-result" /> : null}
           {detail.people.length ? <span className="t-desc">{detail.column === "working" ? "Working on it: " : "Worked on by "}{detail.people.join(", ")}</span> : <span className="t-desc">Nobody works on this yet.</span>}
+          {/* Das Board liegt hinter dem Blatt: die Meldung gehört dorthin, wo geklickt wurde. */}
+          {error ? <span className="t-desc plan-error" role="alert">{error}</span> : null}
           <span className="task-actions">
             {canAssign(detail) ? <BasedMenu label="Assign" variant={detail.runID ? "secondary" : "primary"} items={assignItems(detail)} /> : null}
             {detail.runID ? <BasedButton label="Open run" onClick={() => { location.hash = "agent-" + detail.runID; }} /> : null}

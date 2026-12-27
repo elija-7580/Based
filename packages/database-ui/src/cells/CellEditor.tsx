@@ -80,6 +80,7 @@ function TextEditor({ row, prop, anchor, onClose, onCommitNext, onTab, initialTe
   const [invalid, setInvalid] = useState(false);
   const done = useRef(false);
   const field = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
+  const finish = useRef<(now?: string) => void>(() => {});
   // Abnahme G-3: „@“ an einer Wortgrenze öffnet die Objekt-Auswahl der Shell. Sie liegt als Dialog über dem Feld;
   // Escape und Klicks gehören ihr (holdPopovers), das Feld bleibt offen und bekommt danach den Fokus zurück.
   const mentions = useContext(ShellSlots).mentions;
@@ -108,27 +109,31 @@ function TextEditor({ row, prop, anchor, onClose, onCommitNext, onTab, initialTe
     const el = field.current;
     if (!el) return;
     const take = () => {
-      const pending = typeAhead?.current ?? null;
+      const typedAhead = typeAhead?.current ?? null;
       if (typeAhead) typeAhead.current = null;
+      // Ein Enter am Ende kam ebenfalls vor dem Fokus: Der Text ist fertig.
+      const entered = typedAhead?.endsWith("\n") ?? false;
+      const pending = entered ? typedAhead!.slice(0, -1) : typedAhead;
       if (pending !== null && initialText !== undefined && pending !== initialText) {
         el.value = pending;
         setText(pending);
       }
       // type="email" kennt keine Auswahl-API und wirft hier (InvalidStateError); der Cursor steht dort ohnehin am Ende.
       try { el.setSelectionRange(el.value.length, el.value.length); } catch { /* Feldtyp ohne Auswahl */ }
+      if (entered) { finish.current(el.value); return; }
       // Abnahme G-3: Das „@“, das die Zelle geöffnet hat, öffnet auch die Auswahl.
       if (mentions && prop.type === "text" && el.value === "@" && initialText === "@") setPicking({ text: "@", start: 1, range: [0, 1] });
     };
     if (document.activeElement === el) { take(); return; }
+    // Den Fokus gibt das Popover, sobald es sichtbar ist. Ein eigener Versuch vorher ließ ihn in WebKit auf die Seite fallen.
     el.addEventListener("focus", take, { once: true });
-    el.focus();
     return () => el.removeEventListener("focus", take);
   }, []);
   const taskTitle = prop.type === "title" && !!onCommitNext && isTaskTracker(store.blocks.get(db.blockID));
-  const commit = () => {
+  const commit = (now?: string) => {
     if (done.current) return true;
     // Buffered input and Enter can arrive together, before React has rendered the new title.
-    const value = taskTitle ? field.current?.value ?? text : text;
+    const value = now !== undefined ? now : taskTitle ? field.current?.value ?? text : text;
     if (!mayWrite() || (value === opened && initialText === undefined) || value === editText(store.blocks.get(row.id) ?? row, prop)) { done.current = true; return true; }
     const v = parseTextInput(prop.type, value, prop.numberFormat);
     if (v === undefined) { setInvalid(true); return false; }
@@ -149,6 +154,7 @@ function TextEditor({ row, prop, anchor, onClose, onCommitNext, onTab, initialTe
   }, [store]);
   /** Eine neue Aufgabe ohne Namen und ohne Angaben bleibt nicht stehen (logic/draftRow.ts). */
   const leave = () => { if (prop.type === "title") dropDraft(store, row.id); };
+  finish.current = (now) => { if (commit(now)) { leave(); onClose(); onCommitNext?.(); } };
   const multiline = prop.type === "text";
   const common = {
     className: "dbui-input" + (invalid ? " invalid" : ""),
@@ -160,7 +166,7 @@ function TextEditor({ row, prop, anchor, onClose, onCommitNext, onTab, initialTe
       if (taskTitle && (e.nativeEvent.isComposing || e.keyCode === 229)) return;
       if (e.key === "Enter" && !(multiline && e.shiftKey)) {
         e.preventDefault();
-        if (commit()) { leave(); onClose(); onCommitNext?.(); }
+        finish.current();
         return;
       }
       if (e.key === "Tab" && onTab && !e.metaKey && !e.ctrlKey && !e.altKey) {
@@ -171,7 +177,11 @@ function TextEditor({ row, prop, anchor, onClose, onCommitNext, onTab, initialTe
     ref: (el: HTMLInputElement | HTMLTextAreaElement | null) => { field.current = el; },
   };
   return (
-    <Popover anchor={anchor} onClose={(by) => { commit(); /* Tabelle: ein Klick kann noch derselben Zeile gelten */ if (by || !onTab) leave(); onClose(); }} cover matchWidth className={"dbui-cell-editor" + (isPicking ? " picking" : "")} label={`Edit ${prop.name}`}>
+    <Popover anchor={anchor} onClose={(by) => {
+      // Ein Klick daneben mit einer Zahl, die keine ist: einmal offen bleiben und es sagen. Escape und ein zweiter Klick verwerfen.
+      if (!commit() && !by && !invalid) { setTimeout(() => field.current?.focus({ preventScroll: true }), 0); return; }
+      /* Tabelle: ein Klick kann noch derselben Zeile gelten */ if (by || !onTab) leave(); onClose();
+    }} cover matchWidth className={"dbui-cell-editor" + (isPicking ? " picking" : "")} label={`Edit ${prop.name}`}>
       {multiline
         ? <><textarea rows={3} {...common} onInput={onInput} />{invalid && <p className="dbui-hint danger">Enter a number</p>}
             {/* Am <body>, nicht im Feld: sonst nähmen die Regeln der Zelle dem Suchfeld Rahmen und Fokusring. */}
@@ -216,6 +226,12 @@ function OptionsEditor({ row, prop, anchor, onClose }: CellEditorProps) {
     else { write(current[0] === id ? [] : [id]); onClose(); }
     setQuery("");
   };
+  /** Enter wählt, nimmt aber nichts weg: abwählen geht mit der Rücktaste, dem Kreuz oder einem Klick. */
+  const take = (id: string) => {
+    if (!current.includes(id)) return choose(id);
+    setQuery("");
+    if (!multi) onClose();
+  };
   const create = () => {
     const id = addOption(store, db.id, live.id, query);
     if (id) choose(id);
@@ -232,8 +248,12 @@ function OptionsEditor({ row, prop, anchor, onClose }: CellEditorProps) {
           onKeyDown={(e) => {
             if (e.key === "Enter") {
               e.preventDefault();
-              if (matches[0] && (exact || !q)) choose(matches.find((o) => o.name.toLocaleLowerCase() === q)?.id ?? matches[0].id);
-              else if (q) create();
+              if (e.nativeEvent.isComposing) return;
+              // Ohne Eingabe ist man fertig. Sonst die Option dieses Namens, dann die, die so anfängt, erst dann eine neue.
+              const hit = matches.find((o) => o.name.toLocaleLowerCase() === q) ?? matches.find((o) => o.name.toLocaleLowerCase().startsWith(q));
+              if (!q) onClose();
+              else if (hit) take(hit.id);
+              else create();
             } else if (e.key === "Backspace" && !query && current.length) write(current.slice(0, -1));
           }} />
       </div>
@@ -274,16 +294,26 @@ function DateEditor({ row, prop, anchor, onClose }: CellEditorProps) {
   const calendar = useRef<CalendarKeys>(null);
   const editing = side === "end" && d?.end !== undefined ? "end" : "start";
   const shown = d?.[editing] !== undefined ? toInputValue(d[editing]!, true) : "";
+  // Das andere Ende rückt mit, wenn der Zeitraum sonst rückwärts liefe (withDate). Beim Tippen ist „2026-12-1“ schon ein
+  // Datum: gerechnet wird deshalb immer vom Ende, wie es war, bevor man diese Seite anfasste.
+  const other = useRef<{ of: "start" | "end"; at: number | undefined }>(undefined);
+  const move = (which: "start" | "end", s: number) => {
+    const opposite = which === "start" ? "end" : "start";
+    if (other.current?.of !== which) other.current = { of: which, at: d?.[opposite] };
+    const at = other.current.at;
+    save(withDate(d && at !== undefined ? { ...d, [opposite]: at } : d, which === "start" ? { start: s } : { end: s }));
+  };
+  const toggle = (patch: Parameters<typeof withDate>[1]) => { other.current = undefined; save(withDate(d, patch)); };
   const pick = (day: string) => {
     const s = fromInputValue(time ? `${day}T${shown.slice(11, 16) || "00:00"}` : day);
-    if (s !== undefined) save(withDate(d, editing === "start" ? { start: s } : { end: s }));
+    if (s !== undefined) move(editing, s);
   };
   const field = (which: "start" | "end", seconds: number | undefined, label: string) => {
     const full = seconds !== undefined ? toInputValue(seconds, true) : "";
     const day = full.slice(0, 10), clock = full.slice(11, 16);
     const put = (nextDay: string, nextClock: string) => {
       const s = fromInputValue(time && nextClock ? `${nextDay}T${nextClock}` : nextDay);
-      if (s !== undefined) save(withDate(d, which === "start" ? { start: s } : { end: s }));
+      if (s !== undefined) move(which, s);
     };
     return (
       <div className="dbui-field">
@@ -298,6 +328,7 @@ function DateEditor({ row, prop, anchor, onClose }: CellEditorProps) {
   return (
     <Popover anchor={anchor} onClose={onClose} className="dbui-date-editor" layoutKey={`${d?.end !== undefined}${time}`} label={`Edit ${prop.name}`}>
       <div className="dbui-date-form" onKeyDown={(e) => {
+        if (e.key === "Enter" && !e.nativeEvent.isComposing && (e.target as Element).matches('[data-field="time"]')) { e.preventDefault(); onClose(); return; }
         if (!(e.target as Element).matches('[data-field="date"]') || e.nativeEvent.isComposing || !calendar.current?.key(e)) return;
         e.preventDefault();
         if (e.key === "Enter") onClose();
@@ -306,8 +337,8 @@ function DateEditor({ row, prop, anchor, onClose }: CellEditorProps) {
       {d?.end !== undefined ? field("end", d.end, "End") : null}
       <DateCalendar value={shown.slice(0, 10)} onPick={pick} keys={calendar} />
       <div className="dbui-toggles">
-        <label className="dbui-toggle"><input type="checkbox" checked={d?.end !== undefined} onChange={(e) => save(withDate(d, e.target.checked ? { end: d?.start ?? withDate(undefined, {}).start } : { end: undefined }))} />End date</label>
-        <label className="dbui-toggle"><input type="checkbox" checked={d?.includeTime ?? false} onChange={(e) => save(withDate(d, { includeTime: e.target.checked }))} />Include time</label>
+        <label className="dbui-toggle"><input type="checkbox" checked={d?.end !== undefined} onChange={(e) => toggle(e.target.checked ? { end: d?.start ?? withDate(undefined, {}).start } : { end: undefined })} />End date</label>
+        <label className="dbui-toggle"><input type="checkbox" checked={d?.includeTime ?? false} onChange={(e) => toggle({ includeTime: e.target.checked })} />Include time</label>
         <button type="button" className="dbui-btn ghost" style={{ marginLeft: "auto" }} disabled={!d} onClick={() => { save(null); onClose(); }}>Clear</button>
       </div>
       </div>
@@ -333,12 +364,18 @@ function ListEditor({ row, prop, anchor, onClose, kind }: CellEditorProps & { ki
   const suggestions = useMemo(() => personSuggestions(rowsOf(store, db.id), db.properties, known, text, ids), [store, db, known, text, ids]);
   const save = (next: string[]) => setValue(store, row.id, prop.id, next.length ? pv(kind, next) : null);
   const add = (id: string) => { const t = id.trim(); if (t && !ids.includes(t)) save([...ids, t]); setText(""); };
+  /** Enter: wer genau so heißt wie ein Vorschlag, ist dieser Vorschlag (Agent, „Me“, bekannte Person), kein neuer Name. */
+  const enter = () => {
+    if (!q) return onClose();
+    if (q === "me") return add("me");
+    add(agents.find((a) => a.name.toLowerCase() === q)?.value ?? suggestions.find((n) => n.toLowerCase() === q) ?? text);
+  };
   return (
     <Popover anchor={anchor} onClose={onClose} matchWidth label={`Edit ${prop.name}`}>
       <div className="dbui-option-field">
         {ids.map((id) => <OptionPill key={id} name={personLabel(id)} color="gray" onRemove={() => save(ids.filter((x) => x !== id))} />)}
         <input className="dbui-input bare" value={text} placeholder="Add a person" aria-label="Add a person" onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(text); } }} />
+          onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); enter(); } }} />
       </div>
       {!ids.includes("me") && <button type="button" className="dbui-menu-item" onClick={() => add("me")}><Icon name="person" />Me</button>}
       {[...agents.map((a) => ({ value: a.value, label: a.name, testID: "person-agent" })), ...suggestions.map((n) => ({ value: n, label: n, testID: "person-suggestion" }))].map((o) => (
@@ -362,21 +399,21 @@ function FilesEditor({ row, prop, anchor, onClose, mayWrite }: CellFieldProps) {
   const input = useRef<HTMLInputElement>(null);
   const save = (next: StoredFile[]) => setValue(store, row.id, prop.id, next.length ? pv("files", next) : null);
   // BSD-208: hochladen → Asset-Speicher der Shell; im Wert wie Swift `{name, asset: {id, name, size, mime}}`.
-  const upload = async (list: FileList | null) => {
-    if (!host || !list?.length) return;
+  const upload = async (list: File[]) => {
+    if (!host || !list.length) return;
     setBusy(true);
     setError(undefined);
+    const added: StoredFile[] = [];
     try {
-      const added: StoredFile[] = [];
-      for (const f of [...list]) {
+      for (const f of list) {
         const id = await host.upload(f);
         added.push({ name: f.name, asset: { id, name: f.name, size: f.size, ...(f.type ? { mime: f.type } : {}) } });
       }
-      // Der Upload kann dauern: inzwischen gesperrt oder das Feld ist weg.
-      if (mayWrite()) save([...storedFiles(store.blocks.get(row.id) ?? row, prop), ...added]);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
+      // Auch nach einem Fehler: was schon oben ist, bleibt. Inzwischen kann gesperrt oder das Feld weg sein.
+      if (added.length && mayWrite()) save([...storedFiles(store.blocks.get(row.id) ?? row, prop), ...added]);
       setBusy(false);
     }
   };
@@ -400,7 +437,12 @@ function FilesEditor({ row, prop, anchor, onClose, mayWrite }: CellFieldProps) {
       {host ? (
         <>
           <button type="button" className="dbui-btn" disabled={busy} onClick={() => input.current?.click()}>{busy ? "Uploading…" : "Upload file"}</button>
-          <input ref={input} type="file" multiple hidden aria-label="Upload file" onChange={(e) => void upload(e.target.files)} />
+          <input ref={input} type="file" multiple hidden aria-label="Upload file" onChange={(e) => {
+            const picked = [...(e.target.files ?? [])];
+            // Sonst meldet der Browser dieselbe Datei nach einem Fehler nicht noch einmal.
+            e.target.value = "";
+            void upload(picked);
+          }} />
         </>
       ) : null}
       {error ? <p role="alert" className="dbui-error">{error}</p> : null}
@@ -422,11 +464,24 @@ function RelationEditor({ row, prop, anchor, onClose }: CellEditorProps) {
   // (im Worker) und holt die Treffer vorher in den Store. Ohne Shell: der Store selbst.
   const { relations } = useContext(ShellSlots);
   const [remote, setRemote] = useState<string[] | null>(null);
+  // Enter gilt der getippten Suche. Sind ihre Treffer noch unterwegs, wird der erste verknüpft, sobald sie da sind;
+  // vorher verknüpfte Enter den ersten Treffer der vorigen Suche.
+  const answered = useRef<string | null>(null);
+  const waiting = useRef<string | null>(null);
+  const link = (id: string) => { waiting.current = null; setRelation(store, row.id, live.id, [...ids, id]); setQuery(""); };
+  const linkNow = useRef(link);
+  linkNow.current = link;
   const idsKey = ids.join(",");
   useEffect(() => {
     if (!relations || !target) return;
     let live = true;
-    relations.candidates(target.id, query, RELATION_LIMIT, idsKey ? idsKey.split(",") : []).then((r) => { if (live) setRemote(r); }, () => undefined);
+    relations.candidates(target.id, query, RELATION_LIMIT, idsKey ? idsKey.split(",") : []).then((r) => {
+      if (!live) return;
+      answered.current = query;
+      setRemote(r);
+      if (waiting.current === query && r[0]) linkNow.current(r[0]);
+      waiting.current = null;
+    }, () => undefined);
     return () => { live = false; };
   }, [relations, target, query, idsKey]);
   const candidates = useMemo(() => {
@@ -453,7 +508,13 @@ function RelationEditor({ row, prop, anchor, onClose }: CellEditorProps) {
     <Popover anchor={anchor} onClose={onClose} matchWidth className="dbui-relation-editor" label={`Edit ${live.name}`}>
       <input className="dbui-input" placeholder={`Link a page in ${titleOf(store, target.blockID)}`} aria-label="Search pages" value={query}
         onChange={(e) => setQuery(e.target.value)}
-        onKeyDown={(e) => { if (e.key === "Enter" && candidates[0]) setRelation(store, row.id, live.id, [...ids, candidates[0].id]); }} />
+        onKeyDown={(e) => {
+          if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+          e.preventDefault();
+          if (!query.trim()) onClose();
+          else if (relations && answered.current !== query) waiting.current = query;
+          else if (candidates[0]) link(candidates[0].id);
+        }} />
       {live.relation?.rowMatch ? <p className="dbui-hint">{ids.length
         ? "Manual links take priority. Remove them to resume matching."
         : match?.t === "page" ? "Matched automatically to " + titleOf(store, match.v) + ". Pick a page to override." : "No unique match. Pick a page to link manually."}</p> : null}

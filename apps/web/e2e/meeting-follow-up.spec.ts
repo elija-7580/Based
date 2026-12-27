@@ -55,7 +55,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.getByRole("menuitem", { name: /Dana Okafor/ }).click();
     await expect(dialog).toContainText("dana@northwind.example");
     if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") {
-      await page.screenshot({ path: `../../docs/design/screens/web-meeting-follow-up-${theme}-1280.png` });
+      await page.screenshot({ path: `test-results/screens/web-meeting-follow-up-${theme}-1280.png` });
     }
     await dialog.getByRole("button", { name: /Create task/ }).click();
     await expect(dialog).toContainText("Task created");

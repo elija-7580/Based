@@ -1,6 +1,6 @@
 // BSD-153: Nachrichten-Schnittstelle zwischen UI und Store-Worker – Host und Client über einen Testkanal
 // (strukturiert geklont und asynchron wie bei postMessage), Speicher über node:sqlite statt OPFS.
-import { buildOutline, sectionKey, type WireRecord, type WorkspaceStore } from "@based/core";
+import { buildOutline, createPage, sectionKey, type WireRecord, type WorkspaceStore } from "@based/core";
 import { openWorkspace } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -79,6 +79,39 @@ describe("Store-Worker-Schnittstelle", () => {
     expect(sent.some((e) => e.type === "notice" && e.message.includes("another window"))).toBe(false);
   });
 
+  it("Text aus dem Y.Doc ändert nur den Text: Häkchen und Löschen eines Agenten im selben Augenblick bleiben", async () => {
+    const { client, host } = setup();
+    const { homePageID } = await client.init({});
+    const page = await client.openPage(homePageID!);
+    const [first, second] = page.store.children("b:" + homePageID!) as [string, string];
+    const stored = (host as unknown as { store: WorkspaceStore }).store;
+    const derive = (id: string, text: string) => page.store.transact("Edit", (tx) => tx.update(id, (b) => { b.text = text; }), { undoable: false, derived: true });
+    stored.transact("Agent", (tx) => { tx.update(first, (b) => { b.checked = true; }); tx.remove(`block:${second}`); });
+    derive(first, "vom Handy");
+    derive(second, "auch vom Handy");
+    await vi.waitFor(() => {
+      expect(page.store.blocks.get(first)).toMatchObject({ checked: true, text: "vom Handy" });
+      expect(page.store.blocks.has(second)).toBe(false);
+    });
+    expect(stored.blocks.get(first)).toMatchObject({ checked: true, text: "vom Handy" });
+    expect(stored.blocks.has(second)).toBe(false);
+  });
+
+  it("Text aus dem Y.Doc trifft einen Block, der eben auf eine andere Seite kam: Dort bleibt, was geschrieben wurde", async () => {
+    const { client, host } = setup();
+    const { homePageID } = await client.init({});
+    const page = await client.openPage(homePageID!);
+    const [id] = page.store.children("b:" + homePageID!) as [string];
+    const stored = (host as unknown as { store: WorkspaceStore }).store;
+    const other = createPage(stored, { title: "Q" });
+    stored.transact("Move", (tx) => tx.update(id, (b) => { b.parent = "b:" + other; b.text = "neu auf Q"; }));
+    // Das Fenster tippt danach, seine Fassung trägt also den jüngeren Stempel
+    for (const t = Date.now(); Date.now() < t + 3;);
+    page.store.transact("Edit", (tx) => tx.update(id, (b) => { b.text = "alt von P"; }), { undoable: false, derived: true });
+    await vi.waitFor(() => expect(page.store.blocks.get(id)).toMatchObject({ parent: "b:" + other, text: "neu auf Q" }));
+    expect(stored.blocks.get(id)).toMatchObject({ parent: "b:" + other, text: "neu auf Q" });
+  });
+
   it("anderes Fenster war im selben Block schneller: beide Texte bleiben, das Fenster schreibt weiter", async () => {
     const { client, host, sent } = setup();
     const { homePageID } = await client.init({});
@@ -106,6 +139,55 @@ describe("Store-Worker-Schnittstelle", () => {
     page.store.setText(id, "vorn mitte hi");
     await vi.waitFor(() => expect(page.store.blocks.get(id)?.text).toBe("links"));
     expect(page.lastError).toBeUndefined();
+  });
+
+  it("C18-3: nach einer Ablehnung wird auch der neue Block gespeichert, sobald man in ihm weiterschreibt", async () => {
+    const { client, host } = setup();
+    const { homePageID } = await client.init({});
+    const page = await client.openPage(homePageID!);
+    const id = page.store.children("b:" + homePageID!)[0]!;
+    const stored = () => (host as unknown as { store: WorkspaceStore }).store;
+    page.store.setText(id, "mitte");
+    await settle();
+    stored().transact("Edit", (tx) => tx.update(id, (b) => { b.text = "links"; }));
+    const first = page.store.blocks.get(id)!;
+    page.store.transact("Enter", (tx) => {
+      tx.update(id, (b) => { b.text = "rechts"; });
+      tx.put({ kind: "block", data: { ...structuredClone(first), id: "NEW", text: "", order: first.order + "V" } });
+    });
+    await vi.waitFor(() => expect(page.lastError).toContain("another window"));
+    expect(stored().blocks.has("NEW")).toBe(false);
+    page.store.setText("NEW", "kept");
+    await vi.waitFor(() => expect(stored().blocks.get("NEW")?.text).toBe("kept"));
+    expect(page.lastError).toBeUndefined();
+    // Zwei abgelehnte Änderungen hintereinander: ausgegangen wird danach vom letzten Stand, den der Worker wirklich hatte.
+    expect(stored().blocks.get(id)?.text).toBe("links");
+    page.store.setText(id, "rechts 1");
+    page.store.setText(id, "rechts 2");
+    await vi.waitFor(() => expect(page.lastError).toContain("another window"));
+    await settle();
+    await settle();
+    page.store.setText(id, "mitte");
+    await vi.waitFor(() => expect(page.store.blocks.get(id)?.text).toBe("links"));
+  });
+
+  it("C18-2: A, B, wieder A – die offene Seite bekommt weiter Änderungen", async () => {
+    const { client, host } = setup();
+    const { homePageID } = await client.init({});
+    const first = client.openPage(homePageID!), second = client.openPage(homePageID!);
+    void first.then((r) => r.close());
+    const page = await second;
+    await settle();
+    await settle();
+    const stored = (host as unknown as { store: WorkspaceStore }).store;
+    const id = page.store.children("b:" + homePageID!)[0]!;
+    stored.transact("Agent", (tx) => tx.update(id, (b) => { b.text = "von einem Agenten"; }));
+    await vi.waitFor(() => expect(page.store.blocks.get(id)?.text).toBe("von einem Agenten"));
+    page.close();
+    await settle();
+    const again = await client.openPage(homePageID!);
+    expect(again).not.toBe(page);
+    expect(again.refs).toBe(1);
   });
 
   it("Erststart: Willkommensseite, Struktur, Titel, Status, Gerätekennung", async () => {

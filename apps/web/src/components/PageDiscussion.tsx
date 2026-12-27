@@ -2,10 +2,10 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import { runUndoable } from "../shell/pageUndo.js";
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type Dispatch, type SetStateAction } from "react";
 import { createPortal } from "react-dom";
 import type { AnchoredThread } from "@based/editor";
-import { ShareAPI, shareErrorMessage, type CommentAnchor, type PageComment } from "@based/sync";
+import { ShareAPI, ShareAPIError, shareErrorMessage, type CommentAnchor, type PageComment } from "@based/sync";
 import { BasedButton, BasedConfirm, BasedIconButton, BasedInlineForm, BasedMenu, BasedTextArea } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
 import { useNow } from "../home/hooks.js";
@@ -15,6 +15,7 @@ import type { StoreClient } from "../worker/client.js";
 import { ago } from "../team/routines.js";
 import { shareHost } from "./shareModel.js";
 import { mentionPlain } from "@based/core";
+import { appShellPort } from "../desktop.js";
 import { MentionText } from "./MentionText.js";
 import { useComposeMention } from "./useComposeMention.js";
 import "./pageDiscussion.css";
@@ -34,6 +35,7 @@ type Props = {
   text?: PageTalkHost;
 };
 export interface PageTalkHost {
+  /** Die Seite zeichnet iOS: Hier gibt es keinen Text, in dem eine Stelle zu finden wäre. Ob der Wortlaut noch da ist, sagt sie selbst. */ gone?: (anchor: CommentAnchor) => boolean;
   request: TalkRequest | undefined; onRequest: (r: TalkRequest | undefined) => void; onTalk: (t: PageTalk) => void;
   /** Zur Textstelle eines Gesprächs springen; `undefined`, wenn der Wortlaut nicht mehr da ist. */
   reveal: (threadID: string) => (() => void) | undefined;
@@ -97,30 +99,35 @@ export function PageDiscussion(props: Props) {
   useEffect(() => { if (wanted !== pageID) wanted = undefined; }, [pageID]);
   // Der Entwurf überlebt den Wechsel zu einer anderen Textstelle; „Close“ verwirft ihn.
   const [draft, setDraft] = useState("");
-  const close = () => { setDraft(""); onRequest(undefined); };
+  // Ebenso, worauf er antwortet und der Kommentar, den man gerade ändert.
+  const [reply, setReply] = useState<PageComment>();
+  const [editing, setEditing] = useState<Editing>();
+  const close = () => { setDraft(""); setReply(undefined); setEditing(undefined); onRequest(undefined); };
   const toggle = () => { if (open) close(); else onRequest("all"); };
   const icon = <Icon name="comments" size={18} />;
   return <>
     {count ? <BasedButton variant="ghost" label={String(count)} ariaLabel={`Page comments, ${count}`} icon={icon} onClick={toggle} />
       : <BasedIconButton label="Page comments" testID="page-comments" icon={icon} pressed={open} onClick={toggle} />}
-    {request && props.place ? createPortal(<Discussion key={JSON.stringify(request)} {...props} request={request} known={known} api={api} draft={draft} setDraft={setDraft} close={close} />, props.place) : null}
+    {request && props.place ? createPortal(<Discussion key={JSON.stringify(request)} {...props} request={request} known={known} api={api} draft={draft} setDraft={setDraft}
+      reply={typeof request === "object" && "anchor" in request ? undefined : reply} setReply={setReply} editing={editing} setEditing={setEditing} close={close} />, props.place) : null}
   </>;
 }
 
 const unchanged = () => () => undefined;
 const nowhere = () => "";
 
+type Editing = { id: string; body: string };
 type Change = { body: string } | { resolved: boolean } | { remove: true };
 
-function Discussion({ client, pageID, request, known, text, api, close, draft, setDraft }: Props & { request: TalkRequest; known: Feed | undefined; api: ShareAPI | undefined; close: () => void; draft: string; setDraft: (v: string | ((d: string) => string)) => void }) {
+function Discussion({ client, pageID, request, known, text, api, close, draft, setDraft, reply, setReply, editing, setEditing }: Props & { request: TalkRequest; known: Feed | undefined; api: ShareAPI | undefined; close: () => void; reply: PageComment | undefined; setReply: (c: PageComment | undefined) => void; editing: Editing | undefined; setEditing: Dispatch<SetStateAction<Editing | undefined>>; draft: string; setDraft: (v: string | ((d: string) => string)) => void }) {
   const agents = useSyncExternalStore(client.subscribe, () => client.getState().agents);
   const now = useNow(30_000);
   // Mit dem Stand, den die Seite schon hat: das Eingabefeld steht sofort da und kein Tastendruck geht verloren.
   const [feed, setFeed] = useState(known);
-  const [anchor, setAnchor] = useState(typeof request === "object" && "anchor" in request ? request.anchor : undefined);
+  const [spot, setAnchor] = useState(typeof request === "object" && "anchor" in request ? request.anchor : undefined);
+  // Eine angefangene Änderung geht vor: erst sie, dann der neue Kommentar an der Textstelle.
+  const anchor = editing ? undefined : spot;
   const [only, setOnly] = useState(typeof request === "object" && "threads" in request ? request.threads : undefined);
-  const [reply, setReply] = useState<PageComment>();
-  const [editing, setEditing] = useState<{ id: string; body: string }>();
   const [removing, setRemoving] = useState<PageComment>();
   const [showResolved, setShowResolved] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -149,7 +156,11 @@ function Discussion({ client, pageID, request, known, text, api, close, draft, s
       const result = await discuss(client, api, pageID);
       if (id === sequence.current) { setFeed(result); setError(""); }
     } catch (e) {
-      if (id === sequence.current) { setFeed(undefined); setError(shareErrorMessage(e)); }
+      if (id === sequence.current) { 
+        // Netz kurz weg: was dasteht, bleibt stehen (sonst verschwände das Feld mitten im Tippen).
+        if (e instanceof ShareAPIError && [401, 403, 404].includes(e.status)) setFeed(undefined);
+        setError(shareErrorMessage(e));
+      }
     }
   }, [client, api, pageID]);
   useEffect(() => {
@@ -196,14 +207,15 @@ function Discussion({ client, pageID, request, known, text, api, close, draft, s
   // Gehen die Kommentare zusammen mit der Seite auf, zeichnet der Editor die Stellen erst danach: kurz nachsehen, statt
   // „No longer in the text“ stehen zu lassen.
   const [looks, look] = useReducer((n: number) => n + 1, 0);
-  const unplaced = !!text && looks < 10 && roots.some((r) => r.anchor && !r.resolvedAtMs && !text.reveal(r.id));
+  const inText = !!text && !text.gone;
+  const unplaced = inText && looks < 10 && roots.some((r) => r.anchor && !r.resolvedAtMs && !text.reveal(r.id));
   useEffect(() => {
     if (!unplaced) return;
     const timer = setTimeout(look, 100);
     return () => clearTimeout(timer);
   }, [unplaced, looks]);
   // Nach dem Erledigen oder Löschen des letzten Gesprächs einer Stelle steht wieder alles da.
-  const here = only && roots.some((r) => only.includes(r.id) && !r.resolvedAtMs) ? only : undefined;
+  const here = only && !editing && roots.some((r) => only.includes(r.id) && !r.resolvedAtMs) ? only : undefined;
   const open = roots.filter((r) => !r.resolvedAtMs && (!here || here.includes(r.id))), resolved = here ? [] : roots.filter((r) => r.resolvedAtMs);
   const entry = (c: PageComment) => {
     const actions = [
@@ -234,7 +246,7 @@ function Discussion({ client, pageID, request, known, text, api, close, draft, s
     {show ? <BasedButton variant="ghost" label="Show in text" onClick={show} /> : missing ? <span className="t-meta">No longer in the text</span> : null}
   </blockquote>;
   const thread = (root: PageComment) => <section key={root.id} className="discussion-thread" aria-label={"Thread by " + root.name} data-resolved={root.resolvedAtMs ? "" : undefined}>
-    {root.anchor && quote(root.anchor.quote, root.resolvedAtMs ? undefined : text?.reveal(root.id), !!text && !root.resolvedAtMs && !unplaced)}
+    {root.anchor && quote(root.anchor.quote, root.resolvedAtMs ? undefined : text?.reveal(root.id), !root.resolvedAtMs && (text?.gone ? text.gone(root.anchor) : inText && !unplaced))}
     {entry(root)}
     {replies.get(root.id)?.map(entry)}
     {root.resolvedAtMs ? <footer className="discussion-resolved">
@@ -249,7 +261,7 @@ function Discussion({ client, pageID, request, known, text, api, close, draft, s
       onSubmit={() => { if (removing) return; if (editing) save(); else post(); }} testID="page-discussion" actions={<>
         {isGuest() && <BasedButton variant="ghost" label="Refresh" disabled={busy} onClick={() => void load()} />}
         <BasedButton variant="secondary" label="Close" disabled={busy} onClick={close} />
-        {feed?.canComment && !editing && <BasedButton variant="primary" label={reply ? "Post reply" : "Post comment"}
+        {feed?.canComment && !editing && <BasedButton variant="primary" label={appShellPort() ? "Post" : reply ? "Post reply" : "Post comment"}
           busy={busy} disabled={!draft.trim()} onClick={post} />}
       </>}>
       {error && <p role="alert" className="t-desc">{error}</p>}
@@ -259,7 +271,7 @@ function Discussion({ client, pageID, request, known, text, api, close, draft, s
           {!open.length && <p className="t-desc">{resolved.length ? "No open comments." : "No comments yet."}</p>}
           {open.map(thread)}
           {resolved.length > 0 && <BasedButton variant="ghost" label={showResolved ? "Hide resolved" : `Show resolved (${resolved.length})`} onClick={() => setShowResolved(!showResolved)} />}
-          {showResolved && resolved.map(thread)}
+          {(showResolved || resolved.some((r) => r.id === editing?.id || replies.get(r.id)?.some((c) => c.id === editing?.id))) && resolved.map(thread)}
           {here && roots.length > open.length && <BasedButton variant="ghost" label="Show all comments" onClick={() => setOnly(undefined)} />}
         </section>}
         {editing ? null : feed.canComment ? <div ref={composer} onInput={mention.onInput}>

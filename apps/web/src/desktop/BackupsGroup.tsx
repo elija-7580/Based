@@ -8,7 +8,7 @@
 import { List, ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
-import { BasedButton, BasedConfirm } from "@based/ui/astryx";
+import { BasedButton, BasedConfirm, BasedShowMore } from "@based/ui/astryx";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Group, Row, Value } from "../screens/settings/parts.js";
 import { isTauri } from "../desktop.js";
@@ -71,7 +71,7 @@ export function BackupsGroup() {
     setMessage(undefined);
     try {
       const p = await ls.backupPreview(x.name);
-      if (mine === asked.current) setConfirm({ name: x.name, at: x.at, dir, pages: p.pages, ...(p.damaged ? { damaged: p.damaged } : {}) });
+      if (mine === asked.current) setConfirm({ name: x.name, at: x.at, dir, pages: p.pages, ...(p.id ? { id: p.id } : {}), ...(p.damaged ? { damaged: p.damaged } : {}) });
     } catch (e) { if (mine === asked.current) setMessage(e instanceof Error ? e.message : String(e)); }
   };
   const changeFolder = async (dir?: string) => {
@@ -103,7 +103,8 @@ export function BackupsGroup() {
       // Neu gestartet, auf einen anderen Ordner gestellt oder beendet, während gefragt wurde: das ist nicht mehr der Server aus der Rückfrage.
       if (placeOf(ls.getState()) !== place) throw new Error("The local server changed. Nothing was restored. Choose a backup again.");
       if (!samePreview(p, c)) throw new Error("The workspace changed since the preview. Nothing was restored. Choose Restore… again to see what changes now.");
-      const r = await ls.backupRestore(c.name); setMessage(restoredMessage(c.at, r.missing?.length)); load();
+      // Zwischen dieser Prüfung und dem Einspielen sieht nur der Server selbst noch einmal nach (ältere nennen keine Kennung).
+      const r = await (c.id ? ls.backupRestore(c.name, c.id) : ls.backupRestore(c.name)); setMessage(restoredMessage(c.at, r.missing?.length)); load();
     } catch (e) { setMessage(e instanceof Error ? e.message : String(e)); load(); }
     finally { setBusy(false); }
   };
@@ -126,12 +127,16 @@ export function BackupsGroup() {
       {message ? <Text type="supporting" color="secondary" role="status" data-testid="backup-message">{message}</Text> : null}
       {info && info.snapshots.length > 0 ? (
         <VStack gap={1}>
-          <List aria-label="Backups" data-testid="backup-list">
-            {info.snapshots.slice(0, 12).map((x) => (
-              <ListItem key={x.name} label={new Date(x.at).toLocaleString()} description={relative(new Date(x.at))}
-                endContent={<BasedButton label="Restore…" variant="ghost" disabled={busy} onClick={() => void ask(x)} />} />
-            ))}
-          </List>
+          <BasedShowMore items={info.snapshots} limit={12} noun="backups">
+            {(shown) => (
+              <List aria-label="Backups" data-testid="backup-list">
+                {shown.map((x) => (
+                  <ListItem key={x.name} label={new Date(x.at).toLocaleString()} description={relative(new Date(x.at))}
+                    endContent={<BasedButton label="Restore…" variant="ghost" disabled={busy} onClick={() => void ask(x)} />} />
+                ))}
+              </List>
+            )}
+          </BasedShowMore>
         </VStack>
       ) : null}
       <BasedConfirm open={!!confirm} onClose={() => { ++asked.current; setConfirm(undefined); }} title="Restore this backup?" danger={false}

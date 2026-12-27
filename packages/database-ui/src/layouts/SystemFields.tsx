@@ -6,7 +6,7 @@
 // (`renderSystemFields`, apps/web/src/mobile/NativeFields.tsx). Dateien wählt weiter der Editor aus dem Web.
 import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import {
-  addOption, formatNumber, personLabel, pv, rowsOf, setRelation, setValue, titleOf, valueCase, type Block, type Database, type PropertySchema, type QueryEngine, type WorkspaceStore,
+  addOption, formatNumber, personLabel, pv, rowsOf, setRelation, setValue, subtasksProperty, titleOf, valueCase, type Block, type Database, type PropertySchema, type QueryEngine, type WorkspaceStore,
 } from "@based/core";
 import type { CircleState } from "@based/ui";
 import { CellEditor } from "../cells/CellEditor.js";
@@ -40,6 +40,8 @@ export interface SystemField {
   link?: string;
   /** Verknüpfte Seiten, jede für sich zu öffnen. */
   pages?: { id: string; label: string }[];
+  /** Die Unteraufgaben des Trackers: Sie stehen am Telefon als eigene Liste unter dem Text. Ein anderes Feld kann genauso heißen. */
+  listed?: true;
 }
 export interface SystemFieldsProps {
   rowID: string; fields: SystemField[];
@@ -76,6 +78,7 @@ export function describeField(store: WorkspaceStore, engine: QueryEngine, db: Da
   if (p.type === "relation") {
     const pages = chosen(row, p).filter((id) => store.blocks.has(id)).map((id) => ({ id, label: titleOf(store, id) }));
     if (pages.length) base.pages = pages;
+    if (subtasksProperty(db)?.id === p.id) base.listed = true;
   }
   if (raw && (p.type === "url" || p.type === "email" || p.type === "phone")) base.link = p.type === "url" ? hrefOf(raw) : p.type === "email" ? "mailto:" + raw : "tel:" + raw.replace(/[^\d+*#]/g, "");
   if (p.type === "checkbox") {

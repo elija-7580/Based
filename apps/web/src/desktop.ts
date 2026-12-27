@@ -11,6 +11,7 @@ import { autoUpdatePref } from "./shell/storage.js";
 import { closeTabAction } from "./shell/closeTab.js";
 import { askUser, showMessage } from "./shell/prompts.js";
 import type { ClipboardAccess, SpellingAccess } from "@based/ui/native";
+import type { BackgroundThrottlingPolicy } from "@tauri-apps/api/window";
 
 /** BSD-319: Menü Hilfe → „Report a Problem…“ kommt als dieses Fenster-Ereignis an (App.tsx startet den Bericht). */
 export const REPORT_PROBLEM_EVENT = "based:report-problem";
@@ -42,6 +43,8 @@ export function isMobileShell(g: object = globalThis): boolean {
 interface AppShellPort { postMessage(message: unknown): Promise<unknown> }
 export const appShellPort = (): AppShellPort | undefined =>
   (globalThis as { webkit?: { messageHandlers?: { basedBars?: AppShellPort } } }).webkit?.messageHandlers?.basedBars;
+/** Eine der Apps fürs Telefon, egal in welcher Hülle: dort gelten die Regeln der App Stores. */
+export const isPhoneApp = (): boolean => isMobileShell() || appShellPort() !== undefined;
 
 /** Setzt die Wurzel-Attribute für die Hülle und legt die Zugflächen der Titelleiste an. */
 export function applyDesktopShell(root: HTMLElement = document.documentElement) {
@@ -99,7 +102,7 @@ export const UPDATE_NOTE_LINES = 8;
  * BSD-168: Text des Update-Dialogs mit den Notizen aus latest.json. Elija 17.11.: kurz halten – höchstens 8 Zeilen,
  * jede höchstens 110 Zeichen (die Notizen kommen vom Server; der Dialog muss auch mit langen bedienbar bleiben).
  */
-export function updatePrompt(version: string, current: string, notes?: string, name = "Based Next"): string {
+export function updatePrompt(version: string, current: string, notes?: string, name = productName()): string {
   const lines = (notes ?? "").split("\n").map((l) => l.trim()).filter(Boolean)
     .map((l) => (l.length > UPDATE_NOTE_CHARS ? `${l.slice(0, UPDATE_NOTE_CHARS - 1).trimEnd()}…` : l));
   const shown = lines.slice(0, UPDATE_NOTE_LINES);
@@ -137,6 +140,7 @@ export async function checkForUpdates(opts: { interactive: boolean }) {
   }
   if (checking) return;
   checking = true;
+  let accepted = false;
   lastUpdateCheck = Date.now();
   try {
     const { check } = await import("@tauri-apps/plugin-updater");
@@ -153,7 +157,11 @@ export async function checkForUpdates(opts: { interactive: boolean }) {
     });
     if (!yes) { declinedUpdates.add(update.version); return; }
     // BSD-456: vor dem Installieren den ganzen Workspace sichern (auch ohne lokalen Server); scheitert das, kein Update.
-    const { backupBeforeUpdate } = await import("./desktop/preUpdate.js");
+    accepted = true;
+    const { backupBeforeUpdate, readyToRestart, updateNotice } = await import("./desktop/preUpdate.js");
+    // Der Neustart fragt nichts mehr: Entwürfe, Aufnahme und Ungespeichertes zuerst, dann enthält sie auch die Sicherung.
+    const ready = await readyToRestart();
+    if (ready !== true) { if (ready) await showMessage(ready, { title: "Update not installed" }); return; }
     const { preUpdateFailureText } = await import("@based/core");
     const { diagnosticsLog } = await import("./shell/diagnostics.js");
     const saved = await backupBeforeUpdate(update.currentVersion, update.version);
@@ -163,7 +171,11 @@ export async function checkForUpdates(opts: { interactive: boolean }) {
       return;
     }
     diagnosticsLog.add("info", `pre-update backup: ${saved.name} (${saved.records} records, ${saved.bytes} bytes)`);
+    updateNotice("Installing the update. Based restarts by itself.");
     await update.downloadAndInstall();
+    // Das Laden dauert, und inzwischen lässt sich weiterarbeiten.
+    const still = await readyToRestart();
+    if (still !== true) { await showMessage(`${still ? `${still} ` : ""}The update is installed and starts the next time you open the app.`, { title: "Update installed" }); return; }
     // Neustart nach dem Update ist ein gewolltes Ende – sonst meldete der nächste Start „didn't close normally“.
     const { markSessionEnd } = await import("./shell/diagnostics.js");
     markSessionEnd();
@@ -171,8 +183,13 @@ export async function checkForUpdates(opts: { interactive: boolean }) {
     await relaunch();
   } catch (e) {
     // Ohne Netz oder ohne signiertes Release still bleiben; nur auf ausdrückliche Nachfrage melden.
-    if (!opts.interactive) return;
+    // Wer „Install and Restart“ gedrückt hat, erfährt es auch bei der stillen Suche.
+    if (!opts.interactive && !accepted) return;
     const message = e instanceof Error ? e.message : String(e);
+    if (accepted) {
+      await showMessage(`The update could not be installed: ${message}`, { title: "Update failed" });
+      return;
+    }
     if (isMissingUpdateManifest(message)) {
       // Noch kein signiertes Update-Paket (Secret fehlt): wenigstens sagen, ob eine neuere DMG bereitliegt.
       const app = await appIdentity();
@@ -319,6 +336,8 @@ export async function openPageWindow(hash: string, title: string): Promise<void>
   new WebviewWindow(label, {
     url, title: title || productName(), width: 1000, height: 760, minWidth: 600, minHeight: 400,
     titleBarStyle: "overlay", hiddenTitle: true, trafficLightPosition: new LogicalPosition(18, 22), dragDropEnabled: false,
+    // Schließt sich das Hauptfenster, führt ein Seitenfenster den Abgleich: Auch es darf verdeckt nicht einschlafen.
+    backgroundThrottling: "disabled" as BackgroundThrottlingPolicy,
   });
 }
 

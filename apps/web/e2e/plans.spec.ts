@@ -5,7 +5,7 @@ import { expect, test, type Page } from "@playwright/test";
 // Agents → Plans (Agenten-Graph, 11.12.2026): ein Plan als Graph – Wellen als Spalten, Schritte als Kacheln, Pfeile
 // für Abhängigkeiten; Start, blockierter Schritt nach einem Fehler, Retry, alles per Tastatur mit sichtbaren
 // Tastenkappen. Ohne Netz: Pläne über den Store-Client, Läufe mit Scripted-Engine.
-// Fotos (BASED_SCREENSHOTS=1): docs/design/screens/web-team-plans-<zustand>-<theme>-<breite>.png.
+// Fotos (BASED_SCREENSHOTS=1): test-results/screens/web-team-plans-<zustand>-<theme>-<breite>.png.
 
 const hook = (page: Page, fn: string, ...args: unknown[]) =>
   page.evaluate(([f, a]) => ((globalThis as unknown as { __basedTasks: Record<string, (...x: unknown[]) => void> }).__basedTasks[f as string]!)(...(a as unknown[])), [fn, args] as const);
@@ -18,7 +18,7 @@ async function shots(page: Page, name: string, theme: string, browserName: strin
     await page.setViewportSize(size);
     await page.waitForTimeout(300);
     await page.mouse.move(0, 0);
-    await page.screenshot({ path: `../../docs/design/screens/web-team-plans-${name}-${theme}-${size.width}.png` });
+    await page.screenshot({ path: `test-results/screens/web-team-plans-${name}-${theme}-${size.width}.png` });
   }
   await page.setViewportSize({ width: 1280, height: 820 });
 }

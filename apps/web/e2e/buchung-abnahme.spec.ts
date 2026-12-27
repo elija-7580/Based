@@ -22,7 +22,7 @@ interface Stack { server: string; token: string; caldav: string; control: string
 const ZONE = "Europe/Vienna";
 const MIN = 60_000;
 const serverDir = fileURLToPath(new URL("../../server", import.meta.url));
-const screens = fileURLToPath(new URL("../../../docs/design/screens/", import.meta.url));
+const screens = fileURLToPath(new URL("../test-results/screens/", import.meta.url));
 const SIZES = [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }];
 
 async function startStack(web: string, share: boolean): Promise<{ child: ChildProcess; stack: Stack }> {
@@ -472,7 +472,7 @@ test("Routine „Before a calendar event“: ein lokaler Termin und einer aus ei
   await owner.close();
 });
 
-// Fotos (BASED_SCREENSHOTS=1): docs/design/screens/web-booking-<zustand>-<theme>-<breite>.png.
+// Fotos (BASED_SCREENSHOTS=1): test-results/screens/web-booking-<zustand>-<theme>-<breite>.png.
 test("Dialog und Buchungsseite passen in 1280 × 820, 900 × 600 und 1728 × 1000, hell und dunkel", async ({ browser, baseURL, browserName }) => {
   test.setTimeout(240_000);
   const shoot = process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium";

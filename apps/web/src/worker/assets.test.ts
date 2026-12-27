@@ -1,6 +1,6 @@
 // BSD-78: Dateien über die Worker-Schnittstelle – zwei Store-Hosts (Geräte) an einem nachgebauten Sync-Server
 // (nur die Asset-Routen und leere Sync-Antworten), dazu die Editor-Brücke (assetBridge.ts).
-import { openWorkspace, sha256Hex } from "@based/sync";
+import { MemoryAssetBlobStore, openWorkspace, sha256Hex } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
 import { afterEach, describe, expect, it } from "vitest";
 import { assetNotice, assetsLabel, createAssetBridge } from "../assetBridge.js";
@@ -196,7 +196,8 @@ describe("Dateien über den Store-Worker", () => {
 
   it("Texte der Anzeige", () => {
     expect(assetsLabel(undefined)).toBe("");
-    expect(assetsLabel({ uploads: 2, downloads: 1, failed: 1 })).toBe("2 files uploading · 1 file downloading · 1 file too large for the server");
+    expect(assetsLabel({ uploads: 2, downloads: 1, failed: 1, tooLarge: 1 })).toBe("2 files uploading · 1 file downloading · 1 file too large for the server");
+    expect(assetsLabel({ uploads: 0, downloads: 0, failed: 3, tooLarge: 1, missing: 1 })).toBe("1 file too large for the server · 1 file missing on this device · 1 file not accepted by the server");
     expect(assetNotice("missing")).toMatch(/hasn't been uploaded yet/);
     expect(assetNotice("something-else")).toMatch(/can't be loaded/);
   });
@@ -249,7 +250,7 @@ describe("Dateien aus Importen (BSD-230)", () => {
     const imported = new MemoryAssetStore();
     const data = png(300);
     await imported.put("old-uuid-1", { data, name: "foto.png", mime: "image/png" });
-    const a = device(server.fetcher, { importedAssets: imported, migrateDelayMs: 60_000 });
+    const a = device(server.fetcher, { importedAssets: imported, migrateDelayMs: 60_000, open: async ({ device: d }) => ({ ...openWorkspace(openNodeDatabase(), { device: d }), persistent: true, assets: new MemoryAssetBlobStore() }) });
     const { homePageID } = await a.client.init({ sync });
     const store = a.host.ws!.store;
     store.transact("add", (tx) => {
@@ -269,6 +270,21 @@ describe("Dateien aus Importen (BSD-230)", () => {
     expect(got.ok && new Uint8Array(got.bytes)).toEqual(data);
     await expect.poll(() => server.blobs.has(hash)).toBe(true);
     expect(await a.host.migrateImportedAssets()).toBe(0);
+  });
+
+  it("Migration: ohne Dateispeicher auf dem Gerät, oder wenn die Verweise nicht gespeichert werden, bleiben die Originale", async () => {
+    for (const assets of [undefined, new MemoryAssetBlobStore()]) {
+      const imported = new MemoryAssetStore();
+      await imported.put("old-uuid-1", { data: png(300), name: "foto.png", mime: "image/png" });
+      const a = device(fakeServer().fetcher, { importedAssets: imported, migrateDelayMs: 60_000, open: async ({ device: d }) => ({ ...openWorkspace(openNodeDatabase(), { device: d }), persistent: true, ...(assets ? { assets } : {}) }) });
+      const { homePageID } = await a.client.init({});
+      const store = a.host.ws!.store;
+      store.transact("add", (tx) => tx.put({ kind: "block", data: makeBlock({ id: "img-1", type: "image", parent: "b:" + homePageID, sk: "zz", props: { asset: { id: "old-uuid-1", name: "foto.png", size: 300, mime: "image/png" } } }, store.now()) }));
+      if (assets) a.host.ws!.persistence.write = () => { throw new Error("disk full"); };
+      expect(await a.host.migrateImportedAssets()).toBe(0);
+      expect(await imported.has("old-uuid-1")).toBe(true);
+      expect(store.blocks.get("img-1")!.props!.asset!.id).toBe("old-uuid-1");
+    }
   });
 });
 
@@ -323,6 +339,24 @@ describe("Großer Import: Gegendruck und Abbruch (BSD-283)", () => {
     const limited = prepareFiles(notionExport(), { assets: tiny, maxAssetBytes: 1 });
     expect(tiny.deferred.length).toBe(0);
     expect(JSON.stringify(limited.notion)).toContain("larger than the");
+  });
+
+  it("C18-4: ein Datei-Import daneben nimmt dem laufenden Notion-Import weder Zuordnung noch Dateien", async () => {
+    const server = fakeServer();
+    server.state.offline = true;
+    const a = device(server.fetcher, { migrateDelayMs: 60_000 });
+    await a.client.init({ sync });
+    const bytes = png(77), hash = await sha256Hex(bytes), other = png(78);
+    await a.client.importAsset({ id: "p1", name: "a.png", data: bytes }, true);
+    await a.client.importAsset({ id: "p1", name: "a.png", data: bytes.slice() });
+    await a.client.importAsset({ id: "p2", name: "b.png", data: other });
+    expect(await a.client.discardImport()).toBe(1);
+    const blobs = blobsOf(a.host).blobs;
+    expect([await blobs.has(hash), await blobs.has(await sha256Hex(other))]).toEqual([true, false]);
+    const host = a.host as unknown as { hybridAssetIDs: Map<string, string> };
+    const sink = new StreamingAssetSink(() => undefined, { lazy: true });
+    await a.client.commitImport(structuredClone(prepareFiles(notionExport(), { assets: sink })));
+    expect(host.hybridAssetIDs.get("p1")).toBe(hash);
   });
 
   it("Abbruch: schon abgelegte neue Dateien werden entfernt, vorher vorhandene und benutzte bleiben", async () => {
@@ -400,3 +434,20 @@ describe("Speicher-Modus bei laufendem Sync (BSD-287)", () => {
     expect(st.detail).toContain("OPFS busy");
   });
 });
+
+describe("Große Datei, langsames Netz (Prüfung 26.12.2026)", () => {
+  it("ein hängender Upload hält Texte nicht länger als kurz auf", async () => {
+    const server = fakeServer(), pushed: string[] = [];
+    const d = device((async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = new URL(String(input)).pathname;
+      if (init?.method === "PUT") return new Promise<Response>((_ok, no) => init.signal?.addEventListener("abort", () => no(new DOMException("aborted", "AbortError"))));
+      if (path === "/sync/v2/push") pushed.push(typeof init?.body === "string" ? init.body : new TextDecoder().decode(init?.body as Uint8Array));
+      return server.fetcher(input, init);
+    }) as typeof fetch);
+    await d.client.init({ sync });
+    await d.client.assetPut("film.png", png(5000).slice().buffer, "image/png");
+    await d.client.command({ op: "createPage", title: "Written meanwhile" } as never);
+    await expect.poll(() => pushed.length, { timeout: 6000 }).toBeGreaterThan(0);
+  }, 10_000);
+});
+

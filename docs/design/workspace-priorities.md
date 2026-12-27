@@ -26,7 +26,7 @@ Abhängigkeiten, Laufzeit und Verhalten bei großen Beständen prüfen. Geänder
 
 ## Prüfstand vom 21. Dezember 2026
 
-Die zugehörigen Aufnahmen tragen das Präfix `web-p0-` in [screens](screens/). Es sind isolierte Testprofile. Die Daten zu Partnern, Terminen, Pflanzen und Konten sind Beispiele.
+Die zugehörigen Aufnahmen tragen das Präfix `web-p0-` in [screens/archive](screens/archive/). Es sind isolierte Testprofile. Die Daten zu Partnern, Terminen, Pflanzen und Konten sind Beispiele.
 
 | Prüfung | Ergebnis |
 | --- | --- |

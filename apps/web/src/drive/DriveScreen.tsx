@@ -12,7 +12,7 @@ import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { useSnapshot } from "../shell/useSnapshot.js";
 import { DEFAULT_MAX_ASSET_BYTES, driveIndex, driveParent, driveTrashed, formatBytes, splitExtension, type DriveItem, type DriveSnapshot } from "@based/core";
-import { BasedButton, BasedConfirm, BasedInlineName, BasedEmpty, BasedField, BasedIconButton, BasedPicker, BasedToast } from "@based/ui/astryx";
+import { BasedButton, BasedConfirm, BasedInlineName, BasedEmpty, BasedToolbar, BasedField, BasedIconButton, BasedPicker, BasedToast } from "@based/ui/astryx";
 import { showMenu, type MenuEntry } from "@based/ui/native";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent, type MouseEvent, useContext } from "react";
 import { useListPreference } from "../shell/batchSelection.js";
@@ -20,6 +20,7 @@ import { ActivePane } from "../shell/areaSidebar.js";
 import { mcpRuntime } from "../chat/mcp.js";
 import { aiSetting } from "../shell/ai.js";
 import { Icon } from "../icons.js";
+import { useIsPhone } from "../phone/usePhoneLayout.js";
 import { fromSwift, relative } from "../shell/format.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import { fileText } from "./contentIndex.js";
@@ -29,11 +30,12 @@ import { isGuest } from "../shell/guest.js";
 import { StoragePicker, DriveSidebar } from "./DriveSidebar.js";
 import { downloadFile } from "./files.js";
 import { driveKeyFree } from "./keys.js";
-import { countLabel, DEFAULT_VIEW, driveKind, driveListing, KIND_FILTERS, KIND_LABEL, kindIcon, moveTargets, rangeSelect, SORTS, uploadSummary, type DriveRow, type DriveSort, type DriveTab, type DriveView } from "./model.js";
+import { countLabel, defaultOrder, type DriveOrder, driveKind, driveListing, KIND_FILTERS, KIND_LABEL, kindIcon, moveTargets, rangeSelect, SORTS, uploadSummary, type DriveRow, type DriveSort, type DriveTab, type DriveView } from "./model.js";
 import type { Navigate, Route } from "../shell/router.js";
 import { driveRouteToHash, type DriveRoute } from "./route.js";
 import "./drive.css";
 import { useCreateIntent } from "../shell/createIntent.js";
+import { showMessage } from "../shell/prompts.js";
 import { offerUndo } from "../shell/pageUndo.js";
 import { sharedObjectActions } from "../shell/objects.js";
 
@@ -88,13 +90,17 @@ function useGoogleDrive(client: StoreClient, onOpen: (() => void) | undefined): 
 }
 
 function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { client: StoreClient; snap: DriveSnapshot | undefined; route: DriveRoute; onNavigate: (r: Route) => void; google?: ReturnType<typeof useGoogleDrive>; onLibrary?: (() => void) | undefined }) {
+  const phone = useIsPhone();
   const tab: DriveTab = route.folder ? "drive" : (route.view ?? "drive");
   // Suche und Typ bleiben stehen, wenn man eine Datei öffnet und zurückkommt.
   const [query, setQuery] = useListPreference("drive.search");
   const [sources, setSources] = useState<DrivePanel>();
   const [keptKind, setKind] = useListPreference("drive.kind", "all");
   const kind = KIND_FILTERS.find((k) => k.id === keptKind)?.id ?? "all";
-  const [sort, setSort] = useState<{ by: DriveSort; desc: boolean }>({ by: DEFAULT_VIEW.sort, desc: false });
+  // Je Reiter eine eigene Wahl: „Recent“ und „Trash“ beginnen mit dem Neuesten.
+  const [sorts, setSorts] = useState<Partial<Record<DriveTab, DriveOrder>>>({});
+  const sort = sorts[tab] ?? defaultOrder(tab);
+  const setSort = (next: DriveOrder) => setSorts((all) => ({ ...all, [tab]: next }));
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const anchor = useRef<string | undefined>(undefined);
   const [editing, setEditing] = useState<Editing>();
@@ -114,7 +120,7 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
   const [at, setAt] = useListPreference("drive.place");
   useEffect(() => { if (at !== place) { setQuery(""); setAt(place); } setSelected(new Set()); anchor.current = undefined; }, [place]);
 
-  const view: DriveView = useMemo(() => ({ tab, query, kind, sort: sort.by, desc: sort.desc, ...(route.folder ? { folderID: route.folder } : {}) }), [tab, route.folder, query, kind, sort]);
+  const view: DriveView = useMemo(() => ({ tab, query, kind, sort: sort.by, desc: sort.desc, ...(route.folder ? { folderID: route.folder } : {}) }), [tab, route.folder, query, kind, sort.by, sort.desc]);
   const ix = useMemo(() => (snap ? driveIndex(snap) : undefined), [snap]);
   const listing = useMemo(() => (snap && ix ? driveListing(snap, view, ix) : undefined), [snap, ix, view]);
   const rows = listing?.rows ?? [];
@@ -160,6 +166,8 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
 
   // MARK: Aktionen
 
+  const alive = useRef(true);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const addFiles = useCallback(async (files: readonly File[], into: string | undefined) => {
     if (files.length === 0) return;
     let done = 0;
@@ -177,6 +185,8 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
         failed.push(e instanceof DOMException ? `“${f.name}” couldn't be read. Folders can't be dropped yet.` : `“${f.name}” couldn't be added: ${message(e)}`);
       }
     }
+    // Inzwischen eine Datei geöffnet: diese Liste gibt es nicht mehr, ein Fehler muss trotzdem ankommen.
+    if (!alive.current) { if (failed.length) await showMessage(failed.join("\n"), { title: failed.length === 1 ? "1 file was not added" : `${failed.length} files were not added` }); return; }
     setBusy(undefined);
     say(uploadSummary(done, failed));
   }, [client, say]);
@@ -365,7 +375,7 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
   const header = (by: DriveSort, label: string, cls: string) => (
     <span className={cls} role="columnheader" aria-sort={sort.by === by ? (sort.desc ? "descending" : "ascending") : undefined}>
       <BasedButton label={sort.by === by ? `${label} ${sort.desc ? "↓" : "↑"}` : label} ariaLabel={`Sort by ${label.toLowerCase()}`} variant="ghost"
-        onClick={() => setSort((s) => (s.by === by ? { by, desc: !s.desc } : { by, desc: by === "modified" || by === "size" }))} />
+        onClick={() => setSort(sort.by === by ? { by, desc: !sort.desc } : { by, desc: by === "modified" || by === "size" })} />
     </span>
   );
 
@@ -378,6 +388,8 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
           main={inTrash ? undefined : { label: "Upload files", onClick: () => picker.current?.click() }}
           more={inTrash ? undefined : [
             { label: "New folder…", description: "Also with ⇧N", onSelect: () => setEditing({ kind: "folder" }) },
+            // Am Telefon gibt es keine Seitenleiste: Ohne diese Zeilen kam man an Gelöschtes nicht mehr heran.
+            ...(phone ? [{}, ...(["recent", "starred", "trash"] as const).filter((v) => v !== tab).map((v) => ({ label: { recent: "Recent", starred: "Starred", trash: "Trash" }[v], onSelect: () => onNavigate({ name: "drive", view: v }) }))] : []),
             ...(tab !== "drive" || route.folder || isGuest() ? [] : [{}, { label: "iCloud Drive access…", description: "Mac folders agents may use", onSelect: () => setSources("icloud" as const) },
               { label: "Google Drive access…", description: "Folders and permissions for agents", onSelect: () => setSources("google" as const) },
               { label: "Review changed files…", description: "Set up a recurring agent task", onSelect: () => setSources("automate" as const) }]),
@@ -385,17 +397,17 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
           {/* Gefiltert sieht man nicht, was alles verschwände: dann gibt es den Knopf nicht (wie im Papierkorb der Seiten). */}
           {inTrash && rows.length > 0 && !listing?.filtered ? <BasedButton label="Empty Trash" variant="danger" onClick={() => setConfirm({ ids: order, all: true })} /> : null}
         </AreaActions>
-        {tab === "drive" && !route.folder && !isGuest() && <DriveSources panel={sources} show={setSources} client={client} navigate={onNavigate} google={google} />}
-        <div className="drive-bar">
+        <BasedToolbar label="Files tools" className="based-tools based-tools-filters drive-bar">
           <StoragePicker route={route} onNavigate={onNavigate} google={google} />
-          <BasedPicker label="Type" options={[...KIND_FILTERS]} value={kind} defaultValue="all" onChange={setKind} testID="drive-kind" />
-          <BasedPicker label="Sort" options={[...SORTS]} value={sort.by} defaultValue="name" testID="drive-sort"
+          <BasedPicker label="Type" brief options={[...KIND_FILTERS]} value={kind} defaultValue="all" onChange={setKind} testID="drive-kind" />
+          <BasedPicker label="Sort" brief options={[...SORTS]} value={sort.by} defaultValue={defaultOrder(tab).by} testID="drive-sort"
             onChange={(v) => setSort({ by: v as DriveSort, desc: v === "modified" || v === "size" })} />
-          <span className="drive-search">
+          <span className="based-tools-search drive-search">
             <BasedField label={route.folder && listing?.path.length ? `Search in ${listing.path[listing.path.length - 1]!.name}` : "Search Drive"} labelHidden type="search"
               placeholder={route.folder && listing?.path.length ? `Search in ${listing.path[listing.path.length - 1]!.name}` : "Search Drive"} value={query} onChange={setQuery} />
           </span>
-        </div>
+        </BasedToolbar>
+        {tab === "drive" && !route.folder && !isGuest() && <DriveSources panel={sources} show={setSources} client={client} navigate={onNavigate} google={google} />}
 
         {tab === "drive" && listing && listing.path.length > 0 ? (
           <nav className="drive-path" aria-label="Folder path" data-testid="drive-path">
@@ -445,7 +457,7 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
               : tab === "drive" ? { action: { label: "Upload files", keys: ACTION_KEYS.create, onClick: () => picker.current?.click() } } : {})} />
         ) : (
           <div className="group drive-table" role="table" aria-label={inTrash ? "Files in Trash" : "Files"} data-location={listing.showLocation ? "" : undefined}>
-            <div className="drive-head" role="row">
+            <div className="drive-head" role="row" data-native-skip="">
               {header("name", "Name", "drive-c-name")}
               {listing.showLocation ? <span className="drive-c-location t-label" role="columnheader">Location</span> : null}
               {header("kind", "Kind", "drive-c-kind")}

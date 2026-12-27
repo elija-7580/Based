@@ -243,12 +243,12 @@ export function App({ client, history }: { client: StoreClient; history: History
     const r = target.name === "settings" && !target.page && history.route.name !== "settings"
       && isTauri() && ai && !isGuest() && needsModelSetup()
       ? { name: "settings", page: "agents" } as const : target;
-    if (wantsNewTab()) history.openTab(r, { background: true });
-    else if (wantsSplit()) history.openBeside(r);
+    if (wantsNewTab()) { history.openTab(r, { background: true }); opts?.then?.(); }
+    else if (wantsSplit()) { history.openBeside(r); opts?.then?.(); }
     // „Chat“ bei offenem Chat: man ist schon da, der offene bleibt.
     else if (r.name === "chat" && !r.id && !r.projectID && history.route.name === "chat" && !history.route.projectID) return;
     // Am Telefon sind die Orte der Leiste Wurzeln und die Reiter eines Bereichs keine Schritte (phone/pageSlide.ts).
-    else if (onPhone.current) history.navigate(r, r.name === "team" && history.route.name === "team" ? { replace: true } : { up: true });
+    else if (onPhone.current) history.navigate(r, r.name === "team" && history.route.name === "team" ? { ...opts, replace: true } : { ...opts, up: true });
     else history.navigate(r, opts);
   }, [history, ai]);
   /** Dieselbe Ansicht schreibt ihre Adresse fort (Reiter, gezeigter Termin): kein neuer Schritt für „Zurück“. */
@@ -371,12 +371,14 @@ export function App({ client, history }: { client: StoreClient; history: History
   }), [history]);
 
 
+  /** Anlegen ging nicht: sagen, warum. Die Aufrufer warten nicht auf das Ergebnis. */
+  const notMade = useCallback((e: unknown): undefined => { client.showNotice(e instanceof Error && e.message ? e.message : "Couldn’t create this. Try again."); }, [client]);
   const newPage = useCallback(async (opts: { parent?: string; section?: string } = {}) => {
     // BSD-645: was man tippt, bevor der neue Titel den Fokus hat, fängt freshPage auf und gibt es dem Titel
     const token = beginFreshPage();
     const id = await client.command<string | undefined>({ op: "createPage", ...opts, format: newPageFormat.get() }).catch((e: unknown) => {
       cancelFreshPage(token);
-      throw e;
+      return notMade(e);
     });
     if (id) {
       markFreshPage(id, token);
@@ -384,42 +386,42 @@ export function App({ client, history }: { client: StoreClient; history: History
       openPage(id);
     } else cancelFreshPage(token);
     return id;
-  }, [client, openPage]);
+  }, [client, openPage, notMade]);
 
   const newDatabase = useCallback(async () => {
     const token = beginFreshPage();
     const id = await client.command<string | undefined>({ op: "createDatabase", title: "Untitled database" }).catch((e: unknown) => {
       cancelFreshPage(token);
-      throw e;
+      return notMade(e);
     });
     // BSD-617: wie eine neue Seite (BSD-482) – die Schreibmarke steht im Titel, wer gleich tippt, benennt sie.
     if (id) {
       markFreshPage(id, token);
       openPage(id);
     } else cancelFreshPage(token);
-  }, [client, openPage]);
+  }, [client, openPage, notMade]);
   useEffect(() => (ready && !isGuest() ? watchNewPages(client, history) : undefined), [ready, client, history]);
 
   // Aufgaben-Tracker (Elija 11.12.2026): Datenbank „Tasks“ mit Status, Priorität, Fälligkeit und Projekt, fertig eingerichtet.
   const newTaskTracker = useCallback(async () => {
-    const id = await client.command<string | undefined>({ op: "createDatabase", title: "Tasks", template: "tasks" });
+    const id = await client.command<string | undefined>({ op: "createDatabase", title: "Tasks", template: "tasks" }).catch(notMade);
     if (id) openPage(id);
-  }, [client, openPage]);
+  }, [client, openPage, notMade]);
 
   const newFromTemplate = useCallback(async (template: StarterTemplateID) => {
-    const id = await client.command<string | undefined>({ op: "addStarterTemplate", template });
+    const id = await client.command<string | undefined>({ op: "addStarterTemplate", template }).catch(notMade);
     if (id) openPage(id);
-  }, [client, openPage]);
+  }, [client, openPage, notMade]);
 
   const newBoard = useCallback(async () => {
-    const id = await client.command<string | undefined>({ op: "createBoard" });
+    const id = await client.command<string | undefined>({ op: "createBoard" }).catch(notMade);
     if (id) openPage(id);
-  }, [client, openPage]);
+  }, [client, openPage, notMade]);
 
   const newMeeting = useCallback(async () => {
-    const id = await client.command<string | undefined>({ op: "createMeetingPage" });
+    const id = await client.command<string | undefined>({ op: "createMeetingPage" }).catch(notMade);
     if (id) openPage(id);
-  }, [client, openPage]);
+  }, [client, openPage, notMade]);
   // „Write anywhere“ (Mac-App, opt-in): Tastenkürzel in jedem Programm; geschrieben wird hier, mit Modell und
   // Gedächtnis. Eigener Chunk – der Browser und die Handy-Hülle laden ihn nie.
   useEffect(() => {
@@ -592,7 +594,7 @@ export function App({ client, history }: { client: StoreClient; history: History
     // Jede Objektart, nicht nur Seiten (Elijá, 13.12.2026): der Bereich öffnet und legt dort an (shell/createIntent.ts).
     // Nach den festen Ziffern 1–4, damit sie bleiben.
     ...(inboxOn ? [{ id: "capture", title: "New idea", icon: "edit", keywords: "save to inbox file photo idea record clipboard capture screenshot link", run: () => { holdTyping(); setCaptureOpen(true); } } satisfies PaletteCommand] : []),
-    ...createCommands(ai, (r, kind) => { if (kind !== "file") holdTyping(); navigate(r); requestCreate(kind); }),
+    ...createCommands(ai, (r, kind) => { navigate(r, { then: () => { if (kind !== "file") holdTyping(); requestCreate(kind); } }); }),
     { id: "import", title: "Import…", icon: "library", keywords: "markdown notion html csv", run: () => setImporting("pick") },
     // BSD-264: Board-Seite (auf beta ausgeblendet, solange es nur die Fläche gibt); nach „Import…“, damit die Ziffern 1–5 bleiben
     ...(commandVisible("board") ? [{ id: "board", title: "New board", icon: "board", keywords: "whiteboard canvas draw sticky", run: () => void newBoard() } satisfies PaletteCommand] : []),
@@ -805,7 +807,8 @@ export function App({ client, history }: { client: StoreClient; history: History
       <PageUndo client={client} onOpenPage={openPage} />
       <CopyNote />
       {importing ? <ImportDialog client={client} initial={importing} onClose={() => setImporting(false)} onOpenPage={openPage}
-        onImported={welcome ? () => { void client.command({ op: "addWelcomeGuides", parent: welcome.page }).catch(() => undefined); firstRun.done(); } : undefined} /> : null}
+        // Aus dem Schritt „context“ geöffnet, geht der Einstieg danach weiter; er endet nur mit der Wahl am Ende.
+        onImported={welcome && (welcome.step ?? "start") === "start" ? () => { void client.command({ op: "addWelcomeGuides", parent: welcome.page }).catch(() => undefined); firstRun.done(); } : undefined} /> : null}
       {filingOpen && !isGuest() ? <IdeaFilingHost client={client} /> : null}
       {pick ? live("pick", ({ titles, outline }) => <QuickFind client={client} titles={titles} outline={outline} recent={recent} onOpen={(id) => pick.resolve(id)} onClose={() => pick.resolve(undefined)} />) : null}
       <Shown when={quickFind}>{() => live("quickFind", (state) => <QuickFind desktop={!phone} places={phone && !guest ? phonePlaces(phoneNavigation({ ai, advanced: appearance.agentDetails }, phoneShortcut.get()).places, homePage, state.titles) : undefined} client={client} titles={state.titles} outline={state.outline} recent={recent} currentPage={route.name === "page" ? { id: route.id, title: state.titles.get(route.id) || "Untitled" } : undefined} onOpen={(id, block) => { setQuickFind(false); navigate({ name: "page", id, ...(block ? { block } : {}) }); }} onClose={() => setQuickFind(false)}
@@ -816,7 +819,7 @@ export function App({ client, history }: { client: StoreClient; history: History
           const team = parseTeamCommand(id, state.agents);
           if (team) {
             if (team.kind === "watch") navigate({ name: "agent", id: team.runID, log: true });
-            else if (team.kind === "run") void client.agents({ op: "runSchedule", id: team.scheduleID }).then(() => navigate({ name: "team" }), () => undefined);
+            else if (team.kind === "run") void client.agents({ op: "runSchedule", id: team.scheduleID }).then(() => navigate({ name: "team" }), (e: unknown) => client.showNotice(e instanceof Error && e.message ? e.message : "Couldn’t run this routine. Try again."));
             else if (team.kind === "hand" && ai && !isGuest() && !readOnly) {
               void client.agents<DelegateResult>({ op: "delegate", to: { agentID: MAIN_AGENT_ID }, text: team.task }).then(result => {
                 if (result.status === "rejected") setAssignmentError({ id: Date.now(), message: result.message });

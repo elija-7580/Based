@@ -3,9 +3,10 @@
 
 // Seiten-Repliken des StoreClient (client.ts). Eigene Datei: sie bringt den WorkspaceStore samt Schema mit, den der
 // Start nicht braucht; der Client lädt sie mit der ersten Seite.
-import { recordKey, WorkspaceStore, type Persistence, type RecordKeyString, type WireRecord } from "@based/core";
+import { recordKey, WorkspaceStore, type Persistence, type RecordKeyString, type RichText, type WireRecord } from "@based/core";
 import type { StoreClient } from "./client.js";
-import type { PageRecords, Request } from "./protocol.js";
+import { APART_TAKE_MS, type ApartEdit, type PageRecords, type Request } from "./protocol.js";
+import { withEdit } from "./apart.js";
 
 /** Speicher der Replik: lädt die Records der Seite, schreibt nichts (der Worker speichert). */
 class ReplicaPersistence implements Persistence {
@@ -33,6 +34,8 @@ export class PageReplica {
   // Records are immutable. Retain references, send only prior versions of edited records.
   private baseline = new Map<RecordKeyString, WireRecord>();
   private inflight = new Map<RecordKeyString, number>();
+  /** Zu dem, was unterwegs ist: der letzte Stand, den der Worker wirklich hat (`undefined`: noch keiner). */
+  private confirmed = new Map<RecordKeyString, WireRecord | undefined>();
   private unobserve: () => void;
   /** Letzter Fehler beim Speichern (z. B. schreibgeschützt). */
   lastError: string | undefined;
@@ -54,33 +57,44 @@ export class PageReplica {
         // kopiert ohnehin (bei 100 000 Zeilen kostete die doppelte Kopie ~150 ms am Stück)
         if (r) upserts.push(r);
         else deletions.push(key);
+        if (!this.inflight.has(key)) this.confirmed.set(key, this.baseline.get(key));
         this.inflight.set(key, (this.inflight.get(key) ?? 0) + 1);
       }
       const done = () => {
         for (const key of sent) {
           const n = (this.inflight.get(key) ?? 1) - 1;
-          if (n <= 0) this.inflight.delete(key);
+          if (n <= 0) { this.inflight.delete(key); this.confirmed.delete(key); }
           else this.inflight.set(key, n);
         }
       };
       const expected = sent.flatMap(key => this.baseline.get(key) ?? []);
-      for (const r of upserts) this.baseline.set(recordKey(r), r);
+      const mine = new Map(upserts.map((r) => [recordKey(r), r] as const));
+      for (const [key, r] of mine) this.baseline.set(key, r);
       for (const key of deletions) this.baseline.delete(key);
       const req: Request = { type: "applyLocal", pageID: this.pageID, upserts, deletions };
+      if (this.applying) req.apart = this.applying;
       if (expected.length && c.origin !== "derived") req.expected = expected;
       if (c.origin === "derived") req.derived = true;
+      if (c.origin !== "derived" && this.store.liveText.size > 0) {
+        const live = upserts.flatMap((r) => (r.kind === "block" && [...this.store.liveText].some((writes) => writes(r.data.id)) ? [r.data.id] : []));
+        if (live.length > 0) req.live = live;
+      }
       this.client.request(req).then(
         () => {
           this.lastError = undefined;
+          for (const key of sent) this.confirmed.set(key, mine.get(key));
           done();
         },
         (e: Error) => {
           this.lastError = e.message;
           // Nicht angenommen: die nächste Änderung geht wieder vom letzten gemeinsamen Stand aus. Sonst beriefe sie sich
-          // auf eine Fassung, die es nur hier gibt, und bliebe für immer ungespeichert.
-          for (const before of expected) {
-            const key = recordKey(before);
-            if (upserts.includes(this.baseline.get(key)!)) this.baseline.set(key, before);
+          // auf eine Fassung, die es nur hier gibt, und bliebe für immer ungespeichert. Das gilt auch für neue Blöcke
+          // (für sie gibt es keinen gemeinsamen Stand) und für mehrere abgelehnte Änderungen hintereinander (C18-3).
+          for (const key of sent) {
+            if (this.baseline.get(key) !== mine.get(key)) continue;
+            const last = this.confirmed.get(key);
+            if (last) this.baseline.set(key, last);
+            else this.baseline.delete(key);
           }
           done();
         },
@@ -88,8 +102,41 @@ export class PageReplica {
     });
   }
 
+  private closed = false;
+  /** Gerade läuft die Übernahme dieser Änderungen aus dem Worker. */
+  private applying: number[] | undefined;
+
+  /** Was ein Agent im Worker an einem Text geändert hat, den dieses Fenster über Echtzeit-Text schreibt. */
+  async takeApart(offered: readonly { key: number; id: string }[]) {
+    const mine = offered.filter((e) => [...this.store.liveText].some((writes) => writes(e.id))).map((e) => e.key);
+    if (mine.length === 0) return;
+    const asked = Date.now();
+    const edits = await this.client.request<ApartEdit[]>({ type: "apartTake", keys: mine }).catch(() => []);
+    // Inzwischen geschlossen: Der Worker bietet sie einem anderen Fenster an oder schreibt sie selbst.
+    // Ebenso, wenn dieses Fenster so lange eingefroren war, dass sie schon weitergegeben sind.
+    if (edits.length === 0 || this.closed || Date.now() - asked > APART_TAKE_MS - 1000) return;
+    // In der Zwischenzeit gelöscht, verschoben oder getrennt: Was dieses Fenster nicht mehr schreibt, bestätigt es nicht
+    const still = edits.filter((e) => this.store.blocks.has(e.id) && [...this.store.liveText].some((writes) => writes(e.id)));
+    if (still.length === 0) return;
+    const texts = new Map<string, RichText | undefined>();
+    for (const e of still) {
+      const text = texts.has(e.id) ? texts.get(e.id) : this.store.blocks.get(e.id)?.text;
+      texts.set(e.id, withEdit(e, text));
+    }
+    const before = this.store.revision;
+    this.applying = still.map((e) => e.key);
+    try {
+      this.store.transact("Edit", (tx) => {
+        for (const [id, text] of texts) tx.update(id, (b) => { if (text === undefined) delete b.text; else b.text = text; });
+      }, { undoable: false });
+    } finally {
+      this.applying = undefined;
+    }
+    if (this.store.revision === before) await this.client.request({ type: "apartDone", keys: still.map((e) => e.key) }).catch(() => undefined);
+  }
+
   /** Änderungen aus dem Worker übernehmen (Sync, Seitenleiste, Bestätigung eigener Änderungen). */
-  receive(upserts: WireRecord[], deletions: RecordKeyString[]) {
+  receive(upserts: WireRecord[], deletions: RecordKeyString[], corrected?: readonly RecordKeyString[]) {
     const take = upserts.filter((r) => {
       const key = recordKey(r);
       if (!this.inflight.has(key)) return true;
@@ -99,7 +146,7 @@ export class PageReplica {
     const del = deletions.filter((k) => !this.inflight.has(k));
     for (const r of take) this.baseline.set(recordKey(r), r);
     for (const key of del) this.baseline.delete(key);
-    if (take.length || del.length) this.store.applyRemote(take, del);
+    if (take.length || del.length) this.store.applyRemote(take, del, undefined, corrected && new Set(corrected));
   }
 
   /** Vollständiger Stand der Seite (nach einem Wechsel des Store-Tabs): übernehmen, Fehlendes entfernen. */
@@ -114,6 +161,13 @@ export class PageReplica {
     this.receive(records, gone.filter((k) => !have.has(k)));
   }
 
+  /** Noch einmal offen halten (laufendes Hochladen); das Ergebnis lässt genau einmal los. */
+  hold(): () => void {
+    this.refs += 1;
+    let held = true;
+    return () => { if (held) { held = false; this.close(); } };
+  }
+
   close() {
     this.refs -= 1;
     if (this.refs > 0) return;
@@ -121,6 +175,7 @@ export class PageReplica {
     // Schließen seine gesammelten Änderungen (DocSession.close → flush). Ohne Aufschub gingen die verloren.
     setTimeout(() => {
       if (this.refs > 0) return;
+      this.closed = true;
       this.unobserve();
       this.client._release(this);
     }, 0);

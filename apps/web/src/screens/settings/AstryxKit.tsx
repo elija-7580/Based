@@ -4,7 +4,7 @@ import { Badge } from "@astryxdesign/core/Badge";
 import { Card } from "@astryxdesign/core/Card";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Heading, Text } from "@astryxdesign/core/Text";
-import { BasedEditableText, BasedPropertyRow, BasedTokenField, type BasedTokenItem, BasedQuickPicker, BasedEmbed, BasedMoment, BasedStepMark, BasedWorkRow, BasedDetailPanel, BasedListRow, BasedMenuOption, BasedPageHeader, BasedTableCell, BasedTableGrid, BasedTableRow, BasedToolbar, BasedActionStrip, BasedApproval, BasedApprovalText, BasedButton, BasedCheck, BasedChip, BasedChoiceRow, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedGroupHead, BasedHints, BasedIconButton, BasedKeys, BasedLinkRow, BasedNavRow, BasedMediaPlayer, BasedMenu, BasedObjectLink, BasedPicker, BasedPopover, BasedRecordingBar, BasedRowEntry, BasedSheet, BasedSwitcher, BasedTabs, BasedTextArea, BasedToast, BasedToken, BasedInlineForm, BasedInlineName, BasedAskField, BasedPhoneRow, BasedJumpCard, BasedFaces, BasedReviewCard } from "@based/ui/astryx";
+import { BasedEditableText, BasedPropertyRow, BasedTokenField, type BasedTokenItem, BasedQuickPicker, BasedEmbed, BasedMoment, BasedStepMark, BasedWorkRow, BasedDetailPanel, BasedListRow, BasedMenuOption, BasedPageHeader, BasedTableCell, BasedTableGrid, BasedTableRow, BasedToolbar, BasedActionStrip, BasedApproval, BasedApprovalText, BasedButton, BasedCheck, BasedChip, BasedChoiceRow, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedGroupHead, BasedHints, BasedIconButton, BasedKeys, BasedLinkRow, BasedNavRow, BasedMediaPlayer, BasedMenu, BasedObjectLink, BasedPicker, BasedPopover, BasedRecordingBar, BasedRowEntry, BasedSheet, BasedSwitcher, BasedTabs, BasedTextArea, BasedToast, BasedToken, BasedInlineForm, BasedInlineName, BasedAskField, BasedPhoneRow, BasedJumpCard, BasedFaces, BasedPresence, BasedReviewCard } from "@based/ui/astryx";
 import { EmptyDesk } from "../Desk.js";
 import { LinkRows } from "./parts.js";
 import { ThemeChoice } from "./ThemeChoice.js";
@@ -288,6 +288,7 @@ export function AstryxKit() {
           <BasedJumpCard tone="sky" title="Reading list" end="2 h" icon={<Icon name="database" size={20} />} onClick={() => undefined} />
         </div>
         <BasedFaces names={["Writer", "Researcher"]} />
+        <BasedPresence peers={[{ id: "1", name: "Mira", tone: "lilac", show: () => undefined }, { id: "2", name: "iPhone", tone: "mint", show: () => undefined }, { id: "3", name: "Mac", tone: "sun" }, { id: "4", name: "Noor", tone: "peach" }, { id: "5", name: "Jonas", tone: "sky" }]} />
         {/* Nur am Telefon: dort gibt es Leiste, Freigabekarte und Karten (elements.md, „Telefon“). */}
         {phone ? <>
           <Heading level={2}>Phone</Heading>

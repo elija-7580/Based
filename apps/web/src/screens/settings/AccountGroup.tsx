@@ -13,9 +13,10 @@ import { useCompanyLabel, useCompanySignIn } from "../../components/CompanySignI
 import { useSecondFactor } from "../../components/SecondFactor.js";
 import { startCompanySignIn } from "../../shell/companySignIn.js";
 import { Row } from "./parts.js";
-import { RecoveryCodes, sessionKey, useSignInSecurity } from "./SignInSecurity.js";
+import { DeleteAccount } from "./DeleteAccount.js";
+import { RecoveryCodes, SignOutFailed, sessionKey, useSignInSecurity } from "./SignInSecurity.js";
 
-type Step = "create" | "signin" | "again" | "password" | "codes" | "token-off" | "token-on" | "signout";
+type Step = "create" | "signin" | "again" | "password" | "codes" | "token-off" | "token-on" | "signout" | "still-in";
 
 export interface AccountGroupProps {
   /** Zählt hoch, wenn der Firmen-Login geändert wurde. */
@@ -48,6 +49,7 @@ export function AccountGroup({ server, onSession, onSignedOut, onInfo, denied = 
   const [password, setPassword] = useState("");
   const [repeat, setRepeat] = useState("");
   const [others, setOthers] = useState(true);
+  const [deleting, setDeleting] = useState(false);
 
   // Immer mit der aktuellen Verbindung fragen, und nur die jüngste Antwort gilt: nach „Sign in“ wechselt das Token,
   // eine ältere Anfrage darf den neuen Stand nicht überschreiben.
@@ -83,6 +85,7 @@ export function AccountGroup({ server, onSession, onSignedOut, onInfo, denied = 
   if (owner !== session) {
     setOwner(session);
     setStep(undefined);
+    setDeleting(false);
     setLogin(""); setCurrent(""); setPassword(""); setRepeat("");
     setBusy(false);
     setError("");
@@ -98,10 +101,10 @@ export function AccountGroup({ server, onSession, onSignedOut, onInfo, denied = 
     if (denied && hasAccount && takeSignInAgain()) { setLogin(""); open("again"); }
   }, [denied, hasAccount]);
   const close = () => { if (!busy && !browser.busy) { browser.cancel(); setStep(undefined); } };
+  // Nach einem Wechsel der Anmeldung (auch dem eigenen) gehört der Dialog schon der neuen.
+  const mine = () => sessionKey(latest.current) === session;
   const run = async (work: () => Promise<void>, fallback: string) => {
     if (busy) return;
-    // Nach einem Wechsel der Anmeldung (auch dem eigenen) gehört der Dialog schon der neuen.
-    const mine = () => sessionKey(latest.current) === session;
     setBusy(true);
     setError("");
     try {
@@ -109,6 +112,17 @@ export function AccountGroup({ server, onSession, onSignedOut, onInfo, denied = 
       if (mine()) setStep(undefined);
       await load();
     } catch (e) { if (mine()) setError(second.explain(e, fallback)); } finally { if (mine()) setBusy(false); }
+  };
+  const leave = () => {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    void (info?.admin ? signOutMember : signOut)(server).then(() => { if (mine()) { setBusy(false); onSignedOut(); } }, (e: unknown) => {
+      if (!mine()) return;
+      setBusy(false);
+      setError(e instanceof Error ? e.message : "Could not sign out.");
+      setStep("still-in");
+    });
   };
   const showCodes = (list: string[]) => setCodes(list);
 
@@ -160,7 +174,7 @@ export function AccountGroup({ server, onSession, onSignedOut, onInfo, denied = 
   }
   if (!info || (!info.configured && !info.manage)) return null;
   const few = info.configured && info.recoveryCodes < 3;
-  const dialog = step && step !== "signout" && step !== "again" ? {
+  const dialog = step && step !== "signout" && step !== "still-in" && step !== "again" ? {
     create: { title: "Create your Based account", subtitle: "The account lives on your server. Nothing is sent anywhere else.", action: "Create account" },
     signin: { title: "Sign in on this device", subtitle: `Enter the password for ${info.login ?? "your account"}. This device gets its own key in place of the token.`, action: "Sign in" },
     password: { title: "Change password", subtitle: "", action: "Change password" },
@@ -183,6 +197,7 @@ export function AccountGroup({ server, onSession, onSignedOut, onInfo, denied = 
           ...security.items,
           {},
           { label: "Sign out", danger: true, onSelect: () => open("signout") },
+          { label: "Delete account…", danger: true, onSelect: () => setDeleting(true) },
         ]} />
       </Row>
     ) : (
@@ -221,10 +236,12 @@ export function AccountGroup({ server, onSession, onSignedOut, onInfo, denied = 
 
     {codes ? <RecoveryCodes codes={codes} twoFactor={security.two?.enabled === true} onClose={() => setCodes(undefined)} /> : null}
     {security.dialogs}
+    {deleting && info.login ? <DeleteAccount server={server} login={info.login} role={info.admin ? "admin" : "owner"} companyOnly={security.company?.only === true} onClose={() => setDeleting(false)} onDeleted={onSignedOut} /> : null}
 
     <BasedConfirm open={step === "signout"} title="Sign out on this device?" actionLabel="Sign out" busy={busy}
       description="This device loses access to the server and stops syncing. Pages already stored here stay."
       onClose={close}
-      onConfirm={() => void run(async () => { await (info?.admin ? signOutMember : signOut)(server); onSignedOut(); }, "Could not sign out.")} />
+      onConfirm={leave} />
+    {step === "still-in" ? <SignOutFailed error={error} onClose={close} onRetry={() => { setStep(undefined); leave(); }} /> : null}
   </>;
 }

@@ -16,7 +16,7 @@ import { ServerClock } from "./server-clock.js";
 const webPort = Number(process.env.BASED_E2E_PORT ?? 4173);
 const TOKEN = "e2e-company-token-0123456789abcdef";
 const LOGIN = "owner@example.org", PASSWORD = "correct horse battery";
-const screens = fileURLToPath(new URL("../../../docs/design/screens", import.meta.url));
+const screens = fileURLToPath(new URL("../test-results/screens", import.meta.url));
 let server: ChildProcess, clock: ServerClock;
 let dataDir: string, serverURL: string;
 let idp: Awaited<ReturnType<typeof fakeOidc>>;
@@ -239,10 +239,17 @@ test("Frisches Gerät: Kollegin tritt über die Firma bei und sieht nur Freigege
     await expect(page.locator("#root").getByText("You are signed in as lena@firma.example.")).toBeVisible();
     const menu = page.getByTestId("member-account").getByRole("button");
     await menu.click();
-    // Ohne eigenes Passwort gibt es hier nichts zu ändern außer abmelden.
-    await expect(page.getByRole("menuitem")).toHaveCount(1);
+    // Ohne eigenes Passwort gibt es hier nichts zu ändern: nur abmelden oder das Konto löschen.
+    await expect(page.getByRole("menuitem")).toHaveText([/^Sign out/, /^Delete account…/]);
     await shots(page, "member", browserName, ["light"]);
-    await page.keyboard.press("Escape");
+    // Löschen bestätigt sie mit ihrer Adresse, denn ein Passwort gibt es nicht.
+    await page.getByRole("menuitem", { name: "Delete account…" }).click();
+    const remove = page.getByTestId("delete-account");
+    await expect(remove.getByLabel("Password")).toHaveCount(0);
+    await remove.getByLabel("Your email address").fill("someone@else.example");
+    await expect(remove.getByRole("button", { name: "Delete account" })).toBeDisabled();
+    await remove.getByRole("button", { name: "Cancel" }).click();
+    await expect(remove).toHaveCount(0);
     await page.emulateMedia({ colorScheme: "dark" });
     await page.reload();
     await menu.click();

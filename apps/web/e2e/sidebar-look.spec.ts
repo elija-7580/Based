@@ -4,7 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 // Elija 22.11.2026 (Vergleich App ↔ Website, Runde 2): die Seitenleiste öffnet das Workspace-Menü und zeigt je Seite in
 // Ruhe nur das Icon; der Pfeil zum Aufklappen liegt an derselben Stelle und erscheint beim Überfahren.
-// Fotos mit BASED_SCREENSHOTS=1 (Chromium): docs/design/screens/web-sidebar-look-<theme>-<breite>.png.
+// Fotos mit BASED_SCREENSHOTS=1 (Chromium): test-results/screens/web-sidebar-look-<theme>-<breite>.png.
 
 type Client = { command: (c: Record<string, unknown>) => Promise<string> };
 const opacity = (page: Page, row: string, sel: string) =>
@@ -40,7 +40,7 @@ for (const theme of ["light", "dark"] as const) {
       await expect.poll(() => opacity(page, "Reading list", ".twisty")).toBe(0);
       await expect.poll(() => opacity(page, "Reading list", ".tree-icon")).toBe(1);
       if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") {
-        await page.screenshot({ path: `../../docs/design/screens/web-sidebar-look-${theme}-${size.width}.png` });
+        await page.screenshot({ path: `test-results/screens/web-sidebar-look-${theme}-${size.width}.png` });
       }
     }
 

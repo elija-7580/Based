@@ -9,7 +9,7 @@ import { Icon, type IconName } from "../icons.js";
 import type { Route } from "../shell/router.js";
 import type { TimelineEvent } from "../worker/customers.js";
 import { conversationsWith, type Conversation } from "./conversations.js";
-import { dateLabel, fullDate } from "./model.js";
+import { dateLabel, fullDate, relativeTime } from "./model.js";
 import { RowLink } from "./parts.js";
 
 const EVENT_ICON: Record<TimelineEvent["kind"], IconName> = { call: "phone", deal: "board", relation: "teamspace", contact: "chat", added: "plus" };
@@ -44,6 +44,25 @@ export function timelineRows(events: readonly TimelineEvent[], talks: readonly C
     rows.push({ key: `c${i}`, atMs: c.atMs, icon: CHANNEL_ICON[c.channel] ?? "chat", title: c.title, detail: [CHANNEL_LABEL[c.channel] ?? c.channel, c.detail].filter(Boolean).join(" · "), to: talkRoute(c) });
   });
   return rows.sort((a, b) => b.atMs - a.atMs);
+}
+
+/**
+ * „Last contacted …“ im Kopf eines Records. Der Server vermerkt nur Mails, die nach dem Anlegen der Person kommen; bei einer
+ * neu angelegten stand „Not contacted yet“ über einem Verlauf voller Mails. Ohne Datum wird deshalb einmal nachgesehen.
+ */
+export function LastContact({ lastMs, company, emails, now }: { lastMs: number | undefined; company: boolean; emails: readonly string[]; now: number }) {
+  const [seen, setSeen] = useState<{ key: string; atMs: number | undefined }>();
+  const key = emails.join(",");
+  const unknown = lastMs === undefined && key !== "";
+  useEffect(() => {
+    if (!unknown) return;
+    let live = true;
+    void conversationsWith({ emails: key.split(","), names: [] }).then((r) => { if (live) setSeen({ key, atMs: r.items.find((c) => c.atMs <= Date.now())?.atMs }); });
+    return () => { live = false; };
+  }, [key, unknown]);
+  const at = lastMs ?? (seen?.key === key ? seen.atMs : undefined);
+  if (at === undefined) return company ? "No interaction yet" : "Not contacted yet";
+  return <span title={fullDate(at)}>{company ? "Last interacted" : "Last contacted"} {relativeTime(at, now).replace(/^Just now$/, "just now").replace(/^Yesterday$/, "yesterday")}</span>;
 }
 
 export function Timeline({ events, emails, name, now, onNavigate }: { events: readonly TimelineEvent[] | undefined; emails: readonly string[]; name: string; now: number; onNavigate: (r: Route) => void }) {

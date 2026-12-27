@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 
 // Telefonregister fürs iPhone (13.12.2026): Customers → Import and export → „Contacts on your iPhone…“ zeigt den
 // QR-Code aufs CardDAV-Profil des Servers und die Daten für die Hand-Einrichtung. Echter TS-Server.
-// Fotos (BASED_SCREENSHOTS=1, Chromium): docs/design/screens/web-phone-contacts-<theme>-<breite>.png.
+// Fotos (BASED_SCREENSHOTS=1, Chromium): test-results/screens/web-phone-contacts-<theme>-<breite>.png.
 
 const webPort = Number(process.env.BASED_E2E_PORT ?? 4173);
 const TOKEN = "e2e-phone-contacts-token-0123456789";
@@ -69,7 +69,7 @@ for (const theme of ["light", "dark"] as const) {
       for (const size of [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }]) {
         await page.setViewportSize(size);
         await page.waitForTimeout(300);
-        await page.screenshot({ path: `../../docs/design/screens/web-phone-contacts-${theme}-${size.width}.png` });
+        await page.screenshot({ path: `test-results/screens/web-phone-contacts-${theme}-${size.width}.png` });
       }
     }
   });
@@ -120,7 +120,7 @@ for (const theme of ["light", "dark"] as const) {
       for (const size of [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }]) {
         await page.setViewportSize(size);
         await page.waitForTimeout(300);
-        await page.screenshot({ path: `../../docs/design/screens/web-phone-sync-${theme}-${size.width}.png` });
+        await page.screenshot({ path: `test-results/screens/web-phone-sync-${theme}-${size.width}.png` });
       }
     }
     await dialog.getByRole("button", { name: "Sync now" }).click();

@@ -39,21 +39,23 @@ struct ThreadScreen: View {
         .background(Palette.ground.ignoresSafeArea())
         .safeAreaInset(edge: .bottom, spacing: 0) { if let model, !model.buttons.isEmpty { answers(model.buttons) } }
         .environment(\.openURL, OpenURLAction { follow($0); return .handled })
+        // After "Archive" the next mail stands here at once. A tap meant for the one before is not for it.
+        .environment(\.seat, page)
     }
 
     @ViewBuilder private func content(_ model: ThreadModel) -> some View {
         Text(model.title).font(.title2.bold()).textSelection(.enabled).accessibilityAddTraits(.isHeader)
             .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4).padding(.bottom, 4)
         ForEach(model.notes) { note in
-            NoteCard(note: note) { store.act(.thread, "note", "", note.id, $0.id) }.padding(16).background(Palette.card, in: Self.card)
+            NoteCard(note: note) { store.act(.thread, seat: page, "note", "", note.id, $0.id) }.padding(16).background(Palette.card, in: Self.card)
         }
         if let error = model.error {
-            EmptyScreen(model: EmptyModel(title: "This mail could not be loaded", text: error, symbol: "exclamationmark.triangle", button: "Try again"), symbol: "envelope") { store.act(.thread, "retry") }.padding(.top, 48)
+            EmptyScreen(model: EmptyModel(title: "This mail could not be loaded", text: error, symbol: "exclamationmark.triangle", button: "Try again"), symbol: "envelope") { store.act(.thread, seat: page, "retry") }.padding(.top, 48)
         } else if model.loading == true { ProgressView().frame(maxWidth: .infinity).padding(.top, 48) }
         ForEach(model.messages) { message in
             MessageCard(store: store, message: message, follow: follow) { LargeFile.show($0) }.background(Palette.card, in: Self.card).clipShape(Self.card).id(message.id)
         }
-        if let id = model.links, let links = store.links[id] { ThreadLinks(store: store, model: links) }
+        if let id = model.links, let links = store.links[id] { ThreadLinks(store: store, model: links).environment(\.seat, links.page) }
     }
 
     private static let card = RoundedRectangle(cornerRadius: 20, style: .continuous)
@@ -70,8 +72,9 @@ struct ThreadScreen: View {
     private func follow(_ url: URL) {
         switch url.scheme?.lowercased() {
         case "mailto":
-            let address = URLComponents(url: url, resolvingAgainstBaseURL: false)?.path ?? ""
-            if !address.isEmpty { Haptics.shared.play(.soft); store.act(.thread, "write", address) }
+            // Whole, because a subject, copies and a text may stand in it too. The workspace reads it.
+            Haptics.shared.play(.soft)
+            store.act(.thread, seat: page, "write", url.absoluteString)
         case "https", "http", "tel": UIApplication.shared.open(url)
         default: break
         }
@@ -81,7 +84,7 @@ struct ThreadScreen: View {
         HStack(spacing: 10) {
             ForEach(Array(buttons.enumerated()), id: \.element.id) { index, button in
                 if index == 1 { Spacer(minLength: 0) }
-                Button { Haptics.shared.play(.soft); store.act(.thread, "press", button.id) } label: {
+                Button { Haptics.shared.play(.soft); store.act(.thread, seat: page, "press", button.id) } label: {
                     HStack(spacing: 8) {
                         if let symbol = button.symbol { Image(sign: symbol).font(.body.weight(.medium)) }
                         // The first says what it does, the others are the signs known from every mail app.
@@ -109,6 +112,8 @@ private struct MessageCard: View {
     let show: (URL) -> Void
     @State private var details = false
     @State private var quote = false
+    @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.seat) private var seat
     /// The file on its way.
     @State private var fetching: String?
 
@@ -119,7 +124,7 @@ private struct MessageCard: View {
                 if details { facts.padding(.horizontal, 16).padding(.bottom, 12) }
                 ForEach(message.notes ?? []) { note in
                     NoteCard(note: note) { button in
-                        store.call(ScreenStore.Part.thread.rawValue, "note", [message.id, note.id, button.id]) { value in
+                        store.call(ScreenStore.Part.thread.rawValue, "note", [message.id, note.id, button.id], seat: seat) { value in
                             if let open = (value as? [String: Any])?["open"] as? String, let url = URL(string: open) { follow(url) }
                         }
                     }
@@ -141,7 +146,7 @@ private struct MessageCard: View {
         HStack(alignment: .top, spacing: 12) {
             LetterMark(letter: message.letter).padding(.top, 2).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 0) {
-                Button { Haptics.shared.play(.selection); store.act(.thread, "toggle", message.id) } label: {
+                Button { Haptics.shared.play(.selection); store.act(.thread, seat: seat, "toggle", message.id) } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
                             Text(message.who == "me" ? "Me" : message.who).font(.body.weight(.semibold)).lineLimit(1)
@@ -181,13 +186,28 @@ private struct MessageCard: View {
 
     private var facts: some View {
         VStack(alignment: .leading, spacing: 8) {
-            ForEach(Array((message.details ?? []).enumerated()), id: \.offset) { _, field in
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    Text(field.label).foregroundStyle(Palette.quiet).frame(width: 44, alignment: .leading)
-                    Text(field.value).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+            let fields = Array((message.details ?? []).enumerated())
+            if type.isAccessibilitySize {
+                // Beside each other the words would break in the middle.
+                ForEach(fields, id: \.offset) { _, field in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(field.label).foregroundStyle(Palette.quiet)
+                        Text(field.value).textSelection(.enabled)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            } else {
+                // The first column is as wide as its longest word, at every size.
+                Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 8) {
+                    ForEach(fields, id: \.offset) { _, field in
+                        GridRow {
+                            Text(field.label).foregroundStyle(Palette.quiet).lineLimit(1).fixedSize()
+                            Text(field.value).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
                 }
             }
-            Button("Write to \(message.address)", sign: "square.and.pencil") { Haptics.shared.play(.soft); store.act(.thread, "write", message.address) }
+            Button("Write to \(message.address)", sign: "square.and.pencil") { Haptics.shared.play(.soft); store.act(.thread, seat: seat, "write", message.address) }
                 .labelStyle(.titleAndIcon).fontWeight(.medium).frame(minHeight: 44).contentShape(Rectangle()).buttonStyle(PressStyle())
         }
         .font(.subheadline).padding(.horizontal, 14).padding(.top, 12)
@@ -242,16 +262,16 @@ private struct MessageCard: View {
     private func use(_ tool: String) {
         Haptics.shared.play(.soft)
         // The whole mail as a file has no id of its own.
-        if tool == "eml" { open("") } else { store.act(.thread, "tool", message.id, tool) }
+        if tool == "eml" { open("") } else { store.act(.thread, seat: seat, "tool", message.id, tool) }
     }
 
     private func open(_ file: String) {
         guard fetching == nil else { return }
         Haptics.shared.play(.soft)
         fetching = file
-        MailFiles.fetch(store, message: message.id, file: file) { url in
+        MailFiles.fetch(store, message: message.id, file: file) { url, left in
             fetching = nil
-            if let url { show(url) } else { Haptics.shared.play(.error) }
+            if let url { show(url) } else if !left { Haptics.shared.play(.error) }
         }
     }
 }
@@ -259,12 +279,14 @@ private struct MessageCard: View {
 /// Files of a mail on their way to iOS. They lie in a folder of their own and go when they are closed.
 @MainActor
 enum MailFiles {
-    static func fetch(_ store: ScreenStore, message: String, file: String, done: @escaping (URL?) -> Void) {
-        store.call(ScreenStore.Part.thread.rawValue, "file", [message, file]) { value in
-            guard let said = value as? [String: Any], let name = said["name"] as? String, let text = said["data"] as? String else { done(nil); return }
+    /// `left`: by the time the file was there, another screen stood in place of its conversation. Then nothing opens.
+    static func fetch(_ store: ScreenStore, message: String, file: String, done: @escaping (_ url: URL?, _ left: Bool) -> Void) {
+        store.call(ScreenStore.Part.thread.rawValue, "file", [message, file, true]) { value in
+            let said = value as? [String: Any]
+            guard let name = said?["name"] as? String, let text = said?["data"] as? String else { done(nil, said?["left"] as? Bool == true); return }
             Task {
                 let url = await Task.detached(priority: .userInitiated) { write(name, text) }.value
-                done(url)
+                done(url, false)
             }
         }
     }
@@ -374,14 +396,14 @@ private struct ThreadLinks: View {
                 }
                 .frame(minHeight: 48)
                 ForEach(rows) { row in
-                    Button { store.tap(.connected, row) } label: { RowLine(row: row).padding(.vertical, 6).frame(minHeight: 48) }.buttonStyle(PressStyle())
+                    Button { store.tap(.connected, row, seat: model.page) } label: { RowLine(row: row).padding(.vertical, 6).frame(minHeight: 48) }.buttonStyle(PressStyle())
                         .modifier(HoldMenu(store: store, part: .connected, row: row))
                 }
             }
             if let note = model.note {
                 HStack {
                     Text(note.text).foregroundStyle(Palette.quiet)
-                    if let button = note.button { Button(button) { Haptics.shared.play(.light); store.act(.connected, "note") }.fontWeight(.semibold).frame(minHeight: 44) }
+                    if let button = note.button { Button(button) { Haptics.shared.play(.light); store.act(.connected, seat: model.page, "note") }.fontWeight(.semibold).frame(minHeight: 44) }
                 }
                 .font(.subheadline).frame(minHeight: 44)
             }
@@ -394,7 +416,7 @@ private struct ThreadLinks: View {
 
     private var tools: some View {
         ForEach(model.tools) { tool in
-            Button { Haptics.shared.play(.soft); store.act(.connected, "tool", tool.id) } label: { Label(tool.label, sign: tool.symbol ?? "link") }
+            Button { Haptics.shared.play(.soft); store.act(.connected, seat: model.page, "tool", tool.id) } label: { Label(tool.label, sign: tool.symbol ?? "link") }
         }
     }
 }

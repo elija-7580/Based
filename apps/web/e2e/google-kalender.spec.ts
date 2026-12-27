@@ -25,7 +25,7 @@ const ZONE = "Europe/Vienna";
 const CALENDAR_SCOPE = "https://www.googleapis.com/auth/calendar";
 const SIGN_IN_SENTENCE = "Google no longer lets Based use this calendar. Sign in again to bring it back.";
 const serverDir = fileURLToPath(new URL("../../server", import.meta.url));
-const screens = fileURLToPath(new URL("../../../docs/design/screens/", import.meta.url));
+const screens = fileURLToPath(new URL("../test-results/screens/", import.meta.url));
 const SIZES = [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }];
 
 let child: ChildProcess | undefined;
@@ -102,7 +102,7 @@ async function openCalendar(page: Page) {
 }
 const rows = (page: Page) => page.getByTestId("connection");
 const shoot = (browserName: string) => process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium";
-/** Fotos (BASED_SCREENSHOTS=1): docs/design/screens/web-google-calendar-<zustand>-<theme>-<breite>.png, dabei prüfen, dass nichts übersteht. */
+/** Fotos (BASED_SCREENSHOTS=1): test-results/screens/web-google-calendar-<zustand>-<theme>-<breite>.png, dabei prüfen, dass nichts übersteht. */
 async function sized(page: Page, browserName: string, name: string, target: ReturnType<Page["locator"]>) {
   const theme = await page.evaluate(() => document.documentElement.dataset.theme ?? "light");
   for (const size of SIZES) {

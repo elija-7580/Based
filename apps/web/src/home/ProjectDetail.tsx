@@ -27,6 +27,7 @@ import { Connected } from "../components/Connected.js";
 import { AreaActions } from "../shell/AreaActions.js";
 import { BasedButton, BasedEditableText, BasedInlineName, BasedLinkRow, BasedMenu, BasedPropertyRow, BasedShowMore } from "@based/ui/astryx";
 import { showTasksOfProject } from "../tasks/projectIntent.js";
+import { RestoreProject, useDeleteProject } from "./deleteProject.js";
 import { parseBudget, ProjectEditDialog } from "./ProjectEditDialog.js";
 import { ProjectRoadmap } from "./ProjectRoadmap.js";
 import { formatDay } from "./milestoneDay.js";
@@ -64,6 +65,7 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
   const writable = state.status.state !== "readonly";
   const ask = useRef<HTMLDivElement>(null);
   const [editing, setEditing] = useState(false);
+  const { ask: askDelete, confirm: deleteConfirm } = useDeleteProject(client);
   const [assigning, setAssigning] = useState<{ to: "auto" }>();
   useEffect(() => setAssigning(undefined), [projectID]);
   const phone = useIsPhone();
@@ -102,6 +104,16 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
   if (!snap) return <div className="detail"><p className="t-desc">Loading…</p></div>;
   const d = projectDetail(projectID, snap, now);
   if (!d) {
+    const trashed = snap.trashedProjects?.find((x) => x.id === projectID);
+    if (trashed) return (
+      <div className="detail"><div className="detail-inner">
+        <Heading level={1}>“{trashed.name}” is in the Trash</Heading>
+        <span className="actions">
+          {writable ? <RestoreProject client={client} project={trashed} /> : null}
+          <BasedButton label="Open Trash" variant="ghost" onClick={() => onNavigate({ name: "trash" })} />
+        </span>
+      </div></div>
+    );
     return (
       <div className="detail"><div className="detail-inner">
         <Heading level={1}>This project no longer exists</Heading>
@@ -179,7 +191,9 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
             ...(writable ? [{ label: "Edit project…", description: "Permissions, server work and everything else", keys: ACTION_KEYS.edit, onSelect: () => setEditing(true) }] : []),
             { label: "Open chat", description: "Everything about this project so far", onSelect: () => onNavigate({ name: "chat", projectID: p.id }) },
             ...(pageID ? [{ label: "Open notes as a page", onSelect: () => onOpenPage(pageID) }] : []),
+            ...(writable ? [{}, { label: "Delete project…", danger: true, onSelect: () => askDelete(p) }] : []),
           ]} />
+        {deleteConfirm}
         {editing && writable ? <ProjectEditDialog client={client} project={p} onClose={() => setEditing(false)} /> : null}
         <div className="form-behind project-page-flow" hidden={editing && writable}>
           <header className="project-page-head">
@@ -188,7 +202,7 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
                 ? <BasedInlineName label="Project name" value={p.name} testID="project-name" onClose={() => setEdit(undefined)} onSave={(name) => update({ name })} />
                 : <Heading level={1}><BasedEditableText label="Name" value={p.name} onEdit={writable ? () => setEdit("name") : undefined} testID="project-name-text" /></Heading>}
               {edit === "goal"
-                ? <BasedInlineName label="Goal" value={p.data.goal ?? ""} placeholder="What this project is for and when it's done" testID="project-goal" onClose={() => setEdit(undefined)} onSave={(goal) => update({ goal })} />
+                ? <BasedInlineName label="Goal" value={p.data.goal ?? ""} placeholder="What this project is for and when it's done" allowEmpty testID="project-goal" onClose={() => setEdit(undefined)} onSave={(goal) => update({ goal })} />
                 : p.data.goal || writable ? <span className="project-subtitle"><BasedEditableText label="Goal" value={p.data.goal ?? ""} empty="Add a goal" onEdit={writable ? () => setEdit("goal") : undefined} testID="project-goal-text" /></span> : null}
             </span>
           </header>
@@ -202,7 +216,7 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
             <BasedPropertyRow label="Progress" testID="project-progress"><ProgressCircle part={total ? tasks!.done / total : 0} size={18} /><span>{progress}</span></BasedPropertyRow>
             <BasedPropertyRow label="Budget">
               {edit === "budget"
-                ? <BasedInlineName label="Monthly budget in euro" value={String(p.data.budgetEUR ?? "")} placeholder="No limit" inputMode="decimal" testID="project-budget" onClose={() => setEdit(undefined)}
+                ? <BasedInlineName label="Monthly budget in euro" value={String(p.data.budgetEUR ?? "")} placeholder="No limit" inputMode="decimal" allowEmpty testID="project-budget" onClose={() => setEdit(undefined)}
                     onSave={(text) => { const v = parseBudget(text); if (v === undefined) throw new Error(`Enter an amount like 20 or 12.50.${p.data.budgetEUR === undefined ? "" : ` The limit is still ${eur(p.data.budgetEUR)}.`}`); return update({ budgetEUR: v }); }} />
                 : <>
                     <BasedEditableText label="Budget" value={budget} empty="No limit" onEdit={writable ? () => setEdit("budget") : undefined} testID="project-budget-text" {...(phone ? {} : { mark: <Icon name="edit" size={16} /> })} />

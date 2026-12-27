@@ -10,23 +10,25 @@ import { TEAMSPACE_ICONS } from "../../components/TeamspaceDialog.js";
 import { Text } from "@astryxdesign/core/Text";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { BasedDialog, BasedButton, BasedConfirm, BasedField, BasedPopover, BasedSwitcher } from "@based/ui/astryx";
-import { useEffect, useId, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import type { Appearance } from "../../appearance.js";
 import { ExportDialog, ImportDialog } from "../../components/ImportExport.js";
 import { PagePickerDialog } from "../../components/MoveDialog.js";
 import { assetsLabel } from "../../assetBridge.js";
+import { BUILD } from "../../shell/bugReport.js";
 import { connectionRefused, SYNC_LABEL, syncText } from "../../shell/syncText.js";
-import { appIdentity, checkForUpdates, isMobileShell, isTauri, openExternal, type AppIdentity } from "../../desktop.js";
-import { GIVE_ONCE_URL, PAID_PLANS_AT_USERS, SPONSOR_URL } from "../../shell/support.js";
+import { appIdentity, appShellPort, checkForUpdates, isMobileShell, isPhoneApp, isTauri, openExternal, type AppIdentity } from "../../desktop.js";
+import { GIVE_ONCE_URL, SPONSOR_URL } from "../../shell/support.js";
 import { connectSync } from "../../shell/serverChange.js";
+import { liveTextOn } from "../../worker/protocol.js";
 import { anyDirtyDraft } from "../../shell/draftGuard.js";
 import { validateSyncForm } from "../../shell/settings.js";
-import { inspectWorkspace, joinTarget } from "../../shell/join.js";
+import { askableAddress, inspectWorkspace, joinTarget } from "../../shell/join.js";
 import { PairingCode, ScanPairing, useInvitation, usePairing } from "../Pairing.js";
 import { LocalSyncAction, SyncAgentActions } from "../../desktop/SyncActions.js";
 import { localServer } from "../../desktop/localServer.js";
 import { WebDevices } from "../../desktop/TailnetGroup.js";
-import { isInvitation, parsePairingLink } from "../../shell/pairing.js";
+import { isInvitation, linkLike, parsePairingLink, typingLink } from "../../shell/pairing.js";
 import { deviceDenied } from "../../shell/syncProblem.js";
 import { NotifyAboutSection, NotifyDeviceSection, NotifyMoreSection } from "./NotificationsSection.js";
 import { TriageSettings } from "../../inbox/TriageSettings.js";
@@ -53,12 +55,14 @@ import { PhoneSection } from "./PhoneSection.js";
 import { PHONE_LAYOUT_QUERY } from "../../phone/usePhoneLayout.js";
 import { accountConfigured, passwordHint, recoverAccount, signIn, type AccountInfo } from "../../shell/account.js";
 import { clockSkewText } from "./clockSkew.js";
+import { nativeScreens } from "../../mobile/nativeScreens.js";
 import { AiSettingsSection } from "../../chat/AiSettingsSection.js";
 import { featureVisible, productBlurb, productName, workspaceNameHint } from "../../shell/beta.js";
 import { TranscriptionSetup } from "../../meeting/TranscriptionSetup.js";
 import { registerSettingsSection, type SettingsSectionProps } from "./registry.js";
 import { AI_OPTION, aiSetting } from "../../shell/ai.js";
 import { updateLayout, useLayoutOptions, workViews, type LayoutOptions } from "../../shell/layoutOptions.js";
+import { resetSidebar } from "../../shell/resetSidebar.js";
 import { NAV, cleanNavPrefs, hideNav, navAvailable, shownLayout, showNav, type NavID } from "../../shell/sidebarNav.js";
 
 type ChoiceKey = "font" | "style" | "marker" | "density";
@@ -75,7 +79,7 @@ const CHOICES: Choice[] = [
   { key: "density", label: "Density", options: [{ value: "comfortable", label: "Comfortable" }, { value: "compact", label: "Compact" }] },
 ];
 
-const nativeStorage = () => isTauri() || isMobileShell();
+const nativeStorage = () => isTauri() || isMobileShell() || !!appShellPort();
 const localStorageLabel = () => nativeStorage() ? "Saved on this device" : "Saved in this browser";
 
 function AppearanceSection({ appearance, setAppearance }: SettingsSectionProps) {
@@ -129,9 +133,11 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
   const ownLocal = own.status === "running" && !!saved && own.url === saved.url;
   const [url, setURL] = useState(saved?.url ?? "");
   const [token, setToken] = useState("");
+  // Von Hand ins Token-Feld geschrieben: das Feld bleibt dann stehen, auch wenn es ein Kopplungs-Ticket („bdp_…“) ist.
+  const [byHand, setByHand] = useState(false);
   const connected = !!saved;
-  // Echtzeit-Text schaltet die Seite „Advanced“; eine neue Verbindung übernimmt, was gespeichert ist.
-  const collab = saved?.collab === true;
+  // Echtzeit-Text schaltet die Seite „Advanced“; eine neue Verbindung übernimmt, was dort gewählt wurde.
+  const liveText = saved?.collab === undefined ? {} : { collab: saved.collab };
   useEffect(() => {
     if (saved) setURL(saved.url);
     setToken("");
@@ -158,12 +164,14 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
   // verschwand das Token-Feld eine halbe Sekunde nach der Adresse unter den Fingern, wenn der Server ein Konto hat.
   const typedToken = token.trim() !== "";
   useEffect(() => {
-    if (connected || ticket || chosen || saving || typedToken || !/^https?:\/\/[^/\s]+\.[^/\s]+/.test(url.trim())) return;
+    if (connected || ticket || chosen || saving || typedToken || !askableAddress(url)) return;
     let live = true;
     const timer = setTimeout(() => void accountConfigured(url).then((has) => { if (live && has) setByAccount(true); }), 400);
     return () => { live = false; clearTimeout(timer); };
   }, [connected, ticket, chosen, saving, typedToken, url]);
-  const signingIn = byAccount && !ticket && !connected;
+  /** Ein getippter Link steht noch als Text da: Bis „Connect“ ihn liest, fragt hier nichts nach Zugangsdaten. */
+  const typed = !connected && linkLike(url);
+  const signingIn = byAccount && !ticket && !typed && !connected;
   const second = useSecondFactor();
   const companyName = useCompanyLabel(url, signingIn && !recover);
   const signedIn = (device: { url: string; token: string }) => {
@@ -171,10 +179,13 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
     // Während der Anmeldung hat ein anderes Fenster verbunden: dabei bleibt es.
     if (syncConfig.get()) return setError("This device is already connected. Nothing changed.");
     // Ein Mitglied sieht nur Freigegebenes: das öffnet getrennt von dem Arbeitsbereich, der auf diesem Gerät liegt.
-    if (isMemberSession(device)) return void openAsMember(device);
+    if (isMemberSession(device)) {
+      setSaving(true);
+      return void openAsMember(device).catch(() => setError("Could not open the shared pages. Check device storage and sign in again.")).finally(() => setSaving(false));
+    }
     setToken(device.token);
     setURL(device.url);
-    void apply(collab ? { ...device, collab: true } : device);
+    void apply({ ...device, ...liveText });
   };
   const company = useCompanySignIn((device) => { if (device) signedIn(device); });
   // Passwort, Wiederherstellungs-Code, zweiter Faktor und eine offene Firmen-Anmeldung gelten dem Server, für den sie
@@ -198,15 +209,32 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
     setError("error" in invitation ? invitation.error : undefined);
     setURL("config" in invitation ? invitation.config.url : "");
     setToken("config" in invitation ? invitation.config.token : "");
+    setByHand(false);
   });
+  const typeAddress = (input: string) => {
+    if (!typingLink(url, input)) return changeAddress(input);
+    forgetCredentials(); setToken(""); setURL(input); setError(undefined);
+  };
   const changeAddress = (input: string) => {
     const pair = parsePairingLink(input);
-    const invalid = !pair && /^(based:\/\/|#pair\?)|#pair\?/i.test(input.trim());
+    const invalid = !pair && linkLike(input);
     const next = pair?.url ?? (invalid ? "" : input);
     if (pair || sameAddress(next) !== sameAddress(url)) forgetCredentials();
     setToken(pair?.token ?? "");
+    setByHand(false);
     setURL(next);
     setError(invalid ? "Invalid link. Create a fresh link on your other device." : undefined);
+  };
+  const stillFree = async () => { if (await syncConfig.load()) throw new Error("Another tab connected this workspace. Reload to review its server."); };
+  /** Anderer Weg zum Anmelden: was für den vorigen eingegeben wurde, steht im neuen nicht mehr da und geht nicht mit. */
+  const chooseWay = (way: "token" | "account" | "recover") => {
+    forgetCredentials();
+    setToken("");
+    setByHand(false);
+    setByAccount(way !== "token");
+    setRecover(way === "recover");
+    setChosen(true);
+    setError(undefined);
   };
   const apply = async (input: ReturnType<typeof syncConfig.get> | "local") => {
     if (saving) return;
@@ -224,18 +252,20 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
           setError("Local server unavailable. Check its status below and try again.");
           return;
         }
-        value = collab ? { ...config, collab: true } : config;
+        value = { ...config, ...liveText };
       }
       if (checking && value) {
         const target = joinTarget(value);
         value = { ...value, ...target };
         if (isInvitation(target.token)) {
+          // Ein Ticket gilt einmal: vor dem Einlösen nachsehen, ob schon ein anderer Tab verbunden hat.
+          await stillFree();
           const device = await pairing.redeem(target);
           value = { ...value, ...device };
           setToken(device.token);
         }
         if (value.token.startsWith("bdo_")) await inspectWorkspace(value);
-        if (await syncConfig.load()) throw new Error("Another tab connected this workspace. Reload to review its server.");
+        await stillFree();
       }
       checking = false;
       if (value) {
@@ -263,6 +293,7 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
   };
   const connect = (confirmed = false) => {
     if (connected || saving) return;
+    if (linkLike(url)) return changeAddress(url);
     if (!signingIn && isInvitation(token) && !confirmed) {
       const form = validateSyncForm({ url, token });
       return form.ok ? setReview(true) : setError(form.error);
@@ -286,12 +317,11 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
     setError(undefined);
     setURL(r.config.url);
     setToken(r.config.token);
-    const config = collab ? { ...r.config, collab: true } : r.config;
-    void apply(config);
+    void apply({ ...r.config, ...liveText });
   };
   // ADR 0017 A3: im Browser sagen, ob der Speicher vor dem Aufräumen des Browsers geschützt ist (nicht in der Mac-App).
   const keepState = useSyncExternalStore(browserKeep.subscribe, browserKeep.get);
-  const keep = !isTauri() && status.persistent ? keepRow(keepState, connected) : undefined;
+  const keep = !isTauri() && status.persistent ? keepRow(keepState, connected, nativeStorage()) : undefined;
   const disconnect = () => void apply(undefined);
   // BSD-235: als Gast kein Server-Formular (Adresse/Token sind der geteilte Link; „Disconnect“ beendete den Gast-Modus)
   if (isGuest()) {
@@ -313,7 +343,7 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
       </Row>
       {!saved && !url.trim() ? <LocalSyncAction busy={saving} onConnect={() => void apply("local")} /> : null}
       {status.storageWarnings?.length ? (
-        <Row label="Storage" hint="These parts start empty again after a reload. Close other Based tabs and reload; if it stays, copy the report under Diagnostics.">
+        <Row label="Storage" hint={nativeStorage() ? "These parts start empty again when Based restarts. Close Based and open it again; if it stays, copy the report under Diagnostics." : "These parts start empty again after a reload. Close other Based tabs and reload; if it stays, copy the report under Diagnostics."}>
           <Value testID="sync-storage-warning">{status.storageWarnings.join(" ")}</Value>
         </Row>
       ) : null}
@@ -325,7 +355,7 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
       <form onSubmit={(e) => { e.preventDefault(); connect(); }} noValidate>
         <VStack gap={4}>
           <BasedField label="Server URL" type="url" autoComplete="off" placeholder="https://based.example.com" value={url} disabled={saving || connected}
-            onChange={changeAddress} {...(error ? { error } : {})}
+            onChange={typeAddress} {...(error ? { error } : {})}
             hint={connected ? (status.sync ?? status.state) === "offline" ? "Sync resumes when the server is online." : "Disconnect to use another server." : ticket ? "Check this address before approving access." : "Paste a pairing link, or enter the server URL and the code from your other device."} />
           {pairing.code ? <PairingCode {...pairing} /> : null}
           {company.waiting ? company.panel() : signingIn && url.trim() ? <>
@@ -335,7 +365,7 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
             {second.field({ disabled: saving })}
           </> : null}
           {company.error ? <p role="alert" className="dialog-error">{company.error}</p> : null}
-          {!signingIn && !ticket && url.trim() && !connected ? <BasedField label="Token" type="password" autoComplete="off" value={token} disabled={saving} onChange={setToken} hint="The short code under Add device on your other device works too." /> : null}
+          {!signingIn && !typed && (!ticket || byHand) && url.trim() && !connected ? <BasedField label="Token" type="password" autoComplete="off" value={token} disabled={saving} onChange={(v) => { setToken(v); setByHand(true); }} hint="The short code under Add device on your other device works too." /> : null}
           <HStack gap={2} wrap="wrap" vAlign="center">
             {connected ? (
               <>
@@ -344,15 +374,15 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
               </>
             ) : (
               company.waiting ? <BasedButton label="Cancel" variant="ghost" type="button" disabled={company.busy} onClick={company.cancel} /> : !pairing.code ? <>
-                <BasedButton label={!signingIn ? "Connect" : recover ? "Reset password" : "Sign in"} variant="primary" type="submit" busy={saving} disabled={!url.trim() || (signingIn ? !login.trim() || !password || (recover && !code.trim()) || second.missing : !token.trim())} />
+                <BasedButton label={!signingIn ? "Connect" : recover ? "Reset password" : "Sign in"} variant="primary" type="submit" busy={saving} disabled={!url.trim() || !typed && (signingIn ? !login.trim() || !password || (recover && !code.trim()) || second.missing : !token.trim())} />
                 {signingIn && companyName ? <BasedButton label={`Sign in with ${companyName}`} type="button" disabled={saving || company.busy} onClick={() => {
                   setError(undefined);
                   let server: string;
                   try { server = joinTarget({ url, token: "account" }).url; } catch (e) { return setError(e instanceof Error ? e.message : "Check the server address."); }
                   company.start(server, () => startCompanySignIn(server));
                 }} /> : null}
-                {signingIn && url.trim() ? <BasedButton label={recover ? "Back to sign in" : "Forgot password?"} variant="ghost" type="button" disabled={saving} onClick={() => { setRecover(!recover); setPassword(""); setError(undefined); }} /> : null}
-                {!ticket && url.trim() ? <BasedButton label={signingIn ? "Use a code or token" : "Sign in with email"} variant="ghost" type="button" disabled={saving} onClick={() => { setByAccount(!signingIn); setChosen(true); setRecover(false); setError(undefined); }} /> : null}
+                {signingIn && url.trim() ? <BasedButton label={recover ? "Back to sign in" : "Forgot password?"} variant="ghost" type="button" disabled={saving} onClick={() => chooseWay(recover ? "account" : "recover")} /> : null}
+                {!ticket && !typed && url.trim() ? <BasedButton label={signingIn ? "Use a code or token" : "Sign in with email"} variant="ghost" type="button" disabled={saving} onClick={() => chooseWay(signingIn ? "token" : "account")} /> : null}
                 {ticket ? <BasedButton label="Discard link" variant="ghost" type="button" disabled={saving} onClick={() => changeAddress("")} /> : null}
               </> : null
             )}
@@ -386,7 +416,7 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
       </> : null}
       {saved && !denied && /^bdo_/.test(saved.token) && account && !account.manage ? <Row label="Add a device"
         hint={account.configured ? "Sign in on this device first. A connected device can use the workspace, but only a signed-in one can let others in." : "Open Settings, Sync & server on the device you set up first."} /> : null}
-      {keep ? <Row label="Browser storage" hint={keep.hint}><Value testID="sync-browser-keep">{keep.value}</Value></Row> : null}
+      {keep ? <Row label={nativeStorage() ? "Storage on this device" : "Browser storage"} hint={keep.hint}><Value testID="sync-browser-keep">{keep.value}</Value></Row> : null}
     </Group>
   );
 }
@@ -399,8 +429,8 @@ function SyncAdvancedSection({ client, state }: SettingsSectionProps) {
   const status = state.status;
   const saved = useSyncExternalStore(syncConfig.subscribe, syncConfig.get);
   const connected = !!saved;
-  const [collab, setCollab] = useState(saved?.collab === true);
-  useEffect(() => { setCollab(saved?.collab === true); }, [saved]);
+  const [collab, setCollab] = useState(liveTextOn(saved));
+  useEffect(() => { setCollab(liveTextOn(saved)); }, [saved]);
   const [saving, setSaving] = useState(false);
   const [fastStart, setFastStart] = useState(lazyStoreSetting.get());
   const [convert, setConvert] = useState(false);
@@ -419,19 +449,19 @@ function SyncAdvancedSection({ client, state }: SettingsSectionProps) {
       location.reload();
     } finally { setConverting(false); }
   };
-  // BSD-220: Echtzeit-Text (Beta). Gilt für Seiten, die danach geöffnet werden.
+  // BSD-220: Echtzeit-Text. Gilt für Seiten, die danach geöffnet werden.
   const changeCollab = (on: boolean) => {
     const cur = syncConfig.get();
     if (!cur || saving) return;
     setCollab(on);
     setSaving(true);
-    void connectSync(client, { url: cur.url, token: cur.token, ...(on ? { collab: true } : {}) })
-      .catch(() => setCollab(syncConfig.get()?.collab === true))
+    void connectSync(client, { url: cur.url, token: cur.token, collab: on })
+      .catch(() => setCollab(liveTextOn(syncConfig.get())))
       .finally(() => setSaving(false));
   };
   return (
     <Group>
-      {featureVisible("realtimeText") ? <Switch label="Real-time text (beta)" description={connected ? "Merge simultaneous edits to a paragraph across devices. Applies to pages you open next." : "Merges simultaneous edits to a paragraph across devices. Connect a server first."}
+      {featureVisible("realtimeText") ? <Switch label="Real-time text" description={connected ? "Show typing from your other devices as it happens. Applies to pages you open next." : "Shows typing from your other devices as it happens. Connect a server first."}
         value={connected && collab} isDisabled={saving || !connected} onChange={changeCollab} labelPosition="start" labelSpacing="spread" width="100%" /> : null}
       <Row label="Database columns" hint={status.propertyRecords
         ? "Devices can edit different columns simultaneously. Older versions of Based can’t open this workspace."
@@ -476,10 +506,12 @@ const count = (n: number, one: string) => `${n} ${n === 1 ? one : one + "s"}`;
 // Zeile (Icon als Knopf mit Auswahl im Popover statt einer Reihe aus 13 Emojis), Inhalt, Papierkorb. Ausgeführt wird
 // seit 25.12.2026 nur noch an einer Stelle: „Import & export“ darunter auf derselben Seite.
 function WorkspaceSection({ client, state, navigate }: SettingsSectionProps) {
-  const [confirm, setConfirm] = useState(false);
+  // Die Frage gilt für genau diese Seiten (wie im Papierkorb selbst); was währenddessen dazukommt, bleibt liegen.
+  const [confirm, setConfirm] = useState<string[]>();
   const nodes = Object.values(state.outline?.nodes ?? {});
   const trash = state.outline?.trash.length ?? 0;
   const icon = state.outline?.workspaceIcon;
+  const setIcon = (next?: string) => void client.command({ op: "setWorkspaceIcon", ...(next ? { icon: next } : {}) }).catch(() => client.showNotice("Couldn’t change the icon. Try again."));
   return (
     <VStack gap={0}>
       <Group>
@@ -488,13 +520,14 @@ function WorkspaceSection({ client, state, navigate }: SettingsSectionProps) {
             <BasedPopover label="Workspace icon" width={264} align="end"
               trigger={<BasedButton label={icon ?? "Add icon"} variant="secondary" ariaLabel={icon ? `Workspace icon ${icon}, change` : "Add a workspace icon"} />}>
               <HStack gap={1} wrap="wrap" role="group" aria-label="Workspace icon" data-testid="workspace-icon">
-                <ToggleButton label="No icon" isPressed={!icon} onPressedChange={() => void client.command({ op: "setWorkspaceIcon" })}>–</ToggleButton>
+                <ToggleButton label="No icon" isPressed={!icon} onPressedChange={() => setIcon()}>–</ToggleButton>
                 {TEAMSPACE_ICONS.map((e) => (
-                  <ToggleButton key={e} label={`Icon ${e}`} isPressed={icon === e} onPressedChange={() => void client.command({ op: "setWorkspaceIcon", icon: e })}>{e}</ToggleButton>
+                  <ToggleButton key={e} label={`Icon ${e}`} isPressed={icon === e} onPressedChange={() => setIcon(e)}>{e}</ToggleButton>
                 ))}
               </HStack>
             </BasedPopover>
-            <WorkspaceName name={state.outline?.workspaceName ?? ""} onRename={(name) => void client.command({ op: "renameWorkspace", name })} />
+            <WorkspaceName name={state.outline?.workspaceName ?? ""} onRename={(name) => client.command({ op: "renameWorkspace", name })}
+              onLost={(name) => client.showNotice(`Couldn’t rename the workspace to “${name}”. Try again.`)} />
           </HStack>
         </Row>
       </Group>
@@ -507,27 +540,59 @@ function WorkspaceSection({ client, state, navigate }: SettingsSectionProps) {
         <Row label="Trash" hint={trash ? `${count(trash, "page")} waiting in the Trash` : "The Trash is empty"}>
           <HStack gap={2}>
             <BasedButton label="Open Trash" variant="ghost" onClick={() => navigate({ name: "trash" })} />
-            {mayDeleteForever() ? <BasedButton label="Empty Trash…" variant="danger" disabled={trash === 0} onClick={() => setConfirm(true)} /> : null}
+            {mayDeleteForever() ? <BasedButton label="Empty Trash…" variant="danger" disabled={trash === 0} onClick={() => setConfirm((state.outline?.trash ?? []).map((t) => t.id))} /> : null}
           </HStack>
         </Row>
       </Group>
-      <BasedConfirm open={confirm} onClose={() => setConfirm(false)} title="Empty the Trash?" description={`${count(trash, "page")} will be deleted for good. This can't be undone.`} actionLabel="Empty Trash" onConfirm={async () => { await client.command({ op: "emptyTrash" }); }} />
+      <BasedConfirm open={!!confirm} onClose={() => setConfirm(undefined)} title="Empty the Trash?" description={`${count(confirm?.length ?? 0, "page")} will be deleted for good. This can't be undone.`} actionLabel="Empty Trash" onConfirm={async () => { if (confirm) await client.command({ op: "emptyTrash", ids: confirm }); }} />
     </VStack>
   );
 }
 
-/** BSD-205: Workspace-Name, gespeichert beim Verlassen des Feldes oder mit Enter. */
-function WorkspaceName({ name, onRename }: { name: string; onRename: (name: string) => void }) {
+/** BSD-205: Workspace-Name, gespeichert beim Verlassen des Feldes oder mit Enter. `onLost`: das scheiterte erst, als das Feld nicht mehr da war. */
+function WorkspaceName({ name, onRename, onLost }: { name: string; onRename: (name: string) => Promise<unknown>; onLost: (name: string) => void }) {
   const [value, setValue] = useState(name);
   const [prev, setPrev] = useState(name);
+  const [sent, setSent] = useState<{ text: string; saved: boolean }>();
+  const [failed, setFailed] = useState(false);
+  const latest = useRef({ name, value });
+  latest.current = { name, value };
+  const here = useRef(true);
+  useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
+  /** Der zuletzt abgeschickte Name, solange er unterwegs ist. */
+  const sending = useRef<{ text: string }>(undefined);
+  // Ein neuer Name von einem anderen Gerät ersetzt nur, was hier niemand gerade ändert. Bis der eigene gespeichert ist,
+  // bleibt er stehen: Scheitert das Speichern, steht er noch zum Wiederholen da.
   if (prev !== name) {
     setPrev(name);
-    setValue(name);
+    if (value === prev || (value === sent?.text && (sent.saved || name === value.trim()))) setValue(name);
   }
-  const commit = () => { if (value.trim() && value.trim() !== name) onRename(value); else setValue(name); };
+  const commit = () => {
+    setFailed(false);
+    if (!value.trim() || value.trim() === name) return setValue(name);
+    // Enter und gleich darauf das Verlassen des Feldes: Der Name ist schon unterwegs.
+    if (sending.current?.text === value) return;
+    const mine = { text: value, saved: false };
+    sending.current = mine;
+    setSent(mine);
+    void onRename(value).then(() => {
+      if (sending.current === mine) sending.current = undefined;
+      setSent((s) => (s === mine ? { ...mine, saved: true } : s));
+      // Unterwegs kam ein anderer Name: Jetzt gilt, was der Arbeitsbereich sagt.
+      if (latest.current.value === value && latest.current.name !== name) setValue(latest.current.name);
+    }, () => {
+      // Inzwischen ging ein neuerer Name hinaus: Nur der zählt.
+      if (sending.current !== mine) return;
+      sending.current = undefined;
+      if (!here.current) return onLost(value.trim());
+      // Gescheitert: der getippte Name bleibt stehen, Enter versucht es noch einmal.
+      setSent((s) => (s === mine ? undefined : s));
+      setFailed(true);
+    });
+  };
   return (
     <span data-testid="workspace-name" onBlur={commit}>
-      <BasedField label="Workspace name" labelHidden value={value} onChange={setValue} placeholder="Workspace" onEnter={commit} />
+      <BasedField label="Workspace name" labelHidden value={value} onChange={(v) => { setValue(v); setFailed(false); }} placeholder="Workspace" onEnter={commit} {...(failed ? { error: "Couldn’t save the name. Press Enter to try again." } : {})} />
     </span>
   );
 }
@@ -604,14 +669,20 @@ function DeviceSection({ state }: SettingsSectionProps) {
   );
 }
 
-// Elija 18.11.: Spenden wie auf basednotes.app (GitHub Sponsors); bezahlte Pläne erst nach der Beta ab 1.000 Nutzern.
+// Elija 24.12.: Die App bleibt für alle kostenlos; Geld nur von Firmen, für Support mit Zusage und eine eigene Lizenz.
+// Elija 26.12.: Zum Start wird noch nichts verkauft, deshalb steht es hier als Ankündigung.
+// In der App vom App Store steht davon nichts: Apple erlaubt keine Hinweise auf Käufe und Spenden außerhalb.
 function BillingSection() {
   return (
     <Group>
       <Row label="Current plan" hint="All features included. No card required.">
-        <Value>Free · beta</Value>
+        <Value>Free</Value>
       </Row>
-      <Row label="After the beta" hint={`Paid plans start after beta at ${PAID_PLANS_AT_USERS.toLocaleString("en-US")} users.`} />
+      {isPhoneApp() ? null : (
+        <Row label="For companies" hint="Paid support and a license other than the AGPL are planned, not on sale yet. The app stays free.">
+          <Value>hello@basednotes.app</Value>
+        </Row>
+      )}
     </Group>
   );
 }
@@ -646,7 +717,8 @@ function UpdatesSection() {
   if (!isTauri()) {
     return (
       <Group>
-        <Row label="Web app" hint="Reload to get the latest version." />
+        {appShellPort() ? <Row label="Based for iPhone" hint="New versions come through TestFlight or the App Store."><Value>{BUILD.version || "Development build"}</Value></Row>
+          : <Row label="Web app" hint="Reload to get the latest version." />}
       </Group>
     );
   }
@@ -686,6 +758,9 @@ function AboutSection() {
     <Group>
       <Row label={productName()} labelID={id} hint={productBlurb()} />
       <Row label="License" hint="Free software under the GNU Affero General Public License, version 3 or later"><Value>AGPL-3.0 · open source</Value></Row>
+      <Row label="Privacy policy">
+        <Link href="https://basednotes.app/privacy/" target="_blank">basednotes.app/privacy</Link>
+      </Row>
       <Row label="Source code">
         <Link href="https://github.com/elija-7580/Based" target="_blank">github.com/elija-7580/Based</Link>
       </Row>
@@ -874,7 +949,7 @@ function AreasSection({ appearance }: SettingsSectionProps) {
           labelPosition="start" labelSpacing="spread" width="100%" />
       ))}
       {custom ? <Row label="Reset" hint="Back to the areas and sizes Based starts with.">
-        <BasedButton label="Reset sidebar" onClick={() => { sidebarNavPrefs.set({ pinned: [], hidden: [] }); updateLayout({ create: true, actions: "regular", railLabels: false }); }} />
+        <BasedButton label="Reset sidebar" onClick={resetSidebar} />
       </Row> : null}
     </Group>
   );
@@ -921,8 +996,8 @@ export function registerBuiltinSettings() {
     keywords: ["Audit log", "Audit", "History of sign-ins", "Export CSV", "Export JSON", "Security", "Retention", "Keep entries"] });
   registerSettingsSection({ id: "sync-server", page: "sync", title: "Based server", order: 10, component: SyncSection,
     keywords: ["Add a device", "Pair a device", "Connect a device", "QR code", "Login", "Sign in with email", "Password", "Pairing link", "Server address", "Token", "Sync status", "Storage", "Backup status", "Last backup"] });
-  registerSettingsSection({ id: "plan", page: "billing", title: "Plan", order: 20, component: BillingSection, keywords: ["Current plan", "Price", "Pricing", "Free", "After the beta", "Paid plans"] });
-  registerSettingsSection({ id: "support", page: "billing", title: "Support Based", order: 30, component: SupportSection,
+  registerSettingsSection({ id: "plan", page: "billing", title: "Plan", order: 20, component: BillingSection, keywords: ["Current plan", "Price", "Pricing", "Free", ...(isPhoneApp() ? [] : ["For companies", "Paid support", "Commercial license"])] });
+  if (!isPhoneApp()) registerSettingsSection({ id: "support", page: "billing", title: "Support Based", order: 30, component: SupportSection,
     keywords: ["Sponsor Based", "Donate", "Donation", "Give once", "GitHub Sponsors", "Support"] });
   registerSettingsSection({ id: "device", page: "account", title: "This device", order: 10, component: DeviceSection, keywords: ["Device ID", "Storage"] });
   registerSettingsSection({ id: "updates", page: "updates", title: "Updates", order: 10, component: UpdatesSection, provides: ["Automatic update checks on or off"], keywords: ["Check for updates", "Check automatically", "Version"] });
@@ -938,6 +1013,6 @@ export function registerBuiltinSettings() {
   registerSettingsSection({ id: "notify-more", page: "notifications", title: "Related", order: 30, ai: true, component: NotifyMoreSection });
   registerSettingsSection({ id: "capture-triage", page: "agent-work", title: "Inbox captures", order: 40, ai: true, component: TriageSettings, keywords: ["OCR", "Inbox", "Watch", "Photo", "Screenshots", "Intake"] });
   registerSettingsSection({ id: "background-work", page: "agent-work", title: "Background work", order: 30, ai: true, component: (p: SettingsSectionProps) => <Group><BackgroundWork {...p} /></Group>, keywords: ["Orchestration", "GitHub", "Server", "Webhooks", "Issues", "Sync", "Projects"] });
-  registerSettingsSection({ id: "ai-providers", page: "agents", title: "Models and keys", order: 10, ai: true, component: () => <AiSettingsSection />, provides: ["API keys for AI providers", "Permissions"], keywords: ["API keys", "Models", "Providers", "Permissions"] });
-  registerSettingsSection({ id: "about", page: "about", title: "Licenses and source", order: 40, component: AboutSection, keywords: ["License", "Third-party licenses", "Source code", "Fonts", "Icons", "Open source"] });
+  registerSettingsSection({ id: "ai-providers", page: "agents", title: nativeScreens() ? "Chat" : "Models and keys", order: 10, ai: true, component: () => <AiSettingsSection />, provides: ["API keys for AI providers", "Permissions"], keywords: ["API keys", "Models", "Providers", "Permissions"] });
+  registerSettingsSection({ id: "about", page: "about", title: "Licenses, privacy and source", order: 40, component: AboutSection, keywords: ["Privacy policy", "Data protection", "License", "Third-party licenses", "Source code", "Fonts", "Icons", "Open source"] });
 }

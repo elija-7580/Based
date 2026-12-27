@@ -163,6 +163,39 @@ export function agentTools(ctx: ToolCtx): ToolDef[] {
       },
     },
     {
+      group: "agents", write: true, destructive: true,
+      spec: {
+        name: "trash_project",
+        description: "Delete a project: ask the user, then move it to the Trash with its page and open requests. Its tasks stay in Tasks, finished runs stay, unfinished runs stop and its routines pause. Restorable with restore_project.",
+        inputSchema: obj({ project: str("Project id or name") }, ["project"]),
+      },
+      run: (a) => {
+        const agents = new AgentStore(store);
+        const ref = needStr(a, "project");
+        const p = agents.projects().find((x) => x.id === ref) ?? agents.projects().find((x) => x.name.toLowerCase() === ref.toLowerCase());
+        if (!p) throw new ToolError(`No project “${ref}” (list_projects shows them).`);
+        agents.trashProject(p.id);
+        return `Moved the project “${p.name}” to the Trash (id: ${p.id}). restore_project brings it back.`;
+      },
+    },
+    {
+      group: "agents", write: true,
+      spec: {
+        name: "restore_project",
+        description: "Bring a deleted project back from the Trash with its page and open requests. Its routines stay paused.",
+        inputSchema: obj({ project: str("Project id or name") }, ["project"]),
+      },
+      run: (a) => {
+        const agents = new AgentStore(store);
+        const ref = needStr(a, "project");
+        const all = agents.trashedProjects();
+        const p = all.find((x) => x.id === ref) ?? all.find((x) => x.name.toLowerCase() === ref.toLowerCase());
+        if (!p) throw new ToolError(all.length ? `No project “${ref}” in the Trash. There: ${all.map((x) => `${x.name} (id: ${x.id})`).join(", ")}` : "No projects in the Trash.");
+        agents.restoreProject(p.id);
+        return `Restored the project “${p.name}” (id: ${p.id}). Its routines stay paused.`;
+      },
+    },
+    {
       group: "agents", write: false,
       spec: { name: "list_schedules", description: "Scheduled agent runs: when, what, next run, on or off.", inputSchema: obj({}) },
       run: () => {

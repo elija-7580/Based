@@ -119,7 +119,7 @@ for (const theme of ["light", "dark"] as const) {
     await ready(page);
     await page.mouse.move(700, 450);
     await page.waitForTimeout(200);
-    await page.screenshot({ path: `../../docs/design/screens/web-sidebar-nav-${theme}.png`, clip: { x: 0, y: 0, width: 320, height: 900 } });
+    await page.screenshot({ path: `test-results/screens/web-sidebar-nav-${theme}.png`, clip: { x: 0, y: 0, width: 320, height: 900 } });
   });
 }
 
@@ -154,11 +154,11 @@ for (const theme of ["light", "dark"] as const) {
       if (browserName !== "chromium") continue;
       await page.mouse.move(700, 450);
       await page.waitForTimeout(200);
-      await page.screenshot({ path: `../../docs/design/screens/web-shell-calendar-${width}x${height}-${theme}.png` });
+      await page.screenshot({ path: `test-results/screens/web-shell-calendar-${width}x${height}-${theme}.png` });
       await rail.getByRole("button", { name: "Home" }).click();
       await page.mouse.move(700, 450);
       await page.waitForTimeout(200);
-      await page.screenshot({ path: `../../docs/design/screens/web-shell-home-${width}x${height}-${theme}.png` });
+      await page.screenshot({ path: `test-results/screens/web-shell-home-${width}x${height}-${theme}.png` });
     }
   });
 }

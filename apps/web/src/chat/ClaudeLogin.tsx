@@ -4,13 +4,14 @@
 // Claude-Abo anmelden, ohne Terminal: Claude Code auf dem verbundenen Rechner führt die Anmeldung aus und
 // speichert sie selbst. Based öffnet nur dessen Anmeldeseite und reicht den Code weiter.
 import type { CodingClient } from "@based/brain";
+import { CHANNEL, type Channel } from "../shell/beta.js";
 import { CodeSignIn, type CodeFlow } from "./CodeSignIn.js";
 
-type Target = CodingClient["opts"];
+type Target = CodingClient["opts"] & { account?: string };
 type Reply = { url?: string; ticket?: string; state?: string };
 
 async function request(target: Target, body: Record<string, unknown>, signal?: AbortSignal): Promise<Reply> {
-  const response = await (target.fetch ?? fetch)(target.url.replace(/\/+$/, "") + "/coding/claude/login", {
+  const response = await (target.fetch ?? fetch)(target.url.replace(/\/+$/, "") + (target.account ? "/coding/accounts/" + encodeURIComponent(target.account) + "/login" : "/coding/claude/login"), {
     method: "POST", credentials: "omit", redirect: "error", cache: "no-store",
     headers: { Authorization: "Bearer " + target.token, "Content-Type": "application/json" },
     body: JSON.stringify(body), signal: signal ?? null,
@@ -19,10 +20,16 @@ async function request(target: Target, body: Record<string, unknown>, signal?: A
   return await response.json() as Reply;
 }
 
+const GIVE_UP_MS = 60_000;
+
 const wait = (ms: number, signal: AbortSignal) => new Promise<void>((resolve, reject) => {
   const timer = setTimeout(resolve, ms);
   signal.addEventListener("abort", () => { clearTimeout(timer); reject(new Error("")); }, { once: true });
 });
+
+/** „Based Notes“ für alle bietet keine Claude-Anmeldung an, auch nicht an einem selbst gebauten Server; ein Server mit
+ *  fertigem Image lehnt sie auch für andere Kanäle ab. Dann meldet der Nutzer sein Claude Code selbst im Terminal an. */
+export const ownClaudeSignIn = (server: string | undefined, channel: Channel = CHANNEL) => channel === "stable" || server === "terminal";
 
 export function claudeFlow(target: Target, pollMs = 2000): CodeFlow {
   let ticket: string | undefined;
@@ -45,9 +52,16 @@ export function claudeFlow(target: Target, pollMs = 2000): CodeFlow {
       }
     },
     async settled(signal) {
+      let answered = Date.now();
       for (;;) {
         await wait(pollMs, signal);
-        const { state } = await request(target, { action: "poll", ticket }, signal);
+        let state: string | undefined;
+        try { ({ state } = await request(target, { action: "poll", ticket }, signal)); } catch (e) {
+          // Kurz ohne Netz oder ein Fehler am Server beendet die Anmeldung nicht; erst nach einer Minute ohne Antwort.
+          if (signal.aborted || (typeof e === "number" && e < 500) || Date.now() - answered > GIVE_UP_MS) throw e;
+          continue;
+        }
+        answered = Date.now();
         if (state === "complete") { ticket = undefined; return; }
         if (state !== "waiting") {
           ticket = undefined;
@@ -67,5 +81,5 @@ export function ClaudeLogin({ target, local, onReady }: { target: Target; local:
     flow={() => claudeFlow(target)}
     startLabel={local ? "Sign in with Claude" : "Sign in on server"}
     intro={local ? "Sign in to your Claude subscription on this Mac." :
-      "This connects your Claude subscription to the shared Based server. Server agents can use it too."} />;
+      "Your Claude program on the server handles sign-in for your own use."} />;
 }

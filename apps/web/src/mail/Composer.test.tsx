@@ -6,9 +6,9 @@ import type { MailAccount, MailApi, MailSendInput } from "@based/brain/mail";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
-import { Composer } from "./Composer.js";
+import { Composer, draftInput, toggleRich } from "./Composer.js";
 import type { KeptDraft } from "./draftKeeper.js";
-import { MailStore, NEW_DRAFT } from "./store.js";
+import { MailStore, NEW_DRAFT, type MailDraft } from "./store.js";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -57,4 +57,60 @@ it("offers From when the account of a draft is gone, also with a single account 
     expect(t.host.querySelector("[data-testid=mail-send-error]")?.textContent).toMatch(/Choose another one under From/);
     expect([...t.sent, ...t.queued]).toEqual([]);
   } finally { t.close(); }
+});
+
+it("stays editable while a different message goes out", async () => {
+  const t = await mount([account("a", true)]);
+  try {
+    const locked = () => { const field = t.host.querySelector("textarea")!; return field.disabled || field.readOnly || field.getAttribute("aria-disabled") === "true"; };
+    (t.store as unknown as { set(p: object): void }).set({ sending: true, sendingKey: "t1" });
+    await vi.waitFor(() => expect(locked()).toBe(false));
+    expect(t.host.querySelector(".mail-composer-send")?.textContent).toContain("Send");
+    expect(t.host.querySelector(".mail-composer-send")?.textContent).not.toContain("Sending");
+    flushSync(() => (t.store as unknown as { set(p: object): void }).set({ sendingKey: NEW_DRAFT }));
+    expect(locked()).toBe(true);
+    expect(t.host.querySelector(".mail-composer-send")?.textContent).toContain("Sending");
+  } finally { t.close(); }
+});
+
+const QUOTE = "On Mon, Ann wrote:\n> Old";
+const draft = (d: Partial<MailDraft>): MailDraft => ({ mode: "reply", accountId: "a", to: "ann@x.example", cc: "", bcc: "", showCc: false, subject: "S", text: "", initial: "", ...d });
+
+it("C07-3: eine eingefügte weitergeleitete Nachricht wird mit Formatierung nicht zum Zitat und geht einmal hinaus", () => {
+  const start = draft({ text: "Hi\n\n" + QUOTE });
+  const rich = { ...start, ...toggleRich(start) };
+  expect(rich.quoted).toBe(QUOTE);
+  const pasted = "Hi\n---------- Forwarded message ----------\nFrom: Bob\nHello";
+  const sent = draftInput({ ...rich, html: "<div>Hi</div><div>---------- Forwarded message ----------</div><div>From: Bob</div><div>Hello</div>", text: pasted + "\n\n" + QUOTE });
+  expect(sent.text.match(/Forwarded message/g)).toHaveLength(1);
+  expect(sent.html!.match(/Forwarded message/g)).toHaveLength(1);
+  expect(sent.html!.match(/Ann wrote/g)).toHaveLength(1);
+  expect(sent.text.trimEnd().endsWith(QUOTE)).toBe(true);
+  // Eine neue Nachricht hat kein Zitat, auch wenn das Eingefügte wie eines aussieht.
+  const fresh = draftInput({ ...draft({ mode: "new" }), quoted: "", html: "<div>x</div>", text: QUOTE });
+  expect(fresh.html).not.toContain("blockquote");
+});
+
+it("C07-10: „Format“ aus und wieder ein bringt Fett und Bilder zurück, nach einer Änderung am Text nicht", () => {
+  const html = "<div>Hi <b>Ann</b></div>", rich = draft({ html, quoted: QUOTE, text: "Hi Ann\n\n" + QUOTE });
+  const plain = { ...rich, ...toggleRich(rich) };
+  expect(plain.html).toBeUndefined();
+  expect(toggleRich(plain)).toMatchObject({ html, quoted: QUOTE });
+  const edited = { ...plain, text: "Hi Bob\n\n" + QUOTE };
+  expect(toggleRich(edited)).toMatchObject({ html: "<div>Hi Bob</div>", quoted: QUOTE });
+});
+
+it("C07-6: „Edit copy“ eines gescheiterten Auftrags erledigt den alten", async () => {
+  const gone: string[] = [];
+  const api = { accounts: async () => [account("a", true)], folders: async () => [], threads: async () => ({ threads: [], more: false }),
+    delivery: { list: async () => [], copy: async () => ({ accountId: "a", to: [{ address: "ann@x.example" }], subject: "S", text: "T" }), dismiss: async (id: string) => { gone.push(id); } } } as unknown as MailApi;
+  for (const [failed, expected] of [[true, ["old"]], [false, []]] as const) {
+    gone.length = 0;
+    const store = new MailStore({ api, drafts: { load: async () => ({}), put: async () => undefined } });
+    await store.init();
+    await store.copyDelivery("old", failed);
+    expect(store.getState().drafts[NEW_DRAFT]).toMatchObject({ subject: "S" });
+    expect(gone).toEqual(expected);
+    store.dispose();
+  }
 });

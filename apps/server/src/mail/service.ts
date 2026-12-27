@@ -16,7 +16,7 @@ import { prepareImport } from "./archive.js";
 import {
   htmlToText, MAIL_ROLES, MAIL_SIGNATURE_LIMIT, SIGNATURE_CONTEXTS, MailError, signatureTextFromHtml, snippetOf,
   type MailAccount, type MailAccountInput, type MailAccountPatch, type MailApi, type MailChanges, type MailEvent, type MailFlagColor, type MailListOptions, type MailFolder, type MailFolderRole,
-  type MailMarkChange, type MailMessage, type MailMessageSummary, type MailReminderEvent, type MailSavedInput, type MailSavedSearch, savedIDOf, type MailSender, type MailSenderPatch, type MailSendInput, type MailInvite, type MailInviteAnswer, type MailUnsubscribe, type MailSignature, type ReviewSend, type MailThread, type MailThreadQuery, type MailThreadSummary,
+  type MailMarkChange, type MailMessage, type MailMoved, type MailMessageSummary, type MailReminderEvent, type MailSavedInput, type MailSavedSearch, savedIDOf, type MailSender, type MailSenderPatch, type MailSendInput, type MailInvite, type MailInviteAnswer, type MailUnsubscribe, type MailSignature, type ReviewSend, type MailThread, type MailThreadQuery, type MailThreadSummary,
 } from "@based/brain/mail";
 import type { MailContact } from "@based/brain/crm";
 import type { SqlDatabase } from "@based/sync";
@@ -2012,13 +2012,13 @@ export class MailService implements MailApi {
   }
 
   /** Die Nachrichten einer Unterhaltung, wie man sie liest: ohne Papierkorb, Spam und Entwürfe, jede Mail einmal. */
-  private conversation(id: string, bodies = true): MessageRow[] {
+  private conversation(id: string, bodies = true, drafts = false): MessageRow[] {
     const linked = this.linkedThread(id);
     const all = (bodies ? this.store.threadMessages(linked.thread) : this.store.threadHeads(linked.thread)).filter((m) => linked.account === undefined || m.accountId === linked.account);
     if (all.length === 0) return [];
     const roles = new Map(this.store.folders(all[0]!.accountId).map((f) => [f.path, f.role]));
     // Papierkorb, Spam und Entwürfe gehören nicht in die Unterhaltung – außer sie besteht nur daraus.
-    const hidden = (m: MessageRow) => { const r = roles.get(m.folder); return r === "trash" || r === "junk" || r === "drafts"; };
+    const hidden = (m: MessageRow) => { const r = roles.get(m.folder); return r === "trash" || r === "junk" || (r === "drafts" && !drafts); };
     const visible = all.some((m) => !hidden(m)) ? all.filter((m) => !hidden(m)) : all;
     // Dieselbe Mail in zwei Ordnern (Gmail: Posteingang und Alle Nachrichten) nur einmal; der Posteingang gewinnt.
     const rank = (m: MessageRow) => ["inbox", "sent", "other", "archive", "drafts", "junk", "trash"].indexOf(roles.get(m.folder) ?? "other");
@@ -2045,8 +2045,9 @@ export class MailService implements MailApi {
     return { ids: [...out], threads };
   }
 
-  async thread(id: string): Promise<MailThread> {
-    const rows = this.conversation(id);
+  /** `drafts`: gesicherte Entwürfe mitgeben, sonst wäre eine gesicherte Antwort im Ordner Drafts nicht zu sehen (Prüfung 26.12.2026, C07-1). */
+  async thread(id: string, opts: { drafts?: boolean } = {}): Promise<MailThread> {
+    const rows = this.conversation(id, true, opts.drafts);
     if (rows.length === 0) throw new MailError("This conversation does not exist (it may have been moved or deleted).", 404);
     const messages: MailMessage[] = [];
     // Alle fehlenden Inhalte zugleich anfordern, dann der Reihe nach einsammeln.
@@ -2300,9 +2301,11 @@ export class MailService implements MailApi {
     return this.store.getFolder(accountId, row.path) ?? row;
   }
 
-  async move(ids: readonly string[], to: string): Promise<void> {
+  async move(ids: readonly string[], to: string): Promise<MailMoved> {
     const target = to.trim();
     if (!target) throw new MailError("Choose where to move the messages.", 400);
+    // Wer eine ältere Kennung nennt, bekommt die neue zu genau dieser.
+    const asked = ids.map((id) => [id, this.resolve(id)] as const), named = new Map<string, string>();
     const groups = this.groups(ids);
     if (groups.length === 0) throw new MailError("These messages do not exist (they may have been moved or deleted).", 404);
     // Wie bei den Flags: erst verschwinden alle hier, dann verschieben die Server – je Konto der Reihe nach. Das Ziel steht
@@ -2383,6 +2386,7 @@ export class MailService implements MailApi {
               const id = messageIdFor(g.accountId, dest.path, now.uidValidity, uid);
               this.store.upsertMessage({ ...m, id, folder: dest.path, uid });
               this.aliases.set(m.id, id);
+              named.set(m.id, id);
             }
             this.store.adjustUnread(g.accountId, dest.path, unread);
             this.store.db.run("UPDATE mail_folders SET total = total + ? WHERE account_id = ? AND path = ?", [full.length, g.accountId, dest.path]);
@@ -2398,6 +2402,8 @@ export class MailService implements MailApi {
     }));
     const failure = failures.find((e) => e !== undefined);
     if (failure) throw this.actionError(failure, groups[0]!.accountId, "The messages could not be moved on the mail server.");
+    const moved = asked.flatMap(([id, was]) => { const now = named.get(was); return now === undefined ? [] : [[id, now] as const]; });
+    return moved.length ? { moved: Object.fromEntries(moved) } : {};
   }
 
   private async outgoing(input: MailSendInput, account: AccountRow, needRecipients: boolean) {

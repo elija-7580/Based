@@ -8,7 +8,7 @@ import { pickView, viewNames } from "./pick-view.js";
 // Bereich „Tasks“ (Elija 11.12.2026, Stand wie Macro): der Aufgaben-Tracker des Workspaces mit Liste, Board, Gantt,
 // Projekten und Kalender; ein Agent als Zuständiger übernimmt die Aufgabe (Scripted-Engine, ohne Netz), das Ergebnis
 // steht danach in der Aufgabe und sie ist „In review“. Daneben „Requests“, die Auftragsliste an den Hauptagenten.
-// Fotos (BASED_SCREENSHOTS=1): docs/design/screens/web-tasks-<zustand>-<theme>-<breite>.png.
+// Fotos (BASED_SCREENSHOTS=1): test-results/screens/web-tasks-<zustand>-<theme>-<breite>.png.
 
 const SIZES = [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }];
 
@@ -18,7 +18,7 @@ async function shots(page: Page, name: string, theme: string, browserName: strin
     await page.setViewportSize(size);
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     await page.mouse.move(0, 0);
-    await page.screenshot({ path: `../../docs/design/screens/web-tasks-${name}-${theme}-${size.width}.png` });
+    await page.screenshot({ path: `test-results/screens/web-tasks-${name}-${theme}-${size.width}.png` });
   }
   await page.setViewportSize(SIZES[0]!);
 }
@@ -282,7 +282,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(tracker.locator(".dbui-tl-bar.link-target")).toHaveCount(1);
     await expect(page.getByTestId("timeline-links").locator(".pending")).toHaveCount(1);
     // Foto mitten im Ziehen (nur 1280, der Zeiger bleibt auf Ship)
-    if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") await page.screenshot({ path: `../../docs/design/screens/web-tasks-dependency-drag-${theme}-1280.png` });
+    if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") await page.screenshot({ path: `test-results/screens/web-tasks-dependency-drag-${theme}-1280.png` });
     await page.mouse.up();
     await expect(link).toHaveCount(2);
     await expect(page.getByTestId("row-peek")).toHaveCount(0);
@@ -425,7 +425,7 @@ test("Tasks: Abzeichen zeigt, welcher Agent an einer Aufgabe arbeitet", async ({
   await expect(badge).toHaveAttribute("data-presence", "working", { timeout: 10_000 });
   await expect(badge).toContainText("Main agent");
   await expect(badge).toContainText(/Working · <1 min/);
-  if (process.env.BASED_SCREENSHOTS === "1") await page.screenshot({ path: "../../docs/design/screens/web-tasks-agent-badge-light-1280.png" });
+  if (process.env.BASED_SCREENSHOTS === "1") await page.screenshot({ path: "test-results/screens/web-tasks-agent-badge-light-1280.png" });
   await badge.click();
   await expect(page).toHaveURL(/#page-/);
   await page.goBack();
@@ -452,7 +452,7 @@ test("Tasks: Kommentar mit @Agent startet einen Lauf, die Antwort steht im Verla
   await expect(activity.getByTestId("task-run")).toHaveAttribute("data-status", "done");
   await expect(activity.getByTestId("task-comment").nth(1)).toHaveAttribute("data-author", "agent");
   await expect(activity.getByTestId("task-comment").nth(1).locator("strong", { hasText: "cabin" })).toBeVisible(); // Markdown formatiert (25.12.2026)
-  if (process.env.BASED_SCREENSHOTS === "1") await page.screenshot({ path: "../../docs/design/screens/web-tasks-activity-light-1280.png" });
+  if (process.env.BASED_SCREENSHOTS === "1") await page.screenshot({ path: "test-results/screens/web-tasks-activity-light-1280.png" });
   // Nur der eigene Kommentar lässt sich ändern; die Antwort gehört zum Lauf.
   await expect(activity.getByRole("button", { name: "Comment actions" })).toHaveCount(1);
   await activity.getByRole("button", { name: "Comment actions" }).click();
@@ -485,7 +485,7 @@ test("Tasks: Unteraufgaben in der Aufgabe anlegen und öffnen", async ({ page })
   await field.press("Enter");
   await expect(subs.getByTestId("task-subtask")).toHaveCount(2);
   await expect(subs).toContainText("0/2");
-  if (process.env.BASED_SCREENSHOTS === "1") await page.screenshot({ path: "../../docs/design/screens/web-tasks-subtasks-light-1280.png" });
+  if (process.env.BASED_SCREENSHOTS === "1") await page.screenshot({ path: "test-results/screens/web-tasks-subtasks-light-1280.png" });
   await subs.getByRole("button", { name: "Open sub-task: Write the post" }).click();
   await expect(page.locator("main")).toContainText("Write the post");
 });
@@ -505,7 +505,7 @@ test("Tasks: Workflow – Agent je Status übernimmt und schiebt weiter", async 
   await dialog.getByRole("textbox", { name: /^Instructions/ }).fill("Check the numbers.");
   await dialog.getByTestId("workflow-next-In review").getByRole("button").click();
   await page.getByRole("menuitem", { name: "Completed" }).click();
-  if (process.env.BASED_SCREENSHOTS === "1") await page.screenshot({ path: "../../docs/design/screens/web-tasks-workflow-light-1280.png" });
+  if (process.env.BASED_SCREENSHOTS === "1") await page.screenshot({ path: "test-results/screens/web-tasks-workflow-light-1280.png" });
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(dialog).toHaveCount(0);
   await stage(page, "Check the invoice").click();
@@ -525,7 +525,7 @@ test("Tasks: mehrere Aufgaben mit X markieren, Status gemeinsam setzen, löschen
   await page.keyboard.press("x");
   const bar = tracker.getByTestId("selection-bar");
   await expect(bar).toContainText("2 selected");
-  if (process.env.BASED_SCREENSHOTS === "1") await page.screenshot({ path: "../../docs/design/screens/web-tasks-bulk-light-1280.png" });
+  if (process.env.BASED_SCREENSHOTS === "1") await page.screenshot({ path: "test-results/screens/web-tasks-bulk-light-1280.png" });
   await bar.getByRole("button", { name: "Status" }).click();
   await page.getByRole("menuitem", { name: "In progress" }).click();
   await expect(tracker.locator("[data-group-head]").filter({ hasText: "In progress" }).locator(".dbui-count")).toHaveText("2");

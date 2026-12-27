@@ -16,6 +16,7 @@ import { keyOf, type Tx, type WorkspaceStore } from "./store.js";
 import { derivedID } from "../interop/importids.js";
 import { isTrashed } from "../query/engine.js";
 import { createPage, type InsertPosition } from "./pages.js";
+import { pageHoldsOnly, retitle } from "./meeting-title.js";
 
 const newID = () => globalThis.crypto.randomUUID().toUpperCase();
 
@@ -226,6 +227,23 @@ export function transcriptChunks(store: WorkspaceStore, meeting: string): Block[
   return visibleChildren(store, meeting).filter((b) => b.type === "transcript");
 }
 
+/**
+ * Haben App und Server dieselbe Aufnahme gleichzeitig umgewandelt, steht ihr Text zweimal da. Entfernt die zweite
+ * Fassung, aber nur, wenn sie Wort für Wort und an denselben Stellen dasselbe sagt; Bearbeitetes bleibt stehen.
+ */
+export function dropRepeatedTranscript(store: WorkspaceStore, meeting: string): boolean {
+  const same = (a: readonly TranscriptSegment[], b: readonly TranscriptSegment[]) =>
+    a.length === b.length && a.every((s, i) => s.t.trim() === b[i]!.t.trim() && s.sp === b[i]!.sp && !s.p && !b[i]!.p && Math.abs(s.s - b[i]!.s) < 0.5);
+  const kept: TranscriptSegment[][] = [], extra: string[] = [];
+  for (const c of transcriptChunks(store, meeting)) {
+    const segments = c.props?.segments ?? [];
+    if (segments.length && kept.some((k) => same(k, segments))) extra.push(c.id); else kept.push(segments);
+  }
+  if (!extra.length || store.isReadOnly) return false;
+  store.transact("Transcript", (tx) => { for (const id of extra) tx.remove(keyOf("block", id)); }, { undoable: false });
+  return true;
+}
+
 /** Das ganze Transkript, nach Zeit. */
 export function meetingTranscript(store: WorkspaceStore, meeting: string, includePartial = true): TranscriptSegment[] {
   return transcriptChunks(store, meeting).flatMap((c) => c.props?.segments ?? [])
@@ -300,32 +318,6 @@ export function nameImportedMeeting(store: WorkspaceStore, id: string, file: str
   const title = titleFromFileName(file);
   if (b?.type !== "meeting" || !title || !isGeneratedMeetingTitle(plainText(b.text))) return;
   setMeetingTitle(store, id, title);
-}
-
-/** Ältere Sprachnotizen sind nur am Titel „Voice note …“ zu erkennen: vor dem neuen Namen als solche merken. */
-function retitle(tx: Tx, id: string, title: string) {
-  tx.update(id, (b) => {
-    if (!b.props?.meeting?.voiceNote && /^voice note\b/i.test(plainText(b.text))) b.props = { ...(b.props ?? {}), meeting: { ...(b.props?.meeting ?? { status: "ready" as const }), voiceNote: true } };
-    if (title === "") delete b.text;
-    else b.text = title;
-  });
-}
-
-/** Steht auf der Seite nichts außer dieser Aufnahme (leere Absätze zählen nicht)? */
-export function pageHoldsOnly(store: WorkspaceStore, pageID: string, meetingID: string): boolean {
-  return store.children("b:" + pageID).every((id) => {
-    if (id === meetingID) return true;
-    const b = store.blocks.get(id);
-    return !b || (b.type === "text" && plainText(b.text).trim() === "" && store.children("b:" + id).length === 0);
-  });
-}
-
-/** Eine Seite, die nur ihre Aufnahme trägt und so heißt wie sie, wird mit ihr zusammen umbenannt (in `renamePage`). */
-export function renameOnlyMeeting(store: WorkspaceStore, tx: Tx, pageID: string, title: string) {
-  const id = store.children("b:" + pageID).find((x) => store.blocks.get(x)?.type === "meeting");
-  const meeting = id === undefined ? undefined : store.blocks.get(id);
-  if (!meeting || plainText(meeting.text) !== plainText(store.blocks.get(pageID)?.text) || !pageHoldsOnly(store, pageID, meeting.id)) return;
-  retitle(tx, meeting.id, title);
 }
 
 // MARK: Transkript
@@ -407,7 +399,15 @@ export function replaceTranscript(store: WorkspaceStore, meeting: string, segmen
     const kids = store.children("b:" + meeting).filter((id) => !old.some((c) => c.id === id));
     const after = kids.length ? store.blocks.get(kids[kids.length - 1]!)?.sk : undefined;
     const keys = keysBetween(parts.length, after, undefined);
-    parts.forEach((part, i) => tx.put({ kind: "block", data: freshBlock(store, "transcript", "b:" + meeting, keys[i]!, now, { segments: part }) }));
+    // App und Server schreiben dieselbe Sprachnotiz oft gleichzeitig ab. Mit fester Kennung ist das erste Transkript auf
+    // allen Geräten derselbe Block (der jüngere Stand gilt), sonst stünde der Text nach dem Sync doppelt da.
+    const first = old.length === 0 && meetingInfo(store, meeting)?.voiceNote === true;
+    parts.forEach((part, i) => {
+      const block = freshBlock(store, "transcript", "b:" + meeting, keys[i]!, now, { segments: part });
+      const shared = first ? derivedID("voice-transcript-v1", meeting, String(i)) : undefined;
+      if (shared && !store.blocks.has(shared) && !store.persistence?.tombstone(keyOf("block", shared))) block.id = shared;
+      tx.put({ kind: "block", data: block });
+    });
     tx.update(meeting, (b) => {
       const m = structuredClone(b.props?.meeting ?? { status: "ready" as const });
       if (engine !== undefined) m.engine = engine;

@@ -2,6 +2,7 @@
 // React (`subscribe`/`getState`, passend zu useSyncExternalStore) und Seiten-Repliken: ein kleiner WorkspaceStore
 // pro offener Seite, auf dem Editor und Lese-Ansicht arbeiten. Lokale Änderungen der Replik gehen an den Worker
 // (der sie speichert und synct), Änderungen aus dem Worker kommen als `pageChanges` zurück.
+import { AwayClock } from "./awayClock.js";
 import {
   type GraphFilter,
   type LibraryItem,
@@ -19,6 +20,7 @@ import type { CallsQuery } from "./calls.js";
 import type { CustomersQuery } from "./customers.js";
 import type { MeetingListItem, UnlinkedMentionInfo } from "./protocol.js";
 import type { AgentSnapshot, ChatInfo, ChatMeta, StoredChatEvent, ToolResult } from "@based/brain";
+import type { LiveText } from "@based/sync";
 import type { AgentAction } from "./agents.js";
 import type { DriveAction } from "./drive.js";
 import type { DriveSnapshot, HybridContentResult, HybridPageContent, HybridPendingPage, HybridStructureResult, HybridStructureWire, JSONValue, SearchFilters, SearchSort } from "@based/core";
@@ -51,12 +53,26 @@ export class RequestCancelled extends Error {
 }
 
 /** BSD-336: Anfragen, die etwas speichern (Lesen, Suchen, Öffnen zählen nicht). */
-const WRITE_TYPES = new Set(["command", "applyLocal", "commitImport", "importAsset", "assetPut", "ydocSave", "discardImport", "linkObjects", "unlinkObjects", "undoUnlink"]);
+const WRITE_TYPES = new Set(["command", "applyLocal", "commitImport", "importAsset", "assetPut", "ydocSave", "discardImport", "linkObjects", "unlinkObjects", "undoUnlink",
+  "completeDue", "completeTodo", "todoToTask", "hybridStructure", "hybridContent"]);
 const READ_COMMANDS = new Set(["pageAncestors"]);
 const READ_CALLS = new Set<CallsQuery["op"]>(["list", "get", "search", "contacts", "followUpSource"]);
 const receiptWrites = new Set<AgentAction["op"]>(["calendarImport", "calendarChange", "saveCapture"]);
+/** Was Agenten, Chat, Drive und Brain nur lesen. Alles andere zählt als Änderung: Eine neue Aktion fragt lieber einmal zu viel nach (C18-7). */
+const AGENT_READS = new Set<AgentAction["op"]>(["snapshot", "finishedSince", "runBrainSpecs", "calendarRange", "calendarTasks", "calendarIndex", "taskEvents", "calendarEvent",
+  "tasks", "task", "planningContext", "runs", "run", "taskAssignees", "searchTasks", "searchRuns", "pendingReviews", "requests", "main", "agents", "company", "runActivity", "scheduleActivity",
+  "runOfRow", "rowOfRun", "runWritten", "projects", "projectTasks", "projectsWork", "projectViews", "projectLinks", "projectRoadmap", "contextPack", "plans", "schedules", "taskActivity", "workflow",
+  "taskSubtasks", "callTasks", "databaseProperties", "connections",
+  // Läuft von selbst alle paar Minuten und kommt beim nächsten Start wieder.
+  "inboxSync", "routinesFlush", "reconcileDelegations", "suggestionsRefresh"]);
+const CHAT_WRITES = new Set(["create", "save", "rename", "pin", "fork", "delete", "undoTool", "importLegacy"]);
+const BRAIN_WRITES = new Set(["saveSkill", "setSkillEnabled", "importSkills", "saveMemory", "learnSave", "saveStyle", "forgetLearned"]);
 function isWrite(req: Request): boolean {
-  if (req.type === "agents") return receiptWrites.has(req.action.op);
+  if (req.type === "agents") return req.action.op === "pageDiscussion" ? !!req.action.message : !AGENT_READS.has(req.action.op);
+  if (req.type === "chat") return CHAT_WRITES.has(req.action.op);
+  if (req.type === "brain") return BRAIN_WRITES.has(req.action.op);
+  if (req.type === "drive") return req.action.op !== "snapshot";
+  if (req.type === "history") return req.action.op === "restore";
   // eventNotes can create a page, even though opening an existing occurrence is a read.
   if (req.type === "calls") return !READ_CALLS.has(req.q.op);
   if (!WRITE_TYPES.has(req.type)) return false;
@@ -93,7 +109,8 @@ const JOURNAL_MAX_CHARS = 2_000_000;
 
 export class StoreClient {
   private nextID = 1;
-  private pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void; t0: number; req: Request }>();
+  private pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void; t0: number; away: number; req: Request }>();
+  private readonly awayClock = new AwayClock(now, () => this.pending.size > 0);
   private listeners = new Set<() => void>();
   private state: ShellState = INITIAL;
   /** Stand von `state.titles` (gleiches Objekt), auf den die nächsten Titeländerungen aufsetzen. */
@@ -102,8 +119,11 @@ export class StoreClient {
   private lastSearch: number | undefined;
   /** Neue Gerätekennung (der Hauptthread speichert sie). */
   onDevice: ((node: string) => void) | undefined;
-  /** BSD-418: Anfrage brauchte über 1 s (Operationsname ohne Inhalte, monotone Zeiten) – Hänger-Analyse. */
-  onSlowRequest: ((op: string, t0: number, t1: number) => void) | undefined;
+  /**
+   * BSD-418: Anfrage brauchte über 1 s (Operationsname ohne Inhalte, monotone Zeiten) – Hänger-Analyse. `away`: Zeit
+   * dazwischen, in der dieser Tab nicht lief (Ruhezustand); sie zählt nicht als Wartezeit.
+   */
+  onSlowRequest: ((op: string, t0: number, t1: number, away: number) => void) | undefined;
   /** Feedback 20. 11.: der Worker war lange mit `op` beschäftigt (`at` = Ende, Date.now()). */
   onBusy: ((op: string, ms: number, at: number) => void) | undefined;
   /** BSD-596: jede Nachricht des Workers (Antwort oder Ereignis) – Anlass für die Hänger-Messung. */
@@ -146,6 +166,7 @@ export class StoreClient {
       const req = this.pending.get(id)?.req;
       if (req?.type !== "applyLocal" || req.derived) continue;
       for (const r of req.upserts) byKey.set(`${r.kind}:${r.data.id}`, r);
+      for (const k of req.deletions) byKey.delete(k); // danach gelöscht: nicht beim nächsten Start zurückholen
     }
     if (byKey.size === 0) return 0;
     const text = JSON.stringify({ v: 1, at: Date.now(), upserts: [...byKey.values()] });
@@ -269,7 +290,10 @@ export class StoreClient {
         this.writes.delete(ev.id);
         if (this.onSlowRequest) {
           const t1 = now();
-          if (t1 - p.t0 >= SLOW_REQUEST_MS) this.onSlowRequest(requestName(p.req), p.t0, t1);
+          if (t1 - p.t0 >= SLOW_REQUEST_MS) {
+            const away = this.awayClock.since(p.away);
+            if (t1 - p.t0 - away >= SLOW_REQUEST_MS) this.onSlowRequest(requestName(p.req), p.t0, t1, away);
+          }
         }
         // A previous release in another tab can own the writer lock. Its older switch
         // replies with undefined for unknown actions. Never acknowledge a native transfer
@@ -295,6 +319,7 @@ export class StoreClient {
       }
       case "busy": this.onBusy?.(ev.op, ev.ms, ev.at); return;
       case "device": this.onDevice?.(ev.node); return;
+      case "apartEdits": for (const r of this.replicas.values()) void r.takeApart(ev.edits); return;
       case "liveText": this.onLiveText?.(ev.discard, ev.at); return;
       case "objects": this.objectRevision += 1; this.objectListeners.forEach((f) => f()); return;
       case "chats": this.set({ chats: ev.chats }); return;
@@ -308,7 +333,7 @@ export class StoreClient {
       }
       case "drive": this.set({ drive: ev.snapshot }); return;
       case "notice": this.set({ notice: { id: (this.state.notice?.id ?? 0) + 1, message: ev.message } }); return;
-      case "pageChanges": this.replicas.get(ev.pageID)?.receive(ev.upserts, ev.deletions); return;
+      case "pageChanges": this.replicas.get(ev.pageID)?.receive(ev.upserts, ev.deletions, ev.corrected); return;
       case "localModelProgress": for (const f of this.modelProgress) f(ev); return;
     }
   };
@@ -316,7 +341,7 @@ export class StoreClient {
   request<T>(req: Request): Promise<T> {
     const id = this.nextID++;
     return new Promise<T>((resolve, reject) => {
-      this.pending.set(id, { resolve: resolve as (v: unknown) => void, reject, t0: now(), req });
+      this.pending.set(id, { resolve: resolve as (v: unknown) => void, reject, t0: now(), away: this.awayClock.start(), req });
       if (isWrite(req)) this.writes.add(id);
       this.endpoint.postMessage({ ...req, id } as RequestMessage);
     });
@@ -644,8 +669,9 @@ export class StoreClient {
 
   /** Vorbereiteten Import (Import-Worker) im Store schreiben. */
   /** BSD-254: eine Datei eines laufenden Imports ablegen (vor `commitImport`). */
-  importAsset(a: { id: string; name: string; mime?: string; data: Uint8Array }): Promise<boolean> {
-    return this.request<boolean>(a.mime ? { type: "importAsset", assetID: a.id, name: a.name, mime: a.mime, bytes: a.data } : { type: "importAsset", assetID: a.id, name: a.name, bytes: a.data });
+  /** `hybrid`: gehört zum Notion-Import, der im Hintergrund weiterläuft (eigene Liste im Worker, C18-4). */
+  importAsset(a: { id: string; name: string; mime?: string; data: Uint8Array }, hybrid = false): Promise<boolean> {
+    return this.request<boolean>({ type: "importAsset", assetID: a.id, name: a.name, ...(a.mime ? { mime: a.mime } : {}), bytes: a.data, ...(hybrid ? { hybrid } : {}) });
   }
 
   /** BSD-283: abgebrochener Import – schon abgelegte, unbenutzte Dateien wieder entfernen. */
@@ -708,6 +734,11 @@ export class StoreClient {
   /** Vor einem Push: getrennten Echtzeit-Text abgleichen oder verwerfen (editorSlot.tsx). */
   onLiveText: ((discard: boolean, at: number) => void) | undefined;
 
+  /** Texte, die über Echtzeit-Text hinausgingen (Ausgangsstand für das Zusammenführen). */
+  liveTextSent(texts: readonly LiveText[], confirmed: boolean): Promise<boolean> {
+    return this.request<boolean>({ type: "liveTextSent", texts, confirmed });
+  }
+
   liveTextWaiting(tab: string, waiting: boolean): Promise<boolean> {
     return this.request<boolean>({ type: "liveTextWaiting", tab, waiting });
   }
@@ -734,12 +765,29 @@ export class StoreClient {
   }
 
   /** Replik einer Seite öffnen; mehrfaches Öffnen teilt dieselbe Replik (Referenzzählung). */
+  /** Seiten, die gerade geholt werden, samt der Zahl derer, die darauf warten. */
+  private opening = new Map<string, { waiting: number; page: Promise<PageReplica> }>();
   async openPage(pageID: string): Promise<PageReplica> {
     const existing = this.replicas.get(pageID);
     if (existing) {
       existing.refs += 1;
       return existing;
     }
+    // Schon unterwegs (A, B, wieder A): dieselbe Antwort teilen. Mit einer zweiten Anfrage meldete der Worker die Seite
+    // beim Schließen der ersten Ansicht ab, und die zweite bekäme keine Änderungen mehr (C18-2).
+    const under = this.opening.get(pageID);
+    if (under) {
+      under.waiting += 1;
+      return under.page;
+    }
+    const entry = { waiting: 1, page: this.fetchPage(pageID) };
+    // Alle Wartenden zählen, bevor der Erste von ihnen schließen kann.
+    entry.page = entry.page.then((r) => { r.refs += entry.waiting - 1; return r; }).finally(() => { if (this.opening.get(pageID) === entry) this.opening.delete(pageID); });
+    this.opening.set(pageID, entry);
+    return entry.page;
+  }
+
+  private async fetchPage(pageID: string): Promise<PageReplica> {
     // Vor der Anfrage: zwischen Antwort und Replik darf nichts liegen, sonst ginge ein `pageChanges` dazwischen verloren.
     const { PageReplica } = await loadReplicas();
     const data = await this.request<PageRecords>({ type: "openPage", pageID });
@@ -776,6 +824,11 @@ export class StoreClient {
   }
 
   /** @internal */
+  /** Eine offene Seite offen halten, bis eine Arbeit an ihr fertig ist (Hochladen, Suche). */
+  holdPage(pageID: string): () => void {
+    return this.replicas.get(pageID)?.hold() ?? (() => undefined);
+  }
+
   _release(r: PageReplica) {
     if (this.replicas.get(r.pageID) !== r) return;
     this.replicas.delete(r.pageID);

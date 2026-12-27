@@ -29,10 +29,18 @@ import type { WebHit } from "@based/brain/research";
 
 let shared: ChatController | undefined;
 
+/** Wie ein Turn ausging: Nur ein Ende ohne Fehler ist „done“; „Stop“ ist kein Fehler. */
+export function turnOutcome(events: readonly StoredChatEvent[]): { status: "done" | "failed" | "cancelled"; reason?: string } {
+  const end = events.findLast((e) => e.type === "result" || e.type === "failed") as Extract<ChatEvent, { type: "result" | "failed" }> | undefined;
+  if (!end) return { status: "failed", reason: "The answer didn’t finish." };
+  if (end.type === "failed") return { status: end.stopped ? "cancelled" : "failed", reason: end.message };
+  return end.isError ? { status: "failed", reason: end.text || "The answer failed." } : { status: "done" };
+}
+
 /** BSD-160 / ADR 0007: jeder Chat-Turn ist ein Run (Verbrauch in €, Modell, Chat) – fürs Budget und die Übersicht. */
-async function recordChatRun(client: StoreClient, t: { chatID: string; prompt: string; events: readonly StoredChatEvent[] }) {
+export async function recordChatRun(client: Pick<StoreClient, "agents">, t: { chatID: string; prompt: string; events: readonly StoredChatEvent[] }) {
   const usage = { inputTokens: 0, outputTokens: 0, costUSD: 0 };
-  let model: string | undefined, failed: string | undefined, result = "";
+  let model: string | undefined, result = "";
   for (const e of t.events) {
     if (e.type === "usage") {
       const u = e as Extract<ChatEvent, { type: "usage" }>;
@@ -41,12 +49,12 @@ async function recordChatRun(client: StoreClient, t: { chatID: string; prompt: s
       usage.costUSD += u.costUSD ?? 0;
       model ??= u.model;
     } else if (e.type === "started") model ??= (e as Extract<ChatEvent, { type: "started" }>).model;
-    else if (e.type === "failed") failed = (e as Extract<ChatEvent, { type: "failed" }>).message;
     else if (e.type === "text") result = (e as Extract<ChatEvent, { type: "text" }>).text;
   }
+  const { status, reason } = turnOutcome(t.events);
   await client.agents({ op: "createRun", data: {
-    kind: "chat", status: failed ? "failed" : "done", agentID: MAIN_AGENT_ID, title: chatTitleFrom(t.prompt) || "Chat", chatID: t.chatID, usage,
-    ...(model ? { model } : {}), result: (failed ?? result).slice(0, 280),
+    kind: "chat", status, agentID: MAIN_AGENT_ID, title: chatTitleFrom(t.prompt) || "Chat", chatID: t.chatID, usage,
+    ...(model ? { model } : {}), result: (reason ?? result).slice(0, 280),
   } });
 }
 const LAST_KEY = "based.chat";
@@ -120,18 +128,17 @@ export function chatController(client: StoreClient): ChatController {
     // laufende Verbindungsaufbauten warten (höchstens 4 s), damit frisch eingerichtete Server schon mitmachen.
     const mcp = mcpRuntime(client);
     const brain = shared.hooks;
-    let allowKDrive = false;
-    let privateActions: Awaited<ReturnType<typeof chatPrivateTools>>;
-    let stations: Awaited<ReturnType<typeof connectedTools>>;
-    let computer: Awaited<ReturnType<typeof computerTools>>;
+    type Loaded = { allowKDrive?: boolean; privateActions?: Awaited<ReturnType<typeof chatPrivateTools>>; stations?: Awaited<ReturnType<typeof connectedTools>>; computer?: Awaited<ReturnType<typeof computerTools>> };
+    // Mehrere Chats bereiten zugleich vor: Ein Stand gilt erst, wenn er ganz da ist, und ein älterer ersetzt keinen neueren.
+    let loaded: Loaded = {}, asked = 0, applied = 0;
     shared.hooks = {
       ...brain,
       about: () => viewContextAbout(),
       prepare: async (text, ctx) => {
-        computer = privateActions = stations = undefined;
-        allowKDrive = false;
+        const mine = ++asked, next: Loaded = {};
         // Fällt eine Verbindung aus, fehlen nur ihre Werkzeuge. Skills und Schwärzen (brain.prepare) laufen immer.
-        await Promise.allSettled([chatPrivateTools(client).then(host => { privateActions = host; }), connectedTools(client, "chat").then(host => { stations = host; }), computerTools(client, { chat: true }).then((tools) => { computer = tools; }), kDriveStatus().then((s) => { allowKDrive = !!s?.allowChat; }), mcp.ready(), calendarStore().load(), mailStore().ready(), Promise.race([caldavStore().load(), new Promise<void>((r) => setTimeout(r, 2000))]), Promise.race([loadBookingTools(), new Promise<void>((r) => setTimeout(r, 2000))]), Promise.race([loadWebAccess(), new Promise<void>((r) => setTimeout(r, 2000))])]);
+        await Promise.allSettled([chatPrivateTools(client).then(host => { next.privateActions = host; }), connectedTools(client, "chat").then(host => { next.stations = host; }), computerTools(client, { chat: true }).then((tools) => { next.computer = tools; }), kDriveStatus().then((s) => { next.allowKDrive = !!s?.allowChat; }), mcp.ready(), calendarStore().load(), mailStore().ready(), Promise.race([caldavStore().load(), new Promise<void>((r) => setTimeout(r, 2000))]), Promise.race([loadBookingTools(), new Promise<void>((r) => setTimeout(r, 2000))]), Promise.race([loadWebAccess(), new Promise<void>((r) => setTimeout(r, 2000))])]);
+        if (mine > applied) { applied = mine; loaded = next; }
         const prep = (await brain.prepare?.(text, ctx)) ?? {};
         // Was gerade offen oder ausgewählt ist (chat/viewContext.ts), gehört zu dieser Nachricht.
         const view = ctx.about && (ctx.about.prompt ?? pastViewPrompt(ctx.about));
@@ -143,6 +150,7 @@ export function chatController(client: StoreClient): ChatController {
         // Mail (mail/store.ts): `mail_list` … `mail_send`, sobald ein Konto verbunden ist; Senden fragt immer.
         // Drive (drive/aiTools.ts): `drive_list` und `drive_read` (Text und PDF-Inhalt), nur lesen.
         // Web (chat/web.ts): `web_search` und `web_fetch` über den Based-Server, nur lesen.
+        const { allowKDrive = false, computer, stations, privateActions } = loaded;
         const hosts = [brain.tools?.(), mcp.tools(), calendarStore().tools(), caldavStore().tools(), bookingTools(), mailStore().tools(), driveTools(client), cloudStorageTools(client, { chat: true }, allowKDrive), computer, stations, privateActions, webTools()].filter((h) => h !== undefined);
         return hosts.length > 1 ? combineToolHosts(...hosts) : hosts[0];
       },

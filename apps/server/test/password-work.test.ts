@@ -19,12 +19,14 @@ it("gives the same result as the direct calculation", async () => {
 it("limits how many strangers wait and serves known devices first", async () => {
   const work = new PasswordWork(), order: string[] = [];
   const input = (password: string) => ({ password, salt: Buffer.alloc(16), cost: small });
-  const strangers = Array.from({ length: WAITING_LIMIT + 10 }, (_, i) => work.prepare(input(`s${i}`), false).then((r) => { if (!r) order.push("stranger"); return r?.status; }));
-  const known = work.prepare(input("owner"), true).then((r) => { order.push("known"); return r?.status; });
+  // Gefragt wird beim Drankommen: Wer zuerst fertig ist, hängt dagegen von den Threads des Rechners ab.
+  const turn = (who: string) => () => { order.push(who); return true; };
+  const strangers = Array.from({ length: WAITING_LIMIT + 10 }, (_, i) => work.prepare(input(`s${i}`), false, turn("stranger")).then((r) => r?.status));
+  const known = work.prepare(input("owner"), true, turn("known")).then((r) => r?.status);
   expect(await known).toBeUndefined();
   const refused = (await Promise.all(strangers)).filter((s) => s === 429);
   expect(refused).toHaveLength(8); // zwei rechnen, 50 warten
-  expect(order.indexOf("known")).toBeLessThan(6);
+  expect(order.indexOf("known")).toBe(2); // gleich nach den zweien, die schon rechnen
   expect(await work.prepare(input("later"), false)).toBeUndefined();
 });
 

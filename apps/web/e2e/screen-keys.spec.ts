@@ -5,7 +5,7 @@ import { pickView } from "./pick-view.js";
 
 // Tastatur am Desktop, die Lücken in Meetings, People, Zeitachse und Kalender (Elija 22.12.2026): jeder Ablauf hier läuft
 // ganz ohne Maus. Die Kappe am Knopf ist die Belegung (shell/screenKeys.ts); ⌘/Strg halten zeigt, was keinen Knopf hat.
-// Fotos (BASED_SCREENSHOTS=1): docs/design/screens/web-keys-<zustand>-<theme>-<breite>.png.
+// Fotos (BASED_SCREENSHOTS=1): test-results/screens/web-keys-<zustand>-<theme>-<breite>.png.
 
 const SIZES = [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }];
 const APPLE_MS = 978_307_200_000;
@@ -35,7 +35,7 @@ async function shots(page: Page, name: string, theme: string, browserName: strin
   for (const size of SIZES) {
     await page.setViewportSize(size);
     await page.waitForTimeout(300);
-    await page.screenshot({ path: `../../docs/design/screens/web-keys-${name}-${theme}-${size.width}.png` });
+    await page.screenshot({ path: `test-results/screens/web-keys-${name}-${theme}-${size.width}.png` });
   }
   await page.setViewportSize(SIZES[0]!);
 }
@@ -374,6 +374,20 @@ for (const theme of ["light", "dark"] as const) {
     await page.getByRole("tab", { name: "Calendar" }).focus();
     await page.keyboard.press("ArrowDown");
     await expect(calendar.locator(".dbui-cal-entry").filter({ hasText: "Plan" }).first()).toBeFocused();
+    // Liegt der erste Eintrag unter dem Rand (am Monatsende der Normalfall), holt ↓ ihn ins Bild
+    const plan = calendar.locator(".dbui-cal-entry").filter({ hasText: "Plan" }).first();
+    // WebKit rollt nach der Taste davor manchmal noch einmal zurück: erst weiter, wenn der Eintrag wirklich draußen steht
+    await expect(async () => {
+      await grid.evaluate((el) => {
+        const entry = el.querySelector(".dbui-cal-entry")!.getBoundingClientRect(), box = el.getBoundingClientRect();
+        if (entry.top < box.bottom) el.scrollTop -= box.bottom - entry.top + 10;
+      });
+      await expect(plan).not.toBeInViewport({ timeout: 500 });
+    }).toPass({ timeout: 5000 });
+    await page.getByRole("tab", { name: "Calendar" }).focus();
+    await page.keyboard.press("ArrowDown");
+    await expect(plan).toBeFocused();
+    await expect(plan).toBeInViewport({ ratio: 1 });
     const month = await calendar.locator(".dbui-cal-title").textContent();
     await page.keyboard.press("Shift+ArrowRight");
     await expect(calendar.locator(".dbui-cal-title")).not.toHaveText(month!);

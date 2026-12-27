@@ -13,7 +13,7 @@
 // Dann ist entweder zuerst das Y.Doc abgeglichen, oder es wird verworfen, und der Text geht nur über die Records.
 // Die Verbindung selbst (Hocuspocus-Provider, Token) baut die Hülle (`connect`); hier liegt nur die Regel.
 import * as Y from "yjs";
-import { textDocName } from "./text-session.js";
+import { textDocName, type LiveText } from "./text-session.js";
 import { LOAD_ORIGIN, type YDocStore } from "./ydoc-store.js";
 
 /** Y.Map mit Metadaten im Dokument (wie apps/server/src/collab.ts). */
@@ -41,6 +41,8 @@ export interface CollabConnection {
   onLost?(fn: () => void): void;
   /** Wieder verbinden; erfüllt, sobald der Server alles hat, was hier getippt wurde. */
   resume?(): Promise<void>;
+  /** Meldet jedes Mal, wenn der Server alles hat, was bis dahin hier getippt wurde. */
+  onAcked?(fn: () => void): void;
   /** Präsenz (Awareness), wenn der Provider sie hat. */
   presence?: PresenceChannel | undefined;
 }
@@ -51,6 +53,10 @@ export interface CollabHandle {
   release(): void;
   /** Das Dokument gilt nicht mehr (`settle`): Sitzung schließen, über Records weiterarbeiten, später neu öffnen. */
   onDropped(fn: () => void): void;
+  /** Der Server hat alles bis hierher. */
+  onAcked?(fn: () => void): void;
+  /** Über Yjs hinausgegangene Texte weitergeben (`CollabBinderOptions.onSent`). */
+  sent?(texts: readonly LiveText[], confirmed: boolean): void;
 }
 
 /** Was der Editor braucht: ein abgeglichenes Y.Doc für eine Wurzel – oder `undefined` (ohne /collab arbeiten). */
@@ -77,11 +83,16 @@ export interface CollabBinderOptions {
    * Sobald der Push durch ist, verbindet das nächste Öffnen.
    */
   unsynced?: (rootID: string) => Promise<boolean>;
+  /**
+   * Texte, die über Yjs hinausgingen; `confirmed`: Der Server hat sie. Bricht die Verbindung ab, ist das der gemeinsame
+   * Stand, von dem aus der Sync zusammenführt.
+   */
+  onSent?: (texts: readonly LiveText[], confirmed: boolean) => void;
   /** Es gibt getrennte Wurzeln, die auf `settle` warten (`true`), bzw. keine mehr. */
   onWaiting?: (waiting: boolean) => void;
 }
 
-interface OpenRoot { doc: Y.Doc; conn: CollabConnection; refs: number; lost: boolean; settling: boolean; dropped: Set<() => void> }
+interface OpenRoot { doc: Y.Doc; conn: CollabConnection; refs: number; lost: boolean; settling: boolean; dropped: Set<() => void>; acked: Set<() => void> }
 
 export function fromServer(doc: Y.Doc): boolean {
   return doc.getMap(COLLAB_META_MAP).get(COLLAB_META_ORIGIN) === "server";
@@ -165,8 +176,9 @@ export class CollabBinder implements CollabSource {
         return undefined;
       }
     }
-    const entry: OpenRoot = { doc, conn, refs: 1, lost: false, settling: false, dropped: new Set() };
+    const entry: OpenRoot = { doc, conn, refs: 1, lost: false, settling: false, dropped: new Set(), acked: new Set() };
     this.open_.set(rootID, entry);
+    conn.onAcked?.(() => { for (const fn of [...entry.acked]) fn(); });
     conn.onLost?.(() => {
       if (this.open_.get(rootID) !== entry) return;
       entry.lost = true;
@@ -219,13 +231,17 @@ export class CollabBinder implements CollabSource {
 
   private handle(rootID: string, entry: OpenRoot): CollabHandle {
     let released = false;
+    const mine: (() => void)[] = [];
     return {
       doc: entry.doc,
       presence: entry.conn.presence,
       onDropped: (fn) => { if (!released) entry.dropped.add(fn); },
+      onAcked: (fn) => { if (!released) { mine.push(fn); entry.acked.add(fn); } },
+      sent: (texts, confirmed) => this.opts.onSent?.(texts, confirmed),
       release: () => {
         if (released) return;
         released = true;
+        for (const fn of mine) entry.acked.delete(fn);
         if (--entry.refs > 0) return;
         if (this.open_.get(rootID) !== entry) return; // schon verworfen
         this.open_.delete(rootID);

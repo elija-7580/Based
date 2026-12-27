@@ -343,6 +343,12 @@ export interface MailReminderEvent { type: "mail.reminder"; accountId: string; t
 /** Antwort des Long-Polls: `seq` steigt bei jeder Änderung (Konten, Ordner, Nachrichten); `events` seit `after`. */
 export interface MailChanges { seq: number; events: MailEvent[]; reminders?: MailReminderEvent[] | undefined }
 
+/**
+ * Antwort auf ein Verschieben: verlangte Kennung → neue Kennung. Nur, was der Mailserver selbst genannt hat (COPYUID);
+ * was hier fehlt, ist trotzdem verschoben. Ältere Server nennen nichts.
+ */
+export interface MailMoved { moved?: Readonly<Record<string, string>> | undefined }
+
 /** Fehler der Schnittstelle mit einer Meldung, die man dem Menschen zeigen kann. */
 export class MailError extends Error {
   constructor(message: string, readonly status = 500, readonly field?: "email" | "user" | "password" | "imap" | "smtp" | undefined) {
@@ -371,14 +377,14 @@ export interface MailMarkChange { remind?: { at: number; kind: MailReminderKind 
  *                                                    (`atOnce=1`: bei einer Suche nicht auf den Mailserver warten;
  *                                                     mit `q` sucht auch der Mailserver im ganzen Ordner; am Ende des
  *                                                     Zwischenspeichers werden ältere Köpfe nachgeladen)
- *   GET    /mail/v1/threads/:id                      → {thread, texts}      (mit Nachrichten und Inhalt; `?have=<texts>`: ohne `text`/`html`, `same: true`)
+ *   GET    /mail/v1/threads/:id                      → {thread, texts}      (mit Nachrichten und Inhalt; `?have=<texts>`: ohne `text`/`html`, `same: true`; `?drafts=1`: mit gesicherten Entwürfen)
  *   GET    /mail/v1/messages/:id                     → {message}
  *   GET    /mail/v1/messages/:id/source               → original .eml bytes
  *   GET    /mail/v1/messages/:id/attachments/:att    → Bytes (Content-Disposition: attachment)
  *   POST   /mail/v1/messages/flags      {ids, unread?, flagged?, flagColor?} → {ok: true}  (`flagColor` setzt die Flagge mit)
  *   POST   /mail/v1/messages/:id/invite {answer?, eventId?} → {invite}  (`eventId: null` löst den Termin)
  *   POST   /mail/v1/messages/:id/redirect {to} → {ok: true}  (die Mail unverändert weiterreichen)
- *   POST   /mail/v1/messages/move       {ids, to}    → {ok: true}           (`to`: Rolle oder IMAP-Pfad)
+ *   POST   /mail/v1/messages/move       {ids, to}    → {ok: true, moved?}   (`to`: Rolle oder IMAP-Pfad; `moved`: alte → neue Kennung, soweit bekannt)
  *   POST   /mail/v1/images                {urls}       → {images}             (Bilder einer Mail über den Server; ohne `data` = nicht geladen)
  *   POST   /mail/v1/messages/:id/unsubscribe          → {unsubscribe}        (bittet die Liste; 409, wenn es nur eine Seite gibt)
  *   POST   /mail/v1/threads/marks       {ids, remind?, muted?} → {ok: true}  (`remind`: {at, kind} oder null)
@@ -414,7 +420,8 @@ export interface MailApi extends Partial<import("./review.js").ReplyReviewApi> {
   correspondents?(q: string, limit?: number): Promise<MailAddress[]>;
   /** `searching`: der Mailserver sucht noch in älteren Mails; die Liste ändert sich über `wait`, sobald er fertig ist. */
   threads(query?: MailThreadQuery, opts?: MailListOptions): Promise<{ threads: MailThreadSummary[]; more: boolean; searching?: boolean | undefined }>;
-  thread(id: string): Promise<MailThread>;
+  /** `drafts`: gesicherte Entwürfe der Unterhaltung mitgeben (beim Öffnen aus dem Ordner Drafts); ältere Server lassen sie weg. */
+  thread(id: string, opts?: { drafts?: boolean }): Promise<MailThread>;
   /** Kennungen von Unterhaltungen in die ihrer Nachrichten auflösen, ohne Inhalte; andere bleiben stehen. Fehlt bei älteren Servern (404). */
   messageIds?(ids: readonly string[]): Promise<{ ids: string[]; threads: number }>;
   message(id: string): Promise<MailMessage>;
@@ -422,7 +429,7 @@ export interface MailApi extends Partial<import("./review.js").ReplyReviewApi> {
   attachment?(messageId: string, attachmentId: string): Promise<{ filename: string; contentType: string; bytes: Uint8Array }>;
   setFlags(ids: readonly string[], flags: { unread?: boolean | undefined; flagged?: boolean | undefined; flagColor?: MailFlagColor | undefined }): Promise<void>;
   /** `to`: Rolle („archive“, „trash“, „inbox“ …) oder IMAP-Pfad. */
-  move(ids: readonly string[], to: string): Promise<void>;
+  move(ids: readonly string[], to: string): Promise<MailMoved | void>;
   /** Erinnern (`remind: null` hebt auf) und stumm schalten. Kennungen von Unterhaltungen. Fehlt bei älteren Servern, wie die drei darunter. */
   mark?(threadIds: readonly string[], change: MailMarkChange): Promise<void>;
   senders?(): Promise<MailSender[]>;

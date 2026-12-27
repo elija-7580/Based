@@ -20,6 +20,12 @@ test("ad hoc signiert, Overlay-Titelleiste", () => {
   assert.equal(conf.app.windows[0].titleBarStyle, "Overlay");
 });
 
+test("Das Hauptfenster schläft ausgeblendet nicht ein: Abgleich und Agenten laufen darin weiter (Next und Beta)", () => {
+  // Ohne die Einstellung hält macOS die Web-Ansicht vier Minuten nach dem Ausblenden ganz an (26. 12. 2026).
+  const beta = JSON.parse(readFileSync(new URL("../src-tauri/tauri.beta.conf.json", import.meta.url), "utf8"));
+  for (const c of [conf, beta]) assert.equal(c.app.windows.find((w) => w.label === "main").backgroundThrottling, "disabled");
+});
+
 test("Updater liest die next-Releases und hat einen öffentlichen Schlüssel", () => {
   const u = conf.plugins.updater;
   assert.match(Buffer.from(u.pubkey, "base64").toString("utf8"), /minisign public key/);

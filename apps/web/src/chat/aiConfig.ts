@@ -19,7 +19,7 @@ import { localServer } from "../desktop/localServer.js";
 import { shareableModel, sharedAccounts, type SharedAccountsClient, type SharedModel } from "../connections/shared.js";
 import { secretVault, syncConfig } from "../shell/storage.js";
 
-export type ProviderKind = "anthropic" | "openai" | "ollama" | "compatible" | "chatgpt" | "claude" | "openrouter";
+export type ProviderKind = "anthropic" | "openai" | "google" | "mistral" | "deepseek" | "ollama" | "compatible" | "chatgpt" | "claude" | "openrouter";
 
 export interface ProviderInfo {
   kind: ProviderKind;
@@ -38,6 +38,10 @@ export interface ProviderInfo {
 export const PROVIDERS: readonly ProviderInfo[] = [
   { kind: "anthropic", name: "Anthropic", hint: "Claude models with your own API key", defaultBaseURL: "https://api.anthropic.com", needsKey: true, modelsPlaceholder: "Model ids from your Anthropic console, comma-separated" },
   { kind: "openai", name: "OpenAI", hint: "GPT models with your own API key", defaultBaseURL: "https://api.openai.com/v1", needsKey: true, modelsPlaceholder: "Model ids from your OpenAI account, comma-separated" },
+  // Dieselben Kennungen und Adressen wie am Server (apps/server/src/agent-engine.ts, KEY_PROVIDERS): ein Agent mit „mistral/…“ läuft an beiden Orten.
+  { kind: "google", name: "Google Gemini", hint: "Gemini models with your own API key", defaultBaseURL: "https://generativelanguage.googleapis.com/v1beta/openai", needsKey: true, modelsPlaceholder: "Model ids from Google AI Studio, comma-separated" },
+  { kind: "mistral", name: "Mistral", hint: "Mistral models with your own API key", defaultBaseURL: "https://api.mistral.ai/v1", needsKey: true, modelsPlaceholder: "Model ids from your Mistral account, comma-separated" },
+  { kind: "deepseek", name: "DeepSeek", hint: "DeepSeek models with your own API key. DeepSeek stores data in China, so keep private pages away from it.", defaultBaseURL: "https://api.deepseek.com/v1", needsKey: true, modelsPlaceholder: "Model ids from your DeepSeek account, comma-separated" },
   { kind: "ollama", name: "Ollama", hint: "Use models on an Ollama server. For browser access, allow this app’s address in OLLAMA_ORIGINS.", defaultBaseURL: OLLAMA_BASE_URL, needsKey: false, modelsPlaceholder: "Names from “ollama list”, comma-separated" },
   { kind: "chatgpt", name: "ChatGPT", hint: "Use your ChatGPT subscription through Codex on your Mac or connected Based server.", defaultBaseURL: "", needsKey: false, viaServer: true, modelsPlaceholder: "" },
   { kind: "claude", name: "Claude plan", hint: "Use your Claude subscription through Claude Code on your Mac or connected Based server.", defaultBaseURL: "", needsKey: false, viaServer: true, modelsPlaceholder: "" },
@@ -61,6 +65,7 @@ export interface AiSettings {
   providers: Record<ProviderKind, ProviderSettings>;
   /** Gewähltes Modell als „<anbieter>/<modell>“. */
   model?: string;
+  account?: string;
   /** Old installations also saved automatic adoptions as model. Only new explicit choices pin a plan. */
   pinnedPlan?: true;
   pinnedDevice?: true;
@@ -77,6 +82,7 @@ export interface AiSettings {
 }
 
 export interface ModelChoice {
+  account?: string;
   source?: "plan" | "server";
   ref: string;
   kind: ProviderKind;
@@ -130,7 +136,7 @@ function readCatalogs(raw: unknown): Partial<Record<ProviderKind, ModelCatalog>>
   return out;
 }
 
-const KINDS: ProviderKind[] = ["anthropic", "openai", "ollama", "chatgpt", "claude", "openrouter", "compatible"];
+const KINDS: ProviderKind[] = ["anthropic", "openai", "google", "mistral", "deepseek", "ollama", "chatgpt", "claude", "openrouter", "compatible"];
 const secretName = (kind: ProviderKind) => "ai:" + kind;
 
 export const emptySettings = (): AiSettings => ({
@@ -162,6 +168,7 @@ function sanitize(raw: unknown): AiSettings {
     if (Array.isArray(p.models)) out.providers[k].models = p.models.filter((m): m is string => typeof m === "string" && m !== "" && (k !== "chatgpt" || isComputeLevel(m)) && (k !== "claude" || CLAUDE_PLAN_MODELS.includes(m)));
   }
   if (typeof r.model === "string") out.model = r.model;
+  if (typeof r.account === "string" && /^[a-f0-9-]{36}$/.test(r.account) && /^(chatgpt|claude)\//.test(out.model ?? "")) out.account = r.account;
   if (typeof r.taskDefault === "string" && (r.taskDefault === "server" || r.taskDefault.includes("/"))) out.taskDefault = r.taskDefault;
   if (Array.isArray(r.favorites)) out.favorites = [...new Set(r.favorites.filter(id => typeof id === "string" && id.includes("/")))];
   if (Array.isArray(r.disabledPlans)) out.disabledPlans = r.disabledPlans.filter(id => id === "chatgpt" || id === "claude");
@@ -225,6 +232,8 @@ export class AiConfig {
   /** Chat → Codex-Sitzung auf dem Server (nur für diese Seite; nach Neuladen beginnt eine neue mit Transkript). */
   private readonly codexSessions = new Map<string, string>();
   private planLists: Partial<Record<PlanKind, PlanModels>> = {};
+  // Named subscriptions live in memory only. A task draft and a chat can have different accounts.
+  private accountLists = new Map<string, PlanModels>();
   private planLoads = new Map<PlanKind, { access: string; load: Promise<void> }>();
   /** Zu welchem Server und welcher Anmeldung `planLists` gehört. */
   private planAccess: string;
@@ -267,7 +276,17 @@ export class AiConfig {
     } catch {
       this.catalogs = {};
     }
-    this.state = { settings: sanitize(raw), hasKey: { anthropic: false, openai: false, ollama: false, chatgpt: false, claude: false, openrouter: false, compatible: false }, loaded: false };
+    this.state = { settings: sanitize(raw), hasKey: { anthropic: false, openai: false, google: false, mistral: false, deepseek: false, ollama: false, chatgpt: false, claude: false, openrouter: false, compatible: false }, loaded: false };
+    // Ein anderes Fenster hat die Einstellungen geändert: übernehmen. Sonst schriebe die nächste Änderung hier den alten
+    // Stand darüber (C03-9).
+    globalThis.addEventListener?.("storage", (e: Event) => {
+      const { key, newValue, storageArea } = e as StorageEvent;
+      if (key !== STORAGE_KEY || !newValue || (storageArea && storageArea !== this.storage)) return;
+      let next: unknown;
+      try { next = JSON.parse(newValue); } catch { return; }
+      this.set({ settings: sanitize(next) });
+      void this.load();
+    });
   }
 
   /** Expose automatic routing until a model is pinned. Do not persist a server decision as a device setting. */
@@ -394,6 +413,7 @@ export class AiConfig {
     const gone = isPlanKind(kind) ? next.providers[kind].models.length === 0 : chosen !== undefined && !next.providers[kind].models.includes(chosen.model);
     if (!next.pinnedServer && chosen && chosen.kind === kind && gone) {
       delete next.model;
+      delete next.account;
       delete next.pinnedPlan;
       delete next.pinnedDevice;
     }
@@ -427,6 +447,13 @@ export class AiConfig {
     }
   }
 
+  private readonly lastSubscription = new Map<string,string>();
+  private rememberPlan(key:string|undefined,ref:string) {
+    if(!key)return;
+    const before=this.lastSubscription.get(key);
+    if(before && before!==ref)this.resetSessions(key);
+    this.lastSubscription.set(key,ref);
+  }
   resetSessions(chatID: string) {
     // The chosen turn was saved outside any ongoing CLI session. Rebuild from history next time.
     for (const key of this.codexSessions.keys()) {
@@ -479,7 +506,12 @@ export class AiConfig {
     return next;
   }
 
-  taskModel(ref?: string) {
+  taskModel(ref?: string, account?: string): ModelChoice | undefined {
+    const choice = this.taskChoice(ref);
+    return account && choice && isPlanKind(choice.kind) ? { ...choice, account } : choice;
+  }
+
+  private taskChoice(ref?: string) {
     if (ref) return this.withChoice(this.models().find(m => m.usable && (this.rowRef(m.ref) === this.rowRef(ref) || (!splitModelRef(ref) && m.model === ref))), ref) ?? this.planFallback(this.models(), ref);
     const saved = this.state.settings.taskDefault;
     if (!saved) return this.activeModel();
@@ -497,8 +529,10 @@ export class AiConfig {
   }
 
   /** Ein bestimmtes Modell wählen – schaltet Low/Auto/High aus (genaue Wahl gewinnt immer). */
-  setModel(ref: string | undefined) {
+  setModel(ref: string | undefined, account?: string) {
     const next = this.chatSettings();
+    if (account && ref && /^(chatgpt|claude)\//.test(ref)) next.account = account;
+    else delete next.account;
     if (ref !== undefined) this.approvedDefault = undefined;
     if (ref && /^(chatgpt|claude)\//.test(ref)) next.pinnedPlan = true;
     else delete next.pinnedPlan;
@@ -516,7 +550,7 @@ export class AiConfig {
   /** BSD-242: Low/Auto/High einschalten (`undefined` = wieder das gewählte Modell). */
   setCompute(level: ComputeLevel | undefined) {
     const next = this.chatSettings();
-    if (level) { delete next.pinnedServer; delete next.pinnedPlan; delete next.pinnedDevice; }
+    if (level) { delete next.account; delete next.pinnedServer; delete next.pinnedPlan; delete next.pinnedDevice; }
     if (level) next.compute = level;
     else delete next.compute;
     this.save(next);
@@ -573,9 +607,30 @@ export class AiConfig {
   // MARK: Modelle der Abos (aus der CLI gelesen)
 
   /** Zuletzt gelesene Modelle und Denkstufen eines Abos; `undefined`, solange die CLI dort nichts gemeldet hat. */
-  planModels(kind: ProviderKind): PlanModels | undefined {
-    const list = isPlanKind(kind) ? this.planLists[kind] : undefined;
+  planModels(kind: ProviderKind, account?: string): PlanModels | undefined {
+    if (!isPlanKind(kind)) return;
+    if (account) {
+      if (this.planAccess !== accessOf(this.server())) return;
+      const list = this.accountLists.get(account);
+      return list && list.agent === PLAN_AGENT[kind] && Date.now() - list.at < PLAN_MODELS_TTL ? list : undefined;
+    }
+    const list = this.planLists[kind];
     return list && list.models.length > 0 ? list : undefined;
+  }
+
+  /** Only request the named account selected in this picker. A late reply cannot change the active choice. */
+  async loadAccountModels(ref: string, account: string, request: (target: CodingClient["opts"], path: string) => Promise<PlanModels>): Promise<void> {
+    const choice = splitModelRef(ref);
+    const target = this.codingClient()?.opts;
+    if (!account || !choice || !isPlanKind(choice.kind) || !target || this.planModels(choice.kind, account)) return;
+    const access = accessOf(target);
+    const list = await request(target, "accounts/" + account + "/models").catch(() => undefined);
+    if (!list || access !== accessOf(this.server()) || access !== this.planAccess || list.agent !== PLAN_AGENT[choice.kind]) return;
+    if (!Array.isArray(list.models)) return;
+    const models = list.models.filter(m => m && typeof m.id === "string" && m.id && !/[#@]/.test(m.id) && typeof m.name === "string");
+    if (!models.length) return;
+    this.accountLists.set(account, { ...list, models, at: Date.now() });
+    this.set({});
   }
 
   /** Zeilen eines Abos: mit Liste „auto“ und jedes Modell der CLI, sonst wie bisher die festen Stufen. */
@@ -592,7 +647,8 @@ export class AiConfig {
    */
   rowRef(ref: string): string {
     const c = splitModelRef(ref);
-    return c && isPlanKind(c.kind) && this.planModels(c.kind) ? c.kind + "/" + planModelBase(c.model) : ref;
+    if (!c || !isPlanKind(c.kind)) return ref;
+    return this.planModels(c.kind) ? c.kind + "/" + planModelBase(c.model) : ref;
   }
 
   /** Die Zeile mit der ganzen Wahl (Modell und Denkstufe), wie sie gespeichert ist. */
@@ -602,14 +658,14 @@ export class AiConfig {
   }
 
   /** Modell des Abos hinter einer Wahl: das gewählte, sonst das, das die CLI von sich aus nimmt. */
-  planModel(choice: Pick<ModelChoice, "kind" | "model">): PlanModel | undefined {
-    const list = this.planModels(choice.kind);
+  planModel(choice: Pick<ModelChoice, "kind" | "model" | "account">): PlanModel | undefined {
+    const list = this.planModels(choice.kind, choice.account);
     const id = parsePlanModel(choice.model).model ?? list?.current;
     return list?.models.find((m) => m.id === id);
   }
 
   /** Denkstufen, die das Modell dieser Wahl annimmt, und die gewählte („“ = die des Modells). */
-  thinking(choice: Pick<ModelChoice, "kind" | "model"> | undefined): { efforts: PlanEffort[]; value: string; standard: PlanEffort | undefined } | undefined {
+  thinking(choice: Pick<ModelChoice, "kind" | "model" | "account"> | undefined): { efforts: PlanEffort[]; value: string; standard: PlanEffort | undefined } | undefined {
     if (!choice || !isPlanKind(choice.kind)) return undefined;
     const model = this.planModel(choice);
     if (!model?.efforts || model.efforts.length < 2) return undefined;
@@ -624,11 +680,11 @@ export class AiConfig {
   }
 
   /** Anderes Modell desselben Abos wählen: die Denkstufe der bisherigen Wahl bleibt, wenn das neue Modell sie kennt. */
-  keepThinking(ref: string, from: string | undefined): string {
+  keepThinking(ref: string, from: string | undefined, account?: string): string {
     const to = splitModelRef(ref), was = from ? splitModelRef(from) : undefined;
     if (!to || !was || to.kind !== was.kind || !isPlanKind(to.kind)) return ref;
     const effort = parsePlanModel(was.model).effort;
-    return effort && !parsePlanModel(to.model).effort && this.planModel(to)?.efforts?.some((e) => e.id === effort) ? this.withThinking(ref, effort) : ref;
+    return effort && !parsePlanModel(to.model).effort && this.planModel({ ...to, ...(account && { account }) })?.efforts?.some((e) => e.id === effort) ? this.withThinking(ref, effort) : ref;
   }
 
   /**
@@ -641,7 +697,7 @@ export class AiConfig {
     const now = Date.now();
     // Anderer Server oder andere Anmeldung: die Listen von vorher sagen darüber nichts.
     const access = accessOf(client.opts);
-    if (access !== this.planAccess) { this.planAccess = access; this.planLists = {}; }
+    if (access !== this.planAccess) { this.planAccess = access; this.planLists = {}; this.accountLists.clear(); }
     await Promise.all((["chatgpt", "claude"] as const).map((kind) => {
       if (this.state.settings.disabledPlans?.includes(kind)) return undefined;
       // Nur fragen, wo das Abo bereit ist (laut Server) bzw. ohne Serverstand: wo es auf diesem Gerät eingeschaltet ist.
@@ -793,6 +849,12 @@ export class AiConfig {
   }
 
   activeModel(): ModelChoice | undefined {
+    const choice = this.activeChoice();
+    const { account, model } = this.state.settings;
+    return account && choice && choice.ref === model && isPlanKind(choice.kind) ? { ...choice, account } : choice;
+  }
+
+  private activeChoice(): ModelChoice | undefined {
     const server = this.serverModel();
     if (this.runtime && (this.explicitPlan || this.state.settings.pinnedServer)) return this.serverChoice();
     if (this.state.settings.model && this.runtime) {
@@ -852,6 +914,7 @@ export class AiConfig {
   serverChanged() {
     this.approvedDefault = undefined;
     this.codexSessions.clear();
+    this.accountLists.clear();
     this.planAccess = accessOf(this.server());
     // Ein anderer Server hat eine andere Anmeldung und damit andere Modelle.
     try {
@@ -887,17 +950,21 @@ export class AiConfig {
     if (choice.kind === "chatgpt") {
       const backend = this.codingClient(o.fetch);
       if (!backend) throw new Error("ChatGPT runs through Codex on your based-server. Connect one in Settings → Sync & server.");
-      return new CodexChatEngine({ backend, ...planSessionChoice(choice.model, true), sessions: this.codexSessions, key: o.key, policy: o.policy, system: o.system, onReconnect: o.onReconnect, ...(o.connections ? { connections: "chat" } : {}) });
+      this.rememberPlan(o.key, JSON.stringify([choice.ref, choice.account]));
+      return new CodexChatEngine({ backend, ...(choice.account && { account: choice.account }), ...planSessionChoice(choice.model, true), sessions: this.codexSessions, key: o.key, policy: o.policy, system: o.system, onReconnect: o.onReconnect, ...(o.connections ? { connections: "chat" } : {}) });
     }
     if (choice.kind === "claude") {
       const backend = this.codingClient(o.fetch);
       if (!backend) throw new Error("Your Claude plan runs through Claude Code in the Based app on your Mac or on a based-server. Connect one in Settings → Sync & server.");
-      return new CodexChatEngine({ backend, ...planSessionChoice(choice.model, false), sessions: this.codexSessions, key: o.key !== undefined ? `claude\n${o.key}` : undefined, policy: o.policy, system: o.system, onReconnect: o.onReconnect, plan: claudePlanAgent(backend), ...(o.connections ? { connections: "chat" } : {}) });
+      this.rememberPlan(o.key, JSON.stringify([choice.ref, choice.account]));
+      return new CodexChatEngine({ backend, ...(choice.account && { account: choice.account }), ...planSessionChoice(choice.model, false), sessions: this.codexSessions, key: o.key !== undefined ? `claude\n${o.key}` : undefined, policy: o.policy, system: o.system, onReconnect: o.onReconnect, plan: claudePlanAgent(backend), ...(o.connections ? { connections: "chat" } : {}) });
     }
     let provider = await this.provider(choice, { fetch: o.fetch, onReconnect: o.onReconnect, ownMask: o.ownMask });
     if (o.wrapProvider) provider = o.wrapProvider(provider);
     const tools = o.tools && provider instanceof RedactingProvider ? provider.guard(o.tools) : o.tools;
     return new ModelEngine({
+      // Der Tag an diesem Gerät, nicht der in London.
+      today: () => { const d = new Date(), two = (n: number) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`; },
       provider, model: choice.model,
       ...(tools ? { tools } : {}), ...(o.policy ? { policy: o.policy } : {}), ...(o.system ? { system: o.system } : {}),
       ...(o.maxSteps ? { maxSteps: o.maxSteps } : {}), ...(o.maxTokensPerReply ? { maxTokensPerReply: o.maxTokensPerReply } : {}),
@@ -929,6 +996,8 @@ export class AiConfig {
       case "anthropic": return new AnthropicProvider({ apiKey: key, baseURL, models: p.models, browser: true, ...f });
       case "openai": return new OpenAIProvider({ apiKey: key, baseURL, models: p.models, ...f });
       case "ollama": return OpenAIProvider.ollama({ baseURL, models: p.models, ...f });
+      case "google": case "mistral": case "deepseek":
+        return new OpenAIProvider({ id: choice.kind, displayName: providerInfo(choice.kind).name, apiKey: key, baseURL, models: p.models, ...f });
       case "openrouter": return new OpenAIProvider({ id: "openrouter", displayName: "OpenRouter", apiKey: key, baseURL, models: p.models, ...f });
       case "compatible": return new OpenAIProvider({ id: "compatible", displayName: "OpenAI-compatible server", apiKey: key || "none", baseURL, models: p.models, ...f });
     }

@@ -3,7 +3,7 @@
 export {
   applyInlineMarkdown, applyMarkdownShortcut, convertEmptyBlock, deleteBackward, deleteBlocks, deleteForward, insertBlock, insertColumns, insertMention,
   setBlockProps, setColumnRatios, dissolveColumns, duplicateBlocks, formatText, indentBlocks, markdownShortcut, mergeBackward, mergeForward,
-  moveBlocks, moveBlocksBy, moveBlocksToPage, newBlockID, outdentBlocks, placeHTMLFile, HTML_FILE_MAX_CHARS, replaceText, setBlockText, setChecked, splitBlock, turnInto, turnIntoEquation, turnIntoPage, wrapInSyncedBlock,
+  moveBlocks, moveBlocksBy, moveBlocksToPage, moveText, newBlockID, outdentBlocks, placeHTMLFile, HTML_FILE_MAX_CHARS, replaceText, setBlockText, setChecked, splitBlock, turnInto, turnIntoEquation, turnIntoPage, wrapInSyncedBlock,
 } from "./blocks.js";
 export type { BlockPlace, DropZone, Focus, ReplaceTextOptions, TextRange } from "./blocks.js";
 export { BASED_CLIPBOARD_MIME, copyBlocks, insertContent, insertContentAfter, isBasedClipboard, parsePaste } from "./paste.js";
@@ -13,4 +13,4 @@ export {
 } from "./tree.js";
 export { editPlainText, hasMark, marksAt, replaceRuns, runsLength, runsOf, setMark, splitRuns, toggleMark, type MarkKey, type Marks, type Run } from "./text.js";
 export { addTableColumn, addTableRow, deleteTableColumn, deleteTableRow, insertTable, setTableCell, setTableColor, tableCellColor, tableModel, tableProps, type TableModel } from "./table.js";
-export { editFlat, FLAT_BREAK, FLAT_OBJECT, flatBeside, flatDoomed, flatPage, flatRange, flatRanges, flatRoots, flatText, isFlatText, isMeetingPart, type FlatEdit, type FlatLine, type FlatMeetingPart, type FlatMeetings } from "./flat.js";
+export { copyFlat, editFlat, FLAT_BREAK, FLAT_OBJECT, flatBeside, flatDoomed, flatPage, flatRange, flatRanges, flatRoots, flatText, isFlatText, isMeetingPart, type FlatEdit, type FlatLine, type FlatMeetingPart, type FlatMeetings } from "./flat.js";

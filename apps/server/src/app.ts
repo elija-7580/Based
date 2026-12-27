@@ -6,7 +6,7 @@ import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import { keyOf, parseKey, StoreReadOnlyError, trashPages, trashedPages, type WorkspaceStore } from "@based/core";
+import { keyOf, parseKey, presenceName, StoreReadOnlyError, trashPages, trashedPages, type WorkspaceStore } from "@based/core";
 import { type SqlDatabase } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
 import { ASSET_CHUNK_LIMIT, ASSET_HASH, AssetError, AssetStore, assetHashesIn, parseRange, referencedAssets } from "./assets.js";
@@ -58,14 +58,14 @@ import { MemberAccounts, memberOf, ownerOnlyRoute, registerMembers } from "./mem
 import { AuditRetention, registerAuditRetention } from "./audit-retention.js";
 import { BackupStatus, registerBackupStatus } from "./backup-status.js";
 import { AuditLog, registerAudit, SERVER_ACTOR, type AuditActor } from "./audit.js";
-import { Backups, unreachableMessage } from "./backups.js";
+import { BackupChanged, Backups, unreachableMessage } from "./backups.js";
 import { FolderSyncService } from "./folder-sync.js";
 import { registerSandboxRoutes } from "./sandbox-routes.js";
 import { registerTranscribeRoutes, type WhisperConfig } from "./transcribe.js";
 import { BrainIndex, registerBrainRoutes, type BrainIndexOptions } from "./brain-index.js";
 import { ImageIndex, type ImageIndexOptions } from "./image-index.js";
 import type { SandboxManager } from "./sandbox.js";
-import { ShareService } from "./share.js";
+import { canEdit, ShareService } from "./share.js";
 import { DEFAULT_GUEST_STORAGE_BYTES } from "./share-assets.js";
 import { createGithub, githubFiles, type GitHubConfig } from "./github.js";
 import { Scheduler } from "./scheduler.js";
@@ -320,7 +320,20 @@ export function createApp(opts: AppOptions): App {
     challenge: (req, route, hadToken) => (route.path === "/mcp" ? mcpChallenge(requestOrigin(req, opts.publicURL), hadToken) : undefined) });
   const collabPath = opts.collabDb ?? (typeof opts.db === "string" && opts.db !== ":memory:" ? opts.db.replace(/(\.sqlite)?$/, ".collab.sqlite") : ":memory:");
   const collabDb = typeof collabPath === "string" ? openNodeDatabase(collabPath) : collabPath;
-  const collab = new Collab({ store: sync.store, states: new YStateStore(collabDb), token: opts.token, acceptToken: ownerToken, guard: router.guard, log, ...(opts.collabDebounce !== undefined ? { debounce: opts.collabDebounce } : {}) });
+  const collab = new Collab({ store: sync.store, states: new YStateStore(collabDb), token: opts.token, acceptToken: ownerToken, knownToken: (t) => share.principal(t) !== undefined, guard: router.guard, log,
+    guest: (t, pageID) => {
+      const p = share.principal(t), who = p && ShareService.who(p), page = sync.store.blocks.get(pageID);
+      if (!p || !who || !page || !share.canRead(p, { kind: "block", data: page })) return undefined;
+      const role = share.rolePage(p, pageID);
+      // Wie der Besitzer seinen Link nennt, bleibt bei ihm: Wer darüber kommt, heißt „Guest“.
+      return role && { who, name: (p.kind === "user" ? presenceName(p.user.name) : undefined) ?? "Guest", write: canEdit(role) };
+    },
+    pushing: () => sync.pushing,
+    guestWrote: ({ who, token }, blocks) => share.assets.beforePush(who, blocks.map((data) => ({ kind: "block", data })), [], (hash) => { const p = share.principal(token); return p !== undefined && share.canReadAsset(p, hash); }),
+    ...(opts.collabDebounce !== undefined ? { debounce: opts.collabDebounce } : {}) });
+  sync.beforePush = (records) => collab.settle(records);
+  sync.isLive = (id, node) => collab.isLive(id, node);
+  share.onAccessChange = () => { collab.recheck(true); };
 
   const persistentDb = typeof opts.db === "string" && opts.db !== ":memory:";
   const temporaryAssets = !opts.assetsDir && !persistentDb;
@@ -477,7 +490,11 @@ export function createApp(opts: AppOptions): App {
   /** Kennung des Serverstarts, nur auf Wunsch (`boot=1`): ältere Clients bekommen dieselbe Antwort wie immer. */
   const bootFor = (url: URL) => sync.boot && url.searchParams.get("boot") === "1" ? { boot: sync.boot } : {};
   router.add("GET", "/sync/v2/pull", ({ url, caller, req }) =>
-    handle(() => (sameProtocol(req), ({ status: 200, jsonText: pageJSON(share.pull(principalOf(caller), sync, intParam(url, "after", 0), intParam(url, "limit", DEFAULT_PAGE), url.searchParams.has("bytes") ? intParam(url, "bytes", 0) : undefined), bootFor(url)) }))), { access: "shared" });
+    handle(() => {
+      sameProtocol(req);
+      const page = share.pull(principalOf(caller), sync, intParam(url, "after", 0), intParam(url, "limit", DEFAULT_PAGE), url.searchParams.has("bytes") ? intParam(url, "bytes", 0) : undefined);
+      return { status: 200, jsonText: pageJSON(page, { ...sync.lineageOf(page.records), ...bootFor(url) }) };
+    }), { access: "shared" });
   router.add("POST", "/sync/v2/push", ({ url, body, caller, req }) =>
     handle(() => {
       sameProtocol(req);
@@ -658,7 +675,7 @@ export function createApp(opts: AppOptions): App {
   // Das Modell lädt an einem Stück; bis dahin sucht `recall` nach Wörtern und Nachbarn, wie ohne Modell.
   const modelStart = setTimeout(() => { void brain.start(); void images.start(); }, MODEL_DELAY_MS);
   modelStart.unref();
-  if (opts.coding) registerCodingRoutes(router, opts.coding, log, opts.codingLongPollMs, opts.codingHost);
+  const disposeCoding = opts.coding && registerCodingRoutes(router, opts.coding, log, opts.codingLongPollMs, opts.codingHost);
   // Womit der Server Läufe ausführt (Abo-Anmeldungen, API-Keys): Zustand für die Verbindungen-Seite, nie ein Schlüssel.
   const ideas = registerCaptureIdeas(router, {
     assets, transcribe,
@@ -729,7 +746,16 @@ export function createApp(opts: AppOptions): App {
     });
     router.add("POST", "/backups", async () => (await backups.reachable()) ? json({ snapshot: (await backups.snapshot(true)) ?? null }, 201) : error(unreachableMessage(backups.dir), 409));
     router.add("GET", "/backups/:name/preview", async ({ params }) => nameOK(params.name!) ? json(await backups.preview(params.name!)) : error("not a backup", 400));
-    router.add("POST", "/backups/:name/restore", async ({ params }) => nameOK(params.name!) ? json(await backups.restore(params.name!)) : error("not a backup", 400));
+    router.add("POST", "/backups/:name/restore", async ({ params, body }) => {
+      if (!nameOK(params.name!)) return error("not a backup", 400);
+      // Ohne Inhalt wie bisher (ältere Apps). Mit `{id}` nur genau die Sicherung aus der Vorschau.
+      let input: unknown = {};
+      try { if (body.length) input = JSON.parse(body.toString("utf8")); } catch { return error("invalid JSON", 400); }
+      if (!input || typeof input !== "object" || Array.isArray(input)) return error("invalid input", 400);
+      const { id } = input as { id?: unknown };
+      if (id !== undefined && (typeof id !== "string" || !id)) return error("id must be the id from the preview", 400);
+      try { return json(await backups.restore(params.name!, id)); } catch (e) { if (e instanceof BackupChanged) return error(e.message, 409); throw e; }
+    });
   }
 
   const revision = process.env.BASED_BUILD ?? "";
@@ -741,15 +767,17 @@ export function createApp(opts: AppOptions): App {
   // Verwalten (Geräte, Kopplung, MCP-Zugänge): Haupt-Token oder ein über das Konto angemeldetes Gerät.
   // Weitere Konten (members.ts): ein Admin verwaltet wie ein angemeldetes Gerät des Besitzers.
   const mainOnly = canManage(account, (device) => members.isAdminDevice(device));
-  registerSharedAccounts(router, shared, sync.store, mainOnly);
+  registerSharedAccounts(router, shared, sync.store, mainOnly, canManage(account));
   registerPairing(router, devices, opts.nowMillis, mainOnly, (device, by) => members.adopt(by, device), audit);
   const second = secondFactorCheck(router, twoFactor, opts.nowMillis, (id) => audit.failedSignIn(id === OWNER_ACCOUNT ? account.state().login : members.get(id)?.login, "second_factor"));
   const work = new PasswordWork();
   const otherAccounts = registerMembers(router, { work, members, account, devices, share, audit, manage: mainOnly, ...clock, second,
     extra: (id) => { const c = company.of(id); return { twoFactor: twoFactor.enabled(id), companySignIn: c !== undefined, companyOnly: c?.only === true }; },
-    onRemoved: (id) => { twoFactor.remove(id); company.block(id); },
+    // Wer selbst geht, darf über die Firma wiederkommen; wer entfernt wurde, nur mit einer neuen Einladung.
+    onRemoved: (id, bySelf) => { twoFactor.remove(id); if (bySelf) company.disconnect(id); else company.block(id); },
     onPasswordSet: (id) => company.hasPassword(id) });
-  const { attempt, withPassword, signIn } = registerAccount(router, account, devices, work, opts.nowMillis, grants, otherAccounts, audit, second);
+  const { attempt, withPassword, signIn } = registerAccount(router, account, devices, work, opts.nowMillis, grants, otherAccounts, audit, second,
+    () => { twoFactor.remove(OWNER_ACCOUNT); company.disconnect(OWNER_ACCOUNT); });
   registerAgentPolicy(router, sync.agentPolicy, account, withPassword, audit);
   // Offene Sitzungen von Claude Code und Codex liefen noch mit den alten Regeln: beenden, die nächste startet mit den neuen.
   sync.agentPolicy.onChange.add(() => opts.coding?.closeAll());
@@ -928,6 +956,7 @@ export function createApp(opts: AppOptions): App {
         ...(session && opts.coding ? { placeholders: () => opts.coding!.placeholders(session) } : {}),
         commands: caller?.kind === "mcp" ? devices.commands(caller.device) : undefined,
         appActor: app ? { kind: "agent", name: app.name + " · " + app.id } : undefined,
+        appName: app ? app.name : undefined,
         registerEffect: (id, name, input) => ledger.record(id, device, name, effectInput(name, input)),
       };
       // Gewöhnliche Werkzeugaufrufe ohne den Umweg über das SDK (mcp-direct.ts); Rechte und Aufrufer wie unten.
@@ -1045,6 +1074,7 @@ export function createApp(opts: AppOptions): App {
       });
     },
     async close() {
+      disposeCoding?.();
       clearInterval(companySweep);
       stopRetention();
       if (gc) clearInterval(gc);

@@ -37,10 +37,10 @@ import type { AddEntryResult, CompanyItem, Created, PersonItem, PipelineEntry, P
 import { isPersonalDomain, normalizeDomain, normalizeEmail, parseDomains } from "./domains.js";
 import { amount, dateLabel, dueLabel, durationLabel, fullDate, matchCalls, relativeTime } from "./model.js";
 import { CustomersSidebar } from "./CustomersSidebar.js";
-import { AddRelationDialog, NewContactDialog, NewPipelineDialog, RowLink, Tile, companyLabel, message, personLabel, useCalendarEvents, useOverview } from "./parts.js";
+import { AddRelationDialog, NewContactDialog, NewPipelineDialog, RowLink, Tile, companyLabel, matchesOf, message, personLabel, useCalendarEvents, useOverview } from "./parts.js";
 import { NetworkView } from "./Network.js";
 import { PrivateNote } from "./PrivateNote.js";
-import { Timeline } from "./Timeline.js";
+import { LastContact, Timeline } from "./Timeline.js";
 import { MeetingTasks } from "./MeetingTasks.js";
 import "./customers.css";
 
@@ -216,7 +216,9 @@ function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNav
           if (!q) patch.companyID = null;
           else {
             const low = q.toLowerCase(), domain = /[./]/.test(low) && !low.includes(" ") ? normalizeDomain(low) : undefined;
-            const hit = data?.companies.find((c) => c.name.toLowerCase() === low || (domain !== undefined && c.domains.includes(domain)));
+            const hits = matchesOf(data?.companies ?? [], q);
+            if (hits.length > 1) throw new Error(`${hits.length} companies are called “${q}”. Enter the domain of the one you mean${hits.some((c) => c.domains[0]) ? `, like ${hits.find((c) => c.domains[0])!.domains[0]}` : ""}.`);
+            const hit = hits[0] ?? data?.companies.find((c) => c.name.toLowerCase() === low || (domain !== undefined && c.domains.includes(domain))); // auch eine archivierte
             patch.companyID = hit?.id ?? (await client.customers<Created>({ op: "createCompany", ...(domain ? { domain: q } : { name: q }) })).id;
           }
         }
@@ -300,7 +302,7 @@ function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNav
             <p className="t-meta">
               {item.archived ? "Archived · " : ""}
               {fromDB ? <span data-testid="customer-source">From <a href={`#page-${recordID}`} onClick={(e) => { e.preventDefault(); onNavigate({ name: "page", id: recordID }); }}>{fromDB}</a> · </span> : null}
-              {item.lastMs !== undefined ? <span title={fullDate(item.lastMs)}>{company ? "Last interacted" : "Last contacted"} {relativeTime(item.lastMs, now).replace(/^Just now$/, "just now").replace(/^Yesterday$/, "yesterday")}</span> : company ? "No interaction yet" : "Not contacted yet"}
+              <LastContact lastMs={item.lastMs} company={company} emails={emails} now={now} />
               {next ? <span data-testid="customer-next-event" title={fullDate(next.startMs)}> · Next: {next.title}, {dateLabel(next.startMs, now)}</span> : null}
               {due !== undefined ? <span data-testid="customer-due" title={fullDate(due)}> · Stay in touch: {dueLabel(due, now)}</span> : null}
             </p>
@@ -443,7 +445,7 @@ function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNav
               <h2 className="t-section">People</h2>
               {dialog === "contact" ? null : <BasedButton label="Add person" keys={ACTION_KEYS.create} icon={<Icon name="plus" size={16} />} onClick={() => setDialog("contact")} />}
             </div>
-            {dialog === "contact" && company ? <NewContactDialog data={data} client={client} company={{ id: recordID, name: title }} onClose={() => setDialog(undefined)} onDone={() => { setDialog(undefined); reload(); }} /> : null}
+            {dialog === "contact" && company ? <NewContactDialog data={data} client={client} company={{ id: recordID, name: title }} onClose={() => setDialog(undefined)} onDone={(r) => { setDialog(undefined); reload(); if (r.existed) onNavigate({ name: "customer", id: r.id }); }} /> : null}
             {detail.people.length ? (
               <ul className="group">
                 {detail.people.map((p) => (

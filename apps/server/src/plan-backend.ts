@@ -6,15 +6,32 @@
 // Aufbau nach dem Vorbild von Orca (stablyai/orca, MIT): jeder Agent ist die unveränderte CLI des Anbieters mit
 // der Anmeldung ihres Besitzers. Kein Code von dort übernommen.
 import { chatgptStatus, claudePlanStatus, CodingError, toolCatalog, type ChatGPTStatus, type ClaudePlanStatus, type CodexChatBackend, type CodexLogin, type CodingSessions } from "@based/brain";
+import { desktopChannel } from "@based/core";
 import { claudeLoggedIn, which } from "@based/brain/acp-node";
+import { accountStatus } from "./runtime-account-routes.js";
 import { CliChecks } from "./cli-checks.js";
 
 /** Rechner, auf dem die Agenten laufen: Home (CLI-Verlauf, Logins), Umgebung, freigegebene Variablen je Agent. */
 export interface CodingHost {
   home: string;
+  /** Optional starting folder for the local owner. */
+  projectFolder?: string;
+  guard?: { command: string; args: string[] };
   env: Readonly<Record<string, string | undefined>>;
   approvedEnv: Readonly<Record<string, readonly string[]>>;
+  /**
+   * „Based Notes“ für alle: Anthropic erlaubt fremden Apps nicht, eine Claude.ai-Anmeldung anzubieten, weiterzureichen
+   * oder zu speichern (code.claude.com/docs/en/legal-and-compliance, gelesen 27.12.2026). Jeder meldet sein eigenes Claude
+   * Code selbst an: im Terminal des Rechners (`terminal`) oder im Container des fertigen Images (`container`).
+   */
+  claudeSignIn?: "terminal" | "container";
 }
+
+/** Wie Claude angemeldet wird. Nur der Kanal „stable“ (App und fertiges Image) gibt die Anmeldung in Based ab. */
+export function claudeSignInFor(channel: string | undefined, local: boolean): Pick<CodingHost, "claudeSignIn"> {
+  return desktopChannel(channel) === "stable" ? { claudeSignIn: local ? "terminal" : "container" } : {};
+}
+export const CONTAINER_CLAUDE = "docker compose exec based claude";
 
 /** Nur freigegebene Variablen eines Agenten (für die Login-Prüfung). */
 export function approvedValues(host: CodingHost, agentId: string): Record<string, string | undefined> {
@@ -44,7 +61,9 @@ export async function claudeStatusOf(coding: CodingSessions, host: CodingHost): 
   // Der Adapter kann fest installiert sein (Docker-Image): dann braucht es kein npx.
   const agent = coding.agents().find((a) => a.id === "claude");
   const needsNpx = agent === undefined || agent.command === "npx";
-  const status = claudePlanStatus({ agentEnabled: agent !== undefined, path, version, loggedIn, npx: !needsNpx || npx !== undefined, cwd: coding.roots[0], install });
+  const plan = claudePlanStatus({ agentEnabled: agent !== undefined, path, version, loggedIn, npx: !needsNpx || npx !== undefined, cwd: coding.roots[0], install });
+  const status: ClaudePlanStatus = !host.claudeSignIn ? plan : { ...plan, signIn: "terminal",
+    ...(host.claudeSignIn === "container" && plan.fix && { fix: plan.installed ? CONTAINER_CLAUDE : "docker compose exec based based-clis claude" }) };
   const approved = approvedValues(host, "claude");
   if (approved.ANTHROPIC_API_KEY || approved.ANTHROPIC_AUTH_TOKEN) {
     return { ...status, ready: false, loggedIn: false, summary: "The claude session has an API credential. Remove it from BASED_CODING_ENV and restart the server before using your subscription.", fix: undefined };
@@ -62,7 +81,8 @@ export function localPlanBackend(coding: CodingSessions, host: CodingHost): Code
   return {
     chatgpt: () => chatgptStatusOf(coding, host),
     claude: () => claudeStatusOf(coding, host),
-    create: (i) => coding.create({ agentId: i.agent, cwd: i.cwd, mode: i.mode, effort: i.effort, model: i.model, thinking: i.thinking, purpose: i.purpose, connections: i.connections }),
+    accountStatus: id=>accountStatus(coding,id),
+    create: (i) => coding.create({ account:i.account, agentId: i.agent, cwd: i.cwd, mode: i.mode, effort: i.effort, model: i.model, thinking: i.thinking, purpose: i.purpose, connections: i.connections }),
     session: async (id) => need(id),
     prompt: async (id, prompt) => coding.prompt(id, prompt),
     events: (id, since, waitMs, signal) => coding.events(id, since, waitMs, signal),

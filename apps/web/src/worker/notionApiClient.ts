@@ -3,7 +3,7 @@
 // und liefert am Ende die `ImportPayload` für `StoreClient.commitImport`. `cancel()` bricht laufende Anfragen ab und
 // beendet den Worker.
 import type { NotionAPIImportOptions as NotionImportOptions, NotionTransport } from "@based/core";
-import { ImportCancelledError } from "./importClient.js";
+import { ImportCancelledError, IMPORT_NOT_STARTED, onWorkerFailure } from "./importClient.js";
 import type { ImportPayload, PackedImportPayload, StreamedAsset } from "./importer.js";
 
 export type NotionWorkerRequest =
@@ -20,6 +20,7 @@ export type NotionWorkerEvent =
 export interface NotionWorkerLike {
   postMessage(msg: NotionWorkerRequest, transfer?: Transferable[]): void;
   addEventListener(type: "message", fn: (e: { data: NotionWorkerEvent }) => void): void;
+  addEventListener(type: "error" | "messageerror", fn: () => void): void;
   terminate(): void;
 }
 
@@ -66,6 +67,7 @@ export function runNotionImport(s: NotionImportStart): NotionImportJob {
     worker.terminate();
   };
   const forwarded: Promise<boolean>[] = [];
+  onWorkerFailure(worker, () => finish(() => settle!.reject(new Error(IMPORT_NOT_STARTED))));
   worker.addEventListener("message", (e) => {
     const m = e.data;
     switch (m.type) {

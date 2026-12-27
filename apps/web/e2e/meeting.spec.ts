@@ -9,7 +9,7 @@ import { join } from "node:path";
 // (--use-fake-device-for-media-stream); transkribiert wird mit dem festen Test-Transcriber, zusammengefasst mit einer
 // ScriptedEngine (beides über globalThis.__basedMeeting). WebKit hat unter Playwright kein Fake-Mikrofon – dort läuft
 // nur der Teil ohne Aufnahme (Block anlegen, Notizen, Neuladen). Screenshots mit BASED_SCREENSHOTS=1 (Chromium):
-// docs/design/screens/web-meeting-light.png / -dark.png.
+// test-results/screens/web-meeting-light.png / -dark.png.
 
 const SHOTS = process.env.BASED_SCREENSHOTS === "1";
 
@@ -95,7 +95,7 @@ async function shots(page: Page, browserName: string, name: string) {
     for (const theme of ["light", "dark"] as const) {
       await setTheme(page, theme);
       await page.waitForTimeout(800);
-      await page.screenshot({ path: `../../docs/design/screens/web-meeting${name}${size.suffix}-${theme}.png` });
+      await page.screenshot({ path: `test-results/screens/web-meeting${name}${size.suffix}-${theme}.png` });
     }
   }
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -319,7 +319,7 @@ test("Feedback 17. 11.: Einstellungen nennen den fehlenden Schritt für die Tran
     for (const theme of ["light", "dark"] as const) {
       await setTheme(page, theme);
       await page.waitForTimeout(500);
-      await page.screenshot({ path: `../../docs/design/screens/web-settings-transcription-${theme}.png` });
+      await page.screenshot({ path: `test-results/screens/web-settings-transcription-${theme}.png` });
     }
   }
 });
@@ -373,7 +373,7 @@ test("Elija 17.11.: Einstellungen – Modell wählen, laden mit Fortschritt, ber
     for (const theme of ["light", "dark"] as const) {
       await setTheme(page, theme);
       await page.waitForTimeout(400);
-      await page.screenshot({ path: `../../docs/design/screens/web-settings-transcription-${name}-${theme}.png` });
+      await page.screenshot({ path: `test-results/screens/web-settings-transcription-${name}-${theme}.png` });
     }
     await setTheme(page, "light");
   };

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 // Elija 18.11.: Einstellungen in drei Gruppen, Schrift getrennt vom Stil, Suchfeld über der Seitenliste
-// (bewusst nicht in ⌘K). Bildschirmfotos mit BASED_SCREENSHOTS=1 (Chromium) nach docs/design/screens/.
+// (bewusst nicht in ⌘K). Bildschirmfotos mit BASED_SCREENSHOTS=1 (Chromium) nach test-results/screens/.
 
 const SHOTS = process.env.BASED_SCREENSHOTS === "1";
 
@@ -126,7 +126,7 @@ for (const theme of ["light", "dark"] as const) {
       await search(page).fill("font");
       await expect(results(page).first()).toBeVisible();
       await page.waitForTimeout(300);
-      await page.screenshot({ path: `../../docs/design/screens/web-settings-search-${w}x${h}-${theme}.png` });
+      await page.screenshot({ path: `test-results/screens/web-settings-search-${w}x${h}-${theme}.png` });
     }
   });
 }

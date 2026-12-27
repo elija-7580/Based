@@ -125,7 +125,9 @@ function MemoryViewContent({ client, snap, only, onShowAll, onNavigate }: {
       await client.command(command);
       const again = (c: Command) => async () => { setUndo(undefined); await client.command(c); reload(n => n + 1); };
       setUndo(inverse ? { message, run: offerUndo(undefined, again(inverse), { label: message.replace(/\.$/, ""), redo: again(command) }) } : undefined);
-      setEdit(undefined);
+      // Eine angefangene Änderung an einer anderen Zeile bleibt offen (C05-8).
+      const over = command.op === "rename" ? [command.id] : command.op === "trash" ? command.ids : [];
+      setEdit((now) => (now && over.includes(now.id) ? undefined : now));
       reload(n => n + 1);
     } catch { setError("Could not change the memory. Try again."); }
     finally { setBusy(false); }

@@ -23,7 +23,13 @@ import {
   isTrashed,
   iconText,
   keysBetween,
+  heldLinks,
+  heldMeetings,
   LinkIndex,
+  meetingBlocks,
+  prepareScans,
+  runAtOnce,
+  Steps,
   syncedDependencies,
   syncedOriginal,
   movePages,
@@ -50,6 +56,7 @@ import {
   MemoryHistoryStorage,
   VersionHistory,
   type Block,
+  type Work,
   type GraphFilter,
   type HistoryStorage,
   type PageGraph,
@@ -57,6 +64,7 @@ import {
   type StoreChange,
   type WireRecord,
   mergeBlockEdit,
+  mergeConcurrentBlock,
   WorkspaceStore,
   assetIDsInStore,
   type HybridContentResult,
@@ -77,7 +85,7 @@ import {
   type Stamp,
   isTaskTracker,
 } from "@based/core";
-import { AssetError, AssetSync, MemoryAssetBlobStore, MemoryYDocStorage, pendingServerChange, PULLED_KEY, PUSH_ALL_KEY, PUSHED_KEY, SERVER_CONSENT_KEY, SERVER_RUNS_KEY, SERVER_CHANGE_PAUSED, recoverWrites, SyncClient, type WriteRecovery, type AssetBlobStore, type DeviceNodeStore, type SqlitePersistence, type YDocStorage } from "@based/sync";
+import { AssetError, AssetSync, limitedFetch, MemoryAssetBlobStore, MemoryYDocStorage, pendingServerChange, PULLED_KEY, PUSH_ALL_KEY, PUSHED_KEY, SERVER_CONSENT_KEY, SERVER_RUNS_KEY, SERVER_CHANGE_PAUSED, recoverWrites, SyncClient, type WriteRecovery, type AssetBlobStore, type DeviceNodeStore, type SqlitePersistence, type YDocStorage } from "@based/sync";
 import type { AssetStore, StoredAsset } from "./assets.js";
 import type { ImportSummary } from "./interop.js";
 import type { ImportPayload, PackedImportPayload } from "./importer.js";
@@ -90,9 +98,10 @@ import type { ChatHost } from "./chat.js";
 import type { AgentHost } from "./agents.js";
 import type { DriveHost } from "./drive.js";
 import type { BrainHost } from "./brain.js";
-import type { OpenTodoIndex } from "@based/brain/home";
 import type { domain, localModels } from "@based/brain";
-import { BUSY_REPORT_MS, LIVE_TEXT_WAIT_MS, type MeetingListItem, type StoreInfo } from "./protocol.js";
+import { nextMessage } from "./nextMessage.js";
+import { BUSY_REPORT_MS, LIVE_TEXT_WAIT_MS, liveTextOn, type MeetingListItem, type StoreInfo } from "./protocol.js";
+import { ApartText, sameText, withEdit } from "./apart.js";
 import type { AssetGetResult, AssetInfo, Command, LocalModelAction, LocalModelInfo, LocalModelPurpose, DatabaseInfo, Event, GraphResult, HistoryAction, InitResult, PageInfo, ConnectedItem, QuickFindHit, RelationCandidates, RequestMessage, SearchResult, StatusInfo, SyncConfig, SyncState, SyncedRecords } from "./protocol.js";
 
 export interface OpenedWorkspace {
@@ -165,7 +174,7 @@ function placeOf(store: WorkspaceStore, id: string): string[] {
 
 const ASSET_URL_MIGRATED = "migration.assetURLBlocks";
 
-/** Vorbereitung im Hintergrund (`prepareStep`): Dauer eines Stücks, Ruhe nach einer Anfrage, Zeilen je Nachlade-Schritt, Blöcke je Index-Portion. */
+/** Lange Arbeit und Vorbereitung im Hintergrund (`inSlices`, `prepareStep`): Dauer eines Stücks, Ruhe nach einer Anfrage, Zeilen je Nachlade-Schritt, Blöcke je Index-Portion. */
 const SLICE_MS = 10, QUIET_MS = 60, LOAD_ROWS = 1024, INDEX_BLOCKS = 250;
 
 /** Was die Replik einer offenen Seite außer ihrem Teilbaum führt (siehe `syncedDeps`). */
@@ -192,8 +201,12 @@ interface RelatedSet {
   sources: RelationSources;
 }
 
+/** So lange nach einer Änderung vom Sync kann ein Fenster noch auf dem Stand davor weiterschreiben. */
+const SYNC_JUST_NOW_MS = 10_000;
 /** So lange wartet eine Seite beim Öffnen auf die Auskunft, ob der Server wieder da ist. */
 const PENDING_CHECK_MS = 2_000;
+/** So lange gehen Dateien den Records voraus, die sie nennen; danach überholen die Records. */
+const FILES_FIRST_MS = 2_000;
 
 export class StoreHost {
   ws: OpenedWorkspace | undefined;
@@ -215,20 +228,14 @@ export class StoreHost {
   private readonly stepScope = Math.random().toString(36).slice(2);
   private flushQueued = false;
   private openPages = new Map<string, Set<RecordKeyString>>();
-  private pageDelta = new Map<string, { upserts: Map<RecordKeyString, WireRecord>; deletions: Set<RecordKeyString> }>();
+  private pageDelta = new Map<string, { upserts: Map<RecordKeyString, WireRecord>; deletions: Set<RecordKeyString>; corrected?: Set<RecordKeyString> }>();
   /** Volltextindex für Quick Find: einmal gebaut, danach inkrementell (geänderte Records vor der nächsten Suche). */
   private index: SearchIndex | undefined;
   /** Solange der Index noch entsteht: der Rest des Aufbaus. */
   private indexSteps: Generator<void, void> | undefined;
   private indexDirty = new Set<RecordKeyString>();
   private pendingSearch: { id: number; query: string; limit: number; filters?: SearchFilters | undefined; sort?: SearchSort | undefined } | undefined;
-  /** Backlink-Index: beim ersten Gebrauch gebaut, danach inkrementell (wie der Volltextindex). */
-  private links: LinkIndex | undefined;
   private relations: domain.RelationIndex | undefined;
-  private linksDirty = new Set<RecordKeyString>();
-  /** Offene Kästchen für Home (BSD-686): beim ersten Gebrauch gesucht, danach inkrementell (wie der Backlink-Index). */
-  private todos: OpenTodoIndex | undefined;
-  private todosDirty = new Set<RecordKeyString>();
   /** Je offener Seite: Synced-Originale von anderen Seiten (samt Inhalt) und deren Vorfahren, die die Replik mitführt. */
   /**
    * Je offener Seite, was ihre Replik außer dem eigenen Teilbaum führt. `related`: Ziel-Datenbanken von Relationen
@@ -264,7 +271,7 @@ export class StoreHost {
    * WebKit merkt sich einen gescheiterten Import allerdings bis zum Neuladen, darum rät die Meldung unten dazu.
    */
   loadFeatures(): Promise<Features> {
-    return (this.featuresLoad ??= import("./features.js").then((f) => {
+    return (this.featuresLoad ??= this.importFeatures().then((f) => {
       this.features = f;
       const missed = this.missed.splice(0);
       for (const note of missed) note();
@@ -275,6 +282,24 @@ export class StoreHost {
       this.featuresLoad = undefined;
       throw e;
     }));
+  }
+
+  /**
+   * Vor einem Fehlschlag kurz warten und selbst noch einmal versuchen: WebKit bricht beim Neuladen alles ab, was noch lädt,
+   * und wartende Anfragen meldeten der gehenden Seite Fehler, obwohl nichts fehlt. Einen Aussetzer im Netz überbrückt es
+   * auch. Die Pausen gelten je Worker nur einmal: Ohne Netz soll danach nicht jede Eingabe auf sie warten.
+   */
+  private featurePauses = [250, 1000];
+  private async importFeatures(): Promise<Features> {
+    for (;;) {
+      try {
+        return await import("./features.js");
+      } catch (e) {
+        const pause = this.featurePauses.shift();
+        if (pause === undefined || this.stopped) throw e;
+        await new Promise((r) => setTimeout(r, pause));
+      }
+    }
   }
 
   private get f(): Features {
@@ -324,6 +349,18 @@ export class StoreHost {
   /** Eine Anfrage der UI. Antworten gehen als `reply` mit derselben ID zurück. */
   async handle(msg: RequestMessage): Promise<void> {
     const reply = (result: unknown) => this.opts.post({ type: "reply", id: msg.id, ok: true, result });
+    const fail = (e: unknown) => this.opts.post({ type: "reply", id: msg.id, ok: false, error: e instanceof Error ? e.message : String(e) });
+    // Antwort außerhalb der Schlange: Warten auf Dateien, Netz oder ein Modell hält keine andere Anfrage auf.
+    const later = (result: Promise<unknown>) => void result.then(reply, fail).then(() => { if (!this.stopped) this.flush(); });
+    // Lange Arbeit: Was in eine Zeitscheibe passt, ist sofort beantwortet; der Rest läuft in Stücken neben den Anfragen.
+    const answer = (work: Work<unknown>) => {
+      const done = (v: unknown) => (v instanceof Promise ? later(v) : reply(v));
+      for (const end = performance.now() + SLICE_MS; performance.now() < end; ) {
+        const r = work.next();
+        if (r.done) return done(r.value);
+      }
+      later(this.inSlices(op, work, true));
+    };
     if (!this.features && !EARLY.has(msg.type)) await this.loadFeatures().catch(() => undefined);
     this.currentRequest = msg.type === "command" ? `command ${msg.command.op}` : msg.type;
     const op = this.currentRequest, began = Date.now();
@@ -338,9 +375,11 @@ export class StoreHost {
         case "openPage": reply(this.openPage(msg.pageID)); break;
         case "closePage": this.openPages.delete(msg.pageID); this.pageDelta.delete(msg.pageID); this.syncedDeps.delete(msg.pageID); this.syncedDirty.delete(msg.pageID); this.history?.pageClosed(msg.pageID); reply(true); break;
         case "pageInfo": reply(this.pageInfos(msg.ids)); break;
-        case "findPages": reply(this.findPages(msg.query, msg.limit ?? 8)); break;
-        case "backlinks": reply(this.backlinks(msg.pageID)); break;
-        case "connected": reply(this.connected(msg.objectID)); break;
+        case "findPages": this.whenPrepared(() => {
+          try { reply(this.findPages(msg.query, msg.limit ?? 8)); } catch (e) { fail(e); }
+        }); break;
+        case "backlinks": answer(this.afterScans(() => this.backlinks(msg.pageID))); break;
+        case "connected": answer(this.afterScans(() => this.connected(msg.objectID))); break;
         case "linkObjects": {
           const r = this.f.domain.linkObjects(this.store, msg.fromID, msg.toID);
           reply("error" in r ? { ok: false, error: r.error } : { ok: true, existed: r.existed });
@@ -359,14 +398,18 @@ export class StoreHost {
         case "datedPages": reply(this.f.datedPages(this.store, msg.fromMs, msg.toMs, msg.databaseIDs)); break;
         case "openTasks": reply(this.f.openTasks(this.store)); break;
         case "completeDue": reply(this.completeDue(msg.rowID)); break;
-        case "openTodos": reply(this.todoIndex().list(this.store, msg.limit)); break;
+        case "openTodos": answer(this.afterScans(() => this.f.heldTodos(this.store)!.index.list(this.store, msg.limit))); break;
         case "completeTodo": reply(this.f.checkTodo(this.store, msg.blockID)); break;
         case "todoToTask": {
           reply(this.command({ op: "todoToTask", blockID: msg.blockID }));
           break;
         }
-        case "meetings": reply(this.meetings()); break;
-        case "calls": reply(await this.f.callsRequest(this.store, msg.q)); break;
+        case "meetings": answer(this.afterScans(() => this.meetings())); break;
+        // Nur die lesenden: Umbenennen, Anlegen und Löschen behalten ihren Platz in der Schlange (sonst überholt sie ein Undo).
+        case "calls":
+          if (msg.q.op === "list" || msg.q.op === "search") answer(this.afterScans(() => this.f.callsRequest(this.store, msg.q)));
+          else reply(this.f.callsRequest(this.store, msg.q));
+          break;
         case "customers": reply(await this.f.customersRequest(this.store, msg.q)); break;
         // ADR 0017 Stufe B: Mit Laden nach Bedarf müsste jede Seitenöffnung die ganze Datei absuchen (gemessen 1 s bei
         // 520 000 Records). Bis die Suche über einen Index in SQLite läuft, gibt es dort keine unverlinkten Erwähnungen.
@@ -385,28 +428,23 @@ export class StoreHost {
           // The acknowledgement must also work across tabs where status broadcasts can arrive later.
           reply(!this.sync?.serverChange);
           break;
-        case "syncNow": await this.sync?.syncNow(); reply(true); break;
+        // Eine Runde kann am Netz hängen: sie darf keine andere Anfrage aufhalten.
+        case "syncNow": later((this.sync?.syncNow() ?? Promise.resolve()).then(() => true)); break;
         case "confirmServerChange": reply(this.confirmServerChange(msg.to)); break;
         case "commitImport": reply(await this.commitImport(msg.payload, msg.parent)); break;
-        case "importAsset": reply(await this.importAsset(msg.assetID, msg.bytes, msg.name, msg.mime)); break;
+        case "importAsset": reply(await this.importAsset(msg.assetID, msg.bytes, msg.name, msg.mime, msg.hybrid)); break;
         case "hybridStructure": reply(this.hybridStructure(await transfer(), msg.wire, msg.parent)); break;
         case "hybridPending": reply(this.f.hybridPending(this.store)); break;
         case "hybridContent": reply(this.hybridContent(await transfer(), msg.batch)); break;
         case "discardImport": reply(await this.discardImport()); break;
         case "exportPage": reply(await (await transfer()).exportPage(this.store, msg.pageID, msg.format, this.exportAssets(), msg.html)); break;
-        case "exportWorkspace": reply(await (await transfer()).exportWorkspace(this.store, msg.format, this.exportAssets(), msg.html)); break;
+        case "exportWorkspace": later(transfer().then((t) => t.exportWorkspace(this.store, msg.format, this.exportAssets(), msg.html, (work) => this.inSlices(op, work)))); break;
         case "printPage": reply(await (await transfer()).printPage(this.store, msg.pageID, this.exportAssets(), msg.css)); break;
         case "library": reply(libraryItems(this.store, msg.includeCRM)); break;
-        case "graph": reply(this.graph(msg.filter)); break;
+        case "graph": answer(this.graphWork(msg.filter)); break;
         case "history": reply(this.historyAction(msg.action)); break;
         case "assetPut": reply(await this.assetPut(msg.bytes, msg.name, msg.mime)); break;
-        // Nicht abwarten: ein Download darf die Nachrichten-Schlange des Workers nicht aufhalten.
-        case "assetGet":
-          void this.assetGet(msg.asset).then(
-            (r) => this.opts.post({ type: "reply", id: msg.id, ok: true, result: r }),
-            (e: unknown) => this.opts.post({ type: "reply", id: msg.id, ok: false, error: e instanceof Error ? e.message : String(e) }),
-          );
-          break;
+        case "assetGet": later(this.assetGet(msg.asset)); break;
         case "chat": reply(await this.chat.handle(msg.action)); break;
         case "agents":
           if (msg.action.op === "contextPack" && this.memoryEmbeddingsAllowed) {
@@ -417,16 +455,21 @@ export class StoreHost {
           break;
         case "drive": reply(this.drive.handle(msg.action)); break;
         case "brain": {
+          const work = this.brain.work(msg.action);
+          if (work) { answer(work); break; }
+          // Ein lokales Modell rechnet: so lange bleibt die Schlange frei für Änderungen und Widerruf.
           const result = this.brain.handle(msg.action);
-          if (msg.action.op === "personal" || (msg.action.op === "tool" && msg.action.name === "recall_memories")) {
-            // Leave the queue free for edits and Revoke during local inference.
-            void Promise.resolve(result).then(reply, (e: unknown) => this.opts.post({
-              type: "reply", id: msg.id, ok: false, error: e instanceof Error ? e.message : String(e),
-            }));
-          } else reply(await result);
+          if (result instanceof Promise) later(result);
+          else reply(result);
           break;
         }
         case "ydocLoad": reply(this.ydocs.get(msg.rootID) ?? null); break;
+        case "apartTake": reply(this.apart?.take(msg.keys) ?? []); break;
+        case "apartDone": this.apart?.done(msg.keys); reply(true); break;
+        case "liveTextSent":
+          this.ws?.persistence.sentLive(msg.texts, msg.confirmed);
+          reply(true);
+          break;
         case "liveTextWaiting":
           if (msg.waiting) this.liveTextTabs.add(msg.tab);
           else this.liveTextTabs.delete(msg.tab);
@@ -449,19 +492,32 @@ export class StoreHost {
           break;
         }
         // BSD-231: Laden dauert – nicht abwarten, die Nachrichten-Schlange des Workers läuft weiter.
-        case "localModels":
-          void this.localModels(msg.action, msg.consent).then(
-            (r) => this.opts.post({ type: "reply", id: msg.id, ok: true, result: r }),
-            (e: unknown) => this.opts.post({ type: "reply", id: msg.id, ok: false, error: e instanceof Error ? e.message : String(e) }),
-          );
-          break;
+        case "localModels": later(this.localModels(msg.action, msg.consent)); break;
       }
     } catch (e) {
-      this.opts.post({ type: "reply", id: msg.id, ok: false, error: e instanceof Error ? e.message : String(e) });
+      fail(e);
     }
     this.flush();
     // `init` wartet auf Dateien und Netz – das blockiert die Schlange nicht und wird nicht gemeldet.
     if (msg.type !== "init") this.reportBusy(op, began);
+  }
+
+  /**
+   * Arbeit in Zeitscheiben von `SLICE_MS`; dazwischen kommen wartende Nachrichten dran. Gemeldet wird nur, was am Stück
+   * zu lange dauerte. `later`: die erste Scheibe ist schon verbraucht.
+   */
+  private async inSlices<T>(op: string, work: Work<T>, later = false): Promise<T> {
+    let began = Date.now();
+    const steps = new Steps({ sliceMs: SLICE_MS, pause: async () => {
+      this.reportBusy(op, began);
+      await nextMessage();
+      if (this.stopped) throw new Error("Based closed this workspace.");
+      began = Date.now();
+    } });
+    if (later) await steps.pause();
+    const result = await steps.run(work);
+    this.reportBusy(op, began);
+    return result;
   }
 
   /** Feedback 20. 11.: lange Arbeit im Worker melden, damit wartende Anfragen ihren Verursacher nennen (shell/hangs.ts). */
@@ -513,6 +569,13 @@ export class StoreHost {
 
   /** Tabs mit getrenntem Echtzeit-Text (packages/editor/src/yjs/collab.ts, `settle`). */
   private readonly liveTextTabs = new Set<string>();
+  private liveTextUsed = false;
+  /** Blöcke, die der Sync eben geändert hat, mit dem Zeitpunkt: Ein Fenster kann das noch nicht gesehen haben. */
+  private readonly fromSync = new Map<string, number>();
+  /** Textänderungen dieses Workers (Agenten, Rückgängig), solange ein Fenster denselben Text aus dem Y.Doc ableitet. */
+  private apart: ApartText | undefined;
+  /** Während `applyLocal`: Blöcke, deren Text das Fenster selbst über Yjs schickt. */
+  private fromLiveText: ReadonlySet<string> = new Set();
   private liveTextSettled: (() => void) | undefined;
 
   /** Vor dem Push: jeder Tab gleicht seinen Echtzeit-Text zuerst ab oder verwirft ihn. */
@@ -576,11 +639,24 @@ export class StoreHost {
       if (partial && !store.isReadOnly) this.ws.persistence.setMeta(ASSET_URL_MIGRATED, "1");
     }
     store.observe((c) => this.onChange(c));
+    const apart = (this.apart = new ApartText(store, {
+      seqOf: (id) => this.ws?.persistence.change(`block:${id}` as RecordKeyString)?.seq ?? 0,
+      pushed: () => this.ws?.persistence.metaInt(PUSHED_KEY) ?? 0,
+    }, (edits) => this.opts.post({ type: "apartEdits", edits }), (id) => [...this.openPages.values()].some((keys) => keys.has(`block:${id}` as RecordKeyString))));
+    store.observe((c) => {
+      if (this.liveTextUsed) apart.note(c, this.fromLiveText);
+      if ((c.origin !== "remote" && c.name !== "Merge") || c.keys.length > 200) return;
+      const now = Date.now();
+      for (const [id, at] of this.fromSync) if (now - at > SYNC_JUST_NOW_MS) this.fromSync.delete(id);
+      for (const key of c.keys) if (key.startsWith("block:")) this.fromSync.set(key.slice(6), now);
+    });
     this.assets = new AssetSync(this.ws.assets ?? new MemoryAssetBlobStore(), this.ws.persistence, {
       ...(this.opts.fetch ? { fetch: this.opts.fetch } : {}),
       ...(this.opts.assetTiming ?? {}),
       onStatus: () => this.postStatus(),
     });
+    // Was damals nicht hochging und inzwischen nirgends mehr vorkommt, braucht keine Meldung mehr (sonst lüde das jeden Start alles).
+    if (this.assets.status().failed > 0) this.assets.dropFailed(assetIDsInStore(store));
     this.startHistory();
     this.writes = recoverWrites(store, (readOnly) => {
       if (!readOnly) this.saveHeld();
@@ -787,10 +863,20 @@ export class StoreHost {
 
   /** Graph des aktuellen Stands (je Revision einmal gebaut), zugeschnitten nach `filter`. */
   graph(filter: GraphFilter = {}): GraphResult {
+    return runAtOnce(this.graphWork(filter));
+  }
+
+  private *graphWork(filter: GraphFilter = {}): Work<GraphResult> {
     const t0 = performance.now();
     const store = this.store;
-    if (this.graphCache?.revision !== store.revision) this.graphCache = { revision: store.revision, graph: this.f.buildPageGraph(store) };
-    const all = this.graphCache.graph;
+    let cache = this.graphCache;
+    if (cache?.revision !== store.revision) {
+      const revision = store.revision;
+      yield* this.scans();
+      cache = { revision, graph: yield* this.f.pageGraphSteps(store, this.linkIndex().linkingBlocks()) };
+      this.graphCache = cache;
+    }
+    const all = cache!.graph;
     return { graph: this.f.filterGraph(all, filter), totalNodes: all.nodes.length, totalEdges: all.edges.length, took: performance.now() - t0 };
   }
 
@@ -823,7 +909,10 @@ export class StoreHost {
     switch (a.op) {
       case "list": return h.list(a.pageID);
       case "content": return h.content(a.pageID, a.versionID);
-      case "restore": return h.restore(a.pageID, a.versionID);
+      case "restore": {
+        const before = this.store?.lastUndoStep, r = h.restore(a.pageID, a.versionID), step = this.store?.lastUndoStep;
+        return step !== undefined && step !== before ? { ...r, step: `${this.stepScope}:${step}` } : r;
+      }
     }
   }
 
@@ -879,10 +968,7 @@ export class StoreHost {
   meetings(): MeetingListItem[] {
     const store = this.store;
     const out: MeetingListItem[] = [];
-    // Meeting-Blöcke sind Inhalt: mit Laden nach Bedarf aus der Datei suchen (nach dem Typ), geprüft wird hier.
-    const found: Block[] = [];
-    store.scanBlocks(['"meeting"'], (b) => { if (b.type === "meeting") found.push(b); });
-    for (const b of found) {
+    for (const b of meetingBlocks(store)) {
       if (isTrashed(store, b.id)) continue;
       const pageID = store.containingPage(b.id);
       if (!pageID) continue;
@@ -1009,8 +1095,6 @@ export class StoreHost {
     for (const key of change.keys) {
       const { kind, id } = parseKey(key);
       if (this.index && (kind === "block" || kind === "database")) this.indexDirty.add(key);
-      if (this.links && kind === "block") this.linksDirty.add(key);
-      if (this.todos && kind === "block") this.todosDirty.add(key);
       if (kind === "block" && !this.objectsDirty) {
         const b = store.blocks.get(id);
         this.objectsDirty = !b || b.parent.startsWith("d:") || ["meeting", "objectLink", "personNote"].includes(b.type);
@@ -1111,7 +1195,7 @@ export class StoreHost {
     for (const pageID of this.syncedDirty) this.refreshSyncedDeps(pageID);
     this.syncedDirty.clear();
     for (const [pageID, d] of this.pageDelta) {
-      if (d.upserts.size || d.deletions.size) this.opts.post({ type: "pageChanges", pageID, upserts: [...d.upserts.values()], deletions: [...d.deletions] });
+      if (d.upserts.size || d.deletions.size) this.opts.post({ type: "pageChanges", pageID, upserts: [...d.upserts.values()], deletions: [...d.deletions], ...(d.corrected ? { corrected: [...d.corrected] } : {}) });
     }
     this.pageDelta.clear();
     const chats = this.chatHost?.takeList();
@@ -1496,7 +1580,7 @@ export class StoreHost {
     return { found: true, records };
   }
 
-  private notePageChange(pageID: string, key: RecordKeyString) {
+  private notePageChange(pageID: string, key: RecordKeyString, corrected = false) {
     const keys = this.openPages.get(pageID)!;
     let d = this.pageDelta.get(pageID);
     if (!d) this.pageDelta.set(pageID, (d = { upserts: new Map(), deletions: new Set() }));
@@ -1510,6 +1594,7 @@ export class StoreHost {
       d.upserts.delete(key);
       d.deletions.add(key);
     }
+    if (corrected) (d.corrected ??= new Set()).add(key);
   }
 
   /** Records einer Seite für die Replik im Hauptthread; danach kommen Änderungen als `pageChanges`. */
@@ -1582,31 +1667,22 @@ export class StoreHost {
   }
 
   /**
-   * BSD-686: offene Kästchen für Home – einmal gesucht (mit Fast start aus der Datei, ohne den Workspace zu laden,
-   * ADR 0017 Stufe B), danach wie der Link-Index mit den Änderungen nachgeführt.
+   * Verweise, offene Kästchen (BSD-686) und Meetings: ein gemeinsamer Durchlauf über alle Blöcke (mit Fast start in der
+   * Datei, ohne den Workspace zu laden, ADR 0017 Stufe B), danach mit den Änderungen nachgeführt. Wer einen dieser
+   * Stände braucht, wartet zuerst in Stücken darauf; ohne das liest der erste Zugriff den Rest in einem Zug.
    */
-  private todoIndex(): OpenTodoIndex {
-    const store = this.store;
-    if (!this.todos) {
-      this.todos = this.f.OpenTodoIndex.fromStore(store);
-      this.todosDirty.clear();
-    } else if (this.todosDirty.size) {
-      this.todos.apply(store, this.todosDirty);
-      this.todosDirty.clear();
-    }
-    return this.todos;
+  private scans(): Work<void> {
+    // Verweise und Meetings gehen auch, wenn der Teil mit den Kästchen nicht geladen werden konnte.
+    return prepareScans(this.store, this.features ? [heldLinks, this.features.heldTodos, heldMeetings] : [heldLinks, heldMeetings]);
+  }
+
+  private *afterScans<T>(then: () => T): Work<T> {
+    yield* this.scans();
+    return then();
   }
 
   private linkIndex(): LinkIndex {
-    const store = this.store;
-    if (!this.links) {
-      this.links = LinkIndex.fromStore(store);
-      this.linksDirty.clear();
-    } else if (this.linksDirty.size) {
-      this.links.apply(store, this.linksDirty);
-      this.linksDirty.clear();
-    }
-    return this.links;
+    return heldLinks(this.store)?.index ?? LinkIndex.fromStore(this.store);
   }
 
   backlinks(pageID: string): PageInfo[] {
@@ -1668,9 +1744,71 @@ export class StoreHost {
    */
   private held: Extract<RequestMessage, { type: "applyLocal" }>[] = [];
 
+  /**
+   * Nur der Text widerspricht sich, weil gerade etwas von einem anderen Gerät kam oder das Fenster über Yjs schreibt:
+   * Dann bleibt beides stehen. Haben zwei Fenster hier dieselbe Stelle ersetzt, entscheidet weiter ein Mensch.
+   */
+  private mergeSameSpot(before: WireRecord, ours: WireRecord, now: WireRecord, live: readonly string[] = []): WireRecord | undefined {
+    if (ours.kind !== "block" || now.kind !== "block") return undefined;
+    if (!live.includes(ours.data.id) && Date.now() - (this.fromSync.get(ours.data.id) ?? 0) > SYNC_JUST_NOW_MS) return undefined;
+    const { text: _, ...rest } = ours.data;
+    const others = { kind: "block", data: now.data.text === undefined ? rest : { ...rest, text: now.data.text } } as WireRecord;
+    return mergeBlockEdit(before, others, now) && mergeConcurrentBlock(before, ours, now);
+  }
+
+  /**
+   * Ein Fenster hat Änderungen aus diesem Worker in seinen Text übernommen (apart.ts). Stehen sie hier noch, gehören sie
+   * zum gemeinsamen Ausgangsstand, sonst zählten sie beim Zusammenführen doppelt.
+   */
+  private takenOver(msg: Extract<RequestMessage, { type: "applyLocal" }>): Extract<RequestMessage, { type: "applyLocal" }> {
+    const edits = msg.apart ? this.apart?.get(msg.apart) ?? [] : [];
+    if (edits.length === 0 || !msg.expected) return msg;
+    return { ...msg, expected: msg.expected.map((r): WireRecord => {
+      if (r.kind !== "block") return r;
+      let text = r.data.text;
+      const now = this.store.blocks.get(r.data.id)?.text;
+      for (const e of edits) if (e.id === r.data.id && sameText(withEdit(e, now), now)) text = withEdit(e, text);
+      const { text: _, ...rest } = r.data;
+      return { kind: "block", data: text === undefined ? rest : { ...rest, text } } as WireRecord;
+    }) };
+  }
+
   /** `false`: nicht gespeichert, weil die Datei kein Schreiben annimmt. Der Store ist dann unverändert. */
   private edit(msg: Extract<RequestMessage, { type: "applyLocal" }>): boolean {
-    if (this.store.isReadOnly) return false;
+    if (this.store.isReadOnly || !this.write(msg)) return false;
+    if (msg.apart) this.apart?.done(msg.apart);
+    return true;
+  }
+
+  /**
+   * Aus dem Y.Doc abgeleitet ist nur der Text. Alles andere kann der Worker inzwischen geändert haben (ein Agent hakt ab
+   * oder löscht), ohne dass das Fenster es schon weiß.
+   */
+  private onlyText(pageID: string, upserts: readonly WireRecord[]): WireRecord[] {
+    const rest = (r: WireRecord) => ({ kind: r.kind, data: { ...r.data, text: undefined, updatedAt: undefined, updatedBy: undefined } }) as unknown as WireRecord;
+    const inside = (b: Block | undefined) => {
+      for (let n = 0; b && n < 400; n++, b = this.store.blocks.get(b.parent.slice(2))) if (b.parent === `b:${pageID}`) return true;
+      return false;
+    };
+    return upserts.flatMap((r): WireRecord[] => {
+      const now = this.store.record(recordKey(r));
+      if (r.kind !== "block") return [r];
+      if (now?.kind !== "block" || !inside(now.data)) {
+        // Gelöscht oder auf eine andere Seite gezogen: Das Fenster hat es wegen seiner eigenen offenen Änderung überhört.
+        // Den Text schreibt dann das Dokument der anderen Seite. Die Fassung des Fensters ist jünger, gilt aber nicht.
+        if (this.openPages.has(pageID)) this.notePageChange(pageID, recordKey(r), true);
+        this.scheduleFlush();
+        return [];
+      }
+      if (WorkspaceStore.sameContent(rest(now), rest(r))) return [r];
+      if (r.data.stamp) this.store.clock.observe(r.data.stamp);
+      const { text: _, ...data } = now.data;
+      return [{ kind: "block", data: { ...data, ...(r.data.text === undefined ? {} : { text: r.data.text }), stamp: this.store.clock.now() } }];
+    });
+  }
+
+  private write(msg: Extract<RequestMessage, { type: "applyLocal" }>): boolean {
+    msg = this.takenOver(msg);
     // Validate the entire edit before committing any of its records.
     const merged = new Map<RecordKeyString, WireRecord>();
     const conflict = msg.expected?.some(before => {
@@ -1678,7 +1816,7 @@ export class StoreHost {
       if (WorkspaceStore.sameContent(now, before)) return false;
       // Ein anderes Fenster (oder der Sync) war schneller: beide Änderungen behalten, wo sie sich nicht überschneiden
       const ours = msg.upserts.find(r => recordKey(r) === key);
-      const both = now && ours ? mergeBlockEdit(before, ours, now) : undefined;
+      const both = now && ours ? mergeBlockEdit(before, ours, now) ?? this.mergeSameSpot(before, ours, now, msg.live) : undefined;
       if (both) merged.set(key, both);
       return !both;
     });
@@ -1694,10 +1832,11 @@ export class StoreHost {
         const both = merged.get(recordKey(r));
         return both ? { ...both, data: { ...both.data, stamp: this.store.clock.now() } } as WireRecord : r;
       });
-      this.applyLocal(upserts, msg.deletions, msg.derived === true);
+      this.applyLocal(upserts, msg.deletions, msg.derived === true, msg.live);
       return !this.store.isReadOnly;
     }
-    this.applyLocal(msg.lww ? this.newerOnly(msg.upserts) : msg.upserts, msg.lww ? [] : msg.deletions, msg.derived === true);
+    this.applyLocal(msg.lww ? this.newerOnly(msg.upserts) : msg.derived ? this.onlyText(msg.pageID, msg.upserts) : msg.upserts, msg.lww ? [] : msg.deletions, msg.derived === true, msg.live);
+    if (msg.derived) this.apart?.overwritten(msg.upserts.map((r) => r.data.id));
     return !this.store.isReadOnly;
   }
 
@@ -1734,13 +1873,18 @@ export class StoreHost {
     });
   }
 
-  applyLocal(upserts: WireRecord[], deletions: RecordKeyString[], derived = false) {
+  applyLocal(upserts: WireRecord[], deletions: RecordKeyString[], derived = false, live: readonly string[] = []) {
     const store = this.store;
     for (const r of upserts) if (r.data.stamp) store.clock.observe(r.data.stamp as never);
-    store.transact("Edit", (tx) => {
-      for (const r of upserts) tx.put(r);
-      for (const k of deletions) tx.remove(k);
-    }, derived ? { undoable: false, keepStamps: true, derived: true } : { undoable: false, keepStamps: true });
+    this.fromLiveText = new Set(live);
+    try {
+      store.transact("Edit", (tx) => {
+        for (const r of upserts) tx.put(r);
+        for (const k of deletions) tx.remove(k);
+      }, derived ? { undoable: false, keepStamps: true, derived: true } : { undoable: false, keepStamps: true });
+    } finally {
+      this.fromLiveText = new Set();
+    }
     // Aufgaben-Tracker: hat der Mensch einer Aufgabe einen Agenten gegeben, wird daraus ein Lauf (agents/taskRows.ts).
     if (!derived) this.whenFeatures(() => this.agents.noteEdited(upserts.flatMap((r) => (r.kind === "block" ? [r.data.id] : []))));
   }
@@ -1923,21 +2067,24 @@ export class StoreHost {
     if (!this.index || this.indexDirty.size === 0) return;
     const upserts: WireRecord[] = [];
     const deletions: RecordKeyString[] = [];
+    const keys: RecordKeyString[] = [];
     for (const key of this.indexDirty) {
       if (limit-- <= 0) break;
-      this.indexDirty.delete(key);
+      keys.push(key);
       const r = this.store.logicalRecord(key);
       if (r) upserts.push(r);
       else deletions.push(key);
     }
     this.index.apply({ upserts, deletions });
+    for (const key of keys) this.indexDirty.delete(key); // erst jetzt: Nach einem Lesefehler bleibt die Änderung vorgemerkt
   }
 
   // MARK: Vorbereitung im Hintergrund
   //
   // Die erste Suche baute den Index über den ganzen Workspace (1,3 s bei 151 000 Einträgen). Er entsteht jetzt kurz nach
   // dem Start in Stücken von etwa `SLICE_MS`; dazwischen kommen Anfragen der Oberfläche dran. Eine Suche vor dem Ende
-  // macht den Rest sofort fertig. Mit „Fast start“ (ADR 0017 Stufe B) bleibt es beim Gerüst im Speicher, bis jemand
+  // wartet auf den Rest, der dann ohne Rücksicht auf den Leerlauf entsteht. Davor kommen Verweise, offene Kästchen und Meetings (`scans`): Home und jede Seite
+  // fragen als Erstes danach. Mit „Fast start“ (ADR 0017 Stufe B) bleibt es beim Gerüst im Speicher, bis jemand
   // Quick Find öffnet; dann kommt der übrige Inhalt auf demselben Weg nach, und danach der Index.
 
   private lastRequest = 0;
@@ -1963,13 +2110,18 @@ export class StoreHost {
   private prepareStep(): void {
     if (this.stopped || !this.ws) return;
     const urgent = this.preparedWaiters.length > 0;
-    if (!urgent && this.store.isPartial) return;
     // Gerade kam eine Anfrage (Seite öffnen, Tippen): erst Ruhe abwarten. Der Abgleich hat ebenso Vorrang.
     if (!urgent && performance.now() - this.lastRequest < QUIET_MS) return this.prepareSoon(QUIET_MS);
     if (!urgent && this.syncState === "syncing") return this.prepareSoon(1000);
+    if (!urgent && !this.features) return void this.loadFeatures().then(() => this.prepareSoon(0), () => undefined);
     const end = performance.now() + SLICE_MS;
     let done = true;
     try {
+      if (!urgent) {
+        const scans = this.scans();
+        while (done && !scans.next().done) done = performance.now() < end;
+        if (done && this.store.isPartial) return; // „Fast start“: der Inhalt bleibt in der Datei
+      }
       while (this.store.isPartial && done) {
         this.store.loadMore(LOAD_ROWS);
         done = performance.now() < end;
@@ -2000,12 +2152,18 @@ export class StoreHost {
       this.pendingSearch = undefined;
       // Abbrechen, sobald eine neuere Suche ansteht (z. B. über `defer` eingereiht).
       const began = Date.now();
-      const r = this.search(p.query, p.limit, () => this.pendingSearch !== undefined, p.filters, p.sort);
+      let r: SearchResult | undefined;
+      try {
+        r = this.search(p.query, p.limit, () => this.pendingSearch !== undefined, p.filters, p.sort);
+      } catch (e) {
+        return this.opts.post({ type: "reply", id: p.id, ok: false, error: e instanceof Error ? e.message : String(e) });
+      }
       this.reportBusy("search", began);
       if (r) this.opts.post({ type: "reply", id: p.id, ok: true, result: r });
       else this.opts.post({ type: "reply", id: p.id, ok: false, error: "cancelled", cancelled: true });
     };
-    (this.opts.defer ?? ((fn) => setTimeout(fn, 0)))(run);
+    // Steht der Index noch nicht, entsteht der Rest in Stücken: Tippen und Seitenwechsel warten nicht auf die erste Suche.
+    (this.opts.defer ?? ((fn) => setTimeout(fn, 0)))(() => this.whenPrepared(run));
   }
 
   /** Quick Find über den Volltextindex (Titel, Inhalt mit Snippet, Zeilenwerte); `undefined` = abgebrochen. */
@@ -2057,7 +2215,7 @@ export class StoreHost {
     const ws = this.ws;
     if (!ws) return;
     // BSD-220: ohne Echtzeit-Text gehen abgeleitete Text-Änderungen (nur über /collab gemeldet) doch per Push raus.
-    if (!cfg?.url || !cfg.collab) {
+    if (!liveTextOn(cfg)) {
       try {
         ws.persistence.promoteDerived();
       } catch {
@@ -2077,6 +2235,7 @@ export class StoreHost {
     }
     this.syncState = "syncing";
     this.syncDetail = undefined;
+    this.liveTextUsed = liveTextOn(cfg);
     const sync = new SyncClient(ws.store, ws.persistence, {
       baseURL: cfg.url,
       token: cfg.token,
@@ -2101,13 +2260,16 @@ export class StoreHost {
           this.assetsOnHold = undefined;
         }
         if (!everything && ws.persistence.metaInt(PUSHED_KEY) === 0 && ws.persistence.metaInt(PULLED_KEY) === 0) {
-          await this.loadFeatures().then((f) => f.dropWelcomeWhenJoining(ws.store, cfg, this.opts.fetch)).catch(() => undefined);
+          await this.loadFeatures().then((f) => f.dropWelcomeWhenJoining(ws.store, cfg, limitedFetch(this.opts.fetch ?? ((...a) => fetch(...a))))).catch(() => undefined);
           if (this.sync !== sync) return;
         }
         await this.settleLiveText(everything);
         if (this.sync !== sync) return;
         if (everything) await this.assets?.enqueueAll();
-        await this.assets?.flush();
+        // Dateien zuerst, aber eine große oder hängende hält den Text nicht auf: sie lädt daneben weiter.
+        const files = this.assets?.flush();
+        files?.catch(() => undefined);
+        await (everything ? files : Promise.race([files, new Promise((done) => setTimeout(done, FILES_FIRST_MS))]));
       },
     });
     this.sync = sync;
@@ -2146,14 +2308,16 @@ export class StoreHost {
    */
   /** BSD-254: Dateien laufender Importe, schon abgelegt (vorläufige ID → Hash). */
   private importedAssetIDs = new Map<string, string>();
+  /** Dasselbe für den Notion-Import im Hintergrund: ein anderer Import daneben leert oder verwirft sie nicht (C18-4). */
+  private hybridAssetIDs = new Map<string, string>();
   /** BSD-283: Hashes, die erst dieser Import auf das Gerät gebracht hat (nur die entfernt ein Abbruch). */
   private importCreatedHashes = new Set<string>();
 
-  private async importAsset(id: string, bytes: Uint8Array, name: string, mime?: string): Promise<boolean> {
+  private async importAsset(id: string, bytes: Uint8Array, name: string, mime?: string, hybrid = false): Promise<boolean> {
     if (!this.assets) throw new Error("not initialised");
     const { ref, created } = await this.assets.addTracked(bytes, name, mime);
-    this.importedAssetIDs.set(id, ref.id);
-    if (created) this.importCreatedHashes.add(ref.id);
+    (hybrid ? this.hybridAssetIDs : this.importedAssetIDs).set(id, ref.id);
+    if (created && !hybrid) this.importCreatedHashes.add(ref.id);
     return true;
   }
 
@@ -2166,7 +2330,7 @@ export class StoreHost {
     this.importCreatedHashes = new Set();
     this.importedAssetIDs.clear();
     if (!this.assets || created.size === 0) return 0;
-    const used = assetIDsInStore(this.store);
+    const used = new Set([...assetIDsInStore(this.store), ...this.hybridAssetIDs.values()]);
     let removed = 0;
     for (const hash of created) {
       if (used.has(hash)) continue;
@@ -2181,15 +2345,14 @@ export class StoreHost {
    * Datei-IDs bleibt deshalb stehen (jeder Schritt schreibt nur die Verweise um, die er enthält).
    */
   private hybridStructure({ commitHybridStructure }: Awaited<ReturnType<typeof transfer>>, wire: HybridStructureWire, parent?: string): HybridStructureResult {
-    const r = commitHybridStructure(this.store, remapAssetRefs(wire, this.importedAssetIDs), parent);
+    const r = commitHybridStructure(this.store, remapAssetRefs(wire, this.hybridAssetIDs), parent);
     if (this.store.isReadOnly) throw new Error(this.store.writeFailure?.message || "The workspace is read-only.");
     return r;
   }
 
   private hybridContent({ commitHybridContent }: Awaited<ReturnType<typeof transfer>>, batch: HybridPageContent[]): HybridContentResult {
-    const r = commitHybridContent(this.store, remapAssetRefs(batch, this.importedAssetIDs));
+    const r = commitHybridContent(this.store, remapAssetRefs(batch, this.hybridAssetIDs));
     if (this.store.isReadOnly) throw new Error(this.store.writeFailure?.message || "The workspace is read-only.");
-    this.importCreatedHashes.clear();
     return r;
   }
 
@@ -2223,7 +2386,8 @@ export class StoreHost {
    */
   async migrateImportedAssets(): Promise<number> {
     const imported = this.opts.importedAssets;
-    if (!imported || !this.assets || !this.ws || this.store.isReadOnly) return 0;
+    // Ohne Dateispeicher auf dem Gerät (nur im Speicher) bleiben die Originale, wo sie sind: sonst wären sie nach dem Schließen weg.
+    if (!imported || !this.assets || !this.ws?.assets || this.store.isReadOnly) return 0;
     const map = new Map<string, string>();
     for (const id of assetIDsInStore(this.store)) {
       if (/^[0-9a-f]{64}$/.test(id)) continue;
@@ -2234,6 +2398,7 @@ export class StoreHost {
     }
     if (map.size === 0) return 0;
     remapStoreAssets(this.store, map);
+    if (this.store.isReadOnly) return 0; // Verweise nicht gespeichert: Die Datei zeigt weiter auf die Originale.
     for (const id of map.keys()) await imported.delete?.(id).catch(() => undefined);
     return map.size;
   }
@@ -2281,6 +2446,7 @@ export class StoreHost {
 
   stop() {
     this.stopped = true;
+    this.apart?.close();
     clearTimeout(this.prepareTimer);
     for (const ready of this.preparedWaiters.splice(0)) ready();
     this.outlineLane.stop();
@@ -2351,7 +2517,7 @@ export class StoreHost {
     // (Bericht 13.11.: „On this device · 412 files uploading“ ohne Server nach einem Notion-Import).
     const uploads = a && this.assets?.configured ? a.pending : 0;
     if (a && (uploads > 0 || a.downloading > 0 || a.failed > 0)) {
-      s.assets = { uploads, downloads: a.downloading, failed: a.failed };
+      s.assets = { uploads, downloads: a.downloading, failed: a.failed, tooLarge: a.tooLarge, missing: a.missing };
       if (uploads > 0 && a.lastError) s.assets.paused = a.lastError;
     }
     return s;

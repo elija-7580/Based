@@ -41,7 +41,7 @@ test("Seitenleiste: Inline-Datenbank steht unter ihrer Seite und öffnet sich al
       for (const [w, h, suffix] of [[1280, 820, ""], [900, 600, "-900"], [1728, 1000, "-1728"]] as const) {
         await page.setViewportSize({ width: w, height: h });
         await page.waitForTimeout(150);
-        await page.screenshot({ path: `../../docs/design/screens/web-sidebar-inline-db-${theme}${suffix}.png` });
+        await page.screenshot({ path: `test-results/screens/web-sidebar-inline-db-${theme}${suffix}.png` });
       }
     }
     await page.setViewportSize({ width: 1280, height: 820 });

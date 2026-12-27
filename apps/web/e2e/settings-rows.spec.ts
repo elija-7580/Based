@@ -41,6 +41,6 @@ for (const theme of ["light", "dark"] as const) {
     await page.goto("/#prefs-sync");
     await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
     await expect(page.getByLabel("Server URL")).toBeVisible();
-    await page.screenshot({ path: `../../docs/design/screens/web-settings-rows-${theme}.png` });
+    await page.screenshot({ path: `test-results/screens/web-settings-rows-${theme}.png` });
   });
 }

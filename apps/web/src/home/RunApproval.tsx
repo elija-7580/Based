@@ -3,7 +3,7 @@
 //
 // Freigabe eines Laufs: dieselbe Fläche auf der Lauf-Seite und in der Vorschau unter Agents (21.12.2026). Zeigt, was
 // der Agent genau tun will, und schreibt „Always allow“ als Regel in die Einstellungen des Hauptagenten.
-import { agentName, MAIN_AGENT_ID, type AgentSnapshot, type Rec, type RunData } from "@based/brain";
+import { agentName, runActorName, MAIN_AGENT_ID, type AgentSnapshot, type Rec, type RunData } from "@based/brain";
 import { approvalSentence } from "@based/brain/home";
 import { BasedButton } from "@based/ui/astryx";
 import type { Route } from "../shell/router.js";
@@ -16,7 +16,7 @@ import { canAlwaysAllow } from "./projectPolicy.js";
 
 /** Wer fragt: der Agent, nicht der Titel seiner Aufgabe (25.12.2026). */
 export const askingAgent = (run: Rec<RunData> | undefined, snap: AgentSnapshot | undefined): string =>
-  agentName(run?.data.agentID ?? MAIN_AGENT_ID, snap?.agents ?? []);
+  run ? runActorName(run.data, (id) => agentName(id, snap?.agents ?? [])) : agentName(MAIN_AGENT_ID, snap?.agents ?? []);
 
 export function RunApproval({ client, snap, run, approval, agents, onNavigate, onError }: {
   client: Pick<StoreClient, "agents">;

@@ -3,7 +3,7 @@
 //
 // Texte von Agenten stehen überall formatiert da (Elija 25.12.2026: „hier sind agent dinge auch nicht richtig
 // formatiert“): auf der Seite eines Laufs (ohne das Ergebnis im Verlauf zu wiederholen), im vollen Protokoll und in der
-// Vorschau unter Agents. Fotos (BASED_SCREENSHOTS=1): docs/design/screens/web-agent-text-<ort>-<theme>-<breite>.png.
+// Vorschau unter Agents. Fotos (BASED_SCREENSHOTS=1): test-results/screens/web-agent-text-<ort>-<theme>-<breite>.png.
 import { expect, test, type Page } from "@playwright/test";
 
 const RESULT = "I have not booked anything yet, because two dates are possible.\n\n**What I checked:**\n\n- **Calendar:** both Fridays are free.\n- **Venues:** *Old Mill* has room for 60.\n\n**To book it, I need:**\n\n1. **The date:** the 9th or the 16th.\n2. **The budget:** a rough number is enough.\n\n**Affected pages:** none.";
@@ -15,7 +15,7 @@ async function shots(page: Page, name: string, theme: string, browserName: strin
   for (const size of [{ width: 900, height: 600 }, { width: 1728, height: 1000 }, { width: 1280, height: 820 }]) {
     await page.setViewportSize(size);
     await page.waitForTimeout(300);
-    await page.screenshot({ path: `../../docs/design/screens/web-agent-text-${name}-${theme}-${size.width}.png` });
+    await page.screenshot({ path: `test-results/screens/web-agent-text-${name}-${theme}-${size.width}.png` });
   }
 }
 

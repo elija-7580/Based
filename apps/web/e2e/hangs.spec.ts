@@ -13,7 +13,7 @@ const diagTab = (page: import("@playwright/test").Page, name: string) =>
 
 const steps = (target: string, ...durations: number[]) => [target, ...durations.map(ms => `test hang ${ms}`)].join(" › ");
 
-const screens = fileURLToPath(new URL("../../../docs/design/screens", import.meta.url));
+const screens = fileURLToPath(new URL("../test-results/screens", import.meta.url));
 
 interface Hang { at: number; ms: number; source: string; activity: string; breadcrumbs: string[]; culprit?: string; ongoing?: boolean }
 type Hooks = { __basedTest: { hangs: { hang(ms: number, delay?: number): void; hangs(): Hang[]; overhead(): { ticks: number; busyMs: number; elapsedMs: number } } } };

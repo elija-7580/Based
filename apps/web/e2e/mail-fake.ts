@@ -49,7 +49,8 @@ export interface MailFakeControl {
   sent: unknown[];
   drafts: unknown[];
   /** Neue Mail im Posteingang (löst den Long-Poll aus). */
-  receive(subject?: string): void;
+  /** `threadId`: in eine bestehende Unterhaltung, sonst in eine neue. */
+  receive(subject?: string, threadId?: string): void;
   /** Eine gesetzte Erinnerung wird jetzt fällig. */
   due(threadId: string): void;
   /** Eine gesendete Mail an Eva Brandt, auf die niemand geantwortet hat: Based schlägt vor nachzufassen. */
@@ -156,8 +157,8 @@ export function installMailFake(opts: MailFakeOptions) {
   let waiters: (() => void)[] = [];
   const bump = () => { seq++; const w = waiters; waiters = []; for (const f of w) f(); };
 
-  function receive(subject = "Just arrived") {
-    const m = add({ threadId: `t-new-${n}`, from: lena, subject, text: "This one came in while you were looking.", date: Date.now(), unread: true });
+  function receive(subject = "Just arrived", threadId = `t-new-${n}`) {
+    const m = add({ threadId, from: lena, subject, text: "This one came in while you were looking.", date: Date.now(), unread: true });
     events.push({ type: "mail.received", accountId: m.accountId, account: me.work!.address, messageId: m.id, threadId: m.threadId, folder: m.folder, from: m.from, to: [me.work!.address], subject, snippet: m.snippet, receivedAt: m.date, unread: true, hasAttachments: false });
     bump();
   }
@@ -312,8 +313,10 @@ export function installMailFake(opts: MailFakeOptions) {
       const limit = Math.min(100, q.limit ?? 50);
       return { threads: list.slice(0, limit), more: list.length > limit };
     },
-    thread: (id: string) => {
-      const ms = visible().filter((m) => m.threadId === id).sort((a, b) => a.date - b.date);
+    // Wie beim echten Server: gesicherte Antworten gehören zur Unterhaltung, kommen aber nur auf Wunsch mit.
+    thread: (id: string, opts?: { drafts?: boolean }) => {
+      const all = visible().filter((m) => m.threadId === id), rest = all.filter((m) => m.folder !== "Drafts");
+      const ms = (opts?.drafts || !rest.length ? all : rest).sort((a, b) => a.date - b.date);
       if (!ms.length) throw error({ message: "This conversation no longer exists.", status: 404 });
       return { ...marked(summaries(ms)[0]!), messages: ms.map((m) => ({ ...m })) };
     },
@@ -339,9 +342,9 @@ export function installMailFake(opts: MailFakeOptions) {
       add({ threadId: re?.threadId ?? `t-sent-${n}`, accountId: input.accountId, from: me[input.accountId] ?? me.work!, to: input.to, cc: input.cc ?? [], subject: input.subject, text: input.text, date: Date.now(), folder: "Sent" });
       bump();
     },
-    saveDraft: (input: { accountId: string; to: Addr[]; subject: string; text: string; html?: string }) => {
+    saveDraft: (input: { accountId: string; to: Addr[]; subject: string; text: string; html?: string; replyTo?: string }) => {
       control.drafts.push(input);
-      add({ threadId: `t-draft-${n}`, accountId: input.accountId, from: me[input.accountId] ?? me.work!, to: input.to, subject: input.subject, text: input.text, ...(input.html ? { html: input.html } : {}), date: Date.now(), folder: "Drafts" });
+      add({ threadId: messages.find((m) => m.id === input.replyTo)?.threadId ?? `t-draft-${n}`, accountId: input.accountId, from: me[input.accountId] ?? me.work!, to: input.to, subject: input.subject, text: input.text, ...(input.html ? { html: input.html } : {}), date: Date.now(), folder: "Drafts" });
       bump();
     },
   };

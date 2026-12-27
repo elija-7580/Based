@@ -60,7 +60,7 @@ test("Section mit Inline-Datenbank: Fläche, kein Einzel-Tab, Daten in UI-Schrif
       await expect(page.locator(".dbui-root.inline .dbui-table").first()).toBeVisible();
       await page.locator(".bx2-section").first().hover();
       await page.waitForTimeout(400);
-      await page.screenshot({ path: `../../docs/design/screens/web-db-section-1280x820-${theme}.png` });
+      await page.screenshot({ path: `test-results/screens/web-db-section-1280x820-${theme}.png` });
     }
   }
 });
@@ -102,7 +102,7 @@ test("Ansichts-Tab: Klick auf den aktiven Tab öffnet das Menü – umbenennen, 
       await tabs.nth(1).click({ button: "right" });
       await expect(menu).toBeVisible();
       await page.waitForTimeout(200);
-      await page.screenshot({ path: `../../docs/design/screens/web-db-view-menu-1280x820-${theme}.png` });
+      await page.screenshot({ path: `test-results/screens/web-db-view-menu-1280x820-${theme}.png` });
       await page.keyboard.press("Escape");
     }
   }
@@ -184,7 +184,7 @@ test("Tabelle wie auf der Website: Linien, Breite, Kopf, Status, Datum, Ansichts
       await expect(table.locator(".dbui-vrow[data-row-id]")).toHaveCount(4);
       await page.mouse.move(4, 4);
       await page.waitForTimeout(400);
-      await page.screenshot({ path: `../../docs/design/screens/web-db-table-website-${w}x${h}-${theme}.png` });
+      await page.screenshot({ path: `test-results/screens/web-db-table-website-${w}x${h}-${theme}.png` });
     }
     await page.setViewportSize({ width: 1280, height: 820 });
   }
@@ -343,7 +343,7 @@ test("Board, Timeline, Kalender, Liste, Galerie: eine Kante, volle Breite, Statu
         await show(v);
         await page.mouse.move(4, 4);
         await page.waitForTimeout(400);
-        await page.screenshot({ path: `../../docs/design/screens/web-db-${v.toLowerCase()}-website-${w}x${h}-${theme}.png` });
+        await page.screenshot({ path: `test-results/screens/web-db-${v.toLowerCase()}-website-${w}x${h}-${theme}.png` });
       }
     }
   }
@@ -377,7 +377,7 @@ test("Seitenkopf ruhig: Export und Papierkorb nur im Menü, „Edited“ nur ein
       await expect(page.getByLabel("Page title")).toHaveValue("Welcome to Based");
       await page.mouse.move(4, 4);
       await page.waitForTimeout(400);
-      await page.screenshot({ path: `../../docs/design/screens/web-page-head-website-${w}x${h}-${theme}.png` });
+      await page.screenshot({ path: `test-results/screens/web-page-head-website-${w}x${h}-${theme}.png` });
     }
   }
 });
@@ -458,11 +458,11 @@ test("Ansichts-Einstellungen: kurze Übersicht, Unterseiten mit Zurück, alles i
       await expect(db.locator(".dbui-board-col").first()).toBeVisible();
       await db.getByRole("button", { name: "View settings" }).click();
       await page.waitForTimeout(300);
-      await page.screenshot({ path: `../../docs/design/screens/web-db-view-settings-${w}x${h}-${theme}.png` });
+      await page.screenshot({ path: `test-results/screens/web-db-view-settings-${w}x${h}-${theme}.png` });
       for (const row of ["Layout", "Properties", "Group"]) {
         await dlg.getByRole("menuitem", { name: row }).click();
         await page.waitForTimeout(200);
-        await page.screenshot({ path: `../../docs/design/screens/web-db-view-settings-${row.toLowerCase()}-${w}x${h}-${theme}.png` });
+        await page.screenshot({ path: `test-results/screens/web-db-view-settings-${row.toLowerCase()}-${w}x${h}-${theme}.png` });
         await dlg.getByRole("menuitem", { name: `Back from ${row}` }).click();
       }
       await page.keyboard.press("Escape");

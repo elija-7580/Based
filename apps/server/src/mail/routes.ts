@@ -215,7 +215,7 @@ export function registerMailRoutes(router: Router, mail: MailService, contacts?:
   // Änderung am Postfach fragt sie nach der offenen Unterhaltung, und die Texte sind fast alles daran.
   router.add("GET", "/mail/v1/threads/:id", async ({ params, url }) => {
     try {
-      const thread = await mail.thread(params.id!);
+      const thread = await mail.thread(params.id!, { drafts: url.searchParams.get("drafts") === "1" });
       const hash = createHash("sha256");
       for (const m of thread.messages) hash.update(JSON.stringify([m.id, m.text, m.html ?? null]));
       const texts = hash.digest("base64url").slice(0, 22);
@@ -328,7 +328,7 @@ export function registerMailRoutes(router: Router, mail: MailService, contacts?:
   router.add("POST", "/mail/v1/messages/move", async ({ body }) => {
     const input = read(moveInput, body);
     if (!input.ok) return input.reply;
-    try { await mail.move(input.value.ids, input.value.to); return json({ ok: true }); } catch (e) { return failed(e); }
+    try { return json({ ok: true, ...await mail.move(input.value.ids, input.value.to) }); } catch (e) { return failed(e); }
   });
   // Separate paths make an old server fail closed instead of silently dropping unknown attachments.
   for (const mode of ["send", "drafts"] as const) {

@@ -8,7 +8,7 @@ import { overflows } from "./layout-checks.js";
 // Fälliges, Termine) – Liste links, Vorschau rechts, j/k, e = erledigt mit Undo, Clear, Einstellungen. „For you“ schlägt
 // vor, was als Nächstes zu tun ist – Listen links, Vorschlag als Dialog, Run/Turn on erst dort. Beide hängen in der
 // Icon-Leiste; Notifications zeigt dort die Zahl der ungelesenen. Fotos (BASED_SCREENSHOTS=1):
-// docs/design/screens/web-notifications-<theme>-<breite>.png und web-foryou-<theme>-<breite>.png.
+// test-results/screens/web-notifications-<theme>-<breite>.png und web-foryou-<theme>-<breite>.png.
 
 const SIZES = [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }];
 const shots = (browserName: string) => process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium";
@@ -73,7 +73,7 @@ for (const theme of ["light", "dark"] as const) {
       expect(await overflows(page), `${size.width}`).toEqual([]);
       if (shots(browserName)) {
         await page.mouse.move(0, 0);
-        await page.screenshot({ path: `../../docs/design/screens/web-notifications-${theme}-${size.width}.png` });
+        await page.screenshot({ path: `test-results/screens/web-notifications-${theme}-${size.width}.png` });
       }
     }
     await page.setViewportSize({ width: 1280, height: 820 });
@@ -89,7 +89,7 @@ for (const theme of ["light", "dark"] as const) {
     expect(await overflows(page)).toEqual([]);
     if (shots(browserName)) {
       await page.mouse.move(0, 0);
-      await page.screenshot({ path: `../../docs/design/screens/web-notifications-open-${theme}-1280.png` });
+      await page.screenshot({ path: `test-results/screens/web-notifications-open-${theme}-1280.png` });
     }
 
     // e erledigt, die Auswahl rückt nach; u holt sie zurück
@@ -176,7 +176,7 @@ for (const theme of ["light", "dark"] as const) {
       expect(await overflows(page), `${size.width}`).toEqual([]);
       if (shots(browserName)) {
         await page.mouse.move(0, 0);
-        await page.screenshot({ path: `../../docs/design/screens/web-foryou-${theme}-${size.width}.png` });
+        await page.screenshot({ path: `test-results/screens/web-foryou-${theme}-${size.width}.png` });
       }
     }
     await page.setViewportSize({ width: 1280, height: 820 });
@@ -187,7 +187,7 @@ for (const theme of ["light", "dark"] as const) {
     const dialog = page.getByTestId("foryou-dialog");
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole("button", { name: "Dismiss" })).toBeVisible();
-    if (shots(browserName)) await page.screenshot({ path: `../../docs/design/screens/web-foryou-dialog-${theme}-1280.png` });
+    if (shots(browserName)) await page.screenshot({ path: `test-results/screens/web-foryou-dialog-${theme}-1280.png` });
     await dialog.getByRole("button", { name: "Dismiss" }).click();
     await expect(dialog).toHaveCount(0);
     await expect(page.getByTestId("foryou-toast")).toContainText("Dismissed");
@@ -259,7 +259,7 @@ for (const theme of ["light", "dark"] as const) {
       await dialog.evaluate((el) => Promise.all(el.ownerDocument.getAnimations().map((a) => a.finished.catch(() => undefined))));
       for (const size of [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }]) {
         await page.setViewportSize(size);
-        await page.screenshot({ path: `../../docs/design/screens/web-foryou-automation-${theme}-${size.width}.png` });
+        await page.screenshot({ path: `test-results/screens/web-foryou-automation-${theme}-${size.width}.png` });
       }
       await page.setViewportSize({ width: 1280, height: 820 });
     }
@@ -344,7 +344,7 @@ test("Inbox → Suggestions: Vorschläge im Eingang verwerfen und zurückholen",
       for (const size of SIZES) {
         await page.setViewportSize(size);
         expect(await overflows(page), `${theme} ${size.width}`).toEqual([]);
-        await page.screenshot({ path: `../../docs/design/screens/web-inbox-suggestions-${theme}-${size.width}.png` });
+        await page.screenshot({ path: `test-results/screens/web-inbox-suggestions-${theme}-${size.width}.png` });
       }
     }
     await page.setViewportSize({ width: 1280, height: 820 });
@@ -426,7 +426,7 @@ for (const theme of ["light", "dark"] as const) test(`Notifications: X wählt me
     await page.setViewportSize(size);
     await page.waitForTimeout(200);
     expect(await overflows(page), `${size.width}`).toEqual([]);
-    if (shots(browserName)) await page.screenshot({ path: `../../docs/design/screens/web-notifications-picked-${theme}-${size.width}.png` });
+    if (shots(browserName)) await page.screenshot({ path: `test-results/screens/web-notifications-picked-${theme}-${size.width}.png` });
   }
   await page.setViewportSize({ width: 1280, height: 820 });
   await list.focus();

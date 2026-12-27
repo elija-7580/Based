@@ -183,7 +183,7 @@ describe("Import", () => {
             fns.forEach((fn) => fn({ data: { type: "done", payload: packImportPayload(payload).payload } }));
           });
         },
-        addEventListener: (_t, fn) => fns.add(fn),
+        addEventListener: (t: string, fn: never) => { if (t === "message") fns.add(fn); },
         terminate() { this.terminated = true; },
       };
       return w;
@@ -212,7 +212,7 @@ describe("Import-Worker: Bestätigung und Abbruch (BSD-283)", () => {
         got.push(m);
         if ("files" in m) setTimeout(() => fns.forEach((fn) => fn({ data: { type: "asset", ack: true, asset: { id: "x1", name: "a.png", data: new Uint8Array(3) } } })));
       },
-      addEventListener: (_t, fn) => fns.add(fn),
+      addEventListener: (t: string, fn: never) => { if (t === "message") fns.add(fn); },
       terminate() { this.terminated = true; },
     };
     let release!: () => void;
@@ -241,7 +241,7 @@ describe("Export", () => {
     expect(md.name).toBe("Welcome to Based.md");
     const text = new TextDecoder().decode(md.data);
     expect(text).toMatch(/^# Welcome to Based/);
-    expect(text).toContain("- [ ] Create a page");
+    expect(text).toContain("- [ ] Create your first page");
     const html = await client.exportPage(homePageID!, "html");
     expect(html.mime).toMatch(/^text\/html/);
     expect(new TextDecoder().decode(html.data)).toContain("<h1 class=\"title\">Welcome to Based</h1>");

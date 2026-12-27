@@ -21,6 +21,8 @@ export interface MenuOptions {
   active?: number;
   minWidthOfAnchor?: boolean;
   scrollWith?: Element;
+  /** Das Menü hängt an einem Textfeld: Getipptes gehört ins Feld, nicht in die Tippsuche der Liste. */
+  typeInField?: boolean;
   onClose?: () => void;
 }
 
@@ -135,6 +137,7 @@ export function showMenu(entries: readonly MenuEntry[], anchor: LayerAnchor, opt
     onAct: (act) => run(Number(act)),
     onKey: (e) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return false;
+      if (opts.typeInField && e.key.length === 1) return false;
       switch (e.key) {
         case "ArrowDown": setActive(nextEnabled(entries, active < 0 ? -1 : active, 1)); return true;
         case "ArrowUp": setActive(nextEnabled(entries, active < 0 ? 0 : active, -1)); return true;

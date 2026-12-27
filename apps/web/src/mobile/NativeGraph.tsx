@@ -80,7 +80,7 @@ export function NativeGraph(p: NativeGraphProps) {
     ] satisfies NativeChoice[],
     ...(p.arranging ? { waits: `Arranging ${count(p.arranging, "page")}…` } : {}),
     ...(p.detail && !p.detail.full && !words ? { hint: `${count(p.detail.grouped, "sub-page")} grouped${p.detail.hidden ? `, ${count(p.detail.hidden, "unlinked page")} hidden` : ""}. Search finds all.` } : {}),
-    ...(around ? { around: { text: `Around “${around.title || "Untitled"}”`, button: "Show whole graph" } } : {}),
+    ...(around ? { around: { id: around.id, text: `Around “${around.title || "Untitled"}”`, button: "Show whole graph" } } : {}),
     ...(shown && near ? { selected: {
       id: shown.id, title: shown.title || "Untitled", lead: pageLead(shown.icon, shown.kind === "database"),
       detail: [KIND[shown.kind], p.sectionName(shown.section), "edited " + relative(fromSwift(shown.edited), now)].join(" · "),
@@ -96,6 +96,8 @@ export function NativeGraph(p: NativeGraphProps) {
     show: rows.on.tap,
     menu: (id: string) => { const node = p.nodes.get(id); return node ? actionsOf(node).map(({ run: _, ...a }) => a) : []; },
     action: (id: string, name: string) => { const node = p.nodes.get(id); if (node) actionsOf(node).find((a) => a.id === name)?.run(); },
+    // Das Netz kam bei der Hülle nicht an.
+    net: () => { if (sent) sendPart("net", sent.net); },
     whole: () => p.onAround(undefined), search: p.onQuery,
     next: () => { const at = p.matches.findIndex((n) => n.id === selected), next = p.matches[(at + 1) % Math.max(1, p.matches.length)]; if (next) p.onShow(next.id); },
     tab: (id: string) => { if (id !== "graph") p.onArea?.(id as "library"); }, view: (id: string) => p.onFull(id === "all"), clear: () => (p.failed ? p.onRetry : p.onClear)(),

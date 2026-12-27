@@ -67,11 +67,6 @@ function contracts() {
   }
 }
 
-/* The pictures of the other floors are loaded once the building is in view, so the lift never stops at a white room. */
-function lifts() {
-  for (const el of all("[data-lift]")) new IntersectionObserver((es, ob) => { if (es[0].isIntersecting) { ob.disconnect(); for (const i of all("img", el)) { i.loading = "eager"; i.decode().catch(() => {}); } } }, { rootMargin: "600px" }).observe(el);
-}
-
 /* A mark below the fold waits until it is seen. Without JavaScript it is simply there. */
 function marks() {
   if (calm()) return;
@@ -79,4 +74,4 @@ function marks() {
   for (const m of all("main .pk, main .hand")) if (!m.closest("[data-errand], .xo") && m.getBoundingClientRect().top > innerHeight * 0.82) { m.dataset.wait = ""; ob.observe(m); }
 }
 
-export function papers() { errands(); contracts(); lifts(); marks(); }
+export function papers() { errands(); contracts(); marks(); }

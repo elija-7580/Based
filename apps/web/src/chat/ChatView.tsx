@@ -1,8 +1,9 @@
 // BSD-159: der Chat – im rechten Panel (⌘J) und als Vollseite. Kopf mit Verlauf, neuem Chat, Einstellungen und
 // Größe; darunter Verlauf, Einstellungen oder Gespräch; unten Warteschlange und Composer (Agent · Compute ·
 // Permission). Zustand: ChatController (eins für Panel und Vollseite).
+import { composing } from "../shell/composing.js";
 import { EmptyDesk } from "../screens/Desk.js";
-import { ChatSchedule } from "./ChatSchedule.js";
+import { ChatSchedule, NativeSchedule, NativeScheduleWait } from "./ChatSchedule.js";
 import { useChatScroll } from "./useChatScroll.js";
 import { isGuest } from "../shell/guest.js";
 import { useModel } from "../ai/model.js";
@@ -32,7 +33,7 @@ import { drawEverything, StatusCircle } from "@based/ui";
 import { showMenu } from "@based/ui/native";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { download } from "../shell/download.js";
-import { chatToMarkdown, exportFileName, memoryTitle, parseChatCommand, parseSkillDraft, SKILL_DRAFT_SYSTEM, skillCommands, skillDraftPrompt, slashQuery, type ChatCommand, type SkillDraft } from "./commands.js";
+import { chatToMarkdown, exportFileName, memoryTitle, parseChatCommand, parseSkillDraft, SKILL_DRAFT_SYSTEM, skillCommands, skillDraftPrompt, slashQuery, worksWithoutModel, type ChatCommand, type SkillDraft } from "./commands.js";
 import { EditingBar, fillComposer, SaveSkillDialog, SlashMenu, useChatToast, useSlashMenu } from "./ChatTools.js";
 import { jumpToBlock } from "../brain/jump.js";
 import { CliChatList, CliChatView, cliKey } from "../coding/CliChats.js";
@@ -57,6 +58,7 @@ import { PrivateActions } from "./PrivateActions.js";
 import { ConnectedDevices } from "./ConnectedDevices.js";
 import { ChatScope } from "./ChatScope.js";
 import { chatDays } from "./chatDays.js";
+import { useNow } from "../home/hooks.js";
 import { groupChats } from "./projectThread.js";
 import { NativeChatName, NativeChats, NativeCliChat, NativeConversation, NativeSkill } from "../mobile/NativeChat.js";
 import { nativeScreens } from "../mobile/nativeScreens.js";
@@ -125,12 +127,20 @@ export function ChatHistoryList({ client, chats, active = {}, current, onOpen, o
   const [searching, setSearching] = useState(false);
   const opener = useRef<HTMLSpanElement>(null);
   const [menuFor, setMenuFor] = useState<string>();
+  // Bleibt die Liste offen stehen, rücken die Chats um Mitternacht von selbst unter „Yesterday“
+  const now = useNow(60_000);
+  // Wer gerade umbenennt, behält seine Zeile: eine neue Antwort schöbe sie sonst unter einen anderen Tag, und das Getippte wäre weg
+  const editing = actions.renaming?.id;
+  const held = useRef<ChatInfo>(undefined);
+  if (held.current?.id !== editing) held.current = editing ? chats.find((c) => c.id === editing) : undefined;
   const { retry, attempt } = useRetry();
   const search = useChatSearch(client, query, false, undefined, attempt);
   const runs = useSyncExternalStore(client.subscribe, client.getState).agents?.runs;
   const importer = <>{extra}{onImport ? <ImportOldChats onImport={onImport} /> : null}</>;
   if (chats.length === 0) return <><p className="t-desc chat-history-empty">No chats yet.</p>{importer}</>;
-  const { pinned, recent, agent } = groupChats(chats, runs ?? [], current);
+  const { pinned, recent, agent } = groupChats(held.current ? chats.map((c) => (c.id === held.current!.id ? { ...c, updatedAt: held.current!.updatedAt, pinned: held.current!.pinned } : c)) : chats, runs ?? [], current);
+  // Der offene Chat steht immer in der Liste, auch wenn er weiter hinten liegt
+  const reach = (list: readonly ChatInfo[], least: number) => Math.max(least, list.findIndex((c) => c.id === current) + 1);
   const openMenu = (c: ChatInfo, at: HTMLElement) => {
     setMenuFor(c.id);
     showMenu([
@@ -157,34 +167,38 @@ export function ChatHistoryList({ client, chats, active = {}, current, onOpen, o
     />}
     </div>
   );
-  const searchButton = <span ref={opener}><BasedIconButton label="Search chats" icon={<Icon name="search" size={16} />} onClick={() => setSearching(true)} /></span>;
+  const searchButton = <span ref={opener} className="chat-history-opener"><BasedIconButton label="Search chats" icon={<Icon name="search" size={16} />} onClick={() => setSearching(true)} /></span>;
   const closeSearch = () => { setQuery(""); setSearching(false); requestAnimationFrame(() => opener.current?.querySelector("button")?.focus()); };
   return (
     <>
     {searching ? (
-      <div className="chat-history-search" data-chat-results={search.hits.length ? "" : undefined}><BasedField type="search" label="Search chats" labelHidden autoFocus placeholder="Search chats" value={query} onChange={setQuery}
+      <div className="chat-history-search" onKeyDown={(e) => {
+        // Beim Schreiben mit einer Eingabehilfe gehört Escape zu ihr
+        if (e.key === "Escape" && !composing(e)) { e.preventDefault(); e.stopPropagation(); closeSearch(); }
+      }} data-chat-results={search.hits.length ? "" : undefined}><BasedField type="search" label="Search chats" labelHidden autoFocus placeholder="Search chats" value={query} onChange={setQuery}
         onEnter={() => { const hit = search.hits[0]; if (hit) onOpen(hit.id, hit.message); }}
         onKeyDown={e => {
-          if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeSearch(); return; }
-          if (e.key !== "ArrowDown" || !search.hits.length) return;
+          if (composing(e) || e.key !== "ArrowDown" || !search.hits.length) return;
           e.preventDefault();
           e.currentTarget.closest(".chat-history-search")?.nextElementSibling?.querySelector<HTMLElement>("button, [tabindex]")?.focus();
-        }} /></div>
+        }} /><BasedIconButton label="Close search" icon={<Icon name="close" size={16} />} onClick={closeSearch} /></div>
     ) : null}
     {query.trim() ? search.loading ? <p role="status">Searching…</p> : search.error ? <LoadProblem what="chat results" retry={retry} />
       : !search.hits.length ? <p className="t-desc">No chat matches “{query.trim()}”.</p>
-      : <List density="compact">{search.hits.map(h => (
+      : <div onKeyDown={(e) => { if (e.key === "Escape" && !e.defaultPrevented) { e.preventDefault(); e.stopPropagation(); closeSearch(); } }}><List density="compact">{search.hits.map(h => (
         <div key={JSON.stringify([h.id, h.message])} data-object={linkOf({ type: "chat", id: h.id, ...(h.message ? { block: h.message } : {}) })}>
         <ListItem label={<Highlight text={h.title || "New chat"} query={query} />}
           description={h.snippet ? <Highlight text={h.snippet} query={query} /> : undefined}
           onClick={() => onOpen(h.id, h.message)} />
         </div>
-      ))}</List> : <BasedShowMore items={recent} limit={12} noun="chats">
-      {(shown) => [...(pinned.length ? [{ label: "Pinned", chats: pinned }] : []), ...chatDays(shown)].map((g, i) => (
+      ))}</List></div> : <BasedShowMore items={recent} limit={reach(recent, 12)} noun="chats">
+      {(shown) => [...(pinned.length ? [{ label: "Pinned", chats: pinned }] : []), ...chatDays(shown, now)].map((g, i) => (
         <AreaSection key={g.label} label={g.label} action={i || searching ? undefined : searchButton}><List density="compact">{g.chats.map(row)}</List></AreaSection>
       ))}
     </BasedShowMore>}
-    {query.trim() || !agent.length ? null : <BasedShowMore items={agent} limit={0} noun="agent transcripts">
+    {/* Nur Mitschriften von Agenten: die Suche steht trotzdem da */}
+    {searching || pinned.length || recent.length ? null : <AreaSection label="Your chats" action={searchButton}><p className="t-desc chat-history-empty">No chats of your own yet.</p></AreaSection>}
+    {query.trim() || !agent.length ? null : <BasedShowMore items={agent} limit={reach(agent, 0)} noun="agent transcripts">
       {(shown) => shown.length > 0 ? <AreaSection label="Agent transcripts"><List density="compact">{shown.map(row)}</List></AreaSection> : null}
     </BasedShowMore>}
     {importer}
@@ -223,6 +237,8 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
   const t = useTranscript(s.events);
   const sources = useSame(useMemo(() => answerSources(t.items), [t]), sameList);
   const [scheduled, setScheduled] = useState<string>();
+  /** Je Aufruf ein frisches Formular, sonst stünde noch der Text der vorigen Nachricht darin. */
+  const asked = useRef(0);
   const [jump, setJump] = useState<{ id: string; message?: string }>();
   const reading = pane === "chat" && !cli && !s.loading;
   const { messages, away, latest, settle } = useChatScroll(s.chatID, reading, !!jump?.message, t.items, s.approvals.length > 0);
@@ -369,8 +385,11 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
   const schedule = (text: string) => {
     if (isGuest() || status.state === "readonly") return toast.show("Scheduling needs a writable workspace.");
     const command = parseChatCommand(text);
+    asked.current++;
     setScheduled(command?.name === "schedule" ? command.arg : researchQuestion(text) ?? text.trim());
   };
+  // Die Rückfrage zu privaten Angaben gilt dem Chat, in dem sie gestellt wurde.
+  useEffect(() => () => brain?.dismissPrivacyCheck(), [brain, s.chatID]);
   const lastUser = t.items.filter((i) => i.kind === "user").length;
   const exportChat = useCallback(async (c: { id: string; title: string }) => {
     const events = await controller.eventsOf(c.id);
@@ -502,11 +521,18 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
     else openModelSettings();
   };
   const offline = serverMissing && !modelState.checking && modelState.settings === "sync";
+  // In der iPhone-App ist das ein Schirm der Einstellungen, zurück geht es in das Gespräch (Elijá 26.12.2026: Hier stand die Fassung vom Desktop samt Schreibfeld).
+  const chatSettings = () => {
+    const target = { name: "settings", page: "agents" } as const;
+    if (!native) setPane("settings");
+    else if (history) history.navigate(target);
+    else window.location.hash = routeToHash(target);
+  };
   const openModelSettings = () => {
     if (offline) {
       if (mode === "panel") onClose?.();
       window.location.hash = routeToHash({ name: "settings", page: "sync" });
-    } else setPane("settings");
+    } else chatSettings();
   };
   const preferred = (ai.settings.model ? splitModelRef(ai.settings.model)?.kind : undefined)
     ?? (!modelState.ready && /codex/i.test(modelState.fix) ? "chatgpt" : !modelState.ready && /claude/i.test(modelState.fix) ? "claude" : undefined);
@@ -541,7 +567,9 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
     if (pane !== "history" || historyToggle || native) return;
     setPane("chat");
     const side = sideShown ? document.querySelector("[data-testid=area-sidebar]") : view.current;
-    side?.querySelector<HTMLInputElement>(".chat-history-search input")?.focus();
+    // Das Suchfeld gibt es erst nach einem Klick auf die Lupe; es nimmt den Fokus dann selbst.
+    const field = side?.querySelector<HTMLInputElement>(".chat-history-search input");
+    if (field) field.focus(); else side?.querySelector<HTMLElement>(".chat-history-opener button")?.click();
   }, [pane, historyToggle, sideShown, native]);
   // Ein Lauf eines Agenten schreibt sein Transkript selbst; dort ist eine Antwort ohne Ende nicht abgebrochen.
   const ownedByRun = (agents?.runs ?? []).some(r => r.data.chatID === s.chatID && r.data.kind !== "chat");
@@ -593,15 +621,22 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
     ] : []),
     {},
     ...(total && !cli && pane === "chat" ? [{ label: "Usage", description: `${total} in this chat`, disabled: true }] : []),
-    { label: "Chat settings…", description: "Models, providers and rules", onSelect: () => setPane("settings") },
+    { label: "Chat settings…", description: "Models, providers and rules", onSelect: chatSettings },
   ];
   const saveSkill = async (d: SkillDraft) => {
     await brain!.client.saveSkill(d.name, d.description, d.body);
     toast.show(`Saved skill “${d.name}”. Type /${skillCommands([{ id: "", name: d.name, description: "" }])[0]?.name ?? d.name} to use it.`);
   };
   const extras = client.getState().status.state !== "readonly" ? <><ConnectedDevices /><PrivateActions client={client} /></> : null;
+  const manageSchedule = (id?: string) => {
+    setScheduled(undefined);
+    onClose?.();
+    const target = { name: "team", tab: "routines", ...(id ? { item: id } : {}) } as const;
+    if (history) history.navigate(target);
+    else window.location.hash = routeToHash(target);
+  };
   const useLocal = localModel ? () => config.setModel(localModel.ref) : undefined;
-  if (native && !showSettings && scheduled === undefined) return (
+  if (native) return (
     <BrainChatContext.Provider value={brain}>
     <ArtifactWorkspace history={history} markdown={text => <AnswerMarkdown text={text} streaming={false} />} client={client} scope={s.chatID ?? ""} sources={showHistory || cli || s.loading ? [] : sources} inputID={s.editing === undefined ? inputID : undefined}>
     <section ref={view} className="chat-view chat-page" aria-label="Chat with Based" data-testid="chat-page">
@@ -613,9 +648,11 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
           more={[...(info ? [{ label: "Rename…", onSelect: () => setRenaming({ id: info.id, title, at: "title" }) }, { label: info.pinned ? "Unpin" : "Pin to top", onSelect: () => rowActions.pin?.(info) }, { label: "Copy link", onSelect: () => rowActions.copyLink?.(info) }, { label: "Export as Markdown", onSelect: () => rowActions.exportChat?.({ ...info, title }) }, {}] : []), ...moreItems, ...(info ? [{}, { label: "Delete chat", danger: true, onSelect: () => { deleteChat(info.id); if (fromList) setPane("history"); } }] : [])]}
           submit={submitNative} again={submitRequest} onDraft={onDraft} onRetry={() => report(controller.retry())} onOpen={openHit} onSettings={openModelSettings} onSchedule={schedule} onCancelEdit={cancelEdit} onNew={nothingNew ? undefined : startNew} onChats={() => { setFromList(true); setPane("history"); }} fromList={fromList}
           onProject={(projectID) => history?.navigate({ name: "chat", projectID })} jump={jump?.message && jump.id === s.chatID && !s.loading ? jump.message : undefined} onJumped={() => setJump(undefined)} onGithub={(text) => setGithub((g) => ({ text, n: g.n + 1 }))} extras={extras} />}
+      {scheduled !== undefined && !agents && !loadError ? <NativeScheduleWait close={() => setScheduled(undefined)} /> : null}
+      {scheduled !== undefined && agents && writable ? <NativeSchedule client={client} snap={agents} initial={scheduled} close={() => setScheduled(undefined)} manage={manageSchedule} /> : null}
       {renaming?.at === "title" ? <NativeChatName title={renaming.title} onSave={saveName} onClose={endRename} /> : null}
       {skillDraft ? <NativeSkill draft={skillDraft} onSave={saveSkill} onClose={() => setSkillDraft(undefined)} /> : null}
-      {comparing && <CompareDialog controller={controller} config={config} close={() => setComparing(false)} settings={() => { setComparing(false); setPane("settings"); }} />}
+      {comparing && <CompareDialog controller={controller} config={config} close={() => setComparing(false)} settings={() => { setComparing(false); chatSettings(); }} />}
       <GithubReview text={github.text} request={github.n + githubOpen} />
       {toast.node}
     </section>
@@ -652,15 +689,9 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
       </header>
       {scheduled !== undefined && !agents && !loadError && <BasedInlineStatus message="Loading routines…"
         action={<BasedButton variant="ghost" label="Cancel" onClick={() => setScheduled(undefined)} />} />}
-      {scheduled !== undefined && agents && writable && <div className="chat-fill"><ChatSchedule client={client} snap={agents} initial={scheduled}
-        close={() => setScheduled(undefined)} manage={id => {
-          setScheduled(undefined);
-          onClose?.();
-          const target = { name: "team", tab: "routines", ...(id ? { item: id } : {}) } as const;
-          if (history) history.navigate(target);
-          else window.location.hash = routeToHash(target);
-        }} /></div>}
-      {comparing && <CompareDialog controller={controller} config={config} close={() => setComparing(false)} settings={() => { setComparing(false); setPane("settings"); }} />}
+      {scheduled !== undefined && agents && writable && <div className="chat-fill"><ChatSchedule key={asked.current} client={client} snap={agents} initial={scheduled}
+        close={() => setScheduled(undefined)} manage={manageSchedule} /></div>}
+      {comparing && <CompareDialog controller={controller} config={config} close={() => setComparing(false)} settings={() => { setComparing(false); chatSettings(); }} />}
       <div className="chat-body">
         {mode === "page" && !showSettings && !historyToggle ? (
           // Elija 15.12.2026: Die Chats stehen in der Leiste des Bereichs (statt Seitenbaum links und einer zweiten
@@ -691,7 +722,7 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
               <div ref={messages} className="chat-scroll" data-testid="chat-messages">
                 {s.error && !(serverMissing && s.error === modelState.fix && !showSettings) ? <p className="chat-error t-desc" role="alert">{s.error}</p> : null}
                 {s.loading ? <p className="t-meta" role="status">Loading…</p> : (
-                  <ChatMessages key={s.chatID ?? ""} chat={s.chatID} client={client} onGrow={settle} title={titleOf} items={t.items} running={s.running} reconnecting={!!s.reconnecting} resumable={resumable} approvals={s.approvals} onAnswer={(key, ok) => controller.answer(key, ok)} onRetry={() => report(controller.retry())} empty={empty} undo={{ results: s.undone, session: s.undoSession, run: (id, token) => void controller.undoTool(id, token) }}
+                  <ChatMessages key={s.chatID ?? ""} chat={s.chatID} client={client} onGrow={settle} title={titleOf} items={t.items} running={s.running} reconnecting={!!s.reconnecting} resumable={resumable} approvals={s.approvals} onAnswer={(key, ok) => controller.answer(key, ok)} onRetry={() => report(controller.retry())} empty={empty} undo={{ results: s.undone, session: s.undoSession, run: (token) => void controller.undoTool(token) }}
                     actions={messageActions} />
                 )}
               </div>
@@ -730,7 +761,7 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
               ) : null}
               {loadError}
               {brain ? <BrainComposerBar brain={brain} onDecided={() => setSubmitRequest((n) => n + 1)} onUseLocal={useLocal} /> : null}
-              {s.compacting ? <p className="t-meta chat-compacting" role="status">Summarizing earlier messages…</p> : null}
+              {s.compacting ? <BasedInlineStatus message="Summarizing earlier messages…" action={<BasedButton variant="ghost" label="Stop" onClick={() => controller.stop()} />} /> : null}
             </>
           )}
           {!cli && (
@@ -739,7 +770,7 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
               <GithubReview text={draft} />
               <div className="chat-composer" onKeyDownCapture={(e) => {
                 // Slash-Menü und ↑ (letzte Nachricht bearbeiten) – der Fokus bleibt im Feld.
-                if (e.nativeEvent.isComposing || e.metaKey || e.ctrlKey || e.altKey || !(e.target instanceof HTMLTextAreaElement)) return;
+                if (composing(e) || e.metaKey || e.ctrlKey || e.altKey || !(e.target instanceof HTMLTextAreaElement)) return;
                 const stop = () => { e.preventDefault(); e.stopPropagation(); };
                 if (slash.items.length > 0) {
                   if (e.key === "ArrowDown") { stop(); slash.move(1); return; }
@@ -780,7 +811,7 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
                   busy={s.running}
                   onStop={() => controller.stop()}
                   disabled={s.loading}
-                  sendDisabled={(!s.ready || config.needsApproval()) && parseChatCommand(draft)?.name !== "schedule"}
+                  sendDisabled={(!s.ready || config.needsApproval()) && !worksWithoutModel(draft)}
                   hide={["agent"]}
                   modelPicker={<ModelPicker config={config} testID="chat-model" short={compact ? "thinking" : undefined}
                     fallback={s.ready ? "Scripted" : modelState.checking ? "Checking…" : offline ? "Server offline" : "No model"}

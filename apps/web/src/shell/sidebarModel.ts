@@ -161,3 +161,30 @@ export function pickRange(order: readonly string[], from: string, to: string): s
   if (a < 0 || b < 0) return [];
   return order.slice(Math.min(a, b), Math.max(a, b) + 1);
 }
+
+/** Was um eine Seite herum liegt, für das Blatt „Pages around this one“ der iPhone-App: der Weg nach oben, was in ihr liegt, was neben ihr. */
+export function pagesAround(outline: Outline | undefined, id: string, max = NEIGHBOURS): { title: string; ids: string[] }[] {
+  const node = outline?.nodes[id];
+  if (!outline || !node) return [];
+  // Jede Seite steht einmal da, und nur, wenn es sie in der Seitenliste gibt: Zeilen tragen die Seite als Kennung.
+  const seen = new Set([id]);
+  const fresh = (ids: readonly string[]) => ids.filter((x) => outline.nodes[x] && !seen.has(x) && seen.add(x));
+  const above: string[] = [];
+  for (let at = node.parent; at && outline.nodes[at] && !seen.has(at); at = outline.nodes[at]!.parent) { seen.add(at); above.unshift(at); }
+  const inside = fresh(outline.children[id] ?? []);
+  const row = outline.children[node.parent ?? sectionKey(node.section)] ?? [];
+  // Sehr viele Nachbarn: die um diese Seite herum, nicht die ersten der Liste.
+  const from = Math.max(0, Math.min(row.indexOf(id) - Math.floor(max / 2), row.length - max));
+  const beside = fresh(row.slice(from, from + max + 1)).slice(0, max);
+  return [{ title: "Above", ids: above }, { title: "Inside", ids: inside }, { title: "Next to it", ids: beside }].filter((s) => s.ids.length);
+}
+/** Mehr Zeilen nebeneinander zeichnet das Blatt nicht. */
+const NEIGHBOURS = 1000;
+
+/** Liegt überhaupt etwas um die Seite herum? Billig genug für jedes Zeichnen der Seite, im Gegensatz zur Liste selbst. */
+export function hasPagesAround(outline: Outline | undefined, id: string): boolean {
+  const node = outline?.nodes[id];
+  if (!outline || !node) return false;
+  const other = (x: string) => x !== id && !!outline.nodes[x];
+  return (!!node.parent && other(node.parent)) || (outline.children[id] ?? []).some(other) || (outline.children[node.parent ?? sectionKey(node.section)] ?? []).some(other);
+}

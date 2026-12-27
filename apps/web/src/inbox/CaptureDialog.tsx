@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
+import { pastedFile } from "./pastedFile.js";
 import { useEffect, useRef, useState } from "react";
-import { BasedButton, BasedDialog, BasedTextArea } from "@based/ui/astryx";
+import { BasedButton, BasedDialog, BasedInlineForm, BasedTextArea } from "@based/ui/astryx";
 import type { StoreClient } from "../worker/client.js";
 import { Icon } from "../icons.js";
 import { saveCapture } from "./capture.js";
+import { useDraftOwner } from "../shell/draftGuard.js";
 import "./capture.css";
 
-export function CaptureDialog({ client, initial, onClose }: {
-  client: StoreClient; initial?: { text?: string; file?: File }; onClose: (page?: string) => void;
+/** `inline`: schreibt auf der Seite, dort wo sie geöffnet wurde (Home, Inbox). Sonst als Fläche am Rand (⌘K) oder Blatt (Telefon). */
+export function CaptureDialog({ client, initial, inline, onClose }: {
+  client: StoreClient; inline?: boolean; initial?: { text?: string; file?: File }; onClose: (page?: string) => void;
 }) {
   const [file, setFile] = useState<File | undefined>(initial?.file);
   const [text, setText] = useState(initial?.text ?? "");
@@ -20,48 +23,63 @@ export function CaptureDialog({ client, initial, onClose }: {
   const [error, setError] = useState("");
   const [id] = useState(() => crypto.randomUUID());
   const submitting = useRef(false);
+  // Eine Datei, die bei offenem Formular auf die Inbox gezogen wird, hängt sich hier an; der Text bleibt.
+  const given = initial?.file;
+  useEffect(() => { if (given) { setFile(given); setError(""); } }, [given]);
   useEffect(() => {
     if (!file?.type.startsWith("image/") || file.type === "image/svg+xml") { setPreview(""); return; }
     const url = URL.createObjectURL(file);
     setPreview(url);
     return () => URL.revokeObjectURL(url);
   }, [file]);
-  const submit = async () => {
-    if (submitting.current || (!file && !text.trim())) return;
+  // Zurück und jeder andere Weg hinaus fragen (Prüfung 26.12.2026, C01-1). Auf der Seite fragt das Formular selbst nach
+  // dem Text; eine angehängte Datei kennt es nicht.
+  const changed = text !== (initial?.text ?? "") && !!text.trim();
+  useDraftOwner({
+    label: "New idea", dirty: () => !submitting.current && (inline ? !!file && !changed : !!file || changed),
+    save: () => submit(), discard: () => onClose(),
+  });
+  const submit = async (): Promise<boolean> => {
+    if (submitting.current || (!file && !text.trim())) return false;
     submitting.current = true;
     setBusy(true);
     try {
       const page = await saveCapture(client, { id, source: "inbox", at: Date.now(), text, ...(file ? { file } : {}) });
       onClose(page);
+      return true;
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not save. Your note is still here.");
       submitting.current = false;
       setBusy(false);
+      return false;
     }
   };
   const choose = (input: HTMLInputElement) => {
     if (input.files?.[0]) { setFile(input.files[0]); setError(""); }
     input.value = "";
   };
-  return <BasedDialog open form busy={busy} onSubmit={submit} title="New idea" onClose={() => onClose()} actions={<>
+  const pick = <BasedButton label={file ? "Replace file" : "Choose file"} icon={<Icon name="plus" size={16} />} disabled={busy} onClick={() => picker.current?.click()} />;
+  const actions = <>
+    {inline ? <span className="capture-pick">{pick}</span> : null}
     <BasedButton label="Cancel" variant="ghost" disabled={busy} onClick={() => onClose()} />
     <BasedButton label="Save to Inbox" variant="primary" keys="Mod+Enter" disabled={!file && !text.trim()} busy={busy} onClick={submit} />
-  </>}>
-    <div className="capture-fields" onPaste={(e) => {
-      const image = e.clipboardData.files[0];
+  </>;
+  const fields = <div className={inline ? "capture-fields form-stacked" : "capture-fields"} onPaste={(e) => {
+      const image = pastedFile(e.clipboardData);
       if (image && !busy) { e.preventDefault(); setFile(image); setError(""); }
     }}>
-      <BasedTextArea autoFocus label="Note or link" placeholder="Paste a screenshot or write a note…" rows={4} value={text} onChange={setText} />
+      <BasedTextArea autoFocus label="Note or link" placeholder="Paste a screenshot or write a note…" rows={inline ? 3 : 4} value={text} onChange={setText} />
       {preview && <img src={preview} alt="Attachment preview" />}
       {file ? <div className="capture-tools"><span>{file.name}</span><BasedButton label="Remove" variant="ghost" onClick={() => setFile(undefined)} /></div> : null}
-      <div className="capture-tools">
+      <div className={inline ? undefined : "capture-tools"} hidden={inline}>
         <input type="file" hidden ref={picker} onChange={(e) => choose(e.currentTarget)} />
         <input type="file" hidden ref={camera} capture="environment" accept="image/*" onChange={(e) => choose(e.currentTarget)} />
-        <BasedButton label={file ? "Replace file" : "Choose file"} icon={<Icon name="plus" size={16} />} onClick={() => picker.current?.click()} />
+        {inline ? null : pick}
         <span className="capture-camera"><BasedButton label="Take photo" onClick={() => camera.current?.click()} /></span>
       </div>
-      <span className="t-desc">The original is kept on a page. You can file it from Inbox.</span>
+      {inline ? null : <span className="t-desc">The original is kept on a page. You can file it from Inbox.</span>}
       {error ? <p role="alert" className="t-desc">{error}</p> : null}
-    </div>
-  </BasedDialog>;
+    </div>;
+  const same = { title: "New idea", busy, onSubmit: submit, onClose: () => onClose(), actions, children: fields };
+  return inline ? <BasedInlineForm {...same} testID="capture-inline" /> : <BasedDialog open form {...same} />;
 }
