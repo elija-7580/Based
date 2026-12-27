@@ -1,0 +1,54 @@
+0	screen	results/grace/map-07/01.xml	1080	2400
+1798367932	adb	shell	input	tap	540	2188
+0	screen	results/grace/map-07/02.xml	1080	2400
+1798367936	adb	shell	input	tap	540	1380
+0	type	Test
+1798367941	keyboard	shown
+1798367941	adb	shell	input	keyevent	KEYCODE_BACK
+1798367944	tree	results/grace/map-07/tree-7.xml
+1798367944	adb	shell	input	tap	540	1660
+0	type	42
+1798367947	keyboard	shown
+1798367947	adb	shell	input	keyevent	KEYCODE_BACK
+0	screen	results/grace/map-07/03.xml	1080	2400
+1798367952	adb	shell	input	tap	362	2034
+0	screen	results/grace/map-07/04.xml	1080	2400
+1798367956	adb	shell	input	tap	540	1066
+0	type	Test
+1798367961	keyboard	shown
+1798367961	adb	shell	input	keyevent	KEYCODE_BACK
+1798367964	tree	results/grace/map-07/tree-19.xml
+1798367964	adb	shell	input	tap	540	1346
+0	type	map@example.com
+1798367970	keyboard	shown
+1798367970	adb	shell	input	keyevent	KEYCODE_BACK
+1798367973	tree	results/grace/map-07/tree-24.xml
+1798367973	adb	shell	input	tap	540	1626
+0	type	Map-test-123
+1798367979	keyboard	shown
+1798367979	adb	shell	input	keyevent	KEYCODE_BACK
+0	screen	results/grace/map-07/05.xml	1080	2400
+1798367983	adb	shell	input	tap	307	1740
+0	screen	results/grace/map-07/06.xml	1080	2400
+1798367988	adb	shell	input	tap	540	2378
+0	type	Test
+1798367993	keyboard	shown
+1798367993	adb	shell	input	keyevent	KEYCODE_BACK
+0	screen	results/grace/map-07/07.xml	1080	2400
+1798367998	adb	shell	input	tap	540	758
+0	type	Test
+1798368002	keyboard	shown
+1798368002	adb	shell	input	keyevent	KEYCODE_BACK
+1798368006	tree	results/grace/map-07/tree-41.xml
+1798368006	adb	shell	input	tap	540	1016
+0	type	Test
+1798368011	keyboard	shown
+1798368011	adb	shell	input	keyevent	KEYCODE_BACK
+1798368015	tree	results/grace/map-07/tree-46.xml
+1798368015	adb	shell	input	tap	540	1275
+0	type	Map-test-123
+1798368019	keyboard	shown
+1798368019	adb	shell	input	keyevent	KEYCODE_BACK
+0	screen	results/grace/map-07/08.xml	1080	2400
+1798368024	adb	shell	input	tap	265	1452
+0	screen	results/grace/map-07/09.xml	1080	2400

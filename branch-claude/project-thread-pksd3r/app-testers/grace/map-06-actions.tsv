@@ -1,0 +1,32 @@
+0	screen	results/grace/map-06/01.xml	1080	2400
+1798367868	adb	shell	input	tap	540	2188
+0	screen	results/grace/map-06/02.xml	1080	2400
+1798367873	adb	shell	input	tap	540	1380
+0	type	Test
+1798367876	keyboard	shown
+1798367876	adb	shell	input	keyevent	KEYCODE_BACK
+1798367880	tree	results/grace/map-06/tree-7.xml
+1798367880	adb	shell	input	tap	540	1660
+0	type	42
+1798367883	keyboard	shown
+1798367883	adb	shell	input	keyevent	KEYCODE_BACK
+0	screen	results/grace/map-06/03.xml	1080	2400
+1798367888	adb	shell	input	tap	362	2034
+0	screen	results/grace/map-06/04.xml	1080	2400
+1798367892	adb	shell	input	tap	540	1066
+0	type	Test
+1798367896	keyboard	shown
+1798367896	adb	shell	input	keyevent	KEYCODE_BACK
+1798367900	tree	results/grace/map-06/tree-19.xml
+1798367900	adb	shell	input	tap	540	1346
+0	type	map@example.com
+1798367905	keyboard	shown
+1798367905	adb	shell	input	keyevent	KEYCODE_BACK
+1798367908	tree	results/grace/map-06/tree-24.xml
+1798367908	adb	shell	input	tap	540	1626
+0	type	Map-test-123
+1798367914	keyboard	shown
+1798367914	adb	shell	input	keyevent	KEYCODE_BACK
+0	screen	results/grace/map-06/05.xml	1080	2400
+1798367918	adb	shell	input	tap	540	2250
+0	screen	results/grace/map-06/06.xml	1080	2400

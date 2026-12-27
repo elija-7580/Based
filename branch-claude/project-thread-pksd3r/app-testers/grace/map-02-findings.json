@@ -1,0 +1,51 @@
+{
+  "mode": "map",
+  "robot": true,
+  "issues": [],
+  "screens_found": [
+    {
+      "name": "Based",
+      "screens": [
+        "01"
+      ],
+      "path": "(launch)"
+    },
+    {
+      "name": "Based (2)",
+      "screens": [
+        "02"
+      ],
+      "path": "Based"
+    },
+    {
+      "name": "Based (3)",
+      "screens": [
+        "03",
+        "05"
+      ],
+      "path": "Based > Based (2)"
+    },
+    {
+      "name": "Choose files…",
+      "screens": [
+        "04"
+      ],
+      "path": "Based > Based (2) > Based (3)"
+    },
+    {
+      "name": "Based (5)",
+      "screens": [
+        "06",
+        "07"
+      ],
+      "path": "Based > Based (2) > Based (3)"
+    },
+    {
+      "name": "Based (6)",
+      "screens": [
+        "08"
+      ],
+      "path": "Based > Based (2) > Based (3) > Based (5)"
+    }
+  ]
+}

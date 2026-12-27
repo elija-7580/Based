@@ -1,0 +1,309 @@
+{
+  "schema": "ecr.trace/0",
+  "id": "grace-20261227T104028",
+  "adapter": {
+    "id": "mobile-maestro"
+  },
+  "persona": {
+    "id": "grace",
+    "profile": "Retired nurse, 74, low vision, uses Android's largest font size (200 %) and high contrast text.",
+    "goal": "Write a shopping note, add three things to tick off, close the app, open it again and find the note.",
+    "locale": "en-US",
+    "context": {
+      "platform": "android",
+      "device": "Pixel 7, Android 15, 200 % font",
+      "fontScale": 2.0,
+      "theme": "light"
+    }
+  },
+  "params": [
+    {
+      "name": "TEXT_1",
+      "secret": true,
+      "description": "A text the agent typed"
+    }
+  ],
+  "invariants": [],
+  "steps": [
+    {
+      "id": "s1",
+      "action": {
+        "kind": "launchApp",
+        "appId": "com.friedrichulrich.based.next.test",
+        "clearState": true
+      },
+      "checkpoints": []
+    },
+    {
+      "id": "s2",
+      "action": {
+        "kind": "tapOn",
+        "target": {
+          "text": "Start on this device"
+        }
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "01",
+        "point": [
+          540,
+          1984
+        ],
+        "bounds": [
+          223,
+          1942,
+          857,
+          2028
+        ],
+        "size": [
+          1080,
+          2400
+        ]
+      }
+    },
+    {
+      "id": "s3",
+      "action": {
+        "kind": "tapOn",
+        "target": {
+          "text": "Skip"
+        }
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "02",
+        "point": [
+          540,
+          2262
+        ],
+        "bounds": [
+          471,
+          2219,
+          610,
+          2305
+        ],
+        "size": [
+          1080,
+          2400
+        ]
+      }
+    },
+    {
+      "id": "s4",
+      "action": {
+        "kind": "tapOn",
+        "target": {
+          "text": "Based"
+        }
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "03",
+        "point": [
+          540,
+          1342
+        ],
+        "bounds": [
+          0,
+          0,
+          1080,
+          2400
+        ],
+        "size": [
+          1080,
+          2400
+        ]
+      }
+    },
+    {
+      "id": "s5",
+      "action": {
+        "kind": "pressKey",
+        "key": "Back"
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "04"
+      }
+    },
+    {
+      "id": "s6",
+      "action": {
+        "kind": "tapOn",
+        "target": {
+          "text": "Based"
+        },
+        "at": "50%,82%"
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "05",
+        "point": [
+          540,
+          1977
+        ],
+        "bounds": [
+          0,
+          0,
+          1080,
+          2400
+        ],
+        "size": [
+          1080,
+          2400
+        ]
+      }
+    },
+    {
+      "id": "s7",
+      "action": {
+        "kind": "tapOn",
+        "target": {
+          "text": "Welcome to Based"
+        },
+        "at": "97%,90%"
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "06",
+        "point": [
+          540,
+          365
+        ],
+        "bounds": [
+          53,
+          302,
+          1027,
+          428
+        ],
+        "size": [
+          1080,
+          2400
+        ]
+      }
+    },
+    {
+      "id": "s8",
+      "action": {
+        "kind": "eraseText"
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "06"
+      }
+    },
+    {
+      "id": "s9",
+      "action": {
+        "kind": "inputText",
+        "text": {
+          "param": "TEXT_1"
+        }
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "06"
+      }
+    },
+    {
+      "id": "s10",
+      "action": {
+        "kind": "hideKeyboard"
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "06"
+      }
+    },
+    {
+      "id": "s11",
+      "action": {
+        "kind": "tapOn",
+        "target": {
+          "text": "Based"
+        },
+        "at": "97%,90%"
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "06",
+        "point": [
+          540,
+          1477
+        ],
+        "bounds": [
+          0,
+          0,
+          1080,
+          2400
+        ],
+        "size": [
+          1080,
+          2400
+        ]
+      }
+    },
+    {
+      "id": "s12",
+      "action": {
+        "kind": "eraseText"
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "06"
+      }
+    },
+    {
+      "id": "s13",
+      "action": {
+        "kind": "inputText",
+        "text": {
+          "param": "TEXT_1"
+        }
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "06"
+      }
+    },
+    {
+      "id": "s14",
+      "action": {
+        "kind": "hideKeyboard"
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "06"
+      }
+    },
+    {
+      "id": "s15",
+      "action": {
+        "kind": "pressKey",
+        "key": "Back"
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "07"
+      }
+    },
+    {
+      "id": "s16",
+      "action": {
+        "kind": "pressKey",
+        "key": "Back"
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "08"
+      }
+    }
+  ],
+  "evidence": {
+    "lastScreen": "09"
+  },
+  "provenance": {
+    "exploredAt": "2026-12-27T10:40:28Z",
+    "agent": "mobile-agent-testers"
+  }
+}

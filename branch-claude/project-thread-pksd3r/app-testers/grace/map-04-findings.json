@@ -1,0 +1,23 @@
+{
+  "mode": "map",
+  "robot": true,
+  "issues": [],
+  "screens_found": [
+    {
+      "name": "Based",
+      "screens": [
+        "01"
+      ],
+      "path": "(launch)"
+    },
+    {
+      "name": "Based (19)",
+      "screens": [
+        "02",
+        "03",
+        "04"
+      ],
+      "path": "Based"
+    }
+  ]
+}

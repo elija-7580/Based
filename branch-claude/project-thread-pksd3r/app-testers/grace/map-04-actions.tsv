@@ -1,0 +1,15 @@
+0	screen	results/grace/map-04/01.xml	1080	2400
+1798367691	adb	shell	input	tap	540	2188
+0	screen	results/grace/map-04/02.xml	1080	2400
+1798367695	adb	shell	input	tap	540	1380
+0	type	Test
+1798367699	keyboard	shown
+1798367699	adb	shell	input	keyevent	KEYCODE_BACK
+1798367703	tree	results/grace/map-04/tree-7.xml
+1798367703	adb	shell	input	tap	540	1660
+0	type	42
+1798367706	keyboard	shown
+1798367706	adb	shell	input	keyevent	KEYCODE_BACK
+0	screen	results/grace/map-04/03.xml	1080	2400
+1798367710	adb	shell	input	tap	540	2250
+0	screen	results/grace/map-04/04.xml	1080	2400

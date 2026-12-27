@@ -1,0 +1,1016 @@
+{
+  "schema": "ecr.trace/0",
+  "id": "grace-20261227T104029",
+  "adapter": {
+    "id": "mobile-maestro"
+  },
+  "persona": {
+    "id": "grace",
+    "profile": "Retired nurse, 74, low vision, uses Android's largest font size (200 %) and high contrast text.",
+    "goal": "Write a shopping note, add three things to tick off, close the app, open it again and find the note.",
+    "locale": "en-US",
+    "context": {
+      "platform": "android",
+      "device": "Pixel 7, Android 15, 200 % font",
+      "fontScale": 2.0,
+      "theme": "light"
+    }
+  },
+  "params": [
+    {
+      "name": "TEXT_1",
+      "secret": true,
+      "description": "A text the agent typed"
+    },
+    {
+      "name": "TEXT_2",
+      "secret": true,
+      "description": "A text the agent typed"
+    },
+    {
+      "name": "TEXT_3",
+      "secret": true,
+      "description": "A text the agent typed"
+    },
+    {
+      "name": "TEXT_4",
+      "secret": true,
+      "description": "A text the agent typed"
+    }
+  ],
+  "invariants": [],
+  "steps": [
+    {
+      "id": "s1",
+      "action": {
+        "kind": "launchApp",
+        "appId": "com.friedrichulrich.based.next.test",
+        "clearState": true
+      },
+      "checkpoints": []
+    },
+    {
+      "id": "s2",
+      "action": {
+        "kind": "tapOn",
+        "target": {
+          "text": "Open an existing workspace"
+        }
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "01",
+        "point": [
+          540,
+          2188
+        ],
+        "bounds": [
+          95,
+          2092,
+          985,
+          2284
+        ],
+        "size": [
+          1080,
+          2400
+        ]
+      }
+    },
+    {
+      "id": "s3",
+      "action": {
+        "kind": "tapOn",
+        "target": {
+          "text": "Server address or pairing link"
+        },
+        "at": "97%,90%"
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "02",
+        "point": [
+          540,
+          1380
+        ],
+        "bounds": [
+          53,
+          1315,
+          1027,
+          1446
+        ],
+        "size": [
+          1080,
+          2400
+        ]
+      }
+    },
+    {
+      "id": "s4",
+      "action": {
+        "kind": "eraseText"
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "02"
+      }
+    },
+    {
+      "id": "s5",
+      "action": {
+        "kind": "inputText",
+        "text": {
+          "param": "TEXT_1"
+        }
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "02"
+      }
+    },
+    {
+      "id": "s6",
+      "action": {
+        "kind": "hideKeyboard"
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "02"
+      }
+    },
+    {
+      "id": "s7",
+      "action": {
+        "kind": "tapOn",
+        "target": {
+          "text": "Based"
+        },
+        "at": "97%,90%"
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "02",
+        "point": [
+          540,
+          1660
+        ],
+        "bounds": [
+          0,
+          0,
+          1080,
+          2400
+        ],
+        "size": [
+          1080,
+          2400
+        ]
+      }
+    },
+    {
+      "id": "s8",
+      "action": {
+        "kind": "eraseText"
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "02"
+      }
+    },
+    {
+      "id": "s9",
+      "action": {
+        "kind": "inputText",
+        "text": {
+          "param": "TEXT_2"
+        }
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "02"
+      }
+    },
+    {
+      "id": "s10",
+      "action": {
+        "kind": "hideKeyboard"
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "02"
+      }
+    },
+    {
+      "id": "s11",
+      "action": {
+        "kind": "tapOn",
+        "target": {
+          "text": "Sign in with email"
+        }
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "03",
+        "point": [
+          362,
+          2034
+        ],
+        "bounds": [
+          95,
+          1994,
+          630,
+          2074
+        ],
+        "size": [
+          1080,
+          2400
+        ]
+      }
+    },
+    {
+      "id": "s12",
+      "action": {
+        "kind": "tapOn",
+        "target": {
+          "text": {
+            "param": "TEXT_2"
+          }
+        },
+        "at": "97%,90%"
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "04",
+        "point": [
+          540,
+          1066
+        ],
+        "bounds": [
+          53,
+          1001,
+          1027,
+          1132
+        ],
+        "size": [
+          1080,
+          2400
+        ]
+      }
+    },
+    {
+      "id": "s13",
+      "action": {
+        "kind": "eraseText"
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "04"
+      }
+    },
+    {
+      "id": "s14",
+      "action": {
+        "kind": "inputText",
+        "text": {
+          "param": "TEXT_1"
+        }
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "04"
+      }
+    },
+    {
+      "id": "s15",
+      "action": {
+        "kind": "hideKeyboard"
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "04"
+      }
+    },
+    {
+      "id": "s16",
+      "action": {
+        "kind": "tapOn",
+        "target": {
+          "text": "Email"
+        },
+        "at": "97%,90%"
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "04",
+        "point": [
+          540,
+          1346
+        ],
+        "bounds": [
+          53,
+          1281,
+          1027,
+          1412
+        ],
+        "size": [
+          1080,
+          2400
+        ]
+      }
+    },
+    {
+      "id": "s17",
+      "action": {
+        "kind": "eraseText"
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "04"
+      }
+    },
+    {
+      "id": "s18",
+      "action": {
+        "kind": "inputText",
+        "text": {
+          "param": "TEXT_3"
+        }
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "04"
+      }
+    },
+    {
+      "id": "s19",
+      "action": {
+        "kind": "hideKeyboard"
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "04"
+      }
+    },
+    {
+      "id": "s20",
+      "action": {
+        "kind": "tapOn",
+        "target": {
+          "text": "Based"
+        },
+        "at": "97%,90%"
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "04",
+        "point": [
+          540,
+          1626
+        ],
+        "bounds": [
+          0,
+          0,
+          1080,
+          2400
+        ],
+        "size": [
+          1080,
+          2400
+        ]
+      }
+    },
+    {
+      "id": "s21",
+      "action": {
+        "kind": "eraseText"
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "04"
+      }
+    },
+    {
+      "id": "s22",
+      "action": {
+        "kind": "inputText",
+        "text": {
+          "param": "TEXT_4"
+        }
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "04"
+      }
+    },
+    {
+      "id": "s23",
+      "action": {
+        "kind": "hideKeyboard"
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "04"
+      }
+    },
+    {
+      "id": "s24",
+      "action": {
+        "kind": "tapOn",
+        "target": {
+          "text": "Paste pairing link"
+        }
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "05",
+        "point": [
+          357,
+          1887
+        ],
+        "bounds": [
+          95,
+          1847,
+          620,
+          1927
+        ],
+        "size": [
+          1080,
+          2400
+        ]
+      }
+    },
+    {
+      "id": "s25",
+      "action": {
+        "kind": "tapOn",
+        "target": {
+          "text": "Forgot password?"
+        }
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "06",
+        "point": [
+          368,
+          1723
+        ],
+        "bounds": [
+          95,
+          1683,
+          641,
+          1763
+        ],
+        "size": [
+          1080,
+          2400
+        ]
+      }
+    },
+    {
+      "id": "s26",
+      "action": {
+        "kind": "tapOn",
+        "target": {
+          "text": {
+            "param": "TEXT_1"
+          }
+        },
+        "at": "97%,90%"
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "07",
+        "point": [
+          540,
+          899
+        ],
+        "bounds": [
+          53,
+          834,
+          1027,
+          965
+        ],
+        "size": [
+          1080,
+          2400
+        ]
+      }
+    },
+    {
+      "id": "s27",
+      "action": {
+        "kind": "eraseText"
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "07"
+      }
+    },
+    {
+      "id": "s28",
+      "action": {
+        "kind": "inputText",
+        "text": {
+          "param": "TEXT_1"
+        }
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "07"
+      }
+    },
+    {
+      "id": "s29",
+      "action": {
+        "kind": "hideKeyboard"
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "07"
+      }
+    },
+    {
+      "id": "s30",
+      "action": {
+        "kind": "tapOn",
+        "target": {
+          "text": {
+            "param": "TEXT_4"
+          }
+        },
+        "at": "97%,90%"
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "07",
+        "point": [
+          540,
+          1179
+        ],
+        "bounds": [
+          53,
+          1114,
+          1027,
+          1245
+        ],
+        "size": [
+          1080,
+          2400
+        ]
+      }
+    },
+    {
+      "id": "s31",
+      "action": {
+        "kind": "eraseText"
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "07"
+      }
+    },
+    {
+      "id": "s32",
+      "action": {
+        "kind": "inputText",
+        "text": {
+          "param": "TEXT_3"
+        }
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "07"
+      }
+    },
+    {
+      "id": "s33",
+      "action": {
+        "kind": "hideKeyboard"
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "07"
+      }
+    },
+    {
+      "id": "s34",
+      "action": {
+        "kind": "tapOn",
+        "target": {
+          "text": "xxxx-xxxx-xxxx"
+        },
+        "at": "97%,90%"
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "07",
+        "point": [
+          540,
+          1459
+        ],
+        "bounds": [
+          90,
+          1417,
+          562,
+          1503
+        ],
+        "size": [
+          1080,
+          2400
+        ]
+      }
+    },
+    {
+      "id": "s35",
+      "action": {
+        "kind": "eraseText"
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "07"
+      }
+    },
+    {
+      "id": "s36",
+      "action": {
+        "kind": "inputText",
+        "text": {
+          "param": "TEXT_2"
+        }
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "07"
+      }
+    },
+    {
+      "id": "s37",
+      "action": {
+        "kind": "hideKeyboard"
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "07"
+      }
+    },
+    {
+      "id": "s38",
+      "action": {
+        "kind": "tapOn",
+        "target": {
+          "text": "Based"
+        },
+        "at": "97%,90%"
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "07",
+        "point": [
+          540,
+          1739
+        ],
+        "bounds": [
+          0,
+          0,
+          1080,
+          2400
+        ],
+        "size": [
+          1080,
+          2400
+        ]
+      }
+    },
+    {
+      "id": "s39",
+      "action": {
+        "kind": "eraseText"
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "07"
+      }
+    },
+    {
+      "id": "s40",
+      "action": {
+        "kind": "inputText",
+        "text": {
+          "param": "TEXT_4"
+        }
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "07"
+      }
+    },
+    {
+      "id": "s41",
+      "action": {
+        "kind": "hideKeyboard"
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "07"
+      }
+    },
+    {
+      "id": "s42",
+      "action": {
+        "kind": "tapOn",
+        "target": {
+          "text": "Back to sign in"
+        }
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "08",
+        "point": [
+          319,
+          1833
+        ],
+        "bounds": [
+          95,
+          1793,
+          543,
+          1873
+        ],
+        "size": [
+          1080,
+          2400
+        ]
+      }
+    },
+    {
+      "id": "s43",
+      "action": {
+        "kind": "tapOn",
+        "target": {
+          "text": "Have a code?"
+        }
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "09",
+        "point": [
+          299,
+          1689
+        ],
+        "bounds": [
+          95,
+          1649,
+          503,
+          1729
+        ],
+        "size": [
+          1080,
+          2400
+        ]
+      }
+    },
+    {
+      "id": "s44",
+      "action": {
+        "kind": "tapOn",
+        "target": {
+          "text": {
+            "param": "TEXT_1"
+          }
+        },
+        "at": "97%,90%"
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "10",
+        "point": [
+          540,
+          821
+        ],
+        "bounds": [
+          53,
+          756,
+          1027,
+          887
+        ],
+        "size": [
+          1080,
+          2400
+        ]
+      }
+    },
+    {
+      "id": "s45",
+      "action": {
+        "kind": "eraseText"
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "10"
+      }
+    },
+    {
+      "id": "s46",
+      "action": {
+        "kind": "inputText",
+        "text": {
+          "param": "TEXT_1"
+        }
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "10"
+      }
+    },
+    {
+      "id": "s47",
+      "action": {
+        "kind": "hideKeyboard"
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "10"
+      }
+    },
+    {
+      "id": "s48",
+      "action": {
+        "kind": "tapOn",
+        "target": {
+          "text": "Invite or reset code"
+        },
+        "at": "97%,90%"
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "10",
+        "point": [
+          540,
+          1101
+        ],
+        "bounds": [
+          53,
+          1036,
+          1027,
+          1167
+        ],
+        "size": [
+          1080,
+          2400
+        ]
+      }
+    },
+    {
+      "id": "s49",
+      "action": {
+        "kind": "eraseText"
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "10"
+      }
+    },
+    {
+      "id": "s50",
+      "action": {
+        "kind": "inputText",
+        "text": {
+          "param": "TEXT_2"
+        }
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "10"
+      }
+    },
+    {
+      "id": "s51",
+      "action": {
+        "kind": "hideKeyboard"
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "10"
+      }
+    },
+    {
+      "id": "s52",
+      "action": {
+        "kind": "tapOn",
+        "target": {
+          "text": "New password"
+        },
+        "at": "97%,90%"
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "10",
+        "point": [
+          540,
+          1381
+        ],
+        "bounds": [
+          53,
+          1316,
+          1027,
+          1447
+        ],
+        "size": [
+          1080,
+          2400
+        ]
+      }
+    },
+    {
+      "id": "s53",
+      "action": {
+        "kind": "eraseText"
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "10"
+      }
+    },
+    {
+      "id": "s54",
+      "action": {
+        "kind": "inputText",
+        "text": {
+          "param": "TEXT_4"
+        }
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "10"
+      }
+    },
+    {
+      "id": "s55",
+      "action": {
+        "kind": "hideKeyboard"
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "10"
+      }
+    },
+    {
+      "id": "s56",
+      "action": {
+        "kind": "tapOn",
+        "target": {
+          "text": "Back to sign in"
+        }
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "11",
+        "point": [
+          319,
+          1656
+        ],
+        "bounds": [
+          95,
+          1616,
+          543,
+          1696
+        ],
+        "size": [
+          1080,
+          2400
+        ]
+      }
+    },
+    {
+      "id": "s57",
+      "action": {
+        "kind": "tapOn",
+        "target": {
+          "text": "Use a code"
+        }
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "12",
+        "point": [
+          776,
+          1898
+        ],
+        "bounds": [
+          608,
+          1858,
+          944,
+          1938
+        ],
+        "size": [
+          1080,
+          2400
+        ]
+      }
+    }
+  ],
+  "evidence": {
+    "lastScreen": "13"
+  },
+  "provenance": {
+    "exploredAt": "2026-12-27T10:40:29Z",
+    "agent": "mobile-agent-testers"
+  }
+}
