@@ -1,61 +1,61 @@
-success 0cc974e3f782d2ed5bd73229efccf8ba3c0afb1a
-  ✓  376 [webkit] › e2e/workspace-overview.spec.ts:13:1 › Shortcuts and work sections persist independently across reload (5.3s)
-  ✓  375 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1728 dark (11.6s)
-  -  378 [webkit] › e2e/voice.spec.ts:207:1 › Voice note survives the window closing before Stop
-  -  379 [webkit] › e2e/phone-native-talk.spec.ts:36:1 › Notizen einer Besprechung schreibt man wie jeden Absatz, und nichts Aufgenommenes geht mit einer Auswahl verloren
-  -  380 [webkit] › e2e/phone-native-talk.spec.ts:64:1 › Aufnehmen läuft weiter, wenn man die Seite verlässt; danach stehen Transkript und Wiedergabe da
-  -  381 [webkit] › e2e/phone-native-talk.spec.ts:93:1 › Das Transkript steht mit Sprechern da, und ein Name gilt überall
-  -  382 [webkit] › e2e/phone-native-talk.spec.ts:109:1 › Wird die Seite gesperrt, während ein Blatt offen ist, schließt es, und nichts davon kommt noch an
-  -  383 [webkit] › e2e/phone-native-talk.spec.ts:124:1 › Ein Transkript ohne Besprechung zeigt weiter das Web
-  -  384 [webkit] › e2e/phone-native-talk.spec.ts:130:1 › Eine schnelle Notiz: Entwurf bleibt über das Schließen und das Ende der App, mit Datei gespeichert
-  -  385 [webkit] › e2e/phone-native-talk.spec.ts:159:1 › Eine Aufnahme, die nicht gesichert wurde, bleibt auch nach dem Wegwischen erreichbar
-  ✓  377 [webkit] › e2e/workspace-overview.spec.ts:44:1 › Home and Chat both expose model search and setup (2.8s)
-  -  387 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Home
-  -  388 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Inbox
-  -  389 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Library
-  -  390 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Page
-  -  391 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Database
-  -  392 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Tasks
-  -  393 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Projects
-  -  394 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Project
-  -  395 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Agents
-  -  396 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Runs
-  -  397 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Routines
-  -  398 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Squads
-  -  399 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Plans
-  -  400 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Analytics
-  -  401 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Memory
-  -  402 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Calendar
-  -  403 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Mail
-  -  404 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Meetings
-  -  405 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Voice notes
-  -  406 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf People
-  -  407 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Drive
-  -  408 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Graph
-  -  409 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Trash
-  -  410 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Chat
-  -  411 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections
-  -  412 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections setup
-  -  413 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections welcome
-  -  414 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings sync
-  -  415 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings agents
-  -  416 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings notifications
-  -  417 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings workspace
-  -  418 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings import
-  -  419 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance
-  -  420 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor
-  -  421 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings
-  -  422 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language
-  -  423 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account
-  -  424 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps
-  -  425 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates
-  -  426 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics
-  -  427 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about
-  ✓  386 [webkit] › e2e/workspace-overview.spec.ts:61:1 › Personal Home and agent overview remain separate (2.1s)
-  ✓  428 [webkit] › e2e/workspace-overview.spec.ts:79:1 › People opens from More, and calls and meetings share the calendar header (2.4s)
-  ✓  429 [webkit] › e2e/workspace-overview.spec.ts:98:1 › The overview header fits a small laptop without a separate menu row (1.6s)
-  ✓  430 [webkit] › e2e/workspace-overview.spec.ts:110:1 › Memory matching is opt-in and an unavailable model keeps text search usable (1.8s)
-  ✓  431 [webkit] › e2e/workspace-overview.spec.ts:151:1 › A phone keeps the squad lead readable and the run accessible without hover (1.9s)
-
-  62 skipped
-  369 passed (16.3m)
+cancelled 9ca583554ad1bf5658e6b9bfaec34bf3aaf4251e
+  ✓  149 [webkit] › e2e/key-hints.spec.ts:169:3 › ⌘ halten · mail-open: im Ruhezustand keine Kappe am Knopf, beim Halten Tasten, nichts verschiebt sich (5.2s)
+  ✓  147 [webkit] › e2e/mcp-rights.spec.ts:71:1 › MCP client needs a separate personal decision for each deletion (9.9s)
+  ✓  150 [webkit] › e2e/key-hints.spec.ts:169:3 › ⌘ halten · tasks: im Ruhezustand keine Kappe am Knopf, beim Halten Tasten, nichts verschiebt sich (3.3s)
+  ✓  151 [webkit] › e2e/meeting-follow-up.spec.ts:6:1 › Calendar notes prioritize the page and attendees without starting a recording (3.7s)
+  ✓  152 [webkit] › e2e/key-hints.spec.ts:169:3 › ⌘ halten · agents: im Ruhezustand keine Kappe am Knopf, beim Halten Tasten, nichts verschiebt sich (5.3s)
+  ✓  153 [webkit] › e2e/meeting-follow-up.spec.ts:32:3 › Meeting task returns to the original passage from a contact (light) (6.9s)
+  ✓  154 [webkit] › e2e/key-hints.spec.ts:169:3 › ⌘ halten · runs: im Ruhezustand keine Kappe am Knopf, beim Halten Tasten, nichts verschiebt sich (4.5s)
+  ✓  156 [webkit] › e2e/key-hints.spec.ts:169:3 › ⌘ halten · projects: im Ruhezustand keine Kappe am Knopf, beim Halten Tasten, nichts verschiebt sich (4.3s)
+  ✓  155 [webkit] › e2e/meeting-follow-up.spec.ts:32:3 › Meeting task returns to the original passage from a contact (dark) (6.3s)
+  ✓  157 [webkit] › e2e/key-hints.spec.ts:169:3 › ⌘ halten · project: im Ruhezustand keine Kappe am Knopf, beim Halten Tasten, nichts verschiebt sich (4.8s)
+  ✓  159 [webkit] › e2e/key-hints.spec.ts:169:3 › ⌘ halten · calendar: im Ruhezustand keine Kappe am Knopf, beim Halten Tasten, nichts verschiebt sich (4.1s)
+  ✓  158 [webkit] › e2e/model-picker.spec.ts:59:1 › Quick picker keeps the draft, confirmation mode and favorites across model changes (8.5s)
+  ✓  160 [webkit] › e2e/key-hints.spec.ts:169:3 › ⌘ halten · drive: im Ruhezustand keine Kappe am Knopf, beim Halten Tasten, nichts verschiebt sich (4.1s)
+  ✓  161 [webkit] › e2e/model-picker.spec.ts:117:1 › Agent model is a dialog draft and leaves the chat unchanged (5.8s)
+  ✓  162 [webkit] › e2e/key-hints.spec.ts:169:3 › ⌘ halten · people: im Ruhezustand keine Kappe am Knopf, beim Halten Tasten, nichts verschiebt sich (4.0s)
+  ✓  163 [webkit] › e2e/model-picker.spec.ts:130:1 › Manage models opens the chat settings from the picker (4.5s)
+  ✓  164 [webkit] › e2e/key-hints.spec.ts:169:3 › ⌘ halten · calls: im Ruhezustand keine Kappe am Knopf, beim Halten Tasten, nichts verschiebt sich (4.4s)
+  ✓  166 [webkit] › e2e/key-hints.spec.ts:169:3 › ⌘ halten · chat: im Ruhezustand keine Kappe am Knopf, beim Halten Tasten, nichts verschiebt sich (4.2s)
+  ✓  165 [webkit] › e2e/model-picker.spec.ts:139:1 › Subscription models come from the CLI; model and thinking level are separate choices (10.3s)
+  ✓  167 [webkit] › e2e/key-hints.spec.ts:169:3 › ⌘ halten · page: im Ruhezustand keine Kappe am Knopf, beim Halten Tasten, nichts verschiebt sich (5.1s)
+  ✓  168 [webkit] › e2e/model-picker.spec.ts:215:1 › Models are grouped by provider; a connected provider lists all its models, others lead to setup (4.8s)
+  ✓  169 [webkit] › e2e/key-hints.spec.ts:169:3 › ⌘ halten · database: im Ruhezustand keine Kappe am Knopf, beim Halten Tasten, nichts verschiebt sich (5.1s)
+  ✓  171 [webkit] › e2e/key-hints.spec.ts:169:3 › ⌘ halten · settings: im Ruhezustand keine Kappe am Knopf, beim Halten Tasten, nichts verschiebt sich (4.1s)
+  ✓  170 [webkit] › e2e/model-picker.spec.ts:237:1 › Named subscription keeps the model readable across reload and explicit return to the original account (6.2s)
+  ✓  172 [webkit] › e2e/key-hints.spec.ts:208:1 › Im Textfeld zeigt langes Halten die Tasten; ⌘A wirkt weiter und blendet sie aus (3.8s)
+  ✓  173 [webkit] › e2e/model-picker.spec.ts:267:40 › One task can use a different account without changing chat · light (6.8s)
+  ✓  174 [webkit] › e2e/key-hints.spec.ts:231:1 › Klick und Fensterwechsel blenden die Tasten aus; ein gesperrter Knopf zeigt keine Kappe (5.1s)
+  ✓  176 [webkit] › e2e/no-center-windows.spec.ts:16:1 › „New idea“ schreibt auf Home auf der Seite; Escape fragt vor dem Verwerfen, Speichern schließt (4.0s)
+  ✓  175 [webkit] › e2e/model-picker.spec.ts:267:40 › One task can use a different account without changing chat · dark (7.2s)
+  ✓  177 [webkit] › e2e/no-center-windows.spec.ts:30:1 › Ein Dialog liegt am rechten Rand in voller Höhe, ohne Abdunkeln, und schließt mit Escape (5.9s)
+  ✓  179 [webkit] › e2e/no-center-windows.spec.ts:41:1 › Eine Rückfrage steht beim Knopf, der fragt, und bleibt im Bild (4.5s)
+  ✓  178 [webkit] › e2e/page-window.spec.ts:6:1 › Seite in eigenem Fenster öffnen (Seitenmenü und Seitenleiste) (9.4s)
+  ✓  180 [webkit] › e2e/no-center-windows.spec.ts:63:1 › Viele gleiche Anfragen einer KI-App sind auf Home eine Zeile mit dem Namen der App (4.3s)
+  ✓  181 [webkit] › e2e/page-work.spec.ts:23:1 › Titel ist im ersten Frame ausgewählt, die erste Zeile nimmt sofort Text an (5.2s)
+  ✓  182 [webkit] › e2e/panel-still.spec.ts:30:3 › Inhaltsfläche hat keinen seitlichen Überhang (900 px) (8.4s)
+  ✓  183 [webkit] › e2e/page-work.spec.ts:51:1 › Slash und Erwähnung folgen der Tastatur beim Verkleinern, Rückverweis mit Taste (6.8s)
+  ✓  185 [webkit] › e2e/page-work.spec.ts:97:1 › Seitenpfad erweitert die Liste am ersten neuen Eintrag und öffnet den Vorfahren direkt (4.4s)
+  ✓  184 [webkit] › e2e/panel-still.spec.ts:30:3 › Inhaltsfläche hat keinen seitlichen Überhang (1100 px) (7.9s)
+  ✓  186 [webkit] › e2e/page-work.spec.ts:115:1 › Kommentar direkt erreichbar, laufendes Senden bewahrt den neuen Entwurf (4.8s)
+  ✓  188 [webkit] › e2e/page-work.spec.ts:152:1 › Menü im Kit hat dieselbe Eingabetaste wie der Editor (4.8s)
+  ✓  187 [webkit] › e2e/panel-still.spec.ts:30:3 › Inhaltsfläche hat keinen seitlichen Überhang (1280 px) (8.1s)
+  ✓  189 [webkit] › e2e/page-work.spec.ts:162:1 › Bei einem Titelumbruch bleibt die Schreibzeile über oder unter dem Menü (4.2s)
+  ✓  191 [webkit] › e2e/page-work.spec.ts:182:1 › Menü bleibt auch beim Umbruch im Feld aus der Schreibzeile (5.2s)
+  ✓  190 [webkit] › e2e/panel-still.spec.ts:37:1 › schräges Wischen und Code verschieben die Fläche nicht seitlich (9.1s)
+  ✓  192 [webkit] › e2e/page-work.spec.ts:197:1 › Klick auf den Seitennamen, während die Seite noch lädt, führt in den Titel (3.0s)
+  ✓  193 [webkit] › e2e/panel-still.spec.ts:56:3 › Library: Filterleiste bricht um statt überzustehen (900 px) (2.6s)
+  ✓  195 [webkit] › e2e/panel-still.spec.ts:56:3 › Library: Filterleiste bricht um statt überzustehen (1100 px) (3.1s)
+  ✓  194 [webkit] › e2e/page-work.spec.ts:212:1 › Section and current page are actionable, related results open directly and shortcuts wait for Mod (6.4s)
+  ✓  197 [webkit] › e2e/person-history.spec.ts:25:3 › Person: private Notiz und Verlauf (light) (4.9s)
+  ✓  198 [webkit] › e2e/person-history.spec.ts:25:3 › Person: private Notiz und Verlauf (dark) (4.3s)
+  ✓  196 [webkit] › e2e/persist-reload.spec.ts:25:1 › BSD-416: anlegen, tippen, sofort neu laden → Seite und Text da (dauerhaftes Profil) (12.3s)
+  ✓  200 [webkit] › e2e/persist-reload.spec.ts:59:1 › BSD-416: ohne OPFS (flüchtiges WebKit-Profil) sagt die Seitenleiste „Not saved“ (2.3s)
+  ✓  199 [webkit] › e2e/phase2.spec.ts:10:1 › Editor und Datenbank in der Shell, nach dem Neuladen noch da @smoke (10.8s)
+  ✓  202 [webkit] › e2e/phone-lists.spec.ts:25:1 › Tasks beschreibt sich als Liste: Kästchen, Frist, Ansichten, Projekte, nichts doppelt gezeichnet (2.4s)
+  ✓  203 [webkit] › e2e/phone-lists.spec.ts:38:1 › Abhaken bleibt stehen und lässt sich zurücknehmen (2.7s)
+  ✓  201 [webkit] › e2e/phone-joining.spec.ts:52:5 › Telefon verbindet sich, öffnet die letzte Seite offline und gleicht selbst ab · 320 light (9.8s)
+  ✓  204 [webkit] › e2e/phone-lists.spec.ts:50:1 › Wer nach dem Haken sofort weitergeht, findet ihn gesetzt vor, ohne dass die alte Liste kurz dasteht (4.2s)
+  ✓  206 [webkit] › e2e/phone-lists.spec.ts:74:1 › Frist und Auswahl kommen als Wert zurück (2.2s)
+  ✓  207 [webkit] › e2e/phone-lists.spec.ts:91:1 › „New task“ im Kopf öffnet das Feld der Hülle, der Name legt die Aufgabe an (2.8s)
+  ✓  205 [webkit] › e2e/phone-joining.spec.ts:52:5 › Telefon verbindet sich, öffnet die letzte Seite offline und gleicht selbst ab · 320 dark (9.1s)

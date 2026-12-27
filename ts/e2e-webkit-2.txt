@@ -1,61 +1,61 @@
-success 0cc974e3f782d2ed5bd73229efccf8ba3c0afb1a
-  ✓  457 [webkit] › e2e/team.spec.ts:169:3 › Team: Routinen aus Vorlage, pausieren, ändern, entfernen; Analytics (dark) (11.4s)
-(node:42587) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+cancelled 9ca583554ad1bf5658e6b9bfaec34bf3aaf4251e
+  ✓  251 [webkit] › e2e/people-database.spec.ts:30:3 › Eigene Personen-Datenbank verknüpfen (dark) (4.8s)
+  ✓  252 [webkit] › e2e/permissions.spec.ts:67:1 › Plan-Modus: Änderung wird gesammelt, „Run plan“ führt sie aus und kehrt zum Modus davor zurück (5.1s)
+  ✓  254 [webkit] › e2e/phone-fold.spec.ts:16:1 › Aufklappen lässt „Ask Based“ offen, mit Text und Schreibmarke (3.6s)
+  ✓  255 [webkit] › e2e/phone-fold.spec.ts:38:5 › Kalender: Schritte und Werkzeuge stehen nebeneinander, nichts überdeckt sich (320, Day) (1.7s)
+  ✓  256 [webkit] › e2e/phone-fold.spec.ts:38:5 › Kalender: Schritte und Werkzeuge stehen nebeneinander, nichts überdeckt sich (320, Month) (3.5s)
+  ✓  257 [webkit] › e2e/phone-fold.spec.ts:38:5 › Kalender: Schritte und Werkzeuge stehen nebeneinander, nichts überdeckt sich (344, Day) (1.7s)
+  ✓  253 [webkit] › e2e/phone-capture.spec.ts:59:5 › Inbox offline · 390 × 844 · light (12.7s)
+  ✓  258 [webkit] › e2e/phone-fold.spec.ts:38:5 › Kalender: Schritte und Werkzeuge stehen nebeneinander, nichts überdeckt sich (344, Month) (3.2s)
+  ✓  260 [webkit] › e2e/phone-fold.spec.ts:38:5 › Kalender: Schritte und Werkzeuge stehen nebeneinander, nichts überdeckt sich (360, Day) (1.6s)
+  ✓  261 [webkit] › e2e/phone-fold.spec.ts:38:5 › Kalender: Schritte und Werkzeuge stehen nebeneinander, nichts überdeckt sich (360, Month) (3.0s)
+  ✓  262 [webkit] › e2e/phone-fold.spec.ts:38:5 › Kalender: Schritte und Werkzeuge stehen nebeneinander, nichts überdeckt sich (390, Day) (1.8s)
+  ✓  259 [webkit] › e2e/phone-capture.spec.ts:59:5 › Inbox offline · 390 × 844 · dark (11.9s)
+  ✓  263 [webkit] › e2e/phone-fold.spec.ts:38:5 › Kalender: Schritte und Werkzeuge stehen nebeneinander, nichts überdeckt sich (390, Month) (3.3s)
+  ✓  265 [webkit] › e2e/phone-gestures.spec.ts:33:1 › Home swipes to the agenda and back and gives up on scroll, reversal or cancel (2.0s)
+  ✓  266 [webkit] › e2e/phone-gestures.spec.ts:47:1 › dock previews the destination, switches only on release and supports both history edges (2.4s)
+  ✓  264 [webkit] › e2e/phone-capture.spec.ts:59:5 › Inbox offline · 430 × 932 · light (9.8s)
+  ✓  267 [webkit] › e2e/phone-gestures.spec.ts:61:1 › bottom search and quick note respect the switch, overlays and cancelled releases (5.1s)
+  ✓  269 [webkit] › e2e/phone-gestures.spec.ts:88:1 › holding the plus, sliding to an entry and letting go creates it (3.7s)
+  ✓  270 [webkit] › e2e/phone-gestures.spec.ts:117:1 › holding the microphone opens the typed note, a tap records (2.0s)
+  ✓  271 [webkit] › e2e/phone-gestures.spec.ts:130:1 › toolbar swipes keep the insertion point and never type a command (2.4s)
+  ✓  268 [webkit] › e2e/phone-capture.spec.ts:59:5 › Inbox offline · 430 × 932 · dark (9.2s)
+  -  272 [webkit] › e2e/phone-gestures.spec.ts:149:1 › browser touch arbitration keeps a released drag from triggering the button under it
+  ✓  273 [webkit] › e2e/phone-capture.spec.ts:59:5 › Inbox offline · 320 × 640 · light (9.0s)
+  ✓  274 [webkit] › e2e/phone-lookup.spec.ts:108:5 › Handy · Nachschlagen und zurück zur Lesestelle · 390×844 light (8.5s)
+  ✓  275 [webkit] › e2e/phone-capture.spec.ts:59:5 › Inbox offline · 320 × 640 · dark (7.8s)
+  ✓  276 [webkit] › e2e/phone-lookup.spec.ts:108:5 › Handy · Nachschlagen und zurück zur Lesestelle · 430×932 light (8.2s)
+  ✓  277 [webkit] › e2e/phone-capture.spec.ts:59:5 › Inbox offline · 360 × 740 · light (9.9s)
+  ✓  278 [webkit] › e2e/phone-lookup.spec.ts:108:5 › Handy · Nachschlagen und zurück zur Lesestelle · 844×390 light (9.2s)
+  ✓  279 [webkit] › e2e/phone-capture.spec.ts:59:5 › Inbox offline · 360 × 740 · dark (9.2s)
+  ✓  280 [webkit] › e2e/phone-lookup.spec.ts:108:5 › Handy · Nachschlagen und zurück zur Lesestelle · 932×430 light (8.7s)
+  ✓  281 [webkit] › e2e/phone-capture.spec.ts:59:5 › Inbox offline · 568 × 320 · light (7.9s)
+  ✓  282 [webkit] › e2e/phone-lookup.spec.ts:108:5 › Handy · Nachschlagen und zurück zur Lesestelle · 320×640 light (8.6s)
+  ✓  283 [webkit] › e2e/phone-capture.spec.ts:59:5 › Inbox offline · 568 × 320 · dark (7.5s)
+  ✓  284 [webkit] › e2e/phone-lookup.spec.ts:108:5 › Handy · Nachschlagen und zurück zur Lesestelle · 390×844 dark (7.1s)
+  ✓  285 [webkit] › e2e/phone-capture.spec.ts:59:5 › Inbox offline · 844 × 390 · light (8.4s)
+  ✓  286 [webkit] › e2e/phone-lookup.spec.ts:108:5 › Handy · Nachschlagen und zurück zur Lesestelle · 430×932 dark (8.0s)
+  ✓  288 [webkit] › e2e/phone-lookup.spec.ts:108:5 › Handy · Nachschlagen und zurück zur Lesestelle · 844×390 dark (7.5s)
+  ✓  287 [webkit] › e2e/phone-capture.spec.ts:59:5 › Inbox offline · 844 × 390 · dark (8.4s)
+  ✓  289 [webkit] › e2e/phone-lookup.spec.ts:108:5 › Handy · Nachschlagen und zurück zur Lesestelle · 932×430 dark (8.1s)
+  ✓  290 [webkit] › e2e/phone-capture.spec.ts:59:5 › Inbox offline · 932 × 430 · light (8.6s)
+  ✓  291 [webkit] › e2e/phone-lookup.spec.ts:108:5 › Handy · Nachschlagen und zurück zur Lesestelle · 320×640 dark (7.1s)
+  ✓  292 [webkit] › e2e/phone-capture.spec.ts:59:5 › Inbox offline · 932 × 430 · dark (9.0s)
+  ✓  293 [webkit] › e2e/phone-lookup.spec.ts:177:1 › Handy · lesbare Suche über Text bei doppelter Schriftgröße (3.2s)
+  ✓  294 [webkit] › e2e/phone-capture.spec.ts:240:1 › Ungesicherte Aufnahme einer früheren Version kommt nach dem Update zurück (5.3s)
+  ✓  295 [webkit] › e2e/phone-lookup.spec.ts:201:1 › Pull to search respects the editor, scroll position, other gestures and overlays (5.4s)
+  ✓  297 [webkit] › e2e/phone-native-lanes.spec.ts:91:3 › in der App › Ein Board mit Bahnen: Köpfe der Spalten, je Bahn ihre Zellen, zuklappen, anlegen, ziehen (2.1s)
+  ✓  296 [webkit] › e2e/phone-native-table.spec.ts:76:1 › „/“ setzt eine Tabelle ein, geschrieben wird gleich in der ersten Zelle, und der Browser zeigt dasselbe (4.6s)
+  ✓  298 [webkit] › e2e/phone-native-lanes.spec.ts:131:3 › in der App › Ein großes Board schickt nur, was auf den Schirm passt; „n more“ holt weitere in eine Zelle (2.1s)
+  ✓  300 [webkit] › e2e/phone-native-lanes.spec.ts:144:3 › in der App › Ein Board ohne Gruppe fragt nach seinen Spalten; ein Tipp genügt (1.9s)
+  ✓  299 [webkit] › e2e/phone-native-table.spec.ts:141:1 › Eine Tabelle kommt mit Farben, Formaten und Breiten; in einer großen geht nur die geänderte Zeile hinüber (2.0s)
+  ✓  301 [webkit] › e2e/phone-native-lanes.spec.ts:159:3 › in der App › „Show as table“ steht in Spalten: Zellen, Gruppen, Kästchen, Summe, und zurück (2.3s)
+  ✓  302 [webkit] › e2e/phone-native-table.spec.ts:168:1 › Spalten stehen untereinander, Getipptes bleibt in seiner Spalte, am Computer stehen sie nebeneinander (3.9s)
+  ✓  303 [webkit] › e2e/phone-native-lanes.spec.ts:193:3 › in der App › Eine Zeile mit GitHub-Issue ist eine Seite von iOS: Stand, Labels, Pull Request (2.1s)
+  ✓  304 [webkit] › e2e/phone-native-table.spec.ts:204:1 › „/2 columns“ legt Spalten an, und geschrieben wird in der ersten (1.7s)
+  ✓  305 [webkit] › e2e/phone-native-lanes.spec.ts:204:3 › in der App › Ein Kalender ohne Datum bleibt Sache des Webs, ganz und nicht halb (1.6s)
+  ✓  306 [webkit] › e2e/phone-native-table.spec.ts:215:1 › Steht in einer Spalte etwas, das iOS nicht zeichnet, bleibt die ganze Seite im Web (1.3s)
+(node:31082) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  460 [webkit] › e2e/team.spec.ts:275:3 › Team: Agent bei der Arbeit sichtbar, Watch, 7-Tage-Balken (light) (8.4s)
-{"t":"2026-12-27T06:49:06.833Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/sync/v2/info","attempts":1}
-{"t":"2026-12-27T06:49:07.655Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":2}
-  ✓  459 [webkit] › e2e/verbindungen-abnahme.spec.ts:87:1 › Konto, Geräteliste, Kopplung per Link und Code, Widerruf und wieder anmelden (13.9s)
-  ✓  461 [webkit] › e2e/team.spec.ts:275:3 › Team: Agent bei der Arbeit sichtbar, Watch, 7-Tage-Balken (dark) (9.3s)
-  ✓  463 [webkit] › e2e/team.spec.ts:312:1 › Team: ⌘K gibt einem Agenten eine Aufgabe (4.7s)
-  ✓  464 [webkit] › e2e/team.spec.ts:326:1 › Team: Agent mit festen Skills und Verbindungen (2.8s)
-  ✓  462 [webkit] › e2e/verbindungen-abnahme.spec.ts:177:1 › Teilen: Rechte ändern lässt den Link bestehen; Einladung öffnet die Seite in Based (12.0s)
-  ✓  465 [webkit] › e2e/team.spec.ts:339:1 › Team: Runtimes zeigt, wo Agenten laufen können (2.4s)
-{"t":"2026-12-27T06:49:24.667Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mcp","attempts":3}
-  ✓  467 [webkit] › e2e/team.spec.ts:351:1 › Team: Auch bei großem Textfeld bleiben beide Squad-Aktionen im Seitenfluss erreichbar (4.3s)
-  ✓  466 [webkit] › e2e/verbindungen-abnahme.spec.ts:242:1 › Verbindungen: ein MCP-Server mit falschem Token sagt in einem Satz, was fehlt, und verbindet nach der Korrektur (6.2s)
-  ✓  469 [webkit] › e2e/web-app.spec.ts:7:1 › installed shell can reopen the same workspace offline (4.5s)
-  -  470 [webkit] › e2e/area-column-fit.spec.ts:10:1 › Tasks and the calendar week fit beside the area column at 1280 px
-  ✓  468 [webkit] › e2e/team.spec.ts:370:3 › Team: Agent entfernen pausiert seine Routinen, bis jemand neu wählt (light) (8.2s)
-  ✓  471 [webkit] › e2e/team.spec.ts:370:3 › Team: Agent entfernen pausiert seine Routinen, bis jemand neu wählt (dark) (8.8s)
-  ✓  472 [webkit] › e2e/mac-review.spec.ts:21:1 › 2, 47: eine offene Freigabe lässt sich im Eingang nicht wegräumen (8.8s)
-  ✓  473 [webkit] › e2e/mac-review.spec.ts:43:1 › 8: Escape fragt nach, bevor ein angefangenes Formular verschwindet (5.3s)
-  ✓  474 [webkit] › e2e/mac-review.spec.ts:65:1 › 12: was Suche oder Filter verbergen, wandert nicht ungesehen in den Papierkorb (5.8s)
-  ✓  475 [webkit] › e2e/mac-review.spec.ts:80:1 › 44: schmaler Kalender zeigt drei lesbare Tage, breit die Woche; die eigene Wahl bleibt (5.3s)
-  ✓  476 [webkit] › e2e/mac-review.spec.ts:89:1 › 4, 11: „Assign task“ im Kopf meint den gewählten Agenten, ein Entwurf bleibt bei seinem Empfänger (3.1s)
-  ✓  477 [webkit] › e2e/mac-review.spec.ts:115:1 › 3: Zurück fragt bei einem angefangenen Termin nach (5.5s)
-  ✓  478 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (900×600) (8.0s)
-  ✓  479 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1280×820) (7.8s)
-  ✓  480 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1512×940) (8.0s)
-  ✓  481 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1728×1000) (8.2s)
-
-
-  1) [webkit] › e2e/quick-commands.spec.ts:20:1 › „new task“ legt eine Aufgabe an ──────────────────
-
-    Error: expect(locator).toBeVisible() failed
-
-    Locator: getByRole('gridcell', { name: 'Buy milk' })
-    Expected: visible
-    Timeout: 5000ms
-    Error: element(s) not found
-
-    Call log:
-      - Expect "toBeVisible" getByRole('gridcell', { name: 'Buy milk' }) with timeout 5000ms
-      - waiting for getByRole('gridcell', { name: 'Buy milk' })
-
-
-      27 |   await page.keyboard.type("Buy milk");
-      28 |   await page.keyboard.press("Enter");
-    > 29 |   await expect(page.getByRole("gridcell", { name: "Buy milk" })).toBeVisible();
-         |                                                                  ^
-      30 | });
-      31 |
-      32 | test("„routines“ öffnet den Reiter, „dark mode“ die Einstellung an ihrer Stelle", async ({ page }) => {
-        at /home/runner/work/Based/Based/apps/web/e2e/quick-commands.spec.ts:29:66
-
-    Error Context: test-results/quick-commands-„new-task“-legt-eine-Aufgabe-an-webkit/error-context.md
-
-  1 flaky
-    [webkit] › e2e/quick-commands.spec.ts:20:1 › „new task“ legt eine Aufgabe an ───────────────────
-  38 skipped
-  441 passed (23.9m)
+  ✓  308 [webkit] › e2e/phone-panel.spec.ts:28:1 › Einstellungen: Seiten als Zeilen, eine Auswahl gilt sofort @smoke (2.2s)
+  ✓  309 [webkit] › e2e/phone-panel.spec.ts:54:1 › Die Suche in den Einstellungen findet, was man tippt (2.3s)
