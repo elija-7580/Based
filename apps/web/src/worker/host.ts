@@ -432,7 +432,7 @@ export class StoreHost {
         case "syncNow": later((this.sync?.syncNow() ?? Promise.resolve()).then(() => true)); break;
         case "confirmServerChange": reply(this.confirmServerChange(msg.to)); break;
         case "commitImport": reply(await this.commitImport(msg.payload, msg.parent)); break;
-        case "importAsset": reply(await this.importAsset(msg.assetID, msg.bytes, msg.name, msg.mime)); break;
+        case "importAsset": reply(await this.importAsset(msg.assetID, msg.bytes, msg.name, msg.mime, msg.hybrid)); break;
         case "hybridStructure": reply(this.hybridStructure(await transfer(), msg.wire, msg.parent)); break;
         case "hybridPending": reply(this.f.hybridPending(this.store)); break;
         case "hybridContent": reply(this.hybridContent(await transfer(), msg.batch)); break;
@@ -655,6 +655,8 @@ export class StoreHost {
       ...(this.opts.assetTiming ?? {}),
       onStatus: () => this.postStatus(),
     });
+    // Was damals nicht hochging und inzwischen nirgends mehr vorkommt, braucht keine Meldung mehr (sonst lüde das jeden Start alles).
+    if (this.assets.status().failed > 0) this.assets.dropFailed(assetIDsInStore(store));
     this.startHistory();
     this.writes = recoverWrites(store, (readOnly) => {
       if (!readOnly) this.saveHeld();
@@ -2306,14 +2308,16 @@ export class StoreHost {
    */
   /** BSD-254: Dateien laufender Importe, schon abgelegt (vorläufige ID → Hash). */
   private importedAssetIDs = new Map<string, string>();
+  /** Dasselbe für den Notion-Import im Hintergrund: ein anderer Import daneben leert oder verwirft sie nicht (C18-4). */
+  private hybridAssetIDs = new Map<string, string>();
   /** BSD-283: Hashes, die erst dieser Import auf das Gerät gebracht hat (nur die entfernt ein Abbruch). */
   private importCreatedHashes = new Set<string>();
 
-  private async importAsset(id: string, bytes: Uint8Array, name: string, mime?: string): Promise<boolean> {
+  private async importAsset(id: string, bytes: Uint8Array, name: string, mime?: string, hybrid = false): Promise<boolean> {
     if (!this.assets) throw new Error("not initialised");
     const { ref, created } = await this.assets.addTracked(bytes, name, mime);
-    this.importedAssetIDs.set(id, ref.id);
-    if (created) this.importCreatedHashes.add(ref.id);
+    (hybrid ? this.hybridAssetIDs : this.importedAssetIDs).set(id, ref.id);
+    if (created && !hybrid) this.importCreatedHashes.add(ref.id);
     return true;
   }
 
@@ -2326,7 +2330,7 @@ export class StoreHost {
     this.importCreatedHashes = new Set();
     this.importedAssetIDs.clear();
     if (!this.assets || created.size === 0) return 0;
-    const used = assetIDsInStore(this.store);
+    const used = new Set([...assetIDsInStore(this.store), ...this.hybridAssetIDs.values()]);
     let removed = 0;
     for (const hash of created) {
       if (used.has(hash)) continue;
@@ -2341,15 +2345,14 @@ export class StoreHost {
    * Datei-IDs bleibt deshalb stehen (jeder Schritt schreibt nur die Verweise um, die er enthält).
    */
   private hybridStructure({ commitHybridStructure }: Awaited<ReturnType<typeof transfer>>, wire: HybridStructureWire, parent?: string): HybridStructureResult {
-    const r = commitHybridStructure(this.store, remapAssetRefs(wire, this.importedAssetIDs), parent);
+    const r = commitHybridStructure(this.store, remapAssetRefs(wire, this.hybridAssetIDs), parent);
     if (this.store.isReadOnly) throw new Error(this.store.writeFailure?.message || "The workspace is read-only.");
     return r;
   }
 
   private hybridContent({ commitHybridContent }: Awaited<ReturnType<typeof transfer>>, batch: HybridPageContent[]): HybridContentResult {
-    const r = commitHybridContent(this.store, remapAssetRefs(batch, this.importedAssetIDs));
+    const r = commitHybridContent(this.store, remapAssetRefs(batch, this.hybridAssetIDs));
     if (this.store.isReadOnly) throw new Error(this.store.writeFailure?.message || "The workspace is read-only.");
-    this.importCreatedHashes.clear();
     return r;
   }
 
@@ -2514,7 +2517,7 @@ export class StoreHost {
     // (Bericht 13.11.: „On this device · 412 files uploading“ ohne Server nach einem Notion-Import).
     const uploads = a && this.assets?.configured ? a.pending : 0;
     if (a && (uploads > 0 || a.downloading > 0 || a.failed > 0)) {
-      s.assets = { uploads, downloads: a.downloading, failed: a.failed };
+      s.assets = { uploads, downloads: a.downloading, failed: a.failed, tooLarge: a.tooLarge, missing: a.missing };
       if (uploads > 0 && a.lastError) s.assets.paused = a.lastError;
     }
     return s;

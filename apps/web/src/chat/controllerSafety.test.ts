@@ -256,6 +256,20 @@ describe("Deleting a chat", () => {
     expect(order).toContain("save");
   });
 
+  it("C03-7, C03-8: a side request to a provider that hangs ends with Stop", async () => {
+    let signal: AbortSignal | undefined;
+    const provider = { stream: (_m: unknown, o: { signal?: AbortSignal }) => { signal = o.signal; return new Promise(() => undefined); } };
+    const { c } = setup([[]], { config: { provider: async () => provider } });
+    const stop = new AbortController();
+    const side = (c as unknown as { complete(s: string, p: string, choice: object, prep: undefined, stopped: AbortSignal): Promise<string> })
+      .complete("s", "p", { ref: "p/m", model: "m", kind: "openai" }, undefined, stop.signal);
+    await until(() => !!signal);
+    expect(signal!.aborted).toBe(false);
+    stop.abort();
+    await expect(side).rejects.toThrow("stopped");
+    expect(signal!.aborted).toBe(true);
+  });
+
   it("does not wait forever for an answer that ignores Stop, and drops what it still says", async () => {
     const { c, backend, host } = setup([[]]);
     let finish!: () => void;

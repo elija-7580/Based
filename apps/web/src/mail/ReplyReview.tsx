@@ -91,7 +91,8 @@ function ReviewPanel({ client, store, account }: Props) {
   const [info, setInfo] = useState("");
   const [refresh, setRefresh] = useState(0);
   const [confirm, setConfirm] = useState(false);
-  const [edits, setEdits] = useState<Record<string, string>>({});
+  // Die Änderungen liegen im Mail-Speicher: Schließen und Kontowechsel bauen dieses Fenster neu auf.
+  const [edits, setEdits] = useState<Record<string, string>>(() => Object.fromEntries(store.reviewEdits));
   const [slots, setSlots] = useState<Record<string, ReviewSend["signature"]>>({});
   const defaultSlot = signatureSlot(account, "reply");
   const item = rows[index];
@@ -123,6 +124,7 @@ function ReviewPanel({ client, store, account }: Props) {
         await api.dismissReply(item.messageId);
         setInfo("Suggestion dismissed. Your email is unchanged.");
       }
+      store.reviewEdits.delete(item.messageId);
       setRows(rows.filter(r => r !== item));
       setIndex(Math.max(0, Math.min(index, rows.length - 2)));
     } catch (e) {
@@ -148,7 +150,7 @@ function ReviewPanel({ client, store, account }: Props) {
           <p className="t-desc">{item.from.address} · {new Date(item.date).toLocaleString()}</p>
           <blockquote className="mail-review-source" tabIndex={0}>{item.source}</blockquote>
           <BasedTextArea label={"Reply to " + item.to.address} rows={6} maxLength={REVIEW_MAX} disabled={busy || item.uncertain}
-            value={text} onChange={value => setEdits({ ...edits, [item.messageId]: value })} />
+            value={text} onChange={value => { store.reviewEdits.set(item.messageId, value); setEdits({ ...edits, [item.messageId]: value }); }} />
           <BasedPicker label="Signature" value={signature} options={[{ id: "none", label: "No signature" }, ...SIGNATURE_CONTEXTS.filter(({ id }) => account[id])]}
             onChange={id => { if (!busy) setSlots({ ...slots, [item.messageId]: id as ReviewSend["signature"] }); }} />
           {sign?.html ? <SignatureFrame title="Signature" html={sign.html} /> : sign && <p className="mail-signature-text">{sign.text}</p>}

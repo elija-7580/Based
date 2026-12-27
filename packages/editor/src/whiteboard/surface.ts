@@ -63,8 +63,8 @@ async function imageSize(file: File): Promise<{ width: number; height: number } 
   }
 }
 
-/** Dateien in den Speicher legen. Was sich nicht ablegen ließ, fehlt im Ergebnis; die anderen kommen trotzdem. */
-export async function readBoardFiles(list: readonly File[], upload: (file: File) => Promise<string>): Promise<BoardFile[]> {
+/** Dateien in den Speicher legen. Was sich nicht ablegen ließ, steht mit Namen in `failed`; die anderen kommen trotzdem. */
+export async function readBoardFiles(list: readonly File[], upload: (file: File) => Promise<string>, failed: string[] = []): Promise<BoardFile[]> {
   const done: BoardFile[] = [];
   for (const file of list) {
     try {
@@ -77,7 +77,7 @@ export async function readBoardFiles(list: readonly File[], upload: (file: File)
         view === "pdf" ? file.arrayBuffer().then(pdfPageSizes).catch(() => undefined) : undefined,
       ]);
       done.push({ ref, name, mime, size: file.size, ...(size ?? {}), ...(pages?.length ? { pages } : {}) });
-    } catch { /* siehe oben */ }
+    } catch { failed.push(file.name || "Untitled"); }
   }
   return done;
 }

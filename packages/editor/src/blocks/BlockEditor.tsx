@@ -29,7 +29,7 @@ import { blockSubs } from "./blockSubs.js";
 import { HostRenders } from "./hostRenders.js";
 import { blockDirection } from "./direction.js";
 import { EditorController, isEmptyLine, ownsInput, rebaseRange, scrollParent, typedAt, type Caret } from "./controller.js";
-import { caretOnEdgeLine, caretX, fillMention, fillObjectMention, followLink, objectMenuIcon, offsetOf, renderRich, selectionIn, typedLink, type MentionInfo } from "./dom.js";
+import { caretOnEdgeLine, caretX, fillMention, fillObjectMention, followLink, objectMenuIcon, offsetAt, offsetOf, renderRich, selectionIn, typedLink, type MentionInfo } from "./dom.js";
 import { SLASH_ITEMS, filterSlash, slashItemsFor, type SlashItem } from "./slash.js";
 import { BlockIcon } from "./icons.js";
 import { SELECTION_ACTIONS, WRITE_ACTIONS, readableDiff, type AIAction, type AITurn, type EditorAI } from "../ui/ai.js";
@@ -147,6 +147,9 @@ function selectedText(field: HTMLElement, editable: boolean): { from: number; to
 // MARK: Editor
 
 // ref 72035782249b
+/** Warum eine Datei nicht kam: ist sie zu groß, hilft kein zweiter Versuch, dann steht der Grund da. */
+const notAdded = (file: File, e: unknown) => e instanceof Error && e.message.includes("is larger than") ? e.message : `“${file.name}” couldn’t be added. Try again.`;
+
 export function BlockEditor(props: PageEditorProps) {
   const { store, pageID } = props;
   const editable = props.editable ?? true;
@@ -546,11 +549,33 @@ export function BlockEditor(props: PageEditorProps) {
         const release = props.keepOpen?.();
         void props.uploadFile?.(file, f.blockId)
           .then((url) => cmd.setBlockProps(store, [f.blockId], uploadedProps(url, file), type === "image" ? "Add image" : "Upload"))
-          .catch(() => notify(`“${file.name}” couldn’t be added. Try again.`))
+          .catch((e: unknown) => notify(notAdded(file, e)))
           .finally(release);
       }
     };
+    // Markierten Text ziehen: der Browser würde an der neuen Stelle einfügen, ohne ihn an der alten wegzunehmen (jede
+    // seiner Änderungen hält der Editor an). Also macht der Editor beides selbst, in einem Schritt.
+    let dragged: Caret | undefined;
+    const onDragStart = (e: DragEvent) => {
+      const id = idOf(e.target instanceof Element ? e.target : (e.target as Node | null)?.parentElement ?? null);
+      const c = id && editable && !e.dataTransfer?.files.length ? ctrl.readCaret(id) : undefined;
+      dragged = c && c.from !== c.to ? c : undefined;
+    };
+    const onDragEnd = () => { dragged = undefined; };
+    const dropText = (e: DragEvent): boolean => {
+      const from = dragged;
+      dragged = undefined;
+      const id = idOf(e.target), el = id ? ctrl.editable(id) : undefined;
+      // Mit ⌥ (Strg) wird kopiert: das kann der Browser.
+      if (!from || !id || !el || e.altKey || e.ctrlKey) return false;
+      const offset = offsetAt(el, e.clientX, e.clientY);
+      if (offset === undefined) return false;
+      e.preventDefault();
+      run(cmd.moveText(store, { blockId: from.id, from: from.from, to: from.to }, { blockId: id, offset }));
+      return true;
+    };
     const onDrop = (e: DragEvent) => {
+      if (dropText(e)) return;
       // BSD-535: eine HTML-Datei (z. B. ein exportiertes Artefakt) wird ein HTML-Block mit dem Ergebnis
       const html = Array.from(e.dataTransfer?.files ?? []).find((f) => f.type === "text/html" || /\.html?$/i.test(f.name));
       if (html && editable) {
@@ -608,6 +633,8 @@ export function BlockEditor(props: PageEditorProps) {
     root.addEventListener("based:select-all-blocks", onSelectAll);
     root.addEventListener("copy", onCopy);
     root.addEventListener("cut", onCopy);
+    root.addEventListener("dragstart", onDragStart);
+    root.addEventListener("dragend", onDragEnd);
     root.addEventListener("drop", onDrop);
     root.addEventListener("dragover", onDragOver);
     return () => {
@@ -619,6 +646,8 @@ export function BlockEditor(props: PageEditorProps) {
       root.removeEventListener("keydown", onPlainKey, true);
       root.removeEventListener("copy", onCopy);
       root.removeEventListener("cut", onCopy);
+      root.removeEventListener("dragstart", onDragStart);
+      root.removeEventListener("dragend", onDragEnd);
       root.removeEventListener("drop", onDrop);
       root.removeEventListener("dragover", onDragOver);
     };
@@ -2338,7 +2367,7 @@ function ImageBlock({ block: b }: { block: Block }) {
       const url = await props.uploadFile(f, b.id);
       // Ersetzen: die neue Datei gilt, ein älterer Verweis fällt weg (ein Undo-Schritt)
       cmd.setBlockProps(store, [b.id], uploadedProps(url, f), label);
-    } catch { notify(`“${f.name}” couldn’t be added. Try again.`);
+    } catch (e) { notify(notAdded(f, e));
     } finally { setBusy(false); release?.(); }
   };
   // Breite am Rand ziehen (wie Notion); gespeichert in Pixeln, ein Undo-Schritt beim Loslassen. Mittig wächst das Bild
@@ -2486,7 +2515,7 @@ function FileBlock({ block: b }: { block: Block }) {
       setBusy(true);
       const release = props.keepOpen?.();
       try { cmd.setBlockProps(store, [b.id], uploadedProps(await props.uploadFile(f, b.id), f), "Upload"); }
-      catch { notify(`“${f.name}” couldn’t be added. Try again.`); }
+      catch (e) { notify(notAdded(f, e)); }
       finally { setBusy(false); release?.(); }
     };
     return (

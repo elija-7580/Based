@@ -100,6 +100,12 @@ describe("Sync-Integrität · 4 · Datei-Uploads", () => {
     expect(s.blobs.has(kept.id)).toBe(true); // die andere Datei läuft weiter
     expect(a.status()).toMatchObject({ pending: 0, failed: 1 });
     expect(a.queued).toEqual([{ hash: lost.id, size: 120, failed: "missing" }]);
+    // C19-2: solange ein Record sie nennt, bleibt die Meldung; danach fällt sie weg.
+    expect(a.status()).toMatchObject({ missing: 1, tooLarge: 0 });
+    a.dropFailed(new Set([lost.id]));
+    expect(a.status().failed).toBe(1);
+    a.dropFailed(new Set());
+    expect(a.status().failed).toBe(0);
     // Taucht die Datei wieder auf (z. B. erneut hinzugefügt), geht sie beim nächsten Versuch raus.
     await a.add(bytes(120, 1), "lost.bin");
     a.configure(server("a"));

@@ -82,6 +82,11 @@ export function withDate(d: DateValue | undefined, patch: { start?: number; end?
     if (patch.end === undefined) delete next.end;
     else next.end = patch.end;
   }
+  // Ein Zeitraum läuft nie rückwärts: das Ende, das man nicht angefasst hat, rückt mit.
+  if (next.end !== undefined && next.end < next.start) {
+    if (patch.end !== undefined && patch.start === undefined) next.start = next.end;
+    else next.end = next.start;
+  }
   return next;
 }
 

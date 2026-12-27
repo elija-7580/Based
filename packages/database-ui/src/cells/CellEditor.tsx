@@ -125,8 +125,8 @@ function TextEditor({ row, prop, anchor, onClose, onCommitNext, onTab, initialTe
       if (mentions && prop.type === "text" && el.value === "@" && initialText === "@") setPicking({ text: "@", start: 1, range: [0, 1] });
     };
     if (document.activeElement === el) { take(); return; }
+    // Den Fokus gibt das Popover, sobald es sichtbar ist. Ein eigener Versuch vorher ließ ihn in WebKit auf die Seite fallen.
     el.addEventListener("focus", take, { once: true });
-    el.focus();
     return () => el.removeEventListener("focus", take);
   }, []);
   const taskTitle = prop.type === "title" && !!onCommitNext && isTaskTracker(store.blocks.get(db.blockID));
@@ -177,7 +177,11 @@ function TextEditor({ row, prop, anchor, onClose, onCommitNext, onTab, initialTe
     ref: (el: HTMLInputElement | HTMLTextAreaElement | null) => { field.current = el; },
   };
   return (
-    <Popover anchor={anchor} onClose={(by) => { commit(); /* Tabelle: ein Klick kann noch derselben Zeile gelten */ if (by || !onTab) leave(); onClose(); }} cover matchWidth className={"dbui-cell-editor" + (isPicking ? " picking" : "")} label={`Edit ${prop.name}`}>
+    <Popover anchor={anchor} onClose={(by) => {
+      // Ein Klick daneben mit einer Zahl, die keine ist: einmal offen bleiben und es sagen. Escape und ein zweiter Klick verwerfen.
+      if (!commit() && !by && !invalid) { setTimeout(() => field.current?.focus({ preventScroll: true }), 0); return; }
+      /* Tabelle: ein Klick kann noch derselben Zeile gelten */ if (by || !onTab) leave(); onClose();
+    }} cover matchWidth className={"dbui-cell-editor" + (isPicking ? " picking" : "")} label={`Edit ${prop.name}`}>
       {multiline
         ? <><textarea rows={3} {...common} onInput={onInput} />{invalid && <p className="dbui-hint danger">Enter a number</p>}
             {/* Am <body>, nicht im Feld: sonst nähmen die Regeln der Zelle dem Suchfeld Rahmen und Fokusring. */}
@@ -290,16 +294,26 @@ function DateEditor({ row, prop, anchor, onClose }: CellEditorProps) {
   const calendar = useRef<CalendarKeys>(null);
   const editing = side === "end" && d?.end !== undefined ? "end" : "start";
   const shown = d?.[editing] !== undefined ? toInputValue(d[editing]!, true) : "";
+  // Das andere Ende rückt mit, wenn der Zeitraum sonst rückwärts liefe (withDate). Beim Tippen ist „2026-12-1“ schon ein
+  // Datum: gerechnet wird deshalb immer vom Ende, wie es war, bevor man diese Seite anfasste.
+  const other = useRef<{ of: "start" | "end"; at: number | undefined }>(undefined);
+  const move = (which: "start" | "end", s: number) => {
+    const opposite = which === "start" ? "end" : "start";
+    if (other.current?.of !== which) other.current = { of: which, at: d?.[opposite] };
+    const at = other.current.at;
+    save(withDate(d && at !== undefined ? { ...d, [opposite]: at } : d, which === "start" ? { start: s } : { end: s }));
+  };
+  const toggle = (patch: Parameters<typeof withDate>[1]) => { other.current = undefined; save(withDate(d, patch)); };
   const pick = (day: string) => {
     const s = fromInputValue(time ? `${day}T${shown.slice(11, 16) || "00:00"}` : day);
-    if (s !== undefined) save(withDate(d, editing === "start" ? { start: s } : { end: s }));
+    if (s !== undefined) move(editing, s);
   };
   const field = (which: "start" | "end", seconds: number | undefined, label: string) => {
     const full = seconds !== undefined ? toInputValue(seconds, true) : "";
     const day = full.slice(0, 10), clock = full.slice(11, 16);
     const put = (nextDay: string, nextClock: string) => {
       const s = fromInputValue(time && nextClock ? `${nextDay}T${nextClock}` : nextDay);
-      if (s !== undefined) save(withDate(d, which === "start" ? { start: s } : { end: s }));
+      if (s !== undefined) move(which, s);
     };
     return (
       <div className="dbui-field">
@@ -323,8 +337,8 @@ function DateEditor({ row, prop, anchor, onClose }: CellEditorProps) {
       {d?.end !== undefined ? field("end", d.end, "End") : null}
       <DateCalendar value={shown.slice(0, 10)} onPick={pick} keys={calendar} />
       <div className="dbui-toggles">
-        <label className="dbui-toggle"><input type="checkbox" checked={d?.end !== undefined} onChange={(e) => save(withDate(d, e.target.checked ? { end: d?.start ?? withDate(undefined, {}).start } : { end: undefined }))} />End date</label>
-        <label className="dbui-toggle"><input type="checkbox" checked={d?.includeTime ?? false} onChange={(e) => save(withDate(d, { includeTime: e.target.checked }))} />Include time</label>
+        <label className="dbui-toggle"><input type="checkbox" checked={d?.end !== undefined} onChange={(e) => toggle(e.target.checked ? { end: d?.start ?? withDate(undefined, {}).start } : { end: undefined })} />End date</label>
+        <label className="dbui-toggle"><input type="checkbox" checked={d?.includeTime ?? false} onChange={(e) => toggle({ includeTime: e.target.checked })} />Include time</label>
         <button type="button" className="dbui-btn ghost" style={{ marginLeft: "auto" }} disabled={!d} onClick={() => { save(null); onClose(); }}>Clear</button>
       </div>
       </div>
@@ -385,21 +399,21 @@ function FilesEditor({ row, prop, anchor, onClose, mayWrite }: CellFieldProps) {
   const input = useRef<HTMLInputElement>(null);
   const save = (next: StoredFile[]) => setValue(store, row.id, prop.id, next.length ? pv("files", next) : null);
   // BSD-208: hochladen → Asset-Speicher der Shell; im Wert wie Swift `{name, asset: {id, name, size, mime}}`.
-  const upload = async (list: FileList | null) => {
-    if (!host || !list?.length) return;
+  const upload = async (list: File[]) => {
+    if (!host || !list.length) return;
     setBusy(true);
     setError(undefined);
+    const added: StoredFile[] = [];
     try {
-      const added: StoredFile[] = [];
-      for (const f of [...list]) {
+      for (const f of list) {
         const id = await host.upload(f);
         added.push({ name: f.name, asset: { id, name: f.name, size: f.size, ...(f.type ? { mime: f.type } : {}) } });
       }
-      // Der Upload kann dauern: inzwischen gesperrt oder das Feld ist weg.
-      if (mayWrite()) save([...storedFiles(store.blocks.get(row.id) ?? row, prop), ...added]);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
+      // Auch nach einem Fehler: was schon oben ist, bleibt. Inzwischen kann gesperrt oder das Feld weg sein.
+      if (added.length && mayWrite()) save([...storedFiles(store.blocks.get(row.id) ?? row, prop), ...added]);
       setBusy(false);
     }
   };
@@ -423,7 +437,12 @@ function FilesEditor({ row, prop, anchor, onClose, mayWrite }: CellFieldProps) {
       {host ? (
         <>
           <button type="button" className="dbui-btn" disabled={busy} onClick={() => input.current?.click()}>{busy ? "Uploading…" : "Upload file"}</button>
-          <input ref={input} type="file" multiple hidden aria-label="Upload file" onChange={(e) => void upload(e.target.files)} />
+          <input ref={input} type="file" multiple hidden aria-label="Upload file" onChange={(e) => {
+            const picked = [...(e.target.files ?? [])];
+            // Sonst meldet der Browser dieselbe Datei nach einem Fehler nicht noch einmal.
+            e.target.value = "";
+            void upload(picked);
+          }} />
         </>
       ) : null}
       {error ? <p role="alert" className="dbui-error">{error}</p> : null}

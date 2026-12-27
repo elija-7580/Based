@@ -1,6 +1,7 @@
 // BSD-159: der Chat – im rechten Panel (⌘J) und als Vollseite. Kopf mit Verlauf, neuem Chat, Einstellungen und
 // Größe; darunter Verlauf, Einstellungen oder Gespräch; unten Warteschlange und Composer (Agent · Compute ·
 // Permission). Zustand: ChatController (eins für Panel und Vollseite).
+import { composing } from "../shell/composing.js";
 import { EmptyDesk } from "../screens/Desk.js";
 import { ChatSchedule, NativeSchedule, NativeScheduleWait } from "./ChatSchedule.js";
 import { useChatScroll } from "./useChatScroll.js";
@@ -32,7 +33,7 @@ import { StatusCircle } from "@based/ui";
 import { showMenu } from "@based/ui/native";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { download } from "../shell/download.js";
-import { chatToMarkdown, exportFileName, memoryTitle, parseChatCommand, parseSkillDraft, SKILL_DRAFT_SYSTEM, skillCommands, skillDraftPrompt, slashQuery, type ChatCommand, type SkillDraft } from "./commands.js";
+import { chatToMarkdown, exportFileName, memoryTitle, parseChatCommand, parseSkillDraft, SKILL_DRAFT_SYSTEM, skillCommands, skillDraftPrompt, slashQuery, worksWithoutModel, type ChatCommand, type SkillDraft } from "./commands.js";
 import { EditingBar, fillComposer, SaveSkillDialog, SlashMenu, useChatToast, useSlashMenu } from "./ChatTools.js";
 import { jumpToBlock } from "../brain/jump.js";
 import { CliChatList, CliChatView, cliKey } from "../coding/CliChats.js";
@@ -166,18 +167,18 @@ export function ChatHistoryList({ client, chats, active = {}, current, onOpen, o
     />}
     </div>
   );
-  const searchButton = <span ref={opener}><BasedIconButton label="Search chats" icon={<Icon name="search" size={16} />} onClick={() => setSearching(true)} /></span>;
+  const searchButton = <span ref={opener} className="chat-history-opener"><BasedIconButton label="Search chats" icon={<Icon name="search" size={16} />} onClick={() => setSearching(true)} /></span>;
   const closeSearch = () => { setQuery(""); setSearching(false); requestAnimationFrame(() => opener.current?.querySelector("button")?.focus()); };
   return (
     <>
     {searching ? (
       <div className="chat-history-search" onKeyDown={(e) => {
         // Beim Schreiben mit einer Eingabehilfe gehört Escape zu ihr
-        if (e.key === "Escape" && !e.nativeEvent.isComposing) { e.preventDefault(); e.stopPropagation(); closeSearch(); }
+        if (e.key === "Escape" && !composing(e)) { e.preventDefault(); e.stopPropagation(); closeSearch(); }
       }} data-chat-results={search.hits.length ? "" : undefined}><BasedField type="search" label="Search chats" labelHidden autoFocus placeholder="Search chats" value={query} onChange={setQuery}
         onEnter={() => { const hit = search.hits[0]; if (hit) onOpen(hit.id, hit.message); }}
         onKeyDown={e => {
-          if (e.nativeEvent.isComposing || e.key !== "ArrowDown" || !search.hits.length) return;
+          if (composing(e) || e.key !== "ArrowDown" || !search.hits.length) return;
           e.preventDefault();
           e.currentTarget.closest(".chat-history-search")?.nextElementSibling?.querySelector<HTMLElement>("button, [tabindex]")?.focus();
         }} /><BasedIconButton label="Close search" icon={<Icon name="close" size={16} />} onClick={closeSearch} /></div>
@@ -244,6 +245,8 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
   const t = useTranscript(s.events);
   const sources = useSame(useMemo(() => answerSources(t.items), [t]), sameList);
   const [scheduled, setScheduled] = useState<string>();
+  /** Je Aufruf ein frisches Formular, sonst stünde noch der Text der vorigen Nachricht darin. */
+  const asked = useRef(0);
   const [jump, setJump] = useState<{ id: string; message?: string }>();
   const reading = pane === "chat" && !cli && !s.loading;
   const { messages, away, latest, settle } = useChatScroll(s.chatID, reading, !!jump?.message, t.items, s.approvals.length > 0);
@@ -390,8 +393,11 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
   const schedule = (text: string) => {
     if (isGuest() || status.state === "readonly") return toast.show("Scheduling needs a writable workspace.");
     const command = parseChatCommand(text);
+    asked.current++;
     setScheduled(command?.name === "schedule" ? command.arg : researchQuestion(text) ?? text.trim());
   };
+  // Die Rückfrage zu privaten Angaben gilt dem Chat, in dem sie gestellt wurde.
+  useEffect(() => () => brain?.dismissPrivacyCheck(), [brain, s.chatID]);
   const lastUser = t.items.filter((i) => i.kind === "user").length;
   const exportChat = useCallback(async (c: { id: string; title: string }) => {
     const events = await controller.eventsOf(c.id);
@@ -569,7 +575,9 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
     if (pane !== "history" || historyToggle || native) return;
     setPane("chat");
     const side = sideShown ? document.querySelector("[data-testid=area-sidebar]") : view.current;
-    side?.querySelector<HTMLInputElement>(".chat-history-search input")?.focus();
+    // Das Suchfeld gibt es erst nach einem Klick auf die Lupe; es nimmt den Fokus dann selbst.
+    const field = side?.querySelector<HTMLInputElement>(".chat-history-search input");
+    if (field) field.focus(); else side?.querySelector<HTMLElement>(".chat-history-opener button")?.click();
   }, [pane, historyToggle, sideShown, native]);
   // Ein Lauf eines Agenten schreibt sein Transkript selbst; dort ist eine Antwort ohne Ende nicht abgebrochen.
   const ownedByRun = (agents?.runs ?? []).some(r => r.data.chatID === s.chatID && r.data.kind !== "chat");
@@ -689,7 +697,7 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
       </header>
       {scheduled !== undefined && !agents && !loadError && <BasedInlineStatus message="Loading routines…"
         action={<BasedButton variant="ghost" label="Cancel" onClick={() => setScheduled(undefined)} />} />}
-      {scheduled !== undefined && agents && writable && <div className="chat-fill"><ChatSchedule client={client} snap={agents} initial={scheduled}
+      {scheduled !== undefined && agents && writable && <div className="chat-fill"><ChatSchedule key={asked.current} client={client} snap={agents} initial={scheduled}
         close={() => setScheduled(undefined)} manage={manageSchedule} /></div>}
       {comparing && <CompareDialog controller={controller} config={config} close={() => setComparing(false)} settings={() => { setComparing(false); chatSettings(); }} />}
       <div className="chat-body">
@@ -761,7 +769,7 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
               ) : null}
               {loadError}
               {brain ? <BrainComposerBar brain={brain} onDecided={() => setSubmitRequest((n) => n + 1)} onUseLocal={useLocal} /> : null}
-              {s.compacting ? <p className="t-meta chat-compacting" role="status">Summarizing earlier messages…</p> : null}
+              {s.compacting ? <BasedInlineStatus message="Summarizing earlier messages…" action={<BasedButton variant="ghost" label="Stop" onClick={() => controller.stop()} />} /> : null}
             </>
           )}
           {!cli && (
@@ -770,7 +778,7 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
               <GithubReview text={draft} />
               <div className="chat-composer" onKeyDownCapture={(e) => {
                 // Slash-Menü und ↑ (letzte Nachricht bearbeiten) – der Fokus bleibt im Feld.
-                if (e.nativeEvent.isComposing || e.metaKey || e.ctrlKey || e.altKey || !(e.target instanceof HTMLTextAreaElement)) return;
+                if (composing(e) || e.metaKey || e.ctrlKey || e.altKey || !(e.target instanceof HTMLTextAreaElement)) return;
                 const stop = () => { e.preventDefault(); e.stopPropagation(); };
                 if (slash.items.length > 0) {
                   if (e.key === "ArrowDown") { stop(); slash.move(1); return; }
@@ -811,7 +819,7 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
                   busy={s.running}
                   onStop={() => controller.stop()}
                   disabled={s.loading}
-                  sendDisabled={(!s.ready || config.needsApproval()) && parseChatCommand(draft)?.name !== "schedule"}
+                  sendDisabled={(!s.ready || config.needsApproval()) && !worksWithoutModel(draft)}
                   hide={["agent"]}
                   modelPicker={<ModelPicker config={config} testID="chat-model" short={compact ? "thinking" : undefined}
                     fallback={s.ready ? "Scripted" : modelState.checking ? "Checking…" : offline ? "Server offline" : "No model"}

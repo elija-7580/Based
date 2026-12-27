@@ -6,7 +6,7 @@ import {
   ADDABLE_PROPERTY_TYPES, CALCULATION_LABELS, ENUMS, Formula, NUMBER_FORMAT_LABELS, NUMBER_FORMATS, PROPERTY_TYPE_LABELS, addOption, addProperty,
   changePropertyType, conversionLoss, deleteOption, deleteProperty, duplicateProperty, filledCellCount, makeRelationTwoWay, plainText,
   placeProperty, relationLimitViolations, renameProperty, setFilter, setGroupBy, setPropertyVisible, setRelationLimitOne, setRelationTarget, setRollup,
-  setPropertyAutofill, setSorts, titleOf, updateOption, updateProperty, visiblePropertyIDs, wouldCreateRollupCycle,
+  setPropertyAutofill, setSorts, titleOf, updateOption, updateProperty, valueCase, visiblePropertyIDs, wouldCreateRollupCycle,
   type DatabaseView, type PropertySchema,
 } from "@based/core";
 import { ShellSlots, useDB } from "../context.js";
@@ -39,6 +39,12 @@ export function TypeMenu({ current, onPick }: { current?: string; onPick: (type:
 function OptionsConfig({ p }: { p: PropertySchema }) {
   const { store, db } = useDB();
   const [name, setName] = useState("");
+  const [asked, setAsked] = useState<{ id: string; name: string; n: number; anchor: Anchor } | null>(null);
+  // Wie beim Löschen einer Property: fragen, sobald Zeilen ihren Wert verlören.
+  const remove = (o: { id: string; name: string }, anchor: HTMLElement) => {
+    const n = store.children("d:" + db.id).filter((id) => { const v = valueCase(store.blocks.get(id)?.values?.[p.id])?.[1]; return v === o.id || (Array.isArray(v) && (v as unknown[]).includes(o.id)); }).length;
+    if (n > 0) setAsked({ ...o, n, anchor }); else deleteOption(store, db.id, p.id, o.id);
+  };
   const groupOf = (id: string) => p.statusGroups?.find((g) => g.optionIDs.includes(id))?.id;
   return (
     <div className="dbui-config-section">
@@ -59,11 +65,12 @@ function OptionsConfig({ p }: { p: PropertySchema }) {
               {p.statusGroups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
             </select>
           )}
-          <button type="button" className="dbui-icon-btn" aria-label={`Delete option ${o.name}`} onClick={() => deleteOption(store, db.id, p.id, o.id)}><Icon name="trash" size={14} /></button>
+          <button type="button" className="dbui-icon-btn" aria-label={`Delete option ${o.name}`} onClick={(e) => remove(o, e.currentTarget)}><Icon name="trash" size={14} /></button>
         </div>
       ))}
       <input className="dbui-input" placeholder="Add an option" aria-label="Add an option" value={name} onChange={(e) => setName(e.target.value)}
         onKeyDown={(e) => { if (e.key === "Enter" && name.trim()) { addOption(store, db.id, p.id, name); setName(""); } }} />
+      {asked && <Confirm anchor={asked.anchor} message={`Delete “${asked.name}”? ${asked.n} ${asked.n === 1 ? "page uses" : "pages use"} it and will lose the value.`} confirmLabel="Delete" onConfirm={() => deleteOption(store, db.id, p.id, asked.id)} onClose={() => setAsked(null)} />}
     </div>
   );
 }
@@ -240,44 +247,46 @@ export function PropertyMenu({ p, view, anchor, onClose, onAutofill }: { p: Prop
     if (n > 0) setConfirm({ message: `Delete “${p.name}”? ${n} ${n === 1 ? "page has" : "pages have"} a value.`, label: "Delete", run });
     else run();
   };
+  // Der getippte Name gilt auch ohne Enter, egal womit das Menü zugeht (außer beim Löschen, C11-13).
+  const rename = () => { if (typed !== undefined) { renameProperty(store, db.id, p.id, typed); setName(undefined); } };
+  const act = (run: () => void) => () => { rename(); run(); onClose(); };
   return (
-    <Popover anchor={anchor} onClose={() => { if (typed !== undefined) renameProperty(store, db.id, p.id, typed); onClose(); }} className="dbui-property-menu" label={`Property ${p.name}`}>
+    <Popover anchor={anchor} onClose={act(() => undefined)} className="dbui-property-menu" label={`Property ${p.name}`}>
       {page === "main" && (
         <>
           <div className="dbui-option-field">
             <span className="dbui-menu-icon" aria-hidden><Icon name={PROPERTY_ICONS[p.type] ?? "text"} /></span>
             <input className="dbui-input bare" aria-label="Property name" value={name} disabled={locked} onChange={(e) => setName(e.target.value)}
-              onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); renameProperty(store, db.id, p.id, name); setName(undefined); onClose(); } }} />
+              onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); act(() => undefined)(); } }} />
           </div>
           {!locked && !isTitle && <MenuItem icon={<Icon name="settings" />} onClick={() => setPage("type")} hint={PROPERTY_TYPE_LABELS[p.type] ?? p.type} testID="property-type">Type</MenuItem>}
           {!locked && ["select", "multiSelect", "status", "formula", "relation", "rollup", "number", "date", "createdTime", "lastEditedTime", "uniqueID"].includes(p.type) &&
             <MenuItem icon={<Icon name="settings" />} onClick={() => setPage("config")} testID="property-edit">Edit property</MenuItem>}
           <MenuSeparator />
-          <MenuItem icon={<Icon name="arrowUp" />} onClick={() => { setSorts(store, view.id, [{ propertyID: p.id, ascending: true }]); onClose(); }}>Sort ascending</MenuItem>
-          <MenuItem icon={<Icon name="arrowDown" />} onClick={() => { setSorts(store, view.id, [{ propertyID: p.id, ascending: false }]); onClose(); }}>Sort descending</MenuItem>
-          <MenuItem icon={<Icon name="filter" />} onClick={() => { setFilter(store, view.id, addItem(view.filter ?? EMPTY_FILTER, [], conditionItem(newCondition(p, rt(p))))); onClose(); if (anchor instanceof Element) anchor.closest(".dbui-root")?.dispatchEvent(new Event("dbui:filter")); }}>Filter</MenuItem>
-          {p.type !== "button" && <MenuItem icon={<Icon name="group" />} onClick={() => { setGroupBy(store, view.id, { propertyID: p.id }); onClose(); }}>Group</MenuItem>}
-          {!isTitle && <MenuItem icon={<Icon name="eyeOff" />} onClick={() => { setPropertyVisible(store, view.id, p.id, false); onClose(); }}>Hide in view</MenuItem>}
+          <MenuItem icon={<Icon name="arrowUp" />} onClick={act(() => { setSorts(store, view.id, [{ propertyID: p.id, ascending: true }]); })}>Sort ascending</MenuItem>
+          <MenuItem icon={<Icon name="arrowDown" />} onClick={act(() => { setSorts(store, view.id, [{ propertyID: p.id, ascending: false }]); })}>Sort descending</MenuItem>
+          <MenuItem icon={<Icon name="filter" />} onClick={() => { rename(); setFilter(store, view.id, addItem(view.filter ?? EMPTY_FILTER, [], conditionItem(newCondition(p, rt(p))))); onClose(); if (anchor instanceof Element) anchor.closest(".dbui-root")?.dispatchEvent(new Event("dbui:filter")); }}>Filter</MenuItem>
+          {p.type !== "button" && <MenuItem icon={<Icon name="group" />} onClick={act(() => { setGroupBy(store, view.id, { propertyID: p.id }); })}>Group</MenuItem>}
+          {!isTitle && <MenuItem icon={<Icon name="eyeOff" />} onClick={act(() => { setPropertyVisible(store, view.id, p.id, false); })}>Hide in view</MenuItem>}
           {!locked && (
             <>
               <MenuSeparator />
               {/* Dasselbe wie Ziehen im Kopf, für die Tastatur (22.12.2026). Der Name bleibt vorn. */}
-              {left && <MenuItem icon={<Icon name="arrowLeft" />} testID="property-left" onClick={() => { placeProperty(store, view, p.id, { before: left }); onClose(); }}>Move left</MenuItem>}
-              {right && <MenuItem icon={<Icon name="arrowRight" />} testID="property-right" onClick={() => { placeProperty(store, view, p.id, { after: right }); onClose(); }}>Move right</MenuItem>}
-              <MenuItem icon={<Icon name="plus" />} onClick={() => { addProperty(store, db.id, "Property", "text", { after: p.id, showIn: view.id }); onClose(); }}>Insert right</MenuItem>
+              {left && <MenuItem icon={<Icon name="arrowLeft" />} testID="property-left" onClick={act(() => { placeProperty(store, view, p.id, { before: left }); })}>Move left</MenuItem>}
+              {right && <MenuItem icon={<Icon name="arrowRight" />} testID="property-right" onClick={act(() => { placeProperty(store, view, p.id, { after: right }); })}>Move right</MenuItem>}
+              <MenuItem icon={<Icon name="plus" />} onClick={act(() => { addProperty(store, db.id, "Property", "text", { after: p.id, showIn: view.id }); })}>Insert right</MenuItem>
               {AUTOFILL_TYPES.has(p.type) && ai?.available() && onAutofill ? (
-                <MenuItem icon={<Icon name="sparkle" />} testID="property-autofill" onClick={() => { onAutofill(); onClose(); }}>Autofill with AI…</MenuItem>
+                <MenuItem icon={<Icon name="sparkle" />} testID="property-autofill" onClick={act(() => { onAutofill(); })}>Autofill with AI…</MenuItem>
               ) : null}
               {/* 14.12.2026: KI-Spalte füllt neue Zeilen selbst. Text ohne Anweisung: erst der Dialog (dort steht die Anweisung). */}
               {AUTOFILL_TYPES.has(p.type) && ai?.available() ? (
-                <MenuItem icon={<Icon name="sparkle" />} selected={p.autofill?.auto === true} testID="property-autofill-new" onClick={() => {
+                <MenuItem icon={<Icon name="sparkle" />} selected={p.autofill?.auto === true} testID="property-autofill-new" onClick={act(() => {
                   if (p.autofill?.auto) setPropertyAutofill(store, db.id, p.id, { auto: false });
                   else if (p.type === "text" && !p.autofill?.instruction?.trim()) onAutofill?.();
                   else setPropertyAutofill(store, db.id, p.id, { auto: true });
-                  onClose();
-                }}>Fill new rows with AI</MenuItem>
+                })}>Fill new rows with AI</MenuItem>
               ) : null}
-              {!isTitle && <MenuItem icon={<Icon name="copy" />} onClick={() => { duplicateProperty(store, db.id, p.id); onClose(); }}>Duplicate property</MenuItem>}
+              {!isTitle && <MenuItem icon={<Icon name="copy" />} onClick={act(() => { duplicateProperty(store, db.id, p.id); })}>Duplicate property</MenuItem>}
               {!isTitle && <MenuItem icon={<Icon name="trash" />} danger onClick={remove} testID="property-delete">Delete property</MenuItem>}
             </>
           )}

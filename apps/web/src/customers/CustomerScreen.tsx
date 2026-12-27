@@ -445,7 +445,7 @@ function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNav
               <h2 className="t-section">People</h2>
               {dialog === "contact" ? null : <BasedButton label="Add person" keys={ACTION_KEYS.create} icon={<Icon name="plus" size={16} />} onClick={() => setDialog("contact")} />}
             </div>
-            {dialog === "contact" && company ? <NewContactDialog data={data} client={client} company={{ id: recordID, name: title }} onClose={() => setDialog(undefined)} onDone={() => { setDialog(undefined); reload(); }} /> : null}
+            {dialog === "contact" && company ? <NewContactDialog data={data} client={client} company={{ id: recordID, name: title }} onClose={() => setDialog(undefined)} onDone={(r) => { setDialog(undefined); reload(); if (r.existed) onNavigate({ name: "customer", id: r.id }); }} /> : null}
             {detail.people.length ? (
               <ul className="group">
                 {detail.people.map((p) => (

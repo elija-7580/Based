@@ -30,7 +30,12 @@ export class SecondFactorNeeded extends Error {}
 /** Meldung des Servers (kurz, englisch) oder ein allgemeiner Satz. */
 export async function failure(r: Response, fallback: string): Promise<Error> {
   if (r.status === 429) return new Error("Too many attempts. Wait 15 minutes and try again.");
-  if (r.status === 404 || r.status === 405) return new Error("This server has no account sign-in yet. Update the server first.");
+  if (r.status === 404 || r.status === 405) {
+    // Kennt der Server den Weg, sagt er selbst, was fehlt („Not found“: Person oder Einladung gibt es nicht mehr).
+    const known = await r.json().catch(() => undefined) as { error?: unknown } | undefined;
+    if (known?.error === "Not found") return new Error("This no longer exists. The list is up to date again.");
+    return new Error("This server has no account sign-in yet. Update the server first.");
+  }
   const data = await r.json().catch(() => undefined) as { error?: unknown; secondFactor?: unknown } | undefined;
   const text = typeof data?.error === "string" && data.error.length < 300 ? data.error : fallback;
   return data?.secondFactor === true ? new SecondFactorNeeded(text) : new Error(text);

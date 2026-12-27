@@ -14,7 +14,7 @@ import { flatten, galleryColumns, limitRows, type FlatItem } from "../logic/layo
 import { cardCover } from "../logic/cover.js";
 import { Icon, type Anchor } from "../ui.js";
 import { CardBody, cardProperties, GestureNote, GroupHeader, groupProperty, hasValue, NoRows, RowMenu, useAddRow, type NoteAction } from "./shared.js";
-import { useRowDrag } from "./rowDrag.js";
+import { useRowDrag, type RowDrop } from "./rowDrag.js";
 import { completedNote, completeRows, DeletedBar, SelectionBar, touchOnly, type RowTool } from "./Table.js";
 import { useItemKeys } from "./itemKeys.js";
 import { useRowPick } from "./rowPick.js";
@@ -192,6 +192,18 @@ function useGroups(result: QueryResult, locked: boolean, columns?: number) {
   return { items, toggle };
 }
 
+/** Die Sortierung der Ansicht bestimmt den Platz. Statt still zurückzuspringen, sagt die Liste das und bietet den Wechsel an. */
+function sortedNote(store: WorkspaceStore, db: Database, view: DatabaseView, result: QueryResult, rowID: string, drop: RowDrop): NoteAction {
+  const by = view.sorts!.map((s) => propertyOf(db, s.propertyID)?.name).filter(Boolean).join(" and ");
+  return { text: by ? `Sorted by ${by}` : "This view is sorted", label: "Sort by hand", run: () => {
+    const order = result.rows.map((r) => r.id).filter((id) => id !== rowID);
+    const at = order.indexOf(drop.rowID!);
+    if (at < 0) return;
+    order.splice(drop.side === "before" ? at : at + 1, 0, rowID);
+    sortByHand(store, view.id, order);
+  } };
+}
+
 export function ListLayout({ view, result, search }: { view: DatabaseView; result: QueryResult; search?: string }) {
   const stacked = useContext(PhoneRows);
   const { store, db, engine, locked, scope, isAgentEdit, onOpenPage } = useDB();
@@ -211,17 +223,7 @@ export function ListLayout({ view, result, search }: { view: DatabaseView; resul
   const wrap = useRef<HTMLDivElement>(null);
   const [note, setNote] = useState<NoteAction | null>(null);
   const undo = (text: string): NoteAction => ({ text, label: "Undo", run: undoThis(store) });
-  const drag = useRowDrag({ store, view, group: gp, locked: locked || !!gp && isAppProperty(store, db, gp.id), axis: "y", touch: stacked, onSorted: (rowID, drop) => {
-    // Die Sortierung der Ansicht bestimmt den Platz. Statt still zurückzuspringen, sagt die Liste das und bietet den Wechsel an.
-    const by = view.sorts!.map((s) => propertyOf(db, s.propertyID)?.name).filter(Boolean).join(" and ");
-    setNote({ text: by ? `Sorted by ${by}` : "This view is sorted", label: "Sort by hand", run: () => {
-      const order = result.rows.map((r) => r.id).filter((id) => id !== rowID);
-      const at = order.indexOf(drop.rowID!);
-      if (at < 0) return;
-      order.splice(drop.side === "before" ? at : at + 1, 0, rowID);
-      sortByHand(store, view.id, order);
-    } });
-  } });
+  const drag = useRowDrag({ store, view, group: gp, locked: locked || !!gp && isAppProperty(store, db, gp.id), axis: "y", touch: stacked, onSorted: (rowID, drop) => setNote(sortedNote(store, db, view, result, rowID, drop)) });
   const completion = useMemo(() => (stacked ? checkable(store, db) : undefined), [stacked, store, db]);
   const [editing, setEditing] = useState<{ rowID: string; propID: string; anchor: Anchor } | null>(null);
   const onEdit = useMemo<EditProp | undefined>(() => (locked ? undefined : (row, prop, el) => setEditing({ rowID: row.id, propID: prop.id, anchor: el })), [locked]);
@@ -386,11 +388,13 @@ export function GalleryLayout({ view, result, search }: { view: DatabaseView; re
     const el = document.querySelector<HTMLElement>(`[data-row-id="${CSS.escape(row.id)}"]`);
     if (el) setEditing({ rowID: row.id, anchor: el });
   }, []);
-  const drag = useRowDrag({ store, view, group: gp, locked: locked || !!gp && isAppProperty(store, db, gp.id), axis: "x", touch: phone });
+  const [note, setNote] = useState<NoteAction | null>(null);
+  const drag = useRowDrag({ store, view, group: gp, locked: locked || !!gp && isAppProperty(store, db, gp.id), axis: "x", touch: phone, onSorted: (rowID, drop) => setNote(sortedNote(store, db, view, result, rowID, drop)) });
   useRowGestures(outer, phone ? { row: ".dbui-card[data-row-id]", ghost: "dbui-root", free: true, at: (el) => (locked || gp && isAppProperty(store, db, gp.id) ? {}
     : { lift: () => drag.lift(el.dataset.rowId!, el.dataset.groupId ?? null, outer.current) }) } : undefined);
   return (
     <div className="dbui-gallery-wrap" ref={outer} onKeyDown={cardKeys}>
+      {note ? <GestureNote note={note} onDone={() => setNote(null)} /> : null}
       <Virtual items={items} label={view.name} testID="gallery-scroll" container={drag.container} estimate={(it) => (it.kind === "cards" ? (CARD_HEIGHT[view.cardSize ?? "medium"] ?? 220) + 16 : GROUP_ROW)} render={(it) => {
         if (it.kind === "group") return <GroupHeader group={it.group} prop={gp} collapsed={it.collapsed} onToggle={() => toggle(it.group.id)} drop={drag.marker(undefined, it.group.id)} />;
         if (it.kind === "new") return <button type="button" className="dbui-new-row" onClick={() => addRow(it.groupID)}><Icon name="plus" size={14} />New</button>;

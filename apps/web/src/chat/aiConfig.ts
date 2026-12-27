@@ -277,6 +277,16 @@ export class AiConfig {
       this.catalogs = {};
     }
     this.state = { settings: sanitize(raw), hasKey: { anthropic: false, openai: false, google: false, mistral: false, deepseek: false, ollama: false, chatgpt: false, claude: false, openrouter: false, compatible: false }, loaded: false };
+    // Ein anderes Fenster hat die Einstellungen geändert: übernehmen. Sonst schriebe die nächste Änderung hier den alten
+    // Stand darüber (C03-9).
+    globalThis.addEventListener?.("storage", (e: Event) => {
+      const { key, newValue, storageArea } = e as StorageEvent;
+      if (key !== STORAGE_KEY || !newValue || (storageArea && storageArea !== this.storage)) return;
+      let next: unknown;
+      try { next = JSON.parse(newValue); } catch { return; }
+      this.set({ settings: sanitize(next) });
+      void this.load();
+    });
   }
 
   /** Expose automatic routing until a model is pinned. Do not persist a server decision as a device setting. */
@@ -953,6 +963,8 @@ export class AiConfig {
     if (o.wrapProvider) provider = o.wrapProvider(provider);
     const tools = o.tools && provider instanceof RedactingProvider ? provider.guard(o.tools) : o.tools;
     return new ModelEngine({
+      // Der Tag an diesem Gerät, nicht der in London.
+      today: () => { const d = new Date(), two = (n: number) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`; },
       provider, model: choice.model,
       ...(tools ? { tools } : {}), ...(o.policy ? { policy: o.policy } : {}), ...(o.system ? { system: o.system } : {}),
       ...(o.maxSteps ? { maxSteps: o.maxSteps } : {}), ...(o.maxTokensPerReply ? { maxTokensPerReply: o.maxTokensPerReply } : {}),

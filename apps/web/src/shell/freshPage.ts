@@ -5,6 +5,8 @@
 // ging verloren oder landete im Titel der vorigen Seite. `beginFreshPage` fängt diese Tasten auf, der neue Titel
 // übernimmt sie (`takeTypedAhead`): Zeichen und ⌫ für den Titel, nach Enter für die erste Zeile des Textes.
 
+import { prompts } from "./prompts.js";
+
 let pending: string | undefined;
 
 /**
@@ -117,6 +119,8 @@ export function beginFreshPage(target: Window = window): number {
     active.blur();
   }
   const onKey = (e: KeyboardEvent) => {
+    // Die Frage nach einem ungespeicherten Entwurf gehört der Tastatur.
+    if (prompts.current()) return stopCapture(s);
     const step = typeAheadStep(t, e);
     if (step === "take") {
       e.preventDefault();

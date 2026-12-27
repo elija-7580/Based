@@ -28,7 +28,9 @@ function visible(el: Element): boolean {
 
 function target(doc: Document, id: RegionID): HTMLElement | undefined {
   const r = REGIONS.find((x) => x.id === id)!;
-  const root = (id === "page" && doc.querySelector<HTMLElement>(".panel[data-active]")) || doc.querySelector<HTMLElement>(r.root);
+  // Zwei Seiten nebeneinander: Kopfzeile und Seite der aktiven Hälfte, nie die der anderen.
+  const active = id === "sidebar" ? null : doc.querySelector<HTMLElement>(".panel[data-active]");
+  const root = active ? (id === "page" ? active : active.querySelector<HTMLElement>(".topbar")) : doc.querySelector<HTMLElement>(r.root);
   if (!root || !visible(root)) return undefined;
   const skip = "skip" in r ? root.querySelector(r.skip) : null;
   for (const sel of r.prefer) {

@@ -25,6 +25,8 @@ import { BasedPicker } from "@based/ui/astryx";
 
 const SAME = "same";
 
+const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
 export function AgentSettingsSection({ client, state, navigate }: SettingsSectionProps) {
   const snap = state.agents;
   // BSD-243 Teil 3b: laufen Zeitpläne auch bei geschlossener App (Server mit Modellzugang)?
@@ -37,6 +39,7 @@ export function AgentSettingsSection({ client, state, navigate }: SettingsSectio
   const [perTask, setPerTask] = useState<number | null>(null);
   const [rate, setRate] = useState<number | null>(null);
   const [status, setStatus] = useState<string>();
+  const [problem, setProblem] = useState<string>();
   const [loadedFor, setLoadedFor] = useState<AgentData | undefined>();
 
   const loadError = useSnapshot(client, "agents", state.ready && !snap);
@@ -53,7 +56,10 @@ export function AgentSettingsSection({ client, state, navigate }: SettingsSectio
   if (loadError) return loadError;
   if (!snap || !main) return <Text type="supporting" color="secondary">Loading…</Text>;
   void ai;
-  const save = (patch: Record<string, unknown>, clear: string[] = []) => client.agents({ op: "saveMain", patch, clear: clear as (keyof AgentData)[] }).then(() => setStatus("Saved"), (e: unknown) => setStatus(String(e)));
+  const send = (patch: Record<string, unknown>, clear: string[] = []) => client.agents({ op: "saveMain", patch, clear: clear as (keyof AgentData)[] });
+  // Was oben steht, gilt sofort. „Saved“ neben dem Knopf meint nur Regeln und Budget (C02-14).
+  const save = (patch: Record<string, unknown>, clear: string[] = []) => send(patch, clear).then(() => setProblem(undefined), (e: unknown) => setProblem(message(e)));
+  const typed = <T,>(set: (v: T) => void) => (v: T) => { set(v); setStatus(undefined); };
   const parsed = parseLayer(rules);
   const models = config.models().filter((m) => m.usable);
   const level = budgetLevel(snap.spentEUR, main.monthlyBudgetEUR);
@@ -73,21 +79,22 @@ export function AgentSettingsSection({ client, state, navigate }: SettingsSectio
             options={PERMISSIONS.map((p) => ({ id: p.mode, label: p.name, description: p.desc }))} />
         </Row>
         {state.status.state !== "readonly" && <MainWriteTargets key={JSON.stringify(main.writeScope) ?? "default"} client={client} initial={main.writeScope} />}
+        {problem ? <Text type="supporting" color="secondary" role="alert">{`Not saved. ${problem}`}</Text> : null}
       </Group>
 
       <CompanyRulesGroup synced={snap.company} openSync={() => navigate({ name: "settings", page: "sync" })} />
 
       <Group>
-        <TextArea label="Rules" width="100%" rows={4} value={rules} onChange={setRules}
+        <TextArea label="Rules" width="100%" rows={4} value={rules} onChange={typed(setRules)}
           placeholder={"allow based.create_page\nask based.spawn_agent\ndeny based.*(path:Private/**)"}
           description={parsed.errors.length > 0 ? `Can't read: ${parsed.errors.join(" · ")}` : "One rule per line: allow, ask or deny, then a tool like based.spawn_agent (based.* for all), optionally with (pattern). (path:Projects/**) matches pages by their place: titles from the top, ** for any depth, Private/ or a teamspace name in front. Deny wins over ask, ask over allow. The rules apply to the chat too."} />
         <Row label="This month" hint={level === "exhausted" ? "Budget used up: new agents and scheduled runs need your OK." : level === "warning" ? "Over 80 % of the budget." : "API costs of the main agent and its sub-agents."}>
           <Text type="code" color="secondary" data-testid="agent-spent">{`${formatEUR(snap.spentEUR)}${main.monthlyBudgetEUR !== undefined ? ` of ${formatEUR(main.monthlyBudgetEUR)}` : ""}`}</Text>
         </Row>
         <HStack gap={3} wrap="wrap">
-          <NumberInput label="Monthly budget" units="€" width={160} value={budget} hasClear onChange={setBudget} min={0} step={1} placeholder="No limit" />
-          <NumberInput label="Without asking, per task" units="€" width={180} value={perTask} hasClear onChange={setPerTask} min={0} step={0.1} placeholder="No limit" />
-          <NumberInput label="€ per US dollar" width={140} value={rate} hasClear onChange={setRate} min={0} step={0.01} placeholder="0.92" />
+          <NumberInput label="Monthly budget" units="€" width={160} value={budget} hasClear onChange={typed(setBudget)} min={0} step={1} placeholder="No limit" />
+          <NumberInput label="Without asking, per task" units="€" width={180} value={perTask} hasClear onChange={typed(setPerTask)} min={0} step={0.1} placeholder="No limit" />
+          <NumberInput label="€ per US dollar" width={140} value={rate} hasClear onChange={typed(setRate)} min={0} step={0.01} placeholder="0.92" />
         </HStack>
         <Text type="supporting" color="secondary">Providers bill in dollars; Based converts with this rate. Subscriptions used through a CLI are not counted in euros.</Text>
         <HStack gap={3} vAlign="center" className="settings-save">
@@ -97,7 +104,7 @@ export function AgentSettingsSection({ client, state, navigate }: SettingsSectio
             if (budget === null) clear.push("monthlyBudgetEUR"); else patch.monthlyBudgetEUR = budget;
             if (perTask === null) clear.push("perTaskEUR"); else patch.perTaskEUR = perTask;
             if (rate === null) clear.push("eurPerUSD"); else patch.eurPerUSD = rate;
-            void save(patch, clear);
+            void send(patch, clear).then(() => setStatus("Saved"), (e: unknown) => setStatus(message(e)));
           }} />
           {examples > 0 ? <Button variant="ghost" label={`Forget ${examples} learned correction${examples === 1 ? "" : "s"}`} onClick={() => void client.agents({ op: "clearExamples" })} /> : null}
           {status ? <Text type="supporting" color="secondary" role="status" data-testid="agent-settings-status">{status}</Text> : null}

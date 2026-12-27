@@ -5,6 +5,7 @@
 // und Anweisungen, Squads aus Agenten mit einer Leitung, und „Assign task“ – die Aufgabe wird ein Lauf, den Based im
 // Hintergrund abarbeitet (bei einem Squad verteilt die Leitung). Darunter die letzten Aufgaben mit Stand; ein Klick
 // öffnet den Lauf. Alles liegt als Records im Workspace (synct); gerechnet wird in ./model.ts und @based/brain.
+import { settleApproval } from "../home/settleApproval.js";
 import { dateText } from "@based/core";
 import { runUndoable } from "../shell/pageUndo.js";
 import { circleOf, StatusCircle } from "@based/ui";
@@ -106,6 +107,13 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
   const [memoryOf, setMemoryOf] = useState<string>();
   // Als Objekt: derselbe Empfänger zweimal hintereinander öffnet das Formular wieder
   const [recipient, setRecipient] = useState<{ to: Assignee | "auto" }>();
+  // Was unter Squads vergeben wurde, öffnet nicht unter Agents noch einmal ein Formular.
+  const asked = useRef<{ tab: Tab; to: typeof recipient }>({ tab, to: recipient });
+  useEffect(() => {
+    const before = asked.current;
+    asked.current = { tab, to: recipient };
+    if (before.tab === "squads" && tab !== "squads" && recipient && before.to === recipient) setRecipient(undefined);
+  }, [tab, recipient]);
   const readOnly = state.status.state === "readonly";
   // Ausgefüllt wird an der Stelle der Liste, nicht in einem Fenster (Elija 22.12.2026); ein Wechsel des Reiters schließt es.
   useEffect(() => { setEditing(undefined); }, [tab]);
@@ -231,7 +239,7 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
             ))}
           </ul>
         )}
-        {tab === "squads" && snap ? <SquadsBoard client={client} snap={snap} now={now} readOnly={readOnly} approvals={ui.approvals} decide={(run, call, ok) => rt.agents.approve(run, call, ok)}
+        {tab === "squads" && snap ? <SquadsBoard client={client} snap={snap} now={now} readOnly={readOnly} approvals={ui.approvals} decide={(run, call, tool, ok) => settleApproval(client, rt.agents, { runID: run, callID: call, tool }, ok ? "allow" : "deny", "")}
           onNavigate={onNavigate} onEdit={(id) => setEditing({ kind: "squad", id })} /> : null}
         {tab === "squads" && snap && !readOnly ? <SquadSuggestions client={client} snap={snap} onReview={(preset) => setEditing({ kind: "squad", preset })} /> : null}
 

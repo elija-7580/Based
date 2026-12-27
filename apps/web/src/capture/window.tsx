@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { composing } from "../shell/composing.js";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { installKeyHints } from "../shell/keyHints.js";
 import { createRoot } from "react-dom/client";
@@ -151,7 +152,7 @@ function CaptureWindow({ client, node }: { client: StoreClient; node: string }) 
           <BasedField label="Idea" labelHidden placeholder="Type or record an idea"
             value={item.text} onChange={edit} autoFocus disabled={!!busy || item.submitted}
             onKeyDown={e => {
-              if (e.key === "Enter" && !e.nativeEvent.isComposing && !e.repeat) { e.preventDefault(); void save(); }
+              if (e.key === "Enter" && !composing(e) && !e.repeat) { e.preventDefault(); void save(); }
             }} />
           <footer>
             <BasedButton label="Record" onClick={() => void start()} disabled={blocked || !!item.text.trim()} />
