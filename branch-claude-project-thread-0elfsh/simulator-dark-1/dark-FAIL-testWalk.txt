@@ -1,0 +1,246 @@
+failed - Missing: the views
+Attributes: Application, 0x118a2d180, pid: 26002, label: 'Based'
+Element subtree:
+ →Application, 0x118a2d180, pid: 26002, label: 'Based'
+    Window (Main), 0x118a2d2c0, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x118a2d400, {{0.0, 0.0}, {402.0, 874.0}}
+        Other, 0x118a2d540, {{0.0, 0.0}, {402.0, 874.0}}
+          Other, 0x118a2d680, {{-402.0, -874.0}, {1206.0, 2622.0}}
+          Other, 0x118a2d7c0, {{0.0, 0.0}, {402.0, 874.0}}
+            Other, 0x118a2d900, {{0.0, 0.0}, {402.0, 874.0}}
+              NavigationBar, 0x118a2da40, {{0.0, 62.0}, {402.0, 54.0}}, identifier: '_TtGC7SwiftUI19UIHosting'
+                Button, 0x118a2db80, {{20.0, 66.0}, {36.0, 36.0}}, identifier: 'native-back', label: 'Back'
+                Button, 0x118a2dcc0, {{346.0, 66.0}, {36.0, 36.0}}, identifier: 'native-Page menu', label: 'Page menu'
+              Other, 0x118a2de00, {{0.0, 0.0}, {402.0, 874.0}}
+                Other, 0x118a2df40, {{0.0, 0.0}, {402.0, 874.0}}
+                  Other, 0x118a2e080, {{0.0, 0.0}, {402.0, 874.0}}
+                    Other, 0x118a2e1c0, {{0.0, 0.0}, {402.0, 874.0}}
+                      Other, 0x118a2e300, {{0.0, 0.0}, {402.0, 874.0}}
+                        Other, 0x118a2e440, {{0.0, 0.0}, {402.0, 116.0}}
+                        TextView, 0x118a2e580, {{0.0, 0.0}, {402.0, 874.0}}, identifier: 'page-text'
+                          TextView, 0x118a2e6c0, {{20.0, 124.0}, {362.0, 39.0}}, identifier: 'page-title', label: 'Title', value: Pick a cover for J...
+                            Other, 0x118a2e800, {{349.0, 143.5}, {30.0, 19.5}}, label: 'Vertical scroll bar, 1 page', value: 0%
+                              Other, 0x118a2e940, {{376.0, 124.0}, {3.0, 36.0}}
+                            Other, 0x118a2ea80, {{20.0, 140.5}, {362.0, 19.5}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+                              Other, 0x118a2ebc0, {{23.0, 157.0}, {356.0, 3.0}}
+                          StaticText, 0x118a2ed00, {{20.0, 167.0}, {362.0, 18.0}}, label: 'Created 27 Dec 2026'
+                          Button, 0x118a2ee40, {{20.0, 199.3}, {362.0, 44.0}}, identifier: 'field-Status', label: 'Status', value: Not started
+                            Button, 0x118a2ef80, {{20.0, 199.3}, {362.0, 44.0}}, label: 'Status, Not started'
+                              Button, 0x118a2f0c0, {{20.0, 199.3}, {362.0, 44.0}}
+                                Image, 0x118a2f200, {{23.7, 216.0}, {13.0, 13.0}}, identifier: 'circle.lefthalf.filled', label: 'circle.lefthalf.filled'
+                                StaticText, 0x118a2f340, {{48.0, 213.2}, {44.0, 18.0}}, label: 'Status'
+                                Other, 0x118a2f480, {{164.0, 213.7}, {15.0, 15.3}}
+                                StaticText, 0x118a2f5c0, {{185.0, 211.2}, {86.3, 20.3}}, label: 'Not started'
+                          Button, 0x118a2f700, {{20.0, 243.3}, {362.0, 44.0}}, identifier: 'field-Priority', label: 'Priority', value: Empty
+                            Button, 0x118a2f840, {{20.0, 243.3}, {362.0, 44.0}}, label: 'Priority, Empty'
+                              Button, 0x118a2f980, {{20.0, 243.3}, {362.0, 44.0}}
+                                Image, 0x118a2fac0, {{23.7, 260.0}, {13.0, 13.0}}, identifier: 'chevron.down.circle', label: 'Go Down'
+                                StaticText, 0x118a2fc00, {{48.0, 257.2}, {49.0, 18.0}}, label: 'Priority'
+                                StaticText, 0x118a2fd40, {{164.0, 255.2}, {48.7, 20.3}}, label: 'Empty'
+                          Button, 0x118a2fe80, {{20.0, 287.3}, {362.0, 44.0}}, identifier: 'field-Due', label: 'Due', value: Dec 28
+                            Button, 0x11893f0c0, {{20.0, 287.3}, {362.0, 44.0}}, label: 'Due, Dec 28'
+                              Image, 0x11893f700, {{21.7, 302.0}, {17.0, 17.0}}
+                              StaticText, 0x11893f840, {{48.0, 301.2}, {27.7, 18.0}}, label: 'Due'
+                              StaticText, 0x11893f480, {{164.0, 299.2}, {55.0, 20.3}}, label: 'Dec 28'
+                          Button, 0x11893f5c0, {{20.0, 331.3}, {362.0, 44.0}}, identifier: 'field-Project', label: 'Project', value: Empty
+                            Button, 0x11893f200, {{20.0, 331.3}, {362.0, 44.0}}, label: 'Project, Empty'
+                              Image, 0x11893f340, {{23.7, 348.0}, {13.0, 13.0}}, identifier: 'chevron.down.circle', label: 'Go Down'
+                              StaticText, 0x11893c000, {{48.0, 345.2}, {48.7, 18.0}}, label: 'Project'
+                              StaticText, 0x11893c140, {{164.0, 343.2}, {48.7, 20.3}}, label: 'Empty'
+                          Button, 0x11893ef80, {{20.0, 375.3}, {362.0, 44.0}}, label: '5 empty properties'
+                            Image, 0x11893ee40, {{20.0, 386.3}, {22.0, 22.0}}
+                            StaticText, 0x11893ed00, {{20.0, 375.3}, {362.0, 44.0}}, label: '5 empty properties'
+                          StaticText, 0x11893ebc0, {{20.0, 488.2}, {81.3, 20.3}}, label: 'Sub-tasks'
+                          Button, 0x11893ea80, {{20.0, 508.7}, {362.0, 48.0}}, identifier: 'row-add-subtask', label: 'Add a sub-task'
+                            Image, 0x11893e940, {{23.0, 521.7}, {22.0, 22.0}}
+                            StaticText, 0x11893e800, {{60.0, 522.3}, {115.7, 20.3}}, label: 'Add a sub-task'
+                          StaticText, 0x11893e6c0, {{20.0, 596.3}, {87.3, 20.3}}, label: 'Connected'
+                          Button, 0x11893e580, {{338.0, 584.7}, {44.0, 44.0}}, identifier: 'row-connect', label: 'Connect'
+                            Button, 0x11893e440, {{338.0, 584.7}, {44.0, 44.0}}
+                              Image, 0x11893e300, {{338.0, 584.7}, {44.0, 44.0}}
+                          StaticText, 0x11893e1c0, {{20.0, 634.5}, {128.0, 18.0}}, label: 'Nothing linked yet.'
+                          StaticText, 0x11893e080, {{20.0, 686.5}, {60.3, 20.3}}, label: 'Activity'
+                          Button, 0x11893df40, {{20.0, 717.0}, {362.0, 48.0}}, identifier: 'row-comment', label: 'Write a comment…'
+                          Button, 0x11893de00, {{20.0, 775.0}, {131.0, 44.0}}, label: 'Summarize'
+                            Image, 0x11893dcc0, {{35.3, 788.3}, {13.7, 17.0}}, identifier: 'sparkles', label: 'Sparkle'
+                            StaticText, 0x11893db80, {{20.0, 775.0}, {131.0, 44.0}}, label: 'Summarize'
+                          Button, 0x11893da40, {{159.0, 775.0}, {127.7, 44.0}}, label: 'Next steps'
+                            Image, 0x11893d900, {{174.3, 788.3}, {13.7, 17.0}}, identifier: 'sparkles', label: 'Sparkle'
+                            StaticText, 0x11893d7c0, {{159.0, 775.0}, {127.7, 44.0}}, label: 'Next steps'
+                          Button, 0x11893d680, {{20.0, 827.0}, {119.7, 44.0}}, label: 'Find risks'
+                            Image, 0x11893d540, {{35.3, 840.3}, {13.7, 17.0}}, identifier: 'sparkles', label: 'Sparkle'
+                            StaticText, 0x11893d400, {{20.0, 827.0}, {119.7, 44.0}}, label: 'Find risks'
+                          Button, 0x11893d2c0, {{147.7, 827.0}, {173.3, 44.0}}, label: 'Assign to agent…'
+                            Image, 0x11893d180, {{163.7, 841.0}, {17.7, 17.0}}, identifier: 'person.badge.plus', label: 'person.badge.plus'
+                            StaticText, 0x11893d040, {{147.7, 827.0}, {173.3, 44.0}}, label: 'Assign to agent…'
+                          Other, 0x11893cf00, {{369.0, 116.0}, {30.0, 411.0}}, label: 'Vertical scroll bar, 2 pages', value: 0%
+                            Other, 0x11893cdc0, {{396.0, 119.0}, {3.0, 283.3}}
+                          Other, 0x11893cc80, {{62.0, 757.0}, {278.0, 30.0}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+                            Other, 0x11893cb40, {{65.0, 784.0}, {272.0, 3.0}}
+                    WebView, 0x11893ca00, {{0.0, 0.0}, {402.0, 874.0}}
+                      WebView, 0x11893c8c0, {{0.0, 0.0}, {402.0, 874.0}}
+                        Other, 0x11893c780, {{0.0, 0.0}, {402.0, 874.0}}
+                          Other, 0x11893c640, {{0.0, 0.0}, {402.0, 116.0}}
+                        WebView, 0x11893c500, {{0.0, 0.0}, {402.0, 874.0}}
+                          Other, 0x11893c3c0, {{0.0, 0.0}, {402.0, 874.0}}
+                            Other, 0x11893c280, {{0.0, 0.0}, {402.0, 874.0}}
+                              Other, 0x11886d400, {{0.0, 0.0}, {402.0, 874.0}}
+                                Other, 0x11886f700, {{0.0, 0.0}, {402.0, 874.0}}, label: 'Based', Focused
+                                  Other, 0x11886c140, {{0.0, 0.0}, {402.0, 874.0}}, Focused
+                                    Other, 0x11886da40, {{0.0, 0.0}, {402.0, 874.0}}, label: 'main', Focused
+                                      Other, 0x11886c000, {{0.0, 0.0}, {402.0, 10.0}}, Focused
+                                    Other, 0x11886ca00, {{0.0, 0.0}, {402.0, 10.0}}, label: 'application status', Focused
+                                    Other, 0x11886f200, {{0.0, 0.0}, {402.0, 10.0}}, label: 'content information', Focused
+                                      Other, 0x11886c3c0, {{0.0, 0.0}, {402.0, 10.0}}, Focused
+                                  Image, 0x11886c280, {{0.0, 437.0}, {1.0, 1.0}}, label: 'Examples ready', Focused
+                        Other, 0x11886c500, {{0.0, 0.0}, {402.0, 874.0}}
+                        Other, 0x102a5b480, {{369.0, 116.0}, {30.0, 674.0}}, label: 'Vertical scroll bar, 1 page', value: 0%
+                          Other, 0x106323840, {{396.0, 119.0}, {3.0, 668.0}}
+                        Other, 0x106321e00, {{62.0, 757.0}, {278.0, 30.0}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+                          Other, 0x106320000, {{65.0, 784.0}, {272.0, 3.0}}
+                        Other, 0x106323340, {{369.0, 116.0}, {30.0, 674.0}}, label: 'Vertical scroll bar, 1 page', value: 0%
+                          Other, 0x1063203c0, {{396.0, 119.0}, {3.0, 668.0}}
+                        Other, 0x106323ac0, {{62.0, 757.0}, {278.0, 30.0}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+                          Other, 0x106323200, {{65.0, 784.0}, {272.0, 3.0}}
+              ScrollView, 0x106323480, {{0.0, 0.0}, {402.0, 874.0}}
+                Other, 0x106321b80, {{0.0, 0.0}, {402.0, 874.0}}
+                  Other, 0x10604bc00, {{0.0, 0.0}, {402.0, 116.0}}
+                Other, 0x10604b480, {{0.0, 0.0}, {402.0, 874.0}}
+                  Other, 0x10604a6c0, {{0.0, 0.0}, {402.0, 116.0}}
+                    Other, 0x106048280, {{0.0, 0.0}, {402.0, 116.0}}
+                      Other, 0x10604be80, {{0.0, 0.0}, {402.0, 116.0}}
+                Other, 0x10604b700, {{62.0, 841.0}, {278.0, 30.0}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+                  Other, 0x106048c80, {{336.0, 868.0}, {7.0, 3.0}}
+                Other, 0x106049680, {{62.0, 841.0}, {278.0, 30.0}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+                  Other, 0x1060483c0, {{336.0, 868.0}, {7.0, 3.0}}
+              Other, 0x1060488c0, {{0.0, 0.0}, {402.0, 874.0}}
+                Other, 0x10604ae40, {{0.0, 0.0}, {402.0, 874.0}}
+              Other, 0x106048640, {{16.0, 798.0}, {370.0, 52.0}}
+                Other, 0x10604a580, {{16.0, 798.0}, {52.0, 52.0}}
+                  Other, 0x10604bac0, {{16.0, 798.0}, {52.0, 52.0}}
+                    Button, 0x106048500, {{16.0, 798.0}, {52.0, 52.0}}, identifier: 'native-search', label: 'Search'
+                Other, 0x106049cc0, {{78.0, 798.0}, {246.0, 52.0}}
+                  Other, 0x106049e00, {{78.0, 798.0}, {246.0, 52.0}}
+                    Other, 0x118920000, {{78.0, 798.0}, {246.0, 52.0}}
+                      Other, 0x118920140, {{78.0, 798.0}, {246.0, 52.0}}
+                        Button, 0x118920280, {{78.0, 798.0}, {190.0, 52.0}}, identifier: 'native-ask', label: 'No model yet'
+                          StaticText, 0x1189203c0, {{96.0, 813.7}, {101.3, 20.3}}, label: 'No model yet'
+                        Button, 0x118920500, {{268.0, 798.0}, {56.0, 52.0}}, identifier: 'native-speak', label: 'Record an idea'
+                Other, 0x118920640, {{334.0, 798.0}, {52.0, 52.0}}
+                  Other, 0x118920780, {{334.0, 798.0}, {52.0, 52.0}}
+                    Button, 0x1189208c0, {{334.0, 798.0}, {52.0, 52.0}}, identifier: 'native-create', label: 'New'
+      Other, 0x118920a00, {{0.0, 0.0}, {402.0, 874.0}}
+        Other, 0x118920b40, {{-402.0, -874.0}, {1206.0, 2622.0}}
+        Other, 0x118920c80, {{0.0, 62.0}, {402.0, 812.0}}
+          Button, 0x118920dc0, {{163.0, 57.0}, {76.0, 25.0}}, label: 'Sheet Grabber', value: Expanded
+          Other, 0x118920f00, {{0.0, 62.0}, {402.0, 812.0}}
+            Other, 0x118921040, {{0.0, 62.0}, {402.0, 812.0}}
+              Other, 0x118921180, {{0.0, 62.0}, {402.0, 812.0}}
+                Other, 0x1189212c0, {{0.0, 62.0}, {402.0, 812.0}}
+                  Other, 0x118921400, {{0.0, 62.0}, {402.0, 812.0}}
+                    NavigationBar, 0x118921540, {{0.0, 78.0}, {402.0, 54.0}}, identifier: 'New sub-task'
+                      Other, 0x118921680, {{20.0, 82.0}, {76.7, 36.0}}, label: 'Cancel'
+                        Other, 0x1189217c0, {{20.0, 82.0}, {76.7, 36.0}}
+                          Button, 0x118921900, {{20.0, 82.0}, {76.7, 36.0}}, label: 'Cancel'
+                      StaticText, 0x118921a40, {{145.7, 89.7}, {110.7, 20.7}}, label: 'New sub-task'
+                      Other, 0x118921b80, {{326.0, 82.0}, {56.0, 36.0}}, label: 'Add'
+                        Other, 0x118921cc0, {{326.0, 82.0}, {56.0, 36.0}}
+                          Button, 0x118921e00, {{326.0, 82.0}, {56.0, 36.0}}, label: 'Add'
+                    Other, 0x118921f40, {{0.0, 62.0}, {402.0, 812.0}}
+                      Other, 0x118922080, {{0.0, 62.0}, {402.0, 812.0}}
+                        Other, 0x1189221c0, {{0.0, 62.0}, {402.0, 812.0}}
+                          Other, 0x118922300, {{0.0, 62.0}, {402.0, 812.0}}
+                            ScrollView, 0x118922440, {{0.0, 62.0}, {402.0, 812.0}}
+                              Other, 0x118922580, {{0.0, 62.0}, {402.0, 812.0}}
+                                Other, 0x1189226c0, {{0.0, 62.0}, {402.0, 70.0}}
+                              Other, 0x118922800, {{0.0, 62.0}, {402.0, 812.0}}
+                                Other, 0x118922940, {{0.0, 62.0}, {402.0, 70.0}}
+                                  Other, 0x118922a80, {{0.0, 62.0}, {402.0, 60.0}}
+                                  Other, 0x118922bc0, {{0.0, 62.0}, {402.0, 70.0}}
+                                    Other, 0x118922d00, {{0.0, 62.0}, {402.0, 70.0}}
+                              Other, 0x118922e40, {{0.0, 132.0}, {402.0, 64.0}}
+                                TextField, 0x118922f80, {{20.0, 152.0}, {362.0, 24.0}}, identifier: 'row-write', label: 'New sub-task', placeholderValue: 'Name', Keyboard Focused
+                              Other, 0x1189230c0, {{369.0, 132.0}, {30.0, 407.0}}, label: 'Vertical scroll bar, 1 page', value: 0%
+                                Other, 0x118923200, {{396.0, 478.0}, {3.0, 58.0}}
+                              Other, 0x118923340, {{369.0, 132.0}, {30.0, 407.0}}, label: 'Vertical scroll bar, 1 page', value: 0%
+                                Other, 0x118923480, {{396.0, 478.0}, {3.0, 58.0}}
+                    Other, 0x1189235c0, {{0.0, 62.0}, {402.0, 812.0}}
+                      Other, 0x118923700, {{0.0, 62.0}, {402.0, 812.0}}
+    Window, 0x118923840, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x118923980, {{0.0, 0.0}, {402.0, 874.0}}
+        Other, 0x118923ac0, {{0.0, 0.0}, {402.0, 874.0}}
+        Other, 0x118923c00, {{0.0, 539.0}, {402.0, 335.0}}
+          Other, 0x118923d40, {{0.0, 539.0}, {402.0, 335.0}}, identifier: 'inputView'
+    Window, 0x118923e80, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x118928000, {{0.0, 0.0}, {402.0, 874.0}}
+        Other, 0x118928140, {{0.0, 539.0}, {402.0, 335.0}}
+          Other, 0x118928280, {{0.0, 539.0}, {402.0, 44.0}}, identifier: 'SystemInputAssistantView'
+            Other, 0x1189283c0, {{0.0, 539.0}, {402.0, 44.0}}
+              Other, 0x118928500, {{0.0, 539.0}, {402.0, 44.0}}, identifier: 'CenterPageView'
+                Other, 0x118928640, {{0.0, -61.0}, {402.0, 1244.0}}
+                  ScrollView, 0x118928780, {{0.0, 539.0}, {402.0, 44.0}}
+                Other, 0x1189288c0, {{0.0, 539.0}, {402.0, 44.0}}
+                  Other, 0x118928a00, {{0.0, 539.0}, {402.0, 44.0}}, label: 'Typing Predictions'
+                    Other, 0x118928b40, {{0.0, 539.0}, {402.0, 44.0}}
+                      Other, 0x118928c80, {{0.0, 539.0}, {402.0, 44.0}}
+                        Other, 0x118928dc0, {{0.0, 539.0}, {134.0, 44.0}}, label: 'I'
+                        Other, 0x118928f00, {{134.0, 539.0}, {134.0, 44.0}}, label: 'The'
+                        Other, 0x118929040, {{268.0, 539.0}, {134.0, 44.0}}, label: 'I’m'
+          Other, 0x118929180, {{0.0, 539.0}, {402.0, 335.0}}
+            Other, 0x1189292c0, {{0.0, 539.0}, {402.0, 335.0}}
+              Other, 0x118929400, {{0.0, 539.0}, {402.0, 335.0}}
+          Other, 0x118929540, {{0.0, 583.0}, {402.0, 233.0}}
+            Keyboard, 0x118929680, {{0.0, 583.0}, {402.0, 233.0}}
+              Other, 0x1189297c0, {{0.0, 583.0}, {402.0, 233.0}}
+                Other, 0x118929900, {{0.0, 583.0}, {402.0, 233.0}}, identifier: 'UIKeyboardLayoutStar Preview'
+                  Key, 0x118929a40, {{0.0, 583.0}, {0.0, 0.0}}, label: 'Padding-Left'
+                  Key, 0x118929b80, {{4.7, 590.0}, {39.3, 54.0}}, label: 'Q'
+                  Key, 0x118929cc0, {{44.0, 590.0}, {39.7, 54.0}}, label: 'W'
+                  Key, 0x118929e00, {{83.7, 590.0}, {39.3, 54.0}}, label: 'E'
+                  Key, 0x118929f40, {{123.0, 590.0}, {39.7, 54.0}}, label: 'R'
+                  Key, 0x11892a080, {{162.7, 590.0}, {39.3, 54.0}}, label: 'T'
+                  Key, 0x11892a1c0, {{202.0, 590.0}, {39.7, 54.0}}, label: 'Y'
+                  Key, 0x11892a300, {{241.7, 590.0}, {39.3, 54.0}}, label: 'U'
+                  Key, 0x11892a440, {{281.0, 590.0}, {39.7, 54.0}}, label: 'I'
+                  Key, 0x11892a580, {{320.7, 590.0}, {39.3, 54.0}}, label: 'O'
+                  Key, 0x11892a6c0, {{360.0, 590.0}, {39.7, 54.0}}, label: 'P'
+                  Key, 0x11892a800, {{0.0, 583.0}, {0.0, 0.0}}, label: 'Padding-Right'
+                  Key, 0x11892a940, {{0.0, 583.0}, {0.0, 0.0}}, label: 'Padding-Left'
+                  Key, 0x11892aa80, {{24.3, 644.0}, {39.3, 54.0}}, label: 'A'
+                  Key, 0x11892abc0, {{63.7, 644.0}, {39.7, 54.0}}, label: 'S'
+                  Key, 0x11892ad00, {{103.3, 644.0}, {39.3, 54.0}}, label: 'D'
+                  Key, 0x11892ae40, {{142.7, 644.0}, {39.7, 54.0}}, label: 'F'
+                  Key, 0x11892af80, {{182.3, 644.0}, {39.3, 54.0}}, label: 'G'
+                  Key, 0x11892b0c0, {{221.7, 644.0}, {39.7, 54.0}}, label: 'H'
+                  Key, 0x11892b200, {{261.3, 644.0}, {39.3, 54.0}}, label: 'J'
+                  Key, 0x11892b340, {{300.7, 644.0}, {39.7, 54.0}}, label: 'K'
+                  Key, 0x11892b480, {{340.3, 644.0}, {39.3, 54.0}}, label: 'L'
+                  Key, 0x11892b5c0, {{0.0, 583.0}, {0.0, 0.0}}, label: 'Padding-Right'
+                  Button, 0x11892b700, {{4.7, 698.0}, {51.3, 54.0}}, identifier: 'shift', label: 'shift', Selected
+                  Key, 0x11892b840, {{0.0, 583.0}, {0.0, 0.0}}, label: 'Padding-Left'
+                  Key, 0x11892b980, {{63.7, 698.0}, {39.7, 54.0}}, label: 'Z'
+                  Key, 0x11892bac0, {{103.3, 698.0}, {39.3, 54.0}}, label: 'X'
+                  Key, 0x11892bc00, {{142.7, 698.0}, {39.7, 54.0}}, label: 'C'
+                  Key, 0x11892bd40, {{182.3, 698.0}, {39.3, 54.0}}, label: 'V'
+                  Key, 0x11892be80, {{221.7, 698.0}, {39.7, 54.0}}, label: 'B'
+                  Key, 0x118934000, {{261.3, 698.0}, {39.3, 54.0}}, label: 'N'
+                  Key, 0x118934140, {{300.7, 698.0}, {39.7, 54.0}}, label: 'M'
+                  Key, 0x118934280, {{0.0, 583.0}, {0.0, 0.0}}, label: 'Padding-Right'
+                  Key, 0x1189343c0, {{348.0, 698.0}, {51.7, 54.0}}, identifier: 'delete', label: 'delete'
+                  Key, 0x118934500, {{4.7, 752.0}, {98.7, 54.0}}, identifier: 'more', label: 'numbers'
+                  Key, 0x118934640, {{103.3, 752.0}, {197.3, 54.0}}, identifier: 'space', label: ' '
+                  Button, 0x118934780, {{300.7, 752.0}, {99.0, 54.0}}, identifier: 'Next:', label: 'next'
+          Other, 0x1189348c0, {{0.0, 583.0}, {402.0, 291.0}}
+            Button, 0x118934a00, {{8.5, 805.7}, {68.1, 68.7}}, label: 'Emoji'
+              StaticText, 0x118934b40, {{8.5, 805.7}, {0.0, 0.0}}
+            Button, 0x118934c80, {{325.4, 805.4}, {68.1, 68.7}}, identifier: 'dictation', label: 'Dictate'
+              StaticText, 0x118934dc0, {{325.4, 805.4}, {0.0, 0.0}}
+            Button, 0x118934f00, {{325.4, 805.4}, {68.1, 68.7}}, identifier: 'dictation', label: 'Dictate'
+              StaticText, 0x118935040, {{325.4, 805.4}, {0.0, 0.0}}
+Path to element:
+ →Application, 0x118a2d180, pid: 26002, label: 'Based'
+Query chain:
+ →Find: Target Application 'com.friedrich-ulrich.based.next'
+  Output: {
+    Application, 0x118935180, pid: 26002, label: 'Based'
+  }

@@ -1,42 +1,40 @@
 ** TEST BUILD SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testAFirstStart]' started.
-Test Case '-[BasedUITests.BasedUITests testAFirstStart]' passed (103.114 seconds).
+Test Case '-[BasedUITests.BasedUITests testAFirstStart]' passed (69.389 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testWalk]' started.
-Test Case '-[BasedUITests.BasedUITests testWalk]' passed (457.995 seconds).
-** TEST EXECUTE SUCCEEDED **
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:1266: error: -[BasedUITests.BasedUITests testWalk] : failed - Missing: the views
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:1267: error: -[BasedUITests.BasedUITests testWalk] : failed - Missing: Board
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:1268: error: -[BasedUITests.BasedUITests testWalk] : XCTAssertTrue failed - The board has no columns
+Test Case '-[BasedUITests.BasedUITests testWalk]' failed (450.057 seconds).
+Test Suite 'BasedUITests' failed at 2026-12-27 17:21:24.896.
+Test Suite 'BasedUITests.xctest' failed at 2026-12-27 17:21:24.898.
+Test Suite 'Selected tests' failed at 2026-12-27 17:21:24.899.
+** TEST EXECUTE FAILED **
 Test Case '-[BasedUITests.BasedUITests testRow]' started.
-Test Case '-[BasedUITests.BasedUITests testRow]' passed (193.780 seconds).
+Test Case '-[BasedUITests.BasedUITests testRow]' passed (162.724 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testSearchAgain]' started.
-Test Case '-[BasedUITests.BasedUITests testSearchAgain]' passed (100.603 seconds).
+Test Case '-[BasedUITests.BasedUITests testSearchAgain]' passed (81.155 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testChatRolls]' started.
-Test Case '-[BasedUITests.BasedUITests testChatRolls]' passed (114.194 seconds).
+Test Case '-[BasedUITests.BasedUITests testChatRolls]' passed (111.933 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testRequests]' started.
-Test Case '-[BasedUITests.BasedUITests testRequests]' passed (169.458 seconds).
+Test Case '-[BasedUITests.BasedUITests testRequests]' passed (147.771 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testTableWhileWriting]' started.
-Test Case '-[BasedUITests.BasedUITests testTableWhileWriting]' passed (159.443 seconds).
+Test Case '-[BasedUITests.BasedUITests testTableWhileWriting]' passed (131.093 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testDrawnViews]' started.
-Test Case '-[BasedUITests.BasedUITests testDrawnViews]' passed (266.812 seconds).
+Test Case '-[BasedUITests.BasedUITests testDrawnViews]' passed (232.194 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testStart]' started.
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:1857: error: -[BasedUITests.BasedUITests testStart] : XCTAssertTrue failed - The edge does not lead back
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:1860: error: -[BasedUITests.BasedUITests testStart] : failed - Missing: Start on this device
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:1862: error: -[BasedUITests.BasedUITests testStart] : XCTAssertTrue failed - The tour is not drawn by SwiftUI
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:1867: error: -[BasedUITests.BasedUITests testStart] : XCTAssertTrue failed - The finger does not lead on
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:1873: error: -[BasedUITests.BasedUITests testStart] : Failed to double tap "start-next" Button: No matches found for first query match sequence: `Descendants matching type Button` -> `Elements matching predicate '"start-next" IN identifiers'`, given input App element pid: 95970
-Test Case '-[BasedUITests.BasedUITests testStart]' failed (118.736 seconds).
-Test Suite 'BasedUITests' failed at 2026-12-27 15:15:17.479.
-Test Suite 'BasedUITests.xctest' failed at 2026-12-27 15:15:17.480.
-Test Suite 'Selected tests' failed at 2026-12-27 15:15:17.480.
-** TEST EXECUTE FAILED **
+Test Case '-[BasedUITests.BasedUITests testStart]' passed (82.966 seconds).
+** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testBoard]' started.
-Test Case '-[BasedUITests.BasedUITests testBoard]' passed (210.510 seconds).
+Test Case '-[BasedUITests.BasedUITests testBoard]' passed (185.591 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testSheets]' started.
-Test Case '-[BasedUITests.BasedUITests testSheets]' passed (224.302 seconds).
+Test Case '-[BasedUITests.BasedUITests testSheets]' passed (195.707 seconds).
 ** TEST EXECUTE SUCCEEDED **
