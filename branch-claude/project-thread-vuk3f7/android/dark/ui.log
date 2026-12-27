@@ -81,25 +81,15 @@ Daemon will be stopped at the end of the build
 > Task :app:packageDebugAndroidTest UP-TO-DATE
 > Task :app:createDebugAndroidTestApkListingFileRedirect UP-TO-DATE
 > Task :app:assembleDebugAndroidTest UP-TO-DATE
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1798376093799.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1798379215577.json
 
-BUILD SUCCESSFUL in 19s
+BUILD SUCCESSFUL in 16s
 68 actionable tasks: 1 executed, 67 up-to-date
 Performing Streamed Install
 Success
 Performing Streamed Install
 Success
 Night mode: yes
-== firstStart (dark)
-== start (dark)
-== walk (dark)
-== views (dark)
-== lanes (dark)
-== drawnViews (dark)
-== peers (dark)
-== page (dark)
-== things (dark)
-== row (dark)
 == calendar (dark)
 FAILED: calendar (dark)
 
@@ -112,7 +102,7 @@ The next day did not come
 	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:155)
 
 
-Time: 114.201
+Time: 126.892
 There was 1 failure:
 1) calendar(com.friedrichulrich.based.BasedUITest)
 java.lang.AssertionError: 
@@ -123,12 +113,3 @@ The next day did not come
 
 FAILURES!!!
 Tests run: 1,  Failures: 1
-== mail (dark)
-== mailWriting (dark)
-== requests (dark)
-== chat (dark)
-== panel (dark)
-== note (dark)
-== graph (dark)
-== board (dark)
-== looks (dark)
