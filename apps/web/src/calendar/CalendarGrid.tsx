@@ -14,6 +14,8 @@ import { firstVisibleMinute, atMinutes, clock, dayEntries, eventKey, minutes, ne
 const DOUBLE_CLICK=500;
 /** So weit darf die Hand dabei verrutschen; weiter weg beginnt eine neue Auswahl. */
 const SAME_SPOT=8;
+/** So viele Aufgaben eines Tages zeigt die Liste auf einmal. */
+const TASK_PAGE=100;
 
 /** Steht eine Spalte neben der Woche, reicht der Tag: der Monat steht schon im Kopf. */
 const dayOnly = new Intl.DateTimeFormat("en-GB",{weekday:"short",day:"numeric"});
@@ -158,6 +160,7 @@ export function CalendarGrid(p:GridProps) {
   // Ein voller Tag klappt an seinem Platz auf (Astra, 26.12.2026, Befund 22: „+4“ öffnete die Liste über sieben Tage, und
   // Zurück verließ den Kalender). Monat und Tag bleiben, die Woche wird höher.
   const [unfolded,setUnfolded]=useState<number>();
+  const [taskPages,setTaskPages]=useState<ReadonlyMap<number,number>>(new Map());
   useEffect(()=>setUnfolded(undefined),[from,view]);
   // Eine volle Woche bekommt mehr Höhe, leere Wochen bleiben niedrig.
   const weeks=useMemo(()=>view==="month" ? Array.from({length:Math.ceil(days.length/7)},(_,w)=>{
@@ -208,6 +211,9 @@ export function CalendarGrid(p:GridProps) {
   const due=(d:number,limit=Infinity,roomy=false,rest=true)=>{
     const rows=p.tasks?.get(d) ?? [];
     if(!rows.length) return null;
+    // In der Liste kommen sehr volle Tage in Portionen: 550 Zeilen auf einmal halten das Fenster über eine Sekunde an.
+    if(roomy) limit=Math.max(limit,taskPages.get(d) ?? TASK_PAGE,rows.findIndex(t=>p.selected===taskKey(t))+1);
+    const more=roomy ? Math.min(TASK_PAGE,rows.length-limit) : rows.length-limit;
     return <div className="cal-due" role="group" aria-label={"Tasks due "+keyForDay(d)} onClick={ev=>ev.stopPropagation()}>
       {rows.slice(0,limit).map(t=><div key={t.rowID} className="cal-due-task" data-overdue={t.overdue||undefined}
         data-selected={(roomy && p.selected===taskKey(t))||undefined} data-picked={(roomy && p.pickedTasks?.has(t.rowID))||undefined} ref={roomy && p.selected===taskKey(t)?selected:null}
@@ -217,7 +223,9 @@ export function CalendarGrid(p:GridProps) {
         {t.overdue && roomy ? <span className="t-meta cal-due-date">{dueDate(t)}</span> : null}
         {p.openTask && roomy ? <BasedIconButton label={"Open task: "+t.title} icon={<Icon name="forward" size={14} />} onClick={()=>p.openTask!(t)} /> : null}
       </div>)}
-      {rest && rows.length>limit ? <BasedButton label={"+"+(rows.length-limit)+" more"} ariaLabel={"Show all "+rows.length+" tasks due "+keyForDay(d)} variant="ghost" onClick={()=>p.showList(d)} /> : null}
+      {rest && rows.length>limit ? roomy
+        ? <BasedButton label={more<rows.length-limit?"Show "+more+" of "+(rows.length-limit)+" more":"Show "+more+" more"} variant="ghost" onClick={()=>setTaskPages(was=>new Map(was).set(d,limit+TASK_PAGE))} />
+        : <BasedButton label={"+"+more+" more"} ariaLabel={"Show all "+rows.length+" tasks due "+keyForDay(d)} variant="ghost" onClick={()=>p.showList(d)} /> : null}
     </div>;
   };
   const picked=(e:CalendarEvent)=>p.group.has(eventKey(e))||undefined;
@@ -231,7 +239,7 @@ export function CalendarGrid(p:GridProps) {
       const rows=dayEntries(events,d);
       if(!rows.length && !p.tasks?.get(d)?.length) return null;
       return <section key={d}><h3 className="t-section">{longDate.format(d)}</h3>
-        {due(d,Infinity,true)}
+        {due(d,0,true)}
         {rows.map(e=><div className="cal-list-item" key={eventKey(e)} onClick={ev=>click(ev,e)} onKeyDown={keyboard(()=>p.open(e))} role="button"
           tabIndex={0} data-selected={p.selected===eventKey(e)||undefined} data-picked={picked(e)} aria-pressed={p.group.size?!!picked(e):undefined} ref={p.selected===eventKey(e)?selected:null}>
           <span className="t-data">{timeRange(e)}</span><div><strong>{e.title}</strong>{p.conflicts.has(eventKey(e))?<span className="cal-clash t-meta"> · Overlap</span>:null}{e.location ? <p className="t-desc">{e.location}</p>:null}</div>
