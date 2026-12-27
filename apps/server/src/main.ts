@@ -26,7 +26,7 @@ import { createApp } from "./app.js";
 import { githubOptions } from "./github.js";
 import { ServerAgents } from "./agent-engine.js";
 import { CliChecks } from "./cli-checks.js";
-import type { CodingHost } from "./plan-backend.js";
+import { claudeSignInFor, type CodingHost } from "./plan-backend.js";
 import type { MailApi } from "@based/brain/mail";
 import type { WorkspaceStore } from "@based/core";
 import { SharedAccounts, sharedAccountFiles } from "./shared-accounts.js";
@@ -134,7 +134,7 @@ export function parseOptions(argv: string[], env: Record<string, string | undefi
     sandbox: undefined,
     sandboxDir: env.BASED_SANDBOX_DIR,
     codingRoots: (env.BASED_CODING_ROOTS ?? "").split(":").filter((r) => r !== ""),
-    codingEnv: parseCodingEnv(env.BASED_CODING_ENV),
+    codingEnv: parseCodingEnv(env.BASED_CODING_ENV, desktopChannel(env.BASED_CHANNEL) === "stable"),
     codingAgents: env.BASED_CODING_AGENTS,
     local: false,
     tailnet: env.BASED_TAILNET === "1",
@@ -205,12 +205,12 @@ export function parseOptions(argv: string[], env: Record<string, string | undefi
   return o;
 }
 
-/** `claude=ANTHROPIC_API_KEY,gemini=GEMINI_API_KEY` → { claude: [...], gemini: [...] } (nur Namen, nie Werte). */
-export function parseCodingEnv(raw: string | undefined): Record<string, string[]> {
+/** `claude=ANTHROPIC_API_KEY,gemini=GEMINI_API_KEY` → { claude: [...], gemini: [...] } (nur Namen, nie Werte). `ownLogin`: kein abgelegter Claude-Abo-Token (plan-backend.ts, `claudeSignIn`). */
+export function parseCodingEnv(raw: string | undefined, ownLogin = false): Record<string, string[]> {
   const out: Record<string, string[]> = {};
   for (const part of (raw ?? "").split(/[,;\s]+/)) {
     const m = /^([A-Za-z0-9_-]+)=([A-Za-z_][A-Za-z0-9_]*)$/.exec(part);
-    if (m) (out[m[1]!] ??= []).push(m[2]!);
+    if (m && !(ownLogin && m[2] === "CLAUDE_CODE_OAUTH_TOKEN")) (out[m[1]!] ??= []).push(m[2]!);
   }
   return out;
 }
@@ -437,7 +437,7 @@ export async function main(argv: string[] = process.argv.slice(2), loginPath?: P
     return [selfMcpServer(`http://${selfHost(opts.host)}:${bound.port}`, selfAccess, c, session)];
   };
   const codingHost: CodingHost = {
-    home: homedir(), env: process.env, approvedEnv: opts.codingEnv,
+    home: homedir(), env: process.env, approvedEnv: opts.codingEnv, ...claudeSignInFor(process.env.BASED_CHANNEL, opts.local),
     ...(opts.local && opts.codingRoots[0] && { projectFolder: opts.codingRoots[0] }),
   };
   const coding: CodingSessions | undefined = opts.codingRoots.length > 0 ? await codingSessions(opts, log, codingHost, selfMcp) : undefined;

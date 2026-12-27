@@ -171,6 +171,11 @@ server stays the reference until it is switched off.
   and after a sync error. A revoked link shows "This link no longer works"; a changed role reloads the tab and says
   "The owner changed your access to “Can view”." (a guest store lives in memory, so nothing the server no longer
   accepts keeps looking saved).
+- **Live on the page (27 Dec 2026):** everyone the page is shared with is on the same real-time document as the owner:
+  text appears as it is typed, with names and carets. "Can view" and "Can comment" watch live and are shown, but
+  can't change anything. Ending a link, removing a person, changing a role, moving the page out or trashing it closes
+  their connection at once. The server sets a guest's name ("Guest" for a link). Rules: [server.md](server.md),
+  "Echtzeit-Text". Through the public gate there is no live connection; edits there arrive with the normal sync.
 - Link URLs are built by the client from the server URL it is connected to (`path` in the API answer); the TS
   server needs no `BASED_PUBLIC_URL` for that. Universal Links (`apple-app-site-association`) are not served yet.
 

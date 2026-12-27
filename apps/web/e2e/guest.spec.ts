@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -213,4 +213,52 @@ test("comment grants allow replies without editing the document, view grants onl
     await expect(thread).toContainText("Checked by guest");
     await expect(page.getByTestId("page-content")).not.toContainText("Checked by guest");
   }
+});
+
+test("Eingeladene schreiben live mit und sind mit Namen zu sehen; wer nur lesen darf, sieht live zu", async ({ browser, baseURL, browserName }) => {
+  test.setTimeout(150_000);
+  const wiki = "11111111-1111-4111-8111-111111111111", line = "Welcome to the shared wiki";
+  const access = async (role: "edit" | "view") => {
+    const r = await fetch(`${serverURL}/share/v1/links`, { method: "POST", headers: owner, body: JSON.stringify({ pageID: wiki, kind: "access", role }) });
+    return `/#/share/${encodeURIComponent(`${serverURL}/s/${((await r.json()) as { secret: string }).secret}`)}`;
+  };
+  const open = async (to: string, setUp?: (page: Page) => Promise<unknown>) => {
+    const page = await (await browser.newContext({ baseURL: baseURL!, viewport: { width: 1280, height: 820 }, serviceWorkers: "block" })).newPage();
+    await setUp?.(page);
+    await page.goto(to);
+    await expect(page.getByTestId("page-content")).toContainText(line, { timeout: 30_000 });
+    await expect(page.getByTestId("block-editor")).toHaveAttribute("data-collab", "", { timeout: 20_000 });
+    return page;
+  };
+  const mine = await open(`/#page-${wiki}`, (p) => p.addInitScript(([url, token]) => { localStorage.setItem("based.sync", JSON.stringify({ url, token })); }, [serverURL, TOKEN]));
+  const guest = await open(await access("edit"));
+  const reader = await open(await access("view"));
+  const at = (p: Page) => p.getByTestId("block-editor").locator("[data-block-id]", { hasText: line }).last();
+
+  await at(guest).click();
+  await guest.keyboard.press("End");
+  await guest.keyboard.type(" and hello from me");
+  for (const p of [mine, reader]) await expect(at(p)).toContainText("and hello from me", { timeout: 10_000 });
+  await expect(mine.locator(".bx2-peer")).toHaveAttribute("data-peer", "Guest");
+  await expect(reader.locator(".bx2-peer")).toHaveAttribute("data-peer", "Guest");
+  // Oben stehen beide Gäste; der Lesende hat keine Schreibmarke
+  await expect(mine.getByTestId("page-presence").locator(":scope > *")).toHaveCount(2);
+  await expect(mine.getByTestId("page-presence").getByRole("button")).toHaveCount(1);
+
+  await at(mine).click();
+  await mine.keyboard.press("Home");
+  await mine.keyboard.type("Hi! ");
+  for (const p of [guest, reader]) await expect(at(p)).toContainText("Hi! Welcome to the shared wiki", { timeout: 10_000 });
+  await expect(guest.locator(".bx2-peer")).toHaveAttribute("data-peer", browserName === "webkit" ? /^Safari on / : /^Chrome on /);
+
+  if (browserName === "chromium") for (const [width, height] of [[900, 600], [1280, 820], [1728, 1000]] as const) for (const theme of ["light", "dark"] as const) {
+    await guest.setViewportSize({ width, height });
+    await guest.emulateMedia({ colorScheme: theme });
+    await guest.getByTestId("page-presence").getByRole("button").click();
+    await guest.mouse.move(width / 2, height - 20);
+    await expect(guest.locator(".bx2-peer[data-named] .bx2-peer-name")).toBeVisible();
+    await guest.waitForFunction(() => document.getAnimations().every((x) => x.playState !== "running"));
+    await guest.screenshot({ path: `test-results/screens/guest-live-${theme}-${width}.png` });
+  }
+  for (const p of [mine, guest, reader]) await p.context().close();
 });
