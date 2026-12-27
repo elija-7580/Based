@@ -20,3 +20,8 @@ it("liest Code wie die Anzeige daneben und nimmt auch eine bloße Adresse", () =
   const answer = "````md\n```\n[a](based://page/p1)\n```\n[b](based://page/p2)\n````\nSee based://page/p3 and `based://page/p4`.";
   expect(answerSources(answer, "", (ref) => (ref.id === "p3" ? "Budget" : "?")).map((s) => [s.key, s.title])).toEqual([["pagep3", "Budget"]]);
 });
+
+it("zählt das Ziel eines Bilds, das selbst ein Link ist, einmal und mit dem Namen des Bilds (Astra R4-016)", () => {
+  const answer = "[![Plan](https://example.org/a.png)](based://page/p1) [![](https://example.org/b_(1).png)](based://page/p2) ![x](based://page/p9)";
+  expect(answerSources(answer, "", () => "Page").map((s) => [s.key, s.title])).toEqual([["pagep1", "Plan"], ["pagep2", "Page"]]);
+});

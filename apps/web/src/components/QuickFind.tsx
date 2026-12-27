@@ -408,7 +408,7 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
     const kind: string | undefined = command ? ("noun" in command ? String(command.noun) : undefined) : object ? object.noun : page!.task ? "Task" : page!.libraryType?.name ?? KIND_NOUN[page!.kind];
     const place = command && further.find((p) => p.id === command.id);
     return nativeList.row({ id: identity(it), title: (command?.label ?? object?.title ?? page!.title) || "Untitled", ...(detail ? { detail } : {}), ...(q && kind ? { end: kind } : {}),
-      lead: page ? pageLead(outline?.nodes[page.pageID]?.icon, page.kind !== "page") : symbolLead(object ? OBJECT_ICON[ref?.type ?? ""] ?? "page" : place ? place.icon : command && "icon" in command ? command.icon as IconName : COMMAND_ICON[command!.id] ?? "right", command?.label) }, () => open(i));
+      lead: page ? pageLead(outline?.nodes[page.pageID]?.icon, page.kind !== "page", page.pageID) : symbolLead(object ? OBJECT_ICON[ref?.type ?? ""] ?? "page" : place ? place.icon : command && "icon" in command ? command.icon as IconName : COMMAND_ICON[command!.id] ?? "right", command?.label) }, () => open(i));
   };
   const nativeItems = native ? items.map(nativeRow) : [], split = items.length - further.length;
   useNativePart("search", !native ? undefined : {

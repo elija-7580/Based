@@ -120,13 +120,14 @@ export function NativeScheduleWait({ close }: { close: () => void }) {
   useNativeForm({ id: "chat-schedule-wait", title: "Schedule task", half: true, close: "Cancel", sections: [{ id: "wait", items: [{ kind: "info", id: "wait", label: "Loading routines…" }] }] }, { close });
   return null;
 }
-export function NativeSchedule({ close, manage, ...given }: Props) {
-  const s = useSchedule(given), { timing, saved } = s;
+/** Wird der Workspace nur lesbar, bleibt das Blatt mit dem Geschriebenen offen und sagt, warum es gerade nicht geht. */
+export function NativeSchedule({ close, manage, writable, ...given }: Props & { writable: boolean }) {
+  const s = useSchedule(given), { timing, saved } = s, error = s.error || (writable ? "" : "This workspace is read-only.");
   useNativeForm(saved ? {
     id: "chat-scheduled", title: "Task scheduled", half: true, close: "Done", lead: { title: "Next run", lines: [saved.label, LATER] },
     sections: [{ id: "more", items: [{ kind: "button", id: "manage", label: "Manage schedule" }] }],
   } : {
-    id: "chat-schedule", title: "Schedule task", ...(s.dirty ? { dirty: true as const } : {}), save: { label: "Schedule", ...(s.ready ? {} : { disabled: true as const }) }, ...(s.busy ? { busy: true as const } : {}), ...(s.error ? { error: s.error } : {}),
+    id: "chat-schedule", title: "Schedule task", ...(s.dirty ? { dirty: true as const } : {}), save: { label: "Schedule", ...(s.ready && writable ? {} : { disabled: true as const }) }, ...(s.busy ? { busy: true as const } : {}), ...(error ? { error } : {}),
     sections: [
       { id: "task", note: "The agent receives the task without chat history.", items: [{ kind: "text", id: "prompt", label: "Task", value: s.prompt, placeholder: "Summarize my meetings for the day", long: true, ...(given.initial ? {} : { focus: true as const }) }] },
       { id: "when", title: "When", note: s.next.error ?? "Next run · " + s.next.label, items: [

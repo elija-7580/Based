@@ -17,6 +17,8 @@ struct ThingCard: Decodable, Equatable {
     let rows: [Row]?; let more: String?; let menu: [RowModel.Action]?
     /// A meeting (PageMeeting.swift).
     let meeting: MeetingModel?
+    /// What a button runs. It goes back with the tap, so nothing starts that was changed in between.
+    let plan: String?
 }
 
 /// What the workspace wants done after a tap.
@@ -709,7 +711,9 @@ final class PageThings: NSObject {
         if what == "tap", player.id == id, player.playing { player.pause(); return }
         if !stays { screen.view.endEditing(true) }
         var values: [Any] = [id, what]
-        if let value { values.append(value) }
+        let plan = what == "tap" ? cards[id]?.thing.card?.plan : nil
+        if value != nil || plan != nil { values.append(value.map { $0 as Any } ?? NSNull()) }
+        if let plan { values.append(plan) }
         asked.insert(tap)
         let now = visit
         store.call(ScreenStore.Part.page.rawValue, "thing", values, seat: screen.doc.id) { [weak self] answer in
@@ -728,10 +732,10 @@ final class PageThings: NSObject {
 
     private func run(_ errand: ThingErrand, of id: String, far: Bool, from then: Int) {
         if let text = errand.say { say(text) }
-        if let line = errand.to { reveal(line, always: far) }
-        if let address = errand.open, let url = URL(string: address) { screen?.follow(url) }
         // The answer took its time, and somebody went on.
         guard visible, then == visit else { return }
+        if let line = errand.to { reveal(line, always: far) }
+        if let address = errand.open, let url = URL(string: address) { screen?.follow(url) }
         if let kind = errand.pick { pick(kind, for: id) }
         if let source = errand.image { enlarge(source, errand.name ?? "Picture") }
         if let page = errand.html { present(UINavigationController(rootViewController: ThingPage(html: page, name: errand.name ?? "HTML") { [weak self] in self?.screen?.follow($0) })) }
@@ -787,7 +791,7 @@ final class PageThings: NSObject {
         Task { [weak self] in
             guard let self else { return }
             do {
-                let file = try await self.fetch(id, while: { self.visible && self.turns[lane] == mine })
+                let file = try await self.fetch(id, source, while: { self.visible && self.turns[lane] == mine })
                 var may: Bool? = true
                 // A recording may have begun while it was loading. It must not hear this.
                 if lane == "sound" { may = await self.ask("sounds", []) as? Bool }
@@ -808,7 +812,8 @@ final class PageThings: NSObject {
     }
 
     /// Piece by piece into a file, so not even a long film has to fit into the memory as one text. What is not whole counts as nothing.
-    private func fetch(_ id: String, while wanted: () -> Bool) async throws -> URL {
+    /// `source`: the file that was opened. If another one lies there by now, the workspace says so instead of sending it.
+    private func fetch(_ id: String, _ source: String?, while wanted: () -> Bool) async throws -> URL {
         parts[id] = 0
         defer { parts[id] = nil }
         var at = 0
@@ -816,7 +821,7 @@ final class PageThings: NSObject {
         let broken = ThingFault(text: "This file could not be loaded.")
         do {
             while true {
-                let answer = await ask("file", [id, at])
+                let answer = await ask("file", [id, at] + (source.map { [$0] } ?? []))
                 guard wanted() else { throw CancellationError() }
                 guard let said = answer as? [String: Any] else { throw broken }
                 if let text = said["error"] as? String { throw ThingFault(text: text) }

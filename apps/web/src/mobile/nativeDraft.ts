@@ -35,8 +35,8 @@ export function useNativeDraft(client: StoreClient, key: string) {
     setCursor(said.length);
   };
   const typed = mentionAt(shown, cursor);
-  // Eine fertige Erwähnung sucht nicht weiter.
-  const at = typed !== undefined && [...readMentions(text)].some((m) => shown.startsWith("@" + m.label, typed)) ? undefined : typed;
+  // Eine fertige Erwähnung sucht nicht weiter. Es zählt die Stelle: Nach „@Ada“ ist „@Adam“ weiter hinten eine neue.
+  const at = typed !== undefined && [...readMentions(text)].some((m) => shownMentions(text.slice(0, m.start)).length === typed) ? undefined : typed;
   const found = useObjectHits(client, at === undefined ? "" : shown.slice(at + 1, cursor), mentionTypes, [], 6);
   return {
     text, shown, given, latest, write, put,

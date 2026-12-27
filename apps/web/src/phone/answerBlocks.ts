@@ -19,7 +19,7 @@ export function answerBlocks(markdown: string): NativeBlock[] {
   const out: NativeBlock[] = [], lines = markdown.replace(/\r\n?/g, "\n").split("\n");
   let open: { kind: "text" | "quote"; lines: string[] } | undefined;
   /** Bilder stehen für sich, der Text davor und dahinter bleibt, was er ist. Ohne Text bleibt nur das Bild. */
-  const say = (text: string, make: (text: string) => NativeBlock) => {
+  const say = (text: string, make: (text: string) => NativeBlock, /** Vor dem ersten Bild. */ lead?: () => void) => {
     let from = 0;
     const words = (to: number) => { const t = text.slice(from, to).trim(); if (t) out.push(make(inline(t))); };
     for (const m of text.matchAll(IMAGE)) {
@@ -27,6 +27,7 @@ export function answerBlocks(markdown: string): NativeBlock[] {
       if (!source || source.kind === "other") continue;
       words(m.index);
       from = m.index + m[0].length;
+      lead?.();
       // Eine fremde Adresse lädt erst, wenn man es will: Schon das Laden sagt ihr, dass jemand die Antwort liest.
       out.push({ kind: "image", src: source.src, text: alt, ...(source.kind === "remote" ? { host: source.host } : {}) });
       // Führt das Bild selbst irgendwohin, steht das Ziel als Link darunter: Ein Tipp auf das Bild lädt es nur.
@@ -56,7 +57,9 @@ export function answerBlocks(markdown: string): NativeBlock[] {
       const mark = box ? (box[1] === " " ? "☐" : "☑") : item[3] ? item[3] + "." : "•", depth = Math.min(3, Math.floor(item[1]!.replace(/\t/g, "    ").length / 2));
       // Steht ein Bild mitten im Punkt, geht er danach weiter: kein zweites Zeichen davor.
       let rest = false;
-      say(box ? box[2]! : item[4]!, (text) => { const made: NativeBlock = { kind: "item", mark, depth, text, ...(rest ? { rest: true as const } : {}) }; rest = true; return made; });
+      say(box ? box[2]! : item[4]!, (text) => { const made: NativeBlock = { kind: "item", mark, depth, text, ...(rest ? { rest: true as const } : {}) }; rest = true; return made; },
+        // Beginnt der Punkt mit einem Bild, stehen Häkchen und Nummer trotzdem da.
+        () => { if (!rest && mark !== "•") out.push({ kind: "item", mark, depth, text: "" }); rest = true; });
       continue;
     }
     if (line.includes("|") && lines[i + 1]?.includes("|") && RULE.test(lines[i + 1]!)) {

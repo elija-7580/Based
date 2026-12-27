@@ -9,8 +9,8 @@ import { WELCOME_TITLE } from "../shell/names.js";
 export const WELCOME_LINES: readonly (readonly [type: string, text: string])[] = [
   ["text", "This is your workspace. Everything you write is saved on this device; connect a sync server in Settings to use it on other devices too."],
   ["heading2", "Start here"],
-  ["todo", "Create your first page. The button is at the top of the sidebar, on a phone at the bottom right."],
-  ["todo", "Find any page with Search. With a keyboard, press ⌘K or Ctrl+K."],
+  ["todo", "Create your first page. On a phone the button is at the bottom right, on a computer at the top of the sidebar."],
+  ["todo", "Find any page with Search. On a phone it is at the bottom left, with a keyboard press ⌘K or Ctrl+K."],
   ["todo", "Find all your pages in the Library"],
   ["todo", "Pages you delete wait in the Trash"],
 ];

@@ -40,6 +40,13 @@ describe("Markdown-Rundreise (Prüfung Pass 37)", () => {
     expect(runsOf(back[0]!.text as never)).toEqual([{ t: "link", m: { link: "https://example.com/a_%28b%29%20c" } }, { t: " danach", m: {} }]);
   });
 
+  it("Eine Seite, die nicht im Store liegt, heißt, wie der Aufrufer sie nennt", () => {
+    const store = new WorkspaceStore({ persistence: new MemoryPersistence(), node: "t" }), page = createPage(store, { title: "Old" }), now = store.now();
+    store.transact("t", (tx) => tx.put({ kind: "block", data: { id: "x", type: "linkToPage", parent: "b:" + page, sk: "a0", props: { linkTarget: "far" }, createdAt: now, updatedAt: now } as Block }));
+    expect(blocksToMarkdown(store, ["x"], (id) => (id === "far" ? "Roadmap" : undefined))).toContain("Roadmap");
+    expect(blocksToMarkdown(store, ["x"])).not.toContain("Roadmap");
+  });
+
   it("Hilfen: Blockanfang, Code-Span, Linkziel", () => {
     expect(escapeBlockStart("1. x")).toBe("1\\. x");
     expect(escapeBlockStart("10) x")).toBe("10\\) x");

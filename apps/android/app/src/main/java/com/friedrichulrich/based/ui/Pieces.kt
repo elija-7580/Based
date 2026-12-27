@@ -311,10 +311,12 @@ fun LetterMark(letter: String, size: Dp = 28.dp, color: String? = null) {
 }
 @Composable
 fun LeadView(lead: Lead?, modifier: Modifier = Modifier) {
-    Box(modifier.size(28.dp).clearAndSetSemantics {}, Alignment.Center) {
+    // As on the cards of Home: a page carries its colour wherever it is named.
+    val tile = lead?.tone?.let { Modifier.background(palette.desk(it), RoundedCornerShape(9.dp)) } ?: Modifier
+    Box(modifier.size(28.dp).then(tile).clearAndSetSemantics {}, Alignment.Center) {
         when {
-            lead?.symbol != null -> SignView(lead.symbol, color = palette.quiet)
-            lead?.emoji != null -> Words(lead.emoji, style = Type.strong, lines = 1)
+            lead?.symbol != null -> SignView(lead.symbol, color = if (lead.tone == null) palette.quiet else palette.ink)
+            lead?.emoji != null -> Words(lead.emoji, style = if (lead.tone == null) Type.strong else Type.body, lines = 1)
             lead?.letter != null -> LetterMark(lead.letter)
             lead?.part != null -> PartRing(lead.part)
             lead?.state != null -> StateMark(lead.state)

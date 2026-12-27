@@ -179,6 +179,8 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
   const recording = useRef<Recording | undefined>(undefined);
   const draft = useRef<Note | undefined>(undefined);
   const saving = useRef(false);
+  /** Die gewählte Datei der Notiz, die gerade gesichert wurde: Sie ist keine Aufnahme, auch wenn das Feld schon leer ist. */
+  const own = useRef<File | undefined>(undefined);
   const permission = useRef<AbortController | undefined>(undefined);
   // A manual dismissal cancels filing on the server too. Keep failed and pending transfers.
   const notes = notifications.filter(n => n.data.kind === "capture" && n.data.captureID && n.data.state !== "done");
@@ -210,10 +212,13 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
   const save = useCallback(async (item: Note) => {
     if (!client || saving.current) return;
     draft.current = item;
+    // Das Blatt kann schon offen gewesen sein. Was geschrieben ist, bleibt auf dem Gerät.
+    if (!writable) { setError("This workspace is read-only right now. Your note stays on this device."); show("retry"); return; }
     saving.current = true;
     show("saving");
     // Only recordings go into the slot of recovery.ts. A chosen file lies on the device already (noteDraft.ts).
     const chosen = item.file && item.file === picked;
+    if (chosen) own.current = item.file;
     // Whatever goes wrong here must end in "retry": while "saving" stands, the sheet can't be closed.
     const staged = item.file && await (chosen ? keepFile(item.file, mark.current) : stageVoice(item)).catch(() => false);
     try {
@@ -239,7 +244,7 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
       show("retry");
       feel("error");
     } finally { saving.current = false; }
-  }, [client, unsent, picked]);
+  }, [client, unsent, picked, writable]);
 
   const review = () => {
     const waiting = kept.current;
@@ -397,7 +402,7 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
       case "play": { const sound = of === SAVED ? draft.current?.file ?? saved?.captureFile : notes.find(n => n.id === of)?.data.captureFile; if (sound) void player.toggle(of, sound); return; }
     }
   };
-  const spoken = !!draft.current?.file && draft.current.file !== picked;
+  const spoken = !!draft.current?.file && draft.current.file !== picked && draft.current.file !== own.current;
   useNativeForm(native && client && panel ? noteForm({
     panel, text, file: picked, fetching, unkept: unkept.text || unkept.file, busyVoice: !!voice, voice: spoken, persistent: !!status?.persistent, temporary, error, both: !!draft.current?.file && !!draft.current.text?.trim(), queueTitle, truncated, saved, sound: !!draft.current?.file?.type.startsWith("audio/"),
     queue: panel === "queue" ? [...pending, ...notes.filter(n => !waiting(n.data))] : [], playing: player.now,

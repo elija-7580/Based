@@ -176,3 +176,13 @@ test("Eine leere Liste sucht weiter", async ({ page }) => {
   await act(page, "calendar", "clear");
   await expect.poll(() => names(page, 35)).toEqual(["Far away"]);
 });
+
+test("Tag und Ansicht im selben Augenblick gewechselt gelten beide", async ({ page }) => {
+  const today = (await cal(page))!.today;
+  await act(page, "calendar", "day", today + 35);
+  await expect.poll(async () => (await cal(page))?.day).toBe(today + 35);
+  await page.evaluate((day) => { const to = (window as unknown as Shell).basedScreens!; void to.act("calendar", "day", day); void to.act("calendar", "view", "list"); }, today);
+  await expect.poll(async () => { const now = await cal(page); return [now?.day, now?.layout]; }).toEqual([today, "list"]);
+  await page.evaluate((day) => { const to = (window as unknown as Shell).basedScreens!; void to.act("calendar", "view", "month"); void to.act("calendar", "day", day); }, today + 1);
+  await expect.poll(async () => { const now = await cal(page); return [now?.day, now?.layout]; }).toEqual([today + 1, "month"]);
+});

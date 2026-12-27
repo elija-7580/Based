@@ -31,7 +31,7 @@ import type { ChatInfo, CliSession, PermissionMode } from "@based/brain";
 import { BasedInlineName, BasedInlineStatus, BasedMenu, type BasedMenuItem, BasedButton, BasedChip, BasedField, BasedIconButton, BasedShowMore } from "@based/ui/astryx";
 import { drawEverything, StatusCircle } from "@based/ui";
 import { showMenu } from "@based/ui/native";
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { download } from "../shell/download.js";
 import { chatToMarkdown, exportFileName, memoryTitle, parseChatCommand, parseSkillDraft, SKILL_DRAFT_SYSTEM, skillCommands, skillDraftPrompt, slashQuery, worksWithoutModel, type ChatCommand, type SkillDraft } from "./commands.js";
 import { EditingBar, fillComposer, SaveSkillDialog, SlashMenu, useChatToast, useSlashMenu } from "./ChatTools.js";
@@ -221,6 +221,9 @@ export interface ChatViewProps {
   config?: AiConfig;
 }
 
+/** iPhone-App: was im Bereich Chat dastand, als man ihn zuletzt verließ, und zu welchem Eintrag im Verlauf es gehört. */
+let left: { route: Route; pane: ChatPane; fromList: boolean } | undefined;
+
 export function ChatView({ client, history, controller, chats, mode, quiet = false, onClose, onToggleMode, onImport, config = aiConfig() }: ChatViewProps) {
   const s = useSyncExternalStore(controller.subscribe, controller.getState);
   const ai = useSyncExternalStore(config.subscribe, config.getState);
@@ -229,9 +232,14 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
   const [github, setGithub] = useState({ text: "", n: 0 });
   const [setupKind, setSetupKind] = useState<ProviderKind>();
   // In der iPhone-App zeichnet SwiftUI das Gespräch und die Liste (mobile/NativeChat.tsx). Der Bereich beginnt dort mit der Liste.
+  // Kommt man mit „Zurück“ wieder (aus den Einstellungen, von einer Seite), steht da, was man verlassen hat (Astra F107).
   const native = mode === "page" && nativeScreens();
-  const [pane, setPane] = useState<ChatPane>(() => native && history?.route.name === "chat" && !history.route.id ? "history" : "chat");
-  const [fromList, setFromList] = useState(pane === "history");
+  const stood = native && left && left.route === history?.route ? left : undefined;
+  const [pane, setPane] = useState<ChatPane>(() => stood?.pane ?? (native && history?.route.name === "chat" && !history.route.id ? "history" : "chat"));
+  const [fromList, setFromList] = useState(stood?.fromList ?? pane === "history");
+  const stands = useRef(left);
+  useLayoutEffect(() => { if (native && history?.route.name === "chat") stands.current = { route: history.route, pane: pane === "settings" ? "chat" : pane, fromList }; });
+  useEffect(() => () => { if (native) left = stands.current; }, [native]);
   // BSD-251: ein Gespräch aus Claude Code/Codex, das gerade statt eines Based-Chats gezeigt wird (nur lesen).
   const [cli, setCli] = useState<{ session: CliSession; connection: CodingConnection }>();
   const t = useTranscript(s.events);
@@ -291,9 +299,10 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
     history.navigate(to);
   }, [history, controller, native]);
   const openHit = useCallback((id: string, message?: string) => {
-    if (id !== controller.getState().chatID) step({ name: "chat", id });
+    // Auch wer in der Liste den Chat antippt, der ohnehin noch offen war, steht danach in ihm.
+    if (native || id !== controller.getState().chatID) step({ name: "chat", id });
     show(id, message);
-  }, [controller, step, show]);
+  }, [controller, native, step, show]);
   // Neuer, abgezweigter oder gelöschter Chat: die Adresse zeigt weiter das, was offen ist.
   // Nur wenn der Chat wechselt; wechselt die Adresse, öffnet der Effekt oben.
   const opened = useRef(s.chatID);
@@ -652,7 +661,7 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
           submit={submitNative} again={submitRequest} onDraft={onDraft} onRetry={() => report(controller.retry())} onOpen={openHit} onSettings={openModelSettings} onSchedule={schedule} onCancelEdit={cancelEdit} onNew={nothingNew ? undefined : startNew} onChats={() => { setFromList(true); setPane("history"); }} fromList={fromList}
           onProject={(projectID) => history?.navigate({ name: "chat", projectID })} jump={jump?.message && jump.id === s.chatID && !s.loading ? jump.message : undefined} onJumped={() => setJump(undefined)} onGithub={(text) => setGithub((g) => ({ text, n: g.n + 1 }))} extras={extras} />}
       {scheduling && !agents && !loadError ? <NativeScheduleWait close={() => setScheduled(undefined)} /> : null}
-      {scheduling && agents && writable ? <NativeSchedule client={client} snap={agents} initial={scheduled} close={() => setScheduled(undefined)} manage={manageSchedule} /> : null}
+      {scheduling && agents ? <NativeSchedule client={client} writable={writable} snap={agents} initial={scheduled} close={() => setScheduled(undefined)} manage={manageSchedule} /> : null}
       {renaming?.at === "title" ? <NativeChatName title={renaming.title} onSave={saveName} onClose={endRename} /> : null}
       {skillDraft ? <NativeSkill draft={skillDraft} onSave={saveSkill} onClose={() => setSkillDraft(undefined)} /> : null}
       {comparing && <CompareDialog controller={controller} config={config} close={() => setComparing(false)} settings={() => { setComparing(false); chatSettings(); }} />}

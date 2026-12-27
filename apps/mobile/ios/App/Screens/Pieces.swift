@@ -85,14 +85,16 @@ struct LeadView: View {
     @ScaledMetric(relativeTo: .body) private var size = 28.0
     var body: some View {
         Group {
-            if let symbol = lead?.symbol { SignView(name: symbol).foregroundStyle(Palette.quiet) }
+            if let symbol = lead?.symbol { SignView(name: symbol).foregroundStyle(lead?.tone == nil ? Palette.quiet : Color(uiColor: Palette.inkColor)) }
             else if let emoji = lead?.emoji { Text(emoji) }
             else if let letter = lead?.letter { LetterMark(letter: letter) }
             else if let part = lead?.part { PartRing(part: part) }
             else if let state = lead?.state { StateMark(state: state) }
         }
-        .font(.title3)
+        .font(lead?.tone == nil ? .title3 : .body)
         .frame(width: max(28, size), height: max(28, size))
+        // As on the cards of Home: a page carries its colour wherever it is named.
+        .background { if let tone = lead?.tone { RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Palette.desk(tone)) } }
         .accessibilityHidden(true)
     }
 }
@@ -329,6 +331,8 @@ struct ScreenTitle<Trailing: View>: View {
                     Spacer(minLength: 0)
                     trailing
                 }
+                // As high as its signs, also without any: the title stands at the same place on every screen.
+                .frame(minHeight: 44)
             }
             .background(TitleMark())
             if let detail { Text(detail).font(.subheadline).foregroundStyle(Palette.quiet) }
