@@ -262,7 +262,7 @@
 
 html[data-phone] .chat-dock {
   position: fixed; inset: 0; z-index: 20; width: auto !important; height: var(--phone-height, 100%);
-  background: var(--bg); padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  background: var(--bg); padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
 }
 html[data-phone] .chat-dock .chat-panel { box-shadow: none; border-radius: 0; }
 html[data-phone] .chat-resize { display: none; }

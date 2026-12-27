@@ -70,7 +70,7 @@ verweigert den Start.
 | POST | `/mail/v1/searches/delete` | Owner | 1 MiB | `{id}` → `{ok: true}`; Mails bleiben, wo sie sind |
 | POST | `/mail/v1/messages/:id/invite` | Owner | 1 MiB | Auf eine Termineinladung antworten: `{answer}` (`accepted`, `tentative`, `declined`) schickt dem Einladenden eine Mail; `{eventId}` merkt den Termin im Based-Kalender dazu (`null` vergisst ihn) → `{invite}`; 409, wenn der Termin geändert oder abgesagt ist |
 | POST | `/mail/v1/messages/:id/redirect` | Owner | 1 MiB | Eine Mail unverändert weiterreichen: `{to}` mit 1 bis 50 Adressen → `{ok: true}` |
-| POST | `/mail/v1/messages/move` | Owner | 1 MiB | `{ids, to}` – `to` ist eine Rolle (`archive`, `trash`, `inbox` …) oder ein IMAP-Pfad |
+| POST | `/mail/v1/messages/move` | Owner | 1 MiB | `{ids, to}` – `to` ist eine Rolle (`archive`, `trash`, `inbox` …) oder ein IMAP-Pfad → `{ok: true, moved?}`. `moved` nennt zu verlangten Kennungen die neuen, aber nur, soweit der Mailserver sie selbst genannt hat (COPYUID, RFC 4315); was dort fehlt, ist trotzdem verschoben. Undo und Redo der App nehmen diese Kennungen und finden die Nachrichten so auch nach einem Neustart des Servers |
 | POST | `/mail/v1/send`, `/mail/v1/drafts` | Owner | 8 MiB | `MailSendInput` → `{ok: true}`. Senden über SMTP (Kopie in „Gesendet“, außer der Anbieter legt sie selbst ab); Entwurf per APPEND in „Drafts“. Betreff einzeilig, Text bis 4 MiB; mit `html` (bereinigt) als `multipart/alternative` |
 | POST | `/mail/v1/threads/messages` | Owner | 1 MiB | `{ids}` → `{ids, threads}`: Kennungen von Unterhaltungen in die ihrer Nachrichten auflösen, ohne Inhalte zu laden |
 | POST | `/mail/v1/threads/marks` | Owner | 1 MiB | `{ids, remind?, muted?}` – `remind` ist `{at, kind}` (`later` oder `no-reply`, höchstens ein Jahr voraus) oder `null` → `{ok: true}` |
@@ -421,6 +421,7 @@ Code: `apps/server/src/account.ts`, Oberfläche: Settings → Sync & server → 
 | POST | `/account/v1/logout` | angemeldetes Gerät | widerruft dieses Gerät |
 | POST | `/account/v1/password` | verwaltend | `{current, password, signOutOthers?}` → `{signedOut}` |
 | POST | `/account/v1/recovery-codes` | verwaltend | `{current, keepUntilReceived?}` → 201 `{recoveryCodes, batch?}`; alte Codes verfallen, mit `keepUntilReceived: true` erst nach der Bestätigung |
+| POST | `/account/v1/delete` | verwaltend | `{current, secondFactor?}` → `{signedOut}`; löscht Konto, Codes, zweiten Faktor, Firmen-Verbindung, Anmeldungen und verbundene Apps. Seiten, Mitglieder und gekoppelte Geräte bleiben, das Haupt-Token gilt wieder überall |
 | POST | `/account/v1/token-access` | verwaltend | `{current, remote}`; Abschalten nur von einem angemeldeten Gerät |
 
 MCP-Clients wie claude.ai melden sich seit dem 24.12.2026 mit diesem Konto an (OAuth 2.1, `mcp-oauth.ts`,
@@ -498,6 +499,7 @@ Server lässt die Tabellen liegen.
 | POST | `/members/v1/join` | öffentlich | `{code, password, name?, device?}` → 201 `{token, role, login, name}`; der Code gilt einmal |
 | GET | `/members/v1/me` | jede Anmeldung | `{role, login?, name?, manage}`; Gäste über einen Link: `role: "guest"` |
 | POST | `/members/v1/me/password` | Mitglied, Admin | `{current, password, signOutOthers?}` → `{signedOut}` |
+| POST | `/members/v1/me/delete` | Mitglied, Admin | `{current, secondFactor?}` → `{signedOut}`; nur mit Firmen-Login: `{confirm: <eigene Adresse>}`. Löscht das eigene Konto; Seiten bleiben im Arbeitsbereich, das Protokoll nennt die Adresse bis zum Ende seiner Aufbewahrung |
 | POST | `/members/v1/me/logout` | Mitglied, Admin | meldet dieses Gerät ab |
 
 Noch nicht gebaut: eigene Mail-, Kalender- und Agenten-Bereiche je Mitglied (ein Mitglied arbeitet heute nur an
@@ -655,6 +657,13 @@ leer, wenn der Server von keiner Sicherung weiß. `GET /server/info` meldet `cap
 - `state`: `ok`, `waiting` (noch keine, seit höchstens zwei Tagen), `failed` (der letzte Lauf), `overdue` (über zwei Tage).
 - `reason` ist ein festes Wort (`disk_full`, `folder_missing`, `not_allowed`, `workspace`, `text`, `files`, `setup`,
   `other`); Pfade und Fehlertexte bleiben im Log.
+
+**Wiederherstellen nur, was in der Vorschau stand (26.12.2026).** `GET /backups/:name/preview` nennt zusätzlich `id`, die
+SHA-256 des Stands. `POST /backups/:name/restore` nimmt optional `{id}`: liegt unter dem Namen ein anderer Stand oder keiner
+mehr (Ordner gewechselt, Datei ersetzt oder weggeräumt), antwortet der Server mit 409 und spielt nichts ein. Geprüft werden
+dieselben Bytes, die danach gelten. Ohne Inhalt gilt wie bisher nur der Name. Ein älterer Server beachtet `id` nicht; dort
+prüft weiter nur die App vorher Ordner, Zeitpunkt und Vorschau. `deploy/restore.sh` ist davon nicht berührt.
+Test: `apps/server/test/backup-identity.test.ts`.
 
 ## Regeln für alle Agenten (24.12.2026)
 

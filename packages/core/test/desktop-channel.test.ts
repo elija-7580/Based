@@ -12,6 +12,10 @@ describe("Desktop-Kanäle (BSD-455)", () => {
     expect(desktopPlaces("beta")).toMatchObject({ appName: "Based Beta", port: 47822, backupFolder: "Based Beta Backups", cliName: "based-beta" });
   });
 
+  it("Based Notes (stabil): eigener Port, eigene Dateien und Ordner neben Based Next", () => {
+    expect(desktopPlaces(" Stable ")).toEqual({ channel: "stable", appName: "Based Notes", port: 47826, discoveryFile: "local-stable.json", tokenFile: "local-stable-token", backupFolder: "Based Notes Backups", icloudFolder: "Based Notes", cliName: "based-notes" });
+  });
+
   it("die Vorschau bekommt dauerhaft einen eigenen Kanal", () => {
     expect(desktopPlaces(" Preview ")).toMatchObject({ appName: "Based Preview", port: 47823, cliName: "based-preview", discoveryFile: "local-preview.json", tokenFile: "local-preview-token" });
   });
@@ -23,10 +27,10 @@ describe("Desktop-Kanäle (BSD-455)", () => {
     }
   });
 
-  it("Kanal aus Umgebung/Build-Schalter: nur „beta“ ist die Beta", () => {
+  it("Kanal aus Umgebung/Build-Schalter: unbekannte Werte bleiben Based Next", () => {
     expect(desktopChannel("beta")).toBe("beta");
     expect(desktopChannel(" Beta ")).toBe("beta");
-    for (const v of [undefined, null, "", "dev", "next", "stable"]) expect(desktopChannel(v)).toBe("next");
+    for (const v of [undefined, null, "", "dev", "next", "latest"]) expect(desktopChannel(v)).toBe("next");
     expect(desktopPlaces("dev").channel).toBe("next");
   });
 });

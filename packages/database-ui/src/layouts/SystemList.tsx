@@ -333,7 +333,7 @@ export function SystemList({ view, search, onSearch, views, onView, tools, entry
         if (source) moveRowToCell(store, rowID, { propertyID: group.id, from: source.group, to: target.group }, { propertyID: lane.id, from: source.lane, to: target.lane }, view.sorts?.length ? undefined : to);
         return;
       }
-      const old = result.groups?.find((g) => g.rows.some((r) => r.id === rowID))?.id;
+      const homes = result.groups?.filter((g) => g.rows.some((r) => r.id === rowID)) ?? [], old = (homes.find((g) => g.id === from) ?? homes[0])?.id;
       const across = group && groupID !== null && old !== undefined && old !== groupID;
       if (across && isAppProperty(store, db, group.id)) return;
       if (across) moveRowToGroup(store, rowID, group.id, old, groupID, view.sorts?.length ? undefined : to);

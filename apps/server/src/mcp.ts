@@ -176,6 +176,8 @@ export const mcpToolList = (v: string | null | undefined): "compact" | "all" => 
 export interface McpServerOptions {
   commands?: ReadonlySet<string> | undefined;
   appActor?: Author | undefined;
+  /** Name dieser App in den Einstellungen: steht an jeder Memory, die sie merkt. */
+  appName?: string | undefined;
   registerEffect?: ((id: string, name: string, input: unknown) => void) | undefined;
   /** Dateispeicher: Agenten wählen Dateien aus (Maße, PDF-Seiten aus den Bytes) und laden welche hoch. */
   assets?: AssetStore | undefined;
@@ -444,7 +446,8 @@ export function mcpToolHandlers(pages: Pages, opts: McpServerOptions = {}, clien
     }
     // BSD-522: alles, was ein MCP-Client schreibt, gilt als von einem Agenten (Seite „ai“ bzw. „mixed“, Autor je Block).
     const within = opts.within;
-    const r = await tools.call(name, args, undefined, opts.appActor ?? client(), within && ((output) => within(name, output)));
+    const input = name === "remember" && opts.appName ? { ...asObject(args), saved_by: { app: opts.appName } } : args;
+    const r = await tools.call(name, input, undefined, opts.appActor ?? client(), within && ((output) => within(name, output)));
     try { opts.onResult?.(name, r.text); } catch (e) {
       return !r.isError && def?.write ? text(UNNOTED_WRITE) : fail(`Tool ${name} failed: ${e instanceof Error ? e.message : String(e)}`);
     }

@@ -80,7 +80,7 @@ export const SETTINGS_PAGES: readonly SettingsPageDef[] = [
   { id: "meetings", group: "app", title: "Meeting notes", summary: "Recording and transcription on this device.", missing: ["Meeting voices"] },
   { id: "about", group: "app", title: "About", summary: `${productName()} — the notes app that keeps your data yours.`, missing: [] },
   { id: "updates", into: "about", group: "app", title: "Updates", summary: "How this copy of Based stays current.", missing: [] },
-  { id: "billing", into: "about", group: "app", title: "Billing", summary: "Based is free during the beta. Donations keep it running.", ai: "missing", missing: ["AI usage overview"] },
+  { id: "billing", into: "about", group: "app", title: "Billing", summary: "Based is free for everyone.", ai: "missing", missing: ["AI usage overview"] },
   { id: "diagnostics", under: "about", group: "app", title: "Diagnostics", summary: "Check sync, troubleshoot errors or send a report.", missing: ["Logs", "Hang reports", "Layout audit"] },
 ];
 

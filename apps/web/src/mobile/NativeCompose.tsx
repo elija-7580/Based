@@ -105,9 +105,11 @@ export function NativeCompose({ draftKey, store, client }: { draftKey: string; s
       return !bad.length;
     },
     find: (words: string) => (form ? suggestRecipients(words, form.known, client) : []),
+    /** `false`: passt nicht mehr hinein, warum steht im Blatt. */
     attach: (name: string, type: string, data: string) => {
       const next = [...store.getState().drafts[draftKey]?.files ?? [], new File([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], name, { type })], issue = attachmentProblem(next);
       flushSync(() => { setProblem(issue && issue + " No new files were added."); if (!issue) form?.set({ files: next }); });
+      return !issue;
     },
     detach: (id: string) => { setProblem(undefined); form?.set({ files: files.filter((_, i) => String(i) !== id) }); },
     send: () => { setProblem(undefined); form?.send(); }, save: () => form?.save(),

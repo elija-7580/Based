@@ -112,7 +112,7 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
   shown.current = panel;
   // A recording that could not be saved while another sheet was open waits here until it is looked at.
   const kept = useRef<{ item: Note; reason: string } | undefined>(undefined);
-  // In der iPhone-App zeichnet SwiftUI das Blatt (noteForm.ts), und zur Notiz kann ein Foto oder eine Datei gehören.
+  // In den Apps zeichnen SwiftUI und Compose das Blatt (noteForm.ts), und zur Notiz kann ein Foto oder eine Datei gehören.
   const native = nativeScreens();
   const [unsent] = useState(() => noteDraft(native));
   const [note, setNote] = useState(() => restoredDraft(unsent.read()));

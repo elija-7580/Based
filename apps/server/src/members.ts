@@ -182,8 +182,8 @@ export interface MembersDeps { work: PasswordWork; members: MemberAccounts; acco
   second?: SecondFactorCheck | undefined;
   /** Was andere Dateien zu einem Konto wissen (zweiter Faktor, Firmen-Login), für die Liste. */
   extra?: ((id: string) => Record<string, boolean>) | undefined;
-  /** Das Konto wurde entfernt. */
-  onRemoved?: ((id: string) => void) | undefined;
+  /** Das Konto wurde entfernt; `bySelf`: von der Person selbst gelöscht. */
+  onRemoved?: ((id: string, bySelf: boolean) => void) | undefined;
   /** Die Person hat mit einem Einmal-Code ein eigenes Passwort gesetzt. */
   onPasswordSet?: ((id: string) => void) | undefined }
 
@@ -258,6 +258,19 @@ export function registerMembers(router: Router, deps: MembersDeps) {
     members.dropCodesBy(m.id);
     return { signedOut: signOutAll(m), links: share.endLinksOf(m.id) };
   };
+
+  /** Konto entfernen, durch andere (`member_removed`) oder die Person selbst. Seiten bleiben, sie gehören dem Arbeitsbereich. */
+  const remove = (m: Member, action: "member_removed" | "member_deleted_account"): number => atomically(audit, () => {
+    const actor = action === "member_deleted_account" ? self(m) : undefined;
+    const ended = cutOff(m);
+    // Links eines Mitglieds hängen an seinem Nutzer des Teilens, die eines Admins an seinem Konto.
+    const links = ended.links + (m.shareUser ? share.endLinksOf(m.shareUser) : 0);
+    if (m.shareUser) share.deleteUser(m.shareUser);
+    members.remove(m.id);
+    deps.onRemoved?.(m.id, action === "member_deleted_account");
+    audit?.add(action, { ...(actor ? { actor } : {}), target: target(m), detail: { role: m.role, signedOut: ended.signedOut, linksEnded: links } });
+    return ended.signedOut;
+  });
 
   const signIn = (m: Member, name: unknown, method?: "company"): RouteResult => {
     if (m.role === "admin") {
@@ -368,16 +381,7 @@ export function registerMembers(router: Router, deps: MembersDeps) {
     if (memberOf(members, caller)?.id === m.id) return error("You can't remove your own account", 409);
     const refused = ownerOnly(caller, m.role);
     if (refused) return refused;
-    const signedOut = atomically(audit, () => {
-      const ended = cutOff(m);
-      // Links eines Mitglieds hängen an seinem Nutzer des Teilens, die eines Admins an seinem Konto.
-      const links = ended.links + (m.shareUser ? share.endLinksOf(m.shareUser) : 0);
-      if (m.shareUser) share.deleteUser(m.shareUser);
-      members.remove(m.id);
-      deps.onRemoved?.(m.id);
-      audit?.add("member_removed", { target: target(m), detail: { role: m.role, signedOut: ended.signedOut, linksEnded: links } });
-      return ended.signedOut;
-    });
+    const signedOut = remove(m, "member_removed");
     router.config.log.info("member removed", { signedOut });
     return noStore({ ok: true, signedOut });
   });
@@ -462,6 +466,22 @@ export function registerMembers(router: Router, deps: MembersDeps) {
       return ended;
     });
     router.config.log.info("member password changed", { signedOut });
+    return noStore({ ok: true, signedOut });
+  }, shared);
+
+  // Eigenes Konto löschen. Wer nur den Firmen-Login hat, kennt hier kein Passwort und tippt stattdessen seine Adresse.
+  router.add("POST", "/members/v1/me/delete", async ({ req, caller, body }) => {
+    const m = memberOf(members, caller);
+    if (!m) return error("Sign in with a member account first", 403);
+    const v = parse(body);
+    if (deps.extra?.(m.id).companyOnly === true) {
+      if (normalizeLogin(v.confirm) !== m.login) return error("Type your email address to confirm", 400);
+    } else {
+      const refused = await withPassword(req, m, v, "/members/v1/me/delete");
+      if (refused) return refused;
+    }
+    const signedOut = remove(m, "member_deleted_account");
+    router.config.log.info("member deleted their account", { signedOut });
     return noStore({ ok: true, signedOut });
   }, shared);
 

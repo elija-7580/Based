@@ -288,3 +288,35 @@ test("Admin entfernen: die Rückfrage nennt Konten, die ihren Code von ihm haben
   await expect(list).not.toContainText("Noah");
   await expect(list).toContainText("lea@example.org");
 });
+
+test("Mitglied löscht das eigene Konto in seinem Menü und steht wieder am Anfang", async ({ playwright, browserName, baseURL }) => {
+  test.setTimeout(120_000);
+  const login = "ida@example.org";
+  const { code } = (await api("/members/v1/invites", { login, role: "member", name: "Ida" })).json as { code: string };
+  expect((await api("/members/v1/join", { code, password: MEMBER_PASSWORD })).status).toBe(201);
+  const dir = mkdtempSync(join(tmpdir(), "based-members-delete-"));
+  const context = await (playwright as unknown as Record<string, BrowserType>)[browserName]!.launchPersistentContext(dir, { baseURL: baseURL!, viewport: { width: 1280, height: 820 } });
+  await context.addInitScript(() => { (globalThis as { __basedWelcome?: boolean }).__basedWelcome = true; });
+  const page = context.pages()[0] ?? await context.newPage();
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Open an existing workspace" }).click();
+    await page.getByLabel("Server address or pairing link").fill(serverURL);
+    await page.getByLabel("Email").fill(login);
+    await page.getByLabel("Password").fill(MEMBER_PASSWORD);
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Nothing is shared with you yet" })).toBeVisible({ timeout: 30_000 });
+    await page.getByTestId("member-account").getByRole("button", { name: login }).click();
+    await page.getByRole("menuitem", { name: "Delete account…" }).click();
+    const dialog = page.getByTestId("delete-account");
+    await expect(dialog).toContainText("You lose access to the pages shared with you.");
+    await shots(page, "member-delete", browserName, ["light"]);
+    await dialog.getByLabel("Password").fill(MEMBER_PASSWORD);
+    await dialog.getByRole("button", { name: /^Delete account/ }).click();
+    await expect(page.getByTestId("workspace-start")).toBeVisible({ timeout: 30_000 });
+    expect(((await api("/members/v1")).json!.members as { login: string }[]).some((m) => m.login === login)).toBe(false);
+  } finally {
+    await context.close();
+    try { rmSync(dir, { recursive: true, force: true }); } catch { /* /tmp */ }
+  }
+});
