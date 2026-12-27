@@ -618,7 +618,8 @@ export class SqlitePersistence implements Persistence {
     return this.guard("read bases", () => {
       const ids = this.basedIDs;
       if (ids.size === 0) return [];
-      return this.db.all("SELECT id FROM changes WHERE seq > ? AND kind = 'block' AND local = 1", [pushed]).flatMap((r) => {
+      // NOT INDEXED: hinter dem Cursor lesen. Sonst nimmt SQLite den Index über `kind` und geht bei jedem Push alle Blöcke durch.
+      return this.db.all("SELECT id FROM changes NOT INDEXED WHERE seq > ? AND kind = 'block' AND local = 1", [pushed]).flatMap((r) => {
         const id = asText(r.id);
         return id !== undefined && ids.has(id) ? [id] : [];
       });

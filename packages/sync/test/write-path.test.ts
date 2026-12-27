@@ -28,6 +28,22 @@ function watch(db: SqlDatabase) {
 
 for (const [name, open] of [["node", async () => openNodeDatabase()], ["wasm", () => openWasmDatabase()]] as const) {
   describe(`Schreibweg (${name})`, () => {
+    it("sucht wartende Änderungen hinter dem Push-Cursor, nicht über alle Blöcke", async () => {
+      const db = await open();
+      const p = new SqlitePersistence(db);
+      p.setMeta("sync.v2.server", "http://server");
+      p.write([block("a", "1"), block("b", "1"), block("c", "1")], [], none, false);
+      p.write([block("b", "2")], [], none, true);
+      p.write([block("c", "2")], [], none, true);
+      const asked: string[] = [], all = db.all.bind(db);
+      db.all = (sql, params) => { asked.push(sql); return all(sql, params); };
+      expect(p.waitingEdits(0)).toEqual(["b", "c"]);
+      expect(p.waitingEdits(4)).toEqual(["c"]);
+      expect(p.waitingEdits(5)).toEqual([]);
+      const sql = asked.find((x) => x.includes("FROM changes"))!;
+      expect(all(`EXPLAIN QUERY PLAN ${sql}`, [0]).map((r) => r.detail).join()).toMatch(/SEARCH changes USING INTEGER PRIMARY KEY/);
+    });
+
     it("ändert Zeilen an ihrem Platz und führt je Record einen Log-Eintrag mit neuer Nummer", async () => {
       const db = await open();
       const p = new SqlitePersistence(db);
