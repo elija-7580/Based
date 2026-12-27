@@ -109,6 +109,15 @@ describe("Seite als Text der iPhone-App", () => {
   });
 
   // UI-Test `testTyping`, 27.12.2026: Wartende Tasten notierte iOS hinter dem letzten Umbruch, davor stand dann eine leere Zeile zu viel.
+  // Android sammelt, was während einer Antwort getippt wird, und schickt es als ein Stück.
+  it.each([["## ", "heading2:"], ["- ", "bulletedList:"], ["1. ", "numberedList:"], ["[] ", "todo:"], ["> ", "toggle:"], ["**fett**", "text:fett"]])("erkennt „%s“ auch in einem Stück", (piece, made) => {
+    const { store, pageID, field } = open([""]);
+    field.caret = 0;
+    field.put(piece);
+    field.settle();
+    expect(kinds(store, pageID)[0]).toBe(made);
+  });
+
   it("meint hinter dem letzten Umbruch die leere letzte Zeile", () => {
     const { store, pageID, field } = open([""]);
     field.caret = 0;

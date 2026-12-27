@@ -24,6 +24,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -63,9 +65,9 @@ import com.friedrichulrich.based.Haptics
 import com.friedrichulrich.based.MainActivity
 import com.friedrichulrich.based.Part
 import com.friedrichulrich.based.Shell
+import com.friedrichulrich.based.int
 import com.friedrichulrich.based.model.Choice
 import com.friedrichulrich.based.model.ComposeModel
-import com.friedrichulrich.based.int
 import com.friedrichulrich.based.model.leftOf
 import com.friedrichulrich.based.model.read
 import com.friedrichulrich.based.readAtMost
@@ -134,6 +136,11 @@ fun ColumnScope.ComposeSheet(shell: Shell, model: ComposeModel, begun: Begun, le
     fun go(name: String) { if (name == "text") pen.focus() else runCatching { spots.getValue(name).requestFocus() } }
     /** The keyboard goes, and with it the hand. */
     fun rest() { pen.blur(); manager.clearFocus() }
+    // "Send later" was chosen above the keyboard: the day it asks for has to be seen.
+    val day = remember { BringIntoViewRequester() }
+    val later = model.delivery?.value == "later"
+    val began = remember(model.id) { booleanArrayOf(later) }
+    LaunchedEffect(later) { if (later && !began[0]) { rest(); delay(300); day.bringIntoView() }; began[0] = later }
     /** The line that has the hand, but not the text. */
     var hand by remember(model.id) { mutableStateOf<String?>(null) }
     fun hold(name: String, on: Boolean) { if (on) hand = name else if (hand == name) hand = null }
@@ -271,7 +278,7 @@ fun ColumnScope.ComposeSheet(shell: Shell, model: ComposeModel, begun: Begun, le
         }
         Line()
         model.delivery?.takeIf { it.value == "later" }?.let { delivery ->
-            DayField(shell, "Send", delivery.day, delivery.time, enabled = !busy) { set("at", it) }
+            Box(Modifier.bringIntoViewRequester(day)) { DayField(shell, "Send", delivery.day, delivery.time, enabled = !busy) { set("at", it) } }
             delivery.note?.let { Words(it, Modifier.padding(bottom = 10.dp), Type.foot, palette.quiet) }
             Line()
         }
