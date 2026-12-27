@@ -74,7 +74,7 @@ export function nativeViews(list: SystemListProps, rows: ReturnType<typeof nativ
     closed: true,
     model: { form: {
       title: form.title, ...(form.description ? { description: form.description } : {}), ...(form.error ? { error: form.error } : {}), ...(form.refused ? { tries: form.refused } : {}), questions: form.questions.map(question),
-      ...(list.locked ? {} : { submit: "Submit" }), responses: `${form.responses.toLocaleString("en-US")} ${form.responses === 1 ? "response" : "responses"}`,
+      ...(list.locked ? {} : { submit: "Submit" }), responses: `${form.responses.toLocaleString("en-US")} ${form.responses === 1 ? "page" : "pages"} in this database`,
       ...(form.submitted ? { done: { title: form.submitted === 1 ? "Response submitted" : `${form.submitted} responses submitted`, text: "A new page was added to the database.", button: "Submit another response" } } : {}),
     } },
     // „Submit“ sagt, ob es ging: Die Hülle rollt sonst zur ersten Frage, an der etwas fehlt.

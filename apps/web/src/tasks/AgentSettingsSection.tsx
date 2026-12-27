@@ -8,7 +8,6 @@ import { MainWriteTargets } from "../team/WriteTargets.js";
 import { useSnapshot } from "../shell/useSnapshot.js";
 import { Button } from "@astryxdesign/core/Button";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
-import { NumberInput } from "@astryxdesign/core/NumberInput";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Switch } from "@astryxdesign/core/Switch";
 import { Text } from "@astryxdesign/core/Text";
@@ -21,9 +20,19 @@ import { CompanyRulesGroup } from "./CompanyRulesGroup.js";
 import { scheduleHint, useServerRuns } from "./serverRuns.js";
 import { Group, Row } from "../screens/settings/parts.js";
 import { registerSettingsSection, type SettingsSectionProps } from "../screens/settings/registry.js";
-import { BasedPicker } from "@based/ui/astryx";
+import { BasedField, BasedPicker } from "@based/ui/astryx";
+import { plainDecimal } from "@based/core";
 
 const SAME = "same";
+
+/** Getippter Betrag: leer = keiner (`null`), sonst eine Zahl ab 0, mit Komma oder Punkt. `undefined`: nicht lesbar. */
+export function readAmount(text: string): number | null | undefined {
+  const t = text.trim().replace(/^€\s*|\s*€$/, "");
+  if (!t) return null;
+  const n = /^[\d.,]+$/.test(t) ? Number(plainDecimal(t)) : NaN;
+  return Number.isFinite(n) ? n : undefined;
+}
+const shown = (n: number | undefined) => (n === undefined ? "" : String(n));
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -35,9 +44,9 @@ export function AgentSettingsSection({ client, state, navigate }: SettingsSectio
   const ai = useSyncExternalStore(config.subscribe, config.getState);
   const main = snap?.main;
   const [rules, setRules] = useState("");
-  const [budget, setBudget] = useState<number | null>(null);
-  const [perTask, setPerTask] = useState<number | null>(null);
-  const [rate, setRate] = useState<number | null>(null);
+  const [budget, setBudget] = useState("");
+  const [perTask, setPerTask] = useState("");
+  const [rate, setRate] = useState("");
   const [status, setStatus] = useState<string>();
   const [problem, setProblem] = useState<string>();
   const [loadedFor, setLoadedFor] = useState<AgentData | undefined>();
@@ -48,9 +57,9 @@ export function AgentSettingsSection({ client, state, navigate }: SettingsSectio
     if (!main || loadedFor) return;
     setLoadedFor(main);
     setRules(main.permissions.rules);
-    setBudget(main.monthlyBudgetEUR ?? null);
-    setPerTask(main.perTaskEUR ?? null);
-    setRate(main.eurPerUSD ?? null);
+    setBudget(shown(main.monthlyBudgetEUR));
+    setPerTask(shown(main.perTaskEUR));
+    setRate(shown(main.eurPerUSD));
   }, [main, loadedFor]);
 
   if (loadError) return loadError;
@@ -61,6 +70,12 @@ export function AgentSettingsSection({ client, state, navigate }: SettingsSectio
   const save = (patch: Record<string, unknown>, clear: string[] = []) => send(patch, clear).then(() => setProblem(undefined), (e: unknown) => setProblem(message(e)));
   const typed = <T,>(set: (v: T) => void) => (v: T) => { set(v); setStatus(undefined); };
   const parsed = parseLayer(rules);
+  // Getippt gilt sofort: Ein Feld, das eine Eingabe verwirft und „Saved“ meldet, ließ die Grenze offen (M204).
+  const amounts = { budget: readAmount(budget), perTask: readAmount(perTask), rate: readAmount(rate) };
+  const wrong = (v: number | null | undefined, example: string) => (v === undefined ? { error: `Enter an amount like ${example}.` } : {});
+  // Mit Kurs 0 kostete alles nichts, und keine Grenze griffe je.
+  const wrongRate = amounts.rate === 0 ? { error: "Enter a rate above 0." } : wrong(amounts.rate, "0.92");
+  const unreadable = amounts.budget === undefined || amounts.perTask === undefined || !!wrongRate.error;
   const models = config.models().filter((m) => m.usable);
   const level = budgetLevel(snap.spentEUR, main.monthlyBudgetEUR);
   const examples = (main as { examples?: unknown[] }).examples?.length ?? 0;
@@ -92,18 +107,18 @@ export function AgentSettingsSection({ client, state, navigate }: SettingsSectio
           <Text type="code" color="secondary" data-testid="agent-spent">{`${formatEUR(snap.spentEUR)}${main.monthlyBudgetEUR !== undefined ? ` of ${formatEUR(main.monthlyBudgetEUR)}` : ""}`}</Text>
         </Row>
         <HStack gap={3} wrap="wrap">
-          <NumberInput label="Monthly budget" units="€" width={160} value={budget} hasClear onChange={typed(setBudget)} min={0} step={1} placeholder="No limit" />
-          <NumberInput label="Without asking, per task" units="€" width={180} value={perTask} hasClear onChange={typed(setPerTask)} min={0} step={0.1} placeholder="No limit" />
-          <NumberInput label="€ per US dollar" width={140} value={rate} hasClear onChange={typed(setRate)} min={0} step={0.01} placeholder="0.92" />
+          <BasedField label="Monthly budget (€)" value={budget} onChange={typed(setBudget)} inputMode="decimal" placeholder="No limit" {...wrong(amounts.budget, "20 or 12.50")} />
+          <BasedField label="Without asking, per task (€)" value={perTask} onChange={typed(setPerTask)} inputMode="decimal" placeholder="No limit" {...wrong(amounts.perTask, "0.50")} />
+          <BasedField label="€ per US dollar" value={rate} onChange={typed(setRate)} inputMode="decimal" placeholder="0.92" {...wrongRate} />
         </HStack>
         <Text type="supporting" color="secondary">Providers bill in dollars; Based converts with this rate. Subscriptions used through a CLI are not counted in euros.</Text>
         <HStack gap={3} vAlign="center" className="settings-save">
-          <Button variant="primary" label="Save" isDisabled={parsed.errors.length > 0} onClick={() => {
+          <Button variant="primary" label="Save" isDisabled={parsed.errors.length > 0 || unreadable} onClick={() => {
             const patch: Record<string, unknown> = { rules };
             const clear: string[] = [];
-            if (budget === null) clear.push("monthlyBudgetEUR"); else patch.monthlyBudgetEUR = budget;
-            if (perTask === null) clear.push("perTaskEUR"); else patch.perTaskEUR = perTask;
-            if (rate === null) clear.push("eurPerUSD"); else patch.eurPerUSD = rate;
+            if (amounts.budget === null) clear.push("monthlyBudgetEUR"); else patch.monthlyBudgetEUR = amounts.budget;
+            if (amounts.perTask === null) clear.push("perTaskEUR"); else patch.perTaskEUR = amounts.perTask;
+            if (amounts.rate === null) clear.push("eurPerUSD"); else patch.eurPerUSD = amounts.rate;
             void send(patch, clear).then(() => setStatus("Saved"), (e: unknown) => setStatus(message(e)));
           }} />
           {examples > 0 ? <Button variant="ghost" label={`Forget ${examples} learned correction${examples === 1 ? "" : "s"}`} onClick={() => void client.agents({ op: "clearExamples" })} /> : null}

@@ -428,4 +428,14 @@ describe("Durchsicht 26. 12. 2026", () => {
     expect(session.objects).toHaveLength(1);
     expect(ctl.announcement).toBe("Locked objects stay in place");
   });
+
+  it("M214: „Find in page“ findet Text auf dem Board in Leserichtung und zeigt den Treffer", () => {
+    const { ctl, at } = setup([note("far", 4000, 3000, "a1", { text: "Plant the TULIPS" }), note("near", 0, 0, "a0", { text: "tulips" }), note("other", 300, 0, "a2", { text: "Roses" })]);
+    expect(ctl.find("tulips")).toEqual(["near", "far"]);
+    expect(ctl.find("")).toEqual([]);
+    ctl.showFound("far");
+    expect([...ctl.selection]).toEqual(["far"]);
+    const o = at("far")!, c = ctl.camera, x = (o.x - c.x) * c.zoom, y = (o.y - c.y) * c.zoom;
+    expect(x >= 0 && x + o.w * c.zoom <= 800 && y >= 0 && y + o.h * c.zoom <= 600).toBe(true);
+  });
 });

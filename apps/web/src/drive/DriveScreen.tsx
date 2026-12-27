@@ -30,6 +30,7 @@ import { isGuest } from "../shell/guest.js";
 import { StoragePicker, DriveSidebar } from "./DriveSidebar.js";
 import { downloadFile } from "./files.js";
 import { driveKeyFree } from "./keys.js";
+import { idleFocus } from "../shell/idleFocus.js";
 import { countLabel, defaultOrder, type DriveOrder, driveKind, driveListing, KIND_FILTERS, KIND_LABEL, kindIcon, moveTargets, rangeSelect, SORTS, uploadSummary, type DriveRow, type DriveSort, type DriveTab, type DriveView } from "./model.js";
 import type { Navigate, Route } from "../shell/router.js";
 import { driveRouteToHash, type DriveRoute } from "./route.js";
@@ -274,6 +275,10 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
       return;
     }
     if (!driveKeyFree(e)) return;
+    // Pfeile, Enter und Anfang/Ende gehören dem, was den Fokus hat: in der Seitenleiste wandern sie dort (Astra,
+    // 27.12.2026, M228). Die Buchstaben gelten weiter im ganzen Bereich.
+    const at = e.target instanceof Element ? e.target : null;
+    if (e.key.length > 1 && e.key !== "Escape" && at && !idleFocus(at) && !root.current?.contains(at)) return;
     // Zeilen der Liste und darunter die Treffer im Inhalt: j/k laufen durch beide.
     const links = [...(root.current?.querySelectorAll<HTMLElement>("a.drive-open") ?? [])];
     const li = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>("[data-drive-row], [data-drive-hit]") ?? null;
@@ -384,7 +389,7 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
       <AreaKeys testID="drive-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: ACTION_KEYS.create, label: "upload" }, { keys: "Shift+N", label: "new folder" }, ...(inTrash ? [{ keys: "R", label: "restore" }] : [{ keys: ACTION_KEYS.edit, label: "rename" }]), { keys: ACTION_KEYS.search, label: "search" }, { keys: ACTION_KEYS.more, label: "actions" }]} />
       <DriveSidebar snap={snap} route={route} onNavigate={onNavigate} onLibrary={onLibrary} google={google} {...(inTrash ? {} : { onNewFolder: () => setEditing({ kind: "folder" }) })} />
       <div className="column drive-column">
-        <AreaActions count={<p className="t-meta area-count" data-head-count="" data-testid="drive-count">{listing ? countLabel(rows.length) : ""}</p>}
+        <AreaActions count={<p className="t-meta area-count" data-head-count="" data-testid="drive-count">{listing ? [rows.length || !found?.files.length ? countLabel(rows.length) : "", found?.files.length ? `${found.files.length === 1 ? "1 document" : `${found.files.length.toLocaleString("en-US")} documents`} by content` : ""].filter(Boolean).join(" · ") : ""}</p>}
           main={inTrash ? undefined : { label: "Upload files", onClick: () => picker.current?.click() }}
           more={inTrash ? undefined : [
             { label: "New folder…", description: "Also with ⇧N", onSelect: () => setEditing({ kind: "folder" }) },

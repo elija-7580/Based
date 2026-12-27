@@ -1562,7 +1562,8 @@ export function BlockEditor(props: PageEditorProps) {
 
   /** Text-Auswahl, die einen anderen Block erreicht, wird zur Blockauswahl (wie Notion). */
   const startTextDrag = (e: React.PointerEvent, origin: string) => {
-    const doc = rootRef.current!.ownerDocument;
+    const doc = rootRef.current?.ownerDocument;
+    if (!doc) return; // die Seite wird gerade verlassen (Astra, 27.12.2026, M208)
     let blocks = false;
     const onMove = (ev: PointerEvent) => {
       if ((ev.buttons & 1) === 0) return done();
@@ -1597,7 +1598,8 @@ export function BlockEditor(props: PageEditorProps) {
    */
   const startMarquee = (e: Pick<PointerEvent, "clientX" | "clientY" | "pointerId">, opts: { additive?: boolean; fromMargin?: boolean; outside?: boolean; onClick?: () => void } = {}) => {
     cancelMarquee.current?.();
-    const root = rootRef.current!;
+    const root = rootRef.current;
+    if (!root) return;
     const doc = root.ownerDocument;
     const scroller = scrollParent(root) ?? doc.documentElement;
     const startY = e.clientY - scroller.getBoundingClientRect().top + scroller.scrollTop;
@@ -2329,7 +2331,7 @@ function BookmarkCard({ block: b, url }: { block: Block; url: string }) {
     <a className="bx2-bookmark" href={url} target="_blank" rel="noopener noreferrer">
       <span className="bx2-bookmark-title">{meta?.title || url || labelOf(b)}</span>
       {meta?.summary ? <span className="bx2-bookmark-summary">{meta.summary}</span> : null}
-      <span className="bx2-bookmark-url">{url}</span>
+      {meta?.title || !url ? <span className="bx2-bookmark-url">{url}</span> : null}
     </a>
   );
   return (

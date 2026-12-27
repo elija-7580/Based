@@ -63,6 +63,7 @@ import { groupChats } from "./projectThread.js";
 import { NativeChatName, NativeChats, NativeCliChat, NativeConversation, NativeSkill } from "../mobile/NativeChat.js";
 import { nativeScreens } from "../mobile/nativeScreens.js";
 import { useSnapshot } from "../shell/useSnapshot.js";
+import { useCreateIntent } from "../shell/createIntent.js";
 import { ArtifactDock, ArtifactMenu, ArtifactWorkspace } from "./ArtifactWorkspace.js";
 import { answerSources } from "./artifacts.js";
 import "./chat.css";
@@ -623,6 +624,8 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
     }));
   };
   const startNew = () => { step({ name: "chat" }); controller.newChat(); setCli(undefined); setPane("chat"); };
+  // Create → „New AI chat“ fängt immer einen neuen an, statt im letzten weiterzuschreiben (Astra, 27.12.2026, M209).
+  useCreateIntent("chat", () => { if (!nothingNew) startNew(); }, ready && mode === "page");
   const resumable = !!agents && !ownedByRun && writable;
   const messageActions: MessageActions = { ...(writable ? { schedule } : {}), busy: s.running || !!s.compacting || !writable, edit: startEdit, rewrite: (n, kind, shown) => { if (held(n)) report(controller.rewrite(n, kind, shown)); },
     ...(writable ? { fork: (n: number) => { if (held(n)) report(controller.fork(n)); }, savePage: (n: number, shown?: string) => { if (held(n)) report(saveAsPage(n, shown)); }, ...(brain ? { saveSkill: (n: number, shown?: string) => { if (held(n)) report(draftSkill(n, shown)); } } : {}) } : {}) };

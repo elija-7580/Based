@@ -5,7 +5,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ComponentT
 import {
   addDashboardWidget, moveDashboardWidget, plainText, removeDashboardWidget, setDashboardRowHeight, setDashboardWidgetWidth, WIDGET_TYPES, type DatabaseView,
 } from "@based/core";
-import { DBContext, ShellSlots, useDatabaseContext, useDB } from "../context.js";
+import { DBContext, ShellSlots, useDatabaseContext, useDB, useIncluded } from "../context.js";
 import { ViewSettings } from "../menus/ViewSettings.js";
 import { Icon, MenuItem, MenuLabel, MenuSeparator, Popover, VIEW_ICONS, type Anchor } from "../ui.js";
 import { sourceLocked } from "../logic/appRows.js";
@@ -100,7 +100,12 @@ function Widget({ viewID, height, place }: { viewID: string; height: number; pla
 function ForeignWidget({ view, height, place }: { view: DatabaseView; height: number; place: Place }) {
   const outer = useDB(), source = outer.store.databases.get(view.databaseID);
   const ctx = useDatabaseContext(outer.store, view.databaseID, { readOnly: outer.locked || !!source && sourceLocked(outer.store, source), onOpenPage: outer.onOpenPage, isAgentEdit: outer.isAgentEdit, weekStart: outer.weekStart });
-  if (!ctx) return <MissingWidget viewID={view.id} place={place} text="The database of this widget is gone." />;
+  const { state, retry } = useIncluded(outer.store, ctx ? "" : view.databaseID);
+  if (!ctx) {
+    if (state === "loading") return <section className="dbui-widget missing" aria-busy="true"><EmptyState>Loading…</EmptyState></section>;
+    if (state === "failed") return <section className="dbui-widget missing"><EmptyState>Couldn’t load the database of this widget.</EmptyState><BasedButton label="Try again" size="sm" variant="secondary" onClick={retry} /></section>;
+    return <MissingWidget viewID={view.id} place={place} text="The database of this widget is gone." />;
+  }
   return <DBContext.Provider value={ctx}><WidgetFrame view={view} height={height} place={place} /></DBContext.Provider>;
 }
 
@@ -144,7 +149,7 @@ export function DashboardLayout({ view, Body }: { view: DatabaseView; Body: Widg
       {problem && <p className="dbui-hint danger" role="alert">Couldn’t load that database. Check your connection and try again.</p>}
       {!locked && <button type="button" className="dbui-new-row" onClick={(e) => setAdd(e.currentTarget)}><Icon name="plus" size={14} />Add widget</button>}
       {add && (
-        <Popover anchor={add} onClose={() => { setAdd(null); setSource(undefined); }} role="menu" label="Add widget">
+        <Popover anchor={add} onClose={() => { setAdd(null); setSource(undefined); }} role="menu" label="Add widget" layoutKey={sources.length}>
           {sources.length > 1 && (
             <>
               <MenuLabel>Source</MenuLabel>

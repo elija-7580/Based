@@ -136,7 +136,7 @@ function Filler({ p }: { p: FormRenderProps }) {
         </FormLayout>
         <HStack gap={3}>
           <Button label="Submit" variant="primary" type="submit" isDisabled={p.locked} tooltip="Submit (⌘↩)" />
-          <Text type="supporting" hasTabularNumbers>{p.responses.toLocaleString("en-US")} {p.responses === 1 ? "response" : "responses"}</Text>
+          <Text type="supporting" hasTabularNumbers>{p.responses.toLocaleString("en-US")} {p.responses === 1 ? "page" : "pages"} in this database</Text>
         </HStack>
       </VStack>
     </form>

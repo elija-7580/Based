@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useRestoreFocus } from "../shell/restoreFocus.js";
 import { Icon } from "../icons.js";
+import type { BoardFind } from "@based/editor";
 import { clearMatches, findRanges, firstVisibleIndex, MAX_MATCHES, paintMatches, revealRange } from "../shell/findInPage.js";
 
 interface Props {
@@ -12,15 +13,20 @@ interface Props {
   /** ⌘G / ⇧⌘G von außerhalb des Feldes: { n: Zähler, delta }. */
   step: { n: number; delta: 1 | -1 };
   onClose: () => void;
+  /** Ein Board: sein Text steht auf einer Zeichenfläche, darum sucht es selbst. */
+  board?: BoardFind | undefined;
 }
 
-export function FindBar({ root, focusSignal, step, onClose }: Props) {
+export function FindBar({ root, focusSignal, step, onClose, board }: Props) {
   useRestoreFocus(); // BSD-421: Fokus (und Schreibmarke) zurück, wenn die Leiste zugeht
   const [query, setQuery] = useState("");
   const [count, setCount] = useState(0);
   const [current, setCurrent] = useState(0);
+  const currentRef = useRef(0);
+  currentRef.current = current;
   const input = useRef<HTMLInputElement>(null);
   const ranges = useRef<Range[]>([]);
+  const found = useRef<string[]>([]);
   const scroller = useCallback(() => root()?.closest(".panel") ?? null, [root]);
 
   // Vor dem nächsten Tastendruck fokussieren (Layout-Effekt): wer ⌘F drückt und sofort tippt, verliert kein Zeichen an den Editor.
@@ -31,8 +37,20 @@ export function FindBar({ root, focusSignal, step, onClose }: Props) {
 
   // Suchen: bei jeder Eingabe und – entprellt – wenn sich die Seite ändert (Tippen im Editor, Zeilen laden nach).
   useEffect(() => {
-    const el = root();
     let first = true;
+    if (board) {
+      const look = () => {
+        const ids = board.find(query);
+        found.current = ids;
+        setCount(ids.length);
+        setCurrent((c) => (first ? 0 : Math.min(c, Math.max(0, ids.length - 1))));
+        if (first && ids[0]) board.show(ids[0]);
+        first = false;
+      };
+      look();
+      return query ? board.subscribe(look) : undefined;
+    }
+    const el = root();
     const run = () => {
       const found = el && query ? findRanges(el, query) : [];
       ranges.current = found;
@@ -57,20 +75,26 @@ export function FindBar({ root, focusSignal, step, onClose }: Props) {
       mo.disconnect();
       clearTimeout(timer);
     };
-  }, [query, root, scroller]);
+  }, [query, root, scroller, board]);
 
   useEffect(() => clearMatches, []);
 
   const go = useCallback((delta: 1 | -1) => {
-    const n = ranges.current.length;
+    const n = board ? found.current.length : ranges.current.length;
     if (n === 0) return;
+    if (board) {
+      const next = (currentRef.current + delta + n) % n;
+      setCurrent(next);
+      board.show(found.current[next]!);
+      return;
+    }
     setCurrent((c) => {
       const next = (c + delta + n) % n;
       paintMatches(ranges.current, next);
       revealRange(ranges.current[next]!, scroller());
       return next;
     });
-  }, [scroller]);
+  }, [scroller, board]);
 
   const lastStep = useRef(step.n);
   useEffect(() => {

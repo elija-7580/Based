@@ -323,7 +323,7 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
   };
   // ADR 0017 A3: im Browser sagen, ob der Speicher vor dem Aufräumen des Browsers geschützt ist (nicht in der Mac-App).
   const keepState = useSyncExternalStore(browserKeep.subscribe, browserKeep.get);
-  const keep = !isTauri() && status.persistent ? keepRow(keepState, connected, nativeStorage()) : undefined;
+  const keep = !isTauri() && status.persistent ? keepRow(keepState, !connected ? "none" : status.sync === "synced" ? "synced" : "waiting", nativeStorage()) : undefined;
   const disconnect = () => void apply(undefined);
   // BSD-235: als Gast kein Server-Formular (Adresse/Token sind der geteilte Link; „Disconnect“ beendete den Gast-Modus)
   if (isGuest()) {

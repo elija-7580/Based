@@ -453,7 +453,7 @@ test("Agents: Regeln und Budget stehen mit ihrem „Save“ in einer Karte; Back
   await expect(s).toBeVisible();
   const card = s.locator(":scope > *").filter({ has: page.getByRole("textbox", { name: "Rules" }) });
   await expect(card).toHaveCount(1);
-  await expect(card.getByRole("spinbutton", { name: "Monthly budget" })).toBeVisible();
+  await expect(card.getByRole("textbox", { name: "Monthly budget" })).toBeVisible();
   await expect(card.getByRole("button", { name: "Save" })).toBeVisible();
   const colors = await page.evaluate(() => {
     const bg = (el: Element | null) => (el ? getComputedStyle(el).backgroundColor : "");
