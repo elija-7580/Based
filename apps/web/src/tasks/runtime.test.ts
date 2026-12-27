@@ -46,7 +46,7 @@ for (const executes of [true, false]) {
     for (const d of devices) await d.runtime.routinesTick(now + 30_000);
     await app.close();
     expect(devices.map((d) => d.agents.runs().map((r) => r.data.status))).toEqual([["queued"], []]);
-  });
+  }, 30_000); // lädt den ganzen Server
 }
 
 it("ohne Modell auf diesem Gerät bleibt ein Lauf eingereiht, wenn ein Server andere Geräte verbindet", async () => {
