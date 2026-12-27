@@ -313,6 +313,8 @@ export interface ChatControllerOptions {
   web?: () => Promise<WebApi | string>;
   /** Deep Research: warum genau diese Suche oder Adresse nicht geht (Regeln des Besitzers). */
   webRefusal?: ResearchOptions["refuse"];
+  /** Was in diesem Chat gerade wartet (Text der Nachrichten), nach jeder Änderung; leer: nichts mehr. */
+  keepWaiting?: (chatID: string, texts: readonly string[]) => void;
 }
 
 /** So beginnt eine Nachricht, die eine Recherche startet (/research); steht so im Verlauf. */
@@ -368,11 +370,17 @@ export class ChatController {
   private newSlot(chatID?: string): Slot {
     const slot: Slot = { chatID, queue: new PromptQueue<TurnRequest>((req) => this.startTurn(slot, req)), events: [], approvals: [], error: undefined, plan: undefined, reconnecting: false, compacting: false, held: 0 };
     slot.queue.onChange = () => {
+      this.keepWaiting(slot);
       if (slot === this.slot) this.set({ waiting: slot.queue.waiting, running: slot.queue.isBusy });
       else this.settle(slot);
       this.noteActive();
     };
     return slot;
+  }
+
+  /** Bearbeitete Nachrichten stehen noch in ihrem Feld, eine Arbeit am Chat hat keinen Text. */
+  private keepWaiting(slot: Slot) {
+    if (slot.chatID) this.o.keepWaiting?.(slot.chatID, slot.queue.waiting.filter((w) => !w.payload.work && !w.payload.replaces).map((w) => w.text));
   }
 
   /** Ein verlassener Chat, in dem nichts mehr läuft, muss nicht im Speicher bleiben. */
@@ -426,6 +434,7 @@ export class ChatController {
     Object.assign(slot, p);
     if (slot === this.slot) this.set(p);
     if ("approvals" in p || "chatID" in p) this.noteActive();
+    if ("chatID" in p) this.keepWaiting(slot);
   }
 
   private noteActive() {

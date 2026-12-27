@@ -732,3 +732,26 @@ describe("An answer cut off while a step was running", () => {
     expect(JSON.stringify(seen[0])).toContain("no result");
   });
 });
+
+it("Waiting messages are reported until they are sent or taken back, also in a chat that had no id yet", async () => {
+  const kept = new Map<string, readonly string[]>();
+  const { c, backend, idle } = setup([[page("One"), { text: "Done." }]], { permission: "full", options: { keepWaiting: (id, texts) => kept.set(id, texts) } });
+  const tool = backend.chatTool, create = backend.chatCreate;
+  let release: (() => void) | undefined, made!: () => void;
+  backend.chatCreate = async () => { await new Promise<void>((r) => { made = r; }); return create(); };
+  backend.chatTool = async (name, input) => { if (!release) await new Promise<void>((r) => { release = r; }); return tool(name, input); };
+  c.send("start");
+  c.send("first");
+  await until(() => !!made);
+  made();
+  await until(() => !!release);
+  const id = c.getState().chatID!;
+  expect(kept.get(id)).toEqual(["first"]);
+  const second = c.send("second")!;
+  expect(kept.get(id)).toEqual(["first", "second"]);
+  c.removeQueued(second);
+  expect(kept.get(id)).toEqual(["first"]);
+  release!();
+  await idle();
+  expect(kept.get(id)).toEqual([]);
+});

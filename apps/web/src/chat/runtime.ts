@@ -1,5 +1,6 @@
 // BSD-159: der eine ChatController der App und der Haken für Tests/E2E (`globalThis.__basedChat`): eine
 // ScriptedEngine statt eines echten Anbieters einsetzen – deterministisch, ohne Netz.
+import { keepWaiting } from "./waitingDraft.js";
 import { callRules, chatTitleFrom, combineToolHosts, companyPolicies, MAIN_AGENT_ID, Permissions, ScriptedEngine, touchedPages, type AgentData, type ChatEvent, type ProjectData, type Rec, type ScriptStep, type StoredChatEvent } from "@based/brain";
 import type { StoreClient } from "../worker/client.js";
 import { aiConfig } from "./aiConfig.js";
@@ -96,7 +97,7 @@ export function chatController(client: StoreClient): ChatController {
         await loadWebAccess();
         return webApiNow() ?? (await loadWebAccess(true)).reason ?? "Web search isn't available.";
       },
-      webRefusal,
+      webRefusal, keepWaiting,
       paths: async (ids) => (await Promise.all(ids.map((id) => client.chatPagePaths(id)))).flat(),
       onTurnEnd: (t) => void recordChatRun(client, t).catch(() => undefined),
       // BSD-245: die globalen Regeln (Einstellungen → Main agent) gelten auch im Chat, mit Pfad-Regeln.

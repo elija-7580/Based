@@ -83,7 +83,7 @@ function TextEditor({ row, prop, anchor, onClose, onCommitNext, onTab, initialTe
   const finish = useRef<(now?: string) => void>(() => {});
   // Abnahme G-3: „@“ an einer Wortgrenze öffnet die Objekt-Auswahl der Shell. Sie liegt als Dialog über dem Feld;
   // Escape und Klicks gehören ihr (holdPopovers), das Feld bleibt offen und bekommt danach den Fokus zurück.
-  const mentions = useContext(ShellSlots).mentions;
+  const { mentions, cellDrafts } = useContext(ShellSlots);
   const [picking, setPicking] = useState<{ text: string; start: number; range: [number, number] }>();
   const isPicking = picking !== undefined;
   useEffect(() => (isPicking ? holdPopovers() : undefined), [isPicking]);
@@ -151,6 +151,15 @@ function TextEditor({ row, prop, anchor, onClose, onCommitNext, onTab, initialTe
   useLayoutEffect(() => {
     done.current = false;
     return () => { if (typed.current && !store.isReadOnly) commitNow.current(); };
+  }, [store]);
+  useLayoutEffect(() => { if (typed.current || initialText !== undefined) cellDrafts?.keep(row.id, prop.id, opened, text); }, [text, cellDrafts]);
+  useLayoutEffect(() => () => cellDrafts?.drop(row.id, prop.id), [cellDrafts]);
+  // Der Tab geht zu, die Zelle steht noch offen: Getipptes gleich in die Zeile, vor dem Sichern des Rests (`capture`). Kommt
+  // der Tab zurück, gilt das Feld weiter.
+  useEffect(() => {
+    const leaving = () => { if (typed.current && !store.isReadOnly && !done.current) { commitNow.current(); done.current = false; } };
+    window.addEventListener("pagehide", leaving, true);
+    return () => window.removeEventListener("pagehide", leaving, true);
   }, [store]);
   /** Eine neue Aufgabe ohne Namen und ohne Angaben bleibt nicht stehen (logic/draftRow.ts). */
   const leave = () => { if (prop.type === "title") dropDraft(store, row.id); };

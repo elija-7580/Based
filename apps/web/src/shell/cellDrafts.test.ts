@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+// @vitest-environment jsdom
+import { createDatabase, MemoryPersistence, setValue, plainText, pv, valueCase, WorkspaceStore } from "@based/core";
+import { beforeEach, expect, it, vi } from "vitest";
+import type { StoreClient } from "../worker/client.js";
+import { cellDrafts, openCells, restoreCells } from "./cellDrafts.js";
+
+function setup() {
+  const store = new WorkspaceStore({ persistence: new MemoryPersistence([]), node: "test" });
+  const made = createDatabase(store, { parent: "w", title: "Notes", sampleRows: 1, undoable: false });
+  const db = structuredClone(store.databases.get(made.databaseID)!);
+  db.properties = [...db.properties.filter((p) => p.type === "title"), { id: "a", name: "Alpha", type: "text" }];
+  store.transact("schema", (tx) => tx.put({ kind: "database", data: db }), { undoable: false });
+  const row = store.children("d:" + db.id)[0]!;
+  const command = vi.fn(async () => "page"), showNotice = vi.fn(), close = vi.fn();
+  const client = {
+    openPage: async (id: string) => { if (!store.blocks.has(id)) throw new Error("gone"); return { store, close }; },
+    command, showNotice, settled: async () => undefined,
+  } as unknown as StoreClient;
+  return { store, row, client, command, showNotice, close, value: () => { const v = valueCase(store.blocks.get(row)?.values?.a)?.[1]; return v === undefined ? undefined : plainText(v as never); } };
+}
+beforeEach(() => sessionStorage.clear());
+
+it("writes the text of a cell that was open at the end into its cell, once", async () => {
+  const s = setup();
+  cellDrafts.keep(s.row, "a", "", "a long text");
+  await restoreCells(s.client, openCells(false));
+  expect([s.value(), openCells(false), s.close.mock.calls.length, s.command.mock.calls.length]).toEqual(["a long text", [], 1, 0]);
+});
+
+it("overwrites nothing newer: the text goes to the Inbox, also when the row is gone", async () => {
+  const s = setup();
+  cellDrafts.keep(s.row, "a", "", "typed before the end");
+  cellDrafts.keep("no-row", "a", "", "another one");
+  setValue(s.store, s.row, "a", pv("text", "newer"));
+  await restoreCells(s.client, openCells(false));
+  expect(s.value()).toBe("newer");
+  expect(s.command.mock.calls.map((c) => (c as unknown as [{ text: string }])[0].text).sort()).toEqual(["another one", "typed before the end"]);
+  expect(s.showNotice).toHaveBeenCalledTimes(1);
+  expect(openCells(false)).toEqual([]);
+});
+
+it("keeps nothing of a closed or unchanged cell, and leaves an open one to the tab this one was copied from", async () => {
+  cellDrafts.keep("r", "a", "old", "old and new"); cellDrafts.drop("r", "a");
+  cellDrafts.keep("r", "a", "old", "old");
+  expect(openCells(false)).toEqual([]);
+  cellDrafts.keep("r", "a", "old", "old and new");
+  expect(openCells(true)).toEqual([]);
+  expect(openCells(false)).toEqual([]);
+});

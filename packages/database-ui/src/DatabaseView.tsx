@@ -11,7 +11,7 @@ import {
 import { hasAppRows } from "./logic/appRows.js";
 import { dropDraft, keepDraft, noteDraft } from "./logic/draftRow.js";
 import { joinUndo, undoOwner } from "./logic/undoOwner.js";
-import { DBContext, INLINE_PAGE_SIZE, ClearSearch, RowNoun, TypeToEdit, InlineView, PhoneRows, ShellSlots, useDatabaseContext, useDB, type Assignable, type DatabaseSource, type FileHost, type FormRenderProps, type MentionHost, type RelationSource, type RowActions } from "./context.js";
+import { DBContext, INLINE_PAGE_SIZE, ClearSearch, RowNoun, TypeToEdit, InlineView, PhoneRows, ShellSlots, useDatabaseContext, useDB, type Assignable, type CellDrafts, type DatabaseSource, type FileHost, type FormRenderProps, type MentionHost, type RelationSource, type RowActions } from "./context.js";
 import { countConditions, describeCondition, topConditions } from "./logic/filters.js";
 import { openModeOf, parsePeek, peekPosition, peekShortcut, restorePeek, rowOrder, serializePeek, type OpenMode, type PeekState } from "./logic/peek.js";
 import { FilterEditor } from "./menus/FilterEditor.js";
@@ -87,6 +87,7 @@ export interface DatabaseViewProps {
   relations?: RelationSource | undefined;
   /** Abnahme G-3: Objekt-Auswahl und Adressen der Shell für „@“ in Textzellen; ohne: Textzellen bleiben reiner Text. */
   mentions?: MentionHost | undefined;
+  cellDrafts?: CellDrafts | undefined;
   /** Erster Wochentag für Kalender und Timeline (0 = Sonntag … 6 = Samstag) aus den App-Einstellungen; sonst aus dem Locale. */
   weekStart?: number | undefined;
   /** BSD-213: Sammelaktionen der Shell für ausgewählte Zeilen (in Tabs öffnen, Links kopieren). */
@@ -743,7 +744,7 @@ export function DatabaseView(props: DatabaseViewProps) {
   const ctx = useDatabaseContext(store, databaseID, { readOnly: props.readOnly, onOpenPage: props.onOpenPage, isAgentEdit: props.isAgentEdit, weekStart: props.weekStart, rowActions: props.rowActions, scope: props.scope });
   const style = { height: props.height ?? (props.inline ? "auto" : "100%") };
   const inline = useMemo(() => (props.inline ? { pageSize: INLINE_PAGE_SIZE } : null), [props.inline]);
-  const slots = useMemo(() => ({ renderForm: props.renderForm, renderSystemList: props.renderSystemList, files: props.files, ai: props.ai, databases: props.databases, people: props.people, assignees: props.assignees, relations: props.relations, mentions: props.mentions }), [props.renderForm, props.renderSystemList, props.files, props.ai, props.databases, props.people, props.assignees, props.relations, props.mentions]);
+  const slots = useMemo(() => ({ renderForm: props.renderForm, renderSystemList: props.renderSystemList, files: props.files, ai: props.ai, databases: props.databases, people: props.people, assignees: props.assignees, relations: props.relations, mentions: props.mentions, cellDrafts: props.cellDrafts }), [props.renderForm, props.renderSystemList, props.files, props.ai, props.databases, props.people, props.assignees, props.relations, props.mentions, props.cellDrafts]);
   // BSD-293: ⌘Z/⇧⌘Z (⌘Y) für Änderungen in der Datenbank, solange der Fokus nicht in einem Textfeld oder Editor liegt.
   // Mehrere Datenbanken im Fenster (geteilte Ansicht: jede mit eigenem Store): genau eine nimmt die Taste (logic/undoOwner.ts).
   const root = useRef<HTMLDivElement>(null);

@@ -80,6 +80,8 @@ import { installUnloadGuard } from "./shell/unloadGuard.js";
 import { memoryAlertsAllowed, onlyInWindow, storageAlertKind, workspaceMark } from "./shell/storageLoss.js";
 import { installChunkReload } from "./shell/chunkReload.js";
 import { FormDrafts } from "@based/ui/astryx";
+import { returnWaiting } from "./chat/waitingDraft.js";
+import { openCells, restoreCells } from "./shell/cellDrafts.js";
 import { takeDrafts } from "./shell/draftsOnDevice.js";
 import { anyDirtyDraft, confirmLeave, dirtyDraft, useDraftOwner } from "./shell/draftGuard.js";
 import { exposeReplayHooks, installBugRecorder } from "./shell/bugReport.js";
@@ -298,7 +300,7 @@ function start(guest: GuestBoot | undefined) {
   // dann hinter dem ersten Zeichnen (rund 100 ms, in denen der Worker auf `init` wartete).
   let firstSync: ReturnType<typeof syncConfig.load> | undefined = syncConfig.load();
   const settings = firstSync.catch(() => undefined);
-  const drafts = guest ? undefined : takeDrafts({ own: isPageWindow() }).catch(() => undefined);
+  const drafts = guest ? undefined : takeDrafts({ own: isPageWindow() }).then(({ copied }) => { returnWaiting(copied); return openCells(copied); }).catch(() => []);
   const link = new StoreLink({
     ...browserLinkOptions(guest ? `based-guest-${guest.id}` : undefined),
     ...(guest ? { lockName: `based-guest-${guest.id}` } : {}),
@@ -479,7 +481,8 @@ function start(guest: GuestBoot | undefined) {
     .init({})
     .then((r) => {
       // Ohne dauerhaften Speicher bleibt das Journal liegen: es holte die Zeichen nur in den Arbeitsspeicher und wäre dann gelöscht.
-      if (!guest && r.persistent) void client.replayJournal(journalStorage()).then((n) => { if (n > 0) diagnosticsLog.add("info", `restored ${n} unsaved change${n === 1 ? "" : "s"} from the last session`); }, () => undefined);
+      if (!guest && r.persistent) void client.replayJournal(journalStorage()).then((n) => { if (n > 0) diagnosticsLog.add("info", `restored ${n} unsaved change${n === 1 ? "" : "s"} from the last session`); }, () => undefined)
+        .then(async () => restoreCells(client, await drafts ?? [])).catch(() => undefined);
       if (r.created && r.homePageID) recentPages.touch(r.homePageID);
       if (!guest && syncConfig.unread()) followSync(client);
       // BSD-275: frischer Workspace → Willkommensbildschirm an Stelle von Home (nicht für Gäste, nicht in E2E-Browsern)
