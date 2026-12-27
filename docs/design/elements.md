@@ -886,7 +886,7 @@ Vier Arten. Jede Einblendung in Based ist eine davon.
 | Tooltip | 500 ms nach dem Überfahren, 120 ms einblenden; beim Weiterwandern zum Nachbarn sofort | 80 ms | Verlassen, Escape, Klick |
 | Menü, Popover | sofort, 120 ms einblenden + 4 px vom Auslöser weg | 80 ms | Auswahl, Klick daneben, Escape |
 | Dialog, Seitenblatt | 180 ms einblenden + 8 px (Blatt: von rechts) | 120 ms | Aktion, Escape; Klick daneben nur ohne Eingaben |
-| Hinweis | 180 ms einblenden + 8 px von unten | 120 ms | nach 4 s, oder wenn der Anlass endet (Taste losgelassen) |
+| Hinweis | 180 ms einblenden + 8 px von unten | 120 ms | nach 4 s, mit Knopf am Touchscreen nach 8 s (dort gibt es kein ⌘Z), oder wenn der Anlass endet (Taste losgelassen) |
 
 - Nur in der iPhone-App kommen zwei Wege über den ganzen Schirm dazu, Seite und Blatt, mit `duration-page` (350 ms) und
   `ease-page` („Gefühl und Bewegung in der iPhone-App“). Sonst benutzt diese Werte niemand.

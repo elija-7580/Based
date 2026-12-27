@@ -1248,9 +1248,11 @@ final class BasedUITests: XCTestCase {
         XCTAssertTrue(entry.waitForNonExistence(timeout: 5), "An empty Return did not close the field")
         XCTAssertTrue(find("Pick a cover for January").waitForExistence(timeout: 5), "The second task is missing")
         press(app.buttons["Complete Order the paper samples"].firstMatch, "the circle")
-        XCTAssertTrue(app.buttons["Undo"].waitForExistence(timeout: 5), "No way back after ticking off")
+        // The hint goes after eight seconds, so it is not looked for twice: a slow simulator needs two for each look.
+        let undo = app.buttons["Undo"].firstMatch
+        XCTAssertTrue(undo.waitForExistence(timeout: 5), "No way back after ticking off")
         photo("06c-task-done")
-        press(app.buttons["Undo"].firstMatch, "Undo")
+        undo.tap()
         XCTAssertTrue(app.buttons["Complete Order the paper samples"].waitForExistence(timeout: 5), "Undo did nothing")
         let task = find("Pick a cover for January")
         XCTAssertTrue(drag(spot(0.15, 0.5, of: task), to: spot(0.5, 0.5, of: task), "task", velocity: .slow) { app.buttons["Due"].waitForExistence(timeout: 3) }, "The swipe shows no action")
