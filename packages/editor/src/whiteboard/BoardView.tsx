@@ -25,7 +25,8 @@ export interface BoardViewProps {
   readOnly: boolean;
   /** Dateispeicher der App (wie im Editor): Datei ablegen → Adresse; Adresse → abrufbare URL. Ohne: keine Dateien. */
   uploadFile?: (file: File) => Promise<string>;
-  resolveFileUrl?: (url: string) => Promise<string>;
+  /** `wanted`: ob das Board die Datei noch zeigen will. Solange, wird weiter versucht, sie zu laden. */
+  resolveFileUrl?: (url: string, wanted?: () => boolean) => Promise<string>;
   /** Seitenkarte öffnen (Doppelklick, Enter). */
   onOpenPage?: (pageID: string) => void;
   /** Titel aller Seiten (ID → Titel): Seitenkarten zeigen den heutigen Titel. */
@@ -48,7 +49,7 @@ export interface BoardEmbed {
 }
 
 interface FileHost {
-  upload: ((file: File) => Promise<string>) | undefined; resolve: ((url: string) => Promise<string>) | undefined; titles?: ReadonlyMap<string, string> | undefined;
+  upload: ((file: File) => Promise<string>) | undefined; resolve: ((url: string, wanted?: () => boolean) => Promise<string>) | undefined; titles?: ReadonlyMap<string, string> | undefined;
   pickPage?: (() => Promise<string | undefined>) | undefined; renderPage?: ((pageID: string, editable: boolean) => ReactNode) | undefined;
   openPage?: ((pageID: string) => void) | undefined;
 }
@@ -241,7 +242,7 @@ function BoardSurface({ ctl, host, pageID, titles }: { ctl: BoardController; hos
   const savePresets = (next: InkPreset[]) => { setPresets(next); storePresets(next); };
   const picker = useRef<HTMLInputElement>(null);
   // Gleichbleibende Funktion für die eingebetteten Vorschauen (die App reicht bei jedem Zeichnen eine neue herein).
-  const resolveFile = useRef((url: string) => host.current.resolve?.(url) ?? Promise.reject(new Error("no file store"))).current;
+  const resolveFile = useRef((url: string) => host.current.resolve?.(url, () => !!root.current?.isConnected) ?? Promise.reject(new Error("no file store"))).current;
   const [busyFiles, setBusyFiles] = useState(0);
   /** Dateien in den Speicher legen und als Objekte ablegen (`at`: Stelle auf der Fläche in CSS-px, sonst Mitte). */
   const addFiles = async (list: readonly File[], at?: { x: number; y: number }) => {
@@ -318,9 +319,9 @@ function BoardSurface({ ctl, host, pageID, titles }: { ctl: BoardController; hos
     let themeVersion = 0;
     // Bilder: erst laden, wenn sie zu sehen sind; verkleinert entpackt; begrenzte Zahl im Speicher.
     const loaded = () => { layerKey = ""; schedule(); };
-    const imageCache = new BoardImageCache((ref) => host.current.resolve?.(ref), loaded);
-    const textCache = new BoardTextCache((ref) => host.current.resolve?.(ref), loaded);
-    const pdfCache = new BoardPdfCache((ref) => host.current.resolve?.(ref), loaded);
+    const imageCache = new BoardImageCache((ref, wanted) => host.current.resolve?.(ref, wanted), loaded);
+    const textCache = new BoardTextCache((ref, wanted) => host.current.resolve?.(ref, wanted), loaded);
+    const pdfCache = new BoardPdfCache((ref, wanted) => host.current.resolve?.(ref, wanted), loaded);
     const images = { get: { image: imageCache.get, text: textCache.get, pdf: pdfCache.get, title: (id: string) => host.current.titles?.get(id) }, destroy: () => { imageCache.destroy(); textCache.destroy(); pdfCache.destroy(); } };
 
     const draw = () => {
@@ -413,6 +414,9 @@ function BoardSurface({ ctl, host, pageID, titles }: { ctl: BoardController; hos
       // Kein Standard-Fokuswechsel: sonst nimmt der Browser einem gerade geöffneten Textfeld den Fokus wieder weg
       // (Text-Werkzeug: klicken, tippen – es passierte nichts, Elija 17.11.).
       if (e.button !== 1) e.preventDefault();
+      // Der Klick auf die Fläche beendet das Schreiben. Weil er den Fokus nicht wechselt, muss das Feld ihn hier abgeben:
+      // sonst löste ein Doppelklick die offene Bearbeitung ab, und der Text wäre weg.
+      if (ctl.editing) editRef.current?.blur();
       if (!ctl.editing) el.focus({ preventScroll: true });
       lastPointer = at(e);
       if (e.pointerType === "touch") {
@@ -629,8 +633,21 @@ function BoardSurface({ ctl, host, pageID, titles }: { ctl: BoardController; hos
   const editType = edit ? EDIT_TYPE[edit.kind] : undefined;
   // Text-Objekte wachsen mit: so hoch wie der Text im Eingabefeld – mit Markdown so hoch wie der gesetzte Text, den die
   // Fläche danach zeigt (Überschriften größer, Zaunzeilen weg).
+  const heightOf = (el: HTMLTextAreaElement) => (edit?.kind === "text" ? boardTextHeight(el.value.replace(/\s+$/, ""), edit.rect.w) : undefined) ?? el.scrollHeight;
+  const typed = (el: HTMLTextAreaElement) => ctl.draftEdit(el.value, heightOf(el));
+  // Nach einer Tipp-Pause sichern: Beenden der Mac-App meldet sich beim Fenster nicht mehr.
+  useEffect(() => {
+    if (!edit) return;
+    let last: number | undefined;
+    const save = () => ctl.saveDraft();
+    const el = editRef.current;
+    const later = () => { window.clearTimeout(last); last = window.setTimeout(save, 1500); };
+    el?.addEventListener("input", later);
+    window.addEventListener("pagehide", save);
+    return () => { window.clearTimeout(last); el?.removeEventListener("input", later); window.removeEventListener("pagehide", save); };
+  }, [ctl, edit]);
   const commit = (el: HTMLTextAreaElement, next = false) => {
-    const height = (edit?.kind === "text" ? boardTextHeight(el.value.replace(/\s+$/, ""), edit.rect.w) : undefined) ?? el.scrollHeight;
+    const height = heightOf(el);
     ctl.commitEdit(el.value, { height, next });
     if (!next) root.current?.focus({ preventScroll: true });
   };
@@ -660,15 +677,20 @@ function BoardSurface({ ctl, host, pageID, titles }: { ctl: BoardController; hos
         </div>
       ) : null}
       {edit && editType ? (
-        <textarea key={edit.id ?? "new"} className="wb-edit" data-kind={edit.kind} data-testid="board-edit" aria-label="Text" defaultValue={edit.text} autoFocus spellCheck ref={editRef}
+        <textarea key={edit.n} className="wb-edit" data-kind={edit.kind} data-testid="board-edit" aria-label="Text" defaultValue={edit.text} autoFocus spellCheck ref={editRef}
           rows={1}
           style={{
             left: (edit.rect.x - ctl.camera.x) * ctl.camera.zoom, top: (edit.rect.y - ctl.camera.y) * ctl.camera.zoom, width: edit.rect.w, height: edit.kind === "text" ? undefined : edit.rect.h,
             minHeight: edit.rect.h, transform: `scale(${ctl.camera.zoom})`, padding: editType.pad, fontSize: editType.size, fontWeight: editType.weight, lineHeight: editType.leading,
           }}
           onFocus={(e) => { const n = e.currentTarget.value.length; e.currentTarget.setSelectionRange(n, n); }}
-          onInput={(e) => { if (edit.kind === "text") grow(e.currentTarget); }}
-          onBlur={(e) => { if (ctl.editing === edit) commit(e.currentTarget); }}
+          onInput={(e) => { if (edit.kind === "text") grow(e.currentTarget); typed(e.currentTarget); }}
+          onBlur={(e) => {
+            if (ctl.editing !== edit) return;
+            // Nur die App gewechselt (⌘Tab): sichern und offen lassen. Der Fokus kommt mit dem Fenster zurück.
+            const el = e.currentTarget, doc = el.ownerDocument;
+            if (!doc.hasFocus() || doc.activeElement === el) { typed(el); ctl.saveDraft(); } else commit(el);
+          }}
           onKeyDown={(e) => {
             e.stopPropagation();
             if (e.key === "Escape" || (e.key === "Enter" && (e.metaKey || e.ctrlKey || edit.kind === "frame" || edit.kind === "connector"))) { e.preventDefault(); commit(e.currentTarget); }

@@ -25,6 +25,7 @@ interface State {
 }
 const NONE: readonly CalDavProblem[] = [];
 /** So bald wird nach einem Konto, das nur langsam antwortet, noch einmal gefragt – und höchstens so oft nacheinander. */
+const READ_MS = 45_000;
 const PENDING_MS = 3000, PENDING_TRIES = 12;
 const problemsOf = (e: unknown): readonly CalDavProblem[] => {
   const list = (e as { problems?: unknown } | undefined)?.problems;
@@ -48,7 +49,9 @@ class CalDavStore {
   private async call<T>(method: string, path: string, body?: unknown): Promise<T> {
     const server = this.state.server ?? (await serverAccess());
     if (!server) throw new Error("Calendar writing needs a Based server (the Mac app or your own). Connect one under Settings → Sync.");
-    const res = await fetch(server.url.replace(/\/+$/, "") + path, { method, headers: { Authorization: `Bearer ${server.token}`, ...(body !== undefined ? { "Content-Type": "application/json" } : {}) }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
+    // Lesen hat eine Frist: ein Server, der nie antwortet, hielte den Kalender sonst für immer im Laden. Schreiben nicht –
+    // nach einem Abbruch wüsste niemand, ob der Termin angelegt ist.
+    const res = await fetch(server.url.replace(/\/+$/, "") + path, { method, ...(method === "GET" ? { signal: AbortSignal.timeout(READ_MS) } : {}), headers: { Authorization: `Bearer ${server.token}`, ...(body !== undefined ? { "Content-Type": "application/json" } : {}) }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
     const data = (await res.json().catch(() => ({}))) as { error?: string; problems?: unknown } & T;
     if (!res.ok) throw Object.assign(new Error(res.status === 404 && !data.error ? "Your Based server is too old for this. Update it and try again." : (data.error ?? `HTTP ${res.status}`)), { problems: data.problems });
     return data;

@@ -19,7 +19,9 @@ export type MeetingSectionKind = "notes" | "summary";
 
 /** Steht in `meeting.error`, wenn Based mitten in der Aufnahme zuging und der Ton bis dahin gesichert ist: ein Hinweis, kein Fehler. */
 export const recordingCutNote = (upTo: string) => `Based closed during this recording. Everything up to ${upTo} is saved.`;
-export const isRecordingCutNote = (error: string | undefined) => error?.startsWith("Based closed during this recording.") === true;
+/** Das Mikrofon wurde während der Aufnahme abgezogen oder vom System entzogen: ab da käme nur noch Stille. */
+export const micLostNote = (upTo: string) => `The microphone was disconnected during this recording. Everything up to ${upTo} is saved.`;
+export const isRecordingCutNote = (error: string | undefined) => /^(Based closed|The microphone was disconnected) during this recording\./.test(error ?? "");
 
 /** Sprecher-ID der Mikrofonspur. */
 export const ME_SPEAKER = "me";

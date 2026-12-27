@@ -66,40 +66,51 @@ function useCalendarRange(client:StoreClient, fromMs:number, toMs:number, reload
   const remote=useSyncExternalStore(dav.subscribe,dav.getState);
   const revision=useSyncExternalStore(client.subscribe,()=>client.getState().agents?.workspaceCalendarRevision);
   const zone=deviceZone();
-  const [result,setResult]=useState<{key:string; events:CalendarEvent[]; failed:boolean; problems:readonly CalDavProblem[]}>();
-  const key=JSON.stringify([fromMs,toMs,zone,revision,reload]);
+  const [result,setResult]=useState<{key:string; events:CalendarEvent[]; failed:boolean; problems:readonly CalDavProblem[]; done:boolean}>();
+  const range=JSON.stringify([fromMs,toMs,zone]);
+  const key=JSON.stringify([range,revision,reload]);
+  /** Was jede Quelle für diesen Zeitraum zuletzt sagte: steht weiter da, bis sie neu geantwortet hat. */
+  const last=useRef<{range:string; parts:Map<string,CalendarEvent[]>}>({range:"",parts:new Map()});
   useEffect(()=>{void store.refresh();void dav.load(true);},[store,dav]);
   useEffect(()=>{
     let active=true;
     const missing:CalDavProblem[]=[];
     // CalDAV limits the requested interval. Split large views and merge events spanning a boundary.
-    const parts:Promise<CalendarEvent[]>[]=[
-      client.agents<CalendarEvent[]>({op:"calendarRange",fromMs,toMs,zone}),
-      store.eventsBetween(fromMs,toMs).then(rows=>rows.filter(e=>e.calendarID!==LOCAL_CALENDAR.id)),
-    ];
+    const parts=new Map<string,Promise<CalendarEvent[]>>([
+      ["based",client.agents<CalendarEvent[]>({op:"calendarRange",fromMs,toMs,zone})],
+      ["links",store.eventsBetween(fromMs,toMs).then(rows=>rows.filter(e=>e.calendarID!==LOCAL_CALENDAR.id))],
+    ]);
     if(remote.accounts.length) for(let start=fromMs; start<toMs; start=nextDay(start,91))
-      parts.push(dav.rangeBetween(start,Math.min(toMs,nextDay(start,91)),true).then(r=>{missing.push(...r.problems);return r.events;}));
-    void Promise.allSettled(parts).then(results=>{
-      if(!active) return;
+      parts.set("server:"+start,dav.rangeBetween(start,Math.min(toMs,nextDay(start,91)),true).then(r=>{missing.push(...r.problems);return r.events;}));
+    // Jede Quelle für sich: antwortet der Server nicht, stehen die eigenen Termine trotzdem da.
+    const before=last.current.range===range?last.current.parts:new Map<string,CalendarEvent[]>();
+    const now=new Map<string,CalendarEvent[]>();
+    let failed=false, open=parts.size;
+    const show=()=>{
       const map=new Map<string,CalendarEvent>();
-      let failed=false;
-      for (const part of results) {
-        if(part.status==="rejected" || !Array.isArray(part.value)) {failed=true;continue;}
-        for(const e of part.value) map.set(eventKey(e),e);
-      }
+      for(const id of parts.keys()) for(const e of now.get(id)??(open?before.get(id):undefined)??[]) map.set(eventKey(e),e);
       const events=Array.from(map.values()).sort((a,b)=>a.startMs-b.startMs||a.title.localeCompare(b.title));
-      setResult({key,events,failed,problems:missing});
+      setResult({key,events,failed,problems:[...missing],done:open===0});
+    };
+    const held=new Set(["based","links"]);
+    for(const [id,part] of parts) void part.then(rows=>{if(Array.isArray(rows)) now.set(id,rows); else failed=true;},()=>{failed=true;}).then(()=>{
+      if(!active) return;
+      open-=1; held.delete(id);
+      if(open===0) last.current={range,parts:now};
+      // Eigene und abonnierte Termine kommen zusammen ins Bild, was der Server hat, danach Stück für Stück.
+      if(open===0 || !held.size) show();
     });
     return ()=>{active=false;};
-  },[client,store,dav,remote.accounts,s.events,fromMs,toMs,zone,key]);
+  },[client,store,dav,remote.accounts,s.events,fromMs,toMs,zone,range,key]);
   const current=result?.key===key?result:undefined;
-  const incomplete=!current || current.failed || current.problems.length>0 || !!s.unreadable || s.loading || !s.loaded || !remote.loaded || !!remote.failed || remote.problems.length>0 ||
+  const incomplete=!current?.done || current.failed || current.problems.length>0 || !!s.unreadable || s.loading || !s.loaded || !remote.loaded || !!remote.failed || remote.problems.length>0 ||
     s.calendars.some(c=>!!c.error || c.paused || !c.fetchedAt);
   // Ein Konto, das der Server nicht lesen kann, nennt seinen Grund (Google: „Sign in again“) statt nur „Retry“.
   const problem=remote.problems[0]??current?.problems[0];
   const mailbox=problem?.signIn?remote.accounts.find(a=>a.id===problem.account)?.mailbox:undefined;
   const shown=current??(keep?result:undefined);
-  return {s,events:shown?.events??EMPTY,loading:!shown||!s.loaded,checking:!current,incomplete,problem,mailbox};
+  return {s,events:shown?.events??EMPTY,// Solange noch jemand antworten kann, heißt „nichts da“ nicht „keine Termine“.
+    loading:!shown||!s.loaded||(!!current && !current.done && !current.events.length),checking:!current?.done,incomplete,problem,mailbox};
 }
 
 type ClashProps = { client:StoreClient; known:{events:readonly CalendarEvent[];from:number;to:number;ready:boolean}; range:{startMs:number;endMs:number}; event?:CalendarEvent|undefined;
@@ -110,8 +121,8 @@ function EventClash(p:ClashProps) {
   return p.known.ready && from>=p.known.from && to<=p.known.to ? <ClashLine {...p} events={p.known.events} /> : <ClashElsewhere key={from+":"+to} {...p} from={from} to={to} />;
 }
 function ClashElsewhere(p:ClashProps&{from:number;to:number}) {
-  const {events,loading}=useCalendarRange(p.client,p.from,p.to,0);
-  return loading ? null : <ClashLine {...p} events={events} />;
+  const {events,checking}=useCalendarRange(p.client,p.from,p.to,0);
+  return checking ? null : <ClashLine {...p} events={events} />;
 }
 
 export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { client: StoreClient; onNavigate: (r: Route) => void;
@@ -711,7 +722,7 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
       { label: "Calendars and display…", description: "What is shown, time zone, import and export", onSelect: () => setPanel("filters") },
     ]} />;
   // Überschneidungen stehen schon beim Bearbeiten da, auch für Tage, die der Kalender gerade nicht zeigt.
-  const known=useMemo(()=>({events,from,to:Math.max(to,nextDay(offerStart,7)),ready:!loading}),[events,from,to,offerStart,loading]);
+  const known=useMemo(()=>({events,from,to:Math.max(to,nextDay(offerStart,7)),ready:!checking}),[events,from,to,offerStart,checking]);
   const clash=(range:{startMs:number;endMs:number},use:(startMs:number,endMs:number)=>void)=><EventClash {...{client,known,range,use}} event={dialog?.event} shown={e=>included.some(c=>inCalendar(e,c))} />;
   const editor=dialog?<EventDialog client={client} clash={clash} onMeetingNotes={dialog.event && notesEnabled ? () => openNotes(dialog.event!) : undefined} {...dialog} dirty={dirty} key={JSON.stringify([dialog.event?.id,dialog.defaultStart,dialog.scheduleTask,dialog.defaultTask?.id])} preferred={dialog.scheduleTask?LOCAL_CALENDAR.id:only?.id} calendars={s.writable} onClose={(m,created)=>{
           setDialog(undefined);
@@ -807,7 +818,7 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
       </div>
       {search?<div className="cal-controls-search"><BasedField label="Search visible dates" value={query} onChange={value=>{setQuery(value);setSel(undefined);setDraft(undefined);}} placeholder="Title, guest, location, calendar or link" autoFocus /></div>:null}
       {quickEntry}
-      {!loading && incomplete && !s.loading?<div className="cal-warning"><span className="t-desc" role={signInError?"alert":undefined}>{signInError??problem?.message??"Some calendars could not be checked."}</span>
+      {!loading && !checking && incomplete && !s.loading?<div className="cal-warning"><span className="t-desc" role={signInError?"alert":undefined}>{signInError??problem?.message??"Some calendars could not be checked."}</span>
         {mailbox?<BasedButton label="Sign in again" variant="ghost" onClick={signIn} />
           :<BasedButton label="Retry" variant="ghost" onClick={retry} />}</div>:null}
       <div className="cal-body" ref={body} tabIndex={-1}

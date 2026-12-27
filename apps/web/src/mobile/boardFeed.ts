@@ -194,7 +194,7 @@ export class BoardHand {
         if (of.id !== undefined && !o) continue;
         const now = o && ((isConnector(o) ? o.label : o.text) ?? "");
         // Steht dort inzwischen etwas anderes, überschreibt es niemand: Der Text kommt daneben.
-        ctl.editing = now === undefined || trimmed(now) === trimmed(of.text) ? of : { id: undefined, kind: "text", rect: { ...of.rect, y: of.rect.y + of.rect.h + 16 }, text: "" };
+        ctl.editing = now === undefined || trimmed(now) === trimmed(of.text) ? of : { id: undefined, kind: "text", rect: { ...of.rect, y: of.rect.y + of.rect.h + 16 }, text: "", n: of.n };
         this.commit(of, text, height);
       }
       // Was gerade geschrieben wird, bleibt offen.

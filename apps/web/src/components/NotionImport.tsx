@@ -74,6 +74,9 @@ export function NotionImport({ client, onBack, onDone, onBusy, onClose }: Props)
   // Zeilen, aus denen sich kein Ziel lesen lässt (doppelte Links zählen nicht als Fehler).
   const unreadable = links.split("\n").filter((line) => line.trim() !== "" && parseNotionTargets(line).length === 0).length;
 
+  /** Nur Unlesbares im Feld: leer hieße „alles“, gemeint war aber eine Seite. */
+  const wrongLinks = !zip && unreadable > 0 && targets.length === 0;
+
   const verify = async () => {
     setCheck({ k: "busy" });
     try {
@@ -104,6 +107,7 @@ export function NotionImport({ client, onBack, onDone, onBusy, onClose }: Props)
 
   const start = async () => {
     if (zip) return startHybrid("full");
+    if (wrongLinks) return;
     let report: string | undefined;
     try {
       const t = await currentToken();
@@ -225,7 +229,7 @@ export function NotionImport({ client, onBack, onDone, onBusy, onClose }: Props)
           placeholder="Paste Notion links, one per line. Leave empty to import everything shared with the integration."
           value={links} onChange={(e) => setLinks(e.target.value)} />
       </label>}
-      {!zip && unreadable > 0 ? <p className="dialog-error" role="alert">{unreadable === 1 ? "One line isn’t a Notion link or ID and will be skipped." : `${unreadable} lines aren’t Notion links or IDs and will be skipped.`}</p> : null}
+      {!zip && unreadable > 0 ? <p className="dialog-error" role="alert">{wrongLinks ? "No valid Notion link. Fix it, or clear the field to import everything." : unreadable === 1 ? "One line isn’t a Notion link or ID and will be skipped." : `${unreadable} lines aren’t Notion links or IDs and will be skipped.`}</p> : null}
       <div className="notion-options">
         {zip ? null : <CheckboxInput label="Include sub-pages" value={subpages} onChange={setSubpages} />}
         <CheckboxInput label="Copy images and files" value={files} onChange={setFiles} />
@@ -239,7 +243,7 @@ export function NotionImport({ client, onBack, onDone, onBusy, onClose }: Props)
       ) : null}
       <div className="dialog-actions">
         <button type="button" className="btn ghost" onClick={onBack}>Back</button>
-        <button type="submit" className="btn primary" disabled={!token.trim() && !saved}>{zip ? "Import with export" : targets.length ? `Import ${targets.length === 1 ? "1 link" : `${targets.length} links`}` : "Import everything shared"}</button>
+        <button type="submit" className="btn primary" disabled={(!token.trim() && !saved) || wrongLinks}>{zip ? "Import with export" : targets.length ? `Import ${targets.length === 1 ? "1 link" : `${targets.length} links`}` : "Import everything shared"}</button>
       </div>
     </form>
   );

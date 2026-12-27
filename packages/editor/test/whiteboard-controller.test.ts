@@ -326,3 +326,43 @@ describe("Form der Verbindung", () => {
     expect(boardObjectFromBlock(store.blocks.get("a")!)).toMatchObject({ kind: "note", x: 0 });
   });
 });
+
+describe("Getipptes geht nicht verloren (Durchsicht 26. 12. 2026)", () => {
+  const text = (s: ReturnType<typeof setup>, id: string) => { const o = s.session.get(id); return o && "text" in o ? o.text : undefined; };
+
+  it("eine neue Bearbeitung übernimmt die offene", () => {
+    const s = setup([note("a"), note("b", 300, 0, "a1")]);
+    s.ctl.startEdit("a");
+    s.ctl.draftEdit("alpha");
+    s.ctl.startEdit("b");
+    expect(text(s, "a")).toBe("alpha");
+    s.ctl.draftEdit("beta");
+    s.ctl.startText({ x: 500, y: 500 });
+    expect(text(s, "b")).toBe("beta");
+    s.ctl.draftEdit("free");
+    s.ctl.startText({ x: 900, y: 900 });
+    expect(s.session.objects.filter((o) => o.kind === "text").map((o) => "text" in o && o.text)).toEqual(["free"]);
+  });
+
+  it("Schließen des Boards übernimmt; Sichern in der Tipp-Pause lässt das Feld offen und legt nur ein Objekt an", () => {
+    const s = setup();
+    s.ctl.startText({ x: 10, y: 10 });
+    const field = s.ctl.editing!.n;
+    s.ctl.draftEdit("one");
+    s.ctl.saveDraft();
+    expect(s.ctl.editing?.n).toBe(field);
+    s.ctl.draftEdit("one two");
+    s.ctl.saveDraft();
+    s.ctl.draftEdit("one two three");
+    s.ctl.destroy();
+    expect(s.session.objects.map((o) => "text" in o && o.text)).toEqual(["one two three"]);
+  });
+
+  it("nur angesehen: der Text, der inzwischen von woanders kam, bleibt", () => {
+    const s = setup([note("a", 0, 0, "a0", { text: "old" })]);
+    s.ctl.startEdit("a");
+    s.session.patch(new Map([["a", { text: "new" }]]));
+    s.ctl.commitEdit("old");
+    expect(text(s, "a")).toBe("new");
+  });
+});

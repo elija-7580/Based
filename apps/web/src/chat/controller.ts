@@ -911,7 +911,7 @@ export class ChatController {
         turn.push(e);
         w.show();
         w.scheduleSave();
-      });
+      }, undefined, this.approver(slot, signal));
     } catch (e) { problem = e; }
     if (started > done) {
       turn.push({ type: "toolResult", id: begun, output: called ? "Stopped before this step answered. Check whether it was done." : "This step was not run.", isError: true });
@@ -1149,6 +1149,26 @@ export class ChatController {
     });
   }
 
+  /** Der Store meldet neue Stände der Chats: kam im offenen, ruhenden von einem anderen Gerät etwas dazu, steht es gleich da. */
+  follow(chats: readonly ChatInfo[]): void {
+    const slot = this.slot, id = slot.chatID;
+    const now = id === undefined ? undefined : chats.find((c) => c.id === id);
+    if (!id || !now || slot.queue.isBusy || this.stored.get(id) === undefined || now.events === this.stored.get(id)) return;
+    void this.catchUp(slot, id, true).catch(() => undefined);
+  }
+
+  /** Den gespeicherten Verlauf übernehmen, wenn er nicht mehr der ist, den dieses Fenster kennt. */
+  private catchUp(slot: Slot, id: string, idle = false): Promise<void> {
+    return this.chain(async () => {
+      const known = this.stored.get(id);
+      if (known === undefined || slot.unsaved || slot.gone || (idle && slot.queue.isBusy)) return;
+      const now = (await this.o.backend.chatLoad(id)).events;
+      if (now.length === known || (idle && slot.queue.isBusy)) return;
+      this.stored.set(id, now.length);
+      this.patch(slot, { events: now });
+    });
+  }
+
   /** Den Verlauf holen, falls er fehlt (das Öffnen ist gescheitert). */
   private async load(slot: Slot, id: string): Promise<void> {
     if (this.stored.get(id) !== undefined) return;
@@ -1262,6 +1282,27 @@ export class ChatController {
     throw new Error(localGone);
   }
 
+  /** Fragt mit einer Karte im Chat und wartet auf die Antwort. */
+  private approver(slot: Slot, signal: AbortSignal): NonNullable<ToolPolicy["approve"]> {
+    return (call, ended) => new Promise<boolean>((resolve) => {
+      if (signal.aborted || ended?.aborted) return resolve(false);
+      const key = "approval-" + ++approvalCount, load = this.o.backend.chatPreview;
+      const open = () => !signal.aborted && slot.approvals.some((a) => a.key === key);
+      const learn = (p: Partial<PendingApproval>) => { if (open()) this.patch(slot, { approvals: slot.approvals.map((a) => (a.key === key ? { ...a, ...p } : a)) }); };
+      // Der Turn ist vorbei, ohne dass jemand geantwortet hat (Server neu gestartet): die Karte fragt sonst ins Leere.
+      ended?.addEventListener("abort", () => {
+        resolve(false);
+        if (open()) this.patch(slot, { approvals: slot.approvals.filter((a) => a.key !== key) });
+      }, { once: true });
+      this.patch(slot, { approvals: [...slot.approvals, { key, call, resolve, ...(load ? { checking: true } : {}) }] });
+      if (!load) return;
+      const late = setTimeout(() => learn({ checking: false, unchecked: true }), PREVIEW_MS);
+      void load.call(this.o.backend, call.name, call.arguments)
+        .then((preview) => learn({ checking: false, unchecked: false, ...(preview ? { preview } : {}) }), () => learn({ checking: false, unchecked: true }))
+        .finally(() => clearTimeout(late));
+    });
+  }
+
   private async runTurn(slot: Slot, req: TurnRequest, signal: AbortSignal): Promise<void> {
     const text = req.text;
     const live = () => slot === this.slot;
@@ -1280,6 +1321,7 @@ export class ChatController {
       await slot.opening;
       const shown = slot.events;
       await this.flush(slot);
+      await this.catchUp(slot, id);
       if (req.replaces && slot.events !== shown) throw new Error("This chat changed on another device. Try again.");
       // Ereignisse vor diesem Turn: so viele, wie gespeichert sind (der Turn schreibt nur seinen Teil neu).
       start = await this.known(slot, id, req.replaces?.index);
@@ -1360,23 +1402,7 @@ export class ChatController {
     }
     const policy: ToolPolicy = {
       mode: this.permission(),
-      approve: (call, ended) => new Promise<boolean>((resolve) => {
-        if (signal.aborted || ended?.aborted) return resolve(false);
-        const key = "approval-" + ++approvalCount, load = this.o.backend.chatPreview;
-        const open = () => !signal.aborted && slot.approvals.some((a) => a.key === key);
-        const learn = (p: Partial<PendingApproval>) => { if (open()) this.patch(slot, { approvals: slot.approvals.map((a) => (a.key === key ? { ...a, ...p } : a)) }); };
-        // Der Turn ist vorbei, ohne dass jemand geantwortet hat (Server neu gestartet): die Karte fragt sonst ins Leere.
-        ended?.addEventListener("abort", () => {
-          resolve(false);
-          if (open()) this.patch(slot, { approvals: slot.approvals.filter((a) => a.key !== key) });
-        }, { once: true });
-        this.patch(slot, { approvals: [...slot.approvals, { key, call, resolve, ...(load ? { checking: true } : {}) }] });
-        if (!load) return;
-        const late = setTimeout(() => learn({ checking: false, unchecked: true }), PREVIEW_MS);
-        void load.call(this.o.backend, call.name, call.arguments)
-          .then((preview) => learn({ checking: false, unchecked: false, ...(preview ? { preview } : {}) }), () => learn({ checking: false, unchecked: true }))
-          .finally(() => clearTimeout(late));
-      }),
+      approve: this.approver(slot, signal),
       rules,
       paths: this.o.paths,
       onPlanned: plan.record,

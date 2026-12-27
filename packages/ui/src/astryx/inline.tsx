@@ -5,7 +5,7 @@
 // „allgemein popups reduzieren“, „eher so einzelne Felder“). Zwei Bausteine:
 // - BasedInlineForm: mehrere Angaben, steht im Seitenfluss dort, wo das Ergebnis erscheint. Gleiche Angaben wie BasedDialog.
 // - BasedInlineName: ein Name, direkt in der Zeile oder im Titel. Enter und Verlassen speichern, Escape verwirft.
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useReturnFocus } from "../native/returnFocus.js";
 import { BasedDialog, BasedDialogFooter, BasedField } from "./index.js";
 
@@ -26,6 +26,15 @@ export interface BasedInlineFormProps {
   testID?: string;
 }
 
+/** Ein Formular mit ungespeichertem Text, wie es die App beim Verlassen der Ansicht fragt. */
+export interface FormDraft { label: string; dirty(): boolean; save(): Promise<boolean>; discard(): void }
+/** Hook der App, der Formulare für die Rückfrage beim Verlassen anmeldet (apps/web shell/draftGuard.ts). Ohne App: nichts. */
+export const FormDrafts = createContext<(draft: FormDraft) => unknown>(() => undefined);
+
+/** Gleich nach dem Speichern führt mancher Weg weiter, bevor das Formular weg ist: dann ist nichts mehr zu fragen. */
+const SAVED_MS = 1000;
+const SAVE_WAIT_MS = 15_000;
+
 // Ein verstecktes Feld (Dateiauswahl) nimmt keinen Fokus: der bliebe sonst draußen, und Escape schlösse nichts.
 const TEXT = "input:not([type=checkbox], [type=radio], [type=file], [hidden]), textarea, [contenteditable=true]";
 
@@ -39,6 +48,23 @@ export function BasedInlineForm({ onClose, title, subtitle, children, actions, b
   const typed = useRef(false);
   const now = useRef({ onClose, onSubmit, busy, guard, asked });
   now.current = { onClose, onSubmit, busy, guard, asked };
+  const busyUntil = useRef(0);
+  useEffect(() => { if (busy) return () => { busyUntil.current = performance.now(); }; }, [busy]);
+  // Navigation, Zurück und Schließen gingen am Escape vorbei und nahmen Getipptes mit (Prüfung 26.12.2026, C05-4)
+  useContext(FormDrafts)({
+    label: title,
+    dirty: () => guard && !busy && typed.current && performance.now() - busyUntil.current > SAVED_MS && !!root.current && holdsText(root.current),
+    save: async () => {
+      if (!onSubmit) return false;
+      const el = root.current;
+      onSubmit();
+      // Gespeichert ist es, wenn das Formular geht; steht es danach noch da, sagt es selbst, was fehlt.
+      const end = performance.now() + SAVE_WAIT_MS;
+      do await new Promise((next) => setTimeout(next, 50)); while (el?.isConnected && now.current.busy && performance.now() < end);
+      return !el?.isConnected;
+    },
+    discard: () => onClose(),
+  });
   useReturnFocus();
   useEffect(() => {
     const el = root.current;

@@ -12,7 +12,7 @@ import {
 import { ShellSlots, useDB } from "../context.js";
 import { AUTOFILL_TYPES } from "../logic/autofill.js";
 import { addItem, conditionItem, EMPTY_FILTER, newCondition } from "../logic/filters.js";
-import { Confirm, Icon, MenuItem, MenuLabel, MenuSeparator, OptionPill, PROPERTY_ICONS, Popover, type Anchor } from "../ui.js";
+import { Confirm, Icon, MenuItem, MenuLabel, MenuSeparator, OptionPill, leaveOnEnter, PROPERTY_ICONS, Popover, type Anchor } from "../ui.js";
 import { useResultType } from "./FilterEditor.js";
 
 const DATE_FORMATS: [string, string][] = [["", "Full date"], ["MMM D, YYYY", "Month day, year"], ["MM/DD/YYYY", "Month/Day/Year"], ["DD/MM/YYYY", "Day/Month/Year"], ["YYYY/MM/DD", "Year/Month/Day"], ["YYYY-MM-DD", "ISO"]];
@@ -46,7 +46,7 @@ function OptionsConfig({ p }: { p: PropertySchema }) {
       {(p.options ?? []).map((o) => (
         <div key={o.id} className="dbui-option-config">
           <OptionPill name={o.name} color={o.color} of={p} />
-          <input className="dbui-input small" aria-label={`Rename ${o.name}`} defaultValue={o.name}
+          <input className="dbui-input small" aria-label={`Rename ${o.name}`} defaultValue={o.name} onKeyDown={leaveOnEnter}
             onBlur={(e) => { const t = e.target.value.trim(); if (t && t !== o.name) updateOption(store, db.id, p.id, o.id, (x) => { x.name = t; }); }} />
           <select className="dbui-select small" aria-label={`Color of ${o.name}`} value={o.color} onChange={(e) => updateOption(store, db.id, p.id, o.id, (x) => { x.color = e.target.value; })}>
             {COLORS.map((c) => <option key={c} value={c}>{c}</option>)}
@@ -72,6 +72,15 @@ function FormulaConfig({ p }: { p: PropertySchema }) {
   const { store, db, engine } = useDB();
   const [src, setSrc] = useState(p.formula ?? "");
   const first = engine.store.children("d:" + db.id)[0];
+  // Ohne „Done“ verlassen (Klick daneben, Escape, anderes Menü): das Getippte bleibt, wie beim Namen der Property.
+  const last = useRef(src);
+  last.current = src;
+  const save = useRef(() => {});
+  save.current = () => {
+    const now = store.databases.get(db.id)?.properties.find((x) => x.id === p.id);
+    if (now?.type === "formula" && last.current !== (now.formula ?? "")) updateProperty(store, db.id, p.id, (x) => { x.formula = last.current; }, "Edit formula");
+  };
+  useEffect(() => () => save.current(), []);
   const err = first ? (engine.valueById(first, p.id), engine.error(first, p.id))?.message : formulaSyntaxError(p.formula ?? "");
   return (
     <div className="dbui-config-section">
@@ -79,7 +88,7 @@ function FormulaConfig({ p }: { p: PropertySchema }) {
       <textarea className="dbui-input dbui-code" rows={4} aria-label="Formula" value={src} onChange={(e) => setSrc(e.target.value)} spellCheck={false} />
       <div className="dbui-row-actions">
         <span className="dbui-hint">{db.properties.filter((x) => x.id !== p.id).slice(0, 6).map((x) => `prop("${x.name}")`).join(" · ")}</span>
-        <button type="button" className="dbui-btn primary" onClick={() => updateProperty(store, db.id, p.id, (x) => { x.formula = src; }, "Edit formula")}>Done</button>
+        <button type="button" className="dbui-btn primary" onClick={() => save.current()}>Done</button>
       </div>
       {err && src === p.formula && <p className="dbui-hint danger" role="alert">{err}</p>}
     </div>
@@ -195,7 +204,7 @@ export function PropertyConfig({ p }: { p: PropertySchema }) {
     case "uniqueID":
       return (
         <label className="dbui-field"><span className="dbui-field-label">Prefix</span>
-          <input className="dbui-input" aria-label="ID prefix" defaultValue={p.idPrefix ?? ""} onBlur={(e) => updateProperty(store, db.id, p.id, (x) => { const t = e.target.value.trim(); if (t) x.idPrefix = t; else delete x.idPrefix; }, "ID prefix")} />
+          <input className="dbui-input" aria-label="ID prefix" defaultValue={p.idPrefix ?? ""} onKeyDown={leaveOnEnter} onBlur={(e) => { const t = e.target.value.trim(); if (t !== (p.idPrefix ?? "")) updateProperty(store, db.id, p.id, (x) => { if (t) x.idPrefix = t; else delete x.idPrefix; }, "ID prefix"); }} />
         </label>
       );
     default: return null;
@@ -302,7 +311,7 @@ function DescriptionField({ p }: { p: PropertySchema }) {
   const { store, db } = useDB();
   return (
     <label className="dbui-field"><span className="dbui-field-label">Description</span>
-      <input className="dbui-input" aria-label="Description" defaultValue={p.description ?? ""}
+      <input className="dbui-input" aria-label="Description" defaultValue={p.description ?? ""} onKeyDown={leaveOnEnter}
         onBlur={(e) => { const t = e.target.value.trim(); if (t !== (p.description ?? "")) updateProperty(store, db.id, p.id, (x) => { if (t) x.description = t; else delete x.description; }, "Description"); }} />
     </label>
   );

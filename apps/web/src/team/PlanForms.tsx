@@ -134,6 +134,9 @@ export function nodesFromSteps(steps: readonly StepDraft[], before: readonly Pla
   });
 }
 
+/** Anweisungen ohne Titel: kein leerer Schritt, er fiele sonst beim Speichern still weg (Prüfung 26.12.2026, C05-5). */
+export const isUnnamed = (s: StepDraft) => !s.title.trim() && !!s.instructions.trim();
+
 /** Neue, im Plan freie Kennung „step-N“. */
 export function nextStepID(steps: readonly StepDraft[]): string {
   let n = steps.length + 1;
@@ -156,6 +159,8 @@ function PlanStepsFormContent({ client, snap, plan, onClose }: { client: StoreCl
   const remove = (i: number) => setSteps((all) => all.filter((_, k) => k !== i).map((s) => ({ ...s, dependsOn: s.dependsOn.filter((d) => d !== all[i]!.id) })));
   const save = () => {
     if (busy) return;
+    const unnamed = steps.findIndex(isUnnamed);
+    if (unnamed >= 0) return setError(`Step ${unnamed + 1} needs a title.`);
     const nodes = nodesFromSteps(steps, plan.data.nodes);
     if (!nodes.length) return setError("Give at least one step a title.");
     setBusy(true);

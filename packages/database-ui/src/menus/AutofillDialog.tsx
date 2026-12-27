@@ -10,7 +10,9 @@ import { rowsOf, setPropertyAutofill, type Database, type PropertySchema, type W
 import { BasedButton, BasedCheck, BasedDialog, BasedField, BasedSwitcher } from "@based/ui/astryx";
 import { applyAutofill, AUTOFILL_PRESETS, proposeAutofill, valueText, type AutofillProgress, type AutofillProposal, type AutofillWriter } from "../logic/autofill.js";
 
-type Phase = { at: "setup" } | { at: "running"; progress: AutofillProgress } | { at: "review"; proposals: AutofillProposal[]; picked: Set<string> };
+type Phase = { at: "setup" } | { at: "running"; progress: AutofillProgress } | { at: "review"; proposals: AutofillProposal[]; picked: Set<string>; failed?: { rows: number; reason: string } };
+
+const failedText = (f: { rows: number; reason: string }) => `${f.rows === 1 ? "1 row was" : `${f.rows} rows were`} not filled.${f.reason ? ` ${f.reason}` : ""}`;
 
 export function AutofillDialog({ store, db, p, ai, onClose }: { store: WorkspaceStore; db: Database; p: PropertySchema; ai: AutofillWriter; onClose: () => void }) {
   const rows = useMemo(() => rowsOf(store, db.id).filter((r) => r.props?.isTemplate !== true), [store, db.id]);
@@ -35,8 +37,9 @@ export function AutofillDialog({ store, db, p, ai, onClose }: { store: Workspace
     const c = new AbortController();
     abort.current = c;
     setPhase({ at: "running", progress: { done: 0, total: count, filled: 0 } });
-    void proposeAutofill(store, db, p, ai, c.signal, { scope, instruction }, (progress) => setPhase({ at: "running", progress })).then((proposals) => {
-      setPhase({ at: "review", proposals, picked: new Set(proposals.map((x) => x.rowID)) });
+    let last: AutofillProgress | undefined;
+    void proposeAutofill(store, db, p, ai, c.signal, { scope, instruction }, (progress) => { last = progress; setPhase({ at: "running", progress }); }).then((proposals) => {
+      setPhase({ at: "review", ...(last?.failed ? { failed: { rows: last.failed, reason: last.error ?? "" } } : {}), proposals, picked: new Set(proposals.map((x) => x.rowID)) });
     });
   };
   const apply = () => {
@@ -63,6 +66,7 @@ export function AutofillDialog({ store, db, p, ai, onClose }: { store: Workspace
   ) : (
     <>
       <BasedButton label="Discard" variant="ghost" keys="Escape" onClick={onClose} />
+      {phase.failed && !phase.proposals.length ? <BasedButton label="Try again" variant="primary" keys="Mod+Enter" onClick={suggest} /> : null}
       {phase.proposals.length ? <BasedButton label={`Apply ${phase.picked.size}`} variant="primary" keys="Mod+Enter" disabled={phase.picked.size === 0} onClick={apply} /> : null}
     </>
   );
@@ -71,7 +75,7 @@ export function AutofillDialog({ store, db, p, ai, onClose }: { store: Workspace
   return createPortal(
     <BasedDialog open form width={520} busy={phase.at === "running"} onClose={() => { abort.current?.abort(); onClose(); }} title={`Autofill “${p.name}” with AI`}
       subtitle={phase.at === "review" ? "Nothing is changed until you apply. One undo step takes it all back." : "AI suggests a value for each row. You check them before anything changes."}
-      {...(phase.at === "setup" ? { onSubmit: suggest } : phase.at === "review" ? { onSubmit: apply } : {})} actions={actions} testID="autofill-dialog">
+      {...(phase.at === "setup" ? { onSubmit: suggest } : phase.at === "review" ? { onSubmit: phase.failed && !phase.proposals.length ? suggest : apply } : {})} actions={actions} testID="autofill-dialog">
       {phase.at === "setup" ? (
         <>
           <BasedField label={isText ? "Instruction" : "Extra guidance (optional)"} value={instruction} onChange={setInstruction} autoFocus
@@ -89,8 +93,9 @@ export function AutofillDialog({ store, db, p, ai, onClose }: { store: Workspace
       ) : phase.at === "running" ? (
         <p role="status" aria-busy="true" data-testid="autofill-progress">{`Asking AI… ${phase.progress.done} of ${phase.progress.total}`}</p>
       ) : phase.proposals.length === 0 ? (
-        <p role="status">No changes suggested.</p>
-      ) : (
+        phase.failed ? <p role="alert" className="dbui-hint danger">{failedText(phase.failed)}</p> : <p role="status">No changes suggested.</p>
+      ) : (<>
+        {phase.failed ? <p role="alert" className="dbui-hint danger">{failedText(phase.failed)}</p> : null}
         <ul className="dbui-autofill-review" aria-label="Suggested values" data-testid="autofill-review">
           {phase.proposals.map((x) => (
             <li key={x.rowID}>
@@ -99,7 +104,7 @@ export function AutofillDialog({ store, db, p, ai, onClose }: { store: Workspace
             </li>
           ))}
         </ul>
-      )}
+      </>)}
     </BasedDialog>,
     document.body,
   );

@@ -8,10 +8,12 @@ export class BoardTextCache {
   private readonly entries = new Map<string, Entry>();
   private clock = 0;
   private dead = false;
-  constructor(private readonly resolve: (ref: string) => Promise<string> | undefined, private readonly onLoad: () => void, private readonly max = 64) {}
+  constructor(private readonly resolve: (ref: string, wanted: () => boolean) => Promise<string> | undefined, private readonly onLoad: () => void, private readonly max = 64) {}
 
   get = (ref: string, name: string): TextPreview | undefined => {
     const e = this.entries.get(ref);
+    // Gescheitert: nach einer Weile noch einmal versuchen, wie bei Bildern.
+    if (e?.failed) { if (++this.clock - e.at > 600) this.entries.delete(ref); return undefined; }
     if (e) { e.at = ++this.clock; return e.preview; }
     this.entries.set(ref, { at: ++this.clock });
     void this.load(ref, name);
@@ -20,7 +22,7 @@ export class BoardTextCache {
 
   private async load(ref: string, name: string) {
     try {
-      const url = await this.resolve(ref);
+      const url = await this.resolve(ref, () => !this.dead);
       if (!url) throw new Error("no file store");
       const blob = await (await fetch(url)).blob();
       const text = await blob.slice(0, PREVIEW_BYTES).text();

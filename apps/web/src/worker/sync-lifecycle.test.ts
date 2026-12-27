@@ -167,6 +167,19 @@ describe("Sync-Lebenszyklus im Worker", () => {
     expect(d.ws().persistence.metaInt(PULLED_KEY)).toBe(9);
   });
 
+  it("„Sync now“ an einem Server, der nicht antwortet, hält das Schreiben nicht auf", async () => {
+    const net = twoServers(() => json({ records: [], deletions: [], next: 9, more: false }));
+    const d = device(net.fetcher);
+    await d.client.init({ sync: { url: "https://old.example", token: "t" } });
+    await net.reached;
+    let synced = false;
+    const now = d.client.syncNow().then(() => { synced = true; }, () => { synced = true; });
+    await d.client.command({ op: "createPage", title: "Still quick" } as never);
+    expect(synced).toBe(false);
+    net.release();
+    await now;
+  });
+
   it("Sync abgeschaltet: die verspätete Antwort wird nicht mehr eingespielt, der Status bleibt „local“", async () => {
     const servers = twoServers(() => json({ records: [lateRecord], deletions: [], next: 9, more: false }));
     const d = device(servers.fetcher);

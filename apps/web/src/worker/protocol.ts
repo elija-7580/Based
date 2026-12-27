@@ -460,6 +460,8 @@ export interface HistoryRestoreResult {
   /** Blöcke, die inzwischen auf einer anderen Seite stehen und hier als Kopie zurückkamen. */
   copied: number;
   trashed: number;
+  /** Kennung des Schritts für „Undo“ (Befehl `undoStep`). */
+  step?: string;
 }
 
 export type RequestMessage = Request & { id: number };

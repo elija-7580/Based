@@ -3,7 +3,7 @@
 // BSD-226: Aufnahme im Browser/Tauri – Mikrofon über getUserMedia + MediaRecorder, optional Tab-/Systemton über
 // getDisplayMedia (nur Chromium liefert dort Ton). Mikrofon und geteilter Ton sind getrennte Spuren (Me / Others).
 // Live-Stücke gehen jede Sekunde an den Transcriber; nach dem Stop gibt es je Spur eine Datei.
-import type { AudioCapture, AudioChunk, CaptureOptions, CapturedTrack } from "@based/brain";
+import type { AudioCapture, CaptureOptions, CapturedTrack } from "@based/brain";
 import type { AudioTrackRole } from "@based/core";
 import { trackName } from "../capture/recordingJournal.js";
 import { isTauri } from "../desktop.js";
@@ -60,6 +60,8 @@ interface Track {
   recorder: MediaRecorder;
   parts: Blob[];
   lastEnd: number;
+  /** Der Rekorder ist fertig und hat sein letztes Stück geliefert (auch wenn der Browser ihn anhält). */
+  closed: Promise<void>;
 }
 
 class BrowserCapture implements AudioCapture {
@@ -67,7 +69,7 @@ class BrowserCapture implements AudioCapture {
   private readonly clock = new Clock();
   private stopped = false;
 
-  constructor(private readonly tracks: Track[], private readonly streams: MediaStream[], readonly warning: string | undefined, onChunk: (c: AudioChunk) => void, private readonly native?: NativeSystemTrack) {
+  constructor(private readonly tracks: Track[], private readonly streams: MediaStream[], readonly warning: string | undefined, { onChunk, onWarning, onEnded }: Pick<CaptureOptions, "onChunk" | "onWarning" | "onEnded">, private readonly native?: NativeSystemTrack) {
     this.roles = [...tracks.map((t) => t.role), ...(this.native ? ["system" as const] : [])];
     for (const t of tracks) {
       t.recorder.ondataavailable = (e) => {
@@ -79,6 +81,16 @@ class BrowserCapture implements AudioCapture {
       };
       t.recorder.start(1000);
     }
+    // Kopfhörer abgezogen, Gerät weg, „Stop sharing“: die Spur endet, ohne dass jemand Stop drückt. Der Browser meldet das
+    // nur hier; ohne diese Meldung liefe die Uhr weiter und das Meeting endete mit Stille.
+    const live = new Set<AudioTrackRole>(this.roles);
+    this.tracks.forEach((t) => {
+      for (const audio of t.recorder.stream?.getAudioTracks() ?? []) audio.addEventListener("ended", () => {
+        if (this.stopped || !live.delete(t.role)) return;
+        if (live.size === 0) { this.clock.pause(); onEnded?.(); }
+        else onWarning?.(t.role === "microphone" ? "The microphone was disconnected. Only the other people are recorded from now on." : "Sharing ended, so only your microphone is recorded from now on.");
+      });
+    });
   }
 
   pause() {
@@ -101,11 +113,11 @@ class BrowserCapture implements AudioCapture {
     if (this.stopped) return [];
     this.stopped = true;
     const duration = this.clock.seconds();
-    const done = this.tracks.map((t) => new Promise<void>((resolve) => {
-      if (t.recorder.state === "inactive") return resolve();
-      t.recorder.addEventListener("stop", () => resolve(), { once: true });
-      t.recorder.stop();
-    }));
+    // Hat der Browser den Rekorder schon angehalten, kann sein letztes Stück noch unterwegs sein: kurz darauf warten.
+    const done = this.tracks.map((t) => {
+      if (t.recorder.state !== "inactive") { t.recorder.stop(); return t.closed; }
+      return Promise.race([t.closed, new Promise<void>((resolve) => setTimeout(resolve, 1000))]);
+    });
     const system = this.native?.stop();
     await Promise.all(done);
     for (const s of this.streams) for (const tr of s.getTracks()) tr.stop();
@@ -142,7 +154,11 @@ export async function startBrowserCapture(opts: CaptureOptions): Promise<AudioCa
   async function begin(): Promise<AudioCapture> {
     const mime = pickMime();
     const recorder = (s: MediaStream) => new MediaRecorder(s, { audioBitsPerSecond: SPEECH_BITS, ...(mime ? { mimeType: mime } : {}) });
-    const tracks: Track[] = [{ role: "microphone", recorder: recorder(mic), parts: [], lastEnd: 0 }];
+    const track = (role: AudioTrackRole, s: MediaStream): Track => {
+      const r = recorder(s);
+      return { role, recorder: r, parts: [], lastEnd: 0, closed: new Promise((resolve) => r.addEventListener("stop", () => resolve(), { once: true })) };
+    };
+    const tracks: Track[] = [track("microphone", mic)];
     let warning: string | undefined;
     if (opts.systemAudio && isTauri()) {
       // Mac-App: Systemton aus der Hülle (Core-Audio-Tap), kein Teilen-Dialog.
@@ -165,14 +181,14 @@ export async function startBrowserCapture(opts: CaptureOptions): Promise<AudioCa
           for (const tr of shared.getTracks()) tr.stop();
           warning = "No audio was shared, so only your microphone is recorded. Tick “Share audio” when choosing the tab.";
         } else {
-          tracks.push({ role: "system", recorder: recorder(new MediaStream(audio)), parts: [], lastEnd: 0 });
+          tracks.push(track("system", new MediaStream(audio)));
         }
       } catch {
         for (const s of streams.splice(1)) for (const tr of s.getTracks()) tr.stop();
         warning = "Sharing was cancelled, so only your microphone is recorded.";
       }
     }
-    const capture = new BrowserCapture(tracks, streams, warning, opts.onChunk, native);
+    const capture = new BrowserCapture(tracks, streams, warning, opts, native);
     clockRef.seconds = () => capture.elapsed();
     return capture;
   }

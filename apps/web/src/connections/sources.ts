@@ -29,7 +29,10 @@ export type ConnectionState = "configured" | "connected" | "paused" | "reconnect
 export interface ConnectionAction {
   id: string;
   label: string;
-  run(): Promise<void> | void;
+  /** `signal` bricht ab, was auf den Menschen wartet (nur mit `waits`). */
+  run(signal?: AbortSignal): Promise<void> | void;
+  /** Wartet auf eine Anmeldung im Browser: die Zeile zeigt so lange „Cancel“. */
+  waits?: boolean;
   /** Lässt sich nicht zurücknehmen: die Seite fragt vorher nach. */
   danger?: boolean;
   /** Text der Rückfrage (nur mit `danger`). */
