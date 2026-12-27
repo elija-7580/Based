@@ -18,11 +18,11 @@ import { AI_APP_CLIENTS, macSetup, serverSetup, serverTarget, tokenName, whereTo
 import { localServer, PLACES } from "./localServer.js";
 import { SemanticSearchSetup } from "./SemanticSearchSetup.js";
 
-interface ServerToken { scope?: "mcp"; id: string; name: string; createdAt: number; lastSeenAt?: number }
+export interface ServerToken { scope?: "mcp"; id: string; name: string; createdAt: number; lastSeenAt?: number }
 
 const TARGETS = [{ id: "mac", label: "This Mac" }, { id: "server", label: "Server" }] as const;
 
-async function serverCall<T>(target: { url: string; token: string }, method: "GET" | "POST" | "DELETE", route: string, body?: unknown): Promise<T> {
+export async function serverCall<T>(target: { url: string; token: string }, method: "GET" | "POST" | "DELETE", route: string, body?: unknown): Promise<T> {
   const r = await fetch(`${target.url}${route}`, {
     method, redirect: "error", cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(30_000),
     headers: { Authorization: `Bearer ${target.token}`, ...(body ? { "Content-Type": "application/json" } : {}) },
@@ -143,11 +143,11 @@ function MacTarget() {
 }
 
 type Target = NonNullable<ReturnType<typeof serverTarget>>;
-interface CommandRight {
+export interface CommandRight {
   name: string; group: string; write: boolean; approval: "none" | "conditional" | "required"; available: boolean; enabled?: boolean;
 }
 interface Catalog { restricted?: boolean; commands: CommandRight[] }
-const readable = (commands: CommandRight[]) => commands.filter(c => c.available && !c.write).map(c => c.name);
+export const readable = (commands: CommandRight[]) => commands.filter(c => c.available && !c.write).map(c => c.name);
 function accessSummary(catalog: Catalog, names: string[]) {
   if (!names.length) return "No commands allowed";
   const chosen = catalog.commands.filter(c => names.includes(c.name));

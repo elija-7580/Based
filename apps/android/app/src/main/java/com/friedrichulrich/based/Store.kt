@@ -29,6 +29,7 @@ import com.friedrichulrich.based.model.ListModel
 import com.friedrichulrich.based.model.PageModel
 import com.friedrichulrich.based.model.PagePatch
 import com.friedrichulrich.based.model.PanelModel
+import com.friedrichulrich.based.model.PeersModel
 import com.friedrichulrich.based.model.RowAction
 import com.friedrichulrich.based.model.RowModel
 import com.friedrichulrich.based.model.RunLinkModel
@@ -55,7 +56,7 @@ import kotlinx.serialization.json.JsonObject
 
 /** A part of the workspace that Compose draws. The names are those of NativeParts (apps/web/src/mobile/nativeScreens.ts). */
 @Suppress("EnumEntryName")
-enum class Part { home, approval, waiting, inbox, request, ask, search, list, connected, calendar, form, thread, compose, chat, turns, asked, panel, page, text, fields, run, subtasks, github, talk, graph, net, board, objects, frame, start }
+enum class Part { home, approval, waiting, inbox, request, ask, search, list, connected, calendar, form, thread, compose, chat, turns, asked, panel, page, text, peers, fields, run, subtasks, github, talk, graph, net, board, objects, frame, start }
 
 /** One message, observed alone: while an answer grows, only its own view is drawn again. */
 @Stable
@@ -159,6 +160,8 @@ class Store(private val scope: CoroutineScope, val haptics: Haptics, private val
     /** Pages with text, also before their first words have arrived. */
     private val docs = HashMap<String, PageDoc>()
     fun doc(page: String): PageDoc = docs.getOrPut(page) { PageDoc(page) }
+    /** The page others can write on at the same time. */
+    private var live: PageDoc? = null
     /** Whiteboards, by page. Their surface asks them itself, only the bars belong to Compose. */
     private val boards = HashMap<String, BoardDoc>()
     fun board(page: String): BoardDoc = boards.getOrPut(page) { BoardDoc(page) }
@@ -189,6 +192,13 @@ class Store(private val scope: CoroutineScope, val haptics: Haptics, private val
             Part.panel -> (read<PanelModel>(value) ?: return empty).let { panels[it.page] = it }
             Part.page -> (read<PageModel>(value) ?: return empty).let { doc(it.page).model = it }
             Part.text -> return (read<PagePatch>(value) ?: return empty).let { doc(it.page).take(it) }
+            Part.peers -> {
+                val next = read<PeersModel>(value) ?: if (empty) null else return false
+                // Gone together with the connection. What stays drawn would point to where nobody writes.
+                if (live?.id != next?.page) live?.peers = null
+                live = next?.let { doc(it.page) }
+                live?.peers = next?.peers
+            }
             Part.fields -> (read<FieldsModel>(value) ?: return empty).let { doc(it.page).fields = it }
             Part.run -> (read<RunLinkModel>(value) ?: return empty).let { doc(it.page).run = it }
             Part.subtasks -> (read<SubtasksModel>(value) ?: return empty).let { doc(it.page).subtasks = it }
@@ -218,7 +228,7 @@ class Store(private val scope: CoroutineScope, val haptics: Haptics, private val
     }
 
     /** A page that loads again starts from nothing: no sheet may stay that nobody answers. */
-    fun reset() { approval = null; waiting = null; request = null; ask = null; form = null; compose = null; frame = null; dating = null; gone = emptyMap(); listAt = null }
+    fun reset() { approval = null; waiting = null; request = null; ask = null; form = null; compose = null; frame = null; dating = null; gone = emptyMap(); listAt = null; live?.peers = null; live = null }
     /** The workspace itself was loaded again and doesn't know what it said before: a question of an agent would stay for good, and the
      *  numbers of the graph begin again. */
     fun restart() { reset(); asked = emptyMap(); graph = null; net = null }

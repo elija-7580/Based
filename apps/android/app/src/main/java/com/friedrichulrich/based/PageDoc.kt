@@ -13,6 +13,7 @@ import com.friedrichulrich.based.model.PageLine
 import com.friedrichulrich.based.model.PageModel
 import com.friedrichulrich.based.model.PagePatch
 import com.friedrichulrich.based.model.PageSuggestion
+import com.friedrichulrich.based.model.PeerModel
 import com.friedrichulrich.based.model.RunLinkModel
 import com.friedrichulrich.based.model.SubtasksModel
 import com.friedrichulrich.based.model.TalkModel
@@ -27,6 +28,8 @@ class PageDoc(val id: String) {
     var subtasks by mutableStateOf<SubtasksModel?>(null)
     var github by mutableStateOf<GithubModel?>(null)
     var talk by mutableStateOf<TalkModel?>(null)
+    /** The carets of others, null while the page is not live. */
+    var peers by mutableStateOf<List<PeerModel>?>(null)
     var suggest by mutableStateOf<List<PageSuggestion>>(emptyList()); private set
     /** What was written into a sheet of this page and not sent, by what it is for. Whoever wipes the sheet away finds it there again. */
     val drafts = HashMap<String, String>()
