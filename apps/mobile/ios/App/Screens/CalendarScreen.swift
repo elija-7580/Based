@@ -30,6 +30,7 @@ struct CalendarModel: Decodable, Equatable {
 /// A day or several beside each other, a month, a list. A tap opens an event as a sheet, a held one can be dragged, and
 /// holding a free place begins a new one there.
 struct CalendarScreen: View {
+    @Environment(\.dynamicTypeSize) private var type
     let store: ScreenStore
     @State private var searches = false
     @State private var typed = ""
@@ -75,15 +76,26 @@ struct CalendarScreen: View {
 
     // MARK: Head
 
-    private func controls(_ model: CalendarModel) -> some View {
+    @ViewBuilder private func controls(_ model: CalendarModel) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            head(model)
+            if type.isAccessibilitySize { today(model) }
+        }
+    }
+
+    private func head(_ model: CalendarModel) -> some View {
         ScreenControls(store: store, part: .calendar, name: model.searching == true ? "Results" : model.title, views: model.views, tools: model.tools, find: "Search events", searches: searches) {
             searches.toggle()
             if !searches { store.act(.calendar, "search", "") }
-        } extra: {
-            if model.day != model.today, model.searching != true {
-                Button { Haptics.shared.play(.selection); store.act(.calendar, "day", model.today) } label: { Text("Today").modifier(PillLook()) }
-                    .accessibilityIdentifier("calendar-today")
-            }
+        } extra: { if !type.isAccessibilitySize { today(model) } }
+    }
+
+    /// With very large text it stands on a line of its own, or the month beside it would be cut off.
+    @ViewBuilder private func today(_ model: CalendarModel) -> some View {
+        if model.day != model.today, model.searching != true {
+            Button { Haptics.shared.play(.selection); store.act(.calendar, "day", model.today) } label: { Text("Today").modifier(PillLook()) }
+                .buttonStyle(.borderless).tint(.primary)
+                .accessibilityIdentifier("calendar-today")
         }
     }
 

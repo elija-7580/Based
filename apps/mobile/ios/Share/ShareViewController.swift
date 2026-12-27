@@ -36,6 +36,10 @@ final class ShareViewController: UIViewController {
         summary.text = count == 1
             ? "This item will appear in your Inbox next time you open Based."
             : "These \(count) items will appear in your Inbox next time you open Based."
+        // Known from the start: nobody is promised what the button would then refuse (Astra F105).
+        let fits = parts.count <= CaptureQueue.maxItems
+        if !fits { summary.text = CaptureError.tooMany.localizedDescription }
+        save.isEnabled = fits
         var config = UIButton.Configuration.filled()
         config.title = "Save to Inbox"
         config.baseBackgroundColor = .label

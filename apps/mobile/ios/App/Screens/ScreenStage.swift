@@ -100,6 +100,12 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
         if name.hasPrefix("panel:"), step >= 0, !uncovers { settle(name, until: .now + Self.rest) }
     }
 
+    /// Room at the bottom that the search does not leave free, though the screen below it keeps it.
+    func free(_ room: CGFloat) {
+        guard let host = hosts["search"], host.additionalSafeAreaInsets.bottom != -room else { return }
+        host.additionalSafeAreaInsets.bottom = -room
+    }
+
     /// Only the open screen, at its place.
     private func rest() {
         for (id, host) in hosts { host.view.isHidden = id != screen; host.view.transform = .identity; if id != screen { (host as? PageScreen)?.things.leave() } }

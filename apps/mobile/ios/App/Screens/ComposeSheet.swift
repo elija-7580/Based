@@ -195,6 +195,22 @@ struct ComposeSheet: View {
     // MARK: Lines
 
     private func content(_ model: ComposeModel) -> some View {
+        ScrollViewReader { reader in lines(model).onChange(of: model.files.count) { old, new in
+            // What was just added is shown, also when the keyboard takes the lower half (Astra F108).
+            guard new > old else { return }
+            Task { @MainActor in
+                // The picker goes, and the keyboard comes back first.
+                for wait in [150, 500] {
+                    try? await Task.sleep(for: .milliseconds(wait))
+                    withAnimation(.snappy) { reader.scrollTo(Self.weightLine, anchor: .bottom) }
+                }
+            }
+        } }
+    }
+
+    private static let weightLine = "compose-weight"
+
+    private func lines(_ model: ComposeModel) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach((model.error.map { [$0] } ?? []) + faults, id: \.self) { error in
@@ -368,6 +384,7 @@ struct ComposeSheet: View {
                 if reading > 0 { ProgressView() }
                 if model.saves == true { Text("Saves when the files are added").font(.footnote).foregroundStyle(Palette.quiet) } else if let weight = model.weight { Text(weight).font(.footnote).monospacedDigit().foregroundStyle(Palette.quiet) }
             }
+            .id(Self.weightLine)
         }
         .padding(.vertical, 8)
     }

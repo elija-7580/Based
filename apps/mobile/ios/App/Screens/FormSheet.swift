@@ -574,7 +574,18 @@ private extension View {
     /// The name above belongs to the field, and one tap is enough even while the list still settles.
     func takesFocus(_ focus: FocusState<String?>.Binding, _ id: String) -> some View {
         contentShape(Rectangle())
-            .simultaneousGesture(TapGesture().onEnded { if focus.wrappedValue != id { focus.wrappedValue = id } })
+            .simultaneousGesture(TapGesture().onEnded {
+                if focus.wrappedValue != id { focus.wrappedValue = id }
+                Task { @MainActor in
+                    // The list makes room for the keyboard and may lay out this very row anew, and with it the keyboard is
+                    // gone again. Whoever tapped wants to write, so the field asks once more (Astra F034, F103).
+                    try? await Task.sleep(for: .milliseconds(450))
+                    guard !Typing.busy, focus.wrappedValue == id || focus.wrappedValue == nil else { return }
+                    focus.wrappedValue = nil
+                    try? await Task.sleep(for: .milliseconds(50))
+                    if focus.wrappedValue == nil, !Typing.busy { focus.wrappedValue = id }
+                }
+            })
     }
 }
 

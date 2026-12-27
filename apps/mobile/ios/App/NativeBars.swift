@@ -260,6 +260,8 @@ final class BarsController: UINavigationController, UIScrollViewDelegate {
     private let page = BarsPage()
     private let capsules = CapsuleRow()
     private let row = BottomRow()
+    /// The row stands below the screen that is open, or was open when the search came up.
+    private var stands = false
     private let field = SearchField()
     private lazy var place = SearchPlace(field)
     /// The title as a view of its own: after the wide search, iOS 26 sets a plain title beside the way back, not in the middle.
@@ -374,7 +376,12 @@ final class BarsController: UINavigationController, UIScrollViewDelegate {
     private func settle() {
         let safe = view.safeAreaInsets.bottom, lift = max(safe - 10, 10)
         if ground?.constant != -lift { ground?.constant = -lift }
-        let room = row.isHidden ? 0 : lift + BottomRow.height + 8 - safe
+        // The search takes the row away for a moment only. The list below keeps its room, or it would lose its place at the
+        // end; the search itself uses the whole height.
+        let searches = state?.screen == "search"
+        if !searches { stands = !row.isHidden }
+        let room = stands ? lift + BottomRow.height + 8 - safe : 0
+        stage.free(searches && row.isHidden ? room : 0)
         if page.additionalSafeAreaInsets.bottom != room { page.additionalSafeAreaInsets.bottom = room }
     }
 
