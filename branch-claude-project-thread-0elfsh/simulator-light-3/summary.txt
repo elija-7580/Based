@@ -1,34 +1,42 @@
 ** TEST BUILD SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testLooks]' started.
-Test Case '-[BasedUITests.BasedUITests testLooks]' passed (158.090 seconds).
+Test Case '-[BasedUITests.BasedUITests testLooks]' passed (141.181 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testTyping]' started.
-Test Case '-[BasedUITests.BasedUITests testTyping]' passed (151.843 seconds).
+Test Case '-[BasedUITests.BasedUITests testTyping]' passed (121.422 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testCalendar]' started.
-Test Case '-[BasedUITests.BasedUITests testCalendar]' passed (285.858 seconds).
-** TEST EXECUTE SUCCEEDED **
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:693: error: -[BasedUITests.BasedUITests testCalendar] : XCTAssertTrue failed - The search does not open
+Test Case '-[BasedUITests.BasedUITests testCalendar]' failed (308.262 seconds).
+Test Suite 'BasedUITests' failed at 2026-12-27 19:32:16.829.
+Test Suite 'BasedUITests.xctest' failed at 2026-12-27 19:32:16.831.
+Test Suite 'Selected tests' failed at 2026-12-27 19:32:16.832.
+** TEST EXECUTE FAILED **
 Test Case '-[BasedUITests.BasedUITests testChat]' started.
-Test Case '-[BasedUITests.BasedUITests testChat]' passed (167.071 seconds).
+Test Case '-[BasedUITests.BasedUITests testChat]' passed (178.452 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testPeers]' started.
-Test Case '-[BasedUITests.BasedUITests testPeers]' passed (57.391 seconds).
+Test Case '-[BasedUITests.BasedUITests testPeers]' passed (68.452 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testTable]' started.
-Test Case '-[BasedUITests.BasedUITests testTable]' passed (423.900 seconds).
+Test Case '-[BasedUITests.BasedUITests testTable]' passed (499.919 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testThings]' started.
-Test Case '-[BasedUITests.BasedUITests testThings]' passed (286.898 seconds).
+Test Case '-[BasedUITests.BasedUITests testThings]' passed (317.982 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testMailWriting]' started.
-Test Case '-[BasedUITests.BasedUITests testMailWriting]' passed (256.972 seconds).
-** TEST EXECUTE SUCCEEDED **
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:1754: error: -[BasedUITests.BasedUITests testMailWriting] : Failed to get matching snapshot: Timed out while evaluating UI query.
+Test Case '-[BasedUITests.BasedUITests testMailWriting]' failed (252.592 seconds).
+Test Suite 'BasedUITests' failed at 2026-12-27 20:00:26.150.
+Test Suite 'BasedUITests.xctest' failed at 2026-12-27 20:00:26.151.
+Test Suite 'Selected tests' failed at 2026-12-27 20:00:26.151.
+** TEST EXECUTE FAILED **
 Test Case '-[BasedUITests.BasedUITests testTalk]' started.
-Test Case '-[BasedUITests.BasedUITests testTalk]' passed (396.181 seconds).
+Test Case '-[BasedUITests.BasedUITests testTalk]' passed (398.179 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testModels]' started.
-Test Case '-[BasedUITests.BasedUITests testModels]' passed (143.125 seconds).
+Test Case '-[BasedUITests.BasedUITests testModels]' passed (128.617 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testArtifact]' started.
-Test Case '-[BasedUITests.BasedUITests testArtifact]' passed (99.589 seconds).
+Test Case '-[BasedUITests.BasedUITests testArtifact]' passed (87.373 seconds).
 ** TEST EXECUTE SUCCEEDED **
