@@ -79,3 +79,13 @@ it("restores nothing when the folder or the result differs from the preview", as
   await vi.waitFor(() => expect(ui.text()).toContain("The workspace changed since the preview. Nothing was restored."));
   expect(restore).not.toHaveBeenCalled();
 });
+
+it("names the previewed backup to the server when it gave its id, and shows why it was refused", async () => {
+  preview.mockResolvedValue({ ...changes(1), id: "abc" });
+  restore.mockRejectedValueOnce(new Error("This backup is no longer the one from the preview."));
+  choose(0);
+  await vi.waitFor(() => expect(ask()).toContain("comes back"));
+  ui.press("Restore");
+  await vi.waitFor(() => expect(restore).toHaveBeenCalledWith("day-2", "abc"));
+  await vi.waitFor(() => expect(ui.text()).toContain("no longer the one from the preview"));
+});

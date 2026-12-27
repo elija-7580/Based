@@ -71,7 +71,7 @@ export function BackupsGroup() {
     setMessage(undefined);
     try {
       const p = await ls.backupPreview(x.name);
-      if (mine === asked.current) setConfirm({ name: x.name, at: x.at, dir, pages: p.pages, ...(p.damaged ? { damaged: p.damaged } : {}) });
+      if (mine === asked.current) setConfirm({ name: x.name, at: x.at, dir, pages: p.pages, ...(p.id ? { id: p.id } : {}), ...(p.damaged ? { damaged: p.damaged } : {}) });
     } catch (e) { if (mine === asked.current) setMessage(e instanceof Error ? e.message : String(e)); }
   };
   const changeFolder = async (dir?: string) => {
@@ -103,7 +103,8 @@ export function BackupsGroup() {
       // Neu gestartet, auf einen anderen Ordner gestellt oder beendet, während gefragt wurde: das ist nicht mehr der Server aus der Rückfrage.
       if (placeOf(ls.getState()) !== place) throw new Error("The local server changed. Nothing was restored. Choose a backup again.");
       if (!samePreview(p, c)) throw new Error("The workspace changed since the preview. Nothing was restored. Choose Restore… again to see what changes now.");
-      const r = await ls.backupRestore(c.name); setMessage(restoredMessage(c.at, r.missing?.length)); load();
+      // Zwischen dieser Prüfung und dem Einspielen sieht nur der Server selbst noch einmal nach (ältere nennen keine Kennung).
+      const r = await (c.id ? ls.backupRestore(c.name, c.id) : ls.backupRestore(c.name)); setMessage(restoredMessage(c.at, r.missing?.length)); load();
     } catch (e) { setMessage(e instanceof Error ? e.message : String(e)); load(); }
     finally { setBusy(false); }
   };
