@@ -70,7 +70,8 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
   const view = [...VIEWS, ...(showSuggestions ? [SUGGESTIONS] : [])].find((v) => v.id === place.at)?.id ?? "all";
   const setView = (v: InboxView) => { if (v !== view) place.go(v === "all" ? undefined : v); };
   const [filter, setFilter] = useState<string>(ALL);
-  const unreadOnly = filter === UNREAD;
+  // Der Filter steht nur unter „All“; anderswo verschwiege er, was im Zähler steht.
+  const unreadOnly = view === "all" && filter === UNREAD;
   /** Eine Ansicht mit eigener Art hat Vorrang; der Filter nach Art gilt nur unter „All“. */
   const category = VIEW_CATEGORY[view] ?? (view === "all" && filter !== ALL && !unreadOnly ? filter as InboxCategory : undefined);
   const [selected, setSelected] = useState<string>();
@@ -244,6 +245,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
   const doneMany = useCallback((pickedKeys: readonly string[]) => {
     const chosen = rows.filter((r) => pickedKeys.includes(r.key)), free = chosen.filter((r) => !waits(r)), left = chosen.length - free.length;
     setPicked(new Set());
+    if (!chosen.length) return;
     const rest = left ? ` ${left} still ${left === 1 ? "waits" : "wait"} for your answer.` : "";
     if (!free.length) { setToast({ text: "Still waiting for your answer. Allow or deny it first." }); return; }
     settle(() => client.agents<string[]>({ op: "inboxDone", ids: free.flatMap((r) => r.ids) }), () => (free.length === 1 ? "Marked as done" : `Marked ${free.length} as done`) + (rest && "." + rest));
@@ -259,7 +261,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
     }
     if (view !== "suggestions" && !e.altKey) {
       const k = e.key.toLowerCase();
-      if (k === "x" && !e.metaKey && !e.ctrlKey && selected) {
+      if (k === "x" && !e.metaKey && !e.ctrlKey && current && selected) {
         e.preventDefault();
         const from = e.shiftKey && anchor.current && keys.includes(anchor.current) ? anchor.current : undefined;
         setPicked((p) => {
@@ -349,9 +351,10 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
         // Eine Idee heißt überall „New idea“ (Home, Eingang, „Create“) und hat dieselbe Taste Q.
         main={writable ? { label: "New idea", keys: "Q", onClick: () => setCapture({}) } : undefined}
         more={[
-          { label: `Clear today${suffix}`, description: "Everything since midnight", onSelect: () => { const d = new Date(now); clear({ sinceMs: new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() }); }, disabled: rows.length === 0 || !writable },
+          // Vorschläge haben ihre eigene Liste: „Clear“ träfe hier die Meldungen, die man gerade nicht sieht.
+          ...(view === "suggestions" ? [] : [{ label: `Clear today${suffix}`, description: "Everything since midnight", onSelect: () => { const d = new Date(now); clear({ sinceMs: new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() }); }, disabled: rows.length === 0 || !writable },
           { label: `Clear all${suffix}`, description: "You can undo this right after", onSelect: () => clear({}), disabled: rows.length === 0 || !writable },
-          {},
+          {}]),
           { label: "AI requests…", description: "What connected AI apps ask to change", onSelect: () => setReview(true) },
           { label: "Notification settings…", onSelect: () => setSettings(true) },
         ]}>

@@ -54,8 +54,8 @@ function reduce(xs: number[], aggregate: string, countRows: boolean): number {
   switch (aggregate) {
     case "sum": return xs.reduce((a, b) => a + b, 0);
     case "average": return xs.reduce((a, b) => a + b, 0) / xs.length;
-    case "min": return Math.min(...xs);
-    case "max": return Math.max(...xs);
+    case "min": return xs.reduce((a, b) => Math.min(a, b));
+    case "max": return xs.reduce((a, b) => Math.max(a, b));
     default: {
       const s = [...xs].sort((a, b) => a - b), m = Math.floor(s.length / 2);
       return s.length % 2 === 0 ? (s[m - 1]! + s[m]!) / 2 : s[m]!;
@@ -127,7 +127,7 @@ export function chartPoints(engine: QueryEngine, rows: Block[], db: Database, co
   }
   let pts: ChartPoint[] = order.map((key) => {
     const b = buckets.get(key)!;
-    const p: ChartPoint = { key, label: b.label, value: reduce(b.values, config.aggregate, config.yPropertyID === undefined), color: b.color, rowIDs: b.rows };
+    const p: ChartPoint = { key, label: b.label, value: reduce(b.values, config.aggregate, !yProp), color: b.color, rowIDs: b.rows };
     if (b.date !== undefined) p.sortDate = b.date;
     return p;
   });
@@ -140,7 +140,8 @@ export function chartPoints(engine: QueryEngine, rows: Block[], db: Database, co
   if (config.sortByValue) pts = pts.map((p, i) => [p, i] as const).sort((a, b) => b[0].value - a[0].value || a[1] - b[1]).map(([p]) => p);
   const limit = config.limit;
   if (limit !== undefined && limit > 0 && pts.length > limit) {
-    const rest = pts.slice(limit).reduce((a, p) => a + p.value, 0);
+    // Mittel, Median, kleinster und größter Wert folgen aus den Zeilen, nicht aus der Summe der Gruppenwerte.
+    const rest = reduce(pts.slice(limit).flatMap((p) => buckets.get(p.key)!.values), config.aggregate, !yProp);
     // Mit mehreren Optionen liegt eine Zeile in mehreren Gruppen, hinter „Other“ steht sie einmal.
     pts = [...pts.slice(0, limit), { key: "__other", label: "Other", value: rest, color: "gray", rowIDs: [...new Set(pts.slice(limit).flatMap((p) => p.rowIDs ?? []))] }];
   }

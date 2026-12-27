@@ -4,12 +4,12 @@
 // eigenen Schicht: der Griff sitzt an der ersten Zeile, Ziehziele werden beim Start einmal vermessen und danach nur
 // gegen diesen Zwischenspeicher geprüft (höchstens einmal pro Frame), Auswahl ist eine Menge von Block-IDs.
 import { convertCalloutIcon, importedCalloutIcon } from "@based/core";
-import { boardEmbedView, setBoardEmbedView, type Camera, isBoardPage, blockCommands as cmd, blocksToMarkdown, containingPage, trashedRoot, unsyncCopy, type SyncedPasteProblem, noteBreadcrumb, textStats, BUTTON_ACTION_KINDS, buttonActionName, buttonLabel, effectiveButtonActions, isKnownButtonAction, runButton, setButton, type ButtonAction, type ButtonEffect, type ButtonPause, dateParts, withDateParts, type DateParts, CODE_LANGUAGES, codeLanguageID, codePreviewKind, codeView, type CodeView, createLinkedView, wikilinkBefore, pageIDOfLink, embedTarget, syncedOriginal, syncedPasteProblem, plainText, previewFile, renamePage, previewKind, type FilePreview, type Block, type RichText, type BlockDropZone, type EditorFocus, type EditorTextRange, type WorkspaceStore } from "@based/core";
+import { boardEmbedView, setBoardEmbedView, type Camera, isBoardPage, blockCommands as cmd, blocksToMarkdown, containingPage, trashedRoot, unsyncCopy, type SyncedPasteProblem, noteBreadcrumb, textStats, BUTTON_ACTION_KINDS, buttonActionName, buttonLabel, effectiveButtonActions, isKnownButtonAction, runButton, setButton, withoutStep, type ButtonAction, type ButtonEffect, type ButtonPause, dateParts, withDateParts, type DateParts, CODE_LANGUAGES, codeLanguageID, codePreviewKind, codeView, type CodeView, createLinkedView, wikilinkBefore, pageIDOfLink, embedTarget, syncedOriginal, syncedPasteProblem, plainText, previewFile, renamePage, previewKind, type FilePreview, type Block, type RichText, type BlockDropZone, type EditorFocus, type EditorTextRange, type WorkspaceStore } from "@based/core";
 import { mermaidPreview } from "./mermaid.js";
 import { appearanceKey, watchAppearance } from "./hostAppearance.js";
 import { HTML_DOCUMENT_HEIGHT, HTML_PREVIEW_HEIGHT, htmlPreviewDoc, htmlPreviewHeight, htmlThemeAt, hostFontFaces, hostScheme, isHtmlDocument, rememberHeight, rememberedHeight } from "./htmlPreview.js";
-import { isEmojiIcon, type ObjectMentionRef, type PageDirectory, type PageRef } from "../ui/env.js";
-import { createContext, Fragment, memo, useId, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { isEmojiIcon, type ObjectMentionRef, type PageDirectory } from "../ui/env.js";
+import { createContext, Fragment, memo, useId, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import type { PageEditorProps } from "../ui/props.js";
 import { ASSET_URL_PREFIX, SYNC_CLIPBOARD_PREFIX, syncSourceFromClipboard } from "./prefixes.js";
 import { rememberSyncClipboard } from "../ui/syncClipboard.js";
@@ -28,7 +28,7 @@ import { IconView, onPhosphorLoaded, phosphorMarkup } from "../ui/phosphor.js";
 import { blockSubs } from "./blockSubs.js";
 import { HostRenders } from "./hostRenders.js";
 import { blockDirection } from "./direction.js";
-import { EditorController, isEmptyLine, ownsInput, rebaseRange, scrollParent, typedAt, type Caret } from "./controller.js";
+import { EditorController, isEmptyLine, ownsInput, rebaseRange, scrollParent, shiftOffset, textDelta, typedAt, type Caret } from "./controller.js";
 import { caretOnEdgeLine, caretX, fillMention, fillObjectMention, followLink, objectMenuIcon, offsetAt, offsetOf, renderRich, selectionIn, typedLink, type MentionInfo } from "./dom.js";
 import { SLASH_ITEMS, filterSlash, slashItemsFor, type SlashItem } from "./slash.js";
 import { BlockIcon } from "./icons.js";
@@ -502,17 +502,17 @@ export function BlockEditor(props: PageEditorProps) {
       if (!c) { run(cmd.insertContentAfter(store, anchor, content, opts)); return; }
       // Etappe 1 (12.12.2026): ein Link auf eine Seite (`based://page/<id>`, App-Adresse mit `#page-<id>`) wird zur
       // Erwähnung, wie @ – so wird „Copy link“ aus Seitenleiste, Rechtsklick oder Chat hier wieder ein Verweis.
-      const linked = !based && c.from === c.to ? pageIDOfLink(text) : undefined;
+      const linked = !based && !plainOnly && c.from === c.to ? pageIDOfLink(text) : undefined;
       const linkedTitle = linked ? props.pages?.get(linked)?.title ?? (store.blocks.has(linked) ? plainText(store.blocks.get(linked)!.text) : undefined) : undefined;
       if (linked && linkedTitle !== undefined) {
         run(cmd.replaceText(store, R(c), [{ t: linkedTitle || "Untitled", m: {}, mention: { page: { _0: linked } } }], { coalesce: null }));
         return;
       }
       // URL über markiertem Text: Link setzen (wie Notion)
-      if (c.from !== c.to && /^https?:\/\/\S+$/.test(text.trim())) { run(cmd.formatText(store, [R(c)], "link", text.trim())); return; }
+      if (!plainOnly && c.from !== c.to && /^https?:\/\/\S+$/.test(text.trim())) { run(cmd.formatText(store, [R(c)], "link", text.trim())); return; }
       // BSD-407: nackte URL in eine leere Zeile → Web-Bookmark (wie der alte Editor; Vorschau holt der Block selbst)
       const blk = store.blocks.get(c.id);
-      if (!based && /^https?:\/\/\S+$/.test(text.trim()) && blk?.type === "text" && plainText(blk.text).length === 0) {
+      if (!based && !plainOnly && /^https?:\/\/\S+$/.test(text.trim()) && blk?.type === "text" && plainText(blk.text).length === 0) {
         const f = cmd.convertEmptyBlock(store, c.id, "bookmark", { url: text.trim() });
         if (f) { run(f); return; }
       }
@@ -824,15 +824,18 @@ export function BlockEditor(props: PageEditorProps) {
     try { await placeWikilink(pages, id, at, title); } finally { release?.(); }
   };
   const placeWikilink = async (pages: PageDirectory, id: string, at: number, title: string) => {
-    let found: PageRef[] = [];
-    try { found = await pages.search(title); } catch { /* Suche nicht erreichbar */ }
+    const before = plainText(store.blocks.get(id)?.text);
+    // Ohne Suche weiß niemand, ob es die Seite schon gibt: Dann bleibt der Wortlaut stehen, statt sie doppelt anzulegen.
+    const found = await pages.search(title).catch(() => undefined);
+    if (!found) notify("Couldn’t look up the page. Your text stays as it is.");
     const lower = title.toLowerCase();
-    const hit = found.find((p) => !p.trashed && !p.missing && (p.title || "").trim().toLowerCase() === lower);
-    const target = hit?.id ?? (pages.create ? await pages.create(title).catch(() => undefined) : undefined);
+    const hit = found?.find((p) => !p.trashed && !p.missing && (p.title || "").trim().toLowerCase() === lower);
+    const target = hit?.id ?? (found && pages.create ? await pages.create(title).catch(() => undefined) : undefined);
     const b = store.blocks.get(id);
     if (!b || b.trashedAt !== undefined) return;
     const text = plainText(b.text);
-    const pos = Math.min(at, text.length);
+    // Inzwischen kann davor oder dahinter weitergeschrieben sein: Die Stelle rückt mit.
+    const pos = Math.min(shiftOffset(at, textDelta(before, text), true), text.length);
     const runs: cmd.Run[] = target
       ? [{ t: hit?.title || title, m: {}, mention: { page: { _0: target } } }, ...(/^\s/.test(text.slice(pos)) ? [] : [{ t: " ", m: {} }])]
       : [{ t: `[[${title}]]`, m: {} }];
@@ -916,7 +919,7 @@ export function BlockEditor(props: PageEditorProps) {
     }
     const m = mentionRef.current;
     // Die gezeigten Treffer gehören noch zur vorigen Eingabe: auf die neuen warten, statt jemand anderen einzusetzen.
-    if (m && m.query && m.found !== m.query && (e.key === "Enter" || e.key === "Tab")) {
+    if (m && (m.query || m.found) && m.found !== m.query && (e.key === "Enter" || e.key === "Tab")) {
       e.preventDefault();
       const next = { ...m, enter: true };
       mentionRef.current = next;
@@ -2340,16 +2343,19 @@ function ImageBlock({ block: b }: { block: Block }) {
   // BSD-407 Teil 3: Doppelklick zeigt das Bild groß (wie im alten Editor, BSD-168/290); Teil 6.3 auch per Knopf
   const [viewing, setViewing] = useState<ImageView | undefined>();
   const closeViewer = useCallback(() => setViewing(undefined), []);
+  /** Der jüngste Upload zählt: Ein älterer, der länger braucht, ersetzt ihn nicht mehr. */
+  const uploads = useRef(0);
   const upload = async (f: File | undefined, label = "Add image") => {
     if (!f || !props.uploadFile) return;
+    const mine = ++uploads.current;
     setBusy(true);
     const release = props.keepOpen?.();
     try {
       const url = await props.uploadFile(f, b.id);
       // Ersetzen: die neue Datei gilt, ein älterer Verweis fällt weg (ein Undo-Schritt)
-      cmd.setBlockProps(store, [b.id], uploadedProps(url, f), label);
+      if (mine === uploads.current) cmd.setBlockProps(store, [b.id], uploadedProps(url, f), label);
     } catch (e) { notify(notAdded(f, e));
-    } finally { setBusy(false); release?.(); }
+    } finally { if (mine === uploads.current) setBusy(false); release?.(); }
   };
   // Breite am Rand ziehen (wie Notion); gespeichert in Pixeln, ein Undo-Schritt beim Loslassen. Mittig wächst das Bild
   // nach beiden Seiten (doppelter Weg), sonst nur zur gezogenen Seite.
@@ -2432,8 +2438,8 @@ function ImageBlock({ block: b }: { block: Block }) {
         </span>
       )}
       {src && (caption !== undefined || editable) ? (
-        <input ref={captionRef} className="bx2-caption" aria-label="Caption" placeholder={editable ? "Add a caption" : ""} readOnly={!editable} defaultValue={caption ?? ""} key={caption ?? ""}
-          onBlur={(e) => { const v = e.target.value; if (v !== (caption ?? "")) cmd.setBlockProps(store, [b.id], { caption: v || undefined }, "Caption"); }}
+        <DraftInput ref={captionRef} className="bx2-caption" aria-label="Caption" placeholder={editable ? "Add a caption" : ""} readOnly={!editable} value={caption ?? ""}
+          onCommit={(v) => { cmd.setBlockProps(store, [b.id], { caption: v || undefined }, "Caption"); }}
           onKeyDown={(e) => { if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); (e.target as HTMLInputElement).blur(); } }} />
       ) : null}
       {viewing ? <ImageViewer view={viewing} onClose={closeViewer} /> : null}
@@ -2443,15 +2449,16 @@ function ImageBlock({ block: b }: { block: Block }) {
 
 function useFileURL(raw: string | undefined): string | undefined {
   const { props } = useLiveCtx();
-  const [src, setSrc] = useState<string | undefined>(raw && !raw.startsWith(ASSET_URL_PREFIX) ? raw : undefined);
+  // Zu welcher Datei die Adresse gehört: Bis die neue gelesen ist, gälte sonst die alte unter dem neuen Namen.
+  const [found, setFound] = useState<{ raw: string; src: string | undefined }>();
+  const stored = !!raw?.startsWith(ASSET_URL_PREFIX) && !!props.resolveFileUrl;
   useEffect(() => {
-    if (!raw) { setSrc(undefined); return; }
-    if (!raw.startsWith(ASSET_URL_PREFIX) || !props.resolveFileUrl) { setSrc(raw); return; }
+    if (!raw || !stored) return;
     let alive = true;
-    void props.resolveFileUrl(raw).then((u) => { if (alive) setSrc(u); }).catch(() => undefined);
+    void props.resolveFileUrl!(raw).then((src) => { if (alive) setFound({ raw, src }); }).catch(() => undefined);
     return () => { alive = false; };
-  }, [raw, props]);
-  return src;
+  }, [raw, stored, props]);
+  return stored ? (found?.raw === raw ? found?.src : undefined) : raw;
 }
 
 function UrlPrompt({ block: b }: { block: Block }) {
@@ -2983,8 +2990,7 @@ function ButtonSetup({ block: b, depth, onDone }: { block: Block; depth: number;
             {st.kind === "addPage" ? (
               <>
                 <BasedButton label={st.targetID ? dbTitle(st.targetID) : "Choose a database…"} onClick={() => setPicking({ step: i, kind: "database" })} />
-                <input className="bx2-link-input" aria-label="Page name" placeholder="Page name" key={"t" + (st.title ?? "")} defaultValue={st.title ?? ""}
-                  onBlur={(e) => { if ((st.title ?? "") !== e.target.value) change(i, { title: e.target.value }); }} />
+                <DraftInput className="bx2-link-input" aria-label="Page name" placeholder="Page name" value={st.title ?? ""} onCommit={(title) => change(i, { title })} />
               </>
             ) : null}
             {st.kind === "openPage" ? <BasedButton label={st.targetID ? pageTitle(st.targetID) : "Choose a page…"} onClick={() => setPicking({ step: i, kind: "page" })} /> : null}
@@ -2996,15 +3002,13 @@ function ButtonSetup({ block: b, depth, onDone }: { block: Block; depth: number;
               </select>
             ) : null}
             {st.kind === "openURL" ? (
-              <input className="bx2-link-input" aria-label="Link" placeholder="https://…" key={"u" + (st.url ?? "")} defaultValue={st.url ?? ""}
-                onBlur={(e) => { if ((st.url ?? "") !== e.target.value.trim()) change(i, { url: e.target.value.trim() }); }} />
+              <DraftInput className="bx2-link-input" aria-label="Link" placeholder="https://…" value={st.url ?? ""} onCommit={(url) => change(i, { url: url.trim() })} />
             ) : null}
             {st.kind === "confirm" ? (
-              <input className="bx2-link-input" aria-label="Message" placeholder="Are you sure?" key={"m" + (st.message ?? "")} defaultValue={st.message ?? ""}
-                onBlur={(e) => { if ((st.message ?? "") !== e.target.value) change(i, { message: e.target.value }); }} />
+              <DraftInput className="bx2-link-input" aria-label="Message" placeholder="Are you sure?" value={st.message ?? ""} onCommit={(message) => change(i, { message })} />
             ) : null}
             {st.kind === "insertBlocks" ? <span className="bx2-muted">Inserts the blocks below after the button.</span> : null}
-            <BasedIconButton label={`Remove step ${i + 1}`} icon={<span aria-hidden="true">×</span>} onClick={() => save(steps.filter((_, n) => n !== i))} />
+            <BasedIconButton label={`Remove step ${i + 1}`} icon={<span aria-hidden="true">×</span>} onClick={() => save(withoutStep(steps, i))} />
           </li>
         ))}
       </ol>
@@ -3037,6 +3041,13 @@ function ButtonSetup({ block: b, depth, onDone }: { block: Block; depth: number;
       ) : null}
     </div>
   );
+}
+
+/** Eingabefeld, das beim Verlassen speichert. Kommt vorher ein neuer Stand (anderes Gerät), bleibt das Getippte stehen. */
+function DraftInput({ value, onCommit, ref, ...rest }: Omit<ComponentProps<"input">, "value" | "defaultValue" | "onChange" | "onBlur"> & { value: string; onCommit: (value: string) => void }) {
+  const [draft, setDraft] = useState<string>();
+  return <input ref={ref} {...rest} value={draft ?? value} onChange={(e) => setDraft(e.target.value)}
+    onBlur={() => { setDraft(undefined); if (draft !== undefined && draft !== value) onCommit(draft); }} />;
 }
 
 // Feld für eine Inline-Gleichung: Enter übernimmt, Escape bricht ab, leer + Enter entfernt sie.
@@ -3954,20 +3965,20 @@ function MentionMenu({ state, onChoose, onHover }: { state: MentionState; onChoo
 
 function LinkPopover({ x, y, value, onDone }: { x: number; y: number; value: string; onDone: (v: string | undefined) => void }) {
   const [v, setV] = useState(value);
+  const box = useRef<HTMLDivElement>(null);
+  // Verlässt der Fokus das ganze Fenster, schließt es; von Feld zu Knopf (Tab) bleibt es offen. Ist nur die App
+  // gewechselt, um die Adresse zu kopieren, ebenfalls.
+  const left = () => { const doc = box.current?.ownerDocument; if (doc?.hasFocus() && !box.current!.contains(doc.activeElement)) onDone(undefined); };
+  const target = typedLink(v);
   return (
-    <div className="bx2-menu bx2-link" role="dialog" aria-label="Link" data-testid="link-popover" style={{ left: x, top: Math.min(y, window.innerHeight - 80) }}>
+    <div ref={box} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) left(); }} onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onDone(undefined); } }} className="bx2-menu bx2-link" role="dialog" aria-label="Link" data-testid="link-popover" style={{ left: x, top: Math.min(y, window.innerHeight - 80) }}>
       <input autoFocus className="bx2-link-input" placeholder="Paste or type a link" aria-label="Link" value={v} onChange={(e) => setV(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === "Enter") { e.preventDefault(); onDone(v); }
-          else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onDone(undefined); }
-        }} onBlur={(e) => {
-          // Nur die App gewechselt, um die Adresse zu kopieren: offen lassen.
-          const doc = e.currentTarget.ownerDocument;
-          if (doc.hasFocus() && doc.activeElement !== e.currentTarget) onDone(undefined);
+          if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); onDone(v); }
         }} />
       {value ? (["Open link", "Remove link"] as const).map((label) => (
         <button key={label} type="button" className="bx2-menu-item" onPointerDown={(e) => e.preventDefault()}
-          onClick={(e) => { if (label === "Remove link") { onDone(""); return; } followLink(e.currentTarget.ownerDocument, value); onDone(undefined); }}>
+          onClick={(e) => { if (label === "Remove link") { onDone(""); return; } if (!target) return; followLink(e.currentTarget.ownerDocument, target); onDone(v === value ? undefined : v); }}>
           <span className="bx2-menu-text">{label}</span>
         </button>
       )) : null}
