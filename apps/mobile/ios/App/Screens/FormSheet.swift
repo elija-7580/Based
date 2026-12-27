@@ -712,8 +712,9 @@ private struct FormText: View {
         .onChange(of: text) { old, new in
             // In code a curly quote means something else than a straight one.
             let plain = item.keys == "code" && new != item.value ? straight(new, after: old) : new
-            guard plain == new else { text = plain; return }
-            tell(new)
+            if plain != new { text = plain }
+            // Not left to the next change: SwiftUI drops a second one in the same frame.
+            tell(plain)
         }
         .onChange(of: item.value) { _, new in
             let new = new ?? ""

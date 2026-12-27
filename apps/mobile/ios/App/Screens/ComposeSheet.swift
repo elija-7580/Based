@@ -330,19 +330,19 @@ struct ComposeSheet: View {
     }
 
     private func tell(_ old: String, _ new: String) {
+        var line = new
         // A subject has one line. Return goes on to the text, in words put in at once a break is a space.
         if new.contains(where: \.isNewline) {
-            let parts = new.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
-            if Self.returned(old, parts) {
-                subject = parts.joined()
-                pen.focus()
-            } else { subject = parts.filter { !$0.isEmpty }.joined(separator: " ") }
-            return
+            let parts = new.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline), goes = Self.returned(old, parts)
+            line = goes ? parts.joined() : parts.filter { !$0.isEmpty }.joined(separator: " ")
+            subject = line
+            if goes { pen.focus() }
         }
+        // Told right here: SwiftUI reports a second change in the same frame to nobody, and a letter typed just before Return was lost.
         // What the sheet took over from the workspace is no news for it.
-        guard taken != nil, new != told else { return }
-        told = new
-        store.act(.compose, seat: seat, "set", "subject", new)
+        guard taken != nil, line != told else { return }
+        told = line
+        store.act(.compose, seat: seat, "set", "subject", line)
     }
 
     /// Return only puts a break in, perhaps in place of words chosen before. At the end it is always meant: iOS may correct the
