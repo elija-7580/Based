@@ -126,6 +126,9 @@ describe("CalDAV", () => {
     const del = await host.call("calendar_delete_event", { id });
     expect(del.text).toBe(`Deleted "Dentist".`);
     expect(s.files.size).toBe(0);
+    // Noch einmal: Wer ihn gesehen hat (`ifVersion`), liest, dass er weg ist; eine falsche Kennung ist kein Erfolg.
+    expect((await host.call("calendar_delete_event", { id, ifVersion: "e1" })).text).toMatch(/^Deleted\./);
+    expect((await host.call("calendar_delete_event", { id: id.replace(/[^/]+$/, "typo.ics") })).text).toMatch(/^Nothing was deleted/);
   });
 
   it("Rückfragen nennen Titel, Zeit und Gäste des Termins und gelten nur für diese Fassung", async () => {

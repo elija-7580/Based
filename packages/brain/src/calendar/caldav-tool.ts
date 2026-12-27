@@ -353,8 +353,12 @@ export function caldavToolHost(api: CalDavApi, opts: { now?: () => number; zone?
         const id = str(a.id);
         if (!id) return fail("id is needed.");
         let got: Awaited<ReturnType<typeof load>>;
-        // Schon weg (der erste Versuch kam an, seine Antwort nicht): das ist, was der Aufruf wollte.
-        try { got = await load(id); } catch (e) { if (gone(e)) return ok("Deleted. The event is no longer in the calendar."); throw e; }
+        // Schon weg (der erste Versuch kam an, seine Antwort nicht): das ist, was der Aufruf wollte. Hat ihn der Aufrufer nie
+        // gesehen (`ifVersion`), kann es auch eine falsche Kennung sein.
+        try { got = await load(id); } catch (e) {
+          if (!gone(e)) throw e;
+          return ok(str(a.ifVersion) ? "Deleted. The event is no longer in the calendar." : "Nothing was deleted: no event with this id is in the calendar. It was already deleted, or the id is wrong. Check with calendar_find.");
+        }
         if (typeof got === "string") return fail(got);
         if (got.cal.readOnly) return fail(`${got.cal.name} is read-only.`);
         if (stale(a, got.obj.etag)) return fail(CALDAV_CHANGED_ELSEWHERE);
