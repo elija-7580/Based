@@ -3,6 +3,7 @@
 // mit Server-Sequenz als Cursor, Long-Poll auf /sync/v2/wait, Push 1,5 s nach der letzten lokalen Änderung.
 // Nur Protokoll v2 (der TS-Client kommt nach v2; ein Server ohne v2 ist ein Fehler, kein Rückfall auf v1).
 import {
+  agreeRelations,
   arrivedText,
   compareStamps,
   keyOf,
@@ -15,7 +16,9 @@ import {
   orphanedBlocks,
   rescueOrphans,
   recordKey,
+  relationsBetween,
   safeParseRecord,
+  singleRelations,
   StoreReadOnlyError,
   type RecordKeyString,
   type RecordKind,
@@ -363,6 +366,16 @@ const BASE_KEEP_MS = 24 * 3600_000;
 
 /** IDs der Blöcke ohne Elternteil, die auf einen vollständigen Stand warten, statt in den Papierkorb zu kommen (JSON). */
 const ORPHANS_WAITING_KEY = "sync.v2.orphansWaiting";
+
+/**
+ * Zeilen, deren Relationen zusammengeführt wurden (JSON, Zeile → [Zeitpunkt, wie oft angeglichen]). Die Gegenseite kommt
+ * vielleicht erst mit einem späteren Push des anderen Geräts: So lange wird nach jeder Runde noch einmal verglichen.
+ */
+const RELATIONS_WAITING_KEY = "sync.v2.relationsWaiting";
+const RELATIONS_WAITING_MS = 24 * 3600_000;
+const RELATIONS_WAITING_MAX = 500;
+/** Danach bleibt es für diesen Zeitraum, wie es ist: Ein älteres Gerät oder der Server besteht vielleicht auf seinem Stand. */
+const RELATIONS_TRIES = 10;
 
 /** Der Eintrag, ohne den ein anderes Gerät diesen Block für verwaist hält (`rescueOrphans`). */
 function parentKey(r: WireRecord): RecordKeyString | undefined {
@@ -1251,6 +1264,7 @@ export class SyncClient {
       this.persistence.setMetas({ [PULLED_KEY]: String(Math.max(after, oldest)), [PULL_SKIPPED_KEY]: undefined, [FULL_PULL_OWED_KEY]: incomplete ? "1" : undefined });
       this.owedTried = true;
     }
+    this.tidyRelations();
     this.tidyTree(candidates);
     // Ein Server ohne `info` hat die Runde trotzdem bedient: spätestens jetzt gehört die Datei zu ihm.
     if (this.persistence.meta(SERVER_KEY) !== this.baseURL) this.persistence.setMeta(SERVER_KEY, this.baseURL);
@@ -1440,13 +1454,19 @@ export class SyncClient {
   private mergeIncoming(records: WireRecord[], reply?: { had?: unknown; blind?: unknown }, forced?: ReadonlySet<RecordKeyString>): WireRecord[] {
     const edited = this.persistence.editedBlocks();
     if (edited.size === 0 || records.length === 0) return records;
-    const merged = new Map<string, { result: WireRecord; next: BlockBase[] }>(), taken = new Map<RecordKeyString, WireRecord>();
+    const merged = new Map<string, { result: WireRecord; next: BlockBase[] }>(), taken = new Map<RecordKeyString, WireRecord>(), linked = new Set<string>();
     const rest = records.filter((theirs) => {
       const id = baseID(theirs.kind, theirs.data.id);
       if (id === undefined || !edited.has(id)) return true;
       const key = recordKey(theirs), isBlock = theirs.kind === "block";
       const ours = this.store.record(key);
       if (!ours || forced?.has(key) || WorkspaceStore.sameContent(ours, theirs)) return true;
+      // Auch was gleich nur nach dem Stempel gilt, kann eine Relation nur auf einer Seite ändern
+      const link = (states: readonly (WireRecord | undefined)[]) => {
+        const links = isBlock ? relationsBetween(...states) : [];
+        if (links.length > 0) for (const row of [id, ...links]) linked.add(row);
+      };
+      link([ours, theirs]);
       const stamp = theirs.data.stamp as Stamp | undefined;
       const bases = this.persistence.basesForReply(id);
       // Älter als der Stand, von dem hier ausgegangen wurde: nichts Neues. Solange der erste eigene Push unbestätigt ist,
@@ -1457,8 +1477,9 @@ export class SyncClient {
       // Der eigene, schon hinausgeschickte Stand kommt zurück
       if (bases.some((b) => compareStamps((b.record.data.stamp as Stamp | undefined) ?? ZERO_STAMP, stamp) === 0)) return true;
       const base = isBlock ? this.basedOn(theirs, bases, stampsOf(reply?.had, theirs), stampsOf(reply?.blind, theirs)) : baseOfRecord(theirs, bases);
-      const result = mergeConcurrentRecord(base?.record, ours, theirs);
+      const result = mergeConcurrentRecord(base?.record, ours, theirs, isBlock ? singleRelations(this.store, id) : undefined);
       if (!result) return true;
+      link([base?.record, ours, theirs]);
       const newer = compareStamps(stamp, (ours.data.stamp as Stamp | undefined) ?? ZERO_STAMP) > 0;
       const nothingOwn = WorkspaceStore.sameContent(result, theirs);
       if (newer && nothingOwn) return true;
@@ -1481,6 +1502,11 @@ export class SyncClient {
       merged.set(id, { result, next: [{ at: 0, record: theirs }, ...live] });
       return false;
     });
+    if (linked.size > 0) { // vor dem Speichern: Bricht es dazwischen ab, wird nur einmal zu viel verglichen
+      const before = this.linkedRows(), now = this.deviceClock();
+      const fresh = (e: readonly [number, number] | undefined) => (e && Math.abs(now - e[0]) < RELATIONS_WAITING_MS / 2 ? e : [now, 0] as const);
+      this.saveLinked([...before, ...[...linked].map((id) => [id, fresh(before.get(id))] as const)]);
+    }
     if (taken.size > 0) this.store.applyRemote([...taken.values()], [], undefined, new Set(taken.keys()));
     if (merged.size === 0) return rest;
     for (const r of records) if (merged.has(baseID(r.kind, r.data.id) ?? "")) this.store.clock.observe(r.data.stamp as Stamp);
@@ -1495,6 +1521,27 @@ export class SyncClient {
     if (this.store.isReadOnly) throw new StoreReadOnlyError("write failed");
     this.opts.log?.("info", `Sync: merged ${merged.size} record${merged.size === 1 ? "" : "s"} changed here and on another device`);
     return rest;
+  }
+
+  private linkedRows(): Map<string, readonly [at: number, tries: number]> {
+    try {
+      const all = JSON.parse(this.persistence.meta(RELATIONS_WAITING_KEY) ?? "{}") as Record<string, unknown>;
+      return new Map(Object.entries(all).flatMap(([id, v]) => (Array.isArray(v) && typeof v[0] === "number" && typeof v[1] === "number" ? [[id, [v[0], v[1]]] as const] : [])));
+    } catch { return new Map(); }
+  }
+
+  private saveLinked(rows: Iterable<readonly [string, readonly [number, number]]>) {
+    const all = [...new Map(rows)].slice(-RELATIONS_WAITING_MAX);
+    this.persistence.setMeta(RELATIONS_WAITING_KEY, all.length > 0 ? JSON.stringify(Object.fromEntries(all)) : undefined);
+  }
+
+  /** Nach dem Pull: Beide Seiten einer two-way-Relation zeigen aufeinander, auch wenn zwei Geräte zugleich verknüpft haben. */
+  private tidyRelations() {
+    const rows = this.linkedRows();
+    if (rows.size === 0) return;
+    const now = this.deviceClock(), kept = [...rows].filter(([, [at]]) => Math.abs(now - at) < RELATIONS_WAITING_MS);
+    const changed = new Set(agreeRelations(this.store, kept.map(([id]) => id), new Set(kept.flatMap(([id, [, tries]]) => (tries < RELATIONS_TRIES ? [] : [id])))));
+    if (changed.size > 0 || kept.length < rows.size) this.saveLinked(kept.map(([id, [at, tries]]) => [id, [at, tries + (changed.has(id) ? 1 : 0)]] as const));
   }
 
   /**

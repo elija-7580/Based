@@ -2,14 +2,16 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // Zwei Geräte haben denselben Block geändert, ohne voneinander zu wissen. Anders als `mergeBlockEdit` (zwei Fenster,
 // bei einem Widerspruch entscheidet ein Mensch) gibt es hier immer ein Ergebnis: Beim Abgleich ist niemand da, den man
-// fragen könnte. Am Text bleibt, was beide geschrieben haben, auch an derselben Stelle (wie beim Echtzeit-Text); in
-// jedem anderen Feld gilt bei einem Widerspruch wie bisher die spätere Änderung. Rein, ohne Store.
+// fragen könnte. Am Text bleibt, was beide geschrieben haben, auch an derselben Stelle (wie beim Echtzeit-Text). Zellen
+// mit mehreren Einträgen gelten je Eintrag, Termine je Feld und Tag; in jedem anderen Feld gilt bei einem Widerspruch wie
+// bisher die spätere Änderung. Rein, ohne Store.
 import { isAtomic, MARK_KEYS, normalize, PLAIN, runsOf, sameMarks, toRichText, type Marks, type Run } from "../interop/runs.js";
 import { compareStamps, ZERO_STAMP, type Stamp } from "../hlc.js";
 import type { RichText, WireRecord } from "../model/records.js";
 import { canonicalStringify } from "../json.js";
+import { derivedID } from "../interop/importids.js";
+import { fields, isFields, later, list, own, type Fields, type Merge } from "./merge-lists.js";
 
-type Fields = Record<string, unknown>;
 const equal = (a: unknown, b: unknown): boolean =>
   a === b || (typeof a === "object" && typeof b === "object" && a !== null && b !== null && canonicalStringify(a) === canonicalStringify(b));
 
@@ -291,51 +293,132 @@ export function arrivedText(known: RichText | undefined, sent: RichText | undefi
   return toRichText(normalize(pieces.filter((_, i) => inKnown[i]! >= 0 || inTheirs[i]! >= 0).flat()));
 }
 
-const isPlainObject = (v: unknown): v is Fields => typeof v === "object" && v !== null && !Array.isArray(v);
 /** Die Stelle im Baum: Elternteil und Sortierschlüssel gehören zusammen. */
 const PLACE = ["parent", "sk"] as const;
 const OWN = new Set(["stamp", "updatedAt", "updatedBy", ...PLACE]);
 
-const own = (x: Fields, key: string): unknown => (Object.hasOwn(x, key) ? x[key] : undefined);
-
-/** `later`: die Seite, deren Wert bei einem Widerspruch gilt. `deep`: Felder, die selbst Feld für Feld gelten. */
-function mergeFields(base: Fields, ours: Fields, theirs: Fields, later: Fields, deep: (key: string) => boolean): Fields {
+/** Je Feld; `clash`: Beide Seiten haben es verschieden geändert. */
+function mergeFields(base: Fields, ours: Fields, theirs: Fields, clash: (key: string, base: unknown, ours: unknown, theirs: unknown) => unknown): Fields {
   const out: Fields = {};
   for (const key of new Set([...Object.keys(theirs), ...Object.keys(ours)])) {
     const b = own(base, key), o = own(ours, key), t = own(theirs, key);
-    let v: unknown;
-    if (equal(o, t) || equal(t, b)) v = o;
-    else if (equal(o, b)) v = t;
-    else if (deep(key) && [o, t].every((x) => x === undefined || isPlainObject(x))) {
-      // Fehlt das Feld auf einer Seite, hat sie den letzten Eintrag darin gelöscht
-      const x = (o ?? {}) as Fields, y = (t ?? {}) as Fields, both = mergeFields(isPlainObject(b) ? b : {}, x, y, later === ours ? x : y, () => false);
-      v = Object.keys(both).length > 0 ? both : undefined;
-    }
-    else v = own(later, key);
+    const v = equal(o, t) || equal(t, b) ? o : equal(o, b) ? t : clash(key, b, o, t);
     // Nicht `out[key] =`: Eine Spalte darf auch „__proto__“ heißen
     if (v !== undefined) Object.defineProperty(out, key, { value: v, writable: true, enumerable: true, configurable: true });
   }
   return out;
 }
 
+/** Zellen mit mehreren Einträgen und woran man einen Eintrag wiedererkennt. */
+const SEVERAL: Readonly<Record<string, (entry: unknown) => unknown>> = {
+  multiSelect: (id) => id,
+  person: (id) => id,
+  relation: (id) => id,
+  files: (f) => (isFields(f) ? (isFields(f.asset) ? f.asset.id : undefined) ?? f.url ?? f.name : undefined),
+};
+/** Die Einträge einer Zelle mit Kennung; derselbe ein zweites Mal ist ein eigener. `undefined`: keine solche Zelle. */
+function cellEntries(v: unknown, kind: string): { id: string; entry: unknown }[] | undefined {
+  const all = isFields(v) && isFields(v[kind]) ? (v[kind] as Fields)._0 : undefined;
+  if (!Array.isArray(all)) return undefined;
+  const seen = new Map<string, number>();
+  const out = all.map((entry) => {
+    const key = SEVERAL[kind]!(entry), n = typeof key === "string" ? (seen.get(key) ?? 0) + 1 : 0;
+    if (typeof key === "string") seen.set(key, n);
+    return { id: typeof key === "string" ? `${n} ${key}` : "", entry };
+  });
+  return out.every((e) => e.id) ? out : undefined;
+}
+
+/** Zelle mit mehreren Einträgen (Tags, Personen, Dateien, Relation): je Eintrag, sonst die spätere ganz. */
+const cell: Merge = (base, ours, theirs, mine) => {
+  const last = mine ? ours : theirs, some = ours ?? theirs;
+  const kind = Object.keys(SEVERAL).find((k) => isFields(some) && Object.hasOwn(some, k));
+  if (!kind) return last;
+  // Fehlt der Wert auf einer Seite, hat sie die Zelle geleert
+  const [o, t] = [ours, theirs].map((v) => (v === undefined ? [] : cellEntries(v, kind)));
+  if (!o || !t) return last;
+  const both = list()(cellEntries(base, kind) ?? [], o, t, mine) as { entry: unknown }[];
+  if (both.length === 0 && (ours === undefined || theirs === undefined)) return undefined;
+  const from = (last ?? some) as Fields;
+  return { ...from, [kind]: { ...(from[kind] as Fields), _0: both.map((e) => e.entry) } };
+};
+
+const WHEN = ["startMs", "endMs", "allDay", "zone", "day", "endDay"] as const;
+const part = (x: unknown, keys: readonly string[]): Fields => Object.fromEntries(keys.flatMap((k) => (isFields(x) && own(x, k) !== undefined ? [[k, x[k]]] : [])));
+const swap = (x: Fields, keys: readonly string[], from: Fields): Fields => ({ ...Object.fromEntries(Object.entries(x).filter(([k]) => !keys.includes(k))), ...part(from, keys) });
+
+/** Termin oder einzelner Tag einer Serie: je Feld; Beginn, Ende und Zone gehören zusammen. */
+const dated = (how: Readonly<Record<string, Merge>> = {}): Merge => (base, ours, theirs, mine) => {
+  if (!isFields(ours) || !isFields(theirs)) return mine ? ours : theirs;
+  const b = part(base, WHEN), o = part(ours, WHEN), t = part(theirs, WHEN);
+  return swap(fields(how)(base, ours, theirs, mine) as Fields, WHEN, equal(o, b) ? t : equal(t, b) || mine ? o : t);
+};
+
+/** Der Kalendertag, an dem der Termin beginnt, in seiner eigenen Zone (nie der des Geräts). */
+function firstDay(e: Fields): string {
+  if (e.allDay && typeof e.day === "string") return e.day;
+  try {
+    return new Intl.DateTimeFormat("en-CA", { timeZone: typeof e.zone === "string" ? e.zone : "UTC", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(e.startMs as number));
+  } catch { return ""; }
+}
+/** Passt der erste Tag noch zur Wiederholung? Sonst verschwände die ganze Serie oder finge an einem Tag ohne Termin an. */
+function repeats(e: Fields): boolean {
+  if (!isFields(e.recurrence)) return true;
+  const { until, weekdays } = e.recurrence, day = firstDay(e);
+  return (typeof until !== "string" || day <= until) && (!Array.isArray(weekdays) || weekdays.includes(new Date(day + "T00:00:00Z").getUTCDay()));
+}
+
+/** Je Tag; denselben Tag haben beide geändert: dort je Feld, abgesagt oder geändert nach dem Späteren. */
+const days: Merge = (base, ours, theirs, mine) => {
+  if (![ours, theirs].every((x) => x === undefined || isFields(x))) return mine ? ours : theirs;
+  return mergeFields(isFields(base) ? base : {}, (ours ?? {}) as Fields, (theirs ?? {}) as Fields, (_, ...sides) => dated()(...sides, mine));
+};
+
+/**
+ * Termin (`props.calendarEvent`, packages/brain/src/calendar/workspace.ts): Änderungen einzelner Tage gelten je Tag, alles
+ * andere je Feld. Steckt mehr darin, als eine Seite kannte, bekommt er eine eigene Revision, auf jedem Gerät dieselbe:
+ * Ein noch offener Editor darf die andere Änderung nicht zurücknehmen.
+ */
+const event: Merge = (base, ours, theirs, mine) => {
+  if (!isFields(ours) || !isFields(theirs) || ours.v !== 1 || theirs.v !== 1) return mine ? ours : theirs;
+  let out = dated({ exceptions: days })(base, ours, theirs, mine) as Fields;
+  if (!repeats(out)) out = swap(out, [...WHEN, "recurrence"], mine ? ours : theirs);
+  const known = [mine ? ours : theirs, mine ? theirs : ours].find((side) => equal({ ...side, revision: 0 }, { ...out, revision: 0 }));
+  const revision = known ? known.revision : derivedID("calendarEvent", ...[String(ours.revision), String(theirs.revision)].sort());
+  return { ...out, revision };
+};
+
 /**
  * Ein Block, den `ours` und `theirs` unabhängig voneinander von `base` aus geändert haben. Stempel und Zeit sind die
- * des späteren Stands; wer das Ergebnis speichert, stempelt neu.
+ * des späteren Stands; wer das Ergebnis speichert, stempelt neu. `single`: Relationen, die nur auf eine Seite zeigen
+ * dürfen; dort gilt die spätere.
  */
-export function mergeConcurrentBlock(base: WireRecord, ours: WireRecord, theirs: WireRecord): WireRecord | undefined {
+export function mergeConcurrentBlock(base: WireRecord, ours: WireRecord, theirs: WireRecord, single?: (propertyID: string) => boolean): WireRecord | undefined {
   if (base.kind !== "block" || ours.kind !== "block" || theirs.kind !== "block") return undefined;
   const b = base.data as unknown as Fields, o = ours.data as unknown as Fields, t = theirs.data as unknown as Fields;
-  const later = compareStamps((ours.data.stamp as Stamp | undefined) ?? ZERO_STAMP, (theirs.data.stamp as Stamp | undefined) ?? ZERO_STAMP) > 0 ? o : t;
-  // `values`: die Werte einer Datenbankzeile, je Spalte
-  const out = mergeFields(b, o, t, later, (key) => key === "props" || key === "values");
-  if (!equal(o.text, t.text) && !equal(o.text, b.text) && !equal(t.text, b.text)) {
+  const mine = compareStamps((ours.data.stamp as Stamp | undefined) ?? ZERO_STAMP, (theirs.data.stamp as Stamp | undefined) ?? ZERO_STAMP) > 0, last = mine ? o : t;
+  const inside: Record<string, (key: string) => Merge> = {
+    props: (key) => (key === "calendarEvent" ? event : later),
+    // Die Werte einer Datenbankzeile, je Spalte
+    values: (key) => (single?.(key) ? later : cell),
+  };
+  const out = mergeFields(b, o, t, (field, x, y, z) => {
+    if (!Object.hasOwn(inside, field) || ![y, z].every((v) => v === undefined || isFields(v))) return mine ? y : z;
+    // Fehlt das Feld auf einer Seite, hat sie den letzten Eintrag darin gelöscht
+    const both = mergeFields(isFields(x) ? x : {}, (y ?? {}) as Fields, (z ?? {}) as Fields, (key, ...sides) => inside[field]!(key)(...sides, mine));
+    return Object.keys(both).length > 0 ? both : undefined;
+  });
+  // Der Text eines Termins ist sein Titel noch einmal
+  const title = (x: Fields) => (x.type === "calendarEvent" && isFields(x.props) && isFields(x.props.calendarEvent) ? x.props.calendarEvent.title : undefined);
+  if ([o, t].every((x) => typeof x.text === "string" && x.text === title(x)) && title(out)) out.text = title(out);
+  else if (!equal(o.text, t.text) && !equal(o.text, b.text) && !equal(t.text, b.text)) {
     const text = mergeConcurrentText(base.data.text, ours.data.text, theirs.data.text);
     if (text.length > 0) out.text = text;
     else delete out.text;
   }
-  const place = PLACE.every((key) => equal(o[key], b[key])) ? t : PLACE.every((key) => equal(t[key], b[key])) ? o : later;
+  const place = PLACE.every((key) => equal(o[key], b[key])) ? t : PLACE.every((key) => equal(t[key], b[key])) ? o : last;
   for (const key of OWN) {
-    const v = (key === "parent" || key === "sk" ? place : later)[key];
+    const v = (key === "parent" || key === "sk" ? place : last)[key];
     if (v === undefined) delete out[key];
     else out[key] = v;
   }
