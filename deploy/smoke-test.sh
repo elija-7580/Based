@@ -49,6 +49,8 @@ docker image inspect "$IMAGE" --format '{{.Architecture}}, {{.Size}} bytes'
 
 step "Nur, was hineingehört"
 docker compose exec -T based sh -c '! command -v claude && ! command -v copilot && ! command -v codex && test -s /app/LICENSE && test "$(id -u)" != 0'
+docker compose exec -T based sh -c 'test "$BASED_CHANNEL" = stable && test -z "${CLAUDE_CODE_OAUTH_TOKEN+set}"'
+api "$URL/coding/claude" | jq -e '.signIn == "terminal" and (.fix | test("based-clis claude$"))'
 docker compose exec -T based sh -c 'whisper-cli --help >/dev/null 2>&1; ffmpeg -version | head -n 1'
 
 step "Eine Agenten-CLI nachholen, sie liegt im Datenvolume"

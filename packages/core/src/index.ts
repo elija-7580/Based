@@ -18,6 +18,7 @@ export type { DatabaseCore, MigrationReport, PropertyDiff, SchemaIssue } from ".
 export { StampClock, ZERO_STAMP, compareStamps, parseStamp, stampToString, type Stamp } from "./hlc.js";
 export { FIRST_KEY, isValidKey, keyBetween, keysBetween } from "./sortkeys.js";
 export { plainText } from "./richtext.js";
+export { personOf, presenceName } from "./person.js";
 export { MemoryPersistence, StoreReadOnlyError, Tx, WorkspaceStore, keyOf, parseKey, recordKey, WORKSPACE_ID, SKELETON_TYPES, isSkeletonBlock } from "./store/store.js";
 export type { LazyPersistence } from "./store/store.js";
 export { heldMeetings, liveScan, meetingBlocks, prepareScans, rowCount, type LiveScan } from "./store/live.js";

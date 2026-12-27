@@ -4,6 +4,7 @@
 // Claude-Abo anmelden, ohne Terminal: Claude Code auf dem verbundenen Rechner führt die Anmeldung aus und
 // speichert sie selbst. Based öffnet nur dessen Anmeldeseite und reicht den Code weiter.
 import type { CodingClient } from "@based/brain";
+import { CHANNEL, type Channel } from "../shell/beta.js";
 import { CodeSignIn, type CodeFlow } from "./CodeSignIn.js";
 
 type Target = CodingClient["opts"] & { account?: string };
@@ -25,6 +26,10 @@ const wait = (ms: number, signal: AbortSignal) => new Promise<void>((resolve, re
   const timer = setTimeout(resolve, ms);
   signal.addEventListener("abort", () => { clearTimeout(timer); reject(new Error("")); }, { once: true });
 });
+
+/** „Based Notes“ für alle bietet keine Claude-Anmeldung an, auch nicht an einem selbst gebauten Server; ein Server mit
+ *  fertigem Image lehnt sie auch für andere Kanäle ab. Dann meldet der Nutzer sein Claude Code selbst im Terminal an. */
+export const ownClaudeSignIn = (server: string | undefined, channel: Channel = CHANNEL) => channel === "stable" || server === "terminal";
 
 export function claudeFlow(target: Target, pollMs = 2000): CodeFlow {
   let ticket: string | undefined;

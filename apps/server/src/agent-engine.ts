@@ -16,7 +16,7 @@ import { planMemory } from "./plan-memory.js";
 import type { SharedAccounts } from "./shared-accounts.js";
 import { runScope, type SharedConnectionTools } from "./shared-tools.js";
 import { which } from "@based/brain/acp-node";
-import { chatgptStatusOf, claudeStatusOf, localPlanBackend, type CodingHost } from "./plan-backend.js";
+import { chatgptStatusOf, claudeStatusOf, CONTAINER_CLAUDE, localPlanBackend, type CodingHost } from "./plan-backend.js";
 
 export const DEFAULT_AGENT_MODEL = "claude-sonnet-5-5";
 
@@ -137,9 +137,9 @@ export function resolveServerModel(providers: readonly ServerProviderStatus[]) {
   }
   const missing = providers.find(p => p.fix?.startsWith("BASED_AGENT_MODEL="));
   const blocked = providers.find(p => p.summary.includes("BASED_CODING_ENV"));
-  const login = selected?.kind === "plan" ? selected : providers.find(p => p.fix === "claude" || p.fix === "codex login");
+  const login = selected?.kind === "plan" ? selected : providers.find(p => p.fix === "claude" || p.fix === CONTAINER_CLAUDE || p.fix === "codex login");
   const fix = login?.fix === "codex login" ? "On the server, run docker compose exec based codex login --device-auth to sign in." :
-    login?.fix === "claude" ? "On the server, run docker compose exec based claude and enter /login." :
+    login?.fix === "claude" || login?.fix === CONTAINER_CLAUDE ? "On the server, run docker compose exec based claude and enter /login." :
     blocked ? "Remove the API credential from BASED_CODING_ENV and restart the server." :
     missing ? "Set " + missing.fix + " on the server." :
     "Check the model on the server and start the server with --coding-root.";

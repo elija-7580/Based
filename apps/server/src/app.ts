@@ -6,7 +6,7 @@ import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import { keyOf, parseKey, StoreReadOnlyError, trashPages, trashedPages, type WorkspaceStore } from "@based/core";
+import { keyOf, parseKey, presenceName, StoreReadOnlyError, trashPages, trashedPages, type WorkspaceStore } from "@based/core";
 import { type SqlDatabase } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
 import { ASSET_CHUNK_LIMIT, ASSET_HASH, AssetError, AssetStore, assetHashesIn, parseRange, referencedAssets } from "./assets.js";
@@ -65,7 +65,7 @@ import { registerTranscribeRoutes, type WhisperConfig } from "./transcribe.js";
 import { BrainIndex, registerBrainRoutes, type BrainIndexOptions } from "./brain-index.js";
 import { ImageIndex, type ImageIndexOptions } from "./image-index.js";
 import type { SandboxManager } from "./sandbox.js";
-import { ShareService } from "./share.js";
+import { canEdit, ShareService } from "./share.js";
 import { DEFAULT_GUEST_STORAGE_BYTES } from "./share-assets.js";
 import { createGithub, githubFiles, type GitHubConfig } from "./github.js";
 import { Scheduler } from "./scheduler.js";
@@ -320,9 +320,20 @@ export function createApp(opts: AppOptions): App {
     challenge: (req, route, hadToken) => (route.path === "/mcp" ? mcpChallenge(requestOrigin(req, opts.publicURL), hadToken) : undefined) });
   const collabPath = opts.collabDb ?? (typeof opts.db === "string" && opts.db !== ":memory:" ? opts.db.replace(/(\.sqlite)?$/, ".collab.sqlite") : ":memory:");
   const collabDb = typeof collabPath === "string" ? openNodeDatabase(collabPath) : collabPath;
-  const collab = new Collab({ store: sync.store, states: new YStateStore(collabDb), token: opts.token, acceptToken: ownerToken, knownToken: (t) => share.principal(t) !== undefined, guard: router.guard, log, ...(opts.collabDebounce !== undefined ? { debounce: opts.collabDebounce } : {}) });
+  const collab = new Collab({ store: sync.store, states: new YStateStore(collabDb), token: opts.token, acceptToken: ownerToken, knownToken: (t) => share.principal(t) !== undefined, guard: router.guard, log,
+    guest: (t, pageID) => {
+      const p = share.principal(t), who = p && ShareService.who(p), page = sync.store.blocks.get(pageID);
+      if (!p || !who || !page || !share.canRead(p, { kind: "block", data: page })) return undefined;
+      const role = share.rolePage(p, pageID);
+      // Wie der Besitzer seinen Link nennt, bleibt bei ihm: Wer darüber kommt, heißt „Guest“.
+      return role && { who, name: (p.kind === "user" ? presenceName(p.user.name) : undefined) ?? "Guest", write: canEdit(role) };
+    },
+    pushing: () => sync.pushing,
+    guestWrote: ({ who, token }, blocks) => share.assets.beforePush(who, blocks.map((data) => ({ kind: "block", data })), [], (hash) => { const p = share.principal(token); return p !== undefined && share.canReadAsset(p, hash); }),
+    ...(opts.collabDebounce !== undefined ? { debounce: opts.collabDebounce } : {}) });
   sync.beforePush = (records) => collab.settle(records);
   sync.isLive = (id, node) => collab.isLive(id, node);
+  share.onAccessChange = () => { collab.recheck(true); };
 
   const persistentDb = typeof opts.db === "string" && opts.db !== ":memory:";
   const temporaryAssets = !opts.assetsDir && !persistentDb;
