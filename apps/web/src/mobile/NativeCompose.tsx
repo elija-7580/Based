@@ -170,7 +170,7 @@ export function NativeCompose({ draftKey, store, client }: { draftKey: string; s
     },
     detach: (id: string) => form?.set({ files: (store.getState().drafts[draftKey]?.files ?? []).filter((f) => fileID(f) !== id) }),
     /** `{ wrong }`: In dieser Zeile steht Angefangenes, das keine Adresse ist. Dann geschieht nichts. */
-    send: () => { const line = settle(); if (line) return { wrong: line }; live.current?.send(); return true; },
+    send: () => { if (reading) return null; const line = settle(); if (line) return { wrong: line }; live.current?.send(); return true; },
     save: () => { if (!reading) return save(); const line = settle(); if (line) return { wrong: line }; flushSync(() => setSaves(true)); return true; },
     /** „Keep writing“: Was auf die Dateien wartete, gilt nicht mehr. */
     stay: () => flushSync(() => setSaves(false)),

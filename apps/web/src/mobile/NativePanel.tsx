@@ -17,7 +17,7 @@ const AREAS: ReadonlySet<Route["name"]> = new Set(["team", "agent", "project", "
 const OWN: ReadonlySet<Route["name"]> = new Set(["library", "notifications", "mail", "tasks", "home"]);
 /** Home hat seinen eigenen Schirm; hier entstehen nur die Tage und was man darin öffnet. */
 const HOME = ".home-agenda, .home-preview";
-const SEEN = ["class", "hidden", "value", "disabled", "open", "data-state", "data-variant", "data-tone", "data-unread", "data-selected", "data-part", "data-active", "data-waiting", "placeholder", "required", "readonly", "aria-describedby", "aria-checked", "aria-selected", "aria-pressed", "aria-expanded", "aria-disabled", "aria-current", "aria-label"];
+const SEEN = ["class", "hidden", "value", "disabled", "open", "data-state", "data-variant", "data-tone", "data-unread", "data-selected", "data-part", "data-active", "data-waiting", "placeholder", "required", "readonly", "aria-describedby", "aria-checked", "aria-selected", "aria-pressed", "aria-expanded", "aria-disabled", "aria-current", "aria-label", "aria-hidden", "min"];
 
 /**
  * Liest nach jeder Änderung neu, kurz gesammelt: Ein Bereich zeichnet oft in mehreren Schritten hintereinander. Solange `bare`

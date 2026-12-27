@@ -55,7 +55,7 @@ struct FormSheet: View {
             // While the sheet leaves, it still shows what it held.
             if let form = store.form ?? store.lastForm {
                 List {
-                    if let lead = form.lead { Section { head(lead) } }
+                    if let lead = form.lead { Section { head(lead, under: form.title) } }
                     if let error = form.error {
                         Section { Label(error, sign: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Palette.danger).listRowBackground(Palette.card) }
                     }
@@ -116,9 +116,10 @@ struct FormSheet: View {
         return String(verb)
     }
 
-    private func head(_ lead: FormModel.Lead) -> some View {
+    /// A title that the bar above says already is not said twice.
+    private func head(_ lead: FormModel.Lead, under title: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(lead.title).font(.title2.bold()).foregroundStyle(.primary).accessibilityAddTraits(.isHeader).textSelection(.enabled)
+            if lead.title != title { Text(lead.title).font(.title2.bold()).foregroundStyle(.primary).accessibilityAddTraits(.isHeader).textSelection(.enabled) }
             ForEach(Array(lead.lines.enumerated()), id: \.offset) { Text($1).font(.subheadline).foregroundStyle(Palette.quiet) }
         }
         .listRowBackground(Color.clear).listRowSeparator(.hidden)
@@ -250,7 +251,7 @@ struct FormRow: View {
                 // The whole row opens the choices. Name and value stand beside each other always: a list would put the value
                 // below a long explanation, where it hangs in the air.
                 Menu {
-                    Picker(item.label, selection: chosen) { ForEach(item.choices ?? []) { Text($0.label).tag($0.id) } }.pickerStyle(.inline)
+                    Picker(item.label, selection: chosen) { ForEach(item.choices ?? []) { Text($0.label).tag($0.id).selectionDisabled($0.disabled == true) } }.pickerStyle(.inline)
                 } label: {
                     NameAndValue {
                         name.multilineTextAlignment(.leading)
@@ -269,7 +270,7 @@ struct FormRow: View {
             }
         case "segments":
             Answer(value: item.value ?? "") { store.act(part, seat: seat, "set", item.id, $0) } content: { chosen in
-                Picker(item.label, selection: chosen) { ForEach(item.choices ?? []) { Text($0.label).tag($0.id) } }.pickerStyle(.segmented)
+                Picker(item.label, selection: chosen) { ForEach(item.choices ?? []) { Text($0.label).tag($0.id).selectionDisabled($0.disabled == true) } }.pickerStyle(.segmented)
             }
             .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
         case "find":

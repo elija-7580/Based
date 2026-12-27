@@ -187,7 +187,7 @@ export function NativeMailList({ s, store, acts, items, notes, scheduled, onNote
     scope: (id: string) => store.select({ accountId: id === "all" ? undefined : id, view: "inbox" }),
     clear: () => { if (s.error) void store.refresh(); else store.select({ unreadOnly: false }); },
     tool: (id: string) => { if (id === "select") { store.clearPicks(); setPicking(here); } else if (id === "unread") store.select({ unreadOnly: !sel.unreadOnly }); else if (id === "scheduled") onScheduled(); else if (id === "reviews") onReviews(); else items.find((i) => i.label === id)?.onSelect?.(); },
-    pick: (id: string) => { if (chosen) store.togglePick(id); }, pickAll: () => store.pickLoaded(), pickDone: picksDone,
+    pick: (id: string) => { if (chosen) store.togglePick(id); }, pickAll: () => { if (chosen) store.pickLoaded(); }, pickDone: picksDone,
     // Danach ist die Auswahl erledigt, wie in Apple Mail.
     picked: (id: string, choice?: string, read?: readonly string[]) => {
       if (!chosen?.length) return;
@@ -215,6 +215,8 @@ export function NativeMailBlank({ title, text, button, loading, run }: { title: 
 
 // MARK: Blätter
 
+/** Ein Vorschlag heißt nach seiner Zeit: „Tomorrow“ meint nach Mitternacht einen anderen Tag. */
+const choiceID = (c: { at: number; kind: string; label: string }) => [c.kind, c.at, c.label].join(":");
 /** „Remind me“: feste Zeiten, dazu eine eigene. */
 export function NativeRemind({ thread, onPick, onClose }: { thread: Pick<MailThreadSummary, "reminder"> | undefined; onPick: (choice: ReminderChoice | null) => void; onClose: () => void }) {
   const [own, setOwn] = useState<{ day: string; time: string }>();
@@ -226,7 +228,7 @@ export function NativeRemind({ thread, onPick, onClose }: { thread: Pick<MailThr
     sections: [{ id: "time", ...(at !== undefined && at <= Date.now() ? { note: "Choose a time in the future." } : {}), items: [{ kind: "date", id: "at", label: "Remind me", value: own.day, time: own.time }] }],
   } : {
     id: "remind", title: "Remind me", close: "Cancel", half: true, sections: [
-      ...groups.map((g, i) => ({ id: String(i), title: g.title, items: [...g.choices.map((c, n) => ({ kind: "button" as const, id: i + ":" + n, label: c.label, detail: upper(whenText(c.at)), ...(c.on ? { symbol: "checkmark" } : {}) })), ...(i ? [] : [{ kind: "button" as const, id: "own", label: "Pick a time…" }])] })),
+      ...groups.map((g, i) => ({ id: String(i), title: g.title, items: [...g.choices.map((c) => ({ kind: "button" as const, id: choiceID(c), label: c.label, detail: upper(whenText(c.at)), ...(c.on ? { symbol: "checkmark" } : {}) })), ...(i ? [] : [{ kind: "button" as const, id: "own", label: "Pick a time…" }])] })),
       ...(thread?.reminder ? [{ id: "end", items: [{ kind: "button" as const, id: "none", label: "Remove reminder", role: "danger" as const }] }] : []),
     ],
   }, {
@@ -239,10 +241,10 @@ export function NativeRemind({ thread, onPick, onClose }: { thread: Pick<MailThr
     press: (id) => {
       if (id === "own") { const d = new Date(remindTimes().find((t) => t.label === "Tomorrow")!.at); setOwn({ day: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`, time: "08:00" }); return; }
       if (id === "none") { pick(null); return; }
-      const [i, n] = id.split(":").map(Number), c = groups[i!]?.choices[n!];
-      // Das Blatt stand so lange offen, dass der Vorschlag vorbei ist: neu zeichnen statt an gestern erinnern.
-      if (c && c.at <= Date.now()) again();
-      else if (c) pick({ at: c.at, kind: c.kind });
+      const c = groups.flatMap<{ label: string } & ReminderChoice>((g) => [...g.choices]).find((x) => choiceID(x) === id);
+      // Das Blatt stand so lange offen, dass der Vorschlag vorbei ist oder jetzt eine andere Zeit meint: neu zeichnen statt an etwas anderes erinnern.
+      if (!c || c.at <= Date.now()) again();
+      else pick({ at: c.at, kind: c.kind });
     },
   });
   return null;
@@ -405,7 +407,7 @@ export function NativeThread({ s, store, client, thread, title, frame, acts, men
   });
 
   const moves = summary ? moveTargets(s, summary.accountId, summary.origin ?? (["flagged", "vip", "reminders"].includes(s.selection.view) ? "inbox" : s.selection.view)) : [];
-  useNativePicks(sheet === "move" ? { id: "move", title: "Move to", sections: [{ choices: moves.map((f) => ({ label: f.label, symbol: "folder", run: () => void store.moveMany([id], f.id, () => "Moved to " + f.label) })) }] }
+  useNativePicks(sheet === "move" ? { id: "move", title: "Move to", sections: [{ choices: moves.map((f) => ({ id: f.id, label: f.label, symbol: "folder", run: () => void store.moveMany([id], f.id, () => "Moved to " + f.label) })) }] }
     : sheet === "color" ? { id: "color", title: "Flag color", sections: [{ choices: MAIL_FLAG_COLORS.map((c: MailFlagColor) => ({ label: flagLabel(c), symbol: summary?.flagColor === c ? "checkmark" : "flag", run: () => void store.setFlagColor([id], c) })) },
       ...(summary?.flagged ? [{ choices: [{ label: "Remove flag", symbol: "flag.slash", run: () => void store.setFlagColor([id], null) }] }] : [])] } : undefined, () => setSheet(undefined));
   const received = thread?.messages.filter((m) => !self.has(m.from.address.toLowerCase())).at(-1);

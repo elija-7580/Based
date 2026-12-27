@@ -127,3 +127,11 @@ it("Ein Widget nennt, wie viele Zeilen seine ganze Ansicht hat", () => {
   (on["widget"] as (id: string) => void)("w");
   expect(onWidget).toHaveBeenCalledWith("w");
 });
+
+it("Ein Formular einer inzwischen gesperrten Datenbank nimmt nichts mehr an (B5-012)", () => {
+  const onSet = vi.fn(), onSubmit = vi.fn(() => true), form = { title: "Survey", questions: [], responses: 1, submitted: 0, refused: 0, onSet, onSubmit, onAgain: none };
+  const on = nativeViews({ ...base, locked: true, form }, nativeRows()).on as { set(id: string, value: string): void; press(id: string): unknown };
+  on.set("q", "a");
+  expect(on.press("submit")).toBe(false);
+  expect([onSet, onSubmit].map((f) => f.mock.calls.length)).toEqual([0, 0]);
+});

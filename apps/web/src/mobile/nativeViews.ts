@@ -79,7 +79,7 @@ export function nativeViews(list: SystemListProps, rows: ReturnType<typeof nativ
     } },
     // „Submit“ sagt, ob es ging: Die Hülle rollt sonst zur ersten Frage, an der etwas fehlt.
     // Abgeschickt ist abgeschickt: Was danach noch kommt, gehört nicht in das nächste, leere Formular.
-    on: { set: (id: string, value: string | boolean, on?: boolean) => { if (!form.submitted) form.onSet(id, value, on); }, press: (id: string) => (id === "again" ? form.onAgain() : form.submitted > 0 || form.onSubmit()) },
+    on: { set: (id: string, value: string | boolean, on?: boolean) => { if (!form.submitted && !list.locked) form.onSet(id, value, on); }, press: (id: string) => (id === "again" ? form.onAgain() : !list.locked && (form.submitted > 0 || form.onSubmit())) },
   };
   if (dashboard) return {
     closed: true,

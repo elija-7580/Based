@@ -256,3 +256,16 @@ it("ein beschriftetes Häkchen in einer Tabelle bleibt ein Schalter, das zum Wä
   on.set(named(view, "Active").id, true);
   expect($<HTMLInputElement>("#on").checked).toBe(true);
 });
+
+it("was hinter einem Vorhang liegt, nimmt keinen Tipp mehr an (B3-034)", () => {
+  const view = read(`<div id="under"><button>Remove</button></div>`), did = clicks();
+  $("#under").setAttribute("aria-hidden", "true");
+  on.press(named(view, "Remove").id);
+  expect(did).toEqual([]);
+});
+
+it("eine gesperrte Antwort, die gerade gilt, und ein Tag nur zum Lesen sind gesperrt (B3-035)", () => {
+  const view = read(`<label>Role <select><option value="a" disabled selected>Owner</option><option value="b">Guest</option></select></label><label>Day <input type="date" readonly value="2026-12-27"></label>`);
+  expect(named(view, "Role")).toMatchObject({ choices: [{ label: "Owner", disabled: true }, { label: "Guest" }] });
+  expect(named(view, "Day")).toMatchObject({ kind: "date", disabled: true });
+});

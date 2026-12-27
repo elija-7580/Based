@@ -199,7 +199,7 @@ function read(root: Element, pressed: Pressed): PanelView | undefined {
   const field = (el: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement, given = "", under?: string): PanelItem | undefined => {
     const label = given || labelOf(el), hint = under || hintOf(el), base = { id: id(el), label, ...(hint ? { detail: hint } : {}), ...(off(el) ? { disabled: true as const } : {}) };
     if (el instanceof HTMLSelectElement && el.multiple) return { ...base, kind: "chips", choices: options(el).map((o) => ({ id: o.value, label: o.label, ...(o.selected ? { on: true } : {}) })) };
-    if (el instanceof HTMLSelectElement) return { ...base, kind: "pick", value: el.value, choices: options(el).map((o) => ({ id: o.value, label: o.label })) };
+    if (el instanceof HTMLSelectElement) return { ...base, kind: "pick", value: el.value, choices: options(el).map((o) => ({ id: o.value, label: o.label, ...(locked(o) ? { disabled: true as const } : {}) })) };
     // Nur zu lesen, aber zu markieren und zu kopieren: kein Feld, in das man vergeblich tippt.
     if (el.readOnly && (el instanceof HTMLTextAreaElement || !/^(checkbox|date|datetime-local|file|password)$/.test(el.type))) return { ...base, kind: "info", value: el.value };
     if (el instanceof HTMLTextAreaElement) return { ...base, kind: "text", long: true, ...named(el, label), value: el.value, placeholder: el.placeholder || label };
@@ -208,7 +208,7 @@ function read(root: Element, pressed: Pressed): PanelView | undefined {
     // Die Felder von @based/ui sind Textfelder mit Kalender (data-field). In iOS sind es die Räder des Systems, nicht „YYYY-MM-DD“ zum Tippen.
     if (el.type === "time" || el.dataset["field"] === "time") return { ...base, kind: "time", value: el.value, ...(el.type === "time" && !el.required ? { none: "No time" } : {}) };
     if (el.dataset["field"] === "date") return { ...base, kind: "date", value: el.value };
-    if (el.type === "date" || el.type === "datetime-local") { const [day = "", time] = el.value.split("T"); return { ...base, kind: "date", value: day, ...(el.type === "date" ? {} : { time: time ?? "09:00" }), ...(el.min ? { min: el.min.split("T")[0]! } : {}), ...(el.required ? {} : { none: "No date" }) }; }
+    if (el.type === "date" || el.type === "datetime-local") { const [day = "", time] = el.value.split("T"); return { ...base, ...(el.readOnly ? { disabled: true as const } : {}), kind: "date", value: day, ...(el.type === "date" ? {} : { time: time ?? "09:00" }), ...(el.min ? { min: el.min.split("T")[0]! } : {}), ...(el.required ? {} : { none: "No date" }) }; }
     const keys = el.type === "password" ? "secret" as const : el.type === "url" || el.inputMode === "url" ? "url" as const : el.type === "email" ? "email" as const : el.type === "number" || /numeric|decimal/.test(el.inputMode) ? "number" as const : undefined;
     return { ...base, kind: "text", ...named(el, label), /* Ein Passwort geht nur in eine Richtung: von der Hand ins Formular. */ value: keys === "secret" ? "" : el.value, /* Dass etwas dasteht, darf er wissen: Nach „Keep editing“ sähe das Feld sonst leer aus. */ ...(keys === "secret" && el.value ? { filled: true as const } : {}), placeholder: el.placeholder || label, ...(keys ? { keys } : {}), ...(el.matches("[data-autofocus], .based-inline-name input") ? { focus: true as const } : {}) };
   };
@@ -499,7 +499,7 @@ const withTime = (value: string) => { const [day, time = "09:00"] = value.split(
 
 /** Was ein Tipp in der Hülle an der gelesenen Fläche bewirkt. */
 export function mirrorHandlers(pressed: Pressed) {
-  const at = (id: string) => { const el = pressed.get(id); return el?.isConnected && !off(el) ? el : undefined; };
+  const at = (id: string) => { const el = pressed.get(id); return el?.isConnected && !off(el) && !el.closest("[hidden], [aria-hidden=true]") && (drawn(el) || el.matches("[role=tab]")) ? el : undefined; };
   const press = (id: string) => { at(id)?.click(); };
   /** Ein Eintrag aus dem Menü eines Knopfs. Es gilt der Eintrag, den man las, auch wenn sich die Liste inzwischen verschob. */
   const pick = (id: string, index: number, label?: string) => {
