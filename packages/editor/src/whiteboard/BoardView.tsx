@@ -709,7 +709,7 @@ function BoardSurface({ ctl, host, pageID, titles }: { ctl: BoardController; hos
       {empty ? (
         <div className="wb-empty">
           <p className="wb-empty-title">Nothing on this board yet</p>
-          <p className="wb-empty-text">{readOnly ? "This board is read only." : "Press P to draw, N for a sticky note, or double-click anywhere to type."}</p>
+          <p className="wb-empty-text">{readOnly ? "This board is read only." : matchMedia("(pointer: coarse)").matches ? "Pick a tool to draw or write." : "Press P to draw, N for a sticky note, or double-click anywhere to type."}</p>
         </div>
       ) : null}
       {edit && editType ? (
