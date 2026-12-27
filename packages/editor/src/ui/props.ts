@@ -1,4 +1,5 @@
 // Props des Seiten-Editors (Block-Editor, ADR 0016). Bis BSD-407 Teil 4 lagen sie beim alten BlockNote-Editor.
+import type { PagePeer, PresenceMe } from "../blocks/realtime.js";
 import type { BookmarkMeta, EmbedTarget, WorkspaceStore } from "@based/core";
 import type { ReactNode } from "react";
 import type { BoardEmbed } from "../whiteboard/BoardView.js";
@@ -55,8 +56,10 @@ export interface PageEditorProps {
   outline?: boolean;
   /** BSD-220: Echtzeit-Text über `/collab` (Seiten-Wurzeln); ohne: nur Records + Sync. */
   collab?: CollabSource;
-  /** ADR 0016 (E7): Name, unter dem die anderen einen in der Seite sehen (Präsenz im neuen Editor). */
-  presenceName?: string;
+  /** ADR 0016 (E7): Wer hier schreibt – so sehen einen die anderen auf der Seite (nur live, nie gespeichert). */
+  me?: PresenceMe | undefined;
+  /** Wer die Seite sonst noch offen hat; bei jeder Änderung neu, leer ohne Echtzeit-Text. */
+  onPeers?: ((peers: PagePeer[]) => void) | undefined;
   /** Standard: bearbeitbar, solange der Store nicht schreibgeschützt ist. */
   editable?: boolean;
   /** `based-asset:<id>`- und andere URLs für Medien auflösen. */
