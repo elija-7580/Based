@@ -462,6 +462,7 @@ jobs:
           FAST: ${{ needs.ts-fast.result }}
           E2E: ${{ needs.e2e.result }}
           PERF: ${{ needs.perf.result }}
+          SCOPE: ${{ github.event_name == 'pull_request' && 'Pull Request (hell in Chromium, dunkel in WebKit, ohne @perf)' || 'voll' }}
         run: |
           mkdir -p /tmp/out
           # perf zählt nicht (continue-on-error); abgebrochen schlägt rot, rot schlägt grün
@@ -469,7 +470,7 @@ jobs:
           if [ "$FAST" = cancelled ] || [ "$FAST" = skipped ] || [ "$E2E" = cancelled ] || [ "$E2E" = skipped ]; then s=abgebrochen
           elif [ "$FAST" = success ] && [ "$E2E" = success ]; then s=grün
           else s=rot; fi
-          echo "$s ${{ github.sha }} ${{ github.ref_name }} · ts-fast=$FAST e2e=$E2E perf=$PERF (nicht blockierend) · run ${{ github.run_id }}" | tee /tmp/out/status.txt
+          echo "$s ${{ github.sha }} ${{ github.ref_name }} · ts-fast=$FAST e2e=$E2E perf=$PERF (nicht blockierend) · Umfang: $SCOPE · run ${{ github.run_id }}" | tee /tmp/out/status.txt
           echo "status=$s" >> "$GITHUB_OUTPUT"
       - name: Publish log
         if: always() && github.event_name == 'push'

@@ -215,3 +215,8 @@ test("Vorlage: Hell und Dunkel werden nur in Pull Requests auf die Browser verte
   assert.match(job("e2e"), /BASED_THEME_SPLIT: "\$\{\{ github\.event_name == 'pull_request' && '1' \|\| '' \}\}"/);
   assert.equal(yml.match(/BASED_THEME_SPLIT/g).length, 1);
 });
+
+test("Vorlage: der Status nennt den Umfang des Laufs", () => {
+  assert.match(job("report"), /SCOPE: \$\{\{ github\.event_name == 'pull_request' && 'Pull Request [^']+' \|\| 'voll' \}\}/);
+  assert.match(job("report"), /Umfang: \$SCOPE/);
+});
