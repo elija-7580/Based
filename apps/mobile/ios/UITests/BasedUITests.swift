@@ -303,7 +303,8 @@ final class BasedUITests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 5), "No field to ask")
         field.typeText("What about @a")
         let offered = app.descendants(matching: .any)["ask-suggestions"].firstMatch
-        XCTAssertTrue(offered.waitForExistence(timeout: 5), "Nothing to mention")
+        // This is about the rows, not about speed: right after the start one look at the screen takes a slow machine two seconds.
+        XCTAssertTrue(offered.waitForExistence(timeout: 15), "Nothing to mention")
         pause(0.8)
         photo("90c-ask-large-text")
         let rows = offered.buttons.allElementsBoundByIndex.map(\.frame)
