@@ -274,13 +274,20 @@ function TimeButton(props: { seconds: number; disabled: boolean; onPlay: (s: num
 }
 
 function TitleField(props: { store: WorkspaceStore; id: string; title: string; editable: boolean }) {
-  const [draft, setDraft] = useState<string | undefined>();
+  // `base`: der Titel, auf dem das Getippte aufbaut
+  const [typed, setTyped] = useState<{ draft: string; base: string }>();
+  const draft = typed?.draft;
   if (!props.editable) return <span className="bx-meet-title">{props.title || "Meeting notes"}</span>;
-  const commit = () => {
+  // Ein anderer hat den Titel inzwischen geändert: nicht überschreiben, sondern fragen
+  const conflict = typed !== undefined && props.title !== typed.base && props.title !== typed.draft.trim();
+  const save = () => {
     if (draft !== undefined && draft !== props.title) setMeetingTitle(props.store, props.id, draft.trim());
-    setDraft(undefined);
+    setTyped(undefined);
   };
+  const commit = () => { if (!conflict) save(); };
+  const setDraft = (next: string | undefined) => setTyped(next === undefined ? undefined : { draft: next, base: typed?.base ?? props.title });
   return (
+    <>
     <input className="bx-meet-title" aria-label="Meeting title" placeholder="Meeting notes" value={draft ?? props.title}
       onChange={(e) => setDraft(e.target.value)} onBlur={commit}
       onKeyDown={(e) => {
@@ -291,6 +298,14 @@ function TitleField(props: { store: WorkspaceStore; id: string; title: string; e
         }
         if (e.key === "Escape") setDraft(undefined);
       }} />
+    {conflict ? (
+      <span className="bx2-btn-confirm" role="alert" data-testid="meeting-title-conflict">
+        <span>The title was changed elsewhere to “{props.title || "Meeting notes"}”.</span>
+        <BasedButton label="Use that title" variant="ghost" onClick={() => setDraft(undefined)} />
+        <BasedButton label="Keep mine" onClick={save} />
+      </span>
+    ) : null}
+    </>
   );
 }
 
@@ -323,16 +338,18 @@ function usePageRefMaybe(pages: PageDirectory | undefined, id: string | undefine
 function ContextBar(props: { store: WorkspaceStore; pages: PageDirectory | undefined; onOpenPage: ((id: string) => void) | undefined; id: string; info: MeetingInfo; editable: boolean }) {
   const [mode, setMode] = useState<"idle" | "page" | "note">("idle");
   const [query, setQuery] = useState("");
-  const [results, setResults] = useState<PageRef[]>([]);
+  const [found, setFound] = useState<{ query: string; pages: PageRef[] }>();
   const { pages, store } = props;
   useEffect(() => {
     if (mode !== "page" || !pages) return;
     let live = true;
-    void pages.search(query).then((r) => live && setResults(r.filter((p) => p.kind !== "row").slice(0, 8)), () => undefined);
+    void pages.search(query).then((r) => live && setFound({ query, pages: r.filter((p) => p.kind !== "row").slice(0, 8) }), () => live && setFound({ query, pages: [] }));
     return () => {
       live = false;
     };
   }, [mode, query, pages]);
+  // Treffer der vorigen Suche gelten nicht für das, was jetzt im Feld steht
+  const results = found?.query === query ? found.pages : [];
   const items = props.info.context ?? [];
   if (!props.editable && items.length === 0) return null;
   const done = () => {
@@ -533,7 +550,8 @@ const UNNAMED: MeetingSpeaker = { id: "", name: "Unknown" };
 
 function SpeakerLegend(props: { store: WorkspaceStore; id: string; info: MeetingInfo; editable: boolean; unnamed: boolean }) {
   const [editing, setEditing] = useState<string | undefined>();
-  const [name, setName] = useState("");
+  // Je Sprecher ein Entwurf: Wer vor „Done“ einen anderen anklickt, findet das Getippte wieder
+  const [drafts, setDrafts] = useState<Readonly<Record<string, string>>>({});
   const known = props.info.speakers ?? [];
   const { store, editable } = props;
   // Ohne Sprechertrennung (importierte Datei, nur Mikrofon) gehört der Text niemandem: „Unknown“ lässt sich genauso benennen.
@@ -542,34 +560,36 @@ function SpeakerLegend(props: { store: WorkspaceStore; id: string; info: Meeting
   const idOf = (s: { id: string }) => (s.id === UNNAMED.id ? undefined : s.id);
   const nodes: ReactNode[] = list.map((s) => {
     if (editing === s.id) {
+      const name = drafts[s.id] ?? (s === UNNAMED ? "" : s.name);
+      const close = () => {
+        setDrafts(({ [s.id]: _done, ...rest }) => rest);
+        setEditing(undefined);
+      };
       const others = known.filter((o) => o.id !== s.id);
       return (
         <span key={s.id} className="bx-meet-chip bx2-meet-speaker-edit" onKeyDownCapture={noTextInput} onKeyDown={(e) => {
           e.stopPropagation();
-          if (e.key === "Escape") setEditing(undefined);
+          if (e.key === "Escape") close();
         }}>
-          <BasedField label="Speaker name" labelHidden autoFocus value={name} onChange={setName} onEnter={() => {
+          <BasedField label="Speaker name" labelHidden autoFocus value={name} onChange={(v) => setDrafts((d) => ({ ...d, [s.id]: v }))} onEnter={() => {
             if (name.trim()) renameSpeaker(store, props.id, idOf(s), name.trim());
-            setEditing(undefined);
+            close();
           }} />
           {others.length ? (
             <BasedMenu label="Same person as…" variant="ghost" items={others.map((o) => ({ label: o.name, onSelect: () => {
               mergeSpeakers(store, props.id, idOf(s), o.id);
-              setEditing(undefined);
+              close();
             } }))} />
           ) : null}
           <BasedButton label="Done" variant="ghost" onClick={() => {
             if (name.trim() && name.trim() !== s.name) renameSpeaker(store, props.id, idOf(s), name.trim());
-            setEditing(undefined);
+            close();
           }} />
         </span>
       );
     }
     return (
-      <BasedToken key={s.id} label={s.name} color={tokenColor(s.color)} testID="meeting-speaker" {...(editable ? { description: "Rename or merge", onClick: () => {
-        setName(s === UNNAMED ? "" : s.name);
-        setEditing(s.id);
-      } } : {})} />
+      <BasedToken key={s.id} label={s.name} color={tokenColor(s.color)} testID="meeting-speaker" {...(editable ? { description: "Rename or merge", onClick: () => setEditing(s.id) } : {})} />
     );
   });
   return <div className="bx-meet-legend">{nodes}</div>;

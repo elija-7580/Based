@@ -9,7 +9,8 @@ import { APPEARANCE_ATTRS, appearanceKey } from "./hostAppearance.js";
 type Mermaid = typeof import("mermaid").default;
 
 let loading: Promise<Mermaid> | undefined;
-const load = () => (loading ??= import("mermaid").then((m) => m.default));
+// Gescheitert (kein Netz): nicht merken, das nächste Diagramm versucht es wieder.
+const load = () => (loading ??= import("mermaid").then((m) => m.default).catch((e: unknown) => { loading = undefined; throw e; }));
 
 /** Gezeichnete Diagramme je Theme und Code (kleiner Zwischenspeicher, damit Neuzeichnen beim Tippen anderswo nichts kostet). */
 const cache = new Map<string, Promise<string>>();
