@@ -4,7 +4,7 @@
 import type { IconName } from "../icons.js";
 import { CHANNEL, type Channel } from "../shell/beta.js";
 import type { PenText } from "./Desk.js";
-import type { TourStepID } from "../shell/firstRun.js";
+import { SETUP_STEPS, type SetupStepID, type TourStepID } from "../shell/firstRun.js";
 
 export interface TourEnv {
   /** Mac-App (Tauri): Menü, Updates, Sicherung vor dem Update, lokaler Server für Backups und Meeting-Notizen */
@@ -13,6 +13,10 @@ export interface TourEnv {
   meetings: boolean;
   /** erneut geöffnet (Hilfe → Show Welcome Tour): ohne die Wahl am Ende, legt nichts an */
   revisit?: boolean;
+  /** Schritte zum Einrichten mit KI zeigen (Build mit AI, eigener Workspace, kein Telefon). */
+  ai?: boolean;
+  /** AI ist an: es gibt Agenten, also auch den Schritt „team“. */
+  team?: boolean;
 }
 
 export interface TourPoint {
@@ -35,9 +39,11 @@ export interface TourStepText {
 
 /** Die Schritte in Reihenfolge. Wiederaufruf: ohne „start“. Die fertige App (Kanal „stable“) sagt nicht „This is a beta“. */
 export function tourSteps(env: TourEnv, channel: Channel = CHANNEL): TourStepID[] {
-  return (["welcome", "data", "meetings", "beta", "start"] as const).filter((s) =>
-    (s !== "meetings" || env.meetings) && (s !== "start" || !env.revisit) && (s !== "beta" || channel !== "stable"));
+  return (["welcome", "data", "meetings", ...SETUP_STEPS, "beta", "start"] as const).filter((s) =>
+    (!isSetupStep(s) || (env.ai && !env.revisit && (s !== "team" || env.team))) && (s !== "meetings" || env.meetings) && (s !== "start" || !env.revisit) && (s !== "beta" || channel !== "stable"));
 }
+
+export const isSetupStep = (s: TourStepID): s is SetupStepID => (SETUP_STEPS as readonly TourStepID[]).includes(s);
 
 /** Nächster bzw. voriger Schritt; am Rand bleibt es stehen. Unbekannter Schritt (z. B. Meetings jetzt ausgeblendet): Anfang. */
 export function stepAfter(steps: readonly TourStepID[], at: TourStepID, delta: 1 | -1): TourStepID {
@@ -69,7 +75,7 @@ function scope(env: TourEnv, channel: Channel): { now: string; notYet: string } 
   };
 }
 
-export function tourStepText(step: Exclude<TourStepID, "start">, env: TourEnv, channel: Channel = CHANNEL): TourStepText {
+export function tourStepText(step: Exclude<TourStepID, "start" | SetupStepID>, env: TourEnv, channel: Channel = CHANNEL): TourStepText {
   const place = env.mac ? "this Mac" : "this device";
   switch (step) {
     case "welcome":

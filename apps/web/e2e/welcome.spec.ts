@@ -27,6 +27,16 @@ async function ready(page: Page) {
 
 const welcome = (page: Page) => page.getByTestId("welcome");
 const step = (page: Page) => page.getByTestId("tour-step");
+/** Die Schritte zum Einrichten mit KI (AiSetup.tsx). Was sie tun, prüft ai-setup.spec.ts; hier nur der Weg hindurch. */
+const SETUP = ["models", "team", "context", "apps"] as const;
+/** Der Knopf, der zum nächsten Schritt führt. Ohne Modell heißt er auch im Schritt „team“ „Continue“. */
+const next = (page: Page) => welcome(page).getByRole("button", { name: "Continue" });
+async function throughSetup(page: Page) {
+  for (const s of SETUP) {
+    await expect(step(page)).toHaveAttribute("data-step", s);
+    await next(page).click();
+  }
+}
 
 /** BSD-551: vom ersten Schritt des Einstiegs direkt zur Wahl („How do you want to start?“). */
 async function toStart(page: Page) {
@@ -45,22 +55,24 @@ test("Frischer Speicher → Einstieg in Schritten → Set up connections → Sta
     // BSD-551: Schritt 1, dann mit Return, → und ← durch die Schritte (im Browser ohne Meeting-Schritt)
     await expect(page.getByRole("heading", { level: 1, name: "Welcome to Based", exact: true })).toBeVisible();
     await expect(welcome(page).getByRole("button", { name: "Open workspace" })).toHaveCount(0);
-    await expect(page.getByTestId("tour-progress")).toHaveAttribute("aria-label", "Step 1 of 4");
+    await expect(page.getByTestId("tour-progress")).toHaveAttribute("aria-label", "Step 1 of 8");
     await expect(welcome(page).getByRole("button", { name: "Continue" })).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(step(page)).toHaveAttribute("data-step", "data");
     await expect(page.getByRole("heading", { level: 1, name: "Your data stays on this device" })).toBeVisible();
     await page.keyboard.press("ArrowRight");
-    await expect(step(page)).toHaveAttribute("data-step", "beta");
-    await expect(step(page)).toContainText("hello@basednotes.app");
+    await expect(step(page)).toHaveAttribute("data-step", "models");
     await page.keyboard.press("ArrowLeft");
     await expect(step(page)).toHaveAttribute("data-step", "data");
     // Neuladen mitten im Einstieg: derselbe Schritt
     await page.reload();
     await ready(page);
     await expect(step(page)).toHaveAttribute("data-step", "data");
-    await welcome(page).getByRole("button", { name: "Continue" }).click();
-    await welcome(page).getByRole("button", { name: "Continue" }).click();
+    await next(page).click();
+    await throughSetup(page);
+    await expect(step(page)).toHaveAttribute("data-step", "beta");
+    await expect(step(page)).toContainText("hello@basednotes.app");
+    await next(page).click();
     await expect(step(page)).toHaveAttribute("data-step", "start");
     await expect(page.getByRole("heading", { level: 1, name: "How do you want to start?" })).toBeVisible();
     // der erste Weg hat den Fokus (Enter wählt ihn ohne Maus)
@@ -149,7 +161,7 @@ test("Checkliste: 900 × 600 ohne waagrechten Rollbalken, beide Wege und „Set 
     await ready(page);
     await expect(welcome(page)).toBeVisible();
     // BSD-551: jeder Schritt passt ohne Scrollen, „Continue“ und „Skip“ sind sichtbar
-    for (const s of ["welcome", "data", "beta"]) {
+    for (const s of ["welcome", "data", ...SETUP, "beta"]) {
       await expect(step(page)).toHaveAttribute("data-step", s);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), s).toBe(true);
       for (const name of ["Continue", "Skip"]) await expect(welcome(page).getByRole("button", { name }), `${s}: ${name}`).toBeInViewport({ ratio: 1 });
@@ -340,7 +352,7 @@ test("Einstieg: Skip auf jedem Schritt führt zur Wahl, nach der Wahl kein Einst
   try {
     await page.goto("/");
     await ready(page);
-    for (const [i, s] of (["welcome", "data", "beta"] as const).entries()) {
+    for (const [i, s] of (["welcome", "data", ...SETUP, "beta"] as const).entries()) {
       for (let k = 0; k < i; k++) await welcome(page).getByRole("button", { name: "Continue" }).click();
       await expect(step(page)).toHaveAttribute("data-step", s);
       await welcome(page).getByRole("button", { name: "Skip" }).click();
@@ -437,13 +449,14 @@ test("Einstieg: Schritt Meeting notes mit „Turn on meeting notes“", async ({
     await page.addInitScript(() => { (globalThis as { __basedTourMeetings?: boolean }).__basedTourMeetings = true; });
     await page.goto("/");
     await ready(page);
-    await expect(page.getByTestId("tour-progress")).toHaveAttribute("aria-label", "Step 1 of 5");
+    await expect(page.getByTestId("tour-progress")).toHaveAttribute("aria-label", "Step 1 of 9");
     await welcome(page).getByRole("button", { name: "Continue" }).click();
     await welcome(page).getByRole("button", { name: "Continue" }).click();
     await expect(step(page)).toHaveAttribute("data-step", "meetings");
     await expect(welcome(page).getByTestId("welcome-meetings")).toBeVisible();
     await expect(welcome(page).getByTestId("welcome-meetings")).toContainText("488 MB");
-    await welcome(page).getByRole("button", { name: "Continue" }).click();
+    await next(page).click();
+    await throughSetup(page);
     await expect(step(page)).toHaveAttribute("data-step", "beta");
     await expect(step(page)).toContainText("meeting notes");
   } finally {
@@ -478,7 +491,7 @@ test("Einstieg: Bildschirmfotos", async ({ playwright, browserName, baseURL }) =
       await page.setViewportSize({ width: 1280, height: 820 });
     };
     await page.mouse.move(0, 0);
-    for (const s of ["welcome", "data", "meetings", "beta", "start"]) {
+    for (const s of ["welcome", "data", "meetings", ...SETUP, "beta", "start"]) {
       await expect(step(page)).toHaveAttribute("data-step", s);
       // Fokus sichtbar wie per Tastatur (nur auf dem ersten Foto je Schritt egal)
       await shoot(s);
@@ -510,7 +523,7 @@ test("Einstieg: nach Mausklick kein Fokusrahmen, mit der Tastatur schon", async 
   try {
     await mouse.page.goto("/");
     await ready(mouse.page);
-    for (let i = 0; i < 8 && (await step(mouse.page).getAttribute("data-step")) !== "start"; i++) {
+    for (let i = 0; i < 12 && (await step(mouse.page).getAttribute("data-step")) !== "start"; i++) {
       await welcome(mouse.page).getByRole("button", { name: "Continue" }).click();
       const r = await ring(mouse.page);
       expect(r.ring, `nach Klick ${i + 1}: ${r.name}`).toBe(false);
@@ -527,7 +540,7 @@ test("Einstieg: nach Mausklick kein Fokusrahmen, mit der Tastatur schon", async 
   try {
     await keys.page.goto("/");
     await ready(keys.page);
-    for (let i = 0; i < 8 && (await step(keys.page).getAttribute("data-step")) !== "start"; i++) {
+    for (let i = 0; i < 12 && (await step(keys.page).getAttribute("data-step")) !== "start"; i++) {
       const before = await step(keys.page).getAttribute("data-step");
       // BSD-651: Return gilt dem Knopf, der den Fokus hat – erst drücken, wenn der Einstieg ihn auf „Continue“ gesetzt
       // hat (der Schritt kommt lazy nach data-ready, der Fokus im Effekt danach). Vorher ging Return in der CI (WebKit)
@@ -697,7 +710,7 @@ test("Einstieg: Tisch in Dunkel lesbar, Titel ohne das Durchgestrichene, nichts 
     await start.getByRole("button", { name: "Start on this device" }).click();
     await ready(page);
     const places: string[] = [];
-    for (const [s, title] of [["welcome", "Welcome to Based"], ["data", "Your data stays on this device"], ["beta", "This is a beta"], ["start", "How do you want to start?"]] as const) {
+    for (const [s, title] of [["welcome", "Welcome to Based"], ["data", "Your data stays on this device"], ["models", "Bring your own brains"], ["team", "Meet your team"], ["context", "Bring what they know"], ["apps", "One memory for all of them"], ["beta", "This is a beta"], ["start", "How do you want to start?"]] as const) {
       await expect(step(page)).toHaveAttribute("data-step", s);
       await expect(page.getByRole("heading", { level: 1, name: title, exact: true })).toBeVisible();
       for (const sel of ["h1", ".welcome-lead"]) expect(await light(`.desk ${sel}`), `${s} ${sel}`).toBeLessThan(110);
