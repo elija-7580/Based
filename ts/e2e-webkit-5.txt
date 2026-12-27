@@ -1,61 +1,61 @@
-success 07351a2a6742175aa6441a3e3a5b42fd158376d7
-{"t":"2026-12-27T19:24:32.630Z","level":"warning","category":"server","message":"access denied","client":"device b759224c-ba0d-47ce-a699-057205dec749","path":"/two-factor/v1/start","attempts":1}
-  ✓  419 [webkit] › e2e/ui-finish-widths.spec.ts:8:1 › Vier Standardspalten und der Aufgabenplan passen ins kleine Fenster (3.2s)
-  ✓  420 [webkit] › e2e/ui-finish-widths.spec.ts:26:1 › Assignee und Priority bleiben in der Aufgabenliste deutlich getrennt (2.8s)
-  ✓  421 [webkit] › e2e/web-app.spec.ts:7:1 › installed shell can reopen the same workspace offline (3.0s)
-  -  422 [webkit] › e2e/phone-native-talk.spec.ts:36:1 › Notizen einer Besprechung schreibt man wie jeden Absatz, und nichts Aufgenommenes geht mit einer Auswahl verloren
-  -  423 [webkit] › e2e/phone-native-talk.spec.ts:64:1 › Aufnehmen läuft weiter, wenn man die Seite verlässt; danach stehen Transkript und Wiedergabe da
-  -  424 [webkit] › e2e/phone-native-talk.spec.ts:93:1 › Das Transkript steht mit Sprechern da, und ein Name gilt überall
-  -  425 [webkit] › e2e/phone-native-talk.spec.ts:109:1 › Wird die Seite gesperrt, während ein Blatt offen ist, schließt es, und nichts davon kommt noch an
-  -  426 [webkit] › e2e/phone-native-talk.spec.ts:124:1 › Ein Transkript ohne Besprechung zeigt weiter das Web
-  -  427 [webkit] › e2e/phone-native-talk.spec.ts:130:1 › Eine schnelle Notiz: Entwurf bleibt über das Schließen und das Ende der App, mit Datei gespeichert
-  -  428 [webkit] › e2e/phone-native-talk.spec.ts:159:1 › Eine Aufnahme, die nicht gesichert wurde, bleibt auch nach dem Wegwischen erreichbar
-  -  429 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Home
-  -  430 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Inbox
-  -  431 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Library
-  -  432 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Page
-  -  433 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Database
-  -  434 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Tasks
-  -  435 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Projects
-  -  436 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Project
-  -  437 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Agents
-  -  438 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Runs
-  -  439 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Routines
-  -  440 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Squads
-  -  441 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Plans
-  -  442 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Analytics
-  -  443 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Memory
-  -  444 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Calendar
-  -  445 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Mail
-  -  446 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Meetings
-  -  447 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Voice notes
-  -  448 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf People
-  -  449 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Drive
-  -  450 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Graph
-  -  451 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Trash
-  -  452 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Chat
-  -  453 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections
-  -  454 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections setup
-  -  455 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections welcome
-  -  456 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings sync
-  -  457 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings agents
-  -  458 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings notifications
-  -  459 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings workspace
-  -  460 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings import
-  -  461 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance
-  -  462 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor
-  -  463 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings
-  -  464 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language
-  -  465 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account
-  -  466 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps
-  -  467 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates
-  -  468 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics
-  -  469 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about
-  ✓  416 [webkit] › e2e/two-factor-company.spec.ts:105:1 › Besitzer: zweiten Faktor einschalten und Firmen-Login einrichten (16.2s)
-{"t":"2026-12-27T19:26:05.297Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":1}
-  ✓  470 [webkit] › e2e/two-factor-company.spec.ts:187:1 › Frisches Gerät: Besitzer braucht den Code (6.1s)
-  ✓  471 [webkit] › e2e/two-factor-company.spec.ts:221:1 › Frisches Gerät: Kollegin tritt über die Firma bei und sieht nur Freigegebenes (6.9s)
-  ✓  472 [webkit] › e2e/two-factor-company.spec.ts:280:1 › Seite des Servers mit dem Code zum Abtippen (Mac- und iPhone-App) (353ms)
+success 690b131deb18fa52f9f7827cbae0c1410921cfaf
+  ✓  383 [webkit] › e2e/shortcuts.spec.ts:13:1 › ⌘N öffnet „New…“: tippen filtert, Enter legt eine Datenbank an; ⌥⌘N neue Seite (2.9s)
+  ✓  384 [webkit] › e2e/shell.spec.ts:263:1 › Verschieben und Umbenennen in der Seitenleiste: Undo am Hinweis und mit ⌘Z (4.4s)
+  ✓  385 [webkit] › e2e/shortcuts.spec.ts:39:1 › ⌘N und Ziffer: 1 legt eine Seite an, 3 Meeting notes, 4 eine Datenbank; beim Tippen filtern Ziffern (BSD-256) (3.0s)
+  ✓  387 [webkit] › e2e/shortcuts.spec.ts:68:1 › ⌘P sucht, ⇧⌘L schaltet hell/dunkel, ⌘1/⌘9 wählen Tabs (3.6s)
+  ✓  386 [webkit] › e2e/shell.spec.ts:297:1 › Hinweis mit langem Titel: „Undo“ bleibt ganz lesbar, auch schmal (4.1s)
+  ✓  388 [webkit] › e2e/shortcuts.spec.ts:91:1 › Kopfzeile: „Edited …“ und •••-Menü mit allen Seitenaktionen (3.5s)
+  ✓  390 [webkit] › e2e/shortcuts.spec.ts:125:1 › •••-Menü bei 900 × 600: bleibt im Fenster und rollt (2.7s)
+  ✓  391 [webkit] › e2e/shortcuts.spec.ts:147:1 › Neue Seite: Schreibmarke steht im Titel, Enter geht in den Text; Öffnen einer Seite fokussiert nichts (2.8s)
+  ✓  389 [webkit] › e2e/shell.spec.ts:317:1 › Move to Trash: Hinweis mit Undo, ⌘Z holt die Seite zurück (10.9s)
+  ✓  392 [webkit] › e2e/shortcuts.spec.ts:195:1 › Neue Datenbank: Titel hat den Fokus, Tippen ersetzt „Untitled database“ (3.1s)
+  ✓  393 [webkit] › e2e/smoke.spec.ts:12:1 › Shell mit Seitenleiste und Home @smoke (2.7s)
+  ✓  394 [webkit] › e2e/shortcuts.spec.ts:225:1 › Neue Seite: ⌘K gleich danach – Quick Find behält den Fokus, Esc schließt (3.2s)
+  ✓  395 [webkit] › e2e/smoke.spec.ts:25:1 › Composer zeigt nur Wahlen, die etwas bewirken @smoke (2.5s)
+  ✓  396 [webkit] › e2e/shortcuts.spec.ts:245:1 › Neue Seite: sofort Getipptes geht nicht verloren (⌥⌘N, ⌘N, „+“), Enter und Weitertippen auch (5.2s)
+  ✓  398 [webkit] › e2e/shortcuts.spec.ts:286:1 › Neue Seite: 20 Zeichen gleich nach ⌥⌘N kommen alle an (1.9s)
+  ✓  397 [webkit] › e2e/smoke.spec.ts:30:1 › Theme-, Stil- und Calm-Umschalter ändern die Wurzel-Attribute @smoke (6.2s)
+  ✓  399 [webkit] › e2e/shortcuts.spec.ts:295:1 › Neue Seite: é ohne Tastendruck geht nie in die vorige Seite; zweimal ⌥⌘N – Text in der angezeigten Seite (3.4s)
+  ✓  400 [webkit] › e2e/smoke.spec.ts:60:1 › Show agent details lässt das Eingabefeld auf Home ohne Technik-Zeile @smoke (3.7s)
+  ✓  402 [webkit] › e2e/squad-map.spec.ts:7:40 › Squad handoffs follow live work (light) (3.7s)
+  ✓  401 [webkit] › e2e/shortcuts.spec.ts:323:1 › Customize Create reorders by drag, assigns a direct action and resets (5.8s)
+  ✓  403 [webkit] › e2e/squad-map.spec.ts:7:40 › Squad handoffs follow live work (dark) (3.4s)
+  ✓  404 [webkit] › e2e/shortcuts.spec.ts:352:1 › Customize Create supports keyboard movement, free digits, cancellation and touch (3.9s)
+  ✓  405 [webkit] › e2e/store-worker.spec.ts:9:1 › Store worker: files can still be added after the chat tools have loaded (2.0s)
+(node:35912) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  407 [webkit] › e2e/tabs.spec.ts:32:1 › zwei Browser-Tabs: Änderungen sofort im anderen, Store-Tab schließen, der andere speichert weiter (6.9s)
+  ✓  408 [webkit] › e2e/tabs.spec.ts:77:1 › Tabs in der Shell: öffnen, wechseln, eigener Verlauf, umsortieren, schließen, nach dem Neuladen noch da @smoke (8.0s)
+  ✓  409 [webkit] › e2e/tabs.spec.ts:158:1 › Sync-Token nicht im Klartext: alter localStorage-Eintrag wird verschlüsselt übernommen (4.2s)
+  ✓  410 [webkit] › e2e/text-direction.spec.ts:28:3 › Arabisch beginnt rechts, Punkt und Haken stehen davor (1280) (2.6s)
+  ✓  406 [webkit] › e2e/sync-assets.spec.ts:104:1 › Bild auf Gerät A → auf Gerät B sichtbar, Bytes identisch; Platzhalter, wenn die Datei nicht ladbar ist (20.1s)
+  ✓  412 [webkit] › e2e/sync-assets.spec.ts:169:1 › komprimierter Push aus dem Browser: Preflight erlaubt Content-Encoding, Server nimmt gzip an und antwortet gepackt (2.0s)
+  ✓  411 [webkit] › e2e/text-direction.spec.ts:28:3 › Arabisch beginnt rechts, Punkt und Haken stehen davor (390) (3.6s)
+(node:36631) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  414 [webkit] › e2e/text-direction.spec.ts:63:1 › Pfeiltasten: links führt in arabischem Text weiter, rechts zurück (2.4s)
+{"t":"2026-12-27T20:12:19.627Z","level":"warning","category":"server","message":"access denied","client":"device 7eec6340-5e20-4f19-8c90-60cb76d6b5be","path":"/two-factor/v1/start","attempts":1}
+  ✓  415 [webkit] › e2e/ui-finish-tools.spec.ts:6:1 › Die Suche sitzt rechts neben den Filtern und bleibt mit Tab erreichbar (6.2s)
+  ✓  416 [webkit] › e2e/ui-finish-tools.spec.ts:60:1 › Wird das Fenster beim Suchen in der Library schmaler oder breiter, geht das Tippen weiter (2.1s)
+  ✓  417 [webkit] › e2e/ui-finish-tools.spec.ts:76:1 › Library und Drive zeigen nur den Filterwert und behalten den vollständigen Namen (3.7s)
+  ✓  413 [webkit] › e2e/two-factor-company.spec.ts:105:1 › Besitzer: zweiten Faktor einschalten und Firmen-Login einrichten (16.2s)
+  ✓  418 [webkit] › e2e/unlinked.spec.ts:10:1 › unverlinkte Erwähnung finden und verlinken (4.6s)
+  ✓  420 [webkit] › e2e/unlinked.spec.ts:57:1 › [[Titel]] fertig getippt wird zur Erwähnung – vorhandene Seite oder neu angelegt (BSD-90 Teil 2) (3.1s)
+{"t":"2026-12-27T20:13:37.074Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":1}
+  ✓  419 [webkit] › e2e/two-factor-company.spec.ts:187:1 › Frisches Gerät: Besitzer braucht den Code (7.0s)
+  ✓  421 [webkit] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · compact (3.6s)
+  ✓  423 [webkit] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · comfortable (3.2s)
+  ✓  424 [webkit] › e2e/work-pieces.spec.ts:74:1 › Geschützte Felder bleiben auf der ganzen Seite geschützt (2.8s)
+  ✓  422 [webkit] › e2e/two-factor-company.spec.ts:221:1 › Frisches Gerät: Kollegin tritt über die Firma bei und sieht nur Freigegebenes (8.4s)
+  ✓  426 [webkit] › e2e/two-factor-company.spec.ts:280:1 › Seite des Servers mit dem Code zum Abtippen (Mac- und iPhone-App) (584ms)
+  -  427 [webkit] › e2e/phone-native-talk.spec.ts:36:1 › Notizen einer Besprechung schreibt man wie jeden Absatz, und nichts Aufgenommenes geht mit einer Auswahl verloren
+  -  428 [webkit] › e2e/phone-native-talk.spec.ts:64:1 › Aufnehmen läuft weiter, wenn man die Seite verlässt; danach stehen Transkript und Wiedergabe da
+  -  429 [webkit] › e2e/phone-native-talk.spec.ts:93:1 › Das Transkript steht mit Sprechern da, und ein Name gilt überall
+  -  430 [webkit] › e2e/phone-native-talk.spec.ts:109:1 › Wird die Seite gesperrt, während ein Blatt offen ist, schließt es, und nichts davon kommt noch an
+  -  431 [webkit] › e2e/phone-native-talk.spec.ts:124:1 › Ein Transkript ohne Besprechung zeigt weiter das Web
+  -  432 [webkit] › e2e/phone-native-talk.spec.ts:130:1 › Eine schnelle Notiz: Entwurf bleibt über das Schließen und das Ende der App, mit Datei gespeichert
+  -  433 [webkit] › e2e/phone-native-talk.spec.ts:159:1 › Eine Aufnahme, die nicht gesichert wurde, bleibt auch nach dem Wegwischen erreichbar
+  ✓  425 [webkit] › e2e/work-pieces.spec.ts:84:1 › Design-Kit · Aktionen im Fokus, eine Leeraktion und Dialogfuß (3.7s)
 
-  57 skipped
-  415 passed (17.4m)
+  17 skipped
+  416 passed (16.5m)

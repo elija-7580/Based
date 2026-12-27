@@ -1,61 +1,61 @@
-success 07351a2a6742175aa6441a3e3a5b42fd158376d7
-  ✓  429 [webkit] › e2e/verbindungen-abnahme.spec.ts:87:1 › Konto, Geräteliste, Kopplung per Link und Code, Widerruf und wieder anmelden (12.2s)
-  ✓  432 [webkit] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · comfortable (3.3s)
-  ✓  434 [webkit] › e2e/work-pieces.spec.ts:74:1 › Geschützte Felder bleiben auf der ganzen Seite geschützt (3.0s)
-  ✓  435 [webkit] › e2e/work-pieces.spec.ts:84:1 › Design-Kit · Aktionen im Fokus, eine Leeraktion und Dialogfuß (4.2s)
-  ✓  433 [webkit] › e2e/verbindungen-abnahme.spec.ts:177:1 › Teilen: Rechte ändern lässt den Link bestehen; Einladung öffnet die Seite in Based (9.5s)
-{"t":"2026-12-27T19:22:28.027Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mcp","attempts":3}
-  ✓  436 [webkit] › e2e/verbindungen-abnahme.spec.ts:242:1 › Verbindungen: ein MCP-Server mit falschem Token sagt in einem Satz, was fehlt, und verbindet nach der Korrektur (2.4s)
+success 690b131deb18fa52f9f7827cbae0c1410921cfaf
+  -  456 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Trash
+  -  457 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Chat
+  -  458 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections
+  -  459 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections setup
+  -  460 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections welcome
+  -  461 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings sync
+  -  462 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings agents
+  -  463 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings notifications
+  -  464 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings workspace
+  -  465 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings import
+  -  466 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance
+  -  467 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor
+  -  468 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings
+  -  469 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language
+  -  470 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account
+  -  471 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps
+  -  472 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates
+  -  473 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics
+  -  474 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about
+  ✓  433 [webkit] › e2e/today.spec.ts:192:1 › Mehrmals zurückstellen ohne zugänglichen Sitzungsspeicher (2.9s)
 
 
-  1) [webkit] › e2e/chat-release.spec.ts:144:5 › lange und breite Antworten passen (900, light) ────
+  1) [webkit] › e2e/page-comments.spec.ts:10:1 › Besitzer kommentiert ohne Verbindung; die Zahl steht am Knopf und bleibt nach Neuladen 
 
-    Error: expect(received).toBeLessThan(expected)
+    Test timeout of 30000ms exceeded.
 
-    Expected: < 2
-    Received:   8
+    Error Context: test-results/page-comments-Besitzer-kom-0ae71-pf-und-bleibt-nach-Neuladen-webkit/error-context.md
 
-    Call Log:
-    - Timeout 5000ms exceeded while waiting on the predicate
+  2) [webkit] › e2e/server-model.spec.ts:62:5 › claude › Serverabo nach früherer Übernahme und Neustart ohne lokalen Schlüssel 
 
-      172 |       // Die eigene Nachricht holt den Verlauf ans Ende, auch wenn man weiter oben las
-      173 |       await ask(page, "budget as html");
-    > 174 |       await expect.poll(() => box.evaluate((e) => e.scrollHeight - e.scrollTop - e.clientHeight)).toBeLessThan(2);
-          |                                                                                                   ^
-      175 |       if (shots) { await page.waitForTimeout(300); await page.screenshot({ path: `test-results/screens/web-chat-result-${theme}-${size.width}.png` }); }
-      176 |     });
-      177 |   }
-        at /home/runner/work/Based/Based/apps/web/e2e/chat-release.spec.ts:174:99
+    Error: expect(locator).toBeVisible() failed
 
-    Error Context: test-results/chat-release-lange-und-breite-Antworten-passen-900-light--webkit/error-context.md
-
-  2) [webkit] › e2e/plan-steps.spec.ts:64:1 › Schritt ohne Titel, aber mit Anweisung: wird genannt statt still weggelassen; Verlassen fragt 
-
-    Error: expect(locator).toHaveText(expected) failed
-
-    Locator: getByTestId('team-plan-steps-form').getByRole('alert')
-    Expected: "Step 2 needs a title."
+    Locator: getByTestId('chat-panel')
+    Expected: visible
     Timeout: 5000ms
     Error: element(s) not found
 
     Call log:
-      - Expect "toHaveText" getByTestId('team-plan-steps-form').getByRole('alert') with timeout 5000ms
-      - waiting for getByTestId('team-plan-steps-form').getByRole('alert')
+      - Expect "toBeVisible" getByTestId('chat-panel') with timeout 5000ms
+      - waiting for getByTestId('chat-panel')
 
 
-      77 |   await steps.getByLabel("Instructions").nth(1).fill("Ask three hotels for a quote");
-      78 |   await page.keyboard.press("ControlOrMeta+Enter");
-    > 79 |   await expect(steps.getByRole("alert")).toHaveText("Step 2 needs a title.");
-         |                                          ^
-      80 |   await page.evaluate(() => { location.hash = "library"; });
-      81 |   const ask = page.getByRole("dialog", { name: "Unsaved changes" });
-      82 |   await expect(ask).toBeVisible();
-        at /home/runner/work/Based/Based/apps/web/e2e/plan-steps.spec.ts:79:42
+      84 |           if (!await page.getByTestId("chat-panel").isVisible()) await page.keyboard.press(`${process.platform === "darwin" ? "Meta" : "Control"}+j`);
+      85 |           const panel = page.getByTestId("chat-panel");
+    > 86 |           await expect(panel).toBeVisible();
+         |                               ^
+      87 |           await expect(panel.getByTestId("chat-model")).toHaveText(provider === "claude" ? "Claude" : "ChatGPT · Standard");
+      88 |           // Im Panel steht der kurze Name; dass es das Abo ist, sagt das Menü
+      89 |           await panel.getByRole("button", { name: /^Model:/ }).click();
+        at /home/runner/work/Based/Based/apps/web/e2e/server-model.spec.ts:86:31
 
-    Error Context: test-results/plan-steps-Schritt-ohne-Ti-82ff4-weggelassen-Verlassen-fragt-webkit/error-context.md
+    Error Context: test-results/server-model-claude-Server-3b837-tart-ohne-lokalen-Schlüssel-webkit/error-context.md
+
+    Error Context: test-results/server-model-claude-Server-3b837-tart-ohne-lokalen-Schlüssel-webkit/error-context.md
 
   2 flaky
-    [webkit] › e2e/chat-release.spec.ts:144:5 › lange und breite Antworten passen (900, light) ─────
-    [webkit] › e2e/plan-steps.spec.ts:64:1 › Schritt ohne Titel, aber mit Anweisung: wird genannt statt still weggelassen; Verlassen fragt 
-  5 skipped
-  427 passed (16.2m)
+    [webkit] › e2e/page-comments.spec.ts:10:1 › Besitzer kommentiert ohne Verbindung; die Zahl steht am Knopf und bleibt nach Neuladen 
+    [webkit] › e2e/server-model.spec.ts:62:5 › claude › Serverabo nach früherer Übernahme und Neustart ohne lokalen Schlüssel 
+  55 skipped
+  415 passed (21.4m)
