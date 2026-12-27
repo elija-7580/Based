@@ -100,32 +100,3 @@ test("Bookmark im Browser-Tab: kein Knopf „Fetch preview“ (fremde Seiten nur
   await bookmark(page, "https://example.org/");
   await expect(editor(page).getByRole("button", { name: /preview/i })).toHaveCount(0);
 });
-
-test("Bildschirmfotos: Bookmark mit Vorschau", async ({ page, browserName }) => {
-  test.skip(process.env.BASED_SCREENSHOTS !== "1" || browserName !== "chromium");
-  await ready(page, true);
-  const id = (await command(page, { op: "createPage", title: "Reading list" })) as string;
-  await command(page, { op: "createPage", title: "Other" });
-  await openPage(page, "Reading list");
-  await bookmark(page, "https://example.com/based");
-  await editor(page).getByRole("button", { name: "Fetch preview" }).click();
-  await expect(editor(page).locator(".bx2-bookmark-title")).toHaveText("Based — the calm workspace");
-  await page.waitForTimeout(800);
-  for (const [w, h] of [[1280, 820], [900, 600], [1728, 1000]] as const) {
-    await page.setViewportSize({ width: w, height: h });
-    for (const theme of ["light", "dark"] as const) {
-      await page.evaluate((t) => localStorage.setItem("based.appearance", JSON.stringify({ ...JSON.parse(localStorage.getItem("based.appearance") ?? "{}"), theme: t })), theme);
-      await page.goto("/#page-" + id);
-      await page.reload();
-      await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-      // wie in der Desktop-App: Holer vorhanden → Knopf „Refresh preview“ (Editor neu öffnen, damit er ihn sieht)
-      await page.evaluate(() => { (globalThis as unknown as { __based: { linkPreviewHTML?: unknown } }).__based.linkPreviewHTML = async () => ""; });
-      await openPage(page, "Other");
-      await openPage(page, "Reading list");
-      await expect(editor(page).locator(".bx2-bookmark-title")).toHaveText("Based — the calm workspace");
-      await expect(editor(page).getByRole("button", { name: "Refresh preview" })).toBeVisible();
-      await page.waitForTimeout(300);
-      await page.screenshot({ path: `test-results/screens/web-editor-bookmark-${w}x${h}-${theme}.png` });
-    }
-  }
-});

@@ -402,6 +402,6 @@ channel ("Server", "iCloud", "Server + iCloud", "Local only").
 |------------------------|--------------------------------------------------------------------------|
 | macOS / iOS (Swift)    | `ServerSync` in BasedBrain; v2 with automatic fallback to v1               |
 | Linux (Swift)          | BasedCore + BasedBrain build and test on Linux; `based-server` runs there |
-| TypeScript (`packages/sync`) | v2 only (BSD-152): `SqlitePersistence` (same file format and migrations as the Swift app), `SyncClient`; drivers `@based/sync/node` (node:sqlite) and `@based/sync/wasm` (SQLite-WASM + OPFS in a worker). Tested against an in-process server and, with `BASED_SERVER_BIN`, the Swift `based-server`. Orphan rescue (BSD-104) not ported yet |
+| TypeScript (`packages/sync`) | v2 only (BSD-152): `SqlitePersistence` (same file format and migrations as the Swift app), `SyncClient`; drivers `@based/sync/node` (node:sqlite) and `@based/sync/wasm` (SQLite-WASM + OPFS in a worker). Tested against an in-process server. Orphan rescue (BSD-104) not ported yet |
 | TypeScript server (`apps/server`) | v2 + v1 (BSD-158) on the same file format; assets (BSD-78); long poll event-driven; tested with `SyncClient` and the unchanged Swift `ServerSync` (`ci/server/swift-client-compat.sh`). See `docs/server.md` |
 | Web / Windows / Linux UI | planned. See `docs/platforms.md`                                         |

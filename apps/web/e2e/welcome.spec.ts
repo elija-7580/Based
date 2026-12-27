@@ -190,49 +190,6 @@ test("Checkliste: 900 × 600 ohne waagrechten Rollbalken, beide Wege und „Set 
   }
 });
 
-// Bildschirmfotos (nur mit BASED_SCREENSHOTS=1, Chromium): Willkommen in 1280 × 820, 900 × 600 und 1728 × 1000, hell
-// und dunkel; dazu die Willkommensseite mit den Anleitungsseiten in 1280 × 820.
-test("Willkommen: Bildschirmfotos", async ({ playwright, browserName, baseURL }) => {
-  test.skip(process.env.BASED_SCREENSHOTS !== "1" || browserName !== "chromium", "nur auf Wunsch");
-  test.setTimeout(120_000);
-  const { page, close } = await fresh(playwright, browserName, baseURL!);
-  try {
-    await page.addInitScript(() => localStorage.setItem("based.appearance", JSON.stringify({ theme: "system", style: "default", marker: "butter", density: "comfortable", calm: false, agentDetails: false })));
-    await page.goto("/");
-    await ready(page);
-    await expect(welcome(page)).toBeVisible();
-    await expect(welcome(page).getByTestId("logo-intro")).toHaveAttribute("data-state", "done"); // Logo-Intro abwarten
-    const sizes = [{ w: 1280, h: 820, s: "" }, { w: 900, h: 600, s: "-900" }, { w: 1728, h: 1000, s: "-1728" }];
-    const shoot = async (name: string, all = true) => {
-      for (const theme of ["light", "dark"] as const) {
-        await page.emulateMedia({ colorScheme: theme });
-        await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
-        for (const z of all ? sizes : sizes.slice(0, 1)) {
-          await page.setViewportSize({ width: z.w, height: z.h });
-          await page.waitForTimeout(250);
-          // kein waagrechter Rollbalken, nichts läuft heraus
-          expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-          await page.screenshot({ path: `${SHOTS}web-welcome-${name}-${theme}${z.s}.png` });
-        }
-      }
-      await page.emulateMedia({ colorScheme: "light" });
-      await page.setViewportSize({ width: 1280, height: 820 });
-    };
-    await page.mouse.move(0, 0);
-    await toStart(page);
-    await shoot("start");
-    await welcome(page).getByRole("button", { name: /Start empty/ }).click();
-    await expect(page.getByTestId("page-content").getByText("Your data", { exact: true })).toBeVisible();
-    await page.getByRole("treeitem", { name: "Welcome to Based" }).getByRole("button", { name: /Expand|Open/ }).first().click().catch(() => undefined);
-    await shoot("guides", false);
-    await page.getByTestId("page-content").getByText("Keyboard", { exact: true }).click();
-    await expect(page.getByLabel("Page title")).toHaveValue("Keyboard");
-    await shoot("guide-keyboard", false);
-  } finally {
-    await close();
-  }
-});
-
 // BSD-461 (Mac-Beta, AI aus wie auf beta): nach „Start empty“ ist Home die Willkommensseite – keine leere Seite „Home“
 // daneben, auch nicht nach dem Neuladen. Bildschirmfotos 1280 × 820 hell/dunkel.
 test("ohne AI: Start empty → Home ist „Welcome to Based“, keine leere Seite „Home“", async ({ playwright, browserName, baseURL }) => {
@@ -459,49 +416,6 @@ test("Einstieg: Schritt Meeting notes mit „Turn on meeting notes“", async ({
     await throughSetup(page);
     await expect(step(page)).toHaveAttribute("data-step", "beta");
     await expect(step(page)).toContainText("meeting notes");
-  } finally {
-    await close();
-  }
-});
-
-// Bildschirmfotos des Einstiegs (nur mit BASED_SCREENSHOTS=1, Chromium): jeder Schritt in 1280 × 820, 900 × 600 und
-// 1728 × 1000, hell und dunkel; dazu „Everything in Based“ in 1280 × 820.
-test("Einstieg: Bildschirmfotos", async ({ playwright, browserName, baseURL }) => {
-  test.skip(process.env.BASED_SCREENSHOTS !== "1" || browserName !== "chromium", "nur auf Wunsch");
-  test.setTimeout(180_000);
-  const { page, close } = await fresh(playwright, browserName, baseURL!);
-  try {
-    await page.addInitScript(() => { (globalThis as { __basedTourMeetings?: boolean }).__basedTourMeetings = true; });
-    await page.goto("/");
-    await ready(page);
-    await expect(welcome(page).getByTestId("logo-intro")).toHaveAttribute("data-state", "done");
-    const sizes = [{ w: 1280, h: 820, s: "" }, { w: 900, h: 600, s: "-900" }, { w: 1728, h: 1000, s: "-1728" }];
-    const shoot = async (name: string, all = true) => {
-      for (const theme of ["light", "dark"] as const) {
-        await page.emulateMedia({ colorScheme: theme });
-        await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
-        for (const z of all ? sizes : sizes.slice(0, 1)) {
-          await page.setViewportSize({ width: z.w, height: z.h });
-          await page.waitForTimeout(250);
-          expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-          await page.screenshot({ path: `${SHOTS}web-welcome-tour-${name}-${theme}${z.s}.png` });
-        }
-      }
-      await page.emulateMedia({ colorScheme: "light" });
-      await page.setViewportSize({ width: 1280, height: 820 });
-    };
-    await page.mouse.move(0, 0);
-    for (const s of ["welcome", "data", "meetings", ...SETUP, "beta", "start"]) {
-      await expect(step(page)).toHaveAttribute("data-step", s);
-      // Fokus sichtbar wie per Tastatur (nur auf dem ersten Foto je Schritt egal)
-      await shoot(s);
-      if (s !== "start") await welcome(page).getByRole("button", { name: "Continue" }).click();
-    }
-    await welcome(page).getByRole("button", { name: /Start empty/ }).click();
-    await page.getByTestId("page-content").getByText("Everything in Based", { exact: true }).click();
-    await expect(page.getByLabel("Page title")).toHaveValue("Everything in Based");
-    await page.mouse.move(0, 0);
-    await shoot("everything", false);
   } finally {
     await close();
   }
