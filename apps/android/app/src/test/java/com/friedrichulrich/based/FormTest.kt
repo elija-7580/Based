@@ -15,6 +15,7 @@ import com.friedrichulrich.based.ui.dayTime
 import com.friedrichulrich.based.ui.isLong
 import com.friedrichulrich.based.ui.merged
 import com.friedrichulrich.based.ui.minuteOf
+import com.friedrichulrich.based.ui.sameNumber
 import com.friedrichulrich.based.ui.shortLabel
 import com.friedrichulrich.based.ui.suits
 import org.junit.Assert.assertEquals
@@ -104,5 +105,14 @@ class FormTest {
         val long = QrCode.of("based:pair?key=" + "ü7k".repeat(50), 2)!!
         assertEquals(61, long.size); assertEquals(-515198452, sum(long))
         assertNull(QrCode.of("")); assertNull(QrCode.of("a".repeat(2332))); assertEquals(177, QrCode.of("a".repeat(2331))?.size)
+    }
+
+    /** The workspace says "1,5" as "1.5", and "1," as "1". Neither may take the place of what the hand is writing. */
+    @Test fun aNumberComesBackAsTheOneTyped() {
+        val told = Told(::sameNumber)
+        listOf("1", "1,", "1,5").forEach(told::add)
+        assertTrue(told.hears("1")); assertTrue(told.hears("1")); assertTrue(told.hears("1.5"))
+        assertFalse(told.hears("2"))
+        assertTrue(sameNumber("1.", "1")); assertFalse(sameNumber("", "0")); assertFalse(sameNumber("1.5", "15"))
     }
 }

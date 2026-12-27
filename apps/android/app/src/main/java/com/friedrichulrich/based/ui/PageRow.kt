@@ -150,7 +150,7 @@ private fun FieldRow(shell: Shell, doc: PageDoc, field: PropertyModel, unfolded:
     val large = largeText()
     Box {
         val line = Modifier.fillMaxWidth().then(if (act == null) Modifier else Modifier.combinedClickable(null, null, role = if (field.on == null) Role.Button else Role.Checkbox, onLongClick = if (holds) ({ shell.haptics.play(Haptics.Kind.Medium); menu = more() }) else null, onClick = act))
-            .heightIn(min = 44.dp).padding(vertical = 9.dp).clearAndSetSemantics { contentDescription = field.label; stateDescription = field.on?.let { if (it) "On" else "Off" } ?: field.text.ifEmpty { "Empty" }; testTag = "field-" + field.label }
+            .heightIn(min = 44.dp).padding(vertical = 9.dp).clearAndSetSemantics { contentDescription = field.label; stateDescription = field.on?.let { if (it) "On" else "Off" } ?: field.text.ifEmpty { field.pills?.joinToString { it.label }?.ifEmpty { null } ?: "Empty" }; testTag = "field-" + field.label }
         val name = @Composable {
             Row((if (large) Modifier else Modifier.width(132.dp)).heightIn(min = 24.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 Box(Modifier.width(20.dp), Alignment.Center) { SignView(field.symbol, size = 17.dp, color = palette.quiet) }
@@ -367,7 +367,7 @@ private fun WriteSheet(
         shell.scope.launch { val why = send(sent); shell.haptics.play(if (why == null) Haptics.Kind.Success else Haptics.Kind.Error); drafts.end(name, sent, why) }
     }
     val quiet = palette.quiet
-    Sheeted(title, about, close, { TextButton(button, color = palette.accent, style = Type.body.semi(), enabled = !busy && !ends) { go() } }, { if (!many && !once && !busy) drafts.drop(name); close() }) {
+    Sheeted(title, about, close, { TextButton(button, color = palette.accent, style = Type.body.semi(), enabled = !busy && !ends) { go() } }, { if (!many && !busy) drafts.drop(name); close() }) {
         Row(Modifier.padding(horizontal = 20.dp).padding(top = 10.dp, bottom = if (long) 24.dp else 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             BasicTextField(value, { next -> if (next.text != value.text) { error = null; ends = false; drafts.keep(name, next.text, old) }; value = next }, Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = if (unit.isEmpty()) title else "$title in $unit"; testTag = "row-write" },
                 // What goes out now is what the answer is about: nothing more is written into it until then.

@@ -76,11 +76,13 @@ import kotlinx.serialization.json.encodeToJsonElement
 /** The workspace. Over a screen of Compose it is transparent and lets taps through, except where it shows something. */
 class BasedWebView(context: Context) : WebView(context) {
     var gives = false
+    /** While it gives way, nobody hears of a finger: what lies below is about to change. */
+    var settles = false
     /** What the workspace still shows above a screen of ours, in the pixels of this view. */
     var islands: List<android.graphics.RectF> = emptyList()
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-        if (event.actionMasked == MotionEvent.ACTION_DOWN && gives && islands.none { it.contains(event.x, event.y) }) return false
+        if (event.actionMasked == MotionEvent.ACTION_DOWN && gives && islands.none { it.contains(event.x, event.y) }) return settles
         return super.dispatchTouchEvent(event)
     }
 }
@@ -298,6 +300,7 @@ class MainActivity : ComponentActivity() {
         val typing = keyboard > 0
         val density = resources.displayMetrics.density
         view.gives = bars?.gives == true || shell.starts
+        view.settles = bars?.settles == true && !shell.starts
         view.islands = bars?.islands.orEmpty().takeIf { !shell.starts }.orEmpty().map {
             android.graphics.RectF(((it.x - 4) * density).toFloat(), ((it.y - 4) * density).toFloat(), ((it.x + it.width + 4) * density).toFloat(), ((it.y + it.height + 4) * density).toFloat())
         }

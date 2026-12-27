@@ -318,12 +318,12 @@ fun Linked(text: String, style: TextStyle = LocalTextStyle.current) {
 @Composable
 private fun ThreadLinks(store: Store, model: ConnectedModel) {
     val rows = model.sections.flatMap { it.rows }
-    if (rows.isEmpty() && model.tools.isEmpty()) return
+    if (rows.isEmpty() && model.tools.isEmpty() && model.note == null) return
     val tools = { model.tools.map { tool -> Entry(tool.label, tool.symbol ?: "link") { store.haptics.play(Haptics.Kind.Soft); store.act(Part.connected, "tool", tool.id, seat = model.page) } } }
     Column(Modifier.fillMaxWidth().card().padding(vertical = 4.dp)) {
-        if (rows.isEmpty()) MenuBox(tools) { open ->
+        if (rows.isEmpty()) { if (model.tools.isNotEmpty()) MenuBox(tools) { open ->
             Row(Modifier.press(act = open).fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp).semantics { testTag = "thread-connect" }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { SignView("link", color = palette.quiet); Words("Connect to a task, a person or a page", style = Type.sub, color = palette.quiet) }
-        } else {
+        } } else {
             Row(Modifier.heightIn(min = 48.dp).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Words("Connected", Modifier.weight(1f).semantics { heading() }, Type.body.semi())
                 if (model.tools.isNotEmpty()) MenuBox(tools) { SignButton("plus", "Connect", Modifier.semantics { testTag = "thread-connect" }, color = palette.quiet, act = it) }

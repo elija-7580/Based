@@ -48,6 +48,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -55,6 +56,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -65,6 +67,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -98,6 +102,7 @@ import com.friedrichulrich.based.model.leftOf
 import com.friedrichulrich.based.model.read
 import com.friedrichulrich.based.text
 import kotlin.math.floor
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -350,7 +355,7 @@ internal fun FormRow(shell: Shell, part: Part, item: FormModel.Item, spots: Spot
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { item.choices.orEmpty().forEach { choice -> key(choice.id) { Answer(choice.on == true, { set(choice.id, it) }) { on, say -> TabCapsule(choice.label, on, palette.raised, enabled && choice.disabled != true) { say(!on) } } } } }
         }
         "date" -> Box(Inside) { DayField(shell, item.label, item.value, item.time, item.min, item.none, enabled) { store.act(part, "set", item.id, it, seat = seat) } }
-        "time" -> Box(Inside) { TimeField(shell, item.label, item.value, enabled) { store.act(part, "set", item.id, it, seat = seat) } }
+        "time" -> Box(Inside) { TimeField(shell, item.label, item.value, item.none, enabled) { store.act(part, "set", item.id, it, seat = seat) } }
         "people" -> PeopleField(shell, item.id, item.label, item.people.orEmpty(), { spots.typed[item.id].orEmpty() }, { text -> spots.type(item.id, text) { store.act(part, "typed", item.id, it, seat = seat) } }, spots.of(item.id), { read<List<Choice>>(store.ask(part, "find", item.id, it, seat = seat)).orEmpty() },
             // Without an answer it has not arrived: the text stays.
             { text, on -> store.ask(part, "set", item.id, text, on, seat = seat).text == "true" }, Inside, enabled = enabled, focused = { spots.hold(item.id, it) }, gate = spots.gate(item.id))
@@ -401,15 +406,18 @@ private fun ValueLine(item: FormModel.Item, value: String, symbol: String, enabl
     }
 
 /** What was written into a field and may still come back from the workspace. */
-internal class Told {
+internal class Told(private val same: (String, String) -> Boolean = { one, other -> one == other }) {
     class Word(val text: String)
     private val words = ArrayList<Word>()
     fun add(text: String) = Word(text).also { words.add(it) }
     /** True for something written here. The oldest one: "a", "ab", "a" come back one after the other. */
-    fun hears(text: String): Boolean { val at = words.indexOfFirst { it.text == text }; if (at >= 0) words.subList(0, at + 1).clear(); return at >= 0 }
+    fun hears(text: String): Boolean { val at = words.indexOfFirst { same(it.text, text) }; if (at >= 0) words.subList(0, at + 1).clear(); return at >= 0 }
     fun forget(word: Word) { val at = words.indexOf(word); if (at >= 0) words.subList(0, at + 1).clear() }
     fun clear() = words.clear()
 }
+
+/** "1," on its way to "1,5" comes back as "1", and a comma as a point. That is the number of the hand and must not take its place. */
+internal fun sameNumber(one: String, other: String): Boolean = one == other || one.replace(',', '.').toDoubleOrNull().let { it != null && it == other.replace(',', '.').toDoubleOrNull() }
 
 /** The hand writes here, the workspace hears every letter. What it says back counts only when it is none of those. */
 @Composable
@@ -417,13 +425,14 @@ private fun FormText(shell: Shell, part: Part, item: FormModel.Item, spots: Spot
     val store = shell.store
     val secret = item.keys == "secret"
     val draft = remember { if (secret) spots.secret(item.id) else Draft(item.value ?: "") }
-    val told = remember { Told() }
+    val same: (String, String) -> Boolean = if (item.keys == "number") ::sameNumber else { one, other -> one == other }
+    val told = remember { Told(same) }
     val scope = rememberCoroutineScope()
     val manager = LocalFocusManager.current
     LaunchedEffect(item.value) {
         if (secret) return@LaunchedEffect
         val new = item.value ?: ""
-        if (!told.hears(new) && new != draft.text) { told.clear(); draft.put(new) }
+        if (!told.hears(new) && !same(new, draft.text)) { told.clear(); draft.put(new) }
     }
     /** At once, so nothing told after it arrives before it. */
     fun tell(text: String) {
@@ -436,6 +445,9 @@ private fun FormText(shell: Shell, part: Part, item: FormModel.Item, spots: Spot
         }
     }
     var on by remember { mutableStateOf(false) }
+    // Taken away in the workspace, a secret must not stand here as if it were still kept. What is just being typed stays.
+    val had = remember { booleanArrayOf(false) }
+    LaunchedEffect(item.filled) { val has = item.filled == true; if (secret && had[0] && !has && !on) draft.put(""); had[0] = has }
     val long = item.long == true
     val quiet = palette.quiet
     // A value of an area that became a field where it stands: name left, value right, so the row keeps its height.
@@ -505,12 +517,15 @@ private fun ClockDialog(time: String?, close: () -> Unit, done: (String) -> Unit
     AlertDialog(close, { TextButton("Done", color = palette.accent, style = Type.body.semi()) { close(); done(Day.clock(state.hour * 60 + state.minute)) } }, dismissButton = { TextButton("Cancel", act = close) }, text = { TimePicker(state) }, containerColor = palette.panel)
 }
 
-/** A time of day on its own ("09:00"), for what repeats. */
+/** A time of day on its own ("09:00"), for what repeats. `none`: it may be missing, and this is what it says then. */
 @Composable
-fun TimeField(shell: Shell, label: String, value: String?, enabled: Boolean = true, tell: (String) -> Unit) {
+fun TimeField(shell: Shell, label: String, value: String?, none: String? = null, enabled: Boolean = true, tell: (String) -> Unit) {
     var clock by remember { mutableStateOf(false) }
     Answer(value.orEmpty(), { shell.haptics.play(Haptics.Kind.Selection); tell(it) }) { now, say ->
-        NameAbove(label) { QuietButton(now.ifEmpty { "Choose a time" }, enabled = enabled) { clock = true } }
+        NameAbove(label) {
+            QuietButton(now.ifEmpty { none ?: "Choose a time" }, enabled = enabled) { clock = true }
+            if (none != null && now.isNotEmpty()) SignButton("xmark", "Remove " + label.lowercase(), size = 16.dp, color = palette.quiet, enabled = enabled) { say("") }
+        }
         if (clock) ClockDialog(now, { clock = false }, say)
     }
 }
@@ -595,16 +610,28 @@ private fun TabCapsule(label: String, on: Boolean, back: Color, enabled: Boolean
 /** In front of a tab that the hand has just closed. */
 private const val SHUT = "-"
 
-/** The parts of an area. A few short names stand side by side, more of them slide. `free`: none of them may be open, and a second
+/** The parts of an area, side by side. What doesn't fit slides, with `wraps` it goes on in the next line. `free`: none of them may be open, and a second
  *  tap on the open one closes it. */
 @Composable
-fun TabLine(shell: Shell, tabs: List<Choice>, free: Boolean = false, enabled: Boolean = true, choose: (String) -> Unit) {
+fun TabLine(shell: Shell, tabs: List<Choice>, free: Boolean = false, enabled: Boolean = true, wraps: Boolean = false, choose: (String) -> Unit) {
     val now = tabs.firstOrNull { it.on == true }?.id ?: if (free) "" else tabs.firstOrNull()?.id ?: return
     // The workspace opens and closes with the same tap, so what is told is always the tab the hand meant.
     Answer(now, { shell.haptics.play(Haptics.Kind.Selection); choose(if (free) it.removePrefix(SHUT) else it) }) { on, say ->
-        if (!free && tabs.size <= 4 && tabs.sumOf { it.label.length } <= 36) Box(Modifier.padding(horizontal = Margin).padding(bottom = 14.dp).semantics { testTag = "tabs" }) { Segments(tabs, on, enabled, say) }
-        else Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Margin).padding(bottom = 8.dp).semantics { testTag = "tabs" }, Arrangement.spacedBy(8.dp)) { tabs.forEach { tab -> TabCapsule(tab.label, tab.id == on, palette.raised, enabled && tab.disabled != true) { say(if (free && tab.id == on) SHUT + tab.id else tab.id) } } }
+        val slide = rememberScrollState()
+        /** Where each stands, so that the open one comes into sight. */
+        val spots = remember { HashMap<String, IntRange>() }
+        LaunchedEffect(on) { withFrameNanos {}; spots[on]?.let { slide.animateScrollTo((it.first + it.last - slide.viewportSize) / 2) } }
+        val capsules = @Composable { tabs.forEach { tab -> key(tab.id) { TabWord(tab.label, tab.id == on, enabled && tab.disabled != true, Modifier.onPlaced { val left = it.positionInParent().x.roundToInt(); spots[tab.id] = left..left + it.size.width }) { say(if (free && tab.id == on) SHUT + tab.id else tab.id) } } } }
+        val room = Modifier.padding(horizontal = Margin - 4.dp).padding(bottom = 8.dp).semantics { testTag = "tabs" }
+        if (wraps) FlowRow(room, Arrangement.spacedBy(2.dp)) { capsules() }
+        else Row(Modifier.horizontalScroll(slide).then(room), Arrangement.spacedBy(2.dp)) { capsules() }
     }
+}
+
+/** Only the open one has a ground, as the places at the top of the app. */
+@Composable
+private fun TabWord(label: String, on: Boolean, enabled: Boolean, modifier: Modifier, act: () -> Unit) = Box(modifier.alpha(if (enabled) 1f else 0.45f).press(enabled, role = Role.Tab, act = act).heightIn(min = 48.dp).semantics { selected = on }, Alignment.Center) {
+    Box((if (on) Modifier.shadow(2.dp, CircleShape).background(palette.chosen, CircleShape) else Modifier).heightIn(min = 34.dp).padding(horizontal = 14.dp, vertical = 6.dp), Alignment.Center) { Words(label, style = Type.sub.medium(), color = if (on) palette.text else palette.quiet, lines = 1) }
 }
 
 @Composable

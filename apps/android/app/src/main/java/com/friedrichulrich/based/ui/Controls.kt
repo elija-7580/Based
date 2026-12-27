@@ -41,7 +41,7 @@ fun ScreenControls(
     find: String? = null, searches: Boolean = false, search: () -> Unit = {}, seat: String? = shell.store.seat(part), extra: @Composable RowScope.() -> Unit = {},
 ) = ControlRow {
     when {
-        name != null -> Words(name, Modifier.weight(1f).padding(start = 4.dp).semantics { heading() }, Type.head, lines = 1)
+        name != null -> Words(name, Modifier.weight(1f).padding(start = 4.dp).semantics { heading() }, Type.title, lines = 1)
         note != null -> Words(note, Modifier.weight(1f).padding(start = 4.dp), Type.sub, palette.quiet, 1)
         else -> Box(Modifier.weight(1f)) { ShowMenu(shell, part, tabs, tab, views, seat = seat) }
     }
@@ -68,7 +68,7 @@ fun ShowMenu(shell: Shell, part: Part, tabs: List<Choice> = emptyList(), tab: St
     val open = tabs.firstOrNull { it.id == tab } ?: tabs.firstOrNull()
     val label = if (open == null || tabs.size < 2) view?.label ?: open?.label ?: "View" else if (open.id == tabs[0].id) view?.label ?: open.label else open.label
     if (tabs.size < 2 && views.size < 2) {
-        if (!small) (view ?: open)?.let { Words(it.label, modifier.padding(start = 4.dp).semantics { heading() }, Type.head, lines = 1) }
+        if (!small) (view ?: open)?.let { Words(it.label, modifier.padding(start = 4.dp).semantics { heading() }, Type.title, lines = 1) }
         return
     }
     fun entries(all: List<Choice>, name: String, on: String?) = all.map { choice -> Entry(choice.label, choice.symbol, on = choice.id == on, enabled = choice.disabled != true) { shell.haptics.play(Haptics.Kind.Selection); shell.store.act(part, name, choice.id, seat = seat) } }

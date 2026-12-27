@@ -352,7 +352,9 @@ class PageTables internal constructor(private val haptics: Haptics, private val 
     /** What a cell says right now, also while it is written. */
     private fun said(spot: TableSpot): String {
         val sheet = doc.tables[spot.id] ?: return ""
+        // The row of an old menu may be gone. The one that stands in its place now was not meant.
         val row = if (spot.rid != null) sheet.rows.indexOfFirst { it.id == spot.rid } else spot.row
+        if (row !in sheet.rows.indices) return ""
         return if (at?.let { it.id == spot.id && it.row == row && it.col == spot.col } == true) value.text else sheet.plain(row, spot.col)
     }
 
@@ -419,7 +421,7 @@ class PageTables internal constructor(private val haptics: Haptics, private val 
         val spot = sheet.spot(row, col)
         val read = sheet.runs(row, col).mapNotNull { run -> run.link?.let { link -> Entry("Open “${run.t}”", "link") { field.follow(link) } } } +
             // Read when it is chosen: the menu may be older than the last letters.
-            listOfNotNull(if (said(spot).isEmpty()) null else Entry("Copy", "doc.on.doc") { copies(said(spot)) })
+            listOfNotNull(if (said(spot).isEmpty()) null else Entry("Copy", "doc.on.doc") { said(spot).takeIf { it.isNotEmpty() }?.let { words -> copies(words) } })
         if (field.readOnly) return read
         fun act(label: String, symbol: String?, what: String, danger: Boolean = false, on: Boolean? = null, enabled: Boolean = true) =
             Entry(label, symbol, on = on, danger = danger, enabled = enabled) { haptics.play(if (danger) Haptics.Kind.Medium else Haptics.Kind.Soft); run(what, spot) }

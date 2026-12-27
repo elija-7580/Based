@@ -327,7 +327,7 @@ private fun EntryField(store: Store, entry: RowEntry, label: String, place: Stri
 @Composable
 private fun DayHead(shell: Shell, title: String, section: Section, month: Month, seat: String?) =
     Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = Margin + 4.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-        Words(title, style = Type.sub.semi()); Words((section.count ?: section.rows.size).toString(), style = Type.sub.digits(), color = palette.quiet)
+        Words(title, style = Type.sub.semi(), color = palette.quiet); Words((section.count ?: section.rows.size).toString(), style = Type.sub.digits(), color = palette.quiet)
         Fill()
         if (month.day != month.today) TextButton("Today", color = palette.accent, style = Type.sub.medium()) { shell.haptics.play(Haptics.Kind.Selection); shell.store.act(Part.list, "day", month.today, seat = seat) }
     }
@@ -338,7 +338,7 @@ internal fun GroupHead(shell: Shell, title: String, section: Section, seat: Stri
     Row(modifier.fillMaxWidth().press { shell.haptics.play(Haptics.Kind.Selection); shell.store.act(Part.list, "toggle", section.id, seat = seat) }.heightIn(min = 48.dp).semantics { stateDescription = if (section.open == false) "Collapsed" else "Expanded" }, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
         section.state?.let { StateDisc(it, 15.dp) }
         Row(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
-            Words(title, Modifier.weight(1f, false), Type.sub.semi(), lines = 1)
+            Words(title, Modifier.weight(1f, false), Type.sub.semi(), palette.quiet, 1)
             Words((section.count ?: section.rows.size).toString(), style = Type.sub.digits(), color = palette.quiet)
         }
         SignView("chevron.down", Modifier.rotate(turn), 16.dp, palette.quiet)

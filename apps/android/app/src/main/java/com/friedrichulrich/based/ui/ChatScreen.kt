@@ -128,7 +128,7 @@ fun ChatScreen(shell: Shell, name: String) {
     /** On the way to a message that was searched for. Until it is there, new words don't pull to the end. */
     var leaps by remember { mutableStateOf(false) }
     LaunchedEffect(turns.beat, turns.chat) { if (follows && !leaps) toEnd(false) }
-    LaunchedEffect(model?.approval?.key) { if (model?.approval != null) toEnd(true) }
+    LaunchedEffect(model?.approval?.key) { if (model?.approval != null && follows && !leaps) toEnd(true) }
     // Requests arrive after the words, also in an answer that has some. One that is gone must not move what is being read.
     val requests = store.asked.values.sumOf { 1 + (it.waits ?: 0) }
     val before = remember { intArrayOf(0) }

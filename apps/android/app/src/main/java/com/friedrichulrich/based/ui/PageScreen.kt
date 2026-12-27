@@ -318,7 +318,12 @@ private fun PageHead(shell: Shell, doc: PageDoc, model: PageModel, editable: Boo
 private val TitleType = Type.huge
 
 @Composable
-internal fun pictureOf(shell: Shell, source: String?): ImageBitmap? = key(source) { produceState(source?.let(::heldPicture), source) { value = source?.let { picture(shell.store, Part.page, it) } }.value }
+internal fun pictureOf(shell: Shell, source: String?): ImageBitmap? = key(source) { produceState(source?.let(::heldPicture), source) {
+    if (source == null) return@produceState
+    value = picture(shell.store, Part.page, source)
+    // Without a network it may come a little later. Not for ever: an address can also be wrong.
+    repeat(5) { if (value == null) { delay(30_000); value = picture(shell.store, Part.page, source) } }
+}.value }
 
 // Above the keyboard
 

@@ -28,6 +28,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -61,6 +62,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -91,10 +93,15 @@ fun CalendarScreen(shell: Shell) {
     var words by rememberSaveable { mutableStateOf("") }
     val close = { searches = false; words = "" }
     SearchEnds(model.searching == true, words, close)
+    val today = @Composable { modifier: Modifier -> Pill("Today", modifier.semantics { testTag = "calendar-today" }, menu = false) { shell.haptics.play(Haptics.Kind.Selection); store.act(Part.calendar, "day", model.today) } }
+    val away = model.day != model.today && model.searching != true
+    // Beside very large text there is no room for both.
+    val large = largeText()
     val controls = @Composable {
         ScreenControls(shell, Part.calendar, model.views, model.tools, name = if (model.searching == true) "Results" else model.title, find = "Search events", searches = searches, search = { if (searches) { close(); store.act(Part.calendar, "search", "") } else searches = true }) {
-            if (model.day != model.today && model.searching != true) Pill("Today", Modifier.semantics { testTag = "calendar-today" }, menu = false) { shell.haptics.play(Haptics.Kind.Selection); store.act(Part.calendar, "day", model.today) }
+            if (away && !large) today(Modifier)
         }
+        if (away && large) today(Modifier.padding(start = Margin, bottom = 10.dp))
     }
     val room = LocalRoom.current
     // Results are a list, whatever stood there before. The field must live through that change: a second one in the list would begin
@@ -147,7 +154,7 @@ private fun Dates(shell: Shell, model: CalendarModel, symbol: String, head: @Com
             val day = model.on(model.day)
             item("day") { DayTitle(day?.label ?: Day.long(model.day, model.today), model.day == model.today) }
             val rows = store.rows(day?.let { it.whole + it.rows }.orEmpty())
-            if (rows.isEmpty()) item("none") { GroupPiece(true, true) { Words("No events", Modifier.padding(16.dp), color = palette.quiet) } } else rows(store, Part.calendar, "day" + model.day, rows, 2)
+            if (rows.isEmpty()) item("none") { GroupPiece(true, true) { Words(if (model.knows(model.day)) "No events" else "Loading…", Modifier.padding(16.dp), color = palette.quiet) } } else rows(store, Part.calendar, "day" + model.day, rows, 2)
         } else model.days.forEach { day ->
             item("title" + day.day) { DayTitle(day.label, day.day == model.today) }
             rows(store, Part.calendar, "day" + day.day, store.rows(day.whole + day.rows), 2)
@@ -193,7 +200,7 @@ private fun WeekStrip(model: CalendarModel, at: Int, go: (Int) -> Unit) {
         for (day in first until first + 7) {
             val chosen = day == at
             val count = model.marks[day.toString()] ?: 0
-            Column(Modifier.weight(1f).press { if (!chosen) go(day) }.semantics(true) { contentDescription = Day.spoken(day) + if (count > 0 || model.knows(day)) spokenCount(count) else ""; selected = chosen },
+            Column(Modifier.weight(1f).press { if (!chosen) go(day) }.semantics(true) { contentDescription = Day.spoken(day) + if (count > 0 || model.knows(day)) spokenCount(count) else ", not loaded yet"; selected = chosen },
                 Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally) {
                 Words(Day.name(day).take(1), style = Type.tiny.semi(), color = palette.quiet)
                 DayNumber(Day.number(day), chosen, day == model.today, CalendarModel.weekday(day) % 6 == 0)
@@ -246,7 +253,7 @@ private fun HourGrid(shell: Shell, model: CalendarModel, wishes: Wishes, go: (In
     LaunchedEffect(model.days) { if (held?.landed == true) held = null }
     val first = shown ?: model.day
     val visible = (first until first + count).toList()
-    Column(Modifier.fillMaxSize().background(palette.card)) {
+    Column(Modifier.fillMaxSize().padding(top = 6.dp).background(palette.card, RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)).clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))) {
         if (count > 1) Row(Modifier.height(40.dp).padding(start = Gutter), verticalAlignment = Alignment.CenterVertically) {
             visible.forEach { day ->
                 val today = day == model.today
@@ -284,7 +291,7 @@ private fun HourGrid(shell: Shell, model: CalendarModel, wishes: Wishes, go: (In
                                 row.spot?.takeIf { it.size == 4 }?.let { eventBox(it, hour.value, roomOf(width, count > 1).value) }?.contains(Offset(aside / density.density, start.y / density.density)) == true
                             }
                             held = if (hit != null) hit.spot!!.takeIf { hit.moves == true }?.let { Held(hit, day, day, it[0], it[1] - it[0], minute - it[0]) }
-                                else if (now.create == true && now.knows(day)) (minute / 30 * 30).coerceIn(0, 23 * 60).let { Held(null, day, day, it, 60, minute - it) } else null
+                                else if (now.create == true && now.knows(day)) (minute / 30 * 30).coerceIn(0, 23 * 60 + 30).let { Held(null, day, day, it, 60, minute - it) } else null
                             if (held != null) store.haptics.play(Haptics.Kind.Medium)
                         }, onDragEnd = {
                             val last = held?.takeIf { !it.landed }
@@ -377,7 +384,7 @@ private fun DayColumn(shell: Shell, model: CalendarModel, day: Int, hour: Dp, wi
     // A short event still holds a line of text.
     fun high(from: Int, to: Int) = maxOf(22.dp, y(to) - y(from) - 1.dp)
     val room = roomOf(width, narrow)
-    val (line, off) = palette.raised to palette.well.copy(alpha = 0.5f)
+    val (line, off) = palette.raised to palette.ground.copy(alpha = 0.7f)
     Box(Modifier.width(width).fillMaxHeight()) {
         Canvas(Modifier.fillMaxSize()) {
             val step = hour.toPx()
@@ -423,7 +430,9 @@ private fun EventBlock(row: RowModel, height: Dp, narrow: Boolean, slim: Boolean
         .semantics(true) { contentDescription = listOfNotNull(row.title, times.joinToString(" to ").ifEmpty { null }, row.detail).joinToString(", "); if (row.free == true) stateDescription = "Free" }) {
         Box(Modifier.width(3.dp).fillMaxHeight().background(if (row.clash == true) palette.danger else ink))
         Column(Modifier.padding(horizontal = if (slim) 2.dp else if (narrow) 4.dp else 8.dp, vertical = if (height < 28.dp) 1.dp else 4.dp)) {
-            Words(row.title, style = (if (narrow) Type.tiny else Type.foot).semi(), lines = if (slim) ((height.value - 8) / 13 / LocalDensity.current.fontScale).toInt().coerceAtLeast(1) else if (narrow && height > 54.dp) 3 else 1)
+            // Too narrow for a word, it ends at the edge instead of breaking into single letters.
+            if (slim) Text(row.title, style = Type.tiny.semi(), maxLines = 1, softWrap = false, overflow = TextOverflow.Clip)
+            else Words(row.title, style = (if (narrow) Type.tiny else Type.foot).semi(), lines = if (narrow && height > 54.dp) 3 else 1)
             if (height > 38.dp && !slim) Words(listOfNotNull(if (narrow) row.end else times.joinToString(" – ").ifEmpty { null }, row.detail.takeIf { !narrow }).joinToString(" · "), style = Type.tiny.digits(), color = palette.quiet, lines = if (height > 70.dp) 2 else 1)
         }
     }

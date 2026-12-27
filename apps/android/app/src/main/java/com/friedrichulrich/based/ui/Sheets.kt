@@ -48,9 +48,10 @@ fun Sheets(shell: Shell) {
     val request = store.request.takeIf { ask == null }
     val compose = store.compose.takeIf { ask == null && request == null }
     val form = store.form.takeIf { ask == null && request == null && compose == null }
-    Sheet(ask, { "ask" }, { if (it.asked) 0.94f else 0.72f }, waits = true, gone = { store.act(Part.ask, "close") }) { AskSheet(shell, it) }
-    Sheet(request, { it.key }, { null }, waits = true, gone = { store.act(Part.request, "close") }) { model ->
-        SheetHead("Approval") { store.act(Part.request, "close") }
+    // By its task: a question that comes up while another is pulled down stays. The states of one question share the front of its key.
+    Sheet(ask, { it.key.substringBefore(':') }, { if (it.asked) 0.94f else 0.72f }, waits = true, gone = { store.act(Part.ask, "close", it.key) }) { AskSheet(shell, it) }
+    Sheet(request, { it.key }, { null }, waits = true, gone = { store.act(Part.request, "close", it.key) }) { model ->
+        SheetHead("Approval") { store.act(Part.request, "close", model.key) }
         Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 20.dp)) { ApprovalCard(store, Part.request, model) }
     }
     // What was written isn't pulled away without a question.

@@ -320,11 +320,11 @@ fun ColumnScope.ComposeSheet(shell: Shell, model: ComposeModel, begun: Begun, le
         }
         if (writes || pen.writes) SignButton("keyboard.chevron.compact.down", "Hide keyboard", enabled = !busy) { store.haptics.play(Haptics.Kind.Soft); rest() }
     }
-    if (leaves) AlertDialog({ setLeaves(false) }, {
+    if (leaves) AlertDialog({ setLeaves(false); act("stay") }, {
         Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
             MainButton("Save draft", Modifier.fillMaxWidth()) { setLeaves(false); finish("save") }
             SoftButton("Discard", Modifier.fillMaxWidth(), danger = true) { setLeaves(false); store.haptics.play(Haptics.Kind.Medium); act("close", true) }
-            TextButton("Keep writing", Modifier.fillMaxWidth()) { setLeaves(false) }
+            TextButton("Keep writing", Modifier.fillMaxWidth()) { setLeaves(false); act("stay") }
         }
     }, title = { Words("Keep this message?", style = Type.strong) }, containerColor = palette.panel)
 }

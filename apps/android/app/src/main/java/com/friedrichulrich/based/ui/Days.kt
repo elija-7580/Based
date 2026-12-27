@@ -91,7 +91,7 @@ fun MonthView(shell: Shell, model: Month, modifier: Modifier = Modifier, turn: (
                     if (day < seen || day >= seen + length) Box(Modifier.weight(1f)) else {
                         val (chosen, today) = (day == model.day) to (day == model.today)
                         val count = model.marks[day.toString()] ?: 0
-                        Column(Modifier.weight(1f).height(48.dp).alpha(if (day < from) 0.35f else 1f).press(day >= from) { shell.haptics.play(Haptics.Kind.Selection); choose(day) }.semantics(true) { contentDescription = Day.spoken(day) + if (count > 0 || knows(day)) spokenCount(count) else ""; selected = chosen }, horizontalAlignment = Alignment.CenterHorizontally) {
+                        Column(Modifier.weight(1f).height(48.dp).alpha(if (day < from) 0.35f else 1f).press(day >= from) { shell.haptics.play(Haptics.Kind.Selection); choose(day) }.semantics(true) { contentDescription = Day.spoken(day) + if (count > 0 || knows(day)) spokenCount(count) else ", not loaded yet"; selected = chosen }, horizontalAlignment = Alignment.CenterHorizontally) {
                             DayNumber(Day.number(day), chosen, today, false)
                             Row(Modifier.padding(top = 2.dp).height(5.dp), Arrangement.spacedBy(3.dp)) { repeat(minOf(count, 3)) { Box(Modifier.size(5.dp).background(palette.quiet, CircleShape)) } }
                         }

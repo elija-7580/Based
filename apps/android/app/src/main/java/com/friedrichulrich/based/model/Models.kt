@@ -418,6 +418,8 @@ object TickReader : KSerializer<Tick> {
     val types: Boolean? = null,
     /** False: Settings > Phone > Swipe gestures is off. Then no swipe leads anywhere. */
     val swipes: Boolean? = null,
+    /** The screen of ours is still the one before. Until the new one stands, a finger would hit what is about to go. */
+    val settles: Boolean? = null,
 ) {
     @Serializable data class Tab(val id: String, val label: String, val symbol: String, val badge: Int? = null)
     /** `create`: it makes something new and stands at the bottom right. */
