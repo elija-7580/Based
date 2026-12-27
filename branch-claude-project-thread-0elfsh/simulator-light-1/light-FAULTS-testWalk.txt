@@ -1,0 +1,44 @@
+Timestamp               Ty Process[PID:TID]
+2026-12-27 21:05:44.632 F  Based[16765:cf37] [com.apple.renderbox:error] building pipeline stroke_lines-oaca5pa8feba4 took 0.564053 seconds
+2026-12-27 21:05:45.301 F  Based[16765:cf37] [com.apple.WebKit:Process] WebContent process (0x1160d00c0) took 2.093355 seconds to launch
+2026-12-27 21:05:45.339 F  Based[16765:cf37] [com.apple.WebKit:Process] GPU process (0x11611c1e0) took 2.046772 seconds to launch
+2026-12-27 21:05:48.378 F  Based[16765:cf37] [com.apple.WebKit:Process] WebContent process (0x1160d0c40) took 1.091839 seconds to launch
+2026-12-27 21:07:52.573 F  Based[21897:1019d] [com.apple.renderbox:error] building pipeline stroke_lines-oaca5pa8feba4 took 0.621806 seconds
+2026-12-27 21:07:53.163 F  Based[21897:1019d] [com.apple.WebKit:Process] GPU process (0x11512c1e0) took 1.907495 seconds to launch
+2026-12-27 21:07:53.168 F  Based[21897:1019d] [com.apple.WebKit:Process] WebContent process (0x1150e40c0) took 2.006740 seconds to launch
+2026-12-27 21:07:54.889 F  Based[21897:1019d] [com.apple.WebKit:Process] Networking process (0x115174190) took 1.716810 seconds to launch
+2026-12-27 21:07:55.054 F  Based[21897:1019d] [com.apple.WebKit:Process] WebContent process (0x1150e4680) took 1.755104 seconds to launch
+2026-12-27 21:08:04.905 F  Based[21897:10441] [com.friedrich-ulrich.based.next:still] The app stood still for 2.1 s
+2026-12-27 21:08:08.697 F  Based[21897:1019d] [com.apple.runtime-issues:SwiftUI] Adding 'ScreenEdge' as a subview of UIHostingController.view is not supported and may result in a broken view hierarchy. Add your view above UIHostingController.view in a common superview or insert it into your SwiftUI content in a UIViewRepresentable instead.
+2026-12-27 21:08:18.197 F  Based[21897:10441] [com.friedrich-ulrich.based.next:still] The app stood still for 6.3 s
+2026-12-27 21:08:25.760 F  Based[21897:1019d] [com.apple.runtime-issues:SwiftUI] Adding 'ScreenEdge' as a subview of UIHostingController.view is not supported and may result in a broken view hierarchy. Add your view above UIHostingController.view in a common superview or insert it into your SwiftUI content in a UIViewRepresentable instead.
+2026-12-27 21:08:27.251 F  Based[21897:10441] [com.friedrich-ulrich.based.next:still] The app stood still for 7.9 s
+2026-12-27 21:08:37.639 F  Based[21897:1019d] [com.friedrich-ulrich.based.next:touch] Touch began at 201,537 after 0 moves on UpdateCoalescingCollectionView
+2026-12-27 21:08:45.393 F  Based[21897:1019d] [com.friedrich-ulrich.based.next:touch] Touch began at 201,537 after 0 moves on UpdateCoalescingCollectionView
+2026-12-27 21:08:51.323 F  Based[21897:1019d] [com.friedrich-ulrich.based.next:touch] Touch began at 115,84 after 0 moves on CapsuleButton tab-home
+2026-12-27 21:08:51.393 F  Based[21897:1019d] [com.friedrich-ulrich.based.next:touch] Touch ended at 115,84 after 0 moves on CapsuleButton tab-home
+2026-12-27 21:08:54.261 F  Based[21897:1019d] [com.friedrich-ulrich.based.next:touch] Touch began at 301,89 after 0 moves on CapsuleButton tab-chat
+2026-12-27 21:08:54.649 F  Based[21897:1019d] [com.apple.runtime-issues:SwiftUI] Adding 'ScreenEdge' as a subview of UIHostingController.view is not supported and may result in a broken view hierarchy. Add your view above UIHostingController.view in a common superview or insert it into your SwiftUI content in a UIViewRepresentable instead.
+2026-12-27 21:08:57.393 F  Based[21897:1019d] [com.friedrich-ulrich.based.next:touch] Touch began at 400,437 after 0 moves on UpdateCoalescingCollectionView
+2026-12-27 21:08:57.833 F  Based[21897:1019d] [com.apple.runtime-issues:SwiftUI] Adding 'ScreenEdge' as a subview of UIHostingController.view is not supported and may result in a broken view hierarchy. Add your view above UIHostingController.view in a common superview or insert it into your SwiftUI content in a UIViewRepresentable instead.
+2026-12-27 21:09:01.898 F  Based[21897:1019d] [com.friedrich-ulrich.based.next:touch] Touch began at 86,84 after 0 moves on CapsuleButton tab-home
+2026-12-27 21:09:01.970 F  Based[21897:1019d] [com.friedrich-ulrich.based.next:touch] Touch ended at 86,84 after 0 moves on CapsuleButton tab-home
+2026-12-27 21:09:05.047 F  Based[21897:1019d] [com.friedrich-ulrich.based.next:touch] Touch began at 35,84 after 0 moves on PlacesButton native-places
+2026-12-27 21:09:05.118 F  Based[21897:1019d] [com.friedrich-ulrich.based.next:touch] Touch ended at 35,84 after 0 moves on PlacesButton native-places
+2026-12-27 21:09:10.367 F  Based[21897:1019d] [com.friedrich-ulrich.based.next:touch] Touch began at 382,524 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2026-12-27 21:09:10.443 F  Based[21897:1019d] [com.friedrich-ulrich.based.next:touch] Touch ended at 382,524 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2026-12-27 21:09:16.574 F  Based[21897:1019d] [com.friedrich-ulrich.based.next:touch] Touch began at 360,824 after 0 moves on UIButton native-create
+2026-12-27 21:09:16.653 F  Based[21897:1019d] [com.friedrich-ulrich.based.next:touch] Touch ended at 360,824 after 0 moves on UIButton native-create
+2026-12-27 21:09:22.034 F  Based[21897:1019d] [com.friedrich-ulrich.based.next:touch] Touch began at 40,524 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2026-12-27 21:09:28.171 F  Based[21897:1019d] [com.friedrich-ulrich.based.next:touch] Touch began at 194,84 after 0 moves on CapsuleButton tab-notifications
+2026-12-27 21:09:28.252 F  Based[21897:1019d] [com.friedrich-ulrich.based.next:touch] Touch ended at 194,84 after 0 moves on CapsuleButton tab-notifications
+2026-12-27 21:09:35.205 F  Based[21897:1019d] [com.friedrich-ulrich.based.next:touch] Touch began at 349,366 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2026-12-27 21:09:41.735 F  Based[21897:1019d] [com.friedrich-ulrich.based.next:touch] Touch began at 351,356 after 0 moves on _UISwipeActionDynamicButton eye.slash
+2026-12-27 21:09:41.802 F  Based[21897:1019d] [com.friedrich-ulrich.based.next:touch] Touch ended at 351,356 after 0 moves on _UISwipeActionDynamicButton eye.slash
+2026-12-27 21:09:49.586 F  Based[21897:1019d] [com.friedrich-ulrich.based.next:touch] Touch began at 201,366 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2026-12-27 21:09:49.653 F  Based[21897:1019d] [com.friedrich-ulrich.based.next:touch] Touch ended at 201,366 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2026-12-27 21:10:02.695 F  Based[21897:1019d] [com.friedrich-ulrich.based.next:touch] Touch began at 240,84 after 0 moves on CapsuleButton tab-tasks
+2026-12-27 21:10:02.771 F  Based[21897:1019d] [com.friedrich-ulrich.based.next:touch] Touch ended at 240,84 after 0 moves on CapsuleButton tab-tasks
+2026-12-27 21:10:06.258 F  Based[21897:1019d] [com.friedrich-ulrich.based.next:touch] Touch began at 360,824 after 0 moves on UIButton native-create
+2026-12-27 21:10:06.336 F  Based[21897:1019d] [com.friedrich-ulrich.based.next:touch] Touch ended at 360,824 after 0 moves on UIButton native-create
+2026-12-27 21:10:26.733 F  Based[21897:1019d] [com.friedrich-ulrich.based.next:touch] Touch began at 46,209 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
