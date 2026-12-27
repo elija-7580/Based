@@ -622,6 +622,8 @@ export class SyncClient {
     try {
       const r = await this.syncOnce();
       if (epoch !== this.epoch) return;
+      // Nach einem Ausfall gleich wieder warten: Die Pause in `listen` ist sonst bis zu einer Minute lang.
+      if (this.lastError !== undefined) this.waitAbort?.abort();
       this.lastError = undefined;
       this.lastSync = Date.now();
       this.opts.onStatus?.(`Synced · live (protocol v${this.store.propertyRecords ? 3 : 2})${r.received > 0 ? ` · ${r.received} changes` : ""}`);
@@ -1703,8 +1705,13 @@ export class SyncClient {
         if (r.seq <= pulled && Date.now() - started < 1_000) await new Promise((res) => setTimeout(res, 1_000));
       } catch {
         if (this.stopped || epoch !== this.epoch) return;
-        await new Promise((res) => setTimeout(res, backoff));
-        backoff = Math.min(backoff * 2, 60_000);
+        const recovered = this.waitAbort.signal;
+        await new Promise<void>((res) => {
+          if (recovered.aborted) return res();
+          const timer = setTimeout(res, backoff);
+          recovered.addEventListener("abort", () => { clearTimeout(timer); res(); }, { once: true });
+        });
+        backoff = recovered.aborted ? 2_000 : Math.min(backoff * 2, 60_000);
       }
     }
   }
