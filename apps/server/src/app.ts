@@ -731,8 +731,11 @@ export function createApp(opts: AppOptions): App {
     return json({ executes: scheduler.executes || !!opts.agentPinnedOnly, calendarTriggers: scheduler.executes, providers, model: resolveServerModel(providers) });
   });
   // Zwei offene Geräte, ein Lauf: Wer zuerst fragt, führt ihn aus (docs/architecture/automation-reliability.md).
-  const claims = new RunClaims((id) => getRecord<RunData>(sync.store, RUN_TYPE, id)?.data, opts.nowMillis);
-  router.add("POST", "/agents/v1/runs/claim", ({ body }) => handle(() => json({ granted: !scheduler.executes && claims.claim(parseJSON(body)) })));
+  const claims = new RunClaims((id) => getRecord<RunData>(sync.store, RUN_TYPE, id)?.data, opts.nowMillis, () => scheduler.executes);
+  router.add("POST", "/agents/v1/runs/claim", ({ body }) => handle(() => {
+    const answer = claims.claim(parseJSON(body));
+    return json({ granted: answer === true, ...(answer === "uncertain" ? { uncertain: true } : {}) });
+  }));
   if (models) registerModelStream(router, models);
   router.add("GET", "/agents/v1/usage", async () => json({ usage: opts.planUsage ? await opts.planUsage() : [] }));
 

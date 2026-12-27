@@ -7,7 +7,7 @@
  * nicht“: Der Runner fragt beim nächsten Takt wieder, und wer die Zusage schon hat, bekommt sie noch einmal.
  */
 export function claimOnServer(server: () => { url: string; token: string } | undefined, get: typeof fetch = (...a) => fetch(...a)) {
-  return async (run: string, attempt: string, owner: string): Promise<boolean> => {
+  return async (run: string, attempt: string, owner: string): Promise<boolean | "uncertain"> => {
     const s = server();
     if (!s) return true;
     try {
@@ -16,7 +16,9 @@ export function claimOnServer(server: () => { url: string; token: string } | und
         body: JSON.stringify({ run, attempt, owner }), signal: AbortSignal.timeout(10_000),
       });
       if (reply.status === 404 || reply.status === 405) return true;
-      return reply.ok && (await reply.json() as { granted?: unknown } | null)?.granted === true;
+      if (!reply.ok) return false;
+      const { granted, uncertain } = (await reply.json() as { granted?: unknown; uncertain?: unknown } | null) ?? {};
+      return granted === true || (uncertain === true && "uncertain");
     } catch {
       return false;
     }

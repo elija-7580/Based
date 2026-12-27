@@ -206,7 +206,8 @@ export class AgentHost {
 
   /** `autoSync`: der Eingang gleicht sich nach Änderungen an Läufen und Aufträgen von selbst ab (im Store-Worker an). */
   constructor(private readonly store: WorkspaceStore, private readonly tools: () => Promise<WorkspaceTools> = () => import("@based/brain/tools").then((m) => new m.WorkspaceTools(store, { groups: ["pages"] })), private readonly opts: { autoSync?: boolean; /** dürfen Zeilen der Datenbank „Runs“ entstehen? (host.ts `serverKnowsRuns`) */ runRows?: () => boolean } = {}) {
-    this.agents = new AgentStore(store);
+    // Die Uhr des Stores ist die korrigierte (BSD-286): Leases gelten auf allen Geräten gleich lang.
+    this.agents = new AgentStore(store, () => store.clock.wallClock());
     this.rulesOff = addCompanyPolicySource(() => companyPolicyRecord(store));
     const file: unknown = store.persistence;
     this.routines = new RoutineWatcher(store, () => this.agents.schedules(), hasMeta(file) ? { journal: routineJournal(file) } : {});

@@ -97,6 +97,21 @@ export const retryWaits = (run: RunData, nowMs: number): boolean => run.status =
 /** Der wievielte Versuch eines Laufs (von Hand und von selbst wiederholt): Jeder wird für sich vergeben. */
 export const runAttempt = (run: Pick<RunData, "retryCount" | "autoRetries">): string => `${run.retryCount ?? 0}.${run.autoRetries ?? 0}`;
 
+/**
+ * Wer einen Lauf ausführt, wenn der Server es nicht selbst tut (Gerät: `AgentRunner`, Server: apps/server/src/run-claims.ts):
+ * 1. Nur ein Gerät, das ihn ausführen kann (`canStart`). Die anderen legen ihn höchstens an (`RUN_NEW`).
+ * 2. Gefragt wird immer, auch nach einer Freigabe und bevor ein Gerät einen fremden Lauf für verlassen erklärt. Der Server
+ *    vergibt je Lauf und Schritt (`runStep`) eine Zusage, nie für einen älteren Versuch oder solange ein anderer daran arbeitet.
+ * 3. Ob eine Lease noch gilt, sagt die Uhr des Servers, nie die eines Geräts.
+ * 4. Ein erlaubter Aufruf wird einmal vergeben. Meldet sich, wer ihn hat, nicht mehr, endet der Lauf mit „kein bestätigtes
+ *    Ergebnis“ (`APPROVED_UNCONFIRMED`), statt ein zweites Mal zu wirken oder still zu warten.
+ */
+export const RUN_NEW = "new";
+export const APPROVED_UNCONFIRMED = "The approved action has no confirmed result. Check the outcome before trying again.";
+/** Versuch, nach einer Freigabe dazu der erlaubte Aufruf. Manche Anbieter zählen ihre Aufrufe je Anfrage neu, daher mit Verbrauch. */
+export const runStep = (run: Pick<RunData, "retryCount" | "autoRetries" | "resume"> & Partial<Pick<RunData, "usage">>): string => runAttempt(run)
+  + (run.resume ? ` ${run.usage?.outputTokens ?? 0} ${run.resume.callID.slice(-100)}` : "");
+
 /** Zustand für Karten und Listen, z. B. „Tries again 07:05“ (Uhrzeit des anzeigenden Geräts). */
 export function retryText(run: RunData): string {
   const at = new Date(toMs(run.retryAt ?? 0));

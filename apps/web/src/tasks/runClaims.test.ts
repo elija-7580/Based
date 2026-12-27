@@ -11,6 +11,7 @@ it("ohne Server und bei einem älteren beginnt das Gerät selbst; ohne Zusage wa
   expect(await claimOnServer(server, reply(404))("r", "0.0", "a")).toBe(true);
   expect(await claimOnServer(server, reply(200, { granted: true }))("r", "0.0", "a")).toBe(true);
   expect(await claimOnServer(server, reply(200, { granted: false }))("r", "0.0", "a")).toBe(false);
+  expect(await claimOnServer(server, reply(200, { granted: false, uncertain: true }))("r", "0.0 0 c", "a")).toBe("uncertain");
   for (const status of [401, 429, 500, 502]) expect(await claimOnServer(server, reply(status))("r", "0.0", "a")).toBe(false);
   expect(await claimOnServer(server, (async () => { throw new TypeError("Failed to fetch"); }) as unknown as typeof fetch)("r", "0.0", "a")).toBe(false);
   expect(await claimOnServer(server, (async () => new Response("<html>")) as unknown as typeof fetch)("r", "0.0", "a")).toBe(false);

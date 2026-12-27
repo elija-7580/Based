@@ -148,7 +148,7 @@ it("zwei Geräte, ein fälliger Termin: Nur wer die Zusage hat, legt den Lauf an
   await expect.poll(() => runners.flatMap((x) => x.activeRuns)).toEqual([]);
   expect(begun).toHaveLength(1);
   expect(devices.map((d) => d.agents.runs().length).sort()).toEqual([0, 1]);
-  // Der nächste Versuch gehört wieder dem, der zuerst fragt; eine erteilte Freigabe läuft ohne Frage weiter.
+  // Der nächste Versuch gehört wieder dem, der zuerst fragt.
   const id = b.queue("asked", { autoRetries: 1 });
   owners.set(id + "0.1", "tab-0");
   await runners[1]!.tick(false);

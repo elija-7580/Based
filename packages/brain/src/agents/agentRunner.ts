@@ -17,7 +17,7 @@ import { reviewDenied } from "../mail/review.js";
 import { busyRoutines, causeOf, routineInstructions } from "./routines.js";
 import { BUDGET_BUSY, budgetForceLow, budgetLevel, projectSpentThisMonth, scheduleBudgetStop } from "./budget.js";
 import type { AgentReplays } from "./replay.js";
-import { autoRetry, interruptedText, retryWaits, runAttempt } from "./recovery.js";
+import { APPROVED_UNCONFIRMED, autoRetry, interruptedText, retryWaits, RUN_NEW, runAttempt, runStep } from "./recovery.js";
 import { meteredEngine } from "./meteredEngine.js";
 import { Permissions, touchedPages } from "./permissions.js";
 import { readsForeign, readsWeb, returnsForeign, startsForeign } from "./foreignReads.js";
@@ -115,13 +115,16 @@ export interface AgentRunnerOptions {
    */
   deadOwner?: (owner: string) => boolean;
   recover?: (run: Rec<RunData>) => boolean;
+  /** Kann dieser Runner den Lauf jetzt ausführen? Sonst bleibt er eingereiht. */
   canStart?: (run: Rec<RunData>) => boolean;
   /**
-   * Fragt vor dem Anlegen eines fälligen Laufs und vor jedem Versuch die Stelle, die alle Geräte teilen (der Server). Die
-   * Lease allein reicht nicht: Bis sie abgeglichen ist, sieht ein zweites Gerät den Lauf noch frei. `false`: ein anderes
-   * Gerät hat ihn, oder es kam keine Antwort; der nächste Takt fragt wieder. Bis dahin schreibt dieses Gerät nichts.
+   * Fragt die Stelle, die alle Geräte teilen (der Server), vor dem Anlegen eines fälligen Laufs, vor jedem Schritt und vor
+   * der Übernahme eines verlassenen (Regel: recovery.ts, `RUN_NEW`). Die Lease allein reicht nicht: Bis sie abgeglichen
+   * ist, sieht ein zweites Gerät den Lauf noch frei. `false`: ein anderes Gerät hat ihn, oder es kam keine Antwort; der
+   * nächste Takt fragt wieder, bis dahin schreibt dieses Gerät nichts. „uncertain“: Der erlaubte Aufruf war vergeben, und
+   * niemand weiß, ob er geschah.
    */
-  reserve?: (runID: string, attempt: string, owner: string) => Promise<boolean>;
+  reserve?: (runID: string, step: string, owner: string) => Promise<boolean | "uncertain">;
   /** Läufe nach Netz-, Überlast-, Kontingent- und Neustartfehlern von selbst wiederholen, solange nichts geschrieben wurde. */
   autoRetry?: boolean;
   now?: () => number;
@@ -157,6 +160,8 @@ export class AgentRunner {
   private running = new Map<string, AbortController>();
   /** Läufe, deren Übernahme gerade läuft: sie zählen schon als belegter Platz. */
   private claiming = new Set<string>();
+  /** Erlaubte Aufrufe, die dieser Runner schon begonnen hat (`runStep`). */
+  private resumed = new Set<string>();
   /** Beim letzten Takt blieben wartende Läufe liegen (`onFree`). */
   private waiting = false;
   private approvals: { runID: string; call: ToolCall; resolve: (ok: boolean) => void }[] = [];
@@ -279,7 +284,13 @@ export class AgentRunner {
       const lease = r.data.lease;
       // Lease eines früheren Starts desselben Servers (Absturz): nicht erst ihren Ablauf abwarten.
       const dead = !!lease && lease.owner !== this.owner && this.o.deadOwner?.(lease.owner) === true;
-      if (!lease || lease.owner === this.owner || dead || toMs(lease.until) <= this.now()) {
+      const foreign = !!lease && lease.owner !== this.owner && !dead;
+      if (!foreign || toMs(lease.until) <= this.now()) {
+        if (foreign && this.o.reserve) {
+          // Eine offene Frage braucht niemanden, der sie hält: Die Lease läuft von selbst ab.
+          if (r.data.status === "needsYou" && r.data.approval) continue;
+          if ((await this.o.reserve(r.id, runAttempt(r.data), this.owner)) !== true) continue;
+        }
         const guard = lease && (lease.owner === this.owner || dead) ? { abandonedLease: lease } : { requireExpired: true };
         // BSD-168: wartet der Lauf auf eine Freigabe, bleibt er „Needs you“ – die Freigabe setzt ihn später fort.
         if (r.data.status === "needsYou" && r.data.approval && this.o.approvals !== "deny") {
@@ -363,7 +374,7 @@ export class AgentRunner {
         if (this.o.reserve && toMs(s.data.nextAt) <= now) {
           const id = scheduleRunID(s.id, s.data.nextAt);
           // Gibt es den Lauf hier schon, rückt `fireDueSchedule` nur den Termin weiter.
-          if (!(await this.run(id)) && !(await this.o.reserve(id, runAttempt({}), this.owner))) continue;
+          if (!(await this.run(id)) && (await this.o.reserve(id, RUN_NEW, this.owner)) !== true) continue;
         }
         if (await this.o.backend.fireDueSchedule(s.id, now)) fired += 1;
         continue;
@@ -385,12 +396,24 @@ export class AgentRunner {
     if (this.stopped || this.running.has(runID) || this.claiming.has(runID)) return undefined;
     this.claiming.add(runID);
     try {
+      const run = this.o.reserve || this.o.canStart ? await this.run(runID) : undefined;
+      if (run && this.o.canStart?.(run) === false) return undefined;
+      let approved: string | undefined;
       if (this.o.reserve) {
-        const run = await this.run(runID);
-        // Eine Freigabe hat jemand auf diesem Gerät erteilt: Sie läuft hier weiter.
-        if (!run || (!run.data.resume && !(await this.o.reserve(runID, runAttempt(run.data), this.owner))) || this.stopped) return undefined;
+        if (run?.data.status !== "queued" && run?.data.status !== "running") return undefined;
+        const step = runStep(run.data);
+        if (run.data.resume) {
+          approved = `${runID} ${step}`;
+          // Arbeitet die Routine noch, lehnt `claimRun` ab. Die Zusage für den erlaubten Aufruf soll dann noch niemand haben.
+          if (run.data.scheduleID && busyRoutines(await this.o.backend.runs(), this.now()).has(run.data.scheduleID)) return undefined;
+        }
+        const granted = approved !== undefined && this.resumed.has(approved) ? "uncertain" : await this.o.reserve(runID, step, this.owner);
+        if (this.stopped) return undefined;
+        if (granted === "uncertain") await this.o.backend.updateRun(runID, { status: "failed", result: APPROVED_UNCONFIRMED, lease: null, resume: null });
+        if (granted !== true) return undefined;
       }
       if (!(await this.o.backend.claimRun(runID, this.owner))) return undefined;
+      if (approved !== undefined) this.resumed.add(approved);
       const abort = new AbortController();
       this.running.set(runID, abort);
       return () => this.work(runID, abort);
@@ -675,6 +698,7 @@ export class AgentRunner {
       if (!meter.state.started && meter.state.refusal.includes(BUDGET_BUSY) && !abort.signal.aborted) {
         const current = await this.run(runID);
         if (current?.data.status === "running" && current.data.lease?.owner === this.owner) {
+          if (resume) this.resumed.delete(`${runID} ${runStep(run.data)}`);
           await update({ status: "queued", result: BUDGET_BUSY, lease: null, ...(resume ? { resume } : {}) });
         }
         return;
@@ -694,7 +718,7 @@ export class AgentRunner {
       }
       await b.chatSave(chat.id, 0, transcript()).catch(() => undefined);
       if (invalidApproval) failed = "Approval invalid, expired or already used. Check the outcome before requesting again.";
-      else if (uncertain || claimed) failed = "The approved action has no confirmed result. Check the outcome before trying again.";
+      else if (uncertain || claimed) failed = APPROVED_UNCONFIRMED;
       else if (!failed && preApproved?.server && !abort.signal.aborted && !memoriesResume) failed = "The approved action was not carried out. Review the run before trying again.";
       const planned = plan.steps.length ? `\nPlanned (not run, plan mode): ${plan.steps.map((x) => x.name).join(", ")}` : "";
       // Ohne Ergebnis, aber mit angelegter Seite: die Seite ist das Ergebnis, ihr Anfang steht in den Listen.

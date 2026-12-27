@@ -7,7 +7,7 @@
 import { loadCompanyRules } from "./companyRules.js";
 import {
   AgentRunner, MAIN_AGENT_ID, calendarFires, combineToolHosts, triggerOf, RulesPlannerEngine, ScriptedEngine, TaskRunner,
-  routineRunID, runAttempt, type AgentData, type AgentRunnerOptions, type AgentSnapshot, type AgentEngineRequest, type AgentRunBackend, type ChatEngine, type PlanningContext, type ScriptStep, type Rec, type RunData, type TaskBackend, type TaskView, type ToolHost,
+  routineRunID, RUN_NEW, type AgentData, type AgentRunnerOptions, type AgentSnapshot, type AgentEngineRequest, type AgentRunBackend, type ChatEngine, type PlanningContext, type ScriptStep, type Rec, type RunData, type TaskBackend, type TaskView, type ToolHost,
 } from "@based/brain";
 import { BrainClient } from "../brain/client.js";
 import { maskPeople } from "../brain/mask.js";
@@ -111,6 +111,8 @@ export class TasksRuntime {
   private state: TasksUiState = { active: [], approvals: [], ready: false };
   private timer: ReturnType<typeof setInterval> | undefined;
   private started = false;
+  /** Uhr dieses Geräts, nach der des Servers korrigiert (BSD-286). */
+  private readonly now = (): number => Date.now() + (this.client.getState?.().status?.clockSkew ?? 0) * 1000;
   /** Was `start()` angemeldet hat; `stop()` meldet es ab. */
   private undo: (() => void)[] = [];
 
@@ -123,7 +125,9 @@ export class TasksRuntime {
       backend: clientRunBackend(client), engine: (req) => this.agentEngine(req), owner: owner + "-agents", autoRetry: true, onChange: () => this.refresh(),
       onFree: () => { if (this.started) void this.agentsTick(); },
       pathOf: (id) => client.chatPagePaths(id), // BSD-245: Pfad-Regeln
-      reserve: (runID, attempt, owner) => this.reserve(runID, attempt, owner),
+      reserve: (runID, step, owner) => this.reserve(runID, step, owner),
+      canStart: (run) => this.canRun(run.data),
+      now: this.now,
     });
     this.state = { ...this.state, ready: this.isReady() };
     config.subscribe(() => {
@@ -151,6 +155,15 @@ export class TasksRuntime {
 
   private isReady() {
     return this.plannerOverride !== undefined || !!this.config.taskModel(this.client.getState?.().agents?.main.model);
+  }
+
+  /**
+   * Hat dieses Gerät ein Modell für den Lauf? Sonst bleibt er eingereiht, für ein Gerät, das eines hat. Ohne Server gibt es
+   * kein anderes: Dann endet er mit dem Grund, außer es ist gerade ein Aufruf erlaubt worden (der ginge verloren).
+   */
+  canRun(run: RunData): boolean {
+    return this.agentOverride !== undefined || this.runScript !== undefined || !!this.config.taskModel(run.modelRef ?? run.model, run.account)
+      || (!run.resume && !syncConfig.get());
   }
 
   /** Einmal nach dem Start des Stores: Stand laden, offene Aufträge fortsetzen, Zeitpläne/Unteragenten prüfen. */
@@ -223,7 +236,7 @@ export class TasksRuntime {
    * Routinen mit Auslösern: Ereignisse im Workspace feuert der Store-Worker, sobald ihr Gegenstand ruhig ist; Termine
    * kennt nur dieses Gerät (calendar/store.ts), also prüft sie der Hauptthread. Doppelte Läufe verhindert der Worker.
    */
-  async routinesTick(nowMs = Date.now()): Promise<void> {
+  async routinesTick(nowMs = this.now()): Promise<void> {
     const q = this.client.agents.bind(this.client);
     await q({ op: "routinesFlush" }).catch(() => undefined);
     const schedules = (this.client.getState().agents?.schedules ?? []).filter((x) => x.data.enabled && triggerOf(x.data)?.event === "calendar.event");
@@ -234,16 +247,16 @@ export class TasksRuntime {
     for (const f of fires) {
       const runID = f.cause.key ? routineRunID(f.routineID, f.cause.key) : undefined;
       // Andere Geräte sehen denselben Termin: Nur eines legt den Lauf an.
-      if (runID && !(await q({ op: "run", id: runID }).catch(() => undefined)) && !(await this.reserve(runID, runAttempt({}), this.agents.id))) continue;
+      if (runID && !(await q({ op: "run", id: runID }).catch(() => undefined)) && (await this.reserve(runID, RUN_NEW, this.agents.id)) !== true) continue;
       await q({ op: "fireRoutine", id: f.routineID, cause: f.cause }).catch(() => undefined);
     }
   }
 
-  private async reserve(runID: string, attempt: string, owner: string): Promise<boolean> {
+  private async reserve(runID: string, step: string, owner: string): Promise<boolean | "uncertain"> {
     const started = this.started;
-    const granted = await this.claimAt(runID, attempt, owner);
+    const granted = await this.claimAt(runID, step, owner);
     // Währenddessen ausgeschaltet: nichts mehr beginnen.
-    return granted && this.started === started;
+    return this.started === started && granted;
   }
 
   /**
@@ -434,6 +447,8 @@ export function claimTabOwner(locks: Locks | undefined = globalThis.navigator?.l
 const held = new Set<string>();
 
 let shared: TasksRuntime | undefined;
+/** Für die Auskunft an einem wartenden Lauf: `false`, wenn dieses Gerät kein Modell dafür hat. */
+export const runsHere = (run: RunData): boolean => shared?.canRun(run) !== false;
 export function tasksRuntime(client: StoreClient): TasksRuntime {
   if (!shared) {
     shared = new TasksRuntime(client);
