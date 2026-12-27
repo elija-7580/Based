@@ -28,6 +28,8 @@ struct QuestionScreen<Head: View>: View {
     @FocusState private var focus: String?
     /// On its way: a second tap would send another, empty answer.
     @State private var sending = false
+    /// Counts what was sent: an answer that comes late must not let go of the next one.
+    @State private var round = 0
     /// The last try never reached the workspace. Everything written is still there.
     @State private var lost = false
     /// The last try was refused, and what is wrong has yet to come into sight.
@@ -148,6 +150,8 @@ struct QuestionScreen<Head: View>: View {
     private func submit() {
         guard !sending, form.done == nil else { return }
         sending = true
+        round += 1
+        let mine = round
         lost = false
         refused = nil
         Haptics.shared.play(.light)
@@ -158,7 +162,7 @@ struct QuestionScreen<Head: View>: View {
             guard value as? Bool != true else {
                 // Unless they were lost with a workspace that was loaded anew: then the form must not stay locked. It takes
                 // no second answer while the first one still has its thanks.
-                DispatchQueue.main.asyncAfter(deadline: .now() + 5) { sending = false }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 5) { if round == mine { sending = false } }
                 return
             }
             sending = false

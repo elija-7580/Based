@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import os
 import SwiftUI
 import UIKit
 
@@ -303,6 +304,8 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         if doc.unheard, doc.settled { apply(); return }
         pending = nil
         let now = field.textStorage.string as NSString
+        // What goes out has to lead from the text the workspace knows to the one that stands here, or it would lose the rest.
+        if !explains(held, now) { held = Self.change(known, now) }
         trim(&held, now)
         known = now.copy() as? NSString ?? now
         let text = now.substring(with: NSRange(location: held.from, length: max(0, held.end - held.from)))
@@ -310,6 +313,61 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         var edit: [String: Any] = ["op": "text", "from": held.from, "to": held.to, "insert": text]
         if let marks, !text.isEmpty { edit["marks"] = marks; self.marks = nil }
         send(edit)
+    }
+
+    private static let log = Logger(subsystem: "com.friedrich-ulrich.based.next", category: "page")
+
+    /// Keys pressed while a state of the workspace was being put in. iOS writes them down in the middle of it, where they
+    /// look like our own change: nobody was told, and the next state would take them away again.
+    private func catchUp() {
+        guard !applying, pending == nil, field.markedTextRange == nil else { return }
+        let now = (field.textStorage.string as NSString).copy() as? NSString ?? ""
+        guard !now.isEqual(to: known as String) else { return }
+        var missed = Self.change(known, now)
+        // Letters that repeat fit in more than one place. They stand before the caret.
+        let count = now.length - known.length, from = field.selectedRange.location - count
+        if missed.from == missed.to, from >= 0, now.replacingCharacters(in: NSRange(location: from, length: count), with: "") == known as String { missed = (from, from, from + count) }
+        // Only how many: what was written stays private.
+        Self.log.fault("\(missed.end - missed.from) letters were typed while the page was drawn")
+        pending = missed
+        field.selectedRange = NSRange(location: missed.end, length: 0)
+        // iOS may have written down more with that, and then it has told us itself.
+        guard pending != nil, missed.from == missed.to, now.isEqual(to: field.textStorage.string) else { flush(); return }
+        pending = nil
+        known = now
+        // One key after the other, as they were pressed: in one piece "- " and "## " would look pasted and stay what they are.
+        var at = missed.from
+        while at < missed.end {
+            let key = now.rangeOfComposedCharacterSequence(at: at)
+            var edit: [String: Any] = ["op": "text", "from": at, "to": at, "insert": now.substring(with: NSRange(location: at, length: key.upperBound - at))]
+            if let marks { edit["marks"] = marks; self.marks = nil }
+            send(edit)
+            at = key.upperBound
+        }
+    }
+
+    /// Is this the whole difference between what the workspace knows and what stands here?
+    private func explains(_ held: (from: Int, to: Int, end: Int), _ now: NSString) -> Bool {
+        guard held.from <= held.to, held.from <= held.end, held.to <= known.length, held.end <= now.length, known.length - held.to == now.length - held.end else { return false }
+        return (known.substring(to: held.from) as NSString).isEqual(to: now.substring(to: held.from))
+            && (known.substring(from: held.to) as NSString).isEqual(to: now.substring(from: held.end))
+    }
+
+    /// The one place where two texts differ: `from`–`to` of the old one is `from`–`end` of the new one. Never through an emoji.
+    private static func change(_ was: NSString, _ now: NSString) -> (from: Int, to: Int, end: Int) {
+        let (head, tail) = shared(Array((was as String).utf16), Array((now as String).utf16))
+        return (head, was.length - tail, now.length - tail)
+    }
+
+    /// How much two texts share at their beginning and at their end.
+    private static func shared(_ was: [UInt16], _ now: [UInt16]) -> (head: Int, tail: Int) {
+        let most = min(was.count, now.count)
+        var head = 0, tail = 0
+        while head < most, was[head] == now[head] { head += 1 }
+        if head > 0, UTF16.isLeadSurrogate(was[head - 1]) { head -= 1 }
+        while tail < most - head, was[was.count - 1 - tail] == now[now.count - 1 - tail] { tail += 1 }
+        if tail > 0, UTF16.isTrailSurrogate(was[was.count - tail]) { tail -= 1 }
+        return (head, tail)
     }
 
     /// iOS often counts the break behind a typed letter as changed too. Sent like that, "- " would look like pasted lines
@@ -362,6 +420,8 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
 
     private func apply(all wanted: Bool = false) {
         guard isViewLoaded, !applying else { return }
+        // Asked for first: iOS may write down waiting keys for the answer. They go out as usual, and this state waits for theirs.
+        let before = field.selectedRange
         bar.suggest(doc.suggest)
         let all = wanted || redress
         guard doc.settled, pending == nil || doc.unheard, field.markedTextRange == nil, let changed = all ? 0..<doc.lines.count : doc.changed else { redress = all; return }
@@ -371,6 +431,7 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         defer {
             applying = false
             if let lost { rewrite(lost.range, lost.text) }
+            catchUp()
         }
         let lines = doc.lines, storage = field.textStorage
         var starts = [Int]()
@@ -388,14 +449,8 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         if doc.unheard { lost = missing(in: whole) }
         pending = nil
         let old = Array(storage.string.utf16), new = Array(whole.utf16)
-        var head = 0, tail = 0
-        let most = min(old.count, new.count)
-        while head < most, old[head] == new[head] { head += 1 }
-        if head > 0, UTF16.isLeadSurrogate(old[head - 1]) { head -= 1 }
-        while tail < most - head, old[old.count - 1 - tail] == new[new.count - 1 - tail] { tail += 1 }
-        if tail > 0, UTF16.isTrailSurrogate(new[new.count - tail]) { tail -= 1 }
+        let (head, tail) = Self.shared(old, new)
         let out = NSRange(location: head, length: old.count - head - tail), into = NSRange(location: head, length: new.count - head - tail)
-        let before = field.selectedRange
         // Lines the difference touches, and one more on each side: a box ends where its neighbour is another.
         var span = changed
         if out.length > 0 || into.length > 0 {
@@ -436,6 +491,9 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
             next.length = max(0, move(before.upperBound) - next.location)
         }
         next = NSIntersectionRange(next, NSRange(location: 0, length: length)).length > 0 ? next : NSRange(location: min(next.location, length), length: 0)
+        // Asked for the caret again, iOS may write down more keys, there where the caret stood in the text before.
+        let stands = field.selectedRange
+        if next.length == 0, lost == nil { next.location += gather(at: next.location, stands) }
         if field.selectedRange != next { field.selectedRange = next }
         sent = nil
         rest = next
@@ -451,16 +509,28 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         }
     }
 
+    /// Keys written down in the middle of a new state stand where the caret was in the old text, behind the end of the line
+    /// for one. They belong to the caret of the new one. How many letters stand there now.
+    private func gather(at place: Int, _ stands: NSRange) -> Int {
+        let storage = field.textStorage, now = (storage.string as NSString).copy() as? NSString ?? "", count = now.length - known.length
+        guard count > 0, place <= known.length else { return 0 }
+        let typed = { (at: Int) -> Bool in at >= 0 && at + count <= now.length && now.replacingCharacters(in: NSRange(location: at, length: count), with: "") == self.known as String }
+        if typed(place) { return count }
+        let missed = Self.change(known, now)
+        guard let from = [stands.location - count, missed.from].first(where: typed) else { return 0 }
+        let range = NSRange(location: from, length: count), piece = storage.attributedSubstring(from: range)
+        storage.beginEditing()
+        storage.deleteCharacters(in: range)
+        storage.insert(piece, at: place)
+        storage.endEditing()
+        return count
+    }
+
     /// What was typed while the workspace was loaded again, as a change of the text it comes back with. It may have kept the
     /// first letters. Nil when nothing is missing, or when something else stands there by now.
     private func missing(in whole: String) -> (range: NSRange, text: String)? {
         let was = Array((base as String).utf16), mine = Array(field.textStorage.string.utf16), now = Array(whole.utf16)
-        let most = min(was.count, mine.count)
-        var head = 0, tail = 0
-        while head < most, was[head] == mine[head] { head += 1 }
-        if head > 0, UTF16.isLeadSurrogate(was[head - 1]) { head -= 1 }
-        while tail < most - head, was[was.count - 1 - tail] == mine[mine.count - 1 - tail] { tail += 1 }
-        if tail > 0, UTF16.isTrailSurrogate(was[was.count - tail]) { tail -= 1 }
+        let (head, tail) = Self.shared(was, mine)
         guard now.count >= head + tail, now[..<head] == was[..<head], now[(now.count - tail)...] == was[(was.count - tail)...] else { return nil }
         let there = now[head..<(now.count - tail)], typed = mine[head..<(mine.count - tail)]
         guard there != typed, there == was[head..<(was.count - tail)] || typed.starts(with: there) else { return nil }
