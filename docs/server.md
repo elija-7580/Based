@@ -87,7 +87,7 @@ verweigert den Start.
 | POST | `/sync/push`, GET `/sync/pull?since` | Owner | 32 MiB | v1 für sehr alte Apps (Stempel-Cursor) |
 | POST | `/mcp` | Owner | 32 MiB | MCP Streamable HTTP (zustandslos, JSON-Antworten) |
 | GET/DELETE | `/mcp` | Owner | | 405 (kein SSE) |
-| WS | `/collab` | Token in der Auth-Nachricht | 16 MiB/Nachricht | Hocuspocus, Dokument `text:<id>` (`page:<id>` seit BSD-407 Teil 4c abgewiesen) |
+| WS | `/collab` | Owner; Gast je Seite, Token in der Auth-Nachricht | 16 MiB/Nachricht | Hocuspocus, Dokument `text:<id>` (`page:<id>` seit BSD-407 Teil 4c abgewiesen) |
 
 „Gast“ = Geräte-Token (`bdu_…`) oder Access-Link-Geheimnis (`bdl_…`); ein gültiger Gast-Token an einer Owner-Route
 bekommt 403. Router-Kette wie Swift `ServerRouter` (ADR 0006): CORS-Preflight → Route (404, 405 mit `Allow`) →
@@ -180,6 +180,19 @@ Nachricht (Provider-Option `token`), unbekannte Seiten werden abgewiesen. Speich
 - **Kein Zustand geht verloren, den Geräte kennen:** Diffs aus dem Store speichert der Server sofort (vor dem
   Verteilen), Y-Änderungen der Geräte vor dem Materialisieren; beim Laden wird nach dem Nachziehen gespeichert.
 - Ein Update, das nicht zum Schema passt, wird protokolliert (ohne Inhalt) und ändert keine Records.
+
+**Eingeladene (27.12.2026):** Mitglieder, eingeladene Personen und Links hängen am selben Dokument, aber nur auf Seiten,
+die sie über eine Freigabe lesen dürfen (`ShareService.canRead`, `rolePage`). „view“ und „comment“ verbinden sich nur
+lesend. Geprüft wird beim Verbinden, vor jeder Nachricht, bei jeder Änderung an Freigaben, Links und Konten
+(`share.onAccessChange`) und am Store (Seite verschoben oder im Papierkorb), dazu alle 15 s wegen ablaufender Links.
+Darf jemand nicht mehr oder etwas anderes, endet die Verbindung (4401); das Gerät verbindet sich neu, wenn es noch darf.
+
+- **Name und Kennung:** Der Server setzt den Namen eines Gastes (aus einer Adresse nur den Namen darin, über einen Link
+  „Guest“), lässt ihn nur für sein eigenes Gerät sprechen und gibt ihm eine andere Kennung, wenn er die eines anderen nennt.
+- **Teilnehmer:** Als „schreibt selbst live“ zählen beim Push nur Geräte dessen, der pusht (`SyncService.pushing`), und
+  nur solche, die schreiben dürfen. Sonst könnte ein Gast Änderungen des Besitzers als veraltet gelten lassen.
+- **Dateien:** Nennt ein Gast live eine fremde Datei, zählt der Verweis nicht, wie beim Push (`share-assets.ts`).
+- **Tor:** Das öffentliche Tor (unten) hat weiter keinen `/collab`. Wer darüber kommt, schreibt über den normalen Sync.
 
 **Web-Client, Y-Zustände (BSD-220 Teil 2):** Der Store-Worker legt den Y-Zustand jeder Dokument-Wurzel in
 `ydocs.sqlite` neben dem Workspace ab (Tabelle `ydocs(root, state, updated)`, nie gesynct; eigene Datei wie
