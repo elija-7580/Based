@@ -284,7 +284,6 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
 
     /// Every change of the text passes here with its exact place, autocorrection and dictation included.
     func textStorage(_ storage: NSTextStorage, didProcessEditing mask: NSTextStorage.EditActions, range: NSRange, changeInLength delta: Int) {
-        if mask.contains(.editedCharacters) { Self.trace("\(applying ? "IN" : "key") \(range.location)+\(range.length) d\(delta) of \(storage.length) «\((storage.string as NSString).substring(with: NSRange(location: range.location, length: min(range.length, 30))))»") }
         guard mask.contains(.editedCharacters) else { return }
         peers.moved()
         guard !applying else { return }
@@ -296,7 +295,7 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         pending = held
     }
 
-    func textViewDidChange(_ view: UITextView) { Self.trace("did change"); flush(); field.follow() }
+    func textViewDidChange(_ view: UITextView) { flush(); field.follow() }
 
     /// While a word is being composed (Japanese, an accent) it belongs to the keyboard alone.
     private func flush() {
@@ -321,22 +320,6 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
     }
 
     private static let log = Logger(subsystem: "com.friedrich-ulrich.based.next", category: "page")
-
-    // TRACE-BEGIN (only for the simulator, never merged)
-    private static var steps: [String] = []
-    private static var due: DispatchWorkItem?
-    private static func trace(_ step: String) {
-        steps.append("\(Int(CACurrentMediaTime() * 1000) % 1_000_000) " + step.replacingOccurrences(of: "\n", with: "|"))
-        due?.cancel()
-        let work = DispatchWorkItem {
-            for (at, line) in steps.suffix(330).enumerated() { log.fault("TRACE \(at, privacy: .public) \(line, privacy: .public)") }
-            steps = []
-        }
-        due = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: work)
-    }
-    private var end: String { String(field.textStorage.string.suffix(26)) }
-    // TRACE-END
 
     /// Keys pressed while a state of the workspace was being put in. iOS writes them down in the middle of it, where they
     /// look like our own change: nobody was told, and the next state would take them away again.
@@ -423,7 +406,6 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         guard !doc.feed.isEmpty, field.isEditable else { return }
         sent = caret ?? field.selectedRange
         rest = sent
-        Self.trace("out #\(doc.last + 1) \(edit["op"] ?? "") \(edit["from"] ?? "")-\(edit["to"] ?? "") «\(edit["insert"] ?? "")» caret \(sent?.location ?? -1) end «\(end)»")
         switch edit["op"] as? String {
         case "text": if let text = edit["insert"] as? String, text == "/" || text == "@" { calling = true }
         case "pick", "close": calling = false
@@ -506,7 +488,6 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         for at in span { if let source = lines[at].thing?.image { load(source) } }
         anyThings = lines.contains { $0.thing?.card != nil }
         let caret = doc.caret
-        Self.trace("apply rev \(doc.rev) ack \(doc.ack) before \(before.location) sent \(sent?.location ?? -1) caret \(caret?.from ?? -1) out \(out) into \(into) end «\(end)»")
         doc.shown()
         shown = doc.rev
         var next = before
@@ -520,7 +501,6 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         sent = nil
         rest = next
         settle()
-        Self.trace("stands \(field.selectedRange.location) wanted \(next.location) of \(field.textStorage.length) end «\(end)»")
         if field.isFirstResponder, next != before { field.scrollRangeToVisible(next); field.follow() }
         laidOut()
         if let id = doc.begin {
@@ -537,21 +517,28 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
     /// move there, until nothing comes in between any more. Gives the place behind the last of them.
     private func gather(at place: Int) -> Int {
         var place = place, seen = known
-        for _ in 0..<20 {
-            let stands = field.selectedRange, now = (field.textStorage.string as NSString).copy() as? NSString ?? ""
-            if now.isEqual(to: seen as String) {
-                if stands.location == place, stands.length == 0 { break }
-                field.selectedRange = NSRange(location: place, length: 0)
-                continue
-            }
+        let text = { [field] () -> NSString in (field.textStorage.string as NSString).copy() as? NSString ?? "" }
+        // Letters that end with a new line fit in front of a break and behind it. So first counts where iOS had its caret.
+        let take = { (spot: (Int) -> Int) -> Bool in
+            let now = text(), count = now.length - seen.length
+            if count == 0 { return now.isEqual(to: seen as String) }
             // Something else than letters that came in, at one place: what differs goes out as it is.
-            let count = now.length - seen.length
-            guard count > 0, place <= seen.length else { break }
-            let typed = { [seen] (at: Int) -> Bool in at >= 0 && at + count <= now.length && now.replacingCharacters(in: NSRange(location: at, length: count), with: "") == seen as String }
-            guard let from = [place, stands.location - count, Self.change(seen, now).from].first(where: typed) else { break }
-            if from != place { move(NSRange(location: from, length: count), to: place) }
+            guard count > 0, place <= seen.length else { return false }
+            let typed = { (at: Int) -> Bool in at >= 0 && at + count <= now.length && now.replacingCharacters(in: NSRange(location: at, length: count), with: "") == seen as String }
+            guard let from = [spot(count), place, Self.change(seen, now).from].first(where: typed) else { return false }
+            if from != place { self.move(NSRange(location: from, length: count), to: place) }
             place += count
-            seen = (field.textStorage.string as NSString).copy() as? NSString ?? ""
+            seen = text()
+            return true
+        }
+        for _ in 0..<20 {
+            let stands = field.selectedRange, was = seen
+            guard take({ stands.location - $0 }) else { break }
+            if seen !== was { continue }
+            if stands.location == place, stands.length == 0 { break }
+            field.selectedRange = NSRange(location: place, length: 0)
+            // What this brought in was written where the caret stood until now.
+            guard take({ _ in stands.location }) else { break }
         }
         return min(place, field.textStorage.length)
     }
@@ -630,7 +617,6 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
     // MARK: Caret
 
     func textViewDidChangeSelection(_ view: UITextView) {
-        Self.trace(applying ? "caret IN" : "caret \(field.selectedRange.location)")
         tables.mark()
         peers.tell()
         guard !applying, pending == nil else { return }
