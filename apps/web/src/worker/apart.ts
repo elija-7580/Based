@@ -47,7 +47,8 @@ export class ApartText {
       const pushed = this.sync.pushed();
       for (const e of this.entries.values()) if (e.seq > pushed && change.keys.includes(`block:${e.id}` as RecordKeyString)) e.seq = this.sync.seqOf(e.id);
     }
-    if ((change.origin !== "local" && change.origin !== "undo" && change.origin !== "redo") || change.name === "Merge") return;
+    // `import`: auch was ein Fenster ohne Echtzeit-Text schickt (`applyLocal`), es bringt seine Stempel mit
+    if ((change.origin !== "local" && change.origin !== "undo" && change.origin !== "redo" && change.origin !== "import") || change.name === "Merge") return;
     const now = Date.now();
     let found: Entry[] = [];
     for (const key of change.keys) {

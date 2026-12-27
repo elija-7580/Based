@@ -31,6 +31,14 @@ it("bietet eine Änderung an, und nur das erste Fenster bekommt sie", () => {
   expect(apart.take(offered)).toEqual([]);
 });
 
+it("auch was ein Fenster ohne Echtzeit-Text schickt, wird einem mit angeboten", () => {
+  observe();
+  const b = store.blocks.get("x")!;
+  // Wie `applyLocal`: mit den Stempeln des Fensters
+  store.transact("Edit", (tx) => tx.put({ kind: "block", data: { ...b, text: "one two three", stamp: store.clock.now() } }), { undoable: false, keepStamps: true });
+  expect(apart.take(offered)).toEqual([{ key: offered[0], id: "x", before: "one two", after: "one two three" }]);
+});
+
 it("Text aus dem Fenster selbst, Zusammengeführtes und Häkchen zählen nicht", () => {
   const stop = observe(["x"]);
   type("one two three");
