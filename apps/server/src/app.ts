@@ -162,7 +162,7 @@ export interface AppOptions extends SyncServiceOptions {
    * BSD-541: Suche nach Bedeutung für `recall` – Ordner der Modelldateien, Datei des Index; in Tests ein fertiger
    * Embedder. Ohne Angaben gibt es die Routen, aber kein Modell (recall nutzt Wörter und Nachbarn).
    */
-  brain?: Pick<BrainIndexOptions, "modelsDir" | "indexFile" | "embedder" | "runtime" | "fetch" | "threads" | "pauseMs"> | undefined;
+  brain?: Pick<BrainIndexOptions, "modelsDir" | "indexFile" | "embedder" | "fetch" | "threads" | "pauseMs" | "retryMs"> | undefined;
   /**
    * Mail (docs/mail.md): IMAP/SMTP im Server, Zwischenspeicher `<db>.mail.sqlite`. Tests geben einen Transport (Attrappe)
    * und kürzere Takte; `false` = keine /mail/v1-Routen, der Dienst verbindet nie.

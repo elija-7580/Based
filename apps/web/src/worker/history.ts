@@ -16,7 +16,9 @@ import {
   type HistoryStats,
   type HistoryVersion,
   type StoreChange,
+  runAtOnce,
   type VersionHistory,
+  type Work,
   type WorkspaceStore,
 } from "@based/core";
 import type { HistoryContent, HistoryList, HistoryRestoreResult } from "./protocol.js";
@@ -57,7 +59,10 @@ export class PageHistory {
       const { kind, id } = parseKey(key);
       if (kind !== "block") continue;
       const page = this.store.blocks.has(id) ? this.containingPage(id) : this.pageOf.get(id);
-      if (page) this.dirty.set(page, t);
+      if (page) {
+        this.finishOpened(page);
+        this.dirty.set(page, t);
+      }
     }
   }
 
@@ -77,9 +82,48 @@ export class PageHistory {
 
   /** Eine Seite wurde geöffnet: ihr aktueller Stand wird eine Version (ohne Änderung keine). */
   pageOpened(pageID: string) {
+    if (this.hasOpenedVersion(pageID)) this.snapshot(pageID, "opened");
+  }
+
+  private hasOpenedVersion(pageID: string): boolean {
     const b = this.store.blocks.get(pageID);
-    if (!b || !(b.type === "page" || b.parent.startsWith("d:"))) return;
-    this.snapshot(pageID, "opened");
+    return b !== undefined && (b.type === "page" || b.parent.startsWith("d:"));
+  }
+
+  /** Geöffnete Seiten, deren Version noch entsteht. */
+  private opened = new Map<string, Work<unknown>>();
+
+  /**
+   * Wie `pageOpened`, ohne die Seite warten zu lassen: Der Stand wird hier festgehalten, gerechnet und gespeichert wird
+   * mit `openedSteps` – spätestens vor der ersten Änderung an der Seite (`finishOpened`).
+   */
+  pageOpenedLater(pageID: string) {
+    this.finishOpened(pageID);
+    if (this.hasOpenedVersion(pageID)) this.opened.set(pageID, this.snapshotSteps(pageID, "opened"));
+    this.opened.get(pageID)?.next();
+  }
+
+  /** Entsteht noch eine Version für eine geöffnete Seite? */
+  get opening(): boolean {
+    return this.opened.size > 0;
+  }
+
+  /** Was `pageOpenedLater` übrig ließ, in Stücken. */
+  *openedSteps(): Work<void> {
+    for (let next; (next = this.opened.entries().next().value); ) {
+      const [pageID, work] = next;
+      if (work.next().done && this.opened.get(pageID) === work) this.opened.delete(pageID);
+      yield;
+    }
+  }
+
+  /** Die Version einer eben geöffneten Seite (ohne Angabe: aller) jetzt fertigstellen. */
+  finishOpened(pageID?: string) {
+    for (const id of pageID === undefined ? [...this.opened.keys()] : [pageID]) {
+      const work = this.opened.get(id);
+      this.opened.delete(id);
+      if (work) runAtOnce(work);
+    }
   }
 
   /** Seite geschlossen: was noch fehlt, wird jetzt eine Version. */
@@ -111,17 +155,26 @@ export class PageHistory {
 
   /** Alles, was noch in keiner Version steht. */
   flush() {
+    this.finishOpened();
     for (const page of [...this.dirty.keys()]) this.snapshot(page, "edit");
   }
 
   private snapshot(pageID: string, reason: string): HistoryVersion | null {
+    this.finishOpened(pageID);
+    return runAtOnce(this.snapshotSteps(pageID, reason));
+  }
+
+  /** Der Stand gilt ab dem ersten Schritt; danach darf sich die Seite ändern. */
+  private *snapshotSteps(pageID: string, reason: string): Work<HistoryVersion | null> {
     this.dirty.delete(pageID);
     const blocks = versionBlocks(this.store, pageID);
     if (blocks.length === 0 || blocks[0]!.trashedAt !== undefined) return null;
     for (const b of blocks) this.pageOf.set(b.id, pageID);
     this.lastVersion.set(pageID, this.now());
+    const title = titleOf(this.store, pageID), at = this.now() / 1000;
+    yield;
     try {
-      const v = this.history.record(pageID, structuredClone(blocks), titleOf(this.store, pageID), reason, this.now() / 1000);
+      const v = yield* this.history.recordSteps(pageID, blocks, title, reason, at);
       this.lastError = undefined;
       return v;
     } catch (e) {
@@ -134,6 +187,7 @@ export class PageHistory {
   // MARK: Lesen und Wiederherstellen
 
   list(pageID: string): HistoryList {
+    this.finishOpened(pageID);
     if (this.dirty.has(pageID)) this.snapshot(pageID, "edit");
     const out: HistoryList = { versions: this.history.versions(pageID), stats: this.stats() };
     if (this.lastError) out.error = this.lastError;
@@ -167,6 +221,7 @@ export class PageHistory {
     const { blocks, missing } = this.history.blocksOf(v);
     if (missing.length) throw new Error(`This version is incomplete (${missing.length} missing ${missing.length === 1 ? "object" : "objects"}); nothing was changed.`);
     const title = () => titleOf(this.store, pageID);
+    this.finishOpened(pageID);
     this.dirty.delete(pageID);
     // wirft bei einem Schreibfehler: dann bleibt die Seite, wie sie ist
     this.history.record(pageID, structuredClone(versionBlocks(this.store, pageID)), title(), "before restore", this.now() / 1000);
@@ -184,7 +239,10 @@ export class PageHistory {
       pages.add(id);
       for (const d of subtree(this.store, id)) if (isPageLike(this.store.blocks.get(d))) pages.add(d);
     }
-    for (const p of pages) this.dirty.delete(p);
+    for (const p of pages) {
+      this.dirty.delete(p);
+      this.opened.delete(p);
+    }
     try {
       this.history.forgetAll(pages);
     } catch (e) {
@@ -194,8 +252,14 @@ export class PageHistory {
 
   /** Alte Versionen ausdünnen und unbenutzte Objekte wegräumen. */
   maintain(): { removed: number; swept: number } {
+    return runAtOnce(this.maintainSteps());
+  }
+
+  *maintainSteps(): Work<{ removed: number; swept: number }> {
     try {
-      return { removed: this.history.prune(this.now() / 1000), swept: this.history.collectGarbage() };
+      const removed = this.history.prune(this.now() / 1000);
+      yield;
+      return { removed, swept: yield* this.history.collectGarbageSteps() };
     } catch (e) {
       this.lastError = e instanceof Error ? e.message : String(e);
       return { removed: 0, swept: 0 };
