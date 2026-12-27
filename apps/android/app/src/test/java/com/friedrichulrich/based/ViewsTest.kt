@@ -87,6 +87,6 @@ class ViewsTest {
         val part = square.cut(0.25, 0.5, -1.0, 0.5)
         for (at in part.indices step 2) assertTrue(part[at] in 0.25..0.5 && part[at + 1] in 0.0..0.5)
         assertEquals(8, part.size)
-        assertEquals("999", shortCount(999)); assertEquals("1.2k", shortCount(1200))
+        assertEquals("999", shortCount(999)); assertEquals("1.2K", shortCount(1200))
     }
 }

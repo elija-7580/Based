@@ -23,6 +23,17 @@ class TableSheet(val id: String) {
     private var tints: List<String?> = emptyList()
     /** Rows without a name still stand where they stood. */
     private var steady = true
+    /** A cell that was left before the workspace had answered edit `seq`. Until then it says what was typed there. */
+    private class Late(val rid: String?, val row: Int, val col: Int, val text: String, val seq: Int)
+    private var late = emptyList<Late>()
+    /** Those the table lost with a new beginning. Rows without a name could be any other now. */
+    private var left = emptyList<Late>()
+    /** What was typed in cells that were left, and is not what they say after a new beginning. Each once. */
+    fun owed(): List<Pair<TableSpot, String>> {
+        val last = left.associateBy { it.rid to it.col }.values
+        left = emptyList()
+        return last.mapNotNull { one -> rows.indexOfFirst { it.id == one.rid }.takeIf { has(it, one.col) && plain(it, one.col) != one.text }?.let { spot(it, one.col) to one.text } }
+    }
     /** Changes with everything that can be seen. */
     var version by mutableIntStateOf(0); private set
 
@@ -34,6 +45,8 @@ class TableSheet(val id: String) {
         rows = old.subList(0, patch.at) + patch.rows + old.subList(patch.at + patch.gone, old.size)
         // What is written in a cell changes one row. When more say something else, one went and another came in one step.
         steady = before.isEmpty() || before.size == rows.size && before.indices.count { before[it].cells != rows[it].cells } < 2
+        val same = maxOf(1, patch.cols) == cols
+        if (patch.first == true || !same) { left = if (same) left + late.filter { it.rid != null } else emptyList(); late = emptyList() }
         cols = maxOf(1, patch.cols)
         headerRow = patch.headerRow == true
         headerColumn = patch.headerColumn == true
@@ -43,10 +56,27 @@ class TableSheet(val id: String) {
         return true
     }
 
+    /** What was typed in a cell that is left now, while edit `seq` is still on its way. */
+    fun keep(text: String, row: Int, col: Int, seq: Int) { if (has(row, col)) { late = late + Late(rows[row].id, row, col, text, seq); version++ } }
+    /** The workspace has answered up to `seq`: from here on counts what it says. True when that concerns a cell of this table. */
+    fun heard(seq: Int): Boolean {
+        if (late.none { it.seq <= seq }) return false
+        late = late.filter { it.seq > seq }
+        version++
+        return true
+    }
+    /** What was typed in this cell, as long as the workspace hasn't answered. */
+    fun typed(row: Int, col: Int): String? {
+        if (late.isEmpty()) return null
+        val rid = rows.getOrNull(row)?.id
+        return late.lastOrNull { it.col == col && if (it.rid == null || rid == null) it.row == row else it.rid == rid }?.text
+    }
+    fun typed(row: Int) = late.isNotEmpty() && (0 until cols).any { typed(row, it) != null }
+
     fun isHeader(row: Int, col: Int) = headerRow && row == 0 || headerColumn && col == 0
     fun color(row: Int, col: Int): String? = rows.getOrNull(row)?.colors?.getOrNull(col) ?: tints.getOrNull(col)
     fun runs(row: Int, col: Int): List<PageLine.Run> = rows.getOrNull(row)?.cells?.getOrNull(col).orEmpty()
-    fun plain(row: Int, col: Int): String = runs(row, col).joinToString("") { it.t }
+    fun plain(row: Int, col: Int): String = typed(row, col) ?: runs(row, col).joinToString("") { it.t }
     fun has(row: Int, col: Int) = row in rows.indices && col in 0 until cols
 
     /** Where a cell is now, or null when it is gone. Rows of old tables have no name: they only count as long as none came or went, also not one for the other. */
@@ -55,15 +85,32 @@ class TableSheet(val id: String) {
         val row = if (spot.rid != null) rows.indexOfFirst { it.id == spot.rid } else if (spot.count == rows.size && steady) spot.row else -1
         return row.takeIf { it in rows.indices }
     }
-    fun spot(row: Int, col: Int) = TableSpot(id, row, col, rows.getOrNull(row)?.id, cols, rows.size)
+    fun spot(row: Int, col: Int): TableSpot {
+        val at = rows.getOrNull(row)
+        return TableSpot(id, row, col, at?.id, cols, rows.size, if (at == null || at.id != null) null else List(cols) { plain(row, it) })
+    }
 
     companion object {
-        fun fits(patch: PageTablePatch, count: Int) = patch.at >= 0 && patch.gone >= 0 && patch.at + patch.gone <= if (patch.first == true) 0 else count
+        fun fits(patch: PageTablePatch, held: Int): Boolean {
+            val count = if (patch.first == true) 0 else held
+            return patch.at >= 0 && patch.gone >= 0 && patch.at <= count && patch.gone <= count - patch.at
+        }
     }
 }
 
-/** A cell, in a table that had so many columns and rows. */
-data class TableSpot(val id: String, val row: Int, val col: Int, val rid: String?, val cols: Int, val count: Int)
+/** A cell, in a table that had so many columns and rows. Of a row without a name, `was` holds the words of its cells as the workspace has
+ *  them from us: by them it is found again. */
+data class TableSpot(val id: String, val row: Int, val col: Int, val rid: String?, val cols: Int, val count: Int, val was: List<String>? = null) {
+    /** Its cell says this now, and the workspace knows it before it hears the next. */
+    fun says(text: String) = if (was == null || col !in was.indices) this else copy(was = was.mapIndexed { at, it -> if (at == col) text else it })
+    /** Says which cell was meant when the hand was there, not which one stands in its place by now. */
+    fun about(vararg more: Pair<String, Any?>): Array<Pair<String, Any?>> {
+        val made = arrayListOf<Pair<String, Any?>>("id" to id, "row" to row, "col" to col, "cols" to cols)
+        if (rid != null) made += "rid" to rid else if (was != null) { made += "was" to was; made += "rows" to count }
+        made += more
+        return made.toTypedArray()
+    }
+}
 
 /** Where the cells of a table lie, in pixels. `lefts` and `tops` hold where each column and row begins, and at their end the size of all. */
 class TablePlan(val lefts: IntArray, val tops: IntArray) {

@@ -24,6 +24,7 @@ import com.friedrichulrich.based.R
 import com.friedrichulrich.based.model.BoardModel
 import com.friedrichulrich.based.model.BoardPoint
 import com.friedrichulrich.based.model.BoardSight
+import com.friedrichulrich.based.model.boardFlat
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -36,7 +37,11 @@ class BoardWriter(context: Context, val edit: BoardModel.Edit, private val k: Do
     var typed: () -> Unit = {}
     /** True: the next note right away. */
     var done: (Boolean) -> Unit = {}
+    /** The place to write is another one. Null while the field is still being made. */
+    var moved: (() -> Unit)? = null
     var handed = false
+    /** What the workspace has for sure. */
+    var known = edit.text
     private var closed = false
     /** Android puts the room between lines below each one, the picture half of it above. */
     private val lead: Float
@@ -73,14 +78,20 @@ class BoardWriter(context: Context, val edit: BoardModel.Edit, private val k: Do
             override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) = Unit
             override fun afterTextChanged(s: Editable) {
                 if (closed) return
-                // Return of a keyboard that knows no "Done", or a text with many of them. All at once: each change leads here once more.
-                if (edit.single == true && '\n' in s) { s.replace(0, s.length, s.toString().replace("\n", "")); done(false); return }
                 fit()
                 typed()
+                moved?.invoke()
             }
         })
         // Handed over, it waits for the answer. A letter typed now would be seen and then lost.
-        filters = arrayOf(InputFilter { _, _, _, old, from, to -> if (handed) old.subSequence(from, to) else null })
+        filters = arrayOf(InputFilter { source, start, end, old, from, to ->
+            val new = source.subSequence(start, end)
+            if (handed) old.subSequence(from, to)
+            else if (edit.single != true || new.none { it == '\n' || it == '\r' }) null
+            // Return of a keyboard that knows no "Done". Not at once: the text is just being changed.
+            else if (new.toString() == "\n") { post { done(false) }; old.subSequence(from, to) }
+            else boardFlat(new)
+        })
         setOnEditorActionListener { _, action, _ -> if (edit.single == true && action == EditorInfo.IME_ACTION_DONE) { done(false); true } else false }
     }
 
@@ -96,6 +107,19 @@ class BoardWriter(context: Context, val edit: BoardModel.Edit, private val k: Do
 
     /** Its height on the board, with the space around the words. */
     val high: Double get() = words / density / k + edit.pad * 2
+
+    /** The upper and the lower end of the place to write, in points of the field. */
+    val caret: Pair<Double, Double>? get() {
+        val lines = layout ?: return null
+        val line = lines.getLineForOffset(selectionEnd.coerceIn(0, text.length))
+        fun at(y: Int) = (translationY + (y + totalPaddingTop) * scaleY).toDouble() / density
+        return at(lines.getLineTop(line)) to at(lines.getLineBottom(line))
+    }
+
+    override fun onSelectionChanged(from: Int, to: Int) {
+        super.onSelectionChanged(from, to)
+        moved?.invoke()
+    }
 
     fun fit() {
         val tall = (edit.frame.h * k * density).toFloat()

@@ -94,6 +94,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.testTag
@@ -104,6 +105,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.friedrichulrich.based.Haptics
 import com.friedrichulrich.based.Part
 import com.friedrichulrich.based.Shell
@@ -320,7 +322,7 @@ fun LeadView(lead: Lead?, modifier: Modifier = Modifier) {
     }
 }
 
-/** Ticks a task off. It fills at once, the row leaves when the hand is gone. */
+/** Ticks a task off. It fills and says so at once; the workspace lets it stand for a moment before the row leaves (`afterTick` in nativeTicks.ts). */
 @Composable
 fun CheckButton(store: Store, title: String, on: Boolean, done: (Boolean) -> Unit) {
     /** What the hand said, until the workspace says the same. */
@@ -332,8 +334,8 @@ fun CheckButton(store: Store, title: String, on: Boolean, done: (Boolean) -> Uni
         val next = !on
         said = next
         store.haptics.play(if (next) Haptics.Kind.Medium else Haptics.Kind.Light)
-        store.ticks.add { done(next) }
-        scope.launch { delay(2350); said = null }
+        done(next)
+        scope.launch { delay(2400); said = null }
     }.semantics { contentDescription = (if (ticked) "Reopen " else "Complete ") + title }, Alignment.Center) { StateDisc(if (ticked) "done" else "open", 23.dp) }
 }
 
@@ -343,13 +345,14 @@ fun toneOf(colors: Palette, row: RowModel) = when { row.tone == "danger" -> colo
 
 /** One row of a list: sign, title with a second line, and a short word on the right. */
 @Composable
-fun RowLine(row: RowModel, modifier: Modifier = Modifier, lines: Int = 1, lead: Boolean = true) {
+fun RowLine(row: RowModel, modifier: Modifier = Modifier, lines: Int = 1, lead: Boolean = true, chosen: Boolean = false) {
+    val said = if (lead) stateWord(row) else null
     Row(modifier, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         if (lead && row.lead != null) LeadView(row.lead)
         row.tint?.let { Box(Modifier.width(4.dp).height(34.dp).background(palette.inks[it] ?: palette.quiet, CircleShape)) }
         val done = row.lead?.on == true
         Column(Modifier.weight(1f), Arrangement.spacedBy(1.dp)) {
-            Text(row.title, color = if (done) palette.quiet else palette.text, style = if (row.unread == true || row.strong == true) Type.body.semi() else Type.body,
+            Text(row.title, if (said == null) Modifier else Modifier.semantics { contentDescription = row.title + ", " + said }, color = if (done) palette.quiet else palette.text, style = if (row.unread == true || row.strong == true) Type.body.semi() else Type.body,
                 textDecoration = if (done) TextDecoration.LineThrough else null, maxLines = if (row.detail == null) maxOf(2, lines) else lines, overflow = TextOverflow.Ellipsis)
             row.detail?.let { Words(it, style = Type.sub, color = palette.quiet, lines = lines) }
         }
@@ -360,8 +363,24 @@ fun RowLine(row: RowModel, modifier: Modifier = Modifier, lines: Int = 1, lead: 
             }
         }
         if (row.unread == true) Box(Modifier.size(8.dp).background(palette.action, CircleShape).semantics { contentDescription = "Unread" })
+        if (chosen) SignView("checkmark", size = 20.dp, color = palette.action)
     }
 }
+
+/** The state or the progress of the sign in front, for a screen reader, unless the words beside it name it already. */
+internal fun stateWord(row: RowModel): String? {
+    val lead = row.lead?.takeIf { it.symbol == null && it.emoji == null && it.letter == null } ?: return null
+    val words = listOfNotNull(row.detail, row.end)
+    lead.part?.let { part -> return if (words.any { "%" in it }) null else "${(part.coerceIn(0.0, 1.0) * 100).roundToInt()} percent done" }
+    val word = when (lead.state) { "running" -> "Running"; "needs" -> "Needs you"; "done" -> "Done"; "failed" -> "Failed"; "stopped" -> "Stopped"; else -> return null }
+    return word.takeIf { words.none { line -> line.contains(word, true) } }
+}
+
+/** From here on text needs lines of its own: beside something else only its first letters had room. */
+@Composable
+fun largeText(): Boolean = LocalDensity.current.fontScale > 1.5f
+
+private val MarkWords = mapOf("paperclip" to "Has attachments", "clock" to "Reminder set", "bell.slash" to "Muted", "flag.fill" to "Flagged")
 
 /** A conversation: who and when, what it is about, how it begins. The place for the dot stays free, so all names stand on one edge. */
 @Composable
@@ -369,47 +388,50 @@ fun LetterLine(row: RowModel, modifier: Modifier = Modifier) {
     Row(modifier.padding(vertical = 3.dp)) {
         Box(Modifier.offset((-9).dp, 7.dp).size(9.dp).then(if (row.unread == true) Modifier.background(palette.action, CircleShape).semantics { contentDescription = "Unread" } else Modifier))
         Column(Modifier.weight(1f), Arrangement.spacedBy(1.dp)) {
+            val large = largeText()
+            val lines = if (large) 3 else 1
+            if (large) Words(row.title, style = if (row.unread == true) Type.body.semi() else Type.body, lines = lines)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Words(row.title, Modifier.weight(1f), if (row.unread == true) Type.body.semi() else Type.body, lines = 1)
-                row.marks?.forEach { SignView(it, size = 15.dp, color = palette.quiet) }
+                if (!large) Words(row.title, Modifier.weight(1f), if (row.unread == true) Type.body.semi() else Type.body, lines = 1)
+                row.marks?.forEach { mark -> Box(MarkWords[mark]?.let { said -> Modifier.semantics { contentDescription = said } } ?: Modifier) { SignView(mark, size = 15.dp, color = palette.quiet) } }
                 row.end?.let { Words(it, style = Type.sub.digits(), color = if (row.unread == true) palette.accent else palette.quiet, lines = 1) }
             }
-            row.detail?.let { Words(it, style = if (row.unread == true) Type.sub.medium() else Type.sub, lines = 1) }
-            row.preview?.let { Words(it, style = Type.sub, color = palette.quiet, lines = 1) }
+            row.detail?.let { Words(it, style = if (row.unread == true) Type.sub.medium() else Type.sub, lines = lines) }
+            row.preview?.let { Words(it, style = Type.sub, color = palette.quiet, lines = lines) }
         }
     }
 }
 
-fun holdEntries(store: Store, part: Part, row: RowModel, extra: List<Entry> = emptyList()): List<Entry> = row.actions.orEmpty().map { action ->
+fun holdEntries(store: Store, part: Part, row: RowModel, extra: List<Entry> = emptyList(), seat: String? = store.seat(part)): List<Entry> = row.actions.orEmpty().map { action ->
     Entry(action.label, action.symbol ?: "circle", danger = action.danger == true, choices = action.choices?.map { choice ->
-        Entry(choice.label, choice.symbol, on = choice.on) { store.run(action, row, part, choice.id) }
-    }) { store.run(action, row, part) }
+        Entry(choice.label, choice.symbol, on = choice.on, enabled = choice.disabled != true) { store.run(action, row, part, choice.id, seat) }
+    }) { store.run(action, row, part, seat = seat) }
 } + if (extra.isEmpty()) extra else listOf(Entry()) + extra
 
 /** What a row can do when it is held, and the same for a screen reader. */
 @Composable
-fun HoldBox(store: Store, part: Part, row: RowModel, modifier: Modifier = Modifier, extra: () -> List<Entry> = { emptyList() }, content: @Composable BoxScope.() -> Unit) {
+fun HoldBox(store: Store, part: Part, row: RowModel, modifier: Modifier = Modifier, extra: () -> List<Entry> = { emptyList() }, seat: String? = store.seat(part), content: @Composable BoxScope.() -> Unit) {
     var open by remember { mutableStateOf(false) }
     val holds = !row.actions.isNullOrEmpty() || extra().isNotEmpty()
-    Box(modifier.combinedClickable(role = Role.Button, onLongClick = if (holds) { { store.haptics.play(Haptics.Kind.Medium); open = true } } else null) { store.tap(part, row) }) {
+    Box(modifier.combinedClickable(role = Role.Button, onLongClick = if (holds) { { store.haptics.play(Haptics.Kind.Medium); open = true } } else null) { store.tap(part, row, seat) }) {
         content()
-        if (holds) EntryMenu(open, if (open) holdEntries(store, part, row, extra()) else emptyList()) { open = false }
+        if (holds) EntryMenu(open, if (open) holdEntries(store, part, row, extra(), seat) else emptyList()) { open = false }
     }
 }
 
 /** A row in a list with what it can do: tap, swipe, hold. */
 @Composable
-fun ListRow(store: Store, part: Part, row: RowModel, lines: Int = 1, letter: Boolean = false, pad: Dp = 16.dp, back: Color = palette.card, extra: () -> List<Entry> = { emptyList() }) {
-    SwipeBox(store, part, row) {
+fun ListRow(store: Store, part: Part, row: RowModel, lines: Int = 1, letter: Boolean = false, pad: Dp = 16.dp, back: Color = palette.card, chosen: Boolean = false, seat: String? = store.seat(part), extra: () -> List<Entry> = { emptyList() }) {
+    SwipeBox(store, part, row, seat) {
         Row(Modifier.background(back), verticalAlignment = Alignment.CenterVertically) {
             if (row.lead?.check == true) Box(Modifier.padding(start = pad)) {
                 CheckButton(store, row.title, row.lead.on == true) { on ->
-                    if (part == Part.list) store.act(part, "check", row.id, on) else row.actions?.firstOrNull { it.leaves == true }?.let { store.run(it, row, part) }
+                    store.act(part, "check", row.id, on, seat = seat)
                 }
             }
-            HoldBox(store, part, row, Modifier.weight(1f).semantics { testTag = "row" }, extra) {
+            HoldBox(store, part, row, Modifier.weight(1f).semantics { testTag = "row"; if (chosen) selected = true }, extra, seat) {
                 val inside = Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(start = if (row.lead?.check == true) 0.dp else pad, end = pad, top = 8.dp, bottom = 8.dp)
-                if (letter) LetterLine(row, inside) else RowLine(row, inside, lines, row.lead?.check != true)
+                if (letter) LetterLine(row, inside) else RowLine(row, inside, lines, row.lead?.check != true, chosen)
             }
         }
     }
@@ -420,7 +442,7 @@ internal fun swipeEnd(width: Float, one: Float, count: Int): Float = maxOf(width
 
 /** Pushed aside, a row shows its quick actions. Pushed all the way, the outer one is done. */
 @Composable
-fun SwipeBox(store: Store, part: Part, row: RowModel, content: @Composable () -> Unit) {
+fun SwipeBox(store: Store, part: Part, row: RowModel, seat: String? = store.seat(part), content: @Composable () -> Unit) {
     val leading = row.actions.orEmpty().filter { it.edge == "leading" }
     val trailing = row.actions.orEmpty().filter { it.edge == "trailing" }
     if (leading.isEmpty() && trailing.isEmpty()) { content(); return }
@@ -431,7 +453,7 @@ fun SwipeBox(store: Store, part: Part, row: RowModel, content: @Composable () ->
     var past by remember { mutableStateOf(false) }
     fun close() { scope.launch { at.animateTo(0f) } }
     Box(Modifier.height(IntrinsicSize.Min).onSizeChanged { width = it.width.toFloat() }.clipToBounds().semantics {
-        customActions = (leading + trailing).map { action -> CustomAccessibilityAction(action.label) { store.run(action, row, part); true } }
+        customActions = (leading + trailing).map { action -> CustomAccessibilityAction(action.label) { store.run(action, row, part, seat = seat); true } }
     }.draggable(rememberDraggableState { by ->
         val next = (at.value + by).coerceIn(if (trailing.isEmpty()) 0f else -width, if (leading.isEmpty()) 0f else width)
         val far = abs(next) > swipeEnd(width, one, if (next > 0) leading.size else trailing.size)
@@ -443,7 +465,7 @@ fun SwipeBox(store: Store, part: Part, row: RowModel, content: @Composable () ->
         past = false
         when {
             side.isEmpty() -> close()
-            abs(at.value) > swipeEnd(width, one, side.size) -> { store.run(side.first(), row, part); at.animateTo(0f) }
+            abs(at.value) > swipeEnd(width, one, side.size) -> { store.run(side.first(), row, part, seat = seat); at.animateTo(0f) }
             abs(at.value) > one * 0.5f && (speed == 0f || speed > 0 == at.value > 0 || abs(speed) < 400) -> at.animateTo(if (at.value > 0) open else -open, spring())
             else -> close()
         }
@@ -455,7 +477,7 @@ fun SwipeBox(store: Store, part: Part, row: RowModel, content: @Composable () ->
                 val room = with(LocalDensity.current) { (abs(at.value) / side.size.coerceAtLeast(1)).toDp() }
                 side.forEach { action ->
                     val color = if (action.danger == true) palette.danger.takeIf { !palette.dark } ?: Color(0xFFB3261E) else if (left || action.quiet == true) palette.swipeQuiet else palette.action
-                    Column(Modifier.width(room).fillMaxHeight().background(color).clickable { close(); store.run(action, row, part) }.clearAndSetSemantics {}, Arrangement.Center, Alignment.CenterHorizontally) {
+                    Column(Modifier.width(room).fillMaxHeight().background(color).clickable { close(); store.run(action, row, part, seat = seat) }.clearAndSetSemantics {}, Arrangement.Center, Alignment.CenterHorizontally) {
                         SignView(action.symbol ?: "circle", color = Color.White)
                         Words(action.label, style = Type.tiny.semi(), color = Color.White, lines = 1)
                     }
@@ -494,7 +516,8 @@ fun Refreshed(shell: Shell, part: Part, top: Dp, content: @Composable () -> Unit
 /** Ties a list to the bars: the small title once the large one has gone, and to the top at a second tap on its place. */
 @Composable
 fun Follow(shell: Shell, name: String, state: LazyListState) {
-    val edge = with(LocalDensity.current) { 44.dp.roundToPx() }
+    // The large title grows with the size of the text.
+    val edge = with(LocalDensity.current) { maxOf(44.dp.roundToPx(), 40.sp.roundToPx()) }
     val gone by remember(state, edge) { derivedStateOf { state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > edge } }
     val open = shell.screen == name
     LaunchedEffect(gone, open) { if (open) shell.scrolled = gone }
@@ -567,6 +590,15 @@ fun ScreenTitle(title: String, detail: String? = null, icon: String? = null, tra
  *  and an error stay plain. */
 @Composable
 fun EmptyScreen(shell: Shell, model: Empty, symbol: String, figure: Pair<String, String>? = null, other: Pair<String, () -> Unit>? = null, press: () -> Unit = {}) {
+    // While one searches the keyboard takes the lower half: what was not found is said right below the field.
+    if (symbol == "magnifyingglass" && model.symbol?.startsWith("exclamationmark") != true) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = if (largeText()) Margin else 32.dp, vertical = if (largeText()) 0.dp else 16.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
+            Words(model.title, Modifier.semantics { heading() }, Type.head, align = TextAlign.Center)
+            Words(model.text, style = Type.sub, color = palette.quiet, align = TextAlign.Center)
+            model.button?.let { SoftButton(it, Modifier.padding(top = 8.dp)) { shell.haptics.play(Haptics.Kind.Soft); press() } }
+        }
+        return
+    }
     val shown = if (symbol == "magnifyingglass" || model.symbol?.startsWith("exclamationmark") == true) null else figure ?: if (model.symbol == "person") "crew" to "sky" else null
     Column(Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         if (shown != null) FigureDesk(shown.first, shown.second, Modifier.widthIn(max = 300.dp)) else SignView(model.symbol ?: symbol, size = 36.dp, color = palette.quiet)

@@ -58,7 +58,9 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -68,6 +70,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -100,10 +103,14 @@ fun ThreadScreen(shell: Shell, page: String) {
     val store = shell.store
     val model = store.threads[page]
     val roll = rememberScrollState()
-    Follow(shell, "thread:$page", roll)
+    /** Where the title ends, which may take several lines. */
+    var ends by remember { mutableIntStateOf(0) }
+    val edge = with(LocalDensity.current) { 44.dp.roundToPx() }
+    Follow(shell, "thread:$page", roll) { if (ends > 0) ends else edge }
     /** An address writes, everything else leaves the app. Links of Based in a mail come from outside and do nothing. */
-    val follow = remember(store) { { url: String ->
-        if (url.startsWith("mailto:", true)) url.substring(7).substringBefore('?').let { android.net.Uri.decode(it) }.takeIf { it.isNotEmpty() }?.let { store.haptics.play(Haptics.Kind.Soft); store.act(Part.thread, "write", it) }
+    val follow = remember(store, page) { { url: String ->
+        // Whole, because a subject, copies and a text may stand in it too. The workspace reads it.
+        if (url.startsWith("mailto:", true)) { store.haptics.play(Haptics.Kind.Soft); store.act(Part.thread, "write", url, seat = page) }
         else if (leaves(url)) MainActivity.visit(shell.context, url.toUri())
         Unit
     } }
@@ -123,30 +130,30 @@ fun ThreadScreen(shell: Shell, page: String) {
         Box(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().semantics { testTag = "screen-thread" }.verticalScroll(roll).padding(start = 16.dp, end = 16.dp, top = room.top + 4.dp, bottom = room.bottom + 80.dp), Arrangement.spacedBy(12.dp)) {
                 if (model == null) { Box(Modifier.fillMaxWidth().padding(top = 48.dp), Alignment.Center) { Ring() }; return@Column }
-                SelectionContainer { Words(model.title, Modifier.padding(horizontal = 4.dp).semantics { heading() }, Type.head) }
-                model.notes.forEach { note -> NoteCard(store, note, Modifier.card().padding(16.dp)) { store.act(Part.thread, "note", "", note.id, it.id) } }
-                if (model.error != null) EmptyScreen(shell, Empty("This mail could not be loaded", model.error, "exclamationmark.triangle", "Try again"), "envelope") { store.act(Part.thread, "retry") }
+                SelectionContainer { Words(model.title, Modifier.padding(horizontal = 4.dp).onSizeChanged { ends = it.height }.semantics { heading() }, Type.head) }
+                model.notes.forEach { note -> NoteCard(store, note, Modifier.card().padding(16.dp)) { store.act(Part.thread, "note", "", note.id, it.id, seat = model.page) } }
+                if (model.error != null) EmptyScreen(shell, Empty("This mail could not be loaded", model.error, "exclamationmark.triangle", "Try again"), "envelope") { store.act(Part.thread, "retry", seat = model.page) }
                 else if (model.loading == true) Box(Modifier.fillMaxWidth().padding(top = 48.dp), Alignment.Center) { Ring() }
-                val above = with(androidx.compose.ui.platform.LocalDensity.current) { (room.top + 4.dp).roundToPx() }
+                val above = with(LocalDensity.current) { (room.top + 4.dp).roundToPx() }
                 model.messages.forEach { message ->
                     key(message.id) { Box(if (message.id == first) Modifier.onGloballyPositioned { goal = it.positionInParent().y.toInt() - above } else Modifier) { MessageCard(shell, message) } }
                 }
                 model.links?.let { store.links[it] }?.let { ThreadLinks(store, it) }
             }
-            if (model != null && model.buttons.isNotEmpty()) Answers(store, model.buttons, Modifier.align(Alignment.BottomCenter).padding(bottom = lift(room.bottom)))
+            if (model != null && model.buttons.isNotEmpty()) Answers(store, model.page, model.buttons, Modifier.align(Alignment.BottomCenter).padding(bottom = lift(room.bottom)))
         }
     }
 }
 
 @Composable
-private fun Answers(store: Store, buttons: List<Press>, modifier: Modifier) {
+private fun Answers(store: Store, page: String, buttons: List<Press>, modifier: Modifier) {
     Row(modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         buttons.forEachIndexed { index, button ->
             if (index == 1) Fill()
             val front = if (button.primary == true) Color.White else palette.text
             // The first says what it does, the others are the signs known from every mail app.
             val named = index == 0 || button.symbol == null
-            Row(Modifier.floats().then(if (button.primary == true) Modifier.background(palette.action, CircleShape) else Modifier).clickable { store.haptics.play(Haptics.Kind.Soft); store.act(Part.thread, "press", button.id) }
+            Row(Modifier.floats().then(if (button.primary == true) Modifier.background(palette.action, CircleShape) else Modifier).clickable { store.haptics.play(Haptics.Kind.Soft); store.act(Part.thread, "press", button.id, seat = page) }
                 .semantics { contentDescription = button.label; testTag = "thread-" + button.id }.height(50.dp).padding(horizontal = if (named) 20.dp else 14.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 button.symbol?.let { SignView(it, color = front) }
                 if (named) Words(button.label, style = Type.body.semi(), color = front, lines = 1)
@@ -170,12 +177,14 @@ private fun MessageCard(shell: Shell, message: ThreadModel.Message) {
         store.haptics.play(Haptics.Kind.Soft)
         fetching = file
         scope.launch {
-            val said = store.ask(Part.thread, "file", message.id, file)
+            val said = store.ask(Part.thread, "file", message.id, file, true)
             val name = said.errand("name")
             val data = said.errand("data")
             // The sender chose the name. `keep` leaves only its last part, and never a hidden one.
             val made = if (name == null || data == null) null else withContext(Dispatchers.IO) { runCatching { MainActivity.keep(shell.context, name, Base64.decode(data, Base64.DEFAULT)) }.getOrNull() }
             fetching = null
+            // By the time it was there another screen stood in place of this conversation. Then nothing opens.
+            if (said.errand("left") == "true") return@launch
             if (made == null || !MainActivity.send(shell.context, made, null, true)) store.haptics.play(Haptics.Kind.Error)
         }
     }
@@ -200,7 +209,16 @@ private fun MessageCard(shell: Shell, message: ThreadModel.Message) {
         }
         if (!message.open) return@Column
         if (details) Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp).fillMaxWidth().background(palette.well, Inner).padding(horizontal = 14.dp, vertical = 10.dp), Arrangement.spacedBy(6.dp)) {
-            SelectionContainer { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { message.details.orEmpty().forEach { Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { Words(it.label, Modifier.width(44.dp), Type.sub, palette.quiet); Words(it.value, Modifier.weight(1f), Type.sub) } } } }
+            val facts = message.details.orEmpty()
+            val large = largeText()
+            // The first column is as wide as its longest word, at every size.
+            val (measure, style) = rememberTextMeasurer() to Type.sub
+            val first = with(LocalDensity.current) { (facts.maxOfOrNull { measure.measure(it.label, style, maxLines = 1).size.width } ?: 0).toDp() } + 1.dp
+            SelectionContainer { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { facts.forEach {
+                // Beside each other the words would break in the middle.
+                if (large) Column { Words(it.label, style = style, color = palette.quiet); Words(it.value, style = style) }
+                else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { Words(it.label, Modifier.width(first), style, palette.quiet, 1); Words(it.value, Modifier.weight(1f), style) }
+            } } }
             Row(Modifier.press { store.haptics.play(Haptics.Kind.Soft); store.act(Part.thread, "write", message.address) }.heightIn(min = 44.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { SignView("square.and.pencil", size = 19.dp); Words("Write to ${message.address}", style = Type.sub.medium()) }
         }
         message.notes.orEmpty().forEach { note ->
@@ -287,7 +305,7 @@ fun Linked(text: String, style: TextStyle = LocalTextStyle.current) {
 private fun ThreadLinks(store: Store, model: ConnectedModel) {
     val rows = model.sections.flatMap { it.rows }
     if (rows.isEmpty() && model.tools.isEmpty()) return
-    val tools = { model.tools.map { tool -> Entry(tool.label, tool.symbol ?: "link") { store.haptics.play(Haptics.Kind.Soft); store.act(Part.connected, "tool", tool.id) } } }
+    val tools = { model.tools.map { tool -> Entry(tool.label, tool.symbol ?: "link") { store.haptics.play(Haptics.Kind.Soft); store.act(Part.connected, "tool", tool.id, seat = model.page) } } }
     Column(Modifier.fillMaxWidth().card().padding(vertical = 4.dp)) {
         if (rows.isEmpty()) MenuBox(tools) { open ->
             Row(Modifier.press(act = open).fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp).semantics { testTag = "thread-connect" }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { SignView("link", color = palette.quiet); Words("Connect to a task, a person or a page", style = Type.sub, color = palette.quiet) }
@@ -296,9 +314,9 @@ private fun ThreadLinks(store: Store, model: ConnectedModel) {
                 Words("Connected", Modifier.weight(1f).semantics { heading() }, Type.body.semi())
                 if (model.tools.isNotEmpty()) MenuBox(tools) { SignButton("plus", "Connect", Modifier.semantics { testTag = "thread-connect" }, color = palette.quiet, act = it) }
             }
-            rows.forEach { row -> key(row.id) { HoldBox(store, Part.connected, row) { RowLine(row, Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 6.dp)) } } }
+            rows.forEach { row -> key(row.id) { HoldBox(store, Part.connected, row, seat = model.page) { RowLine(row, Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 6.dp)) } } }
         }
-        model.note?.let { note -> Row(Modifier.padding(horizontal = 16.dp).heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) { Words(note.text, Modifier.weight(1f, false), Type.sub, palette.quiet); note.button?.let { TextButton(it, style = Type.sub.semi()) { store.haptics.play(Haptics.Kind.Light); store.act(Part.connected, "note") } } } }
+        model.note?.let { note -> Row(Modifier.padding(horizontal = 16.dp).heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) { Words(note.text, Modifier.weight(1f, false), Type.sub, palette.quiet); note.button?.let { TextButton(it, style = Type.sub.semi()) { store.haptics.play(Haptics.Kind.Light); store.act(Part.connected, "note", seat = model.page) } } } }
     }
 }
 
@@ -315,11 +333,18 @@ fun MailWeb(shell: Shell, message: String, rev: String, paper: Boolean, part: Pa
     /** Grows when the process behind the view has died: the view is made anew, but not for a document that always ends it. */
     var life by remember(message) { mutableIntStateOf(0) }
     var held by remember { mutableStateOf<String?>(null) }
+    /** What stands here is older than what was asked for. */
+    var stale by remember(message) { mutableStateOf(false) }
+    var tries by remember(message) { mutableIntStateOf(0) }
+    val place = remember(message) { if (part == Part.form) shell.store.form?.seat else null }
     val follow by rememberUpdatedState(LocalOpen.current)
-    LaunchedEffect(message, rev) { val text = shell.store.ask(part, "document", message).text; if (text != null) { html = text; failed = false } else if (html == null) failed = true }
+    // Only the last one asked for counts: with another `rev` or another try the one before is no longer waited for.
+    LaunchedEffect(message, rev, tries) { val text = shell.store.ask(part, "document", message, seat = place).text; if (text != null) { html = text; failed = false; stale = false } else if (html == null) failed = true else stale = true }
+    val again = { shell.haptics.play(Haptics.Kind.Light); life = 0; failed = false; tries++; Unit }
+    Column(Modifier.fillMaxWidth()) {
     Box(Modifier.fillMaxWidth().background(if (paper) Color.White else Color.Transparent).heightIn(min = 88.dp), Alignment.Center) {
         val text = html
-        if (failed) Words("This message can’t be shown.", style = Type.sub, color = palette.quiet) else if (!ready) Ring()
+        if (failed) Untold("This message can’t be shown.", again) else if (!ready) Ring()
         if (text != null) key(life) {
             AndroidView({ context ->
                 WebView(context).apply {
@@ -355,4 +380,12 @@ fun MailWeb(shell: Shell, message: String, rev: String, paper: Boolean, part: Pa
         }
         held?.let { url -> EntryMenu(true, listOf(Entry(heading = url), Entry("Open", "arrow.up.forward") { follow(url) }, Entry("Copy link", "doc.on.doc") { copy(shell.context, shell.haptics, url) })) { held = null } }
     }
+    if (stale && !failed) Untold("This message could not be updated.", again)
+    }
+}
+
+@Composable
+private fun Untold(words: String, again: () -> Unit) = Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+    Words(words, Modifier.weight(1f, false), Type.sub, palette.quiet)
+    TextButton("Try again", style = Type.sub.semi(), act = again)
 }

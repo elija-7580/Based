@@ -16,6 +16,7 @@ import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.VelocityTracker
 import android.view.View
+import android.view.accessibility.AccessibilityManager
 import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import androidx.compose.runtime.getValue
@@ -35,6 +36,8 @@ import com.friedrichulrich.based.model.BoardPoint
 import com.friedrichulrich.based.model.BoardRect
 import com.friedrichulrich.based.model.BoardSight
 import com.friedrichulrich.based.model.boardHandles
+import com.friedrichulrich.based.model.boardNear
+import com.friedrichulrich.based.model.boardSeek
 import com.friedrichulrich.based.model.boardShort
 import com.friedrichulrich.based.reals
 import com.friedrichulrich.based.text
@@ -70,15 +73,45 @@ data class BoardSpot(val item: BoardItem, val place: BoardRect)
  * pixels of the web; only a canvas and a finger count in those of the screen.
  */
 @SuppressLint("ViewConstructor")
-class BoardField(context: Context, private val store: Store, private val doc: BoardDoc, private val scope: CoroutineScope, private val density: Float, private val ground: Int) : FrameLayout(context) {
+class BoardField(context: Context, private val store: Store, private val doc: BoardDoc, private val scope: CoroutineScope, private val density: Float, ground: Int) : FrameLayout(context) {
     private class Flight(val from: BoardSight, val to: BoardSight, val begin: Long)
     /** Rolls on after the finger, in points a second. */
     private class Roll(var dx: Double, var dy: Double, var last: Long)
-    private class Tap(val at: BoardPoint, val time: Long, var did: String? = null, var twice: Boolean = false)
+    private class Tap(val at: BoardPoint, val time: Long, val sight: BoardSight, var did: String? = null, var twice: Boolean = false)
     /** `dx` and `dy` lie between the finger and the handle it has taken. */
     private class Drag(val start: BoardPoint, val dx: Double, val dy: Double, val grab: Boolean, var begun: Boolean)
     private class Word(val phase: String, val points: MutableList<Double>, val sight: BoardSight, val grab: Boolean)
-    private class Line(val stroke: BoardStroke) { var path = Path(); var count = 0 }
+    /** What lies behind the last point never changes any more, so a long line costs no more with every new one: `body` ends in
+     *  the middle before it. The same way as `smooth`. */
+    private class Line(val stroke: BoardStroke) {
+        private val body = Path()
+        private var path = Path()
+        private var read = 0
+        private var x = 0f
+        private var y = 0f
+        private var at: BoardSight? = null
+        private var placed = Path()
+
+        /** As it lies on the screen. One that has ended is only laid out again when the board has moved. */
+        fun on(sight: BoardSight, moved: (Path) -> Path): Path {
+            val points = stroke.points
+            if (read < points.size) {
+                while (read < points.size) {
+                    val toX = points[read].toFloat()
+                    val toY = points[read + 1].toFloat()
+                    if (read == 0) body.moveTo(toX, toY) else if (read > 3) body.quadTo(x, y, (x + toX) / 2, (y + toY) / 2)
+                    x = toX
+                    y = toY
+                    read += 3
+                }
+                // One point alone is a dot: a line of no length has round ends.
+                path = Path(body).apply { lineTo(x, y) }
+                at = null
+            }
+            if (at != sight) { placed = moved(path); at = sight }
+            return placed
+        }
+    }
 
     private var model: BoardModel? = null
     /** What lies over the lower edge: tools and the bottom row. */
@@ -86,7 +119,12 @@ class BoardField(context: Context, private val store: Store, private val doc: Bo
     /** The last place the workspace sent this screen to. 0: it hasn't said where the board begins. */
     private var looked = 0
     private var blind = false
+    /** Counts the greetings: only the last one waits for its answer. */
+    private var greeting = 0
     private var closed = false
+    /** Light or dark may change while someone writes: the field stays. */
+    var ground = ground
+        set(value) { if (field != value) { field = value; if (doc.whole) redrawn(BoardDoc.Change.All) else invalidate() } }
 
     private var sight = BoardSight(0.0, 0.0, 1.0)
     private val wide: Double get() = (width / density).toDouble()
@@ -129,6 +167,7 @@ class BoardField(context: Context, private val store: Store, private val doc: Bo
     private var lastPoint: BoardPoint? = null
     private val words = ArrayDeque<Word>()
     private var speaking = false
+    private var spoken = 0
 
     // The fingers on the screen
     /** The one that draws or drags. */
@@ -149,6 +188,8 @@ class BoardField(context: Context, private val store: Store, private val doc: Bo
     private var speed: VelocityTracker? = null
 
     private var writer: BoardWriter? = null
+    /** So much of the lower edge lies under the keyboard and the bar on it. */
+    private var keys = 0.0
     private val keyboard get() = context.getSystemService(InputMethodManager::class.java)
 
     /** What TalkBack finds: the objects on the screen from top to bottom, then the others. */
@@ -187,6 +228,8 @@ class BoardField(context: Context, private val store: Store, private val doc: Bo
         model = next
         covered = covers
         if (old?.tool != next.tool || old.hand != next.hand || old.present != next.present || old.readOnly != next.readOnly) last = null
+        // Nothing can be changed from here on: what the finger has begun ends.
+        if (next.readOnly == true && old?.readOnly != true || next.present != null && old?.present == null) letGo()
         val look = next.look
         if (look != null) { if (look.rev != looked) go(look) else if (uncovers) report() }
         else if (looked != 0 || old == null) { looked = 0; greet() }
@@ -198,17 +241,33 @@ class BoardField(context: Context, private val store: Store, private val doc: Bo
         send()
         val now = model ?: return
         if (width == 0 || now.look != null) return
-        tell("camera", camera(sight))
-        // Without an answer the board is still shown, from its corner.
-        postDelayed({ if (looked == 0 && !closed) { blind = true; sync() } }, 1500)
+        blind = false
+        askPlace()
     }
+
+    /** Asks where the board begins, until the workspace has said it: before that no finger does anything here. */
+    private fun askPlace() {
+        // `true`: from the beginning, even if the workspace has said it before. Then that never arrived.
+        if (!blind || isSeen) tell("camera", camera(sight), true)
+        val turn = ++greeting
+        // Without an answer the board is still shown, from its corner.
+        postDelayed({
+            if (looked != 0 || closed || greeting != turn) return@postDelayed
+            if (!blind) { blind = true; sync() }
+            if (isAttachedToWindow) askPlace()
+        }, 1500)
+    }
+
+    /** Behind another app nobody would answer. */
+    private val isSeen: Boolean get() = isAttachedToWindow && isShown && windowVisibility == View.VISIBLE
 
     private fun report() { if (looked != 0 && width > 0) tell("camera", camera(sight)) }
 
+    /** Only to this board: if another one lies there by now, nothing happens, and the answer is null. */
     private fun tell(name: String, vararg values: Any?, done: ((JsonElement?) -> Unit)? = null) {
-        if (done == null) store.act(Part.board, name, *values)
+        if (done == null) store.act(Part.board, name, *values, seat = doc.id)
         // At once: what a finger says must arrive in its order.
-        else scope.launch(start = CoroutineStart.UNDISPATCHED) { done(store.ask(Part.board, name, *values)) }
+        else scope.launch(start = CoroutineStart.UNDISPATCHED) { done(store.ask(Part.board, name, *values, seat = doc.id)) }
     }
 
     private fun camera(sight: BoardSight): List<Double> = listOf(sight.x, sight.y, sight.k, wide, max(120.0, high - covered))
@@ -231,6 +290,7 @@ class BoardField(context: Context, private val store: Store, private val doc: Bo
         if (change != null) {
             look++
             spoil(change)
+            if (change == BoardDoc.Change.All) writer?.let { it.setTextColor(ink(it.edit.ink)) }
             name()
         }
         val waiting = doc.strokes.mapTo(HashSet()) { it.id }
@@ -272,7 +332,7 @@ class BoardField(context: Context, private val store: Store, private val doc: Bo
         name()
     }
 
-    override fun onAttachedToWindow() { super.onAttachedToWindow(); sync() }
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); sync(); if (looked == 0 && model != null && width > 0) greet() }
     override fun onDetachedFromWindow() { halt(); super.onDetachedFromWindow() }
 
     override fun onWindowVisibilityChanged(visibility: Int) {
@@ -285,7 +345,7 @@ class BoardField(context: Context, private val store: Store, private val doc: Bo
 
     private fun move(next: BoardSight) {
         halt()
-        if (shown == null || !isAttachedToWindow || !ValueAnimator.areAnimatorsEnabled()) { jump(next); arrive(); return }
+        if (shown == null || !isAttachedToWindow || !ValueAnimator.areAnimatorsEnabled()) { jump(next); arrive(); seek(); return }
         moves = true
         flight = Flight(sight, BoardSight(next.x, next.y, next.k.coerceIn(BoardSight.FARTHEST, BoardSight.CLOSEST)), SystemClock.uptimeMillis())
         postOnAnimation(ticker)
@@ -297,7 +357,7 @@ class BoardField(context: Context, private val store: Store, private val doc: Bo
         val roll = roll
         if (flight != null) {
             val time = ((now - flight.begin) / 380.0).coerceIn(0.0, 1.0)
-            if (time >= 1) { halt(); jump(flight.to); arrive(); return }
+            if (time >= 1) { halt(); jump(flight.to); arrive(); seek(); return }
             val ease = 1 - (1 - time).pow(3)
             val from = flight.from
             val to = flight.to
@@ -352,7 +412,7 @@ class BoardField(context: Context, private val store: Store, private val doc: Bo
 
     /** Moves what is there, and asks for the next picture when this one no longer fits. */
     private fun sync() {
-        if (width == 0) return
+        if (width == 0 || height == 0) return
         for (one in doc.strokes) lines.getOrPut(one.id) { Line(one) }
         stroke?.let { one -> lines.getOrPut(one.id) { Line(one) } }
         writer?.place(sight)
@@ -432,6 +492,8 @@ class BoardField(context: Context, private val store: Store, private val doc: Bo
         // One that isn't there must not be asked for with every picture, but later the network may be back.
         loading[source]?.let { if (now - it < 31_000) return }
         loading[source] = now
+        // While the board lies still nothing else would ask for a picture that didn't come.
+        later(32_000) { if (!closed && isAttachedToWindow && source in sources && source !in pictures) load(source) }
         scope.launch {
             val image = picture(store, Part.board, source)?.asAndroidBitmap() ?: return@launch
             loading.remove(source)
@@ -476,9 +538,8 @@ class BoardField(context: Context, private val store: Store, private val doc: Bo
 
     private fun drawLine(canvas: Canvas, line: Line) {
         val stroke = line.stroke
-        if (line.count != stroke.points.size) { line.count = stroke.points.size; line.path = smooth(stroke.points.toDoubleArray(), 3) }
         val part = if (hint != null && stroke === this.stroke) 0.3 else if (stroke.tool == "highlighter") 0.8 else 1.0
-        canvas.drawPath(moved(line.path), pen(BoardPainter.faded(ink(stroke.ink), part), max(1.0, stroke.size * sight.k)))
+        canvas.drawPath(line.on(sight, ::moved), pen(BoardPainter.faded(ink(stroke.ink), part), max(1.0, stroke.size * sight.k)))
     }
 
     /** A way on the board as it lies on the screen. */
@@ -586,8 +647,6 @@ class BoardField(context: Context, private val store: Store, private val doc: Bo
     }
 
     private fun down(event: MotionEvent) {
-        // The first word went unanswered. Without a place no finger counts, so ask once more.
-        if (looked == 0 && blind) greet()
         parent?.requestDisallowInterceptTouchEvent(true)
         // Every place on its way arrives alone and none is left out, also where the finger ends where it began.
         requestUnbufferedDispatch(event)
@@ -669,7 +728,8 @@ class BoardField(context: Context, private val store: Store, private val doc: Bo
 
     private fun takes(event: MotionEvent, point: BoardPoint): Boolean {
         val now = model ?: return false
-        if (now.present != null || now.readOnly == true || now.edit != null || looked == 0) return false
+        // Nor before all of it is there: the finger would change what nobody sees yet.
+        if (now.present != null || now.readOnly == true || now.edit != null || looked == 0 || !doc.whole || doc.renews) return false
         if (styled) pencils = true
         when (now.hand) {
             BoardModel.Hand.Move -> return false
@@ -836,15 +896,24 @@ class BoardField(context: Context, private val store: Store, private val doc: Bo
         val count = doc.ask(id)
         tell("stroke", stroke.word(doc.id)) { answer ->
             if (!doc.isAsked(id, count) || doc.strokes.none { it.id == id }) return@tell
-            // Taken back before it lay on the board: gone, and nothing went wrong.
-            if (answer.text == "undone") { doc.drop(id); redrawn(null); clear(); return@tell }
-            when ((answer as? JsonPrimitive)?.booleanOrNull) {
-                false -> { doc.drop(id); store.haptics.play(Haptics.Kind.Warning); redrawn(null); clear() }
-                // It comes as an object. If it doesn't, it was taken back in the meantime.
-                true -> later(2000) { if (doc.isAsked(id, count)) { doc.drop(id); redrawn(null); clear() } }
-                null -> later(3000) { if (!closed && isAttachedToWindow && doc.isAsked(id, count)) doc.strokes.firstOrNull { it.id == id }?.let(::send) }
-            }
+            val laid = (answer as? JsonPrimitive)?.booleanOrNull
+            // It lies there and comes as an object, which then takes its place. Until then the line stays.
+            if (laid == true) { send(id, count, 2000); return@tell }
+            if (laid == null && answer.text != "undone") { send(id, count, 3000); return@tell }
+            doc.drop(id, refused = true)
+            if (laid == false) store.haptics.play(Haptics.Kind.Warning)
+            redrawn(null)
+            clear()
         }
+        // No answer at all: neither a yes nor a no.
+        send(id, count, 12_000)
+    }
+
+    /** Asks again, unless that has happened in the meantime. */
+    private fun send(id: String, count: Int, time: Long): Unit = later(time) {
+        if (closed || !isAttachedToWindow || !doc.isAsked(id, count)) return@later
+        val still = doc.strokes.firstOrNull { it.id == id } ?: return@later
+        if (isSeen) send(still) else send(id, count, time)
     }
 
     /** Not `postDelayed`: that one is lost with the view, and a stroke must not wait for ever. */
@@ -878,7 +947,18 @@ class BoardField(context: Context, private val store: Store, private val doc: Bo
         if (speaking) return
         val word = words.removeFirstOrNull() ?: return
         speaking = true
-        tell("touch", word.phase, word.points.toList(), camera(word.sight), word.grab) { speaking = false; speak() }
+        val turn = ++spoken
+        tell("touch", word.phase, word.points.toList(), camera(word.sight), word.grab) { heard(turn, (it as? JsonPrimitive)?.booleanOrNull == true) }
+        // The next drag must not wait for ever for an answer that got lost.
+        later(8000) { heard(turn, true) }
+    }
+
+    private fun heard(turn: Int, arrived: Boolean) {
+        if (!speaking || spoken != turn) return
+        speaking = false
+        // The board is no longer there. What is left of this drag has nowhere to go.
+        if (!arrived) while (words.firstOrNull()?.let { it.phase != "down" } == true) words.removeFirst()
+        speak()
     }
 
     // Tap
@@ -886,15 +966,15 @@ class BoardField(context: Context, private val store: Store, private val doc: Bo
     private fun tapped(point: BoardPoint) {
         // Beside the text it is done.
         if (writer != null) { hand(false); return }
-        if (looked == 0) return
+        if (looked == 0 || doc.renews) return
         val now = SystemClock.uptimeMillis()
         val first = last
-        if (first != null && now - first.time < 350 && first.at.far(point) < 24 && model?.present == null) {
+        if (first != null && now - first.time < 350 && first.sight == sight && first.at.far(point) < 24 && model?.present == null) {
             // The answer to the first tap may still be on its way.
             if (first.did == null) first.twice = true else { last = null; again(first) }
             return
         }
-        val tap = Tap(point, now)
+        val tap = Tap(point, now, sight)
         last = tap
         choose(point) { did ->
             if (last !== tap) return@choose
@@ -913,6 +993,8 @@ class BoardField(context: Context, private val store: Store, private val doc: Bo
 
     /** Twice on an object writes in it, twice beside one comes closer, or shows all of the board. */
     private fun again(first: Tap) {
+        // The answer took a while: by now something else may lie under that place.
+        if (first.sight != sight) return
         if (first.did == "chosen") { choose(first.at, twice = true); return }
         if (first.did != "empty") return
         if (abs(sight.k - 1) < 0.05) tell("fit") else move(BoardSight.at(1.0, sight.source(first.at), first.at))
@@ -924,6 +1006,9 @@ class BoardField(context: Context, private val store: Store, private val doc: Bo
         val old = writer
         if (old != null) {
             writer = null
+            // It closes without anybody having heard of these words, or they came after the text was handed over.
+            val text = old.text.toString()
+            if (text != old.known) tell("rest", old.edit.key, text, old.high)
             old.close()
             if (edit == null) { keyboard.hideSoftInputFromWindow(windowToken, 0); old.clearFocus() }
             // The picture with the new text follows in a moment. Until then the words stay.
@@ -936,6 +1021,8 @@ class BoardField(context: Context, private val store: Store, private val doc: Bo
         val made = BoardWriter(context, edit, k, density, ink(edit.ink), ink("select"))
         made.typed = { tell("draft", edit.key, made.text.toString(), made.high) }
         made.done = { next -> if (writer === made) hand(next) }
+        // Once the letters have found their lines.
+        made.moved = { made.post { if (writer === made) seek() } }
         writer = made
         addView(made)
         made.fit()
@@ -947,26 +1034,39 @@ class BoardField(context: Context, private val store: Store, private val doc: Bo
         val frame = edit.frame
         val half = high * 0.42
         if (abs(sight.k - k) < 0.001 && BoardRect(0.0, 8.0, wide, half).holds(sight.place(frame))) return
-        move(BoardSight.at(k, BoardPoint(frame.x, frame.y), BoardPoint((wide - frame.w * k) / 2, max(24.0, (half - frame.h * k) / 2))))
+        val free = (wide - frame.w * k) / 2
+        // One wider than the screen begins at its edge, where the first words stand.
+        move(BoardSight.at(k, BoardPoint(frame.x, frame.y), BoardPoint(if (edit.center == true) free else max(16.0, free), max(24.0, (half - frame.h * k) / 2))))
     }
 
-    private fun near(edit: BoardModel.Edit): Double {
-        val now = sight.k
-        val letters = 16 / max(1.0, edit.size)
-        val room = (wide - 32) / max(1.0, edit.frame.w)
-        return min(BoardSight.CLOSEST, max(now, min(letters, max(room, now))))
+    /** `covers`: from the lower edge up to where the text may stand. */
+    fun typing(covers: Double) { keys = covers; seek() }
+
+    /** A long text grows down below the keyboard: the board moves just as far as brings the place to write back into sight. */
+    private fun seek() {
+        val caret = writer?.caret ?: return
+        if (flight != null || roll != null || pushing) return
+        val way = boardSeek(caret.first, caret.second, high - keys - 12)
+        if (abs(way) <= 0.5) return
+        jump(BoardSight(sight.x, sight.y + way / sight.k, sight.k))
+        arrive()
     }
+
+    private fun near(edit: BoardModel.Edit) = boardNear(sight.k, edit.size, edit.frame.w, wide)
 
     /** Hands the text over. The field stays until the workspace says that nobody writes any more. `next`: another note right away. */
     fun hand(next: Boolean) {
         val now = writer ?: return
         if (now.handed) return
         now.handed = true
-        tell("write", now.edit.key, now.text.toString(), now.high, next) { answer ->
+        val text = now.text.toString()
+        tell("write", now.edit.key, text, now.high, next) { answer ->
             if (writer !== now) return@tell
             // Nobody answered: what was written stays in the field.
-            when ((answer as? JsonPrimitive)?.booleanOrNull) { null -> now.handed = false; false -> write(null); true -> {} }
+            when ((answer as? JsonPrimitive)?.booleanOrNull) { null -> now.handed = false; false -> write(null); true -> now.known = text }
         }
+        // While it is handed over nothing can be written in it. Without an answer it opens again.
+        later(8000) { if (writer === now) now.handed = false }
     }
 
     // TalkBack
@@ -982,7 +1082,9 @@ class BoardField(context: Context, private val store: Store, private val doc: Bo
         val seen = sight.source(whole)
         val order = compareBy<BoardItem>({ it.frame.y }, { it.frame.x })
         val (here, there) = doc.list.partition { it.frame.grown(0.01).meets(seen) }
-        val all = here.sortedWith(order).take(SPOKEN)
+        // Whatever is on the screen can be reached, the others only as far as they fill the list. Without TalkBack nobody asks for so many.
+        val listens = context.getSystemService(AccessibilityManager::class.java)?.isTouchExplorationEnabled == true
+        val all = here.sortedWith(order).let { if (listens) it else it.take(SPOKEN) }
         return (if (all.size < SPOKEN) all + there.sortedWith(order).take(SPOKEN - all.size) else all).mapIndexed { at, item -> BoardSpot(item, spotOf(item, at)) }
     }
 
@@ -991,7 +1093,12 @@ class BoardField(context: Context, private val store: Store, private val doc: Bo
     private fun spotOf(item: BoardItem, at: Int): BoardRect {
         val box = sight.place(item.frame)
         val seen = box.cut(whole)
-        if (seen != null && seen.w >= 24 && seen.h >= 24) return seen
+        if (seen != null && seen.w >= 24 && seen.h >= 24) {
+            // Never smaller than a finger.
+            val w = max(48.0, seen.w)
+            val h = max(48.0, seen.h)
+            return BoardRect((seen.middle.x - w / 2).coerceIn(0.0, max(0.0, wide - w)), (seen.middle.y - h / 2).coerceIn(0.0, max(0.0, high - h)), w, h)
+        }
         val x = min(max(box.middle.x, 24.0), max(24.0, wide - 24))
         val y = min(max(box.middle.y, 24.0), max(24.0, high - 24))
         val stands = BoardRect(x - 24, y - 24, 48.0, 48.0).grown(at.toDouble())
@@ -1000,14 +1107,18 @@ class BoardField(context: Context, private val store: Store, private val doc: Bo
 
     /** Chosen by TalkBack. One that lies outside comes to the middle first. */
     fun press(item: BoardItem) {
-        if (width == 0 || looked == 0) return
+        if (width == 0 || looked == 0 || doc.renews) return
         val free = BoardRect(0.0, 0.0, wide, max(1.0, high - covered))
         if (!free.holds(sight.place(item.frame.middle))) {
             halt()
             jump(BoardSight.at(sight.k, item.frame.middle, free.middle))
             arrive()
         }
-        choose(sight.place(item.frame.middle))
+        val now = model
+        // The object itself: at its middle another one may lie above it.
+        if (now != null && now.present == null && (now.readOnly == true || now.tool == "select"))
+            tell("pick", item.id) { if (it.text == "chosen") store.haptics.play(Haptics.Kind.Selection) }
+        else choose(sight.place(item.frame.middle))
     }
 
     private companion object {

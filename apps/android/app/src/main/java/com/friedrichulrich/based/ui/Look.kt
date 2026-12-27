@@ -177,6 +177,17 @@ internal object Sign {
 @Composable
 fun SignView(name: String, modifier: Modifier = Modifier, size: Dp = 22.dp, color: Color = LocalContentColor.current) {
     val grown = size * LocalDensity.current.fontScale.coerceAtMost(1.6f)
+    LogoParts.all[if (name.startsWith("logo.")) name.removePrefix("logo.") else ""]?.let { parts ->
+        val text = palette.text
+        val paths = remember(parts) { parts.map { Strokes.path(it.path) } }
+        Canvas(modifier.size(grown).padding(grown / 12)) { scale(this.size.width / 24, this.size.height / 24, Offset.Zero) {
+            parts.forEachIndexed { at, part ->
+                val own = part.color?.let { Color(0xFF000000 or it) } ?: text
+                if (part.line != null) drawPath(paths[at], own, style = Stroke(part.line, join = StrokeJoin.Round)) else drawPath(paths[at], own)
+            }
+        } }
+        return
+    }
     val logo = if (name.startsWith("logo.")) LogoPaths.all[name.removePrefix("logo.")] else null
     if (logo != null) {
         val path = remember(logo) { Strokes.path(logo.path).apply { fillType = if (logo.evenOdd) PathFillType.EvenOdd else PathFillType.NonZero } }

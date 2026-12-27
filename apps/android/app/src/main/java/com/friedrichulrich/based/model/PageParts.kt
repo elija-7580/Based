@@ -18,6 +18,8 @@ import kotlinx.serialization.Serializable
 /** What the workspace wants done after a tap. */
 @Serializable data class ThingErrand(
     val say: String? = null, val open: String? = null, val show: String? = null, val name: String? = null, val url: String? = null,
+    /** Which file that is. */
+    val source: String? = null,
     val html: String? = null, val image: String? = null, val pick: String? = null, val to: String? = null,
 )
 

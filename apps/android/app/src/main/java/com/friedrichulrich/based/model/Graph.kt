@@ -19,13 +19,14 @@ import kotlinx.serialization.json.contentOrNull
  *  pages and their places come once as `GraphNet`. */
 @Serializable data class GraphModel(
     /** Another number: the graph was opened anew. */
-    val visit: Int, val title: String, val detail: String? = null, val brief: String? = null,
+    val visit: Int, val seat: String? = null, val title: String, val detail: String? = null, val brief: String? = null,
     val tabs: List<Choice>? = null, val tab: String? = null, val views: List<Choice>, val tools: List<Choice>,
     val waits: String? = null, val hint: String? = null, val around: Around? = null, val selected: Node? = null, val search: Search? = null,
     /** A higher number asks to show everything again, or to bring one page to the middle. */
     val fit: Int, val focus: Focus? = null, val empty: Empty? = null,
 ) {
-    @Serializable data class Around(val text: String, val button: String)
+    /** `id` is the page in its middle. */
+    @Serializable data class Around(val id: String? = null, val text: String, val button: String)
     /** Places in the net with that `rev`. */
     @Serializable data class Marks(val rev: Int, val at: List<Int>)
     @Serializable data class Search(val words: String, val text: String, val rows: List<RowModel>, val marks: Marks)
@@ -40,7 +41,10 @@ import kotlinx.serialization.json.contentOrNull
 class GraphNet private constructor(
     val rev: Int, val ids: List<String>, val titles: List<String>,
     /** 0 a row, 1 a page, 2 a page at the top. */
-    val kinds: IntArray, val sizes: FloatArray,
+    val kinds: IntArray,
+    /** Databases are drawn like pages and only spoken about by their name. */
+    val databases: Set<Int>,
+    val sizes: FloatArray,
     /** How many pages one stands for. */
     val more: IntArray,
     val x: FloatArray, val y: FloatArray,
@@ -51,7 +55,7 @@ class GraphNet private constructor(
     val bounds: GraphBox = if (ids.isEmpty()) GraphBox(0f, 0f, 0f, 0f) else GraphBox(x.min(), y.min(), x.max(), y.max())
 
     /** The same net with one page somewhere else. */
-    fun with(node: Int, toX: Float, toY: Float) = GraphNet(rev, ids, titles, kinds, sizes, more, x.copyOf().also { it[node] = toX }, y.copyOf().also { it[node] = toY }, lines, near, places)
+    fun with(node: Int, toX: Float, toY: Float) = GraphNet(rev, ids, titles, kinds, databases, sizes, more, x.copyOf().also { it[node] = toX }, y.copyOf().also { it[node] = toY }, lines, near, places)
 
     companion object {
         /** Read by hand: a decoder would take far longer for thousands of pages. */
@@ -94,7 +98,7 @@ class GraphNet private constructor(
             }
             val places = HashMap<String, Int>(count * 2)
             ids.forEachIndexed { index, id -> if (id !in places) places[id] = index }
-            return GraphNet(rev, ids, titles, kinds, sizes, more, FloatArray(count) { at[it * 2] }, FloatArray(count) { at[it * 2 + 1] }, lines.copyOf(end), near, places)
+            return GraphNet(rev, ids, titles, kinds, counts("databases")?.toSet().orEmpty(), sizes, more, FloatArray(count) { at[it * 2] }, FloatArray(count) { at[it * 2 + 1] }, lines.copyOf(end), near, places)
         }
     }
 }
@@ -185,8 +189,14 @@ class GraphNaming(
         val tags = ArrayList<GraphTag>()
         fun name(node: Int, forced: Boolean) {
             val strong = node == picked || net.more[node] > 0 || net.kinds[node] == 2
-            val text = short(net.titles[node]) + if (net.more[node] > 0) "  +${net.more[node]}" else ""
-            val wide = min(font * (if (strong) 18 else 14), ceil(width(text, strong))) + 10
+            val limit = font * (if (strong) 18 else 14)
+            val end = if (net.more[node] > 0) "  +${net.more[node]}" else ""
+            var title = short(net.titles[node])
+            // The count keeps its room, only the title gives way.
+            var kept = 34
+            while (end.isNotEmpty() && kept > 2 && width(title + end, strong) > limit) title = short(net.titles[node], --kept)
+            val text = title + end
+            val wide = min(limit, ceil(width(text, strong))) + 10
             val high = ceil(line) + 4
             val gap = reach(node) + 4
             val atX = x[node]

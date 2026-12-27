@@ -57,6 +57,8 @@ inline fun <reified T> read(value: JsonElement?): T? =
     val cells: List<CellModel>? = null,
     /** Its address on GitHub. */
     val link: String? = null,
+    /** Only to read, so no button (a step of a plan in "Ask Based"). */
+    val plain: Boolean? = null,
 )
 
 @Serializable data class Section(
@@ -67,7 +69,7 @@ inline fun <reified T> read(value: JsonElement?): T? =
 @Serializable data class Fact(val label: String, val value: String)
 @Serializable data class Choice(
     val id: String, val label: String, val detail: String? = null, val on: Boolean? = null, val symbol: String? = null,
-    val choices: List<Choice>? = null, val many: Boolean? = null,
+    val choices: List<Choice>? = null, val many: Boolean? = null, val disabled: Boolean? = null,
 )
 @Serializable data class Press(
     val id: String, val label: String, val primary: Boolean? = null, val quiet: Boolean? = null, val symbol: String? = null, val disabled: Boolean? = null,
@@ -121,6 +123,8 @@ inline fun <reified T> read(value: JsonElement?): T? =
     val cells: List<String>? = null, val head: Boolean? = null,
     /** A picture: what it is loaded by, and where it lies if that is somewhere else. */
     val src: String? = null, val host: String? = null,
+    /** An item that goes on after a picture: no mark of its own. */
+    val rest: Boolean? = null,
 )
 
 @Serializable data class AskModel(
@@ -128,12 +132,16 @@ inline fun <reified T> read(value: JsonElement?): T? =
     val draft: Draft, val status: Status? = null, val steps: List<RowModel>, val lines: List<String>, val answer: List<Block>,
     val buttons: List<Press>, val sources: List<RowModel>, val notice: Notice? = null, val error: String? = null,
     val writable: Boolean, val sending: Boolean, val working: Boolean,
+    /** Which request in which state stands here. A button takes it along, so a tap never counts for the next one. */
+    val key: String = "",
 ) {
     @Serializable data class About(val title: String, val on: Boolean)
-    @Serializable data class Draft(val text: String, val rev: Int)
+    /** `over`: what the workspace knew to stand in the field when it put this there. Anything else there is newer. */
+    @Serializable data class Draft(val text: String, val rev: Int, val over: List<String>? = null)
     @Serializable data class Status(val state: String, val text: String)
     @Serializable data class Notice(val text: String, val button: String? = null)
-    val asked: Boolean get() = status != null || answer.isNotEmpty()
+    /** A request stands here, whatever became of it. */
+    val asked: Boolean get() = key.isNotEmpty() || status != null || answer.isNotEmpty()
 }
 
 @Serializable data class SearchModel(
@@ -167,6 +175,8 @@ object TickReader : KSerializer<Tick> {
     /** What a view of its own kind shows (Views.kt). With lanes `sections` are only the heads of the columns. */
     val lanes: List<LaneModel>? = null, val columns: List<ColumnModel>? = null, val chart: ChartModel? = null, val map: PlacesModel? = null,
     val form: QuestionsModel? = null, val dashboard: DashboardModel? = null,
+    /** Whose place this takes, as the workspace named it. Goes back with every tap: by then something else may stand there. */
+    val seat: String? = null,
 ) {
     /** Several rows are being chosen: a tap chooses, `buttons` say what can be done with them. */
     @Serializable data class Picks(val ids: List<String>, val title: String, val all: String? = null, val done: String, val buttons: List<RowAction>)
@@ -235,6 +245,8 @@ object TickReader : KSerializer<Tick> {
     val id: String, val label: String, val text: String, val symbol: String, val edit: String? = null, val source: String? = null, val keys: String? = null,
     val unit: String? = null, val on: Boolean? = null, val choices: List<Choice>? = null, val many: Boolean? = null, val date: Date? = null, val link: String? = null,
     val pages: List<Linked>? = null, val pills: List<Pill>? = null, val state: String? = null,
+    /** It has a list of its own below the text: the sub-tasks. */
+    val listed: Boolean? = null,
 ) {
     @Serializable data class Pill(val label: String, val color: String)
     @Serializable data class Date(val start: String, val end: String? = null, val time: Boolean? = null)
@@ -266,17 +278,21 @@ object TickReader : KSerializer<Tick> {
     val id: String, val title: String, val lead: Head? = null, val sections: List<Part>, val save: Save? = null, val close: String? = null,
     val busy: Boolean? = null, val error: String? = null, val half: Boolean? = null, val dirty: Boolean? = null,
     val search: Search? = null, val tabs: Tabs? = null,
+    /** One page deeper: at the top left the arrow leads back, told by `press` with this id. */
+    val back: String? = null,
+    /** Whose place this takes, as the workspace named it. Goes back with every tap: by then something else may stand there. */
+    val seat: String? = null,
 ) {
     @Serializable data class Head(val title: String, val lines: List<String>, val tint: String? = null)
-    @Serializable data class Save(val label: String, val disabled: Boolean? = null)
+    @Serializable data class Save(val label: String, val disabled: Boolean? = null, val id: String? = null)
     /** `fold` names the button that opens and closes the section, `count` is what it holds then. */
     @Serializable data class Part(
         val id: String, val title: String? = null, val note: String? = null, val count: String? = null, val fold: String? = null,
         val open: Boolean? = null, val items: List<Item>,
     )
     @Serializable data class Point(val label: String, val value: Double)
-    @Serializable data class Search(val placeholder: String, val value: String)
-    @Serializable data class Tabs(val id: String, val choices: List<Choice>)
+    @Serializable data class Search(val placeholder: String, val value: String, val id: String? = null)
+    @Serializable data class Tabs(val id: String, val choices: List<Choice>, val free: Boolean? = null)
     @Serializable data class Item(
         val id: String, val kind: String, val label: String, val symbol: String? = null, val detail: String? = null, val disabled: Boolean? = null,
         val value: String? = null, val placeholder: String? = null, val keys: String? = null, val long: Boolean? = null, val focus: Boolean? = null,
@@ -284,6 +300,10 @@ object TickReader : KSerializer<Tick> {
         val link: Boolean? = null, val role: String? = null, val people: List<Choice>? = null, val row: RowModel? = null, val tap: Boolean? = null,
         val bold: Boolean? = null, val tone: String? = null, val blocks: List<Block>? = null, val items: List<MenuItem>? = null,
         val points: List<Point>? = null, val named: Boolean? = null, val fills: String? = null, val problem: String? = null, val lines: List<MailLine>? = null, val rev: Int? = null,
+        /** A secret the workspace has already and does not send along. */
+        val filled: Boolean? = null,
+        /** The tap leads to another page of the sheet. */
+        val more: Boolean? = null,
     )
 }
 
@@ -324,6 +344,10 @@ object TickReader : KSerializer<Tick> {
     val weight: String? = null, val signature: Signature? = null, val signatures: Pick? = null, val delivery: Pick? = null, val after: Pick? = null,
     val problems: Map<String, String>, val error: String? = null, val busy: Boolean? = null, val dirty: Boolean? = null, val send: String,
     val body: MailBody? = null, val suggest: Suggest? = null,
+    /** It is saved as soon as the files have been read. */
+    val saves: Boolean? = null,
+    /** Whose place this takes, as the workspace named it. Goes back with every tap: by then something else may stand there. */
+    val seat: String? = null,
 ) {
     /** What an "@" at the caret may mean. */
     @Serializable data class Suggest(val rows: List<PageSuggestion>, val note: String? = null)
@@ -338,11 +362,13 @@ object TickReader : KSerializer<Tick> {
 @Serializable data class ChatModel(
     val page: String, val title: String, val loading: Boolean? = null, val empty: Empty? = null, val error: String? = null, val detail: String? = null,
     val notes: List<Note>, val queue: List<Waiting>, val approval: ApprovalModel? = null, val focus: Focus? = null, val field: Field? = null,
+    /** Whose place this takes, as the workspace named it. Goes back with every tap: by then something else may stand there. */
+    val seat: String? = null,
 ) {
     @Serializable data class Waiting(val id: String, val text: String)
     @Serializable data class Focus(val at: String, val rev: Int)
     /** The text belongs to one chat. When that or `rev` changes, the field takes it over. */
-    @Serializable data class Draft(val id: String, val text: String, val rev: Int)
+    @Serializable data class Draft(val id: String, val text: String, val rev: Int, val over: List<String>? = null)
     @Serializable data class Field(
         val placeholder: String, val draft: Draft, val suggest: List<RowModel>, val chips: List<Choice>, val menu: List<Choice>,
         val model: String? = null, val logo: String? = null, val running: Boolean? = null, val send: Boolean, val write: Boolean,
@@ -358,6 +384,8 @@ object TickReader : KSerializer<Tick> {
     @Serializable data class Step(
         val id: String, val label: String, val state: String, val target: String? = null, val count: Int? = null, val failed: String? = null,
         val items: List<String>? = null, val output: String? = null, val open: Boolean? = null, val undo: String? = null, val note: String? = null,
+        /** The end of the output is missing; `whole` gets it. */
+        val cut: Boolean? = null,
     )
     @Serializable data class Artifact(val title: String, val detail: String, val symbol: String)
     @Serializable data class Piece(val id: String, val blocks: List<Block>? = null, val steps: List<Step>? = null, val thought: List<Block>? = null, val artifact: Artifact? = null)
@@ -375,6 +403,10 @@ object TickReader : KSerializer<Tick> {
     val actions: List<Action>, val covered: Boolean, val ask: String? = null, val speak: String? = null, val recording: Recording? = null,
     val look: String, val still: Boolean? = null, val screen: String? = null, val islands: List<Rect>? = null, val plain: Boolean? = null,
     val workspace: String? = null, val root: Boolean? = null, val creates: Boolean? = null, val picks: Boolean? = null,
+    /** Held, the microphone offers the typed note too. */
+    val types: Boolean? = null,
+    /** False: Settings > Phone > Swipe gestures is off. Then no swipe leads anywhere. */
+    val swipes: Boolean? = null,
 ) {
     @Serializable data class Tab(val id: String, val label: String, val symbol: String, val badge: Int? = null)
     /** `create`: it makes something new and stands at the bottom right. */

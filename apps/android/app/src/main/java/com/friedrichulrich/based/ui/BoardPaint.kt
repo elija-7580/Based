@@ -88,7 +88,7 @@ class BoardDrawing(raw: JsonArray) {
             var first = here
             var index = 0
             while (index < way.size) {
-                val code = way[index].toInt()
+                val code = way[index].let { if (it % 1 == 0.0) it.toInt() else -1 }
                 val size = LENGTHS.getOrNull(code) ?: break
                 index++
                 if (index + size > way.size) break

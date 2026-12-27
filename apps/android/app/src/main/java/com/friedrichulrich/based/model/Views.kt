@@ -28,7 +28,11 @@ import kotlinx.serialization.Serializable
 }
 
 /** The pages of a database on a map. Only coordinates come here, and none of them is looked up anywhere. */
-@Serializable data class PlacesModel(val fit: Fit, val pins: List<Pin>, val picked: Picked? = null, val none: Rest) {
+@Serializable data class PlacesModel(
+    val fit: Fit, val pins: List<Pin>, val picked: Picked? = null, val none: Rest,
+    /** There are pins, though none may be in sight. */
+    val placed: Boolean? = null,
+) {
     /** A new `rev` takes the map there. In between it belongs to the hand. */
     @Serializable data class Fit(val lat: Double, val lon: Double, val latSpan: Double, val lonSpan: Double, val rev: Int)
     @Serializable data class Pin(val id: String, val lat: Double, val lon: Double, val title: String, val count: Int? = null, val on: Boolean? = null)
@@ -41,6 +45,8 @@ import kotlinx.serialization.Serializable
 @Serializable data class QuestionsModel(
     val title: String, val description: String? = null, val error: String? = null, val questions: List<Question>, val submit: String? = null,
     val responses: String, val done: Done? = null,
+    /** How often sending was refused. The errors here belong to that try. */
+    val tries: Int? = null,
 ) {
     @Serializable data class Options(val choices: List<Choice>, val many: Boolean? = null)
     /** `options`: answers as rows with a tick, in place of `items`. */

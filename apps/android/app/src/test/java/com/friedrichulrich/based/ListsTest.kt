@@ -3,6 +3,8 @@
 package com.friedrichulrich.based
 
 import androidx.compose.ui.geometry.Offset
+import com.friedrichulrich.based.model.Reader
+import com.friedrichulrich.based.ui.Echo
 import com.friedrichulrich.based.ui.Entry
 import com.friedrichulrich.based.ui.Fault
 import com.friedrichulrich.based.ui.below
@@ -13,8 +15,8 @@ import com.friedrichulrich.based.ui.sliceAt
 import com.friedrichulrich.based.ui.swipeEnd
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -23,31 +25,32 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ListsTest {
-    @Test fun aTickIsSeenFirstAndToldBeforeWhatComesNext() = runBlocking {
-        val told = ArrayList<String>()
-        val ticks = Ticks(this, 60)
-        // As the store does it: whatever goes to the workspace lets the ticks go first.
-        fun act(name: String) { ticks.flush(); told += name }
-        ticks.add { act("one") }
-        delay(10)
-        assertEquals(emptyList<String>(), told)
-        ticks.add { act("two") }
-        act("back")
-        assertEquals(listOf("one", "two", "back"), told)
-        delay(120)
-        assertEquals(listOf("one", "two", "back"), told)
+    @Test fun aTapNamesThePlaceItWasMeantFor() {
+        val told = ArrayList<Pair<String, List<Any?>>>()
+        val store = Store(CoroutineScope(Job()), Haptics(null)) { target, values, _ -> told += target to values }
+        fun list(page: String, seat: String) = assertTrue(store.take("list", Reader.parseToJsonElement("""{"page":"$page","title":"","views":[],"tools":[],"sections":[],"seat":"$seat"}""")))
+        list("a", "a\nboard")
+        store.act(Part.list, "tool", "sort")
+        assertEquals("seated" to listOf<Any?>("list", "a\nboard", "tool", "sort"), told.last())
+        // Told later than it was meant, it names the place itself.
+        val meant = store.lists["a"]?.seat
+        list("b", "b\n")
+        store.act(Part.list, "tool", "sort", seat = meant)
+        assertEquals("a\nboard", told.last().second[1])
+        store.act(Part.home, "tap", "x")
+        assertEquals("screens" to listOf<Any?>("home", "tap", "x"), told.last())
+        // What can't be read takes nothing away.
+        assertFalse(store.take("list", Reader.parseToJsonElement("""{"page":1}""")))
+        assertEquals("b", store.listAt)
     }
 
-    @Test fun aTickDoesNotHurryTheNextOne() = runBlocking {
-        val told = ArrayList<String>()
-        val ticks = Ticks(this, 200)
-        ticks.add { ticks.flush(); told += "one" }
-        delay(150)
-        ticks.add { ticks.flush(); told += "two" }
-        delay(100)
-        assertEquals(listOf("one"), told)
-        delay(200)
-        assertEquals(listOf("one", "two"), told)
+    @Test fun aSearchFieldKeepsItsWordsUntilThereAreNews() {
+        val echo = Echo()
+        assertTrue(echo.tells("a", "")); assertTrue(echo.tells("ab", "")); assertFalse(echo.tells("ab", ""))
+        // The answer to the first letter must not take the second one away.
+        assertEquals("ab", echo.hears("a", "ab")); assertEquals("ab", echo.hears("ab", "ab"))
+        // Cleared elsewhere.
+        assertEquals("", echo.hears("", "ab"))
     }
 
     @Test fun twoMenusOfOneNameStayApart() {

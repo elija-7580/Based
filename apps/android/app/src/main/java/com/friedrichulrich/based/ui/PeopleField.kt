@@ -54,6 +54,13 @@ import kotlinx.coroutines.sync.withLock
  *  goes, the last address goes. */
 private const val MARK = "\u200B"
 
+/** Every word stands somewhere in the name, the address or what is said about the person. */
+internal fun Choice.suits(words: String): Boolean {
+    val about = listOf(label, detail.orEmpty(), id).joinToString(" ")
+    val all = words.split(' ', '\n', '\t').filter { it.isNotEmpty() }
+    return all.isNotEmpty() && all.all { about.contains(it, true) }
+}
+
 /** Addresses, each a mark that can be taken out, and the field for the next one. The workspace says who fits and whether
  *  something is an address at all (apps/web/src/mail/RecipientField.tsx). `typed` is kept outside: "Send" also takes what was
  *  typed and not finished. It is asked for anew after every wait, the hand may have gone on. `set` answers false when this is no
@@ -115,7 +122,7 @@ fun PeopleField(
         }
         problem?.let { Words(it, Modifier.padding(bottom = 8.dp), Type.foot, palette.danger) }
         // Until the answer for the new words is there, those who fit the ones before stay only if they fit these as well.
-        if (on && words.isNotEmpty()) found.second.filter { found.first == words || it.id.contains(words, true) || it.label.contains(words, true) }.take(5).forEach { person -> key(person.id) { // The finger takes who it went down on, also when others arrive meanwhile.
+        if (on && words.isNotEmpty()) found.second.filter { found.first == words || it.suits(words) }.take(5).forEach { person -> key(person.id) { // The finger takes who it went down on, also when others arrive meanwhile.
             Row(Modifier.fillMaxWidth().press(enabled) { add(person.id) }.heightIn(min = 48.dp).semantics { testTag = "people-suggestion" }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 LetterMark(person.label.take(1).uppercase())
                 Column(Modifier.weight(1f)) { Words(person.label, lines = 1); person.detail?.let { Words(it, style = Type.foot, color = palette.quiet, lines = 1) } }

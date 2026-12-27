@@ -32,10 +32,10 @@ data class BlockLook(
     /** The ground this line shares with its neighbours, and whether it is the first or the last one on it. */
     val boxed: Boolean = false, val boxColor: String? = null, val boxDepth: Int = 0, val top: Boolean = false, val bottom: Boolean = false, val thing: PageLine.Thing? = null,
 ) {
-    /** The room for bullet, number, circle or chevron. */
+    /** The room for bullet, number, circle or chevron. A long number needs more (PageInk.lead). */
     val lead: Int get() = when (kind) { "bullet", "number", "toggle" -> 24; "todo", "callout" -> 32; "quote" -> 16; else -> if (folds) 28 else 0 }
-    /** Where the words begin. A ground reaches a little into the margin, so what stands on it moves in less. */
-    val indent: Int get() = depth * STEP + lead + if (boxed) PAD - OVER else 0
+    /** Where the mark begins. A ground reaches a little into the margin, so what stands on it moves in less. */
+    val edge: Int get() = depth * STEP + if (boxed) PAD - OVER else 0
     val before: Int get() = if (top) PAD + 5 else when (kind) { "h1" -> 18; "h2" -> 14; "h3", "h4" -> 10; "bullet", "number", "toggle" -> 2; "todo", "thing" -> 4; else -> 3 }
     val after: Int get() = if (bottom) PAD + 5 else when (kind) { "h1", "text", "quote", "callout", "code", "thing" -> 4; "h2", "bullet", "number", "toggle" -> 3; "h3", "h4" -> 2; "todo" -> 5; else -> 4 }
 
@@ -70,6 +70,14 @@ class PageInk(val palette: Palette, private val density: Float, private val font
     fun dp(value: Int): Float = value * density
     fun sp(value: Float): Float = value * density * fontScale
 
+    /** How a number in front of a line is written. */
+    val digits = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = sp(16f); fontFeatureSettings = "tnum" }
+    private val numbers = HashMap<String, Float>()
+    /** The room in front of the words. "100." needs more than "1.", and all of them more with large text. */
+    fun lead(look: BlockLook): Float = if (look.kind != "number" || look.mark == null) dp(look.lead) else max(dp(look.lead), numbers.getOrPut(look.mark) { digits.measureText(look.mark) + dp(6) })
+    /** Where the words begin. */
+    fun indent(look: BlockLook): Float = dp(look.edge) + lead(look)
+
     fun size(kind: String): Float = sp(when (kind) { "h1" -> 28f; "h2" -> 22f; "h3" -> 19f; "h4" -> 17f; "code" -> 14f; else -> 16f })
     fun face(kind: String, marks: String): Typeface {
         val code = kind == "code" || 'c' in marks
@@ -91,7 +99,8 @@ class PageInk(val palette: Palette, private val density: Float, private val font
 class BlockSpan(val look: BlockLook, private val ink: PageInk) : LeadingMarginSpan, LineHeightSpan, UpdateLayout {
     val before = ink.dp(look.before).roundToInt()
     val after = ink.dp(look.after).roundToInt()
-    override fun getLeadingMargin(first: Boolean): Int = ink.dp(look.indent).roundToInt()
+    private val margin = ink.indent(look).roundToInt()
+    override fun getLeadingMargin(first: Boolean): Int = margin
     override fun drawLeadingMargin(c: Canvas, p: Paint, x: Int, dir: Int, top: Int, baseline: Int, bottom: Int, text: CharSequence, start: Int, end: Int, first: Boolean, layout: Layout) = Unit
     override fun chooseHeight(text: CharSequence, start: Int, end: Int, spanstartv: Int, lineHeight: Int, fm: Paint.FontMetricsInt) {
         val whole = text as? Spanned ?: return
@@ -122,8 +131,8 @@ class RunSpan(val look: BlockLook, val marks: String, val color: String, val lin
 /** Keeps the room for a block without words and draws it. A card or a table lies over its room as a view of its own (PageThings.kt), `high` says how much that needs. */
 class ThingSpan(val thing: PageLine.Thing, val look: BlockLook, private val ink: PageInk, private val room: () -> Int, private val high: (String) -> Int?, private val picture: (String) -> Bitmap?) : ReplacementSpan() {
     private val over = thing.card != null || thing.table == true
-    init { if (Build.VERSION.SDK_INT >= 30 && !over) contentDescription = listOfNotNull(thing.title, thing.detail).joinToString(", ") }
-    private val width: Float get() = max(ink.dp(40), room() - ink.dp(look.indent) - 1)
+    init { if (Build.VERSION.SDK_INT >= 30 && !over) contentDescription = listOfNotNull(thing.title, thing.detail.takeIf { it != thing.title }).joinToString(", ") }
+    private val width: Float get() = max(ink.dp(40), room() - ink.indent(look) - 1)
 
     /** A picture in a column of this width. Small ones stay small, as in the browser. */
     private fun size(image: Bitmap?): Pair<Float, Float> {

@@ -527,6 +527,20 @@ class BasedUITest {
         check(wait(id("page_text"), 15) != null, "The page did not open again")
         pause(1.0)
         check(said() == written, "What was written is not what came back: “${said()}”")
+
+        // A version is one page deeper in the sheet. The way back of Android leads up there, and only then out of it.
+        tap(wait(By.desc("Page menu")), "the menu of the page")
+        photo("22-page-menu")
+        row("Version history")
+        if (tap(wait(By.text("Latest"), 15), "the latest version")) {
+            photo("22b-page-version")
+            check(seen(id("form-save")) != null, "The version does not open")
+            back()
+            check(wait(By.text("Version history")) != null && seen(id("form-save")) == null, "The way back does not lead to the versions")
+            back()
+        }
+        check(gone(id("form")), "The versions stay open")
+        check(said() == written, "The page is another one after a look at its versions")
         press("native-back", "back")
     }
 
@@ -1051,6 +1065,23 @@ class BasedUITest {
         press("form-save", "Save")
         check(find("Saved on this device", 15) != null, "The note was not saved")
         photo("90e-note-saved")
+
+        tap(wait(By.text("Done")), "Done")
+        // An emulator may have no microphone: then the app has to say so. Nothing at all is a fault.
+        press("native-speak", "the microphone")
+        // Android asks once whether the app may listen, and whether it may show the sign of a recording.
+        tap(wait(By.res(Pattern.compile(".*:id/permission_allow_foreground_only_button")), 12), "the permission to record")
+        wait(By.res(Pattern.compile(".*:id/permission_allow_button")), 6)?.let { tap(it, "the permission to notify") }
+        val stop = By.text("Stop")
+        val fault = By.text(Pattern.compile("(?s).*(Microphone unavailable|No audio recorded).*"))
+        check(until(15) { fresh(); device.findObject(stop) ?: device.findObject(fault) } != null, "The voice note neither records nor says why not")
+        photo("90f-voice-note")
+        pause(1.5)
+        seen(stop)?.let {
+            tap(it, "Stop")
+            check(gone(stop, 15), "The recording does not end, or was not saved")
+            photo("90g-voice-note-kept")
+        }
     }
 
     /** The graph: it moves, says what is linked, finds and filters pages, and leads to them. */
