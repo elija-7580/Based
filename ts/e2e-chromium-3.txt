@@ -1,61 +1,61 @@
-cancelled 9ca583554ad1bf5658e6b9bfaec34bf3aaf4251e
-  ✓  409 [chromium] › e2e/phone-native-start.spec.ts:150:1 › a pairing link fills the address, anything else is refused (1.2s)
-  ✓  407 [chromium] › e2e/phone-native-things.spec.ts:131:1 › Eine Datenbank zeigt ihre ersten Zeilen; Karte und Zeile öffnen (2.6s)
-  ✓  411 [chromium] › e2e/phone-native-start.spec.ts:179:3 › a shell that does not know the part › draws nothing, and the start of the workspace stays as it was (2.3s)
-  ✓  412 [chromium] › e2e/phone-native-things.spec.ts:160:1 › „/“ setzt eine Formel ein, das Blatt nimmt sie an, ein Fehler bleibt im Blatt (2.9s)
-  ✓  413 [chromium] › e2e/phone-native-start.spec.ts:193:3 › in the browser of a phone › the start is drawn by the workspace (2.2s)
-  ✓  414 [chromium] › e2e/phone-native-things.spec.ts:180:1 › Ein Knopf tut dasselbe wie im Browser; einer ohne Schritte führt in den Editor (2.5s)
-  ✓  416 [chromium] › e2e/phone-native-things.spec.ts:203:1 › Ein Transkript ohne seine Besprechung bleibt im Web (1.3s)
-  ✓  415 [chromium] › e2e/phone-row.spec.ts:31:1 › Eigenschaften einer Aufgabe: lesen, wählen, Datum mit Uhrzeit, nichts doppelt (2.9s)
-  ✓  410 [chromium] › e2e/phone-native-graph.spec.ts:199:1 › Sehr groß: die Übersicht fasst zusammen, „All pages“ schickt alles in einer Nachricht (9.3s)
-  ✓  419 [chromium] › e2e/phone-native-graph.spec.ts:218:1 › Ohne die Hülle zeichnet das Telefon im Browser den Graphen weiter selbst (1.6s)
-  ✓  418 [chromium] › e2e/phone-row.spec.ts:45:1 › Person suchen, hinzufügen und wieder abwählen (3.1s)
-  ✓  417 [chromium] › e2e/phone-shortcut.spec.ts:8:1 › Phone shortcut survives reload, opens Settings and leaves every button reachable (5.2s)
-  ✓  420 [chromium] › e2e/phone-today.spec.ts:11:1 › Continue opens the last page and formatting works above the keyboard (3.3s)
-  ✓  422 [chromium] › e2e/phone-shortcut.spec.ts:39:1 › The bar keeps its place on every screen and the microphone stands beside it, inside the screen (1.6s)
-  ✓  421 [chromium] › e2e/phone-row.spec.ts:55:1 › Unteraufgabe anlegen und öffnen, Kommentar schreiben, ändern und löschen (3.8s)
-  ✓  423 [chromium] › e2e/phone-today.spec.ts:63:1 › A request is read and decided on Home without a detour (3.4s)
-  ✓  424 [chromium] › e2e/phone-shortcut.spec.ts:67:1 › Agenda keeps all seven dates tappable and respects customization (3.4s)
-  ✓  425 [chromium] › e2e/phone-row.spec.ts:79:1 › Verbinden öffnet die Auswahl über der Seite (4.4s)
-  ✓  426 [chromium] › e2e/phone-today.spec.ts:84:1 › A reply to all names the sending account and every Cc before it is allowed (2.7s)
-  ✓  427 [chromium] › e2e/phone-shortcut.spec.ts:96:3 › A question is typed right above the keyboard and answered in the same sheet - 320 (3.3s)
-  ✓  430 [chromium] › e2e/phone-shortcut.spec.ts:96:3 › A question is typed right above the keyboard and answered in the same sheet - 390 (2.3s)
-  ✓  428 [chromium] › e2e/phone-writing.spec.ts:43:7 › Writing 320 × 640 light › touch editing keeps the selection above the keyboard on a long page (5.0s)
-  ✓  431 [chromium] › e2e/phone-shortcut.spec.ts:126:1 › A populated Home scrolls clear of the console (2.3s)
-  ✓  429 [chromium] › e2e/phone-today.spec.ts:104:1 › A mail nobody could check yet can be denied, not allowed (7.5s)
-  ✓  432 [chromium] › e2e/phone-writing.spec.ts:43:7 › Writing 320 × 640 dark › touch editing keeps the selection above the keyboard on a long page (5.1s)
-  ✓  434 [chromium] › e2e/phone-today.spec.ts:125:1 › Several requests wait behind the first and the Inbox shows the same card (4.4s)
-  ✓  433 [chromium] › e2e/plans.spec.ts:42:3 › Plans: Graph mit Wellen, Start, blockiert, Retry, Tasten (light) (8.3s)
-  ✓  435 [chromium] › e2e/phone-writing.spec.ts:43:7 › Writing 640 × 320 light › touch editing keeps the selection above the keyboard on a long page (4.6s)
-  ✓  436 [chromium] › e2e/phone-today.spec.ts:153:1 › The iPhone bridge declines only the reviewed revision and never replays a decision (2.1s)
-  ✓  438 [chromium] › e2e/phone-writing.spec.ts:43:7 › Writing 640 × 320 dark › touch editing keeps the selection above the keyboard on a long page (4.8s)
-  ✓  439 [chromium] › e2e/phone-today.spec.ts:191:1 › Home leads to the agenda and back, the plus creates and a quick note keeps its draft (5.1s)
-  ✓  441 [chromium] › e2e/phone-today.spec.ts:235:1 › Typing / or @ in Ask Based opens a list on the keyboard (3.4s)
-  ✓  440 [chromium] › e2e/phone-writing.spec.ts:43:7 › Writing 390 × 844 light › touch editing keeps the selection above the keyboard on a long page (4.6s)
-  ✓  437 [chromium] › e2e/plans.spec.ts:42:3 › Plans: Graph mit Wellen, Start, blockiert, Retry, Tasten (dark) (9.8s)
-  ✓  443 [chromium] › e2e/phone-writing.spec.ts:43:7 › Writing 390 × 844 dark › touch editing keeps the selection above the keyboard on a long page (5.2s)
-  ✓  442 [chromium] › e2e/preview-match.spec.ts:35:1 › Voller Workspace: Home, Eingabefeld auf einer Kante mit dem Inhalt und ohne Technik-Zeile (8.3s)
-  ✓  444 [chromium] › e2e/plans.spec.ts:202:3 › Plans: neuer Plan aus Vorlage, Budget, Budget-Hinweise, Löschen – per Tastatur (light) (8.2s)
-  ✓  445 [chromium] › e2e/phone-writing.spec.ts:43:7 › Writing 430 × 932 light › touch editing keeps the selection above the keyboard on a long page (5.3s)
-  ✓  446 [chromium] › e2e/preview-match.spec.ts:55:1 › Eingabefeld auf Home mit verbundenem Modell: Knöpfe in einer Zeile unter dem Text, kurzer Name, Denkstufe nur mit „Show agent details“ (4.2s)
-  ✓  448 [chromium] › e2e/phone-writing.spec.ts:43:7 › Writing 430 × 932 dark › touch editing keeps the selection above the keyboard on a long page (4.8s)
-  ✓  447 [chromium] › e2e/plans.spec.ts:202:3 › Plans: neuer Plan aus Vorlage, Budget, Budget-Hinweise, Löschen – per Tastatur (dark) (8.3s)
-  ✓  450 [chromium] › e2e/phone-writing.spec.ts:43:7 › Writing 844 × 390 light › touch editing keeps the selection above the keyboard on a long page (4.5s)
-  ✓  449 [chromium] › e2e/preview-match.spec.ts:86:1 › Voller Workspace: Eingang, der Kreis zeigt den Stand und nur die Entscheidung ist blau (8.3s)
-  ✓  451 [chromium] › e2e/project-page.spec.ts:26:1 › Projektseite: Name, Ziel, Stand und Budget ändert man an ihrer Stelle (3.3s)
-  ✓  454 [chromium] › e2e/project-page.spec.ts:75:1 › Projektseite: der Text lässt sich direkt schreiben, die Seite entsteht erst mit dem Schreiben (3.7s)
-  ✓  452 [chromium] › e2e/phone-writing.spec.ts:43:7 › Writing 844 × 390 dark › touch editing keeps the selection above the keyboard on a long page (5.5s)
-  ✓  455 [chromium] › e2e/project-page.spec.ts:97:1 › Projektseite: Auftrag aus dem Eingabefeld steht ohne „For …:“ unter „Now“ (2.9s)
-  ✓  457 [chromium] › e2e/project-page.spec.ts:114:1 › Projektseite: Escape schließt das Formular zum Vergeben auch, bevor sein Feld den Fokus hat (2.3s)
-  ✓  456 [chromium] › e2e/phone-writing.spec.ts:43:7 › Writing 932 × 430 light › touch editing keeps the selection above the keyboard on a long page (4.8s)
-  ✓  453 [chromium] › e2e/preview-match.spec.ts:110:1 › Voller Workspace: Aufgaben öffnen ruhig, Rahmen und Werkzeuge kommen mit der ersten Taste (11.0s)
-  ✓  458 [chromium] › e2e/project-page.spec.ts:130:5 › Projektseite: eine Spalte, Eingabefeld unten, nichts läuft heraus (1280 × 820, light) (4.1s)
-  ✓  459 [chromium] › e2e/phone-writing.spec.ts:43:7 › Writing 932 × 430 dark › touch editing keeps the selection above the keyboard on a long page (5.2s)
-  ✓  461 [chromium] › e2e/project-page.spec.ts:130:5 › Projektseite: eine Spalte, Eingabefeld unten, nichts läuft heraus (900 × 600, light) (3.8s)
-  ✓  462 [chromium] › e2e/quick-commands.spec.ts:20:1 › „new task“ legt eine Aufgabe an (2.7s)
-  ✓  464 [chromium] › e2e/quick-commands.spec.ts:32:1 › „routines“ öffnet den Reiter, „dark mode“ die Einstellung an ihrer Stelle (2.6s)
-  ✓  463 [chromium] › e2e/project-page.spec.ts:130:5 › Projektseite: eine Spalte, Eingabefeld unten, nichts läuft heraus (1728 × 1000, light) (3.7s)
-  ✓  460 [chromium] › e2e/preview-match.spec.ts:157:1 › Voller Workspace: Datenbank als ganze Seite, „New“ ist die eine Haupthandlung (9.5s)
-  ✓  465 [chromium] › e2e/quick-commands.spec.ts:46:1 › eine gefundene Seite bleibt vor den Funktionen, Enter öffnet sie (2.7s)
-  ✓  467 [chromium] › e2e/review-calendar.spec.ts:39:1 › 28: eine andere Länge behält die gewählte Zeit, und was wegfällt, steht da (3.9s)
-  ✓  466 [chromium] › e2e/project-page.spec.ts:130:5 › Projektseite: eine Spalte, Eingabefeld unten, nichts läuft heraus (1280 × 820, dark) (4.5s)
+success 47da9ba77d66f855c407350216d24171d41b4842
+  ✓  504 [chromium] › e2e/squad-map.spec.ts:7:40 › Squad handoffs follow live work (dark) (2.6s)
+  ✓  503 [chromium] › e2e/squad-builder.spec.ts:40:40 › Squad bauen: Vorschläge, neuer Agent und Ziehen im Editor (dark) (3.8s)
+  ✓  505 [chromium] › e2e/start-cost.spec.ts:49:1 › Sync-Stand und Hinweise zeichnen Home nicht neu (2.2s)
+  ✓  506 [chromium] › e2e/team-links.spec.ts:12:1 › Links auf Agent, Squad und Routine wählen genau dieses Ding (1.7s)
+  ✓  507 [chromium] › e2e/squad-builder.spec.ts:89:40 › Squads-Seite: Agenten zwischen Squads ziehen, Menü und Undo (light) (4.3s)
+  ✓  509 [chromium] › e2e/team-skills.spec.ts:11:1 › Skills: importieren, ausschalten, öffnen (4.0s)
+  ✓  511 [chromium] › e2e/today.spec.ts:19:1 › Eine Idee ohne Maus oder verlorene Zeichen speichern und aus Home öffnen (1.4s)
+  ✓  510 [chromium] › e2e/squad-builder.spec.ts:89:40 › Squads-Seite: Agenten zwischen Squads ziehen, Menü und Undo (dark) (3.8s)
+  ✓  512 [chromium] › e2e/today.spec.ts:38:1 › Mail in der Arbeitsliste und ein vollständiger fälliger Eintrag bei 900 (2.6s)
+  ✓  513 [chromium] › e2e/squad-builder.spec.ts:130:1 › Fertiger Squad: mit einem Klick anlegen oder erst ansehen (1.7s)
+  ✓  514 [chromium] › e2e/today.spec.ts:88:1 › Zurückstellen überlebt Bereichswechsel und lässt Fälligkeit unverändert (1.8s)
+  ✓  515 [chromium] › e2e/squad-builder.spec.ts:147:1 › „Draft with AI“ füllt den Entwurf, gespeichert wird erst mit Create (1.9s)
+  ✓  516 [chromium] › e2e/today.spec.ts:113:1 › Modellhinweis auf Home folgt Anmeldung, offline und erneuter Verbindung (2.1s)
+(node:21568) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  518 [chromium] › e2e/today.spec.ts:145:1 › Grund in der Zeile, erneuter Versuch aus der Auswahl mit R (2.6s)
+  ✓  519 [chromium] › e2e/today.spec.ts:177:1 › Gedrücktes E erledigt der Reihe nach, ein Undo holt die Folge zurück (1.4s)
+{"t":"2026-12-27T07:33:31.597Z","level":"warning","category":"server","message":"access denied","client":"device fd8f2a31-adf1-4687-98d6-4c0f2e01a345","path":"/two-factor/v1/start","attempts":1}
+  ✓  520 [chromium] › e2e/today.spec.ts:192:1 › Mehrmals zurückstellen ohne zugänglichen Sitzungsspeicher (1.2s)
+  ✓  508 [chromium] › e2e/start-cost.spec.ts:66:1 › Viele Wechsel zwischen den Bereichen lassen keine Knoten und Listener liegen (19.4s)
+  ✓  521 [chromium] › e2e/ui-finish-team.spec.ts:9:3 › Kennzahlen und Vorlagen ohne Kacheln oder Rahmen (light) (4.2s)
+  ✓  517 [chromium] › e2e/two-factor-company.spec.ts:105:1 › Besitzer: zweiten Faktor einschalten und Firmen-Login einrichten (12.0s)
+  ✓  522 [chromium] › e2e/ui-finish-team.spec.ts:9:3 › Kennzahlen und Vorlagen ohne Kacheln oder Rahmen (dark) (4.3s)
+{"t":"2026-12-27T07:35:04.150Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":1}
+  ✓  523 [chromium] › e2e/two-factor-company.spec.ts:187:1 › Frisches Gerät: Besitzer braucht den Code (4.7s)
+  ✓  524 [chromium] › e2e/two-factor-company.spec.ts:221:1 › Frisches Gerät: Kollegin tritt über die Firma bei und sieht nur Freigegebenes (4.5s)
+  ✓  525 [chromium] › e2e/two-factor-company.spec.ts:280:1 › Seite des Servers mit dem Code zum Abtippen (Mac- und iPhone-App) (167ms)
+
+
+  1) [chromium] › e2e/mail-real.spec.ts:56:1 › Mail mit Tasten gegen echten IMAP/SMTP: Leiste und Kopf fangen keine Tasten, Entwurf übersteht Neuladen, volles Postfach steht da 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('button', { name: 'Continue reply' })
+    Expected: visible
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByRole('button', { name: 'Continue reply' }) with timeout 15000ms
+      - waiting for getByRole('button', { name: 'Continue reply' })
+
+
+      100 |   // Die angefangene Antwort liegt auf dem Gerät (mail/draftKeeper.ts) und wartet an der Unterhaltung.
+      101 |   const again = page.getByRole("button", { name: "Continue reply" });
+    > 102 |   await expect(again).toBeVisible({ timeout: 15_000 });
+          |                       ^
+      103 |   await again.click();
+      104 |   await expect(composer.locator("textarea").first()).toHaveValue(/Sounds good, see you there\./, { timeout: 15_000 });
+      105 |
+        at /home/runner/work/Based/Based/apps/web/e2e/mail-real.spec.ts:102:23
+
+    Error Context: test-results/mail-real-Mail-mit-Tasten--6ab3a-en-volles-Postfach-steht-da-chromium/error-context.md
+
+    Error Context: test-results/mail-real-Mail-mit-Tasten--6ab3a-en-volles-Postfach-steht-da-chromium/error-context.md
+
+  1 flaky
+    [chromium] › e2e/mail-real.spec.ts:56:1 › Mail mit Tasten gegen echten IMAP/SMTP: Leiste und Kopf fangen keine Tasten, Entwurf übersteht Neuladen, volles Postfach steht da 
+  12 skipped
+  509 passed (11.4m)
