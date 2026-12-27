@@ -3,7 +3,7 @@
 // Entf), Agent-Strich für von Agenten geänderte Zeilen.
 import { memo, useImperativeHandle, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as RPointerEvent } from "react";
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
-import { dbops, deleteRows, isCompleted, isTaskTracker, personLabel, plainText,
+import { dbops, withRowContents, deleteRows, isCompleted, isTaskTracker, personLabel, plainText,
   CALCULATION_LABELS, calculationOptions, calculationText, propertyOf, pv, setCalculation, setColumnWidth, setColumnWidths, setValue, valueCase,
   setValues, visiblePropertyIDs, type Block, type Database, type DatabaseView, type PropertySchema, type QueryResult, type WorkspaceStore,
 } from "@based/core";
@@ -178,7 +178,7 @@ export function SelectionBar({ ids, onClear, onDeleted, onDone }: { ids: string[
       {bulk.map((p) => <BasedMenu key={p.id} label={p.name} size="sm" variant="ghost" items={itemsFor(p)} />)}
       {rowActions?.openInTabs && <button type="button" className="dbui-chip" onClick={() => rowActions.openInTabs!(ids)}>Open in new tabs</button>}
       {rowActions?.copyLinks && <button type="button" className="dbui-chip" onClick={() => rowActions.copyLinks!(ids)}>Copy links</button>}
-      {!locked && !hasAppRows(store, db) && <button type="button" className="dbui-chip" onClick={() => { dbops.duplicateRows(store, ids); onClear(); }}>Duplicate</button>}
+      {!locked && !hasAppRows(store, db) && <button type="button" className="dbui-chip" onClick={() => { withRowContents(store, ids, () => dbops.duplicateRows(store, ids)); onClear(); }}>Duplicate</button>}
       {!locked && <button type="button" className="dbui-chip danger" onClick={() => { deleteRows(store, ids); const gone = justDeleted(store, n); onClear(); onDeleted(gone); }}>Delete</button>}
       <BasedKeys keys="Esc" />
       <BasedIconButton label="Clear selection" size="sm" icon={<Icon name="close" size={14} />} onClick={onClear} />
@@ -572,7 +572,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
     if (locked) return;
     // Tasten gelten der Auswahl, auch wenn die aktive Zelle daneben steht; das Werkzeug einer Zeile gilt dieser Zeile.
     const ids = selected.has(rowID) || (byKey && selected.size) ? [...selected] : [rowID];
-    if (tool === "duplicate") { if (appRows) return; dbops.duplicateRows(store, ids); return; }
+    if (tool === "duplicate") { if (appRows) return; withRowContents(store, ids, () => dbops.duplicateRows(store, ids)); return; }
     // Nach dem Löschen steht die aktive Zelle auf der nächsten Zeile (sonst auf der vorigen).
     if (active && ids.includes(active.rowID)) {
       const order = visibleOrder.filter((id) => !ids.includes(id) || id === active.rowID);

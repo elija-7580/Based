@@ -6,7 +6,7 @@
 // schickt sie an die Hülle (`renderSystemList`, apps/web/src/mobile/NativeList.tsx).
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  addMonths, addRow as addRowTo, addRowOnDay, cellText, deleteRows, duplicateRow, formatDateShort, formatDay, formatValue, isCompleted, moveRow, moveRowToCell, moveRowToGroup, pv, setCompleted, setGroupBy, setTaskRepeat, setValue,
+  addMonths, addRow as addRowTo, addRowOnDay, cellText, deleteRows, duplicateRow, withRowContents, formatDateShort, formatDay, formatValue, isCompleted, moveRow, moveRowToCell, moveRowToGroup, pv, setCompleted, setGroupBy, setTaskRepeat, setValue,
   spanLabel, startOfMonth, TASK_REPEATS, TIMELINE_SCALES, timelineRange, timelineTicks, updateView, valueCase, values, ymdOf,
   type Block, type Database, type DatabaseView, type DateValue, type PropertySchema, type QueryEngine, type QueryResult, type RowGroup, type RowSpan, type TaskRepeat, type TimelineScale,
 } from "@based/core";
@@ -230,7 +230,7 @@ export function SystemList({ view, search, onSearch, views, onView, tools, entry
     // Was jedes Objekt kann (verknüpfen, Link kopieren …), steht gesammelt: Das Menü bleibt kurz, „Delete“ in Sicht.
     if (shared.length > 2) commands.push({ id: "more", label: "More", choices: shared.map((a, i) => ({ id: String(i), label: a.label, on: false })), run: (i) => shared[Number(i)]?.run() });
     else commands.push(...shared.map((a, i): SystemCommand => ({ id: "shared:" + i, label: a.label, run: a.run })));
-    if (!locked) commands.push(...(appRows ? [] : [{ id: "duplicate", label: "Duplicate", run: () => { duplicateRow(store, row.id); } }]),
+    if (!locked) commands.push(...(appRows ? [] : [{ id: "duplicate", label: "Duplicate", run: () => { withRowContents(store, [row.id], () => duplicateRow(store, row.id)); } }]),
       { id: "delete", label: "Delete", danger: true, leaves: true, ...(completion ? {} : { edge: "trailing" as const }), run: () => { deleteRows(store, [row.id]); undoable("Deleted"); } });
     return { id: row.id, title: rowTitle(row), ...(emoji ? { icon: emoji } : {}), ...(detail ? { detail } : {}), ...(when && completion ? { due: dueLabel(when, date) } : {}), ...(span ? spanned(span) : {}),
       ...(cover && Object.values(cover)[0] ? { cover: cover as NonNullable<SystemRow["cover"]> } : {}), ...(done === undefined ? {} : { done, ...(locked ? { fixed: true as const } : {}) }),

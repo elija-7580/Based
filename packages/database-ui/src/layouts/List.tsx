@@ -2,7 +2,7 @@
 import { cardKeys } from "../cardKeys.js";
 import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
-import { dbops, deleteRows, isCompleted, isTaskTracker, plainText, propertyOf, RUN_ROW_PROPERTIES, setCompleted, sortByHand, valueCase, type Completion, type Database, type DateValue, type Block, type DatabaseView, type PropertySchema, type QueryResult, type WorkspaceStore } from "@based/core";
+import { dbops, withRowContents, deleteRows, isCompleted, isTaskTracker, plainText, propertyOf, RUN_ROW_PROPERTIES, setCompleted, sortByHand, valueCase, type Completion, type Database, type DateValue, type Block, type DatabaseView, type PropertySchema, type QueryResult, type WorkspaceStore } from "@based/core";
 import { CellView, Check } from "../cells/CellView.js";
 import { CellEditor } from "../cells/CellEditor.js";
 import { canEdit, checkable, hasAppRows, isAppProperty } from "../logic/appRows.js";
@@ -284,7 +284,7 @@ export function ListLayout({ view, result, search }: { view: DatabaseView; resul
   tool.current = (row, t, byKey) => {
     // Tasten gelten der Auswahl, das Werkzeug einer Zeile dieser Zeile (und der Auswahl, wenn sie dazugehört).
     const ids = pick.has(row.id) || (byKey && pick.ids.length) ? [...pick.ids] : [row.id];
-    if (t === "duplicate") { if (hasAppRows(store, db)) return; dbops.duplicateRows(store, ids); return; }
+    if (t === "duplicate") { if (hasAppRows(store, db)) return; withRowContents(store, ids, () => dbops.duplicateRows(store, ids)); return; }
     const all = order(), rest = all.filter((id) => !ids.includes(id) || id === row.id);
     const k = rest.indexOf(row.id);
     const next = ids.includes(row.id) ? rest[k + 1] ?? rest[k - 1] : row.id;

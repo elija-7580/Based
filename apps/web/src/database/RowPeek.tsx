@@ -3,7 +3,7 @@
 // Editor-Steckplatz. Welche Zeile offen ist und die Reihenfolge fürs Blättern kommen aus @based/database-ui.
 import { createContext, useEffect, useRef, useState, useSyncExternalStore, type PointerEvent as RPointerEvent } from "react";
 import { BasedDetailPanel, BasedDetailOverlay, BasedIconButton } from "@based/ui/astryx";
-import { plainText, WORKSPACE_RUNS_DATABASE_ID } from "@based/core";
+import { lacksRowContents, loadRowContents, plainText, type WorkspaceStore, WORKSPACE_RUNS_DATABASE_ID } from "@based/core";
 import { RowProperties, type PeekRenderProps } from "@based/database-ui";
 import { BlockView } from "../components/BlockView.js";
 import { slots } from "../slots.js";
@@ -57,8 +57,22 @@ function useSettledRow(rowID: string, delay = 180): string {
   return settled;
 }
 
+/** Die Datenbank führt ihre Zeilen ohne Inhalt: vor dem Editor holen, was in dieser steht. */
+function useRowContents(store: WorkspaceStore, rowID: string): "loading" | "ready" | "failed" {
+  const [got, setGot] = useState<{ store: WorkspaceStore; rowID: string; ok: boolean }>();
+  useEffect(() => {
+    let alive = true;
+    const done = (ok: boolean) => { if (alive) setGot({ store, rowID, ok }); };
+    void loadRowContents(store, [rowID])?.then(() => done(true), () => done(false));
+    return () => { alive = false; };
+  }, [store, rowID]);
+  if (got?.store !== store || got.rowID !== rowID) return lacksRowContents(store) ? "loading" : "ready";
+  return got.ok || !lacksRowContents(store) ? "ready" : "failed";
+}
+
 function Body({ p }: { p: Props }) {
   const settled = useSettledRow(p.rowID);
+  const contents = useRowContents(p.store, p.rowID);
   // BSD-238: per Tastatur geöffnet (Fokus noch im Raster oder nirgends): Fokus in den Peek, damit Esc und Tab dort wirken.
   const bodyRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -81,11 +95,11 @@ function Body({ p }: { p: Props }) {
       <div ref={bodyRef} className="row-peek-body" data-testid="row-peek" data-row-id={p.rowID} data-mode={p.mode} tabIndex={-1} data-autofocus={titleFirst(p) ? undefined : ""}>
         <BasedDetailPanel title={<Title key={"title:" + p.rowID} p={p} />} fields={<RowProperties key={p.rowID} rowID={p.rowID} />} />
         <div className="row-peek-content" data-testid="row-peek-content">
-          {settled !== p.rowID
+          {contents === "failed" ? <p className="t-desc">This page can't be shown here.</p> : settled !== p.rowID || contents !== "ready"
             ? <p className="t-desc row-peek-loading" aria-busy="true">Opening…</p>
             : RunBody ? <RunBody rowID={p.rowID} readOnly={readOnly} onOpenPage={p.onOpenPage}>{text}</RunBody> : text}
         </div>
-        {Activity && settled === p.rowID ? <Activity key={p.rowID} rowID={p.rowID} readOnly={readOnly} /> : null}
+        {Activity && settled === p.rowID && contents === "ready" ? <Activity key={p.rowID} rowID={p.rowID} readOnly={readOnly} /> : null}
       </div>
     </InPeek.Provider>
   );

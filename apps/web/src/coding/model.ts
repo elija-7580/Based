@@ -31,6 +31,17 @@ function displayEvent(event: StoredChatEvent): StoredChatEvent {
     ? { ...event, name: verb } : event;
 }
 
+/**
+ * Ereignisse kommen nur hinten dazu: Nachrichten und beendete Antworten bleiben dieselben Objekte. Sonst zeichnet jedes
+ * Textstück des Agenten den ganzen Verlauf neu.
+ */
+export function keepFinished(before: readonly TranscriptItem[], now: readonly TranscriptItem[]): TranscriptItem[] {
+  return now.map((item, i) => {
+    const old = before[i];
+    return old && old.id === item.id && (old.kind === "user" || old.turn.done) ? old : item;
+  });
+}
+
 export class CodingModel {
   readonly client: CodingClient;
   private state: CodingUIState = EMPTY;
@@ -284,7 +295,7 @@ export class CodingModel {
         }
         if (r.events.length > 0) {
           const events = [...this.state.events, ...r.events];
-          this.set({ events, items: foldTranscript(events.map(displayEvent)).items });
+          this.set({ events, items: keepFinished(this.state.items, foldTranscript(events.map(displayEvent)).items) });
         }
         else if (r.state !== "running" && r.state !== "starting") await new Promise((res) => setTimeout(res, this.retryMs));
         const cur = this.state.sessions.find((s) => s.id === id);

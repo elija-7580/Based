@@ -3,6 +3,7 @@
 // je App getrennt, Based Beta und Based Next kommen sich nicht in die Quere). Rechte: capabilities/default.json
 // ($APPDATA/pre-update). Geschrieben wird atomar (.tmp, dann umbenennen).
 import { PRE_UPDATE_DIR, type BackupTarget, type PreUpdateResult, writePreUpdateBackup } from "@based/core";
+import { nextMessage } from "../worker/nextMessage.js";
 
 /** Archiv des ganzen Workspaces (main.tsx setzt es: Store-Tab → „Export → Based archive“). */
 let archiveSource: (() => Promise<Uint8Array>) | undefined;
@@ -51,7 +52,7 @@ export async function backupBeforeUpdate(from: string, to: string, target?: Back
   const source = archiveSource;
   if (!source) return { ok: false, message: "The workspace isn't open in this window" };
   try {
-    return await writePreUpdateBackup(target ?? (await tauriPreUpdateTarget()), { archive: source, from, to });
+    return await writePreUpdateBackup(target ?? (await tauriPreUpdateTarget()), { archive: source, from, to, steps: { pause: nextMessage } });
   } catch (e) {
     return { ok: false, message: e instanceof Error ? e.message : String(e) };
   }
