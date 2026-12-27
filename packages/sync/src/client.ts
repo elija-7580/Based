@@ -128,6 +128,11 @@ export class SyncServerChangeError extends Error {
   }
 }
 
+/** `onStatus`, solange eine Runde schon länger offen ist: Der Server hat noch nicht geantwortet. */
+export const SYNC_WAITING = "Waiting for the server";
+const WAITING_AFTER_MS = 5000;
+/** Eine Antwort, die nicht vom Server stammen kann (Anmeldeseite eines WLANs, Proxy). */
+export const NOT_FROM_SERVER = "Something else answered instead of the server. You may need to sign in to this Wi-Fi first.";
 /** Status, solange ein Serverwechsel auf die Zustimmung des Nutzers wartet. */
 export const SERVER_CHANGE_PAUSED = "Sync paused: this is a different sync server. Confirm before this device's data is sent to it.";
 
@@ -193,6 +198,13 @@ export interface SyncClientOptions {
   beforePush?: (everything: boolean) => Promise<void>;
   /** Ein Serverwechsel wartet auf Zustimmung (`ServerChange`) bzw. ist erledigt (`undefined`). */
   onServerChange?: (change: ServerChange | undefined) => void;
+  /**
+   * Was der Server nicht annahm (geteilte Seite ohne Recht zum Bearbeiten), bevor seine Fassung es ersetzt. `theirs`:
+   * davon das, wovon er eine hat; das Übrige kennt er nicht.
+   */
+  onRefused?: (keys: ReadonlySet<RecordKeyString>, theirs: ReadonlySet<RecordKeyString>) => void;
+  /** So lange darf eine Runde dauern, bis `SYNC_WAITING` gemeldet wird (Standard 5 s). */
+  waitingAfterMs?: number;
   /** BSD-286: Die eigene Uhr weicht um `skewMs` (Server minus Gerät) ab bzw. stimmt wieder (`undefined`). */
   onClockSkew?: (skewMs: number | undefined) => void;
 }
@@ -572,7 +584,13 @@ export class SyncClient {
         alive();
         throw new SyncHTTPError(res.status, name, text);
       }
-      return (await res.json()) as T;
+      try {
+        return (await res.json()) as T;
+      } catch (e) {
+        // Eine Anmeldeseite des WLANs etwa. Nur kaputtes JSON, nicht eine abgerissene Antwort.
+        if (e instanceof SyntaxError) throw new Error(NOT_FROM_SERVER);
+        throw e;
+      }
     };
     try {
       const parsed = await (waitMs === undefined ? this.limits.run(name, signal, answer) : withDeadline(waitMs + (this.opts.requestLimitMs ?? WAIT_SLACK_MS), signal, answer));
@@ -619,6 +637,8 @@ export class SyncClient {
       return;
     }
     const epoch = this.epoch;
+    // Eine Leitung, die annimmt und nicht antwortet, hält die Runde lange offen. So lange ist „Synced“ nicht wahr.
+    const waiting = setTimeout(() => { if (epoch === this.epoch) this.opts.onStatus?.(SYNC_WAITING); }, this.opts.waitingAfterMs ?? WAITING_AFTER_MS);
     try {
       const r = await this.syncOnce();
       if (epoch !== this.epoch) return;
@@ -642,6 +662,8 @@ export class SyncClient {
         // Die Änderungen bleiben hier und gehen später raus.
         this.opts.onStatus?.("Sync error: The server can't save changes. Check its free disk space.");
       } else this.opts.onStatus?.(e instanceof StoreReadOnlyError ? "Sync paused: Based can't save changes on this device" : `Sync error: ${this.lastError}`);
+    } finally {
+      clearTimeout(waiting);
     }
   }
 
@@ -856,6 +878,8 @@ export class SyncClient {
       const held = new Map(newer.map((r) => [recordKey(r), r.data.stamp as Stamp | undefined]));
       newer = this.mergeIncoming(newer, reply, rejected);
       this.sendUnseenAgain(reply.unseen, sent, held);
+      const refused = new Set([...rejected].filter((k) => !restamped.includes(k)));
+      if (refused.size > 0) this.opts.onRefused?.(refused, new Set(newer.map(recordKey)));
       // Neuere Server-Kopien gewinnen; was der Server gelöscht hält (neuerer Tombstone), wird auch hier gelöscht.
       if (newer.length > 0 || deleted.keys.length > 0) this.store.applyRemote(newer, deleted.keys, deleted.stamps, rejected);
       result.pushed += records.length + deletions.length;
