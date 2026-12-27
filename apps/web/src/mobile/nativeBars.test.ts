@@ -47,6 +47,20 @@ describe("Leisten der Hülle", () => {
     expect(sent.at(-1)!.settles).toBeUndefined();
   });
 
+  it("lädt der nächste Schirm, liegt das Web schon vor dem nächsten Bild durchsichtig da", async () => {
+    shell(`<div data-native-page="list:tasks"></div>`);
+    start();
+    document.querySelector(".panel")!.innerHTML = `<div class="screen-loading" role="status"></div>`;
+    // Nur der Beobachter des DOM ist dran, noch kein Bild.
+    await Promise.resolve();
+    expect(root.hasAttribute("data-native-waits")).toBe(true);
+    await vi.advanceTimersByTimeAsync(50);
+    expect(root.hasAttribute("data-native-waits")).toBe(true);
+    // Lädt es zu lange, sagt es das Web selbst.
+    await vi.advanceTimersByTimeAsync(700);
+    expect(root.hasAttribute("data-native-waits")).toBe(false);
+  });
+
   it("die Suche nennt nicht das „Zurück“ der Seite darunter (P1-007)", async () => {
     shell(`${BACK}<div data-native-page="page:b"></div>`);
     start();

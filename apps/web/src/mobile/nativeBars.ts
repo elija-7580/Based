@@ -114,6 +114,7 @@ type Given = Pick<BarState, "tabs" | "tab" | "ask" | "speak" | "types" | "worksp
 const HOLD = 100;
 /** So lange (ms) bleibt der letzte Schirm der Hülle stehen, während der nächste lädt. Danach sagt das Web selbst, dass es lädt. */
 const WAIT = 600;
+const PAGE = "[data-native-page=search], .shell[data-phone] .panel:not([data-slide]) [data-native-page]";
 const LOADS = ".shell[data-phone] .panel:not([data-slide]) :is(.screen-loading, .page-opening)";
 
 export function followBars(port: Port, given: () => Given, on: BarHandlers) {
@@ -123,6 +124,12 @@ export function followBars(port: Port, given: () => Given, on: BarHandlers) {
   let sent = "", frame = 0, misses = 0, over = 0, held = 0, taken = false, freed = false, stopped = false, again: ReturnType<typeof setTimeout> | undefined, late: ReturnType<typeof setTimeout> | undefined;
   // Je Knopf das Menü, das iOS dafür zuletzt geholt hat: Zwei Menüs dicht hintereinander vertauschen ihre Zeilen nicht.
   const open = new Map<string, readonly MenuEntry[]>();
+  // Zwischen zwei Schirmen lädt der nächste. Bis dahin liegt das Web durchsichtig über dem letzten, statt kurz „Opening…“ darüberzulegen.
+  const waits = (screen: boolean) => {
+    const loads = !screen && !freed && (held > 0 || !!root.dataset.nativeScreen) && [...document.querySelectorAll(LOADS)].some(drawn);
+    if (loads && !held) { held = performance.now(); setTimeout(soon, WAIT); } else if (!loads) held = 0;
+    root.toggleAttribute("data-native-waits", loads && performance.now() - held < WAIT);
+  };
   const send = () => {
     frame = 0;
     if (stopped) return;
@@ -137,10 +144,7 @@ export function followBars(port: Port, given: () => Given, on: BarHandlers) {
     // Einen Schritt tiefer steht oben „Zurück“ statt der Kapseln, sonst führte aus der Agenda nichts Sichtbares hinaus.
     else if (head.step) delete now.root;
     delete head.step;
-    // Zwischen zwei Schirmen lädt der nächste. Bis dahin liegt das Web durchsichtig über dem letzten, statt kurz „Opening…“ darüberzulegen.
-    const loads = !head.screen && !freed && (held > 0 || !!root.dataset.nativeScreen) && [...document.querySelectorAll(LOADS)].some(drawn);
-    if (loads && !held) { held = performance.now(); setTimeout(soon, WAIT); } else if (!loads) held = 0;
-    root.toggleAttribute("data-native-waits", loads && performance.now() - held < WAIT);
+    waits(!!head.screen);
     if (head.screen && !freed) root.dataset.nativeScreen = head.screen; else delete root.dataset.nativeScreen;
     // Fast jeder Dialog wird gleich ein Blatt von iOS (NativePanel.tsx). Bis das feststeht, bleibt der Schirm: Sonst zuckte er für ein Bild weg.
     if (head.covered && head.screen && !root.hasAttribute("data-bars-covered")) {
@@ -198,7 +202,11 @@ export function followBars(port: Port, given: () => Given, on: BarHandlers) {
   };
   root.setAttribute("data-native-bars", "");
   (window as Window & { basedBars?: typeof api }).basedBars = api;
-  const seen = new MutationObserver(soon);
+  const seen = new MutationObserver(() => {
+    // Das Warten gilt noch vor dem nächsten Bild: Kommt der Ladezustand mitten in einem, läuft `send` erst im nächsten, und dieses eine zeigte das Web.
+    if (!held && !freed && root.dataset.nativeScreen && !document.querySelector(PAGE)) waits(false);
+    soon();
+  });
   seen.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["open", "aria-label", "aria-pressed", "aria-disabled", "disabled", "data-open", "data-filled", "data-icon", "data-route", "data-tone", "aria-modal", "data-native-page", "data-native-title", "data-native-back", "data-native-picks", "data-native-sheet"] });
   const theme = new MutationObserver(soon);
   theme.observe(root, { attributes: true, attributeFilter: ["data-theme"] });
