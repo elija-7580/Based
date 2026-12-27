@@ -1,0 +1,217 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Erster Abgleich eines neuen Geräts: Gliederung und offene Seite kommen vor dem Rest (`GET /sync/v2/first`). Alte App
+// mit neuem Server, neue App mit altem Server und ein Abbruch mittendrin enden beim gleichen Stand wie immer.
+import { afterEach, describe, expect, it } from "vitest";
+import { createDatabase, keyOf, recordKey, WorkspaceStore, type WireRecord } from "@based/core";
+import { PULLED_KEY, SqlitePersistence, SyncClient, type SyncClientOptions } from "@based/sync";
+import { openNodeDatabase } from "@based/sync/node";
+import { get, startApp, TOKEN } from "./helpers.js";
+
+let apps: { close(): Promise<void> }[] = [];
+afterEach(async () => {
+  await Promise.all(apps.map((a) => a.close()));
+  apps = [];
+});
+
+const block = (id: string, type: string, parent: string, sk = "a0", props?: object): WireRecord => ({ kind: "block", data: { id, type, parent, sk, text: `text of ${id}`, createdAt: 0, updatedAt: 0, ...(props ? { props } : {}) } } as WireRecord);
+
+/** 12 000 lose Blöcke auf einer alten Seite, danach (am Ende des Logs) die Seite, die jemand öffnen will. */
+async function start(filler = 12_000) {
+  const app = await startApp();
+  apps.push(app);
+  const store = app.sync.store;
+  const put = (records: WireRecord[]) => store.transact("Seed", (tx) => { for (const r of records) tx.put(r); }, { undoable: false });
+  put([block("old", "page", "w", "a0")]);
+  for (let i = 0; i < filler; i += 4000) put(Array.from({ length: Math.min(4000, filler - i) }, (_, n) => block(`fill-${i + n}`, "text", "b:old", "a" + String(i + n).padStart(6, "0"))));
+  store.transact("Name", (tx) => tx.put({ kind: "workspace", data: { ...store.workspace, name: "Seed" } } as WireRecord), { undoable: false });
+  const db = createDatabase(store, { parent: "w", title: "Tasks", sampleRows: 0 });
+  put([block("row", "page", `d:${db.databaseID}`), block("row-text", "text", "b:row")]);
+  put([block("top", "page", "w", "a1"), block("toggle", "toggle", "b:top"), block("open", "page", "b:toggle"), block("line", "text", "b:open", "a0"), block("inner", "text", "b:line"), block("child", "page", "b:open", "a1"), block("child-text", "text", "b:child")]);
+  return { app, store, db, put };
+}
+
+const ids = (records: WireRecord[]) => records.map((r) => r.data.id);
+const first = async (url: string, page?: string) => ((await get(`${url}/sync/v2/first${page ? `?page=${page}` : ""}`)).body as { records: WireRecord[] }).records;
+
+function device(url: string, opts: Partial<SyncClientOptions> = {}, file = openNodeDatabase()) {
+  const persistence = new SqlitePersistence(file);
+  const store = new WorkspaceStore({ persistence, node: "phone", propertyRecords: true });
+  const calls: string[] = [];
+  const inner = opts.fetch ?? fetch;
+  const client = new SyncClient(store, persistence, { baseURL: url, token: TOKEN, ...opts, fetch: (input, init) => { calls.push(String(input).slice(url.length)); return inner(input, init); } });
+  return { store, persistence, client, calls, file };
+}
+/** Records, die sich zwischen Gerät und Server unterscheiden. */
+function differences(a: WorkspaceStore, b: WorkspaceStore): string[] {
+  const of = (store: WorkspaceStore) => new Map(store.allRecords().map((r) => [recordKey(r), JSON.stringify(Object.entries(r.data).sort(([x], [y]) => (x < y ? -1 : 1)))]));
+  const x = of(a), y = of(b);
+  return [...new Set([...x.keys(), ...y.keys()])].filter((k) => x.get(k) !== y.get(k));
+}
+
+describe("Erster Abgleich: zuerst Gliederung und offene Seite", () => {
+  it("die Gliederung nennt alle Seiten samt dem, worin sie liegen, aber weder Zeilen noch Text", async () => {
+    const { app, db } = await start(10);
+    const got = ids(await first(app.url));
+    expect(got).toEqual(expect.arrayContaining(["old", "top", "toggle", "open", "child", db.databaseID, db.blockID]));
+    for (const id of ["row", "row-text", "fill-0", "line", "child-text"]) expect(got).not.toContain(id);
+    expect(got.indexOf("top")).toBeLessThan(got.indexOf("toggle"));
+    expect(got.indexOf("toggle")).toBeLessThan(got.indexOf("open"));
+    expect(new Set(got).size).toBe(got.length);
+  });
+
+  it("eine Seite kommt ganz, mit allem darüber; Unterseiten nur mit Titel; Unbekanntes ergibt nichts", async () => {
+    const { app, db } = await start(10);
+    const open = ids(await first(app.url, "open"));
+    expect(open).toEqual(expect.arrayContaining(["top", "toggle", "open", "line", "inner", "child"]));
+    expect(open).not.toContain("child-text");
+    expect(open).not.toContain("old");
+    const row = ids(await first(app.url, "row"));
+    expect(row).toEqual(expect.arrayContaining([db.blockID, db.databaseID, "row", "row-text"]));
+    expect(ids(await first(app.url, db.blockID))).toEqual(expect.arrayContaining([db.databaseID, "row"]));
+    expect(await first(app.url, "nothing")).toEqual([]);
+  });
+
+  it("der unberührte Standard-Workspace des Servers kommt nicht mit (der `pull` nennt ihn auch nicht)", async () => {
+    const app = await startApp();
+    apps.push(app);
+    expect(await first(app.url)).toEqual([]);
+  });
+
+  it("eine verspätete Antwort holt nichts zurück, was inzwischen gelöscht ist", async () => {
+    const { app, store, put } = await start();
+    let release = () => {}, released = false, lateApplied = false;
+    const gate = new Promise<void>((done) => { release = () => { released = true; done(); }; });
+    const d = device(app.url, {
+      openPage: () => undefined,
+      fetch: async (input, init) => {
+        const url = String(input);
+        if (url.includes("page=open")) {
+          const reply = await fetch(input, init); // Stand von vor der Löschung
+          store.transact("Delete", (tx) => tx.remove(keyOf("block", "inner")), { undoable: false });
+          put(Array.from({ length: 11_000 }, (_, n) => block(`more-${n}`, "text", "b:old", "b" + String(n).padStart(6, "0"))));
+          await gate;
+          return reply;
+        }
+        if (url.includes("limit=5000") && url.includes("after=1&")) {
+          d.client.want("open");
+          await new Promise((r) => setTimeout(r, 1000));
+        } else if (released) await new Promise((r) => setTimeout(r, 300)); // die Runde läuft noch, während die Antwort ankommt
+        return fetch(input, init);
+      },
+    });
+    const apply = d.store.applyRemote.bind(d.store);
+    d.store.applyRemote = (records, removed, stamps) => {
+      if (released && records.some((r) => r.data.id === "line")) lateApplied = true;
+      const result = apply(records, removed, stamps);
+      if (removed?.includes("block:inner")) release();
+      return result;
+    };
+    await d.client.syncOnce();
+    expect(lateApplied).toBe(true);
+    expect(d.store.blocks.has("inner")).toBe(false);
+    expect(differences(d.store, store)).toEqual([]);
+  }, 20_000);
+
+  it("nennt auch Echtzeit-Text, der noch nicht als Record steht", async () => {
+    const { app } = await start(10);
+    const { sync } = app, live = sync.beforeReply;
+    sync.beforeReply = () => { live?.(); sync.store.transact("Live", (tx) => tx.update("line", (b) => { b.text = "just typed"; }), { undoable: false }); };
+    expect((await first(app.url, "open")).find((r) => r.data.id === "line")!.data).toMatchObject({ text: "just typed" });
+  });
+
+  it("nur für Geräte des Besitzers", async () => {
+    const { app } = await start(10);
+    expect((await fetch(`${app.url}/sync/v2/first`)).status).toBe(401);
+  });
+
+  it("die offene Seite ist da, bevor der Rest geholt wird; am Ende fehlt nichts", async () => {
+    const { app, store } = await start();
+    let seen: boolean[] | undefined;
+    const d = device(app.url, {
+      openPage: () => "open",
+      fetch: (input, init) => {
+        if (String(input).includes("limit=5000")) seen ??= ["open", "line", "inner", "child"].map((id) => d.store.blocks.has(id));
+        return fetch(input, init);
+      },
+    });
+    await d.client.syncOnce();
+    expect(seen).toEqual([true, true, true, true]);
+    expect(differences(d.store, store)).toEqual([]);
+    // Nichts davon gilt als eigene Änderung, und die nächste Runde beginnt nicht von vorn.
+    d.calls.length = 0;
+    expect(await d.client.syncOnce()).toMatchObject({ pushed: 0, received: 0 });
+    expect(d.calls.some((c) => c.includes("/first"))).toBe(false);
+  });
+
+  it("eine Seite, die erst während des Abgleichs geöffnet wird, wird vorgezogen", async () => {
+    const { app } = await start(14_000);
+    let had: boolean | undefined;
+    const d = device(app.url, {
+      openPage: () => undefined,
+      fetch: async (input, init) => {
+        const url = String(input);
+        if (url.includes("limit=5000") && url.includes("after=1&")) {
+          d.client.want("open");
+          await new Promise((r) => setTimeout(r, 300));
+          had = d.store.blocks.has("line");
+        }
+        return fetch(input, init);
+      },
+    });
+    await d.client.syncOnce();
+    expect(had).toBe(true);
+    d.calls.length = 0;
+    d.client.want("old"); // danach nicht mehr nötig
+    expect(d.calls).toEqual([]);
+  });
+
+  it("neue App mit altem Server, und umgekehrt: dieselben Anfragen wie bisher", async () => {
+    const { app, store } = await start();
+    const old = device(app.url, {
+      openPage: () => "open",
+      fetch: async (input, init) => {
+        const r = await fetch(input, init);
+        if (!String(input).includes("/sync/v2/info")) return r;
+        const body = await r.json() as { sync: Record<string, unknown> };
+        delete body.sync.first;
+        return new Response(JSON.stringify(body), { headers: r.headers });
+      },
+    });
+    await old.client.syncOnce();
+    const without = device(app.url);
+    await without.client.syncOnce();
+    for (const d of [old, without]) {
+      expect(d.calls.filter((c) => c.includes("/first"))).toEqual([]);
+      expect(d.calls.find((c) => c.includes("/pull"))).toContain("after=0&limit=5000");
+      expect(differences(d.store, store)).toEqual([]);
+    }
+  });
+
+  it("scheitert das Vorziehen, läuft der Abgleich wie immer", async () => {
+    const { app, store } = await start();
+    const d = device(app.url, { openPage: () => "open", fetch: (input, init) => (String(input).includes("/first") ? Promise.resolve(new Response("nope", { status: 502 })) : fetch(input, init)) });
+    await d.client.syncOnce();
+    expect(differences(d.store, store)).toEqual([]);
+  });
+
+  it("bricht der Abgleich danach ab, macht der nächste dort weiter und nichts fehlt oder geht als eigene Änderung hinaus", async () => {
+    const { app, store } = await start();
+    const cut = device(app.url, { openPage: () => "open", fetch: (input, init) => (String(input).includes("limit=5000") ? Promise.reject(new TypeError("fetch failed")) : fetch(input, init)) });
+    await expect(cut.client.syncOnce()).rejects.toThrow("fetch failed");
+    expect(cut.store.blocks.has("line")).toBe(true);
+    // Nur mit einem Cursor über 0 bemerkt ein späterer Abgleich, dass der Server Löschungen schon entfernt hat.
+    expect(cut.persistence.metaInt(PULLED_KEY)).toBeGreaterThan(0);
+    // Auf dem Server verschwindet inzwischen eine der vorgezogenen Zeilen, samt Vermerk.
+    store.transact("Delete", (tx) => tx.remove(keyOf("block", "inner")), { undoable: false });
+    app.sync.compactTombstones(-1);
+    expect(app.sync.oldestSeq).toBeGreaterThan(0);
+    const again = device(app.url, { openPage: () => "open" }, cut.file);
+    expect(again.store.blocks.has("inner")).toBe(true);
+    const r = await again.client.syncOnce();
+    expect(r.pushed).toBe(0);
+    expect(again.store.blocks.has("inner")).toBe(false);
+    expect(differences(again.store, store)).toEqual([]);
+  });
+});
