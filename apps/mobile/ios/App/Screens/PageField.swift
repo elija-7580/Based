@@ -16,6 +16,15 @@ protocol PageFieldHost: AnyObject {
     func deeds() -> [UIAccessibilityCustomAction]
 }
 
+extension UIView {
+    /// Puts the keyboard away. A field that ends hands it to the text view it stands in: the title of a page gave it to the
+    /// text, and the keyboard stayed over the next screen. So the one around it is asked as well.
+    func endWriting() {
+        endEditing(true)
+        endEditing(true)
+    }
+}
+
 /// The text of a page. Selection, dictation, autocorrection and the loupe are those of iOS; what has a meaning for the
 /// blocks (undo, the clipboard, Tab) goes to the workspace.
 final class PageField: UITextView {

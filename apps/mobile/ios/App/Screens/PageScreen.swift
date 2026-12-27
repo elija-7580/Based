@@ -61,6 +61,8 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         made.relay = { [weak self] id in self?.lay { _, block in block == id } }
         return made
     }()
+    /// Where others are writing (PagePeers.swift).
+    private lazy var peers = PagePeers(field: field, doc: doc) { [weak self] block, from, to in self?.store.act(.peers, "caret", block.map { $0 as Any } ?? NSNull(), from, to) }
     private lazy var press: UITapGestureRecognizer = {
         let made = UITapGestureRecognizer(target: self, action: #selector(pressed))
         made.delegate = self
@@ -133,6 +135,7 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
             if !self.field.isEditable, self.doc.model?.readOnly != true { self.describe() }
         }
         doc.tablesChanged = { [weak self] in self?.tables.changed($0, $1) }
+        doc.peersChanged = { [weak self] in self?.peers.changed() }
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(keyboard), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
         center.addObserver(self, selector: #selector(keyboard), name: UIResponder.keyboardWillHideNotification, object: nil)
@@ -173,7 +176,7 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         guard isViewLoaded, let model = doc.model else { return }
         let writes = model.readOnly != true
         // Locked or trashed while someone writes: what was typed goes out first, and the keyboard leaves.
-        if field.isEditable, !writes { view.endEditing(true) }
+        if field.isEditable, !writes { view.endWriting() }
         header.show(model, store: store)
         // Before the text has come, nothing typed could be sent, and it would be lost.
         field.isEditable = writes && !doc.feed.isEmpty
@@ -251,6 +254,7 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
     func laidOut() {
         tables.place()
         things.lay(in: field, any: anyThings)
+        peers.place()
         if let links {
             let place = CGRect(x: margin, y: field.contentSize.height - linksHeight - 32, width: view.bounds.width - margin * 2, height: linksHeight)
             if links.frame != place { links.frame = place }
@@ -280,7 +284,9 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
 
     /// Every change of the text passes here with its exact place, autocorrection and dictation included.
     func textStorage(_ storage: NSTextStorage, didProcessEditing mask: NSTextStorage.EditActions, range: NSRange, changeInLength delta: Int) {
-        guard !applying, mask.contains(.editedCharacters) else { return }
+        guard mask.contains(.editedCharacters) else { return }
+        peers.moved()
+        guard !applying else { return }
         let from = range.location, now = range.upperBound, before = now - delta
         guard var held = pending else { pending = (from, before, now); return }
         held.from = min(held.from, from)
@@ -485,10 +491,7 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
             next.length = max(0, move(before.upperBound) - next.location)
         }
         next = NSIntersectionRange(next, NSRange(location: 0, length: length)).length > 0 ? next : NSRange(location: min(next.location, length), length: 0)
-        // Asked for the caret again, iOS may write down more keys, there where the caret stood in the text before.
-        let stands = field.selectedRange
-        if next.length == 0, lost == nil { next.location += gather(at: next.location, stands) }
-        if field.selectedRange != next { field.selectedRange = next }
+        if next.length == 0, lost == nil { next.location = gather(at: next.location) } else if field.selectedRange != next { field.selectedRange = next }
         sent = nil
         rest = next
         settle()
@@ -503,21 +506,36 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         }
     }
 
-    /// Keys written down in the middle of a new state stand where the caret was in the old text, behind the end of the line
-    /// for one. They belong to the caret of the new one. How many letters stand there now.
-    private func gather(at place: Int, _ stands: NSRange) -> Int {
-        let storage = field.textStorage, now = (storage.string as NSString).copy() as? NSString ?? "", count = now.length - known.length
-        guard count > 0, place <= known.length else { return 0 }
-        let typed = { (at: Int) -> Bool in at >= 0 && at + count <= now.length && now.replacingCharacters(in: NSRange(location: at, length: count), with: "") == self.known as String }
-        if typed(place) { return count }
-        let missed = Self.change(known, now)
-        guard let from = [stands.location - count, missed.from].first(where: typed) else { return 0 }
-        let range = NSRange(location: from, length: count), piece = storage.attributedSubstring(from: range)
+    /// Places the caret in the new text. Asked for it or told it, iOS may write down waiting keys first, and it puts them
+    /// where the caret stood in the text before: behind the end of the line, for one. They belong to this caret, so they
+    /// move there, until nothing comes in between any more. Gives the place behind the last of them.
+    private func gather(at place: Int) -> Int {
+        var place = place, seen = known
+        for _ in 0..<20 {
+            let stands = field.selectedRange, now = (field.textStorage.string as NSString).copy() as? NSString ?? ""
+            if now.isEqual(to: seen as String) {
+                if stands.location == place, stands.length == 0 { break }
+                field.selectedRange = NSRange(location: place, length: 0)
+                continue
+            }
+            // Something else than letters that came in, at one place: what differs goes out as it is.
+            let count = now.length - seen.length
+            guard count > 0, place <= seen.length else { break }
+            let typed = { [seen] (at: Int) -> Bool in at >= 0 && at + count <= now.length && now.replacingCharacters(in: NSRange(location: at, length: count), with: "") == seen as String }
+            guard let from = [place, stands.location - count, Self.change(seen, now).from].first(where: typed) else { break }
+            if from != place { move(NSRange(location: from, length: count), to: place) }
+            place += count
+            seen = (field.textStorage.string as NSString).copy() as? NSString ?? ""
+        }
+        return min(place, field.textStorage.length)
+    }
+
+    private func move(_ range: NSRange, to place: Int) {
+        let storage = field.textStorage, piece = storage.attributedSubstring(from: range)
         storage.beginEditing()
         storage.deleteCharacters(in: range)
         storage.insert(piece, at: place)
         storage.endEditing()
-        return count
     }
 
     /// What was typed while the workspace was loaded again, as a change of the text it comes back with. It may have kept the
@@ -587,6 +605,7 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
 
     func textViewDidChangeSelection(_ view: UITextView) {
         tables.mark()
+        peers.tell()
         guard !applying, pending == nil else { return }
         let at = field.selectedRange, text = field.textStorage.string as NSString
         // Behind the last break nothing is written yet. If the last line is empty, it is the one that is meant.
@@ -635,8 +654,11 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         bar.mark(on)
     }
 
+    func textViewDidBeginEditing(_ view: UITextView) { peers.tell() }
+
     func textViewDidEndEditing(_ view: UITextView) {
         flush()
+        peers.tell()
         field.follow()
         turning(false)
         if calling || !doc.suggest.isEmpty { edit(["op": "close"]) }
@@ -874,7 +896,7 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
     }
 
     private func lead(to link: String) {
-        view.endEditing(true)
+        view.endWriting()
         if link.hasPrefix("based:") { store.act(.page, seat: doc.id, "open", link) } else if let url = URL(string: link), ["http", "https", "mailto", "tel"].contains(url.scheme?.lowercased()) { UIApplication.shared.open(url) }
     }
 

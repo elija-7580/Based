@@ -212,3 +212,18 @@ test("Ein Transkript ohne seine Besprechung bleibt im Web", async ({ page }) => 
   expect((await part(page, "page"))?.["page"]).not.toBe(id);
   await expect.poll(async () => (await bars(page))?.screen).toBeUndefined();
 });
+
+// 27.12.2026, UI-Test im Simulator: Aus „… for Mia“ wurde „… for Mi“, wenn man gleich nach dem Tippen zurückging.
+test("Schnell getippt kommt der Titel ganz an, bis zum letzten Buchstaben", async ({ page }) => {
+  await open(page, "", [{ id: "a", type: "paragraph", text: "x" }]);
+  for (let round = 0; round < 12; round++) {
+    const want = `Interview questions for Mia ${round}`;
+    await page.evaluate(async ({ want, round }) => {
+      for (let n = 1; n <= want.length; n++) {
+        void (window as unknown as Shell).basedScreens!.act("page", "title", want.slice(0, n));
+        await new Promise((done) => setTimeout(done, (n * 7 + round * 5) % 24));
+      }
+    }, { want, round });
+    await expect.poll(async () => (await part(page, "page"))?.title, { message: `Durchgang ${round}` }).toBe(want);
+  }
+});
