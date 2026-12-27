@@ -404,7 +404,7 @@ function start(guest: GuestBoot | undefined) {
   // BSD-336: Neuladen/Schließen fragt nur nach, solange eine Änderung noch nicht beim Store-Tab gespeichert ist.
   // Eine laufende Aufnahme liegt bis „Stop“ nur im Speicher (die schnelle Sprachnotiz fragt schon selbst).
   // Nur im Speicher (Gast): Was der Server noch nicht hat, ist mit dem Fenster weg.
-  const unsaved = () => leaving || (guest && agreedToSignOut(guest.config.secret)) ? 0 : client.unsavedWrites + (client.getState().status.unsent ? 1 : 0) + (anyDirtyDraft() ? 1 : 0) + (meetingHost()?.getState().recording ? 1 : 0);
+  const unsaved = () => leaving || (guest && agreedToSignOut(guest.config.secret)) ? 0 : client.unsavedWrites + (client.getState().status.unsent ? 1 : 0) + (anyDirtyDraft() ? 1 : 0) + (meetingHost()?.getState().recording || meetingHost()?.getState().unsaved?.length ? 1 : 0);
   // Speichert dieses Fenster gar nicht (kein Platz, Speicher vom Browser gelöscht), nähme jedes Neuladen alles mit.
   const onlyHere = () => {
     if (guest || !memoryAlertsAllowed()) return false;

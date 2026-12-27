@@ -95,6 +95,11 @@ export function journalRecording(device: string | undefined, id: string, at: num
         onLost?.();
       });
     },
+    /** Liegt die ganze Aufnahme auf dem Gerät? Nachgezählt: Auf einer vollen Platte löscht der Browser manchmal alles, was schon stand. */
+    async holds(): Promise<boolean> {
+      await chain;
+      return usable && !lost && seq > 0 && await run<number>("readonly", (_, chunks) => chunks.count(range(id))).catch(() => 0) === seq;
+    },
     /** Die Aufnahme ist zu Ende; die Stücke bleiben, bis `discardRecording` sie löscht. */
     async close() { await chain; done(); },
     async discard() { await chain; done(); await discardRecording(id); },

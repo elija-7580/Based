@@ -71,6 +71,8 @@ export function lazyMeetingHost(client: StoreClient): LazyMeetingHost {
     stop: async () => { stops++; await real?.stop(); },
     summarize: async (store, meetingID) => (await load()).summarize(store, meetingID),
     transcribeNow: async (store, meetingID) => (await load()).transcribeNow?.(store, meetingID),
+    saveAgain: async (id) => { await real?.saveAgain?.(id); },
+    downloadUnsaved: async (id) => { await real?.downloadUnsaved?.(id); },
     pendingReason: () => real?.pendingReason?.() ?? "comes later",
     play: (store, meetingID, seconds) => { const at = silences; void load().then((h) => { if (at === silences) h.play(store, meetingID, seconds); }, () => undefined); },
     stopPlayback: () => { silences++; real?.stopPlayback(); },

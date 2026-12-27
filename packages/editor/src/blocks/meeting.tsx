@@ -194,6 +194,7 @@ export function MeetingBlock(props: MeetingBlockProps) {
             void host.transcribeNow?.(store, id);
           }} />
         ) : null}
+        {hs.unsaved?.includes(id) && !recordingHere ? <UnsavedRecording host={host!} id={id} /> : null}
       </div>
 
       <ContextBar store={store} pages={props.pages} onOpenPage={props.onOpenPage} id={id} info={info} editable={editable} />
@@ -220,6 +221,20 @@ export function MeetingBlock(props: MeetingBlockProps) {
         )}
       </div>
     </RecordingBlock>
+  );
+}
+
+/** Die Platte war voll: Die Aufnahme liegt nur noch in diesem Fenster. */
+function UnsavedRecording({ host, id }: { host: MeetingHost; id: string }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <>
+      <BasedButton label="Try again" variant="ghost" busy={busy} onClick={() => {
+        setBusy(true);
+        void host.saveAgain?.(id).finally(() => setBusy(false));
+      }} />
+      <BasedButton label="Download recording" variant="ghost" onClick={() => void host.downloadUnsaved?.(id)} />
+    </>
   );
 }
 

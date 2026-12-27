@@ -19,7 +19,8 @@ import { MeetingPlayer } from "./player.js";
 import { onBattery, watchPower } from "./power.js";
 import { activeMeetings, deviceNode, meetingTranscribePref, pendingTranscripts, syncConfig } from "../shell/storage.js";
 import { isGuest } from "../shell/guest.js";
-import { discardRecording, journaledMeetings, offerAsVoiceNote, recoverMeetingTracks } from "../capture/recordingJournal.js";
+import { download } from "../shell/download.js";
+import { discardRecording, journaledMeetings, offerAsVoiceNote, recoverMeetingTracks, type RecoveredTrack } from "../capture/recordingJournal.js";
 import { onTranscriptionChanged, serverWhisper, whisperReady, type ServerAccess } from "./whisper.js";
 import { transcriptionServers, type TranscriptionServer } from "./servers.js";
 import { holdMeeting, recoverMeetings, restoreTracks, settleInterrupted, tapeCapture, type Tapes } from "./interrupted.js";
@@ -129,6 +130,10 @@ export function createMeetingHost(client: StoreClient): WebMeetingHost {
   let saving: Tapes | undefined;
   /** Ein Mitschnitt liegt noch hier, weil er sich nicht speichern ließ. */
   let left = false;
+  /** Spuren je Meeting, die weder der Workspace noch der Mitschnitt hat (Platte voll): nur dieses Fenster hält sie noch. */
+  const unsaved = new Map<string, RecoveredTrack[]>();
+  let again: ReturnType<typeof setTimeout> | undefined;
+  const tryLater = () => { clearTimeout(again); again = setTimeout(retry, 15_000); };
   const putAudio = async (name: string, blob: Blob, mime: string) => {
     const bytes = await blob.arrayBuffer();
     const size = bytes.byteLength;
@@ -151,6 +156,12 @@ export function createMeetingHost(client: StoreClient): WebMeetingHost {
       } catch (e) {
         if (!tape) throw e;
         tape.stored(t.role, undefined);
+        const only = await tape.unkept({ ...t, data: t.data as Blob });
+        if (only) {
+          unsaved.set(only.meeting, [...(unsaved.get(only.meeting) ?? []), only]);
+          tryLater();
+          throw new Error("this device can't store it right now. It is only in this window. Make room and try again, or download it.");
+        }
         throw new Error((e instanceof Error ? e.message : String(e)).replace(/\.?$/, ".") + " Based keeps it on this device and tries again.");
       }
     },
@@ -224,7 +235,7 @@ export function createMeetingHost(client: StoreClient): WebMeetingHost {
   // warten hier. Nachgeholt wird, sobald ein Server transkribieren kann: nach dem Start, wenn die App wieder nach
   // vorn kommt, wenn das Netz zurück ist und wenn ein Server verbunden wird. Ohne Wartende wird nicht gefragt.
   const retry = () => {
-    if (left) { left = false; recover(); }
+    if (left || unsaved.size) { left = false; void recover(); }
     if (pendingTranscripts.get().length) void probeServer(true);
   };
   setTimeout(() => { if (activeTranscriber()) void drain(); else retry(); }, 10_000);
@@ -238,7 +249,8 @@ export function createMeetingHost(client: StoreClient): WebMeetingHost {
     const r = await client.openPage(page);
     try {
       if (r.store.isReadOnly) return;
-      const tracks = await recoverMeetingTracks(device(), meeting);
+      const held = unsaved.get(meeting) ?? [];
+      const tracks = [...(await recoverMeetingTracks(device(), meeting)).filter((t) => !held.some((h) => h.id === t.id)), ...held];
       // Nur ein Mitschnitt, und der gehört noch einem anderen Fenster: nichts anfassen.
       if (!tracks.length && !activeMeetings.get().some((m) => m.meeting === meeting)) return;
       if (tracks.length && !meetingInfo(r.store, meeting)) {
@@ -246,21 +258,28 @@ export function createMeetingHost(client: StoreClient): WebMeetingHost {
         return;
       }
       const restored = await restoreTracks(r.store, meeting, tracks, (t) => putAudio(t.name, t.data, t.mime));
+      const rest = held.filter((t) => !restored.saved.includes(t.id));
+      if (rest.length) { unsaved.set(meeting, rest); tryLater(); } else unsaved.delete(meeting);
       if (restored.failed) left = true; else recorder.clearError(meeting);
+      if (held.length) notify();
+      // Was nur dieses Fenster hat, steht schon als Meldung am Block; „Based keeps it on this device“ wäre falsch.
+      if (rest.length && !restored.added) return;
       if (settleInterrupted(r.store, meeting, restored)) queue(page, meeting, true);
       // Erst löschen, wenn der Block mit der Spur wirklich auf der Platte steht.
       await client.settled();
       if (!r.lastError) for (const id of restored.saved) await discardRecording(id);
     } finally { r.close(); }
   };
-  const recover = () => void journaledMeetings(device()).then((journaled) => recoverMeetings(heal, undefined, journaled)).then(() => drain());
+  const recover = () => journaledMeetings(device())
+    .then((journaled) => recoverMeetings(heal, undefined, [...journaled, ...[...unsaved.values()].map(([t]) => t!).filter((t) => !journaled.some((j) => j.meeting === t.meeting))]))
+    .then(() => drain());
   // Der Host kommt oft erst nach dem Start dazu (lazyHost.ts); dann ist der Workspace schon offen.
-  if (client.getState().ready) recover();
+  if (client.getState().ready) void recover();
   else {
     const whenReady = client.subscribe(() => {
       if (!client.getState().ready) return;
       whenReady();
-      recover();
+      void recover();
     });
   }
   const remember = (store: WorkspaceStore, meetingID: string) => {
@@ -331,7 +350,7 @@ export function createMeetingHost(client: StoreClient): WebMeetingHost {
     getState() {
       if (!cached) {
         const r = recorder.getState();
-        cached = { ...r, playback: player.playback };
+        cached = { ...r, playback: player.playback, unsaved: [...unsaved.keys()] };
       }
       return cached;
     },
@@ -444,6 +463,10 @@ export function createMeetingHost(client: StoreClient): WebMeetingHost {
       await recorder.finalize(store, meetingID, { force: true });
       completed(store, meetingID);
       if (!meetingInfo(store, meetingID)?.transcribePending) queue(undefined, meetingID, false);
+    },
+    async saveAgain() { await recover(); },
+    async downloadUnsaved(id) {
+      for (const t of unsaved.get(id) ?? []) download({ name: t.name, mime: t.mime, data: new Uint8Array(await t.data.arrayBuffer()) });
     },
     pendingReason: () => (meetingTranscribePref.get() === "plugged-in" ? "when this device is plugged in" : "comes later"),
     summarize: (store, meetingID) => recorder.summarize(store, meetingID),
