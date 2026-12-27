@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { AuthGuard, clientAddress, FAILURE_LIMIT, FAILURE_WINDOW_MS, LOCK_MS } from "../src/auth-guard.js";
@@ -61,6 +64,21 @@ describe("AuthGuard", () => {
     clock.now += 31 * 24 * 60 * 60_000;
     expect(guard.trusts("203.0.113.7")).toBe(false);
   });
+  it("keeps checking issued device tokens while an address is locked, nothing else, and does not prolong the lock", () => {
+    const clock = { now: 1_000_000 };
+    const guard = new AuthGuard(silentLogger, () => clock.now);
+    const issued = (prefix: string, c: string) => prefix + c.repeat(43);
+    const valid = new Set([issued("bdo_", "a"), issued("bdu_", "b"), issued("bdu_", "c"), "main-token", "bdo_short"]);
+    const attempt = (token: string, typed = false) => guard.check("a", token, "/x", () => (valid.has(token) ? token : undefined), () => ({ kind: "owner" }), typed);
+    for (let i = 0; i < FAILURE_LIMIT; i++) expect(attempt(issued("bdo_", String(i)))).toEqual({ ok: false });
+    expect(attempt(issued("bdo_", "a"))).toMatchObject({ ok: true });
+    expect(attempt(issued("bdu_", "b"))).toMatchObject({ ok: true });
+    for (const other of ["main-token", "bdo_short"]) expect(attempt(other)).toMatchObject({ ok: false, retryAfter: LOCK_MS / 1000 });
+    expect(attempt(issued("bdu_", "c"), true)).toMatchObject({ ok: false, retryAfter: LOCK_MS / 1000 });
+    clock.now += LOCK_MS / 2;
+    expect(attempt(issued("bdo_", "z"))).toEqual({ ok: false });
+    expect(attempt("main-token")).toMatchObject({ retryAfter: LOCK_MS / 2000 });
+  });
   it("forgets slow failures", () => {
     const { clock, attempt } = setup();
     for (let i = 0; i < 3 * FAILURE_LIMIT; i++) { attempt(`bad${i}`); clock.now += FAILURE_WINDOW_MS / 5; }
@@ -91,6 +109,19 @@ describe("server", () => {
     expect(entries.filter((e) => e.message === "access denied")).toHaveLength(FAILURE_LIMIT);
     expect(entries.find((e) => e.message === "client locked")).toMatchObject({ client: "203.0.113.7", level: "warning" });
     expect(lines.join("\n")).not.toMatch(/guess-|test-token/);
+  });
+
+  it("lets connected devices in after a restart, although old devices asked first from the same address", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "based-lock-")), db = join(dir, "w.sqlite");
+    const first = await startApp({ db });
+    const token = (await post(`${first.url}/devices`, { name: "Phone" }, bearer(TOKEN))).body!.token as string;
+    await first.close();
+    const app = await startApp({ db });
+    apps.push(app, { close: async () => rmSync(dir, { recursive: true, force: true }) });
+    const from = "203.0.113.7";
+    for (let i = 0; i < FAILURE_LIMIT; i++) expect((await get(`${app.url}/devices`, bearer("bdo_" + String(i).repeat(43), from))).status).toBe(401);
+    expect((await get(`${app.url}/sync/v2/info`, bearer(token, from))).status).toBe(200);
+    expect((await get(`${app.url}/sync/v2/info`, bearer(TOKEN, from))).status).toBe(429);
   });
 
   it("covers public routes, the share gate, contacts and pairing with the same limit", async () => {

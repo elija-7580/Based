@@ -742,7 +742,9 @@ Befehle ausführen, und MCP-Server aus seiner eigenen Konfiguration lassen sich 
 - Falsche Tokens (`auth-guard.ts`, 21.12.2026): zehn *verschiedene* falsche Tokens in 10 Minuten sperren die Adresse
   für 15 Minuten (`429` mit `Retry-After`, WebSocket-Terminal `4429`). Das gilt gemeinsam für Router, öffentliches
   Tor, CardDAV, Terminal, Collab und Kopplung. Ein Gerät, das ein altes Token wiederholt, sperrt nichts; Tokens, die
-  seit dem Start schon galten, gehen auch von einer gesperrten Adresse weiter. IPv6 zählt je `/64`. Zähler liegen nur
+  seit dem Start schon galten, gehen auch von einer gesperrten Adresse weiter, ebenso ausgestellte Geräte-Tokens
+  (`bdo_…`, `bdu_…`, 32 zufällige Bytes): So kommen nach einem Neustart alle verbundenen Geräte wieder herein. Haupt-Token,
+  Passwörter und Codes werden dort während der Sperre nicht geprüft. IPv6 zählt je `/64`. Zähler liegen nur
   im Speicher, ein Neustart hebt Sperren auf. Die Adresse kommt aus dem letzten Eintrag von `X-Forwarded-For`, aber
   nur, wenn die Verbindung vom eigenen Rechner oder aus einem privaten Netz kommt (Caddy, `tailscale serve`).
 - Zugriffsprotokoll auf Stufe `info`: `access` (je Adresse, Art und Gerät einmal je Stunde), `access without token`
