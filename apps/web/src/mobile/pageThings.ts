@@ -94,7 +94,8 @@ const placeOf = (url: string) => { try { return new URL(url).hostname.replace(/^
 const web = (url: string) => (/^[a-z][a-z0-9+.-]*:/i.test(url) ? url : "https://" + url);
 
 /** `<title>` oder die erste Überschrift einer HTML-Datei. */
-export function htmlTitle(code: string): string | undefined {
+export function htmlTitle(html: string): string | undefined {
+  const code = html.replace(/<!--[\s\S]*?-->/g, "");
   const found = /<title[^>]*>([^<]+)<\/title>/i.exec(code)?.[1] ?? /<h[1-3][^>]*>([\s\S]*?)<\/h[1-3]>/i.exec(code)?.[1]?.replace(/<[^>]+>/g, "");
   // Als HTML gelesen, in einem Dokument ohne Skripte und ohne Netz: „&lt;“ und „&uuml;“ sind Zeichen.
   const text = (found?.includes("&") ? new DOMParser().parseFromString(found, "text/html").documentElement.textContent : found)?.replace(/\s+/g, " ").trim();
@@ -300,7 +301,8 @@ export class PageThings {
       const asset = b.props?.asset, url = String(b.props?.url ?? ""), name = asset?.name || blockTypeLabel(b);
       if ((media === "audio" || media === "video") && !this.sounds()) return { say: "Stop the recording first. Then this plays." };
       const show = media === "audio" || media === "video" ? media : "file";
-      if (show !== "file") this.meetings.hush();
+      // Was gar nicht anfängt, hält auch nichts anderes an.
+      if (show !== "file" && (asset?.size ?? 0) <= SHOW_MAX) this.meetings.hush();
       if (!asset && !url.startsWith(ASSET_URL_PREFIX)) return show === "file" ? { open: web(url) } : { show, name, url: web(url), source: url };
       if ((asset?.size ?? 0) > SHOW_MAX) return { say: `“${name}” is larger than ${MB(SHOW_MAX)}. Open it on your computer.` };
       return { show, name, source: asset?.id ?? url };

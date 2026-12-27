@@ -65,7 +65,9 @@ describe("Blöcke ohne Text", () => {
     expect(await a.things.act("e", "tap")).toEqual({ pick: "image" });
     expect(await a.things.act("s", "tap")).toEqual({ show: "audio", name: "Memo.m4a", source: "3" });
     expect(await a.things.act("v", "tap")).toEqual({ show: "video", name: "Video", url: "https://cdn.example.org/a/tour%20one.mp4?x=1", source: "https://cdn.example.org/a/tour%20one.mp4?x=1" });
+    const hush = vi.spyOn(a.things.meetings!, "hush");
     expect((await a.things.act("big", "tap")).say).toContain("larger than 250 MB");
+    expect(hush).not.toHaveBeenCalled();
     // Ein hochgeladenes Bild trägt nur `asset`, keine Adresse.
     expect(a.sent[0]!.lines.at(-1)!.thing).toMatchObject({ image: "based-asset:5" });
   });
@@ -125,6 +127,7 @@ describe("Blöcke ohne Text", () => {
     expect(a.calls).toEqual(["code", "code"]);
     expect(a.thing("m")!.card!.menu!.map((m) => m.label)).toEqual(["Edit code", "Duplicate", "Delete"]);
     expect(htmlTitle("<h1>Big <b>news</b></h1>")).toBe("Big news");
+    expect(htmlTitle("<!-- <title>Alt</title> --><title>Neu</title>")).toBe("Neu");
     expect(htmlTitle("<title>A &lt; B &#39;x&#39; &uuml;ber&nbsp;&amp;lt;</title>")).toBe("A < B 'x' über &lt;");
   });
 
