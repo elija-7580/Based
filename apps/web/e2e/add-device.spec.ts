@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import qrcode from "qrcode-generator";
+import { act, installShell, part } from "./native-shell.js";
 
 const TOKEN = "e2e-add-device-token-0123456789abcdef";
 const screens = fileURLToPath(new URL("../test-results/screens", import.meta.url));
@@ -213,4 +214,29 @@ test("älterer Server ohne Stand der Kopplung: die Zahl wird getippt", async ({ 
   await panel.getByRole("button", { name: "Approve device" }).click();
   await expect(device.getByTestId("based-root")).toHaveAttribute("data-ready", "", { timeout: 25_000 });
   await expect(page.getByText("Approved. Check that the new device is connected.")).toBeVisible({ timeout: 10_000 });
+});
+
+test("iPhone-App: „Scan with the new device“ steht nicht ohne den Code da (F039)", async ({ page }) => {
+  await page.setViewportSize({ width: 402, height: 874 });
+  await installShell(page);
+  await page.addInitScript(({ url, token }) => {
+    localStorage.setItem("based.sync", JSON.stringify({ url, token }));
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (text: string) => { (globalThis as { __copied?: string }).__copied = text; } } });
+  }, { url: serverURL, token: TOKEN });
+  await page.goto("/#prefs-pair");
+  type Item = { id: string; kind: string; label: string; value?: string; row?: { id: string; actions?: { id: string; label: string }[] } };
+  const sections = async () => ((await part(page, "panel")) as unknown as { sections: { title?: string; items: Item[] }[] } | undefined)?.sections ?? [];
+  const items = async () => (await sections()).flatMap((s) => s.items);
+  const find = async (label: string) => (await items()).find((x) => x.label === label);
+  await expect.poll(async () => (await find("Add a device"))?.row?.actions?.[0]?.label, { timeout: 20_000 }).toBe("Add device");
+  const row = (await find("Add a device"))!.row!;
+  await act(page, "panel", "action", row.id, row.actions![0]!.id);
+  await expect.poll(async () => (await find("QR code for the new device"))?.kind, { timeout: 15_000 }).toBe("qr");
+  // Der Code steht gleich über dem Satz, der ihn verlangt.
+  const all = await sections(), at = all.findIndex((s) => s.title === "Scan with the new device");
+  const code = all[at - 1]!.items.at(-1)!;
+  expect(code.kind).toBe("qr");
+  // Derselbe Link wie auf der Seite, mit derselben einmaligen Einladung.
+  await act(page, "panel", "press", (await find("Copy link"))!.id);
+  await expect.poll(() => page.evaluate(() => (globalThis as { __copied?: string }).__copied)).toBe(code.value);
 });

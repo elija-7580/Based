@@ -250,3 +250,30 @@ test("Wer ein Token tippt, wird nicht auf die Anmeldung umgestellt: Einstellunge
     await expect(start.getByLabel("Email")).toHaveCount(0);
   } finally { await context.close(); rmSync(dir, { recursive: true, force: true }); }
 });
+
+// Zuletzt: danach hat der Server kein Konto mehr. App-Store-Regel 5.1.1(v): Löschen geht in der App selbst.
+test("Konto löschen: nur mit Passwort, danach ist dieses Gerät getrennt und der Server ohne Konto", async ({ page, browserName }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto("/");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  await openSync(page);
+  await page.getByLabel("Server URL").fill(serverURL);
+  await page.getByLabel("Email").fill(LOGIN);
+  await page.getByLabel("Password").fill("a brand new password");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page.getByTestId("sync-status")).toHaveAttribute("data-sync", "synced", { timeout: 20_000 });
+  await page.getByRole("button", { name: "Manage" }).first().click();
+  await page.getByRole("menuitem", { name: "Delete account…" }).click();
+  const remove = page.getByTestId("delete-account");
+  await expect(remove.getByRole("button", { name: /^Delete account/ })).toBeDisabled();
+  await shots(page, "delete", browserName);
+  await remove.getByLabel("Password").fill("wrong password 3");
+  await remove.getByRole("button", { name: /^Delete account/ }).click();
+  await expect(remove.getByRole("alert")).toHaveText("Wrong password");
+  await remove.getByLabel("Password").fill("a brand new password");
+  await remove.getByRole("button", { name: /^Delete account/ }).click();
+  await expect(remove).toHaveCount(0);
+  await expect(page.getByLabel("Server URL")).toBeVisible();
+  expect(await (await fetch(`${serverURL}/account/v1/status`)).json()).toEqual({ configured: false });
+});

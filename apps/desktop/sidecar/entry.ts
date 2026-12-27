@@ -13,6 +13,7 @@ import { parseEnv } from "node:util";
 import { dirname, join } from "node:path";
 import { desktopChannel, desktopPlaces } from "../../../packages/core/src/desktop-channel.js";
 import { loginShellPath } from "../../server/src/login-path.js";
+import { desktopCodingArgs } from "./coding-root.mjs";
 
 const argv = process.argv.slice(2);
 const env = process.env;
@@ -31,7 +32,7 @@ function loadAgentSettings(db: string) {
   const localKeys = new Set([
     "BASED_AGENT_DEVICE_ID", "BASED_PEER_CONFIG", "BASED_STATIONS_FILE", "BASED_LOCAL_TOOL_AGENTS",
     "BASED_BROWSER_ORIGINS", "BASED_BROWSER_EXECUTABLE", "BASED_DESKTOP_APPS",
-    "BASED_WASI_PYTHON", "BASED_PYTHON_DIR", "BASED_REPLAY_DIR",
+    "BASED_WASI_PYTHON", "BASED_PYTHON_DIR", "BASED_REPLAY_DIR", "BASED_CODING_ROOT",
   ]);
   const values = parseEnv(readFileSync(file, "utf8"));
   for (const [key, value] of Object.entries(values)) {
@@ -59,7 +60,7 @@ async function desktop(): Promise<void> {
     // Die Login-Shell braucht je nach Einrichtung 0,1 bis 1 s: gleich starten, der Server lädt währenddessen.
     const loginPath = loginShellPath(env.SHELL);
     const { main } = await import("../../server/src/main.js");
-    await main(["--local", "--port", env.BASED_PORT ?? String(desktopPlaces(channel).port), "--db", env.BASED_DB ?? "local-server.sqlite", "--coding-root", env.BASED_CODING_ROOT ?? homedir()], loginPath);
+    await main(["--local", "--port", env.BASED_PORT ?? String(desktopPlaces(channel).port), "--db", env.BASED_DB ?? "local-server.sqlite", ...desktopCodingArgs(homedir(), env)], loginPath);
     return;
   }
   const { defaultTarget, installStarter, starterStatus, uninstallStarter } = await import("../../cli/src/install.js");

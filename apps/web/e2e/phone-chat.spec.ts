@@ -12,7 +12,7 @@ type Choice = { id: string; label: string; on?: boolean; disabled?: true; choice
 type Note = { id: string; title?: string; lines: string[]; buttons: Choice[] };
 type Step = { id: string; label: string; state: string; target?: string; open?: true; undo?: string; note?: string };
 type Turn = { id: string; kind: string; runs?: { t: string; link?: string }[]; tag?: string; label?: string; pieces?: { id: string; blocks?: { kind: string; text?: string }[]; steps?: Step[]; artifact?: { title: string } }[]; version?: { at: number; count: number; label?: string }; activity?: { label: string; live?: true; open?: boolean }; lines?: string[]; notes?: Note[]; tools?: Choice[] };
-type Chat = { title: string; notes: Note[]; queue: { id: string; text: string }[]; empty?: { title: string }; approval?: { key: string; action: string; title: string; checked: boolean }; field: { draft: { id: string; text: string; rev: number }; suggest: Row[]; menu: Choice[]; model: string; running?: true; send: boolean; placeholder: string } };
+type Chat = { title: string; notes: Note[]; queue: { id: string; text: string }[]; empty?: { title: string }; approval?: { key: string; action: string; title: string; checked: boolean }; field: { draft: { id: string; text: string; rev: number; over?: string[] }; suggest: Row[]; menu: Choice[]; model: string; running?: true; send: boolean; placeholder: string } };
 type List = { page: string; empty?: { title: string; button?: string }; sections: { id: string; title?: string; rows: Row[] }[] };
 
 const chat = (page: Page) => part(page, "chat") as unknown as Promise<Chat | null>;
@@ -59,6 +59,12 @@ test("Ohne Gespräch: Liste, neues Gespräch, Frage und Antwort", async ({ page 
   await expect.poll(() => words(page)).toBe("Lisbon is **sunny**.\nPack light\nBring sunscreen");
   expect((await turns(page))[0]).toMatchObject({ kind: "ask", runs: [{ t: "How is Lisbon?" }] });
   expect((await chat(page))!.field.draft.text).toBe("");
+  // Aus einem anderen Gespräch abgeschickt, während sich dieses öffnete: Es kommt hier nicht an.
+  const from = (seat: string, ...rest: unknown[]) => page.evaluate(([at, ...values]) => { (window as unknown as { basedScreens: { from(...v: unknown[]): unknown } }).basedScreens.from("chat", at, ...values); }, [seat, ...rest] as unknown[]);
+  await from('["chat","another"]', "send", "Meant for another chat");
+  await from((await chat(page))!.field.draft.id, "type", "Meant for this one", 18);
+  await expect.poll(() => page.locator("textarea[hidden]").first().inputValue()).toBe("Meant for this one");
+  expect(JSON.stringify(await turns(page))).not.toContain("another chat");
   expect((await answer(page))!.tools!.map((t) => t.id)).toEqual(expect.arrayContaining(["copy", "again", "shorter", "simpler", "page", "fork"]));
   await expect(page.locator(".chat-main, .chat-composer")).toHaveCount(0);
   // Zurück führt zur Liste, dort steht das Gespräch.
@@ -132,6 +138,9 @@ test("Fehler, Retry, neue Fassung und Blättern", async ({ page }) => {
   await act(page, "chat", "version", id, version.at - 1);
   await expect.poll(() => words(page)).toBe("Here you go.");
   expect(await ask(page, "chat", "tool", id, "copy")).toEqual({ copy: "Here you go." });
+  // Es gilt die Fassung, die beim Tippen dastand, nicht die, zu der inzwischen geblättert ist.
+  expect(await ask(page, "chat", "tool", id, "copy", version.at)).toEqual({ copy: "Shorter now." });
+  expect(await ask(page, "chat", "tool", id, "copy", 9)).toBeNull();
 });
 
 test("Befehle, Bearbeiten und das Menü am Feld", async ({ page }) => {
@@ -157,6 +166,59 @@ test("Befehle, Bearbeiten und das Menü am Feld", async ({ page }) => {
   await expect.poll(async () => (await chat(page))!.field.menu.find((m) => m.id === "permission")!.choices!.find((c) => c.on)!.id).toBe(other.id);
   await act(page, "chat", "model");
   await expect.poll(async () => (await part(page, "form"))?.title).toBe("Model");
+});
+
+test("Commands lässt stehen, was schon geschrieben ist; ein zweites Send zählt nicht", async ({ page }) => {
+  await newChat(page, [[{ text: "Hi." }], [{ text: "Fine." }]], 400);
+  // Die erste Nachricht macht aus dem leeren Feld ein Gespräch, und das hat sein eigenes Feld. Hier geht es um ein Feld, das bleibt.
+  await act(page, "chat", "type", "Hey", 3);
+  await act(page, "chat", "send", "Hey");
+  await expect.poll(() => words(page)).toBe("Hi.");
+  await expect.poll(async () => (await chat(page))!.field.running).toBeUndefined();
+  const field = async () => (await chat(page))!.field.draft, form = () => part(page, "form") as unknown as Promise<{ id: string; title: string; sections: { items: { id: string; label: string }[] }[] } | null>;
+  const choose = async (label: string) => {
+    await act(page, "chat", "menu", "commands");
+    await expect.poll(async () => (await form())?.title).toBe("Commands");
+    await act(page, "form", "press", (await form())!.sections.flatMap((s) => s.items).find((i) => i.label === label)!.id);
+    await expect.poll(form).toBeNull();
+  };
+  await act(page, "chat", "menu", "commands");
+  await expect.poll(async () => (await field()).text).toBe("/");
+  await act(page, "chat", "type", "best CRM", 8);
+  await choose("/research");
+  await expect.poll(async () => (await field()).text).toBe("/research best CRM");
+  await act(page, "chat", "type", "Hello", 5);
+  const { rev } = await field();
+  await act(page, "chat", "send", "Hello", rev);
+  await act(page, "chat", "send", "Hello", rev);
+  await expect.poll(async () => (await field()).rev).toBeGreaterThan(rev);
+  expect(await field()).toMatchObject({ text: "", over: ["Hello"] });
+  await expect.poll(() => words(page)).toBe("Fine.");
+  expect((await turns(page)).filter((t) => t.kind === "ask")).toHaveLength(2);
+  expect((await chat(page))!.queue).toEqual([]);
+});
+
+test("„Send anyway“ gilt dem Text, nach dem gefragt wurde, nicht dem, der inzwischen dasteht", async ({ page }) => {
+  await page.addInitScript(() => { localStorage.setItem("based.brain", JSON.stringify({ redact: { check: true } })); });
+  await newChat(page, []);
+  await page.evaluate(() => (globalThis as unknown as { __basedBrain: { useEcho(): void } }).__basedBrain.useEcho());
+  const seen = () => page.evaluate(() => (globalThis as unknown as { __basedBrain: { seen: string[] } }).__basedBrain.seen);
+  const check = async () => (await chat(page))!.notes.find((n) => n.id.startsWith("privacy:"))?.id;
+  await act(page, "chat", "send", "Mail anna@example.org");
+  await expect.poll(check).toBeTruthy();
+  const first = await check();
+  await act(page, "chat", "type", "Mail bob@example.org", 20);
+  await act(page, "chat", "button", first, "raw");
+  await expect.poll(check).toBeUndefined();
+  expect((await chat(page))!.field.draft.text).not.toBe("Mail anna@example.org");
+  expect(await seen()).toEqual([]);
+  // Gesendet fragt es neu. Ein später Tipp auf die alte Rückfrage beantwortet die neue nicht.
+  await act(page, "chat", "send", "Mail bob@example.org");
+  await expect.poll(check).toBeTruthy();
+  await act(page, "chat", "button", first, "raw");
+  expect(await seen()).toEqual([]);
+  await act(page, "chat", "button", await check(), "raw");
+  await expect.poll(seen).toEqual(["Mail bob@example.org"]);
 });
 
 test("Ein Menü aus dem vorigen Gespräch gilt nicht im nächsten", async ({ page }) => {
@@ -227,4 +289,54 @@ test("Artefakt: eine Karte im Gespräch, offen zeigt es das Web, danach steht da
   await expect(page.locator(".artifact-panel iframe")).toBeVisible();
   await back(page);
   await expect.poll(async () => (await bars(page))?.screen).toBe("chat:main");
+});
+
+// Elijá 26.12.2026: „Verbuggef“, „passt das absolut nicht zum Design“. Hier stand die Fassung vom Desktop samt Schreibfeld, ohne Weg zurück.
+test("Einstellungen des Chats sind ein Schirm von iOS, zurück geht es ins Gespräch @smoke", async ({ page }) => {
+  await newChat(page, [{ text: "Sunny." }]);
+  await act(page, "chat", "type", "How is Lisbon?", 14);
+  await act(page, "chat", "send", "How is Lisbon?");
+  await expect.poll(() => words(page)).toBe("Sunny.");
+  await act(page, "chat", "type", "And tomorrow?", 13);
+  await pick(page, "Chat settings…");
+  await expect.poll(async () => (await bars(page))?.screen).toBe("panel:settings/agents");
+  expect((await bars(page))!).toMatchObject({ covered: false });
+  await expect(page.locator(".chat-composer")).toHaveCount(0);
+  await back(page);
+  await expect.poll(async () => (await bars(page))?.screen).toBe("chat:main");
+  await expect.poll(() => words(page)).toBe("Sunny.");
+  expect((await chat(page))!.field.draft.text).toBe("And tomorrow?");
+  // Ebenso aus der Wahl des Modells.
+  await act(page, "chat", "model");
+  await expect.poll(async () => (await part(page, "form"))?.title).toBe("Model");
+  const more = ((await part(page, "form"))!.sections as unknown as { items: { id: string; label: string }[] }[]).flatMap((s) => s.items).find((x) => x.label === "Models and providers…")!;
+  await act(page, "form", "press", more.id);
+  await expect.poll(async () => (await bars(page))?.screen).toBe("panel:settings/agents");
+});
+
+test("Eine Aufgabe planen ist ein Blatt mit Tag und Uhrzeit von iOS", async ({ page }) => {
+  await newChat(page, []);
+  await act(page, "chat", "type", "Summarize my mail", 17);
+  await act(page, "chat", "menu", "schedule");
+  type Form = { id: string; title: string; save?: { label: string; disabled?: true }; lead?: { lines: string[] }; sections: { note?: string; items: { id: string; kind: string; value?: string; time?: string }[] }[] };
+  const form = () => part(page, "form") as unknown as Promise<Form | null>;
+  const field = async (id: string) => (await form())?.sections.flatMap((s) => s.items).find((x) => x.id === id);
+  await expect.poll(async () => (await form())?.title).toBe("Schedule task");
+  expect((await bars(page))!).toMatchObject({ screen: "chat:main", covered: false });
+  expect(await field("prompt")).toMatchObject({ value: "Summarize my mail" });
+  expect(await field("at")).toMatchObject({ kind: "date", time: "09:00" });
+  await act(page, "form", "set", "repeat", "weekly");
+  await act(page, "form", "set", "day", "fri");
+  await act(page, "form", "set", "time", "07:30");
+  await expect.poll(async () => (await form())!.sections[1]!.note).toMatch(/^Next run · Fri, .* 07:30 /);
+  expect(await field("time")).toMatchObject({ kind: "time", value: "07:30" });
+  if (await field("charges")) await act(page, "form", "set", "charges", true);
+  await expect.poll(async () => (await form())!.save).toEqual({ label: "Schedule" });
+  await act(page, "form", "save");
+  await expect.poll(async () => (await form())?.title).toBe("Task scheduled");
+  await act(page, "form", "close");
+  await expect.poll(form).toBeFalsy();
+  // Der Entwurf im Chat bleibt, wo er war.
+  await act(page, "chat", "menu", "schedule");
+  await expect.poll(async () => (await field("prompt"))?.value).toBe("Summarize my mail");
 });

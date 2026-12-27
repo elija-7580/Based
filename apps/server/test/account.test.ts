@@ -247,3 +247,31 @@ it("removes the account from the console and keeps paired devices", () => {
   expect(devices.check(paired.token)?.name).toBe("Phone");
   expect(account.reset(devices)).toBe(false);
 });
+
+it("deletes the owner account with the password and keeps the workspace, members and paired devices", async () => {
+  const { call } = server();
+  await call("POST", "/account/v1/setup", TOKEN, { login: LOGIN, password: PASSWORD });
+  const mine = (await call("POST", "/account/v1/login", "", { login: LOGIN, password: PASSWORD })).json.token as string;
+  const paired = (await call("POST", "/devices", TOKEN, { name: "Phone" })).json.token as string;
+  const invite = (await call("POST", "/members/v1/invites", TOKEN, { login: "lena@example.org", role: "member" })).json.code as string;
+  const lena = (await call("POST", "/members/v1/join", "", { code: invite, password: "another long passphrase" })).json.token as string;
+  expect((await call("POST", "/account/v1/token-access", mine, { current: PASSWORD, remote: false })).status).toBe(200);
+
+  expect((await call("POST", "/account/v1/delete", "", { current: PASSWORD })).status).toBe(401);
+  expect((await call("POST", "/account/v1/delete", paired, { current: PASSWORD })).status).toBe(403);
+  expect((await call("POST", "/account/v1/delete", lena, { current: PASSWORD })).status).toBe(403);
+  expect((await call("POST", "/account/v1/delete", mine, {})).status).toBe(400);
+  expect((await call("POST", "/account/v1/delete", mine, { current: "wrong password 1" })).status).toBe(401);
+  expect((await call("GET", "/account/v1/status", "")).json).toEqual({ configured: true });
+
+  expect((await call("POST", "/account/v1/delete", mine, { current: PASSWORD })).json).toEqual({ ok: true, signedOut: 1 });
+  expect((await call("GET", "/account/v1/status", "")).json).toEqual({ configured: false });
+  expect((await call("GET", "/account/v1", mine)).status).toBe(401);
+  expect((await call("POST", "/account/v1/login", "", { login: LOGIN, password: PASSWORD })).status).toBe(401);
+  expect((await call("GET", "/sync/v2/info", paired)).status).toBe(200);
+  expect((await call("GET", "/members/v1/me", lena)).json).toMatchObject({ role: "member" });
+  // Ohne Konto wäre der Server von außen sonst für immer zu.
+  expect((await call("GET", "/account/v1", TOKEN)).json).toMatchObject({ configured: false, tokenRemote: true });
+  expect((await call("GET", "/audit/v1", TOKEN)).json.entries.find((e: { action: string }) => e.action === "account_deleted")).toMatchObject({ actor: { label: LOGIN } });
+  expect((await call("POST", "/account/v1/setup", TOKEN, { login: LOGIN, password: PASSWORD })).status).toBe(201);
+});

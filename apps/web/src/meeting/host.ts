@@ -389,7 +389,7 @@ export function createMeetingHost(client: StoreClient): WebMeetingHost {
           queue(pageID, id, true);
           return;
         }
-        await recorder.finalize(page.store, id);
+        await recorder.finalize(page.store, id, { first: true });
         remember(page.store, id);
       } finally { page.close(); }
     },

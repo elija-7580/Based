@@ -113,7 +113,7 @@ test("Eine Datei kommt in Stücken hinein und wieder heraus", async ({ page }) =
   }, id);
   expect(back).toEqual({ said: [{}, {}, { done: true }], got: [3 << 20, 4_000_000 - (3 << 20)], same: true, name: "Paper samples.zip" });
   await expect.poll(() => card(page, "f")).toMatchObject({ title: "Paper samples.zip", detail: "3.8 MB", card: { look: "row", taps: true } });
-  expect(await ask(page, "page", "thing", id, "tap")).toEqual({ show: "file", name: "Paper samples.zip" });
+  expect(await ask(page, "page", "thing", id, "tap")).toEqual({ show: "file", name: "Paper samples.zip", source: expect.any(String) });
   // Ein Bild steht danach als Bild da, und die Hülle kann es holen.
   const image = (await line(page, "i"))!.id, dot = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
   const size = Buffer.from(dot, "base64").length;
@@ -193,6 +193,11 @@ test("Ein Knopf tut dasselbe wie im Browser; einer ohne Schritte führt in den E
   await ask(page, "page", "thing", (await line(page, "n"))!.id, "edit");
   await expect(page.getByTestId("block-editor")).toBeVisible();
   await expect.poll(async () => (await bars(page))?.screen).toBeUndefined();
+  // „Edit button“ führt zu seinen Einstellungen, nicht nur zur Seite (Astra, 26.12.2026, F023).
+  await expect(page.getByLabel("Button name")).toBeVisible();
+  // Danach gilt ein neues Ziel auf derselben Seite, nicht mehr der Knopf (Astra Pro V-008).
+  await page.evaluate(() => { location.hash += "/" + location.hash.slice("#page-".length) + "-b"; });
+  await expect(page.locator(".bx2-flash", { hasText: "Add a line" }).first()).toBeVisible();
 });
 
 test("Ein Transkript ohne seine Besprechung bleibt im Web", async ({ page }) => {

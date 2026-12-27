@@ -19,6 +19,8 @@ export interface BasedClipboard {
   /** Die kopierten Blöcke oben, in Dokumentreihenfolge. */
   roots: string[];
   records: WireRecord[];
+  /** Nur ein Ausschnitt: Es gilt, was in `records` steht, auch wenn es die Blöcke hier noch ganz gibt. */
+  part?: true;
 }
 
 /** MIME-Typ für `BasedClipboard` als JSON (neben text/html und text/plain). */
@@ -161,7 +163,7 @@ function putImported(store: WorkspaceStore, tx: Tx, items: readonly ImportedBloc
 
 /** Woher kopiert wird: aus demselben Workspace direkt aus dem Store (aktueller Stand), sonst aus den Records der Zwischenablage. */
 function clipboardSource(store: WorkspaceStore, clip: BasedClipboard): { source: WorkspaceStore; local: boolean; roots: string[] } {
-  const local = clip.roots.every((id) => store.blocks.has(id));
+  const local = clip.part !== true && clip.roots.every((id) => store.blocks.has(id));
   let source = store;
   if (!local) {
     const records = clip.records.filter((r) => r.kind !== "workspace");

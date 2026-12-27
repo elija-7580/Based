@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type PlaywrightTestArgs, type PlaywrightTestOptions, type PlaywrightWorkerArgs, type PlaywrightWorkerOptions } from "@playwright/test";
 
 const PLAN_MODELS = {
   codex: { agent: "codex", current: "gpt-a", at: 1, models: [
@@ -39,23 +39,26 @@ async function subscriptions(page: Page, planModels = false) {
   await page.getByRole("button", { name: "Connect", exact: true }).click();
   await expect(page.getByTestId("sync-settings-status")).toContainText(/synced/i);
   await page.goto("/#chat");
-  await expect(page.getByTestId("chat-model")).toContainText(planModels ? "ChatGPT · Default" : "ChatGPT · Standard");
+  await expect(page.getByTestId("chat-model")).toContainText(planModels ? "ChatGPT · Subscription" : "ChatGPT · Standard");
   return async () => {
     paid = true;
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   };
 }
 
-test("Quick picker keeps the draft, confirmation mode and favorites across model changes", async ({ playwright, browserName, baseURL }, testInfo) => {
-  test.setTimeout(60_000);
-  // WebKit needs a persistent profile to retain the local vault across reloads.
-  const context = await playwright[browserName].launchPersistentContext(testInfo.outputPath("profile"), { baseURL: baseURL!, serviceWorkers: "block" });
+// WebKit needs a persistent profile to retain the local vault across reloads.
+async function withProfile({ playwright, browserName, baseURL }: Pick<PlaywrightTestArgs & PlaywrightTestOptions & PlaywrightWorkerArgs & PlaywrightWorkerOptions, "playwright" | "browserName" | "baseURL">, dir: string, run: (page: Page) => Promise<void>) {
+  const context = await playwright[browserName].launchPersistentContext(dir, { baseURL: baseURL!, serviceWorkers: "block" });
   try {
-    const page = context.pages()[0] ?? await context.newPage();
-    await exercisePicker(page);
+    await run(context.pages()[0] ?? await context.newPage());
   } finally {
     await context.close();
   }
+}
+
+test("Quick picker keeps the draft, confirmation mode and favorites across model changes", async ({ playwright, browserName, baseURL }, testInfo) => {
+  test.setTimeout(60_000);
+  await withProfile({ playwright, browserName, baseURL }, testInfo.outputPath("profile"), exercisePicker);
 });
 
 async function exercisePicker(page: Page) {
@@ -102,13 +105,13 @@ async function exercisePicker(page: Page) {
   await expect(trigger).toContainText("Mock Local · Local");
   await trigger.click();
   await picker.getByRole("option", { name: /Server default/ }).click();
-  await expect(trigger).toContainText("Claude · Subscription · Default");
+  await expect(trigger).toContainText("Claude · Subscription · Server default");
   await paid();
   await page.getByRole("button", { name: "Review model" }).click();
   await picker.getByRole("option", { name: /Server default/ }).click();
   await page.getByRole("button", { name: "Use this option" }).click();
   await expect(page.getByRole("button", { name: "Review model" })).toHaveCount(0);
-  await expect(trigger).toContainText("Mock · OpenAI API · Default");
+  await expect(trigger).toContainText("Mock · OpenAI API · Server default");
 }
 
 test("Agent model is a dialog draft and leaves the chat unchanged", async ({ page }) => {
@@ -229,4 +232,74 @@ test("Models are grouped by provider; a connected provider lists all its models,
   await trigger.click();
   await picker.getByRole("option", { name: /^Anthropic, Add an API key/ }).click();
   await expect(page.locator(".chat-title")).toHaveText("Chat settings");
+});
+
+test("Named subscription keeps the model readable across reload and explicit return to the original account", async ({ playwright, browserName, baseURL }, testInfo) => {
+  test.setTimeout(60_000);
+  await withProfile({ playwright, browserName, baseURL }, testInfo.outputPath("profile"), exerciseAccounts);
+});
+
+async function exerciseAccounts(page: Page) {
+  const account = "11111111-2222-4333-8444-555555555555";
+  await page.route("https://home.example/coding/accounts", route => route.fulfill({ json: { accounts: [
+    { id: "codex", name: "Personal", provider: "codex", original: true },
+    { id: account, name: "Work", provider: "codex" },
+  ] } }));
+  await page.route("https://home.example/coding/accounts/*/models", route => route.fulfill({ json: PLAN_MODELS.codex }));
+  await subscriptions(page, true);
+  const control = page.getByRole("button", { name: "Account: Personal" });
+  await control.click();
+  await page.getByRole("menuitem", { name: "Work", exact: true }).click();
+  const work = page.getByRole("button", { name: "Account: Work" });
+  await expect(work).toBeVisible();
+  const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem("based.ai.models")!));
+  expect(await saved()).toMatchObject({ model: "chatgpt/auto", account });
+  await page.reload();
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "", { timeout: 20_000 });
+  await expect(work).toBeVisible();
+  await work.click();
+  await page.getByRole("menuitem", { name: "Personal", exact: true }).click();
+  await expect(control).toBeVisible();
+  expect((await saved()).account).toBeUndefined();
+  expect((await saved()).model).toBe("chatgpt/auto");
+}
+
+for (const theme of ["light", "dark"]) test("One task can use a different account without changing chat · " + theme, async ({ page, browserName }) => {
+  const account = "11111111-2222-4333-8444-555555555555";
+  await page.addInitScript(t => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
+  await page.route("https://home.example/coding/accounts", route => route.fulfill({ json: { accounts: [
+    { id: "codex", name: "Personal", provider: "codex", original: true },
+    { id: account, name: "Work", provider: "codex" },
+  ] } }));
+  await page.route("https://home.example/coding/accounts/*/models", route => route.fulfill({ json: PLAN_MODELS.codex }));
+  await subscriptions(page, true);
+  await page.goto("/#team");
+  await page.getByTestId("team-agents").getByRole("button", { name: /^Main agent/ }).click();
+  await page.getByRole("button", { name: /^Assign a task to Main agent/ }).click();
+  const form = page.getByTestId("team-assignment");
+  await form.getByRole("textbox", { name: /^Task/ }).fill("Check the greenhouse notes");
+  const picker = form.getByTestId("assignment-model");
+  await picker.getByRole("button", { name: /^Task model:/ }).click();
+  await picker.getByRole("option", { name: /^ChatGPT · GPT A\b/ }).first().click();
+  await form.getByRole("button", { name: "Account: Personal" }).click();
+  await page.getByRole("menuitem", { name: "Work", exact: true }).click();
+  await expect(form.getByRole("button", { name: "Account: Work" })).toBeVisible();
+  for (const [width, height] of [[900, 600], [1280, 820], [1728, 1000]] as const) {
+    await page.setViewportSize({ width, height });
+    await expect.poll(() => form.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    await expect(form.getByRole("textbox", { name: /^Task/ })).toHaveValue("Check the greenhouse notes");
+    if (browserName === "chromium" && process.env.BASED_SCREENSHOTS === "1") {
+      await page.waitForTimeout(300);
+      await page.screenshot({ path: "test-results/screens/task-account-" + theme + "-" + width + ".png" });
+    }
+  }
+  await page.evaluate(() => (globalThis as unknown as { __basedTasks: { useAgentScript: (s: unknown[], ms: number) => void } }).__basedTasks.useAgentScript([{ text: "Checked." }], 100));
+  await form.getByRole("button", { name: /^Assign task/ }).click();
+  await expect.poll(() => page.evaluate(async () => {
+    const client = (globalThis as unknown as { __based: { client: { agents(action: unknown): Promise<{ data: { account?: string } }[]> } } }).__based.client;
+    return (await client.agents({ op: "runs" }))[0]?.data.account;
+  })).toBe(account);
+  await page.goto("/#chat");
+  await expect(page.getByRole("button", { name: "Account: Personal" })).toBeVisible();
+  await expect(page.getByTestId("chat-model")).toContainText("ChatGPT · Subscription");
 });

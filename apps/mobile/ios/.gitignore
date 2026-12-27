@@ -9,3 +9,4 @@ Share/BasedShare.entitlements
 __pycache__/
 Activity/Info.plist
 UITests/mail.js
+UITests/models.js

@@ -12,7 +12,7 @@ html[data-phone] {
   flex-direction: column;
   height: var(--phone-height, 100dvh);
   box-sizing: border-box;
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+  padding: var(--safe-top) var(--safe-right) 0 var(--safe-left);
   background: var(--bg);
 }
 .shell[data-phone] > .main { padding: 0; gap: 0; }
@@ -43,8 +43,8 @@ html[data-phone] .qf-backdrop {
   height: var(--phone-height, 100dvh);
   box-sizing: border-box;
   align-items: flex-end;
-  padding: max(env(safe-area-inset-top), var(--space-4)) max(env(safe-area-inset-right), var(--space-2))
-    max(env(safe-area-inset-bottom), var(--space-2)) max(env(safe-area-inset-left), var(--space-2));
+  padding: max(var(--safe-top), var(--space-4)) max(var(--safe-right), var(--space-2))
+    max(var(--safe-bottom), var(--space-2)) max(var(--safe-left), var(--space-2));
 }
 html[data-phone-typing] .qf-backdrop { padding-bottom: var(--space-1); }
 /* A picker trigger can sit behind the keyboard. While typing, override its inline
@@ -103,7 +103,7 @@ html[data-phone] :is(dialog, [role="dialog"]) {
 
 html[data-phone] .based-toast {
   max-width: calc(100% - var(--space-6));
-  bottom: calc(var(--space-8) + var(--space-6) + env(safe-area-inset-bottom));
+  bottom: calc(var(--space-8) + var(--space-6) + var(--safe-bottom));
 }
 
 /* Match the topbar and the main document margin across list, document and detail screens. */
@@ -184,17 +184,17 @@ html[data-phone] .based-toast {
    sidebar control, leaving the editor full width and the bottom navigation in place. */
 html[data-phone][data-sidebar] .shell > .main:not(:has(> .tabbar)) { padding-top: 0; }
 .shell[data-phone] .sidebar-show {
-  top: calc(env(safe-area-inset-top) + var(--space-1));
-  left: calc(env(safe-area-inset-left) + var(--space-1));
+  top: calc(var(--safe-top) + var(--space-1));
+  left: calc(var(--safe-left) + var(--space-1));
   width: var(--phone-hit);
   height: var(--phone-hit);
   border-radius: var(--radius-pill);
 }
 .shell[data-phone]:has(.sidebar-show) .topbar { padding-inline-start: var(--space-8); }
 .shell[data-phone] .sidebar.peek {
-  top: calc(env(safe-area-inset-top) + var(--space-8));
+  top: calc(var(--safe-top) + var(--space-8));
   max-width: calc(100vw - var(--space-6));
-  bottom: calc(env(safe-area-inset-bottom) + var(--space-3));
+  bottom: calc(var(--safe-bottom) + var(--space-3));
 }
 .shell[data-phone] .sidebar.rail-only, .shell[data-phone] .sidebar-peek-zone { display: none; }
 
@@ -203,9 +203,9 @@ html[data-phone][data-sidebar] .shell > .main:not(:has(> .tabbar)) { padding-top
 @media (max-width: 40rem), (pointer: coarse) {
   :root {
     --touch-hit: var(--phone-hit, calc(var(--space-7) + var(--space-1)));
-    --touch-side: max(var(--space-2), env(safe-area-inset-left, 0rem), env(safe-area-inset-right, 0rem));
-    --touch-top: max(var(--space-2), env(safe-area-inset-top, 0rem));
-    --touch-bottom: max(var(--space-2), env(safe-area-inset-bottom, 0rem));
+    --touch-side: max(var(--space-2), var(--safe-left), var(--safe-right));
+    --touch-top: max(var(--space-2), var(--safe-top));
+    --touch-bottom: max(var(--space-2), var(--safe-bottom));
   }
 
   /* Size the labelled controls, not just their glyphs. Keep table cells and inline editor marks
@@ -298,7 +298,8 @@ html[data-phone] .based-row[data-actions="hover"] .based-row-end {
   align-items: flex-end;
 }
 html[data-phone] .based-row[data-actions="hover"] .based-row-meta {
-  visibility: visible;
+  /* Nicht „visible“: Was eine native App selbst zeichnet, bleibt im Web unsichtbar (native.css). */
+  visibility: inherit;
   order: -1;
   max-inline-size: 35vw;
   overflow: hidden;
@@ -319,7 +320,7 @@ html[data-phone] body dialog:is([open], [popover]):has(.row-peek-body) {
   max-inline-size: none;
   block-size: var(--phone-viewport, 100dvh);
   max-block-size: none;
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
   border: 0;
   border-radius: 0;
 }
@@ -459,7 +460,7 @@ html[data-phone] [data-testid="new-palette"] { max-height: min(100%, 35rem); }
   position: fixed;
   pointer-events: none;
   z-index: 32;
-  top: calc(env(safe-area-inset-top) + var(--space-3));
+  top: calc(var(--safe-top) + var(--space-3));
   left: 50%;
   translate: -50% 0;
   overflow: hidden;
@@ -479,11 +480,11 @@ html[data-phone] [data-testid="new-palette"] { max-height: min(100%, 35rem); }
 }
 .phone-pull[data-position=dock] {
   top: auto;
-  bottom: calc(max(env(safe-area-inset-bottom), var(--space-3)) + var(--space-8) + var(--space-5));
+  bottom: calc(max(var(--safe-bottom), var(--space-3)) + var(--space-8) + var(--space-5));
 }
 .phone-pull:is([data-position=middle], [data-position=back], [data-position=forward]) { top: 36%; }
-.phone-pull[data-position=back] { left: calc(env(safe-area-inset-left) + var(--phone-gutter)); translate: none; }
-.phone-pull[data-position=forward] { right: calc(env(safe-area-inset-right) + var(--phone-gutter)); left: auto; translate: none; }
+.phone-pull[data-position=back] { left: calc(var(--safe-left) + var(--phone-gutter)); translate: none; }
+.phone-pull[data-position=forward] { right: calc(var(--safe-right) + var(--phone-gutter)); left: auto; translate: none; }
 .phone-pull[data-ready] { color: var(--button-ink); background: var(--button); }
 .phone-pull:not([data-ready]) svg { visibility: hidden; }
 .phone-pull:not([data-ready])::after {

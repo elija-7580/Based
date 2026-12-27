@@ -11,6 +11,8 @@ export interface FormFill {
   questions: FormQuestion[]; answers: FormAnswers; errors: Record<string, string>;
   /** Wie viele Antworten hier schon abgeschickt wurden. */
   submitted: number;
+  /** Wie oft das Absenden an einer Antwort scheiterte: `errors` gehört zu diesem Versuch. */
+  refused: number;
   /** Eine Funktion bekommt die Antwort, wie sie gerade steht. */
   set: (q: FormQuestion, value: FormAnswer | ((now: FormAnswer | undefined) => FormAnswer)) => void;
   /** `false`: Es fehlt noch etwas, `errors` sagt was. */
@@ -23,11 +25,12 @@ export function useFormFill(store: WorkspaceStore, db: Database, view: DatabaseV
   const [answers, setAnswers] = useState<FormAnswers>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitted, setSubmitted] = useState(0);
+  const [refused, setRefused] = useState(0);
   // „Submit“ kann gleich auf den letzten Buchstaben folgen, bevor neu gezeichnet wurde.
   const now = useRef(answers);
   const keep = (next: FormAnswers) => { now.current = next; setAnswers(next); };
   return {
-    questions, answers, errors, submitted,
+    questions, answers, errors, submitted, refused,
     set: (q, next) => {
       const value = typeof next === "function" ? next(now.current[q.prop.id]) : next;
       keep({ ...now.current, [q.prop.id]: value });
@@ -36,7 +39,7 @@ export function useFormFill(store: WorkspaceStore, db: Database, view: DatabaseV
     },
     submit: () => {
       const r = submitForm(store, view, now.current);
-      if (!r.ok) { setErrors(r.errors); return false; }
+      if (!r.ok) { setErrors(r.errors); setRefused((n) => n + 1); return false; }
       setErrors({});
       keep({});
       setSubmitted((n) => n + 1);

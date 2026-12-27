@@ -16,6 +16,34 @@ extension Capture {
 }
 
 extension CaptureQueue {
+    /// Notes of the watch that are not in the queue yet: left by the Tauri plug-in, or refused by the queue (`keep`).
+    static var watchFolder: URL? {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("watch-inbox", isDirectory: true)
+    }
+
+    /// Puts a delivery the queue could not take where `restoreLegacyWatch` finds it, under the same id. The file is moved, not
+    /// copied: a full disk is the likeliest reason to be here, and WatchConnectivity deletes the original in a moment.
+    static func keep(watch metadata: [String: Any], file: URL, in folder: URL) throws {
+        let meta = try WatchCaptureMeta(dictionary: metadata)
+        guard Capture(watch: metadata) != nil else { throw CaptureError.unsupported }
+        let fs = FileManager.default
+        try fs.createDirectory(at: folder, withIntermediateDirectories: true)
+        let base = folder.appendingPathComponent(meta.id)
+        let note = base.appendingPathExtension(meta.fileExtension), manifest = base.appendingPathExtension("json")
+        // Delivered before, and in the queue since.
+        guard !fs.fileExists(atPath: manifest.appendingPathExtension("transferred").path) else { return }
+        if !fs.fileExists(atPath: note.path) { try fs.moveItem(at: file, to: note) }
+        var kept = meta.dictionary.filter { !["kind", "v"].contains($0.key) }
+        kept["kept"] = true
+        #if os(iOS)
+        let options: Data.WritingOptions = [.atomic, .completeFileProtectionUntilFirstUserAuthentication]
+        #else
+        let options: Data.WritingOptions = [.atomic]
+        #endif
+        try JSONSerialization.data(withJSONObject: kept).write(to: manifest, options: options)
+    }
+
     /// Pick up files left by the Tauri Watch plug-in. Only the original metadata is renamed after
     /// a durable queue commit. A crash before the rename is harmless because the capture ID is stable.
     func restoreLegacyWatch(from folder: URL) throws {
@@ -52,6 +80,8 @@ extension CaptureQueue {
                 try batch.commit()
             }
             try fs.moveItem(at: url, to: marker)
+            // The plug-in's originals stay as they were. What `keep` put here has done its work.
+            if meta["kept"] != nil { try? fs.removeItem(at: source) }
         }
     }
 }

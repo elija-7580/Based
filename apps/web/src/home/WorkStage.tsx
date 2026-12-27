@@ -9,10 +9,11 @@ import { ProgressCircle } from "@based/ui";
 import { useMemo, useState, type CSSProperties } from "react";
 import type { AgentSnapshot } from "@based/brain";
 import { dayStart } from "@based/brain/home";
-import { BasedButton, BasedEmpty, BasedIconButton, BasedStepMark, BasedWorkBar, BasedWorkRow, STEP_LABEL, type BasedStepState } from "@based/ui/astryx";
+import { BasedButton, BasedEmpty, BasedIconButton, BasedMenu, BasedStepMark, BasedWorkBar, BasedWorkRow, STEP_LABEL, type BasedStepState } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
 import type { Route } from "../shell/router.js";
 import type { StoreClient } from "../worker/client.js";
+import { useDeleteProject } from "./deleteProject.js";
 import { NewProject } from "./NewProject.js";
 import { lineSteps, onAxis, projectMap, type MapProject, type MapStep, type ProjectsWork } from "./mapSteps.js";
 import "./workStage.css";
@@ -46,6 +47,7 @@ export function WorkStage({ client, snap, work, now, writable, view, focus, omit
   onNavigate: (r: Route) => void; onStep: (step: MapStep) => void;
 }) {
   const [adding, setAdding] = useState(false);
+  const { ask: askDelete, confirm: deleteConfirm } = useDeleteProject(client);
   const [flipped, flip] = useState<ReadonlySet<string>>(new Set());
   const minute = Math.floor(now / 60_000);
   const map = useMemo(() => projectMap(snap, now, omit, work), [snap, minute, work, omit]);
@@ -70,7 +72,11 @@ export function WorkStage({ client, snap, work, now, writable, view, focus, omit
               progress={{ done: p.done, total: p.total }} people={[...new Set(p.steps.flatMap((s) => s.people ?? [s.who]))]} time={p.steps.length ? ago(p.atMs, now) : ""} selected={!!p.id && p.id === focus}
               {...(p.steps.length ? { toggle: { open, icon: <Icon name="chevron" size={16} />, onToggle: () => flip((f) => { const n = new Set(f); if (!n.delete(p.id)) n.add(p.id); return n; }) } } : {})}
               onClick={() => p.id && p.status !== "paused" ? onFocus(p.id === focus ? "" : p.id) : all(p)}
-              actions={<BasedIconButton label={`Open ${p.id ? p.name : "all runs"}`} icon={<Icon name="forward" size={16} />} onClick={() => all(p)} />} />
+              actions={p.id ? <BasedMenu label={"More for " + p.name} icon={<Icon name="more" size={16} />} variant="ghost" align="end" items={[
+                { label: "Open", onSelect: () => all(p) },
+                { label: "Open chat", onSelect: () => onNavigate({ name: "chat", projectID: p.id }) },
+                ...(writable ? [{}, { label: "Delete project…", danger: true, onSelect: () => askDelete(p) }] : []),
+              ]} /> : <BasedIconButton label="Open all runs" icon={<Icon name="forward" size={16} />} onClick={() => all(p)} />} />
             {open && steps.length ? <ul aria-label={`Steps in ${p.name}`}>
               {steps.map((s) => <li key={s.id}><BasedWorkRow child testID="map-step" title={s.title} mark={<Mark state={s.state} />} state={s.state} status={s.label ?? STEP_LABEL[s.state]}
                 people={s.people ?? [s.who]} time={ago(s.atMs, now)} onClick={() => onStep(s)} /></li>)}
@@ -82,6 +88,7 @@ export function WorkStage({ client, snap, work, now, writable, view, focus, omit
       {writable && !adding ? <span className="stage-new"><BasedButton label="New project" variant="ghost" icon={<Icon name="plus" size={16} />} onClick={() => setAdding(true)} /></span> : null}
     </>}
     {form}
+    {deleteConfirm}
   </section>;
 }
 

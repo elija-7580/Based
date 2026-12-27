@@ -101,6 +101,7 @@ export function activityText(e: ActivityEntry, titleOf: (id: string) => string |
     case "account_created": return `Created the owner account ${name ?? ""}`.trim();
     case "account_recovered": return "Recovered the owner account with a code";
     case "account_reset": return "Reset the owner account on the server";
+    case "account_deleted": return "Deleted the owner account";
     case "password_changed": return `Changed the password${and}`;
     case "recovery_codes_created": return "Created new recovery codes";
     case "server_token_access_changed": return d.fromOtherDevices ? "Allowed the server token from other devices" : "Blocked the server token from other devices";
@@ -118,6 +119,7 @@ export function activityText(e: ActivityEntry, titleOf: (id: string) => string |
     case "member_reset_code_created": return `Created a password reset code for ${name ?? "someone"}`;
     case "member_password_reset": return `Set a new password with a code${from}`;
     case "member_removed": return `Removed ${name ?? "someone"}${and}`;
+    case "member_deleted_account": return "Deleted their account";
     case "device_added": return `Added the device ${name ?? ""}`.trim();
     case "device_paired": return `Paired the device ${name ?? ""}`.trim();
     case "device_revoked": return `Removed the device ${name ?? ""}`.trim();
