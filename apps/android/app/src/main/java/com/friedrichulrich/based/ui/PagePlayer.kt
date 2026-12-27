@@ -236,7 +236,10 @@ fun FilmView(name: String, address: Uri, failed: () -> Unit, close: () -> Unit) 
 @Composable
 fun HtmlView(name: String, html: String, follow: (String) -> Unit, close: () -> Unit) = Over(name, close) {
     val paper = palette.paper.toArgb()
-    AndroidView({ context ->
+    /** Not again by itself: what used up the memory once would do it a second time. */
+    var gone by remember { mutableStateOf(false) }
+    if (gone) Column(Modifier.weight(1f).fillMaxWidth(), Arrangement.spacedBy(16.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) { Words("This page stopped working."); SoftButton("Try again") { gone = false } }
+    else AndroidView({ context ->
         WebView(context).apply {
             setBackgroundColor(paper)
             settings.javaScriptEnabled = true
@@ -254,7 +257,7 @@ fun HtmlView(name: String, html: String, follow: (String) -> Unit, close: () -> 
                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
                     if (request.url.scheme in setOf("data", "about", "blob")) null else WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
                 // Without an answer here Android ends the whole app with it.
-                override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean { close(); return true }
+                override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean { gone = true; return true }
             }
             loadDataWithBaseURL(null, html, "text/html", "utf-8", null)
         }

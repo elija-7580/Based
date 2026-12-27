@@ -140,7 +140,8 @@ inline fun <reified T> read(value: JsonElement?): T? =
     @Serializable data class Draft(val text: String, val rev: Int, val over: List<String>? = null)
     @Serializable data class Status(val state: String, val text: String)
     @Serializable data class Notice(val text: String, val button: String? = null)
-    val asked: Boolean get() = status != null || answer.isNotEmpty()
+    /** A request stands here, whatever became of it. */
+    val asked: Boolean get() = key.isNotEmpty() || status != null || answer.isNotEmpty()
 }
 
 @Serializable data class SearchModel(
@@ -244,6 +245,8 @@ object TickReader : KSerializer<Tick> {
     val id: String, val label: String, val text: String, val symbol: String, val edit: String? = null, val source: String? = null, val keys: String? = null,
     val unit: String? = null, val on: Boolean? = null, val choices: List<Choice>? = null, val many: Boolean? = null, val date: Date? = null, val link: String? = null,
     val pages: List<Linked>? = null, val pills: List<Pill>? = null, val state: String? = null,
+    /** It has a list of its own below the text: the sub-tasks. */
+    val listed: Boolean? = null,
 ) {
     @Serializable data class Pill(val label: String, val color: String)
     @Serializable data class Date(val start: String, val end: String? = null, val time: Boolean? = null)

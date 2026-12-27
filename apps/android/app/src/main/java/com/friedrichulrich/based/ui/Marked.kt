@@ -109,6 +109,7 @@ private fun Piece(group: List<Block>, store: Store?, part: Part) {
         }
         "code" -> Text(text, well, style = Type.sub.copy(fontFamily = FontFamily.Monospace), softWrap = false)
         "item" -> Row(Modifier.padding(start = (18 * (block.depth ?: 0)).dp), Arrangement.spacedBy(8.dp)) {
+            // It goes on after a picture: as far in as before, without a second mark.
             Words(block.mark ?: "•", if (block.rest == true) Modifier.alpha(0f).clearAndSetSemantics {} else Modifier, color = palette.quiet)
             Marked(text)
         }

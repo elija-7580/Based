@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -62,15 +63,16 @@ fun Sheets(shell: Shell) {
     if (next != seat) seat = next
     val spots = remember(seat) { Spots() }
     // What is only read is as high as it needs, what is filled in takes the whole one.
-    Sheet(form, { it.id }, { if (it.half == true) null else 0.94f }, { it.dirty == true || it.busy == true }, { if (it.busy != true) store.act(Part.form, "close", seat = it.seat) }, { store.act(Part.form, "close", seat = it.seat) }) { FormSheet(shell, it, spots) }
+    Sheet(form, { it.id }, { if (it.half == true) null else 0.94f }, { it.dirty == true || it.busy == true }, { if (it.busy != true) store.act(Part.form, "close", seat = it.seat) }, { store.act(Part.form, "close", seat = it.seat) }, backs = false) { FormSheet(shell, it, spots) }
     store.dating?.let { DaySheet(shell, it) }
 }
 
 /** "m12:1" is the dialog "m12" once more (idOf in apps/web/src/mobile/nativeMirror.ts). */
 internal fun seatOf(id: String) = if (Regex("m\\d+:\\d+").matches(id)) id.substringBefore(':') else id
 
+/** `backs`: the way back of Android closes it. Without that the content decides what it does. */
 @Composable
-private fun <T : Any> Sheet(model: T?, id: (T) -> String, height: (T) -> Float?, holds: (T) -> Boolean = { false }, refuse: (T) -> Unit = {}, gone: (T) -> Unit, waits: Boolean = false, content: @Composable ColumnScope.(T) -> Unit) {
+private fun <T : Any> Sheet(model: T?, id: (T) -> String, height: (T) -> Float?, holds: (T) -> Boolean = { false }, refuse: (T) -> Unit = {}, gone: (T) -> Unit, waits: Boolean = false, backs: Boolean = true, content: @Composable ColumnScope.(T) -> Unit) {
     /** What was shown last stays while it goes down. */
     var last by remember { mutableStateOf<T?>(null) }
     /** Pulled down by hand. Until the workspace has heard of it, it must not come back. */
@@ -92,7 +94,7 @@ private fun <T : Any> Sheet(model: T?, id: (T) -> String, height: (T) -> Float?,
     // A finger can hold it on its way down. Nothing in it does anything any more, so it goes all the same.
     LaunchedEffect(open == null) { if (open == null) try { state.hide() } finally { if (closing) last = null } }
     ModalBottomSheet({ if (!closing) { refused = id(current); gone(current) }; last = null }, sheetState = state, shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp), containerColor = palette.panel, contentColor = palette.text,
-        dragHandle = { Grip() }, contentWindowInsets = { WindowInsets(0, 0, 0, 0) }) {
+        dragHandle = { Grip() }, contentWindowInsets = { WindowInsets(0, 0, 0, 0) }, properties = ModalBottomSheetProperties(shouldDismissOnBackPress = backs)) {
         SheetBody(height(shown)) { content(shown) }
     }
 }

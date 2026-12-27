@@ -102,7 +102,7 @@ class Store(private val scope: CoroutineScope, val haptics: Haptics, private val
     /** Whose place a part takes right now. A tap takes it along (`from` in nativeScreens.ts): if something else stands there by
      *  the time it arrives, nothing happens, and the answer is null. Whatever is told later than it was meant (a coroutine, a
      *  sheet on its way down) or has several of a kind (areas, conversations, pages) names its seat itself. */
-    private fun seat(part: Part): String? = when (part) {
+    fun seat(part: Part): String? = when (part) {
         Part.list -> listAt?.let { lists[it]?.seat }
         Part.form -> form?.seat
         Part.compose -> compose?.seat
