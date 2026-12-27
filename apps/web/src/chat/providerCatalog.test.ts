@@ -29,10 +29,10 @@ describe("Auswahl nach Anbieter", () => {
     const { config } = await setup();
     expect(groups(config)).toEqual([
       "OpenAI: gpt-mine",
-      "Not connected: Anthropic", "Not connected: Ollama", "Not connected: ChatGPT", "Not connected: Claude", "Not connected: OpenRouter", "Not connected: OpenAI-compatible server",
+      "Not connected: Anthropic", "Not connected: Google Gemini", "Not connected: Mistral", "Not connected: DeepSeek", "Not connected: Ollama", "Not connected: ChatGPT", "Not connected: Claude", "Not connected: OpenRouter", "Not connected: OpenAI-compatible server",
     ]);
     expect(modelChoices(config, undefined, true).filter((r) => r.connect).map((r) => r.detail)).toEqual([
-      "Add an API key…", "Add a local server…", "Sign in with your subscription…", "Sign in with your subscription…", "Add an API key…", "Add your own server…",
+      "Add an API key…", "Add an API key…", "Add an API key…", "Add an API key…", "Add a local server…", "Sign in with your subscription…", "Sign in with your subscription…", "Add an API key…", "Add your own server…",
     ]);
     // Ohne Weg zum Verbinden (Agenten-Dialog) stehen sie nicht da.
     expect(groups(config, false)).toEqual(["OpenAI: gpt-mine"]);

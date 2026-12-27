@@ -24,6 +24,8 @@ export class BrainClient {
   saveMemory(m: { title: string; kind: MemoryKind; body: string; updates?: string | undefined }) {
     return this.call<string>(m.updates ? { op: "saveMemory", title: m.title, kind: m.kind, body: m.body, updates: m.updates } : { op: "saveMemory", title: m.title, kind: m.kind, body: m.body });
   }
+  /** Antwort: wie viele neu dazukamen. */
+  importMemories(facts: { fact: string; kind: MemoryKind }[], from?: string) { return this.call<number>(from ? { op: "importMemories", facts, from } : { op: "importMemories", facts }); }
   learnCandidates(seed: boolean) { return this.call<LearnCandidate[]>(seed ? { op: "learnCandidates", seed } : { op: "learnCandidates" }); }
   learnSave(pageID: string, suggestions: MemorySuggestion[]) { return this.call<string[]>({ op: "learnSave", pageID, suggestions }); }
   styleSamples() { return this.call<string>({ op: "styleSamples" }); }
