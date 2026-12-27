@@ -915,15 +915,23 @@ export function createGithub(store: WorkspaceStore, config: GitHubConfig | undef
 
     // Der Besitzer schreibt selbst: der Klick auf „Post to GitHub“ ist die Bestätigung. `requestID` macht einen
     // doppelten Klick oder eine wiederholte Anfrage zu einer einzigen Änderung.
+    const sending = new Map<string, Promise<Outcome>>();
     const once = async <T extends object>(kind: string, input: Record<string, unknown>, run: (taskID: string) => Promise<Outcome<T>>) => {
       if (typeof input.taskID !== "string") return error("taskID required", 400);
       // Labels werden ganz ersetzt, da ändert eine Wiederholung nichts; ein Kommentar stünde zweimal da.
       if (input.requestID === undefined ? kind === "comment" : typeof input.requestID !== "string" || !/^[\w-]{8,64}$/.test(input.requestID)) return error("Send a requestID of 8 to 64 letters, digits, - or _.", 400);
       const key = input.requestID !== undefined ? "github-" + kind + ":" + input.taskID + ":" + String(input.requestID) : undefined;
-      if (key && !ledger.beginOnce(key, "github." + kind)) return error("This was already sent. Check the issue on GitHub.", 409);
-      const result = await run(input.taskID);
-      if (key) { if (result.ok) ledger.finish(key, "done"); else if (result.status === 504) ledger.finish(key, "uncertain"); else ledger.rejectedOnce(key, "github." + kind); }
-      return result.ok ? json(result) : error(result.message, result.status);
+      // Noch unterwegs: die Wiederholung bekommt dasselbe Ergebnis. `done` und `uncertain` sagen der App, was aus der ersten wurde.
+      const same = key ? sending.get(key) : undefined;
+      if (!same && key && !ledger.beginOnce(key, "github." + kind)) {
+        return ledger.isDone(key) ? json({ error: "This was already sent. Check the issue on GitHub.", done: true }, 409)
+          : json({ error: "GitHub did not confirm this. Check the issue on GitHub. If it is not there, send it again.", uncertain: true }, 409);
+      }
+      const running = (same ?? run(input.taskID)) as Promise<Outcome<T>>;
+      if (key && !same) sending.set(key, running);
+      const result = await running.finally(() => { if (key) sending.delete(key); });
+      if (key && !same) { if (result.ok) ledger.finish(key, "done"); else if (result.status === 504) ledger.finish(key, "uncertain"); else ledger.rejectedOnce(key, "github." + kind); }
+      return result.ok ? json(result) : json({ error: result.message, ...(result.status === 504 ? { uncertain: true } : {}) }, result.status);
     };
     router.add("POST", "/github/v1/comment", async ({ body }) => {
       const input = parse(body.toString("utf8"));
