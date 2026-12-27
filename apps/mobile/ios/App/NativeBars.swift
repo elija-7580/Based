@@ -289,7 +289,15 @@ final class BarsController: UINavigationController, UIScrollViewDelegate {
         stage.beside = { [weak self] in self?.step($0) }
         capsules.choose = { [weak self] in self?.choose($0) }
         capsules.workspace.menu = menu("places")
-        row.search.addAction(UIAction { [weak self] _ in Haptics.shared.play(.soft); self?.send("tab", ["search"]) }, for: .touchUpInside)
+        row.search.addAction(UIAction { [weak self] _ in
+            Haptics.shared.play(.soft)
+            self?.send("tab", ["search"])
+            // As in `choose`: a tap that arrived here and led nowhere must not look like one that never came.
+            let was = self?.state?.screen
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
+                if let state = self?.state, state.screen == was, was != "search" { NativeBars.log.fault("A tap on the search led nowhere") }
+            }
+        }, for: .touchUpInside)
         row.create.menu = menu("create")
         row.create.addAction(UIAction { [weak self] _ in
             guard let id = self?.row.makes else { return }
