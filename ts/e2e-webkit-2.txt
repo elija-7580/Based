@@ -1,0 +1,61 @@
+success 3d9d17c5ead0eb121bfd23a482a935ebecd1d515
+  ✓  438 [webkit] › e2e/ui-finish-widths.spec.ts:26:1 › Assignee und Priority bleiben in der Aufgabenliste deutlich getrennt (6.2s)
+  -  440 [webkit] › e2e/area-column-fit.spec.ts:10:1 › Tasks and the calendar week fit beside the area column at 1280 px
+  -  441 [webkit] › e2e/phone-native-talk.spec.ts:36:1 › Notizen einer Besprechung schreibt man wie jeden Absatz, und nichts Aufgenommenes geht mit einer Auswahl verloren
+  -  442 [webkit] › e2e/phone-native-talk.spec.ts:64:1 › Aufnehmen läuft weiter, wenn man die Seite verlässt; danach stehen Transkript und Wiedergabe da
+  -  443 [webkit] › e2e/phone-native-talk.spec.ts:93:1 › Das Transkript steht mit Sprechern da, und ein Name gilt überall
+  -  444 [webkit] › e2e/phone-native-talk.spec.ts:109:1 › Wird die Seite gesperrt, während ein Blatt offen ist, schließt es, und nichts davon kommt noch an
+  -  445 [webkit] › e2e/phone-native-talk.spec.ts:124:1 › Ein Transkript ohne Besprechung zeigt weiter das Web
+  -  446 [webkit] › e2e/phone-native-talk.spec.ts:130:1 › Eine schnelle Notiz: Entwurf bleibt über das Schließen und das Ende der App, mit Datei gespeichert
+  -  447 [webkit] › e2e/phone-native-talk.spec.ts:159:1 › Eine Aufnahme, die nicht gesichert wurde, bleibt auch nach dem Wegwischen erreichbar
+  -  448 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Home
+  -  449 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Inbox
+  -  450 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Library
+  -  451 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Page
+  -  452 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Database
+  -  453 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Tasks
+  -  454 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Projects
+  -  455 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Project
+  -  456 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Agents
+  -  457 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Runs
+  -  458 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Routines
+  -  459 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Squads
+  -  460 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Plans
+  -  461 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Analytics
+  -  462 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Memory
+  -  463 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Calendar
+  -  464 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Mail
+  -  465 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Meetings
+  -  466 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Voice notes
+  -  467 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf People
+  -  468 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Drive
+  -  469 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Graph
+  -  470 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Trash
+  -  471 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Chat
+  -  472 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections
+  -  473 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections setup
+  -  474 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections welcome
+  -  475 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings sync
+  -  476 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings agents
+  -  477 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings notifications
+  -  478 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings workspace
+  -  479 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings import
+  -  480 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance
+  -  481 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor
+  -  482 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings
+  -  483 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language
+  -  484 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account
+  -  485 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps
+  -  486 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates
+  -  487 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics
+  -  488 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about
+  ✓  439 [webkit] › e2e/team.spec.ts:275:3 › Team: Agent bei der Arbeit sichtbar, Watch, 7-Tage-Balken (dark) (9.0s)
+  ✓  489 [webkit] › e2e/team.spec.ts:312:1 › Team: ⌘K gibt einem Agenten eine Aufgabe (2.9s)
+  ✓  490 [webkit] › e2e/team.spec.ts:326:1 › Team: Agent mit festen Skills und Verbindungen (2.2s)
+  ✓  491 [webkit] › e2e/team.spec.ts:339:1 › Team: Runtimes zeigt, wo Agenten laufen können (2.0s)
+  ✓  492 [webkit] › e2e/team.spec.ts:351:1 › Team: Auch bei großem Textfeld bleiben beide Squad-Aktionen im Seitenfluss erreichbar (2.6s)
+  ✓  493 [webkit] › e2e/team.spec.ts:370:3 › Team: Agent entfernen pausiert seine Routinen, bis jemand neu wählt (light) (5.5s)
+  ✓  494 [webkit] › e2e/team.spec.ts:370:3 › Team: Agent entfernen pausiert seine Routinen, bis jemand neu wählt (dark) (5.4s)
+
+  77 skipped
+  417 passed (23.1m)

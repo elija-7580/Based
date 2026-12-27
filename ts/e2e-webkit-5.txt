@@ -1,0 +1,61 @@
+success 3d9d17c5ead0eb121bfd23a482a935ebecd1d515
+  ✓  399 [webkit] › e2e/shortcuts.spec.ts:295:1 › Neue Seite: é ohne Tastendruck geht nie in die vorige Seite; zweimal ⌥⌘N – Text in der angezeigten Seite (3.6s)
+  ✓  400 [webkit] › e2e/shortcuts.spec.ts:323:1 › Customize Create reorders by drag, assigns a direct action and resets (4.4s)
+  ✓  401 [webkit] › e2e/shortcuts.spec.ts:352:1 › Customize Create supports keyboard movement, free digits, cancellation and touch (2.8s)
+  ✓  398 [webkit] › e2e/start-hang.spec.ts:48:1 › IndexedDB antwortet nie: die App zeichnet sofort, öffnet die Daten und nennt es nicht „kein Server“ (16.3s)
+  ✓  402 [webkit] › e2e/tabs.spec.ts:32:1 › zwei Browser-Tabs: Änderungen sofort im anderen, Store-Tab schließen, der andere speichert weiter (6.1s)
+  ✓  403 [webkit] › e2e/start-hang.spec.ts:64:1 › Der Code der Leiste am Handy bleibt im Netz hängen: die App zeichnet trotzdem und ist bedienbar (3.1s)
+  ✓  405 [webkit] › e2e/start-hang.spec.ts:76:1 › Allererster Start, und das Netz bricht mitten im Laden ab: der Workspace öffnet, nach dem Neuladen geht alles (4.6s)
+  ✓  404 [webkit] › e2e/tabs.spec.ts:77:1 › Tabs in der Shell: öffnen, wechseln, eigener Verlauf, umsortieren, schließen, nach dem Neuladen noch da @smoke (7.3s)
+  ✓  406 [webkit] › e2e/start-hang.spec.ts:89:1 › Neuladen, während ein Teil des Store-Workers noch lädt: wartende Anfragen melden keinen Fehler (4.1s)
+  -  408 [webkit] › e2e/start-hang.spec.ts:106:1 › Ein Teil des Store-Workers bricht beim Laden ab: ein wartender Befehl gelingt trotzdem
+  -  409 [webkit] › e2e/start-hang.spec.ts:126:1 › Der Store-Worker lädt beim ersten Mal nicht: ein zweiter startet, die Daten sind da
+  ✓  407 [webkit] › e2e/tabs.spec.ts:158:1 › Sync-Token nicht im Klartext: alter localStorage-Eintrag wird verschlüsselt übernommen (4.6s)
+  ✓  411 [webkit] › e2e/team-skills.spec.ts:11:1 › Skills: importieren, ausschalten, öffnen (4.6s)
+(node:37348) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+{"t":"2026-12-27T05:28:54.302Z","level":"warning","category":"server","message":"access denied","client":"device 6178666c-0fc6-4471-ad54-7aae2e079d86","path":"/two-factor/v1/start","attempts":1}
+  ✓  410 [webkit] › e2e/start-hang.spec.ts:141:1 › Dateien noch von einem endenden Fenster gehalten: warten statt leer im Speicher beginnen (12.2s)
+  ✓  413 [webkit] › e2e/ui-finish-team.spec.ts:9:3 › Kennzahlen und Vorlagen ohne Kacheln oder Rahmen (light) (6.2s)
+  ✓  412 [webkit] › e2e/two-factor-company.spec.ts:105:1 › Besitzer: zweiten Faktor einschalten und Firmen-Login einrichten (14.9s)
+  ✓  414 [webkit] › e2e/ui-finish-team.spec.ts:9:3 › Kennzahlen und Vorlagen ohne Kacheln oder Rahmen (dark) (7.6s)
+(node:37738) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+{"t":"2026-12-27T05:30:07.442Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":1}
+  ✓  415 [webkit] › e2e/two-factor-company.spec.ts:187:1 › Frisches Gerät: Besitzer braucht den Code (7.0s)
+  ✓  417 [webkit] › e2e/two-factor-company.spec.ts:221:1 › Frisches Gerät: Kollegin tritt über die Firma bei und sieht nur Freigegebenes (8.8s)
+  ✓  418 [webkit] › e2e/two-factor-company.spec.ts:280:1 › Seite des Servers mit dem Code zum Abtippen (Mac- und iPhone-App) (598ms)
+{"t":"2026-12-27T05:29:22.662Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mail/v1/wait","attempts":1}
+{"t":"2026-12-27T05:29:23.478Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":2}
+  ✓  416 [webkit] › e2e/verbindungen-abnahme.spec.ts:87:1 › Konto, Geräteliste, Kopplung per Link und Code, Widerruf und wieder anmelden (13.1s)
+  ✓  419 [webkit] › e2e/verbindungen-abnahme.spec.ts:177:1 › Teilen: Rechte ändern lässt den Link bestehen; Einladung öffnet die Seite in Based (7.8s)
+{"t":"2026-12-27T05:29:33.598Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mcp","attempts":3}
+  ✓  420 [webkit] › e2e/verbindungen-abnahme.spec.ts:242:1 › Verbindungen: ein MCP-Server mit falschem Token sagt in einem Satz, was fehlt, und verbindet nach der Korrektur (2.8s)
+
+
+  1) [webkit] › e2e/phone-native-graph.spec.ts:134:1 › Umgebung einer Seite, Filter und der Weg zurück zu allem 
+
+    Error: expect(received).toMatchObject(expected)
+
+    Matcher error: received value must be a non-null object
+
+    Received has value: undefined
+
+    Call Log:
+    - Timeout 5000ms exceeded while waiting on the predicate
+
+      153 |   // Ohne jede Art von Verbindung bleibt nichts, und ein Knopf führt zurück.
+      154 |   for (const kind of (await model(page)).tools.find((t) => t.id === "links")!.choices!) await act(page, "graph", "tool", "links", kind.id);
+    > 155 |   await expect.poll(async () => (await model(page)).empty).toMatchObject({ title: "Nothing matches", button: "Show all pages" });
+          |                                                            ^
+      156 |   await act(page, "graph", "clear");
+      157 |   await expect.poll(async () => (await model(page)).empty).toBeUndefined();
+      158 |   await expect.poll(async () => (await net(page)).ids.length).toBe(all);
+        at /home/runner/work/Based/Based/apps/web/e2e/phone-native-graph.spec.ts:155:60
+
+    Error Context: test-results/phone-native-graph-Umgebun-5ff6d-und-der-Weg-zurück-zu-allem-webkit/error-context.md
+
+  1 flaky
+    [webkit] › e2e/phone-native-graph.spec.ts:134:1 › Umgebung einer Seite, Filter und der Weg zurück zu allem 
+  10 skipped
+  408 passed (17.8m)
