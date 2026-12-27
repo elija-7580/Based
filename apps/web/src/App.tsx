@@ -793,7 +793,7 @@ export function App({ client, history }: { client: StoreClient; history: History
           <span className="swipe-forward"><Icon name="forward" size={18} /></span>
         </div>
       </main>
-      {phone && !guest ? (
+      {phone && !guest && !failure ? (
         live("phoneBar", ({ agents }) => <PhoneBar client={client} writable={ready && !readOnly && !isGuest()} history={history} route={route} ai={ai} advanced={appearance.agentDetails}
           notifications={agents?.notifications} onHome={goHome} onNavigate={navigate} onSearch={() => setQuickFind(true)}
           create={readOnly ? undefined : commands} />)

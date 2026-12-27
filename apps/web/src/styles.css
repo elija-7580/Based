@@ -974,6 +974,8 @@ html:not([data-shell="desktop"]) .shell:not([data-phone]):has(.sidebar-show) .to
 .notion-options { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-5); }
 .notion-ok { margin: 0; color: var(--ink); }
 .screen-loading { flex: 1; min-height: var(--space-8); }
+/* Dauert es (erster Start auf langsamer Leitung), steht statt einer leeren Fläche dasselbe Wort wie auf einer Seite da. */
+.screen-loading:empty::after { content: "Opening…"; display: block; padding: var(--space-8) var(--space-4); text-align: center; color: var(--muted); font-size: var(--type-description-size); animation: fade-in var(--duration-fast) var(--ease-out) 2s both; }
 
 /* Die Oberfläche ist kein Text: Beschriftungen von Seitenleiste, Tabs, Menüs, Knöpfen und Schaltern lassen sich nicht
    markieren oder kopieren (Ziehen, Doppelklick, ⌘A) – auch nicht die Kopfzeile der Seite, die Zeile „Edited … Created …“

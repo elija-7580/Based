@@ -24,6 +24,35 @@
         document.documentElement.dataset.theme = t;
         document.documentElement.style.colorScheme = t;
       } catch (e) {}
+      // Reißt die Leitung ab, während das Startskript oder sein Stylesheet lädt, bliebe die Seite leer: Von der App läuft
+      // noch nichts. Hier steht dann derselbe Satz wie später in der App (worker/leader.ts), und sobald der Server
+      // antwortet, lädt die Seite neu, höchstens einmal je Minute (shell/chunkReload.ts, gleicher Merker).
+      (function () {
+        var started = false, KEY = "based.chunk-reload", PAUSE = 60000;
+        function answers() { return fetch(location.pathname, { cache: "no-store" }).then(function (r) { return r.ok; }, function () { return false; }); }
+        function show() {
+          var root = document.getElementById("root");
+          if (!root || root.firstChild && !root.querySelector("[data-before-app]")) return;
+          root.innerHTML = '<div role="alert" data-before-app data-testid="not-loaded" style="max-width:640px;margin:0 auto;padding:max(96px,20vh) 24px 24px;box-sizing:border-box;font:15px/1.5 system-ui,sans-serif"><h1 style="font-size:24px;font-weight:600;line-height:1.25;margin:0 0 8px">Based couldn\'t open</h1><p style="margin:0 0 16px">Based couldn\'t be loaded completely. Check your connection. Based opens by itself as soon as it can.</p><button type="button" style="font:inherit;font-weight:500;color:inherit;background:none;border:1px solid rgba(128,128,128,.45);border-radius:8px;min-height:44px;padding:0 16px;cursor:pointer">Try again</button></div>';
+          root.querySelector("button").onclick = function () { answers().then(function (ok) { if (ok) location.reload(); }); };
+        }
+        // Langsame Leitung: nach ein paar Sekunden dasselbe Wort wie in der App, die es beim ersten Zeichnen ersetzt.
+        setTimeout(function () {
+          var root = document.getElementById("root");
+          if (root && !root.firstChild) root.innerHTML = '<p role="status" data-before-app style="margin:0;padding:40vh 24px 0;text-align:center;font:15px/1.5 system-ui,sans-serif">Opening…</p>';
+        }, 3000);
+        addEventListener("error", function (e) {
+          var el = e.target, own = el && (el.tagName === "SCRIPT" && el.type === "module" || el.tagName === "LINK" && el.rel === "stylesheet" && el.parentNode === document.head);
+          if (!own || document.readyState === "complete") return;
+          if (el.tagName === "SCRIPT") { if (document.getElementById("root")) show(); else addEventListener("DOMContentLoaded", show); }
+          if (started) return;
+          started = true;
+          setInterval(function () {
+            try { if (Date.now() - Number(sessionStorage.getItem(KEY) || 0) < PAUSE) return; } catch (e) { return; }
+            answers().then(function (ok) { if (ok) { sessionStorage.setItem(KEY, String(Date.now())); location.reload(); } });
+          }, 2000);
+        }, true);
+      })();
     </script>
   </head>
   <body writingsuggestions="false">

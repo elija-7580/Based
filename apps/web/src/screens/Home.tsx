@@ -1036,6 +1036,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
             ]}
             onChange={value => { setSection(value); setFocusDay(undefined); }} />
         )}
+        {phone && !state.ready ? <div className="screen-loading" role="status" aria-label="Loading" /> : null}
         {phone && state.ready && section === "pages" && !selected && <>
           {briefExport}
           <PhoneStart name={state.outline?.workspaceName.trim() || "Workspace"} now={now} ai={ai} onDone={done} snap={snap} items={list.items} cut={list.groups.some((g) => g.cut && (g.id === "today" || g.id === "overdue"))} onOpenPage={onOpenPage} onNavigate={onNavigate}

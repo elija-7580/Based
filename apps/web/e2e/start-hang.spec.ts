@@ -157,6 +157,51 @@ test("Allererster Start, und das Netz ist mehrere Sekunden weg: die Seite nennt 
   await expect(page.getByTestId("open-again")).toHaveCount(0);
 });
 
+test("Allererster Start auf langsamer Leitung: „Opening…“ statt einer leeren Seite, bis das Startskript da ist", async () => {
+  const page = await tab();
+  let go: () => void = () => undefined;
+  const wait = new Promise<void>((r) => { go = r; });
+  await ctx.route(/\/assets\/index-[^/]*\.js/, async (route) => { await wait; await route.continue(); });
+  await page.goto("/", { waitUntil: "commit" });
+  await expect(page.locator("[data-before-app]")).toHaveText("Opening…", { timeout: 10_000 });
+  go();
+  await ready(page);
+  await expect(page.locator("[data-before-app]")).toHaveCount(0);
+});
+
+test("Der Store-Worker braucht lange: Am Handy steht „Opening…“ auf der sonst leeren Fläche", async ({ browserName }) => {
+  test.skip(browserName !== "chromium", "Playwright fängt Worker-Skripte nur in Chromium ab");
+  const page = await tab();
+  await page.setViewportSize({ width: 390, height: 844 });
+  let go: () => void = () => undefined;
+  const wait = new Promise<void>((r) => { go = r; });
+  await ctx.route(/store\.worker-[^/]*\.js/, async (route) => { await wait; await route.continue(); });
+  await page.goto("/", { waitUntil: "commit" });
+  const empty = page.locator(".screen-loading").first();
+  await expect(empty).toBeAttached({ timeout: 15_000 });
+  await expect.poll(() => empty.evaluate((e) => { const s = getComputedStyle(e, "::after"); return s.content + " " + s.opacity; }), { timeout: 8_000 }).toBe('"Opening…" 1');
+  go();
+  await ready(page);
+});
+
+test("Allererster Start, und schon das Startskript kommt nicht an: ein Satz statt einer leeren Seite, danach öffnet Based von selbst", async () => {
+  const page = await tab();
+  await page.setViewportSize({ width: 390, height: 844 });
+  let gone = false;
+  await ctx.route("**/*", (route) => {
+    if (/\/assets\/index-[^/]*\.js/.test(route.request().url())) gone = true;
+    return gone ? route.abort("internetdisconnected") : route.continue();
+  });
+  await page.goto("/", { waitUntil: "commit" });
+  const said = page.getByTestId("not-loaded");
+  await expect(said).toContainText("Check your connection.", { timeout: 15_000 });
+  await said.getByRole("button", { name: "Try again" }).click();
+  await expect(said).toBeVisible();
+  await ctx.unroute("**/*");
+  await ready(page, 20_000);
+  await expect(said).toHaveCount(0);
+});
+
 test("Dateien noch von einem endenden Fenster gehalten: warten statt leer im Speicher beginnen", async () => {
   const page = await tab();
   await seed(page);
