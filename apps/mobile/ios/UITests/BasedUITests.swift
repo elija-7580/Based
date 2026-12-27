@@ -138,9 +138,10 @@ final class BasedUITests: XCTestCase {
     private func scroll(to words: String, line: UInt = #line) -> XCUIElement {
         let wanted = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", words)).firstMatch
         // Asked whether a row can be tapped while the list still runs out, XCTest ends the test by itself. Its place says the same:
-        // drawn, and above the row at the bottom.
-        let bottom = app.frame.height * 0.87
-        for _ in 0..<6 where !(wanted.exists && !wanted.frame.isEmpty && wanted.frame.midY < bottom) {
+        // drawn, and above the row at the bottom or the keyboard.
+        let keyboard = app.keyboards.firstMatch, row = app.frame.height * 0.87
+        let stands = { wanted.exists && !wanted.frame.isEmpty && wanted.frame.maxY < (keyboard.exists ? min(row, keyboard.frame.minY - 50) : row + 20) }
+        for _ in 0..<6 where !stands() {
             list.swipeUp(velocity: .slow)
             pause(0.6)
         }
