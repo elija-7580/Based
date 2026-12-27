@@ -4,7 +4,7 @@ export { BlockEditor, openButtonSetup, blockTypeLabel, dropTarget, sectionColor,
 export { EditorController } from "./blocks/controller.js";
 export { SLASH_ITEMS, filterSlash, slashItemsFor, type SlashItem } from "./blocks/slash.js";
 export { findMentions, placeMention, type MentionItem } from "./blocks/mentions.js";
-export { useLiveText } from "./blocks/realtime.js";
+export { peerCarets, useLiveText, type PeerCaret } from "./blocks/realtime.js";
 export { placeThreads, type AnchoredThread, type TextAnchor } from "./blocks/comments.js";
 export type { MeetingHost, MeetingHostState, MeetingPlayback } from "./ui/meetingHost.js";
 export type { PageEditorProps } from "./ui/props.js";

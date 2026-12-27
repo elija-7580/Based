@@ -28,6 +28,23 @@
     events.push({ type: "text", text: "I found eight pages without content and one old plan. Nothing has moved yet." }, { type: "result", text: "", isError: false });
     await client.chatSave((await client.chatCreate("Clearing out old notes")).id, 0, events);
   };
+  // Zwei andere schreiben auf der Seite „Studio move“ (testPeers). Ohne Server kommen sie von hier, so wie sie die Seite sonst schickt.
+  const peers = async () => {
+    if (!window.basedPeers) return;
+    while (!window.__based) await wait(100);
+    const { client } = window.__based;
+    const show = async () => {
+      const page = /^#page-(.+)/.exec(location.hash)?.[1];
+      if (!page || !document.querySelector("[data-native-page^='page:']")) return;
+      const { store } = await client.openPage(page), lines = store.children("b:" + page).map((id) => store.blocks.get(id)).filter((b) => typeof b.text === "string" && b.text.length > 12);
+      if (lines.length < 2) return;
+      const at = 9 + (Math.floor(Date.now() / 2000) % 2); // bewegt sich, damit die Namen stehen bleiben
+      const model = { page, peers: [{ id: "1", name: "Grace Hopper", tone: "mint", block: lines[0].id, from: at, to: at }, { id: "2", name: "Mac", tone: "peach", block: lines[1].id, from: 0, to: at }] };
+      await window.webkit.messageHandlers.basedBars.postMessage({ op: "part", part: "peers", model });
+    };
+    setInterval(() => { show().catch((e) => console.error("PEERS", e)); }, 500);
+  };
+  void peers();
   if (localStorage.getItem("based-ui-test")) {
     // Die App macht dort weiter, wo sie zuletzt war. Jeder Test fängt auf Home an, egal welcher vor ihm lief.
     for (let i = 0; i < 300 && !document.querySelector("[data-testid=based-root][data-ready]"); i++) await wait(100);

@@ -154,7 +154,7 @@ extension EnvironmentValues {
 /// The screens SwiftUI draws, always as the workspace last described them.
 @MainActor @Observable
 final class ScreenStore {
-    enum Part: String { case home, approval, waiting, inbox, request, ask, search, list, page, text, fields, run, subtasks, github, connected, talk, calendar, form, thread, compose, chat, turns, asked, panel, graph, net, start, board, objects, frame }
+    enum Part: String { case home, approval, waiting, inbox, request, ask, search, list, page, text, peers, fields, run, subtasks, github, connected, talk, calendar, form, thread, compose, chat, turns, asked, panel, graph, net, start, board, objects, frame }
     /// A row waiting for its day.
     struct Dating: Identifiable { let page: String; let row: RowModel; let action: RowModel.Action; let seat: String?; var id: String { row.id + action.id } }
 
@@ -189,6 +189,8 @@ final class ScreenStore {
     private(set) var panels: [String: PanelModel] = [:]
     /// Pages with text, by id. They tell their screen themselves: SwiftUI has no part in what is typed.
     @ObservationIgnored private var docs: [String: PageDoc] = [:]
+    /// The page others can write on at the same time.
+    @ObservationIgnored private weak var live: PageDoc?
     @ObservationIgnored private var drafts: [String: PageDrafts] = [:]
     /// Rows written in a list that the workspace did not take, by page and in the order they were written (ListScreen).
     @ObservationIgnored var unsent: [String: [UnsentRow]] = [:]
@@ -230,6 +232,13 @@ final class ScreenStore {
         case .list: if let next = read(ListModel.self) { page = next.page; lists[next.page] = next; settle(next.sections + (next.lanes ?? []).flatMap(\.sections), in: "list:" + next.page) } else { return empty }
         case .page: if let next = read(PageModel.self) { doc(next.page).take(next) } else { return empty }
         case .text: if let next = read(PagePatch.self) { return doc(next.page).take(next) } else { return empty }
+        case .peers:
+            let next = read(PeersModel.self)
+            // Gone together with the connection. What stays drawn would point to where nobody writes.
+            if next?.page != live?.id { live?.take(peers: nil) }
+            live = next.map { doc($0.page) }
+            live?.take(peers: next?.peers)
+            return empty || next != nil
         case .fields: if let next = read(FieldsModel.self) { doc(next.page).take(\.fields, next) } else { return empty }
         case .run: if let next = read(RunLinkModel.self) { doc(next.page).take(\.run, next) } else { return empty }
         case .subtasks: if let next = read(SubtasksModel.self) { doc(next.page).take(\.subtasks, next) } else { return empty }

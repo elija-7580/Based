@@ -30,13 +30,13 @@ final class BasedUITests: XCTestCase {
 
     /// `mail`: with a mail server that only lives in the app. `asks`: with a conversation in which an agent asks for permission.
     /// `models`: with a server whose Claude subscription is signed in, also only inside the app.
-    private func launch(mail: Bool = false, asks: Bool = false, models: Bool = false, arguments: [String] = []) throws {
+    private func launch(mail: Bool = false, asks: Bool = false, models: Bool = false, peers: Bool = false, arguments: [String] = []) throws {
         app = XCUIApplication()
         app.launchArguments = arguments
         let seed = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "seed", withExtension: "js"))
         let server = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "mail", withExtension: "js"))
         let accounts = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "models", withExtension: "js"))
-        app.launchEnvironment["BASED_UI_TEST_SCRIPT"] = try (models ? String(contentsOf: accounts, encoding: .utf8) + "\n" : "") + (asks ? "window.basedAsks = true;\n" : "") + (mail ? String(contentsOf: server, encoding: .utf8) + "\n" : "") + String(contentsOf: seed, encoding: .utf8)
+        app.launchEnvironment["BASED_UI_TEST_SCRIPT"] = try (models ? String(contentsOf: accounts, encoding: .utf8) + "\n" : "") + (asks ? "window.basedAsks = true;\n" : "") + (peers ? "window.basedPeers = true;\n" : "") + (mail ? String(contentsOf: server, encoding: .utf8) + "\n" : "") + String(contentsOf: seed, encoding: .utf8)
         app.launch()
         XCTAssertTrue(app.images["Examples ready"].waitForExistence(timeout: 120), "The examples did not load")
         XCTAssertTrue(app.buttons["tab-home"].waitForExistence(timeout: 8), "No places at the top")
@@ -1005,6 +1005,52 @@ final class BasedUITests: XCTestCase {
             XCTAssertTrue(latest.waitForNonExistence(timeout: 8), "The end is not reached, round \(way)")
             guard Date().timeIntervalSince(began) < 30 else { XCTFail("The conversation froze, round \(way)"); return }
         }
+    }
+
+    /// A tap in a page that already holds text writes there, also right after it was rolled.
+    func testTapToWrite() throws {
+        try launch()
+        tab("Home")
+        row("Studio move")
+        let text = app.textViews["page-text"].firstMatch
+        XCTAssertTrue(text.waitForExistence(timeout: 15), "The page is not drawn by iOS")
+        pause(1)
+        // Where a finger lands: on a word, between two lines of one paragraph, beside a short line.
+        for (place, x, y) in [("on a word", 0.3, 0.555), ("between two lines", 0.5, 0.5), ("beside a line", 0.85, 0.668)] {
+            app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)).tap()
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "No keyboard after a tap \(place), the text is at \(text.frame)")
+            guard app.keyboards.firstMatch.exists else { photo("23-page-tap-\(place.replacingOccurrences(of: " ", with: "-"))"); continue }
+            press(app.buttons["page-Hide keyboard"].firstMatch, "Hide keyboard")
+            // The page goes back to its start, so the next tap lands where it is meant to.
+            text.swipeDown(velocity: .fast)
+            pause(1)
+        }
+    }
+
+    /// Others on the page: their carets and names stay at their lines, and one can write among them.
+    func testPeers() throws {
+        try launch(peers: true)
+        tab("Home")
+        row("Studio move")
+        let text = app.textViews["page-text"].firstMatch
+        XCTAssertTrue(text.waitForExistence(timeout: 15), "The page is not drawn by iOS")
+        let named = { (name: String) in self.app.descendants(matching: .any).matching(NSPredicate(format: "identifier == %@ AND label == %@", "page-peer", "\(name) is here")).firstMatch }
+        XCTAssertTrue(named("Grace Hopper").waitForExistence(timeout: 10), "Nobody else is on the page")
+        XCTAssertTrue(named("Mac").exists)
+        pause(0.5)
+        photo("79-peers")
+        let before = named("Grace Hopper").frame
+        text.swipeUp(velocity: .slow)
+        pause(0.5)
+        photo("79b-peers-rolled")
+        text.swipeDown(velocity: .fast)
+        pause(1)
+        XCTAssertEqual(named("Grace Hopper").frame.minY, before.minY, accuracy: 3, "The name does not stay at its line")
+        // Nobody's caret is in the way of one's own.
+        text.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.555)).tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "No keyboard for the page")
+        pause(0.5)
+        photo("79c-peers-writing")
     }
 
     /// An agent asks under its answer: several pages for the Trash together, what can't be taken back alone.
