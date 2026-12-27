@@ -45,6 +45,20 @@ final class BasedUITests: XCTestCase {
 
     private func pause(_ seconds: TimeInterval) { RunLoop.current.run(until: Date().addingTimeInterval(seconds)) }
 
+    /// One finger from here to there. A slow simulator hands over a drag in one piece now and then, and then nothing moves.
+    /// What the app got stands in NOTES ("Touch … after n moves"). A second try has to do; its picture says that one got lost.
+    private func drag(_ from: XCUICoordinate, to end: XCUICoordinate, _ name: String, velocity: XCUIGestureVelocity = .default, until done: () -> Bool) -> Bool {
+        for turn in 1...2 {
+            from.press(forDuration: 0.05, thenDragTo: end, withVelocity: velocity, thenHoldForDuration: 0.1)
+            if done() { return true }
+            photo("LOST-\(name)-\(turn)")
+        }
+        return false
+    }
+    private func spot(_ x: CGFloat, _ y: CGFloat, of element: XCUIElement? = nil) -> XCUICoordinate {
+        (element ?? app).coordinate(withNormalizedOffset: CGVector(dx: x, dy: y))
+    }
+
     private func photo(_ name: String) {
         guard let folder = ProcessInfo.processInfo.environment["BASED_PHOTOS"],
               let data = XCUIScreen.main.screenshot().image.jpegData(compressionQuality: 0.82) else { return }
@@ -310,10 +324,7 @@ final class BasedUITests: XCTestCase {
         app.navigationBars.firstMatch.swipeLeft()
         pause(1.2)
         XCTAssertTrue(capsule("Inbox").isSelected, "The swipe over the capsules did not lead to the inbox")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.995, dy: 0.5))
-            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)), withVelocity: .default, thenHoldForDuration: 0.1)
-        pause(1.2)
-        XCTAssertTrue(capsule("Tasks").isSelected, "The swipe from the edge did not lead to the next place")
+        XCTAssertTrue(drag(spot(0.995, 0.5), to: spot(0.2, 0.5), "beside") { capsule("Tasks").wait(for: \.isSelected, toEqual: true, timeout: 5) }, "The swipe from the edge did not lead to the next place")
         tab("Home")
         press(app.buttons["native-places"].firstMatch, "the sign of the workspace")
         XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 5), "The other places are missing")
@@ -330,9 +341,7 @@ final class BasedUITests: XCTestCase {
         let read = find("Book the studio for 14 January")
         if read.waitForExistence(timeout: 5) {
             // Held halfway the actions stay open, a full swipe would finish the row.
-            read.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5))
-                .press(forDuration: 0.05, thenDragTo: read.coordinate(withNormalizedOffset: CGVector(dx: 0.55, dy: 0.5)), withVelocity: .slow, thenHoldForDuration: 0.1)
-            XCTAssertTrue(app.buttons["Hide"].waitForExistence(timeout: 3), "The swipe shows no action")
+            XCTAssertTrue(drag(spot(0.9, 0.5, of: read), to: spot(0.55, 0.5, of: read), "inbox", velocity: .slow) { app.buttons["Hide"].waitForExistence(timeout: 3) }, "The swipe shows no action")
             photo("04b-inbox-swipe")
             press(app.buttons["Hide"].firstMatch, "Hide")
             photo("04c-inbox-done")
@@ -358,9 +367,7 @@ final class BasedUITests: XCTestCase {
         pause(1.5)
         photo("07-database")
         // From the edge, back to Home, which lies below.
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.005, dy: 0.5))
-            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)), withVelocity: .default, thenHoldForDuration: 0.1)
-        XCTAssertTrue(top.waitForExistence(timeout: 8), "The swipe from the edge did not lead home")
+        XCTAssertTrue(drag(spot(0.005, 0.5), to: spot(0.85, 0.5), "home") { top.waitForExistence(timeout: 8) }, "The swipe from the edge did not lead home")
         pause(1.2)
         photo("07b-home-after-swipe")
         press(scroll(to: "Library"), "Library")
@@ -378,9 +385,7 @@ final class BasedUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars.buttons["native-Page comments"].waitForExistence(timeout: 15), "The page did not open")
         photo("08-page")
         // From the edge, held halfway: the page follows the finger and Home lies below.
-        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5))
-        edge.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)), withVelocity: .default, thenHoldForDuration: 0.1)
-        XCTAssertTrue(app.navigationBars.buttons["native-back"].waitForNonExistence(timeout: 8), "The swipe from the edge did not go back")
+        XCTAssertTrue(drag(spot(0.01, 0.5), to: spot(0.85, 0.5), "page") { app.navigationBars.buttons["native-back"].waitForNonExistence(timeout: 8) }, "The swipe from the edge did not go back")
         photo("08b-swiped-back")
         // From a page of the workspace to a screen of SwiftUI and back: once an endless layout ended the app here.
         row("Launch plan")
@@ -790,15 +795,7 @@ final class BasedUITests: XCTestCase {
         pause(0.8)
         photo("60-mail")
         let letter = named("Contract draft v3")
-        // This is the first swipe after a cold start, and a slow simulator hands it over in one piece now and then (27.12.2026).
-        // A second one has to do. The picture says that the first got lost.
-        for turn in 1...2 {
-            letter.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5))
-                .press(forDuration: 0.05, thenDragTo: letter.coordinate(withNormalizedOffset: CGVector(dx: 0.55, dy: 0.5)), withVelocity: .slow, thenHoldForDuration: 0.1)
-            if app.buttons["Archive"].waitForExistence(timeout: 3) { break }
-            photo("60a-mail-swipe-lost-\(turn)")
-        }
-        XCTAssertTrue(app.buttons["Archive"].exists, "The swipe shows no action")
+        XCTAssertTrue(drag(spot(0.9, 0.5, of: letter), to: spot(0.55, 0.5, of: letter), "mail", velocity: .slow) { app.buttons["Archive"].waitForExistence(timeout: 3) }, "The swipe shows no action")
         photo("60b-mail-swipe")
         press(app.buttons["Archive"].firstMatch, "Archive")
         XCTAssertTrue(letter.waitForNonExistence(timeout: 5), "The archived mail stays")
@@ -837,9 +834,7 @@ final class BasedUITests: XCTestCase {
         pause(1)
         photo("63-newsletter")
         // From the edge, over a mail that is a web view of its own.
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5))
-            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)), withVelocity: .default, thenHoldForDuration: 0.1)
-        XCTAssertTrue(any("message-head").waitForNonExistence(timeout: 8), "The swipe from the edge did not leave the mail")
+        XCTAssertTrue(drag(spot(0.01, 0.5), to: spot(0.85, 0.5), "letter") { any("message-head").waitForNonExistence(timeout: 8) }, "The swipe from the edge did not leave the mail")
         // The list is where it was left: its head may have scrolled away, the mail just read is in sight.
         XCTAssertTrue(named("The Weekly Brief").waitForExistence(timeout: 5) && named("The Weekly Brief").isHittable, "The swipe from the edge did not lead back to the same place")
         pause(0.8)
@@ -1219,8 +1214,7 @@ final class BasedUITests: XCTestCase {
         press(app.buttons["Undo"].firstMatch, "Undo")
         XCTAssertTrue(app.buttons["Complete Order the paper samples"].waitForExistence(timeout: 5), "Undo did nothing")
         let task = find("Pick a cover for January")
-        task.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.5))
-            .press(forDuration: 0.05, thenDragTo: task.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)), withVelocity: .slow, thenHoldForDuration: 0.1)
+        XCTAssertTrue(drag(spot(0.15, 0.5, of: task), to: spot(0.5, 0.5, of: task), "task", velocity: .slow) { app.buttons["Due"].waitForExistence(timeout: 3) }, "The swipe shows no action")
         press(app.buttons["Due"].firstMatch, "Due")
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Tomorrow")).firstMatch.waitForExistence(timeout: 5), "No sheet for the day")
         photo("06d-task-day")
@@ -1852,9 +1846,7 @@ final class BasedUITests: XCTestCase {
         XCTAssertTrue(app.textFields["start-field-email"].firstMatch.waitForExistence(timeout: 5), "No field for the email")
         photo("91c-start-account")
         // Back with the finger from the edge.
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.3))
-            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.3)))
-        XCTAssertTrue(begin.waitForExistence(timeout: 8), "The edge does not lead back")
+        XCTAssertTrue(drag(spot(0.01, 0.3), to: spot(0.9, 0.3), "start") { begin.waitForExistence(timeout: 8) }, "The edge does not lead back")
         pause(1)
 
         press(begin, "Start on this device")
@@ -1862,9 +1854,7 @@ final class BasedUITests: XCTestCase {
         XCTAssertTrue(tour.waitForExistence(timeout: 30), "The tour is not drawn by SwiftUI")
         pause(1)
         photo("92-start-tour")
-        let left = { self.app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.55)).press(forDuration: 0.05, thenDragTo: self.app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.55))) }
-        left()
-        XCTAssertTrue(app.descendants(matching: .any)["Your data stays on this device"].firstMatch.waitForExistence(timeout: 5), "The finger does not lead on")
+        XCTAssertTrue(drag(spot(0.85, 0.55), to: spot(0.1, 0.55), "tour") { app.descendants(matching: .any)["Your data stays on this device"].firstMatch.waitForExistence(timeout: 5) }, "The finger does not lead on")
         pause(1)
         photo("92b-start-tour-data")
         press(app.buttons["start-back"].firstMatch, "Back")
