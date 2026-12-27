@@ -397,7 +397,7 @@ final class BarsController: UINavigationController, UIScrollViewDelegate {
         stage.swipes = next.swipes != false
         stage.rests = next.root != true || next.screen == "search"
         stage.show(next.screen, step: step, beside: beside)
-        if next.screen == nil || next.covered { stage.view.endEditing(true) }
+        if next.screen == nil || next.covered { stage.view.endWriting() }
         browser.gives = next.screen != nil && !next.covered
         // Enlarged on a page of its own, the workspace would lay its hints beside the places it tells.
         if browser.gives, browser.scrollView.zoomScale != 1 { browser.scrollView.setZoomScale(1, animated: false) }

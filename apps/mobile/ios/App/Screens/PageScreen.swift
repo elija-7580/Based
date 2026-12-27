@@ -173,7 +173,7 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         guard isViewLoaded, let model = doc.model else { return }
         let writes = model.readOnly != true
         // Locked or trashed while someone writes: what was typed goes out first, and the keyboard leaves.
-        if field.isEditable, !writes { view.endEditing(true) }
+        if field.isEditable, !writes { view.endWriting() }
         header.show(model, store: store)
         // Before the text has come, nothing typed could be sent, and it would be lost.
         field.isEditable = writes && !doc.feed.isEmpty
@@ -886,7 +886,7 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
     }
 
     private func lead(to link: String) {
-        view.endEditing(true)
+        view.endWriting()
         if link.hasPrefix("based:") { store.act(.page, seat: doc.id, "open", link) } else if let url = URL(string: link), ["http", "https", "mailto", "tel"].contains(url.scheme?.lowercased()) { UIApplication.shared.open(url) }
     }
 

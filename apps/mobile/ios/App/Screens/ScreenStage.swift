@@ -83,7 +83,7 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
         guard name != screen, let host = hosts[name] ?? make(name) else { return }
         settle()
         let old = screen.flatMap { hosts[$0] }
-        old?.view.endEditing(true)
+        old?.view.endWriting()
         // From one list back to the one it was opened from.
         let step = step > 0 && screen.flatMap({ from[$0] }) == name ? -1 : step
         // The next conversation takes the place of the last one: back leads to the same list.
