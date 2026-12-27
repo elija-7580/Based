@@ -498,7 +498,8 @@ export type Event =
   | { type: "agents"; snapshot: AgentSnapshot }
   | { type: "drive"; snapshot: DriveSnapshot }
   /** BSD-163: kurzer Hinweis für die Oberfläche (z. B. verweigertes Löschen des Agent Brain). */
-  | { type: "notice"; message: string }
+  /** `lasting`: bleibt stehen, bis jemand ihn schließt oder ein anderer kommt. */
+  | { type: "notice"; message: string; lasting?: boolean }
   /** Eine Datenbank-Zeile oder Aufnahme hat sich geändert (auch nur ein Wert): Listen darüber laden neu. */
   | { type: "objects" }
   /** Änderungen an einer offenen Seite (für die Replik im Hauptthread). */

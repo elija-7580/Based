@@ -40,7 +40,7 @@ export interface ShellState {
   /** Drive: alle Dateien und Ordner, sobald der Bereich einmal geöffnet war. */
   drive?: DriveSnapshot;
   /** BSD-163: letzter Hinweis aus dem Worker (`id` zählt hoch, damit derselbe Text erneut erscheint). */
-  notice?: { id: number; message: string };
+  notice?: { id: number; message: string; lasting?: boolean };
 }
 
 const INITIAL: ShellState = { ready: false, outline: undefined, titles: new Map(), status: { state: "starting", persistent: false, canUndo: false, canRedo: false } };
@@ -332,7 +332,7 @@ export class StoreClient {
         return;
       }
       case "drive": this.set({ drive: ev.snapshot }); return;
-      case "notice": this.set({ notice: { id: (this.state.notice?.id ?? 0) + 1, message: ev.message } }); return;
+      case "notice": this.set({ notice: { id: (this.state.notice?.id ?? 0) + 1, message: ev.message, ...(ev.lasting ? { lasting: true } : {}) } }); return;
       case "pageChanges": this.replicas.get(ev.pageID)?.receive(ev.upserts, ev.deletions, ev.corrected); return;
       case "localModelProgress": for (const f of this.modelProgress) f(ev); return;
     }

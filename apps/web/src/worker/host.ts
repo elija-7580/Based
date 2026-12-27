@@ -102,6 +102,7 @@ import type { domain, localModels } from "@based/brain";
 import { nextMessage } from "./nextMessage.js";
 import { BUSY_REPORT_MS, LIVE_TEXT_WAIT_MS, liveTextOn, type MeetingListItem, type StoreInfo } from "./protocol.js";
 import { ApartText, sameText, withEdit } from "./apart.js";
+import { diskFull, plainError } from "./diskFull.js";
 import type { AssetGetResult, AssetInfo, Command, LocalModelAction, LocalModelInfo, LocalModelPurpose, DatabaseInfo, Event, GraphResult, HistoryAction, InitResult, PageInfo, ConnectedItem, QuickFindHit, RelationCandidates, RequestMessage, SearchResult, StatusInfo, SyncConfig, SyncState, SyncedRecords } from "./protocol.js";
 
 export interface OpenedWorkspace {
@@ -349,7 +350,7 @@ export class StoreHost {
   /** Eine Anfrage der UI. Antworten gehen als `reply` mit derselben ID zurück. */
   async handle(msg: RequestMessage): Promise<void> {
     const reply = (result: unknown) => this.opts.post({ type: "reply", id: msg.id, ok: true, result });
-    const fail = (e: unknown) => this.opts.post({ type: "reply", id: msg.id, ok: false, error: e instanceof Error ? e.message : String(e) });
+    const fail = (e: unknown) => this.opts.post({ type: "reply", id: msg.id, ok: false, error: plainError(e) });
     // Antwort außerhalb der Schlange: Warten auf Dateien, Netz oder ein Modell hält keine andere Anfrage auf.
     const later = (result: Promise<unknown>) => void result.then(reply, fail).then(() => { if (!this.stopped) this.flush(); });
     // Lange Arbeit: Was in eine Zeitscheibe passt, ist sofort beantwortet; der Rest läuft in Stücken neben den Anfragen.
@@ -365,6 +366,7 @@ export class StoreHost {
     this.currentRequest = msg.type === "command" ? `command ${msg.command.op}` : msg.type;
     const op = this.currentRequest, began = Date.now();
     this.lastRequest = performance.now();
+    const rejected = this.ws?.store.writeFailure?.rejected ?? 0;
     try {
       switch (msg.type) {
         case "init": reply(await this.init(msg.device, msg.sync, msg.opfs, msg.propertyRecords, msg.lazy, msg.userID, msg.syncUnread)); void this.loadFeatures().catch(() => undefined); break;
@@ -495,7 +497,9 @@ export class StoreHost {
         case "localModels": later(this.localModels(msg.action, msg.consent)); break;
       }
     } catch (e) {
-      fail(e);
+      // Ließ sich dabei nicht speichern, ist das der Grund – was danach noch schiefging, sagt niemandem etwas.
+      const failure = this.ws?.store.writeFailure;
+      fail(failure && failure.rejected > rejected ? failure.message : e);
     }
     this.flush();
     // `init` wartet auf Dateien und Netz – das blockiert die Schlange nicht und wird nicht gemeldet.
@@ -659,12 +663,15 @@ export class StoreHost {
     if (this.assets.status().failed > 0) this.assets.dropFailed(assetIDsInStore(store));
     this.startHistory();
     this.writes = recoverWrites(store, (readOnly) => {
+      const waiting = this.held.length > 0;
       if (!readOnly) this.saveHeld();
       this.postStatus();
-      if (readOnly) this.opts.post({ type: "notice", message: /full|quota/i.test(store.writeFailure?.message ?? "")
-        ? "Based can't save: the disk is full. Free up some space and keep this window open; your text is saved as soon as there is room."
+      const full = diskFull(store.writeFailure?.message);
+      // Bleibt stehen, bis es wieder geht: Neuladen bei voller Platte kann den Browser den ganzen Speicher kosten.
+      if (readOnly) this.opts.post({ type: "notice", lasting: true, message: full
+        ? `Based can't save${full === "full" ? ": the disk is" : ". The disk may be"} full. Don't reload or close this window. Free up some space, and your text is saved by itself.`
         : "Based can't save right now. Keep this window open; it keeps trying and then saves your text." });
-      else if (!store.isReadOnly) this.opts.post({ type: "notice", message: "Saving works again. Your text is saved." });
+      else if (!store.isReadOnly) this.opts.post({ type: "notice", message: waiting ? "Saving works again. Your text is saved." : "Saving works again." });
       // Was währenddessen auf anderen Geräten geschah, jetzt holen.
       if (!store.isReadOnly) void this.sync?.syncNow();
     });
@@ -1848,7 +1855,7 @@ export class StoreHost {
         if (!this.edit(msg)) return;
         answer = { type: "reply", id: msg.id, ok: true, result: true };
       } catch (e) {
-        answer = { type: "reply", id: msg.id, ok: false, error: e instanceof Error ? e.message : String(e) };
+        answer = { type: "reply", id: msg.id, ok: false, error: plainError(e) };
       }
       this.held.shift();
       this.opts.post(answer);
