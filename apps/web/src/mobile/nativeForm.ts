@@ -28,7 +28,7 @@ export type NativeItem = Base & (
   | { kind: "people"; people: NativeChoice[] }
   /** Tag („2026-12-25“), mit `time` auch die Uhrzeit („14:30“). `none`: Der Tag darf fehlen, so heißt das dann. */
   | { kind: "date"; value: string; time?: string; min?: string; none?: string }
-  /** Nur die Uhrzeit („09:00“). */ | { kind: "time"; value: string }
+  /** Nur die Uhrzeit („09:00“). */ | { kind: "time"; value: string; /** Darf fehlen. */ none?: string }
   /** Nur zu lesen; `link`: Ein Tipp meldet sich mit `press`. */
   | { kind: "info"; value?: string; link?: true; /** Der Tipp führt auf eine weitere Seite des Blatts: Name und Wert stehen da, am Ende der Pfeil. */ more?: true }
   | { kind: "button"; role?: "primary" | "danger"; /** Die geltende Wahl trägt ein Häkchen. */ on?: true }

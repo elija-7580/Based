@@ -428,6 +428,18 @@ test("„Redirect“ leitet die gewählte Nachricht um, auch wenn inzwischen ein
   await expect.poll(() => calls(page, "redirect")).toEqual([[chosen, [{ address: "carl@example.org" }]]]);
 });
 
+test("Eine offene Nachricht bleibt offen, wenn eine neue dazukommt", async ({ page }) => {
+  await openMail(page);
+  await expect.poll(async () => (await rowIDs(page)).includes("t-numbers")).toBe(true);
+  await act(page, "list", "tap", "t-numbers");
+  const shown = async () => ((await part(page, "thread")) as unknown as { messages?: { id: string; open: boolean }[] } | null)?.messages ?? [];
+  await expect.poll(async () => (await shown()).at(-1)?.open).toBe(true);
+  const read = (await shown()).at(-1)!.id;
+  await page.evaluate(() => (window as unknown as { __mailFake: MailFakeControl }).__mailFake.receive("Re: Quarterly numbers are in", "t-numbers"));
+  await expect.poll(async () => (await shown()).at(-1)!.id).not.toBe(read);
+  expect((await shown()).find((m) => m.id === read)!.open).toBe(true);
+});
+
 test("„Redirect“ geht nicht hinaus, solange in der Zeile etwas anderes als eine Adresse steht", async ({ page }) => {
   await openMail(page);
   await expect.poll(async () => (await rowIDs(page)).includes("t-numbers")).toBe(true);

@@ -273,11 +273,13 @@ final class MailPen: NSObject, UITextViewDelegate, NSTextLayoutManagerDelegate {
     private func tell() {
         guard let view, view.markedTextRange == nil else { return }
         let now = read(), held = waiting
-        waiting = nil
         guard now != lines || due else {
+            waiting = nil
             if let held { renew(held.lines, rev: held.rev) }
             return
         }
+        // What the hand wrote counts more. The same lines once again say nothing new: the answer decides which are newer.
+        if now != lines { waiting = nil }
         lines = now
         let nothing = Self.blank(now)
         if nothing != empty { empty = nothing }
@@ -291,13 +293,17 @@ final class MailPen: NSObject, UITextViewDelegate, NSTextLayoutManagerDelegate {
     private func answered(_ mine: Int, _ text: Int, _ rev: Int?) {
         guard text == edition else { return }
         heard = max(heard, mine)
-        // Every message holds all lines, so only the last one counts.
-        guard sent == heard else { return }
+        // Every message holds all lines, so only the last one counts, also when an older answer comes after it.
+        guard mine == sent else { return }
         due = rev == nil
+        // Whoever waits for this answer is told in any case. Taking other lines over forgets them.
+        let done = asking
+        asking = []
+        var changed = false
         if let rev {
             tries = 0
             // A newer text of the workspace came before this answer. An older one has just been replaced by what the hand wrote.
-            if let held = waiting { waiting = nil; if held.rev > rev { renew(held.lines, rev: held.rev) } }
+            if let held = waiting { waiting = nil; if held.rev > rev { changed = held.lines != lines; renew(held.lines, rev: held.rev) } }
         } else if tries < 5 {
             tries += 1
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
@@ -305,9 +311,8 @@ final class MailPen: NSObject, UITextViewDelegate, NSTextLayoutManagerDelegate {
                 self.tell()
             }
         }
-        let done = asking
-        asking = []
-        for each in done { each(rev != nil) }
+        // Other words stand here now than those that were to be sent.
+        for each in done { each(rev != nil && !changed) }
     }
 
     /// Calls back once the workspace has answered to the last lines: `true` if it has them all.

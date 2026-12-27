@@ -152,10 +152,10 @@ export function NativeCompose({ draftKey, store, client }: { draftKey: string; s
     find: (words: string) => (form ? suggestRecipients(words, form.known, client) : []),
     /** So viele Dateien liest das Blatt noch (negativ: so viele kommen doch nicht). Bis dahin geht nichts zu und nichts hinaus. */
     expect: (count: number) => flushSync(() => setReading((now) => Math.max(0, now + count))),
-    /** Eine gelesene Datei, ohne `data` eine, die sich nicht lesen ließ. Zurück kommt `true` oder der Grund, warum sie fehlt. */
+    /** Eine gelesene Datei, ohne `data` eine zu große oder (`type` „unread“) eine, die sich nicht lesen ließ. Zurück kommt `true` oder der Grund, warum sie fehlt. */
     attach: (name: string, type: string, data: string | null) => {
       let said: string | true = true;
-      if (data === null) said = "One mail takes up to 15 MiB.";
+      if (data === null) said = type === "unread" ? "It could not be read. Open it once in its own app, then try again." : "One mail takes up to 15 MiB.";
       else {
         const file = new File([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], name, { type }), next = [...store.getState().drafts[draftKey]?.files ?? [], file];
         said = attachmentProblem([...next, ...kept.map((f) => ({ name: f.filename, size: f.size }))]) ?? true;
@@ -172,6 +172,8 @@ export function NativeCompose({ draftKey, store, client }: { draftKey: string; s
     /** `{ wrong }`: In dieser Zeile steht Angefangenes, das keine Adresse ist. Dann geschieht nichts. */
     send: () => { const line = settle(); if (line) return { wrong: line }; live.current?.send(); return true; },
     save: () => { if (!reading) return save(); const line = settle(); if (line) return { wrong: line }; flushSync(() => setSaves(true)); return true; },
+    /** „Keep writing“: Was auf die Dateien wartete, gilt nicht mehr. */
+    stay: () => flushSync(() => setSaves(false)),
     /** Schließt, wenn dabei nichts verloren geht. `false`: Es steht etwas darin, das Blatt fragt erst. Was es selbst weiß, ist dafür zu alt: Der letzte Buchstabe kommt mit demselben Tipp. */
     leave: () => { if (begun || reading || draftHasText(store.getState().drafts[draftKey])) return false; store.closeComposer(true); return true; },
     /** Verwerfen, oder schließen und den Text auf diesem Gerät behalten. */

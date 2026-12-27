@@ -7,7 +7,7 @@
 import { previewKind } from "@based/core";
 import { displayName, formatAddress, invalidAddresses, mailSourceID, MAIL_FLAG_COLORS, parseAddressList, savedView, type MailFlagColor, type MailMessage, type MailThread, type MailThreadSummary } from "@based/brain/mail";
 import { BasedButton, BasedConfirm, type BasedMenuItem } from "@based/ui/astryx";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { fileSize, fullTime, groupByDate, hasOwnColors, listTime, mailDocument, prefersHtml, recipientLine, senderLine, splitQuoted, type MailDocumentOptions } from "../mail/body.js";
 import { emlFilename } from "../mail/attachments.js";
 import { deliveryTime } from "../mail/delivery.js";
@@ -206,6 +206,7 @@ export function NativeMailBlank({ title, text, button, loading, run }: { title: 
 /** „Remind me“: feste Zeiten, dazu eine eigene. */
 export function NativeRemind({ thread, onPick, onClose }: { thread: Pick<MailThreadSummary, "reminder"> | undefined; onPick: (choice: ReminderChoice | null) => void; onClose: () => void }) {
   const [own, setOwn] = useState<{ day: string; time: string }>();
+  const [, again] = useReducer((n: number) => n + 1, 0);
   const at = own && deliveryTime({ mode: "later", ...own }), groups = reminders(thread);
   const pick = (choice: ReminderChoice | null) => { onClose(); onPick(choice); };
   useNativeForm(own ? {
@@ -227,7 +228,9 @@ export function NativeRemind({ thread, onPick, onClose }: { thread: Pick<MailThr
       if (id === "own") { const d = new Date(remindTimes().find((t) => t.label === "Tomorrow")!.at); setOwn({ day: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`, time: "08:00" }); return; }
       if (id === "none") { pick(null); return; }
       const [i, n] = id.split(":").map(Number), c = groups[i!]?.choices[n!];
-      if (c) pick({ at: c.at, kind: c.kind });
+      // Das Blatt stand so lange offen, dass der Vorschlag vorbei ist: neu zeichnen statt an gestern erinnern.
+      if (c && c.at <= Date.now()) again();
+      else if (c) pick({ at: c.at, kind: c.kind });
     },
   });
   return null;
@@ -321,6 +324,9 @@ export function NativeThread({ s, store, client, thread, title, frame, acts, men
     // Kann der Server die Bilder holen, fragt das iPhone nie selbst beim Absender an.
     return { open, original: !!m.html && original, allowed, viaServer: proxy && !!m.remoteImages && !!m.html && (auto || allowed), images: allowed && !proxy };
   };
+  // Was einmal offen stand, klappt beim Lesen nicht von selbst zu: weder weil es jetzt gelesen ist noch weil eine neue Mail kam.
+  const fresh = (thread?.messages ?? []).filter((m) => shown[m.id]?.open === undefined && look(m).open).map((m) => m.id).join("\n");
+  useEffect(() => { if (fresh) setShown((now) => ({ ...now, ...Object.fromEntries(fresh.split("\n").map((m) => [m, { ...now[m], open: now[m]?.open ?? true }])) })); }, [fresh]);
   const wanted = thread?.messages.filter((m) => { const l = look(m); return l.open && l.viaServer && !s.fetched.get(m.id) && m.html; }) ?? [];
   const asked = wanted.map((m) => m.id).join("\n");
   useEffect(() => { for (const m of store.getState().open?.messages ?? []) if (asked.split("\n").includes(m.id) && m.html) void store.fetchImages(m.id, m.html); }, [asked, store]);
@@ -402,7 +408,7 @@ export function NativeThread({ s, store, client, thread, title, frame, acts, men
     <AreaActions main={{ label: "Archive", icon: <Icon name="archive" size={16} />, onClick: () => acts.archive(id) }} more={[...more, {}, { label: "Move to Trash", danger: true, onSelect: () => acts.trash(id) }]} />
     {thread?.messages.filter((m) => m.invite && look(m).open).map((m) => <InviteSource key={m.id} m={m} store={store} client={client} tell={tell} />)}
     {sheet === "remind" ? <NativeRemind thread={summary} onClose={() => setSheet(undefined)} onPick={(choice) => acts.remind(id, choice)} /> : null}
-    {redirecting ? <NativeRedirect key={redirecting.id} m={redirecting} store={store} client={client} onClose={() => setRedirecting(undefined)} /> : null}
+    {redirecting && (!thread || by(redirecting.id)) ? <NativeRedirect key={redirecting.id} m={redirecting} store={store} client={client} onClose={() => setRedirecting(undefined)} /> : null}
     <BasedConfirm open={!!leaving} onClose={() => setLeaving(undefined)} title="Unsubscribe?" danger={false} actionLabel="Unsubscribe"
       description={leaving?.unsubscribe?.how === "email" ? `Based sends a message to ${leaving.unsubscribe.to} asking to remove you.` : `Based asks ${leaving?.unsubscribe?.to ?? "the sender"} to remove your address.`}
       onConfirm={() => { if (leaving) void store.unsubscribe(leaving.id); }} />

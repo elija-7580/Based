@@ -46,6 +46,8 @@ struct FormSheet: View {
     @FocusState private var focus: String?
     @State private var shared: Shared?
     @State private var parts = false
+    /// When “Save” was last pressed.
+    @State private var saved = Date.distantPast
     private struct Shared: Identifiable { let id = UUID(); let text: String }
 
     var body: some View {
@@ -96,6 +98,9 @@ struct FormSheet: View {
             ToolbarItem(placement: .confirmationAction) {
                 if form.busy == true { ProgressView() } else {
                     Button(Self.short(save.label)) {
+                        // Two quick taps are one: a moment later the workspace says “busy”, the sheet is gone, or something is missing.
+                        guard Date.now.timeIntervalSince(saved) > 0.6 else { return }
+                        saved = .now
                         Haptics.shared.play(.light)
                         settle { if let id = save.id { store.act(.form, seat: form.id, "save", id) } else { store.act(.form, seat: form.id, "save") } }
                     }
@@ -271,7 +276,7 @@ struct FormRow: View {
             NavigationLink { FindPage(store: store, part: part, seat: seat, item: item) } label: { LabeledContent { Text(item.value ?? "").lineLimit(1) } label: { name } }
         case "chips": chips
         case "date": DayField(label: item.label, value: item.value, time: item.time, min: item.min, none: item.none) { store.act(part, seat: seat, "set", item.id, $0) }
-        case "time": TimeField(label: item.label, value: item.value) { store.act(part, seat: seat, "set", item.id, $0) }
+        case "time": TimeField(label: item.label, value: item.value, none: item.none) { store.act(part, seat: seat, "set", item.id, $0) }
         case "people": FormPeople(store: store, part: part, item: item, focus: focus)
         case "info": info
         case "row": if let row = item.row { FormLine(store: store, part: part, item: item, row: row) }
@@ -645,6 +650,12 @@ private struct FormText: View {
         }
     }
 
+    /// “1,5” and “1.” are the numbers 1.5 and 1 on their way. The workspace answers with those, and the hand writes on.
+    private func same(_ one: String, _ other: String) -> Bool {
+        func plain(_ text: String) -> String { let dots = text.replacingOccurrences(of: ",", with: "."); return dots.hasSuffix(".") ? String(dots.dropLast()) : dots }
+        return one == other || item.keys == "number" && plain(one) == plain(other)
+    }
+
     /// Tells the workspace and says what it now knows.
     @discardableResult private func tell(_ typed: String) -> String {
         let known = told.last ?? item.value ?? ""
@@ -687,13 +698,13 @@ private struct FormText: View {
         .onChange(of: item.value) { _, new in
             let new = new ?? ""
             // The oldest one: of “2”, “20”, “2” the first answer means the first, and the second is still to come.
-            if let at = told.firstIndex(of: new) { told.removeFirst(at + 1) } else if new != text { told = [new]; text = new }
+            if let at = told.firstIndex(where: { same($0, new) }) { told.removeFirst(at + 1) } else if !same(new, text) { told = [new]; text = new }
         }
         // Answers may come together as one. Whoever has paused has heard them all: the next value is news again.
         .task(id: told) {
             guard !told.isEmpty else { return }
             try? await Task.sleep(for: .seconds(4))
-            if !Task.isCancelled, item.value ?? "" == text { told = [] }
+            if !Task.isCancelled, same(item.value ?? "", text) { told = [] }
         }
     }
 }
@@ -702,16 +713,24 @@ private struct FormText: View {
 struct TimeField: View {
     let label: String
     let value: String?
+    /// The time may be missing.
+    var none: String?
     let tell: (String) -> Void
 
     private var date: Date {
-        let parts = (value ?? "").split(separator: ":").compactMap { Int($0) }
-        return Date(timeIntervalSince1970: parts.count == 2 ? Double(parts[0] * 3600 + parts[1] * 60) : 9 * 3600)
+        let parts = (value ?? "").split(separator: ":").map { Int($0) ?? -1 }
+        guard parts.count >= 2, (0..<24).contains(parts[0]), (0..<60).contains(parts[1]) else { return Date(timeIntervalSince1970: 9 * 3600) }
+        return Date(timeIntervalSince1970: Double(parts[0] * 3600 + parts[1] * 60))
     }
 
     var body: some View {
         // Nine o'clock on the wheel would look as if it were chosen.
-        if value?.isEmpty == true { EmptyDay(label: label, text: "Choose a time") { tell("09:00") } } else { wheel }
+        if value?.isEmpty == true { EmptyDay(label: label, text: none ?? "Choose a time") { tell("09:00") } } else {
+            HStack(spacing: 4) {
+                wheel
+                if none != nil { RemoveButton(label: label) { tell("") } }
+            }
+        }
     }
 
     private var wheel: some View {
@@ -736,6 +755,18 @@ private struct EmptyDay: View {
             LabeledContent(label) { Text(text) }.contentShape(Rectangle())
         }
         .tint(.primary)
+    }
+}
+
+/// Takes a day or a time away again.
+private struct RemoveButton: View {
+    let label: String
+    let act: () -> Void
+    var body: some View {
+        Button { Haptics.shared.play(.light); act() } label: {
+            Image(systemName: "xmark.circle.fill").foregroundStyle(Palette.quiet).frame(width: 44, height: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless).padding(.trailing, -14).accessibilityLabel("Remove \(label.lowercased())")
     }
 }
 
@@ -805,10 +836,7 @@ struct DayField: View {
                         .environment(\.timeZone, .gmt).environment(\.calendar, DayNumber.calendar).environment(\.locale, Locale(identifier: "en_GB"))
                 }
                 if none != nil {
-                    Button { Haptics.shared.play(.light); tell("") } label: {
-                        Image(systemName: "xmark.circle.fill").foregroundStyle(Palette.quiet).frame(width: 44, height: 44).contentShape(Rectangle())
-                    }
-                    .buttonStyle(.borderless).padding(.trailing, -14).accessibilityLabel("Remove \(label.lowercased())")
+                    RemoveButton(label: label) { tell("") }
                 }
             }
         }

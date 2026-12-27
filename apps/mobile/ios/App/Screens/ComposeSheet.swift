@@ -22,6 +22,8 @@ struct ComposeModel: Decodable, Equatable {
 struct ComposeSheet: View {
     let store: ScreenStore
     @State private var taken: String?
+    /// The message that is being sent or saved.
+    @State private var finishing: String?
     @State private var subject = ""
     /// The subject as the workspace heard it last.
     @State private var told = ""
@@ -61,7 +63,7 @@ struct ComposeSheet: View {
             Button("Save draft") { finish("save") }
             Button("Discard", role: .destructive) { Haptics.shared.play(.medium); store.act(.compose, seat: seat, "close", true) }
             // Without the role: iOS 26 leaves a cancel button out of this window and only a tap beside it would lead back.
-            Button("Keep writing") {}
+            Button("Keep writing") { store.act(.compose, seat: seat, "stay") }
         }
         .fileImporter(isPresented: $picksFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
             switch result {
@@ -84,6 +86,7 @@ struct ComposeSheet: View {
         faults = []
         reading = 0
         asksCopies = nil
+        finishing = nil
         taken = model.id
         try? await Task.sleep(for: .milliseconds(450))
         // Whoever was quicker has chosen a field already.
@@ -158,15 +161,20 @@ struct ComposeSheet: View {
     /// Sends or saves this message and no other. Whoever types an address and presses "Send" means it: the workspace takes
     /// what is not finished along, or says in which line there is no address.
     private func finish(_ name: String) {
+        // One message goes out once, however often the button is pressed before the answer.
+        guard finishing == nil else { return }
         let seat = self.seat
+        finishing = seat
         pen.blur()
         pen.settled { took in
             guard store.compose?.id == seat else { return }
+            if !took { finishing = nil }
             // Never without the last words.
             guard took else { say(Self.lost); return }
             let open = typed
             store.call(ScreenStore.Part.compose.rawValue, name, [], seat: seat) { value in
                 guard store.compose?.id == seat else { return }
+                finishing = nil
                 if let wrong = (value as? [String: Any])?["wrong"] as? String { Haptics.shared.play(.error); focus = wrong; return }
                 guard value as? Bool == true else { say(Self.lost); return }
                 for (line, text) in open { begin(line, PeopleField.rest(of: typed[line] ?? "", after: text)) }
@@ -367,6 +375,13 @@ struct ComposeSheet: View {
     /// The server takes 15 MiB with one mail. Something much larger isn't even read.
     nonisolated private static let most = 16 << 20
 
+    /// In place of a type: there is a file, but it could not be read. Without this the workspace speaks of its size.
+    nonisolated private static let unread = "unread"
+    nonisolated private static func reason(_ url: URL) -> String {
+        let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
+        return size > most ? "application/octet-stream" : unread
+    }
+
     nonisolated private static func read(_ url: URL) -> String? {
         do {
             let handle = try FileHandle(forReadingFrom: url)
@@ -388,14 +403,14 @@ struct ComposeSheet: View {
         let seat = expect(urls.count)
         for url in urls {
             Task {
-                let made = await Task.detached(priority: .userInitiated) { () -> (type: String, data: String)? in
+                let made = await Task.detached(priority: .userInitiated) { () -> (type: String, data: String?) in
                     let open = url.startAccessingSecurityScopedResource()
                     defer { if open { url.stopAccessingSecurityScopedResource() } }
                     let facts = try? url.resourceValues(forKeys: [.fileSizeKey, .contentTypeKey, .isDirectoryKey])
-                    guard facts?.isDirectory != true, facts?.fileSize ?? 0 <= Self.most, let data = Self.read(url) else { return nil }
+                    guard facts?.isDirectory != true, facts?.fileSize ?? 0 <= Self.most, let data = Self.read(url) else { return (Self.reason(url), nil) }
                     return (facts?.contentType?.preferredMIMEType ?? "application/octet-stream", data)
                 }.value
-                hand(url.lastPathComponent, made?.type, made?.data, seat)
+                hand(url.lastPathComponent, made.type, made.data, seat)
             }
         }
     }
@@ -406,9 +421,9 @@ struct ComposeSheet: View {
             let type = item.supportedContentTypes.first { $0.conforms(to: .image) || $0.conforms(to: .movie) } ?? .jpeg
             let name = (type.conforms(to: .movie) ? "Video" : "Photo") + (items.count > 1 ? " \(index + 1)" : "")
             Task {
-                guard let file = try? await item.loadTransferable(type: PickedFile.self) else { hand(name, nil, nil, seat); return }
+                guard let file = try? await item.loadTransferable(type: PickedFile.self) else { hand(name, Self.unread, nil, seat); return }
                 let text = await Task.detached(priority: .userInitiated) { Self.read(file.url) }.value
-                hand(file.name(name, type), file.type(type), text, seat)
+                hand(file.name(name, type), text == nil ? Self.reason(file.url) : file.type(type), text, seat)
                 file.remove()
             }
         }

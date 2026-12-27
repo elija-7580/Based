@@ -75,7 +75,9 @@ final class ArtifactFrame: NSObject, WKNavigationDelegate, WKScriptMessageHandle
         page = made
         store.call(ScreenStore.Part.frame.rawValue, "document", [next]) { [weak self, weak made] value in
             // Without a document another page has come by now, and it tells itself.
-            guard let self, let made, self.page === made, let html = value as? String else { return }
+            guard let self, let made, self.page === made else { return }
+            // Nothing came: the workspace says so in its place, and the next time it asks for this page it is fetched anew.
+            guard let html = value as? String else { self.tell("stopped", from: made); self.id = nil; return }
             made.loadHTMLString(html, baseURL: nil)
         }
     }
