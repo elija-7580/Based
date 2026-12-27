@@ -1,4 +1,28 @@
-success d6c5cdabc21500a4ec5b77c15af844aa3eab966e
+failure 93bd9b2df028c4b356339120ae2525af949c16a8
+      379 |     await expect(calendar.locator(".dbui-cal-title")).not.toHaveText(month!);
+        at /home/runner/work/Based/Based/apps/web/e2e/screen-keys.spec.ts:376:91
+
+    Error Context: test-results/screen-keys-Datenbank-ohne-Maus-Zeitachse-und-Kalender-dark--webkit-retry1/error-context.md
+
+  2) [webkit] › e2e/font-consistency.spec.ts:65:1 › Font umschalten: die Wurzel wechselt erst, wenn die Schrift geladen ist (kein Sprung über die Ersatzschrift) 
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: true
+    Received: false
+
+      77 |   await page.getByRole("radiogroup", { name: "Font" }).getByRole("radio", { name: "Based" }).click();
+      78 |   await expect(page.locator("html")).toHaveAttribute("data-typeface", "based");
+    > 79 |   expect(await page.evaluate(() => (window as unknown as { __fontAtSwitch?: boolean }).__fontAtSwitch)).toBe(true);
+         |                                                                                                         ^
+      80 | });
+      81 |
+      82 | test("Mono nur für Code und IDs: Zeiten auf Home in der UI-Schrift", async ({ page }) => {
+        at /home/runner/work/Based/Based/apps/web/e2e/font-consistency.spec.ts:79:105
+
+    Error Context: test-results/font-consistency-Font-umsc-03a0b-ung-über-die-Ersatzschrift--webkit/error-context.md
+
+  3) [webkit] › e2e/screen-keys.spec.ts:317:3 › Datenbank ohne Maus: Zeitachse und Kalender (light) 
 
     Error: expect(locator).toBeFocused() failed
 
@@ -10,7 +34,7 @@ success d6c5cdabc21500a4ec5b77c15af844aa3eab966e
     Call log:
       - Expect "toBeFocused" getByTestId('calendar').locator('.dbui-cal-entry').filter({ hasText: 'Plan' }).first() with timeout 5000ms
       - waiting for getByTestId('calendar').locator('.dbui-cal-entry').filter({ hasText: 'Plan' }).first()
-        14 × locator resolved to <div tabindex="0" role="button" class="dbui-cal-entry movable" data-tip="Plan · Dec 27 – Dec 30, 2026" aria-label="Plan, Dec 27 – Dec 30, 2026" aria-description="Plan · Dec 27 – Dec 30, 2026" data-row-id="9280aa3e-191a-42b3-b05e-b3641c27ed48">…</div>
+        14 × locator resolved to <div tabindex="0" role="button" class="dbui-cal-entry movable" data-tip="Plan · Dec 27 – Dec 30, 2026" aria-label="Plan, Dec 27 – Dec 30, 2026" aria-description="Plan · Dec 27 – Dec 30, 2026" data-row-id="a0a32886-bd0d-4ed0-b6f9-0d091340437a">…</div>
            - unexpected value "inactive"
 
 
@@ -23,39 +47,15 @@ success d6c5cdabc21500a4ec5b77c15af844aa3eab966e
       379 |     await expect(calendar.locator(".dbui-cal-title")).not.toHaveText(month!);
         at /home/runner/work/Based/Based/apps/web/e2e/screen-keys.spec.ts:376:91
 
-    Error Context: test-results/screen-keys-Datenbank-ohne-Maus-Zeitachse-und-Kalender-dark--webkit/error-context.md
+    Error Context: test-results/screen-keys-Datenbank-ohne-0b78d-itachse-und-Kalender-light--webkit/error-context.md
 
-  2) [webkit] › e2e/tailnet.spec.ts:145:3 › Pair from workspace with no typing on the phone · 430 ──
-
-    Error: expect(locator).toBeInViewport() failed
-
-    Locator:  getByTestId('tailnet-pairing').getByRole('img')
-    Expected: in viewport
-    Received: viewport ratio 0.8896484375
-    Timeout:  5000ms
-
-    Call log:
-      - Expect "toBeInViewport" getByTestId('tailnet-pairing').getByRole('img') with timeout 5000ms
-      - waiting for getByTestId('tailnet-pairing').getByRole('img')
-        13 × locator resolved to <img width="224" height="224" class="tailnet-qr" alt="QR code for the new device" src="data:image/svg+xml;charset=utf-8,%3Csvg%20version%3D%221.1%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20196%20196%22%20%20preserveAspectRatio%3D%22xMinYMin%20meet%22%3E%3Crect%20width%3D%22100%25%22%20height%3D%22100%25%22%20fill%3D%22white%22%20cx%3D%220%22%20cy%3D%220%22%2F%3E%3Cpath%20d%3D%22M16%2C16l4%2C0%200%2C4%20-4%2C0%200%2C-4z%20M20%2C16l4%2C0%200%2C4%20-4%2C0%200%2C-4z%…/>
-           - unexpected value "viewport ratio 0.8896484375"
-
-
-      170 |       await page.keyboard.press("Enter");
-      171 |       const invite = page.getByTestId("tailnet-pairing");
-    > 172 |       await expect(invite.getByRole("img")).toBeInViewport({ ratio: 1 });
-          |                                             ^
-      173 |       await page.evaluate(() => Object.defineProperty(navigator, "clipboard", { configurable: true, value: {
-      174 |         writeText: async (value: string) => { (window as unknown as { invitation: string }).invitation = value; },
-      175 |       } }));
-        at /home/runner/work/Based/Based/apps/web/e2e/tailnet.spec.ts:172:45
-
-    Error Context: test-results/tailnet-Pair-from-workspac-cff65-o-typing-on-the-phone-·-430-webkit/error-context.md
-
-    Error Context: test-results/tailnet-Pair-from-workspac-cff65-o-typing-on-the-phone-·-430-webkit/error-context.md
-
-  2 flaky
+  1 failed
     [webkit] › e2e/screen-keys.spec.ts:317:3 › Datenbank ohne Maus: Zeitachse und Kalender (dark) ──
-    [webkit] › e2e/tailnet.spec.ts:145:3 › Pair from workspace with no typing on the phone · 430 ───
-  55 skipped
-  349 passed (16.6m)
+  2 flaky
+    [webkit] › e2e/font-consistency.spec.ts:65:1 › Font umschalten: die Wurzel wechselt erst, wenn die Schrift geladen ist (kein Sprung über die Ersatzschrift) 
+    [webkit] › e2e/screen-keys.spec.ts:317:3 › Datenbank ohne Maus: Zeitachse und Kalender (light) ─
+  18 skipped
+  341 passed (15.4m)
+undefined
+/home/runner/work/Based/Based/apps/web:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --workers=2 --grep-invert @perf /e2e/crawl\.spec\.ts$ /e2e/editor-parity\.spec\.ts$ /e2e/key-hints\.spec\.ts$ /e2e/voice\.spec\.ts$ /e2e/welcome\.spec\.ts$ /e2e/tasks-area\.spec\.ts$ /e2e/a11y\.spec\.ts$ /e2e/phone-joining\.spec\.ts$ /e2e/contacts-sales\.spec\.ts$ /e2e/two-devices\.spec\.ts$ /e2e/connected-devices\.spec\.ts$ /e2e/routines\.spec\.ts$ /e2e/customers\.spec\.ts$ /e2e/buchung-abnahme\.spec\.ts$ /e2e/sidebar-nav\.spec\.ts$ /e2e/font-consistency\.spec\.ts$ /e2e/screen-keys\.spec\.ts$ /e2e/model-picker\.spec\.ts$ /e2e/tailnet\.spec\.ts$ /e2e/calendar-busycal-tasks\.spec\.ts$ /e2e/chat-conversation\.spec\.ts$ /e2e/theme\.spec\.ts$ /e2e/workspace-overview\.spec\.ts$ /e2e/page-work\.spec\.ts$ /e2e/clean-text\.spec\.ts$ /e2e/panel-still\.spec\.ts$ /e2e/admin\.spec\.ts$ /e2e/area-column-head\.spec\.ts$ /e2e/chat-project\.spec\.ts$ /e2e/draft-leave\.spec\.ts$ /e2e/home-rows\.spec\.ts$ /e2e/phone-calendar\.spec\.ts$ /e2e/phone-native-graph\.spec\.ts$ /e2e/phone-native-still\.spec\.ts$ /e2e/phone-page\.spec\.ts$ /e2e/replay/record-sample\.spec\.ts$ /e2e/run-written\.spec\.ts$ /e2e/store-worker\.spec\.ts$ /e2e/text-direction\.spec\.ts$ /e2e/sharing\.spec\.ts$ /e2e/crash-report\.spec\.ts$ /e2e/phone-shortcut\.spec\.ts$ /e2e/keyboard-select\.spec\.ts$ /e2e/meeting-follow-up\.spec\.ts$ /e2e/phone-gestures\.spec\.ts$ /e2e/select-all\.spec\.ts$ /e2e/mention-everywhere\.spec\.ts$ /e2e/sidebar-multi\.spec\.ts$ /e2e/home-scrollbar\.spec\.ts$ /e2e/editor-default\.spec\.ts$ /e2e/settings-region\.spec\.ts$ /e2e/agent-activity\.spec\.ts$ /e2e/chat-context\.spec\.ts$ /e2e/motion\.spec\.ts$ /e2e/storage\.spec\.ts$ /e2e/one-menu\.spec\.ts$ /e2e/agent-text\.spec\.ts$ /e2e/chat-search\.spec\.ts$ /e2e/replay/replay\.spec\.ts$ /e2e/person-history\.spec\.ts$ /e2e/graph-layout\.spec\.ts$ /e2e/unlinked\.spec\.ts$ /e2e/sidebar-inline-db\.spec\.ts$ /e2e/plan-steps\.spec\.ts$ /e2e/agents-run-preview\.spec\.ts$ /e2e/phone-inbox\.spec\.ts$
