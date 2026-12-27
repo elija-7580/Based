@@ -25,11 +25,13 @@ export interface OnceRule {
 export interface OnceRequest { op: string; route: string; path: string; body: Buffer }
 
 const PREFIX = "op:";
-const KEEP_MS = 3_600_000, KEEP = 200, KEEP_BYTES = 1 << 20;
+/** So lange, so viele und zusammen so viele Zeichen; die ältesten gehen zuerst. */
+const KEEP_MS = 3_600_000, KEEP = 200, KEEP_SIZE = 32 << 20;
 const OP = /^[\w-]{16,64}$/;
 
 export class OnceRequests {
-  private readonly kept = new Map<string, { digest: string; at: number; result: Promise<RouteResult> }>();
+  /** `size` fehlt, solange die Handlung läuft: Dann bleibt der Eintrag, sonst liefe eine Wiederholung neben ihr her. */
+  private readonly kept = new Map<string, { digest: string; at: number; result: Promise<RouteResult>; size?: number }>();
 
   constructor(private readonly ledger: EffectLedger, private readonly log: Logger, private readonly now: () => number = Date.now) {
     try { ledger.pruneRequests(PREFIX); } catch { /* volle Platte: beim nächsten Start */ }
@@ -39,7 +41,7 @@ export class OnceRequests {
     if (!OP.test(op)) return { status: 400, json: { error: "op must be 16 to 64 letters, digits, - or _" } };
     const id = PREFIX + op, digest = createHash("sha256").update(`${route}\n${path}\n`).update(body).digest("hex");
     const other: RouteResult = { status: 409, json: { error: "This was already submitted with different content. " + rule.unsure } };
-    for (const [key, k] of this.kept) if (k.at + KEEP_MS <= this.now()) this.kept.delete(key); else break;
+    this.prune();
     const known = this.kept.get(id);
     if (known) return known.digest === digest ? known.result : other;
     let state: ReturnType<EffectLedger["beginRequest"]>;
@@ -51,8 +53,19 @@ export class OnceRequests {
     if (state !== "new") return { status: 409, json: { error: "Based could not confirm this. " + rule.unsure, uncertain: true } };
     const result = this.finish(rule, id, route, work);
     this.kept.set(id, { digest, at: this.now(), result });
-    if (this.kept.size > KEEP) this.kept.delete(this.kept.keys().next().value!);
+    this.prune();
     return result;
+  }
+
+  private prune() {
+    let count = this.kept.size, size = 0;
+    for (const k of this.kept.values()) size += k.size ?? 0;
+    for (const [key, k] of this.kept) {
+      if (k.size === undefined || (count <= KEEP && size <= KEEP_SIZE && k.at + KEEP_MS > this.now())) continue;
+      this.kept.delete(key);
+      count--;
+      size -= k.size;
+    }
   }
 
   private async finish(rule: OnceRule, id: string, route: string, work: () => Promise<RouteResult> | RouteResult): Promise<RouteResult> {
@@ -67,7 +80,12 @@ export class OnceRequests {
       if (undone) this.ledger.releaseRequest(id);
       else this.ledger.finish(id, result && result.status < 400 ? "done" : "uncertain");
     } catch { /* bleibt „running“: nach einem Neustart gilt sie als ungewiss */ }
-    if (undone || (result?.body?.length ?? 0) > KEEP_BYTES) this.kept.delete(id);
+    const entry = this.kept.get(id);
+    if (undone) this.kept.delete(id);
+    else if (entry) {
+      entry.size = result?.body?.length ?? result?.jsonText?.length ?? JSON.stringify(result?.json ?? null).length;
+      this.prune();
+    }
     if (undone || !result || result.status < 400) return result;
     const { error } = (result.json ?? {}) as { error?: string };
     return { ...result, json: { ...(result.json as object | undefined), error: `${error ?? "Something went wrong on the server."} ${rule.unsure}`, uncertain: true } };

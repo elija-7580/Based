@@ -55,17 +55,42 @@ const kDriveBody = z.object({ driveID: z.string().trim().regex(/^\d{1,25}$/), em
 const kDriveUse = z.object({ chat: z.boolean().optional(), agents: z.boolean().optional() });
 const relayBody = z.object({ message: z.unknown(), session: short.optional(), version: short.optional() });
 
+/** Liest einen Ereignisstrom mit und sagt, wann die Antworten auf `message` (JSON-RPC, einzeln oder als Liste) da sind. */
+function answerIn(message: unknown): ((chunk: Uint8Array) => boolean) | undefined {
+  const open = new Set<unknown>((Array.isArray(message) ? message : [message]).flatMap((m: unknown) => { const { id, method } = (m ?? {}) as { id?: unknown; method?: unknown }; return method !== undefined && id !== undefined ? [id] : []; }));
+  if (!open.size) return undefined;
+  const text = new TextDecoder();
+  let line = "", data: string[] = [];
+  return (chunk) => {
+    const lines = (line + text.decode(chunk, { stream: true })).split(/\r?\n/);
+    line = lines.pop()!;
+    for (const l of lines) {
+      if (l.startsWith("data:")) { data.push(l.slice(5)); continue; }
+      if (l || !data.length) continue;
+      try {
+        const said: unknown = JSON.parse(data.join("\n"));
+        for (const m of (Array.isArray(said) ? said : [said]) as ({ id?: unknown; method?: unknown } | null)[]) if (m && m.method === undefined) open.delete(m.id);
+      } catch { /* kein JSON: gehört nicht dazu */ }
+      data = [];
+    }
+    return !open.size;
+  };
+}
+
 /** Die Antwort der Gegenseite an die App weitergeben. `keep`: gesammelt statt Stück für Stück, damit once.ts sie behalten kann. */
-async function pass(reply: Response, limit: number, res: ServerResponse, signal: AbortSignal, keep = false): Promise<RouteResult> {
+async function pass(reply: Response, limit: number, res: ServerResponse, signal: AbortSignal, keep = false, message?: unknown): Promise<RouteResult> {
   // Status und Kopfzeilen der Gegenseite stehen in einer ersten Zeile, der Rest ist ihr Körper: so bleiben ihre
   // Fehler von denen dieses Servers unterscheidbar, und ein Browser braucht keine weiteren CORS-Freigaben.
   const head = { status: reply.status, retryAfter: reply.headers.get("retry-after") ?? undefined, type: reply.headers.get("content-type") ?? undefined, session: reply.headers.get("mcp-session-id") ?? undefined };
   if (keep) {
     const parts: Uint8Array[] = [Buffer.from(JSON.stringify(head) + "\n")];
+    // Manche Gegenseiten lassen den Ereignisstrom nach der Antwort offen: Mit ihr ist die Sammlung fertig.
+    const answered = /^text\/event-stream\b/i.test(head.type ?? "") ? answerIn(message) : undefined;
     let bytes = 0;
     if (reply.body) for await (const chunk of reply.body as unknown as AsyncIterable<Uint8Array>) {
       if ((bytes += chunk.byteLength) > limit) throw new Error("The answer is too large.");
       parts.push(chunk);
+      if (answered?.(chunk)) break;
     }
     return { status: 200, body: Buffer.concat(parts), headers: { "Content-Type": "application/octet-stream", "Cache-Control": "no-store" } };
   }
@@ -144,7 +169,7 @@ export function registerSharedAccounts(router: Router, shared: SharedAccounts, s
       if (e instanceof SharedAccountError || signal.aborted) throw e;
       return error("The server of this connection could not be reached. Try again.", 502);
     }
-    return pass(reply, RELAY_BYTES, res, signal, once);
+    return pass(reply, RELAY_BYTES, res, signal, once, message);
   })(), { bodyLimit: RELAY_BYTES, once: { unsure: "It may already have happened. Check there before you try again." } });
 
   const driveFile: Parameters<Router["add"]>[2] = ({ params, url, req, body, signal, res, once }) => guarded(async () => {

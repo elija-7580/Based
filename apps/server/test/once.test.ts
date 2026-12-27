@@ -154,3 +154,25 @@ it("eine Handlung, die sich wiederholen lässt, läuft nach dem Neustart neu; da
   expect(db.all("SELECT id FROM server_effects")).toEqual([]);
   db.close();
 });
+
+it("was noch läuft, bleibt bekannt, auch wenn viele neuere Anfragen kommen", async () => {
+  const db = openNodeDatabase(":memory:"), once = new OnceRequests(new EffectLedger(db), silentLogger), { closed, open } = gate();
+  let ran = 0;
+  const ask = (n: number) => ({ op: `operation-${String(n).padStart(8, "0")}`, route: "POST /x", path: "/x", body: Buffer.from("{}") });
+  const slow = () => once.run({ unsure: "?", again: true }, ask(0), async () => { ran++; await closed; return { status: 200, json: { ran } }; });
+  const first = slow();
+  for (let n = 1; n <= 205; n++) await once.run({ unsure: "?" }, ask(n), () => ({ status: 200, json: {} }));
+  const second = slow();
+  open();
+  expect(await Promise.all([first, second])).toMatchObject([{ json: { ran: 1 } }, { json: { ran: 1 } }]);
+  db.close();
+});
+
+it("behaltene Antworten haben zusammen eine Grenze, die neuesten bleiben", async () => {
+  const db = openNodeDatabase(":memory:"), once = new OnceRequests(new EffectLedger(db), silentLogger), text = "x".repeat(4 << 20);
+  const ask = (n: number) => once.run({ unsure: "?" }, { op: `operation-${String(n).padStart(8, "0")}`, route: "POST /x", path: "/x", body: Buffer.from("{}") }, () => ({ status: 200, ...(n % 2 ? { json: { text } } : { body: Buffer.from(text) }) }));
+  for (let n = 0; n < 20; n++) await ask(n);
+  const again = await Promise.all(Array.from({ length: 20 }, (_, n) => ask(n)));
+  expect(again.map((r) => r?.status)).toEqual([...Array<number>(13).fill(409), ...Array<number>(7).fill(200)]);
+  db.close();
+});
