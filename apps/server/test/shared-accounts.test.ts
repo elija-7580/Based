@@ -15,7 +15,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import type { WorkspaceStore } from "@based/core";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
-import { addConnection, AgentStore, answerToolRequest, MAIN_AGENT_ID, PROJECT_TYPE, removeConnection, updateConnection, updateRecord, type ProjectData, AGENT_TYPE, type AgentData } from "@based/brain";
+import { KEY_NEEDS_HTTPS, addConnection, AgentStore, answerToolRequest, MAIN_AGENT_ID, PROJECT_TYPE, removeConnection, updateConnection, updateRecord, type ProjectData, AGENT_TYPE, type AgentData } from "@based/brain";
 import { ServerAgents } from "../src/agent-engine.js";
 import { SharedAccounts, sharedAccountFiles } from "../src/shared-accounts.js";
 import { runScope } from "../src/shared-tools.js";
@@ -186,6 +186,18 @@ describe("Verbindungen für alle Geräte", () => {
     expect(b.calendarURL("k")).toContain("private-link");
     // Neue Adresse ohne neuen Schlüssel: der alte Schlüssel geht nicht an den neuen Anbieter.
     expect(() => b.putModel("openai", { baseURL: "https://other.dev/v1", models: [] })).toThrow(/API key again/);
+  });
+
+  it("nimmt Adressen für einen Schlüssel wie die App: https überall, http im eigenen Netz und im Tailnet", () => {
+    const a = new SharedAccounts({});
+    const put = (baseURL: string, key?: string) => a.putModel("compatible", { ...(key ? { key } : {}), baseURL, models: ["m"] });
+    for (const url of ["https://api.example.com/v1", "http://127.0.0.1:11434/v1", "http://192.168.178.20:1234/v1", "http://100.64.0.1:1234", "http://box.tail1234.ts.net:1234", "http://nas:11434"]) {
+      expect(put(url, "sk-test").baseURL).toBe(url);
+    }
+    for (const url of ["http://api.example.com/v1", "HTTP://api.example.com/v1", "http://93.184.216.34"]) expect(() => put(url, "sk-test"), url).toThrow(KEY_NEEDS_HTTPS);
+    // Abgelehnt ändert nichts, und ein Server ohne Schlüssel („none“ der App) darf http.
+    expect(a.modelKey("compatible")).toMatchObject({ key: "sk-test", baseURL: "http://nas:11434" });
+    expect(put("http://api.example.com/v1", "none").baseURL).toBe("http://api.example.com/v1");
   });
 
   it("vergisst Anmeldungen, deren Verbindung seit einer Woche fehlt, und behält alle anderen", () => {
