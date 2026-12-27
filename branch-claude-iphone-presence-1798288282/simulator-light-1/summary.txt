@@ -1,0 +1,10 @@
+** TEST BUILD SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testPage]' started.
+Test Case '-[BasedUITests.BasedUITests testPage]' passed (253.946 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testPeers]' started.
+Test Case '-[BasedUITests.BasedUITests testPeers]' passed (93.190 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testTapToWrite]' started.
+Test Case '-[BasedUITests.BasedUITests testTapToWrite]' passed (98.648 seconds).
+** TEST EXECUTE SUCCEEDED **
