@@ -28,13 +28,14 @@ import kotlinx.serialization.Serializable
     /** `ink` is the name of a colour in BoardDoc.inks. */
     @Serializable data class Ink(val id: String, val label: String, val ink: String, val on: Boolean? = null)
     @Serializable data class Width(val id: Int, val label: String, val size: Double)
-    @Serializable data class Saved(val id: Int, val label: String, val ink: String, val width: Int, val marker: Boolean? = null, val on: Boolean? = null)
+    @Serializable data class Saved(val id: String, val label: String, val ink: String, val width: Int, val marker: Boolean? = null, val on: Boolean? = null)
     @Serializable data class Pen(
         val color: String, val ink: String, val width: Int, val colors: List<Ink>, val widths: List<Width>, val saved: List<Saved>,
         val saves: Boolean? = null, val snap: Boolean? = null,
     )
     @Serializable data class Row(val id: String, val label: String, val colors: List<Ink>)
-    @Serializable data class Chosen(val title: String, val rows: List<Row>, val actions: List<RowAction>)
+    /** Another `key`: something else is chosen. */
+    @Serializable data class Chosen(val key: Int = 0, val title: String, val rows: List<Row>, val actions: List<RowAction>)
     @Serializable data class Slide(val at: Int, val of: Int, val title: String)
     /** The text being written. `at` is x, y, width and height on the board, all sizes are those at zoom 1. */
     @Serializable data class Edit(
@@ -106,6 +107,22 @@ fun boardHandles(frame: BoardRect, sides: Boolean = min(frame.w, frame.h) >= 36)
     if (!sides) return corners
     return corners + listOf(BoardPoint(middle.x, frame.y), BoardPoint(frame.right, middle.y), BoardPoint(middle.x, frame.bottom), BoardPoint(frame.x, middle.y))
 }
+
+/** The zoom to write at: close enough to be read, and as far as the letters allow it no wider than the screen. `now` is the one
+ *  before, `size` that of the letters, `frame` how wide the text is on the board and `screen` how much room there is. */
+fun boardNear(now: Double, size: Double, frame: Double, screen: Double): Double {
+    val letters = 16 / max(1.0, size)
+    val wide = (screen - 32) / max(1.0, frame)
+    return min(BoardSight.CLOSEST, max(min(max(now, min(letters, wide)), wide), min(now, letters)))
+}
+
+/** How far the screen has to go down for the place to write to stand between the upper edge and `low`. Of a very large letter
+ *  the upper end is to be seen. */
+fun boardSeek(top: Double, bottom: Double, low: Double): Double =
+    if (low <= 24) 0.0 else if (top < 8) top - 8 else if (bottom > low) min(bottom - low, top - 8) else 0.0
+
+/** Pasted into a name in one piece, its lines become one. */
+fun boardFlat(text: CharSequence): String = text.split('\n', '\r', '\u2028', '\u2029').filter { it.isNotEmpty() }.joinToString(" ")
 
 /** Three places after the point, a half away from zero: the same number the iPhone sends for the same place. */
 fun boardShort(value: Double): Double {
