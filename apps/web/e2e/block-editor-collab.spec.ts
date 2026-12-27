@@ -224,7 +224,8 @@ test("Echtzeit: die iPhone-App bekommt die Schreibmarken der anderen und zeigt i
   const serverURL = `http://127.0.0.1:${port}`;
   const { proc, dir } = await startServer(port);
   try {
-    const mac = await deviceOn(browser, baseURL!);
+    // In WebKit fragt sonst der Service Worker nach dem Konto, an der Antwort von `signedInAs` vorbei
+    const mac = await deviceOn(browser, baseURL!, { serviceWorkers: "block" });
     await signedInAs(mac, "grace.hopper@example.com");
     await connect(mac, serverURL);
     await mac.locator(".tree-header", { hasText: "Private" }).hover();
@@ -237,7 +238,7 @@ test("Echtzeit: die iPhone-App bekommt die Schreibmarken der anderen und zeigt i
     const field = mac.getByTestId("block-editor").locator("[data-block-id]", { hasText: "Everyone" }).last();
     const id = new URL(mac.url()).hash.slice("#page-".length);
 
-    const phone = await (await browser.newContext({ baseURL: baseURL!, viewport: { width: 402, height: 874 }, hasTouch: true })).newPage();
+    const phone = await (await browser.newContext({ baseURL: baseURL!, viewport: { width: 402, height: 874 }, hasTouch: true, serviceWorkers: "block" })).newPage();
     await signedInAs(phone, "ada@example.com");
     await installShell(phone);
     await phone.addInitScript(([url, token]) => { localStorage.setItem("based.sync", JSON.stringify({ url, token })); }, [serverURL, TOKEN]);
