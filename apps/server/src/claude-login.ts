@@ -104,6 +104,7 @@ export function claudeLoginHandler(coding: CodingSessions, host: CodingHost, ren
       return { status: 200, headers, json: { state: active.state } };
     }
     if (action !== "start") return error("Invalid request", 400);
+    if (host.claudeSignIn) return error("Sign in to Claude Code in a terminal on the connected computer", 409);
     const status = renewal ? undefined : await claudeStatusOf(coding, host);
     const path = await which("claude", host.env);
     if (!path || (status && (status.loggedIn || status.fix !== "claude")) || !coding.agents().some(a => a.id === "claude"))

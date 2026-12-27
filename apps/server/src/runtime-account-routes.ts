@@ -92,7 +92,7 @@ export function providerUsage(coding: CodingSessions | undefined) {
         const { state, windows, plan } = await inspectAccount(accounts.cli(a), a);
         if (state === "ready") return { ...base, state: "ok", plan, windows,
           ...(!windows.length && { note: "The program did not report a usage limit." }) };
-        if (state === "signedOut") return { ...base, state, windows: [], note: "Sign in under Your accounts." };
+        if (state === "signedOut") return { ...base, state, windows: [], note: claude && accounts.host.claudeSignIn ? "Sign in to Claude Code in a terminal." : "Sign in under Your accounts." };
       } catch { /* The host may not have a supported program. */ }
       return { ...base, state: "error", windows: [], note: "Could not check the program on this server." };
     }));
@@ -131,12 +131,15 @@ export function registerAccounts(router: Router, coding: CodingSessions, host: C
     return json({
       accounts: accounts.list().filter(a => coding.agents().some(p => p.id === a.provider)),
       projectFolder,
+      ...(host.claudeSignIn && { claudeSignIn: "terminal" }),
       projectFolderLabel: projectFolder?.startsWith(home + "/") ? "~" + projectFolder.slice(home.length) : undefined,
     });
   }));
   router.add("POST", "/coding/accounts", guarded(({ body }) => {
     const { action, id, name } = JSON.parse(body.toString());
     if (pending.has(id) || (action === "add" && pending.size)) return error("Finish signing in first.", 409);
+    // Ein weiteres Claude-Konto liegt in einem Ordner von Based und ließe sich nur über Based anmelden.
+    if (host.claudeSignIn && action === "add" && id === "claude") return error("Based Notes uses the Claude Code you signed in to yourself.", 409);
     const row = accounts.change(action, id, name);
     return json(row);
   }), { bodyLimit: 1024 });
@@ -156,6 +159,7 @@ export function registerAccounts(router: Router, coding: CodingSessions, host: C
     if (a.disconnected) return error("Reconnect first.", 409);
     let action;
     try { ({ action } = JSON.parse(ctx.body.toString())); } catch { return error("Invalid request", 400); }
+    if (action === "start" && host.claudeSignIn && a.provider === "claude") return error("Sign in to Claude Code in a terminal on the connected computer.", 409);
     if (action !== "start") return grants.get(a.id)?.(ctx) ?? error("Sign-in expired", 404);
     if (pending.has(a.id)) return error("Sign-in already in progress", 409);
     if (coding.list().some(s => (s.account ?? s.agentId) === a.id && !["closed", "failed"].includes(s.state)))
