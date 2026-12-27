@@ -81,9 +81,9 @@ Daemon will be stopped at the end of the build
 > Task :app:packageDebugAndroidTest UP-TO-DATE
 > Task :app:createDebugAndroidTestApkListingFileRedirect UP-TO-DATE
 > Task :app:assembleDebugAndroidTest UP-TO-DATE
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1798345769319.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1798349313362.json
 
-BUILD SUCCESSFUL in 18s
+BUILD SUCCESSFUL in 21s
 68 actionable tasks: 1 executed, 67 up-to-date
 Performing Streamed Install
 Success
@@ -117,7 +117,7 @@ The voice note neither records nor says why not
 	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:155)
 
 
-Time: 94.365
+Time: 106.635
 There was 1 failure:
 1) note(com.friedrichulrich.based.BasedUITest)
 java.lang.AssertionError: 
