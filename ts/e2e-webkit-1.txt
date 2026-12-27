@@ -1,0 +1,61 @@
+success 07351a2a6742175aa6441a3e3a5b42fd158376d7
+  ✓  429 [webkit] › e2e/verbindungen-abnahme.spec.ts:87:1 › Konto, Geräteliste, Kopplung per Link und Code, Widerruf und wieder anmelden (12.2s)
+  ✓  432 [webkit] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · comfortable (3.3s)
+  ✓  434 [webkit] › e2e/work-pieces.spec.ts:74:1 › Geschützte Felder bleiben auf der ganzen Seite geschützt (3.0s)
+  ✓  435 [webkit] › e2e/work-pieces.spec.ts:84:1 › Design-Kit · Aktionen im Fokus, eine Leeraktion und Dialogfuß (4.2s)
+  ✓  433 [webkit] › e2e/verbindungen-abnahme.spec.ts:177:1 › Teilen: Rechte ändern lässt den Link bestehen; Einladung öffnet die Seite in Based (9.5s)
+{"t":"2026-12-27T19:22:28.027Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mcp","attempts":3}
+  ✓  436 [webkit] › e2e/verbindungen-abnahme.spec.ts:242:1 › Verbindungen: ein MCP-Server mit falschem Token sagt in einem Satz, was fehlt, und verbindet nach der Korrektur (2.4s)
+
+
+  1) [webkit] › e2e/chat-release.spec.ts:144:5 › lange und breite Antworten passen (900, light) ────
+
+    Error: expect(received).toBeLessThan(expected)
+
+    Expected: < 2
+    Received:   8
+
+    Call Log:
+    - Timeout 5000ms exceeded while waiting on the predicate
+
+      172 |       // Die eigene Nachricht holt den Verlauf ans Ende, auch wenn man weiter oben las
+      173 |       await ask(page, "budget as html");
+    > 174 |       await expect.poll(() => box.evaluate((e) => e.scrollHeight - e.scrollTop - e.clientHeight)).toBeLessThan(2);
+          |                                                                                                   ^
+      175 |       if (shots) { await page.waitForTimeout(300); await page.screenshot({ path: `test-results/screens/web-chat-result-${theme}-${size.width}.png` }); }
+      176 |     });
+      177 |   }
+        at /home/runner/work/Based/Based/apps/web/e2e/chat-release.spec.ts:174:99
+
+    Error Context: test-results/chat-release-lange-und-breite-Antworten-passen-900-light--webkit/error-context.md
+
+  2) [webkit] › e2e/plan-steps.spec.ts:64:1 › Schritt ohne Titel, aber mit Anweisung: wird genannt statt still weggelassen; Verlassen fragt 
+
+    Error: expect(locator).toHaveText(expected) failed
+
+    Locator: getByTestId('team-plan-steps-form').getByRole('alert')
+    Expected: "Step 2 needs a title."
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toHaveText" getByTestId('team-plan-steps-form').getByRole('alert') with timeout 5000ms
+      - waiting for getByTestId('team-plan-steps-form').getByRole('alert')
+
+
+      77 |   await steps.getByLabel("Instructions").nth(1).fill("Ask three hotels for a quote");
+      78 |   await page.keyboard.press("ControlOrMeta+Enter");
+    > 79 |   await expect(steps.getByRole("alert")).toHaveText("Step 2 needs a title.");
+         |                                          ^
+      80 |   await page.evaluate(() => { location.hash = "library"; });
+      81 |   const ask = page.getByRole("dialog", { name: "Unsaved changes" });
+      82 |   await expect(ask).toBeVisible();
+        at /home/runner/work/Based/Based/apps/web/e2e/plan-steps.spec.ts:79:42
+
+    Error Context: test-results/plan-steps-Schritt-ohne-Ti-82ff4-weggelassen-Verlassen-fragt-webkit/error-context.md
+
+  2 flaky
+    [webkit] › e2e/chat-release.spec.ts:144:5 › lange und breite Antworten passen (900, light) ─────
+    [webkit] › e2e/plan-steps.spec.ts:64:1 › Schritt ohne Titel, aber mit Anweisung: wird genannt statt still weggelassen; Verlassen fragt 
+  5 skipped
+  427 passed (16.2m)
