@@ -4,7 +4,7 @@ import { Badge } from "@astryxdesign/core/Badge";
 import { Card } from "@astryxdesign/core/Card";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Heading, Text } from "@astryxdesign/core/Text";
-import { BasedEditableText, BasedPropertyRow, BasedTokenField, type BasedTokenItem, BasedQuickPicker, BasedEmbed, BasedMoment, BasedStepMark, BasedWorkRow, BasedDetailPanel, BasedListRow, BasedMenuOption, BasedPageHeader, BasedTableCell, BasedTableGrid, BasedTableRow, BasedToolbar, BasedActionStrip, BasedApproval, BasedApprovalText, BasedButton, BasedCheck, BasedChip, BasedChoiceRow, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedGroupHead, BasedHints, BasedIconButton, BasedKeys, BasedLinkRow, BasedNavRow, BasedMediaPlayer, BasedMenu, BasedObjectLink, BasedPicker, BasedPopover, BasedRecordingBar, BasedRowEntry, BasedSheet, BasedSwitcher, BasedTabs, BasedTextArea, BasedToast, BasedToken, BasedInlineForm, BasedInlineName, BasedAskField, BasedPhoneRow, BasedJumpCard, BasedFaces, BasedPresence, BasedReviewCard } from "@based/ui/astryx";
+import { BasedEditableText, BasedPropertyRow, BasedTokenField, type BasedTokenItem, BasedQuickPicker, BasedEmbed, BasedMoment, BasedStepMark, BasedWorkRow, BasedDetailPanel, BasedListRow, BasedMenuOption, BasedPageHeader, BasedTableCell, BasedTableGrid, BasedTableRow, BasedToolbar, BasedActionStrip, BasedApproval, BasedApprovalText, BasedAsk, BasedButton, BasedCheck, BasedChip, BasedChoiceRow, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedGroupHead, BasedHints, BasedIconButton, BasedKeys, BasedLinkRow, BasedNavRow, BasedMediaPlayer, BasedMenu, BasedObjectLink, BasedPicker, BasedPopover, BasedRecordingBar, BasedRowEntry, BasedSheet, BasedSwitcher, BasedTabs, BasedTextArea, BasedToast, BasedToken, BasedInlineForm, BasedInlineName, BasedAskField, BasedPhoneRow, BasedJumpCard, BasedFaces, BasedPresence, BasedReviewCard } from "@based/ui/astryx";
 import { EmptyDesk } from "../Desk.js";
 import { LinkRows } from "./parts.js";
 import { ThemeChoice } from "./ThemeChoice.js";
@@ -39,6 +39,7 @@ export function AstryxKit() {
   const [groupOpen, setGroupOpen] = useState(true);
   const [dialog, setDialog] = useState(false);
   const [confirm, setConfirm] = useState(false);
+  const [asking, setAsking] = useState(false);
   const [name, setName] = useState("Lecture notes");
   const [draft, setDraft] = useState("");
   const rename = () => { setDraft(name); setDialog(true); };
@@ -149,6 +150,8 @@ export function AstryxKit() {
               </BasedPopover>
               <BasedButton label="Open dialog" onClick={rename} />
               <BasedButton label="Confirm…" variant="danger" onClick={() => setConfirm(true)} />
+              {asking ? <BasedAsk label="Delete forever" onConfirm={() => setAsking(false)} onCancel={() => setAsking(false)} />
+                : <BasedButton label="Ask in place…" variant="ghost" onClick={() => setAsking(true)} />}
             </HStack>
             <Text type="supporting" color="secondary" display="block" data-testid="kit-picked">Last menu choice: {picked}</Text>
           </VStack>

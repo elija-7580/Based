@@ -72,7 +72,7 @@ test("Seite anlegen, umbenennen, in den Papierkorb, wiederherstellen, endgültig
   await trashRow.getByRole("button", { name: "Delete forever" }).click();
   await expect(trashRow).toBeVisible();
   await expect(trashRow.getByRole("button", { name: "Restore" })).toHaveCount(0);
-  await expect(trashRow.getByRole("button", { name: "Delete “Project plan” forever" })).toBeFocused();
+  await expect(trashRow.getByRole("button", { name: "Cancel" })).toBeFocused();
   await trashRow.getByRole("button", { name: "Cancel" }).click();
   await expect(trashRow.getByRole("button", { name: "Restore" })).toBeVisible();
   await trashRow.getByRole("button", { name: "Delete forever" }).click();

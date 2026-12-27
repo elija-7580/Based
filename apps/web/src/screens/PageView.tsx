@@ -5,7 +5,7 @@ import { showMessage } from "../shell/prompts.js";
 import { TODAY_NAME } from "../shell/names";
 import { PageAssignment } from "../components/PageAssignment.js";
 import { HistoryButtons } from "../shell/AreaTopbar.js";
-import { BasedButton, BasedKeys, BasedPageHeader, BasedPresence, BasedDetailPanel, SystemMenuSource } from "@based/ui/astryx";
+import { BasedAsk, BasedButton, BasedKeys, BasedPageHeader, BasedPresence, BasedDetailPanel, SystemMenuSource } from "@based/ui/astryx";
 import { systemUI, type MenuEntry } from "@based/ui/native";
 import { VoiceStatus, voiceReceipt } from "../inbox/VoiceStatus.js";
 import { WorkspaceAction } from "../components/WorkspaceAction.js";
@@ -675,16 +675,12 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
 /** Eine Seite im Papierkorb. Wie dort (BSD-505) fragt „Delete forever“ an Ort und Stelle nach: ein Klick löscht nichts. */
 function TrashedBanner({ client, pageID, trash, onDeleted }: { client: StoreClient; pageID: string; trash: readonly { id: string }[]; onDeleted: () => void }) {
   const [asking, setAsking] = useState(false);
-  const actions = useRef<HTMLSpanElement>(null);
-  useEffect(() => { if (asking) actions.current?.querySelector("button")?.focus(); }, [asking]);
   return (
     <div className="trash-banner" role="status">
       <span>This page is in the Trash.</span>
       {asking ? (
-        <span ref={actions} className="actions" onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setAsking(false); } }}>
-          <BasedButton label="Delete forever" variant="danger" ariaLabel="Delete this page forever" onClick={() => { void client.command({ op: "deleteForever", ids: [pageID], trashedOnly: true }); onDeleted(); }} />
-          <BasedButton label="Cancel" variant="ghost" onClick={() => setAsking(false)} />
-        </span>
+        <BasedAsk label="Delete forever" ariaLabel="Delete this page forever" onCancel={() => setAsking(false)}
+          onConfirm={() => { void client.command({ op: "deleteForever", ids: [pageID], trashedOnly: true }); onDeleted(); }} />
       ) : (
         <>
           <BasedButton label="Restore" onClick={() => void restoreTargets(client, [pageID], trash).then((ids) => client.command({ op: "restore", ids }))} />

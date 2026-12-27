@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { BasedButton, BasedDialog } from "@based/ui/astryx";
+import { BasedAsk, BasedButton, BasedDialog } from "@based/ui/astryx";
 import { comboLabel } from "@based/ui";
 import type { AudioCapture, QuickCapture } from "@based/brain";
 import { listenForVoiceNote } from "../desktop.js";
@@ -185,9 +185,5 @@ export function VoiceNote({ client, enabled, recover = true, onSaved }: {
 export function Discard({ onDiscard }: { onDiscard: () => void }) {
   const [asking, setAsking] = useState(false);
   if (!asking) return <BasedButton label="Discard unsaved recording" variant="ghost" onClick={() => setAsking(true)} />;
-  return <>
-    {/* „Keep“ steht dort, wo eben geklickt wurde: ein Doppelklick verwirft nichts. */}
-    <BasedButton label="Keep recording" variant="ghost" onClick={() => setAsking(false)} />
-    <BasedButton label="Discard forever" variant="danger" onClick={onDiscard} />
-  </>;
+  return <BasedAsk label="Discard forever" onConfirm={onDiscard} cancelLabel="Keep recording" onCancel={() => setAsking(false)} />;
 }

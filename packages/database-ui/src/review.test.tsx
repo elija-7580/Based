@@ -3,6 +3,7 @@
 // @vitest-environment jsdom
 //
 // Durchsicht des Codes am 26. 12. 2026, Datenbanken: je schwerem Fehler ein Test.
+import { ASK_SETTLE_MS } from "@based/ui/astryx";
 import { createRoot, type Root } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -373,7 +374,7 @@ describe("Durchsicht vom 26.12.2026, mittlere Befunde, zweiter Teil", () => {
     expect(host.textContent).toContain("Sort by hand");
   });
 
-  it("C11-14: eine benutzte Option zu löschen fragt nach und nennt die Zahl; eine unbenutzte geht gleich", () => {
+  it("C11-14: eine benutzte Option zu löschen fragt nach und nennt die Zahl; eine unbenutzte geht gleich", async () => {
     const m = make();
     for (const r of m.rows) setValue(m.store, r, "s", pv("select", "o1"));
     const view = m.store.views.get(m.viewID)!;
@@ -383,6 +384,11 @@ describe("Durchsicht vom 26.12.2026, mittlere Befunde, zweiter Teil", () => {
     del("Progress");
     const ask = document.querySelector<HTMLElement>("[role=alertdialog]")!;
     expect(ask.textContent).toContain("3 pages use it");
+    // Ein Klick gleich nach dem Öffnen gehört noch zum Knopf davor: Er löscht nicht, die Frage bleibt stehen.
+    act(() => [...ask.querySelectorAll("button")].find((b) => b.textContent !== "Cancel")!.click());
+    expect(document.querySelector("[role=alertdialog]")).not.toBeNull();
+    expect(m.rows.map((r) => text(m, r, "s"))).toEqual(["o1", "o1", "o1"]);
+    await new Promise((done) => setTimeout(done, ASK_SETTLE_MS + 50));
     act(() => [...ask.querySelectorAll("button")].find((b) => b.textContent === "Cancel")!.click());
     expect(m.rows.map((r) => text(m, r, "s"))).toEqual(["o1", "o1", "o1"]);
     del("Two");

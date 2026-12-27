@@ -2,8 +2,8 @@
 import { AreaActions } from "../shell/AreaActions.js";
 import { useBatchSelection, useListPreference } from "../shell/batchSelection.js";
 import { guarded } from "../shell/ViewBoundary.js";
-import { BasedButton, BasedEmpty, BasedField, BasedPicker } from "@based/ui/astryx";
-import { useEffect, useRef, useState } from "react";
+import { ASK_SETTLE_MS, BasedAsk, BasedButton, BasedEmpty, BasedField, BasedPicker } from "@based/ui/astryx";
+import { useRef, useState, type MouseEvent } from "react";
 import { Icon } from "../icons.js";
 import { fromSwift, relative } from "../shell/format.js";
 import { guestKeepsTrash, guestTrashHint, mayDeleteForever } from "../shell/guest.js";
@@ -12,6 +12,8 @@ import { useSnapshot } from "../shell/useSnapshot.js";
 import type { TrashedProject } from "@based/brain";
 import type { ShellState, StoreClient } from "../worker/client.js";
 
+/** So nah (px) liegt der zweite Klick eines Doppelklicks am ersten. */
+const SAME_SPOT = 24;
 const PAGE = 100;
 const NONE: readonly TrashedProject[] = [];
 
@@ -39,16 +41,24 @@ function TrashContent({ client, state, onOpenPage }: { client: StoreClient; stat
   const [confirm, setConfirm] = useState<string[]>();
   // BSD-505: „Delete forever“ an einer Zeile fragt in der Zeile nach (wie „Empty Trash“) – ein Klick löscht nichts.
   const [asking, setAsking] = useState<string | undefined>();
-  const list = useRef<HTMLUListElement>(null);
-  useEffect(() => {
-    if (asking) list.current?.querySelector<HTMLButtonElement>(`[data-asking="${CSS.escape(asking)}"] button`)?.focus();
-  }, [asking]);
   const forever = mayDeleteForever();
   // Nach „alles löschen“ liegen hier Tausende Seiten; alle als Zeilen zu zeichnen machte jeden Klick träge.
   // Erst eine Seite voll, auf Wunsch mehr. „Empty Trash“ gilt immer für alle.
   const [shown, setShown] = useState(PAGE);
   // „Papierkorb leeren“ mit Tausenden Seiten dauert: sofort zeigen, dass es läuft, und nicht doppelt auslösen.
   const [emptying, setEmptying] = useState<number | undefined>();
+  // Kommt eine Seite zurück, rückt eine andere unter den Zeiger: der zweite Klick eines Doppelklicks holte auch sie zurück
+  // oder öffnete sie. Bis sie da ist und einen Moment danach zählt an derselben Stelle kein Klick (Tasten haben immer 0, 0).
+  const last = useRef({ x: 0, y: 0 }), calm = useRef({ until: 0, x: 0, y: 0 });
+  const again = (e: MouseEvent) => {
+    const c = calm.current;
+    if (performance.now() < c.until && Math.hypot(e.clientX - c.x, e.clientY - c.y) < SAME_SPOT) { e.preventDefault(); e.stopPropagation(); }
+    else last.current = { x: e.clientX, y: e.clientY };
+  };
+  const restoreRow = (id: string) => {
+    const mine = calm.current = { until: Infinity, ...last.current };
+    void restore([id]).finally(() => { mine.until = performance.now() + ASK_SETTLE_MS; });
+  };
   const batch = useBatchSelection(entries.slice(0, shown).map(e => e.id));
   const restore = async (picked: string[], undo = false) => {
     setError(false);
@@ -83,10 +93,7 @@ function TrashContent({ client, state, onOpenPage }: { client: StoreClient; stat
             <span className="t-desc" role="status" data-testid="trash-emptying">Deleting {emptying} {kind(emptying)} forever…</span>
           ) : items.length && forever && !query ? (
             confirm ? (
-              <span className="actions">
-                <BasedButton label={`Delete ${confirm.length} forever`} variant="danger" onClick={() => empty(confirm)} />
-                <BasedButton label="Cancel" variant="ghost" onClick={() => setConfirm(undefined)} />
-              </span>
+              <BasedAsk label={`Delete ${confirm.length} forever`} onConfirm={() => empty(confirm)} onCancel={() => setConfirm(undefined)} />
             ) : (
               <BasedButton label="Empty Trash" variant="danger" onClick={() => setConfirm(items.map((e) => e.id))} />
             )
@@ -104,7 +111,7 @@ function TrashContent({ client, state, onOpenPage }: { client: StoreClient; stat
         {!entries.length && items.length ? <BasedButton label="Clear search" onClick={() => setQuery("")} /> : entries.length === 0 ? (
           <BasedEmpty icon={<Icon name="trash" />} title="The Trash is empty" description="Deleted pages wait here, so nothing is lost by accident." testID="trash-empty" />
         ) : (
-          <ul data-batch-list="" ref={list} className="group" aria-label={projects.length ? "Pages and projects in Trash" : "Pages in Trash"} onKeyDown={(e) => { if (e.key === "Escape" && asking) { e.stopPropagation(); setAsking(undefined); } }}>
+          <ul data-batch-list="" onClickCapture={again} className="group" aria-label={projects.length ? "Pages and projects in Trash" : "Pages in Trash"}>
             {entries.slice(0, shown).map((e) => {
               const title = nameOf(e.id), project = isProject(e.id);
               return (
@@ -119,13 +126,11 @@ function TrashContent({ client, state, onOpenPage }: { client: StoreClient; stat
                     <span className="t-desc" style={{ display: "block" }}>{e.from ? `in ${e.from} · ` : ""}deleted {relative(fromSwift(e.trashedAt))}</span>
                   </button>}
                   {asking === e.id ? (
-                    <span className="actions" data-asking={e.id}>
-                      <BasedButton label="Delete forever" variant="danger" ariaLabel={`Delete “${title}” forever`} onClick={() => { setAsking(undefined); void (project ? client.agents({ op: "deleteProjectForever", id: e.id }) : client.command({ op: "deleteForever", ids: [e.id], trashedOnly: true })).catch(() => setError(true)); }} />
-                      <BasedButton label="Cancel" variant="ghost" onClick={() => setAsking(undefined)} />
-                    </span>
+                    <BasedAsk label="Delete forever" ariaLabel={`Delete “${title}” forever`} onCancel={() => setAsking(undefined)}
+                      onConfirm={() => { setAsking(undefined); void (project ? client.agents({ op: "deleteProjectForever", id: e.id }) : client.command({ op: "deleteForever", ids: [e.id], trashedOnly: true })).catch(() => setError(true)); }} />
                   ) : (
                     <>
-                      <BasedButton label="Restore" icon={<Icon name="restore" size={16} />} onClick={() => void restore([e.id])} />
+                      <BasedButton label="Restore" icon={<Icon name="restore" size={16} />} onClick={() => restoreRow(e.id)} />
                       {forever ? <BasedButton label="Delete forever" variant="ghost" onClick={() => setAsking(e.id)} /> : null}
                     </>
                   )}
