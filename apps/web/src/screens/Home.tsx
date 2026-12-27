@@ -13,7 +13,7 @@ import { CaptureDialog } from "../inbox/CaptureDialog.js";
 import { commandVisible } from "../shell/beta.js";
 import { reviewRun } from "../team/runReview.js";
 import { MAIL_REVIEW, readSnoozed, setSnoozed, todayList } from "../home/today.js";
-import { FirstDays } from "../home/FirstDays.js";
+import { FirstDays } from "../home/FirstDaysList.js";
 import { FinishedHistory } from "../home/FinishedHistory.js";
 import { flushSync } from "react-dom";
 import { isGuest } from "../shell/guest.js";

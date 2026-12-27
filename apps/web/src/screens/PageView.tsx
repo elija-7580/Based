@@ -23,7 +23,7 @@ import { EmbeddedPage } from "../components/Embedded.js";
 import { pickPage } from "../shell/pagePick.js";
 import { aiSetting } from "../shell/ai.js";
 import { startPage } from "../shell/storage.js";
-import { FirstDays } from "../home/FirstDays.js";
+import { FirstDays } from "../home/FirstDaysList.js";
 import { hasAddressBar, openPageWindow } from "../desktop.js";
 import { FindBar } from "../components/FindBar.js";
 import { BoardView, ExportDialog, MoveDialog, VersionHistory } from "../components/viewParts.js";
