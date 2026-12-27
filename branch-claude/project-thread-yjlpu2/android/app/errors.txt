@@ -13,5 +13,5 @@ Execution failed for task ':app:testDebugUnitTest'.
 > There were failing tests. See the report at: file:///home/runner/work/Based/Based/apps/android/app/build/reports/tests/testDebugUnitTest/index.html
 
 --
-BUILD FAILED in 3m 23s
+BUILD FAILED in 3m 46s
 75 actionable tasks: 59 executed, 16 from cache
