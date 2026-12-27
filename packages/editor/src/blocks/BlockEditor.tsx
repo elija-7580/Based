@@ -765,12 +765,11 @@ export function BlockEditor(props: PageEditorProps) {
     setMention(st);
     void searchMention(st);
   };
+  const mentionsFor = (st: MentionState) => findMentions(store, pageID, st.query, { pages: props.pages, objects: props.objects, wiki: st.trigger === "[[", mayCreate: editable });
   const searchMention = async (st: MentionState) => {
-    const items = await findMentions(store, pageID, st.query, { pages: props.pages, objects: props.objects, wiki: st.trigger === "[[", mayCreate: editable });
+    const items = await mentionsFor(st);
     const cur = mentionRef.current;
     if (!cur || cur.id !== st.id || cur.at !== st.at || cur.query !== st.query) return;
-    // Enter kam vor den Treffern: jetzt den ersten nehmen.
-    if (cur.enter) { if (items[0]) chooseMention(items[0]); else setMention(undefined); return; }
     setMention({ ...cur, items, found: st.query, index: 0 });
   };
   const updateMention = (id: string) => {
@@ -781,7 +780,7 @@ export function BlockEditor(props: PageEditorProps) {
     if (!c || c.from < s.at + s.trigger.length || text.slice(s.at, s.at + s.trigger.length) !== s.trigger) { setMention(undefined); return; }
     const query = text.slice(s.at + s.trigger.length, c.from).replace(/\]\]$/, "");
     if (/\s\s/.test(query) || query.length > 40) { setMention(undefined); return; }
-    const next = { ...s, query, enter: false };
+    const next = { ...s, query };
     mentionRef.current = next;
     setMention(next);
     void searchMention(next);
@@ -811,18 +810,40 @@ export function BlockEditor(props: PageEditorProps) {
     ctrl.shiftCaret(id, [{ retain: pos }, { insert: "x".repeat(len) }]);
     cmd.replaceText(store, { blockId: id, from: pos, to: pos }, runs, { coalesce: null });
   };
+  /**
+   * Enter kam vor den Treffern: Die Wahl gilt dem, was dasteht. Das Menü geht sofort zu, damit alles Weitere (die nächste
+   * Zeile, „/File“) dort landet, wo die Hand schreibt, und nicht in der Suche. Die Erwähnung kommt nach, an ihre Stelle.
+   */
+  const settleMention = async (st: MentionState) => {
+    mentionRef.current = undefined;
+    setMention(undefined);
+    const release = props.keepOpen?.();
+    try {
+      const [first] = await mentionsFor(st);
+      const b = store.blocks.get(st.id);
+      if (first && b && b.trashedAt === undefined) insertChosen(st, first);
+    } finally { release?.(); }
+  };
   const chooseMention = (item: MentionItem) => {
     const s = mentionRef.current;
     setMention(undefined);
-    if (!s) return;
+    if (s) insertChosen(s, item);
+  };
+  const insertChosen = (s: MentionState, item: MentionItem) => {
     const text = plainText(store.blocks.get(s.id)?.text);
     const typed = s.trigger + s.query;
     const from = typedAt(text, s.at, typed, ctrl.caret?.id === s.id ? ctrl.caret.from : undefined);
     if (from === undefined) return;
     let to = from + typed.length;
     if (s.trigger === "[[" && text.slice(to, to + 2) === "]]") to += 2; // automatisch geschlossene Klammern mitnehmen
-    const range = { blockId: s.id, from, to };
-    run(placeMention(store, pageID, range, item));
+    // Wer schon weiterschreibt, behält seine Schreibmarke: im selben Block rückt sie mit, in einem anderen bleibt sie.
+    const mine = ctrl.caret, onward = mine !== undefined && (mine.id !== s.id || mine.from !== to || mine.to !== to);
+    const placed = placeMention(store, pageID, { blockId: s.id, from, to }, item);
+    if (!onward) run(placed);
+    else if (mine.id === s.id) {
+      const by = mine.from >= to ? textLen(store, s.id) - text.length : 0;
+      ctrl.setCaret({ id: s.id, from: mine.from + by, to: mine.to + by });
+    }
   };
 
   // MARK: Datums-Erwähnung bearbeiten (BSD-407 Teil 6.4: Tag, Ende, Uhrzeit, Erinnerung – wie im alten Editor)
@@ -889,9 +910,7 @@ export function BlockEditor(props: PageEditorProps) {
     // Die gezeigten Treffer gehören noch zur vorigen Eingabe: auf die neuen warten, statt jemand anderen einzusetzen.
     if (m && m.query && m.found !== m.query && (e.key === "Enter" || e.key === "Tab")) {
       e.preventDefault();
-      const next = { ...m, enter: true };
-      mentionRef.current = next;
-      setMention(next);
+      void settleMention(m);
       return;
     }
     if (m && m.items.length) {
@@ -3878,7 +3897,7 @@ function DatePopover({ state, onChange, onClose }: { state: { id: string; from: 
   );
 }
 // `trigger`: „@“ (Seiten und Daten) oder „[[“ (nur Seiten, wie im alten Editor).
-interface MentionState { id: string; at: number; trigger: "@" | "[["; query: string; index: number; x: number; y: number; above?: number; items: MentionItem[]; /** Suche, zu der `items` gehört. */ found?: string; /** Enter gedrückt, bevor die Treffer da waren. */ enter?: boolean }
+interface MentionState { id: string; at: number; trigger: "@" | "[["; query: string; index: number; x: number; y: number; above?: number; items: MentionItem[]; /** Suche, zu der `items` gehört. */ found?: string; }
 
 function MentionMenu({ state, onChoose, onHover }: { state: MentionState; onChoose: (r: MentionItem) => void; onHover: (i: number) => void }) {
   const firstDate = state.items.findIndex((x) => x.kind === "date");
