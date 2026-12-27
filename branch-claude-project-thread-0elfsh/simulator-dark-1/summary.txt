@@ -1,31 +1,35 @@
 ** TEST BUILD SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testAFirstStart]' started.
-Test Case '-[BasedUITests.BasedUITests testAFirstStart]' passed (108.816 seconds).
+Test Case '-[BasedUITests.BasedUITests testAFirstStart]' passed (81.478 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testWalk]' started.
-Test Case '-[BasedUITests.BasedUITests testWalk]' passed (471.064 seconds).
+Test Case '-[BasedUITests.BasedUITests testWalk]' passed (458.540 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testViews]' started.
-Test Case '-[BasedUITests.BasedUITests testViews]' passed (140.619 seconds).
+Test Case '-[BasedUITests.BasedUITests testViews]' passed (196.942 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testChat]' started.
-Test Case '-[BasedUITests.BasedUITests testChat]' passed (191.628 seconds).
+Test Case '-[BasedUITests.BasedUITests testChat]' passed (226.671 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testLanes]' started.
-Test Case '-[BasedUITests.BasedUITests testLanes]' passed (159.243 seconds).
+Test Case '-[BasedUITests.BasedUITests testLanes]' passed (181.537 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testFormTwice]' started.
-Test Case '-[BasedUITests.BasedUITests testFormTwice]' passed (113.600 seconds).
+Test Case '-[BasedUITests.BasedUITests testFormTwice]' passed (144.884 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testGraph]' started.
-Test Case '-[BasedUITests.BasedUITests testGraph]' passed (155.949 seconds).
+Test Case '-[BasedUITests.BasedUITests testGraph]' passed (181.229 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testStill]' started.
-Test Case '-[BasedUITests.BasedUITests testStill]' passed (131.710 seconds).
-** TEST EXECUTE SUCCEEDED **
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:140: error: -[BasedUITests.BasedUITests testStill] : Failed to determine hittability of "Library" Button: Activation point invalid and no suggested hit points based on element frame
+Test Case '-[BasedUITests.BasedUITests testStill]' failed (61.631 seconds).
+Test Suite 'BasedUITests' failed at 2026-12-27 00:50:57.176.
+Test Suite 'BasedUITests.xctest' failed at 2026-12-27 00:50:57.178.
+Test Suite 'Selected tests' failed at 2026-12-27 00:50:57.178.
+** TEST EXECUTE FAILED **
 Test Case '-[BasedUITests.BasedUITests testTickAndLeave]' started.
-Test Case '-[BasedUITests.BasedUITests testTickAndLeave]' passed (94.413 seconds).
+Test Case '-[BasedUITests.BasedUITests testTickAndLeave]' passed (102.677 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testAnswerInChat]' started.
-Test Case '-[BasedUITests.BasedUITests testAnswerInChat]' passed (94.568 seconds).
+Test Case '-[BasedUITests.BasedUITests testAnswerInChat]' passed (102.847 seconds).
 ** TEST EXECUTE SUCCEEDED **
