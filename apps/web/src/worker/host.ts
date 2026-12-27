@@ -378,11 +378,11 @@ export class StoreHost {
     try {
       switch (msg.type) {
         case "init": reply(await this.init(msg.device, msg.sync, msg.opfs, msg.propertyRecords, msg.lazy, msg.userID, msg.syncUnread)); void this.loadFeatures().catch(() => undefined); break;
-        case "command": reply(this.command(msg.command)); break;
+        case "command": this.history?.finishOpened(); reply(this.command(msg.command)); break;
         case "search": this.queueSearch(msg.id, msg.query, msg.limit ?? 30, msg.filters, msg.sort); break;
         // Quick Find geht auf: der Index hat jetzt Vorrang, aber weiter in Stücken (die Liste fragt daneben schon nach).
         case "warmSearch": this.whenPrepared(() => reply(true)); break;
-        case "openPage": reply(this.openPage(msg.pageID)); break;
+        case "openPage": reply(this.openPage(msg.pageID)); this.recordOpened(); break;
         case "closePage": this.openPages.delete(msg.pageID); this.pageDelta.delete(msg.pageID); this.syncedDeps.delete(msg.pageID); this.syncedDirty.delete(msg.pageID); this.history?.pageClosed(msg.pageID); reply(true); break;
         case "pageInfo": reply(this.pageInfos(msg.ids)); break;
         case "findPages": this.whenPrepared(() => {
@@ -425,6 +425,7 @@ export class StoreHost {
         // 520 000 Records). Bis die Suche über einen Index in SQLite läuft, gibt es dort keine unverlinkten Erwähnungen.
         case "unlinkedMentions": reply(this.store.isPartial ? [] : unlinkedMentions(this.store, msg.pageID).map((m) => ({ ...m, pageTitle: titleOf(this.store, m.pageID) || "Untitled" }))); break;
         case "applyLocal":
+          this.history?.finishOpened(msg.pageID); // der Stand vor der Änderung steht im Verlauf, bevor sie gespeichert ist
           if (this.held.length || !this.edit(msg)) this.held.push(msg);
           else reply(true);
           break;
@@ -974,7 +975,18 @@ export class StoreHost {
       if (history.pending && !this.historyTimer && !this.stopped) this.historyTimer = setInterval(tick, 20_000);
     });
     // Alte Versionen ausdünnen, nicht beim Start selbst.
-    setTimeout(() => history.maintain(), 30_000);
+    setTimeout(() => { if (!this.stopped) void this.inSlices("history maintain", history.maintainSteps()).catch(() => undefined); }, 30_000);
+  }
+
+  private recordingOpened = false;
+  /** Die Version geöffneter Seiten entsteht hinter der Antwort: Eine Seite mit 2 000 Blöcken wartete sonst 0,3 s darauf. */
+  private recordOpened(): void {
+    if (this.recordingOpened || this.stopped || !this.history?.opening) return;
+    this.recordingOpened = true;
+    void this.inSlices("history opened", this.history.openedSteps(), true).catch(() => undefined).finally(() => {
+      this.recordingOpened = false;
+      this.recordOpened();
+    });
   }
 
   historyAction(a: HistoryAction): unknown {
@@ -1699,7 +1711,7 @@ export class StoreHost {
     }
     this.openPages.set(pageID, keys);
     this.syncedDeps.set(pageID, deps);
-    this.history?.pageOpened(pageID);
+    this.history?.pageOpenedLater(pageID);
     return { pageID, node: store.clock.node, records, propertyRecords: store.propertyRecords };
   }
 
@@ -2527,6 +2539,7 @@ export class StoreHost {
 
   stop() {
     this.stopped = true;
+    this.history?.finishOpened();
     this.apart?.close();
     clearTimeout(this.prepareTimer);
     clearTimeout(this.filesTimer);
