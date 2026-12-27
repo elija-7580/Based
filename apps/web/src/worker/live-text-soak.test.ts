@@ -19,7 +19,7 @@ import { StoreHost } from "./host.js";
 import { LIVE_TEXT_WAIT_MS, type Endpoint, type Event, type RequestMessage } from "./protocol.js";
 
 // Der echte Server, ohne ihn mit den Typen der App zu prüfen
-interface TestServer { share: { createLink(kind: "access", page: string, role: "edit", by: { kind: "owner" }): { secret?: string } }; sync: { store: WorkspaceStore }; listen(port: number, host: string): Promise<{ port: number }>; close(): Promise<void> }
+interface TestServer { share: { createLink(kind: "access", page: string, role: "edit", by: { kind: "owner" }): { secret?: string } }; sync: { store: WorkspaceStore; first(page?: string): unknown[] }; listen(port: number, host: string): Promise<{ port: number }>; close(): Promise<void> }
 const { createApp } = await vi.importActual<{ createApp(opts: Record<string, unknown>): TestServer }>("../../../server/src/app.ts");
 const { silentLogger } = await vi.importActual<{ silentLogger: unknown }>("../../../server/src/log.ts");
 const TOKEN = "test-token-0123456789";
@@ -31,6 +31,8 @@ const AGENTS = Number(process.env.BASED_SOAK_AGENTS ?? 0.1);
 const CUTS = Number(process.env.BASED_SOAK_CUTS ?? 0.04);
 /** Zwei der drei Geräte kommen über eine Freigabe (`1`), keines (`0`), ohne Angabe beides nacheinander. */
 const GUESTS = process.env.BASED_SOAK_GUESTS === undefined ? [false, true] : [process.env.BASED_SOAK_GUESTS === "1"];
+/** `1`: jede Runde, in der etwas fehlt, holt die offene Seite vorweg (`first`), wie sonst nur ein neues Gerät. */
+const FIRST = process.env.BASED_SOAK_FIRST === "1";
 const LINES = ["line1", "line2"];
 const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -64,6 +66,9 @@ it.each(GUESTS)("Echtzeit-Text gemischt, mit Funklöchern, Eingeladene dabei: %s
   const rnd = () => (state = (state * 48271) % 2147483647) / 2147483647;
   const app = createApp({ token: TOKEN, log: silentLogger, compactEvery: false, collabDebounce: 200 });
   cleanup.push(() => app.close());
+  let ahead = 0;
+  const { first } = app.sync;
+  app.sync.first = (page) => { if (page) ahead++; return first.call(app.sync, page); };
   const { port } = await app.listen(0, "127.0.0.1");
   const page = createPage(app.sync.store, { title: "Soak" });
   const now = app.sync.store.now();
@@ -88,7 +93,7 @@ it.each(GUESTS)("Echtzeit-Text gemischt, mit Funklöchern, Eingeladene dabei: %s
     const host = new StoreHost({
       post: (e) => { const copy = structuredClone(e); setTimeout(() => toClient.forEach((f) => f({ data: copy }))); },
       open: async () => { const ws = openWorkspace(openNodeDatabase(), { node: name }); worker = ws.store; return { ...ws, persistent: true }; },
-      syncTiming: { intervalMs: 5000, waitTimeoutSeconds: 5, pushDelayMs: 300 },
+      syncTiming: { intervalMs: 5000, waitTimeoutSeconds: 5, pushDelayMs: 300, ...(FIRST && { firstMissing: 0 }) },
       migrateDelayMs: 600_000,
     });
     let queue = Promise.resolve();
@@ -184,7 +189,8 @@ it.each(GUESTS)("Echtzeit-Text gemischt, mit Funklöchern, Eingeladene dabei: %s
   const twice = [...typed.keys()].filter((c) => (count.get(c) ?? 0) > 1);
   // Ein anderswo gelöschtes Wort, das zwei Geräte gerade ändern, holen beide zurück (wie im Modelltest)
   const doubled = twice.filter((c) => !removed.has(c));
-  process.stderr.write(process.env.BASED_SOAK_SECONDS ? `live-text-soak: seed ${SEED}${guests ? " with guests" : ""}, ${typed.size} typed, ${removed.size} removed, ${cuts} cuts, ${opened} live opens, ${lost.length} lost, ${doubled.length} doubled, ${twice.length - doubled.length} deleted and back twice\n` : "");
+  process.stderr.write(process.env.BASED_SOAK_SECONDS ? `live-text-soak: seed ${SEED}${guests ? " with guests" : ""}, ${typed.size} typed, ${removed.size} removed, ${cuts} cuts, ${opened} live opens, ${ahead} pages ahead, ${lost.length} lost, ${doubled.length} doubled, ${twice.length - doubled.length} deleted and back twice\n` : "");
+  if (FIRST) expect(ahead).toBeGreaterThan(0);
   expect({ lost, doubled }).toEqual({ lost: [], doubled: [] });
   expect(app.sync.store.record("block:line1" as RecordKeyString)).toBeDefined();
 }, (SECONDS + 60) * 1000);

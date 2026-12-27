@@ -131,7 +131,7 @@ export interface HostOptions {
   fetch?: typeof fetch;
   online?: () => boolean;
   /** Sync-Takt (Tests: kurz). */
-  syncTiming?: { intervalMs?: number; waitTimeoutSeconds?: number; pushDelayMs?: number };
+  syncTiming?: { intervalMs?: number; waitTimeoutSeconds?: number; pushDelayMs?: number; firstMissing?: number };
   /** Datei-Übertragung (Tests: kleine Stücke, kurze Wartezeiten). */
   assetTiming?: { chunkSize?: number; backoff?: { minMs: number; maxMs: number } };
   /** Dateien aus Importen (IndexedDB, Schlüssel = Asset-ID der Records). Anzeige und Exporte lesen hier zuerst, dann im
@@ -375,8 +375,8 @@ export class StoreHost {
         case "search": this.queueSearch(msg.id, msg.query, msg.limit ?? 30, msg.filters, msg.sort); break;
         // Quick Find geht auf: der Index hat jetzt Vorrang, aber weiter in Stücken (die Liste fragt daneben schon nach).
         case "warmSearch": this.whenPrepared(() => reply(true)); break;
-        case "openPage": reply(this.openPage(msg.pageID, msg.flat)); this.recordOpened(); break;
-        case "rowContents": reply(this.rowContents(msg.pageID, msg.ids)); break;
+        case "openPage": reply(this.openPage(msg.pageID, msg.flat)); this.recordOpened(); this.lastOpened = msg.pageID; this.sync?.want(msg.pageID); break;
+        case "rowContents": reply(this.rowContents(msg.pageID, msg.ids)); if (msg.ids.length === 1) this.sync?.want(msg.ids[0]!); break;
         case "closePage": this.openPages.delete(msg.pageID); this.flatPages.delete(msg.pageID); this.pageDelta.delete(msg.pageID); this.syncedDeps.delete(msg.pageID); this.syncedDirty.delete(msg.pageID); this.history?.pageClosed(msg.pageID); reply(true); break;
         case "pageInfo": reply(this.pageInfos(msg.ids)); break;
         case "findPages": this.whenPrepared(() => {
@@ -2329,6 +2329,8 @@ export class StoreHost {
       // Sitzung den Zustand der neuen nicht überschreiben (der Client verwirft sie ohnehin, das hier ist der zweite Riegel).
       onStatus: (s) => { if (this.sync === sync) this.onSyncStatus(s); },
       onClockSkew: () => this.postStatus(),
+      openPage: () => this.lastOpened,
+      firstMissing: this.opts.syncTiming?.firstMissing,
       onServerChange: (change) => {
         if (this.sync !== sync) return;
         if (change && !this.assetsOnHold) {
@@ -2364,6 +2366,9 @@ export class StoreHost {
     else void this.loadFeatures().then(begin, begin);
     this.postStatus();
   }
+
+  /** Zuletzt geöffnete Seite: Beim ersten Abgleich eines neuen Geräts kommt sie vor dem Rest. */
+  private lastOpened: string | undefined;
 
   /** Der Server, an den Dateien erst nach der Zustimmung zum Serverwechsel gehen. */
   private assetsOnHold: { baseURL: string; token: string } | undefined;
