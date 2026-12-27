@@ -142,8 +142,6 @@ fun GraphScreen(shell: Shell) {
 }
 
 /** From here on a second line beside or below the graph would take its place. */
-@Composable
-private fun largeText() = LocalDensity.current.fontScale > 1.5f
 
 /** How much there is, as far as there is room for it. */
 @Composable

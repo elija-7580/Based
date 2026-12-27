@@ -243,7 +243,7 @@ private fun Actions(shell: Shell, bars: BarsState) {
     bars.actions.filter { it.create != true || Shell.isChat(bars.screen) }.forEach { action ->
         key(action.id) {
             val button = @Composable { act: () -> Unit ->
-                if (action.symbol != null) SignButton(action.symbol, action.label, size = 24.dp, enabled = action.disabled != true, act = act)
+                if (action.symbol != null) SignButton(action.symbol, action.label, if (action.on == true) Modifier.semantics { selected = true } else Modifier, size = 24.dp, enabled = action.disabled != true, act = act)
                 else TextButton(action.label, enabled = action.disabled != true, act = act)
             }
             if (action.menu == true) AskedMenu(shell, action.id) { button(it) } else button { shell.press(action.id) }
@@ -363,7 +363,7 @@ private fun AskLine(shell: Shell, bars: BarsState) {
         bars.speak?.let { label ->
             var menu by remember { mutableStateOf(false) }
             // Hold for the typed note. The tap keeps recording at once.
-            Box(Modifier.width(54.dp).fillMaxHeight().combinedClickable(role = Role.Button, onLongClick = { shell.haptics.play(Haptics.Kind.Medium); menu = true }) { shell.send("speak", "voice") }
+            Box(Modifier.width(54.dp).fillMaxHeight().combinedClickable(role = Role.Button, onLongClick = if (bars.types == true) { { shell.haptics.play(Haptics.Kind.Medium); menu = true } } else null) { shell.send("speak", "voice") }
                 .semantics { contentDescription = label; testTag = "native-speak" }, Alignment.Center) {
                 SignView("mic", size = 24.dp)
                 EntryMenu(menu, listOf(Entry("Record an idea", "mic") { shell.send("speak", "voice") }, Entry("Type an idea", "square.and.pencil") { shell.send("speak", "text") })) { menu = false }

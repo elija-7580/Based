@@ -19,7 +19,7 @@ import kotlinx.serialization.json.contentOrNull
  *  pages and their places come once as `GraphNet`. */
 @Serializable data class GraphModel(
     /** Another number: the graph was opened anew. */
-    val visit: Int, val title: String, val detail: String? = null, val brief: String? = null,
+    val visit: Int, val seat: String? = null, val title: String, val detail: String? = null, val brief: String? = null,
     val tabs: List<Choice>? = null, val tab: String? = null, val views: List<Choice>, val tools: List<Choice>,
     val waits: String? = null, val hint: String? = null, val around: Around? = null, val selected: Node? = null, val search: Search? = null,
     /** A higher number asks to show everything again, or to bring one page to the middle. */

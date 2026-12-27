@@ -10,21 +10,21 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import android.provider.Settings
 
-/** What a finger feels. The workspace names the kind (packages/ui/src/native/feel.ts), the bars of the app use the same. */
-class Haptics(private val context: Context) {
+/** What a finger feels, nothing without a context. The workspace names the kind (packages/ui/src/native/feel.ts), the bars of the app use the same. */
+class Haptics(private val context: Context?) {
     enum class Kind { Selection, Soft, Light, Medium, Success, Warning, Error }
 
     /** Settings > Phone > Haptics. The switch of Android itself applies on top. */
     var enabled = true
     private var last = 0L
     private val motor: Vibrator? =
-        if (Build.VERSION.SDK_INT >= 31) (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
+        if (context == null) null else if (Build.VERSION.SDK_INT >= 31) (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
         else @Suppress("DEPRECATION") (context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator)
 
     fun play(kind: Kind) {
         val now = SystemClock.uptimeMillis()
         // Ticks closer than this blur into a buzz. An outcome is never dropped.
-        if (!enabled || motor?.hasVibrator() != true || (now - last < 50 && kind < Kind.Success)) return
+        if (context == null || !enabled || motor?.hasVibrator() != true || (now - last < 50 && kind < Kind.Success)) return
         @Suppress("DEPRECATION")
         if (Settings.System.getInt(context.contentResolver, Settings.System.HAPTIC_FEEDBACK_ENABLED, 1) == 0) return
         last = now

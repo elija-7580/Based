@@ -320,7 +320,7 @@ fun LeadView(lead: Lead?, modifier: Modifier = Modifier) {
     }
 }
 
-/** Ticks a task off. It fills at once, the row leaves when the hand is gone. */
+/** Ticks a task off. It fills and says so at once; the workspace lets it stand for a moment before the row leaves (`afterTick` in nativeTicks.ts). */
 @Composable
 fun CheckButton(store: Store, title: String, on: Boolean, done: (Boolean) -> Unit) {
     /** What the hand said, until the workspace says the same. */
@@ -332,8 +332,8 @@ fun CheckButton(store: Store, title: String, on: Boolean, done: (Boolean) -> Uni
         val next = !on
         said = next
         store.haptics.play(if (next) Haptics.Kind.Medium else Haptics.Kind.Light)
-        store.ticks.add { done(next) }
-        scope.launch { delay(2350); said = null }
+        done(next)
+        scope.launch { delay(2400); said = null }
     }.semantics { contentDescription = (if (ticked) "Reopen " else "Complete ") + title }, Alignment.Center) { StateDisc(if (ticked) "done" else "open", 23.dp) }
 }
 
@@ -343,13 +343,14 @@ fun toneOf(colors: Palette, row: RowModel) = when { row.tone == "danger" -> colo
 
 /** One row of a list: sign, title with a second line, and a short word on the right. */
 @Composable
-fun RowLine(row: RowModel, modifier: Modifier = Modifier, lines: Int = 1, lead: Boolean = true) {
+fun RowLine(row: RowModel, modifier: Modifier = Modifier, lines: Int = 1, lead: Boolean = true, chosen: Boolean = false) {
+    val said = if (lead) stateWord(row) else null
     Row(modifier, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         if (lead && row.lead != null) LeadView(row.lead)
         row.tint?.let { Box(Modifier.width(4.dp).height(34.dp).background(palette.inks[it] ?: palette.quiet, CircleShape)) }
         val done = row.lead?.on == true
         Column(Modifier.weight(1f), Arrangement.spacedBy(1.dp)) {
-            Text(row.title, color = if (done) palette.quiet else palette.text, style = if (row.unread == true || row.strong == true) Type.body.semi() else Type.body,
+            Text(row.title, if (said == null) Modifier else Modifier.semantics { contentDescription = row.title + ", " + said }, color = if (done) palette.quiet else palette.text, style = if (row.unread == true || row.strong == true) Type.body.semi() else Type.body,
                 textDecoration = if (done) TextDecoration.LineThrough else null, maxLines = if (row.detail == null) maxOf(2, lines) else lines, overflow = TextOverflow.Ellipsis)
             row.detail?.let { Words(it, style = Type.sub, color = palette.quiet, lines = lines) }
         }
@@ -360,8 +361,24 @@ fun RowLine(row: RowModel, modifier: Modifier = Modifier, lines: Int = 1, lead: 
             }
         }
         if (row.unread == true) Box(Modifier.size(8.dp).background(palette.action, CircleShape).semantics { contentDescription = "Unread" })
+        if (chosen) SignView("checkmark", size = 20.dp, color = palette.action)
     }
 }
+
+/** The state or the progress of the sign in front, for a screen reader, unless the words beside it name it already. */
+internal fun stateWord(row: RowModel): String? {
+    val lead = row.lead?.takeIf { it.symbol == null && it.emoji == null && it.letter == null } ?: return null
+    val words = listOfNotNull(row.detail, row.end)
+    lead.part?.let { part -> return if (words.any { "%" in it }) null else "${(part.coerceIn(0.0, 1.0) * 100).roundToInt()} percent done" }
+    val word = when (lead.state) { "running" -> "Running"; "needs" -> "Needs you"; "done" -> "Done"; "failed" -> "Failed"; "stopped" -> "Stopped"; else -> return null }
+    return word.takeIf { words.none { line -> line.contains(word, true) } }
+}
+
+/** From here on text needs lines of its own: beside something else only its first letters had room. */
+@Composable
+fun largeText(): Boolean = LocalDensity.current.fontScale > 1.5f
+
+private val MarkWords = mapOf("paperclip" to "Has attachments", "clock" to "Reminder set", "bell.slash" to "Muted", "flag.fill" to "Flagged")
 
 /** A conversation: who and when, what it is about, how it begins. The place for the dot stays free, so all names stand on one edge. */
 @Composable
@@ -369,20 +386,23 @@ fun LetterLine(row: RowModel, modifier: Modifier = Modifier) {
     Row(modifier.padding(vertical = 3.dp)) {
         Box(Modifier.offset((-9).dp, 7.dp).size(9.dp).then(if (row.unread == true) Modifier.background(palette.action, CircleShape).semantics { contentDescription = "Unread" } else Modifier))
         Column(Modifier.weight(1f), Arrangement.spacedBy(1.dp)) {
+            val large = largeText()
+            val lines = if (large) 3 else 1
+            if (large) Words(row.title, style = if (row.unread == true) Type.body.semi() else Type.body, lines = lines)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Words(row.title, Modifier.weight(1f), if (row.unread == true) Type.body.semi() else Type.body, lines = 1)
-                row.marks?.forEach { SignView(it, size = 15.dp, color = palette.quiet) }
+                if (!large) Words(row.title, Modifier.weight(1f), if (row.unread == true) Type.body.semi() else Type.body, lines = 1)
+                row.marks?.forEach { mark -> Box(MarkWords[mark]?.let { said -> Modifier.semantics { contentDescription = said } } ?: Modifier) { SignView(mark, size = 15.dp, color = palette.quiet) } }
                 row.end?.let { Words(it, style = Type.sub.digits(), color = if (row.unread == true) palette.accent else palette.quiet, lines = 1) }
             }
-            row.detail?.let { Words(it, style = if (row.unread == true) Type.sub.medium() else Type.sub, lines = 1) }
-            row.preview?.let { Words(it, style = Type.sub, color = palette.quiet, lines = 1) }
+            row.detail?.let { Words(it, style = if (row.unread == true) Type.sub.medium() else Type.sub, lines = lines) }
+            row.preview?.let { Words(it, style = Type.sub, color = palette.quiet, lines = lines) }
         }
     }
 }
 
 fun holdEntries(store: Store, part: Part, row: RowModel, extra: List<Entry> = emptyList()): List<Entry> = row.actions.orEmpty().map { action ->
     Entry(action.label, action.symbol ?: "circle", danger = action.danger == true, choices = action.choices?.map { choice ->
-        Entry(choice.label, choice.symbol, on = choice.on) { store.run(action, row, part, choice.id) }
+        Entry(choice.label, choice.symbol, on = choice.on, enabled = choice.disabled != true) { store.run(action, row, part, choice.id) }
     }) { store.run(action, row, part) }
 } + if (extra.isEmpty()) extra else listOf(Entry()) + extra
 
@@ -404,7 +424,7 @@ fun ListRow(store: Store, part: Part, row: RowModel, lines: Int = 1, letter: Boo
         Row(Modifier.background(back), verticalAlignment = Alignment.CenterVertically) {
             if (row.lead?.check == true) Box(Modifier.padding(start = pad)) {
                 CheckButton(store, row.title, row.lead.on == true) { on ->
-                    if (part == Part.list) store.act(part, "check", row.id, on) else row.actions?.firstOrNull { it.leaves == true }?.let { store.run(it, row, part) }
+                    store.act(part, "check", row.id, on)
                 }
             }
             HoldBox(store, part, row, Modifier.weight(1f).semantics { testTag = "row" }, extra) {
@@ -567,6 +587,15 @@ fun ScreenTitle(title: String, detail: String? = null, icon: String? = null, tra
  *  and an error stay plain. */
 @Composable
 fun EmptyScreen(shell: Shell, model: Empty, symbol: String, figure: Pair<String, String>? = null, other: Pair<String, () -> Unit>? = null, press: () -> Unit = {}) {
+    // While one searches the keyboard takes the lower half: what was not found is said right below the field.
+    if (symbol == "magnifyingglass" && model.symbol?.startsWith("exclamationmark") != true) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = if (largeText()) Margin else 32.dp, vertical = if (largeText()) 0.dp else 16.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
+            Words(model.title, Modifier.semantics { heading() }, Type.head, align = TextAlign.Center)
+            Words(model.text, style = Type.sub, color = palette.quiet, align = TextAlign.Center)
+            model.button?.let { SoftButton(it, Modifier.padding(top = 8.dp)) { shell.haptics.play(Haptics.Kind.Soft); press() } }
+        }
+        return
+    }
     val shown = if (symbol == "magnifyingglass" || model.symbol?.startsWith("exclamationmark") == true) null else figure ?: if (model.symbol == "person") "crew" to "sky" else null
     Column(Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         if (shown != null) FigureDesk(shown.first, shown.second, Modifier.widthIn(max = 300.dp)) else SignView(model.symbol ?: symbol, size = 36.dp, color = palette.quiet)

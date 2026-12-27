@@ -37,6 +37,8 @@
       return true;
     }
     if (target === "screens") return window.basedScreens?.act(...values);
+    // Only while what was tapped still stands there. Null: it did not arrive.
+    if (target === "seated") return window.basedScreens?.from(...values);
     if (target === "scan") return scan(values[0]);
     return window.basedBars?.[name]?.(...values);
   };

@@ -33,7 +33,7 @@ class Shell(val context: Context, val scope: CoroutineScope, val haptics: Haptic
     /** Two screens on their way past each other. `step`: 1 deeper, -1 back. `whole`: places side by side move the whole way. */
     class Slide(val from: String, val to: String, val step: Int, val whole: Boolean)
 
-    val store = Store(scope, haptics) { values, done -> bridge.call("screens", "act", values, done) }
+    val store = Store(scope, haptics) { target, values, done -> bridge.call(target, "", values, done) }
 
     var bars by mutableStateOf<BarsState?>(null); private set
     /** The window is as wide as a tablet: the workspace shows everything itself, and nothing of ours may lie behind it. */
@@ -79,9 +79,8 @@ class Shell(val context: Context, val scope: CoroutineScope, val haptics: Haptic
     private var held: String? = null
     private var moving: Job? = null
 
-    // A tick just set is told first: after the way back nobody would hear it.
-    fun send(name: String, vararg values: Any?) { store.ticks.flush(); bridge.call("bars", name, values.toList()) }
-    fun ask(name: String, vararg values: Any?, done: (JsonElement?) -> Unit) { store.ticks.flush(); bridge.call("bars", name, values.toList(), done) }
+    fun send(name: String, vararg values: Any?) { bridge.call("bars", name, values.toList()) }
+    fun ask(name: String, vararg values: Any?, done: (JsonElement?) -> Unit) { bridge.call("bars", name, values.toList(), done) }
 
     fun show(next: BarsState?) {
         val old = bars
@@ -113,16 +112,18 @@ class Shell(val context: Context, val scope: CoroutineScope, val haptics: Haptic
 
     private fun go(wanted: String?, given: Int, beside: Int) {
         val name = wanted ?: (if (screen == "search") base else null) ?: return
-        if (name != "search") base = name
         val old = screen
         if (name == old) return
+        // Closing the search uncovers what was there: it keeps the way it came.
+        val uncovers = old == "search" && base == name
         // From one list back to the one it was opened from.
         val step = if (given > 0 && old != null && from[old] == name) -1 else given
         // The next conversation takes the place of the last one: back leads to the same list.
         val next = isThread(old) && isThread(name)
         if (next) { val below = from[old]; if (below != null) from[name] = below else from.remove(name) }
         else if (step > 0 && old != null) from[name] = old
-        else if (step == 0) from.remove(name)
+        else if (step == 0 && !uncovers) from.remove(name)
+        if (name != "search") base = name
         screen = name
         scrolled = false
         moving?.cancel()
@@ -153,7 +154,7 @@ class Shell(val context: Context, val scope: CoroutineScope, val haptics: Haptic
     }
 
     /** The page loads anew. */
-    fun endStart() { scanning = false; menu = null; confirm = null; store.endStart() }
+    fun endStart() { scanning = false; menu = null; confirm = null; store.restart(); store.endStart() }
 
     // Places
 
@@ -203,7 +204,8 @@ class Shell(val context: Context, val scope: CoroutineScope, val haptics: Haptic
         scope.launch { delay(800); if (pulled) { pulled = false; if (slide === now && screen != under) slide = null } }
     }
 
-    fun back() { bars?.back?.let { press(it) } }
+    /** The search lies above the screen it was opened from. Its way back closes it, and leads nowhere else. */
+    fun back() { if (bars?.screen == "search") store.act(Part.search, "close") else bars?.back?.let { press(it) } }
 
     companion object {
         private const val KEPT = 6

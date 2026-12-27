@@ -36,6 +36,7 @@ import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
 import com.friedrichulrich.based.Part
 import com.friedrichulrich.based.Shell
+import kotlinx.coroutines.delay
 
 /** "Ask Based", a request of the inbox, a mail being written and a form. They open and close with what the workspace says;
  *  pulled down by hand, they tell it. */
@@ -46,22 +47,22 @@ fun Sheets(shell: Shell) {
     val request = store.request.takeIf { ask == null }
     val compose = store.compose.takeIf { ask == null && request == null }
     val form = store.form.takeIf { ask == null && request == null && compose == null }
-    Sheet(ask, { "ask" }, { if (it.asked) 0.94f else 0.72f }, gone = { store.act(Part.ask, "close") }) { AskSheet(shell, it) }
-    Sheet(request, { it.key }, { null }, gone = { store.act(Part.request, "close") }) { model ->
+    Sheet(ask, { "ask" }, { if (it.asked) 0.94f else 0.72f }, waits = true, gone = { store.act(Part.ask, "close") }) { AskSheet(shell, it) }
+    Sheet(request, { it.key }, { null }, waits = true, gone = { store.act(Part.request, "close") }) { model ->
         SheetHead("Approval") { store.act(Part.request, "close") }
         Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 20.dp)) { ApprovalCard(store, Part.request, model) }
     }
     // What was written isn't pulled away without a question.
     var leaves by remember(compose?.id) { mutableStateOf(false) }
     var loose by remember(compose?.id) { mutableStateOf(false) }
-    Sheet(compose, { it.id }, { 0.96f }, { loose || it.dirty == true || it.busy == true }, { if (it.busy != true) leaves = true }, { store.act(Part.compose, "close", false) }) { ComposeSheet(shell, it, leaves, { on -> leaves = on }) { on -> loose = on } }
+    Sheet(compose, { it.id }, { 0.96f }, { loose || it.dirty == true || it.busy == true }, { if (it.busy != true) leaves = true }, { store.act(Part.compose, "close", false, seat = it.seat) }) { ComposeSheet(shell, it, leaves, { on -> leaves = on }) { on -> loose = on } }
     // A form that stays open against the wish to close it comes again under a new id. What was written in it is still there.
     var seat by remember { mutableStateOf("") }
     val next = form?.let { seatOf(it.id) } ?: seat.takeIf { it == seatOf("$it:1") }.orEmpty()
     if (next != seat) seat = next
     val spots = remember(seat) { Spots() }
     // What is only read is as high as it needs, what is filled in takes the whole one.
-    Sheet(form, { it.id }, { if (it.half == true) null else 0.94f }, { it.dirty == true || it.busy == true }, { if (it.busy != true) store.act(Part.form, "close") }, { store.act(Part.form, "close") }) { FormSheet(shell, it, spots) }
+    Sheet(form, { it.id }, { if (it.half == true) null else 0.94f }, { it.dirty == true || it.busy == true }, { if (it.busy != true) store.act(Part.form, "close", seat = it.seat) }, { store.act(Part.form, "close", seat = it.seat) }) { FormSheet(shell, it, spots) }
     store.dating?.let { DaySheet(shell, it) }
 }
 
@@ -69,13 +70,15 @@ fun Sheets(shell: Shell) {
 internal fun seatOf(id: String) = if (Regex("m\\d+:\\d+").matches(id)) id.substringBefore(':') else id
 
 @Composable
-private fun <T : Any> Sheet(model: T?, id: (T) -> String, height: (T) -> Float?, holds: (T) -> Boolean = { false }, refuse: (T) -> Unit = {}, gone: () -> Unit, content: @Composable ColumnScope.(T) -> Unit) {
+private fun <T : Any> Sheet(model: T?, id: (T) -> String, height: (T) -> Float?, holds: (T) -> Boolean = { false }, refuse: (T) -> Unit = {}, gone: (T) -> Unit, waits: Boolean = false, content: @Composable ColumnScope.(T) -> Unit) {
     /** What was shown last stays while it goes down. */
     var last by remember { mutableStateOf<T?>(null) }
     /** Pulled down by hand. Until the workspace has heard of it, it must not come back. */
     var refused by remember { mutableStateOf<String?>(null) }
     val now = model?.let(id)
     LaunchedEffect(now) { if (now != refused) refused = null }
+    // If the workspace never closes it, it comes back after a moment: then it still waits there.
+    LaunchedEffect(refused) { if (waits && refused != null) { delay(3000); refused = null } }
     val open = model.takeIf { now != refused }
     SideEffect { if (open != null) last = open }
     val shown = open ?: last ?: return
@@ -88,7 +91,7 @@ private fun <T : Any> Sheet(model: T?, id: (T) -> String, height: (T) -> Float?,
     val state = rememberModalBottomSheetState(true, rule)
     // A finger can hold it on its way down. Nothing in it does anything any more, so it goes all the same.
     LaunchedEffect(open == null) { if (open == null) try { state.hide() } finally { if (closing) last = null } }
-    ModalBottomSheet({ if (!closing) { refused = now; gone() }; last = null }, sheetState = state, shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp), containerColor = palette.panel, contentColor = palette.text,
+    ModalBottomSheet({ if (!closing) { refused = id(current); gone(current) }; last = null }, sheetState = state, shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp), containerColor = palette.panel, contentColor = palette.text,
         dragHandle = { Grip() }, contentWindowInsets = { WindowInsets(0, 0, 0, 0) }) {
         SheetBody(height(shown)) { content(shown) }
     }
