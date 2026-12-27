@@ -625,6 +625,9 @@ private struct FormText: View {
     let focus: FocusState<String?>.Binding
     @State private var text = ""
     @State private var told: [String] = []
+    /// What the workspace said last, as this field has taken it in. Only what differs from it was written here: an older
+    /// text that is still on its way out must not replace what was written elsewhere meanwhile (Astra F109).
+    @State private var seen = ""
     @Environment(\.seat) private var seat
     @Environment(\.dynamicTypeSize) private var type
     /// A value of an area that became a field where it stands: name left, value right, so the row keeps its height.
@@ -672,7 +675,7 @@ private struct FormText: View {
 
     /// Tells the workspace and says what it now knows.
     @discardableResult private func tell(_ typed: String) -> String {
-        let known = told.last ?? item.value ?? ""
+        let known = told.last ?? seen
         let new = item.keys == "code" ? straight(typed, after: known) : typed
         guard new != known else { return new }
         told.append(new)
@@ -702,7 +705,7 @@ private struct FormText: View {
         }
         .onChange(of: focus.wrappedValue) { old, new in if old == item.id, new != item.id { tell(text); store.act(part, seat: seat, "leave", item.id) } }
         .accessibilityLabel(item.label).accessibilityIdentifier("form-\(item.id)")
-        .onAppear { if told.isEmpty { text = item.value ?? "" } }
+        .onAppear { if told.isEmpty { seen = item.value ?? ""; text = seen } }
         .onChange(of: text) { old, new in
             // In code a curly quote means something else than a straight one.
             let plain = item.keys == "code" && new != item.value ? straight(new, after: old) : new
@@ -711,6 +714,7 @@ private struct FormText: View {
         }
         .onChange(of: item.value) { _, new in
             let new = new ?? ""
+            seen = new
             // The oldest one: of “2”, “20”, “2” the first answer means the first, and the second is still to come.
             if let at = told.firstIndex(where: { same($0, new) }) { told.removeFirst(at + 1) } else if !same(new, text) { told = [new]; text = new }
         }

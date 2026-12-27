@@ -172,6 +172,12 @@ final class MailPen: NSObject, UITextViewDelegate, NSTextLayoutManagerDelegate {
 
     // MARK: View
 
+    /// A list may make a field twice, to measure a row or to move it. The one that is written in counts.
+    private func hold(_ writing: UITextView) {
+        guard view !== writing, let writing = writing as? MailTextView else { return }
+        view = writing
+    }
+
     func make(_ label: String, _ identifier: String) -> MailTextView {
         let made = MailTextView(usingTextLayoutManager: true)
         made.pen = self
@@ -622,6 +628,7 @@ final class MailPen: NSObject, UITextViewDelegate, NSTextLayoutManagerDelegate {
     // MARK: What iOS says
 
     func textView(_ view: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
+        hold(view)
         guard view.markedTextRange == nil else { return true }
         let all = view.textStorage.string as NSString, words = Self.clean(text)
         // The last break belongs to the field. Whoever chooses everything and deletes it keeps an empty line to write on.
@@ -648,6 +655,7 @@ final class MailPen: NSObject, UITextViewDelegate, NSTextLayoutManagerDelegate {
     }
 
     func textViewDidChange(_ view: UITextView) {
+        hold(view)
         view.invalidateIntrinsicContentSize()
         changes += 1
         guard !applying, view.markedTextRange == nil else { return }
@@ -670,6 +678,7 @@ final class MailPen: NSObject, UITextViewDelegate, NSTextLayoutManagerDelegate {
     }
 
     func textViewDidBeginEditing(_ view: UITextView) {
+        hold(view)
         writes = true
         settle(again: true)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in self?.reveal() }
