@@ -4,7 +4,7 @@
 // Wert dieser Property eine; eine Karte in eine andere Zelle ziehen setzt Spalte und Bahn zugleich (moveRowToCell).
 import { createContext, memo, useCallback, useContext, useMemo, useRef, useState, type DragEvent } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { groupSettable, moveRowToCell, moveRowToGroup, setGroupHidden, type Block, type DatabaseView, type PropertySchema, type QueryResult, type RowGroup } from "@based/core";
+import { groupSettable, moveRowToCell, moveRowToGroup, rowsOf, setGroupHidden, type Block, type DatabaseView, type PropertySchema, type QueryResult, type RowGroup } from "@based/core";
 import { CellEditor } from "../cells/CellEditor.js";
 import { InlineView, PhoneRows, useDB } from "../context.js";
 import { Icon, OptionPill, type Anchor } from "../ui.js";
@@ -16,7 +16,7 @@ import { useRowPick } from "./rowPick.js";
 import { undoThis, type Deleted } from "../logic/undoNote.js";
 import { boardLanes, laneProperty, type BoardLane } from "../logic/lanes.js";
 import { useScrollEdges } from "../scrollEdges.js";
-import { BasedIconButton } from "@based/ui/astryx";
+import { BasedEmpty, BasedIconButton } from "@based/ui/astryx";
 import { useRowGestures, type RowSort } from "@based/ui/native";
 
 const CARD_ESTIMATE = 72;
@@ -205,8 +205,10 @@ function Lanes({ view, gp, props, prop, lanes, onMenu, onEditTitle, touch }: {
 }
 
 export function BoardLayout({ view, result }: { view: DatabaseView; result: QueryResult }) {
-  const { db } = useDB();
+  const { store, db } = useDB();
   const gp = groupProperty(db, view);
+  // Läufe legt nur die App an: Ohne einen stünde hier nur die ausgeblendete Gruppe, ohne ein Wort dazu.
+  if (hasAppRows(store, db) && !rowsOf(store, db.id).length) return <BasedEmpty title="No runs yet" description="When an agent works on a task, its run shows up here." testID="runs-empty" />;
   if (!gp || !result.groups) return <EmptyState>Group this board by a Status or Select property (View settings → Group by).</EmptyState>;
   return <GroupedBoard view={view} result={result} gp={gp} groups={result.groups} />;
 }
