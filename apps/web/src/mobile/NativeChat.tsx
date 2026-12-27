@@ -403,7 +403,7 @@ export function NativeConversation(p: NativeConversationProps) {
   const groups = [...new Set(choices.map((r) => r.group))], modelLogo = logoSymbol((active ?? selected?.choice)?.ref);
   const showModels = () => { setPicking(true); void config.loadPlanModels(); void config.loadCatalogs(); };
   useNativePicks(picking ? { id: "model", title: "Model", sections: [
-    ...(thinking ? [{ title: "Thinking", choices: [{ id: "", name: "Default", description: thinking.standard ? "Now " + thinking.standard.name : "" }, ...thinking.efforts].map((e) => ({ label: e.name, ...(e.description ? { detail: e.description } : {}), symbol: thinking.value === e.id ? "checkmark" : "brain", run: () => { if (active) config.setModel(config.withThinking(active.ref, e.id)); } })) }] : []),
+    ...(thinking ? [{ title: "Thinking", choices: [{ id: "", name: "Default", description: thinking.standard ? "Now " + thinking.standard.name : "" }, ...thinking.efforts].map((e) => ({ label: e.name, ...(e.description ? { detail: e.description } : {}), symbol: thinking.value === e.id ? "checkmark" : "brain", run: () => { if (active) config.setModel(config.withThinking(active.ref, e.id), active.account); } })) }] : []),
     ...groups.map((title) => ({ ...(title ? { title } : {}), choices: choices.filter((r) => r.group === title).map((r) => ({ label: r.label, ...(r.detail ? { detail: r.detail } : {}), symbol: logoSymbol(r.connect ?? r.choice?.ref) ?? (r.connect ? "plus" : "cpu"), ...(r.id === value ? { on: true as const } : {}), run: () => pick(r) })) })),
     { choices: [{ label: "Models and providers…", symbol: "gearshape", run: p.onSettings }] },
   ] } : undefined, () => setPicking(false));

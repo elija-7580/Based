@@ -46,7 +46,7 @@ export function NativeModels({ config, initialKind }: { config: AiConfig; initia
     <section className="ai-settings-page" aria-label="AI models" data-testid="ai-settings">
       <Group>
         {usable ? <Row label="Model"><ModelPicker label="Model" testID="ai-active-model" config={config} short="name" /></Row> : null}
-        {chosen && config.thinking(chosen) ? <Row label="Thinking"><ThinkingPicker plain config={config} chosen={chosen} testID="ai-thinking" onChange={(effort) => config.setModel(config.withThinking(chosen.ref, effort))} /></Row> : null}
+        {chosen && config.thinking(chosen) ? <Row label="Thinking"><ThinkingPicker plain config={config} chosen={chosen} testID="ai-thinking" onChange={(effort) => config.setModel(config.withThinking(chosen.ref, effort), chosen.account)} /></Row> : null}
         <Row label="Permission" hint={permission?.desc}>
           <BasedPicker label="Permission" brief value={state.settings.permission} onChange={(v) => config.setPermission(v as PermissionMode)}
             options={PERMISSIONS.map((x) => ({ id: x.mode, label: x.name, description: x.desc }))} />

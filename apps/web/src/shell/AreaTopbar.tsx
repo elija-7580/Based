@@ -44,8 +44,8 @@ export function areaCrumbs(route: Route, /** Die offene Aufnahme ist eine Sprach
     case "team": return route.plan ? { area: name("team"), root: { name: "team" }, place: "Plans" } : route.tab === "projects" ? { area: "Projects", root: { name: "team", tab: "projects" } } : { area: name("team"), root: { name: "team" }, place: !route.tab || route.tab === "agents" ? "Agents" : TABS.find((t) => t.id === route.tab)?.label ?? "Agents" };
     case "agent": return { area: name("team"), root: { name: "team" }, mid: { label: "Runs", route: { name: "team", tab: "runs" } }, place: "Run" };
     case "project": return { area: "Projects", root: { name: "team", tab: "projects" }, place: "Overview" };
-    // Coding und Chat sind Arbeitsflächen über die ganze Höhe mit eigenem Kopf: ohne gemeinsamen Kopf.
-    case "coding": case "chat": return undefined;
+    case "coding": return { area: name("team"), root: { name: "team" }, place: "Coding agents" };
+    case "chat": return undefined;
     case "mail": return { area: name("mail"), root: { name: "mail" } };
     case "calendar": return { area: name("calendar"), root: { name: "calendar" } };
     case "meetings": return commandVisible("calls")
