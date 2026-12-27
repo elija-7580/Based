@@ -442,7 +442,7 @@ private struct AnsweredView: View {
                 .overlay(alignment: .leading) { Capsule().fill(Palette.raised).frame(width: 3) }
         }
         if let artifact = piece.artifact {
-            Button { Haptics.shared.play(.soft); store.act(.chat, "artifact", model.id, piece.id, model.version?.at ?? 0) } label: {
+            Button { Haptics.shared.play(.soft); store.act(.chat, "artifact", model.id, piece.id, model.version.map { $0.at as Any } ?? NSNull()) } label: {
                 HStack(spacing: 12) {
                     Image(sign: artifact.symbol).font(.title3).foregroundStyle(Palette.quiet).frame(width: 28).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {

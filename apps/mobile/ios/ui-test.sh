@@ -66,6 +66,8 @@ for look in ${BASED_LOOKS:-light dark}; do
       # Stürzte sie ab, steht hier, womit („Terminating app“, „Fatal error“). Mit dem Simulator verschwindet das.
       xcrun simctl spawn "$device" log show --style compact --last 8m --predicate 'process == "Based" AND (messageType == fault OR eventMessage CONTAINS "Terminating app" OR eventMessage CONTAINS "Fatal error")' 2>/dev/null | tail -n 80 | cut -c1-3000 > "$photos/$look-FAULTS-$test.txt" || true
     }
+    # Was die Hülle selbst als Fehler festhält (ein Tipp kam nicht an, Tasten kamen beim Zeichnen), auch wenn der Test grün war.
+    xcrun simctl spawn "$device" log show --style compact --last 10m --predicate 'subsystem == "com.friedrich-ulrich.based.next" AND messageType == fault' 2>/dev/null | grep ' F ' | cut -c1-300 > "$photos/$look-NOTES-$test.txt" || rm -f "$photos/$look-NOTES-$test.txt"
   done
 done
 exit "$status"

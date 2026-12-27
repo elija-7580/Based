@@ -22,7 +22,7 @@ final class TableSheet {
     /// A cell being written in: its room follows the typing at once, not the answer of the workspace.
     struct Draft { let row: Int; let col: Int; let words: NSAttributedString }
     /// A cell that was left before the workspace had answered edit `seq`. Until then it says what was typed there.
-    private struct Late { let rid: String?; let row: Int; let col: Int; let text: String; let seq: Int }
+    private struct Late { let rid: String?; let row: Int; let col: Int; let text: String; let seq: Int; /** What the row said without it. */ let was: [String] }
 
     static let pad = CGSize(width: 12, height: 12)
     static let edge: CGFloat = 1
@@ -47,6 +47,8 @@ final class TableSheet {
     private(set) var version = 0
     private(set) var draft: Draft?
     private var late: [Late] = []
+    /// Typed in cells that were left, and never heard: the workspace was loaded again before it could answer.
+    private var unheard: [Late] = []
 
     init(id: String) {
         self.id = id
@@ -73,7 +75,7 @@ final class TableSheet {
     }
 
     /// False when it doesn't fit to what is here. Then nothing has changed.
-    func take(_ patch: PageTablePatch) -> Bool {
+    func take(_ patch: PageTablePatch, anew: Bool = false) -> Bool {
         guard Self.fits(patch, on: rows.count) else { return false }
         if patch.first == true { rows = []; sizes = []; heights = [] }
         let place = patch.at..<(patch.at + patch.gone)
@@ -81,7 +83,10 @@ final class TableSheet {
         sizes.replaceSubrange(place, with: [[CGSize]?](repeating: nil, count: patch.rows.count))
         heights.replaceSubrange(place, with: [CGFloat?](repeating: nil, count: patch.rows.count))
         let next = max(1, patch.cols), names = patch.headerRow == true, side = patch.headerColumn == true
-        if patch.first == true || next != cols { late = [] }
+        if patch.first == true || next != cols {
+            if anew, next == cols { unheard += late }
+            late = []
+        }
         if next != cols || names != headerRow || side != headerColumn || patch.widths != fixed { forget() }
         else if names, patch.at == 0 {
             // Another row is the bold one now, and the one that was it stands below what came.
@@ -121,8 +126,28 @@ final class TableSheet {
     /// What was typed in a cell that is left now, while edit `seq` is still on its way.
     func keep(_ text: String, _ row: Int, _ col: Int, until seq: Int) {
         guard rows.indices.contains(row) else { return }
-        late.append(Late(rid: rows[row].id, row: row, col: col, text: text, seq: seq))
+        late.append(Late(rid: rows[row].id, row: row, col: col, text: text, seq: seq, was: said(row)))
         renew(row)
+    }
+
+    /// The words of a row as the workspace says them.
+    private func said(_ row: Int) -> [String] { (0..<cols).map { runs(row, $0).map(\.t).joined() } }
+
+    /// What has to be said once more, each cell once. Not where something else stands by now, or another row.
+    func again() -> [(row: Int, col: Int, text: String)] {
+        defer { unheard = [] }
+        var made: [(row: Int, col: Int, text: String)] = []
+        for (at, cell) in unheard.enumerated() {
+            guard !unheard[(at + 1)...].contains(where: { $0.rid == cell.rid && $0.row == cell.row && $0.col == cell.col }) else { continue }
+            let row = cell.rid.map { rid in rows.firstIndex { $0.id == rid } ?? -1 } ?? cell.row
+            guard rows.indices.contains(row), cell.was.indices.contains(cell.col) else { continue }
+            let now = said(row)
+            guard now[cell.col] != cell.text, now[cell.col] == cell.was[cell.col] || cell.text.hasPrefix(now[cell.col]) else { continue }
+            // A row without an id is only known by its other cells.
+            guard cell.rid != nil || now.indices.allSatisfy({ $0 == cell.col || now[$0] == cell.was[$0] }) else { continue }
+            made.append((row, cell.col, cell.text))
+        }
+        return made
     }
 
     /// The workspace has answered up to `seq`: from here on counts what it says. True when that concerns a cell of this table.
@@ -747,6 +772,13 @@ final class PageTables: NSObject, UITextViewDelegate {
 
     /// The text shows what the workspace said.
     func caughtUp() {
+        for (id, sheet) in doc.tables {
+            for cell in sheet.again() where at.map({ $0.id == id && $0.row == cell.row && $0.col == cell.col }) != true {
+                send?(Self.about(Self.spot(sheet, cell.row, cell.col), ["op": "cell", "text": cell.text]))
+                sheet.keep(cell.text, cell.row, cell.col, until: doc.last)
+                refresh(id)
+            }
+        }
         guard owed else { return }
         owed = false
         // A word that is still being composed says itself when it is done.

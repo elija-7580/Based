@@ -117,7 +117,7 @@ final class PageDoc {
         for table in patch.tables ?? [] {
             let sheet = tables[table.id] ?? TableSheet(id: table.id)
             tables[table.id] = sheet
-            _ = sheet.take(table)
+            _ = sheet.take(table, anew: unheard)
         }
         var touched = (patch.tables ?? []).map(\.id)
         for (id, sheet) in tables where sheet.heard(ack) && !touched.contains(id) { touched.append(id) }

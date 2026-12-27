@@ -42,6 +42,11 @@ async function server(db = ":memory:") {
     return { status: r.status, json, text, headers: r.headers };
   };
   const code = (secret: string, steps = 0) => totp(unbase32(secret), Math.floor(clock.t / 30_000) + steps);
+  /** Der `n`-te sicher falsche Code. Einer von einem fernen Zeitschritt stimmt bei zufälligem Schlüssel selten, aber doch mit dem gültigen überein. */
+  const wrong = (secret: string, n: number) => {
+    const valid = new Set([-2, -1, 0, 1, 2].map((steps) => code(secret, steps)));
+    return Array.from({ length: n + 1 + valid.size }, (_, i) => String(i).padStart(6, "0")).filter((c) => !valid.has(c))[n]!;
+  };
   const enable = async (token: string) => {
     const { secret } = (await call("POST", "/two-factor/v1/start", token, { current: PASSWORD })).json as { secret: string };
     const done = await call("POST", "/two-factor/v1/confirm", token, { code: code(secret) });
@@ -57,7 +62,7 @@ async function server(db = ":memory:") {
     const invite = (await call("POST", "/members/v1/invites", TOKEN, { login, role })).json.code as string;
     return (await call("POST", "/members/v1/join", "", { code: invite, password: PASSWORD })).json.token as string;
   };
-  return { app, url, clock, call, code, enable, login, owner, join, close };
+  return { app, url, clock, call, code, wrong, enable, login, owner, join, close };
 }
 
 it("computes the codes of RFC 6238 and base32", () => {
@@ -146,11 +151,11 @@ it("wrong codes lock app codes for an hour, a recovery code still works", async 
   const s = await server();
   const { secret, recovery } = await s.enable(await s.owner());
   // Von vielen Adressen aus: die Grenze hängt am Konto.
-  for (let i = 0; i < CODE_FAILURE_LIMIT; i++) expect((await s.login({ secondFactor: s.code(secret, 100 + i) }, OWNER, `203.0.113.${i}`)).status).toBe(401);
+  for (let i = 0; i < CODE_FAILURE_LIMIT; i++) expect((await s.login({ secondFactor: s.wrong(secret, i) }, OWNER, `203.0.113.${i}`)).status).toBe(401);
   s.clock.t += 30_000;
   expect((await s.login({ secondFactor: s.code(secret) }, OWNER, "198.51.100.1")).status).toBe(429);
   expect((await s.login({ secondFactor: recovery[0] }, OWNER, "198.51.100.2")).status).toBe(201);
-  for (let i = 0; i < CODE_FAILURE_LIMIT; i++) await s.login({ secondFactor: s.code(secret, 200 + i) }, OWNER, `203.0.113.${50 + i}`);
+  for (let i = 0; i < CODE_FAILURE_LIMIT; i++) await s.login({ secondFactor: s.wrong(secret, 20 + i) }, OWNER, `203.0.113.${50 + i}`);
   expect((await s.login({ secondFactor: s.code(secret) }, OWNER, "198.51.100.3")).status).toBe(429);
   s.clock.t += CODE_FAILURE_WINDOW_MS;
   expect((await s.login({ secondFactor: s.code(secret) }, OWNER, "198.51.100.4")).status).toBe(201);
