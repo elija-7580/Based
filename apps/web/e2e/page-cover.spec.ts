@@ -110,9 +110,14 @@ test("Cover-Galerie: Verläufe wie in der Swift-App, bleibt nach dem Neuladen", 
   await expect(cover).toHaveAttribute("style", /cover-gradient-4-from/);
   // die Farbe kommt wirklich an (Token aufgelöst, kein leerer Hintergrund)
   await expect.poll(() => cover.evaluate((el) => getComputedStyle(el).backgroundImage)).toMatch(/linear-gradient/);
+  // Am Cover noch einmal öffnen und wechseln
+  await cover.hover();
+  await cover.getByRole("button", { name: "Change cover" }).click();
+  await picker.getByRole("button", { name: "Gradient 8" }).click();
+  await expect(cover).toHaveAttribute("style", /cover-gradient-7-from/);
   // Neuladen nur in Chromium: WebKit hat OPFS nur in einem dauerhaften Profil (hier ein frisches)
   if (browserName !== "chromium") return;
   await page.waitForTimeout(600);
   await page.reload();
-  await expect(page.getByTestId("page-cover")).toHaveAttribute("style", /cover-gradient-4-from/);
+  await expect(page.getByTestId("page-cover")).toHaveAttribute("style", /cover-gradient-7-from/);
 });
