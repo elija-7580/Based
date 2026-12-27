@@ -67,7 +67,7 @@ export interface MailDraft {
   signature?: boolean | undefined;
   signatureSlot?: import("@based/brain/mail").SignatureSlot | undefined;
 }
-export interface MailToast { id: number; text: string; kind: "info" | "error"; undo?: boolean; undoUntil?: number; /** Wer die Mail bekommt, für den Rückweg vor dem Senden. */ to?: string }
+export interface MailToast { id: number; text: string; kind: "info" | "error"; undo?: boolean; undoUntil?: number; /** Bleibt stehen, bis der nächste Hinweis kommt: es ist noch nicht entschieden. */ stays?: boolean; /** Wer die Mail bekommt, für den Rückweg vor dem Senden. */ to?: string }
 export type AccountDialog = { mode: "add" } | { mode: "edit"; id: string };
 
 /** Ein Ordner, den man selbst angelegt hat: anlegen in einem Konto, sonst der Ordner, um den es geht. */
@@ -1790,9 +1790,9 @@ export class MailStore {
   /** Hinweis unten (einer zur Zeit); auch für Fehler, die außerhalb des Speichers auffallen (Anhang laden). */
   notify(text: string, kind: MailToast["kind"] = "info") { this.toast(text, kind); }
   /** `undo`: der Rückweg genau dieses Schritts (`offer`); ein anderer, der inzwischen begann, hat seinen eigenen. */
-  private toast(text: string, kind: MailToast["kind"], undo?: () => Promise<void>) {
+  private toast(text: string, kind: MailToast["kind"], undo?: () => Promise<void>, stays = false) {
     this.undoAction = undo;
-    this.set({ toast: { id: ++this.toastSeq, text, kind, ...(undo ? { undo: true } : {}) } });
+    this.set({ toast: { id: ++this.toastSeq, text, kind, ...(undo ? { undo: true } : {}), ...(stays ? { stays } : {}) } });
   }
   dismissToast = () => {
     if (this.state.toast) {
@@ -2068,8 +2068,10 @@ export class MailStore {
       // Reuse the operation ID after a lost HTTP response. The server verifies the complete payload.
       // Nach dem Inhalt, nicht nach dem Objekt: nach einem Serverwechsel kommt derselbe Entwurf neu vom Gerät.
       await this.otherWay(job, false);
-      const { id, settled } = await this.order(key, draft, standOf(draft));
+      const { id, uid, settled } = await this.order(key, draft, standOf(draft));
+      const asked = Date.now();
       const entry = await queue.enqueue({ id, timing, input: payload });
+      const answered = Date.now();
       if (entry.state === "failed" || entry.state === "cancelled") {
         settled();
         void this.flushDrafts();
@@ -2110,11 +2112,14 @@ export class MailStore {
           this.set({ drafts: { ...this.state.drafts, [this.state.drafts[key] ? asideKey(key, again) : key]: again } });
           this.toast(key === NEW_DRAFT ? "Sending cancelled. The draft opens again after the current message." : "Sending cancelled. The draft waits in its conversation.", "info");
         } catch (e) {
+          if (queue === this.deliveryApi() && unanswered(e)) { void this.checkUndo(queue, { id, uid, key, again, settled }); return; }
           if (queue === this.deliveryApi()) this.toast(message(e), "error");
           throw e;
         }
       };
-      const until = delay ? Math.min(Date.now() + timing.delay * 1000, entry.at) : entry.at;
+      // `entry.at` ist die Uhr des Servers. Geht die des Geräts anders, zählen die Sekunden ab dem Klick; nimmt der Server
+      // so spät nichts mehr zurück, sagt er es.
+      const until = delay ? Math.min(answered + timing.delay * 1000, Math.max(asked + timing.delay * 1000, entry.at)) : entry.at;
       this.undoAction = this.offer(delay ? "Send" : "Scheduled send", cancel, { valid: () => Date.now() < until });
       this.set({ toast: { id: ++this.toastSeq, kind: "info", undo: true,
         text: delay ? "Sending shortly · Scheduled" : "Scheduled · " + deliveryDate(entry.at),
@@ -2147,6 +2152,54 @@ export class MailStore {
     this.endedOrders.add(open.id);
     this.deliveryIDs.delete(uid);
     if (!now) throw new MailError("Based could not confirm if this message was sent. Check Sent before you send it again.", 409);
+  }
+
+  /**
+   * „Undo“ ohne Antwort: der Server kann die Mail schon zurückgenommen haben. Der Text liegt gleich wieder auf diesem
+   * Gerät, mit der Kennung seines Auftrags: noch einmal gesendet, ginge er nicht ein zweites Mal hinaus. Dann fragt Based,
+   * bis der Server antwortet; Zurücknehmen darf man beliebig oft.
+   */
+  private async checkUndo(queue: MailDeliveryApi, { id, uid, key, again, settled }: { id: string; uid: string; key: string; again: MailDraft; settled: () => void }): Promise<void> {
+    const { session } = this, at = this.state.drafts[key] ? asideKey(key, again) : key;
+    this.endedOrders.delete(id);
+    this.deliveryIDs.set(uid, { id, content: standOf(again) });
+    this.set({ drafts: { ...this.state.drafts, [at]: again } });
+    this.toast("Could not confirm Undo. Checking… Your text is kept.", "error", undefined, true);
+    void this.flushDrafts();
+    const sleep = this.opts.sleep ?? defaultSleep, { signal } = new AbortController();
+    for (let n = 0; ; n++) {
+      await sleep(BACKOFF_MS[Math.min(n, BACKOFF_MS.length - 1)]!, signal);
+      // Inzwischen wieder gesendet: dann gilt der neue Klick, zurückgenommen wird nichts mehr.
+      if (session !== this.session || queue !== this.deliveryApi() || this.endedOrders.has(id)) return;
+      if (this.state.sending) continue;
+      let state: DeliveryEntry["state"] | undefined;
+      try { state = await this.takeBack(queue, id); } catch (e) { if (unanswered(e)) continue; }
+      if (session !== this.session) return;
+      if (state === "sending") continue;
+      void this.loadAccounts();
+      // Zurückgenommen, während derselbe Text gerade wieder hinausging: er geht nicht verloren, sondern liegt wieder da.
+      if (state === "cancelled" && this.endedOrders.has(id) && !this.state.drafts[at]) this.set({ drafts: { ...this.state.drafts, [at]: again } });
+      const kept = this.state.drafts[at] === again;
+      if (state === "sent") {
+        settled();
+        // Hinausgegangen: nur der unveränderte Text geht weg, was jemand inzwischen weitergeschrieben hat, bleibt.
+        if (kept) this.set({ drafts: this.dropDraft(at), ...(this.state.composing === at ? { composing: undefined } : {}) });
+        else void this.flushDrafts();
+        this.toast("Too late to undo. The message was sent.", "error");
+        return;
+      }
+      if (state === "cancelled" || state === "failed") {
+        settled();
+        const open = kept && at === key && !this.state.composing && !this.state.sending && (key === NEW_DRAFT || this.state.open?.id === key);
+        if (open) this.set({ composing: at, sendError: undefined });
+        void this.flushDrafts();
+        const what = state === "cancelled" ? "Sending cancelled" : "The message was not sent";
+        this.toast(open || !kept ? what : key === NEW_DRAFT ? `${what}. The draft opens again after the current message.` : `${what}. The draft waits in its conversation.`, "info");
+        return;
+      }
+      this.toast("Could not confirm Undo. The message may have been sent. Check Scheduled and Sent before you send it again.", "error");
+      return;
+    }
   }
 
   /** Senden. Bei einem Fehler bleibt der Entwurf, der Grund steht am Formular. */

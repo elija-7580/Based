@@ -675,3 +675,64 @@ it("scheduling after a lost send says that it is not confirmed first", async () 
   expect(sent(A, "POST delivery")).toEqual([]);
   expect(await plan()).toBe(true);
 });
+
+it("offers Undo for the chosen seconds although the clock of the device is ahead or behind", async () => {
+  await start();
+  for (const skew of [-60_000, 0, 60_000]) {
+    servers[A]!.answers["POST delivery"] = (b) => entry({ id: (b as { id: string }).id, at: Date.now() + 10_000 + skew });
+    write();
+    expect(await plan()).toBe(true);
+    const left = store.getState().toast!.undoUntil! - Date.now();
+    expect(left, String(skew)).toBeGreaterThan(9000);
+    expect(left, String(skew)).toBeLessThanOrEqual(10_000);
+  }
+});
+
+async function undoLost(after: (id: string) => void) {
+  const waits: (() => void)[] = [];
+  await start(A, () => new Promise<void>((r) => { waits.push(r); }));
+  write();
+  expect(await plan()).toBe(true);
+  const id = (sent(A, "POST delivery")[0] as { id: string }).id;
+  servers[A]!.answers[`DELETE delivery/${id}`] = lost;
+  await store.undo();
+  // Der Text liegt sofort wieder da, und der Hinweis behauptet nichts.
+  expect(draft().text).toBe("Hello");
+  expect(store.getState().toast).toMatchObject({ text: "Could not confirm Undo. Checking… Your text is kept.", stays: true });
+  await settled();
+  expect([...rows.values()].map((r) => r.draft.text)).toEqual(["Hello"]);
+  const next = async () => { for (const w of waits.splice(0)) w(); await settled(); };
+  await next();
+  expect(store.getState().toast?.stays).toBe(true);
+  after(id);
+  return { id, next };
+}
+
+it("Undo without an answer keeps the text and says what happened once the server answers: taken back", async () => {
+  const { id, next } = await undoLost((x) => { servers[A]!.answers[`DELETE delivery/${x}`] = () => ({}); });
+  await next();
+  expect(store.getState().toast?.text).toBe("Sending cancelled");
+  expect(store.getState().composing).toBe(NEW_DRAFT);
+  expect(await plan()).toBe(true);
+  expect((sent(A, "POST delivery")[1] as { id: string }).id).not.toBe(id);
+});
+
+it("Undo without an answer: the message had gone out", async () => {
+  const { next } = await undoLost((x) => {
+    servers[A]!.answers[`DELETE delivery/${x}`] = () => new Refused(409, "Too late.");
+    servers[A]!.answers["GET delivery"] = () => ({ entries: [entry({ id: x, state: "sent" })] });
+  });
+  await next();
+  expect(store.getState().toast?.text).toBe("Too late to undo. The message was sent.");
+  expect(store.getState().drafts).toEqual({});
+});
+
+it("Undo without an answer: sent again meanwhile it is the same operation, and nothing takes it back later", async () => {
+  const { id, next } = await undoLost(() => {});
+  store.compose("new");
+  expect(await plan()).toBe(true);
+  expect(sent(A, "POST delivery").map((b) => (b as { id: string }).id)).toEqual([id, id]);
+  const before = sent(A, `DELETE delivery/${id}`).length;
+  await next();
+  expect(sent(A, `DELETE delivery/${id}`)).toHaveLength(before);
+});
