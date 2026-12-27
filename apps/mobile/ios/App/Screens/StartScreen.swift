@@ -164,6 +164,14 @@ private struct StartForm: View {
                     // A link that can't be read opens this step with its error. Then the step slides in first.
                     show("error", saying: error, in: reader, late: old == now || !old.open)
                 }
+                .onChange(of: type) {
+                    // Larger type pushed the reason out of sight (Astra F135). It was said before, so it is only shown.
+                    guard let id = step.error != nil ? "error" : step.code != nil ? "code" : nil, open else { return }
+                    Task { @MainActor in
+                        try? await Task.sleep(for: .milliseconds(350))
+                        reader.scrollTo(id, anchor: .bottom)
+                    }
+                }
                 .onChange(of: told, initial: true) { old, now in
                     guard let code = now.code else { telling["code"]?.cancel(); return }
                     show("code", saying: spoken(code.value) + ". " + code.text, in: reader, late: old == now || !old.open)

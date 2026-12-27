@@ -27,6 +27,7 @@ import { Attendees } from "./Attendees.js";
 import { TranscriptDialog } from "./TranscriptDialog.js";
 import { TranscriptTask, type Passage } from "./TranscriptTask.js";
 import { TITLE_SYSTEM, activeIndex, askPrompt, callMarkdown, cleanTitle, dateTimeLabel, durationLabel, fileName, isDefaultTitle, listRoute, rangeLabel, statusLabel, titlePrompt } from "./model.js";
+import { soundBlob } from "../meeting/player.js";
 import { CallPlayer, RATES, totalSeconds } from "./player.js";
 import { useDetailKeys, useListKeys } from "../shell/areaKeys.js";
 import { useScreenKeys } from "../shell/screenKeys.js";
@@ -131,7 +132,7 @@ function Call({ voice, viewID, onSettle, client, store, id, pageID, readOnly, wi
     if (known) return known;
     const r = await client.assetGet(assetID);
     if (!r.ok) throw new Error(r.message);
-    const u = URL.createObjectURL(new Blob([r.bytes]));
+    const u = URL.createObjectURL(soundBlob(r.bytes));
     urls.current.set(assetID, u);
     return u;
   }, tracks, total), [client, id]); // Spuren kommen über setTracks nach

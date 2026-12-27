@@ -157,12 +157,17 @@ const BASED_BASE = [
   ":where(:focus){outline:none}:where(:focus-visible){outline:2px solid var(--focus-ring);outline-offset:2px}",
 ].join("");
 
-function baseStyle(t: HtmlPreviewTheme, document: boolean): string {
+/** Farben und Schrift allein. Wechselt die Darstellung, während die Seite läuft, bekommt sie nur diese neu und behält ihren Stand. */
+export function htmlLook(t: HtmlPreviewTheme): string {
   const vars = Object.entries(t.tokens ?? {}).map(([k, v]) => `${k}:${cssValue(v)}`).join(";");
-  return `<style>${t.fontFaces ?? ""}:root{color-scheme:${t.scheme};${vars}}` + BASED_BASE +
-    `:where(body){color:${cssValue(t.color)};font-family:${cssValue(t.fontFamily)};font-size:${cssValue(t.fontSize)};line-height:${cssValue(t.lineHeight)}` +
+  return `:root{color-scheme:${t.scheme};${vars}}` +
+    `:where(body){color:${cssValue(t.color)};font-family:${cssValue(t.fontFamily)};font-size:${cssValue(t.fontSize)};line-height:${cssValue(t.lineHeight)}}`;
+}
+
+function baseStyle(t: HtmlPreviewTheme, document: boolean): string {
+  return `<style data-based-look>${htmlLook(t)}</style><style>${t.fontFaces ?? ""}${BASED_BASE}` +
     // ein Schnipsel liegt mit Innenabstand auf der Karte; eine ganze Datei füllt sie bis an den Rand
-    (document ? "}" : ";padding:var(--space-3) var(--space-4)}") + "</style>";
+    (document ? "" : ":where(body){padding:var(--space-3) var(--space-4)}") + "</style>";
 }
 
 // Meldet die Höhe des Inhalts an die Seite (höchstens einmal pro Bild). Seiten, deren Höhe am Fenster hängt

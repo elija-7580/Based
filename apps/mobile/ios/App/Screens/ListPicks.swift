@@ -33,18 +33,16 @@ struct PickBar: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            HStack(spacing: 16) {
-                Text(picks.title).font(.subheadline.weight(.semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7).accessibilityIdentifier("pick-title")
-                Spacer(minLength: 0)
-                if let all = picks.all {
-                    Button(all) { Haptics.shared.play(.selection); store.act(.list, seat: seat, "pickAll") }
-                        .font(.subheadline.weight(.medium)).lineLimit(1).frame(minHeight: 48).contentShape(Rectangle())
+            // Every button says in full what it takes along, with larger text in a line of its own.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 16) { title; Spacer(minLength: 0); choices }
+                VStack(spacing: 0) {
+                    title.frame(maxWidth: .infinity, alignment: .leading).padding(.top, 12)
+                    HStack(spacing: 16) { choices }.frame(maxWidth: .infinity, alignment: .leading)
                 }
-                Button(picks.done) { Haptics.shared.play(.soft); store.act(.list, seat: seat, "pickDone") }
-                    .font(.subheadline.weight(.semibold)).lineLimit(1).frame(minHeight: 48).contentShape(Rectangle()).accessibilityIdentifier("pick-done")
             }
             .padding(.horizontal, 20)
-            .modifier(FloatLook())
+            .modifier(FloatLook(round: 28))
             HStack(spacing: 0) {
                 ForEach(picks.buttons) { button in entry(button).frame(maxWidth: .infinity) }
             }
@@ -55,6 +53,19 @@ struct PickBar: View {
         }
         .buttonStyle(.borderless).tint(.primary)
         .padding(.horizontal, 16).padding(.vertical, 8)
+    }
+
+    private var title: some View {
+        Text(picks.title).font(.subheadline.weight(.semibold)).monospacedDigit().lineLimit(1).accessibilityIdentifier("pick-title")
+    }
+
+    @ViewBuilder private var choices: some View {
+        if let all = picks.all {
+            Button(all) { Haptics.shared.play(.selection); store.act(.list, seat: seat, "pickAll") }
+                .font(.subheadline.weight(.medium)).lineLimit(1).minimumScaleFactor(0.7).frame(minHeight: 48).contentShape(Rectangle())
+        }
+        Button(picks.done) { Haptics.shared.play(.soft); store.act(.list, seat: seat, "pickDone") }
+            .font(.subheadline.weight(.semibold)).lineLimit(1).frame(minHeight: 48).contentShape(Rectangle()).accessibilityIdentifier("pick-done")
     }
 
     @ViewBuilder private func entry(_ button: RowModel.Action) -> some View {

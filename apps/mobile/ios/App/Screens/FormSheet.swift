@@ -11,7 +11,7 @@ struct FormModel: Decodable, Equatable {
     struct Save: Decodable, Equatable { let label: String; let disabled: Bool?; let id: String? }
     /// `fold` names the button that opens and closes the section, `count` is what it holds then.
     struct Part: Decodable, Equatable, Identifiable {
-        let id: String; let title: String?; let note: String?; let count: String?; let fold: String?; let open: Bool?; let items: [Item]
+        let id: String; let title: String?; let note: String?; let count: String?; let fold: String?; let open: Bool?; let form: Bool?; let items: [Item]
     }
     struct Point: Decodable, Equatable { let label: String; let value: Double }
     struct Search: Decodable, Equatable { let placeholder: String; let value: String; let id: String? }
@@ -69,7 +69,7 @@ struct FormSheet: View {
                 .contentMargins(.top, 8, for: .scrollContent)
                 .scrollDismissesKeyboard(.interactively)
                 .modifier(FirmHead())
-                .modifier(KeepsFocus(focus: focus))
+                .modifier(KeepsFocus(focus: focus, rows: form.sections.flatMap(\.items).map(\.id)))
                 .navigationTitle(form.title)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { buttons(form) }
@@ -342,13 +342,17 @@ struct FormRow: View {
             Button { press(item) } label: {
                 HStack(spacing: 12) {
                     let leads = part == .panel || item.more == true, text = leads ? item.label : item.value ?? item.label
-                    Group {
+                    let name = Group {
                         if let symbol = item.symbol { Label { Text(text) } icon: { Image(sign: symbol).foregroundStyle(Sign.isLogo(symbol) ? Color.primary : Palette.quiet) } } else { Text(text) }
                     }
                     .multilineTextAlignment(.leading)
-                    // The name only takes what it needs, so the value stays whole as long as there is room.
-                    Spacer(minLength: 0)
-                    if leads, let value = item.value { Text(value).foregroundStyle(Palette.quiet).lineLimit(1) }
+                    if leads, let value = item.value.map({ Text($0).foregroundStyle(Palette.quiet) }) {
+                        // Beside each other while both are whole, otherwise the value goes below. A long address left no room for its name.
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 12) { name.lineLimit(1); Spacer(minLength: 0); value.lineLimit(1) }
+                            VStack(alignment: .leading, spacing: 2) { name; value.multilineTextAlignment(.leading) }.frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    } else { name; Spacer(minLength: 0) }
                     Image(systemName: leads ? "chevron.right" : "arrow.up.forward").font(.footnote.weight(.semibold)).foregroundStyle(Palette.quiet)
                 }
                 .contentShape(Rectangle())
@@ -961,20 +965,52 @@ struct ShareSheet: UIViewControllerRepresentable {
 }
 
 /// Since iOS 26 what scrolls shines through below a title. Dark buttons under it make the title unreadable halfway.
+/// Told which look it has, the bar follows when it changes. By itself the title kept its old colour on the new ground.
 private struct FirmHead: ViewModifier {
+    @Environment(\.colorScheme) private var look
     func body(content: Content) -> some View {
-        if #available(iOS 26, *) { content.scrollEdgeEffectStyle(.hard, for: .top) } else { content }
+        Group { if #available(iOS 26, *) { content.scrollEdgeEffectStyle(.hard, for: .top) } else { content } }
+            .toolbarColorScheme(look, for: .navigationBar)
     }
 }
 
+/// Which rows of a list are in sight. Nobody draws anything from it, so it changes in silence.
+@MainActor final class RowsInSight { var ids: Set<String> = [] }
+
+extension EnvironmentValues { @Entry var inSight: RowsInSight? }
+
 /// Larger or smaller text moves every row while the hand writes: its field comes back into sight above the keyboard.
+/// Whoever reads stays where they were: iOS begins the list anew at its top.
 struct KeepsFocus: ViewModifier {
     let focus: String?
+    let rows: [String]
+    /// The first row of a form that opened among the others, and what happens once it is in sight.
+    var opens: String?
+    var shown: (String) -> Void = { _ in }
     @Environment(\.dynamicTypeSize) private var type
+    @State private var seen = RowsInSight()
+
+    /// The row in the middle of the screen, unless the list still stands at its top.
+    private var read: String? {
+        let here = rows.filter(seen.ids.contains)
+        return here.first == rows.first ? nil : here.isEmpty ? nil : here[here.count / 2]
+    }
+
     func body(content: Content) -> some View {
         ScrollViewReader { reader in
-            content.onChange(of: type) {
-                guard let focus else { return }
+            content.environment(\.inSight, seen).onChange(of: opens) { _, row in
+                guard let row else { return }
+                Task { @MainActor in
+                    // A field in sight has the keyboard by then, and iOS keeps it above.
+                    try? await Task.sleep(for: .milliseconds(100))
+                    guard focus != row || !seen.ids.contains(row) else { return }
+                    withAnimation(.snappy) { reader.scrollTo(row, anchor: .center) }
+                    try? await Task.sleep(for: .milliseconds(350))
+                    shown(row)
+                }
+            }
+            .onChange(of: type) {
+                guard let focus = focus ?? read else { return }
                 Task { @MainActor in
                     // The rows and the keyboard take their new height first.
                     try? await Task.sleep(for: .milliseconds(350))

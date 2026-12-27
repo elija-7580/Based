@@ -93,7 +93,7 @@ function Form({ account, store }: { account: MailAccount | undefined; store: Mai
       else if (id === "settings") f.setSettingsOpen(!f.settingsOpen);
       else if (id === "remove") setRemoving(true);
     },
-    save: f.submit, close: () => { if (!dirty) close(); else if (!leaving) setLeaving(true); },
+    save: f.submit, asks: true, close: () => { if (!dirty) close(); else if (!leaving) setLeaving(true); },
   });
   return <>
     {f.signIn ? <NativeGoogleMail accountID={account?.id} email={f.valid ? email.trim() : undefined} target={f.target} onBack={() => f.setSignIn(false)} onDone={done} /> : null}

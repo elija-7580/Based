@@ -317,7 +317,7 @@ function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => 
     where: !target || canChangeCalendar ? "" : local ? "In the Based calendar." : "Syncs to " + target.name + ".", remove: event?.ref ? removeLabel : undefined,
   });
   useNativeForm(native ? sheet() : undefined, {
-    close, save: () => (reads ? props.edit() : save()),
+    close, asks: true, save: () => (reads ? props.edit() : save()),
     find: (id, words) => (id === "zone" ? zones(time, words) : matching(taskChoices, words, task)),
     press: async (id) => {
       if (id === "delete") { if (!busy && target) setConfirm("delete"); return; }

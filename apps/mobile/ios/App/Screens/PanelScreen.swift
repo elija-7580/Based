@@ -52,12 +52,14 @@ struct PanelScreen: View {
         .scrollDismissesKeyboard(.interactively)
         // A name or an amount turns into a field where it stands: the hand writes on.
         .onChange(of: writes) { _, field in if let field { focus = field } }
-        .modifier(KeepsFocus(focus: focus))
+        .modifier(KeepsFocus(focus: focus, rows: store.panels[page]?.sections.flatMap(\.items).map(\.id) ?? [], opens: opens) { if $0 == writes { focus = $0 } })
         // A list that comes up filtered says by what.
         .onChange(of: store.panels[page] != nil, initial: true) { if store.panels[page]?.search?.value.isEmpty == false { searches = true } }
         .accessibilityIdentifier("panel-\(page)")
     }
 
+    /// A form opened between the groups, perhaps above what is being read (Astra F129): where it begins.
+    private var opens: String? { (store.panels[page]?.sections.first { $0.form == true && !$0.items.isEmpty }?.items).flatMap { ($0.first { $0.focus == true } ?? $0.first)?.id } }
     private var writes: String? { store.panels[page]?.sections.lazy.flatMap(\.items).first { $0.focus == true }?.id }
 
     private func second(_ empty: PanelModel.Empty) -> (label: String, press: () -> Void)? {
@@ -126,6 +128,7 @@ struct FormSection: View {
     var leads = false
     let press: (FormModel.Item) -> Void
     @Environment(\.seat) private var seat
+    @Environment(\.inSight) private var inSight
 
     var body: some View {
         Section {
@@ -133,6 +136,7 @@ struct FormSection: View {
                 FormRow(store: store, part: part, item: item, focus: focus, press: press).disabled(item.disabled == true || busy)
                     .environment(\.rowLeads, leads)
                     .listRowBackground(Palette.card)
+                    .onAppear { inSight?.ids.insert(item.id) }.onDisappear { inSight?.ids.remove(item.id) }
             }
         } header: {
             if let fold = model.fold { header(fold).disabled(busy) } else { SectionTitle(title: model.title) }
@@ -170,6 +174,8 @@ struct FormLine: View {
     let item: FormModel.Item
     let row: RowModel
     @Environment(\.rowLeads) private var leads
+    /// What the words need beside a button to read as sentences (Astra F132).
+    @ScaledMetric(relativeTo: .body) private var column = 120
     /// The answer that counts among several rows.
     private var chosen: Bool { item.on == true && item.kind == "row" }
 
@@ -187,13 +193,16 @@ struct FormLine: View {
         } else if item.bold == true {
             RowLine(row: row, lines: 3, chosen: chosen).fontWeight(.semibold)
         } else {
-            HStack(spacing: 8) {
-                // What a connection may read and write stands at the end of its description: never cut short.
-                RowLine(row: row, lines: 12, chosen: chosen)
-                if let actions = row.actions, let first = actions.first {
-                    if actions.count == 1 { single(first) } else { more(actions) }
-                }
-            }
+            // What a connection may read and write stands at the end of its description: never cut short.
+            let words = RowLine(row: row, lines: 12, chosen: chosen)
+            if let actions = row.actions, let first = actions.first {
+                if actions.count == 1 {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 8) { words.frame(minWidth: column, idealWidth: column, maxWidth: .infinity, alignment: .leading); single(first) }
+                        VStack(alignment: .leading, spacing: 4) { words; single(first) }
+                    }
+                } else { HStack(spacing: 8) { words; more(actions) } }
+            } else { words }
         }
     }
 

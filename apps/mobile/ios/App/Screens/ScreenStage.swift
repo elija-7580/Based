@@ -527,13 +527,16 @@ final class ScreenEdge: UIView {
 }
 
 extension UIAlertController {
-    /// A question with a field crashes iOS while it lays itself out anew, once the text size changes to one for accessibility.
-    /// So it closes before that, as with "Cancel".
-    func closes(with window: UIWindow?, cancel: @escaping () -> Void) {
+    /// A question with a field crashes iOS while it lays itself out anew, once the text size changes to one for accessibility,
+    /// and one without a field keeps its old height and cuts off a button. So it closes before that, and `again` asks anew
+    /// in the new size, with what was typed so far.
+    func returns(with window: UIWindow?, again: @escaping (_ typed: String?) -> Void) {
         // The window hears of the new size before anything inside it is laid out.
         window?.registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { [weak self] (_: UIWindow, _: UITraitCollection) in
             guard let self, self.presentingViewController != nil, !self.isBeingDismissed else { return }
-            self.dismiss(animated: false, completion: cancel)
+            let typed = self.textFields?.first?.text
+            // What lies below takes the new size first.
+            self.dismiss(animated: false) { DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { again(typed) } }
         }
     }
 }

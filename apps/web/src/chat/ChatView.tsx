@@ -1,6 +1,7 @@
 // BSD-159: der Chat – im rechten Panel (⌘J) und als Vollseite. Kopf mit Verlauf, neuem Chat, Einstellungen und
 // Größe; darunter Verlauf, Einstellungen oder Gespräch; unten Warteschlange und Composer (Agent · Compute ·
 // Permission). Zustand: ChatController (eins für Panel und Vollseite).
+import { deviceDraft } from "../shell/composerDraft.js";
 import { composing } from "../shell/composing.js";
 import { EmptyDesk } from "../screens/Desk.js";
 import { ChatSchedule, NativeSchedule, NativeScheduleWait } from "./ChatSchedule.js";
@@ -68,6 +69,7 @@ import { answerSources } from "./artifacts.js";
 import "./chat.css";
 
 const NO_SOURCES: readonly string[] = [];
+const draftKeyOf = (chatID: string | undefined) => JSON.stringify(["chat", chatID]);
 
 /**
  * „KI überall“: was der Chat von der offenen Ansicht mitbekommt – als Pille über dem Composer. Gedrückt heißt: geht
@@ -351,7 +353,7 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
 
   // Gesprächsführung nach Odysseus: Slash-Befehle, Bearbeiten, Umbenennen, Export.
   // Panel und Vollseite sind dasselbe Gespräch: „Open as page“ nimmt den angefangenen Text mit.
-  const draftKey = JSON.stringify(["chat", s.chatID]);
+  const draftKey = draftKeyOf(s.chatID);
   const untouched = useRef(quiet);
   if (!quiet) untouched.current = false;
   const touch = () => { untouched.current = false; };
@@ -429,6 +431,7 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
     () => sent.current && sent.current.chatID === s.chatID && typed.current !== sent.current.text ? typed.current.trim() : "");
   const report = (p: Promise<unknown>) => void p.catch((e: unknown) => toast.show(e instanceof Error ? e.message : String(e)));
   const deleteChat = (id: string) => report(controller.remove(id).then(({ step, open }) => {
+    deviceDraft(draftKeyOf(id)).leaveDevice();
     if (step) chatDeleted(step, open ? () => void controller.open(id) : undefined, async () => (await controller.remove(id)).step);
   }));
   const rowActions: ChatRowActions = {

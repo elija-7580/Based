@@ -244,6 +244,11 @@ test("Artefakt: Leiste von iOS, das Artefakt in seiner eigenen Ansicht", async (
   await act(page, "frame", "ready", first.id);
   await expect.poll(async () => (await shown())?.shown).toBe(true);
   await expect(page.getByText("Loading preview…")).toHaveCount(0);
+  // Hell und Dunkel: dieselbe Seite, nur ihre Farben kommen nach (Astra F131).
+  expect(first).not.toHaveProperty("look");
+  await page.evaluate(() => { document.documentElement.dataset["theme"] = document.documentElement.dataset["theme"] === "dark" ? "light" : "dark"; });
+  await expect.poll(async () => (await shown() as { look?: string } | null)?.look).toContain("color-scheme:");
+  expect((await shown())!.id).toBe(first.id);
   // Der Gerätespeicher steht im Menü und nimmt der Seite keinen Platz.
   await expect(page.getByText("Remember app state")).toHaveCount(0);
   await act(page, "frame", "said", first.id, JSON.stringify({ basedPreview: { kind: "blank", on: true } }));
