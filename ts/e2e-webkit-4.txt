@@ -1,61 +1,61 @@
-success 00992e6b526a24eedb1340bd6f5113890f1e64fd
+success 341992aba01f88e2365bb8eeddd39fce892cc888
+  ✓  412 [webkit] › e2e/settings.spec.ts:368:3 › Aufbau: jede Seite kurz, ohne Kästen, Linien bündig mit dem Titel (light) (8.2s)
+  ✓  414 [webkit] › e2e/sidebar-menu.spec.ts:68:1 › Seitenmenü bleibt im kleinsten Fenster ganz sichtbar (6.2s)
+  ✓  416 [webkit] › e2e/sidebar-menu.spec.ts:97:1 › Alle Bereiche bleiben im kleinsten Fenster sichtbar, auch mit den Orten von Tasks (3.8s)
+  ✓  415 [webkit] › e2e/settings.spec.ts:368:3 › Aufbau: jede Seite kurz, ohne Kästen, Linien bündig mit dem Titel (dark) (8.2s)
+  ✓  418 [webkit] › e2e/settings.spec.ts:409:1 › Übersicht: Theme mit Vorschau, Freigabe und Wege wirken sofort und führen zur Seite (5.2s)
+  ✓  417 [webkit] › e2e/split.spec.ts:23:1 › ⌥-Klick öffnet daneben; jede Hälfte hat ihren Verlauf; Leisten wirken auf die aktive Hälfte (6.7s)
+  ✓  419 [webkit] › e2e/settings.spec.ts:438:1 › Alte Adressen öffnen die Seite, auf der ihr Abschnitt jetzt steht, und rollen dorthin (3.2s)
+  ✓  420 [webkit] › e2e/split.spec.ts:77:1 › Rechtsklick → Open in split view; zweites Ziel ersetzt die andere Hälfte; Tab schließen löst auf (5.8s)
+  ✓  421 [webkit] › e2e/settings.spec.ts:449:1 › Agents: Regeln und Budget stehen mit ihrem „Save“ in einer Karte; Background work ist eine Karte wie die anderen (3.4s)
+  ✓  423 [webkit] › e2e/settings.spec.ts:468:1 › Based MCP verbindet nur Apps; Ideen und Suche stehen bei Models; Sync & server ohne Terminal und Ordner (3.8s)
+  ✓  422 [webkit] › e2e/split.spec.ts:99:3 › Geteilte Ansicht in drei Größen (light): nichts ragt hinaus; im kleinen Fenster weicht die Seitenleiste (5.5s)
+  ✓  424 [webkit] › e2e/startup-perf.spec.ts:132:1 › Tippen zeichnet nur das eigene Textfeld neu (5.6s)
+  ✓  425 [webkit] › e2e/split.spec.ts:99:3 › Geteilte Ansicht in drei Größen (dark): nichts ragt hinaus; im kleinen Fenster weicht die Seitenleiste (5.2s)
+  ✓  427 [webkit] › e2e/split.spec.ts:122:1 › Library in der halben Fläche: der Name bekommt den Platz, Art und Ort fallen weg (3.8s)
+  ✓  426 [webkit] › e2e/switch-parity.spec.ts:42:1 › AI-Knopf in der Kopfzeile öffnet und schließt das Chat-Panel (wie ⌘J) (5.6s)
+  ✓  428 [webkit] › e2e/split.spec.ts:141:1 › Geteilt: Tasten eines Bereichs wirken nur in der aktiven Hälfte (4.4s)
+  ✓  429 [webkit] › e2e/switch-parity.spec.ts:55:1 › ⇧⌘U öffnet die Elternseite; oben angekommen passiert nichts (5.6s)
+  ✓  430 [webkit] › e2e/split.spec.ts:160:1 › drag Tasks beside Home, resize, close and pair the existing tabs again (6.2s)
+  ✓  431 [webkit] › e2e/switch-parity.spec.ts:67:1 › Datenbank-Zeile: Breadcrumb zeigt Datenbank und Seiten darüber, ⇧⌘U springt zur Datenbank (5.4s)
+  ✓  432 [webkit] › e2e/split.spec.ts:185:1 › Split view menu opens Tasks next to a page (4.7s)
+  ✓  434 [webkit] › e2e/split.spec.ts:195:1 › Split view menu stays open while the page is still loading (3.7s)
+  ✓  433 [webkit] › e2e/switch-parity.spec.ts:90:1 › Einstellungen → Pages: neue Seiten mit Serif und voller Breite, Rechtschreibprüfung aus (7.7s)
+  ✓  435 [webkit] › e2e/split.spec.ts:216:1 › Escape returns to Split view after keyboard navigation on Home, Library and People (5.1s)
+  ✓  436 [webkit] › e2e/switch-parity.spec.ts:109:1 › Bild: Doppelklick zeigt es groß, Esc schließt; Breite bleibt nach dem Neuladen (9.3s)
+  ✓  437 [webkit] › e2e/ui-finish-list.spec.ts:9:3 › Laufliste zeigt die Entscheidung unter dem Titel und hält die Agenten bündig (light) (7.7s)
+  ✓  438 [webkit] › e2e/mac-review.spec.ts:21:1 › 2, 47: eine offene Freigabe lässt sich im Eingang nicht wegräumen (9.5s)
+  ✓  439 [webkit] › e2e/ui-finish-list.spec.ts:9:3 › Laufliste zeigt die Entscheidung unter dem Titel und hält die Agenten bündig (dark) (9.1s)
+  ✓  440 [webkit] › e2e/mac-review.spec.ts:43:1 › 8: Escape fragt nach, bevor ein angefangenes Formular verschwindet (8.1s)
+  ✓  442 [webkit] › e2e/mac-review.spec.ts:65:1 › 12: was Suche oder Filter verbergen, wandert nicht ungesehen in den Papierkorb (9.6s)
+  ✓  441 [webkit] › e2e/screen-review.spec.ts:26:1 › Freigaben: wer fragt und um welche Seite es geht, auf Home und unter Agents (14.3s)
+  ✓  443 [webkit] › e2e/mac-review.spec.ts:80:1 › 44: schmaler Kalender zeigt drei lesbare Tage, breit die Woche; die eigene Wahl bleibt (8.9s)
+  ✓  444 [webkit] › e2e/screen-review.spec.ts:47:1 › Tasks: Suche ohne Treffer nennt den Suchtext, der Hinweis am Feld bleibt weg (10.4s)
+  ✓  445 [webkit] › e2e/mac-review.spec.ts:89:1 › 4, 11: „Assign task“ im Kopf meint den gewählten Agenten, ein Entwurf bleibt bei seinem Empfänger (4.4s)
+  ✓  446 [webkit] › e2e/screen-review.spec.ts:61:49 › Analytics: Balken auf einer Linie, Kacheln in vollen Reihen, Reiter ohne Laufleiste · light (9.0s)
+  ✓  447 [webkit] › e2e/mac-review.spec.ts:115:1 › 3: Zurück fragt bei einem angefangenen Termin nach (9.1s)
+  ✓  448 [webkit] › e2e/screen-review.spec.ts:61:49 › Analytics: Balken auf einer Linie, Kacheln in vollen Reihen, Reiter ohne Laufleiste · dark (8.5s)
+  ✓  449 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (900×600) (13.2s)
+  ✓  450 [webkit] › e2e/screen-review.spec.ts:83:1 › Graph: alle Linkarten aus sagt, was zu tun ist (8.8s)
+  ✓  452 [webkit] › e2e/screen-review.spec.ts:91:1 › Seite: Elternseite behält ihren Namen im Kopf, Erwähnungen beginnen an der Textkante (9.8s)
+  ✓  451 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1280×820) (13.1s)
+  ✓  453 [webkit] › e2e/screen-review.spec.ts:112:1 › Home: die Vorschau einer Aufgabe hat höchstens eine Laufleiste (9.3s)
+  ✓  454 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1512×940) (14.0s)
+  ✓  455 [webkit] › e2e/screen-review.spec.ts:123:1 › 1, 3, 10: Freigabe zeigt Seite, Ort und Anfang; Home und Eingang zählen gleich (12.7s)
+  ✓  456 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1728×1000) (13.1s)
+  ✓  457 [webkit] › e2e/screen-review.spec.ts:143:1 › 4, 13: leere Suche lässt sich leeren, was nicht passt, steht unter „More views“ (8.5s)
+  ✓  458 [webkit] › e2e/scrollbars.spec.ts:43:1 › Rollbalken: Standard-Eigenschaften nur ohne ::-webkit-scrollbar (2.3s)
+  ✓  460 [webkit] › e2e/scrollbars.spec.ts:48:1 › Rollbalken: schmale feste Spalte (8 px) in Chromium und WebKit, ohne Eckkasten (3.0s)
+  ✓  461 [webkit] › e2e/scrollbars.spec.ts:54:1 › Rollbalken: scrollbar-color von Astryx (ScrollableArea) schaltet den Based-Balken nicht ab (3.4s)
+  ✓  459 [webkit] › e2e/screen-review.spec.ts:168:1 › 6, 7: Sprachnotiz ist die Hauptaktion, Benachrichtigungen haben eine eigene Seite (8.7s)
+  ✓  462 [webkit] › e2e/scrollbars.spec.ts:60:1 › Rollbalken: Seite mit Inline-Tabelle rollt, Balken sichtbar; Bildschirmfotos hell/dunkel in drei Größen (8.5s)
+  ✓  464 [webkit] › e2e/scrollbars.spec.ts:95:1 › Rollbalken: Menü „New property“ rollt nicht waagrecht (5.4s)
+  ✓  463 [webkit] › e2e/screen-review.spec.ts:179:1 › 8, 9: das ruhige Eingabefeld verdeckt keine Entscheidung, Knöpfe stehen bei ihrer Bitte (13.9s)
+  ✓  465 [webkit] › e2e/screen-review.spec.ts:196:1 › 11, 12: Woche schneidet keinen Tag ab, Runs rollt im schmalen Fenster nur nach unten (4.6s)
+  ✓  466 [webkit] › e2e/screen-review.spec.ts:214:1 › 14, 17, 18: nächste Schritte ganz, Prozent mit Nenner, ein Umschalter bei People (4.8s)
+  ✓  467 [webkit] › e2e/screen-review.spec.ts:228:1 › 15: Eingang ohne Auswahl breit, mit Auswahl teilbar und gemerkt (5.8s)
+  ✓  468 [webkit] › e2e/screen-review.spec.ts:252:1 › 15: Doppelklick öffnet die Meldung, auch wenn die Vorschau unter dem Zeiger aufgeht (7.9s)
+  ✓  469 [webkit] › e2e/screen-review.spec.ts:264:1 › 19: ohne Modell steht die Einrichtung einmal, am Eingabefeld (4.9s)
 
-  1) [webkit] › e2e/inbox.spec.ts:289:1 › Eingang: eine Freigabe lässt sich mit Y beantworten, ohne den Eingang zu verlassen 
-
-    Error: expect(locator).toContainText(expected) failed
-
-    Locator: getByTestId('notifications-list').getByRole('option', { name: /Write the newsletter/ })
-    Expected substring: "Main agent finished"
-    Received string:    "Write the newsletterMain agent wants to create a pagenow"
-    Timeout: 15000ms
-
-    Call log:
-      - Expect "toContainText" getByTestId('notifications-list').getByRole('option', { name: /Write the newsletter/ }) with timeout 15000ms
-      - waiting for getByTestId('notifications-list').getByRole('option', { name: /Write the newsletter/ })
-        34 × locator resolved to <li role="option" data-lines="2" aria-selected="true" data-kind="needsYou" class="based-row inbox-row" data-key="run:25fae11e-440c-4820-bdd6-2d9f0b2dde42" id="inbox-row-run:25fae11e-440c-4820-bdd6-2d9f0b2dde42" aria-label="Main agent needs your approval · Write the newsletter">…</li>
-           - unexpected value "Write the newsletterMain agent wants to create a pagenow"
-
-
-      307 |   await expect(preview.getByRole("button", { name: /^Mark done/ })).toHaveCount(0);
-      308 |   await page.keyboard.press("y");
-    > 309 |   await expect(row).toContainText("Main agent finished", { timeout: 15_000 });
-          |                     ^
-      310 |   await expect(preview.getByTestId("run-approval")).toHaveCount(0);
-      311 |   await expect(preview.getByRole("button", { name: /^Mark done/ })).toBeVisible();
-      312 |   await expect(page).toHaveURL(/#notifications$/);
-        at /home/runner/work/Based/Based/apps/web/e2e/inbox.spec.ts:309:21
-
-    Error Context: test-results/inbox-Eingang-eine-Freigab-1f5ec-ne-den-Eingang-zu-verlassen-webkit/error-context.md
-
-  2) [webkit] › e2e/inbox.spec.ts:328:1 › Inbox → Suggestions: Vorschläge im Eingang verwerfen und zurückholen 
-
-    Error: expect(locator).toHaveCount(expected) failed
-
-    Locator:  getByTestId('inbox-suggestions')
-    Expected: 0
-    Received: 1
-    Timeout:  5000ms
-
-    Call log:
-      - Expect "toHaveCount" getByTestId('inbox-suggestions') with timeout 5000ms
-      - waiting for getByTestId('inbox-suggestions')
-        14 × locator resolved to 1 element
-           - unexpected value "1"
-
-
-      364 |   // 1 führt zurück zu allen Benachrichtigungen
-      365 |   await page.keyboard.press("1");
-    > 366 |   await expect(page.getByTestId("inbox-suggestions")).toHaveCount(0);
-          |                                                       ^
-      367 |   await expect(page.getByTestId("notifications-list")).toBeVisible();
-      368 | });
-      369 |
-        at /home/runner/work/Based/Based/apps/web/e2e/inbox.spec.ts:366:55
-
-    Error Context: test-results/inbox-Inbox-→-Suggestions--b162a-g-verwerfen-und-zurückholen-webkit/error-context.md
-
-  2 flaky
-    [webkit] › e2e/inbox.spec.ts:289:1 › Eingang: eine Freigabe lässt sich mit Y beantworten, ohne den Eingang zu verlassen 
-    [webkit] › e2e/inbox.spec.ts:328:1 › Inbox → Suggestions: Vorschläge im Eingang verwerfen und zurückholen 
   26 skipped
-  441 passed (20.9m)
+  443 passed (24.8m)
