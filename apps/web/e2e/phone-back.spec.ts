@@ -80,6 +80,21 @@ test("Home als erste Ansicht: Zurück schließt das Blatt, statt Based zu verlas
   await expect.poll(() => page.url()).toBe("about:blank");
 });
 
+test("Kein Ort hält Zurück fest, solange nichts offen ist", async ({ page }) => {
+  test.setTimeout(90_000);
+  await wayTo(page);
+  // Rückfragen stehen dort auch geschlossen im DOM (Library, Drive, Connections, Chat …).
+  for (const place of ["library", "drive", "connections", "chat", "team", "mail", "calendar", "tasks", "customers", "calls", "foryou", "notifications", "graph", "trash", "prefs"]) {
+    await page.evaluate((h) => { location.hash = h; }, place);
+    const there = () => hash(page).then((h) => h.startsWith("#" + place));
+    await expect.poll(there, { message: place }).toBe(true);
+    await expect(page.locator(".panel").first()).toBeVisible();
+    await page.waitForTimeout(400);
+    await page.goBack();
+    await expect.poll(() => hash(page), { message: place }).toBe("#home");
+  }
+});
+
 test.describe("am Rechner", () => {
   test.use({ viewport: { width: 1280, height: 820 }, hasTouch: false });
   test("Zurück des Browsers wechselt die Ansicht wie bisher", async ({ page }) => {
