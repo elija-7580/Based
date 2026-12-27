@@ -2,7 +2,8 @@
 // außen → Vorschlag; unsicher → Rückfrage. Die Schwellen hängen an den Berechtigungsmodi (wie im Composer:
 // Ask / Ask before edits / Work freely), an Regeln (BSD-160, permissions.ts) und am Budget des Agenten.
 // Agenten-Graph: `plan_graph` startet viele Läufe auf einmal – er ist immer ein Vorschlag (auch in „Work freely“ und
-// mit Erlaubt-Regel) und läuft erst nach „Go ahead“.
+// mit Erlaubt-Regel) und läuft erst nach „Go ahead“. Ebenso `trash_project`: die Karte ist die eine Rückfrage vor dem
+// Löschen, deshalb fragt auch eine geringe Sicherheit nicht zusätzlich vorher.
 import type { PermissionMode } from "../engine.js";
 import { validatePlan } from "./graph.js";
 import { graphNodes, type PlannedAction, type ValidPlan } from "./plan.js";
@@ -16,10 +17,13 @@ export function categoryOf(a: PlannedAction): ActionCategory {
     case "answer": case "ask": return "read";
     case "create_page": case "create_task": case "schedule": return "create";
     // schreibt in eine bestehende Projektseite
-    case "file_to_project": return "edit";
+    case "file_to_project": case "update_project": case "trash_project": return "edit";
     case "spawn_agent": case "plan_graph": return "cost";
   }
 }
+
+/** Läuft nie ohne Zustimmung an der Karte, egal welcher Modus oder welche Erlaubt-Regel gilt. */
+export const ALWAYS_ASKS: ReadonlySet<PlannedAction["type"]> = new Set(["plan_graph", "trash_project"]);
 
 /** Geschätzte Kosten einer Aktion (€): Angabe des Modells, sonst Standard je Agent bzw. je Schritt. */
 export function estimateOf(a: PlannedAction, defaultEstimateEUR = 0): number {
@@ -87,6 +91,10 @@ export function assess(plan: ValidPlan, ctx: SafetyContext): SafetyResult {
         reasons.push(`Plan “${a.title}” starts ${a.nodes.length} agents after your OK`);
       }
     }
+    if (a.type === "trash_project") {
+      d = "propose";
+      reasons.push("Deleting a project needs your OK");
+    }
     if (d !== "deny" && (a.type === "spawn_agent" || a.type === "plan_graph")) {
       const est = estimateOf(a, ctx.defaultEstimateEUR);
       if (ctx.perTaskEUR !== undefined && est > ctx.perTaskEUR) {
@@ -106,13 +114,13 @@ export function assess(plan: ValidPlan, ctx: SafetyContext): SafetyResult {
       } else if (rule.effect === "ask" && d !== "deny") {
         d = "propose";
         reasons.push(rule.reason);
-      } else if (rule.effect === "allow" && d === "propose" && !ctx.fixedMode && a.type !== "plan_graph" && !(a.type === "spawn_agent" && reasons.some((r) => r.includes("€")))) {
+      } else if (rule.effect === "allow" && d === "propose" && !ctx.fixedMode && !ALWAYS_ASKS.has(a.type) && !(a.type === "spawn_agent" && reasons.some((r) => r.includes("€")))) {
         // Erlaubt-Regel hebt die Modus-Frage auf, nie die Budgetgrenze
         d = "auto";
         reasons.splice(reasons.findIndex((r) => r.startsWith("Ask")), 1);
       }
     }
-    if (d !== "deny" && a.confidence < minConf && !question) {
+    if (d !== "deny" && a.type !== "trash_project" && a.confidence < minConf && !question) {
       question = { actionID: a.id, text: `Not sure${a.reason ? ` (${a.reason})` : ""}. ${capitalize(describeAction(a))}?`, options: ["Yes, do it", "File as note"] };
     }
     decisions[a.id] = d;
@@ -135,6 +143,8 @@ function describeAction(a: PlannedAction): string {
     case "spawn_agent": return `start an agent for “${a.title}”`;
     case "plan_graph": return `propose the plan “${a.title}” (${a.nodes.length} steps)`;
     case "schedule": return `schedule “${a.title}” (${a.when})`;
+    case "update_project": return "change the project";
+    case "trash_project": return "move the project to the Trash";
     case "ask": return a.question;
   }
 }

@@ -8,7 +8,7 @@ import { dateText } from "@based/core";
 import { dependencyState } from "../agents/graph.js";
 import { retryText, retryWaits } from "../agents/recovery.js";
 import { BUDGET_BUSY, projectSpentThisMonth } from "../agents/budget.js";
-import { actionLabel, graphWaves, type GraphStepView, type PlannedAction } from "../agents/plan.js";
+import { actionLabel, graphWaves, isTrashPlan, type GraphStepView, type PlannedAction } from "../agents/plan.js";
 import { isRunFinished, toMs } from "../agents/basics.js";
 import type { AgentData, ProjectData, Rec, RunData, ScheduleData } from "../agents/records.js";
 import type { AgentSnapshot, TaskView } from "../agents/store.js";
@@ -63,6 +63,11 @@ export interface TaskCardView {
   reasons: string[];
   /** Vorschlag lässt sich bestätigen (nicht alles blockiert). */
   canConfirm: boolean;
+  /** Aufschrift der beiden Knöpfe eines Vorschlags; beim Löschen eines Projekts sagen sie, was geschieht. */
+  confirmLabel: string;
+  dismissLabel: string;
+  /** Der Vorschlag löscht etwas: der Knopf ist rot. */
+  danger: boolean;
   /** Vorschlag hat mit Budget/Limit zu tun → „Raise budget“. */
   aboutBudget: boolean;
   answer?: string;
@@ -109,11 +114,13 @@ export function taskCard(task: TaskView, runs: readonly Rec<RunData>[], projectN
     ...(a.type === "plan_graph" ? { graph: graphWaves(a) } : {}),
   }));
   const reasons = d.proposal ?? [];
+  // Löschen fragt mit eigenen Worten, und „Keep project“ legt keine Notiz ab.
+  const deletes = d.state === "proposal" && isTrashPlan(d.plan);
   const head = {
     received: d.waiting ? `Saved · waiting: ${d.waiting}` : "Received",
     understanding: "Main agent · is reading this …",
     question: d.delegatedRunIDs?.length ? "Main agent · review results" : "Main agent · needs one answer",
-    proposal: "Main agent · proposes",
+    proposal: deletes ? "Main agent · needs your OK" : "Main agent · proposes",
     executing: "Main agent · doing it …",
     done: "Done",
     handedOff: "Handed to an agent",
@@ -123,7 +130,7 @@ export function taskCard(task: TaskView, runs: readonly Rec<RunData>[], projectN
   }[phase];
   const view: TaskCardView = {
     id: task.id, phase, input: requestTitle(d), head, plan, reasons,
-    canConfirm: plan.some((a) => !a.blocked), aboutBudget: reasons.some((r) => /budget|limit/i.test(r)),
+    canConfirm: plan.some((a) => !a.blocked), confirmLabel: deletes ? "Delete project" : "Go ahead", dismissLabel: deletes ? "Keep project" : "File as note", danger: deletes, aboutBudget: !deletes && reasons.some((r) => /budget|limit/i.test(r)),
     canUndo: d.state === "done" && (d.undo?.length ?? 0) > 0,
     flight: phase === "handedOff" ? "ring" : actions.some((a) => a.type === "schedule") && phase === "done" ? "planned" : phase === "done" || phase === "fallback" || phase === "answered" ? "done" : "none",
   };

@@ -52,10 +52,11 @@ async function pick(page: Page, name: string) {
   return picker;
 }
 
-const fits = (page: Page, el: Locator) => el.evaluate((node) => {
+// Der Dialog fährt herein: erst am Ziel zählt, ob er ins Fenster passt.
+const fits = (page: Page, el: Locator) => expect.poll(() => el.evaluate((node) => {
   const r = node.getBoundingClientRect();
   return r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight;
-}).then((ok) => expect(ok, "inside the window").toBe(true)).then(() => page);
+}), "inside the window").toBe(true).then(() => page);
 
 for (const [width, height, theme] of variants) {
   test(`Textzelle: @ wählt Seite und Aufgabe, die Zelle verlinkt, das Ziel nennt die Zeile (${width}, ${theme})`, async ({ page }) => {

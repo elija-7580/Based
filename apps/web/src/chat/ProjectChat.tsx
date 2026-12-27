@@ -10,6 +10,7 @@ import { BasedButton, BasedEmpty, BasedLinkRow, BasedNavRow, BasedShowMore } fro
 import { AgentQuestion, AgentText } from "../components/AgentText.js";
 import { MentionText } from "../components/MentionText.js";
 import { Composer } from "../components/Composer.js";
+import { RestoreProject } from "../home/deleteProject.js";
 import { PlannerControls } from "../home/PlannerControls.js";
 import { Icon } from "../icons.js";
 import { HistoryButtons } from "../shell/AreaTopbar.js";
@@ -64,8 +65,9 @@ export function ProjectChat({ client, history, projectID }: { client: StoreClien
   };
   const projectName = (id: string) => snap?.projects.find((p) => p.id === id)?.name;
   const disabled = !!pending || saving;
+  const trashed = project ? undefined : snap?.trashedProjects?.find((p) => p.id === projectID);
   const status = !state.ready ? "Connecting…" : state.status.state === "readonly" ? "Read-only workspace"
-    : !snap ? "Loading project…" : !project ? "This project is unavailable. Choose another context."
+    : !snap ? "Loading project…" : trashed ? `“${trashed.name}” is in the Trash.` : !project ? "This project is unavailable. Choose another context."
       : project.data.status === "paused" ? "This project is paused." : project.data.status === "done" ? "This project is complete." : undefined;
   // iPhone-App: Wo nichts zu schreiben ist, zeichnet iOS den Chat; ein laufendes Projekt steht weiter hier.
   const native = useIsPhone() && nativeScreens() && state.ready && !!snap && !!status;
@@ -101,7 +103,10 @@ export function ProjectChat({ client, history, projectID }: { client: StoreClien
             <h2 className="t-section">{project.name}</h2>
             {project.data.goal && <p className="t-desc">{project.data.goal}</p>}
           </header>}
-          {loadError ?? (status && <p className="t-desc" role="status">{status}</p>)}
+          {trashed ? <div className="thread-intro">
+            <p role="status">{status}</p>
+            {state.status.state !== "readonly" && !isGuest() && <div className="thread-actions"><RestoreProject client={client} project={trashed} /></div>}
+          </div> : loadError ?? (status && <p className="t-desc" role="status">{status}</p>)}
           {writable && !entries.length && <BasedEmpty icon={<Icon name="chat" />} title="What should Based work on?"
             description="Give the main agent a task. Questions, delegated steps and results will appear here." />}
           <BasedShowMore items={entries} limit={8} noun="requests">
@@ -116,7 +121,7 @@ export function ProjectChat({ client, history, projectID }: { client: StoreClien
                 </div>
                 {card && <p className="thread-input"><MentionText text={card.input} /></p>}
                 {card && deciding && <>
-                  {card.plan.map((step) => <div key={step.id} className="t-desc">{step.label}{step.blocked && " · Blocked"}
+                  {card.plan.map((step) => <div key={step.id} className={card.danger ? undefined : "t-desc"}>{step.label}{step.blocked && " · Blocked"}
                     {step.graph && <PlanGraphSteps waves={step.graph} />}</div>)}
                   {card.reasons.map((reason, i) => <p key={i} className="t-desc">{reason}</p>)}
                 </>}
@@ -136,8 +141,8 @@ export function ProjectChat({ client, history, projectID }: { client: StoreClien
                   {writable && <div className="thread-actions">
                     {card.phase === "question" && card.question?.options.filter((o) => o !== "File as note").map((o) =>
                       <BasedButton key={o} label={o} disabled={disabled} onClick={() => void act(card.id, () => rt.runner.answer(card.id, o))} />)}
-                    {card.phase === "proposal" && card.canConfirm && <BasedButton label="Go ahead" disabled={disabled} onClick={() => void act(card.id, () => rt.runner.confirm(card.id))} />}
-                    {deciding && <BasedButton label="File as note" variant="ghost" disabled={disabled} onClick={() => void act(card.id, () => rt.runner.dismiss(card.id))} />}
+                    {card.phase === "proposal" && card.canConfirm && <BasedButton label={card.confirmLabel} variant={card.danger ? "danger" : "secondary"} disabled={disabled} onClick={() => void act(card.id, () => rt.runner.confirm(card.id))} />}
+                    {deciding && <BasedButton label={card.dismissLabel} variant="ghost" disabled={disabled} onClick={() => void act(card.id, () => rt.runner.dismiss(card.id))} />}
                     {request?.data.state === "failed" && <BasedButton label="Retry" disabled={disabled} onClick={() => void act(card.id, () => rt.runner.retry(card.id))} />}
                     {card.canUndo && <BasedButton label="Undo" variant="ghost" disabled={disabled} onClick={() => void act(card.id, () => rt.runner.undo(card.id))} />}
                   </div>}
@@ -156,7 +161,7 @@ export function ProjectChat({ client, history, projectID }: { client: StoreClien
             {writable && <PlannerControls ready={ui.ready} client={client} snap={snap} projectID={projectID} setProject={choose} hideProject
               setup={settings ? undefined : setup} onError={setError} onSaving={setSaving} />}
           </div>
-          {writable && <p className="t-meta thread-hint">{ui.ready ? "Each message starts a new project request." : "Requests wait until the planner is ready."}</p>}
+          {writable && <p className="t-meta thread-hint">{ui.ready ? "Each message starts a new request." : "Requests wait until the planner is ready."}</p>}
           <Composer client={client} inputID={inputID} draftKey={JSON.stringify(["project-chat", projectID])}
             label="Ask the main agent" onDraftChange={setDraft} showDetails={false} disabled={!writable || disabled}
             placeholder="Give the main agent a task"
