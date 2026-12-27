@@ -11,7 +11,7 @@
 // bekommen ihren Namen (nur diese Records, nichts sonst wird umgeschrieben).
 import { randomUUID } from "node:crypto";
 import {
-  isGeneratedVoiceTitle, isTrashed, meetingInfo, meetingTranscript, plainText, renameVoiceNote, replaceTranscript, setMeetingStatus,
+  dropRepeatedTranscript, isGeneratedVoiceTitle, isTrashed, meetingInfo, meetingTranscript, plainText, renameVoiceNote, replaceTranscript, setMeetingStatus,
   updateMeeting, VOICE_NOTES_PAGE_ID, type WorkspaceStore,
 } from "@based/core";
 import { getRecord, NOTIFICATION_TYPE, type NotificationData } from "@based/brain";
@@ -161,8 +161,13 @@ export function registerVoiceTranscripts(opts: VoiceTranscriptOptions) {
     if (!opts.background || stopped) return;
     for (const key of change.keys) {
       if (!key.startsWith("block:")) continue;
-      const id = key.slice(6);
-      if (store.blocks.get(id)?.type === "meeting" && candidate(id)) later(id, grace);
+      const id = key.slice(6), block = store.blocks.get(id);
+      if (block?.type === "meeting" && candidate(id)) later(id, grace);
+      // Der Text vom Gerät kommt nach dem vom Server an: dieselbe Fassung bleibt nur einmal stehen.
+      if (block?.type === "transcript" && block.parent.startsWith("b:")) {
+        const meeting = block.parent.slice(2);
+        if (meetingInfo(store, meeting)?.voiceNote) queueMicrotask(() => { if (!stopped) dropRepeatedTranscript(store, meeting); });
+      }
     }
   });
   recover();

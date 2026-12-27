@@ -6,7 +6,7 @@ import { ASSET_HASH, type AssetStore } from "./assets.js";
 import { TRANSCRIBE_BODY_LIMIT, type registerTranscribeRoutes } from "./transcribe.js";
 import { randomUUID } from "node:crypto";
 import {
-  blockCommands, createPage, derivedID, isTrashed, meetingInfo, meetingTranscript, plainText, replaceTranscript, transcriptText, type WorkspaceStore,
+  blockCommands, createPage, derivedID, dropRepeatedTranscript, isTrashed, meetingInfo, meetingTranscript, plainText, replaceTranscript, transcriptText, type WorkspaceStore,
 } from "@based/core";
 import {
   writeScope, mayAppend, fromMs, getRecord, MAIN_AGENT_ID, NOTIFICATION_TYPE, putRecord, RUN_TYPE, toMs, updateRecord,
@@ -293,6 +293,8 @@ export function registerCaptureIdeas(router: Router, opts: Options) {
       ]);
       if (!sameRule()) return;
       const current = receipt(id, setting, !!manual)!;
+      // Die App kann dieselbe Aufnahme inzwischen selbst umgewandelt haben. Derselbe Text noch einmal ist keine Änderung.
+      if (audio) for (const block of store.children("b:" + page)) if (store.blocks.get(block)?.type === "meeting") dropRepeatedTranscript(store, block);
       if (controller.signal.aborted || !permitted() || !validParent(destination) || content(page, current.data) !== text
         || store.blocks.has(pageID) || store.persistence?.tombstone(`block:${pageID}`)) {
         return record("failed", "Source or destination changed. Check the note before retrying.");

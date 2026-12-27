@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
-import { createPage, derivedID, meetingTranscript } from "@based/core";
+import { createPage, derivedID, meetingTranscript, transcriptChunks, type WorkspaceStore } from "@based/core";
 import { getRecord, localModels, NOTIFICATION_TYPE, saveQuickCapture, ScriptedEngine, type NotificationData } from "@based/brain";
 import { auth, get, post, startApp } from "./helpers.js";
 
@@ -69,3 +69,35 @@ fs.writeFileSync(arg("-of") + ".json", JSON.stringify({ transcription: [
     if (!real) expect(readFileSync(join(dir, "calls"), "utf8")).toBe("1");
   } finally { await app.close(); }
 }, 40000);
+
+it("files a voice idea when the app sends the same transcript meanwhile, and keeps the text once", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "based-voice-twice-"));
+  const wav = Buffer.from(localModels.encodeWav(new Float32Array(32000))), hash = createHash("sha256").update(wav).digest("hex");
+  const bin = join(dir, "whisper-cli"), model = join(dir, "model");
+  writeFileSync(model, "fixture");
+  writeFileSync(bin, `#!/usr/bin/env node
+const arg = flag => process.argv[process.argv.indexOf(flag) + 1];
+require("node:fs").writeFileSync(arg("-of") + ".json", JSON.stringify({ transcription: [{ text: "Fünf Menschen befragen", offsets: { from: 0, to: 2000 } }] }));`, { mode: 0o700 });
+  let late = (): void => undefined;
+  const engine = Object.assign(new ScriptedEngine({ script: () => {
+    late();
+    return [{ text: "Ausarbeitung" }, { event: { type: "result", text: "Ausarbeitung", isError: false } }];
+  } }), { modelRef: "chatgpt/auto" });
+  const app = await startApp({ db: join(dir, "workspace.sqlite"), agentEngine: () => () => engine, whisper: { bin, model, threads: 2 }, scheduleEvery: 3600000 });
+  try {
+    const store: WorkspaceStore = app.sync.store, parentID = createPage(store, { title: "Ideen" });
+    expect((await post(app.url + "/agents/v1/capture-ideas", { enabled: true, model: "chatgpt/auto", parentID, voiceParentID: parentID })).status).toBe(200);
+    const page = saveQuickCapture(store, { source: "inbox", at: Date.now() + 10, id: "twice", duration: 2, asset: { id: hash, name: "Idee.wav", size: wav.length, mime: "audio/wav" } });
+    const meeting = store.children("b:" + page)[0]!;
+    // Das Gerät hat dieselbe Aufnahme selbst umgewandelt, sein Text kommt an, während das Modell schreibt.
+    late = () => store.transact("Vom Gerät", (tx) => {
+      const own = structuredClone(transcriptChunks(store, meeting)[0]!);
+      tx.put({ kind: "block", data: { ...own, id: crypto.randomUUID(), props: { segments: own.props!.segments!.map((x) => ({ ...x, id: crypto.randomUUID() })) } } });
+    });
+    expect((await fetch(app.url + "/sync/v2/asset/" + hash, { method: "PUT", headers: auth, body: wav })).status).toBe(200);
+    const receipt = () => getRecord<NotificationData>(store, NOTIFICATION_TYPE, derivedID("capture-inbox-v1", "inbox", "twice"))?.data.captureIdea;
+    await vi.waitFor(() => expect(receipt()).toMatchObject({ stage: "transcribed", status: "filed" }), { timeout: 5000 });
+    await vi.waitFor(() => expect(meetingTranscript(store, meeting).map((x) => x.t)).toEqual(["Fünf Menschen befragen"]));
+    expect(engine.requests).toHaveLength(1);
+  } finally { await app.close(); }
+}, 20000);

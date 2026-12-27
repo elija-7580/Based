@@ -1,7 +1,7 @@
 // BSD-226: Aufnahmedienst der Meeting-Notizen mit Fake-Aufnahme, festem Transkript und ScriptedEngine.
 import { describe, expect, it } from "vitest";
 import {
-  createMeeting, findMeetingSection, meetingInfo, meetingSummaryTexts, meetingTranscript, MemoryPersistence, citations, recordingCutNote, updateMeeting, WorkspaceStore,
+  createMeeting, findMeetingSection, meetingInfo, meetingSummaryTexts, meetingTranscript, replaceTranscript, MemoryPersistence, citations, recordingCutNote, updateMeeting, WorkspaceStore,
   type AudioTrackRole,
 } from "@based/core";
 import {
@@ -184,6 +184,17 @@ describe("MeetingRecorder", () => {
     await b.rec.finalize(b.store, b.m, { force: true });
     expect(meetingInfo(b.store, b.m)!.transcribePending).toBeUndefined();
     expect(meetingTranscript(b.store, b.m).length).toBe(2);
+    // Sprachnotiz: Der Server war während der Umwandlung schneller, sein Text bleibt der einzige
+    const c = setup({ defer: () => onBattery });
+    await c.rec.start(c.store, c.m);
+    c.cap().advance(3);
+    await c.rec.stop();
+    const going = c.rec.finalize(c.store, c.m, { force: true, first: true });
+    replaceTranscript(c.store, c.m, [{ id: "server", s: 0, e: 3, t: "From the server" }], "whisper.cpp");
+    await going;
+    expect(meetingTranscript(c.store, c.m).map((s) => s.t)).toEqual(["From the server"]);
+    expect(meetingInfo(c.store, c.m)).toMatchObject({ status: "done" });
+    expect(meetingInfo(c.store, c.m)!.transcribePending).toBeUndefined();
   });
 
   it("Pause stempelt nicht; Mikrofon + Systemton als getrennte Spuren (Me/Others)", async () => {

@@ -439,8 +439,9 @@ export class MeetingRecorder {
   /**
    * Finaler Durchlauf: jede Spur neu transkribieren (ersetzt das Live-Transkript). Ohne Transcriber: nur Status.
    * Will der Host später transkribieren (`deferTranscription`), bleibt es bei `transcribePending`, außer mit `force`.
+   * `first`: nur der erste Text zählt. Hat der Server die Aufnahme inzwischen selbst umgewandelt, bleibt seiner stehen.
    */
-  async finalize(store: WorkspaceStore, meetingID: string, opts: { force?: boolean } = {}): Promise<void> {
+  async finalize(store: WorkspaceStore, meetingID: string, opts: { force?: boolean; first?: boolean } = {}): Promise<void> {
     const info = meetingInfo(store, meetingID);
     // „done“ räumt Meldungen weg. Dass die Aufnahme vor dem Ende abriss, bleibt auch mit Transkript wahr.
     const cut = isRecordingCutNote(info?.error) ? info?.error : undefined;
@@ -470,6 +471,11 @@ export class MeetingRecorder {
       }
       const ctx = { language: info.language, vocabulary: meetingVocabulary(store, meetingID, 100) };
       const result = await transcriber.final(audio, ctx);
+      if (opts.first && meetingTranscript(store, meetingID).length) {
+        updateMeeting(store, meetingID, (m) => { delete m.transcribePending; }, { name: "Meeting status", undoable: false });
+        done();
+        return;
+      }
       const hasSystem = tracks.some((t) => t.role === "system");
       const segments = cleanTranscript(result.segments).map((sg) => withDefaultSpeaker(sg, hasSystem));
       replaceTranscript(store, meetingID, segments, transcriber.id);

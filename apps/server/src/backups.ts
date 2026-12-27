@@ -4,6 +4,7 @@
 // statt still auf die interne Platte zu schreiben (unter /Volumes entstünde sonst ein gleichnamiger Ordner). Logik in @based/core (`writeSnapshot`, `pruneBackups`, `planRestoreInSteps`); hier nur das
 // Dateisystem (atomar: .tmp + rename), der Takt (stündlich, wenn sich etwas geändert hat, und beim Beenden) und
 // die Dateien aus dem Asset-Speicher.
+import { createHash } from "node:crypto";
 import { mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { applyRestore, listSnapshots, planRestoreInSteps, pruneBackups, readSnapshot, snapshotAssetIDsInSteps, writeSnapshot, type BackupTarget, type SnapshotAssetCache, type SnapshotInfo, type StepOptions, type WireRecord, type WorkspaceStore } from "@based/core";
@@ -17,6 +18,21 @@ export const unreachableMessage = (dir: string) => `The backup folder isn't avai
 async function bytesOf(path: string): Promise<Uint8Array> {
   const b = await readFile(path);
   return new Uint8Array(b.buffer, b.byteOffset, b.length);
+}
+
+/** Die Sicherung aus der Vorschau liegt so nicht mehr im Ordner (anderer Ordner, ersetzt, weggeräumt). */
+export class BackupChanged extends Error {
+  constructor() { super("This backup is no longer the one from the preview. Nothing was restored. Choose a backup again."); }
+}
+
+/** Kennung einer Sicherung: ihr Inhalt, nicht ihr Name (in einem anderen Ordner kann er etwas anderes meinen). In Stücken, damit der Server dazwischen antwortet. */
+async function identityOf(data: Uint8Array): Promise<string> {
+  const hash = createHash("sha256");
+  for (let at = 0; at < data.length; at += 4 << 20) {
+    if (at) await new Promise<void>((r) => setImmediate(r));
+    hash.update(data.subarray(at, at + (4 << 20)));
+  }
+  return hash.digest("hex");
 }
 
 /** Abstand der ersten Sicherung zum Start: Zeit für die ersten Anfragen der Geräte, die sich gerade wieder verbinden. */
@@ -183,16 +199,29 @@ export class Backups {
 
   list() { return listSnapshots(this.target); }
 
+  /** Einen Stand lesen, samt seiner Kennung. `expected`: nur genau diesen – geprüft an denselben Bytes, die danach gelten. */
+  private async open(name: string, expected?: string) {
+    let id = "";
+    const read = await readSnapshot({ ...this.target, read: async (p) => {
+      const data = await this.target.read(p).catch((e: NodeJS.ErrnoException) => { throw expected !== undefined && e.code === "ENOENT" ? new BackupChanged() : e; });
+      id = await identityOf(data);
+      if (expected !== undefined && id !== expected) throw new BackupChanged();
+      return data;
+    } }, name, { reuse: this.store, steps: this.steps });
+    return { id, read };
+  }
+
   /**
+   * `id`: Kennung dieses Stands, für `restore`.
    * BSD-648: dazu `damaged`, wenn der Stand unvollständig ist (die Rückfrage sagt es).
    * BSD-649: ein beschädigter Stand bringt nur seinen lesbaren Teil zurück und entfernt nichts.
    */
   async preview(name: string) {
-    const read = await readSnapshot(this.target, name, { reuse: this.store, steps: this.steps });
+    const { id, read } = await this.open(name);
     const live = await planRestoreInSteps(this.store, read.records, { keepUnlisted: !!read.damaged, steps: this.steps });
     try {
       const pages = live.current().pages;
-      return read.damaged ? { pages, damaged: read.damaged } : { pages };
+      return read.damaged ? { id, pages, damaged: read.damaged } : { id, pages };
     } finally {
       live.close();
     }
@@ -201,13 +230,14 @@ export class Backups {
   /**
    * Wiederherstellen (ersetzen; bei beschädigtem Stand nur ergänzen, BSD-649). Vorher wird der aktuelle Stand gesichert – so ist es selbst rückgängig zu machen.
    * `missing`: Dateien, die der Stand nennt, die aber weder hier noch im Backup lesbar sind.
+   * `id` aus der Vorschau: liegt unter dem Namen ein anderer Stand, wird nichts eingespielt (`BackupChanged`).
    */
-  restore(name: string): Promise<{ before: string | undefined; pages: { added: number; changed: number; removed: number }; missing: string[] }> {
-    return this.queue(() => this.replace(name));
+  restore(name: string, id?: string): Promise<{ before: string | undefined; pages: { added: number; changed: number; removed: number }; missing: string[] }> {
+    return this.queue(() => this.replace(name, id));
   }
 
-  private async replace(name: string) {
-    const read = await readSnapshot(this.target, name, { reuse: this.store, steps: this.steps });
+  private async replace(name: string, id?: string) {
+    const { read } = await this.open(name, id);
     // BSD-558: fehlende Dateien ZUERST aus dem Backup zurück in den Asset-Speicher. Der Stand davor räumt auf und
     // kann dabei genau diesen Stand samt der Dateien löschen, auf die nur er zeigt (z. B. ein inzwischen gelöschtes Bild).
     const missing: string[] = [];

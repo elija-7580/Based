@@ -58,7 +58,7 @@ import { MemberAccounts, memberOf, ownerOnlyRoute, registerMembers } from "./mem
 import { AuditRetention, registerAuditRetention } from "./audit-retention.js";
 import { BackupStatus, registerBackupStatus } from "./backup-status.js";
 import { AuditLog, registerAudit, SERVER_ACTOR, type AuditActor } from "./audit.js";
-import { Backups, unreachableMessage } from "./backups.js";
+import { BackupChanged, Backups, unreachableMessage } from "./backups.js";
 import { FolderSyncService } from "./folder-sync.js";
 import { registerSandboxRoutes } from "./sandbox-routes.js";
 import { registerTranscribeRoutes, type WhisperConfig } from "./transcribe.js";
@@ -735,7 +735,16 @@ export function createApp(opts: AppOptions): App {
     });
     router.add("POST", "/backups", async () => (await backups.reachable()) ? json({ snapshot: (await backups.snapshot(true)) ?? null }, 201) : error(unreachableMessage(backups.dir), 409));
     router.add("GET", "/backups/:name/preview", async ({ params }) => nameOK(params.name!) ? json(await backups.preview(params.name!)) : error("not a backup", 400));
-    router.add("POST", "/backups/:name/restore", async ({ params }) => nameOK(params.name!) ? json(await backups.restore(params.name!)) : error("not a backup", 400));
+    router.add("POST", "/backups/:name/restore", async ({ params, body }) => {
+      if (!nameOK(params.name!)) return error("not a backup", 400);
+      // Ohne Inhalt wie bisher (ältere Apps). Mit `{id}` nur genau die Sicherung aus der Vorschau.
+      let input: unknown = {};
+      try { if (body.length) input = JSON.parse(body.toString("utf8")); } catch { return error("invalid JSON", 400); }
+      if (!input || typeof input !== "object" || Array.isArray(input)) return error("invalid input", 400);
+      const { id } = input as { id?: unknown };
+      if (id !== undefined && (typeof id !== "string" || !id)) return error("id must be the id from the preview", 400);
+      try { return json(await backups.restore(params.name!, id)); } catch (e) { if (e instanceof BackupChanged) return error(e.message, 409); throw e; }
+    });
   }
 
   const revision = process.env.BASED_BUILD ?? "";
