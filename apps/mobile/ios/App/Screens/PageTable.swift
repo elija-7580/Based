@@ -679,13 +679,16 @@ final class PageTables: NSObject, UITextViewDelegate {
 
     /// Called with every layout of the page, so also while it rolls.
     func place() {
-        guard !doc.tables.isEmpty, let layout = field.textLayoutManager, let shown = layout.textViewportLayoutController.viewportRange else {
+        guard !doc.tables.isEmpty, let layout = field.textLayoutManager else {
             if !views.isEmpty { clear(except: []) }
             return
         }
         var found: [Hit] = []
-        layout.enumerateTextLayoutFragments(from: shown.location, options: []) { fragment in
-            guard fragment.rangeInElement.location.compare(shown.endLocation) == .orderedAscending else { return false }
+        // Down to the lower edge of the screen, not to the end of what iOS has drawn: right after a page has come that is
+        // still nothing, and nobody asks again. The table stayed an empty room until the finger rolled.
+        let bottom = field.contentOffset.y - field.textContainerInset.top + field.bounds.height
+        layout.enumerateTextLayoutFragments(from: layout.textViewportLayoutController.viewportRange?.location ?? layout.documentRange.location, options: [.ensuresLayout]) { fragment in
+            guard fragment.layoutFragmentFrame.minY < bottom else { return false }
             if let line = fragment as? BlockFragment, line.style.look.thing?.table == true {
                 let spot = layout.offset(from: layout.documentRange.location, to: line.rangeInElement.location)
                 found.append(Hit(style: line.style, top: line.layoutFragmentFrame.minY + line.words.top, spot: spot))

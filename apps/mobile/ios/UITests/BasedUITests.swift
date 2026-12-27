@@ -1183,7 +1183,9 @@ final class BasedUITests: XCTestCase {
         // Beside the menu, whichever side it opened on: on it, the tap would choose something.
         let left = app.buttons[item].firstMatch.frame.midX < app.frame.midX
         app.coordinate(withNormalizedOffset: CGVector(dx: left ? 0.95 : 0.1, dy: 0.6)).tap()
-        pause(0.8)
+        // While the menu goes iOS takes every tap for itself.
+        _ = app.buttons[item].firstMatch.waitForNonExistence(timeout: 3)
+        pause(1.2)
     }
 
     /// An item of the open menu. Above the keyboard a menu is longer than its place, and the finger rolls to the rest.
