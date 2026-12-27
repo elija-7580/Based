@@ -38,8 +38,12 @@ it("zeichnet von 2 000 Dateien nur ein Fenster und nennt trotzdem alle", () => {
   expect(rows().length).toBeLessThan(80);
   expect(host.querySelector(".drive-table")!.getAttribute("aria-rowcount")).toBe("2001");
   expect(rows()[3]!.getAttribute("aria-rowindex")).toBe("5");
+  // Feste Höhe: sonst springt WebKit beim Rollen zurück, sobald Zeilen wechseln.
+  const list = () => host.querySelector<HTMLElement>(".drive-rows")!;
+  expect(parseFloat(list().style.height)).toBeGreaterThanOrEqual(2000 * 40);
   show(60);
   expect(rows()).toHaveLength(60);
+  expect(list().style.height).toBe("");
 });
 
 it("End, Home, J und K erreichen jede Zeile; der Fokus geht nicht verloren", () => {

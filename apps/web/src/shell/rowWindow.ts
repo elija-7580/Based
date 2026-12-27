@@ -39,7 +39,11 @@ export function rowParts(count: number, range: WindowRange, pinned = -1): RowPar
 /** Zuletzt gemessene Zeilenhöhe je Liste: So stimmt die Höhe schon beim ersten Zeichnen (Rückkehr an die alte Stelle). */
 const heights = new Map<string, number>();
 
-/** `list` ist das Element um die Zeilen; jede Zeile trägt `data-row-at` mit ihrer Nummer. Alle Zeilen sind gleich hoch. */
+/**
+ * `list` ist das Element um die Zeilen; jede Zeile trägt `data-row-at` mit ihrer Nummer. Alle Zeilen sind gleich hoch.
+ * `total` gehört als feste Höhe an `list`: Hängt sie an Zeilen und Platzhaltern, springt WebKit beim Rollen zurück,
+ * sobald sie wechseln.
+ */
 export function useRowWindow(name: string, list: RefObject<HTMLElement | null>, count: number, pinned: number) {
   const whole = count <= WHOLE_ROWS;
   const [height, setHeight] = useState(() => heights.get(name) ?? 44);
@@ -63,5 +67,5 @@ export function useRowWindow(name: string, list: RefObject<HTMLElement | null>, 
     window.addEventListener("resize", update);
     return () => { window.removeEventListener("scroll", update, true); window.removeEventListener("resize", update); };
   }, [whole, update]);
-  return { height, parts: whole ? rowParts(count, { start: 0, end: count }) : rowParts(count, range, pinned) };
+  return { height, total: whole ? undefined : count * height, parts: whole ? rowParts(count, { start: 0, end: count }) : rowParts(count, range, pinned) };
 }
