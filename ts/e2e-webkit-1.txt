@@ -1,61 +1,61 @@
-success c56cd43894076a6ca3a96cab3d1dd72964378ff5
-    +     "end": Object {
-    +       "left": 1568,
-    +       "right": 1696,
-    +       "top": 1276,
-    +     },
-    +     "height": 40,
-    +     "id": "t-19",
-    +     "names": 504,
-    +     "subject": 696,
-    +     "subjectTop": 1286,
-    +     "time": 1696,
-    +     "timeFits": true,
-    +     "top": 1276,
-    +   },
-      ]
+success 4c2b507d61fa511d79d5e1f705f602c438a04e72
+{"t":"2026-12-27T16:16:39.422Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mail/v1/wait","attempts":1}
+{"t":"2026-12-27T16:16:40.811Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":2}
+  ✓  430 [webkit] › e2e/verbindungen-abnahme.spec.ts:87:1 › Konto, Geräteliste, Kopplung per Link und Code, Widerruf und wieder anmelden (12.0s)
+  ✓  434 [webkit] › e2e/work-pieces.spec.ts:84:1 › Design-Kit · Aktionen im Fokus, eine Leeraktion und Dialogfuß (3.7s)
+  ✓  435 [webkit] › e2e/verbindungen-abnahme.spec.ts:177:1 › Teilen: Rechte ändern lässt den Link bestehen; Einladung öffnet die Seite in Based (7.7s)
+{"t":"2026-12-27T16:16:50.648Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mcp","attempts":3}
+  ✓  436 [webkit] › e2e/verbindungen-abnahme.spec.ts:242:1 › Verbindungen: ein MCP-Server mit falschem Token sagt in einem Satz, was fehlt, und verbindet nach der Korrektur (2.3s)
 
-      1154 |   await expect.poll(() => target.getByTestId("mail-row-actions").evaluate((e) => getComputedStyle(e).opacity)).toBe("1");
-      1155 |   expect(await target.locator(".mail-row-time").evaluate((e) => getComputedStyle(e).visibility)).toBe("hidden");
-    > 1156 |   expect(await geometry()).toEqual(before);
-           |                            ^
-      1157 |   const end = (await target.locator(".mail-row-end").boundingBox())!;
-      1158 |   for (const b of await target.getByTestId("mail-row-actions").getByRole("button").all()) {
-      1159 |     const box = (await b.boundingBox())!;
-        at /home/runner/work/Based/Based/apps/web/e2e/mail.spec.ts:1156:28
 
-    Error Context: test-results/mail-Mail-Liste-eine-Zeile-bb39d-ante-nichts-verschiebt-sich-webkit/error-context.md
+  1) [webkit] › e2e/chat-release.spec.ts:144:5 › lange und breite Antworten passen (900, light) ────
 
-  2) [webkit] › e2e/page-comments.spec.ts:10:1 › Besitzer kommentiert ohne Verbindung; die Zahl steht am Knopf und bleibt nach Neuladen 
+    Error: expect(received).toBeLessThan(expected)
 
-    Test timeout of 30000ms exceeded.
-
-    Error Context: test-results/page-comments-Besitzer-kom-0ae71-pf-und-bleibt-nach-Neuladen-webkit/error-context.md
-
-  3) [webkit] › e2e/phone.spec.ts:171:5 › Nachschlagen, Zeile ändern, zurück und Aufgabe abhaken - 430 - light 
-
-    Error: expect(received).toBe(expected) // Object.is equality
-
-    Expected: 568
-    Received: 548
+    Expected: < 2
+    Received:   8
 
     Call Log:
     - Timeout 5000ms exceeded while waiting on the predicate
 
-      217 |       await expect(page.getByTestId("row-peek")).toHaveCount(0);
-      218 |       await expect(anchor).toBeInViewport();
-    > 219 |       await expect.poll(() => scroll.evaluate(el => el.scrollTop)).toBe(position);
-          |                                                                    ^
-      220 |       // die Zeile zeigt nur zwei Felder; das geänderte steht auf ihrer Seite
-      221 |       await anchor.tap();
-      222 |       await expect(page.getByTestId("row-peek")).toContainText("Morgen");
-        at /home/runner/work/Based/Based/apps/web/e2e/phone.spec.ts:219:68
+      172 |       // Die eigene Nachricht holt den Verlauf ans Ende, auch wenn man weiter oben las
+      173 |       await ask(page, "budget as html");
+    > 174 |       await expect.poll(() => box.evaluate((e) => e.scrollHeight - e.scrollTop - e.clientHeight)).toBeLessThan(2);
+          |                                                                                                   ^
+      175 |       if (shots) { await page.waitForTimeout(300); await page.screenshot({ path: `test-results/screens/web-chat-result-${theme}-${size.width}.png` }); }
+      176 |     });
+      177 |   }
+        at /home/runner/work/Based/Based/apps/web/e2e/chat-release.spec.ts:174:99
 
-    Error Context: test-results/phone-Nachschlagen-Zeile-ä-55a03-fgabe-abhaken---430---light-webkit/error-context.md
+    Error Context: test-results/chat-release-lange-und-breite-Antworten-passen-900-light--webkit/error-context.md
 
-  3 flaky
-    [webkit] › e2e/mail.spec.ts:1114:1 › Mail-Liste: eine Zeile je Unterhaltung – gleiche Höhe, Zeit auf einer Kante, nichts verschiebt sich 
-    [webkit] › e2e/page-comments.spec.ts:10:1 › Besitzer kommentiert ohne Verbindung; die Zahl steht am Knopf und bleibt nach Neuladen 
-    [webkit] › e2e/phone.spec.ts:171:5 › Nachschlagen, Zeile ändern, zurück und Aufgabe abhaken - 430 - light 
+  2) [webkit] › e2e/plan-steps.spec.ts:64:1 › Schritt ohne Titel, aber mit Anweisung: wird genannt statt still weggelassen; Verlassen fragt 
+
+    Error: expect(locator).toHaveText(expected) failed
+
+    Locator: getByTestId('team-plan-steps-form').getByRole('alert')
+    Expected: "Step 2 needs a title."
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toHaveText" getByTestId('team-plan-steps-form').getByRole('alert') with timeout 5000ms
+      - waiting for getByTestId('team-plan-steps-form').getByRole('alert')
+
+
+      77 |   await steps.getByLabel("Instructions").nth(1).fill("Ask three hotels for a quote");
+      78 |   await page.keyboard.press("ControlOrMeta+Enter");
+    > 79 |   await expect(steps.getByRole("alert")).toHaveText("Step 2 needs a title.");
+         |                                          ^
+      80 |   await page.evaluate(() => { location.hash = "library"; });
+      81 |   const ask = page.getByRole("dialog", { name: "Unsaved changes" });
+      82 |   await expect(ask).toBeVisible();
+        at /home/runner/work/Based/Based/apps/web/e2e/plan-steps.spec.ts:79:42
+
+    Error Context: test-results/plan-steps-Schritt-ohne-Ti-82ff4-weggelassen-Verlassen-fragt-webkit/error-context.md
+
+  2 flaky
+    [webkit] › e2e/chat-release.spec.ts:144:5 › lange und breite Antworten passen (900, light) ─────
+    [webkit] › e2e/plan-steps.spec.ts:64:1 › Schritt ohne Titel, aber mit Anweisung: wird genannt statt still weggelassen; Verlassen fragt 
   5 skipped
-  425 passed (19.8m)
+  427 passed (15.7m)

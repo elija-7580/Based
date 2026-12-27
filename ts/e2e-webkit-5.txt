@@ -1,61 +1,61 @@
-success c56cd43894076a6ca3a96cab3d1dd72964378ff5
-  ✓  417 [webkit] › e2e/ui-finish-widths.spec.ts:8:1 › Vier Standardspalten und der Aufgabenplan passen ins kleine Fenster (4.7s)
-  ✓  418 [webkit] › e2e/ui-finish-widths.spec.ts:26:1 › Assignee und Priority bleiben in der Aufgabenliste deutlich getrennt (4.5s)
-  ✓  413 [webkit] › e2e/two-factor-company.spec.ts:105:1 › Besitzer: zweiten Faktor einschalten und Firmen-Login einrichten (20.2s)
-  ✓  419 [webkit] › e2e/web-app.spec.ts:7:1 › installed shell can reopen the same workspace offline (5.0s)
-  -  421 [webkit] › e2e/phone-native-talk.spec.ts:36:1 › Notizen einer Besprechung schreibt man wie jeden Absatz, und nichts Aufgenommenes geht mit einer Auswahl verloren
-  -  422 [webkit] › e2e/phone-native-talk.spec.ts:64:1 › Aufnehmen läuft weiter, wenn man die Seite verlässt; danach stehen Transkript und Wiedergabe da
-  -  423 [webkit] › e2e/phone-native-talk.spec.ts:93:1 › Das Transkript steht mit Sprechern da, und ein Name gilt überall
-  -  424 [webkit] › e2e/phone-native-talk.spec.ts:109:1 › Wird die Seite gesperrt, während ein Blatt offen ist, schließt es, und nichts davon kommt noch an
-  -  425 [webkit] › e2e/phone-native-talk.spec.ts:124:1 › Ein Transkript ohne Besprechung zeigt weiter das Web
-  -  426 [webkit] › e2e/phone-native-talk.spec.ts:130:1 › Eine schnelle Notiz: Entwurf bleibt über das Schließen und das Ende der App, mit Datei gespeichert
-  -  427 [webkit] › e2e/phone-native-talk.spec.ts:159:1 › Eine Aufnahme, die nicht gesichert wurde, bleibt auch nach dem Wegwischen erreichbar
-  -  428 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Home
-  -  429 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Inbox
-  -  430 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Library
-  -  431 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Page
-  -  432 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Database
-  -  433 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Tasks
-  -  434 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Projects
-  -  435 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Project
-  -  436 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Agents
-  -  437 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Runs
-  -  438 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Routines
-  -  439 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Squads
-  -  440 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Plans
-  -  441 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Analytics
-  -  442 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Memory
-  -  443 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Calendar
-  -  444 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Mail
-  -  445 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Meetings
-  -  446 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Voice notes
-  -  447 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf People
-  -  448 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Drive
-  -  449 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Graph
-  -  450 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Trash
-  -  451 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Chat
-  -  452 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections
-  -  453 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections setup
-  -  454 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections welcome
-  -  455 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings sync
-  -  456 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings agents
-  -  457 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings notifications
-  -  458 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings workspace
-  -  459 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings import
-  -  460 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance
-  -  461 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor
-  -  462 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings
-  -  463 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language
-  -  464 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account
-  -  465 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps
-  -  466 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates
-  -  467 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics
-  -  468 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about
-{"t":"2026-12-27T15:50:07.439Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":1}
-  ✓  420 [webkit] › e2e/two-factor-company.spec.ts:187:1 › Frisches Gerät: Besitzer braucht den Code (7.4s)
-{"t":"2026-12-27T15:50:38.620Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/sync/v2/info","attempts":2}
-  ✓  469 [webkit] › e2e/two-factor-company.spec.ts:221:1 › Frisches Gerät: Kollegin tritt über die Firma bei und sieht nur Freigegebenes (7.7s)
-  ✓  470 [webkit] › e2e/two-factor-company.spec.ts:280:1 › Seite des Servers mit dem Code zum Abtippen (Mac- und iPhone-App) (390ms)
+success 4c2b507d61fa511d79d5e1f705f602c438a04e72
+  ✓  419 [webkit] › e2e/ui-finish-widths.spec.ts:8:1 › Vier Standardspalten und der Aufgabenplan passen ins kleine Fenster (4.4s)
+{"t":"2026-12-27T16:20:30.798Z","level":"warning","category":"server","message":"access denied","client":"device 647bbbac-94a1-413c-8c27-f01a6eb9f440","path":"/two-factor/v1/start","attempts":1}
+  ✓  420 [webkit] › e2e/ui-finish-widths.spec.ts:26:1 › Assignee und Priority bleiben in der Aufgabenliste deutlich getrennt (3.2s)
+  ✓  421 [webkit] › e2e/web-app.spec.ts:7:1 › installed shell can reopen the same workspace offline (3.4s)
+  -  422 [webkit] › e2e/phone-native-talk.spec.ts:36:1 › Notizen einer Besprechung schreibt man wie jeden Absatz, und nichts Aufgenommenes geht mit einer Auswahl verloren
+  -  423 [webkit] › e2e/phone-native-talk.spec.ts:64:1 › Aufnehmen läuft weiter, wenn man die Seite verlässt; danach stehen Transkript und Wiedergabe da
+  -  424 [webkit] › e2e/phone-native-talk.spec.ts:93:1 › Das Transkript steht mit Sprechern da, und ein Name gilt überall
+  -  425 [webkit] › e2e/phone-native-talk.spec.ts:109:1 › Wird die Seite gesperrt, während ein Blatt offen ist, schließt es, und nichts davon kommt noch an
+  -  426 [webkit] › e2e/phone-native-talk.spec.ts:124:1 › Ein Transkript ohne Besprechung zeigt weiter das Web
+  -  427 [webkit] › e2e/phone-native-talk.spec.ts:130:1 › Eine schnelle Notiz: Entwurf bleibt über das Schließen und das Ende der App, mit Datei gespeichert
+  -  428 [webkit] › e2e/phone-native-talk.spec.ts:159:1 › Eine Aufnahme, die nicht gesichert wurde, bleibt auch nach dem Wegwischen erreichbar
+  -  429 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Home
+  -  430 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Inbox
+  -  431 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Library
+  -  432 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Page
+  -  433 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Database
+  -  434 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Tasks
+  -  435 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Projects
+  -  436 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Project
+  -  437 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Agents
+  -  438 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Runs
+  -  439 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Routines
+  -  440 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Squads
+  -  441 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Plans
+  -  442 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Analytics
+  -  443 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Memory
+  -  444 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Calendar
+  -  445 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Mail
+  -  446 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Meetings
+  -  447 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Voice notes
+  -  448 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf People
+  -  449 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Drive
+  -  450 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Graph
+  -  451 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Trash
+  -  452 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Chat
+  -  453 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections
+  -  454 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections setup
+  -  455 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections welcome
+  -  456 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings sync
+  -  457 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings agents
+  -  458 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings notifications
+  -  459 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings workspace
+  -  460 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings import
+  -  461 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance
+  -  462 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor
+  -  463 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings
+  -  464 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language
+  -  465 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account
+  -  466 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps
+  -  467 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates
+  -  468 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics
+  -  469 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about
+  ✓  417 [webkit] › e2e/two-factor-company.spec.ts:105:1 › Besitzer: zweiten Faktor einschalten und Firmen-Login einrichten (16.5s)
+{"t":"2026-12-27T16:22:05.335Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":1}
+  ✓  470 [webkit] › e2e/two-factor-company.spec.ts:187:1 › Frisches Gerät: Besitzer braucht den Code (6.2s)
+  ✓  471 [webkit] › e2e/two-factor-company.spec.ts:221:1 › Frisches Gerät: Kollegin tritt über die Firma bei und sieht nur Freigegebenes (6.7s)
+  ✓  472 [webkit] › e2e/two-factor-company.spec.ts:280:1 › Seite des Servers mit dem Code zum Abtippen (Mac- und iPhone-App) (392ms)
 
   57 skipped
-  413 passed (21.6m)
+  415 passed (18.5m)

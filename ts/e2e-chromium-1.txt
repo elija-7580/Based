@@ -1,61 +1,61 @@
-success c56cd43894076a6ca3a96cab3d1dd72964378ff5
-  ✓  425 [chromium] › e2e/team.spec.ts:370:3 › Team: Agent entfernen pausiert seine Routinen, bis jemand neu wählt (dark) (4.9s)
-  ✓  427 [chromium] › e2e/welcome.spec.ts:335:1 › Einstieg erneut über ⌘K: nur lesen, nichts angelegt, Done/Close/Escape schließen (4.3s)
-  ✓  426 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 900 light (9.3s)
-  ✓  429 [chromium] › e2e/welcome.spec.ts:385:1 › Einstieg: alter Merker ohne Schritt (Update von 0.2.x) → direkt die Wahl (3.2s)
-  ✓  431 [chromium] › e2e/welcome.spec.ts:403:1 › Einstieg: Schritt Meeting notes mit „Turn on meeting notes“ (2.1s)
-  ✓  430 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 900 dark (8.5s)
-  ✓  432 [chromium] › e2e/welcome.spec.ts:434:1 › Einstieg: nach Mausklick kein Fokusrahmen, mit der Tastatur schon (5.8s)
-  ✓  434 [chromium] › e2e/welcome.spec.ts:473:1 › choosing an existing workspace starts no worker before credentials are checked (2.0s)
-  ✓  433 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1280 light (8.4s)
-  ✓  435 [chromium] › e2e/welcome.spec.ts:500:1 › First launch: Skip leads to the choice, then home with bottom navigation and project chat (5.3s)
-  ✓  428 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Home (18.1s)
-  ✓  437 [chromium] › e2e/welcome.spec.ts:539:1 › Einstieg am Telefon: Knopf unten am selben Platz, wischen statt tippen (4.4s)
-  ✓  439 [chromium] › e2e/welcome.spec.ts:602:1 › Einstieg: Tisch in Dunkel lesbar, Titel ohne das Durchgestrichene, nichts springt (3.0s)
-  ✓  436 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1280 dark (9.4s)
-  ✓  438 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Inbox (13.2s)
-  ✓  441 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1728 light (9.1s)
-  ✓  440 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Library (7.7s)
-  ✓  442 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Page (8.5s)
-  ✓  443 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1728 dark (8.4s)
-  ✓  445 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Tasks (10.1s)
-  ✓  446 [chromium] › e2e/voice.spec.ts:207:1 › Voice note survives the window closing before Stop (7.9s)
-  ✓  447 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Projects (5.6s)
-  ✓  444 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Database (21.6s)
-  ✓  449 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Agents (7.3s)
-  ✓  448 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Project (10.8s)
-  ✓  450 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Runs (8.2s)
-  ✓  451 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Routines (8.1s)
-  ✓  453 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Plans (4.6s)
-  ✓  452 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Squads (6.1s)
-  ✓  455 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Memory (3.3s)
-  ✓  454 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Analytics (5.9s)
-  ✓  457 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Mail (5.4s)
-  ✓  458 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Meetings (4.2s)
-  ✓  456 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Calendar (10.3s)
-  ✓  459 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Voice notes (4.5s)
-  ✓  460 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf People (5.0s)
-  ✓  461 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Drive (6.4s)
-  ✓  462 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Graph (4.6s)
-  ✓  463 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Trash (4.3s)
-  ✓  465 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections (4.8s)
-  ✓  464 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Chat (9.0s)
-  ✓  466 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections setup (8.6s)
-  ✓  467 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections welcome (9.7s)
-  ✓  468 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings sync (6.3s)
-  ✓  469 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings agents (5.4s)
-  ✓  470 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings notifications (5.6s)
-  ✓  471 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings workspace (6.0s)
-  ✓  472 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings import (5.7s)
-  ✓  475 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings (3.2s)
-  ✓  473 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance (11.3s)
-  ✓  474 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor (11.1s)
-  ✓  476 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language (8.7s)
-  ✓  478 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps (2.5s)
-  ✓  477 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account (3.6s)
-  ✓  479 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates (2.7s)
-  ✓  481 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about (2.7s)
-  ✓  480 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics (7.6s)
+success 4c2b507d61fa511d79d5e1f705f602c438a04e72
+      133 |   expect((await permissions()).commands.every(c => !c.enabled)).toBe(true);
+      134 |   // eine zweite App bekommt ein zweites Token mit eigenem Namen
+      135 |   await dialog.getByRole("button", { name: "Edit access", exact: true }).click();
+        at /home/runner/work/Based/Based/apps/web/e2e/ai-apps.spec.ts:132:80
 
+    Error Context: test-results/ai-apps-BSD-581-Server-–-e-68f83-pp-gilt-für-mcp-widerrufbar-chromium/error-context.md
+
+    Error Context: test-results/ai-apps-BSD-581-Server-–-e-68f83-pp-gilt-für-mcp-widerrufbar-chromium/error-context.md
+
+  2) [chromium] › e2e/phone-fold.spec.ts:94:1 › Klappen hält auf einer langen Seite die Stelle, beim Schreiben und beim Lesen 
+
+    Test timeout of 30000ms exceeded.
+
+    Error: locator.evaluate: Test timeout of 30000ms exceeded.
+    Call log:
+      - waiting for locator('.bx2-field').filter({ hasText: /^Day 20 / })
+
+
+      117 |     return Number([...document.querySelectorAll<HTMLElement>(".bx2-field")].find((e) => e.getBoundingClientRect().top >= box)?.innerText.match(/^Day (\d+)/)?.[1]);
+      118 |   });
+    > 119 |   await line(20).evaluate((e) => e.scrollIntoView({ block: "start" }));
+          |                  ^
+      120 |   await page.waitForTimeout(300);
+      121 |   const before = await top();
+      122 |   for (const size of [OPEN, FOLDED]) {
+        at /home/runner/work/Based/Based/apps/web/e2e/phone-fold.spec.ts:119:18
+
+    Error Context: test-results/phone-fold-Klappen-hält-au-fe08b-im-Schreiben-und-beim-Lesen-chromium/error-context.md
+
+  3) [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Project ───────────────────────────────────────
+
+    Error: tote Knöpfe
+
+    expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 1
+    + Received  + 3
+
+    - Array []
+    + Array [
+    +   "Project: „Write something…“ #0",
+    + ]
+
+      115 |     if (await system.isVisible()) await system.click();
+      116 |     expect.soft(found, "Überlauf oder Überlappung").toEqual([]);
+    > 117 |     expect.soft(dead, "tote Knöpfe").toEqual([]);
+          |                                      ^
+      118 |     expect.soft(errors, "Konsolenfehler").toEqual([]);
+      119 |   });
+      120 | }
+        at /home/runner/work/Based/Based/apps/web/e2e/sweep.spec.ts:117:38
+
+    Error Context: test-results/sweep-Durchlauf-Project-chromium/error-context.md
+
+  3 flaky
+    [chromium] › e2e/ai-apps.spec.ts:93:1 › BSD-581: Server – eigenes Token je App, gilt für /mcp, widerrufbar 
+    [chromium] › e2e/phone-fold.spec.ts:94:1 › Klappen hält auf einer langen Seite die Stelle, beim Schreiben und beim Lesen 
+    [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Project ────────────────────────────────────────
   8 skipped
-  473 passed (12.9m)
+  472 passed (14.0m)
