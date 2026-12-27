@@ -7,14 +7,14 @@
 // Entwürfe mit Bildern oder fremdem HTML zeigt weiter das Web (MailScreen.tsx).
 import { invalidAddresses, splitDraftText, SIGNATURE_CONTEXTS, hasSignature, type SignatureSlot } from "@based/brain/mail";
 import { flushSync } from "react-dom";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { attachmentProblem } from "../mail/attachments.js";
 import { fileSize } from "../mail/body.js";
 import { OBJECT_ICON, useObjectHits, type PickedObject } from "../components/ObjectPicker.js";
 import { MAIL_MENTION_NOTE, mentionTypes } from "../components/useComposeMention.js";
 import { TITLE, useComposer } from "../mail/Composer.js";
 import type { DeliveryChoice } from "../mail/delivery.js";
-import { changeRecipients, recipientChoices, suggestRecipients } from "../mail/RecipientField.js";
+import { begunAddress, changeRecipients, recipientChoices, suggestRecipients } from "../mail/RecipientField.js";
 import { deliveryNote, DELIVERY_OPTIONS } from "../mail/ScheduledMail.js";
 import { richToText } from "../mail/richText.js";
 import { draftHasText, type MailStore } from "../mail/store.js";
@@ -27,7 +27,15 @@ import { draftLines, linkFrom, mailHtml, plainLines, plainText, styled, tidyLine
 import { symbolLead, useNativePart } from "./nativeScreens.js";
 
 type Line = "to" | "cc" | "bcc";
+const LINES: readonly Line[] = ["to", "cc", "bcc"];
 const NONE: readonly PickedObject[] = [];
+
+// Jede Datei behält ihre Kennung: Mit dem Platz in der Liste träfe ein Tipp nach dem Entfernen einer anderen die falsche.
+const fileIDs = new WeakMap<File, string>();
+let fileCount = 0;
+const fileID = (f: File) => { let id = fileIDs.get(f); if (!id) fileIDs.set(f, id = "file-" + ++fileCount); return id; };
+
+const refused = (text: string) => { const bad = invalidAddresses(text); return bad.length ? "Not an email address: " + bad.join(", ") : undefined; };
 
 const ownText = (text: string, quoted: string) => (!quoted ? text : text.endsWith("\n\n" + quoted) ? text.slice(0, -quoted.length - 2) : splitDraftText(text).text);
 
@@ -41,8 +49,17 @@ function Mentions({ client, words, found }: { client: StoreClient; words: string
 
 export function NativeCompose({ draftKey, store, client }: { draftKey: string; store: MailStore; client: StoreClient | undefined }) {
   const form = useComposer(draftKey, store, client);
-  const [wrong, setWrong] = useState<Partial<Record<Line, string>>>({}), [problem, setProblem] = useState<string>();
+  const [wrong, setWrong] = useState<Partial<Record<Line, string>>>({});
+  // Je Zeile der Text, der noch keine Marke ist. Das Blatt meldet jeden Buchstaben, deshalb steht hier alles, was vor „Send“ getippt wurde.
+  const [open, setOpen] = useState<Partial<Record<Line, string>>>({});
+  // Dateien, die das Blatt noch liest, und ob danach gesichert wird.
+  const [reading, setReading] = useState(0), [saves, setSaves] = useState(false);
+  const live = useRef(form);
+  live.current = form;
   const d = form?.d, files = d?.files ?? [];
+  // Die 15 MiB gelten für alles, was hinausgeht: auch für die gewählten Anhänge der weitergeleiteten Mail.
+  // Gezählt in derselben Einheit wie die Grenze, sonst stünde bei genau 15 MiB „16 MB“ da.
+  const kept = d?.original?.files.filter((f) => d.included?.includes(f.id)) ?? [];
   // Was das Blatt gerade zeigt. Weicht der Entwurf davon ab, hat ihn jemand anderes geändert, dann übernimmt das Blatt ihn.
   const [held, setHeld] = useState(() => ({ html: d?.html, text: d?.text, quoted: splitDraftText(d?.text ?? "").quoted, rev: 0 }));
   if (d && (held.html !== d.html || held.text !== d.text)) setHeld({ html: d.html, text: d.text, quoted: splitDraftText(d.text).quoted, rev: held.rev + 1 });
@@ -54,29 +71,45 @@ export function NativeCompose({ draftKey, store, client }: { draftKey: string; s
   // Wie im Browser gibt es „@“ nur im Text ohne Formatierung.
   const at = client && d && d.html === undefined ? mentionAt(before, before.length) : undefined;
   const problems = { ...form?.problems, ...wrong };
-  const after = form?.choices.length ? { value: form.selected?.taskID ?? "none", choices: [{ id: "none", label: "Leave tasks open" }, ...form.choices.map((t) => ({ id: t.taskID, label: "Complete " + t.title, detail: t.source }))],
+  // Zwei Aufgaben können gleich heißen, deshalb steht die Herkunft im Namen: So nennen sie Auswahl, Bestätigung und VoiceOver.
+  const after = form?.choices.length ? { value: form.selected?.taskID ?? "none", choices: [{ id: "none", label: "Leave tasks open" }, ...form.choices.map((t) => ({ id: t.taskID, label: `Complete ${t.title} · ${t.source}` }))],
     ...(form.selected ? { note: form.choice.mode === "now" ? "Updates last contact after sending." : "Choose Send now to complete the task." } : {}) } : undefined;
-  const error = problem ?? (form?.deliveryError || (form?.s.sendError ? form.s.sendError + " Your message is still here." : undefined));
+  const error = form?.deliveryError || (form?.s.sendError ? form.s.sendError + " Your message is still here." : undefined);
+  const begun = LINES.some((line) => begunAddress(open[line] ?? ""));
+  /** Macht aus Angefangenem Marken. Ist eines keine Adresse, bleibt alles stehen, und zurück kommt seine Zeile. */
+  const settle = (): Line | undefined => {
+    const now = store.getState().drafts[draftKey], texts = LINES.map((line) => ({ line, text: begunAddress(open[line] ?? "") })).filter(({ text }) => text);
+    if (!now || !texts.length) return undefined;
+    const bad = texts.flatMap(({ line, text }) => { const say = refused(text); return say ? [[line, say] as const] : []; });
+    flushSync(() => {
+      setWrong(Object.fromEntries(bad));
+      if (bad.length) return;
+      setOpen({});
+      form?.set(Object.fromEntries(texts.map(({ line, text }) => [line, changeRecipients(now[line], text, true)])));
+    });
+    return bad[0]?.[0];
+  };
+  const save = () => { const line = settle(); if (line) return { wrong: line }; live.current?.save(); return true; };
   useNativePart("compose", form && d && own !== undefined ? {
     // Mit `uid`: zwei Antworten derselben Unterhaltung sind zwei Blätter, sonst stünde der Text der einen über den Empfängern der anderen.
     id: [draftKey, d.mode, ...(d.uid ? [d.uid] : [])].join(":"), title: TITLE[d.mode], focus: d.mode === "new" || d.mode === "forward" ? "to" : "text",
     ...(form.s.accounts.length > 1 || !form.account ? { from: { value: d.accountId, choices: form.s.accounts.map((a) => ({ id: a.id, label: a.email })) } } : {}),
     to: recipientChoices(d.to), cc: recipientChoices(d.cc), bcc: recipientChoices(d.bcc), copies: d.showCc, subject: d.subject, text: own, body: { lines, rev: held.rev }, ...(quoted ? { quoted } : {}),
     ...(at !== undefined && hits.length ? { suggest: { note: MAIL_MENTION_NOTE, rows: hits.map((h) => ({ id: `${h.type}:${h.id}`, title: h.title, detail: h.type === "run" ? "Agent run" : objectNoun(h.type), lead: symbolLead(OBJECT_ICON[h.type] ?? "link") })) } } : {}),
-    files: files.map((f, i) => ({ id: String(i), name: f.name, size: fileSize(f.size), symbol: fileSymbol(f.name, f.type) })), ...(files.length ? { weight: fileSize(files.reduce((n, f) => n + f.size, 0)) + " of 15 MiB" } : {}),
+    files: files.map((f) => ({ id: fileID(f), name: f.name, size: fileSize(f.size), symbol: fileSymbol(f.name, f.type) })), ...(files.length + kept.length ? { weight: Math.ceil([...files, ...kept].reduce((n, f) => n + f.size, 0) / (1 << 20) * 10) / 10 + " of 15 MiB" } : {}),
     ...(d.original ? { originals: { title: d.savedAs ? "Attachments saved with this draft" : "Original attachments", choices: d.original.files.map((f) => ({ id: f.id, label: f.filename, detail: fileSize(f.size), on: !!d.included?.includes(f.id) })) } } : {}),
     ...(hasSignature(form.signature) ? { signature: { on: form.signing, text: form.signature?.text ?? "" } } : {}),
     ...(form.options.some(({ id }) => id !== "signature") ? { signatures: { value: form.slot, choices: SIGNATURE_CONTEXTS.filter(({ id }) => id === "signature" || hasSignature(form.account?.[id])).map((o) => ({ id: o.id, label: o.id === "signature" && !form.account?.signature ? "No default" : o.label })) } } : {}),
     ...(form.deliverable ? { delivery: { value: form.choice.mode, choices: DELIVERY_OPTIONS.map(({ id, label, description }) => ({ id, label, ...(description ? { detail: description } : {}) })), ...(form.later ? { day: form.choice.day, time: form.choice.time, note: deliveryNote(form.choice) } : {}) } } : {}),
-    ...(after ? { after } : {}), problems, ...(error ? { error } : {}), ...(form.s.sending ? { busy: true as const } : {}), ...(draftHasText(d) ? { dirty: true as const } : {}), send: form.later ? "Schedule" : "Send",
+    ...(after ? { after } : {}), problems, ...(error ? { error } : {}), ...(form.s.sending ? { busy: true as const } : {}), ...(draftHasText(d) || begun || reading ? { dirty: true as const } : {}), ...(saves ? { saves: true as const } : {}), send: form.later ? "Schedule" : "Send",
   } : undefined, {
     // Sofort übernommen: „Send“ kommt gleich danach und muss den Buchstaben davor schon kennen.
-    set: (name: string, value: string, on?: boolean) => flushSync(() => {
+    set: (name: string, value: string, on?: boolean | string) => flushSync(() => {
       if (!form || !d) return;
-      setProblem(undefined); form.setDeliveryError("");
+      form.setDeliveryError("");
       if (name === "text") form.set({ text: quoted ? value + "\n\n" + quoted : value });
       // Am Text, der keine Adresse war, wird weitergeschrieben: Der Hinweis dazu gilt nicht mehr.
-      else if (name === "typed") setWrong(({ [value as Line]: _, ...rest }) => rest);
+      else if (name === "typed") { setWrong(({ [value as Line]: _, ...rest }) => rest); setOpen((now) => ({ ...now, [value]: typeof on === "string" ? on : "" })); }
       else if (name === "subject") form.set({ subject: value });
       else if (name === "from") form.set({ accountId: value, signatureSlot: undefined });
       else if (name === "copies") form.set({ showCc: true });
@@ -87,32 +120,60 @@ export function NativeCompose({ draftKey, store, client }: { draftKey: string; s
       else if (name === "at") { const [day, time] = value.split(" "); form.set({ delivery: { mode: "later", day: day!, time: time! } }); }
       else if (name === "after") form.select(form.choices.find((t) => t.taskID === value));
     }),
+    /** Zurück kommt die Fassung, in die der Text eingegangen ist. `null`: Er ist nicht übernommen, das Blatt behält und schickt ihn wieder. */
     body: (given: unknown) => flushSync(() => {
-      if (!form || !d) return;
-      setProblem(undefined); form.setDeliveryError("");
+      if (!form || !d) return null;
+      form.setDeliveryError("");
       const next = tidyLines(given), html = styled(next) ? mailHtml(next) : undefined, words = html === undefined ? plainText(next) : richToText(html), text = quoted ? words + "\n\n" + quoted : words;
-      setHeld((now) => ({ ...now, html, text }));
       form.set({ html, text });
+      // Während die Mail hinausgeht, nimmt der Speicher nichts an.
+      const now = store.getState().drafts[draftKey];
+      if (!now || now.html !== html || now.text !== text) return null;
+      setHeld((was) => ({ ...was, html, text }));
+      return held.rev;
     }),
     link: (typed: string) => linkFrom(typed) ?? null,
     at: (typed: string) => { setBefore(typed); },
-    /** Was statt der letzten `gone` Zeichen im Text steht. */
-    mention: (id: string) => { const hit = hits.find((h) => `${h.type}:${h.id}` === id); return hit && at !== undefined ? { gone: before.length - at, text: insertMention(before, [at, before.length], hit).text.slice(at) } : null; },
+    /** Was statt der letzten `gone` Zeichen im Text steht. `typed`: die Zeile bis zur Einfügemarke beim Tipp, denn `before` hinkt ihr nach. */
+    mention: (id: string, typed = before) => {
+      const hit = hits.find((h) => `${h.type}:${h.id}` === id), from = client && d && d.html === undefined ? mentionAt(typed, typed.length) : undefined;
+      return hit && from !== undefined ? { gone: typed.length - from, text: insertMention(typed, [from, typed.length], hit).text.slice(from) } : null;
+    },
     /** Eine Marke dazu oder weg. `false`: Das ist keine Adresse, der Text bleibt im Feld stehen. */
     person: (line: Line, text: string, on: boolean) => {
-      const bad = on ? invalidAddresses(text) : [];
-      flushSync(() => { setWrong((now) => { const { [line]: _, ...rest } = now; return bad.length ? { ...rest, [line]: "Not an email address: " + bad.join(", ") } : rest; }); if (d && !bad.length) form?.set({ [line]: changeRecipients(d[line], text, on) }); });
-      return !bad.length;
+      const say = on ? refused(text) : undefined;
+      flushSync(() => {
+        setWrong(({ [line]: _, ...rest }) => (say ? { ...rest, [line]: say } : rest));
+        if (on) setOpen((now) => ({ ...now, [line]: say ? text : "" }));
+        if (d && !say) form?.set({ [line]: changeRecipients(d[line], text, on) });
+      });
+      return !say;
     },
     find: (words: string) => (form ? suggestRecipients(words, form.known, client) : []),
-    /** `false`: passt nicht mehr hinein, warum steht im Blatt. */
-    attach: (name: string, type: string, data: string) => {
-      const next = [...store.getState().drafts[draftKey]?.files ?? [], new File([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], name, { type })], issue = attachmentProblem(next);
-      flushSync(() => { setProblem(issue && issue + " No new files were added."); if (!issue) form?.set({ files: next }); });
-      return !issue;
+    /** So viele Dateien liest das Blatt noch (negativ: so viele kommen doch nicht). Bis dahin geht nichts zu und nichts hinaus. */
+    expect: (count: number) => flushSync(() => setReading((now) => Math.max(0, now + count))),
+    /** Eine gelesene Datei, ohne `data` eine, die sich nicht lesen ließ. Zurück kommt `true` oder der Grund, warum sie fehlt. */
+    attach: (name: string, type: string, data: string | null) => {
+      let said: string | true = true;
+      if (data === null) said = "One mail takes up to 15 MiB.";
+      else {
+        const file = new File([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], name, { type }), next = [...store.getState().drafts[draftKey]?.files ?? [], file];
+        said = attachmentProblem([...next, ...kept.map((f) => ({ name: f.filename, size: f.size }))]) ?? true;
+        if (said === true) flushSync(() => form?.set({ files: next }));
+        if (said === true && !store.getState().drafts[draftKey]?.files?.includes(file)) said = "Try again.";
+      }
+      const last = reading <= 1;
+      flushSync(() => { setReading((now) => Math.max(0, now - 1)); if (last || said !== true) setSaves(false); });
+      // „Save draft“ hat auf die Dateien gewartet. Fehlt eine, bleibt das Blatt offen und sagt es.
+      if (saves && last && said === true) save();
+      return said;
     },
-    detach: (id: string) => { setProblem(undefined); form?.set({ files: files.filter((_, i) => String(i) !== id) }); },
-    send: () => { setProblem(undefined); form?.send(); }, save: () => form?.save(),
+    detach: (id: string) => form?.set({ files: (store.getState().drafts[draftKey]?.files ?? []).filter((f) => fileID(f) !== id) }),
+    /** `{ wrong }`: In dieser Zeile steht Angefangenes, das keine Adresse ist. Dann geschieht nichts. */
+    send: () => { const line = settle(); if (line) return { wrong: line }; live.current?.send(); return true; },
+    save: () => { if (!reading) return save(); const line = settle(); if (line) return { wrong: line }; flushSync(() => setSaves(true)); return true; },
+    /** Schließt, wenn dabei nichts verloren geht. `false`: Es steht etwas darin, das Blatt fragt erst. Was es selbst weiß, ist dafür zu alt: Der letzte Buchstabe kommt mit demselben Tipp. */
+    leave: () => { if (begun || reading || draftHasText(store.getState().drafts[draftKey])) return false; store.closeComposer(true); return true; },
     /** Verwerfen, oder schließen und den Text auf diesem Gerät behalten. */
     close: (discard: boolean) => store.closeComposer(discard),
   });

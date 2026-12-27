@@ -14,7 +14,7 @@ export interface NativeCapture {
 
 interface Transfer extends Omit<NativeCapture, "file"> { mime: string; name: string }
 type Request = { op: "pending" | "pair" } | { op: "feel"; kind: Feel } | { op: "read" | "done"; id: string }
-  | { op: "recording"; state: "live" | "paused" | "ended"; seconds: number };
+  | { op: "recording"; id: string; state: "live" | "paused" | "ended"; seconds: number };
 export type CapturePort = { postMessage(request: Request): Promise<unknown> };
 
 export function nativePort(): CapturePort | undefined {

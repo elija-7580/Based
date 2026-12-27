@@ -353,6 +353,7 @@ export class MailStore {
   private keepTimer: ReturnType<typeof setTimeout> | undefined;
   private keeping: Promise<void> = Promise.resolve();
   private readonly keepNow = () => { void this.flushDrafts(); };
+  private readonly keepHidden = () => { if (globalThis.document.hidden) this.keepNow(); };
 
   private keepSoon() {
     if (!this.keptFor) return;
@@ -481,6 +482,8 @@ export class MailStore {
     this.kept = { drafts: stored, composing: kept[NEW_DRAFT]?.open ? NEW_DRAFT : undefined };
     this.set({ drafts, composing: this.state.composing ?? this.kept.composing });
     globalThis.addEventListener?.("pagehide", this.keepNow);
+    // Am Telefon kommt vor dem Beenden kein `pagehide`: Die App geht in den Hintergrund und wird dort irgendwann beendet.
+    globalThis.document?.addEventListener("visibilitychange", this.keepHidden);
   }
 
   // MARK: Server finden
@@ -1826,15 +1829,15 @@ export class MailStore {
     return [drafts[threadId], ...asideOf(drafts, threadId).map(([, d]) => d)].some((d) => d?.mode === mode && draftHasText(d));
   }
 
-  /** Neue Mail an diese Adressen, aus einem anderen Bereich. `false`: kein Mailkonto in Based. Angefangenes bleibt. */
-  async writeTo(addresses: readonly string[]): Promise<boolean> {
+  /** Neue Mail an diese Adressen, aus einem anderen Bereich; `more`: was ein Mail-Link sonst vorgibt. `false`: kein Mailkonto in Based. Angefangenes bleibt. */
+  async writeTo(addresses: readonly string[], more: Partial<Pick<MailDraft, "cc" | "bcc" | "subject" | "text">> = {}): Promise<boolean> {
     await this.ready();
     if (this.state.availability !== "ready" || !this.state.accounts.length) return false;
     // Eine früher gelesene Unterhaltung ist noch offen: `#mail` schlösse sie beim Anzeigen, und das Schreibfeld gleich mit.
     if (this.state.openId) this.close();
     this.compose("new");
     if (draftHasText(this.state.drafts[NEW_DRAFT])) this.notify("Finish the current message first.");
-    else this.updateDraft(NEW_DRAFT, { to: addresses.join(", ") });
+    else this.updateDraft(NEW_DRAFT, { ...more, to: addresses.join(", "), ...(more.cc || more.bcc ? { showCc: true } : {}) });
     return true;
   }
 
@@ -2290,6 +2293,7 @@ export class MailStore {
     this.keepNow();
     this.keptFor = undefined;
     globalThis.removeEventListener?.("pagehide", this.keepNow);
+    globalThis.document?.removeEventListener("visibilitychange", this.keepHidden);
     clearTimeout(this.searchTimer);
     clearTimeout(this.retryTimer);
     this.retryTimer = undefined;

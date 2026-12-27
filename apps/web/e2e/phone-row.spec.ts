@@ -65,7 +65,9 @@ test("Unteraufgabe anlegen und öffnen, Kommentar schreiben, ändern und lösche
   expect(await ask(page, "talk", "post", "Van is *booked*")).toBe(true);
   await expect.poll(async () => (await posts()).map((p) => p.source)).toEqual(["Van is *booked*"]);
   expect((await posts())[0]!.text).toEqual([{ kind: "text", text: "Van is \\*booked\\*" }]);
-  await act(page, "talk", "edit", (await posts())[0]!.id, "Van is late");
+  // Das Blatt schließt erst, wenn die Änderung angekommen ist (Astra Pro P6-009).
+  expect(await ask(page, "talk", "edit", (await posts())[0]!.id, "  ")).toBe(false);
+  expect(await ask(page, "talk", "edit", (await posts())[0]!.id, "Van is late")).toBe(true);
   await expect.poll(async () => (await posts()).map((p) => p.source)).toEqual(["Van is late"]);
   await act(page, "talk", "remove", (await posts())[0]!.id);
   await expect.poll(async () => (await posts()).length).toBe(0);

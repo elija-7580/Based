@@ -13,6 +13,7 @@ import { Composer } from "../components/Composer.js";
 import { PlannerControls } from "../home/PlannerControls.js";
 import { Icon } from "../icons.js";
 import { HistoryButtons } from "../shell/AreaTopbar.js";
+import { AreaActions } from "../shell/AreaActions.js";
 import { AreaSection, AreaSidebar } from "../shell/areaSidebar.js";
 import { relative } from "../shell/format.js";
 import type { History } from "../shell/router.js";
@@ -68,11 +69,12 @@ export function ProjectChat({ client, history, projectID }: { client: StoreClien
     : !snap ? "Loading project…" : !project ? "This project is unavailable. Choose another context."
       : project.data.status === "paused" ? "This project is paused." : project.data.status === "done" ? "This project is complete." : undefined;
   // iPhone-App: Wo nichts zu schreiben ist, zeichnet iOS den Chat; ein laufendes Projekt steht weiter hier.
-  const native = useIsPhone() && nativeScreens() && state.ready && !!snap && !!status;
+  const app = useIsPhone() && nativeScreens(), native = app && state.ready && !!snap && !!status;
   return <ArtifactWorkspace project history={history} inputID={writable && !disabled ? inputID : undefined}
     markdown={text => <AnswerMarkdown text={text} streaming={false} />} client={client} scope={projectID} sources={settings ? [] : sources}>
   {native ? <NativeProjectChat snap={snap} projectID={projectID} entries={entries} status={status} history={history} choose={choose} /> :
   <section className="chat-view chat-page project-chat" data-testid="chat-page" aria-label="Main agent">
+    {project && <span hidden data-native-title={project.name} />}
     <AreaSidebar label="Main agent">
       <BasedNavRow label="General chat" icon={<Icon name="chat" />} onClick={() => choose("")} />
       <AreaSection label="Projects">
@@ -80,14 +82,18 @@ export function ProjectChat({ client, history, projectID }: { client: StoreClien
           <BasedNavRow key={p.id} label={p.name} current={p.id === projectID} icon={<Icon name="folder" />} onClick={() => choose(p.id)} />)}
       </AreaSection>
     </AreaSidebar>
-    <header className="chat-head">
+    {app ? <header className="chat-head" data-app="">
+      {/* iOS zeichnet den Kopf: Hier steht nur, was er zu sagen und zu drücken hat. */}
+      {settings && <span data-native-back=""><BasedButton label="Back to project" onClick={() => setSettings(false)} /></span>}
+      <AreaActions {...(project && !settings ? { more: [{ label: "Open project", onSelect: () => history.navigate({ name: "project", id: projectID }) }] } : {})}>{settings ? null : <ArtifactMenu />}</AreaActions>
+    </header> : <header className="chat-head">
       {document.documentElement.hasAttribute("data-phone") ? null : <span className="chat-history-buttons"><HistoryButtons history={history} /></span>}
       <ChatMark />
       <span className="chat-title t-section">Main agent</span>
       <ArtifactMenu />
       {settings ? <BasedButton label="Back to project" onClick={() => setSettings(false)} /> : project && <BasedButton label="Project" variant="ghost" icon={<Icon name="folder" size={16} />}
         onClick={() => history.navigate({ name: "project", id: projectID })} />}
-    </header>
+    </header>}
     {writable && !isGuest() && snap && scheduled !== undefined && <ChatSchedule client={client} snap={snap} projectID={projectID}
       initial={scheduled} close={() => setScheduled(undefined)} manage={id => {
         setScheduled(undefined);
@@ -97,8 +103,8 @@ export function ProjectChat({ client, history, projectID }: { client: StoreClien
       <div className="chat-main">
         {settings ? <div className="chat-scroll"><AiSettingsSection compact /></div> : <>
         <div ref={thread} className="chat-scroll" data-testid="project-thread">
-          {project && <header className="thread-intro">
-            <h2 className="t-section">{project.name}</h2>
+          {project && (!app || project.data.goal) && <header className="thread-intro">
+            {app ? null : <h2 className="t-section">{project.name}</h2>}
             {project.data.goal && <p className="t-desc">{project.data.goal}</p>}
           </header>}
           {loadError ?? (status && <p className="t-desc" role="status">{status}</p>)}

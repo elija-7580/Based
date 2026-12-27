@@ -39,7 +39,7 @@ async function subscriptions(page: Page, planModels = false) {
   await page.getByRole("button", { name: "Connect", exact: true }).click();
   await expect(page.getByTestId("sync-settings-status")).toContainText(/synced/i);
   await page.goto("/#chat");
-  await expect(page.getByTestId("chat-model")).toContainText(planModels ? "ChatGPT · Default" : "ChatGPT · Standard");
+  await expect(page.getByTestId("chat-model")).toContainText(planModels ? "ChatGPT · Subscription" : "ChatGPT · Standard");
   return async () => {
     paid = true;
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
@@ -102,13 +102,13 @@ async function exercisePicker(page: Page) {
   await expect(trigger).toContainText("Mock Local · Local");
   await trigger.click();
   await picker.getByRole("option", { name: /Server default/ }).click();
-  await expect(trigger).toContainText("Claude · Subscription · Default");
+  await expect(trigger).toContainText("Claude · Subscription · Server default");
   await paid();
   await page.getByRole("button", { name: "Review model" }).click();
   await picker.getByRole("option", { name: /Server default/ }).click();
   await page.getByRole("button", { name: "Use this option" }).click();
   await expect(page.getByRole("button", { name: "Review model" })).toHaveCount(0);
-  await expect(trigger).toContainText("Mock · OpenAI API · Default");
+  await expect(trigger).toContainText("Mock · OpenAI API · Server default");
 }
 
 test("Agent model is a dialog draft and leaves the chat unchanged", async ({ page }) => {

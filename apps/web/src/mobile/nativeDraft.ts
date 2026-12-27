@@ -16,20 +16,34 @@ import { symbolLead, type nativeRows, type NativeRow } from "./nativeScreens.js"
 export function useNativeDraft(client: StoreClient, key: string) {
   const draft = useMemo(() => composerDraft(key), [key]);
   const [text, setText] = useState(draft.read);
-  const [given, setGiven] = useState(() => ({ text: shownMentions(text), rev: 0 }));
+  const [given, setGiven] = useState<{ text: string; rev: number; over?: string[] }>(() => ({ text: shownMentions(text), rev: 0 }));
   const [cursor, setCursor] = useState(0);
-  const latest = useRef(text), shown = shownMentions(text);
+  const latest = useRef(text), shown = shownMentions(text), rev = useRef(0);
+  /** Was im Feld der Hülle stehen kann, soweit man es hier weiß: das zuletzt Getippte und was seither hineingelegt wurde. */
+  const there = useRef([shown]);
   const write = (next: string) => { latest.current = next; draft.write(next); setText(next); };
-  /** Schreibt ins Feld, statt nur zu merken, was dort steht. */
-  const put = (next: string) => { write(next); setGiven((g) => ({ text: shownMentions(next), rev: g.rev + 1 })); setCursor(shownMentions(next).length); };
+  /**
+   * Schreibt ins Feld, statt nur zu merken, was dort steht. `over` geht mit: Steht in der Hülle inzwischen etwas anderes, hat jemand
+   * weitergeschrieben, und das bleibt (AskSheet.swift, `merged`). Sonst nähme das Leeren nach dem Senden den Anfang der nächsten Nachricht mit.
+   */
+  const put = (next: string) => {
+    const said = shownMentions(next), over = there.current;
+    write(next);
+    there.current = [...over, said].slice(-8);
+    rev.current += 1;
+    setGiven({ text: said, rev: rev.current, over });
+    setCursor(said.length);
+  };
   const typed = mentionAt(shown, cursor);
   // Eine fertige Erwähnung sucht nicht weiter.
   const at = typed !== undefined && [...readMentions(text)].some((m) => shown.startsWith("@" + m.label, typed)) ? undefined : typed;
   const found = useObjectHits(client, at === undefined ? "" : shown.slice(at + 1, cursor), mentionTypes, [], 6);
   return {
     text, shown, given, latest, write, put,
+    /** Der Tipp kam aus einem Feld, in dem noch steht, was hier schon ersetzt ist: ein zweites „Send“, bevor sich das Feld geleert hat. */
+    stale: (from: number | undefined) => from !== undefined && from !== rev.current,
     /** Was die Hülle meldet: Text des Felds und wo die Hand steht. Zurück kommt die Nachricht mit Links. */
-    type: (value: string, to?: number) => { const next = editShownMentions(latest.current, value).text; write(next); if (to !== undefined) setCursor(to); return next; },
+    type: (value: string, to?: number) => { there.current = [value]; const next = editShownMentions(latest.current, value).text; write(next); if (to !== undefined) setCursor(to); return next; },
     /** Vorschläge für „@“, sonst nichts. */
     mentions: (rows: ReturnType<typeof nativeRows>): NativeRow[] | undefined => at === undefined ? undefined
       : found.hits.map((h) => rows.row({ id: `${h.type}:${h.id}`, title: h.title, detail: h.type === "run" ? "Agent run" : objectNoun(h.type), lead: symbolLead(OBJECT_ICON[h.type] ?? "link") },

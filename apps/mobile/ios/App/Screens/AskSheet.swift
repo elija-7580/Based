@@ -21,15 +21,15 @@ struct AskSheet: View {
             .toolbar { ToolbarItem(placement: .topBarTrailing) { CloseButton { store.act(.ask, "close") } } }
         }
         .environment(\.openURL, OpenURLAction { url in
-            if url.scheme == "based" { store.act(.ask, "link", url.absoluteString); return .handled }
-            return ["https", "http", "mailto", "tel"].contains(url.scheme ?? "") ? .systemAction : .discarded
+            if ["https", "http", "mailto", "tel"].contains(url.scheme?.lowercased() ?? "") { return .systemAction }
+            // Everything else is a thing of Based or nothing at all, as in a conversation. The workspace knows which.
+            store.act(.ask, "link", url.absoluteString)
+            return .handled
         })
     }
 
-    private var asked: Bool {
-        guard let ask = store.ask else { return false }
-        return ask.status != nil || !ask.answer.isEmpty
-    }
+    /// A request stands here, whatever became of it.
+    private var asked: Bool { store.ask?.key.isEmpty == false }
 
     private func content(_ model: AskModel) -> some View {
         ScrollView {
@@ -42,7 +42,7 @@ struct AskSheet: View {
                     ForEach(Array(model.lines.enumerated()), id: \.offset) { _, line in Text(inlineMarkdown(line)).textSelection(.enabled) }
                     if !model.steps.isEmpty { group(model.steps) }
                     if !model.answer.isEmpty { AnswerView(blocks: model.answer, store: store, part: .ask) }
-                    if !model.buttons.isEmpty { Flow { ForEach(model.buttons) { button($0) } } }
+                    if !model.buttons.isEmpty { Flow { ForEach(model.buttons) { button($0, of: model.key) } } }
                     if !model.sources.isEmpty {
                         VStack(alignment: .leading, spacing: 8) {
                             Text("Sources").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.quiet)
@@ -51,7 +51,7 @@ struct AskSheet: View {
                     }
                 } else {
                     if text.isEmpty { FigureDesk(name: "call", tone: "sky", height: 96) }
-                    ForEach(model.ideas) { idea($0) }
+                    ForEach(model.ideas) { idea($0) }.disabled(!model.writable || model.sending).opacity(model.writable ? 1 : 0.4)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -64,19 +64,31 @@ struct AskSheet: View {
         .onChange(of: text) { old, new in
             let own = new != given
             given = nil
-            if own { store.act(.ask, "type", new, Self.cursor(old, new)) }
+            if own { store.act(.ask, "type", new, Caret.place(in: new) ?? Self.cursor(old, new)) }
         }
     }
 
     private func take(_ draft: AskModel.Draft) {
         guard draft.rev != rev else { return }
+        // A sheet that just opened has nothing of its own yet.
+        let next = rev < 0 ? draft.text : Self.merged(text, draft.text, over: draft.over)
         rev = draft.rev
-        guard text != draft.text else { return }
-        given = draft.text
-        text = draft.text
+        guard text != next else { return }
+        // What is left of one's own words the workspace has yet to hear.
+        given = next == draft.text ? next : nil
+        text = next
     }
 
-    /// Where the hand is after a change: behind what differs. Counted as JavaScript counts.
+    /// What stands in a field after the workspace has put something into it. `over` is what it knew to stand there. If it is
+    /// something else, that was written meanwhile and stays; only what was sent goes from its beginning.
+    static func merged(_ text: String, _ put: String, over: [String]?) -> String {
+        guard let over, !over.contains(text) else { return put }
+        guard put.isEmpty else { return text }
+        let sent = over.filter { !$0.isEmpty && text.hasPrefix($0) }.max { $0.count < $1.count }
+        return String(text.dropFirst(sent?.count ?? 0))
+    }
+
+    /// Where the hand is after a change, when the field itself can't say (`Caret`): behind what differs. Counted as JavaScript counts.
     static func cursor(_ old: String, _ new: String) -> Int {
         let a = Array(old.utf16), b = Array(new.utf16)
         var same = 0, start = 0
@@ -92,15 +104,19 @@ struct AskSheet: View {
     private func group(_ rows: [RowModel]) -> some View {
         VStack(spacing: 0) {
             ForEach(rows) { row in
-                Button { store.tap(.ask, row) } label: { RowLine(row: row).padding(.horizontal, 14).padding(.vertical, 8).frame(minHeight: 48) }.buttonStyle(PressStyle())
+                let line = RowLine(row: row).padding(.horizontal, 14).padding(.vertical, 8).frame(minHeight: 48)
+                if row.plain == true { line.accessibilityElement(children: .combine) } else { Button { store.tap(.ask, row) } label: { line }.buttonStyle(PressStyle()) }
                 if row.id != rows.last?.id { Divider().padding(.leading, 54).padding(.trailing, 14) }
             }
         }
-        .background(Palette.well, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .background(Palette.well, in: Self.well)
     }
 
-    @ViewBuilder private func button(_ choice: AskModel.Choice) -> some View {
-        let press = { Haptics.shared.play(.soft); store.act(.ask, "press", choice.id) }
+    private static let well = RoundedRectangle(cornerRadius: 18, style: .continuous)
+
+    /// `key` is what was read here when this button was drawn.
+    @ViewBuilder private func button(_ choice: AskModel.Choice, of key: String) -> some View {
+        let press = { Haptics.shared.play(.soft); store.act(.ask, "press", choice.id, key) }
         if choice.primary == true { Button(choice.label, action: press).buttonStyle(.borderedProminent).controlSize(.large).tint(Palette.action) }
         else if choice.quiet == true { Button(choice.label, action: press).buttonStyle(.borderless).controlSize(.large).tint(Palette.quiet).frame(minHeight: 44).padding(.horizontal, 8) }
         else { Button(choice.label, action: press).buttonStyle(SoftStyle()) }
@@ -108,7 +124,13 @@ struct AskSheet: View {
 
     private func composer(_ model: AskModel) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            if !model.suggest.isEmpty { group(model.suggest) }
+            if !model.suggest.isEmpty {
+                SuggestRows(rows: model.suggest) { store.tap(.ask, $0) }
+                    .background(Palette.well, in: Self.well).clipShape(Self.well)
+                    .accessibilityElement(children: .contain).accessibilityIdentifier("ask-suggestions")
+                    // The field below gets its height first.
+                    .layoutPriority(-1)
+            }
             if let error = model.error { Text(error).font(.footnote).foregroundStyle(Palette.danger).padding(.horizontal, 6) }
             VStack(alignment: .leading, spacing: 4) {
                 if let notice = model.notice {
@@ -124,21 +146,23 @@ struct AskSheet: View {
                 HStack(spacing: 4) {
                     Button("Mention", sign: "at") {
                         Haptics.shared.play(.soft)
-                        text += text.isEmpty || text.last?.isWhitespace == true ? "@" : " @"
+                        Caret.mention(in: $text, writing: writing)
                         writing = true
                     }
+                    .disabled(!model.writable).opacity(model.writable ? 1 : 0.4)
                     .labelStyle(.iconOnly).foregroundStyle(.primary).frame(width: 44, height: 44).padding(.leading, -12)
                     if let about = model.about {
                         Button { Haptics.shared.play(.selection); store.act(.ask, "about") } label: {
                             Label(about.title, sign: about.on ? "doc.text.fill" : "doc.text").lineLimit(1).font(.subheadline)
                                 .foregroundStyle(about.on ? Color.primary : Palette.quiet)
-                                .padding(.horizontal, 12).frame(height: 32)
+                                .padding(.horizontal, 12).frame(minHeight: 32)
                                 .background(about.on ? Palette.raised : Color.clear, in: Capsule())
+                                .frame(minHeight: 44).contentShape(Rectangle())
                         }
                         .accessibilityLabel("About this page").accessibilityValue(about.on ? "On" : "Off")
                     }
                     Spacer(minLength: 0)
-                    Button { store.act(.ask, "send", text) } label: {
+                    Button { store.act(.ask, "send", text, rev) } label: {
                         ZStack {
                             Circle().fill(Palette.action.opacity(empty || model.sending ? 0.4 : 1))
                             if model.sending { ProgressView().tint(.white) } else { Image(systemName: "arrow.up").font(.body.weight(.semibold)).foregroundStyle(.white) }
@@ -158,6 +182,66 @@ struct AskSheet: View {
     }
 
     private var empty: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+}
+
+/// What "/" and "@" offer above a field. Every row takes the height its text needs. All of them together are as low as
+/// they are, and where there is little room (large text, the phone on its side) they give way to the field and scroll.
+struct SuggestRows: View {
+    let rows: [RowModel]
+    let tap: (RowModel) -> Void
+    /// How high all rows are together, once they have been laid out.
+    @State private var whole: CGFloat?
+
+    var body: some View {
+        let height = min(whole ?? CGFloat(rows.count) * 49, 260)
+        ScrollView {
+            VStack(spacing: 0) {
+                ForEach(rows) { row in
+                    Button { tap(row) } label: { RowLine(row: row).padding(.horizontal, 14).padding(.vertical, 8).frame(minHeight: 48) }.buttonStyle(PressStyle())
+                    if row.id != rows.last?.id { Divider().padding(.leading, 54).padding(.trailing, 14) }
+                }
+            }
+            .background {
+                GeometryReader { room in Color.clear.onChange(of: room.size.height, initial: true) { _, next in if next > 0, whole != next { whole = next } } }
+            }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(minHeight: min(height, 48), maxHeight: height)
+    }
+}
+
+/// The hand in the field one writes in. SwiftUI only tells the text; where the hand stands in it, the field of iOS knows.
+@MainActor
+enum Caret {
+    fileprivate static weak var first: UIResponder?
+
+    private static var field: (any UITextInput)? {
+        first = nil
+        UIApplication.shared.sendAction(#selector(UIResponder.basedIsFirst(_:)), to: nil, from: nil, for: nil)
+        return first as? any UITextInput
+    }
+
+    /// Counted as JavaScript counts. Nil when nobody writes, or when the field holds something else than `text`.
+    static func place(in text: String) -> Int? {
+        guard let field, let hand = field.selectedTextRange,
+              let all = field.textRange(from: field.beginningOfDocument, to: field.endOfDocument), field.text(in: all) == text else { return nil }
+        return field.offset(from: field.beginningOfDocument, to: hand.end)
+    }
+
+    /// Puts "@" where the hand is, at the end when nobody writes. A word before it gets a space: only then it is a mention.
+    static func mention(in text: Binding<String>, writing: Bool) {
+        let now = text.wrappedValue, units = Array(now.utf16)
+        if writing, let at = place(in: now), at < units.count, let field {
+            let joins = at > 0 && !(Unicode.Scalar(units[at - 1]).map { CharacterSet.whitespacesAndNewlines.contains($0) } ?? false)
+            field.insertText(joins ? " @" : "@")
+        } else {
+            text.wrappedValue = now + (now.isEmpty || now.last?.isWhitespace == true ? "@" : " @")
+        }
+    }
+}
+
+extension UIResponder {
+    @objc fileprivate func basedIsFirst(_ sender: Any?) { Caret.first = self }
 }
 
 /// An answer in its pieces.
@@ -196,7 +280,7 @@ struct AnswerView: View {
                 .background(Palette.well, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         case "item":
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(block.mark ?? "•").foregroundStyle(Palette.quiet).monospacedDigit()
+                Text(block.mark ?? "•").foregroundStyle(Palette.quiet).monospacedDigit().opacity(block.rest == true ? 0 : 1).accessibilityHidden(block.rest == true)
                 Text(inlineMarkdown(text))
             }
             .padding(.leading, CGFloat(block.depth ?? 0) * 18)

@@ -11,6 +11,8 @@ struct GraphScreen: View {
     @State private var lists = true
     @State private var fitted = 0
     @State private var card: CGFloat = 0
+    /// Where the keyboard begins on the screen.
+    @State private var keys = CGFloat.infinity
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.accessibilityReduceMotion) private var still
@@ -37,6 +39,10 @@ struct GraphScreen: View {
             lists = true
         }
         .onChange(of: store.graph?.search?.words) { lists = true }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
+            if let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect { keys = frame.minY }
+        }
+        .environment(\.seat, store.graph?.seat)
     }
 
     // MARK: Head
@@ -46,13 +52,15 @@ struct GraphScreen: View {
             ScreenControls(store: store, part: .graph, tabs: model.tabs ?? [], tab: model.tab, views: model.views, tools: model.tools, find: "Find a page", searches: searches) {
                 searches.toggle()
                 lists = true
-                if !searches { store.act(.graph, "search", "") }
+                if !searches { store.act(.graph, seat: store.graph?.seat, "search", "") }
             } extra: { size(model) }
             if searches {
                 ScreenSearch(store: store, part: .graph, prompt: "Page title").padding(.top, 4)
                     .onSubmit {
+                        // Nothing found: the words that say so stay, and there is no page to go to.
+                        if store.graph?.search?.rows.isEmpty == true { return }
                         lists = false
-                        store.act(.graph, "next")
+                        store.act(.graph, seat: store.graph?.seat, "next")
                     }
             }
         }
@@ -76,7 +84,7 @@ struct GraphScreen: View {
 
     @ViewBuilder private func content(_ model: GraphModel, below: CGFloat) -> some View {
         if let empty = model.empty {
-            EmptyScreen(model: empty, symbol: empty.symbol ?? "point.3.connected.trianglepath.dotted", figure: empty.symbol == nil ? ("build", "lilac") : nil) { store.act(.graph, "clear") }
+            EmptyScreen(model: empty, symbol: empty.symbol ?? "point.3.connected.trianglepath.dotted", figure: empty.symbol == nil ? ("build", "lilac") : nil) { store.act(.graph, seat: store.graph?.seat, "clear") }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if let net = store.net {
             ZStack(alignment: .bottom) {
@@ -90,6 +98,13 @@ struct GraphScreen: View {
                 if let waits = model.waits { Text(waits).font(.subheadline).foregroundStyle(Palette.quiet) }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .task {
+                // The pages come by themselves. Only what got lost on the way is asked for.
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(2))
+                    if !Task.isCancelled, store.net == nil { store.act(.graph, seat: store.graph?.seat, "net") }
+                }
+            }
         }
     }
 
@@ -129,7 +144,7 @@ struct GraphScreen: View {
     private func pill(_ around: GraphModel.Around) -> some View {
         Button {
             Haptics.shared.play(.soft)
-            store.act(.graph, "whole")
+            store.act(.graph, seat: store.graph?.seat, "whole")
         } label: {
             HStack(spacing: 8) {
                 Text(around.text).font(.subheadline.weight(.medium)).foregroundStyle(Color.primary).lineLimit(1)
@@ -156,7 +171,7 @@ struct GraphScreen: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 Button {
                     Haptics.shared.play(.soft)
-                    store.act(.graph, "tap", "")
+                    store.act(.graph, seat: store.graph?.seat, "tap", "")
                 } label: { ControlSymbol(name: "xmark") }
                     .buttonStyle(PressStyle()).padding(.top, -10).padding(.trailing, -8)
                     .accessibilityLabel("Close").accessibilityIdentifier("graph-close")
@@ -200,7 +215,7 @@ struct GraphScreen: View {
             ForEach(node.buttons) { button in
                 Button {
                     Haptics.shared.play(.soft)
-                    store.act(.graph, "action", node.id, button.id)
+                    store.act(.graph, seat: store.graph?.seat, "action", node.id, button.id)
                 } label: {
                     Text(button.label).font(.subheadline.weight(.semibold)).foregroundStyle(button.primary == true ? Color.white : Color.primary)
                         .padding(.horizontal, 18).frame(minHeight: 36).background(button.primary == true ? Palette.action : Palette.raised, in: Capsule())
@@ -209,14 +224,24 @@ struct GraphScreen: View {
                 .buttonStyle(PressStyle()).disabled(button.disabled == true).opacity(button.disabled == true ? 0.4 : 1)
                 .accessibilityIdentifier("graph-" + button.id)
             }
+            if type.isAccessibilitySize, !node.links.isEmpty { linked(node) }
         }
+    }
+
+    /// With very large text the row of links would push the graph from the screen: there they stand in a menu.
+    private func linked(_ node: GraphModel.Node) -> some View {
+        Menu {
+            ForEach(node.links) { row in Button(row.title) { show(row) } }
+            if let more = node.more { Text(more) }
+        } label: { capsule(Text("Links")) }
+            .buttonStyle(PressStyle()).accessibilityIdentifier("graph-linked")
     }
 
     private func short(_ title: String) -> String { title.count > 28 ? String(title.prefix(27)) + "…" : title }
 
     private func show(_ row: RowModel) {
         Haptics.shared.play(.selection)
-        store.act(.graph, "show", row.id)
+        store.act(.graph, seat: store.graph?.seat, "show", row.id)
     }
 
     // MARK: Over the graph
@@ -233,16 +258,22 @@ struct GraphScreen: View {
     }
 
     private func found(_ search: GraphModel.Search) -> some View {
-        ScrollView { rows(search) }
-        .scrollBounceBehavior(.basedOnSize)
-        // Four and a half rows: half a one says that there are more, and all of them stand above the keyboard.
-        // Fewer make it as low as they are.
-        .frame(maxHeight: 248)
-        .fixedSize(horizontal: false, vertical: true)
-        .clipShape(Self.shape)
-        .background { Self.shape.fill(Palette.panel).shadow(color: scheme == .dark ? .clear : Palette.quiet.opacity(0.3), radius: 10, y: 2) }
-        .overlay(Self.shape.strokeBorder(Palette.raised, lineWidth: 1))
-        .padding(.horizontal, 16)
+        GeometryReader { room in
+            // The keyboard lies over the graph: the last row must not stay below it.
+            let free = keys - room.frame(in: .global).minY - 8
+            ScrollView { rows(search) }
+                .scrollBounceBehavior(.basedOnSize)
+                // Where hardly a row is left, looking further down takes the keyboard away.
+                .scrollDismissesKeyboard(free < 150 ? .immediately : .interactively)
+                // Four and a half rows: half a one says that there are more, and all of them stand above the keyboard.
+                // Fewer make it as low as they are.
+                .frame(maxHeight: min(248, max(72, free)))
+                .fixedSize(horizontal: false, vertical: true)
+                .clipShape(Self.shape)
+                .background { Self.shape.fill(Palette.panel).shadow(color: scheme == .dark ? .clear : Palette.quiet.opacity(0.3), radius: 10, y: 2) }
+                .overlay(Self.shape.strokeBorder(Palette.raised, lineWidth: 1))
+                .padding(.horizontal, 16)
+        }
     }
 
     private func rows(_ search: GraphModel.Search) -> some View {
@@ -277,10 +308,10 @@ private struct GraphCanvas: UIViewRepresentable {
 
     func makeUIView(context: Context) -> GraphField {
         let field = GraphField(frame: .zero)
-        field.act = { [weak store] name, values in store?.call(ScreenStore.Part.graph.rawValue, name, values, nil) }
+        field.act = { [weak store] name, values in store?.call(ScreenStore.Part.graph.rawValue, name, values, seat: store?.graph?.seat) }
         field.menu = { [weak store] id, done in
             guard let store else { done([]); return }
-            store.call(ScreenStore.Part.graph.rawValue, "menu", [id]) { value in done(BarsController.decode([RowModel.Action].self, value) ?? []) }
+            store.call(ScreenStore.Part.graph.rawValue, "menu", [id], seat: store.graph?.seat) { value in done(BarsController.decode([RowModel.Action].self, value) ?? []) }
         }
         return field
     }

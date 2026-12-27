@@ -96,7 +96,7 @@ export function TaskActivity({ rowID, readOnly, focusPost, drawn }: RowActivityP
       return true;
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); return false; } finally { setBusy(false); }
   };
-  /** `false`: nicht gespeichert, das Blatt der Hülle bleibt offen. */
+  /** `false`: nicht geändert, der Text bleibt, wo er geschrieben wurde. */
   const change = (id: string, body?: string): Promise<boolean> => {
     if (!c || busy) return Promise.resolve(false);
     setBusy(true);
@@ -115,7 +115,7 @@ export function TaskActivity({ rowID, readOnly, focusPost, drawn }: RowActivityP
   } : undefined, {
     image: picture, post: (text: string) => post(commentBody(text), false),
     quick: (label: string) => { const q = QUICK.find((x) => x.label === label); return q ? post(`@Main agent ${q.prompt}`, false) : false; },
-    edit: (id: string, text: string) => !readOnly && !!text.trim() && change(id, commentBody(text)),
+    edit: (id: string, text: string) => readOnly || !text.trim() ? false : change(id, commentBody(text)),
     remove: (id: string) => { if (!readOnly) void change(id); },
     run: (id: string) => { location.hash = "agent-" + id; },
     assign: () => setAssigning(true),
@@ -145,7 +145,7 @@ export function TaskActivity({ rowID, readOnly, focusPost, drawn }: RowActivityP
                   <BasedTextArea label="Edit comment" value={editing.body} onChange={(body) => setEditing({ id: it.id, body })} rows={2} />
                   <span className="task-activity-edit">
                     <BasedButton label="Cancel" variant="ghost" disabled={busy} onClick={() => setEditing(undefined)} />
-                    <BasedButton label="Save" variant="secondary" disabled={busy || !editing.body.trim()} onClick={() => change(it.id, commentBody(editing.body))} />
+                    <BasedButton label="Save" variant="secondary" disabled={busy || !editing.body.trim()} onClick={() => void change(it.id, commentBody(editing.body))} />
                   </span>
                 </> : it.author === "me" ? <span className="task-activity-body"><MentionText text={commentText(it.body)} /></span>
                   // Agenten und GitHub schreiben Markdown, eigene Kommentare sind Klartext mit Erwähnungen
@@ -164,7 +164,7 @@ export function TaskActivity({ rowID, readOnly, focusPost, drawn }: RowActivityP
         </ol>
       ) : <p className="t-meta">No comments yet. Mention an agent with @ to hand it this task.</p>}
       <BasedConfirm open={!!removing} onClose={() => setRemoving(undefined)} title="Delete this comment?" actionLabel="Delete"
-        description="Runs it started and their answers stay. You can undo this." onConfirm={() => { if (removing) change(removing); }} />
+        description="Runs it started and their answers stay. You can undo this." onConfirm={() => { if (removing) void change(removing); }} />
       {!readOnly && mention.dialog}
       {readOnly ? null : (
         <form ref={composer} className="task-activity-compose" onInput={mention.onInput} onSubmit={(e) => { e.preventDefault(); send(); }}

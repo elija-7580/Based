@@ -22,6 +22,8 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
     /// The properties of a row, between title and text.
     private var fields: (UIView & UIContentView)?
     private var allFields = false
+    /// Long values that can only be read, shown to their end.
+    private var unfolded: Set<String> = []
     /// Below the text: what belongs to a row, and the pages that lead here.
     private var links: (UIView & UIContentView)?
     private var linksHeight: CGFloat = 0
@@ -37,6 +39,15 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
     private var marks: String?
     /// The selection right after the last edit went out. If it has moved since, the answer must not pull it back.
     private var sent: NSRange?
+    /// The text as the last state of the workspace put it here.
+    private var base: NSString = ""
+    /// Everything has to be drawn again, but an answer was still missing.
+    private var redress = false
+    /// "/" or "@" was typed: a list may still be on its way. `rest` is where the caret was left then.
+    private var calling = false
+    private var rest: NSRange?
+    /// Counts what was copied. An answer that comes late must not replace something newer.
+    private static var copies = 0
     private var focused: Double = 0
     private var found: Int?
     private var size = CGSize.zero
@@ -95,14 +106,15 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         field.addSubview(hint)
         view.addSubview(field)
 
-        header.renamed = { [weak self] in self?.store.act(.page, "title", $0) }
+        header.renamed = { [weak self] in if let self { self.store.act(.page, seat: self.doc.id, "title", $0) } }
         header.left = { [weak self] rest in
             guard let self else { return }
             self.field.becomeFirstResponder()
             self.field.selectedRange = NSRange(location: 0, length: 0)
             self.edit(["op": "start", "text": rest])
         }
-        header.iconPicked = { [weak self] in self?.store.act(.page, "icon", $0) }
+        header.ready = { [weak self] in self?.doc.feed.isEmpty == false }
+        header.iconPicked = { [weak self] in if let self { self.store.act(.page, seat: self.doc.id, "icon", $0) } }
         header.resized = { [weak self] in self?.fit() }
         bar.tapped = { [weak self] in self?.use($0) }
         bar.colored = { [weak self] in self?.color($0) }
@@ -112,7 +124,13 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
             UIAction(title: "Delete block", image: Sign.image("trash"), attributes: .destructive) { [weak self] _ in self?.edit(on: "delete") }
         ])
         doc.modelChanged = { [weak self] in self?.describe() }
-        doc.textChanged = { [weak self] in self?.apply() }
+        doc.textChanged = { [weak self] in
+            guard let self else { return }
+            self.apply()
+            self.tables.caughtUp()
+            // The first text is there: from now on it can be written in.
+            if !self.field.isEditable, self.doc.model?.readOnly != true { self.describe() }
+        }
         doc.tablesChanged = { [weak self] in self?.tables.changed($0, $1) }
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(keyboard), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
@@ -121,7 +139,11 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
             screen.header.fonts()
             screen.tables.restyle()
             screen.apply(all: true)
+            // The views of SwiftUI learn of another text size after this call: measured now, they would still say the old
+            // height and lie over each other. `placed` gives them the size itself, and the next turn looks once more.
+            screen.describe()
             screen.fit()
+            DispatchQueue.main.async { [weak screen] in screen?.fit() }
         }
         describe()
         apply(all: true)
@@ -152,12 +174,13 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         // Locked or trashed while someone writes: what was typed goes out first, and the keyboard leaves.
         if field.isEditable, !writes { view.endEditing(true) }
         header.show(model, store: store)
-        field.isEditable = writes
+        // Before the text has come, nothing typed could be sent, and it would be lost.
+        field.isEditable = writes && !doc.feed.isEmpty
         let hints = model.notes ?? []
-        let above: PageNotes? = hints.isEmpty ? nil : PageNotes(notes: hints, press: { [weak self] note, button in self?.store.act(.page, "note", note, button) })
+        let above: PageNotes? = hints.isEmpty ? nil : PageNotes(notes: hints, press: { [weak self] note, button in if let self { self.store.act(.page, seat: self.doc.id, "note", note, button) } })
         notes = placed(notes, above)
         show(model.links, model.linksTitle, doc.row)
-        if let focus = model.focus, focus.rev != focused, view.window != nil {
+        if let focus = model.focus, focus.rev != focused, view.window != nil, focus.at == "title" || !doc.feed.isEmpty {
             focused = focus.rev
             if focus.at == "title" { header.title.becomeFirstResponder() } else { field.becomeFirstResponder(); edit(["op": "end"]) }
         }
@@ -170,8 +193,8 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
 
     private func show(_ rows: [RowModel], _ title: String?, _ row: RowParts) {
         let above = row.fields.flatMap { $0.fields.isEmpty && $0.failed == nil ? nil : $0 }
-        fields = placed(fields, above.map { FieldsView(model: $0, all: allFields, subtasks: row.subtasks?.rows.isEmpty == false, host: self) })
-        let below = PageBelow(row: row, links: title == nil ? [] : rows, title: title ?? "", host: self) { [weak self] in self?.store.tap(.page, $0) }
+        fields = placed(fields, above.map { FieldsView(model: $0, all: allFields, unfolded: unfolded, subtasks: row.subtasks?.rows.isEmpty == false, host: self) })
+        let below = PageBelow(row: row, links: title == nil ? [] : rows, title: title ?? "", host: self) { [weak self] in if let self { self.store.tap(.page, $0, seat: self.doc.id) } }
         links = placed(links, below.empty ? nil : below)
     }
 
@@ -181,7 +204,8 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
             old?.removeFromSuperview()
             return nil
         }
-        let look = UIHostingConfiguration { content }.margins(.all, 0)
+        let type = DynamicTypeSize(traitCollection.preferredContentSizeCategory) ?? .large
+        let look = UIHostingConfiguration { content.environment(\.seat, doc.id).environment(\.dynamicTypeSize, type) }.margins(.all, 0)
         if let old { old.configuration = look; return old }
         let made = look.makeContentView()
         made.backgroundColor = .clear
@@ -191,6 +215,12 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
 
     func showAllFields() {
         allFields = true
+        Haptics.shared.play(.soft)
+        describe()
+    }
+
+    func unfold(_ field: PropertyModel) {
+        if unfolded.remove(field.id) == nil { unfolded.insert(field.id) }
         Haptics.shared.play(.soft)
         describe()
     }
@@ -242,6 +272,7 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         field.contentInset.bottom = inset
         field.verticalScrollIndicatorInsets.bottom = inset
         tables.reveal()
+        field.follow()
     }
 
     // MARK: From the keyboard to the workspace
@@ -257,11 +288,13 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         pending = held
     }
 
-    func textViewDidChange(_ view: UITextView) { flush() }
+    func textViewDidChange(_ view: UITextView) { flush(); field.follow() }
 
     /// While a word is being composed (Japanese, an accent) it belongs to the keyboard alone.
     private func flush() {
         guard !applying, var held = pending, field.markedTextRange == nil else { return }
+        // First the new beginning of the workspace, with this in it.
+        if doc.unheard, doc.settled { apply(); return }
         pending = nil
         let now = field.textStorage.string as NSString
         trim(&held, now)
@@ -302,7 +335,13 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         // The workspace takes nothing from a page that is only for reading, and the text would wait for its answer forever.
         guard !doc.feed.isEmpty, field.isEditable else { return }
         sent = field.selectedRange
-        store.act(.page, "edit", doc.feed, shown, doc.next(), edit)
+        rest = sent
+        switch edit["op"] as? String {
+        case "text": if let text = edit["insert"] as? String, text == "/" || text == "@" { calling = true }
+        case "pick", "close": calling = false
+        default: break
+        }
+        store.act(.page, seat: doc.id, "edit", doc.feed, shown, doc.next(), edit)
         laidOut()
     }
 
@@ -315,12 +354,18 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
 
     // MARK: From the workspace into the text
 
-    private func apply(all: Bool = false) {
+    private func apply(all wanted: Bool = false) {
         guard isViewLoaded, !applying else { return }
         bar.suggest(doc.suggest)
-        guard doc.settled, pending == nil, field.markedTextRange == nil, let changed = all ? 0..<doc.lines.count : doc.changed else { return }
+        let all = wanted || redress
+        guard doc.settled, pending == nil || doc.unheard, field.markedTextRange == nil, let changed = all ? 0..<doc.lines.count : doc.changed else { redress = all; return }
+        redress = false
+        var lost: (range: NSRange, text: String)?
         applying = true
-        defer { applying = false }
+        defer {
+            applying = false
+            if let lost { rewrite(lost.range, lost.text) }
+        }
         let lines = doc.lines, storage = field.textStorage
         var starts = [Int]()
         starts.reserveCapacity(lines.count + 1)
@@ -334,6 +379,8 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
             length += text.utf16.count + 1
         }
         starts.append(length)
+        if doc.unheard { lost = missing(in: whole) }
+        pending = nil
         let old = Array(storage.string.utf16), new = Array(whole.utf16)
         var head = 0, tail = 0
         let most = min(old.count, new.count)
@@ -353,10 +400,13 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
 
         let content = field.textLayoutManager?.textContentManager
         let write = {
+            // Lines on one ground ask for its depth only once: a long one would be walked back to its top from each.
+            var ground: (box: String, depth: Int)?
             storage.beginEditing()
             if out.length > 0 || into.length > 0 { storage.replaceCharacters(in: out, with: (whole as NSString).substring(with: into)) }
             for at in span {
-                let want = PageInk.line(lines, at), place = NSRange(location: starts[at], length: want.length)
+                if let box = lines[at].box { if ground?.box != box { ground = (box, PageInk.depth(lines, at)) } } else { ground = nil }
+                let want = PageInk.line(lines, at, ground?.depth ?? 0), place = NSRange(location: starts[at], length: want.length)
                 guard all || !Self.same(storage, place, want) else { continue }
                 want.enumerateAttributes(in: NSRange(location: 0, length: want.length)) { look, range, _ in
                     storage.setAttributes(look, range: NSRange(location: place.location + range.location, length: range.length))
@@ -366,13 +416,15 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         }
         if let content { content.performEditingTransaction(write) } else { write() }
         known = whole as NSString
+        base = known
 
         for at in span { if let source = lines[at].thing?.image { load(source) } }
         anyThings = lines.contains { $0.thing?.card != nil }
+        let caret = doc.caret
         doc.shown()
         shown = doc.rev
         var next = before
-        if let caret = doc.caret, before == sent || sent == nil { next = NSRange(location: caret.from, length: max(0, caret.to - caret.from)) } else {
+        if let caret, before == sent || sent == nil { next = NSRange(location: caret.from, length: max(0, caret.to - caret.from)) } else {
             let move = { (at: Int) -> Int in at <= head ? at : at >= out.upperBound ? at + into.length - out.length : min(at, into.upperBound) }
             next = NSRange(location: move(before.location), length: 0)
             next.length = max(0, move(before.upperBound) - next.location)
@@ -380,13 +432,44 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         next = NSIntersectionRange(next, NSRange(location: 0, length: length)).length > 0 ? next : NSRange(location: min(next.location, length), length: 0)
         if field.selectedRange != next { field.selectedRange = next }
         sent = nil
+        rest = next
         settle()
-        if field.isFirstResponder, next != before { field.scrollRangeToVisible(next) }
+        if field.isFirstResponder, next != before { field.scrollRangeToVisible(next); field.follow() }
         laidOut()
         if let id = doc.begin {
             doc.begin = nil
-            DispatchQueue.main.async { [weak self] in self?.things.act(id, "tap") }
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.view.window != nil, self.doc.lines.contains(where: { $0.id == id }) else { return }
+                self.things.act(id, "tap")
+            }
         }
+    }
+
+    /// What was typed while the workspace was loaded again, as a change of the text it comes back with. It may have kept the
+    /// first letters. Nil when nothing is missing, or when something else stands there by now.
+    private func missing(in whole: String) -> (range: NSRange, text: String)? {
+        let was = Array((base as String).utf16), mine = Array(field.textStorage.string.utf16), now = Array(whole.utf16)
+        let most = min(was.count, mine.count)
+        var head = 0, tail = 0
+        while head < most, was[head] == mine[head] { head += 1 }
+        if head > 0, UTF16.isLeadSurrogate(was[head - 1]) { head -= 1 }
+        while tail < most - head, was[was.count - 1 - tail] == mine[mine.count - 1 - tail] { tail += 1 }
+        if tail > 0, UTF16.isTrailSurrogate(was[was.count - tail]) { tail -= 1 }
+        guard now.count >= head + tail, now[..<head] == was[..<head], now[(now.count - tail)...] == was[(was.count - tail)...] else { return nil }
+        let there = now[head..<(now.count - tail)], typed = mine[head..<(mine.count - tail)]
+        guard there != typed, there == was[head..<(was.count - tail)] || typed.starts(with: there) else { return nil }
+        return (NSRange(location: head, length: there.count), String(decoding: typed, as: UTF16.self))
+    }
+
+    /// Writes it once more, as if it were typed now.
+    private func rewrite(_ range: NSRange, _ text: String) {
+        let storage = field.textStorage
+        guard field.isEditable, range.upperBound <= storage.length else { return }
+        var look = field.typingAttributes
+        if storage.length > 0 { look = storage.attributes(at: min(range.location, storage.length - 1), effectiveRange: nil).filter { $0.key != .attachment } }
+        storage.replaceCharacters(in: range, with: NSAttributedString(string: text, attributes: look))
+        field.selectedRange = NSRange(location: range.location + (text as NSString).length, length: 0)
+        flush()
     }
 
     private static func line(at place: Int, _ starts: [Int]) -> Int {
@@ -442,9 +525,10 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
             return
         }
         marks = nil
+        field.follow()
         // A tap into the text wants to write there.
         if at != sent { turning(false) }
-        if !doc.suggest.isEmpty, at != sent { edit(["op": "close"]) }
+        if !doc.suggest.isEmpty && at != sent || calling && at != rest { edit(["op": "close"]) }
         settle()
     }
 
@@ -483,8 +567,9 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
 
     func textViewDidEndEditing(_ view: UITextView) {
         flush()
+        field.follow()
         turning(false)
-        if !doc.suggest.isEmpty { edit(["op": "close"]) }
+        if calling || !doc.suggest.isEmpty { edit(["op": "close"]) }
     }
 
     // MARK: Commands
@@ -543,8 +628,10 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
 
     /// Backspace before the first letter: a heading becomes text first, then the caret goes up to the title.
     func backspaceAtStart() {
-        if let first = doc.lines.first, first.kind != "text", first.kind != "thing" { edit(on: "turn", ["type": "text"]); return }
-        if doc.lines.first?.kind == "text", doc.lines.first?.text.isEmpty == true, doc.lines.count > 1 { edit(on: "delete") }
+        // What stands in the field counts, not what the workspace said last: a letter may have been typed since.
+        let text = field.textStorage.string as NSString, kind = style()?.block.look.kind
+        if let kind, kind != "text", kind != "thing" { edit(on: "turn", ["type": "text"]); return }
+        if kind == "text", text.length > 1, text.character(at: 0) == 10 { edit(on: "delete", ["empty": true]) }
         header.title.becomeFirstResponder()
         header.title.selectedRange = NSRange(location: (header.title.text as NSString).length, length: 0)
     }
@@ -552,11 +639,15 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
     private func link() {
         let at = field.selectedRange
         guard at.length > 0 else { Haptics.shared.play(.warning); return }
-        let old = style()?.run.link ?? ""
-        let ask = UIAlertController(title: "Link", message: nil, preferredStyle: .alert)
+        link(at, (field.textStorage.string as NSString).substring(with: at), touched(in: at), style()?.run.link ?? "")
+    }
+
+    /// `at` said `words` in the blocks `ids` when the question came up. `typed`: what was no address.
+    private func link(_ at: NSRange, _ words: String, _ ids: [String], _ old: String, typed: String? = nil) {
+        let ask = UIAlertController(title: "Link", message: typed == nil ? nil : "Enter a web address or an email address.", preferredStyle: .alert)
         ask.addTextField { input in
             input.placeholder = "https://"
-            input.text = old
+            input.text = typed ?? old
             input.keyboardType = .URL
             input.autocapitalizationType = .none
             input.autocorrectionType = .no
@@ -565,41 +656,75 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         let set = { [weak self] (address: String) in
             guard let self else { return }
             self.field.becomeFirstResponder()
+            // The page may have changed while the question stood there. Other words don't get the link, nor the same ones elsewhere.
+            let text = self.field.textStorage.string as NSString
+            guard at.upperBound <= text.length, text.substring(with: at) == words, self.touched(in: at) == ids else { Haptics.shared.play(.error); return }
             self.field.selectedRange = at
             self.edit(["op": "format", "from": at.location, "to": at.upperBound, "key": "link", "value": address.isEmpty ? false as Any : address])
         }
         ask.addAction(UIAlertAction(title: "Cancel", style: .cancel) { [weak self] _ in self?.field.becomeFirstResponder() })
         if !old.isEmpty { ask.addAction(UIAlertAction(title: "Remove link", style: .destructive) { _ in set("") }) }
-        ask.addAction(UIAlertAction(title: "Done", style: .default) { [weak ask] _ in
-            let typed = (ask?.textFields?.first?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            let whole = typed.isEmpty || typed.contains(":") ? typed : typed.contains("@") ? "mailto:" + typed : "https://" + typed
-            set(whole)
+        ask.addAction(UIAlertAction(title: "Done", style: .default) { [weak self, weak ask] _ in
+            guard let self else { return }
+            let next = (ask?.textFields?.first?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            if next == old { self.field.becomeFirstResponder(); return }
+            if next.isEmpty { set(""); return }
+            // The workspace knows what is meant: "example.org:8080" has a port, "ann@example.org" is a mail.
+            self.store.call("page", "link", [next], seat: self.doc.id) { [weak self] value in
+                guard let self, self.view.window != nil else { return }
+                if let address = value as? String { set(address) } else { Haptics.shared.play(.warning); self.link(at, words, ids, old, typed: next) }
+            }
         })
+        ask.closes(with: view.window) { [weak self] in self?.field.becomeFirstResponder() }
         present(ask, animated: true)
     }
 
     // MARK: Clipboard
 
-    private static let blocks = "application/x-based-blocks"
+    static let blocks = "application/x-based-blocks"
 
     func copyOut(cut: Bool) {
         let at = field.selectedRange
         guard at.length > 0 else { return }
         flush()
-        let plain = (field.textStorage.string as NSString).substring(with: at).replacingOccurrences(of: "\u{2028}", with: "\n").replacingOccurrences(of: "\u{FFFC}", with: "")
-        store.call("page", "copy", [at.location, at.upperBound, shown]) { [weak self] value in
+        let words = (field.textStorage.string as NSString).substring(with: at), last = doc.last, ids = touched(in: at)
+        let plain = words.replacingOccurrences(of: "\u{2028}", with: "\n").replacingOccurrences(of: "\u{FFFC}", with: "")
+        Self.copies += 1
+        let mine = Self.copies, board = UIPasteboard.general.changeCount
+        store.call("page", "copy", [at.location, at.upperBound, shown], seat: doc.id) { [weak self] value in
+            // Something else was copied in the meantime.
+            guard mine == Self.copies, UIPasteboard.general.changeCount == board else { return }
             let copy = value as? [String: Any]
             var item: [String: Any] = ["public.utf8-plain-text": copy?["text"] as? String ?? plain]
             if let based = copy?["based"] as? String { item[Self.blocks] = Data(based.utf8) }
             UIPasteboard.general.items = [item]
-            guard cut, let self, self.field.isEditable else { return }
-            self.edit(["op": "text", "from": at.location, "to": at.upperBound, "insert": ""])
+            // Typed or moved on since: something else stands there now. It stays, and is only copied.
+            guard cut, copy != nil, let self, self.field.isEditable, self.field.selectedRange == at, self.doc.last == last, self.pending == nil, self.field.markedTextRange == nil else { return }
+            let text = self.field.textStorage.string as NSString
+            guard at.upperBound <= text.length, text.substring(with: at) == words, self.touched(in: at) == ids else { return }
+            // `only`: the workspace looks once more whether exactly this still stands there.
+            self.edit(["op": "text", "from": at.location, "to": at.upperBound, "insert": "", "only": words])
         }
+    }
+
+    /// The blocks a selection touches.
+    private func touched(in range: NSRange) -> [String] {
+        let storage = field.textStorage
+        var ids: [String] = []
+        guard range.upperBound <= storage.length else { return ids }
+        storage.enumerateAttribute(.block, in: range) { value, _, _ in
+            if let id = (value as? BlockStyle)?.look.id, ids.last != id { ids.append(id) }
+        }
+        return ids
     }
 
     func pasteIn(plain: Bool) {
         let board = UIPasteboard.general, at = field.selectedRange
-        guard let text = board.string else { return }
+        // A picture or a card alone has no words.
+        guard board.hasStrings || board.contains(pasteboardTypes: [Self.blocks]) else { return }
+        let text = board.string ?? ""
+        // Only what can be pasted may take the place of the selection. Without format that is words alone.
+        guard !text.isEmpty || !plain && board.contains(pasteboardTypes: [Self.blocks]) else { Haptics.shared.play(.warning); return }
         var edit: [String: Any] = ["op": "paste", "from": at.location, "to": at.upperBound, "text": text]
         if plain { edit["plain"] = true } else {
             if let html = board.data(forPasteboardType: "public.html").flatMap({ String(data: $0, encoding: .utf8) }) { edit["html"] = html }
@@ -618,7 +743,7 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         guard let line = layout.textLayoutFragment(for: inside) as? BlockFragment else { return nil }
         let look = line.style.look, words = line.words, y = inside.y - line.layoutFragmentFrame.minY
         guard y >= words.top - 8, y <= words.bottom + 8 else { return nil }
-        let mark = inside.x < line.style.indent && inside.x > line.style.indent - line.style.lead - 16
+        let mark = inside.x < line.style.indent && inside.x > line.style.indent - max(44, line.style.lead + 16)
         if mark, look.kind == "todo" { return .check(look.id) }
         if mark, look.kind == "toggle" || look.folds { return .fold(look.id) }
         if let link = look.thing?.link { return .open(link) }
@@ -643,7 +768,11 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
     }
 
     @objc private func pressed(_ gesture: UITapGestureRecognizer) {
-        switch target(at: gesture.location(in: field)) {
+        if let hit = target(at: gesture.location(in: field)) { press(hit) }
+    }
+
+    private func press(_ target: Target) {
+        switch target {
         case .check(let id):
             guard field.isEditable else { return }
             let on = doc.lines.first { $0.id == id }?.on == true
@@ -652,17 +781,31 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         case .fold(let id):
             Haptics.shared.play(.soft)
             // Who only reads unfolds for themselves. The page does not change, so this is no edit.
-            if field.isEditable { edit(["op": "fold", "id": id]) } else { store.act(.page, "fold", id) }
+            if field.isEditable { edit(["op": "fold", "id": id]) } else { store.act(.page, seat: doc.id, "fold", id) }
         case .open(let link):
             Haptics.shared.play(.soft)
             lead(to: link)
-        case nil: break
         }
+    }
+
+    /// The text is one element for VoiceOver, so what is drawn beside it is offered by name: what a tap on it would do now.
+    func deeds() -> [UIAccessibilityCustomAction] {
+        guard let layout = field.textLayoutManager, let seen = layout.textViewportLayoutController.viewportRange else { return [] }
+        var hits: [(target: Target, name: String)] = []
+        layout.enumerateTextLayoutFragments(from: seen.location, options: []) { fragment in
+            guard fragment.rangeInElement.location.compare(seen.endLocation) == .orderedAscending else { return false }
+            guard let look = (fragment as? BlockFragment)?.style.look else { return true }
+            let words = String((self.doc.lines.first { $0.id == look.id }?.text ?? "").prefix(60))
+            if look.kind == "todo", self.field.isEditable { hits.append((.check(look.id), (look.on ? "Mark as not done: " : "Mark as done: ") + words)) }
+            else if look.kind == "toggle" || look.folds { hits.append((.fold(look.id), (look.on ? "Close: " : "Open: ") + words)) }
+            return true
+        }
+        return hits.map { hit in UIAccessibilityCustomAction(name: hit.name) { [weak self] _ in self?.press(hit.target); return self != nil } }
     }
 
     private func lead(to link: String) {
         view.endEditing(true)
-        if link.hasPrefix("based:") { store.act(.page, "open", link) } else if let url = URL(string: link), ["http", "https", "mailto", "tel"].contains(url.scheme?.lowercased()) { UIApplication.shared.open(url) }
+        if link.hasPrefix("based:") { store.act(.page, seat: doc.id, "open", link) } else if let url = URL(string: link), ["http", "https", "mailto", "tel"].contains(url.scheme?.lowercased()) { UIApplication.shared.open(url) }
     }
 
     // MARK: Drawing

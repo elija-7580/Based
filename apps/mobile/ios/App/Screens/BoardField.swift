@@ -7,9 +7,10 @@ import UIKit
 /// becomes of it, and of every other touch, the workspace decides (apps/web/src/mobile/boardFeed.ts).
 final class BoardField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate {
     private struct Flight { let from: BoardSight; let to: BoardSight; let begin: CFTimeInterval }
-    private struct Tap { let at: CGPoint; let time: CFTimeInterval; var did: String?; var twice = false }
+    private struct Tap { let at: CGPoint; let time: CFTimeInterval; let sight: BoardSight; var did: String?; var twice = false }
     /// `shift` lies between the finger and the handle it has taken.
     private struct Drag { let start: CGPoint; let shift: CGVector; let grab: Bool; var begun: Bool }
+    private struct Way { let path: CGPath; var at: BoardSight? }
     private struct Word { let phase: String; var points: [Double]; let sight: BoardSight; let grab: Bool }
 
     private let store: ScreenStore
@@ -32,6 +33,8 @@ final class BoardField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
     /// The last place the workspace sent this screen to. 0: it hasn't said where the board begins.
     private var looked = 0
     private var blind = false
+    /// Counts the greetings: only the last one waits for its answer.
+    private var greeting = 0
 
     /// Changes with everything that needs another picture at the same place.
     private var look = 0
@@ -51,6 +54,8 @@ final class BoardField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
     /// A Pencil was seen: from then on it draws, and the finger pushes the board.
     private var pencils = false
     private var stroke: BoardStroke?
+    /// Its line so far, in places of the board.
+    private var course = BoardCourse()
     /// When the finger began to draw or to erase.
     private var strokeBegan: CFTimeInterval = 0
     /// Where the finger last stood still while drawing, and the shape its line would become.
@@ -58,12 +63,15 @@ final class BoardField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
     private var hold: DispatchWorkItem?
     private var hint: CGPath?
     private var strokes: [String: CAShapeLayer] = [:]
+    /// The lines of strokes that have ended, in places of the board, and where it stood when they were last laid out.
+    private var ways: [String: Way] = [:]
     /// Strokes the workspace has taken over. Their line goes with the first picture that has them.
     private var leaving: [String: Int] = [:]
     private var drag: Drag?
     private var trail: [CGPoint] = []
     private var words: [Word] = []
     private var speaking = false
+    private var spoken = 0
 
     private let frameLine = CAShapeLayer()
     private let grips = CAShapeLayer()
@@ -74,6 +82,8 @@ final class BoardField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
     private let preview = CAShapeLayer()
 
     private var writer: BoardWriter?
+    /// So much of the lower edge lies under the keyboard.
+    private var keys: CGFloat = 0
     private lazy var once = UITapGestureRecognizer(target: self, action: #selector(tapped))
 
     init(store: ScreenStore, doc: BoardDoc) {
@@ -124,6 +134,8 @@ final class BoardField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
         center.addObserver(self, selector: #selector(rests), name: UIApplication.willResignActiveNotification, object: nil)
         center.addObserver(self, selector: #selector(sleeps), name: UIApplication.didEnterBackgroundNotification, object: nil)
         center.addObserver(self, selector: #selector(wakes), name: UIApplication.didBecomeActiveNotification, object: nil)
+        center.addObserver(self, selector: #selector(keyboard), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
+        center.addObserver(self, selector: #selector(keyboard), name: UIResponder.keyboardWillHideNotification, object: nil)
         registerForTraitChanges([UITraitDisplayScale.self]) { (field: BoardField, _: UITraitCollection) in field.redrawn(.all) }
         if doc.whole { redrawn(.all) }
     }
@@ -137,6 +149,8 @@ final class BoardField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
         model = next
         self.covered = covered
         if old?.tool != next.tool || old?.hand != next.hand || old?.present != next.present || old?.readOnly != next.readOnly { arrange() }
+        // Nothing can be changed from here on: what the finger has begun ends.
+        if next.readOnly == true && old?.readOnly != true || next.present != nil && old?.present == nil { touch.letGo() }
         if let look = next.look {
             if look.rev != looked { go(look) } else if uncovers { report() }
         } else if looked != 0 || old == nil {
@@ -150,12 +164,24 @@ final class BoardField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
     private func greet() {
         send()
         guard bounds.width > 0, model != nil, model?.look == nil else { return }
-        tell("camera", [camera(sight)])
+        blind = false
+        askPlace()
+    }
+
+    /// Asks where the board begins, until the workspace has said it: before that no finger does anything here.
+    private func askPlace() {
+        // `true`: from the beginning, even if the workspace has said it before. Then that never arrived.
+        if !blind || isSeen { tell("camera", [camera(sight), true]) }
+        greeting += 1
+        let turn = greeting
         // Without an answer the board is still shown, from its corner.
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
-            guard let self, self.looked == 0 else { return }
-            self.blind = true
-            self.sync()
+            guard let self, self.looked == 0, self.greeting == turn else { return }
+            if !self.blind {
+                self.blind = true
+                self.sync()
+            }
+            if self.window != nil { self.askPlace() }
         }
     }
 
@@ -164,7 +190,8 @@ final class BoardField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
         tell("camera", [camera(sight)])
     }
 
-    private func tell(_ name: String, _ values: [Any], _ done: ((Any?) -> Void)? = nil) { store.call(ScreenStore.Part.board.rawValue, name, values, done) }
+    /// Only to this board: if another one lies there by now, nothing happens.
+    private func tell(_ name: String, _ values: [Any], _ done: ((Any?) -> Void)? = nil) { store.call(ScreenStore.Part.board.rawValue, name, values, seat: doc.id, done) }
 
     private func camera(_ sight: BoardSight) -> [Double] {
         [Double(sight.x), Double(sight.y), Double(sight.k), Double(bounds.width), Double(max(120, bounds.height - covered))]
@@ -191,7 +218,12 @@ final class BoardField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
             look += 1
             spoil(change)
             spots = nil
-            if case .all = change { backgroundColor = doc.inks["bg"] ?? Palette.groundColor }
+            if case .all = change {
+                backgroundColor = doc.inks["bg"] ?? Palette.groundColor
+                // Their colour may be another one.
+                for id in ways.keys { ways[id]?.at = nil }
+                if let writer { writer.dye(doc.inks[writer.edit.ink] ?? .label) }
+            }
         }
         let waiting = Set(doc.strokes.map(\.id))
         for id in strokes.keys where !waiting.contains(id) && leaving[id] == nil && id != stroke?.id { leaving[id] = look }
@@ -228,6 +260,8 @@ final class BoardField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
         if old == .zero {
             jump(to: BoardSight(x: 0, y: 0, k: 1))
             if let look = model?.look { go(look) } else { greet() }
+            // It came before there was room for it.
+            if writer == nil, let edit = model?.edit { write(edit) }
         } else {
             // The middle stays the middle.
             let middle = before.source(CGPoint(x: old.width / 2, y: old.height / 2))
@@ -239,14 +273,16 @@ final class BoardField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
-        if window == nil { halt() } else { sync() }
+        guard window != nil else { halt(); return }
+        sync()
+        if looked == 0, model != nil, bounds.width > 0 { greet() }
     }
 
     // MARK: On its way
 
     private func move(to next: BoardSight) {
         halt()
-        guard shown != nil, window != nil, !UIAccessibility.isReduceMotionEnabled else { jump(to: next); arrive(); return }
+        guard shown != nil, window != nil, !UIAccessibility.isReduceMotionEnabled else { jump(to: next); arrive(); seek(); return }
         // Otherwise it would roll on below.
         scroll.setContentOffset(scroll.contentOffset, animated: false)
         moves = true
@@ -265,6 +301,7 @@ final class BoardField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
             halt()
             jump(to: flight.to)
             arrive()
+            seek()
             return
         }
         let from = flight.from, to = flight.to, centre = CGPoint(x: bounds.midX, y: bounds.midY)
@@ -294,13 +331,13 @@ final class BoardField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
 
     /// Moves what is there, and asks for the next picture when this one no longer fits.
     private func sync() {
-        guard bounds.width > 0 else { return }
+        guard bounds.width > 0, bounds.height > 0 else { return }
         let now = sight
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         if let shown { sheet.frame = Self.rect(of: shown.shot, in: now) }
         for stroke in doc.strokes { draw(stroke, now) }
-        if let stroke { draw(stroke, now) }
+        if let stroke { draw(stroke, course.path, now) }
         mark(now)
         writer?.place(now)
         CATransaction.commit()
@@ -309,8 +346,11 @@ final class BoardField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
 
     private static func rect(of shot: BoardShot, in now: BoardSight) -> CGRect { now.place(shot.sight.source(shot.area)) }
 
+    /// So much of the picture has to be left over at each side, or the next one is asked for.
+    private static let rim: CGFloat = 24
+
     private func fits(_ shot: BoardShot, _ now: BoardSight) -> Bool {
-        abs(now.k / shot.sight.k - 1) < 0.001 && Self.rect(of: shot, in: now).insetBy(dx: 24, dy: 24).contains(bounds)
+        abs(now.k / shot.sight.k - 1) < 0.001 && Self.rect(of: shot, in: now).insetBy(dx: Self.rim, dy: Self.rim).contains(bounds)
     }
 
     private func needs(_ now: BoardSight) -> Bool {
@@ -322,7 +362,8 @@ final class BoardField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
     private func paint(_ now: BoardSight) {
         guard !painting, window != nil else { return }
         painting = true
-        var sight = now, area = bounds.insetBy(dx: -bounds.width * 0.3, dy: -bounds.height * 0.22)
+        // On a small field a share of it would be less than the rim, and no picture would ever fit.
+        var sight = now, area = bounds.insetBy(dx: -max(Self.rim * 2, bounds.width * 0.3), dy: -max(Self.rim * 2, bounds.height * 0.22))
         // On the way a little coarser: that is not seen, and the next picture comes twice as fast.
         var scale = moves ? min(2, self.scale) : self.scale
         var part: CGRect?
@@ -335,7 +376,8 @@ final class BoardField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
         }
         spoilt = nil
         let shot = BoardShot(items: doc.list, sight: sight, area: area, scale: scale, look: look, inks: doc.inks.mapValues(\.cgColor), dark: doc.dark, background: doc.background, pictures: pictures)
-        painter.draw(shot, last: part == nil ? nil : shown?.image, spoilt: part) { [weak self] picture in self?.take(picture, added: part != nil) }
+        let added = part != nil
+        painter.draw(shot, last: added ? shown?.image : nil, spoilt: part) { [weak self] picture in self?.take(picture, added: added) }
     }
 
     /// On whole pixels of the picture, or its edge would show.
@@ -354,7 +396,7 @@ final class BoardField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
         for source in picture.sources where pictures[source] == nil { load(source) }
         for (id, due) in leaving where picture.shot.look >= due {
             leaving[id] = nil
-            strokes.removeValue(forKey: id)?.removeFromSuperlayer()
+            wipe(id)
         }
         sync()
     }
@@ -363,9 +405,13 @@ final class BoardField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
         // PagePictures doesn't answer at all for a while after a miss.
         if let asked = loading[source], -asked.timeIntervalSinceNow < 31 { return }
         loading[source] = Date()
+        // While the board lies still nothing else would ask for a picture that didn't come.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 32) { [weak self] in
+            guard let self, self.window != nil, self.sources.contains(source), self.pictures[source] == nil else { return }
+            self.load(source)
+        }
         PagePictures.shared.load(source, from: store, part: .board) { [weak self] image in
-            guard let self else { return }
-            guard let image else { return }
+            guard let self, let image else { return }
             self.loading[source] = nil
             guard self.sources.contains(source) else { return }
             self.pictures[source] = image
@@ -383,13 +429,13 @@ final class BoardField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
         frameLine.isHidden = frame == nil
         grips.isHidden = frame == nil || !over.handles
         if let frame {
-            let outer = frame.insetBy(dx: -2, dy: -2)
+            let outer = frame.insetBy(dx: -Self.gap, dy: -Self.gap)
             frameLine.path = UIBezierPath(roundedRect: outer, cornerRadius: 6).cgPath
             frameLine.strokeColor = select
             frameLine.lineWidth = 1.5
             if over.handles {
                 let dots = CGMutablePath()
-                for point in Self.handles(outer) { dots.addRoundedRect(in: CGRect(x: point.x - 5.5, y: point.y - 5.5, width: 11, height: 11), cornerWidth: 3, cornerHeight: 3) }
+                for point in Self.handles(frame, out: Self.gap) { dots.addRoundedRect(in: CGRect(x: point.x - 5.5, y: point.y - 5.5, width: 11, height: 11), cornerWidth: 3, cornerHeight: 3) }
                 grips.path = dots
                 grips.fillColor = ink("bg")
                 grips.strokeColor = select
@@ -437,10 +483,14 @@ final class BoardField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
         }
     }
 
-    /// Corners first. A small selection has only those, or they would lie on each other.
-    private static func handles(_ frame: CGRect) -> [CGPoint] {
+    /// So far the line around the selection stands off from it.
+    private static let gap: CGFloat = 2
+
+    /// Corners first. A small selection has only those, or they would lie on each other. `out`: as they are drawn.
+    private static func handles(_ selection: CGRect, out: CGFloat = 0) -> [CGPoint] {
+        let frame = selection.insetBy(dx: -out, dy: -out)
         let corners = [CGPoint(x: frame.minX, y: frame.minY), CGPoint(x: frame.maxX, y: frame.minY), CGPoint(x: frame.maxX, y: frame.maxY), CGPoint(x: frame.minX, y: frame.maxY)]
-        guard min(frame.width, frame.height) >= 36 else { return corners }
+        guard min(selection.width, selection.height) >= 32 else { return corners }
         return corners + [CGPoint(x: frame.midX, y: frame.minY), CGPoint(x: frame.maxX, y: frame.midY), CGPoint(x: frame.midX, y: frame.maxY), CGPoint(x: frame.minX, y: frame.midY)]
     }
 
@@ -460,12 +510,25 @@ final class BoardField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
         return made
     }
 
+    private func wipe(_ id: String) {
+        strokes.removeValue(forKey: id)?.removeFromSuperlayer()
+        ways[id] = nil
+    }
+
+    /// One that has ended changes no more: it is only laid out again when the board has moved.
     private func draw(_ stroke: BoardStroke, _ now: BoardSight) {
+        if let way = ways[stroke.id], way.at == now { return }
+        let path = ways[stroke.id]?.path ?? stroke.path
+        ways[stroke.id] = Way(path: path, at: now)
+        draw(stroke, path, now)
+    }
+
+    private func draw(_ stroke: BoardStroke, _ path: CGPath, _ now: BoardSight) {
         let layer = line(of: stroke.id)
         layer.strokeColor = ink(stroke.ink)
         layer.lineWidth = max(1, stroke.size * now.k)
         layer.opacity = hint != nil && stroke.id == self.stroke?.id ? 0.3 : stroke.tool == "highlighter" ? 0.8 : 1
-        layer.path = Self.moved(stroke.path, now)
+        layer.path = Self.moved(path, now)
     }
 
     // MARK: Finger
@@ -487,7 +550,8 @@ final class BoardField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
     private var pushes: Bool { pencils && (model?.hand == .draw || ["eraser", "lasso"].contains(model?.tool ?? "")) }
 
     private func takes(_ touch: UITouch) -> Bool {
-        guard let model, model.present == nil, model.readOnly != true, model.edit == nil, looked != 0 else { return false }
+        // Nor before all of it is there: the finger would change what nobody sees yet.
+        guard let model, model.present == nil, model.readOnly != true, model.edit == nil, looked != 0, doc.whole, !doc.renews else { return false }
         let point = touch.preciseLocation(in: self), pencil = touch.type == .pencil
         if pencil, !pencils {
             pencils = true
@@ -546,6 +610,7 @@ final class BoardField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
             // It is no tap any more, however short it stays.
             once.isEnabled = false
             once.isEnabled = true
+            last = nil
             Haptics.shared.play(.soft)
             say("down", [drag.start], grab: drag.grab)
         }
@@ -599,6 +664,7 @@ final class BoardField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
     private func begin(_ pen: BoardModel.Pen, _ tool: String, _ point: CGPoint, _ pencil: Bool) {
         let size = pen.widths.first { $0.id == pen.width }?.size ?? 2.6
         stroke = BoardStroke(id: UUID().uuidString.lowercased(), tool: tool, color: pen.color, ink: pen.ink, width: pen.width, size: CGFloat(size), zoom: sight.k, pen: pencil)
+        course = BoardCourse()
         strokeBegan = CACurrentMediaTime()
         anchor = point
         hint = nil
@@ -608,10 +674,16 @@ final class BoardField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
     private func add(_ touch: UITouch) {
         let point = touch.preciseLocation(in: self), at = sight.source(point), x = Self.short(at.x), y = Self.short(at.y)
         let press = touch.maximumPossibleForce > 0 ? Double(touch.force / touch.maximumPossibleForce) : 0
-        guard let old = stroke else { return }
-        let count = old.points.count, weight: Double = old.pen ? max(0.02, press) : 0.5
-        if count >= 3, old.points[count - 3] == x, old.points[count - 2] == y { return }
+        // Read in place: while a second one holds the points, each that comes copies them all.
+        guard let count = stroke?.points.count, let pen = stroke?.pen else { return }
+        let weight: Double = pen ? max(0.02, press) : 0.5
+        if count >= 3, stroke?.points[count - 3] == x, stroke?.points[count - 2] == y {
+            // A dot is as thick as its firmest moment.
+            if let before = stroke?.points[count - 1], weight > before { stroke?.points[count - 1] = weight }
+            return
+        }
         stroke?.points.append(contentsOf: [x, y, weight])
+        course.add(CGPoint(x: x, y: y))
         guard hypot(point.x - anchor.x, point.y - anchor.y) > 4 else { return }
         anchor = point
         hint = nil
@@ -668,7 +740,7 @@ final class BoardField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
     private func discard() {
         hold?.cancel()
         hint = nil
-        if let id = stroke?.id { strokes.removeValue(forKey: id)?.removeFromSuperlayer() }
+        if let id = stroke?.id { wipe(id) }
         stroke = nil
         sync()
     }
@@ -682,34 +754,41 @@ final class BoardField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
         tell("stroke", [value]) { [weak self, doc = self.doc] answer in
             errand.end()
             guard doc.isAsked(id, count), doc.strokes.contains(where: { $0.id == id }) else { return }
-            if let laid = answer as? Bool {
-                guard laid else {
-                    doc.drop(id)
-                    Haptics.shared.play(.warning)
-                    self?.redrawn(nil)
-                    self?.clear()
-                    return
-                }
-                // It comes as an object. If it doesn't, it was taken back in the meantime.
-                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
-                    guard doc.isAsked(id, count) else { return }
-                    doc.drop(id)
-                    self?.redrawn(nil)
-                    self?.clear()
-                }
-            } else {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
-                    guard let self, self.window != nil, doc.isAsked(id, count), let still = doc.strokes.first(where: { $0.id == id }) else { return }
-                    self.send(still)
-                }
-            }
+            // It lies there and comes as an object, which then takes its place. Until then the line stays.
+            if answer as? Bool == true { self?.send(id, count, in: 2); return }
+            let refused = answer as? Bool == false
+            guard refused || answer as? String == "undone" else { self?.send(id, count, in: 3); return }
+            doc.drop(id, refused: true)
+            if refused { Haptics.shared.play(.warning) }
+            self?.redrawn(nil)
+            self?.clear()
         }
+        // No answer at all: neither a yes nor a no.
+        send(id, count, in: 12)
+    }
+
+    /// Asks again, unless that has happened in the meantime.
+    private func send(_ id: String, _ count: Int, in time: Double) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + time) { [weak self] in
+            guard let self, self.window != nil, self.doc.isAsked(id, count), let still = self.doc.strokes.first(where: { $0.id == id }) else { return }
+            // Below another screen nobody would answer.
+            if self.isSeen { self.send(still) } else { self.send(id, count, in: time) }
+        }
+    }
+
+    private var isSeen: Bool {
+        var next: UIView? = self
+        while let view = next {
+            if view.isHidden { return false }
+            next = view.superview
+        }
+        return window != nil
     }
 
     /// Lines nobody waits for any more, when no new picture will come.
     private func clear() {
         guard !painting, shown?.shot.look == look else { return }
-        for id in leaving.keys { strokes.removeValue(forKey: id)?.removeFromSuperlayer() }
+        for id in leaving.keys { wipe(id) }
         leaving = [:]
     }
 
@@ -725,7 +804,11 @@ final class BoardField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
     private func say(_ phase: String, _ points: [CGPoint], grab: Bool = false) {
         lastPoint = points.last ?? lastPoint
         let flat = points.flatMap { [Self.short($0.x), Self.short($0.y)] }
-        if phase == "cancel" { words = [] }
+        if phase == "cancel" {
+            // Only this drag is taken back: the end of the one before may still wait here.
+            if let start = words.lastIndex(where: { $0.phase == "down" }) { words.removeSubrange(start...); return }
+            words = []
+        }
         if phase == "move", let end = words.indices.last, words[end].phase == "move" { words[end].points += flat } else { words.append(Word(phase: phase, points: flat, sight: sight, grab: grab)) }
         speak()
     }
@@ -733,11 +816,19 @@ final class BoardField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
     private func speak() {
         guard !speaking, !words.isEmpty else { return }
         speaking = true
-        let word = words.removeFirst()
-        tell("touch", [word.phase, word.points, camera(word.sight), word.grab]) { [weak self] _ in
-            self?.speaking = false
-            self?.speak()
-        }
+        spoken += 1
+        let word = words.removeFirst(), turn = spoken
+        tell("touch", [word.phase, word.points, camera(word.sight), word.grab]) { [weak self] in self?.heard(turn, $0 as? Bool == true) }
+        // The next drag must not wait forever for an answer that got lost.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in self?.heard(turn, true) }
+    }
+
+    private func heard(_ turn: Int, _ arrived: Bool) {
+        guard speaking, spoken == turn else { return }
+        speaking = false
+        // The board is no longer there. What is left of this drag has nowhere to go.
+        if !arrived { while let next = words.first, next.phase != "down" { words.removeFirst() } }
+        speak()
     }
 
     // MARK: Tap
@@ -746,8 +837,9 @@ final class BoardField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
         let point = gesture.location(in: self), now = CACurrentMediaTime()
         // Beside the text it is done.
         if writer != nil { hand(over: false); return }
-        guard looked != 0 else { return }
-        if var first = last, now - first.time < 0.35, hypot(first.at.x - point.x, first.at.y - point.y) < 24, model?.present == nil {
+        guard looked != 0, !doc.renews else { return }
+        // Pushed or zoomed in between, something else lies there: that is a first tap again.
+        if var first = last, now - first.time < 0.35, first.sight == sight, hypot(first.at.x - point.x, first.at.y - point.y) < 24, model?.present == nil {
             // The answer to the first tap may still be on its way.
             if first.did == nil {
                 first.twice = true
@@ -758,7 +850,7 @@ final class BoardField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
             }
             return
         }
-        last = Tap(at: point, time: now)
+        last = Tap(at: point, time: now, sight: sight)
         choose(point) { [weak self] did in
             guard let self, var first = self.last, first.time == now else { return }
             first.did = did
@@ -779,6 +871,8 @@ final class BoardField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
 
     /// Twice on an object writes in it, twice beside one comes closer, or shows all of the board.
     private func again(_ first: Tap) {
+        // The answer took a while: by now something else may lie under that place.
+        guard first.sight == sight else { return }
         if first.did == "chosen" { choose(first.at, twice: true); return }
         guard first.did == "empty" else { return }
         let now = sight
@@ -823,6 +917,12 @@ final class BoardField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
     private func write(_ edit: BoardModel.Edit?) {
         if let old = writer {
             writer = nil
+            // It closes without anybody having heard of these words, or they came after the text was handed over.
+            let text = old.text ?? ""
+            if text != old.known {
+                let errand = BoardErrand()
+                tell("rest", [old.edit.key, text, old.high]) { _ in errand.end() }
+            }
             old.put(away: edit != nil)
         }
         spots = nil
@@ -836,36 +936,65 @@ final class BoardField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
         sync()
         made.becomeFirstResponder()
         made.selectedRange = NSRange(location: (edit.text as NSString).length, length: 0)
+        made.moved = { [weak self] made in if self?.writer === made { self?.seek() } }
         // Above the keyboard, and large enough to be read.
         let frame = edit.frame, half = bounds.height * 0.5, now = sight, box = now.place(frame)
         let calm = CGRect(x: 0, y: 8, width: bounds.width, height: half)
-        if abs(now.k - k) < 0.001, calm.contains(box) { return }
-        let spot = CGPoint(x: (bounds.width - frame.width * k) / 2, y: max(24, (half - frame.height * k) / 2))
+        if abs(now.k - k) < 0.001, calm.contains(box) { seek(); return }
+        let free = (bounds.width - frame.width * k) / 2
+        // One wider than the screen begins at its edge, where the first words stand.
+        let spot = CGPoint(x: edit.center == true ? free : max(16, free), y: max(24, (half - frame.height * k) / 2))
         move(to: .at(k, frame.origin, on: spot))
     }
 
+    @objc private func keyboard(_ note: Notification) {
+        guard let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect, let window else { return }
+        let hides = note.name == UIResponder.keyboardWillHideNotification
+        keys = hides ? 0 : max(0, bounds.maxY - convert(window.convert(frame, from: window.screen.coordinateSpace), from: window).minY)
+        if !hides { seek() }
+    }
+
+    /// A long text grows down below the keyboard: the board moves just as far as brings the place to write back into sight.
+    private func seek() {
+        guard let writer, flight == nil, !scroll.isTracking, !scroll.isDecelerating, let place = writer.selectedTextRange?.end else { return }
+        let caret = convert(writer.caretRect(for: place), from: writer), low = bounds.height - keys - 12
+        guard caret.minY.isFinite, caret.maxY.isFinite, low > 24 else { return }
+        var way: CGFloat = 0
+        // Of a very large letter the upper end is to be seen.
+        if caret.minY < 8 { way = caret.minY - 8 } else if caret.maxY > low { way = min(caret.maxY - low, caret.minY - 8) }
+        guard abs(way) > 0.5 else { return }
+        scroll.contentOffset.y += way
+        arrive()
+    }
+
+    /// Close enough to be read, and as far as the letters allow it no wider than the screen.
     private func near(_ edit: BoardModel.Edit) -> CGFloat {
         let now = sight.k, letters = 16 / CGFloat(max(1, edit.size)), wide = (bounds.width - 32) / max(1, edit.frame.width)
-        return min(BoardSight.closest, max(now, min(letters, max(wide, now))))
+        let close = max(now, min(letters, wide))
+        return min(BoardSight.closest, max(min(close, wide), min(now, letters)))
     }
 
     /// Hands the text over. The field stays until the workspace says that nobody writes any more.
     private func hand(over next: Bool) {
         guard let writer, !writer.isHanded else { return }
         writer.isHanded = true
-        let errand = BoardErrand()
-        tell("write", [writer.edit.key, writer.text ?? "", writer.high, next]) { [weak self, weak writer] answer in
+        let errand = BoardErrand(), text = writer.text ?? ""
+        tell("write", [writer.edit.key, text, writer.high, next]) { [weak self, weak writer] answer in
             errand.end()
             guard let self, let writer, self.writer === writer else { return }
             // Nobody answered: what was written stays in the field.
             guard let taken = answer as? Bool else { writer.isHanded = false; return }
-            if !taken { self.write(nil) }
+            if taken { writer.known = text } else { self.write(nil) }
+        }
+        // While it is handed over nothing can be written in it. Without an answer it opens again.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self, weak writer] in
+            if let writer, self?.writer === writer { writer.isHanded = false }
         }
     }
 
     // MARK: VoiceOver
 
-    private static let spoken = 80
+    private static let named = 80
     private var spots: [BoardSpot]?
 
     /// The objects on the screen from top to bottom, then the others.
@@ -876,8 +1005,9 @@ final class BoardField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
             let now = sight, seen = now.source(bounds)
             let before: (BoardItem, BoardItem) -> Bool = { a, b in a.frame.minY == b.frame.minY ? a.frame.minX < b.frame.minX : a.frame.minY < b.frame.minY }
             let here = doc.list.filter { $0.frame.intersects(seen) }.sorted(by: before)
-            let there = here.count < Self.spoken ? doc.list.filter { !$0.frame.intersects(seen) }.sorted(by: before) : []
-            let made = (here + there).prefix(Self.spoken).map { BoardSpot(self, $0) }
+            let there = here.count < Self.named ? doc.list.filter { !$0.frame.intersects(seen) }.sorted(by: before) : []
+            // Whatever is on the screen can be reached, the others only as far as they fill the list.
+            let made = (here + there.prefix(max(0, Self.named - here.count))).map { BoardSpot(self, $0) }
             spots = made
             return made
         }
@@ -887,10 +1017,10 @@ final class BoardField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
     /// Where an object is on the screen. One outside stands at the edge, so that it can be reached.
     fileprivate func spot(of item: BoardItem) -> CGRect {
         guard bounds.width > 44, bounds.height > 44 else { return .zero }
-        let box = sight.place(item.frame), seen = box.intersection(bounds)
-        if !seen.isNull, seen.width >= 24, seen.height >= 24 { return seen }
-        let x = min(max(box.midX, 22), bounds.width - 22), y = min(max(box.midY, 22), bounds.height - 22)
-        return CGRect(x: x - 22, y: y - 22, width: 44, height: 44)
+        let box = sight.place(item.frame), seen = box.intersection(bounds), middle = seen.isNull ? box : seen
+        let wide = seen.isNull ? 44 : max(44, seen.width), high = seen.isNull ? 44 : max(44, seen.height)
+        let x = min(max(middle.midX, wide / 2), bounds.width - wide / 2), y = min(max(middle.midY, high / 2), bounds.height - high / 2)
+        return CGRect(x: x - wide / 2, y: y - high / 2, width: wide, height: high)
     }
 
     fileprivate func bring(_ item: BoardItem) {
@@ -905,7 +1035,13 @@ final class BoardField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
     }
 
     fileprivate func press(_ item: BoardItem) {
+        guard !doc.renews else { return }
         bring(item)
+        // The object itself: at its middle another one may lie above it.
+        if let model, model.present == nil, model.readOnly == true || model.tool == "select" {
+            tell("pick", [item.id]) { if $0 as? String == "chosen" { Haptics.shared.play(.selection) } }
+            return
+        }
         choose(sight.place(CGPoint(x: item.frame.midX, y: item.frame.midY)))
     }
 }
@@ -933,14 +1069,21 @@ final class BoardWriter: UITextView, UITextViewDelegate {
     var typed: (BoardWriter) -> Void = { _ in }
     /// True: the next note right away.
     var done: (BoardWriter, Bool) -> Void = { _, _ in }
+    /// The place to write is another one.
+    var moved: (BoardWriter) -> Void = { _ in }
     var isHanded = false
+    /// What the workspace has for sure.
+    var known: String
     private let k: CGFloat
+    private var ink: UIColor
     /// UIKit puts the room between lines below each one, the picture half of it above.
     private var lead: CGFloat = 0
 
     init(_ edit: BoardModel.Edit, k: CGFloat, ink: UIColor) {
         self.edit = edit
+        known = edit.text
         self.k = k
+        self.ink = ink
         super.init(frame: .zero, textContainer: nil)
         let weight: UIFont.Weight = edit.weight >= 600 ? .semibold : edit.weight >= 500 ? .medium : .regular
         let letters = UIFont.systemFont(ofSize: CGFloat(edit.size) * k, weight: weight), shape = NSMutableParagraphStyle()
@@ -964,6 +1107,14 @@ final class BoardWriter: UITextView, UITextViewDelegate {
     }
 
     required init?(coder: NSCoder) { nil }
+
+    /// Light or dark has changed: only the colour, the words and the place to write stay.
+    func dye(_ next: UIColor) {
+        guard next != ink else { return }
+        ink = next
+        textStorage.addAttribute(.foregroundColor, value: next, range: NSRange(location: 0, length: textStorage.length))
+        typingAttributes[.foregroundColor] = next
+    }
 
     /// Its height on the board, with the space around the words.
     var high: Double { Double((words + CGFloat(edit.pad) * k * 2) / k) }
@@ -1018,11 +1169,20 @@ final class BoardWriter: UITextView, UITextViewDelegate {
     func textViewDidChange(_ textView: UITextView) {
         fit()
         typed(self)
+        moved(self)
     }
 
+    func textViewDidChangeSelection(_ textView: UITextView) { moved(self) }
+
     func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
-        guard edit.single == true, text == "\n" else { return true }
-        done(self, false)
+        // Handed over already: a letter more would be lost.
+        if isHanded { return false }
+        guard edit.single == true, text.rangeOfCharacter(from: .newlines) != nil else { return true }
+        if text == "\n" { done(self, false); return false }
+        // Pasted in one piece: its lines become one.
+        let flat = text.components(separatedBy: .newlines).filter { !$0.isEmpty }.joined(separator: " ")
+        selectedRange = range
+        insertText(flat)
         return false
     }
 

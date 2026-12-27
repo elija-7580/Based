@@ -5,7 +5,7 @@
 // beschreibt, was ein Tipp dort bewirkt, was wirklich an den Mailserver geht und was dem Web bleibt.
 import { expect, test, type Page } from "@playwright/test";
 import { installMailFake, SIGNATURE_HTML, type MailFakeControl, type MailFakeOptions } from "./mail-fake.js";
-import { act, bars, openShell, part, type Shell } from "./native-shell.js";
+import { act, bars, kept, openShell, part, type Shell } from "./native-shell.js";
 
 test.use({ viewport: { width: 402, height: 874 }, hasTouch: true, timezoneId: "Europe/Vienna" });
 
@@ -39,6 +39,18 @@ const watchOps = (page: Page) => page.evaluate(() => {
   };
 });
 const ops = (page: Page, op: string) => page.evaluate((o) => (window as unknown as Ops).ops.filter((m) => m.op === o), op);
+
+/** Die nächste Rückfrage und jedes Menü beantwortet iOS so: der Eintrag mit diesem Namen, „ja“. */
+const answer = (page: Page, label?: string) => page.evaluate((l) => {
+  type Asked = { op: string; items?: { label?: string }[] };
+  const w = window as unknown as { asked?: number; webkit: { messageHandlers: { basedBars: { postMessage(m: Asked): Promise<unknown> } } } }, port = w.webkit.messageHandlers.basedBars, was = port.postMessage;
+  w.asked = 0;
+  port.postMessage = (m) => {
+    if (m.op === "confirm") { w.asked!++; return Promise.resolve(true); }
+    return m.op === "menu" && l ? Promise.resolve(m.items!.findIndex((i) => i.label === l)) : was(m);
+  };
+}, label);
+const asked = (page: Page) => page.evaluate(() => (window as unknown as { asked?: number }).asked);
 
 async function openMail(page: Page, options: Partial<MailFakeOptions> | "server" = {}) {
   if (options !== "server") await page.addInitScript(installMailFake, { accounts: 2, marks: true, imageProxy: true, ...options } as MailFakeOptions);
@@ -109,8 +121,14 @@ test("Konto ändern und entfernen", async ({ page }) => {
   expect((await calls(page, "updateAccount")).at(-1)).toMatchObject(["work", { senderName: "Ann B. Lee" }]);
   await act(page, "list", "tool", "Account settings");
   await title(page).toBe("Edit Work");
+  // Misslingt das Entfernen, bleibt das Blatt und sagt, warum.
+  await page.evaluate(() => { (window as unknown as { __mailFake: MailFakeControl }).__mailFake.fail["removeAccount"] = { message: "The server is busy." }; });
   await act(page, "form", "press", "remove");
-  await expect.poll(async () => (await calls(page, "removeAccount")).length).toBe(1);
+  await expect.poll(async () => (await form(page))?.error).toBe("The server is busy.");
+  expect((await form(page))!.title).toContain("Edit");
+  await page.evaluate(() => { delete (window as unknown as { __mailFake: MailFakeControl }).__mailFake.fail["removeAccount"]; });
+  await act(page, "form", "press", "remove");
+  await expect.poll(async () => (await calls(page, "removeAccount")).length).toBe(2);
   await expect.poll(() => form(page)).toBeNull();
 });
 
@@ -196,9 +214,26 @@ test("Eine Signatur mit Logo bleibt HTML, die Vorschau kommt ohne Skript", async
   const doc = await ask<string>(page, "form", "document", "preview:signature");
   expect(doc).toContain("data:image/png");
   expect(doc).not.toContain("alert(1)");
+  // Wechselt das Aussehen, lädt auch die Vorschau neu.
+  const light = (await item(page, "preview:signature"))!.rev;
+  await page.evaluate(() => { const d = document.documentElement.dataset; d["theme"] = d["theme"] === "dark" ? "light" : "dark"; });
+  await expect.poll(async () => (await item(page, "preview:signature"))?.rev).not.toBe(light);
 });
 
 // MARK: Schreiben
+
+kept("Endet die App mitten im Schreiben, öffnet sich die Mail beim nächsten Mal, wie sie war", async ({ page, context }) => {
+  await openMail(page);
+  await write(page);
+  await act(page, "compose", "body", [line("text", { t: "Hallo " }, { t: "Eva", m: "b" }), line("bullet", { t: "eins" })]);
+  await ask(page, "compose", "attach", "a.txt", "text/plain", Buffer.from("abc").toString("base64"));
+  // Die Pause, nach der gesichert wird. Danach kommt nichts mehr: Diese Seite erfährt nie, dass sie endet.
+  await page.waitForTimeout(600);
+  const next = await context.newPage();
+  await openMail(next);
+  await expect.poll(async () => (await compose(next))?.title).toBe("New message");
+  expect(await compose(next)).toMatchObject({ subject: "Hello", to: [{ id: "eva@praxis.example" }], files: [{ name: "a.txt" }], body: { lines: [{ kind: "text", runs: [{ t: "Hallo " }, { t: "Eva", m: "b" }] }, { kind: "bullet", runs: [{ t: "eins" }] }] } });
+});
 
 test("Formatiert schreiben: Es geht genau das HTML hinaus, das man sieht", async ({ page }) => {
   await openMail(page, { accounts: 1 });
@@ -369,4 +404,89 @@ test("Drucken gibt iOS dasselbe Blatt wie der Browser", async ({ page }) => {
   expect(sheet.html).toContain("Q4-report.pdf");
   expect(sheet.html).toContain("Content-Security-Policy");
   await expect(page.locator("iframe[data-based-print]")).toHaveCount(0);
+});
+
+test("„Redirect“ leitet die gewählte Nachricht um, auch wenn inzwischen eine neue ankommt", async ({ page }) => {
+  await openMail(page);
+  await expect.poll(async () => (await rowIDs(page)).includes("t-numbers")).toBe(true);
+  await act(page, "list", "tap", "t-numbers");
+  const shown = async () => ((await part(page, "thread")) as unknown as { messages?: { id: string }[] } | null)?.messages?.map((m) => m.id) ?? [];
+  await expect.poll(async () => (await shown()).length).toBeGreaterThan(0);
+  const chosen = (await shown()).at(-1)!;
+  await page.evaluate(() => {
+    const w = window as unknown as Shell & { webkit: { messageHandlers: { basedBars: { postMessage(m: { op: string; items?: { label?: string }[] }): Promise<unknown> } } } }, port = w.webkit.messageHandlers.basedBars, was = port.postMessage;
+    port.postMessage = (m) => (m.op === "menu" ? Promise.resolve(m.items!.findIndex((i) => i.label === "Redirect…")) : was(m));
+  });
+  await press(page, "More");
+  await title(page).toBe("Redirect");
+  await ask(page, "form", "set", "to", "carl@example.org", true);
+  await expect.poll(async () => (await form(page))?.save?.disabled).toBeUndefined();
+  // Eine Antwort kommt in dieselbe Unterhaltung, während das Blatt offen ist.
+  await page.evaluate(() => (window as unknown as { __mailFake: MailFakeControl }).__mailFake.receive("Re: Quarterly numbers are in", "t-numbers"));
+  await expect.poll(async () => (await shown()).at(-1)).not.toBe(chosen);
+  await act(page, "form", "save");
+  await expect.poll(() => calls(page, "redirect")).toEqual([[chosen, [{ address: "carl@example.org" }]]]);
+});
+
+test("„Redirect“ geht nicht hinaus, solange in der Zeile etwas anderes als eine Adresse steht", async ({ page }) => {
+  await openMail(page);
+  await expect.poll(async () => (await rowIDs(page)).includes("t-numbers")).toBe(true);
+  await act(page, "list", "tap", "t-numbers");
+  await answer(page, "Redirect…");
+  await press(page, "More");
+  await title(page).toBe("Redirect");
+  expect(await ask(page, "form", "set", "to", "carl@example.org", true)).toBe(true);
+  await act(page, "form", "typed", "to", "kaputt");
+  await act(page, "form", "save");
+  await expect.poll(async () => (await form(page))?.error).toBe("Not an email address: kaputt");
+  expect(await ask(page, "form", "set", "to", "kaputt", true)).toBe(false);
+  await act(page, "form", "save");
+  expect(await calls(page, "redirect")).toEqual([]);
+  // Zu Ende getippt, aber nicht bestätigt: Diese Adresse gehört dazu.
+  await act(page, "form", "typed", "to", "dora@example.org");
+  await expect.poll(async () => (await form(page))?.error).toBeUndefined();
+  await act(page, "form", "save");
+  await expect.poll(async () => (await calls(page, "redirect")).map((c) => c[1])).toEqual([[{ address: "carl@example.org" }, { address: "dora@example.org" }]]);
+});
+
+test("„Signature…“ verwirft nicht, was am Konto geändert ist", async ({ page }) => {
+  await openMail(page, { accounts: 1, signature: "plain" });
+  await act(page, "list", "tool", "Account settings");
+  await title(page).toBe("Edit Work");
+  await act(page, "form", "set", "name", "Ann B. Lee");
+  await act(page, "form", "press", "signature");
+  await title(page).toBe("Signature");
+  await act(page, "form", "close");
+  await title(page).toBe("Edit Work");
+  expect((await item(page, "name"))!.value).toBe("Ann B. Lee");
+  await act(page, "form", "save");
+  await expect.poll(() => form(page)).toBeNull();
+  expect((await calls(page, "updateAccount")).at(-1)).toMatchObject(["work", { senderName: "Ann B. Lee" }]);
+});
+
+test("Signatur: Der Wechsel des Formats geht von dem aus, was zuletzt geändert wurde", async ({ page }) => {
+  await openMail(page, { accounts: 1, signature: "plain" });
+  await answer(page);
+  await act(page, "list", "tool", "Account settings");
+  await title(page).toBe("Edit Work");
+  await act(page, "form", "press", "signature");
+  await title(page).toBe("Signature");
+  await act(page, "form", "set", "way", "rich");
+  await expect.poll(async () => !!(await item(page, "rich:signature"))).toBe(true);
+  await act(page, "form", "lines", "rich:signature", [line("text", { t: "New", m: "b" })]);
+  await act(page, "form", "set", "way", "plain");
+  await expect.poll(async () => (await item(page, "text:signature"))?.value).toBe("New");
+  // Nur angesehen: Die Formatierung ist beim Zurückwechseln noch da.
+  await act(page, "form", "set", "way", "rich");
+  await expect.poll(async () => (await item(page, "rich:signature"))?.lines).toEqual([line("text", { t: "New", m: "b" })]);
+  await act(page, "form", "set", "way", "plain");
+  await act(page, "form", "set", "text:signature", "Newer");
+  // Jetzt ginge das Fett verloren, also fragt es erst.
+  expect(await asked(page)).toBe(0);
+  await act(page, "form", "set", "way", "rich");
+  await expect.poll(() => asked(page)).toBe(1);
+  await expect.poll(async () => (await item(page, "rich:signature"))?.lines).toEqual([line("text", { t: "Newer" })]);
+  await act(page, "form", "save");
+  await expect.poll(() => form(page)).toBeNull();
+  expect((await calls(page, "updateAccount")).at(-1)![1]).toEqual({ signature: { text: "", html: "<div>Newer</div>" } });
 });

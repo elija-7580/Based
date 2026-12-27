@@ -3,6 +3,7 @@
 # SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 # UI-Tests im eigenen Simulator „Based UI“ (nie der, der gerade offen ist). Bilder: $BASED_PHOTOS oder .build/photos.
 # Vorher `pnpm --filter @based/web build`. Nur einzelne Tests: BASED_TESTS="testChat testMail".
+# Nur hell oder dunkel: BASED_LOOKS=dark. Auf mehrere Rechner verteilt: BASED_PART=1/2 nimmt jeden zweiten Test ab dem ersten.
 set -eu
 cd "$(dirname "$0")"
 photos=${BASED_PHOTOS:-$PWD/.build/photos}
@@ -13,11 +14,13 @@ if lsof -nP -iTCP:54781 -sTCP:LISTEN >/dev/null 2>&1; then
   echo "Port 54781 is in use: Based is open in another simulator. Quit it there first." >&2
   exit 1
 fi
-# Der Mailserver im Test ist dieselbe Attrappe wie in den Browsertests (apps/web/e2e/mail-fake.ts). Node ab 22.18 liest TypeScript.
+# Mailserver und Modelle im Test sind dieselben Attrappen wie in den Browsertests (apps/web/e2e/mail-fake.ts, models-fake.ts). Node ab 22.18 liest TypeScript.
 node --input-type=module -e '
 import { writeFileSync } from "node:fs";
 const { installMailFake } = await import(new URL("../../web/e2e/mail-fake.ts", "file://" + process.cwd() + "/"));
 writeFileSync("UITests/mail.js", `(${installMailFake})({ accounts: 2, marks: true, invites: true, imageProxy: true, scheduled: true, correspondents: true });\n`);
+const { installModelsFake } = await import(new URL("../../web/e2e/models-fake.ts", "file://" + process.cwd() + "/"));
+writeFileSync("UITests/models.js", `(${installModelsFake})();\n`);
 '
 ./generate.sh
 xcodegen generate --spec uitests.yml
@@ -34,21 +37,35 @@ run() {
     CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO COMPILER_INDEX_STORE_ENABLE=NO
 }
 run build-for-testing
-# Auf einem kalten Rechner (CI, 25.12.2026, zweimal) antwortete der Simulator beim ersten Bild zu spät: „Timed out while
-# requesting screenshot“. Vor dem ersten Durchgang muss er deshalb ein Bild geliefert haben.
-warm=0
-until xcrun simctl io "$device" screenshot "${TMPDIR:-/tmp}/based-ui-warm.png" >/dev/null 2>&1; do
+# Auf einem kalten Rechner (CI, 25. und 26.12.2026) antwortete der Simulator beim ersten Bild zu spät: „Timed out while
+# requesting screenshot“. Auch der erste Start der App hält ihn auf (Webansicht, Grafik). Vor dem ersten Durchgang lief sie
+# deshalb schon einmal, und zwei Bilder hintereinander kamen zügig.
+app=.build/ui/Build/Products/Debug-iphonesimulator/Based.app
+xcrun simctl install "$device" "$app"
+xcrun simctl launch "$device" "$bundle" >/dev/null
+warm=0; quick=0
+until [ "$quick" -ge 2 ]; do
   warm=$((warm + 1))
-  [ "$warm" -lt 12 ] || { echo "The simulator delivers no picture." >&2; exit 1; }
+  [ "$warm" -le 24 ] || { echo "The simulator delivers no picture." >&2; exit 1; }
   sleep 5
+  before=$(date +%s)
+  if xcrun simctl io "$device" screenshot "${TMPDIR:-/tmp}/based-ui-warm.png" >/dev/null 2>&1 && [ $(($(date +%s) - before)) -le 3 ]; then quick=$((quick + 1)); else quick=0; fi
 done
+xcrun simctl terminate "$device" "$bundle" 2>/dev/null || true
+tests=$(printf '%s\n' ${BASED_TESTS:-$(sed -n 's/^ *func \(test[A-Za-z]*\)().*/\1/p' UITests/BasedUITests.swift)} \
+  | awk -v part="${BASED_PART:-1/1}" 'BEGIN { split(part, p, "/") } (NR - 1) % p[2] == p[1] - 1')
 status=0
-for look in light dark; do
+for look in ${BASED_LOOKS:-light dark}; do
   xcrun simctl ui "$device" appearance "$look"
   # Jeder Test beginnt mit einer frischen App: Was der vorige geöffnet, abgehakt oder gefragt hat, ließ sonst den nächsten scheitern.
-  for test in ${BASED_TESTS:-$(sed -n 's/^ *func \(test[A-Za-z]*\)().*/\1/p' UITests/BasedUITests.swift)}; do
+  for test in $tests; do
     xcrun simctl uninstall "$device" "$bundle" 2>/dev/null || true
-    TEST_RUNNER_BASED_LOOK=$look TEST_RUNNER_BASED_PHOTOS=$photos run test-without-building "-only-testing:BasedUITests/BasedUITests/$test" || { echo "FAILED: $test ($look)" >&2; status=1; }
+    TEST_RUNNER_BASED_LOOK=$look TEST_RUNNER_BASED_PHOTOS=$photos run test-without-building "-only-testing:BasedUITests/BasedUITests/$test" || {
+      echo "FAILED: $test ($look)" >&2
+      status=1
+      # Stürzte sie ab, steht hier, womit („Terminating app“, „Fatal error“). Mit dem Simulator verschwindet das.
+      xcrun simctl spawn "$device" log show --style compact --last 8m --predicate 'process == "Based" AND (messageType == fault OR eventMessage CONTAINS "Terminating app" OR eventMessage CONTAINS "Fatal error")' 2>/dev/null | tail -n 80 | cut -c1-3000 > "$photos/$look-FAULTS-$test.txt" || true
+    }
   done
 done
 exit "$status"
