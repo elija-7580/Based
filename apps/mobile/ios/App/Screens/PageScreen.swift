@@ -844,9 +844,9 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         link(at, (field.textStorage.string as NSString).substring(with: at), touched(in: at), style()?.run.link ?? "")
     }
 
-    /// `at` said `words` in the blocks `ids` when the question came up. `typed`: what was no address.
-    private func link(_ at: NSRange, _ words: String, _ ids: [String], _ old: String, typed: String? = nil) {
-        let ask = UIAlertController(title: "Link", message: typed == nil ? nil : "Enter a web address or an email address.", preferredStyle: .alert)
+    /// `at` said `words` in the blocks `ids` when the question came up. `typed`: what was written before, `wrong`: it was no address.
+    private func link(_ at: NSRange, _ words: String, _ ids: [String], _ old: String, typed: String? = nil, wrong: Bool = false) {
+        let ask = UIAlertController(title: "Link", message: !wrong ? nil : "Enter a web address or an email address.", preferredStyle: .alert)
         ask.addTextField { input in
             input.placeholder = "https://"
             input.text = typed ?? old
@@ -874,10 +874,13 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
             // The workspace knows what is meant: "example.org:8080" has a port, "ann@example.org" is a mail.
             self.store.call("page", "link", [next], seat: self.doc.id) { [weak self] value in
                 guard let self, self.view.window != nil else { return }
-                if let address = value as? String { set(address) } else { Haptics.shared.play(.warning); self.link(at, words, ids, old, typed: next) }
+                if let address = value as? String { set(address) } else { Haptics.shared.play(.warning); self.link(at, words, ids, old, typed: next, wrong: true) }
             }
         })
-        ask.closes(with: view.window) { [weak self] in self?.field.becomeFirstResponder() }
+        ask.returns(with: view.window) { [weak self] typed in
+            guard let self, self.view.window != nil, self.presentedViewController == nil else { return }
+            self.link(at, words, ids, old, typed: typed, wrong: wrong)
+        }
         present(ask, animated: true)
     }
 

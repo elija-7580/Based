@@ -52,7 +52,7 @@ struct PanelScreen: View {
         .scrollDismissesKeyboard(.interactively)
         // A name or an amount turns into a field where it stands: the hand writes on.
         .onChange(of: writes) { _, field in if let field { focus = field } }
-        .modifier(KeepsFocus(focus: focus))
+        .modifier(KeepsFocus(focus: focus, rows: store.panels[page]?.sections.flatMap(\.items).map(\.id) ?? []))
         // A list that comes up filtered says by what.
         .onChange(of: store.panels[page] != nil, initial: true) { if store.panels[page]?.search?.value.isEmpty == false { searches = true } }
         .accessibilityIdentifier("panel-\(page)")
@@ -126,6 +126,7 @@ struct FormSection: View {
     var leads = false
     let press: (FormModel.Item) -> Void
     @Environment(\.seat) private var seat
+    @Environment(\.inSight) private var inSight
 
     var body: some View {
         Section {
@@ -133,6 +134,7 @@ struct FormSection: View {
                 FormRow(store: store, part: part, item: item, focus: focus, press: press).disabled(item.disabled == true || busy)
                     .environment(\.rowLeads, leads)
                     .listRowBackground(Palette.card)
+                    .onAppear { inSight?.ids.insert(item.id) }.onDisappear { inSight?.ids.remove(item.id) }
             }
         } header: {
             if let fold = model.fold { header(fold).disabled(busy) } else { SectionTitle(title: model.title) }

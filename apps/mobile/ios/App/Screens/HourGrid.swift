@@ -108,21 +108,26 @@ struct HourGrid: View {
 
     private var visible: [Int] { Array(first..<first + count) }
 
+    /// Where the columns are too narrow for larger text, the names of the days get shorter, and then go. The number stays.
     private var names: some View {
+        ViewThatFits(in: .horizontal) { heads(3); heads(1); heads(0) }.frame(height: 40)
+    }
+
+    private func heads(_ letters: Int) -> some View {
         HStack(spacing: 0) {
             Color.clear.frame(width: Self.gutter, height: 1)
             ForEach(visible, id: \.self) { day in
                 let today = day == model.today
-                HStack(spacing: 6) {
-                    Text(DayName.name(day)).foregroundStyle(today ? Palette.accent : Palette.quiet)
+                HStack(spacing: letters > 1 ? 6 : 3) {
+                    if letters > 0 { Text(DayName.name(day).prefix(letters > 1 ? 20 : 1)).foregroundStyle(today ? Palette.accent : Palette.quiet) }
                     Text(DayName.number(day)).fontWeight(.semibold).monospacedDigit().foregroundStyle(today ? Color.white : Color.primary)
                         .padding(.horizontal, today ? 7 : 0).frame(minHeight: 26).background(today ? Palette.action : .clear, in: Capsule())
+                        .layoutPriority(1)
                 }
                 .font(.subheadline).lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity)
                 .accessibilityElement(children: .ignore).accessibilityLabel(DayName.spoken(day)).accessibilityAddTraits(.isHeader)
             }
         }
-        .frame(height: 40)
     }
 
     /// All day and due. Two lines are always there, the rest unfolds.

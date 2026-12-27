@@ -748,14 +748,7 @@ final class NativeBars: NSObject, WKScriptMessageHandlerWithReply {
             choose(items, at: at, in: webView) { reply($0, nil) }
         case "confirm":
             guard let ask = BarsController.decode(BarsConfirm.self, body["ask"]) else { reply(false, nil); return }
-            let alert = UIAlertController(title: ask.title, message: ask.message, preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in reply(false, nil) })
-            alert.addAction(UIAlertAction(title: ask.action, style: ask.danger ? .destructive : .default) { _ in reply(true, nil) })
-            whenFree { top in
-                guard let top else { reply(false, nil); return }
-                if ask.danger { Haptics.shared.play(.warning) }
-                top.present(alert, animated: true)
-            }
+            confirm(ask) { reply($0, nil) }
         case "signin":
             // Without an address the workspace is done with the page. The answer to the first call comes once it is closed.
             guard let text = body["url"] as? String else { SignInWindow.shared.close(); reply(true, nil); return }
@@ -764,6 +757,20 @@ final class NativeBars: NSObject, WKScriptMessageHandlerWithReply {
             guard let html = body["html"] as? String else { reply(false, nil); return }
             PrintSheet.shared.print(html, title: body["title"] as? String ?? "", ended: { reply($0, nil) })
         default: reply(nil, "Unknown request.")
+        }
+    }
+
+    private func confirm(_ ask: BarsConfirm, again: Bool = false, _ done: @escaping (Bool) -> Void) {
+        let alert = UIAlertController(title: ask.title, message: ask.message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in done(false) })
+        alert.addAction(UIAlertAction(title: ask.action, style: ask.danger ? .destructive : .default) { _ in done(true) })
+        whenFree { [weak self] top in
+            guard let top else { done(false); return }
+            if ask.danger, !again { Haptics.shared.play(.warning) }
+            alert.returns(with: top.view.window) { _ in
+                if let self { self.confirm(ask, again: true, done) } else { done(false) }
+            }
+            top.present(alert, animated: !again)
         }
     }
 

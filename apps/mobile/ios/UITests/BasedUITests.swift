@@ -98,6 +98,16 @@ final class BasedUITests: XCTestCase {
         }
         return false
     }
+    /// From the darkest to the brightest point of an element, 0 to 1.
+    private func contrast(_ element: XCUIElement) -> CGFloat {
+        guard let image = element.screenshot().image.cgImage else { return 0 }
+        let width = image.width, height = image.height
+        var points = [UInt8](repeating: 0, count: width * height)
+        guard let paper = CGContext(data: &points, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return 0 }
+        paper.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        return CGFloat((points.max() ?? 0) - (points.min() ?? 0)) / 255
+    }
+
     private func bar(_ id: String, line: UInt = #line) { press(app.navigationBars.buttons[id].firstMatch, id, line: line) }
     private func row(_ words: String, line: UInt = #line) {
         var wanted = find(words)
@@ -693,6 +703,14 @@ final class BasedUITests: XCTestCase {
         let title = any("form-title")
         XCTAssertTrue(title.waitForExistence(timeout: 8), "No form")
         photo("52-event-form")
+        // From light to dark and back while the form is open: its title stays to be read.
+        let look = XCUIDevice.shared.appearance, name = app.navigationBars.staticTexts["Edit event"].firstMatch
+        for turn in [look == .dark ? .light : .dark, look] as [XCUIDevice.Appearance] {
+            XCUIDevice.shared.appearance = turn
+            pause(1.5)
+            photo("52-event-form-\(turn == .dark ? "dark" : "light")")
+            XCTAssertGreaterThan(contrast(name), 0.5, "The title of the form kept its old colour")
+        }
         press(title, "the title")
         title.typeText(" with Ana")
         photo("52b-event-writing")
@@ -1184,6 +1202,21 @@ final class BasedUITests: XCTestCase {
         // The name follows the finger and stays there to tap.
         XCTAssertTrue(named("Draw the new icons").isHittable, "The names went away with the columns")
         photo("82b-table-beside")
+
+        // Dragged into another group, the cell says the new one as well, not only the heading above it.
+        show("Teams")
+        press(any("list-options"), "the options")
+        press(app.buttons["Show as table"].firstMatch, "Show as table")
+        let poster = named("Poster for the launch"), code = named("Faster first start"), group = app.buttons["Team, Poster for the launch"].firstMatch
+        XCTAssertTrue(poster.waitForExistence(timeout: 8) && code.waitForExistence(timeout: 5), "The table has no groups")
+        XCTAssertEqual(group.value as? String, "Design")
+        let middle = CGVector(dx: 0.5, dy: 0.5)
+        poster.coordinate(withNormalizedOffset: middle).press(forDuration: 1, thenDragTo: code.coordinate(withNormalizedOffset: middle), withVelocity: .slow, thenHoldForDuration: 0.6)
+        for _ in 0..<10 where group.value as? String != "Code" { pause(0.5) }
+        XCTAssertGreaterThan(poster.frame.midY, named("Draw the new icons").frame.midY, "The row did not move")
+        photo("82c-table-moved")
+        XCTAssertEqual(group.value as? String, "Code", "The cell still says the group it came from")
+        show("Sheet")
 
         press(named("#131"), "the issue")
         XCTAssertTrue(any("field-Status").waitForExistence(timeout: 15), "The row with an issue is not a page of iOS")
@@ -2036,6 +2069,22 @@ final class BasedUITests: XCTestCase {
             press(stop, "Stop")
             XCTAssertTrue(any("native-recording-action").waitForNonExistence(timeout: 15), "The recording does not end, or was not saved")
             photo("123b-note-kept")
+            // What was recorded can be heard on its page. WebKit once refused it, because nobody told it what kind of sound it is.
+            tab("Inbox")
+            let voice = named("Voice note")
+            if voice.waitForExistence(timeout: 10) {
+                press(voice, "the voice note")
+                let page = named("Open page")
+                if page.waitForExistence(timeout: 5) { press(page, "Open page") }
+                let play = app.buttons["Play recording"].firstMatch
+                XCTAssertTrue(play.waitForExistence(timeout: 15), "The voice note has no recording to play")
+                press(play, "Play recording")
+                pause(1)
+                photo("123c-note-playing")
+                let wrong = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "play the recording")).firstMatch
+                XCTAssertFalse(wrong.exists, "The voice note can't be played: \(wrong.exists ? wrong.label : "")")
+                XCTAssertTrue(play.waitForExistence(timeout: 20), "After its end the recording can't be played again")
+            }
         }
     }
 

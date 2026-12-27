@@ -143,8 +143,8 @@ export class PageMeetings implements cmd.FlatMeetings {
       ? [s!.paused ? { id: "resume", label: "Resume", symbol: "play.fill" } : { id: "pause", label: "Pause", symbol: "pause.fill" }, { id: "stop", label: "Stop", symbol: "stop.fill", primary: true }]
       : [
         ...(can ? [{ id: "start", label: tracks ? "Continue recording" : tape.hasTranscriber() ? "Start transcribing" : "Start recording", symbol: "mic", primary: true as const, ...(elsewhere || processing ? { disabled: true as const } : {}) }] : []),
-        ...(tracks && !playback ? [{ id: "play", label: "Play recording", symbol: "play.fill", ...(elsewhere ? { disabled: true as const } : {}) }] : []),
-        ...(playback ? [{ id: "hush", label: "Stop playback", symbol: "stop.fill" }] : []),
+        ...(tracks && (!playback || playback.error) ? [{ id: "play", label: "Play recording", symbol: "play.fill", ...(elsewhere ? { disabled: true as const } : {}) }] : []),
+        ...(playback && !playback.error ? [{ id: "hush", label: "Stop playback", symbol: "stop.fill" }] : []),
       ];
     const error = info.error ?? tape?.errorFor(id) ?? (here ? s?.error : undefined);
     const again = !!error?.startsWith("Transcription failed") && !!tape?.transcribeNow && !still && tracks && !processing && !here;

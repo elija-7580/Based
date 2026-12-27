@@ -4,7 +4,9 @@
 // Ein Blatt mit Feldern in der iPhone-App. Ein Bereich beschreibt Abschnitte und Felder, gezeichnet werden sie überall
 // gleich mit den Elementen von iOS (apps/mobile/ios/App/Screens/FormSheet.swift). Werte, Prüfung und Speichern bleiben
 // in dem Bauteil, das im Browser dasselbe Formular zeichnet.
+import { useLayoutEffect, useRef } from "react";
 import { flushSync } from "react-dom";
+import { askUser } from "../shell/prompts.js";
 import { linkFrom, tidyLines, type MailLine } from "./mailText.js";
 import type { PanelItem, PanelSection } from "./nativeMirror.js";
 import { useNativePart, type NativeChoice, type NativeRow } from "./nativeScreens.js";
@@ -57,7 +59,7 @@ export interface NativeFormHandlers {
   /** Die Hand hat ein Feld verlassen. */ leave?: (id: string) => void;
   /** Ein Stück einer Datei aus einem Feld `attach`; `say`: Das geht nicht, und warum. */
   take?: (id: string, name: string, type: string, size: number, at: number, data: string) => Promise<{ say?: string; done?: true }>;
-  save?: (id?: string) => unknown; close: () => void; /** Was im Suchfeld (`search`) steht. */ search?: (words: string) => void;
+  save?: (id?: string) => unknown; close: () => void; /** `close` fragt bei Angefangenem selbst. */ asks?: true; /** Was im Suchfeld (`search`) steht. */ search?: (words: string) => void;
 }
 
 export interface NativePick { /** Was gemeint ist (Seite, Ordner), wo zwei Antworten gleich heißen können. */ id?: string; label: string; detail?: string; symbol?: string; on?: true; danger?: boolean; run: () => void }
@@ -84,6 +86,18 @@ export function useNativePicks(ask: { id: string; title: string; sections: { tit
 
 /** Zeigt das Blatt, solange `form` da ist. Ohne Hülle geschieht nichts. */
 export function useNativeForm(form: NativeForm | undefined, on: NativeFormHandlers) {
+  const now = useRef({ form, on }), asking = useRef(false);
+  useLayoutEffect(() => { now.current = { form, on }; });
+  /** „Cancel“ und Wegwischen. Was geschrieben ist, geht erst nach einer Rückfrage (Astra F117). */
+  const close = async () => {
+    const { form, on } = now.current;
+    if (!form?.dirty || on.asks) { on.close(); return; }
+    if (asking.current) return;
+    asking.current = true;
+    const yes = await askUser("Your unsaved edits will be lost.", { title: "Discard changes?", okLabel: "Discard", cancelLabel: "Keep editing" }).finally(() => { asking.current = false; });
+    // Steht inzwischen ein anderes Blatt da, war es nicht gemeint.
+    if (yes && now.current.form?.id === form.id) now.current.on.close();
+  };
   useNativePart("form", form, {
     // Sofort übernommen: „Save“ kommt gleich danach und muss den Buchstaben davor schon kennen.
     set: (id: string, value: string | boolean, state?: boolean) => { let said: unknown; flushSync(() => { said = on.set?.(id, value, state); }); return said ?? null; },
@@ -93,6 +107,6 @@ export function useNativeForm(form: NativeForm | undefined, on: NativeFormHandle
     // `true`: angekommen. Ohne das behält die Hülle die Zeilen und schickt sie wieder.
     lines: (id: string, lines: unknown) => { if (!on.lines) return false; flushSync(() => on.lines?.(id, tidyLines(lines))); return true; }, link: (typed: string) => linkFrom(typed) ?? null, document: (id: string) => on.document?.(id) ?? null,
     take: async (id: string, name: string, type: string, size: number, at: number, data: string) => (await on.take?.(id, name, type, size, at, data)) ?? null,
-    leave: (id: string) => { on.leave?.(id); }, save: (id?: string) => { void on.save?.(id); }, close: () => { on.close(); }, search: (words: string) => { on.search?.(words); },
+    leave: (id: string) => { on.leave?.(id); }, save: (id?: string) => { void on.save?.(id); }, close: () => { void close(); }, search: (words: string) => { on.search?.(words); },
   });
 }

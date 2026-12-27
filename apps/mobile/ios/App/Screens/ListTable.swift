@@ -12,7 +12,7 @@ struct ColumnModel: Decodable, Equatable, Identifiable {
     let end: Bool?
     let foot: Foot?
 }
-struct CellModel: Decodable, Equatable {
+struct CellModel: Decodable, Hashable {
     let text: String?; let pills: [PropertyModel.Pill]?; let state: String?
     /// A box; with `check` it can be ticked here.
     let on: Bool?; let check: Bool?
@@ -178,6 +178,8 @@ struct TableGrid<Tail: View>: View {
             Button { store.tap(.list, row, seat: seat) } label: { room(value(cell), column) }
                 .buttonStyle(PressStyle())
                 .accessibilityLabel("\(column.label), \(row.title)").accessibilityValue(cell.on.map { $0 ? "On" : "Off" } ?? cell.text ?? cell.pills?.map(\.label).joined(separator: ", ") ?? "Empty")
+                // Another value is another cell: dragged into another group, the row went on showing the one it came from.
+                .id(cell)
         }
     }
 

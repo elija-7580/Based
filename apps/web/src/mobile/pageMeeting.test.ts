@@ -149,6 +149,10 @@ describe("Besprechung auf einer Seite der App", () => {
     await a.settle();
     expect(a.head()).toMatchObject({ playing: { label: "Playing" }, buttons: [{ id: "start" }, { id: "hush", label: "Stop playback" }] });
     expect(a.card("t2")!.rows!.map((r) => r.on)).toEqual([undefined, true]);
+    // Was nicht spielt, lässt sich nicht anhalten, nur noch einmal versuchen.
+    a.tape!.set({ playback: { meetingID: "m", from: 60, position: 60, playing: false, error: "Can't play the recording." } });
+    await a.settle();
+    expect(a.head()).toMatchObject({ playing: { problem: "Can't play the recording." }, buttons: [{ id: "start" }, { id: "play", label: "Play recording" }] });
     await a.act("m", "voice", "s2");
     expect(a.forms).toEqual([{ kind: "speaker", id: "m", speaker: "s2" }]);
   });

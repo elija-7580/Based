@@ -26,7 +26,7 @@ html[data-native-bars] .phone-home-head h1 { font-size: 2.125rem; line-height: 2
 html[data-native-bars] .phone-home-head small { font-size: .9375rem; line-height: 1.25rem; letter-spacing: 0; }
 html[data-native-bars] .phone-home-tools { position: absolute; inset: 0 0 auto auto; visibility: hidden; pointer-events: none; }
 /* „Back“ mit Wort gibt es bei iOS nicht: Der runde Knopf oben links führt zurück. */
-html[data-native-bars] :is(.inbox-back, .settings-back, .settings-leave .astryx-button) { position: absolute; visibility: hidden; pointer-events: none; }
+html[data-native-bars] :is(.inbox-back, .settings-back, .settings-leave .astryx-button, [data-native-back]) { position: absolute; visibility: hidden; pointer-events: none; }
 html[data-native-bars] .settings-screen { padding-block-start: var(--bar-top); }
 html[data-native-bars] .settings-screen :is(.settings-leave strong, .settings-title h1) { font-size: 2.125rem; line-height: 2.5625rem; font-weight: var(--type-title-weight); letter-spacing: .01em; }
 /* Eine offene Nachricht hat ihren eigenen Titel, „Inbox“ steht dann klein in der Leiste. */
