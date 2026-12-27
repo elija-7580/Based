@@ -5,13 +5,19 @@
 // oben rechts steht „Restore“. Am Rechner liegen beide nebeneinander (components/VersionHistory.tsx), dafür ist ein
 // Telefon zu schmal. Laden, Vergleichen und Wiederherstellen sind dieselben.
 import { useMemo, useState } from "react";
-import { blocksToMarkdown, plainText, type Block, type HistoryVersion, type WorkspaceStore } from "@based/core";
+import { MarkdownExporter, plainText, type Block, type HistoryVersion, type WorkspaceStore } from "@based/core";
 import { systemUI } from "@based/ui/native";
 import { answerBlocks } from "../phone/answerBlocks.js";
 import { useNativeForm, type NativeForm } from "./nativeForm.js";
 import type { NativeBlock } from "./nativeScreens.js";
 
 export interface HistoryLine { version: HistoryVersion; day: string; time: string; /** „120 words · +5“ */ detail: string }
+
+/** Inhalt der Version. Sie kennt nur ihre eigene Seite: Erwähnte Seiten heißen so, wie es damals im Text stand. */
+function markdownOf(store: WorkspaceStore, page: string): string {
+  const pageLink = (id: string) => { const to = store.blocks.get(id); return to && { title: plainText(to.text) || "Untitled", url: "based://page/" + id }; };
+  return new MarkdownExporter(store, { pageLink }).exportBlocks(store.children("b:" + page).map((id) => store.blocks.get(id)).filter((b): b is Block => !!b && b.trashedAt === undefined), 0);
+}
 
 export function NativeHistory({ lines, loading, failed, unsaved, selected, latest, preview, page, missing, changed, busy, onSelect, onRestore, onClose }: {
   lines: readonly HistoryLine[]; loading: boolean; failed: string | undefined; /** Warum gerade keine neue Version gespeichert wird. */ unsaved: string | undefined;
@@ -23,7 +29,7 @@ export function NativeHistory({ lines, loading, failed, unsaved, selected, lates
   const [open, setOpen] = useState<number>();
   const line = lines.find((l) => l.version.id === open), shown = line && selected === open ? preview : undefined;
   // Bilder der Version bleiben beim Namen: Zum Wiedererkennen reicht er.
-  const text = useMemo(() => (shown && page ? answerBlocks(blocksToMarkdown(shown, shown.children("b:" + page.id))).map((b): NativeBlock => (b.kind === "image" ? { kind: "text", text: b.text || "Image" } : b)) : []), [shown, page]);
+  const text = useMemo(() => (shown && page ? answerBlocks(markdownOf(shown, page.id)).map((b): NativeBlock => (b.kind === "image" ? { kind: "text", text: b.text || "Image" } : b)) : []), [shown, page]);
   const words = (id: string, label: string, tone?: "quiet" | "danger") => ({ kind: "words" as const, id, label, ...(tone ? { tone } : {}) });
   const days = [...new Set(lines.map((l) => l.day))];
   const form: NativeForm = line ? {
