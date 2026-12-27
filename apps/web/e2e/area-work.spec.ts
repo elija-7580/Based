@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { areaMore } from "./area-more.js";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { installMailFake } from "./mail-fake.js";
 
 async function open(page: Page, hash: string) {
@@ -247,9 +247,13 @@ test("Ablage zeigt Fortschritt, prüft den Wiederholungsauftrag und öffnet beid
     return { receipt: item.id, original: item.data.target.id, destination };
   }, { state, pageID });
   const ids = await progress("synced");
-  await expect(row).toContainText("Synced");
-  await progress("failed", ids.destination);
-  await expect(detail).toContainText("Transcribed · Filing failed · Keine Verbindung.");
+  // Der Worker kennt diesen erfundenen Stand nicht: Meldet er sich dazwischen, ist er wieder weg und wird noch einmal gesetzt.
+  const shows = (state: string, where: Locator, words: string) => expect(async () => {
+    await progress(state, ids.destination);
+    await expect(where).toContainText(words, { timeout: 1000 });
+  }).toPass({ timeout: 15_000 });
+  await shows("synced", row, "Synced");
+  await shows("failed", detail, "Transcribed · Filing failed · Keine Verbindung.");
   expect(await detail.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
   const retry = detail.getByRole("button", { name: "Retry filing" });
   await retry.click();
