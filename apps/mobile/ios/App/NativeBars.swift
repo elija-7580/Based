@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import os
 import UIKit
 import WebKit
 
@@ -782,13 +783,22 @@ final class NativeBars: NSObject, WKScriptMessageHandlerWithReply {
     }
 
     private func call(_ name: String, _ values: [Any], then: ((Any?) -> Void)? = nil) {
-        run("return await window.basedBars?.[name]?.(...values) ?? null", ["name": name, "values": values], then: then)
+        run("if (!window.basedBars) throw new Error('No bars'); return await window.basedBars[name]?.(...values) ?? null", ["name": name, "values": values], then: then)
     }
+
+    private static let log = Logger(subsystem: "com.friedrich-ulrich.based.next", category: "bridge")
 
     private func run(_ script: String, _ values: [String: Any], then: ((Any?) -> Void)?) {
         guard enabled, let webView else { then?(nil); return }
         webView.callAsyncJavaScript(script, arguments: values, in: nil, in: .page) { result in
-            if case .success(let value) = result { then?(value) } else { then?(nil) }
+            switch result {
+            case .success(let value): then?(value)
+            case .failure(let error):
+                // Otherwise a tap that never arrived leaves no trace. Only its name and the number of the error: what was written stays private.
+                let error = error as NSError, name = values["name"] as? String ?? ""
+                Self.log.fault("\(name, privacy: .public) did not reach the workspace: \(error.domain, privacy: .public) \(error.code)")
+                then?(nil)
+            }
         }
     }
 

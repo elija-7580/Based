@@ -137,7 +137,11 @@ final class BasedUITests: XCTestCase {
     /// A list of SwiftUI only knows the rows near the screen, so one further down has to be looked for.
     private func scroll(to words: String, line: UInt = #line) -> XCUIElement {
         let wanted = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", words)).firstMatch
-        for _ in 0..<6 where !(wanted.exists && wanted.isHittable) {
+        // Asked whether a row can be tapped while the list still runs out, XCTest ends the test by itself. Its place says the same:
+        // drawn, and above the row at the bottom or the keyboard.
+        let keyboard = app.keyboards.firstMatch, row = app.frame.height * 0.87
+        let stands = { wanted.exists && !wanted.frame.isEmpty && wanted.frame.maxY < (keyboard.exists ? min(row, keyboard.frame.minY - 50) : row + 20) }
+        for _ in 0..<6 where !stands() {
             list.swipeUp(velocity: .slow)
             pause(0.6)
         }
@@ -235,7 +239,12 @@ final class BasedUITests: XCTestCase {
             let start = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", words)).firstMatch
             XCTAssertTrue(start.waitForExistence(timeout: 5), "No \(name) to begin on")
             let from = start.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
-            from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -260)), withVelocity: .slow, thenHoldForDuration: 0)
+            // Right after a cold start the simulator hands over the first swipe in one piece, and the list only gets its end.
+            // What counts is that it moves from here, so the finger may push twice.
+            for _ in 0..<2 where top.exists && top.isHittable {
+                from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -260)), withVelocity: .slow, thenHoldForDuration: 0)
+                pause(0.4)
+            }
             photo("90b-home-large-text-\(name)-lifted")
             pause(0.8)
             photo("90b-home-large-text-\(name)")
@@ -715,6 +724,20 @@ final class BasedUITests: XCTestCase {
         XCTAssertEqual(field.value as? String, "Layout", "The search lost letters")
         XCTAssertEqual(app.textFields.matching(identifier: "calendar-words").count, 1, "Two search fields")
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Layout review")).firstMatch.waitForExistence(timeout: 8), "The search finds nothing")
+    }
+
+    /// Every tap on the search counts, also right after the start: once one was lost, and nobody knew where.
+    func testSearchAgain() throws {
+        try launch(mail: true)
+        var lost: [Int] = []
+        for turn in 1...10 {
+            app.buttons["native-search"].firstMatch.tap()
+            if app.searchFields.firstMatch.waitForExistence(timeout: 10) {
+                app.buttons["search-cancel"].firstMatch.tap()
+                XCTAssertTrue(app.buttons["native-search"].firstMatch.waitForExistence(timeout: 10), "The search does not close (\(turn))")
+            } else { lost.append(turn); photo("59b-search-lost-\(turn)") }
+        }
+        XCTAssertEqual(lost, [], "Taps on the search that opened nothing")
     }
 
     /// Mail: the list, a swipe, a conversation with files and an invitation, a mail with its own look, answering and writing.

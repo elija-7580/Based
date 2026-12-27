@@ -46,7 +46,7 @@ verweigert den Start.
 | Methode | Pfad | Zugriff | Body-Grenze | |
 |---|---|---|---|---|
 | GET | `/connections/v1` | Besitzer-Geräte | | Was am Server für alle Geräte liegt: Verbindungen, KI-Anbieter, Kalender-Links. Nie ein Geheimnis. `manage`: dieses Gerät darf ablegen |
-| PUT | `/connections/v1/mcp/:id`, `/models/:kind`, `/calendars/:id` | Haupt-Token, angemeldete Geräte | | Anmeldung ablegen oder ersetzen; nur https-Adressen |
+| PUT | `/connections/v1/mcp/:id`, `/models/:kind`, `/calendars/:id` | Haupt-Token, angemeldete Geräte | | Anmeldung ablegen oder ersetzen; nur https-Adressen. Modellserver im eigenen Netz und im Tailnet auch über http (`keyNeedsHttps`, wie in der App) |
 | DELETE | dieselben | Besitzer-Geräte | | Anmeldung vergessen |
 | POST | `/connections/v1/mcp/:id/relay` | Besitzer-Geräte | 8 MB | eine MCP-Nachricht mit der abgelegten Anmeldung weiterreichen; 409 mit `signIn` = neu anmelden |
 | GET | `/health`, `/` | öffentlich | | `{ok, name, impl: "ts", protocol: 2, time}` |
