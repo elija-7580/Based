@@ -3,7 +3,7 @@
 //
 // Liste, Suche, Markieren, Verschieben, Blockieren, Erinnern, Bilder: eine Aktion gilt genau dem Gewählten, ein
 // abgelehnter Schritt lässt nichts zurück, und wer inzwischen woanders ist, bleibt dort.
-import { MailError, type MailAccount, type MailApi, type MailFolder, type MailMessage, type MailReminder, type MailSavedSearch, type MailSender, type MailThreadSummary } from "@based/brain/mail";
+import { MAIL_UNSURE, MailError, type MailAccount, type MailApi, type MailFolder, type MailMessage, type MailReminder, type MailSavedSearch, type MailSender, type MailThreadSummary } from "@based/brain/mail";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { lastStep, redoNext, undoNext } from "../shell/pageUndo.js";
 import { memoryKV, SecretStore } from "../shell/secrets.js";
@@ -635,6 +635,17 @@ describe("mailboxes and saved searches", () => {
     await store.undo();
     expect(store.getState().saved?.map((s) => s.id)).toEqual(["s1"]);
     expect(store.getState().selection).toMatchObject({ accountId: "b", view: "inbox" });
+  });
+
+  it("keeps what to check readable when an answer or a redirect is not confirmed: the toast shows two lines", async () => {
+    const f = mailbox(five()), lost = (text: string) => async () => { throw new MailError(`The Based server could not be reached. ${text}`, 0); };
+    f.api.answerInvite = lost(MAIL_UNSURE.invite);
+    f.api.redirect = lost(MAIL_UNSURE.redirect);
+    await ready(f);
+    expect(await store.answerInvite("m1", "accepted")).toBe(false);
+    expect(toast()).toBe("Not confirmed. Check Sent.");
+    expect(await store.redirect("m1", [{ address: "kim@x.example" }])).toBe(false);
+    expect(toast()).toBe("Not confirmed. Ask the recipient.");
   });
 
   it("says when the server cannot do it, instead of nothing", async () => {

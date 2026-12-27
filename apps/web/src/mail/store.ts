@@ -9,7 +9,7 @@
 import { offerUndo, type UndoOptions } from "../shell/pageUndo.js";
 import type { Assignee, ToolHost } from "@based/brain";
 import { deliveryDate, deliveryDraft, type DeliveryChoice } from "./delivery.js";
-import { type DeliveryTiming, formatAddress, httpMailApi, invalidAddresses, mailAttachmentPath, mailSourcePath, mailToolHost, MailError, OpenOperations, markUnanswered, parseAddressList, unanswered, withOperation, replyDraft, type MailAccount, type MailMoved, type MailFlagColor, type MailInvite, type MailInviteAnswer, type MailAccountInput, type MailAccountPatch, type MailAddress, type MailApi, type MailEvent, type MailFolder, type MailMarkChange, type MailMessage, type MailReminderEvent, savedIDOf, savedView, type MailSavedInput, type MailSavedSearch, type MailSender, type MailSenderPatch, type MailSendInput, type MailThread, type MailThreadQuery, type MailThreadSummary, type DeliveryEntry, type MailDeliveryApi } from "@based/brain/mail";
+import { type DeliveryTiming, formatAddress, httpMailApi, invalidAddresses, MAIL_UNSURE, mailAttachmentPath, mailSourcePath, mailToolHost, MailError, OpenOperations, markUnanswered, parseAddressList, unanswered, withOperation, replyDraft, type MailAccount, type MailMoved, type MailFlagColor, type MailInvite, type MailInviteAnswer, type MailAccountInput, type MailAccountPatch, type MailAddress, type MailApi, type MailEvent, type MailFolder, type MailMarkChange, type MailMessage, type MailReminderEvent, savedIDOf, savedView, type MailSavedInput, type MailSavedSearch, type MailSender, type MailSenderPatch, type MailSendInput, type MailThread, type MailThreadQuery, type MailThreadSummary, type DeliveryEntry, type MailDeliveryApi } from "@based/brain/mail";
 import { draftParts, reopenRich } from "./richText.js";
 import { whenText, type ReminderChoice } from "./remind.js";
 import { imageDataUrl, recipientLine, remoteImageUrls } from "./body.js";
@@ -194,6 +194,8 @@ export async function serverAccess(): Promise<Server | undefined> {
 }
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+/** Der Hinweis unten zeigt zwei Zeilen: was zu prüfen ist, muss hineinpassen. */
+const unsure = (e: unknown, text: string, short: string) => (message(e).endsWith(text) ? short : message(e));
 const isAbort = (e: unknown) => e instanceof Error && e.name === "AbortError";
 /** HTTP-Status und betroffenes Feld eines Fehlers der Schnittstelle (auch von einer Attrappe ohne die Klasse `MailError`). */
 export const errorStatus = (e: unknown): number | undefined => { const v = (e as { status?: unknown } | null)?.status; return typeof v === "number" ? v : undefined; };
@@ -1325,7 +1327,7 @@ export class MailStore {
       if (session !== this.session) return false;
       this.setInvite(messageId, invite);
       return true;
-    } catch (e) { if (session === this.session) this.toast(message(e), "error"); return false; }
+    } catch (e) { if (session === this.session) this.toast(unsure(e, MAIL_UNSURE.invite, "Not confirmed. Check Sent."), "error"); return false; }
   }
   /** Den Termin im Based-Kalender zu einer Einladung merken oder vergessen. */
   async linkInvite(messageId: string, eventId: string | null): Promise<void> {
@@ -1348,7 +1350,7 @@ export class MailStore {
       await this.operations.run([this.server?.url, "redirect", messageId, to], (op) => api.redirect!(messageId, to, op));
       this.toast(`Redirected to ${to.length === 1 ? formatAddress(to[0]!) : `${to.length} people`}`, "info");
       return true;
-    } catch (e) { this.toast(message(e), "error"); return false; }
+    } catch (e) { this.toast(unsure(e, MAIL_UNSURE.redirect, "Not confirmed. Ask the recipient."), "error"); return false; }
     finally { this.redirecting.delete(messageId); }
   }
 
@@ -2166,7 +2168,7 @@ export class MailStore {
     this.endedOrders.delete(id);
     this.deliveryIDs.set(uid, { id, content: standOf(again) });
     this.set({ drafts: { ...this.state.drafts, [at]: again } });
-    this.toast("Could not confirm Undo. Checking… Your text is kept.", "error", undefined, true);
+    this.toast("Checking Undo. Your text is kept.", "error", undefined, true);
     void this.flushDrafts();
     const sleep = this.opts.sleep ?? defaultSleep, { signal } = new AbortController();
     for (let n = 0; ; n++) {
@@ -2199,7 +2201,7 @@ export class MailStore {
         this.toast(open || !kept ? what : key === NEW_DRAFT ? `${what}. The draft opens again after the current message.` : `${what}. The draft waits in its conversation.`, "info");
         return;
       }
-      this.toast("Could not confirm Undo. The message may have been sent. Check Scheduled and Sent before you send it again.", "error");
+      this.toast("Undo not confirmed. Check Sent.", "error");
       return;
     }
   }

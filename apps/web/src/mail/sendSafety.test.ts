@@ -698,7 +698,7 @@ async function undoLost(after: (id: string) => void) {
   await store.undo();
   // Der Text liegt sofort wieder da, und der Hinweis behauptet nichts.
   expect(draft().text).toBe("Hello");
-  expect(store.getState().toast).toMatchObject({ text: "Could not confirm Undo. Checking… Your text is kept.", stays: true });
+  expect(store.getState().toast).toMatchObject({ text: "Checking Undo. Your text is kept.", stays: true });
   await settled();
   expect([...rows.values()].map((r) => r.draft.text)).toEqual(["Hello"]);
   const next = async () => { for (const w of waits.splice(0)) w(); await settled(); };
