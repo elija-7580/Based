@@ -1,35 +1,30 @@
 ** TEST BUILD SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testAFirstStart]' started.
-Test Case '-[BasedUITests.BasedUITests testAFirstStart]' passed (81.478 seconds).
+Test Case '-[BasedUITests.BasedUITests testTyping]' started.
+Test Case '-[BasedUITests.BasedUITests testTyping]' passed (176.331 seconds).
 ** TEST EXECUTE SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testWalk]' started.
-Test Case '-[BasedUITests.BasedUITests testWalk]' passed (458.540 seconds).
+Test Case '-[BasedUITests.BasedUITests testTyping]' started.
+Test Case '-[BasedUITests.BasedUITests testTyping]' passed (113.114 seconds).
 ** TEST EXECUTE SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testViews]' started.
-Test Case '-[BasedUITests.BasedUITests testViews]' passed (196.942 seconds).
+Test Case '-[BasedUITests.BasedUITests testPage]' started.
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:460: error: -[BasedUITests.BasedUITests testPage] : XCTAssertEqual failed: ("Ask about the studio|Light|Heating|##| Costs|Rent and van|") is not equal to ("Ask about the studio|Light|Heating|Costs|Rent and van|")
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:475: error: -[BasedUITests.BasedUITests testPage] : XCTAssertEqual failed: ("Ask about the studio|Light|Heating|##| Costs|Rent and van|Call the owner today|See Launch plan |") is not equal to ("Ask about the studio|Light|Heating|Costs|Rent and van|Call the owner today|See Launch plan |")
+Test Case '-[BasedUITests.BasedUITests testPage]' failed (200.159 seconds).
+Test Suite 'BasedUITests' failed at 2026-12-27 03:17:33.240.
+Test Suite 'BasedUITests.xctest' failed at 2026-12-27 03:17:33.243.
+Test Suite 'Selected tests' failed at 2026-12-27 03:17:33.246.
+** TEST EXECUTE FAILED **
+Test Case '-[BasedUITests.BasedUITests testSearchAgain]' started.
+Test Case '-[BasedUITests.BasedUITests testSearchAgain]' passed (114.949 seconds).
 ** TEST EXECUTE SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testChat]' started.
-Test Case '-[BasedUITests.BasedUITests testChat]' passed (226.671 seconds).
+Test Case '-[BasedUITests.BasedUITests testLooks]' started.
+Test Case '-[BasedUITests.BasedUITests testLooks]' passed (112.578 seconds).
 ** TEST EXECUTE SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testLanes]' started.
-Test Case '-[BasedUITests.BasedUITests testLanes]' passed (181.537 seconds).
+Test Case '-[BasedUITests.BasedUITests testMail]' started.
+Test Case '-[BasedUITests.BasedUITests testMail]' passed (290.771 seconds).
 ** TEST EXECUTE SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testFormTwice]' started.
-Test Case '-[BasedUITests.BasedUITests testFormTwice]' passed (144.884 seconds).
-** TEST EXECUTE SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testGraph]' started.
-Test Case '-[BasedUITests.BasedUITests testGraph]' passed (181.229 seconds).
+Test Case '-[BasedUITests.BasedUITests testThings]' started.
+Test Case '-[BasedUITests.BasedUITests testThings]' passed (296.938 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testStill]' started.
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:140: error: -[BasedUITests.BasedUITests testStill] : Failed to determine hittability of "Library" Button: Activation point invalid and no suggested hit points based on element frame
-Test Case '-[BasedUITests.BasedUITests testStill]' failed (61.631 seconds).
-Test Suite 'BasedUITests' failed at 2026-12-27 00:50:57.176.
-Test Suite 'BasedUITests.xctest' failed at 2026-12-27 00:50:57.178.
-Test Suite 'Selected tests' failed at 2026-12-27 00:50:57.178.
-** TEST EXECUTE FAILED **
-Test Case '-[BasedUITests.BasedUITests testTickAndLeave]' started.
-Test Case '-[BasedUITests.BasedUITests testTickAndLeave]' passed (102.677 seconds).
-** TEST EXECUTE SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testAnswerInChat]' started.
-Test Case '-[BasedUITests.BasedUITests testAnswerInChat]' passed (102.847 seconds).
+Test Case '-[BasedUITests.BasedUITests testStill]' passed (138.690 seconds).
 ** TEST EXECUTE SUCCEEDED **
