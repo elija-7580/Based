@@ -13,12 +13,15 @@ struct CalendarModel: Decodable, Equatable {
     }
     enum Layout: String, Decodable { case day, days, month, list }
     let title: String; let layout: Layout; let views: [ChoiceModel]; let tools: [ChoiceModel]
+    /// Days that are loaded: the first, and the one after the last. Outside of them nothing there does not mean free.
+    let range: [Int]?
     let day: Int; let today: Int; let weekStart: Int; let columns: Int; let zoom: Double; let work: [Int]?; let open: Int
     /// Only days that hold something.
     let days: [Day]; let marks: [String: Int]
     let searching: Bool?; let more: Bool?; let create: Bool?; let note: ListModel.Note?; let empty: EmptyModel?
 
     func on(_ day: Int) -> Day? { days.first { $0.day == day } }
+    func knows(_ day: Int) -> Bool { range.map { $0.count == 2 && day >= $0[0] && day < $0[1] } ?? true }
     /// 0 is Sunday; the first of January 1970 was a Thursday.
     static func weekday(_ day: Int) -> Int { ((day + 4) % 7 + 7) % 7 }
     func week(of day: Int) -> Int { day - (Self.weekday(day) - weekStart + 7) % 7 }
@@ -144,7 +147,7 @@ struct CalendarScreen: View {
         }
         let day = model.on(model.day)
         Section {
-            if let day { entries(day) } else { Text("No events").foregroundStyle(Palette.quiet).listRowBackground(Palette.card) }
+            if let day { entries(day) } else { Text(model.knows(model.day) ? "No events" : "Loading…").foregroundStyle(Palette.quiet).listRowBackground(Palette.card) }
         } header: { header(day?.label ?? DayName.long(model.day, today: model.today), today: model.day == model.today) }
     }
 
@@ -220,7 +223,7 @@ private struct WeekStrip: View {
         }
         .buttonStyle(PressStyle())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(DayName.spoken(day)).accessibilityValue(count == 0 ? "Nothing planned" : count == 1 ? "1 item" : "\(count) items")
+        .accessibilityLabel(DayName.spoken(day)).accessibilityValue(count == 0 ? (model.knows(day) ? "Nothing planned" : "Not loaded yet") : count == 1 ? "1 item" : "\(count) items")
         .accessibilityAddTraits(chosen ? AccessibilityTraits([.isButton, .isSelected]) : .isButton)
     }
 }

@@ -574,7 +574,7 @@ struct ListScreen: View {
         if let note = list?.note {
             HStack(spacing: 12) {
                 Text(note.text).font(.subheadline.weight(.medium))
-                Button(note.button) { store.undo(seat: seat) }
+                Button(note.button) { store.undo(note.id, seat: seat) }
                     .font(.subheadline.weight(.semibold)).frame(minHeight: 44).contentShape(Rectangle())
             }
             .foregroundStyle(.primary).tint(.primary)

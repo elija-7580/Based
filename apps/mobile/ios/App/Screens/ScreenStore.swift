@@ -98,7 +98,11 @@ struct SearchModel: Decodable, Equatable {
 /// The list of a database, tasks among them. `page` says which one.
 struct ListModel: Decodable, Equatable {
     struct Create: Decodable, Equatable { let label: String; let rev: Int }
-    struct Note: Decodable, Equatable { let text: String; let button: String }
+    struct Note: Decodable, Equatable {
+        let text: String; let button: String
+        /// Which change it takes back.
+        let id: Int?
+    }
     enum Layout: String, Decodable { case board, gallery, calendar, timeline, chart, map, form, dashboard, table }
     /// The first section holds the rows of `day`. Days count from 1970 (DayNumber), `marks` has the busy ones.
     struct Month: Decodable, Equatable { let day: Int; let today: Int; let weekStart: Int; let marks: [String: Int] }
@@ -400,10 +404,10 @@ final class ScreenStore {
     }
 
     /// Takes the last change of a list back. What was swiped away may return at once.
-    func undo(seat: String? = nil) {
+    func undo(_ note: Int?, seat: String? = nil) {
         Haptics.shared.play(.light)
         withAnimation { gone = gone.filter { $0.value.list != "list:" + page } }
-        act(.list, seat: seat, "note")
+        if let note { act(.list, seat: seat, "note", note) } else { act(.list, seat: seat, "note") }
     }
 
     /// Pulled down. The spinner stays until the workspace has looked, but never longer than a few seconds.
