@@ -425,7 +425,7 @@ test("„Redirect“ leitet die gewählte Nachricht um, auch wenn inzwischen ein
   await page.evaluate(() => (window as unknown as { __mailFake: MailFakeControl }).__mailFake.receive("Re: Quarterly numbers are in", "t-numbers"));
   await expect.poll(async () => (await shown()).at(-1)).not.toBe(chosen);
   await act(page, "form", "save");
-  await expect.poll(() => calls(page, "redirect")).toEqual([[chosen, [{ address: "carl@example.org" }]]]);
+  await expect.poll(() => calls(page, "redirect")).toEqual([[chosen, [{ address: "carl@example.org" }], expect.any(String)]]);
 });
 
 test("„Redirect“ geht nicht hinaus, solange in der Zeile etwas anderes als eine Adresse steht", async ({ page }) => {
