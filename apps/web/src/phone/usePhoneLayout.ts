@@ -21,8 +21,9 @@ export function followKeyboard(win: Window) {
   let width = win.innerWidth;
   let frame = 0;
   function sync() {
-    if (viewport && viewport.scale !== 1) return;
     const editing = win.document.activeElement?.matches("input, textarea, [contenteditable]:not([contenteditable=false]), .phone-writing button");
+    // Gezoomt misst hier niemand neu. Wer nicht mehr schreibt, hat aber auch dann keine Tastatur mehr.
+    if (viewport && viewport.scale !== 1 && editing) return;
     if (!editing || width !== win.innerWidth) {
       baseline = win.innerHeight;
       width = win.innerWidth;

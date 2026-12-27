@@ -53,6 +53,8 @@ export class PageMeetings implements cmd.FlatMeetings {
   private slices = new Map<string, { key: unknown[]; rows: Map<string, Slice> }>();
   private off: (() => void) | undefined;
   private seen = "";
+  /** Zwischen dem Tipp und der ersten Sekunde: Das Mikrofon ist gefragt, aufgenommen wird noch nicht. */
+  starting = false;
 
   constructor(private readonly host: PageMeetingsHost) {}
 
@@ -75,6 +77,7 @@ export class PageMeetings implements cmd.FlatMeetings {
   stop(): void { this.off?.(); this.off = undefined; this.slices.clear(); }
 
   recording(): boolean { return this.now?.recording === true; }
+  recordingHere(id: string): boolean { return this.recording() && this.now?.meetingID === id; }
   /** Etwas anderes auf der Seite spielt gleich. */
   hush(): void { if (this.now?.playback) this.tape?.stopPlayback(); }
 
@@ -147,7 +150,7 @@ export class PageMeetings implements cmd.FlatMeetings {
     const again = !!error?.startsWith("Transcription failed") && !!tape?.transcribeNow && !still && tracks && !processing && !here;
     const notes: NativeMeetingNote[] = [
       ...(!here && elsewhere ? [{ text: "Another meeting is recording." }] : []),
-      ...(!here && !tape?.canRecord() ? [{ text: tape ? "Recording isn't available in this browser." : "Recording works in the Based app." }] : []),
+      ...(!here && !tape?.canRecord() ? [{ text: tape ? "Recording isn't available on this device." : "Recording works in the Based app." }] : []),
       ...(here && info.consentNotice !== false ? [{ text: `Let everyone know this conversation is being recorded${tape?.hasTranscriber() ? " and transcribed" : ""}.`, tone: "banner" as const }] : []),
       ...(here && s?.warning ? [{ text: s.warning, tone: "banner" as const }] : []),
       ...(waits ? [{ text: `Recording saved · transcript ${tape?.pendingReason?.() ?? "comes later"}`, ...(tape?.transcribeNow && !still ? { action: { id: "transcribe", label: "Transcribe now" } } : {}) }] : []),
@@ -161,7 +164,7 @@ export class PageMeetings implements cmd.FlatMeetings {
     ].filter(Boolean).join(" · ");
     const chips = (info.context ?? []).map((c): NativeMeetingChip => {
       const page = c.kind === "page" ? c.pageID : undefined;
-      return { id: c.id, label: (page && this.host.page(page)) || c.title || c.text || (page ? "Page" : "Item"), ...(page ? { taps: true } : {}), ...(still ? {} : { actions: [{ id: "remove", label: "Remove", symbol: "xmark" }] }) };
+      return { id: c.id, label: (page && this.host.page(page)) || c.title || c.text || (page ? "Page" : "Item"), ...(page || c.text ? { taps: true } : {}), ...(still ? {} : { actions: [{ id: "remove", label: "Remove", symbol: "xmark" }] }) };
     });
     const voices = part === "transcript" ? this.voices(id, info, still, here || processing) : [], under = this.under(id, info, part, still, here, processing);
     return {
@@ -200,7 +203,7 @@ export class PageMeetings implements cmd.FlatMeetings {
     if (here) return [{ text: mode === "after" ? "Recording. The transcript is made when you stop." : mode === "deferred" ? `Recording. The transcript is made ${later(tape.pendingReason?.())}.` : "Listening… text appears after the first sentence." }];
     if (processing) return [{ text: "Transcribing the recording…" }];
     if (tape.transcribeNow && !still && this.playable(id) && !info.transcribePending) return [{ text: "This recording has no transcript yet.", action: { id: "transcribe", label: "Transcribe recording" } }];
-    return [{ text: "No transcript yet. Start transcribing to get one." }];
+    return [{ text: still || !tape.canRecord() ? "No transcript yet." : "No transcript yet. Start transcribing to get one." }];
   }
 
   private hasWords(id: string): boolean {
@@ -268,14 +271,19 @@ export class PageMeetings implements cmd.FlatMeetings {
       }
       case "play": case "row": {
         if (!tape || !this.playable(id)) return {};
-        if (this.recording()) return { say: "Stop the recording first. Then this plays." };
+        if (this.recording() || this.starting) return { say: "Stop the recording first. Then this plays." };
         const at = parseFloat(value ?? "0");
         crumb("meeting play");
         tape.play(store, id, Number.isFinite(at) ? at : 0);
         return {};
       }
-      case "hush": crumb("meeting stop playback"); tape?.stopPlayback(); return {};
-      case "chip": { const page = meetingInfo(store, id)?.context?.find((c) => c.id === value); if (page?.kind === "page" && page.pageID) this.host.open(page.pageID); return {}; }
+      // Inzwischen kann eine andere Besprechung laufen.
+      case "hush": if (this.now?.playback?.meetingID === id) { crumb("meeting stop playback"); tape?.stopPlayback(); } return {};
+      case "chip": {
+        const item = meetingInfo(store, id)?.context?.find((c) => c.id === value);
+        if (item?.kind === "page" && item.pageID) this.host.open(item.pageID); else if (item?.text) this.host.form({ kind: "contextText", id, item: item.id });
+        return {};
+      }
       // Nur die eigene Aufnahme: Die Karte kann einen Augenblick alt sein.
       case "pause": case "resume": case "stop":
         if (!tape || !this.now?.recording || this.now.meetingID !== id) return {};
@@ -293,10 +301,11 @@ export class PageMeetings implements cmd.FlatMeetings {
     if (!tape) return {};
     switch (what) {
       case "start":
-        if (this.recording() || !tape.canRecord()) return {};
+        if (this.recording() || this.starting || !tape.canRecord()) return {};
         crumb("meeting start");
         this.chosen.set(id, "notes");
-        await tape.start(store, id, { systemAudio: tape.systemAudioByDefault?.() === true });
+        this.starting = true;
+        try { await tape.start(store, id, { systemAudio: tape.systemAudioByDefault?.() === true }); } finally { this.starting = false; }
         return {};
       case "transcribe": crumb("meeting transcribe now"); void tape.transcribeNow?.(store, id); return {};
       case "summarize": if (!this.now?.summarizing.includes(id)) { crumb("meeting summarize"); void tape.summarize(store, id); } return {};

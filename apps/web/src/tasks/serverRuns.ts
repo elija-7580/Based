@@ -10,8 +10,8 @@ export type ServerRuns = "none" | "app-only" | "server";
 /** Text unter „Schedules“ in den Einstellungen. */
 export function scheduleHint(s: ServerRuns | undefined): string {
   if (s === "server") return "Schedules, routines and agents run on your server, so they also start when Based is closed. Steps that need your approval wait for your answer.";
-  if (s === "app-only") return "Scheduled runs start while Based is open in this browser or app. Sign in to a plan or add a key on your server (Settings → Models) and they run there, also when Based is closed.";
-  return "Scheduled runs start while Based is open in this browser or app.";
+  if (s === "app-only") return "Scheduled runs start while Based is open on this device. Sign in to a plan or add a key on your server (Settings → Models) and they run there, also when Based is closed.";
+  return "Scheduled runs start while Based is open on this device.";
 }
 
 /** /sync/v2/info des verbundenen Servers lesen. */

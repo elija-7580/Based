@@ -37,6 +37,8 @@ export interface RememberInput {
   detail?: string | undefined;
   /** Etappe 7: der Agent, dessen Lauf sie merkt (Zeile „Saved by:“, Reiter „Memory“ am Agenten). */
   by?: { id: string; name: string } | undefined;
+  /** Name der verbundenen App, die sie über MCP merkt („Claude“). Sie bleibt für alle da, anders als bei `by`. */
+  app?: string | undefined;
   /** Als „To review“ ablegen (heikle Inhalte von Agenten). */
   review?: boolean | undefined;
 }
@@ -549,7 +551,8 @@ export class AgentBrain {
     const about = aboutIDs(body);
     const author = row.props?.memoryAgentID;
     const by = typeof author === "string" ? author : savedByID(body);
-    return { id: row.id, title: titleOf(this.store, row.id), kind, body, status: this.statusOf(row, db), ...(about.length ? { about } : {}), ...(by ? { by } : {}) };
+    const app = row.props?.memoryApp;
+    return { id: row.id, title: titleOf(this.store, row.id), kind, body, status: this.statusOf(row, db), ...(about.length ? { about } : {}), ...(by ? { by } : {}), ...(typeof app === "string" && app ? { app } : {}) };
   }
 
   /** Status je Memory, ohne ihre Texte zu lesen (Abruf: die Texte braucht er nur für die gefundenen). */
@@ -668,7 +671,7 @@ export class AgentBrain {
     const id = addRow(this.store, db, { title, values })!;
     this.store.transact("New memory", (tx) => {
       // The attribution is data, independent of the editable Markdown. Empty string marks a shared memory.
-      tx.update(id, row => { row.props = { ...row.props, memoryAgentID: input.by?.id ?? "" } as BlockProps; });
+      tx.update(id, row => { row.props = { ...row.props, memoryAgentID: input.by?.id ?? "", ...(input.app ? { memoryApp: input.app } : {}) } as BlockProps; });
       if (lines.length) this.putMarkdown(tx, id, lines.join("\n\n"), "end", true);
     });
     if (input.replaces) this.setMemoryStatus(input.replaces, "Superseded");

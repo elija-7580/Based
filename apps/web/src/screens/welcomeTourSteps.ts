@@ -33,10 +33,10 @@ export interface TourStepText {
   points: TourPoint[];
 }
 
-/** Die Schritte in Reihenfolge. Wiederaufruf: ohne „start“. */
-export function tourSteps(env: TourEnv): TourStepID[] {
+/** Die Schritte in Reihenfolge. Wiederaufruf: ohne „start“. Die fertige App (Kanal „stable“) sagt nicht „This is a beta“. */
+export function tourSteps(env: TourEnv, channel: Channel = CHANNEL): TourStepID[] {
   return (["welcome", "data", "meetings", "beta", "start"] as const).filter((s) =>
-    (s !== "meetings" || env.meetings) && (s !== "start" || !env.revisit));
+    (s !== "meetings" || env.meetings) && (s !== "start" || !env.revisit) && (s !== "beta" || channel !== "stable"));
 }
 
 /** Nächster bzw. voriger Schritt; am Rand bleibt es stehen. Unbekannter Schritt (z. B. Meetings jetzt ausgeblendet): Anfang. */

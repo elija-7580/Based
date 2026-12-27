@@ -169,6 +169,44 @@ describe("moving", () => {
     expect(ids()).toEqual(["t1", "t2", "t3", "t4", "t5"]);
   });
 
+  it("Undo and Redo use the new ids the server named, also after it restarted and two messages look the same", async () => {
+    // Zwei gleiche Mails: Datum, Absender und Betreff sagen nicht, welche es war.
+    const twins = () => [msg("one", "t1", { from: { address: "k@x.example" } }), msg("two", "t1", { from: { address: "k@x.example" }, folder: "Archive" })];
+    for (const names of [true, false]) {
+      const f = mailbox(twins()), move = f.api.move, find = f.api.message, known = new Set<string>();
+      f.api.move = async (ids, to) => {
+        const before = new Set(f.db.messages.map((m) => m.id));
+        await move(ids, to);
+        const made = f.db.messages.map((m) => m.id).filter((id) => !before.has(id));
+        for (const id of ids) known.add(id);
+        return names ? { moved: { [ids[0]!]: made[0]! } } : undefined;
+      };
+      // Neu gestartet: zu einer alten Kennung weiß der Server nichts mehr.
+      f.api.message = async (id) => { if (known.has(id)) throw new MailError("Unknown message.", 404); return find(id); };
+      await ready(f);
+      await store.archive("t1");
+      await store.undo().catch(() => undefined);
+      expect(f.at("t1")).toEqual(names ? ["INBOX", "Archive"] : ["Archive", "Archive"]);
+      if (names) {
+        await redoNext();
+        expect(f.at("t1")).toEqual(["Archive", "Archive"]);
+        await undoNext(run);
+        expect(f.at("t1")).toEqual(["INBOX", "Archive"]);
+      } else expect(toast()).toMatch(/can’t tell which messages were moved/);
+      store.dispose();
+    }
+  });
+
+  it("Undo leaves alone what someone moved on since, although the server named its new id", async () => {
+    const f = mailbox(five()), move = f.api.move;
+    f.api.move = async (ids, to) => { await move(ids, to); return { moved: { [ids[0]!]: f.db.messages[1]!.id } }; };
+    await ready(f);
+    await store.archive("t2");
+    await move([f.db.messages[1]!.id], "junk");
+    await store.undo().catch(() => undefined);
+    expect(f.at("t2")).toEqual(["Junk"]);
+  });
+
   it("a rejected move opens the conversation again with its reply", async () => {
     const f = mailbox(five());
     await ready(f);

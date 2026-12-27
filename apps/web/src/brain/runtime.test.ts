@@ -181,16 +181,15 @@ describe("Agent Brain in the chat", () => {
     expect(JSON.stringify(engines[2]!.requests[0]!.history)).not.toContain("anna@example.org");
   });
 
-  it("the choice covers only what the note showed, and only this text", async () => {
+  it("the choice for one text releases no other: what is typed meanwhile is asked about again", () => {
     const { brain, settings } = setup();
     settings.update((s) => ({ ...s, redact: { ...s.redact, check: true } }));
     expect(brain.gate("Mail anna@example.org", "external")).toBe(false);
     brain.decide("raw");
-    expect(brain.gate("Mail anna@example.org and bob@example.org", "external")).toBe(false);
-    brain.decide("raw");
-    brain.setDraft("x");
-    brain.setDraft("");
-    expect(brain.gate("Mail cleo@example.org", "external")).toBe(false);
+    expect(brain.gate("Mail bob@example.org", "external")).toBe(false);
+    expect(brain.getState().privacyCheck?.text).toBe("Mail bob@example.org");
+    // Auch der erste Text ist damit nicht mehr freigegeben: Gefragt wurde zuletzt nach dem anderen.
+    expect(brain.gate("Mail anna@example.org", "external")).toBe(false);
   });
 
   it("nobody was asked (a local model was picked when sending): an external model gets placeholders", async () => {

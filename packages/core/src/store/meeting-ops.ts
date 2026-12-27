@@ -227,6 +227,23 @@ export function transcriptChunks(store: WorkspaceStore, meeting: string): Block[
   return visibleChildren(store, meeting).filter((b) => b.type === "transcript");
 }
 
+/**
+ * Haben App und Server dieselbe Aufnahme gleichzeitig umgewandelt, steht ihr Text zweimal da. Entfernt die zweite
+ * Fassung, aber nur, wenn sie Wort für Wort und an denselben Stellen dasselbe sagt; Bearbeitetes bleibt stehen.
+ */
+export function dropRepeatedTranscript(store: WorkspaceStore, meeting: string): boolean {
+  const same = (a: readonly TranscriptSegment[], b: readonly TranscriptSegment[]) =>
+    a.length === b.length && a.every((s, i) => s.t.trim() === b[i]!.t.trim() && s.sp === b[i]!.sp && !s.p && !b[i]!.p && Math.abs(s.s - b[i]!.s) < 0.5);
+  const kept: TranscriptSegment[][] = [], extra: string[] = [];
+  for (const c of transcriptChunks(store, meeting)) {
+    const segments = c.props?.segments ?? [];
+    if (segments.length && kept.some((k) => same(k, segments))) extra.push(c.id); else kept.push(segments);
+  }
+  if (!extra.length || store.isReadOnly) return false;
+  store.transact("Transcript", (tx) => { for (const id of extra) tx.remove(keyOf("block", id)); }, { undoable: false });
+  return true;
+}
+
 /** Das ganze Transkript, nach Zeit. */
 export function meetingTranscript(store: WorkspaceStore, meeting: string, includePartial = true): TranscriptSegment[] {
   return transcriptChunks(store, meeting).flatMap((c) => c.props?.segments ?? [])
@@ -382,7 +399,15 @@ export function replaceTranscript(store: WorkspaceStore, meeting: string, segmen
     const kids = store.children("b:" + meeting).filter((id) => !old.some((c) => c.id === id));
     const after = kids.length ? store.blocks.get(kids[kids.length - 1]!)?.sk : undefined;
     const keys = keysBetween(parts.length, after, undefined);
-    parts.forEach((part, i) => tx.put({ kind: "block", data: freshBlock(store, "transcript", "b:" + meeting, keys[i]!, now, { segments: part }) }));
+    // App und Server schreiben dieselbe Sprachnotiz oft gleichzeitig ab. Mit fester Kennung ist das erste Transkript auf
+    // allen Geräten derselbe Block (der jüngere Stand gilt), sonst stünde der Text nach dem Sync doppelt da.
+    const first = old.length === 0 && meetingInfo(store, meeting)?.voiceNote === true;
+    parts.forEach((part, i) => {
+      const block = freshBlock(store, "transcript", "b:" + meeting, keys[i]!, now, { segments: part });
+      const shared = first ? derivedID("voice-transcript-v1", meeting, String(i)) : undefined;
+      if (shared && !store.blocks.has(shared) && !store.persistence?.tombstone(keyOf("block", shared))) block.id = shared;
+      tx.put({ kind: "block", data: block });
+    });
     tx.update(meeting, (b) => {
       const m = structuredClone(b.props?.meeting ?? { status: "ready" as const });
       if (engine !== undefined) m.engine = engine;

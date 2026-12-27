@@ -11,9 +11,9 @@ import { filing } from "./filing.js";
 type Items = NativeForm["sections"][number]["items"];
 export interface NoteView {
   panel: "text" | "saving" | "discard" | "retry" | "error" | "saved" | "queue";
-  text: string; file: File | undefined; /** Gerade läuft schon eine Aufnahme. */ busyVoice: boolean;
+  text: string; file: File | undefined; /** Die Datei dieser Notiz wird noch vom Gerät geholt; bis dahin lässt sie sich nicht sichern. */ fetching?: boolean; /** Text oder Datei passen nicht mehr auf das Gerät und enden mit der App. */ unkept?: boolean; /** Gerade läuft schon eine Aufnahme. */ busyVoice: boolean;
   /** Gespeichert wird eine Aufnahme, keine getippte Notiz. */ voice: boolean;
-  persistent: boolean; temporary: boolean; error: string; queueTitle: string; truncated: boolean;
+  persistent: boolean; temporary: boolean; error: string; /** Zur Notiz gehören eine Datei und Text: zwei Kopien. */ both?: boolean; queueTitle: string; truncated: boolean;
   /** Die eben gespeicherte Notiz, sobald sie in der Inbox steht. */ saved: NotificationData | undefined; /** Was sich im Blatt „gespeichert“ anhören lässt. */ sound: boolean;
   queue: readonly { id: string; data: NotificationData }[];
   playing: { id: string; playing: boolean; failed?: true } | undefined;
@@ -34,12 +34,13 @@ export function noteForm(v: NoteView): NativeForm {
     return [page ? { kind: "button", id: "page:" + page, label, symbol: "arrow.up.forward" } : quiet("filing:" + id, label)];
   };
   const audio = (data: NotificationData) => !!data.captureFile?.mime?.startsWith("audio/");
-  const alarm: NativeForm["sections"] = v.temporary && v.panel !== "text" ? [{ id: "temporary", items: [{ kind: "words", id: "temporary", label: "Temporary storage. Notes may disappear on reload.", tone: "danger" }] }] : [];
+  const alarm: NativeForm["sections"] = v.temporary ? [{ id: "temporary", items: [{ kind: "words", id: "temporary", label: "Temporary storage. Notes may disappear on reload.", tone: "danger" }] }] : [];
   if (v.panel === "text" || (v.panel === "saving" && !v.voice)) {
     return {
-      id: "quick-note", title: v.persistent ? "Quick note" : "Temporary note", close: "Close", save: { label: "Save", ...(v.text.trim() || v.file ? {} : { disabled: true as const }) }, ...(v.panel === "saving" ? { busy: true as const } : {}),
+      id: "quick-note", title: v.persistent ? "Quick note" : "Temporary note", close: "Close", save: { label: "Save", ...((v.text.trim() || v.file) && !v.fetching ? {} : { disabled: true as const }) }, ...(v.panel === "saving" ? { busy: true as const } : {}),
       sections: [
         { id: "note", items: [{ kind: "text", id: "text", label: "Note", placeholder: "Write a note…", value: v.text, long: true, focus: true }] },
+        ...(v.unkept ? [{ id: "unkept", items: [{ kind: "words" as const, id: "unkept", label: "This draft couldn’t be stored on this device. Save it before you close the app.", tone: "danger" as const }] }] : alarm),
         { id: "more", items: [
           ...(v.file ? [{ kind: "info" as const, id: "file", label: v.file.name, value: formatBytes(v.file.size), symbol: "paperclip" }, { kind: "button" as const, id: "remove", label: "Remove file", symbol: "trash" }]
             : [{ kind: "attach" as const, id: "attach", label: "Add a photo or file", symbol: "paperclip" }]),
@@ -53,12 +54,12 @@ export function noteForm(v: NoteView): NativeForm {
     case "saving": return { ...base, id: "quick-note-saving", close: "Close", busy: true, sections: [...alarm, { id: "saving", items: [quiet("saving", "Saving…")] }] };
     case "retry": return { ...base, id: "quick-note-retry", close: "Close", error: v.error, sections: [...alarm,
       { id: "retry", items: [{ kind: "button", id: "retry", label: "Retry", role: "primary", symbol: "arrow.clockwise" }] },
-      { id: "more", items: [{ kind: "button", id: "copy", label: "Download a copy", symbol: "square.and.arrow.up" }, { kind: "button", id: "discard", label: "Discard…", symbol: "trash", role: "danger" }] }] };
+      { id: "more", items: [{ kind: "button", id: "copy", label: v.both ? "Download the file" : "Download a copy", symbol: "square.and.arrow.up" }, ...(v.both ? [{ kind: "button" as const, id: "copy-text", label: "Download the text", symbol: "doc.text" }] : []), { kind: "button", id: "discard", label: "Discard…", symbol: "trash", role: "danger" }] }] };
     case "discard": return { ...base, id: "quick-note-discard", close: "Close", sections: [...alarm, { id: "what", items: [{ kind: "words", id: "what", label: "This removes the unsaved draft from this screen." }] },
       { id: "choose", items: [{ kind: "button", id: "keep", label: "Keep", symbol: "arrow.uturn.backward" }, { kind: "button", id: "discard:yes", label: "Discard", symbol: "trash", role: "danger" }] }] };
     case "error": return { ...base, id: "quick-note-error", close: "Done", error: v.error, sections: alarm };
     case "saved": return { ...base, id: "quick-note-saved", close: "Done", sections: [...alarm, { id: "saved", items: [
-      { kind: "words", id: "saved", label: "Saved on this device" },
+      { kind: "words", id: "saved", label: v.temporary ? "Saved until Based reloads" : "Saved on this device" },
       ...(v.saved && v.sound && !isGeneratedVoiceTitle(v.saved.title) ? [{ kind: "words" as const, id: "heard", label: v.saved.title }] : []),
       ...(v.saved ? receipt(SAVED, v.saved) : [quiet("filing", "Waiting for filing · Outside the recent Inbox preview")]),
       ...(v.sound || (v.saved && audio(v.saved)) ? player(SAVED) : []),

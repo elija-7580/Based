@@ -13,6 +13,11 @@ describe("welcomeTour", () => {
     expect(tourSteps({ ...mac, revisit: true })).toEqual(["welcome", "data", "meetings", "beta"]);
   });
 
+  it("Based Notes (stable) nennt sich nicht Beta", () => {
+    expect(tourSteps(mac, "stable")).toEqual(["welcome", "data", "meetings", "start"]);
+    expect(tourSteps({ ...mac, revisit: true }, "stable")).toEqual(["welcome", "data", "meetings"]);
+  });
+
   it("Weiter, Zurück und Skip", () => {
     const s = tourSteps(mac);
     expect(stepAfter(s, "welcome", 1)).toBe("data");

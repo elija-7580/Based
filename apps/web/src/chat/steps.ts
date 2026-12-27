@@ -29,7 +29,7 @@ const LABELS: Record<string, string> = {
   get_workspace: "Read workspace", update_workspace: "Update workspace", create_teamspace: "Create teamspace", update_teamspace: "Update teamspace", delete_teamspace: "Delete teamspace",
   // Bereiche
   mail_list: "Read inbox", mail_read: "Read mail", mail_search: "Search mail", mail_send: "Send mail", mail_draft: "Draft mail", mail_reply: "Reply to mail",
-  overview: "Read overview", get_project: "Read project", open_link: "Open link", list_team: "List agents", list_suggestions: "List suggestions", add_suggestion: "Add suggestion",
+  overview: "Read overview", get_project: "Read project", trash_project: "Ask to delete project", restore_project: "Restore project", open_link: "Open link", list_team: "List agents", list_suggestions: "List suggestions", add_suggestion: "Add suggestion",
   crm_search: "Search customers", crm_get: "Read customer", crm_summary: "Read customers",
   drive_list: "List files", drive_read: "Read file", computer_list: "List folder", computer_read: "Read file",
   cloud_drive_list: "List cloud files", cloud_drive_read_text: "Read cloud file", cloud_drive_create_text: "Create cloud file", cloud_drive_edit_text: "Change cloud file",

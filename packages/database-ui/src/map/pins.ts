@@ -27,6 +27,13 @@ export function openPins(items: readonly LocatedRow[], vp: Viewport, size: Size)
   return { vp: fitBounds(items.map((x) => x.place), size, { padding: 80, maxZoom: 16 }) };
 }
 
+/** Wo ein Cluster steht. Die Längen zählen vom ersten Ort aus: Neben der Datumsgrenze läge die Mitte von 179° und −179° sonst bei 0°. */
+export function centerOf(items: readonly LocatedRow[]): { lat: number; lon: number } {
+  const first = items[0]!.place.lon, mean = (of: (p: LocatedRow["place"]) => number) => items.reduce((s, x) => s + of(x.place), 0) / items.length;
+  const lon = first + mean((p) => p.lon - first - 360 * Math.round((p.lon - first) / 360));
+  return { lat: mean((p) => p.lat), lon: lon - 360 * Math.round(lon / 360) };
+}
+
 /** Ausschnitt, wie ihn die Karte von iOS kennt: Mitte und Weite in Grad. */
 export interface Region { lat: number; lon: number; latSpan: number; lonSpan: number }
 

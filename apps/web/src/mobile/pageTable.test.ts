@@ -94,6 +94,15 @@ describe("Tabelle in der Seite der iPhone-App", () => {
     expect(grid(p.store, "T")[0]).toBe("Name|Bold x");
   });
 
+  it("ändert neben Link, Farbe und Erwähnung einen Buchstaben, und alles andere bleibt, wie es war", () => {
+    const cell = [{ t: "Site", m: { link: "https://x.org" } }, { t: " red", m: { color: "red" } }, { t: "Plan", m: {}, mention: { page: { _0: "p1" } } }, { t: " end", m: { i: true } }];
+    const p = open([block("T", "table", "b:P", "a0", { props: { tableColumns: 1 } }), block("r1", "tableRow", "b:T", "a0", { props: { cells: [cell] } } as Partial<Block>)]);
+    p.edit({ op: "cell", id: "T", row: 0, rid: "r1", col: 0, cols: 1, text: "Site redPlan ends" });
+    expect(cmd.runsOf(cmd.tableModel(p.store, "T")!.rows[0]!.cells[0])).toEqual([...cell.slice(0, 3), { t: " ends", m: { i: true } }]);
+    p.edit({ op: "cell", id: "T", row: 0, rid: "r1", col: 0, cols: 1, text: "Site rudPlan ends" });
+    expect(p.table("T").rows[0]!.cells[0]).toEqual([{ t: "Site", link: "https://x.org" }, { t: " rud", color: "red" }, { t: "Plan", link: "based://page/p1", atom: true }, { t: " ends", m: "i" }]);
+  });
+
   it("färbt eine Zelle, ihre Zeile oder ihre Spalte, und nur was sich ändert geht hinüber", () => {
     const p = open(small()), at = { op: "table", id: "T", do: "color", row: 1, rid: "r2", cols: 2 } as const;
     expect(p.edit({ ...at, col: 0, color: "greenBackground", write: true })).toMatchObject({ cell: { id: "T", row: 1, col: 0 }, tables: [{ at: 1, gone: 1, rows: [{ id: "r2", colors: ["greenBackground", null] }] }] });
@@ -157,7 +166,7 @@ describe("Spalten in der Seite der iPhone-App", () => {
     expect(p.store.blocks.get("y")!.parent).toBe("b:c1");
     p.edit({ op: "up", from: 12, to: 12 });
     expect(p.lines()).toEqual(["First", "Left too", "Left", "Right"]);
-    const copy = p.page.copy(6, 25);
+    const copy = p.page.copy(6, 25, p.last().rev);
     expect(JSON.parse(copy.based!)).toMatchObject({ roots: ["L"] });
     p.edit({ op: "delete", from: 20, to: 20 });
     expect(p.lines()).toEqual(["First", "Left too", "Left"]);
@@ -196,5 +205,25 @@ describe("Spalten in der Seite der iPhone-App", () => {
     p.edit({ op: "cell", id: "T", row: 0, rid: "r1", col: 0, text: "New" });
     p.page.again();
     expect(p.last()).toMatchObject({ first: true, ack: 0, tables: [{ id: "T", first: true }] });
+  });
+
+  it("schreibt in einer alten Tabelle ohne Zeilen-Kennung in die Zeile, die die Hand sah", () => {
+    const flat = () => open([block("T", "table", "b:P", "a1", { props: { tableColumns: 2, cells: ["A", "1", "B", "2", "", "", "", ""] } as never })]);
+    const type = (p: ReturnType<typeof open>, row: number, was: string[], text: string) => p.edit({ op: "cell", id: "T", row, col: 0, cols: 2, rows: 4, was, text });
+    const p = flat();
+    cmd.addTableRow(p.store, "T", 0);
+    type(p, 1, ["B", "2"], "BX");
+    type(p, 1, ["BX", "2"], "BXY");
+    expect(grid(p.store, "T")).toEqual(["A|1", "|", "BXY|2", "|", "|"]);
+    // Zwei gleiche Zeilen: Niemand weiß, welche es war. Dann bleibt die Tabelle, wie sie ist.
+    type(p, 2, ["", ""], "Z");
+    p.edit({ op: "table", id: "T", do: "deleteRow", row: 2, col: 0, cols: 2, rows: 4, was: ["", ""] });
+    expect(grid(p.store, "T")).toEqual(["A|1", "|", "BXY|2", "|", "|"]);
+    const q = flat();
+    type(q, 2, ["", ""], "Z");
+    expect(grid(q.store, "T")).toEqual(["A|1", "B|2", "Z|", "|"]);
+    const e = open([block("T", "table", "b:P", "a1", { props: { tableColumns: 1 } })]);
+    e.edit({ op: "cell", id: "T", row: 0, col: 0, rows: 1, was: [""], text: "First" });
+    expect(grid(e.store, "T")).toEqual(["First"]);
   });
 });

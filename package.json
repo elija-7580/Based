@@ -13,7 +13,7 @@
     "test": "pnpm -r test",
     "test:unit": "vitest run --config vitest.all.config.ts",
     "test:node": "pnpm --filter \"./apps/{desktop,mobile,website}\" test",
-    "lint": "eslint . --concurrency 4 && node ci/language-guard.mjs",
+    "lint": "eslint . --concurrency 4 && node ci/language-guard.mjs && node --test --test-reporter=dot ci/css-speed.test.mjs ci/design-guard.test.mjs",
     "e2e": "pnpm --filter @based/web e2e"
   },
   "devDependencies": {

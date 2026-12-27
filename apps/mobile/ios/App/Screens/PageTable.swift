@@ -21,6 +21,8 @@ struct PageCell: Decodable, Equatable { let id: String; let row: Int; let col: I
 final class TableSheet {
     /// A cell being written in: its room follows the typing at once, not the answer of the workspace.
     struct Draft { let row: Int; let col: Int; let words: NSAttributedString }
+    /// A cell that was left before the workspace had answered edit `seq`. Until then it says what was typed there.
+    private struct Late { let rid: String?; let row: Int; let col: Int; let text: String; let seq: Int }
 
     static let pad = CGSize(width: 12, height: 12)
     static let edge: CGFloat = 1
@@ -44,6 +46,7 @@ final class TableSheet {
     /// Changes with everything that can be seen.
     private(set) var version = 0
     private(set) var draft: Draft?
+    private var late: [Late] = []
 
     init(id: String) {
         self.id = id
@@ -65,7 +68,8 @@ final class TableSheet {
     var size: CGSize { CGSize(width: lefts.last ?? 0, height: tops.last ?? 0) }
 
     static func fits(_ patch: PageTablePatch, on count: Int) -> Bool {
-        patch.at >= 0 && patch.gone >= 0 && patch.at + patch.gone <= (patch.first == true ? 0 : count)
+        let count = patch.first == true ? 0 : count
+        return patch.at >= 0 && patch.gone >= 0 && patch.at <= count && patch.gone <= count - patch.at
     }
 
     /// False when it doesn't fit to what is here. Then nothing has changed.
@@ -77,7 +81,13 @@ final class TableSheet {
         sizes.replaceSubrange(place, with: [[CGSize]?](repeating: nil, count: patch.rows.count))
         heights.replaceSubrange(place, with: [CGFloat?](repeating: nil, count: patch.rows.count))
         let next = max(1, patch.cols), names = patch.headerRow == true, side = patch.headerColumn == true
+        if patch.first == true || next != cols { late = [] }
         if next != cols || names != headerRow || side != headerColumn || patch.widths != fixed { forget() }
+        else if names, patch.at == 0 {
+            // Another row is the bold one now, and the one that was it stands below what came.
+            renew(0)
+            renew(patch.rows.count)
+        }
         cols = next
         headerRow = names
         headerColumn = side
@@ -95,13 +105,39 @@ final class TableSheet {
         stale = true
     }
 
+    private func renew(_ row: Int) {
+        guard rows.indices.contains(row) else { return }
+        sizes[row] = nil
+        heights[row] = nil
+        stale = true
+    }
+
     func write(_ next: Draft?) {
-        for row in [draft?.row, next?.row].compactMap({ $0 }) where rows.indices.contains(row) {
-            sizes[row] = nil
-            heights[row] = nil
-        }
+        for row in [draft?.row, next?.row].compactMap({ $0 }) { renew(row) }
         draft = next
         stale = true
+    }
+
+    /// What was typed in a cell that is left now, while edit `seq` is still on its way.
+    func keep(_ text: String, _ row: Int, _ col: Int, until seq: Int) {
+        guard rows.indices.contains(row) else { return }
+        late.append(Late(rid: rows[row].id, row: row, col: col, text: text, seq: seq))
+        renew(row)
+    }
+
+    /// The workspace has answered up to `seq`: from here on counts what it says. True when that concerns a cell of this table.
+    func heard(_ seq: Int) -> Bool {
+        let done = late.filter { $0.seq <= seq }
+        guard !done.isEmpty else { return false }
+        late.removeAll { $0.seq <= seq }
+        for cell in done { renew(cell.rid.flatMap { rid in rows.firstIndex { $0.id == rid } } ?? cell.row) }
+        return true
+    }
+
+    private func typed(_ row: Int, _ col: Int) -> String? {
+        guard !late.isEmpty, rows.indices.contains(row) else { return nil }
+        let rid = rows[row].id
+        return late.last { $0.col == col && ($0.rid == nil || rid == nil ? $0.row == row : $0.rid == rid) }?.text
     }
 
     // MARK: Words and colours
@@ -118,7 +154,36 @@ final class TableSheet {
         return rows[row].cells[col]
     }
 
-    func plain(_ row: Int, _ col: Int) -> String { runs(row, col).map(\.t).joined() }
+    func plain(_ row: Int, _ col: Int) -> String { typed(row, col) ?? runs(row, col).map(\.t).joined() }
+
+    /// The link under a finger, counted from the corner of the cell. A single one is meant wherever the cell is touched.
+    func link(_ row: Int, _ col: Int, at point: CGPoint) -> String? {
+        let parts = runs(row, col), all = Set(parts.compactMap(\.link))
+        guard all.count > 1 else { return all.first }
+        let storage = NSTextStorage(attributedString: words(row, col)), layout = NSLayoutManager()
+        let box = NSTextContainer(size: CGSize(width: max(0, frame(row, col).width - Self.pad.width * 2), height: .greatestFiniteMagnitude))
+        box.lineFragmentPadding = 0
+        layout.addTextContainer(box)
+        storage.addLayoutManager(layout)
+        // The layout doesn't hold on to its text.
+        defer { withExtendedLifetime(storage) {} }
+        let spot = CGPoint(x: point.x - Self.pad.width, y: point.y - Self.pad.height)
+        // First what really lies under the finger, then what is close to it.
+        for slack: CGFloat in [0, 6] {
+            var at = 0
+            for run in parts {
+                let range = NSRange(location: at, length: run.t.utf16.count)
+                at = range.upperBound
+                guard let link = run.link, range.upperBound <= storage.length else { continue }
+                var hit = false
+                layout.enumerateEnclosingRects(forGlyphRange: layout.glyphRange(forCharacterRange: range, actualCharacterRange: nil), withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0), in: box) { rect, _ in
+                    if rect.insetBy(dx: -slack, dy: -slack).contains(spot) { hit = true }
+                }
+                if hit { return link }
+            }
+        }
+        return nil
+    }
 
     func ground(_ row: Int, _ col: Int) -> UIColor {
         BlockStyle.ground(color(row, col)) ?? (isHeader(row, col) ? Palette.wellColor : Palette.paperColor)
@@ -144,12 +209,26 @@ final class TableSheet {
             made[.underlineColor] = UIColor.tertiaryLabel
         }
         if let ground = BlockStyle.ground(run?.color) { made[.backgroundColor] = ground } else if marks.contains("c") { made[.backgroundColor] = Palette.wellColor }
+        // Says all of it in a word, so two looks can be compared.
+        made[.run] = [marks, run?.color ?? "", run?.link ?? "", isHeader(row, col) ? "h" : "", own ?? ""].joined(separator: "|")
         return made
     }
 
-    func words(_ row: Int, _ col: Int) -> NSAttributedString {
+    /// The words of a cell. `text` is what stands in the field: it looks like what it was written into, as the workspace does it.
+    func words(_ row: Int, _ col: Int, as text: String? = nil) -> NSAttributedString {
         let made = NSMutableAttributedString()
         for run in runs(row, col) { made.append(NSAttributedString(string: run.t, attributes: look(row, col, run))) }
+        guard let text = text ?? typed(row, col) else { return made }
+        guard made.length > 0 else { return NSAttributedString(string: text, attributes: look(row, col)) }
+        let old = Array(made.string.utf16), new = Array(text.utf16), most = min(old.count, new.count)
+        var head = 0, tail = 0
+        while head < most, old[head] == new[head] { head += 1 }
+        while tail < most - head, old[old.count - 1 - tail] == new[new.count - 1 - tail] { tail += 1 }
+        // Never through the middle of an emoji.
+        if head > 0, UTF16.isLeadSurrogate(new[head - 1]) { head -= 1 }
+        if tail > 0, UTF16.isTrailSurrogate(new[new.count - tail]) { tail -= 1 }
+        let out = NSRange(location: head, length: old.count - head - tail), into = NSRange(location: head, length: new.count - head - tail)
+        if out.length > 0 || into.length > 0 { made.replaceCharacters(in: out, with: (text as NSString).substring(with: into)) }
         return made
     }
 
@@ -263,13 +342,16 @@ private final class TableCell: UIView, UIContextMenuInteractionDelegate {
     }
     required init?(coder: NSCoder) { nil }
 
-    func show(_ sheet: TableSheet, _ row: Int, _ col: Int) {
+    func show(_ sheet: TableSheet, _ row: Int, _ col: Int, writes: Bool) {
         backgroundColor = sheet.ground(row, col)
         label.attributedText = sheet.words(row, col)
         let words = sheet.plain(row, col), head = sheet.headerRow && row > 0 ? sheet.plain(0, col) : ""
         accessibilityLabel = "Row \(row + 1), column \(col + 1)" + (head.isEmpty ? "" : ", \(head)")
         accessibilityValue = words.isEmpty ? "Empty" : words
-        accessibilityTraits = sheet.isHeader(row, col) ? .header : .staticText
+        var traits: UIAccessibilityTraits = sheet.isHeader(row, col) ? .header : .staticText
+        if !writes, sheet.runs(row, col).contains(where: { $0.link != nil }) { traits.insert(.link) }
+        accessibilityTraits = traits
+        accessibilityHint = writes ? "Edits the cell" : nil
         accessibilityIdentifier = "table-cell-\(row)-\(col)"
         place()
     }
@@ -300,6 +382,8 @@ final class PageTableView: UIScrollView {
     let board = UIView()
     var tapped: ((Int, Int, CGPoint) -> Void)?
     var menu: ((Int, Int) -> UIMenu?)?
+    /// Whether a tap writes. A locked page only shows and opens links.
+    var writes = false { didSet { if writes != oldValue { drawn.version = -1 } } }
     /// Selected as a whole in the text.
     var chosen = false { didSet { if chosen != oldValue { paint() } } }
     private var live: [Spot: TableCell] = [:]
@@ -350,6 +434,15 @@ final class PageTableView: UIScrollView {
         lay()
     }
 
+    /// Off the screen. All it keeps is how far it was rolled.
+    func rest() {
+        removeFromSuperview()
+        for cell in Array(live.values) + spare { cell.removeFromSuperview() }
+        live = [:]
+        spare = []
+        drawn.version = -1
+    }
+
     /// Rolled sideways.
     override func layoutSubviews() {
         super.layoutSubviews()
@@ -380,7 +473,7 @@ final class PageTableView: UIScrollView {
         cell.menu = { [weak self] in self?.menu?(spot.row, spot.col) }
         cell.activate = { [weak self] in self?.tapped?(spot.row, spot.col, .zero) }
         cell.frame = sheet.frame(spot.row, spot.col)
-        cell.show(sheet, spot.row, spot.col)
+        cell.show(sheet, spot.row, spot.col, writes: writes)
     }
 
     /// In the cell being written, a tap places the caret.
@@ -419,6 +512,8 @@ private final class CellField: UITextView {
     required init?(coder: NSCoder) { nil }
 
     override var keyCommands: [UIKeyCommand]? {
+        // While a word is being composed, these keys choose among its candidates.
+        guard markedTextRange == nil else { return super.keyCommands }
         let own = [
             UIKeyCommand(input: "\t", modifierFlags: [], action: #selector(tabbed)), UIKeyCommand(input: "\t", modifierFlags: .shift, action: #selector(untabbed)),
             UIKeyCommand(input: "\r", modifierFlags: .shift, action: #selector(broke)), UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(left))
@@ -430,6 +525,24 @@ private final class CellField: UITextView {
     @objc private func untabbed() { move?("previous") }
     @objc private func broke() { insertText("\u{2028}") }
     @objc private func left() { move?("close") }
+
+    /// At its edge an arrow key leads on to the next cell, as in the browser.
+    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        if let key = presses.first?.key, key.modifierFlags.isDisjoint(with: [.shift, .control, .alternate, .command]), let out = way(key.keyCode) { move?(out) } else { super.pressesBegan(presses, with: event) }
+    }
+
+    /// Where an arrow key leads out of the text, or nil while it still moves within.
+    private func way(_ key: UIKeyboardHIDUsage) -> String? {
+        guard markedTextRange == nil, let caret = selectedTextRange, caret.isEmpty else { return nil }
+        let top = beginningOfDocument, end = endOfDocument
+        switch key {
+        case .keyboardLeftArrow: return compare(caret.start, to: top) == .orderedSame ? "left" : nil
+        case .keyboardRightArrow: return compare(caret.start, to: end) == .orderedSame ? "right" : nil
+        case .keyboardUpArrow: return caretRect(for: caret.start).midY <= caretRect(for: top).maxY ? "up" : nil
+        case .keyboardDownArrow: return caretRect(for: caret.start).midY >= caretRect(for: end).minY ? "below" : nil
+        default: return nil
+        }
+    }
 }
 
 /// Above the keyboard while a cell is written.
@@ -483,9 +596,10 @@ private final class TableBar: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        let side: CGFloat = Self.floats ? 10 : 0
+        // On the narrowest screens every button still needs 44 points.
+        let narrow = bounds.width < 340, side: CGFloat = Self.floats ? (narrow ? 4 : 10) : 0
         plate.frame = CGRect(x: side, y: 0, width: bounds.width - side * 2, height: Self.bar)
-        stack.frame = plate.bounds.insetBy(dx: 4, dy: 0)
+        stack.frame = plate.bounds.insetBy(dx: narrow ? 2 : 4, dy: 0)
     }
 }
 
@@ -493,7 +607,8 @@ private final class TableBar: UIView {
 @MainActor
 final class PageTables: NSObject, UITextViewDelegate {
     /// A cell, in a table that had so many columns and rows: columns have no name of their own, nor have rows of old tables.
-    private struct Place { let id: String; var row: Int; var col: Int; var rid: String?; let cols: Int; var count: Int }
+    /// Of a row without a name, `was` holds the words of its cells as the workspace has them from us: by them it is found again.
+    private struct Place { let id: String; var row: Int; var col: Int; var rid: String?; let cols: Int; var count: Int; var was: [String]? }
     /// A table on the screen: its look, where it lies in the text container and at which character.
     private struct Hit { let style: BlockStyle; let top: CGFloat; let spot: Int }
 
@@ -511,10 +626,18 @@ final class PageTables: NSObject, UITextViewDelegate {
     private let bar = TableBar()
     private var at: Place?
     private var sent = ""
+    /// The last letters still have to be said again.
+    private var owed = false
     /// The field goes from one cell to another: that ends nothing.
     private var moving = false
     /// Writing goes on there as soon as it is on the screen.
     private var want: (cell: PageCell, until: Date)?
+    /// Our last edit when the hand went to another cell or out of the table. Where writing goes on after an edit up to there no longer counts.
+    private var left = 0
+    /// `want` has its turn as soon as this layout is through.
+    private var starting = false
+    /// The look of the text changed while a word was being composed.
+    private var undressed = false
 
     init(field: PageField, doc: PageDoc) {
         self.field = field
@@ -523,7 +646,7 @@ final class PageTables: NSObject, UITextViewDelegate {
         cell.delegate = self
         cell.inputAccessoryView = bar
         cell.move = { [weak self] in self?.use($0) }
-        cell.turn = { [weak self] in self?.send?(["op": $0]) }
+        cell.turn = { [weak self] in self?.say(); self?.send?(["op": $0]) }
         bar.tapped = { [weak self] in self?.use($0) }
     }
 
@@ -559,18 +682,25 @@ final class PageTables: NSObject, UITextViewDelegate {
             let frame = boxed ? CGRect(x: x, y: y, width: room, height: height) : CGRect(x: 0, y: y, width: bounds.width, height: height)
             let sides = boxed ? UIEdgeInsets.zero : UIEdgeInsets(top: 0, left: x, bottom: 0, right: max(0, bounds.width - x - room))
             spots[id] = hit.spot
+            view.writes = field.isEditable
             UIView.performWithoutAnimation { view.show(frame, inset: sides, seen: (bounds.minY - y, bounds.maxY - y)) }
             if let at, at.id == id { fit(at, sheet) }
         }
         clear(except: Set(found.map(\.style.look.id)))
         mark()
-        guard let next = want else { return }
+        guard let next = want, !starting else { return }
         // A table that comes into sight much later must not call the keyboard.
         if next.until < Date() { want = nil; return }
         guard spots[next.cell.id] != nil else { return }
-        want = nil
-        // Not in the middle of a layout.
-        DispatchQueue.main.async { [weak self] in self?.begin(next.cell.id, next.cell.row, next.cell.col) }
+        starting = true
+        // Not in the middle of a layout. A cell the hand goes to until then comes first (`begin`).
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.starting = false
+            guard let next = self.want, self.spots[next.cell.id] != nil else { return }
+            self.want = nil
+            self.begin(next.cell.id, next.cell.row, next.cell.col, hand: false)
+        }
     }
 
     private func make(_ sheet: TableSheet) -> PageTableView {
@@ -583,7 +713,7 @@ final class PageTables: NSObject, UITextViewDelegate {
 
     private func clear(except ids: Set<String>) {
         // They stay at hand: one that comes back is still rolled to where it was.
-        for (id, view) in views where !ids.contains(id) && at?.id != id { view.removeFromSuperview() }
+        for (id, view) in views where !ids.contains(id) && at?.id != id && view.superview != nil { view.rest() }
         let now = views.values.filter { $0.superview != nil }
         if field.tables.count != now.count || !now.allSatisfy({ view in field.tables.contains { $0 === view } }) { field.tables = now }
     }
@@ -597,20 +727,30 @@ final class PageTables: NSObject, UITextViewDelegate {
     /// Another size of the text.
     func restyle() {
         for sheet in doc.tables.values { sheet.forget() }
-        if let at, let sheet = doc.tables[at.id] { fill(at, sheet) }
+        if let at, let sheet = doc.tables[at.id] { dress(at, sheet, all: true) }
         field.setNeedsLayout()
     }
 
     // MARK: From the workspace
 
     func changed(_ ids: [String], _ next: PageCell?) {
-        if let next { want = (next, Date().addingTimeInterval(2)) }
+        if let next, doc.ack > left { want = (next, Date().addingTimeInterval(2)) }
         for id in ids {
             if at?.id == id { follow() }
             refresh(id)
         }
+        // While an answer was missing, what the workspace said had to wait. The last one may bring nothing new for this table.
+        if let at, doc.settled, !ids.contains(at.id) { follow(); refresh(at.id) }
         if let at, !doc.lines.contains(where: { $0.id == at.id }) { cell.resignFirstResponder() }
         field.setNeedsLayout()
+    }
+
+    /// The text shows what the workspace said.
+    func caughtUp() {
+        guard owed else { return }
+        owed = false
+        // A word that is still being composed says itself when it is done.
+        if cell.markedTextRange == nil { say() }
     }
 
     /// Measures again. Only another height concerns the text around the table.
@@ -630,17 +770,30 @@ final class PageTables: NSObject, UITextViewDelegate {
             // Another cell may stand in its place now. What is in the field no longer belongs anywhere.
             sent = cell.said
             sheet.write(nil)
-            // With the place to go on already said, the keyboard stays.
-            if want?.cell.id != place.id { at = nil; cell.resignFirstResponder() }
+            at = nil
+            // With the place to go on already said, the keyboard stays, but it doesn't wait for it forever.
+            guard want?.cell.id == place.id else { cell.resignFirstResponder(); return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+                guard let self, self.at == nil else { return }
+                self.cell.resignFirstResponder()
+            }
             return
         }
         place.row = row
         place.rid = sheet.rows[row].id
         place.count = sheet.rows.count
         at = place
+        // The workspace was loaded again and never heard what was typed last. It is told once the text shows its new beginning.
+        if doc.unheard, sheet.plain(row, place.col) != cell.said {
+            sent = sheet.plain(row, place.col)
+            owed = true
+        }
         // What was typed counts until the workspace has all of it.
         if doc.settled, cell.markedTextRange == nil, cell.said == sent, sheet.plain(row, place.col) != sent { fill(place, sheet) }
-        else { sheet.write(TableSheet.Draft(row: row, col: place.col, words: cell.attributedText)) }
+        else { dress(place, sheet) }
+        at?.was = Self.words(sheet, row)
+        // Not answered yet, but the workspace has it before it hears the next.
+        if !doc.settled, at?.was?.indices.contains(place.col) == true { at?.was?[place.col] = sent }
         bar.options(options(place.id, row, place.col))
     }
 
@@ -648,16 +801,22 @@ final class PageTables: NSObject, UITextViewDelegate {
 
     private func tap(_ id: String, _ row: Int, _ col: Int, _ point: CGPoint) {
         guard field.isEditable else {
-            if let link = links(id, row, col).first { open?(link.link) }
+            // VoiceOver touches no place in particular.
+            if let link = doc.tables[id]?.link(row, col, at: point) ?? (point == .zero ? links(id, row, col).first?.link : nil) { open?(link) }
             return
         }
         begin(id, row, col, point)
     }
 
-    private func begin(_ id: String, _ row: Int, _ col: Int, _ point: CGPoint? = nil) {
+    /// `hand`: somebody goes there. Otherwise the workspace said so, after an edit of ours.
+    private func begin(_ id: String, _ row: Int, _ col: Int, _ point: CGPoint? = nil, hand: Bool = true) {
+        // A colour or a heading for the cell that is being written: the hand stays where it is.
+        if !hand, let at, at.id == id, at.row == row, at.col == col, cell.isFirstResponder { want = nil; reveal(); return }
         guard field.isEditable, let view = views[id], view.window != nil, let sheet = doc.tables[id], sheet.rows.indices.contains(row), col >= 0, col < sheet.cols else { return }
+        want = nil
         moving = true
         finish()
+        if hand { left = doc.last }
         let place = Self.spot(sheet, row, col)
         at = place
         fill(place, sheet)
@@ -682,9 +841,34 @@ final class PageTables: NSObject, UITextViewDelegate {
     private func fill(_ place: Place, _ sheet: TableSheet) {
         cell.attributedText = sheet.words(place.row, place.col)
         cell.typingAttributes = sheet.look(place.row, place.col)
-        cell.accessibilityLabel = "Row \(place.row + 1), column \(place.col + 1)"
+        name(place)
         sent = cell.said
+        undressed = false
         sheet.write(TableSheet.Draft(row: place.row, col: place.col, words: cell.attributedText))
+    }
+
+    private func name(_ place: Place) { cell.accessibilityLabel = "Row \(place.row + 1), column \(place.col + 1)" }
+
+    /// What stands in the field stays, and so does the caret. Only its look follows: another size of the text, or a mark set elsewhere.
+    private func dress(_ place: Place, _ sheet: TableSheet, all: Bool = false) {
+        name(place)
+        if cell.markedTextRange != nil { undressed = undressed || all } else {
+            let next = sheet.words(place.row, place.col, as: cell.said), storage = cell.textStorage
+            if next.length == storage.length, all || !Self.same(next, storage) {
+                storage.beginEditing()
+                next.enumerateAttributes(in: NSRange(location: 0, length: next.length)) { look, range, _ in storage.setAttributes(look, range: range) }
+                storage.endEditing()
+                let caret = min(cell.selectedRange.location, storage.length)
+                cell.typingAttributes = caret > 0 ? next.attributes(at: caret - 1, effectiveRange: nil) : sheet.look(place.row, place.col)
+            }
+            undressed = false
+        }
+        sheet.write(TableSheet.Draft(row: place.row, col: place.col, words: cell.attributedText))
+    }
+
+    private static func same(_ one: NSAttributedString, _ other: NSAttributedString) -> Bool {
+        for at in 0..<one.length where one.attribute(.run, at: at, effectiveRange: nil) as? String != other.attribute(.run, at: at, effectiveRange: nil) as? String { return false }
+        return true
     }
 
     private func fit(_ place: Place, _ sheet: TableSheet) {
@@ -699,31 +883,47 @@ final class PageTables: NSObject, UITextViewDelegate {
         guard let old = at else { return }
         say()
         at = nil
-        doc.tables[old.id]?.write(nil)
+        if let sheet = doc.tables[old.id] {
+            // Who comes back before the answer is there goes on from what was typed, not from what stood there before.
+            if !doc.settled { sheet.keep(sent, old.row, old.col, until: doc.last) }
+            sheet.write(nil)
+        }
         refresh(old.id)
     }
 
     private func say() {
+        // A word that is still being composed counts as it stands.
+        if at != nil, cell.markedTextRange != nil { cell.unmarkText() }
         guard let at, cell.said != sent else { return }
         sent = cell.said
         send?(Self.about(at, ["op": "cell", "text": sent]))
+        if at.was?.indices.contains(at.col) == true { self.at?.was?[at.col] = sent }
     }
 
     private static func spot(_ sheet: TableSheet, _ row: Int, _ col: Int) -> Place {
-        Place(id: sheet.id, row: row, col: col, rid: sheet.rows.indices.contains(row) ? sheet.rows[row].id : nil, cols: sheet.cols, count: sheet.rows.count)
+        Place(id: sheet.id, row: row, col: col, rid: sheet.rows.indices.contains(row) ? sheet.rows[row].id : nil, cols: sheet.cols, count: sheet.rows.count, was: words(sheet, row))
+    }
+
+    private static func words(_ sheet: TableSheet, _ row: Int) -> [String]? {
+        guard sheet.rows.indices.contains(row), sheet.rows[row].id == nil else { return nil }
+        return (0..<sheet.cols).map { sheet.plain(row, $0) }
     }
 
     /// Says which cell was meant when the hand was there, not which one stands in its place by now.
     private static func about(_ place: Place, _ more: [String: Any]) -> [String: Any] {
         var made: [String: Any] = ["id": place.id, "row": place.row, "col": place.col, "cols": place.cols]
-        if let rid = place.rid { made["rid"] = rid }
+        if let rid = place.rid { made["rid"] = rid } else if let was = place.was { made["was"] = was; made["rows"] = place.count }
         return made.merging(more) { $1 }
     }
 
     func textViewDidChange(_ view: UITextView) {
         guard let at, let sheet = doc.tables[at.id] else { return }
+        let bare = sent.isEmpty
         // While a word is being composed it belongs to the keyboard alone.
         if cell.markedTextRange == nil { say() }
+        // With its first letter there is something to copy.
+        if bare != cell.said.isEmpty { bar.options(options(at.id, at.row, at.col)) }
+        if undressed { dress(at, sheet, all: true) }
         sheet.write(TableSheet.Draft(row: at.row, col: at.col, words: cell.attributedText))
         refresh(at.id)
         reveal()
@@ -732,6 +932,8 @@ final class PageTables: NSObject, UITextViewDelegate {
     func textViewDidEndEditing(_ view: UITextView) {
         guard !moving else { return }
         finish()
+        want = nil
+        left = doc.last
         // Taken away while it still gives up the keyboard, iOS would hand that to the page around it.
         DispatchQueue.main.async { [weak self] in
             guard let self, self.at == nil, !self.cell.isFirstResponder else { return }
@@ -741,7 +943,8 @@ final class PageTables: NSObject, UITextViewDelegate {
 
     func textView(_ view: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
         guard text == "\n" else { return true }
-        use("down")
+        // This Return only ends the word that is being composed.
+        if cell.markedTextRange != nil { say() } else { use("down") }
         return false
     }
 
@@ -749,7 +952,15 @@ final class PageTables: NSObject, UITextViewDelegate {
     func reveal() {
         guard let at, let sheet = doc.tables[at.id], let view = views[at.id], view.superview === field else { return }
         let frame = sheet.frame(at.row, at.col)
-        if view.isScrollEnabled { view.scrollRectToVisible(CGRect(x: frame.minX - 8, y: 0, width: frame.width + 16, height: 1), animated: false) }
+        if view.isScrollEnabled {
+            var side = CGRect(x: frame.minX - 8, y: 0, width: frame.width + 16, height: 1)
+            // Of a cell wider than the screen, the place that is being written.
+            if side.width > view.bounds.width - view.contentInset.left - view.contentInset.right, let end = cell.selectedTextRange?.end {
+                let caret = cell.caretRect(for: end)
+                if caret.minX.isFinite { side = CGRect(x: max(0, frame.minX + caret.minX - 24), y: 0, width: 48, height: 1) }
+            }
+            view.scrollRectToVisible(side, animated: false)
+        }
         // Of a cell higher than the screen, the line that is being written.
         var line = CGRect(x: 0, y: 0, width: 1, height: frame.height)
         if frame.height > 160, let end = cell.selectedTextRange?.end { line = cell.caretRect(for: end) }
@@ -760,6 +971,11 @@ final class PageTables: NSObject, UITextViewDelegate {
     // MARK: Commands
 
     private func use(_ tool: String) {
+        if tool == "close" {
+            want = nil
+            cell.resignFirstResponder()
+            field.endEditing(true)
+        }
         guard let at, let sheet = doc.tables[at.id] else { return }
         let last = sheet.rows.count - 1
         switch tool {
@@ -769,13 +985,18 @@ final class PageTables: NSObject, UITextViewDelegate {
             if at.col > 0 { begin(at.id, at.row, at.col - 1) } else if at.row > 0 { begin(at.id, at.row - 1, sheet.cols - 1) } else { Haptics.shared.play(.warning) }
         case "down":
             if at.row < last { begin(at.id, at.row + 1, at.col) } else { leave() }
+        case "left":
+            if at.col > 0 { begin(at.id, at.row, at.col - 1) } else if at.row > 0 { begin(at.id, at.row - 1, sheet.cols - 1) }
+        case "right":
+            if at.col < sheet.cols - 1 { begin(at.id, at.row, at.col + 1, CGPoint.zero) } else if at.row < last { begin(at.id, at.row + 1, 0, CGPoint.zero) }
+        case "up":
+            if at.row > 0 { begin(at.id, at.row - 1, at.col) } else if let spot = spots[at.id], spot > 0 { leave(to: spot - 1) }
+        case "below":
+            if at.row < last { begin(at.id, at.row + 1, at.col) } else if let spot = spots[at.id], spot + 2 < field.textStorage.length { leave(to: spot + 2) }
         case "row", "column": run(tool, at)
         case "undo":
             say()
             send?(["op": "undo"])
-        case "close":
-            cell.resignFirstResponder()
-            field.endEditing(true)
         default: break
         }
     }
@@ -783,20 +1004,39 @@ final class PageTables: NSObject, UITextViewDelegate {
     /// Below the last row the text goes on.
     private func leave() {
         guard let place = at else { return }
-        if let spot = spots[place.id] { field.selectedRange = NSRange(location: min(spot + 2, field.textStorage.length), length: 0) }
-        // Before the field of the page takes over: it sends what it has first.
-        say()
-        field.becomeFirstResponder()
+        leave(to: (spots[place.id] ?? field.selectedRange.location - 2) + 2)
         send?(Self.about(place, ["op": "table", "do": "leave"]))
     }
 
+    /// The text of the page goes on at `spot`.
+    private func leave(to spot: Int) {
+        want = nil
+        field.selectedRange = NSRange(location: min(max(0, spot), field.textStorage.length), length: 0)
+        // Before the field of the page takes over: it sends what it has first.
+        say()
+        field.becomeFirstResponder()
+    }
+
     private func run(_ what: String, _ place: Place, _ more: [String: Any] = [:]) {
+        // A row of an old table has no name. With another number of rows by now, another one may stand in its place.
+        guard place.rid != nil || what == "delete" || doc.tables[place.id]?.rows.count == place.count else { Haptics.shared.play(.warning); return }
         let writes = at?.id == place.id
         if writes { say() }
+        // The menu was made before the last letters of this row.
+        var meant = place
+        if writes, let at, at.row == place.row { meant.was = at.was }
         if what == "delete" { cell.resignFirstResponder() }
-        var edit = Self.about(place, more.merging(["op": "table", "do": what]) { $1 })
+        var edit = Self.about(meant, more.merging(["op": "table", "do": what]) { $1 })
         if writes, what != "delete" { edit["write"] = true }
         send?(edit)
+    }
+
+    /// What a cell says right now, also while it is written.
+    private func said(_ id: String, _ rid: String?, _ row: Int, _ col: Int) -> String {
+        guard let sheet = doc.tables[id] else { return "" }
+        let now = rid.flatMap { rid in sheet.rows.firstIndex { $0.id == rid } } ?? row
+        if let at, at.id == id, at.row == now, at.col == col { return cell.said }
+        return sheet.plain(now, col)
     }
 
     private func links(_ id: String, _ row: Int, _ col: Int) -> [(title: String, link: String)] {
@@ -836,8 +1076,9 @@ final class PageTables: NSObject, UITextViewDelegate {
     private func options(_ id: String, _ row: Int, _ col: Int) -> UIMenu? {
         guard let sheet = doc.tables[id], sheet.rows.indices.contains(row) else { return nil }
         var read = links(id, row, col).map { hit in UIAction(title: "Open “\(hit.title)”", image: Sign.image("link")) { [weak self] _ in self?.open?(hit.link) } }
-        let words = sheet.plain(row, col)
-        if !words.isEmpty { read.append(UIAction(title: "Copy", image: Sign.image("doc.on.doc")) { _ in UIPasteboard.general.string = words }) }
+        let rid = sheet.rows[row].id
+        // Read when it is chosen: the menu may be older than the last letters.
+        if !said(id, rid, row, col).isEmpty { read.append(UIAction(title: "Copy", image: Sign.image("doc.on.doc")) { [weak self] _ in if let self { UIPasteboard.general.string = self.said(id, rid, row, col) } }) }
         guard field.isEditable else { return read.isEmpty ? nil : UIMenu(children: read) }
         let place = Self.spot(sheet, row, col)
         let act = { [weak self] (title: String, symbol: String?, what: String, look: UIMenuElement.Attributes, on: Bool) -> UIAction in

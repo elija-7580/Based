@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   MemoryPersistence, TRANSCRIPT_CHUNK_SIZE, WorkspaceStore, addMeetingContext, appendTranscript, applyMeetingSummary, applySpeakerTurns, citations,
-  createMeeting, createPage, encodeRecord, findMeetingSection, meetingContaining, meetingContextText, meetingInfo, meetingNotesText, meetingSection,
+  createMeeting, createPage, dropRepeatedTranscript, encodeRecord, findMeetingSection, meetingContaining, meetingContextText, meetingInfo, meetingNotesText, meetingSection,
   meetingTranscript, meetingVocabulary, mergeSpeakers, parseRecord, renamePage, renameSpeaker, replaceTranscript, nameImportedMeeting, setMeetingTitle, titleFromFileName, secondsFromTimecode, segmentsFromWords,
   splitCitations, stampNote, stampedNotes, timecode, transcriptChunks, transcriptText, unstampedNotes, updateMeeting, type Block, type TranscriptSegment,
 } from "../src/index.js";
@@ -111,6 +111,22 @@ describe("Meeting-Block", () => {
     expect(transcriptText(meetingTranscript(s, m), info)).toBe("[0:00] Me: Wie war die Woche?\n[0:02] Anna: Gut, das Release ist draußen. Bei mir auch.");
   });
 
+  it("dasselbe Transkript von zwei Geräten steht einmal da, ein bearbeitetes bleibt", () => {
+    const { s } = store();
+    const m = createMeeting(s, { parent: "b:" + createPage(s, { title: "Idee" }), title: "Idee" });
+    replaceTranscript(s, m, [seg("a", 0, 1.5, "Hallo"), seg("b", 2, 3, "Welt")]);
+    const again = (id: string, words: string[]) => s.transact("Gerät", (tx) => {
+      const own = structuredClone(transcriptChunks(s, m)[0]!);
+      tx.put({ kind: "block", data: { ...own, id, props: { segments: words.map((t, i) => seg(id + i, [0, 2][i]!, [1.5, 3][i]!, t)) } } });
+    });
+    again("00000000-0000-4000-8000-0000000000aa", ["Hallo", "Welt"]);
+    expect(meetingTranscript(s, m)).toHaveLength(4);
+    expect(dropRepeatedTranscript(s, m)).toBe(true);
+    expect(meetingTranscript(s, m).map((x) => x.t)).toEqual(["Hallo", "Welt"]);
+    again("00000000-0000-4000-8000-0000000000bb", ["Hallo", "Welt, bearbeitet"]);
+    expect(dropRepeatedTranscript(s, m)).toBe(false);
+    expect(meetingTranscript(s, m)).toHaveLength(4);
+  });
   it("Sprachnotiz heißt nach dem Gesagten, ein eigener Titel bleibt, Meetings behalten ihren", () => {
     const { s } = store();
     const said = [seg("1", 0, 2, "Newsletter jeden Freitag"), seg("2", 2, 3, "mit drei Tipps.")];

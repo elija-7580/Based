@@ -153,3 +153,22 @@ it("C02-6: zweimal ⌘↩ sendet einmal, und was beim Senden dazukommt, bleibt s
   await act(async () => done(true));
   expect(area().value).toBe("");
 });
+
+it("refreshes the session list once after the server resumes a scheduled session", async () => {
+  vi.useFakeTimers();
+  const state = { agents: [], sessions: [], selected: undefined, events: [], items: [], inbox: [], loading: false };
+  let queued = true;
+  const refreshSessions = vi.fn();
+  const fetch = async (url: string) => Response.json(url.endsWith("/resets")
+    ? queued ? [{ id: "original", at: Date.now() + 5000, agentId: "codex" }] : [] : { accounts: [] });
+  now.connection = { url: "http://a", token: "t" };
+  now.models = { "http://a": { subscribe: () => () => undefined, getState: () => state, watch: () => () => undefined,
+    refreshSessions, client: { opts: { ...now.connection, fetch } } } };
+  await act(async () => root.render(<CodingScreen />));
+  expect(host.textContent).toContain("Waiting for a reset");
+  expect(refreshSessions).not.toHaveBeenCalled();
+  queued = false;
+  await act(async () => vi.advanceTimersByTimeAsync(60_000));
+  expect(refreshSessions).toHaveBeenCalledOnce();
+  expect(host.textContent).not.toContain("Waiting for a reset");
+});

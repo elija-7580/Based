@@ -150,11 +150,13 @@ const WeekRow = memo(function WeekRow({ first, top, height, lanes, focusMonth, t
   );
 });
 
-/** ↓/↑ vom Kalender selbst aus geht zum ersten Eintrag im Bild; danach wandern die Pfeile von Eintrag zu Eintrag. */
+/** ↓/↑ vom Kalender selbst aus geht zum ersten Eintrag im Bild, sonst zum nächsten darunter (am Monatsende liegt heute oft unter dem Rand); danach wandern die Pfeile von Eintrag zu Eintrag. */
 function enterGrid(grid: HTMLElement) {
   const r = grid.getBoundingClientRect();
-  const first = [...grid.querySelectorAll<HTMLElement>(".dbui-cal-entry")].find((x) => { const b = x.getBoundingClientRect(); return b.top >= r.top && b.bottom <= r.bottom; });
-  (first ?? grid).focus({ preventScroll: true });
+  const entries = [...grid.querySelectorAll<HTMLElement>(".dbui-cal-entry")].map((el) => ({ el, box: el.getBoundingClientRect() }));
+  const next = entries.find(({ box }) => box.top >= r.top && box.bottom <= r.bottom) ?? entries.find(({ box }) => box.bottom > r.top) ?? entries.at(-1);
+  (next?.el ?? grid).focus({ preventScroll: true });
+  next?.el.scrollIntoView({ block: "nearest", inline: "nearest" });
 }
 
 function onGridKey(e: KeyboardEvent<HTMLDivElement>) {

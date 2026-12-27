@@ -172,7 +172,12 @@ test("„Open in Chat“ führt in den Bereich Chat, und von dort kommt man wied
   expect(await over(page)).toEqual([]);
   await act(page, "home", "tap", (await rowsOf(page, "home", "answers"))[0]!.id);
   await expect.poll(async () => ((await part(page, "ask"))?.["buttons"] as { label: string }[] | undefined)?.map((b) => b.label)).toContain("Open in Chat");
-  await act(page, "ask", "press", ((await part(page, "ask"))!["buttons"] as { id: string; label: string }[]).find((b) => b.label === "Open in Chat")!.id);
+  const sheet = (await part(page, "ask"))!, open = (sheet["buttons"] as { id: string; label: string }[]).find((b) => b.label === "Open in Chat")!.id;
+  // Ein Tipp, der einen anderen Auftrag oder Stand gelesen hat, zählt nicht.
+  await act(page, "ask", "press", open, "other");
+  await act(page, "ask", "press", open);
+  expect((await bars(page))?.screen).toBe("home");
+  await act(page, "ask", "press", open, sheet["key"]);
   await expect.poll(async () => { const b = await bars(page); return [b?.screen, b?.tab, b?.covered, b?.ask]; }).toEqual(["chat:main", "chat", false, undefined]);
   await expect.poll(async () => ((await part(page, "turns")) as unknown as { all: { kind: string }[] } | null)?.all.map((t) => t.kind)).toEqual(["ask", "answer"]);
   await expect.poll(async () => part(page, "ask")).toBeNull();
