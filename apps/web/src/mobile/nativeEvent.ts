@@ -30,7 +30,7 @@ export function eventDetails(event: CalendarEvent, can: { edit?: boolean; remove
         url && url.href !== meeting?.url.href && { kind: "button", id: "link", label: "Open " + url.hostname, symbol: "safari" },
         can.notes && { kind: "button", id: "notes", label: "Meeting notes", symbol: "note.text" }) },
       { id: "place", items: some<NativeItem>(place && { kind: "info", id: "place", label: "Location", value: place, symbol: "mappin.and.ellipse", ...(away ? {} : { link: true as const }) }) },
-      { id: "guests", title: "Guests", items: (event.people ?? []).map((p, i): NativeItem => ({ kind: "info", id: "guest" + i, label: p.name || p.email, ...(p.organizer ? { value: "Organizer" } : p.name ? { detail: p.email } : {}) })) },
+      { id: "guests", title: "Guests", items: (event.people ?? []).map((p, i): NativeItem => ({ kind: "info", id: "guest" + i, label: p.name || p.email, ...(p.name && p.email ? { detail: p.email } : {}), ...(p.organizer ? { value: "Organizer" } : {}) })) },
       { id: "notes", title: "Notes", items: some<NativeItem>(event.notes?.trim() && { kind: "info", id: "text", label: "", value: event.notes.trim() }) },
       { id: "end", ...(can.edit ? {} : { note: event.locked ? "Edit guests or repeats in the original calendar app." : "This calendar can only be read." }),
         items: some<NativeItem>(can.remove && { kind: "button", id: "delete", label: can.remove, role: "danger" }) },
@@ -76,7 +76,7 @@ export function eventForm(e: EventSheet): NativeForm {
       ...(e.canRepeat ? [{ id: "repeat", items: some<NativeItem>(
         { kind: "pick", id: "repeat", label: "Repeat", symbol: "repeat", value: repeat.frequency, choices: [{ id: "none", label: "Never" }, { id: "daily", label: "Daily" }, { id: "weekly", label: "Weekly" }, { id: "monthly", label: "Monthly" }, { id: "yearly", label: "Yearly" }] },
         repeat.frequency !== "none" && { kind: "pick", id: "interval", label: "How often", value: repeat.interval, choices: paces(repeat.frequency, repeat.interval) },
-        repeat.frequency === "weekly" && { kind: "chips", id: "weekdays", label: "On", choices: [1, 2, 3, 4, 5, 6, 0].map((d) => ({ id: String(d), label: dayNames[d]!, on: d === first || repeat.additionalDays.includes(d) })) },
+        repeat.frequency === "weekly" && { kind: "chips", id: "weekdays", label: "On", choices: [1, 2, 3, 4, 5, 6, 0].map((d) => ({ id: String(d), label: dayNames[d]!, on: d === first || repeat.additionalDays.includes(d), /* Der Tag des Beginns gehört immer dazu. */ ...(d === first ? { disabled: true as const } : {}) })) },
         repeat.frequency !== "none" && { kind: "date", id: "until", label: "Last date", value: repeat.until, none: "No end date", min: time.day }) }] : []),
       { id: "more", ...(e.task?.note ? { note: e.task.note } : {}), items: some<NativeItem>(...e.picks.map((p) => ({ kind: "pick" as const, ...p })),
         e.task && { kind: "find", id: "task", label: "Task", symbol: "checkmark.circle", value: e.task.label }) },

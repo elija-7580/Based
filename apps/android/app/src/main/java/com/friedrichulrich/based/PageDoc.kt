@@ -18,9 +18,10 @@ import com.friedrichulrich.based.model.RunLinkModel
 import com.friedrichulrich.based.model.SubtasksModel
 import com.friedrichulrich.based.model.TalkModel
 
-/** A page as the workspace last described it. The text itself lives in the field; this holds what it should become. */
+/** A page as the workspace last described it. The text itself lives in the field; this holds what it should become.
+ *  `drafts`: what was written into a sheet of this page and has not arrived. */
 @Stable
-class PageDoc(val id: String) {
+class PageDoc(val id: String, val drafts: PageDrafts = PageDrafts()) {
     var model by mutableStateOf<PageModel?>(null)
     // What stands around the text when the page is a row of a database.
     var fields by mutableStateOf<FieldsModel?>(null)
@@ -31,14 +32,8 @@ class PageDoc(val id: String) {
     /** The carets of others, null while the page is not live. */
     var peers by mutableStateOf<List<PeerModel>?>(null)
     var suggest by mutableStateOf<List<PageSuggestion>>(emptyList()); private set
-    /** What was written into a sheet of this page and not sent, by what it is for. Whoever wipes the sheet away finds it there again. */
-    val drafts = HashMap<String, String>()
-    /** `start` stood there before anybody wrote. */
-    fun keep(what: String, text: String, start: String = "") { if (text.isBlank() || text == start) drafts.remove(what) else drafts[what] = text }
-    /** Only what was sent goes. Meanwhile something else may have been written there. */
-    fun arrived(what: String, text: String) { if (drafts[what] == text) drafts.remove(what) }
-    /** Sub-tasks that could not be added, each with the reason. They come back into the field one after the other. */
-    val refused = ArrayDeque<Pair<String, String>>()
+    /** The last comment the workspace led to. */
+    var led: String? = null
     var allFields by mutableStateOf(false)
     /** The last wish for the caret that was granted, and the last search. They outlive the screen. */
     var focused = 0.0
@@ -65,7 +60,16 @@ class PageDoc(val id: String) {
     private var seq = 0
     /** The last edit since the last beginning. 0: none, and nothing is to be waited for. */
     private var due = 0
-    /** The workspace was loaded again before it had answered everything. What it never heard still stands in the field. */
+    /** The first edit since the field last took back what was never heard. What is refused of an older one is known already. */
+    private var since = 0
+    /** What stood behind the caret in the title and is on its way into the text, with the number of that edit. */
+    private var rest: Pair<Int, String>? = null
+    val names = PageNames()
+    /** Text of this page that found no place in it: the page was locked, or something else was written there. It waits for a hand to take it. */
+    val unsaved: String? get() = drafts[UNSAVED]?.text
+    fun lose(words: String) { if (words.isNotBlank()) drafts.keep(UNSAVED, listOfNotNull(unsaved, words).joinToString("\n")) }
+    fun letGo() = drafts.drop(UNSAVED)
+    /** The workspace was loaded again before it had answered everything, or it refused something. What it never heard still stands in the field. */
     var unheard = false; private set
     /** The number of our last edit. */
     val last: Int get() = seq
@@ -81,9 +85,12 @@ class PageDoc(val id: String) {
         val sheets = patch.tables.orEmpty()
         if (!sheets.all { TableSheet.fits(it, tables[it.id]?.rows?.size ?: 0) }) return false
         if (first) {
-            if (feed.isNotEmpty() && patch.feed != feed && !settled) unheard = true
+            // Of what was sent since the last time nothing is refused by this. Its answer is still to come.
+            val known = patch.refused != null && patch.refused < since
+            if (feed.isNotEmpty() && !settled && !known && (patch.feed != feed || patch.refused != null)) unheard = true
+            rest?.let { (at, words) -> if (patch.refused == at || patch.feed != feed && patch.lines.firstOrNull()?.text?.startsWith(words) != true) { rest = null; lose(words) } }
             feed = patch.feed
-            due = 0
+            if (!known) due = 0
             lines = emptyList()
             suggest = emptyList()
             changed = null
@@ -91,6 +98,7 @@ class PageDoc(val id: String) {
         lines = lines.subList(0, patch.at) + patch.lines + lines.subList(patch.at + patch.gone, lines.size)
         rev = patch.rev
         ack = patch.ack
+        rest?.let { if (ack >= it.first) rest = null }
         caret = patch.caret
         patch.suggest?.let { suggest = it }
         patch.begin?.let { begin = it }
@@ -115,9 +123,40 @@ class PageDoc(val id: String) {
     }
 
     /** The field shows `lines` now. Where the caret goes is said once: drawn again later, it stays where the hand has put it. */
-    fun shown() { changed = null; caret = null; unheard = false }
+    fun shown() { changed = null; caret = null; if (unheard) since = seq + 1; unheard = false }
     fun next(): Int { due = ++seq; return due }
+    /** The last edit takes this from the title into the text. */
+    fun carries(words: String) { rest = if (words.isEmpty()) null else seq to words }
+
+    private companion object { const val UNSAVED = "text" }
 }
+
+/** The titles written here, on their way to the workspace. Its answers come later than the next key. */
+@Stable
+class PageNames {
+    private val sent = ArrayList<String>()
+    private var turn = 0
+    val last: String? get() = sent.lastOrNull()
+    /** The last one was not taken. It stays where it was written. */
+    var failed by mutableStateOf(false); private set
+    fun say(title: String): Int { sent += title; return ++turn }
+    fun answer(to: Int, taken: Boolean) { if (to == turn) failed = !taken }
+    /** The page is called `title` now. False when that is an earlier one of ours, and a newer one is still to come. */
+    fun heard(title: String): Boolean {
+        val at = sent.indexOf(title)
+        sent.subList(0, if (at < 0) sent.size else at + 1).clear()
+        return sent.isEmpty()
+    }
+}
+
+/** The break inside a block, as the workspace writes it. The field shows a plain one, at which Android begins a new line. */
+const val SOFT = '\u2028'
+/** What the field shows of a letter of the workspace. */
+private fun alike(old: Char, new: Char) = old == new || old == SOFT && new == '\n'
+
+/** Whether a list may be on its way after this was typed: some keyboards send "/he" at once. */
+fun calls(typed: String): Boolean = Calling.containsMatchIn(typed)
+private val Calling = Regex("(^|[\\s(])[/@][^\\s/@]*$")
 
 /** Typed and not sent yet: `from`–`to` of the old text is now `from`–`end`. */
 data class Typed(val from: Int, val to: Int, val end: Int) {
@@ -135,10 +174,10 @@ data class Typed(val from: Int, val to: Int, val end: Int) {
     fun trim(old: CharSequence, now: CharSequence, caret: Int): Typed {
         if (to > old.length || end > now.length) return this
         var (a, b, c) = this
-        while (b > a && c > maxOf(a, caret) && old[b - 1] == now[c - 1]) { b--; c-- }
+        while (b > a && c > maxOf(a, caret) && alike(old[b - 1], now[c - 1])) { b--; c-- }
         // Never through the middle of an emoji.
         if (b < old.length && c < now.length && now[c].isLowSurrogate()) { b++; c++ }
-        while (a < b && a < c && old[a] == now[a]) a++
+        while (a < b && a < c && alike(old[a], now[a])) a++
         if (a > 0 && now[a - 1].isHighSurrogate()) a--
         return Typed(a, b, c)
     }
@@ -148,28 +187,78 @@ data class Typed(val from: Int, val to: Int, val end: Int) {
 fun apart(old: CharSequence, new: CharSequence): Pair<Int, Int> {
     val most = minOf(old.length, new.length)
     var head = 0
-    while (head < most && old[head] == new[head]) head++
+    while (head < most && alike(old[head], new[head])) head++
     if (head > 0 && old[head - 1].isHighSurrogate()) head--
     var tail = 0
-    while (tail < most - head && old[old.length - 1 - tail] == new[new.length - 1 - tail]) tail++
+    while (tail < most - head && alike(old[old.length - 1 - tail], new[new.length - 1 - tail])) tail++
     if (tail > 0 && new[new.length - tail].isLowSurrogate()) tail--
     return head to tail
 }
 
-/** `from`–`to` of a text becomes `text`. */
-data class Again(val from: Int, val to: Int, val text: String)
+/** `from`–`to` of a text becomes `text`. `loose`: there is no place for it any more. */
+data class Again(val from: Int, val to: Int, val text: String, val loose: Boolean = false)
+
+/** The whole text of a state, and where each of its blocks begins (`starts`, at its end the length of all). */
+class Told(val text: String, val ids: List<String>, val starts: IntArray) {
+    companion object { val none = Told("", emptyList(), intArrayOf(0)) }
+}
 
 /**
- * What was written into `was`, so that it says `mine`, as a change of `now`, which came without it. `now` may have kept the first
- * letters. Null when nothing is missing, or when something else stands there by now.
+ * What was written into `was`, so that it says `mine`, as a change of `now`, which came without it. Meanwhile other blocks may
+ * have changed as well, so it is looked for between the nearest blocks both of them have. Null when nothing is missing.
  */
+fun missing(was: Told, mine: CharSequence, now: Told): Again? {
+    val (head, tail) = apart(was.text, mine)
+    val end = was.text.length - tail
+    if (head == end && mine.length == was.text.length) return null
+    val there = HashMap<String, Int>().apply { now.ids.forEachIndexed { at, id -> put(id, now.starts[at]) } }
+    var first = lineAt(head, was.starts)
+    // At the beginning of a line it may as well have been written behind the one before.
+    if (first > 0 && was.starts[first] == head) first--
+    while (first > 0 && was.ids[first] !in there) first--
+    var next = lineAt(maxOf(head, end - 1), was.starts) + 1
+    while (next < was.ids.size && was.ids[next] !in there) next++
+    val from = was.ids.getOrNull(first)?.let(there::get)
+    val a = if (from == null) 0 else was.starts[first]
+    val b = was.starts.getOrElse(next) { was.text.length }
+    val c = was.ids.getOrNull(next)?.let(there::get) ?: now.text.length
+    val start = from ?: 0
+    // The blocks around it stand the other way round now.
+    if (c < start) return Again(0, 0, mine.substring(head, mine.length - tail), true)
+    return missing(was.text.substring(a, b), mine.substring(a, mine.length - (was.text.length - b)), now.text.substring(start, c))?.let { it.copy(from = it.from + start, to = it.to + start) }
+}
+
+/** The same for one stretch. `now` may have kept the first letters, or have made a list or a heading of the first signs. */
 fun missing(was: CharSequence, mine: CharSequence, now: CharSequence): Again? {
     val (head, tail) = apart(was, mine)
-    val end = now.length - tail
-    if (end < head || !now.startsWith(was.subSequence(0, head)) || !now.endsWith(was.subSequence(was.length - tail, was.length))) return null
-    val there = now.substring(head, end)
     val typed = mine.substring(head, mine.length - tail)
-    return if (there != typed && (there == was.substring(head, was.length - tail) || typed.startsWith(there))) Again(head, end, typed) else null
+    val gone = was.substring(head, was.length - tail)
+    if (typed == gone) return null
+    val end = now.length - tail
+    if (end >= head && now.startsWith(was.subSequence(0, head)) && now.endsWith(was.subSequence(was.length - tail, was.length))) {
+        val there = now.substring(head, end)
+        if (there == typed || typed.endsWith(there) && Sign.matches(typed.dropLast(there.length))) return null
+        if (there == gone || typed.startsWith(there)) return Again(head, end, typed)
+    }
+    // Something else has changed in it too. With what was typed in it, only that is different.
+    val (same, rest) = apart(mine, now)
+    if (typed.isNotEmpty() && (head + typed.length <= same || head >= mine.length - rest)) return null
+    // Right beside each other they may be about the same thing, unless it is a line of its own.
+    val (before, behind) = apart(was, now)
+    val to = head + gone.length
+    if (to < before || to == before && typed.endsWith('\n')) return Again(head, to, typed)
+    if (head > was.length - behind) return (now.length - was.length).let { Again(head + it, to + it, typed) }
+    return Again(0, 0, typed, true)
+}
+private val Sign = Regex("\\s*([-*+>]|\\d+[.)]|#{1,4}|\\[[ x]?])\\s")
+
+/** The whole lines something was written in, so that whoever reads them knows what they were about. */
+fun touched(was: CharSequence, mine: CharSequence): String {
+    val (head, tail) = apart(was, mine)
+    val text = mine.toString().replace(SOFT, '\n')
+    val from = if (head == 0) 0 else text.lastIndexOf('\n', head - 1) + 1
+    val to = text.indexOf('\n', maxOf(head, text.length - tail)).let { if (it < 0) text.length else it }
+    return text.substring(from, maxOf(from, to)).replace("\uFFFC", "").trim('\n')
 }
 
 /** Whether a change of `from`–`to` reaches into the word the keyboard is still writing (`start`–`end`, below 0 without one). Only then

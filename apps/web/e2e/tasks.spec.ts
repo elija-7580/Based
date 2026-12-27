@@ -86,6 +86,7 @@ test("Eingabe → Received → Plan → ausgeführt → Undo; Rückfrage; Neulad
     await expect(card(page, "Buy milk tomorrow").getByTestId("task-state")).toHaveText("Done", { timeout: 10_000 });
     await send(page, "What is the capital of Portugal?");
     await expect(card(page, "capital of Portugal").getByTestId("task-answer")).toContainText("You asked");
+    await expect(card(page, "capital of Portugal").getByTestId("task-answer")).toBeVisible();
 
     // ungültige Modellausgabe → Retry → als Notiz abgelegt, Try again bleibt möglich
     await send(page, "Some thought #invalid");

@@ -201,7 +201,7 @@ internal fun PlaceMap(shell: Shell, model: PlacesModel, seat: String?, modifier:
         }
         Box(Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp).padding(bottom = LocalRoom.current.bottom + 12.dp)) {
             val picked = model.picked
-            if (picked != null) PickedCard(store, picked)
+            if (picked != null) PickedCard(store, picked, seat)
             else if (model.none.count > 0) Row(Modifier.floats().press { store.haptics.play(Haptics.Kind.Soft); lists = true }.semantics { testTag = "map-placeless" }.heightIn(min = 48.dp).padding(horizontal = 20.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 Words("No location", style = Type.sub.semi())
                 Words(model.none.count.toString(), style = Type.sub.semi().digits(), color = colors.quiet)
@@ -224,24 +224,24 @@ private fun PinButton(pin: PlacesModel.Pin, modifier: Modifier, act: () -> Unit)
 }
 
 @Composable
-private fun PickedCard(store: Store, picked: PlacesModel.Picked) {
+private fun PickedCard(store: Store, picked: PlacesModel.Picked, seat: String?) {
     @Composable fun Tool(sign: String, label: String, on: Boolean = true, act: () -> Unit) = SignButton(sign, label, Modifier.size(48.dp), 20.dp, enabled = on) { store.haptics.play(Haptics.Kind.Selection); act() }
     val ends: @Composable RowScope.() -> Unit = {
-        Tool("scope", "Center on map") { store.act(Part.list, "center") }
-        Tool("xmark", "Close") { store.act(Part.list, "close") }
+        Tool("scope", "Center on map") { store.act(Part.list, "center", seat = seat) }
+        Tool("xmark", "Close") { store.act(Part.list, "close", seat = seat) }
     }
     Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().background(palette.card, RoundedCornerShape(20.dp)).padding(8.dp), Arrangement.spacedBy(4.dp)) {
         // Only several pages at one place need a line of their own above the page.
         if (picked.count > 1) Row(verticalAlignment = Alignment.CenterVertically) {
-            Tool("chevron.backward", "Previous page here", picked.index > 0) { store.act(Part.list, "turn", -1) }
+            Tool("chevron.backward", "Previous page here", picked.index > 0) { store.act(Part.list, "turn", -1, seat = seat) }
             Words("${picked.index + 1} / ${picked.count}", Modifier.semantics { contentDescription = "${picked.index + 1} of ${picked.count}" }, Type.sub.digits(), palette.quiet, 1)
-            Tool("chevron.forward", "Next page here", picked.index + 1 < picked.count) { store.act(Part.list, "turn", 1) }
+            Tool("chevron.forward", "Next page here", picked.index + 1 < picked.count) { store.act(Part.list, "turn", 1, seat = seat) }
             Fill()
             ends()
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (picked.row.lead?.check == true) key(picked.row.id) { Box(Modifier.padding(start = 8.dp)) { CheckButton(store, picked.row.title, picked.row.lead.on == true) { store.act(Part.list, "check", picked.row.id, it) } } }
-            Row(Modifier.weight(1f).press { store.tap(Part.list, picked.row) }.semantics { testTag = "map-row" }.heightIn(min = 48.dp).padding(horizontal = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            if (picked.row.lead?.check == true) key(picked.row.id) { Box(Modifier.padding(start = 8.dp)) { CheckButton(store, picked.row.title, picked.row.lead.on == true) { store.act(Part.list, "check", picked.row.id, it, seat = seat) } } }
+            Row(Modifier.weight(1f).press { store.tap(Part.list, picked.row, seat) }.semantics { testTag = "map-row" }.heightIn(min = 48.dp).padding(horizontal = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 RowLine(picked.row, Modifier.weight(1f), 2, picked.row.lead?.check != true)
                 SignView("chevron.right", size = 16.dp, color = palette.quiet)
             }
@@ -260,6 +260,6 @@ private fun ColumnScope.Placeless(store: Store, rest: PlacesModel.Rest, seat: St
                 row.actions?.firstOrNull()?.let { action -> TextButton(action.label, Modifier.heightIn(min = 48.dp).semantics { contentDescription = action.label + " to " + row.title }, palette.accent, Type.sub.medium()) { close(); store.run(action, row, Part.list, seat = seat) } }
             }
         }
-        if (rest.more == true) item("more/" + rest.rows.size) { More(store, Part.list) }
+        if (rest.more == true) item(moreKey(rest.rows.size)) { More(store, Part.list, seat) }
     }
 }

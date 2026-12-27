@@ -71,12 +71,13 @@ import kotlinx.coroutines.launch
 
 // Sound
 
-/** Plays one file at a time. The card it belongs to shows where it is. `failed`: it could not be played. */
+/** Plays one file at a time. The card it belongs to shows where it is. `failed`: it could not be played.
+ *  `refused`: somebody else has the sound and doesn't give it away. */
 @Stable
-class ThingPlayer(private val context: Context, private val scope: CoroutineScope, private val failed: () -> Unit) {
+class ThingPlayer(private val context: Context, private val scope: CoroutineScope, private val refused: () -> Unit, private val failed: () -> Unit) {
     var id by mutableStateOf<String?>(null); private set
     /** The file it plays. The block may have another one by now. */
-    var source: String? = null; private set
+    var source by mutableStateOf<String?>(null); private set
     var playing by mutableStateOf(false); private set
     /** Seconds. */
     var at by mutableDoubleStateOf(0.0); private set
@@ -111,8 +112,8 @@ class ThingPlayer(private val context: Context, private val scope: CoroutineScop
 
     private fun begin() {
         val made = player ?: return
-        // During a call nobody gets the sound.
-        if (sound.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) { playing = false; return }
+        // During a call nobody gets the sound. The next tap asks again.
+        if (sound.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) { playing = false; refused(); return }
         made.start()
         clock?.cancel()
         clock = scope.launch { while (isActive) { if (!held) at = (made.currentPosition / 1000.0).coerceIn(0.0, if (length > 0) length else Double.MAX_VALUE); delay(250) } }
@@ -150,10 +151,13 @@ class ThingPlayer(private val context: Context, private val scope: CoroutineScop
     companion object { private val spoken: AudioAttributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build() }
 }
 
+/** Moved to its end by hand. Going on from there means from the beginning. */
+internal fun atEnd(at: Double, length: Double) = length > 0 && at >= length - 0.05
+
 /** Where a sound or a film is, and how much of it is left. */
 @Composable
 fun PlayScale(at: Double, length: Double, modifier: Modifier = Modifier, move: (Double) -> Unit, drop: () -> Unit) {
-    val most = maxOf(1.0, length)
+    val most = if (length > 0) length else 1.0
     Row(modifier, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         Slider(at.coerceIn(0.0, most).toFloat(), { move(it.toDouble()) }, Modifier.weight(1f).semantics { contentDescription = "Position"; stateDescription = clockWords(at) }, enabled = length > 0, valueRange = 0f..most.toFloat(), onValueChangeFinished = drop,
             colors = SliderDefaults.colors(thumbColor = palette.accent, activeTrackColor = palette.accent, inactiveTrackColor = palette.raised, disabledThumbColor = palette.accent, disabledActiveTrackColor = palette.accent, disabledInactiveTrackColor = palette.raised))
@@ -199,6 +203,8 @@ fun FilmView(name: String, address: Uri, failed: () -> Unit, close: () -> Unit) 
     var held by remember { mutableStateOf(false) }
     var at by remember { mutableDoubleStateOf(0.0) }
     var length by remember { mutableDoubleStateOf(0.0) }
+    /** It ran to its end, or was moved there. Then its button begins anew. */
+    var ended by remember { mutableStateOf(false) }
     /** Some films don't say how long they are. */
     var ready by remember { mutableStateOf(false) }
     LaunchedEffect(view) {
@@ -209,7 +215,7 @@ fun FilmView(name: String, address: Uri, failed: () -> Unit, close: () -> Unit) 
         AndroidView({ context ->
             VideoView(context).apply {
                 setOnPreparedListener { ready = true; length = maxOf(0, it.duration) / 1000.0; if (playing) start() }
-                setOnCompletionListener { playing = false; at = length }
+                setOnCompletionListener { playing = false; ended = true; at = length }
                 setOnErrorListener { _, _, _ -> close(); failed(); true }
                 setVideoURI(address)
                 contentDescription = name
@@ -222,9 +228,9 @@ fun FilmView(name: String, address: Uri, failed: () -> Unit, close: () -> Unit) 
         SignButton(if (playing) "pause.fill" else "play.fill", if (playing) "Pause" else "Play") {
             val film = view ?: return@SignButton
             playing = !playing
-            if (!playing) film.pause() else { if (length > 0 && at >= length - 0.3) film.seekTo(0); film.start() }
+            if (!playing) film.pause() else { if (ended) film.seekTo(0); ended = false; film.start() }
         }
-        PlayScale(at, length, Modifier.weight(1f), { held = true; at = it }) { view?.seekTo((at * 1000).toInt()); held = false }
+        PlayScale(at, length, Modifier.weight(1f), { held = true; at = it }) { view?.seekTo((at * 1000).toInt()); ended = atEnd(at, length); held = false }
     }
 }
 

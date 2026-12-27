@@ -7,7 +7,7 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { NATIVE_TAP, useNativePart } from "./nativeScreens.js";
 
-let answers: { text: string | undefined; fail(): Promise<void> }[], root: Root;
+let answers: { text: string | undefined; fail(): Promise<void> }[], sent: unknown[], root: Root;
 const failed = vi.fn();
 const gone = () => new Promise((done) => setTimeout(done));
 function Start({ at }: { at: string }) {
@@ -19,8 +19,11 @@ const parts = () => answers.filter((a) => a.text);
 
 beforeEach(() => {
   answers = [];
+  sent = [];
   failed.mockReset();
-  Object.assign(window, { basedShell: { screens: true }, webkit: { messageHandlers: { basedBars: { postMessage: ({ model }: { model: { at: string } | null }) => new Promise((_, no) => {
+  Object.assign(window, { basedShell: { screens: true }, webkit: { messageHandlers: { basedBars: { postMessage: (message: { model: { at: string } | null }) => new Promise((_, no) => {
+    const { model } = message;
+    sent.push(message);
     answers.push({ text: model?.at, fail: async () => { no(new Error("Unreadable part.")); await gone(); } });
   }) } } } });
   root = createRoot(document.body.appendChild(document.createElement("div")));
@@ -78,4 +81,20 @@ it("nur wovon sich etwas öffnen kann, braucht ein Abbild (P1-037)", async () =>
   screens().act("start", "tap");
   expect(tap).toHaveBeenCalledTimes(1);
   window.removeEventListener(NATIVE_TAP, tap);
+});
+
+it("ein Abschnitt, den die offene Seite nicht mehr hat, geht mit ihrem Namen; geht die Seite selbst, steht nur `null` da (B2-044)", async () => {
+  const Page = () => { useNativePart("page", { page: "p", title: "Row", links: [] } as never, {}); return null; };
+  const Fields = ({ page }: { page: string }) => { useNativePart("fields", { page, fields: [] } as never, {}); return null; };
+  const draw = async (page: boolean, fields?: string) => { sent = []; flushSync(() => root.render(<>{page && <Page />}{fields && <Fields page={fields} />}</>)); await gone(); return sent.filter((m) => (m as { model: unknown }).model === null); };
+  await draw(true, "p");
+  expect(await draw(true)).toEqual([{ op: "part", part: "fields", model: null, page: "p" }]);
+  // Beides geht zugleich: Die Seite gleitet weg und bleibt so lange, wie sie war.
+  await draw(true, "p");
+  const both = await draw(false);
+  expect(both).toHaveLength(2);
+  expect(both).toEqual(expect.arrayContaining([{ op: "part", part: "page", model: null }, { op: "part", part: "fields", model: null }]));
+  // Die Felder einer anderen Seite gehen diese nichts an.
+  await draw(true, "q");
+  expect(await draw(true)).toEqual([{ op: "part", part: "fields", model: null }]);
 });

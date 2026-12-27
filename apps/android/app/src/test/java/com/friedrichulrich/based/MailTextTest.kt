@@ -6,6 +6,7 @@ import com.friedrichulrich.based.model.ComposeModel
 import com.friedrichulrich.based.model.MailLine
 import com.friedrichulrich.based.model.MailLook
 import com.friedrichulrich.based.model.MailText
+import com.friedrichulrich.based.model.leftOf
 import com.friedrichulrich.based.model.read
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
@@ -37,6 +38,21 @@ class MailTextTest {
         assertEquals("""{"kind":"number","start":true,"runs":[{"t":"a","m":"bi","link":"https://a.example","size":"4","color":"red"},{"t":"b"}]}""",
             json(line("number", MailLine.Run("a", "bi", "https://a.example", "4", "red"), run("b"), start = true).plain).toString())
         assertEquals("""{"kind":"text","runs":[{"t":"a"}]}""", json(line("text", run("a"), start = false).plain).toString())
+    }
+
+    @Test fun whatIsLeftBehindAnAddress() {
+        // Chosen after "Anna ", and written on before the answer.
+        assertEquals("Bob", leftOf("Anna Bob", "Anna "))
+        assertEquals("", leftOf("Anna ", "Anna "))
+        assertEquals("Anna", leftOf("Anna", "Ann"))
+        assertEquals("bob", leftOf("a@b.example, bob", "a@b.example"))
+        assertEquals("Bob", leftOf("Bob", ""))
+    }
+
+    @Test fun sizeAndColourAreAFormatToo() {
+        assertFalse(line("text", run("a")).styled)
+        assertTrue(line("quote").styled); assertTrue(line("text", run("a", "b")).styled); assertTrue(line("text", run("a", link = "https://a.example")).styled)
+        assertTrue(line("text", MailLine.Run("a", size = "4")).styled); assertTrue(line("text", MailLine.Run("a", color = "red")).styled)
     }
 
     @Test fun nothingIsOneEmptyLine() {

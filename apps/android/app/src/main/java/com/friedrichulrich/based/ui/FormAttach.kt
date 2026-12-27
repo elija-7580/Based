@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -59,11 +58,10 @@ internal class Fault(message: String) : Exception(message)
 /** A photo from the library, one just taken, or a file, for a form (apps/web/src/mobile/nativeForm.ts, `attach`). It goes to
  *  the workspace piece by piece. How large it may be and what becomes of it is decided there. */
 @Composable
-fun FormAttach(shell: Shell, part: Part, item: FormModel.Item, enabled: Boolean, modifier: Modifier = Modifier, seat: String? = shell.store.seat(part)) {
+fun FormAttach(shell: Shell, part: Part, item: FormModel.Item, enabled: Boolean, carried: Carried, modifier: Modifier = Modifier, seat: String? = shell.store.seat(part)) {
     val context = shell.context
-    /** On its way: how much has arrived. */
-    var arrived by remember { mutableStateOf<Double?>(null) }
-    var fault by remember { mutableStateOf<String?>(null) }
+    var arrived by carried::arrived
+    var fault by carried::fault
     // The camera may cost the app its place in memory. Where the picture goes is still known then.
     var shot by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -155,6 +153,13 @@ fun FormAttach(shell: Shell, part: Part, item: FormModel.Item, enabled: Boolean,
         }
         fault?.let { Words(it, Modifier.padding(bottom = 12.dp), Type.foot, palette.danger) }
     }
+}
+
+/** What becomes of a file. It belongs to the form and not to the row: rolled out of sight, that one begins anew while the file is still on its way. */
+class Carried {
+    /** On its way: how much has arrived. */
+    var arrived by mutableStateOf<Double?>(null)
+    var fault by mutableStateOf<String?>(null)
 }
 
 /** The way into the form a file was chosen in. Once another one stands there, nothing arrives any more, also when it has a field

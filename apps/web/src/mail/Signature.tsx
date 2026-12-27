@@ -48,9 +48,10 @@ export function useSignatureForm(account: MailAccount, store: MailStore, onClose
   const [slot, setSlot] = useState<SignatureSlot>("signature");
   const [edits, setEdits] = useState<Partial<Record<SignatureSlot, { kind: Kind; text: string; html: string }>>>({});
   const current = account[slot];
-  const { kind, text, html } = edits[slot] ?? { kind: current?.html ? "html" : "plain", text: current?.text ?? "", html: current?.html ?? "" };
-  const edit = (change: Partial<{ kind: Kind; text: string; html: string }>) => {
-    setEdits({ ...edits, [slot]: { kind, text, html, ...change } });
+  const at = (id: SignatureSlot) => edits[id] ?? { kind: account[id]?.html ? "html" as const : "plain" as const, text: account[id]?.text ?? "", html: account[id]?.html ?? "" };
+  const { kind, text, html } = at(slot);
+  const edit = (change: Partial<{ kind: Kind; text: string; html: string }>, id = slot) => {
+    setEdits({ ...edits, [id]: { ...at(id), ...change } });
     setError(undefined);
   };
   const [busy, setBusy] = useState(false);
@@ -90,7 +91,7 @@ export function useSignatureForm(account: MailAccount, store: MailStore, onClose
     }
   };
   const note = !empty ? undefined : slot !== "signature" ? "Leave blank to use the default." : current ? "Save to remove the signature. Reply and forward signatures stay unchanged." : kind === "html" ? "No signature yet. Paste HTML to preview it." : "No signature yet.";
-  return { slot, setSlot, kind, text, html, edit, busy, error, empty, note, save, changed: Object.keys(edits).length > 0 };
+  return { slot, setSlot, kind, text, html, at, edit, busy, error, empty, note, save, changed: Object.keys(edits).length > 0 };
 }
 
 function SignatureForm({ account, store, onClose }: { account: MailAccount; store: MailStore; onClose: () => void }) {

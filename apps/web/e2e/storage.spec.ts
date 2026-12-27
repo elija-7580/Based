@@ -81,7 +81,15 @@ test("erzwungener Speicher-Fallback von history.sqlite ist sichtbar, nicht nur i
   await expect(notice).toContainText("It is lost when you reload");
   await page.goto("/?based-fail-store=history#prefs-diagnostics");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-  await expect(page.getByTestId("diagnostics-storage")).toContainText("Persistent (OPFS) · Version history is kept in memory only");
+  const row = page.getByTestId("diagnostics-storage");
+  await expect(row).toContainText("Persistent (OPFS) · Version history is kept in memory only");
+  // Die lange Zeile bricht um und ragt in keiner Fenstergröße hinaus.
+  const before = page.viewportSize()!;
+  for (const [width, height] of [[900, 600], [1280, 820], [1728, 1000]] as const) {
+    await page.setViewportSize({ width, height });
+    await expect.poll(async () => { const b = (await row.boundingBox())!; return b.x + b.width; }).toBeLessThanOrEqual(width);
+  }
+  await page.setViewportSize(before);
   // BSD-319: Das Log zeigt Stufen als eigene Spalte (data-level) – die Warnung steht als Zeile der Stufe „warning“ drin.
   await diagTab(page, "Log");
   await expect(page.getByTestId("diagnostics-log").locator("[data-level=warning]", { hasText: "status: local · Version history is kept in memory only" })).toHaveCount(1);

@@ -10,9 +10,12 @@ import com.friedrichulrich.based.model.QrCode
 import com.friedrichulrich.based.model.Reader
 import com.friedrichulrich.based.ui.Draft
 import com.friedrichulrich.based.ui.Spots
+import com.friedrichulrich.based.ui.Told
+import com.friedrichulrich.based.ui.dayTime
 import com.friedrichulrich.based.ui.isLong
 import com.friedrichulrich.based.ui.merged
 import com.friedrichulrich.based.ui.minuteOf
+import com.friedrichulrich.based.ui.sameNumber
 import com.friedrichulrich.based.ui.shortLabel
 import com.friedrichulrich.based.ui.suits
 import org.junit.Assert.assertEquals
@@ -32,6 +35,20 @@ class FormTest {
     @Test fun aTimeIsReadOrNot() {
         assertEquals(570, minuteOf("09:30")); assertEquals(0, minuteOf("00:00")); assertEquals(1439, minuteOf("23:59:10"))
         listOf(null, "", "9", "24:00", "10:75", "ab:cd").forEach { assertNull(it, minuteOf(it)) }
+    }
+
+    @Test fun aDayAndItsTimeAreOneAnswer() {
+        assertEquals("2026-12-29 09:00", dayTime("2026-12-29", "09:00")); assertEquals("2026-12-29", dayTime("2026-12-29", null)); assertEquals("", dayTime("", "09:00"))
+    }
+
+    @Test fun aLateEchoIsNoNews() {
+        val told = Told()
+        val a = told.add("a"); val ab = told.add("ab")
+        // However late: nobody has said yet that it arrived.
+        assertTrue(told.hears("a")); assertTrue(told.hears("ab")); assertFalse(told.hears("ab"))
+        // One that has arrived long ago is not on its way any more, a later one still is.
+        val b = told.add("b"); told.add("bc"); told.forget(b)
+        assertFalse(told.hears("b")); told.forget(a); told.forget(ab); assertTrue(told.hears("bc"))
     }
 
     @Test fun aLongButtonSaysWhatItDoes() {
@@ -75,9 +92,9 @@ class FormTest {
     }
 
     @Test fun onlyWhatArrivedLeavesTheDrafts() {
-        val doc = PageDoc("p")
-        doc.keep("comment", "One"); doc.arrived("comment", "On"); assertEquals("One", doc.drafts["comment"])
-        doc.arrived("comment", "One"); assertTrue(doc.drafts.isEmpty())
+        val drafts = PageDoc("p").drafts
+        drafts.keep("comment", "One"); drafts.end("comment", "On", null); assertEquals("One", drafts["comment"]?.text)
+        drafts.end("comment", "One", null); assertTrue(drafts.isEmpty)
     }
 
     /** The numbers come from the encoder of the web app (qrcode-generator), with the mask it had chosen. */
@@ -88,5 +105,14 @@ class FormTest {
         val long = QrCode.of("based:pair?key=" + "ü7k".repeat(50), 2)!!
         assertEquals(61, long.size); assertEquals(-515198452, sum(long))
         assertNull(QrCode.of("")); assertNull(QrCode.of("a".repeat(2332))); assertEquals(177, QrCode.of("a".repeat(2331))?.size)
+    }
+
+    /** The workspace says "1,5" as "1.5", and "1," as "1". Neither may take the place of what the hand is writing. */
+    @Test fun aNumberComesBackAsTheOneTyped() {
+        val told = Told(::sameNumber)
+        listOf("1", "1,", "1,5").forEach(told::add)
+        assertTrue(told.hears("1")); assertTrue(told.hears("1")); assertTrue(told.hears("1.5"))
+        assertFalse(told.hears("2"))
+        assertTrue(sameNumber("1.", "1")); assertFalse(sameNumber("", "0")); assertFalse(sameNumber("1.5", "15"))
     }
 }

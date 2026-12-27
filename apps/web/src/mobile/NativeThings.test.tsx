@@ -50,6 +50,20 @@ function mount(client: Partial<StoreClient> = {}) {
   return { store, show, act, tap, linkDatabase: (after: string) => out.linkDatabase(after, true), text: (id: string) => plainText(store.blocks.get(id)!.text), tex: () => store.blocks.get("q")!.props?.expression, value: () => (form?.sections[0]?.items[0] as { value?: string } | undefined)?.value };
 }
 
+it("sagt, dass ein Sprecher einen Namen braucht, statt still den alten zu behalten", async () => {
+  const t = mount();
+  cmd.setBlockProps(t.store, ["m"], { meeting: { status: "ready", speakers: [{ id: "s1", name: "Ada" }] } } as never);
+  await t.tap("m", "voice", "s1");
+  await t.act("set", "text", " ");
+  await t.act("save");
+  expect(form).toMatchObject({ error: "Enter a name." });
+  await t.act("set", "text", "Bo");
+  expect(form!.error).toBeUndefined();
+  await t.act("save");
+  expect(form).toBeNull();
+  expect(meetingInfo(t.store, "m")!.speakers).toMatchObject([{ id: "s1", name: "Bo" }]);
+});
+
 it("speichert Quelltext Zeichen für Zeichen", async () => {
   const t = mount(), code = "<p title=\"Sie sagt „Ja“\">A—B ’s</p>";
   await t.tap("h");
@@ -183,4 +197,104 @@ it("legt die verknüpfte Datenbank nicht auf einer anderen Seite an", async () =
   await settle();
   expect(t.store.blocks.size).toBe(before);
   expect(t.store.children("b:Q")).toEqual(["e"]);
+});
+
+it("schreibt nichts in einen Block, der inzwischen auf einer anderen Seite steht, und behält das Geschriebene", async () => {
+  const t = mount(), move = (id: string) => t.store.transact("Move", (tx) => tx.update(id, (b) => { b.parent = "b:Q"; }));
+  for (const [id, was] of [["h", ""], ["m", "Kickoff"]] as const) {
+    await t.tap(id);
+    await t.act("set", "text", "Mine");
+    move(id);
+    await t.act("save");
+    expect(t.text(id)).toBe(was);
+    expect(form?.error).toContain("no longer on this page");
+    expect(t.value()).toBe("Mine");
+    await t.act("close");
+  }
+  // Auch, wenn er erst verschwindet, während die Formel geprüft wird.
+  await t.tap("q");
+  await t.act("set", "text", "c");
+  tex.load = async () => { move("q"); };
+  await t.act("save");
+  expect(t.tex()).toBe("a");
+  expect(form?.error).toContain("no longer on this page");
+});
+
+it("ändert keinen Block, der inzwischen etwas anderes ist", async () => {
+  const t = mount();
+  await t.tap("h");
+  await t.act("set", "text", "<p>");
+  t.store.transact("Turn", (tx) => tx.update("h", (b) => { b.type = "text"; }));
+  await t.act("save");
+  expect(t.text("h")).toBe("");
+});
+
+it("speichert nach „Cancel“ keine Formel mehr und schließt kein neueres Blatt", async () => {
+  const t = mount();
+  let ready = () => undefined as void;
+  tex.load = () => new Promise<void>((done) => { ready = done; });
+  await t.tap("q");
+  await t.act("set", "text", "x+1");
+  await t.act("save");
+  await t.act("close");
+  await t.tap("q");
+  ready();
+  await settle();
+  expect(t.tex()).toBe("a");
+  expect(t.value()).toBe("a");
+  // Weitergeschrieben, während noch geprüft wird: Erst das nächste „Done“ speichert, und zwar alles.
+  await t.act("set", "text", "b");
+  await t.act("save");
+  await t.act("set", "text", "bc");
+  ready();
+  await settle();
+  expect([t.tex(), t.value()]).toEqual(["a", "bc"]);
+});
+
+it("fügt eine abgebrochene Datenbank auch dann nicht ein, wenn das Blatt am selben Absatz wieder offen ist", async () => {
+  let ready: (ok: boolean) => void = () => undefined;
+  const t = mount({ listDatabases: async () => [{ id: "X", title: "Far" }] as never, includeDatabase: () => new Promise<boolean>((done) => { ready = done; }) });
+  flushSync(() => t.linkDatabase("e"));
+  await settle();
+  const before = t.store.blocks.size;
+  await t.act("press", "X");
+  await t.act("close");
+  flushSync(() => t.linkDatabase("e"));
+  await settle();
+  expect(form?.busy).toBeUndefined();
+  ready(true);
+  await settle();
+  expect(form?.id).toBe("thing-database");
+  expect(t.store.blocks.size).toBe(before);
+});
+
+it("vergisst einen Entwurf, den die Hand zurückgenommen hat", async () => {
+  const t = mount(), lock = async () => { t.show(true); await settle(); t.show(false); await settle(); };
+  await t.tap("m");
+  await t.act("set", "text", "B");
+  await lock();
+  await t.tap("m");
+  expect(t.value()).toBe("B");
+  await t.act("set", "text", "Kickoff");
+  await lock();
+  await t.tap("m");
+  expect(t.value()).toBe("Kickoff");
+});
+
+it("meldet erst nach der Antwort, dass es keine Datenbank gibt, und beginnt ohne die Treffer des vorigen Blatts", async () => {
+  let answer: (list: { id: string; title: string }[]) => void = () => undefined;
+  const t = mount({ listDatabases: () => new Promise((done) => { answer = done as never; }) }), found = () => form!.sections[0]!;
+  flushSync(() => t.linkDatabase("e"));
+  await settle();
+  expect([found().items, found().note]).toEqual([[], undefined]);
+  answer([{ id: "A", title: "Alpha" }]);
+  await settle();
+  expect(found().items.length).toBe(1);
+  await t.act("close");
+  flushSync(() => t.linkDatabase("e"));
+  await settle();
+  expect(found().items).toEqual([]);
+  answer([]);
+  await settle();
+  expect(found().note).toBe("No database found.");
 });

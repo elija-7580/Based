@@ -24,6 +24,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -34,7 +36,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -61,8 +62,10 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import com.friedrichulrich.based.Draft
 import com.friedrichulrich.based.Haptics
 import com.friedrichulrich.based.PageDoc
+import com.friedrichulrich.based.PageDrafts
 import com.friedrichulrich.based.Part
 import com.friedrichulrich.based.Shell
 import com.friedrichulrich.based.model.ConnectedModel
@@ -75,6 +78,7 @@ import com.friedrichulrich.based.model.SubtasksModel
 import com.friedrichulrich.based.model.TalkModel
 import com.friedrichulrich.based.model.read
 import com.friedrichulrich.based.text
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** What a part of a row asks for. Its sheet belongs to the screen. */
@@ -139,11 +143,14 @@ private fun FieldRow(shell: Shell, doc: PageDoc, field: PropertyModel, unfolded:
         null -> if (leads != null) ({ follow(leads) }) else if (field.pages.orEmpty().size > 1) ({ shell.haptics.play(Haptics.Kind.Soft); menu = away(shell, doc, field, follow) }) else if (page != null) soft { store.act(Part.fields, "open", page.id, seat = doc.id) } else if (isLong(field)) soft(unfold) else null
         else -> null
     }
-    val holds = field.edit != null && (leads != null || page != null)
+    // Only to read, a tap follows it: a long one is unfolded and copied here.
+    val folds = field.edit == null && (leads != null || page != null) && isLong(field)
+    val holds = field.edit != null && (leads != null || page != null) || folds
+    val more = { away(shell, doc, field, follow) + if (folds) listOf(Entry(if (unfolded) "Show less" else "Show all", if (unfolded) "chevron.up" else "chevron.down") { shell.haptics.play(Haptics.Kind.Soft); unfold() }) else emptyList() }
     val large = largeText()
     Box {
-        val line = Modifier.fillMaxWidth().then(if (act == null) Modifier else Modifier.combinedClickable(null, null, role = if (field.on == null) Role.Button else Role.Checkbox, onLongClick = if (holds) ({ shell.haptics.play(Haptics.Kind.Medium); menu = away(shell, doc, field, follow) }) else null, onClick = act))
-            .heightIn(min = 44.dp).padding(vertical = 9.dp).clearAndSetSemantics { contentDescription = field.label; stateDescription = field.on?.let { if (it) "On" else "Off" } ?: field.text.ifEmpty { "Empty" }; testTag = "field-" + field.label }
+        val line = Modifier.fillMaxWidth().then(if (act == null) Modifier else Modifier.combinedClickable(null, null, role = if (field.on == null) Role.Button else Role.Checkbox, onLongClick = if (holds) ({ shell.haptics.play(Haptics.Kind.Medium); menu = more() }) else null, onClick = act))
+            .heightIn(min = 44.dp).padding(vertical = 9.dp).clearAndSetSemantics { contentDescription = field.label; stateDescription = field.on?.let { if (it) "On" else "Off" } ?: field.text.ifEmpty { field.pills?.joinToString { it.label }?.ifEmpty { null } ?: "Empty" }; testTag = "field-" + field.label }
         val name = @Composable {
             Row((if (large) Modifier else Modifier.width(132.dp)).heightIn(min = 24.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 Box(Modifier.width(20.dp), Alignment.Center) { SignView(field.symbol, size = 17.dp, color = palette.quiet) }
@@ -189,7 +196,7 @@ fun PageBelow(shell: Shell, doc: PageDoc, model: PageModel?, modifier: Modifier,
             doc.subtasks?.let { Subtasks(shell, it, doc.id) { ask(Asked.Subtask) } }
             doc.github?.let { GithubPart(shell, it, follow) }
             connected?.let { Connected(shell, it, doc.id) }
-            doc.talk?.let { Activity(shell, it, doc.id, ask) }
+            doc.talk?.let { Activity(shell, doc, it, ask) }
             val title = model?.linksTitle
             if (links.isNotEmpty() && title != null) Column {
                 Box(Modifier.fillMaxWidth().height(1.dp).background(palette.line))
@@ -232,17 +239,22 @@ private fun Connected(shell: Shell, model: ConnectedModel, seat: String) = Colum
 }
 
 @Composable
-private fun Activity(shell: Shell, model: TalkModel, seat: String, ask: (Asked) -> Unit) = Column {
+private fun Activity(shell: Shell, doc: PageDoc, model: TalkModel, ask: (Asked) -> Unit) = Column {
     val store = shell.store
+    val seat = doc.id
+    val reach = remember(doc) { BringIntoViewRequester() }
+    // Whoever came here for one post sees it, once. The screen is still sliding in.
+    LaunchedEffect(model.focus) { if (model.focus != null && model.focus != doc.led && model.items.any { it.id == model.focus }) { delay(360); doc.led = model.focus; reach.bringIntoView() } }
     val soft = { act: () -> Unit -> shell.haptics.play(Haptics.Kind.Soft); act() }
     Title("Activity", Modifier.padding(bottom = 4.dp))
     model.items.forEach { post ->
         key(post.id) {
-            if (post.line != null) Row(Modifier.fillMaxWidth().press { soft { store.act(Part.talk, "run", post.id, seat = seat) } }.heightIn(min = 44.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            val led = if (post.id == model.focus) Modifier.bringIntoViewRequester(reach) else Modifier
+            if (post.line != null) Row(led.fillMaxWidth().press { soft { store.act(Part.talk, "run", post.id, seat = seat) } }.heightIn(min = 44.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 Box(Modifier.width(28.dp), Alignment.Center) { StateMark(post.state ?: "open") }
                 Words(post.line + " · " + post.`when`, Modifier.weight(1f), Type.sub, palette.quiet)
                 SignView("chevron.right", size = 15.dp, color = palette.quiet)
-            } else Row(Modifier.padding(vertical = 10.dp), Arrangement.spacedBy(12.dp)) {
+            } else Row(led.padding(vertical = 10.dp), Arrangement.spacedBy(12.dp)) {
                 LetterMark(post.who.take(1).uppercase())
                 Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
                     Row(Modifier.heightIn(min = 28.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
@@ -282,89 +294,82 @@ fun RowSheet(shell: Shell, doc: PageDoc, asked: Asked, close: () -> Unit) {
         is Asked.Find -> FieldFind(shell, doc, asked.field, close)
         is Asked.Days -> FieldDays(shell, doc, asked.field, close)
         is Asked.Words -> asked.field.let { field ->
-            val old = field.source.orEmpty()
-            // With the value it began from: once that is another one, the draft belongs to nothing any more.
-            val name = "field\n" + field.id + "\n" + old
-            WriteSheet(shell, field.label, about, "Save", doc.drafts[name] ?: old, field.unit.orEmpty(), "Empty", field.keys, long = field.edit == "text", left = name in doc.drafts, kept = { doc.keep(name, it, old) }, drop = { doc.drafts.remove(name); close() }, close = close) { text ->
+            WriteSheet(shell, doc.drafts, "field\n" + field.id, field.label, about, "Save", field.source.orEmpty(), field.unit.orEmpty(), "Empty", field.keys, long = field.edit == "text", close = close) { text ->
                 store.ask(Part.fields, "text", field.id, text, seat = doc.id).text.let { said ->
                     // Without an answer it did not arrive: that says nothing about the number.
-                    if (said == "true") { doc.arrived(name, text); null } else if (field.keys == "number" && said == "false") "Enter a number" else "Couldn’t save this."
+                    if (said == "true") null else if (field.keys == "number" && said == "false") "Enter a number" else "Couldn’t save this."
                 }
             }
         }
         // Return on an empty line ends it, as in a list.
-        Asked.Subtask -> WriteSheet(shell, "New sub-task", "", "Add", doc.drafts["subtask"].orEmpty(), hint = "Name", many = true, back = doc.refused, kept = { doc.keep("subtask", it) }, close = close) { text -> if (text.isBlank() || store.ask(Part.subtasks, "add", text, seat = doc.id).text == "true") null else "Couldn’t add this. It stays here." }
-        Asked.Comment -> WriteSheet(shell, "Comment", about, "Send", doc.drafts["comment"].orEmpty(), hint = "@Main agent to ask an agent", long = true, kept = { doc.keep("comment", it) }, close = close) { text ->
-            if (text.isBlank()) "Write something first." else if (store.ask(Part.talk, "post", text, seat = doc.id).text == "true") { doc.arrived("comment", text); null } else "Couldn’t send this. It stays here."
+        Asked.Subtask -> WriteSheet(shell, doc.drafts, "subtask", "New sub-task", "", "Add", hint = "Name", many = true, close = close) { text -> if (text.isBlank() || store.ask(Part.subtasks, "add", text, seat = doc.id).text == "true") null else "Couldn’t add this. It stays here." }
+        Asked.Comment -> WriteSheet(shell, doc.drafts, "comment", "Comment", about, "Send", hint = "@Main agent to ask an agent", long = true, once = true, close = close) { text ->
+            if (text.isBlank()) "Write something first." else if (store.ask(Part.talk, "post", text, seat = doc.id).text == "true") null else "Couldn’t send this. It stays here."
         }
-        is Asked.Edit -> {
-            val old = asked.post.source.orEmpty()
-            val name = "edit\n" + asked.post.id + "\n" + old
-            WriteSheet(shell, "Edit comment", "", "Save", doc.drafts[name] ?: old, long = true, left = name in doc.drafts, kept = { doc.keep(name, it, old) }, drop = { doc.drafts.remove(name); close() }, close = close) { text ->
-                if (text.isBlank()) "A comment can’t be empty." else if (store.ask(Part.talk, "edit", asked.post.id, text, seat = doc.id).text == "true") { doc.arrived(name, text); null } else "Couldn’t save this. It stays here."
-            }
+        is Asked.Edit -> WriteSheet(shell, doc.drafts, "edit\n" + asked.post.id, "Edit comment", "", "Save", asked.post.source.orEmpty(), long = true, close = close) { text ->
+            if (text.isBlank()) "A comment can’t be empty." else if (store.ask(Part.talk, "edit", asked.post.id, text, seat = doc.id).text == "true") null else "Couldn’t save this. It stays here."
         }
         is Asked.Remove -> AlertDialog(close, { TextButton("Delete", color = palette.danger, style = Type.body.semi()) { shell.haptics.play(Haptics.Kind.Medium); store.act(Part.talk, "remove", asked.post.id, seat = doc.id); close() } }, dismissButton = { TextButton("Cancel", act = close) },
             title = { Words("Delete this comment?", style = Type.strong) }, text = { Words("Runs it started and their answers stay.", color = palette.quiet) }, containerColor = palette.panel)
     }
 }
 
-/** Something written into a sheet: a value, a comment, sub-tasks one after the other. `send` answers why it could not be taken.
- *  `drop`: closed with the cross, a change is given up; wiped away, it is kept. `back`: could not be taken while the next one was
- *  already being written, each comes back by itself once the field is free. `left`: the text was left here the last time, it does
- *  not stand on the page yet. */
+/** What to say about something that was left here the last time. `old` stands on the page now, `once`: sent twice, it would be there twice. */
+internal fun draftNote(draft: Draft?, old: String, once: Boolean): String? = when {
+    draft == null -> null
+    once -> if (draft.sent) "Based closed while sending this. Check the page before you send it again." else null
+    draft.base != old -> if (old.isEmpty()) "This was emptied elsewhere after you wrote yours." else "This was changed elsewhere after you wrote yours. It now says “" + (if (old.length > 200) old.take(200) + "…" else old) + "”."
+    else -> "You wrote this earlier. It’s not saved yet."
+}
+
+/** Something written into a sheet: a value, a comment, sub-tasks one after the other. `name` is what `drafts` holds it under, `old` what
+ *  stands on the page. `send` answers why it could not be taken. Closed with the cross, a change of `old` is given up; wiped away, it is
+ *  kept. `many`: what could not be taken while the next one was already being written comes back by itself once the field is free. */
 @Composable
 private fun WriteSheet(
-    shell: Shell, title: String, about: String, button: String, start: String = "", unit: String = "", hint: String = "", keys: String? = null, long: Boolean = false, many: Boolean = false, left: Boolean = false,
-    back: ArrayDeque<Pair<String, String>> = ArrayDeque(), kept: (String) -> Unit, close: () -> Unit, drop: () -> Unit = close, send: suspend (String) -> String?,
+    shell: Shell, drafts: PageDrafts, name: String, title: String, about: String, button: String, old: String = "", unit: String = "", hint: String = "", keys: String? = null,
+    long: Boolean = false, many: Boolean = false, once: Boolean = false, close: () -> Unit, send: suspend (String) -> String?,
 ) {
-    var value by remember { mutableStateOf(TextFieldValue(start, TextRange(start.length))) }
+    var value by remember { mutableStateOf((drafts[name]?.text ?: old).let { TextFieldValue(it, TextRange(it.length)) }) }
     var error by remember { mutableStateOf<String?>(null) }
-    var busy by remember { mutableStateOf(false) }
+    /** On its way, perhaps since before this sheet was opened again. */
+    val busy = drafts.busy(name)
     // Only what stood here at the beginning, not what is being written now.
-    val early = remember { left }
-    /** How many of several are on their way, and whether the sheet goes once all of them have arrived. */
-    val open = remember { intArrayOf(0) }
+    val early = remember { if (many || busy) null else draftNote(drafts[name], old, once) }
+    /** Of several: the sheet goes once all of them have arrived. */
     var ends by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
-    // What is on its way arrives even if the sheet is closed before the answer.
-    val here = remember { booleanArrayOf(true) }
-    DisposableEffect(Unit) { onDispose { here[0] = false } }
-    fun next() { back.removeFirstOrNull()?.let { (words, why) -> value = TextFieldValue(words, TextRange(words.length)); kept(words); error = why } }
-    LaunchedEffect(Unit) { if (many && value.text.isEmpty()) next(); focus.requestFocus() }
+    fun next() { drafts.next(name)?.let { value = TextFieldValue(it.text, TextRange(it.text.length)); error = it.why } }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    val refused = if (many) drafts.refused else emptyList()
+    LaunchedEffect(refused) { if (refused.isNotEmpty()) { ends = false; if (value.text.isEmpty()) next() else error = refused.first().why } }
+    val open = drafts.open
+    LaunchedEffect(ends, open) { if (ends && open == 0) { shell.haptics.play(Haptics.Kind.Success); close() } }
+    // The answer finds whichever sheet stands here by then.
+    val first = remember { drafts.answer(name) }
+    val answer = drafts.answer(name)
+    LaunchedEffect(answer) { if (answer != null && answer !== first) { if (answer.why == null) close() else error = answer.why } }
     fun go() {
         val sent = value.text
-        if (many && sent.isBlank() && back.isNotEmpty()) { next(); return }
-        if (many && sent.isBlank() && open[0] > 0) { ends = true; return }
+        if (many && sent.isBlank() && drafts.refused.isNotEmpty()) { next(); return }
+        if (many && sent.isBlank() && drafts.open > 0) { ends = true; return }
         if (many && sent.isNotBlank()) {
             // The field is free at once, so what is typed while the last one is on its way stays whole.
             value = TextFieldValue("")
-            kept("")
             error = null
             shell.haptics.play(Haptics.Kind.Soft)
+            val one = drafts.hand(name, sent)
             next()
-            open[0]++
-            shell.scope.launch {
-                val why = send(sent)
-                open[0]--
-                // The sheet is gone: it waits for the next one.
-                if (why != null) { ends = false; shell.haptics.play(Haptics.Kind.Error); back.addLast(sent to why); if (here[0]) { if (value.text.isEmpty()) next() else error = why } }
-                else if (ends && open[0] == 0 && here[0]) { shell.haptics.play(Haptics.Kind.Success); close() }
-            }
+            shell.scope.launch { val why = send(sent); if (why != null) shell.haptics.play(Haptics.Kind.Error); drafts.answered(one, why) }
             return
         }
-        if (busy) return
-        busy = true
-        shell.scope.launch {
-            val why = send(sent)
-            busy = false
-            if (why == null) { shell.haptics.play(Haptics.Kind.Success); if (here[0]) close() } else { shell.haptics.play(Haptics.Kind.Error); error = why }
-        }
+        if (!drafts.begin(name)) return
+        shell.scope.launch { val why = send(sent); shell.haptics.play(if (why == null) Haptics.Kind.Success else Haptics.Kind.Error); drafts.end(name, sent, why) }
     }
     val quiet = palette.quiet
-    Sheeted(title, about, close, { TextButton(button, color = palette.accent, style = Type.body.semi(), enabled = !busy && !ends) { go() } }, drop) {
+    Sheeted(title, about, close, { TextButton(button, color = palette.accent, style = Type.body.semi(), enabled = !busy && !ends) { go() } }, { if (!many && !busy) drafts.drop(name); close() }) {
         Row(Modifier.padding(horizontal = 20.dp).padding(top = 10.dp, bottom = if (long) 24.dp else 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            BasicTextField(value, { next -> if (next.text != value.text) { error = null; ends = false; kept(next.text) }; value = next }, Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = if (unit.isEmpty()) title else "$title in $unit"; testTag = "row-write" },
+            BasicTextField(value, { next -> if (next.text != value.text) { error = null; ends = false; drafts.keep(name, next.text, old) }; value = next }, Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = if (unit.isEmpty()) title else "$title in $unit"; testTag = "row-write" },
                 // What goes out now is what the answer is about: nothing more is written into it until then.
                 readOnly = busy, singleLine = !long, minLines = if (long) 3 else 1, maxLines = if (long) 12 else 1, textStyle = Type.strong.copy(color = palette.text, fontWeight = null), cursorBrush = SolidColor(palette.accent),
                 keyboardOptions = KeyboardOptions(if (keys == null) KeyboardCapitalization.Sentences else KeyboardCapitalization.None, keys == null, when (keys) { "number" -> KeyboardType.Decimal; "url" -> KeyboardType.Uri; "email" -> KeyboardType.Email; "phone" -> KeyboardType.Phone; else -> KeyboardType.Text }, if (long) ImeAction.Default else ImeAction.Done),
@@ -373,7 +378,7 @@ private fun WriteSheet(
         }
         val why = error
         if (why != null) Words(why, Modifier.padding(horizontal = 20.dp).padding(bottom = 16.dp), Type.sub, palette.danger)
-        else if (early) Words("You wrote this earlier. It’s not saved yet.", Modifier.padding(horizontal = 20.dp).padding(bottom = 16.dp), Type.sub, quiet)
+        else if (early != null) Words(early, Modifier.padding(horizontal = 20.dp).padding(bottom = 16.dp), Type.sub, quiet)
     }
 }
 
@@ -390,14 +395,14 @@ private fun Sheeted(title: String, about: String, close: () -> Unit, button: @Co
 private fun FieldFind(shell: Shell, doc: PageDoc, field: PropertyModel, close: () -> Unit) {
     val store = shell.store
     var words by remember { mutableStateOf("") }
-    /** What was found, and for which words. Null: the search failed. */
-    var found by remember { mutableStateOf<Pair<String, FoundModel?>?>(null) }
+    /** What was found, for which words and after which choice. Null: the search failed. */
+    var found by remember { mutableStateOf<Triple<String, Int, FoundModel?>?>(null) }
     /** Grows with each choice: the ticks are asked for again. */
     var turn by remember { mutableIntStateOf(0) }
-    LaunchedEffect(words, turn) { val asked = words.trim(); found = asked to read<FoundModel>(store.ask(Part.fields, "find", field.id, asked, seat = doc.id)) }
-    // Until the answer to these words is there, the last one stays in sight, but nobody can choose from it.
-    val fresh = found?.first == words.trim()
-    val now = found?.second
+    LaunchedEffect(words, turn) { val asked = words.trim(); val round = turn; found = Triple(asked, round, read<FoundModel>(store.ask(Part.fields, "find", field.id, asked, seat = doc.id))) }
+    // Until the answer to these words is there, with the ticks as they are now, the last one stays in sight, but nobody can choose from it.
+    val fresh = found?.first == words.trim() && found?.second == turn
+    val now = found?.third
     fun after() { if (field.many == true) turn++ else close() }
     Sheeted(field.label, "", close, { TextButton("Done", style = Type.body.semi(), act = close) }) {
         SearchLine(words, "Search", Modifier.padding(horizontal = Margin).padding(bottom = 10.dp)) { words = it }
@@ -412,13 +417,29 @@ private fun FieldFind(shell: Shell, doc: PageDoc, field: PropertyModel, close: (
     }
 }
 
+/** Tells what somebody else has set from the answers to what was saved here: those come in its order, and only once each. */
+internal class Echoes<T>(private var here: T) {
+    private val open = ArrayDeque<T>()
+    fun said(value: T) { if (open.isNotEmpty() || value != here) open.addLast(value) }
+    /** Whether the workspace says something now that did not come from here. */
+    fun news(value: T): Boolean {
+        val same = value == here
+        here = value
+        val at = open.indexOf(value)
+        if (at >= 0) { repeat(at + 1) { open.removeFirst() }; return false }
+        if (!same) open.clear()
+        return !same
+    }
+}
+
 /** A date with what may belong to it: a time, an end. Every change is saved at once, as everywhere in Based. */
 @Composable
 private fun FieldDays(shell: Shell, doc: PageDoc, field: PropertyModel, close: () -> Unit) {
     val old = field.date
-    val now = doc.fields?.fields?.firstOrNull { it.id == field.id }?.date
+    val here = doc.fields?.fields?.firstOrNull { it.id == field.id }
+    val now = here?.date
     /** What was saved here. Anything else was set somewhere else in the meantime, and saving must not take it back. */
-    val own = remember { hashSetOf(old) }
+    val own = remember { Echoes(old) }
     var start by remember { mutableStateOf(old?.start?.take(10) ?: Day.iso(Day.now)) }
     var end by remember { mutableStateOf(old?.end?.take(10)) }
     var clock by remember { mutableStateOf(old?.start?.substringAfter('T', "")?.take(5)?.ifEmpty { null } ?: "12:00") }
@@ -433,13 +454,14 @@ private fun FieldDays(shell: Shell, doc: PageDoc, field: PropertyModel, close: (
         has = true
         val from = if (timed) start + "T" + clock else start
         val to = end?.let { if (timed) it + "T" + endClock else it }
-        own += PropertyModel.Date(from, to, if (timed) true else null)
+        own.said(PropertyModel.Date(from, to, if (timed) true else null))
         shell.store.act(Part.fields, "date", field.id, from, to.orEmpty(), timed, seat = doc.id)
     }
-    LaunchedEffect(now) {
-        if (now in own) return@LaunchedEffect
+    LaunchedEffect(now, here == null) {
+        // Without its field on the page nobody says anything about the day.
+        if (here == null || !own.news(now)) return@LaunchedEffect
         has = now != null
-        if (now == null) return@LaunchedEffect
+        if (now == null) { start = Day.iso(Day.now); end = null; timed = false; clock = "12:00"; endClock = clock; return@LaunchedEffect }
         start = now.start.take(10)
         end = now.end?.take(10)
         timed = now.time == true
@@ -450,7 +472,7 @@ private fun FieldDays(shell: Shell, doc: PageDoc, field: PropertyModel, close: (
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 20.dp)) {
             // The calendar always marks a day, and choosing that one would look like no change to it.
             if (!has) Row(Modifier.fillMaxWidth().press { start = Day.iso(today); save() }.heightIn(min = 48.dp).semantics { testTag = "date-today" }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { SignView("star", color = palette.quiet); Words("Today", Modifier.weight(1f)); Words("No date yet", style = Type.sub, color = palette.quiet) }
-            MonthView(shell, com.friedrichulrich.based.model.Month(Day.of(start) ?: today, today, 1, emptyMap()), Modifier.background(palette.well, CardShape)) { start = Day.iso(it); save() }
+            MonthView(shell, com.friedrichulrich.based.model.Month(Day.of(start) ?: today, today, 1, emptyMap()), Modifier.background(palette.well, CardShape), knows = { false }) { start = Day.iso(it); save() }
             SwitchLine(timed, { timed = it; save() }, Modifier.padding(top = 8.dp)) { Words("Time") }
             if (timed) DayField(shell, "Starts", start, clock) { next -> start = next.take(10); clock = next.drop(11); save() }
             SwitchLine(end != null, { on -> end = if (on) start else null; save() }) { Words("End date") }

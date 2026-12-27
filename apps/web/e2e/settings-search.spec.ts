@@ -67,6 +67,10 @@ test("Suche: findet einzelne Einstellungen, verzeiht Tippfehler, Tastatur öffne
   await expect(results(page).first()).toContainText("Appearance");
   await search(page).fill("dark");
   await expect(results(page).first()).toContainText("Dark mode");
+  await page.setViewportSize({ width: 900, height: 600 });
+  await search(page).fill("font");
+  await expect(results(page).first()).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize({ width: 1280, height: 820 });
   await search(page).fill("backup folder");
   await expect(results(page).first()).toContainText("Sync & server");
 

@@ -15,6 +15,7 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.OpenableColumns
 import android.util.Base64
 import android.view.KeyEvent
@@ -75,11 +76,13 @@ import kotlinx.serialization.json.encodeToJsonElement
 /** The workspace. Over a screen of Compose it is transparent and lets taps through, except where it shows something. */
 class BasedWebView(context: Context) : WebView(context) {
     var gives = false
+    /** While it gives way, nobody hears of a finger: what lies below is about to change. */
+    var settles = false
     /** What the workspace still shows above a screen of ours, in the pixels of this view. */
     var islands: List<android.graphics.RectF> = emptyList()
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-        if (event.actionMasked == MotionEvent.ACTION_DOWN && gives && islands.none { it.contains(event.x, event.y) }) return false
+        if (event.actionMasked == MotionEvent.ACTION_DOWN && gives && islands.none { it.contains(event.x, event.y) }) return settles
         return super.dispatchTouchEvent(event)
     }
 }
@@ -127,7 +130,8 @@ class MainActivity : ComponentActivity() {
     /** Chosen and not read yet. Read from other threads by the web view. */
     private val picked = java.util.concurrent.ConcurrentHashMap<String, Uri>()
     private val picks = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        val reply = picking ?: return@registerForActivityResult
+        // Android ended Based while the file was being chosen, and the page that asked is gone.
+        val reply = picking ?: run { if (result.resultCode == RESULT_OK) Toast.makeText(this, "Based was restarted. Choose the file again.", Toast.LENGTH_LONG).show(); return@registerForActivityResult }
         picking = null
         // Another app must not make Based read its own files for it.
         val all = WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data).orEmpty().filter { it.scheme == "content" && it.authority?.startsWith(packageName) != true }
@@ -275,6 +279,14 @@ class MainActivity : ComponentActivity() {
         return "\n;$asks window.addEventListener('DOMContentLoaded', () => {$mail\n${script("seed.js")}\n});"
     }
 
+    private val crashes = Crashes()
+    /** It ends again and again: loading it once more would only go round in circles. The way back begins at Home. */
+    private fun stop() {
+        browser?.let { root.removeView(it); it.destroy() }
+        browser = null
+        shell.failed = "Based closed several times in a row, maybe because this device is short of memory. Close other apps and try again. Your data is still on this device."
+    }
+
     private fun fail() {
         bridge.reset()
         shell.show(null)
@@ -288,6 +300,7 @@ class MainActivity : ComponentActivity() {
         val typing = keyboard > 0
         val density = resources.displayMetrics.density
         view.gives = bars?.gives == true || shell.starts
+        view.settles = bars?.settles == true && !shell.starts
         view.islands = bars?.islands.orEmpty().takeIf { !shell.starts }.orEmpty().map {
             android.graphics.RectF(((it.x - 4) * density).toFloat(), ((it.y - 4) * density).toFloat(), ((it.x + it.width + 4) * density).toFloat(), ((it.y + it.height + 4) * density).toFloat())
         }
@@ -353,7 +366,7 @@ class MainActivity : ComponentActivity() {
             "open" -> { body["url"].text?.let { visit(this, it.toUri()) }; reply(true, null) }
             "part" -> {
                 val part = body["part"].text ?: ""
-                if (shell.store.take(part, body["model"])) reply(true, null) else reply(null, "Unreadable part.")
+                if (shell.store.take(part, body["model"], body["page"].text)) reply(true, null) else reply(null, "Unreadable part.")
                 if (part == "start") shell.changed() else if (part == "frame") settle()
             }
             "menu" -> {
@@ -447,7 +460,7 @@ class MainActivity : ComponentActivity() {
         override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, answer: WebResourceResponse) { if (request.isForMainFrame) fail() }
 
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
-            if (view === browser) { bridge.reset(); shell.show(null); RecordingService.report(this@MainActivity, null, "ended", 0); open() }
+            if (view === browser) { bridge.reset(); shell.show(null); RecordingService.report(this@MainActivity, null, "ended", 0); if (crashes.again(SystemClock.elapsedRealtime())) open() else stop() }
             return true
         }
     }

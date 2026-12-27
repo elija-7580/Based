@@ -59,11 +59,13 @@ export function NativePage({ client, store, page, title, detail, readOnly, notes
   });
   const open = useEffectEvent((link: string) => {
     const id = /^based:\/\/page\/([^/?#]+)$/.exec(link)?.[1];
-    if (id) onOpenPage(decodeURIComponent(id));
+    // Ein kaputt gespeicherter Link führt zu einer Seite, die es nicht gibt; das sagt dann sie.
+    if (id) { let whole = id; try { whole = decodeURIComponent(id); } catch { /* so, wie er dasteht */ } onOpenPage(whole); }
     else if (link.startsWith("based://")) { const objects = objectSearch(); if (objects) objects.open(link); else pushOpenLinks([link]); }
   });
   const openMade = useEffectEvent((id: string) => onOpenPage(id));
   const text = useRef<PageText | undefined>(undefined);
+  const [stuck, setStuck] = useState(false);
   const { things, linkDatabase, on: thingActs } = useNativeThings({ client, store, pageID, readOnly, later: () => text.current?.later(), open: onOpenPage, web: onWeb });
   useEffect(() => {
     const pages = pageDirectory(), objects = objectSearch(), hidden = hiddenBlockTypes();
@@ -77,12 +79,12 @@ export function NativePage({ client, store, page, title, detail, readOnly, notes
       slashLead: (item) => ({ symbol: SLASH[item.icon] ?? "plus" }),
       mentions: (query) => findMentions(store, pageID, query, { pages, objects, mayCreate: true }),
       mentionLead: (item) => (item.kind === "page" ? pageLead(item.ref.icon, item.ref.kind === "database") : item.kind === "date" ? symbolLead("calendar") : item.kind === "new" ? symbolLead("plus") : symbolLead((item.ref.icon ?? "link") as IconName)),
-      open: (id) => openMade(id),
+      open: (id) => openMade(id), stuck: setStuck,
     });
     text.current = made;
     made.start();
     const off = pages?.subscribe(() => made.later());
-    return () => { off?.(); made.stop(); if (text.current === made) text.current = undefined; };
+    return () => { off?.(); made.stop(); setStuck(false); if (text.current === made) text.current = undefined; };
   }, [store, pageID, things, linkDatabase]);
   useEffect(() => { if (readOnly) text.current?.later(); else text.current?.unpeek(); }, [readOnly]);
 
@@ -96,10 +98,11 @@ export function NativePage({ client, store, page, title, detail, readOnly, notes
 
   // „Untitled“ steht auch für „kein Titel“. Wer eine Seite so nennt, findet das Wort in ihr wieder.
   const saved = title === "Untitled" && !plainText(page.text).trim() ? "" : title;
-  const rename = (next: string) => {
+  const rename = async (next: string): Promise<boolean> => {
     // Ohne den erwarteten alten Titel: Wer tippt, sieht seinen Text, auch wenn der Titel woanders geändert wurde. Mit ihm
     // lehnte der Worker die nächste Taste ab, wenn die Antwort auf eine frühere dazwischenkam, und der letzte Buchstabe fehlte.
-    if (!readOnly) void client.command({ op: "rename", id: pageID, title: next }).catch(() => undefined);
+    // Die Antwort sagt, ob er angekommen ist.
+    return !readOnly && await client.command({ op: "rename", id: pageID, title: next }).then((done) => done !== false, () => false);
   };
 
   const links = useBacklinks(client, pageID);
@@ -114,12 +117,12 @@ export function NativePage({ client, store, page, title, detail, readOnly, notes
     page: pageID, title: saved, ...(typeof icon === "string" && isEmojiIcon(icon) ? { icon } : {}), ...(picturedIcon ? { iconImage: picturedIcon } : {}), ...(detail ? { detail } : {}), ...(cover ? { cover } : {}), ...(readOnly ? { readOnly: true as const } : {}),
     links: showLinks ? links.map((p) => rows.row({ id: p.id, title: p.title || "Untitled", lead: pageLead(p.icon, p.kind === "database", p.id) }, () => onOpenPage(p.id))) : [],
     ...(showLinks && links.length ? { linksTitle: `${links.length} ${links.length === 1 ? "backlink" : "backlinks"}` } : {}),
-    ...(focus && !readOnly ? { focus } : {}), ...(find ? { find } : {}), ...(notes.length ? { notes } : {}),
+    ...(focus && !readOnly ? { focus } : {}), ...(find ? { find } : {}), ...(notes.length ? { notes } : {}), ...(stuck ? { stuck: true as const } : {}),
   }, {
     ...rows.on, ...thingActs,
-    edit: (feed: string, rev: number, seq: number, edit: PageEdit) => { if (readOnly) text.current?.refuse(feed, seq); else text.current?.edit(feed, rev, seq, edit); },
+    edit: (feed: string, rev: number, seq: number, edit: PageEdit, firm?: boolean) => { if (readOnly) text.current?.refuse(feed, seq); else text.current?.edit(feed, rev, seq, edit, firm); },
     fold: (id: string) => { if (readOnly) text.current?.peek(id); }, note: onNote,
-    copy: (from: number, to: number, rev: number) => text.current?.copy(from, to, rev),
+    copy: (from: number, to: number, rev: number, feed?: string) => text.current?.copy(from, to, rev, feed), again: () => text.current?.retry(),
     title: rename, open, image: picture, link: (typed: string) => pageLink(typed) ?? null,
     icon: (emoji: string) => { if (!readOnly) setPageIcon(store, pageID, emoji || undefined); },
   });
