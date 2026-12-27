@@ -1,61 +1,61 @@
-cancelled 0270b3cd38008aca88b38e56a04718ab98598383
-  ✓  443 [chromium] › e2e/polish.spec.ts:83:1 › Seitenleiste: Sync-Status in der offenen Leiste immer mit Punkt und ungekürztem Text (BSD-308) (2.8s)
-  ✓  441 [chromium] › e2e/phone-capture.spec.ts:59:5 › Inbox offline · 932 × 430 · light (8.3s)
-  ✓  444 [chromium] › e2e/phone-sheets.spec.ts:269:1 › Open run zeigt den Lauf mit seinen Schritten (3.9s)
-  ✓  445 [chromium] › e2e/polish.spec.ts:111:1 › Leiste des Bereichs ausgeblendet: „Show sidebar“ steht oben in der Icon-Leiste und überdeckt nichts (4.8s)
-  ✓  447 [chromium] › e2e/phone-sheets.spec.ts:284:1 › Der Chat eines Projekts hat seinen Namen in der Leiste statt der Kapseln (2.4s)
-(node:18874) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+success cc7fcd46110c2e8abdaf95591c63b23cab7f0418
+  ✓  561 [chromium] › e2e/tabs.spec.ts:32:1 › zwei Browser-Tabs: Änderungen sofort im anderen, Store-Tab schließen, der andere speichert weiter (4.6s)
+  ✓  562 [chromium] › e2e/polish.spec.ts:1305:1 › Listen: Home, Inbox und Agents dicht (md), Titel ab 14 px (3.3s)
+  ✓  564 [chromium] › e2e/polish.spec.ts:1335:1 › Gerüst: Namen in der Leiste, eine Leiste je Bereich, kein Rahmen um den Inhalt, Pfad ohne Doppelung (2.5s)
+  ✓  563 [chromium] › e2e/tabs.spec.ts:77:1 › Tabs in der Shell: öffnen, wechseln, eigener Verlauf, umsortieren, schließen, nach dem Neuladen noch da @smoke (4.0s)
+  ✓  565 [chromium] › e2e/polish.spec.ts:1368:1 › Tabelle: Rechtsklick auf eine Zeile öffnet das Zeilenmenü, Status direkt setzen (3.1s)
+  ✓  566 [chromium] › e2e/tabs.spec.ts:158:1 › Sync-Token nicht im Klartext: alter localStorage-Eintrag wird verschlüsselt übernommen (2.7s)
+  ✓  567 [chromium] › e2e/polish.spec.ts:1392:1 › Tasks: Buchstaben sind Befehle und überschreiben den Namen nicht, F2 benennt um, ⌘K nennt die Aufgabe „Task“ (2.6s)
+  ✓  568 [chromium] › e2e/team-skills.spec.ts:11:1 › Skills: importieren, ausschalten, öffnen (4.0s)
+  ✓  560 [chromium] › e2e/start-cost.spec.ts:66:1 › Viele Wechsel zwischen den Bereichen lassen keine Knoten und Listener liegen (20.1s)
+  ✓  570 [chromium] › e2e/ui-finish-team.spec.ts:9:3 › Kennzahlen und Vorlagen ohne Kacheln oder Rahmen (light) (4.9s)
+  ✓  569 [chromium] › e2e/polish.spec.ts:1426:1 › Tastenleiste: in jedem Bereich fest am Fuß der Fläche, an derselben Stelle (7.3s)
+(node:23063) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  446 [chromium] › e2e/phone-capture.spec.ts:59:5 › Inbox offline · 932 × 430 · dark (7.8s)
-  ✓  448 [chromium] › e2e/polish.spec.ts:165:1 › Gliederung: die Markierung folgt dem Scrollen; am Seitenende gilt die letzte Überschrift (6.2s)
-  ✓  450 [chromium] › e2e/phone-capture.spec.ts:240:1 › Ungesicherte Aufnahme einer früheren Version kommt nach dem Update zurück (4.3s)
-  ✓  451 [chromium] › e2e/polish.spec.ts:242:1 › Fokusrahmen und Textauswahl neutral, unabhängig vom Marker (4.3s)
-  ✓  452 [chromium] › e2e/replay/replay.spec.ts:21:5 › blocks-typing-basics-chromium wiedergeben (input): gleicher Endzustand, keine Überdeckung (3.8s)
-  ✓  449 [chromium] › e2e/provider-login.spec.ts:98:1 › Claude-Abo: auf dem Server anmelden, ohne Terminal (light) (11.5s)
-  ✓  453 [chromium] › e2e/polish.spec.ts:273:1 › Icon-Auswahl: kein seitliches Rollen, Raster passt zur Breite (4.5s)
-  ✓  454 [chromium] › e2e/replay/replay.spec.ts:21:5 › blocks-typing-basics-chromium wiedergeben (steps): gleicher Endzustand, keine Überdeckung (3.8s)
-  -  457 [chromium] › e2e/replay/replay.spec.ts:21:5 › blocks-typing-basics-webkit wiedergeben (input): gleicher Endzustand, keine Überdeckung
-  -  458 [chromium] › e2e/replay/replay.spec.ts:21:5 › blocks-typing-basics-webkit wiedergeben (steps): gleicher Endzustand, keine Überdeckung
-  ✓  456 [chromium] › e2e/polish.spec.ts:295:1 › Icon-Auswahl: Rasterzellen überlappen sich nicht (4.1s)
-  ✓  459 [chromium] › e2e/review-home.spec.ts:21:1 › 30: der Knopf „@“ hinterlässt nichts, wenn man die Liste schließt; Getipptes bleibt (2.9s)
-  ✓  455 [chromium] › e2e/provider-login.spec.ts:150:1 › OpenRouter: anmelden statt API-Key kopieren (light) (7.0s)
-  ✓  460 [chromium] › e2e/polish.spec.ts:312:1 › Icon-Auswahl: Phosphor-Icon mit Farbe als Seiten-Icon (4.4s)
-  ✓  463 [chromium] › e2e/polish.spec.ts:340:1 › Unterseite, Erwähnung und Datei ohne Icon: Linien-Icon statt Emoji (4.0s)
-  ✓  461 [chromium] › e2e/review-home.spec.ts:56:1 › 31: der erste Klick in die andere Hälfte trifft den Knopf unter dem Zeiger (8.9s)
-  ✓  464 [chromium] › e2e/polish.spec.ts:383:1 › Luft unter der letzten Zeile nur auf langen Seiten (2.9s)
-  ✓  465 [chromium] › e2e/review-home.spec.ts:86:1 › 32: eine umbenannte Idee steht auf Home unter ihrem neuen Namen (1.9s)
-  ✓  462 [chromium] › e2e/provider-login.spec.ts:98:1 › Claude-Abo: auf dem Server anmelden, ohne Terminal (dark) (11.0s)
-  ✓  466 [chromium] › e2e/polish.spec.ts:430:1 › Sync-Status: Karte beim Überfahren und mit der Tastatur, Klick öffnet die Sync-Einstellungen (2.9s)
-  ✓  467 [chromium] › e2e/review-home.spec.ts:97:1 › 33: ein Termin lässt sich aus der Vorschau im Kalender öffnen; „Hide“ sagt, was es tut (4.5s)
-  ✓  469 [chromium] › e2e/polish.spec.ts:474:1 › Synced Block: Griff und Plus der Kinder schneiden die Randlinie nicht (5.7s)
-  ✓  468 [chromium] › e2e/provider-login.spec.ts:150:1 › OpenRouter: anmelden statt API-Key kopieren (dark) (6.6s)
-(node:19781) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  471 [chromium] › e2e/polish.spec.ts:513:1 › Datei-Block: Vorschau für Text und CSV (4.7s)
-  ✓  470 [chromium] › e2e/review-home.spec.ts:128:1 › 40, 66: Analytics merkt sich Zeitraum und Größe und sagt, was die Balken zeigen (11.5s)
-  ✓  473 [chromium] › e2e/polish.spec.ts:558:1 › Slash-Menü: Gruppenköpfe kommen je einmal vor, auch beim Filtern (4.3s)
-  ✓  472 [chromium] › e2e/same-line.spec.ts:61:107 › Zwei Geräte ändern dieselbe Zeile, eines ohne Netz: beides bleibt (Voreinstellung) (14.0s)
-  ✓  474 [chromium] › e2e/review-home.spec.ts:151:1 › 42: nach „Undo“ sagt kein Bereich für Vorleser mehr, die Liste sei leer (5.9s)
-(node:20059) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  475 [chromium] › e2e/polish.spec.ts:591:1 › Slash- und @-Menü überdecken die Eingabezeile nicht, auch unten im Fenster (14.0s)
-  ✓  477 [chromium] › e2e/review-home.spec.ts:166:3 › 53: gleicher Name aus zwei Datenbanken: die Agenda nennt die Quelle (900×600) (9.1s)
-  ✓  478 [chromium] › e2e/polish.spec.ts:647:1 › Font „Based“: Komma und Punkt im Fließtext ohne Lücke, Zeiten behalten Tabellenziffern (1.3s)
-  ✓  480 [chromium] › e2e/polish.spec.ts:677:1 › Font „Based“: keine Lücke vor Komma und Punkt in der Datenbank-Tabelle, Zahlen fluchten (3.9s)
-  ✓  476 [chromium] › e2e/same-line.spec.ts:61:107 › Zwei Geräte ändern dieselbe Zeile, eines ohne Netz: beides bleibt (Echtzeit-Text aus) (14.1s)
-  ✓  482 [chromium] › e2e/select-all.spec.ts:21:1 › ⌘A neben dem Text wählt alle Blöcke der Seite – keinen Titel, keine Metazeile, nichts von der Oberfläche @smoke (3.4s)
-  ✓  481 [chromium] › e2e/polish.spec.ts:764:1 › Import-Dialog: Quellen als Liste, Knöpfe in allen Größen sichtbar (BSD-567) (4.8s)
-  ✓  479 [chromium] › e2e/review-home.spec.ts:166:3 › 53: gleicher Name aus zwei Datenbanken: die Agenda nennt die Quelle (1280×820) (10.7s)
-  ✓  483 [chromium] › e2e/select-all.spec.ts:34:1 › im Titel: erstes ⌘A markiert den Titel, das zweite die Blöcke (2.9s)
-  ✓  486 [chromium] › e2e/select-all.spec.ts:45:1 › im Text bleibt es wie bisher: erst der Block, dann alle Blöcke (3.3s)
-  ✓  484 [chromium] › e2e/polish.spec.ts:799:1 › Home neben dem offenen Chat: nichts überlappt, nichts ragt hinaus – 900 × 600 und 1280 × 820 (BSD-599) (6.7s)
-  ✓  487 [chromium] › e2e/select-all.spec.ts:54:1 › ohne Seite (Home, Einstellungen) markiert ⌘A nichts; Felder behalten ihr ⌘A (2.5s)
-  ✓  489 [chromium] › e2e/select-all.spec.ts:71:1 › im Dialog markiert ⌘A weder den Dialog noch die Seite dahinter (1.7s)
-  ✓  488 [chromium] › e2e/polish.spec.ts:853:1 › Leerzustand: Trash zeigt die Icon-Kachel, Kalender und Agents sind sofort nutzbar (3.5s)
-  ✓  485 [chromium] › e2e/review-home.spec.ts:183:1 › 69: „Jump back in“ zeigt lange Namen in zwei Zeilen, alle Karten gleich hoch (9.8s)
-  ✓  491 [chromium] › e2e/polish.spec.ts:881:1 › Hauptaktion trägt ihr Tastenkürzel: „Assign task“ mit N, N öffnet dasselbe Formular (1.9s)
-  ✓  490 [chromium] › e2e/select-all.spec.ts:84:1 › Kopfzeile, Metazeile und Backlinks lassen sich nicht markieren (Ziehen, Doppelklick) (3.0s)
-  ✓  492 [chromium] › e2e/review-home.spec.ts:201:1 › 71: Chat ohne Modell im niedrigen Fenster: ein Satz, ein Weg, das Eingabefeld (3.4s)
-  ✓  493 [chromium] › e2e/polish.spec.ts:892:1 › Kopf der Bereiche: Titel in Library, Notifications, Trash, Calendar, Agents, Connections und Tasks auf einer Höhe (4.7s)
-  ✓  495 [chromium] › e2e/review-home.spec.ts:217:1 › 70, 74: Vorschläge für Squads halten ihre Knöpfe bei sich; „New idea“ trägt den Stift wie am iPhone (2.0s)
-  ✓  494 [chromium] › e2e/semantic-search.spec.ts:18:1 › BSD-580: Search by meaning – ohne Server Hinweis, dann aus, Download, Index, bereit, entfernen (6.6s)
+  ✓  573 [chromium] › e2e/polish.spec.ts:1450:1 › Aufgabe an Agent ohne Modell: die Eingabe sagt es vorher, die Tabelle in Tasks zeigt „Failed“ an der Zeile (3.4s)
+  ✓  574 [chromium] › e2e/polish.spec.ts:1467:1 › Sidebar labels keep their descenders, and route headings show no focus ring (1.5s)
+  ✓  575 [chromium] › e2e/polish.spec.ts:1479:1 › Tasks: the switcher stays on a phone screen (1.4s)
+  ✓  572 [chromium] › e2e/ui-finish-team.spec.ts:9:3 › Kennzahlen und Vorlagen ohne Kacheln oder Rahmen (dark) (7.8s)
+  ✓  577 [chromium] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · compact (2.0s)
+  ✓  576 [chromium] › e2e/polish.spec.ts:1492:1 › Ordnung der Knöpfe: im Kopf jedes Bereichs höchstens ein Textknopf mit N, „More“ ganz rechts (4.6s)
+{"t":"2026-12-27T09:53:42.763Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/sync/v2/info","attempts":1}
+{"t":"2026-12-27T09:53:43.917Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":2}
+  ✓  578 [chromium] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · comfortable (2.4s)
+  ✓  571 [chromium] › e2e/verbindungen-abnahme.spec.ts:87:1 › Konto, Geräteliste, Kopplung per Link und Code, Widerruf und wieder anmelden (10.6s)
+  ✓  579 [chromium] › e2e/polish.spec.ts:1519:1 › Agents: die Auswahl der Agenten ist in jeder Fensterbreite eine senkrechte Liste (2.7s)
+  ✓  580 [chromium] › e2e/work-pieces.spec.ts:74:1 › Geschützte Felder bleiben auf der ganzen Seite geschützt (2.4s)
+  ✓  583 [chromium] › e2e/work-pieces.spec.ts:84:1 › Design-Kit · Aktionen im Fokus, eine Leeraktion und Dialogfuß (2.6s)
+  ✓  582 [chromium] › e2e/workspace-overview.spec.ts:13:1 › Shortcuts and work sections persist independently across reload (4.9s)
+  ✓  581 [chromium] › e2e/verbindungen-abnahme.spec.ts:177:1 › Teilen: Rechte ändern lässt den Link bestehen; Einladung öffnet die Seite in Based (7.3s)
+  ✓  585 [chromium] › e2e/workspace-overview.spec.ts:44:1 › Home and Chat both expose model search and setup (2.6s)
+{"t":"2026-12-27T09:53:53.743Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mcp","attempts":3}
+  ✓  586 [chromium] › e2e/verbindungen-abnahme.spec.ts:242:1 › Verbindungen: ein MCP-Server mit falschem Token sagt in einem Satz, was fehlt, und verbindet nach der Korrektur (2.5s)
+  ✓  587 [chromium] › e2e/workspace-overview.spec.ts:61:1 › Personal Home and agent overview remain separate (2.5s)
+  ✓  584 [chromium] › e2e/home-scrollbar.spec.ts:9:1 › Voller Home mit sichtbarer Laufleiste: Inhalt und Eingabefeld teilen beide Kanten (6.7s)
+  ✓  588 [chromium] › e2e/workspace-overview.spec.ts:79:1 › People opens from More, and calls and meetings share the calendar header (2.4s)
+  ✓  589 [chromium] › e2e/workspace-overview.spec.ts:98:1 › The overview header fits a small laptop without a separate menu row (1.1s)
+  ✓  590 [chromium] › e2e/workspace-overview.spec.ts:110:1 › Memory matching is opt-in and an unavailable model keeps text search usable (1.3s)
+  ✓  591 [chromium] › e2e/workspace-overview.spec.ts:151:1 › A phone keeps the squad lead readable and the run accessible without hover (1.4s)
+
+
+  1) [chromium] › e2e/provider-login.spec.ts:150:1 › OpenRouter: anmelden statt API-Key kopieren (light) 
+
+    TypeError: Invalid URL
+
+      166 |   await login.getByRole("button", { name: "Sign in with OpenRouter" }).click();
+      167 |   const [href] = await opened(page);
+    > 168 |   const url = new URL(href!);
+          |               ^
+      169 |   expect(url.origin + url.pathname).toBe("https://openrouter.ai/auth");
+      170 |   expect(url.searchParams.get("code_challenge_method")).toBe("S256");
+      171 |   expect(url.searchParams.has("callback_url")).toBe(false);
+        at /home/runner/work/Based/Based/apps/web/e2e/provider-login.spec.ts:168:15
+
+    Error Context: test-results/provider-login-OpenRouter--dbb2c-att-API-Key-kopieren-light--chromium/error-context.md
+
+    Error Context: test-results/provider-login-OpenRouter--dbb2c-att-API-Key-kopieren-light--chromium/error-context.md
+
+  1 flaky
+    [chromium] › e2e/provider-login.spec.ts:150:1 › OpenRouter: anmelden statt API-Key kopieren (light) 
+  3 skipped
+  586 passed (12.0m)

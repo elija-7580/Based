@@ -1,61 +1,61 @@
-success 0270b3cd38008aca88b38e56a04718ab98598383
-  ✓  554 [chromium] › e2e/phone-native-talk.spec.ts:36:1 › Notizen einer Besprechung schreibt man wie jeden Absatz, und nichts Aufgenommenes geht mit einer Auswahl verloren (1.5s)
-  ✓  555 [chromium] › e2e/tasks-area.spec.ts:493:1 › Tasks: Workflow – Agent je Status übernimmt und schiebt weiter (2.6s)
-  ✓  556 [chromium] › e2e/phone-native-talk.spec.ts:64:1 › Aufnehmen läuft weiter, wenn man die Seite verlässt; danach stehen Transkript und Wiedergabe da (3.3s)
-  ✓  557 [chromium] › e2e/tasks-area.spec.ts:516:1 › Tasks: mehrere Aufgaben mit X markieren, Status gemeinsam setzen, löschen und zurückholen (3.1s)
-  ✓  558 [chromium] › e2e/phone-native-talk.spec.ts:93:1 › Das Transkript steht mit Sprechern da, und ein Name gilt überall (2.3s)
-  ✓  560 [chromium] › e2e/phone-native-talk.spec.ts:109:1 › Wird die Seite gesperrt, während ein Blatt offen ist, schließt es, und nichts davon kommt noch an (2.0s)
-(node:23215) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+success cc7fcd46110c2e8abdaf95591c63b23cab7f0418
+  ✓  482 [chromium] › e2e/tailnet.spec.ts:145:3 › Pair from workspace with no typing on the phone · 430 (6.5s)
+  ✓  485 [chromium] › e2e/theme.spec.ts:193:1 › erster Start auf dunklem System: dunkel schon vor dem App-Skript; gespeichertes „light“ bleibt (3.1s)
+(node:20366) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  561 [chromium] › e2e/phone-native-talk.spec.ts:124:1 › Ein Transkript ohne Besprechung zeigt weiter das Web (1.5s)
-  ✓  559 [chromium] › e2e/tasks-area.spec.ts:541:1 › Tasks: nach Status gruppiert, Kreis und S ändern ihn, Gruppen lassen sich abschalten (4.5s)
-  ✓  562 [chromium] › e2e/phone-native-talk.spec.ts:130:1 › Eine schnelle Notiz: Entwurf bleibt über das Schließen und das Ende der App, mit Datei gespeichert (2.4s)
-  ✓  563 [chromium] › e2e/screen-review.spec.ts:26:1 › Freigaben: wer fragt und um welche Seite es geht, auf Home und unter Agents (5.1s)
-  ✓  564 [chromium] › e2e/phone-native-talk.spec.ts:159:1 › Eine Aufnahme, die nicht gesichert wurde, bleibt auch nach dem Wegwischen erreichbar (5.2s)
-  ✓  565 [chromium] › e2e/screen-review.spec.ts:47:1 › Tasks: Suche ohne Treffer nennt den Suchtext, der Hinweis am Feld bleibt weg (5.7s)
-  ✓  534 [chromium] › e2e/two-devices.spec.ts:135:1 › Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielte Sicherung (56.0s)
-  ✓  566 [chromium] › e2e/screen-review.spec.ts:61:49 › Analytics: Balken auf einer Linie, Kacheln in vollen Reihen, Reiter ohne Laufleiste · light (3.6s)
-  ✓  567 [chromium] › e2e/screen-review.spec.ts:61:49 › Analytics: Balken auf einer Linie, Kacheln in vollen Reihen, Reiter ohne Laufleiste · dark (3.1s)
-  ✓  568 [chromium] › e2e/screen-review.spec.ts:83:1 › Graph: alle Linkarten aus sagt, was zu tun ist (3.7s)
-  ✓  569 [chromium] › e2e/screen-review.spec.ts:91:1 › Seite: Elternseite behält ihren Namen im Kopf, Erwähnungen beginnen an der Textkante (3.2s)
-  ✓  570 [chromium] › e2e/screen-review.spec.ts:112:1 › Home: die Vorschau einer Aufgabe hat höchstens eine Laufleiste (2.8s)
-  ✓  571 [chromium] › e2e/screen-review.spec.ts:123:1 › 1, 3, 10: Freigabe zeigt Seite, Ort und Anfang; Home und Eingang zählen gleich (4.2s)
-  ✓  572 [chromium] › e2e/screen-review.spec.ts:143:1 › 4, 13: leere Suche lässt sich leeren, was nicht passt, steht unter „More views“ (3.1s)
-  ✓  573 [chromium] › e2e/screen-review.spec.ts:168:1 › 6, 7: Sprachnotiz ist die Hauptaktion, Benachrichtigungen haben eine eigene Seite (2.9s)
-  ✓  574 [chromium] › e2e/screen-review.spec.ts:179:1 › 8, 9: das ruhige Eingabefeld verdeckt keine Entscheidung, Knöpfe stehen bei ihrer Bitte (3.3s)
-  ✓  575 [chromium] › e2e/screen-review.spec.ts:196:1 › 11, 12: Woche schneidet keinen Tag ab, Runs rollt im schmalen Fenster nur nach unten (3.0s)
-  ✓  576 [chromium] › e2e/screen-review.spec.ts:214:1 › 14, 17, 18: nächste Schritte ganz, Prozent mit Nenner, ein Umschalter bei People (3.1s)
-  ✓  577 [chromium] › e2e/screen-review.spec.ts:228:1 › 15: Eingang ohne Auswahl breit, mit Auswahl teilbar und gemerkt (3.7s)
-  ✓  578 [chromium] › e2e/screen-review.spec.ts:252:1 › 15: Doppelklick öffnet die Meldung, auch wenn die Vorschau unter dem Zeiger aufgeht (3.8s)
-  ✓  579 [chromium] › e2e/screen-review.spec.ts:264:1 › 19: ohne Modell steht die Einrichtung einmal, am Eingabefeld (2.6s)
+  ✓  487 [chromium] › e2e/tailnet.spec.ts:222:1 › Sync opens the local workspace and its matching AI app setup without copying credentials (2.4s)
+  ✓  489 [chromium] › e2e/tailnet.spec.ts:241:1 › Pasting a pairing link accepts only invitations and still requires review (1.7s)
+  ✓  486 [chromium] › e2e/tasks-area.spec.ts:221:3 › Tasks: Abhängigkeit im Gantt als Pfeil, zu früher Beginn fällt auf (dark) (4.6s)
+  ✓  491 [chromium] › e2e/tasks-area.spec.ts:304:3 › Tasks: Projekt in der Leiste filtert alle Ansichten (light) (2.5s)
+  ✓  492 [chromium] › e2e/tasks-area.spec.ts:304:3 › Tasks: Projekt in der Leiste filtert alle Ansichten (dark) (2.7s)
+  ✓  490 [chromium] › e2e/ui-finish-list.spec.ts:9:3 › Laufliste zeigt die Entscheidung unter dem Titel und hält die Agenten bündig (light) (6.8s)
+  ✓  493 [chromium] › e2e/tasks-area.spec.ts:350:3 › Tasks: Board mit Swimlanes je Projekt, Karte wechselt Bahn und Spalte (light) (3.9s)
+  ✓  495 [chromium] › e2e/tasks-area.spec.ts:350:3 › Tasks: Board mit Swimlanes je Projekt, Karte wechselt Bahn und Spalte (dark) (3.2s)
+  ✓  494 [chromium] › e2e/ui-finish-list.spec.ts:9:3 › Laufliste zeigt die Entscheidung unter dem Titel und hält die Agenten bündig (dark) (7.0s)
+  ✓  496 [chromium] › e2e/tasks-area.spec.ts:396:1 › Tasks: n und sofort tippen – kein Zeichen geht verloren, keine leere Aufgabe (2.0s)
+(node:20806) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  498 [chromium] › e2e/tasks-area.spec.ts:411:1 › Tasks: Abzeichen zeigt, welcher Agent an einer Aufgabe arbeitet (2.4s)
+  ✓  497 [chromium] › e2e/ui-finish-widths.spec.ts:8:1 › Vier Standardspalten und der Aufgabenplan passen ins kleine Fenster (5.5s)
+  ✓  499 [chromium] › e2e/tasks-area.spec.ts:436:1 › Tasks: Kommentar mit @Agent startet einen Lauf, die Antwort steht im Verlauf (3.5s)
+(node:20875) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  501 [chromium] › e2e/tasks-area.spec.ts:473:1 › Tasks: Unteraufgaben in der Aufgabe anlegen und öffnen (2.1s)
+(node:20908) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  500 [chromium] › e2e/ui-finish-widths.spec.ts:26:1 › Assignee und Priority bleiben in der Aufgabenliste deutlich getrennt (5.2s)
+  ✓  502 [chromium] › e2e/tasks-area.spec.ts:493:1 › Tasks: Workflow – Agent je Status übernimmt und schiebt weiter (3.5s)
+  ✓  504 [chromium] › e2e/tasks-area.spec.ts:516:1 › Tasks: mehrere Aufgaben mit X markieren, Status gemeinsam setzen, löschen und zurückholen (2.1s)
+  ✓  503 [chromium] › e2e/mac-review.spec.ts:21:1 › 2, 47: eine offene Freigabe lässt sich im Eingang nicht wegräumen (4.8s)
+  ✓  505 [chromium] › e2e/tasks-area.spec.ts:541:1 › Tasks: nach Status gruppiert, Kreis und S ändern ihn, Gruppen lassen sich abschalten (3.8s)
+(node:21259) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  506 [chromium] › e2e/mac-review.spec.ts:43:1 › 8: Escape fragt nach, bevor ein angefangenes Formular verschwindet (6.5s)
+  ✓  507 [chromium] › e2e/screen-review.spec.ts:26:1 › Freigaben: wer fragt und um welche Seite es geht, auf Home und unter Agents (6.0s)
+  ✓  508 [chromium] › e2e/mac-review.spec.ts:65:1 › 12: was Suche oder Filter verbergen, wandert nicht ungesehen in den Papierkorb (5.1s)
+  ✓  509 [chromium] › e2e/screen-review.spec.ts:47:1 › Tasks: Suche ohne Treffer nennt den Suchtext, der Hinweis am Feld bleibt weg (5.0s)
+  ✓  510 [chromium] › e2e/mac-review.spec.ts:80:1 › 44: schmaler Kalender zeigt drei lesbare Tage, breit die Woche; die eigene Wahl bleibt (3.6s)
+  ✓  512 [chromium] › e2e/mac-review.spec.ts:89:1 › 4, 11: „Assign task“ im Kopf meint den gewählten Agenten, ein Entwurf bleibt bei seinem Empfänger (2.6s)
+  ✓  511 [chromium] › e2e/screen-review.spec.ts:61:49 › Analytics: Balken auf einer Linie, Kacheln in vollen Reihen, Reiter ohne Laufleiste · light (6.6s)
+  ✓  488 [chromium] › e2e/two-devices.spec.ts:135:1 › Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielte Sicherung (53.7s)
+  ✓  513 [chromium] › e2e/mac-review.spec.ts:115:1 › 3: Zurück fragt bei einem angefangenen Termin nach (5.3s)
+  ✓  514 [chromium] › e2e/screen-review.spec.ts:61:49 › Analytics: Balken auf einer Linie, Kacheln in vollen Reihen, Reiter ohne Laufleiste · dark (4.6s)
+  ✓  515 [chromium] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (900×600) (4.3s)
+  ✓  516 [chromium] › e2e/screen-review.spec.ts:83:1 › Graph: alle Linkarten aus sagt, was zu tun ist (5.4s)
+  ✓  517 [chromium] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1280×820) (3.9s)
+  ✓  519 [chromium] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1512×940) (3.5s)
+  ✓  518 [chromium] › e2e/screen-review.spec.ts:91:1 › Seite: Elternseite behält ihren Namen im Kopf, Erwähnungen beginnen an der Textkante (5.4s)
+  ✓  520 [chromium] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1728×1000) (4.1s)
+  ✓  521 [chromium] › e2e/screen-review.spec.ts:112:1 › Home: die Vorschau einer Aufgabe hat höchstens eine Laufleiste (3.9s)
+  ✓  522 [chromium] › e2e/screen-review.spec.ts:123:1 › 1, 3, 10: Freigabe zeigt Seite, Ort und Anfang; Home und Eingang zählen gleich (3.8s)
+  ✓  523 [chromium] › e2e/screen-review.spec.ts:143:1 › 4, 13: leere Suche lässt sich leeren, was nicht passt, steht unter „More views“ (2.8s)
+  ✓  524 [chromium] › e2e/screen-review.spec.ts:168:1 › 6, 7: Sprachnotiz ist die Hauptaktion, Benachrichtigungen haben eine eigene Seite (2.8s)
+  ✓  525 [chromium] › e2e/screen-review.spec.ts:179:1 › 8, 9: das ruhige Eingabefeld verdeckt keine Entscheidung, Knöpfe stehen bei ihrer Bitte (3.4s)
+  ✓  526 [chromium] › e2e/screen-review.spec.ts:196:1 › 11, 12: Woche schneidet keinen Tag ab, Runs rollt im schmalen Fenster nur nach unten (3.3s)
+  ✓  527 [chromium] › e2e/screen-review.spec.ts:214:1 › 14, 17, 18: nächste Schritte ganz, Prozent mit Nenner, ein Umschalter bei People (2.9s)
+  ✓  528 [chromium] › e2e/screen-review.spec.ts:228:1 › 15: Eingang ohne Auswahl breit, mit Auswahl teilbar und gemerkt (3.5s)
+  ✓  529 [chromium] › e2e/screen-review.spec.ts:252:1 › 15: Doppelklick öffnet die Meldung, auch wenn die Vorschau unter dem Zeiger aufgeht (3.6s)
+  ✓  530 [chromium] › e2e/screen-review.spec.ts:264:1 › 19: ohne Modell steht die Einrichtung einmal, am Eingabefeld (2.5s)
 
-
-  1) [chromium] › e2e/plan-steps.spec.ts:64:1 › Schritt ohne Titel, aber mit Anweisung: wird genannt statt still weggelassen; Verlassen fragt 
-
-    Error: expect(locator).toBeVisible() failed
-
-    Locator: getByRole('dialog', { name: 'Unsaved changes' })
-    Expected: visible
-    Timeout: 5000ms
-    Error: element(s) not found
-
-    Call log:
-      - Expect "toBeVisible" getByRole('dialog', { name: 'Unsaved changes' }) with timeout 5000ms
-      - waiting for getByRole('dialog', { name: 'Unsaved changes' })
-
-
-      80 |   await page.evaluate(() => { location.hash = "library"; });
-      81 |   const ask = page.getByRole("dialog", { name: "Unsaved changes" });
-    > 82 |   await expect(ask).toBeVisible();
-         |                     ^
-      83 |   await ask.getByRole("button", { name: "Keep editing" }).click();
-      84 |   await expect(steps.getByLabel("Instructions").nth(1)).toHaveValue("Ask three hotels for a quote");
-      85 | });
-        at /home/runner/work/Based/Based/apps/web/e2e/plan-steps.spec.ts:82:21
-
-    Error Context: test-results/plan-steps-Schritt-ohne-Ti-82ff4-weggelassen-Verlassen-fragt-chromium/error-context.md
-
-  1 flaky
-    [chromium] › e2e/plan-steps.spec.ts:64:1 › Schritt ohne Titel, aber mit Anweisung: wird genannt statt still weggelassen; Verlassen fragt 
   6 skipped
-  571 passed (12.2m)
+  524 passed (12.7m)

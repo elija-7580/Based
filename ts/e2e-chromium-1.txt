@@ -1,61 +1,61 @@
-cancelled 0270b3cd38008aca88b38e56a04718ab98598383
-  ✓  435 [chromium] › e2e/welcome.spec.ts:261:1 › Willkommen → Vorlage Tasks: Board mit Aufgaben in < 3 s, Anleitungen bereit, danach kein Willkommen (8.9s)
-  ✓  437 [chromium] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · comfortable (3.9s)
-  ✓  439 [chromium] › e2e/welcome.spec.ts:300:1 › Vorlagen auch später über ⌘N: Journal (3.1s)
-  ✓  440 [chromium] › e2e/work-pieces.spec.ts:74:1 › Geschützte Felder bleiben auf der ganzen Seite geschützt (2.4s)
-  ✓  442 [chromium] › e2e/work-pieces.spec.ts:84:1 › Design-Kit · Aktionen im Fokus, eine Leeraktion und Dialogfuß (3.2s)
-  ✓  441 [chromium] › e2e/welcome.spec.ts:315:1 › Logo-Intro: läuft einmal und steht dann; mit „Bewegung reduzieren“ sofort das fertige Zeichen (4.8s)
-  ✓  438 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 430 dark (12.1s)
-  ✓  443 [chromium] › e2e/welcome.spec.ts:337:1 › Einstieg: Skip auf jedem Schritt führt zur Wahl, nach der Wahl kein Einstieg mehr (6.1s)
-  ✓  444 [chromium] › e2e/mac-review.spec.ts:21:1 › 2, 47: eine offene Freigabe lässt sich im Eingang nicht wegräumen (8.1s)
-  ✓  446 [chromium] › e2e/welcome.spec.ts:366:1 › Einstieg erneut über ⌘K: nur lesen, nichts angelegt, Done/Close/Escape schließen (4.8s)
-  ✓  445 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 900 light (10.2s)
-  ✓  448 [chromium] › e2e/welcome.spec.ts:416:1 › Einstieg: alter Merker ohne Schritt (Update von 0.2.x) → direkt die Wahl (4.1s)
-  ✓  450 [chromium] › e2e/welcome.spec.ts:434:1 › Einstieg: Schritt Meeting notes mit „Turn on meeting notes“ (2.1s)
-  -  451 [chromium] › e2e/welcome.spec.ts:456:1 › Einstieg: Bildschirmfotos
-  ✓  447 [chromium] › e2e/mac-review.spec.ts:43:1 › 8: Escape fragt nach, bevor ein angefangenes Formular verschwindet (9.2s)
-  ✓  452 [chromium] › e2e/welcome.spec.ts:507:1 › Einstieg: nach Mausklick kein Fokusrahmen, mit der Tastatur schon (5.3s)
-  ✓  449 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 900 dark (10.2s)
-  ✓  454 [chromium] › e2e/welcome.spec.ts:546:1 › choosing an existing workspace starts no worker before credentials are checked (3.2s)
-  ✓  453 [chromium] › e2e/mac-review.spec.ts:65:1 › 12: was Suche oder Filter verbergen, wandert nicht ungesehen in den Papierkorb (9.5s)
-  ✓  456 [chromium] › e2e/welcome.spec.ts:573:1 › First launch: Skip leads to the choice, then home with bottom navigation and project chat (6.4s)
-  ✓  455 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1280 light (10.5s)
-  ✓  457 [chromium] › e2e/mac-review.spec.ts:80:1 › 44: schmaler Kalender zeigt drei lesbare Tage, breit die Woche; die eigene Wahl bleibt (7.8s)
-  ✓  458 [chromium] › e2e/welcome.spec.ts:612:1 › Einstieg am Telefon: Knopf unten am selben Platz, wischen statt tippen (5.2s)
-  ✓  460 [chromium] › e2e/mac-review.spec.ts:89:1 › 4, 11: „Assign task“ im Kopf meint den gewählten Agenten, ein Entwurf bleibt bei seinem Empfänger (3.0s)
-  ✓  461 [chromium] › e2e/welcome.spec.ts:675:1 › Einstieg: Tisch in Dunkel lesbar, Titel ohne das Durchgestrichene, nichts springt (2.9s)
-  ✓  459 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1280 dark (10.5s)
-  ✓  462 [chromium] › e2e/mac-review.spec.ts:115:1 › 3: Zurück fragt bei einem angefangenen Termin nach (6.4s)
-  ✓  465 [chromium] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (900×600) (7.0s)
-  ✓  464 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1728 light (10.1s)
-  ✓  466 [chromium] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1280×820) (7.4s)
-  ✓  467 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1728 dark (9.4s)
-  ✓  468 [chromium] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1512×940) (8.6s)
-  ✓  463 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Home (20.0s)
-  ✓  469 [chromium] › e2e/voice.spec.ts:207:1 › Voice note survives the window closing before Stop (9.4s)
-  ✓  470 [chromium] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1728×1000) (8.3s)
-  ✓  471 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Inbox (12.9s)
-  ✓  472 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Library (7.4s)
-  ✓  473 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Page (8.7s)
-  ✓  475 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Tasks (9.3s)
-  ✓  476 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Projects (5.8s)
-  ✓  474 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Database (20.7s)
-  ✓  478 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Agents (7.3s)
-  ✓  477 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Project (11.0s)
-  ✓  479 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Runs (8.3s)
-  ✓  480 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Routines (8.5s)
-  ✓  481 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Squads (6.4s)
-  ✓  482 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Plans (4.7s)
-  ✓  484 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Memory (3.3s)
-  ✓  483 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Analytics (6.0s)
-  ✓  486 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Mail (5.6s)
-  ✓  487 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Meetings (4.3s)
-  ✓  485 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Calendar (10.6s)
-  ✓  488 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Voice notes (4.6s)
-  ✓  489 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf People (5.1s)
-  ✓  492 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Trash (2.8s)
-  ✓  491 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Graph (4.7s)
-  ✓  490 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Drive (6.5s)
-  ✓  494 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections (4.9s)
-  ✓  493 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Chat (9.1s)
-  ✓  495 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections setup (8.8s)
+success cc7fcd46110c2e8abdaf95591c63b23cab7f0418
+  ✓  484 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Projects (6.1s)
+  ✓  486 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Agents (6.3s)
+  ✓  482 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Database (22.0s)
+  ✓  485 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Project (11.2s)
+  ✓  487 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Runs (8.5s)
+  ✓  489 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Squads (6.6s)
+  ✓  488 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Routines (8.9s)
+  ✓  490 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Plans (4.8s)
+  ✓  492 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Memory (3.5s)
+  ✓  491 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Analytics (6.3s)
+  ✓  495 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Meetings (4.4s)
+  ✓  494 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Mail (6.1s)
+  ✓  493 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Calendar (11.3s)
+  ✓  496 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Voice notes (4.8s)
+  ✓  497 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf People (5.4s)
+  ✓  499 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Graph (4.8s)
+  ✓  500 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Trash (4.6s)
+  ✓  498 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Drive (6.8s)
+  ✓  502 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections (5.4s)
+  ✓  501 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Chat (9.4s)
+  ✓  503 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections setup (9.4s)
+  ✓  505 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings sync (6.9s)
+  ✓  506 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings agents (5.8s)
+  ✓  504 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections welcome (11.1s)
+  ✓  507 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings notifications (5.9s)
+  ✓  508 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings workspace (5.9s)
+  ✓  509 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings import (6.4s)
+  ✓  512 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings (3.6s)
+  ✓  511 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor (8.4s)
+  ✓  510 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance (12.5s)
+  ✓  514 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account (3.7s)
+  ✓  515 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps (2.9s)
+  ✓  516 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates (2.9s)
+  ✓  513 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language (11.0s)
+  ✓  518 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about (2.9s)
+  ✓  517 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics (8.9s)
+
+
+  1) [chromium] › e2e/hangs.spec.ts:67:1 › Busy-Loops von 300 ms und 1 s erscheinen mit Dauer, Aktivität, Ursache und Schritten 
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: "main"
+    Received: "worker"
+
+      71 |   await hang(page, 300);
+      72 |   const short = await testHang(page, 300);
+    > 73 |   expect(short.source).toBe("main");
+         |                        ^
+      74 |   expect(short.ms).toBeGreaterThanOrEqual(250);
+      75 |   expect(short.ms).toBeLessThan(1000);
+      76 |   expect(short.activity).toBe("route settings");
+        at /home/runner/work/Based/Based/apps/web/e2e/hangs.spec.ts:73:24
+
+    Error Context: test-results/hangs-Busy-Loops-von-300-m-0c2eb-vität-Ursache-und-Schritten-chromium/error-context.md
+
+  1 flaky
+    [chromium] › e2e/hangs.spec.ts:67:1 › Busy-Loops von 300 ms und 1 s erscheinen mit Dauer, Aktivität, Ursache und Schritten 
+  18 skipped
+  498 passed (16.1m)

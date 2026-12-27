@@ -1,61 +1,61 @@
-cancelled 0270b3cd38008aca88b38e56a04718ab98598383
-  ✓  292 [webkit] › e2e/phone-native-requests.spec.ts:50:1 › mehrere Seiten: erst alle zeigen, dann mit Haken entscheiden; was übrig bleibt, steht einzeln da (7.0s)
-  ✓  297 [webkit] › e2e/phone-mirror.spec.ts:133:1 › Leerer Dialog mit zwei Wegen und Filter: alle drei stehen im Blatt; nur Reiter reichen auch (1.2s)
-  ✓  299 [webkit] › e2e/phone-native-things.spec.ts:59:1 › Formel, Diagramm, Verlauf und Zeichen kommen als Bild, hell und dunkel (2.4s)
-  ✓  300 [webkit] › e2e/phone-native-things.spec.ts:91:1 › Eine Datei kommt in Stücken hinein und wieder heraus (1.4s)
-  ✓  298 [webkit] › e2e/phone-native-requests.spec.ts:85:1 › endgültiges nur einzeln, ein doppelter Tipp trifft nur eine (4.7s)
-  ✓  301 [webkit] › e2e/phone-native-things.spec.ts:131:1 › Eine Datenbank zeigt ihre ersten Zeilen; Karte und Zeile öffnen (2.1s)
-  ✓  303 [webkit] › e2e/phone-native-things.spec.ts:160:1 › „/“ setzt eine Formel ein, das Blatt nimmt sie an, ein Fehler bleibt im Blatt (1.4s)
-  ✓  304 [webkit] › e2e/phone-native-things.spec.ts:180:1 › Ein Knopf tut dasselbe wie im Browser; einer ohne Schritte führt in den Editor (1.3s)
-  ✓  305 [webkit] › e2e/phone-native-things.spec.ts:203:1 › Ein Transkript ohne seine Besprechung bleibt im Web (1.0s)
-  ✓  302 [webkit] › e2e/phone-native-requests.spec.ts:109:1 › solange der Agent arbeitet, wird nur gewartet; eine spätere Antwort übernimmt die Rückfrage (6.5s)
-  ✓  307 [webkit] › e2e/phone-native.spec.ts:31:1 › schickt Orte, Titel und Knöpfe, zeichnet sie selbst nicht mehr (1.2s)
-  ✓  308 [webkit] › e2e/phone-native.spec.ts:44:1 › Tab, Menü und Zurück gehen durch die Seite (1.5s)
-  ✓  309 [webkit] › e2e/phone-native.spec.ts:72:1 › ein Blatt nimmt die Leisten weg und gibt sie zurück (1.2s)
-  ✓  310 [webkit] › e2e/phone-native.spec.ts:80:1 › eine angetippte Zeile bleibt nicht markiert, und unter der Uhr läuft kein Text (1.3s)
-  ✓  306 [webkit] › e2e/phone-native-things.spec.ts:217:1 › Schnell getippt kommt der Titel ganz an, bis zum letzten Buchstaben (7.0s)
-  ✓  311 [webkit] › e2e/phone-native.spec.ts:95:1 › ein Projekt hat sein eigenes Eingabefeld, darunter steht kein zweites (2.1s)
-  ✓  312 [webkit] › e2e/phone-properties.spec.ts:65:1 › Zeilenseite: beim Öffnen bekommt kein Knopf kurz den Fokus, kein Tooltip geht auf (1.8s)
-  ✓  313 [webkit] › e2e/phone-sheets.spec.ts:45:1 › Filter: Feld wählen, Bedingung einstellen, wieder weg @smoke (3.4s)
-  ✓  315 [webkit] › e2e/phone-sheets.spec.ts:70:1 › Sort und Group sind Blätter, das Gewählte gilt sofort (2.2s)
-  ✓  314 [webkit] › e2e/phone-properties.spec.ts:87:5 › Zeilenseite, Auswahl und Relation per Touch · 320 · light (5.6s)
-  ✓  316 [webkit] › e2e/phone-sheets.spec.ts:86:1 › View settings: jede Zeile führt eine Seite tiefer und der Pfeil zurück (2.9s)
-  ✓  317 [webkit] › e2e/phone-properties.spec.ts:87:5 › Zeilenseite, Auswahl und Relation per Touch · 320 · dark (4.9s)
-  ✓  318 [webkit] › e2e/phone-sheets.spec.ts:119:1 › Kommentare einer Seite: schreiben, antworten, erledigen, ohne die Seite zu verlassen (2.4s)
-  ✓  320 [webkit] › e2e/phone-sheets.spec.ts:139:1 › Versionsverlauf: erst die Versionen, dann was dastand, dann Restore (2.2s)
-  ✓  321 [webkit] › e2e/phone-sheets.spec.ts:158:1 › Agenda von Home: Tage als Reiter, Gruppen, und zurück (2.2s)
-  ✓  319 [webkit] › e2e/phone-properties.spec.ts:87:5 › Zeilenseite, Auswahl und Relation per Touch · 390 · light (5.8s)
-  ✓  322 [webkit] › e2e/phone-sheets.spec.ts:179:1 › Home anpassen und Kalenderdateien sind Blätter, der Schirm darunter bleibt (2.5s)
-  ✓  324 [webkit] › e2e/phone-sheets.spec.ts:214:1 › Was auf die Ablage wartet, ist eine Zeile der Inbox (1.7s)
-  ✓  323 [webkit] › e2e/phone-properties.spec.ts:87:5 › Zeilenseite, Auswahl und Relation per Touch · 390 · dark (5.4s)
-  ✓  325 [webkit] › e2e/phone-sheets.spec.ts:230:1 › Workflow der Aufgaben ist ein Blatt über der Liste und speichert (2.9s)
-  ✓  327 [webkit] › e2e/phone-sheets.spec.ts:249:1 › Seiten um eine Seite herum sind ein Blatt, ein Tipp öffnet die Seite (2.1s)
-  ✓  328 [webkit] › e2e/phone-sheets.spec.ts:269:1 › Open run zeigt den Lauf mit seinen Schritten (2.1s)
-  ✓  326 [webkit] › e2e/phone-properties.spec.ts:87:5 › Zeilenseite, Auswahl und Relation per Touch · 430 · light (5.5s)
-  ✓  329 [webkit] › e2e/phone-sheets.spec.ts:284:1 › Der Chat eines Projekts hat seinen Namen in der Leiste statt der Kapseln (2.1s)
-  ✓  330 [webkit] › e2e/phone-properties.spec.ts:87:5 › Zeilenseite, Auswahl und Relation per Touch · 430 · dark (6.1s)
-  ✓  331 [webkit] › e2e/phone-shortcut.spec.ts:8:1 › Phone shortcut survives reload, opens Settings and leaves every button reachable (5.7s)
-  ✓  333 [webkit] › e2e/phone-shortcut.spec.ts:39:1 › The bar keeps its place on every screen and the microphone stands beside it, inside the screen (1.8s)
-  ✓  334 [webkit] › e2e/phone-shortcut.spec.ts:67:1 › Agenda keeps all seven dates tappable and respects customization (3.6s)
-  ✓  332 [webkit] › e2e/phone-properties.spec.ts:87:5 › Zeilenseite, Auswahl und Relation per Touch · 844 · light (7.7s)
-  ✓  335 [webkit] › e2e/phone-shortcut.spec.ts:96:3 › A question is typed right above the keyboard and answered in the same sheet - 320 (3.0s)
-  ✓  337 [webkit] › e2e/phone-shortcut.spec.ts:96:3 › A question is typed right above the keyboard and answered in the same sheet - 390 (3.1s)
-  ✓  336 [webkit] › e2e/phone-properties.spec.ts:87:5 › Zeilenseite, Auswahl und Relation per Touch · 844 · dark (6.5s)
-  ✓  338 [webkit] › e2e/phone-shortcut.spec.ts:126:1 › A populated Home scrolls clear of the console (1.7s)
-  ✓  340 [webkit] › e2e/phone-writing.spec.ts:43:7 › Writing 320 × 640 light › touch editing keeps the selection above the keyboard on a long page (4.8s)
-  ✓  339 [webkit] › e2e/phone-properties.spec.ts:87:5 › Zeilenseite, Auswahl und Relation per Touch · 932 · light (7.0s)
-  ✓  341 [webkit] › e2e/phone-writing.spec.ts:43:7 › Writing 320 × 640 dark › touch editing keeps the selection above the keyboard on a long page (4.3s)
-  ✓  342 [webkit] › e2e/phone-properties.spec.ts:87:5 › Zeilenseite, Auswahl und Relation per Touch · 932 · dark (6.1s)
-  ✓  343 [webkit] › e2e/phone-writing.spec.ts:43:7 › Writing 640 × 320 light › touch editing keeps the selection above the keyboard on a long page (4.8s)
-  ✓  344 [webkit] › e2e/plan-usage.spec.ts:39:3 › Abo-Verbrauch: Warnung ab 80 %, Balken in Runtimes (light) (1.7s)
-  ✓  346 [webkit] › e2e/plan-usage.spec.ts:39:3 › Abo-Verbrauch: Warnung ab 80 %, Balken in Runtimes (dark) (2.3s)
-  ✓  345 [webkit] › e2e/phone-writing.spec.ts:43:7 › Writing 640 × 320 dark › touch editing keeps the selection above the keyboard on a long page (5.7s)
-  ✓  347 [webkit] › e2e/private-actions.spec.ts:8:5 › Private actions 900 light (2.7s)
-  ✓  349 [webkit] › e2e/private-actions.spec.ts:8:5 › Private actions 900 dark (2.9s)
-  ✓  348 [webkit] › e2e/phone-writing.spec.ts:43:7 › Writing 390 × 844 light › touch editing keeps the selection above the keyboard on a long page (5.0s)
-  ✓  350 [webkit] › e2e/private-actions.spec.ts:8:5 › Private actions 1280 light (2.9s)
-  ✓  352 [webkit] › e2e/private-actions.spec.ts:8:5 › Private actions 1280 dark (2.9s)
-  ✓  351 [webkit] › e2e/phone-writing.spec.ts:43:7 › Writing 390 × 844 dark › touch editing keeps the selection above the keyboard on a long page (5.6s)
-  ✓  353 [webkit] › e2e/private-actions.spec.ts:8:5 › Private actions 1728 light (2.9s)
-  ✓  355 [webkit] › e2e/private-actions.spec.ts:8:5 › Private actions 1728 dark (3.1s)
-  ✓  354 [webkit] › e2e/phone-writing.spec.ts:43:7 › Writing 430 × 932 light › touch editing keeps the selection above the keyboard on a long page (5.7s)
+success cc7fcd46110c2e8abdaf95591c63b23cab7f0418
+
+  1) [webkit] › e2e/morning.spec.ts:12:44 › Home 900 › reopens an answer and keeps fast typing · light 
+
+    Error: expect(locator).toHaveAttribute(expected) failed
+
+    Locator:  getByTestId('home').getByTestId('home-list').getByTestId('home-row').filter({ hasText: 'What is the capital of Portugal?' })
+    Expected: "true"
+    Received: "false"
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toHaveAttribute" getByTestId('home').getByTestId('home-list').getByTestId('home-row').filter({ hasText: 'What is the capital of Portugal?' }) with timeout 5000ms
+      - waiting for getByTestId('home').getByTestId('home-list').getByTestId('home-row').filter({ hasText: 'What is the capital of Portugal?' })
+        14 × locator resolved to <div role="option" data-agent="" data-unread="" data-unseen="" data-kind="finished" aria-selected="false" data-testid="home-row" class="based-row home-row" data-key="finished:task:4d126cd1-a261-4617-8c37-8be8afd9cf6f" id="home-row-finished_task_4d126cd1-a261-4617-8c37-8be8afd9cf6f">…</div>
+           - unexpected value "false"
+
+
+      68 |       await list.focus();
+      69 |       await page.keyboard.press("End");
+    > 70 |       await expect(row).toHaveAttribute("aria-selected", "true");
+         |                         ^
+      71 |       await page.keyboard.press("Enter");
+      72 |       await expect(answer).toHaveText(text);
+      73 |       await expect(answer).toBeFocused();
+        at /home/runner/work/Based/Based/apps/web/e2e/morning.spec.ts:70:25
+
+    Error Context: test-results/morning-Home-900-reopens-a-e991c-d-keeps-fast-typing-·-light-webkit/error-context.md
+
+  2) [webkit] › e2e/no-center-windows.spec.ts:41:1 › Eine Rückfrage steht beim Knopf, der fragt, und bleibt im Bild 
+
+    Error: expect(locator).toBeFocused() failed
+
+    Locator:  getByRole('form').getByRole('button', { name: 'Remove agent' })
+    Expected: focused
+    Received: inactive
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toBeFocused" getByRole('form').getByRole('button', { name: 'Remove agent' }) with timeout 5000ms
+      - waiting for getByRole('form').getByRole('button', { name: 'Remove agent' })
+        14 × locator resolved to <button type="button" data-size="md" data-elevation="none" data-astryx-pressable="" data-variant="destructive" class="astryx-button x1k57tk5 x1vidyx5 x1t137rt x1jhp3zv x16bblx1 x1wfwxd8 x13aywxo x1n2onr6 x3nfvp2 x6s0dn4 xl56j7k x1txdalj xce4md1 xrrkdod x1jxw6zd xjb2p0i xcr08ib x1kq96og x1e4wzip xuxw1ft xeuugli x193iq5w x1ypdohk x16khyan xrafxwg xuedmi6 x12w9bfk xlr8y92 x1ueg155 x11z29ks xli5ek3 xem8lmn xogcwkh x1t1ddl7 xziyay6 xz2mauf x1l7afqf x14e4jsf x6su2wr xif6eam x1ocadqd x1ukh9kf xrkptjy xjscm90…>…</button>
+           - unexpected value "inactive"
+
+
+      58 |   await page.keyboard.press("Escape");
+      59 |   await expect(ask).toHaveCount(0);
+    > 60 |   await expect(button).toBeFocused();
+         |                        ^
+      61 | });
+      62 |
+      63 | test("Viele gleiche Anfragen einer KI-App sind auf Home eine Zeile mit dem Namen der App", async ({ page }) => {
+        at /home/runner/work/Based/Based/apps/web/e2e/no-center-windows.spec.ts:60:24
+
+    Error Context: test-results/no-center-windows-Eine-Rüc-88143-er-fragt-und-bleibt-im-Bild-webkit/error-context.md
+
+  2 flaky
+    [webkit] › e2e/morning.spec.ts:12:44 › Home 900 › reopens an answer and keeps fast typing · light 
+    [webkit] › e2e/no-center-windows.spec.ts:41:1 › Eine Rückfrage steht beim Knopf, der fragt, und bleibt im Bild 
+  74 skipped
+  443 passed (17.1m)
