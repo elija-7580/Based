@@ -99,6 +99,34 @@ describe("Plan-Werkzeuge", () => {
   });
 });
 
+describe("stop_run und retry_run", () => {
+  it("hält einen Lauf an und startet ihn wieder; doppelt geht es nicht", () => {
+    const { agents, call, ok } = setup();
+    const id = idIn(ok("create_run", { title: "First" }));
+    agents.claimRun(id, "app");
+    expect(ok("stop_run", { id })).toBe("Stopped “First”. What it already changed stays.");
+    expect(agents.run(id)!.data).toMatchObject({ status: "cancelled" });
+    expect(agents.run(id)!.data.lease).toBeUndefined();
+    expect(ok("stop_run", { id })).toContain("not running any more");
+    expect(ok("retry_run", { id })).toContain("Started “First” again");
+    expect(agents.run(id)!.data).toMatchObject({ status: "queued", retryCount: 1 });
+    expect(call("retry_run", { id })).toMatchObject({ isError: true });
+    expect(call("stop_run", { id: "nope" }).isError).toBe(true);
+  });
+
+  it("nicht: Rückfragen an den Nutzer, Chats, Läufe des Hauptagenten; nicht noch einmal nach einem Schreibversuch", () => {
+    const { agents, call } = setup();
+    for (const kind of ["request", "chat", "main"] as const) {
+      const run = agents.createRun({ kind, status: "needsYou", agentID: "main", title: kind });
+      expect(call("stop_run", { id: run.id }).isError, kind).toBe(true);
+      expect(agents.run(run.id)!.data.status).toBe("needsYou");
+    }
+    const wrote = agents.createRun({ kind: "subagent", status: "failed", agentID: "main", title: "Send", writeAttempt: "mail_send" });
+    expect(call("retry_run", { id: wrote.id }).text).toContain("“mail_send” was already started");
+    expect(agents.run(wrote.id)!.data.status).toBe("failed");
+  });
+});
+
 describe("create_run und update_run", () => {
   it("ohne external: wartender Lauf mit Abhängigkeiten, Rolle, Welle, Eltern-Lauf; Fehler bei unbekannten IDs", () => {
     const { agents, call, ok } = setup();

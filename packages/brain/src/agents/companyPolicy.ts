@@ -55,7 +55,7 @@ export const COMPANY_GROUPS = {
   files: { label: "Change files on computers", hint: "Files in the folders of Claude Code, Codex and connected computers", match: (n: string) => ["edit", "write", "multiedit", "notebookedit", "delete", "move", "device_files"].includes(n) || (n.startsWith("cloud_drive_") && !/_(?:list|read_text)$/.test(n)) },
   share: { label: "Share pages", hint: "Links that others can open", match: (n: string) => (/^share_|_share$/.test(n) && n !== "revoke_share") || n === BOOKING_CREATE_TOOL },
   delete: { label: "Delete", hint: "Move pages and files to the trash, or remove them for good", match: (n: string) => /^(?:delete$|delete_|trash_)|_delete(?:_|$)|^(?:drive_trash|empty_trash|crm_merge)$/.test(n) },
-  automation: { label: "Start other agents", hint: "New routines, plans and tasks for agents", match: (n: string) => ["create_schedule", "update_schedule", "schedule", "create_plan", "start_plan", "plan_graph", "spawn_agent", "create_run", "delegate_task", "assign_task", "task_assign", "ask_main_agent"].includes(n) },
+  automation: { label: "Start other agents", hint: "New routines, plans and tasks for agents", match: (n: string) => ["create_schedule", "update_schedule", "schedule", "create_plan", "start_plan", "plan_graph", "spawn_agent", "create_run", "delegate_task", "assign_task", "retry_run", "task_assign", "ask_main_agent"].includes(n) },
 } as const satisfies Record<string, { label: string; hint: string; match: (name: string) => boolean }>;
 
 export type CompanyGroup = keyof typeof COMPANY_GROUPS;
