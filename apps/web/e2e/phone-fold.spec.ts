@@ -96,7 +96,8 @@ test("Klappen hält auf einer langen Seite die Stelle, beim Schreiben und beim L
   await createNew(page, "New page");
   await page.keyboard.type("Garden diary");
   await page.keyboard.press("Enter");
-  for (let i = 0; i < 45; i++) { await page.keyboard.type(`Day ${i} with a few words that wrap when the phone is folded`); await page.keyboard.press("Enter"); }
+  // Zeile für Zeile einsetzen statt Taste für Taste: 2.700 Anschläge füllten in WebKit allein die ganze Testzeit.
+  for (let i = 0; i < 45; i++) { await page.keyboard.insertText(`Day ${i} with a few words that wrap when the phone is folded`); await page.keyboard.press("Enter"); }
   const line = (n: number) => page.locator(".bx2-field", { hasText: new RegExp(`^Day ${n} `) });
   // Schreiben: die Zeile mit der Schreibmarke bleibt im Bild.
   await line(28).scrollIntoViewIfNeeded();
