@@ -37,8 +37,8 @@ class BasedUITest {
     private val misses = mutableListOf<String>()
     @get:Rule val test = TestName()
 
-    private fun launch(seed: Boolean = true, mail: Boolean = false, asks: Boolean = false) {
-        context.startActivity(Intent(context, MainActivity::class.java).putExtra("seed", seed).putExtra("mail", mail).putExtra("asks", asks).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+    private fun launch(seed: Boolean = true, mail: Boolean = false, asks: Boolean = false, peers: Boolean = false) {
+        context.startActivity(Intent(context, MainActivity::class.java).putExtra("seed", seed).putExtra("mail", mail).putExtra("asks", asks).putExtra("peers", peers).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
         if (!seed) return
         // The workspace lies behind the screens and is hidden from the test, so it says in its log that it is filled.
         val end = SystemClock.uptimeMillis() + 180_000
@@ -478,6 +478,28 @@ class BasedUITest {
     /** What the text of a page says, its lines apart by "|". */
     private fun said() = runCatching { seen(id("page_text"))?.text }.getOrNull().orEmpty().replace("\n", "|")
     private fun says(words: String) { for (i in 0..20) { if (said() == words) return; pause(0.25) }; miss("The page says “${said()}” instead of “$words”") }
+
+    /** Others on the page: their carets and names stay at their lines, and one can write among them. */
+    @Test fun peers() {
+        launch(peers = true)
+        search("Studio move")
+        check(wait(id("page_text"), 15) != null, "The page is not drawn by Android")
+        fun named(name: String) = wait(By.desc("$name is here"), 10)
+        val before = try { named("Grace Hopper")?.visibleBounds?.top } catch (_: StaleObjectException) { null }
+        check(before != null, "Nobody else is on the page")
+        check(named("Mac") != null, "Only one of the others is on the page")
+        photo("23-peers")
+        up()
+        photo("23b-peers-rolled")
+        down(); down()
+        pause(0.5)
+        val after = try { named("Grace Hopper")?.visibleBounds?.top } catch (_: StaleObjectException) { null }
+        check(before != null && after != null && kotlin.math.abs(after - before) < 8, "The name does not stay at its line: $before, $after")
+        // Nobody's caret is in the way of one's own.
+        named("Mac")?.let { tap(it, "the name of another") }
+        check(until(8) { if (keyboard()) true else null } == true, "No keyboard after a tap on the name of another")
+        photo("23c-peers-writing")
+    }
 
     @Test fun page() {
         launch()

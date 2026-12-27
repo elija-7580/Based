@@ -3,10 +3,16 @@
 package com.friedrichulrich.based
 
 import com.friedrichulrich.based.model.PageLine
+import com.friedrichulrich.based.model.PeerModel
+import com.friedrichulrich.based.model.Reader
 import com.friedrichulrich.based.ui.BlockLook
 import com.friedrichulrich.based.ui.isReturn
 import com.friedrichulrich.based.ui.linkAt
+import com.friedrichulrich.based.ui.peerLeft
+import com.friedrichulrich.based.ui.peerRange
 import com.friedrichulrich.based.ui.stillAt
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -26,6 +32,35 @@ class PageFieldTest {
         assertNull(stillAt(old, "One\nTwice\nThree", 4, 7))
         assertNull(stillAt(old, "One\nThree", 4, 8))
         assertNull(stillAt(old, "", 4, 7))
+    }
+
+    @Test fun othersStandInTheirBlock() {
+        fun peer(from: Int, to: Int) = PeerModel("1", "Grace Hopper", "mint", "b", from, to)
+        // The block goes from 4 to 9.
+        assertEquals(6..8, peerRange(peer(2, 4), 4, 9))
+        assertEquals(6..6, peerRange(peer(2, 2), 4, 9))
+        // The text here is shorter than theirs, or what came is wrong: never into the next block.
+        assertEquals(9..9, peerRange(peer(20, 30), 4, 9))
+        assertEquals(4..4, peerRange(peer(-3, -1), 4, 9))
+        assertEquals(8..8, peerRange(peer(4, 1), 4, 9))
+        // The name stays on the screen.
+        assertEquals(100f, peerLeft(100f, 50, 400, 8f))
+        assertEquals(342f, peerLeft(390f, 50, 400, 8f))
+        assertEquals(8f, peerLeft(2f, 50, 400, 8f))
+    }
+
+    @Test fun othersLeaveWithTheConnection() {
+        val store = Store(CoroutineScope(Job()), Haptics(null)) { _, _, _ -> }
+        fun say(page: String) = store.take("peers", Reader.parseToJsonElement("""{"page":"$page","seat":"$page","peers":[{"id":"1","name":"Mac","tone":"mint","block":"b","from":0,"to":2}]}"""))
+        assertNull(store.doc("a").peers)
+        assertTrue(say("a"))
+        assertEquals(listOf("Mac"), store.doc("a").peers?.map { it.name })
+        // Another page is open now: nobody says any more where they are on the first one.
+        assertTrue(say("b"))
+        assertNull(store.doc("a").peers)
+        assertTrue(store.take("peers", null))
+        assertNull(store.doc("b").peers)
+        assertFalse(store.take("peers", Reader.parseToJsonElement("""{"peers":1}""")))
     }
 
     @Test fun aGroundBeginsAtItsFirstLine() {
