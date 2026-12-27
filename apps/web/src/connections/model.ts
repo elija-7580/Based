@@ -146,6 +146,8 @@ export function sortConnections(items: readonly ConnectionItem[]): ConnectionIte
 /**
  * Mail- und Kalenderzeilen mit demselben Login (`account`) werden eine Zeile: „iCloud · Mail · Calendar“. Vorher stand
  * dasselbe iCloud-Konto zweimal da, mit zwei Passwörtern. Aktionen beider Dienste bleiben, „Remove“ nimmt beide weg.
+ * Zwei Postfächer mit demselben Login bleiben zwei Zeilen: In einer stünde „Pause“ zweimal, ohne zu sagen, welches
+ * Postfach gemeint ist, und „Remove“ nähme beide (Astra, 27.12.2026, M216).
  */
 export function mergeAccounts(items: readonly ConnectionItem[]): ConnectionItem[] {
   const byKey = new Map<string, ConnectionItem[]>();
@@ -156,7 +158,7 @@ export function mergeAccounts(items: readonly ConnectionItem[]): ConnectionItem[
   for (const i of items) {
     // Mail vor Kalender, gleich in welcher Reihenfolge die Quellen sich angemeldet haben.
     const parts = i.group === "accounts" && i.account ? [...byKey.get(i.account)!].sort((a, b) => Number(a.icon === "calendar") - Number(b.icon === "calendar")) : undefined;
-    if (!parts || parts.length < 2) { out.push(i); continue; }
+    if (!parts || parts.length < 2 || parts.filter((p) => p.icon !== "calendar").length > 1) { out.push(i); continue; }
     if (done.has(i.account!)) continue;
     done.add(i.account!);
     const state = parts.map((p) => p.state).sort((a, b) => worst[a] - worst[b])[0]!;

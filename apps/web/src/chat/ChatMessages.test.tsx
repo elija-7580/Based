@@ -51,3 +51,16 @@ it("ein langes Gespräch steht ohne `chat` (CLI, Coding) gleich ganz da, im Chat
     expect(shown("c1")).toBe(8);
   } finally { vi.unstubAllGlobals(); }
 });
+
+it("M221: eine leere Antwort sagt es und bietet Retry an", () => {
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} unobserve() {} });
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }));
+  const host = document.body.appendChild(document.createElement("main")), root = createRoot(host), onRetry = vi.fn();
+  const items = foldTranscript([{ type: "userMessage", text: "Hello" }, { type: "result", text: "", isError: false }]).items;
+  try {
+    flushSync(() => root.render(<ChatMessages items={items} running={false} empty={null} approvals={[]} onRetry={onRetry} onAnswer={() => undefined} />));
+    expect(host.textContent).toContain("The model sent an empty answer");
+    [...host.querySelectorAll("button")].find((b) => b.textContent?.includes("Retry"))!.click();
+    expect(onRetry).toHaveBeenCalledOnce();
+  } finally { root.unmount(); host.remove(); vi.unstubAllGlobals(); }
+});

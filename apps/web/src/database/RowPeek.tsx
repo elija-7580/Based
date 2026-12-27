@@ -30,14 +30,16 @@ function titleFirst(p: Props): boolean {
 function Title({ p }: { p: Props }) {
   const stored = p.row ? plainText(p.row.text) : "";
   const [value, setValue] = useState(stored);
-  const focused = useRef(false);
-  useEffect(() => { if (!focused.current) setValue(stored); }, [stored, p.rowID]);
+  // Nur eigenes Getipptes bleibt stehen. Ein unberührtes Feld zeigt auch mit Fokus den Namen von jetzt: Sonst schriebe der
+  // nächste Buchstabe den alten zurück, wenn die Seite inzwischen woanders umbenannt wurde.
+  const typed = useRef(false);
+  useEffect(() => { if (!typed.current) setValue(stored); }, [stored, p.rowID]);
   return (
     <h1 className="t-title row-peek-title">
       <input className="title-input" aria-label="Row title" placeholder="Untitled" value={value} readOnly={p.readOnly || p.locked}
         data-autofocus={titleFirst(p) ? "" : undefined}
-        onFocus={() => (focused.current = true)} onBlur={() => (focused.current = false)}
-        onChange={(e) => { setValue(e.target.value); p.store.setText(p.rowID, e.target.value); }}
+        onBlur={() => { typed.current = false; setValue(stored); }}
+        onChange={(e) => { typed.current = true; setValue(e.target.value); p.store.setText(p.rowID, e.target.value); }}
         onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} />
     </h1>
   );
@@ -123,6 +125,10 @@ function usePeekEscape(close: () => void) {
   const closeRef = useRef(close);
   closeRef.current = close;
   useEffect(() => {
+    // Dieses Esc gehört der Ansicht dahinter. Danach gilt es als verbraucht: Die Hülle des Peeks hört am Dokument mit und
+    // schlösse ihn sonst mit demselben Druck.
+    let behind: KeyboardEvent | undefined;
+    const claim = (e: KeyboardEvent) => { if (e === behind) e.preventDefault(); };
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
       const peek = document.querySelector(".row-peek-body");
@@ -137,6 +143,8 @@ function usePeekEscape(close: () => void) {
         if (t.closest("[data-testid=block-editor] [data-editable-id]")) return;
         if (t.closest("input, textarea, select") && !t.matches(".title-input")) return;
       } else {
+        // Was die Ansicht dahinter noch aufzuheben hat, geht vor: markierte Zellen, gewählte Zeilen, die Karte an einem Pin.
+        if (t?.closest(".dbui-scroll, .dbui-list-wrap, .dbui-board-wrap, .dbui-map-canvas, .dbui-chart")?.querySelector("[data-range], [data-testid=selection-bar], .dbui-map-card, .dbui-chart-rows")) { behind = e; return; }
         // Fokus dahinter: Felder und die Tabelle (Esc hebt dort erst Auswahl/Bearbeitung auf) haben Vorrang.
         if (e.defaultPrevented || (t && t.closest("input, textarea, select, [contenteditable=true], [role=grid] .dbui-cell.active"))) return;
       }
@@ -145,7 +153,8 @@ function usePeekEscape(close: () => void) {
       closeRef.current();
     };
     document.addEventListener("keydown", onKey, true);
-    return () => document.removeEventListener("keydown", onKey, true);
+    document.body.addEventListener("keydown", claim);
+    return () => { document.removeEventListener("keydown", onKey, true); document.body.removeEventListener("keydown", claim); };
   }, []);
 }
 

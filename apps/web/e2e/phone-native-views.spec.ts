@@ -132,7 +132,7 @@ test("Formular: Pflicht, Prüfung aus dem Web, Absenden, noch eine Antwort", asy
     { id: "v-form", name: "Join", type: "form", extra: { properties: ["title", "mail", "st", "tags", "loc"].map((id) => ({ id, visible: true })), form: { title: "Join us", questions: { mail: { required: true, description: "We only write once." } } } } }, { id: "v-list", name: "Answers", type: "list", extra: { properties: ["title", "mail", "st"].map((id) => ({ id, visible: true })) } }] });
   await expect.poll(async () => (await list(page))?.form?.title).toBe("Join us");
   const seen = (await list(page))!;
-  expect(seen).toMatchObject({ layout: "form", form: { submit: "Submit", responses: "0 responses", questions: [{ title: "Name", required: true }, { title: "Email", required: true, help: "We only write once.", items: [{ kind: "text", keys: "email" }] }, { title: "Status", options: {} }, { title: "Topics", options: { many: true } }, { title: "Place", items: [{}, {}, {}, {}] }] } });
+  expect(seen).toMatchObject({ layout: "form", form: { submit: "Submit", responses: "0 pages in this database", questions: [{ title: "Name", required: true }, { title: "Email", required: true, help: "We only write once.", items: [{ kind: "text", keys: "email" }] }, { title: "Status", options: {} }, { title: "Topics", options: { many: true } }, { title: "Place", items: [{}, {}, {}, {}] }] } });
   expect(seen.create).toBeUndefined();
   expect(seen.tools.map((t) => t.label)).toEqual(["Edit form", "View settings"]);
 
@@ -151,7 +151,7 @@ test("Formular: Pflicht, Prüfung aus dem Web, Absenden, noch eine Antwort", asy
   await act(page, "list", "set", "mail", "ada@example.com");
   await expect.poll(async () => (await list(page))?.form?.questions[1]!.error).toBeUndefined();
   expect(await send()).toBe(true);
-  await expect.poll(async () => (await list(page))?.form).toMatchObject({ responses: "1 response", done: { title: "Response submitted", button: "Submit another response" } });
+  await expect.poll(async () => (await list(page))?.form).toMatchObject({ responses: "1 page in this database", done: { title: "Response submitted", button: "Submit another response" } });
   await act(page, "list", "press", "again");
   await expect.poll(async () => (await list(page))?.form?.done).toBeUndefined();
   expect((await list(page))!.form!.questions[0]!.items[0]!.value).toBe("");

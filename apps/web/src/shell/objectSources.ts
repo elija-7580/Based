@@ -3,7 +3,7 @@
 //
 // Quellen des Objekt-Verzeichnisses (Etappe 3, 12.12.2026): je Art eine, aus den Daten, die die Bereiche schon
 // lesen (Worker-Abfragen, Mail-Server). Seiten und Aufgaben-Zeilen sucht das Seitenverzeichnis, darum fehlen sie hier.
-import type { DriveSnapshot } from "@based/core";
+import { SWIFT_REFERENCE_DATE_UNIX_MS, type DriveSnapshot } from "@based/core";
 import { aiEnabled } from "./ai.js";
 import { plainLine } from "./format.js";
 import type { CallListItem } from "../worker/calls.js";
@@ -12,6 +12,8 @@ import type { CustomersOverview } from "../worker/customers.js";
 import { objectsChanged, registerObjectSource, type ObjectEntry } from "./objectDirectory.js";
 
 const day = (ms: number) => new Date(ms).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+/** Records zählen Sekunden seit 2001 (Astra, 27.12.2026, M207: der Lauf von heute stand mit „10 Jan“ da). */
+const recordDay = (seconds: number) => day(seconds * 1000 + SWIFT_REFERENCE_DATE_UNIX_MS);
 
 /** Arten ohne Quelle, mit Grund (Vertragstest: jede Art hat eine Quelle oder steht hier). */
 export const OBJECTS_WITHOUT_SOURCE: Record<string, string> = {
@@ -71,10 +73,10 @@ export function registerBuiltinObjectSources(client: StoreClient): () => void {
     registerObjectSource({
       type: "run",
       // Ohne Suchwort die neuesten Läufe aus dem Schnappschuss; mit Suchwort die ganze Geschichte (F15)
-      list: async () => (await agents()).runs.map((r) => ({ id: r.id, title: r.data.title || r.name, detail: day(r.updatedAt) })),
+      list: async () => (await agents()).runs.map((r) => ({ id: r.id, title: r.data.title || r.name, detail: recordDay(r.updatedAt) })),
       search: async (q) => (await client.agents<Array<{ id: string; title: string; updatedAt: number; result?: string }>>({ op: "searchRuns", q, limit: 8 }))
         // Zeile und Lauf heißen oft gleich: Beim Lauf steht, was herauskam (Astra, 25.12.2026).
-        .map((r) => ({ id: r.id, title: r.title, detail: [r.result && plainLine(r.result), day(r.updatedAt)].filter(Boolean).join(" · ") })),
+        .map((r) => ({ id: r.id, title: r.title, detail: [r.result && plainLine(r.result), recordDay(r.updatedAt)].filter(Boolean).join(" · ") })),
     }),
     registerObjectSource({
       type: "event",

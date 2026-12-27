@@ -142,3 +142,37 @@ describe("Zusammenführen: lange und dichte Texte", () => {
     for (const c of "一业丞万丒丘专丕不両丣丌七丏丗且丙丐丟世丂") expect(both.split(c), c).toHaveLength(2);
   });
 });
+
+describe("Zwei Geräte ändern denselben Termin (M223)", () => {
+  const HOUR = 3_600_000;
+  const event = { v: 1, revision: "r0", title: "Vet", startMs: HOUR, endMs: 2 * HOUR, allDay: false, zone: "Europe/Vienna", location: "", notes: "" };
+  const at = (wall: number, change: Record<string, unknown>) => {
+    const calendarEvent = { ...event, ...change };
+    return { kind: "block", data: { id: "e", type: "calendarEvent", parent: "w", sk: "a", text: calendarEvent.title, props: { calendarEvent }, stamp: { wall, counter: 0, node: "n" + wall } } } as unknown as WireRecord;
+  };
+  const both = (ours: WireRecord, theirs: WireRecord) => (mergeConcurrentBlock(at(1, {}), ours, theirs)!.data as unknown as { text: string; props: { calendarEvent: Record<string, unknown> } });
+
+  it("Ort hier, Notiz dort: beides bleibt, auf beiden Geräten mit derselben neuen Revision", () => {
+    const a = at(2, { revision: "ra", location: "North gate" }), b = at(3, { revision: "rb", notes: "Bring papers" });
+    const x = both(a, b).props.calendarEvent, y = both(b, a).props.calendarEvent;
+    expect(x).toMatchObject({ location: "North gate", notes: "Bring papers", startMs: HOUR });
+    expect(y).toEqual(x);
+    expect(["r0", "ra", "rb"]).not.toContain(x.revision);
+    expect(x.revision).toMatch(/^[^:]+$/);
+  });
+  it("die Zeit kommt als Ganzes von einer Seite, der Titel steht nur einmal da", () => {
+    const got = both(at(2, { revision: "ra", startMs: 3 * HOUR, endMs: 4 * HOUR, title: "Vet Mira" }), at(3, { revision: "rb", endMs: 5 * HOUR, title: "Vet Otis" }));
+    expect(got.props.calendarEvent).toMatchObject({ startMs: HOUR, endMs: 5 * HOUR, title: "Vet Otis" });
+    expect(got.text).toBe("Vet Otis");
+    // Verschoben hier, umbenannt dort
+    expect(both(at(2, { revision: "ra", startMs: 3 * HOUR, endMs: 4 * HOUR }), at(3, { revision: "rb", title: "Vet Otis" })).props.calendarEvent).toMatchObject({ startMs: 3 * HOUR, endMs: 4 * HOUR, title: "Vet Otis" });
+  });
+  it("zwei geänderte Tage einer Serie bleiben beide", () => {
+    const got = both(at(2, { revision: "ra", exceptions: { "2026-01-05": null } }), at(3, { revision: "rb", exceptions: { "2026-01-06": { title: "Later" } } }));
+    expect(got.props.calendarEvent.exceptions).toEqual({ "2026-01-05": null, "2026-01-06": { title: "Later" } });
+  });
+  it("nur eine Seite hat geändert: ihr Stand samt Revision", () => {
+    const a = at(2, { revision: "ra", location: "North gate" });
+    expect(both(a, at(3, {})).props.calendarEvent).toEqual({ ...event, revision: "ra", location: "North gate" });
+  });
+});

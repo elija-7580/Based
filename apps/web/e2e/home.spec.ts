@@ -544,8 +544,8 @@ test("Startseite: Zustände der Auftragskarte, Agent-Einstellungen, Projekt-Deta
   await card(page).getByRole("button", { name: "File as note" }).click();
   await page.goto("/#prefs-agent-work");
   const s = page.getByTestId("agent-settings");
-  await s.getByRole("spinbutton", { name: "Without asking, per task" }).fill("0.2");
-  await s.getByRole("spinbutton", { name: "Without asking, per task" }).press("Tab");
+  await s.getByRole("textbox", { name: "Without asking, per task" }).fill("0.2");
+  await s.getByRole("textbox", { name: "Without asking, per task" }).press("Tab");
   await s.getByRole("button", { name: "Save" }).click();
   await expect(s.getByTestId("agent-settings-status")).toHaveText("Saved");
   await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Back" }).click();

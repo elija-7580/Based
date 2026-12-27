@@ -552,6 +552,10 @@ test("Drive: eigene Leiste mit Ansichten und Ordnern statt des Seitenbaums", asy
   await expect(area).toHaveAttribute("aria-label", "Drive");
   await expect(page.getByTestId("drive-nav-drive")).toHaveAttribute("aria-current", "page");
   await expect(area).toContainText("No folders yet");
+  // M228: Pfeile wandern in der Leiste, solange der Fokus dort steht, und springen nicht in die Liste
+  await page.getByTestId("drive-nav-drive").focus();
+  await page.keyboard.press("ArrowDown");
+  await expect.poll(() => area.evaluate((el) => el.contains(document.activeElement))).toBe(true);
 
   // Ordner über das Plus der Leiste; er erscheint dort mit Zähler, sobald etwas darin liegt
   await page.getByTestId("drive-nav-new-folder").click();
@@ -600,6 +604,8 @@ test("Drive: Suche im Inhalt findet Text in PDFs mit Seite und öffnet dort", as
   await expect(pdfHit).toContainText("Page 2");
   await expect(pdfHit.locator("mark")).toHaveText("Second");
   await expect(hits.locator('[data-drive-hit][data-name="notes.txt"] mark')).toHaveText("Second");
+  // M215: der Kopf zählt auch Treffer im Inhalt, sonst stünde dort „0 items“
+  await expect(page.getByTestId("drive-count")).toHaveText("2 documents by content");
   // ↓ aus der Suche, j bis zum Treffer, Enter öffnet das PDF auf Seite 2
   await page.keyboard.press("ArrowDown");
   for (let i = 0; i < 4; i++) {

@@ -126,14 +126,16 @@ export function EventDialog(props: Props) {
   const native = nativeScreens();
   // Am iPhone liest man einen Termin zuerst; „Edit“ macht daraus das Formular.
   const [reading, setReading] = useState(native && !!event);
-  if (event && (readOnly || event.locked || !event.ref || !calendars.some((c) => c.id === event.calendarID && !c.readOnly))) {
+  // Fällt der Anbieter mitten im Ändern aus, fehlt sein Kalender hier: Das Formular bleibt mit dem Getippten stehen (M203).
+  const [typed, setTyped] = useState(false);
+  if (event && !typed && (readOnly || event.locked || !event.ref || !calendars.some((c) => c.id === event.calendarID && !c.readOnly))) {
     if (native) return <NativeDetails event={event} onMeetingNotes={props.onMeetingNotes} close={() => onClose()} />;
     return <EventDetails event={event} onMeetingNotes={props.onMeetingNotes} close={() => onClose()} />;
   }
-  return <EventForm key={JSON.stringify([event?.ref, scope])} {...props} scope={scope} switchScope={setScope} reading={reading} edit={() => setReading(false)} />;
+  return <EventForm key={JSON.stringify([event?.ref, scope])} {...props} scope={scope} switchScope={setScope} onTyped={setTyped} reading={reading} edit={() => setReading(false)} />;
 }
 
-function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => void; reading: boolean; edit: () => void }) {
+function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => void; onTyped: (typed: boolean) => void; reading: boolean; edit: () => void }) {
   const { event, client, onClose, preferred, calendars, scope, switchScope } = props;
   const writable = calendars.filter((c) => !c.readOnly);
   const schedule = !!props.scheduleTask || !!props.defaultTask;
@@ -162,11 +164,15 @@ function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => 
   const dirty = props.dirty;
   useEffect(() => { if (!dirty) return; dirty.current = changed; return () => { dirty.current = false; }; }, [dirty, changed]);
 
+  const { onTyped } = props;
+  useEffect(() => { onTyped(changed); }, [onTyped, changed]);
+
   const local = calendar === LOCAL_CALENDAR.id;
   const series = local && !!event?.seriesID;
   const instance = series && scope === "occurrence";
   const canRepeat = local && !instance;
   const target = writable.find((c) => c.id === calendar);
+  const lost = target ? "" : changed && calendar ? "This calendar can’t be reached right now. Your changes stay here until you can save them." : "Choose an available calendar.";
   const disabled = busy || !target || editingDuration || (local && schedule && !task);
   const removeLabel = series ? instance ? "Delete occurrence" : "Delete series" : "Delete event";
   const nextScope = scope === "occurrence" ? "series" : "occurrence";
@@ -308,7 +314,7 @@ function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => 
   const sheet = (): NativeForm => reads?.form ?? eventForm({
     id: JSON.stringify(["edit", event?.id, scope]), name: event ? "Edit event" : schedule ? "Schedule a task" : "New event", save: event ? "Save" : "Add",
     title, time, repeat, location, url, notes, disabled: disabled || !title.trim() || typeof wrong === "string", busy, dirty: changed, canRepeat,
-    error: target ? error || (local ? loadError : "") : "Choose an available calendar.", ...(typeof wrong === "string" ? { wrongTime: wrong } : {}), localTime: localTimeText(time),
+    error: lost || error || (local ? loadError : ""), ...(typeof wrong === "string" ? { wrongTime: wrong } : {}), localTime: localTimeText(time),
     ...(series ? { scope: { value: scope, note: scopeNote || undefined } } : {}),
     picks: [...(canChangeCalendar ? [{ id: "calendar", label: "Calendar", symbol: "calendar", value: calendar, choices: writable.map((c) => ({ id: c.id, label: c.name })) }] : []),
       { id: "free", label: "Show as", symbol: "circle.lefthalf.filled", value: free ? "free" : "busy", choices: showAs },
@@ -388,8 +394,7 @@ function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => 
         onMeetingNotes={scope === "occurrence" ? props.onMeetingNotes : undefined} disabled={changed || busy} />
       <BasedTextArea label="Notes" value={notes} rows={2} maxLength={16000} onChange={(v) => modify(setNotes, v)} />
       {!local && target ? <span className="t-desc">Syncs to {target.name}.</span> : null}
-      {!target || error || (local && loadError) ? <p className="event-warning" role="alert">{!target
-        ? "Choose an available calendar." : error || loadError}</p> : null}
+      {!target || error || (local && loadError) ? <p className="event-warning" role="alert">{lost || error || loadError}</p> : null}
       {ask}
     </div>
   </BasedInlineForm>;

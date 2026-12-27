@@ -171,3 +171,17 @@ it.each([["occurrence", "Occurrence updated"], ["series", "Series updated"]] as 
   store.undoStep(Number((step.undo as { step: string }).step.split(":")[1]));
   expect(workspaceEvents(store, range)).toEqual(before);
 });
+
+it("M203: Getipptes bleibt stehen, wenn der Kalender mitten im Ändern ausfällt", () => {
+  const plain = { ...event, seriesID: undefined, seriesFields: undefined, recurrence: undefined } as unknown as CalendarEvent;
+  flushSync(() => root.render(<EventDialog {...props} event={plain} />));
+  const input = document.querySelector<HTMLInputElement>("input")!;
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "Moved review");
+  flushSync(() => input.dispatchEvent(new Event("input", { bubbles: true })));
+  flushSync(() => undefined);
+  flushSync(() => root.render(<EventDialog {...props} calendars={[]} readOnly event={plain} />));
+  expect(document.querySelector<HTMLInputElement>("input")?.value).toBe("Moved review");
+  expect(document.body.textContent).toContain("Your changes stay here until you can save them.");
+  save();
+  expect(command).not.toHaveBeenCalled();
+});
