@@ -660,7 +660,7 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
           submit={submitNative} again={submitRequest} onDraft={onDraft} onRetry={() => report(controller.retry())} onOpen={openHit} onSettings={openModelSettings} onSchedule={schedule} onCancelEdit={cancelEdit} onNew={nothingNew ? undefined : startNew} onChats={() => { setFromList(true); setPane("history"); }} fromList={fromList}
           onProject={(projectID) => history?.navigate({ name: "chat", projectID })} jump={jump?.message && jump.id === s.chatID && !s.loading ? jump.message : undefined} onJumped={() => setJump(undefined)} onGithub={(text) => setGithub((g) => ({ text, n: g.n + 1 }))} extras={extras} />}
       {scheduling && !agents && !loadError ? <NativeScheduleWait close={() => setScheduled(undefined)} /> : null}
-      {scheduling && agents && writable ? <NativeSchedule client={client} snap={agents} initial={scheduled} close={() => setScheduled(undefined)} manage={manageSchedule} /> : null}
+      {scheduling && agents ? <NativeSchedule client={client} writable={writable} snap={agents} initial={scheduled} close={() => setScheduled(undefined)} manage={manageSchedule} /> : null}
       {renaming?.at === "title" ? <NativeChatName title={renaming.title} onSave={saveName} onClose={endRename} /> : null}
       {skillDraft ? <NativeSkill draft={skillDraft} onSave={saveSkill} onClose={() => setSkillDraft(undefined)} /> : null}
       {comparing && <CompareDialog controller={controller} config={config} close={() => setComparing(false)} settings={() => { setComparing(false); chatSettings(); }} />}
