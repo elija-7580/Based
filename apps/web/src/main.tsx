@@ -482,7 +482,7 @@ function start(guest: GuestBoot | undefined) {
     .then((r) => {
       // Ohne dauerhaften Speicher bleibt das Journal liegen: es holte die Zeichen nur in den Arbeitsspeicher und wäre dann gelöscht.
       if (!guest && r.persistent) void client.replayJournal(journalStorage()).then((n) => { if (n > 0) diagnosticsLog.add("info", `restored ${n} unsaved change${n === 1 ? "" : "s"} from the last session`); }, () => undefined)
-        .then(async () => restoreCells(client, await drafts ?? [])).catch(() => undefined);
+        .then(async () => restoreCells(client, await drafts ?? [], !!syncConfig.get()?.url || syncConfig.unread())).catch(() => undefined);
       if (r.created && r.homePageID) recentPages.touch(r.homePageID);
       if (!guest && syncConfig.unread()) followSync(client);
       // BSD-275: frischer Workspace → Willkommensbildschirm an Stelle von Home (nicht für Gäste, nicht in E2E-Browsern)
