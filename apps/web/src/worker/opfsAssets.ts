@@ -55,8 +55,13 @@ export async function openOpfsAssets(dirName = "assets"): Promise<AssetBlobStore
             at += written;
           }
           access.flush();
-        } finally {
           access.close();
+        } catch (error) {
+          // A partial file is useless and would hold the last free space on a full disk.
+          try { access.truncate(0); } catch { /* removed below */ }
+          access.close();
+          await dir.removeEntry(hash).catch(() => undefined);
+          throw error;
         }
       } else {
         const w = await h.createWritable();

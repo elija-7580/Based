@@ -25,9 +25,10 @@ async function setup(limit = 2) {
     getFile: async () => new File([disk], "asset"),
     createSyncAccessHandle: async () => sync,
   };
-  const root = { getDirectoryHandle: async () => ({ getFileHandle: async () => handle }) };
+  const removeEntry = vi.fn(async () => { expect(close).toHaveBeenCalled(); });
+  const root = { getDirectoryHandle: async () => ({ getFileHandle: async () => handle, removeEntry }) };
   vi.stubGlobal("navigator", { storage: { getDirectory: async () => root } });
-  return { store: await openOpfsAssets(), id: await sha256Hex(source), sync };
+  return { store: await openOpfsAssets(), id: await sha256Hex(source), sync, removeEntry, size: () => disk.length };
 }
 
 it("re-fetches a truncated blob and finishes all partial writes", async () => {
@@ -48,4 +49,13 @@ it("closes the file and never advertises a failed write as complete", async () =
   await expect(store.put(id, source)).rejects.toThrow("Incomplete");
   expect(sync.close).toHaveBeenCalledOnce();
   expect(await store.has(id)).toBe(false);
+});
+
+it("gives the room back when the disk fills up halfway", async () => {
+  const { store, id, sync, removeEntry, size } = await setup();
+  const write = sync.write.getMockImplementation()!;
+  sync.write.mockImplementationOnce(write).mockImplementation(() => { throw new Error("No space available for this operation"); });
+  await expect(store.put(id, source)).rejects.toThrow("No space available");
+  expect(size()).toBe(0);
+  expect(removeEntry).toHaveBeenCalledWith(id);
 });
