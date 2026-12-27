@@ -6,7 +6,7 @@ import { copyText } from "../shell/copyText.js";
 import { routeToHash } from "../shell/router.js";
 import { isChatPanelOpen, toggleChatPanel } from "./panel.js";
 import { ChatGPTLogin } from "./ChatGPTLogin.js";
-import { ClaudeLogin } from "./ClaudeLogin.js";
+import { ClaudeLogin, ownClaudeSignIn } from "./ClaudeLogin.js";
 import { ModelPicker } from "./ModelPicker.js";
 import { NativeModels } from "./NativeModels.js";
 import { nativeScreens } from "../mobile/nativeScreens.js";
@@ -136,7 +136,7 @@ function PlanPanel({ config, on, kind, sheet = false, onUse }: PlanPanelProps & 
     return () => { alive = false; clearTimeout(timeout); };
   }, [attempt, kind, client?.opts.url, client?.opts.token]);
   const canLogin = kind === "chatgpt" ? status && "login" in status && status.login === "none" && status.installed && status.fix === "codex login"
-    : status && "loggedIn" in status && !status.loggedIn && status.installed && status.fix === "claude";
+    : status && "loggedIn" in status && !status.loggedIn && status.installed && status.fix === "claude" && !ownClaudeSignIn(status.signIn);
   useEffect(() => {
     if (!status?.fix || canLogin) return;
     window.addEventListener("focus", check);
@@ -179,6 +179,7 @@ function PlanPanel({ config, on, kind, sheet = false, onUse }: PlanPanelProps & 
         {(!canLogin || details) && <p className="t-desc" role="status">{status?.fix && !details
           ? (!status.installed ? tool + " needs to be installed." : "login" in status && status.login === "apiKey"
             ? "Codex is using an API key. Switching accounts affects everyone using this server."
+            : kind === "claude" && status && "signIn" in status && ownClaudeSignIn(status.signIn) ? "Sign in to Claude Code yourself, in a terminal on the connected computer."
             : "Finish setting up " + name + " on the connected computer.")
           : status?.summary ?? error ?? "Checking " + tool + "…"}</p>}
         {status?.fix && !details && <div className="ai-actions">

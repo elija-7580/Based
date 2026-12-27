@@ -168,6 +168,8 @@ export class ShareService {
   private readonly unobserve: () => void;
   /** BSD-284: Long-Polls wecken, wenn eine Freigabe neuen Inhalt sichtbar macht (setzt die App). */
   onScopeChange?: () => void;
+  /** Nutzer, Freigaben oder Links sind anders: Offene Echtzeit-Verbindungen neu prüfen (setzt die App). */
+  onAccessChange?: () => void;
   /** Für Schritte mit eigener Transaktion, während eine Änderung samt Protokolleintrag offen ist (audit.ts `afterCommit`). */
   later: (step: () => void) => void = (step) => step();
   /** Seit dem Laden wurde `state` geändert. */
@@ -337,6 +339,7 @@ export class ShareService {
     this.known = undefined;
     this.near = undefined;
     this.persistence.setMeta(META_KEY, JSON.stringify(this.state));
+    this.onAccessChange?.();
   }
 
   /** Die Datenbank hat eine Änderung zurückgenommen: `state` gilt wieder so, wie es dort steht. */
@@ -938,7 +941,7 @@ export class ShareService {
     const stamps = new Map([...body.stamps].filter(([k]) => accepted.has(k)));
     const who = ShareService.who(p);
     const settle = who ? this.assets.beforePush(who, allowed, deletions, (hash) => this.canReadAsset(p, hash)) : undefined;
-    const reply = sync.pushDecoded({ records: allowed, deletions, stamps, seen: body.seen, guest: true });
+    const reply = sync.pushDecoded({ records: allowed, deletions, stamps, seen: body.seen, guest: who ?? "guest" });
     settle?.();
     // Was dieser Push in den Papierkorb gelegt hat, merkt sich der Server als „von diesem Gast gelöscht“: nur das
     // sieht er dort weiter und kann es zurückholen. Maßgeblich ist, was jetzt im Store steht (ein älterer Stand des

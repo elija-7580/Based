@@ -7,6 +7,7 @@ import { BasedButton, BasedPicker } from "@based/ui/astryx";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { aiConfig, PROVIDERS, providerInfo, type ProviderKind } from "../../chat/aiConfig.js";
 import { ChatGPTPanel, ClaudePlanPanel } from "../../chat/AiSettingsSection.js";
+import { ownClaudeSignIn } from "../../chat/ClaudeLogin.js";
 import { ProviderEditor } from "../../chat/ProviderEditor.js";
 import { ModelLogo } from "../../connections/ConnectionIcon.js";
 import { Icon } from "../../icons.js";
@@ -17,7 +18,9 @@ import { useMacServer } from "./useMacServer.js";
 import "../../connections/connections.css";
 
 const MAIN: readonly { kind: ProviderKind; title: string; text: string; action: string }[] = [
-  { kind: "claude", title: "Claude", text: "With your Claude subscription.", action: "Sign in" },
+  // Based Notes bietet keine Claude-Anmeldung an (ClaudeLogin.tsx): dort nur der Weg über das eigene Claude Code.
+  ownClaudeSignIn(undefined) ? { kind: "claude", title: "Claude", text: "Through the Claude Code you signed in to yourself.", action: "Set up" }
+    : { kind: "claude", title: "Claude", text: "With your Claude subscription.", action: "Sign in" },
   { kind: "chatgpt", title: "ChatGPT", text: "With your ChatGPT subscription.", action: "Sign in" },
   { kind: "mistral", title: "Mistral", text: "With an API key. You pay Mistral per use.", action: "Add key" },
   { kind: "deepseek", title: "DeepSeek", text: "With an API key. It stores data in China, so keep private pages away from it.", action: "Add key" },

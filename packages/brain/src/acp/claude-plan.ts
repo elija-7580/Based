@@ -22,6 +22,8 @@ export interface ClaudePlanStatus {
   agent: string;
   /** Arbeitsordner für Chat-Sitzungen (erster `--coding-root`). */
   cwd: string | undefined;
+  /** `terminal`: Based bietet hier keine eigene Anmeldung an, der Nutzer meldet Claude Code selbst an (`fix`). Fehlt bei älteren Servern. */
+  signIn?: "terminal";
 }
 
 /** Modellnamen des Anbieters „Claude plan“: Claude Code wählt das Modell des Abos selbst. */
