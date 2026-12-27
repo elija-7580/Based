@@ -480,6 +480,8 @@ export function drawShape(ctx: Ctx, theme: BoardTheme, o: WBShape, zoom: number,
         ctx.fill();
         if (legible(10.5)) drawText(ctx, theme, "PAGE", { x: o.x + 10, y: o.y + 9, w: 40, h: 22 }, { size: 10, weight: 600, color: theme.muted, lineHeight: 1.3, align: "center", middle: true });
         if (legible(13)) drawText(ctx, theme, (o.ref ? res?.title?.(o.ref) : undefined) || o.text || "Untitled", { x: o.x + 60, y: o.y + 10, w: o.w - 72, h: 20 }, { size: 13, weight: 600, color: theme.ink, lineHeight: 1.5 });
+        // Nur einige Seiten zeigen ihren Inhalt zugleich; er liegt über diesem Satz.
+        if (legible(13)) drawText(ctx, theme, "Select to show this page", { x: o.x + 16, y: o.y + PREVIEW_HEADER + 12, w: o.w - 32, h: 20 }, { size: 13, weight: 500, color: theme.muted, lineHeight: 1.5 });
         break;
       }
       // Seitenkarte: eine echte Seite auf dem Board (Doppelklick öffnet sie).

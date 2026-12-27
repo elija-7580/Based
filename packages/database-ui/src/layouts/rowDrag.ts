@@ -57,6 +57,9 @@ export function useRowDrag(o: {
     onDragStart: (e: DragEvent<HTMLElement>) => { dragging = { rowID, groupID }; e.dataTransfer.setData(ROW_DRAG_TYPE, rowID); e.dataTransfer.effectAllowed = "move"; },
     onDragEnd: () => { dragging = null; setDrop(null); },
   }, [fixed]);
+  const place = (rowID: string, from: string | null, to: RowDrop) => {
+    if (!applyRowDrop(o.store, o.view, o.group, rowID, from, to) && to.rowID && to.rowID !== rowID && o.view.sorts?.length) o.onSorted?.(rowID, to);
+  };
   const container = o.locked || o.touch ? {} : {
     onDragOver: (e: DragEvent<HTMLElement>) => {
       if (!dragging) return;
@@ -74,7 +77,7 @@ export function useRowDrag(o: {
       setDrop(null);
       if (!d || !t) return;
       e.preventDefault();
-      applyRowDrop(o.store, o.view, o.group, d.rowID, d.groupID, t);
+      place(d.rowID, d.groupID, t);
     },
   };
   /** Ziehen mit dem Finger: dieselben Ziele und derselbe Schritt wie mit der Maus. */
@@ -91,7 +94,7 @@ export function useRowDrag(o: {
       drop() {
         setDrop(null);
         if (!last || last.rowID === rowID) return;
-        if (!applyRowDrop(o.store, o.view, o.group, rowID, groupID, last) && last.rowID && o.view.sorts?.length) o.onSorted?.(rowID, last);
+        place(rowID, groupID, last);
       },
       cancel() { setDrop(null); },
     };

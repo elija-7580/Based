@@ -102,6 +102,10 @@ export interface AssetSyncStatus {
   downloading: number;
   /** Endgültig abgelehnte Uploads (zu groß …). */
   failed: number;
+  /** Davon: zu groß für den Server. */
+  tooLarge: number;
+  /** Davon: die Datei liegt nicht mehr auf diesem Gerät. */
+  missing: number;
   lastError?: AssetErrorCode;
 }
 
@@ -213,12 +217,15 @@ export class AssetSync {
 
   status(): AssetSyncStatus {
     const open = this.queue.filter((q) => !q.failed);
+    const count = (why: QueuedUpload["failed"]) => this.queue.filter((q) => q.failed === why).length;
     const s: AssetSyncStatus = {
       pending: open.length,
       uploadedBytes: this.uploadedBytes,
       totalBytes: open.reduce((n, q) => n + q.size, 0),
       downloading: this.downloads.size,
       failed: this.queue.length - open.length,
+      tooLarge: count("too-large"),
+      missing: count("missing"),
     };
     if (this.lastError) s.lastError = this.lastError;
     return s;
@@ -318,7 +325,15 @@ export class AssetSync {
     await this.blobs.delete(hash);
   }
 
-  /** Einen lokal vorhandenen Blob (erneut) zum Hochladen vormerken. */
+  /** Gescheiterte Einträge vergessen, die nichts mehr nennt (`used`): sonst stünde ihre Meldung für immer da. Die Bytes bleiben. */
+  dropFailed(used: ReadonlySet<string>) {
+    const left = this.queue.filter((q) => !q.failed || used.has(q.hash));
+    if (left.length === this.queue.length) return;
+    this.queue = left;
+    this.saveQueue();
+    this.emit();
+  }
+
   /** Alles, was auf diesem Gerät liegt, noch einmal anbieten; was der Server schon hat, kostet je Datei eine Nachfrage. */
   async enqueueAll() {
     const local = await this.blobs.list();
@@ -337,6 +352,7 @@ export class AssetSync {
     this.emit();
   }
 
+  /** Einen lokal vorhandenen Blob (erneut) zum Hochladen vormerken. */
   enqueue(hash: string, size: number) {
     if (this.stopped) this.queue = this.loadQueue();
     const existing = this.queue.find((q) => q.hash === hash);

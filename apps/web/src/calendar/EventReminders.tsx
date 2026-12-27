@@ -38,7 +38,10 @@ async function upcoming(client: StoreClient, fromMs: number, toMs: number, local
 
 export function EventReminders({ client, enabled, onOpen }: { client: StoreClient; enabled: boolean; onOpen: (event: CalendarEvent) => void }) {
   const lead = useSyncExternalStore(calendarRemind.subscribe, calendarRemind.get);
-  const [shown, setShown] = useState<{ event: CalendarEvent; title: string; body: string }>();
+  // Beginnen zwei Termine zugleich, kommen ihre Hinweise nacheinander; vorher überschrieb der zweite den ersten.
+  const [queue, setQueue] = useState<{ event: CalendarEvent; title: string; body: string }[]>([]);
+  const shown = queue[0];
+  const next = () => setQueue((q) => q.slice(1));
   // Ein neuer oder verschobener Based-Termin zählt sofort, nicht erst beim nächsten Nachladen.
   const revision = useSyncExternalStore(client.subscribe, () => client.getState().agents?.workspaceCalendarRevision);
   const stale = useRef(false);
@@ -65,14 +68,15 @@ export function EventReminders({ client, enabled, onOpen }: { client: StoreClien
       for (const event of due) {
         fired.add(eventKey(event));
         const text = reminderText(event, now);
-        if (!globalThis.document?.hidden) { setShown({ event, ...text }); continue; }
-        if (typeof Notification === "undefined" || Notification.permission !== "granted") { setShown({ event, ...text }); continue; }
+        const show = () => setQueue((q) => [...q, { event, ...text }]);
+        if (!globalThis.document?.hidden) { show(); continue; }
+        if (typeof Notification === "undefined" || Notification.permission !== "granted") { show(); continue; }
         try {
           const alert = new Notification(text.title, { body: text.body, tag: "based-event-" + eventKey(event) });
           alert.onclick = () => { globalThis.focus?.(); open.current(event); alert.close(); };
         } catch {
           // manche Umgebungen erlauben Hinweise nur aus einem Service Worker: dann steht der Hinweis in der App
-          setShown({ event, ...text });
+          show();
         }
       }
     };
@@ -83,11 +87,11 @@ export function EventReminders({ client, enabled, onOpen }: { client: StoreClien
   // Länger als ein gewöhnlicher Hinweis (4 s): eine Erinnerung soll man nicht verpassen, nur weil man gerade tippt.
   useEffect(() => {
     if (!shown) return;
-    const timer = setTimeout(() => setShown(undefined), STAY);
+    const timer = setTimeout(next, STAY);
     return () => clearTimeout(timer);
   }, [shown]);
   return <BasedToast open={!!shown} testID="event-reminder"
-    action={shown ? <BasedButton label="Open" variant="ghost" onClick={() => { open.current(shown.event); setShown(undefined); }} /> : undefined}>
+    action={shown ? <BasedButton label="Open" variant="ghost" onClick={() => { open.current(shown.event); next(); }} /> : undefined}>
     {shown ? shown.title + " · " + shown.body : ""}
   </BasedToast>;
 }

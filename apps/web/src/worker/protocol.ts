@@ -69,8 +69,10 @@ export interface AssetsInfo {
   /** Noch hochzuladen. */
   uploads: number;
   downloads: number;
-  /** Endgültig abgelehnt (zu groß für den Server). */
+  /** Endgültig gescheitert; davon zu groß für den Server und auf diesem Gerät nicht mehr da. */
   failed: number;
+  tooLarge?: number;
+  missing?: number;
   /** Warum Uploads gerade warten (`offline`, `unauthorized`, `unsupported` …). */
   paused?: string;
 }
@@ -318,7 +320,7 @@ export type Request =
   /** BSD-665: meist verpackt (Records als Bytes, `unpackImportPayload` im Store-Worker). */
   | { type: "commitImport"; payload: ImportPayload | PackedImportPayload; parent?: string }
   /** BSD-254: eine Datei eines laufenden Imports sofort ablegen (vorläufige ID → Hash; `commitImport` schreibt um). */
-  | { type: "importAsset"; assetID: string; name: string; mime?: string; bytes: Uint8Array }
+  | { type: "importAsset"; assetID: string; name: string; mime?: string; bytes: Uint8Array; hybrid?: boolean }
   /** BSD-283: abgebrochener Import – schon abgelegte Dateien wieder entfernen (nur neue, nur unbenutzte). */
   | { type: "discardImport" }
   /** BSD-317: Hybrid-Notion-Import – Struktur schreiben, Warteschlange lesen, Seiteninhalt einsetzen (packages/core, notion-hybrid). */

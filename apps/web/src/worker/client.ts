@@ -53,12 +53,26 @@ export class RequestCancelled extends Error {
 }
 
 /** BSD-336: Anfragen, die etwas speichern (Lesen, Suchen, Öffnen zählen nicht). */
-const WRITE_TYPES = new Set(["command", "applyLocal", "commitImport", "importAsset", "assetPut", "ydocSave", "discardImport", "linkObjects", "unlinkObjects", "undoUnlink"]);
+const WRITE_TYPES = new Set(["command", "applyLocal", "commitImport", "importAsset", "assetPut", "ydocSave", "discardImport", "linkObjects", "unlinkObjects", "undoUnlink",
+  "completeDue", "completeTodo", "todoToTask", "hybridStructure", "hybridContent"]);
 const READ_COMMANDS = new Set(["pageAncestors"]);
 const READ_CALLS = new Set<CallsQuery["op"]>(["list", "get", "search", "contacts", "followUpSource"]);
 const receiptWrites = new Set<AgentAction["op"]>(["calendarImport", "calendarChange", "saveCapture"]);
+/** Was Agenten, Chat, Drive und Brain nur lesen. Alles andere zählt als Änderung: Eine neue Aktion fragt lieber einmal zu viel nach (C18-7). */
+const AGENT_READS = new Set<AgentAction["op"]>(["snapshot", "finishedSince", "runBrainSpecs", "calendarRange", "calendarTasks", "calendarIndex", "taskEvents", "calendarEvent",
+  "tasks", "task", "planningContext", "runs", "run", "taskAssignees", "searchTasks", "searchRuns", "pendingReviews", "requests", "main", "agents", "company", "runActivity", "scheduleActivity",
+  "runOfRow", "rowOfRun", "runWritten", "projects", "projectTasks", "projectsWork", "projectViews", "projectLinks", "projectRoadmap", "contextPack", "plans", "schedules", "taskActivity", "workflow",
+  "taskSubtasks", "callTasks", "databaseProperties", "connections",
+  // Läuft von selbst alle paar Minuten und kommt beim nächsten Start wieder.
+  "inboxSync", "routinesFlush", "reconcileDelegations", "suggestionsRefresh"]);
+const CHAT_WRITES = new Set(["create", "save", "rename", "pin", "fork", "delete", "undoTool", "importLegacy"]);
+const BRAIN_WRITES = new Set(["saveSkill", "setSkillEnabled", "importSkills", "saveMemory", "learnSave", "saveStyle", "forgetLearned"]);
 function isWrite(req: Request): boolean {
-  if (req.type === "agents") return receiptWrites.has(req.action.op);
+  if (req.type === "agents") return req.action.op === "pageDiscussion" ? !!req.action.message : !AGENT_READS.has(req.action.op);
+  if (req.type === "chat") return CHAT_WRITES.has(req.action.op);
+  if (req.type === "brain") return BRAIN_WRITES.has(req.action.op);
+  if (req.type === "drive") return req.action.op !== "snapshot";
+  if (req.type === "history") return req.action.op === "restore";
   // eventNotes can create a page, even though opening an existing occurrence is a read.
   if (req.type === "calls") return !READ_CALLS.has(req.q.op);
   if (!WRITE_TYPES.has(req.type)) return false;
@@ -655,8 +669,9 @@ export class StoreClient {
 
   /** Vorbereiteten Import (Import-Worker) im Store schreiben. */
   /** BSD-254: eine Datei eines laufenden Imports ablegen (vor `commitImport`). */
-  importAsset(a: { id: string; name: string; mime?: string; data: Uint8Array }): Promise<boolean> {
-    return this.request<boolean>(a.mime ? { type: "importAsset", assetID: a.id, name: a.name, mime: a.mime, bytes: a.data } : { type: "importAsset", assetID: a.id, name: a.name, bytes: a.data });
+  /** `hybrid`: gehört zum Notion-Import, der im Hintergrund weiterläuft (eigene Liste im Worker, C18-4). */
+  importAsset(a: { id: string; name: string; mime?: string; data: Uint8Array }, hybrid = false): Promise<boolean> {
+    return this.request<boolean>({ type: "importAsset", assetID: a.id, name: a.name, ...(a.mime ? { mime: a.mime } : {}), bytes: a.data, ...(hybrid ? { hybrid } : {}) });
   }
 
   /** BSD-283: abgebrochener Import – schon abgelegte, unbenutzte Dateien wieder entfernen. */
@@ -750,12 +765,29 @@ export class StoreClient {
   }
 
   /** Replik einer Seite öffnen; mehrfaches Öffnen teilt dieselbe Replik (Referenzzählung). */
+  /** Seiten, die gerade geholt werden, samt der Zahl derer, die darauf warten. */
+  private opening = new Map<string, { waiting: number; page: Promise<PageReplica> }>();
   async openPage(pageID: string): Promise<PageReplica> {
     const existing = this.replicas.get(pageID);
     if (existing) {
       existing.refs += 1;
       return existing;
     }
+    // Schon unterwegs (A, B, wieder A): dieselbe Antwort teilen. Mit einer zweiten Anfrage meldete der Worker die Seite
+    // beim Schließen der ersten Ansicht ab, und die zweite bekäme keine Änderungen mehr (C18-2).
+    const under = this.opening.get(pageID);
+    if (under) {
+      under.waiting += 1;
+      return under.page;
+    }
+    const entry = { waiting: 1, page: this.fetchPage(pageID) };
+    // Alle Wartenden zählen, bevor der Erste von ihnen schließen kann.
+    entry.page = entry.page.then((r) => { r.refs += entry.waiting - 1; return r; }).finally(() => { if (this.opening.get(pageID) === entry) this.opening.delete(pageID); });
+    this.opening.set(pageID, entry);
+    return entry.page;
+  }
+
+  private async fetchPage(pageID: string): Promise<PageReplica> {
     // Vor der Anfrage: zwischen Antwort und Replik darf nichts liegen, sonst ginge ein `pageChanges` dazwischen verloren.
     const { PageReplica } = await loadReplicas();
     const data = await this.request<PageRecords>({ type: "openPage", pageID });

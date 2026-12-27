@@ -473,6 +473,8 @@ function Peek({ state, view, search, options, onChange }: { state: PeekState; vi
 
 /** Zellen, die die KI in dieser Sitzung schon zu füllen versucht hat (über alle Ansichten derselben Datenbank). */
 const autoFillTried = new Set<string>();
+const autoFillFailed = new Map<string, number>();
+const AUTOFILL_RETRIES = 2, AUTOFILL_PAUSE = 15_000;
 
 /** KI-Spalten füllen neue Zeilen selbst (14.12.2026): solange die Datenbank offen ist, alle 1,5 s nachsehen. */
 function AutoFill() {
@@ -491,8 +493,15 @@ function AutoFill() {
     const signal = abort.current?.signal;
     if (!on || !ai || !signal) return;
     for (const { rowID, p } of autoFillCandidates(store, db, store.now(), autoFillTried).slice(0, 3)) {
-      autoFillTried.add(`${rowID}:${p.id}`);
-      void autoFillCell(store, p, rowID, ai, signal).catch(() => undefined);
+      const key = `${rowID}:${p.id}`;
+      autoFillTried.add(key);
+      // Weggegangen, bevor die Antwort kam: beim nächsten Öffnen neu. Ein Fehler (Netz) bekommt nach einer Pause noch zwei Versuche.
+      void autoFillCell(store, p, rowID, ai, signal).then(() => { if (signal.aborted) autoFillTried.delete(key); }, () => {
+        if (signal.aborted) { autoFillTried.delete(key); return; }
+        const n = (autoFillFailed.get(key) ?? 0) + 1;
+        autoFillFailed.set(key, n);
+        if (n <= AUTOFILL_RETRIES) setTimeout(() => autoFillTried.delete(key), AUTOFILL_PAUSE);
+      });
     }
   }, [on, ai, store, db, version, tick]);
   return null;

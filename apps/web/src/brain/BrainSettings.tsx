@@ -99,7 +99,7 @@ function SkillsSection({ client: store, state, navigate }: SettingsSectionProps)
   );
 }
 
-function PrivacySection({ client: store }: SettingsSectionProps) {
+export function PrivacySection({ client: store }: SettingsSectionProps) {
   const client = useRef(new BrainClient(store)).current;
   const settings = useSyncExternalStore(brainSettings().subscribe, brainSettings().getState);
   const r = settings.redact;
@@ -131,8 +131,8 @@ function PrivacySection({ client: store }: SettingsSectionProps) {
             <Switch key={k} label={REDACT_KIND_LABELS[k]} value={r.kinds.includes(k)} onChange={(on) => update({ kinds: on ? [...r.kinds, k] : r.kinds.filter((x) => x !== k) })} />
           ))}
         </div>
-        <TextArea label="Names to redact" description={`One per line. People from your memories are included${known.length ? ` (${known.length})` : ""}.`} value={names} onChange={setNames}
-          onBlur={() => update({ names: names.split("\n").map((n) => n.trim()).filter(Boolean) })} />
+        <TextArea label="Names to redact" description={`One per line. People from your memories are included${known.length ? ` (${known.length})` : ""}.`} value={names}
+          onChange={(v) => { setNames(v); update({ names: v.split("\n").map((n) => n.trim()).filter(Boolean) }); }} />
       </Group>
       <Group>
         <TextArea label="Try it" description="Nothing leaves this device." value={sample} onChange={setSample} />

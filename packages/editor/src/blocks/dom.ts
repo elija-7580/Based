@@ -369,15 +369,18 @@ export function caretX(root: HTMLElement): number | undefined {
 /** Offset im Feld an einer Bildschirmposition (x in der ersten/letzten Zeile). */
 export function offsetAtPoint(root: HTMLElement, x: number, edge: "first" | "last"): number {
   const box = root.getBoundingClientRect();
-  const y = edge === "first" ? box.top + 4 : box.bottom - 4;
+  return offsetAt(root, Math.min(Math.max(x, box.left + 1), box.right - 1), edge === "first" ? box.top + 4 : box.bottom - 4)
+    ?? (edge === "first" ? 0 : textLength(root));
+}
+
+/** Offset im Feld genau an einer Bildschirmposition. */
+export function offsetAt(root: HTMLElement, x: number, y: number): number | undefined {
   const doc = root.ownerDocument as Document & {
     caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null;
     caretRangeFromPoint?: (x: number, y: number) => Range | null;
   };
-  const clampedX = Math.min(Math.max(x, box.left + 1), box.right - 1);
-  const pos = doc.caretPositionFromPoint?.(clampedX, y);
+  const pos = doc.caretPositionFromPoint?.(x, y);
   if (pos && root.contains(pos.offsetNode)) return offsetOf(root, pos.offsetNode, pos.offset);
-  const range = doc.caretRangeFromPoint?.(clampedX, y);
-  if (range && root.contains(range.startContainer)) return offsetOf(root, range.startContainer, range.startOffset);
-  return edge === "first" ? 0 : textLength(root);
+  const range = doc.caretRangeFromPoint?.(x, y);
+  return range && root.contains(range.startContainer) ? offsetOf(root, range.startContainer, range.startOffset) : undefined;
 }

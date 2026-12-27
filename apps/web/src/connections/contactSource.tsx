@@ -29,7 +29,7 @@ async function request<T>(server: Server, path: string, method = "GET", payload?
     ...(payload ? { body: JSON.stringify(payload) } : {}), redirect: "error", cache: "no-store" });
   if (!response.ok) {
     const data = await response.json().catch(() => ({})) as { error?: string };
-    throw new Error(response.status === 404 ? "Update your Based server to connect this address book." : data.error || "Could not connect. Try again.");
+    throw Object.assign(new Error(response.status === 404 ? "Update your Based server to connect this address book." : data.error || "Could not connect. Try again."), { status: response.status });
   }
   return await response.json() as T;
 }
@@ -149,13 +149,19 @@ function ContactForm({ provider, onDone, onCancel }: {
 export function contactsConnectionSource(): ConnectionSource & { withSharedContacts(item: ConnectionItem): ConnectionItem } {
   let version = 0, outstanding = 0;
   let accounts: Account[] = [];
+  let from: string | undefined, offline = false;
   const listeners = new Set<() => void>();
   const refresh = async () => {
     const revision = ++outstanding;
     const server = await serverAccess();
-    const data = server && await request<{ accounts: Account[] }>(server, sync).catch(() => undefined);
+    // Nur „kennt der Server nicht“ heißt: nichts da. Ist er gerade nicht zu erreichen, bleibt der letzte Stand stehen.
+    let failed = false;
+    const data = server && await request<{ accounts: Account[] }>(server, sync).catch((e: { status?: number }) => { failed = e?.status !== 404; return undefined; });
     if (revision !== outstanding) return;
-    accounts = data?.accounts ?? [];
+    const same = server?.url === from;
+    from = server?.url;
+    offline = failed && same;
+    if (!offline) accounts = data?.accounts ?? [];
     version++;
     for (const fn of listeners) fn();
   };
@@ -202,7 +208,7 @@ export function contactsConnectionSource(): ConnectionSource & { withSharedConta
         id: "contacts:" + a.id, offerID: "contacts:" + a.provider, group: "accounts", name: a.name, icon: "person",
         detail: [a.user, a.book, a.error || a.linked + " linked"].filter(Boolean).join(" · "),
         state: !a.enabled ? "paused" : a.report?.held ? "paused" : a.error ? "reconnect" : "connected",
-        ...(a.enabled && a.report?.held ? { stateText: "Review deletions in People" } : {}),
+        ...(offline ? { stateText: "The server could not be reached" } : a.enabled && a.report?.held ? { stateText: "Review deletions in People" } : {}),
         actions: [
           ...(a.enabled ? [
             { id: "sync", label: "Sync now", run: () => run(path + "/run", "POST", {}) },

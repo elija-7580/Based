@@ -2,6 +2,7 @@
 // `based-asset:<sha256>` im Block. Anzeigen: `based-asset:<id>` → Bytes aus dem Worker (lokal oder vom Sync-Server
 // geholt) → Blob-URL. Ist die Datei noch nicht da (anderes Gerät hat sie noch nicht hochgeladen, offline), bleibt
 // der Block ein Platzhalter mit Hinweis und die Anfrage wird mit wachsendem Abstand wiederholt.
+import { DEFAULT_MAX_ASSET_BYTES, formatBytes } from "@based/core";
 import { ASSET_URL_PREFIX } from "@based/editor";
 import { safeBlobType } from "@based/sync";
 import type { StoreClient } from "./worker/client.js";
@@ -32,7 +33,10 @@ export function assetsLabel(a: AssetsInfo | undefined): string {
   const parts: string[] = [];
   if (a.uploads > 0) parts.push(n(a.uploads, a.paused ? `waiting to upload (${a.paused === "offline" ? "offline" : a.paused === "unsupported" ? "server doesn't store files" : a.paused})` : "uploading"));
   if (a.downloads > 0) parts.push(n(a.downloads, "downloading"));
-  if (a.failed > 0) parts.push(n(a.failed, "too large for the server"));
+  const large = a.tooLarge ?? 0, missing = a.missing ?? 0, refused = a.failed - large - missing;
+  if (large > 0) parts.push(n(large, "too large for the server"));
+  if (missing > 0) parts.push(n(missing, "missing on this device"));
+  if (refused > 0) parts.push(n(refused, "not accepted by the server"));
   return parts.join(" · ");
 }
 
@@ -119,6 +123,8 @@ export function createAssetBridge(client: StoreClient, opts: AssetBridgeOptions 
 
   return {
     async uploadFile(file) {
+      // Wie in Drive: was der Server nie annimmt, bliebe für immer nur auf diesem Gerät.
+      if (file.size > DEFAULT_MAX_ASSET_BYTES) throw new Error(`“${file.name}” is larger than ${formatBytes(DEFAULT_MAX_ASSET_BYTES)}.`);
       const bytes = await file.arrayBuffer();
       const info = await client.assetPut(file.name, bytes, file.type || undefined);
       if (!urls.has(info.id)) urls.set(info.id, blobURL(bytes));
