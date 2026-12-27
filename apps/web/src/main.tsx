@@ -17,7 +17,7 @@ import { installShareLinks, resolveShare } from "./shell/shareLinks.js";
 import { aiSetting } from "./shell/ai.js";
 import { deviceNode, guestDeviceNode, lazyStoreSetting, propertyRecordsSetting, recentPages, secretVault, startPage, syncConfig, watchInboxLedger } from "./shell/storage.js";
 import type { SyncConfig } from "./worker/protocol.js";
-import { memberSelf, signedOutHere } from "./shell/members.js";
+import { agreedToSignOut, memberSelf, signedOutHere } from "./shell/members.js";
 import { guestAccessChange, guestHasNothing, guestIDFromSearch, guestStartPage, keepGuestNotice, leaveGuest, loadGuest, parseShareFragment, rememberGuest, setGuestAccess, takeGuestNotice, watchGuestRevocation, type GuestConfig, type GuestMe } from "./shell/guest.js";
 import { memoryKV, SecretStore } from "./shell/secrets.js";
 import { firstRun, welcomeAllowed } from "./shell/firstRun.js";
@@ -360,7 +360,7 @@ function start(guest: GuestBoot | undefined) {
    */
   let leaving = false, asking = false;
   const leaveChanged = async (go: () => void) => {
-    const text = await Promise.race([client.command<string>({ op: "unsentText" }).catch(() => ""), new Promise<string>((r) => setTimeout(() => r(""), 3000))]);
+    const text = await client.unsentText();
     if (text && await askUser("Your access changed before it reached the server. Copy it to keep it.", { title: "Some of your text wasn’t sent", okLabel: "Copy text", cancelLabel: "Don’t copy" })) await copyText(text);
     leaving = true;
     go();
@@ -403,7 +403,7 @@ function start(guest: GuestBoot | undefined) {
   // BSD-336: Neuladen/Schließen fragt nur nach, solange eine Änderung noch nicht beim Store-Tab gespeichert ist.
   // Eine laufende Aufnahme liegt bis „Stop“ nur im Speicher (die schnelle Sprachnotiz fragt schon selbst).
   // Nur im Speicher (Gast): Was der Server noch nicht hat, ist mit dem Fenster weg.
-  const unsaved = () => leaving ? 0 : client.unsavedWrites + (client.getState().status.unsent ? 1 : 0) + (anyDirtyDraft() ? 1 : 0) + (meetingHost()?.getState().recording ? 1 : 0);
+  const unsaved = () => leaving || (guest && agreedToSignOut(guest.config.secret)) ? 0 : client.unsavedWrites + (client.getState().status.unsent ? 1 : 0) + (anyDirtyDraft() ? 1 : 0) + (meetingHost()?.getState().recording ? 1 : 0);
   // Speichert dieses Fenster gar nicht (kein Platz, Speicher vom Browser gelöscht), nähme jedes Neuladen alles mit.
   const onlyHere = () => {
     if (guest || !memoryAlertsAllowed()) return false;

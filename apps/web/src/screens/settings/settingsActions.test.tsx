@@ -293,6 +293,36 @@ it("signing out that did not reach the server keeps the member signed in and off
   await vi.waitFor(() => expect(left).toHaveBeenCalledOnce());
 });
 
+it("a member with text the server does not have yet reads it before signing out, and can copy it", async () => {
+  const asked = vi.fn(() => Response.json({}));
+  serve((url) => url.endsWith("/me/logout") ? asked() : me(url));
+  const copied = vi.fn(async () => undefined);
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: copied } });
+  const left = vi.fn();
+  let unsent: string | undefined = "an hour of work";
+  ui = mount(<MemberAccount server={member} unsent={async () => unsent} onSignedOut={left} />);
+  const ask = async () => {
+    await vi.waitFor(() => expect(ui!.button("anna@a")).toBeDefined());
+    ui!.press("anna@a");
+    await vi.waitFor(() => expect(ui!.button("Sign out")).toBeDefined());
+    ui!.press("Sign out");
+  };
+  await ask();
+  await vi.waitFor(() => expect(dialogText()).toContain("Some of your text isn’t on the server yet"));
+  expect(asked).not.toHaveBeenCalled();
+  inDialog("Copy text");
+  await vi.waitFor(() => expect(copied).toHaveBeenCalledWith("an hour of work"));
+  inDialog("Cancel");
+  await vi.waitFor(() => expect(document.querySelector("[data-testid=sign-out-unsent]")).toBeNull());
+  expect([asked.mock.calls.length, left.mock.calls.length]).toEqual([0, 0]);
+  // Alles angekommen: die gewohnte Rückfrage
+  unsent = undefined;
+  await ask();
+  await vi.waitFor(() => expect(dialogText()).toContain("You can sign in again any time."));
+  inDialog("Sign out");
+  await vi.waitFor(() => expect(left).toHaveBeenCalledOnce());
+});
+
 it("the owner reads it too when signing out did not work", async () => {
   saved = { url: "https://a.example", token: "bdo_a" };
   serve((url) => url.endsWith("/account/v1/logout") ? offline() : url.endsWith("/account/v1") ? Response.json({ configured: true, login: "me@a", session: true, manage: true, tokenRemote: false, recoveryCodes: 9 }) : undefined);

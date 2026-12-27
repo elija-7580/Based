@@ -731,6 +731,11 @@ export class StoreClient {
     return this.request<LocalModelInfo[]>({ type: "localModels", action, consent: [...consent] });
   }
 
+  /** Text, den der Server noch nicht hat. Antwortet der Store-Tab nicht, wartet niemand auf ihn. */
+  unsentText(): Promise<string> {
+    return Promise.race([this.command<string>({ op: "unsentText" }).catch(() => ""), new Promise<string>((r) => setTimeout(() => r(""), 3000))]);
+  }
+
   /** Vor einem Push: getrennten Echtzeit-Text abgleichen oder verwerfen (editorSlot.tsx). */
   onLiveText: ((discard: boolean, at: number) => void) | undefined;
   /** Die Verbindung des Echtzeit-Texts ist abgebrochen, oder der Server hat sie beendet. */
