@@ -1,61 +1,61 @@
-success 47da9ba77d66f855c407350216d24171d41b4842
-  ✓  429 [webkit] › e2e/settings-billing.spec.ts:21:1 › App auf dem Telefon: keine Spenden und keine Hinweise auf Käufe außerhalb (App-Store-Regel) (1.6s)
-  ✓  430 [webkit] › e2e/polish.spec.ts:1479:1 › Tasks: the switcher stays on a phone screen (1.8s)
-  ✓  431 [webkit] › e2e/settings-billing.spec.ts:29:1 › Billing: Suche in den Einstellungen findet „Donate“ (1.7s)
-  -  433 [webkit] › e2e/settings-billing.spec.ts:38:5 › Foto: Billing 1280 × 820 (light)
-  -  434 [webkit] › e2e/settings-billing.spec.ts:38:5 › Foto: Billing 1280 × 820 (dark)
-  -  435 [webkit] › e2e/settings-billing.spec.ts:38:5 › Foto: Billing 900 × 600 (light)
-  -  436 [webkit] › e2e/settings-billing.spec.ts:38:5 › Foto: Billing 900 × 600 (dark)
-  -  437 [webkit] › e2e/settings-billing.spec.ts:38:5 › Foto: Billing 1728 × 1000 (light)
-  -  438 [webkit] › e2e/settings-billing.spec.ts:38:5 › Foto: Billing 1728 × 1000 (dark)
-  ✓  432 [webkit] › e2e/polish.spec.ts:1492:1 › Ordnung der Knöpfe: im Kopf jedes Bereichs höchstens ein Textknopf mit N, „More“ ganz rechts (5.2s)
-  ✓  439 [webkit] › e2e/squad-builder.spec.ts:40:40 › Squad bauen: Vorschläge, neuer Agent und Ziehen im Editor (light) (4.1s)
-  ✓  440 [webkit] › e2e/polish.spec.ts:1519:1 › Agents: die Auswahl der Agenten ist in jeder Fensterbreite eine senkrechte Liste (2.8s)
-  ✓  442 [webkit] › e2e/store-worker.spec.ts:9:1 › Store worker: files can still be added after the chat tools have loaded (2.1s)
-  ✓  441 [webkit] › e2e/squad-builder.spec.ts:40:40 › Squad bauen: Vorschläge, neuer Agent und Ziehen im Editor (dark) (5.2s)
-  ✓  444 [webkit] › e2e/squad-builder.spec.ts:89:40 › Squads-Seite: Agenten zwischen Squads ziehen, Menü und Undo (light) (5.0s)
-  ✓  443 [webkit] › e2e/team.spec.ts:46:3 › Team: Agenten, Squad, Aufgaben zuweisen (light) (8.1s)
-  ✓  445 [webkit] › e2e/squad-builder.spec.ts:89:40 › Squads-Seite: Agenten zwischen Squads ziehen, Menü und Undo (dark) (5.2s)
-  ✓  447 [webkit] › e2e/squad-builder.spec.ts:130:1 › Fertiger Squad: mit einem Klick anlegen oder erst ansehen (2.1s)
-  ✓  448 [webkit] › e2e/squad-builder.spec.ts:147:1 › „Draft with AI“ füllt den Entwurf, gespeichert wird erst mit Create (2.7s)
-  ✓  446 [webkit] › e2e/team.spec.ts:46:3 › Team: Agenten, Squad, Aufgaben zuweisen (dark) (8.6s)
-  ✓  449 [webkit] › e2e/text-direction.spec.ts:28:3 › Arabisch beginnt rechts, Punkt und Haken stehen davor (1280) (3.3s)
-  ✓  451 [webkit] › e2e/text-direction.spec.ts:28:3 › Arabisch beginnt rechts, Punkt und Haken stehen davor (390) (2.5s)
-  ✓  452 [webkit] › e2e/text-direction.spec.ts:63:1 › Pfeiltasten: links führt in arabischem Text weiter, rechts zurück (2.0s)
-  ✓  450 [webkit] › e2e/team.spec.ts:169:3 › Team: Routinen aus Vorlage, pausieren, ändern, entfernen; Analytics (light) (8.7s)
-  ✓  453 [webkit] › e2e/ui-finish-tools.spec.ts:6:1 › Die Suche sitzt rechts neben den Filtern und bleibt mit Tab erreichbar (4.3s)
-  ✓  455 [webkit] › e2e/ui-finish-tools.spec.ts:58:1 › Library und Drive zeigen nur den Filterwert und behalten den vollständigen Namen (3.6s)
-  ✓  454 [webkit] › e2e/team.spec.ts:169:3 › Team: Routinen aus Vorlage, pausieren, ändern, entfernen; Analytics (dark) (8.0s)
-  ✓  456 [webkit] › e2e/unlinked.spec.ts:10:1 › unverlinkte Erwähnung finden und verlinken (4.0s)
-  ✓  458 [webkit] › e2e/unlinked.spec.ts:57:1 › [[Titel]] fertig getippt wird zur Erwähnung – vorhandene Seite oder neu angelegt (BSD-90 Teil 2) (2.2s)
-(node:42089) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+success d83e127efdaa73ad53fe87b6deea48e50b1ad32b
+  ✓  449 [webkit] › e2e/text-direction.spec.ts:28:3 › Arabisch beginnt rechts, Punkt und Haken stehen davor (1280) (4.9s)
+  ✓  450 [webkit] › e2e/text-direction.spec.ts:28:3 › Arabisch beginnt rechts, Punkt und Haken stehen davor (390) (3.8s)
+  ✓  448 [webkit] › e2e/team.spec.ts:46:3 › Team: Agenten, Squad, Aufgaben zuweisen (light) (12.6s)
+  ✓  451 [webkit] › e2e/text-direction.spec.ts:63:1 › Pfeiltasten: links führt in arabischem Text weiter, rechts zurück (2.9s)
+  ✓  453 [webkit] › e2e/ui-finish-tools.spec.ts:6:1 › Die Suche sitzt rechts neben den Filtern und bleibt mit Tab erreichbar (6.4s)
+  ✓  452 [webkit] › e2e/team.spec.ts:46:3 › Team: Agenten, Squad, Aufgaben zuweisen (dark) (11.8s)
+  ✓  454 [webkit] › e2e/ui-finish-tools.spec.ts:58:1 › Library und Drive zeigen nur den Filterwert und behalten den vollständigen Namen (5.0s)
+  ✓  456 [webkit] › e2e/unlinked.spec.ts:10:1 › unverlinkte Erwähnung finden und verlinken (5.9s)
+  ✓  457 [webkit] › e2e/unlinked.spec.ts:57:1 › [[Titel]] fertig getippt wird zur Erwähnung – vorhandene Seite oder neu angelegt (BSD-90 Teil 2) (4.2s)
+  ✓  455 [webkit] › e2e/team.spec.ts:169:3 › Team: Routinen aus Vorlage, pausieren, ändern, entfernen; Analytics (light) (11.5s)
+(node:42440) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  457 [webkit] › e2e/team.spec.ts:275:3 › Team: Agent bei der Arbeit sichtbar, Watch, 7-Tage-Balken (light) (7.8s)
-  ✓  460 [webkit] › e2e/team.spec.ts:275:3 › Team: Agent bei der Arbeit sichtbar, Watch, 7-Tage-Balken (dark) (7.4s)
-{"t":"2026-12-27T07:39:54.700Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mail/v1/wait","attempts":1}
-  ✓  461 [webkit] › e2e/team.spec.ts:312:1 › Team: ⌘K gibt einem Agenten eine Aufgabe (3.1s)
-{"t":"2026-12-27T07:39:56.277Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":2}
-  ✓  459 [webkit] › e2e/verbindungen-abnahme.spec.ts:87:1 › Konto, Geräteliste, Kopplung per Link und Code, Widerruf und wieder anmelden (12.9s)
-  ✓  462 [webkit] › e2e/team.spec.ts:326:1 › Team: Agent mit festen Skills und Verbindungen (2.1s)
-  ✓  464 [webkit] › e2e/team.spec.ts:339:1 › Team: Runtimes zeigt, wo Agenten laufen können (2.3s)
-  ✓  465 [webkit] › e2e/team.spec.ts:351:1 › Team: Auch bei großem Textfeld bleiben beide Squad-Aktionen im Seitenfluss erreichbar (2.6s)
-  ✓  463 [webkit] › e2e/verbindungen-abnahme.spec.ts:177:1 › Teilen: Rechte ändern lässt den Link bestehen; Einladung öffnet die Seite in Based (10.0s)
-  ✓  466 [webkit] › e2e/team.spec.ts:370:3 › Team: Agent entfernen pausiert seine Routinen, bis jemand neu wählt (light) (5.4s)
-{"t":"2026-12-27T07:40:09.362Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mcp","attempts":3}
-  ✓  467 [webkit] › e2e/verbindungen-abnahme.spec.ts:242:1 › Verbindungen: ein MCP-Server mit falschem Token sagt in einem Satz, was fehlt, und verbindet nach der Korrektur (3.9s)
-  ✓  469 [webkit] › e2e/web-app.spec.ts:7:1 › installed shell can reopen the same workspace offline (2.8s)
-  ✓  468 [webkit] › e2e/team.spec.ts:370:3 › Team: Agent entfernen pausiert seine Routinen, bis jemand neu wählt (dark) (6.0s)
-  -  470 [webkit] › e2e/area-column-fit.spec.ts:10:1 › Tasks and the calendar week fit beside the area column at 1280 px
-  ✓  471 [webkit] › e2e/mac-review.spec.ts:21:1 › 2, 47: eine offene Freigabe lässt sich im Eingang nicht wegräumen (3.9s)
-  ✓  472 [webkit] › e2e/mac-review.spec.ts:43:1 › 8: Escape fragt nach, bevor ein angefangenes Formular verschwindet (3.6s)
-  ✓  473 [webkit] › e2e/mac-review.spec.ts:65:1 › 12: was Suche oder Filter verbergen, wandert nicht ungesehen in den Papierkorb (4.1s)
-  ✓  474 [webkit] › e2e/mac-review.spec.ts:80:1 › 44: schmaler Kalender zeigt drei lesbare Tage, breit die Woche; die eigene Wahl bleibt (3.5s)
-  ✓  475 [webkit] › e2e/mac-review.spec.ts:89:1 › 4, 11: „Assign task“ im Kopf meint den gewählten Agenten, ein Entwurf bleibt bei seinem Empfänger (2.1s)
-  ✓  476 [webkit] › e2e/mac-review.spec.ts:115:1 › 3: Zurück fragt bei einem angefangenen Termin nach (3.6s)
-  ✓  477 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (900×600) (5.1s)
-  ✓  478 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1280×820) (5.5s)
-  ✓  479 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1512×940) (5.3s)
-  ✓  480 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1728×1000) (5.3s)
+  ✓  459 [webkit] › e2e/team.spec.ts:169:3 › Team: Routinen aus Vorlage, pausieren, ändern, entfernen; Analytics (dark) (10.7s)
+{"t":"2026-12-27T08:46:18.693Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/sync/v2/info","attempts":1}
+{"t":"2026-12-27T08:46:19.862Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":2}
+  ✓  458 [webkit] › e2e/verbindungen-abnahme.spec.ts:87:1 › Konto, Geräteliste, Kopplung per Link und Code, Widerruf und wieder anmelden (14.5s)
+  ✓  460 [webkit] › e2e/team.spec.ts:275:3 › Team: Agent bei der Arbeit sichtbar, Watch, 7-Tage-Balken (light) (8.7s)
+  ✓  461 [webkit] › e2e/verbindungen-abnahme.spec.ts:177:1 › Teilen: Rechte ändern lässt den Link bestehen; Einladung öffnet die Seite in Based (10.6s)
+  ✓  462 [webkit] › e2e/team.spec.ts:275:3 › Team: Agent bei der Arbeit sichtbar, Watch, 7-Tage-Balken (dark) (8.8s)
+{"t":"2026-12-27T08:46:34.283Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mcp","attempts":3}
+  ✓  463 [webkit] › e2e/verbindungen-abnahme.spec.ts:242:1 › Verbindungen: ein MCP-Server mit falschem Token sagt in einem Satz, was fehlt, und verbindet nach der Korrektur (4.9s)
+  ✓  464 [webkit] › e2e/team.spec.ts:312:1 › Team: ⌘K gibt einem Agenten eine Aufgabe (4.6s)
+  ✓  466 [webkit] › e2e/team.spec.ts:326:1 › Team: Agent mit festen Skills und Verbindungen (2.7s)
+  ✓  465 [webkit] › e2e/web-app.spec.ts:7:1 › installed shell can reopen the same workspace offline (4.9s)
+  -  468 [webkit] › e2e/area-column-fit.spec.ts:10:1 › Tasks and the calendar week fit beside the area column at 1280 px
+  ✓  467 [webkit] › e2e/team.spec.ts:339:1 › Team: Runtimes zeigt, wo Agenten laufen können (2.7s)
+  ✓  469 [webkit] › e2e/team.spec.ts:351:1 › Team: Auch bei großem Textfeld bleiben beide Squad-Aktionen im Seitenfluss erreichbar (4.0s)
+  ✓  470 [webkit] › e2e/mac-review.spec.ts:21:1 › 2, 47: eine offene Freigabe lässt sich im Eingang nicht wegräumen (8.9s)
+  ✓  471 [webkit] › e2e/team.spec.ts:370:3 › Team: Agent entfernen pausiert seine Routinen, bis jemand neu wählt (light) (8.7s)
+  ✓  472 [webkit] › e2e/mac-review.spec.ts:43:1 › 8: Escape fragt nach, bevor ein angefangenes Formular verschwindet (8.3s)
+  ✓  473 [webkit] › e2e/team.spec.ts:370:3 › Team: Agent entfernen pausiert seine Routinen, bis jemand neu wählt (dark) (8.7s)
+  ✓  474 [webkit] › e2e/mac-review.spec.ts:65:1 › 12: was Suche oder Filter verbergen, wandert nicht ungesehen in den Papierkorb (6.6s)
+  ✓  475 [webkit] › e2e/mac-review.spec.ts:80:1 › 44: schmaler Kalender zeigt drei lesbare Tage, breit die Woche; die eigene Wahl bleibt (4.7s)
+  ✓  476 [webkit] › e2e/mac-review.spec.ts:89:1 › 4, 11: „Assign task“ im Kopf meint den gewählten Agenten, ein Entwurf bleibt bei seinem Empfänger (3.0s)
+  ✓  477 [webkit] › e2e/mac-review.spec.ts:115:1 › 3: Zurück fragt bei einem angefangenen Termin nach (5.1s)
+  ✓  478 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (900×600) (6.8s)
+  ✓  479 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1280×820) (7.6s)
+  ✓  480 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1512×940) (7.2s)
+  ✓  481 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1728×1000) (7.6s)
 
+
+  1) [webkit] › e2e/phone-panel.spec.ts:346:1 › Drive führt am Telefon in den Papierkorb und zurück 
+
+    Error: page.evaluate: TypeError: undefined is not an object (evaluating 's.bars.actions.find(a => /more/i.test(a.label)).id')
+
+      347 |   await go(page, "drive");
+      348 |   await expect.poll(async () => (await bars(page))?.screen).toBe("panel:drive");
+    > 349 |   await page.evaluate(() => {
+          |              ^
+      350 |     const s = window as unknown as Shell, id = s.bars!.actions.find((a) => /more/i.test(a.label))!.id;
+      351 |     const all = s.basedBars!["menu"]!(id) as { label?: string }[];
+      352 |     s.basedBars!["pick"]!(id, all.findIndex((i) => i.label === "Trash"));
+        at /home/runner/work/Based/Based/apps/web/e2e/phone-panel.spec.ts:349:14
+
+    Error Context: test-results/phone-panel-Drive-führt-am-86490-n-den-Papierkorb-und-zurück-webkit/error-context.md
+
+  1 flaky
+    [webkit] › e2e/phone-panel.spec.ts:346:1 › Drive führt am Telefon in den Papierkorb und zurück ─
   38 skipped
-  442 passed (16.8m)
+  441 passed (22.5m)

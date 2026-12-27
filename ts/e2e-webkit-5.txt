@@ -1,61 +1,61 @@
-success 47da9ba77d66f855c407350216d24171d41b4842
+success d83e127efdaa73ad53fe87b6deea48e50b1ad32b
+  ✓  393 [webkit] › e2e/shortcuts.spec.ts:286:1 › Neue Seite: 20 Zeichen gleich nach ⌥⌘N kommen alle an (2.6s)
+  ✓  392 [webkit] › e2e/sidebar-multi.spec.ts:59:1 › Eingeklappt: Zeiger auf „Show sidebar“ zeigt die Leiste des Bereichs schwebend (5.4s)
+  ✓  394 [webkit] › e2e/shortcuts.spec.ts:295:1 › Neue Seite: é ohne Tastendruck geht nie in die vorige Seite; zweimal ⌥⌘N – Text in der angezeigten Seite (3.4s)
+  ✓  395 [webkit] › e2e/sidebar-multi.spec.ts:81:1 › Sammelmenü am unteren Rand (900 × 600) bleibt im Fenster (5.0s)
+  ✓  396 [webkit] › e2e/shortcuts.spec.ts:323:1 › Customize Create reorders by drag, assigns a direct action and resets (6.8s)
   ✓  397 [webkit] › e2e/squad-map.spec.ts:7:40 › Squad handoffs follow live work (light) (3.8s)
-  ✓  398 [webkit] › e2e/shortcuts.spec.ts:352:1 › Customize Create supports keyboard movement, free digits, cancellation and touch (3.6s)
-  ✓  400 [webkit] › e2e/start-cost.spec.ts:35:1 › Start: Home fragt jeden Stand einmal ab, nicht nach jeder Nachricht neu (2.4s)
-  ✓  399 [webkit] › e2e/squad-map.spec.ts:7:40 › Squad handoffs follow live work (dark) (3.4s)
-  ✓  401 [webkit] › e2e/start-cost.spec.ts:49:1 › Sync-Stand und Hinweise zeichnen Home nicht neu (2.3s)
+  ✓  398 [webkit] › e2e/shortcuts.spec.ts:352:1 › Customize Create supports keyboard movement, free digits, cancellation and touch (4.5s)
+  ✓  399 [webkit] › e2e/squad-map.spec.ts:7:40 › Squad handoffs follow live work (dark) (4.1s)
+  ✓  400 [webkit] › e2e/start-cost.spec.ts:35:1 › Start: Home fragt jeden Stand einmal ab, nicht nach jeder Nachricht neu (2.2s)
+  ✓  402 [webkit] › e2e/start-cost.spec.ts:49:1 › Sync-Stand und Hinweise zeichnen Home nicht neu (2.9s)
   -  403 [webkit] › e2e/start-cost.spec.ts:66:1 › Viele Wechsel zwischen den Bereichen lassen keine Knoten und Listener liegen
-  ✓  402 [webkit] › e2e/tabs.spec.ts:32:1 › zwei Browser-Tabs: Änderungen sofort im anderen, Store-Tab schließen, der andere speichert weiter (6.5s)
+  ✓  401 [webkit] › e2e/tabs.spec.ts:32:1 › zwei Browser-Tabs: Änderungen sofort im anderen, Store-Tab schließen, der andere speichert weiter (8.3s)
   ✓  404 [webkit] › e2e/task-tracker.spec.ts:11:3 › Aufgaben-Tracker anlegen: Ansichten und Spalten (light) (4.7s)
-  ✓  406 [webkit] › e2e/task-tracker.spec.ts:11:3 › Aufgaben-Tracker anlegen: Ansichten und Spalten (dark) (4.1s)
-  ✓  405 [webkit] › e2e/tabs.spec.ts:77:1 › Tabs in der Shell: öffnen, wechseln, eigener Verlauf, umsortieren, schließen, nach dem Neuladen noch da @smoke (6.5s)
-  ✓  408 [webkit] › e2e/tabs.spec.ts:158:1 › Sync-Token nicht im Klartext: alter localStorage-Eintrag wird verschlüsselt übernommen (3.8s)
-(node:36434) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✓  406 [webkit] › e2e/task-tracker.spec.ts:11:3 › Aufgaben-Tracker anlegen: Ansichten und Spalten (dark) (4.5s)
+  ✓  405 [webkit] › e2e/tabs.spec.ts:77:1 › Tabs in der Shell: öffnen, wechseln, eigener Verlauf, umsortieren, schließen, nach dem Neuladen noch da @smoke (7.5s)
+  ✓  408 [webkit] › e2e/tabs.spec.ts:158:1 › Sync-Token nicht im Klartext: alter localStorage-Eintrag wird verschlüsselt übernommen (3.7s)
+(node:36493) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  407 [webkit] › e2e/tasks.spec.ts:42:1 › Eingabe → Received → Plan → ausgeführt → Undo; Rückfrage; Neuladen (11.4s)
-{"t":"2026-12-27T07:39:50.466Z","level":"warning","category":"server","message":"access denied","client":"device 1bca58a7-6722-4d81-88c9-0b143d39ea6a","path":"/two-factor/v1/start","attempts":1}
-  ✓  410 [webkit] › e2e/tasks.spec.ts:119:1 › Budget und Regeln in den Einstellungen; Unteragent über Budget → Vorschlag (3.3s)
-  ✓  411 [webkit] › e2e/tasks.spec.ts:152:1 › Plan-Graph: Vorschlag mit Wellen, Go ahead startet je Schritt einen Lauf (2.4s)
+{"t":"2026-12-27T08:44:24.555Z","level":"warning","category":"server","message":"access denied","client":"device 93e7564c-b7df-4de0-8296-8a22577229a5","path":"/two-factor/v1/start","attempts":1}
+  ✓  407 [webkit] › e2e/tasks.spec.ts:42:1 › Eingabe → Received → Plan → ausgeführt → Undo; Rückfrage; Neuladen (12.9s)
+  ✓  410 [webkit] › e2e/tasks.spec.ts:119:1 › Budget und Regeln in den Einstellungen; Unteragent über Budget → Vorschlag (3.9s)
+  ✓  411 [webkit] › e2e/tasks.spec.ts:152:1 › Plan-Graph: Vorschlag mit Wellen, Go ahead startet je Schritt einen Lauf (2.3s)
   -  412 [webkit] › e2e/tasks.spec.ts:170:3 › Screenshot Auftragsliste (light)
   -  413 [webkit] › e2e/tasks.spec.ts:170:3 › Screenshot Auftragsliste (dark)
-  ✓  414 [webkit] › e2e/ui-finish-navigation.spec.ts:8:3 › Mail markiert nur den Ordner mit einer Fläche, Tasks richtet die Ziele an den Symbolen aus (light) (1.9s)
-  ✓  415 [webkit] › e2e/ui-finish-navigation.spec.ts:8:3 › Mail markiert nur den Ordner mit einer Fläche, Tasks richtet die Ziele an den Symbolen aus (dark) (2.4s)
-  ✓  409 [webkit] › e2e/two-factor-company.spec.ts:105:1 › Besitzer: zweiten Faktor einschalten und Firmen-Login einrichten (14.9s)
-{"t":"2026-12-27T07:41:06.512Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":1}
-  ✓  416 [webkit] › e2e/two-factor-company.spec.ts:187:1 › Frisches Gerät: Besitzer braucht den Code (6.7s)
-  ✓  417 [webkit] › e2e/home-scrollbar.spec.ts:9:1 › Voller Home mit sichtbarer Laufleiste: Inhalt und Eingabefeld teilen beide Kanten (7.0s)
-  ✓  418 [webkit] › e2e/two-factor-company.spec.ts:221:1 › Frisches Gerät: Kollegin tritt über die Firma bei und sieht nur Freigegebenes (6.4s)
-  ✓  419 [webkit] › e2e/two-factor-company.spec.ts:280:1 › Seite des Servers mit dem Code zum Abtippen (Mac- und iPhone-App) (314ms)
+  ✓  409 [webkit] › e2e/two-factor-company.spec.ts:105:1 › Besitzer: zweiten Faktor einschalten und Firmen-Login einrichten (14.3s)
+  ✓  414 [webkit] › e2e/ui-finish-navigation.spec.ts:8:3 › Mail markiert nur den Ordner mit einer Fläche, Tasks richtet die Ziele an den Symbolen aus (light) (2.7s)
+  ✓  416 [webkit] › e2e/ui-finish-navigation.spec.ts:8:3 › Mail markiert nur den Ordner mit einer Fläche, Tasks richtet die Ziele an den Symbolen aus (dark) (3.0s)
+{"t":"2026-12-27T08:45:36.669Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":1}
+  ✓  415 [webkit] › e2e/two-factor-company.spec.ts:187:1 › Frisches Gerät: Besitzer braucht den Code (7.5s)
+  ✓  417 [webkit] › e2e/home-scrollbar.spec.ts:9:1 › Voller Home mit sichtbarer Laufleiste: Inhalt und Eingabefeld teilen beide Kanten (7.9s)
+  ✓  418 [webkit] › e2e/two-factor-company.spec.ts:221:1 › Frisches Gerät: Kollegin tritt über die Firma bei und sieht nur Freigegebenes (7.5s)
+  ✓  419 [webkit] › e2e/two-factor-company.spec.ts:280:1 › Seite des Servers mit dem Code zum Abtippen (Mac- und iPhone-App) (324ms)
 
 
-  1) [webkit] › e2e/database-polish.spec.ts:124:1 › Lostippen in einer Datumszelle verliert keine Zeichen, auch wenn das nächste Bild spät kommt 
+  1) [webkit] › e2e/phone-calendar.spec.ts:171:1 › Eine leere Liste sucht weiter ───────────────────
 
-    Error: expect(locator).toHaveValue(expected) failed
+    Error: expect(received).toMatchObject(expected)
 
-    Locator:  locator('.dbui-date-editor').getByRole('textbox', { name: 'Due start' })
-    Expected: "2027-02-13"
-    Received: ""
-    Timeout:  5000ms
+    Matcher error: received value must be a non-null object
 
-    Call log:
-      - Expect "toHaveValue" locator('.dbui-date-editor').getByRole('textbox', { name: 'Due start' }) with timeout 5000ms
-      - waiting for locator('.dbui-date-editor').getByRole('textbox', { name: 'Due start' })
-        14 × locator resolved to <input value="" type="text" data-field="date" autocomplete="off" spellcheck="false" inputmode="numeric" aria-label="Due start" placeholder="YYYY-MM-DD" class="nf-field dbui-input"/>
-           - unexpected value ""
+    Received has value: undefined
 
+    Call Log:
+    - Timeout 5000ms exceeded while waiting on the predicate
 
-      151 |     await page.keyboard.press("Enter");
-      152 |     await page.keyboard.type(ymd);
-    > 153 |     await expect(day).toHaveValue(ymd);
-          |                       ^
-      154 |     await page.keyboard.press("Enter");
-      155 |     if (await editor.count()) await page.keyboard.press("Escape");
-      156 |     await expect(editor).toHaveCount(0);
-        at /home/runner/work/Based/Based/apps/web/e2e/database-polish.spec.ts:153:23
+      173 |   await act(page, "calendar", "day", (await cal(page))!.today);
+      174 |   await act(page, "calendar", "view", "list");
+    > 175 |   await expect.poll(async () => (await cal(page))?.empty).toMatchObject({ title: "No events", text: "Nothing planned in the next 28 days.", button: "Look further ahead" });
+          |                                                           ^
+      176 |   await act(page, "calendar", "clear");
+      177 |   await expect.poll(() => names(page, 35)).toEqual(["Far away"]);
+      178 | });
+        at /home/runner/work/Based/Based/apps/web/e2e/phone-calendar.spec.ts:175:59
 
-    Error Context: test-results/database-polish-Lostippen--aeedf-das-nächste-Bild-spät-kommt-webkit/error-context.md
+    Error Context: test-results/phone-calendar-Eine-leere-Liste-sucht-weiter-webkit/error-context.md
 
   1 flaky
-    [webkit] › e2e/database-polish.spec.ts:124:1 › Lostippen in einer Datumszelle verliert keine Zeichen, auch wenn das nächste Bild spät kommt 
+    [webkit] › e2e/phone-calendar.spec.ts:171:1 › Eine leere Liste sucht weiter ────────────────────
   16 skipped
-  401 passed (14.9m)
+  401 passed (16.4m)
