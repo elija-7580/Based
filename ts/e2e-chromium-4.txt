@@ -1,61 +1,61 @@
-success 1b1b1167394be48433b7bae96720463094967531
-  ✓  594 [chromium] › e2e/mac-review.spec.ts:43:1 › 8: Escape fragt nach, bevor ein angefangenes Formular verschwindet (4.8s)
-  ✓  596 [chromium] › e2e/mac-review.spec.ts:65:1 › 12: was Suche oder Filter verbergen, wandert nicht ungesehen in den Papierkorb (3.1s)
-  ✓  597 [chromium] › e2e/mac-review.spec.ts:80:1 › 44: schmaler Kalender zeigt drei lesbare Tage, breit die Woche; die eigene Wahl bleibt (2.6s)
-  ✓  598 [chromium] › e2e/mac-review.spec.ts:89:1 › 4, 11: „Assign task“ im Kopf meint den gewählten Agenten, ein Entwurf bleibt bei seinem Empfänger (1.9s)
-  ✓  599 [chromium] › e2e/mac-review.spec.ts:115:1 › 3: Zurück fragt bei einem angefangenen Termin nach (2.6s)
-  ✓  600 [chromium] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (900×600) (3.0s)
-  ✓  601 [chromium] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1280×820) (3.1s)
-  ✓  602 [chromium] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1512×940) (2.9s)
-  ✓  603 [chromium] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1728×1000) (2.9s)
+success 0cc974e3f782d2ed5bd73229efccf8ba3c0afb1a
+  ✓  553 [chromium] › e2e/shortcuts.spec.ts:245:1 › Neue Seite: sofort Getipptes geht nicht verloren (⌥⌘N, ⌘N, „+“), Enter und Weitertippen auch (3.3s)
+  ✓  555 [chromium] › e2e/shortcuts.spec.ts:286:1 › Neue Seite: 20 Zeichen gleich nach ⌥⌘N kommen alle an (1.0s)
+  ✓  554 [chromium] › e2e/polish.spec.ts:1392:1 › Tasks: Buchstaben sind Befehle und überschreiben den Namen nicht, F2 benennt um, ⌘K nennt die Aufgabe „Task“ (2.7s)
+  ✓  550 [chromium] › e2e/shell.spec.ts:317:1 › Move to Trash: Hinweis mit Undo, ⌘Z holt die Seite zurück (8.7s)
+  ✓  558 [chromium] › e2e/smoke.spec.ts:12:1 › Shell mit Seitenleiste und Home @smoke (1.8s)
+  ✓  556 [chromium] › e2e/shortcuts.spec.ts:295:1 › Neue Seite: é ohne Tastendruck geht nie in die vorige Seite; zweimal ⌥⌘N – Text in der angezeigten Seite (3.9s)
+  ✓  559 [chromium] › e2e/smoke.spec.ts:25:1 › Composer zeigt nur Wahlen, die etwas bewirken @smoke (1.6s)
+  ✓  560 [chromium] › e2e/shortcuts.spec.ts:323:1 › Customize Create reorders by drag, assigns a direct action and resets (3.3s)
+  ✓  557 [chromium] › e2e/polish.spec.ts:1426:1 › Tastenleiste: in jedem Bereich fest am Fuß der Fläche, an derselben Stelle (8.4s)
+  ✓  561 [chromium] › e2e/smoke.spec.ts:30:1 › Theme-, Stil- und Calm-Umschalter ändern die Wurzel-Attribute @smoke (3.8s)
+  ✓  562 [chromium] › e2e/shortcuts.spec.ts:352:1 › Customize Create supports keyboard movement, free digits, cancellation and touch (2.1s)
+  ✓  563 [chromium] › e2e/polish.spec.ts:1450:1 › Aufgabe an Agent ohne Modell: die Eingabe sagt es vorher, die Tabelle in Tasks zeigt „Failed“ an der Zeile (3.0s)
+  ✓  564 [chromium] › e2e/smoke.spec.ts:60:1 › Show agent details lässt das Eingabefeld auf Home ohne Technik-Zeile @smoke (3.2s)
+  ✓  566 [chromium] › e2e/polish.spec.ts:1467:1 › Sidebar labels keep their descenders, and route headings show no focus ring (1.3s)
+  ✓  568 [chromium] › e2e/polish.spec.ts:1479:1 › Tasks: the switcher stays on a phone screen (1.3s)
+  ✓  567 [chromium] › e2e/startup-perf.spec.ts:132:1 › Tippen zeichnet nur das eigene Textfeld neu (2.2s)
+  ✓  570 [chromium] › e2e/sweep-findings.spec.ts:10:1 › Kein „to navigate“ von Astryx: Tastenhinweise zeigt Based nur beim Halten von ⌘ (1.3s)
+  ✓  571 [chromium] › e2e/sweep-findings.spec.ts:23:1 › 900 px mit Seitenleiste: Titel des Bereichs ist neben den Reitern ganz zu lesen (1.2s)
+  ✓  572 [chromium] › e2e/sweep-findings.spec.ts:47:1 › Voice notes: eigener Leerzustand statt „No meetings yet“ (803ms)
+  ✓  569 [chromium] › e2e/polish.spec.ts:1492:1 › Ordnung der Knöpfe: im Kopf jedes Bereichs höchstens ein Textknopf mit N, „More“ ganz rechts (4.3s)
+  ✓  574 [chromium] › e2e/polish.spec.ts:1519:1 › Agents: die Auswahl der Agenten ist in jeder Fensterbreite eine senkrechte Liste (2.1s)
+  ✓  573 [chromium] › e2e/tabs.spec.ts:32:1 › zwei Browser-Tabs: Änderungen sofort im anderen, Store-Tab schließen, der andere speichert weiter (3.6s)
+  ✓  575 [chromium] › e2e/text-direction.spec.ts:28:3 › Arabisch beginnt rechts, Punkt und Haken stehen davor (1280) (2.1s)
+  ✓  565 [chromium] › e2e/start-hang.spec.ts:48:1 › IndexedDB antwortet nie: die App zeichnet sofort, öffnet die Daten und nennt es nicht „kein Server“ (14.7s)
+  ✓  577 [chromium] › e2e/text-direction.spec.ts:28:3 › Arabisch beginnt rechts, Punkt und Haken stehen davor (390) (1.9s)
+  ✓  576 [chromium] › e2e/tabs.spec.ts:77:1 › Tabs in der Shell: öffnen, wechseln, eigener Verlauf, umsortieren, schließen, nach dem Neuladen noch da @smoke (4.0s)
+  ✓  579 [chromium] › e2e/text-direction.spec.ts:63:1 › Pfeiltasten: links führt in arabischem Text weiter, rechts zurück (2.0s)
+  ✓  578 [chromium] › e2e/start-hang.spec.ts:64:1 › Der Code der Leiste am Handy bleibt im Netz hängen: die App zeichnet trotzdem und ist bedienbar (2.4s)
+  ✓  580 [chromium] › e2e/tabs.spec.ts:158:1 › Sync-Token nicht im Klartext: alter localStorage-Eintrag wird verschlüsselt übernommen (3.5s)
+  ✓  582 [chromium] › e2e/start-hang.spec.ts:76:1 › Allererster Start, und das Netz bricht mitten im Laden ab: der Workspace öffnet, nach dem Neuladen geht alles (2.9s)
+  ✓  581 [chromium] › e2e/ui-finish-tools.spec.ts:6:1 › Die Suche sitzt rechts neben den Filtern und bleibt mit Tab erreichbar (3.4s)
+(node:22375) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  584 [chromium] › e2e/start-hang.spec.ts:89:1 › Neuladen, während ein Teil des Store-Workers noch lädt: wartende Anfragen melden keinen Fehler (2.9s)
+  ✓  585 [chromium] › e2e/ui-finish-tools.spec.ts:58:1 › Library und Drive zeigen nur den Filterwert und behalten den vollständigen Namen (3.1s)
+  ✓  586 [chromium] › e2e/start-hang.spec.ts:106:1 › Ein Teil des Store-Workers bricht beim Laden ab: ein wartender Befehl gelingt trotzdem (2.3s)
+  ✓  587 [chromium] › e2e/web-app.spec.ts:7:1 › installed shell can reopen the same workspace offline (3.8s)
+  ✓  588 [chromium] › e2e/start-hang.spec.ts:126:1 › Der Store-Worker lädt beim ersten Mal nicht: ein zweiter startet, die Daten sind da (3.1s)
+{"t":"2026-12-27T06:38:52.544Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mail/v1/wait","attempts":1}
+{"t":"2026-12-27T06:38:53.307Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":2}
+  ✓  589 [chromium] › e2e/workspace-overview.spec.ts:13:1 › Shortcuts and work sections persist independently across reload (4.3s)
+  ✓  583 [chromium] › e2e/verbindungen-abnahme.spec.ts:87:1 › Konto, Geräteliste, Kopplung per Link und Code, Widerruf und wieder anmelden (10.3s)
+  ✓  591 [chromium] › e2e/workspace-overview.spec.ts:44:1 › Home and Chat both expose model search and setup (2.2s)
+  ✓  593 [chromium] › e2e/workspace-overview.spec.ts:61:1 › Personal Home and agent overview remain separate (2.4s)
+  ✓  594 [chromium] › e2e/workspace-overview.spec.ts:79:1 › People opens from More, and calls and meetings share the calendar header (1.8s)
+  ✓  592 [chromium] › e2e/verbindungen-abnahme.spec.ts:177:1 › Teilen: Rechte ändern lässt den Link bestehen; Einladung öffnet die Seite in Based (6.5s)
+  ✓  590 [chromium] › e2e/start-hang.spec.ts:141:1 › Dateien noch von einem endenden Fenster gehalten: warten statt leer im Speicher beginnen (10.4s)
+  ✓  595 [chromium] › e2e/workspace-overview.spec.ts:98:1 › The overview header fits a small laptop without a separate menu row (2.1s)
+{"t":"2026-12-27T06:39:02.160Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mcp","attempts":3}
+  ✓  596 [chromium] › e2e/verbindungen-abnahme.spec.ts:242:1 › Verbindungen: ein MCP-Server mit falschem Token sagt in einem Satz, was fehlt, und verbindet nach der Korrektur (2.8s)
+  ✓  597 [chromium] › e2e/scrollbars.spec.ts:43:1 › Rollbalken: Standard-Eigenschaften nur ohne ::-webkit-scrollbar (1.6s)
+  ✓  598 [chromium] › e2e/workspace-overview.spec.ts:110:1 › Memory matching is opt-in and an unavailable model keeps text search usable (2.1s)
+  ✓  599 [chromium] › e2e/scrollbars.spec.ts:48:1 › Rollbalken: schmale feste Spalte (8 px) in Chromium und WebKit, ohne Eckkasten (1.3s)
+  ✓  601 [chromium] › e2e/scrollbars.spec.ts:54:1 › Rollbalken: scrollbar-color von Astryx (ScrollableArea) schaltet den Based-Balken nicht ab (889ms)
+  ✓  600 [chromium] › e2e/workspace-overview.spec.ts:151:1 › A phone keeps the squad lead readable and the run accessible without hover (2.6s)
+  ✓  602 [chromium] › e2e/scrollbars.spec.ts:60:1 › Rollbalken: Seite mit Inline-Tabelle rollt, Balken sichtbar; Bildschirmfotos hell/dunkel in drei Größen (1.6s)
+  ✓  603 [chromium] › e2e/scrollbars.spec.ts:95:1 › Rollbalken: Menü „New property“ rollt nicht waagrecht (1.2s)
 
-
-  1) [chromium] › e2e/provider-login.spec.ts:150:1 › OpenRouter: anmelden statt API-Key kopieren (light) 
-
-    TypeError: Invalid URL
-
-      166 |   await login.getByRole("button", { name: "Sign in with OpenRouter" }).click();
-      167 |   const [href] = await opened(page);
-    > 168 |   const url = new URL(href!);
-          |               ^
-      169 |   expect(url.origin + url.pathname).toBe("https://openrouter.ai/auth");
-      170 |   expect(url.searchParams.get("code_challenge_method")).toBe("S256");
-      171 |   expect(url.searchParams.has("callback_url")).toBe(false);
-        at /home/runner/work/Based/Based/apps/web/e2e/provider-login.spec.ts:168:15
-
-    Error Context: test-results/provider-login-OpenRouter--dbb2c-att-API-Key-kopieren-light--chromium/error-context.md
-
-    Error Context: test-results/provider-login-OpenRouter--dbb2c-att-API-Key-kopieren-light--chromium/error-context.md
-
-  2) [chromium] › e2e/server-model.spec.ts:62:5 › claude › Serverabo nach früherer Übernahme und Neustart ohne lokalen Schlüssel 
-
-    Error: expect(locator).toBeVisible() failed
-
-    Locator: getByTestId('chat-panel')
-    Expected: visible
-    Timeout: 5000ms
-    Error: element(s) not found
-
-    Call log:
-      - Expect "toBeVisible" getByTestId('chat-panel') with timeout 5000ms
-      - waiting for getByTestId('chat-panel')
-
-
-      84 |           if (!await page.getByTestId("chat-panel").isVisible()) await page.keyboard.press(`${process.platform === "darwin" ? "Meta" : "Control"}+j`);
-      85 |           const panel = page.getByTestId("chat-panel");
-    > 86 |           await expect(panel).toBeVisible();
-         |                               ^
-      87 |           await expect(panel.getByTestId("chat-model")).toHaveText(provider === "claude" ? "Claude" : "ChatGPT · Standard");
-      88 |           // Im Panel steht der kurze Name; dass es das Abo ist, sagt das Menü
-      89 |           await panel.getByRole("button", { name: /^Model:/ }).click();
-        at /home/runner/work/Based/Based/apps/web/e2e/server-model.spec.ts:86:31
-
-    Error Context: test-results/server-model-claude-Server-3b837-tart-ohne-lokalen-Schlüssel-chromium/error-context.md
-
-    Error Context: test-results/server-model-claude-Server-3b837-tart-ohne-lokalen-Schlüssel-chromium/error-context.md
-
-  2 flaky
-    [chromium] › e2e/provider-login.spec.ts:150:1 › OpenRouter: anmelden statt API-Key kopieren (light) 
-    [chromium] › e2e/server-model.spec.ts:62:5 › claude › Serverabo nach früherer Übernahme und Neustart ohne lokalen Schlüssel 
-  10 skipped
-  589 passed (11.8m)
+  13 skipped
+  590 passed (12.1m)

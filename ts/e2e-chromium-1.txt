@@ -1,28 +1,61 @@
-cancelled 1b1b1167394be48433b7bae96720463094967531
+success 0cc974e3f782d2ed5bd73229efccf8ba3c0afb1a
+  ✓  473 [chromium] › e2e/voice.spec.ts:207:1 › Voice note survives the window closing before Stop (7.4s)
+  ✓  474 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Page (8.3s)
+  ✓  477 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Projects (5.6s)
+  ✓  476 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Tasks (9.0s)
+  ✓  475 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Database (19.9s)
+  ✓  479 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Agents (5.9s)
+  ✓  478 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Project (10.6s)
+  ✓  481 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Routines (8.2s)
+  ✓  480 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Runs (8.6s)
+  ✓  482 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Squads (6.0s)
+  ✓  483 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Plans (4.6s)
+  ✓  485 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Memory (3.2s)
+  ✓  484 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Analytics (5.8s)
+  ✓  488 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Meetings (4.1s)
+  ✓  487 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Mail (5.4s)
+  ✓  486 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Calendar (9.9s)
+  ✓  489 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Voice notes (4.3s)
+  ✓  490 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf People (5.0s)
+  ✓  492 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Graph (4.7s)
+  ✓  493 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Trash (4.3s)
+  ✓  491 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Drive (6.3s)
+  ✓  495 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections (4.8s)
+  ✓  494 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Chat (8.9s)
+  ✓  496 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections setup (8.2s)
+  ✓  497 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections welcome (9.3s)
+  ✓  499 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings agents (5.3s)
+  ✓  498 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings sync (6.3s)
+  ✓  500 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings notifications (5.5s)
+  ✓  501 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings workspace (5.6s)
+  ✓  502 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings import (6.0s)
+  ✓  505 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings (3.4s)
+  ✓  504 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor (7.5s)
+  ✓  503 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance (10.9s)
+  ✓  507 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account (3.4s)
+  ✓  508 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps (2.6s)
+  ✓  509 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates (2.6s)
+  ✓  506 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language (10.3s)
+  ✓  511 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about (2.7s)
+  ✓  510 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics (7.9s)
 
-Running 524 tests using 3 workers
 
-  ✓    1 [chromium] › e2e/accounts.spec.ts:50:3 › iCloud: ein App-Passwort für Mail und Kalender, eine Zeile, Remove nimmt beides (light) (5.1s)
-(node:3700) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓    4 [chromium] › e2e/accounts.spec.ts:50:3 › iCloud: ein App-Passwort für Mail und Kalender, eine Zeile, Remove nimmt beides (dark) (4.8s)
-{"t":"2026-12-27T06:03:27.223Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":1}
-  ✓    5 [chromium] › e2e/accounts.spec.ts:103:1 › Mail: „Add account“ mit iCloud-Adresse verbindet Mail und Kalender mit einer Anmeldung (3.5s)
-  ✓    6 [chromium] › e2e/accounts.spec.ts:127:1 › Infomaniak Mail: Gerätepasswort mit Weg dorthin, auch bei eigener Domain; die Ablehnung steht am Feld (3.0s)
-{"t":"2026-12-27T06:03:31.391Z","level":"warning","category":"server","message":"access denied","client":"203.0.113.7","path":"/sync/v2/info","attempts":1}
-  ✓    2 [chromium] › e2e/account-login.spec.ts:80:1 › Konto anlegen, dieses Gerät anmelden, Server-Token von außen abschalten (11.3s)
-{"t":"2026-12-27T06:03:33.532Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":2}
-  ✓    8 [chromium] › e2e/account-login.spec.ts:146:1 › Frisches Gerät: Anmelden auf dem Startbildschirm und Wiederherstellen mit einem Code (4.7s)
-  ✓    3 [chromium] › e2e/a11y-axe.spec.ts:31:3 › axe: Hauptscreens ohne Verstöße (light) (23.0s)
-  ✓    9 [chromium] › e2e/account-login.spec.ts:187:1 › Startbildschirm dunkel: Anmeldung und Wiederherstellung passen in alle drei Größen (2.2s)
-  ✓    7 [chromium] › e2e/add-device.spec.ts:100:3 › scannen, eine Zahl antippen, fertig · light (6.9s)
-  ✓   11 [chromium] › e2e/account-login.spec.ts:209:1 › Wer ein Token tippt, wird nicht auf die Anmeldung umgestellt: Einstellungen und Startbildschirm (6.8s)
-  ✓   12 [chromium] › e2e/add-device.spec.ts:100:3 › scannen, eine Zahl antippen, fertig · dark (6.0s)
-{"t":"2026-12-27T06:03:51.150Z","level":"warning","category":"server","message":"access denied","client":"device 9bd897e5-76ac-43fd-958a-68410c21e701","path":"/account/v1/delete","attempts":1}
-  ✓   13 [chromium] › e2e/account-login.spec.ts:255:1 › Konto löschen: nur mit Passwort, danach ist dieses Gerät getrennt und der Server ohne Konto (6.3s)
-  ✓   14 [chromium] › e2e/add-device.spec.ts:129:1 › ohne Kamera: Adresse und kurzer Code genügen (5.6s)
-(node:4783) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓   10 [chromium] › e2e/a11y-axe.spec.ts:31:3 › axe: Hauptscreens ohne Verstöße (dark) (20.0s)
-(node:4952) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
+  1) [chromium] › e2e/server-model.spec.ts:62:5 › chatgpt › Serverabo nach früherer Übernahme und Neustart ohne lokalen Schlüssel 
+
+    Error: ENOTEMPTY: directory not empty, rmdir '/tmp/based-e2e-chatgpt-TrpWPi'
+
+      57 |     test.afterAll(() => {
+      58 |       server?.kill();
+    > 59 |       if (dataDir) rmSync(dataDir, { recursive: true, force: true });
+         |                    ^
+      60 |     });
+      61 |
+      62 |     test("Serverabo nach früherer Übernahme und Neustart ohne lokalen Schlüssel", async ({ playwright, browserName, baseURL }) => {
+        at /home/runner/work/Based/Based/apps/web/e2e/server-model.spec.ts:59:20
+
+    Error Context: test-results/server-model-chatgpt-Serve-7bd76-tart-ohne-lokalen-Schlüssel-chromium/error-context.md
+
+  1 flaky
+    [chromium] › e2e/server-model.spec.ts:62:5 › chatgpt › Serverabo nach früherer Übernahme und Neustart ohne lokalen Schlüssel 
+  8 skipped
+  501 passed (12.3m)

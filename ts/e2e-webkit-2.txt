@@ -1,61 +1,61 @@
-cancelled 1b1b1167394be48433b7bae96720463094967531
-  ✓    5 [webkit] › e2e/add-device.spec.ts:142:1 › eine falsche Zahl oder „None of these“ lässt niemanden herein (7.2s)
-  ✓    7 [webkit] › e2e/agent-text.spec.ts:22:49 › Texte von Agenten sind formatiert: Lauf, Protokoll, Vorschau · light (3.6s)
-  ✓    8 [webkit] › e2e/add-device.spec.ts:164:1 › benutzt ein zweites Gerät denselben Code, wird keines verbunden (3.5s)
-  ✓    9 [webkit] › e2e/agent-text.spec.ts:22:49 › Texte von Agenten sind formatiert: Lauf, Protokoll, Vorschau · dark (4.9s)
-  ✓   11 [webkit] › e2e/agents-run-preview.spec.ts:25:1 › Agents: eingereihter Lauf nennt den Grund, Freigabe heißt Allow und Deny, geschriebene Seite ist verlinkt (3.4s)
-(node:6942) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+success 0cc974e3f782d2ed5bd73229efccf8ba3c0afb1a
+  ✓  457 [webkit] › e2e/team.spec.ts:169:3 › Team: Routinen aus Vorlage, pausieren, ändern, entfernen; Analytics (dark) (11.4s)
+(node:42587) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓   10 [webkit] › e2e/add-device.spec.ts:174:1 › ein kurzer Netzausfall beendet die Kopplung auf keiner Seite (10.6s)
-  ✓   12 [webkit] › e2e/ai-apps.spec.ts:55:1 › BSD-581: This Mac – ohne Mac-App ein Hinweis, mit lokalem Server Schnipsel ohne Token (3.8s)
-  ✓   13 [webkit] › e2e/add-device.spec.ts:192:1 › nach einem verbrauchten Code ist das Feld frei für den nächsten (6.4s)
-{"t":"2026-12-27T06:02:11.866Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mcp","attempts":1}
-  ✓   14 [webkit] › e2e/ai-apps.spec.ts:93:1 › BSD-581: Server – eigenes Token je App, gilt für /mcp, widerrufbar (8.0s)
-  ✓   15 [webkit] › e2e/add-device.spec.ts:205:1 › älterer Server ohne Stand der Kopplung: die Zahl wird getippt (6.7s)
-  ✓   17 [webkit] › e2e/add-device.spec.ts:219:1 › iPhone-App: „Scan with the new device“ steht nicht ohne den Code da (F039) (1.0s)
-  ✓   16 [webkit] › e2e/ai-apps.spec.ts:186:1 › BSD-630: MCP-Adresse kopierbar – lokal auf der Seite und im Dialog, Server im Dialog (7.6s)
-  ✓   18 [webkit] › e2e/app-heads.spec.ts:24:3 › Köpfe der App-Screens: Titel 20/650 im Kopf der Fläche, Anzahl daneben (light) (3.1s)
-  ✓   20 [webkit] › e2e/app-heads.spec.ts:24:3 › Köpfe der App-Screens: Titel 20/650 im Kopf der Fläche, Anzahl daneben (dark) (3.4s)
-  ✓   21 [webkit] › e2e/app-heads.spec.ts:53:1 › Meetings: Umschalter in Zeile 2 unter dem Titel, linke Kante wie die Filter darunter (2.0s)
-  ✓   19 [webkit] › e2e/appearance-baked.spec.ts:13:1 › HTML-Ergebnis folgt App-Schrift und Seitenschrift – auch wieder zurück (7.1s)
-  ✓   23 [webkit] › e2e/block-editor.spec.ts:37:1 › Tippen, Enter, Markdown-Kürzel, ⌫ zusammenführen, Undo, Neuladen @smoke (3.6s)
-  ✓   22 [webkit] › e2e/area-keys.spec.ts:43:5 › Library and database share the panel footer · light · desktop (5.3s)
-  ✓   25 [webkit] › e2e/area-keys.spec.ts:43:5 › Library and database share the panel footer · light · touch (4.7s)
-  ✓   24 [webkit] › e2e/block-editor.spec.ts:64:1 › Nach dem Neuladen ist alles da (dauerhaftes Profil, Records über den Store-Worker) (6.3s)
-  ✓   27 [webkit] › e2e/block-editor.spec.ts:86:1 › Tab rückt ein, ⇧Tab aus; Pfeile wechseln zwischen Blöcken (3.1s)
-  ✓   26 [webkit] › e2e/area-keys.spec.ts:43:5 › Library and database share the panel footer · dark · desktop (5.1s)
-  ✓   28 [webkit] › e2e/block-editor.spec.ts:105:1 › Griff sitzt an der ersten Zeile jedes Blocktyps; Klick darauf verschiebt nichts und öffnet das Blockmenü @smoke (4.3s)
-  ✓   29 [webkit] › e2e/area-keys.spec.ts:43:5 › Library and database share the panel footer · dark · touch (3.6s)
-  ✓   30 [webkit] › e2e/block-editor.spec.ts:155:1 › Ziehen am Griff: davor/danach, Spalte rechts daneben und wieder heraus (4.7s)
-  ✓   32 [webkit] › e2e/block-editor.spec.ts:182:1 › Blockauswahl: Esc, ⇧↓, Rechteck aus dem Rand, Ziehen über Blöcke, ⌫ löscht (3.7s)
-  ✓   33 [webkit] › e2e/block-editor.spec.ts:220:1 › Slash-Menü in einem leeren Block mit eingerückten Zeilen: die Zeilen bleiben (2.8s)
-  ✓   34 [webkit] › e2e/block-editor.spec.ts:238:1 › Slash-Menü: filtern, Pfeile, Enter macht aus dem leeren Block eine Überschrift (3.8s)
-  ✓   31 [webkit] › e2e/area-keys.spec.ts:80:1 › Virtual rows, native text, context menu and focus after closing the sheet (15.1s)
-  ✓   35 [webkit] › e2e/block-editor.spec.ts:268:1 › Formatierung: ⌘B auf Auswahl, Formatleiste erscheint (3.6s)
-  ✓   37 [webkit] › e2e/block-editor.spec.ts:295:1 › Einfügen aus dem Web: HTML wird zu Blöcken, URL über Auswahl wird Link; ⌘K setzt Link (3.0s)
-  ✓   36 [webkit] › e2e/area-keys.spec.ts:144:1 › Whiteboard tool keys match the shortcut sheet and the tool badges (8.8s)
-  ✓   38 [webkit] › e2e/block-editor.spec.ts:318:1 › @ erwähnt eine Seite (3.3s)
-  ✓   40 [webkit] › e2e/block-editor.spec.ts:339:1 › Titel ↔ Text: Enter im Titel legt die erste Zeile an, ↑ in der ersten Zeile geht in den Titel (3.1s)
-  ✓   39 [webkit] › e2e/area-keys.spec.ts:177:1 › Main areas, People, assignment, Back and reload without a pointer (7.5s)
-  ✓   41 [webkit] › e2e/block-editor.spec.ts:353:1 › Blockmenü: Farbe, Code-Sprache, Callout-Icon, einfache Tabelle, Datum per @ (7.1s)
-  ✓   42 [webkit] › e2e/bulk-tasks.spec.ts:33:3 › Calendar list: select all tasks, mark them done together, one undo brings all back (light) (4.6s)
-  ✓   43 [webkit] › e2e/block-editor.spec.ts:407:1 › ⌘⌥-Kürzel, Textfarbe, Spalten per Slash, Toggle-Überschrift, Syntax-Hervorhebung (6.4s)
-  ✓   44 [webkit] › e2e/bulk-tasks.spec.ts:33:3 › Calendar list: select all tasks, mark them done together, one undo brings all back (dark) (4.9s)
-  ✓   46 [webkit] › e2e/bulk-tasks.spec.ts:60:1 › Calendar list: select all works from the moment the list is drawn (3.2s)
-  ✓   45 [webkit] › e2e/block-editor.spec.ts:455:1 › Spaltenbreite ziehen (4.3s)
-  -   48 [webkit] › e2e/block-editor.spec.ts:484:3 › Screenshots neuer Editor (light)
-  -   49 [webkit] › e2e/block-editor.spec.ts:484:3 › Screenshots neuer Editor (dark)
-  ✓   47 [webkit] › e2e/bulk-tasks.spec.ts:80:1 › Calendar list: J, X, Shift+X, Shift+click and Escape pick tasks; E alone completes the current one (4.3s)
-  ✓   50 [webkit] › e2e/block-editor.spec.ts:511:1 › Blockmenü: Suchfeld filtert, Enter führt aus, Copy as Markdown (4.9s)
-  -   52 [webkit] › e2e/block-editor.spec.ts:558:1 › Blockmenü-Fotos: Suchfeld, gefiltert, leer
-  ✓   51 [webkit] › e2e/bulk-tasks.spec.ts:110:3 › Tasks: select all right after opening, mark done with E, one undo (light) (3.8s)
-  ✓   54 [webkit] › e2e/bulk-tasks.spec.ts:110:3 › Tasks: select all right after opening, mark done with E, one undo (dark) (3.9s)
-  ✓   53 [webkit] › e2e/block-editor.spec.ts:602:1 › Blockmenü: Move to in eine andere Seite, Turn into page (5.4s)
-  ✓   56 [webkit] › e2e/block-editor.spec.ts:650:1 › [[ verlinkt eine Seite (3.3s)
-  ✓   55 [webkit] › e2e/bulk-tasks.spec.ts:136:3 › Database Board: select with clicks and keys, mark done together, one undo (light) (4.1s)
-  ✓   57 [webkit] › e2e/block-editor.spec.ts:668:1 › URL einfügen: leere Zeile → Bookmark (3.2s)
-  ✓   58 [webkit] › e2e/bulk-tasks.spec.ts:136:3 › Database Board: select with clicks and keys, mark done together, one undo (dark) (4.0s)
-  ✓   59 [webkit] › e2e/block-editor.spec.ts:687:1 › Bookmark: Fetch preview holt Titel und Beschreibung (3.8s)
-  ✓   60 [webkit] › e2e/bulk-tasks.spec.ts:136:3 › Database List: select with clicks and keys, mark done together, one undo (light) (4.4s)
-  ✓   61 [webkit] › e2e/block-editor.spec.ts:712:1 › Bild per Link (3.4s)
-  ✓   62 [webkit] › e2e/bulk-tasks.spec.ts:136:3 › Database List: select with clicks and keys, mark done together, one undo (dark) (4.2s)
+  ✓  460 [webkit] › e2e/team.spec.ts:275:3 › Team: Agent bei der Arbeit sichtbar, Watch, 7-Tage-Balken (light) (8.4s)
+{"t":"2026-12-27T06:49:06.833Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/sync/v2/info","attempts":1}
+{"t":"2026-12-27T06:49:07.655Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":2}
+  ✓  459 [webkit] › e2e/verbindungen-abnahme.spec.ts:87:1 › Konto, Geräteliste, Kopplung per Link und Code, Widerruf und wieder anmelden (13.9s)
+  ✓  461 [webkit] › e2e/team.spec.ts:275:3 › Team: Agent bei der Arbeit sichtbar, Watch, 7-Tage-Balken (dark) (9.3s)
+  ✓  463 [webkit] › e2e/team.spec.ts:312:1 › Team: ⌘K gibt einem Agenten eine Aufgabe (4.7s)
+  ✓  464 [webkit] › e2e/team.spec.ts:326:1 › Team: Agent mit festen Skills und Verbindungen (2.8s)
+  ✓  462 [webkit] › e2e/verbindungen-abnahme.spec.ts:177:1 › Teilen: Rechte ändern lässt den Link bestehen; Einladung öffnet die Seite in Based (12.0s)
+  ✓  465 [webkit] › e2e/team.spec.ts:339:1 › Team: Runtimes zeigt, wo Agenten laufen können (2.4s)
+{"t":"2026-12-27T06:49:24.667Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mcp","attempts":3}
+  ✓  467 [webkit] › e2e/team.spec.ts:351:1 › Team: Auch bei großem Textfeld bleiben beide Squad-Aktionen im Seitenfluss erreichbar (4.3s)
+  ✓  466 [webkit] › e2e/verbindungen-abnahme.spec.ts:242:1 › Verbindungen: ein MCP-Server mit falschem Token sagt in einem Satz, was fehlt, und verbindet nach der Korrektur (6.2s)
+  ✓  469 [webkit] › e2e/web-app.spec.ts:7:1 › installed shell can reopen the same workspace offline (4.5s)
+  -  470 [webkit] › e2e/area-column-fit.spec.ts:10:1 › Tasks and the calendar week fit beside the area column at 1280 px
+  ✓  468 [webkit] › e2e/team.spec.ts:370:3 › Team: Agent entfernen pausiert seine Routinen, bis jemand neu wählt (light) (8.2s)
+  ✓  471 [webkit] › e2e/team.spec.ts:370:3 › Team: Agent entfernen pausiert seine Routinen, bis jemand neu wählt (dark) (8.8s)
+  ✓  472 [webkit] › e2e/mac-review.spec.ts:21:1 › 2, 47: eine offene Freigabe lässt sich im Eingang nicht wegräumen (8.8s)
+  ✓  473 [webkit] › e2e/mac-review.spec.ts:43:1 › 8: Escape fragt nach, bevor ein angefangenes Formular verschwindet (5.3s)
+  ✓  474 [webkit] › e2e/mac-review.spec.ts:65:1 › 12: was Suche oder Filter verbergen, wandert nicht ungesehen in den Papierkorb (5.8s)
+  ✓  475 [webkit] › e2e/mac-review.spec.ts:80:1 › 44: schmaler Kalender zeigt drei lesbare Tage, breit die Woche; die eigene Wahl bleibt (5.3s)
+  ✓  476 [webkit] › e2e/mac-review.spec.ts:89:1 › 4, 11: „Assign task“ im Kopf meint den gewählten Agenten, ein Entwurf bleibt bei seinem Empfänger (3.1s)
+  ✓  477 [webkit] › e2e/mac-review.spec.ts:115:1 › 3: Zurück fragt bei einem angefangenen Termin nach (5.5s)
+  ✓  478 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (900×600) (8.0s)
+  ✓  479 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1280×820) (7.8s)
+  ✓  480 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1512×940) (8.0s)
+  ✓  481 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1728×1000) (8.2s)
+
+
+  1) [webkit] › e2e/quick-commands.spec.ts:20:1 › „new task“ legt eine Aufgabe an ──────────────────
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('gridcell', { name: 'Buy milk' })
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByRole('gridcell', { name: 'Buy milk' }) with timeout 5000ms
+      - waiting for getByRole('gridcell', { name: 'Buy milk' })
+
+
+      27 |   await page.keyboard.type("Buy milk");
+      28 |   await page.keyboard.press("Enter");
+    > 29 |   await expect(page.getByRole("gridcell", { name: "Buy milk" })).toBeVisible();
+         |                                                                  ^
+      30 | });
+      31 |
+      32 | test("„routines“ öffnet den Reiter, „dark mode“ die Einstellung an ihrer Stelle", async ({ page }) => {
+        at /home/runner/work/Based/Based/apps/web/e2e/quick-commands.spec.ts:29:66
+
+    Error Context: test-results/quick-commands-„new-task“-legt-eine-Aufgabe-an-webkit/error-context.md
+
+  1 flaky
+    [webkit] › e2e/quick-commands.spec.ts:20:1 › „new task“ legt eine Aufgabe an ───────────────────
+  38 skipped
+  441 passed (23.9m)

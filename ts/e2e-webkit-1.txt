@@ -1,17 +1,61 @@
-cancelled 1b1b1167394be48433b7bae96720463094967531
-(kein Testlog – Lauf vor den Tests beendet; Ende des Playwright-Setups:)
-Setting up libavif16:amd64 (1.0.4-1ubuntu3) ...
-Setting up libpulse0:amd64 (1:16.1+dfsg1-2ubuntu10.1) ...
-Setting up liblrdf0:amd64 (0.6.1-4build1) ...
-Setting up librsvg2-2:amd64 (2.58.0+dfsg-1ubuntu0.1) ...
-Setting up libsphinxbase3t64:amd64 (0.8+5prealpha+1-17build2) ...
-Setting up libavcodec60:amd64 (7:6.1.1-3ubuntu5) ...
-Setting up gcc-14-x86-64-linux-gnu (14.2.0-4ubuntu2~24.04.2) ...
-Setting up libsdl2-2.0-0:amd64 (2.30.0+dfsg-1ubuntu3.1) ...
-Setting up libfluidsynth3:amd64 (2.3.4-1build3) ...
-Setting up libavformat60:amd64 (7:6.1.1-3ubuntu5) ...
-Setting up gcc-14 (14.2.0-4ubuntu2~24.04.2) ...
-Setting up gfortran-14-x86-64-linux-gnu (14.2.0-4ubuntu2~24.04.2) ...
-Setting up libpocketsphinx3:amd64 (0.8.0+real5prealpha+1-15ubuntu5) ...
-Setting up g++-14-x86-64-linux-gnu (14.2.0-4ubuntu2~24.04.2) ...
-Setting up g++-14 (14.2.0-4ubuntu2~24.04.2) ...
+success 0cc974e3f782d2ed5bd73229efccf8ba3c0afb1a
+  ✓  405 [webkit] › e2e/sync-assets.spec.ts:104:1 › Bild auf Gerät A → auf Gerät B sichtbar, Bytes identisch; Platzhalter, wenn die Datei nicht ladbar ist (15.0s)
+  ✓  410 [webkit] › e2e/sync-assets.spec.ts:169:1 › komprimierter Push aus dem Browser: Preflight erlaubt Content-Encoding, Server nimmt gzip an und antwortet gepackt (1.0s)
+  ✓  409 [webkit] › e2e/start-hang.spec.ts:141:1 › Dateien noch von einem endenden Fenster gehalten: warten statt leer im Speicher beginnen (11.9s)
+  ✓  411 [webkit] › e2e/team-links.spec.ts:12:1 › Links auf Agent, Squad und Routine wählen genau dieses Ding (2.6s)
+  ✓  412 [webkit] › e2e/team-skills.spec.ts:11:1 › Skills: importieren, ausschalten, öffnen (5.5s)
+  ✓  413 [webkit] › e2e/ui-finish-team.spec.ts:9:3 › Kennzahlen und Vorlagen ohne Kacheln oder Rahmen (light) (5.7s)
+  ✓  414 [webkit] › e2e/ui-finish-team.spec.ts:9:3 › Kennzahlen und Vorlagen ohne Kacheln oder Rahmen (dark) (4.5s)
+
+
+  1) [webkit] › e2e/chat-release.spec.ts:144:5 › lange und breite Antworten passen (900, light) ────
+
+    Error: expect(received).toBeLessThan(expected)
+
+    Expected: < 2
+    Received:   8
+
+    Call Log:
+    - Timeout 5000ms exceeded while waiting on the predicate
+
+      172 |       // Die eigene Nachricht holt den Verlauf ans Ende, auch wenn man weiter oben las
+      173 |       await ask(page, "budget as html");
+    > 174 |       await expect.poll(() => box.evaluate((e) => e.scrollHeight - e.scrollTop - e.clientHeight)).toBeLessThan(2);
+          |                                                                                                   ^
+      175 |       if (shots) { await page.waitForTimeout(300); await page.screenshot({ path: `test-results/screens/web-chat-result-${theme}-${size.width}.png` }); }
+      176 |     });
+      177 |   }
+        at /home/runner/work/Based/Based/apps/web/e2e/chat-release.spec.ts:174:99
+
+    Error Context: test-results/chat-release-lange-und-breite-Antworten-passen-900-light--webkit/error-context.md
+
+  2) [webkit] › e2e/object-mention.spec.ts:28:3 › @ erwähnt eine Person, die Erwähnung öffnet sie (light) 
+
+    Error: expect(locator).toHaveAttribute(expected) failed
+
+    Locator: getByTestId('block-editor').locator('[data-editable-id]').first().locator('.bx2-mention[data-object]')
+    Expected: "based://person/6fbd8cc9-a132-438b-bf50-00ff28910f4b"
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toHaveAttribute" getByTestId('block-editor').locator('[data-editable-id]').first().locator('.bx2-mention[data-object]') with timeout 5000ms
+      - waiting for getByTestId('block-editor').locator('[data-editable-id]').first().locator('.bx2-mention[data-object]')
+
+
+      48 |     await page.keyboard.press("Enter");
+      49 |     const chip = fields(page).first().locator(".bx2-mention[data-object]");
+    > 50 |     await expect(chip).toHaveAttribute("data-object", `based://person/${person.id}`);
+         |                        ^
+      51 |     await expect(chip.locator(".bx2-mention-title")).toHaveText("Lena Haddad");
+      52 |     await page.keyboard.type("about the offer");
+      53 |     await page.mouse.move(0, 0);
+        at /home/runner/work/Based/Based/apps/web/e2e/object-mention.spec.ts:50:24
+
+    Error Context: test-results/object-mention--erwähnt-ei-e4be2-Erwähnung-öffnet-sie-light--webkit/error-context.md
+
+  2 flaky
+    [webkit] › e2e/chat-release.spec.ts:144:5 › lange und breite Antworten passen (900, light) ─────
+    [webkit] › e2e/object-mention.spec.ts:28:3 › @ erwähnt eine Person, die Erwähnung öffnet sie (light) 
+  12 skipped
+  398 passed (15.7m)
