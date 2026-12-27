@@ -61,11 +61,13 @@ export function useRealtime(store: WorkspaceStore, pageID: string, collab: Colla
         doc: h.doc,
         role: "device",
         onRemoteEdit: (id, delta) => ctrl.shiftCaret(id, delta),
+        ...(h.sent ? { onSent: (texts, confirmed) => h.sent!(texts, confirmed) } : {}),
       });
       channel = h.presence;
       channel?.setLocalStateField("node", store.clock.node);
       channel?.setLocalStateField("name", name ?? "Someone");
       setPresence(channel);
+      h.onAcked?.(() => session?.confirmed());
       h.onDropped(() => {
         session?.close();
         session = undefined;

@@ -8,7 +8,7 @@ import { smallWorld, uid, IDS, type World } from "../../../packages/core/test/fi
 
 const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "GET,POST,DELETE,OPTIONS" };
 const BASE = "http://notion.test/v1";
-const SHOTS = "../../docs/design/screens/";
+const SHOTS = "test-results/screens/";
 
 interface Fake { world: World; hold?: Promise<void>; children: number }
 
@@ -166,7 +166,7 @@ test("Hybrid-Import: Markdown-Export wird erklärt statt halb importiert", async
   await expect(page.getByRole("treeitem", { name: "Home", exact: true })).toHaveCount(0);
 });
 
-// Bildschirmfotos für docs/design/screens (nur mit BASED_SCREENSHOTS=1, Chromium): Dialog mit Export, laufend,
+// Bildschirmfotos für test-results/screens (nur mit BASED_SCREENSHOTS=1, Chromium): Dialog mit Export, laufend,
 // Bericht, gesperrte Seite mit Stand in der Seitenleiste – hell und dunkel in 1280 × 820.
 test("Hybrid-Import: Bildschirmfotos", async ({ page, browserName }) => {
   test.skip(process.env.BASED_SCREENSHOTS !== "1" || browserName !== "chromium", "nur auf Wunsch");

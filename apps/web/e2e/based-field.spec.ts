@@ -66,7 +66,7 @@ for (const theme of ["light", "dark"]) {
     const shoot = async (name: string, width: number) => {
       if (process.env.BASED_SCREENSHOTS !== "1" || browserName !== "chromium") return;
       await page.waitForTimeout(250);
-      await page.screenshot({ path: `../../docs/design/screens/web-based-field-${name}-${theme}-${width}.png` });
+      await page.screenshot({ path: `test-results/screens/web-based-field-${name}-${theme}-${width}.png` });
     };
     for (const [name, text] of [["empty", ""], ["long", LONG]] as const) {
       await page.locator("#home-ask").fill(text);

@@ -150,7 +150,7 @@ describe("Antworten → Zeile", () => {
     });
     expect(r.title).toBe("Ada");
     expect(r.values).toEqual({
-      mail: pv("email", "ada@x.io"), n: pv("number", 15), sel: pv("select", "b"), tags: pv("multiSelect", ["a", "b"]),
+      mail: pv("email", "ada@x.io"), n: pv("number", 1.5), sel: pv("select", "b"), tags: pv("multiSelect", ["a", "b"]),
       when: pv("date", { start: values.fromJSDate(new Date(2026, 5, 10)), includeTime: false }), ok: pv("checkbox", true),
       site: pv("url", "x.io"), tel: pv("phone", "+1 555"), where: pv("place", '{"lat":1,"lon":2,"name":"Home"}'),
     });

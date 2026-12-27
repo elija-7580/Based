@@ -56,6 +56,10 @@ it("says what a dry run would change in words", () => {
   ]);
 });
 
+it("keeps the place of a new page a dry run names", () => {
+  expect(readablePreview("+ page: “Budget” — on “Team”")).toBe("New page “Budget” on “Team”");
+});
+
 it("says where a new page goes and what it holds", () => {
   const titleOf = (id: string) => ({ p1: "Launch plan" } as Record<string, string>)[id];
   expect(newPageSummary({ title: "Packing list", markdown: "Boxes\n", parent: "p1" }, titleOf)).toEqual({ fields: [{ label: "In", value: "Launch plan" }], body: "Boxes" });

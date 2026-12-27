@@ -5,7 +5,7 @@
 // gehört in Swift ui gebaut“). Geprüft wird, was das Web beschreibt und was ein Tipp dort bewirkt; wie es aussieht, prüft
 // apps/mobile/ios/UITests. Ohne Hülle bleibt die gezeichnete Liste (phone-rows).
 import { expect, test, type Page } from "@playwright/test";
-import { act, bars, openShell, part, type Shell } from "./native-shell.js";
+import { act, bars, openShell, part, type Part, type Shell } from "./native-shell.js";
 import { seedTasks } from "./seed-tasks.js";
 
 test.use({ viewport: { width: 402, height: 874 }, hasTouch: true });
@@ -45,6 +45,30 @@ test("Abhaken bleibt stehen und lässt sich zurücknehmen", async ({ page }) => 
   await act(page, "list", "note");
   await expect.poll(async () => (await row(page, "Alpha"))?.lead).toEqual({ check: true });
   expect((await part(page, "list"))?.["note"]).toBeUndefined();
+});
+
+test("Wer nach dem Haken sofort weitergeht, findet ihn gesetzt vor, ohne dass die alte Liste kurz dasteht", async ({ page }) => {
+  await tasks(page);
+  // Die Hülle merkt sich die letzte Liste und zeigt sie beim Zurückkommen, bevor das Web die neue schickt.
+  await page.evaluate(() => {
+    const s = window as unknown as Shell & { last?: Part }, port = (s.webkit as { messageHandlers: { basedBars: { postMessage(m: unknown): Promise<unknown> } } }).messageHandlers.basedBars, send = port.postMessage;
+    port.postMessage = (m) => { const { part, model } = m as { part?: string; model?: Part }; if (part === "list" && model?.["page"] === "tasks") s.last = model; return send(m); };
+  });
+  const last = (title: string) => page.evaluate((t) => (window as unknown as { last?: Part }).last?.sections?.flatMap((s) => s.rows).find((r) => r.title === t)?.lead, title);
+  for (const [title, to] of [["Alpha", "home"], ["Beta", "chat"]] as const) {
+    const id = (await row(page, title)).id;
+    // Zwei Rufe wie aus der Hülle: erst der Haken, dann der Bereich.
+    await page.evaluate(([row, tab]) => {
+      const s = window as unknown as Shell;
+      void s.basedScreens!.act("list", "check", row!, true);
+      setTimeout(() => s.basedBars!["tab"]!(tab!));
+    }, [id, to]);
+    await expect.poll(async () => (await bars(page))?.screen).not.toBe("list:tasks");
+    expect(await last(title), title).toEqual({ check: true, on: true });
+    await page.waitForTimeout(500);
+    await go(page, "tasks");
+    await expect.poll(async () => (await row(page, title))?.lead, title).toEqual({ check: true, on: true });
+  }
 });
 
 test("Frist und Auswahl kommen als Wert zurück", async ({ page }) => {

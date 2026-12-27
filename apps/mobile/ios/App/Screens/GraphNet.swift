@@ -5,7 +5,8 @@ import UIKit
 /// The graph as the workspace describes it (apps/web/src/mobile/NativeGraph.tsx). What changes with a tap stands here, the
 /// pages and their places come once as `GraphNet`.
 struct GraphModel: Decodable, Equatable {
-    struct Around: Decodable, Equatable { let text: String; let button: String }
+    /// `id` is the page in its middle.
+    struct Around: Decodable, Equatable { let id: String?; let text: String; let button: String }
     /// Places in the net with that `rev`.
     struct Marks: Decodable, Equatable { let rev: Int; let at: [Int] }
     struct Search: Decodable, Equatable { let words: String; let text: String; let rows: [RowModel]; let marks: Marks }
@@ -34,6 +35,8 @@ final class GraphNet: @unchecked Sendable {
     let titles: [String]
     /// 0 a row, 1 a page, 2 a page at the top.
     let kinds: [Int]
+    /// Databases are drawn like pages and only spoken about by their name.
+    let databases: Set<Int>
     let sizes: [CGFloat]
     /// How many pages one stands for.
     let more: [Int]
@@ -57,6 +60,7 @@ final class GraphNet: @unchecked Sendable {
         self.ids = ids
         self.titles = titles
         self.kinds = kinds.map { $0.intValue }
+        databases = Set((model["databases"] as? [NSNumber] ?? []).map { $0.intValue })
         self.sizes = sizes.map { CGFloat($0.doubleValue) }
         self.more = more.map { $0.intValue }
         var points: [CGPoint] = []
@@ -291,7 +295,16 @@ final class GraphPainter: @unchecked Sendable {
             let strong = node == shot.picked || net.more[node] > 0 || net.kinds[node] == 2
             let font = strong ? shot.ink.strong : shot.ink.font, limit = font.pointSize * (strong ? 18 : 14)
             let end = net.more[node] > 0 ? "  +\(net.more[node])" : "", title = net.titles[node]
-            let text = (title.count > 34 ? String(title.prefix(33)) + "…" : title) + end
+            var short = title.count > 34 ? String(title.prefix(33)) + "…" : title
+            // The count keeps its room, only the title gives way.
+            if !end.isEmpty {
+                var kept = title.prefix(33)
+                while kept.count > 1, width(short + end, font, strong) > limit {
+                    kept = kept.dropLast()
+                    short = String(kept) + "…"
+                }
+            }
+            let text = short + end
             let size = CGSize(width: min(limit, ceil(width(text, font, strong))) + 10, height: ceil(font.lineHeight) + 4)
             let spot = spots[node], gap = reach(node) + 4
             let room = shot.still.flatMap { $0.contains(spot) ? $0.insetBy(dx: 4, dy: 0) : nil } ?? area

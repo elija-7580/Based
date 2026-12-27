@@ -19,7 +19,7 @@ const test = base.extend({
 // Agents → Runs als Datenbank (Elija 24.12.2026: „diese Runs gehören einfach in eine Datenbank“, „diese Results
 // sollten auch als Seite dargestellt werden“). Jeder Lauf ist eine Zeile der Datenbank „Runs“, das Ergebnis der
 // formatierte Inhalt ihrer Seite; darunter der Lauf mit Retry, Stop und Nachfrage.
-// Fotos (BASED_SCREENSHOTS=1): docs/design/screens/web-team-runs-database-<zustand>-<theme>-<breite>.png.
+// Fotos (BASED_SCREENSHOTS=1): test-results/screens/web-team-runs-database-<zustand>-<theme>-<breite>.png.
 
 type Client = { agents: (a: unknown) => Promise<{ id: string }>; chatCreate: (t: string) => Promise<{ id: string }>; chatSave: (id: string, base: number, events: unknown[]) => Promise<unknown> };
 const client = "(globalThis.__basedTasks.runtime.client)";
@@ -72,7 +72,7 @@ async function shots(page: Page, name: string, theme: string, browserName: strin
   for (const size of [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }]) {
     await page.setViewportSize(size);
     await page.waitForTimeout(300);
-    await page.screenshot({ path: `../../docs/design/screens/web-team-runs-database-${name}-${theme}-${size.width}.png` });
+    await page.screenshot({ path: `test-results/screens/web-team-runs-database-${name}-${theme}-${size.width}.png` });
   }
   await page.setViewportSize({ width: 1280, height: 820 });
 }

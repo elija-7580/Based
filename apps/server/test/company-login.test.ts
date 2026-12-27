@@ -120,6 +120,17 @@ it("signs a colleague in as a member who sees nothing, and finds the same accoun
   expect(log).not.toContain(s.idp.clientSecret);
 });
 
+it("lets a colleague without a password delete their account by typing their address, and come back", async () => {
+  const s = await setup();
+  const token = (await s.signIn()).json.token as string;
+  expect((await s.call("POST", "/members/v1/me/delete", token, {})).status).toBe(400);
+  expect((await s.call("POST", "/members/v1/me/delete", token, { confirm: "mia@firma.example" })).status).toBe(400);
+  expect((await s.call("POST", "/members/v1/me/delete", token, { confirm: " Lena@firma.example" })).status).toBe(200);
+  expect((await s.call("GET", "/members/v1", s.owner)).json.members).toHaveLength(0);
+  // Anders als nach dem Entfernen durch andere: die eigene Entscheidung sperrt die Firmen-Anmeldung nicht.
+  expect((await s.signIn()).status).toBe(201);
+});
+
 it("needs both the ticket and the code, each once", async () => {
   const s = await setup();
   const a = await s.begin(), b = await s.begin();

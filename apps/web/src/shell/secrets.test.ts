@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { LEGACY_SYNC_KEY, memoryKV, SecretStore } from "./secrets.js";
 import { syncConfig } from "./storage.js";
+import { liveTextOn } from "../worker/protocol.js";
 
 function fakeLocalStorage(init: Record<string, string> = {}) {
   const m = new Map(Object.entries(init));
@@ -80,6 +81,12 @@ describe("Token-Speicher", () => {
     syncConfig.set({ url: "https://s", token: "abc", collab: true });
     syncConfig._use(new SecretStore(kv));
     expect(await syncConfig.load()).toEqual({ url: "https://s", token: "abc", collab: true });
+    // Ausgeschaltet bleibt ausgeschaltet; „nie gewählt“ bleibt davon unterscheidbar
+    syncConfig.set({ url: "https://s", token: "abc", collab: false });
+    syncConfig._use(new SecretStore(kv));
+    const off = await syncConfig.load();
+    expect(off).toEqual({ url: "https://s", token: "abc", collab: false });
+    expect(liveTextOn(off)).toBe(false);
     syncConfig.set(undefined);
   });
 

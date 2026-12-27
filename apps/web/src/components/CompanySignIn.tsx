@@ -6,13 +6,14 @@
 import { BasedButton, BasedField } from "@based/ui/astryx";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { companyLabel, finishCompanySignIn, reserveCompanyWindow, showCompanyPage, waitForCompanyCode, type CompanyFlow } from "../shell/companySignIn.js";
+import { askableAddress } from "../shell/join.js";
 import type { SyncConfig } from "../worker/protocol.js";
 
 /** Bietet der Server unter dieser Adresse einen Firmen-Login an? Fragt erst, wenn die Adresse steht. */
 export function useCompanyLabel(url: string, active: boolean): string | undefined {
   const [found, setFound] = useState<{ url: string; label: string }>();
   useEffect(() => {
-    if (!active || !/^https?:\/\/[^/\s]+\.[^/\s]+/.test(url.trim())) return;
+    if (!active || !askableAddress(url)) return;
     let live = true;
     const timer = setTimeout(() => void companyLabel(url).then((label) => { if (live) setFound(label ? { url, label } : undefined); }), 400);
     return () => { live = false; clearTimeout(timer); };

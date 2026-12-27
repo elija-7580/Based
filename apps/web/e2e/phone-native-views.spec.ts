@@ -37,6 +37,8 @@ async function seed(page: Page, spec: Seed): Promise<string> {
 const pv = (t: string, v: unknown) => ({ [t]: { _0: v } });
 const title = { id: "title", name: "Name", type: "title" };
 const status = { id: "st", name: "Status", type: "status", options: [{ id: "todo", name: "To-do", color: "gray", group: "To-do" }, { id: "doing", name: "Doing", color: "blue", group: "In progress" }, { id: "done", name: "Done", color: "green", group: "Complete" }] };
+/** Mit Gruppen weiß die Datenbank, was erledigt heißt, und die Zeilen bekommen ein Kästchen. */
+const grouped = { ...status, statusGroups: [{ id: "g1", name: "To-do", color: "gray", optionIDs: ["todo"] }, { id: "g2", name: "In progress", color: "blue", optionIDs: ["doing"] }, { id: "g3", name: "Complete", color: "green", optionIDs: ["done"] }] };
 const place = { id: "loc", name: "Place", type: "place" }, points = { id: "n", name: "Points", type: "number" };
 const chart = (kind: string, more: Record<string, unknown> = {}) => ({ chart: { kind, xPropertyID: "st", aggregate: "count", dateBucket: "month", showLegend: true, showValues: true, sortByValue: false, ...more } });
 const at = (lat: number, lon: number, name?: string) => pv("place", JSON.stringify({ lat, lon, ...(name ? { name } : {}) }));
@@ -105,6 +107,8 @@ test("Karte: Pins aus Koordinaten, ein Tipp zeigt die Zeile, der zweite öffnet 
   await act(page, "list", "pin", (await list(page))!.map!.pins[0]!.id);
   await expect.poll(async () => (await list(page))?.map?.fit.rev).toBeGreaterThan(map.fit.rev);
   const rev = (await list(page))!.map!.fit.rev;
+  // Kotlin liest sie als `Int`.
+  expect(rev).toBeLessThan(2 ** 31);
   await expect.poll(async () => (await list(page))?.map?.pins.length).toBe(2);
   await act(page, "list", "pin", "row-b");
   await expect.poll(async () => (await list(page))?.map?.picked).toMatchObject({ index: 0, count: 1, row: { title: "Bravo" } });
@@ -216,8 +220,7 @@ test("5000 Zeilen: Zur Hülle geht nur, was zu sehen ist", async ({ page }) => {
 
 test("Was man nur lesen darf, zeigt den Stand ohne Kästchen, und kein Tipp ändert ihn", async ({ page }) => {
   const widget = { widgetOf: "v-dash" };
-  const steps = { ...status, statusGroups: [{ id: "g1", name: "To-do", color: "gray", optionIDs: ["todo"] }, { id: "g2", name: "In progress", color: "blue", optionIDs: ["doing"] }, { id: "g3", name: "Complete", color: "green", optionIDs: ["done"] }] };
-  const id = await seed(page, { title: "Work", properties: [title, steps], rows: [rows[0]!, { id: "row-d", title: "Delta", values: { st: pv("status", "done") } }], views: [
+  const id = await seed(page, { title: "Work", properties: [title, grouped], rows: [rows[0]!, { id: "row-d", title: "Delta", values: { st: pv("status", "done") } }], views: [
     { id: "v-dash", name: "Overview", type: "dashboard", extra: { dashboard: { rows: [{ id: "r1", widgets: [{ id: "w1", viewID: "v-rows", width: 12 }] }] } } },
     { id: "v-rows", name: "All work", type: "table", extra: widget }, { id: "v-list", name: "List", type: "list" }, { id: "v-table", name: "Sheet", type: "table" }] });
   const leads = async () => { const l = await list(page); return ((l?.dashboard?.widgets[0]?.rows ?? l?.sections.flatMap((s) => s.rows) ?? []) as { lead?: unknown }[]).map((r) => r.lead); };

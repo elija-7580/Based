@@ -1,11 +1,11 @@
 // @based/editor – Block-Editor (ADR 0016) + Yjs (ein Y.Text je Textblock). BlockNote ist ganz entfernt (BSD-407 Teil 4,
 // zuletzt 4c: kopfloser Konverter, BlockNote-Abbildung und DocSession für die alten `page:`-Dokumente).
-export { BlockEditor, blockTypeLabel, dropTarget, sectionColor, uploadedProps } from "./blocks/BlockEditor.js";
+export { BlockEditor, openButtonSetup, blockTypeLabel, dropTarget, sectionColor, uploadedProps } from "./blocks/BlockEditor.js";
 export { EditorController } from "./blocks/controller.js";
 export { SLASH_ITEMS, filterSlash, slashItemsFor, type SlashItem } from "./blocks/slash.js";
 export { findMentions, placeMention, type MentionItem } from "./blocks/mentions.js";
 export { useLiveText } from "./blocks/realtime.js";
-export type { AnchoredThread, TextAnchor } from "./blocks/comments.js";
+export { placeThreads, type AnchoredThread, type TextAnchor } from "./blocks/comments.js";
 export type { MeetingHost, MeetingHostState, MeetingPlayback } from "./ui/meetingHost.js";
 export type { PageEditorProps } from "./ui/props.js";
 export type { DatabaseRenderProps, EquationRenderProps, ObjectDirectory, ObjectMentionRef, PageDirectory, PageRef, Person } from "./ui/env.js";
@@ -27,6 +27,7 @@ export { LOAD_ORIGIN, MemoryYDocStore } from "./yjs/ydoc-store.js";
 export type { YDocStore } from "./yjs/ydoc-store.js";
 export { COLLAB_META_MAP, COLLAB_META_ORIGIN, CollabBinder, fromServer } from "./yjs/collab.js";
 export type { CollabBinderOptions, CollabConnection, CollabHandle, CollabSource, PresenceChannel } from "./yjs/collab.js";
+export type { LiveText } from "./yjs/text-session.js";
 export { richTextOf, TEXT_STORE_ORIGIN, TEXTS, textBlocksOf, textDocName, TextSession, writeRuns } from "./yjs/text-session.js";
 export type { TextSessionOptions } from "./yjs/text-session.js";
 // BSD-319: Diagnose-Sonde

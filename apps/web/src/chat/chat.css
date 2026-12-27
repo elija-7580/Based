@@ -169,13 +169,17 @@
 .chat-variants .t-data { min-width: var(--space-7); text-align: center; color: var(--ink-2); }
 .chat-compacted { width: 100%; padding: var(--space-2) var(--space-3); background: var(--surface-soft); border-radius: var(--radius-lg); }
 .chat-compacting { padding: 0 var(--space-4) var(--space-2); }
-.chat-history-search { padding: 0 0 var(--space-2); }
+.chat-history-search { display: flex; align-items: center; gap: var(--space-1); padding: 0 0 var(--space-2); }
+.chat-history-search > .astryx-field { flex: 1; min-width: 0; }
 /* Eine Zeile je Chat, so hoch und so eingerückt wie die Orte darüber. „…“ liegt über dem Zeilenende und kommt beim Überfahren,
    mit dem Fokus und mit offenem Menü; erst dann macht der Titel ihm Platz. Ohne Maus steht es immer da. */
 .chat-row-menu { position: absolute; inset-block: 0; inset-inline-end: 0; display: inline-flex; align-items: center; }
 .chat-side .astryx-list-item { min-height: var(--nav-row); padding-inline: var(--space-3); }
-.chat-side [data-object]:is(:hover, :focus-within, :has(.chat-row-menu[data-open])) .astryx-list-item:has(.chat-row-menu) { padding-inline-end: var(--space-7); }
-@media (hover: hover) { [data-object]:not(:hover, :focus-within) > * .chat-row-menu:not([data-open]) { opacity: 0; } }
+.chat-side [data-object]:hover .astryx-list-item:has(.chat-row-menu), .chat-side [data-object]:focus-within .astryx-list-item:has(.chat-row-menu), .chat-side [data-object]:has(.chat-row-menu[data-open]) .astryx-list-item:has(.chat-row-menu) { padding-inline-end: var(--space-7); }
+@media (hover: hover) {
+  [data-object] > * .chat-row-menu { opacity: 0; }
+  [data-object]:hover > * .chat-row-menu, [data-object]:focus-within > * .chat-row-menu, [data-object] > * .chat-row-menu[data-open] { opacity: 1; }
+}
 @media (hover: none) { .chat-side .astryx-list-item:has(.chat-row-menu) { padding-inline-end: var(--space-7); } }
 .chat-side .area-section + .area-section { margin-block-start: var(--space-3); }
 .chat-side .chat-import { padding: var(--space-3) 0; }
@@ -258,7 +262,7 @@
 
 html[data-phone] .chat-dock {
   position: fixed; inset: 0; z-index: 20; width: auto !important; height: var(--phone-height, 100%);
-  background: var(--bg); padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  background: var(--bg); padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
 }
 html[data-phone] .chat-dock .chat-panel { box-shadow: none; border-radius: 0; }
 html[data-phone] .chat-resize { display: none; }
@@ -347,5 +351,7 @@ html[data-phone] .chat-view :is(.chat-activity, .chat-actions, .chat-latest) but
 .chat-view .composer-bar .pill-icon, .chat-view .composer-bar .pill[aria-expanded="true"] .pill-icon { width: auto; height: auto; background: none; color: inherit; }
 /* „Looking at“ und „Schedule“ stehen in einer Zeile direkt über dem Feld: links, was mitgeht, rechts die Aktion. */
 .chat-contexts { flex-wrap: nowrap; }
+/* Am Telefon passen Projekt, Zeitplan und Modell nicht in eine Zeile. */
+html[data-phone] .project-chat .chat-contexts { flex-wrap: wrap; }
 .chat-contexts > .chat-context ~ .astryx-button, .chat-contexts > .chat-context ~ button { flex: none; }
 .chat-contexts > .chat-context + * { margin-inline-start: auto; }

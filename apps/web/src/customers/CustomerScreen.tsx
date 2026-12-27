@@ -40,7 +40,7 @@ import { CustomersSidebar } from "./CustomersSidebar.js";
 import { AddRelationDialog, NewContactDialog, NewPipelineDialog, RowLink, Tile, companyLabel, message, personLabel, useCalendarEvents, useOverview } from "./parts.js";
 import { NetworkView } from "./Network.js";
 import { PrivateNote } from "./PrivateNote.js";
-import { Timeline } from "./Timeline.js";
+import { LastContact, Timeline } from "./Timeline.js";
 import { MeetingTasks } from "./MeetingTasks.js";
 import "./customers.css";
 
@@ -300,7 +300,7 @@ function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNav
             <p className="t-meta">
               {item.archived ? "Archived · " : ""}
               {fromDB ? <span data-testid="customer-source">From <a href={`#page-${recordID}`} onClick={(e) => { e.preventDefault(); onNavigate({ name: "page", id: recordID }); }}>{fromDB}</a> · </span> : null}
-              {item.lastMs !== undefined ? <span title={fullDate(item.lastMs)}>{company ? "Last interacted" : "Last contacted"} {relativeTime(item.lastMs, now).replace(/^Just now$/, "just now").replace(/^Yesterday$/, "yesterday")}</span> : company ? "No interaction yet" : "Not contacted yet"}
+              <LastContact lastMs={item.lastMs} company={company} emails={emails} now={now} />
               {next ? <span data-testid="customer-next-event" title={fullDate(next.startMs)}> · Next: {next.title}, {dateLabel(next.startMs, now)}</span> : null}
               {due !== undefined ? <span data-testid="customer-due" title={fullDate(due)}> · Stay in touch: {dueLabel(due, now)}</span> : null}
             </p>

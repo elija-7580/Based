@@ -381,6 +381,23 @@ describe("MCP über Streamable HTTP", () => {
     expect((guide.contents[0] as { text: string }).text).toContain("Markdown");
   });
 
+  it("Seiten-Ressourcen folgen denselben Regeln wie read_page: weder Titel noch Inhalt", async () => {
+    const { app, client, call } = await httpClient();
+    const agents = new AgentStore(app.sync.store);
+    const page = async (title: string) => idIn(textOf(await call("create_page", { title, markdown: "Body" })));
+    const open = await page("Open"), closed = await page("Closed"), asked = await page("Asked");
+    agents.saveMain((d) => { d.permissions.rules = "deny based.read_page(path:Closed/**)\nask based.read_page(path:Asked/**)"; });
+    const pages = (await client.listResources()).resources.filter((r) => r.uri.startsWith("based://page/"));
+    expect(pages.map((r) => r.name)).toContain("Open");
+    expect(pages.map((r) => r.name)).not.toContain("Closed");
+    expect(pages.map((r) => r.name)).not.toContain("Asked");
+    for (const id of [closed, asked]) {
+      expect((await call("read_page", { id })).isError).toBe(true);
+      await expect(client.readResource({ uri: `based://page/${id}` })).rejects.toThrow(/permission rules|approval/);
+    }
+    expect((await client.readResource({ uri: `based://page/${open}` })).contents).toHaveLength(1);
+  });
+
   it("MCP-Änderungen kommen per Sync v2 bei Geräten an", async () => {
     const { app, call } = await httpClient();
     const id = idIn(textOf(await call("create_page", { title: "Vom Agenten", markdown: "Hallo Gerät" })));

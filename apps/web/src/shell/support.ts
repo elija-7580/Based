@@ -1,13 +1,9 @@
 import { githubLink } from "../chat/githubLink.js";
 // Spenden für Based (Einstellungen → Billing): dieselben Links wie basednotes.app und README – GitHub Sponsors.
-// Elija 18.11.: Während der Beta ist alles gratis und wird über Spenden getragen. Bezahlte Pläne richtet er erst auf dem
-// Based-Server ein, wenn Based aus der Beta ist und 1.000 Nutzer hat.
+// Elija 24.12.: Die App ist für alle kostenlos. Bezahlt wird nur von Firmen, für Support und eine eigene Lizenz.
 
 export const SPONSOR_URL = "https://github.com/sponsors/elija-7580";
 export const GIVE_ONCE_URL = `${SPONSOR_URL}?frequency=one-time`;
-
-/** Ab so vielen Nutzern (nach der Beta) kommen bezahlte Pläne auf den Server. */
-export const PAID_PLANS_AT_USERS = 1000;
 
 /**
  * Nur diese Adressen darf die App im Browser öffnen (Mac-App: Opener-Plugin, Rechte in

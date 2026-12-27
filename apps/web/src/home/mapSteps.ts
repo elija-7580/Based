@@ -6,7 +6,7 @@
 // Aufgaben des Projekts aus dem Tracker (22.12.2026, „ein Projekt“). Eine Aufgabe, für die ein Lauf arbeitet
 // (`taskRowID`), ist ein Schritt, nicht zwei: der Schritt der Aufgabe trägt dann den Stand des Laufs.
 
-import { agentName, MAIN_AGENT_ID, requestTitle, toMs, type AgentSnapshot, type domain } from "@based/brain";
+import { agentName, runActorName, requestTitle, toMs, type AgentSnapshot, type domain } from "@based/brain";
 import { taskCard } from "@based/brain/home";
 
 export type StepState = "done" | "running" | "needs" | "queued" | "failed";
@@ -79,7 +79,7 @@ export function projectMap(snap: AgentSnapshot, nowMs: number, omit?: string, wo
       if (OPEN_RUN.has(state) && (!row.runID || at >= row.atMs)) {
         Object.assign(row, { runID: r.id, state, atMs: at, startMs: toMs(r.data.startedAt) });
         delete row.label;
-        const who = r.data.agentID === MAIN_AGENT_ID ? "Main agent" : agentName(r.data.agentID, snap.agents ?? []);
+        const who = runActorName(r.data, (id) => agentName(id, snap.agents ?? []));
         if (!row.people?.includes(who)) row.people = [...(row.people ?? []), who];
       }
       continue;
@@ -89,7 +89,7 @@ export function projectMap(snap: AgentSnapshot, nowMs: number, omit?: string, wo
       id: "run:" + r.id, runID: r.id, title: r.data.title || r.name, state, atMs: toMs(r.data.endedAt ?? r.data.startedAt),
       startMs: toMs(r.data.startedAt), ...(r.data.dependsOn?.length ? { after: r.data.dependsOn } : {}),
       ...(r.data.projectID ? { projectID: r.data.projectID } : {}),
-      who: r.data.agentID === MAIN_AGENT_ID ? "Main agent" : agentName(r.data.agentID, snap.agents ?? []),
+      who: runActorName(r.data, (id) => agentName(id, snap.agents ?? [])),
     });
   }
   for (const t of snap.tasks) {

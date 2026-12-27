@@ -1,6 +1,6 @@
 # Based Notes
 
-> Mail, calendar, tasks, notes and databases in one open source app on your own server. AI agents run the errands between them and ask before they send.
+> One open source app for mail, calendar, tasks, notes and files. AI agents work in it and ask before they send. Free, on your own Mac or server.
 
 Private beta. Built by one person in Vienna. Licence: AGPL-3.0. Code: https://github.com/elija-7580/Based
 
@@ -21,7 +21,7 @@ Private beta. Built by one person in Vienna. Licence: AGPL-3.0. Code: https://gi
 
 ## Product
 
-- [Based Notes: open source workspace, agents ask first](https://basednotes.app/): Mail, calendar, tasks, notes and databases in one open source app on your own server. AI agents run the errands between them and ask before they send.
+- [Based Notes: mail, calendar, tasks and notes in one app](https://basednotes.app/): One open source app for mail, calendar, tasks, notes and files. AI agents work in it and ask before they send. Free, on your own Mac or server.
 - [Self-hosted workspace: tasks, mail, notes, databases](https://basednotes.app/workspace/): One open source app for tasks, mail, calendar, notes, databases, files and contacts, on your own server. See every part of Based and how they connect.
 - [Self-hosted AI agents that ask before they act](https://basednotes.app/agents/): Give a task to an AI agent on your own server. It reads mail, tasks and pages, shows every step and waits for your yes before it sends or deletes.
 - [Self-hosted task manager with board, Gantt and agents](https://basednotes.app/tasks/): Tasks and projects on your own server: list, board, Gantt with dependencies, milestones and GitHub issues. Assign them to people or to AI agents.

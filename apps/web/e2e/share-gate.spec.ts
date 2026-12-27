@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 // Teilen nach außen, Etappe 6 (Entscheidung 3, 12.12.2026): Der Server bleibt im Tailnet; ein öffentliches Tor
 // (eigener Port, davor Tailscale Funnel) lässt nur das Teilen durch. Das Share-Panel baut Links dann mit der
 // öffentlichen Adresse und sagt, dass sie für alle aufgehen. Echter TS-Server mit --share-url und --share-port.
-// Fotos (BASED_SCREENSHOTS=1, Chromium): docs/design/screens/web-share-gate-<theme>-<breite>.png.
+// Fotos (BASED_SCREENSHOTS=1, Chromium): test-results/screens/web-share-gate-<theme>-<breite>.png.
 
 const webPort = Number(process.env.BASED_E2E_PORT ?? 4173);
 const TOKEN = "e2e-share-gate-token-0123456789";
@@ -64,7 +64,7 @@ for (const theme of ["light", "dark"] as const) {
       for (const size of [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }]) {
         await page.setViewportSize(size);
         await page.waitForTimeout(300);
-        await page.screenshot({ path: `../../docs/design/screens/web-share-gate-${theme}-${size.width}.png` });
+        await page.screenshot({ path: `test-results/screens/web-share-gate-${theme}-${size.width}.png` });
       }
     }
   });

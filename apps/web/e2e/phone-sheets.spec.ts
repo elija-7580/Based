@@ -24,6 +24,12 @@ async function item(page: Page, label: string | RegExp, name = "form") {
 const press = async (page: Page, label: string | RegExp) => act(page, "form", "press", (await item(page, label)).id);
 const titled = (page: Page, title: string) => expect.poll(async () => (await sheet(page))?.title).toBe(title);
 const closed = async (page: Page) => { await act(page, "form", "close"); await expect.poll(async () => (await sheet(page)) ?? null).toBeNull(); };
+/** Eine Zeile aus dem Menü „…“ in der Leiste. */
+const more = (page: Page, label: string) => page.evaluate((label) => {
+  const s = window as unknown as Shell, id = s.bars!.actions.find((a) => /^(more|page menu)/i.test(a.label))!.id;
+  const all = s.basedBars!["menu"]!(id) as { label?: string }[];
+  s.basedBars!["pick"]!(id, all.findIndex((i) => i.label === label));
+}, label);
 const names = async (page: Page) => ((await part(page, "list"))?.sections ?? []).flatMap((s) => s.rows.map((r) => r.title));
 const tasks = async (page: Page) => {
   await seedTasks(page);
@@ -113,7 +119,7 @@ test("Kommentare einer Seite: schreiben, antworten, erledigen, ohne die Seite zu
   const field = await item(page, "New comment");
   expect(field.detail).toBeUndefined();
   await act(page, "form", "set", field.id, "Looks good");
-  await expect.poll(async () => (await sheet(page))!.save).toEqual({ label: "Post comment" });
+  await expect.poll(async () => (await sheet(page))!.save).toEqual({ label: "Post", id: expect.any(String) });
   await act(page, "form", "save");
   const said = await item(page, "Owner");
   expect(said.row).toMatchObject({ detail: "Looks good", end: "just now", lead: { letter: "O" } });
@@ -152,6 +158,8 @@ test("Agenda von Home: Tage als Reiter, Gruppen, und zurück", async ({ page }) 
   await act(page, "home", "tap", "agenda");
   await expect.poll(async () => (await sheet(page, "panel"))?.title).toBe("Agenda");
   expect((await bars(page))!).toMatchObject({ screen: "panel:home", covered: false });
+  // Oben steht der Weg zurück, nicht die Kapseln: Sonst käme man nur über „Home“ hinaus, das schon gewählt aussieht.
+  expect((await bars(page))!.root).toBeUndefined();
   const now = (await sheet(page, "panel"))!;
   expect(now.tabs!.choices).toHaveLength(7);
   expect(now.tabs!.choices[0]!.label).toBe("Today");
@@ -160,6 +168,7 @@ test("Agenda von Home: Tage als Reiter, Gruppen, und zurück", async ({ page }) 
   await expect.poll(async () => (await sheet(page, "panel"))!.tabs!.choices[1]!.on).toBe(true);
   await call(page, "press", (await bars(page))!.back);
   await expect.poll(async () => (await bars(page))?.screen).toBe("home");
+  expect((await bars(page))!.root).toBe(true);
 });
 
 test("Home anpassen und Kalenderdateien sind Blätter, der Schirm darunter bleibt", async ({ page }) => {
@@ -192,7 +201,7 @@ test("Home anpassen und Kalenderdateien sind Blätter, der Schirm darunter bleib
   await press(page, "Choose .ics file");
   await (await chooser).setFiles({ name: "Trip.ics", mimeType: "text/calendar", buffer: Buffer.from("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:1\r\nDTSTART:20261228T090000Z\r\nDTEND:20261228T100000Z\r\nSUMMARY:Ferry\r\nEND:VEVENT\r\nEND:VCALENDAR") });
   await item(page, /^Trip\.ics · 1 appointments?/);
-  expect((await sheet(page))!.save).toEqual({ label: "Import to Based" });
+  expect((await sheet(page))!.save).toEqual({ label: "Import to Based", id: expect.any(String) });
   await closed(page);
 });
 
@@ -203,9 +212,79 @@ test("Was auf die Ablage wartet, ist eine Zeile der Inbox", async ({ page }) => 
   await page.evaluate(() => { location.hash = "notifications"; });
   const rows = async () => ((await part(page, "inbox"))?.sections ?? []).find((s) => s.title === "Quick notes")?.rows ?? [];
   await expect.poll(async () => (await rows())[0]).toMatchObject({ title: "Waiting for filing", end: "1" });
+  // Steht nur sie da, ist die Inbox nicht leer.
+  expect((await part(page, "inbox"))!["empty"]).toBeUndefined();
   await expect(page.locator(".phone-pending")).toHaveCount(0);
   await act(page, "inbox", "tap", (await rows())[0]!.id);
   await titled(page, "Waiting for filing");
   expect((await bars(page))!).toMatchObject({ screen: "inbox", covered: false });
   await closed(page);
+});
+
+// Astra, 26.12.2026, F011: „Workflow“ schloss nur das Menü, das Formular stand unsichtbar hinter der Liste.
+test("Workflow der Aufgaben ist ein Blatt über der Liste und speichert", async ({ page }) => {
+  await tasks(page);
+  const open = () => more(page, "Workflow");
+  await open();
+  await titled(page, "Workflow");
+  expect((await bars(page))!).toMatchObject({ covered: false, screen: "list:tasks" });
+  await act(page, "form", "pick", (await item(page, "Handled by")).id, 1, "Main agent");
+  const words = await item(page, "Instructions");
+  await act(page, "form", "set", words.id, "Sum up the task");
+  await act(page, "form", "save");
+  await expect.poll(async () => (await sheet(page)) ?? null).toBeNull();
+  await expect.poll(() => names(page)).toHaveLength(4);
+  await open();
+  await titled(page, "Workflow");
+  await expect.poll(async () => (await item(page, "Instructions")).value).toBe("Sum up the task");
+  await closed(page);
+});
+
+// Astra, 26.12.2026, F026: Die Seitenleiste des Webs lag über dem Schirm, jeder Tipp ging an den Editor dahinter.
+test("Seiten um eine Seite herum sind ein Blatt, ein Tipp öffnet die Seite", async ({ page }) => {
+  const ids = await page.evaluate(async () => {
+    const { client } = (window as unknown as Shell).__based;
+    const home = await client.command({ op: "createPage", title: "Summer trip" });
+    const inside = await client.command({ op: "createPage", title: "Hotels", parent: home });
+    await client.command({ op: "createPage", title: "Food", parent: home });
+    location.hash = "page-" + inside;
+    return { home, inside };
+  });
+  await expect.poll(async () => (await part(page, "page"))?.["page"]).toBe(ids.inside);
+  await more(page, "Pages around this one");
+  await titled(page, "Pages around this one");
+  expect((await sheet(page))!.sections.map((s) => s.title)).toEqual(["Above", "Next to it"]);
+  expect((await bars(page))!.covered).toBe(false);
+  await press(page, "Summer trip");
+  await expect.poll(async () => (await part(page, "page"))?.["page"]).toBe(ids.home);
+  await expect.poll(async () => (await sheet(page)) ?? null).toBeNull();
+});
+
+// F028: „Open run“ führte zur selben Seite zurück.
+test("Open run zeigt den Lauf mit seinen Schritten", async ({ page }) => {
+  const run = await page.evaluate(async () => {
+    const { client } = (window as unknown as Shell).__based;
+    const run = await client.agents({ op: "createRun", data: { kind: "subagent", status: "running", agentID: "00000000-0000-4000-8000-0000000a6e17", title: "Sort the photos", instructions: "Sort the photos", startedAt: 0 } });
+    await client.agents({ op: "updateRun", id: run.id, patch: { status: "done", result: "Three albums made." } });
+    location.hash = "agent-" + run.id;
+    return run.id;
+  });
+  await expect.poll(async () => (await part(page, "run"))?.["row"], { timeout: 15_000 }).toMatchObject({ title: "Open run" });
+  await act(page, "run", "tap", run);
+  await expect(page).toHaveURL(new RegExp("#agentlog-" + run));
+  await expect.poll(async () => JSON.stringify((await part(page, "panel")) ?? null)).toContain("Three albums made.");
+});
+
+// F020: Kapseln über dem Projektnamen. Wie jeder geöffnete Chat liegt er eine Ebene tiefer.
+test("Der Chat eines Projekts hat seinen Namen in der Leiste statt der Kapseln", async ({ page }) => {
+  await page.evaluate(async () => {
+    const { client } = (window as unknown as Shell).__based;
+    const p = await client.agents({ op: "createProject", name: "Newsletter for the spring" });
+    location.hash = "chat-project/" + p.id;
+  });
+  await expect(page.getByTestId("project-thread")).toBeVisible();
+  await expect.poll(() => bars(page)).toMatchObject({ title: "Newsletter for the spring", showsTitle: true });
+  expect((await bars(page))!.root).toBeUndefined();
+  const schedule = page.locator(".chat-contexts").getByRole("button", { name: "Schedule" });
+  expect(await schedule.evaluate((b) => [...b.querySelectorAll("*"), b].every((e) => e.scrollWidth <= e.clientWidth + 1))).toBe(true);
 });

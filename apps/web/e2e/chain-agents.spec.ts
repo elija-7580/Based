@@ -152,7 +152,7 @@ test("A5: Ablage einrichten, Idee sichern, der Server arbeitet sie aus und legt 
   const idea = async (text: string) => {
     await page.goto("/#home");
     await page.getByRole("button", { name: "New idea" }).click();
-    const dialog = page.getByRole("dialog");
+    const dialog = page.getByRole("form", { name: "New idea" });
     await dialog.getByLabel("Note or link").fill(text);
     await dialog.getByRole("button", { name: /^Save to Inbox/ }).click();
     await expect(dialog).toHaveCount(0);

@@ -23,6 +23,8 @@ struct ThingCard: Decodable, Equatable {
 private struct ThingErrand: Decodable {
     let say: String?; let open: String?
     let show: String?; let name: String?; let url: String?
+    /// Which file that is.
+    let source: String?
     let html: String?; let image: String?; let pick: String?; let to: String?
 }
 
@@ -181,6 +183,8 @@ private struct ThingMenu: View {
     var body: some View {
         ForEach(actions) { action in
             Button(action.label, sign: action.symbol ?? "ellipsis", role: action.danger == true ? .destructive : nil) { things.act(id, action.id) }
+                // While its file is on the way nothing here would be done.
+                .disabled(things.parts[id] != nil)
         }
     }
 }
@@ -260,7 +264,7 @@ private struct ThingAudio: View {
                 .accessibilityLabel("Position").accessibilityValue(Self.clock(player.at))
             Text(Self.clock(player.length > 0 ? player.length - player.at : 0))
                 .font(.footnote.monospacedDigit()).foregroundStyle(Palette.quiet).lineLimit(1).fixedSize()
-                .accessibilityLabel("Time left")
+                .accessibilityLabel("Time left").accessibilityValue(Self.clock(player.length > 0 ? player.length - player.at : 0))
         }
         .frame(height: 34)
     }
@@ -363,6 +367,8 @@ private struct ThingList: View {
 @MainActor @Observable
 final class ThingPlayer {
     private(set) var id: String?
+    /// The file it plays. The block may have another one by now.
+    @ObservationIgnored private(set) var source: String?
     private(set) var playing = false
     private(set) var at: Double = 0
     private(set) var length: Double = 0
@@ -376,11 +382,12 @@ final class ThingPlayer {
     @ObservationIgnored private var held = false
 
     /// `temporary`: the file is ours and goes when the sound does.
-    func play(_ next: String, _ url: URL, temporary: Bool) {
+    func play(_ next: String, _ url: URL, source from: String?, temporary: Bool) {
         stop()
         ThingSound.begin()
         let item = AVPlayerItem(url: url), made = AVPlayer(playerItem: item)
         id = next
+        source = from
         file = temporary ? url : nil
         player = made
         watch(made, item)
@@ -477,6 +484,7 @@ final class ThingPlayer {
         notes = []
         player = nil
         id = nil
+        source = nil
         playing = false
         held = false
         at = 0
@@ -613,6 +621,8 @@ final class PageThings: NSObject {
     @ObservationIgnored private var asked: Set<String> = []
     /// Which sound and which file was wanted last. A slower one that comes later is no longer meant.
     @ObservationIgnored private var turns: [String: Int] = [:]
+    /// Counts how often the page was left. What was tapped before opens nothing when somebody comes back.
+    @ObservationIgnored private var visit = 0
     /// Windows that wait until another one has closed.
     private struct Waiting { let window: UIViewController; let stays: Bool; let opened: (() -> Void)? }
     @ObservationIgnored private var line: [Waiting] = []
@@ -684,6 +694,8 @@ final class PageThings: NSObject {
     /// Another screen is open: nothing plays or opens where nobody sees it. Only what was said still waits to be read.
     func leave() {
         player.stop()
+        visit += 1
+        for lane in Array(turns.keys) { turn(lane) }
         line.removeAll { !$0.stays }
     }
 
@@ -699,10 +711,11 @@ final class PageThings: NSObject {
         var values: [Any] = [id, what]
         if let value { values.append(value) }
         asked.insert(tap)
+        let now = visit
         store.call(ScreenStore.Part.page.rawValue, "thing", values, seat: screen.doc.id) { [weak self] answer in
             self?.asked.remove(tap)
             guard let errand = BarsController.decode(ThingErrand.self, answer) else { Haptics.shared.play(.error); return }
-            self?.run(errand, of: id, far: what == "row")
+            self?.run(errand, of: id, far: what == "row", from: now)
         }
     }
 
@@ -713,16 +726,16 @@ final class PageThings: NSObject {
         act(id, what, value, stays: ["pause", "resume", "stop", "play", "hush"].contains(what))
     }
 
-    private func run(_ errand: ThingErrand, of id: String, far: Bool) {
+    private func run(_ errand: ThingErrand, of id: String, far: Bool, from then: Int) {
         if let text = errand.say { say(text) }
         if let line = errand.to { reveal(line, always: far) }
         if let address = errand.open, let url = URL(string: address) { screen?.follow(url) }
         // The answer took its time, and somebody went on.
-        guard visible else { return }
+        guard visible, then == visit else { return }
         if let kind = errand.pick { pick(kind, for: id) }
         if let source = errand.image { enlarge(source, errand.name ?? "Picture") }
         if let page = errand.html { present(UINavigationController(rootViewController: ThingPage(html: page, name: errand.name ?? "HTML") { [weak self] in self?.screen?.follow($0) })) }
-        if let kind = errand.show { show(kind, errand.url, id) }
+        if let kind = errand.show { show(kind, errand.url, id, errand.source) }
     }
 
     func say(_ text: String) {
@@ -763,12 +776,12 @@ final class PageThings: NSObject {
         return next
     }
 
-    private func show(_ kind: String, _ address: String?, _ id: String) {
+    private func show(_ kind: String, _ address: String?, _ id: String, _ source: String?) {
         let lane = kind == "file" ? "file" : "sound", mine = turn(lane)
-        if kind == "audio", player.id == id { player.resume(); return }
+        if kind == "audio", player.id == id, player.source == source { player.resume(); return }
         if let address {
             guard let url = URL(string: address) else { say("This address can’t be opened."); return }
-            if kind == "audio" { player.play(id, url, temporary: false) } else { film(url, temporary: false) }
+            if kind == "audio" { player.play(id, url, source: source, temporary: false) } else { film(url, temporary: false) }
             return
         }
         Task { [weak self] in
@@ -783,7 +796,7 @@ final class PageThings: NSObject {
                     if may == false { self.say("Stop the recording first. Then this plays.") }
                     return
                 }
-                if kind == "audio" { self.player.play(id, file, temporary: true) }
+                if kind == "audio" { self.player.play(id, file, source: source, temporary: true) }
                 else if kind == "video" { self.film(file, temporary: true) }
                 else { self.look(at: file) }
             } catch is CancellationError {
@@ -822,6 +835,8 @@ final class PageThings: NSObject {
             }
         } catch {
             if let place { ThingFiles.remove(place) }
+            // The workspace holds the whole file until its last piece was asked for.
+            if let page = screen?.doc.id { store.call(ScreenStore.Part.page.rawValue, "release", [id], seat: page) }
             throw error
         }
     }
@@ -862,11 +877,11 @@ final class PageThings: NSObject {
     /// A diagram as large as it is, on the paper of the page: its colours are made for that.
     private func enlarge(_ source: String, _ name: String) {
         guard let screen else { return }
-        let paper = Palette.paperColor.resolvedColor(with: screen.traitCollection)
+        let paper = Palette.paperColor.resolvedColor(with: screen.traitCollection), mine = turn("picture")
         Task { [weak self] in
             let text = await self?.ask("image", [source]) as? String
             let file = await Task.detached(priority: .userInitiated) { text.flatMap { ThingFiles.picture($0, name, on: paper) } }.value
-            guard let self, self.visible else {
+            guard let self, self.visible, self.turns["picture"] == mine else {
                 if let file { ThingFiles.remove(file) }
                 return
             }

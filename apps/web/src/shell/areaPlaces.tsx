@@ -20,8 +20,8 @@ interface Props { snap: AgentSnapshot | undefined; route: Route; onNavigate: (r:
 
 /**
  * Orte von Agents (Elijá 26.12.2026: „die Dinge sind nicht so nice vom Aufbau her“): oben Chat, dann was man täglich
- * braucht; Plans, Analytics und Runtimes hinter „More“. Offen bleibt „More“, wie man es verlassen hat, und immer, solange
- * man an einem dieser Orte ist. In Chat, Coding und jedem Reiter stehen die Zeilen gleich.
+ * braucht; Plans, Analytics und Runtimes hinter „More“. Offen bleibt „More“, wie man es verlassen hat, und geht
+ * von selbst auf, wenn man an einen dieser Orte kommt. Die Zeile bleibt dabei stehen: nichts rückt. In Chat, Coding und jedem Reiter stehen die Zeilen gleich.
  */
 export function TeamPlaces({ snap, route, onNavigate, lead, rest }: Props & { /** Chat, über den Reitern. */ lead?: ReactNode; /** Coding, hinter „More“. */ rest?: ReactNode }) {
   const now = useNow(60_000);
@@ -35,7 +35,10 @@ export function TeamPlaces({ snap, route, onNavigate, lead, rest }: Props & { /*
   const current = route.name === "agent" ? "runs" : route.name !== "team" ? undefined : route.plan ? "plans" : TABS.find((t) => t.id === route.tab)?.id ?? "agents";
   const [wanted, setWanted] = useState(teamMoreOpen.get);
   const inside = (!!current && MORE_TABS.includes(current)) || route.name === "coding";
-  const open = wanted || inside;
+  const place = current ?? route.name;
+  const [folded, setFolded] = useState<string>();
+  const open = inside ? folded !== place : wanted;
+  const toggle = () => { teamMoreOpen.set(!open); setWanted(!open); setFolded(open ? place : undefined); };
   const row = (t: (typeof TABS)[number]) => (
     <BasedNavRow key={t.id} label={t.label} current={current === t.id} onClick={() => onNavigate(t.id === "agents" ? { name: "team" } : { name: "team", tab: t.id })} testID={`team-tab-${t.id}`}
       {...(counts[t.id] !== undefined ? { count: counts[t.id]! } : {})} />
@@ -44,7 +47,7 @@ export function TeamPlaces({ snap, route, onNavigate, lead, rest }: Props & { /*
     <AreaSidebar label="Agents" sub={<>
       {lead}
       {TABS.filter((t) => !MORE_TABS.includes(t.id)).map(row)}
-      {inside ? null : <BasedNavRow label={open ? "Less" : "More"} expanded={open} end={<Icon name="chevron" size={16} />} onClick={() => { teamMoreOpen.set(!open); setWanted(!open); }} testID="team-more" />}
+      <BasedNavRow label={open ? "Less" : "More"} expanded={open} end={<Icon name="chevron" size={16} />} onClick={toggle} testID="team-more" />
       {open ? <>{TABS.filter((t) => MORE_TABS.includes(t.id)).map(row)}{rest}</> : null}
     </>} />
   );

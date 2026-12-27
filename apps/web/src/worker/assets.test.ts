@@ -1,6 +1,6 @@
 // BSD-78: Dateien über die Worker-Schnittstelle – zwei Store-Hosts (Geräte) an einem nachgebauten Sync-Server
 // (nur die Asset-Routen und leere Sync-Antworten), dazu die Editor-Brücke (assetBridge.ts).
-import { openWorkspace, sha256Hex } from "@based/sync";
+import { MemoryAssetBlobStore, openWorkspace, sha256Hex } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
 import { afterEach, describe, expect, it } from "vitest";
 import { assetNotice, assetsLabel, createAssetBridge } from "../assetBridge.js";
@@ -249,7 +249,7 @@ describe("Dateien aus Importen (BSD-230)", () => {
     const imported = new MemoryAssetStore();
     const data = png(300);
     await imported.put("old-uuid-1", { data, name: "foto.png", mime: "image/png" });
-    const a = device(server.fetcher, { importedAssets: imported, migrateDelayMs: 60_000 });
+    const a = device(server.fetcher, { importedAssets: imported, migrateDelayMs: 60_000, open: async ({ device: d }) => ({ ...openWorkspace(openNodeDatabase(), { device: d }), persistent: true, assets: new MemoryAssetBlobStore() }) });
     const { homePageID } = await a.client.init({ sync });
     const store = a.host.ws!.store;
     store.transact("add", (tx) => {
@@ -269,6 +269,21 @@ describe("Dateien aus Importen (BSD-230)", () => {
     expect(got.ok && new Uint8Array(got.bytes)).toEqual(data);
     await expect.poll(() => server.blobs.has(hash)).toBe(true);
     expect(await a.host.migrateImportedAssets()).toBe(0);
+  });
+
+  it("Migration: ohne Dateispeicher auf dem Gerät, oder wenn die Verweise nicht gespeichert werden, bleiben die Originale", async () => {
+    for (const assets of [undefined, new MemoryAssetBlobStore()]) {
+      const imported = new MemoryAssetStore();
+      await imported.put("old-uuid-1", { data: png(300), name: "foto.png", mime: "image/png" });
+      const a = device(fakeServer().fetcher, { importedAssets: imported, migrateDelayMs: 60_000, open: async ({ device: d }) => ({ ...openWorkspace(openNodeDatabase(), { device: d }), persistent: true, ...(assets ? { assets } : {}) }) });
+      const { homePageID } = await a.client.init({});
+      const store = a.host.ws!.store;
+      store.transact("add", (tx) => tx.put({ kind: "block", data: makeBlock({ id: "img-1", type: "image", parent: "b:" + homePageID, sk: "zz", props: { asset: { id: "old-uuid-1", name: "foto.png", size: 300, mime: "image/png" } } }, store.now()) }));
+      if (assets) a.host.ws!.persistence.write = () => { throw new Error("disk full"); };
+      expect(await a.host.migrateImportedAssets()).toBe(0);
+      expect(await imported.has("old-uuid-1")).toBe(true);
+      expect(store.blocks.get("img-1")!.props!.asset!.id).toBe("old-uuid-1");
+    }
   });
 });
 

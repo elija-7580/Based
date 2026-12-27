@@ -1,7 +1,7 @@
 // Property-Liste einer Zeile (Seitenkopf im Peek): Name links, Wert rechts; Klick öffnet den Zellen-Editor.
 // Läuft im DBContext der Datenbank.
 import { useId, useState } from "react";
-import { pv, setValue, valueCase, type Block, type PropertySchema } from "@based/core";
+import { pv, RUN_ROW_PROPERTIES, setValue, valueCase, type Block, type PropertySchema } from "@based/core";
 import { CellEditor } from "./cells/CellEditor.js";
 import { canEdit as editable, isAppProperty } from "./logic/appRows.js";
 import { CellView } from "./cells/CellView.js";
@@ -25,7 +25,9 @@ export function RowProperties({ rowID }: { rowID: string }) {
   // Vor/Zurück im Peek zeigt eine andere Zeile in denselben Feldern: ein offenes Feld gehört zur vorigen.
   if (editing && editing.rowID !== rowID) setEditing(null);
   if (!row) return null;
-  const props = db.properties.filter((p) => p.type !== "title" && p.type !== "button" && p.type !== "verification");
+  const props = db.properties.filter((p) => p.type !== "title" && p.type !== "button" && p.type !== "verification"
+    // Lauf eines Agenten: steht das Ergebnis auf der Seite, wäre die Kurzfassung hier dasselbe noch einmal.
+    && !(p.id === RUN_ROW_PROPERTIES.summary && row.props?.runResult !== undefined && isAppProperty(store, db, p.id)));
   const editingProp = editing ? props.find((p) => p.id === editing.propID) : undefined;
   const toggle = (p: PropertySchema) => {
     const c = valueCase(row.values?.[p.id]);

@@ -58,3 +58,17 @@ it("offers From when the account of a draft is gone, also with a single account 
     expect([...t.sent, ...t.queued]).toEqual([]);
   } finally { t.close(); }
 });
+
+it("stays editable while a different message goes out", async () => {
+  const t = await mount([account("a", true)]);
+  try {
+    const locked = () => { const field = t.host.querySelector("textarea")!; return field.disabled || field.readOnly || field.getAttribute("aria-disabled") === "true"; };
+    (t.store as unknown as { set(p: object): void }).set({ sending: true, sendingKey: "t1" });
+    await vi.waitFor(() => expect(locked()).toBe(false));
+    expect(t.host.querySelector(".mail-composer-send")?.textContent).toContain("Send");
+    expect(t.host.querySelector(".mail-composer-send")?.textContent).not.toContain("Sending");
+    flushSync(() => (t.store as unknown as { set(p: object): void }).set({ sendingKey: NEW_DRAFT }));
+    expect(locked()).toBe(true);
+    expect(t.host.querySelector(".mail-composer-send")?.textContent).toContain("Sending");
+  } finally { t.close(); }
+});

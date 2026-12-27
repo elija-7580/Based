@@ -15,5 +15,5 @@ export const TABS: readonly { id: Tab; label: string }[] = [
 ];
 /** Seltener gebraucht: in der Spalte des Bereichs hinter „More“ (shell/areaPlaces.tsx). */
 export const MORE_TABS: readonly Tab[] = ["plans", "analytics", "runtimes"];
-/** Tastenleiste: Reiter per Ziffer („1–7“). */
+/** Tastenleiste: Reiter per Ziffer („1–9“, so viele es gibt). */
 export const TAB_KEYS = `1–${TABS.length}`;

@@ -156,7 +156,7 @@ for (const theme of ["light", "dark"] as const) test(`⇧⌘B → Report saved �
   await page.mouse.move(0, 0);
   expect(await overflows(page)).toEqual([]);
   expect(await overlaps(page)).toEqual([]);
-  if (browserName === "chromium") await saved.screenshot({ path: `../../docs/design/screens/report-saved-email-${theme}.png` });
+  if (browserName === "chromium") await saved.screenshot({ path: `test-results/screens/report-saved-email-${theme}.png` });
 
   await box.getByRole("button", { name: "Email report" }).click();
   const hrefs = await page.evaluate(() => (globalThis as unknown as { __mailto: string[] }).__mailto);
@@ -302,7 +302,7 @@ for (const theme of ["light", "dark"] as const) test(`⇧⌘B → Send to Based:
     await page.mouse.move(0, 0);
     expect(await overflows(page)).toEqual([]);
     expect(await overlaps(page)).toEqual([]);
-    if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") await dialog.screenshot({ path: `../../docs/design/screens/report-send-${theme}.png` });
+    if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") await dialog.screenshot({ path: `test-results/screens/report-send-${theme}.png` });
     await page.setViewportSize({ width: 900, height: 600 });
     for (const name of ["Cancel", "Save report", "Send to Based"]) await expect(dialog.getByRole("button", { name })).toBeInViewport({ ratio: 1 });
     await page.setViewportSize({ width: 1280, height: 820 });
@@ -312,7 +312,7 @@ for (const theme of ["light", "dark"] as const) test(`⇧⌘B → Send to Based:
     await expect(sent.getByTestId("report-sent")).toHaveAttribute("data-state", "sent", { timeout: 15_000 });
     const id = (await sent.getByTestId("report-id").textContent())!.replace("Report ", "");
     expect(id).toMatch(/^\d{8}-\d{6}-[0-9a-f]{4}$/);
-    if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") await sent.screenshot({ path: `../../docs/design/screens/report-sent-${theme}.png` });
+    if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") await sent.screenshot({ path: `test-results/screens/report-sent-${theme}.png` });
     // beim Server: Bündel mit Satz, ohne Seitentext, Foto daneben
     const stored = server.report(id)!;
     expect(stored).toBeDefined();

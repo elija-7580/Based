@@ -4,18 +4,17 @@
 // Zweiter Faktor am eigenen Server (apps/server/src/two-factor.ts, docs/server.md „Zweiter Faktor“): Codes aus einer
 // Authenticator-App für das eigene Konto, gleich ob Besitzer, Admin oder Mitglied.
 import type { SyncConfig } from "../worker/protocol.js";
-import { call, failure, received, type NewCodes } from "./account.js";
+import { call, failure, received, unsupported, type NewCodes } from "./account.js";
 
 export interface TwoFactorState { available: boolean; enabled: boolean; recoveryCodes?: number }
 
-/** `undefined`: der Server kennt keinen zweiten Faktor (ältere Version) oder antwortet nicht. */
+/** `undefined`: der Server kennt keinen zweiten Faktor (ältere Version) oder nimmt dieses Gerät nicht an. Wirft, wenn er nicht antwortet. */
 export async function twoFactorState(server: SyncConfig): Promise<TwoFactorState | undefined> {
-  try {
-    const r = await call(server.url, "/two-factor/v1", { token: server.token });
-    if (!r.ok) return undefined;
-    const data = await r.json() as Partial<TwoFactorState>;
-    return { available: data.available === true, enabled: data.enabled === true, ...(typeof data.recoveryCodes === "number" ? { recoveryCodes: data.recoveryCodes } : {}) };
-  } catch { return undefined; }
+  const r = await call(server.url, "/two-factor/v1", { token: server.token });
+  if (unsupported(r)) return undefined;
+  if (!r.ok) throw await failure(r, "Could not load the sign-in options.");
+  const data = await r.json() as Partial<TwoFactorState>;
+  return { available: data.available === true, enabled: data.enabled === true, ...(typeof data.recoveryCodes === "number" ? { recoveryCodes: data.recoveryCodes } : {}) };
 }
 
 async function send<T>(server: SyncConfig, path: string, body: unknown, fallback: string): Promise<T> {

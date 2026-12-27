@@ -69,6 +69,13 @@
   .cust-col-side { display: none; }
   .cust-col-time { width: auto; }
 }
+/* 26. 12.: Neben dem offenen Chat bleibt der Liste weniger, als das Fenster vermuten lässt. Nach dem eigenen Platz
+   gerechnet: sonst nahmen Firma und Zeit alles, und vom Namen blieb nichts. */
+.cust-list { container: cust-list / inline-size; }
+@container cust-list (max-width: 40rem) {
+  .cust-col-side { display: none; }
+  .cust-col-time { width: auto; }
+}
 /* Netz einer Person: Linien als Zeichnung, Personen als Pillen darüber (Lage in Prozent, customers/model.ts). */
 .cust-net { position: relative; aspect-ratio: 3 / 2; min-width: 0; overflow: hidden; border-radius: var(--radius-xl); background: var(--surface-raised); }
 .cust-net svg { position: absolute; inset: 0; width: 100%; height: 100%; }

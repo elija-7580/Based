@@ -9,6 +9,7 @@ import { BasedButton } from "@based/ui/astryx";
 import { useEffect, useState } from "react";
 import { AgentText } from "../components/AgentText.js";
 import { slots } from "../slots.js";
+import { RunWrittenPages, useRunWritten } from "./RunWritten.js";
 import type { PageReplica, StoreClient } from "../worker/client.js";
 
 export function RunResultPage({ client, runID, fallback, plain, readOnly, onOpenPage }: { client: StoreClient; runID: string; fallback: string; /** Kein gelungenes Ergebnis (gescheitert, gestoppt): der Text des Laufs, keine Seite. */ plain: boolean; readOnly: boolean; onOpenPage: (id: string) => void }) {
@@ -29,13 +30,17 @@ export function RunResultPage({ client, runID, fallback, plain, readOnly, onOpen
     return () => { alive = false; opened?.close(); setReplica(undefined); };
   }, [client, rowID]);
 
+  const written = useRunWritten(client, plain ? undefined : runID);
   const Editor = slots.PageEditor;
-  if (rowID === undefined || (rowID && !replica)) return <p className="t-desc" aria-busy="true">Opening…</p>;
-  if (!rowID || !replica || !Editor) return <AgentText text={fallback} testID="agent-result" />;
-  return (
-    <div className="run-result-page" data-testid="agent-result">
-      <Editor key={rowID} store={replica.store} pageID={rowID} readOnly={readOnly} onOpenPage={onOpenPage} />
-      <span className="task-actions"><BasedButton label="Open as page" variant="ghost" onClick={() => onOpenPage(rowID)} /></span>
-    </div>
-  );
+  if (rowID === undefined || (!plain && !written) || (rowID && !replica)) return <p className="t-desc" aria-busy="true">Opening…</p>;
+  // Hat der Lauf eine Seite angelegt, steht sie vorn; sagt er selbst nichts dazu, steht sie allein.
+  return <>
+    <RunWrittenPages client={client} written={written} readOnly={readOnly} onOpenPage={onOpenPage} />
+    {written?.pageOnly ? rowID ? <span className="task-actions"><BasedButton label="Open run" variant="ghost" onClick={() => onOpenPage(rowID)} /></span> : null
+      : !rowID || !replica || !Editor ? <AgentText text={fallback} testID="agent-result" />
+      : <div className="run-result-page" data-testid="agent-result">
+        <Editor key={rowID} store={replica.store} pageID={rowID} readOnly={readOnly} onOpenPage={onOpenPage} />
+        <span className="task-actions"><BasedButton label="Open as page" variant="ghost" onClick={() => onOpenPage(rowID)} /></span>
+      </div>}
+  </>;
 }

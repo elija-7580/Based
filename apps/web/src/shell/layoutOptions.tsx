@@ -59,6 +59,7 @@ function listen(fn: () => void) {
   listeners.add(fn);
   return () => { listeners.delete(fn); };
 }
+export const currentLayout = (): LayoutOptions => snapshot();
 export const useLayoutOptions = () => useSyncExternalStore(listen, snapshot);
 export function updateLayout(patch: Partial<LayoutOptions>) {
   current = readLayout({ ...snapshot(), ...patch });

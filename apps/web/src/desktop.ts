@@ -11,6 +11,7 @@ import { autoUpdatePref } from "./shell/storage.js";
 import { closeTabAction } from "./shell/closeTab.js";
 import { askUser, showMessage } from "./shell/prompts.js";
 import type { ClipboardAccess, SpellingAccess } from "@based/ui/native";
+import type { BackgroundThrottlingPolicy } from "@tauri-apps/api/window";
 
 /** BSD-319: Menü Hilfe → „Report a Problem…“ kommt als dieses Fenster-Ereignis an (App.tsx startet den Bericht). */
 export const REPORT_PROBLEM_EVENT = "based:report-problem";
@@ -42,6 +43,8 @@ export function isMobileShell(g: object = globalThis): boolean {
 interface AppShellPort { postMessage(message: unknown): Promise<unknown> }
 export const appShellPort = (): AppShellPort | undefined =>
   (globalThis as { webkit?: { messageHandlers?: { basedBars?: AppShellPort } } }).webkit?.messageHandlers?.basedBars;
+/** Eine der Apps fürs Telefon, egal in welcher Hülle: dort gelten die Regeln der App Stores. */
+export const isPhoneApp = (): boolean => isMobileShell() || appShellPort() !== undefined;
 
 /** Setzt die Wurzel-Attribute für die Hülle und legt die Zugflächen der Titelleiste an. */
 export function applyDesktopShell(root: HTMLElement = document.documentElement) {
@@ -99,7 +102,7 @@ export const UPDATE_NOTE_LINES = 8;
  * BSD-168: Text des Update-Dialogs mit den Notizen aus latest.json. Elija 17.11.: kurz halten – höchstens 8 Zeilen,
  * jede höchstens 110 Zeichen (die Notizen kommen vom Server; der Dialog muss auch mit langen bedienbar bleiben).
  */
-export function updatePrompt(version: string, current: string, notes?: string, name = "Based Next"): string {
+export function updatePrompt(version: string, current: string, notes?: string, name = productName()): string {
   const lines = (notes ?? "").split("\n").map((l) => l.trim()).filter(Boolean)
     .map((l) => (l.length > UPDATE_NOTE_CHARS ? `${l.slice(0, UPDATE_NOTE_CHARS - 1).trimEnd()}…` : l));
   const shown = lines.slice(0, UPDATE_NOTE_LINES);
@@ -319,6 +322,8 @@ export async function openPageWindow(hash: string, title: string): Promise<void>
   new WebviewWindow(label, {
     url, title: title || productName(), width: 1000, height: 760, minWidth: 600, minHeight: 400,
     titleBarStyle: "overlay", hiddenTitle: true, trafficLightPosition: new LogicalPosition(18, 22), dragDropEnabled: false,
+    // Schließt sich das Hauptfenster, führt ein Seitenfenster den Abgleich: Auch es darf verdeckt nicht einschlafen.
+    backgroundThrottling: "disabled" as BackgroundThrottlingPolicy,
   });
 }
 

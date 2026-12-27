@@ -35,3 +35,17 @@ it("ein Blatt, das iOS nicht zeigen konnte, ist nicht einfach geschlossen", asyn
   await vi.waitFor(() => expect(sheet.closed).toBe(true));
   expect(sheet.failed).toBe(true);
 });
+
+it("öffnet derselbe Versuch zweimal, gilt die späte Antwort des ersten Blatts nicht dem zweiten (Astra Pro P7-032)", async () => {
+  const { asked, answers } = shell(), sheet = signInSheet()!;
+  sheet.open("https://a.example/");
+  sheet.open("https://b.example/");
+  answers[0]!(false);
+  await new Promise((done) => setTimeout(done, 0));
+  expect([sheet.closed, sheet.failed]).toEqual([false, false]);
+  sheet.close();
+  expect(asked.at(-1)).toEqual({ op: "signin" });
+  answers[1]!(true);
+  await vi.waitFor(() => expect(sheet.closed).toBe(true));
+  expect(sheet.failed).toBe(false);
+});

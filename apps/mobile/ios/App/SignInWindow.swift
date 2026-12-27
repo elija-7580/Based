@@ -23,8 +23,11 @@ final class SignInWindow: NSObject, ASWebAuthenticationPresentationContextProvid
         self.ended = ended
         turn += 1
         let mine = turn
-        let made = ASWebAuthenticationSession(url: url, callbackURLScheme: nil) { [weak self] _, _ in
-            Task { @MainActor in if let self, self.turn == mine { self.finish() } }
+        let made = ASWebAuthenticationSession(url: url, callbackURLScheme: nil) { [weak self] _, error in
+            // Closing it is an error as well. Only these two say that it was never there.
+            let code = (error as? ASWebAuthenticationSessionError)?.code
+            let opened = code != .presentationContextNotProvided && code != .presentationContextInvalid
+            Task { @MainActor in if let self, self.turn == mine { self.finish(opened: opened) } }
         }
         made.presentationContextProvider = self
         session = made

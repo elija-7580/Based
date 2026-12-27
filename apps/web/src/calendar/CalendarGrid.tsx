@@ -10,6 +10,11 @@ import { Icon } from "../icons.js";
 import { ZOOM_MAX, ZOOM_MIN, type WorkHours } from "../shell/storage.js";
 import { firstVisibleMinute, atMinutes, clock, dayEntries, eventKey, minutes, nextDay, place, range, shiftMonth, gridDays, shiftedEnd, startOfDay, weekDates, type Editor, type Task, type View } from "./planner.js";
 
+/** So lange nach dem Anlegen gilt ein weiterer Klick als zweiter Teil eines Doppelklicks (ms). */
+const DOUBLE_CLICK=500;
+/** So weit darf die Hand dabei verrutschen; weiter weg beginnt eine neue Auswahl. */
+const SAME_SPOT=8;
+
 /** Steht eine Spalte neben der Woche, reicht der Tag: der Monat steht schon im Kopf. */
 const dayOnly = new Intl.DateTimeFormat("en-GB",{weekday:"short",day:"numeric"});
 const shortDate = new Intl.DateTimeFormat("en-GB",{weekday:"short",day:"numeric",month:"short"});
@@ -101,6 +106,7 @@ export function CalendarGrid(p:GridProps) {
   const today=startOfDay(now);
   const dragged=useRef<Drag | undefined>(undefined);
   const pointer=useRef("");
+  const made=useRef({at:-Infinity,x:0,y:0});
   const [selection,setSelection]=useState<Select>();
   const [over,setOver]=useState<{day:number;min?:number}>();
   // Ganztagszeile: mit der Maus über mehrere Tage ziehen legt einen mehrtägigen Termin an.
@@ -217,7 +223,9 @@ export function CalendarGrid(p:GridProps) {
   const picked=(e:CalendarEvent)=>p.group.has(eventKey(e))||undefined;
   // ⌘-Klick nimmt einen Termin dazu oder heraus, Umschalt-Klick alles bis zu ihm. Strg-Klick ist am Mac das Kontextmenü.
   const click=(ev:MouseEvent,e:CalendarEvent)=>ev.metaKey || ev.ctrlKey ? p.mark(e,"toggle") : ev.shiftKey ? p.mark(e,"range") : p.open(e);
-  if(view==="list") return <div className="cal-list" data-testid="calendar-agenda">
+  // Der Schlüssel gibt der Liste ein eigenes Element: Sonst erbte sie die Rollhöhe des Rasters (07:00 Uhr) und „+3 more“
+  // zeigte einen späteren Tag als den angeklickten.
+  if(view==="list") return <div key={"list:"+from} className="cal-list" data-testid="calendar-agenda">
     {events.length===0 ? <p className="t-desc">No events in these seven days.</p> : null}
     {days.map(d=>{
       const rows=dayEntries(events,d);
@@ -306,7 +314,7 @@ export function CalendarGrid(p:GridProps) {
       if(selected && !shown.includes(selected)) shown[Math.max(0,shown.length-1)]=selected;
       return <div key={d} role="gridcell" aria-label={keyForDay(d)} className="cal-date" data-dim={(!p.flow && new Date(day).getMonth()!==new Date(d).getMonth())||undefined}
         data-weekend={weekend(d)||undefined} data-over={over?.day===d||undefined} data-today={d===today||undefined} data-unfolded={open||undefined} {...dropDay(d)}
-        onClick={ev=>{ if(ev.target===ev.currentTarget && p.writable) p.edit({defaultStart:atMinutes(d,540)}); }}>
+        onClick={ev=>{ if(ev.target===ev.currentTarget && p.writable && ev.detail<2) p.edit({defaultStart:atMinutes(d,540)}); }}>
         {dayButton(d,true)}
         {shown.map(e=>chip(e,undefined,true))}
         {hidden>0 ? <BasedButton label={"+"+hidden} ariaLabel={`Show all ${items.length+tasks} on ${keyForDay(d)}`} variant="ghost" onClick={()=>setUnfolded(d)} />
@@ -326,6 +334,7 @@ export function CalendarGrid(p:GridProps) {
       const finish=Math.max(item.startMs+15*60000,atMinutes(selection.to??selection.day,Math.min(1440,end)));
       if(item.endMs!==finish) p.move(item,item.startMs,finish);
     } else {
+      made.current={at:performance.now(),x:ev.clientX,y:ev.clientY};
       const at=span(selection), same=at.from===at.to;
       p.edit({defaultStart:at.from,defaultEnd:atMinutes(startOfDay(at.to),minutes(at.to)+(same&&start===end?60:15))});
     }
@@ -347,7 +356,13 @@ export function CalendarGrid(p:GridProps) {
     const label=!several ? clock(a)+" – "+clock(b) : first ? weekday.format(a)+" "+clock(a)+" – "+weekday.format(b-1)+" "+clock(b) : "";
     return {a:a<=d?0:minutes(a),b:b>=nextDay(d)?1440:minutes(b),label};
   };
-  return <div ref={canvas} className="cal-scroll" aria-label="Time grid" data-count={days.length}>
+  // Der erste Klick öffnet das Formular daneben, dabei werden die Spalten schmaler. Der zweite Klick eines Doppelklicks
+  // träfe dann einen anderen Tag und legte den Termin dort an.
+  const secondClick=(ev:PointerEvent|MouseEvent)=>{
+    const m=made.current;
+    if(performance.now()-m.at<DOUBLE_CLICK && Math.hypot(ev.clientX-m.x,ev.clientY-m.y)<SAME_SPOT) { ev.preventDefault(); ev.stopPropagation(); }
+  };
+  return <div ref={canvas} className="cal-scroll" aria-label="Time grid" data-count={days.length} onPointerDownCapture={secondClick} onClickCapture={ev=>{ if(ev.detail>1) secondClick(ev); }}>
     <div className="cal-layout" data-wide={!!zoneClock||undefined} data-days={days.length} data-many={days.length>7||undefined} data-low={p.zoom<0.75||undefined} style={{"--cal-columns":days.length,"--zoom":p.zoom} as CSSProperties}>
       <div className="cal-grid-head">
         <div className="cal-zone t-meta">{zoneClock ? <span>{p.zone.split("/").at(-1)?.replaceAll("_"," ")}</span>:null}{zoneClock ? <span>Local</span>:null}</div>
@@ -367,6 +382,7 @@ export function CalendarGrid(p:GridProps) {
             if(!whole || !ev.currentTarget.hasPointerCapture(ev.pointerId)) return;
             ev.currentTarget.releasePointerCapture(ev.pointerId);
             setWhole(undefined);
+            made.current={at:performance.now(),x:ev.clientX,y:ev.clientY};
             p.edit({defaultStart:Math.min(whole.from,whole.to),defaultEnd:nextDay(Math.max(whole.from,whole.to)),defaultAllDay:true});
           }} onPointerCancel={()=>setWhole(undefined)}
           onClick={ev=>{if(ev.target===ev.currentTarget && p.writable && pointer.current==="touch")p.edit({defaultStart:d,defaultEnd:nextDay(d),defaultAllDay:true});}}>

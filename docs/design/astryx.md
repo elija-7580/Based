@@ -78,7 +78,7 @@ und dass nichts künstlich verdickt wird.
 ## Based-Wrapper (`@based/ui/astryx`)
 
 Dünne Wrapper, damit Views keine Astryx-Props kennen müssen. Ansehen: Einstellungen → Diagnostics → „Open design
-kit“ (`#prefs-kit`), Screenshots `screens/web-astryx-kit-*.png`.
+kit“ (`#prefs-kit`), Screenshots `screens/archive/web-astryx-kit-*.png`.
 
 | Baustein | Wofür |
 |---|---|

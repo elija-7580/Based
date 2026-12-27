@@ -4,7 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 // „Write anywhere“ (Mac-App): das kleine Fenster, hier ohne Hülle – eine Brücke aus dem Test liefert, was die Hülle
 // beim Tastendruck gelesen hätte, und nimmt Anfrage, Einfügen und Ausblenden entgegen.
-const SHOTS = "../../docs/design/screens/";
+const SHOTS = "test-results/screens/";
 
 interface Calls { asks: { instruction: string; context: { app: string } }[]; inserted: string[]; hidden: number; cancelled: number; access: boolean[] }
 

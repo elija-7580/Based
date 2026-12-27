@@ -11,6 +11,8 @@ struct GraphScreen: View {
     @State private var lists = true
     @State private var fitted = 0
     @State private var card: CGFloat = 0
+    /// Where the keyboard begins on the screen.
+    @State private var keys = CGFloat.infinity
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.accessibilityReduceMotion) private var still
@@ -37,6 +39,9 @@ struct GraphScreen: View {
             lists = true
         }
         .onChange(of: store.graph?.search?.words) { lists = true }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
+            if let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect { keys = frame.minY }
+        }
         .environment(\.seat, store.graph?.seat)
     }
 
@@ -52,6 +57,8 @@ struct GraphScreen: View {
             if searches {
                 ScreenSearch(store: store, part: .graph, prompt: "Page title").padding(.top, 4)
                     .onSubmit {
+                        // Nothing found: the words that say so stay, and there is no page to go to.
+                        if store.graph?.search?.rows.isEmpty == true { return }
                         lists = false
                         store.act(.graph, seat: store.graph?.seat, "next")
                     }
@@ -91,6 +98,13 @@ struct GraphScreen: View {
                 if let waits = model.waits { Text(waits).font(.subheadline).foregroundStyle(Palette.quiet) }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .task {
+                // The pages come by themselves. Only what got lost on the way is asked for.
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(2))
+                    if !Task.isCancelled, store.net == nil { store.act(.graph, seat: store.graph?.seat, "net") }
+                }
+            }
         }
     }
 
@@ -244,16 +258,22 @@ struct GraphScreen: View {
     }
 
     private func found(_ search: GraphModel.Search) -> some View {
-        ScrollView { rows(search) }
-        .scrollBounceBehavior(.basedOnSize)
-        // Four and a half rows: half a one says that there are more, and all of them stand above the keyboard.
-        // Fewer make it as low as they are.
-        .frame(maxHeight: 248)
-        .fixedSize(horizontal: false, vertical: true)
-        .clipShape(Self.shape)
-        .background { Self.shape.fill(Palette.panel).shadow(color: scheme == .dark ? .clear : Palette.quiet.opacity(0.3), radius: 10, y: 2) }
-        .overlay(Self.shape.strokeBorder(Palette.raised, lineWidth: 1))
-        .padding(.horizontal, 16)
+        GeometryReader { room in
+            // The keyboard lies over the graph: the last row must not stay below it.
+            let free = keys - room.frame(in: .global).minY - 8
+            ScrollView { rows(search) }
+                .scrollBounceBehavior(.basedOnSize)
+                // Where hardly a row is left, looking further down takes the keyboard away.
+                .scrollDismissesKeyboard(free < 150 ? .immediately : .interactively)
+                // Four and a half rows: half a one says that there are more, and all of them stand above the keyboard.
+                // Fewer make it as low as they are.
+                .frame(maxHeight: min(248, max(72, free)))
+                .fixedSize(horizontal: false, vertical: true)
+                .clipShape(Self.shape)
+                .background { Self.shape.fill(Palette.panel).shadow(color: scheme == .dark ? .clear : Palette.quiet.opacity(0.3), radius: 10, y: 2) }
+                .overlay(Self.shape.strokeBorder(Palette.raised, lineWidth: 1))
+                .padding(.horizontal, 16)
+        }
     }
 
     private func rows(_ search: GraphModel.Search) -> some View {

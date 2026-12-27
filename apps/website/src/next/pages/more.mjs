@@ -41,7 +41,7 @@ const pricing = {
 <div><h3>Support for companies</h3><p class="amt soon">Coming soon</p><p class="per">For when an answer has to come in time.</p><ul><li>Response times we agree on</li><li>Help with setup and updates</li><li>The same app as for everyone</li></ul><a class="btn" href="mailto:hello@basednotes.app?subject=Support">Tell me what you need</a></div>
 <div><h3>Company licence</h3><p class="amt soon">Coming soon</p><p class="per">For companies that can't work with the AGPL.</p><ul><li>Terms for closed products</li><li>Agreed in writing with me</li></ul><a class="btn" href="mailto:hello@basednotes.app?subject=Licence">Ask about a licence</a></div>
 </div></div></section>` +
-    desk("What will not change", `Prices and limits of the others are from their own pages, checked on ${CHECKED}. The right column is a promise.`, matrix(["", "Elsewhere", "Based Notes"], [
+    desk("What will not change", `Prices and limits of the others are from their own pages, checked on ${CHECKED}. What it says about Based Notes is a promise.`, matrix(["", "Elsewhere", "Based Notes"], [
       ["Page history", "At Notion 7 days on Free, 30 on Plus, 90 on Business.", "No end date. Old versions thin out to one per day, and after 90 days to one per week."],
       ["AI", "At Notion an allowance per seat, then $10 per 1,000 credits.", "Your own subscription, key or local model. No credits."],
       ["One more person", "$10 a month at Linear, $20 at Notion Business, $40 at Macro Pro.", "Nothing."],
@@ -79,7 +79,7 @@ const security = {
     sec("Every connection", "", table(["Goes to", "When", "What"], [
       ["Your model provider", "An agent or the chat uses a cloud model", "The text of the request, with the pages, mails and tasks it needs"], ["Your mail provider", "You add an account", "IMAP and SMTP, directly"], ["Your calendar provider", "You add an account", "CalDAV, directly"],
       ["GitHub", "You connect a repository", "Issues, pull requests, comments you confirm"], ["Other tools", "You connect them and give an agent the right", "What the tool asks for"], ["Me", "Never", "No statistics, no crash reports. A problem report is a file you send yourself."]], { cmp: true }), { cls: "flush" }) +
-    desk("What agents may do", "The right column has no switch. A yes counts once, for exactly that step.", lanes([
+    desk("What agents may do", "The last list has no switch. A yes counts once, for exactly that step.", lanes([
       { h: "Runs by itself", p: "Inside the areas you opened for this agent.", list: ["Read pages, tasks and mail", "Search the workspace", "Write a draft"] },
       { h: "You set it, per agent", p: "A mode, and rules for the exceptions.", list: ["Change pages, tasks and databases", "Use a tool you connected", "Search the web"] },
       { h: "Always asks", p: "Whatever the settings say.", you: true, list: ["Send a mail or an invitation", "Comment or close something on GitHub", "Control the browser or the computer", "Delete for good"] }]) + `<p class="cap">Every run keeps its steps, text by an agent is marked, and changes can be taken back. Page history has no end date. The server also logs who signed in, shared something or answered an agent, and you can export that log.</p>`) +

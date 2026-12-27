@@ -4,7 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 // Verlauf an Personen, Etappe 5 (Plan „Based benutzbar machen“, 12.12.2026): private Notiz neben dem Record (Agenten
 // nur mit Haken) und der Verlauf aus Workspace und Gesprächsschicht. Fotos (BASED_SCREENSHOTS=1):
-// docs/design/screens/web-person-history-<zustand>-<theme>-<breite>.png.
+// test-results/screens/web-person-history-<zustand>-<theme>-<breite>.png.
 
 type Client = { customers: (q: unknown) => Promise<unknown> };
 const customers = <T,>(page: Page, q: unknown) =>
@@ -16,7 +16,7 @@ async function shots(page: Page, name: string, theme: string, browserName: strin
     await page.setViewportSize(size);
     await page.waitForTimeout(300);
     await page.mouse.move(0, 0);
-    await page.screenshot({ path: `../../docs/design/screens/web-person-history-${name}-${theme}-${size.width}.png` });
+    await page.screenshot({ path: `test-results/screens/web-person-history-${name}-${theme}-${size.width}.png` });
   }
   await page.setViewportSize({ width: 1280, height: 820 });
 }

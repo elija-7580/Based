@@ -73,14 +73,16 @@ struct PartRing: View {
 
 struct LetterMark: View {
     let letter: String
+    @ScaledMetric(relativeTo: .body) private var size = 28.0
     var body: some View {
         Text(letter).font(.footnote.weight(.semibold)).foregroundStyle(.primary)
-            .frame(width: 28, height: 28).background(Palette.well, in: Circle())
+            .frame(width: max(28, size), height: max(28, size)).background(Palette.well, in: Circle())
     }
 }
 
 struct LeadView: View {
     let lead: RowModel.Lead?
+    @ScaledMetric(relativeTo: .body) private var size = 28.0
     var body: some View {
         Group {
             if let symbol = lead?.symbol { SignView(name: symbol).foregroundStyle(Palette.quiet) }
@@ -90,7 +92,7 @@ struct LeadView: View {
             else if let state = lead?.state { StateMark(state: state) }
         }
         .font(.title3)
-        .frame(width: 28, height: 28)
+        .frame(width: max(28, size), height: max(28, size))
         .accessibilityHidden(true)
     }
 }
@@ -133,9 +135,19 @@ struct RowLine: View {
     let row: RowModel
     var lines = 1
     var showsLead = true
+    /// The one that counts among several: a check mark at its end.
+    var chosen = false
     @Environment(\.dynamicTypeSize) private var type
     /// Large text takes more lines instead of losing its end.
     private var limit: Int { type.isAccessibilitySize ? max(lines, 3) : lines }
+    /// The state or the progress of the sign in front, for VoiceOver, unless the words beside it name it already.
+    private var said: String? {
+        guard showsLead, let lead = row.lead, lead.symbol == nil, lead.emoji == nil, lead.letter == nil else { return nil }
+        let words = [row.detail, row.end].compactMap { $0 }
+        if let part = lead.part { return words.contains { $0.contains("%") } ? nil : "\(Int((min(1, max(0, part)) * 100).rounded())) percent done" }
+        guard let state = lead.state, let word = ["running": "Running", "needs": "Needs you", "done": "Done", "failed": "Failed", "stopped": "Stopped"][state] else { return nil }
+        return words.contains { $0.localizedCaseInsensitiveContains(word) } ? nil : word
+    }
     var body: some View {
         HStack(spacing: 12) {
             if showsLead, row.lead != nil { LeadView(lead: row.lead) }
@@ -144,6 +156,7 @@ struct RowLine: View {
                 Text(row.title).font(.body).fontWeight(row.unread == true || row.strong == true ? .semibold : .regular)
                     .strikethrough(row.lead?.on == true, color: Palette.quiet)
                     .foregroundStyle(row.lead?.on == true ? Palette.quiet : Color.primary).lineLimit(row.detail == nil ? max(2, limit) : limit)
+                    .accessibilityLabel(said.map { "\(row.title), \($0)" } ?? row.title)
                 if let detail = row.detail { Text(detail).font(.subheadline).foregroundStyle(Palette.quiet).lineLimit(limit) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -156,6 +169,7 @@ struct RowLine: View {
                 .font(.subheadline).monospacedDigit().lineLimit(1).layoutPriority(1)
             }
             if row.unread == true { Circle().fill(Palette.action).frame(width: 8, height: 8).accessibilityLabel("Unread") }
+            if chosen { Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(Palette.action).accessibilityHidden(true) }
         }
         .contentShape(Rectangle())
     }
@@ -164,18 +178,26 @@ struct RowLine: View {
 /// A conversation: who and when, what it is about, how it begins. The place for the dot stays free, so all names stand on one edge.
 struct LetterLine: View {
     let row: RowModel
+    @Environment(\.dynamicTypeSize) private var type
+    /// Large text takes more lines, and the time stands below the name. Beside it, only its first letters had room.
+    private var limit: Int { type.isAccessibilitySize ? 3 : 1 }
+    private var head: AnyLayout { type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 6)) }
+    private static let marks = ["paperclip": "Has attachments", "clock": "Reminder set", "bell.slash": "Muted", "flag.fill": "Flagged"]
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Circle().fill(row.unread == true ? Palette.action : .clear).frame(width: 9, height: 9).padding(.leading, -8)
                 .accessibilityHidden(row.unread != true).accessibilityLabel("Unread")
             VStack(alignment: .leading, spacing: 2) {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(row.title).font(.body.weight(row.unread == true ? .semibold : .regular)).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-                    ForEach(row.marks ?? [], id: \.self) { Image(sign: $0, 15).font(.caption).foregroundStyle(Palette.quiet).accessibilityHidden(true) }
-                    if let end = row.end { Text(end).font(.subheadline).monospacedDigit().foregroundStyle(row.unread == true ? Palette.accent : Palette.quiet).lineLimit(1).layoutPriority(1) }
+                head {
+                    Text(row.title).font(.body.weight(row.unread == true ? .semibold : .regular)).lineLimit(limit).frame(maxWidth: .infinity, alignment: .leading)
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        ForEach(row.marks ?? [], id: \.self) { Image(sign: $0, 15).font(.caption).foregroundStyle(Palette.quiet).accessibilityLabel(Self.marks[$0] ?? "").accessibilityHidden(Self.marks[$0] == nil) }
+                        if let end = row.end { Text(end).font(.subheadline).monospacedDigit().foregroundStyle(row.unread == true ? Palette.accent : Palette.quiet).lineLimit(1) }
+                    }
+                    .layoutPriority(1)
                 }
-                if let detail = row.detail { Text(detail).font(.subheadline.weight(row.unread == true ? .medium : .regular)).lineLimit(1) }
-                if let preview = row.preview { Text(preview).font(.subheadline).foregroundStyle(Palette.quiet).lineLimit(1) }
+                if let detail = row.detail { Text(detail).font(.subheadline.weight(row.unread == true ? .medium : .regular)).lineLimit(limit) }
+                if let preview = row.preview { Text(preview).font(.subheadline).foregroundStyle(Palette.quiet).lineLimit(limit) }
             }
             .foregroundStyle(.primary)
             .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
@@ -192,6 +214,7 @@ struct ListRow: View {
     let row: RowModel
     var lines = 1
     var letter = false
+    var chosen = false
     @Environment(\.seat) private var seat
 
     var body: some View {
@@ -204,7 +227,8 @@ struct ListRow: View {
                     Button { store.tap(part, row, seat: seat) } label: { RowLine(row: row, lines: lines, showsLead: false) }.buttonStyle(.borderless)
                 }
             } else {
-                Button { store.tap(part, row, seat: seat) } label: { if letter { LetterLine(row: row) } else { RowLine(row: row, lines: lines) } }
+                Button { store.tap(part, row, seat: seat) } label: { if letter { LetterLine(row: row) } else { RowLine(row: row, lines: lines, chosen: chosen) } }
+                    .accessibilityAddTraits(chosen ? .isSelected : [])
             }
         }
         .tint(.primary)
@@ -296,13 +320,17 @@ struct ScreenTitle<Trailing: View>: View {
     @ViewBuilder var trailing: Trailing
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            if let icon { Text(icon).font(.largeTitle).accessibilityHidden(true) }
-            // The signs stand at the height of the name, also with a line below it.
-            HStack(spacing: 8) {
-                Text(title).font(.title.bold()).foregroundStyle(.primary).accessibilityAddTraits(.isHeader)
-                Spacer(minLength: 0)
-                trailing
+            VStack(alignment: .leading, spacing: 2) {
+                if let icon { Text(icon).font(.largeTitle).accessibilityHidden(true) }
+                // The signs stand at the height of the name, also with a line below it.
+                HStack(spacing: 8) {
+                    // Large text takes a second line and loses nothing.
+                    Text(title).font(.title.bold()).foregroundStyle(.primary).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: 0)
+                    trailing
+                }
             }
+            .background(TitleMark())
             if let detail { Text(detail).font(.subheadline).foregroundStyle(Palette.quiet) }
         }
         .listRowBackground(Color.clear)
@@ -314,6 +342,32 @@ struct ScreenTitle<Trailing: View>: View {
 
 extension ScreenTitle where Trailing == EmptyView {
     init(title: String, detail: String? = nil, icon: String? = nil) { self.init(title: title, detail: detail, icon: icon) { EmptyView() } }
+}
+
+/// Lies behind the large title and tells the stage where it ends. One with a sign or two lines leaves the screen later than
+/// a short one, and only then the small title belongs into the bar.
+struct TitleMark: UIViewRepresentable {
+    final class Mark: UIView {
+        override func layoutSubviews() { super.layoutSubviews(); tell() }
+        override func didMoveToWindow() { super.didMoveToWindow(); tell() }
+        /// A moment later: the row finds its place after its content.
+        private func tell() {
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.window != nil else { return }
+                var next: UIResponder? = self
+                while let at = next {
+                    if let stage = at as? ScreenStage { stage.title(self); return }
+                    next = at.next
+                }
+            }
+        }
+    }
+    func makeUIView(context: Context) -> Mark {
+        let made = Mark()
+        made.isUserInteractionEnabled = false
+        return made
+    }
+    func updateUIView(_ view: Mark, context: Context) {}
 }
 
 struct SectionTitle: View {
@@ -332,18 +386,38 @@ struct EmptyScreen: View {
     /// A second way, right below the first.
     var other: (label: String, press: () -> Void)?
     var press: () -> Void = {}
+    @Environment(\.dynamicTypeSize) private var type
     private var shown: (name: String, tone: String)? { symbol == "magnifyingglass" || model.symbol?.hasPrefix("exclamationmark") == true ? nil : figure ?? (model.symbol == "person" ? ("crew", "sky") : nil) }
     var body: some View {
+        Group {
+            // While one searches the keyboard takes the lower half: what was not found is said right below the field.
+            if symbol == "magnifyingglass", model.symbol?.hasPrefix("exclamationmark") != true { plain } else { full }
+        }
+        .listRowBackground(Color.clear).listRowSeparator(.hidden)
+    }
+
+    private var plain: some View {
+        VStack(spacing: 6) {
+            Text(model.title).font(.headline)
+            Text(model.text).font(.subheadline).foregroundStyle(Palette.quiet)
+            if let button = model.button { Button(button) { Haptics.shared.play(.soft); press() }.font(.body.weight(.medium)).buttonStyle(SoftStyle()).padding(.top, 8) }
+        }
+        .multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.vertical, type.isAccessibilitySize ? 0 : 16)
+        // Large text needs the whole width, or it ends behind the keyboard.
+        .listRowInsets(type.isAccessibilitySize ? EdgeInsets() : nil)
+    }
+
+    private var full: some View {
         ContentUnavailableView {
             if let shown {
                 VStack(spacing: 20) {
                     FigureDesk(name: shown.name, tone: shown.tone).frame(maxWidth: 300)
-                    Text(model.title)
+                    Text(model.title).fixedSize(horizontal: false, vertical: true)
                 }
             } else {
-                Label { Text(model.title) } icon: { SignView(name: model.symbol ?? symbol, size: 36).foregroundStyle(Palette.quiet) }
+                Label { Text(model.title).fixedSize(horizontal: false, vertical: true) } icon: { SignView(name: model.symbol ?? symbol, size: 36).foregroundStyle(Palette.quiet) }
             }
-        } description: { Text(model.text) } actions: {
+        } description: { Text(model.text).fixedSize(horizontal: false, vertical: true) } actions: {
             if let button = model.button { Button(button) { Haptics.shared.play(.soft); press() }.font(.body.weight(.medium)).buttonStyle(SoftStyle()) }
             if let other {
                 Button { Haptics.shared.play(.soft); other.press() } label: {
@@ -352,7 +426,6 @@ struct EmptyScreen: View {
                 .buttonStyle(PressStyle())
             }
         }
-            .listRowBackground(Color.clear).listRowSeparator(.hidden)
     }
 }
 

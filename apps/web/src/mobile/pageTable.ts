@@ -16,11 +16,15 @@ export interface TablePatch {
 }
 /** Zelle, in der weitergeschrieben wird. */
 export interface NativeCellPlace { id: string; row: number; col: number }
-/** `row` zählt, wie die Hülle die Tabelle gerade zeigt; `rid` ist die Kennung dieser Zeile und gilt zuerst. */
+/**
+ * `row` zählt, wie die Hülle die Tabelle gerade zeigt; `rid` ist die Kennung dieser Zeile und gilt zuerst. Alte Tabellen haben
+ * keine: Dann sagt `was`, was in der Zeile stand, als die Hand dort war, und `rows`, wie viele es waren.
+ */
+type RowPlace = { row: number; rid?: string; was?: string[]; rows?: number };
 export type TableEdit =
-  | { op: "cell"; id: string; row: number; rid?: string; col: number; /** So viele Spalten hatte die Tabelle, als die Hand dort war. */ cols?: number; text: string }
-  | { op: "table"; id: string; do: "row" | "column" | "deleteRow" | "deleteColumn" | "headerRow" | "headerColumn" | "delete" | "leave"; row: number; rid?: string; col: number; cols?: number; /** Die Tastatur steht in dieser Tabelle und soll dort bleiben. */ write?: true }
-  | { op: "table"; id: string; do: "color"; /** Fehlt sie, kommt die Farbe weg. */ color?: string; /** Statt der einen Zelle. */ whole?: "row" | "column"; row: number; rid?: string; col: number; cols?: number; write?: true };
+  | RowPlace & { op: "cell"; id: string; col: number; /** So viele Spalten hatte die Tabelle, als die Hand dort war. */ cols?: number; text: string }
+  | RowPlace & { op: "table"; id: string; do: "row" | "column" | "deleteRow" | "deleteColumn" | "headerRow" | "headerColumn" | "delete" | "leave"; col: number; cols?: number; /** Die Tastatur steht in dieser Tabelle und soll dort bleiben. */ write?: true }
+  | RowPlace & { op: "table"; id: string; do: "color"; /** Fehlt sie, kommt die Farbe weg. */ color?: string; /** Statt der einen Zelle. */ whole?: "row" | "column"; col: number; cols?: number; write?: true };
 
 const rowBlocks = (store: WorkspaceStore, id: string) => store.children("b:" + id).map((c) => store.blocks.get(c)!).filter((b) => b.type === "tableRow" && b.trashedAt === undefined);
 const cellsOf = (cells: readonly RichText[] | undefined) => (cells ?? []).map((c) => nativeRuns(c).map((r) => ({ ...r, t: r.t.replaceAll(cmd.FLAT_BREAK, "\n") })));
@@ -68,12 +72,22 @@ export class PageTables {
   }
 }
 
+/** Eine Zeile ohne Kennung: Steht dort noch, was die Hand sah? Sonst die einzige, in der es jetzt steht, oder keine (-1). */
+function unnamedRow(m: cmd.TableModel, e: RowPlace): number {
+  const { was } = e;
+  if (!was || !m.rows.length) return e.row;
+  const same = (r: cmd.TableModel["rows"][number] | undefined) => !!r && r.cells.every((c, i) => cmd.runsOf(c).map((run) => run.t).join("") === (was[i] ?? ""));
+  if (m.rows.length === (e.rows ?? m.rows.length) && same(m.rows[e.row])) return e.row;
+  const hits = m.rows.flatMap((r, i) => (same(r) ? [i] : []));
+  return hits.length === 1 ? hits[0]! : -1;
+}
+
 /** Führt aus, was in der Tabelle geschah. Zurück kommt, wo es weitergeht: in einer Zelle oder im Text darunter. */
 export function editTable(store: WorkspaceStore, e: TableEdit): { cell?: NativeCellPlace; focus?: EditorFocus | undefined } {
   const { id, col } = e, m = cmd.tableModel(store, id);
   if (!m) return {};
-  const row = e.rid === undefined ? e.row : m.rows.findIndex((r) => r.id === e.rid);
-  // Die Zeile gibt es nicht mehr: Ein anderes Gerät hat sie gelöscht.
+  const row = e.rid === undefined ? unnamedRow(m, e) : m.rows.findIndex((r) => r.id === e.rid);
+  // Die Zeile gibt es nicht mehr, oder niemand weiß, welche es ist: Ein anderes Gerät hat die Tabelle geändert.
   if (row < 0 && !(e.op === "table" && /^(header|delete$|leave)/.test(e.do))) return {};
   // Spalten haben keine Kennung: Sind es andere geworden, stünde an dieser Stelle womöglich eine fremde Zelle.
   if (e.cols !== undefined && e.cols !== m.cols && !(e.op === "table" && /^(header|delete$|leave|row$|deleteRow)/.test(e.do))) return {};

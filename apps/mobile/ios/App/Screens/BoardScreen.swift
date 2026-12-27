@@ -67,11 +67,13 @@ struct BoardScreen: View {
                     sign("arrow.uturn.right", "Redo", "redo", off: model.redo != true) { act("redo") }
                 }
                 Spacer(minLength: 8)
+                // While someone writes the board stays with the text.
+                let off = model.count == 0 || model.edit != nil
                 Button {
                     Haptics.shared.play(.selection)
                     act("fit")
                 } label: { Text("Fit").modifier(PillLook()) }
-                    .buttonStyle(PressStyle()).disabled(model.count == 0).opacity(model.count == 0 ? 0.4 : 1)
+                    .buttonStyle(PressStyle()).disabled(off).opacity(off ? 0.4 : 1)
                     .accessibilityLabel("Show the whole board").accessibilityIdentifier("board-fit")
                 more(model)
             }
@@ -254,7 +256,7 @@ struct BoardScreen: View {
     private func saved(_ kept: BoardModel.Saved) -> some View {
         Button {
             Haptics.shared.play(.selection)
-            act("saved", kept.id)
+            act("saved", kept.id, kept.on == true)
         } label: {
             SignView(name: kept.marker == true ? "highlighter" : "pencil.tip", size: 22).foregroundStyle(color(kept.ink))
                 .frame(width: 44, height: 44).background(kept.on == true ? Palette.raised : Color.clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -312,7 +314,7 @@ struct BoardScreen: View {
                     Spacer(minLength: 8)
                     ForEach(quick(chosen)) { action in sign(action.symbol ?? "ellipsis", action.label, "do-" + action.id) { act("action", action.id, "", chosen.key) } }
                     if chosen.actions.count > quick(chosen).count { menu(chosen) }
-                    sign("xmark", "Clear selection", "clear") { act("clear") }
+                    sign("xmark", "Clear selection", "clear") { act("clear", chosen.key) }
                 }
                 .padding(.trailing, 4)
                 ForEach(chosen.rows) { row in colors(row, chosen.key) }

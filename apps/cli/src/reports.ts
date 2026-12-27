@@ -49,7 +49,7 @@ export function listReports(home: string, io: ReportsIO, limit?: number): Report
 /** Ausgabe für Menschen (eine Zeile Kopf, Satz, Pfad) oder JSON. */
 export function formatReports(list: readonly ReportEntry[], home: string, json: boolean): string {
   if (json) return JSON.stringify(list, null, 2);
-  if (!list.length) return `No problem reports in ${reportsDir(home)} — press ⇧⌘B in Based Next to make one.`;
+  if (!list.length) return `No problem reports in ${reportsDir(home)} — press ⇧⌘B in Based to make one.`;
   return list.map((r) => {
     const when = r.createdAt ? r.createdAt.replace("T", " ").slice(0, 16) + " UTC" : "unknown time";
     const n = (k: number, w: string) => `${k} ${w}${k === 1 ? "" : "s"}`;

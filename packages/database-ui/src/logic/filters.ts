@@ -1,7 +1,7 @@
 // BSD-155: Filter bearbeiten und beschreiben (rein, ohne React). Pfade adressieren Bedingungen in
 // verschachtelten Gruppen: [2] = drittes Element der Wurzel, [2, 0] = erstes Element der Gruppe an 2.
 import {
-  FILTER_OP_LABELS, RELATIVE_DATE_LABELS, filterOps, formatDateCell, propertyOf, titleOf,
+  FILTER_OP_LABELS, RELATIVE_DATE_LABELS, filterOps, formatDateCell, formatNumber, propertyOf, titleOf,
   type Database, type DatabaseView, type FilterCondition, type FilterGroup, type FilterItem, type PropertySchema, type WorkspaceStore,
 } from "@based/core";
 
@@ -110,7 +110,7 @@ export function describeValue(store: WorkspaceStore, p: PropertySchema | undefin
   if (!c) return "";
   switch (c[0]) {
     case "text": return String(c[1]);
-    case "number": return String(c[1]);
+    case "number": return p?.numberFormat === "percent" ? formatNumber(c[1] as number, "percent") : String(c[1]);
     case "bool": return c[1] ? "Checked" : "Unchecked";
     case "date": return formatDateCell({ start: c[1] as number, includeTime: false }, undefined);
     case "relative": return RELATIVE_DATE_LABELS[c[1] as string] ?? String(c[1]);

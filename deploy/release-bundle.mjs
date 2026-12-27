@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Server-Paket einer Version: node deploy/release-bundle.mjs <version> <zielordner>
+// schreibt based-server-<version>.tar.gz (und .sha256) mit allem, was man neben Docker braucht. Die Compose-Datei ist
+// deploy/docker-compose.yml, nur mit dem fertigen Image statt des Baus – so können die beiden nicht auseinanderlaufen.
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+export const IMAGE = "ghcr.io/elija-7580/based-server";
+const HERE = fileURLToPath(new URL(".", import.meta.url));
+
+function swap(text, from, to) {
+  if (text.split(from).length !== 2) throw new Error(`docker-compose.yml: expected exactly once: ${from}`);
+  return text.replace(from, () => to);
+}
+
+/** Compose-Datei mit fertigem Image; welche Version läuft, steht in .env. */
+export function releaseCompose(compose) {
+  let out = swap(compose, "    build:\n      context: ..\n      dockerfile: deploy/Dockerfile\n", `    image: ${IMAGE}:\${BASED_VERSION:?the version to run, e.g. 1.0.0}\n`);
+  out = swap(out, "      BASED_BUILD: ${BASED_BUILD:-unknown}\n", "");
+  const body = out.slice(out.indexOf("services:"));
+  return "# based-server with a ready-made image. README.md explains the setup, .env holds your settings.\n#   docker compose up -d\n" + body;
+}
+
+/** .env-Vorlage: die Version statt des Standes aus dem Quellcode. */
+export function releaseEnv(example, version) {
+  return `# The version to run. ./upgrade.sh changes it for you.\nBASED_VERSION=${version}\n` + swap(example, "# Git revision or release tag shown to the owner.\nBASED_BUILD=unknown\n", "");
+}
+
+export function writeBundle(version, out) {
+  if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error(`not a version: ${version}`);
+  const work = mkdtempSync(join(tmpdir(), "based-bundle-"));
+  try {
+    const dir = join(work, "based-server");
+    mkdirSync(dir);
+    const read = (name) => readFileSync(join(HERE, name), "utf8");
+    writeFileSync(join(dir, "docker-compose.yml"), releaseCompose(read("docker-compose.yml")));
+    writeFileSync(join(dir, ".env.example"), releaseEnv(read(".env.example"), version));
+    writeFileSync(join(dir, "README.md"), read("release/README.md"));
+    copyFileSync(join(HERE, "..", "LICENSE"), join(dir, "LICENSE"));
+    copyFileSync(join(HERE, "Caddyfile"), join(dir, "Caddyfile"));
+    for (const [from, to] of [["backup.sh", "backup.sh"], ["restore.sh", "restore.sh"], ["release/upgrade.sh", "upgrade.sh"]]) {
+      copyFileSync(join(HERE, from), join(dir, to));
+      chmodSync(join(dir, to), 0o755);
+    }
+    mkdirSync(out, { recursive: true });
+    const name = `based-server-${version}.tar.gz`, file = join(out, name);
+    execFileSync("tar", ["-czf", file, "--owner=0", "--group=0", "-C", work, "based-server"]);
+    writeFileSync(`${file}.sha256`, `${createHash("sha256").update(readFileSync(file)).digest("hex")}  ${name}\n`);
+    return file;
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const [version, out] = process.argv.slice(2);
+  if (!version || !out) { console.error("usage: release-bundle.mjs <version> <folder>"); process.exit(2); }
+  console.log(writeBundle(version, out));
+}

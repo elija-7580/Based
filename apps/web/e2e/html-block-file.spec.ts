@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 // BSD-535: HTML-Block wie bei Notion – Größe ziehen (Breite am rechten, Höhe am unteren Rand, bleibt nach dem Neuladen,
 // ein Undo-Schritt), HTML-Datei öffnen (ersetzt den Code) und HTML-Datei auf die Seite ziehen (neuer HTML-Block).
 
-const SHOTS = "../../docs/design/screens/";
+const SHOTS = "test-results/screens/";
 const ARTIFACT = "<!doctype html><html><body><h1 id='t'>Exported artifact</h1><p>Made elsewhere.</p></body></html>";
 
 test.beforeEach(async ({ page }) => {

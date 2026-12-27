@@ -96,6 +96,6 @@ test("Fotos: Seitenleiste mit 14-px-Zeilen", async ({ page, browserName }) => {
     // „Create a teamspace“ gibt es seit 22. 11. 2026 nicht mehr (Abschnitt fehlt, solange leer): die Seitenzeile prüfen
     const row = page.getByRole("navigation", { name: "Workspace" }).locator(".tree-row").first();
     await expect(row).toHaveCSS("font-size", "14px");
-    await page.screenshot({ path: `../../docs/design/screens/web-elements-v11-size-${theme}.png` });
+    await page.screenshot({ path: `test-results/screens/web-elements-v11-size-${theme}.png` });
   }
 });

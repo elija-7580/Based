@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 const webPort = Number(process.env.BASED_E2E_PORT ?? 4173);
 const TOKEN = "e2e-coding-token-0123456789";
 const serverDir = fileURLToPath(new URL("../../server", import.meta.url));
-const screens = fileURLToPath(new URL("../../../docs/design/screens", import.meta.url));
+const screens = fileURLToPath(new URL("../test-results/screens", import.meta.url));
 const FAKE = fileURLToPath(new URL("../../../packages/brain/test/fixtures/fake-acp-agent.mjs", import.meta.url));
 
 let server: ChildProcess;

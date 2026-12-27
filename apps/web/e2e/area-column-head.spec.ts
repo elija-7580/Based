@@ -57,7 +57,8 @@ test("Agents: Orte bleiben zwischen Chat und Agents an derselben Stelle, der Pfa
   await expect(page.getByTestId("area-topbar").getByRole("link", { name: "Agents", exact: true })).toHaveCount(0);
   // Schmal ohne Spalte steht der Bereich wieder im Pfad.
   await page.setViewportSize({ width: 800, height: 700 });
-  if (await page.getByTestId("area-column").isHidden()) await expect(page.getByTestId("area-topbar").getByRole("link", { name: "Agents", exact: true })).toBeVisible();
+  await expect(page.getByTestId("area-column")).toBeHidden();
+  await expect(page.getByTestId("area-topbar").getByRole("link", { name: "Agents", exact: true })).toBeVisible();
 });
 
 test("Agents: „More“ klappt auf, bleibt nach dem Neuladen und ist offen, wenn man dort ist", async ({ page }) => {
@@ -74,6 +75,15 @@ test("Agents: „More“ klappt auf, bleibt nach dem Neuladen und ist offen, wen
   await expect(page.getByRole("heading", { name: "All agents" })).toBeVisible();
   await page.keyboard.press("8");
   await expect(page.getByTestId("team-tab-analytics")).toHaveAttribute("aria-current", "page");
+  // Die Zeile „Less“ bleibt stehen: wer dahinter wechselt, dem rückt keine Zeile unter der Maus weg
+  await expect(more).toHaveText("Less");
+  const rows = () => Promise.all(["team-more", "team-tab-plans", "team-tab-analytics", "team-tab-runtimes"].map(async (id) => (await page.getByTestId(id).boundingBox())!.y));
+  const before = await rows();
+  for (const id of ["team-tab-plans", "team-tab-runtimes"]) {
+    await page.getByTestId(id).click();
+    await expect(page.getByTestId(id)).toHaveAttribute("aria-current", "page");
+    expect(await rows()).toEqual(before);
+  }
 });
 
 test("Chats: eine Zeile je Chat unter ihrem Tag, „…“ erst beim Überfahren, Suche als Zeichen", async ({ page }) => {

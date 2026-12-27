@@ -120,7 +120,7 @@ for (const [width, height] of [[320, 640], [390, 844], [430, 932], [844, 390]] a
         await expect(status).toBeInViewport({ ratio: 1 });
         await expect(back.getByTestId("phone-tabs")).toBeVisible();
         if (process.env.BASED_SCREENSHOTS === "1") {
-          await back.screenshot({ path: `../../docs/design/screens/phone-P8-${browserName}-${width}-${theme}-after.png` });
+          await back.screenshot({ path: `test-results/screens/phone-P8-${browserName}-${width}-${theme}-after.png` });
         }
         await back.getByTestId("block-editor-tail").first().tap({ position: { x: 32, y: 10 } });
         const note = "Fahrkarte " + randomUUID().slice(0, 8);

@@ -2,7 +2,7 @@
 // (Formeln/Rollups nach Ergebnistyp, BSD-9), Wertfelder je Art. Schreibt über setFilter (ein Undo-Schritt).
 import { useLayoutEffect, useRef, useState } from "react";
 import {
-  FILTER_OP_LABELS, RELATIVE_DATE_LABELS, filterOps, propertyOf, setFilter,
+  FILTER_OP_LABELS, RELATIVE_DATE_LABELS, filterOps, percentShown, propertyOf, setFilter,
   type DatabaseView, type FilterCondition, type FilterGroup, type PropertySchema,
 } from "@based/core";
 import { useDB } from "../context.js";
@@ -11,7 +11,7 @@ import {
   type Path,
 } from "../logic/filters.js";
 import { DateField } from "@based/ui/native";
-import { fromInputValue, toInputValue } from "../logic/values.js";
+import { fromInputValue, parseTextInput, toInputValue } from "../logic/values.js";
 import { Icon, MenuItem, MenuSeparator, OptionPill, Popover, type Anchor } from "../ui.js";
 import { focusRule, PropertyPicker } from "./PropertyPicker.js";
 
@@ -41,8 +41,10 @@ function ValueField({ cond, prop, onChange }: { cond: FilterCondition; prop: Pro
         </select>
       );
     case "number":
-      return <input className="dbui-input" aria-label="Value" inputMode="decimal" defaultValue={v?.[0] === "number" ? String(v[1]) : ""}
-        onChange={(e) => { const n = Number(e.target.value.replaceAll(",", "")); if (e.target.value.trim() === "") onChange(undefined); else if (Number.isFinite(n)) onChange({ number: { _0: n } }); }} />;
+      // Dieselbe Schreibweise wie in der Zelle: „2,5“ ist 2.5, und bei Prozent meint 25 die 25 %.
+      return <input className="dbui-input" aria-label="Value" inputMode="decimal"
+        defaultValue={v?.[0] === "number" ? String(prop?.numberFormat === "percent" ? percentShown(v[1] as number) : v[1]) : ""}
+        onChange={(e) => { const n = parseTextInput("number", e.target.value, prop?.numberFormat); if (n !== undefined) onChange(n ?? undefined); }} />;
     case "date": {
       const rel = v?.[0] === "relative" ? (v[1] as string) : v?.[0] === "date" ? "exact" : "";
       return (

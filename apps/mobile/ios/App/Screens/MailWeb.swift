@@ -18,19 +18,41 @@ struct MailWeb: View {
     @State private var html: String?
     @State private var height: CGFloat = 0
     @State private var failed = false
+    /// What stands here is older than what was asked for.
+    @State private var stale = false
     @State private var asked = 0
     @Environment(\.seat) private var seat
 
     var body: some View {
-        MailFrame(html: html, paper: paper, height: $height, follow: follow)
-            .frame(height: max(height, 88))
-            .opacity(height > 0 ? 1 : 0)
-            .overlay {
-                if failed { Text("This message can’t be shown.").font(.subheadline).foregroundStyle(Palette.quiet) } else if height == 0 { ProgressView() }
-            }
-            .background(paper ? Color.white : Color.clear)
-            .onAppear { load() }
-            .onChange(of: rev) { load() }
+        VStack(alignment: .leading, spacing: 0) {
+            MailFrame(html: html, paper: paper, height: $height, failed: $failed, follow: follow)
+                .frame(height: max(height, 88))
+                .opacity(height > 0 ? 1 : 0)
+                .overlay {
+                    if height == 0 {
+                        if failed { trouble("This message can’t be shown.") } else { ProgressView() }
+                    }
+                }
+                .background(paper ? Color.white : Color.clear)
+            if stale, height > 0 { trouble("This message could not be updated.").padding(.horizontal, 16) }
+        }
+        .onAppear { load() }
+        .onChange(of: rev) { load() }
+    }
+
+    private func trouble(_ words: String) -> some View {
+        HStack(spacing: 12) {
+            Text(words).foregroundStyle(Palette.quiet)
+            Button("Try again") { Haptics.shared.play(.light); again() }.fontWeight(.semibold).buttonStyle(.borderless).tint(.primary).frame(minWidth: 44, minHeight: 44)
+        }
+        .font(.subheadline)
+    }
+
+    private func again() {
+        // The same document again is no news for the frame.
+        if height == 0 { html = nil }
+        failed = false
+        load()
     }
 
     private func load() {
@@ -38,7 +60,7 @@ struct MailWeb: View {
         let now = asked
         store.call(part.rawValue, "document", [message], seat: seat) { value in
             guard now == asked else { return }
-            if let text = value as? String { html = text; failed = false } else if html == nil { failed = true }
+            if let text = value as? String { html = text; failed = false; stale = false } else if html == nil { failed = true } else { stale = true }
         }
     }
 }
@@ -47,6 +69,8 @@ private struct MailFrame: UIViewRepresentable {
     let html: String?
     let paper: Bool
     @Binding var height: CGFloat
+    /// It has arrived, but nothing in it can be measured.
+    @Binding var failed: Bool
     let follow: (URL) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -61,6 +85,9 @@ private struct MailFrame: UIViewRepresentable {
         view.backgroundColor = .clear
         view.scrollView.backgroundColor = .clear
         view.scrollView.isScrollEnabled = false
+        // Where it may scroll after all (`measure`), it goes one way at a time and gives the rest to the conversation.
+        view.scrollView.isDirectionalLockEnabled = true
+        view.scrollView.bounces = false
         view.scrollView.scrollsToTop = false
         view.scrollView.contentInsetAdjustmentBehavior = .never
         view.navigationDelegate = context.coordinator
@@ -71,7 +98,8 @@ private struct MailFrame: UIViewRepresentable {
 
     func updateUIView(_ view: WKWebView, context: Context) {
         context.coordinator.follow = follow
-        context.coordinator.tell = { height = $0 }
+        context.coordinator.tell = { height = $0; failed = false }
+        context.coordinator.fail = { failed = true }
         view.overrideUserInterfaceStyle = paper ? .light : .unspecified
         context.coordinator.show(html, in: view)
     }
@@ -85,6 +113,7 @@ private struct MailFrame: UIViewRepresentable {
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
         var follow: (URL) -> Void = { _ in }
         var tell: (CGFloat) -> Void = { _ in }
+        var fail: () -> Void = {}
         private var html: String?
         private var seen: NSKeyValueObservation?
         private var last: (height: CGFloat, width: CGFloat, steps: Int) = (0, 0, 0)
@@ -98,17 +127,18 @@ private struct MailFrame: UIViewRepresentable {
             }
         }
 
-        func end() { seen = nil; tell = { _ in }; follow = { _ in } }
+        func end() { seen = nil; tell = { _ in }; fail = {}; follow = { _ in } }
 
         func show(_ next: String?, in view: WKWebView) {
-            guard let next, next != html else { return }
+            guard let next else { html = nil; return }
+            guard next != html else { return }
             html = next
             last.steps = 0
             view.loadHTMLString(next, baseURL: nil)
         }
 
-        /// Many mails are laid out for a wide window. What does not fit is made smaller as a whole, as in Mail: nothing
-        /// scrolls sideways here, so the rest would be cut off. Asked again only for a new width or when more has arrived.
+        /// Many mails are laid out for a wide window. What does not fit is made smaller as a whole, as in Mail, as long as it
+        /// can still be read. Asked again only for a new width or when more has arrived.
         private static let look = """
         (() => {
           const b = document.body, r = document.documentElement; if (!b) return 0;
@@ -125,8 +155,15 @@ private struct MailFrame: UIViewRepresentable {
         private func measure(_ view: WKWebView, settled: Bool = false) {
             // A world of its own: what the mail brings along stays switched off.
             view.evaluateJavaScript(Self.look, in: nil, in: .defaultClient) { [weak self, weak view] result in
-                guard let self, let view, case .success(let value) = result, let number = value as? Double, number > 0 else { return }
+                guard let self, let view else { return }
+                guard case .success(let value) = result, let number = value as? Double, number > 0 else {
+                    // Everything has arrived and still nothing stands there: nobody else will say so.
+                    if settled, self.last.height == 0 { self.fail() }
+                    return
+                }
                 let next = min(CGFloat(number).rounded(.up), Self.most), width = view.bounds.width
+                // What is still too wide or too long would be cut off, so there it scrolls in itself.
+                view.scrollView.isScrollEnabled = CGFloat(number) > Self.most || view.scrollView.contentSize.width > width + 1
                 // Heights in vh hang on the height of this view, and every answer makes the mail taller again. After a few
                 // steps that only grow it stays; a new width counts anew.
                 if settled || width != self.last.width || next < self.last.height { self.last.steps = 0 }

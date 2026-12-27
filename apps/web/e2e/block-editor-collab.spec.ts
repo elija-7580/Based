@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // ADR 0016 (E7): Echtzeit-Text im neuen Block-Editor. Zwei Browser-Kontexte („Geräte“) am TS-based-server mit
-// „Real-time text (beta)“ und dem neuen Editor: Text erscheint live auf dem anderen Gerät (Dokument `text:<seite>`,
+// „Real-time text“ und dem neuen Editor: Text erscheint live auf dem anderen Gerät (Dokument `text:<seite>`,
 // ein Y.Text je Block), nichts doppelt, der Server schreibt die Records, und man sieht, wo der andere schreibt.
 
 const webPort = Number(process.env.BASED_E2E_PORT ?? 4173);
@@ -50,7 +50,7 @@ async function connect(page: Page, serverURL: string) {
   await expect(page.getByTestId("sync-status")).toHaveAttribute("data-sync", "synced", { timeout: 20_000 });
   await page.getByTestId("settings-open-sync-advanced").click();
   const live = page.getByRole("switch", { name: /Real-time text/ });
-  await live.click();
+  // An, ohne dass jemand etwas einschaltet (Elijá, 26.12.2026)
   await expect(live).toBeChecked();
   // Einstellungen ersetzen die Leiste (15.12.2026): „Back“ bringt den Seitenbaum zurück.
   await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Back" }).click();
@@ -63,7 +63,7 @@ const pulled = async (serverURL: string, text: string) => {
 
 test("Neuer Editor, Echtzeit: zwei Geräte im selben Block, live, nichts doppelt, Schreibmarke des anderen", async ({ browser, baseURL, browserName }) => {
   test.setTimeout(150_000);
-  const port = 20_000 + webPort + 3300 + (browserName === "webkit" ? 100 : 0);
+  const port = 20_000 + webPort + 3300 + 5 * test.info().parallelIndex + (browserName === "webkit" ? 100 : 0);
   const serverURL = `http://127.0.0.1:${port}`;
   const { proc, dir } = await startServer(port);
   try {
@@ -110,7 +110,7 @@ test("Neuer Editor, Echtzeit: zwei Geräte im selben Block, live, nichts doppelt
       for (const theme of ["light", "dark"] as const) {
         await a.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
         await a.mouse.move(0, 0);
-        await a.screenshot({ path: `../../docs/design/screens/web-block-editor-presence-1280x800-${theme}.png` });
+        await a.screenshot({ path: `test-results/screens/web-block-editor-presence-1280x800-${theme}.png` });
       }
       await a.evaluate(() => { document.documentElement.dataset.theme = "light"; });
     }

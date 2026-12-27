@@ -35,7 +35,7 @@ test("GitHub preview waits for consent, shows checks and changes and keeps the u
     for (const [width,height] of [[1280,820],[900,600],[1728,1000],[390,844]] as const) {
       await page.setViewportSize({ width, height });
       await expect.poll(() => dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
-      if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") await page.screenshot({ path: "../../docs/design/screens/web-github-review-" + colorScheme + "-" + width + ".png" });
+      if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") await page.screenshot({ path: "test-results/screens/web-github-review-" + colorScheme + "-" + width + ".png" });
     }
   }
   await dialog.getByRole("radio", { name: /Changes/ }).click();

@@ -77,3 +77,123 @@ it("setzt eine Erwähnung in die Zeile ein, die beim Tipp dastand", async () => 
   expect(said.text).toContain("Plan");
   expect(t.say("mention", "page:p1", "Hi there")).toBeNull();
 });
+
+const file = (t: Awaited<ReturnType<typeof mount>>, name: string) => t.say("attach", name, "text/plain", btoa(name));
+const names = (t: Awaited<ReturnType<typeof mount>>) => t.draft()?.files?.map((f) => f.name) ?? [];
+
+it("entfernt genau die angetippte Datei, auch wenn die Liste davor kürzer wird", async () => {
+  const t = await mount();
+  for (const name of ["a.txt", "b.txt", "c.txt"]) file(t, name);
+  const [a, b] = shown!.files;
+  // Beide Tipps stammen aus derselben Liste: Das Blatt hatte die kürzere noch nicht.
+  void t.say("detach", a!.id);
+  void t.say("detach", b!.id);
+  expect(names(t)).toEqual(["c.txt"]);
+  void t.say("detach", b!.id);
+  expect(names(t)).toEqual(["c.txt"]);
+});
+
+it("schließt und sichert nicht, solange noch Dateien gelesen werden", async () => {
+  const t = await mount();
+  const save = vi.spyOn(t.store, "saveDraft").mockResolvedValue(true);
+  void t.say("expect", 2);
+  expect(shown!.dirty).toBe(true);
+  expect(t.say("leave")).toBe(false);
+  expect(t.store.getState().composing).toBe(NEW_DRAFT);
+  expect(t.say("save")).toBe(true);
+  expect(shown!.saves).toBe(true);
+  file(t, "a.txt");
+  expect(save).not.toHaveBeenCalled();
+  file(t, "b.txt");
+  expect(save).toHaveBeenCalledTimes(1);
+  expect(names(t)).toEqual(["a.txt", "b.txt"]);
+  expect(shown!.saves).toBeUndefined();
+});
+
+it("sichert nicht ohne eine Datei, die sich nicht lesen ließ", async () => {
+  const t = await mount();
+  const save = vi.spyOn(t.store, "saveDraft").mockResolvedValue(true);
+  void t.say("expect", 2);
+  void t.say("save");
+  expect(t.say("attach", "film.mov", "video/quicktime", null)).toBe("One mail takes up to 15 MiB.");
+  file(t, "b.txt");
+  expect(save).not.toHaveBeenCalled();
+  expect(shown!.saves).toBeUndefined();
+  expect(names(t)).toEqual(["b.txt"]);
+});
+
+it("sagt je Datei, warum sie fehlt, und nimmt die nächste trotzdem", async () => {
+  const t = await mount();
+  expect(t.say("attach", "x".repeat(256), "text/plain", btoa("x"))).toBe("Choose a file with a name of 1 to 255 characters.");
+  expect(file(t, "b.txt")).toBe(true);
+  expect(names(t)).toEqual(["b.txt"]);
+});
+
+it("nimmt beim Senden Angefangenes mit und sendet nicht, wenn es keine Adresse ist", async () => {
+  const t = await mount();
+  const send = vi.spyOn(t.store, "send").mockResolvedValue(undefined as never);
+  expect(t.say("person", "to", "a@x.example", true)).toBe(true);
+  void t.say("set", "typed", "to", "kaputt");
+  expect(t.say("send")).toEqual({ wrong: "to" });
+  expect(shown!.problems.to).toContain("kaputt");
+  expect(send).not.toHaveBeenCalled();
+  void t.say("set", "typed", "to", "bob@y.example, ");
+  expect(shown!.problems.to).toBeUndefined();
+  expect(t.say("send")).toBe(true);
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(send.mock.calls[0]![1].to.map((a) => a.address)).toEqual(["a@x.example", "bob@y.example"]);
+});
+
+it("hält einen gewählten Vorschlag nicht auch noch für Angefangenes", async () => {
+  const t = await mount();
+  const send = vi.spyOn(t.store, "send").mockResolvedValue(undefined as never);
+  void t.say("set", "typed", "to", "ann");
+  // „Send“ kommt, bevor das Blatt die Antwort hat und sein Feld leert.
+  expect(t.say("person", "to", "Anna <anna@x.example>", true)).toBe(true);
+  expect(t.say("send")).toBe(true);
+  expect(send.mock.calls[0]![1].to).toEqual([{ name: "Anna", address: "anna@x.example" }]);
+});
+
+it("sichert keinen Entwurf ohne die angefangene Adresse", async () => {
+  const t = await mount();
+  const save = vi.spyOn(t.store, "saveDraft").mockResolvedValue(true);
+  void t.say("set", "typed", "to", "anna@");
+  expect(shown!.dirty).toBe(true);
+  expect(t.say("leave")).toBe(false);
+  expect(t.say("save")).toEqual({ wrong: "to" });
+  expect(save).not.toHaveBeenCalled();
+  void t.say("set", "typed", "to", "anna@x.example");
+  expect(t.say("save")).toBe(true);
+  expect(save.mock.calls[0]![1].to).toEqual([{ address: "anna@x.example" }]);
+});
+
+it("bestätigt den Text nur, wenn der Entwurf ihn übernommen hat", async () => {
+  const t = await mount();
+  expect(t.say("body", [line("One")])).toBe(0);
+  flushSync(() => t.store.updateDraft(NEW_DRAFT, { text: "Two" }));
+  expect(shown!.body!.rev).toBe(1);
+  expect(t.say("body", [line("Three")])).toBe(1);
+  vi.spyOn(t.store, "updateDraft").mockImplementation(() => undefined);
+  expect(t.say("body", [line("Four")])).toBeNull();
+  expect(t.draft()?.text).toBe("Three");
+  expect(shown!.body!.rev).toBe(1);
+});
+
+it("zählt gewählte Originalanhänge zu den 15 MiB", async () => {
+  const t = await mount(), mib = 1 << 20;
+  const original = { id: "m1", files: [{ id: "f1", filename: "plan.pdf", contentType: "application/pdf", size: 8 * mib, inline: false }] };
+  flushSync(() => t.store.updateDraft(NEW_DRAFT, { original, included: ["f1"], files: [new File([new Uint8Array(2 * mib)], "a.bin")] }));
+  expect(shown!.weight).toBe("10 of 15 MiB");
+  void t.say("set", "original", "f1", false);
+  expect(shown!.weight).toBe("2 of 15 MiB");
+  flushSync(() => t.store.updateDraft(NEW_DRAFT, { original: { ...original, files: [{ ...original.files[0]!, size: 15 * mib }] }, included: ["f1"], files: [] }));
+  expect(shown!.weight).toBe("15 of 15 MiB");
+  expect(file(t, "b.txt")).toBe("Attachments must total 15 MiB or less.");
+});
+
+it("nennt gleichnamige Aufgaben mit ihrer Herkunft", async () => {
+  const task = (taskID: string, source: string) => ({ taskID, title: "Follow up", personID: "p", callID: "c", source });
+  const t = await mount({ agents: async () => [task("1", "Sales"), task("2", "Purchasing")] } as unknown as StoreClient);
+  void t.say("person", "to", "a@x.example", true);
+  await vi.waitFor(() => expect(shown!.after?.choices.map((c) => c.label)).toEqual(["Leave tasks open", "Complete Follow up · Sales", "Complete Follow up · Purchasing"]));
+});

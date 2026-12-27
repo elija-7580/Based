@@ -11,7 +11,7 @@ import { openMoreArea } from "./more-areas.js";
 // echten Seiten. Mit BASED_SHOTS=1 entstehen dabei die Screenshots web-library/-teamspaces/-graph (hell und dunkel).
 
 const SHOTS = process.env.BASED_SHOTS === "1";
-const shotDir = fileURLToPath(new URL("../../../docs/design/screens/", import.meta.url));
+const shotDir = fileURLToPath(new URL("../test-results/screens/", import.meta.url));
 
 async function fresh(page: Page) {
   await page.goto("/");

@@ -4,7 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 // Codex-Review F20/R6 (13.12.2026): „Connected“ zeigt nicht nur, man verbindet dort auch. ⌥⌘L (oder „Link…“) sucht
 // ein beliebiges Ding wie @, ↩ verbindet es in beide Richtungen; „Unlink“ löst die Verbindung, „Undo“ stellt sie
-// wieder her. Fotos (BASED_SCREENSHOTS=1): docs/design/screens/web-connected-link-<zustand>-<theme>-<breite>.png.
+// wieder her. Fotos (BASED_SCREENSHOTS=1): test-results/screens/web-connected-link-<zustand>-<theme>-<breite>.png.
 
 type Client = { customers: (q: unknown) => Promise<unknown>; agents: (q: unknown) => Promise<unknown> };
 const based = <T,>(page: Page, fn: "customers" | "agents", q: unknown) =>
@@ -15,7 +15,7 @@ async function shots(page: Page, name: string, theme: string, browserName: strin
   for (const size of [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }]) {
     await page.setViewportSize(size);
     await page.waitForTimeout(300);
-    await page.screenshot({ path: `../../docs/design/screens/web-connected-link-${name}-${theme}-${size.width}.png` });
+    await page.screenshot({ path: `test-results/screens/web-connected-link-${name}-${theme}-${size.width}.png` });
   }
   await page.setViewportSize({ width: 1280, height: 820 });
 }

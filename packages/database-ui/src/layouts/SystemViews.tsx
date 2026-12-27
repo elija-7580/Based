@@ -56,7 +56,7 @@ export interface SystemQuestion {
   text?: string; on?: boolean; choices?: SystemChoice[]; /** Ort: seine Felder; ihre Kennung steht in `onSet` hinter der Frage. */ parts?: { id: string; label: string; text: string; hint?: string }[];
 }
 export interface SystemForm {
-  title: string; description?: string; questions: SystemQuestion[]; error?: string; responses: number; submitted: number;
+  title: string; description?: string; questions: SystemQuestion[]; error?: string; responses: number; submitted: number; /** So oft wurde das Absenden abgelehnt. */ refused: number;
   onSet: (id: string, value: string | boolean, on?: boolean) => void; onSubmit: () => boolean; onAgain: () => void;
 }
 export interface SystemWidget { id: string; title: string; type: string; /** Name der anderen Datenbank, aus der es kommt. */ source?: string; count?: number; chart?: SystemChart; rows?: SystemRow[]; /** Statt des Inhalts. */ note?: string; /** Hat eine eigene ganze Ansicht. */ opens: boolean }
@@ -84,8 +84,8 @@ const WIDGET_CHART = 240;
 /** Bis die Hülle ihre Größe nennt, rechnet die Karte mit der eines kleinen iPhones. */
 const PHONE: Size = { width: 360, height: 480 };
 const nothing = () => undefined;
-/** Zählt jeden Weg einer Karte. Zwei Karten nacheinander dürfen nie dieselbe Zahl nennen, sonst bliebe die Hülle, wo die erste stand; auch nicht nach einem Neuladen. */
-let moves = Date.now();
+/** Zählt jeden Weg einer Karte. Zwei Karten nacheinander dürfen nie dieselbe Zahl nennen, sonst bliebe die Hülle, wo die erste stand; auch nicht nach einem Neuladen. Android liest sie als `Int`. */
+let moves = Date.now() % 1_000_000_000;
 
 /** Eine Zeile unter einem Diagramm, an einem Pin oder in einem Widget: der Name und was die Ansicht zuerst zeigt. */
 function brief(engine: QueryEngine, db: Database, view: DatabaseView, row: Block, locked: boolean, date = cardProperties(view, db).find((p) => p.type === "date"), fields = 2): SystemRow {
@@ -103,7 +103,7 @@ function useFrame(p: SystemViewProps, layout: SystemListProps["layout"], count: 
   return {
     noun, layout, views: p.views, onView: p.onView, tools: p.tools, entry: p.entry, groups: [], more: false, sortable: false, note: undefined, count, locked, searching: p.search !== "",
     ...(p.within ? { within: p.within } : {}),
-    onSearch: p.onSearch, onOpen: (id) => onOpenPage?.(id), onCheck: (id, done) => { if (!locked) checkRow(store, id, done); }, onAdd: (title) => { addRow(null, { title }); }, onToggle: nothing, onMove: nothing, onMore: nothing, onCell: nothing,
+    onSearch: p.onSearch, onOpen: (id) => onOpenPage?.(id), onCheck: (id, done) => { if (!locked) checkRow(store, id, done); }, onAdd: (title) => !!addRow(null, { title }), onToggle: nothing, onMove: nothing, onMore: nothing, onCell: nothing,
   };
 }
 
@@ -186,10 +186,10 @@ function FormScreen(p: SystemViewProps): ReactNode {
   const { renderSystemList } = useContext(ShellSlots);
   const responses = useQuery(p.view, "").rows.length;
   const frame = useFrame(p, "form", 1);
-  const { questions, answers, errors, submitted, set, submit, dismiss } = useFormFill(store, db, p.view);
+  const { questions, answers, errors, submitted, refused, set, submit, dismiss } = useFormFill(store, db, p.view);
   const description = formDescription(p.view, db);
   const form: SystemForm = {
-    title: formTitle(p.view), ...(description ? { description } : {}), responses, submitted, ...(errors[""] ? { error: errors[""] } : {}),
+    title: formTitle(p.view), ...(description ? { description } : {}), responses, submitted, refused, ...(errors[""] ? { error: errors[""] } : {}),
     questions: questions.map(({ prop, required, description: help }): SystemQuestion => {
       const a = answers[prop.id], error = errors[prop.id], base = { id: prop.id, label: prop.name, type: prop.type, required, ...(help ? { help } : {}), ...(error ? { error } : {}) };
       if (prop.type === "checkbox") return { ...base, on: a === true };

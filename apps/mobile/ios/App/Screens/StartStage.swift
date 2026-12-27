@@ -204,8 +204,13 @@ final class StartStage: UIViewController, UIGestureRecognizerDelegate {
     }
 
     private func landed(on id: String?) {
+        let by = pulling?.by
         pulling = nil
-        if let id, let from = at {
+        // It went to this very step by itself.
+        if let id, store.start?.at == id { at = id }
+        // While the step slid home the workspace may have gone on, or become busy with the one the finger came from.
+        let goes = by != nil && beside(by ?? 0) == id
+        if let id, let from = at, goes {
             at = id
             ahead = from
             trips += 1
@@ -219,7 +224,7 @@ final class StartStage: UIViewController, UIGestureRecognizerDelegate {
             }
         }
         rest()
-        if id == nil { follow() }
+        if !goes || id == nil { follow() }
     }
 
     /// To where the workspace is, in case it went on while the finger was busy.

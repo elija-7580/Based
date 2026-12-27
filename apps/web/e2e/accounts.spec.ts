@@ -5,7 +5,7 @@ import { expect, test, type Page, type Route } from "@playwright/test";
 // Plan „Based benutzbar machen“, Etappe 2 (12.12.2026): ein Konto je Anbieter. iCloud mit einem App-Passwort verbinden
 // legt Mail und Kalender an; Connections zeigt beides als eine Zeile, Remove nimmt beides weg. Der Server ist eine
 // Attrappe hinter page.route (die echten Routen prüft apps/server/test/accounts.test.ts).
-// Fotos (BASED_SCREENSHOTS=1, Chromium): docs/design/screens/web-connections-account-<theme>-<breite>.png.
+// Fotos (BASED_SCREENSHOTS=1, Chromium): test-results/screens/web-connections-account-<theme>-<breite>.png.
 
 const SERVER = "http://based-server.test";
 const SIZES = [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }];
@@ -77,7 +77,7 @@ for (const theme of ["light", "dark"] as const) {
         await page.setViewportSize(size);
         await page.mouse.move(0, 0);
         await page.waitForTimeout(400);
-        await page.screenshot({ path: `../../docs/design/screens/web-connections-account-${theme}-${size.width}.png` });
+        await page.screenshot({ path: `test-results/screens/web-connections-account-${theme}-${size.width}.png` });
       }
       await page.setViewportSize(SIZES[0]!);
     }
@@ -149,6 +149,6 @@ test("Infomaniak Mail: Gerätepasswort mit Weg dorthin, auch bei eigener Domain;
   expect(sent.imap?.host).toBe("mail.infomaniak.com");
   if (process.env.BASED_SCREENSHOTS && browserName === "chromium") {
     await form.getByLabel("Email address").scrollIntoViewIfNeeded();
-    await page.screenshot({ path: "../../docs/design/screens/web-connections-infomaniak-light-1280.png" });
+    await page.screenshot({ path: "test-results/screens/web-connections-infomaniak-light-1280.png" });
   }
 });

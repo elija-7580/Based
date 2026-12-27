@@ -3,7 +3,7 @@
 // Editor-Steckplatz. Welche Zeile offen ist und die Reihenfolge fürs Blättern kommen aus @based/database-ui.
 import { createContext, useEffect, useRef, useState, useSyncExternalStore, type PointerEvent as RPointerEvent } from "react";
 import { BasedDetailPanel, BasedDetailOverlay, BasedIconButton } from "@based/ui/astryx";
-import { plainText } from "@based/core";
+import { plainText, WORKSPACE_RUNS_DATABASE_ID } from "@based/core";
 import { RowProperties, type PeekRenderProps } from "@based/database-ui";
 import { BlockView } from "../components/BlockView.js";
 import { slots } from "../slots.js";
@@ -72,6 +72,10 @@ function Body({ p }: { p: Props }) {
   const Editor = slots.PageEditor;
   const Activity = slots.RowActivity;
   const readOnly = p.readOnly || p.locked;
+  const RunBody = p.row.parent === "d:" + WORKSPACE_RUNS_DATABASE_ID ? slots.RunBody : undefined;
+  const text = Editor
+    ? <Editor key={p.rowID} store={p.store} pageID={p.rowID} readOnly={readOnly} onOpenPage={p.onOpenPage} />
+    : <BlockView key={p.rowID} store={p.store} pageID={p.rowID} readOnly={readOnly} onOpenPage={p.onOpenPage} />;
   return (
     <InPeek.Provider value={true}>
       <div ref={bodyRef} className="row-peek-body" data-testid="row-peek" data-row-id={p.rowID} data-mode={p.mode} tabIndex={-1} data-autofocus={titleFirst(p) ? undefined : ""}>
@@ -79,9 +83,7 @@ function Body({ p }: { p: Props }) {
         <div className="row-peek-content" data-testid="row-peek-content">
           {settled !== p.rowID
             ? <p className="t-desc row-peek-loading" aria-busy="true">Opening…</p>
-            : Editor
-              ? <Editor key={p.rowID} store={p.store} pageID={p.rowID} readOnly={readOnly} onOpenPage={p.onOpenPage} />
-              : <BlockView key={p.rowID} store={p.store} pageID={p.rowID} readOnly={readOnly} onOpenPage={p.onOpenPage} />}
+            : RunBody ? <RunBody rowID={p.rowID} readOnly={readOnly} onOpenPage={p.onOpenPage}>{text}</RunBody> : text}
         </div>
         {Activity && settled === p.rowID ? <Activity key={p.rowID} rowID={p.rowID} readOnly={readOnly} /> : null}
       </div>

@@ -679,7 +679,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
     // BSD-536: Der Editor öffnet gerade – Zeichen, die noch an der Tabelle selbst ankommen, gehören ins Feld.
     if (typeAhead.current !== null && e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey) {
       e.preventDefault();
-      typeAhead.current += e.key;
+      if (!typeAhead.current.endsWith("\n")) typeAhead.current += e.key;
       return;
     }
     // Enter vor dem Öffnen: der Name der neuen Zeile ist fertig. Sonst ginge das Enter verloren, und das Feld bliebe offen.
@@ -692,6 +692,12 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
       opening.current = null;
       setActive({ rowID: fresh, col: titleCol });
       setPendingEdit(null);
+      return;
+    }
+    // Das Feld ist schon da, hat den Fokus aber noch nicht: Das Enter wartet mit dem Getippten auf es, sonst bliebe der Name liegen.
+    if (editing && typeAhead.current && e.key === "Enter" && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
+      e.preventDefault();
+      if (!typeAhead.current.endsWith("\n")) typeAhead.current += "\n";
       return;
     }
     if (editing) return;

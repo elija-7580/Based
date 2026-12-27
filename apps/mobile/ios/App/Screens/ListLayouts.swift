@@ -34,16 +34,22 @@ struct MonthView: UIViewRepresentable {
         coordinator.shown = model
         coordinator.choose = choose
         coordinator.turn = turn
+        // Another first day of the week: a new calendar, and the month in sight, the day and the dots with it.
+        let seen = view.visibleDateComponents, turned = old != nil && old?.weekStart != model.weekStart
+        if turned {
+            view.calendar = calendar
+            (view.selectionBehavior as? UICalendarSelectionSingleDate)?.setSelected(parts(model.day), animated: false)
+            view.setVisibleDateComponents(DateComponents(calendar: calendar, year: seen.year, month: seen.month), animated: false)
+        }
         if old?.day != model.day {
             let parts = parts(model.day)
             (view.selectionBehavior as? UICalendarSelectionSingleDate)?.setSelected(parts, animated: old != nil)
-            let seen = view.visibleDateComponents
             if seen.year != parts.year || seen.month != parts.month {
                 view.setVisibleDateComponents(DateComponents(calendar: calendar, year: parts.year, month: parts.month), animated: old != nil)
             }
         }
-        if old?.marks != model.marks {
-            let old = old?.marks ?? [:], days = Set(old.keys).union(model.marks.keys).filter { old[$0] != model.marks[$0] }.compactMap { Int($0) }
+        if old?.marks != model.marks || turned {
+            let old = turned ? [:] : old?.marks ?? [:], days = Set(old.keys).union(model.marks.keys).filter { old[$0] != model.marks[$0] }.compactMap { Int($0) }
             view.reloadDecorations(forDateComponents: days.map(parts), animated: false)
         }
     }
@@ -127,7 +133,7 @@ struct GalleryCard: View {
     var body: some View {
         Button { store.tap(.list, row, seat: seat) } label: {
             VStack(alignment: .leading, spacing: 0) {
-                if let cover = row.cover { CoverView(store: store, cover: cover).frame(height: size == "small" ? 88 : size == "large" ? 200 : 120) }
+                if let cover = row.cover { CoverView(store: store, cover: cover).id(cover.image).frame(height: size == "small" ? 88 : size == "large" ? 200 : 120) }
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         if let emoji = row.lead?.emoji { Text(emoji) }
@@ -188,7 +194,11 @@ struct SpanChart: View {
     @Environment(\.seat) private var seat
 
     private static let now = "now"
-    private static let height: CGFloat = 60
+    /// The words stand above the bar, and it makes way for them when they grow. Very large, the days stand below the name.
+    @ScaledMetric(relativeTo: .body) private var unit: CGFloat = 1
+    @Environment(\.dynamicTypeSize) private var type
+    private var bar: CGFloat { 8 + (type.isAccessibilitySize ? 50 : 28) * max(1, unit) }
+    private var height: CGFloat { bar + 24 }
     private var day: CGFloat { switch axis.scale { case "day": 40; case "month": 5; case "quarter": 2; default: 20 } }
     private var width: CGFloat { CGFloat(axis.to - axis.from + 1) * day }
     private func x(_ at: Int) -> CGFloat { CGFloat(min(max(at, axis.from), axis.to + 1) - axis.from) * day }
@@ -270,6 +280,8 @@ struct SpanChart: View {
                 Color.clear.frame(width: day, height: 1).id(Self.now)
             }
         }
+        // The days stand on a scale that does not grow, so their names grow only as far as they have room.
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .accessibilityHidden(true)
     }
 
@@ -294,7 +306,7 @@ struct SpanChart: View {
                     Image(systemName: "chevron.down").font(.caption.weight(.semibold)).foregroundStyle(Palette.quiet).rotationEffect(.degrees(section.open == false ? -90 : 0))
                     Spacer(minLength: 0)
                 }
-                .padding(.horizontal, 16).frame(width: seen, height: 44).contentShape(Rectangle())
+                .padding(.horizontal, 16).frame(width: seen).frame(minHeight: 44).contentShape(Rectangle())
             }
             .buttonStyle(PressStyle()).modifier(Pinned())
             .accessibilityValue(section.open == false ? "Collapsed" : "Expanded")
@@ -311,7 +323,7 @@ struct SpanChart: View {
                     let left = -place.frame(in: .scrollView(axis: .horizontal)).minX
                     return content.offset(x: left + (later ? seen - 32 : 12)).opacity(later ? (from >= left + seen ? 1 : 0) : (to <= left ? 1 : 0))
                 }
-                .padding(.top, 36)
+                .padding(.top, bar)
         }
         .accessibilityHidden(true)
     }
@@ -321,27 +333,30 @@ struct SpanChart: View {
             if let span = row.span, span.count == 2, span[1] >= axis.from, span[0] <= axis.to {
                 Capsule().fill(row.lead?.on == true ? Palette.quiet.opacity(0.5) : Palette.action)
                     .frame(width: max(12, x(span[1] + 1) - x(span[0]) - 2), height: 14)
-                    .offset(x: x(span[0]) + 1, y: 36)
+                    .offset(x: x(span[0]) + 1, y: bar)
                     .accessibilityHidden(true)
                 away(x(span[0]), x(span[1] + 1), seen)
             }
             Button { store.tap(.list, row, seat: seat) } label: {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    if let emoji = row.lead?.emoji { Text(emoji) }
-                    Text(row.title).font(.body).lineLimit(1).strikethrough(row.lead?.on == true, color: Palette.quiet)
-                        .foregroundStyle(row.lead?.on == true ? Palette.quiet : Color.primary)
+                let place = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
+                place {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        if let emoji = row.lead?.emoji { Text(emoji) }
+                        Text(row.title).font(.body).lineLimit(1).strikethrough(row.lead?.on == true, color: Palette.quiet)
+                            .foregroundStyle(row.lead?.on == true ? Palette.quiet : Color.primary)
+                    }
                     Text(row.end ?? "No date").font(.subheadline).monospacedDigit().foregroundStyle(Palette.quiet).lineLimit(1).layoutPriority(1)
                 }
                 // The lines of today and of the months pass behind the words, not through them.
                 .padding(.horizontal, 4).background(Palette.card)
                 .padding(.horizontal, 12).padding(.top, 8)
-                .frame(width: seen, height: Self.height, alignment: .topLeading).contentShape(Rectangle())
+                .frame(width: seen, height: height, alignment: .topLeading).contentShape(Rectangle())
             }
             .buttonStyle(PressStyle())
             .modifier(HoldMenu(store: store, part: .list, row: row))
             .modifier(Pinned())
         }
-        .frame(width: width, height: Self.height, alignment: .topLeading)
+        .frame(width: width, height: height, alignment: .topLeading)
     }
 }
 

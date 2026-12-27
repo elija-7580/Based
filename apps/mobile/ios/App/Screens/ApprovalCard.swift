@@ -26,7 +26,7 @@ struct ApprovalCard: View {
             Text(model.title).font(.title3.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
             if !model.fields.isEmpty { fields(model.fields) }
             if let text = model.body, !text.isEmpty {
-                Text(text).font(.subheadline).foregroundStyle(full ? Color.primary : Palette.quiet).lineLimit(full ? nil : 4)
+                Text(text).font(.subheadline).foregroundStyle(full ? Color.primary : Palette.quiet).lineLimit(full || !folds ? nil : 4)
                     .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
             }
             if full {
@@ -37,10 +37,12 @@ struct ApprovalCard: View {
                     }
                 }
             }
-            if !model.details.isEmpty || (model.body?.count ?? 0) > 160 {
-                Button(full ? "Show less" : "Show all") { Haptics.shared.play(.soft); withAnimation(.snappy) { full.toggle() } }
-                    .font(.subheadline.weight(.medium)).foregroundStyle(Palette.quiet).buttonStyle(.borderless)
-                    .frame(minHeight: 32)
+            if folds {
+                Button { Haptics.shared.play(.soft); withAnimation(.snappy) { full.toggle() } } label: {
+                    Text(full ? "Show less" : "Show all").font(.subheadline.weight(.medium)).foregroundStyle(Palette.quiet)
+                        .frame(minWidth: 44, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless).padding(.vertical, -6)
             }
             if let note = model.note, !note.isEmpty { Text(note).font(.subheadline).foregroundStyle(.primary) }
             if let error = model.error, !error.isEmpty {
@@ -60,6 +62,8 @@ struct ApprovalCard: View {
         }
     }
 
+    /// There is a button to see everything. Without it nothing may be cut off: what is decided here must be readable here.
+    private var folds: Bool { !model.details.isEmpty || (model.body?.count ?? 0) > 160 }
     private var hasMore: Bool { model.decide && (model.always == true || model.open != nil) }
 
     private var more: some View {
@@ -69,9 +73,10 @@ struct ApprovalCard: View {
             }
             if let open = model.open { Button(open, sign: "arrow.up.forward") { store.act(part, "open", model.key) } }
         } label: {
-            Image(sign: "ellipsis").font(.body).foregroundStyle(Palette.quiet).frame(width: 44, height: 32).contentShape(Rectangle())
+            Image(sign: "ellipsis").font(.body).foregroundStyle(Palette.quiet).frame(width: 44, height: 44).contentShape(Rectangle())
         }
         .buttonStyle(.borderless)
+        .padding(.vertical, -6)
         .padding(.trailing, -10)
         .accessibilityLabel("More")
     }

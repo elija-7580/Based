@@ -39,7 +39,7 @@ export function BasedNavRow({ label, icon, count, current = false, onClick, expa
     <button type="button" className="tree-row nav-row" aria-current={current ? "page" : undefined} aria-expanded={expanded} data-drop={over ? "" : undefined} onClick={onClick} {...target} {...(testID ? { "data-testid": testID } : {})}>
       {icon ? <span className="nav-row-icon" aria-hidden="true">{icon}</span> : null}
       <span className="nav-row-label">{label}</span>
-      {count ? <span className="nav-row-count">{count}</span> : null}
+      {count && !end ? <span className="nav-row-count">{count}</span> : null}
       {end ? <span className="nav-row-icon nav-row-end" aria-hidden="true">{end}</span> : null}
     </button>
   );

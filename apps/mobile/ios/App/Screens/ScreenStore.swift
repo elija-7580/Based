@@ -31,6 +31,8 @@ struct RowModel: Decodable, Equatable, Identifiable {
     let cells: [CellModel]?
     /// An address outside. iOS opens it itself.
     let link: String?
+    /// Only to read, so no button (a step of a plan in Ask Based).
+    let plain: Bool?
 }
 
 struct SectionModel: Decodable, Equatable, Identifiable {
@@ -39,9 +41,9 @@ struct SectionModel: Decodable, Equatable, Identifiable {
     let tiles: Bool?; let faces: Bool?
 }
 struct FieldModel: Decodable, Equatable { let label: String; let value: String }
-struct ChoiceModel: Decodable, Equatable, Identifiable { let id: String; let label: String; let detail: String?; let on: Bool?; let symbol: String?; let choices: [ChoiceModel]?; let many: Bool? }
+struct ChoiceModel: Decodable, Equatable, Identifiable { let id: String; let label: String; let detail: String?; let on: Bool?; let symbol: String?; let choices: [ChoiceModel]?; let many: Bool?; let disabled: Bool? }
 extension ChoiceModel {
-    init(id: String, label: String, on: Bool) { self.init(id: id, label: label, detail: nil, on: on, symbol: nil, choices: nil, many: nil) }
+    init(id: String, label: String, on: Bool) { self.init(id: id, label: label, detail: nil, on: on, symbol: nil, choices: nil, many: nil, disabled: nil) }
 }
 struct ButtonModel: Decodable, Equatable, Identifiable { let id: String; let label: String; let primary: Bool?; let quiet: Bool?; let symbol: String?; let disabled: Bool? }
 /// A hint with its own buttons, above a list or at a message.
@@ -66,15 +68,20 @@ struct InboxModel: Decodable, Equatable {
 
 struct AskModel: Decodable, Equatable {
     struct About: Decodable, Equatable { let title: String; let on: Bool }
-    struct Draft: Decodable, Equatable { let text: String; let rev: Int }
+    /// `over`: what the workspace knew to stand in the field when it put this there (`AskSheet.merged`).
+    struct Draft: Decodable, Equatable { let text: String; let rev: Int; let over: [String]? }
     struct Status: Decodable, Equatable { let state: String; let text: String }
     struct Choice: Decodable, Equatable, Identifiable { let id: String; let label: String; let primary: Bool?; let quiet: Bool? }
     struct Notice: Decodable, Equatable { let text: String; let button: String? }
     struct Block: Decodable, Equatable {
         let kind: String; let text: String?; let level: Int?; let mark: String?; let depth: Int?; let cells: [String]?; let head: Bool?
+        /// An item that goes on after a picture: no mark of its own.
+        let rest: Bool?
         /// A picture: what it is loaded by, and where it lies if that is somewhere else.
         let src: String?; let host: String?
     }
+    /// Which request in which state stands here. A button takes it along, so a tap can never count for the next one.
+    let key: String
     let title: String; let placeholder: String; let ideas: [RowModel]; let about: About?; let suggest: [RowModel]
     let draft: Draft; let status: Status?; let steps: [RowModel]; let lines: [String]; let answer: [Block]
     let buttons: [Choice]; let sources: [RowModel]; let notice: Notice?; let error: String?
@@ -182,10 +189,15 @@ final class ScreenStore {
     private(set) var panels: [String: PanelModel] = [:]
     /// Pages with text, by id. They tell their screen themselves: SwiftUI has no part in what is typed.
     @ObservationIgnored private var docs: [String: PageDoc] = [:]
+    @ObservationIgnored private var drafts: [String: PageDrafts] = [:]
+    /// Rows written in a list that the workspace did not take, by page and in the order they were written (ListScreen).
+    @ObservationIgnored var unsent: [String: [UnsentRow]] = [:]
     /// Whiteboards, by page. Their surface asks them itself, only the bars belong to SwiftUI.
     @ObservationIgnored private var boards: [String: BoardDoc] = [:]
     /// The list the workspace is showing.
     @ObservationIgnored private var page = ""
+    /// The screen on top, as ScreenStage names it.
+    @ObservationIgnored var open: String?
     /// The first start and its tour, above everything else. The steps stay readable while one slides away.
     private(set) var start: StartModel?
     private(set) var startSteps: [String: StartModel.Step] = [:]
@@ -195,24 +207,27 @@ final class ScreenStore {
     /// Screens at the start of a place. Its capsule says the name already, so they begin with their content.
     private(set) var roots: Set<String> = ["home", "inbox"]
     /// Rows swiped or ticked away. The workspace takes a moment to agree, and until then they must not come back.
-    private(set) var gone: Set<String> = []
+    /// Each belongs to the list it left: another one that doesn't have it says nothing about it.
+    private(set) var gone: [String: (list: String, turn: Int)] = [:]
+    @ObservationIgnored private var turn = 0
     @ObservationIgnored var bridge: (_ part: String, _ seat: String?, _ name: String, _ values: [Any], _ done: ((Any?) -> Void)?) -> Void = { _, _, _, _, done in done?(nil) }
 
     /// Asks the workspace. `seat` is what the view that asks was drawn from (`\.seat`): if something else stands there by
     /// the time this arrives, nothing happens, and the answer is nil, as if it had never arrived.
     func call(_ part: String, _ name: String, _ values: [Any], seat: String? = nil, _ done: ((Any?) -> Void)? = nil) { bridge(part, seat, name, values, done) }
 
-    /// False when the message can't be read, so the workspace learns that this shell is older than it is.
+    /// False when the message can't be read, so the workspace learns that this shell is older than it is. Then nothing
+    /// changes: a sheet on the screen keeps what it shows until the workspace takes it away.
     func take(_ name: String, _ value: Any?) -> Bool {
         guard let part = Part(rawValue: name) else { return false }
         let empty = value == nil || value is NSNull
         func read<T: Decodable>(_ type: T.Type) -> T? { empty ? nil : BarsController.decode(type, value) }
         switch part {
         // A page that slides away uncovers the screen it came from, so these three keep their last state.
-        case .home: if let next = read(HomeModel.self) { home = next; settle(next.sections) } else { return empty }
-        case .inbox: if let next = read(InboxModel.self) { inbox = next; settle(next.sections) } else { return empty }
+        case .home: if let next = read(HomeModel.self) { home = next; settle(next.sections, in: name) } else { return empty }
+        case .inbox: if let next = read(InboxModel.self) { inbox = next; settle(next.sections, in: name) } else { return empty }
         case .search: if let next = read(SearchModel.self) { search = next } else { return empty }
-        case .list: if let next = read(ListModel.self) { page = next.page; lists[next.page] = next; settle(next.sections + (next.lanes ?? []).flatMap(\.sections)) } else { return empty }
+        case .list: if let next = read(ListModel.self) { page = next.page; lists[next.page] = next; settle(next.sections + (next.lanes ?? []).flatMap(\.sections), in: "list:" + next.page) } else { return empty }
         case .page: if let next = read(PageModel.self) { doc(next.page).take(next) } else { return empty }
         case .text: if let next = read(PagePatch.self) { return doc(next.page).take(next) } else { return empty }
         case .fields: if let next = read(FieldsModel.self) { doc(next.page).take(\.fields, next) } else { return empty }
@@ -223,22 +238,26 @@ final class ScreenStore {
             guard let next = read(ConnectedModel.self) else { return empty }
             if next.page.hasPrefix("mail:") { links[next.page] = next } else { doc(next.page).take(\.connected, next) }
         case .talk: if let next = read(TalkModel.self) { doc(next.page).take(\.talk, next) } else { return empty }
-        case .calendar: if let next = read(CalendarModel.self) { calendar = next; settle(next.days.flatMap { $0.whole + $0.rows }) } else { return empty }
-        case .form: form = read(FormModel.self); if form != nil { lastForm = form }; return empty || form != nil
+        case .calendar: if let next = read(CalendarModel.self) { calendar = next; settle(next.days.flatMap { $0.whole + $0.rows }, in: name) } else { return empty }
+        case .form:
+            let next = read(FormModel.self)
+            guard empty || next != nil else { return false }
+            form = next
+            if next != nil { lastForm = next }
         case .thread: if let next = read(ThreadModel.self) { threads[next.page] = next } else { return empty }
         case .compose:
-            let before = compose?.id
-            compose = read(ComposeModel.self)
-            if compose != nil { lastCompose = compose }
+            let next = read(ComposeModel.self), before = compose?.id
+            guard empty || next != nil else { return false }
+            compose = next
+            if next != nil { lastCompose = next }
             // The question whether to keep a message stays while something else about this message changes.
-            if compose?.id != before { leavesCompose = false }
-            return empty || compose != nil
+            if next?.id != before { leavesCompose = false }
         case .chat: if let next = read(ChatModel.self) { chat = next } else { return empty }
         case .turns: if let next = read(TurnsPatch.self) { return turns.take(next) } else { return empty }
         case .asked:
             let next = read(AskedPart.self)
+            guard empty || next != nil else { return false }
             asked = Dictionary((next?.turns ?? []).map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
-            return empty || next != nil
         case .panel: if let next = read(PanelModel.self) { panels[next.page] = next } else { return empty }
         case .graph: if let next = read(GraphModel.self) { graph = next } else { return empty }
         case .net: if let next = GraphNet(value) { net = next } else { return empty }
@@ -249,14 +268,14 @@ final class ScreenStore {
             return board(page).take(patch)
         case .start:
             let next = read(StartModel.self).flatMap { model in model.steps.contains(where: { $0.id == model.at }) ? model : nil }
+            guard empty || next != nil else { return false }
             for step in next?.steps ?? [] where startSteps[step.id] != step { startSteps[step.id] = step }
             start = next
-            return empty || next != nil
-        case .frame: frame = read(FrameModel.self); return empty || frame != nil
-        case .approval: approval = read(ApprovalModel.self); return empty || approval != nil
-        case .waiting: waiting = read(WaitingModel.self); return empty || waiting != nil
-        case .request: request = read(ApprovalModel.self); return empty || request != nil
-        case .ask: ask = read(AskModel.self); return empty || ask != nil
+        case .frame: if let next = read(FrameModel.self) { frame = next } else if empty { frame = nil } else { return false }
+        case .approval: if let next = read(ApprovalModel.self) { approval = next } else if empty { approval = nil } else { return false }
+        case .waiting: if let next = read(WaitingModel.self) { waiting = next } else if empty { waiting = nil } else { return false }
+        case .request: if let next = read(ApprovalModel.self) { request = next } else if empty { request = nil } else { return false }
+        case .ask: if let next = read(AskModel.self) { ask = next } else if empty { ask = nil } else { return false }
         }
         return true
     }
@@ -265,7 +284,7 @@ final class ScreenStore {
     /// `anew`: the workspace itself was loaded again and doesn't know what it said before. A question of an agent would stay
     /// for good then, and the numbers of the graph begin again. Lists and pages stay until they come once more.
     func reset(anew: Bool = false) {
-        approval = nil; waiting = nil; request = nil; ask = nil; form = nil; compose = nil; dating = nil; frame = nil; gone = []
+        approval = nil; waiting = nil; request = nil; ask = nil; form = nil; compose = nil; dating = nil; frame = nil; gone = [:]
         if anew { asked = [:]; graph = nil; net = nil }
     }
 
@@ -281,7 +300,7 @@ final class ScreenStore {
 
     func doc(_ page: String) -> PageDoc {
         if let held = docs[page] { return held }
-        let made = PageDoc(id: page)
+        let made = PageDoc(id: page, written: drafts.removeValue(forKey: page) ?? PageDrafts())
         docs[page] = made
         return made
     }
@@ -299,7 +318,10 @@ final class ScreenStore {
         guard let colon = screen.firstIndex(of: ":") else { return }
         let id = String(screen[screen.index(after: colon)...])
         switch screen[..<colon] {
-        case "page": docs[id] = nil
+        case "page":
+            // What was written and never arrived waits for the next time this page opens.
+            if let written = docs[id]?.written, !written.isEmpty { drafts[id] = written }
+            docs[id] = nil
         case "thread":
             if let link = threads[id]?.links { links[link] = nil }
             threads[id] = nil
@@ -343,8 +365,10 @@ final class ScreenStore {
         }
         Haptics.shared.play(action.leaves == true ? .medium : .soft)
         if action.leaves == true {
-            withAnimation { _ = gone.insert(row.id) }
-            Task { try? await Task.sleep(for: .seconds(3)); withAnimation { _ = gone.remove(row.id) } }
+            turn += 1
+            let mine = turn, list = part == .list ? "list:" + page : part.rawValue
+            withAnimation { gone[row.id] = (list: list, turn: mine) }
+            Task { try? await Task.sleep(for: .seconds(3)); if gone[row.id]?.turn == mine { withAnimation { gone[row.id] = nil } } }
         }
         if let choice { act(part, seat: seat, "action", row.id, action.id, choice) } else { act(part, seat: seat, "action", row.id, action.id) }
     }
@@ -352,7 +376,7 @@ final class ScreenStore {
     /// Takes the last change of a list back. What was swiped away may return at once.
     func undo(seat: String? = nil) {
         Haptics.shared.play(.light)
-        withAnimation { gone = [] }
+        withAnimation { gone = gone.filter { $0.value.list != "list:" + page } }
         act(.list, seat: seat, "note")
     }
 
@@ -366,11 +390,12 @@ final class ScreenStore {
         }
     }
 
-    func rows(_ rows: [RowModel]) -> [RowModel] { gone.isEmpty ? rows : rows.filter { !gone.contains($0.id) } }
+    func rows(_ rows: [RowModel]) -> [RowModel] { gone.isEmpty ? rows : rows.filter { gone[$0.id] == nil } }
 
-    private func settle(_ sections: [SectionModel]) { settle(sections.flatMap(\.rows)) }
-    private func settle(_ rows: [RowModel]) {
-        guard !gone.isEmpty else { return }
-        gone.formIntersection(rows.map(\.id))
+    private func settle(_ sections: [SectionModel], in list: String) { settle(sections.flatMap(\.rows), in: list) }
+    private func settle(_ rows: [RowModel], in list: String) {
+        guard gone.contains(where: { $0.value.list == list }) else { return }
+        let here = Set(rows.map(\.id))
+        gone = gone.filter { $0.value.list != list || here.contains($0.key) }
     }
 }

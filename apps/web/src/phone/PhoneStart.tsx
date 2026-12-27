@@ -47,10 +47,10 @@ const PLACES: readonly { label: string; route: Route; ai?: boolean }[] = [
   { label: "Library", route: { name: "library" } }, { label: "Agents", route: { name: "team" }, ai: true },
 ];
 
-/** Antworten des letzten Tages auf Fragen, die man selbst gestellt hat. */
+/** Antworten des letzten Tages auf Fragen, die man selbst gestellt hat. Es zählt, wann die Antwort kam, nicht wann gefragt wurde. */
 export function answers(snap: AgentSnapshot | undefined, now: number, dismissed: ReadonlySet<string>) {
   if (!snap) return [];
-  return snap.tasks.map((t) => ({ t, id: t.id, at: toMs(t.data.createdAt) })).filter((x) => now - x.at < DAY && !dismissed.has(x.id))
+  return snap.tasks.map((t) => ({ t, id: t.id, at: toMs(t.data.updatedAt) })).filter((x) => now - x.at < DAY && !dismissed.has(x.id))
     .sort((a, b) => b.at - a.at)
     .map(({ t, ...x }) => ({ ...x, card: taskCard(t, snap.runs) }))
     .filter((x) => x.card.phase === "answered" && !!x.card.answer).slice(0, 3);
@@ -82,7 +82,8 @@ export function PhoneStart({ name, pages, snap, items, now, ai, approvals, onOpe
   const date = new Date(now).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short" });
   const native = nativeScreens(), rows = nativeRows();
   const section = (id: string, title: string, list: NativeRow[], look?: "cards" | "tiles"): NativeSection[] => list.length ? [{ id, rows: list, ...(title ? { title } : {}), ...(look ? { [look]: true as const } : {}) }] : [];
-  const over = today.length - 4;
+  // Überfälliges ist nicht „today“.
+  const over = today.length - 4, rest = `${over} more${today.slice(4).every((it) => it.group === "today") ? " today" : ""}`;
   useNativePart("home", native ? { title: name, date, ...(error ? { note: error } : {}), sections: [
     ...section("mail", "", mail ? [rows.row({ id: "mail", title: mail.label, lead: symbolLead("mail") }, mail.review)] : []),
     ...section("recent", "Jump back in", [
@@ -98,7 +99,7 @@ export function PhoneStart({ name, pages, snap, items, now, ai, approvals, onOpe
       ...today.slice(0, 4).map((it) => rows.row({ id: it.key, title: it.title, ...given("end", when(it)), ...(it.group === "overdue" ? { tone: "danger" as const } : {}),
         lead: it.kind === "event" ? symbolLead("calendar") : it.canDone ? { check: true } : { state: "open" } }, () => onItem(it),
       it.canDone ? [{ id: "done", label: "Complete", symbol: "checkmark", edge: "trailing", leaves: true, run: () => onDone(it) }] : [])),
-      ...(over > 0 ? [rows.row({ id: "agenda", title: `${over} more today` }, onAgenda)] : []),
+      ...(over > 0 ? [rows.row({ id: "agenda", title: rest }, onAgenda)] : []),
     ]),
     ...section("places", "Places", PLACES.filter((p) => ai || !p.ai).map((p) => rows.row({ id: "place:" + p.label, title: p.label, lead: symbolLead(routeIcon(p.route)) }, () => onNavigate(p.route))), "tiles"),
   ] } : undefined, { ...rows.on, refresh: onRefresh });
@@ -125,7 +126,7 @@ export function PhoneStart({ name, pages, snap, items, now, ai, approvals, onOpe
     {today.length ? <section data-testid="phone-agenda"><h2>Today</h2><div className="phone-group">{today.slice(0, 4).map((it) =>
       <BasedPhoneRow key={it.key} title={it.title} end={when(it)} endTone={it.group === "overdue" ? "danger" : "muted"} onClick={() => onItem(it)}
         {...(it.kind === "event" ? { lead: <Icon name="calendar" size={22} /> } : it.canDone ? { onCheck: () => onDone(it) } : { lead: <StatusCircle state="open" size={24} /> })} />)}
-      {today.length > 4 ? <BasedPhoneRow title={`${today.length - 4} more today`} testID="phone-all-agenda" onClick={onAgenda} /> : null}</div></section> : null}
+      {today.length > 4 ? <BasedPhoneRow title={rest} testID="phone-all-agenda" onClick={onAgenda} /> : null}</div></section> : null}
     <section aria-label="Places"><h2>Places</h2><div className="phone-group">{PLACES.filter((p) => ai || !p.ai).map((p) =>
       <BasedPhoneRow key={p.label} lead={<Icon name={routeIcon(p.route)} size={20} />} title={p.label} onClick={() => onNavigate(p.route)} />)}</div></section>
     </>}

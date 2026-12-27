@@ -126,14 +126,14 @@ test("Nur-Lesen-Link: Seite sichtbar, Editor und Titel gesperrt (BSD-235)", asyn
       for (const [w, h, suffix] of [[1280, 820, ""], [900, 600, "-900"], [1728, 1000, "-1728"]] as const) {
         await page.setViewportSize({ width: w, height: h });
         await page.waitForTimeout(150);
-        await page.screenshot({ path: `../../docs/design/screens/web-guest-view-only-${theme}${suffix}.png` });
+        await page.screenshot({ path: `test-results/screens/web-guest-view-only-${theme}${suffix}.png` });
       }
       // BSD-402: „…“-Menü des Gasts (nur Einträge, die nichts schreiben)
       await page.setViewportSize({ width: 1280, height: 820 });
       await page.getByRole("button", { name: "Page menu" }).click();
       await expect(page.getByRole("menu", { name: "Page menu" })).toBeVisible();
       await page.waitForTimeout(150);
-      await page.screenshot({ path: `../../docs/design/screens/web-guest-view-only-menu-${theme}.png` });
+      await page.screenshot({ path: `test-results/screens/web-guest-view-only-menu-${theme}.png` });
       await page.keyboard.press("Escape");
     }
   }

@@ -86,6 +86,43 @@ test("Allererster Start, und das Netz bricht mitten im Laden ab: der Workspace �
   await expect.poll(() => page.evaluate(() => (globalThis as unknown as Lab).__based.client.command({ op: "createPage", title: "Meine Daten" }).then(() => "ok", (e: Error) => e.message))).toBe("ok");
 });
 
+test("Neuladen, w채hrend ein Teil des Store-Workers noch l채dt: wartende Anfragen melden keinen Fehler", async () => {
+  const page = await tab();
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  // H채ngen lassen, bis neu geladen wird. WebKit bricht die Anfrage dabei ab, bevor die alte Seite weg ist.
+  let held = 0, hold = true;
+  await ctx.route(/\/features-[^/]*\.js/, (route) => { if (!hold) return route.continue(); held++; });
+  await page.goto("/", { waitUntil: "commit" });
+  await ready(page);
+  await expect.poll(() => held).toBeGreaterThan(0);
+  hold = false;
+  await page.reload({ waitUntil: "commit" });
+  await ready(page);
+  await expect.poll(() => page.evaluate(() => (globalThis as unknown as Lab).__based.client.command({ op: "createPage", title: "Meine Daten" }).then(() => "ok", (e: Error) => e.message))).toBe("ok");
+  expect(errors).toEqual([]);
+});
+
+test("Ein Teil des Store-Workers bricht beim Laden ab: ein wartender Befehl gelingt trotzdem", async ({ browserName }) => {
+  test.skip(browserName !== "chromium", "WebKit merkt sich einen gescheiterten Import bis zum Neuladen");
+  const page = await tab();
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  let asked = 0, broken = true, cut = () => {};
+  const waiting = new Promise<void>((r) => (cut = r));
+  await ctx.route(/\/features-[^/]*\.js/, async (route) => { asked++; if (!broken) return route.continue(); await waiting; await route.abort(); });
+  await page.goto("/", { waitUntil: "commit" });
+  await ready(page);
+  const made = page.evaluate(() => { const c = (globalThis as unknown as Lab).__based.client; return c.command({ op: "trash", ids: [...c.getState().titles.keys()] }).then(() => "ok", (e: Error) => e.message); });
+  await expect.poll(() => asked).toBeGreaterThan(0);
+  await page.waitForTimeout(300); // der Befehl steht in der Schlange des Workers
+  cut();
+  await page.waitForTimeout(150); // auch der n채chste Versuch direkt danach scheitert noch
+  broken = false;
+  expect(await made).toBe("ok");
+  expect(errors).toEqual([]);
+});
+
 test("Der Store-Worker l채dt beim ersten Mal nicht: ein zweiter startet, die Daten sind da", async ({ browserName }) => {
   test.skip(browserName !== "chromium", "Playwright f채ngt Worker-Skripte nur in Chromium ab");
   const page = await tab();

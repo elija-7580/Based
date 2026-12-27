@@ -10,6 +10,11 @@ import {
 const page = "based://page/P1", task = "based://task/T%2F1";
 
 describe("Klartextform ↔ Textwert", () => {
+  it("keeps live Notion mentions out of the imported copy's backlinks", () => {
+    const id = "11111111-2222-4333-8444-555555555555";
+    const text = mentionValue("[Diary](based://notion/" + id + ")");
+    expect([...linkedPages({ id: "sample", type:"text", parent:"w", sk:"0", createdAt:0, updatedAt:0, text })]).toEqual(["notion:" + id]);
+  });
   it("ohne Erwähnung bleibt der Wert der String", () => {
     expect(mentionValue("just text [x](https://example.com)")).toBe("just text [x](https://example.com)");
     expect(mentionSource("plain")).toBe("plain");

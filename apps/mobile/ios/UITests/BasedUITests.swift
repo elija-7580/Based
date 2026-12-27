@@ -12,6 +12,22 @@ final class BasedUITests: XCTestCase {
 
     override func setUp() { continueAfterFailure = true }
 
+    /// What stood there when a test failed, up to three times, as a picture and in words: on another machine nobody sees it.
+    private var told = 0
+    override func record(_ issue: XCTIssue) {
+        // Xcode also reports things here that fail nothing.
+        if told < 3, [.assertionFailure, .thrownError, .uncaughtException].contains(issue.type) {
+            told += 1
+            let name = "FAIL-" + (self.name.split(separator: " ").last.map { String($0.dropLast()) } ?? "test") + (told > 1 ? "-\(told)" : "")
+            photo(name)
+            if let app, let folder = ProcessInfo.processInfo.environment["BASED_PHOTOS"] {
+                let words = app.state == .runningForeground ? app.debugDescription : "The app is not running (\(app.state.rawValue))."
+                try? (issue.compactDescription + "\n" + words).write(toFile: folder + "/\(look)-\(name).txt", atomically: true, encoding: .utf8)
+            }
+        }
+        super.record(issue)
+    }
+
     /// `mail`: with a mail server that only lives in the app. `asks`: with a conversation in which an agent asks for permission.
     /// `models`: with a server whose Claude subscription is signed in, also only inside the app.
     private func launch(mail: Bool = false, asks: Bool = false, models: Bool = false, arguments: [String] = []) throws {
@@ -44,7 +60,12 @@ final class BasedUITests: XCTestCase {
 
     /// The capsules stand at the start of a place. From deeper down the way there leads back first, as for a person.
     private func tab(_ name: String, line: UInt = #line) {
-        if name == "Search" { press(app.buttons["native-search"].firstMatch, "the search", line: line); return }
+        if name == "Search" {
+            press(app.buttons["native-search"].firstMatch, "the search", line: line)
+            // A cold simulator takes its time until the field is there.
+            XCTAssertTrue(app.searchFields.firstMatch.waitForExistence(timeout: 15), "The search does not open", line: line)
+            return
+        }
         let wanted = capsule(name)
         for _ in 0..<5 where !wanted.exists { bar("native-back", line: line) }
         press(wanted, "capsule \(name)", line: line)
@@ -57,7 +78,12 @@ final class BasedUITests: XCTestCase {
     private var top: XCUIElement { app.staticTexts["home-date"].firstMatch }
     private func bar(_ id: String, line: UInt = #line) { press(app.navigationBars.buttons[id].firstMatch, id, line: line) }
     private func row(_ words: String, line: UInt = #line) {
-        let wanted = find(words)
+        var wanted = find(words)
+        if !wanted.exists {
+            // Home only knows the rows near the screen. Like a person, the finger rolls on until it is there.
+            wanted = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", words)).firstMatch
+            free(wanted)
+        }
         shelf(to: wanted)
         press(wanted, words, line: line)
     }
@@ -204,9 +230,32 @@ final class BasedUITests: XCTestCase {
         XCTAssertTrue(top.waitForExistence(timeout: 10), "Home does not begin with the day")
         photo("90-home-large-text")
         XCTAssertTrue(capsule("Chat").isHittable, "Large text pushes the last place out of the bar")
-        list.swipeUp(velocity: .slow)
+        // The list follows the finger wherever it lands: on the title of a request, and on a field whose text can be marked.
+        for (name, words) in [("title", "Book the studio"), ("field", "Thu 14 Jan 2027")] {
+            let start = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", words)).firstMatch
+            XCTAssertTrue(start.waitForExistence(timeout: 5), "No \(name) to begin on")
+            let from = start.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
+            from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -260)), withVelocity: .slow, thenHoldForDuration: 0)
+            photo("90b-home-large-text-\(name)-lifted")
+            pause(0.8)
+            photo("90b-home-large-text-\(name)")
+            XCTAssertFalse(top.exists && top.isHittable, "Home does not scroll with large text, the finger on the \(name)")
+            if name == "title" { list.swipeDown(velocity: .fast); pause(1.2) }
+        }
+        // What "@" offers: every row keeps its own height, and the field stays in reach (F047).
+        press(app.buttons["native-ask"].firstMatch, "Ask Based…")
+        let field = app.descendants(matching: .any)["native-ask-field"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "No field to ask")
+        field.typeText("What about @a")
+        let offered = app.descendants(matching: .any)["ask-suggestions"].firstMatch
+        XCTAssertTrue(offered.waitForExistence(timeout: 5), "Nothing to mention")
         pause(0.8)
-        photo("90b-home-large-text-below")
+        photo("90c-ask-large-text")
+        let rows = offered.buttons.allElementsBoundByIndex.map(\.frame)
+        for (above, below) in zip(rows, rows.dropFirst()) {
+            XCTAssertLessThanOrEqual(above.maxY, below.minY + 1, "Two rows lie on each other")
+        }
+        XCTAssertTrue(field.isHittable && app.buttons["Send"].firstMatch.isHittable, "The rows push the field away")
         app.terminate()
 
         try launch()
@@ -272,6 +321,8 @@ final class BasedUITests: XCTestCase {
             photo("04c-inbox-done")
         } else { XCTFail("Missing: the second request in the inbox") }
         row("Send the issue to 240 readers")
+        XCTAssertTrue(app.buttons["Deny"].firstMatch.waitForExistence(timeout: 15), "The request does not open")
+        pause(1)
         photo("05-request")
         // Without a mail account nobody can check who gets it, so the mail must not be allowed. What can be is on Home.
         XCTAssertTrue(app.buttons["Deny"].firstMatch.isHittable, "The decision is cut off")
@@ -286,6 +337,8 @@ final class BasedUITests: XCTestCase {
         tab("Home")
         row("Content plan")
         XCTAssertTrue(app.descendants(matching: .any)["list-view"].firstMatch.waitForExistence(timeout: 10), "The database is not drawn by SwiftUI")
+        // The screen may still be sliding in, and until it stands the edge moves nothing.
+        pause(1.5)
         photo("07-database")
         // From the edge, back to Home, which lies below.
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.005, dy: 0.5))
@@ -340,6 +393,9 @@ final class BasedUITests: XCTestCase {
         row("When does the lease")
         photo("12-answer")
         press(app.navigationBars.buttons["Close"].firstMatch, "Close")
+        // The answer lies further down.
+        app.swipeDown(velocity: .fast)
+        pause(1)
 
         // Allowed on Home: the next request takes its place.
         let allow = app.buttons["Allow"].firstMatch
@@ -403,6 +459,9 @@ final class BasedUITests: XCTestCase {
         text.typeText("\nSee @Launch")
         pause(1.2)
         photo("21d-page-mention")
+        // The links below the text take room. Still the line being written stays in sight, not they.
+        let below = app.staticTexts["1 backlink"].firstMatch
+        XCTAssertTrue(!below.exists || below.frame.minY > app.frame.height * 0.24, "The line being written is out of sight")
         press(app.buttons.matching(identifier: "page-suggestion").firstMatch, "the page to mention")
         XCTAssertEqual(said, "Ask about the studio|Light|Heating|Costs|Rent and van|Call the owner today|See Launch plan |")
         press(app.buttons["page-Undo"].firstMatch, "Undo")
@@ -479,9 +538,11 @@ final class BasedUITests: XCTestCase {
         create()
         let entry = app.textFields["list-entry"].firstMatch
         XCTAssertTrue(entry.waitForExistence(timeout: 8), "No field for a new task")
-        entry.typeText("Plan the moving day\n")
+        // One after the other without a pause: the field keeps the keyboard and loses no letter.
+        entry.typeText("Order the van\nPlan the moving day\n")
         pause(0.8)
         entry.typeText("\n")
+        XCTAssertTrue(find("Order the van").waitForExistence(timeout: 8), "The first of two quick tasks is missing")
         row("Plan the moving day")
         let comment = app.descendants(matching: .any)["row-comment"].firstMatch, page = app.textViews["page-text"].firstMatch
         XCTAssertTrue(page.waitForExistence(timeout: 15), "The task is not a page of iOS")
@@ -529,6 +590,7 @@ final class BasedUITests: XCTestCase {
         XCTAssertTrue(entry.waitForExistence(timeout: 8), "No field for a new row")
         entry.typeText("Proofread the issue\n")
         pause(0.8)
+        photo("40a-month-entry")
         entry.typeText("\n")
         XCTAssertTrue(find("Proofread the issue").waitForExistence(timeout: 8), "The new row is not on today")
         photo("40b-month-new")
@@ -614,6 +676,19 @@ final class BasedUITests: XCTestCase {
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Site visit")).firstMatch.waitForExistence(timeout: 8), "The next day did not come")
         photo("54-tomorrow")
         press(any("calendar-today"), "Today")
+        // From the last day of a week into the next one it is one day as well. It once ran on for five weeks.
+        let calendar = Calendar.current, left = 6 - (calendar.component(.weekday, from: .now) - calendar.firstWeekday + 7) % 7
+        let names = DateFormatter()
+        names.locale = Locale(identifier: "en_GB")
+        names.dateFormat = "EEEE, d MMMM"
+        let cell = { (days: Int) in self.app.buttons[names.string(from: calendar.date(byAdding: .day, value: days, to: .now)!)].firstMatch }
+        press(cell(left), "the last day of the week")
+        app.swipeLeft(velocity: .fast)
+        XCTAssertTrue(cell(left + 1).waitForExistence(timeout: 8), "The next week did not come")
+        pause(1.5)
+        XCTAssertTrue(cell(left + 1).exists && cell(left + 1).isSelected, "The swipe went further than one day")
+        photo("54b-next-week")
+        press(any("calendar-today"), "Today")
         create()
         XCTAssertTrue(title.waitForExistence(timeout: 8), "No form for a new event")
         pause(0.8)
@@ -628,6 +703,18 @@ final class BasedUITests: XCTestCase {
         show("List")
         XCTAssertTrue(scroll(to: "Print deadline").exists, "The list ends too early")
         photo("58-list")
+        for _ in 0..<6 where !any("calendar-view").exists { app.swipeDown(velocity: .fast); pause(0.6) }
+        // The search from the grid of hours: the whole word arrives in one field, and nothing else takes its place meanwhile.
+        show("Day")
+        press(any("calendar-search"), "the search")
+        let field = app.textFields["calendar-words"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 8), "No search field in the calendar")
+        field.typeText("Layout")
+        pause(1.5)
+        photo("59-search")
+        XCTAssertEqual(field.value as? String, "Layout", "The search lost letters")
+        XCTAssertEqual(app.textFields.matching(identifier: "calendar-words").count, 1, "Two search fields")
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Layout review")).firstMatch.waitForExistence(timeout: 8), "The search finds nothing")
     }
 
     /// Mail: the list, a swipe, a conversation with files and an invitation, a mail with its own look, answering and writing.
@@ -746,7 +833,9 @@ final class BasedUITests: XCTestCase {
         photo("66e-keep")
         press(app.buttons["Save draft"].firstMatch, "Save draft")
         XCTAssertTrue(text.waitForNonExistence(timeout: 8), "The sheet stays after saving")
+        // The list is still where the newsletter was read; rows far above it are not there to be touched.
         let held = named("Quarterly numbers are in")
+        for _ in 0..<4 where !(held.exists && held.isHittable) { app.swipeDown(velocity: .slow); pause(0.6) }
         held.press(forDuration: 0.9)
         press(app.buttons["Remind me…"].firstMatch, "Remind me")
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Tomorrow")).firstMatch.waitForExistence(timeout: 5), "No times to choose")
@@ -774,7 +863,8 @@ final class BasedUITests: XCTestCase {
         pause(0.8)
         photo("71g-chat-picture")
         press(picture, "the picture")
-        pause(1.5)
+        // The preview of iOS draws in a process of its own and takes a moment on a slow machine.
+        pause(4)
         photo("71h-chat-picture-large")
         // "Done" until iOS 18, a cross since iOS 26.
         let close = app.buttons.matching(NSPredicate(format: "label ==[c] %@ OR label ==[c] %@", "Done", "Close")).firstMatch
@@ -840,6 +930,7 @@ final class BasedUITests: XCTestCase {
         try launch()
         let any = { (id: String) in self.app.descendants(matching: .any)[id].firstMatch }
         tab("Chat")
+        if !find("Moving the studio").waitForExistence(timeout: 10) { tab("Chat") }
         row("Moving the studio")
         XCTAssertTrue(any("chat-field").waitForExistence(timeout: 10), "The conversation is not drawn by SwiftUI")
         for _ in 0..<4 where !(any("chat-activity").exists && any("chat-activity").isHittable) { app.swipeDown(velocity: .slow) }
@@ -1157,6 +1248,8 @@ final class BasedUITests: XCTestCase {
         press(scroll(to: "Room plan"), "Room plan")
         func cell(_ row: Int, _ col: Int) -> XCUIElement { app.descendants(matching: .any)["table-cell-\(row)-\(col)"].firstMatch }
         let field = app.textViews["table-field"].firstMatch, menu = app.buttons["table-more"].firstMatch
+        XCTAssertTrue(cell(1, 1).waitForExistence(timeout: 20), "The page with the table does not open")
+        pause(1.5)
         press(cell(1, 1), "a cell")
         XCTAssertTrue(field.waitForExistence(timeout: 8), "A tap does not write in the cell")
         field.typeText(" one")
@@ -1420,10 +1513,13 @@ final class BasedUITests: XCTestCase {
 
         // Pushed, brought closer and shown as a whole again.
         press(any("graph-fit"), "Fit")
-        let whole = page("Launch plan").frame
+        // A page outside stands at the edge. So the one that moved furthest counts, not one that lay at the edge before.
+        let marks = ["Launch plan", "Shops", "Studio move", "Movers"].map { (name: $0, at: page($0).frame) }
         let away = { () -> CGFloat in
-            let now = page("Launch plan").frame
-            return hypot(now.midX - whole.midX, now.midY - whole.midY)
+            marks.map { mark in
+                let now = page(mark.name).frame
+                return hypot(now.midX - mark.at.midX, now.midY - mark.at.midY)
+            }.max() ?? 0
         }
         field.swipeLeft(velocity: .slow)
         field.pinch(withScale: 2, velocity: 2)
@@ -1452,6 +1548,8 @@ final class BasedUITests: XCTestCase {
         XCTAssertFalse(page("Interview questions").exists, "A page two links away is still there")
         photo("96c-graph-around")
         press(any("graph-around"), "the whole graph")
+        // The page is still chosen, and as long as it is, only its neighbours are read out.
+        press(any("graph-close"), "Close")
         XCTAssertTrue(page("Interview questions").waitForExistence(timeout: 5), "The whole graph did not come back")
 
         // Nothing leads to the house rules.
@@ -1836,6 +1934,9 @@ final class BasedUITests: XCTestCase {
         pause(1.5)
         photo("A0-board")
         XCTAssertEqual(objects.count, 7, "Not every object of the board is there")
+        let title = app.navigationBars.staticTexts["Studio sketch"].firstMatch
+        XCTAssertTrue(title.exists, "The bar doesn't name the board")
+        XCTAssertLessThan(abs(title.frame.midX - app.frame.midX), 60, "After the search the title no longer stands in the middle")
 
         press(app.buttons["board-tool-pen"].firstMatch, "the pen")
         photo("A1-board-pen")
@@ -1889,6 +1990,7 @@ final class BasedUITests: XCTestCase {
         XCTAssertTrue(app.buttons["board-present-end"].waitForNonExistence(timeout: 5), "The slides do not end")
         XCTAssertTrue(app.buttons["board-more"].firstMatch.exists, "The board did not come back after the slides")
         bar("native-back")
+        for _ in 0..<10 where any("board-field").isHittable { pause(0.5) }
         XCTAssertFalse(any("board-field").isHittable, "Back does not lead away from the board")
 
         // Opened again: everything drawn, moved and written is there, and what nobody touched too.
@@ -1899,11 +2001,15 @@ final class BasedUITests: XCTestCase {
         for words in ["Mia today", "Boxes", "Old studio", "New studio", "Twelve minutes", "3 trips", "Moving day"] {
             XCTAssertTrue(objects.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch.exists, "“\(words)” is not on the board any more")
         }
+        // The board opens where one was, close to one note. What lies outside can't be touched.
+        press(app.buttons["board-fit"].firstMatch, "Fit")
         // Only the chosen note took the colour.
         press(app.buttons["board-tool-select"].firstMatch, "Select")
         for (words, color) in [("Mia today", "blue"), ("Boxes", "green")] {
             press(objects.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch, words)
-            XCTAssertTrue(app.buttons["board-fill-\(color)"].firstMatch.isSelected, "“\(words)” is not \(color)")
+            let fill = app.buttons["board-fill-\(color)"].firstMatch
+            for _ in 0..<10 where !fill.isSelected { pause(0.5) }
+            XCTAssertTrue(fill.isSelected, "“\(words)” is not \(color)")
         }
     }
 
@@ -1912,12 +2018,12 @@ final class BasedUITests: XCTestCase {
         try launch()
         let any = { (id: String) in self.app.descendants(matching: .any)[id].firstMatch }
         openOnly("Tasks this week")
-        XCTAssertTrue(any("list-view").waitForExistence(timeout: 15), "The tasks do not open")
+        XCTAssertTrue(any("list-options").waitForExistence(timeout: 15), "The tasks do not open")
         let circle = app.buttons["Complete Review the landing page copy"].firstMatch
         XCTAssertTrue(circle.waitForExistence(timeout: 8), "The task has no circle")
         circle.tap()
         app.navigationBars.buttons["native-back"].firstMatch.tap()
-        row("Content plan")
+        openOnly("Content plan")
         XCTAssertTrue(find("January issue").waitForExistence(timeout: 10), "The other database does not open")
         tab("Home")
         row("Tasks this week")
@@ -1948,6 +2054,7 @@ final class BasedUITests: XCTestCase {
         sheet("Claude")
         photo("C1-account")
         press(app.navigationBars["Claude"].buttons["Done"].firstMatch, "Done")
+        free(item("OpenAI"))
         press(item("OpenAI"), "OpenAI")
         sheet("OpenAI")
         photo("C2-key")
@@ -1965,7 +2072,7 @@ final class BasedUITests: XCTestCase {
         try launch()
         let any = { (id: String) in self.app.descendants(matching: .any)[id].firstMatch }
         openOnly("Tasks this week")
-        XCTAssertTrue(any("list-view").waitForExistence(timeout: 15), "The tasks do not open")
+        XCTAssertTrue(any("list-options").waitForExistence(timeout: 15), "The tasks do not open")
         for (name, photoName) in [("Filter", "D0-filter"), ("Sort", "D1-sort"), ("Group", "D2-group"), ("View settings", "D3-settings")] {
             press(app.buttons["View options"].firstMatch, "View options")
             press(item(name), name)
@@ -2016,7 +2123,7 @@ final class BasedUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "31 March")).firstMatch.waitForExistence(timeout: 8), "The answer is not in the chat")
         photo("B1-answer-in-chat")
         bar("native-back")
-        XCTAssertTrue(top.waitForExistence(timeout: 8), "The chat does not lead home")
+        XCTAssertTrue(capsule("Home").waitForExistence(timeout: 8), "The chat does not lead home")
         XCTAssertTrue(capsule("Home").isSelected, "Home is not the place that is open")
         photo("B1b-home-after-chat")
         tab("Inbox")

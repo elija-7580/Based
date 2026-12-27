@@ -68,7 +68,7 @@ export function TaskAssignment({ client, snap, requested, onAssigned, onCancel, 
     setDraft(mine?.draft ?? "");
     setNote(mine?.note ?? "");
   };
-  // Vor dem ersten Bild: Danach steht das Feld schon da, und wer gleich tippt, verlöre den Anfang (Safari unter Last).
+  // Vor dem Zeichnen: Sonst steht das Feld schon ein Bild lang da, und was man darin tippt, räumte der Wechsel wieder weg.
   useLayoutEffect(() => {
     if (!requested) return;
     const key = requested.to === "auto" ? "auto" : recipientKey(requested.to), k = kept.current;
@@ -79,6 +79,9 @@ export function TaskAssignment({ client, snap, requested, onAssigned, onCancel, 
     }
     setRecipient(requested.to === "auto" ? "auto" : recipientKey(requested.to));
     setError(undefined);
+    // Sofort zum Formular, sonst ginge ein Escape bis zum nächsten Bild ins Leere. Noch nicht ins Feld: Dort landete die Taste,
+    // die das Formular geöffnet hat.
+    root.current?.focus({ preventScroll: true });
     // Das Bild kann spät kommen (Safari unter Last): Wer inzwischen selbst weitergegangen ist, behält seinen Fokus.
     // Sonst landet ein Enter auf „Set up a model“ im Textfeld und vergibt die Aufgabe.
     const before = document.activeElement;

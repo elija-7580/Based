@@ -22,11 +22,11 @@ async function shoot(page: Page, name: string, browserName: string) {
   }
   await page.setViewportSize({ width: 1280, height: 820 });
   if (browserName !== "chromium") return;
-  await page.screenshot({ path: `../../docs/design/screens/${name}-light.png` });
+  await page.screenshot({ path: `test-results/screens/${name}-light.png` });
   await page.keyboard.press("ControlOrMeta+Shift+l");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await page.waitForTimeout(400);
-  await page.screenshot({ path: `../../docs/design/screens/${name}-dark.png` });
+  await page.screenshot({ path: `test-results/screens/${name}-dark.png` });
   await page.keyboard.press("ControlOrMeta+Shift+l");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
 }
@@ -77,7 +77,7 @@ test("General: Name und Icon in einer Zeile, Inhalt mit Export, Papierkorb", asy
   await section.getByRole("button", { name: "Add a workspace icon" }).click();
   await expect(page.getByTestId("workspace-icon")).toBeVisible();
   await page.waitForTimeout(400); // Einblendung fertig
-  if (browserName === "chromium") await page.screenshot({ path: "../../docs/design/screens/settings-workspace-icon-light.png" });
+  if (browserName === "chromium") await page.screenshot({ path: "test-results/screens/settings-workspace-icon-light.png" });
 });
 
 test("Diagnostics: Übersicht mit einem Knopf, Details als Umschalter", async ({ page, browserName }) => {

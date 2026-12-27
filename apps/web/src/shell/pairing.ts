@@ -47,8 +47,18 @@ export function parsePairingLink(input: string): SyncConfig | undefined {
 const LINK = /^based:\/\/|#pair\?/i;
 /** Eine Kopplung und keine Adresse, ob sie gilt oder nicht. */
 export const linkLike = (input: string) => LINK.test(input.trim());
-/** Zeichen für Zeichen getippt ist ein Link erst fertig, wenn man verbindet: Vorher weder lesen noch verwerfen (Astra, 26.12.2026). */
-export const typingLink = (before: string, now: string) => linkLike(now) && Math.abs(now.length - before.length) === 1;
+/** Wie viele Zeichen `now` an der Stelle neu hat, an der es sich von `before` unterscheidet. */
+function inserted(before: string, now: string): number {
+  const most = Math.min(before.length, now.length);
+  let start = 0, end = 0;
+  while (start < most && before[start] === now[start]) start++;
+  while (end < most - start && before[before.length - 1 - end] === now[now.length - 1 - end]) end++;
+  return now.length - start - end;
+}
+/** Ein Link in Arbeit ist erst fertig, wenn man verbindet: Vorher weder lesen noch verwerfen (Astra, 26.12.2026). Das
+ *  gilt fürs Tippen, Ersetzen und Löschen und für Stücke, die einen angefangenen Link noch nicht gültig machen. */
+export const typingLink = (before: string, now: string) =>
+  linkLike(now) && (inserted(before, now) <= 1 || (linkLike(before) && !parsePairingLink(now)));
 
 export type Invitation = { config: SyncConfig } | { error: string };
 let pending: Invitation | undefined;

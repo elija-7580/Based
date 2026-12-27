@@ -16,9 +16,11 @@ extension PageScreen: RowPartsHost {
             sheet(DateSheet(field: field) { [store, doc] start, end, time in store.act(.fields, seat: doc.id, "date", field.id, start, end, time) }, tall: true)
         case "line", "text":
             let keys: UIKeyboardType = switch field.keys { case "number": .numbersAndPunctuation; case "url": .URL; case "email": .emailAddress; case "phone": .phonePad; default: .default }
-            sheet(WriteSheet(title: field.label, about: doc.model?.title ?? "", button: "Save", unit: field.unit ?? "", hint: "Empty", keys: keys, long: field.edit == "text", text: field.source ?? "", send: { [store, doc] text, done in
+            sheet(WriteSheet(title: field.label, about: doc.model?.title ?? "", button: "Save", unit: field.unit ?? "", hint: "Empty", keys: keys, long: field.edit == "text", text: doc.written["field:" + field.id] ?? field.source ?? "", left: doc.written["field:" + field.id] != nil,
+                             kept: keep("field:" + field.id, over: field.source ?? ""), cancelled: { [doc] in doc.written["field:" + field.id] = nil }, send: { [store, doc] text, done in
                 store.call("fields", "text", [field.id, text], seat: doc.id) { value in
                     let taken = value as? Bool
+                    if taken == true { doc.written.arrived("field:" + field.id, text) }
                     // Without an answer it did not arrive: that says nothing about the number.
                     done(taken == true ? .done : .refused(field.keys == "number" && taken == false ? "Enter a number" : "Couldn’t save this."))
                 }
@@ -54,9 +56,7 @@ extension PageScreen: RowPartsHost {
 
     func addSubtask() {
         Haptics.shared.play(.soft)
-        sheet(WriteSheet(title: "New sub-task", button: "Add", hint: "Name", many: true, text: "", send: { [store, doc] text, done in
-            // Return on an empty line ends it, as in a list.
-            guard !text.trimmingCharacters(in: .whitespaces).isEmpty else { done(.done); return }
+        sheet(WriteSheet(title: "New sub-task", button: "Add", hint: "Name", queue: doc.written.subtasks, text: doc.written["subtask"] ?? "", kept: keep("subtask"), cancelled: { [doc] in doc.written["subtask"] = nil }, send: { [store, doc] text, done in
             store.call("subtasks", "add", [text], seat: doc.id) { done($0 as? Bool == true ? .done : .refused("Couldn’t add this. It stays here.")) }
         }))
     }
@@ -75,21 +75,26 @@ extension PageScreen: RowPartsHost {
 
     func comment() {
         Haptics.shared.play(.soft)
-        sheet(WriteSheet(title: "Comment", about: doc.model?.title ?? "", button: "Send", hint: "@Main agent to ask an agent", long: true, text: doc.draft, kept: { [doc] in doc.draft = $0 }, send: { [store, doc] text, done in
+        sheet(WriteSheet(title: "Comment", about: doc.model?.title ?? "", button: "Send", hint: "@Main agent to ask an agent", long: true, text: doc.written["comment"] ?? "", kept: keep("comment"), send: { [store, doc] text, done in
             guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { done(.refused("Write something first.")); return }
             store.call("talk", "post", [text], seat: doc.id) { value in
                 guard value as? Bool == true else { done(.refused("Couldn’t send this. It stays here.")); return }
-                doc.draft = ""
+                doc.written.arrived("comment", text)
                 done(.done)
             }
         }))
     }
 
     func edit(_ post: TalkModel.Post) {
-        sheet(WriteSheet(title: "Edit comment", button: "Save", long: true, text: post.source ?? "", send: { [store, doc] text, done in
+        let key = "edit:" + post.id
+        sheet(WriteSheet(title: "Edit comment", button: "Save", long: true, text: doc.written[key] ?? post.source ?? "", left: doc.written[key] != nil,
+                         kept: keep(key, over: post.source ?? ""), cancelled: { [doc] in doc.written[key] = nil }, send: { [store, doc] text, done in
             guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { done(.refused("A comment can’t be empty.")); return }
-            store.act(.talk, seat: doc.id, "edit", post.id, text)
-            done(.done)
+            store.call("talk", "edit", [post.id, text], seat: doc.id) { value in
+                guard value as? Bool == true else { done(.refused("Couldn’t save this. It stays here.")); return }
+                doc.written.arrived(key, text)
+                done(.done)
+            }
         }))
     }
 
@@ -111,6 +116,11 @@ extension PageScreen: RowPartsHost {
     }
 
     func assign() { store.act(.talk, seat: doc.id, "assign") }
+
+    /// Keeps what is written on a sheet for the next time it opens, unless it is what stands on the page anyway.
+    private func keep(_ sheet: String, over source: String = "") -> (String) -> Void {
+        return { [doc] text in doc.written[sheet] = text == source ? nil : text }
+    }
 
     private func sheet(_ content: some View, tall: Bool = false, low: Bool = false) {
         field.endEditing(true)

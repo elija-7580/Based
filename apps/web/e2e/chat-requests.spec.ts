@@ -229,6 +229,6 @@ for (const [width, height] of [[1280, 820], [900, 600], [1728, 1000]] as const) 
     const [text, field] = [await answer(page).boundingBox(), await page.locator(".chat-composer").boundingBox()];
     expect(text!.x).toBeGreaterThanOrEqual(field!.x);
     expect(text!.x + text!.width).toBeLessThanOrEqual(field!.x + field!.width + 1);
-    if (shots) await page.screenshot({ path: `../../docs/design/screens/web-chat-requests-${theme}-${width}.png` });
+    if (shots) await page.screenshot({ path: `test-results/screens/web-chat-requests-${theme}-${width}.png` });
   });
 }

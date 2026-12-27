@@ -43,7 +43,9 @@ export function requestGroups(rows: readonly RequestState[]): { pages: Asked[]; 
   const open = rows.flatMap((r) => (r.review ? [{ ...r.review, ...(r.page ? { page: r.page } : {}) }] : []));
   // Eine Seite, die es nicht mehr gibt oder die schon im Papierkorb liegt, gehört nicht unter „Move 9 pages“.
   const trash = open.filter((r) => r.tool === "trash_page" && trashedPage(r.input) && r.page?.state === "open");
-  const pages = trash.length > 1 ? trash : [];
+  // Fragen zwei Agenten nach derselben Seite, zählt sie einmal; die zweite Rückfrage bleibt für sich.
+  const distinct = trash.filter((r, i) => trash.findIndex((x) => trashedPage(x.input) === trashedPage(r.input)) === i);
+  const pages = distinct.length > 1 ? distinct : [];
   return { pages, single: open.filter((r) => !pages.includes(r)), answered: rows.filter((r) => !r.review) };
 }
 

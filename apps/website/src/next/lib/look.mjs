@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
-// Which page has which colour and which drawing. The colour is the department, the same one on the home page, in the
-// lift, on the product page and on the comparisons with apps for the same work: agents lilac, mail sky, calendar and
+// Which page has which colour and which drawing. The colour is the department, the same one on the
+// tabs of the home page, on the product page and on the comparisons with apps for the same work: agents lilac, mail sky, calendar and
 // meetings rose, tasks mint, notes and databases peach, everything that belongs to the whole house sun.
 const LOOK = {
   "/": ["sun"], "/workspace/": ["sun", "run"],

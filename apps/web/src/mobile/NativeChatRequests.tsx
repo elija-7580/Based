@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
-// Rückfragen eines Agenten unter seiner Antwort, in der iPhone-App (im Web: chat/ChatRequests.tsx). Es gelten dieselben
+// Rückfragen eines Agenten unter seiner Antwort, in den Apps (im Web: chat/ChatRequests.tsx). Es gelten dieselben
 // Regeln (chat/useChatRequests.ts): was gefragt ist, kommt aus dem Record, und eine Antwort gilt nur der Fassung, die in
 // der Hülle zu lesen war. Welche das ist, sagt der Schlüssel, den ein Tipp mitbringt (RequestCards.swift).
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";

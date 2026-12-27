@@ -42,4 +42,4 @@ Die Suchfunktion, Favoriten und Kostenbestätigung vom 20. Dezember bleiben im g
 
 Die gelbe Linie kennzeichnet weiterhin die Antwort des Agenten. Lesetext und Eingabe nutzen die gemeinsamen Schriftgrößen. In der schmalen Ansicht brechen die Felder des Zeitplans um. Die Reihenfolge der Felder bleibt gleich.
 
-[Antwort im Vollbild](screens/web-chat-focus-answer-light-1280.png) · [Geöffnete Details](screens/web-chat-focus-details-dark-1280.png) · [Planung im kleinen Fenster](screens/web-chat-focus-schedule-light-900.png) · [Planung am Handy](screens/web-chat-focus-schedule-dark-390.png)
+[Antwort im Vollbild](screens/archive/web-chat-focus-answer-light-1280.png) · [Geöffnete Details](screens/archive/web-chat-focus-details-dark-1280.png) · [Planung im kleinen Fenster](screens/archive/web-chat-focus-schedule-light-900.png) · [Planung am Handy](screens/archive/web-chat-focus-schedule-dark-390.png)

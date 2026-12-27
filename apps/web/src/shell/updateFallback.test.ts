@@ -29,6 +29,15 @@ describe("updateFallback", () => {
     expect(await checkReleasesFallback("0.2.2", ok, beta.tagPrefix)).toEqual({ kind: "newer", version: "0.2.10" });
   });
 
+  it("Based Notes (stabil) sucht nur in stable-v<version>: ein neuerer Stand von Based Next ist kein Update", async () => {
+    const all = [{ tag_name: "next-0.1.700" }, { tag_name: "beta-v0.2.16" }, { tag_name: "stable-v1.0.0" }, { tag_name: "stable-latest" }];
+    const line = releaseLine("stable");
+    expect(newestNextVersion(all, line.tagPrefix)).toBe("1.0.0");
+    expect(newestNextVersion(all, releaseLine("dev").tagPrefix)).toBe("0.1.700");
+    expect(newestNextVersion(all, releaseLine("beta").tagPrefix)).toBe("0.2.16");
+    expect(fallbackText({ name: "Based Notes", version: "1.0.0" }, { kind: "unknown" }, line)).toContain("releases/tag/stable-latest");
+  });
+
   it("erkennt die Meldung „kein Update-Kanal“", () => {
     expect(isMissingUpdateManifest("Could not fetch a valid release JSON from the remote")).toBe(true);
     expect(isMissingUpdateManifest("network unreachable")).toBe(false);

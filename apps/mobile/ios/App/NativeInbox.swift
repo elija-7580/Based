@@ -47,6 +47,14 @@ final class WatchReceiver: NSObject, WCSessionDelegate {
             DispatchQueue.main.async { NotificationCenter.default.post(name: Self.received, object: nil) }
         } catch {
             NSLog("Based could not store a Watch delivery.")
+            // The watch deletes its own copy once this delivery ends. Keep the note until the queue can take it.
+            do {
+                guard let folder = CaptureQueue.watchFolder else { throw CaptureError.unavailable }
+                try CaptureQueue.keep(watch: file.metadata ?? [:], file: file.fileURL, in: folder)
+                DispatchQueue.main.async { NotificationCenter.default.post(name: Self.received, object: nil) }
+            } catch {
+                NSLog("Based could not keep a Watch delivery for later.")
+            }
         }
     }
 }
@@ -65,14 +73,26 @@ final class NativeInbox: NSObject, WKScriptMessageHandlerWithReply {
         super.init()
         NotificationCenter.default.addObserver(self, selector: #selector(notify), name: WatchReceiver.received, object: nil)
         // Called on the main thread by the Stop button of the Live Activity.
-        StopRecordingIntent.stop = { [weak self] in self?.stopRecording() ?? false }
+        StopRecordingIntent.stop = { [weak self] recording in await self?.stopRecording(recording) ?? false }
     }
 
     /// Stop on the Lock Screen. The web app stops, saves the note and reports "ended", which removes the activity.
-    private func stopRecording() -> Bool {
-        guard enabled, recording.running, let webView else { recording.end(); return false }
-        webView.evaluateJavaScript("window.dispatchEvent(new Event('based:recording-stop'))")
-        return true
+    /// False: the recording of that button no longer runs. True: it stops, or the page gave no answer and it may still run.
+    @MainActor private func stopRecording(_ id: String?) async -> Bool {
+        guard enabled, let webView else { recording.end(); return false }
+        // Without a name (run as a shortcut) it is the one that runs now.
+        guard let id = id ?? recording.current, recording.current == id else { return false }
+        // The page takes the event only for the recording it names.
+        let taken: Bool? = await withCheckedContinuation { (done: CheckedContinuation<Bool?, Never>) in
+            webView.callAsyncJavaScript("return !window.dispatchEvent(new CustomEvent('based:recording-stop', { cancelable: true, detail: id }))",
+                                        arguments: ["id": id], in: nil, in: .page) { result in
+                if case .success(let value) = result { done.resume(returning: value as? Bool ?? false) } else { done.resume(returning: nil) }
+            }
+        }
+        guard let taken else { return true }
+        // Nothing records under this name in the page, and only the page records.
+        if !taken, recording.current == id { recording.end() }
+        return taken
     }
 
     /// The page was loaded again or its process ended: no recording can be running in it.
@@ -105,7 +125,7 @@ final class NativeInbox: NSObject, WKScriptMessageHandlerWithReply {
             return
         }
         if op == "recording" {
-            recording.report(state: body["state"] as? String ?? "", seconds: (body["seconds"] as? NSNumber)?.intValue ?? 0)
+            recording.report(id: body["id"] as? String ?? "", state: body["state"] as? String ?? "", seconds: (body["seconds"] as? NSNumber)?.intValue ?? 0)
             reply(true, nil)
             return
         }
@@ -122,10 +142,11 @@ final class NativeInbox: NSObject, WKScriptMessageHandlerWithReply {
                 let result: Any
                 switch op {
                 case "pending":
-                    if let directory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first {
+                    queue.sweep()
+                    if let folder = CaptureQueue.watchFolder {
                         // A locked or damaged legacy folder must not block the shared inbox.
                         do {
-                            try queue.restoreLegacyWatch(from: directory.appendingPathComponent("watch-inbox", isDirectory: true))
+                            try queue.restoreLegacyWatch(from: folder)
                         } catch {
                             NSLog("Based will retry importing older Watch notes.")
                         }

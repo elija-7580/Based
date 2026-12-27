@@ -3,7 +3,7 @@
 //
 // Kalender mit der Bedienung von BusyCal (Elija 22.12.2026): Quick Entry als Zeile mit Vorschau, Sprung zu einem Datum,
 // eigene Zahl von Tagen und Wochen, Blättern um einen Tag, Duplizieren mit ⌘D.
-// Fotos (BASED_SCREENSHOTS=1, Chromium): docs/design/screens/web-calendar-quick-<zustand>-<theme>-<breite>.png.
+// Fotos (BASED_SCREENSHOTS=1, Chromium): test-results/screens/web-calendar-quick-<zustand>-<theme>-<breite>.png.
 import { expect, type Page } from "@playwright/test";
 import { test } from "./replay/fixture.js";
 
@@ -47,7 +47,7 @@ for (const theme of ["light", "dark"] as const) {
       expect(await noSideScroll(page)).toBe(true);
       await expect(quick.getByRole("button", { name: /^Add/ })).toBeInViewport();
       if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium")
-        await page.screenshot({ path: `../../docs/design/screens/web-calendar-quick-preview-${theme}-${size.width}.png` });
+        await page.screenshot({ path: `test-results/screens/web-calendar-quick-preview-${theme}-${size.width}.png` });
     }
     await page.setViewportSize(SIZES[0]!);
     await field.press("Enter");
@@ -65,7 +65,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(preview).toContainText("Go to");
     await expect(quick.getByRole("button", { name: /^Go/ })).toBeEnabled();
     if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium")
-      await page.screenshot({ path: `../../docs/design/screens/web-calendar-quick-jump-${theme}-1280.png` });
+      await page.screenshot({ path: `test-results/screens/web-calendar-quick-jump-${theme}-1280.png` });
     await field.press("Enter");
     await expect(period).not.toHaveText(before!);
     await expect(made).toHaveCount(0);
@@ -101,13 +101,13 @@ test("Week shows a chosen number of days, Mod+Alt+Arrow moves one day, month sho
   await page.keyboard.press("t");
   await expect(first).toHaveText(today!);
   if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium")
-    await page.screenshot({ path: "../../docs/design/screens/web-calendar-three-days-light-1280.png" });
+    await page.screenshot({ path: "test-results/screens/web-calendar-three-days-light-1280.png" });
 
   await page.keyboard.press("m");
   await expect(screen.locator(".cal-date")).toHaveCount(14);
   await expect(screen.getByRole("button", { name: "Next 2 weeks" })).toBeVisible();
   if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium")
-    await page.screenshot({ path: "../../docs/design/screens/web-calendar-two-weeks-light-1280.png" });
+    await page.screenshot({ path: "test-results/screens/web-calendar-two-weeks-light-1280.png" });
 });
 
 test("Mod+D duplicates the selected event and Q opens Quick Entry", async ({ page }) => {
@@ -164,7 +164,7 @@ test("Keys sit on the buttons: Today shows T, the selected event shows Enter and
     expect(await noSideScroll(page)).toBe(true);
     await expect(strip.getByRole("button", { name: /^Open/ })).toBeInViewport();
     if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium")
-      await page.screenshot({ path: `../../docs/design/screens/web-calendar-selected-light-${size.width}.png` });
+      await page.screenshot({ path: `test-results/screens/web-calendar-selected-light-${size.width}.png` });
   }
   await page.setViewportSize(SIZES[0]!);
   const picked = await strip.locator("strong").textContent();
@@ -180,7 +180,7 @@ test("Keys sit on the buttons: Today shows T, the selected event shows Enter and
     for (const [key, name] of [["d", "day"], ["l", "list"], ["m", "month"]] as const) {
       await screen.locator(".cal-body").focus();
       await page.keyboard.press(key);
-      await page.screenshot({ path: `../../docs/design/screens/web-calendar-view-${name}-light-1280.png` });
+      await page.screenshot({ path: `test-results/screens/web-calendar-view-${name}-light-1280.png` });
     }
   }
 });
@@ -217,7 +217,7 @@ test("Views on 1 to 5, plus and minus change the days or weeks shown, H hides we
   await expect(screen.locator(".cal-day").filter({ hasText: /Sat|Sun/ })).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") {
-    await page.screenshot({ path: "../../docs/design/screens/web-calendar-workweek-light-1280.png" });
+    await page.screenshot({ path: "test-results/screens/web-calendar-workweek-light-1280.png" });
   }
   await page.keyboard.press("h");
   await expect(columns).toHaveCount(7);
@@ -256,7 +256,7 @@ test("Mouse: drag across days in the grid and in the all-day row, stretch an eve
   await expect(screen.getByTestId("calendar-selection")).toHaveCount(3);
   // Die Spanne steht einmal, mit Wochentagen.
   await expect(screen.getByTestId("calendar-selection").first()).toHaveText(/^\w{3} \d\d:\d\d – \w{3} \d\d:\d\d$/);
-  if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") await page.screenshot({ path: "../../docs/design/screens/web-calendar-drag-days-light-1280.png" });
+  if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") await page.screenshot({ path: "test-results/screens/web-calendar-drag-days-light-1280.png" });
   await page.mouse.up();
   await save("Conference");
   await expect(columns.locator(".cal-event", { hasText: "Conference" })).toHaveCount(3);
@@ -289,7 +289,7 @@ test("Mouse: drag across days in the grid and in the all-day row, stretch an eve
     expect(await noSideScroll(page)).toBe(true);
     // Schmal zeigt der Kalender drei Tage ab heute; die Reise kann davor liegen.
     if (await columns.count() === 7) await expect(whole.locator(".cal-event", { hasText: "Trip" }).first()).toBeVisible();
-    if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") await page.screenshot({ path: `../../docs/design/screens/web-calendar-multi-day-light-${size.width}.png` });
+    if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") await page.screenshot({ path: `test-results/screens/web-calendar-multi-day-light-${size.width}.png` });
   }
 });
 
@@ -314,7 +314,7 @@ for (const theme of ["light", "dark"] as const) {
       expect(await noSideScroll(page)).toBe(true);
       await box.scrollIntoViewIfNeeded();
       await expect(box).toBeVisible();
-      if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") await page.screenshot({ path: `../../docs/design/screens/web-calendar-pages-switch-${theme}-${size.width}.png` });
+      if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") await page.screenshot({ path: `test-results/screens/web-calendar-pages-switch-${theme}-${size.width}.png` });
     }
     await page.setViewportSize(SIZES[0]!);
     await page.getByRole("button", { name: "Done" }).click();
@@ -325,7 +325,7 @@ for (const theme of ["light", "dark"] as const) {
     for (const size of SIZES) {
       await page.setViewportSize(size);
       expect(await noSideScroll(page)).toBe(true);
-      if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") await page.screenshot({ path: `../../docs/design/screens/web-calendar-pages-${theme}-${size.width}.png` });
+      if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") await page.screenshot({ path: `test-results/screens/web-calendar-pages-${theme}-${size.width}.png` });
     }
     await page.setViewportSize(SIZES[0]!);
     // Ein Klick öffnet die Seite, kein Termin-Formular.

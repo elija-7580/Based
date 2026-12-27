@@ -9,7 +9,9 @@ export interface FilingQueue { title: string; count: number; open: () => void }
 let queue: FilingQueue | undefined;
 const listeners = new Set<() => void>();
 export function setFilingQueue(next: FilingQueue | undefined) {
-  if (next === queue || next && queue && next.title === queue.title && next.count === queue.count) return;
+  if (next === queue) return;
+  // Sieht die Zeile gleich aus, zeichnet niemand neu. Geöffnet wird trotzdem, was zuletzt gemeint war.
+  if (next && queue && next.title === queue.title && next.count === queue.count) { queue.open = next.open; return; }
   queue = next;
   listeners.forEach((x) => x());
 }

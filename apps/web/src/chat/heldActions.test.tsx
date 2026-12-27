@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // @vitest-environment jsdom
 // Ein Menü an einer Antwort und eine angefangene Änderung gehören zu ihrem Chat und ihrer Nachricht, auch wenn inzwischen etwas anderes dasteht.
+import { PHONE_LAYOUT_QUERY } from "../phone/usePhoneLayout.js";
 import { MemoryPersistence, WorkspaceStore, attachSearchIndex, type JSONValue } from "@based/core";
 import { ScriptedEngine, type ChatMeta, type StoredChatEvent } from "@based/brain";
 import { flushSync } from "react-dom";
@@ -123,6 +124,8 @@ it("eine angefangene Änderung bleibt, wenn man eine andere Nachricht bearbeitet
 
 it("iPhone-App: scheitert das Bearbeiten, kommt der Text nur in ein leeres Feld desselben Chats zurück; sonst holt ihn „Edit message“", async () => {
   const shell = window as unknown as { basedShell?: unknown; webkit?: unknown; basedScreens?: { act(part: string, name: string, ...v: unknown[]): unknown } };
+  // Die Hülle zeichnet nur im Handy-Layout (nativeScreens).
+  vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === PHONE_LAYOUT_QUERY, addEventListener: () => undefined, removeEventListener: () => undefined }));
   shell.basedShell = { screens: true };
   shell.webkit = { messageHandlers: { basedBars: { postMessage: async () => undefined } } };
   try {

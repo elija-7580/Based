@@ -135,7 +135,7 @@ Client-Code wiederverwendet. Eingehende Pushes werden als *remote* geloggt; `pul
 `<db>.assets/<ersten 2 Hex>/<sha256>`, angefangene Uploads in `partial/`, Vormerkungen der GC in
 `unreferenced.json` (`--assets <dir>` / `BASED_ASSETS_DIR`, Grenze `--max-asset-mb` / `BASED_MAX_ASSET_MB`,
 Standard 100). Was ein Gast mit Bearbeiten-Rechten insgesamt hochlädt, begrenzt `--guest-storage-mb` /
-`BASED_GUEST_STORAGE_MB` (je Gast oder Link, Standard 0 = unbegrenzt; `docs/sharing.md`). Die SQLite-Datei bleibt unverändert (gleiches Format wie Swift). Der Router kennt dafür Pfadmuster
+`BASED_GUEST_STORAGE_MB` (Standard 5120 je Gast oder Link, 0 = unbegrenzt; `docs/sharing.md`). Die SQLite-Datei bleibt unverändert (gleiches Format wie Swift). Der Router kennt dafür Pfadmuster
 (`/sync/v2/asset/:hash`), `PUT` und `HEAD`; Auth und Body-Grenze (8 MiB je Stück) wie bei jeder Route, ins Log kommt
 das Muster statt des Pfads. Aufräumen (`App.collectAssets`) läuft mit der Tombstone-GC. Backups müssen den
 Assets-Ordner mitnehmen. `test/assets.test.ts`.
@@ -187,8 +187,8 @@ Nachricht (Provider-Option `token`), unbekannte Seiten werden abgewiesen. Speich
 (`YDocStore.prepare`, Protokoll `ydocLoad`/`ydocSave`); fehlt er oder ist er kaputt, baut die `DocSession` ihn aus
 den Records neu – die Records bleiben die Quelle.
 
-**Web-Client an `/collab` (BSD-220 Teil 3):** Einstellung „Real-time text (beta)“ unter Sync & server (Standard aus,
-gespeichert neben URL und Token; das Token bleibt verschlüsselt und geht nur in die Hocuspocus-Auth-Nachricht).
+**Web-Client an `/collab` (BSD-220 Teil 3):** Einstellung „Real-time text“ unter Sync & server › Advanced (Standard an
+seit 26.12.2026; Ausschalten wird als `false` neben URL und Token gespeichert; das Token bleibt verschlüsselt und geht nur in die Hocuspocus-Auth-Nachricht).
 Gilt für Seiten, die danach geöffnet werden. Regeln (`packages/editor/src/yjs/collab.ts`, `CollabBinder`):
 
 - **Abstammung:** Ein gespeicherter Y-Stand mit `based.origin = "server"` wird sofort benutzt (auch offline) und
@@ -421,6 +421,7 @@ Code: `apps/server/src/account.ts`, Oberfläche: Settings → Sync & server → 
 | POST | `/account/v1/logout` | angemeldetes Gerät | widerruft dieses Gerät |
 | POST | `/account/v1/password` | verwaltend | `{current, password, signOutOthers?}` → `{signedOut}` |
 | POST | `/account/v1/recovery-codes` | verwaltend | `{current, keepUntilReceived?}` → 201 `{recoveryCodes, batch?}`; alte Codes verfallen, mit `keepUntilReceived: true` erst nach der Bestätigung |
+| POST | `/account/v1/delete` | verwaltend | `{current, secondFactor?}` → `{signedOut}`; löscht Konto, Codes, zweiten Faktor, Firmen-Verbindung, Anmeldungen und verbundene Apps. Seiten, Mitglieder und gekoppelte Geräte bleiben, das Haupt-Token gilt wieder überall |
 | POST | `/account/v1/token-access` | verwaltend | `{current, remote}`; Abschalten nur von einem angemeldeten Gerät |
 
 MCP-Clients wie claude.ai melden sich seit dem 24.12.2026 mit diesem Konto an (OAuth 2.1, `mcp-oauth.ts`,
@@ -498,6 +499,7 @@ Server lässt die Tabellen liegen.
 | POST | `/members/v1/join` | öffentlich | `{code, password, name?, device?}` → 201 `{token, role, login, name}`; der Code gilt einmal |
 | GET | `/members/v1/me` | jede Anmeldung | `{role, login?, name?, manage}`; Gäste über einen Link: `role: "guest"` |
 | POST | `/members/v1/me/password` | Mitglied, Admin | `{current, password, signOutOthers?}` → `{signedOut}` |
+| POST | `/members/v1/me/delete` | Mitglied, Admin | `{current, secondFactor?}` → `{signedOut}`; nur mit Firmen-Login: `{confirm: <eigene Adresse>}`. Löscht das eigene Konto; Seiten bleiben im Arbeitsbereich, das Protokoll nennt die Adresse bis zum Ende seiner Aufbewahrung |
 | POST | `/members/v1/me/logout` | Mitglied, Admin | meldet dieses Gerät ab |
 
 Noch nicht gebaut: eigene Mail-, Kalender- und Agenten-Bereiche je Mitglied (ein Mitglied arbeitet heute nur an
@@ -680,6 +682,9 @@ Bedienung: Settings → Agents → „Rules for everyone“.
   ändert ihn ein Gerät, verwirft der Server das und schickt seine Fassung zurück. Unter verbundenen Servern gilt die neuere.
 - **Wo sie gelten:** Chat, Aufträge, Hintergrund-Läufe, Routinen, MCP, Mail-Sortierung, Ideen-Ablage und Abo-Agenten.
   Eine Änderung gilt sofort, auch für laufende Agenten; offene Sitzungen von Claude Code und Codex enden dabei.
+- **Persönliche Regeln in Läufen:** es gelten die des Hauptagenten, dazu die des eigenen Agenten und des Projekts, für das
+  ein Lauf arbeitet; auch wenn er über ein Abo läuft und seine Werkzeuge über `/mcp?run=` holt (`RunRules` in
+  `apps/server/src/shared-tools.ts`).
 - **Zustimmung verfällt:** Wird etwas gesperrt, während eine Frage offen ist, läuft es auch nach „Allow“ nicht.
 - **Muster** sehen alle Angaben eines Aufrufs (Titel, Adresse, Befehl, jede genannte Seite). Lassen sich Seitenpfade nicht
   ermitteln, gelten einschränkende Pfad-Regeln als getroffen.

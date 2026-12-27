@@ -38,6 +38,13 @@ final class ThingPage: UIViewController, WKNavigationDelegate {
         load()
     }
 
+    /// The page was made in the colours of that moment. Loaded anew it would lose what was done in it, so it keeps its light.
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        guard let window = navigationController, window.overrideUserInterfaceStyle == .unspecified else { return }
+        window.overrideUserInterfaceStyle = traitCollection.userInterfaceStyle
+    }
+
     private func load() {
         contentUnavailableConfiguration = nil
         page.isHidden = false

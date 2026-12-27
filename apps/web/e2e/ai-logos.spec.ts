@@ -3,14 +3,14 @@
 import { expect, test, type Page } from "@playwright/test";
 
 // Logos der KI-Anbieter neben jedem Modell (Elijá, 26.12.2026): Modellwahl, Läufe, Runtimes, Analytics, Verbindungen.
-// Fotos (BASED_SCREENSHOTS=1): docs/design/screens/web-ai-logos-<ort>-<theme>-<breite>.png.
+// Fotos (BASED_SCREENSHOTS=1): test-results/screens/web-ai-logos-<ort>-<theme>-<breite>.png.
 
 async function shots(page: Page, name: string, theme: string, browserName: string) {
   if (process.env.BASED_SCREENSHOTS !== "1" || browserName !== "chromium") return;
   for (const size of [{ width: 900, height: 600 }, { width: 1728, height: 1000 }, { width: 1280, height: 820 }]) {
     await page.setViewportSize(size);
     await page.waitForTimeout(300);
-    await page.screenshot({ path: `../../docs/design/screens/web-ai-logos-${name}-${theme}-${size.width}.png` });
+    await page.screenshot({ path: `test-results/screens/web-ai-logos-${name}-${theme}-${size.width}.png` });
   }
 }
 

@@ -129,7 +129,7 @@ test("Nach g erscheinen die Folgetasten, wenn man zögert; die zweite Taste schl
   if (process.env.BASED_SCREENSHOTS) {
     for (const theme of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme: theme });
-      await page.screenshot({ path: `../../docs/design/screens/web-chord-hud-${theme}-1280.png` });
+      await page.screenshot({ path: `test-results/screens/web-chord-hud-${theme}-1280.png` });
     }
     // die Fotos dauern länger als die Folge offen bleibt: neu ansetzen
     await page.keyboard.press("Escape");

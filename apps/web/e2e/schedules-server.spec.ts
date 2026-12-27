@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 const webPort = Number(process.env.BASED_E2E_PORT ?? 4173);
 const TOKEN = "e2e-schedules-token-0123456789";
 const serverDir = fileURLToPath(new URL("../../server", import.meta.url));
-const screens = fileURLToPath(new URL("../../../docs/design/screens", import.meta.url));
+const screens = fileURLToPath(new URL("../test-results/screens", import.meta.url));
 let server: ChildProcess;
 let dataDir: string;
 let serverURL: string;
@@ -48,7 +48,7 @@ test("BSD-243: Hinweis unter Schedules – ohne Server nur bei offener App, mit 
     await expect(page.getByTestId("settings-page")).toHaveAttribute("data-page", name === "Agents" ? "agent-work" : "sync");
   };
   await open("Agents");
-  await expect(page.getByTestId("schedules-where")).toHaveText("Scheduled runs start while Based is open in this browser or app.");
+  await expect(page.getByTestId("schedules-where")).toHaveText("Scheduled runs start while Based is open on this device.");
   await open("Sync & server");
   await page.getByLabel("Server URL").fill(serverURL);
   await page.getByLabel("Token").fill(TOKEN);

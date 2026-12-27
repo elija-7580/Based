@@ -178,6 +178,9 @@ export class EditorController {
 
   /** Der Text des Blocks kam von außen (anderes Fenster, Sync, Agent): die Schreibmarke bleibt an ihrer Stelle im Satz. */
   textArrived(id: string, next: string) {
+    // Mit Echtzeit-Text kommt der Text über Yjs, und die Schreibmarke ist schon mitgewandert (`shiftCaret`). Der Record
+    // vom Server hinkt hinterher: An ihm verschoben, landete das Getippte ein paar Zeichen zu weit links.
+    for (const live of this.store.liveText) if (live(id)) return;
     const old = this.shown.get(id);
     if (this.caret?.id !== id || old === undefined || old === next) return;
     // `stay`: schreiben beide am selben Ende, bleiben zwei Wörter – sonst wechselten sich die Buchstaben ab

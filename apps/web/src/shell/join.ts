@@ -18,6 +18,11 @@ export function joinTarget(input: SyncConfig): SyncConfig {
   return { url: u.href.replace(/\/+$/, ""), token };
 }
 
+/** Steht im Feld schon eine Adresse, mit der sich dieses Gerät verbinden dürfte? Auch ohne Punkt: „localhost“, „https://nas“. */
+export function askableAddress(url: string): boolean {
+  try { return !!joinTarget({ url, token: "account" }); } catch { return false; }
+}
+
 export async function inspectWorkspace(input: SyncConfig, request = fetch): Promise<SyncConfig> {
   const config = joinTarget(input);
   if (isInvitation(config.token)) throw new Error("Use the pairing screen to approve this device.");

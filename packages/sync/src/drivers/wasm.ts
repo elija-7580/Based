@@ -199,8 +199,13 @@ export async function openWasmDatabase(opts: WasmOptions = {}): Promise<SqlDatab
       // Ohne WAL (die SAH-Pool-VFS kennt keinen) ist die Hauptdatei außerhalb einer Transaktion konsistent.
       const target = `${file}.bak-v${version}`;
       const bytes = shared.exportFile(file);
-      for (const name of shared.getFileNames()) if (name.startsWith(file + ".bak-v")) shared.unlink(name);
+      const older = shared.getFileNames().filter((name) => name !== target && name.startsWith(file + ".bak-v"));
+      const prune = () => { for (const name of older) shared!.unlink(name); };
+      // Die vorige Sicherung geht erst, wenn die neue steht; nur ohne freien Platz im Pool muss sie vorher weichen.
+      const room = shared.getFileCount() < shared.getCapacity() || shared.getFileNames().includes(target);
+      if (!room) prune();
       void shared.importDb(target, bytes);
+      if (room) prune();
       return target;
     },
     close: () => {

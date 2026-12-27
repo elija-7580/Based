@@ -6,6 +6,7 @@
 // nur Passendes, wenige Einträge, Löschen zuletzt), „Copy link“ mit der einen Adresse `based://<art>/<id>` und
 // das Öffnen eines eingefügten Links. Bereiche melden ihre eigenen Befehle mit `registerObjectActions` an, statt
 // eigene Menüs zu bauen.
+import { notionLink } from "@based/brain/mcp";
 import { objectLink, parseObjectLink, type ObjectLinkRef } from "@based/core";
 import { routeFromHash, type Route } from "./router.js";
 
@@ -28,6 +29,7 @@ export interface ObjectContext {
 /** Wo eine Art in der App wohnt. Arten ohne eigene Seite öffnen ihren Bereich. */
 export function routeOfObject(ref: ObjectRef): Route | undefined {
   switch (ref.type) {
+    case "notion": return /^[a-f0-9-]{36}$/.test(ref.id) ? {name:"connections",setup:`notion/${ref.id}`} : undefined;
     case "page": case "task": return { name: "page", id: ref.id, ...(ref.block ? { block: ref.block } : {}) };
     case "person": return { name: "customer", id: ref.id };
     case "company": return { name: "customer", id: ref.id, kind: "company" };
@@ -52,6 +54,7 @@ export function routeOfObject(ref: ObjectRef): Route | undefined {
 /** Umkehrung für Adressen der App (`…#page-<id>`, `#customer-<id>` …), die jemand kopiert hat. */
 export function objectOfRoute(r: Route): ObjectRef | undefined {
   switch (r.name) {
+    case "connections": return r.setup?.startsWith("notion/") && r.setup !== "notion/browse" ? {type:"notion",id:r.setup.slice(7)} : undefined;
     case "page": return { type: "page", id: r.id, ...(r.block ? { block: r.block } : {}) };
     case "customer": return { type: r.kind === "company" ? "company" : "person", id: r.id };
     case "call": return { type: "call", id: r.id };
@@ -74,6 +77,8 @@ export function objectOfRoute(r: Route): ObjectRef | undefined {
 export function objectFromLink(raw: string): ObjectRef | undefined {
   const s = raw.trim();
   if (!s || /\s/.test(s)) return undefined;
+  const id = notionLink(s);
+  if (id) return {type:"notion",id};
   const direct = parseObjectLink(s);
   if (direct) return direct;
   const hashAt = s.indexOf("#");
@@ -139,7 +144,7 @@ export function sharedObjectActions(ref: ObjectRef, el: HTMLElement): ObjectActi
 }
 
 export const OBJECT_NOUN: Record<string, string> = {
-  page: "page", task: "task", project: "project", person: "person", company: "company", call: "meeting", mail: "conversation",
+  notion: "Notion", page: "page", task: "task", project: "project", person: "person", company: "company", call: "meeting", mail: "conversation",
   event: "event", file: "file", folder: "folder", agent: "agent", squad: "squad", run: "run", routine: "routine", plan: "plan", chat: "chat",
 };
 

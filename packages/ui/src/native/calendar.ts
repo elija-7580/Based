@@ -120,6 +120,6 @@ export function openTimeList(anchor: Element, opts: { value: string; onPick: (ti
   const slots = timeSlots(30);
   const active = slots.findIndex((s) => s >= opts.value);
   return showMenu(slots.map((s) => ({ label: s, checked: s === opts.value, run: () => opts.onPick(s) })), anchor, {
-    role: "listbox", label: "Choose a time", active: active < 0 ? 0 : active, minWidthOfAnchor: true, ...(opts.onClose ? { onClose: opts.onClose } : {}),
+    role: "listbox", label: "Choose a time", active: active < 0 ? 0 : active, minWidthOfAnchor: true, typeInField: anchor instanceof HTMLInputElement, ...(opts.onClose ? { onClose: opts.onClose } : {}),
   });
 }

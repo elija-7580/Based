@@ -9,6 +9,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { keyOf } from "@based/core";
 import { afterEach, expect, it } from "vitest";
+import { parseOptions } from "../src/main.js";
+import { DEFAULT_GUEST_STORAGE_BYTES } from "../src/share-assets.js";
 import { auth, get, post, startApp } from "./helpers.js";
 
 const cleanup: (() => unknown)[] = [];
@@ -149,4 +151,11 @@ it("ein Gast kann nur bis zu seiner Grenze hochladen; der Besitzer und andere G�
   const part = async (c: string) => (await fetch(`${app.url}/sync/v2/asset/${sha(bytes(c, 700))}?offset=0&total=700`, { method: "PUT", headers: a, body: bytes(c, 10) })).status;
   expect(await part("e")).toBe(202);
   expect(await part("f")).toBe(413);
+});
+
+it("die Grenze für Gäste: ohne Angabe oder leer 5 GiB, 0 heißt keine Grenze", () => {
+  const limit = (args: string[], env: Record<string, string>) => parseOptions(["--token", "x".repeat(20), ...args], env).guestStorageMB;
+  expect([limit([], {}), limit([], { BASED_GUEST_STORAGE_MB: "" })]).toEqual([undefined, undefined]);
+  expect(DEFAULT_GUEST_STORAGE_BYTES).toBe(5120 * 2 ** 20);
+  expect([limit([], { BASED_GUEST_STORAGE_MB: "0" }), limit(["--guest-storage-mb", "0"], { BASED_GUEST_STORAGE_MB: "10" }), limit([], { BASED_GUEST_STORAGE_MB: "10" })]).toEqual([0, 0, 10]);
 });

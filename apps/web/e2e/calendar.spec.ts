@@ -5,7 +5,7 @@ import { expect, test, type Page } from "@playwright/test";
 // Kalender (Elija 11.12.2026: Google und iCloud zuerst): unter Einstellungen → Connections einen Kalender über
 // seine iCalendar-Adresse verbinden, die Termine stehen auf der Startseite in der Liste. Ohne Netz: der
 // Test-Haken `__based.calendarICS` liefert den Kalender. Fotos (BASED_SCREENSHOTS=1):
-// docs/design/screens/web-home-agenda-<theme>-<breite>.png und web-settings-calendars-<theme>-<breite>.png.
+// test-results/screens/web-home-agenda-<theme>-<breite>.png und web-settings-calendars-<theme>-<breite>.png.
 
 /** Kalender mit Terminen relativ zu heute (Ortszeit des Browsers), dazu eine Anmeldeseite statt Kalender. */
 async function useCalendars(page: Page) {
@@ -92,7 +92,7 @@ for (const theme of ["light", "dark"] as const) {
       expect(await noSideScroll(page)).toBe(true);
       if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") {
         await page.mouse.move(0, 0);
-        await page.screenshot({ path: `../../docs/design/screens/web-settings-calendars-${theme}-${size.width}.png` });
+        await page.screenshot({ path: `test-results/screens/web-settings-calendars-${theme}-${size.width}.png` });
       }
     }
     await page.setViewportSize({ width: 1280, height: 820 });
@@ -139,7 +139,7 @@ for (const theme of ["light", "dark"] as const) {
       }
       if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") {
         await page.mouse.move(0, 0);
-        await page.screenshot({ path: `../../docs/design/screens/web-home-agenda-${theme}-${size.width}.png` });
+        await page.screenshot({ path: `test-results/screens/web-home-agenda-${theme}-${size.width}.png` });
       }
     }
     await page.setViewportSize({ width: 1280, height: 820 });

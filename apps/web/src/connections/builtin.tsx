@@ -211,6 +211,7 @@ function OAuthForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry: Cat
         if (needClient) await googleClient.set({ client_id: clientID, client_secret: clientSecret });
         if (google) pending = await connectGoogleServices(rt, selected, login, secretVault());
         else {
+          if (entry.id === "notion" && rt.getState().connections.some(c=>c.data.catalogID==="notion")) throw new Error("Manage the existing Notion connection to sign in again.");
           const c = await rt.add(connectionFromCatalog(entry));
           try { await login(c); }
           catch (e) {
@@ -278,7 +279,7 @@ function OAuthForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry: Cat
         </div>
         {share.offered ? null : <p className="t-desc">This sign-in stays encrypted on this device. Gmail sync and Google Contacts can share one separate server sign-in.</p>}
       </> : <p className="t-desc">
-        {entry.purpose} {entry.access === "write" ? "Based's AI can read and make changes there. Changes ask you first unless you let Based work freely." : "Based's AI can read there."}
+        {entry.purpose} {entry.id==="notion" ? "Based's AI can read and make changes there only after you approve each change." : entry.access === "write" ? "Based's AI can read and make changes there. Changes ask you first unless you let Based work freely." : "Based's AI can read there."}
         {" "}Only chat has access until you choose “Let agents use it”.{share.offered ? "" : " Your sign-in stays encrypted on this device."}
       </p>}
       {needClient && !signedIn ? (

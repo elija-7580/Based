@@ -5,6 +5,8 @@
 .capture-fields img { display: block; max-width: 100%; max-height: 24dvh; border-radius: var(--radius-md); }
 .capture-tools { display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center; }
 .capture-camera { display: none; }
+/* Auf der Seite steht „Choose file“ in der Zeile der Knöpfe, links. */
+.capture-pick { margin-inline-end: auto; }
 html[data-phone] .capture-camera { display: inline-flex; }
 .inbox .trash-head { flex-wrap: wrap; gap: var(--space-2); }
 .inbox .trash-head .actions { min-width: 0; flex-wrap: wrap; }

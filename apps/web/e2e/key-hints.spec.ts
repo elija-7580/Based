@@ -55,7 +55,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect.poll(() => shown(page), { timeout: 3000 }).toBe(true);
     await expect(page.locator(".tabbar .key-badge")).toHaveText(["⌘1", "⌘2"]);
     await page.waitForTimeout(200);
-    await page.screenshot({ path: `../../docs/design/screens/web-key-hints-${theme}.png` });
+    await page.screenshot({ path: `test-results/screens/web-key-hints-${theme}.png` });
     await page.keyboard.up("Meta");
   });
 }

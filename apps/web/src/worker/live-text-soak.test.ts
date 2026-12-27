@@ -1,0 +1,187 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Dauertest für Echtzeit-Text gemischt: zwei Geräte mit, eines ohne, alle tippen in dieselben zwei Zeilen. Ihr Netz
+// fällt ständig aus (auch zwischen Anfrage und Antwort), Seiten werden geschlossen und wieder geöffnet. Danach steht
+// überall dasselbe, und jedes getippte Zeichen genau einmal. Jedes Tippen ist ein eigenes Schriftzeichen, damit sich
+// Verlust und Verdopplung einzeln zählen lassen.
+// Kurz in jedem Lauf; lang mit BASED_SOAK_SECONDS=300 (und BASED_SOAK_SEED für einen anderen Ablauf).
+// Geräte wie in der App: Store-Worker (StoreHost) mit Sync, dazu die Seite als Replik im Fenster mit dem Y.Doc.
+import { connect as dial, createServer, type AddressInfo, type Socket } from "node:net";
+import { createPage, plainText, type Block, type RecordKeyString, type WorkspaceStore } from "@based/core";
+import { MemoryYDocStore, textDocName, TextSession, type CollabBinder, type CollabHandle } from "@based/editor";
+import { openWorkspace } from "@based/sync";
+import { openNodeDatabase } from "@based/sync/node";
+import { afterEach, expect, it, vi } from "vitest";
+import { createCollab } from "../collab.js";
+import { StoreClient } from "./client.js";
+import { StoreHost } from "./host.js";
+import { LIVE_TEXT_WAIT_MS, type Endpoint, type Event, type RequestMessage } from "./protocol.js";
+
+// Der echte Server, ohne ihn mit den Typen der App zu prüfen
+interface TestServer { sync: { store: WorkspaceStore }; listen(port: number, host: string): Promise<{ port: number }>; close(): Promise<void> }
+const { createApp } = await vi.importActual<{ createApp(opts: Record<string, unknown>): TestServer }>("../../../server/src/app.ts");
+const { silentLogger } = await vi.importActual<{ silentLogger: unknown }>("../../../server/src/log.ts");
+const TOKEN = "test-token-0123456789";
+const SECONDS = Number(process.env.BASED_SOAK_SECONDS ?? 8);
+const SEED = Number(process.env.BASED_SOAK_SEED ?? 1);
+/** Anteil der Änderungen, die nicht im Fenster entstehen, sondern im Worker (Agenten). */
+const AGENTS = Number(process.env.BASED_SOAK_AGENTS ?? 0.1);
+/** Wie oft das Netz ausfällt: selten heißt mehr Zeit mit offener Verbindung. */
+const CUTS = Number(process.env.BASED_SOAK_CUTS ?? 0.04);
+const LINES = ["line1", "line2"];
+const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+let cleanup: (() => Promise<void> | void)[] = [];
+afterEach(async () => {
+  for (const c of cleanup.reverse()) await c();
+  cleanup = [];
+});
+
+async function network(target: number) {
+  const open = new Set<Socket>();
+  let down = false;
+  const server = createServer((here) => {
+    if (down) return void here.destroy();
+    const there = dial(target, "127.0.0.1");
+    for (const [x, y] of [[here, there], [there, here]] as const) {
+      open.add(x);
+      x.on("error", () => y.destroy());
+      x.on("close", () => { open.delete(x); y.destroy(); });
+      x.pipe(y);
+    }
+  });
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  const cut = () => { down = true; for (const s of open) s.destroy(); };
+  cleanup.push(() => { cut(); server.close(); });
+  return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, cut, restore: () => { down = false; } };
+}
+
+it("Echtzeit-Text gemischt, mit Funklöchern: kein Zeichen fehlt, keines steht doppelt", async () => {
+  let state = SEED * 7919;
+  const rnd = () => (state = (state * 48271) % 2147483647) / 2147483647;
+  const app = createApp({ token: TOKEN, log: silentLogger, compactEvery: false, collabDebounce: 200 });
+  cleanup.push(() => app.close());
+  const { port } = await app.listen(0, "127.0.0.1");
+  const page = createPage(app.sync.store, { title: "Soak" });
+  const now = app.sync.store.now();
+  app.sync.store.transact("t", (tx) => {
+    LINES.forEach((id, i) => tx.put({ kind: "block", data: { id, type: "text", parent: "b:" + page, sk: "a" + i, text: "start", createdAt: now, updatedAt: now } as Block }));
+  });
+
+  let next = 0x4e00;
+  const typed = new Map<string, string>(), removed = new Set<string>();
+  let cuts = 0, opened = 0;
+
+  const device = async (name: string, live: boolean) => {
+    const net = await network(port);
+    let worker!: WorkspaceStore;
+    const toHost = new Set<(e: { data: RequestMessage }) => void>(), toClient = new Set<(e: { data: Event }) => void>();
+    const endpoint: Endpoint<Event, RequestMessage> = {
+      postMessage: (m) => { const copy = structuredClone(m); setTimeout(() => toHost.forEach((f) => f({ data: copy }))); },
+      addEventListener: (_t, f) => toClient.add(f),
+      removeEventListener: (_t, f) => toClient.delete(f),
+    };
+    const host = new StoreHost({
+      post: (e) => { const copy = structuredClone(e); setTimeout(() => toClient.forEach((f) => f({ data: copy }))); },
+      open: async () => { const ws = openWorkspace(openNodeDatabase(), { node: name }); worker = ws.store; return { ...ws, persistent: true }; },
+      syncTiming: { intervalMs: 5000, waitTimeoutSeconds: 5, pushDelayMs: 300 },
+      migrateDelayMs: 600_000,
+    });
+    let queue = Promise.resolve();
+    toHost.add((e) => { queue = queue.then(() => host.handle(e.data)); });
+    const client = new StoreClient(endpoint);
+    await client.init({ sync: { url: net.url, token: TOKEN, collab: live } });
+    await expect.poll(async () => { await client.syncNow().catch(() => undefined); return worker.blocks.has(LINES[1]!); }, { timeout: 15_000 }).toBe(true);
+
+    // Wie `connectEditor`
+    let repeat: ReturnType<typeof setTimeout> | undefined;
+    const binder: CollabBinder = createCollab(new MemoryYDocStore(), () => ({ url: net.url, token: TOKEN, collab: live }), (root) => client.pendingLocal(root), textDocName, (waiting) => {
+      clearTimeout(repeat);
+      const report = (ms: number) => { client.liveTextWaiting(name, waiting).catch(() => undefined); if (waiting) repeat = setTimeout(() => report(Math.min(ms * 2, 15_000)), ms); };
+      report(1000);
+    }, (texts, confirmed) => { client.liveTextSent(texts, confirmed).catch(() => undefined); });
+    client.onLiveText = (discard, at) => { const left = LIVE_TEXT_WAIT_MS - 1000 - (Date.now() - at); void binder.settle(discard || left <= 0, left); };
+    const view = await client.openPage(page), store = view.store;
+    let edits = 0;
+    store.observe((c) => { if (c.origin === "local") edits++; });
+
+    // Wie `useRealtime`: öffnen; wird das Dokument verworfen, nach und nach wieder versuchen.
+    let on = false, gen = 0;
+    let handle: CollabHandle | undefined, session: TextSession | undefined;
+    const attempt = async (g: number, again: boolean): Promise<void> => {
+      const before = edits;
+      const h = await binder.open(page);
+      const retry = async () => { await pause(300); if (on && g === gen) await attempt(g, true); };
+      if (!h) { if (again || edits !== before) await retry(); return; }
+      if (!on || g !== gen) return h.release();
+      if (edits !== before) { h.release(); return retry(); }
+      opened++;
+      handle = h;
+      session = new TextSession(store, page, { doc: h.doc, role: "device", onSent: (texts, confirmed) => h.sent?.(texts, confirmed) });
+      h.presence?.setLocalStateField("node", store.clock.node);
+      h.onAcked?.(() => session?.confirmed());
+      h.onDropped(() => { session?.close(); session = handle = undefined; if (on && g === gen) void retry(); });
+    };
+    const openPage = () => { if (live && !on) { on = true; void attempt(++gen, false).catch(() => undefined); } };
+    const closePage = () => { on = false; gen++; session?.close(); handle?.release(); session = handle = undefined; };
+    // `at`: das Fenster, oder der Worker selbst (Agent, Chat-Werkzeug), auch bei offener Seite
+    const type = (at: WorkspaceStore = store) => {
+      const id = LINES[Math.floor(rnd() * LINES.length)]!;
+      const chars = [...plainText(at.blocks.get(id)?.text)];
+      const mine = chars.filter((c) => typed.has(c));
+      if (rnd() < 0.08 && mine.length > 5) {
+        const c = mine[Math.floor(rnd() * mine.length)]!;
+        removed.add(c);
+        chars.splice(chars.indexOf(c), 1);
+      } else {
+        const c = String.fromCharCode(next++);
+        typed.set(c, name);
+        chars.splice(Math.floor(rnd() * (chars.length + 1)), 0, c, ...(rnd() < 0.3 ? [" "] : []));
+      }
+      at.transact("Typing", (tx) => tx.update(id, (b) => { b.text = chars.join(""); }));
+      if (at === store) handle?.presence?.setLocalStateField("cursor", { block: id, from: chars.length, to: chars.length });
+    };
+    cleanup.push(() => { closePage(); clearTimeout(repeat); client.dispose(); host.stop(); });
+    return { agent: () => type(worker), name, sync: () => client.syncNow().catch(() => undefined), worker, net, openPage, closePage, type, text: () => LINES.map((id) => plainText(store.blocks.get(id)?.text)) };
+  };
+  const devices = [await device("AAAA0001", true), await device("BBBB0002", true), await device("CCCC0003", false)];
+
+  const end = Date.now() + SECONDS * 1000;
+  // Höchstens so viele Zeichen, wie es eigene gibt (danach nur noch Ausfälle).
+  const work = async (d: (typeof devices)[number]) => {
+    d.openPage();
+    while (Date.now() < end) {
+      const dice = rnd();
+      if (dice < CUTS) { d.net.cut(); cuts++; void pause(100 + rnd() * 2500).then(d.net.restore); }
+      else if (dice < CUTS + 0.03) { d.closePage(); void pause(rnd() * 1500).then(() => { if (Date.now() < end) d.openPage(); }); }
+      else if (next < 0x9f00) { if (rnd() < AGENTS) d.agent(); else d.type(); }
+      // Schübe mit Pausen dazwischen: nur in einer Pause geht Echtzeit-Text auf (wer tippt, behält seinen Stand).
+      await pause(rnd() < 0.9 ? 20 + rnd() * 120 : 500 + rnd() * 2500);
+    }
+  };
+  await Promise.all(devices.map(work));
+  await pause(2700); // alle Netze sind wieder da
+  for (const d of devices) d.net.restore();
+  const everywhere = () => [LINES.map((id) => plainText(app.sync.store.blocks.get(id)?.text)), ...devices.flatMap((d) => [d.text(), LINES.map((id) => plainText(d.worker.blocks.get(id)?.text))])];
+  await expect.poll(async () => {
+    for (const d of devices) await d.sync();
+    return new Set(everywhere().map((t) => JSON.stringify(t))).size;
+  }, { timeout: 30_000, interval: 500 }).toBe(1);
+  // … und es bleibt so.
+  const settled = JSON.stringify(everywhere()[0]);
+  await pause(800);
+  for (const d of devices) await d.sync();
+  expect(new Set(everywhere().map((t) => JSON.stringify(t)))).toEqual(new Set([settled]));
+
+  const all = [...everywhere()[0]!.join("")];
+  const count = new Map<string, number>();
+  for (const c of all) count.set(c, (count.get(c) ?? 0) + 1);
+  const lost = [...typed].filter(([c]) => !removed.has(c) && !count.has(c)).map(([c, by]) => `${c} (${by})`);
+  const twice = [...typed.keys()].filter((c) => (count.get(c) ?? 0) > 1);
+  // Ein anderswo gelöschtes Wort, das zwei Geräte gerade ändern, holen beide zurück (wie im Modelltest)
+  const doubled = twice.filter((c) => !removed.has(c));
+  process.stderr.write(process.env.BASED_SOAK_SECONDS ? `live-text-soak: seed ${SEED}, ${typed.size} typed, ${removed.size} removed, ${cuts} cuts, ${opened} live opens, ${lost.length} lost, ${doubled.length} doubled, ${twice.length - doubled.length} deleted and back twice\n` : "");
+  expect({ lost, doubled }).toEqual({ lost: [], doubled: [] });
+  expect(app.sync.store.record("block:line1" as RecordKeyString)).toBeDefined();
+}, (SECONDS + 60) * 1000);

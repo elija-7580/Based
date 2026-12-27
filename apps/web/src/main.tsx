@@ -10,14 +10,14 @@ import { StrictMode, useEffect, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App.js";
 import { appearanceStore, applyAppearance, effectiveTheme, onSystemThemeChange } from "./appearance.js";
-import { desktopClipboard, desktopSpelling, isMobileShell, isPageWindow, isTauri, startDesktop } from "./desktop.js";
+import { appShellPort, desktopClipboard, desktopSpelling, isMobileShell, isPageWindow, isTauri, startDesktop } from "./desktop.js";
 import { browserTabsStorage, History, routeToHash } from "./shell/router.js";
 import { installShareLinks, resolveShare } from "./shell/shareLinks.js";
 import { aiSetting } from "./shell/ai.js";
 import { deviceNode, guestDeviceNode, lazyStoreSetting, propertyRecordsSetting, recentPages, secretVault, startPage, syncConfig, watchInboxLedger } from "./shell/storage.js";
 import type { SyncConfig } from "./worker/protocol.js";
-import { memberSelf } from "./shell/members.js";
-import { fetchGuestMe, guestAccessChange, guestHasNothing, guestIDFromSearch, guestStartPage, keepGuestNotice, loadGuest, parseShareFragment, rememberGuest, setGuestAccess, takeGuestNotice, watchGuestRevocation, type GuestConfig, type GuestMe } from "./shell/guest.js";
+import { memberSelf, signedOutHere } from "./shell/members.js";
+import { fetchGuestMe, guestAccessChange, guestHasNothing, guestIDFromSearch, guestStartPage, keepGuestNotice, leaveGuest, loadGuest, parseShareFragment, rememberGuest, setGuestAccess, takeGuestNotice, watchGuestRevocation, type GuestConfig, type GuestMe } from "./shell/guest.js";
 import { memoryKV, SecretStore } from "./shell/secrets.js";
 import { firstRun, welcomeAllowed } from "./shell/firstRun.js";
 import { handleOAuthReturn } from "./connections/oauthReturn.js";
@@ -32,6 +32,7 @@ import { subscribeNativePairing } from "./mobile/nativePairing.js";
 import { installWebApp } from "./shell/webApp.js";
 import { installBrowserKeep } from "./shell/storagePersist.js";
 import { installSelectAll } from "./shell/selectAll.js";
+import { installSyncWake } from "./shell/syncWake.js";
 import { installWheelLatch } from "./shell/wheelLatch.js";
 import { preloadAfterReady } from "./shell/startParts.js";
 import { installStylesLoading } from "./shell/stylesLoading.js";
@@ -66,7 +67,7 @@ import { iconElement } from "./icons.js";
 import { idleParts, MemberAccount, PageView, PhoneBar, VoiceRecording } from "./components/viewParts.js";
 import { preloadIdle } from "./shell/part.js";
 import { isPhoneLayout } from "./phone/usePhoneLayout.js";
-import { connectSlotParts, DatabaseViewPart, PageEditorPart, RowActivityPart } from "./slotParts.js";
+import { connectSlotParts, DatabaseViewPart, PageEditorPart, RowActivityPart, RunBodyPart } from "./slotParts.js";
 import { connectAssets } from "./assetBridge.js";
 import { guardFileDrops } from "./shell/dropGuard.js";
 import { connectEditor, meetingHost } from "./editorSlot.js";
@@ -81,7 +82,7 @@ import { exposeReplayHooks, installBugRecorder } from "./shell/bugReport.js";
 import { installReportOutbox } from "./shell/reportSend.js";
 
 capturePairingFragment();
-registerSlots({ PageEditor: PageEditorPart, DatabaseView: DatabaseViewPart, RowActivity: RowActivityPart });
+registerSlots({ PageEditor: PageEditorPart, DatabaseView: DatabaseViewPart, RowActivity: RowActivityPart, RunBody: RunBodyPart });
 /** Kleine Fenster der Mac-App (Meeting erkannt, Write anywhere): ohne Speicher-Worker, Tabs und eigene Diagnose. */
 const isPromptWindow = (): boolean => isMeetingPromptWindow() || isAnywhereWindow();
 
@@ -162,7 +163,8 @@ if (handleOAuthReturn()) {
       }
       // Sync-Einstellungen des Gastes nur im Speicher – nie die des Besitzers überschreiben.
       syncConfig._use(new SecretStore(memoryKV()), { noMigrate: true });
-      syncConfig.set({ url: config.server, token: config.secret });
+      // Echtzeit-Text gibt es nur für Geräte des Besitzers, der Server weist Gäste dort ab: gar nicht erst anklopfen.
+      syncConfig.set({ url: config.server, token: config.secret, collab: false });
       document.title = "Shared · Based";
       start({ id, config, me, start: guestStartPage(config, me) });
     });
@@ -201,7 +203,7 @@ async function startOwner() {
     addEventListener("popstate", receive, true);
     addEventListener("hashchange", receive, true);
   }
-  if (import.meta.env.PROD && !isTauri() && !nativePort()) {
+  if (import.meta.env.PROD && !isTauri() && !nativePort() && !appShellPort()) {
     registerSettingsSection({ id: "web-app", page: "account", title: "Web app", order: 20, component: WebAppSection,
       keywords: ["Offline access", "Install Based", "Home Screen", "Add to Dock", "PWA"] });
     installWebApp();
@@ -323,13 +325,18 @@ function start(guest: GuestBoot | undefined) {
       client.showNotice("This link no longer works. The owner turned it off, or it was removed.");
     },
   });
+  installSyncWake(window, () => client.syncNow());
   client.onSlowRequest = noteStoreRequest;
   client.onBusy = noteStoreBusy;
   client.onWorkerMessage = armHangWatch;
   // BSD-235 Teil 3: Widerruf wirkt auch, während der Gast die Seite offen hat (Neuladen zeigt dann den Hinweis).
   // Dasselbe für die Rolle: nimmt der Besitzer dem Link das Bearbeiten, lädt der Tab neu und sagt es dem Gast –
   // sonst tippt er weiter in einen Store, den der Server nicht mehr annimmt.
-  const revocation = guest ? watchGuestRevocation(guest.config, () => { diagnosticsLog.add("warning", "guest link revoked while open"); location.reload(); }, {
+  const revocation = guest ? watchGuestRevocation(guest.config, () => {
+    if (signedOutHere(guest.config.secret)) return leaveGuest();
+    diagnosticsLog.add("warning", "guest link revoked while open");
+    location.reload();
+  }, {
     onAccess(me) {
       const changed = guestAccessChange(me);
       if (!changed) return;

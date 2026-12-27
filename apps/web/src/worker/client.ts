@@ -2,6 +2,7 @@
 // React (`subscribe`/`getState`, passend zu useSyncExternalStore) und Seiten-Repliken: ein kleiner WorkspaceStore
 // pro offener Seite, auf dem Editor und Lese-Ansicht arbeiten. Lokale Änderungen der Replik gehen an den Worker
 // (der sie speichert und synct), Änderungen aus dem Worker kommen als `pageChanges` zurück.
+import { AwayClock } from "./awayClock.js";
 import {
   type GraphFilter,
   type LibraryItem,
@@ -19,6 +20,7 @@ import type { CallsQuery } from "./calls.js";
 import type { CustomersQuery } from "./customers.js";
 import type { MeetingListItem, UnlinkedMentionInfo } from "./protocol.js";
 import type { AgentSnapshot, ChatInfo, ChatMeta, StoredChatEvent, ToolResult } from "@based/brain";
+import type { LiveText } from "@based/sync";
 import type { AgentAction } from "./agents.js";
 import type { DriveAction } from "./drive.js";
 import type { DriveSnapshot, HybridContentResult, HybridPageContent, HybridPendingPage, HybridStructureResult, HybridStructureWire, JSONValue, SearchFilters, SearchSort } from "@based/core";
@@ -93,7 +95,8 @@ const JOURNAL_MAX_CHARS = 2_000_000;
 
 export class StoreClient {
   private nextID = 1;
-  private pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void; t0: number; req: Request }>();
+  private pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void; t0: number; away: number; req: Request }>();
+  private readonly awayClock = new AwayClock(now, () => this.pending.size > 0);
   private listeners = new Set<() => void>();
   private state: ShellState = INITIAL;
   /** Stand von `state.titles` (gleiches Objekt), auf den die nächsten Titeländerungen aufsetzen. */
@@ -102,8 +105,11 @@ export class StoreClient {
   private lastSearch: number | undefined;
   /** Neue Gerätekennung (der Hauptthread speichert sie). */
   onDevice: ((node: string) => void) | undefined;
-  /** BSD-418: Anfrage brauchte über 1 s (Operationsname ohne Inhalte, monotone Zeiten) – Hänger-Analyse. */
-  onSlowRequest: ((op: string, t0: number, t1: number) => void) | undefined;
+  /**
+   * BSD-418: Anfrage brauchte über 1 s (Operationsname ohne Inhalte, monotone Zeiten) – Hänger-Analyse. `away`: Zeit
+   * dazwischen, in der dieser Tab nicht lief (Ruhezustand); sie zählt nicht als Wartezeit.
+   */
+  onSlowRequest: ((op: string, t0: number, t1: number, away: number) => void) | undefined;
   /** Feedback 20. 11.: der Worker war lange mit `op` beschäftigt (`at` = Ende, Date.now()). */
   onBusy: ((op: string, ms: number, at: number) => void) | undefined;
   /** BSD-596: jede Nachricht des Workers (Antwort oder Ereignis) – Anlass für die Hänger-Messung. */
@@ -146,6 +152,7 @@ export class StoreClient {
       const req = this.pending.get(id)?.req;
       if (req?.type !== "applyLocal" || req.derived) continue;
       for (const r of req.upserts) byKey.set(`${r.kind}:${r.data.id}`, r);
+      for (const k of req.deletions) byKey.delete(k); // danach gelöscht: nicht beim nächsten Start zurückholen
     }
     if (byKey.size === 0) return 0;
     const text = JSON.stringify({ v: 1, at: Date.now(), upserts: [...byKey.values()] });
@@ -269,7 +276,10 @@ export class StoreClient {
         this.writes.delete(ev.id);
         if (this.onSlowRequest) {
           const t1 = now();
-          if (t1 - p.t0 >= SLOW_REQUEST_MS) this.onSlowRequest(requestName(p.req), p.t0, t1);
+          if (t1 - p.t0 >= SLOW_REQUEST_MS) {
+            const away = this.awayClock.since(p.away);
+            if (t1 - p.t0 - away >= SLOW_REQUEST_MS) this.onSlowRequest(requestName(p.req), p.t0, t1, away);
+          }
         }
         // A previous release in another tab can own the writer lock. Its older switch
         // replies with undefined for unknown actions. Never acknowledge a native transfer
@@ -295,6 +305,7 @@ export class StoreClient {
       }
       case "busy": this.onBusy?.(ev.op, ev.ms, ev.at); return;
       case "device": this.onDevice?.(ev.node); return;
+      case "apartEdits": for (const r of this.replicas.values()) void r.takeApart(ev.edits); return;
       case "liveText": this.onLiveText?.(ev.discard, ev.at); return;
       case "objects": this.objectRevision += 1; this.objectListeners.forEach((f) => f()); return;
       case "chats": this.set({ chats: ev.chats }); return;
@@ -308,7 +319,7 @@ export class StoreClient {
       }
       case "drive": this.set({ drive: ev.snapshot }); return;
       case "notice": this.set({ notice: { id: (this.state.notice?.id ?? 0) + 1, message: ev.message } }); return;
-      case "pageChanges": this.replicas.get(ev.pageID)?.receive(ev.upserts, ev.deletions); return;
+      case "pageChanges": this.replicas.get(ev.pageID)?.receive(ev.upserts, ev.deletions, ev.corrected); return;
       case "localModelProgress": for (const f of this.modelProgress) f(ev); return;
     }
   };
@@ -316,7 +327,7 @@ export class StoreClient {
   request<T>(req: Request): Promise<T> {
     const id = this.nextID++;
     return new Promise<T>((resolve, reject) => {
-      this.pending.set(id, { resolve: resolve as (v: unknown) => void, reject, t0: now(), req });
+      this.pending.set(id, { resolve: resolve as (v: unknown) => void, reject, t0: now(), away: this.awayClock.start(), req });
       if (isWrite(req)) this.writes.add(id);
       this.endpoint.postMessage({ ...req, id } as RequestMessage);
     });
@@ -707,6 +718,11 @@ export class StoreClient {
 
   /** Vor einem Push: getrennten Echtzeit-Text abgleichen oder verwerfen (editorSlot.tsx). */
   onLiveText: ((discard: boolean, at: number) => void) | undefined;
+
+  /** Texte, die über Echtzeit-Text hinausgingen (Ausgangsstand für das Zusammenführen). */
+  liveTextSent(texts: readonly LiveText[], confirmed: boolean): Promise<boolean> {
+    return this.request<boolean>({ type: "liveTextSent", texts, confirmed });
+  }
 
   liveTextWaiting(tab: string, waiting: boolean): Promise<boolean> {
     return this.request<boolean>({ type: "liveTextWaiting", tab, waiting });

@@ -1,5 +1,5 @@
 // BSD-155: Werte zwischen Zellen-Editoren und dem Speicherformat umwandeln (rein, ohne React).
-import { mentionSource, mentionValue, percentShown, personRef, plainText, pv, valueCase, values, type Block, type DateValue, type PropertySchema, type PropertyValue } from "@based/core";
+import { mentionSource, mentionValue, percentShown, personRef, plainDecimal, plainText, pv, valueCase, values, type Block, type DateValue, type PropertySchema, type PropertyValue } from "@based/core";
 
 const { fromJSDate, toJSDate } = values;
 
@@ -20,11 +20,15 @@ export function fromInputValue(s: string): number | undefined {
   return Number.isNaN(d.getTime()) ? undefined : fromJSDate(d);
 }
 
-/** Zahl aus einer Eingabe („1,234.5“, „12 %“, „€ 3“); `undefined` wenn keine Zahl. */
+/**
+ * Zahl aus einer Eingabe („1,234.5“, „12 %“, „€ 3“); `undefined` wenn keine Zahl.
+ * 26. 12.: Auch wie auf Deutsch getippt: „2,5“ ist 2.5 und „1.234,50“ ist 1234.5 (vorher wurde aus „2,5“ still 25).
+ * Dreiergruppen ohne Punkt („1,234“) bleiben Tausender, so zeigt Based die Zahl auch an.
+ */
 export function parseNumberInput(s: string): number | undefined {
-  const t = s.replace(/[\s,€$£¥₹₩₽₺%]|CHF|CN|R\$/g, "");
+  const t = s.replace(/[\s€$£¥₹₩₽₺%]|CHF|CN|R\$/g, "");
   if (!t) return undefined;
-  const n = Number(t);
+  const n = Number(plainDecimal(t));
   return Number.isFinite(n) ? n : undefined;
 }
 

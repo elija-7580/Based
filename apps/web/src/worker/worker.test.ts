@@ -1,6 +1,6 @@
 // BSD-153: Nachrichten-Schnittstelle zwischen UI und Store-Worker – Host und Client über einen Testkanal
 // (strukturiert geklont und asynchron wie bei postMessage), Speicher über node:sqlite statt OPFS.
-import { buildOutline, sectionKey, type WireRecord, type WorkspaceStore } from "@based/core";
+import { buildOutline, createPage, sectionKey, type WireRecord, type WorkspaceStore } from "@based/core";
 import { openWorkspace } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -77,6 +77,39 @@ describe("Store-Worker-Schnittstelle", () => {
     expect(client.getState().status.state).toBe("local");
     expect(page.lastError).toBeUndefined();
     expect(sent.some((e) => e.type === "notice" && e.message.includes("another window"))).toBe(false);
+  });
+
+  it("Text aus dem Y.Doc ändert nur den Text: Häkchen und Löschen eines Agenten im selben Augenblick bleiben", async () => {
+    const { client, host } = setup();
+    const { homePageID } = await client.init({});
+    const page = await client.openPage(homePageID!);
+    const [first, second] = page.store.children("b:" + homePageID!) as [string, string];
+    const stored = (host as unknown as { store: WorkspaceStore }).store;
+    const derive = (id: string, text: string) => page.store.transact("Edit", (tx) => tx.update(id, (b) => { b.text = text; }), { undoable: false, derived: true });
+    stored.transact("Agent", (tx) => { tx.update(first, (b) => { b.checked = true; }); tx.remove(`block:${second}`); });
+    derive(first, "vom Handy");
+    derive(second, "auch vom Handy");
+    await vi.waitFor(() => {
+      expect(page.store.blocks.get(first)).toMatchObject({ checked: true, text: "vom Handy" });
+      expect(page.store.blocks.has(second)).toBe(false);
+    });
+    expect(stored.blocks.get(first)).toMatchObject({ checked: true, text: "vom Handy" });
+    expect(stored.blocks.has(second)).toBe(false);
+  });
+
+  it("Text aus dem Y.Doc trifft einen Block, der eben auf eine andere Seite kam: Dort bleibt, was geschrieben wurde", async () => {
+    const { client, host } = setup();
+    const { homePageID } = await client.init({});
+    const page = await client.openPage(homePageID!);
+    const [id] = page.store.children("b:" + homePageID!) as [string];
+    const stored = (host as unknown as { store: WorkspaceStore }).store;
+    const other = createPage(stored, { title: "Q" });
+    stored.transact("Move", (tx) => tx.update(id, (b) => { b.parent = "b:" + other; b.text = "neu auf Q"; }));
+    // Das Fenster tippt danach, seine Fassung trägt also den jüngeren Stempel
+    for (const t = Date.now(); Date.now() < t + 3;);
+    page.store.transact("Edit", (tx) => tx.update(id, (b) => { b.text = "alt von P"; }), { undoable: false, derived: true });
+    await vi.waitFor(() => expect(page.store.blocks.get(id)).toMatchObject({ parent: "b:" + other, text: "neu auf Q" }));
+    expect(stored.blocks.get(id)).toMatchObject({ parent: "b:" + other, text: "neu auf Q" });
   });
 
   it("anderes Fenster war im selben Block schneller: beide Texte bleiben, das Fenster schreibt weiter", async () => {

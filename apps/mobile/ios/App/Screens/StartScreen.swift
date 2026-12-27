@@ -137,6 +137,8 @@ private struct StartForm: View {
     /// The one tap that leads away from these fields, and what it still has to do.
     @State private var parts = false
     @State private var parting: Task<Void, Never>?
+    /// What is about to be shown and said, by its place below the fields.
+    @State private var telling: [String: Task<Void, Never>] = [:]
 
     private var fields: [StartModel.Field] { step.fields ?? [] }
     private var wanting: [String] { fields.filter { $0.focus == true }.map(\.id) }
@@ -152,15 +154,21 @@ private struct StartForm: View {
                 .scrollDismissesKeyboard(.interactively)
                 .safeAreaInset(edge: .bottom, spacing: 0) { footer }
                 .onChange(of: trouble, initial: true) { old, now in
-                    guard let error = now.text else { return }
+                    guard let error = now.text else { telling["error"]?.cancel(); return }
                     Haptics.shared.play(.error)
                     // A link that can't be read opens this step with its error. Then the step slides in first.
                     show("error", saying: error, in: reader, late: old == now)
                 }
-                .onChange(of: step.code?.value) { _, number in
-                    guard let number, let code = step.code else { return }
-                    show("code", saying: spoken(number) + ". " + code.text, in: reader)
+                .onChange(of: step.code?.value, initial: true) { old, number in
+                    guard let number, let code = step.code else { telling["code"]?.cancel(); return }
+                    show("code", saying: spoken(number) + ". " + code.text, in: reader, late: old == number)
                 }
+        }
+        // The first tap leads away. A second one in that moment would send what is being left.
+        .allowsHitTesting(!parts)
+        .onDisappear {
+            parting?.cancel()
+            telling.values.forEach { $0.cancel() }
         }
         .background(Palette.desk(step.tone))
         .modifier(StartClock(tone: step.tone))
@@ -177,8 +185,11 @@ private struct StartForm: View {
 
     /// Brings what is new below the fields into sight, and VoiceOver says it.
     private func show(_ id: String, saying words: String, in reader: ScrollViewProxy, late: Bool = false) {
-        Task {
+        telling[id]?.cancel()
+        telling[id] = Task {
             if late { try? await Task.sleep(for: .milliseconds(600)) }
+            // Corrected or left in the meantime.
+            guard !Task.isCancelled else { return }
             withAnimation(still ? nil : .easeOut(duration: 0.2)) { reader.scrollTo(id, anchor: .bottom) }
             UIAccessibility.post(notification: .announcement, argument: words)
         }
@@ -235,6 +246,7 @@ private struct StartForm: View {
         parting = Task {
             try? await Task.sleep(for: .milliseconds(60))
             parts = false
+            guard !Task.isCancelled else { return }
             act()
             try? await Task.sleep(for: .milliseconds(400))
             if !Task.isCancelled { leaves = false }
@@ -290,7 +302,7 @@ private struct StartForm: View {
 
     /// Return leads to the next field, in the last one it sends.
     private func go(after id: String) {
-        guard let at = fields.firstIndex(where: { $0.id == id }) else { return }
+        guard !parts, let at = fields.firstIndex(where: { $0.id == id }) else { return }
         if at + 1 < fields.count { focus = fields[at + 1].id } else {
             Haptics.shared.play(.medium)
             store.act(.start, seat: step.id, "submit")

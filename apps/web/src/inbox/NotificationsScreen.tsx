@@ -16,6 +16,7 @@ import { ideaProgress } from "../capture/filing.js";
 import { FilingHint, ideaFiling } from "../capture/FilingDialog.js";
 import { CaptureTranscript, IdeaStatus, ideaLabel } from "./CaptureTranscript.js";
 import { FileCapture } from "./FileCapture.js";
+import { MoveDialog } from "../components/MoveDialog.js";
 import { INBOX_CATEGORIES, type NotificationData, inboxRows, kindLabel, rowSummary, shortAge, unreadCount, type InboxCategory, type InboxRow } from "@based/brain";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { BasedButton, BasedEmpty, BasedInlineForm, BasedFaces, BasedIconButton, BasedListRow, BasedNavRow, BasedPicker, BasedSwitcher, BasedToast, BasedToken } from "@based/ui/astryx";
@@ -311,14 +312,14 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
   const listed = drawn && (!current || !!sheet);
   const nativeFrame: InboxFrame | undefined = listed ? { title: "Inbox", views, view, onView: (v) => { setView(v as InboxView); setSelected(undefined); }, onRefresh: async () => { await client.syncNow(); await inboxTicker(client).tick(); } } : undefined;
   const nativeList = nativeRows(), queue = useFilingQueue();
-  const filed: NativeSection[] = queue ? [{ id: "filing", title: "Quick notes", rows: [nativeList.row({ id: "filing-queue", title: queue.title, lead: symbolLead("inbox"), ...(queue.count ? { end: String(queue.count) } : {}) }, queue.open)] }] : [];
+  const filed: NativeSection[] = queue ? [{ id: "filing", title: "Quick notes", rows: [nativeList.row({ id: "filing-queue", title: queue.title, lead: symbolLead("inbox"), ...(queue.count ? { end: String(queue.count) } : {}) }, () => queue.open())] }] : [];
   useNativePart("inbox", !nativeFrame || view === "suggestions" || !snap ? undefined : {
     title: nativeFrame.title, views, view, ...(view === "all" ? { filters: FILTERS.map((f) => ({ id: f.id, label: f.label })), filter } : {}),
     sections: [...inboxSections(lines, now, captures).map((s) => ({ ...s, rows: s.rows.map(({ of, ...row }) => nativeList.row(row, () => setSelected(row.id), [
       { id: "done", ...(waits(of) ? { label: "Hide", symbol: "eye.slash", quiet: true as const } : { label: "Done", symbol: "checkmark" }), edge: "trailing", leaves: true, run: () => done(of) },
       { id: "open", label: "Open", symbol: "arrow.up.forward", edge: "leading", run: () => open(of) },
     ])) })), ...filed],
-    ...(rows.length ? {} : { empty: { title: empty.title, text: empty.text.replace("Press Q to write one down, or record it on your phone.", "Record one or type it with the microphone below.") } }),
+    ...(rows.length || filed.length ? {} : { empty: { title: empty.title, text: empty.text.replace("Press Q to write one down, or record it on your phone.", "Record one or type it with the microphone below.") } }),
   }, { ...nativeList.on, view: nativeFrame?.onView ?? (() => undefined), filter: setFilter, refresh: nativeFrame?.onRefresh ?? (() => undefined) });
 
   return (
@@ -353,7 +354,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
         ]}>
         {showSuggestions && !sideShown ? <BasedButton label="For you" variant="ghost" onClick={() => onNavigate({ name: "foryou" })} /> : null}
       </AreaActions>
-      {capture ? <CaptureDialog client={client} initial={capture} onClose={(page) => {
+      {capture ? <CaptureDialog client={client} initial={capture} inline={!phone} onClose={(page) => {
         setCapture(undefined);
         if (page) { setFilter(ALL); setView("all"); setSelected("page:" + page); }
       }} /> : null}
@@ -475,6 +476,9 @@ function Preview({ row, client, state, onNavigate, capture, revision, writable, 
   // Eine festgehaltene Idee, um die sich noch keine Ablage kümmert (keine Regel am Server, kein Datei-Ziel).
   // Hat die Idee einen Stand vom Server, sagt `IdeaStatus` selbst, warum sie liegt (ein Hinweis, nicht zwei).
   const unfiled = writable && data?.kind === "capture" && !filed && !data.captureIdea && !data.captureFiling && !data.captureFile?.mime?.startsWith("audio/");
+  // „You can file it from Inbox“ steht beim Festhalten: Ohne Regel am Server legt man die Idee hier von Hand ab.
+  const page = writable && data?.kind === "capture" && !filed && h.target?.type === "page" ? h.target.id : undefined;
+  const [filing, setFiling] = useState<string>();
   return (
     <article className="inbox-detail" data-testid="notifications-detail">
       <div className="inbox-back"><BasedButton label="Back" variant="ghost" icon={<Icon name="back" size={16} />} onClick={onBack} /></div>
@@ -493,6 +497,7 @@ function Preview({ row, client, state, onNavigate, capture, revision, writable, 
         {request ? null : <InboxRun key={h.id} notificationID={h.id} client={client} writable={writable} />}
         {filed || canOpen ? <BasedButton label={filed ? "Open filed idea" : targetLabel(h.target)} onClick={onOpen} /> : null}
         {filed && canOpen ? <BasedButton label="Open original" onClick={onOriginal} /> : null}
+        {page ? <BasedButton label="Move to…" onClick={() => setFiling(page)} /> : null}
         {data?.kind === "capture" && data.captureFile?.mime?.startsWith("audio/") ? (
           <CaptureTranscript key={"transcript-" + h.id} client={client} data={data} onSetup={onSetup} />
         ) : null}
@@ -506,6 +511,7 @@ function Preview({ row, client, state, onNavigate, capture, revision, writable, 
         {pending ? null : <BasedButton label="Mark done" keys={ACTION_KEYS.done} onClick={onDone} />}
       </div>
       {unfiled ? <FilingHint /> : null}
+      {page && filing === page ? <MoveDialog client={client} state={state} ids={[page]} onClose={() => setFiling(undefined)} onMoved={() => void client.agents({ op: "inboxDone", ids: row.ids })} /> : null}
       {row.items.length > 1 ? (
         <section className="inbox-detail-earlier" aria-label="Earlier">
           <h3 className="t-meta">Earlier</h3>

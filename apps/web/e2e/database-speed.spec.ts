@@ -79,6 +79,7 @@ test("Spalten und Rückweg aus der geöffneten Zeile", async ({ page }) => {
   for (let i = 0; i < 4; i++) {
     await page.keyboard.press("Alt+c");
     await page.getByTestId("type-text").click();
+    await page.keyboard.press("Enter"); // der Name steht zum Tippen bereit, Enter übernimmt ihn
     await expect(grid).toBeFocused();
   }
   await page.keyboard.press("Meta+ArrowDown");
@@ -120,6 +121,7 @@ test("Zurück nach manuellem Scrollen und Herausfiltern der geöffneten Zeile", 
   for (let i = 0; i < 3; i++) {
     await key("Alt+c");
     await page.getByTestId("type-text").click();
+    await page.keyboard.press("Enter"); // der Name steht zum Tippen bereit, Enter übernimmt ihn
     await expect(grid).toBeFocused();
   }
   await key("Alt+l");
@@ -196,6 +198,7 @@ test("20 Titel mit drei Spalten, Filter, Gruppe und Sichtwechsel", async ({ page
     await expect(page.getByRole("grid")).toBeFocused();
     await key("Alt+c");
     await page.getByTestId("type-" + type).click();
+    if (type !== "relation") await key("Enter");
   }
   await page.getByLabel("Related database").selectOption({ label: "Projekte" });
   await key("Escape");

@@ -124,6 +124,19 @@ export function Popover({ anchor, onClose, children, label, className, matchWidt
     setStyle({ top, left, ...(maxHeight !== undefined ? { maxHeight } : {}), ...(matchWidth ? { minWidth: Math.max(r.width, 200) } : {}) });
   }, [anchor, cover, matchWidth, host, layoutKey]);
 
+  // 26. 12.: Wird der Inhalt später breiter (Liste der Datenbanken einer Relation kommt nach), rückt es nach links,
+  // statt aus dem Fenster zu ragen.
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const watch = new ResizeObserver(() => setStyle((s) => {
+      const max = Math.max(8, window.innerWidth - 8 - el.offsetWidth);
+      return typeof s.left === "number" && s.left > max ? { ...s, left: max } : s;
+    }));
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
+
   // WebKit ignoriert focus() im noch unsichtbaren Editor. Beim Platzieren
   // jedes Textfeld vor der nächsten Taste fokussieren, auch in Zeilendetails.
   // 22.12.2026: Das gilt für jedes Popover, nicht nur für den Textzellen-Editor. Die Datumszelle bekam den Fokus erst

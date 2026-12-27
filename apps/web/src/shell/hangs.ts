@@ -8,7 +8,8 @@
 // - Langsame Eingaben: Event Timing (wo es das gibt), nur Ereignisname und Ziel (data-testid/Rolle) – nie Text.
 // - Laufender Hänger: ein Watchdog-Worker pingt, solange die Kette läuft (BSD-655); > 2 s ohne Antwort → Marker in
 //   IndexedDB; der nächste Start zeigt ihn.
-// - Store: Anfragen an den Worker über 1 s (Operationsname, ohne Inhalte), abzüglich der Zeit, in der der Hauptthread hing.
+// - Store: Anfragen an den Worker über 1 s (Operationsname, ohne Inhalte), abzüglich der Zeit, in der der Hauptthread hing
+//   oder der Rechner schlief (worker/awayClock.ts).
 // - Breadcrumbs: Route, Tastenkürzel, Klickziel, Slash-Befehl (noteBreadcrumb aus dem Kern).
 import {
   appendToSession, BreadcrumbTrail, deadMarkers, formatHangMs, FREEZE_MS, HANG_MARKER_GRACE_MS, HANG_MARKER_VERSION, HANG_STORE_KEY, hangReport, hangReportLines, HangMonitor, loafCulprit, markerHang,
@@ -191,10 +192,13 @@ export function waitedFor(t0: number, t1: number, list: readonly { op: string; m
 /** War die Seite seit `t0` verborgen? Dann hat auf die Antwort niemand gewartet, und ein Hänger bleibt ungemessen. */
 let hiddenSince: (t0: number) => boolean = () => false;
 
-/** Store-Anfrage beantwortet (aus StoreClient): über 1 s → Hänger „worker“ mit Operationsnamen. */
-export function noteStoreRequest(op: string, t0: number, t1: number) {
+/**
+ * Store-Anfrage beantwortet (aus StoreClient): über 1 s → Hänger „worker“ mit Operationsnamen. `away`: solange lief der Tab
+ * nicht (Ruhezustand); ein Hänger des Hauptthreads steckt darin schon mit drin.
+ */
+export function noteStoreRequest(op: string, t0: number, t1: number, away = 0) {
   if (hiddenSince(t0)) return;
-  const ms = t1 - t0 - hangMonitor.blockedBetween(t0, t1);
+  const ms = t1 - t0 - Math.max(away, hangMonitor.blockedBetween(t0, t1));
   if (ms < hangMonitor.thresholds.worker) return;
   const behind = waitedFor(t0, t1);
   onRecorded(hangMonitor.record({ ms, source: "worker", culprit: behind && behind !== op ? `store ${op} (waiting for ${behind})` : `store ${op}` }));
@@ -245,6 +249,7 @@ export function installHangMonitor(win: Window & typeof globalThis = globalThis 
   let timer: ReturnType<typeof setTimeout> | undefined;
   let last = 0;
   let throttledRun = 0;
+  let held: { ms: number; start: number; at: number } | undefined;
   let activeUntil = 0;
   // Seit wann (bzw. bis wann) die Kette lief – ein langer Frame außerhalb davon zählt über den Beobachter (Chromium).
   let chainStarted = Number.POSITIVE_INFINITY;
@@ -273,10 +278,17 @@ export function installHangMonitor(win: Window & typeof globalThis = globalThis 
     // WebKit/macOS drosselt Zeitgeber im Hintergrund (anderes Fenster vorn, App Nap) auf ~1 s, ohne dass die Seite
     // „hidden“ wird. Das sah aus wie Hänger von ~950 ms im Sekundentakt. Darum: ohne Fokus nicht messen, und eine
     // Folge von Verspätungen genau im Sekundenraster gilt als Drosselung, nicht als Hänger.
+    // Auch eine sichtbare Seite wird gedrosselt, wenn sich lange nichts am Fenster tut; der erste Takt wartet dann nur
+    // bis zum nächsten vollen Raster (26.12.: alle 30 s erst 435, dann 950 ms). Eine Verspätung bis zur Rasterweite
+    // zählt deshalb erst, wenn der Takt danach nicht im Raster liegt.
     const onGrid = Math.abs(late + TICK_MS - 1000) <= 25;
+    if (held && !onGrid) onRecorded(hangMonitor.record({ ...held, source: "main" }));
+    held = undefined;
     throttledRun = onGrid ? throttledRun + 1 : 0;
     if (late >= hangMonitor.thresholds.main && focused() && throttledRun < 2) {
-      onRecorded(hangMonitor.record({ ms: late, source: "main", start: t - late }));
+      const hang = { ms: late, start: t - late, at: Date.now() - late };
+      if (late + TICK_MS > 1025) onRecorded(hangMonitor.record({ ...hang, source: "main" }));
+      else held = hang;
       // BSD-655: ein eben beendeter Hänger ist ein Anlass – sonst käme pause beim Worker vor dem pong an, und sein
       // Marker bliebe auf „läuft noch“ stehen.
       activeUntil = Math.max(activeUntil, t + ACTIVE_MS);
@@ -294,6 +306,7 @@ export function installHangMonitor(win: Window & typeof globalThis = globalThis 
   const watch = () => {
     stopChain();
     throttledRun = 0;
+    held = undefined;
     if (visible() && focused()) {
       // Sichtbar und vorn: ein Anlass (das Fenster kommt nach vorn, gleich wird gezeichnet); wake schickt resume
       wake();

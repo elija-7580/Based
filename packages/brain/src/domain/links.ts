@@ -8,7 +8,7 @@
 // optional `label`). Sie gilt in beide Richtungen; die Kennung kommt aus den beiden Kennungen in fester Reihenfolge
 // (`derivedID`), darum entsteht dieselbe Verbindung nur einmal, egal von welcher Seite und auf welchem Gerät.
 // Datenformat: neue Record-Art, nur additiv – ältere Apps lassen sie unangetastet (ADR 0002), nichts wird umgeschrieben.
-import { derivedID, type WorkspaceStore } from "@based/core";
+import { notionUUID, derivedID, type WorkspaceStore } from "@based/core";
 import { listRecords, putRecord, removeRecord, MAIN_AGENT_ID } from "../agents/records.js";
 import type { ObjectRef, ObjectType } from "./relations.js";
 import { objectRefOf } from "./relations.js";
@@ -29,7 +29,7 @@ export interface ObjectLinkData {
 }
 
 /** Arten, die man von Hand verbinden kann (alles mit eigener Heimat in der App). */
-export const LINKABLE: readonly ObjectType[] = ["mail", "page", "row", "task", "project", "agent", "squad", "run", "routine", "plan", "person", "company", "file", "folder", "call"];
+export const LINKABLE: readonly ObjectType[] = ["notion", "mail", "page", "row", "task", "project", "agent", "squad", "run", "routine", "plan", "person", "company", "file", "folder", "call"];
 
 export const objectLinkID = (x: string, y: string) => derivedID(OBJECT_LINK_TYPE, x < y ? `${x}|${y}` : `${y}|${x}`);
 
@@ -97,6 +97,10 @@ export function undoUnlink(store: WorkspaceStore, token: string): boolean {
 function refFor(store: WorkspaceStore, id: string): ObjectRef | undefined {
   // An unverified ID must never grant a link to an account on the mail server.
   if (id.startsWith("mail:")) return;
+  if (id.startsWith("notion:")) {
+    const uuid = notionUUID(id.slice(7));
+    return uuid && id === "notion:" + uuid ? { type: "notion", id } : undefined;
+  }
   if (id === MAIN_AGENT_ID) return { type: "agent", id };
   return objectRefOf(store, id);
 }

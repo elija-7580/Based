@@ -1,10 +1,10 @@
-// BSD-220 Teil 3: Echtzeit-Text (Beta) – Seiten-Y.Docs über `<sync-url>/collab` (Hocuspocus, MIT) abgleichen. Die
+// BSD-220 Teil 3: Echtzeit-Text – Seiten-Y.Docs über `<sync-url>/collab` (Hocuspocus, MIT) abgleichen. Die
 // Regeln (Abstammung, Rückfall ohne /collab) liegen in @based/editor (CollabBinder); hier nur die Verbindung.
 // Token aus dem verschlüsselten Speicher, als Hocuspocus-Auth-Nachricht – nie in der URL.
 import { HocuspocusProvider } from "@hocuspocus/provider";
-import { CollabBinder, type CollabConnection, type CollabSource, type PresenceChannel, type YDocStore } from "@based/editor";
+import { CollabBinder, type CollabBinderOptions, type CollabConnection, type CollabSource, type PresenceChannel, type YDocStore } from "@based/editor";
 import type * as Y from "yjs";
-import type { SyncConfig } from "./worker/protocol.js";
+import { liveTextOn, type SyncConfig } from "./worker/protocol.js";
 
 /** `https://host/pfad` → `wss://host/pfad/collab`. */
 export function collabURL(syncURL: string): string {
@@ -25,13 +25,14 @@ export function connectHocuspocus(cfg: SyncConfig, name: string, doc: Y.Doc): Co
   let live = false;
   let dropped = false;
   let lost: (() => void) | undefined;
+  let everything: (() => void) | undefined;
   const provider = new HocuspocusProvider({
     url: collabURL(cfg.url),
     name,
     document: doc,
     token: cfg.token,
     onSynced: () => { live = true; dropped = false; settle?.ok(); },
-    onUnsyncedChanges: ({ number }) => { if (number === 0) acked?.ok(); },
+    onUnsyncedChanges: ({ number }) => { if (number === 0) { acked?.ok(); if (live) everything?.(); } },
     // Nicht von selbst wieder verbinden: erst `settle` im Binder entscheidet, ob dieses Dokument noch gilt.
     onDisconnect: () => {
       if (!live) return;
@@ -47,6 +48,7 @@ export function connectHocuspocus(cfg: SyncConfig, name: string, doc: Y.Doc): Co
     synced,
     destroy: () => provider.destroy(),
     presence,
+    onAcked: (fn) => { everything = fn; },
     onLost: (fn) => { lost = fn; if (dropped) fn(); },
     resume: () => {
       // „synced“ heißt nur, dass der Stand des Servers hier ist. Hier zählt die andere Richtung: der Server hat alles
@@ -62,19 +64,20 @@ export function connectHocuspocus(cfg: SyncConfig, name: string, doc: Y.Doc): Co
 }
 
 /** Binder für die Shell: verbindet nur, wenn ein Server eingestellt und Echtzeit-Text an ist. */
-export function createCollab(docStore: YDocStore, config: () => SyncConfig | undefined, unsynced?: (rootID: string) => Promise<boolean>, docName?: (rootID: string) => string, onWaiting?: (waiting: boolean) => void): CollabBinder {
+export function createCollab(docStore: YDocStore, config: () => SyncConfig | undefined, unsynced?: (rootID: string) => Promise<boolean>, docName?: (rootID: string) => string, onWaiting?: (waiting: boolean) => void, onSent?: CollabBinderOptions["onSent"]): CollabBinder {
   return new CollabBinder({
     docStore,
     ...(docName ? { docName } : {}),
     ...(unsynced ? { unsynced } : {}),
     ...(onWaiting ? { onWaiting } : {}),
+    ...(onSent ? { onSent } : {}),
     syncTimeoutMs: 2500,
     // Offline nicht erst auf einen Abgleich warten (der Editor öffnete sonst verzögert); ein gespeicherter Stand vom
     // Server verbindet trotzdem – der Provider holt nach, sobald das Netz zurück ist.
     online: () => globalThis.navigator?.onLine !== false,
     connect: (name, doc) => {
       const cfg = config();
-      if (!cfg?.url || !cfg.collab) return undefined;
+      if (!cfg || !liveTextOn(cfg)) return undefined;
       return connectHocuspocus(cfg, name, doc);
     },
   });

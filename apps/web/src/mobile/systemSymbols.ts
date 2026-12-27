@@ -25,7 +25,7 @@ const VERB: [RegExp, string][] = [
   [/^copy.*link/i, "link"], [/^connected/i, "point.3.connected.trianglepath.dotted"], [/^(delete|remove|move to trash|empty)/i, "trash"], [/^rename|^edit|^write/i, "pencil"], [/^(duplicate|copy)\b/i, "doc.on.doc"], [/^share|^export/i, "square.and.arrow.up"],
   [/^print/i, "printer"], [/^agenda|^calendar|event/i, "calendar"], [/^customize|^filter/i, "slider.horizontal.3"], [/^settings|^preferences/i, "gearshape"], [/^archive/i, "archivebox"],
   [/^move/i, "folder"], [/^mark .*unread/i, "envelope.badge"], [/^mark/i, "checkmark.circle"], [/^new chat/i, "square.and.pencil"], [/^(new|add|create)/i, "plus"], [/^import/i, "square.and.arrow.down"], [/^refresh|^sync|^retry/i, "arrow.clockwise"],
-  [/^assign task/i, "text.badge.plus"], [/^assign/i, "person.badge.plus"], [/^open/i, "arrow.up.forward"], [/^(stop|cancel)/i, "xmark"], [/^(mute|unsubscribe)/i, "bell.slash"], [/^show|^view/i, "eye"], [/^hide/i, "eye.slash"],
+  [/^assign task/i, "plus"], [/^assign/i, "person.badge.plus"], [/^open/i, "arrow.up.forward"], [/^(stop|cancel)/i, "xmark"], [/^(mute|unsubscribe)/i, "bell.slash"], [/^show|^view/i, "eye"], [/^hide/i, "eye.slash"],
 ];
 
 /** Zeichen der Datenbanken (packages/database-ui/src/ui.tsx), dort `db-…` genannt: Ein paar heißen wie eines oben und meinen etwas anderes. */

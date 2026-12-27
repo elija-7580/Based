@@ -6,7 +6,7 @@
 // meldet, was getippt wird, und bekommt den Wert nie zurück.
 import { MAIL_PROVIDERS, type MailAccount } from "@based/brain/mail";
 import { BasedConfirm } from "@based/ui/astryx";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { serverPlace } from "../connections/model.js";
 import { useAccountForm } from "../mail/AccountForm.js";
 import { useGoogleMailForm } from "../mail/GoogleMailForm.js";
@@ -41,7 +41,9 @@ function Form({ account, store }: { account: MailAccount | undefined; store: Mai
   ] satisfies NativeItem[] });
   const own = second && !f.google, link = own ? f.preset?.appPassword : undefined;
   const failed = errors.form ?? f.reconnect;
-  useNativeForm(f.signIn ? undefined : {
+  // Die Signatur liegt über diesem Formular, wie die Anmeldung bei Google: Danach steht hier noch, was geändert war.
+  const signature = useSyncExternalStore(store.subscribe, () => store.getState().signatureDialog);
+  useNativeForm(f.signIn || signature !== undefined ? undefined : {
     // Der zweite Schritt ist ein neues Blatt: Das Passwortfeld bekommt die Tastatur.
     id: account ? "account:" + account.id : "account:" + step, title: account ? "Edit " + account.name : "Add email account", close: "Cancel",
     save: { label: f.action }, ...(busy ? { busy: true as const } : {}), ...(failed ? { error: failed } : {}), ...(!account && email.trim() ? { dirty: true as const } : {}),
@@ -87,7 +89,7 @@ function Form({ account, store }: { account: MailAccount | undefined; store: Mai
     press: (id) => {
       if (id === "google") { f.setPassword(""); f.setSignIn(true); }
       else if (id === "app-password" && link) openOutside(link.url);
-      else if (id === "signature" && account) { close(); store.showSignatureDialog(account.id); }
+      else if (id === "signature" && account) { if (!f.changed) close(); store.showSignatureDialog(account.id); }
       else if (id === "settings") f.setSettingsOpen(!f.settingsOpen);
       else if (id === "remove") setRemoving(true);
     },
@@ -97,7 +99,11 @@ function Form({ account, store }: { account: MailAccount | undefined; store: Mai
     {f.signIn ? <NativeGoogleMail accountID={account?.id} email={f.valid ? email.trim() : undefined} target={f.target} onBack={() => f.setSignIn(false)} onDone={done} /> : null}
     {account ? <BasedConfirm open={removing} onClose={() => setRemoving(false)} title={`Remove ${account.name}?`} actionLabel="Remove account"
       description="This deletes scheduled messages and local copies for this account. Mail at your provider stays intact."
-      onConfirm={async () => { await store.removeAccount(account.id).catch((e: unknown) => store.notify(e instanceof Error ? e.message : String(e), "error")); close(); }} /> : null}
+      onConfirm={async () => {
+        // Misslingt es, gibt es das Konto noch: Das Blatt bleibt und sagt, warum.
+        try { await store.removeAccount(account.id); } catch (e) { f.setErrors({ form: e instanceof Error ? e.message : String(e) }); return; }
+        close();
+      }} /> : null}
   </>;
 }
 
@@ -125,7 +131,7 @@ function NativeGoogleMail({ onBack, ...props }: Parameters<typeof useGoogleMailF
           { kind: "text" as const, id: "client-id", label: "Web client ID", keys: "url" as const, value: f.clientID, ...problem(f.problem) },
           secretField({ id: "client-secret", label: "Client secret" }),
         ] },
-        { id: "setup", note: "Let an AI that can use your browser do the setup. You sign in and paste the secret yourself.", items: [
+        { id: "setup", note: "Open Google Cloud, create the web client with the redirect URI and paste its ID and secret above. The setup prompt lets an AI on your computer guide you instead.", items: [
           { kind: "info" as const, id: "open:client", label: "Open in browser", value: "Google Cloud", link: true as const },
           ...(contacts ? [{ kind: "info" as const, id: "open:contacts", label: "Open in browser", value: "People API", link: true as const }] : []),
           ...(calendar ? [{ kind: "info" as const, id: "open:calendar", label: "Open in browser", value: "CalDAV API", link: true as const }] : []),

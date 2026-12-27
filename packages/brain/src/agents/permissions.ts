@@ -110,10 +110,12 @@ export function parseLayer(text: string): { mode?: PermissionMode; rules: Permis
   if (trimmed.startsWith("{")) {
     try {
       const v = JSON.parse(trimmed) as { permissions?: Record<string, JSONValue> } & Record<string, JSONValue>;
-      const p = (v.permissions ?? v) as Record<string, JSONValue>;
+      const p = (v.permissions === undefined ? v : v.permissions) as Record<string, JSONValue> | null;
+      if (p === null || typeof p !== "object" || Array.isArray(p)) return { rules, errors: ["permissions must be an object"] };
       for (const e of ["deny", "ask", "allow"] as const) {
         const list = p[e];
-        if (!Array.isArray(list)) continue;
+        if (list === undefined) continue;
+        if (!Array.isArray(list)) { errors.push(`${e} must be a list`); continue; }
         for (const s of list) {
           const r = typeof s === "string" ? parseRuleSpec(e, s) : undefined;
           if (r) rules.push(r);
@@ -338,18 +340,21 @@ const PAGE_KEYS = ["page_id", "row_id", "taskID", "databaseID", "parent_id", "bl
 const strings = (v: unknown): string[] => (typeof v === "string" && v !== "" ? [v] : Array.isArray(v) ? v.flatMap((x) => (typeof x === "string" && x !== "" ? [x] : [])) : []);
 const asRecord = (v: unknown) => (v !== null && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : undefined);
 
-/** Alle Seiten, die ein Aufruf nennt (Ziel, Elternseite, `ids`, einzelne Zeilen), für die Regeln des Besitzers. */
+/** Alle Seiten, die ein Aufruf nennt (Ziel, Elternseite, Nachbarseite, `ids`, einzelne Zeilen), für die Regeln des Besitzers. */
 export function touchedPages(input: unknown): string[] {
   const o = asRecord(input);
   if (!o) return [];
   const rows = Array.isArray(o.rows) ? o.rows.flatMap((r) => { const row = asRecord(r); return row ? PAGE_KEYS.flatMap((k) => strings(row[k])) : []; }) : [];
-  return [...new Set([...PAGE_KEYS.flatMap((k) => strings(o[k])), ...strings(o.ids), ...rows])];
+  return [...new Set([...PAGE_KEYS.flatMap((k) => strings(o[k])), ...[o.before, o.after].flatMap(strings).filter((x) => !/^\d{4}-\d{2}/.test(x)), ...strings(o.ids), ...rows])];
 }
 
 /** Alle Angaben eines Aufrufs, auf die das Muster einer Regel zielen kann (nicht der Inhalt einer Seite). */
 export function ruleArguments(input: unknown): string[] {
   const o = asRecord(input);
-  return o ? [...new Set(["page_id", "database_id", "projectName", "projectID", "project_id", "project", "title", "name", "query", "id", "ids", "url", "command", "path", "to"].flatMap((k) => strings(o[k])))] : [];
+  if (!o) return [];
+  // Empfänger stehen auch als Liste in einem Text („Ann <ann@x.org>, bob@y.org“): jede Adresse zählt für sich.
+  const people = ["to", "cc", "bcc", "guests", "attendees"].flatMap((k) => strings(o[k])).flatMap((s) => [s, ...(s.match(/[^\s,;<>"]+@[^\s,;<>"]+/g) ?? [])]);
+  return [...new Set([...["page_id", "database_id", "projectName", "projectID", "project_id", "project", "title", "name", "query", "id", "ids", "url", "command", "path"].flatMap((k) => strings(o[k])), ...people])];
 }
 
 /** Zielseite eines Aufrufs (für Pfad-Regeln): die Seite selbst oder die Elternseite, unter der etwas entsteht. */

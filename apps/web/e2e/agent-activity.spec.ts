@@ -21,7 +21,7 @@ test("Auftrag und Routine synchronisieren, nur den sicheren Fehlschlag am Server
         await control.scrollIntoViewIfNeeded();
         await expect(control).toBeInViewport();
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
-        await page.screenshot({ path: `../../docs/design/screens/web-accept-${name}-${theme}-${width}.jpg`, quality: 85 });
+        await page.screenshot({ path: `test-results/screens/web-accept-${name}-${theme}-${width}.jpg`, quality: 85 });
       }
     }
     await page.setViewportSize(original);

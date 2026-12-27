@@ -4,9 +4,9 @@
 // Die Verbindungen des Servers (shared-accounts.ts) als Werkzeuge für Agenten und Abo-Chats. Namen wie in der App
 // (`mcp__<verbindung>__<werkzeug>`), damit Regeln überall gleich greifen. Wer was darf, wird bei jedem Aufruf neu
 // geprüft: Schalter „Let agents use it“, Liste des Agenten, Liste des Projekts.
-import { AgentStore, connectionsFor, defaultMainAgent, listConnections, MAIN_AGENT_ID, Permissions, type AgentData, type Connection, type ProjectData, type ToolHost, type ToolResult } from "@based/brain";
+import { AgentStore, companyCall, connectionsFor, defaultMainAgent, listConnections, MAIN_AGENT_ID, pagePathCandidates, Permissions, readsForeign, returnsForeign, startsForeign, touchedPages, type AgentData, type Connection, type ProjectData, type ToolHost, type ToolResult } from "@based/brain";
 import { httpTransport, McpConnection, McpToolHost } from "@based/brain/mcp";
-import type { JSONValue, WorkspaceStore } from "@based/core";
+import { trashedPages, type JSONValue, type WorkspaceStore } from "@based/core";
 import { drivePermits, driveReads } from "./google-drive.js";
 import type { SharedAccounts } from "./shared-accounts.js";
 
@@ -36,16 +36,68 @@ export function runScope(store: WorkspaceStore, runID: string): (ConnectionScope
 }
 
 /**
- * Verbote aus den Regeln von Agent und Projekt; die des Hauptagenten prüft `mcpRuleRefusal`. Schreibendes fragt über
- * MCP immer, eine ask-Regel zählt deshalb nur beim Lesen: dafür gibt es keine Rückfrage, also heißt sie nein.
+ * Verbote aus den Regeln von Agent und Projekt eines Laufs, mit den Angaben und Seiten des Aufrufs; die des Hauptagenten
+ * prüft `mcpRuleRefusal`. `asks`: der Aufruf wird ohnehin zur Rückfrage im Eingang. Sonst kann niemand antworten, und eine
+ * ask-Regel heißt nein.
  */
-export function scopeRefusal(scope: ConnectionScope | undefined, tool: string, write: boolean): string | undefined {
-  if (!scope) return "This run has ended.";
-  for (const rules of [scope.agent?.permissions?.rules, scope.project?.permissions]) {
-    const effect = rules ? Permissions.from(rules).ruleVerdict({ tool: tool.startsWith("mcp__") ? tool : "based." + tool }, write)?.effect : undefined;
-    if (effect === "deny" || (effect === "ask" && !write)) return "Not allowed by the permission rules in Based.";
+function rulesRefusal(store: WorkspaceStore, layers: readonly (string | undefined)[], tool: string, asks: boolean, input: unknown): string | undefined {
+  const rules = layers.filter((r) => r?.trim());
+  if (!rules.length) return undefined;
+  const ids = tool === "empty_trash" ? trashedPages(store).map((b) => b.id) : touchedPages(input);
+  const call = companyCall(tool, input, ids.flatMap((id) => pagePathCandidates(store, id)));
+  for (const text of rules) {
+    const effect = Permissions.from(text!).ownRules(call)?.effect;
+    if (effect === "deny") return "Not allowed by the permission rules in Based.";
+    if (effect === "ask" && !asks) return "Not allowed: a permission rule in Based says to ask first, and this run cannot ask. Tell the user that this step needs their approval.";
   }
   return undefined;
+}
+
+export function scopeRefusal(store: WorkspaceStore, scope: ConnectionScope | undefined, tool: string, asks: boolean, input: unknown): string | undefined {
+  if (!scope) return "This run has ended.";
+  return rulesRefusal(store, [scope.agent?.permissions?.rules, scope.project?.permissions], tool, asks, input);
+}
+
+/**
+ * Läufe über ein Abo rufen die Werkzeuge des Workspaces über `/mcp?run=`: auch dort gelten die Regeln ihres Agenten und
+ * Projekts, und wer fremden Text gelesen hat, legt keine Routine ohne Rückfrage an (wie im AgentRunner).
+ */
+export class RunRules {
+  constructor(private readonly store: WorkspaceStore) {}
+
+  /** Die Regeln des letzten Laufs, bis sich im Workspace etwas ändert: eine Seitenliste fragt sie für jede Seite. */
+  private last: { runID: string; revision: number; layers: readonly (string | undefined)[] } | undefined;
+
+  refusal(runID: string, tool: string, asks: boolean, input: unknown): string | undefined {
+    const { revision } = this.store;
+    if (this.last?.runID !== runID || this.last.revision !== revision) this.last = { runID, revision, layers: this.layers(runID) };
+    return rulesRefusal(this.store, this.last.layers, tool, asks, input);
+  }
+
+  private layers(runID: string): readonly (string | undefined)[] {
+    const agents = new AgentStore(this.store), run = agents.run(runID)?.data;
+    if (!run) return [];
+    const own = run.agentID && run.agentID !== MAIN_AGENT_ID ? agents.agents().find((a) => a.id === run.agentID)?.data : undefined;
+    const project = run.projectID ? agents.projects().find((p) => p.id === run.projectID)?.data : undefined;
+    return [own?.permissions?.rules, project?.permissions];
+  }
+
+  /** Steht am Lauf, nicht im Speicher: es gilt auch nach einem Neustart und für die Läufe, die er weitergibt. */
+  note(runID: string, tool: string, output: string) {
+    const agents = new AgentStore(this.store), run = agents.run(runID)?.data;
+    if (!run) return;
+    if (!run.foreign && (readsForeign(tool) || returnsForeign(tool, output))) agents.updateRun(runID, { foreign: true });
+  }
+
+  /** In derselben Transaktion wie das Werkzeug, das Läufe oder Pläne anlegt. */
+  pass(runID: string, tool: string, output: string) {
+    new AgentStore(this.store).passForeign(runID, tool, output);
+  }
+
+  askRoutine(runID: string): boolean {
+    const run = new AgentStore(this.store).run(runID)?.data;
+    return !run || run.agentID !== MAIN_AGENT_ID || !!run.projectID || startsForeign(run);
+  }
 }
 
 export class SharedConnectionTools {

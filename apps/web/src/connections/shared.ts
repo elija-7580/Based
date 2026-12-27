@@ -149,6 +149,11 @@ export class SharedAccountsClient {
   find(c: Pick<Connection, "id" | "data">): SharedConnection | undefined {
     return this.state.connections.find((x) => x.id === c.id && x.url === c.data.url);
   }
+  async notionProposals(id:string,key?:string):Promise<import("@based/brain/mcp").NotionProposal[]> {
+    const r=await this.send("POST","/connections/v1/mcp/"+encodeURIComponent(id)+"/proposals",{key});
+    if(!r.ok)throw new Error("Check the server for pending proposals.");
+    return r.json();
+  }
   putConnection = (id: string, url: string, grant: SharedGrant, access?: DriveAccess) => this.change("PUT", `/connections/v1/mcp/${encodeURIComponent(id)}`, { url, ...grant, ...(access ? { access } : {}) });
   setDriveAccess = (id: string, access: DriveAccess) => this.change("PUT", `/connections/v1/mcp/${encodeURIComponent(id)}/access`, { access });
   removeConnection = (id: string) => this.drop(`/connections/v1/mcp/${encodeURIComponent(id)}`, (s) => s.connections.some((c) => c.id === id));
@@ -240,9 +245,9 @@ async function unwrap(r: Response): Promise<Response> {
     if (value) { const next = new Uint8Array(head.length + value.length); next.set(head); next.set(value, head.length); head = next; }
     const cut = head.indexOf(10);
     if (cut >= 0) {
-      const info = JSON.parse(new TextDecoder().decode(head.subarray(0, cut))) as { status: number; type?: string; session?: string };
+      const info = JSON.parse(new TextDecoder().decode(head.subarray(0, cut))) as { status: number; type?: string; session?: string; retryAfter?: string };
       const rest = head.slice(cut + 1);
-      const headers = new Headers({ ...(info.type ? { "Content-Type": info.type } : {}), ...(info.session ? { "mcp-session-id": info.session } : {}) });
+      const headers = new Headers({ ...(info.retryAfter ? {"Retry-After":info.retryAfter} : {}), ...(info.type ? { "Content-Type": info.type } : {}), ...(info.session ? { "mcp-session-id": info.session } : {}) });
       if ([204, 205, 304].includes(info.status)) { void reader.cancel(); return new Response(null, { status: info.status, headers }); }
       const body = new ReadableStream<Uint8Array>({
         start: (c) => { if (rest.length) c.enqueue(rest); },

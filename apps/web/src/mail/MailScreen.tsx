@@ -59,6 +59,7 @@ import { useIsPhone } from "../phone/usePhoneLayout.js";
 import { NativeCompose } from "../mobile/NativeCompose.js";
 import { NativeMailAccount } from "../mobile/NativeMailAccount.js";
 import { NativeSignature } from "../mobile/NativeMailSignature.js";
+import { appShellPort } from "../desktop.js";
 import { NativeSavedSearch } from "../mobile/NativeSavedSearch.js";
 import { NativeMailBlank, NativeMailbox, NativeMailList, NativeThread } from "../mobile/NativeMail.js";
 import { useWebDraft } from "../mobile/mailText.js";
@@ -291,12 +292,12 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
       /** ⇧L: Farbe der Flagge wählen, am Knopf der Lesefläche, sonst an der Zeile. */
       flagColor: (at?: Element) => {
         const id = target(), many = picked(undefined), ids = many ?? (id ? [id] : []);
-        const rows = store.getState().threads.filter((t) => ids.includes(t.id)), one = rows.length === 1 ? rows[0] : undefined;
+        const st = store.getState(), rows = ids.flatMap((x) => st.threads.find((t) => t.id === x) ?? (st.open?.id === x ? st.open : [])), one = rows.length === 1 ? rows[0] : undefined;
         const anchor = at ?? document.querySelector("[data-testid=mail-flag]") ?? (id ? document.getElementById(rowID(id)) : null);
         if (anchor && ids.length) openFlagMenu(anchor, one?.flagColor, rows.some((t) => t.flagged), (color) => void store.setFlagColor(ids, color));
       },
       junk: (which?: string) => {
-        const many = picked(which), out = store.getState().selection.view === "junk";
+        const many = picked(which), out = !!many?.every((id) => store.inJunk(id));
         if (many) void store.moveMany(many, out ? "inbox" : "junk", (n) => (n === 1 ? "Moved" : `Moved ${n} conversations`) + (out ? " to Inbox" : " to Junk"));
         else moveAway((id) => store.junk(id), which);
       },
@@ -823,7 +824,7 @@ const ThreadList = memo(function ThreadList({ client, s, store, act, compact, ta
     ...(!desktopAlerts.supported() || desktopAlerts.blocked() ? [] : notifying ? [
       { label: "Turn off notifications", description: alertMode === "vip" ? "On for VIPs" : "On for all new mail", onSelect: () => mailAlerts.set("off") },
       alertMode === "vip" ? { label: "Notify me about all new mail", onSelect: () => mailAlerts.set("all") } : { label: "Notify me about VIPs only", onSelect: () => mailAlerts.set("vip") },
-    ] : [{ label: "Turn on notifications", description: "New mail while Based is in the background", onSelect: () => { mailAlerts.set("all"); void desktopAlerts.set(true).then((on) => { if (!on) store.notify("Notifications are blocked for Based in this browser.", "error"); }); } }]),
+    ] : [{ label: "Turn on notifications", description: "New mail while Based is in the background", onSelect: () => { mailAlerts.set("all"); void desktopAlerts.set(true).then((on) => { if (!on) store.notify(appShellPort() ? "Notifications are blocked for Based. Allow them in Settings." : "Notifications are blocked for Based in this browser.", "error"); }); } }]),
     ...(following.length ? [{ label: suggesting ? "Turn off follow-up suggestions" : "Suggest follow-ups", description: suggesting ? "On for questions without a reply" : "When no one answers a question in 3 days", onSelect: () => void store.suggestFollowUps(following.map((a) => a.id), !suggesting) }] : []),
     ...(store.canFetchImages() ? [s.imageMode === "auto"
       ? { label: "Ask before loading images", description: "Now: images load through your Based server", onSelect: () => store.setImageMode("ask") }
@@ -1079,7 +1080,7 @@ function Reader({ client, s, quiet, store, act, covered, native = false }: { /**
   if (native) {
     const continues = (mode: ComposeMode, word: string, other: string) => (store.unfinished(id, mode) ? "Continue " + word : other);
     const menu: BasedMenuItem[] = [
-      ...(thread ? readerEntries({ store, thread, from: correspondent(thread.messages, self), inJunk: s.selection.view === "junk", onJunk: () => act.junk(id), onPrint: () => void printConversation(store), onRedirect: undefined }) : [])
+      ...(thread ? readerEntries({ store, thread, from: correspondent(thread.messages, self), inJunk: store.inJunk(id), onJunk: () => act.junk(id), onPrint: () => void printConversation(store), onRedirect: undefined }) : [])
         .flatMap((e): BasedMenuItem[] => ("run" in e && e.run ? [{ label: e.label, ...(e.danger ? { danger: true } : {}), onSelect: () => { void e.run!(); } }] : "separator" in e ? [{}] : [])),
       ...(thread && mayAssign ? [{}, { label: "Assign to agent…", onSelect: () => setAssigning(id) }] : []),
     ];
@@ -1113,7 +1114,7 @@ function Reader({ client, s, quiet, store, act, covered, native = false }: { /**
           <BasedIconButton label={summary?.unread ? "Mark as read" : "Mark as unread"} tooltip={`${summary?.unread ? "Mark as read" : "Mark as unread"} (U)`} keys="U" icon={<Icon name="mail" filled={!!summary?.unread} />} onClick={() => void store.toggleUnread(id)} testID="mail-unread" />
           <BasedIconButton label="Flag" tooltip={`${summary?.flagged ? "Remove flag" : "Flag"} (L)`} keys="L" pressed={!!summary?.flagged} icon={<span className="mail-flag-icon" style={summary?.flagColor ? { color: FLAG_TONE[summary.flagColor] } : undefined}><Icon name="flag" filled={!!summary?.flagged} /></span>} onClick={() => void store.toggleFlag(id)} testID="mail-flag" />
           {thread ? <BasedIconButton label="More actions" tooltip="More" keys={ACTION_KEYS.more} icon={<Icon name="more" />} menu={{ expanded: false }} testID="mail-reader-more"
-            onClick={(at) => openReaderMenu(at, { store, thread, from: correspondent(thread.messages, self), inJunk: s.selection.view === "junk", onJunk: () => act.junk(id),
+            onClick={(at) => openReaderMenu(at, { store, thread, from: correspondent(thread.messages, self), inJunk: store.inJunk(id), onJunk: () => act.junk(id),
               onFlagColor: () => act.flagColor(at), onPrint: () => void printConversation(store), onRedirect: received && store.knowsMarks() ? () => setRedirecting(received.id) : undefined })} /> : null}
         </div>
       </header>

@@ -8,7 +8,7 @@ import { installMailFake, SIGNATURE_HTML, SIGNATURE_LOGO, type MailFakeControl, 
 // Bereich „Mail“ (Elija 11.12.2026): Posteingang lesen, Unterhaltung öffnen, antworten, archivieren – mit Maus und
 // Tastatur. Aufbau seit dem Redesign: Kopf mit Reitern statt Ordnerspalte, eine Zeile je Unterhaltung mit
 // Datumsgruppen, die Lesefläche ersetzt die Liste. Ohne Server: die Attrappe aus mail-fake.ts hängt als `__based.mailApi` in der Seite. Fotos
-// (BASED_SCREENSHOTS=1, Chromium): docs/design/screens/web-mail-<zustand>-<theme>-<breite>.png.
+// (BASED_SCREENSHOTS=1, Chromium): test-results/screens/web-mail-<zustand>-<theme>-<breite>.png.
 
 type Theme = "light" | "dark";
 const SIZES = [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }] as const;
@@ -1465,7 +1465,7 @@ for (const theme of ["light", "dark"] as const) test(`Mail neben der Lesefläche
   if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") for (const size of [SIZES[0], SIZES[2]]) {
     await page.setViewportSize(size);
     await page.waitForTimeout(300);
-    await page.screenshot({ path: `../../docs/design/screens/web-mail-split-picked-${theme}-${size.width}.png` });
+    await page.screenshot({ path: `test-results/screens/web-mail-split-picked-${theme}-${size.width}.png` });
   }
   await page.setViewportSize({ width: 1280, height: 820 });
   // Archivieren gilt für alle drei; danach steht rechts wieder der leere Platz der Lesefläche
@@ -1790,7 +1790,7 @@ async function photo(browser: Browser, shot: Shot, theme: Theme, width: number) 
     if (!shot.keepPointer) await page.mouse.move(1, 1);
     await page.waitForTimeout(350);
     expect(await noSideScroll(page)).toBe(true);
-    await page.screenshot({ path: `../../docs/design/screens/web-mail-${shot.name}-${theme}-${width}.png` });
+    await page.screenshot({ path: `test-results/screens/web-mail-${shot.name}-${theme}-${width}.png` });
   } finally {
     await context.close();
   }
@@ -1918,7 +1918,7 @@ for (const theme of ["light", "dark"] as const) test(`Formatierter Text: Leiste,
     for (const size of [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }]) {
       await page.setViewportSize(size);
       await page.waitForTimeout(300);
-      await page.screenshot({ path: `../../docs/design/screens/web-mail-format-${theme}-${size.width}.png` });
+      await page.screenshot({ path: `test-results/screens/web-mail-format-${theme}-${size.width}.png` });
     }
   }
 
@@ -2003,7 +2003,7 @@ for (const theme of ["light", "dark"] as const) test(`Formatierter Text: Größe
     for (const size of [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }]) {
       await page.setViewportSize(size);
       await page.waitForTimeout(300);
-      await page.screenshot({ path: `../../docs/design/screens/web-mail-format-image-${theme}-${size.width}.png` });
+      await page.screenshot({ path: `test-results/screens/web-mail-format-image-${theme}-${size.width}.png` });
     }
     await page.setViewportSize({ width: 1280, height: 820 });
   }

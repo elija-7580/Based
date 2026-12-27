@@ -31,6 +31,13 @@ final class BasedScene: UIResponder, UIWindowSceneDelegate {
         for context in contexts { controller.inbox.receive(context.url) }
     }
 
+    /// iOS takes a scene away that nobody has looked at for long, and makes a new one later. The old workspace has to let go
+    /// of the files on this device by then.
+    func sceneDidDisconnect(_ scene: UIScene) {
+        controller.leave()
+        window = nil
+    }
+
     func sceneDidBecomeActive(_ scene: UIScene) {
         NativeInbox.active = controller.inbox
         controller.inbox.notify()
@@ -189,6 +196,17 @@ final class BasedViewController: UIViewController, WKNavigationDelegate, WKUIDel
         setNeedsStatusBarAppearanceUpdate()
     }
 
+    /// For good. The web view holds those who hear its messages, and the bars hold the web view: one of the two has to let go.
+    func leave() {
+        guard isViewLoaded else { return }
+        inbox.enabled = false
+        bars.remove()
+        bars.enabled = false
+        browser.configuration.userContentController.removeAllScriptMessageHandlers()
+        browser.stopLoading()
+        host.stop()
+    }
+
     @objc private func start() {
         browser.isHidden = true
         message.text = "Opening Based…"
@@ -320,7 +338,20 @@ final class BasedViewController: UIViewController, WKNavigationDelegate, WKUIDel
                  decisionHandler: @escaping (WKPermissionDecision) -> Void) {
         let trusted = inbox.enabled && frame.isMainFrame && origin.protocol == "http"
             && origin.host == AppRoutes.host && origin.port == Int(AppRoutes.port)
-        decisionHandler(trusted ? .prompt : .deny)
+        // iOS itself asks for the microphone, with the name of the app. WebKit would ask once more, for “127.0.0.1”.
+        let answer: WKPermissionDecision = !trusted ? .deny : type == .microphone ? .grant : .prompt
+        settled { decisionHandler(answer) }
+    }
+
+    /// Runs once no sheet is on its way out: “Record a voice note” closes its sheet, and a question on top of a closing sheet never appears.
+    private func settled(_ tries: Int = 20, _ run: @escaping () -> Void) {
+        var top: UIViewController? = view.window?.rootViewController
+        while let next = top?.presentedViewController, !next.isBeingDismissed { top = next }
+        guard tries > 0, top?.presentedViewController != nil else { run(); return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+            guard let self else { run(); return }
+            self.settled(tries - 1, run)
+        }
     }
 }
 
@@ -335,27 +366,28 @@ extension BasedViewController: WKDownloadDelegate {
                   completionHandler: @escaping (URL?) -> Void) {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         let name = (suggestedFilename as NSString).lastPathComponent
-        guard !name.isEmpty, !name.hasPrefix("."), name != "/" else { completionHandler(nil); return }
+        guard !name.isEmpty, !name.hasPrefix("."), name != "/" else { completionHandler(nil); lost(); return }
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
             let destination = directory.appendingPathComponent(name)
             downloads[ObjectIdentifier(download)] = destination
             completionHandler(destination)
-        } catch { completionHandler(nil) }
+        } catch { completionHandler(nil); lost() }
     }
 
     func downloadDidFinish(_ download: WKDownload) {
         guard let url = downloads.removeValue(forKey: ObjectIdentifier(download)) else { return }
         Task { [weak self] in
-            guard let top = await self?.free() else { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()); return }
+            guard let top = await self?.free(300) else { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()); return }
             Self.share(url, over: top)
         }
     }
 
     /// Who can show something now. A sheet of SwiftUI may be open, and only the topmost one can show another. While one is
     /// still closing iOS refuses the next without a word, so this waits a moment for it.
-    private func free() async -> UIViewController? {
-        for _ in 0..<30 {
+    /// A finished file waits longer: it is there only once.
+    private func free(_ tries: Int = 30) async -> UIViewController? {
+        for _ in 0..<tries {
             var top: UIViewController = self
             while let next = top.presentedViewController, !next.isBeingDismissed { top = next }
             if top.presentedViewController == nil, !top.isBeingPresented, top.viewIfLoaded?.window != nil { return top }
@@ -379,6 +411,10 @@ extension BasedViewController: WKDownloadDelegate {
             try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
         }
         guard (error as NSError).code != NSURLErrorCancelled else { return }
+        lost()
+    }
+
+    private func lost() {
         let alert = UIAlertController(title: "Couldn’t export the file", message: "Check the available storage and try again.", preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "OK", style: .default))
         Task { [weak self] in await self?.free()?.present(alert, animated: true) }

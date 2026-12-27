@@ -36,6 +36,9 @@ export async function failure(r: Response, fallback: string): Promise<Error> {
   return data?.secondFactor === true ? new SecondFactorNeeded(text) : new Error(text);
 }
 
+/** Der Server kennt diese Auskunft nicht oder gibt sie diesem Gerät nicht: noch einmal fragen ändert nichts. */
+export const unsupported = (r: Response): boolean => [401, 403, 404, 405].includes(r.status);
+
 /** Name dieses Geräts in der Geräteliste. */
 export function thisDeviceName(agent = globalThis.navigator?.userAgent ?? "", native = "__TAURI_INTERNALS__" in globalThis): string {
   const system = /iPhone/.test(agent) ? "iPhone" : /iPad/.test(agent) ? "iPad" : /Android/.test(agent) ? "Android" : /Mac/.test(agent) ? "Mac" : /Windows/.test(agent) ? "Windows" : /Linux/.test(agent) ? "Linux" : "";
@@ -108,6 +111,9 @@ export const newRecoveryCodes = (server: SyncConfig, current: string, secondFact
   owner<NewCodes>(server, "/account/v1/recovery-codes", { current, secondFactor, keepUntilReceived: true }, "Could not create recovery codes.").then((r) => received(server, r));
 export const setTokenAccess = (server: SyncConfig, current: string, remote: boolean, secondFactor?: string) =>
   owner<{ tokenRemote: boolean }>(server, "/account/v1/token-access", { current, remote, secondFactor }, "Could not change the setting.");
+/** Konto des Besitzers löschen: Seiten, Mitglieder und gekoppelte Geräte bleiben am Server. */
+export const deleteAccount = (server: SyncConfig, current: string, secondFactor?: string) =>
+  owner<{ signedOut: number }>(server, "/account/v1/delete", { current, secondFactor }, "Could not delete the account.");
 export const signOut = (server: SyncConfig) => owner<{ ok: true }>(server, "/account/v1/logout", {}, "Could not sign out.");
 
 /** Gleiche Regeln wie der Server (account.ts), damit der Fehler schon im Formular steht. */

@@ -70,7 +70,7 @@ Raycast (command menu). Name the reference for every change.
 ## 3. Journeys, in order of importance
 
 Each journey counts when it is on `main`, the polish checklist is done for its screens (1280 × 820, 900 × 600,
-1728 × 1000, light and dark, all states, screenshots into `docs/design/screens/2026-12-18/`), every fixed violation
+1728 × 1000, light and dark, all states, screenshots into `docs/design/screens/archive/2026-12-18/`), every fixed violation
 has a test, and the step counts are written down. **Fewer journeys that are completely right beat more that mostly
 are.**
 

@@ -185,6 +185,17 @@ describe("Besprechung auf einer Seite der App", () => {
     expect(a.store.blocks.get("t1")!.props!.color).toBeUndefined();
   });
 
+  it("hält nur die eigene Wiedergabe an und sagt beim Löschen, worauf es wartet", async () => {
+    const a = open({ meeting: DONE!, more: TALK });
+    a.tape!.set({ playback: { meetingID: "other", from: 0, position: 1, playing: true } });
+    await a.act("m", "hush");
+    expect(a.tape!.calls).not.toContain("hush");
+    a.tape!.set({ playback: { meetingID: "m", from: 0, position: 1, playing: true }, processing: ["m"] });
+    await a.act("m", "hush");
+    expect(a.tape!.calls).toContain("hush");
+    expect((await a.act("m", "delete"))!.say).toContain("still being transcribed");
+  });
+
   it("ist ohne Rechte und ohne Aufnahmegerät nur zu lesen", async () => {
     const a = open({ meeting: { ...DONE!, context: [{ id: "c", kind: "page", pageID: "Q", title: "Agenda" }] as never }, more: TALK, readOnly: true, tape: null });
     const head = a.head();

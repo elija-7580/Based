@@ -3,7 +3,7 @@
 // Property und einer Status- oder Checkbox-Property. Eine Zeile ist fällig, wenn ihr Datum (erste Datums-Property,
 // Beginn) im Fenster liegt und sie nicht erledigt ist (Status in der Gruppe „Complete“ bzw. Checkbox angehakt).
 // Überfälliges von heute (Uhrzeit vorbei, ganztägig heute) liegt auf „now“, damit es rechts sichtbar bleibt.
-import { containingPage, isRunsDatabase, isTrashed, parseKey, plainText, rowsOf, titleOf, WORKSPACE_TASKS_DATABASE_ID, type Block, type Database, type PropertySchema, type RecordKeyString, type WorkspaceStore } from "@based/core";
+import { containingPage, isRunsDatabase, isTrashed, liveScan, parseKey, plainText, rowsOf, titleOf, WORKSPACE_TASKS_DATABASE_ID, type Block, type Database, type PropertySchema, type RecordKeyString, type StoreChange, type WorkspaceStore } from "@based/core";
 import { SWIFT_EPOCH_MS } from "../agents/basics.js";
 import { CRM_BLOCK_ID } from "../crm/customers.js";
 import { isDayTitle } from "./dayPage.js";
@@ -126,6 +126,12 @@ const TODO_HINTS = ['"todo"'] as const;
 
 /** Offenes Kästchen mit Text – ohne Blick auf Seite und Papierkorb der Eltern (die prüft `OpenTodoIndex.list`). */
 const isOpenTodo = (b: Block): boolean => b.type === "todo" && b.props?.checked !== true && b.trashedAt === undefined && plainText(b.text).trim() !== "";
+
+/** Wie `OpenTodoIndex`, folgt dem Store: einmal gesucht (mit `prepareScans` in Stücken), danach nachgeführt. */
+export const heldTodos = liveScan(TODO_HINTS, () => {
+  const index = new OpenTodoIndex();
+  return { index, apply: (s: WorkspaceStore, change: StoreChange) => index.apply(s, change.keys) };
+}, (s, b) => s.index.reindex(b.id, b));
 
 /**
  * Die offenen Kästchen des Workspaces, einmal gesucht und danach mit den Änderungen des Stores nachgeführt (wie

@@ -7,7 +7,7 @@
 import { appShellPort, isMobileShell, isTauri, openExternal } from "../desktop.js";
 import { OAUTH_CHANNEL, rememberPending, type OAuthReturn } from "../connections/oauthReturn.js";
 import type { SyncConfig } from "../worker/protocol.js";
-import { call, failure, sessionFrom, thisDeviceName } from "./account.js";
+import { call, failure, unsupported, sessionFrom, thisDeviceName } from "./account.js";
 
 export interface CompanySettings { issuer: string; clientID: string; label: string; domains: string[]; autoJoin: boolean; sessionDays: number; hasSecret: boolean }
 export interface CompanySelf { configured: boolean; label: string; account: boolean; connected: boolean; email?: string; only: boolean }
@@ -23,12 +23,11 @@ export async function companyLabel(url: string, request?: typeof fetch): Promise
 }
 
 export async function companySelf(server: SyncConfig): Promise<CompanySelf | undefined> {
-  try {
-    const r = await call(server.url, "/company/v1/me", { token: server.token });
-    if (!r.ok) return undefined;
-    const d = await r.json() as Partial<CompanySelf>;
-    return { configured: d.configured === true, label: typeof d.label === "string" ? d.label : "your company", account: d.account === true, connected: d.connected === true, only: d.only === true, ...(typeof d.email === "string" ? { email: d.email } : {}) };
-  } catch { return undefined; }
+  const r = await call(server.url, "/company/v1/me", { token: server.token });
+  if (unsupported(r)) return undefined;
+  if (!r.ok) throw await failure(r, "Could not load the sign-in options.");
+  const d = await r.json() as Partial<CompanySelf>;
+  return { configured: d.configured === true, label: typeof d.label === "string" ? d.label : "your company", account: d.account === true, connected: d.connected === true, only: d.only === true, ...(typeof d.email === "string" ? { email: d.email } : {}) };
 }
 
 function flow(data: unknown): CompanyFlow {

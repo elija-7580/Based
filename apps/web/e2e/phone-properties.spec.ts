@@ -3,7 +3,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { fileURLToPath } from "node:url";
 
-const screens = fileURLToPath(new URL("../../../docs/design/screens", import.meta.url));
+const screens = fileURLToPath(new URL("../test-results/screens", import.meta.url));
 test.use({ hasTouch: true, isMobile: true });
 
 async function books(page: Page, theme: string, center: boolean) {
