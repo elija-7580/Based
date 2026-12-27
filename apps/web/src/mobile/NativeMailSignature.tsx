@@ -77,7 +77,7 @@ function Form({ account, store }: { account: MailAccount; store: MailStore }) {
       if (there?.kind === "html" && !(code[at!] ?? !linesOf(there.html))) f.edit({ html: plainText(next).trim() ? mailHtml(next) : "" }, at);
     },
     document: () => signatureDocument(html, frame, true),
-    save: f.save, close: () => { if (!f.changed) close(); else if (!leaving) setLeaving(true); },
+    save: f.save, asks: true, close: () => { if (!f.changed) close(); else if (!leaving) setLeaving(true); },
   });
   return <>
     <BasedConfirm open={leaving} onClose={() => setLeaving(false)} title="Discard your changes?" actionLabel="Discard" description="The signature stays as it was saved last." onConfirm={close} />
