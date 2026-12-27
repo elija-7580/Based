@@ -192,6 +192,31 @@ it("Tag und Uhrzeit sind die Räder von iOS, auch in den Feldern von Based", () 
   expect(named(view, "Due")).not.toHaveProperty("none");
   on.set(named(view, "Time").id, "14:35");
   expect($<HTMLInputElement>("#b").value).toBe("14:35");
+  // Eine Uhrzeit, die fehlen darf, lässt sich wieder entfernen.
+  expect(named(view, "Reminder")).toHaveProperty("none");
+  on.set(named(view, "Reminder").id, "08:00");
+  expect($<HTMLInputElement>("#c").value).toBe("08:00");
+  on.set(named(view, "Reminder").id, "");
+  expect($<HTMLInputElement>("#c").value).toBe("");
+});
+
+it("eine Zahl mit Komma kommt an, eine halbe löscht nicht, was dasteht", () => {
+  const view = read(`<label for="a">Hours</label><input id="a" type="number" step="any" value="2">`), set = (value: string) => { on.set(named(view, "Hours").id, value); return $<HTMLInputElement>("#a").value; };
+  expect(["1", "1,", "1,5", "-", "", "3."].map(set)).toEqual(["1", "1", "1.5", "1.5", "", "3"]);
+});
+
+it("eine Wahl, die es nicht mehr gibt, ändert nichts", () => {
+  const view = read(`<label for="a">Model</label><select id="a"><option value="one">One</option><option value="two">Two</option></select>`), id = named(view, "Model").id;
+  $("#a").lastElementChild!.remove();
+  on.set(id, "two");
+  expect($<HTMLSelectElement>("#a").value).toBe("one");
+});
+
+it("eine Zeile trägt den Ton, den ihre Fläche nennt", () => {
+  const view = read(`<ul><li class="astryx-list-item"><button><span data-native-tone="sun"><svg data-icon="settings"></svg></span>Account</button></li><li class="astryx-list-item"><button><span><svg data-icon="settings"></svg></span>Plain</button></li></ul>`);
+  const lead = (label: string) => { const item = named(view, label); return item.kind === "row" ? item.row.lead : undefined; };
+  expect(lead("Account")).toMatchObject({ tone: "sun" });
+  expect(lead("Plain")).toEqual({ symbol: "gearshape" });
 });
 
 it("Code behält seine Einrückung", () => {

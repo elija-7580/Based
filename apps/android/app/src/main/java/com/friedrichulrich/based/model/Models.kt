@@ -31,6 +31,8 @@ inline fun <reified T> read(value: JsonElement?): T? =
 @Serializable data class Lead(
     val symbol: String? = null, val emoji: String? = null, val letter: String? = null, val state: String? = null,
     val part: Double? = null, val check: Boolean? = null, val on: Boolean? = null,
+    /** The colour of a page, the same as on its card on Home (nativeTone). */
+    val tone: String? = null,
 )
 
 /** `leaves`: the row goes away. `quiet`: puts something aside, decides nothing. `day`: a question for a day, "" while there is none. */

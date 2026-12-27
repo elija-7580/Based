@@ -257,7 +257,7 @@ struct MenuItems: View {
     }
 }
 
-/// The parts of an area. A few short names stand side by side as in every app of iOS, more of them slide.
+/// The parts of an area, as the places at the top: capsules beside each other, only the open one has a ground.
 struct TabLine: View {
     let tabs: [ChoiceModel]
     var chosen: String?
@@ -266,34 +266,29 @@ struct TabLine: View {
     let choose: (String) -> Void
     private var on: String { chosen ?? tabs.first { $0.on == true }?.id ?? (free ? "" : tabs.first?.id ?? "") }
     private static let shut = "-"
-    private var short: Bool { !free && tabs.count <= 4 && tabs.reduce(0) { $0 + $1.label.count } <= 36 }
 
     var body: some View {
         // The workspace opens and closes with the same tap, so what is told is always the tab the hand meant.
         Answer(value: on) { choose(free && $0.hasPrefix(Self.shut) ? String($0.dropFirst(Self.shut.count)) : $0) } content: { said in
-            if short {
-                Picker("Show", selection: said) { ForEach(tabs) { Text($0.label).tag($0.id) } }.pickerStyle(.segmented)
-            } else {
-                ScrollViewReader { reader in
-                    ScrollView(.horizontal) {
-                        HStack(spacing: 8) {
-                            ForEach(tabs) { tab in
-                                Button { said.wrappedValue = free && said.wrappedValue == tab.id ? Self.shut + tab.id : tab.id } label: {
-                                    Text(tab.label).font(.subheadline.weight(.medium)).padding(.horizontal, 14).frame(minHeight: 34)
-                                        .foregroundStyle(said.wrappedValue == tab.id ? Palette.ground : Color.primary)
-                                        .background(said.wrappedValue == tab.id ? Color.primary : Palette.raised, in: Capsule())
-                                        .frame(minHeight: 44).contentShape(Rectangle())
-                                }
-                                .buttonStyle(PressStyle()).id(tab.id).accessibilityAddTraits(said.wrappedValue == tab.id ? .isSelected : [])
+            ScrollViewReader { reader in
+                ScrollView(.horizontal) {
+                    HStack(spacing: 2) {
+                        ForEach(tabs) { tab in
+                            Button { said.wrappedValue = free && said.wrappedValue == tab.id ? Self.shut + tab.id : tab.id } label: {
+                                Text(tab.label).font(.subheadline.weight(.medium)).padding(.horizontal, 14).frame(minHeight: 34)
+                                    .foregroundStyle(said.wrappedValue == tab.id ? Color.primary : Palette.quiet)
+                                    .background { if said.wrappedValue == tab.id { Capsule().fill(Color(uiColor: Palette.chosenColor)).shadow(color: .black.opacity(0.06), radius: 6, y: 2) } }
+                                    .frame(minHeight: 44).contentShape(Rectangle())
                             }
+                            .buttonStyle(PressStyle()).id(tab.id).accessibilityAddTraits(said.wrappedValue == tab.id ? .isSelected : [])
                         }
-                        // The row is cut to the round corners of its group. Without room they take a piece of the first capsule.
-                        .padding(.horizontal, 4)
                     }
-                    .scrollIndicators(.hidden).scrollClipDisabled()
-                    .onAppear { reader.scrollTo(on, anchor: .center) }
-                    .onChange(of: said.wrappedValue) { _, new in withAnimation(.snappy) { reader.scrollTo(new, anchor: .center) } }
+                    // The row is cut to the round corners of its group. Without room they take a piece of the first capsule.
+                    .padding(.horizontal, 4)
                 }
+                .scrollIndicators(.hidden).scrollClipDisabled()
+                .onAppear { reader.scrollTo(on, anchor: .center) }
+                .onChange(of: said.wrappedValue) { _, new in withAnimation(.snappy) { reader.scrollTo(new, anchor: .center) } }
             }
         }
         .accessibilityIdentifier("tabs")

@@ -12,6 +12,7 @@ import { flushSync } from "react-dom";
 import type { CircleState } from "@based/ui";
 import { pickEntry, systemItems, systemMenuOf, type SystemMenuItem } from "@based/ui/native";
 import type { NativeItem } from "./nativeForm.js";
+import { PAGE_TONES } from "../home/pageTone.js";
 import { qrTextOf } from "../shell/qrText.js";
 import type { NativeAction, NativeBlock, NativeChoice, NativeLead, NativeRow } from "./nativeScreens.js";
 import { systemSymbol } from "./systemSymbols.js";
@@ -103,7 +104,9 @@ function leadOf(el: Element): NativeLead | undefined {
   const logo = (at as SVGElement).dataset["logo"];
   if (logo) return { symbol: "logo." + logo };
   const symbol = systemSymbol((at as SVGElement).dataset["icon"], "");
-  return symbol ? { symbol } : undefined;
+  // Einstellungen: jede Gruppe hat ihre Farbe (`data-native-tone`).
+  const tone = PAGE_TONES.find((x) => x === at.closest<HTMLElement>("[data-native-tone]")?.dataset["nativeTone"]);
+  return symbol ? { symbol, ...(tone ? { tone } : {}) } : undefined;
 }
 /** „12 Dec 0, 13 Dec 4“ → Balken. So beschreiben die Diagramme sich im Web für Screenreader. */
 function chartOf(text: string) {
@@ -203,7 +206,7 @@ function read(root: Element, pressed: Pressed): PanelView | undefined {
     if (el.type === "file") return undefined;
     if (el.type === "checkbox") return { ...base, kind: "toggle", on: el.checked };
     // Die Felder von @based/ui sind Textfelder mit Kalender (data-field). In iOS sind es die Räder des Systems, nicht „YYYY-MM-DD“ zum Tippen.
-    if (el.type === "time" || el.dataset["field"] === "time") return { ...base, kind: "time", value: el.value };
+    if (el.type === "time" || el.dataset["field"] === "time") return { ...base, kind: "time", value: el.value, ...(el.type === "time" && !el.required ? { none: "No time" } : {}) };
     if (el.dataset["field"] === "date") return { ...base, kind: "date", value: el.value };
     if (el.type === "date" || el.type === "datetime-local") { const [day = "", time] = el.value.split("T"); return { ...base, kind: "date", value: day, ...(el.type === "date" ? {} : { time: time ?? "09:00" }), ...(el.min ? { min: el.min.split("T")[0]! } : {}), ...(el.required ? {} : { none: "No date" }) }; }
     const keys = el.type === "password" ? "secret" as const : el.type === "url" || el.inputMode === "url" ? "url" as const : el.type === "email" ? "email" as const : el.type === "number" || /numeric|decimal/.test(el.inputMode) ? "number" as const : undefined;
@@ -477,6 +480,11 @@ function read(root: Element, pressed: Pressed): PanelView | undefined {
 
 /** Schreibt in ein Feld, wie es eine Taste täte: React hört nur auf den Setzer des Elements selbst. */
 const write = (el: HTMLElement, value: string) => {
+  // Ein Zahlenfeld nimmt „1.“ und „1,5“ nicht an und wäre danach leer. Was erst halb dasteht, bleibt in der Hülle, bis es eine Zahl ist.
+  if (el instanceof HTMLInputElement && el.type === "number") {
+    value = value.trim().replace(",", ".").replace(/\.$/, "");
+    if (el.value === value || value !== "" && Number.isNaN(Number(value))) return;
+  }
   const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
   Object.getOwnPropertyDescriptor(proto, "value")!.set!.call(el, value);
   el.dispatchEvent(new Event("input", { bubbles: true }));
@@ -517,7 +525,8 @@ export function mirrorHandlers(pressed: Pressed) {
       // Eine Auswahl nennt den Knopf, der sie ausmacht; ein Schalter dreht sich nur, wenn er anders steht.
       else if (el.matches("[role=radiogroup], [role=tablist], [role=group], ol")) press(String(value));
       else if (typeof value === "boolean") { const now = el instanceof HTMLInputElement ? el.checked : (el.getAttribute("aria-checked") ?? el.getAttribute("aria-pressed")) === "true"; if (now !== value) el.click(); }
-      else if (el instanceof HTMLSelectElement && [...el.options].some((o) => o.value === value && locked(o))) return;
+      // Gesperrt, oder inzwischen nicht mehr da: Die Wahl bleibt, sonst stünde keine mehr.
+      else if (el instanceof HTMLSelectElement && ![...el.options].some((o) => o.value === value && !locked(o))) return;
       else write(el, el instanceof HTMLInputElement && el.type === "datetime-local" ? withTime(value) : value);
     },
     /** Das Feld, das die Fläche als Suche zeigt; `id` nennt es, falls inzwischen ein anderes dort steht. */

@@ -214,7 +214,7 @@ struct ListScreen: View {
     /// The chosen day of a calendar. It doesn't fold, it leads back to today.
     private func dayHeader(_ section: SectionModel, _ month: ListModel.Month) -> some View {
         HStack(spacing: 6) {
-            Text(section.title ?? "").font(.subheadline.weight(.semibold)).foregroundStyle(Color.primary)
+            Text(section.title ?? "").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.quiet)
             Text(String(section.count ?? section.rows.count)).font(.subheadline).monospacedDigit().foregroundStyle(Palette.quiet)
             Spacer(minLength: 8)
             if month.day != month.today {
@@ -233,7 +233,7 @@ struct ListScreen: View {
         } label: {
             HStack(spacing: 6) {
                 if let state = section.state { GroupMark(state: state) }
-                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.quiet)
                 Text(String(section.count ?? section.rows.count)).font(.subheadline).monospacedDigit().foregroundStyle(Palette.quiet)
                 Spacer(minLength: 8)
                 Image(systemName: "chevron.down").font(.caption.weight(.semibold)).foregroundStyle(Palette.quiet)

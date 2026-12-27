@@ -51,7 +51,7 @@ export function NativeGraph(p: NativeGraphProps) {
       ]),
     ];
   };
-  const lineOf = (node: GraphNode, detail: string) => rows.row({ id: node.id, title: node.title || "Untitled", ...(detail ? { detail } : {}), lead: pageLead(node.icon, node.kind === "database") }, () => p.onShow(node.id), actionsOf(node));
+  const lineOf = (node: GraphNode, detail: string) => rows.row({ id: node.id, title: node.title || "Untitled", ...(detail ? { detail } : {}), lead: pageLead(node.icon, node.kind === "database", node.id) }, () => p.onShow(node.id), actionsOf(node));
 
   const words = p.query.trim();
   const marks = useMemo(() => marksIn(sent, p.matches.map((n) => n.id), p.parent), [sent, p.matches, p.parent]);
@@ -82,7 +82,7 @@ export function NativeGraph(p: NativeGraphProps) {
     ...(p.detail && !p.detail.full && !words ? { hint: `${count(p.detail.grouped, "sub-page")} grouped${p.detail.hidden ? `, ${count(p.detail.hidden, "unlinked page")} hidden` : ""}. Search finds all.` } : {}),
     ...(around ? { around: { id: around.id, text: `Around “${around.title || "Untitled"}”`, button: "Show whole graph" } } : {}),
     ...(shown && near ? { selected: {
-      id: shown.id, title: shown.title || "Untitled", lead: pageLead(shown.icon, shown.kind === "database"),
+      id: shown.id, title: shown.title || "Untitled", lead: pageLead(shown.icon, shown.kind === "database", shown.id),
       detail: [KIND[shown.kind], p.sectionName(shown.section), "edited " + relative(fromSwift(shown.edited), now)].join(" · "),
       facts: [near.in + near.out ? `${number(near.in)} in, ${number(near.out)} out` : "No links", inside ? count(inside, "sub-page") + " grouped" : ""].filter(Boolean).join(" · "),
       links: near.ids.slice(0, LINKS).flatMap((id) => { const node = p.nodes.get(id); return node ? [lineOf(node, "")] : []; }), ...(near.ids.length > LINKS ? { more: `${number(near.ids.length - LINKS)} more` } : {}),
