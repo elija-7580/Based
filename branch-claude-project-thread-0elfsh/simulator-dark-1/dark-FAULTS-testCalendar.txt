@@ -1,0 +1,13 @@
+Timestamp               Ty Process[PID:TID]
+2026-12-27 09:12:57.074 F  Based[16476:c2c3] [com.apple.renderbox:error] building pipeline stroke_lines-oaca5pa8feba4 took 1.103336 seconds
+2026-12-27 09:12:57.330 F  Based[16476:c2c3] [com.apple.WebKit:Process] WebContent process (0x1140d40c0) took 1.984204 seconds to launch
+2026-12-27 09:12:57.453 F  Based[16476:c2c3] [com.apple.WebKit:Process] GPU process (0x1141181e0) took 2.002431 seconds to launch
+2026-12-27 09:12:58.442 F  Based[16476:c2c3] [com.apple.WebKit:Process] WebContent process (0x1140d4680) took 1.031343 seconds to launch
+2026-12-27 09:12:58.677 F  Based[16476:c2c3] [com.apple.WebKit:Process] Networking process (0x114140190) took 1.342851 seconds to launch
+2026-12-27 09:14:33.635 F  Based[20408:ec48] [com.apple.renderbox:error] building pipeline stroke_lines-oaca5pa8feba4 took 0.582666 seconds
+2026-12-27 09:14:34.052 F  Based[20408:ec48] [com.apple.WebKit:Process] WebContent process (0x1150d00c0) took 1.630782 seconds to launch
+2026-12-27 09:14:34.069 F  Based[20408:ec48] [com.apple.WebKit:Process] GPU process (0x11511c1e0) took 1.568327 seconds to launch
+2026-12-27 09:14:43.129 F  Based[20408:ec48] [com.apple.runtime-issues:SwiftUI] Adding 'ScreenEdge' as a subview of UIHostingController.view is not supported and may result in a broken view hierarchy. Add your view above UIHostingController.view in a common superview or insert it into your SwiftUI content in a UIViewRepresentable instead.
+2026-12-27 09:14:49.082 F  Based[20408:ec48] [com.apple.runtime-issues:SwiftUI] Adding 'ScreenEdge' as a subview of UIHostingController.view is not supported and may result in a broken view hierarchy. Add your view above UIHostingController.view in a common superview or insert it into your SwiftUI content in a UIViewRepresentable instead.
+2026-12-27 09:16:41.484 F  Based[20408:ec48] [com.apple.runtime-issues:SwiftUI] Adding 'ScreenEdge' as a subview of UIHostingController.view is not supported and may result in a broken view hierarchy. Add your view above UIHostingController.view in a common superview or insert it into your SwiftUI content in a UIViewRepresentable instead.
+2026-12-27 09:16:44.059 F  Based[20408:ec48] [com.apple.renderbox:error] building pipeline plane_color-cea6ca8feba4 took 1.262227 seconds

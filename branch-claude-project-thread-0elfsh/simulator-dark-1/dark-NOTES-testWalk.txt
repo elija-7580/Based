@@ -1,0 +1,3 @@
+2026-12-27 09:28:08.303 F  Based[52399:22f6a] [com.friedrich-ulrich.based.next:page] 3 letters were typed while the page was drawn
+2026-12-27 09:28:21.108 F  Based[52399:22f6a] [com.friedrich-ulrich.based.next:page] 4 letters were typed while the page was drawn
+2026-12-27 09:28:32.019 F  Based[52399:22f6a] [com.friedrich-ulrich.based.next:page] 1 letters were typed while the page was drawn
