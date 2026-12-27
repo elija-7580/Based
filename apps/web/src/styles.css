@@ -90,9 +90,9 @@ input::placeholder { color: var(--muted); }
 :root { --topbar-height: calc(var(--control-lg) + var(--space-1)); --titlebar-row: calc(var(--space-3) + var(--space-6) + var(--space-2)); }
 .shell { display: flex; height: 100vh; height: 100dvh; overflow: hidden; }
 /* Breites iPad: Das Fenster reicht hinter Uhrzeit und Batterie. Dort nimmt iOS die Tipps weg (Astra F160), also beginnt der
-   Inhalt darunter; als Rand, damit jede Spalte ihre Fläche bis oben behält. Am Rechner und im Browser ist er 0, am Telefon
-   rechnen phone/*.css selbst damit. */
-.shell:not([data-phone]) {
+   Inhalt darunter; als Rand, damit jede Spalte ihre Fläche bis oben behält. Im Browser ist er 0, am Telefon rechnen
+   phone/*.css selbst damit, und die Mac-App hält oben Platz für ihre Fensterknöpfe (workspace.css). */
+html:not([data-shell="desktop"]) .shell:not([data-phone]) {
   & > :is(.sidebar:not(.peek), .area-column, .main, .chat-dock) { border-block-start: var(--safe-top) solid transparent; }
   & > .sidebar:not(.peek, .view-peek, .rail-only) { border-block-start-color: var(--sidebar); }
   & > .sidebar.view-peek .sidebar-view { top: calc(var(--space-3) + var(--safe-top)); }
