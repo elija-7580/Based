@@ -90,6 +90,10 @@ final class BasedViewController: UIViewController, WKNavigationDelegate, WKUIDel
     private var opening: Task<Void, Never>?
     /// Counts the pages that began to load. The table is only taken away for the one it was meant for.
     private var loads = 0
+    /// When the page process ended lately. iOS ends one that needs too much memory. Without a limit it would reload for ever.
+    private var deaths: [Date] = []
+    /// One more try after a load that found nobody there, before the hand is asked.
+    private var tried = false
 
     /// Tables are light in the dark too.
     override var preferredStatusBarStyle: UIStatusBarStyle { table != nil || bars.isStarting ? .darkContent : .default }
@@ -150,8 +154,12 @@ final class BasedViewController: UIViewController, WKNavigationDelegate, WKUIDel
             browser.topAnchor.constraint(equalTo: view.topAnchor), browser.bottomAnchor.constraint(equalTo: view.bottomAnchor),
             browser.leadingAnchor.constraint(equalTo: view.leadingAnchor), browser.trailingAnchor.constraint(equalTo: view.trailingAnchor)
         ])
+        NotificationCenter.default.addObserver(self, selector: #selector(wake), name: UIApplication.willEnterForegroundNotification, object: nil)
         start()
     }
+
+    /// While the app slept, iOS may have closed the door the workspace loads its parts through.
+    @objc private func wake() { host.whenOpen { _ in } }
 
     /// The first question comes up on the table that lies here since the first frame, with the figure at its place.
     private func lay(_ tone: String) {
@@ -295,6 +303,7 @@ final class BasedViewController: UIViewController, WKNavigationDelegate, WKUIDel
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        tried = false
         inbox.pageReset()
         progress.stopAnimating()
         browser.isHidden = false
@@ -304,16 +313,45 @@ final class BasedViewController: UIViewController, WKNavigationDelegate, WKUIDel
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-        if (error as NSError).code != NSURLErrorCancelled { failed() }
+        lost(error)
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        if (error as NSError).code != NSURLErrorCancelled { failed() }
+        lost(error)
+    }
+
+    private func lost(_ error: Error) {
+        guard (error as NSError).code != NSURLErrorCancelled else { return }
+        guard inbox.enabled, !tried else { failed(); return }
+        tried = true
+        let mine = loads
+        // After a long sleep iOS says a moment later that the socket is gone. Then the host opens it again.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+            guard let self, self.inbox.enabled, self.loads == mine else { return }
+            self.load()
+        }
+    }
+
+    /// The page once more, where it was.
+    private func load() {
+        host.whenOpen { [weak self] opened in
+            guard let self, self.inbox.enabled else { return }
+            guard opened else { self.failed(); return }
+            if let place = self.browser.url, AppRoutes.isLocal(place) { self.browser.reload() } else { self.browser.load(URLRequest(url: AppRoutes.origin)) }
+        }
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         inbox.pageReset()
-        if inbox.enabled { webView.reload() }
+        guard inbox.enabled else { return }
+        deaths = deaths.filter { $0.timeIntervalSinceNow > -60 } + [Date()]
+        guard deaths.count < 4 else {
+            deaths = []
+            failed()
+            message.text = "This page kept closing, so Based stopped opening it. Your data is still on this device."
+            return
+        }
+        load()
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,

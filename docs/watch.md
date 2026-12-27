@@ -4,7 +4,7 @@ Die native Watch-App ab watchOS 10 erfasst Gedanken per Mikrofon, Diktat oder Ta
 
 ## Von der Uhr in den Workspace
 
-1. Die Watch schreibt eine Textdatei oder eine AAC-Aufnahme mit UUID, Aufnahmezeit und Dauer in den lokalen Ausgang. Die Übertragung über `WCSession.transferFile` läuft auch dann später weiter, wenn das iPhone beim Aufnehmen außer Reichweite war. Der Ausgang bleibt bis zum erfolgreichen Transport erhalten.
+1. Die Watch schreibt eine Textdatei oder eine AAC-Aufnahme mit UUID, Aufnahmezeit und Dauer in den lokalen Ausgang. Die Übertragung über `WCSession.transferFile` läuft auch dann später weiter, wenn das iPhone beim Aufnehmen außer Reichweite war. Der Ausgang bleibt bis zum erfolgreichen Transport erhalten. Nach 60 Minuten geht eine Aufnahme in einer zweiten Notiz weiter, weil das iPhone höchstens 32 MB je Notiz annimmt. Beendet ein Anruf oder ein voller Speicher die Aufnahme, bleibt das bis dahin Gesagte und die Uhr sagt es. Eine Datei ohne Eintrag im Verzeichnis findet der nächste Start wieder.
 2. Auf dem iPhone übernimmt `apps/mobile/ios/App/NativeInbox.swift` die Datei direkt im Empfangs-Callback in die App Group. Ein fertiger Datensatz wird durch eine atomare Umbenennung sichtbar. Die frühere Tauri-App legte solche Dateien in `Application Support/watch-inbox` ab. Offene Einträge aus diesem Ordner importiert die App unter derselben UUID.
 3. Beim Öffnen der App und nach dem Ereignis `based:capture-inbox` liest `apps/web/src/mobile/nativeInbox.ts` die Warteschlange aus. Erst wenn der Workspace den Eintrag gespeichert hat, bestätigt die Oberfläche mit `done`. Fehler lassen den Eintrag für den nächsten Versuch stehen.
 
