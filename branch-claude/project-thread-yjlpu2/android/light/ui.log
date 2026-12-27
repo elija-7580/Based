@@ -81,9 +81,9 @@ Daemon will be stopped at the end of the build
 > Task :app:packageDebugAndroidTest UP-TO-DATE
 > Task :app:createDebugAndroidTestApkListingFileRedirect UP-TO-DATE
 > Task :app:assembleDebugAndroidTest UP-TO-DATE
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1798349258595.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1798351716787.json
 
-BUILD SUCCESSFUL in 18s
+BUILD SUCCESSFUL in 16s
 68 actionable tasks: 1 executed, 67 up-to-date
 Performing Streamed Install
 Success
@@ -106,28 +106,6 @@ Night mode: no
 == chat (light)
 == panel (light)
 == note (light)
-FAILED: note (light)
-
-com.friedrichulrich.based.BasedUITest:
-Error in note(com.friedrichulrich.based.BasedUITest):
-java.lang.AssertionError: 
-The voice note neither records nor says why not
-	at org.junit.Assert.fail(Assert.java:89)
-	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:155)
-
-
-Time: 100.383
-There was 1 failure:
-1) note(com.friedrichulrich.based.BasedUITest)
-java.lang.AssertionError: 
-The voice note neither records nor says why not
-	at org.junit.Assert.fail(Assert.java:89)
-	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:155)
-
-FAILURES!!!
-Tests run: 1,  Failures: 1
 == graph (light)
 == board (light)
 == looks (light)
