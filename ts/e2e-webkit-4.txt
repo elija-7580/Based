@@ -1,32 +1,32 @@
-success 93bd9b2df028c4b356339120ae2525af949c16a8
-  ✓  455 [webkit] › e2e/screen-review.spec.ts:61:49 › Analytics: Balken auf einer Linie, Kacheln in vollen Reihen, Reiter ohne Laufleiste · light (7.5s)
-  ✓  457 [webkit] › e2e/scrollbars.spec.ts:60:1 › Rollbalken: Seite mit Inline-Tabelle rollt, Balken sichtbar; Bildschirmfotos hell/dunkel in drei Größen (5.7s)
-  ✓  459 [webkit] › e2e/scrollbars.spec.ts:95:1 › Rollbalken: Menü „New property“ rollt nicht waagrecht (4.4s)
-  -  460 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Home
-  -  461 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Inbox
-  -  462 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Library
-  -  463 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Page
-  -  464 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Database
-  -  465 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Tasks
-  -  466 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Projects
-  -  467 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Project
-  -  468 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Agents
-  -  469 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Runs
-  -  470 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Routines
-  -  471 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Squads
-  -  472 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Plans
-  -  473 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Analytics
-  -  474 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Memory
-  -  475 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Calendar
-  -  476 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Mail
-  -  477 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Meetings
-  -  478 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Voice notes
-  -  479 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf People
-  -  480 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Drive
-  -  481 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Graph
-  -  482 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Trash
-  -  483 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Chat
-  -  484 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections
+success 915e5a94627cde1c91ee185848bb8ba70036a38a
+  ✓  456 [webkit] › e2e/scrollbars.spec.ts:60:1 › Rollbalken: Seite mit Inline-Tabelle rollt, Balken sichtbar; Bildschirmfotos hell/dunkel in drei Größen (7.1s)
+  ✓  458 [webkit] › e2e/scrollbars.spec.ts:95:1 › Rollbalken: Menü „New property“ rollt nicht waagrecht (5.9s)
+  -  459 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Home
+  -  460 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Inbox
+  -  461 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Library
+  -  462 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Page
+  -  463 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Database
+  -  464 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Tasks
+  -  465 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Projects
+  -  466 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Project
+  -  467 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Agents
+  -  468 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Runs
+  -  469 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Routines
+  -  470 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Squads
+  -  471 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Plans
+  -  472 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Analytics
+  -  473 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Memory
+  -  474 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Calendar
+  -  475 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Mail
+  -  476 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Meetings
+  -  477 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Voice notes
+  -  478 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf People
+  -  479 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Drive
+  -  480 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Graph
+  -  481 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Trash
+  -  482 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Chat
+  ✓  457 [webkit] › e2e/screen-review.spec.ts:61:49 › Analytics: Balken auf einer Linie, Kacheln in vollen Reihen, Reiter ohne Laufleiste · light (8.7s)
+  -  483 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections
   -  485 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections setup
   -  486 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections welcome
   -  487 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings sync
@@ -43,19 +43,19 @@ success 93bd9b2df028c4b356339120ae2525af949c16a8
   -  498 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates
   -  499 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics
   -  500 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about
-  ✓  458 [webkit] › e2e/screen-review.spec.ts:61:49 › Analytics: Balken auf einer Linie, Kacheln in vollen Reihen, Reiter ohne Laufleiste · dark (6.6s)
-  ✓  501 [webkit] › e2e/screen-review.spec.ts:83:1 › Graph: alle Linkarten aus sagt, was zu tun ist (4.9s)
-  ✓  502 [webkit] › e2e/screen-review.spec.ts:91:1 › Seite: Elternseite behält ihren Namen im Kopf, Erwähnungen beginnen an der Textkante (4.5s)
-  ✓  503 [webkit] › e2e/screen-review.spec.ts:112:1 › Home: die Vorschau einer Aufgabe hat höchstens eine Laufleiste (4.1s)
-  ✓  504 [webkit] › e2e/screen-review.spec.ts:123:1 › 1, 3, 10: Freigabe zeigt Seite, Ort und Anfang; Home und Eingang zählen gleich (6.2s)
-  ✓  505 [webkit] › e2e/screen-review.spec.ts:143:1 › 4, 13: leere Suche lässt sich leeren, was nicht passt, steht unter „More views“ (4.4s)
-  ✓  506 [webkit] › e2e/screen-review.spec.ts:168:1 › 6, 7: Sprachnotiz ist die Hauptaktion, Benachrichtigungen haben eine eigene Seite (3.9s)
-  ✓  507 [webkit] › e2e/screen-review.spec.ts:179:1 › 8, 9: das ruhige Eingabefeld verdeckt keine Entscheidung, Knöpfe stehen bei ihrer Bitte (6.6s)
-  ✓  508 [webkit] › e2e/screen-review.spec.ts:196:1 › 11, 12: Woche schneidet keinen Tag ab, Runs rollt im schmalen Fenster nur nach unten (4.2s)
-  ✓  509 [webkit] › e2e/screen-review.spec.ts:214:1 › 14, 17, 18: nächste Schritte ganz, Prozent mit Nenner, ein Umschalter bei People (4.0s)
-  ✓  510 [webkit] › e2e/screen-review.spec.ts:228:1 › 15: Eingang ohne Auswahl breit, mit Auswahl teilbar und gemerkt (4.6s)
-  ✓  511 [webkit] › e2e/screen-review.spec.ts:252:1 › 15: Doppelklick öffnet die Meldung, auch wenn die Vorschau unter dem Zeiger aufgeht (6.1s)
-  ✓  512 [webkit] › e2e/screen-review.spec.ts:264:1 › 19: ohne Modell steht die Einrichtung einmal, am Eingabefeld (4.2s)
+  ✓  484 [webkit] › e2e/screen-review.spec.ts:61:49 › Analytics: Balken auf einer Linie, Kacheln in vollen Reihen, Reiter ohne Laufleiste · dark (5.6s)
+  ✓  501 [webkit] › e2e/screen-review.spec.ts:83:1 › Graph: alle Linkarten aus sagt, was zu tun ist (5.9s)
+  ✓  502 [webkit] › e2e/screen-review.spec.ts:91:1 › Seite: Elternseite behält ihren Namen im Kopf, Erwähnungen beginnen an der Textkante (5.9s)
+  ✓  503 [webkit] › e2e/screen-review.spec.ts:112:1 › Home: die Vorschau einer Aufgabe hat höchstens eine Laufleiste (5.5s)
+  ✓  504 [webkit] › e2e/screen-review.spec.ts:123:1 › 1, 3, 10: Freigabe zeigt Seite, Ort und Anfang; Home und Eingang zählen gleich (8.2s)
+  ✓  505 [webkit] › e2e/screen-review.spec.ts:143:1 › 4, 13: leere Suche lässt sich leeren, was nicht passt, steht unter „More views“ (5.9s)
+  ✓  506 [webkit] › e2e/screen-review.spec.ts:168:1 › 6, 7: Sprachnotiz ist die Hauptaktion, Benachrichtigungen haben eine eigene Seite (5.0s)
+  ✓  507 [webkit] › e2e/screen-review.spec.ts:179:1 › 8, 9: das ruhige Eingabefeld verdeckt keine Entscheidung, Knöpfe stehen bei ihrer Bitte (9.0s)
+  ✓  508 [webkit] › e2e/screen-review.spec.ts:196:1 › 11, 12: Woche schneidet keinen Tag ab, Runs rollt im schmalen Fenster nur nach unten (5.5s)
+  ✓  509 [webkit] › e2e/screen-review.spec.ts:214:1 › 14, 17, 18: nächste Schritte ganz, Prozent mit Nenner, ein Umschalter bei People (5.2s)
+  ✓  510 [webkit] › e2e/screen-review.spec.ts:228:1 › 15: Eingang ohne Auswahl breit, mit Auswahl teilbar und gemerkt (6.4s)
+  ✓  511 [webkit] › e2e/screen-review.spec.ts:252:1 › 15: Doppelklick öffnet die Meldung, auch wenn die Vorschau unter dem Zeiger aufgeht (8.2s)
+  ✓  512 [webkit] › e2e/screen-review.spec.ts:264:1 › 19: ohne Modell steht die Einrichtung einmal, am Eingabefeld (5.2s)
 
   76 skipped
-  436 passed (18.8m)
+  436 passed (24.0m)

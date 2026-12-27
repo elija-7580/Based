@@ -1,61 +1,61 @@
-failure 93bd9b2df028c4b356339120ae2525af949c16a8
-      379 |     await expect(calendar.locator(".dbui-cal-title")).not.toHaveText(month!);
-        at /home/runner/work/Based/Based/apps/web/e2e/screen-keys.spec.ts:376:91
+failure 915e5a94627cde1c91ee185848bb8ba70036a38a
 
-    Error Context: test-results/screen-keys-Datenbank-ohne-Maus-Zeitachse-und-Kalender-dark--webkit-retry1/error-context.md
-
-  2) [webkit] › e2e/font-consistency.spec.ts:65:1 › Font umschalten: die Wurzel wechselt erst, wenn die Schrift geladen ist (kein Sprung über die Ersatzschrift) 
-
-    Error: expect(received).toBe(expected) // Object.is equality
-
-    Expected: true
-    Received: false
-
-      77 |   await page.getByRole("radiogroup", { name: "Font" }).getByRole("radio", { name: "Based" }).click();
-      78 |   await expect(page.locator("html")).toHaveAttribute("data-typeface", "based");
-    > 79 |   expect(await page.evaluate(() => (window as unknown as { __fontAtSwitch?: boolean }).__fontAtSwitch)).toBe(true);
-         |                                                                                                         ^
-      80 | });
-      81 |
-      82 | test("Mono nur für Code und IDs: Zeiten auf Home in der UI-Schrift", async ({ page }) => {
-        at /home/runner/work/Based/Based/apps/web/e2e/font-consistency.spec.ts:79:105
-
-    Error Context: test-results/font-consistency-Font-umsc-03a0b-ung-über-die-Ersatzschrift--webkit/error-context.md
-
-  3) [webkit] › e2e/screen-keys.spec.ts:317:3 › Datenbank ohne Maus: Zeitachse und Kalender (light) 
-
-    Error: expect(locator).toBeFocused() failed
+    Error: expect(locator).not.toBeInViewport() failed
 
     Locator:  getByTestId('calendar').locator('.dbui-cal-entry').filter({ hasText: 'Plan' }).first()
-    Expected: focused
-    Received: inactive
+    Expected: not in viewport
+    Received: in viewport
     Timeout:  5000ms
 
     Call log:
-      - Expect "toBeFocused" getByTestId('calendar').locator('.dbui-cal-entry').filter({ hasText: 'Plan' }).first() with timeout 5000ms
+      - Expect "not toBeInViewport" getByTestId('calendar').locator('.dbui-cal-entry').filter({ hasText: 'Plan' }).first() with timeout 5000ms
       - waiting for getByTestId('calendar').locator('.dbui-cal-entry').filter({ hasText: 'Plan' }).first()
-        14 × locator resolved to <div tabindex="0" role="button" class="dbui-cal-entry movable" data-tip="Plan · Dec 27 – Dec 30, 2026" aria-label="Plan, Dec 27 – Dec 30, 2026" aria-description="Plan · Dec 27 – Dec 30, 2026" data-row-id="a0a32886-bd0d-4ed0-b6f9-0d091340437a">…</div>
-           - unexpected value "inactive"
+        13 × locator resolved to <div tabindex="0" role="button" class="dbui-cal-entry movable" data-tip="Plan · Dec 27 – Dec 30, 2026" aria-label="Plan, Dec 27 – Dec 30, 2026" aria-description="Plan · Dec 27 – Dec 30, 2026" data-row-id="792e5149-1ebc-4eda-a8e8-0f30e4bca78f">…</div>
+           - unexpected value "viewport ratio 1"
 
 
-      374 |     await page.getByRole("tab", { name: "Calendar" }).focus();
-      375 |     await page.keyboard.press("ArrowDown");
-    > 376 |     await expect(calendar.locator(".dbui-cal-entry").filter({ hasText: "Plan" }).first()).toBeFocused();
-          |                                                                                           ^
-      377 |     const month = await calendar.locator(".dbui-cal-title").textContent();
-      378 |     await page.keyboard.press("Shift+ArrowRight");
-      379 |     await expect(calendar.locator(".dbui-cal-title")).not.toHaveText(month!);
-        at /home/runner/work/Based/Based/apps/web/e2e/screen-keys.spec.ts:376:91
+      381 |       el.scrollTop -= box.bottom - entry.top + 10;
+      382 |     });
+    > 383 |     await expect(plan).not.toBeInViewport();
+          |                            ^
+      384 |     await page.getByRole("tab", { name: "Calendar" }).focus();
+      385 |     await page.keyboard.press("ArrowDown");
+      386 |     await expect(plan).toBeFocused();
+        at /home/runner/work/Based/Based/apps/web/e2e/screen-keys.spec.ts:383:28
 
-    Error Context: test-results/screen-keys-Datenbank-ohne-0b78d-itachse-und-Kalender-light--webkit/error-context.md
+    Error Context: test-results/screen-keys-Datenbank-ohne-Maus-Zeitachse-und-Kalender-dark--webkit/error-context.md
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).not.toBeInViewport() failed
+
+    Locator:  getByTestId('calendar').locator('.dbui-cal-entry').filter({ hasText: 'Plan' }).first()
+    Expected: not in viewport
+    Received: in viewport
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "not toBeInViewport" getByTestId('calendar').locator('.dbui-cal-entry').filter({ hasText: 'Plan' }).first() with timeout 5000ms
+      - waiting for getByTestId('calendar').locator('.dbui-cal-entry').filter({ hasText: 'Plan' }).first()
+        13 × locator resolved to <div tabindex="0" role="button" class="dbui-cal-entry movable" data-tip="Plan · Dec 27 – Dec 30, 2026" aria-label="Plan, Dec 27 – Dec 30, 2026" aria-description="Plan · Dec 27 – Dec 30, 2026" data-row-id="4547b015-dd0b-4ade-83aa-cce1789ff349">…</div>
+           - unexpected value "viewport ratio 1"
+
+
+      381 |       el.scrollTop -= box.bottom - entry.top + 10;
+      382 |     });
+    > 383 |     await expect(plan).not.toBeInViewport();
+          |                            ^
+      384 |     await page.getByRole("tab", { name: "Calendar" }).focus();
+      385 |     await page.keyboard.press("ArrowDown");
+      386 |     await expect(plan).toBeFocused();
+        at /home/runner/work/Based/Based/apps/web/e2e/screen-keys.spec.ts:383:28
+
+    Error Context: test-results/screen-keys-Datenbank-ohne-Maus-Zeitachse-und-Kalender-dark--webkit-retry1/error-context.md
 
   1 failed
     [webkit] › e2e/screen-keys.spec.ts:317:3 › Datenbank ohne Maus: Zeitachse und Kalender (dark) ──
-  2 flaky
-    [webkit] › e2e/font-consistency.spec.ts:65:1 › Font umschalten: die Wurzel wechselt erst, wenn die Schrift geladen ist (kein Sprung über die Ersatzschrift) 
-    [webkit] › e2e/screen-keys.spec.ts:317:3 › Datenbank ohne Maus: Zeitachse und Kalender (light) ─
   18 skipped
-  341 passed (15.4m)
+  343 passed (15.1m)
 undefined
 /home/runner/work/Based/Based/apps/web:
  ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --workers=2 --grep-invert @perf /e2e/crawl\.spec\.ts$ /e2e/editor-parity\.spec\.ts$ /e2e/key-hints\.spec\.ts$ /e2e/voice\.spec\.ts$ /e2e/welcome\.spec\.ts$ /e2e/tasks-area\.spec\.ts$ /e2e/a11y\.spec\.ts$ /e2e/phone-joining\.spec\.ts$ /e2e/contacts-sales\.spec\.ts$ /e2e/two-devices\.spec\.ts$ /e2e/connected-devices\.spec\.ts$ /e2e/routines\.spec\.ts$ /e2e/customers\.spec\.ts$ /e2e/buchung-abnahme\.spec\.ts$ /e2e/sidebar-nav\.spec\.ts$ /e2e/font-consistency\.spec\.ts$ /e2e/screen-keys\.spec\.ts$ /e2e/model-picker\.spec\.ts$ /e2e/tailnet\.spec\.ts$ /e2e/calendar-busycal-tasks\.spec\.ts$ /e2e/chat-conversation\.spec\.ts$ /e2e/theme\.spec\.ts$ /e2e/workspace-overview\.spec\.ts$ /e2e/page-work\.spec\.ts$ /e2e/clean-text\.spec\.ts$ /e2e/panel-still\.spec\.ts$ /e2e/admin\.spec\.ts$ /e2e/area-column-head\.spec\.ts$ /e2e/chat-project\.spec\.ts$ /e2e/draft-leave\.spec\.ts$ /e2e/home-rows\.spec\.ts$ /e2e/phone-calendar\.spec\.ts$ /e2e/phone-native-graph\.spec\.ts$ /e2e/phone-native-still\.spec\.ts$ /e2e/phone-page\.spec\.ts$ /e2e/replay/record-sample\.spec\.ts$ /e2e/run-written\.spec\.ts$ /e2e/store-worker\.spec\.ts$ /e2e/text-direction\.spec\.ts$ /e2e/sharing\.spec\.ts$ /e2e/crash-report\.spec\.ts$ /e2e/phone-shortcut\.spec\.ts$ /e2e/keyboard-select\.spec\.ts$ /e2e/meeting-follow-up\.spec\.ts$ /e2e/phone-gestures\.spec\.ts$ /e2e/select-all\.spec\.ts$ /e2e/mention-everywhere\.spec\.ts$ /e2e/sidebar-multi\.spec\.ts$ /e2e/home-scrollbar\.spec\.ts$ /e2e/editor-default\.spec\.ts$ /e2e/settings-region\.spec\.ts$ /e2e/agent-activity\.spec\.ts$ /e2e/chat-context\.spec\.ts$ /e2e/motion\.spec\.ts$ /e2e/storage\.spec\.ts$ /e2e/one-menu\.spec\.ts$ /e2e/agent-text\.spec\.ts$ /e2e/chat-search\.spec\.ts$ /e2e/replay/replay\.spec\.ts$ /e2e/person-history\.spec\.ts$ /e2e/graph-layout\.spec\.ts$ /e2e/unlinked\.spec\.ts$ /e2e/sidebar-inline-db\.spec\.ts$ /e2e/plan-steps\.spec\.ts$ /e2e/agents-run-preview\.spec\.ts$ /e2e/phone-inbox\.spec\.ts$
