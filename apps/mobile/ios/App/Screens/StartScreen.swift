@@ -159,9 +159,9 @@ private struct StartForm: View {
                     // A link that can't be read opens this step with its error. Then the step slides in first.
                     show("error", saying: error, in: reader, late: old == now)
                 }
-                .onChange(of: step.code?.value, initial: true) { old, number in
-                    guard let number, let code = step.code else { telling["code"]?.cancel(); return }
-                    show("code", saying: spoken(number) + ". " + code.text, in: reader, late: old == number)
+                .onChange(of: step.code, initial: true) { old, code in
+                    guard let code else { telling["code"]?.cancel(); return }
+                    show("code", saying: spoken(code.value) + ". " + code.text, in: reader, late: old == code)
                 }
         }
         // The first tap leads away. A second one in that moment would send what is being left.

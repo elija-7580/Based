@@ -237,11 +237,11 @@ final class ScreenStore {
         case .text: if let next = read(PagePatch.self) { return doc(next.page).take(next) } else { return empty }
         case .peers:
             let next = read(PeersModel.self)
+            guard empty || next != nil else { return false }
             // Gone together with the connection. What stays drawn would point to where nobody writes.
             if next?.page != live?.id { live?.take(peers: nil) }
             live = next.map { doc($0.page) }
             live?.take(peers: next?.peers)
-            return empty || next != nil
         case .fields: if let next = read(FieldsModel.self) { doc(next.page).take(\.fields, next) } else { return empty }
         case .run: if let next = read(RunLinkModel.self) { doc(next.page).take(\.run, next) } else { return empty }
         case .subtasks: if let next = read(SubtasksModel.self) { doc(next.page).take(\.subtasks, next) } else { return empty }

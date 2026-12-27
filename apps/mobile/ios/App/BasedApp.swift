@@ -201,6 +201,8 @@ final class BasedViewController: UIViewController, WKNavigationDelegate, WKUIDel
     /// For good. The web view holds those who hear its messages, and the bars hold the web view: one of the two has to let go.
     func leave() {
         guard isViewLoaded else { return }
+        // A start still under way would open the workspace once more.
+        opening?.cancel()
         inbox.enabled = false
         bars.remove()
         bars.enabled = false

@@ -146,6 +146,9 @@ let states = 0;
 
 const PHASE: Readonly<Record<string, CircleState>> = { received: "open", understanding: "running", executing: "running", handedOff: "running", question: "needs", proposal: "needs", done: "done", answered: "done", undone: "stopped", fallback: "failed" };
 
+/** Was im Workspace etwas ändert. Wer nur lesen darf, bekommt die Knöpfe nicht, die nur weiterführen, bleiben. */
+const WRITES = /^(option:|(file|confirm|undo|retry|save|chat)$)/;
+
 /** Dasselbe Blatt aus SwiftUI (apps/mobile/ios/App/Screens/AskSheet.swift): Feld, Vorschläge für „/“ und „@“, Antwort. */
 export function NativeAsk(props: PhoneAskProps) {
   const { client, page, onClose } = props;
@@ -166,7 +169,7 @@ export function NativeAsk(props: PhoneAskProps) {
     catch (e) { feel("error"); setError(`Not sent. ${e instanceof Error ? e.message : String(e)}`); }
     finally { onWay.current = false; setSending(false); }
   };
-  const buttons = card ? askButtons(card, projectName) : [];
+  const buttons = (card ? askButtons(card, projectName) : []).filter((b) => writable || !WRITES.test(b.id));
   // Ändert sich irgendetwas an dem, was zu lesen war, ist es ein neuer Stand, und ein Tipp auf den alten zählt nicht.
   const read = card ? JSON.stringify(card) : "", state = useRef({ read: "", key: "" });
   if (state.current.read !== read) state.current = { read, key: card ? `${card.id}:${++states}` : "" };
@@ -195,12 +198,14 @@ export function NativeAsk(props: PhoneAskProps) {
     ...(missing ? { notice: config.serverModel() !== undefined ? { text: model.fix ?? "Model unavailable. Check your connection or sign-in." } : { text: "New requests will wait.", button: "Set up a model" } } : {}),
     ...(error ? { error } : {}),
   }, {
-    ...rows.on, image: picture, close: onClose, about: () => setWithPage(!about), model: () => leave({ name: "settings", page: "agents" }),
+    ...rows.on, image: picture,
+    // Weggezogen wurde das Blatt dieser Frage. Steht hier schon die nächste, bleibt sie.
+    close: (of?: string) => { if (!of || of.split(":")[0] === (card?.id ?? "")) onClose(); }, about: () => setWithPage(!about), model: () => leave({ name: "settings", page: "agents" }),
     type, send: (value: string, rev?: number) => { if (!stale(rev)) void submit(type(value)); },
     // Je Stand zählt ein Tipp, bis er scheitert: Doppelt getippt legte „Save as page“ sonst zwei Seiten an.
     press: async (id: string, of: string) => {
       const run = id.startsWith("option:") ? () => act(() => rt.runner.answer(card!.id, id.slice(7))) : press[id];
-      if (!card || !run || of !== key || pressed.current === key) return;
+      if (!card || !run || of !== key || pressed.current === key || !writable && WRITES.test(id)) return;
       pressed.current = key;
       if (await run() === false && pressed.current === key) pressed.current = "";
     },

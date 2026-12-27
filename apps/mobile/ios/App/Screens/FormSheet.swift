@@ -431,6 +431,9 @@ private struct FormCode: UIViewRepresentable {
         var leave: () -> Void = {}
         /// What the workspace knows already.
         var told = ""
+        /// What it said last, and what went out since: its older answers are none of its own changes.
+        var seen = ""
+        var mine: [String] = []
 
         func textViewDidChange(_ view: UITextView) { if view.markedTextRange == nil { say(view.text) } }
 
@@ -443,6 +446,7 @@ private struct FormCode: UIViewRepresentable {
         private func say(_ text: String) {
             guard text != told else { return }
             told = text
+            mine = mine.suffix(40) + [text]
             tell(text)
         }
     }
@@ -468,6 +472,7 @@ private struct FormCode: UIViewRepresentable {
         view.accessibilityIdentifier = "form-\(item.id)"
         view.text = item.value ?? ""
         context.coordinator.told = view.text
+        context.coordinator.seen = view.text
         // Not one of the fields that `focus` knows. As there, what is filled in already is to be read first.
         if item.focus == true, view.text.isEmpty {
             Task { @MainActor [weak view] in
@@ -483,10 +488,16 @@ private struct FormCode: UIViewRepresentable {
         context.coordinator.tell = { store.act(part, seat: seat, "set", item.id, $0) }
         context.coordinator.leave = { store.act(part, seat: seat, "leave", item.id) }
         view.isEditable = enabled
-        // Who is writing is ahead of the answers.
-        if !view.isFirstResponder, view.text != item.value ?? "" {
-            view.text = item.value ?? ""
-            context.coordinator.told = view.text
+        // Who is writing is ahead of the answers, and stays ahead until the last of them is here.
+        let hand = context.coordinator, value = item.value ?? ""
+        if hand.mine.contains(value) {
+            if value == hand.told { hand.mine = [] }
+            hand.seen = value
+        } else if !view.isFirstResponder, value != hand.seen {
+            hand.seen = value
+            hand.told = value
+            hand.mine = []
+            if view.text != value { view.text = value }
         }
     }
 
@@ -553,6 +564,8 @@ private struct FormSecret: View {
             }
             .onChange(of: focus.wrappedValue) { old, new in if old == item.id, new != item.id { tell(text); store.act(part, seat: seat, "leave", item.id) } }
             .onChange(of: text) { _, new in tell(new) }
+            // Emptied in the workspace: Return must not put the old one back. Whoever is typing is ahead of it.
+            .onChange(of: item.filled) { old, now in if old == true, now != true, focus.wrappedValue != item.id { told = ""; text = "" } }
     }
 }
 

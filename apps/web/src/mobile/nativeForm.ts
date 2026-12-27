@@ -91,7 +91,7 @@ export function useNativeForm(form: NativeForm | undefined, on: NativeFormHandle
     find: async (id: string, words: string) => (await on.find?.(id, words)) ?? [],
     typed: (id: string, text: string) => { flushSync(() => on.typed?.(id, text)); },
     // `true`: angekommen. Ohne das behält die Hülle die Zeilen und schickt sie wieder.
-    lines: (id: string, lines: unknown) => { flushSync(() => on.lines?.(id, tidyLines(lines))); return true; }, link: (typed: string) => linkFrom(typed) ?? null, document: (id: string) => on.document?.(id) ?? null,
+    lines: (id: string, lines: unknown) => { if (!on.lines) return false; flushSync(() => on.lines?.(id, tidyLines(lines))); return true; }, link: (typed: string) => linkFrom(typed) ?? null, document: (id: string) => on.document?.(id) ?? null,
     take: async (id: string, name: string, type: string, size: number, at: number, data: string) => (await on.take?.(id, name, type, size, at, data)) ?? null,
     leave: (id: string) => { on.leave?.(id); }, save: (id?: string) => { void on.save?.(id); }, close: () => { on.close(); }, search: (words: string) => { on.search?.(words); },
   });

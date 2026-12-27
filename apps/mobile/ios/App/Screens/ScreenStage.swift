@@ -164,9 +164,14 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
         beside?(gesture === far ? 1 : -1)
     }
 
+    /// The screen the finger began to pull.
+    private var pulling: String?
+
     @objc private func pull(_ gesture: UIScreenEdgePanGestureRecognizer) {
-        guard rests else { aside(gesture); return }
-        guard let screen, let over = hosts[screen]?.view else { return }
+        if gesture.state == .began { pulling = rests ? screen : nil }
+        guard rests else { if pulling == nil { aside(gesture) }; return }
+        // Another screen has come under the finger: the way back it began with isn't the way back from here.
+        guard let screen, screen == pulling, let over = hosts[screen]?.view else { return }
         let width = view.bounds.width, x = max(0, gesture.translation(in: view).x)
         let below = from[screen].flatMap { hosts[$0]?.view }
         switch gesture.state {
@@ -360,7 +365,7 @@ final class ScreenSheets: NSObject, UIAdaptivePresentationControllerDelegate {
 
     private func update(tries: Int) {
         if let refused, store.form?.id != refused, store.compose?.id != refused { self.refused = nil }
-        if left?.kind == .ask && store.ask == nil || left?.kind == .request && store.request?.key != left?.key { left = nil }
+        if left?.kind == .ask && (store.ask == nil || Self.task(left?.key) != nil && Self.task(store.ask?.key) != Self.task(left?.key)) || left?.kind == .request && store.request?.key != left?.key { left = nil }
         let asks = store.ask != nil && left?.kind != .ask, requests = store.request != nil && left?.kind != .request
         let wanted: Kind? = asks ? .ask : requests ? .request : store.compose != nil && refused != store.compose?.id ? .compose : store.form != nil && refused == nil ? .form : nil
         if let shown {
@@ -433,8 +438,11 @@ final class ScreenSheets: NSObject, UIAdaptivePresentationControllerDelegate {
     private var grown = false
 
     func presentationControllerWillDismiss(_ controller: UIPresentationController) {
-        pulled = shown?.kind == .form ? store.form?.id : shown?.kind == .compose ? store.compose?.id : shown?.kind == .request ? store.request?.key : nil
+        pulled = shown?.kind == .form ? store.form?.id : shown?.kind == .compose ? store.compose?.id : shown?.kind == .request ? store.request?.key : store.ask?.key
     }
+
+    /// Which question a state of "Ask Based" belongs to. Before the first one there is none.
+    private static func task(_ key: String?) -> Substring? { key?.split(separator: ":").first }
 
     /// If the workspace never closes it, it comes back after a moment: then it still waits there.
     private func leave(_ kind: Kind, _ key: String?) {
@@ -455,8 +463,9 @@ final class ScreenSheets: NSObject, UIAdaptivePresentationControllerDelegate {
         let id = pulled
         pulled = nil
         switch shown.kind {
-        case .ask: leave(.ask, nil); store.act(.ask, "close")
-        case .request: leave(.request, id ?? store.request?.key); store.act(.request, "close")
+        // Only what was pulled down closes. If the next one has come meanwhile, it stays and comes up.
+        case .ask: let key = id ?? store.ask?.key; leave(.ask, key); store.act(.ask, "close", key ?? ""); update()
+        case .request: let key = id ?? store.request?.key; leave(.request, key); store.act(.request, "close", key ?? ""); update()
         case .form: refused = id ?? store.form?.id; store.act(.form, seat: refused, "close"); update(); again()
         // If the next mail has come meanwhile, it wasn't pulled down: it stays and comes up again.
         case .compose: refused = id ?? store.compose?.id; store.act(.compose, seat: refused, "close", false); update(); again()

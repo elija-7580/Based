@@ -170,6 +170,8 @@ interface TurnsInput {
 }
 /** So viel einer Ausgabe geht gleich mit, den Rest gibt es auf Wunsch. */
 const OUTPUT = 4000;
+/** Der Anfang einer Ausgabe, ohne ein Zeichen aus zwei Hälften zu zerteilen. */
+const startOf = (text: string) => text.slice(0, /[\uD800-\uDBFF]/.test(text[OUTPUT - 1] ?? "") ? OUTPUT - 1 : OUTPUT);
 /** Eine Nachricht heißt in jedem Gespräch gleich („a1“). In der Hülle trägt sie ihr Gespräch mit, sonst gälte ein Menü, das beim Wechsel noch offen steht, der gleichen Stelle im nächsten. */
 const turnKey = (chat: string, id: string) => chat + "/" + id;
 /** Der Verlauf als Stücke. Ändert sich nur die laufende Antwort, geht auch nur sie an die Hülle. */
@@ -200,7 +202,7 @@ function useNativeTurns(input: TurnsInput) {
       const result = many || !part.undo ? undefined : s.undone[part.undo], failed = g.parts.every((p) => p.status === "failed"), targets = many && !same ? g.parts.map((p) => named(stepTarget(p))).filter(Boolean) : [];
       const output = (!many || same) && part.output && !failed ? plainOutput(part.output) : "", cut = output.length > OUTPUT && !whole.has(turn + "\n" + g.id);
       return { id: g.id, label: g.label, state: failed ? "stopped" : many ? "done" : STEP_STATE[part.status] ?? "done", ...(target ? { target } : {}), ...(many ? { count: g.parts.length } : {}), ...(failed ? { failed: part.output ? plainOutput(part.output) : "This step didn’t work." } : {}),
-        ...(targets.length ? { items: targets } : {}), ...(output ? { output: cut ? output.slice(0, OUTPUT) : output } : {}), ...(cut ? { cut: true as const } : {}), ...(!many && stepPage(part) && !(result?.ok && !result.pending) ? { open: true as const } : {}),
+        ...(targets.length ? { items: targets } : {}), ...(output ? { output: cut ? startOf(output) : output } : {}), ...(cut ? { cut: true as const } : {}), ...(!many && stepPage(part) && !(result?.ok && !result.pending) ? { open: true as const } : {}),
         ...(token && !result?.ok ? { undo: result?.pending ? "busy" as const : "ready" as const } : {}), ...(result && !result.pending ? { note: result.text } : {}) };
     };
     const lastAnswer = items.findLastIndex((i) => i.kind === "assistant"), since = items.findLast((i) => i.kind === "user")?.at;
@@ -430,7 +432,7 @@ export function NativeConversation(p: NativeConversationProps) {
   };
   const notes: (NativeNote & { press: Record<string, () => void> })[] = [
     ...(p.loadError ? [{ id: "agents", symbol: "exclamationmark.triangle", lines: ["Agents could not be loaded. Check your connection."], buttons: [], press: {} }] : []),
-    ...(p.elsewhere ? [{ id: "elsewhere", symbol: "hand.raised", lines: [`“${p.elsewhere.title || "Another chat"}” needs your approval.`], buttons: [{ id: "open", label: "Open chat" }], press: { open: () => p.onOpen(p.elsewhere!.id) } }] : []),
+    ...(p.elsewhere ? [{ /* Je Gespräch eine: Ein später Tipp meint das, das dastand. */ id: "elsewhere:" + p.elsewhere.id, symbol: "hand.raised", lines: [`“${p.elsewhere.title || "Another chat"}” needs your approval.`], buttons: [{ id: "open", label: "Open chat" }], press: { open: () => p.onOpen(p.elsewhere!.id) } }] : []),
     ...(plan ? [{ id: "plan:" + serial(plan), symbol: "list.bullet.clipboard", title: `Plan ready: ${few(plan.steps.length, "change")}`, lines: plan.steps.map((x, i) => `${i + 1}. ${stepLabel(x.name)}`), buttons: [{ id: "run", label: "Run plan", primary: true as const }, { id: "dismiss", label: "Dismiss", quiet: true as const }], press: { run: () => void controller.runPlan(), dismiss: () => controller.dismissPlan() } }] : []),
     ...(s.compacting ? [{ id: "compacting", lines: ["Summarizing earlier messages…"], buttons: [], press: {} }] : []),
     ...(check ? [{ id: "privacy:" + serial(check), symbol: "lock", title: few(check.hits.length, "sensitive detail"), lines: [check.hits.slice(0, 4).map((h) => `${REDACT_KIND_LABELS[h.kind] ?? h.kind} ${mask(h.value)}`).join(", ") + (check.hits.length > 4 ? " …" : "")],

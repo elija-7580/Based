@@ -27,6 +27,18 @@ import { systemSymbol } from "./systemSymbols.js";
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const upper = (text: string) => text.replace(/^./, (c) => c.toUpperCase());
 
+const stamps = new WeakMap<object, string>();
+/** Kurzes Zeichen für einen Inhalt: Ändert er sich, holt die Hülle die Nachricht neu (Astra, 27.12.2026, R5-011). */
+function stamp(of: object, content: string): string {
+  let is = stamps.get(of);
+  if (is === undefined) {
+    let n = 0;
+    for (let i = 0; i < content.length; i++) n = (Math.imul(n, 31) + content.charCodeAt(i)) | 0;
+    stamps.set(of, is = content.length + "." + (n >>> 0).toString(36));
+  }
+  return is;
+}
+
 /** Einträge eines Menüs als Werkzeuge: Der Name ist die Kennung. */
 const menuTools = (items: readonly BasedMenuItem[]): NativeChoice[] => items.flatMap((i) => { if (!i.label) return []; const symbol = systemSymbol(undefined, i.label); return [{ id: i.label, label: i.label, ...(symbol ? { symbol } : {}) }]; });
 
@@ -350,7 +362,7 @@ export function NativeThread({ s, store, client, thread, title, frame, acts, men
     if (!l.open) return head;
     const parts = splitQuoted(m.text), inline = s.fetched.get(m.id);
     return { ...head, when: fullTime(m.date), to: recipientLine(m.to, m.cc, self) || "No recipients",
-      ...(l.original ? { html: [m.id, l.images, inline ? Object.keys(inline).length : "", frame.dark, frame.font].join("|"), ...(m.html && hasOwnColors(m.html) ? { paper: true as const } : {}) } : { text: parts.body, ...(parts.quoted ? { quoted: parts.quoted } : {}) }),
+      ...(l.original ? { html: [m.id, l.images, stamp(m, m.html ?? ""), inline ? Object.keys(inline).length + "." + stamp(inline, Object.values(inline).join("\n")) : "", frame.dark, frame.font].join("|"), ...(m.html && hasOwnColors(m.html) ? { paper: true as const } : {}) } : { text: parts.body, ...(parts.quoted ? { quoted: parts.quoted } : {}) }),
       notes: notesOf(m, l), files: files(m),
       details: [{ label: "From", value: formatAddress(m.from) }, { label: "To", value: m.to.map(formatAddress).join(", ") || "–" }, ...(m.cc.length ? [{ label: "Cc", value: m.cc.map(formatAddress).join(", ") }] : []), ...(m.bcc.length ? [{ label: "Bcc", value: m.bcc.map(formatAddress).join(", ") }] : []), { label: "Date", value: fullTime(m.date) }],
       tools: [{ id: "reply", label: "Reply", symbol: "arrowshape.turn.up.left" }, { id: "replyAll", label: "Reply all", symbol: "arrowshape.turn.up.left.2" }, { id: "forward", label: "Forward", symbol: "arrowshape.turn.up.right" },

@@ -681,6 +681,7 @@ final class NativeBars: NSObject, WKScriptMessageHandlerWithReply {
     /// The page starts anew: what it said before no longer has anyone who answers. Its bars go too, and with them what was
     /// searched and who gets the taps, until the new page asks for its own. It may be one without any.
     func pageReset() {
+        pages += 1
         remove()
         store.reset(anew: true)
         store.endStart()
@@ -767,12 +768,17 @@ final class NativeBars: NSObject, WKScriptMessageHandlerWithReply {
         return at.presentedViewController == nil && !at.isBeingPresented && at.viewIfLoaded?.window != nil ? at : nil
     }
 
+    /// Counts the pages the web view has loaded.
+    private var pages = 0
+
     /// Waits a moment for that. Nil if nobody could, so that whoever asked gets an answer in any case.
     private func whenFree(_ tries: Int = 30, _ run: @escaping (UIViewController?) -> Void) {
         if let at = free() { run(at); return }
         guard tries > 0 else { run(nil); return }
+        let page = pages
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
-            guard let self else { run(nil); return }
+            // Whoever asked is gone with the page: its question doesn't belong above the next one.
+            guard let self, self.pages == page else { run(nil); return }
             self.whenFree(tries - 1, run)
         }
     }

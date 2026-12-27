@@ -227,6 +227,8 @@ final class GraphField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
         let old = held, before: GraphView? = old == .zero || net == nil ? nil : view
         held = bounds.size
         guard net != nil else { return }
+        // Still on its way to a page: from here it sets out again.
+        if goal == nil { goal = flight?.aim }
         halt()
         measure()
         if fits { jump(to: whole()) } else if let before {
@@ -443,12 +445,12 @@ final class GraphField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
     }
 
     /// The page at a point. A finger is wide: in the crowd the nearest one counts, and a name belongs to its page.
-    /// It is looked for in the picture: a new net counts only once it can be seen.
+    /// It is looked for in the picture: a net counts only once it can be seen.
     /// `seen`: how the graph stood when the finger aimed.
     private func page(at point: CGPoint, in seen: GraphView? = nil) -> String? {
-        guard let net = shown?.shot.net ?? self.net else { return nil }
+        guard let net = shown?.shot.net else { return nil }
         let now = seen ?? view, grow = now.dots
-        let names: [String: CGRect] = shown == nil ? [:] : labels.mapValues { box($0, net, now) }
+        let names: [String: CGRect] = labels.mapValues { box($0, net, now) }
         // Letters under the finger say what is meant, however close the circle of another page is.
         if let name = names.first(where: { $0.value.contains(point) }) { return name.key }
         var best: Int?, nearest = CGFloat.greatestFiniteMagnitude

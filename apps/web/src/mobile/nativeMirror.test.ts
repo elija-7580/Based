@@ -242,3 +242,17 @@ it("die Tage der Agenda gehen mit einem zweiten Tipp wieder zu", () => {
   on.set(view.tabs!.id, view.tabs!.choices[1]!.id);
   expect(did).toEqual(["27"]);
 });
+
+it("eine ausgeblendete Tabellenzeile kommt nicht mit ihrem Namen zurück (R2-012)", () => {
+  vi.spyOn(Element.prototype, "getClientRects").mockImplementation(function (this: Element) { return (this.closest("[hidden]") ? [] : [{}]) as unknown as DOMRectList; });
+  document.body.innerHTML = `<main><table><thead><tr><th>Name</th><th>Role</th></tr></thead><tbody><tr><td>Ada</td><td hidden>Owner</td></tr><tr hidden style="display: none"><td>Bob</td><td>Guest</td></tr></tbody></table></main>`;
+  document.querySelector<HTMLElement>("td[hidden]")!.style.display = "none";
+  expect(itemsOf(again()).map((x) => x.kind === "row" && [x.row.title, x.row.detail])).toEqual([["Ada", ""]]);
+});
+
+it("ein beschriftetes Häkchen in einer Tabelle bleibt ein Schalter, das zum Wählen der Zeile nicht (R2-011)", () => {
+  const view = read(`<table><tbody><tr><td><input type="checkbox" aria-label="Select row">Ada</td><td><label><input type="checkbox" id="on"> Active</label></td></tr></tbody></table>`);
+  expect(itemsOf(view).filter((x) => x.kind === "toggle").map((x) => x.label)).toEqual(["Active"]);
+  on.set(named(view, "Active").id, true);
+  expect($<HTMLInputElement>("#on").checked).toBe(true);
+});

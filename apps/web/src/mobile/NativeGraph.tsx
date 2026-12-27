@@ -43,7 +43,7 @@ export function NativeGraph(p: NativeGraphProps) {
     const favorite = p.favorites.includes(node.id), around = p.focus === node.id;
     return [
       { id: "open", label: "Open", symbol: "doc.text", run: () => p.onOpen(node.id) },
-      { id: "around", label: around ? "Show whole graph" : "Show neighbourhood", symbol: "point.3.connected.trianglepath.dotted", run: () => p.onAround(around ? undefined : node.id) },
+      ...(!around && graph && !graph.edges.some((e) => (e.s === node.id) !== (e.t === node.id)) ? [] : [{ id: "around", label: around ? "Show whole graph" : "Show neighbourhood", symbol: "point.3.connected.trianglepath.dotted", run: () => p.onAround(around ? undefined : node.id) }]),
       ...(p.readOnly ? [] : [
         { id: "favorite", label: favorite ? "Remove from Favorites" : "Add to Favorites", symbol: favorite ? "star.slash" : "star", run: () => p.onFavorite(node.id, !favorite) },
         { id: "duplicate", label: "Duplicate", symbol: "plus.square.on.square", run: () => p.onDuplicate(node.id) },
@@ -93,6 +93,8 @@ export function NativeGraph(p: NativeGraphProps) {
   }, {
     // Der erste Tipp wählt, der zweite öffnet; auf freier Fläche (leere Kennung) hebt er auf.
     tap: (id: string) => { if (id && id === selected) p.onOpen(id); else p.onSelect(id || undefined); },
+    // Das X einer Karte schließt sie, nicht die, die inzwischen gewählt ist.
+    close: (id: string) => { if (id === selected) p.onSelect(undefined); },
     show: rows.on.tap,
     menu: (id: string) => { const node = p.nodes.get(id); return node ? actionsOf(node).map(({ run: _, ...a }) => a) : []; },
     action: (id: string, name: string) => { const node = p.nodes.get(id); if (node) actionsOf(node).find((a) => a.id === name)?.run(); },

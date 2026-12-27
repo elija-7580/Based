@@ -38,6 +38,11 @@ describe("Antwort in Stücken", () => {
     expect(answerBlocks("3. Before ![Cat](based-asset:a) after")).toEqual([
       { kind: "item", text: "Before", mark: "3.", depth: 0 }, { kind: "image", src: "based-asset:a", text: "Cat" }, { kind: "item", text: "after", mark: "3.", depth: 0, rest: true }]);
   });
+  it("behält Häkchen und Nummer, wenn ein Punkt mit einem Bild beginnt (R4-012)", () => {
+    const cat = { kind: "image", src: "based-asset:a", text: "Cat" };
+    expect(answerBlocks("- [x] ![Cat](based-asset:a)")).toEqual([{ kind: "item", text: "", mark: "☑", depth: 0 }, cat]);
+    expect(answerBlocks("2. ![Cat](based-asset:a) after")).toEqual([{ kind: "item", text: "", mark: "2.", depth: 0 }, cat, { kind: "item", text: "after", mark: "2.", depth: 0, rest: true }]);
+  });
   it("nimmt einer Überschrift nur die Rauten, die abgesetzt am Ende stehen", () => {
     expect(answerBlocks("## C#\n## C# ###\n## Plain ##")).toEqual(["C#", "C#", "Plain"].map((text) => ({ kind: "heading", text, level: 2 })));
   });

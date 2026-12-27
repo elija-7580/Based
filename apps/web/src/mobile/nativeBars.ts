@@ -129,7 +129,7 @@ export function followBars(port: Port, given: () => Given, on: BarHandlers) {
     const now = given();
     const head = readHead(buttons, !!now.ask);
     // Ein Projekt und der Chat haben ihr eigenes Eingabefeld samt Mikrofon: kein zweites darunter.
-    if (drawn(document.querySelector(".shell[data-phone] .panel .composer-field"))) { delete now.ask; delete now.speak; }
+    if (drawn(document.querySelector(".shell[data-phone] .panel:not([data-slide]) .composer-field"))) { delete now.ask; delete now.speak; }
     // Die Suche ist in SwiftUI ein eigener Tab mit ihrem Feld, darunter steht kein zweites.
     if (head.screen?.startsWith("chat:")) { delete now.ask; delete now.speak; }
     // Sie liegt über dem Schirm, von dem man kam. Dessen „Zurück“ gehört nicht ihr: Sie schließt sich selbst.

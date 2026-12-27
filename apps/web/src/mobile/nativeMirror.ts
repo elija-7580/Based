@@ -412,11 +412,12 @@ function read(root: Element, pressed: Pressed): PanelView | undefined {
     if (el.matches("table")) {
       const heads = [...el.querySelectorAll("thead th")].map((x) => tidy(wordsOf(x)));
       for (const row of el.querySelectorAll("tbody tr")) {
+        if (skipped(row)) continue;
         const cells = [...row.children], inside = controls(row), first = tidy(wordsOf(cells[0] ?? row));
         // Ein Tipp öffnet nur, was den Namen der Zeile trägt. „Delete“ daneben ist eine Aktion mit eigenem Namen (Astra Pro P2-008).
-        const main = taps(row) ? row : inside.find((x) => taps(x) && cells[0]?.contains(x) && nameOf(x) === first), others = inside.filter((x) => x !== main), typed = others.filter((x) => x.matches("input:not([type=checkbox]), select, textarea"));
+        const main = taps(row) ? row : inside.find((x) => taps(x) && cells[0]?.contains(x) && nameOf(x) === first), others = inside.filter((x) => x !== main), typed = others.filter((x) => x.matches("input:not([type=checkbox]), select, textarea") || /* Ein Häkchen mit seinem Wort daneben, nicht das Häkchen, das die Zeile wählt. */ x instanceof HTMLInputElement && !nameOf(x) && !!labelOf(x));
         const said = (x: Element) => tidy(textsOf(x, new Set(others)).join(" ")), name = said(cells[0] ?? row) || first, key = main ? id(main) : idOf(row), actions = actionsOf(others.filter((x) => !typed.includes(x)), name, !!main);
-        put({ kind: "row", id: key, label: name, ...(main ? { tap: true as const } : {}), row: { id: key, title: name, detail: cells.slice(1).map((x, i) => [heads[i + 1], said(x)]).filter(([, value]) => value).map(([head, value]) => (head ? head + " " : "") + value).join(" · "), ...(actions.length ? { actions } : {}) } }, row);
+        put({ kind: "row", id: key, label: name, ...(main ? { tap: true as const } : {}), row: { id: key, title: name, detail: cells.slice(1).map((x, i) => [heads[i + 1], skipped(x) ? "" : said(x)]).filter(([, value]) => value).map(([head, value]) => (head ? head + " " : "") + value).join(" · "), ...(actions.length ? { actions } : {}) } }, row);
         for (const x of typed) put(control(x), x);
       }
       return;

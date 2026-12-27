@@ -186,7 +186,7 @@ function Approval({ client, snap, item, run, approvals, review, failed, reload, 
     // Ob erlaubt werden darf, entscheidet diese Seite, nicht der Knopf in der Hülle. `read`: worüber man dort gelesen
     // hat. Ist hier inzwischen die nächste Freigabe dran, gilt der Tipp nicht ihr.
     answer: (read: string, allow: boolean, always: boolean) => { if (read === key && needs && writable && !card.busy && (!allow || card.checked)) void answer(allow, always && canRemember); },
-    open: (read: string) => { if (read === key) onOpen(); }, close: () => onClose?.(),
+    open: (read: string) => { if (read === key) onOpen(); }, close: (read?: string) => { if (!read || read === key) onClose?.(); },
   });
   if (native) return null;
   if (!needs) return <BasedReviewCard testID="phone-approval" who={who} action={card.action} title={card.title} open={{ label: openLabel, onClick: onOpen }} />;
