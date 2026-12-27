@@ -838,7 +838,7 @@ export class ChatController {
 
   /**
    * Die letzte Nachricht nach einem Fehler noch einmal schicken: an derselben Stelle, der gescheiterte Versuch weicht
-   * (sonst stünde die Frage doppelt da und ginge doppelt ans Modell). Hat der Versuch schon Werkzeuge ausgeführt, bleibt
+   * (sonst stünde die Frage doppelt da und ginge doppelt ans Modell). Hat der Versuch schon Werkzeuge begonnen (auch ohne Ergebnis: Die App ging währenddessen zu), bleibt
    * er stehen – das Modell muss wissen, was es getan hat, sonst legt es dieselbe Seite noch einmal an.
    */
   async retry(): Promise<void> {
@@ -853,7 +853,7 @@ export class ChatController {
     }
     const text = this.userText(ordinal);
     if (text === undefined || this.state.chatID !== id || asked() !== ordinal) return;
-    const acted = this.state.events.slice(this.userIndex(ordinal)).some((e) => e.type === "toolResult");
+    const acted = this.state.events.slice(this.userIndex(ordinal)).some((e) => e.type === "toolUse" || e.type === "toolResult");
     const about = (this.state.events[this.userIndex(ordinal)] as ChatEventOf<"userMessage">).about;
     if (acted) this.queue.submit(text, { text, ...(about ? { about: { key: about.key, label: about.label } } : {}) });
     else await this.rewrite(ordinal, "again");

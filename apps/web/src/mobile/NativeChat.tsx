@@ -11,7 +11,7 @@ import type { useModel } from "../ai/model.js";
 import { appearanceStore } from "../appearance.js";
 import { jumpToBlock } from "../brain/jump.js";
 import type { BrainChat } from "../brain/runtime.js";
-import { activityOf, blocksOf, requestsByTurn, shownSteps, STEP_STATE, versionLabel } from "../chat/answerView.js";
+import { cutOffText, NOT_CONFIRMED, activityOf, blocksOf, requestsByTurn, shownSteps, STEP_STATE, versionLabel } from "../chat/answerView.js";
 import type { AiConfig } from "../chat/aiConfig.js";
 import { formatLabel, splitArtifacts, type Artifact } from "../chat/artifacts.js";
 import { ArtifactDock, useShelf, useShelfOpen } from "../chat/ArtifactWorkspace.js";
@@ -192,16 +192,16 @@ function useNativeTurns(input: TurnsInput) {
       return made;
     };
     const waits = (id: string) => s.approvals.some((a) => a.call.id === id);
-    const step = (turn: string, g: StepGroup): NativeStep => {
+    const step = (turn: string, g: StepGroup, stale: boolean): NativeStep => {
       const part = g.parts[0]!, many = g.parts.length > 1, same = g.parts.every((p) => stepTarget(p) === stepTarget(part)), ask = s.approvals.find((a) => a.call.id === part.id);
       const named = (at: string) => targetName(at, input.title ?? (() => undefined));
       const target = named(many && !same ? "" : waitingTarget(part, ask));
       const token = !many && part.status === "done" && s.undoSession && part.undo?.startsWith(s.undoSession + ":") ? part.undo : undefined;
       const result = many || !part.undo ? undefined : s.undone[part.undo], failed = g.parts.every((p) => p.status === "failed"), targets = many && !same ? g.parts.map((p) => named(stepTarget(p))).filter(Boolean) : [];
       const output = (!many || same) && part.output && !failed ? plainOutput(part.output) : "", cut = output.length > OUTPUT && !whole.has(turn + "\n" + g.id);
-      return { id: g.id, label: g.label, state: failed ? "stopped" : many ? "done" : STEP_STATE[part.status] ?? "done", ...(target ? { target } : {}), ...(many ? { count: g.parts.length } : {}), ...(failed ? { failed: part.output ? plainOutput(part.output) : "This step didn’t work." } : {}),
+      return { id: g.id, label: g.label, state: failed || (stale && g.parts.some((p) => p.status === "running")) ? "stopped" : many ? "done" : STEP_STATE[part.status] ?? "done", ...(target ? { target } : {}), ...(many ? { count: g.parts.length } : {}), ...(failed ? { failed: part.output ? plainOutput(part.output) : "This step didn’t work." } : {}),
         ...(targets.length ? { items: targets } : {}), ...(output ? { output: cut ? output.slice(0, OUTPUT) : output } : {}), ...(cut ? { cut: true as const } : {}), ...(!many && stepPage(part) && !(result?.ok && !result.pending) ? { open: true as const } : {}),
-        ...(token && !result?.ok ? { undo: result?.pending ? "busy" as const : "ready" as const } : {}), ...(result && !result.pending ? { note: result.text } : {}) };
+        ...(token && !result?.ok ? { undo: result?.pending ? "busy" as const : "ready" as const } : {}), ...(result && !result.pending ? { note: result.text } : stale && g.parts.some((p) => p.status === "running") ? { note: NOT_CONFIRMED } : {}) };
     };
     const lastAnswer = items.findLastIndex((i) => i.kind === "assistant"), since = items.findLast((i) => i.kind === "user")?.at;
     let asked: Extract<TranscriptItem, { kind: "user" }> | undefined;
@@ -232,7 +232,7 @@ function useNativeTurns(input: TurnsInput) {
       if (viewing) text("version", viewing.text, false);
       else for (const block of blocksOf(turn.parts)) {
         // Worüber die Freigabe darunter fragt, steht nicht noch einmal als Schritt darüber.
-        if (Array.isArray(block)) { const steps = shownSteps(!actions || all ? block : block.filter((p) => p.id !== s.approvals[0]?.call.id), !actions || all, (p) => waits(p.id)).map((g) => step(turnKey(chat, item.id), g)); if (steps.length) pieces.push({ id: block[0]!.id, steps }); }
+        if (Array.isArray(block)) { const steps = shownSteps(!actions || all ? block : block.filter((p) => p.id !== s.approvals[0]?.call.id), !actions || all, (p) => waits(p.id)).map((g) => step(turnKey(chat, item.id), g, !turn.done && (end ? input.resumable && !s.running : true))); if (steps.length) pieces.push({ id: block[0]!.id, steps }); }
         else if (block.kind === "thinking") { if ((!actions || all) && block.text) pieces.push({ id: block.id, thought: blocks(block.text, block.status === "running") }); }
         else if (block.text) text(block.id, block.text, block.status === "running");
       }
@@ -247,7 +247,7 @@ function useNativeTurns(input: TurnsInput) {
           ...memories.filter((m) => m.state !== "pending").map((m) => (m.state === "saved" ? "Saved to memories: " : "Not saved: ") + m.suggestion.title)],
         notes: [
           ...(turn.error && !turn.stopped && last ? [{ id: "error", symbol: "exclamationmark.triangle", danger: true as const, title: turn.error === SERVER_RESTARTED ? "The answer was interrupted" : "The answer failed", lines: [failureText(turn.error)], buttons: retry }] : []),
-          ...(input.resumable && !s.running && !turn.done && end ? [{ id: "error", symbol: "arrow.clockwise", title: "This answer didn’t finish", lines: ["Based was closed or lost the connection while answering."], buttons: retry }] : []),
+          ...(input.resumable && !s.running && !turn.done && end ? [{ id: "error", symbol: "arrow.clockwise", title: "This answer didn’t finish", lines: [cutOffText(turn)], buttons: retry }] : []),
           ...memories.filter((m) => m.state === "pending").map((m): NativeNote => ({ id: "memory:" + m.id, symbol: "bookmark", title: (m.suggestion.updates ? "Update memory: " : "Remember: ") + m.suggestion.title, lines: [(m.suggestion.sensitive ? "Sensitive, saved only if you confirm. " : "") + m.suggestion.body], buttons: [{ id: "save", label: "Save", primary: true }, { id: "dismiss", label: "Dismiss", quiet: true }] })),
         ],
         tools: !turn.done || !n || (turn.error && !turn.stopped && !turn.text) ? [] : [

@@ -1213,7 +1213,8 @@ Der Verlauf rollt über die ganze Breite der Fläche; die Bildlaufleiste liegt a
 Im Verlauf gibt es höchstens ein „Retry“: an der letzten Antwort. Frühere gescheiterte Antworten sind eine gedämpfte Zeile
 „This answer failed.“. Ist der Server mitten in der Antwort weg, heißt der Stand „Waiting for your server“ und die Antwort läuft
 danach weiter; hat er neu gestartet, steht „The answer was interrupted“ mit „Retry“, und der schon gezeigte Text bleibt. Eine
-Antwort ohne Ende (App geschlossen) zeigt „This answer didn’t finish“. Arbeitet ein anderer Chat weiter, trägt seine Zeile im
+Antwort ohne Ende (App geschlossen) zeigt „This answer didn’t finish“; ein Schritt, der dabei noch lief, steht als „Not confirmed“
+da, und ändert oder verschickt er etwas, sagt der Hinweis, dass man vor „Retry“ nachsehen soll. Arbeitet ein anderer Chat weiter, trägt seine Zeile im
 Verlauf den Statuskreis mit „Working…“ oder „Needs approval“; eine wartende Freigabe dort meldet eine Zeile über dem Feld.
 
 ### Eingabefeld an Based (25.12.2026)

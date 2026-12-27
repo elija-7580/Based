@@ -714,3 +714,21 @@ describe("Running a plan that sends something out", () => {
     expect(ran).not.toContain("mail_send");
   });
 });
+
+describe("An answer cut off while a step was running", () => {
+  const cut: StoredChatEvent[] = [
+    { type: "userMessage", text: "send it", at: 1 },
+    { type: "toolUse", id: "call_0", name: "send_mail", input: { to: "ada@example.com", subject: "Plan" } },
+  ];
+
+  it("keeps the step on Retry, and the model hears that its result is unknown", async () => {
+    const { c, host, backend, idle, seen } = setup([[{ text: "Please check your sent mail." }]]);
+    const { id } = await backend.chatCreate();
+    host.chats.append(id, cut);
+    await c.open(id);
+    await c.retry();
+    await idle();
+    expect(types(host.chats.load(id)).filter((t) => t === "toolUse")).toHaveLength(1);
+    expect(JSON.stringify(seen[0])).toContain("no result");
+  });
+});

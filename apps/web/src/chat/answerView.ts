@@ -33,6 +33,14 @@ export function blocksOf(parts: readonly ChatPart[]): (ChatPart | ChatPart[])[] 
 export const shownSteps = (block: readonly ChatPart[], all: boolean, waits: (p: ChatPart) => boolean): StepGroup[] =>
   groupSteps(all ? block : block.filter((p) => p.status !== "done" || !!p.undo || !isReadStep(p) || waits(p)), waits);
 
+/** Der Schritt lief noch, als die Antwort abbrach: ob er etwas getan hat, weiß hier niemand. */
+export const NOT_CONFIRMED = "Not confirmed";
+/** Der Satz über „Retry“ an einer Antwort ohne Ende. Blieb ein Schritt offen, der etwas ändert oder verschickt, steht er dabei. */
+export function cutOffText(turn: ChatTurnBuilder): string {
+  const open = turn.parts.find((p) => p.kind === "tool" && p.status === "running" && !isReadStep(p));
+  return "Based was closed or lost the connection while answering." + (open ? ` “${stepLabel(open.toolName, open.input)}” may already be done. Check before you retry.` : "");
+}
+
 /** Die Rückfragen, die eine Antwort gestellt hat, jede einmal und in ihrer Reihenfolge. */
 export const requestIDs = (turn: ChatTurnBuilder): string[] =>
   [...new Set(turn.parts.flatMap((p) => (p.kind === "tool" ? requestOf(p)?.id ?? [] : [])))];
