@@ -30,6 +30,11 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 /** „bug, ui , bug“ → ["bug", "ui"] */
 export const parseLabels = (text: string): string[] => [...new Set(text.split(",").map((l) => l.trim()).filter(Boolean))];
 
+/** `{id, text}` des zuletzt abgeschickten Kommentars. */
+function readPosting(json: string): { id: string; text: string } | undefined {
+  try { return json ? JSON.parse(json) as { id: string; text: string } : undefined; } catch { return undefined; }
+}
+
 export function TaskGithub({ rowID, readOnly, drawn }: RowActivityProps) {
   const c = client;
   const tasks = useSyncExternalStore(c ? (l) => c.subscribe(l) : noSub, () => c?.getState().agents?.tasks);
@@ -60,7 +65,10 @@ function IssuePanel({ task, readOnly, server, drawnFor }: { task: Task; readOnly
   const [error, setError] = useState<string>();
   const [note, setNote] = useState<string>();
   // Nicht abgeschickt ist nicht verworfen: der Kommentar steht beim nächsten Öffnen wieder da.
-  const [comment, setComment] = useKeptDraft("github-comment:" + JSON.stringify([server?.url, task.id, issue.repo, issue.number]));
+  const scope = JSON.stringify([server?.url, task.id, issue.repo, issue.number]);
+  const [comment, setComment] = useKeptDraft("github-comment:" + scope);
+  // Kennung des abgeschickten Kommentars, bis GitHub ihn hat: Derselbe Text geht auch nach einem Neustart nicht zweimal hinaus.
+  const [posting, setPosting] = useKeptDraft("github-comment-sent:" + scope);
   const [requestID, setRequestID] = useState(() => crypto.randomUUID());
   useEffect(() => {
     let live = true;
@@ -83,7 +91,19 @@ function IssuePanel({ task, readOnly, server, drawnFor }: { task: Task; readOnly
   };
   const post = () => {
     if (open?.kind !== "comment" || !open.text.trim()) return;
-    void act(async (s) => { await githubApi.comment(s, task.id, open.text.trim(), requestID); setComment(""); return "Comment posted on GitHub."; });
+    const text = open.text.trim(), sent = readPosting(posting), id = sent?.text === text ? sent.id : crypto.randomUUID();
+    setPosting(JSON.stringify({ id, text }));
+    void act(async (s) => {
+      try { await githubApi.comment(s, task.id, text, id); }
+      catch (e) {
+        // Der Server hat abgelehnt: nichts ging hinaus. Ohne Antwort, bei 409 und 5xx (auch von einem Proxy) ist es offen.
+        const { status } = e as { status?: number };
+        if (status !== undefined && status < 500 && status !== 409) setPosting("");
+        throw e;
+      }
+      setComment(""); setPosting("");
+      return "Comment posted on GitHub.";
+    });
   };
   const startClose = async () => {
     begin({ kind: "close" });
@@ -93,7 +113,10 @@ function IssuePanel({ task, readOnly, server, drawnFor }: { task: Task; readOnly
     catch (e) { if (mine === opening.current) setError(message(e)); }
   };
   const writes: { id: string; label: string; symbol: string; description: string; run: () => void }[] = canWrite && issue.state === "open" ? [
-    { id: "comment", label: "Comment…", symbol: "text.bubble", description: "Post a comment on the issue", run: () => begin({ kind: "comment", text: comment }) },
+    { id: "comment", label: "Comment…", symbol: "text.bubble", description: "Post a comment on the issue", run: () => {
+      begin({ kind: "comment", text: comment });
+      if (comment.trim() && readPosting(posting)?.text === comment.trim()) setError("This comment may already be on GitHub. Check the issue before you post it again.");
+    } },
     { id: "labels", label: "Set labels…", symbol: "tag", description: "Replace the labels of the issue", run: () => begin({ kind: "labels", text: (issue.labels ?? []).join(", ") }) },
     ...(closing ? [] : [{ id: "close", label: "Close issue…", symbol: "checkmark.circle", description: "Close it on GitHub and complete the task", run: () => void startClose() }]),
   ] : [];
@@ -124,7 +147,7 @@ function IssuePanel({ task, readOnly, server, drawnFor }: { task: Task; readOnly
             onClick={post} />
         </>}>
         <p className="t-desc">Everyone who can see {where} on GitHub can read this. It is posted in your name and cannot be taken back from Based.</p>
-        <BasedTextArea label="Comment" value={open?.kind === "comment" ? open.text : ""} onChange={(text) => { setOpen({ kind: "comment", text }); setComment(text); }} rows={5} autoFocus {...(error ? { error } : {})} />
+        <BasedTextArea label="Comment" value={open?.kind === "comment" ? open.text : ""} onChange={(text) => { setOpen({ kind: "comment", text }); setComment(text); if (!text.trim()) setPosting(""); }} rows={5} autoFocus {...(error ? { error } : {})} />
       </BasedDialog> : null}
       {dialog("labels") ? <BasedDialog open={open?.kind === "labels"} onClose={() => setOpen(undefined)} title="Set labels on GitHub" subtitle={where} form busy={busy} testID="github-labels-dialog"
         actions={<>

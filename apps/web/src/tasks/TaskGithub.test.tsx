@@ -118,3 +118,43 @@ it("C02-5: ein nicht abgeschickter Kommentar steht beim nächsten Öffnen wieder
   await choose("Comment…");
   expect(area().value).toBe("");
 });
+
+const type = (text: string) => flushSync(() => {
+  const area = document.querySelector<HTMLTextAreaElement>("dialog[open] textarea")!;
+  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(area, text);
+  area.dispatchEvent(new Event("input", { bubbles: true }));
+});
+const postNow = () => flushSync(() => button("Post to GitHub", document.querySelector("dialog[open]")!)!.click());
+
+it("Kommentar ohne Antwort, App neu gestartet: derselbe Text geht mit derselben Kennung hinaus, und der Dialog sagt es", async () => {
+  sessionStorage.clear();
+  const ids = () => (github.comment.mock.calls as unknown[][]).map((c) => c[3]);
+  const lost = () => github.comment.mockImplementationOnce(async () => { throw new Error("Your Based server could not be reached."); });
+  const again = async () => { root.unmount(); document.querySelectorAll("dialog").forEach((d) => d.remove()); root = createRoot(host); show(4); await choose("Comment…"); };
+  show(4);
+  await choose("Comment…");
+  expect(document.body.textContent).not.toContain("may already be on GitHub");
+  type("Fixed in 1.2");
+  lost();
+  postNow();
+  await vi.waitFor(() => expect(document.body.textContent).toContain("could not be reached"));
+  await again();
+  expect(document.body.textContent).toContain("This comment may already be on GitHub.");
+  lost();
+  postNow();
+  await vi.waitFor(() => expect(github.comment).toHaveBeenCalledTimes(2));
+  expect(ids()[1]).toBe(ids()[0]);
+  // Ein anderer Text ist ein anderer Kommentar; geleert ist der alte vergessen.
+  await again();
+  type("Fixed in 1.3");
+  lost();
+  postNow();
+  await vi.waitFor(() => expect(github.comment).toHaveBeenCalledTimes(3));
+  expect(ids()[2]).not.toBe(ids()[0]);
+  await again();
+  type("");
+  type("Fixed in 1.3");
+  postNow();
+  await vi.waitFor(() => expect(github.comment).toHaveBeenCalledTimes(4));
+  expect(ids()[3]).not.toBe(ids()[2]);
+});
