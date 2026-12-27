@@ -80,6 +80,16 @@ it("restores nothing when the folder or the result differs from the preview", as
   expect(restore).not.toHaveBeenCalled();
 });
 
+it("zeigt auf Wunsch alle Sicherungen, nicht nur die ersten zwölf", async () => {
+  vi.spyOn(ls, "backups").mockImplementation(async () => ({ dir, snapshots: Array.from({ length: 20 }, (_, i) => day(20 - i)) }));
+  ui.unmount();
+  ui = mount(<BackupsGroup />);
+  const rows = () => document.querySelectorAll('[data-testid="backup-list"] button').length;
+  await vi.waitFor(() => expect(rows()).toBe(12));
+  ui.press("Show all 20 backups");
+  await vi.waitFor(() => expect(rows()).toBe(20));
+});
+
 it("names the previewed backup to the server when it gave its id, and shows why it was refused", async () => {
   preview.mockResolvedValue({ ...changes(1), id: "abc" });
   restore.mockRejectedValueOnce(new Error("This backup is no longer the one from the preview."));

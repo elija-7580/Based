@@ -20,8 +20,7 @@ async function stopRuns(client: StoreClient, ids: readonly string[]): Promise<vo
     try {
       const run = await client.agents<Rec<RunData> | undefined>({ op: "run", id });
       if (!run || isRunFinished(run.data.status)) continue;
-      tasksRuntime(client).agents.cancel(id);
-      await client.agents({ op: "updateRun", id, patch: { requireOpen: true, status: "cancelled", lease: null } });
+      await tasksRuntime(client).stopRun(id);
     } catch (e) { errors.push(e); }
   }
   if (errors.length) throw errors[0];

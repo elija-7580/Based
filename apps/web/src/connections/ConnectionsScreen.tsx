@@ -70,7 +70,8 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
   const [guideNote, setGuideNote] = useState("");
   const guide: SetupState = { step: setupSteps(AI_OPTION).find((s) => s === keptStep) ?? "mail", note: guideNote };
   const setGuide = (g: SetupState) => { keepStep(g.step); setGuideNote(g.note); };
-  const [busy, setBusy] = useState<string>();
+  /** Zeilen, an denen gerade etwas läuft; `wait` bricht eine Anmeldung ab, die auf den Browser wartet. */
+  const [busy, setBusy] = useState<ReadonlyMap<string, { wait?: AbortController }>>(new Map());
   const [note, setNote] = useState<string>();
   const hideNote = useCallback(() => setNote(undefined), []);
   useEffect(() => { connectionSources.refresh(); }, []);
@@ -105,12 +106,22 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
 
   // 11.12.2026: Aktionen laufen nacheinander statt verworfen zu werden. Vorher ging ein zweites p (fortsetzen) verloren,
   // wenn die Zeile schon „Paused“ zeigte, das erste Anhalten aber noch nicht ganz fertig war.
-  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  // Jede Zeile hat ihre eigene Reihe: eine Anmeldung, die auf den Browser wartet, hält die anderen Verbindungen nicht auf.
+  const queues = useRef(new Map<string, Promise<unknown>>());
+  const waiting = useRef(new Set<AbortController>());
+  useEffect(() => () => { for (const w of waiting.current) w.abort(); }, []);
   const run = (item: ConnectionItem, action: ConnectionAction) => {
-    setBusy(item.id);
-    const next = queue.current.then(() => action.run()).catch((e: unknown) => setNote(message(e)));
-    queue.current = next;
-    void next.finally(() => { if (queue.current === next) setBusy(undefined); });
+    const wait = action.waits ? new AbortController() : undefined;
+    if (wait) waiting.current.add(wait);
+    setBusy((now) => new Map(now).set(item.id, wait ? { wait } : {}));
+    const next = (queues.current.get(item.id) ?? Promise.resolve()).then(() => action.run(wait?.signal)).catch((e: unknown) => { if (!wait?.signal.aborted) setNote(message(e)); });
+    queues.current.set(item.id, next);
+    void next.finally(() => {
+      if (wait) waiting.current.delete(wait);
+      if (queues.current.get(item.id) !== next) return;
+      queues.current.delete(item.id);
+      setBusy((now) => { const rest = new Map(now); rest.delete(item.id); return rest; });
+    });
   };
   const pick = (item: ConnectionItem, action: ConnectionAction) => (action.danger ? setOpen({ kind: "confirm", name: item.name, action }) : run(item, action));
   const menu = (item: ConnectionItem): BasedMenuItem[] => [
@@ -342,7 +353,7 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
               const fix = item.state === "reconnect" ? item.actions.find((a) => a.id === "reconnect") : undefined;
               const second = [item.detail, item.stateText].filter(Boolean).join(" · ");
               return (
-                <li key={item.id} className="row conn-row" aria-label={item.name} data-testid="connection" data-state={item.state} aria-busy={busy === item.id || undefined} data-row={item.id} aria-current={current === item.id || undefined}
+                <li key={item.id} className="row conn-row" aria-label={item.name} data-testid="connection" data-state={item.state} aria-busy={busy.has(item.id) || undefined} data-row={item.id} aria-current={current === item.id || undefined}
                   onClick={(e) => {
                     const el = e.target as Element;
                     if (!e.currentTarget.contains(el) || el.closest("button, a, .conn-menu, .conn-inline")) return;
@@ -362,7 +373,8 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
                     }} /> : null}
                     {mcp && item.Edit ? <BasedButton label="Details" ariaLabel={"Details for " + item.name}
                       onClick={() => setOpen({ kind: "edit", id: item.id, name: item.name, Edit: item.Edit! })} /> : null}
-                    {fix ? <BasedButton label={fix.label} ariaLabel={`${fix.label} ${item.name}`} onClick={() => run(item, fix)} busy={busy === item.id} /> : null}
+                    {fix ? <BasedButton label={fix.label} ariaLabel={`${fix.label} ${item.name}`} onClick={() => run(item, fix)} busy={busy.has(item.id)} /> : null}
+                    {busy.get(item.id)?.wait ? <BasedButton label="Cancel" variant="ghost" ariaLabel={`Cancel sign-in for ${item.name}`} onClick={() => busy.get(item.id)?.wait?.abort()} /> : null}
                     <span className="conn-menu" data-testid="connection-menu"><BasedMenu label="Manage" ariaLabel={`Manage ${item.name}`} variant="ghost" align="end" items={menu(item)} /></span>
                   </span>
                   {open?.kind === "edit" && open.id === item.id ? editForm : null}

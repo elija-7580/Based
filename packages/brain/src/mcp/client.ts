@@ -157,13 +157,24 @@ export class McpConnection {
 
   /** Werkzeug aufrufen. Fehler (Netz, Server) kommen als `isError`, nur ein Abbruch wirft. */
   async call(tool: string, args: JSONValue, signal?: AbortSignal): Promise<ToolResult> {
-    try {
+    const ask = async () => {
       await this.connect();
-      const r = await this.client!.callTool(
+      return this.client!.callTool(
         { name: tool, arguments: (args && typeof args === "object" && !Array.isArray(args) ? args : {}) as Record<string, unknown> },
         undefined,
         { timeout: this.opts.timeoutMs ?? 60_000, ...(signal ? { signal } : {}) },
       );
+    };
+    try {
+      const r = await ask().catch(async (e: unknown) => {
+        // Der Server kennt die Sitzung nicht mehr (neu gestartet): er hat nichts ausgeführt, also einmal neu anmelden.
+        const old = this.client;
+        if ((e as { code?: unknown } | null)?.code !== 404 || !(old?.transport as { sessionId?: string } | undefined)?.sessionId || signal?.aborted) throw e;
+        this.client = undefined;
+        this.status = "idle";
+        await old?.close().catch(() => {});
+        return ask();
+      });
       return { text: toolResultText(r), isError: r.isError === true };
     } catch (e) {
       if (signal?.aborted) throw e;

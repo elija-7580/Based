@@ -1,17 +1,17 @@
 // BSD-155: Filter bearbeiten – Bedingungen und verschachtelte Gruppen mit und/oder, Operatoren nach Typ
 // (Formeln/Rollups nach Ergebnistyp, BSD-9), Wertfelder je Art. Schreibt über setFilter (ein Undo-Schritt).
-import { useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
-  FILTER_OP_LABELS, RELATIVE_DATE_LABELS, filterOps, percentShown, propertyOf, setFilter,
+  FILTER_OP_LABELS, RELATIVE_DATE_LABELS, filterOps, percentShown, personLabel, propertyOf, rowsOf, setFilter, titleOf,
   type DatabaseView, type FilterCondition, type FilterGroup, type PropertySchema,
 } from "@based/core";
-import { useDB } from "../context.js";
+import { ShellSlots, useDB } from "../context.js";
 import {
   EMPTY_FILTER, addItem, conditionItem, countConditions, conditionOf, groupItem, groupOf, newCondition, removeItem, replaceItem, setCombinator, valueKind,
   type Path,
 } from "../logic/filters.js";
 import { DateField } from "@based/ui/native";
-import { fromInputValue, parseTextInput, toInputValue } from "../logic/values.js";
+import { fromInputValue, parseTextInput, personSuggestions, toInputValue } from "../logic/values.js";
 import { Icon, MenuItem, MenuSeparator, OptionPill, Popover, type Anchor } from "../ui.js";
 import { focusRule, PropertyPicker } from "./PropertyPicker.js";
 
@@ -26,6 +26,67 @@ const caseOf = (v: unknown): Case | undefined => {
 export function useResultType() {
   const { engine, db } = useDB();
   return (p: PropertySchema | undefined) => (p && (p.type === "formula" || p.type === "rollup") ? engine.resultType(db, p) : undefined);
+}
+
+const CHOICES = 8;
+
+/** Ein Wert zum An- und Abwählen, gleich für Optionen, Personen und Seiten. */
+function Choice({ on, onClick, children }: { on: boolean; onClick: () => void; children: ReactNode }) {
+  return <button type="button" className="dbui-choice" aria-pressed={on} onClick={onClick}>{children}</button>;
+}
+
+/**
+ * Wert eines Filters auf Personen oder verknüpfte Seiten: aus denen wählen, die es gibt. Gespeichert wird, was auch in
+ * der Zelle steht (Kennung der Seite oder des Agenten, Name der Person). Vorher war es ein Textfeld; der getippte
+ * Titel einer Seite passte auf keine Kennung, und die Ansicht war leer.
+ */
+function PickedField({ prop, kind, ids, onChange }: { prop: PropertySchema; kind: "people" | "relation"; ids: string[]; onChange: (ids: string[]) => void }) {
+  const { store, db } = useDB();
+  const { people, assignees, relations } = useContext(ShellSlots);
+  const [query, setQuery] = useState("");
+  const q = query.trim().toLocaleLowerCase();
+  const target = prop.relation?.databaseID;
+  const [found, setFound] = useState<{ query: string; ids: string[] }>();
+  const [known, setKnown] = useState<string[]>([]);
+  useEffect(() => {
+    if (kind !== "people" || !people) return;
+    let live = true;
+    people().then((n) => { if (live) setKnown(n); }, () => undefined);
+    return () => { live = false; };
+  }, [kind, people]);
+  useEffect(() => {
+    if (kind !== "relation" || !relations || !target) return;
+    let live = true;
+    relations.candidates(target, query, CHOICES, []).then((r) => { if (live) setFound({ query, ids: r }); }, () => undefined);
+    return () => { live = false; };
+  }, [kind, relations, target, query]);
+  const choices = useMemo(() => {
+    if (kind === "relation") {
+      const all = relations ? found?.ids ?? [] : target ? rowsOf(store, target).filter((r) => !r.props?.isTemplate).map((r) => r.id) : [];
+      return all.map((id) => ({ id, name: titleOf(store, id) || "Untitled" })).filter((c) => relations || !q || c.name.toLocaleLowerCase().includes(q)).slice(0, CHOICES);
+    }
+    const agents = [{ value: "me", name: "Me" }, ...(assignees?.() ?? [])].filter((a) => !q || a.name.toLocaleLowerCase().includes(q)).map((a) => ({ id: a.value, name: a.name }));
+    return [...agents, ...personSuggestions(rowsOf(store, db.id), db.properties, known, query, []).map((n) => ({ id: n, name: n }))].slice(0, CHOICES);
+  }, [kind, relations, found, target, store, db, q, query, assignees, known]);
+  const name = (id: string) => (kind === "relation" ? titleOf(store, id) || "Untitled" : personLabel(id));
+  const toggle = (id: string) => onChange(ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]);
+  const ready = kind !== "relation" || !relations || found?.query === query;
+  return (
+    <div className="dbui-option-choices" role="group" aria-label={prop.name}>
+      {ids.map((id) => <Choice key={id} on onClick={() => toggle(id)}><OptionPill name={name(id)} color="gray" /></Choice>)}
+      <input className="dbui-input" aria-label="Value" placeholder={kind === "relation" ? "Search pages" : "Search people"} value={query} onChange={(e) => setQuery(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+          e.preventDefault();
+          const hit = q && ready ? choices.find((c) => c.name.toLocaleLowerCase() === q) ?? choices[0] : undefined;
+          if (hit) { if (!ids.includes(hit.id)) toggle(hit.id); setQuery(""); }
+        }} />
+      {choices.filter((c) => !ids.includes(c.id)).map((c) => (
+        <Choice key={c.id} on={false} onClick={() => { toggle(c.id); setQuery(""); }}><OptionPill name={c.name} color="gray" /></Choice>
+      ))}
+      {q && ready && !choices.length ? <span className="dbui-hint">{kind === "relation" ? "No pages" : "No people"}</span> : null}
+    </div>
+  );
 }
 
 function ValueField({ cond, prop, onChange }: { cond: FilterCondition; prop: PropertySchema | undefined; onChange: (value: unknown) => void }) {
@@ -70,17 +131,17 @@ function ValueField({ cond, prop, onChange }: { cond: FilterCondition; prop: Pro
       return (
         <div className="dbui-option-choices" role="group" aria-label="Options">
           {(prop?.options ?? []).map((o) => (
-            <button key={o.id} type="button" className="dbui-choice" aria-pressed={ids.includes(o.id)} onClick={() => toggle(o.id)}>
-              <OptionPill name={o.name} color={o.color} of={prop} />
-            </button>
+            <Choice key={o.id} on={ids.includes(o.id)} onClick={() => toggle(o.id)}><OptionPill name={o.name} color={o.color} of={prop} /></Choice>
           ))}
         </div>
       );
     }
+    case "people": case "relation":
+      return <PickedField prop={prop!} kind={kind} ids={v?.[0] === "options" ? (v[1] as string[]) : []} onChange={(ids) => onChange(ids.length ? { options: { _0: ids } } : undefined)} />;
     default: {
       const text = v?.[0] === "text" ? String(v[1]) : v?.[0] === "options" ? (v[1] as string[]).join(", ") : "";
       return <input className="dbui-input" aria-label="Value" defaultValue={text} placeholder="Value"
-        onChange={(e) => onChange(e.target.value ? (kind === "people" || kind === "relation" ? { options: { _0: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) } } : { text: { _0: e.target.value } }) : undefined)} />;
+        onChange={(e) => onChange(e.target.value ? { text: { _0: e.target.value } } : undefined)} />;
     }
   }
 }

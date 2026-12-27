@@ -222,6 +222,12 @@ function OptionsEditor({ row, prop, anchor, onClose }: CellEditorProps) {
     else { write(current[0] === id ? [] : [id]); onClose(); }
     setQuery("");
   };
+  /** Enter wählt, nimmt aber nichts weg: abwählen geht mit der Rücktaste, dem Kreuz oder einem Klick. */
+  const take = (id: string) => {
+    if (!current.includes(id)) return choose(id);
+    setQuery("");
+    if (!multi) onClose();
+  };
   const create = () => {
     const id = addOption(store, db.id, live.id, query);
     if (id) choose(id);
@@ -238,8 +244,12 @@ function OptionsEditor({ row, prop, anchor, onClose }: CellEditorProps) {
           onKeyDown={(e) => {
             if (e.key === "Enter") {
               e.preventDefault();
-              if (matches[0] && (exact || !q)) choose(matches.find((o) => o.name.toLocaleLowerCase() === q)?.id ?? matches[0].id);
-              else if (q) create();
+              if (e.nativeEvent.isComposing) return;
+              // Ohne Eingabe ist man fertig. Sonst die Option dieses Namens, dann die, die so anfängt, erst dann eine neue.
+              const hit = matches.find((o) => o.name.toLocaleLowerCase() === q) ?? matches.find((o) => o.name.toLocaleLowerCase().startsWith(q));
+              if (!q) onClose();
+              else if (hit) take(hit.id);
+              else create();
             } else if (e.key === "Backspace" && !query && current.length) write(current.slice(0, -1));
           }} />
       </div>
@@ -340,12 +350,18 @@ function ListEditor({ row, prop, anchor, onClose, kind }: CellEditorProps & { ki
   const suggestions = useMemo(() => personSuggestions(rowsOf(store, db.id), db.properties, known, text, ids), [store, db, known, text, ids]);
   const save = (next: string[]) => setValue(store, row.id, prop.id, next.length ? pv(kind, next) : null);
   const add = (id: string) => { const t = id.trim(); if (t && !ids.includes(t)) save([...ids, t]); setText(""); };
+  /** Enter: wer genau so heißt wie ein Vorschlag, ist dieser Vorschlag (Agent, „Me“, bekannte Person), kein neuer Name. */
+  const enter = () => {
+    if (!q) return onClose();
+    if (q === "me") return add("me");
+    add(agents.find((a) => a.name.toLowerCase() === q)?.value ?? suggestions.find((n) => n.toLowerCase() === q) ?? text);
+  };
   return (
     <Popover anchor={anchor} onClose={onClose} matchWidth label={`Edit ${prop.name}`}>
       <div className="dbui-option-field">
         {ids.map((id) => <OptionPill key={id} name={personLabel(id)} color="gray" onRemove={() => save(ids.filter((x) => x !== id))} />)}
         <input className="dbui-input bare" value={text} placeholder="Add a person" aria-label="Add a person" onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(text); } }} />
+          onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); enter(); } }} />
       </div>
       {!ids.includes("me") && <button type="button" className="dbui-menu-item" onClick={() => add("me")}><Icon name="person" />Me</button>}
       {[...agents.map((a) => ({ value: a.value, label: a.name, testID: "person-agent" })), ...suggestions.map((n) => ({ value: n, label: n, testID: "person-suggestion" }))].map((o) => (
@@ -429,11 +445,24 @@ function RelationEditor({ row, prop, anchor, onClose }: CellEditorProps) {
   // (im Worker) und holt die Treffer vorher in den Store. Ohne Shell: der Store selbst.
   const { relations } = useContext(ShellSlots);
   const [remote, setRemote] = useState<string[] | null>(null);
+  // Enter gilt der getippten Suche. Sind ihre Treffer noch unterwegs, wird der erste verknüpft, sobald sie da sind;
+  // vorher verknüpfte Enter den ersten Treffer der vorigen Suche.
+  const answered = useRef<string | null>(null);
+  const waiting = useRef<string | null>(null);
+  const link = (id: string) => { waiting.current = null; setRelation(store, row.id, live.id, [...ids, id]); setQuery(""); };
+  const linkNow = useRef(link);
+  linkNow.current = link;
   const idsKey = ids.join(",");
   useEffect(() => {
     if (!relations || !target) return;
     let live = true;
-    relations.candidates(target.id, query, RELATION_LIMIT, idsKey ? idsKey.split(",") : []).then((r) => { if (live) setRemote(r); }, () => undefined);
+    relations.candidates(target.id, query, RELATION_LIMIT, idsKey ? idsKey.split(",") : []).then((r) => {
+      if (!live) return;
+      answered.current = query;
+      setRemote(r);
+      if (waiting.current === query && r[0]) linkNow.current(r[0]);
+      waiting.current = null;
+    }, () => undefined);
     return () => { live = false; };
   }, [relations, target, query, idsKey]);
   const candidates = useMemo(() => {
@@ -460,7 +489,13 @@ function RelationEditor({ row, prop, anchor, onClose }: CellEditorProps) {
     <Popover anchor={anchor} onClose={onClose} matchWidth className="dbui-relation-editor" label={`Edit ${live.name}`}>
       <input className="dbui-input" placeholder={`Link a page in ${titleOf(store, target.blockID)}`} aria-label="Search pages" value={query}
         onChange={(e) => setQuery(e.target.value)}
-        onKeyDown={(e) => { if (e.key === "Enter" && candidates[0]) setRelation(store, row.id, live.id, [...ids, candidates[0].id]); }} />
+        onKeyDown={(e) => {
+          if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+          e.preventDefault();
+          if (!query.trim()) onClose();
+          else if (relations && answered.current !== query) waiting.current = query;
+          else if (candidates[0]) link(candidates[0].id);
+        }} />
       {live.relation?.rowMatch ? <p className="dbui-hint">{ids.length
         ? "Manual links take priority. Remove them to resume matching."
         : match?.t === "page" ? "Matched automatically to " + titleOf(store, match.v) + ". Pick a page to override." : "No unique match. Pick a page to link manually."}</p> : null}

@@ -2,6 +2,7 @@
 // links Needs you, Ergebnis, Nachfrage, Live-Protokoll, Timeline je Beteiligtem und Schritte (Werkzeug-Aufrufe aus dem
 // Transkript); der Pfad steht in der Kopfzeile. Rechts „Who works here“, „Result lands in“ und „Started from“ (die ursprüngliche Auftragskarte). Alles aus den
 // Records; Pause gibt es im Kern nicht und fehlt deshalb.
+import { useKeptDraft } from "../shell/useKeptDraft.js";
 import { circleOf, StatusCircle } from "@based/ui";
 import { ModelName } from "../connections/ConnectionIcon.js";
 import { ACTION_KEYS } from "../shell/actionKeys.js";
@@ -50,9 +51,8 @@ function AgentDetailScreenContent({ client, state, runID, onNavigate, onOpenPage
   const now = useNow(1000);
   const [error, setError] = useState<string>();
   /** Nachfrage an den beendeten Lauf (Vorbild Orca): Text und ob sie gerade abgeschickt wird. */
-  const [ask, setAsk] = useState("");
+  const [ask, setAsk] = useKeptDraft("follow:" + runID);
   const [asking, setAsking] = useState(false);
-  useEffect(() => { setAsk(""); }, [runID]);
 
   useEffect(() => {
     if (state.ready && !snap) void client.agentSnapshot().catch(() => undefined);
@@ -139,7 +139,7 @@ function AgentDetailScreenContent({ client, state, runID, onNavigate, onOpenPage
   const fromHome = !!d.task || r.kind === "chat" || r.kind === "request";
   const back = () => onNavigate(fromHome ? { name: "home" } : { name: "team", tab: "runs" }, { up: true });
   const retry = () => act(() => client.agents({ op: "retryRun", id: runID, attempt: info!.attempt }));
-  const stop = () => act(async () => { rt.agents.cancel(runID); await client.agents({ op: "updateRun", id: runID, patch: { status: "cancelled", lease: null } }); });
+  const stop = () => act(() => rt.stopRun(runID));
   const askFocus = () => root.current?.querySelector<HTMLTextAreaElement>("[data-testid=agent-follow-up] textarea")?.focus();
   keys.current = { back, ...(retryable ? { retry } : {}), ...(!finished ? { stop } : {}), ...(canFollowUp ? { ask: askFocus } : {}) };
 

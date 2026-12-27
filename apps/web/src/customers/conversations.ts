@@ -7,6 +7,9 @@
 // Entscheidung: zuerst die sauberen, live angebundenen (Mail, Kalender, Calls im Workspace), danach Exporte
 // (WhatsApp, LinkedIn, Meta, Telegram) über eigene Adapter, nie über inoffizielle Clients.
 import { objectLink } from "@based/core";
+import type { CalendarEvent } from "@based/brain/calendar";
+import { caldavStore } from "../calendar/caldavStore.js";
+import { eventKey } from "../calendar/planner.js";
 import { calendarStore } from "../calendar/store.js";
 
 export type Channel = "mail" | "calendar" | (string & {});
@@ -55,6 +58,10 @@ export async function conversationsWith(who: Who): Promise<{ items: Conversation
 
 const lower = (who: Who) => new Set(who.emails.map((e) => e.trim().toLowerCase()).filter(Boolean));
 
+const DAY_MS = 86_400_000;
+const YEAR_MS = 365 * DAY_MS;
+const PIECE_MS = 91 * DAY_MS;
+
 /** Termine, bei denen die Person eingeladen ist oder einlädt (Kalender des Servers bzw. dieses Geräts). */
 export const calendarAdapter: ConversationAdapter = {
   channel: "calendar",
@@ -65,7 +72,17 @@ export const calendarAdapter: ConversationAdapter = {
     const store = calendarStore();
     await store.refresh().catch(() => undefined);
     const now = Date.now();
-    return store.getState().events
+    // Die Agenda (`events`) reicht nur ein paar Tage zurück: für den Verlauf das letzte Jahr eigens holen, den Server in
+    // Stücken, wie der Kalender es tut.
+    const dav = caldavStore();
+    await dav.load().catch(() => undefined);
+    const pieces: Promise<CalendarEvent[]>[] = [store.eventsBetween(now - YEAR_MS, now)];
+    if (dav.getState().accounts.length) for (let from = now - YEAR_MS; from < now; from += PIECE_MS) pieces.push(dav.eventsBetween(from, Math.min(now, from + PIECE_MS), true));
+    const past = await Promise.allSettled(pieces);
+    const events = new Map<string, CalendarEvent>();
+    for (const e of [...past.flatMap((p) => (p.status === "fulfilled" ? p.value : [])), ...store.getState().events]) events.set(eventKey(e), e);
+    if (!events.size && past.some((p) => p.status === "rejected")) throw new Error("The calendar could not be read.");
+    return [...events.values()]
       .filter((e) => e.people?.some((p) => addresses.has(p.email.toLowerCase())))
       .map((e) => ({ atMs: e.startMs, channel: "calendar", title: e.title || "Event", ...(e.location ? { detail: e.location } : {}), ...(e.startMs > now ? { upcoming: true } : {}) }));
   },

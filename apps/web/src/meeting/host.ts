@@ -139,6 +139,7 @@ export function createMeetingHost(client: StoreClient): WebMeetingHost {
 
   const recorder = new MeetingRecorder({
     capture: tapeCapture(startBrowserCapture, () => ({ device: device(), page: heldPage }), (t) => { tapes = t; }),
+    end: () => host.stop(),
     // BSD-453: in der Mac-App gibt es keine „browser settings“.
     ...(isTauri() ? { micBlockedHint: MIC_HINT_MAC } : {}),
     async saveAudio(t: CapturedTrack) {
@@ -325,6 +326,7 @@ export function createMeetingHost(client: StoreClient): WebMeetingHost {
   };
   (globalThis as { __basedMeeting?: MeetingTestHooks }).__basedMeeting = hooks;
 
+  let starting = false;
   const host: WebMeetingHost = {
     getState() {
       if (!cached) {
@@ -346,17 +348,21 @@ export function createMeetingHost(client: StoreClient): WebMeetingHost {
     summaryAvailable: () => AI_OPTION || script !== undefined,
     errorFor: (id) => recorder.errorFor(id),
     async start(store, meetingID, opts) {
-      if (recorder.getState().recording) return;
-      player.stop();
-      const target = await hold(store, meetingID);
-      lastStore = target;
-      await recorder.start(target, meetingID, opts);
-      if (!recorder.getState().recording) release();
-      else {
-        const page = target.containingPage(meetingID);
-        letGo?.();
-        letGo = page ? holdMeeting({ page, meeting: meetingID }) : undefined;
-      }
+      // Doppelt gedrückt, während noch nach dem Mikrofon gefragt wird: der erste Start zählt.
+      if (starting || recorder.getState().recording) return;
+      starting = true;
+      try {
+        player.stop();
+        const target = await hold(store, meetingID);
+        lastStore = target;
+        await recorder.start(target, meetingID, opts);
+        if (!recorder.getState().recording) release();
+        else {
+          const page = target.containingPage(meetingID);
+          letGo?.();
+          letGo = page ? holdMeeting({ page, meeting: meetingID }) : undefined;
+        }
+      } finally { starting = false; }
     },
     async startOnPage(pageID) {
       if (recorder.getState().recording) return false;

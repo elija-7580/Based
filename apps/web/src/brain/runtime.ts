@@ -118,6 +118,9 @@ export class BrainChat {
 
   setDraft(text: string) {
     const s = this.settings.getState();
+    // Anderer Text, andere Frage: Der Hinweis galt dem vorigen. Das iPhone meldet den Text erst nach dem Senden, da ist es derselbe.
+    const asked = this.state.privacyCheck;
+    if (asked && text !== asked.text) this.dismissPrivacyCheck();
     const sensitive = text.trim() ? this.find(text) : [];
     if (text.trim() === "") {
       if (this.routeTimer) clearTimeout(this.routeTimer);

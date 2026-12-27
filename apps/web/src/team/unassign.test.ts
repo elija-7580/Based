@@ -2,20 +2,19 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
 // Zuweisen und zurücknehmen beendet genau die gemeinten Läufe, nie die Arbeit eines anderen.
-import { AgentStore, delegateTask, unassignTask as unassignRow, undoAssign, type RunPatch } from "@based/brain";
+import { AgentStore, delegateTask, unassignTask as unassignRow, undoAssign } from "@based/brain";
 import { MemoryPersistence, WorkspaceStore } from "@based/core";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { StoreClient } from "../worker/client.js";
 import { assignSteps, assignTaskTo, unassignTask } from "./unassign.js";
 
-const cancel = vi.hoisted(() => vi.fn());
-vi.mock("../tasks/runtime.js", () => ({ tasksRuntime: () => ({ agents: { cancel } }) }));
+vi.mock("../tasks/runtime.js", () => ({ tasksRuntime: (client: StoreClient) => ({ stopRun: (id: string) => client.agents({ op: "stopRun", id }) }) }));
 
 const told = vi.fn();
-beforeEach(() => { cancel.mockClear(); told.mockClear(); vi.stubGlobal("window", { dispatchEvent: told }); });
+beforeEach(() => { told.mockClear(); vi.stubGlobal("window", { dispatchEvent: told }); });
 afterEach(() => vi.unstubAllGlobals());
 
-type Query = { op: string; id: string; rowID: string; patch: RunPatch; to: { agentID: string }; back: object };
+type Query = { op: string; id: string; rowID: string; to: { agentID: string }; back: object };
 function open(before: (q: Query) => void = () => {}) {
   const store = new WorkspaceStore({ node: "t", persistence: new MemoryPersistence() });
   const agents = new AgentStore(store);
@@ -26,7 +25,7 @@ function open(before: (q: Query) => void = () => {}) {
       switch (q.op) {
         case "run": return agents.run(q.id);
         case "runs": return agents.runs();
-        case "updateRun": return agents.updateRun(q.id, q.patch);
+        case "stopRun": return agents.stopRun(q.id);
         case "delegate": return delegateTask(store, agents, { to: q.to, text: "", rowID: q.rowID });
         case "unassignTask": return unassignRow(store, q.rowID);
         case "undoAssign": return undoAssign(store, q.rowID, q.back);
@@ -58,7 +57,7 @@ it("⌘Z nach ⇧⌘Z bricht einen Lauf nicht ab, den es beim Wiederholen schon 
 
 it("Unassign beendet offene Läufe auch, wenn das Fenster noch keine kennt; einer scheitert, der nächste endet trotzdem", async () => {
   let broken = "";
-  const t = open((q) => { if (q.op === "updateRun" && q.id === broken) throw new Error("offline"); });
+  const t = open((q) => { if (q.op === "stopRun" && q.id === broken) throw new Error("offline"); });
   const second = await assignTaskTo(t.client, t.rowID, t.agent("Ben"));
   broken = t.agents.runs().find((r) => r.data.taskRowID === t.rowID)!.id;
   const other = broken === t.first ? second.run.id : t.first;
@@ -70,7 +69,7 @@ it("Unassign beendet offene Läufe auch, wenn das Fenster noch keine kennt; eine
 });
 
 it("ein Lauf, der gerade fertig wurde, behält sein Ergebnis", async () => {
-  const t = open((q) => { if (q.op === "updateRun") t.agents.updateRun(t.first, { status: "done", result: "Report" }); });
+  const t = open((q) => { if (q.op === "stopRun") t.agents.updateRun(t.first, { status: "done", result: "Report" }); });
   await unassignTask(t.client, t.rowID);
   expect(t.agents.run(t.first)!.data).toMatchObject({ status: "done", result: "Report" });
 });

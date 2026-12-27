@@ -124,6 +124,20 @@ describe("Plan-Modus in der Engine", () => {
     expect(events.map((e) => e.type)).toEqual(["toolUse", "toolResult", "toolUse", "toolResult", "toolUse", "toolResult"]);
   });
 
+  it("Plan ausführen: was in jedem Modus fragt, fragt auch hier", async () => {
+    const calls: string[] = [], base = fakeHost(calls);
+    const host: ToolHost = { ...base, specs: [...base.specs, { name: "mail_send", description: "m", inputSchema: {} }], isWrite: () => true };
+    const steps = [{ name: "create_page", arguments: { title: "A" } }, { name: "mail_send", arguments: { to: "ann@example.org" } }];
+    const asked: string[] = [];
+    const run = (answer: boolean) => runPlan(host, steps, {}, never, () => {}, undefined, async (c) => { asked.push(c.name); return answer; });
+    expect((await run(false)).map((x) => x.result.isError)).toEqual([false, true]);
+    expect(asked).toEqual(["mail_send"]);
+    expect(calls).toEqual(['create_page{"title":"A"}']);
+    expect((await run(true)).map((x) => x.result.isError)).toEqual([false, false]);
+    // Wer niemanden fragen kann, führt es nicht aus.
+    expect((await runPlan(host, steps, {}, never, () => {})).map((x) => x.result.isError)).toEqual([false, true]);
+  });
+
   it("mit echten Workspace-Werkzeugen: Pfad-Regel verweigert das Schreiben unter „Privat“", async () => {
     const store = new WorkspaceStore({ persistence: new MemoryPersistence([]), node: "t" });
     const privat = createPage(store, { title: "Privat" });

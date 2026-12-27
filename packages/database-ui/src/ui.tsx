@@ -23,12 +23,25 @@ export function holdPopovers(): () => void {
   return () => { if (!done) { done = true; held--; } };
 }
 
+/**
+ * Hat der letzte Druck auf die Maus ein Popover geschlossen? Dann ist der Klick damit verbraucht: Flächen, die auf einen
+ * bloßen Klick etwas anlegen (Tag im Kalender), fragen hier nach. Gilt einmal.
+ */
+let dismissed = false;
+export function dismissedPopover(): boolean {
+  const was = dismissed;
+  dismissed = false;
+  return was;
+}
+
 function onPointerDown(e: Event) {
+  dismissed = false;
   if (held) return;
   const top = stack[stack.length - 1];
   const t = e.target as Node | null;
   if (!top || !t) return;
   if (top.el.contains(t) || top.anchor?.contains(t)) return;
+  dismissed = true;
   top.close();
 }
 function onKey(e: KeyboardEvent) {
@@ -153,7 +166,13 @@ export function Popover({ anchor, onClose, children, label, className, matchWidt
     const el = ref.current;
     if (!el) return;
     listen();
-    const entry: StackEntry = { el, anchor: anchor instanceof HTMLElement ? anchor : null, close: (by) => closeRef.current(by) };
+    const entry: StackEntry = { el, anchor: anchor instanceof HTMLElement ? anchor : null, close: (by) => {
+      // Felder, die beim Verlassen speichern (Beschreibung, Optionsname, Limit …), bekommen ihr „blur“, solange sie noch da
+      // sind. Ein Feld, das aus dem Dokument fällt, meldet keins, und das Getippte wäre weg.
+      const field = document.activeElement;
+      if (field instanceof HTMLElement && field.matches("input, textarea") && el.contains(field)) field.blur();
+      closeRef.current(by);
+    } };
     stack.push(entry);
     // ⇧F10 drückt den „⋯“-Knopf der Zeile, der Fokus stand aber auf Karte oder Raster: dorthin geht er zurück. Am Knopf
     // wären Pfeile und Leertaste danach tot, und Enter öffnete wieder das Menü statt der Zeile.
@@ -182,6 +201,13 @@ export function Popover({ anchor, onClose, children, label, className, matchWidt
     </div>,
     host ?? document.body,
   );
+}
+
+/** Enter in einem Feld, das beim Verlassen speichert: speichern, das Menü bleibt offen. */
+export function leaveOnEnter(e: { key: string; currentTarget: HTMLElement; preventDefault(): void; nativeEvent: { isComposing: boolean } }) {
+  if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+  e.preventDefault();
+  e.currentTarget.blur();
 }
 
 /** BSD-238: ↑/↓/Home/End wandern zwischen Menüeinträgen (nicht in Feldern, dort bewegen sie die Schreibmarke). */

@@ -109,7 +109,8 @@ export function useApprovalDetails(input: unknown, envelope?: MailEnvelope): Det
   const target = sends && targetOf(sends);
   // Gesammelte Merksätze eines Laufs: die Sätze selbst, einer je Zeile, statt des JSON.
   const facts = input != null && typeof input === "object" && Array.isArray((input as { facts?: unknown }).facts) ? memoryFacts(input) : [];
-  if (facts.length) return { memories: facts, rows: [] };
+  // Nur wo es nichts anderes gibt: schickt ein Werkzeug weitere Angaben mit, steht alles da.
+  if (facts.length && fields.length === 1) return { memories: facts, rows: [] };
   const known = editorClient()?.getState().titles;
   // Eine geprüfte Mail: der Umschlag, wie er hinausgeht, steht immer ganz da – auch das Konto und Empfänger, die der Agent
   // gar nicht genannt hat. Seine eigenen Angaben dazu zeigten nur, was er wollte.

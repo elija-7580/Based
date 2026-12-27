@@ -78,7 +78,8 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
   // Der Reiter steht in der Adresse (#team-runs): „Zurück“ aus einem Lauf und Neuladen landen wieder hier
   const nav = useRef(onNavigate);
   nav.current = onNavigate;
-  const setTab = useCallback((t: Tab) => { setTabState(t); nav.current(t === "agents" ? { name: "team" } : { name: "team", tab: t }); }, []);
+  // Erst die Navigation: sie fragt nach einem ungespeicherten Formular. Der Reiter folgt der Adresse.
+  const setTab = useCallback((t: Tab) => { nav.current(t === "agents" ? { name: "team" } : { name: "team", tab: t }); }, []);
   const root = useRef<HTMLDivElement>(null);
   // Link auf einen Agenten, Squad oder eine Routine: deren Zeile wird sichtbar, bekommt den Fokus und ist markiert
   const [target, setTarget] = useState<string | undefined>(itemID);
