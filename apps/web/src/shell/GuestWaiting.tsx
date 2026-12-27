@@ -3,19 +3,17 @@
 //
 // Teilen-Link, dessen Server noch nicht geantwortet hat: sagen, dass er nicht zu erreichen ist, und von selbst weiter
 // versuchen. Vorher startete der Gast-Tab ohne Seite und behauptete, der Link zeige nichts.
-import { Button } from "@astryxdesign/core/Button";
-import { Center } from "@astryxdesign/core/Center";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { BasedEmpty } from "@based/ui/astryx";
 import { fetchGuestMe, type GuestConfig, type GuestMe } from "./guest.js";
 
 export function GuestWaiting({ away, busy, onRetry }: { away: boolean; busy: boolean; onRetry: () => void }) {
   return (
-    <Center minHeight="100dvh" padding={6} data-testid="guest-waiting">
+    <main className="guest-waiting" data-testid="guest-waiting">
       {away
-        ? <EmptyState headingLevel={1} title="Can’t reach the server" description="The shared page opens here as soon as the server answers."
-          actions={<Button variant="secondary" label="Try again" isLoading={busy} onClick={onRetry} />} />
-        : <EmptyState headingLevel={1} title="Opening…" description="Waiting for the server." />}
-    </Center>
+        ? <BasedEmpty headingLevel={1} title="Can’t reach the server" description="The shared page opens here as soon as the server answers."
+          action={{ label: "Try again", busy, onClick: onRetry }} />
+        : <BasedEmpty headingLevel={1} title="Opening…" description="Waiting for the server." />}
+    </main>
   );
 }
 

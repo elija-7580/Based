@@ -1320,3 +1320,6 @@ html:not([data-phone]) .sidebar .menu { background: var(--surface-card); }
 .model-logo { display: inline-block; flex: none; vertical-align: text-bottom; }
 .model-name > .model-logo { margin-inline-end: var(--space-1); }
 .chat-meta > .model-logo { margin-inline-end: var(--space-1); }
+
+/* Teilen-Link, dessen Server noch nicht antwortet (shell/GuestWaiting.tsx): mitten im Fenster. */
+.guest-waiting { min-height: 100dvh; display: grid; place-items: center; }
