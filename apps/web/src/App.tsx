@@ -52,6 +52,7 @@ import { featureVisible } from "./shell/beta.js";
 import { guestHome, isGuest } from "./shell/guest.js";
 import { guestAllowsCommand, guestAllowsShortcut } from "./shell/guestScope.js";
 import { GuestEmpty } from "./shell/GuestEmpty.js";
+import { StorageAlert } from "./shell/StorageAlert.js";
 import { SyncDenied } from "./shell/SyncDenied.js";
 import { PaneDivider } from "./shell/PaneDivider.js";
 import { dockHandlers } from "./shell/docking.js";
@@ -762,6 +763,7 @@ export function App({ client, history }: { client: StoreClient; history: History
         {state.ready && state.agents && state.agents.workspaceEvents === undefined ?
           <div role="alert" className="t-desc">An older Based window is managing this workspace. Save your work, close the other Based windows and reload to finish updating.</div> : null}
         <SyncDenied status={state.status} route={route} onNavigate={navigate} />
+        <StorageAlert client={client} status={state.status} onNavigate={navigate} onImport={() => setImporting("pick")} />
         <div className={"panes" + (split ? " split" : "")} data-testid={split ? "split" : undefined}>
           {(split ? [split.left, split.right] : [{ id: activeTab, route }]).map((t, i) => {
             const side = i === 0 ? "left" : "right";

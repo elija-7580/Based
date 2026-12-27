@@ -62,6 +62,8 @@ export interface StatusInfo {
   clockSkew?: number;
   /** BSD-330: Nebendateien, die nur im Speicher liegen, obwohl der Workspace dauerhaft ist (je ein Satz). */
   storageWarnings?: string[];
+  /** Der Browser hat die Dateien des Workspaces gelöscht, während er offen war: alles steht nur noch im Speicher. */
+  storageGone?: true;
 }
 
 /** Stand der Datei-Übertragung für die Sync-Anzeige. */
@@ -472,6 +474,8 @@ export interface InitResult {
   node: string;
   persistent: boolean;
   created: boolean;
+  /** Die Datei gab es vor diesem Start nicht (nicht dasselbe wie leer: ein geleerter Workspace hat seine Datei noch). */
+  newFile?: boolean;
   homePageID?: string;
 }
 

@@ -76,6 +76,7 @@ import { registerSettingsSection } from "./screens/settings/registry.js";
 import { bootMark, diagnosticsLog, installDiagnostics, noteActivity } from "./shell/diagnostics.js";
 import { armHangWatch, installHangMonitor, noteStoreBusy, noteStoreRequest } from "./shell/hangs.js";
 import { installUnloadGuard } from "./shell/unloadGuard.js";
+import { memoryAlertsAllowed, onlyInWindow, storageAlertKind, workspaceMark } from "./shell/storageLoss.js";
 import { installChunkReload } from "./shell/chunkReload.js";
 import { FormDrafts } from "@based/ui/astryx";
 import { anyDirtyDraft, confirmLeave, dirtyDraft, useDraftOwner } from "./shell/draftGuard.js";
@@ -368,8 +369,14 @@ function start(guest: GuestBoot | undefined) {
   // BSD-336: Neuladen/Schließen fragt nur nach, solange eine Änderung noch nicht beim Store-Tab gespeichert ist.
   // Eine laufende Aufnahme liegt bis „Stop“ nur im Speicher (die schnelle Sprachnotiz fragt schon selbst).
   const unsaved = () => client.unsavedWrites + (anyDirtyDraft() ? 1 : 0) + (meetingHost()?.getState().recording ? 1 : 0);
-  installUnloadGuard(window, unsaved);
-  installChunkReload(() => unsaved() > 0);
+  // Speichert dieses Fenster gar nicht (kein Platz, Speicher vom Browser gelöscht), nähme jedes Neuladen alles mit.
+  const onlyHere = () => {
+    if (guest || !memoryAlertsAllowed()) return false;
+    const { status } = client.getState();
+    return onlyInWindow(storageAlertKind(status, workspaceMark.get(), !!syncConfig.get()?.url || syncConfig.unread()), status);
+  };
+  installUnloadGuard(window, () => unsaved() + (onlyHere() ? 1 : 0));
+  installChunkReload(() => unsaved() > 0 || onlyHere());
   installSelectAll(window);
   connectEditor(client);
   connectSlotParts(client);
@@ -443,7 +450,17 @@ function start(guest: GuestBoot | undefined) {
       if (r.created && r.homePageID) recentPages.touch(r.homePageID);
       if (!guest && syncConfig.unread()) followSync(client);
       // BSD-275: frischer Workspace → Willkommensbildschirm an Stelle von Home (nicht für Gäste, nicht in E2E-Browsern)
-      if (!guest) firstRun.noteInit(r);
+      // War hier schon ein Workspace, ist das kein erster Besuch: dann der Hinweis (shell/StorageAlert.tsx) statt „Welcome“.
+      if (!guest && !workspaceMark.noteInit(r, !!syncConfig.get()?.url || syncConfig.unread())) firstRun.noteInit(r);
+      // Ab der ersten eigenen Änderung (oder mehr als der Willkommensseite) gibt es hier etwas zu verlieren.
+      if (!guest) {
+        const note = () => {
+          const { status, outline } = client.getState();
+          if (status.persistent && (status.canUndo || Object.keys(outline?.nodes ?? {}).length > 1)) workspaceMark.noteContent();
+        };
+        client.subscribe(note);
+        note();
+      }
       // Native transfers remain queued if this device cannot persist the workspace.
       if (!guest && r.persistent && !isPageWindow()) {
         void Promise.all([import("./mobile/nativeInbox.js"), import("./inbox/capture.js")]).then(([native, inbox]) => {

@@ -177,9 +177,12 @@ export class Relay {
         try {
           const r = await this.start({});
           if (client !== LOCAL) this.snapshot(client);
+          const { newFile, ...rest } = r;
           const created = r.created && !this.createdAnswered;
+          // Später geöffnete Tabs treffen auf einen Workspace, in dem inzwischen etwas steht: für sie ist nichts neu.
+          const fresh = newFile && !this.createdAnswered;
           this.createdAnswered = true;
-          this.deliver(client, { type: "reply", id: msg.id, ok: true, result: { ...r, created } });
+          this.deliver(client, { type: "reply", id: msg.id, ok: true, result: { ...rest, created, ...(fresh ? { newFile: true } : {}) } });
         } catch (e) {
           this.deliver(client, { type: "reply", id: msg.id, ok: false, error: e instanceof Error ? e.message : String(e) });
         }

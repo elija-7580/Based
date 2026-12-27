@@ -112,6 +112,8 @@ export interface OpenedWorkspace {
   persistent: boolean;
   /** Warum nicht dauerhaft (für den Status). */
   note?: string;
+  /** Die Datei gab es vorher nicht (InitResult.newFile). */
+  newFile?: boolean;
   /** Ablage des Versionsverlaufs (history.sqlite); ohne: im Speicher. */
   history?: HistoryStorage;
   /** Ablage der Dateien (BSD-78; OPFS); ohne: im Speicher. */
@@ -130,6 +132,8 @@ export interface HostOptions {
   post: (e: Event) => void;
   fetch?: typeof fetch;
   online?: () => boolean;
+  /** Liegen die Dateien des Workspaces noch im Browser? „Websitedaten löschen“ nimmt sie auch unter einem offenen Fenster weg. */
+  filesThere?: () => Promise<boolean>;
   /** Sync-Takt (Tests: kurz). */
   syncTiming?: { intervalMs?: number; waitTimeoutSeconds?: number; pushDelayMs?: number };
   /** Datei-Übertragung (Tests: kleine Stücke, kurze Wartezeiten). */
@@ -208,6 +212,8 @@ const SYNC_JUST_NOW_MS = 10_000;
 const PENDING_CHECK_MS = 2_000;
 /** So lange gehen Dateien den Records voraus, die sie nennen; danach überholen die Records. */
 const FILES_FIRST_MS = 2_000;
+/** Abstand der Prüfungen, ob die Dateien des Workspaces noch da sind. */
+const FILES_CHECK_MS = 3_000;
 
 export class StoreHost {
   ws: OpenedWorkspace | undefined;
@@ -431,7 +437,7 @@ export class StoreHost {
           reply(!this.sync?.serverChange);
           break;
         // Eine Runde kann am Netz hängen: sie darf keine andere Anfrage aufhalten.
-        case "syncNow": later((this.sync?.syncNow() ?? Promise.resolve()).then(() => true)); break;
+        case "syncNow": void this.checkFiles(); later((this.sync?.syncNow() ?? Promise.resolve()).then(() => true)); break;
         case "confirmServerChange": reply(this.confirmServerChange(msg.to)); break;
         case "commitImport": reply(await this.commitImport(msg.payload, msg.parent)); break;
         case "importAsset": reply(await this.importAsset(msg.assetID, msg.bytes, msg.name, msg.mime, msg.hybrid)); break;
@@ -642,7 +648,7 @@ export class StoreHost {
       migrateAssetURLBlocks(store);
       if (partial && !store.isReadOnly) this.ws.persistence.setMeta(ASSET_URL_MIGRATED, "1");
     }
-    store.observe((c) => this.onChange(c));
+    store.observe((c) => { this.onChange(c); this.checkFilesSoon(); });
     const apart = (this.apart = new ApartText(store, {
       seqOf: (id) => this.ws?.persistence.change(`block:${id}` as RecordKeyString)?.seq ?? 0,
       pushed: () => this.ws?.persistence.metaInt(PUSHED_KEY) ?? 0,
@@ -689,8 +695,31 @@ export class StoreHost {
     setTimeout(() => { void this.migrateImportedAssets().catch(() => undefined); }, this.opts.migrateDelayMs ?? 2000);
     const out: InitResult = { node: store.clock.node, persistent: this.ws.persistent, created };
     if (homePageID) out.homePageID = homePageID;
+    if (this.ws.newFile) out.newFile = true;
     return out;
   }
+
+  private filesCheckedAt = -Infinity;
+  private filesTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Nach Änderungen, höchstens alle 3 s; im Leerlauf weckt nichts den Worker. */
+  private checkFilesSoon(): void {
+    if (this.filesTimer || !this.opts.filesThere || !this.ws?.persistent || this.stopped) return;
+    this.filesTimer = setTimeout(() => { this.filesTimer = undefined; void this.checkFiles(); }, Math.max(0, this.filesCheckedAt + FILES_CHECK_MS - performance.now()));
+  }
+
+  /** SQLite schreibt in gelöschte Dateien ohne Fehler weiter: Ohne diese Frage hieße es bis zum Neuladen „On this device“. */
+  private async checkFiles(): Promise<void> {
+    const ws = this.ws, there = this.opts.filesThere;
+    if (!there || !ws?.persistent || this.stopped) return;
+    this.filesCheckedAt = performance.now();
+    if (await there() || await there() || this.stopped || !ws.persistent) return;
+    ws.persistent = false;
+    ws.note = "Not saved on this device: the browser deleted Based's files";
+    this.storageGone = true;
+    if (this.syncState === "local") { this.syncState = "memory"; this.syncDetail = ws.note; }
+    this.postStatus();
+  }
+  private storageGone = false;
 
   // MARK: Befehle
 
@@ -2455,6 +2484,7 @@ export class StoreHost {
     this.stopped = true;
     this.apart?.close();
     clearTimeout(this.prepareTimer);
+    clearTimeout(this.filesTimer);
     for (const ready of this.preparedWaiters.splice(0)) ready();
     this.outlineLane.stop();
     this.agentsLane.stop();
@@ -2516,6 +2546,7 @@ export class StoreHost {
       s.serverChange = { ...this.sync.serverChange };
       s.changePreview = { records: this.ws?.persistence.recordCount() ?? 0, uploads: this.assets?.status().pending ?? 0 };
     }
+    if (this.storageGone) s.storageGone = true;
     if (this.sync?.clockSkew !== undefined) s.clockSkew = Math.round(this.sync.clockSkew / 1000);
     if (store?.propertyRecords) s.propertyRecords = true;
     if (this.ws?.persistent && this.ws.storageWarnings?.length) s.storageWarnings = [...this.ws.storageWarnings];

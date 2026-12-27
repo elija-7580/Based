@@ -23,7 +23,8 @@ import { assets } from "../assetBridge.js";
 import { EmbeddedPage } from "../components/Embedded.js";
 import { pickPage } from "../shell/pagePick.js";
 import { aiSetting } from "../shell/ai.js";
-import { startPage } from "../shell/storage.js";
+import { startPage, syncConfig } from "../shell/storage.js";
+import { workspaceMark } from "../shell/storageLoss.js";
 import { hasAddressBar, openPageWindow } from "../desktop.js";
 import { FindBar } from "../components/FindBar.js";
 import { BoardView, ExportDialog, MoveDialog, VersionHistory } from "../components/viewParts.js";
@@ -333,6 +334,8 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
     field.scrollIntoView({ block: "center" });
   };
 
+  // Der ganze Workspace war beim Start weg (shell/storageLoss.ts): niemand hat diese Seite gelöscht.
+  const lost = !!useSyncExternalStore(workspaceMark.subscribe, workspaceMark.get).lost && !syncConfig.get()?.url;
   const favorite = outline?.favorites.includes(pageID) ?? false;
   const phone = useIsPhone();
   const chatOpen = useSyncExternalStore(subscribeChatPanel, isChatPanelOpen);
@@ -416,7 +419,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
     const homeThere = home !== undefined && home !== pageID && !!outline?.nodes[home];
     body = <GuestGone pageID={pageID} known={goneTitle !== undefined} home={homeThere ? { title: state.titles.get(home) ?? "", open: () => onOpenPage(home) } : undefined} />;
   }
-  else if (!page) body = <><p className="t-desc">This page was deleted.</p>{phone && nativeScreens() ? <NativeGone pageID={pageID} title="This page was deleted" text="The link leads to a page that is no longer in this workspace." /> : null}</>;
+  else if (!page) body = <><p className="t-desc">{lost ? "This page isn't on this device any more." : "This page was deleted."}</p>{phone && nativeScreens() ? <NativeGone pageID={pageID} title={lost ? "This page isn't here any more" : "This page was deleted"} text={lost ? "The workspace it was in is no longer on this device." : "The link leads to a page that is no longer in this workspace."} /> : null}</>;
   else if (nativeBoard) body = <NativeBoard key={pageID} store={store} pageID={pageID} title={title || "Untitled"} readOnly={readOnly} titles={state.titles} onOpenPage={(id) => onOpenPage(id)} onWeb={() => setPlain(pageID)} />;
   else if (board) {
     // BSD-264: Board-Seite – die Fläche füllt das Panel (kein Seitenkopf; umbenennen über die Seitenleiste).
