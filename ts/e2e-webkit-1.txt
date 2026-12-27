@@ -1,61 +1,61 @@
-success 813c5ac2534af7bc5bb14f461e4bac01e108db18
-  ✓  422 [webkit] › e2e/today.spec.ts:19:1 › Eine Idee ohne Maus oder verlorene Zeichen speichern und aus Home öffnen (3.6s)
-  ✓  419 [webkit] › e2e/shared-accounts.spec.ts:224:3 › kDrive: einmal angemeldet, am zweiten Gerät da, für Agenten erst nach dem Schalter (light) (11.6s)
-(node:38257) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+success 00992e6b526a24eedb1340bd6f5113890f1e64fd
+  ✓  405 [webkit] › e2e/shared-accounts.spec.ts:224:3 › kDrive: einmal angemeldet, am zweiten Gerät da, für Agenten erst nach dem Schalter (light) (14.4s)
+(node:37417) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  423 [webkit] › e2e/today.spec.ts:38:1 › Mail in der Arbeitsliste und ein vollständiger fälliger Eintrag bei 900 (4.1s)
-  ✓  425 [webkit] › e2e/today.spec.ts:88:1 › Zurückstellen überlebt Bereichswechsel und lässt Fälligkeit unverändert (3.6s)
-  ✓  426 [webkit] › e2e/today.spec.ts:113:1 › Modellhinweis auf Home folgt Anmeldung, offline und erneuter Verbindung (3.9s)
-  ✓  424 [webkit] › e2e/shared-accounts.spec.ts:224:3 › kDrive: einmal angemeldet, am zweiten Gerät da, für Agenten erst nach dem Schalter (dark) (11.7s)
-  ✓  427 [webkit] › e2e/today.spec.ts:145:1 › Grund in der Zeile, erneuter Versuch aus der Auswahl mit R (3.9s)
-(node:38591) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+  ✓  409 [webkit] › e2e/smoke.spec.ts:30:1 › Theme-, Stil- und Calm-Umschalter ändern die Wurzel-Attribute @smoke (6.2s)
+  ✓  411 [webkit] › e2e/smoke.spec.ts:60:1 › Show agent details lässt das Eingabefeld auf Home ohne Technik-Zeile @smoke (4.5s)
+  ✓  410 [webkit] › e2e/shared-accounts.spec.ts:224:3 › kDrive: einmal angemeldet, am zweiten Gerät da, für Agenten erst nach dem Schalter (dark) (12.4s)
+(node:37754) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  429 [webkit] › e2e/today.spec.ts:177:1 › Gedrücktes E erledigt der Reihe nach, ein Undo holt die Folge zurück (3.0s)
-  ✓  428 [webkit] › e2e/shared-accounts.spec.ts:264:1 › kDrive nur an diesem Gerät zieht erst auf Klick zum Server um (5.8s)
-  ✓  430 [webkit] › e2e/today.spec.ts:192:1 › Mehrmals zurückstellen ohne zugänglichen Sitzungsspeicher (2.6s)
-  -  432 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Home
-  -  433 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Inbox
-  -  434 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Library
-  -  435 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Page
-  -  436 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Database
-  -  437 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Tasks
-  -  438 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Projects
-  -  439 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Project
-  -  440 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Agents
-  -  441 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Runs
-  -  442 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Routines
-  -  443 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Squads
-  -  444 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Plans
-  -  445 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Analytics
-  -  446 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Memory
-  -  447 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Calendar
-  -  448 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Mail
-  -  449 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Meetings
-  -  450 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Voice notes
-  -  451 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf People
-  -  452 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Drive
-  -  453 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Graph
-  -  454 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Trash
-  -  455 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Chat
-  -  456 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections
-  -  457 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections setup
-  -  458 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections welcome
-  -  459 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings sync
-  -  460 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings agents
-  -  461 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings notifications
-  -  462 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings workspace
-  -  463 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings import
-  -  464 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance
-  -  465 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor
-  -  466 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings
-  -  467 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language
-  -  468 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account
-  -  469 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps
-  -  470 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates
-  -  471 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics
-  -  472 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about
-  ✓  431 [webkit] › e2e/ui-finish-widths.spec.ts:8:1 › Vier Standardspalten und der Aufgabenplan passen ins kleine Fenster (3.2s)
-  ✓  473 [webkit] › e2e/ui-finish-widths.spec.ts:26:1 › Assignee und Priority bleiben in der Aufgabenliste deutlich getrennt (2.3s)
+  ✓  413 [webkit] › e2e/shared-accounts.spec.ts:264:1 › kDrive nur an diesem Gerät zieht erst auf Klick zum Server um (5.1s)
+  ✓  414 [webkit] › e2e/storage.spec.ts:55:1 › Versionsverlauf übersteht das Neuladen; keine Speicher-Warnung (6.0s)
+  ✓  412 [webkit] › e2e/start-hang.spec.ts:48:1 › IndexedDB antwortet nie: die App zeichnet sofort, öffnet die Daten und nennt es nicht „kein Server“ (16.1s)
+  ✓  415 [webkit] › e2e/storage.spec.ts:76:1 › erzwungener Speicher-Fallback von history.sqlite ist sichtbar, nicht nur in der Konsole (3.5s)
+  ✓  417 [webkit] › e2e/sweep-findings.spec.ts:10:1 › Kein „to navigate“ von Astryx: Tastenhinweise zeigt Based nur beim Halten von ⌘ (2.3s)
+  ✓  416 [webkit] › e2e/start-hang.spec.ts:64:1 › Der Code der Leiste am Handy bleibt im Netz hängen: die App zeichnet trotzdem und ist bedienbar (3.0s)
+  ✓  418 [webkit] › e2e/sweep-findings.spec.ts:23:1 › 900 px mit Seitenleiste: Titel des Bereichs ist neben den Reitern ganz zu lesen (3.6s)
+  ✓  419 [webkit] › e2e/start-hang.spec.ts:76:1 › Allererster Start, und das Netz bricht mitten im Laden ab: der Workspace öffnet, nach dem Neuladen geht alles (5.0s)
+  ✓  420 [webkit] › e2e/sweep-findings.spec.ts:47:1 › Voice notes: eigener Leerzustand statt „No meetings yet“ (2.2s)
+(node:38640) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  421 [webkit] › e2e/start-hang.spec.ts:89:1 › Neuladen, während ein Teil des Store-Workers noch lädt: wartende Anfragen melden keinen Fehler (4.5s)
+  -  423 [webkit] › e2e/start-hang.spec.ts:106:1 › Ein Teil des Store-Workers bricht beim Laden ab: ein wartender Befehl gelingt trotzdem
+  -  424 [webkit] › e2e/start-hang.spec.ts:126:1 › Der Store-Worker lädt beim ersten Mal nicht: ein zweiter startet, die Daten sind da
+  ✓  425 [webkit] › e2e/start-hang.spec.ts:141:1 › Dateien noch von einem endenden Fenster gehalten: warten statt leer im Speicher beginnen (12.7s)
+  ✓  422 [webkit] › e2e/sync-assets.spec.ts:104:1 › Bild auf Gerät A → auf Gerät B sichtbar, Bytes identisch; Platzhalter, wenn die Datei nicht ladbar ist (17.2s)
+  ✓  426 [webkit] › e2e/team-links.spec.ts:12:1 › Links auf Agent, Squad und Routine wählen genau dieses Ding (2.9s)
+  ✓  427 [webkit] › e2e/sync-assets.spec.ts:169:1 › komprimierter Push aus dem Browser: Preflight erlaubt Content-Encoding, Server nimmt gzip an und antwortet gepackt (2.3s)
+  ✓  428 [webkit] › e2e/team-skills.spec.ts:11:1 › Skills: importieren, ausschalten, öffnen (7.3s)
+  ✓  429 [webkit] › e2e/ui-finish-team.spec.ts:9:3 › Kennzahlen und Vorlagen ohne Kacheln oder Rahmen (light) (7.8s)
+  ✓  430 [webkit] › e2e/ui-finish-team.spec.ts:9:3 › Kennzahlen und Vorlagen ohne Kacheln oder Rahmen (dark) (5.2s)
 
-  55 skipped
-  418 passed (18.4m)
+
+  1) [webkit] › e2e/ipad-native.spec.ts:30:1 › Wird das Fenster am iPad schmal wie ein iPhone, übernimmt die Hülle, und breit gibt sie wieder ab 
+
+    Error: expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 1
+    + Received  + 3
+
+    - Array []
+    + Array [
+    +   "calendar",
+    + ]
+
+    Call Log:
+    - Timeout 5000ms exceeded while waiting on the predicate
+
+      35 |   await expect.poll(async () => !!(await part(page, "calendar"))).toBe(true);
+      36 |   await page.setViewportSize({ width: 1024, height: 1366 });
+    > 37 |   await expect.poll(() => sent(page)).toEqual([]);
+         |                                       ^
+      38 | });
+      39 |
+        at /home/runner/work/Based/Based/apps/web/e2e/ipad-native.spec.ts:37:39
+
+    Error Context: test-results/ipad-native-Wird-das-Fenst-a7595-nd-breit-gibt-sie-wieder-ab-webkit/error-context.md
+
+  1 flaky
+    [webkit] › e2e/ipad-native.spec.ts:30:1 › Wird das Fenster am iPad schmal wie ein iPhone, übernimmt die Hülle, und breit gibt sie wieder ab 
+  9 skipped
+  419 passed (20.8m)
