@@ -1,33 +1,33 @@
 ** TEST BUILD SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testPanel]' started.
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:182: error: -[BasedUITests.BasedUITests testPanel] : XCTAssertTrue failed - Connections is not drawn by SwiftUI
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:175: error: -[BasedUITests.BasedUITests testPanel] : failed - Missing: native-back
-Test Case '-[BasedUITests.BasedUITests testPanel]' failed (353.091 seconds).
-Test Suite 'BasedUITests' failed at 2026-12-26 22:54:30.527.
-Test Suite 'BasedUITests.xctest' failed at 2026-12-26 22:54:30.530.
-Test Suite 'Selected tests' failed at 2026-12-26 22:54:30.530.
-** TEST EXECUTE FAILED **
-Test Case '-[BasedUITests.BasedUITests testPage]' started.
-Test Case '-[BasedUITests.BasedUITests testPage]' passed (190.243 seconds).
+Test Case '-[BasedUITests.BasedUITests testPanel]' passed (253.420 seconds).
 ** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testPage]' started.
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:451: error: -[BasedUITests.BasedUITests testPage] : XCTAssertEqual failed: ("Ask about the studio|Ligh|Rent and van|") is not equal to ("Ask about the studio|Light|Heating|Costs|Rent and van|")
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:466: error: -[BasedUITests.BasedUITests testPage] : XCTAssertEqual failed: ("Ask about the studio|Ligh|Rent and van|Call the owner today|See Launch plan |") is not equal to ("Ask about the studio|Light|Heating|Costs|Rent and van|Call the owner today|See Launch plan |")
+Test Case '-[BasedUITests.BasedUITests testPage]' failed (187.767 seconds).
+Test Suite 'BasedUITests' failed at 2026-12-27 01:20:04.016.
+Test Suite 'BasedUITests.xctest' failed at 2026-12-27 01:20:04.018.
+Test Suite 'Selected tests' failed at 2026-12-27 01:20:04.018.
+** TEST EXECUTE FAILED **
 Test Case '-[BasedUITests.BasedUITests testCalendar]' started.
-Test Case '-[BasedUITests.BasedUITests testCalendar]' passed (239.845 seconds).
+Test Case '-[BasedUITests.BasedUITests testCalendar]' passed (246.097 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testChatRolls]' started.
-Test Case '-[BasedUITests.BasedUITests testChatRolls]' passed (100.332 seconds).
+Test Case '-[BasedUITests.BasedUITests testChatRolls]' passed (108.551 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testTable]' started.
-Test Case '-[BasedUITests.BasedUITests testTable]' passed (424.879 seconds).
+Test Case '-[BasedUITests.BasedUITests testTable]' passed (437.849 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testThings]' started.
-Test Case '-[BasedUITests.BasedUITests testThings]' passed (322.786 seconds).
+Test Case '-[BasedUITests.BasedUITests testThings]' passed (303.719 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testMailWriting]' started.
-Test Case '-[BasedUITests.BasedUITests testMailWriting]' passed (292.795 seconds).
+Test Case '-[BasedUITests.BasedUITests testMailWriting]' passed (455.024 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testTalk]' started.
-Test Case '-[BasedUITests.BasedUITests testTalk]' passed (416.604 seconds).
+Test Case '-[BasedUITests.BasedUITests testTalk]' passed (287.141 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testModels]' started.
-Test Case '-[BasedUITests.BasedUITests testModels]' passed (115.187 seconds).
+Test Case '-[BasedUITests.BasedUITests testModels]' passed (95.231 seconds).
 ** TEST EXECUTE SUCCEEDED **
