@@ -317,7 +317,10 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         guard !applying, pending == nil, field.markedTextRange == nil else { return }
         let now = (field.textStorage.string as NSString).copy() as? NSString ?? ""
         guard !now.isEqual(to: known as String) else { return }
-        let missed = Self.change(known, now)
+        var missed = Self.change(known, now)
+        // Letters that repeat fit in more than one place. They stand before the caret.
+        let count = now.length - known.length, from = field.selectedRange.location - count
+        if missed.from == missed.to, from >= 0, now.replacingCharacters(in: NSRange(location: from, length: count), with: "") == known as String { missed = (from, from, from + count) }
         // Only how many: what was written stays private.
         Self.log.fault("\(missed.end - missed.from) letters were typed while the page was drawn")
         pending = missed
@@ -411,6 +414,8 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
 
     private func apply(all wanted: Bool = false) {
         guard isViewLoaded, !applying else { return }
+        // Asked for first: iOS may write down waiting keys for the answer. They go out as usual, and this state waits for theirs.
+        let before = field.selectedRange
         bar.suggest(doc.suggest)
         let all = wanted || redress
         guard doc.settled, pending == nil || doc.unheard, field.markedTextRange == nil, let changed = all ? 0..<doc.lines.count : doc.changed else { redress = all; return }
@@ -437,8 +442,6 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         starts.append(length)
         if doc.unheard { lost = missing(in: whole) }
         pending = nil
-        // Asked for before the text is compared: iOS may write down waiting keys first.
-        let before = field.selectedRange
         let old = Array(storage.string.utf16), new = Array(whole.utf16)
         let (head, tail) = Self.shared(old, new)
         let out = NSRange(location: head, length: old.count - head - tail), into = NSRange(location: head, length: new.count - head - tail)
@@ -482,6 +485,9 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
             next.length = max(0, move(before.upperBound) - next.location)
         }
         next = NSIntersectionRange(next, NSRange(location: 0, length: length)).length > 0 ? next : NSRange(location: min(next.location, length), length: 0)
+        // Asked for the caret again, iOS may write down more keys, there where the caret stood in the text before.
+        let stands = field.selectedRange
+        if next.length == 0, lost == nil { next.location += gather(at: next.location, stands) }
         if field.selectedRange != next { field.selectedRange = next }
         sent = nil
         rest = next
@@ -495,6 +501,23 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
                 self.things.act(id, "tap")
             }
         }
+    }
+
+    /// Keys written down in the middle of a new state stand where the caret was in the old text, behind the end of the line
+    /// for one. They belong to the caret of the new one. How many letters stand there now.
+    private func gather(at place: Int, _ stands: NSRange) -> Int {
+        let storage = field.textStorage, now = (storage.string as NSString).copy() as? NSString ?? "", count = now.length - known.length
+        guard count > 0, place <= known.length else { return 0 }
+        let typed = { (at: Int) -> Bool in at >= 0 && at + count <= now.length && now.replacingCharacters(in: NSRange(location: at, length: count), with: "") == self.known as String }
+        if typed(place) { return count }
+        let missed = Self.change(known, now)
+        guard let from = [stands.location - count, missed.from].first(where: typed) else { return 0 }
+        let range = NSRange(location: from, length: count), piece = storage.attributedSubstring(from: range)
+        storage.beginEditing()
+        storage.deleteCharacters(in: range)
+        storage.insert(piece, at: place)
+        storage.endEditing()
+        return count
     }
 
     /// What was typed while the workspace was loaded again, as a change of the text it comes back with. It may have kept the
