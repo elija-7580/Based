@@ -25,11 +25,16 @@ const press = async (page: Page, label: string | RegExp) => act(page, "form", "p
 const titled = (page: Page, title: string) => expect.poll(async () => (await sheet(page))?.title).toBe(title);
 const closed = async (page: Page) => { await act(page, "form", "close"); await expect.poll(async () => (await sheet(page)) ?? null).toBeNull(); };
 /** Eine Zeile aus dem Menü „…“ in der Leiste. */
-const more = (page: Page, label: string) => page.evaluate((label) => {
-  const s = window as unknown as Shell, id = s.bars!.actions.find((a) => /^(more|page menu)/i.test(a.label))!.id;
-  const all = s.basedBars!["menu"]!(id) as { label?: string }[];
-  s.basedBars!["pick"]!(id, all.findIndex((i) => i.label === label));
-}, label);
+const more = async (page: Page, label: string) => {
+  // Die Leiste der Seite kommt einen Augenblick nach ihrem Inhalt, in WebKit unter Last deutlich später.
+  await expect.poll(() => page.evaluate((label) => {
+    const s = window as unknown as Shell, id = s.bars?.actions.find((a) => /^(more|page menu)/i.test(a.label))?.id;
+    if (id === undefined) return false;
+    const at = (s.basedBars!["menu"]!(id) as { label?: string }[]).findIndex((i) => i.label === label);
+    if (at >= 0) s.basedBars!["pick"]!(id, at);
+    return at >= 0;
+  }, label), { message: label }).toBe(true);
+};
 const names = async (page: Page) => ((await part(page, "list"))?.sections ?? []).flatMap((s) => s.rows.map((r) => r.title));
 const tasks = async (page: Page) => {
   await seedTasks(page);

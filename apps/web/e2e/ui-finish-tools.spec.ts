@@ -16,13 +16,13 @@ test("Die Suche sitzt rechts neben den Filtern und bleibt mit Tab erreichbar", a
       const bounds = await tools.evaluate(el => {
         const bar = el.getBoundingClientRect();
         const field = el.querySelector("input[type=search]")!.parentElement!.getBoundingClientRect();
-        return { inset: bar.right - field.right, top: field.top - bar.top, overflow: el.scrollWidth - el.clientWidth };
+        const input = el.querySelector("input[type=search]")!.getBoundingClientRect();
+        return { inset: bar.right - field.right, top: field.top - bar.top, overflow: el.scrollWidth - el.clientWidth, position: { right: Math.round(input.right), top: Math.round(input.top) } };
       });
       expect(bounds.overflow, hash).toBeLessThanOrEqual(1);
       expect(bounds.inset, hash).toBeLessThan(20);
       if (width >= 1280) expect(bounds.top, hash).toBeLessThan(12);
-      const box = (await search.boundingBox())!;
-      const position = { right: Math.round(box.x + box.width), top: Math.round(box.y) };
+      const { position } = bounds;
       if (!positions.has(width)) positions.set(width, position);
       expect(position.right, hash).toBe(positions.get(width)!.right);
       if (width >= 1280) expect(position.top, hash).toBe(positions.get(width)!.top);
