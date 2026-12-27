@@ -1066,6 +1066,7 @@ class BasedUITest {
         check(find("Saved on this device", 15) != null, "The note was not saved")
         photo("90e-note-saved")
 
+        tap(wait(By.text("Done")), "Done")
         // An emulator may have no microphone: then the app has to say so. Nothing at all is a fault.
         press("native-speak", "the microphone")
         val stop = By.text("Stop")

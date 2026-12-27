@@ -174,9 +174,10 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
         }
         addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) {
-                // "## " becomes a heading where the edit ends. Whoever types on faster than it goes out would lose that.
+                // "## " becomes a heading where the edit ends, and only a "/" or "@" by itself opens a list. Whoever types on
+                // faster than it goes out would lose that.
                 val held = pending ?: return
-                if (!applying && held.end in held.from + 1..s.length && s[held.end - 1] in " -`*~_") flush()
+                if (!applying && held.end in held.from + 1..s.length && s[held.end - 1] in " -`*~_\n(/@") flush()
             }
             override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) {
                 if (applying || before == 0 && count == 0) return
@@ -441,6 +442,8 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
         if (start == end && start == length() && start > 0 && text[start - 1] == '\n' && (start == 1 || text[start - 2] == '\n')) { setSelection(start - 1); return }
         marks = null
         val now = low to high
+        // Letters that are not told yet moved the caret, not the hand: the list goes on with them.
+        if (calling || doc.suggest.isNotEmpty()) { catchUp(); if (pending != null) { removeCallbacks(send); post(send); return } }
         if (doc.suggest.isNotEmpty() && now != sent || calling && now != rest) edit("op" to "close")
         settle()
         if (hasFocus()) reveal()
