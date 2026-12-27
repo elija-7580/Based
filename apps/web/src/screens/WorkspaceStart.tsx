@@ -34,6 +34,9 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
   const setError = (text: string) => setProblem((p) => ({ error: text, tries: p.tries + (text ? 1 : 0) }));
   const pairing = usePairing();
   const ticket = token.startsWith("bdp_");
+  // Von Hand ins Feld geschrieben: Es bleibt stehen, auch wenn der Code wie ein Kopplungs-Ticket („bdp_…“) beginnt.
+  const [byHand, setByHand] = useState(false);
+  const fromLink = ticket && !byHand;
   // Based-Konto (21.12.2026): hat der Server eines, ist die Anmeldung mit E-Mail und Passwort der erste Weg; das
   // Geräte-Token bleibt daneben. Wer selbst gewählt hat, wird nicht mehr umgestellt.
   const [mode, setMode] = useState<"token" | "account" | "recover" | "invite">("token");
@@ -44,7 +47,7 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
   const second = useSecondFactor();
   // Firmen-Login (24.12.2026): gibt es ihn am Server, steht er neben E-Mail und Passwort.
   const company = useCompanySignIn((device) => { if (device) return enter(device); });
-  const choose = (next: typeof mode) => { setMode(next); setChosen(true); setError(""); setPassword(""); second.reset(); company.cancel(); };
+  const choose = (next: typeof mode) => { setMode(next); setChosen(true); setError(""); setPassword(""); setCode(""); second.reset(); company.cancel(); };
   // Wer schon ein Token tippt, hat gewählt (wie unter Settings → Sync & server).
   const typedToken = token.trim() !== "";
   useEffect(() => {
@@ -70,7 +73,9 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
     setError("error" in incoming ? incoming.error : "");
     setUrl("config" in incoming ? incoming.config.url : "");
     setToken("config" in incoming ? incoming.config.token : "");
+    setByHand(false);
   });
+  const typeToken = (value: string) => { setByHand(true); setToken(value); };
   const typeAddress = (input: string) => {
     if (!typingLink(url, input)) return changeAddress(input);
     forget(); setUrl(input); setToken(""); setError("");
@@ -81,6 +86,9 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
     forget();
     setUrl(pair?.url ?? (badLink ? "" : input));
     setToken(pair?.token ?? "");
+    setByHand(false);
+    // Ein älterer Link bringt ein Gerätetoken mit: Es gilt statt der Anmeldung, die hier vielleicht gerade steht.
+    if (pair && !isInvitation(pair.token)) { setMode("token"); setChosen(true); }
     setError(badLink ? "Invalid or insecure link. Create a new link on the other device." : "");
   };
   /** Angemeldetes Gerät in diesen Arbeitsbereich bringen. Mitglieder öffnen nur Freigegebenes (shell/members.ts). */
@@ -162,13 +170,13 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
   const off = waiting ? { disabled: true as const } : {};
   const fields: (NativeStartField & { set: (value: string) => void })[] = !join ? [] : [
     { id: "url", label: "Server address or pairing link", value: url, keys: "url", ...off, set: typeAddress },
-    ...(ticket || typed ? [] : company.waiting ? (company.code?.field ? [{ id: "company", label: company.code.field.label, value: company.code.field.value, placeholder: company.code.field.placeholder, keys: "code" as const, focus: true as const, ...(company.busy ? off : {}), set: company.code.field.set }] : [])
+    ...(fromLink || typed ? [] : company.waiting ? (company.code?.field ? [{ id: "company", label: company.code.field.label, value: company.code.field.value, placeholder: company.code.field.placeholder, keys: "code" as const, focus: true as const, ...(company.busy ? off : {}), set: company.code.field.set }] : [])
       : byAccount ? [
         ...(mode === "invite" ? [] : [{ id: "email", label: "Email", value: login, keys: "email" as const, fill: "username" as const, ...off, set: setLogin }]),
         ...(mode === "account" ? [] : [{ id: "code-" + mode, label: mode === "invite" ? "Invite or reset code" : "Recovery code", value: code, placeholder: mode === "invite" ? "bdi_…" : "xxxx-xxxx-xxxx", keys: "code" as const, ...off, set: setCode }]),
         { id: "password-" + mode, label: mode === "account" ? "Password" : "New password", value: password, keys: "secret" as const, fill: mode === "account" ? "password" as const : "new-password" as const, ...(mode === "account" ? {} : { hint: "At least 12 characters." }), ...off, set: setPassword },
         ...(second.needed ? [{ id: "second", label: "Code from your authenticator app", value: second.code, keys: "code" as const, fill: "one-time-code" as const, hint: "Six digits. A recovery code works too.", focus: true as const, ...off, set: second.setCode }] : []),
-      ] : [{ id: "token", label: CODE_LABEL, value: token, placeholder: "XXXX-XXXX", keys: secretToken ? "secret" as const : "code" as const, ...off, set: setToken }]),
+      ] : [{ id: "token", label: CODE_LABEL, value: token, placeholder: "XXXX-XXXX", keys: secretToken ? "secret" as const : "code" as const, ...off, set: typeToken }]),
   ];
   const tool = (id: string, label: string, run: () => void, disabled = waiting) => ({ id, label, run, ...(disabled ? { disabled: true as const } : {}) });
   const tools = !join || ticket || typed || company.waiting || pairing.code ? [] : byAccount ? [
@@ -215,7 +223,7 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
       {join ? <form className="welcome-tour" onSubmit={(e) => { e.preventDefault(); void connect(); }}>
         {scannable ? <ScanPairing disabled={waiting} onLink={changeAddress} /> : null}
         <BasedField label="Server address or pairing link" autoFocus={!ticket && !native && !globalThis.matchMedia?.("(pointer: coarse)").matches} autoComplete="off" disabled={waiting} value={url} onChange={typeAddress} />
-        {ticket || typed ? null : company.waiting ? company.panel() : byAccount ? <>
+        {fromLink || typed ? null : company.waiting ? company.panel() : byAccount ? <>
           {mode === "invite" ? <BasedField label="Invite or reset code" autoComplete="off" disabled={waiting} value={code} onChange={setCode} placeholder="bdi_…" />
             : <BasedField label="Email" type="email" inputMode="email" autoComplete="username" disabled={waiting} value={login} onChange={setLogin} />}
           {mode === "recover" ? <BasedField label="Recovery code" autoComplete="off" disabled={waiting} value={code} onChange={setCode} placeholder="xxxx-xxxx-xxxx" /> : null}
@@ -231,7 +239,7 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
             <BasedButton label="Use a code" type="button" variant="ghost" disabled={waiting} onClick={() => choose("token")} />
           </div>
         </> : <>
-          <BasedField label={CODE_LABEL} placeholder="XXXX-XXXX" type={secretToken ? "password" : "text"} autoComplete="off" disabled={waiting} value={token} onChange={setToken} />
+          <BasedField label={CODE_LABEL} placeholder="XXXX-XXXX" type={secretToken ? "password" : "text"} autoComplete="off" disabled={waiting} value={token} onChange={typeToken} />
           <div className="tour-actions">
             <BasedButton label="Sign in with email" type="button" variant="ghost" disabled={waiting} onClick={() => choose("account")} />
           </div>
