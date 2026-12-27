@@ -132,8 +132,8 @@ export interface DecodedPush {
   stamps: Map<RecordKeyString, Stamp>;
   /** Je Block die Stände (Stempel), die das Gerät kennt; ohne: der neuere Stempel gewinnt wie immer. */
   seen?: Map<string, Stamp[]> | undefined;
-  /** Von einem Gast: Ob der Besitzer die Seite gerade offen hat, geht ihn nichts an. */
-  guest?: true;
+  /** Von einem Gast: wer (`ShareService.who`). Ob ein anderer die Seite gerade offen hat, geht ihn hier nichts an. */
+  guest?: string;
 }
 
 export function decodePush(body: unknown): DecodedPush {
@@ -208,8 +208,10 @@ export class WaitLimit extends Error {
 export class SyncService {
   /** Läuft vor dem Einspielen eines Pushs (Echtzeit-Text schreibt, was noch aussteht, als Records). */
   beforePush?: (records: readonly WireRecord[]) => void;
-  /** Schreibt dieses Gerät den Block gerade über Echtzeit-Text? Dann zählt sein Text erst, wenn er im Y.Doc steht. */
+  /** Schreibt dieses Gerät dessen, der gerade pusht (`pushing`), den Block über Echtzeit-Text? Dann zählt sein Text erst, wenn er im Y.Doc steht. */
   isLive?: (blockID: string, node: string) => boolean;
+  /** Wessen Push gerade eingespielt wird: ein Gast; `undefined`: der Besitzer oder keiner. */
+  pushing: string | undefined;
   readonly store: WorkspaceStore;
   readonly persistence: SqlitePersistence;
   /** Je Block, seit dem Start: Stände, die im jetzigen enthalten sind, und solche, die ein Push ungenannt ersetzte. */
@@ -323,6 +325,15 @@ export class SyncService {
 
   /** Push nach dem Dekodieren (Teilen: die Freigabeprüfung filtert dazwischen). */
   pushDecoded(p: DecodedPush, trusted = false, owner = false): PushReply {
+    this.pushing = p.guest;
+    try {
+      return this.takePush(p, trusted, owner);
+    } finally {
+      this.pushing = undefined;
+    }
+  }
+
+  private takePush(p: DecodedPush, trusted: boolean, owner: boolean): PushReply {
     this.beforePush?.(p.records);
     const unseen = this.holdUnseen(p);
     const before = this.replaced(p);
@@ -423,7 +434,7 @@ export class SyncService {
       // Angenommen würde der Text gleich wieder aus dem Y.Doc abgeleitet: Das Gerät hielte ihn für angekommen, obwohl er
       // bei einem Abbruch in diesem Augenblick nirgends steht.
       const text = (t: RichText | undefined) => JSON.stringify(toRichText(runsOf(t)));
-      const live = !p.guest && text(now.data.text) !== text(r.data.text) && this.isLive?.(r.data.id, stamp.node) === true;
+      const live = text(now.data.text) !== text(r.data.text) && this.isLive?.(r.data.id, stamp.node) === true;
       if (!live && (!known || known.some((s) => compareStamps(s, at) === 0))) return true;
       held.set(recordKey(r), live);
       return false;

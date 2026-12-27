@@ -224,8 +224,13 @@ export interface TextSessionOptions {
    * Stände in Reihenfolge, weil offen blieb, wie viel davon ankam.
    */
   onSent?: (texts: readonly LiveText[], confirmed: boolean) => void;
-  /** Server: läuft, bevor Y-Änderungen als Records geschrieben werden (Y-Zustand sichern). */
-  beforeRecords?: () => void;
+  /**
+   * Server: läuft, bevor Y-Änderungen als Records geschrieben werden (Y-Zustand sichern, prüfen, was Gäste schreiben).
+   * Was es zurückgibt, läuft danach.
+   */
+  beforeRecords?: (blocks: readonly Block[]) => (() => void) | void;
+  /** Server: Taugt dieser Text für einen Record? Sonst bleibt der Block, wie er ist. */
+  accepts?: (block: Block) => boolean;
 }
 
 export class TextSession {
@@ -477,12 +482,12 @@ export class TextSession {
 
   /** Server: Der Text dieses Blocks kommt von diesem Gerät über Yjs. */
   isLive(id: string, node: string): boolean {
-    return !this.closed && this.texts.has(id) && this.opts.participants?.().has(node) === true;
+    return !this.closed && this.texts.has(id) && inRoot(this.store, this.rootID, this.store.blocks.get(id), true) && this.opts.participants?.().has(node) === true;
   }
 
   /** Y.Text → Records (Server: normale Transaktion, wird gepusht; Gerät: „derived“, wird nicht gepusht). */
   private materialize(ids: readonly string[], elsewhere = false): LiveText[] {
-    const changes: [string, RichText | undefined][] = [];
+    const changes: [string, RichText | undefined][] = [], next: Block[] = [];
     for (const id of ids) {
       const yt = this.texts.get(id);
       const b = this.store.blocks.get(id);
@@ -491,10 +496,14 @@ export class TextSession {
       // Ein Block einer anderen Seite gehört deren Dokument
       if (!elsewhere && !inRoot(this.store, this.rootID, b, true)) continue;
       const text = richTextOf(yt);
-      if (JSON.stringify(text ?? "") !== JSON.stringify(b.text ?? "")) changes.push([id, text]);
+      if (JSON.stringify(text ?? "") === JSON.stringify(b.text ?? "")) continue;
+      const { text: _old, ...rest } = b, block = (text === undefined ? rest : { ...rest, text }) as Block;
+      if (this.opts.accepts && !this.opts.accepts(block)) continue;
+      changes.push([id, text]);
+      next.push(block);
     }
     if (changes.length === 0) return changes;
-    this.opts.beforeRecords?.();
+    const after = this.opts.beforeRecords?.(next);
     this.writing = true;
     try {
       this.store.transact("Edit", (tx) => {
@@ -505,6 +514,7 @@ export class TextSession {
       }, this.opts.role === "device" ? { derived: true } : { undoable: false });
     } finally {
       this.writing = false;
+      after?.();
     }
     return changes;
   }
