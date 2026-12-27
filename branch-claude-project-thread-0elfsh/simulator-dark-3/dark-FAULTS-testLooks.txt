@@ -1,0 +1,18 @@
+Timestamp               Ty Process[PID:TID]
+2026-12-27 13:13:12.990 F  Based[15094:ba60] [com.apple.renderbox:error] building pipeline stroke_lines-oaca5pa8feba4 took 1.201158 seconds
+2026-12-27 13:13:13.264 F  Based[15094:ba60] [com.apple.WebKit:Process] WebContent process (0x1140d80c0) took 2.851526 seconds to launch
+2026-12-27 13:13:13.288 F  Based[15094:ba60] [com.apple.WebKit:Process] GPU process (0x11411c1e0) took 2.766756 seconds to launch
+2026-12-27 13:14:48.487 F  Based[18787:dff5] [com.apple.renderbox:error] building pipeline stroke_lines-oaca5pa8feba4 took 0.612697 seconds
+2026-12-27 13:14:48.954 F  Based[18787:dff5] [com.apple.WebKit:Process] GPU process (0x1161301e0) took 1.520620 seconds to launch
+2026-12-27 13:14:48.963 F  Based[18787:dff5] [com.apple.WebKit:Process] WebContent process (0x1160dc0c0) took 1.604980 seconds to launch
+2026-12-27 13:15:00.014 F  Based[18787:dff5] [com.apple.runtime-issues:SwiftUI] Adding 'ScreenEdge' as a subview of UIHostingController.view is not supported and may result in a broken view hierarchy. Add your view above UIHostingController.view in a common superview or insert it into your SwiftUI content in a UIViewRepresentable instead.
+2026-12-27 13:15:03.526 F  Based[18787:dff5] [com.apple.runtime-issues:SwiftUI] Adding 'ScreenEdge' as a subview of UIHostingController.view is not supported and may result in a broken view hierarchy. Add your view above UIHostingController.view in a common superview or insert it into your SwiftUI content in a UIViewRepresentable instead.
+2026-12-27 13:15:15.164 F  Based[18787:dff5] [com.friedrich-ulrich.based.next:touch] Touch began at 128,365 on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2026-12-27 13:15:43.020 F  Based[18787:dff5] [com.friedrich-ulrich.based.next:touch] Touch began at 128,365 on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2026-12-27 13:15:50.245 F  Based[18787:dff5] [com.friedrich-ulrich.based.next:touch] Touch began at 201,337 on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2026-12-27 13:15:54.307 F  Based[18787:dff5] [com.friedrich-ulrich.based.next:touch] Touch began at 191,499 on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2026-12-27 13:15:59.819 F  Based[18787:dff5] [com.friedrich-ulrich.based.next:touch] Touch began at 173,824 on UIButton native-ask
+2026-12-27 13:15:59.904 F  Based[18787:dff5] [com.friedrich-ulrich.based.next:touch] Touch ended at 173,824 on UIButton native-ask
+2026-12-27 13:16:30.536 F  Based[22107:100f3] [com.apple.WebKit:Process] Networking process (0x11315c190) took 1.058415 seconds to launch
+2026-12-27 13:16:36.244 F  Based[22107:100f3] [com.apple.runtime-issues:SwiftUI] Adding 'ScreenEdge' as a subview of UIHostingController.view is not supported and may result in a broken view hierarchy. Add your view above UIHostingController.view in a common superview or insert it into your SwiftUI content in a UIViewRepresentable instead.
+2026-12-27 13:16:44.415 F  Based[22107:100f3] [com.friedrich-ulrich.based.next:touch] Touch began at 437,301 on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>

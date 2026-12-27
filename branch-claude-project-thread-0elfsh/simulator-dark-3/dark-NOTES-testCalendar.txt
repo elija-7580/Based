@@ -1,28 +1,26 @@
-2026-12-27 12:00:12.384 F  Based[29806:150c9] [com.friedrich-ulrich.based.next:touch] Touch began at 201,537 on UpdateCoalescingCollectionView
-2026-12-27 12:00:12.675 F  Based[29806:150c9] [com.friedrich-ulrich.based.next:touch] Touch cancelled at 201,537 on UpdateCoalescingCollectionView
-2026-12-27 12:00:14.098 F  Based[29806:150c9] [com.friedrich-ulrich.based.next:touch] Touch began at 201,537 on UpdateCoalescingCollectionView
-2026-12-27 12:00:19.423 F  Based[29806:150c9] [com.friedrich-ulrich.based.next:touch] Touch began at 201,537 on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
-2026-12-27 12:00:30.019 F  Based[29806:150c9] [com.friedrich-ulrich.based.next:touch] Touch began at 106,742 on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
-2026-12-27 12:00:33.080 F  Based[29806:150c9] [com.friedrich-ulrich.based.next:touch] Touch began at 201,537 on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
-2026-12-27 12:00:37.565 F  Based[29806:150c9] [com.friedrich-ulrich.based.next:touch] Touch began at 201,537 on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
-2026-12-27 12:00:48.084 F  Based[29806:150c9] [com.friedrich-ulrich.based.next:touch] Touch began at 201,523 on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
-2026-12-27 12:00:48.159 F  Based[29806:150c9] [com.friedrich-ulrich.based.next:touch] Touch ended at 201,523 on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
-2026-12-27 12:00:51.034 F  Based[29806:150c9] [com.friedrich-ulrich.based.next:touch] Touch began at 201,437 on PageField page-text
-2026-12-27 12:00:52.421 F  Based[29806:150c9] [com.friedrich-ulrich.based.next:touch] Touch ended at 201,437 on PageField page-text
-2026-12-27 12:00:56.498 F  Based[29806:150c9] [com.friedrich-ulrich.based.next:page] 8 letters were typed while the page was drawn
-2026-12-27 12:00:56.920 F  Based[29806:150c9] [com.friedrich-ulrich.based.next:page] 2 letters were typed while the page was drawn
-2026-12-27 12:00:57.217 F  Based[29806:150c9] [com.friedrich-ulrich.based.next:page] 2 letters were typed while the page was drawn
-2026-12-27 12:01:16.002 F  Based[29806:150c9] [com.friedrich-ulrich.based.next:page] 2 letters were typed while the page was drawn
-2026-12-27 12:01:20.459 F  Based[29806:150c9] [com.friedrich-ulrich.based.next:touch] Touch began at 38,84 on _UIButtonBarButton native-back
-2026-12-27 12:01:20.526 F  Based[29806:150c9] [com.friedrich-ulrich.based.next:touch] Touch ended at 38,84 on _UIButtonBarButton native-back
-2026-12-27 12:04:30.043 F  Based[38330:1aa97] [com.friedrich-ulrich.based.next:touch] Touch began at 42,824 on UIButton native-search
-2026-12-27 12:04:30.063 F  Based[38330:1aa97] [com.friedrich-ulrich.based.next:touch] Touch ended at 42,824 on UIButton native-search
-2026-12-27 12:04:40.262 F  Based[38330:1aa97] [com.friedrich-ulrich.based.next:touch] Touch began at 201,531 on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
-2026-12-27 12:04:40.324 F  Based[38330:1aa97] [com.friedrich-ulrich.based.next:touch] Touch ended at 201,531 on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
-2026-12-27 12:04:46.581 F  Based[38330:1aa97] [com.friedrich-ulrich.based.next:touch] Touch began at 276,138 on HostingUIButton
-2026-12-27 12:04:46.660 F  Based[38330:1aa97] [com.friedrich-ulrich.based.next:touch] Touch ended at 276,138 on HostingUIButton
-2026-12-27 12:04:57.676 F  Based[38330:1aa97] [com.friedrich-ulrich.based.next:touch] Touch began at 135,528 on PlatformGroupContainer
-2026-12-27 12:05:25.718 F  Based[38330:1aa97] [com.friedrich-ulrich.based.next:touch] Touch began at 201,664 on PlatformGroupContainer
-2026-12-27 12:05:30.654 F  Based[38330:1aa97] [com.friedrich-ulrich.based.next:touch] Touch began at 221,484 on PlatformGroupContainer
-2026-12-27 12:05:34.499 F  Based[38330:1aa97] [com.friedrich-ulrich.based.next:touch] Touch began at 241,668 on PlatformGroupContainer
-2026-12-27 12:05:34.850 F  Based[38330:1aa97] [com.friedrich-ulrich.based.next:touch] Touch cancelled at 241,668 on nothing
+2026-12-27 13:16:44.415 F  Based[22107:100f3] [com.friedrich-ulrich.based.next:touch] Touch began at 437,301 on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2026-12-27 13:19:12.599 F  Based[27129:13837] [com.friedrich-ulrich.based.next:touch] Touch began at 201,537 on UpdateCoalescingCollectionView
+2026-12-27 13:19:12.946 F  Based[27129:13837] [com.friedrich-ulrich.based.next:touch] Touch cancelled at 201,537 on UpdateCoalescingCollectionView
+2026-12-27 13:19:14.741 F  Based[27129:13837] [com.friedrich-ulrich.based.next:touch] Touch began at 201,537 on UpdateCoalescingCollectionView
+2026-12-27 13:19:20.448 F  Based[27129:13837] [com.friedrich-ulrich.based.next:touch] Touch began at 201,537 on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2026-12-27 13:19:28.733 F  Based[27129:13837] [com.friedrich-ulrich.based.next:touch] Touch began at 106,742 on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2026-12-27 13:19:31.096 F  Based[27129:13837] [com.friedrich-ulrich.based.next:touch] Touch began at 201,537 on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2026-12-27 13:19:34.801 F  Based[27129:13837] [com.friedrich-ulrich.based.next:touch] Touch began at 201,537 on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2026-12-27 13:19:44.659 F  Based[27129:13837] [com.friedrich-ulrich.based.next:touch] Touch began at 201,523 on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2026-12-27 13:19:44.741 F  Based[27129:13837] [com.friedrich-ulrich.based.next:touch] Touch ended at 201,523 on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2026-12-27 13:19:47.563 F  Based[27129:13837] [com.friedrich-ulrich.based.next:touch] Touch began at 201,437 on PageField page-text
+2026-12-27 13:19:47.635 F  Based[27129:13837] [com.friedrich-ulrich.based.next:touch] Touch ended at 201,437 on PageField page-text
+2026-12-27 13:19:53.510 F  Based[27129:13837] [com.friedrich-ulrich.based.next:page] 10 letters were typed while the page was drawn
+2026-12-27 13:20:00.389 F  Based[27129:13837] [com.friedrich-ulrich.based.next:touch] Touch began at 38,84 on _UIButtonBarButton native-back
+2026-12-27 13:20:00.468 F  Based[27129:13837] [com.friedrich-ulrich.based.next:touch] Touch ended at 38,84 on _UIButtonBarButton native-back
+2026-12-27 13:22:35.869 F  Based[35700:190ab] [com.friedrich-ulrich.based.next:touch] Touch began at 42,824 on UIButton native-search
+2026-12-27 13:22:35.904 F  Based[35700:190ab] [com.friedrich-ulrich.based.next:touch] Touch ended at 42,824 on UIButton native-search
+2026-12-27 13:22:44.654 F  Based[35700:190ab] [com.friedrich-ulrich.based.next:touch] Touch began at 201,531 on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2026-12-27 13:22:44.720 F  Based[35700:190ab] [com.friedrich-ulrich.based.next:touch] Touch ended at 201,531 on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2026-12-27 13:22:49.697 F  Based[35700:190ab] [com.friedrich-ulrich.based.next:touch] Touch began at 276,138 on HostingUIButton
+2026-12-27 13:22:49.769 F  Based[35700:190ab] [com.friedrich-ulrich.based.next:touch] Touch ended at 276,138 on HostingUIButton
+2026-12-27 13:23:00.797 F  Based[35700:190ab] [com.friedrich-ulrich.based.next:touch] Touch began at 135,469 on PlatformGroupContainer
+2026-12-27 13:23:29.001 F  Based[35700:190ab] [com.friedrich-ulrich.based.next:touch] Touch began at 201,664 on PlatformGroupContainer
+2026-12-27 13:23:33.418 F  Based[35700:190ab] [com.friedrich-ulrich.based.next:touch] Touch began at 221,468 on PlatformGroupContainer
+2026-12-27 13:23:37.152 F  Based[35700:190ab] [com.friedrich-ulrich.based.next:touch] Touch began at 241,652 on PlatformGroupContainer
+2026-12-27 13:23:37.506 F  Based[35700:190ab] [com.friedrich-ulrich.based.next:touch] Touch cancelled at 241,652 on nothing

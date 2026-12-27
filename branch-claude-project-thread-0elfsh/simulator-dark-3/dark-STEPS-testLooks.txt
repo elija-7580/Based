@@ -1,0 +1,144 @@
+    t =      nans Interface orientation changed to Portrait
+    t =     0.00s Start Test at 2026-12-27 13:14:36.648
+    t =     0.98s Set Up
+    t =     0.99s Open com.friedrich-ulrich.based.next
+    t =     0.99s     Launch com.friedrich-ulrich.based.next
+    t =     9.11s         Setting up automation session
+    t =    10.72s         Wait for com.friedrich-ulrich.based.next to idle
+    t =    13.78s Waiting 120.0s for "Examples ready" Image to exist
+    t =    14.87s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    14.88s         Checking existence of `"Examples ready" Image`
+    t =    15.54s         Capturing element debug description
+    t =    15.85s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    15.85s         Checking existence of `"Examples ready" Image`
+    t =    25.38s         Capturing element debug description
+    t =    25.84s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    26.26s         Checking existence of `"Examples ready" Image`
+    t =    28.98s Waiting 8.0s for "tab-home" Button to exist
+    t =    30.03s     Checking `Expect predicate `existsNoRetry == 1` for object "tab-home" Button`
+    t =    30.04s         Checking existence of `"tab-home" Button`
+    t =    31.70s Waiting 10.0s for "home-date" StaticText to exist
+    t =    32.74s     Checking `Expect predicate `existsNoRetry == 1` for object "home-date" StaticText`
+    t =    32.74s         Checking existence of `"home-date" StaticText`
+    t =    33.60s Find the "tab-chat" Button
+    t =    33.87s Waiting 5.0s for StaticText (First Match) to exist
+    t =    34.90s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
+    t =    34.90s         Checking existence of `StaticText (First Match)`
+    t =    35.41s Checking existence of `"home-date" StaticText`
+    t =    35.96s Find the "home-date" StaticText
+    t =    36.39s Press StaticText (First Match)[0.30, 0.50] for 0.1 seconds, then drag to StaticText (First Match)[0.30, 0.50] -> (0.0, -260.0) with velocity of 250.00 pixels per second, and then hold for 0.0 seconds 
+    t =    36.39s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    36.39s     Find the StaticText (First Match)
+    t =    36.69s     Check for interrupting elements affecting "Book the studio for 14 January" StaticText
+    t =    36.83s     Synthesize event
+    t =    36.83s         Find the "Book the studio for 14 January" StaticText
+    t =    37.14s         Find the "Book the studio for 14 January" StaticText
+    t =    37.48s         Find the "Book the studio for 14 January" StaticText
+    t =    37.78s         Find the "Book the studio for 14 January" StaticText
+    t =    38.14s         Find the "Book the studio for 14 January" StaticText
+    t =    45.13s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    57.82s Checking existence of `"home-date" StaticText`
+    t =    58.08s Find the "home-date" StaticText
+    t =    58.34s Press "Book the studio for 14 January" StaticText[0.30, 0.50] for 0.1 seconds, then drag to "Book the studio for 14 January" StaticText[0.30, 0.50] -> (0.0, -260.0) with velocity of 250.00 pixels per se
+    t =    58.34s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    58.53s     Find the "Book the studio for 14 January" StaticText
+    t =    58.75s     Check for interrupting elements affecting "Book the studio for 14 January" StaticText
+    t =    65.00s     Synthesize event
+    t =    65.00s         Find the "Book the studio for 14 January" StaticText
+    t =    65.11s         Find the "Book the studio for 14 January" StaticText
+    t =    65.23s         Find the "Book the studio for 14 January" StaticText
+    t =    65.35s         Find the "Book the studio for 14 January" StaticText
+    t =    65.47s         Find the "Book the studio for 14 January" StaticText
+    t =    68.02s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    70.09s Checking existence of `"home-date" StaticText`
+    t =    70.39s Find the "home-date" StaticText
+    t =    70.91s Requesting snapshot of accessibility hierarchy for app with pid 18787
+    t =    71.45s Requesting snapshot of accessibility hierarchy for app with pid 18787
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:259: error: -[BasedUITests.BasedUITests testLooks] : XCTAssertFalse failed - Home does not scroll with large text, the finger on the title
+    t =    73.58s Swipe down CollectionView (First Match)
+    t =    73.58s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    73.59s     Find the CollectionView (First Match)
+    t =    73.77s     Check for interrupting elements affecting CollectionView
+    t =    73.85s     Synthesize event
+    t =    74.30s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    75.51s Waiting 5.0s for StaticText (First Match) to exist
+    t =    76.56s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
+    t =    76.56s         Checking existence of `StaticText (First Match)`
+    t =    76.71s Checking existence of `"home-date" StaticText`
+    t =    76.81s Find the "home-date" StaticText
+    t =    77.03s Press StaticText (First Match)[0.30, 0.50] for 0.1 seconds, then drag to StaticText (First Match)[0.30, 0.50] -> (0.0, -260.0) with velocity of 250.00 pixels per second, and then hold for 0.0 seconds 
+    t =    77.03s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    77.03s     Find the StaticText (First Match)
+    t =    77.18s     Check for interrupting elements affecting "Thu 14 Jan 2027, 10:00" StaticText
+    t =    77.24s     Synthesize event
+    t =    77.26s         Find the "Thu 14 Jan 2027, 10:00" StaticText
+    t =    77.43s         Find the "Thu 14 Jan 2027, 10:00" StaticText
+    t =    77.57s         Find the "Thu 14 Jan 2027, 10:00" StaticText
+    t =    77.71s         Find the "Thu 14 Jan 2027, 10:00" StaticText
+    t =    77.84s         Find the "Thu 14 Jan 2027, 10:00" StaticText
+    t =    79.34s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    79.93s Checking existence of `"home-date" StaticText`
+    t =    81.55s Checking existence of `"home-date" StaticText`
+    t =    81.89s Waiting 8.0s for "native-ask" Button to exist
+    t =    82.96s     Checking `Expect predicate `existsNoRetry == 1` for object "native-ask" Button`
+    t =    82.96s         Checking existence of `"native-ask" Button`
+    t =    83.13s Tap "native-ask" Button
+    t =    83.14s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    83.14s     Find the "native-ask" Button
+    t =    83.32s     Check for interrupting elements affecting "native-ask" Button
+    t =    83.42s     Synthesize event
+    t =    83.99s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    86.46s Waiting 5.0s for "native-ask-field" Any to exist
+    t =    87.53s     Checking `Expect predicate `existsNoRetry == 1` for object "native-ask-field" Any`
+    t =    87.59s         Checking existence of `"native-ask-field" Any`
+    t =    91.79s         Capturing element debug description
+    t =    91.80s     Checking existence of `"native-ask-field" Any`
+    t =    94.37s Type 'What about @a' into "native-ask-field" Any
+    t =    94.37s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    94.37s     Find the "native-ask-field" Any
+    t =    95.45s     Check for interrupting elements affecting "native-ask-field" TextField
+    t =    95.68s     Synthesize event
+    t =    96.23s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    96.69s Waiting 5.0s for "ask-suggestions" Any to exist
+    t =    97.73s     Checking `Expect predicate `existsNoRetry == 1` for object "ask-suggestions" Any`
+    t =    97.74s         Checking existence of `"ask-suggestions" Any`
+    t =   100.71s Get all elements bound by index for: Descendants matching type Button
+    t =   101.18s Find the Button (Element at index 0)
+    t =   101.76s Find the Button (Element at index 1)
+    t =   102.32s Find the Button (Element at index 2)
+    t =   102.76s Find the Button (Element at index 3)
+    t =   103.25s Find the Button (Element at index 4)
+    t =   103.78s Find the Button (Element at index 5)
+    t =   104.29s Find the "native-ask-field" TextField
+    t =   105.57s Find the "Send" Button
+    t =   105.95s Terminate com.friedrich-ulrich.based.next:18787
+    t =   107.98s Open com.friedrich-ulrich.based.next
+    t =   107.98s     Launch com.friedrich-ulrich.based.next
+    t =   111.05s         Setting up automation session
+    t =   112.25s         Wait for com.friedrich-ulrich.based.next to idle
+    t =   114.31s Waiting 120.0s for "Examples ready" Image to exist
+    t =   115.32s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =   115.33s         Checking existence of `"Examples ready" Image`
+    t =   117.44s         Capturing element debug description
+    t =   118.40s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =   118.42s         Checking existence of `"Examples ready" Image`
+    t =   120.61s Waiting 8.0s for "tab-home" Button to exist
+    t =   121.70s     Checking `Expect predicate `existsNoRetry == 1` for object "tab-home" Button`
+    t =   121.70s         Checking existence of `"tab-home" Button`
+    t =   123.42s Setting device orientation to Landscape Left
+    t =   123.43s     Device orientation changed to Landscape Left
+    t =   123.64s     Interface orientation changed to Landscape Right
+    t =   123.64s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   126.97s Find the "tab-chat" Button
+    t =   127.17s Find the "native-create" Button
+    t =   127.43s Swipe up CollectionView (First Match)
+    t =   127.43s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   127.43s     Find the CollectionView (First Match)
+    t =   127.74s     Check for interrupting elements affecting CollectionView
+    t =   127.88s     Synthesize event
+    t =   128.59s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   131.60s Setting device orientation to Portrait
+    t =   131.61s     Device orientation changed to Portrait
+    t =   131.76s     Interface orientation changed to Portrait
+    t =   131.79s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   133.43s Tear Down
