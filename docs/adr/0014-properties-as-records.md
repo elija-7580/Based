@@ -36,9 +36,11 @@ Facts the design rests on (checked in the code):
 6. **Old clients are locked out** once a workspace is migrated: sync protocol 3, and a protocol 2 client gets
    "update required" instead of data. Decided by Elija on 2026-11-11.
 7. **Options of one property stay inside its record** for now. Two people editing the options of the same
-   column at once still resolve by last-writer-wins. This can be refined later without another format change.
+   column at once resolved by last-writer-wins until 27 Dec 2026. Since then the client merges both versions by
+   option id against the last common one (`mergeConcurrentRecord`), without another format change.
 8. **Workspace lists** (favourites, teamspaces) move to finer records in the same protocol 3, as a separate
-   step. Decided by Elija on 2026-11-11.
+   step. Decided by Elija on 2026-11-11. Since 27 Dec 2026 concurrent edits of these lists are merged by id in the
+   client, as for options; the record stays as it is.
 
 ## Steps
 
@@ -59,7 +61,8 @@ Facts the design rests on (checked in the code):
 7. Switch-over, server first (`based-server --property-records`), then each device (Settings → Sync & server →
    Database columns → Convert…). Guests follow the server.
 8. Cleanup after two weeks at the earliest: remove `legacyProperties` and the backup table.
-9. Workspace lists (favourites, teamspaces) as finer records. **Open**, see decision 8.
+9. Workspace lists (favourites, teamspaces) as finer records. **Open**, see decision 8. No longer needed to keep concurrent
+   additions.
 
 ## Consequences
 
@@ -74,5 +77,6 @@ Facts the design rests on (checked in the code):
 
 ## What this does not solve
 
-- Concurrent edits to the options of the same property.
+- Concurrent edits to the options of the same property, on devices that still run a version from before 27 Dec 2026
+  and for changes the server makes itself between a device's pull and its push (decision 7): the later version stays.
 - Concurrent typing in the same block. That is the text CRDT (ADR 0010).

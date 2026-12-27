@@ -6,7 +6,8 @@ import {
   arrivedText,
   compareStamps,
   keyOf,
-  mergeConcurrentBlock,
+  listedIDs,
+  mergeConcurrentRecord,
   textDistance,
   breakCycles,
   nestedPages,
@@ -25,7 +26,7 @@ import {
   ZERO_STAMP,
 } from "@based/core";
 import { RequestLimits, withDeadline } from "./deadline.js";
-import type { BlockBase, ChangeEntry, SqlitePersistence } from "./persistence.js";
+import { baseID, baseKey, type BlockBase, type ChangeEntry, type SqlitePersistence } from "./persistence.js";
 
 export const PUSHED_KEY = "sync.v2.pushed";
 export const PULLED_KEY = "sync.v2.pulled";
@@ -277,8 +278,8 @@ function listOf(value: unknown, what: string): unknown[] {
 }
 
 /** Enthält `theirs` schon, was `edit` gegenüber `base` geändert hat? */
-function includesEdit(base: WireRecord, edit: WireRecord, theirs: WireRecord): boolean {
-  const both = mergeConcurrentBlock(base, edit, theirs);
+function includesEdit(base: WireRecord | undefined, edit: WireRecord, theirs: WireRecord): boolean {
+  const both = mergeConcurrentRecord(base, edit, theirs);
   return !both || WorkspaceStore.sameContent(both, theirs);
 }
 
@@ -303,6 +304,49 @@ function nearest(theirs: WireRecord, known: BlockBase, later: readonly BlockBase
 function stampsOf(all: unknown, r: WireRecord): Stamp[] {
   const list = typeof all === "object" && all !== null && Object.hasOwn(all, r.data.id) ? (all as Record<string, unknown>)[r.data.id] : undefined;
   return Array.isArray(list) ? list.filter((s: Partial<Stamp> | null): s is Stamp => typeof s?.millis === "number" && typeof s.counter === "number" && typeof s.node === "string") : [];
+}
+
+/**
+ * So lange nach dem eigenen Push kann ein anderes Gerät noch geschrieben haben, ohne ihn zu kennen (beide schickten
+ * zugleich, die Uhren gehen etwas auseinander).
+ */
+const LIST_RACE_MS = 15_000;
+
+/** Alles, was in den Listen steht, auch Favoriten (deren IDs sagen nicht, wer sie gesetzt hat). */
+const entriesOf = (r: WireRecord) => new Set([...listedIDs(r), ...(r.kind === "workspace" ? r.data.favorites : [])]);
+
+/**
+ * Worauf eine fremde Änderung an Spalte, Datenbank oder Workspace beruht. Für diese Arten nennt kein Server, was in einem
+ * Stand enthalten ist; es zeigt sich am Inhalt: Steht dort etwas, das erst der eigene Stand brachte, wurde er gesehen,
+ * ebenso, wenn genau das wieder fehlt. Sonst zählt die Zeit. Im Zweifel wurde er nicht gesehen: Eine entfernte Option,
+ * die wiederkommt, ist schnell noch einmal entfernt; eine verlorene hinterlässt leere Zellen. `undefined`: Beide haben den
+ * Record selbst angelegt, einen gemeinsamen Stand gibt es nicht.
+ */
+function baseOfRecord(theirs: WireRecord, bases: readonly BlockBase[]): BlockBase | undefined {
+  const stamp = theirs.data.stamp as Stamp, has = listedIDs(theirs);
+  // Mit dem ältesten Stempel: Dass die eigene Änderung nur nach der Zeit unterläge, heißt nicht, dass sie enthalten ist
+  const contains = (from: WireRecord | undefined, edit: WireRecord) => includesEdit(from, edit, { ...theirs, data: { ...theirs.data, stamp: ZERO_STAMP } } as WireRecord);
+  for (let i = bases.length - 1; i >= 0; i--) {
+    const b = bases[i]!, earlier = bases.slice(0, i), old = new Set(earlier.flatMap((e) => [...listedIDs(e.record)]));
+    if (i === 0 && b.at === 0) return b; // der Stand vor der ersten eigenen Änderung
+    if ([...listedIDs(b.record)].some((id) => !old.has(id) && has.has(id))) return b;
+    // Ist kein Stand davor sicher beim Server, sagt eine Entfernung nichts: Vielleicht gab es den Eintrag dort nie
+    if (earlier.some((e) => !e.open) ? earlier.every((e) => !WorkspaceStore.sameContent(e.record, b.record) && contains(e.record, b.record)) : contains(undefined, b.record)) return b;
+    const own = (b.record.data.stamp as Stamp | undefined) ?? ZERO_STAMP;
+    if (b.open || compareStamps(stamp, own) < 0) continue;
+    // `own.millis`: Geht die eigene Uhr nach, liegt der Stempel vor ihr
+    const after = stamp.millis - Math.max(b.at, own.millis);
+    if (after > LIST_RACE_MS) return b;
+    // Wieder derselbe Stand wie davor: zurückgenommen. Oder zugleich etwas geändert und zurückgeändert; das sagt nur die Uhr
+    const same = earlier.filter((e) => WorkspaceStore.sameContent(e.record, theirs));
+    if (same.length > 0 && after > LIST_RACE_MS / 3) return b;
+    // Besteht das andere Gerät darauf (geht die Uhr nicht vor, ein zweites Mal), gilt sein Stand: Sonst schickten beide endlos
+    // hin und her. Nur wer etwas entfernt hat, bleibt dabei; das andere Gerät gibt dann nach
+    const answered = same.filter((e) => e.at > 0 && (e.record.data.stamp as Stamp | undefined)?.node !== own.node).length;
+    const mine = entriesOf(b.record), yours = entriesOf(theirs), removed = yours.size > mine.size && [...mine].every((id) => yours.has(id));
+    if (answered > (after > 0 ? 0 : 1) && !removed) return b;
+  }
+  return undefined;
 }
 
 /** So oft sieht ein Push höchstens nach, was ein anderes Gerät inzwischen geschickt hat. */
@@ -1220,9 +1264,9 @@ export class SyncClient {
    */
   private async mergeBeforePush(info: { seq?: unknown } | undefined, asked: number, page: string, signal: AbortSignal, epoch: number) {
     const pushed = this.persistence.metaInt(PUSHED_KEY);
-    /** Wartende Änderungen an Blöcken, die der Server kennt; mit `since` nur, was seither dazukam. */
+    /** Wartende Änderungen an Records, die der Server kennt; mit `since` nur, was seither dazukam. */
     const waiting = (since = 0) => this.persistence.waitingEdits(pushed)
-      .some((id) => ((this.store.record(keyOf("block", id))?.data.stamp as Stamp | undefined)?.millis ?? 0) >= since);
+      .some((id) => ((this.store.record(baseKey(id))?.data.stamp as Stamp | undefined)?.millis ?? 0) >= since);
     if (!waiting()) return;
     const pulled = this.persistence.metaInt(PULLED_KEY);
     let from = pulled, since = asked;
@@ -1240,8 +1284,8 @@ export class SyncClient {
         this.checkBoot(reply.boot);
         const edited = new Set(this.persistence.editedBlocks());
         // Zurückgestellte entscheidet der Pull danach (`heldBack`)
-        for (const key of this.deferredKeys()) if (key.startsWith("block:")) edited.delete(key.slice("block:".length));
-        this.mergeIncoming(decodeRecords(reply.records.filter((r: { kind?: unknown; data?: { id?: unknown } } | null) => r?.kind === "block" && edited.has(String(r.data?.id)))), reply);
+        for (const key of this.deferredKeys()) edited.delete(key.startsWith("block:") ? key.slice("block:".length) : key);
+        this.mergeIncoming(decodeRecords(reply.records.filter((r: { kind?: unknown; data?: { id?: unknown } } | null) => edited.has(baseID(String(r?.kind), String(r?.data?.id)) ?? ""))), reply);
         const next = typeof reply.next === "number" && reply.next > from ? reply.next : undefined;
         if (next !== undefined) from = next;
         if (reply.more !== true || next === undefined) break;
@@ -1258,16 +1302,20 @@ export class SyncClient {
     if (edited.size === 0 && !fresh) return;
     const all = new Map<string, BlockBase[]>();
     for (const r of records) {
-      if (r.kind !== "block" || (!fresh && !edited.has(r.data.id))) continue;
-      const [first, ...sent] = this.persistence.bases(r.data.id);
-      if (!first) all.set(r.data.id, [{ at, record: r, open: true }]); // neu: Kommt er von anderen zurück, kam er an
+      const id = baseID(r.kind, r.data.id);
+      // Beim allerersten Push gilt für alles außer Blöcken weiter der spätere Stand ganz
+      if (id === undefined || (!edited.has(id) && !(fresh && r.kind === "block"))) continue;
+      const [first, ...sent] = this.persistence.bases(id);
+      // (bei Listen auch, wenn genau dieser Stand schon einmal ohne Antwort hinausging: ein Eintrag je Stand)
+      const same = first?.open && r.kind !== "block" && compareStamps((first.record.data.stamp as Stamp | undefined) ?? ZERO_STAMP, r.data.stamp as Stamp) === 0;
+      if (!first || same) all.set(id, [{ at, record: r, open: true }]); // neu: Kommt er von anderen zurück, kam er an
       else {
         // Ohne Stempel: Texte, die vielleicht über Yjs ankamen. Sie zählen nicht mit, bis ein Push bestätigt ist.
         const live = sent.filter((b) => b.open && !b.record.data.stamp), rest = sent.filter((b) => !live.includes(b) && compareStamps((b.record.data.stamp as Stamp | undefined) ?? ZERO_STAMP, r.data.stamp as Stamp) !== 0);
         const next = [...rest, { at, record: r, open: true }], cut = Math.max(0, next.length + 1 - BASES_PER_BLOCK);
         // Der letzte bestätigte Stand bleibt, auch wenn danach viele Antworten verloren gingen
         const sure = next.slice(0, cut).findLast((b) => !b.open);
-        all.set(r.data.id, [sure && next.slice(cut).every((b) => b.open) ? sure : first, ...live, ...next.slice(cut)]);
+        all.set(id, [sure && next.slice(cut).every((b) => b.open) ? sure : first, ...live, ...next.slice(cut)]);
       }
     }
     this.persistence.saveBases(all);
@@ -1279,7 +1327,7 @@ export class SyncClient {
     const pushed = this.persistence.metaInt(PUSHED_KEY);
     const forget = new Map<string, BlockBase[]>();
     for (const id of edited) {
-      const e = this.persistence.change(keyOf("block", id));
+      const e = this.persistence.change(baseKey(id));
       const last = this.persistence.bases(id).at(-1);
       if ((!e?.local || e.seq <= pushed) && (last?.at ?? 0) < oldest) forget.set(id, []);
     }
@@ -1291,17 +1339,21 @@ export class SyncClient {
     const all = new Map<string, BlockBase[]>(), edited = this.persistence.editedBlocks();
     if (edited.size === 0) return;
     for (const r of records) {
-      if (r.kind !== "block" || !r.data.stamp || !edited.has(r.data.id) || back.has(recordKey(r))) continue;
-      const bases = this.persistence.bases(r.data.id), stamp = r.data.stamp as Stamp;
+      const id = baseID(r.kind, r.data.id);
+      if (id === undefined || !r.data.stamp || !edited.has(id) || back.has(recordKey(r))) continue;
+      const bases = this.persistence.bases(id), stamp = r.data.stamp as Stamp;
       const is = (b: BlockBase) => b.open && compareStamps((b.record.data.stamp as Stamp | undefined) ?? ZERO_STAMP, stamp) === 0;
       // Was davor über Yjs hinausging, steckt darin; was danach kam, noch nicht
       const at = bases.findIndex(is);
-      if (at >= 0) all.set(r.data.id, bases.flatMap((b, i) => (is(b) ? [{ at: b.at, record: b.record }] : i < at && b.open && !b.record.data.stamp ? [] : [b])));
+      if (at >= 0) all.set(id, bases.flatMap((b, i) => (is(b) ? [{ at: b.at, record: b.record }] : i < at && b.open && !b.record.data.stamp ? [] : [b])));
     }
     this.persistence.saveBasesLater(all);
   }
 
-  /** Der Server hielt schon einen neueren Stand: Auf dem eben geschickten beruht keine fremde Änderung. */
+  /**
+   * Der Server hielt schon einen neueren Stand: Auf dem eben geschickten beruht keine fremde Änderung. Nur Blöcke; bei
+   * anderen Records bleibt er als unbestätigt stehen, und der Inhalt entscheidet (`baseOfRecord`).
+   */
   private forgetSent(refused: readonly WireRecord[], sent: ReadonlyMap<RecordKeyString, Stamp | undefined>) {
     const all = new Map<string, BlockBase[]>();
     for (const r of refused) {
@@ -1379,41 +1431,58 @@ export class SyncClient {
   }
 
   /**
-   * Fremde Stände von Blöcken, die auch hier geändert wurden, mit der eigenen Änderung zusammenführen. Das Ergebnis ist
+   * Fremde Stände von Records, die auch hier geändert wurden, mit der eigenen Änderung zusammenführen. Das Ergebnis ist
    * eine neue lokale Änderung und geht mit dem nächsten Push hinaus. Zurück kommt, was wie immer anzuwenden ist.
    */
   private mergeIncoming(records: WireRecord[], reply?: { had?: unknown; blind?: unknown }, forced?: ReadonlySet<RecordKeyString>): WireRecord[] {
     const edited = this.persistence.editedBlocks();
     if (edited.size === 0 || records.length === 0) return records;
-    const merged = new Map<string, { result: WireRecord; theirs: WireRecord; live: BlockBase[] }>();
+    const merged = new Map<string, { result: WireRecord; next: BlockBase[] }>(), taken = new Map<RecordKeyString, WireRecord>();
     const rest = records.filter((theirs) => {
-      if (theirs.kind !== "block" || !edited.has(theirs.data.id)) return true;
-      const key = keyOf("block", theirs.data.id);
+      const id = baseID(theirs.kind, theirs.data.id);
+      if (id === undefined || !edited.has(id)) return true;
+      const key = recordKey(theirs), isBlock = theirs.kind === "block";
       const ours = this.store.record(key);
       if (!ours || forced?.has(key) || WorkspaceStore.sameContent(ours, theirs)) return true;
       const stamp = theirs.data.stamp as Stamp | undefined;
-      const bases = this.persistence.basesForReply(theirs.data.id);
+      const bases = this.persistence.basesForReply(id);
       // Älter als der Stand, von dem hier ausgegangen wurde: nichts Neues. Solange der erste eigene Push unbestätigt ist,
       // sagt sein Stempel das nicht (die Uhr kann vorgehen, und der Server hat ihn dann neu gestempelt).
-      const first = bases[0]?.record.data.stamp as Stamp | undefined;
-      if (!stamp || !bases[0] || (first && !bases[0].open && compareStamps(stamp, first) <= 0)) return true;
+      const from = isBlock ? bases[0] : bases.findLast((b) => !b.open), first = from?.record.data.stamp as Stamp | undefined;
+      // Ein hier neu angelegter Block hat noch keinen Ausgangsstand. Bei Listen haben ihn dann beide Seiten selbst angelegt.
+      if (!stamp || (isBlock && !bases[0]) || (first && !from?.open && compareStamps(stamp, first) <= 0)) return true;
       // Der eigene, schon hinausgeschickte Stand kommt zurück
       if (bases.some((b) => compareStamps((b.record.data.stamp as Stamp | undefined) ?? ZERO_STAMP, stamp) === 0)) return true;
-      const base = this.basedOn(theirs, bases, stampsOf(reply?.had, theirs), stampsOf(reply?.blind, theirs));
-      const result = mergeConcurrentBlock(base.record, ours, theirs);
+      const base = isBlock ? this.basedOn(theirs, bases, stampsOf(reply?.had, theirs), stampsOf(reply?.blind, theirs)) : baseOfRecord(theirs, bases);
+      const result = mergeConcurrentRecord(base?.record, ours, theirs);
       if (!result) return true;
       const newer = compareStamps(stamp, (ours.data.stamp as Stamp | undefined) ?? ZERO_STAMP) > 0;
-      if (newer && WorkspaceStore.sameContent(result, theirs)) return true;
+      const nothingOwn = WorkspaceStore.sameContent(result, theirs);
+      if (newer && nothingOwn) return true;
+      if (!isBlock) {
+        // Hier änderte sich unterm Strich nichts: `theirs` gilt, auch mit dem älteren Stempel. Noch einmal hinausgeschickt
+        // sähe es aus wie eine Änderung, die Späteres absichtlich zurücknimmt
+        if (nothingOwn) {
+          taken.set(key, theirs);
+          return false;
+        }
+        // Der Stand davor bleibt: Überschreibt gleich noch jemand, ohne `theirs` zu kennen, fehlte sonst auch dessen Änderung
+        // und derselbe fremde Stand von vorhin (`answered` in `baseOfRecord`)
+        const again = bases.filter((b) => b.at > 0 && !b.open && (b.record.data.stamp as Stamp | undefined)?.node === stamp.node && WorkspaceStore.sameContent(b.record, theirs)).slice(-1);
+        merged.set(id, { result, next: [...(base ? [{ at: 0, record: base.record }] : []), ...again, { at: stamp.millis, record: theirs }] });
+        return false;
+      }
       // Schreibt ein Fenster hier über Yjs, hat der Server die eigene Änderung vielleicht, bevor sie als Record hinausgeht
       const { stamp: _, ...content } = result.data as Block;
       const live = bases.some((b) => !b.record.data.stamp) ? [{ at: 0, record: { kind: "block", data: content } as WireRecord, open: true }] : [];
-      merged.set(theirs.data.id, { result, theirs, live });
+      merged.set(id, { result, next: [{ at: 0, record: theirs }, ...live] });
       return false;
     });
-    if (merged.size === 0) return records;
-    for (const { theirs } of merged.values()) this.store.clock.observe(theirs.data.stamp as Stamp);
+    if (taken.size > 0) this.store.applyRemote([...taken.values()], [], undefined, new Set(taken.keys()));
+    if (merged.size === 0) return rest;
+    for (const r of records) if (merged.has(baseID(r.kind, r.data.id) ?? "")) this.store.clock.observe(r.data.stamp as Stamp);
     // Bräche es zwischen beidem ab, stünde beim nächsten Mal alles doppelt da: eine Transaktion
-    this.persistence.withBases(new Map([...merged].map(([id, m]) => [id, [{ at: 0, record: m.theirs }, ...m.live]])), () => this.store.transact("Merge", (tx) => {
+    this.persistence.withBases(new Map([...merged].map(([id, m]) => [id, m.next])), () => this.store.transact("Merge", (tx) => {
       for (const { result } of merged.values()) {
         tx.put(result);
         // Auch wenn der Inhalt schon stimmt: Der Stempel muss neuer sein als beide
@@ -1421,7 +1490,7 @@ export class SyncClient {
       }
     }, { undoable: false }));
     if (this.store.isReadOnly) throw new StoreReadOnlyError("write failed");
-    this.opts.log?.("info", `Sync: merged ${merged.size} block${merged.size === 1 ? "" : "s"} changed here and on another device`);
+    this.opts.log?.("info", `Sync: merged ${merged.size} record${merged.size === 1 ? "" : "s"} changed here and on another device`);
     return rest;
   }
 

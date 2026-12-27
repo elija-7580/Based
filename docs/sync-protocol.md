@@ -62,6 +62,22 @@ applies in both directions:
   a pull brings a version the other device wrote before it could have seen this one. A change that reaches the server
   between that pull and the push is caught by `seen` (see `POST /sync/v2/push`). An older client keeps last writer
   wins on its side; if it pushes a stale edit that is older than the server's version, that edit is still lost.
+- **Two devices edited the same column, database or workspace record** (27 Dec 2026): the client merges these the same way
+  (`mergeConcurrentRecord`), against the version from before its own edit. Nothing on the wire changes and the server
+  takes no part.
+  - Options, columns of a database, teamspaces and favourites merge by id. Additions of both sides stay, also two options
+    with the same name. An entry is removed only if one side removed it and the other left it as it was; if the other
+    edited it, the later record decides. Other fields merge one by one; where both changed the same one, the later wins.
+  - The order is that of the side that reordered, else of the later record; entries of the other side keep their neighbour.
+  - `seen` covers blocks only, so the client tells from the content whether the other version already knew its own: it
+    contains an entry that only the own version brought, or the own change as a whole. Otherwise a version stamped
+    more than 15 seconds after the own push counts as knowing it. When in doubt it does not: better a removed option
+    comes back than one is lost. When the other device insists on a version that was already answered, that version
+    stands, unless the own device removed something: then the other one gives in. So two devices never keep answering
+    each other.
+  - Without a common version the later record wins as a whole, as before: the first connection of a workspace that
+    was already in use, and edits from before the update. Guests have no workspace record, and a record the server
+    refused is replaced by the server's copy, not merged. Views are not merged.
 - **One refused record does not stop the rest** (24 Dec 2026): on `400 bad push: record N is invalid` the client sends
   the batch again without it and keeps the key in `sync.v2.pushDeferred`; it goes out once it is valid.
 

@@ -43,13 +43,21 @@ export interface ChangeEntry {
   stampUnreadable?: true;
 }
 
-/** Ein Stand eines Blocks, den der Server hatte. `at`: ab wann ihn ein anderes Gerät haben konnte (ms, wie im Stempel). */
+/** Ein Stand eines Records (Block, Spalte, Datenbank, Workspace), den der Server hatte. `at`: ab wann ihn ein anderes Gerät haben konnte (ms, wie im Stempel). */
 export interface BlockBase {
   at: number;
   record: WireRecord;
   /** Eigener Push, auf den noch keine Antwort kam: Ob der Server diesen Stand hatte, ist offen. */
   open?: boolean;
 }
+
+/** Arten, deren Änderungen zusammengeführt werden (`mergeConcurrentRecord`). */
+const MERGED_KINDS = new Set<string>(["block", "property", "database", "workspace"]);
+/** Kennung der Ausgangsstände: bei Blöcken die Block-ID, sonst der ganze Schlüssel. `undefined`: Diese Art führt niemand zusammen. */
+export const baseID = (kind: string, id: string): string | undefined => (kind === "block" ? id : MERGED_KINDS.has(kind) ? `${kind}:${id}` : undefined);
+const baseIDOfKey = (key: string): string | undefined => baseID(key.slice(0, key.indexOf(":")), key.slice(key.indexOf(":") + 1));
+/** Zurück zum Record-Schlüssel. */
+export const baseKey = (id: string): RecordKeyString => (/^(property|database|workspace):/.test(id) ? (id as RecordKeyString) : keyOf("block", id));
 
 const encodeBases = (list: readonly BlockBase[]) => list.length > 0 ? JSON.stringify(list.map((b) => ({ at: b.at, data: b.record.data, ...(b.open ? { open: true } : {}) }))) : undefined;
 
@@ -78,7 +86,7 @@ export const SKELETON_SQL =
   `CASE WHEN json_valid(${JSON_TEXT}) AND (json_extract(${JSON_TEXT}, '$.type') IN (${SKELETON_TYPES.map((t) => `'${t}'`).join(", ")})` +
   ` OR json_extract(${JSON_TEXT}, '$.trashedAt') IS NOT NULL) THEN 1 END`;
 const CLOCK_MAX_KEY = "clock.max";
-/** `meta`-Schlüssel je Block: Ausgangsstände (`bases`). Ältere Versionen lesen sie nicht. */
+/** `meta`-Schlüssel je Record (`baseID`): Ausgangsstände (`bases`). Ältere Versionen lesen sie nicht. */
 const BASE_PREFIX = "sync.base.";
 const BASE_END = "sync.base/"; // „/“ folgt im Zeichensatz auf „.“
 /** So viele unbestätigte Texte über Yjs je Block merkt sich die Datei höchstens. */
@@ -516,7 +524,7 @@ export class SqlitePersistence implements Persistence {
 
   // MARK: Ausgangsstände für das Zusammenführen (docs/data-format.md, „Ausgangsstände“)
 
-  /** Blöcke mit gemerktem Ausgangsstand; `undefined`: noch nicht gelesen. */
+  /** Records (`baseID`) mit gemerktem Ausgangsstand; `undefined`: noch nicht gelesen. */
   private based: Set<string> | undefined;
   private get basedIDs(): Set<string> {
     // Bereich statt LIKE: nutzt den Primärschlüssel
@@ -524,7 +532,7 @@ export class SqlitePersistence implements Persistence {
   }
 
   /**
-   * In der Transaktion von `write`, vor den Zeilen: Ändert dieses Gerät einen Block, den der Server schon hat, wird
+   * In der Transaktion von `write`, vor den Zeilen: Ändert dieses Gerät einen Record, den der Server schon hat, wird
    * dessen Stand von vorher gemerkt – nur damit lässt sich später sagen, was dieses und was ein anderes Gerät geändert
    * hat. Kommt etwas von außen, ist es der neue gemeinsame Stand. Ohne Server gibt es nichts zu merken.
    */
@@ -534,24 +542,31 @@ export class SqlitePersistence implements Persistence {
       this.later.delete(BASE_PREFIX + id);
       if (ids.delete(id)) setMeta(this.db, BASE_PREFIX + id, undefined);
     };
-    for (const key of deletions) if (ids.size > 0 && key.startsWith("block:")) drop(key.slice(6));
+    if (ids.size > 0) for (const key of deletions) {
+      const id = baseIDOfKey(key);
+      if (id !== undefined) drop(id);
+    }
     if (!local) {
-      if (ids.size > 0) for (const r of upserts) if (r.kind === "block") drop(r.data.id);
+      if (ids.size > 0) for (const r of upserts) {
+        const id = baseID(r.kind, r.data.id);
+        if (id !== undefined) drop(id);
+      }
       return;
     }
     if (upserts.length > BASE_MAX_WRITE || this.meta(BOUND_SERVER_KEY) === undefined) return;
     const pushed = this.metaInt(PUSH_CURSOR_KEY);
     for (const r of upserts) {
-      if (r.kind !== "block" || ids.has(r.data.id)) continue;
-      const row = first(this.db, "SELECT data FROM records WHERE kind = 'block' AND id = ?", [r.data.id]);
+      const id = baseID(r.kind, r.data.id);
+      if (id === undefined || ids.has(id)) continue;
+      const row = first(this.db, "SELECT data FROM records WHERE kind = ? AND id = ?", [r.kind, r.data.id]);
       const text = asText(row?.data);
       if (text === undefined) {
         // Neu, niemand sonst hat ihn: Der erste hinausgeschickte Stand wird der Ausgangsstand
-        setMeta(this.db, BASE_PREFIX + r.data.id, "[]");
-        ids.add(r.data.id);
+        setMeta(this.db, BASE_PREFIX + id, "[]");
+        ids.add(id);
         continue;
       }
-      const e = this.change(keyOf("block", r.data.id));
+      const e = this.change(keyOf(r.kind, r.data.id));
       if (e?.local && e.seq > pushed) continue; // hier entstanden und noch nicht beim Server
       let before: unknown;
       try {
@@ -561,27 +576,28 @@ export class SqlitePersistence implements Persistence {
       }
       // Aus dem Y.Doc abgeleitet: Den Stempel hat dieses Gerät vergeben, er benennt keinen Stand des Servers
       if (e?.derived && before && typeof before === "object") delete (before as { stamp?: unknown }).stamp;
-      setMeta(this.db, BASE_PREFIX + r.data.id, JSON.stringify([{ at: 0, data: before }]));
-      ids.add(r.data.id);
+      setMeta(this.db, BASE_PREFIX + id, JSON.stringify([{ at: 0, data: before }]));
+      ids.add(id);
     }
   }
 
-  /** IDs der Blöcke, die dieses Gerät geändert hat und deren Ausgangsstand gemerkt ist. */
+  /** Records (`baseID`), die dieses Gerät geändert hat und deren Ausgangsstand gemerkt ist. */
   editedBlocks(): ReadonlySet<string> {
     return this.guard("read bases", () => this.basedIDs);
   }
 
   /**
-   * Stände, auf denen eine fremde Änderung an diesem Block beruhen kann, der älteste zuerst: der von vor der ersten
+   * Stände, auf denen eine fremde Änderung an diesem Record beruhen kann, der älteste zuerst: der von vor der ersten
    * eigenen Änderung (`at: 0`), dann jeder hinausgeschickte mit dem Zeitpunkt, vor dem ihn niemand sonst haben konnte.
    */
   bases(id: string): BlockBase[] {
     return this.guard("read bases", () => {
       if (!this.basedIDs.has(id)) return [];
       try {
+        const kind = baseKey(id).split(":", 1)[0];
         const list = JSON.parse(this.meta(BASE_PREFIX + id) ?? "[]") as { at?: unknown; data?: unknown }[];
         return (Array.isArray(list) ? list : []).flatMap((b) => {
-          const parsed = safeParseRecord({ kind: "block", data: b?.data });
+          const parsed = safeParseRecord({ kind, data: b?.data });
           return parsed.ok && typeof b.at === "number" ? [{ at: b.at, record: parsed.record, ...((b as { open?: unknown }).open === true ? { open: true } : {}) }] : [];
         });
       } catch {
@@ -633,13 +649,13 @@ export class SqlitePersistence implements Persistence {
     return this.duringRequest.get(id) ?? this.bases(id);
   }
 
-  /** Blöcke mit Ausgangsstand, deren Änderung noch hinter dem Push-Cursor wartet. */
+  /** Records (`baseID`) mit Ausgangsstand, deren Änderung noch hinter dem Push-Cursor wartet. */
   waitingEdits(pushed: number): string[] {
     return this.guard("read bases", () => {
       const ids = this.basedIDs;
       if (ids.size === 0) return [];
-      return this.db.all("SELECT id FROM changes WHERE seq > ? AND kind = 'block' AND local = 1", [pushed]).flatMap((r) => {
-        const id = asText(r.id);
+      return this.db.all("SELECT kind, id FROM changes WHERE seq > ? AND local = 1", [pushed]).flatMap((r) => {
+        const id = baseID(asText(r.kind) ?? "", asText(r.id) ?? "");
         return id !== undefined && ids.has(id) ? [id] : [];
       });
     });
