@@ -1,36 +1,34 @@
 ** TEST BUILD SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testLooks]' started.
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:50: error: -[BasedUITests.BasedUITests testLooks] : Failed to get screenshot: Timed out while requesting screenshot.
-Test Case '-[BasedUITests.BasedUITests testLooks]' failed (109.255 seconds).
-Test Suite 'BasedUITests' failed at 2026-12-26 22:39:34.906.
-Test Suite 'BasedUITests.xctest' failed at 2026-12-26 22:39:34.906.
-Test Suite 'Selected tests' failed at 2026-12-26 22:39:34.907.
-** TEST EXECUTE FAILED **
-Test Case '-[BasedUITests.BasedUITests testRow]' started.
-Test Case '-[BasedUITests.BasedUITests testRow]' passed (220.884 seconds).
+Test Case '-[BasedUITests.BasedUITests testLooks]' passed (223.088 seconds).
 ** TEST EXECUTE SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testMail]' started.
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:817: error: -[BasedUITests.BasedUITests testMail] : Failed to synthesize event: Neither element nor any descendant has keyboard focus. Event dispatch snapshot: TextView, {{20.0, 284.0}, {362.0, 132.0}}, identifier: 'compose-text', label: 'Message', value: 
-Test Case '-[BasedUITests.BasedUITests testMail]' failed (322.056 seconds).
-Test Suite 'BasedUITests' failed at 2026-12-26 22:52:12.171.
-Test Suite 'BasedUITests.xctest' failed at 2026-12-26 22:52:12.172.
-Test Suite 'Selected tests' failed at 2026-12-26 22:52:12.173.
-** TEST EXECUTE FAILED **
-Test Case '-[BasedUITests.BasedUITests testRequests]' started.
-Test Case '-[BasedUITests.BasedUITests testRequests]' passed (158.074 seconds).
+Test Case '-[BasedUITests.BasedUITests testTyping]' started.
+Test Case '-[BasedUITests.BasedUITests testTyping]' passed (140.807 seconds).
 ** TEST EXECUTE SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testTableWhileWriting]' started.
-Test Case '-[BasedUITests.BasedUITests testTableWhileWriting]' passed (132.096 seconds).
+Test Case '-[BasedUITests.BasedUITests testCalendar]' started.
+Test Case '-[BasedUITests.BasedUITests testCalendar]' passed (262.425 seconds).
 ** TEST EXECUTE SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testDrawnViews]' started.
-Test Case '-[BasedUITests.BasedUITests testDrawnViews]' passed (262.290 seconds).
+Test Case '-[BasedUITests.BasedUITests testChat]' started.
+Test Case '-[BasedUITests.BasedUITests testChat]' passed (152.974 seconds).
 ** TEST EXECUTE SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testStart]' started.
-Test Case '-[BasedUITests.BasedUITests testStart]' passed (86.122 seconds).
+Test Case '-[BasedUITests.BasedUITests testPeers]' started.
+Test Case '-[BasedUITests.BasedUITests testPeers]' passed (55.015 seconds).
 ** TEST EXECUTE SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testBoard]' started.
-Test Case '-[BasedUITests.BasedUITests testBoard]' passed (216.961 seconds).
+Test Case '-[BasedUITests.BasedUITests testTable]' started.
+Test Case '-[BasedUITests.BasedUITests testTable]' passed (431.916 seconds).
 ** TEST EXECUTE SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testSheets]' started.
-Test Case '-[BasedUITests.BasedUITests testSheets]' passed (253.066 seconds).
+Test Case '-[BasedUITests.BasedUITests testThings]' started.
+Test Case '-[BasedUITests.BasedUITests testThings]' passed (291.104 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testMailWriting]' started.
+Test Case '-[BasedUITests.BasedUITests testMailWriting]' passed (304.416 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testTalk]' started.
+Test Case '-[BasedUITests.BasedUITests testTalk]' passed (302.367 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testModels]' started.
+Test Case '-[BasedUITests.BasedUITests testModels]' passed (92.198 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testArtifact]' started.
+Test Case '-[BasedUITests.BasedUITests testArtifact]' passed (109.604 seconds).
 ** TEST EXECUTE SUCCEEDED **
