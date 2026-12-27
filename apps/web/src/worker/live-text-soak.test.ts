@@ -29,6 +29,8 @@ const SEED = Number(process.env.BASED_SOAK_SEED ?? 1);
 const AGENTS = Number(process.env.BASED_SOAK_AGENTS ?? 0.1);
 /** Wie oft das Netz ausfällt: selten heißt mehr Zeit mit offener Verbindung. */
 const CUTS = Number(process.env.BASED_SOAK_CUTS ?? 0.04);
+/** Wie oft die Platte des Servers für eine Weile voll ist (er nimmt nichts an und muss das sagen). */
+const FULL = Number(process.env.BASED_SOAK_FULL ?? 0.01);
 /** Zwei der drei Geräte kommen über eine Freigabe (`1`), keines (`0`), ohne Angabe beides nacheinander. */
 const GUESTS = process.env.BASED_SOAK_GUESTS === undefined ? [false, true] : [process.env.BASED_SOAK_GUESTS === "1"];
 const LINES = ["line1", "line2"];
@@ -39,6 +41,18 @@ afterEach(async () => {
   for (const c of cleanup.reverse()) await c();
   cleanup = [];
 });
+
+/** Datenbank des Servers auf einer Platte, die voll sein kann. */
+function onDisk(disk: { full: boolean }) {
+  return new Proxy(openNodeDatabase(), { get: (t, k) => {
+    if (k === "run") return (sql: string, params?: never[]) => {
+      if (disk.full && /^\s*(insert|update|delete|replace)/i.test(sql)) throw new Error("database or disk is full");
+      t.run(sql, params);
+    };
+    const v = Reflect.get(t, k) as unknown;
+    return typeof v === "function" ? v.bind(t) : v;
+  } });
+}
 
 async function network(target: number) {
   const open = new Set<Socket>();
@@ -62,7 +76,9 @@ async function network(target: number) {
 it.each(GUESTS)("Echtzeit-Text gemischt, mit Funklöchern, Eingeladene dabei: %s: kein Zeichen fehlt, keines steht doppelt", async (guests) => {
   let state = SEED * 7919;
   const rnd = () => (state = (state * 48271) % 2147483647) / 2147483647;
-  const app = createApp({ token: TOKEN, log: silentLogger, compactEvery: false, collabDebounce: 200 });
+  // Zwei Dateien: Mal passt in die eine noch etwas, mal in die andere
+  const disks = [{ full: false }, { full: false }] as const;
+  const app = createApp({ token: TOKEN, log: silentLogger, compactEvery: false, collabDebounce: 200, collabRetryMs: 500, db: onDisk(disks[0]), collabDb: onDisk(disks[1]) });
   cleanup.push(() => app.close());
   const { port } = await app.listen(0, "127.0.0.1");
   const page = createPage(app.sync.store, { title: "Soak" });
@@ -73,7 +89,13 @@ it.each(GUESTS)("Echtzeit-Text gemischt, mit Funklöchern, Eingeladene dabei: %s
 
   let next = 0x4e00;
   const typed = new Map<string, string>(), removed = new Set<string>();
-  let cuts = 0, opened = 0;
+  let cuts = 0, opened = 0, fulls = 0;
+  const fillDisk = () => {
+    const which = rnd(), hit = disks.filter((_, i) => which < 0.6 || (which < 0.8) === (i === 0));
+    fulls++;
+    for (const d of hit) d.full = true;
+    void pause(200 + rnd() * 4000).then(() => { for (const d of hit) d.full = false; });
+  };
 
   const token = (invited: boolean) => (invited ? app.share.createLink("access", page, "edit", { kind: "owner" }).secret! : TOKEN);
   const device = async (name: string, live: boolean, token: string) => {
@@ -157,6 +179,7 @@ it.each(GUESTS)("Echtzeit-Text gemischt, mit Funklöchern, Eingeladene dabei: %s
     while (Date.now() < end) {
       const dice = rnd();
       if (dice < CUTS) { d.net.cut(); cuts++; void pause(100 + rnd() * 2500).then(d.net.restore); }
+      else if (dice > 1 - FULL) fillDisk();
       else if (dice < CUTS + 0.03) { d.closePage(); void pause(rnd() * 1500).then(() => { if (Date.now() < end) d.openPage(); }); }
       else if (next < 0x9f00) { if (rnd() < AGENTS) d.agent(); else d.type(); }
       // Schübe mit Pausen dazwischen: nur in einer Pause geht Echtzeit-Text auf (wer tippt, behält seinen Stand).
@@ -164,7 +187,7 @@ it.each(GUESTS)("Echtzeit-Text gemischt, mit Funklöchern, Eingeladene dabei: %s
     }
   };
   await Promise.all(devices.map(work));
-  await pause(2700); // alle Netze sind wieder da
+  await pause(4300); // alle Netze und Platten sind wieder da
   for (const d of devices) d.net.restore();
   const everywhere = () => [LINES.map((id) => plainText(app.sync.store.blocks.get(id)?.text)), ...devices.flatMap((d) => [d.text(), LINES.map((id) => plainText(d.worker.blocks.get(id)?.text))])];
   await expect.poll(async () => {
@@ -184,7 +207,7 @@ it.each(GUESTS)("Echtzeit-Text gemischt, mit Funklöchern, Eingeladene dabei: %s
   const twice = [...typed.keys()].filter((c) => (count.get(c) ?? 0) > 1);
   // Ein anderswo gelöschtes Wort, das zwei Geräte gerade ändern, holen beide zurück (wie im Modelltest)
   const doubled = twice.filter((c) => !removed.has(c));
-  process.stderr.write(process.env.BASED_SOAK_SECONDS ? `live-text-soak: seed ${SEED}${guests ? " with guests" : ""}, ${typed.size} typed, ${removed.size} removed, ${cuts} cuts, ${opened} live opens, ${lost.length} lost, ${doubled.length} doubled, ${twice.length - doubled.length} deleted and back twice\n` : "");
+  process.stderr.write(process.env.BASED_SOAK_SECONDS ? `live-text-soak: seed ${SEED}${guests ? " with guests" : ""}, ${typed.size} typed, ${removed.size} removed, ${cuts} cuts, ${fulls} full disks, ${opened} live opens, ${lost.length} lost, ${doubled.length} doubled, ${twice.length - doubled.length} deleted and back twice\n` : "");
   expect({ lost, doubled }).toEqual({ lost: [], doubled: [] });
   expect(app.sync.store.record("block:line1" as RecordKeyString)).toBeDefined();
 }, (SECONDS + 60) * 1000);

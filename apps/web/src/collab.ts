@@ -26,6 +26,14 @@ export function connectHocuspocus(cfg: SyncConfig, name: string, doc: Y.Doc): Co
   let dropped = false;
   let lost: (() => void) | undefined;
   let everything: (() => void) | undefined;
+  // Nicht von selbst wieder verbinden: erst `settle` im Binder entscheidet, ob dieses Dokument noch gilt.
+  const gone = () => {
+    if (!live) return;
+    live = false;
+    dropped = true;
+    provider.disconnect();
+    lost?.();
+  };
   const provider = new HocuspocusProvider({
     url: collabURL(cfg.url),
     name,
@@ -33,14 +41,9 @@ export function connectHocuspocus(cfg: SyncConfig, name: string, doc: Y.Doc): Co
     token: cfg.token,
     onSynced: () => { live = true; dropped = false; settle?.ok(); },
     onUnsyncedChanges: ({ number }) => { if (number === 0) { acked?.ok(); if (live) everything?.(); } },
-    // Nicht von selbst wieder verbinden: erst `settle` im Binder entscheidet, ob dieses Dokument noch gilt.
-    onDisconnect: () => {
-      if (!live) return;
-      live = false;
-      dropped = true;
-      provider.disconnect();
-      lost?.();
-    },
+    onDisconnect: gone,
+    // Beendet der Server nur das Dokument (Freigabe geändert), bleibt die Leitung offen, und `onDisconnect` kommt nicht.
+    onClose: gone,
     onAuthenticationFailed: () => { for (const x of [settle, acked]) x?.fail(new Error("collab: not authorised")); },
   });
   const presence = (provider.awareness ?? undefined) as PresenceChannel | undefined;

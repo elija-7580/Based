@@ -17,7 +17,7 @@
 import type { IncomingMessage, Server } from "node:http";
 import type { Duplex } from "node:stream";
 import { Hocuspocus, type Connection, type Document } from "@hocuspocus/server";
-import { isPageLike, safeParseRecordOfKind, type Block, type Stamp, type WireRecord, type WorkspaceStore } from "@based/core";
+import { isPageLike, safeParseRecordOfKind, StoreReadOnlyError, type Block, type Stamp, type WireRecord, type WorkspaceStore } from "@based/core";
 import { TEXT_STORE_ORIGIN, TextSession } from "@based/editor/headless";
 import type { SqlDatabase } from "@based/sync";
 import { WebSocketServer, type WebSocket } from "ws";
@@ -64,6 +64,16 @@ const whoOf = (c: Connection | undefined) => contextOf(c)?.guest?.who;
 
 /** So oft endet eine offene Verbindung, deren Link abgelaufen ist, auch ohne dass jemand etwas tut. */
 const EXPIRY_MS = 15_000;
+/** So oft wird versucht, ein Dokument zu speichern, bei dem es zuletzt nicht ging (Platte voll). */
+const UNSAVED_RETRY_MS = 5000;
+
+/** Der Zustand eines Dokuments ließ sich nicht speichern. */
+class NotSavedError extends Error {
+  constructor(cause: unknown) {
+    super("collab state not saved", { cause });
+    this.name = "NotSavedError";
+  }
+}
 
 export interface CollabOptions {
   store: WorkspaceStore;
@@ -86,6 +96,8 @@ export interface CollabOptions {
   guestWrote?: (guest: { who: string; token: string }, blocks: readonly Block[]) => () => void;
   /** Sperre nach falschen Tokens (auth-guard.ts); ohne: eine eigene. */
   guard?: AuthGuard;
+  /** Abstand der Versuche, ein nicht gespeichertes Dokument doch zu speichern (Standard 5 s). */
+  unsavedRetryMs?: number;
 }
 
 export class Collab {
@@ -94,6 +106,15 @@ export class Collab {
 
   /** Geladene Dokumente mit ihrer Brücke zum Store. */
   readonly sessions = new Map<string, TextSession>();
+
+  /**
+   * Dokumente mit Text, der nur hier im Speicher steht. Hocuspocus bestätigt jede Eingabe, sobald sie im Dokument ist;
+   * wer verbunden bliebe, hielte sie für gespeichert. Deshalb enden ihre Verbindungen, und neue gibt es erst wieder,
+   * wenn das Speichern klappt: Die Geräte schicken ihren Text bis dahin als Records, und der Push sagt, woran es liegt.
+   * Das Dokument bleibt im Speicher, auch wenn niemand mehr daran hängt.
+   */
+  private readonly unsaved = new Map<string, Document>();
+  private unsavedTimer: NodeJS.Timeout | undefined;
 
   private readonly unobserve: () => void;
   private readonly expiry: NodeJS.Timeout;
@@ -126,10 +147,62 @@ export class Collab {
     return closed;
   }
 
+  private save(name: string, document: Y.Doc) {
+    try {
+      this.opts.states.save(name, Y.encodeStateAsUpdate(document));
+    } catch (e) {
+      throw new NotSavedError(e);
+    }
+  }
+
+  /** Ausstehenden Text als Records schreiben und den Zustand sichern; wirft, wenn danach noch etwas aussteht. */
+  private persist(name: string, document: Document) {
+    const session = this.sessions.get(name);
+    if (!session) return;
+    session.flush();
+    if (session.hasUnwritten) throw new StoreReadOnlyError("write failed");
+    this.save(name, document);
+  }
+
+  private notSaved(name: string) {
+    const document = this.hocuspocus.documents.get(name);
+    // Noch beim Laden: Dann scheitert das Laden selbst.
+    if (!document || !this.sessions.has(name)) return;
+    if (!this.unsaved.has(name)) {
+      this.unsaved.set(name, document);
+      this.opts.log.warning("collab text not saved, live text paused for a page");
+    }
+    for (const connection of document.getConnections()) {
+      connection.close({ code: 1011, reason: "not saved" });
+      // Hocuspocus schließt nur das Dokument, nicht die Leitung: Das Gerät tippte sonst weiter hinein, ohne es zu merken.
+      connection.webSocket.close(1011, "not saved");
+    }
+    this.unsavedTimer ??= setInterval(() => this.retryUnsaved(), this.opts.unsavedRetryMs ?? UNSAVED_RETRY_MS);
+    this.unsavedTimer.unref();
+  }
+
+  private retryUnsaved() {
+    for (const [name, document] of this.unsaved) {
+      try {
+        this.persist(name, document);
+      } catch {
+        continue;
+      }
+      this.unsaved.delete(name);
+      this.opts.log.info("collab text saved again");
+      void this.hocuspocus.unloadDocument(document);
+    }
+    if (this.unsaved.size > 0) return;
+    clearInterval(this.unsavedTimer);
+    this.unsavedTimer = undefined;
+  }
+
   constructor(readonly opts: CollabOptions) {
     const { store, states, log } = opts;
     const sessions = this.sessions;
     const isOwner = (given: string) => this.isOwner(given), holds = (at: Context) => this.holds(at);
+    const saveState = (name: string, document: Y.Doc) => this.save(name, document), persist = (name: string, document: Document) => this.persist(name, document);
+    const notSaved = (name: string) => this.notSaved(name), unsaved = this.unsaved;
     // Vor den Sitzungen angemeldet: Zieht der Besitzer eine Seite aus dem geteilten Bereich, ist der Gast getrennt,
     // bevor ihr neuer Text verteilt wird.
     this.unobserve = store.observe(() => { if (this.sessions.size > 0) this.recheck(true); });
@@ -155,10 +228,12 @@ export class Collab {
           // Ob es die Seite gibt, erfährt ein Gast nicht: Beides heißt „unauthorized“.
           const guest = isPageLike(store.blocks.get(id)) ? opts.guest?.(given, id) : undefined;
           if (!guest) throw new Error("unauthorized");
+          if (unsaved.has(documentName)) throw new Error("not saved");
           connectionConfig.readOnly = !guest.write;
           return { page: id, token: given, guest } satisfies Context;
         }
         if (!isPageLike(store.blocks.get(id))) throw new Error("no such page");
+        if (unsaved.has(documentName)) throw new Error("not saved");
         // Das Token bleibt an der Verbindung: nach einem Widerruf wird es neu geprüft (`recheck`).
         return { page: id, token: given } satisfies Context;
       },
@@ -172,7 +247,7 @@ export class Collab {
       async onLoadDocument({ document, documentName }) {
         const state = states.load(documentName);
         if (state) Y.applyUpdate(document, state);
-        const save = () => states.save(documentName, Y.encodeStateAsUpdate(document));
+        const save = () => saveState(documentName, document);
         // Nur `text:`-Dokumente kommen bis hierher (onAuthenticate).
         const pageID = documentName.slice(TEXT_DOC_PREFIX.length);
         // Gäste, die seit dem letzten Schreiben der Records getippt haben (who → Token).
@@ -197,7 +272,11 @@ export class Collab {
             save();
             const after = [...typed].map(([who, given]) => opts.guestWrote?.({ who, token: given }, blocks));
             typed.clear();
-            return () => { for (const fn of after) fn?.(); };
+            return () => {
+              // Ließ es sich nicht schreiben, meldet das der Store, nicht die Transaktion.
+              if (store.isReadOnly) notSaved(documentName);
+              for (const fn of after) fn?.();
+            };
           },
           // Ein Push mit ungültigem Text wird abgewiesen; was ein Gast über Yjs schickt, prüft dieselbe Regel.
           accepts: (block) => {
@@ -205,22 +284,38 @@ export class Collab {
             log.warning("collab text refused");
             return false;
           },
-          onError: (e) => log.warning("collab text materialize failed", { error: e instanceof Error ? e.name : "unknown" }),
+          onError: (e) => {
+            log.warning("collab text materialize failed", { error: e instanceof Error ? e.name : "unknown" });
+            if (e instanceof NotSavedError || store.isReadOnly) notSaved(documentName);
+          },
         });
-        if (!state) document.transact(() => document.getMap(META_MAP).set(META_ORIGIN, "server"), TEXT_STORE_ORIGIN);
-        save();
+        try {
+          if (!state) document.transact(() => document.getMap(META_MAP).set(META_ORIGIN, "server"), TEXT_STORE_ORIGIN);
+          save();
+        } catch (e) {
+          session.close();
+          throw e;
+        }
         sessions.set(documentName, session);
         return document;
       },
       async onStoreDocument({ document, documentName }) {
-        states.save(documentName, Y.encodeStateAsUpdate(document));
+        try {
+          saveState(documentName, document);
+        } catch (e) {
+          notSaved(documentName);
+          throw e;
+        }
         log.debug("collab stored", { doc: documentName.length });
       },
       async beforeUnloadDocument({ documentName, document }) {
         // Ausstehende Änderungen als Records schreiben, Zustand sichern.
-        const session = sessions.get(documentName);
-        session?.flush();
-        if (session) states.save(documentName, Y.encodeStateAsUpdate(document));
+        try {
+          persist(documentName, document);
+        } catch (e) {
+          notSaved(documentName); // bleibt im Speicher
+          throw e;
+        }
       },
       async afterUnloadDocument({ documentName }) {
         const session = sessions.get(documentName);
@@ -234,7 +329,12 @@ export class Collab {
   settle(records: readonly WireRecord[]) {
     if (this.sessions.size === 0) return;
     const blocks = records.flatMap((r) => (r.kind === "block" ? [{ id: r.data.id, node: (r.data.stamp as Stamp | undefined)?.node }] : []));
-    if (blocks.length > 0) for (const s of this.sessions.values()) s.settle(blocks);
+    if (blocks.length === 0) return;
+    for (const [name, s] of this.sessions) {
+      s.settle(blocks);
+      // Was hier noch wartet, kennt das Gerät als bestätigt. Käme sein Record daran vorbei, stünde der Text doppelt da.
+      if (this.unsaved.has(name) && blocks.some((b) => s.isUnwritten(b.id))) throw new StoreReadOnlyError("write failed");
+    }
   }
 
   /** Hängt dieses Gerät (dessen, der gerade pusht) am Echtzeit-Dokument, in dem der Block steht? */
@@ -281,6 +381,7 @@ export class Collab {
   async close() {
     this.unobserve();
     clearInterval(this.expiry);
+    clearInterval(this.unsavedTimer);
     // Brücken zuerst schließen (schreibt Ausstehendes als Records, sichert den Y-Zustand): die Entlade-Hooks laufen
     // danach asynchron weiter und dürfen die Datenbank nicht mehr brauchen.
     for (const s of this.sessions.values()) {

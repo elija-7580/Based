@@ -101,6 +101,8 @@ export interface AppOptions extends SyncServiceOptions {
   collabDb?: string | SqlDatabase;
   /** Hocuspocus speichert nach so vielen ms Ruhe. */
   collabDebounce?: number;
+  /** Abstand der Versuche, nicht gespeicherten Echtzeit-Text doch zu speichern (Tests). */
+  collabRetryMs?: number;
   /** Ordner für Dateien (Standard: `<db>.assets` neben der Datenbank, bei In-Memory ein temporärer Ordner). */
   assetsDir?: string;
   /** Größte Datei in Bytes (Standard 100 MiB). */
@@ -330,7 +332,8 @@ export function createApp(opts: AppOptions): App {
     },
     pushing: () => sync.pushing,
     guestWrote: ({ who, token }, blocks) => share.assets.beforePush(who, blocks.map((data) => ({ kind: "block", data })), [], (hash) => { const p = share.principal(token); return p !== undefined && share.canReadAsset(p, hash); }),
-    ...(opts.collabDebounce !== undefined ? { debounce: opts.collabDebounce } : {}) });
+    ...(opts.collabDebounce !== undefined ? { debounce: opts.collabDebounce } : {}),
+    ...(opts.collabRetryMs !== undefined ? { unsavedRetryMs: opts.collabRetryMs } : {}) });
   sync.beforePush = (records) => collab.settle(records);
   sync.isLive = (id, node) => collab.isLive(id, node);
   share.onAccessChange = () => { collab.recheck(true); };

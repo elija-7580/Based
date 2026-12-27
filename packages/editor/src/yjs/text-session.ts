@@ -454,6 +454,14 @@ export class TextSession {
     if (records.some((r) => this.pending.has(r.id) && !(r.node !== undefined && parts?.has(r.node)))) this.guarded(() => this.flush());
   }
 
+  /** Server: Getippt, aber noch nicht als Record geschrieben. */
+  isUnwritten(id: string): boolean {
+    return this.pending.has(id);
+  }
+  get hasUnwritten(): boolean {
+    return this.pending.size > 0;
+  }
+
   private sent(id: string, text: RichText | undefined) {
     this.unconfirmed.set(id, [...(this.unconfirmed.get(id) ?? []), text].slice(-Math.max(8, Math.min(MAX_UNCONFIRMED, Math.floor(MAX_UNCONFIRMED_CHARS / (1 + plainText(text).length))))));
   }
