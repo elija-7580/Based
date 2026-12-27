@@ -746,7 +746,8 @@ Befehle ausführen, und MCP-Server aus seiner eigenen Konfiguration lassen sich 
   Lässt sich die Datei nicht schreiben, steht das einmal auf stderr, und die nächste Zeile darin nennt die Zahl der fehlenden.
 - Volle Platte oder gesperrte Datei: Der Server liest weiter, lehnt Pushes mit `507` ab (Geräte behalten ihre Änderungen
   und schicken sie wieder), meldet `readOnly: true` unter `/health` und nimmt von selbst wieder an, sobald Schreiben geht.
-  Kein Neustart nötig. Eine beschädigte Datei bleibt schreibgeschützt.
+  Kein Neustart nötig. Echtzeit-Text pausiert so lange auf den Seiten, an denen gerade getippt wird; getippter Text steht
+  auf den Geräten. Eine beschädigte Datei bleibt schreibgeschützt.
 - Start: Der Server lauscht, sobald der Workspace geladen ist. Was alle Records durchsieht und keine Rechte prüft, folgt
   danach: Modell für die Suche nach Bedeutung (2 s), Tombstone-GC und Dateien aufräumen (5 s), erste Sicherung in
   `BASED_BACKUP_DIR` (10 s; mit Ordner- oder Geräte-Sync sofort, damit der Stand vor dem Einmischen feststeht). Endet der

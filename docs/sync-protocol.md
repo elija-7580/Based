@@ -188,8 +188,9 @@ server versions it knows. The reply then may carry `unseen`:
 - **What a version contains:** push and pull replies may carry `had` and `blind`, each `{ "<blockID>": [stamp, …] }` for
   blocks in that reply. `had` lists versions contained in the returned one, `blind` versions that a push without `seen`
   replaced. The client merges against its last own version listed in `had`. Without one (the server restarted, or the
-  text came through the real-time document) it takes the last confirmed version or a later one whose reply got lost,
-  whichever text is closest to the server's; clocks don't matter. Only a version in `blind`, or an older server, falls
+  text came through the real-time document) it takes the last confirmed version, a later one whose reply got lost, or for
+  real-time text one from the 15 seconds before (the server confirms typing before it is on disk), whichever text is
+  closest to the server's; clocks don't matter. Only a version in `blind`, or an older server, falls
   back to comparing times. The server keeps both in memory only: 24 stamps per block, 10,000 blocks; pushes of more than
   200 records count only for blocks it already tracks.
 - **Older versions:** all these fields are additive. An older server ignores `seen`, an older client never sends it and so
