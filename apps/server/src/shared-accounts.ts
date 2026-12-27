@@ -12,7 +12,7 @@
 //  - Links abonnierter Kalender (die Adresse ist dort das Geheimnis).
 //  - Infomaniak kDrive (Kennung und Anwendungspasswort, kdrive.ts).
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import type { Connection } from "@based/brain";
+import { KEY_NEEDS_HTTPS, keyNeedsHttps, type Connection } from "@based/brain";
 import { bindNotionQueue, type NotionProposal, BasedOAuthProvider, oauthRefFor, renewSignIn, SignInRequired, type OAuthRecord, type StaticClient } from "@based/brain/mcp";
 import { MailError } from "@based/brain/mail";
 import { DRIVE_MCP_URL, driveFileURL, driveRequest, type DriveAccess, type DriveUpload } from "./google-drive.js";
@@ -343,6 +343,8 @@ export class SharedAccounts {
     const prev = this.modelKey(kind);
     const key = input.key?.trim() || (prev && (prev.baseURL ?? "") === (input.baseURL ?? "") ? prev.key : undefined);
     if (key === undefined) throw new SharedAccountError("Enter the API key again.", 400);
+    // „none“ schickt die App für einen Server ohne Schlüssel (`shareKey`).
+    if (key !== "none" && keyNeedsHttps(input.baseURL ?? "")) throw new SharedAccountError(KEY_NEEDS_HTTPS, 400);
     const row: ModelRow = { kind, models: input.models, sealed: this.seal(`model:${kind}:${input.baseURL ?? ""}`, key), savedAt: this.now(), ...(input.baseURL ? { baseURL: input.baseURL } : {}) };
     this.data.models = [...this.data.models.filter((r) => r.kind !== kind), row];
     this.save();

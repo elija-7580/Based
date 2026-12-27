@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
+import { KEY_NEEDS_HTTPS, keyNeedsHttps } from "@based/brain";
 import type { ProviderKind } from "./aiConfig.js";
 
 /** Treat the server as a base URL, never a credential store. */
@@ -18,34 +19,7 @@ export function needsFreshKey(saved: string, entered: string, hasKey: boolean) {
   return hasKey && modelServer(saved) !== modelServer(entered);
 }
 
-/** Namen, die nur im eigenen Netz etwas bedeuten (RFC 6762 Anhang G, RFC 8375, Tailscale, FRITZ!Box). */
-const OWN_NAMES = /(^|\.)(localhost|local|localdomain|internal|intranet|private|corp|lan|home|home\.arpa|ts\.net|fritz\.box)$/;
-
-/** Dieses Gerät, das eigene Netz oder das Tailnet. Der Browser löst nicht auf: Namen zählen nach ihrer Endung. */
-function ownNetwork(hostname: string): boolean {
-  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
-  const v4 = /^(\d+)\.(\d+)\.\d+\.\d+$/.exec(host);
-  if (v4) {
-    const a = Number(v4[1]), b = Number(v4[2]);
-    return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);
-  }
-  if (host.includes(":")) {
-    const mapped = /^::ffff:([0-9a-f]+):[0-9a-f]+$/.exec(host);
-    if (mapped) { const hi = parseInt(mapped[1]!, 16); return ownNetwork(`${hi >> 8}.${hi & 255}.0.0`); }
-    return host === "::" || host === "::1" || /^f[cd][0-9a-f]{2}:/.test(host) || /^fe[89ab][0-9a-f]:/.test(host);
-  }
-  return !host.includes(".") || OWN_NAMES.test(host);
-}
-
-export const KEY_NEEDS_HTTPS = "Use an https:// address. Based sends a key over http only inside your own network.";
-
-/** Unverschlüsselt über das offene Internet? Dorthin geht kein Schlüssel (Ollama, LM Studio & Co. im eigenen Netz schon). */
-export function keyNeedsHttps(server: string): boolean {
-  try {
-    const url = new URL(server.trim());
-    return url.protocol === "http:" && !ownNetwork(url.hostname);
-  } catch { return false; }
-}
+export { KEY_NEEDS_HTTPS, keyNeedsHttps };
 
 export interface ModelCatalogRequest {
   kind: ProviderKind;
