@@ -42,6 +42,7 @@ import { Sidebar } from "./components/Sidebar.js";
 import { AreaViewContext, type AreaView } from "./shell/areaView.js";
 import { ActivePane, AreaColumn, PaneTab } from "./shell/areaSidebar.js";
 import { lazyView, preloadViews } from "./shell/lazyView.js";
+import { touchRule } from "./shell/touchRule.js";
 import { KEY_AREA } from "./shell/keymap.js";
 import { Notice } from "./components/Notice.js";
 import { PromptHost } from "./components/PromptHost.js";
@@ -211,7 +212,7 @@ export function App({ client, history }: { client: StoreClient; history: History
   // Der erste Wechsel in einen Bereich soll nicht erst laden.
   useEffect(() => {
     if (!ready || isPageWindow()) return;
-    return preloadViews(PRELOAD.filter((p) => (ai || !p.agents) && !hiddenRoute(p.route, ai)).map((p) => p.view));
+    return preloadViews([touchRule, ...PRELOAD.filter((p) => (ai || !p.agents) && !hiddenRoute(p.route, ai)).map((p) => p.view)]);
   }, [ready, ai]);
   // Abgleich mit Kalender, Chat und Desktop-Hinweisen: shell/ShellSync.tsx.
   const inboxOn = commandVisible("notifications");

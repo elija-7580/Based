@@ -36,7 +36,6 @@ import { installSyncWake } from "./shell/syncWake.js";
 import { installWheelLatch } from "./shell/wheelLatch.js";
 import { preloadAfterReady } from "./shell/startParts.js";
 import { installStylesLoading } from "./shell/stylesLoading.js";
-import { holdTouchRule } from "./shell/touchRule.js";
 import { StoreClient } from "./worker/client.js";
 import { atMost, noteBootWait, watchStep } from "./shell/bootWatch.js";
 import { followSync } from "./shell/followSync.js";
@@ -101,7 +100,6 @@ installSystemUI();
 // BSD-374: Scroll-Gesten bleiben am Bereich, in dem sie begonnen haben (innere Felder fangen sie nicht ab).
 installWheelLatch();
 installStylesLoading();
-holdTouchRule();
 // Das Meeting-Fenster (Feedback 18. 11.) bekommt keine eigene Diagnose: es würde die Sitzungs-Marke des Hauptfensters
 // überschreiben, und sein Schließen sähe wie ein Absturz aus.
 if (!isPromptWindow()) {
