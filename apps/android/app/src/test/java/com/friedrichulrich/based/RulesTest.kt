@@ -80,7 +80,8 @@ class RulesTest {
     // A page with text
 
     private fun line(id: String, text: String) = PageLine(id, "text", 0, listOf(PageLine.Run(text)))
-    private fun patch(at: Int, gone: Int, vararg lines: PageLine, ack: Int = 0, first: Boolean? = null, feed: String = "a") = PagePatch("p", feed, 1, ack, first, at, gone, lines.toList())
+    private var rev = 0
+    private fun patch(at: Int, gone: Int, vararg lines: PageLine, ack: Int = 0, first: Boolean? = null, feed: String = "a") = PagePatch("p", feed, ++rev, ack, first, at, gone, lines.toList())
 
     @Test fun onlyWhatReallyDiffersGoesOut() {
         // Keyboards replace the whole word: "hel" became "hell".

@@ -68,8 +68,10 @@ import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
@@ -92,7 +94,7 @@ import com.friedrichulrich.based.R
 import com.friedrichulrich.based.Shell
 import com.friedrichulrich.based.model.PageModel
 import com.friedrichulrich.based.model.PageSuggestion
-import com.friedrichulrich.based.wholeLink
+import com.friedrichulrich.based.text
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -125,8 +127,8 @@ fun PageScreen(shell: Shell, page: String) {
     var asked by remember(page) { mutableStateOf<Asked?>(null) }
     var linking by remember(page) { mutableStateOf<PageField.Piece?>(null) }
     var finding by remember(page) { mutableStateOf(false) }
-    val follow = remember(store) { { link: String ->
-        if (link.startsWith("based:")) store.act(Part.page, "open", link) else MainActivity.visit(shell.context, link.toUri())
+    val follow = remember(store, page) { { link: String ->
+        if (link.startsWith("based:")) store.act(Part.page, "open", link, seat = page) else MainActivity.visit(shell.context, link.toUri())
     } }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(colors.paper).semantics { testTag = "screen-page" }) {
@@ -167,8 +169,9 @@ fun PageScreen(shell: Shell, page: String) {
         LaunchedEffect(model?.readOnly == true || !open) { if (tables.at != null) tables.end() }
 
         val focus = model?.focus
-        LaunchedEffect(focus, open, field) {
-            if (!open || focus == null || focus.rev == doc.focused) return@LaunchedEffect
+        LaunchedEffect(focus, open, field, field.fed) {
+            // Before the words have come nothing can be written behind them.
+            if (!open || focus == null || focus.rev == doc.focused || focus.at != "title" && !field.fed) return@LaunchedEffect
             // The screen is still sliding in.
             delay(360)
             doc.focused = focus.rev
@@ -185,8 +188,8 @@ fun PageScreen(shell: Shell, page: String) {
         LaunchedEffect(find, open) { if (open && find != null && find != doc.found) { doc.found = find; finding = true } }
 
         Column(Modifier.fillMaxSize().padding(bottom = foot).verticalScroll(scroll)) {
-            if (model != null) PageHead(shell, doc, model, !still, titleFocus, margin, { titleEnd = it - with(density) { room.top.roundToPx() } }) { rest -> field.enter(); field.setSelection(0); field.edit("op" to "start", "text" to rest) }
-            model?.notes?.takeIf { it.isNotEmpty() }?.let { PageNotes(shell, it, Modifier.padding(horizontal = margin).padding(bottom = 16.dp)) }
+            if (model != null) PageHead(shell, doc, model, open && model.readOnly != true, { field.fed && !field.readOnly }, titleFocus, margin, { titleEnd = it - with(density) { room.top.roundToPx() } }) { rest -> field.enter(); field.setSelection(0); field.edit("op" to "start", "text" to rest) }
+            model?.notes?.takeIf { it.isNotEmpty() }?.let { PageNotes(shell, page, it, Modifier.padding(horizontal = margin).padding(bottom = 16.dp)) }
             doc.fields?.let { fields -> if (fields.fields.isNotEmpty() || fields.failed != null) FieldsView(shell, doc, fields, Modifier.padding(horizontal = margin).padding(bottom = 16.dp), follow) { asked = it } }
             Box(Modifier.onPlaced { textTop = it.positionInParent().y.toInt() }) {
                 key(field) { AndroidView({ field }, Modifier.fillMaxWidth().bringIntoViewRequester(reach)) }
@@ -211,10 +214,10 @@ fun PageScreen(shell: Shell, page: String) {
             }
             WriteBar(shell, field, panel, { panel = if (panel == it) Panel.None else it }) { linking = field.linked(); if (linking == null) shell.haptics.play(Haptics.Kind.Warning) }
         }
-        if (cell && !finding) TableBar(shell, tables, doc, Modifier.align(Alignment.BottomCenter).padding(bottom = maxOf(keys, room.bottom) + 4.dp).padding(horizontal = 8.dp))
+        if (cell && !finding) TableBar(shell, tables, doc, Modifier.align(Alignment.BottomCenter).padding(bottom = maxOf(keys, room.bottom) + 4.dp))
         key(field) { ThingsHost(shell, things, field, open) }
         if (finding) FindBar(field, Modifier.align(Alignment.BottomCenter).padding(bottom = maxOf(keys, room.bottom) + 4.dp).padding(horizontal = 8.dp)) { finding = false; field.look("") }
-        linking?.let { on -> LinkAsk(on.link, { linking = null }) { address -> linking = null; field.link(on, address) } }
+        linking?.let { on -> LinkAsk(shell, on.link, { linking = null; field.enter() }, { store.ask(Part.page, "link", it, seat = page).text }) { address -> linking = null; field.link(on, address) } }
     }
     asked?.let { RowSheet(shell, doc, it) { asked = null } }
     // The bar names the page once its title has gone under it.
@@ -225,13 +228,23 @@ fun PageScreen(shell: Shell, page: String) {
 
 /** Cover, icon, title and the quiet line below it. */
 @Composable
-private fun PageHead(shell: Shell, doc: PageDoc, model: PageModel, editable: Boolean, focus: FocusRequester, margin: Dp, ends: (Int) -> Unit, left: (String) -> Unit) {
+private fun PageHead(shell: Shell, doc: PageDoc, model: PageModel, editable: Boolean, ready: () -> Boolean, focus: FocusRequester, margin: Dp, ends: (Int) -> Unit, left: (String) -> Unit) {
     val store = shell.store
     val room = LocalRoom.current
     var title by remember(doc) { mutableStateOf(TextFieldValue(model.title, TextRange(model.title.length))) }
     var writing by remember { mutableStateOf(false) }
     // Who is writing sees what they write; the answers come later than the next key.
-    LaunchedEffect(model.title, writing) { if (!writing && title.text != model.title) title = TextFieldValue(model.title, TextRange(model.title.length)) }
+    /** The title written here that the workspace has not confirmed yet, and the one it said last. */
+    var said by remember(doc) { mutableStateOf<String?>(null) }
+    var heard by remember(doc) { mutableStateOf(model.title) }
+    LaunchedEffect(model.title, writing) {
+        val news = heard != model.title
+        heard = model.title
+        if (model.title == said) said = null
+        // Somebody else may have renamed the page meanwhile. Who only looked in here sees that now.
+        if (!writing && title.text != model.title && (news || said == null || title.text.isEmpty())) { said = null; title = TextFieldValue(model.title, TextRange(model.title.length)) }
+    }
+    fun wrote() { said = title.text; store.act(Part.page, "title", title.text, seat = doc.id) }
     var choosing by remember { mutableStateOf(false) }
     // With keys pressed in a sheet, Android looks for a place for them on the page below: it must not be the title.
     val window = LocalWindowInfo.current
@@ -241,7 +254,7 @@ private fun PageHead(shell: Shell, doc: PageDoc, model: PageModel, editable: Boo
     if (model.cover != null) Box(Modifier.fillMaxWidth().height(room.top + 124.dp).background(palette.well).clipToBounds()) { cover?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) } }
     else Spacer(Modifier.height(room.top + 8.dp))
     Column(Modifier.padding(horizontal = margin).then(if (model.cover != null) Modifier.padding(top = if (has) 0.dp else 16.dp) else Modifier)) {
-        if (has) MenuBox({ listOf(Entry("Change icon", "face.smiling") { choosing = true }, Entry("Remove icon", "trash", danger = true) { store.act(Part.page, "icon", "") }) }, Modifier.offset(y = if (model.cover != null) (-36).dp else 0.dp)) { open ->
+        if (has) MenuBox({ listOf(Entry("Change icon", "face.smiling") { choosing = true }, Entry("Remove icon", "trash", danger = true) { store.act(Part.page, "icon", "", seat = doc.id) }) }, Modifier.offset(y = if (model.cover != null) (-36).dp else 0.dp)) { open ->
             Box(Modifier.size(72.dp).clickable(null, null, editable, "Change icon", Role.Button, open).semantics { contentDescription = "Page icon"; testTag = "page-icon" }, Alignment.CenterStart) {
                 if (sign != null) Image(sign, null, Modifier.size(64.dp).clip(RoundedCornerShape(12.dp))) else model.icon?.let { Words(it, style = Type.huge.copy(fontSize = 50.sp, lineHeight = 64.sp), lines = 1) }
             }
@@ -249,10 +262,12 @@ private fun PageHead(shell: Shell, doc: PageDoc, model: PageModel, editable: Boo
         val quiet = palette.quiet
         // Return leaves the title: what stood behind the caret goes on in the text.
         fun leave() {
+            // Until the text below can take what goes there, the title stays whole.
+            if (!ready()) return
             val at = title.selection.min
             val rest = title.text.substring(title.selection.max)
             title = TextFieldValue(title.text.substring(0, at), TextRange(at))
-            store.act(Part.page, "title", title.text)
+            wrote()
             left(rest)
         }
         BasicTextField(title, { next ->
@@ -261,7 +276,7 @@ private fun PageHead(shell: Shell, doc: PageDoc, model: PageModel, editable: Boo
             if (next.text.length == old.length - picked.length + 1 && next.text.getOrNull(picked.min) == '\n') { leave(); return@BasicTextField }
             // Pasted lines become one title.
             title = if ('\n' in next.text) next.copy(next.text.replace(Regex("\\s*\\n\\s*"), " ")) else next
-            if (title.text != old) store.act(Part.page, "title", title.text)
+            if (title.text != old) wrote()
         }, Modifier.fillMaxWidth().focusRequester(focus).focusProperties { canFocus = writing || window.isWindowFocused }.onFocusChanged { writing = it.isFocused }.onGloballyPositioned { ends((it.positionInParent().y + (it.parentLayoutCoordinates?.positionInParent()?.y ?: 0f)).toInt() + it.size.height) }.semantics { contentDescription = "Title"; testTag = "page-title" },
             editable, textStyle = TitleType.copy(color = palette.text), cursorBrush = SolidColor(palette.accent), keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Next), keyboardActions = KeyboardActions { leave() },
             decorationBox = { inner -> Box { if (title.text.isEmpty()) Words("Untitled", style = TitleType, color = quiet); inner() } })
@@ -273,7 +288,7 @@ private fun PageHead(shell: Shell, doc: PageDoc, model: PageModel, editable: Boo
         AndroidView({ context ->
             // The picker takes its colours from the look of the phone. Based may be set to another one.
             val look = ContextThemeWrapper(context, R.style.Based).apply { applyOverrideConfiguration(Configuration().apply { uiMode = if (dark) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO }) }
-            EmojiPickerView(look).apply { emojiGridColumns = 8; setOnEmojiPickedListener { choosing = false; shell.haptics.play(Haptics.Kind.Selection); store.act(Part.page, "icon", it.emoji) } }
+            EmojiPickerView(look).apply { emojiGridColumns = 8; setOnEmojiPickedListener { choosing = false; shell.haptics.play(Haptics.Kind.Selection); store.act(Part.page, "icon", it.emoji, seat = doc.id) } }
         }, Modifier.fillMaxWidth().height(380.dp).padding(horizontal = 8.dp))
     }
 }
@@ -397,16 +412,29 @@ private fun FindBar(field: PageField, modifier: Modifier, close: () -> Unit) {
 }
 
 @Composable
-private fun LinkAsk(old: String, close: () -> Unit, set: (String) -> Unit) {
+private fun LinkAsk(shell: Shell, old: String, close: () -> Unit, whole: suspend (String) -> String?, set: (String) -> Unit) {
     var address by remember { mutableStateOf(TextFieldValue(old, TextRange(0, old.length))) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
     val quiet = palette.quiet
-    AlertDialog(close, { TextButton("Done", color = palette.accent, style = Type.body.semi()) { set(wholeLink(address.text)) } }, title = { Words("Link", style = Type.strong) }, containerColor = palette.panel,
+    val scope = rememberCoroutineScope()
+    var asking by remember { mutableStateOf(false) }
+    var wrong by remember { mutableStateOf(false) }
+    fun go() {
+        val typed = address.text.trim()
+        if (asking) return
+        if (typed == old) { close(); return }
+        if (typed.isEmpty()) { set(""); return }
+        asking = true
+        // The workspace knows what is meant: "example.org:8080" has a port, "ann@example.org" is a mail. Without an answer what was typed stays.
+        scope.launch { val link = whole(typed); asking = false; if (link != null) set(link) else { shell.haptics.play(Haptics.Kind.Warning); wrong = true } }
+    }
+    AlertDialog(close, { TextButton("Done", color = palette.accent, style = Type.body.semi()) { go() } }, title = { Words("Link", style = Type.strong) }, containerColor = palette.panel,
         dismissButton = { Row { if (old.isNotEmpty()) TextButton("Remove link", color = palette.danger) { set("") }; TextButton("Cancel", act = close) } },
-        text = {
-            BasicTextField(address, { address = it }, Modifier.fillMaxWidth().background(palette.well, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 13.dp).focusRequester(focus).semantics { testTag = "page-link" }, singleLine = true, textStyle = Type.body.copy(color = palette.text),
-                cursorBrush = SolidColor(palette.accent), keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done), keyboardActions = KeyboardActions { set(wholeLink(address.text)) },
+        text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            BasicTextField(address, { if (it.text != address.text) wrong = false; address = it }, Modifier.fillMaxWidth().background(palette.well, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 13.dp).focusRequester(focus).semantics { testTag = "page-link" }, singleLine = true, textStyle = Type.body.copy(color = palette.text),
+                cursorBrush = SolidColor(palette.accent), keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done), keyboardActions = KeyboardActions { go() },
                 decorationBox = { inner -> Box { if (address.text.isEmpty()) Words("https://", color = quiet, lines = 1); inner() } })
-        })
+            if (wrong) Words("Enter a web address or an email address.", Modifier.semantics { liveRegion = LiveRegionMode.Polite }, Type.sub, quiet)
+        } })
 }

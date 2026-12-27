@@ -75,6 +75,8 @@ import kotlinx.coroutines.launch
 @Stable
 class ThingPlayer(private val context: Context, private val scope: CoroutineScope, private val failed: () -> Unit) {
     var id by mutableStateOf<String?>(null); private set
+    /** The file it plays. The block may have another one by now. */
+    var source: String? = null; private set
     var playing by mutableStateOf(false); private set
     /** Seconds. */
     var at by mutableDoubleStateOf(0.0); private set
@@ -89,10 +91,11 @@ class ThingPlayer(private val context: Context, private val scope: CoroutineScop
     // Calls, alarms and other apps pause it.
     private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN).setAudioAttributes(spoken).setOnAudioFocusChangeListener { if (it < 0) pause() }.build()
 
-    fun play(next: String, address: Uri, own: File?) {
+    fun play(next: String, address: Uri, own: File?, from: String?) {
         stop()
         val made = MediaPlayer()
         id = next
+        source = from
         file = own
         player = made
         playing = true
@@ -112,7 +115,7 @@ class ThingPlayer(private val context: Context, private val scope: CoroutineScop
         if (sound.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) { playing = false; return }
         made.start()
         clock?.cancel()
-        clock = scope.launch { while (isActive) { if (!held) at = made.currentPosition / 1000.0; delay(250) } }
+        clock = scope.launch { while (isActive) { if (!held) at = (made.currentPosition / 1000.0).coerceIn(0.0, if (length > 0) length else Double.MAX_VALUE); delay(250) } }
     }
 
     fun pause() {
@@ -134,6 +137,7 @@ class ThingPlayer(private val context: Context, private val scope: CoroutineScop
         ready = false
         held = false
         id = null
+        source = null
         playing = false
         at = 0.0
         length = 0.0

@@ -32,9 +32,9 @@ import com.friedrichulrich.based.model.Note
 /** Why a page can only be read, and the way out: Trash, lock, import, shared. The workspace says what applies and checks
  *  every tap again (apps/web/src/mobile/pageNotes.ts). */
 @Composable
-fun PageNotes(shell: Shell, notes: List<Note>, modifier: Modifier = Modifier) = Column(modifier.fillMaxWidth().semantics { testTag = "page-notes" }, Arrangement.spacedBy(8.dp)) {
+fun PageNotes(shell: Shell, page: String, notes: List<Note>, modifier: Modifier = Modifier) = Column(modifier.fillMaxWidth().semantics { testTag = "page-notes" }, Arrangement.spacedBy(8.dp)) {
     notes.distinctBy { it.id }.forEach { note ->
-        key(note.id) { NoteCard(shell.store, note, Modifier.fillMaxWidth().background(palette.well, RoundedCornerShape(20.dp)).padding(horizontal = 16.dp, vertical = 12.dp)) { button -> shell.store.act(Part.page, "note", note.id, button.id) } }
+        key(note.id) { NoteCard(shell.store, note, Modifier.fillMaxWidth().background(palette.well, RoundedCornerShape(20.dp)).padding(horizontal = 16.dp, vertical = 12.dp)) { button -> shell.store.act(Part.page, "note", note.id, button.id, seat = page) } }
     }
 }
 
@@ -45,7 +45,7 @@ fun GithubPart(shell: Shell, model: GithubModel, follow: (String) -> Unit) = Col
     val soft = { shell.haptics.play(Haptics.Kind.Soft) }
     Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         Words("GitHub", Modifier.weight(1f).semantics { heading() }, Type.strong)
-        if (model.tools.isNotEmpty()) MenuBox({ model.tools.map { tool -> Entry(tool.label, tool.symbol ?: "circle") { soft(); shell.store.act(Part.github, "tool", tool.id) } } }) { open -> SignButton("ellipsis", "GitHub actions", Modifier.semantics { testTag = "row-github" }, color = palette.quiet, act = open) }
+        if (model.tools.isNotEmpty()) MenuBox({ model.tools.map { tool -> Entry(tool.label, tool.symbol ?: "circle") { soft(); shell.store.act(Part.github, "tool", tool.id, seat = model.page) } } }) { open -> SignButton("ellipsis", "GitHub actions", Modifier.semantics { testTag = "row-github" }, color = palette.quiet, act = open) }
     }
     model.rows.distinctBy { it.id }.forEach { row ->
         key(row.id) {
