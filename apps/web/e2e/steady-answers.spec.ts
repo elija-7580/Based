@@ -94,3 +94,19 @@ test("Tabelle: Delete löscht die gewählten Zeilen, ein doppelter Klick auf New
   await page.keyboard.press("ControlOrMeta+z");
   await expect(rows).toHaveCount(total + 1);
 });
+
+test("Galerie: ein doppelter Klick auf New unter den Karten legt eine an", async ({ page }) => {
+  await page.goto("/");
+  await ready(page);
+  const id = await command<string>(page, { op: "createDatabase", rows: 1, title: "Garden club" });
+  await page.goto("/#page-" + id);
+  await page.getByRole("button", { name: "Add view" }).click();
+  await page.getByTestId("add-view-gallery").click();
+  const cards = page.locator(".dbui-card[data-row-id]");
+  await expect(cards).toHaveCount(1);
+  await page.locator(".dbui-gallery-wrap .dbui-new-row").dblclick({ delay: 40 });
+  await page.keyboard.type("Water the roses");
+  await page.keyboard.press("Enter");
+  await expect(cards.filter({ hasText: "Water the roses" })).toHaveCount(1);
+  await expect(cards).toHaveCount(2);
+});
