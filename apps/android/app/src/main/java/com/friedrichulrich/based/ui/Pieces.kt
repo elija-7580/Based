@@ -86,6 +86,8 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -102,6 +104,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -381,6 +384,31 @@ internal fun stateWord(row: RowModel): String? {
 /** From here on text needs lines of its own: beside something else only its first letters had room. */
 @Composable
 fun largeText(): Boolean = LocalDensity.current.fontScale > 1.5f
+
+/** Two things beside each other while there is room for both, otherwise the second goes below. The first needs its whole width, or `least`. */
+@Composable
+fun Beside(modifier: Modifier = Modifier, least: Dp? = null, gap: Dp = 12.dp, between: Dp = 2.dp, first: @Composable () -> Unit, second: @Composable () -> Unit) =
+    Layout({ Box { first() }; Box { second() } }, modifier) { (one, other), room ->
+        val beside = other.maxIntrinsicWidth(Constraints.Infinity)
+        val rest = room.maxWidth - beside - gap.roundToPx()
+        if (rest >= (least?.roundToPx() ?: one.maxIntrinsicWidth(Constraints.Infinity))) {
+            val right = other.measure(Constraints(maxWidth = beside))
+            val left = one.measure(Constraints(minWidth = rest, maxWidth = rest))
+            val height = maxOf(left.height, right.height, room.minHeight)
+            layout(room.maxWidth, height) { left.placeRelative(0, (height - left.height) / 2); right.placeRelative(room.maxWidth - right.width, (height - right.height) / 2) }
+        } else {
+            val whole = Constraints(maxWidth = room.maxWidth)
+            val top = one.measure(whole)
+            val below = other.measure(whole)
+            val high = top.height + between.roundToPx() + below.height
+            layout(room.maxWidth, maxOf(high, room.minHeight)) { val from = (maxOf(high, room.minHeight) - high) / 2; top.placeRelative(0, from); below.placeRelative(0, from + high - below.height) }
+        }
+    }
+
+/** One line in full, or not at all. */
+fun Modifier.whole(): Modifier = layout { line, room ->
+    if (line.maxIntrinsicWidth(room.maxHeight) > room.maxWidth) layout(0, 0) {} else line.measure(room).let { layout(it.width, it.height) { it.placeRelative(0, 0) } }
+}
 
 private val MarkWords = mapOf("paperclip" to "Has attachments", "clock" to "Reminder set", "bell.slash" to "Muted", "flag.fill" to "Flagged")
 

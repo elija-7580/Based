@@ -144,6 +144,10 @@ private fun ColumnScope.StartForm(shell: Shell, step: StartModel.Step, given: Li
     }
     LaunchedEffect(busy) { if (busy) manager.clearFocus() }
     LaunchedEffect(step.error, step.tries) { if (step.error != null) { shell.haptics.play(Haptics.Kind.Error); delay(if (opens == step.error to step.tries) 600 else 80); reach.bringIntoView() } }
+    // Larger letters push it out of sight again.
+    val type = LocalDensity.current.fontScale
+    val typed = remember { floatArrayOf(type) }
+    LaunchedEffect(type) { if (typed[0] != type) { typed[0] = type; delay(80); if (step.error != null) reach.bringIntoView() else if (step.code != null) numbers.bringIntoView() } }
     LaunchedEffect(step.code?.value) { if (step.code != null) { delay(if (number == step.code.value) 600 else 80); numbers.bringIntoView() } }
 
     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Side).padding(bottom = 16.dp), Arrangement.spacedBy(20.dp)) {

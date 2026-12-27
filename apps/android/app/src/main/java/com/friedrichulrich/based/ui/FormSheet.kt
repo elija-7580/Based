@@ -6,6 +6,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
@@ -48,9 +50,9 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -69,6 +71,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -86,6 +89,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.friedrichulrich.based.Haptics
 import com.friedrichulrich.based.Part
 import com.friedrichulrich.based.Shell
@@ -243,7 +247,23 @@ fun PanelScreen(shell: Shell, page: String) {
     // A list that comes up filtered says by what.
     LaunchedEffect(panel != null) { if (!panel?.search?.value.isNullOrEmpty()) searches = true }
     val name = "panel:$page"
-    ScreenList(shell, name, null) {
+    val list = rememberLazyListState()
+    // A form that opened between the groups comes into the middle, even if it began below the edge. Then its field gets the keyboard.
+    val opens = panel?.sections?.firstOrNull { it.form == true && it.items.isNotEmpty() }?.let { part -> part.id + "/" + (part.items.firstOrNull { it.focus == true } ?: part.items[0]).id }
+    val opened = remember(panel == null) { arrayOf(opens) }
+    LaunchedEffect(opens) {
+        if (opens == opened[0]) return@LaunchedEffect
+        opened[0] = opens
+        if (opens == null || panel == null) return@LaunchedEffect
+        delay(100)
+        fun place() = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == opens }
+        val before = 1 + listOf(panel.tabs != null, searches && panel.search != null, panel.loading == true).count { it }
+        val at = panel.sections.takeWhile { it.form != true }.sumOf { rowsOf(it) } + panel.sections.first { it.form == true }.let { part -> (if (part.fold != null || part.title != null) 1 else 0) + part.items.distinctBy { it.id }.indexOfFirst { part.id + "/" + it.id == opens } }
+        if (place() == null) list.animateScrollToItem(before + at)
+        place()?.let { list.animateScrollBy(it.offset + it.size / 2f - (list.layoutInfo.viewportStartOffset + list.layoutInfo.viewportEndOffset) / 2f) }
+        if (writes != null) { delay(50); spots.go(writes) }
+    }
+    ScreenList(shell, name, null, list) {
         if (panel == null) { item("wait") { Box(Modifier.fillMaxWidth().padding(top = 48.dp), Alignment.Center) { Ring() } }; return@ScreenList }
         item("title") {
             ScreenTitle(panel.title, panel.detail) {
@@ -282,6 +302,9 @@ private fun tool(shell: Shell, page: String, item: FormModel.Item): Entry {
         else -> Entry(item.label, item.symbol, item.choices?.firstOrNull { it.id == item.value }?.label, enabled = enabled, choices = item.choices.orEmpty().map { choice -> Entry(choice.label, on = choice.id == item.value, enabled = choice.disabled != true) { set(choice.id) } })
     }
 }
+
+/** How many pieces of the list `part` makes of a group. */
+private fun rowsOf(model: FormModel.Part) = (if (model.fold != null || model.title != null) 1 else 0) + model.items.distinctBy { it.id }.size + (if (model.note != null) 1 else 0) + 1
 
 /** One group of a screen or a sheet: its name, its fields and rows, and below what there is to say about it. `leads`: rows that
  *  lead somewhere say so with an arrow, as in Settings. */
@@ -363,8 +386,10 @@ internal fun FormRow(shell: Shell, part: Part, item: FormModel.Item, spots: Spot
             item.link == true -> Row(Inside.press(enabled) { press(item) }.then(tall).padding(vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 item.symbol?.let { SignView(it, color = palette.quiet) }
                 val goes = part == Part.panel || item.more == true
-                Words(if (goes) item.label else item.value ?: item.label, Modifier.weight(1f))
-                if (goes) item.value?.let { Words(it, Modifier.widthIn(max = 190.dp), color = palette.quiet, lines = if (largeText()) 3 else 1) }
+                val value = if (goes) item.value else null
+                // Beside each other while both are whole, otherwise the value goes below. A long address left no room for its name.
+                if (value != null) Beside(Modifier.weight(1f), first = { Words(item.label) }) { Words(value, color = palette.quiet) }
+                else Words(if (goes) item.label else item.value ?: item.label, Modifier.weight(1f))
                 SignView(if (goes) "chevron.right" else "arrow.up.forward", size = 16.dp, color = palette.quiet)
             }
             item.label.isEmpty() -> SelectionContainer(Inside.padding(vertical = 12.dp)) { Words(item.value ?: "") }
@@ -586,12 +611,15 @@ private fun FormLine(shell: Shell, part: Part, item: FormModel.Item, row: RowMod
         }
         item.tap == true -> ListRow(store, part, row, 3, back = if (part == Part.form) palette.well else palette.card, chosen = chosen, seat = seat)
         item.bold == true -> RowLine(row.copy(strong = true), Inside.heightIn(min = 52.dp).padding(vertical = 8.dp), 3, chosen = chosen)
-        else -> Row(Inside.heightIn(min = 52.dp).padding(vertical = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            // What a connection may read and write stands at the end of its description: never cut short.
-            RowLine(row, Modifier.weight(1f), 12, chosen = chosen)
+        else -> {
             val actions: List<RowAction> = row.actions.orEmpty()
-            if (actions.size == 1) QuietButton(actions[0].label, color = if (actions[0].danger == true) palette.danger else palette.text, enabled = enabled) { store.run(actions[0], row, part, seat = seat) }
-            else if (actions.isNotEmpty()) More(store, part, row, enabled, seat)
+            val room = Inside.heightIn(min = 52.dp).padding(vertical = 8.dp)
+            // What a connection may read and write stands at the end of its description: never cut short.
+            val words = @Composable { modifier: Modifier -> RowLine(row, modifier, 12, chosen = chosen) }
+            // Beside a long button the words would stand in single letters: then it goes below them.
+            if (actions.size == 1) Beside(room, with(LocalDensity.current) { 120.sp.toDp() }, 8.dp, 6.dp, { words(Modifier.fillMaxWidth()) }) {
+                QuietButton(actions[0].label, color = if (actions[0].danger == true) palette.danger else palette.text, enabled = enabled) { store.run(actions[0], row, part, seat = seat) }
+            } else Row(room, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { words(Modifier.weight(1f)); if (actions.isNotEmpty()) More(store, part, row, enabled, seat) }
         }
     }
 }

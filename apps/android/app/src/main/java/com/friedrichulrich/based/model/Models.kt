@@ -111,8 +111,9 @@ inline fun <reified T> read(value: JsonElement?): T? =
     )
 }
 
-/** The place of an artifact, in CSS pixels of the workspace (apps/web/src/mobile/ArtifactFrame.tsx). Another `id` is another page. */
-@Serializable data class FrameModel(val id: String, val shown: Boolean, val x: Double, val y: Double, val width: Double, val height: Double)
+/** The place of an artifact, in CSS pixels of the workspace (apps/web/src/mobile/ArtifactFrame.tsx). Another `id` is another page.
+ *  `look`: colours and type, once they changed under the page while it runs. */
+@Serializable data class FrameModel(val id: String, val shown: Boolean, val x: Double, val y: Double, val width: Double, val height: Double, val look: String? = null)
 
 @Serializable data class InboxModel(
     val title: String, val views: List<Choice>, val view: String, val filters: List<Choice>? = null, val filter: String? = null,
@@ -296,10 +297,10 @@ object TickReader : KSerializer<Tick> {
 ) {
     @Serializable data class Head(val title: String, val lines: List<String>, val tint: String? = null)
     @Serializable data class Save(val label: String, val disabled: Boolean? = null, val id: String? = null)
-    /** `fold` names the button that opens and closes the section, `count` is what it holds then. */
+    /** `fold` names the button that opens and closes the section, `count` is what it holds then. `form` opened between the others by a tap. */
     @Serializable data class Part(
         val id: String, val title: String? = null, val note: String? = null, val count: String? = null, val fold: String? = null,
-        val open: Boolean? = null, val items: List<Item>,
+        val open: Boolean? = null, val form: Boolean? = null, val items: List<Item>,
     )
     @Serializable data class Point(val label: String, val value: Double)
     @Serializable data class Search(val placeholder: String, val value: String, val id: String? = null)

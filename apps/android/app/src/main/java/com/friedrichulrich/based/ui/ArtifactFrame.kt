@@ -29,6 +29,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * Runs the page of an artifact above the place the workspace keeps free for it (apps/web/src/mobile/ArtifactFrame.tsx).
@@ -45,6 +46,7 @@ class ArtifactFrame(private val store: Store, private val scope: CoroutineScope)
 
     private var page: Page? = null
     private var id: String? = null
+    private var look: String? = null
     /** The page that stopped working. Its place may still come and go; only another page begins again. */
     private var dead: String? = null
 
@@ -68,6 +70,7 @@ class ArtifactFrame(private val store: Store, private val scope: CoroutineScope)
             room.height = next[3]
             page.layoutParams = room
         }
+        model.look?.takeIf { it != look }?.let { next -> look = next; page.evaluateJavascript("postMessage({ basedLook: ${JsonPrimitive(next)} }, '*')", null) }
         // Not gone: it may still be drawing, and has to say so.
         page.open = model.shown && !covered
         page.alpha = if (page.open) 1f else 0f
@@ -120,6 +123,7 @@ class ArtifactFrame(private val store: Store, private val scope: CoroutineScope)
 
     fun remove() {
         id = null
+        look = null
         val old = page ?: return
         page = null
         (old.parent as? ViewGroup)?.removeView(old)

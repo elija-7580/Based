@@ -56,12 +56,14 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
@@ -331,7 +333,7 @@ fun SearchLine(words: String, prompt: String, modifier: Modifier = Modifier, foc
 // Below
 
 @Composable
-fun Modifier.floats(): Modifier = shadow(10.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.3f), spotColor = Color.Black.copy(alpha = 0.3f)).background(if (palette.dark) palette.well else palette.card, CircleShape).clip(CircleShape)
+fun Modifier.floats(shape: Shape = CircleShape): Modifier = shadow(10.dp, shape, ambientColor = Color.Black.copy(alpha = 0.3f), spotColor = Color.Black.copy(alpha = 0.3f)).background(if (palette.dark) palette.well else palette.card, shape).clip(shape)
 
 /** The one row at the bottom: search, ask, something new. */
 @Composable
@@ -378,8 +380,9 @@ private fun Recording(shell: Shell, now: BarsState.Recording) {
         Box(Modifier.size(10.dp).background(if (now.live) palette.danger else palette.quiet, CircleShape))
         // One weight for both: a gap with a weight of its own would take half the room from the words.
         Row(Modifier.weight(1f), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-            Words(now.label, Modifier.weight(1f, false), lines = 1)
-            now.time?.let { Words(it, style = Type.body.semi().digits(), lines = 1) }
+            // With large letters the word goes as a whole, not as "Re…". The time says it along.
+            Words(now.label, Modifier.weight(1f, false).then(if (now.time != null) Modifier.clearAndSetSemantics { }.whole() else Modifier), lines = 1)
+            now.time?.let { Words(it, Modifier.semantics { contentDescription = now.label + ", " + it }, Type.body.semi().digits(), lines = 1) }
         }
         now.action?.let { TextButton(it, color = if (now.live) palette.danger else palette.text, style = Type.body.semi()) { shell.haptics.play(Haptics.Kind.Soft); shell.send("recording") } }
     }
