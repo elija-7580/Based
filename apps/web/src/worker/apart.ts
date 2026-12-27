@@ -14,7 +14,7 @@ interface Entry extends ApartEdit {
   at: number; seq: number;
   /** Ein Fenster hat sie bekommen und noch nicht zurückgeschrieben. */
   taken?: ReturnType<typeof setTimeout> | undefined;
-  /** Vor dem Senden aus dem Y.Doc überschrieben: Sie steht nur noch hier. Übernimmt kein Fenster, tut es der Worker. */
+  /** Vor dem Senden kam der Text aus dem Y.Doc ohne sie: Über Yjs geht sie erst hinaus, wenn ein Fenster sie übernimmt. Tut es keines, schickt der Worker sie. */
   lost?: ReturnType<typeof setTimeout> | true;
 }
 
@@ -68,6 +68,18 @@ export class ApartText {
     if (edits.length > 0) this.offer(edits.map(({ key, id }) => ({ key, id })));
   }
 
+  /**
+   * Was ein Fenster aus seinem Y.Doc ableitet, kennt die offenen Änderungen noch nicht. Gespeichert bleiben sie darin:
+   * Verschwänden sie hier, bis ein Fenster sie übernimmt, verlöre das Fenster, in dem gerade getippt wird, seine
+   * Buchstaben für einen Augenblick, und die nächsten kämen an die falsche Stelle.
+   */
+  within(id: string, text: RichText | undefined): RichText | undefined {
+    if (this.entries.size === 0) return text;
+    this.forgetPushed();
+    for (const e of this.entries.values()) if (e.id === id) text = withEdit(e, text);
+    return text;
+  }
+
   /** Ein Fenster hat diese Blöcke eben aus dem Y.Doc überschrieben: Es ist verbunden und kann übernehmen. */
   overwritten(ids: readonly string[]) {
     if (this.entries.size === 0) return;
@@ -84,8 +96,9 @@ export class ApartText {
       if (this.store.isReadOnly) return void (e.lost = this.orElseHere(e));
       this.entries.delete(e.key);
       const now = this.store.blocks.get(e.id), text = withEdit(e, now?.text);
-      if (!now || sameText(text, now.text)) return;
-      this.store.transact("Edit", (tx) => tx.update(e.id, (b) => { if (text === undefined) delete b.text; else b.text = text; }), { undoable: false });
+      if (!now) return;
+      // Steht sie noch im Record (`within`), kann er schon hinausgegangen sein, als der Server nur auf das Y.Doc hörte
+      this.store.transact("Edit", (tx) => { tx.update(e.id, (b) => { if (text === undefined) delete b.text; else b.text = text; }); tx.restamp(`block:${e.id}` as RecordKeyString); }, { undoable: false });
       // Nicht gespeichert (Platte voll): Sie steht weiter nur hier
       if (this.store.isReadOnly) this.entries.set(e.key, Object.assign(e, { lost: this.orElseHere(e) }));
     }, APART_TAKE_MS);

@@ -97,3 +97,28 @@ it("schreiben zwei am Ende derselben Zeile, stehen zwei Sätze da und nicht abwe
   expect(a.text()).toBe(b.text());
   expect(["To do: the eggs one door", "To do: one door the eggs"]).toContain(a.text());
 });
+
+it("geht Echtzeit-Text beim Öffnen nicht (ohne oder mit langsamer Verbindung), versucht es der Editor weiter", async () => {
+  vi.useFakeTimers();
+  try {
+    const store = new WorkspaceStore({ persistence: new MemoryPersistence([]), node: "A" });
+    let there = false;
+    const open = vi.fn(async () => (there ? { doc: new Y.Doc(), presence: { clientID: 1, getStates: () => new Map(), setLocalStateField: () => undefined, on: () => undefined, off: () => undefined }, release: () => undefined, onDropped: () => undefined } : undefined));
+    const collab = { open }, ctrl = new EditorController(store, "P");
+    let live = false;
+    const Probe = () => { live = useRealtime(store, "P", collab, ctrl, undefined) !== undefined; return null; };
+    const root = createRoot(document.createElement("div"));
+    await act(async () => root.render(<Probe />));
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(live).toBe(false);
+    const tries = open.mock.calls.length;
+    expect(tries).toBeGreaterThan(3);
+    expect(tries).toBeLessThan(10);
+    there = true;
+    await act(async () => { await vi.advanceTimersByTimeAsync(31_000); });
+    expect(live).toBe(true);
+    act(() => root.unmount());
+  } finally {
+    vi.useRealTimers();
+  }
+});

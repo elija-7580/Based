@@ -71,12 +71,13 @@ export function useRealtime(store: WorkspaceStore, pageID: string, collab: Colla
     let edits = 0;
     const unobserve = store.observe((ch) => { if (ch.origin === "local" || ch.origin === "undo" || ch.origin === "redo") edits++; });
     const again = (n: number) => { if (!closed) retry = setTimeout(() => open(n + 1), Math.min(1000 * 2 ** n, 30_000)); };
-    // `n` > 0: erneuter Versuch, nachdem das Dokument verworfen wurde (CollabBinder.settle) oder jemand gerade tippte.
+    // `n` > 0: erneuter Versuch, nachdem es nicht ging, jemand gerade tippte oder das Dokument verworfen wurde (CollabBinder.settle).
     const open = (n: number) => void (async () => {
       const before = edits;
       const h = await collab.open(pageID);
       if (!h) {
-        if (n > 0 || edits !== before) again(n);
+        // Offline oder zu langsam: Bis es geht, läuft die Seite über Records
+        again(n);
         return;
       }
       if (closed) {

@@ -162,14 +162,14 @@ it.each(GUESTS.flatMap((guests) => (WINDOWS === undefined ? (guests ? [false] : 
       let edits = 0;
       store.observe((c) => { if (c.origin === "local") edits++; });
 
-      // Wie `useRealtime`: öffnen; wird das Dokument verworfen, nach und nach wieder versuchen.
+      // Wie `useRealtime`: öffnen; geht es nicht oder wird das Dokument verworfen, nach und nach wieder versuchen.
       let on = false, gen = 0;
       let handle: CollabHandle | undefined, session: TextSession | undefined;
-      const attempt = async (g: number, again: boolean): Promise<void> => {
+      const attempt = async (g: number): Promise<void> => {
         const before = edits;
         const h = await binder.open(page);
-        const retry = async () => { await pause(300); if (on && g === gen) await attempt(g, true); };
-        if (!h) { if (again || edits !== before) await retry(); return; }
+        const retry = async () => { await pause(300); if (on && g === gen) await attempt(g); };
+        if (!h) return retry();
         if (!on || g !== gen) return h.release();
         if (edits !== before) { h.release(); return retry(); }
         opened++;
@@ -179,7 +179,7 @@ it.each(GUESTS.flatMap((guests) => (WINDOWS === undefined ? (guests ? [false] : 
         h.onAcked?.(() => session?.confirmed());
         h.onDropped(() => { session?.close(); session = handle = undefined; if (on && g === gen) void retry(); });
       };
-      const openPage = () => { if (live && !on) { on = true; void attempt(++gen, false).catch(() => undefined); } };
+      const openPage = () => { if (live && !on) { on = true; void attempt(++gen).catch(() => undefined); } };
       const closePage = () => { on = false; gen++; session?.close(); handle?.release(); session = handle = undefined; };
       // `at`: das Fenster, oder der Worker selbst (Agent, Chat-Werkzeug), auch bei offener Seite
       const type = (at: WorkspaceStore = store) => {

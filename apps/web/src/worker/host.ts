@@ -1893,6 +1893,15 @@ export class StoreHost {
     });
   }
 
+  /** Text aus dem Y.Doc eines Fensters, mit dem, was es noch übernehmen soll (`ApartText.within`). */
+  private withApart(upserts: readonly WireRecord[]): WireRecord[] {
+    return upserts.map((r): WireRecord => {
+      if (r.kind !== "block" || !this.apart) return r;
+      const { text: old, ...rest } = r.data, text = this.apart.within(r.data.id, old);
+      return text === old ? r : { kind: "block", data: text === undefined ? rest : { ...rest, text } } as WireRecord;
+    });
+  }
+
   private write(msg: Extract<RequestMessage, { type: "applyLocal" }>): boolean {
     msg = this.takenOver(msg);
     // Validate the entire edit before committing any of its records.
@@ -1921,7 +1930,7 @@ export class StoreHost {
       this.applyLocal(upserts, msg.deletions, msg.derived === true, msg.live);
       return !this.store.isReadOnly;
     }
-    this.applyLocal(msg.lww ? this.newerOnly(msg.upserts) : msg.derived ? this.onlyText(msg.pageID, msg.upserts) : msg.upserts, msg.lww ? [] : msg.deletions, msg.derived === true, msg.live);
+    this.applyLocal(msg.lww ? this.newerOnly(msg.upserts) : msg.derived ? this.withApart(this.onlyText(msg.pageID, msg.upserts)) : msg.upserts, msg.lww ? [] : msg.deletions, msg.derived === true, msg.live);
     if (msg.derived) this.apart?.overwritten(msg.upserts.map((r) => r.data.id));
     return !this.store.isReadOnly;
   }

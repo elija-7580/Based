@@ -166,3 +166,37 @@ it("führt mit dem zusammen, was inzwischen getippt wurde, und schreibt nichts d
   expect(withEdit(edit, "zero one two")).toBe("zero one two three");
   expect(withEdit(edit, "zero one two three")).toBe("zero one two three");
 });
+
+it("leitet ein Fenster seinen Text ab, bevor es die Änderungen kennt, bleiben sie gespeichert", () => {
+  observe();
+  type("one two t");
+  type("one two th");
+  expect(apart.within("x", "one two")).toBe("one two th");
+  // Kennt es sie schon, auch nur zum Teil, stehen sie nicht doppelt da; was es selbst hat, bleibt
+  expect(apart.within("x", "one two t")).toBe("one two th");
+  expect(apart.within("x", "one two th")).toBe("one two th");
+  expect(apart.within("x", "zero one two")).toBe("zero one two th");
+  expect(apart.within("y", "one two")).toBe("one two");
+  apart.done(apart.take(offered).map((e) => e.key));
+  expect(apart.within("x", "one two")).toBe("one two");
+});
+
+it("gelöschte Buchstaben kommen dabei nicht zurück", () => {
+  observe();
+  type("one tw");
+  expect(apart.within("x", "one two")).toBe("one tw");
+  type("");
+  expect(apart.within("x", "one two")).toBeUndefined();
+});
+
+it("übernimmt sie kein Fenster, geht der Record noch einmal hinaus, auch wenn sie darin steht", () => {
+  observe();
+  type("one two three");
+  apart.overwritten(["x"]);
+  const before = store.blocks.get("x")!.stamp!, seen: string[] = [];
+  store.observe((c) => seen.push(c.origin));
+  vi.advanceTimersByTime(6000);
+  expect(store.blocks.get("x")!.text).toBe("one two three");
+  expect(store.blocks.get("x")!.stamp).not.toEqual(before);
+  expect(seen).toEqual(["local"]);
+});
