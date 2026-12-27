@@ -11,9 +11,9 @@ import { fullShell } from "./full-shell.js";
 let ctx: BrowserContext;
 let dir: string;
 // WebKit hat OPFS nur in einem dauerhaften Profil (wie storage.spec.ts).
-const open = async (playwright: typeof import("@playwright/test"), browserName: "chromium" | "webkit" | "firefox", baseURL: string, viewport = { width: 1280, height: 820 }) => {
+const open = async (playwright: typeof import("@playwright/test"), browserName: "chromium" | "webkit" | "firefox", baseURL: string, viewport = { width: 1280, height: 820 }, serviceWorkers: "allow" | "block" = "allow") => {
   dir = mkdtempSync(join(tmpdir(), "based-loss-"));
-  ctx = await playwright[browserName].launchPersistentContext(dir, { baseURL, viewport });
+  ctx = await playwright[browserName].launchPersistentContext(dir, { baseURL, viewport, serviceWorkers });
   return ctx.pages()[0] ?? ctx.newPage();
 };
 test.afterEach(async () => {
@@ -74,7 +74,7 @@ test("Workspace weg beim Start: Based sagt es; erster Besuch und geleerter Works
 
 for (const [width, height] of [[1280, 820], [393, 852]] as const) {
   test(`Kein Platz beim ersten Besuch: der Hinweis steht, bis es wieder geht · ${width}`, async ({ playwright, browserName, baseURL }) => {
-    const page = await open(playwright as never, browserName, baseURL!, { width, height });
+    const page = await open(playwright as never, browserName, baseURL!, { width, height }, "block"); // sonst holt mal der Service Worker den Store-Worker, an `route` vorbei
     await page.addInitScript(() => { (globalThis as { __basedStorageAlert?: boolean }).__basedStorageAlert = true; });
     await page.route(/store\.worker[^/]*\.js/, async (route) => {
       const r = await route.fetch();
