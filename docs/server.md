@@ -423,7 +423,10 @@ Code: `apps/server/src/account.ts`, Oberfläche: Settings → Sync & server → 
   → bei `claimed` drei Zahlen (`choices`), `/pairing/approve` mit `picked: true`. Ältere Apps schicken die sechs
   Ziffern ohne `picked` und dürfen sich vertippen. Eine offene Seite erneuert ihren Code mit `renews`; läuft
   inzwischen eine andere Kopplung, antwortet der Server 409. Geht die Antwort mit dem Schlüssel verloren, bekommt
-  derselbe Beleg einen neuen, solange der alte unbenutzt ist. `/pairing/cancel` meldet `issued: true`, wenn das Gerät
+  derselbe Beleg einen neuen, solange der alte unbenutzt ist. Geht schon die Antwort auf den Code verloren, darf dasselbe
+  Gerät ihn noch einmal schicken: `/pairing/claim` nimmt dafür optional `attempt` (Zufallskennung des Geräts, 32 Bytes in
+  Base64url, am Server nur gehasht im Speicher) und gibt bei derselben Kennung denselben Beleg und dieselbe Zahl, solange
+  der Code gilt. Eine andere oder keine Kennung zählt wie bisher als zweites Gerät. `/pairing/cancel` meldet `issued: true`, wenn das Gerät
   schon verbunden ist. Nur gescannte Geräte können selbst keine weiteren hinzufügen, dafür
   melden sie sich mit dem Konto an. Ein Server im Tailnet ist nur mit Tailscale am neuen Gerät erreichbar.
 - **Schutz vor Raten:** falsche Passwörter und Codes zählen in der Sperre je Adresse (siehe unten). Zusätzlich je
