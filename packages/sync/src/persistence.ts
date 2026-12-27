@@ -95,6 +95,8 @@ const LIVE_KEPT = 200;
 const BASE_MAX_WRITE = 2000;
 /** Wie `SERVER_KEY` und `PUSHED_KEY` in client.ts. */
 const BOUND_SERVER_KEY = "sync.v2.server";
+/** Steht, solange nach einem Serverwechsel noch nicht alles hinausging (`PUSH_ALL_KEY` in client.ts). */
+const START_OVER_KEY = "sync.v2.pushAll";
 const PUSH_CURSOR_KEY = "sync.v2.pushed";
 /** Vorhandene Zeile an ihrem Platz ändern: `INSERT OR REPLACE` legte sie hinten neu an und schrieb den Schlüssel-Index mit um. */
 const UPSERT_SQL = "INSERT INTO records(kind, id, data) VALUES(?, ?, ?) ON CONFLICT(kind, id) DO UPDATE SET data = excluded.data";
@@ -555,6 +557,8 @@ export class SqlitePersistence implements Persistence {
     }
     if (upserts.length > BASE_MAX_WRITE || this.meta(BOUND_SERVER_KEY) === undefined) return;
     const pushed = this.metaInt(PUSH_CURSOR_KEY);
+    // Der Server hat diese Stände vielleicht noch nicht: Sein älterer sähe aus wie eine Änderung daran
+    const startOver = this.metaInt(START_OVER_KEY) > 0;
     for (const r of upserts) {
       const id = baseID(r.kind, r.data.id);
       if (id === undefined || ids.has(id)) continue;
@@ -566,6 +570,7 @@ export class SqlitePersistence implements Persistence {
         ids.add(id);
         continue;
       }
+      if (startOver) continue;
       const e = this.change(keyOf(r.kind, r.data.id));
       if (e?.local && e.seq > pushed) continue; // hier entstanden und noch nicht beim Server
       let before: unknown;

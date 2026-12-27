@@ -1300,7 +1300,8 @@ export class SyncClient {
   private noteSent(records: readonly WireRecord[], at: number) {
     const edited = this.persistence.editedBlocks();
     // Vor dem ersten Push dieses Geräts ist alles hier Entstandene neu; angelegt wurde es, bevor es einen Server gab
-    const fresh = this.persistence.metaInt(PUSHED_KEY) === 0 && records.length <= FIRST_PUSH_BASES;
+    // (nach einem Serverwechsel beginnt der Cursor auch bei 0, aber neu ist dann nichts)
+    const fresh = this.persistence.metaInt(PUSHED_KEY) === 0 && this.persistence.metaInt(PUSH_ALL_KEY) === 0 && records.length <= FIRST_PUSH_BASES;
     if (edited.size === 0 && !fresh) return;
     const all = new Map<string, BlockBase[]>();
     for (const r of records) {
