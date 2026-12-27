@@ -27,6 +27,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -65,7 +66,7 @@ private val Side = StartRoom.Side
 @Composable
 fun StartScreen(shell: Shell, step: StartModel.Step, room: StartRoom) {
     val dark = palette.dark && !step.isAllDesk
-    BasedTheme(dark) {
+    BasedTheme(dark) { CompositionLocalProvider(LocalStep provides step.id) {
         Column(Modifier.fillMaxSize().background(if (step.isAllDesk) palette.desk(step.tone) else palette.ground).semantics { testTag = "start-step-" + step.id }) {
             // What rolls up goes under the colour of the table, so the clock stays readable.
             Spacer(Modifier.fillMaxWidth().height(room.top).background(palette.desk(step.tone)))
@@ -75,7 +76,7 @@ fun StartScreen(shell: Shell, step: StartModel.Step, room: StartRoom) {
                 else -> StartTour(shell, step, room)
             }
         }
-    }
+    } }
 }
 
 /** Where the figure of the first question runs. The picture before it (StartLaunch) shows it at the same place. */
@@ -87,19 +88,21 @@ fun runnerUnit(room: StartRoom): Float = if (room.isTall) 1.12f else 0.8f
 @Composable
 private fun ColumnScope.StartQuestion(shell: Shell, step: StartModel.Step, room: StartRoom) {
     val big = bigText
+    // The buttons stay below while large words roll. Lying on its side a phone is too low for that: there they roll along.
+    val stays = big && room.height > room.width
     val buttons = @Composable { modifier: Modifier -> Column(modifier, Arrangement.spacedBy(8.dp)) { step.buttons.forEach { StartButton(shell, it, busy = step.busy == true) } } }
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
         Column(Modifier.fillMaxWidth().heightIn(min = if (big) 0.dp else room.height - room.top).padding(horizontal = Side), Arrangement.SpaceBetween) {
             Column(Modifier.padding(top = if (room.isTall) 24.dp else 8.dp)) {
                 StartWords(step)
-                if (!big) buttons(Modifier.padding(top = 24.dp))
+                if (!stays) buttons(Modifier.padding(top = 24.dp))
                 step.foot?.let { Words(it, Modifier.padding(top = 16.dp, bottom = if (big) 16.dp else 0.dp), Type.sub, StartInk.soft) }
+                if (big && !stays) Spacer(Modifier.height(16.dp + room.bottom))
             }
             if (!big) StartFigure(step.figure, runnerUnit(room), Modifier.align(Alignment.End).padding(top = 16.dp), room.inside)
         }
     }
-    // The buttons stay below while large words roll.
-    if (big) buttons(Modifier.padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 12.dp + room.bottom))
+    if (stays) buttons(Modifier.padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 12.dp + room.bottom))
 }
 
 /** Logo, title and the sentence below it. */
@@ -121,27 +124,33 @@ private fun ColumnScope.StartForm(shell: Shell, step: StartModel.Step, given: Li
     val fields = given.distinctBy { it.id }
     val spots = remember { HashMap<String, FocusRequester>() }
     var focus by remember { mutableStateOf<String?>(null) }
-    /** Fields that have had the keyboard by themselves once. */
+    /** Fields that got the keyboard by themselves, as long as they are there. */
     val asked = remember { HashSet<String>() }
-    val reach = remember { BringIntoViewRequester() }
+    val (reach, numbers) = remember { BringIntoViewRequester() to BringIntoViewRequester() }
+    /** A link that can't be read opens this step with its error. Then the step slides in first. */
+    val opens = remember { step.error to step.tries }
+    val number = remember { step.code?.value }
     val busy = step.busy == true
     fun go(id: String) { runCatching { spots[id]?.requestFocus() } }
     val wanting = fields.filter { it.focus == true }.map { it.id }
     LaunchedEffect(wanting) {
-        val next = wanting.lastOrNull { it !in asked } ?: return@LaunchedEffect
+        val next = wanting.lastOrNull { it !in asked }
+        asked.retainAll(wanting.toSet())
+        if (next == null) return@LaunchedEffect
         delay(80)
         asked.addAll(wanting)
         go(next)
     }
     LaunchedEffect(busy) { if (busy) manager.clearFocus() }
-    LaunchedEffect(step.error, step.tries) { if (step.error != null) { shell.haptics.play(Haptics.Kind.Error); delay(80); reach.bringIntoView() } }
+    LaunchedEffect(step.error, step.tries) { if (step.error != null) { shell.haptics.play(Haptics.Kind.Error); delay(if (opens == step.error to step.tries) 600 else 80); reach.bringIntoView() } }
+    LaunchedEffect(step.code?.value) { if (step.code != null) { delay(if (number == step.code.value) 600 else 80); numbers.bringIntoView() } }
 
     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Side).padding(bottom = 16.dp), Arrangement.spacedBy(20.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             // It keeps its place, or the whole page would jump while the server answers.
             Box(Modifier.offset(x = (-12).dp).size(48.dp)) {
                 step.back?.let { back ->
-                    Box(Modifier.press { shell.haptics.play(Haptics.Kind.Soft); manager.clearFocus(); store.act(Part.start, "go", back) }.size(48.dp).semantics { contentDescription = "Back"; testTag = "start-back" }, Alignment.Center) { SignView("chevron.backward", size = 24.dp, color = palette.ink) }
+                    Box(Modifier.press { shell.haptics.play(Haptics.Kind.Soft); manager.clearFocus(); store.act(Part.start, "go", back, seat = step.id) }.size(48.dp).semantics { contentDescription = "Back"; testTag = "start-back" }, Alignment.Center) { SignView("chevron.backward", size = 24.dp, color = palette.ink) }
                 }
             }
             StartWords(step)
@@ -152,7 +161,7 @@ private fun ColumnScope.StartForm(shell: Shell, step: StartModel.Step, given: Li
                 StartField(shell, field, spots.getOrPut(field.id) { FocusRequester() }, at == fields.lastIndex, { on -> if (on) focus = field.id else if (focus == field.id) focus = null }) {
                     // Return leads to the next field, in the last one it sends.
                     val next = fields.getOrNull(at + 1)
-                    if (next != null) go(next.id) else { shell.haptics.play(Haptics.Kind.Medium); store.act(Part.start, "submit") }
+                    if (next != null) go(next.id) else { shell.haptics.play(Haptics.Kind.Medium); store.act(Part.start, "submit", seat = step.id) }
                 }
             }
         }
@@ -160,15 +169,17 @@ private fun ColumnScope.StartForm(shell: Shell, step: StartModel.Step, given: Li
             if (step.link == true) {
                 if (shell.context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) StartPill(shell, "Scan QR code", "scan") { manager.clearFocus(); shell.scan(true) }
                 StartPill(shell, "Paste pairing link", "paste") {
-                    val clip = shell.context.getSystemService(ClipboardManager::class.java)?.primaryClip
-                    store.act(Part.start, "link", clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(shell.context)?.toString() ?: "")
+                    // Something may lie there that Android does not give us. That is something else than nothing.
+                    val board = shell.context.getSystemService(ClipboardManager::class.java)
+                    val text = if (board?.hasPrimaryClip() != true) "" else board.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(shell.context)?.toString()
+                    store.act(Part.start, "link", text, seat = step.id)
                 }
             }
-            step.tools.orEmpty().forEach { tool -> StartPill(shell, tool.label, tool.id, tool.disabled != true) { store.act(Part.start, "press", tool.id) } }
+            step.tools.orEmpty().forEach { tool -> StartPill(shell, tool.label, tool.id, tool.disabled != true) { store.act(Part.start, "press", tool.id, seat = step.id) } }
         }
         // The number to choose on the other device.
         step.code?.let { code ->
-            Column(Modifier.fillMaxWidth().background(palette.card, RoundedCornerShape(14.dp)).padding(16.dp).semantics(true) { testTag = "start-code" }, Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.fillMaxWidth().background(palette.card, RoundedCornerShape(14.dp)).bringIntoViewRequester(numbers).padding(16.dp).semantics(true) { testTag = "start-code"; liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(8.dp)) {
                 Words(code.value, Modifier.semantics { contentDescription = code.value.toList().joinToString(" ") }, Type.huge.digits().copy(letterSpacing = 4.sp), palette.ink)
                 Words(code.text, style = Type.sub, color = StartInk.soft)
             }
@@ -215,7 +226,7 @@ private fun ColumnScope.StartTour(shell: Shell, step: StartModel.Step, room: Sta
 private fun Paper(shell: Shell, step: StartModel.Step, modifier: Modifier) {
     val busy = step.busy == true
     val big = bigText
-    fun choose(id: String) { shell.haptics.play(Haptics.Kind.Medium); shell.store.act(Part.start, "press", id) }
+    fun choose(id: String) { shell.haptics.play(Haptics.Kind.Medium); shell.store.act(Part.start, "press", id, seat = step.id) }
     val faint = Modifier.alpha(if (busy) 0.6f else 1f)
     Column(modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp)) {
         step.points?.takeIf { it.isNotEmpty() }?.let { points -> Column { points.forEachIndexed { at, point -> if (at > 0) Line(); Point(point) } } }
@@ -246,7 +257,7 @@ private fun Paper(shell: Shell, step: StartModel.Step, modifier: Modifier) {
         step.cards?.forEach { card ->
             Column(Modifier.fillMaxWidth().background(palette.card, RoundedCornerShape(14.dp)).padding(16.dp), Arrangement.spacedBy(12.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { Words(card.title, style = Type.body.semi()); Words(card.text, style = Type.sub, color = palette.quiet) }
-                SoftButton(card.button.label, Modifier.fillMaxWidth().semantics { testTag = "start-" + card.button.id }, !busy) { choose(card.button.id) }
+                SoftButton(card.button.label, Modifier.fillMaxWidth().semantics { testTag = "start-" + card.button.id }, !busy && card.button.disabled != true) { choose(card.button.id) }
             }
         }
         step.foot?.let { Words(it, Modifier.fillMaxWidth(), Type.foot, palette.quiet, align = TextAlign.Center) }

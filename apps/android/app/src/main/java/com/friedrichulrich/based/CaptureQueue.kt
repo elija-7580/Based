@@ -21,8 +21,7 @@ class CaptureQueue(private val directory: File) {
     init { directory.mkdirs() }
 
     inner class Batch : AutoCloseable {
-        // What a share left behind that was ended in the middle. A younger one may still be writing.
-        init { directory.listFiles { file -> file.name.startsWith(".") && System.currentTimeMillis() - file.lastModified() > 3_600_000 }?.forEach { it.deleteRecursively() } }
+        init { sweep() }
         private val id = UUID.randomUUID().toString()
         private val staging = File(directory, ".$id").apply { if (!mkdirs()) throw IOException("No room for the shared item.") }
         private var count = 0
@@ -38,6 +37,9 @@ class CaptureQueue(private val directory: File) {
         override fun close() { staging.deleteRecursively() }
     }
     class TooLarge : IOException("This file is larger than 32 MB. Choose a smaller attachment.")
+
+    /** What a share left behind that was ended in the middle. A younger one may still be writing. */
+    fun sweep() { directory.listFiles { file -> file.name.startsWith(".") && System.currentTimeMillis() - file.lastModified() > 3_600_000 }?.forEach { it.deleteRecursively() } }
 
     private fun batches() = directory.listFiles { file -> file.isDirectory && valid(file.name) }.orEmpty()
 

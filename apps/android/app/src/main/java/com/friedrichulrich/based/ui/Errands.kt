@@ -16,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.friedrichulrich.based.Haptics
+import com.friedrichulrich.based.RecordingService
 import com.friedrichulrich.based.text
 import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
@@ -49,14 +50,21 @@ class Speaker(private val context: Context, private val scope: CoroutineScope) {
     private var ready = false
     private var words = ""
     private var start: Job? = null
+    private var wish = 0
 
-    fun read(text: String, of: String) {
+    /** Before the workspace is asked for the words: they come later, and by then something else may be wished for. */
+    fun ask(): Int = ++wish
+
+    /** False: something records, and the voice would be on it. */
+    fun read(text: String, of: String, wish: Int): Boolean {
+        if (wish != this.wish) return true
+        if (RecordingService.on) return false
         stop()
-        if (text.isBlank()) return
+        if (text.isBlank()) return true
         reading = of
         words = text
         val now = voice
-        if (now != null) { if (ready) speak(now, text); return }
+        if (now != null) { if (ready) speak(now, text); return true }
         voice = TextToSpeech(context.applicationContext) { state ->
             scope.launch {
                 ready = state == TextToSpeech.SUCCESS
@@ -64,6 +72,7 @@ class Speaker(private val context: Context, private val scope: CoroutineScope) {
                 voice?.let { if (reading != null) speak(it, words) }
             }
         }
+        return true
     }
 
     private fun speak(voice: TextToSpeech, text: String) {
@@ -98,6 +107,6 @@ class Speaker(private val context: Context, private val scope: CoroutineScope) {
 
     private fun end(of: String) { scope.launch { if (reading == of) reading = null } }
 
-    fun stop() { start?.cancel(); reading = null; voice?.stop() }
+    fun stop() { wish++; start?.cancel(); reading = null; voice?.stop() }
     fun close() { stop(); voice?.shutdown(); voice = null; ready = false }
 }

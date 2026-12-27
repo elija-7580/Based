@@ -39,6 +39,8 @@
     if (target === "screens") return window.basedScreens?.act(...values);
     // Only while what was tapped still stands there. Null: it did not arrive.
     if (target === "seated") return window.basedScreens?.from(...values);
+    // A Stop names the recording it was tapped for. Taking the event says that this one really ends.
+    if (target === "stop") return !window.dispatchEvent(new CustomEvent("based:recording-stop", { cancelable: true, detail: values[0] }));
     if (target === "scan") return scan(values[0]);
     return window.basedBars?.[name]?.(...values);
   };
