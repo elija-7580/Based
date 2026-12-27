@@ -224,7 +224,7 @@ export interface NativeParts {
   /** Whiteboard-Seite (NativeBoard.tsx). Was auf der Fläche liegt, kommt als `objects` in Stücken (boardFeed.ts). */
   board: NativeBoardModel;
   /** Die Seite eines Artefakts (ArtifactFrame.tsx): wo sie liegt, in Punkten des Fensters. `shown`: Sie steht und hat etwas zu zeigen. */
-  frame: { id: string; shown: boolean; x: number; y: number; width: number; height: number };
+  frame: { id: string; shown: boolean; x: number; y: number; width: number; height: number; look?: string };
 }
 /** Eine Eigenschaft: ein SystemField (packages/database-ui) mit Zeichen und Tastatur. */
 export type NativeProperty = Omit<SystemField, "type"> & { symbol: string; keys?: "number" | "url" | "email" | "phone" };

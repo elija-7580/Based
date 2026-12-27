@@ -422,6 +422,12 @@ final class ScreenStore {
 
     func rows(_ rows: [RowModel]) -> [RowModel] { gone.isEmpty ? rows : rows.filter { gone[$0.id] == nil } }
 
+    /// A row at its place in one of several groups that share a lazy stack. By its own id alone, SwiftUI takes the row in
+    /// another group for the one it drew before and never draws it anew: the cells kept their old values, and a tap came
+    /// from the view that was open before and led nowhere (Astra F112).
+    struct Placed: Identifiable { let id: String; let row: RowModel }
+    func placed(_ section: SectionModel) -> [Placed] { rows(section.rows).map { Placed(id: section.id + "\u{1E}" + $0.id, row: $0) } }
+
     private func settle(_ sections: [SectionModel], in list: String) { settle(sections.flatMap(\.rows), in: list) }
     private func settle(_ rows: [RowModel], in list: String) {
         guard gone.contains(where: { $0.value.list == list }) else { return }

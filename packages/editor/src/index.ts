@@ -54,7 +54,7 @@ export {
 } from "./whiteboard/surface.js";
 
 export { liveStatus, MEETING_BREADCRUMBS, RecordingBlock, RecordingControls } from "./blocks/meeting.js";
-export { htmlPreviewDoc, htmlThemeAt } from "./blocks/htmlPreview.js";
+export { htmlLook, htmlPreviewDoc, htmlThemeAt } from "./blocks/htmlPreview.js";
 // Chat-Antworten zeichnen Diagramme und vergrößern Bilder mit denselben Teilen wie der Editor.
 export { mermaidErrorText, renderMermaid } from "./blocks/mermaid.js";
 export { watchAppearance } from "./blocks/hostAppearance.js";

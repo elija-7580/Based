@@ -49,7 +49,7 @@ const ids = new WeakMap<Element, string>();
 let count = 0;
 const idOf = (el: Element) => { let id = ids.get(el); if (!id) ids.set(el, id = "b" + ++count); return id; };
 /** Der Name des Bereichs, wo ihn jemand liest: Projekt und Agent halten den im Kopf versteckt und zeigen ihren eigenen. */
-const TITLES = [".topbar .area-title", ".project-page-title h1", ".title-input", ".settings-leave strong, .settings-title h1", ".topbar .crumb-current"];
+const TITLES = [".topbar .area-title", ".project-page-title h1", ".title-input", ".settings-screen .kit h1", ".settings-leave strong, .settings-title h1", ".topbar .crumb-current"];
 const drawn = (el: Element | null | undefined): el is HTMLElement => !!el && el.getClientRects().length > 0;
 /** Was in einem Feld steht, sagt `value`; `textContent` wäre dort der Stand vom ersten Zeichnen. Auch Knöpfe haben `value`, aber leer. */
 const text = (el: Element | null | undefined) => (el?.matches("input, textarea") ? (el as HTMLInputElement).value : el?.textContent)?.trim() ?? "";

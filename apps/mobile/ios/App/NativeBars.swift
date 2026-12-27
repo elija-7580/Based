@@ -171,6 +171,17 @@ final class AskAccessory: UIView {
 
     required init?(coder: NSCoder) { nil }
 
+    /// Large type leaves no room for "Recording" beside its time. Then it goes whole: the red dot, the time and Stop say
+    /// it, and "Re…" says nothing (Astra F133).
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard !live.isHidden, bounds.width > 0, let words = status.text, let font = status.font else { return }
+        let others = [time, end].filter { !$0.isHidden }.reduce(CGFloat(0)) { $0 + ceil($1.intrinsicContentSize.width) + live.spacing }
+        let room = bounds.width - 24 - 10 - live.spacing - others
+        let hides = !time.isHidden && ceil((words as NSString).size(withAttributes: [.font: font]).width) * status.minimumScaleFactor > room
+        if status.isHidden != hides { status.isHidden = hides }
+    }
+
     /// Hold for the typed note. The tap keeps recording at once.
     private lazy var kinds = UIMenu(children: [
         UIAction(title: "Record an idea", image: Sign.image("mic")) { [weak self] _ in self?.speak?("voice") },
@@ -190,6 +201,8 @@ final class AskAccessory: UIView {
         status.text = recording.label
         time.text = recording.time
         time.isHidden = recording.time == nil
+        time.accessibilityLabel = recording.time.map { "\(recording.label), \($0)" }
+        setNeedsLayout()
         dot.backgroundColor = recording.live ? .systemRed : .tertiaryLabel
         end.isHidden = recording.action == nil
         end.configuration?.title = recording.action

@@ -25,7 +25,7 @@ export type PanelItem = NativeItem
   /** Ein QR-Code. `value` steht darin, `label` sagt, wofür er ist. */ | { kind: "qr"; id: string; label: string; value: string }
   /** Balken je Tag oder Gruppe. */ | { kind: "chart"; id: string; label: string; points: { label: string; value: number }[] }
   /** Öffnet ein Menü von iOS, `value` ist, was gerade gilt. */ | { kind: "menu"; id: string; label: string; value?: string; detail?: string; items: SystemMenuItem[]; disabled?: true };
-export interface PanelSection { id: string; title?: string; note?: string; count?: string; /** Lässt sich auf- und zuklappen: Kennung des Knopfs dafür. */ fold?: string; open?: boolean; items: PanelItem[] }
+export interface PanelSection { id: string; title?: string; note?: string; count?: string; /** Lässt sich auf- und zuklappen: Kennung des Knopfs dafür. */ fold?: string; open?: boolean; /** Ein Formular, das hier aufging: iOS holt es ins Bild (F129). */ form?: true; items: PanelItem[] }
 export interface PanelView {
   /** Es wird noch geladen. */ loading?: true; /** Knopf eine Seite zurück, innerhalb des Blatts. */ back?: string; title?: string; detail?: string; tabs?: { id: string; choices: NativeChoice[]; /** Es darf keiner gelten, und ein zweiter Tipp auf den offenen schließt ihn (die Tage der Agenda). */ free?: true }; search?: { id: string; placeholder: string; value: string }; /** Was die Ansicht ändert (Filter, Sortierung), im Menü neben dem Titel. */ tools?: PanelItem[];
   sections: PanelSection[]; empty?: { title: string; text: string; symbol?: string; button?: string; press?: string; /** Der zweite Weg, wenn es einen gibt. */ other?: string; pressOther?: string };
@@ -210,8 +210,10 @@ function read(root: Element, pressed: Pressed): PanelView | undefined {
     if (el.dataset["field"] === "date") return { ...base, kind: "date", value: el.value };
     if (el.type === "date" || el.type === "datetime-local") { const [day = "", time] = el.value.split("T"); return { ...base, ...(el.readOnly ? { disabled: true as const } : {}), kind: "date", value: day, ...(el.type === "date" ? {} : { time: time ?? "09:00" }), ...(el.min ? { min: el.min.split("T")[0]! } : {}), ...(el.required ? {} : { none: "No date" }) }; }
     const keys = el.type === "password" ? "secret" as const : el.type === "url" || el.inputMode === "url" ? "url" as const : el.type === "email" ? "email" as const : el.type === "number" || /numeric|decimal/.test(el.inputMode) ? "number" as const : undefined;
-    return { ...base, kind: "text", ...named(el, label), /* Ein Passwort geht nur in eine Richtung: von der Hand ins Formular. */ value: keys === "secret" ? "" : el.value, /* Dass etwas dasteht, darf er wissen: Nach „Keep editing“ sähe das Feld sonst leer aus. */ ...(keys === "secret" && el.value ? { filled: true as const } : {}), placeholder: el.placeholder || label, ...(keys ? { keys } : {}), ...(el.matches("[data-autofocus], .based-inline-name input") ? { focus: true as const } : {}) };
+    return { ...base, kind: "text", ...named(el, label), /* Ein Passwort geht nur in eine Richtung: von der Hand ins Formular. */ value: keys === "secret" ? "" : el.value, /* Dass etwas dasteht, darf er wissen: Nach „Keep editing“ sähe das Feld sonst leer aus. */ ...(keys === "secret" && el.value ? { filled: true as const } : {}), placeholder: el.placeholder || label, ...(keys ? { keys } : {}), ...(el.matches("[data-autofocus], .based-inline-name input") || starts(el) ? { focus: true as const } : {}) };
   };
+  /** Das erste Textfeld eines Formulars, das in der Fläche aufging. Ein Formular als eigenes Blatt regelt das selbst. */
+  const starts = (el: Element) => { const form = el.closest(".based-form"); return !!form && form !== root && root.contains(form) && !off(el) && [...form.querySelectorAll("input:not([type=checkbox], [type=radio], [type=file], [type=search]), textarea")].find(drawn) === el; };
   const button = (el: HTMLElement): PanelItem => {
     const label = nameOf(el), symbol = el.querySelector("svg") ? symbolOf(el) : undefined, dim = off(el) ? { disabled: true as const } : {};
     if (el.getAttribute("role") === "switch") return { kind: "toggle", id: id(el), label: fullName(el), on: el.getAttribute("aria-checked") === "true", ...dim };
@@ -378,6 +380,14 @@ function read(root: Element, pressed: Pressed): PanelView | undefined {
     if (skipped(el)) return;
     if (database(el)) return;
     if (el.matches(".bx2-editor")) { editor(el); return; }
+    if (el !== root && el.matches(".based-form")) {
+      const before = view.sections.length;
+      section = undefined;
+      for (const x of el.children) walk(x);
+      if (view.sections[before]) view.sections[before].form = true;
+      section = undefined;
+      return;
+    }
     if (el.matches(".based-empty, .astryx-empty-state")) {
       const [act, other] = el.querySelectorAll<HTMLElement>("button"), title = tidy(wordsOf(el.querySelector(".astryx-empty-state-title") ?? el)), text = tidy(wordsOf(el.querySelector(".astryx-empty-state-description") ?? el)), icon = systemSymbol(el.querySelector<SVGElement>("svg[data-icon]")?.dataset["icon"], "");
       view.empty = { title, text: text === title ? "" : text, ...(icon ? { symbol: icon } : {}), ...(act ? { button: nameOf(act), press: id(act) } : {}), ...(other ? { other: nameOf(other), pressOther: id(other) } : {}) };

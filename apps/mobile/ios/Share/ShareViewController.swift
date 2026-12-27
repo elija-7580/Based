@@ -47,8 +47,11 @@ final class ShareViewController: UIViewController {
         config.cornerStyle = .capsule
         save.configuration = config
         save.addTarget(self, action: #selector(saveItems), for: .touchUpInside)
-        cancel.setTitle("Cancel", for: .normal)
-        cancel.tintColor = .label
+        // With a look of its own the words grow with the text size, as those of the button above (Astra F134).
+        var quiet = UIButton.Configuration.plain()
+        quiet.title = "Cancel"
+        quiet.baseForegroundColor = .label
+        cancel.configuration = quiet
         cancel.addTarget(self, action: #selector(dismissSheet), for: .touchUpInside)
         let stack = UIStackView(arrangedSubviews: [title, summary, save, cancel])
         stack.axis = .vertical

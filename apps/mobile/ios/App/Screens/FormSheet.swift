@@ -11,7 +11,7 @@ struct FormModel: Decodable, Equatable {
     struct Save: Decodable, Equatable { let label: String; let disabled: Bool?; let id: String? }
     /// `fold` names the button that opens and closes the section, `count` is what it holds then.
     struct Part: Decodable, Equatable, Identifiable {
-        let id: String; let title: String?; let note: String?; let count: String?; let fold: String?; let open: Bool?; let items: [Item]
+        let id: String; let title: String?; let note: String?; let count: String?; let fold: String?; let open: Bool?; let form: Bool?; let items: [Item]
     }
     struct Point: Decodable, Equatable { let label: String; let value: Double }
     struct Search: Decodable, Equatable { let placeholder: String; let value: String; let id: String? }
@@ -984,6 +984,9 @@ extension EnvironmentValues { @Entry var inSight: RowsInSight? }
 struct KeepsFocus: ViewModifier {
     let focus: String?
     let rows: [String]
+    /// The first row of a form that opened among the others, and what happens once it is in sight.
+    var opens: String?
+    var shown: (String) -> Void = { _ in }
     @Environment(\.dynamicTypeSize) private var type
     @State private var seen = RowsInSight()
 
@@ -995,7 +998,18 @@ struct KeepsFocus: ViewModifier {
 
     func body(content: Content) -> some View {
         ScrollViewReader { reader in
-            content.environment(\.inSight, seen).onChange(of: type) {
+            content.environment(\.inSight, seen).onChange(of: opens) { _, row in
+                guard let row else { return }
+                Task { @MainActor in
+                    // A field in sight has the keyboard by then, and iOS keeps it above.
+                    try? await Task.sleep(for: .milliseconds(100))
+                    guard focus != row || !seen.ids.contains(row) else { return }
+                    withAnimation(.snappy) { reader.scrollTo(row, anchor: .center) }
+                    try? await Task.sleep(for: .milliseconds(350))
+                    shown(row)
+                }
+            }
+            .onChange(of: type) {
                 guard let focus = focus ?? read else { return }
                 Task { @MainActor in
                     // The rows and the keyboard take their new height first.

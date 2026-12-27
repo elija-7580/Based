@@ -5,7 +5,7 @@ import SwiftUI
 /// A row of a database as a page: its properties above the text, and below it sub-tasks, what is connected and the
 /// activity (apps/web/src/mobile/NativeFields.tsx). What a field may become is decided there.
 struct PropertyModel: Decodable, Equatable, Identifiable {
-    struct Pill: Decodable, Hashable { let label: String; let color: String }
+    struct Pill: Decodable, Equatable { let label: String; let color: String }
     struct Day: Decodable, Equatable { let start: String; let end: String?; let time: Bool? }
     struct Linked: Decodable, Equatable, Identifiable { let id: String; let label: String }
     let id: String; let label: String; let text: String; let symbol: String; let edit: String?; let source: String?; let keys: String?
