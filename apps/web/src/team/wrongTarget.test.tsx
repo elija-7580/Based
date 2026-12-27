@@ -4,7 +4,7 @@
 //
 // Rückfragen, Entwürfe und Ziele gelten dem, wofür sie gestellt wurden: Pläne (abbrechen, löschen), Aufgaben zuweisen
 // (Text je Empfänger) und die Zielseite einer Mail-Routine.
-import type { ReactElement } from "react";
+import { useLayoutEffect, type ReactElement } from "react";
 import { MAIL_EVENT, type AgentSnapshot } from "@based/brain";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
@@ -167,6 +167,24 @@ it("Aufgabe zuweisen: nach Wahl von Hand gehört der Text dem neuen Empfänger",
   await vi.waitFor(() => expect(area().value).toBe(""));
   show({ to: { agentID: "b" } });
   await vi.waitFor(() => expect(area().value).toBe("Only for Ben"));
+});
+
+// CI, WebKit unter Last (26.12.2026): Das Feld stand schon da, dann leerte der nachlaufende Schritt das eben Getippte.
+it("Aufgabe zuweisen: was gleich nach dem Öffnen getippt wird, bleibt stehen", async () => {
+  const Opened = ({ requested }: { requested?: { to: "auto" } }) => {
+    useLayoutEffect(() => {
+      if (!requested) return;
+      const area = host.querySelector("textarea")!;
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(area, "Typed at once");
+      area.dispatchEvent(new Event("input", { bubbles: true }));
+    }, [requested]);
+    return <TaskAssignment client={client} snap={twoAgents} requested={requested} onAssigned={() => {}} ready readOnly={false} onNavigate={() => {}} />;
+  };
+  render(<Opened />);
+  await settle();
+  root.render(<Opened requested={{ to: "auto" }} />);
+  await settle();
+  expect(host.querySelector("textarea")!.value).toBe("Typed at once");
 });
 
 it("Mail-Triage: eine schon gewählte Zielseite bleibt zu sehen und lässt sich abwählen", () => {

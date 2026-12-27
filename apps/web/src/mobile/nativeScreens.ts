@@ -6,6 +6,7 @@
 // zeichnet es (apps/mobile/ios/App/Screens) und meldet, was angetippt wurde. Es gibt nichts zweimal zu entscheiden,
 // weder wer eine Mail bekommt noch was eine Suche findet. Im Browser am Handy bleibt alles gezeichnet wie bisher.
 // Regeln: docs/design/elements.md, „In SwiftUI“.
+import { PHONE_LAYOUT_QUERY } from "../phone/usePhoneLayout.js";
 import { PAGE_TONES, pageTone } from "../home/pageTone.js";
 import { useEffect, useEffectEvent, useMemo } from "react";
 import { isEmojiIcon } from "@based/editor";
@@ -20,6 +21,7 @@ import type { CircleState } from "@based/ui";
 import type { IconName } from "../icons.js";
 import { phoneGestures } from "../phone/phonePrefs.js";
 import { barsPort } from "./nativeBars.js";
+import { afterTick, settleTicks } from "./nativeTicks.js";
 import { systemSymbol } from "./systemSymbols.js";
 
 /** Was vor einer Zeile steht: Zeichen von iOS, Emoji der Seite, Anfangsbuchstabe, Stand oder ein Kreis zum Abhaken. */
@@ -33,7 +35,7 @@ export interface NativeAction {
   /** Fragt nach einem Tag („2026-12-25“, leer: keiner gesetzt); zurück kommt der neue, leer löscht ihn. */
   day?: string;
 }
-export interface NativeChoice { id: string; label: string; on?: boolean; symbol?: string; /** Werkzeug mit wenigen Antworten: Sie stehen gleich im Menü, die Wahl kommt als Wert zurück. */ choices?: NativeChoice[]; /** Mehrere davon können an sein, das Menü bleibt dabei offen. */ many?: true }
+export interface NativeChoice { id: string; label: string; on?: boolean; symbol?: string; /** Gerade nicht zu haben. */ disabled?: true; /** Werkzeug mit wenigen Antworten: Sie stehen gleich im Menü, die Wahl kommt als Wert zurück. */ choices?: NativeChoice[]; /** Mehrere davon können an sein, das Menü bleibt dabei offen. */ many?: true }
 export interface NativeEmpty { title: string; text: string; symbol?: string; /** Weg heraus, meldet `clear`. */ button?: string }
 export interface NativeRow {
   id: string; title: string; detail?: string; end?: string; tone?: "danger" | "needs"; lead?: NativeLead; unread?: true; /** Name einer Karte, die für sich steht. */ strong?: true;
@@ -46,6 +48,7 @@ export interface NativeRow {
   until?: string; tint?: NativeTint; clash?: true; free?: true;
   /** Tabelle: was in den Spalten nach dem Namen steht. */
   cells?: SystemCell[];
+  /** Nur zu lesen (Schritt eines Plans in „Ask Based“): Text statt Taste. */ plain?: true;
   /** Adresse draußen: iOS öffnet sie selbst, das Web hätte dafür keinen Klick. */
   link?: string;
   /** Dritte Zeile (Anfang einer Mail) und kleine Zeichen von iOS hinter dem Titel. */
@@ -76,6 +79,7 @@ export interface NativeAsked {
   /** Seiten für den Papierkorb, zusammen zu entscheiden. `key`: die angehakten in den Fassungen, die dastehen. Mit `all` fehlen noch welche: erst zeigen, dann entscheiden. */
   pages?: { key: string; title: string; text: string; rows: { id: string; page: string; title: string; detail?: string; on: boolean }[]; all?: string; allow: string; deny: string; status?: string; missed?: string; busy?: true; off?: true };
   asks: NativeApproval[]; more?: string; error?: string;
+  /** So viele sind hier zu entscheiden, zugeklappte mitgezählt: Kommt eine dazu, rückt der Verlauf nach, beim Aufklappen nicht. */ waits?: number;
 }
 export interface NativeButton { id: string; label: string; primary?: true; quiet?: true; symbol?: string; disabled?: true }
 /** Hinweis mit eigenen Knöpfen: über einer Liste, an einer Unterhaltung oder an einer Nachricht. */
@@ -89,13 +93,13 @@ export interface NativeMessage {
 }
 /** Ein Stück einer Antwort. `text` ist Markdown innerhalb der Zeile (fett, kursiv, Code, Links). */
 export type NativeBlock = { kind: "text" | "quote" | "code"; text: string } | { kind: "heading"; text: string; level: number }
-  | { kind: "item"; text: string; mark: string; depth: number } | { kind: "row"; cells: string[]; head?: true }
+  | { kind: "item"; text: string; mark: string; depth: number; /** Geht nach einem Bild weiter: ohne Zeichen davor. */ rest?: true } | { kind: "row"; cells: string[]; head?: true }
   /** Ein Bild und sein Name. Mit `host` liegt es anderswo und wird erst nach einem Tipp geladen, sonst kommt es über `image`. */
   | { kind: "image"; src: string; text: string; host?: string };
 
 /** Ein Schritt eines Agenten: was er tat, woran, und was daraus wurde. */
 export interface NativeStep {
-  id: string; label: string; state: CircleState; target?: string; count?: number; failed?: string; items?: string[]; output?: string; /** Der Schritt legte eine Seite an. */ open?: true;
+  id: string; label: string; state: CircleState; target?: string; count?: number; failed?: string; items?: string[]; output?: string; /** Von der Ausgabe fehlt das Ende; `whole` holt sie ganz. */ cut?: true; /** Der Schritt legte eine Seite an. */ open?: true;
   undo?: "ready" | "busy"; note?: string;
 }
 /** Ein Stück einer Antwort, in ihrer Reihenfolge. */
@@ -115,6 +119,7 @@ export interface NativeTurn {
 export interface GraphNet {
   rev: number; ids: string[]; titles: string[]; /** 0 Zeile, 1 Seite, 2 oberste Ebene. */ kinds: number[]; /** Radius bei Zoom 1. */ sizes: number[]; /** So viele Unterseiten sind darin zusammengefasst. */ more: number[];
   /** x und y abwechselnd. */ at: number[]; /** Je zwei Plätze in der Reihe der Knoten. */ links: number[];
+  /** Plätze der Datenbanken. Gezeichnet werden sie wie Seiten, vorgelesen als das, was sie sind. */ databases?: number[];
 }
 /** Was sich im Verlauf geändert hat. Eine laufende Antwort schickt so nur sich selbst, nie das ganze Gespräch. */
 export interface TurnsPatch { page: string; chat: string; order: string[]; set: NativeTurn[] }
@@ -128,9 +133,10 @@ export interface NativeParts {
   /** Freigabe einer Nachricht im Eingang, als Blatt. */
   request: NativeApproval;
   ask: {
+    /** Welcher Auftrag in welchem Stand dasteht. Ein Knopf bringt es zurück: Ein „Go ahead“ für den vorigen gilt nicht dem nächsten. */ key: string;
     title: string; placeholder: string; ideas: NativeRow[]; about?: { title: string; on: boolean }; suggest: NativeRow[];
-    /** Wechselt `rev`, übernimmt das Feld diesen Text. */
-    draft: { text: string; rev: number }; status?: { state: CircleState; text: string }; steps: NativeRow[]; lines: string[]; answer: NativeBlock[]; buttons: NativeButton[]; sources: NativeRow[];
+    /** Wechselt `rev`, übernimmt das Feld diesen Text. `over`: was es dafür ersetzt; steht dort anderes, ist es neuer (nativeDraft.ts). */
+    draft: { text: string; rev: number; over?: string[] }; status?: { state: CircleState; text: string }; steps: NativeRow[]; lines: string[]; answer: NativeBlock[]; buttons: NativeButton[]; sources: NativeRow[];
     notice?: { text: string; button?: string }; error?: string; writable: boolean; sending: boolean; working: boolean;
   };
   search: { sections: NativeSection[]; chips: { id: string; label: string; on: boolean }[]; status?: string; empty?: { title: string; text: string }; retry?: true };
@@ -184,14 +190,14 @@ export interface NativeParts {
     /** Vorschläge für „@“. */ suggest?: { rows: NativeRow[]; note?: string }; quoted?: string; focus: "to" | "text"; files: NativeMailFile[]; originals?: { title: string; choices: NativeChoice[] }; weight?: string;
     signature?: { on: boolean; text: string }; signatures?: { value: string; choices: NativeChoice[] };
     delivery?: { value: string; choices: NativeChoice[]; day?: string; time?: string; note?: string }; after?: { value: string; choices: NativeChoice[]; note?: string };
-    problems: { to?: string; cc?: string; bcc?: string }; error?: string; busy?: true; dirty?: true; send: string;
+    problems: { to?: string; cc?: string; bcc?: string }; error?: string; busy?: true; dirty?: true; /** Wird gesichert, sobald die Dateien gelesen sind. */ saves?: true; send: string;
   };
   /** Gespräch mit Based (NativeChat.tsx). Der Verlauf selbst kommt als `TurnsPatch`, hier steht, was um ihn herum steht. */
   chat: {
     page: string; title: string; loading?: true; empty?: NativeEmpty; error?: string; /** Über dem Verlauf, was sonst nirgends steht (Herkunft eines Gesprächs aus Claude Code). */ detail?: string;
     notes: NativeNote[]; queue: { id: string; text: string }[]; approval?: NativeApproval; /** Führt zu einer Nachricht, wenn `rev` wechselt. */ focus?: { at: string; rev: number };
     /** Fehlt es, lässt sich hier nur lesen. */
-    field?: { placeholder: string; /** Gehört zu diesem Chat: Wechselt er oder `rev`, übernimmt das Feld den Text. */ draft: { id: string; text: string; rev: number }; suggest: NativeRow[]; chips: NativeChoice[]; menu: NativeChoice[]; model?: string; /** Logo des Anbieters vor dem Modell. */ logo?: string; running?: true; send: boolean; write: boolean };
+    field?: { placeholder: string; /** Gehört zu diesem Chat: Wechselt er oder `rev`, übernimmt das Feld den Text. */ draft: { id: string; text: string; rev: number; over?: string[] }; suggest: NativeRow[]; chips: NativeChoice[]; menu: NativeChoice[]; model?: string; /** Logo des Anbieters vor dem Modell. */ logo?: string; running?: true; send: boolean; write: boolean };
   };
   /** Was unter Antworten dieses Gesprächs auf ein Ja wartet oder beantwortet ist. */
   asked: { page: string; chat: string; turns: NativeAsked[] };
@@ -203,7 +209,7 @@ export interface NativeParts {
   graph: {
     /** Je Besuch eine andere Zahl: Die Hülle fängt mit ihrem Suchfeld von vorn an. */ visit: number;
     title: string; /** Wie viel zu sehen ist; `brief`, wo der ganze Satz nicht hinpasst. */ detail?: string; brief?: string; tabs?: NativeChoice[]; tab?: string; views: NativeChoice[]; tools: NativeChoice[];
-    /** Das neue Bild wird noch geordnet; das alte bleibt so lange stehen. */ waits?: string; /** Was die Übersicht weglässt. */ hint?: string; /** Nur die Umgebung einer Seite. */ around?: { text: string; button: string };
+    /** Das neue Bild wird noch geordnet; das alte bleibt so lange stehen. */ waits?: string; /** Was die Übersicht weglässt. */ hint?: string; /** Nur die Umgebung einer Seite. */ around?: { /** Die Seite in der Mitte. */ id: string; text: string; button: string };
     selected?: { id: string; title: string; lead: NativeLead; detail: string; facts: string; links: NativeRow[]; /** Weitere, die nicht in der Reihe stehen. */ more?: string; buttons: NativeButton[] };
     /** `marks`: Plätze der Treffer in dem Netz mit dieser `rev`. */
     search?: { words: string; text: string; rows: NativeRow[]; marks: { rev: number; at: number[] } };
@@ -223,24 +229,51 @@ export type NativePost = { id: string; who: string; when: string } & ({ text: Na
 export type NativePart = keyof NativeParts;
 export type NativeHandlers = Record<string, (...values: never[]) => unknown>;
 
-type Shell = Window & { basedShell?: { screens?: boolean }; basedScreens?: { act(part: string, name: string, ...values: unknown[]): unknown } };
+type Shell = Window & { basedShell?: { screens?: boolean }; basedScreens?: { act(part: string, name: string, ...values: unknown[]): unknown; /** Wie `act`, aber nur, solange der Teil noch von dort ist (`nativeSeat`). `null`: Es kam nicht an. */ from(part: string, seat: string, name: string, ...values: unknown[]): unknown } };
 
-/** Zeichnet diese Hülle die Schirme selbst? Steht fest, bevor die Seite lädt. */
-export const nativeScreens = (): boolean => (window as Shell).basedShell?.screens === true && barsPort() !== undefined;
+/** Kann diese Hülle Schirme, Anmeldung und Druck selbst? Steht fest, bevor die Seite lädt. */
+export const nativeShell = (): boolean => (window as Shell).basedShell?.screens === true && barsPort() !== undefined;
+/** Zeichnet sie die Schirme gerade? Nur im Handy-Layout: Am iPad gibt es keine Leisten und damit keinen Platz für sie, dort zeigt Based seine eigenen. */
+export const nativeScreens = (): boolean => nativeShell() && (window.matchMedia?.(PHONE_LAYOUT_QUERY).matches ?? true);
 
 /** Kommt vor jedem Tipp: Die Fläche hält fest, wie sie aussieht (phone/pageSlide.ts), denn einen Klick gibt es hier nicht. */
 export const NATIVE_TAP = "based:native-tap";
+/** Holt nur etwas ab oder meldet Getipptes: Davon öffnet sich nichts, also braucht es auch kein Abbild. */
+const STAYS = new Set(["refresh", "query", "search", "find", "type", "typed", "text", "title", "edit", "image", "document", "lines", "body"]);
 
-const parts = new Map<NativePart, { sent: string; on: NativeHandlers; owner: object }>();
+/** Haken selbst und was an einer Zeile geschieht: Der nächste Haken drängt den vorigen nicht, und ein Wischen entscheidet `tickRow`. */
+const TICKS = new Set(["check", "action"]);
+
+/**
+ * Wessen Platz ein Teil einnimmt (`seat`): welche Liste in welcher Ansicht, welches Formular, welcher Schritt, welches Gespräch. Es geht mit dem Teil hinaus und kommt
+ * mit dem Tipp zurück, denn ein Tipp braucht seine Zeit: Steht bis dahin eine andere Liste da, gilt er nicht ihr.
+ */
+export function nativeSeat(part: NativePart, model: unknown): string | undefined {
+  const m = model as { page?: string; id?: string; at?: string; visit?: number; views?: { id: string; on?: boolean }[]; field?: { draft: { id: string } } };
+  switch (part) {
+    case "list": return `${m.page}\n${m.views?.find((v) => v.on)?.id ?? ""}`;
+    case "form": case "compose": return m.id;
+    case "start": return m.at;
+    case "graph": return String(m.visit);
+    case "chat": return m.field?.draft.id ?? m.page;
+    default: return m.page;
+  }
+}
+
+const parts = new Map<NativePart, { sent: string; on: NativeHandlers; owner: object; seat: string | undefined; /** Der Platz, dem `on` in diesem Augenblick gilt: `seat` folgt erst nach dem Zeichnen. */ at: () => string | undefined; failed?: () => void; /** Die Hülle konnte diesen Stand nicht lesen. */ refused?: true }>();
 /** Schickt einen Teil. Der Text einer Seite geht so an React vorbei: jede Änderung einmal, in ihrer Reihenfolge. */
 export const sendPart = (part: NativePart | "text" | "turns" | "net" | "objects", model: unknown, failed?: () => void) => { void barsPort()?.postMessage({ op: "part", part, model }).catch(() => failed?.()); };
 
 function install() {
   const shell = window as Shell;
-  shell.basedScreens ??= { act(part, name, ...values) {
-    window.dispatchEvent(new Event(NATIVE_TAP));
-    return (parts.get(part as NativePart)?.on[name] as ((...v: unknown[]) => unknown) | undefined)?.(...values) ?? null;
-  } };
+  shell.basedScreens ??= {
+    act(part, name, ...values) {
+      if (!STAYS.has(name)) window.dispatchEvent(new Event(NATIVE_TAP));
+      if (!STAYS.has(name) && !TICKS.has(name)) settleTicks();
+      return (parts.get(part as NativePart)?.on[name] as ((...v: unknown[]) => unknown) | undefined)?.(...values) ?? null;
+    },
+    from(part, seat, name, ...values) { const held = parts.get(part as NativePart); return held?.seat === seat && held.at() === seat ? this.act(part, name, ...values) : null; },
+  };
 }
 
 /** Schließt die Suche der Hülle, bevor es woanders hingeht. */
@@ -254,16 +287,25 @@ export function useNativePart<K extends NativePart>(part: K, model: NativeParts[
   const owner = useMemo(() => ({}), []);
   const run = useEffectEvent((name: string, values: unknown[]) => (on[name] as ((...v: unknown[]) => unknown) | undefined)?.(...values));
   const refused = useEffectEvent(() => failed?.());
-  const next = model && nativeScreens() ? JSON.stringify(model) : "";
+  const seat = model && nativeSeat(part, model);
+  const at = useEffectEvent(() => seat);
+  const next = model && nativeScreens() ? JSON.stringify(seat === undefined ? model : { ...model, seat }) : "";
   useEffect(() => {
     if (!next) return;
     install();
     // Die nächste Freigabe rückt an dieselbe Stelle: Der neue Besitzer übernimmt, bevor der alte geht.
     const handlers: NativeHandlers = new Proxy({}, { get: (_, name: string) => (...values: unknown[]) => run(name, values) });
     const old = parts.get(part);
-    parts.set(part, { sent: next, on: handlers, owner });
-    if (old?.sent !== next) sendPart(part, JSON.parse(next), () => refused());
-  }, [part, next, owner]);
+    parts.set(part, { sent: next, on: handlers, owner, seat, at: () => at(), failed: () => refused() });
+    if (old?.sent === next && !old.refused) return;
+    // Die Antwort braucht ihre Zeit. Sie gilt nur dem Stand, den sie meint, und wer ihn dann zeigt, erfährt es.
+    sendPart(part, JSON.parse(next), () => {
+      const now = parts.get(part);
+      if (now?.sent !== next) return;
+      now.refused = true;
+      now.failed?.();
+    });
+  }, [part, next, owner, seat]);
   const shown = !!next;
   // Folgt im selben Augenblick ein anderer Besitzer, geht der Teil nur über: Ein Blatt schlösse sich sonst und käme neu.
   useEffect(() => () => {
@@ -278,21 +320,35 @@ export function keepPart<K extends NativePart>(part: K, change: (model: NativePa
   const held = parts.get(part);
   if (!held) return undefined;
   const owner = {}, model = change(JSON.parse(held.sent) as NativeParts[K]);
-  parts.set(part, { sent: JSON.stringify(model), on: {}, owner });
+  parts.set(part, { sent: JSON.stringify(model), on: {}, owner, seat: held.seat, at: () => held.seat });
   sendPart(part, model);
   return () => { if (parts.get(part)?.owner === owner) { parts.delete(part); sendPart(part, null); } };
 }
 
+/** Zeilen, deren Haken gerade dasteht. */
+const ticking = new Set<string>();
+/** Der Haken einer Zeile, `afterTick`. Bis er gilt, bewirkt dieselbe Zeile ihn kein zweites Mal, auch nicht mit einem Wischen. */
+export function tickRow(id: string, run: () => unknown) {
+  if (ticking.has(id)) return;
+  ticking.add(id);
+  afterTick(() => { ticking.delete(id); run(); });
+}
+/** Erledigt eine Zeile, wie der Haken davor: So heißt die Handlung bei Aufgaben (`done`) und in Datenbanken (`check`). */
+const finishes = (action: string) => action === "done" || action === "check";
+
 /** Zeilen und was sie tun, an einer Stelle geschrieben: `row` merkt sich die Handlung zur Kennung. */
 export function nativeRows() {
-  const taps = new Map<string, () => unknown>(), acts = new Map<string, (value?: string) => unknown>();
+  const taps = new Map<string, () => unknown>(), acts = new Map<string, (value?: string) => unknown>(), checks = new Map<string, () => unknown>();
   return {
     row(row: Omit<NativeRow, "actions">, tap: () => unknown, actions: readonly (NativeAction & { run: (value?: string) => unknown })[] = []): NativeRow {
       taps.set(row.id, tap);
       for (const a of actions) acts.set(row.id + "\n" + a.id, a.run);
+      const done = row.lead && "check" in row.lead ? actions.find((a) => finishes(a.id)) : undefined;
+      if (done) checks.set(row.id, () => done.run());
       return { ...row, ...(actions.length ? { actions: actions.map(({ run: _, edge, ...a }) => ({ ...a, ...(edge && phoneGestures.get() !== "off" ? { edge } : {}) })) } : {}) };
     },
-    on: { tap: (id: string) => { taps.get(id)?.(); }, action: (id: string, action: string, value?: string) => { acts.get(id + "\n" + action)?.(value); } },
+    on: { tap: (id: string) => { taps.get(id)?.(); }, action: (id: string, action: string, value?: string) => { if (!(ticking.has(id) && finishes(action))) acts.get(id + "\n" + action)?.(value); },
+      /** Das Kästchen vor der Zeile. */ check: (id: string) => { const run = checks.get(id); if (run) tickRow(id, run); } },
   };
 }
 

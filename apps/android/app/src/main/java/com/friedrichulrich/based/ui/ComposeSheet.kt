@@ -164,8 +164,11 @@ fun ColumnScope.ComposeSheet(shell: Shell, model: ComposeModel, leaves: Boolean,
                     // Another mail may lie here by now.
                     if (store.compose?.id != model.id) break
                     if (made.data == null) { fault = "“${made.name}” could not be attached. One mail takes up to 15 MiB."; store.haptics.play(Haptics.Kind.Error) }
-                    // Full: the workspace says so, and a smaller one after it would take the words away again.
-                    else if (store.ask(Part.compose, "attach", made.name, made.type, made.data).text == "false") break
+                    // Full: the workspace answers with the reason, and a smaller one after it would take the words away again.
+                    else {
+                        val said = store.ask(Part.compose, "attach", made.name, made.type, made.data).text
+                        if (said != "true") { fault = "“${made.name}” could not be attached. ${said ?: "Try again."}"; store.haptics.play(Haptics.Kind.Error); break }
+                    }
                 }
             } finally { reading-- }
         }

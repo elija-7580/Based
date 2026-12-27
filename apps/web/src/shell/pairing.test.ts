@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import { afterEach, expect, it, vi } from "vitest";
-import { capturePairingFragment, pairingInbox, pairingLink, parsePairingLink, webPairingLink } from "./pairing.js";
+import { capturePairingFragment, pairingInbox, pairingLink, parsePairingLink, typingLink, webPairingLink } from "./pairing.js";
 import { redeemPairing } from "./join.js";
 
 const server = "https://sync.example/private";
@@ -62,4 +62,19 @@ it("stops polling after cancellation and never sends an unrelated bearer", async
   expect(request).not.toHaveBeenCalled();
   await expect(pair(ticket)).rejects.toThrow();
   expect(request).toHaveBeenCalledOnce();
+});
+
+it("ein Link in Arbeit bleibt stehen, bis man verbindet; ein gültiger eingefügter gilt sofort", () => {
+  const link = pairingLink(server, ticket), draft = link.slice(0, -9);
+  for (const [before, now, why] of [
+    ["based:/", "based://", "das Zeichen, das ihn zum Link macht"],
+    [draft, draft.replace("sync", "sybc"), "ein Zeichen ersetzt"],
+    [draft, draft.slice(0, 20), "mehrere gelöscht"],
+    [draft, draft + "%2Fsub", "ein Stück eingefügt"],
+    [link, link.slice(0, -2), "am gültigen Ende zwei gelöscht"],
+  ] as const) expect(typingLink(before, now), why).toBe(true);
+  for (const [before, now, why] of [
+    ["", link, "ein ganzer Link"], [draft, link, "der Rest, der ihn gültig macht"],
+    ["", "based://pair?url=nope", "ein ungültiger auf einmal"], ["https://s.tes", "https://s.test", "eine Adresse"],
+  ] as const) expect(typingLink(before, now), why).toBe(false);
 });

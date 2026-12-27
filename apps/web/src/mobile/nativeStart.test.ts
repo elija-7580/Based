@@ -3,6 +3,7 @@
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
 import { expect, it, vi } from "vitest";
+import { heldStep } from "./nativeStart.js";
 import { nativeTour, nativeTourHandlers } from "../screens/WelcomeTour.js";
 
 const swift = (file: string) => readFileSync(new URL("../../../../apps/mobile/ios/App/Screens/" + file, import.meta.url), "utf8");
@@ -33,4 +34,15 @@ it("erneut geöffnet endet die Tour mit „Done“ und führt nicht zur Wahl", (
   expect(go).not.toHaveBeenCalled();
   nativeTourHandlers("welcome", env, go, close).go("data");
   expect(go).toHaveBeenCalledWith("data");
+});
+
+it("lädt der Workspace schon, tut am Schritt nichts mehr etwas (Astra Pro P7-040)", () => {
+  const held = heldStep({
+    id: "join", tone: "sun", figure: "plug", title: "Open", lead: "", back: "question", link: true, fields: [{ id: "url", label: "Address", value: "https://a.example" }],
+    tools: [{ id: "account", label: "Sign in" }], buttons: [{ id: "send", label: "Connect", primary: true }, { id: "leave", label: "Cancel" }],
+  });
+  expect(held).toMatchObject({ busy: true, fields: [{ disabled: true, value: "https://a.example" }], tools: [{ disabled: true }] });
+  expect(held).not.toHaveProperty("back");
+  expect(held).not.toHaveProperty("link");
+  expect(held.buttons.map((b) => b.disabled)).toEqual([undefined, true]);
 });

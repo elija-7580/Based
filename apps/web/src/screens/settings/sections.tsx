@@ -15,8 +15,9 @@ import type { Appearance } from "../../appearance.js";
 import { ExportDialog, ImportDialog } from "../../components/ImportExport.js";
 import { PagePickerDialog } from "../../components/MoveDialog.js";
 import { assetsLabel } from "../../assetBridge.js";
+import { BUILD } from "../../shell/bugReport.js";
 import { connectionRefused, SYNC_LABEL, syncText } from "../../shell/syncText.js";
-import { appIdentity, checkForUpdates, isMobileShell, isPhoneApp, isTauri, openExternal, type AppIdentity } from "../../desktop.js";
+import { appIdentity, appShellPort, checkForUpdates, isMobileShell, isPhoneApp, isTauri, openExternal, type AppIdentity } from "../../desktop.js";
 import { GIVE_ONCE_URL, SPONSOR_URL } from "../../shell/support.js";
 import { connectSync } from "../../shell/serverChange.js";
 import { liveTextOn } from "../../worker/protocol.js";
@@ -27,7 +28,7 @@ import { PairingCode, ScanPairing, useInvitation, usePairing } from "../Pairing.
 import { LocalSyncAction, SyncAgentActions } from "../../desktop/SyncActions.js";
 import { localServer } from "../../desktop/localServer.js";
 import { WebDevices } from "../../desktop/TailnetGroup.js";
-import { isInvitation, parsePairingLink } from "../../shell/pairing.js";
+import { isInvitation, linkLike, parsePairingLink, typingLink } from "../../shell/pairing.js";
 import { deviceDenied } from "../../shell/syncProblem.js";
 import { NotifyAboutSection, NotifyDeviceSection, NotifyMoreSection } from "./NotificationsSection.js";
 import { TriageSettings } from "../../inbox/TriageSettings.js";
@@ -54,6 +55,7 @@ import { PhoneSection } from "./PhoneSection.js";
 import { PHONE_LAYOUT_QUERY } from "../../phone/usePhoneLayout.js";
 import { accountConfigured, passwordHint, recoverAccount, signIn, type AccountInfo } from "../../shell/account.js";
 import { clockSkewText } from "./clockSkew.js";
+import { nativeScreens } from "../../mobile/nativeScreens.js";
 import { AiSettingsSection } from "../../chat/AiSettingsSection.js";
 import { featureVisible, productBlurb, productName, workspaceNameHint } from "../../shell/beta.js";
 import { TranscriptionSetup } from "../../meeting/TranscriptionSetup.js";
@@ -77,7 +79,7 @@ const CHOICES: Choice[] = [
   { key: "density", label: "Density", options: [{ value: "comfortable", label: "Comfortable" }, { value: "compact", label: "Compact" }] },
 ];
 
-const nativeStorage = () => isTauri() || isMobileShell();
+const nativeStorage = () => isTauri() || isMobileShell() || !!appShellPort();
 const localStorageLabel = () => nativeStorage() ? "Saved on this device" : "Saved in this browser";
 
 function AppearanceSection({ appearance, setAppearance }: SettingsSectionProps) {
@@ -167,7 +169,9 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
     const timer = setTimeout(() => void accountConfigured(url).then((has) => { if (live && has) setByAccount(true); }), 400);
     return () => { live = false; clearTimeout(timer); };
   }, [connected, ticket, chosen, saving, typedToken, url]);
-  const signingIn = byAccount && !ticket && !connected;
+  /** Ein getippter Link steht noch als Text da: Bis „Connect“ ihn liest, fragt hier nichts nach Zugangsdaten. */
+  const typed = !connected && linkLike(url);
+  const signingIn = byAccount && !ticket && !typed && !connected;
   const second = useSecondFactor();
   const companyName = useCompanyLabel(url, signingIn && !recover);
   const signedIn = (device: { url: string; token: string }) => {
@@ -207,9 +211,13 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
     setToken("config" in invitation ? invitation.config.token : "");
     setByHand(false);
   });
+  const typeAddress = (input: string) => {
+    if (!typingLink(url, input)) return changeAddress(input);
+    forgetCredentials(); setToken(""); setURL(input); setError(undefined);
+  };
   const changeAddress = (input: string) => {
     const pair = parsePairingLink(input);
-    const invalid = !pair && /^(based:\/\/|#pair\?)|#pair\?/i.test(input.trim());
+    const invalid = !pair && linkLike(input);
     const next = pair?.url ?? (invalid ? "" : input);
     if (pair || sameAddress(next) !== sameAddress(url)) forgetCredentials();
     setToken(pair?.token ?? "");
@@ -285,6 +293,7 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
   };
   const connect = (confirmed = false) => {
     if (connected || saving) return;
+    if (linkLike(url)) return changeAddress(url);
     if (!signingIn && isInvitation(token) && !confirmed) {
       const form = validateSyncForm({ url, token });
       return form.ok ? setReview(true) : setError(form.error);
@@ -312,7 +321,7 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
   };
   // ADR 0017 A3: im Browser sagen, ob der Speicher vor dem Aufräumen des Browsers geschützt ist (nicht in der Mac-App).
   const keepState = useSyncExternalStore(browserKeep.subscribe, browserKeep.get);
-  const keep = !isTauri() && status.persistent ? keepRow(keepState, connected) : undefined;
+  const keep = !isTauri() && status.persistent ? keepRow(keepState, connected, nativeStorage()) : undefined;
   const disconnect = () => void apply(undefined);
   // BSD-235: als Gast kein Server-Formular (Adresse/Token sind der geteilte Link; „Disconnect“ beendete den Gast-Modus)
   if (isGuest()) {
@@ -334,7 +343,7 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
       </Row>
       {!saved && !url.trim() ? <LocalSyncAction busy={saving} onConnect={() => void apply("local")} /> : null}
       {status.storageWarnings?.length ? (
-        <Row label="Storage" hint="These parts start empty again after a reload. Close other Based tabs and reload; if it stays, copy the report under Diagnostics.">
+        <Row label="Storage" hint={nativeStorage() ? "These parts start empty again when Based restarts. Close Based and open it again; if it stays, copy the report under Diagnostics." : "These parts start empty again after a reload. Close other Based tabs and reload; if it stays, copy the report under Diagnostics."}>
           <Value testID="sync-storage-warning">{status.storageWarnings.join(" ")}</Value>
         </Row>
       ) : null}
@@ -346,7 +355,7 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
       <form onSubmit={(e) => { e.preventDefault(); connect(); }} noValidate>
         <VStack gap={4}>
           <BasedField label="Server URL" type="url" autoComplete="off" placeholder="https://based.example.com" value={url} disabled={saving || connected}
-            onChange={changeAddress} {...(error ? { error } : {})}
+            onChange={typeAddress} {...(error ? { error } : {})}
             hint={connected ? (status.sync ?? status.state) === "offline" ? "Sync resumes when the server is online." : "Disconnect to use another server." : ticket ? "Check this address before approving access." : "Paste a pairing link, or enter the server URL and the code from your other device."} />
           {pairing.code ? <PairingCode {...pairing} /> : null}
           {company.waiting ? company.panel() : signingIn && url.trim() ? <>
@@ -356,7 +365,7 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
             {second.field({ disabled: saving })}
           </> : null}
           {company.error ? <p role="alert" className="dialog-error">{company.error}</p> : null}
-          {!signingIn && (!ticket || byHand) && url.trim() && !connected ? <BasedField label="Token" type="password" autoComplete="off" value={token} disabled={saving} onChange={(v) => { setToken(v); setByHand(true); }} hint="The short code under Add device on your other device works too." /> : null}
+          {!signingIn && !typed && (!ticket || byHand) && url.trim() && !connected ? <BasedField label="Token" type="password" autoComplete="off" value={token} disabled={saving} onChange={(v) => { setToken(v); setByHand(true); }} hint="The short code under Add device on your other device works too." /> : null}
           <HStack gap={2} wrap="wrap" vAlign="center">
             {connected ? (
               <>
@@ -365,7 +374,7 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
               </>
             ) : (
               company.waiting ? <BasedButton label="Cancel" variant="ghost" type="button" disabled={company.busy} onClick={company.cancel} /> : !pairing.code ? <>
-                <BasedButton label={!signingIn ? "Connect" : recover ? "Reset password" : "Sign in"} variant="primary" type="submit" busy={saving} disabled={!url.trim() || (signingIn ? !login.trim() || !password || (recover && !code.trim()) || second.missing : !token.trim())} />
+                <BasedButton label={!signingIn ? "Connect" : recover ? "Reset password" : "Sign in"} variant="primary" type="submit" busy={saving} disabled={!url.trim() || !typed && (signingIn ? !login.trim() || !password || (recover && !code.trim()) || second.missing : !token.trim())} />
                 {signingIn && companyName ? <BasedButton label={`Sign in with ${companyName}`} type="button" disabled={saving || company.busy} onClick={() => {
                   setError(undefined);
                   let server: string;
@@ -373,7 +382,7 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
                   company.start(server, () => startCompanySignIn(server));
                 }} /> : null}
                 {signingIn && url.trim() ? <BasedButton label={recover ? "Back to sign in" : "Forgot password?"} variant="ghost" type="button" disabled={saving} onClick={() => chooseWay(recover ? "account" : "recover")} /> : null}
-                {!ticket && url.trim() ? <BasedButton label={signingIn ? "Use a code or token" : "Sign in with email"} variant="ghost" type="button" disabled={saving} onClick={() => chooseWay(signingIn ? "token" : "account")} /> : null}
+                {!ticket && !typed && url.trim() ? <BasedButton label={signingIn ? "Use a code or token" : "Sign in with email"} variant="ghost" type="button" disabled={saving} onClick={() => chooseWay(signingIn ? "token" : "account")} /> : null}
                 {ticket ? <BasedButton label="Discard link" variant="ghost" type="button" disabled={saving} onClick={() => changeAddress("")} /> : null}
               </> : null
             )}
@@ -407,7 +416,7 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
       </> : null}
       {saved && !denied && /^bdo_/.test(saved.token) && account && !account.manage ? <Row label="Add a device"
         hint={account.configured ? "Sign in on this device first. A connected device can use the workspace, but only a signed-in one can let others in." : "Open Settings, Sync & server on the device you set up first."} /> : null}
-      {keep ? <Row label="Browser storage" hint={keep.hint}><Value testID="sync-browser-keep">{keep.value}</Value></Row> : null}
+      {keep ? <Row label={nativeStorage() ? "Storage on this device" : "Browser storage"} hint={keep.hint}><Value testID="sync-browser-keep">{keep.value}</Value></Row> : null}
     </Group>
   );
 }
@@ -708,7 +717,8 @@ function UpdatesSection() {
   if (!isTauri()) {
     return (
       <Group>
-        <Row label="Web app" hint="Reload to get the latest version." />
+        {appShellPort() ? <Row label="Based for iPhone" hint="New versions come through TestFlight or the App Store."><Value>{BUILD.version || "Development build"}</Value></Row>
+          : <Row label="Web app" hint="Reload to get the latest version." />}
       </Group>
     );
   }
@@ -1003,6 +1013,6 @@ export function registerBuiltinSettings() {
   registerSettingsSection({ id: "notify-more", page: "notifications", title: "Related", order: 30, ai: true, component: NotifyMoreSection });
   registerSettingsSection({ id: "capture-triage", page: "agent-work", title: "Inbox captures", order: 40, ai: true, component: TriageSettings, keywords: ["OCR", "Inbox", "Watch", "Photo", "Screenshots", "Intake"] });
   registerSettingsSection({ id: "background-work", page: "agent-work", title: "Background work", order: 30, ai: true, component: (p: SettingsSectionProps) => <Group><BackgroundWork {...p} /></Group>, keywords: ["Orchestration", "GitHub", "Server", "Webhooks", "Issues", "Sync", "Projects"] });
-  registerSettingsSection({ id: "ai-providers", page: "agents", title: "Models and keys", order: 10, ai: true, component: () => <AiSettingsSection />, provides: ["API keys for AI providers", "Permissions"], keywords: ["API keys", "Models", "Providers", "Permissions"] });
+  registerSettingsSection({ id: "ai-providers", page: "agents", title: nativeScreens() ? "Chat" : "Models and keys", order: 10, ai: true, component: () => <AiSettingsSection />, provides: ["API keys for AI providers", "Permissions"], keywords: ["API keys", "Models", "Providers", "Permissions"] });
   registerSettingsSection({ id: "about", page: "about", title: "Licenses, privacy and source", order: 40, component: AboutSection, keywords: ["Privacy policy", "Data protection", "License", "Third-party licenses", "Source code", "Fonts", "Icons", "Open source"] });
 }

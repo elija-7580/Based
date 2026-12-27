@@ -17,7 +17,7 @@ import { formatLabel, splitArtifacts, type Artifact } from "../chat/artifacts.js
 import { ArtifactDock, useShelf, useShelfOpen } from "../chat/ArtifactWorkspace.js";
 import { PREVIEW_UNCHECKED, usageLine, type MessageActions } from "../chat/ChatMessages.js";
 import type { ChatRowActions } from "../chat/ChatView.js";
-import { speakableText, type ChatCommand, type SkillDraft } from "../chat/commands.js";
+import { CHAT_COMMANDS, skillCommands, speakableText, type ChatCommand, type SkillDraft } from "../chat/commands.js";
 import { researchQuestion, type ChatController, type ChatViewState, type PendingApproval } from "../chat/controller.js";
 import { failureText } from "../chat/failureText.js";
 import { GithubReview } from "../chat/GithubReview.js";
@@ -90,9 +90,9 @@ export function NativeChats({ client, chats, active, current, actions, onOpen, o
       ...(pinned.length ? [{ id: "pinned", title: "Pinned", rows: pinned.map(row) }] : []),
       ...(recent.length ? [{ id: "recent", ...(pinned.length || agent.length || coding.length ? { title: "Recent" } : {}), rows: recent.slice(0, limit).map(row) }] : []),
       ...(agent.length ? [{ id: "agent", title: "Agent transcripts", count: agent.length, open: !folded, rows: folded ? [] : agent.map(row) }] : []),
-      ...(coding.length ? [{ id: "coding", title: "Claude Code & Codex", rows: coding.slice(0, STEP).map((x) => rows.row({ id: cliKey(x), title: x.title || "Untitled", detail: cliDetail(x), lead: { symbol: logoSymbol(x.tool) ?? "terminal" } }, () => onCli(x, connection!))) }] : []),
+      ...(coding.length ? [{ id: "coding", title: "Claude Code & Codex", rows: coding.slice(0, limit).map((x) => rows.row({ id: cliKey(x), title: x.title || "Untitled", detail: cliDetail(x), lead: { symbol: logoSymbol(x.tool) ?? "terminal" } }, () => onCli(x, connection!))) }] : []),
     ],
-    ...(q ? { searching: true as const } : {}), ...(!q && recent.length > limit ? { more: true as const } : {}),
+    ...(q ? { searching: true as const } : {}), ...(!q && (recent.length > limit || coding.length > limit) ? { more: true as const } : {}),
     ...(q ? hits.length ? {} : { empty: search.loading ? { title: "Searching…", text: "", symbol: "magnifyingglass" } : search.error ? { title: "Could not search", text: "Check your connection and try again.", symbol: "exclamationmark.triangle" } : { title: "No matches", text: `No chat matches “${q}”.`, symbol: "magnifyingglass" } }
       : chats.length || coding.length ? {} : { empty: { title: "No chats yet", text: "Ask about your workspace, draft a page or schedule a task.", symbol: "bubble.left", button: "New chat" } }),
   }, {
@@ -164,15 +164,18 @@ export const ARTIFACT_SYMBOL = { html: "macwindow", svg: "photo", markdown: "doc
 interface TurnsInput {
   s: Pick<ChatViewState, "running" | "reconnecting" | "approvals" | "undone" | "undoSession" | "compacting">; items: readonly TranscriptItem[]; chat: string;
   /** Eine letzte Antwort ohne Ende gilt als unterbrochen und lässt sich wiederholen. */ resumable: boolean; /** Titel einer Seite, die ein Schritt nur mit ihrer Kennung nennt. */ title?: (id: string) => string | undefined;
+  /** Aus einem Gespräch, in dem sich nichts öffnen lässt: Der Code steht dann da, statt einer Karte ohne Wirkung. */ plain?: true;
   actions?: MessageActions | undefined; brain?: BrainChat | undefined; brainEvents?: ReadonlyMap<number, StoredChatEvent[]> | undefined;
   onRetry: () => void; onUndo: (id: string, token: string) => void; onOpenArtifact: (a: Artifact) => void; onGithub: (text: string) => void;
 }
+/** So viel einer Ausgabe geht gleich mit, den Rest gibt es auf Wunsch. */
+const OUTPUT = 4000;
 /** Eine Nachricht heißt in jedem Gespräch gleich („a1“). In der Hülle trägt sie ihr Gespräch mit, sonst gälte ein Menü, das beim Wechsel noch offen steht, der gleichen Stelle im nächsten. */
 const turnKey = (chat: string, id: string) => chat + "/" + id;
 /** Der Verlauf als Stücke. Ändert sich nur die laufende Antwort, geht auch nur sie an die Hülle. */
 function useNativeTurns(input: TurnsInput) {
   const defaults = useSyncExternalStore(appearanceStore.subscribe, appearanceStore.get);
-  const [opened, setOpened] = useState<Record<string, boolean>>({}), [versions, setVersions] = useState<Record<string, number>>({});
+  const [opened, setOpened] = useState<Record<string, boolean>>({}), [versions, setVersions] = useState<Record<string, number>>({}), [whole, setWhole] = useState<ReadonlySet<string>>(new Set());
   const parsed = useRef(new Map<string, NativeBlock[]>()), sent = useRef(new Map<string, string>()), order = useRef("");
   const { items, s, actions, brain, brainEvents, chat } = input;
 
@@ -189,23 +192,26 @@ function useNativeTurns(input: TurnsInput) {
       return made;
     };
     const waits = (id: string) => s.approvals.some((a) => a.call.id === id);
-    const step = (g: StepGroup): NativeStep => {
+    const step = (turn: string, g: StepGroup): NativeStep => {
       const part = g.parts[0]!, many = g.parts.length > 1, same = g.parts.every((p) => stepTarget(p) === stepTarget(part)), ask = s.approvals.find((a) => a.call.id === part.id);
       const named = (at: string) => targetName(at, input.title ?? (() => undefined));
       const target = named(many && !same ? "" : waitingTarget(part, ask));
       const token = !many && part.status === "done" && s.undoSession && part.undo?.startsWith(s.undoSession + ":") ? part.undo : undefined;
       const result = many || !part.undo ? undefined : s.undone[part.undo], failed = g.parts.every((p) => p.status === "failed"), targets = many && !same ? g.parts.map((p) => named(stepTarget(p))).filter(Boolean) : [];
+      const output = (!many || same) && part.output && !failed ? plainOutput(part.output) : "", cut = output.length > OUTPUT && !whole.has(turn + "\n" + g.id);
       return { id: g.id, label: g.label, state: failed ? "stopped" : many ? "done" : STEP_STATE[part.status] ?? "done", ...(target ? { target } : {}), ...(many ? { count: g.parts.length } : {}), ...(failed ? { failed: part.output ? plainOutput(part.output) : "This step didn’t work." } : {}),
-        ...(targets.length ? { items: targets } : {}), ...((!many || same) && part.output && !failed ? { output: plainOutput(part.output).slice(0, 4000) } : {}), ...(!many && stepPage(part) && !(result?.ok && !result.pending) ? { open: true as const } : {}),
+        ...(targets.length ? { items: targets } : {}), ...(output ? { output: cut ? output.slice(0, OUTPUT) : output } : {}), ...(cut ? { cut: true as const } : {}), ...(!many && stepPage(part) && !(result?.ok && !result.pending) ? { open: true as const } : {}),
         ...(token && !result?.ok ? { undo: result?.pending ? "busy" as const : "ready" as const } : {}), ...(result && !result.pending ? { note: result.text } : {}) };
     };
     const lastAnswer = items.findLastIndex((i) => i.kind === "assistant"), since = items.findLast((i) => i.kind === "user")?.at;
+    let asked: Extract<TranscriptItem, { kind: "user" }> | undefined;
     const out = items.map((item, i): NativeTurn => {
       const end = i === items.length - 1, busy = !!actions?.busy, off = busy ? { disabled: true as const } : {};
       if (item.kind === "user") {
-        const question = researchQuestion(item.text), before = items.slice(0, i).findLast((x) => x.kind === "user"), link = githubLink(item.text);
+        const question = researchQuestion(item.text), before = asked, link = githubLink(item.text);
+        asked = item;
         return { id: item.id, kind: "ask", runs: runsOf(question ?? item.text), ...(question !== undefined ? { tag: "Deep research" } : {}),
-          ...(item.about && item.about.key !== (before?.kind === "user" ? before.about?.key : undefined) && routeOfView(item.about.key) ? { about: item.about.label } : {}),
+          ...(item.about && item.about.key !== before?.about?.key && routeOfView(item.about.key) ? { about: item.about.label } : {}),
           ...(s.running && end ? { activity: { label: "Starting…", live: true as const } } : {}),
           tools: [{ id: "copy", label: "Copy", symbol: "doc.on.doc" }, ...(actions ? [{ id: "edit", label: "Edit message", symbol: "pencil", ...off }, ...(actions.schedule ? [{ id: "schedule", label: "Schedule this message", symbol: "calendar" }] : [])] : []),
             ...(link ? [{ id: "github", label: `${link.repo} #${link.number}`, symbol: "arrow.triangle.branch" }] : [])] };
@@ -213,12 +219,12 @@ function useNativeTurns(input: TurnsInput) {
       const turn = item.turn;
       if (turn.compacted) return { id: item.id, kind: "mark", label: `Earlier messages summarized · ${turn.compacted.turns} ${turn.compacted.turns === 1 ? "turn" : "turns"}`, pieces: [{ id: "summary", blocks: blocks(turn.compacted.summary) }] };
       const count = turn.variants.length + 1, at = Math.min(versions[turnKey(chat, item.id)] ?? count - 1, count - 1), viewing = at < count - 1 ? turn.variants[at] : undefined;
-      const active = s.running && !turn.done && end, last = end && i === lastAnswer, all = opened[turnKey(chat, item.id)] ?? defaults.agentDetails, whole = turn.done && !turn.error && !turn.stopped && !turn.isError;
+      const active = s.running && !turn.done && end, last = end && i === lastAnswer, all = opened[turnKey(chat, item.id)] ?? defaults.agentDetails, ended = turn.done && !turn.error && !turn.stopped && !turn.isError;
       const usage = usageLine({ ...turn.usage, costUSD: turn.usage.costUSD || turn.costUSD || 0 }), meta = viewing ? viewing.model ?? "" : [turn.model, usage].filter(Boolean).join(" · ");
       const plain = turn.done && !viewing && turn.parts.every((p) => p.kind === "text"), label = versionLabel(turn, viewing);
       const pieces: NativePiece[] = [];
       const text = (id: string, value: string, streaming: boolean) => {
-        for (const [n, part] of (whole || viewing ? splitArtifacts(value) : [value]).entries()) {
+        for (const [n, part] of ((ended || viewing) && !input.plain ? splitArtifacts(value) : [value]).entries()) {
           if (typeof part !== "string") pieces.push({ id: id + ":" + n, artifact: { title: part.title, detail: formatLabel[part.format], symbol: ARTIFACT_SYMBOL[part.format] } });
           else if (part.trim()) pieces.push({ id: id + ":" + n, blocks: blocks(part, streaming) });
         }
@@ -226,7 +232,7 @@ function useNativeTurns(input: TurnsInput) {
       if (viewing) text("version", viewing.text, false);
       else for (const block of blocksOf(turn.parts)) {
         // Worüber die Freigabe darunter fragt, steht nicht noch einmal als Schritt darüber.
-        if (Array.isArray(block)) { const steps = shownSteps(!actions || all ? block : block.filter((p) => p.id !== s.approvals[0]?.call.id), !actions || all, (p) => waits(p.id)).map(step); if (steps.length) pieces.push({ id: block[0]!.id, steps }); }
+        if (Array.isArray(block)) { const steps = shownSteps(!actions || all ? block : block.filter((p) => p.id !== s.approvals[0]?.call.id), !actions || all, (p) => waits(p.id)).map((g) => step(turnKey(chat, item.id), g)); if (steps.length) pieces.push({ id: block[0]!.id, steps }); }
         else if (block.kind === "thinking") { if ((!actions || all) && block.text) pieces.push({ id: block.id, thought: blocks(block.text, block.status === "running") }); }
         else if (block.text) text(block.id, block.text, block.status === "running");
       }
@@ -261,7 +267,8 @@ function useNativeTurns(input: TurnsInput) {
     const turns = build().map((t) => ({ ...t, id: turnKey(chat, t.id) })), next = JSON.stringify([chat, turns.map((t) => t.id)]), set = turns.filter((t) => { const text = JSON.stringify(t), same = sent.current.get(t.id) === text; sent.current.set(t.id, text); return !same; });
     if (next === order.current && !set.length) return;
     order.current = next;
-    for (const id of sent.current.keys()) if (!turns.some((t) => t.id === id)) sent.current.delete(id);
+    const here = new Set(turns.map((t) => t.id));
+    for (const id of sent.current.keys()) if (!here.has(id)) sent.current.delete(id);
     sendPart("turns", { page: PAGE, chat, order: turns.map((t) => t.id), set } satisfies TurnsPatch);
   });
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined), late = useRef(0);
@@ -279,9 +286,11 @@ function useNativeTurns(input: TurnsInput) {
   const partOf = (id: string, step: string) => { const at = find(id)?.item; return at?.kind === "assistant" ? at.turn.parts.find((p) => p.id === step) : undefined; };
   return {
     details,
+    /** Die ganze Ausgabe eines Schritts, nicht nur ihr Anfang. */
+    whole: (id: string, step: string) => setWhole((now) => new Set(now).add(id + "\n" + step)),
     version: (id: string, at: number) => setVersions((now) => ({ ...now, [id]: at })),
-    /** Ein Werkzeug an einer Nachricht. Kopieren und Vorlesen übernimmt die Hülle. */
-    tool: (id: string, tool: string): { copy: string } | { speak: string } | null => {
+    /** Ein Werkzeug an einer Nachricht. Kopieren und Vorlesen übernimmt die Hülle. `drawn`: die Fassung, die dort zu sehen war, denn eine andere kommt bis zu 80 ms später an. */
+    tool: (id: string, tool: string, drawn?: number): { copy: string } | { speak: string } | null => {
       const at = find(id);
       if (!at) return null;
       if (at.item.kind === "user") {
@@ -290,7 +299,9 @@ function useNativeTurns(input: TurnsInput) {
         if (tool === "edit" && !actions?.busy) actions?.edit(at.n); else if (tool === "schedule") actions?.schedule?.(at.item.text); else if (tool === "github") input.onGithub(at.item.text);
         return null;
       }
-      const { turn } = at.item, shown = versions[id], earlier = shown !== undefined ? turn.variants[shown]?.text : undefined, text = earlier ?? turn.text;
+      const { turn } = at.item, shown = drawn ?? versions[id] ?? turn.variants.length;
+      if (shown > turn.variants.length) return null;
+      const earlier = turn.variants[shown]?.text, text = earlier ?? turn.text;
       if (tool === "copy") return { copy: text };
       if (tool === "speak") return { speak: speakableText(text) };
       if (tool === "details") details(id); else if (tool === "page") actions?.savePage?.(at.n, earlier);
@@ -305,10 +316,13 @@ function useNativeTurns(input: TurnsInput) {
     },
     open: (id: string, step: string) => { const part = partOf(id, step), page = part && stepPage(part); if (page) go({ name: "page", id: page }); },
     undo: (id: string, step: string) => { const token = partOf(id, step)?.undo; if (token) input.onUndo(step, token); },
-    artifact: (id: string, piece: string) => {
+    artifact: (id: string, piece: string, drawn?: number) => {
       const at = find(id)?.item, cut = piece.lastIndexOf(":");
       if (at?.kind !== "assistant") return;
-      const shown = versions[id], text = piece.startsWith("version:") ? at.turn.variants[shown ?? -1]?.text : at.turn.parts.find((p) => p.id === piece.slice(0, cut))?.text;
+      // War die Fassung beim Tippen noch die letzte und ist es nicht mehr, gibt es ihre Stücke nicht mehr: lieber nichts als ein fremdes.
+      const old = at.turn.variants[drawn ?? versions[id] ?? at.turn.variants.length];
+      if (!!old !== piece.startsWith("version:")) return;
+      const text = old ? old.text : at.turn.parts.find((p) => p.id === piece.slice(0, cut))?.text;
       const found = text && splitArtifacts(text)[Number(piece.slice(cut + 1))];
       if (found && typeof found !== "string") input.onOpenArtifact(found);
     },
@@ -325,6 +339,11 @@ export function openLink(href: string) {
 }
 
 // MARK: Gespräch
+
+/** Jede Rückfrage und jeder Plan trägt eine eigene Nummer: Ein Tipp auf die vorige gilt nicht der, die inzwischen an ihrer Stelle steht. */
+const serials = new WeakMap<object, number>();
+let count = 0;
+const serial = (of: object): number => { let n = serials.get(of); if (!n) serials.set(of, n = ++count); return n; };
 
 /** Worüber gerade entschieden wird. Wer eine Mail bekommt, sagt derselbe Code, der sie sendet. */
 function useToolApproval(chat: string, ask: PendingApproval | undefined): NativeApproval | undefined {
@@ -362,7 +381,9 @@ export function NativeConversation(p: NativeConversationProps) {
   const chat = s.chatID ?? "", mind = useSyncExternalStore(brain?.subscribe ?? quiet, brain?.getState ?? nothing);
   const tell = useEffectEvent(p.onDraft);
   useEffect(() => tell(field.text), [field.text]);
-  const send = (text: string) => { if (p.submit(text) !== false) field.put(""); };
+  /** Womit zuletzt gesendet werden sollte: Darüber fragt die Rückfrage zu privaten Angaben. */
+  const tried = useRef<string>(undefined);
+  const send = (text: string) => { tried.current = text; if (p.submit(text) !== false) field.put(""); };
   const again = useEffectEvent(() => send(field.latest.current));
   useEffect(() => { if (p.again) again(); }, [p.again]);
   const jumped = useEffectEvent(p.onJumped);
@@ -382,25 +403,38 @@ export function NativeConversation(p: NativeConversationProps) {
   const groups = [...new Set(choices.map((r) => r.group))], modelLogo = logoSymbol((active ?? selected?.choice)?.ref);
   const showModels = () => { setPicking(true); void config.loadPlanModels(); void config.loadCatalogs(); };
   useNativePicks(picking ? { id: "model", title: "Model", sections: [
-    ...(thinking ? [{ title: "Thinking", choices: [{ id: "", name: "Default", description: thinking.standard ? "Now " + thinking.standard.name : "" }, ...thinking.efforts].map((e) => ({ label: e.name, ...(e.description ? { detail: e.description } : {}), symbol: thinking.value === e.id ? "checkmark" : "brain", run: () => { if (active) config.setModel(config.withThinking(active.ref, e.id)); } })) }] : []),
+    ...(thinking ? [{ title: "Thinking", choices: [{ id: "", name: "Default", description: thinking.standard ? "Now " + thinking.standard.name : "" }, ...thinking.efforts].map((e) => ({ label: e.name, ...(e.description ? { detail: e.description } : {}), symbol: thinking.value === e.id ? "checkmark" : "brain", run: () => { if (active) config.setModel(config.withThinking(active.ref, e.id), active.account); } })) }] : []),
     ...groups.map((title) => ({ ...(title ? { title } : {}), choices: choices.filter((r) => r.group === title).map((r) => ({ label: r.label, ...(r.detail ? { detail: r.detail } : {}), symbol: logoSymbol(r.connect ?? r.choice?.ref) ?? (r.connect ? "plus" : "cpu"), ...(r.id === value ? { on: true as const } : {}), run: () => pick(r) })) })),
     { choices: [{ label: "Models and providers…", symbol: "gearshape", run: p.onSettings }] },
   ] } : undefined, () => setPicking(false));
 
   useNativePicks(shelfOpen && shelf ? { id: "artifacts", title: "Artifacts", sections: [{ choices: shelf.items.map((a) => ({ label: a.title, detail: formatLabel[a.format], symbol: ARTIFACT_SYMBOL[a.format], run: () => showArtifact(a) })) }] } : undefined, () => setShelfOpen(false));
 
+  const [commanding, setCommanding] = useState(false), [skills, setSkills] = useState<ChatCommand[]>([]);
+  useNativePicks(commanding ? { id: "commands", title: "Commands", sections: [{ choices: [...CHAT_COMMANDS, ...skills].map((c) => ({ label: "/" + c.name, detail: c.description, symbol: c.skill ? "wand.and.stars" : "command", run: () => {
+    // Was einen Zusatz nimmt, nimmt den Entwurf dafür; alles andere geschieht, und der Entwurf bleibt stehen.
+    if (c.skill) brain?.swapChip(undefined, c.skill); else if (c.hint) field.put(`/${c.name} ${field.latest.current}`); else p.submit("/" + c.name);
+  } })) }] } : undefined, () => setCommanding(false));
+
   const missing = p.settled && !s.ready && !p.model.checking, offline = missing && p.model.settings === "sync", check = mind?.privacyCheck, sensitive = mind?.sensitive.length ?? 0;
   const redact = brain?.settings.getState(), chips = mind && ((redact?.skills.auto && (mind.routing?.candidates.length ?? 0) > 0) || mind.chips.length > 0) ? mind.chips : [], others = brain?.alternatives() ?? [];
   const mask = (v: string) => (v.length <= 4 ? "•".repeat(v.length) : v.slice(0, 2) + "•".repeat(Math.min(8, v.length - 4)) + v.slice(-2));
   const plan = s.plan && s.plan.chatID === s.chatID && !s.running ? s.plan : undefined, few = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+  /** Die Antwort gilt dem Text, nach dem gefragt wurde. Steht inzwischen ein anderer im Feld, geht er nicht damit hinaus: Wer ihn sendet, wird neu gefragt. */
+  const release = (choice: "raw" | "redact", first?: () => void) => {
+    if (field.latest.current !== tried.current) { brain!.dismissPrivacyCheck(); return; }
+    brain!.decide(choice);
+    first?.();
+    again();
+  };
   const notes: (NativeNote & { press: Record<string, () => void> })[] = [
     ...(p.loadError ? [{ id: "agents", symbol: "exclamationmark.triangle", lines: ["Agents could not be loaded. Check your connection."], buttons: [], press: {} }] : []),
     ...(p.elsewhere ? [{ id: "elsewhere", symbol: "hand.raised", lines: [`“${p.elsewhere.title || "Another chat"}” needs your approval.`], buttons: [{ id: "open", label: "Open chat" }], press: { open: () => p.onOpen(p.elsewhere!.id) } }] : []),
-    ...(plan ? [{ id: "plan", symbol: "list.bullet.clipboard", title: `Plan ready: ${few(plan.steps.length, "change")}`, lines: plan.steps.map((x, i) => `${i + 1}. ${stepLabel(x.name)}`), buttons: [{ id: "run", label: "Run plan", primary: true as const }, { id: "dismiss", label: "Dismiss", quiet: true as const }], press: { run: () => void controller.runPlan(), dismiss: () => controller.dismissPlan() } }] : []),
+    ...(plan ? [{ id: "plan:" + serial(plan), symbol: "list.bullet.clipboard", title: `Plan ready: ${few(plan.steps.length, "change")}`, lines: plan.steps.map((x, i) => `${i + 1}. ${stepLabel(x.name)}`), buttons: [{ id: "run", label: "Run plan", primary: true as const }, { id: "dismiss", label: "Dismiss", quiet: true as const }], press: { run: () => void controller.runPlan(), dismiss: () => controller.dismissPlan() } }] : []),
     ...(s.compacting ? [{ id: "compacting", lines: ["Summarizing earlier messages…"], buttons: [], press: {} }] : []),
-    ...(check ? [{ id: "privacy", symbol: "lock", title: few(check.hits.length, "sensitive detail"), lines: [check.hits.slice(0, 4).map((h) => `${REDACT_KIND_LABELS[h.kind] ?? h.kind} ${mask(h.value)}`).join(", ") + (check.hits.length > 4 ? " …" : "")],
+    ...(check ? [{ id: "privacy:" + serial(check), symbol: "lock", title: few(check.hits.length, "sensitive detail"), lines: [check.hits.slice(0, 4).map((h) => `${REDACT_KIND_LABELS[h.kind] ?? h.kind} ${mask(h.value)}`).join(", ") + (check.hits.length > 4 ? " …" : "")],
       buttons: [{ id: "redact", label: "Redact and send", primary: true as const }, { id: "raw", label: "Send anyway" }, ...(p.useLocal ? [{ id: "local", label: "Use local model" }] : []), { id: "cancel", label: "Cancel", quiet: true as const }],
-      press: { redact: () => { brain!.decide("redact"); again(); }, raw: () => { brain!.decide("raw"); again(); }, local: () => { brain!.decide("raw"); p.useLocal?.(); again(); }, cancel: () => brain!.dismissPrivacyCheck() } }]
+      press: { redact: () => release("redact"), raw: () => release("raw"), local: () => release("raw", p.useLocal), cancel: () => brain!.dismissPrivacyCheck() } }]
       : sensitive ? [{ id: "sensitive", symbol: "lock", lines: [`${few(sensitive, "sensitive detail")}${redact?.redact.enabled || mind?.redactOnce ? " will be redacted before sending." : " in this message."}`],
         buttons: redact?.redact.enabled ? [] : [{ id: "once", label: mind?.redactOnce ? "Don’t redact" : "Redact" }], press: { once: () => brain!.setRedactOnce(!mind?.redactOnce) } }] : []),
     ...(s.editing !== undefined ? [{ id: "editing", symbol: "pencil", lines: ["Sending replaces this message and everything after it."], buttons: [{ id: "cancel", label: "Cancel" }], press: { cancel: p.onCancelEdit } }] : []),
@@ -412,7 +446,7 @@ export function NativeConversation(p: NativeConversationProps) {
   // Geräte und private Aktionen zeigen sich erst, wenn der Server sie kennt; ihre Knöpfe stehen im Menü am Feld.
   const [found, setFound] = useState<string[]>([]);
   useEffect(() => {
-    const look = () => setFound((old) => { const next = [...extras.current?.querySelectorAll(":scope > * button") ?? []].map((b) => b.textContent?.trim() ?? ""); return next.join() === old.join() ? old : next; });
+    const look = () => setFound((old) => { const next = [...extras.current?.querySelectorAll(":scope > * button") ?? []].map((b) => b.textContent?.trim() ?? "").filter((l, i, all) => l && all.indexOf(l) === i); return next.join() === old.join() ? old : next; });
     const seen = new MutationObserver(look);
     seen.observe(extras.current!, { childList: true, subtree: true });
     look();
@@ -423,8 +457,10 @@ export function NativeConversation(p: NativeConversationProps) {
     ...(p.projects.length ? [{ id: "project", label: "Project", symbol: "folder", choices: p.projects.map((x) => ({ id: x.id, label: x.name })), run: p.onProject }] : []),
     ...(others.length ? [{ id: "skill", label: "Add a skill", symbol: "wand.and.stars", choices: others.map((a) => ({ id: a.id, label: a.name })), run: (id: string) => { const a = others.find((x) => x.id === id); if (a) brain!.swapChip(undefined, a); } }] : []),
     ...(p.writable ? [{ id: "schedule", label: "Schedule…", symbol: "calendar", run: () => p.onSchedule(field.latest.current) }] : []),
-    { id: "commands", label: "Commands", symbol: "command", run: () => field.put("/") },
-    ...found.map((label, i) => ({ id: "extra:" + i, label, symbol: label === "Devices" ? "desktopcomputer" : "key", run: () => extras.current?.querySelectorAll<HTMLButtonElement>(":scope > * button")[i]?.click() })),
+    // Ist schon etwas geschrieben, kommen die Befehle in einem eigenen Blatt: Ein „/“ an seiner Stelle nähme den Entwurf mit.
+    { id: "commands", label: "Commands", symbol: "command", run: () => { if (!field.latest.current.trim()) field.put("/"); else { setCommanding(true); void brain?.client.skills().then((k) => setSkills(skillCommands(k)), () => undefined); } } },
+    // Nach dem Namen, nicht nach dem Platz: Kommt ein Knopf dazu, während das Menü offen steht, träfe ein Tipp sonst den Nachbarn.
+    ...found.map((label) => ({ id: "extra:" + label, label, symbol: label === "Devices" ? "desktopcomputer" : "key", run: () => [...extras.current?.querySelectorAll<HTMLButtonElement>(":scope > * button") ?? []].find((b) => b.textContent?.trim() === label)?.click() })),
   ];
   const suggest = field.mentions(rows) ?? p.commands.slice(0, 8).map((c) => rows.row({ id: "/" + c.name, title: "/" + c.name, detail: c.description, lead: { symbol: c.skill ? "wand.and.stars" : "command" } }, () => p.onCommand(c)));
   useNativePart("chat", {
@@ -435,7 +471,7 @@ export function NativeConversation(p: NativeConversationProps) {
       chips: chips.map((c) => ({ id: c.id, label: c.name, on: true })), menu: menu.map(({ run: _, ...m }) => m), model: selected ? shortTitle(config, selected, true) : s.ready ? "Scripted" : p.model.checking ? "Checking…" : offline ? "Server offline" : "No model", ...(modelLogo ? { logo: modelLogo } : {}),
       ...(s.running ? { running: true as const } : {}), send: (s.ready && !config.needsApproval()) || /^\/schedule\b/.test(field.text), write: !s.loading },
   }, {
-    ...rows.on, ...turns, image: picture, type: field.type, send: (value: string) => { const text = field.type(value); if (text.trim() && !s.loading) send(text); }, stop: () => controller.stop(), link: openLink, model: showModels,
+    ...rows.on, ...turns, image: picture, type: field.type, send: (value: string, rev?: number) => { if (field.stale(rev)) return; const text = field.type(value); if (text.trim() && !s.loading) send(text); }, stop: () => controller.stop(), link: openLink, model: showModels,
     button: (id: string, button: string) => notes.find((n) => n.id === id)?.press[button]?.(),
     menu: (id: string, choice?: string) => menu.find((m) => m.id === id)?.run?.(choice ?? ""),
     chip: (id: string) => brain?.removeChip(id), now: (id: string) => controller.sendNow(id), drop: (id: string) => controller.removeQueued(id),
@@ -462,7 +498,7 @@ const nothing = () => undefined;
 /** Ein Gespräch aus Claude Code oder Codex: nur lesen, und wie es weitergeht. */
 export function NativeCliChat({ session, connection, onBack }: { session: CliSession; connection: CodingConnection; onBack: () => void }) {
   const cli = useCliTranscript(session, connection), [github, setGithub] = useState<{ text: string; n: number }>({ text: "", n: 0 });
-  const turns = useNativeTurns({ s: IDLE, items: cli.items ?? [], chat: cliKey(session), resumable: false, onRetry: cli.retry, onUndo: () => undefined, onOpenArtifact: () => undefined, onGithub: (text) => setGithub((g) => ({ text, n: g.n + 1 })) });
+  const turns = useNativeTurns({ s: IDLE, items: cli.items ?? [], chat: cliKey(session), plain: true, resumable: false, onRetry: cli.retry, onUndo: () => undefined, onOpenArtifact: () => undefined, onGithub: (text) => setGithub((g) => ({ text, n: g.n + 1 })) });
   const press: Record<string, () => void> = { copy: () => void cli.copy(), resume: () => void cli.resume(), retry: cli.retry };
   useNativePart("chat", {
     page: PAGE, title: session.title || "Untitled", detail: cli.origin + (cli.live ? " · Live" : ""), queue: [], ...(!cli.items && !cli.error ? { loading: true as const } : {}), ...(cli.error ? { error: cli.error } : {}),

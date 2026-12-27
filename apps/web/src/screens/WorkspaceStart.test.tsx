@@ -165,3 +165,56 @@ it("a company sign-in started at one address does not open the workspace after t
     expect(view.field("Server address").value).toBe("https://two.example");
   } finally { view.close(); }
 });
+
+it("ein getippter Link fragt nichts nach Zugangsdaten, bis er gelesen ist", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ configured: true })));
+  const view = mountView(<WorkspaceStart begin={vi.fn()} />);
+  const label = "Server address or pairing link", link = "based://pair?url=https%3A%2F%2Fb.example&token=bdp_moc";
+  try {
+    view.press("Open an existing workspace");
+    view.type(label, "https://a.example");
+    await vi.waitFor(() => expect(view.maybeButton("Sign in")).toBeDefined());
+    // Zeichen für Zeichen: Der Link steht als Text da.
+    for (let n = 1; n <= link.length; n++) view.type(label, link.slice(0, n));
+    expect(view.field(label).value).toBe(link);
+    expect(view.maybeField("Password")).toBeNull();
+    expect(view.maybeButton("Sign in")).toBeUndefined();
+    expect(view.maybeButton("Use a code")).toBeUndefined();
+    // Ein Zeichen ersetzt, ein Stück dazu: immer noch derselbe Entwurf.
+    view.type(label, link.replace("b.example", "c.example"));
+    expect(view.field(label).value).toContain("c.example");
+    view.press("Connect");
+    expect(view.field(label).value).toBe("https://c.example");
+    expect(view.host.textContent).toContain("Check the server address.");
+  } finally { view.close(); }
+});
+
+it("iPhone-App: derselbe Fehler noch einmal zählt neu, und ein Tipp auf dem vorigen Schritt gilt nicht mehr", async () => {
+  type Sent = { part: string; model: { at: string; steps: { id: string; error?: string; tries?: number }[] } | null };
+  const sent: Sent[] = [];
+  const shell = window as unknown as { basedShell?: unknown; webkit?: unknown; basedScreens: { from(part: string, seat: string, name: string, ...values: unknown[]): unknown } };
+  shell.basedShell = { screens: true };
+  shell.webkit = { messageHandlers: { basedBars: { postMessage: async (body: Sent) => { sent.push(body); return true; } } } };
+  vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => undefined, removeEventListener: () => undefined }));
+  const begin = vi.fn(), view = mountView(<WorkspaceStart begin={begin} />);
+  const step = () => { const m = sent.at(-1)!.model!; return m.steps.find((s) => s.id === m.at)!; };
+  const act = (seat: string, name: string, ...values: unknown[]) => flushSync(() => { shell.basedScreens.from("start", seat, name, ...values); });
+  try {
+    await vi.waitFor(() => expect(step().id).toBe("question"));
+    act("question", "press", "join");
+    await vi.waitFor(() => expect(step().id).toBe("join"));
+    act("question", "press", "begin");
+    expect(begin).not.toHaveBeenCalled();
+    act("join", "link", "");
+    await vi.waitFor(() => expect(step().tries).toBe(1));
+    act("join", "link", "https://example.org");
+    await vi.waitFor(() => expect(step().tries).toBe(2));
+    expect(step().error).toContain("Copy a single-use pairing link");
+    act("join", "link", null);
+    await vi.waitFor(() => expect(step().error).toBe("Paste the link into the address field."));
+  } finally {
+    view.close();
+    delete shell.basedShell;
+    delete shell.webkit;
+  }
+});

@@ -85,13 +85,13 @@ export function RoutinesView({ client, snap, onEdit, target }: RoutinesViewProps
 
   return (
     <section className="team-routines" aria-label="Routines" data-testid="team-routines">
-      <p className="t-desc">A routine is a task an agent does by itself: on a schedule, or when something happens, such as a new page, a changed row or an upcoming calendar event. It runs while Based is open, or on your server if one with a model is set up.</p>
+      <p className="t-desc">Routines run on a schedule, or when something happens. Keep Based open or connect a server with a model.</p>
       {error ? <p className="t-desc routine-error" role="alert" data-testid="routine-error">{error}</p> : null}
       {routines.length ? (
-        <ul className="group" aria-label="Your routines">
+        <ul className="group lines" aria-label="Your routines">
           {routines.map((r) => (
             <li key={r.id} className="row" aria-label={r.name} data-off={r.enabled ? undefined : ""} data-item={r.id} data-object={`routine:${r.id}`} data-target={target === r.id ? "" : undefined} tabIndex={target === r.id ? -1 : undefined}>
-              <span className="tile"><Icon name={ICON[r.start]} /></span>
+              <span className="routine-icon" aria-hidden="true"><Icon name={ICON[r.start]} size={16} /></span>
               <span className="grow team-text">
                 <strong title={r.name}>{r.name}</strong>
                 <span className="t-desc" title={r.detail}>{r.detail}</span>
@@ -107,15 +107,15 @@ export function RoutinesView({ client, snap, onEdit, target }: RoutinesViewProps
       {presets.length ? (
         <>
           <h2 className="t-section">Start from a template</h2>
-          <ul className="group" aria-label="Templates" data-testid="team-routine-presets">
+          <ul className="group lines" aria-label="Templates" data-testid="team-routine-presets">
             {presets.map((p) => (
               <li key={p.id} className="row" aria-label={p.name}>
-                <span className="tile"><Icon name={presetIcon(p)} /></span>
+                <span className="routine-icon" aria-hidden="true"><Icon name={presetIcon(p)} size={16} /></span>
                 <span className="grow team-text">
                   <strong>{p.name}</strong>
                   <span className="t-desc" title={p.description}>{p.description}</span>
                 </span>
-                <BasedButton label="Add" ariaLabel={`Add ${p.name}`} onClick={() => onEdit({ preset: p })} />
+                <BasedButton variant="ghost" label="Add" ariaLabel={`Add ${p.name}`} onClick={() => onEdit({ preset: p })} />
               </li>
             ))}
           </ul>

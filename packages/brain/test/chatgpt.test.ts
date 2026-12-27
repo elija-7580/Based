@@ -56,7 +56,8 @@ describe("BSD-257 Codex-Login", () => {
 
   it("Claude-Abo: Status je Fund", () => {
     const base = { agentEnabled: true, path: "/bin/claude", version: "2.1.0 (Claude Code)", loggedIn: true, npx: true, cwd: "/w", install: "npm i -g @anthropic-ai/claude-code" };
-    expect(claudePlanStatus(base)).toMatchObject({ ready: true, agent: "claude", summary: "Logged in through Claude Code (2.1.0 (Claude Code))." });
+    expect(claudePlanStatus(base)).toMatchObject({ ready: true, agent: "claude", summary: "Logged in through Claude Code (2.1.0)." });
+    expect(claudePlanStatus({ ...base, version: "2.1 (beta) (Claude Code)" }).summary).toBe("Logged in through Claude Code (2.1 (beta)).");
     expect(claudePlanStatus({ ...base, agentEnabled: false })).toMatchObject({ ready: false, summary: expect.stringContaining("turned off") });
     expect(claudePlanStatus({ ...base, path: undefined })).toMatchObject({ ready: false, installed: false, fix: "npm i -g @anthropic-ai/claude-code" });
     expect(claudePlanStatus({ ...base, loggedIn: false })).toMatchObject({ ready: false, fix: "claude" });

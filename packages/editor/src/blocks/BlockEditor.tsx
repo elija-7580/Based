@@ -2830,6 +2830,7 @@ function ButtonBlock({ block: b, depth }: { block: Block; depth: number }) {
       if (r.pause) setPause(r.pause);
     } finally { running.current = false; setBusy(false); }
   };
+  useEffect(() => { if (editable && wanted === b.id) { wanted = undefined; setEditing(true); } }, [b.id, editable]);
   return (
     <div className="bx2-embed bx2-btn" data-embed="" contentEditable={false} data-editing={editing ? "" : undefined}>
       <span className="bx2-btn-row">
@@ -2848,6 +2849,11 @@ function ButtonBlock({ block: b, depth }: { block: Block; depth: number }) {
     </div>
   );
 }
+
+/** Knopf, dessen Einstellungen beim nächsten Zeichnen offen stehen: Die iPhone-App führt über „Edit button“ hierher.
+ *  Ohne Kennung gilt der Wunsch nicht mehr (die Seite wurde verlassen, bevor der Knopf da war). */
+let wanted: string | undefined;
+export function openButtonSetup(id: string | undefined) { wanted = id; }
 
 function ButtonSetup({ block: b, depth, onDone }: { block: Block; depth: number; onDone: () => void }) {
   const { store, props, ctrl } = useLiveCtx();

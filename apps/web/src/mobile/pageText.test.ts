@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { blockCommands as cmd, MemoryPersistence, plainText, WorkspaceStore, type Block, type WireRecord } from "@based/core";
 import { slashItemsFor } from "@based/editor";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { nativePageFits, PageText, type NativeLine, type PageEdit, type PagePatch, type PageSuggestion } from "./pageText.js";
 
 const record = (id: string, type: string, parent: string, sk: string, text: string): WireRecord =>
@@ -123,7 +123,7 @@ describe("Seite als Text der iPhone-App", () => {
     field.at("Los ");
     field.type("/head");
     expect(field.suggest[0]!.title).toBe("Heading 1");
-    field.edit({ op: "pick", id: "0" });
+    field.edit({ op: "pick", id: field.suggest[0]!.id });
     field.settle();
     expect(kinds(store, pageID)).toEqual(["text:Los ", "heading1:"]);
     expect(field.suggest).toEqual([]);
@@ -132,11 +132,11 @@ describe("Seite als Text der iPhone-App", () => {
     await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
     field.take();
     expect(field.suggest.at(-1)!.title).toBe("New page “Anna”");
-    field.edit({ op: "pick", id: "0" });
+    field.edit({ op: "pick", id: field.suggest[0]!.id });
     field.settle();
     expect(field.lines[1]!.runs).toMatchObject([{ t: "Titel " }, { t: "Anna", atom: true }, { t: " " }]);
     field.type("\n/page");
-    field.edit({ op: "pick", id: String(field.suggest.findIndex((s) => s.title === "Page")) });
+    field.edit({ op: "pick", id: field.suggest.find((s) => s.title === "Page")!.id });
     field.settle();
     expect(opened).toHaveLength(1);
   });
@@ -168,19 +168,20 @@ describe("Seite als Text der iPhone-App", () => {
     const { store, pageID, field } = open(["Eins", "Zwei", "Drei"]);
     field.edit({ op: "turn", from: 0, to: 9, type: "bulletedList" });
     field.settle();
-    const copy = field.page.copy(0, 9);
+    const copy = field.page.copy(0, 9, field.rev);
     expect(copy.text).toContain("- Eins");
-    expect(field.page.copy(1, 3)).toEqual({ text: "in" });
+    expect(field.page.copy(1, 3, field.rev)).toEqual({ text: "in" });
     field.edit({ op: "paste", from: 10, to: 14, ...copy });
     field.settle();
     expect(kinds(store, pageID)).toEqual(["bulletedList:Eins", "bulletedList:Zwei", "bulletedList:Eins", "bulletedList:Zwei"]);
   });
 
-  it("schneidet ein Diagramm oder einen Trenner allein aus und fügt es wieder ein", () => {
+  it("schneidet ein Diagramm oder einen Trenner allein aus und fügt es wieder ein", async () => {
     for (const [type, props] of [["code", { language: "mermaid" }], ["divider", {}]] as const) {
       const { store, pageID, field } = open(["Eins", "graph TD", "Drei"]);
       store.transact("Art", (tx) => tx.update("b1", (b) => { b.type = type; b.props = { ...props }; if (type === "divider") delete b.text; }));
-      field.page.later();
+      // Die Hülle bekommt den neuen Stand, bevor jemand darin etwas wählt.
+      await Promise.resolve();
       field.settle();
       const before = kinds(store, pageID);
       const at = cmd.flatText(cmd.flatPage(store, pageID)).indexOf(cmd.FLAT_OBJECT);
@@ -278,5 +279,253 @@ describe("Seite als Text der iPhone-App", () => {
     store.transact("Seed", (tx) => { tx.put(shut("t", "a1")); tx.put(record("m", "meetingSection", "b:t", "a0", "")); });
     expect(nativePageFits(store, pageID)).toBe(true);
     expect(nativePageFits(store, pageID, true)).toBe(false);
+  });
+
+  // Astra Pro P3: Zwischen dem Stand, den das Feld zeigt, und der Seite liegen Änderungen eines anderen Geräts.
+  const foreign = (store: WorkspaceStore, id: string, from: number, to: number, text: string) => cmd.replaceText(store, { blockId: id, from, to }, text);
+
+  it("löscht den Block, auf dem die Schreibmarke steht, auch wenn sich davor und dahinter etwas geändert hat", () => {
+    const { store, pageID, field } = open(["A", "B", "C"]);
+    field.edit({ op: "delete", from: 2, to: 2 });
+    foreign(store, "b0", 0, 0, "XX");
+    foreign(store, "b2", 1, 1, "!");
+    field.settle();
+    expect(kinds(store, pageID)).toEqual(["text:XXA", "text:C!"]);
+  });
+
+  it("schreibt hinter dem eigenen Wort weiter, wenn ein anderes Gerät in derselben Zeile davor einfügt", async () => {
+    const { store, pageID, field } = open(["A"]);
+    field.caret = 1;
+    field.put("!");
+    field.send();
+    foreign(store, "b0", 0, 0, "XX");
+    await Promise.resolve();
+    field.put("?");
+    field.settle();
+    expect(kinds(store, pageID)).toEqual(["text:XXA!?"]);
+  });
+
+  it("entfernt nichts, was im Feld nicht gewählt war", () => {
+    const { store, pageID, field } = open(["Eins", "Zwei", "Drei"]);
+    // Ein anderes Gerät fügt eine Zeile in die Auswahl ein, schreibt an ihre Ränder und ersetzt ein Wort.
+    field.put("", 0, 10);
+    cmd.insertBlock(store, { after: "b0" }, "text", { text: "Neu" });
+    field.settle();
+    expect(kinds(store, pageID)).toEqual(["text:Eins", "text:Neu", "text:Zwei", "text:Drei"]);
+    expect(field.text).toBe(shown(store, pageID));
+    field.put("", 0, 4);
+    foreign(store, "b0", 0, 0, "<");
+    foreign(store, "b0", 5, 5, ">");
+    field.settle();
+    expect(kinds(store, pageID)[0]).toBe("text:<>");
+    field.put("", 3, 6);
+    foreign(store, field.lines[1]!.id, 0, 3, "Rot");
+    field.settle();
+    expect(kinds(store, pageID)[1]).toBe("text:Rot");
+  });
+
+  it("schneidet nur aus, was in der Zwischenablage liegt", () => {
+    const { store, pageID, field } = open(["Rot und Blau"]);
+    foreign(store, "b0", 1, 1, "xx");
+    field.edit({ op: "text", from: 0, to: 3, insert: "", only: "Rot" });
+    field.settle();
+    expect(kinds(store, pageID)).toEqual(["text:Rxxot und Blau"]);
+    field.edit({ op: "text", from: 0, to: 5, insert: "", only: "Rxxot" });
+    field.settle();
+    expect(kinds(store, pageID)).toEqual(["text: und Blau"]);
+  });
+
+  it("nimmt, wer nach dem Ausschneiden gleich weiterschreibt, nichts vom Rest", () => {
+    const { store, pageID, field } = open(["Rotkohl", "B"]);
+    // Das Feld zeigt bis zur Antwort noch alles, die Auswahl steht noch darauf.
+    field.edit({ op: "text", from: 0, to: 3, insert: "", only: "Rot" });
+    field.put("X", 0, 3);
+    field.settle();
+    expect(kinds(store, pageID)).toEqual(["text:Xkohl", "text:B"]);
+  });
+
+  it("legt für Getipptes einen eigenen Absatz an, wenn ein anderes Gerät den Block gelöscht hat", () => {
+    const { store, pageID, field } = open(["A", "B", "C"]);
+    field.caret = 3;
+    for (const c of "neu") field.put(c);
+    cmd.deleteBlocks(store, ["b1"]);
+    field.settle();
+    expect(kinds(store, pageID)).toEqual(["text:A", "text:neu", "text:C"]);
+    expect(field.caret).toBe("A\nneu".length);
+    // Löschen und Umwandeln treffen dann niemanden.
+    field.edit({ op: "delete", from: 3, to: 3 });
+    cmd.deleteBlocks(store, [field.lines[1]!.id]);
+    field.settle();
+    expect(kinds(store, pageID)).toEqual(["text:A", "text:C"]);
+  });
+
+  it("schreibt nach Return im Titel und nach „/“ dort weiter, wohin es ging, auch vor der Antwort", () => {
+    const { store, pageID, field } = open(["Alt"]);
+    field.edit({ op: "start", text: "Rest" });
+    field.caret = 0;
+    for (const c of "Neu ") field.put(c);
+    field.settle();
+    expect(kinds(store, pageID)).toEqual(["text:Neu Rest", "text:Alt"]);
+    field.at("Alt");
+    field.type(" /head");
+    field.edit({ op: "pick", id: field.suggest[0]!.id });
+    for (const c of "Titel") field.put(c);
+    field.settle();
+    expect(kinds(store, pageID)).toEqual(["text:Neu Rest", "text:Alt ", "heading1:Titel"]);
+  });
+
+  it("löscht die erste Zeile mit ⌫ nur, solange nichts darin steht", () => {
+    const { store, pageID, field } = open(["", "Danach"]);
+    field.edit({ op: "delete", from: 0, to: 0, empty: true });
+    foreign(store, "b0", 0, 0, "X");
+    field.settle();
+    expect(kinds(store, pageID)).toEqual(["text:X", "text:Danach"]);
+    foreign(store, "b0", 0, 1, "");
+    field.edit({ op: "delete", from: 0, to: 0, empty: true });
+    field.settle();
+    expect(kinds(store, pageID)).toEqual(["text:Danach"]);
+  });
+
+  it("kopiert über Absätze hinweg genau den gewählten Ausschnitt", () => {
+    const { store, pageID, field } = open(["Alpha", "Mitte", "Beta"]);
+    store.transact("Seed", (tx) => tx.put(record("k", "text", "b:b2", "a0", "Darunter")));
+    const copy = field.page.copy(2, 14, field.rev);
+    expect(copy.text).toContain("pha");
+    expect(copy.text).toContain("Mitte");
+    expect(copy.text).not.toMatch(/Al|ta|Darunter/);
+    const { store: other, pageID: there, field: into } = open([""]);
+    into.edit({ op: "paste", from: 0, to: 0, ...copy });
+    into.settle();
+    expect(kinds(other, there)).toEqual(["text:pha", "text:Mitte", "text:Be"]);
+    // Auch im selben Workspace gilt der Ausschnitt, nicht der Block, den es dort noch ganz gibt.
+    field.edit({ op: "paste", from: 5, to: 5, ...copy });
+    field.settle();
+    expect(shown(store, pageID)).toBe("Alpha\npha\nMitte\nBe\nMitte\nBeta\nDarunter\n");
+    expect(field.page.copy(0, 9, field.rev).text).toBe("Alpha\n\npha");
+    expect(field.page.copy(0, 6, field.rev)).toEqual({ text: "Alpha\n" });
+    // Ganze Blöcke bleiben, was sie sind.
+    expect(JSON.parse(field.page.copy(0, 9, field.rev).based!)).not.toHaveProperty("part");
+  });
+
+  it("lässt die Auswahl stehen, wenn sich nichts einfügen lässt", () => {
+    const { store, pageID, field } = open(["ABC"]);
+    field.edit({ op: "paste", from: 0, to: 3, text: "", based: "{}" });
+    field.edit({ op: "paste", from: 0, to: 3, text: "", plain: true, based: field.page.copy(0, 3, field.rev).based ?? "" });
+    field.settle();
+    expect(kinds(store, pageID)).toEqual(["text:ABC"]);
+  });
+
+  it("fügt aus der Liste nur ein, was angetippt wurde, und nur an Stelle des Getippten", async () => {
+    const { store, pageID, field } = open(["Los"]);
+    field.at("Los");
+    field.type(" /head");
+    const old = field.suggest[1]!;
+    expect(old.title).toBe("Heading 2");
+    field.type("ing 1");
+    field.edit({ op: "pick", id: old.id });
+    field.settle();
+    expect(kinds(store, pageID)).toEqual(["text:Los /heading 1"]);
+    for (let i = 0; i < 10; i++) field.back();
+    field.settle();
+    field.type("/ta");
+    const table = field.suggest.find((s) => s.title === "Simple table")!;
+    foreign(store, "b0", 0, 0, "XYZ");
+    field.edit({ op: "pick", id: table.id });
+    field.settle();
+    expect(kinds(store, pageID).slice(0, 2)).toEqual(["text:XYZLos ", "table:"]);
+    // Ersetzt ein anderes Gerät gerade das Suchwort, bleibt alles stehen.
+    field.at("XYZLos ");
+    field.type("/ta");
+    foreign(store, "b0", 8, 10, "to do");
+    field.edit({ op: "pick", id: table.id });
+    field.settle();
+    expect(kinds(store, pageID)[0]).toBe("text:XYZLos /to do");
+    await Promise.resolve();
+  });
+
+  it("zählt verschachtelte Listen über z und x hinaus weiter", () => {
+    const store = new WorkspaceStore({ persistence: new MemoryPersistence([record("P", "page", "w", "a0", "Page"), record("o", "numberedList", "b:P", "a0", "o"),
+      ...Array.from({ length: 28 }, (_, i) => record("l" + i, "numberedList", "b:o", "a" + String(i).padStart(2, "0") + "a", "")), ...Array.from({ length: 14 }, (_, i) => record("r" + i, "numberedList", "b:l0", "a" + String(i).padStart(2, "0") + "a", ""))]), node: "n", now: () => 1000 });
+    const sent: PagePatch[] = [];
+    new PageText({ store, pageID: "P", send: (p) => void sent.push(p), page: () => ({ title: "", lead: { symbol: "x" } }), slash: [], slashLead: () => ({ symbol: "x" }), mentions: async () => [], mentionLead: () => ({ symbol: "x" }), open: () => undefined }).start();
+    const mark = (id: string) => sent[0]!.lines.find((l) => l.id === id)!.mark;
+    expect(["l0", "l25", "l26", "l27"].map(mark)).toEqual(["a.", "z.", "aa.", "ab."]);
+    expect(["r3", "r8", "r9", "r10", "r13"].map(mark)).toEqual(["iv.", "ix.", "x.", "xi.", "xiv."]);
+  });
+
+  it("schreibt nach dem Einfügen dahinter weiter, auch vor der Antwort und über eine Auswahl", () => {
+    const a = open(["Z"]);
+    a.field.caret = 0;
+    a.field.edit({ op: "paste", from: 0, to: 0, text: "A" });
+    a.field.put("B", 0);
+    a.field.settle();
+    expect(kinds(a.store, a.pageID)).toEqual(["text:ABZ"]);
+    const b = open(["alt Z"]);
+    b.field.edit({ op: "paste", from: 0, to: 3, text: "A" });
+    b.field.put("B", 0, 3);
+    b.field.settle();
+    expect(kinds(b.store, b.pageID)).toEqual(["text:AB Z"]);
+  });
+
+  it("fordert den Anfang ein paarmal neu an, wenn er nicht ankommt", () => {
+    vi.useFakeTimers();
+    try {
+      const { store, pageID } = pageStore(["Eins"]);
+      const sent: PagePatch[] = [];
+      let takes = 2;
+      const page: PageText = new PageText({ store, pageID, send: (p) => { sent.push(p); if (sent.length <= takes) page.missed(p.first === true); }, page: () => ({ title: "", lead: { symbol: "x" } }), slash: [], slashLead: () => ({ symbol: "x" }), mentions: async () => [], mentionLead: () => ({ symbol: "x" }), open: () => undefined });
+      page.start();
+      vi.advanceTimersByTime(60_000);
+      expect(sent.map((p) => p.first)).toEqual([true, true, true]);
+      takes = Infinity;
+      page.missed(true);
+      vi.advanceTimersByTime(60_000);
+      expect(sent.length).toBe(5);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("hakt nichts ab und klappt nichts zu, was inzwischen auf einer anderen Seite steht", async () => {
+    const { store, field } = open(["Eins", "Zwei"]);
+    store.transact("Seed", (tx) => { tx.put(record("Q", "page", "w", "a1", "Other")); tx.put(record("t", "todo", "b:P", "a1", "Tun")); tx.put(shut("f", "a2")); });
+    await Promise.resolve();
+    field.take();
+    store.transact("Move", (tx) => { for (const id of ["t", "f"]) tx.update(id, (b) => { b.parent = "b:Q"; }); });
+    field.take();
+    const before = JSON.stringify([store.blocks.get("t"), store.blocks.get("f")]);
+    field.edit({ op: "check", id: "t" });
+    field.edit({ op: "fold", id: "f" });
+    field.settle();
+    expect(JSON.stringify([store.blocks.get("t"), store.blocks.get("f")])).toBe(before);
+  });
+
+  it("verliert keinen Buchstaben, wenn zwei Geräte zugleich schreiben", async () => {
+    let seed = 11, letter = 0x4e00;
+    const roll = (n: number) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return (seed >> 8) % n; };
+    for (let round = 0; round < 100; round++) {
+      const { store, pageID, field } = open(["Alpha", "Beta", "", "Gamma"]);
+      const made = new Set<string>(), gone = new Set<string>();
+      const fresh = () => { const c = String.fromCharCode(letter++); made.add(c); return c; };
+      for (let i = 0; i < 50; i++) {
+        const what = roll(12), len = field.text.length;
+        if (what < 4) field.put(fresh());
+        else if (what === 4) field.put("\n");
+        else if (what === 5) { if (field.caret) gone.add(field.text[field.caret - 1]!); field.back(); }
+        else if (what === 6) field.caret = roll(len);
+        else if (what === 7) { const a = roll(len + 1), b = Math.min(len, a + roll(6)); for (const c of field.text.slice(a, b)) gone.add(c); if (a < b) field.put("", a, b); }
+        else if (what === 8) field.send();
+        else if (what === 9) field.take();
+        else {
+          const lines = cmd.flatPage(store, pageID), l = lines[roll(lines.length)];
+          if (l) { const at = roll(l.length + 1); foreign(store, l.id, at, at, fresh()); }
+          if (roll(2)) await Promise.resolve();
+        }
+      }
+      field.settle();
+      await Promise.resolve();
+      field.settle();
+      const text = shown(store, pageID);
+      expect(field.text).toBe(text);
+      expect([...made].filter((c) => !gone.has(c) && text.split(c).length !== 2)).toEqual([]);
+    }
   });
 });

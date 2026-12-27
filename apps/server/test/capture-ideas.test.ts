@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { afterEach, expect, it, vi } from "vitest";
-import { createPage, derivedID, plainText, replaceTranscript, MemoryPersistence, WorkspaceStore } from "@based/core";
+import { createPage, derivedID, meetingTranscript, plainText, replaceTranscript, MemoryPersistence, WorkspaceStore } from "@based/core";
 import { AgentStore, getRecord, NOTIFICATION_TYPE, saveQuickCapture, ScriptedEngine, updateRecord, type NotificationData } from "@based/brain";
 import { auth, get, post, startApp } from "./helpers.js";
 
@@ -85,6 +85,29 @@ it("waits for the actual Watch transcript and stores elaboration, not a file rec
   await vi.waitFor(() => expect(read("watch", "voice")?.status).toBe("filed"));
   expect(engine.requests[0]?.prompt).toContain("Ask five visitors");
   expect(engine.requests[0]?.prompt).not.toContain("voice.m4a");
+});
+
+it("files a voice idea when the reopened app writes the same transcript before it has seen the server's", async () => {
+  let release = () => {};
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const { open, tick, engine } = await fixture(new ScriptedEngine({ script: success, delayMs: 1, sleep: () => gate }));
+  const { app, store, read } = await open(true);
+  const parentID = createPage(store, { title: "Ideas" });
+  await post(app.url + path, { enabled: true, parentID, model });
+  const device = new WorkspaceStore({ node: "app", persistence: new MemoryPersistence(), propertyRecords: store.propertyRecords });
+  const item = { source: "inbox" as const, id: "both", at: tick(), duration: 1, asset: { id: "b".repeat(64), name: "Idea.wav", size: 100, mime: "audio/wav" } };
+  const page = saveQuickCapture(device, item);
+  const push = async (ids: string[]) => expect((await post(app.url + "/sync/v2/push", { records: ids.map(id => device.record(`block:${id}`)), deletions: [] })).status).toBe(200);
+  const meeting = device.children("b:" + page).find(id => device.blocks.get(id)?.type === "meeting")!;
+  await push([device.blocks.get(page)!.parent.slice(2), page, ...device.descendants(page), receipt(item.source, item.id)]);
+  replaceTranscript(store, meeting, [{ id: "server", s: 0, e: 1, t: "Plan customer interviews" }], "whisper.cpp");
+  await vi.waitFor(() => expect(engine.requests).toHaveLength(1));
+  tick();
+  replaceTranscript(device, meeting, [{ id: "w0-0", s: 0, e: 1, t: "Plan customer interviews", tr: "upload" }], "whisper.cpp");
+  await push([meeting, ...device.children("b:" + meeting)]);
+  expect(meetingTranscript(store, meeting).map(s => s.t)).toEqual(["Plan customer interviews"]);
+  release();
+  await vi.waitFor(() => expect(read(item.source, item.id)?.status).toBe("filed"));
 });
 
 it("receives the same MCP capture twice and exposes exactly one result by original ID and run", async () => {

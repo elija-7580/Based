@@ -1,13 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
-// Abo-Verbrauch der Anbieter, deren CLI auf diesem Server angemeldet ist (12.12.2026, Vorbild Orca „Usage tracking“,
-// stablyai/orca, MIT): wie viel vom 5-Stunden- und vom Wochen-Kontingent schon verbraucht ist und wann es zurückgesetzt
-// wird. Gelesen werden dieselben Stellen wie bei Orca: Claude über `api.anthropic.com/api/oauth/usage` mit dem Token der
-// Claude-Code-Anmeldung (`~/.claude/.credentials.json`), ChatGPT über `chatgpt.com/backend-api/wham/usage` mit dem
-// Token der Codex-Anmeldung (`~/.codex/auth.json`). Nur lesen: abgelaufene Tokens werden nicht erneuert (das macht die
-// CLI selbst beim nächsten Lauf), und weder Token noch Antwort verlassen den Server – nur Prozente und Zeiten.
-import { readFile } from "node:fs/promises";
+// Quota windows and legacy response fixtures (Orca, stablyai/orca, MIT).
+// Live reports come from the provider programs in runtime-account-routes.ts.
 import { join } from "node:path";
 
 export type PlanID = "claude" | "chatgpt";
@@ -38,9 +33,9 @@ export interface PlanUsageOptions {
   home: string;
   /** CODEX_HOME, sonst `<home>/.codex`. */
   codexHome?: string | undefined;
-  fetch?: typeof fetch;
+  fetch: typeof fetch;
   now?: () => number;
-  readText?: (path: string) => Promise<string>;
+  readText: (path: string) => Promise<string>;
 }
 
 const TIMEOUT_MS = 10_000;
@@ -112,7 +107,7 @@ async function get(f: typeof fetch, url: string, headers: Record<string, string>
 
 async function claude(o: Required<Pick<PlanUsageOptions, "home">> & { f: typeof fetch; now: number; read: (p: string) => Promise<string> }): Promise<PlanUsage> {
   const base = { id: "claude" as const, name: "Claude plan", windows: [] };
-  const creds = await readJSON(o.read, join(process.env.CLAUDE_CONFIG_DIR ?? join(o.home, ".claude"), ".credentials.json"));
+  const creds = await readJSON(o.read, join(o.home, ".claude", ".credentials.json"));
   const oauth = creds?.claudeAiOauth as { accessToken?: string; expiresAt?: number; subscriptionType?: string } | undefined;
   if (!oauth?.accessToken) return { ...base, state: "signedOut", note: "Sign in with `claude` on your server to see how much of your plan is used." };
   const plan = typeof oauth.subscriptionType === "string" ? oauth.subscriptionType : undefined;
@@ -125,7 +120,7 @@ async function claude(o: Required<Pick<PlanUsageOptions, "home">> & { f: typeof 
 
 async function chatgpt(o: { home: string; codexHome?: string | undefined; f: typeof fetch; read: (p: string) => Promise<string> }): Promise<PlanUsage> {
   const base = { id: "chatgpt" as const, name: "ChatGPT plan", windows: [] };
-  const auth = await readJSON(o.read, join(o.codexHome ?? process.env.CODEX_HOME ?? join(o.home, ".codex"), "auth.json"));
+  const auth = await readJSON(o.read, join(o.codexHome ?? join(o.home, ".codex"), "auth.json"));
   const tokens = auth?.tokens as { access_token?: string; account_id?: string } | undefined;
   if (!tokens?.access_token) return { ...base, state: "signedOut", note: "Sign in with `codex login` on your server to see how much of your plan is used." };
   const headers: Record<string, string> = { Authorization: `Bearer ${tokens.access_token}`, "User-Agent": "based-server", originator: "based" };
@@ -139,9 +134,9 @@ async function chatgpt(o: { home: string; codexHome?: string | undefined; f: typ
 
 /** Verbrauch beider Abos; hält das Ergebnis 2 Minuten (die Anbieter begrenzen, wie oft man fragen darf). */
 export function planUsage(o: PlanUsageOptions): () => Promise<PlanUsage[]> {
-  const f = o.fetch ?? fetch;
+  const f = o.fetch;
   const now = o.now ?? Date.now;
-  const read = o.readText ?? ((p: string) => readFile(p, "utf8"));
+  const read = o.readText;
   let cache: { at: number; value: Promise<PlanUsage[]> } | undefined;
   return () => {
     const t = now();

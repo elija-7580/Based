@@ -54,6 +54,8 @@ export function agentStatus(def: AgentDefinition, tools: readonly DoctorTool[], 
   const tool = (id: string) => tools.find((t) => t.id === id);
   const cmd = def.command.split(/[\\/]/).pop() ?? def.command;
   const base = { id: def.id, name: def.name };
+  const direct=cmd==="claude-agent-acp" || cmd==="codex-acp";
+  if(direct && !ctx.found(def.command))return {...base,state:"missing",summary:"Install "+cmd+" on the server.",fix:"npm install -g @agentclientprotocol/"+cmd,driver:"ACP adapter"};
   if (def.id === "claude" && tool("claude")?.path) {
     const c = tool("claude")!;
     if (!ctx.claudeLoggedIn) {
@@ -61,11 +63,11 @@ export function agentStatus(def: AgentDefinition, tools: readonly DoctorTool[], 
       if (key) return { ...base, state: "needsLogin", summary: `Claude Code found. ${key} is set but not passed to Claude Code – allow it for this agent, or run \`claude\` once and log in.`, fix: ctx.approveHint("claude", [key]), driver: "ACP adapter" };
       return { ...base, state: "needsLogin", summary: "Claude Code found, but no login was detected. Run `claude` once in a terminal and log in.", fix: "claude", driver: "ACP adapter" };
     }
-    if (!tool("npx")?.path) return { ...base, state: "missing", summary: "Node.js (npx) is required to start the Claude Code ACP adapter.", fix: tool("npx")?.install, driver: "ACP adapter" };
+    if (!direct && !tool("npx")?.path) return { ...base, state: "missing", summary: "Node.js (npx) is required to start the Claude Code ACP adapter.", fix: tool("npx")?.install, driver: "ACP adapter" };
     return { ...base, state: "ready", summary: `Claude Code${c.version ? ` ${c.version}` : ""} found and logged in.`, fix: undefined, driver: "ACP adapter" };
   }
-  if (cmd === "npx" || cmd === "npx.cmd") {
-    if (!tool("node")?.path || !tool("npx")?.path) {
+  if (direct || cmd === "npx" || cmd === "npx.cmd") {
+    if (!direct && (!tool("node")?.path || !tool("npx")?.path)) {
       return { ...base, state: "missing", summary: `Node.js is required for ${def.name} (started via npx).`, fix: tool("node")?.install, driver: "ACP adapter" };
     }
     const cli = tool(def.id);
@@ -76,7 +78,7 @@ export function agentStatus(def: AgentDefinition, tools: readonly DoctorTool[], 
       return { ...base, state: "needsLogin", summary: "Codex found, but it is not signed in. Run `codex login` in a terminal and choose “Sign in with ChatGPT”.", fix: "codex login", driver: "ACP adapter" };
     }
     if (def.id === "codex" && ctx.codexLogin === "chatgpt") return { ...base, state: "ready", summary: `Codex${cli?.version ? ` ${cli.version}` : ""} found and signed in with ChatGPT.`, fix: undefined, driver: "ACP adapter" };
-    return { ...base, state: "ready", summary: "Ready (npx downloads the ACP adapter on first start).", fix: undefined, driver: "ACP adapter" };
+    return { ...base, state: "ready", summary: direct ? "Installed. Test the connection to check the protocol." : "Ready (npx downloads the ACP adapter on first start).", fix: undefined, driver: "ACP adapter" };
   }
   if (ctx.found(def.command)) return { ...base, state: "ready", summary: `${def.command} found.`, fix: undefined, driver: "ACP" };
   return { ...base, state: "missing", summary: `\`${def.command}\` was not found in PATH.`, fix: tools.find((t) => t.id === cmd)?.install, driver: "ACP" };

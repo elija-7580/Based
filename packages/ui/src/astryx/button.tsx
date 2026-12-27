@@ -7,6 +7,7 @@ import { buttonVariant, type BasedButtonVariant } from "./variants.js";
 
 export interface BasedButtonProps {
   label: string;
+  testID?: string;
   /** „primary“ höchstens einmal pro Ansicht. Standard: secondary. */
   variant?: BasedButtonVariant;
   size?: "sm" | "md" | "lg";
@@ -25,8 +26,8 @@ export interface BasedButtonProps {
   keys?: string;
 }
 
-export function BasedButton({ label, variant, size = "md", type = "button", disabled = false, busy = false, icon, onClick, ariaLabel, keys }: BasedButtonProps) {
+export function BasedButton({ testID,label, variant, size = "md", type = "button", disabled = false, busy = false, icon, onClick, ariaLabel, keys }: BasedButtonProps) {
   // Mit Kappe nimmt Astryx `label` als aria-label (Kinder ≠ label) – ein eigener Name muss deshalb dort hinein, sonst
   // hieße jeder „Select“-Knopf einer Liste gleich („Select X“). Die Taste steht in aria-keyshortcuts, nicht im Namen.
-  return <Button label={keys ? ariaLabel ?? label : label} {...(keys ? { children: <>{label}<ButtonKeys keys={keys} /></>, "aria-keyshortcuts": ariaKeys(keys) } : {})} variant={buttonVariant(variant)} size={size} type={type} isDisabled={disabled} isLoading={busy} icon={icon} {...(onClick ? { onClick: () => onClick() } : {})} {...(ariaLabel && !keys ? { "aria-label": ariaLabel } : {})} />;
+  return <Button data-testid={testID} label={keys ? ariaLabel ?? label : label} {...(keys ? { children: <>{label}<ButtonKeys keys={keys} /></>, "aria-keyshortcuts": ariaKeys(keys) } : {})} variant={buttonVariant(variant)} size={size} type={type} isDisabled={disabled} isLoading={busy} icon={icon} {...(onClick ? { onClick: () => onClick() } : {})} {...(ariaLabel && !keys ? { "aria-label": ariaLabel } : {})} />;
 }
