@@ -83,9 +83,9 @@ import kotlinx.coroutines.withContext
 private var land: List<Ring>? = null
 
 /** The pages of a database on a map. The workspace finds the places, puts pins that lie close together into one and says where to
- *  look (packages/database-ui/src/map/pins.ts). The land comes from a file of the app (land.mjs): nothing is asked from any server. */
+ *  look (packages/database-ui/src/map/pins.ts). Made anew for every view (`key` in ListScreen.kt), so no map begins where another one stood. The land comes from a file of the app (land.mjs): nothing is asked from any server. */
 @Composable
-internal fun PlaceMap(shell: Shell, model: PlacesModel, modifier: Modifier = Modifier) {
+internal fun PlaceMap(shell: Shell, model: PlacesModel, seat: String?, modifier: Modifier = Modifier) {
     val store = shell.store
     val colors = palette
     val density = LocalDensity.current.density
@@ -102,7 +102,7 @@ internal fun PlaceMap(shell: Shell, model: PlacesModel, modifier: Modifier = Mod
     var lists by remember { mutableStateOf(false) }
     fun wide() = size.width / density.toDouble()
     fun high() = size.height / density.toDouble()
-    fun tell() { view?.region(wide(), high())?.let { store.act(Part.list, "region", it[0], it[1], it[2], it[3], wide(), high()) } }
+    fun tell() { view?.region(wide(), high())?.let { store.act(Part.list, "region", it[0], it[1], it[2], it[3], wide(), high(), seat = seat) } }
     suspend fun go(to: MapView) {
         val from = view
         val mine = ++turn
@@ -192,12 +192,12 @@ internal fun PlaceMap(shell: Shell, model: PlacesModel, modifier: Modifier = Mod
                             val top = now.top(mapY(pin.lat), high()) * density
                             if (left > -mark.width && left < size.width + mark.width && top > -mark.height && top < size.height + mark.height) mark.place(left.roundToInt() - mark.width / 2, top.roundToInt() - mark.height / 2)
                         }
-                    }) { store.haptics.play(if (pin.count == null) Haptics.Kind.Soft else Haptics.Kind.Selection); store.act(Part.list, "pin", pin.id) }
+                    }) { store.haptics.play(if (pin.count == null) Haptics.Kind.Soft else Haptics.Kind.Selection); store.act(Part.list, "pin", pin.id, seat = seat) }
                 }
             }
         }
-        if (model.pins.isNotEmpty()) Box(Modifier.align(Alignment.TopEnd).padding(12.dp).floats()) {
-            SignButton("arrow.up.left.and.arrow.down.right", "Show all pins", Modifier.size(48.dp).semantics { testTag = "map-all" }) { store.haptics.play(Haptics.Kind.Soft); store.act(Part.list, "all") }
+        if (model.placed ?: model.pins.isNotEmpty()) Box(Modifier.align(Alignment.TopEnd).padding(12.dp).floats()) {
+            SignButton("arrow.up.left.and.arrow.down.right", "Show all pins", Modifier.size(48.dp).semantics { testTag = "map-all" }) { store.haptics.play(Haptics.Kind.Soft); store.act(Part.list, "all", seat = seat) }
         }
         Box(Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp).padding(bottom = LocalRoom.current.bottom + 12.dp)) {
             val picked = model.picked
@@ -208,7 +208,7 @@ internal fun PlaceMap(shell: Shell, model: PlacesModel, modifier: Modifier = Mod
             }
         }
     }
-    if (lists) Choose("No location", { lists = false }) { Placeless(store, model.none) { lists = false } }
+    if (lists) Choose("No location", { lists = false }) { Placeless(store, model.none, seat) { lists = false } }
 }
 
 /** A dot for one page, a number where several lie together. */
@@ -234,12 +234,13 @@ private fun PickedCard(store: Store, picked: PlacesModel.Picked) {
         // Only several pages at one place need a line of their own above the page.
         if (picked.count > 1) Row(verticalAlignment = Alignment.CenterVertically) {
             Tool("chevron.backward", "Previous page here", picked.index > 0) { store.act(Part.list, "turn", -1) }
-            Words("${picked.index + 1} / ${picked.count}", Modifier.semantics { contentDescription = "${picked.index + 1} of ${picked.count}" }, Type.sub.digits(), palette.quiet)
+            Words("${picked.index + 1} / ${picked.count}", Modifier.semantics { contentDescription = "${picked.index + 1} of ${picked.count}" }, Type.sub.digits(), palette.quiet, 1)
             Tool("chevron.forward", "Next page here", picked.index + 1 < picked.count) { store.act(Part.list, "turn", 1) }
             Fill()
             ends()
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
+            if (picked.row.lead?.check == true) key(picked.row.id) { Box(Modifier.padding(start = 8.dp)) { CheckButton(store, picked.row.title, picked.row.lead.on == true) { store.act(Part.list, "check", picked.row.id, it) } } }
             Row(Modifier.weight(1f).press { store.tap(Part.list, picked.row) }.semantics { testTag = "map-row" }.heightIn(min = 48.dp).padding(horizontal = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 RowLine(picked.row, Modifier.weight(1f), 2, picked.row.lead?.check != true)
                 SignView("chevron.right", size = 16.dp, color = palette.quiet)
@@ -251,12 +252,12 @@ private fun PickedCard(store: Store, picked: PlacesModel.Picked) {
 
 /** The rows the map can't show. Each one opens, and its place can be written down. The sheet goes first: what follows may be a sheet too. */
 @Composable
-private fun ColumnScope.Placeless(store: Store, rest: PlacesModel.Rest, close: () -> Unit) {
+private fun ColumnScope.Placeless(store: Store, rest: PlacesModel.Rest, seat: String?, close: () -> Unit) {
     LazyColumn(Modifier.weight(1f, false), contentPadding = PaddingValues(top = 6.dp, bottom = 20.dp)) {
         items(store.rows(rest.rows).distinctBy { it.id }, { it.id }) { row ->
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                RowLine(row, Modifier.weight(1f).press { close(); store.tap(Part.list, row) }.heightIn(min = 52.dp).padding(vertical = 8.dp), lead = row.lead?.check != true)
-                row.actions?.firstOrNull()?.let { action -> TextButton(action.label, Modifier.heightIn(min = 48.dp).semantics { contentDescription = action.label + " to " + row.title }, palette.accent, Type.sub.medium()) { close(); store.run(action, row, Part.list) } }
+                RowLine(row, Modifier.weight(1f).press { close(); store.tap(Part.list, row, seat) }.heightIn(min = 52.dp).padding(vertical = 8.dp), lead = row.lead?.check != true)
+                row.actions?.firstOrNull()?.let { action -> TextButton(action.label, Modifier.heightIn(min = 48.dp).semantics { contentDescription = action.label + " to " + row.title }, palette.accent, Type.sub.medium()) { close(); store.run(action, row, Part.list, seat = seat) } }
             }
         }
         if (rest.more == true) item("more/" + rest.rows.size) { More(store, Part.list) }

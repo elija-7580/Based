@@ -65,15 +65,16 @@ fun PickBar(store: Store, picks: ListModel.Picks, modifier: Modifier = Modifier)
             TextButton(picks.done, Modifier.semantics { testTag = "pick-done" }, style = Type.sub.semi()) { store.haptics.play(Haptics.Kind.Soft); store.act(Part.list, "pickDone") }
         }
         Row(Modifier.fillMaxWidth().floats().heightIn(min = 52.dp).padding(horizontal = 8.dp).alpha(if (some) 1f else 0.5f), Arrangement.SpaceAround, Alignment.CenterVertically) {
-            picks.buttons.forEach { PickButton(store, it, some) }
+            picks.buttons.forEach { PickButton(store, it, picks.ids) }
         }
     }
 }
 
 @Composable
-private fun PickButton(store: Store, button: RowAction, enabled: Boolean) {
-    fun run(choice: String) { store.haptics.play(if (button.danger == true) Haptics.Kind.Medium else Haptics.Kind.Light); store.act(Part.list, "picked", button.id, choice) }
-    val sign = @Composable { act: () -> Unit -> SignButton(button.symbol ?: "circle", button.label, Modifier.semantics { testTag = "pick-" + button.id }, color = if (button.danger == true) palette.danger else palette.text, enabled = enabled, act = act) }
+private fun PickButton(store: Store, button: RowAction, ids: List<String>) {
+    // The rows go along as they were counted here: if others are chosen by then, nothing happens to them.
+    fun run(choice: String) { store.haptics.play(if (button.danger == true) Haptics.Kind.Medium else Haptics.Kind.Light); store.act(Part.list, "picked", button.id, choice, ids) }
+    val sign = @Composable { act: () -> Unit -> SignButton(button.symbol ?: "circle", button.label, Modifier.semantics { testTag = "pick-" + button.id }, color = if (button.danger == true) palette.danger else palette.text, enabled = ids.isNotEmpty(), act = act) }
     val choices = button.choices
     if (choices != null) MenuBox({ choices.map { choice -> Entry(choice.label, choice.symbol) { run(choice.id) } } }) { sign(it) } else sign { run("") }
 }

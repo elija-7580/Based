@@ -93,6 +93,9 @@ class Turns {
     fun clear() { held.clear(); all = emptyList(); chat = "" }
 }
 
+/** Something written for a new row that has not arrived: where it was to go, in which view of the list, and when. */
+class UnsentRow(val title: String, val place: String, val seat: String?, val at: Long)
+
 /** The screens Compose draws, always as the workspace last described them. The same rules as ScreenStore.swift. */
 @Stable
 class Store(private val scope: CoroutineScope, val haptics: Haptics, private val send: (target: String, values: List<Any?>, done: ((JsonElement?) -> Unit)?) -> Unit) {
@@ -144,24 +147,13 @@ class Store(private val scope: CoroutineScope, val haptics: Haptics, private val
     val lists = mutableStateMapOf<String, ListModel>()
     /** The list the workspace shows right now: only this one can take a new row. */
     var listAt by mutableStateOf<String?>(null); private set
-    /** New rows no list could take, by page. They wait there for a hand to send them. */
-    val unsent = mutableStateMapOf<String, List<String>>()
-    fun keepRow(page: String, title: String) { unsent[page] = unsent[page].orEmpty() + title }
-    fun nextRow(page: String): String {
-        val all = unsent[page] ?: return ""
-        if (all.size > 1) unsent[page] = all.drop(1) else unsent.remove(page)
-        return all[0]
-    }
-    /** A new row for a group, or with `top` above all of them. It is never lost, and never lands where it wasn't meant. */
-    fun addRow(page: String, title: String, group: String, top: Boolean) {
-        val now = lists[page]
-        if (now == null || listAt != page || !now.takes(group.takeIf { !top })) { keepRow(page, title); return }
-        haptics.play(Haptics.Kind.Light)
-        call(Part.list, now.seat, "add", listOf(title, if (top) now.sections.firstOrNull { it.title != null }?.id ?: "" else group, top)) {
-            // Only `true` says that the row is there. Another list may have stood in its place by then.
-            if (it.text != "true") keepRow(page, title)
-        }
-    }
+    /** New rows no list could take, by page, in the order they were written. They wait there for a hand to send them. */
+    val unsent = mutableStateMapOf<String, List<UnsentRow>>()
+    fun keepRow(page: String, row: UnsentRow) { unsent[page] = (unsent[page].orEmpty() + row).sortedBy { it.at } }
+    fun dropRow(page: String, row: UnsentRow) { val rest = unsent[page].orEmpty().filter { it !== row }; if (rest.isEmpty()) unsent.remove(page) else unsent[page] = rest }
+    /** A new row for the list and the view it was written in. `done` hears whether it is there: only `true` says so, another list
+     *  may have stood in its place by then. */
+    fun addRow(row: UnsentRow, group: String, top: Boolean, done: (Boolean) -> Unit) = call(Part.list, row.seat, "add", listOf(row.title, group, top)) { done(it.text == "true") }
     /** Areas without a screen of their own, by address. */
     val panels = mutableStateMapOf<String, PanelModel>()
     /** Pages with text, also before their first words have arrived. */
