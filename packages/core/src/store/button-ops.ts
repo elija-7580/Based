@@ -44,6 +44,15 @@ export function effectiveButtonActions(props: BlockProps | undefined): ButtonAct
   return [a];
 }
 
+/** Die Schritte ohne den an Stelle `at`. „Open added page“ nennt den Schritt nach seiner Stelle: Der Verweis rückt mit, einer auf den entfernten fällt weg. */
+export function withoutStep(steps: readonly ButtonAction[], at: number): ButtonAction[] {
+  return steps.filter((_, n) => n !== at).map((a) => {
+    if (a.kind !== "openAdded" || a.step === undefined || a.step < at) return a;
+    const { step, ...rest } = a;
+    return step === at ? rest : { ...rest, step: step - 1 };
+  });
+}
+
 /** Was die Oberfläche nach den Store-Schritten tun muss. */
 export type ButtonEffect =
   | { kind: "open"; id: string; mode?: OpenMode | undefined }

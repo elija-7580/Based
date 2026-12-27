@@ -104,9 +104,11 @@ function SettingsContent({ page: pageID, value, onChange, client, state, onNavig
     onNavigate({ name: "settings", page: pairing ? "pair" : hit.page });
   };
   const onSearchKey = (e: KeyboardEvent<HTMLInputElement>) => {
+    // Beim Schreiben mit einer Eingabehilfe gehören Pfeile, Enter und Escape ihr.
+    if (composing(e)) return;
     // A search result can focus an action immediately. Enter must never activate
     // that action as a side effect (for example, issuing a pairing invitation).
-    if (e.key === "Enter" && !composing(e)) {
+    if (e.key === "Enter") {
       e.preventDefault();
       e.stopPropagation();
       const hit = hits[cur];

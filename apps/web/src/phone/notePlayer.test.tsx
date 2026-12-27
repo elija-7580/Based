@@ -13,6 +13,8 @@ class Sound { src = ""; paused = true; onplaying?: () => void; onpause?: () => v
   pause() { if (!this.paused) { this.paused = true; this.onpause?.(); } } }
 let sounds: Sound[], root: Root, player: ReturnType<typeof useNotePlayer>, urls: Set<string>, made = 0;
 const file = (name: string) => new File(["x"], name), soon = () => new Promise((done) => setTimeout(done));
+/** React zeichnet in einer eigenen Aufgabe. Auf einem vollen Rechner kommt sie erst nach `soon`. */
+const shows = (now: unknown) => vi.waitFor(() => expect(player.now).toEqual(now));
 let assets: ((v: unknown) => void)[];
 
 beforeEach(() => {
@@ -36,7 +38,7 @@ it("eine späte Absage an A ersetzt nicht die Anzeige von B (P1-033)", async () 
   sounds[1]!.answers[0]!.yes();
   sounds[0]!.answers[1]!.no();
   await soon();
-  expect(player.now).toEqual({ id: "b", playing: true });
+  await shows({ id: "b", playing: true });
 });
 
 it("ein zweiter Tipp beim Laden ist kein Fehler (P1-033)", async () => {
@@ -48,12 +50,12 @@ it("ein zweiter Tipp beim Laden ist kein Fehler (P1-033)", async () => {
   await soon();
   sounds[0]!.answers[0]!.yes();
   await soon();
-  expect(player.now).toEqual({ id: "a", playing: true });
+  await shows({ id: "a", playing: true });
 });
 
 it("gibt auch nach einem Fehlstart die Daten frei (P1-046)", async () => {
   for (let i = 0; i < 3; i++) { void player.toggle("a", file("a")); sounds[i]!.answers[0]!.no(); await soon(); }
-  expect(player.now).toEqual({ id: "a", playing: false, failed: true });
+  await shows({ id: "a", playing: false, failed: true });
   expect(urls.size).toBe(0);
 });
 
@@ -65,5 +67,5 @@ it("angehalten, bevor der erste Ton kommt, ist kein Fehler (R1-018)", async () =
   void player.toggle("a", file("a"));
   sounds[0]!.answers[1]!.yes();
   await soon();
-  expect(player.now).toEqual({ id: "a", playing: true });
+  await shows({ id: "a", playing: true });
 });

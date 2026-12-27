@@ -1047,8 +1047,10 @@ function Reader({ client, s, quiet, store, act, covered, native = false }: { /**
   useEffect(() => { if (scroller.current) scroller.current.scrollTop = 0; }, [s.openId]);
 
   const [ask, setAsk] = useState({ link: 0, task: 0 });
-  // „T“ legt eine Aufgabe aus der offenen Unterhaltung an (Tastenhinweis am Knopf).
+  // „T“ legt eine Aufgabe aus der offenen Unterhaltung an (Tastenhinweis am Knopf), nebeneinander nur in der aktiven Hälfte.
+  const paneActive = useContext(ActivePane);
   useEffect(() => {
+    if (!paneActive) return;
     const onKey = (e: KeyboardEvent) => {
       const t = e.target instanceof Element ? e.target : null;
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.key.toLowerCase() !== "t" || isText(t) || document.documentElement.dataset.chord) return;
@@ -1058,7 +1060,7 @@ function Reader({ client, s, quiet, store, act, covered, native = false }: { /**
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [paneActive]);
   // Abnahme D4: verbinden und Aufgabe anlegen sind Knöpfe an der Unterhaltung, nicht nur ein Rechtsklick.
   const canLink = !!client && !!thread && !isGuest() && client.getState().status.state !== "readonly";
   const via = useMemo(() => (thread ? {
@@ -1095,7 +1097,7 @@ function Reader({ client, s, quiet, store, act, covered, native = false }: { /**
       <NativeThread key={id} s={s} store={store} client={client} thread={thread} title={subject} frame={frame} acts={{ ...act, remind: act.remindAt }} menu={menu}
         buttons={[
           ...(saved ? [{ id: "review", label: "Continue draft", primary: true as const }] : []),
-          { id: "reply", label: continues("reply", "reply", "Reply"), symbol: "arrowshape.turn.up.left" }, ...(toAll ? [{ id: "replyAll", label: continues("replyAll", "reply", "Reply all"), symbol: "arrowshape.turn.up.left.2" }] : []),
+          { id: "reply", label: continues("reply", "reply", "Reply"), symbol: "arrowshape.turn.up.left" }, ...(toAll ? [{ id: "replyAll", label: continues("replyAll", "reply all", "Reply all"), symbol: "arrowshape.turn.up.left.2" }] : []),
           { id: "forward", label: continues("forward", "forward", "Forward"), symbol: "arrowshape.turn.up.right" },
         ]} onButton={(b) => { if (b === "review") { if (saved) store.reviewCopy(saved); } else act.compose(b as ComposeMode); }} />
       {canLink && client && via && thread ? <Connected key={thread.id} client={client} id={mailSourceID(thread.accountId, thread.id)} title={subject} via={via} drawn /> : null}
@@ -1156,7 +1158,7 @@ function Reader({ client, s, quiet, store, act, covered, native = false }: { /**
                 <div className="mail-reply" data-testid="mail-reply">
                   {saved ? <BasedButton label="Continue draft" onClick={() => store.reviewCopy(saved)} /> : null}
                   <span data-mail-compose="reply"><BasedButton label={store.unfinished(id, "reply") ? "Continue reply" : "Reply"} keys="R" icon={<Icon name="reply" size={16} />} onClick={() => act.compose("reply")} /></span>
-                  {toAll ? <span data-mail-compose="replyAll"><BasedButton label={store.unfinished(id, "replyAll") ? "Continue reply" : "Reply all"} keys="Shift+R" icon={<Icon name="replyAll" size={16} />} onClick={() => act.compose("replyAll")} /></span> : null}
+                  {toAll ? <span data-mail-compose="replyAll"><BasedButton label={store.unfinished(id, "replyAll") ? "Continue reply all" : "Reply all"} keys="Shift+R" icon={<Icon name="replyAll" size={16} />} onClick={() => act.compose("replyAll")} /></span> : null}
                   <span data-mail-compose="forward"><BasedButton label={store.unfinished(id, "forward") ? "Continue forward" : "Forward"} variant="ghost" keys="F" icon={<Icon name="forwardMail" size={16} />} onClick={() => act.compose("forward")} /></span>
                   {summary && at >= 0 && <MoveMenu s={s} store={store} rows={[summary]} />}
                 </div>
