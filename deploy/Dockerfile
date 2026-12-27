@@ -51,6 +51,8 @@ RUN ln -s /app/deploy/clis.sh /usr/local/bin/based-clis
 # Versionen für alle (deploy/build-image.sh). Beim eigenen Bau leer: dann sagt BASED_BUILD aus .env, was läuft.
 ARG BASED_VERSION=""
 ARG BASED_REVISION=""
+# „stable“ im Image für alle: Based bietet dort keine Claude-Anmeldung an und nimmt keinen Claude-Abo-Token entgegen.
+ARG BASED_CHANNEL=""
 LABEL org.opencontainers.image.title="based-server" \
       org.opencontainers.image.source="https://github.com/elija-7580/Based" \
       org.opencontainers.image.licenses="AGPL-3.0-or-later" \
@@ -61,7 +63,7 @@ VOLUME /data
 # HOME liegt im Volume: dort legen die CLIs ihre Anmeldung ab, sie übersteht Neustart und neues Image.
 ENV BASED_DB=/data/based.sqlite BASED_PORT=8787 BASED_HOST=0.0.0.0 \
     HOME=/data/home BASED_CODING_ROOTS=/data/agents BASED_CODING_AGENTS=/app/deploy/agents.json \
-    DISABLE_AUTOUPDATER=1 BASED_BUILD=${BASED_VERSION:-unknown}
+    DISABLE_AUTOUPDATER=1 BASED_BUILD=${BASED_VERSION:-unknown} BASED_CHANNEL=$BASED_CHANNEL
 # Agenten-CLIs, die jemand selbst dazuholt (clis.sh). Zuletzt im PATH: Programme des Images gehen immer vor.
 ENV PATH=$PATH:/data/clis/bin
 EXPOSE 8787
