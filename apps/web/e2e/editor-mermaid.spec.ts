@@ -128,24 +128,3 @@ test("Mermaid: Ansichten Code | Split | Preview, Standard zeigt Code und Diagram
   await expect(preview).toHaveCount(0);
   await expect(wrap.locator("> [data-editable-id]")).toBeFocused();
 });
-
-test("Bildschirmfotos: Mermaid-Vorschau", async ({ page, browserName }) => {
-  test.skip(process.env.BASED_SCREENSHOTS !== "1" || browserName !== "chromium");
-  const id = (await command(page, { op: "createPage", title: "Release flow" })) as string;
-  await openPage(page, "Release flow");
-  await mermaidBlock(page, ["graph LR", "A[Write] --> B{Review}", "B -->|ok| C[Merge]", "B -->|changes| A", "C --> D[Ship]"]);
-  await expect(editor(page).locator("[data-testid=mermaid-preview]").first()).toHaveAttribute("data-state", "ready", { timeout: 20_000 });
-  await page.waitForTimeout(800);
-  for (const [w, h] of [[1280, 820], [900, 600], [1728, 1000]] as const) {
-    await page.setViewportSize({ width: w, height: h });
-    for (const theme of ["light", "dark"] as const) {
-      await page.evaluate((t) => localStorage.setItem("based.appearance", JSON.stringify({ ...JSON.parse(localStorage.getItem("based.appearance") ?? "{}"), theme: t })), theme);
-      await page.goto("/#page-" + id);
-      await page.reload();
-      await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-      await expect(editor(page).locator("[data-testid=mermaid-preview]").first()).toHaveAttribute("data-state", "ready", { timeout: 20_000 });
-      await page.waitForTimeout(400);
-      await page.screenshot({ path: `test-results/screens/web-editor-mermaid-${w}x${h}-${theme}.png` });
-    }
-  }
-});

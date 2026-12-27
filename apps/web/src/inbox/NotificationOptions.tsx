@@ -3,7 +3,7 @@
 //
 // Worüber Based Bescheid sagt und wie sich dieses Gerät meldet: dieselben Bedienelemente im Eingang („Notification
 // settings“) und in den Einstellungen (#prefs-notifications, seit 25.12.2026 eine eigene Seite).
-import { useSyncExternalStore } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
 import type { InboxCategory } from "@based/brain";
 import { BasedCheck, BasedPicker } from "@based/ui/astryx";
 import { appShellPort, isTauri } from "../desktop.js";
@@ -22,8 +22,22 @@ const ABOUT: readonly { id: InboxCategory; label: string; description: string }[
 ];
 
 export function NotifyAbout({ client, muted, disabled = false }: { client: StoreClient; muted: readonly InboxCategory[]; disabled?: boolean }) {
-  const toggle = (id: InboxCategory, on: boolean) => void client.agents({ op: "inboxMute", categories: on ? muted.filter((m) => m !== id) : [...muted, id] }).catch(() => undefined);
-  return <>{ABOUT.map((c) => <BasedCheck key={c.id} label={c.label} description={c.description} checked={!muted.includes(c.id)} disabled={disabled} onChange={(v) => toggle(c.id, v)} />)}</>;
+  // Gespeichert wird die ganze Liste: Eine zweite Änderung baut auf der ersten auf, auch wenn die noch unterwegs ist.
+  const [wish, setWish] = useState<readonly InboxCategory[]>(), [failed, setFailed] = useState(false);
+  const latest = useRef<readonly InboxCategory[]>(undefined);
+  const off = wish ?? muted;
+  const toggle = (id: InboxCategory, on: boolean) => {
+    const from = latest.current ?? muted, next = on ? from.filter((m) => m !== id) : [...from.filter((m) => m !== id), id];
+    latest.current = next;
+    setWish(next);
+    setFailed(false);
+    const settle = (ok: boolean) => { if (latest.current !== next) return; latest.current = undefined; setWish(undefined); setFailed(!ok); };
+    void client.agents({ op: "inboxMute", categories: next }).then(() => settle(true), () => settle(false));
+  };
+  return <>
+    {ABOUT.map((c) => <BasedCheck key={c.id} label={c.label} description={c.description} checked={!off.includes(c.id)} disabled={disabled} onChange={(v) => toggle(c.id, v)} />)}
+    {failed ? <p role="alert" className="t-desc">Couldn’t save this. Try again.</p> : null}
+  </>;
 }
 
 /** Warum es hier geht oder nicht, und wo man es freigibt. */

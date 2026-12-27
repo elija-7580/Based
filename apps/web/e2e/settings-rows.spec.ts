@@ -32,15 +32,3 @@ for (const [w, h] of [[1280, 820], [1728, 1000]] as const) {
     expect(wrong).toEqual([]);
   });
 }
-
-for (const theme of ["light", "dark"] as const) {
-  test(`Foto: Einstellungszeilen in Sync & server (${theme})`, async ({ page, browserName }) => {
-    test.skip(browserName !== "chromium", "nur für Fotos");
-    await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
-    await page.setViewportSize({ width: 1280, height: 820 });
-    await page.goto("/#prefs-sync");
-    await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-    await expect(page.getByLabel("Server URL")).toBeVisible();
-    await page.screenshot({ path: `test-results/screens/web-settings-rows-${theme}.png` });
-  });
-}

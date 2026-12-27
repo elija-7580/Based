@@ -218,3 +218,24 @@ it("iPhone-App: derselbe Fehler noch einmal zählt neu, und ein Tipp auf dem vor
     delete shell.webkit;
   }
 });
+
+it("keeps the code field while a pairing code is typed, clears codes between ways, and takes an older device link", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ configured: true })));
+  const view = mountView(<WorkspaceStart begin={() => undefined} />);
+  try {
+    view.press("Open an existing workspace");
+    view.type("Code or device token", "bdp_");
+    expect(view.field("Code or device token").value).toBe("bdp_");
+    view.type("Code or device token", "");
+    view.press("Sign in with email");
+    view.press("Have a code?");
+    view.type("Invite or reset code", "bdi_demo");
+    view.press("Use a code");
+    view.press("Sign in with email");
+    view.press("Forgot password?");
+    expect(view.field("Recovery code").value).toBe("");
+    view.type("Server address", "based://pair?url=https%3A%2F%2Fone.example&token=bdo_demo");
+    expect(view.field("Server address").value).toBe("https://one.example");
+    expect(view.maybeButton("Connect")?.disabled).toBe(false);
+  } finally { view.close(); }
+});

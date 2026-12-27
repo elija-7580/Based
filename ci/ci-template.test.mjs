@@ -203,3 +203,20 @@ test("jeder E2E-Server hat seinen eigenen Port, in beiden Browsern", () => {
   }
   assert.ok(used.size > 30, "die Zeilen mit den Ports wurden nicht gefunden");
 });
+
+test("Vorlage: Entwürfe bekommen den Merge-Check, aber weder Browser-Matrix noch Status", () => {
+  assert.match(yml, /types: \[opened, synchronize, reopened, ready_for_review\]/);
+  const condition = (name) => /\n {4}if: (.*)/.exec(job(name))[1];
+  for (const name of ["e2e", "report"]) assert.match(condition(name), /!github\.event\.pull_request\.draft/, name);
+  for (const name of ["static", "unit", "smoke", "ts-fast"]) assert.doesNotMatch(condition(name), /draft/, name);
+});
+
+test("Vorlage: Hell und Dunkel werden nur in Pull Requests auf die Browser verteilt", () => {
+  assert.match(job("e2e"), /BASED_THEME_SPLIT: "\$\{\{ github\.event_name == 'pull_request' && '1' \|\| '' \}\}"/);
+  assert.equal(yml.match(/BASED_THEME_SPLIT/g).length, 1);
+});
+
+test("Vorlage: der Status nennt den Umfang des Laufs", () => {
+  assert.match(job("report"), /SCOPE: \$\{\{ github\.event_name == 'pull_request' && 'Pull Request [^']+' \|\| 'voll' \}\}/);
+  assert.match(job("report"), /Umfang: \$SCOPE/);
+});
