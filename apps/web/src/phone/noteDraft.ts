@@ -13,7 +13,7 @@ const key = () => (isGuest() ? undefined : deviceNode.get());
 const TEXT = "based:unsent-note";
 
 export function noteDraft(lasting: boolean) {
-  const tab = composerDraft("phone-inbox");
+  const tab = composerDraft("phone-inbox", { tabOnly: true });
   const device = (next?: string): string => {
     const own = lasting && key(), at = `${TEXT}:${own}`;
     if (!own) return "";

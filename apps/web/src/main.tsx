@@ -80,6 +80,7 @@ import { installUnloadGuard } from "./shell/unloadGuard.js";
 import { memoryAlertsAllowed, onlyInWindow, storageAlertKind, workspaceMark } from "./shell/storageLoss.js";
 import { installChunkReload } from "./shell/chunkReload.js";
 import { FormDrafts } from "@based/ui/astryx";
+import { takeDrafts } from "./shell/draftsOnDevice.js";
 import { anyDirtyDraft, confirmLeave, dirtyDraft, useDraftOwner } from "./shell/draftGuard.js";
 import { exposeReplayHooks, installBugRecorder } from "./shell/bugReport.js";
 import { installReportOutbox } from "./shell/reportSend.js";
@@ -297,6 +298,7 @@ function start(guest: GuestBoot | undefined) {
   // dann hinter dem ersten Zeichnen (rund 100 ms, in denen der Worker auf `init` wartete).
   let firstSync: ReturnType<typeof syncConfig.load> | undefined = syncConfig.load();
   const settings = firstSync.catch(() => undefined);
+  const drafts = guest ? undefined : takeDrafts({ own: isPageWindow() }).catch(() => undefined);
   const link = new StoreLink({
     ...browserLinkOptions(guest ? `based-guest-${guest.id}` : undefined),
     ...(guest ? { lockName: `based-guest-${guest.id}` } : {}),
@@ -544,7 +546,8 @@ function start(guest: GuestBoot | undefined) {
   bootMark("shell started");
   // Bleibt die Antwort aus, zeichnet die App ohne sie (statt eines leeren Fensters) und zeichnet nach, wenn sie kommt.
   // Dasselbe für die Leiste am Handy: Hängt ihr Code im Netz, kommt sie nach.
-  void Promise.all([atMost(settings, 1500), fontsBeforeFirstPaint, phone && !guest ? atMost(PhoneBar.preload(), 1500) : undefined]).then(([read]) => {
+  // Begonnene Texte müssen da sein, bevor ein Feld sie liest; `takeDrafts` wartet selbst nie lange.
+  void Promise.all([atMost(settings, 1500), fontsBeforeFirstPaint, phone && !guest ? atMost(PhoneBar.preload(), 1500) : undefined, drafts]).then(([read]) => {
     firstSync = undefined;
     bootMark(read === "late" ? "settings late" : "settings read");
     if (read === "late") void settings.then((c) => { if (c) syncConfig.announce(); });

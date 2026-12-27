@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
+import { DRAFT_PREFIX, keepOnDevice } from "./draftsOnDevice.js";
 import { isGuest } from "./guest.js";
 
 // Per tab. Never put a guest's prompts in the owner's session or sync unsent text.
-export function composerDraft(scope: string | undefined) {
-  const key = "based:unsent:" + scope;
+// A copy on this device outlives the app (draftsOnDevice.ts). `tabOnly`: the caller keeps its own copy, or needs none.
+export function composerDraft(scope: string | undefined, { tabOnly = false }: { tabOnly?: boolean } = {}) {
+  const key = DRAFT_PREFIX + scope;
   const enabled = !!scope && !isGuest();
   function read() {
     try { return enabled ? sessionStorage.getItem(key) ?? "" : ""; }
@@ -17,6 +19,7 @@ export function composerDraft(scope: string | undefined) {
       if (text) sessionStorage.setItem(key, text);
       else sessionStorage.removeItem(key);
     } catch { /* The live field still works in private mode. */ }
+    if (!tabOnly) keepOnDevice(scope, text);
   }
   function acknowledge(sent: string) {
     if (read() === sent) write("");

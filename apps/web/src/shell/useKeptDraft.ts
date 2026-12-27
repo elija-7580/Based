@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
 // Angefangener Text eines Feldes, der den Wechsel der Ansicht überlebt (Prüfung 26.12.2026: C02-3, C02-4, C05-4, C01-1).
-// Er liegt nur in diesem Tab (composerDraft.ts), getrennt je `scope`.
+// Er gehört diesem Tab (composerDraft.ts), getrennt je `scope`, und übersteht auch das Ende der App (draftsOnDevice.ts).
 import { useCallback, useState } from "react";
 import { composerDraft } from "./composerDraft.js";
 

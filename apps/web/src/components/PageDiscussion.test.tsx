@@ -17,6 +17,7 @@ vi.mock("@based/ui/astryx", async (original) => {
 
 const place = document.createElement("aside");
 beforeEach(() => {
+  sessionStorage.clear();
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} unobserve() {} });
   HTMLElement.prototype.scrollIntoView = () => undefined;
   document.body.append(place);
