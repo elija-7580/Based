@@ -1,0 +1,86 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { firstDays, firstDaysOn, firstDaysShown, firstDaysView, type FirstDaysMark } from "./firstDays.js";
+
+const at = (day: number, hour = 0, minute = 0) => new Date(2027, 0, day, hour, minute).getTime();
+const MON = at(4, 18), TUE = at(5);
+const mark: FirstDaysMark = { startedAt: MON, task: { id: "T", at: MON } };
+const open = { title: "Agenda", done: false, changedMs: MON, dueMs: TUE };
+const view = (over: Partial<Parameters<typeof firstDaysView>[0]> = {}) => firstDaysView({ mark, task: open, handed: false, ai: true, now: MON, ...over });
+const done = (v: ReturnType<typeof view>) => v.steps.filter((s) => s.done).map((s) => s.id);
+
+describe("firstDaysView", () => {
+  it("nach dem Einstieg ist der erste Schritt getan, ohne KI fehlt „prepare“", () => {
+    const fresh = { mark: { startedAt: MON }, task: undefined };
+    expect(view(fresh)).toEqual({ steps: [{ id: "setup", done: true }, { id: "plan", done: false }, { id: "prepare", done: false }, { id: "finish", done: false }], done: 1, open: false });
+    expect(view({ ...fresh, ai: false }).steps.map((s) => s.id)).toEqual(["setup", "plan", "finish"]);
+  });
+
+  it("geplant und vorbereitet: der letzte Schritt öffnet um Mitternacht, keine Minute früher", () => {
+    expect(done(view())).toEqual(["setup", "plan"]);
+    expect(done(view({ handed: true }))).toEqual(["setup", "plan", "prepare"]);
+    expect(view({ now: at(4, 23, 59) }).open).toBe(false);
+    expect(view({ now: TUE }).open).toBe(true);
+    expect(view({ now: at(9, 12) }).open).toBe(true);
+    expect(view({ task: undefined }).opensAt).toBe(TUE); // noch nicht gelesen: kein Flackern
+  });
+
+  it("am nächsten Tag erledigt: fertig, auch ohne „prepare“ und auch in der Aufgabe selbst abgehakt", () => {
+    const v = view({ now: at(5, 9), task: { ...open, done: true, changedMs: at(5, 8) } });
+    expect(done(v)).toEqual(["setup", "plan", "finish"]);
+    expect(v).toMatchObject({ done: 3, open: false });
+    expect(v.again).toBeUndefined();
+  });
+
+  it("noch am selben Tag erledigt oder gelöscht: neu planen; was vorbereitet war, bleibt getan", () => {
+    const early = { ...open, done: true, changedMs: at(4, 20) };
+    for (const now of [MON, at(5, 9)]) expect(view({ now, task: early })).toMatchObject({ again: "early", done: 1, open: false });
+    expect(view({ task: null, handed: true })).toMatchObject({ again: "gone", done: 1 });
+    expect(done(view({ task: early, mark: { ...mark, preparedAt: MON } }))).toEqual(["setup", "prepare"]);
+  });
+
+  it("verschobenes Datum gilt; nach vorn auf heute oder ohne Datum bleibt es bei morgen", () => {
+    expect(view({ now: at(5, 9), task: { ...open, dueMs: at(8, 14) } })).toMatchObject({ opensAt: at(8), open: false });
+    expect(view({ task: { ...open, dueMs: at(4) } }).opensAt).toBe(TUE);
+    expect(view({ task: { title: "Agenda", done: false, changedMs: MON } }).opensAt).toBe(TUE);
+  });
+});
+
+describe("firstDays", () => {
+  const kept = new Map<string, string>();
+  beforeEach(() => {
+    kept.clear();
+    vi.stubGlobal("localStorage", { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) });
+    firstDays._reset();
+  });
+  afterEach(() => { vi.unstubAllGlobals(); firstDays._reset(); });
+
+  it("ist im Build aus: kein Merker, keine Liste", () => {
+    expect(firstDaysOn()).toBe(false);
+    expect(firstDays.start(MON)).toBe(false);
+    expect(kept.size).toBe(0);
+  });
+
+  it("beginnt einmal, übersteht Neuladen und nimmt Angaben wieder weg", () => {
+    vi.stubGlobal("__basedFirstDays", true);
+    expect(firstDays.start(MON)).toBe(true);
+    firstDays.start(TUE);
+    firstDays.update({ task: { id: "T", at: MON }, hidden: true });
+    firstDays._reset();
+    expect(firstDays.get()).toEqual({ startedAt: MON, task: { id: "T", at: MON }, hidden: true });
+    expect(firstDaysShown(firstDays.get(), MON)).toBe(false);
+    firstDays.update({ hidden: undefined });
+    expect(firstDays.get()).toEqual({ startedAt: MON, task: { id: "T", at: MON } });
+  });
+
+  it("verschwindet nach 14 Tagen; ein unlesbarer Merker zeigt nichts", () => {
+    expect(firstDaysShown({ startedAt: MON }, at(17, 23))).toBe(true);
+    expect(firstDaysShown({ startedAt: MON }, at(18))).toBe(false);
+    for (const raw of ["{", "[]", '{"startedAt":"x"}']) {
+      kept.set("based.firstDays", raw);
+      firstDays._reset();
+      expect(firstDays.get()).toBeUndefined();
+    }
+  });
+});
