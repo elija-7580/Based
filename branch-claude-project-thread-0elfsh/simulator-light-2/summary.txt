@@ -1,28 +1,32 @@
 ** TEST BUILD SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testPanel]' started.
-Test Case '-[BasedUITests.BasedUITests testPanel]' passed (313.181 seconds).
+Test Case '-[BasedUITests.BasedUITests testPanel]' passed (245.184 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testPage]' started.
-Test Case '-[BasedUITests.BasedUITests testPage]' passed (241.084 seconds).
+Test Case '-[BasedUITests.BasedUITests testPage]' passed (246.826 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testCalendar]' started.
-Test Case '-[BasedUITests.BasedUITests testCalendar]' passed (242.985 seconds).
+Test Case '-[BasedUITests.BasedUITests testCalendar]' passed (264.894 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testChatRolls]' started.
-Test Case '-[BasedUITests.BasedUITests testChatRolls]' passed (127.389 seconds).
+Test Case '-[BasedUITests.BasedUITests testChatRolls]' passed (125.554 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testTable]' started.
-Test Case '-[BasedUITests.BasedUITests testTable]' passed (474.384 seconds).
+Test Case '-[BasedUITests.BasedUITests testTable]' passed (465.106 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testThings]' started.
-Test Case '-[BasedUITests.BasedUITests testThings]' passed (312.776 seconds).
-** TEST EXECUTE SUCCEEDED **
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:140: error: -[BasedUITests.BasedUITests testThings] : Failed to determine hittability of "Library" Button: Activation point invalid and no suggested hit points based on element frame
+Test Case '-[BasedUITests.BasedUITests testThings]' failed (58.250 seconds).
+Test Suite 'BasedUITests' failed at 2026-12-27 01:15:23.709.
+Test Suite 'BasedUITests.xctest' failed at 2026-12-27 01:15:23.710.
+Test Suite 'Selected tests' failed at 2026-12-27 01:15:23.711.
+** TEST EXECUTE FAILED **
 Test Case '-[BasedUITests.BasedUITests testMailWriting]' started.
-Test Case '-[BasedUITests.BasedUITests testMailWriting]' passed (236.606 seconds).
+Test Case '-[BasedUITests.BasedUITests testMailWriting]' passed (272.492 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testTalk]' started.
-Test Case '-[BasedUITests.BasedUITests testTalk]' passed (303.287 seconds).
+Test Case '-[BasedUITests.BasedUITests testTalk]' passed (381.048 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testModels]' started.
-Test Case '-[BasedUITests.BasedUITests testModels]' passed (101.528 seconds).
+Test Case '-[BasedUITests.BasedUITests testModels]' passed (147.829 seconds).
 ** TEST EXECUTE SUCCEEDED **
