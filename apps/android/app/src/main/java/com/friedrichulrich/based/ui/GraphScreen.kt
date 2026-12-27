@@ -201,7 +201,7 @@ private fun PageCard(store: Store, node: GraphModel.Node, most: Dp, modifier: Mo
                 Words(node.detail, style = Type.sub, color = palette.quiet, lines = 2)
                 Words(node.facts, style = Type.sub, color = palette.quiet, lines = 2)
             }
-            SignButton("xmark", "Close", Modifier.offset(8.dp, (-10).dp).size(48.dp).semantics { testTag = "graph-close" }, color = palette.quiet) { store.haptics.play(Haptics.Kind.Soft); store.act(Part.graph, "tap", "") }
+            SignButton("xmark", "Close", Modifier.offset(8.dp, (-10).dp).size(48.dp).semantics { testTag = "graph-close" }, color = palette.quiet) { store.haptics.play(Haptics.Kind.Soft); store.act(Part.graph, "close", node.id) }
         }
         if (node.links.isNotEmpty() && !largeText()) key(node.id) { Links(store, node, show) }
         FlowRow(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {

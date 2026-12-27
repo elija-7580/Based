@@ -3,7 +3,7 @@
 // eigene Anweisung, Umfang (nur leere Zellen oder alle), erst Vorschlag je Zeile mit alt → neu, dann übernehmen.
 // Rein bis auf `runAutofill`: Prompt je Zeile, Antwort → gespeicherter Wert. Die Shell liefert nur `write` (das
 // eingestellte Modell oder die Skript-Engine in Tests). Alle Werte landen am Ende in EINEM Undo-Schritt.
-import { plainText, rowsOf, valueCase, titleOf, type Database, type PropertySchema, type PropertyValue, type WorkspaceStore } from "@based/core";
+import { loadRowContents, plainText, rowsOf, valueCase, titleOf, type Database, type PropertySchema, type PropertyValue, type WorkspaceStore } from "@based/core";
 
 export const AUTOFILL_TYPES: ReadonlySet<string> = new Set(["text", "select", "status", "multiSelect", "checkbox"]);
 
@@ -131,6 +131,7 @@ export async function proposeAutofill(store: WorkspaceStore, db: Database, p: Pr
   for (const r of rows) {
     if (signal.aborted) break;
     try {
+      await loadRowContents(store, [r.id]);
       const v = autofillValue(p, await ai.write(AUTOFILL_SYSTEM, autofillPrompt(p, rowContext(store, r.id), opts.instruction), signal));
       const before = valueText(p, r.values?.[p.id]);
       const after = valueText(p, v);
@@ -206,6 +207,7 @@ export function autoFillCandidates(store: WorkspaceStore, db: Database, now: num
  *  inzwischen jemand eingetragen hat. */
 export async function autoFillCell(store: WorkspaceStore, p: PropertySchema, rowID: string, ai: AutofillWriter, signal: AbortSignal): Promise<boolean> {
   const asked = store.blocks.get(rowID)?.parent ?? "";
+  await loadRowContents(store, [rowID]);
   const answer = await ai.write(AUTOFILL_SYSTEM, autofillPrompt(p, rowContext(store, rowID), p.autofill?.instruction), signal);
   const v = autofillValue(p, answer);
   const row = store.blocks.get(rowID);

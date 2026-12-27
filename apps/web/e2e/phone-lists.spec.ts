@@ -39,7 +39,7 @@ test("Abhaken bleibt stehen und lässt sich zurücknehmen", async ({ page }) => 
   await tasks(page);
   await act(page, "list", "check", (await row(page, "Alpha")).id, true);
   await expect.poll(async () => (await row(page, "Alpha"))?.lead).toEqual({ check: true, on: true });
-  await expect.poll(async () => (await part(page, "list"))?.["note"]).toEqual({ text: "Completed", button: "Undo" });
+  await expect.poll(async () => (await part(page, "list"))?.["note"]).toEqual({ id: expect.any(Number), text: "Completed", button: "Undo" });
   // Erledigtes drängt nicht mehr.
   expect((await row(page, "Alpha")).tone).toBeUndefined();
   await act(page, "list", "note");

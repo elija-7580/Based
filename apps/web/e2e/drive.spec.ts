@@ -635,3 +635,38 @@ test("Drive retries an initial read failure with the keyboard", async ({ page })
   await alert.getByRole("button", { name: "Try again" }).press("Enter");
   await expect(page.getByTestId("drive-empty")).toBeVisible();
 });
+
+test("viele Dateien: Rollen und Tasten erreichen jede Zeile, ohne dass alle im DOM stehen", async ({ page }) => {
+  await open(page);
+  await page.evaluate(async () => {
+    const c = (globalThis as unknown as { __based: { client: { drive(a: unknown): Promise<unknown>; settled(): Promise<void> } } }).__based.client;
+    await Promise.all(Array.from({ length: 400 }, (_, i) => c.drive({ op: "addFile", asset: { id: (i + 1).toString(16).padStart(64, "0"), name: `Scan ${String(i).padStart(3, "0")}.zip`, size: 1000 + i, mime: "application/zip" } })));
+    await c.settled();
+  });
+  await expect(page.getByTestId("drive-count")).toContainText("400");
+  await expect(row(page, "Scan 000.zip")).toBeVisible();
+  expect(await page.locator("[data-drive-row]").count()).toBeLessThan(100);
+
+  // Höhe und Lage stimmen auf jeder Höhe: im Fenster steht immer eine Zeile neben der anderen, und jeder Schritt rollt
+  // genau so weit wie verlangt (springt die Liste zurück, stimmt die Stelle nicht). Auf die Wirkung jedes Schritts
+  // warten: page.mouse.wheel wartet in WebKit nicht, bis die Seite das Ereignis verarbeitet hat (BSD-653).
+  const rows = page.getByTestId("drive-rows");
+  const list = (await rows.boundingBox())!;
+  const moved = async () => Math.round(list.y - (await rows.boundingBox())!.y);
+  await page.mouse.move(list.x + 200, 500);
+  for (let i = 1; i <= 12; i++) {
+    await page.mouse.wheel(0, 1300);
+    await expect.poll(moved).toBe(1300 * i);
+    await expect.poll(() => page.evaluate(() => [200, 400, 600].every((y) => { const r = document.querySelector("[data-testid=drive-rows]")!.getBoundingClientRect(); return y < r.top || y > r.bottom || !!document.elementFromPoint(r.left + 200, y)?.closest("[data-drive-row]"); }))).toBe(true);
+  }
+  await page.mouse.wheel(0, 4000);
+  await expect(row(page, "Scan 399.zip")).toBeInViewport();
+
+  await row(page, "Scan 399.zip").locator("a.drive-open").focus();
+  await page.keyboard.press("Home");
+  await expect(row(page, "Scan 000.zip").locator("a.drive-open")).toBeFocused();
+  await expect(row(page, "Scan 000.zip")).toBeInViewport();
+  await page.keyboard.press("End");
+  await expect(row(page, "Scan 399.zip").locator("a.drive-open")).toBeFocused();
+  await expect(row(page, "Scan 399.zip")).toBeInViewport();
+});

@@ -8,7 +8,7 @@ import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync }
 import { dirname, join } from "node:path";
 import { desktopPlaces, type DesktopChannel } from "@based/core";
 
-export { loginShellPath, mergePath } from "./login-path.js";
+export { loginPathFile, loginShellPath, mergePath, useLoginPath } from "./login-path.js";
 
 export interface LocalDiscovery {
   v: 1;

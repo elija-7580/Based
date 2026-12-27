@@ -2,14 +2,20 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 package com.friedrichulrich.based
 
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.LinkAnnotation
 import com.friedrichulrich.based.model.PageLine
 import com.friedrichulrich.based.model.PeerModel
 import com.friedrichulrich.based.model.Reader
 import com.friedrichulrich.based.ui.BlockLook
 import com.friedrichulrich.based.ui.isReturn
 import com.friedrichulrich.based.ui.linkAt
+import com.friedrichulrich.based.ui.marked
+import com.friedrichulrich.based.ui.PeerSpot
 import com.friedrichulrich.based.ui.peerLeft
 import com.friedrichulrich.based.ui.peerRange
+import com.friedrichulrich.based.ui.peerSteps
 import com.friedrichulrich.based.ui.stillAt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -49,6 +55,21 @@ class PageFieldTest {
         assertEquals(8f, peerLeft(2f, 50, 400, 8f))
     }
 
+    @Test fun namesInOnePlaceStandAboveOneAnother() {
+        fun spot(x: Float, top: Float = 0f) = PeerSpot(PeerModel("1", "Ada", "mint", "b", 0, 0), x, top, top + 20f, emptyList())
+        assertEquals(listOf(0, 1, 2), peerSteps(listOf(spot(10f), spot(10f), spot(30f)), 100f))
+        assertEquals(listOf(0, 0, 0, 1), peerSteps(listOf(spot(10f), spot(200f), spot(10f, 20f), spot(180f)), 100f))
+    }
+
+    @Test fun anAddressKeepsItsBrackets() {
+        fun links(text: String) = marked(text, Color.Red) {}.let { made -> made.text to made.getLinkAnnotations(0, made.length).map { (it.item as LinkAnnotation.Clickable).tag } }
+        assertEquals("Film" to listOf("https://example.org/a_(Film)"), links("[Film](https://example.org/a_(Film))"))
+        assertEquals("(a, b)" to listOf("https://a.at", "https://b.at"), links("([a](https://a.at), [b](https://b.at))"))
+        assertEquals("a" to listOf("https://a.at/(x"), links("[a](https://a.at/(x)"))
+        assertEquals("a" to listOf("https://a.at"), links("[a](<https://a.at> \"Title\")"))
+        links("[a](" + "x".repeat(100_000))
+    }
+
     @Test fun othersLeaveWithTheConnection() {
         val store = Store(CoroutineScope(Job()), Haptics(null)) { _, _, _ -> }
         fun say(page: String) = store.take("peers", Reader.parseToJsonElement("""{"page":"$page","seat":"$page","peers":[{"id":"1","name":"Mac","tone":"mint","block":"b","from":0,"to":2}]}"""))
@@ -76,7 +97,10 @@ class PageFieldTest {
         assertTrue(isReturn("Room", "Room\n", 5))
         assertTrue(isReturn("Room", "Ro\nom", 3))
         // The keyboard corrects the last word on the way.
-        assertTrue(isReturn("a Rom", "a Room\n", 7))
+        assertTrue(isReturn("a Rom", "a Room\n", 7, TextRange(2, 5)))
+        // Without a word being written it was pasted (B2-032).
+        assertFalse(isReturn("", "ABC\n", 4))
+        assertFalse(isReturn("a ", "a ABC\n", 6))
         assertFalse(isReturn("", "two words\n", 10))
         assertFalse(isReturn("Room", "Rooms", 5))
     }

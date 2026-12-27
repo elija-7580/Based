@@ -790,7 +790,7 @@ export class StoreClient {
   private async fetchPage(pageID: string): Promise<PageReplica> {
     // Vor der Anfrage: zwischen Antwort und Replik darf nichts liegen, sonst ginge ein `pageChanges` dazwischen verloren.
     const { PageReplica } = await loadReplicas();
-    const data = await this.request<PageRecords>({ type: "openPage", pageID });
+    const data = await this.request<PageRecords>({ type: "openPage", pageID, flat: true });
     const again = this.replicas.get(pageID);
     if (again) {
       again.refs += 1;
@@ -808,6 +808,7 @@ export class StoreClient {
   async resync(): Promise<void> {
     await Promise.all([...this.replicas.values()].map(async (r) => {
       try {
+        // Ohne `flat`: `reset` nimmt weg, was fehlt – hier geschriebener oder nachgeholter Zeileninhalt ginge aus der Replik verloren.
         const data = await this.request<PageRecords>({ type: "openPage", pageID: r.pageID });
         if (this.replicas.get(r.pageID) === r) r.reset(data.records);
       } catch {

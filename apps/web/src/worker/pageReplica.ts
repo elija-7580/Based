@@ -3,7 +3,7 @@
 
 // Seiten-Repliken des StoreClient (client.ts). Eigene Datei: sie bringt den WorkspaceStore samt Schema mit, den der
 // Start nicht braucht; der Client lädt sie mit der ersten Seite.
-import { recordKey, WorkspaceStore, type Persistence, type RecordKeyString, type RichText, type WireRecord } from "@based/core";
+import { recordKey, setRowContentsLoader, subtree, WorkspaceStore, type Persistence, type RecordKeyString, type RichText, type WireRecord } from "@based/core";
 import type { StoreClient } from "./client.js";
 import { APART_TAKE_MS, type ApartEdit, type PageRecords, type Request } from "./protocol.js";
 import { withEdit } from "./apart.js";
@@ -45,6 +45,7 @@ export class PageReplica {
     for (const r of data.records) this.baseline.set(recordKey(r), r);
     // BSD-30: gleiche Form wie der Worker – so schickt eine Schema-Änderung nur die geänderte Property zurück
     this.store = new WorkspaceStore({ node: data.node, persistence: new ReplicaPersistence(data.records), propertyRecords: data.propertyRecords === true, resumeClock: false });
+    if (data.flat) setRowContentsLoader(this.store, (ids) => this.loadRows(ids));
     this.unobserve = this.store.observe((c) => {
       if (c.origin !== "local" && c.origin !== "undo" && c.origin !== "redo" && c.origin !== "derived") return;
       const upserts: WireRecord[] = [];
@@ -149,6 +150,15 @@ export class PageReplica {
     if (take.length || del.length) this.store.applyRemote(take, del, undefined, corrected && new Set(corrected));
   }
 
+  /** Den Inhalt von Zeilen nachholen, die ohne ihn gekommen sind. Was es dort nicht mehr gibt, geht auch hier. */
+  private async loadRows(ids: readonly string[]) {
+    const records = await this.client.request<WireRecord[]>({ type: "rowContents", pageID: this.pageID, ids: [...ids] });
+    const have = new Set(records.map(recordKey));
+    const gone: RecordKeyString[] = [];
+    for (const row of ids) for (const id of subtree(this.store, row)) if (!have.has(`block:${id}`)) gone.push(`block:${id}`);
+    this.receive(records, gone);
+  }
+
   /** Vollständiger Stand der Seite (nach einem Wechsel des Store-Tabs): übernehmen, Fehlendes entfernen. */
   reset(records: WireRecord[]) {
     const have = new Set(records.map(recordKey));
@@ -159,6 +169,7 @@ export class PageReplica {
     for (const v of s.views.values()) gone.push(recordKey({ kind: "view", data: v }));
     for (const p of s.properties.values()) gone.push(recordKey({ kind: "property", data: p }));
     this.receive(records, gone.filter((k) => !have.has(k)));
+    setRowContentsLoader(this.store, undefined);
   }
 
   /** Noch einmal offen halten (laufendes Hochladen); das Ergebnis lässt genau einmal los. */

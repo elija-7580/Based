@@ -2,7 +2,7 @@
 // Agent-Strich, Kartenfelder.
 import { memo, useContext, useEffect, useState } from "react";
 import {
-  addRow, deleteRows, duplicateRow, propertyOf, setTaskRepeat, setValue, sortByHand, pv, TASK_REPEATS, valueCase, valueForGroup, visiblePropertyIDs,
+  addRow, deleteRows, duplicateRow, propertyOf, setTaskRepeat, setValue, sortByHand, pv, TASK_REPEATS, valueCase, valueForGroup, visiblePropertyIDs, withRowContents,
   type Block, type Database, type DatabaseView, type PropertySchema, type PropertyValue, type QueryResult, type RowGroup, type TaskRepeat, type WorkspaceStore,
 } from "@based/core";
 import { hasAppRows } from "../logic/appRows.js";
@@ -169,7 +169,7 @@ export function RowMenu({ row, anchor, onClose }: { row: Block; anchor: Anchor; 
       {!locked && (
         <>
           {!hasAppRows(store, db) && <>
-            <MenuItem icon={<Icon name="copy" />} onClick={() => { duplicateRow(store, row.id); onClose(); }}>Duplicate</MenuItem>
+            <MenuItem icon={<Icon name="copy" />} onClick={() => { withRowContents(store, [row.id], () => duplicateRow(store, row.id)); onClose(); }}>Duplicate</MenuItem>
             <MenuSeparator />
           </>}
           <MenuItem icon={<Icon name="trash" />} danger onClick={() => { deleteRows(store, [row.id]); onClose(); }} testID="row-delete">Delete</MenuItem>

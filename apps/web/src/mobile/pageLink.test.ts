@@ -10,6 +10,6 @@ it("macht aus dem Getippten eine Adresse, die sich öffnen lässt, oder keine", 
   expect(pageLink("localhost:3000")).toBe("https://localhost:3000");
   expect(pageLink("example.org/x?u=a@b")).toBe("https://example.org/x?u=a@b");
   expect(pageLink("ann@example.org")).toBe("mailto:ann@example.org");
-  expect(["", "two words", "javascript:alert(1)", "file:///etc", "mailto:", "https://", "http:x"].map(pageLink)).toEqual(Array(7).fill(undefined));
+  expect(["", "two words", "javascript:alert(1)", "file:///etc", "mailto:", "https://", "http:x", "based://page/%"].map(pageLink)).toEqual(Array(8).fill(undefined));
   expect(["mailto:a@example.org", "based://page/a", "example.org"].map(webLink)).toEqual([undefined, undefined, "https://example.org"]);
 });

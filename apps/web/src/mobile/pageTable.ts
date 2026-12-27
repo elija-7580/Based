@@ -72,11 +72,12 @@ export class PageTables {
   }
 }
 
-/** Eine Zeile ohne Kennung: Steht dort noch, was die Hand sah? Sonst die einzige, in der es jetzt steht, oder keine (-1). */
-function unnamedRow(m: cmd.TableModel, e: RowPlace): number {
+/** Eine Zeile ohne Kennung: Steht dort noch, was die Hand sah? Sonst die einzige, in der es jetzt steht, oder keine (-1). Hat die Tabelle gar keine mehr, ist es ihre erste. */
+export function unnamedRow(m: cmd.TableModel, e: RowPlace): number {
   const { was } = e;
-  if (!was || !m.rows.length) return e.row;
-  const same = (r: cmd.TableModel["rows"][number] | undefined) => !!r && r.cells.every((c, i) => cmd.runsOf(c).map((run) => run.t).join("") === (was[i] ?? ""));
+  if (!m.rows.length) return 0;
+  if (!was) return e.row;
+  const same = (r: cmd.TableModel["rows"][number] | undefined) => !!r && Array.from({ length: Math.max(r.cells.length, was.length) }, (_, i) => cmd.runsOf(r.cells[i]).map((run) => run.t).join("") === (was[i] ?? "")).every(Boolean);
   if (m.rows.length === (e.rows ?? m.rows.length) && same(m.rows[e.row])) return e.row;
   const hits = m.rows.flatMap((r, i) => (same(r) ? [i] : []));
   return hits.length === 1 ? hits[0]! : -1;

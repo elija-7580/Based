@@ -66,9 +66,10 @@ object Day {
     fun toMonday(today: Int): Int = (8 - CalendarModel.weekday(today)) % 7 + if (CalendarModel.weekday(today) == 1) 7 else 0
 }
 
-/** A month with a dot for each row of a day, three at most. Choosing a day shows its rows below. `turn`: another month is in sight. */
+/** A month with a dot for each row of a day, three at most. Choosing a day shows its rows below. `turn`: another month is in sight. `knows`: whether a day without
+ *  a mark is a free one. */
 @Composable
-fun MonthView(shell: Shell, model: Month, modifier: Modifier = Modifier, turn: (Int) -> Unit = {}, from: Int = Int.MIN_VALUE, choose: (Int) -> Unit) {
+fun MonthView(shell: Shell, model: Month, modifier: Modifier = Modifier, turn: (Int) -> Unit = {}, from: Int = Int.MIN_VALUE, knows: (Int) -> Boolean = { true }, choose: (Int) -> Unit) {
     var seen by remember(model.day) { mutableIntStateOf(Day.first(model.day)) }
     val go by rememberUpdatedState { by: Int -> shell.haptics.play(Haptics.Kind.Selection); seen = Day.first(seen, by); turn(seen) }
     val lead = Math.floorMod(CalendarModel.weekday(seen) - model.weekStart, 7)
@@ -90,7 +91,7 @@ fun MonthView(shell: Shell, model: Month, modifier: Modifier = Modifier, turn: (
                     if (day < seen || day >= seen + length) Box(Modifier.weight(1f)) else {
                         val (chosen, today) = (day == model.day) to (day == model.today)
                         val count = model.marks[day.toString()] ?: 0
-                        Column(Modifier.weight(1f).height(48.dp).alpha(if (day < from) 0.35f else 1f).press(day >= from) { shell.haptics.play(Haptics.Kind.Selection); choose(day) }.semantics(true) { contentDescription = Day.spoken(day) + spokenCount(count); selected = chosen }, horizontalAlignment = Alignment.CenterHorizontally) {
+                        Column(Modifier.weight(1f).height(48.dp).alpha(if (day < from) 0.35f else 1f).press(day >= from) { shell.haptics.play(Haptics.Kind.Selection); choose(day) }.semantics(true) { contentDescription = Day.spoken(day) + if (count > 0 || knows(day)) spokenCount(count) else ", not loaded yet"; selected = chosen }, horizontalAlignment = Alignment.CenterHorizontally) {
                             DayNumber(Day.number(day), chosen, today, false)
                             Row(Modifier.padding(top = 2.dp).height(5.dp), Arrangement.spacedBy(3.dp)) { repeat(minOf(count, 3)) { Box(Modifier.size(5.dp).background(palette.quiet, CircleShape)) } }
                         }
@@ -137,6 +138,6 @@ fun DayChoice(shell: Shell, now: String?, none: Boolean = true, from: Int = Int.
             }
         }
         if (none && !now.isNullOrEmpty()) Row(Modifier.fillMaxWidth().height(48.dp).press { choose("") }.padding(horizontal = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { SignView("xmark.circle", color = palette.quiet); Words("No date") }
-        MonthView(shell, Month(Day.of(now) ?: today, today, 1, emptyMap()), Modifier.padding(top = 8.dp).background(palette.well, CardShape), from = from) { choose(Day.iso(it)) }
+        MonthView(shell, Month(Day.of(now) ?: today, today, 1, emptyMap()), Modifier.padding(top = 8.dp).background(palette.well, CardShape), from = from, knows = { false }) { choose(Day.iso(it)) }
     }
 }

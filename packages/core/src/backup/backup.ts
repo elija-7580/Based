@@ -13,7 +13,7 @@
 // Stand ihres Augenblicks, auch wenn währenddessen weitergeschrieben wird.
 import { canonicalEqual } from "../json.js";
 import type { RecordKind, WireRecord } from "../model/records.js";
-import { ARCHIVE_VERSION, archiveDamage, archiveHeaderLine, archiveRecordLine, ArchiveReader, compareArchiveRecords, type ArchiveDamage, type ArchiveReadResult } from "../interop/archive.js";
+import { ARCHIVE_VERSION, archiveDamage, archiveHeaderLine, archiveRecordLine, ArchiveReader, archiveTextChunks, compareArchiveRecords, type ArchiveDamage, type ArchiveReadResult } from "../interop/archive.js";
 import { keyOf, parseKey, type RecordKeyString, type WorkspaceStore } from "../store/store.js";
 import { runAtOnce, sortSteps, Steps, type StepOptions } from "./steps.js";
 
@@ -49,8 +49,6 @@ export const SNAPSHOT_DIR = "snapshots";
 export const ASSET_DIR = "assets";
 const SUFFIX = ".based.jsonl";
 const enc = new TextEncoder();
-const dec = new TextDecoder();
-const decRest = new TextDecoder("utf-8", { ignoreBOM: true });
 
 /** Dateiname eines Stands (sortiert zeitlich, ohne „:“ – geht auf jedem Dateisystem). */
 export function snapshotName(at: Date): string {
@@ -211,29 +209,18 @@ function collectCandidates(text: string, out: Set<string>) {
   for (const m of text.matchAll(/"id":"([A-Za-z0-9_-]{1,128})"/g)) out.add(m[1]!);
 }
 
-/** Text eines Stands in Stücken aus ganzen Zeilen (ohne das letzte Zeilenende). */
-function* textChunks(data: Uint8Array, size = 128 * 1024): Generator<string> {
-  for (let at = 0; at < data.length;) {
-    let end = at + size < data.length ? data.indexOf(10, at + size) : -1;
-    if (end < 0) end = data.length;
-    // Nur am Anfang der Datei ist die Byte-Reihenfolge-Marke eine Marke.
-    yield (at === 0 ? dec : decRest).decode(data.subarray(at, end));
-    at = end + 1;
-  }
-}
-
 /** Wie `snapshotAssetCandidates` über die Datei, in Portionen; `undefined` auch, wenn der Stand unvollständig ist. */
 async function assetCandidatesOf(data: Uint8Array, steps: Steps): Promise<Set<string> | undefined> {
   const out = new Set<string>();
   let expected: number | undefined, ends = -1;
-  for (const text of textChunks(data)) {
+  for (const text of archiveTextChunks(data)) {
     if (expected === undefined) {
       const head = text.split("\n", 1)[0]!;
       if (!isSnapshotHead(head)) return undefined;
       expected = Number(/"records":(\d+)/.exec(head)?.[1] ?? 0);
     }
     for (let at = text.indexOf("\n"); at >= 0; at = text.indexOf("\n", at + 1)) ends++;
-    ends++; // das Zeilenende zwischen zwei Stücken liefert `textChunks` nicht mit
+    ends++; // das Zeilenende zwischen zwei Stücken liefert `archiveTextChunks` nicht mit
     collectCandidates(text, out);
     if (steps.due) await steps.pause();
   }
@@ -316,7 +303,7 @@ export async function readSnapshot(target: BackupTarget, name: string, opts: { r
   const store = opts.reuse;
   const reader = new ArchiveReader(store && { find: (kind, id) => currentRecord(store, kind, id), same: sameContent });
   const steps = new Steps(opts.steps);
-  for (const text of textChunks(data)) {
+  for (const text of archiveTextChunks(data)) {
     for (const line of text.split("\n")) {
       reader.line(line);
       if (steps.due) await steps.pause();

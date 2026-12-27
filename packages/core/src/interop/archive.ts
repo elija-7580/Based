@@ -11,7 +11,7 @@ import { compareStamps, ZERO_STAMP, type Stamp } from "../hlc.js";
 import type { Block, BlockProps, Database, Workspace, WireRecord } from "../model/records.js";
 import { safeParseRecord } from "../model/records.js";
 import { keyOf, recordKey, type RecordKeyString, type WorkspaceStore } from "../store/store.js";
-import { DEFAULT_ZIP_LIMITS, isZip, readZipEntries, storedZipSteps, ZipError, zipEntryData, type ZipLimits } from "./zip.js";
+import { DEFAULT_ZIP_LIMITS, isZip, readZipEntries, storedZipSteps, ZipError, zipEntryData, zipEntryDataSteps, type ZipEntry, type ZipLimits } from "./zip.js";
 
 type AssetRef = NonNullable<BlockProps["asset"]>;
 
@@ -43,6 +43,8 @@ export class ArchiveError extends Error {
 const iso = (d: Date) => d.toISOString().replace(/\.\d{3}Z$/, "Z");
 const rank = (k: string) => (k === "workspace" ? 0 : k === "database" ? 1 : k === "view" ? 2 : 3);
 const enc = new TextEncoder();
+const dec = new TextDecoder();
+const decRest = new TextDecoder("utf-8", { ignoreBOM: true });
 
 /** Reihenfolge im Archiv: Workspace, Datenbanken, Ansichten, Blöcke; je nach ID. */
 export function compareArchiveRecords(a: WireRecord, b: WireRecord): number {
@@ -187,12 +189,20 @@ export class ArchiveReader {
   private header: ArchiveHeader | undefined;
   private readonly records: WireRecord[] = [];
   private skipped = 0;
+  /** So viele Records ließen sich lesen. */
+  readable = 0;
 
   /**
+   * `countOnly`: Records prüfen und zählen, nicht behalten.
    * `known`: Records, die ohnehin im Speicher liegen. Sagt eine Zeile dasselbe (`same`), kommt der vorhandene Record
    * statt einer zweiten Kopie; ist sie samt Stempel gleich, erübrigt sich die Prüfung gegen das Schema.
    */
-  constructor(private readonly known?: { find(kind: string, id: string): WireRecord | undefined; same(a: WireRecord, b: WireRecord): boolean }) {}
+  constructor(private readonly known?: { find(kind: string, id: string): WireRecord | undefined; same(a: WireRecord, b: WireRecord): boolean }, private readonly countOnly = false) {}
+
+  private keep(r: WireRecord): void {
+    this.readable += 1;
+    if (!this.countOnly) this.records.push(r);
+  }
 
   line(line: string): void {
     if (line === "") return;
@@ -208,9 +218,9 @@ export class ArchiveReader {
     }
     const raw = v as { kind?: unknown; data?: { id?: unknown } | null } | null;
     const have = this.known && typeof raw?.kind === "string" && typeof raw.data?.id === "string" ? this.known.find(raw.kind, raw.data.id) : undefined;
-    if (have && canonicalEqual(raw, have)) { this.records.push(have); return; }
+    if (have && canonicalEqual(raw, have)) { this.keep(have); return; }
     const r = safeParseRecord(v);
-    if (r.ok) this.records.push(have && this.known!.same(have, r.record) ? have : r.record); else this.skipped += 1;
+    if (r.ok) this.keep(have && this.known!.same(have, r.record) ? have : r.record); else this.skipped += 1;
   }
 
   finish(): ArchiveReadResult {
@@ -248,15 +258,52 @@ export interface LoadedArchive {
   assetFailures: string[];
 }
 
-/** v1-Text oder v2-ZIP lesen, ohne den Store anzufassen (Worker-tauglich). */
-export function loadArchive(bytes: Uint8Array, limits?: Partial<ZipLimits>): LoadedArchive {
-  if (!isZip(bytes)) return { read: readArchive(new TextDecoder().decode(bytes)), assets: [], assetFailures: [] };
+/** Verzeichnis eines v2-ZIP, innerhalb der Grenzen, und darin der Eintrag mit den Records. */
+function packageEntries(bytes: Uint8Array, limits?: Partial<ZipLimits>): { entries: ZipEntry[]; records: ZipEntry } {
   const entries = readZipEntries(bytes);
-  const recordsEntry = entries.find((e) => e.path === PACKAGE_RECORDS);
-  if (!recordsEntry) throw new ArchiveError("notAnArchive");
+  const records = entries.find((e) => e.path === PACKAGE_RECORDS);
+  if (!records) throw new ArchiveError("notAnArchive");
   const max = { ...DEFAULT_ZIP_LIMITS, ...limits };
   if (entries.length > max.maxEntries || entries.some((e) => e.uncompressedSize > max.maxEntryBytes) ||
       entries.reduce((n, e) => n + e.uncompressedSize, 0) > max.maxTotalBytes) throw new ZipError("limit", "archive too large");
+  return { entries, records };
+}
+
+/**
+ * Zahl der lesbaren Records eines Archivs, in Stücken und ohne sie im Speicher zu behalten: dieselbe Prüfung je Zeile
+ * wie `loadArchive` (Prüfsumme, JSON, Schema) und dieselben Fehler. Dateien in `assets/` sieht sie nicht an.
+ */
+export function* countArchiveRecordsSteps(bytes: Uint8Array): Work<number> {
+  const entry = isZip(bytes) ? packageEntries(bytes).records : undefined;
+  const data = entry ? yield* zipEntryDataSteps(bytes, entry) : bytes;
+  const reader = new ArchiveReader(undefined, true);
+  for (const text of archiveTextChunks(data)) {
+    let n = 0;
+    for (const line of text.split("\n")) {
+      reader.line(line);
+      if ((++n & 15) === 0) yield;
+    }
+    yield;
+  }
+  reader.finish();
+  return reader.readable;
+}
+
+/** Text eines Archivs in Stücken aus ganzen Zeilen (ohne das letzte Zeilenende). */
+export function* archiveTextChunks(data: Uint8Array, size = 128 * 1024): Generator<string> {
+  for (let at = 0; at < data.length;) {
+    let end = at + size < data.length ? data.indexOf(10, at + size) : -1;
+    if (end < 0) end = data.length;
+    // Nur am Anfang der Datei ist die Byte-Reihenfolge-Marke eine Marke.
+    yield (at === 0 ? dec : decRest).decode(data.subarray(at, end));
+    at = end + 1;
+  }
+}
+
+/** v1-Text oder v2-ZIP lesen, ohne den Store anzufassen (Worker-tauglich). */
+export function loadArchive(bytes: Uint8Array, limits?: Partial<ZipLimits>): LoadedArchive {
+  if (!isZip(bytes)) return { read: readArchive(new TextDecoder().decode(bytes)), assets: [], assetFailures: [] };
+  const { entries, records: recordsEntry } = packageEntries(bytes, limits);
   const loaded: LoadedArchive = { read: readArchive(new TextDecoder().decode(zipEntryData(bytes, recordsEntry))), assets: [], assetFailures: [] };
   for (const e of entries) {
     if (e.path.endsWith("/") || e.path === PACKAGE_RECORDS) continue;
