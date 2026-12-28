@@ -19,6 +19,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, 
 import { ActivePane } from "../shell/areaSidebar.js";
 import { ownsPlainKeys } from "../shell/goKeys.js";
 import { Icon } from "../icons.js";
+import { focusLater } from "../shell/lateFocus.js";
 import { useIsPhone } from "../phone/usePhoneLayout.js";
 import { useListKeys } from "../shell/listKeys.js";
 import { routeToHash, type Route } from "../shell/router.js";
@@ -45,22 +46,23 @@ export interface PlansViewProps {
   onNavigate: (r: Route) => void;
   /** „New plan“ (Dialog im Kopf des Bereichs). */
   onNewPlan: () => void;
+  readOnly?: boolean | undefined;
 }
 
-export function PlansView({ client, snap, planID, titles, onNavigate, onNewPlan }: PlansViewProps) {
+export function PlansView({ client, snap, planID, titles, onNavigate, onNewPlan, readOnly = false }: PlansViewProps) {
   const rows = useMemo(() => (snap ? planRows(snap) : []), [snap]);
   const list = useRef<HTMLUListElement>(null);
   const graph = useRef<HTMLDivElement>(null);
-  const [cursor, setCursor] = useState<{ col: number; row: number }>();
+  const [place, setCursor] = useState<{ col: number; row: number }>();
   const [error, setError] = useState<string>();
   /** Rückfragen gelten dem Plan, für den sie gestellt wurden, nicht dem, der gerade gewählt ist. */
   const [cancelling, setCancelling] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [deleting, setDeleting] = useState<string>();
   /** Budget-Dialog: Vorbelegung (bei „Raise budget“ ein Vorschlag). */
-  const [budgeting, setBudgeting] = useState<{ initial: number | undefined }>();
+  const [budgets, setBudgets] = useState<ReadonlyMap<string, { initial: number | undefined }>>(new Map());
   /** Schritte eines Entwurfs bearbeiten (E, Codex-Review F17). */
-  const [stepping, setStepping] = useState(false);
+  const [steps, setSteps] = useState<readonly string[]>([]);
   /** Der Graph hat den Fokus: die Tastenleiste zeigt seine Tasten. */
   const [inGraph, setInGraph] = useState(false);
 
@@ -88,8 +90,7 @@ export function PlansView({ client, snap, planID, titles, onNavigate, onNewPlan 
     const i = rowsRef.current.findIndex((r) => r.id === planID);
     if (i >= 0) setIndex(i);
     // ein neuer Plan („New plan“): die Liste hat den Fokus, sobald der Dialog zu ist
-    const t = setTimeout(() => list.current?.focus({ preventScroll: true }), 200);
-    return () => clearTimeout(t);
+    return focusLater(() => list.current?.focus({ preventScroll: true }), 200);
   }, [planID, setIndex]);
   // Der Reiter ist offen: die Liste hat den Fokus, damit j/k sofort wirken
   const hasRows = rows.length > 0;
@@ -103,6 +104,8 @@ export function PlansView({ client, snap, planID, titles, onNavigate, onNewPlan 
   const row = stays ?? rows[keys.index] ?? rows[0];
   const plan = row ? snap?.plans?.find((p) => p.id === row.id) : undefined;
   const cols = useMemo(() => (plan && snap ? planColumns(plan.data, snap.runs, snap.agents ?? []) : []), [plan, snap]);
+  // Nach „Edit steps“ kann die Kachel weg sein: dann gilt wieder der Anfang (Astra Runde 2, E5-027).
+  const cursor = place && cols[place.col]?.tiles[place.row] ? place : undefined;
   // Platz der Fläche in Rastereinheiten: danach richtet sich die Breite der Kacheln und welche Wellen zu sehen sind.
   const phone = useIsPhone();
   const [pane, setPane] = useState<HTMLDivElement | null>(null);
@@ -130,16 +133,16 @@ export function PlansView({ client, snap, planID, titles, onNavigate, onNewPlan 
     const step = pane && layout.width ? (tileW + GRID.colGap) * (pane.querySelector<HTMLElement>(".plan-graph")!.offsetWidth / layout.width) : 0;
     pane?.scrollTo({ left: i * step });
   };
-  const retry = useMemo(() => (plan ? retryable(plan.data, cols).flatMap(tile => {
+  const retry = useMemo(() => (plan && !readOnly ? retryable(plan.data, cols).flatMap(tile => {
     const info = reviewRun(snap, tile.runID);
     return info?.retry ? [info] : [];
-  }) : []), [plan, cols, snap]);
+  }) : []), [plan, cols, snap, readOnly]);
   const cancellable = (r: PlanRow) => r.status !== "done" && snap?.plans?.find((p) => p.id === r.id)?.data.status === "started";
-  const canStart = row?.status === "draft";
-  const canCancel = !!row && cancellable(row);
+  const canStart = !readOnly && row?.status === "draft";
+  const canCancel = !readOnly && !!row && cancellable(row);
   // ein gescheiterter Plan, der noch läuft, wird erst abgebrochen (eine Aktion mit Folgen zur Zeit)
   const deletable = (r: PlanRow) => planDeletable(r.status) && !cancellable(r);
-  const canDelete = !!row && deletable(row);
+  const canDelete = !readOnly && !!row && deletable(row);
   // Verschwindet der Plan inzwischen oder ändert sich sein Stand, schließt sich die Rückfrage.
   const toCancel = rows.find((r) => r.id === cancelling && cancellable(r));
   const toDelete = rows.find((r) => r.id === deleting && deletable(r));
@@ -150,7 +153,13 @@ export function PlansView({ client, snap, planID, titles, onNavigate, onNewPlan 
   const budget = useMemo(() => (plan && snap ? planBudgetView(plan, snap.runs) : undefined), [plan, snap]);
   const project = plan?.data.projectID ? snap?.projects.find((p) => p.id === plan.data.projectID) : undefined;
   const contextPages = (project?.data.contextPages ?? []).map((id) => titles.get(id)).filter((t): t is string => t !== undefined);
-  useEffect(() => { setCursor(undefined); setError(undefined); setStepping(false); setBudgeting(undefined); }, [row?.id]);
+  useEffect(() => { setCursor(undefined); setError(undefined); }, [row?.id]);
+  // Das Formular gehört seinem Plan: Bei einem anderen ist es nur verdeckt und steht beim Zurückkommen wieder da (E5-008).
+  const planOf = (id: string) => snap?.plans?.find((p) => p.id === id);
+  const stepping = !!row && steps.includes(row.id);
+  const budgeting = row ? budgets.get(row.id) : undefined;
+  const setStepping = (id: string, on: boolean) => setSteps((all) => (on ? [...all.filter((x) => x !== id), id] : all.filter((x) => x !== id)));
+  const setBudgeting = (id: string, open: { initial: number | undefined } | undefined) => setBudgets((all) => { const next = new Map(all); if (open) next.set(id, open); else next.delete(id); return next; });
 
   const focusTile = useCallback((c: { col: number; row: number }) => {
     setCursor(c);
@@ -161,10 +170,14 @@ export function PlansView({ client, snap, planID, titles, onNavigate, onNewPlan 
   }, [cols]);
   const focusGraph = () => { if (cols.length) focusTile(cursor ?? graphStart(cols)); };
 
+  // Der zweite Tastendruck kommt an, bevor der Knopf gesperrt gezeichnet ist (E5-018).
+  const pending = useRef(false);
   const act = (f: () => Promise<unknown>) => {
+    if (pending.current) return;
+    pending.current = true;
     setError(undefined);
     setBusy(true);
-    f().catch((e: unknown) => setError(message(e))).finally(() => setBusy(false));
+    f().catch((e: unknown) => setError(message(e))).finally(() => { pending.current = false; setBusy(false); });
   };
   const start = () => { if (plan && canStart) act(() => client.agents({ op: "startPlan", id: plan.id })); };
   const cancel = () => {
@@ -177,8 +190,8 @@ export function PlansView({ client, snap, planID, titles, onNavigate, onNewPlan 
     act(() => client.agents({ op: "cancelPlan", id: plan.id }));
   };
   // Nach einem Dialog zurück in die Liste – erst wenn der Dialog seinen Fokus zurückgegeben hat
-  const focusListSoon = () => setTimeout(() => list.current?.focus({ preventScroll: true }), 200);
-  const askBudget = () => { if (plan && budget) setBudgeting({ initial: budget.notice === "stop" ? raisedBudget(budget.spentEUR, budget.budgetEUR) : budget.budgetEUR }); };
+  const focusListSoon = () => { focusLater(() => list.current?.focus({ preventScroll: true }), 200); };
+  const askBudget = () => { if (plan && budget && !readOnly) setBudgeting(plan.id, { initial: budget.notice === "stop" ? raisedBudget(budget.spentEUR, budget.budgetEUR) : budget.budgetEUR }); };
   const remove = async () => {
     const plan = toDelete;
     if (!plan) return;
@@ -189,11 +202,18 @@ export function PlansView({ client, snap, planID, titles, onNavigate, onNewPlan 
     try { await runUndoable(client, { op: "agents", q: { op: "deletePlan", id: plan.id } }, `Deleted ${plan.name || "plan"}`); } catch (e) { chosen.current = was; setError(message(e)); }
     focusListSoon();
   };
-  const retryAll = () => { if (retry.length) act(async () => { for (const t of retry) await client.agents({ op: "retryRun", id: t.id, attempt: t.attempt }); }); };
+  const retryAll = () => { if (retry.length) act(async () => {
+    // Jeder Schritt bekommt seinen Versuch; was nicht ging, steht mit Grund da (E5-019).
+    const failed: string[] = [];
+    for (const t of retry) await client.agents({ op: "retryRun", id: t.id, attempt: t.attempt }).catch((e: unknown) => {
+      failed.push(`${cols.flatMap((c) => c.tiles).find((x) => x.runID === t.id)?.title ?? "Step"}: ${message(e)}`);
+    });
+    if (failed.length) throw new Error(retry.length === 1 ? failed[0]!.replace(/^.*?: /, "") : `${failed.length} of ${retry.length} steps could not be retried. ${failed.join(" · ")}`);
+  }); };
 
   // Tasten des Plans, solange der Reiter offen ist und niemand tippt: ⌘↵ Start, ⇧⌫ Cancel, ⇧R Retry, B Budget, ⌘⌫ Delete
-  const canEdit = plan?.data.status === "draft";
-  const keyState = { start, ask: () => setCancelling(row?.id), retryAll, askBudget, askDelete: () => setDeleting(row?.id), askSteps: () => setStepping(true), canStart, canCancel, canDelete, canEdit, hasPlan: !!plan, retry: retry.length };
+  const canEdit = !readOnly && plan?.data.status === "draft";
+  const keyState = { start, ask: () => setCancelling(row?.id), retryAll, askBudget, askDelete: () => setDeleting(row?.id), askSteps: () => { if (row) setStepping(row.id, true); }, canStart, canCancel, canDelete, canEdit, hasPlan: !!plan && !readOnly, retry: retry.length };
   const ref = useRef(keyState);
   ref.current = keyState;
   // Codex-Review F08: in der geteilten Ansicht hört nur die aktive Hälfte auf die Tasten
@@ -237,7 +257,7 @@ export function PlansView({ client, snap, planID, titles, onNavigate, onNewPlan 
       <>
       <BasedEmpty figure={<EmptyDesk area="projects" />} title="No plans yet" testID="team-plans-empty"
         description="A plan splits a goal into steps for several agents, in waves. The main agent makes one when you ask for bigger work, or any agent with the create_plan tool."
-        action={{ label: "New plan", onClick: onNewPlan }} /* die Kappe N trägt der Knopf im Kopf – eine Taste, eine Kappe */ secondary={{ label: "Ask the main agent", onClick: () => onNavigate({ name: "chat" }) }} />
+        {...(readOnly ? {} : { action: { label: "New plan", onClick: onNewPlan } })} /* die Kappe N trägt der Knopf im Kopf – eine Taste, eine Kappe */ secondary={{ label: "Ask the main agent", onClick: () => onNavigate({ name: "chat" }) }} />
       <AreaKeys testID="team-keys" hints={[{ keys: "N", label: "new plan" }, { keys: TAB_KEYS, label: "switch tab" }]} />
       </>
     );
@@ -266,9 +286,9 @@ export function PlansView({ client, snap, planID, titles, onNavigate, onNewPlan 
               <strong className="t-section" title={row.name}>{row.name}</strong>
               <span className="t-desc" data-testid="team-plan-status">{row.detail}{row.goal ? ` · ${row.goal}` : ""}</span>
             </span>
-            {filling ? null : <span className="plan-actions">
+            {filling || readOnly ? null : <span className="plan-actions">
               {canDelete ? <BasedButton label="Delete plan" variant="danger" keys="Mod+Backspace" onClick={() => setDeleting(row.id)} disabled={busy} /> : null}
-              {canEdit ? <BasedButton label="Edit steps" keys={ACTION_KEYS.edit} onClick={() => setStepping(true)} disabled={busy} /> : null}
+              {canEdit ? <BasedButton label="Edit steps" keys={ACTION_KEYS.edit} onClick={() => setStepping(row.id, true)} disabled={busy} /> : null}
               {budget?.notice === "stop" ? null /* „Raise budget“ im Hinweis trägt B */ : <BasedButton label="Set budget" keys="B" onClick={askBudget} disabled={busy} />}
               {retry.length ? <BasedButton label={retry.length === 1 ? "Retry" : `Retry ${retry.length}`} keys="Shift+R" onClick={retryAll} disabled={busy} /> : null}
               {canCancel ? <BasedButton label="Cancel plan" variant="danger" keys="Shift+Backspace" onClick={() => setCancelling(row.id)} disabled={busy} /> : null}
@@ -280,7 +300,7 @@ export function PlansView({ client, snap, planID, titles, onNavigate, onNewPlan 
             <p className="plan-notice" data-level="stop" role="status" data-testid="team-plan-budget-notice">
               <StatusCircle state="needs" />
               <span className="plan-notice-text"><strong>Budget used up</strong> – {budget.waiting} {budget.waiting === 1 ? "step waits" : "steps wait"}. {euro(budget.spentEUR)} of {euro(budget.budgetEUR ?? 0)} spent.</span>
-              <BasedButton label="Raise budget" keys="B" onClick={askBudget} disabled={busy} />
+              {readOnly ? null : <BasedButton label="Raise budget" keys="B" onClick={askBudget} disabled={busy} />}
             </p>
           ) : budget?.notice === "low" ? (
             <p className="plan-notice" data-level="low" role="status" data-testid="team-plan-budget-notice">
@@ -293,12 +313,17 @@ export function PlansView({ client, snap, planID, titles, onNavigate, onNewPlan 
               Project {project.name}{contextPages.length ? ` · Context: ${contextPages.join(", ")}` : " · No context pages"}
             </p>
           ) : null}
-          {budgeting && budget ? (
-            <BudgetForm client={client} planID={plan.id} spentEUR={budget.spentEUR} initialEUR={budgeting.initial}
-              started={plan.data.status === "started"} onClose={() => { setBudgeting(undefined); focusListSoon(); }} />
-          ) : null}
-          {stepping ? <PlanStepsForm key={plan.id} client={client} snap={snap} plan={{ ...plan, name: row.name }} onClose={() => { setStepping(false); focusListSoon(); }} />
-          : <>
+          {[...budgets].map(([id, open]) => {
+            const p = planOf(id);
+            return p ? <div key={id} hidden={id !== plan.id}><BudgetForm client={client} planID={id} spentEUR={planBudgetView(p, snap.runs).spentEUR} initialEUR={open.initial}
+              started={p.data.status === "started"} onClose={() => { setBudgeting(id, undefined); focusListSoon(); }} /></div> : null;
+          })}
+          {steps.map((id) => {
+            const p = planOf(id);
+            return p ? <div key={id} hidden={id !== plan.id}><PlanStepsForm client={client} snap={snap} plan={{ ...p, name: rows.find((r) => r.id === id)?.name ?? p.name }}
+              onClose={() => { setStepping(id, false); focusListSoon(); }} /></div> : null;
+          })}
+          {stepping ? null : <>
           {waves ? <div className="plan-waves" data-testid="team-plan-waves">
             <span className="t-desc" role="status">{waves.first === waves.last ? `Wave ${waves.first + 1}` : `Waves ${waves.first + 1}–${waves.last + 1}`} of {cols.length}</span>
             <BasedIconButton label="Previous wave" icon={<Icon name="back" size={16} />} disabled={waves.first === 0} onClick={() => showWave(waves.first - 1)} />

@@ -104,7 +104,9 @@ function MemoryViewContent({ client, snap, only, onShowAll, onNavigate }: {
   const [source, setSource] = useListPreference("memory.source");
   const [squad, setSquad] = useState("");
   const [query, setQuery] = useState("");
-  const [edit, setEdit] = useState<{ id: string; title: string }>();
+  /** Angefangene Namen je Erinnerung: Bei B zu ändern verwirft A nicht (Astra Runde 2, E5-012). */
+  const [edits, setEdits] = useState<Readonly<Record<string, string>>>({});
+  const setEdit = (id: string, title: string | undefined) => setEdits(({ [id]: _, ...rest }) => (title === undefined ? rest : { ...rest, [id]: title }));
   type Command = Parameters<StoreClient["command"]>[0];
   const [undo, setUndo] = useState<{ message: string; run: () => void }>();
   const [error, setError] = useState("");
@@ -126,8 +128,9 @@ function MemoryViewContent({ client, snap, only, onShowAll, onNavigate }: {
       const again = (c: Command) => async () => { setUndo(undefined); await client.command(c); reload(n => n + 1); };
       setUndo(inverse ? { message, run: offerUndo(undefined, again(inverse), { label: message.replace(/\.$/, ""), redo: again(command) }) } : undefined);
       // Eine angefangene Änderung an einer anderen Zeile bleibt offen (C05-8).
+      // Beim Umbenennen schließt nur das Feld, das noch dasteht wie abgeschickt.
       const over = command.op === "rename" ? [command.id] : command.op === "trash" ? command.ids : [];
-      setEdit((now) => (now && over.includes(now.id) ? undefined : now));
+      setEdits((now) => Object.fromEntries(Object.entries(now).filter(([id, title]) => !over.includes(id) || (command.op === "rename" && title.trim() !== command.title))));
       reload(n => n + 1);
     } catch { setError("Could not change the memory. Try again."); }
     finally { setBusy(false); }
@@ -177,8 +180,9 @@ function MemoryViewContent({ client, snap, only, onShowAll, onNavigate }: {
           <ul className="group" aria-label={"What " + g.name + " remembers"}>
             {g.rows.map(({ entry: m, title, status }) => {
               const ids = [m.id];
+              const draft = edits[m.id];
               const save = () => {
-                if (edit?.title.trim()) void change({ op: "rename", id: m.id, title: edit.title.trim() }, { op: "rename", id: m.id, title: m.title }, "Memory edited.");
+                if (draft?.trim()) void change({ op: "rename", id: m.id, title: draft.trim() }, { op: "rename", id: m.id, title: m.title }, "Memory edited.");
               };
               return <li {...batch.row(m.id)} key={m.id} className="row memory-controls" data-object={objectAttr("page", m.id)} aria-label={title} data-testid="team-memory-row">
                 {batch.check(m.id, title)}
@@ -192,13 +196,13 @@ function MemoryViewContent({ client, snap, only, onShowAll, onNavigate }: {
                     return route && <span key={i}> · from <BasedButton variant="ghost" label={link.title} onClick={() => onNavigate(route)} /></span>;
                   })}
                 </span>
-                {edit?.id === m.id ? <>
-                  <BasedField label="Memory title" autoFocus value={edit.title} onChange={title => setEdit({ id: m.id, title })} onEnter={save} />
-                  <BasedButton label="Save" disabled={busy || !edit.title.trim()} onClick={save} />
-                  <BasedButton label="Cancel" variant="ghost" onClick={() => setEdit(undefined)} />
+                {draft !== undefined ? <>
+                  <BasedField label="Memory title" autoFocus value={draft} onChange={title => setEdit(m.id, title)} onEnter={save} />
+                  <BasedButton label="Save" disabled={busy || !draft.trim()} onClick={save} />
+                  <BasedButton label="Cancel" variant="ghost" onClick={() => setEdit(m.id, undefined)} />
                 </> : <>
                   <BasedButton label="Open" variant="ghost" ariaLabel={"Open memory " + title} onClick={() => onNavigate({ name: "page", id: m.id })} />
-                  <BasedButton label="Edit" variant="ghost" onClick={() => setEdit({ id: m.id, title })} />
+                  <BasedButton label="Edit" variant="ghost" onClick={() => setEdit(m.id, title)} />
                   <BasedButton label={m.pinned ? "Unpin" : "Pin"} variant="ghost" disabled={busy} onClick={() => void change({ op: "favorite", ids, on: !m.pinned }, { op: "favorite", ids, on: !!m.pinned }, m.pinned ? "Removed from Favorites." : "Pinned to Favorites.")} />
                   <BasedButton label="Forget" variant="ghost" disabled={busy} ariaLabel={"Forget " + title} onClick={() => void change({ op: "trash", ids }, { op: "restore", ids }, "Moved to Trash.")} />
                 </>}

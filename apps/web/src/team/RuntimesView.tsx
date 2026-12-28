@@ -11,7 +11,7 @@ import { ModelLogo } from "../connections/ConnectionIcon.js";
 import { Icon } from "../icons.js";
 import { elapsed } from "./model.js";
 import type { RuntimeRow } from "./runtimes.js";
-import { resetText, USAGE_WARN, type PlanUsage } from "./planUsage.js";
+import { refreshPlanUsage, resetText, USAGE_WARN, type PlanUsage } from "./planUsage.js";
 
 /** Verbrauch eines Abos (Vorbild Orca): je Fenster ein Balken, ab 80 % hervorgehoben; ohne Werte der Satz des Servers. */
 function PlanUsageBars({ usage, now }: { usage: PlanUsage; now: number }) {
@@ -31,6 +31,7 @@ function PlanUsageBars({ usage, now }: { usage: PlanUsage; now: number }) {
           </span>
         );
       })}
+      {usage.stale ? <span className="team-usage-row"><span className="t-meta" role="status">Last known state. The server did not answer.</span><BasedButton label="Check again" variant="ghost" onClick={refreshPlanUsage} /></span> : null}
     </span>
   );
 }

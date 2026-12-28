@@ -30,7 +30,7 @@ export function AgentDesigner({ client, snap, skills, connections, editing, curr
   const [include, setInclude] = useState(true);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
-  const [previous, setPrevious] = useState<Blueprint>();
+  const [previous, setPrevious] = useState<{ before: Blueprint; after: Blueprint }>();
   const [recommendations, recommend] = useState<string[]>([]);
   const request = useRef<AbortController | undefined>(undefined);
   useEffect(() => () => request.current?.abort(), []);
@@ -40,8 +40,9 @@ export function AgentDesigner({ client, snap, skills, connections, editing, curr
   const context = snap.projects.find((p) => p.id === project);
   const allowed = connections.filter((c) => !context?.data.connections || context.data.connections.includes(c.id));
   const apply = (draft: Blueprint, suggestions: string[]) => {
-    setPrevious(current);
-    onApply({ ...draft, name: editing && current.name.trim() ? current.name : distinctName(draft.name, team.map((a) => a.name)) });
+    const after = { ...draft, name: editing && current.name.trim() ? current.name : distinctName(draft.name, team.map((a) => a.name)) };
+    setPrevious({ before: current, after });
+    onApply(after);
     recommend(suggestions); setNote(""); show(false);
   };
   async function generate() {
@@ -70,7 +71,9 @@ export function AgentDesigner({ client, snap, skills, connections, editing, curr
       <BasedButton label={open ? "Hide assistant" : editing ? "Refine with AI" : "Templates & AI"} variant="secondary"
         disabled={busy} onClick={() => show(!open)} />
       {previous ? <BasedButton label="Undo draft" variant="ghost" disabled={busy} onClick={() => {
-        onApply(previous); setPrevious(undefined); recommend([]); setNote("");
+        // Was man nach dem Vorschlag selbst geschrieben hat, bleibt (Astra Runde 2, E5-013).
+        const { before, after } = previous, back = (k: keyof Blueprint) => (current[k] === after[k] ? before[k] : current[k]);
+        onApply({ name: back("name"), role: back("role"), instructions: back("instructions") }); setPrevious(undefined); recommend([]); setNote("");
       }} /> : null}
     </div>
     {open && !busy ? <>
