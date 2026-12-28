@@ -36,7 +36,7 @@ import { emlFilename } from "./attachments.js";
 import { desktopAlerts } from "../inbox/alerts.js";
 import { mailAlerts } from "./alerts.js";
 import { AttachmentPreview, InlineImages, saveAll, saveBlob } from "./AttachmentPreview.js";
-import { askReminder, BlockedNote, correspondent, ListNote, openReaderMenu, readerEntries, ReminderNote } from "./MessageNotes.js";
+import { askReminder, BlockedNote, correspondent, ListNote, moveTargets, openReaderMenu, openRowMove, rowActions, readerEntries, ReminderNote } from "./MessageNotes.js";
 import { whenText, type ReminderChoice } from "./remind.js";
 import { AccountForm } from "./AccountForm.js";
 import { fileSize, fullTime, groupByDate, linkParts, listTime, mailDocument, frameNonce, FRAME_MESSAGE, type MailDocumentOptions, prefersHtml, recipientLine, senderLine, splitQuoted } from "./body.js";
@@ -53,7 +53,7 @@ import { fileIcon } from "./fileIcon.js";
 import { folderAccount, MAIL_VIEWS, MailSidebar, markViews, savedHere, useAreaSidebarShown, savedOf, viewLabel, dragPayload, openForm, MAIL_DRAG } from "./MailSidebar.js";
 import { mailStore, originOf, type ComposeMode, type MailState, type MailStore } from "./store.js";
 import "./mail.css";
-import { objectAttr } from "../shell/objects.js";
+import { objectAttr, registerObjectLead } from "../shell/objects.js";
 import { idleFocus } from "../shell/idleFocus.js";
 import { modalOpen } from "../shell/goKeys.js";
 import { useRowGestures } from "@based/ui/native";
@@ -286,7 +286,7 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
     return {
       step,
       go,
-      open: () => { const id = store.getState().cursor ?? store.moveCursor(1); if (id) void store.open(id); },
+      open: () => { const id = store.getState().cursor ?? store.moveCursor(1); if (id) void (store.inDrafts() ? store.editDraft(id) : store.open(id)); },
       archive: (which?: string) => {
         const many = picked(which);
         if (many) void store.moveMany(many, "archive", (n) => (n === 1 ? "Archived" : `Archived ${n} conversations`));
@@ -321,10 +321,10 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
         else moveAway((id) => store.junk(id), which);
       },
       /** H: das Menü mit den Zeiten, am Knopf der Lesefläche oder der Auswahl, sonst an der Zeile. */
-      remind: (which?: string) => {
+      remind: (which?: string, at?: Element) => {
         if (!store.knowsMarks()) { store.notify("Update your Based server to set reminders.", "error"); return; }
         const id = which ?? target(), many = picked(which), ids = many ?? (id ? [id] : []);
-        const anchor = document.querySelector("[data-testid=mail-remind], [data-mail-remind] button") ?? (id ? document.getElementById(rowID(id)) : null);
+        const anchor = at ?? document.querySelector("[data-testid=mail-remind], [data-mail-remind] button") ?? (id ? document.getElementById(rowID(id)) : null);
         if (!anchor || !ids.length) return;
         askReminder(anchor, store, ids, (choice) => {
           if (many) { void store.remind(many, choice); store.clearPicks(); }
@@ -346,6 +346,21 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
       },
     };
   }, [store]);
+
+  // Rechtsklick auf eine Zeile: dieselben Handlungen wie Tasten und Knöpfe. Auf einer gewählten Zeile gelten sie der ganzen Auswahl.
+  useEffect(() => registerObjectLead("mail", (ref, el) => {
+    const st = store.getState(), rows = st.picked?.includes(ref.id) ? st.threads.filter((t) => st.picked!.includes(t.id)) : st.threads.filter((t) => t.id === ref.id);
+    if (!el.classList.contains("mail-row") || !root.current?.contains(el) || !rows.length) return [];
+    const which = st.picked?.includes(ref.id) ? undefined : ref.id;
+    return rowActions({
+      s: st, store, rows, act: {
+        compose: (mode) => void store.open(ref.id).then(() => { if (store.getState().openId === ref.id) store.compose(mode); }),
+        archive: () => act.archive(which), trash: () => act.trash(which), unread: () => act.unread(which), flag: () => act.flag(which), junk: () => act.junk(which), remind: () => act.remind(which, el),
+        move: () => openRowMove(el, moveTargets(store.getState(), store, rows)),
+        flagColor: () => openFlagMenu(el, rows.length === 1 ? rows[0]!.flagColor : undefined, rows.some((t) => t.flagged), (color) => void store.setFlagColor(rows.map((t) => t.id), color)),
+      },
+    });
+  }), [store, act]);
 
   // Codex-Review F08: in der geteilten Ansicht hört nur die aktive Hälfte auf die Tasten
   const paneActive = useContext(ActivePane);
@@ -555,7 +570,7 @@ type Actions = {
   flag: (id?: string) => void;
   flagColor: (at?: Element) => void;
   junk: (id?: string) => void;
-  remind: (id?: string) => void;
+  remind: (id?: string, at?: Element) => void;
   pick: () => void;
   compose: (mode: ComposeMode) => void;
 };
@@ -675,19 +690,7 @@ function ListEmpty({ s, label }: { s: MailState; label: string }) {
 }
 
 function MoveMenu({ s, store, rows }: { s: MailState; store: MailStore; rows: MailThreadSummary[] }) {
-  const first = rows[0];
-  if (!first || rows.some(r => r.accountId !== first.accountId)) return null;
-  const current = first.origin ?? originOf(s.selection);
-  const items: BasedMenuItem[] = s.folders.flatMap(folder => {
-    if (folder.accountId !== first.accountId || folder.role === "drafts" || folder.role === "sent") return [];
-    const destination = folder.role === "other" ? folder.path : folder.role;
-    if (destination === current || folder.path === current) return [];
-    const label = folder.role === "other" ? folder.path : folder.name;
-    return [{ label, onSelect: () => {
-      store.clearPicks();
-      void store.moveMany(rows.map(row => row.id), destination, count => "Moved " + count + " to " + label);
-    } }];
-  });
+  const items: BasedMenuItem[] = moveTargets(s, store, rows).map(({ label, run }) => ({ label, onSelect: run }));
   return items.length ? <BasedMenu label="Move to" items={items} variant="ghost" /> : null;
 }
 
@@ -773,7 +776,7 @@ const MailRow = memo(function MailRow({ t, from, time, remindAt, noReply, cursor
         if (e.metaKey || e.ctrlKey) { e.preventDefault(); store.togglePick(t.id); store.setCursor(t.id); return; }
         if (e.shiftKey) { e.preventDefault(); window.getSelection()?.removeAllRanges(); store.pickRange(t.id); store.setCursor(t.id); return; }
         void store.open(t.id);
-      }} onFocus={() => store.setCursor(t.id)} onMouseEnter={() => onHover(t.id)}>
+      }} onDoubleClick={() => { if (store.inDrafts()) void store.editDraft(t.id); }} onFocus={() => store.setCursor(t.id)} onMouseEnter={() => onHover(t.id)}>
       <span role="gridcell" className="mail-row-select" onClick={e => e.stopPropagation()}>
         <span className="mail-row-dot" aria-hidden="true" />
         <BasedIconButton label={(picked ? "Deselect " : "Select ") + (t.subject || "conversation")} pressed={picked}
@@ -1102,6 +1105,8 @@ function Reader({ client, s, quiet, store, act, covered, native = false }: { /**
   const drafts = thread?.messages.filter((m) => store.canReview(m)) ?? [], saved = drafts.at(-1);
   const many = !!last && new Set([...last.to, ...last.cc, last.from].map((a) => a.address.toLowerCase()).filter((a) => !self.has(a))).size > 1;
   const draft = s.drafts[id];
+  // Ein Entwurf wird geschrieben, nicht beantwortet.
+  const onlyDrafts = !!thread?.messages.length && thread.messages.every((m) => store.isDraft(m));
   // Eine angefangene Antwort an alle braucht ihren Knopf, auch wenn die letzte Nachricht nur einen Absender hat.
   const toAll = many || store.unfinished(id, "replyAll");
   const marks = store.knowsMarks();
@@ -1118,7 +1123,7 @@ function Reader({ client, s, quiet, store, act, covered, native = false }: { /**
     return <>
       <NativeThread key={id} s={s} store={store} client={client} thread={thread} title={subject} frame={frame} acts={{ ...act, remind: act.remindAt }} menu={menu}
         buttons={[
-          ...(saved ? [{ id: "review", label: "Continue draft", primary: true as const }] : []),
+          ...(saved ? [{ id: "review", label: "Edit draft", primary: true as const }] : []),
           { id: "reply", label: continues("reply", "reply", "Reply"), symbol: "arrowshape.turn.up.left" }, ...(toAll ? [{ id: "replyAll", label: continues("replyAll", "reply all", "Reply all"), symbol: "arrowshape.turn.up.left.2" }] : []),
           { id: "forward", label: continues("forward", "forward", "Forward"), symbol: "arrowshape.turn.up.right" },
         ]} onButton={(b) => { if (b === "review") { if (saved) store.reviewCopy(saved); } else act.compose(b as ComposeMode); }} />
@@ -1153,8 +1158,14 @@ function Reader({ client, s, quiet, store, act, covered, native = false }: { /**
         <div className="mail-reader-col">
           <div className="mail-reader-head">
             <h2 className="mail-reader-subject" tabIndex={-1} title={subject}>{subject}</h2>
+            {saved ? <BasedButton label="Edit draft" variant="primary" icon={<Icon name="edit" size={16} />} onClick={() => store.reviewCopy(saved)} testID="mail-edit-draft" /> : null}
             {client && thread && <AssignSource key={thread.id} client={client} source={{ type: "mail", accountID: thread.accountId, id: thread.id, store }} variant="secondary" keys={ACTION_KEYS.assign} />}
           </div>
+          {onlyDrafts && !saved ? (
+            <p className="t-desc mail-note" data-testid="mail-draft-locked">
+              <span className="mail-note-text">This draft can’t be edited in Based: a recipient’s address is not complete, or its attachments are missing. Open it in the app it was written in.</span>
+            </p>
+          ) : null}
           {thread?.reminder ? <ReminderNote id={id} reminder={thread.reminder} store={store} onFollowUp={() => act.compose("replyAll")} /> : null}
           {s.openError ? (
             <div className="mail-list-empty" role="alert" data-testid="mail-reader-error">
@@ -1178,9 +1189,8 @@ function Reader({ client, s, quiet, store, act, covered, native = false }: { /**
                 <Composer key={draft?.uid} client={client} draftKey={id} store={store} onClose={() => undefined} />
               ) : (
                 <div className="mail-reply" data-testid="mail-reply">
-                  {saved ? <BasedButton label="Continue draft" onClick={() => store.reviewCopy(saved)} /> : null}
-                  <span data-mail-compose="reply"><BasedButton label={store.unfinished(id, "reply") ? "Continue reply" : "Reply"} keys="R" icon={<Icon name="reply" size={16} />} onClick={() => act.compose("reply")} /></span>
-                  {toAll ? <span data-mail-compose="replyAll"><BasedButton label={store.unfinished(id, "replyAll") ? "Continue reply all" : "Reply all"} keys="Shift+R" icon={<Icon name="replyAll" size={16} />} onClick={() => act.compose("replyAll")} /></span> : null}
+                  {onlyDrafts ? null : <span data-mail-compose="reply"><BasedButton label={store.unfinished(id, "reply") ? "Continue reply" : "Reply"} keys="R" icon={<Icon name="reply" size={16} />} onClick={() => act.compose("reply")} /></span>}
+                  {toAll && !onlyDrafts ? <span data-mail-compose="replyAll"><BasedButton label={store.unfinished(id, "replyAll") ? "Continue reply all" : "Reply all"} keys="Shift+R" icon={<Icon name="replyAll" size={16} />} onClick={() => act.compose("replyAll")} /></span> : null}
                   <span data-mail-compose="forward"><BasedButton label={store.unfinished(id, "forward") ? "Continue forward" : "Forward"} variant="ghost" keys="F" icon={<Icon name="forwardMail" size={16} />} onClick={() => act.compose("forward")} /></span>
                   {summary && at >= 0 && <MoveMenu s={s} store={store} rows={[summary]} />}
                 </div>

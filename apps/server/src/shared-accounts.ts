@@ -10,6 +10,7 @@
 //    bleibt der Record im Arbeitsbereich.
 //  - API-Schlüssel von KI-Anbietern, wenn der Mensch das am Formular so gewählt hat.
 //  - Links abonnierter Kalender (die Adresse ist dort das Geheimnis).
+//  - Passwörter, Schlüssel und Tokens, die ein Agent benutzen, aber nie sehen darf (secrets.ts).
 //  - Infomaniak kDrive (Kennung und Anwendungspasswort, kdrive.ts).
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { KEY_NEEDS_HTTPS, keyNeedsHttps, type Connection } from "@based/brain";
@@ -18,6 +19,7 @@ import { MailError } from "@based/brain/mail";
 import { DRIVE_MCP_URL, driveFileURL, driveRequest, type DriveAccess, type DriveUpload } from "./google-drive.js";
 import { KDriveClient, KDriveError, type KDriveLogin } from "./kdrive.js";
 import { MailVault } from "./mail/store.js";
+import { SecretStore, type AskRow, type SecretRow } from "./secrets.js";
 
 /** Nach so langer Zeit ohne Record im Arbeitsbereich wird die Anmeldung dazu vergessen. */
 const ORPHAN_MS = 7 * 86_400_000;
@@ -34,8 +36,8 @@ interface ConnectionRow { google?: { accountID: string; service: string }; id: s
 interface ModelRow { kind: string; baseURL?: string; models: string[]; sealed: string; savedAt: number }
 interface CalendarRow { id: string; name: string; host: string; zone?: string; paused?: true; sealed: string; savedAt: number }
 interface KDriveRow { driveID: string; email: string; sealed: string; savedAt: number; signIn?: true; chat?: true; agents?: true }
-/** `kdrive` fehlt in Dateien vor dem 26.12.2026. */
-interface FileData { v: 1; connections: ConnectionRow[]; models: ModelRow[]; calendars: CalendarRow[]; kdrive?: KDriveRow }
+/** `kdrive` fehlt in Dateien vor dem 26.12.2026, `secrets` und `secretAsks` vor dem 28.12.2026. */
+interface FileData { v: 1; connections: ConnectionRow[]; models: ModelRow[]; calendars: CalendarRow[]; kdrive?: KDriveRow; secrets?: SecretRow[]; secretAsks?: AskRow[] }
 
 export interface SharedConnectionInfo {
   id: string; url: string; auth: ConnectionGrant["auth"];
@@ -94,11 +96,18 @@ export class SharedAccounts {
   /** Gesetzt von app.ts, sobald es den Mail-Dienst gibt. */
   google: GoogleRelay | undefined;
   googleDrive: GoogleDriveRelay | undefined;
+  /** Zugänge für Agenten (secrets.ts), in derselben Datei und mit demselben Schlüssel. */
+  readonly secrets: SecretStore;
 
   constructor(private readonly o: SharedAccountsOptions = {}) {
     this.vault = new MailVault(o.keyFile);
     this.request = o.fetch ?? fetch;
     this.now = o.now ?? Date.now;
+    this.secrets = new SecretStore({
+      rows: () => this.data.secrets ?? [], asks: () => this.data.secretAsks ?? [],
+      save: (rows, asks) => { this.data.secrets = rows; this.data.secretAsks = asks; this.store(); },
+      seal: (aad, value) => this.seal(aad, value), open: (aad, sealed) => this.open(aad, sealed), now: this.now, fetch: this.request,
+    });
     if (!o.file || !existsSync(o.file)) return;
     try {
       const raw = JSON.parse(readFileSync(o.file, "utf8")) as Partial<FileData>;
@@ -112,12 +121,14 @@ export class SharedAccounts {
 
   onChange(fn: () => void): () => void { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; }
 
+  private store() {
+    if (!this.o.file) return;
+    const tmp = `${this.o.file}.tmp`;
+    writeFileSync(tmp, JSON.stringify(this.data), { mode: 0o600 });
+    renameSync(tmp, this.o.file);
+  }
   private save() {
-    if (this.o.file) {
-      const tmp = `${this.o.file}.tmp`;
-      writeFileSync(tmp, JSON.stringify(this.data), { mode: 0o600 });
-      renameSync(tmp, this.o.file);
-    }
+    this.store();
     for (const fn of this.listeners) fn();
   }
   private seal(aad: string, value: unknown) { return Buffer.from(this.vault.seal(aad, JSON.stringify(value))).toString("base64"); }

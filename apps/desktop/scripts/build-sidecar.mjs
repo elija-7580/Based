@@ -29,7 +29,7 @@ await build({
   logLevel: "warning",
   legalComments: "linked",
   // BSD-314: node-pty (MIT) hat eine native Datei – nicht ins Bundle, sondern daneben (node_modules/…, Resource).
-  external: ["@homebridge/node-pty-prebuilt-multiarch"],
+  external: ["@homebridge/node-pty-prebuilt-multiarch", "cpu-features", "*/sshcrypto.node"],
 });
 console.log(`bundled ${file}`);
 
