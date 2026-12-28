@@ -25,7 +25,7 @@ import type { AgentAction } from "./agents.js";
 import type { DriveAction } from "./drive.js";
 import type { DriveSnapshot, HybridContentResult, HybridPageContent, HybridPendingPage, HybridStructureResult, HybridStructureWire, JSONValue, SearchFilters, SearchSort } from "@based/core";
 import type { ChatDeleted, ChatLoaded, ToolCatalog } from "./chat.js";
-import type { AssetGetResult, AssetInfo, Command, LocalModelAction, LocalModelInfo, LocalModelPurpose, DatabaseInfo, Endpoint, Event, GraphResult, HistoryContent, HistoryList, HistoryRestoreResult, InitResult, PageInfo, ConnectedItem, LinkObjectsResult, PageRecords, RelationCandidates, Request, RequestMessage, SearchResult, StatusInfo, SyncConfig, SyncedRecords } from "./protocol.js";
+import type { AssetGetResult, AssetInfo, Command, LocalModelAction, LocalModelInfo, LocalModelPurpose, DatabaseInfo, Endpoint, Event, GraphResult, HistoryContent, HistoryList, HistoryRestoreResult, InitResult, PageInfo, ConnectedItem, LinkObjectsResult, PageRecords, RelationCandidates, Request, RequestMessage, SearchHabits, SearchResult, StatusInfo, SyncConfig, SyncedRecords } from "./protocol.js";
 
 export interface ShellState {
   ready: boolean;
@@ -379,11 +379,12 @@ export class StoreClient {
   }
 
   /** Quick Find. Eine neuere Suche bricht die vorige ab (`undefined`). */
-  async search(query: string, limit?: number, opts: { filters?: SearchFilters; sort?: SearchSort } = {}): Promise<SearchResult | undefined> {
+  async search(query: string, limit?: number, opts: { filters?: SearchFilters; sort?: SearchSort; habits?: SearchHabits } = {}): Promise<SearchResult | undefined> {
     const req: Request = limit === undefined ? { type: "search", query } : { type: "search", query, limit };
     if (req.type === "search") {
       if (opts.filters && Object.keys(opts.filters).length) req.filters = opts.filters;
       if (opts.sort && opts.sort !== "bestMatch") req.sort = opts.sort;
+      if (opts.habits) req.habits = opts.habits;
     }
     const id = this.nextID;
     this.lastSearch = id;

@@ -5,7 +5,7 @@ import { composing } from "../shell/composing.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { Fragment, memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { BasedButton, BasedChip, BasedIconButton, BasedKeys } from "@based/ui/astryx";
-import { fold, parseObjectLink, typoBudget, typoDistance, type Outline } from "@based/core";
+import { fold, parseObjectLink, titleInitials, typoBudget, typoDistance, type Outline } from "@based/core";
 import type { ObjectMentionRef } from "@based/editor";
 import { useRestoreFocus } from "../shell/restoreFocus.js";
 import { LibraryTypeBadge } from "./LibraryTypeBadge.js";
@@ -21,6 +21,7 @@ import type { QuickFindHit } from "../worker/protocol.js";
 import { linkOf, OBJECT_NOUN, objectAttr, objectFromLink, objectMenu, routeOfObject, type ObjectAction, type ObjectContext, type ObjectRef } from "../shell/objects.js";
 import { keyHints } from "../shell/keyHints.js";
 import { LoadProblem, useRetry } from "../components/LoadProblem.js";
+import { habitsFor, readPicks, recordPick } from "../shell/searchHabits.js";
 import { useChatSearch } from "../chat/useChatSearch.js";
 import { settingsRegistry } from "../screens/settings/registry.js";
 import { nativeRows, nativeScreens, pageLead, symbolLead, useNativePart } from "../mobile/nativeScreens.js";
@@ -74,6 +75,9 @@ export function enterWaits(cur: number, commandCount: number, hitsCurrent: boole
 }
 
 type Item = QuickFindHit | { command: NavCommand | QuickCommand } | { object: ObjectMentionRef; libraryType?: QuickFindHit["libraryType"] };
+/** So lange bleibt beim Tippen die vorige Liste ganz stehen; danach nur, was noch zur Eingabe passt. */
+const HOLD_MS = 200;
+
 type Entry = ObjectAction | { separator: true };
 
 const filtered = (f: QuickFindFilters) => f.titleOnly || f.inPage || f.date !== "any";
@@ -139,6 +143,16 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
   const searchKey = query.trim() ? JSON.stringify([query, filters, currentPage?.id, attempt]) : "";
   const hits = result?.key === searchKey ? result.hits : undefined;
   const current = !searchKey || !!hits;
+  // Gelernte Treffer (shell/searchHabits.ts): nicht im Gast-Tab, nicht beim Wählen einer Seite. Gelesen einmal je Öffnen.
+  const learning = !!onCommand && !!objects;
+  const [picks] = useState(() => (learning ? readPicks() : []));
+  const habits = useMemo(() => habitsFor(query, picks), [query, picks]);
+  const [late, setLate] = useState("");
+  useEffect(() => {
+    if (current) return;
+    const timer = setTimeout(() => setLate(searchKey), HOLD_MS);
+    return () => clearTimeout(timer);
+  }, [searchKey, current]);
   // Audit A03: ein wartendes Enter merkt sich auch, wohin (Tab, daneben) – ⌘/⌥Enter warten genauso auf die Treffer.
   const pendingEnter = useRef<{ i: number; how?: "tab" | "split" } | undefined>(undefined);
   useEffect(() => {
@@ -159,7 +173,11 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
       setTook(undefined);
       diagnosticsLog.add("warning", "quick find: worker response overdue");
     }, 10_000);
-    void client.search(query, undefined, { filters: toSearchFilters(filters, currentPage?.id), sort: filters.sort }).then(async (r) => {
+    const page = (id: string) => id.startsWith("page:") ? id.slice(5) : undefined;
+    const boost = new Map([...habits.points].flatMap(([id, n]) => { const p = page(id); return p ? [[p, n] as const] : []; }));
+    const first = habits.top?.exact && !filtered(filters) ? page(habits.top.id) : undefined;
+    void client.search(query, undefined, { filters: toSearchFilters(filters, currentPage?.id), sort: filters.sort,
+      ...(boost.size ? { habits: { boost, ...(first ? { first } : {}) } } : {}) }).then(async (r) => {
       clearTimeout(timeout);
       if (!alive) return;
       if (!r) throw new Error("Missing search response");
@@ -189,7 +207,7 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
       alive = false;
       clearTimeout(timeout);
     };
-  }, [client, query, filters, currentPage?.id, attempt, setFailed, desktop, since]);
+  }, [client, query, filters, currentPage?.id, attempt, setFailed, desktop, since, habits]);
 
   // Andere Arten aus dem Objekt-Verzeichnis (nicht bei „In this page“: das gilt nur für Seiten).
   const q = query.trim();
@@ -210,14 +228,22 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
       .then(refs => publish(refs, false), () => unavailable("directory"));
     return () => request.abort();
   }, [directory, q, filters.inPage, attempt]);
-  const directoryHits = !filters.inPage && found && found.q === q ? found.refs : [];
+  // Die Liste wurde früher mit jeder Taste kurz leer, bis der Worker antwortete. Jetzt bleibt das Vorige so lange stehen;
+  // Enter wartet weiter auf die Treffer dieser Eingabe. Zeilen, deren Art noch ungeklärt ist, bleiben nicht.
+  const terms = fold(q).split(" ").filter(Boolean);
+  const holdAll = !current && late !== searchKey;
+  const fits = (...texts: (string | undefined)[]) => holdAll || terms.every((t) => texts.some((x) => x && fold(x).includes(t)));
+  const directoryHits = filters.inPage || !found || !q ? [] : found.q === q ? found.refs : found.refs.filter((r) => fits(r.title, r.detail));
 
-  const pages: QuickFindHit[] = q ? hits ?? [] : recent.filter((r) => titles.has(r.id)).slice(0, desktop && onCommand ? 3 : places ? 5 : 8).map((r) => ({ pageID: r.id, title: titles.get(r.id)!, path: "", kind: outline?.nodes[r.id]?.kind ?? "page" }));
+  const recentHits: QuickFindHit[] = recent.filter((r) => titles.has(r.id)).slice(0, desktop && onCommand ? 3 : places ? 5 : 8).map((r) => ({ pageID: r.id, title: titles.get(r.id)!, path: "", kind: outline?.nodes[r.id]?.kind ?? "page" }));
+  const held = (result ? result.hits.filter((h) => !result.resolving || h.kind !== "row") : recentHits).filter((h) => fits(h.title, h.snippet));
+  const pages = !q ? recentHits : hits ?? held;
   const ai = useSyncExternalStore(aiSetting.subscribe, aiSetting.get);
   useShell(client, (s) => (onCommand ? s.agents : undefined)); // „Assign a task to …“ und laufende Läufe stehen unter den Befehlen
   // 11.12.2026: „Hand to the main agent: …“ stand bei jeder Suche mit drei Wörtern ganz oben, über den Seiten, und Enter
   // gab die Suche an den Agenten statt die gefundene Seite zu öffnen. Er kommt nur, wenn die Suche nichts gefunden hat.
   // Etappe 1 (12.12.2026): ein eingefügter Link (`based://…`, App-Adresse mit `#…`) öffnet das Ding direkt.
+  const narrowed = filtered(filters);
   const linked = onCommand ? objectFromLink(query) : undefined;
   const chat = useChatSearch(client, directory && ai && !filters.inPage && !linked ? q : "", filters.titleOnly, 8, attempt);
   const unavailable = [...new Set(chat.error ? [...missing, "chat"] : missing)];
@@ -236,7 +262,7 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
   // Kontakte und Firmen sind zugleich Zeilen. Ihr Treffer öffnet direkt die vollständige Kontaktseite.
   const matched = new Set<string>();
   const pageItems: Item[] = pages.map(page => {
-    const object = hits && result?.contacts?.get(page.pageID);
+    const object = q ? result?.contacts?.get(page.pageID) : undefined;
     if (!object) return page;
     matched.add(object.link);
     return { object, libraryType: page.libraryType };
@@ -259,7 +285,7 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
   const first = [...quick.create, ...named, ...commands];
   // Befehle stehen vor den Seiten; die Auswahl läuft über beide
   const { ahead, rest } = namesFirst(q, pageItems.map((it) => "object" in it ? it.object : it as QuickFindHit), others.filter(o => !matched.has(o.link)));
-  const items: Item[] = [...first.map((c) => ({ command: c })), ...ahead.map((o) => ({ object: o })), ...pageItems.slice(0, 3), ...functions.map((c) => ({ command: c })), ...pageItems.slice(3), ...rest.map((o) => ({ object: o })), ...jumps, ...further.map((c) => ({ command: { ...c, keywords: [] } }))];
+  const listed: Item[] = [...first.map((c) => ({ command: c })), ...ahead.map((o) => ({ object: o })), ...pageItems.slice(0, 3), ...functions.map((c) => ({ command: c })), ...pageItems.slice(3), ...rest.map((o) => ({ object: o })), ...jumps, ...further.map((c) => ({ command: { ...c, keywords: [] } }))];
   // BSD-439: Befehle fallen beim Tippen sofort weg, Treffer kommen später – die Auswahl bleibt nie hinter dem Listenende.
   const identity = (it: Item) => {
     if ("command" in it) return "command:" + it.command.id;
@@ -267,6 +293,14 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
     const ref = parseObjectLink(it.object.link);
     return ref && (ref.type === "person" || ref.type === "company") ? "page:" + ref.id : it.object.link;
   };
+  // Was man zu dieser Eingabe sonst öffnet, steht oben. War sie bisher länger, geht ein genau so heißender Eintrag vor.
+  const nameOf = (it: Item) => "command" in it ? it.command.label : "object" in it ? it.object.title : it.title;
+  const learned = habits.top && !narrowed && filters.sort === "bestMatch" && (habits.top.exact || !listed.some((it) => fold(nameOf(it).trim()) === fold(q))) ? habits.top.id : undefined;
+  const learnedAt = learned ? listed.findIndex((it) => identity(it) === learned) : -1;
+  const items = learnedAt > 0 ? [listed[learnedAt]!, ...listed.slice(0, learnedAt), ...listed.slice(learnedAt + 1)] : listed;
+  // Einträge, die Enter sofort öffnen darf: Befehle vorn, solange kein gelernter Treffer mehr davor rücken kann.
+  const settled = learned && learnedAt < 0 ? 0 : items.findIndex((it) => !("command" in it));
+  const sure = settled < 0 ? items.length : settled;
   const resolving = (it?: Item) => !!(hits && result?.resolving && it && "kind" in it && it.kind === "row");
   const cur = selected ? Math.max(0, items.findIndex(it => identity(it) === selected)) : 0;
   const select = (i: number) => {
@@ -277,7 +311,6 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
   useEffect(() => {
     (actions ? actionList : list).current?.querySelector<HTMLElement>("[aria-selected='true']")?.scrollIntoView({ block: "nearest" });
   }, [cur, items.length, actions?.at, searchKey]);
-  const narrowed = filtered(filters);
   const change = (next: Partial<QuickFindFilters>) => {
     pendingEnter.current = undefined;
     setActions(undefined);
@@ -296,6 +329,7 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
       return;
     }
     opened.current = true;
+    if (learning && q) recordPick(q, identity(it));
     if ("command" in it) { onCommand?.(it.command.id); return; }
     const ref = refOfItem(it);
     const block = "pageID" in it ? it.blockID : undefined;
@@ -333,7 +367,7 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
     return { ...a, at };
   });
   const enter = (how?: "tab" | "split") => {
-    if ((!items.length && waiting) || (!selected && enterWaits(cur, first.length, current))) pendingEnter.current = { i: cur, ...(how ? { how } : {}) };
+    if ((!items.length && waiting) || (!selected && enterWaits(cur, sure, current))) pendingEnter.current = { i: cur, ...(how ? { how } : {}) };
     else open(cur, how);
   };
   // Die Treffer zur Eingabe sind da: ein wartendes Enter öffnet jetzt (gleiche Stelle in der neuen Liste).
@@ -396,7 +430,7 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
   const back = () => { setActions(undefined); input.current?.focus(); };
   const head = actions ? `Actions · ${actions.title || "Untitled"}`
     : hits ? (!items.length ? "" : !ahead.length && hits.length && hits.every(h => h.approx) ? "Closest matches" : "Best matches")
-    : q ? "Searching…" : pages.length ? "Recent" : jumps.length || further.length ? "Go to" : "";
+    : q ? (items.length ? "Best matches" : "Searching…") : pages.length ? "Recent" : jumps.length || further.length ? "Go to" : "";
   const none = !incomplete && !waiting && !!hits && hits.length === 0 && first.length + functions.length === 0 && others.length === 0;
   const native = !desktop && !!onCommand && nativeScreens();
   const nativeList = nativeRows();
@@ -612,6 +646,10 @@ export function highlightRanges(text: string, query: string): [number, number][]
   const folded = fold(text);
   // `fold` kann die Länge ändern (ß → ss): dann lieber nichts markieren als an der falschen Stelle.
   if (folded.length !== text.length) return [];
+  // „bkf“ für „Based komplett fertigstellen“: die Anfangsbuchstaben markieren
+  if (terms.length === 1 && terms[0]!.length > 1 && !folded.includes(terms[0]!) && titleInitials(folded).startsWith(terms[0]!)) {
+    return [...folded.matchAll(/[\p{L}\p{N}]+/gu)].slice(0, terms[0]!.length).map((m) => [m.index, m.index + 1]);
+  }
   const ranges: [number, number][] = [];
   for (const t of terms) {
     let found = false;

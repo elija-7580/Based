@@ -178,6 +178,7 @@ die Wächter stehen in `packages/core/test/runtime-costs.test.ts`, `apps/web/src
 | Titel tippen: unverlinkte Erwähnungen (Worker) | 124 ms je Taste, auch bei jedem anderen Titel | einmal 1,5 s nach der letzten Taste, nur bei eigenem Titel |
 | Quick Find nur Titel (@-Menü) | 25–36 ms | 4–11 ms |
 | Quick Find Volltext je Anfrage | 35–270 ms | 23–270 ms (BSD-515 bleibt der Hebel) |
+| Quick Find beim Tippen, Taste bis eine Trefferzeile steht (28. 12. 2026, Chromium, 5 000 Seiten und 10 500 Zeilen, Median / p95) | 35 / 44 ms, davor leere Liste | 12 / 17 ms, Liste bleibt stehen (die Treffer selbst kommen wie bisher) |
 | Datenbankseite öffnen (Worker, 100 000 Zeilen) | 509 ms | 209 ms (Teilbaum einmal statt dreimal) |
 | „Edited …“ einer Seite mit 2 000 Unterseiten (Hauptthread) | ~28 ms je Taste | höchstens einmal je Sekunde |
 | 20 000 von 40 000 Zeilen zufällig löschen | 807 ms | 342 ms (Geschwisterliste per binärer Suche) |
