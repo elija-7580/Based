@@ -114,6 +114,9 @@ export const SILENT_HINT_AFTER = 20;
 export const SILENT_HINT =
   `No sound from your Mac so far. If others are talking, allow ${productName()} under System Settings → Privacy & Security → Screen & System Audio Recording (System Audio Recording Only), then start again.`;
 
+/** Es kommt seit `SILENT_HINT_AFTER` Sekunden gar nichts mehr an (auch keine Stille). */
+export const LOST_HINT = "Based no longer gets the sound of your Mac, so only your microphone is recorded right now. Stop and start again to record the others.";
+
 export interface NativeSystemTrack {
   pause(): void;
   resume(): void;
@@ -139,6 +142,15 @@ export async function startNativeSystemAudio(o: NativeSystemOptions): Promise<Na
   let heard = false;
   let silentSamples = 0;
   let warned = false;
+  /** Aufnahmezeit, bis zu der zuletzt etwas ankam. */
+  let arrived = lastEnd;
+  let lost = false;
+  const missing = (end: number) => {
+    if (lost || end - arrived < SILENT_HINT_AFTER) return;
+    lost = true;
+    // Kam noch nie etwas, fehlt meist die Freigabe von macOS.
+    if (!parts.length) { if (!warned) o.onWarning?.(SILENT_HINT); warned = true; } else o.onWarning?.(LOST_HINT);
+  };
   let busy: Promise<void> = Promise.resolve();
 
   // Zustand und Zeit beim Aufruf festhalten: pause() holt erst ab und schaltet dann um.
@@ -150,12 +162,16 @@ export async function startNativeSystemAudio(o: NativeSystemOptions): Promise<Na
       try {
         bytes = await invoke<ArrayBuffer>("system_audio_take");
       } catch {
+        if (!skip) missing(end);
         return;
       }
       if (skip || bytes.byteLength < 2) {
         lastEnd = end;
+        if (!skip) missing(end);
         return;
       }
+      arrived = end;
+      lost = false;
       const pcm = new Int16Array(bytes.slice(0, bytes.byteLength - (bytes.byteLength % 2)));
       parts.push({ start: lastEnd, end, pcm });
       if (!heard) {

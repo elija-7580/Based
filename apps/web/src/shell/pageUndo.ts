@@ -144,12 +144,14 @@ export async function runUndoableResult<T>(client: StoreClient, command: Undoabl
 /**
  * Termin des Based-Kalenders anlegen, löschen oder verschieben. `own`: der Kalender zeigt seinen eigenen Hinweis. Ohne Schrittkennung hat ein älteres Based-Fenster geantwortet,
  * das den Befehl nicht kennt (wie `receiptWrites` in worker/client.ts): dann ist nichts geschehen.
+ * Antwort: was der Befehl zurückgab (beim Anlegen die Kennung des Termins).
  */
-export async function changeEventUndoable(client: StoreClient, change: EventChange, text: string, own = false): Promise<void> {
+export async function changeEventUndoable(client: StoreClient, change: EventChange, text: string, own = false): Promise<unknown> {
   const command: UndoableCommand = { op: "calendar", change };
-  const done = await client.command<{ step?: string } | undefined>({ op: "undoable", command });
+  const done = await client.command<{ step?: string; value?: unknown } | undefined>({ op: "undoable", command });
   if (!done?.step) throw new Error("An older Based window is managing this workspace. Save your work, close the other Based windows and reload.");
   addCommand(client, command, done.step, own ? undefined : text, undefined, own ? text : undefined);
+  return done.value;
 }
 
 /**

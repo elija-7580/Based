@@ -133,7 +133,7 @@ export function startMeetingDetection(o: DetectionOptions): () => void {
   let stopped = false;
   let busy = false;
   // Für diese App wurde über das Fenster gestartet; `sawRecording`: die Aufnahme lief seither wirklich.
-  let call: { app: string; missed: number; sawRecording: boolean } | undefined;
+  let call: { app: string; missed: number; waited: number; sawRecording: boolean } | undefined;
   const apply = (r: { state: DetectState; action: DetectAction }) => {
     state = r.state;
     if (r.action?.kind === "show") void showPrompt(r.action.app);
@@ -148,13 +148,15 @@ export function startMeetingDetection(o: DetectionOptions): () => void {
       if (call && o.onCallEnded) {
         if (o.recording()) {
           call.sawRecording = true;
-          const r = callEndedStep(call.missed, { app: call.app, apps: meetingApps(await micUsers()) });
+          const users = await micUsers();
+          // Keine Antwort heißt nicht „niemand am Mikrofon“: nur eine echte Antwort zählt.
+          const r = users ? callEndedStep(call.missed, { app: call.app, apps: meetingApps(users) }) : { missed: call.missed, ended: false };
           call.missed = r.missed;
           if (r.ended && !stopped) { const { app } = call; call = undefined; o.onCallEnded(app); }
-        } else if (call.sawRecording || ++call.missed > 10) call = undefined; // von Hand gestoppt, oder die Aufnahme kam nie zustande
+        } else if (call.sawRecording || ++call.waited > 10) call = undefined; // von Hand gestoppt, oder die Aufnahme kam nie zustande
       }
       const ids = ask ? await micUsers() : [];
-      if (!stopped) apply(detectStep(state, { app: meetingApp(ids), recording: o.recording(), enabled: o.enabled() }));
+      if (!stopped && ids) apply(detectStep(state, { app: meetingApp(ids), recording: o.recording(), enabled: o.enabled() }));
     } finally {
       busy = false;
     }
@@ -163,7 +165,7 @@ export function startMeetingDetection(o: DetectionOptions): () => void {
   let unlisten: (() => void) | undefined;
   void import("@tauri-apps/api/event").then(({ listen }) => listen<PromptAnswer>(PROMPT_ANSWER, (e) => {
     if (e.payload === "start") {
-      if (state.shown !== undefined && state.shown !== ANY_APP) call = { app: state.shown, missed: 0, sawRecording: false };
+      if (state.shown !== undefined && state.shown !== ANY_APP) call = { app: state.shown, missed: 0, waited: 0, sawRecording: false };
       state = { ...state, shown: undefined };
       void hidePrompt();
       o.onStart();
@@ -180,12 +182,13 @@ export function startMeetingDetection(o: DetectionOptions): () => void {
   };
 }
 
-async function micUsers(): Promise<string[]> {
+/** `undefined`: die Hülle hat nicht geantwortet. */
+async function micUsers(): Promise<string[] | undefined> {
   try {
     const { invoke } = await import("@tauri-apps/api/core");
     return await invoke<string[]>("mic_users");
   } catch {
-    return [];
+    return undefined;
   }
 }
 

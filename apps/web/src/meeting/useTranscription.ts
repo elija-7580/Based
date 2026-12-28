@@ -7,17 +7,23 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { isTauri } from "../desktop.js";
 import { localServer, type LocalServerState } from "../desktop/localServer.js";
 import { transcriptionServers, type TranscriptionServer } from "./servers.js";
-import { transcribeModel, transcribeStatus, transcriptionChanged, transcriptionStep, type TranscribeModelChoice, type TranscribeStatus, type TranscriptionStep } from "./whisper.js";
+import { onTranscriptionChanged, transcribeModel, transcribeStatus, transcriptionChanged, transcriptionStep, type TranscribeModelChoice, type TranscribeStatus, type TranscriptionStep } from "./whisper.js";
 
 export interface Found { server: TranscriptionServer; status: TranscribeStatus }
 
-/** Erster Server, der Transkription anbietet (lokaler zuerst). */
-export async function findTranscription(): Promise<Found | undefined> {
+/**
+ * Der Server, der transkribiert: der erste, der bereit ist (dieselbe Wahl wie der Aufnahmedienst, host.ts), sonst der
+ * erste, der es anbietet. `local`: nur der auf diesem Mac, auch wenn ein anderer schon bereit ist.
+ */
+export async function findTranscription(local = false): Promise<Found | undefined> {
+  let first: Found | undefined;
   for (const server of await transcriptionServers()) {
+    if (local && !server.local) continue;
     const status = await transcribeStatus(server);
-    if (status) return { server, status };
+    if (status?.ready) return { server, status };
+    if (status) first ??= { server, status };
   }
-  return undefined;
+  return first;
 }
 
 /** Wartet, bis der lokale Server läuft oder gescheitert ist (rein über den Zustand; getestet mit einem Doppel). */
@@ -75,7 +81,7 @@ export interface TranscriptionSetupState {
   refresh(): void;
 }
 
-export function useTranscriptionSetup(): TranscriptionSetupState {
+export function useTranscriptionSetup(onlyLocal = false): TranscriptionSetupState {
   const ls = localServer();
   const local = useSyncExternalStore(ls.subscribe, ls.getState);
   const [found, setFound] = useState<Found | null>();
@@ -84,10 +90,12 @@ export function useTranscriptionSetup(): TranscriptionSetupState {
   const [picked, setPicked] = useState<string>();
 
   const load = useCallback(async () => {
-    const f = await findTranscription();
+    const f = await findTranscription(onlyLocal);
     setFound(f ?? null);
     return f;
-  }, []);
+  }, [onlyLocal]);
+  // Die andere Zeile (dieser Mac / der Server) hat etwas geändert.
+  useEffect(() => onTranscriptionChanged(() => void load()), [load]);
   // Neu fragen, wenn der lokale Server startet oder stoppt.
   useEffect(() => { void load(); }, [load, local.status, local.url]);
 

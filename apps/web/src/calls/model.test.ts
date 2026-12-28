@@ -101,3 +101,8 @@ describe("Calls: Markdown-Export", () => {
     expect(fileName("  ", "md")).toBe("Call.md");
   });
 });
+
+it("„Meeting notes — Budget Wien“ ist ein eigener Titel, nur der mit genau dem Datum von Based nicht (E6-009)", () => {
+  for (const own of ["Meeting notes — Budget Wien", "Voice note — idea for the app", "Meeting notes — Dec 11, 2026, 15:00, Budget"]) expect(isDefaultTitle(own)).toBe(false);
+  for (const made of ["Meeting notes — Dec 11, 2026, 15:00", "Voice note — Dec 11, 09:05", ""]) expect(isDefaultTitle(made)).toBe(true);
+});

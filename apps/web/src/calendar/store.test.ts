@@ -139,3 +139,41 @@ describe("CalendarStore", () => {
     expect(store.getState().loading).toBe(false);
   });
 });
+
+describe("Abos ändern und laden (Astra E6)", () => {
+  const A = "https://a.test/cal.ics", B = "https://b.test/cal.ics";
+
+  it("zwei Änderungen zugleich gehen beide mit; scheitert das Speichern, steht alles wie vorher (E6-007)", async () => {
+    const t = setup({ [A]: ics("A", 9), [B]: ics("B", 11) });
+    let fail = false;
+    const vault = { getSecret: async (n: string) => t.kept.get(n), setSecret: async (n: string, v: string | undefined) => {
+      await new Promise((r) => setTimeout(r, 5));
+      if (fail) throw new Error("full");
+      if (v === undefined) t.kept.delete(n); else t.kept.set(n, v);
+    } };
+    const store = new CalendarStore({ vault, now: () => NOW, fetch: async (url) => t.pages[url] as string });
+    await Promise.all([store.add({ url: A }), store.add({ url: B })]);
+    const saved = () => [...t.kept.values()].join();
+    expect([saved().includes(A), saved().includes(B)]).toEqual([true, true]);
+    const [a, b] = store.getState().calendars.map((c) => c.id) as [string, string];
+    await Promise.all([store.remove(a), store.setPaused(b, true)]);
+    expect(saved()).not.toContain(A);
+    expect(saved()).toContain('"paused":true');
+    fail = true;
+    await expect(store.remove(b)).rejects.toThrow("full");
+    expect(store.getState().calendars.map((c) => c.id)).toEqual([b]);
+    // Und beim nächsten Speichern ist es auch noch dabei.
+    fail = false;
+    await store.add({ url: A });
+    expect(saved()).toContain(B);
+  });
+
+  it("die Termine der Abos warten nicht auf ein langsames Konto daneben (E6-016)", async () => {
+    const store = setup({ [A]: ics("A", 9) }).make();
+    await store.add({ url: A });
+    store.addSource(() => new Promise(() => {}));
+    void store.refresh(true);
+    const rows = await Promise.race([store.eventsBetween(NOW, NOW + 86_400_000), new Promise((r) => setTimeout(() => r("wartet"), 500))]);
+    expect((rows as { title: string }[]).map((e) => e.title)).toEqual(["A"]);
+  });
+});

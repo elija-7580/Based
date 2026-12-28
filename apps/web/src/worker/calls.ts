@@ -23,7 +23,8 @@ export type CallsQuery =
   | { op: "search"; query: string }
   /** Seite, auf der die Aufnahme steht und ihre Art (Antwort: { pageID, kind } oder undefined, wenn es sie nicht mehr gibt). */
   | { op: "get"; id: string }
-  | { op: "rename"; id: string; title: string }
+  /** `from`: nur umbenennen, solange noch dieser Titel dort steht (Titelvorschlag, nie über einen eigenen hinweg). */
+  | { op: "rename"; id: string; title: string; from?: string }
   /** Antwort: "page" (Seite im Papierkorb), "block" (nur der Block entfernt) oder undefined. Ein Undo-Schritt. */
   | { op: "delete"; id: string }
   /** Neue Seite mit Meeting-Block (Antwort: { id, pageID }); `voiceNote`: Titel „Voice note — …“. */
@@ -147,10 +148,10 @@ function deleteCall(store: WorkspaceStore, id: string): "page" | "block" | undef
   return "block";
 }
 
-function renameCall(store: WorkspaceStore, id: string, title: string): boolean {
+function renameCall(store: WorkspaceStore, id: string, title: string, from: string | undefined): boolean {
   const b = store.blocks.get(id);
   const name = title.trim();
-  if (!b || b.type !== "meeting" || !name) return false;
+  if (!b || b.type !== "meeting" || !name || (from !== undefined && plainText(b.text) !== from)) return false;
   setMeetingTitle(store, id, name);
   return true;
 }
@@ -276,7 +277,7 @@ export function callsRequest(store: WorkspaceStore, q: CallsQuery): unknown {
       const pageID = b?.type === "meeting" && !isTrashed(store, q.id) ? store.containingPage(q.id) : undefined;
       return b && pageID ? { pageID, kind: kindOf(store, b, pageID) } : undefined;
     }
-    case "rename": return renameCall(store, q.id, q.title);
+    case "rename": return renameCall(store, q.id, q.title, q.from);
     case "delete": return deleteCall(store, q.id);
     case "create": return createCall(store, q.voiceNote === true);
     // Eine Transaktion: 2.000 einzelne Commits kosteten in Chromium (OPFS) eine halbe Minute je Test.
