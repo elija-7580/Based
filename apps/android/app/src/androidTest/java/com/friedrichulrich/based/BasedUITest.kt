@@ -227,6 +227,27 @@ class BasedUITest {
         photo("94-start-done")
     }
 
+    /** Sideways from tab to tab: to one that was never open, back again, and not far enough. */
+    private fun turn() {
+        val y = seen(id("home-date"))?.visibleCenter?.y ?: return miss("No day on Home")
+        fun push(from: Double, to: Double, steps: Int = 20) { drag(at(from, 0.0).apply { this.y = y }, at(to, 0.0).apply { this.y = y }, steps); pause(1.0) }
+        fun open(name: String) = until(6) { if (seen(id("tab-$name"))?.isSelected == true) true else null } == true
+        push(0.85, 0.2)
+        check(open("notifications") && wait(id("screen-inbox")) != null, "Pushed sideways, Home does not lead to the inbox")
+        // On a row too: here its actions stand in its menu.
+        val line = find("Book the studio for 14 January")?.visibleCenter?.y
+        if (line == null) miss("No request to push on") else drag(at(0.85, 0.0).apply { this.y = line }, at(0.2, 0.0).apply { this.y = line }, 20)
+        check(open("tasks") && wait(id("screen-list")) != null, "Pushed on a row, the inbox does not lead to the tasks")
+        push(0.2, 0.85)
+        check(open("notifications") && find("Book the studio for 14 January") != null, "Pushed back, the tasks do not lead to the inbox")
+        push(0.2, 0.85)
+        check(open("home") && wait(id("home-date")) != null, "Pushed back, the inbox does not lead to Home")
+        push(0.6, 0.4, 60)
+        check(open("home") && seen(id("home-date")) != null, "A short push already leaves Home")
+        push(0.2, 0.85)
+        check(open("home"), "There is a tab beside the first one")
+    }
+
     @Test fun walk() {
         launch()
         check(wait(id("home-date")) != null, "Home does not begin with the day")
@@ -235,6 +256,7 @@ class BasedUITest {
         photo("02-home-scrolled")
         press("tab-home")
         check(seen(id("home-date")) != null, "The capsule did not lead to the top")
+        turn()
         press("native-places")
         check(find("Settings") != null, "The other places are missing")
         photo("02b-places")
@@ -246,7 +268,9 @@ class BasedUITest {
 
         tab("notifications")
         photo("04-inbox")
-        aside("Book the studio for 14 January", "04b-inbox-swipe")
+        hold(find("Book the studio for 14 January"), "the request")
+        photo("04b-inbox-menu")
+        row("Hide")
         check(gone(By.textStartsWith("Book the studio for 14 January")), "The hidden request stays")
         row("Send the issue to 240 readers")
         photo("05-request")

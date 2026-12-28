@@ -126,6 +126,8 @@ import kotlinx.coroutines.launch
 
 /** What the bars cover above and below. A list begins and ends there, and scrolls through behind them. */
 data class Room(val top: Dp, val bottom: Dp)
+/** Here the finger pushes from tab to tab, also on a row. What the row can do stands in its menu. */
+val LocalStill = compositionLocalOf { false }
 val LocalRoom = compositionLocalOf { Room(0.dp, 0.dp) }
 /** The margin of every list. */
 val Margin = 16.dp
@@ -485,6 +487,10 @@ fun SwipeBox(store: Store, part: Part, row: RowModel, seat: String? = store.seat
     val leading = row.actions.orEmpty().filter { it.edge == "leading" }
     val trailing = row.actions.orEmpty().filter { it.edge == "trailing" }
     if (leading.isEmpty() && trailing.isEmpty()) { content(); return }
+    if (LocalStill.current) {
+        Box(Modifier.semantics { customActions = (leading + trailing).map { action -> CustomAccessibilityAction(action.label) { store.run(action, row, part, seat = seat); true } } }) { content() }
+        return
+    }
     val scope = rememberCoroutineScope()
     val at = remember(row.id) { Animatable(0f) }
     var width by remember { mutableFloatStateOf(1f) }

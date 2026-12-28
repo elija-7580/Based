@@ -11,6 +11,9 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -43,6 +46,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -61,6 +65,8 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -84,6 +90,7 @@ import com.friedrichulrich.based.model.BarsState
 import com.friedrichulrich.based.model.MenuItem
 import com.friedrichulrich.based.model.read
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.math.abs
 import kotlinx.coroutines.launch
 
 val BarHeight = 56.dp
@@ -105,7 +112,7 @@ fun Themed(shell: Shell, content: @Composable () -> Unit) = BasedTheme(shell.loo
  *  covers them, and a page pushed aside uncovers the screen it came from. */
 @Composable
 fun StageView(shell: Shell) = Themed(shell) {
-    Box(Modifier.fillMaxSize().background(palette.ground)) {
+    Box(Modifier.fillMaxSize().background(palette.ground).turns(shell)) {
         if (!shell.ready || shell.failed != null || shell.wide) return@Box
         val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -118,20 +125,40 @@ fun StageView(shell: Shell) = Themed(shell) {
         val shown = if (slide != null) listOf(slide.from, slide.to) else listOfNotNull(open)
         for (name in shown) key(name) {
             val room = room(name)
-            CompositionLocalProvider(LocalRoom provides room) {
+            CompositionLocalProvider(LocalRoom provides room, LocalStill provides (name in shell.store.roots && (name == "inbox" || name == "list:tasks"))) {
                 val deeper = slide != null && slide.step > 0
                 Box(Modifier.zIndex(if (slide == null || (name == slide.to) == deeper) 1f else 0f).fillMaxSize().graphicsLayer {
                     if (slide == null) return@graphicsLayer
                     val done = shell.travel.value
                     val aside = if (slide.whole) 1f else 0.3f
                     translationX = size.width * if (name == slide.to) { if (deeper) 1 - done else -(1 - done) * aside } else { if (deeper) -done * aside else done }
-                }.then(if (name == slide?.from) Untouched else Modifier).background(palette.ground)) {
+                }.then(if (name == slide?.from && !shell.pushes) Untouched else Modifier).background(palette.ground)) {
                     holder.SaveableStateProvider(name) { Screen(shell, name) }
                     TopFade(room.top, if (name.startsWith("page:")) palette.paper else palette.ground)
                 }
             }
         }
     }
+}
+
+/** Pushed sideways, the first screen of a tab makes room for the one beside it. Whatever rolls sideways itself lies inside and
+ *  takes the finger first, and so do rows with actions, except in the inbox and the tasks (`LocalStill`). */
+@Composable
+private fun Modifier.turns(shell: Shell): Modifier {
+    val focus = LocalFocusManager.current
+    val fast = with(LocalDensity.current) { 500.dp.toPx() }
+    var width by remember { mutableFloatStateOf(1f) }
+    val gone = remember { floatArrayOf(0f) }
+    return onSizeChanged { width = it.width.toFloat().coerceAtLeast(1f) }.draggable(rememberDraggableState { by ->
+        gone[0] += by
+        val far = gone[0]
+        shell.scope.launch { shell.push(if (far < 0) 1 else -1, abs(far) / width) }
+    }, Orientation.Horizontal, shell.turns, onDragStarted = { gone[0] = 0f; focus.clearFocus() }, onDragStopped = { speed ->
+        val far = gone[0]
+        // Whoever pushes back at the end stays.
+        val goes = if (abs(speed) > fast) speed < 0 == far < 0 else abs(far) > width * 0.4f
+        shell.scope.launch { shell.drop(if (far < 0) 1 else -1, goes && far != 0f) }
+    })
 }
 
 /** The screen on its way out: the workspace is already on the next one, and a tap here would land there. */
