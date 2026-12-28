@@ -13,11 +13,11 @@
 import { z } from "zod";
 import { jsonValue } from "@based/core";
 import type { ValidPlan } from "./plan.js";
-import { isFinished, needsUser, needsWork, TASK_STATES, type TaskState } from "./taskState.js";
+import { GITHUB_TRIAGE, isFinished, needsUser, needsWork, TASK_STATES, untouchedIssue, waitsForUser, type TaskState } from "./taskState.js";
 
 export const TASK_TYPE = "agentTask";
 
-export { isFinished, needsUser, needsWork, TASK_STATES };
+export { GITHUB_TRIAGE, isFinished, needsUser, needsWork, TASK_STATES, untouchedIssue, waitsForUser };
 export type { TaskState };
 
 export type Decision = "auto" | "propose" | "ask" | "deny";

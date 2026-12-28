@@ -15,7 +15,7 @@ import { fromMs, toMs } from "../agents/basics.js";
 import type { Rec, RunData } from "../agents/records.js";
 import { runActorName } from "../agents/squads.js";
 import { resultLine } from "../agents/resultLine.js";
-import { needsUser } from "../agents/taskState.js";
+import { waitsForUser } from "../agents/taskState.js";
 import type { TaskData } from "../agents/task.js";
 
 export const NOTIFICATION_TYPE = "notification";
@@ -175,7 +175,7 @@ export interface TaskSource {
 export function taskNotifications(tasks: readonly TaskSource[]): NotificationDraft[] {
   const out: NotificationDraft[] = [];
   for (const t of tasks) {
-    if (!needsUser(t.data.state)) continue;
+    if (!waitsForUser(t.data)) continue;
     const question = t.data.state === "question";
     out.push(draft(["taskQuestion", t.id, t.data.state, String(t.data.updatedAt)], {
       kind: "taskQuestion", at: t.data.updatedAt, key: `task:${t.id}`,

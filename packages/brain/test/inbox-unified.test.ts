@@ -5,6 +5,9 @@
 import { addRow, agentPerson, createPage, createTaskTracker, trashPages, MemoryPersistence, pv, setValue, WorkspaceStore } from "@based/core";
 import { describe, expect, it } from "vitest";
 import { changePageComment, commentOwner, pageDiscussion, type CommentViewer, postPageComment, addTaskComment, AgentStore, domain, fromMs, InboxStore, MAIN_AGENT_ID, replyFromRun, TaskRowAgents } from "../src/index.js";
+import { homeModel } from "../src/home/index.js";
+import { putRecord } from "../src/agents/records.js";
+import { newTask, TASK_TYPE, type TaskData } from "../src/agents/task.js";
 import { createToolRequest } from "../src/tools/requests.js";
 
 const { inboxItems, inboxTargets, queryInbox } = domain;
@@ -283,5 +286,41 @@ describe("Neustart und Schreibschutz", () => {
     const s2 = setup(persistence);
     Object.defineProperty(s2.store, "isReadOnly", { get: () => true });
     expect(JSON.stringify(list(s2))).toBe(before);
+  });
+});
+
+describe("GitHub-Issues landen still in Tasks (28.12.2026)", () => {
+  const importIssue = (s: ReturnType<typeof setup>, id: string, actionID = "github-triage") => {
+    const task: TaskData = { ...newTask("Review this GitHub issue", s.store.now(), "GitHub"), state: "question",
+      question: { text: "Send the issue title and link to your planning model?", actionID, options: ["Plan a response", "File as note"] },
+      githubIssue: { repo: "studio/site", number: 7, title: "Export does nothing", state: "open", updatedAt: T0, receivedAt: T0 } };
+    s.store.transact("GitHub issue", (tx) => putRecord(s.store, tx, TASK_TYPE, id, "Export does nothing", task), { undoable: false });
+  };
+  const asks = (s: ReturnType<typeof setup>) => {
+    s.inbox.sync();
+    return {
+      home: homeModel({ snapshot: s.agents.snapshot(), approvals: [], nowMs: s.now(), frame: "today" }).needsYou.length,
+      inbox: list(s).items.filter((i) => i.kind === "question").length,
+      open: s.inbox.notifications().filter((n) => n.data.state !== "done").length,
+      suggested: s.inbox.suggestions().filter((x) => x.data.status === "open" && x.data.action === "reply").length,
+    };
+  };
+  const none = { home: 0, inbox: 0, open: 0, suggested: 0 };
+
+  it("ein neues Issue fragt nirgends von selbst; eine spätere Frage zum selben Issue schon", () => {
+    const s = setup();
+    importIssue(s, "issue");
+    expect(asks(s)).toEqual(none);
+    importIssue(s, "issue", "a1");
+    expect(asks(s)).toEqual({ home: 1, inbox: 1, open: 1, suggested: 1 });
+  });
+
+  it("Benachrichtigung und Vorschlag aus älteren Versionen räumt der nächste Abgleich weg, der Auftrag bleibt", () => {
+    const s = setup();
+    importIssue(s, "issue", "a1");
+    expect(asks(s).open).toBe(1);
+    importIssue(s, "issue");
+    expect(asks(s)).toEqual(none);
+    expect(s.agents.task("issue").data).toMatchObject({ state: "question", question: { actionID: "github-triage" } });
   });
 });

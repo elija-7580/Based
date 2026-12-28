@@ -6,7 +6,7 @@
 // Aufgaben des Projekts aus dem Tracker (22.12.2026, „ein Projekt“). Eine Aufgabe, für die ein Lauf arbeitet
 // (`taskRowID`), ist ein Schritt, nicht zwei: der Schritt der Aufgabe trägt dann den Stand des Laufs.
 
-import { agentName, runActorName, requestTitle, toMs, type AgentSnapshot, type domain } from "@based/brain";
+import { agentName, runActorName, requestTitle, toMs, untouchedIssue, type AgentSnapshot, type domain } from "@based/brain";
 import { taskCard } from "@based/brain/home";
 
 export type StepState = "done" | "running" | "needs" | "queued" | "failed";
@@ -93,7 +93,7 @@ export function projectMap(snap: AgentSnapshot, nowMs: number, omit?: string, wo
     });
   }
   for (const t of snap.tasks) {
-    if (t.id === omit || covered.has(t.id)) continue;
+    if (t.id === omit || covered.has(t.id) || untouchedIssue(t.data)) continue; // das Issue steht als Aufgabe da
     const state = PHASE_STATE[taskCard(t, snap.runs).phase];
     if (state) add(t.data.projectID, { id: "task:" + t.id, taskID: t.id, title: requestTitle(t.data), who: "Main agent", state, atMs: toMs(t.data.updatedAt), startMs: toMs(t.data.createdAt), ...(t.data.projectID ? { projectID: t.data.projectID } : {}) });
   }

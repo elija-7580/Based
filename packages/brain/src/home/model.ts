@@ -13,7 +13,7 @@ import { isRunFinished, toMs } from "../agents/basics.js";
 import type { AgentData, ProjectData, Rec, RunData, ScheduleData } from "../agents/records.js";
 import type { AgentSnapshot, TaskView } from "../agents/store.js";
 import { resultLine } from "../agents/resultLine.js";
-import { isFinished, needsUser, requestTitle, type TaskData } from "../agents/task.js";
+import { isFinished, waitsForUser, requestTitle, type TaskData } from "../agents/task.js";
 import { FRAME_SPAN_MS, type Frame } from "./arc.js";
 import type { DueItem } from "./due.js";
 
@@ -357,7 +357,7 @@ export function homeModel(i: HomeInput): HomeModel {
   }
   const askingTasks = new Set<string>();
   for (const t of s.tasks) {
-    if (t.id !== i.composerID && needsUser(t.data.state)) {
+    if (t.id !== i.composerID && waitsForUser(t.data)) {
       needsYou.push({ kind: "task", id: "task:" + t.id, taskID: t.id, card: taskCard(t, s.runs, name) });
       askingTasks.add(t.id);
     }

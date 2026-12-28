@@ -8,7 +8,7 @@
 // Kein Code übernommen. Rein, ohne DOM.
 import { approvalText } from "@based/brain/home";
 import { askedPage } from "../home/ApprovalDetails.js";
-import { resultLine, retryText, retryWaits, runActivity, needsUser, openToolRequests, agentName, runActorName, runOwnerID, toMs, type AgentSnapshot, type Rec, type RunData, type RunStatus } from "@based/brain";
+import { resultLine, retryText, retryWaits, runActivity, waitsForUser, openToolRequests, agentName, runActorName, runOwnerID, toMs, type AgentSnapshot, type Rec, type RunData, type RunStatus } from "@based/brain";
 import { elapsed, mainActivity } from "./model.js";
 
 export type BoardColumnID = "needsYou" | "working" | "done" | "failed";
@@ -108,7 +108,7 @@ export function liveActivity(snap: AgentSnapshot, now: number) {
   const main = mainActivity(snap);
   const tasks = main.tasks.map(({ id, title, data }) => {
     const at = toMs(data.updatedAt);
-    const status = needsUser(data.state) ? "needsYou" : data.state === "received" ? "queued" : "running";
+    const status = waitsForUser(data) ? "needsYou" : data.state === "received" ? "queued" : "running";
     const label = data.state === "question" ? "Question" : data.state === "proposal" ? "Review plan"
       : data.state === "received" ? "Queued" : data.state === "executing" ? "Executing" : "Planning";
     return {
