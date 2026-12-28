@@ -30,16 +30,17 @@ final class BasedUITests: XCTestCase {
 
     /// `mail`: with a mail server that only lives in the app. `asks`: with a conversation in which an agent asks for permission.
     /// `models`: with a server whose Claude subscription is signed in, also only inside the app.
-    private func launch(mail: Bool = false, asks: Bool = false, models: Bool = false, peers: Bool = false, arguments: [String] = []) throws {
+    /// `pad`: on an iPad, with nothing but a table.
+    private func launch(mail: Bool = false, asks: Bool = false, models: Bool = false, peers: Bool = false, pad: Bool = false, arguments: [String] = []) throws {
         app = XCUIApplication()
         app.launchArguments = arguments
         let seed = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "seed", withExtension: "js"))
         let server = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "mail", withExtension: "js"))
         let accounts = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "models", withExtension: "js"))
-        app.launchEnvironment["BASED_UI_TEST_SCRIPT"] = try (models ? String(contentsOf: accounts, encoding: .utf8) + "\n" : "") + (asks ? "window.basedAsks = true;\n" : "") + (peers ? "window.basedPeers = true;\n" : "") + (mail ? String(contentsOf: server, encoding: .utf8) + "\n" : "") + String(contentsOf: seed, encoding: .utf8)
+        app.launchEnvironment["BASED_UI_TEST_SCRIPT"] = try (models ? String(contentsOf: accounts, encoding: .utf8) + "\n" : "") + (asks ? "window.basedAsks = true;\n" : "") + (peers ? "window.basedPeers = true;\n" : "") + (pad ? "window.basedPad = true;\n" : "") + (mail ? String(contentsOf: server, encoding: .utf8) + "\n" : "") + String(contentsOf: seed, encoding: .utf8)
         app.launch()
         XCTAssertTrue(app.images["Examples ready"].waitForExistence(timeout: 120), "The examples did not load")
-        XCTAssertTrue(app.buttons["tab-home"].waitForExistence(timeout: 8), "No places at the top")
+        if !pad { XCTAssertTrue(app.buttons["tab-home"].waitForExistence(timeout: 8), "No places at the top") }
         pause(1.5)
     }
 
@@ -349,6 +350,48 @@ final class BasedUITests: XCTestCase {
         list.swipeUp(velocity: .slow)
         pause(0.8)
         photo("91b-home-landscape-below")
+    }
+
+    /// A wide iPad shows the workspace itself. One tap has to be enough there too, and it follows the text size of the system.
+    /// ui-test.sh runs this on an iPad only (BASED_SIMULATOR="iPad Air 11-inch (M3)").
+    func testPad() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "Only on an iPad")
+        try launch(pad: true)
+        func word(_ text: String) -> XCUIElement { app.webViews.staticTexts[text].firstMatch }
+        func cell(_ row: String, _ column: String) -> XCUICoordinate {
+            app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: word(column).frame.midX, dy: word(row).frame.midY))
+        }
+        XCTAssertTrue(word("Hammer").waitForExistence(timeout: 15), "The table does not open")
+        photo("95-pad-table")
+        let plain = word("Hammer").frame.height
+        tap { cell("Hammer", "Price").tap() }
+        pause(0.8)
+        photo("95-pad-cell")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "One tap does not open the cell")
+        app.typeText("1250\n")
+        XCTAssertTrue(word("1250").waitForExistence(timeout: 5), "The number is not in its cell")
+
+        press(app.webViews.buttons["Sort"].firstMatch, "Sort")
+        press(app.webViews.menuItems["Name"].firstMatch, "the field to sort by")
+        photo("95-pad-sort")
+        XCTAssertFalse(app.buttons["Descending"].exists, "The direction opens by itself")
+        app.terminate()
+
+        try launch(pad: true, arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        XCTAssertTrue(word("Hammer").waitForExistence(timeout: 15), "The table is gone with large text")
+        photo("95-pad-large-text")
+        XCTAssertGreaterThan(word("Hammer").frame.height, plain * 1.15, "The text does not grow")
+        XCTAssertFalse(app.buttons["tab-home"].exists, "Large text turns the iPad into a phone")
+        tap { cell("Drill", "Price").tap() }
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "One tap does not open the cell with large text")
+        photo("95-pad-large-cell")
+        app.typeText("80\n")
+        XCTAssertTrue(word("80").waitForExistence(timeout: 5), "The number is not in its cell with large text")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        pause(2)
+        photo("95-pad-large-landscape")
+        XCTAssertFalse(app.buttons["tab-home"].exists, "Large text turns the iPad into a phone in landscape")
     }
 
     func testWalk() throws {

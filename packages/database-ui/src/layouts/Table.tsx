@@ -383,7 +383,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
   const tasks = noun?.[0] === "task" && !touchOnly() && room && props[status ? 1 : 2]?.type === "person"
     ? taskWidths(saved, available, status ? 192 : Math.min(260, Math.max(160, room - GUTTER - 280)), unused, true) : undefined;
   // Am Handy rollt sie zur Seite, am iPad ist Platz: Dort rücken die Spalten zusammen, damit „+“ ganz zu sehen ist.
-  const defaults = useMemo(() => touchOnly() && room < 600 ? fillWidths(saved, available, stored)
+  const defaults = useMemo(() => touchOnly() && room < 480 ? fillWidths(saved, available, stored)
     : fitColumns(saved, props.map(p => p.type), available, stored), [saved, room, available, stored, props]);
   const filledWidths = tasks ?? defaults;
   const widthKey = props.map((p, i) => liveWidths[p.id] ?? filledWidths[i]).join(",");

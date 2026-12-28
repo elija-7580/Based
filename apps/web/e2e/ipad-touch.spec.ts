@@ -63,6 +63,10 @@ test("Die Spalten rücken zusammen, das „+“ für eine neue steht ganz da", a
   const add = view.getByRole("button", { name: "Add property" });
   const edge = await view.getByTestId("table-scroll").evaluate((x) => x.getBoundingClientRect().right);
   await expect.poll(async () => { const b = (await add.boundingBox())!; return b.x + b.width; }).toBeLessThanOrEqual(edge);
+  // Mit der größten Schrift des Systems hat dieselbe Seite nur noch 656 Punkte (BasedViewController.grow).
+  await page.setViewportSize({ width: 656, height: 944 });
+  const narrow = () => view.getByTestId("table-scroll").evaluate((x) => x.getBoundingClientRect().right);
+  await expect.poll(async () => { const b = (await add.boundingBox())!; return b.x + b.width - await narrow(); }).toBeLessThanOrEqual(0);
 });
 
 test("Nach der Wahl eines Felds zum Sortieren klappt die Richtung nicht von selbst auf", async ({ page }) => {
