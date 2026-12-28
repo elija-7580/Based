@@ -1250,6 +1250,17 @@ Antwort steht dann das geschützte Feld (`SecretAskCard` in `secrets/SecretForm.
   er sicher liegt, ersetzt sein Name ihn im Entwurf.
 - Kein Wert erscheint je wieder: kein „anzeigen“, kein „kopieren“, auch nicht in den Einstellungen.
 
+**Aus einem Tresor** (`secrets/VaultPick.tsx`). Ist einer verbunden, steht „Choose from vault…“ neben „Choose key file…“,
+im freien Formular ganz oben. Es öffnet an dieser Stelle ein Suchfeld mit Trefferliste (`BasedLinkRow` als `option`), kein Fenster:
+
+- Was zum Ziel passt, steht vorn und ist gewählt: Enter genügt. Pfeile wandern, Escape schließt nur die Auswahl.
+- Höchstens 50 Zeilen, darunter „13 more. Type to narrow the list.“ Bei mehreren Tresoren steht darüber ihr `BasedPicker`.
+- Danach steht statt des Feldes „From Vaultwarden: Web server key“ mit der Wahl des Feldes und „Use something else“. Der
+  Fokus geht mit. Das freie Formular übernimmt Name, Ziel und Benutzer; alles bleibt änderbar.
+- Verbunden wird unter Settings → Connections → Password vaults (`secrets/VaultForm.tsx`): erst die Art, dann nur deren
+  Felder, darunter, was der Server damit öffnen kann. „Sign in again…“ fragt nicht mehr nach dem Ort.
+- „Disconnect…“ nennt die Zugänge, die mitgehen.
+
 ### Unterbrochen und gescheitert (24.12.2026)
 
 Im Verlauf gibt es höchstens ein „Retry“: an der letzten Antwort. Frühere gescheiterte Antworten sind eine gedämpfte Zeile

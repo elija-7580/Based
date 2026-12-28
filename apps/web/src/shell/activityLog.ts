@@ -80,7 +80,7 @@ export async function saveRetention(server: SyncConfig, years: number, password:
 
 const ROLE: Record<string, string> = { view: "can view", comment: "can comment", edit: "can edit", full: "full access" };
 const LINK: Record<string, string> = { access: "a link", invite: "an invitation", publish: "a public page" };
-const CONNECTED: Record<string, string> = { service: "a service", model: "an AI provider", calendar: "a calendar", mail: "a mail account", github: "GitHub", secret: "a saved password or key" };
+const CONNECTED: Record<string, string> = { service: "a service", model: "an AI provider", calendar: "a calendar", mail: "a mail account", github: "GitHub", secret: "a saved password or key", vault: "a password vault" };
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** Ein Satz ohne den Handelnden (der steht darunter). `titleOf` löst Seiten auf: das Protokoll kennt nur ihre Kennung. */

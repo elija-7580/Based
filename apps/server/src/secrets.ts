@@ -14,7 +14,9 @@ import type { JSONValue } from "@based/core";
 import { checkKey, isPrivateKey, runHTTPS, runSSH, scrubber, SecretError, secretURL, tidyKey, type SecretValue } from "./secrets-net.js";
 import type { ConnectionScope } from "./shared-tools.js";
 
-export interface SecretRow extends SecretTarget { id: string; label: string; kind: SavedSecret["kind"]; sealed: string; savedAt: number; usedAt?: number; free?: true; fingerprint?: string }
+export interface SecretRow extends SecretTarget { id: string; label: string; kind: SavedSecret["kind"]; sealed: string; savedAt: number; usedAt?: number; free?: true; fingerprint?: string; from?: NonNullable<SavedSecret["from"]> }
+/** Wo ein Zugang in einem Tresor steht. Liegt versiegelt am Zugang, an dessen Ziel gebunden. */
+export interface VaultRef { vault: string; item: string; field: string }
 export type AskRow = SecretAsk;
 
 export interface SecretStoreOptions {
@@ -25,6 +27,8 @@ export interface SecretStoreOptions {
   open<T>(aad: string, sealed: string): T | undefined;
   now(): number;
   fetch: typeof fetch;
+  /** Tresore (vaults.ts): holt einen Wert frisch und sagt, wie Tresor, Eintrag und Feld heißen. */
+  vaults: { value(ref: VaultRef, signal?: AbortSignal): Promise<{ value: string; from: NonNullable<SavedSecret["from"]> }> };
 }
 
 const ASK_MS = 7 * 86_400_000, MAX_ASKS = 20, MAX_SAVED = 200, TEXT_MAX = 24_000, COMMAND_MAX = 20_000, BODY_MAX = 200_000, USED_MS = 60_000;
@@ -55,7 +59,9 @@ const aad = (r: SecretTarget & { id: string }) => `secret:${r.id}:${JSON.stringi
 const info = ({ sealed: _, free, ...r }: SecretRow): SavedSecret => ({ ...r, free: free === true });
 const refOf = (r: SecretRow) => `${r.id}.${r.savedAt}`;
 
-export interface NewSecret { value: string; passphrase?: string | undefined; label?: string | undefined; free?: boolean | undefined; /** Antwort auf die Bitte eines Agenten: Ziel und Name kommen von dort. */ ask?: string | undefined; user?: string | undefined; target?: SecretTarget | undefined }
+/** Eingetippt oder in einem Tresor ausgesucht. */
+export type Given = SecretValue | { from: VaultRef };
+export interface NewSecret { label?: string | undefined; free?: boolean | undefined; /** Antwort auf die Bitte eines Agenten: Ziel und Name kommen von dort. */ ask?: string | undefined; user?: string | undefined; target?: SecretTarget | undefined }
 
 export class SecretStore {
   constructor(private readonly o: SecretStoreOptions) {}
@@ -83,7 +89,7 @@ export class SecretStore {
   }
 
   /** Neu ablegen. Liegt für denselben Ort schon etwas da, ersetzt der neue Wert den alten. */
-  async add(n: NewSecret, signal?: AbortSignal): Promise<SavedSecret> {
+  async add(n: NewSecret & Given, signal?: AbortSignal): Promise<SavedSecret> {
     const ask = n.ask === undefined ? undefined : this.asks().find((a) => a.id === n.ask);
     if (n.ask !== undefined && !ask) throw new SecretError("This request is no longer open. Ask the agent again.", 409);
     const target = ask ? targetOf({ ...ask, user: ask.user ?? n.user }) : n.target;
@@ -94,8 +100,8 @@ export class SecretStore {
     return this.put({ ...target, id: have?.id ?? randomUUID(), label: this.freeLabel(label, have?.id), ...(have?.fingerprint ? { fingerprint: have.fingerprint } : {}), ...((n.free ?? have?.free) ? { free: true as const } : {}) }, n, ask?.id, signal);
   }
   /** Nur den Wert ersetzen; wohin er gilt, bleibt. */
-  replace(id: string, value: SecretValue, signal?: AbortSignal): Promise<SavedSecret> {
-    const { sealed: _s, savedAt: _a, usedAt: _u, kind: _k, ...rest } = this.row(id);
+  async replace(id: string, value: Given, signal?: AbortSignal): Promise<SavedSecret> {
+    const { sealed: _s, savedAt: _a, usedAt: _u, kind: _k, from: _f, ...rest } = this.row(id);
     return this.put(rest, value, undefined, signal);
   }
   /** Ein Name gehört zu einem Zugang: Agenten nennen ihn. */
@@ -105,7 +111,8 @@ export class SecretStore {
     for (let i = 2; taken.has(name.toLowerCase()); i++) name = `${label} ${i}`;
     return name;
   }
-  private async put(row: Omit<SecretRow, "sealed" | "savedAt" | "kind">, given: SecretValue, askID: string | undefined, signal: AbortSignal | undefined): Promise<SavedSecret> {
+  /** Prüft einen Wert für sein Ziel und bringt ihn in Form; für Getipptes und für das, was ein Tresor liefert. */
+  private check(row: SecretTarget, given: SecretValue): SecretValue {
     const key = isPrivateKey(given.value);
     if (key && row.via === "https") throw new SecretError("A private key only works for SSH. Enter the token or password for this service.", 400, "value");
     if (row.via === "ssh" && !key && /PUBLIC KEY|^\s*(?:ssh-|ecdsa-)/.test(given.value)) checkKey(given.value);
@@ -115,11 +122,24 @@ export class SecretStore {
     if (row.via === "https" && row.signIn !== "basic" && !/^[!-~]+$/.test(value)) throw new SecretError("This does not look like a token: it has spaces or special characters.", 400, "value");
     const secret: SecretValue = { value, ...(key && given.passphrase ? { passphrase: given.passphrase } : {}) };
     if (key) checkKey(secret.value, secret.passphrase);
+    return secret;
+  }
+  private fromVault(row: SecretTarget, found: { value: string }): SecretValue {
+    try { return this.check(row, found); }
+    catch (e) {
+      // Nachtragen lässt sie sich hier nicht: der Schlüssel wird jedes Mal frisch geholt.
+      if (e instanceof SecretError && e.field === "passphrase") throw new SecretError("This key has a passphrase. Save it in the vault without one, or enter key and passphrase here.", 400, "value");
+      throw e;
+    }
+  }
+  private async put(row: Omit<SecretRow, "sealed" | "savedAt" | "kind" | "from">, given: Given, askID: string | undefined, signal: AbortSignal | undefined): Promise<SavedSecret> {
+    const found = "from" in given ? await this.o.vaults.value(given.from, signal) : undefined;
+    const secret = found ? this.fromVault(row, found) : this.check(row, given as SecretValue), key = isPrivateKey(secret.value);
     // Erst anmelden, dann ablegen: ein falscher Schlüssel ersetzt nie einen, der funktioniert.
     const fingerprint = row.via === "ssh" ? (await runSSH(row, secret, { fingerprint: row.fingerprint, signal })).fingerprint : undefined;
     const now = this.o.now(), before = this.o.rows().find((r) => r.id === row.id);
     const next: SecretRow = { ...row, ...(fingerprint ? { fingerprint } : {}), kind: key ? "key" : row.via === "ssh" || row.signIn === "basic" ? "password" : "token",
-      sealed: this.o.seal(aad(row), secret), savedAt: Math.max(now, (before?.savedAt ?? 0) + 1) };
+      ...(found ? { from: found.from } : {}), sealed: this.o.seal(aad(row), "from" in given ? { value: "", from: given.from } : secret), savedAt: Math.max(now, (before?.savedAt ?? 0) + 1) };
     this.o.save([...this.o.rows().filter((r) => r.id !== row.id), next], this.asks().filter((a) => a.id !== askID));
     return info(next);
   }
@@ -142,14 +162,25 @@ export class SecretStore {
   }
 
   /**
-   * Die eine Stelle, an der ein Wert herauskommt. Heute liegt er verschlüsselt in unserer Datei; ein Tresor (Vaultwarden)
-   * würde hier als zweite Quelle nachschlagen, alles andere (Ziel, Rückfrage, Bereinigen) bliebe gleich.
+   * Die eine Stelle, an der ein Wert herauskommt: aus unserer Datei oder frisch aus dem Tresor, in dem er steht. Wird er
+   * dort geändert, gilt ab dem nächsten Aufruf der neue.
    */
-  private async reveal(row: SecretRow): Promise<SecretValue | undefined> { return this.o.open<SecretValue>(aad(row), row.sealed); }
+  private async reveal(row: SecretRow, signal?: AbortSignal): Promise<SecretValue | undefined> {
+    const own = this.o.open<SecretValue & { from?: VaultRef }>(aad(row), row.sealed);
+    if (!own?.from) return own;
+    const { value } = await this.o.vaults.value(own.from, signal);
+    try { return this.check(row, { value }); }
+    catch { throw new SecretError(`What the vault now holds for “${row.label}” can't be used here. Tell the user to check the entry.`, 409); }
+  }
+  /** Zugänge, die an diesem Tresor hängen, gehen mit ihm. */
+  dropVault(vault: string): void {
+    const rows = this.o.rows().filter((r) => this.o.open<{ from?: VaultRef }>(aad(r), r.sealed)?.from?.vault !== vault);
+    if (rows.length !== this.o.rows().length) this.o.save(rows, this.asks());
+  }
 
   /** Mit einem Zugang arbeiten. Der Wert bleibt in `use`; was zurückkommt, ist bereinigt. */
-  private async use(row: SecretRow, use: (secret: SecretValue, clean: (text: string) => string) => Promise<string>): Promise<string> {
-    const secret = await this.reveal(row);
+  private async use(row: SecretRow, use: (secret: SecretValue, clean: (text: string) => string) => Promise<string>, signal?: AbortSignal): Promise<string> {
+    const secret = await this.reveal(row, signal);
     if (!secret) throw new SecretError("This saved sign-in can't be opened. Ask the user to enter it again with secret_request and replace.", 409);
     if (this.o.now() - (row.usedAt ?? 0) > USED_MS) { row.usedAt = this.o.now(); this.o.save(this.o.rows(), this.asks()); }
     const clean = scrubber(row, secret);
@@ -214,14 +245,14 @@ export class SecretStore {
         return ok(await this.use(row, async (secret) => {
           const r = await runSSH(row, secret, { fingerprint: row.fingerprint, command: text(c.command), stdin: c.stdin === undefined ? undefined : text(c.stdin), signal });
           return [`exit code ${r.code ?? "unknown (the command was ended by a signal)"}`, r.stdout && `stdout:\n${r.stdout}`, r.stderr && `stderr:\n${r.stderr}`, r.cut && "[Output was cut.]"].filter(Boolean).join("\n");
-        }));
+        }, signal));
       }
       if (name === SECRET_GET || name === SECRET_SEND) {
         const r = this.request(row, name, a);
         return ok(await this.use(row, async (secret) => {
           const res = await runHTTPS(row, secret, r, { fetch: this.o.fetch, signal });
           return [`HTTP ${res.status}${res.type ? ` ${res.type}` : ""}`, res.location && `Redirects to ${res.location} (not followed)`, res.status === 401 && "The service did not accept the saved sign-in. Tell the user; ask for a new one with secret_request and replace: true.", res.text, res.cut && "[The answer was cut.]"].filter(Boolean).join("\n");
-        }));
+        }, signal));
       }
       return { text: `Unknown tool ${name}`, isError: true };
     } catch (e) {

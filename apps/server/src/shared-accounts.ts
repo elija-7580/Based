@@ -20,6 +20,7 @@ import { DRIVE_MCP_URL, driveFileURL, driveRequest, type DriveAccess, type Drive
 import { KDriveClient, KDriveError, type KDriveLogin } from "./kdrive.js";
 import { MailVault } from "./mail/store.js";
 import { SecretStore, type AskRow, type SecretRow } from "./secrets.js";
+import { Vaults, type VaultRow } from "./vaults.js";
 
 /** Nach so langer Zeit ohne Record im Arbeitsbereich wird die Anmeldung dazu vergessen. */
 const ORPHAN_MS = 7 * 86_400_000;
@@ -36,8 +37,8 @@ interface ConnectionRow { google?: { accountID: string; service: string }; id: s
 interface ModelRow { kind: string; baseURL?: string; models: string[]; sealed: string; savedAt: number }
 interface CalendarRow { id: string; name: string; host: string; zone?: string; paused?: true; sealed: string; savedAt: number }
 interface KDriveRow { driveID: string; email: string; sealed: string; savedAt: number; signIn?: true; chat?: true; agents?: true }
-/** `kdrive` fehlt in Dateien vor dem 26.12.2026, `secrets` und `secretAsks` vor dem 28.12.2026. */
-interface FileData { v: 1; connections: ConnectionRow[]; models: ModelRow[]; calendars: CalendarRow[]; kdrive?: KDriveRow; secrets?: SecretRow[]; secretAsks?: AskRow[] }
+/** `kdrive` fehlt in Dateien vor dem 26.12.2026, `secrets`, `secretAsks` und `vaults` vor dem 28.12.2026. */
+interface FileData { v: 1; connections: ConnectionRow[]; models: ModelRow[]; calendars: CalendarRow[]; kdrive?: KDriveRow; secrets?: SecretRow[]; secretAsks?: AskRow[]; vaults?: VaultRow[] }
 
 export interface SharedConnectionInfo {
   id: string; url: string; auth: ConnectionGrant["auth"];
@@ -98,15 +99,19 @@ export class SharedAccounts {
   googleDrive: GoogleDriveRelay | undefined;
   /** Zugänge für Agenten (secrets.ts), in derselben Datei und mit demselben Schlüssel. */
   readonly secrets: SecretStore;
+  /** Passwort-Tresore, aus denen Zugänge kommen können (vaults.ts). */
+  readonly vaults: Vaults;
 
   constructor(private readonly o: SharedAccountsOptions = {}) {
     this.vault = new MailVault(o.keyFile);
     this.request = o.fetch ?? fetch;
     this.now = o.now ?? Date.now;
+    const sealing = { seal: (aad: string, value: unknown) => this.seal(aad, value), open: <T>(aad: string, sealed: string) => this.open<T>(aad, sealed), now: this.now, fetch: this.request };
+    this.vaults = new Vaults({ ...sealing, rows: () => this.data.vaults ?? [], save: (rows) => { this.data.vaults = rows; this.store(); } });
     this.secrets = new SecretStore({
       rows: () => this.data.secrets ?? [], asks: () => this.data.secretAsks ?? [],
       save: (rows, asks) => { this.data.secrets = rows; this.data.secretAsks = asks; this.store(); },
-      seal: (aad, value) => this.seal(aad, value), open: (aad, sealed) => this.open(aad, sealed), now: this.now, fetch: this.request,
+      ...sealing, vaults: this.vaults,
     });
     if (!o.file || !existsSync(o.file)) return;
     try {

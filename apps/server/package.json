@@ -16,6 +16,7 @@
     "bench:share": "node --import tsx bench/share.ts"
   },
   "dependencies": {
+    "@1password/sdk": "0.6.0",
     "@based/brain": "workspace:*",
     "@based/core": "workspace:*",
     "@based/design-tokens": "workspace:*",
@@ -24,6 +25,7 @@
     "@hocuspocus/server": "^4.8.0",
     "@homebridge/node-pty-prebuilt-multiarch": "0.15.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
+    "hash-wasm": "4.13.0",
     "imapflow": "^2.12.2",
     "jose": "6.2.17",
     "jpeg-js": "0.4.4",

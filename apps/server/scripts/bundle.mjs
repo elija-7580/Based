@@ -44,7 +44,7 @@ async function bundle() {
     legalComments: "linked",
     logLevel: "warning",
     // Bleiben Pakete neben dem Bündel: native Dateien, eigene Nebendateien (Worker, WebAssembly), selten gebraucht.
-    external: ["@homebridge/node-pty-prebuilt-multiarch", "pdfjs-dist", "onnxruntime-node", "onnxruntime-web", "playwright-core", "cpu-features", "*/sshcrypto.node"],
+    external: ["@homebridge/node-pty-prebuilt-multiarch", "pdfjs-dist", "onnxruntime-node", "onnxruntime-web", "playwright-core", "@1password/sdk", "cpu-features", "*/sshcrypto.node"],
   });
   console.log(`bundled ${file}`);
 }
