@@ -654,7 +654,7 @@ export class SqlitePersistence implements Persistence {
     for (const id of this.editedBlocks()) {
       if ((this.confirmedLive.get(id) ?? 0) >= at) continue;
       const [sure, ...later] = this.bases(id), live = (b: BlockBase) => b.record.kind === "block" && !b.record.data.stamp;
-      const from = later.findIndex((b) => b.open && live(b));
+      const from = later.findIndex((b) => b.open && !b.before && live(b));
       if (!sure || sure.open || sure.before || !live(sure) || from < 0) continue;
       next.set(id, [{ at: 0, record: later[from]!.record }, ...later.filter((_, i) => i !== from), { ...sure, open: true }]);
       this.confirmedLive.set(id, Date.now());

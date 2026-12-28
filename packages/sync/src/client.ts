@@ -351,10 +351,12 @@ function baseOfRecord(theirs: WireRecord, bases: readonly BlockBase[]): BlockBas
   for (let i = bases.length - 1; i >= 0; i--) {
     const b = bases[i]!, earlier = bases.slice(0, i), old = new Set(earlier.flatMap((e) => [...listedIDs(e.record)]));
     if (i === 0 && b.at === 0) return b; // der Stand vor der ersten eigenen Änderung
-    if ([...listedIDs(b.record)].some((id) => !old.has(id) && has.has(id))) return b;
+    const brought = [...listedIDs(b.record)].filter((id) => !old.has(id)), own = (b.record.data.stamp as Stamp | undefined) ?? ZERO_STAMP;
+    // Kam der eigene Stand vielleicht nie an und ist er jünger, sagt ein einzelner Eintrag nichts: Er kann auch hier von
+    // anderswo sein. Wer ihn gesehen hat, stempelt danach jünger (außer der Server hat ihn neu gestempelt: dann alles)
+    if (b.open && compareStamps(stamp, own) < 0 ? brought.length > 0 && brought.every((id) => has.has(id)) : brought.some((id) => has.has(id))) return b;
     // Ist kein Stand davor sicher beim Server, sagt eine Entfernung nichts: Vielleicht gab es den Eintrag dort nie
     if (earlier.some((e) => !e.open) ? earlier.every((e) => !WorkspaceStore.sameContent(e.record, b.record) && contains(e.record, b.record)) : contains(undefined, b.record)) return b;
-    const own = (b.record.data.stamp as Stamp | undefined) ?? ZERO_STAMP;
     if (b.open || compareStamps(stamp, own) < 0) continue;
     // `own.millis`: Geht die eigene Uhr nach, liegt der Stempel vor ihr
     const after = stamp.millis - Math.max(b.at, own.millis);

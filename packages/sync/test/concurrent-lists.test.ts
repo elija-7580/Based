@@ -351,6 +351,9 @@ describe("Zufällige Abläufe", () => {
     it(`${devices} Geräte, Abbrüche, Neustarts, gleichzeitige Pushs: gleicher Stand, nichts Angelegtes fehlt`, { timeout: 120_000 }, async () => {
       for (const seed of seeds) expect({ seed, lost: (await play(seed, { devices })).lost }).toEqual({ seed, lost: [] });
     });
+    if (devices === 3) it("ein Push kam nie an, und eine Option darin kennt das andere Gerät von woanders: Die neuen darin bleiben", async () => {
+      expect((await play(9065, { devices })).lost).toEqual([]);
+    });
     it(`${devices} Geräte nacheinander: auch Entferntes bleibt weg`, { timeout: 120_000 }, async () => {
       for (const seed of seeds) {
         const { lost, back } = await play(seed, { devices, calm: true });
