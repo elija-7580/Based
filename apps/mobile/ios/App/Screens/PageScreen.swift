@@ -40,6 +40,8 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
     private var sending = false
     /// The text as the workspace knows it from us, without `pending`.
     private var known: NSString = ""
+    /// Where the caret stood in that text: keys iOS writes down without a word begin here.
+    private var stood = 0
     /// Bold and the like, switched on without a selection: they hold for what is typed next.
     private var marks: String?
     /// The selection right after the last edit went out. If it has moved since, the answer must not pull it back.
@@ -378,6 +380,7 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         // What goes out has to lead from the text the workspace knows to the one that stands here, or it would lose the rest:
         // letters iOS wrote down while a state was put in, and nobody was told.
         if !explains(held, now) { held = missed(now, caret.location); several = true }
+        stood = caret.location
         trim(&held, now, caret.location)
         if several, held.from == held.to { spell(held, now, caret); return }
         known = now
@@ -410,6 +413,7 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
             applying = false
             guard now.isEqual(to: field.textStorage.string) else { catchUp(); return }
         }
+        stood = held.end
         guard held.from == held.to else {
             known = now
             send(["op": "text", "from": held.from, "to": held.to, "insert": now.substring(with: NSRange(location: held.from, length: held.end - held.from))], at: NSRange(location: held.end, length: 0))
@@ -420,10 +424,14 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
 
     /// What was written since the workspace last heard from here, and nobody was told.
     private func missed(_ now: NSString, _ caret: Int) -> (from: Int, to: Int, end: Int) {
-        let found = Self.change(known, now), count = now.length - known.length, from = caret - count
-        // Letters that repeat fit in more than one place. They stand before the caret.
-        guard found.from == found.to, count > 0, from >= 0, now.replacingCharacters(in: NSRange(location: from, length: count), with: "") == known as String else { return found }
-        return (from, from, caret)
+        let found = Self.change(known, now), count = now.length - known.length
+        // Letters that repeat fit in more than one place, and so does a new line in front of an empty one. They begin where
+        // the caret stood in the text the workspace knows. Where it stands now comes second: right after they were written
+        // down iOS may still name the old place, and an Enter ended up behind the words that came after it.
+        guard found.from == found.to, count > 0, let from = [stood, caret - count].first(where: { at in
+            at >= 0 && at + count <= now.length && now.replacingCharacters(in: NSRange(location: at, length: count), with: "") == known as String
+        }) else { return found }
+        return (from, from, from + count)
     }
 
     /// One key after the other, as they were pressed: in one piece "- " and "## " would look pasted and stay what they are.
@@ -592,6 +600,7 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         // Behind the last break only if something stands in the last line. An empty one is meant itself, as in `textViewDidChangeSelection`.
         let most = lines.last?.text.isEmpty == true ? length - 1 : length
         next = NSIntersectionRange(next, NSRange(location: 0, length: length)).length > 0 ? next : NSRange(location: min(next.location, most), length: 0)
+        stood = next.location
         if next.length == 0, lost == nil { next.location = gather(at: next.location) } else if field.selectedRange != next { field.selectedRange = next }
         sent = nil
         rest = next
@@ -614,13 +623,13 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         var place = place, seen = start ?? known
         let text = { [field] () -> NSString in (field.textStorage.string as NSString).copy() as? NSString ?? "" }
         // Letters that end with a new line fit in front of a break and behind it. So first counts where iOS had its caret.
-        let take = { (spot: (Int) -> Int) -> Bool in
+        let take = { (spot: (Int) -> Int, old: Int?) -> Bool in
             let now = text(), count = now.length - seen.length
             if count == 0 { return now.isEqual(to: seen as String) }
             // Something else than letters that came in, at one place: what differs goes out as it is.
             guard count > 0, place <= seen.length else { return false }
             let typed = { (at: Int) -> Bool in at >= 0 && at + count <= now.length && now.replacingCharacters(in: NSRange(location: at, length: count), with: "") == seen as String }
-            guard let from = [spot(count), place, Self.change(seen, now).from].first(where: typed) else { return false }
+            guard let from = [spot(count), old ?? place, place, Self.change(seen, now).from].first(where: typed) else { return false }
             if from != place { self.move(NSRange(location: from, length: count), to: place) }
             place += count
             seen = text()
@@ -628,12 +637,13 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         }
         for _ in 0..<20 {
             let stands = field.selectedRange, was = seen
-            guard take({ stands.location - $0 }) else { break }
+            // It may still be the place from before them.
+            guard take({ stands.location - $0 }, stands.location) else { break }
             if seen !== was { continue }
             if stands.location == place, stands.length == 0 { break }
             field.selectedRange = NSRange(location: place, length: 0)
             // What this brought in was written where the caret stood until now.
-            guard take({ _ in stands.location }) else { break }
+            guard take({ _ in stands.location }, nil) else { break }
         }
         return min(place, field.textStorage.length)
     }
@@ -748,7 +758,9 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         tables.mark()
         peers.tell()
         guard !applying, pending == nil else { return }
-        let at = field.selectedRange, text = field.textStorage.string as NSString
+        let was = known, at = field.selectedRange, text = field.textStorage.string as NSString
+        // Not while letters stand here that the workspace has not heard of.
+        if known === was, text.length == known.length { stood = at.location }
         // Behind the last break nothing is written yet. If the last line is empty, it is the one that is meant.
         if at.length == 0, at.location == text.length, at.location > 0, at.location == 1 || text.character(at: at.location - 2) == 10 {
             field.selectedRange = NSRange(location: at.location - 1, length: 0)

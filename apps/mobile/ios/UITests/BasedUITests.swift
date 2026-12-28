@@ -1362,7 +1362,8 @@ final class BasedUITests: XCTestCase {
         spot(0.5, 0.62).press(forDuration: 0.05, thenDragTo: spot(0.5, 0.42), withVelocity: .slow, thenHoldForDuration: 0.3)
         pause(1)
         let middle = CGVector(dx: 0.5, dy: 0.5)
-        poster.coordinate(withNormalizedOffset: middle).press(forDuration: 1.6, thenDragTo: code.coordinate(withNormalizedOffset: middle), withVelocity: .slow, thenHoldForDuration: 1.6)
+        // Not longer: once the menu stands there, the finger chooses in it ("Duplicate") and no row is dragged.
+        poster.coordinate(withNormalizedOffset: middle).press(forDuration: 1, thenDragTo: code.coordinate(withNormalizedOffset: middle), withVelocity: .slow, thenHoldForDuration: 1.6)
         for _ in 0..<10 where group.value as? String != "Code" { pause(0.5) }
         // Below the heading of its new group, not only below the first row of the old one.
         XCTAssertGreaterThan(poster.frame.midY, named("Code").frame.midY, "The row did not move")
