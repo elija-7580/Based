@@ -1,0 +1,198 @@
+failed - Missing: Sheet
+Attributes: Application, 0x11a1a7340, pid: 73079, label: 'Based'
+Element subtree:
+ →Application, 0x11a1a7340, pid: 73079, label: 'Based'
+    Window (Main), 0x11a1a7480, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x11a1a75c0, {{0.0, 0.0}, {402.0, 874.0}}
+        Other, 0x11a1a7700, {{0.0, 0.0}, {402.0, 874.0}}
+          Other, 0x11a1a7840, {{0.0, 0.0}, {402.0, 874.0}}
+            Other, 0x11a1a7980, {{0.0, 0.0}, {402.0, 874.0}}
+              NavigationBar, 0x11a1a7ac0, {{0.0, 62.0}, {402.0, 54.0}}, identifier: 'Based.BarsPage'
+                Button, 0x11a1a7c00, {{20.0, 66.0}, {36.0, 36.0}}, identifier: 'native-back', label: 'Back'
+                Button, 0x11a1a7d40, {{346.0, 66.0}, {36.0, 36.0}}, identifier: 'native-Page menu', label: 'Page menu'
+              Other, 0x11a1a7e80, {{0.0, 0.0}, {402.0, 874.0}}
+                Other, 0x11ece4500, {{0.0, 0.0}, {402.0, 874.0}}
+                  Other, 0x11ece5400, {{0.0, 0.0}, {402.0, 874.0}}
+                    Other, 0x11ece5680, {{0.0, 0.0}, {402.0, 874.0}}
+                      Other, 0x11ece57c0, {{0.0, 0.0}, {402.0, 874.0}}
+                        Other, 0x11ece5900, {{0.0, 0.0}, {402.0, 116.0}}
+                        Other, 0x11ece5a40, {{0.0, 0.0}, {402.0, 874.0}}
+                          Other, 0x11ece5f40, {{20.0, 116.0}, {362.0, 44.0}}
+                          StaticText, 0x11ece6080, {{20.0, 121.2}, {186.0, 33.7}}, label: 'Release board'
+                          Button, 0x11ece61c0, {{16.0, 160.0}, {122.0, 44.0}}, identifier: 'list-view', label: 'View', value: Teams
+                            Button, 0x11ece6300, {{16.0, 160.0}, {122.0, 44.0}}
+                              Image, 0x11ece6440, {{30.0, 173.0}, {18.0, 18.0}}
+                              StaticText, 0x11ece66c0, {{55.0, 172.3}, {49.7, 19.3}}, label: 'Teams'
+                              Image, 0x11ece7700, {{113.0, 179.3}, {9.7, 5.7}}, identifier: 'chevron.down', label: 'Go Down'
+                          Button, 0x11ece7840, {{298.0, 160.0}, {44.0, 44.0}}, identifier: 'list-search', label: 'Search this list'
+                            Image, 0x11ece7e80, {{298.0, 160.0}, {44.0, 44.0}}
+                          Button, 0x11ece7d40, {{342.0, 160.0}, {44.0, 44.0}}, identifier: 'list-options', label: 'View options', value: Changed
+                            Button, 0x11ece7c00, {{342.0, 160.0}, {44.0, 44.0}}
+                              Image, 0x11ece7ac0, {{342.0, 160.0}, {44.0, 44.0}}
+                          ScrollView, 0x11ece7980, {{8.0, 212.0}, {386.0, 570.0}}, identifier: 'list-table'
+                            Other, 0x11ece7340, {{8.0, 212.0}, {648.0, 570.0}}
+                              StaticText, 0x11ece7480, {{24.0, 223.0}, {36.7, 15.7}}, label: 'Name'
+                              StaticText, 0x11ece75c0, {{188.0, 223.1}, {34.0, 15.7}}, label: 'Team'
+                              StaticText, 0x11ece70c0, {{324.0, 223.1}, {41.0, 15.7}}, label: 'Status'
+                              StaticText, 0x11ece7200, {{510.3, 223.1}, {45.7, 15.7}}, label: 'Budget'
+                              StaticText, 0x11ece6a80, {{580.0, 223.1}, {27.3, 15.7}}, label: 'Paid'
+                              ScrollView, 0x11ece6bc0, {{8.0, 250.0}, {648.0, 532.0}}
+                                Other, 0x11ece6f80, {{8.0, 88.7}, {648.0, 783.0}}
+                                  Other, 0x11ece6e40, {{8.0, 88.7}, {648.0, 700.7}}
+                                    Button, 0x11ece6d00, {{8.0, 88.7}, {386.0, 44.0}}, label: 'No Team, 1', value: Expanded
+                                      StaticText, 0x11ece6940, {{28.0, 101.7}, {62.7, 18.0}}, label: 'No Team'
+                                      StaticText, 0x11ece6800, {{96.7, 101.7}, {9.3, 18.0}}, label: '1'
+                                      Image, 0x11ece6580, {{362.0, 107.7}, {10.7, 6.3}}, identifier: 'chevron.down', label: 'Go Down'
+                                    Button, 0x11ece5b80, {{176.0, 132.7}, {136.0, 54.0}}, label: 'Team, Thank the testers', value: Empty
+                                      StaticText, 0x11ece5e00, {{176.0, 132.7}, {136.0, 54.0}}
+                                    Button, 0x11ece5cc0, {{312.0, 132.7}, {144.0, 54.0}}, label: 'Status, Thank the testers', value: Idea
+                                      Other, 0x11ece5540, {{324.0, 152.3}, {15.0, 15.0}}
+                                      StaticText, 0x11ecc66c0, {{312.0, 132.7}, {144.0, 54.0}}, label: 'Idea'
+                                    Button, 0x11ecc6800, {{456.0, 132.7}, {112.0, 54.0}}, label: 'Budget, Thank the testers', value: Empty
+                                      StaticText, 0x11ecc6940, {{456.0, 132.7}, {112.0, 54.0}}
+                                    Button, 0x11ecc5cc0, {{568.0, 132.7}, {88.0, 54.0}}, label: 'Paid, Thank the testers', value: Off
+                                    Button, 0x11ecc5e00, {{16.0, 137.7}, {44.0, 44.0}}, label: 'Complete Thank the testers'
+                                    Button, 0x11ecc5f40, {{64.0, 132.7}, {104.0, 54.0}}, label: 'Thank the testers'
+                                    Button, 0x11ecc6440, {{20.0, 197.0}, {362.0, 28.0}}, label: 'New page'
+                                      Image, 0x11ecc6580, {{23.0, 200.0}, {22.0, 22.0}}
+                                      StaticText, 0x11ecc6080, {{20.0, 197.0}, {362.0, 28.0}}, label: 'New page'
+                                    Button, 0x11ecc61c0, {{8.0, 235.0}, {386.0, 44.0}}, label: 'Design, 4', value: Expanded
+                                      StaticText, 0x11ecc6300, {{28.0, 248.0}, {49.7, 18.0}}, label: 'Design'
+                                      StaticText, 0x11ecc5a40, {{83.7, 248.0}, {9.3, 18.0}}, label: '4'
+                                      Image, 0x11ecc5b80, {{362.0, 254.0}, {10.7, 6.3}}, identifier: 'chevron.down', label: 'Go Down'
+                                    Button, 0x11ecc57c0, {{176.0, 279.0}, {136.0, 54.0}}, label: 'Team, Draw the new icons', value: Design
+                                    Button, 0x11ecc5900, {{312.0, 279.0}, {144.0, 54.0}}, label: 'Status, Draw the new icons', value: Drafting
+                                      Other, 0x11ecc5540, {{324.0, 298.7}, {15.0, 15.0}}
+                                      StaticText, 0x11ecc5680, {{312.0, 279.0}, {144.0, 54.0}}, label: 'Drafting'
+                                    Button, 0x11ecc52c0, {{456.0, 279.0}, {112.0, 54.0}}, label: 'Budget, Draw the new icons', value: €480.00
+                                    Button, 0x11ecc5400, {{568.0, 279.0}, {88.0, 54.0}}, identifier: 'checkmark', label: 'Paid, Draw the new icons', value: On, Selected
+                                    Button, 0x11ecc5040, {{16.0, 284.0}, {44.0, 44.0}}, label: 'Complete Draw the new icons'
+                                    Button, 0x11ecc5180, {{64.0, 279.0}, {104.0, 54.0}}, label: 'Draw the new icons'
+                                    Button, 0x11ecc4dc0, {{176.0, 333.3}, {136.0, 54.0}}, label: 'Team, Poster for the launch', value: Design
+                                    Button, 0x11ecc4f00, {{312.0, 333.3}, {144.0, 54.0}}, label: 'Status, Poster for the launch', value: Idea
+                                      Other, 0x11ecc4a00, {{324.0, 353.0}, {15.0, 15.0}}
+                                      StaticText, 0x11ecc4b40, {{312.0, 333.3}, {144.0, 54.0}}, label: 'Idea'
+                                    Button, 0x11ecc4c80, {{456.0, 333.3}, {112.0, 54.0}}, label: 'Budget, Poster for the launch', value: €120.00
+                                    Button, 0x11ecc4500, {{568.0, 333.3}, {88.0, 54.0}}, label: 'Paid, Poster for the launch', value: Off
+                                    Button, 0x11ecc4640, {{16.0, 338.3}, {44.0, 44.0}}, label: 'Complete Poster for the launch'
+                                    Button, 0x11ecc48c0, {{64.0, 333.3}, {104.0, 54.0}}, label: 'Poster for the launch'
+                                    Button, 0x11ecc4780, {{176.0, 387.7}, {136.0, 54.0}}, label: 'Team, Record the short film', value: Design
+                                    Button, 0x11ecc4000, {{312.0, 387.7}, {144.0, 54.0}}, label: 'Status, Record the short film', value: Idea
+                                      Other, 0x11ecc4140, {{324.0, 407.0}, {15.0, 15.0}}
+                                      StaticText, 0x11ecc43c0, {{312.0, 387.7}, {144.0, 54.0}}, label: 'Idea'
+                                    Button, 0x11ecc4280, {{456.0, 387.7}, {112.0, 54.0}}, label: 'Budget, Record the short film', value: Empty
+                                      StaticText, 0x10a3a0dc0, {{456.0, 387.7}, {112.0, 54.0}}
+                                    Button, 0x10a3a0c80, {{568.0, 387.7}, {88.0, 54.0}}, label: 'Paid, Record the short film', value: Off
+                                    Button, 0x10a3a3ac0, {{16.0, 392.7}, {44.0, 44.0}}, label: 'Complete Record the short film'
+                                    Button, 0x10a3a35c0, {{64.0, 387.7}, {104.0, 54.0}}, label: 'Record the short film'
+                                    Button, 0x10a3a3980, {{176.0, 442.0}, {136.0, 54.0}}, label: 'Team, Choose the colours', value: Design
+                                    Button, 0x10a3a0280, {{312.0, 442.0}, {144.0, 54.0}}, label: 'Status, Choose the colours', value: Drafting
+                                      Other, 0x10a3a1680, {{324.0, 461.7}, {15.0, 15.0}}
+                                      StaticText, 0x10a3a3c00, {{312.0, 442.0}, {144.0, 54.0}}, label: 'Drafting'
+                                    Button, 0x10a3a3d40, {{456.0, 442.0}, {112.0, 54.0}}, label: 'Budget, Choose the colours', value: Empty
+                                      StaticText, 0x10a3a30c0, {{456.0, 442.0}, {112.0, 54.0}}
+                                    Button, 0x10a3a3840, {{568.0, 442.0}, {88.0, 54.0}}, label: 'Paid, Choose the colours', value: Off
+                                    Button, 0x10a3a2f80, {{16.0, 447.0}, {44.0, 44.0}}, label: 'Complete Choose the colours'
+                                    Button, 0x10a3a3480, {{64.0, 442.0}, {104.0, 54.0}}, label: 'Choose the colours'
+                                    Button, 0x10a3a3e80, {{20.0, 506.3}, {362.0, 28.0}}, label: 'New page'
+                                      Image, 0x10a3a2d00, {{23.0, 509.3}, {22.0, 22.0}}
+                                      StaticText, 0x10a3a3340, {{20.0, 506.3}, {362.0, 28.0}}, label: 'New page'
+                                    Button, 0x10a3a3200, {{8.0, 544.3}, {386.0, 44.0}}, label: 'Code, 3', value: Expanded
+                                      StaticText, 0x10a3a03c0, {{28.0, 557.3}, {37.7, 18.0}}, label: 'Code'
+                                      StaticText, 0x10a3a2e40, {{71.7, 557.3}, {9.3, 18.0}}, label: '3'
+                                      Image, 0x10a3a21c0, {{362.0, 563.3}, {10.7, 6.3}}, identifier: 'chevron.down', label: 'Go Down'
+                                    Button, 0x10a3a2300, {{176.0, 588.3}, {136.0, 54.0}}, label: 'Team, Faster first start', value: Code
+                                    Button, 0x10a3a1040, {{312.0, 588.3}, {144.0, 54.0}}, label: 'Status, Faster first start', value: Drafting
+                                      Other, 0x10a3a26c0, {{324.0, 607.7}, {15.0, 15.0}}
+                                      StaticText, 0x10a3a2940, {{312.0, 588.3}, {144.0, 54.0}}, label: 'Drafting'
+                                    Button, 0x10a3a0f00, {{456.0, 588.3}, {112.0, 54.0}}, label: 'Budget, Faster first start', value: Empty
+                                      StaticText, 0x10a3a2080, {{456.0, 588.3}, {112.0, 54.0}}
+                                    Button, 0x10a3a2bc0, {{568.0, 588.3}, {88.0, 54.0}}, identifier: 'checkmark', label: 'Paid, Faster first start', value: On, Selected
+                                    Button, 0x10a3a1f40, {{16.0, 593.3}, {44.0, 44.0}}, label: 'Complete Faster first start'
+                                    Button, 0x10a3a1180, {{64.0, 588.3}, {104.0, 54.0}}, label: 'Faster first start'
+                                    Button, 0x10a3a0000, {{176.0, 642.7}, {136.0, 54.0}}, label: 'Team, Export to PDF', value: Code
+                                    Button, 0x10a3a2800, {{312.0, 642.7}, {144.0, 54.0}}, label: 'Status, Export to PDF', value: Published
+                                      Other, 0x10a3a0780, {{324.0, 662.0}, {15.0, 15.0}}
+                                      StaticText, 0x10a3a0b40, {{312.0, 642.7}, {144.0, 54.0}}, label: 'Published'
+                                    Button, 0x10a3a08c0, {{456.0, 642.7}, {112.0, 54.0}}, label: 'Budget, Export to PDF', value: €900.00
+                                    Button, 0x10a3a2440, {{568.0, 642.7}, {88.0, 54.0}}, label: 'Paid, Export to PDF', value: Off
+                                    Button, 0x10a3a0500, {{16.0, 647.7}, {44.0, 44.0}}, label: 'Reopen Export to PDF'
+                                    Button, 0x11a14c000, {{64.0, 642.7}, {104.0, 54.0}}, label: 'Export to PDF'
+                                    Button, 0x11a14e1c0, {{176.0, 697.0}, {136.0, 54.0}}, label: 'Team, #131 Export button does nothing', value: Code
+                                    Button, 0x11a14ca00, {{312.0, 697.0}, {144.0, 54.0}}, label: 'Status, #131 Export button does nothing', value: Drafting
+                                      Other, 0x11a14d900, {{324.0, 716.3}, {15.0, 15.0}}
+                                      StaticText, 0x11a14ee40, {{312.0, 697.0}, {144.0, 54.0}}, label: 'Drafting'
+                                    Button, 0x11a14e080, {{456.0, 697.0}, {112.0, 54.0}}, label: 'Budget, #131 Export button does nothing', value: Empty
+                                      StaticText, 0x11a14df40, {{456.0, 697.0}, {112.0, 54.0}}
+                                    Button, 0x11a14db80, {{568.0, 697.0}, {88.0, 54.0}}, label: 'Paid, #131 Export button does nothing', value: Off
+                                    Button, 0x11a14da40, {{16.0, 702.0}, {44.0, 44.0}}, label: 'Complete #131 Export button does nothing'
+                                    Button, 0x11a14d7c0, {{64.0, 697.0}, {104.0, 54.0}}, label: '#131 Export button does nothing'
+                                    Button, 0x11a14de00, {{20.0, 761.3}, {362.0, 28.0}}, label: 'New page'
+                                      Image, 0x11a14c500, {{23.0, 764.3}, {22.0, 22.0}}
+                                      StaticText, 0x11a14dcc0, {{20.0, 761.3}, {362.0, 28.0}}, label: 'New page'
+                    WebView, 0x11a14cb40, {{0.0, 0.0}, {402.0, 874.0}}
+                      WebView, 0x106a32f80, {{0.0, 0.0}, {402.0, 874.0}}
+                        Other, 0x106a33340, {{0.0, 0.0}, {402.0, 874.0}}
+                          Other, 0x106a33d40, {{0.0, 0.0}, {402.0, 170.8}}
+                        WebView, 0x11ecd0000, {{0.0, 0.0}, {402.0, 874.0}}
+                          Other, 0x11ecd0140, {{0.0, 0.0}, {402.0, 874.0}}
+                            Other, 0x11ecd0280, {{0.0, 0.0}, {402.0, 874.0}}
+                              Other, 0x11ecd0640, {{0.0, 0.0}, {402.0, 874.0}}
+                                Other, 0x11ecd0780, {{0.0, 0.0}, {402.0, 874.0}}, label: 'Based', Focused
+                                  Other, 0x11ecd0500, {{0.0, 0.0}, {402.0, 874.0}}, Focused
+                                    Other, 0x11ecd0b40, {{0.0, 0.0}, {402.0, 874.0}}, label: 'main', Focused
+                                      Other, 0x11ecd03c0, {{0.0, 0.0}, {402.0, 10.0}}, Focused
+                                    Other, 0x11ecd0dc0, {{0.0, 0.0}, {402.0, 10.0}}, label: 'application status', Focused
+                                    Other, 0x11ecd0a00, {{0.0, 0.0}, {402.0, 10.0}}, label: 'content information', Focused
+                                      Other, 0x11ecd08c0, {{0.0, 0.0}, {402.0, 10.0}}, Focused
+                                  Image, 0x11ecd0c80, {{0.0, 437.0}, {1.0, 1.0}}, label: 'Examples ready', Focused
+                        Other, 0x11ecd1040, {{0.0, 0.0}, {402.0, 874.0}}
+                        Other, 0x11ecd0f00, {{369.0, 116.0}, {30.0, 674.0}}, label: 'Vertical scroll bar, 1 page', value: 0%
+                          Other, 0x11ecd12c0, {{396.0, 119.0}, {3.0, 668.0}}
+                        Other, 0x11ecd1540, {{62.0, 757.0}, {278.0, 30.0}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+                          Other, 0x11ecd1180, {{65.0, 784.0}, {272.0, 3.0}}
+                        Other, 0x11ecd1680, {{369.0, 116.0}, {30.0, 674.0}}, label: 'Vertical scroll bar, 1 page', value: 0%
+                          Other, 0x11ecd1400, {{396.0, 119.0}, {3.0, 668.0}}
+                        Other, 0x11ecd17c0, {{62.0, 757.0}, {278.0, 30.0}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+                          Other, 0x11ecd1a40, {{65.0, 784.0}, {272.0, 3.0}}
+              ScrollView, 0x11ecd1900, {{0.0, 0.0}, {402.0, 874.0}}
+                Other, 0x11ecd21c0, {{0.0, 0.0}, {402.0, 874.0}}
+                  Other, 0x11ecd2080, {{0.0, 0.0}, {402.0, 170.8}}
+                Other, 0x11ecd1f40, {{0.0, 0.0}, {402.0, 874.0}}
+                  Other, 0x11ecd1e00, {{0.0, 0.0}, {402.0, 170.8}}
+                    Image, 0x11ecd2440, {{-120.0, -166.0}, {642.0, 332.0}}, identifier: 'AdditionalDimmingOverlay'
+                    Other, 0x11ecd2300, {{0.0, 0.0}, {402.0, 170.8}}
+                      Other, 0x11ecd1cc0, {{0.0, 0.0}, {402.0, 170.8}}
+                    Other, 0x11ecd1b80, {{0.0, 0.0}, {402.0, 170.8}}
+                      Other, 0x11ecd2800, {{0.0, 0.0}, {402.0, 170.8}}
+                      Other, 0x11ecd26c0, {{0.0, 0.0}, {402.0, 170.8}}
+                Other, 0x11ecd2580, {{62.0, 841.0}, {278.0, 30.0}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+                  Other, 0x11a119e00, {{336.0, 868.0}, {7.0, 3.0}}
+                Other, 0x11a11a440, {{62.0, 841.0}, {278.0, 30.0}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+                  Other, 0x11a11b480, {{336.0, 868.0}, {7.0, 3.0}}
+              Other, 0x11a11b700, {{0.0, 0.0}, {402.0, 874.0}}
+                Other, 0x11a118280, {{0.0, 0.0}, {402.0, 874.0}}
+              Other, 0x11a11b0c0, {{16.0, 798.0}, {370.0, 52.0}}
+                Other, 0x11a119cc0, {{16.0, 798.0}, {52.0, 52.0}}
+                  Other, 0x11a11a080, {{16.0, 798.0}, {52.0, 52.0}}
+                    Button, 0x11a11b340, {{16.0, 798.0}, {52.0, 52.0}}, identifier: 'native-search', label: 'Search'
+                Other, 0x11a119b80, {{78.0, 798.0}, {246.0, 52.0}}
+                  Other, 0x11a11a580, {{78.0, 798.0}, {246.0, 52.0}}
+                    Other, 0x11a11b840, {{78.0, 798.0}, {246.0, 52.0}}
+                      Other, 0x11a119f40, {{78.0, 798.0}, {246.0, 52.0}}
+                        Button, 0x11a11a1c0, {{78.0, 798.0}, {190.0, 52.0}}, identifier: 'native-ask', label: 'No model yet'
+                          StaticText, 0x11a11ad00, {{96.0, 813.7}, {101.3, 20.3}}, label: 'No model yet'
+                        Button, 0x11a11a300, {{268.0, 798.0}, {56.0, 52.0}}, identifier: 'native-speak', label: 'Record an idea'
+                Other, 0x11a11b5c0, {{334.0, 798.0}, {52.0, 52.0}}
+                  Other, 0x11a11af80, {{334.0, 798.0}, {52.0, 52.0}}
+                    Button, 0x11a11ae40, {{334.0, 798.0}, {52.0, 52.0}}, identifier: 'native-create', label: 'New row'
+    Window, 0x11a119a40, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x11a11a940, {{0.0, 0.0}, {402.0, 874.0}}
+        Other, 0x11a11a6c0, {{0.0, 0.0}, {402.0, 874.0}}
+Path to element:
+ →Application, 0x11a1a7340, pid: 73079, label: 'Based'
+Query chain:
+ →Find: Target Application 'com.friedrich-ulrich.based.next'
+  Output: {
+    Application, 0x11a119680, pid: 73079, label: 'Based'
+  }
