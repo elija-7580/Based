@@ -146,7 +146,8 @@ export interface RecordPatch {
   archived?: boolean;
 }
 
-export interface ImportCompany { name?: string; domains: string[] }
+/** `archived` und `lastMs` stehen im eigenen Export; fremde Dateien kennen sie nicht. */
+export interface ImportCompany { name?: string; domains: string[]; description?: string; archived?: boolean; lastMs?: number }
 export interface ImportContact {
   name?: string;
   email?: string;
@@ -156,6 +157,8 @@ export interface ImportContact {
   /** Name der Firma (vCard ORG, CSV „Company“): zählt, wenn die Adresse keine Firma ergibt. */
   company?: string;
   linkedin?: string;
+  archived?: boolean;
+  lastMs?: number;
 }
 
 export type BaseQuery =
@@ -602,7 +605,10 @@ export function importCompanies(store: WorkspaceStore, rows: readonly ImportComp
     const domains = r.domains.filter((d) => isCompanyDomain(d));
     if (!domains.length || domains.some((d) => known.has(d))) { skipped += 1; continue; }
     for (const d of domains) known.add(d);
-    fresh.push({ id: newID(), title: r.name?.trim() || companyNameFromDomain(domains[0]!), values: { [P.domain]: pv("text", domains.join(", ")), [P.last]: dateValue(now) } });
+    fresh.push({ id: newID(), title: r.name?.trim() || companyNameFromDomain(domains[0]!), values: {
+      [P.domain]: pv("text", domains.join(", ")), [P.last]: dateValue(r.lastMs ?? now),
+      ...(r.description?.trim() ? { [P.description]: pv("text", r.description.trim()) } : {}), ...(r.archived ? { [P.archived]: pv("checkbox", true) } : {}),
+    } });
   }
   skipped += Math.max(0, rows.length - IMPORT_MAX);
   if (fresh.length) store.transact("Import companies", (tx) => insertRows(store, tx, COMPANIES_DB_ID, fresh));
@@ -679,6 +685,8 @@ export function importContacts(store: WorkspaceStore, rows: readonly ImportConta
     }
     if (r.title?.trim()) values[P.title] = pv("text", r.title.trim());
     if (r.linkedin?.trim()) values[P.linkedin] = pv("url", r.linkedin.trim());
+    if (r.lastMs !== undefined) values[P.lastContacted] = dateValue(r.lastMs);
+    if (r.archived) values[P.archived] = pv("checkbox", true);
     if (r.phone?.trim()) values[P.phone] = pv("phone", r.phone.trim());
     people.push({ id: newID(), title: name, values });
   }

@@ -174,7 +174,7 @@ export function mergeAccounts(items: readonly ConnectionItem[]): ConnectionItem[
     out.push({
       ...(offerID ? { offerID } : {}), ...(offerIDs.length > 1 ? { offerIDs } : {}),
       id: `account:${i.account}`, group: "accounts", account: i.account, name: parts[0]!.name,
-      detail: [i.account, services.join(" and ")].join(" · "), icon: parts[0]!.icon, state,
+      detail: [i.account, services.join(" and ")].join(" · "), icon: parts[0]!.icon, state, serves: parts.map((p) => (p.icon === "calendar" ? "calendar" : "mail")),
       ...(text.length ? { stateText: text.join(" · ") } : {}),
       actions: [
         ...parts.flatMap((p) => p.actions.filter((a) => !removes.includes(a))),
@@ -241,7 +241,7 @@ export function primaryAction(item: Pick<ConnectionItem, "state" | "actions" | "
   if (item.fixInEdit && item.Edit) return { kind: "edit" };
   if (item.state === "reconnect" && fix) return { kind: "action", id: fix.id };
   if (item.Edit) return { kind: "edit" };
-  const resume = item.actions.find((a) => a.id === "resume");
+  const resume = item.actions.find((a) => a.id === "resume" || a.id === "enable");
   return fix ? { kind: "action", id: fix.id } : resume ? { kind: "action", id: resume.id } : undefined;
 }
 
