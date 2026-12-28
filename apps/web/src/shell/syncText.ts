@@ -23,7 +23,13 @@ export const NO_BASED_SERVER = "There is no Based server at this address.";
 /** Zweiter Teil des Zustands; leer, wenn das Label schon alles sagt. */
 export function syncProblem(status: Pick<StatusInfo, "state" | "detail">): string | undefined {
   const detail = status.detail;
-  if (!detail || status.state === "synced") return undefined;
+  if (!detail) return undefined;
+  if (status.state === "synced") {
+    // Wortlaut aus packages/sync/src/client.ts (`syncedButWaiting`, `SYNCED_BUT_INCOMPLETE`); der Test hält beides zusammen.
+    const waiting = /(\d+) changes? not on the server yet/.exec(detail)?.[1];
+    if (waiting) return waiting === "1" ? "1 change isn’t on the server yet." : `${waiting} changes aren’t on the server yet.`;
+    return detail.includes("some changes from the server can't be read yet") ? "Some changes from the server can’t be read yet. Updating Based may help." : undefined;
+  }
   const http = /^HTTP (\d{3})\b/.exec(detail)?.[1];
   if (http === "401" || http === "403") return TOKEN_REFUSED;
   if (http === "404") return NO_BASED_SERVER;
