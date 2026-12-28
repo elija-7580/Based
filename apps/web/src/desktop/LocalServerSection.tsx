@@ -134,7 +134,7 @@ function LocalServerSection({ client, navigate }: SettingsSectionProps) {
 }
 
 // Am iPhone gibt es keinen lokalen Server; „Only in the desktop app“ half dort niemandem.
-if (!appShellPort()) registerSettingsSection({ id: "local-server", page: "sync", title: "This computer", order: 20, component: LocalServerSection, keywords: ["Local server", "AI apps", "MCP", "Backups", "Backup folder", "iCloud Drive", "Google Drive", "kDrive", "Tailscale", "Pair a device", "Reachable from your phone"] });
+if (!appShellPort()) registerSettingsSection({ id: "local-server", page: "sync", title: "This computer", order: 20, component: LocalServerSection, keywords: ["Local server", "AI apps", ["MCP", "AI apps"], "Backups", "Backup folder", "iCloud Drive", "Google Drive", "kDrive", "Tailscale", "Pair a device", "Reachable from your phone"] });
 
 /**
  * Elijá, 24.12.2026 („Sync und Connect … so unfassbar viel Zeug in den Einstellungen“): „This computer“ zeigt vorn nur

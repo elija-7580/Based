@@ -9,7 +9,7 @@ import type { DiagnosticsEntry, DiagnosticsLevel } from "@based/core";
 import { BasedButton, BasedConfirm, BasedField, BasedSwitcher } from "@based/ui/astryx";
 import { useEffect, useMemo, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { syncText } from "../../shell/syncText.js";
-import { appShellPort, isTauri } from "../../desktop.js";
+import { appShellName, appShellPort, isTauri } from "../../desktop.js";
 import { copyReportHint, reportSendingHint } from "../../shell/beta.js";
 import { BUILD, recorder } from "../../shell/bugReport.js";
 import { copyText } from "../../shell/copyText.js";
@@ -40,7 +40,7 @@ function reportFacts(state: SettingsSectionProps["state"]) {
     storage: (s.persistent ? "persistent" : "memory") + (s.storageWarnings?.length ? ` (${s.storageWarnings.join(" ")})` : ""),
     clock: s.clockSkew !== undefined ? clockSkewText(s.clockSkew) : undefined,
     device: deviceNode.get() ?? "-",
-    shell: isTauri() ? "desktop" : appShellPort() ? "ios" : "web",
+    shell: isTauri() ? "desktop" : appShellPort() ? (appShellName() === "Android" ? "android" : "ios") : "web",
     pages: Object.keys(state.outline?.nodes ?? {}).length,
     trash: state.outline?.trash.length ?? 0,
   };
@@ -86,7 +86,7 @@ export function OverviewSection({ state }: SettingsSectionProps) {
         <Row label="Sync"><Value>{syncText(s)}</Value></Row>
         <Row label="Storage"><Value testID="diagnostics-storage">{s.persistent ? "Persistent (OPFS)" : "Memory only"}{s.storageWarnings?.length ? ` · ${s.storageWarnings.join(" ")}` : ""}</Value></Row>
         {s.clockSkew !== undefined ? <Row label="Clock"><Value>{clockSkewText(s.clockSkew)}</Value></Row> : null}
-        <Row label="Shell"><Value>{isTauri() ? "Desktop app" : appShellPort() ? "iPhone app" : "Web browser"}</Value></Row>
+        <Row label="Shell"><Value>{isTauri() ? "Desktop app" : appShellPort() ? `${appShellName()} app` : "Web browser"}</Value></Row>
         <Row label="Pages"><Value testID="diagnostics-pages">{`${plural(nodes.filter((n) => n.kind === "page").length, "page")} · ${plural(nodes.filter((n) => n.kind === "database").length, "database")}`}</Value></Row>
       </Group>
     </VStack>
@@ -101,7 +101,8 @@ export function DetailsSection(props: SettingsSectionProps) {
   const [tab, setTab] = useState<DetailTab>("hangs");
   return (
     <VStack gap={3}>
-      <BasedSwitcher label="Details" value={tab} onChange={(v) => setTab(v as DetailTab)} items={DETAIL_TABS.map((t) => ({ id: t.id, label: t.label }))} />
+      {/* Ein Suchtreffer („Crash reports“) öffnet gleich seinen Reiter: reveal.ts. */}
+      <span data-reveal-opens=""><BasedSwitcher label="Details" value={tab} onChange={(v) => setTab(v as DetailTab)} items={DETAIL_TABS.map((t) => ({ id: t.id, label: t.label }))} /></span>
       <div data-testid={`diagnostics-tab-${tab}`}>
         {tab === "hangs" ? <HangsSection {...props} /> : tab === "log" ? <LogSection {...props} /> : tab === "crash" ? <CrashReportsSection {...props} /> : <ReportsSection {...props} />}
       </div>

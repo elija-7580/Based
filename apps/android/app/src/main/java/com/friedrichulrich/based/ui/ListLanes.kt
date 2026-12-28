@@ -14,14 +14,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -60,7 +57,7 @@ internal fun Modifier.pinned(state: ScrollState): Modifier = offset { IntOffset(
 
 /** What a list in a frame of its own leaves free at its end: the bars, or the keyboard when that is higher. */
 @Composable
-internal fun endRoom(more: Dp): PaddingValues = PaddingValues(bottom = maxOf(LocalRoom.current.bottom, WindowInsets.ime.asPaddingValues().calculateBottomPadding()) + more)
+internal fun endRoom(more: Dp): PaddingValues = PaddingValues(bottom = roomBelow() + more)
 
 /** Where a push over columns of one width comes to rest: with a column at the left edge, or at the end. `speed` is that of the hand. */
 internal fun columnStep(at: Float, step: Float, end: Float, speed: Float): Float {
@@ -92,7 +89,7 @@ internal fun LaneBoard(shell: Shell, name: String, list: ListModel, lanes: List<
             Column(Modifier.fillMaxSize().horizontalScroll(state, flingBehavior = rememberSnapFlingBehavior(snap)).width(width)) {
                 Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(Gap)) { list.sections.forEach { key(it.id) { LaneColumn(it, wide) } } }
                 Box(Modifier.fillMaxWidth().height(0.7.dp).background(palette.line))
-                LazyColumn(Modifier.fillMaxWidth().weight(1f).semantics { testTag = "list-lanes" }, contentPadding = endRoom(56.dp)) {
+                LazyColumn(Modifier.fillMaxWidth().weight(1f).overKeys().semantics { testTag = "list-lanes" }, contentPadding = endRoom(56.dp)) {
                     lanes.distinctBy { it.id }.forEach { lane ->
                         item("lane/" + lane.id, "lane") { GroupHead(shell, lane.title, Section(lane.id, lane.title, state = lane.state, count = lane.count, open = lane.open, rows = emptyList()), list.seat, Modifier.pinned(state).width(seen).padding(horizontal = Margin + 4.dp)) }
                         if (lane.open) item("cells/" + lane.id, "cells") {

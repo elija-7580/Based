@@ -151,9 +151,12 @@ export function IssuesBoard({ client, snap, writable }: { client: StoreClient; s
                 tabIndex={selected?.taskID === c.taskID ? 0 : -1} aria-current={selected?.taskID === c.taskID ? "true" : undefined} aria-label={`${c.repo} #${c.number}: ${c.title}, ${labelOf(c)}, ${c.state}${c.people.length ? `, ${c.people.join(", ")}` : ""}`}
                 onFocus={() => setPicked(c.taskID)} onClick={() => open(c)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); open(c); } }}>
                 <span className="t-meta runs-card-who"><span className="runs-card-agent">{repos.length > 1 ? `${c.repo} ` : ""}#{c.number}</span></span>
+                {/* Am Handy steht die Karte in einer Zeile: Ohne diese Punkte hieße sie „#131Export button“. */}
+                <span className="issue-dot"> · </span>
                 <span className="runs-card-title">{c.title}</span>
+                <span className="issue-dot"> · </span>
                 {c.preview ? <span className="runs-card-preview t-desc">{c.preview}</span> : null}
-                <span className="runs-card-foot"><span className="t-meta runs-card-state">{c.state}</span>{c.people.length ? <BasedFaces names={c.people} /> : null}</span>
+                <span className="runs-card-foot"><span className="t-meta runs-card-state">{c.state}</span>{c.people.length ? <><span className="issue-dot"> · </span><BasedFaces names={c.people} /></> : null}</span>
               </div>
             ))}
           </section>

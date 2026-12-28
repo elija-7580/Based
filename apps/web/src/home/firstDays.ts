@@ -1,0 +1,122 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Checkliste für die ersten zwei Tage (Elijá 27.12.2026): einmal durch den Kern von Based an einer echten Aufgabe.
+// Heute planen und vorbereiten lassen, morgen erledigen. Was erledigt ist, sagt die Aufgabe selbst und ihr Lauf, nicht
+// der Klick in der Liste; so zählt es auch, wenn jemand sie im Bereich Tasks abhakt.
+//
+// Aus, bis der Build sie einschaltet (BASED_FIRST_DAYS=on, vite.config.ts); ein Test nimmt `__basedFirstDays`. Der
+// Merker liegt nur auf diesem Gerät (localStorage), nichts davon verlässt es: keine Workspace-Records, kein Zählen.
+import { dayStart, type DueState } from "@based/brain/home";
+
+declare const __BASED_FIRST_DAYS__: boolean | undefined;
+
+const KEY = "based.firstDays";
+/** Danach verschwindet die Liste von selbst, auch unfertig. */
+export const FIRST_DAYS_MAX = 14;
+
+export function firstDaysOn(): boolean {
+  const forced = (globalThis as { __basedFirstDays?: unknown }).__basedFirstDays;
+  return typeof forced === "boolean" ? forced : typeof __BASED_FIRST_DAYS__ === "boolean" && __BASED_FIRST_DAYS__;
+}
+
+export interface FirstDaysMark {
+  /** Der Einstieg war fertig (ms seit 1970); alle Zeiten hier genauso. */
+  startedAt: number;
+  /** Die geplante Aufgabe (Zeile in Tasks) und wann sie geplant wurde. */
+  task?: { id: string; at: number };
+  /** Ein Agent hat diese geplante Aufgabe fertig vorbereitet; eine neu geplante beginnt ohne. */
+  preparedAt?: number;
+  finishedAt?: number;
+  hidden?: boolean;
+}
+
+export type FirstDaysStep = "setup" | "plan" | "prepare" | "finish";
+export interface FirstDaysView {
+  steps: { id: FirstDaysStep; done: boolean }[];
+  done: number;
+  /** Beginn des Tages, ab dem der letzte Schritt gilt; fehlt, solange nichts geplant ist. */
+  opensAt?: number;
+  open: boolean;
+  /** Warum wieder zu planen ist: die Aufgabe war schon am selben Tag fertig, oder es gibt sie nicht mehr. */
+  again?: "early" | "gone";
+}
+
+/** `task`: Stand der geplanten Aufgabe, `null` = gibt es nicht mehr, `undefined` = noch nicht gelesen. `prepared`: ihr Lauf ist fertig, sein Ergebnis steht in ihr. */
+export function firstDaysView({ mark, task, prepared, ai, now }: { mark: FirstDaysMark; task: DueState | null | undefined; prepared: boolean; ai: boolean; now: number }): FirstDaysView {
+  // „Morgen“ zählt ab dem Planen: Wer die Aufgabe noch am selben Tag abhakt, hat keinen zweiten Tag.
+  const nextDay = mark.task && dayStart(mark.task.at, 1);
+  const again = !mark.task ? undefined : task === null ? "gone" as const : task?.done && task.changedMs < nextDay! ? "early" as const : undefined;
+  const planned = !!mark.task && !again;
+  const finished = planned && !!task?.done;
+  const steps = [
+    { id: "setup" as const, done: true },
+    { id: "plan" as const, done: planned },
+    ...(ai ? [{ id: "prepare" as const, done: planned && (prepared || !!mark.preparedAt) }] : []),
+    { id: "finish" as const, done: finished },
+  ];
+  const opensAt = planned ? Math.max(nextDay!, task?.dueMs === undefined ? 0 : dayStart(task.dueMs)) : undefined;
+  return { steps, done: steps.filter((s) => s.done).length, open: opensAt !== undefined && now >= opensAt && !finished,
+    ...(opensAt === undefined ? {} : { opensAt }), ...(again ? { again } : {}) };
+}
+
+const time = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+function parse(raw: string | null | undefined): FirstDaysMark | undefined {
+  try {
+    const v = JSON.parse(raw ?? "null") as Partial<FirstDaysMark> | null;
+    if (!v || !time(v.startedAt)) return undefined;
+    return { startedAt: v.startedAt, ...(v.task && typeof v.task.id === "string" && time(v.task.at) ? { task: { id: v.task.id, at: v.task.at } } : {}),
+      ...(time(v.preparedAt) ? { preparedAt: v.preparedAt } : {}), ...(time(v.finishedAt) ? { finishedAt: v.finishedAt } : {}), ...(v.hidden === true ? { hidden: true } : {}) };
+  } catch {
+    return undefined;
+  }
+}
+
+const listeners = new Set<() => void>();
+let cache: FirstDaysMark | undefined | null = null;
+let listening = false;
+const tell = () => listeners.forEach((f) => f());
+
+export const firstDays = {
+  get(): FirstDaysMark | undefined {
+    if (cache === null) {
+      try { cache = parse(globalThis.localStorage?.getItem(KEY)); } catch { cache = undefined; }
+    }
+    return cache;
+  },
+  subscribe(fn: () => void): () => void {
+    if (!listening && typeof addEventListener === "function") {
+      listening = true;
+      addEventListener("storage", (e: StorageEvent) => { if (e.key === KEY || e.key === null) { cache = null; tell(); } });
+    }
+    listeners.add(fn);
+    return () => listeners.delete(fn);
+  },
+  /** Der Einstieg ist fertig: die Liste beginnt, der erste Schritt ist schon getan. Antwort: ob es sie gibt. */
+  start(now = Date.now()): boolean {
+    if (!firstDaysOn()) return false;
+    if (!this.get()) this.set({ startedAt: now });
+    return true;
+  },
+  /** Einzelne Angaben ändern; `undefined` nimmt eine weg. */
+  update(patch: { [K in keyof FirstDaysMark]?: FirstDaysMark[K] | undefined }): void {
+    const was = this.get();
+    if (was) this.set(Object.fromEntries(Object.entries({ ...was, ...patch }).filter(([, v]) => v !== undefined)) as unknown as FirstDaysMark);
+  },
+  set(v: FirstDaysMark | undefined): void {
+    cache = v;
+    try {
+      if (v) globalThis.localStorage?.setItem(KEY, JSON.stringify(v));
+      else globalThis.localStorage?.removeItem(KEY);
+    } catch {
+      // nur für diese Sitzung
+    }
+    tell();
+  },
+  /** nur für Tests: Zwischenspeicher verwerfen */
+  _reset(): void { cache = null; },
+};
+
+/** Gehört die Liste gerade auf den Bildschirm? */
+export const firstDaysShown = (mark: FirstDaysMark | undefined, now: number): mark is FirstDaysMark =>
+  !!mark && !mark.hidden && now < dayStart(mark.startedAt, FIRST_DAYS_MAX);

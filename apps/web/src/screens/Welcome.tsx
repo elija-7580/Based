@@ -13,6 +13,7 @@ import { STARTER_TEMPLATES, type StarterTemplateID } from "@based/core";
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore, type Ref } from "react";
 import { Icon } from "../icons.js";
 import type { Route } from "../shell/router.js";
+import { firstDays } from "../home/firstDays.js";
 import { PHONE_LAYOUT_QUERY } from "../phone/usePhoneLayout.js";
 import { firstRun, type WelcomePending } from "../shell/firstRun.js";
 import { keyLabel } from "../shell/keyHints.js";
@@ -121,6 +122,8 @@ export function Welcome(props: Props) {
     }
     await guides();
     firstRun.done();
+    // Mit der Checkliste (home/firstDays.ts) endet „Start empty“ auf Home, wo sie steht, statt auf der Willkommensseite.
+    if (firstDays.start() && how === "empty" && aiSetting.get()) return;
     onOpenPage(made ?? pending.page);
   };
   const setup = (id: string) => onNavigate(id === "connections" ? { name: "connections", setup: "welcome" } : { name: "settings", page: "agents" });

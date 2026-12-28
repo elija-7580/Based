@@ -75,6 +75,7 @@ import { cycleRegion, toggleSidebarFocus } from "./shell/regions.js";
 import { browserOwnsShortcut, FIND_EVENT, matchShortcut, menuOwnsShortcut, parentPage } from "./shell/shortcuts.js";
 import { sameRoute, type History, type PaneHistory, type Navigate, type Route } from "./shell/router.js";
 import { firstRun, welcomeTour } from "./shell/firstRun.js";
+import { firstDays } from "./home/firstDays.js";
 import { ideaFiling } from "./capture/filingOpen.js";
 import { aiSetting } from "./shell/ai.js";
 import { CHANNEL, commandVisible } from "./shell/beta.js";
@@ -837,7 +838,7 @@ export function App({ client, history }: { client: StoreClient; history: History
       <CopyNote />
       {importing ? <ImportDialog client={client} initial={importing} onClose={() => setImporting(false)} onOpenPage={openPage}
         // Aus dem Schritt „context“ geöffnet, geht der Einstieg danach weiter; er endet nur mit der Wahl am Ende.
-        onImported={welcome && (welcome.step ?? "start") === "start" ? () => { void client.command({ op: "addWelcomeGuides", parent: welcome.page }).catch(() => undefined); firstRun.done(); } : undefined} /> : null}
+        onImported={welcome && (welcome.step ?? "start") === "start" ? () => { void client.command({ op: "addWelcomeGuides", parent: welcome.page }).catch(() => undefined); firstRun.done(); firstDays.start(); } : undefined} /> : null}
       {filingOpen && !isGuest() ? <IdeaFilingHost client={client} /> : null}
       {pick ? live("pick", ({ titles, outline }) => <QuickFind client={client} titles={titles} outline={outline} recent={recent} onOpen={(id) => pick.resolve(id)} onClose={() => pick.resolve(undefined)} />) : null}
       <Shown when={quickFind}>{() => live("quickFind", (state) => <QuickFind desktop={!phone} places={phone && !guest ? phonePlaces(phoneNavigation({ ai, advanced: appearance.agentDetails }, phoneShortcut.get()).places, homePage, state.titles) : undefined} client={client} titles={state.titles} outline={state.outline} recent={recent} currentPage={route.name === "page" ? { id: route.id, title: state.titles.get(route.id) || "Untitled" } : undefined} onOpen={(id, block) => { setQuickFind(false); navigate({ name: "page", id, ...(block ? { block } : {}) }); }} onClose={() => setQuickFind(false)}

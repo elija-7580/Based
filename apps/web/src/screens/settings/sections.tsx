@@ -17,7 +17,7 @@ import { PagePickerDialog } from "../../components/MoveDialog.js";
 import { assetsLabel } from "../../assetBridge.js";
 import { BUILD } from "../../shell/bugReport.js";
 import { connectionRefused, SYNC_LABEL, syncText } from "../../shell/syncText.js";
-import { appIdentity, appShellPort, checkForUpdates, isMobileShell, isPhoneApp, isTauri, openExternal, type AppIdentity } from "../../desktop.js";
+import { appIdentity, appShellName, appShellPort, checkForUpdates, isMobileShell, isPhoneApp, isTauri, openExternal, type AppIdentity } from "../../desktop.js";
 import { GIVE_ONCE_URL, SPONSOR_URL } from "../../shell/support.js";
 import { connectSync } from "../../shell/serverChange.js";
 import { liveTextOn } from "../../worker/protocol.js";
@@ -726,7 +726,7 @@ function UpdatesSection() {
   if (!isTauri()) {
     return (
       <Group>
-        {appShellPort() ? <Row label="Based for iPhone" hint="New versions come through TestFlight or the App Store."><Value>{BUILD.version || "Development build"}</Value></Row>
+        {appShellPort() ? <Row label={`Based for ${appShellName()}`} hint={appShellName() === "Android" ? "This is a test version. Install a newer file to update it." : "New versions come through TestFlight or the App Store."}><Value>{BUILD.version || "Development build"}</Value></Row>
           : <Row label="Web app" hint="Reload to get the latest version." />}
       </Group>
     );
@@ -977,51 +977,51 @@ export function registerBuiltinSettings() {
   const marks = featureVisible("agentMarks");
   registerSettingsSection({ id: "overview", page: "overview", title: "Overview", order: 10, component: OverviewPage });
   registerSettingsSection({ id: "appearance", page: "appearance", title: "Appearance", order: 10, component: AppearanceSection,
-    keywords: ["Theme", "Dark mode", "Light mode", "Font", "Typeface", "Style", "Density", "Compact", ...(marks ? ["Marker color", "Calm mode"] : [])] });
+    keywords: ["Theme", ["Dark mode", "Theme"], ["Light mode", "Theme"], "Font", ["Typeface", "Font"], "Style", "Density", "Compact", ...(marks ? [["Marker color", "Marker"] as const, "Calm mode"] : [])] });
   // Nur am Telefon: was dort früher unter „More“ in der Leiste stand.
   if (window.matchMedia?.(PHONE_LAYOUT_QUERY).matches) registerSettingsSection({ id: "phone", page: "appearance", title: "Phone", order: 20, component: PhoneSection,
     keywords: ["Gestures", "Swipe", "Bar", "Pinned tab", "Shortcut"] });
   // Auf beta (ohne AI-Schalter) bleibt die Seite unverändert: dort gibt es diesen Abschnitt nicht.
   registerSettingsSection({ id: "sidebar-layout", page: "sidebar", title: "Layout", order: 20, component: SidebarLayoutSection,
-    keywords: ["Create and Search", "Show Create", "Show all pages", "Private", "Show names when collapsed", "Collapsed sidebar"] });
+    keywords: ["Create and Search", "Show Create", "Show all pages", ["Private", "Show all pages"], "Show names when collapsed", ["Collapsed sidebar", "Show names when collapsed"]] });
   registerSettingsSection({ id: "areas", page: "sidebar", title: "Areas", order: 30, component: AreasSection,
     // Nur Bereiche, die es in diesem Kanal gibt (auf beta findet die Suche keine Agenten oder People).
     keywords: ["Sidebar", "Show in sidebar", "Hide", ...areaNames(false)],
     aiKeywords: AI_OPTION ? areaNames(true).filter((n) => !areaNames(false).includes(n)) : [] });
   if (AI_OPTION) registerSettingsSection({ id: "overview-layout", page: "editor", ai: true, title: TODAY_NAME, order: 15,
-    component: TodayLayoutSection, keywords: ["Briefing", "Calendar", "Work progress", "Home", "Overview"] });
-  registerSettingsSection({ id: "start-page", page: "editor", title: "Home", order: 10, component: StartPageSection, keywords: ["Home page", "Start page"] });
+    component: TodayLayoutSection, keywords: ["Briefing", ["Calendar", "Calendar and events"], "Work progress", "Home", "Overview"] });
+  registerSettingsSection({ id: "start-page", page: "editor", title: "Home", order: 10, component: StartPageSection, keywords: [["Home page", "Opens at startup"], ["Start page", "Opens at startup"]] });
   registerSettingsSection({ id: "writing", page: "editor", title: "New pages", order: 20, component: WritingSection,
-    keywords: ["Default font", "Serif", "Mono", "Small text", "Full width", "Spell-check", "Spelling"] });
+    keywords: ["Default font", "Serif", "Mono", "Small text", "Full width", "Spell-check", ["Spelling", "Spell-check"]] });
   if (featureVisible("meetings")) registerSettingsSection({ id: "meetings", page: "meetings", title: "Meeting notes", order: 10, component: MeetingsSection,
-    keywords: ["Transcribe recordings", "Transcription", "Whisper model", "Recording", "Battery"] });
-  registerSettingsSection({ id: "language", page: "language", title: "Week", order: 30, component: LanguageSection, provides: ["Start week on Monday"], keywords: ["Start week on", "Monday", "Sunday", "Calendar"] });
+    keywords: ["Transcribe recordings", "Transcription", ["Whisper model", "Transcription"], ["Recording", "Transcribe recordings"], "Battery"] });
+  registerSettingsSection({ id: "language", page: "language", title: "Week", order: 30, component: LanguageSection, provides: ["Start week on Monday"], keywords: ["Start week on", ["Monday", "Start week on"], ["Sunday", "Start week on"], ["Calendar", "Start week on"]] });
   registerSettingsSection({ id: "workspace", page: "workspace", title: "Workspace", order: 10, component: WorkspaceSection, provides: ["Workspace icon"],
-    keywords: ["Workspace name", "Rename workspace", "Workspace icon", "Export all content", "Trash", "Empty trash"] });
-  registerSettingsSection({ id: "import-export", page: "import", title: "Import & export", order: 10, component: ImportSection, keywords: ["Import from Notion", "Markdown", "Export", "ZIP"] });
+    keywords: ["Workspace name", ["Rename workspace", "Workspace name"], ["Workspace icon", "Name and icon"], ["Export all content", "Contents"], "Trash", "Empty trash"] });
+  registerSettingsSection({ id: "import-export", page: "import", title: "Import & export", order: 10, component: ImportSection, keywords: [["Import from Notion", "Import"], ["Markdown", "Import"], "Export", ["ZIP", "Import"]] });
   registerSettingsSection({ id: "sync-advanced", page: "sync-advanced", title: "Advanced", order: 10, component: SyncAdvancedSection,
-    keywords: ["Database columns", "Convert", ...(featureVisible("realtimeText") ? ["Real-time text"] : []), ...(featureVisible("fastStart") ? ["Fast start"] : [])] });
+    keywords: ["Database columns", ["Convert", "Database columns"], ...(featureVisible("realtimeText") ? ["Real-time text"] : []), ...(featureVisible("fastStart") ? ["Fast start"] : [])] });
   registerSettingsSection({ id: "activity-log", page: "activity", title: "Activity log", order: 10, component: ActivityLogSection,
-    keywords: ["Audit log", "Audit", "History of sign-ins", "Export CSV", "Export JSON", "Security", "Retention", "Keep entries"] });
+    keywords: [["Audit log", "What happened on this server"], ["Audit", "What happened on this server"], ["History of sign-ins", "What happened on this server"], ["Export CSV", "What happened on this server"], ["Export JSON", "What happened on this server"], "Security", ["Retention", "Keep entries"], "Keep entries"] });
   registerSettingsSection({ id: "sync-server", page: "sync", title: "Based server", order: 10, component: SyncSection,
-    keywords: ["Add a device", "Pair a device", "Connect a device", "QR code", "Login", "Sign in with email", "Password", "Pairing link", "Server address", "Token", "Sync status", "Storage", "Backup status", "Last backup"] });
-  registerSettingsSection({ id: "plan", page: "billing", title: "Plan", order: 20, component: BillingSection, keywords: ["Current plan", "Price", "Pricing", "Free", ...(isPhoneApp() ? [] : ["For companies", "Paid support", "Commercial license"])] });
+    keywords: ["Add a device", "Pair a device", "Connect a device", "QR code", ["Login", "Based account"], "Sign in with email", ["Password", "Based account"], "Pairing link", ["Server address", "Server URL"], ["Token", "Server URL"], ["Sync status", "Status"], ["Storage", "Browser storage"], ["Backup status", "Backups"], ["Last backup", "Backups"]] });
+  registerSettingsSection({ id: "plan", page: "billing", title: "Plan", order: 20, component: BillingSection, keywords: ["Current plan", ["Price", "Current plan"], ["Pricing", "Current plan"], "Free", ...(isPhoneApp() ? [] : ["For companies", ["Paid support", "For companies"] as const, ["Commercial license", "For companies"] as const])] });
   if (!isPhoneApp()) registerSettingsSection({ id: "support", page: "billing", title: "Support Based", order: 30, component: SupportSection,
-    keywords: ["Sponsor Based", "Donate", "Donation", "Give once", "GitHub Sponsors", "Support"] });
+    keywords: ["Sponsor Based", ["Donate", "Sponsor Based"], ["Donation", "Sponsor Based"], "Give once", ["GitHub Sponsors", "Sponsor on GitHub"], "Support"] });
   registerSettingsSection({ id: "device", page: "account", title: "This device", order: 10, component: DeviceSection, keywords: ["Device ID", "Storage"] });
   registerSettingsSection({ id: "updates", page: "updates", title: "Updates", order: 10, component: UpdatesSection, provides: ["Automatic update checks on or off"], keywords: ["Check for updates", "Check automatically", "Version"] });
   // BSD-319: Diagnostics in Gruppen (diagnostics.tsx)
-  registerSettingsSection({ id: "diagnostics-status", page: "diagnostics", title: "Overview", order: 10, component: OverviewSection, keywords: ["Version", "Sync", "Storage", "Clock", "Problems", "Errors", "Warnings", "Freezes", "Copy report"] });
+  registerSettingsSection({ id: "diagnostics-status", page: "diagnostics", title: "Overview", order: 10, component: OverviewSection, keywords: ["Version", "Sync", "Storage", "Clock", ["Problems", "Copy report"], ["Errors", "Copy report"], ["Warnings", "Copy report"], ["Freezes", "Copy report"], "Copy report"] });
   // Feedback 20. 11.: Hangs, Log, Absturz- und Fehlerberichte in einem Abschnitt mit Umschalter
-  registerSettingsSection({ id: "diagnostics-details", page: "diagnostics", title: "Details", order: 20, component: DetailsSection, provides: ["Hang reports", "Logs", "Layout audit"], keywords: ["Hangs", "Freeze", "Slow", "Log", "Events on this device", "Crash reports", "Offer a report after a crash", "Send report", "Report a problem", "Bug report", "Feedback"] });
+  registerSettingsSection({ id: "diagnostics-details", page: "diagnostics", title: "Details", order: 20, component: DetailsSection, provides: ["Hang reports", "Logs", "Layout audit"], keywords: ["Hangs", ["Freeze", "Hangs"], ["Slow", "Hangs"], "Log", ["Events on this device", "Log"], "Crash reports", ["Offer a report after a crash", "Crash reports"], ["Send report", "Reports"], ["Report a problem", "Reports"], ["Bug report", "Reports"], ["Feedback", "Reports"]] });
   registerSettingsSection({ id: "diagnostics-dev", page: "diagnostics", title: "For developers", order: 50, component: DeveloperSection, keywords: ["Developer view", "Editor recording", "Design kit"] });
-  if (AI_OPTION) registerSettingsSection({ id: "ai-switch", page: "agents", title: "AI", order: 5, component: AiSwitchSection, keywords: ["AI features", "Turn AI off"] });
+  if (AI_OPTION) registerSettingsSection({ id: "ai-switch", page: "agents", title: "AI", order: 5, component: AiSwitchSection, keywords: ["AI features", ["Turn AI off", "AI features"]] });
   // BSD-159: Anbieter, Schlüssel, Modelle und Freigaben aus dem Chat-Bereich.
   registerSettingsSection({ id: "notify-about", page: "notifications", title: "Notify me about", order: 10, ai: true, component: NotifyAboutSection, keywords: ["Approvals", "Agents", "Routines", "Due tasks", "Calendar", "Comments", "Mute", "Inbox"] });
-  registerSettingsSection({ id: "notify-device", page: "notifications", title: "On this device", order: 20, ai: true, component: NotifyDeviceSection, keywords: ["Desktop notifications", "Alerts", "Banner", "Mail", "Badge", "Permission"] });
+  registerSettingsSection({ id: "notify-device", page: "notifications", title: "On this device", order: 20, ai: true, component: NotifyDeviceSection, keywords: ["Desktop notifications", ["Alerts", "Desktop notifications"], ["Banner", "Desktop notifications"], "Mail", ["Badge", "unread number on the app icon"], ["Permission", "Desktop notifications"]] });
   registerSettingsSection({ id: "notify-more", page: "notifications", title: "Related", order: 30, ai: true, component: NotifyMoreSection });
   registerSettingsSection({ id: "capture-triage", page: "agent-work", title: "Inbox captures", order: 40, ai: true, component: TriageSettings, keywords: ["OCR", "Inbox", "Watch", "Photo", "Screenshots", "Intake"] });
-  registerSettingsSection({ id: "background-work", page: "agent-work", title: "Background work", order: 30, ai: true, component: (p: SettingsSectionProps) => <Group><BackgroundWork {...p} /></Group>, keywords: ["Orchestration", "GitHub", "Server", "Webhooks", "Issues", "Sync", "Projects"] });
-  registerSettingsSection({ id: "ai-providers", page: "agents", title: nativeScreens() ? "Chat" : "Models and keys", order: 10, ai: true, component: () => <AiSettingsSection />, provides: ["API keys for AI providers", "Permissions"], keywords: ["API keys", "Models", "Providers", "Permissions"] });
-  registerSettingsSection({ id: "about", page: "about", title: "Licenses, privacy and source", order: 40, component: AboutSection, keywords: ["Privacy policy", "Data protection", "License", "Third-party licenses", "Source code", "Fonts", "Icons", "Open source"] });
+  registerSettingsSection({ id: "background-work", page: "agent-work", title: "Background work", order: 30, ai: true, component: (p: SettingsSectionProps) => <Group><BackgroundWork {...p} /></Group>, keywords: [["Orchestration", "Work on this device"], ["GitHub", "GitHub issues"], ["Server", "Work on this device"], ["Webhooks", "GitHub issues"], ["Issues", "GitHub issues"], ["Sync", "Work on this device"], "Projects"] });
+  registerSettingsSection({ id: "ai-providers", page: "agents", title: nativeScreens() ? "Chat" : "Models and keys", order: 10, ai: true, component: () => <AiSettingsSection />, provides: ["API keys for AI providers", "Permissions"], keywords: [["API keys", "API keys and other providers"], ["Models", "Connect a model"], ["Providers", "API keys and other providers"], ["Permissions", "What Based may do alone"]] });
+  registerSettingsSection({ id: "about", page: "about", title: "Licenses, privacy and source", order: 40, component: AboutSection, keywords: ["Privacy policy", ["Data protection", "Privacy policy"], "License", ["Third-party licenses", "Open source packages"], "Source code", "Fonts", "Icons", ["Open source", "Open source packages"]] });
 }

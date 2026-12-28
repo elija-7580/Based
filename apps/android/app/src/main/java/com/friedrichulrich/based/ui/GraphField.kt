@@ -333,7 +333,7 @@ internal class GraphField(
     /** The page at a point, or nothing. It is looked for in the picture: a new net counts only once it can be seen.
      *  `seen`: how the graph stood when the finger aimed. */
     fun hit(at: Offset, seen: GraphView = view): String {
-        val net = shown?.shot?.net ?: net ?: return ""
+        val net = shown?.shot?.net ?: return ""
         val tags = if (shown == null) emptyList() else names.map { it.tag.node to box(it, net, seen) }
         return net.ids.getOrNull(graphHit(net, seen, tags, at.x / density, at.y / density)) ?: ""
     }
