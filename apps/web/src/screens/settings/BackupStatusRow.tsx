@@ -13,8 +13,9 @@ const NAME: Record<string, string> = { folder: "Backup folder", service: "Backup
 export function BackupStatusRow({ server }: { server: SyncConfig }) {
   const [reports, setReports] = useState<BackupReport[]>();
   useEffect(() => {
-    let live = true;
-    const load = () => void readBackupStatus(server).then((r) => { if (live && r) setReports(r); });
+    let live = true, asked = 0;
+    // Nur die jüngste Antwort: Eine späte alte ließe eine Warnung wieder verschwinden (Astra, 27.12.2026, E14-031).
+    const load = () => { const mine = ++asked; void readBackupStatus(server).then((r) => { if (live && mine === asked && r) setReports(r); }); };
     load();
     // Wer das Fenster nach Tagen wieder nach vorn holt, soll keinen alten Stand lesen.
     window.addEventListener("focus", load);

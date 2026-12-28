@@ -66,3 +66,29 @@ test("Large graph keeps the controls clear, groups leaves and reveals search hit
   await expect(canvas).toHaveAttribute("data-visible-nodes", "21");
   await expect(page.getByTestId("graph-selected")).toContainText("Note 19999");
 });
+
+test("E14-035: search hits stay lit on their own pages when the graph changes underneath", async ({ page }) => {
+  await page.goto("/#library");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  await page.evaluate(() => {
+    const w = globalThis as unknown as { __based: { client: { graph: () => Promise<GraphResult> } }; graphTitles: string[] };
+    w.graphTitles = ["Alpha", "Plan", "Beta"];
+    w.__based.client.graph = async () => {
+      const nodes = w.graphTitles.map((title) => ({ id: title, title, kind: "page" as const, top: true, section: "private", edited: 0 }));
+      return { graph: { nodes, edges: [] }, totalNodes: nodes.length, totalEdges: 0, took: 0 };
+    };
+  });
+  await openMoreArea(page, "graph");
+  const canvas = page.getByTestId("graph-canvas");
+  await expect(canvas).toHaveAttribute("data-nodes", "3");
+  await page.getByLabel("Find a page").fill("Plan");
+  const lit = () => canvas.evaluate((el) => (el as unknown as { __basedGraph: { lit(): string[] } }).__basedGraph.lit());
+  await expect.poll(lit).toEqual(["Plan"]);
+  // A new page in front moves every place in the list.
+  await page.evaluate(() => { (globalThis as unknown as { graphTitles: string[] }).graphTitles = ["New", "Zero", "Alpha", "Plan", "Beta"]; });
+  await page.getByRole("switch", { name: "Only connected pages" }).click();
+  await expect(canvas).toHaveAttribute("data-nodes", "5");
+  await expect.poll(lit).toEqual(["Plan"]);
+  await page.getByRole("button", { name: "Re-layout" }).click();
+  await expect.poll(lit).toEqual(["Plan"]);
+});

@@ -14,6 +14,7 @@
 }
 .gx-minus { display: block; width: var(--space-3); height: var(--icon-stroke); border-radius: var(--radius-pill); background: currentColor; }
 .gx-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; color: var(--muted); }
+.gx-empty .load-failure { pointer-events: auto; justify-content: center; }
 
 .gx-side { flex: none; width: min(40%, 19rem); box-sizing: border-box; min-width: 0; padding: var(--space-5); display: flex; flex-direction: column; gap: var(--space-5); border-left: 1px solid var(--line); overflow-y: auto; }
 .gx-block { min-width: 0; display: flex; flex-direction: column; gap: var(--space-3); }

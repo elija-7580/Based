@@ -22,7 +22,7 @@ import { Connected, SetupFrame, SetupRow } from "./SetupFrame.js";
 import { useMacServer } from "./useMacServer.js";
 
 const POLL_MS = 3000;
-interface Setup { text: string; copied: boolean; id?: string; name: string }
+interface Setup { text: string; copied: boolean; id?: string; name: string; at: number }
 
 export function AppsStep({ client, steps, next, back, skip, onNavigate }: SetupProps) {
   const brain = useMemo(() => new BrainClient(client), [client]);
@@ -60,8 +60,12 @@ export function AppsStep({ client, steps, next, back, skip, onNavigate }: SetupP
   const own = (id: AIAppClient, name: string) => {
     const known = tokens.filter((t) => t.scope === "mcp" && (t.id === made[id]?.id || t.name === name || new RegExp(`^${name} \\d+$`).test(t.name)));
     const used = known.filter((t) => t.lastSeenAt).sort((a, b) => b.lastSeenAt! - a.lastSeenAt!)[0];
-    return { used, first: saved.find((m) => m.app !== undefined && (m.app === name || known.some((t) => t.name === m.app))) };
+    const theirs = saved.filter((m) => m.app !== undefined && (m.app === name || known.some((t) => t.name === m.app)));
+    return { used, first: theirs.sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0))[0] };
   };
+
+  /** Nur an der Anleitung, die kopiert wurde: Eine späte Antwort setzt keine alte wieder ein (Astra, E14-036). */
+  const markCopied = (id: AIAppClient, text: string, copied: boolean) => setMade((m) => (m[id]?.text === text ? { ...m, [id]: { ...m[id], copied } } : m));
 
   const connect = async (id: AIAppClient) => {
     if (busy) return;
@@ -72,29 +76,34 @@ export function AppsStep({ client, steps, next, back, skip, onNavigate }: SetupP
       const name = AI_APP_CLIENTS.find((c) => c.id === id)!.name;
       if (target) {
         const old = made[id];
-        // Noch einmal gedrückt, bevor die App den ersten Zugang benutzt hat: Der alte bleibt nicht liegen.
-        if (old?.id && !tokens.find((t) => t.id === old.id)?.lastSeenAt) await serverCall(target, "DELETE", `/devices/${encodeURIComponent(old.id)}`).catch(() => undefined);
         const { commands } = await serverCall<{ commands: CommandRight[] }>(target, "GET", "/devices/mcp/commands");
         const allowed = startingAccess(commands);
         const { devices } = await serverCall<{ devices: ServerToken[] }>(target, "GET", "/devices");
+        // Die App hat den ersten Zugang inzwischen benutzt: Sie ist verbunden und braucht keinen zweiten.
+        if (old?.id && devices.find((d) => d.id === old.id)?.lastSeenAt) { if (alive.current) setTokens(devices); return; }
         const label = tokenName(id, devices.map((d) => d.name));
         const r = await serverCall<{ token: string; device?: { id: string } }>(target, "POST", "/devices/mcp", { commands: allowed, name: label });
         if (!r.token?.startsWith("bdm_")) {
           if (r.device?.id) await serverCall(target, "DELETE", `/devices/${encodeURIComponent(r.device.id)}`).catch(() => undefined);
           throw new Error("Update your Based server to connect apps.");
         }
-        setup = { text: serverSetup(id, target.url, r.token, local.cli.target ?? PLACES.cliName), name: label, ...(r.device?.id ? { id: r.device.id } : {}) };
+        setup = { text: serverSetup(id, target.url, r.token, local.cli.target ?? PLACES.cliName), name: label, at: Date.now(), ...(r.device?.id ? { id: r.device.id } : {}) };
+        // Der Ersatz steht. Erst jetzt geht der alte Zugang weg, und nur, wenn der Server ihn weiter als unbenutzt führt (Astra, E14-011).
+        if (old?.id && setup.id) await serverCall<{ devices: ServerToken[] }>(target, "GET", "/devices").then(async (v) => {
+          const now = v.devices.find((d) => d.id === old.id);
+          if (now && !now.lastSeenAt) await serverCall(target, "DELETE", `/devices/${encodeURIComponent(old.id!)}`);
+        }).catch(() => undefined);
       } else {
         if (!ls.getState().cli.installed) await ls.installCli();
         const cli = ls.getState().cli;
         if (!cli.installed) throw new Error(cli.message ?? "Based couldn’t install its command line tool. Try again under Settings, Based MCP.");
-        setup = { text: macSetup(id, cli.target ?? PLACES.cliName), name };
+        setup = { text: macSetup(id, cli.target ?? PLACES.cliName), name, at: Date.now() };
       }
       if (!alive.current) return;
       setMade((m) => ({ ...m, [id]: { ...setup, copied: false } }));
       setOpen(id);
       const copied = await copyText(setup.text);
-      if (alive.current) setMade((m) => ({ ...m, [id]: { ...setup, copied } }));
+      if (alive.current) markCopied(id, setup.text, copied);
     } catch (e) {
       if (alive.current) setError(e instanceof Error ? e.message : String(e));
     } finally { if (alive.current) setBusy(undefined); }
@@ -106,14 +115,16 @@ export function AppsStep({ client, steps, next, back, skip, onNavigate }: SetupP
       <ul className="tour-points">
         {target || mac ? AI_APP_CLIENTS.map((c) => {
           const { used, first } = own(c.id, c.name), setup = made[c.id], shown = open === c.id && setup;
-          const text = first ? `It saved a memory: “${first.title}”` : used ? "It can look things up here and save what it learns."
-            : shown ? whereToPaste(c.id) : "It reads your workspace and saves memories. It can’t change your pages.";
+          // Eine alte Erinnerung sagt nicht, dass die App noch verbunden ist (Astra, E14-020). Am Mac ist eine neue nach dem Einrichten das einzige Zeichen.
+          const on = !!used || (!target && !!first && !!setup && (first.createdAt ?? 0) >= setup.at);
+          const text = shown && !on ? whereToPaste(c.id) : first ? `It saved a memory: “${first.title}”` : used ? "It can look things up here and save what it learns."
+            : "It reads your workspace and saves memories. It can’t change your pages.";
           return <SetupRow key={c.id} testID={`setup-app-${c.id}`} mark={<ModelLogo model={c.id} size={20} />} title={c.name} text={mac && !shown && !first ? "It works with Based while this app is open." : text}
-            aside={used || first ? <Connected /> : <BasedButton label={shown ? "New setup" : "Connect"} ariaLabel={shown ? `New setup for ${c.name}` : `Connect ${c.name}`} variant={shown ? "ghost" : "secondary"} busy={busy === c.id} disabled={!!busy} onClick={() => void connect(c.id)} />}>
-            {shown && !used ? <>
+            aside={on ? <Connected /> : <BasedButton label={shown ? "New setup" : "Connect"} ariaLabel={shown ? `New setup for ${c.name}` : `Connect ${c.name}`} variant={shown ? "ghost" : "secondary"} busy={busy === c.id} disabled={!!busy} onClick={() => void connect(c.id)} />}>
+            {shown && !on ? <>
               <Snippet>{setup.text}</Snippet>
               <span className="tour-actions">
-                <BasedButton label={setup.copied ? "Copied" : "Copy"} ariaLabel={`Copy the setup for ${c.name}`} variant="secondary" onClick={() => void copyText(setup.text).then((copied) => setMade((m) => ({ ...m, [c.id]: { ...setup, copied } })))} />
+                <BasedButton label={setup.copied ? "Copied" : "Copy"} ariaLabel={`Copy the setup for ${c.name}`} variant="secondary" onClick={() => void copyText(setup.text).then((copied) => markCopied(c.id, setup.text, copied))} />
                 <span className="t-desc" role="status">{target ? `Waiting for ${c.name}. This row changes as soon as it asks Based something.` : `Then ask ${c.name}: “What do you know about me in Based?”`}</span>
               </span>
               {ownMemoryOff(c.id) ? <span className="t-desc">{ownMemoryOff(c.id)}</span> : null}

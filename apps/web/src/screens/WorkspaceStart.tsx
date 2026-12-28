@@ -71,14 +71,13 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
    *  Firmen-Anmeldung, die dort noch läuft, öffnet hier nichts mehr. */
   const forget = () => { setPassword(""); setCode(""); second.reset(); company.cancel(); };
   useInvitation((incoming) => {
-    if (busy) return;
     forget();
     setJoin(true);
     setError("error" in incoming ? incoming.error : "");
     setUrl("config" in incoming ? incoming.config.url : "");
     setToken("config" in incoming ? incoming.config.token : "");
     setByHand(false);
-  });
+  }, busy);
   const typeToken = (value: string) => { setByHand(true); setToken(value); };
   const typeAddress = (input: string) => {
     if (!typingLink(url, input)) return changeAddress(input);
@@ -227,7 +226,7 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
         <p className="t-desc welcome-lead">{lead}</p>
       </header>
       {join ? <form className="welcome-tour" onSubmit={(e) => { e.preventDefault(); void connect(); }}>
-        {scannable ? <ScanPairing disabled={waiting} onLink={changeAddress} /> : null}
+        {scannable ? <ScanPairing disabled={waiting} form={[url, token, login, password, code].join("\n")} onLink={changeAddress} /> : null}
         <BasedField label="Server address or pairing link" autoFocus={!ticket && !native && !globalThis.matchMedia?.("(pointer: coarse)").matches} autoComplete="off" disabled={waiting} value={url} onChange={typeAddress} />
         {fromLink || typed ? null : company.waiting ? company.panel() : byAccount ? <>
           {mode === "invite" ? <BasedField label="Invite or reset code" autoComplete="off" disabled={waiting} value={code} onChange={setCode} placeholder="bdi_…" />
