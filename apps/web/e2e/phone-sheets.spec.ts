@@ -74,6 +74,8 @@ test("Sort und Group sind Blätter, das Gewählte gilt sofort", async ({ page })
   // Je Regel ein Abschnitt; hinauf geht nur, was nicht schon oben steht.
   const rules = (await sheet(page))!.sections.filter((s) => s.items.some((x) => x.label === "Order"));
   expect(rules.map((s) => s.items.map((x) => x.label))).toEqual([["Sort by", "Order", "Move down", "Remove sort"], ["Sort by", "Order", "Move up", "Remove sort"]]);
+  // Mit zwei Regeln sagt der Knopf, dass beide gehen (Astra F156).
+  expect(await item(page, "Delete all sorts")).toBeTruthy();
   await closed(page);
   await act(page, "list", "tool", "group");
   await titled(page, "Group");

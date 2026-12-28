@@ -194,7 +194,8 @@ function read(root: Element, pressed: Pressed): PanelView | undefined {
     return { kind: side ? "segments" : "pick", id: id(el), label: label || el.getAttribute("aria-label") || tidy(el.ownerDocument.getElementById(el.getAttribute("aria-labelledby") ?? "")?.textContent ?? ""), ...(detail ? { detail } : {}), value, choices: all.map(({ on: _, ...x }) => x) };
   };
   const labelOf = (el: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement) => tidy([...el.labels ?? []].map(labelWords).join(" ")) || el.getAttribute("aria-label") || el.getAttribute("placeholder") || "";
-  const named = (el: HTMLInputElement | HTMLTextAreaElement, label: string) => (label && el.placeholder !== label ? { named: true as const } : {});
+  // Steht der Name über dem Feld, steht er nicht noch einmal darin (Astra F155).
+  const named = (el: HTMLInputElement | HTMLTextAreaElement, label: string) => (label && el.placeholder !== label ? { named: true as const, placeholder: el.placeholder } : { placeholder: el.placeholder || label });
   const hintOf = (el: Element) => tidy((el.getAttribute("aria-describedby") ?? "").split(" ").map((x) => x && el.ownerDocument.getElementById(x)).filter((x): x is HTMLElement => !!x && !x.matches("[role=tooltip]")).map((x) => wordsOf(x)).filter((x) => !/^\s*\d+\s*\/\s*[\d.,]+\s*$/.test(x)).join(" "));
   const field = (el: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement, given = "", under?: string): PanelItem | undefined => {
     const label = given || labelOf(el), hint = under || hintOf(el), base = { id: id(el), label, ...(hint ? { detail: hint } : {}), ...(off(el) ? { disabled: true as const } : {}) };
@@ -202,7 +203,7 @@ function read(root: Element, pressed: Pressed): PanelView | undefined {
     if (el instanceof HTMLSelectElement) return { ...base, kind: "pick", value: el.value, choices: options(el).map((o) => ({ id: o.value, label: o.label, ...(locked(o) ? { disabled: true as const } : {}) })) };
     // Nur zu lesen, aber zu markieren und zu kopieren: kein Feld, in das man vergeblich tippt.
     if (el.readOnly && (el instanceof HTMLTextAreaElement || !/^(checkbox|date|datetime-local|file|password)$/.test(el.type))) return { ...base, kind: "info", value: el.value };
-    if (el instanceof HTMLTextAreaElement) return { ...base, kind: "text", long: true, ...named(el, label), value: el.value, placeholder: el.placeholder || label };
+    if (el instanceof HTMLTextAreaElement) return { ...base, kind: "text", long: true, ...named(el, label), value: el.value };
     if (el.type === "file") return undefined;
     if (el.type === "checkbox") return { ...base, kind: "toggle", on: el.checked };
     // Die Felder von @based/ui sind Textfelder mit Kalender (data-field). In iOS sind es die Räder des Systems, nicht „YYYY-MM-DD“ zum Tippen.
@@ -210,7 +211,7 @@ function read(root: Element, pressed: Pressed): PanelView | undefined {
     if (el.dataset["field"] === "date") return { ...base, kind: "date", value: el.value };
     if (el.type === "date" || el.type === "datetime-local") { const [day = "", time] = el.value.split("T"); return { ...base, ...(el.readOnly ? { disabled: true as const } : {}), kind: "date", value: day, ...(el.type === "date" ? {} : { time: time ?? "09:00" }), ...(el.min ? { min: el.min.split("T")[0]! } : {}), ...(el.required ? {} : { none: "No date" }) }; }
     const keys = el.type === "password" ? "secret" as const : el.type === "url" || el.inputMode === "url" ? "url" as const : el.type === "email" ? "email" as const : el.type === "number" || /numeric|decimal/.test(el.inputMode) ? "number" as const : undefined;
-    return { ...base, kind: "text", ...named(el, label), /* Ein Passwort geht nur in eine Richtung: von der Hand ins Formular. */ value: keys === "secret" ? "" : el.value, /* Dass etwas dasteht, darf er wissen: Nach „Keep editing“ sähe das Feld sonst leer aus. */ ...(keys === "secret" && el.value ? { filled: true as const } : {}), placeholder: el.placeholder || label, ...(keys ? { keys } : {}), ...(el.matches("[data-autofocus], .based-inline-name input") || starts(el) ? { focus: true as const } : {}) };
+    return { ...base, kind: "text", ...named(el, label), /* Ein Passwort geht nur in eine Richtung: von der Hand ins Formular. */ value: keys === "secret" ? "" : el.value, /* Dass etwas dasteht, darf er wissen: Nach „Keep editing“ sähe das Feld sonst leer aus. */ ...(keys === "secret" && el.value ? { filled: true as const } : {}), ...(keys ? { keys } : {}), ...(el.matches("[data-autofocus], .based-inline-name input") || starts(el) ? { focus: true as const } : {}) };
   };
   /** Das erste Textfeld eines Formulars, das in der Fläche aufging. Ein Formular als eigenes Blatt regelt das selbst. */
   const starts = (el: Element) => { const form = el.closest(".based-form"); return !!form && form !== root && root.contains(form) && !off(el) && [...form.querySelectorAll("input:not([type=checkbox], [type=radio], [type=file], [type=search]), textarea")].find(drawn) === el; };
@@ -407,7 +408,7 @@ function read(root: Element, pressed: Pressed): PanelView | undefined {
       if (head) { made.fold = id(head); made.open = head.getAttribute("aria-expanded") !== "false"; }
       return;
     }
-    if (el.matches("[role=tablist]") && !view.tabs || el.matches(".settings-tabs, .conn-bar .based-switcher, .calls-bar .based-switcher, .cust-bar .based-switcher") && !view.tabs) { const at = el.matches("[role=tablist]") ? el : el.querySelector("[role=radiogroup]"); if (at) view.tabs = { id: id(at), choices: choices(at) }; return; }
+    if (el.matches("[role=tablist]") && !view.tabs || el.matches(".settings-tabs, .conn-bar .based-switcher, .calls-bar .based-switcher, .cust-bar .based-switcher, .coding-tabs .based-switcher") && !view.tabs) { const at = el.matches("[role=tablist]") ? el : el.querySelector("[role=radiogroup]"); if (at) view.tabs = { id: id(at), choices: choices(at) }; return; }
     if (el instanceof HTMLInputElement && el.type === "search" && !view.search) { pressed.set(SEARCH, el); view.search = { id: id(el), placeholder: el.placeholder || labelOf(el), value: el.value }; return; }
     // Die nächsten sieben Tage stehen als Reiter da; der offene geht mit einem zweiten Tipp wieder zu.
     if (el.matches(".home-agenda-head")) { view.title = tidy(wordsOf(el.querySelector("h2")!)); return; }

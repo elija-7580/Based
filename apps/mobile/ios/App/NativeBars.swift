@@ -557,7 +557,12 @@ final class BarsController: UINavigationController, UIScrollViewDelegate {
             let empty = name.text?.isEmpty != false
             name.text = title
             name.sizeToFit()
-            if !root, empty { item.titleView = nil; item.titleView = name }
+            if !root, empty || searched { item.titleView = nil; item.titleView = name }
+        } else if searched, !root, !title.isEmpty {
+            // The same words as before the search: the bar gave them no width when it took them back (Astra F136).
+            name.sizeToFit()
+            item.titleView = nil
+            item.titleView = name
         }
         if old == nil || turned || old?.back != state.back || old?.root != state.root { item.leftBarButtonItem = root ? nil : way(state.back) }
         if old == nil || turned || old?.actions != state.actions || old?.screen != state.screen {

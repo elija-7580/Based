@@ -377,6 +377,8 @@ final class ScreenStore {
     func heading(_ screen: String?) -> String? {
         guard let screen else { return nil }
         if screen == "list:mail" { return lists["mail"]?.title }
+        // The bar says what the screen itself says: “Overview” is only a part of a project (Astra F158).
+        if screen.hasPrefix("panel:") { return panels[String(screen.dropFirst(6))]?.title }
         return screen.hasPrefix("thread:") ? threads[String(screen.dropFirst(7))]?.title : nil
     }
 

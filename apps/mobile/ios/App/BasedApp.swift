@@ -274,7 +274,9 @@ final class BasedViewController: UIViewController, WKNavigationDelegate, WKUIDel
         if let script = ProcessInfo.processInfo.environment["BASED_UI_TEST_SCRIPT"] {
             browser.configuration.userContentController.addUserScript(
                 WKUserScript(source: script, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
-            view.addGestureRecognizer(TouchWitness(first: 400))
+            // On the window, so that taps in sheets are seen as well. It is there once the first screen stands.
+            DispatchQueue.main.async { [view] in (view?.window ?? view)?.addGestureRecognizer(TouchWitness(first: 400)) }
+            StandstillWitness.start()
         }
         #endif
         browser.load(URLRequest(url: AppRoutes.origin))
@@ -474,6 +476,8 @@ private final class TouchWitness: UIGestureRecognizer {
     private static let log = Logger(subsystem: "com.friedrich-ulrich.based.next", category: "touch")
     private var left: Int
     private var moves = 0
+    /// What was shown above everything else when the finger came down.
+    private weak var shown: UIViewController?
 
     init(first touches: Int) {
         left = touches
@@ -482,15 +486,62 @@ private final class TouchWitness: UIGestureRecognizer {
         delaysTouchesEnded = false
     }
 
-    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) { moves = 0; tell("began", touches) }
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) { moves = 0; shown = top; tell("began", touches) }
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) { moves += 1 }
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { tell("ended", touches); left -= 1; state = .failed }
-    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { tell("cancelled", touches); left -= 1; state = .failed }
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { tell("cancelled", touches); why(touches); left -= 1; state = .failed }
+
+    private var top: UIViewController? {
+        var at = (view as? UIWindow ?? view?.window)?.rootViewController
+        while let next = at?.presentedViewController { at = next }
+        return at
+    }
+
+    /// A tap that iOS takes away says why: the app was no longer in front, something was shown, or a gesture won. If nothing
+    /// in the app did it, the finger of the test itself went missing, and the test hears of it (`tap` in BasedUITests).
+    private func why(_ touches: Set<UITouch>) {
+        guard left > 0, let touch = touches.first else { return }
+        let app = UIApplication.shared.applicationState, now = top
+        let others = (touch.gestureRecognizers ?? []).filter { $0 !== self }
+        let gestures = others.map { "\(type(of: $0)):\($0.state.rawValue)" }.joined(separator: " ")
+        Self.log.fault("Cancelled in app state \(app.rawValue), shows \(now.map { String(describing: type(of: $0)) } ?? "nothing", privacy: .public) as before \(now === self.shown), window \(touch.window != nil), gestures \(gestures, privacy: .public)")
+        // The gate of iOS for its own gestures at the edges ends with every touch.
+        let won = others.contains { [.began, .changed, .ended].contains($0.state) && !String(describing: type(of: $0)).hasPrefix("_UISystemGestureGate") }
+        guard moves == 0, app == .active, now === shown, !won, touch.view?.window != nil else { return }
+        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName("com.friedrich-ulrich.based.next.finger-lost" as CFString), nil, nil, true)
+    }
 
     private func tell(_ what: String, _ touches: Set<UITouch>) {
         guard left > 0, let touch = touches.first else { return }
         let at = touch.location(in: nil), on = touch.view.map { "\(type(of: $0)) \($0.accessibilityIdentifier ?? "")" } ?? "nothing"
         Self.log.fault("Touch \(what, privacy: .public) at \(Int(at.x)),\(Int(at.y)) after \(self.moves) moves on \(on, privacy: .public)")
+    }
+}
+
+/// Says when the app stood still for more than two seconds, and when it stepped back for something of iOS. A test that waits
+/// too long then shows whether the app or the machine was slow.
+@MainActor
+private enum StandstillWitness {
+    nonisolated private static let log = Logger(subsystem: "com.friedrich-ulrich.based.next", category: "still")
+    private static var watches: [NSObjectProtocol] = []
+
+    static func start() {
+        guard watches.isEmpty else { return }
+        for name in [UIApplication.willResignActiveNotification, UIApplication.didBecomeActiveNotification] {
+            watches.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { note in
+                log.fault("\(note.name.rawValue, privacy: .public)")
+            })
+        }
+        Thread.detachNewThread {
+            while true {
+                Thread.sleep(forTimeInterval: 1)
+                let asked = Date.now, answered = DispatchSemaphore(value: 0)
+                DispatchQueue.main.async { answered.signal() }
+                answered.wait()
+                let still = -asked.timeIntervalSinceNow
+                if still > 2 { log.fault("The app stood still for \(still, format: .fixed(precision: 1)) s") }
+            }
+        }
     }
 }
 #endif
