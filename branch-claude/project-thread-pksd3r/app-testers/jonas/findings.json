@@ -1,0 +1,10 @@
+{"score": 6, "issues": [
+{"title": "System text size (accessibility-medium) is ignored", "severity": "major", "screen": "All", "screens": ["02", "04", "24", "38", "41"]},
+{"title": "Table cells and page fields often need two taps to start editing", "severity": "major", "screen": "Database, Page", "screens": ["16", "19", "20", "28", "31"]},
+{"title": "Number entered as 12,50 shows as 12.5 on a de-DE device", "severity": "minor", "screen": "Database", "screens": ["21", "22"]},
+{"title": "Choosing a sort field also opens the direction picker", "severity": "minor", "screen": "Database sort", "screens": ["23", "24"]},
+{"title": "On-screen keyboard covers the bottom of the New menu", "severity": "minor", "screen": "New menu", "screens": ["05", "25"]},
+{"title": "Add-column button is cut off at the right edge of the table", "severity": "minor", "screen": "Database", "screens": ["12", "13", "21"]},
+{"title": "Search results truncate titles badly and split a family emoji", "severity": "cosmetic", "screen": "Search", "screens": ["42"]},
+{"title": "Keyboard shortcuts and phone/computer wording shown on iPad", "severity": "cosmetic", "screen": "Start, Welcome, New menu", "screens": ["03", "04", "05", "10"]}
+]}
