@@ -8,6 +8,7 @@ import { citationTarget, memorySuggestionsOf, REDACT_KIND_LABELS, renderCitation
 import { createContext, useContext, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Icon } from "../icons.js";
 import { jumpToBlock } from "./jump.js";
+import { memoryLine, undoable } from "./memoryLine.js";
 import type { BrainChat, RedactionEvent, SkillsEvent } from "./runtime.js";
 import "./brain.css";
 
@@ -153,9 +154,14 @@ function RedactionChip({ ev }: { ev: RedactionEvent }) {
 function MemoryCard({ m, brain }: { m: PendingMemory; brain: BrainChat }) {
   const [busy, setBusy] = useState(false);
   const s = m.suggestion;
-  const title = (s.updates ? "Update memory: " : "Remember: ") + s.title;
+  const title = (s.updates || s.replaces ? "Update memory: " : "Remember: ") + s.title;
   if (m.state !== "pending") {
-    return <p className="t-meta brain-memory-done" data-testid="memory-decided">{m.state === "saved" ? `Saved to memories: ${s.title}` : `Not saved: ${s.title}`}</p>;
+    return (
+      <div className="brain-memory-done">
+        <span className="t-meta" data-testid="memory-decided">{memoryLine(m)}</span>
+        {undoable(m) ? <Button variant="ghost" label="Undo" isDisabled={busy} onClick={() => { setBusy(true); void brain.undoMemory(m).finally(() => setBusy(false)); }} /> : null}
+      </div>
+    );
   }
   return (
     <div data-testid="memory-suggestion">
