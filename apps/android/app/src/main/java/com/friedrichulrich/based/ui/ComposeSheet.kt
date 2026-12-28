@@ -253,7 +253,7 @@ fun ColumnScope.ComposeSheet(shell: Shell, model: ComposeModel, begun: Begun, le
         (listOfNotNull(model.error) + faults).distinct().forEach { Trouble(it, Modifier.padding(vertical = 12.dp).semantics { testTag = "compose-error" }) }
         model.from?.let { from ->
             MenuBox({ from.entries { set("from", it); store.haptics.play(Haptics.Kind.Selection) } }) { open ->
-                Row(Modifier.press(!busy, "From", act = open).fillMaxWidth().heightIn(min = 48.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Words("From", color = palette.quiet); Words(from.label, Modifier.weight(1f, false), lines = 1); SignView("chevron.down", size = 13.dp, color = palette.quiet) }
+                Row(Modifier.press(!busy, "From", act = open).fillMaxWidth().heightIn(min = 48.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Words("From", color = palette.quiet); Words(from.label, Modifier.weight(1f, false).padding(vertical = 6.dp)); SignView("chevron.down", size = 13.dp, color = palette.quiet) }
             }
             Line()
         }

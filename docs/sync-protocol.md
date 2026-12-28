@@ -127,7 +127,7 @@ client adds `boot=1` to `push` and `pull`; only then do those replies carry `boo
 they come from the start it just checked. Clients that don't send it get the same replies as before.
 
 `sync` (ADR 0017 A2, optional): what the server can do beyond the base protocol –
-`{"maxPage": 5000, "pageBytes": true, "gzip": true, "runs": true, "first": true}`. A client uses a capability only when it is listed here; a
+`{"maxPage": 5000, "pageBytes": true, "gzip": true, "runs": true}`. A client uses a capability only when it is listed here; a
 server without the field (older TypeScript servers, the Swift server) gets exactly the base requests
 (`limit=500`, no `bytes`, uncompressed bodies). Clients treat a failing `info` as "no capabilities".
 
@@ -227,6 +227,9 @@ TypeScript client asks for `limit=5000&bytes=2097152`: few requests for many sma
 transaction per page for large ones.
 
 ### `GET /sync/v2/first?page=<block id>`
+
+Off by default since 28 Dec 2026 (`firstPull` in the server options): the server neither lists nor answers it, and every
+client uses the plain pull.
 
 Only if `info.sync.first`, only for the owner's own devices. Records a new device needs first, ahead of the pull:
 `{"records": […]}`, plus `had`/`blind`/`boot` as in `pull`. No cursor, no deletions.

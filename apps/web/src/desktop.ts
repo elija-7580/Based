@@ -43,6 +43,8 @@ export function isMobileShell(g: object = globalThis): boolean {
 interface AppShellPort { postMessage(message: unknown): Promise<unknown> }
 export const appShellPort = (): AppShellPort | undefined =>
   (globalThis as { webkit?: { messageHandlers?: { basedBars?: AppShellPort } } }).webkit?.messageHandlers?.basedBars;
+/** Dieselbe Brücke hat die Android-App (apps/android). Wo eine Zeile das Gerät beim Namen nennt, muss es das richtige sein. */
+export const appShellName = (agent: string = navigator.userAgent): "iPhone" | "Android" => (/\bAndroid\b/.test(agent) ? "Android" : "iPhone");
 /** Eine der Apps fürs Telefon, egal in welcher Hülle: dort gelten die Regeln der App Stores. */
 export const isPhoneApp = (): boolean => isMobileShell() || appShellPort() !== undefined;
 
