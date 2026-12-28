@@ -58,6 +58,9 @@ for (const [width, height] of [[1280, 820], [900, 600], [1728, 1000]] as const) 
       await shot(page, `${area}-${width}`, browserName);
       expect.soft(await covered(page), area).toEqual([]);
     }
+    // Auf Home rollt der letzte Knopf über das Feld am unteren Rand hinaus.
+    await page.evaluate(() => { location.hash = "home"; });
+    await page.getByTestId("home-flow").getByRole("button", { name: "New project" }).click({ trial: true });
     // Im Chat selbst braucht es ihn nicht.
     await page.evaluate(() => { location.hash = "chat"; });
     await expect(button(page)).toHaveCount(0);
