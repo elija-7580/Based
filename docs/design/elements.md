@@ -1223,6 +1223,24 @@ dem Text des Agenten, und die Antwort gilt nur der Fassung, die zu sehen war (`r
 („Allowed“, „Denied“, „Didn’t work“). Dieselbe Rückfrage steht nur unter der letzten Antwort, die sie nennt.
 Der Verlauf rollt über die ganze Breite der Fläche; die Bildlaufleiste liegt an ihrem Rand, nicht mitten im Fenster.
 
+### Zugang im Chat (28.12.2026)
+
+Braucht ein Agent ein Passwort, einen Token oder einen SSH-Schlüssel, bittet er mit `secret_request`. Unter seiner fertigen
+Antwort steht dann das geschützte Feld (`SecretAskCard` in `secrets/SecretForm.tsx`), ohne Kasten und ohne den Fokus zu nehmen:
+
+- `StatusCircle` „needs“, „Sign-in needed: Name“, darunter der Grund des Agenten. **Wofür der Zugang gilt, kommt vom Server**
+  und steht halbfett über den Knöpfen, nie nur im Text des Agenten.
+- Ein `BasedField` vom Typ `password` nimmt Schlüssel und Passwort; bei SSH darunter „Choose key file…“. Die Passphrase
+  erscheint erst, wenn der Schlüssel eine hat. Fehler stehen am Feld, das Getippte bleibt.
+- Haken „Use without asking me each time“, aus. Die Folge steht dabei.
+- Rechts „Not now“, dann als einziger blauer Knopf „Save and continue“ (der Agent macht gleich weiter) oder „Save“. Danach
+  bleibt eine Zeile: „Saved Web server“ oder „Not shared“.
+- Selbst hinterlegen: „More → Hand over a password or key…“ öffnet dasselbe Formular über dem Eingabefeld
+  (`BasedInlineForm`), in der iPhone-App als Blatt. Verwaltet wird unter Settings → Connections → Passwords and keys.
+- Steht in einer Nachricht ein Schlüssel im Klartext, hält der Chat einmal an: „Send anyway“ oder „Store safely…“. Erst wenn
+  er sicher liegt, ersetzt sein Name ihn im Entwurf.
+- Kein Wert erscheint je wieder: kein „anzeigen“, kein „kopieren“, auch nicht in den Einstellungen.
+
 ### Unterbrochen und gescheitert (24.12.2026)
 
 Im Verlauf gibt es höchstens ein „Retry“: an der letzten Antwort. Frühere gescheiterte Antworten sind eine gedämpfte Zeile

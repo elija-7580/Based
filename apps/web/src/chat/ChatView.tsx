@@ -57,6 +57,9 @@ import { keptDraft, keptEdit, useKeptDraft } from "./keptDraft.js";
 import { CompareDialog } from "./CompareDialog.js";
 import { PrivateActions } from "./PrivateActions.js";
 import { ConnectedDevices } from "./ConnectedDevices.js";
+import { pastedSecret, type PastedSecret, type SavedSecret, type SecretAsk } from "@based/brain/secrets";
+import { SecretForm, useSecrets } from "../secrets/SecretForm.js";
+import { secretsClient } from "../secrets/client.js";
 import { ChatScope } from "./ChatScope.js";
 import { chatDays } from "./chatDays.js";
 import { useNow } from "../home/hooks.js";
@@ -603,6 +606,12 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
     if (runCommand(text)) { if (editing) keptEdit(s.chatID, editing).write(""); return; }
     if (status.state === "readonly") { toast.show("This workspace is read-only."); return false; }
     if (config.needsApproval()) return false;
+    // Ein Schlüssel im Klartext stünde für immer im Verlauf und beim Anbieter: einmal anhalten, dann entscheidet der Mensch.
+    const found = pasted.ok === written ? undefined : pastedSecret(written);
+    // Wird geschwärzt, geht der Wert ohnehin nicht hinaus.
+    const mind = brain?.getState(), covered = !!found && (brain?.settings.getState().redact.enabled || mind?.redactOnce) && mind?.sensitive.some((d) => d.value.includes(found.value));
+    if (found && !covered) { setPasted({ text: written, found }); return false; }
+    setPasted({});
     if (s.editing !== undefined && s.running) { toast.show("Based is still answering. Send your edit when it’s done."); return false; }
     // BSD-184: Privacy-Check (opt-in) – mit Treffern erst wählen lassen.
     // Eine Recherche läuft immer über das eingestellte Modell, nicht über das je Aufgabe gewählte.
@@ -629,13 +638,29 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
   const startNew = () => { step({ name: "chat" }); controller.newChat(); setCli(undefined); setPane("chat"); };
   // Create → „New AI chat“ fängt immer einen neuen an, statt im letzten weiterzuschreiben (Astra, 27.12.2026, M209).
   useCreateIntent("chat", () => { if (!nothingNew) startNew(); }, ready && mode === "page");
+  const secrets = useSecrets(), canHandOver = secrets.available && secrets.manage && writable;
+  const [pasted, setPasted] = useState<{ text?: string; found?: PastedSecret; /** Mit diesem Text ausdrücklich senden. */ ok?: string }>({});
+  const [handing, setHanding] = useState<{ value?: string; from?: string; /** Antwort auf die Bitte eines Agenten (iPhone-App; im Web steht das Feld im Verlauf). */ ask?: SecretAsk }>();
+  const sendAnyway = () => { setPasted({ ok: pasted.text! }); setSubmitRequest((n) => n + 1); };
+  const handedOver = (names: readonly string[]) => { controller.ask(`${names.map((n) => `“${n}”`).join(" and ")} ${names.length === 1 ? "is" : "are"} saved. Go on.`); };
+  const closeHanding = () => setHanding(undefined);
+  const handed = (saved: SavedSecret) => {
+    // Der Schlüssel verschwindet erst aus dem Entwurf, wenn er sicher liegt; an seiner Stelle steht sein Name.
+    if (handing?.value && handing.from) fillComposer(inputID, handing.from.replace(handing.value, () => `“${saved.label}”`));
+    setPasted({}); closeHanding();
+    if (handing?.ask) return handedOver([saved.label]);
+    toast.show(`Saved “${saved.label}”. Agents can use it by this name.`);
+  };
+  const pastedNote = pasted.found && pasted.text === draft ? `This message contains ${pasted.found.kind === "API key" ? "an API key" : "a private key"}. The AI and the chat history would keep it.` : undefined;
+  const storePasted = canHandOver && pasted.found ? () => setHanding({ value: pasted.found!.value, from: pasted.text! }) : undefined;
   const resumable = !!agents && !ownedByRun && writable;
   const messageActions: MessageActions = { ...(writable ? { schedule } : {}), busy: s.running || !!s.compacting || !writable, edit: startEdit, rewrite: (n, kind, shown) => { if (held(n)) report(controller.rewrite(n, kind, shown)); },
-    ...(writable ? { fork: (n: number) => { if (held(n)) report(controller.fork(n)); }, savePage: (n: number, shown?: string) => { if (held(n)) report(saveAsPage(n, shown)); }, ...(brain ? { saveSkill: (n: number, shown?: string) => { if (held(n)) report(draftSkill(n, shown)); } } : {}) } : {}) };
+    ...(writable ? { fork: (n: number) => { if (held(n)) report(controller.fork(n)); }, handedOver, savePage: (n: number, shown?: string) => { if (held(n)) report(saveAsPage(n, shown)); }, ...(brain ? { saveSkill: (n: number, shown?: string) => { if (held(n)) report(draftSkill(n, shown)); } } : {}) } : {}) };
   const moreItems: BasedMenuItem[] = [
     ...(!cli && pane === "chat" ? [
       { label: "Compare models…", description: "One question, two answers side by side", disabled: s.loading || s.running, onSelect: () => setComparing(true) },
       { label: "Open GitHub link…", description: "Read an issue or pull request here", onSelect: () => { setGithub((g) => ({ ...g, text: draft })); setGithubOpen((n) => n + 1); } },
+      ...(canHandOver ? [{ label: "Hand over a password or key…", description: "Agents can use it, the AI never sees it", onSelect: () => setHanding({}) }] : []),
     ] : []),
     {},
     ...(total && !cli && pane === "chat" ? [{ label: "Usage", description: `${total} in this chat`, disabled: true }] : []),
@@ -665,12 +690,13 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
           commands={slash.items} onCommand={pickCommand} permissions={PERMISSIONS} permission={permissionName} onPermission={pickPermission} projects={agents?.projects.filter((x) => x.data.status === "active") ?? []} elsewhere={elsewhere} useLocal={useLocal} loadError={!!loadError} models={models.length}
           more={[...(info ? [{ label: "Rename…", onSelect: () => setRenaming({ id: info.id, title, at: "title" }) }, { label: info.pinned ? "Unpin" : "Pin to top", onSelect: () => rowActions.pin?.(info) }, { label: "Copy link", onSelect: () => rowActions.copyLink?.(info) }, { label: "Export as Markdown", onSelect: () => rowActions.exportChat?.({ ...info, title }) }, {}] : []), ...moreItems, ...(info ? [{}, { label: "Delete chat", danger: true, onSelect: () => { deleteChat(info.id); if (fromList) setPane("history"); } }] : [])]}
           submit={submitNative} again={submitRequest} onDraft={onDraft} onRetry={() => report(controller.retry())} onOpen={openHit} onSettings={openModelSettings} onSchedule={schedule} onCancelEdit={cancelEdit} onNew={nothingNew ? undefined : startNew} onChats={() => { setFromList(true); setPane("history"); }} fromList={fromList}
-          onProject={(projectID) => history?.navigate({ name: "chat", projectID })} jump={jump?.message && jump.id === s.chatID && !s.loading ? jump.message : undefined} onJumped={() => setJump(undefined)} onGithub={(text) => setGithub((g) => ({ text, n: g.n + 1 }))} extras={extras} />}
+          onProject={(projectID) => history?.navigate({ name: "chat", projectID })} jump={jump?.message && jump.id === s.chatID && !s.loading ? jump.message : undefined} onJumped={() => setJump(undefined)} onGithub={(text) => setGithub((g) => ({ text, n: g.n + 1 }))} extras={extras} pasted={pastedNote ? { text: pastedNote, onSend: sendAnyway, onStore: storePasted } : undefined} secretAsks={canHandOver ? secrets.asks : []} onSecret={(ask) => setHanding({ ask })} onNoSecret={(ask) => report(secretsClient().decline(ask.id))} />}
       {scheduling && !agents && !loadError ? <NativeScheduleWait close={() => setScheduled(undefined)} /> : null}
       {scheduling && agents ? <NativeSchedule client={client} writable={writable} snap={agents} initial={scheduled} close={() => setScheduled(undefined)} manage={manageSchedule} /> : null}
       {renaming?.at === "title" ? <NativeChatName title={renaming.title} onSave={saveName} onClose={endRename} /> : null}
       {skillDraft ? <NativeSkill draft={skillDraft} onSave={saveSkill} onClose={() => setSkillDraft(undefined)} /> : null}
       {comparing && <CompareDialog controller={controller} config={config} close={() => setComparing(false)} settings={() => { setComparing(false); chatSettings(); }} />}
+      {handing ? <SecretForm dialog ask={handing.ask} value={handing.value} onClose={closeHanding} onSaved={handed} /> : null}
       <GithubReview text={github.text} request={github.n + githubOpen} />
       {toast.node}
     </section>
@@ -779,6 +805,10 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
               ) : null}
               {loadError}
               {brain ? <BrainComposerBar brain={brain} onDecided={() => setSubmitRequest((n) => n + 1)} onUseLocal={useLocal} /> : null}
+              {pastedNote && !handing ? <div className="chat-elsewhere" role="alert"><BasedInlineStatus testID="chat-pasted" message={pastedNote} action={<span className="chat-pasted-actions">
+                <BasedButton variant="ghost" label="Send anyway" onClick={sendAnyway} />
+                {storePasted ? <BasedButton label="Store safely…" onClick={storePasted} /> : null}</span>} /></div> : null}
+              {handing ? <div className="chat-handing"><SecretForm value={handing.value} onClose={closeHanding} onSaved={handed} /></div> : null}
               {s.compacting ? <BasedInlineStatus message="Summarizing earlier messages…" action={<BasedButton variant="ghost" label="Stop" onClick={() => controller.stop()} />} /> : null}
             </>
           )}
