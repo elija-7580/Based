@@ -66,7 +66,7 @@ const AGENT_READS = new Set<AgentAction["op"]>(["snapshot", "finishedSince", "ru
   // Läuft von selbst alle paar Minuten und kommt beim nächsten Start wieder.
   "inboxSync", "routinesFlush", "reconcileDelegations", "suggestionsRefresh"]);
 const CHAT_WRITES = new Set(["create", "save", "rename", "pin", "fork", "delete", "undoTool", "importLegacy"]);
-const BRAIN_WRITES = new Set(["saveSkill", "setSkillEnabled", "importSkills", "saveMemory", "learnSave", "saveStyle", "forgetLearned"]);
+const BRAIN_WRITES = new Set(["saveSkill", "setSkillEnabled", "importSkills", "saveMemory", "saveOwn", "undoOwn", "saveStyle", "forgetLearned"]);
 function isWrite(req: Request): boolean {
   if (req.type === "agents") return req.action.op === "pageDiscussion" ? !!req.action.message : !AGENT_READS.has(req.action.op);
   if (req.type === "chat") return CHAT_WRITES.has(req.action.op);

@@ -202,6 +202,8 @@ export interface McpServerOptions {
   refuse?: ((name: string, asks: boolean, args: unknown) => string | undefined) | undefined;
   /** Legt dieser Aufrufer eine Routine nur mit Rückfrage an, auch mit einer Erlaubt-Regel (delegierter Lauf, fremder Text gelesen)? */
   askRoutine?: (() => boolean) | undefined;
+  /** Lauf eines Agenten: worauf er sich beruft, prüft und vermerkt der Workspace (`AgentStore.useDecision`). */
+  runID?: string | undefined;
   /** Antwort eines Werkzeugs, bevor der Client sie sieht. */
   onResult?: ((name: string, output: string) => void) | undefined;
   /** Schreibt etwas zur Antwort eines schreibenden Werkzeugs, in derselben Transaktion wie das Werkzeug. */
@@ -333,6 +335,10 @@ export function mcpToolHandlers(pages: Pages, opts: McpServerOptions = {}, clien
     if (!allowed(name)) return fail("This command is not enabled for this MCP client.");
     const hidden = opts.placeholders && placeholderRefusal(args, opts.placeholders());
     if (hidden) return fail(hidden);
+    if (name === "use_decision" && opts.runID) {
+      const r = tools.useDecision(opts.runID, args);
+      return r.isError ? fail(r.text) : text(r.text);
+    }
     if (name === "remember" && args && typeof args === "object" && "saved_by" in args) {
       return fail("The active Based run supplies the memory author. Omit saved_by.");
     }
