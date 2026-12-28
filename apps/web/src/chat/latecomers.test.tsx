@@ -40,14 +40,36 @@ const drawn = async () => { for (let i = 0; i < 5; i++) await new Promise((r) =>
 const text = () => document.body.textContent ?? "";
 const snap = { agents: [], projects: [], main: { model: "openai/gpt-5" } } as unknown as AgentSnapshot;
 
-function Planner({ client }: { client: StoreClient }) {
+function Planner({ client, manage = () => undefined }: { client: StoreClient; manage?: () => void }) {
   const p = useScheduleForm();
   return <>
     {["Task A", "Task B"].map((t) => <button key={t} onClick={() => p.open(t)}>{t}</button>)}
-    {p.form ? <ChatSchedule key={p.form.n} client={client} snap={snap} initial={p.form.text} held={p.held} close={p.close} manage={() => undefined} /> : null}
+    {p.form ? <ChatSchedule key={p.form.n} client={client} snap={snap} initial={p.form.text} held={p.held} close={p.close} manage={manage} /> : null}
     {p.confirm}
   </>;
 }
+
+it("S8-003: „All routines“ fragt, bevor es eine geänderte Aufgabe verwirft", async () => {
+  const client = { subscribe: () => () => undefined, agents: vi.fn(), getState: () => IDLE } as unknown as StoreClient, manage = vi.fn();
+  view = mountView(<Planner client={client} manage={manage} />);
+  const asked = (label: string) => flushSync(() => [...document.querySelectorAll<HTMLElement>("dialog button, [role=alertdialog] button")].find((b) => b.textContent === label)!.click());
+  view.press("Task A");
+  await drawn();
+  view.press("All routines");
+  expect(manage).toHaveBeenCalledOnce();
+  const area = document.querySelector("textarea")!;
+  flushSync(() => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(area, "Compare the numbers"); area.dispatchEvent(new Event("input", { bubbles: true })); });
+  view.press("All routines");
+  await vi.waitFor(() => expect(text()).toContain("Leave without scheduling?"));
+  expect(manage).toHaveBeenCalledOnce();
+  asked("Cancel");
+  await drawn();
+  expect(document.querySelector("textarea")!.value).toBe("Compare the numbers");
+  view.press("All routines");
+  await vi.waitFor(() => expect(text()).toContain("Leave without scheduling?"));
+  asked("Leave");
+  expect(manage).toHaveBeenCalledTimes(2);
+});
 
 it("E3-016: eine zweite Nachricht planen fragt, bevor es Geändertes ersetzt", async () => {
   const client = { subscribe: () => () => undefined, agents: vi.fn(), getState: () => IDLE } as unknown as StoreClient;

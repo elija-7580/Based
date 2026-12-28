@@ -137,6 +137,10 @@ export function chartPoints(engine: QueryEngine, rows: Block[], db: Database, co
   } else if (pts.every((p) => p.sortDate !== undefined)) {
     pts.sort((a, b) => a.sortDate! - b.sortDate!);
   } else pts.sort((a, b) => localizedStandardCompare(a.label, b.label));
+  // Gleiche Wochen verschiedener Jahre hießen sonst gleich.
+  if (config.dateBucket === "week" && new Set(pts.flatMap((p) => (p.sortDate === undefined ? [] : [toJSDate(p.sortDate).getFullYear()]))).size > 1) {
+    for (const p of pts) if (p.sortDate !== undefined) p.label += " " + toJSDate(p.sortDate).getFullYear();
+  }
   if (config.sortByValue) pts = pts.map((p, i) => [p, i] as const).sort((a, b) => b[0].value - a[0].value || a[1] - b[1]).map(([p]) => p);
   const limit = config.limit;
   if (limit !== undefined && limit > 0 && pts.length > limit) {

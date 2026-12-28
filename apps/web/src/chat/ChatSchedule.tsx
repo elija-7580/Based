@@ -105,6 +105,7 @@ const LATER = "Find results in Agents → Runs. Your chat draft stays here.";
 
 export function ChatSchedule({ close, manage, held, ...given }: Props) {
   const s = useSchedule(given), { timing, change, next, saved, busy } = s, dirty = s.dirty && !saved;
+  const [leaving, setLeaving] = useState(false);
   useLayoutEffect(() => { if (held) held.current = { dirty, busy }; }, [held, dirty, busy]);
   if (saved) return <BasedInlineForm title="Task scheduled" onClose={close} testID="chat-scheduled"
     actions={<><BasedButton label="Manage schedule" variant="ghost" onClick={() => manage(saved.id)} />
@@ -114,7 +115,7 @@ export function ChatSchedule({ close, manage, held, ...given }: Props) {
   </BasedInlineForm>;
   return <BasedInlineForm title="Schedule task" onClose={close} busy={busy} onSubmit={() => void s.submit()} testID="chat-schedule"
     actions={<>
-      <BasedButton label="All routines" variant="ghost" disabled={busy} onClick={() => manage()} />
+      <BasedButton label="All routines" variant="ghost" disabled={busy} onClick={() => (dirty ? setLeaving(true) : manage())} />
       <BasedButton label="Cancel" variant="ghost" disabled={busy} onClick={close} />
       <BasedButton label="Schedule" keys="Mod+Enter" variant="primary" busy={busy}
         disabled={!s.ready} onClick={() => void s.submit()} />
@@ -136,6 +137,8 @@ export function ChatSchedule({ close, manage, held, ...given }: Props) {
     </section>
     {s.billed && <BasedCheck checked={s.allowed} label="Allow possible API charges for each run" onChange={s.allow} />}
     {s.error && <p className="chat-error t-desc" role="alert">{s.error}</p>}
+    <BasedConfirm open={leaving} title="Leave without scheduling?" description="This task isn’t scheduled yet. Your changes to it would be lost." actionLabel="Leave"
+      onClose={() => setLeaving(false)} onConfirm={() => manage()} />
   </BasedInlineForm>;
 }
 

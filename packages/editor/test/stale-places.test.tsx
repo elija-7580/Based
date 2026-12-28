@@ -10,6 +10,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { appendTranscript, blockCommands as cmd, createDatabase, createMeeting, createPage, meetingInfo, MemoryPersistence, plainText, setMeetingTitle, WorkspaceStore } from "@based/core";
 import { BlockEditor } from "../src/blocks/BlockEditor.js";
 import type { PageEditorProps } from "../src/ui/props.js";
+import { followSteps } from "../src/blocks/stepKeys.js";
 
 let host: HTMLElement, root: Root;
 beforeEach(() => {
@@ -687,4 +688,77 @@ it("Spaltenbreite: ein abgebrochenes Ziehen ändert nichts, auch nicht beim näc
   fire("pointerup", 100);
   expect(column().style.flexGrow).toBe(before);
   expect(m.store.revision).toBe(revision);
+});
+
+// Astra, 27.12.2026 (S8, R8): zwei Geräte an einem Knopf und an einem Bild.
+
+/** Ein anderes Gerät ändert Eigenschaften des Blocks. */
+const remoteProps = (m: Made, id: string, props: object) => act(() => {
+  const other = new WorkspaceStore({ persistence: new MemoryPersistence([]), node: "other" });
+  other.applyRemote(m.store.allRecords());
+  cmd.setBlockProps(other, [id], props as never, "Edit");
+  m.store.applyRemote(other.allRecords());
+});
+
+it.each([false, true])("S8-001: nimmt jemand den Schritt davor weg, bleibt der Entwurf bei seinem Schritt (dritter Link: %s)", async (third) => {
+  const link = (url: string) => ({ kind: "openURL", url }), after = third ? [link("https://c.example")] : [];
+  const m = single("button", { buttonLabel: "Go", buttonActions: [link("https://a.example"), link("https://b.example"), ...after] });
+  show(m);
+  await later();
+  act(() => button("Edit button").click());
+  const links = () => [...host.querySelectorAll<HTMLInputElement>("input[aria-label=Link]")];
+  act(() => links()[1]!.focus());
+  fill(links()[1]!, "https://b.example/new");
+  remoteProps(m, "x", { buttonActions: [link("https://b.example"), ...after] });
+  expect(links()[0]!.value).toBe("https://b.example/new");
+  expect(document.activeElement).toBe(links()[0]);
+  act(() => links()[0]!.blur());
+  expect(m.store.blocks.get("x")!.props!.buttonActions).toEqual([link("https://b.example/new"), ...after]);
+});
+
+it("S8-001: geänderte Schritte behalten ihren Platz, unklare bekommen einen neuen Schlüssel", () => {
+  expect(followSteps(["a", "b"], [0, 1], ["a2", "b"], 2).keys).toEqual([0, 1]);
+  expect(followSteps(["a", "b", "c"], [0, 1, 2], ["c"], 3).keys).toEqual([2]);
+  expect(followSteps(["a", "b"], [0, 1], ["b2"], 2)).toEqual({ keys: [2], next: 3 });
+  expect(followSteps(["a", "b"], [0, 1], ["x", "a", "b2"], 2).keys).toEqual([2, 0, 1]);
+});
+
+it("S8-007: solange hier niemand tippt, zeigt das Namensfeld den Namen vom anderen Gerät", async () => {
+  const m = single("button", { buttonLabel: "A" });
+  show(m);
+  await later();
+  act(() => button("Edit button").click());
+  const name = () => host.querySelector<HTMLInputElement>("input[aria-label='Button name']")!;
+  remoteProps(m, "x", { buttonLabel: "B" });
+  expect(name().value).toBe("B");
+  fill(name(), name().value + "!");
+  expect(m.store.blocks.get("x")!.props!.buttonLabel).toBe("B!");
+});
+
+it("S8-002: tauscht jemand das Bild, während man es beschriftet, bleibt das Getippte und wird gespeichert", async () => {
+  const m = single("image", { asset: { id: "a", name: "a.png" } });
+  show(m, { resolveFileUrl: async (url: string) => { if (url !== "based-asset:a") throw new Error("missing"); return "blob:a"; } });
+  await later();
+  const caption = () => host.querySelector<HTMLInputElement>("input[aria-label=Caption]")!;
+  act(() => caption().focus());
+  fill(caption(), "Recording north");
+  remoteProps(m, "x", { asset: { id: "b", name: "b.png" } });
+  await later();
+  expect(caption().value).toBe("Recording north");
+  act(() => caption().blur());
+  expect(plainText(m.store.blocks.get("x")!.props!.caption)).toBe("Recording north");
+});
+
+it("R8-007: ein langsamer erster Upload überschreibt das später gewählte Bild nicht", async () => {
+  const done: Record<string, () => void> = {};
+  const m = make([]);
+  show(m, { uploadFile: (f: File) => new Promise<string>((r) => { done[f.name] = () => r("based-asset:" + f.name); }) });
+  drop(host.querySelector("[data-testid=block-editor-tail]")!, [new File(["x"], "slow.png", { type: "image/png" })]);
+  await later();
+  drop(host.querySelector(".bx2-image")!, [new File(["x"], "chosen.png", { type: "image/png" })]);
+  done["chosen.png"]!();
+  await later();
+  done["slow.png"]!();
+  await later();
+  expect(alive(m).map((id) => m.store.blocks.get(id)?.props?.asset?.id)).toEqual(["chosen.png"]);
 });

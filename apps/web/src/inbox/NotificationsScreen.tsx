@@ -272,6 +272,8 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
   };
 
   // Auswahl nur, was noch in der Liste steht
+  // „Suggestions“ zeigt diese Zeilen nicht: Eine Auswahl dort erledigte Unsichtbares (Astra, S8-004).
+  useEffect(() => { if (view === "suggestions") setPicked((p) => (p.size ? new Set() : p)); }, [view]);
   useEffect(() => { setPicked((p) => (([...p].some((k) => !keys.includes(k))) ? new Set([...p].filter((k) => keys.includes(k))) : p)); }, [keys]);
   const doneMany = useCallback((pickedKeys: readonly string[]) => {
     if (!writable) { setToast({ text: "This workspace is read-only here." }); return; }
@@ -408,7 +410,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
           items={views} />
         {view !== "all" ? null : <BasedPicker label="Filter" options={FILTERS} value={filter} onChange={setFilter} defaultValue={ALL} testID="notifications-type" />}
       </div>
-      {picked.size > 0 ? (
+      {picked.size > 0 && view !== "suggestions" ? (
           <div className="inbox-picked" role="toolbar" aria-label="Selection" data-testid="notifications-picked">
             <span className="t-label">{picked.size} selected</span>
             {writable ? <BasedButton label="Mark done" keys={ACTION_KEYS.done} onClick={() => doneMany([...picked])} /> : null}

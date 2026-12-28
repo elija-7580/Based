@@ -995,7 +995,7 @@ function PhoneTitle({ on, ring, children }: { on: boolean; ring: ReactNode; chil
   return on ? <div className="page-title-line">{children}{ring}</div> : children;
 }
 
-function TitleField({ id, title, readOnly, onRename, loading }: { loading: boolean; id: string; title: string; readOnly: boolean; onRename: (t: string, expected: string) => Promise<boolean> }) {
+export function TitleField({ id, title, readOnly, onRename, loading }: { loading: boolean; id: string; title: string; readOnly: boolean; onRename: (t: string, expected: string) => Promise<boolean> }) {
   const [conflict, setConflict] = useState(false);
   const rename = (next: string, expected: string) => {
     void onRename(next, expected).then(ok => { if (!ok) setConflict(true); }, () => setConflict(true));
@@ -1004,6 +1004,8 @@ function TitleField({ id, title, readOnly, onRename, loading }: { loading: boole
   const focused = useRef(false);
   /** Seit dem Fokus etwas geändert? */
   const typed = useRef(false);
+  /** Titel, die seit dem Fokus von hier kamen: Jeder andere stammt von woanders (Astra, R8-005). */
+  const ours = useRef(new Set<string>());
   const selectFresh = useRef(false);
   const field = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
@@ -1033,6 +1035,7 @@ function TitleField({ id, title, readOnly, onRename, loading }: { loading: boole
     }
     selectFresh.current = !ahead;
     el.focus();
+    if (ahead) ours.current.add(ahead.title);
     if (ahead) {
       const end = ahead.title.length;
       el.setSelectionRange(end, end);
@@ -1094,7 +1097,7 @@ function TitleField({ id, title, readOnly, onRename, loading }: { loading: boole
         rows={1}
         value={value}
         readOnly={readOnly}
-        onFocus={() => { focused.current = true; typed.current = false; }}
+        onFocus={() => { focused.current = true; typed.current = false; ours.current = new Set([title, value, "Untitled"]); }}
         onBlur={() => {
           focused.current = false;
           selectFresh.current = false;
@@ -1105,6 +1108,7 @@ function TitleField({ id, title, readOnly, onRename, loading }: { loading: boole
           const next = e.target.value.replace(/[\r\n]+/g, " ");
           selectFresh.current = false;
           typed.current = true;
+          ours.current.add(next);
           setValue(next);
           if (!conflict) rename(next, value);
         }}
@@ -1119,12 +1123,16 @@ function TitleField({ id, title, readOnly, onRename, loading }: { loading: boole
             if (table && !table.dispatchEvent(new Event("dbui:enter", { cancelable: true }))) return;
             const before = value.slice(0, el.selectionStart), after = readOnly ? "" : value.slice(el.selectionEnd);
             const split = !readOnly && before !== value;
-            const detail: Parameters<typeof intoBody>[1] = { at: "start", insert: true, text: after, ...(split && !conflict ? { title: { full: value, before } } : {}) };
+            // Woanders umbenannt, seit hier getippt wurde: Enter fragt, statt den fremden Titel zu überschreiben.
+            const foreign = conflict || (typed.current && !ours.current.has(title));
+            if (foreign) setConflict(true);
+            const detail: Parameters<typeof intoBody>[1] = { at: "start", insert: true, text: after, ...(split && !foreign ? { title: { full: value, before } } : {}) };
             if (!intoBody(el, detail)) el.blur();
             else if (split) {
               typed.current = true;
+              ours.current.add(before);
               setValue(before);
-              if (!conflict && !detail.titled) rename(before, value);
+              if (!foreign && !detail.titled) rename(before, value);
             }
           } else if (e.key === "ArrowDown" && !e.shiftKey && onLastLine(el) && intoBody(el, { at: "start" })) e.preventDefault();
         }}

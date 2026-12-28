@@ -84,6 +84,19 @@ it("E1-039: im Lesemodus erledigt E auch eine Auswahl nicht und lässt sie stehe
   expect(host.querySelector("[data-testid=notifications-picked]")?.textContent).toContain("2 selected");
 });
 
+it("S8-004: unter „Suggestions“ gibt es keine Auswahl aus der anderen Ansicht mehr", async () => {
+  const asked: Q[] = [], s = state([note(0, "seen"), note(1, "seen")]);
+  await act(async () => root.render(<NotificationsScreen client={client(async (q) => { asked.push(q); return []; }, s)} state={s} onNavigate={() => {}} showSuggestions />));
+  await press(list(), "a", { metaKey: true });
+  expect(host.querySelector("[data-testid=notifications-picked]")).toBeTruthy();
+  const tab = (name: string) => [...host.querySelectorAll<HTMLElement>("[data-testid=notifications-views] button, [data-testid=notifications-views] [role=radio]")].find((b) => b.textContent?.startsWith(name))!;
+  await act(async () => tab("Suggestions").click());
+  expect(host.querySelector("[data-testid=notifications-picked]")).toBeNull();
+  await act(async () => tab("All").click());
+  expect(host.querySelector("[data-testid=notifications-picked]")).toBeNull();
+  expect(asked.filter((q) => q.op === "inboxDone")).toEqual([]);
+});
+
 it("E1-028: lässt sich der Eingang nicht laden, steht das da, mit „Try again“", async () => {
   const s = { ...state([]), agents: undefined } as unknown as ShellState;
   const agentSnapshot = vi.fn(async () => { throw new Error("busy"); });
