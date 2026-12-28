@@ -83,7 +83,7 @@ export function localPlanBackend(
   const sessionFolder = (fallback: string) => {
     if (req.runID) {
       const run = new AgentStore(store).run(req.runID)?.data;
-      if (!run || run.status !== "running" || run.projectID !== projectID || run.agentID !== req.agentID) {
+      if (!run || run.status !== "running" || run.projectID !== projectID || ((projectID !== undefined || req.agentID !== undefined) && run.agentID !== req.agentID)) {
         throw new CodingError("This agent run is no longer active with the same project. Start it again.", 409);
       }
     }

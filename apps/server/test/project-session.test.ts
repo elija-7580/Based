@@ -48,6 +48,14 @@ it("keeps two same-name projects in their own folders and leaves unscoped sessio
   expect(s.create.mock.calls.map(([input]) => input.cwd)).toEqual([s.folder, s.first, s.first]);
 });
 
+it("allows unscoped capture jobs which select the engine without an agent ID", async () => {
+  const s = setup();
+  const { runID, policy } = s.request();
+  const backend = localPlanBackend(s.coding, s.host, s.store, { runID: runID!, policy }, undefined);
+  await expect(backend.create({ agent: "codex", cwd: s.first })).rejects.toThrow("Reached session creation");
+  expect(s.create).toHaveBeenCalledWith(expect.objectContaining({ cwd: s.first }));
+});
+
 it.each(["missing", "relative", "not found", "file", "outside", "link outside", "paused", "changed", "deleted"])("blocks a project with an unavailable folder (%s)", async reason => {
   const s = setup();
   const outside = join(s.root, "two-other");
