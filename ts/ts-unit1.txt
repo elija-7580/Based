@@ -28,8 +28,4 @@ agents-skills: 67/67 grün
   values     46/46 grün
 The above error occurred in the <Panel> component.
 React will try to recreate this component tree from scratch using the error boundary you provided, ViewBoundary.
-[31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 1 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
-[41m[1m FAIL [22m[49m [30m[46m @based/web [49m[39m src/mobile/NativeThings.test.tsx[2m > [22mersetzt eine fremde Änderung erst nach einem zweiten „Done“, auch wenn sie beim Prüfen der Formel kam
-    [90m105|[39m   [34mexpect[39m(form[33m?.[39merror)[33m.[39m[34mtoContain[39m([32m"changed somewhere else"[39m)[33m;[39m
-[2m      Tests [22m [1m[31m1 failed[39m[22m[2m | [22m[1m[32m9755 passed[39m[22m[2m | [22m[33m13 skipped[39m[90m (9769)[39m
-::error file=/home/runner/work/Based/Based/apps/web/src/mobile/NativeThings.test.tsx,title=[@based/web] src/mobile/NativeThings.test.tsx > ersetzt eine fremde Änderung erst nach einem zweiten „Done“%2C auch wenn sie beim Prüfen der Formel kam,line=105,column=23::AssertionError: the given combination of arguments (undefined and string) is invalid for this assertion. You can use an array, a map, an object, a set, a string, or a weakset instead of a string%0A ❯ src/mobile/NativeThings.test.tsx:105:23%0A%0A
+[2m      Tests [22m [1m[32m9760 passed[39m[22m[2m | [22m[33m13 skipped[39m[90m (9773)[39m
