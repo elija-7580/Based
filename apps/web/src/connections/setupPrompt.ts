@@ -133,3 +133,34 @@ export function secretSetupPrompt(s: SecretSetup): string {
     ].map((t, i) => `${i + 1}. ${t}`),
   ].join("\n");
 }
+
+export interface AppSetup {
+  provider: string;
+  /** Wie der Anbieter die App nennt („MCP app“, „MCP connector“). */
+  kind: string;
+  url: string;
+  /** Rückkehr-Adresse dieses Geräts. */
+  redirect?: string | undefined;
+  settings?: readonly string[] | undefined;
+}
+
+/** Auftrag für eine KI mit Browser: beim Anbieter eine eigene App für Based anlegen (Slack, Asana, HubSpot …). */
+export function appSetupPrompt(s: AppSetup): string {
+  return [
+    `Set up a new ${s.kind} named “Based” in my ${s.provider} account. Tell me briefly what you are doing.`,
+    "",
+    "Rules:",
+    ...RULES.map((r) => `- ${r}`),
+    "",
+    "Steps:",
+    ...[
+      `Open ${s.url}, tell me which account is signed in and wait until I confirm it.`,
+      `Fill in the form for a new ${s.kind} named “Based”. If there already is one, ask me before you use it.`,
+      ["Set exactly this:",
+        `   - Redirect address: ${plainURL(s.redirect) ?? "the redirect address Based shows next to the client fields (ask me for it)"}`,
+        ...(s.settings ?? []).map((r) => `   - ${r}`)].join("\n"),
+      handOver("the button that creates it or shows the secret", "the client ID and client secret"),
+      `Once I say it is hidden, check that “Based” is in the list and finish.`,
+    ].map((t, i) => `${i + 1}. ${t}`),
+  ].join("\n");
+}

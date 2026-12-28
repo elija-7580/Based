@@ -117,6 +117,9 @@
   "control a connected browser 390 {theme}",
   "control a connected browser 900 {theme}"
  ],
+ "common-services.spec.ts": [
+  "Häufige Dienste ({theme}): eigene App bei Asana eintragen, falsches Geheimnis erklären, verbinden"
+ ],
  "connected-link.spec.ts": [
   "Connected: Person mit Projekt verbinden, lösen, rückgängig ({theme})"
  ],

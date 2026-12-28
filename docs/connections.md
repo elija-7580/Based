@@ -57,13 +57,17 @@ issues and pull requests. A new form with a setup at the provider gets the butto
 ## Logos
 
 `apps/web/src/connections/logoMarks.ts` holds every mark, and `logoFor(id)` decides what an offer shows.
-`ConnectionIcon.tsx` only draws it. The rule (decided 22 December 2026, can be changed per provider in one line):
+`ConnectionIcon.tsx` only draws it. The rule (22 December 2026, changed on 28 December 2026):
 
-- **Original logo** only where the vendor allows it in a list of things an app connects to, unmodified and in its
-  own colour (or in the text colour for one-colour marks). Paths come from Simple Icons 16.41.0 (CC0-1.0); the
-  four-colour Google "G" follows Google's sign-in branding guidelines.
-- **Neutral sign or a letter** where the vendor does not allow it or asks for permission first: iCloud shows a plain
-  cloud (Apple does not let third parties use the Apple logo or its product icons, only the name), Slack (not in the catalogue yet) may only appear as text.
+- **Original logo** wherever there is one, unmodified and in its own colour, or in the text colour for one-colour marks
+  that would be hard to see on a light or dark page (Intercom, PayPal, Miro, PostHog). Sources: Simple Icons 16.41.0 and
+  13.0.0 for Canva (CC0-1.0), gilbarbara/logos for Slack and monday.com (CC0-1.0), theSVG 4.1.11 for Fastmail, Granola
+  and Attio (MIT); the four-colour Google "G" follows Google's sign-in branding guidelines.
+- **Neutral sign or a letter** where there is no mark: iCloud shows a plain cloud (Apple does not let third parties use
+  the Apple logo or its product icons, only the name), Fireflies its first letter.
+- **Vendors with their own terms** (their logos are shown by Elijá's decision of 28 December 2026): Atlassian, HubSpot and Cloudflare
+  ask for written permission, Asana allows its logo only to authorised partners, Slack allows only its name. Check this
+  again before a commercial release. If a vendor objects, remove its mark in `logoMarks.ts` and add a letter to `LETTERS`.
 - **AI providers** show their logo wherever a model, a subscription or an AI app is named (Elijá, 26 December 2026):
   `ModelLogo` / `ModelName` in `ConnectionIcon.tsx`, chosen by `modelMark(model)`: the maker of the model, else the
   service it runs on, nothing when unknown. Ollama models always show Ollama, because their names are free text.
@@ -72,11 +76,14 @@ issues and pull requests. A new form with a setup at the provider gets the butto
   a letter, remove `openai` from `MARKS`, `MAKERS`, `NAMES` and the list in `logoFor`.
   `openai`, `qwen` and `grok` come from Lobe Icons 1.107.0 (MIT), the others from Simple Icons.
 - **iPhone:** `node apps/mobile/ios/signs.mjs` writes the same marks to `LogoPaths.swift`; a sign named `logo.<id>` draws them.
+  Marks in `COLOR_MARKS` (Slack, monday.com, Fastmail, Granola, Attio) are not drawn there yet; the row shows its first letter.
 - Read on the vendors' pages on 22 December 2026: Apple, Slack, OpenAI, Google (product icons and Drive), GitHub.
   The other marks (Notion, Stripe, Linear, Sentry, Vercel, Supabase, Neon, Netlify, Airtable, Infomaniak, Claude,
   Ollama, OpenRouter) follow the common practice of naming a compatible product and were not read one by one.
+- Read on 28 December 2026: Atlassian, HubSpot, Cloudflare and Asana (see above). Not read: ClickUp, monday.com, Todoist,
+  GitLab, Intercom, Zapier, PayPal, Miro, Webflow, PostHog, Hugging Face, Box, Canva, Fastmail, Granola, Attio.
 - The marks are trademarks of their owners. They are not part of Based's AGPL licence and say nothing about a
-  partnership. A new provider gets a mark only after its usage rules were read; without one it shows a letter.
+  partnership. For a new provider read its usage rules first; if they forbid the logo, ask before adding it.
 - No mark is loaded from the network. Everything is an inline path in the bundle.
 
 ## Signing in with the browser (OAuth)
@@ -89,10 +96,21 @@ server (see "One sign-in for every device"). Nothing of it is in the record or s
 
 - Mac app: the sign-in page opens in the default browser and returns to the local Based server
   (`http://127.0.0.1:<port>/oauth/callback`, `apps/server/src/oauth-routes.ts`), which keeps code and state in memory
-  for ten minutes and hands them once to the owner (`GET /local/oauth/result`). The opener may only open the
-  providers' sign-in hosts (`apps/desktop/src-tauri/capabilities/default.json`); a new provider needs its host there.
+  for ten minutes and hands them once to the owner (`GET /local/oauth/result`). The page is
+  opened with `open_external`, the same way as every link in the app, and only over https. A new provider needs no
+  entry in the desktop app.
 - Browser: a small window returns to the app's own address; `connections/oauthReturn.ts` passes the code to the tab
   over a `BroadcastChannel` and closes the window.
+
+Some vendors accept no registration at run time: Slack, Asana, HubSpot, Box and Dropbox. Their catalog entries carry
+`ownApp`: the person creates an app at the vendor once (the form shows the redirect address and offers a setup prompt)
+and enters its client ID and secret. Both are kept with the sign-in under `mcp-oauth:<connection id>` (`own: true`),
+never in the record, and Based never replaces them by registering itself. A wrong secret means: remove and connect again.
+
+Not in the catalog, as of 28 December 2026: Figma, Shopify and Square only accept clients they approved. Calendly wants
+an https redirect address, which the Mac app does not have. Microsoft's own servers for Outlook and Teams are a preview
+for companies. Outlook and Teams actions are available through Zapier. The addresses come from the vendors' documentation;
+none of the services added on that day was tried with a real account.
 
 Tokens are renewed with the refresh token before each connect. Without a valid sign-in the row says "Not connected"
 and its action is "Sign in again".
