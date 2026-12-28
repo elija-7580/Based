@@ -27,7 +27,8 @@ export interface ListKey { key: string; altKey?: boolean; metaKey?: boolean; ctr
 export function listKeyAction(e: ListKey, index: number, count: number): ListAction | undefined {
   if (e.metaKey || e.ctrlKey) return undefined;
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-  if (k === "Enter") return index >= 0 ? { kind: "open", beside: !!e.altKey } : undefined;
+  // Gehalten öffnete ⌥Enter eine Ansicht nach der anderen daneben (Astra, E15-027).
+  if (k === "Enter") return index >= 0 && !e.repeat ? { kind: "open", beside: !!e.altKey } : undefined;
   if (e.altKey) return undefined;
   if (k === "Escape") return index >= 0 ? { kind: "clear" } : undefined;
   if (!count) return undefined;
@@ -57,6 +58,10 @@ export interface ListKeysOptions {
   initial?: number;
 }
 
+/** Was die Liste kann, für die Kurzanzeige beim Halten von ⌘ (keymap.ts, `listSupport`); „none“: nur blättern. */
+export const listActions = (o: Pick<ListKeysOptions, "onOpen" | "onDone" | "onToggle">): string =>
+  [o.onOpen && "open beside", o.onDone && "done", o.onToggle && "select"].filter(Boolean).join(" ") || "none";
+
 export function useListKeys(opts: ListKeysOptions) {
   const [index, setIndex] = useState(opts.initial ?? -1);
   const ref = useRef(opts);
@@ -65,6 +70,8 @@ export function useListKeys(opts: ListKeysOptions) {
   useEffect(() => { setIndex((i) => (i >= opts.count ? opts.count - 1 : i)); }, [opts.count]);
   const onKeyDown = useCallback((e: KeyboardEvent<HTMLElement>) => {
     if (e.defaultPrevented || (e.target !== e.currentTarget && ownsPlainKeys(e.target))) return;
+    // Enter auf einem Knopf oder Link in der Liste gehört ihm, nicht der gewählten Zeile (Astra, E15-007).
+    if (e.key === "Enter" && e.target !== e.currentTarget && (e.target as Element).closest("button, a[href], summary, [role=button], [role=link], [role=checkbox], input")) return;
     const o = ref.current;
     const a = listKeyAction(e, index, o.count);
     if (!a) return;
@@ -83,6 +90,6 @@ export function useListKeys(opts: ListKeysOptions) {
     index,
     setIndex,
     /** An das Element der Liste; es braucht den Fokus (tabIndex 0), damit die Tasten ankommen. */
-    props: { tabIndex: 0, onKeyDown, "data-list-keys": "", "data-arrow-nav": "off" } as const,
+    props: { tabIndex: 0, onKeyDown, "data-list-keys": listActions(opts), "data-arrow-nav": "off" } as const,
   };
 }

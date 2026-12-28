@@ -48,6 +48,15 @@ export function guestIDFromSearch(search: string): string | undefined {
   return id && /^[0-9a-f]{16}$/.test(id) ? id : undefined;
 }
 
+/**
+ * Adresse des Gast-Tabs. Die Seite aus dem Link steht in ihr, nicht beim Zugang: Zwei Links derselben Freigabe teilen
+ * sich den Zugang, aber jeder Tab öffnet nach dem Neuladen seine Seite (Astra, E15-011).
+ */
+export const guestSearch = (id: string, page?: string): string => `?guest=${id}` + (page ? `&page=${encodeURIComponent(page)}` : "");
+
+/** `&page=<id>` lesen: die Unterseite aus dem Link dieses Tabs. */
+export const guestPageFromSearch = (search: string): string | undefined => new URLSearchParams(search).get("page") || undefined;
+
 /** Was der Gast-Start braucht: verschlüsselter Speicher für benannte Geheimnisse. */
 export interface GuestVault {
   getSecret(name: string): Promise<string | undefined>;
@@ -58,7 +67,7 @@ const secretName = (id: string) => `guest:${id}`;
 
 export async function rememberGuest(vault: GuestVault, cfg: GuestConfig): Promise<string> {
   const id = await guestID(cfg);
-  await vault.setSecret(secretName(id), JSON.stringify(cfg));
+  await vault.setSecret(secretName(id), JSON.stringify({ server: cfg.server, secret: cfg.secret }));
   return id;
 }
 
@@ -81,9 +90,9 @@ export async function loadGuest(vault: GuestVault, id: string): Promise<GuestCon
 export interface GuestMe { kind: string; name: string; pages: { id: string; title: string; role: string }[]; workspace?: string; ownTrash?: boolean }
 
 /** Wer bin ich auf dem Server? `undefined` bei 401/403 (Link widerrufen oder abgelaufen) oder Netzfehler. */
-export async function fetchGuestMe(cfg: GuestConfig, fetcher: typeof fetch = (...a) => fetch(...a)): Promise<GuestMe | "revoked" | undefined> {
+export async function fetchGuestMe(cfg: GuestConfig, fetcher: typeof fetch = (...a) => fetch(...a), signal?: AbortSignal): Promise<GuestMe | "revoked" | undefined> {
   try {
-    const r = await fetcher(`${cfg.server.replace(/\/+$/, "")}/share/v1/me`, { headers: { Authorization: `Bearer ${cfg.secret}` } });
+    const r = await fetcher(`${cfg.server.replace(/\/+$/, "")}/share/v1/me`, { headers: { Authorization: `Bearer ${cfg.secret}` }, ...(signal ? { signal } : {}) });
     if (r.status === 401 || r.status === 403 || r.status === 404) return "revoked";
     if (!r.ok) return undefined;
     return (await r.json()) as GuestMe;
@@ -263,6 +272,9 @@ export function takeGuestNotice(kv: Pick<Storage, "getItem" | "removeItem"> = se
   } catch { return undefined; }
 }
 
+/** So lange darf eine Abfrage unterwegs sein, bevor die nächste sie ersetzt. */
+const STUCK_MS = 5000;
+
 /**
  * BSD-235 Teil 3: Widerruf wirkt, während der Gast die Seite offen hat. Prüft `/share/v1/me` alle `intervalMs`, beim
  * Zurückkommen ins Fenster und wenn `poke()` gerufen wird (z. B. bei einem Sync-Fehler); ist der Link widerrufen oder
@@ -270,16 +282,17 @@ export function takeGuestNotice(kv: Pick<Storage, "getItem" | "removeItem"> = se
  */
 export function watchGuestRevocation(cfg: GuestConfig, onRevoked: () => void, o: { intervalMs?: number; fetcher?: typeof fetch; events?: Pick<EventTarget, "addEventListener" | "removeEventListener">; onAccess?: (me: GuestMe) => void } = {}): { stop(): void; poke(): void } {
   let stopped = false;
-  let busy = false;
+  /** Die laufende Anfrage. Hängt sie (Netz weg, Rechner schlief), löst die nächste sie ab (Astra, E15-016). */
+  let running: { since: number; abort: AbortController } | undefined;
   const check = async () => {
-    if (stopped || busy) return;
-    busy = true;
-    try {
-      const me = await fetchGuestMe(cfg, o.fetcher);
-      if (stopped) return;
-      if (me === "revoked") { stop(); onRevoked(); }
-      else if (me) o.onAccess?.(me);
-    } finally { busy = false; }
+    if (stopped || (running && Date.now() - running.since < STUCK_MS)) return;
+    running?.abort.abort();
+    const mine = running = { since: Date.now(), abort: new AbortController() };
+    const me = await fetchGuestMe(cfg, o.fetcher, mine.abort.signal);
+    if (stopped || running !== mine) return;
+    running = undefined;
+    if (me === "revoked") { stop(); onRevoked(); }
+    else if (me) o.onAccess?.(me);
   };
   const timer = setInterval(() => void check(), o.intervalMs ?? 15_000);
   const events = o.events ?? globalThis;
@@ -287,6 +300,7 @@ export function watchGuestRevocation(cfg: GuestConfig, onRevoked: () => void, o:
   for (const e of ["focus", "online", "visibilitychange"]) events.addEventListener(e, onEvent);
   function stop() {
     stopped = true;
+    running?.abort.abort();
     clearInterval(timer);
     for (const e of ["focus", "online", "visibilitychange"]) events.removeEventListener(e, onEvent);
   }

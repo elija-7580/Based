@@ -8,13 +8,16 @@
 import type { StoreClient } from "../worker/client.js";
 import { isGuest } from "./guest.js";
 
-/** Die Seiten, die „Restore“ für diese Auswahl zurückholt: für Gäste samt gelöschter Seiten darüber. */
+/**
+ * Die Seiten, die „Restore“ für diese Auswahl zurückholt: für Gäste samt gelöschter Seiten darüber. Lassen sich die
+ * nicht ermitteln, scheitert es: Ohne sie nähme der Server die Seite nicht an (Astra, E15-015).
+ */
 export async function restoreTargets(client: Pick<StoreClient, "command">, ids: readonly string[], trash: readonly { id: string }[], guest: boolean = isGuest()): Promise<string[]> {
   if (!guest) return [...ids];
   const inTrash = new Set(trash.map((e) => e.id));
   const out = new Set(ids);
   for (const id of ids) {
-    const above = await client.command<string[]>({ op: "pageAncestors", id }).catch(() => []);
+    const above = await client.command<string[]>({ op: "pageAncestors", id });
     for (const a of above) if (inTrash.has(a)) out.add(a);
   }
   return [...out];

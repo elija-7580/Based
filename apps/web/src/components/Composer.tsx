@@ -104,10 +104,13 @@ function ComposerField({ client, modelPicker, showDetails, onSubmit, busy = fals
   const [pickedState, setPicked] = useState<Record<Menu["key"], string>>({ agent: "Main", compute: "Auto", permission: "Ask before edits" });
   const picked = { ...pickedState, ...pickedProp };
   const draft = composerDraft(draftKey);
+  /** Zählt jede Änderung am Feld; `sentAt` ist der Stand beim Senden (ein neu geöffnetes Feld kennt keinen und beginnt bei null). */
+  const typed = useRef(0), sentAt = useRef(0);
   const [text, setTextState] = useState(draft.read);
   useEffect(() => { if (draftKey) onDraftChange?.(text); }, [draftKey]);
   const setText = (t: string) => {
     draft.write(t);
+    if (t !== source.current || t !== text) typed.current++;
     setTextState(t);
     onDraftChange?.(t);
   };
@@ -116,8 +119,8 @@ function ComposerField({ client, modelPicker, showDetails, onSubmit, busy = fals
   source.current = text;
   const shown = shownMentions(text);
   const caret = useRef<number>(undefined);
-  const setShown = (value: string) => {
-    const next = editShownMentions(source.current, value);
+  const setShown = (value: string, at?: number) => {
+    const next = editShownMentions(source.current, value, at);
     source.current = next.text;
     if (shownMentions(next.text) !== value) caret.current = next.cursor;
     setText(next.text);
@@ -135,7 +138,7 @@ function ComposerField({ client, modelPicker, showDetails, onSubmit, busy = fals
     setOpen(null);
     trigger.current?.focus({ preventScroll: true });
   };
-  const mention = useComposeMention(client, setShown, "inline");
+  const mention = useComposeMention(client, (value) => setShown(value), "inline");
   const slash = useComposeCommands(shown, commands, setShown, disabled);
   const field = useRef<HTMLTextAreaElement>(null);
   const live = onSubmit !== undefined;
@@ -149,7 +152,8 @@ function ComposerField({ client, modelPicker, showDetails, onSubmit, busy = fals
     setSending(delivery.busy());
     return delivery.subscribe(accepted => {
       setSending(delivery.busy());
-      if (accepted !== undefined) setTextState(now => now === accepted ? "" : now);
+      // „Weiter“ senden, ändern und wieder „Weiter“ schreiben ist die nächste Nachricht: Sie bleibt (Astra, E15-005).
+      if (accepted !== undefined && sentAt.current === typed.current) setTextState(now => now === accepted ? "" : now);
     });
   }, [delivery]);
   const dictation = useDictation(field, setShown, !live || disabled || sending, draftKey);
@@ -157,12 +161,13 @@ function ComposerField({ client, modelPicker, showDetails, onSubmit, busy = fals
   const submit = () => {
     if (!onSubmit || disabled || sendDisabled || sending || dictation.active || !text.trim()) return;
     setFailed(undefined);
-    const sent = text;
+    const sent = text, at = draft.revision();
+    sentAt.current = typed.current;
     const done = (ok: boolean | void) => {
       if (ok === false) { delivery.finish(); return; }
-      draft.acknowledge(sent);
+      draft.acknowledge(sent, at);
       // Nur leeren, wenn inzwischen nichts Neues getippt wurde
-      setTextState((now) => { if (now === sent) { onDraftChange?.(""); return ""; } return now; });
+      setTextState((now) => { if (now === sent && sentAt.current === typed.current) { onDraftChange?.(""); return ""; } return now; });
       delivery.finish(sent);
       if (mayRefocus(field.current)) field.current?.focus();
     };
@@ -291,7 +296,7 @@ function ComposerField({ client, modelPicker, showDetails, onSubmit, busy = fals
             data-autofocus={autoFocus || undefined}
             onChange={(e) => {
               dictation.cancel();
-              setShown(e.target.value);
+              setShown(e.target.value, e.target.selectionEnd);
               mention.onInput(e);
             }}
             {...(slash.controls ? { "aria-controls": slash.controls } : {})}

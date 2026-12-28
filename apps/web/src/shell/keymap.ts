@@ -32,7 +32,7 @@ export interface KeyEntry {
   menuSeparator?: boolean;
   /** Anderer Text im Mac-Menü (dort mit „…“ und in Titelschreibweise). */
   menuLabel?: string;
-  /** Nur mit eingeschalteter AI. */
+  /** Nur mit eingeschalteter AI: was es ohne sie nicht gibt, nicht der ganze Bereich (Astra, E15-029). */
   ai?: boolean;
   /** Erscheint in der Kurzanzeige beim Halten von ⌘ (die wichtigsten je Stelle). */
   hud?: boolean;
@@ -151,22 +151,22 @@ export const KEYMAP: readonly KeyEntry[] = [
   { ...on("calendar.delete", "remove", "Delete the selected event (Based: with undo; connected calendars: opens it to confirm)", "Calendar"), keys: "Backspace / Delete" },
   { id: "calendar.today", label: "Go to today", keys: "T", scope: "area", area: "Calendar", group: "Calendar", hud: true },
   // Bereich Tasks (tasks/TaskTracker.tsx): gilt im Tracker, solange kein Feld bearbeitet wird
-  { id: "tasks.move", label: "Next or previous task", keys: "J / K", scope: "area", area: "Tasks", group: "Tasks", ai: true },
-  on("tasks.new", "create", "New task", "Tasks", { ai: true, hud: true }),
-  { id: "tasks.open", label: "Open the task (on its name), or change the cell", keys: "Enter", scope: "area", area: "Tasks", group: "Tasks", ai: true },
-  on("tasks.rename", "edit", "Rename the task, or change the cell", "Tasks", { ai: true, hud: true }),
+  { id: "tasks.move", label: "Next or previous task", keys: "J / K", scope: "area", area: "Tasks", group: "Tasks" },
+  on("tasks.new", "create", "New task", "Tasks", { hud: true }),
+  { id: "tasks.open", label: "Open the task (on its name), or change the cell", keys: "Enter", scope: "area", area: "Tasks", group: "Tasks" },
+  on("tasks.rename", "edit", "Rename the task, or change the cell", "Tasks", { hud: true }),
   on("tasks.assign", "assign", "Assign the task (or GitHub issue) to an agent, squad or person", "Tasks", { ai: true, hud: true }),
-  on("tasks.search", "search", "Search the tasks", "Tasks", { ai: true }),
-  { id: "tasks.status", label: "Change the status", keys: "S", scope: "area", area: "Tasks", group: "Tasks", ai: true, hud: true },
-  on("tasks.done", "done", "Mark the task or the selected tasks as completed", "Tasks", { ai: true, hud: true }),
-  on("tasks.select", "select", "Select the task (Shift: up to the last selected)", "Tasks", { ai: true }),
-  on("tasks.selectAll", "selectAll", "Select all tasks in this view", "Tasks", { ai: true }),
-  { id: "tasks.cells", label: "Move between cells or cards", keys: "Arrows", scope: "area", area: "Tasks", group: "Tasks", ai: true },
-  { id: "tasks.views", label: "Switch view: list, board, Gantt …", keys: "1–9", scope: "area", area: "Tasks", group: "Tasks", ai: true },
+  on("tasks.search", "search", "Search the tasks", "Tasks"),
+  { id: "tasks.status", label: "Change the status", keys: "S", scope: "area", area: "Tasks", group: "Tasks", hud: true },
+  on("tasks.done", "done", "Mark the task or the selected tasks as completed", "Tasks", { hud: true }),
+  on("tasks.select", "select", "Select the task (Shift: up to the last selected)", "Tasks"),
+  on("tasks.selectAll", "selectAll", "Select all tasks in this view", "Tasks"),
+  { id: "tasks.cells", label: "Move between cells or cards", keys: "Arrows", scope: "area", area: "Tasks", group: "Tasks" },
+  { id: "tasks.views", label: "Switch view: list, board, Gantt …", keys: "1–9", scope: "area", area: "Tasks", group: "Tasks" },
   { id: "tasks.workflow", label: "Workflow: who works on a task in which status", keys: "W", scope: "area", area: "Tasks", group: "Tasks", ai: true },
   { id: "tasks.issues.move", label: "GitHub issues: next column", keys: "H / L", scope: "area", area: "Tasks", group: "Tasks", ai: true },
   { id: "tasks.issues.github", label: "GitHub issues: open on GitHub", keys: "O", scope: "area", area: "Tasks", group: "Tasks", ai: true },
-  { id: "tasks.close", label: "Close the task", keys: "Escape", scope: "area", area: "Tasks", group: "Tasks", ai: true },
+  { id: "tasks.close", label: "Close the task", keys: "Escape", scope: "area", area: "Tasks", group: "Tasks" },
 
   // MARK: Bereich Connections (apps/web/src/connections) – j/k, Enter und Esc stehen unter „Lists“
   { id: "connections.pause", label: "Pause or resume the selected connection", keys: "P", scope: "area", area: "Connections", group: "Connections" },
@@ -253,12 +253,12 @@ export const KEYMAP: readonly KeyEntry[] = [
 
   // MARK: Home (die gemeinsamen Listentasten stehen unter „Lists“)
   on("home.undo", "undo", "Take back mark done", "Home"),
-  { ...on("home.allow", "allow", "Allow what an agent asks (Shift: always)", "Home"), keys: ALLOW },
-  on("home.deny", "deny", "Deny what an agent asks", "Home"),
+  { ...on("home.allow", "allow", "Allow what an agent asks (Shift: always)", "Home", { ai: true }), keys: ALLOW },
+  on("home.deny", "deny", "Deny what an agent asks", "Home", { ai: true }),
   on("home.assign", "assign", "Assign the selected task to an agent or squad", "Home", { ai: true }),
   { id: "approval.allow", action: "allow", label: "Allow the oldest request on screen (Shift: always)", keys: ALLOW, scope: "global", group: ACT, ai: true },
   { id: "approval.deny", action: "deny", label: "Deny the oldest request on screen", keys: ACTION_KEYS.deny, scope: "global", group: ACT, ai: true },
-  on("home.ask", "ask", "Tell Based what to do (Esc: back to the list)", "Home"),
+  on("home.ask", "ask", "Tell Based what to do (Esc: back to the list)", "Home", { ai: true }),
 
   // MARK: einfache Tabelle im Text
   { id: "table.tab", label: "Next or previous cell (adds a row at the end)", keys: "Tab / Shift+Tab", scope: "table", group: "Simple table", hud: true },
@@ -347,7 +347,7 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "calls.record", label: "Start or stop recording", keys: "R", scope: "area", area: "Meetings", group: "Meetings" },
   { id: "calls.task", label: "Make a task from the paragraph", keys: "T", scope: "area", area: "Meetings", group: "Meetings" },
   { id: "calls.notes", label: "Open the notes page", keys: "O", scope: "area", area: "Meetings", group: "Meetings" },
-  on("calls.ask", "ask", "Ask Based about the recording", "Meetings"),
+  on("calls.ask", "ask", "Ask Based about the recording", "Meetings", { ai: true }),
   on("calls.more", "more", "More actions", "Meetings"),
   on("calls.rename", "edit", "Rename the recording", "Meetings"),
   on("calls.delete", "remove", "Delete the recording (asks first)", "Meetings"),
@@ -361,8 +361,8 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "people.call", label: "Call", keys: "T", scope: "area", area: "People", group: "People" },
   { id: "people.log", label: "Log contact: you were in touch today", keys: "L", scope: "area", area: "People", group: "People" },
   { id: "people.pipeline", label: "Add to a pipeline", keys: "P", scope: "area", area: "People", group: "People" },
-  on("people.assign", "assign", "Assign to an agent", "People"),
-  on("people.ask", "ask", "Ask Based about the person or company", "People"),
+  on("people.assign", "assign", "Assign to an agent", "People", { ai: true }),
+  on("people.ask", "ask", "Ask Based about the person or company", "People", { ai: true }),
   on("people.archive", "done", "Archive, or bring back from the archive", "People", { hud: true }),
   on("people.more", "more", "More actions", "People"),
   on("people.rename", "edit", "Edit the name", "People"),
@@ -455,7 +455,7 @@ const SCOPE_TITLE: Record<KeyScope, string> = {
 
 /**
  * Codex-Review F10 (13.12.2026): was eine Liste wirklich kann, sagt sie selbst in `data-list-keys` (Wörter aus
- * „open beside done select“; bewegen geht immer). Ohne Angabe gilt nur „open“. Die Kurzanzeige zeigt nur das.
+ * „open beside done select“; bewegen geht immer). Ohne Angabe gilt nur „open“, mit „none“ nur Bewegen. Die Kurzanzeige zeigt nur das.
  */
 export type ListAction = "open" | "beside" | "done" | "select";
 const LIST_NEEDS: Record<string, ListAction> = { "list.open": "open", "list.beside": "beside", "list.done": "done", "list.select": "select", "list.clear": "select" };
@@ -463,6 +463,7 @@ export function listSupport(el: ScopeTarget | null | undefined): ReadonlySet<Lis
   const host = el?.closest("[data-list-keys]") as (ScopeTarget & { getAttribute?(n: string): string | null }) | null | undefined;
   if (!host) return undefined;
   const raw = host.getAttribute?.("data-list-keys")?.trim() ?? "";
+  if (raw === "none") return new Set();
   return new Set((raw ? raw.split(/\s+/) : ["open"]) as ListAction[]);
 }
 
@@ -556,8 +557,8 @@ for (const [id, label, keys] of [
   on("home.selectAll", "selectAll", "Select everything that can be marked done", "Home"),
 );
 (KEYMAP as KeyEntry[]).push(
-  { id: "home.retry", label: "Retry failed run", keys: "R", scope: "area", area: "Home", group: "Home" },
-  { id: "home.followUp", label: "Follow up on the selected run", keys: "F", scope: "area", area: "Home", group: "Home" },
+  { id: "home.retry", label: "Retry failed run", keys: "R", scope: "area", area: "Home", group: "Home", ai: true },
+  { id: "home.followUp", label: "Follow up on the selected run", keys: "F", scope: "area", area: "Home", group: "Home", ai: true },
 );
 for (let digit = 1; digit <= 9; digit++) {
   (KEYMAP as KeyEntry[]).push({ id: "find.result." + digit, label: "Open result " + digit, keys: "Ctrl+Shift+" + digit, scope: "area", area: "Quick Find", group: "Quick Find" });

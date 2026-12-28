@@ -11,6 +11,8 @@ import { ActivePane, PaneTab } from "./areaSidebar.js";
 export interface DraftOwner {
   /** Wovon der Entwurf ist, für die Rückfrage („notes.txt“). */
   label: string;
+  /** Welches Ding: Zeigt dieselbe Ansicht bei der Antwort ein anderes, gilt die Antwort nicht dafür. Ohne `id` zählt `label`. */
+  id?: string | undefined;
   dirty(): boolean;
   /** Speichern; `false`, wenn es nicht geklappt hat (dann bleibt man). */
   save(): Promise<boolean>;
@@ -55,14 +57,24 @@ export function anyDirtyDraft(): boolean {
  */
 export async function confirmLeave(owner?: DraftOwner, ask = askThree, tabs?: readonly string[]): Promise<boolean> {
   if (owner) return !owner.dirty() || askOwner(owner, ask);
-  // Nach jeder Antwort neu nachsehen: während der Frage kann eine Ansicht dazugekommen sein. Jeder wird einmal gefragt.
+  // Nach jeder Antwort neu nachsehen: während der Frage kann eine Ansicht dazugekommen sein. Jeder Stand wird einmal
+  // gefragt; `asked` hält nur Entwürfe, die nach ihrer Antwort gar nicht sauber wurden (Astra, E15-008).
   const asked = new Set<DraftOwner>();
   for (;;) {
     const next = [...owners].find((o) => !asked.has(o) && lies(o, tabs) && o.dirty());
     if (!next) return true;
-    asked.add(next);
     if (!(await askOwner(next, ask))) return false;
+    if (!(await settled(next))) asked.add(next);
   }
+}
+
+/** Ist der Entwurf nach „Save“ oder „Discard“ sauber? Die Ansicht erfährt es erst mit dem nächsten Zeichnen. */
+async function settled(o: DraftOwner): Promise<boolean> {
+  for (let n = 0; n < 10; n++) {
+    if (!o.dirty()) return true;
+    await new Promise((r) => setTimeout(r, 0));
+  }
+  return !o.dirty();
 }
 
 function askOwner(o: DraftOwner, ask: typeof askThree): Promise<boolean> {
@@ -70,11 +82,17 @@ function askOwner(o: DraftOwner, ask: typeof askThree): Promise<boolean> {
   const pending = asking.get(o);
   if (pending) return pending;
   const answer = line.then(async () => {
-    if (!o.dirty()) return true;
-    const a = await ask(`“${o.label}” has changes that aren't saved yet.`, { title: "Unsaved changes", okLabel: "Save", altLabel: "Discard", cancelLabel: "Keep editing" });
-    if (a === "ok") return o.save();
-    if (a === "alt") { o.discard(); return true; }
-    return false;
+    for (;;) {
+      if (!o.dirty()) return true;
+      const about = o.id ?? o.label;
+      const a = await ask(`“${o.label}” has changes that aren't saved yet.`, { title: "Unsaved changes", okLabel: "Save", altLabel: "Discard", cancelLabel: "Keep editing" });
+      if (a !== "ok" && a !== "alt") return false;
+      // Die Ansicht zeigt inzwischen ein anderes Ding: neu fragen, mit seinem Namen (Astra, E15-006).
+      if ((o.id ?? o.label) !== about) continue;
+      if (a === "ok") return o.save();
+      o.discard();
+      return true;
+    }
   }).finally(() => { asking.delete(o); });
   asking.set(o, answer);
   line = answer.catch(() => undefined);
@@ -96,6 +114,7 @@ export function useDraftOwner(owner: Omit<DraftOwner, "active" | "tab">): DraftO
   tabRef.current = tab;
   const stable = useRef<DraftOwner>({
     get label() { return latest.current.label; },
+    get id() { return latest.current.id; },
     dirty: () => latest.current.dirty(),
     save: () => latest.current.save(),
     discard: () => latest.current.discard(),

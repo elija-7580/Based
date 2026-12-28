@@ -17,7 +17,7 @@ import { aiSetting } from "./shell/ai.js";
 import { deviceNode, guestDeviceNode, lazyStoreSetting, propertyRecordsSetting, recentPages, secretVault, startPage, syncConfig, watchInboxLedger } from "./shell/storage.js";
 import type { SyncConfig } from "./worker/protocol.js";
 import { memberSelf, signedOutHere } from "./shell/members.js";
-import { fetchGuestMe, guestAccessChange, guestHasNothing, guestIDFromSearch, guestStartPage, keepGuestNotice, leaveGuest, loadGuest, parseShareFragment, rememberGuest, setGuestAccess, takeGuestNotice, watchGuestRevocation, type GuestConfig, type GuestMe } from "./shell/guest.js";
+import { fetchGuestMe, guestAccessChange, guestHasNothing, guestIDFromSearch, guestPageFromSearch, guestSearch, guestStartPage, keepGuestNotice, leaveGuest, loadGuest, parseShareFragment, rememberGuest, setGuestAccess, takeGuestNotice, watchGuestRevocation, type GuestConfig, type GuestMe } from "./shell/guest.js";
 import { memoryKV, SecretStore } from "./shell/secrets.js";
 import { firstRun, welcomeAllowed } from "./shell/firstRun.js";
 import { handleOAuthReturn } from "./connections/oauthReturn.js";
@@ -171,7 +171,7 @@ if (handleOAuthReturn()) {
       // Echtzeit-Text wie beim Besitzer (27.12.2026); wo ihn der Server Gästen nicht gibt, bleibt es beim Sync.
       syncConfig.set({ url: config.server, token: config.secret });
       document.title = "Shared · Based";
-      start({ id, config, me, start: guestStartPage(config, me) });
+      start({ id, config, me, start: guestStartPage({ ...config, page: guestPageFromSearch(location.search) ?? config.page }, me) });
     });
   }
 }
@@ -179,7 +179,7 @@ if (handleOAuthReturn()) {
 /** In den Gast-Modus für diesen Link: Konfiguration verschlüsselt ablegen, den Tab unter `?guest=<id>` neu laden. */
 function enterGuest(config: GuestConfig) {
   void rememberGuest(secretVault(), config).then(
-    (id) => location.replace(`${location.pathname}?guest=${id}`),
+    (id) => location.replace(location.pathname + guestSearch(id, config.page)),
     () => location.replace(location.pathname),
   );
 }

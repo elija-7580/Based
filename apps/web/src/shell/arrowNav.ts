@@ -88,16 +88,22 @@ export function reachesEnd(end: "first" | "last", row: { top: number; bottom: nu
   return end === "first" ? row.top - content.top < height * 1.5 : content.bottom - row.bottom < height * 1.5;
 }
 
-function treeEnd(tree: HTMLElement, end: "first" | "last", tries = 10) {
+/** Jede Taste im Baum beendet einen Sprung, der noch auf seine Zeile wartet. */
+let treeMove = 0;
+
+function treeEnd(tree: HTMLElement, end: "first" | "last", tries = 10, move = treeMove) {
   tree.scrollTop = end === "first" ? 0 : tree.scrollHeight;
   // Die Liste zeichnet erst nach dem Rollen: warten, bis die äußerste Zeile wirklich da ist – sonst blieb der Fokus
   // mitten in der Liste stehen, bei der obersten Zeile des alten Ausschnitts.
   tree.ownerDocument.defaultView!.requestAnimationFrame(() => {
+    // Wer inzwischen woanders ist (Suche, Seite), bleibt dort. Verschwindet nur die alte Zeile, liegt der Fokus auf `body` (Astra, E15-026).
+    const at = tree.ownerDocument.activeElement;
+    if (move !== treeMove || (at && at !== tree.ownerDocument.body && !tree.contains(at))) return;
     const rows = [...tree.querySelectorAll<HTMLElement>("[role=treeitem]")];
     const edge = end === "first" ? rows[0] : rows.at(-1);
     if (!edge) return;
     const top = tree.getBoundingClientRect().top - tree.scrollTop;
-    if (tries > 0 && !reachesEnd(end, edge.getBoundingClientRect(), { top, bottom: top + tree.scrollHeight })) return treeEnd(tree, end, tries - 1);
+    if (tries > 0 && !reachesEnd(end, edge.getBoundingClientRect(), { top, bottom: top + tree.scrollHeight })) return treeEnd(tree, end, tries - 1, move);
     const targets = rows.map(rowTarget).filter((t): t is HTMLElement => !!t);
     const t = end === "first" ? targets[0] : targets.at(-1);
     if (t) focusTo(t);
@@ -110,6 +116,7 @@ interface Snapshot { el: Element | null; expanded: string | null }
 function treeKey(e: KeyboardEvent, active: HTMLElement, tree: HTMLElement, before: Snapshot): boolean {
   const row = rowOf(active);
   if (!row) return false;
+  treeMove++;
   const rows = [...tree.querySelectorAll<HTMLElement>("[role=treeitem]")];
   const isPage = row.hasAttribute("data-row");
   switch (e.key) {

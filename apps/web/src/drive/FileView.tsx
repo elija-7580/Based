@@ -67,7 +67,7 @@ export function FileView({ client, snap, fileID, page, onNavigate, onLibrary }: 
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const owner = useDraftOwner({
-    label: (file ?? draft?.file)?.name ?? "This file",
+    label: (file ?? draft?.file)?.name ?? "This file", id: (file ?? draft?.file)?.id,
     dirty: () => !!draft && draft.text !== draft.base,
     save: () => saveDraft(),
     discard: () => setDraft(undefined),

@@ -140,7 +140,7 @@ function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNav
   const saveRef = useRef<() => Promise<boolean>>(async () => true);
   const askRef = useRef(() => {}); // „Ask Based“ steht im Menü „More“, die Taste I wirkt auch ohne das Menü
   useDraftOwner({
-    label: draft?.name.trim() || "This record",
+    label: draft?.name.trim() || "This record", id: recordID,
     dirty: () => !!draft && dirtyAgainst(draft, detail ?? undefined),
     save: () => saveRef.current(),
     discard: () => { if (detail) setDraft(draftOf(detail)); },

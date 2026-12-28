@@ -7,6 +7,7 @@
 // offen ist oder getippt wird.
 import { useContext, useEffect, useRef, type RefObject } from "react";
 import { ActivePane } from "./areaSidebar.js";
+import { composing } from "./composing.js";
 
 const typingIn = (el: Element | null) => {
   const t = el as HTMLElement | null;
@@ -19,6 +20,9 @@ export const overlayOpen = () => {
   if (document.activeElement?.closest('[role="dialog"], [role="menu"], [role="listbox"]:not([data-list-keys]), dialog')) return true;
   try { return document.querySelector("dialog[open], :popover-open:not([role=tooltip])") !== null; } catch { return document.querySelector("dialog[open]") !== null; }
 };
+
+/** Flächen neben dem Bereich, die eigene Pfeiltasten haben. */
+const OTHER_ARROWS = "nav.sidebar, [role=tree], [role=tablist], [role=radiogroup], [role=listbox], [role=grid], .area-column, .tabbar, [data-list-keys]";
 
 /** Nächste Zeile bei j/k/Pfeil/Home/End; -1 = keine Bewegung. Rein, getestet. */
 export function nextRow(key: string, at: number, count: number, typing: boolean): number {
@@ -43,7 +47,8 @@ export function useListKeys(root: RefObject<HTMLElement | null>, rows: string, l
   useEffect(() => {
     if (!active) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || !root.current || overlayOpen()) return;
+      // Pfeile und Esc in der Zeichenauswahl gehören der Eingabehilfe (Astra, E15-023).
+      if (e.metaKey || e.ctrlKey || e.altKey || composing(e) || !root.current || overlayOpen()) return;
       const active = document.activeElement;
       const inSearch = active instanceof HTMLInputElement && active.type === "search" && root.current.contains(active);
       // Esc verlässt das Suchfeld (auch wenn das Feld die Taste selbst schon verbraucht hat) – zur zuletzt gewählten
@@ -57,6 +62,8 @@ export function useListKeys(root: RefObject<HTMLElement | null>, rows: string, l
       if (e.defaultPrevented) return;
       const typing = typingIn(active);
       if (typing && !inSearch) return;
+      // Im Seitenbaum, in Reitern und in einer anderen Liste wandern die Pfeile dort weiter (Astra, E15-022); J und K führen in die Liste.
+      if (e.key.length > 1 && active && !root.current.contains(active) && active.closest(OTHER_ARROWS)) return;
       // In einer Tabelle sind Buchstaben Text für die Zelle; nach „g“ und „s“ gehört die Taste der Hülle.
       if (letters && ((e.key !== "j" && e.key !== "k") || active?.closest("[role=grid]") || document.documentElement.dataset.chord)) return;
       const list = [...root.current.querySelectorAll<HTMLElement>(rows)].filter((el) => !letters || el.getClientRects().length);
@@ -84,7 +91,7 @@ export function useDetailKeys(onBack: () => void, keys?: Readonly<Record<string,
   useEffect(() => {
     if (!activePane) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || overlayOpen()) return;
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || composing(e) || overlayOpen()) return;
       const active = document.activeElement as HTMLElement | null;
       if (typingIn(active)) {
         if (e.key === "Escape") active?.blur();

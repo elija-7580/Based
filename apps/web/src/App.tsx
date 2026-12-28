@@ -613,13 +613,13 @@ export function App({ client, history }: { client: StoreClient; history: History
   // Ein Gast legt über die Hülle nichts an (shell/guestScope.ts): die Liste ist leer, „Create“ und ⌘N gibt es nicht.
   const commands: PaletteCommand[] = !guestAllowsCommand("create") ? [] : [
     { id: "page", title: "New page", hint: "Mod+Alt+N", icon: "page", keywords: "document note", run: () => void newPage() },
-    ...(ai ? [{ id: "chat", title: "New AI chat", hint: "Mod+J", icon: "chat", keywords: "ai agent ask", run: () => navigate({ name: "chat" }, { then: () => requestCreate("chat") }) } satisfies PaletteCommand] : []),
+    ...(ai ? [{ id: "chat", title: "New AI chat", hint: "Mod+J", icon: "chat", keywords: "ai agent ask", run: () => navigate({ name: "chat" }, { then: () => requestCreate("chat", history.activeID) }) } satisfies PaletteCommand] : []),
     ...(commandVisible("meeting") ? [{ id: "meeting", title: "New meeting notes", icon: "mic", keywords: "meeting record transcribe notes", run: () => void newMeeting() } satisfies PaletteCommand] : []),
     { id: "database", title: "New database", icon: "database", keywords: "table board", run: () => void newDatabase() },
     // Jede Objektart, nicht nur Seiten (Elijá, 13.12.2026): der Bereich öffnet und legt dort an (shell/createIntent.ts).
     // Nach den festen Ziffern 1–4, damit sie bleiben.
     ...(inboxOn ? [{ id: "capture", title: "New idea", icon: "edit", keywords: "save to inbox file photo idea record clipboard capture screenshot link", run: () => { holdTyping(); setCaptureOpen(true); } } satisfies PaletteCommand] : []),
-    ...createCommands(ai, (r, kind) => { navigate(r, { then: () => { if (kind !== "file") holdTyping(); requestCreate(kind); } }); }),
+    ...createCommands(ai, (r, kind) => { navigate(r, { then: () => { if (kind !== "file") holdTyping(); requestCreate(kind, history.activeID); } }); }),
     { id: "import", title: "Import…", icon: "library", keywords: "markdown notion html csv", run: () => setImporting("pick") },
     // BSD-264: Board-Seite (auf beta ausgeblendet, solange es nur die Fläche gibt); nach „Import…“, damit die Ziffern 1–5 bleiben
     ...(commandVisible("board") ? [{ id: "board", title: "New board", icon: "board", keywords: "whiteboard canvas draw sticky", run: () => void newBoard() } satisfies PaletteCommand] : []),

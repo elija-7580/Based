@@ -218,10 +218,12 @@ function Requests({ target, client, state, onReview, onSetup }: { target: string
     if (!t || busy || !state.ready) return;
     setBusy(true);
     setError(undefined);
+    const at = draft.revision();
     try {
       await rt.submit(t);
-      draft.acknowledge(text);
-      setText(value => value === text ? "" : value);
+      const same = at === draft.revision();
+      draft.acknowledge(text, at);
+      if (same) setText(value => value === text ? "" : value);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {

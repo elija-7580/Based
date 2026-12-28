@@ -84,6 +84,7 @@ function useRevision(store: WorkspaceStore | undefined) {
 
 /** Höchstens so oft wird „Edited …“ neu gerechnet, solange sich die Seite ändert (die Anzeige ist minutengenau). */
 const EDITED_REFRESH_MS = 1000;
+const NOT_RESTORED = "This page could not be restored. Try again.";
 
 /**
  * „Edited …“ der Seite. `lastEdited` läuft über den ganzen Teilbaum der Replik – bei einer Seite mit 2 000 Unterseiten
@@ -391,7 +392,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   };
   const onNote = async (note: string, pressed: string) => {
     const deed = noteDeed(standing(), note, pressed);
-    if (deed === "restore") void restoreTargets(client, [pageID], outline?.trash ?? []).then((ids) => client.command({ op: "restore", ids }));
+    if (deed === "restore") void restoreTargets(client, [pageID], outline?.trash ?? []).then((ids) => client.command({ op: "restore", ids })).catch(() => client.showNotice(NOT_RESTORED));
     else if (deed === "forever") {
       const yes = await systemUI()?.confirm({ title: "Delete this page forever?", message: "This can't be undone.", action: "Delete forever", danger: true }).catch(() => false);
       if (!yes || noteDeed(standing(), note, pressed) !== "forever") return;
@@ -710,7 +711,7 @@ export function TrashedBanner({ client, pageID, trash, onDeleted }: { client: St
         </span>
       ) : (
         <>
-          <BasedButton label="Restore" onClick={() => void restoreTargets(client, [pageID], trash).then((ids) => client.command({ op: "restore", ids }))} />
+          <BasedButton label="Restore" onClick={() => void restoreTargets(client, [pageID], trash).then((ids) => client.command({ op: "restore", ids })).catch(() => client.showNotice(NOT_RESTORED))} />
           {mayDeleteForever() ? <BasedButton label="Delete forever" variant="ghost" onClick={() => setAsking(true)} /> : null}
         </>
       )}
