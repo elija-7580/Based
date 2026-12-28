@@ -8,7 +8,7 @@
 import { githubSourceFor } from "./githubSource.js";
 import { CATALOG_CATEGORIES, catalogUsable, connectionFromCatalog, MCP_CATALOG, validateConnection, type CatalogEntry, type Connection } from "@based/brain";
 import { BasedButton, BasedCheck, BasedField } from "@based/ui/astryx";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { calendarStore, type CalendarInfo } from "../calendar/store.js";
 import { ChatGPTPanel, ClaudePlanPanel } from "../chat/AiSettingsSection.js";
 import { ProviderEditor } from "../chat/ProviderEditor.js";
@@ -21,6 +21,7 @@ import type { IconName } from "../icons.js";
 import type { StoreClient } from "../worker/client.js";
 import { CALENDAR_KINDS, calendarState, keyReach, placeText, providerListed, providerState, toolState, type CalendarKind } from "./model.js";
 import { mailConnectionSource } from "../mail/connectionSource.js";
+import { missingCalendar } from "./linkedAccounts.js";
 import { AddMailConnection } from "../mail/AddMailConnection.js";
 import { mailStore, serverAccess } from "../mail/store.js";
 import { GOOGLE_WORKSPACE } from "./providers.js";
@@ -32,7 +33,10 @@ import { SetupPrompt } from "./SetupPromptButton.js";
 import { PLACES } from "../desktop/localServer.js";
 import { isTauri } from "../desktop.js";
 import { caldavConnectionSource } from "../calendar/caldav.js";
+import { ConnectionForm } from "./ConnectionForm.js";
+export { ConnectionForm };
 import { sharedAccounts } from "./shared.js";
+import { OwnServiceEdit, OwnServiceForm } from "./OwnServiceForm.js";
 import { SHARE_LABEL, ShareCheck, useShare } from "./ShareCheck.js";
 import { registerConnectionSource, type ConnectionItem, type ConnectionOffer, type ConnectionSource } from "./sources.js";
 
@@ -42,21 +46,6 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 function sourceOf(id: string, subscribe: (fn: () => void) => () => void, rest: Pick<ConnectionSource, "items" | "offers" | "refresh">): ConnectionSource {
   let version = 0;
   return { id, subscribe: (fn) => subscribe(() => { version++; fn(); }), getVersion: () => version, ...rest };
-}
-
-/** Formular im Dialog: Felder untereinander, Aktionen rechts unten, die primäre zuletzt. */
-export function ConnectionForm({ children, submit, busy = false, disabled = false, onSubmit, onCancel, cancel = "Cancel", waits = false }: { children: ReactNode; submit: string; busy?: boolean; /** Wartet auf den Menschen (Anmeldung im Browser): Abbrechen geht auch währenddessen. */ waits?: boolean; disabled?: boolean; onSubmit: () => void; onCancel?: (() => void) | undefined; cancel?: string }) {
-  return (
-    // noValidate: die Meldung des Browsers („Please enter a URL“) ist ein fremdes Element und stand nur beim ersten
-    // Versuch da; Fehler zeigt jedes Formular selbst am Feld.
-    <form className="conn-form" noValidate onSubmit={(e) => { e.preventDefault(); if (!busy && !disabled) onSubmit(); }}>
-      <div className="conn-fields">{children}</div>
-      <div className="conn-form-actions">
-        {onCancel ? <BasedButton label={cancel} variant="ghost" onClick={onCancel} disabled={busy && !waits} /> : null}
-        <BasedButton type="submit" label={submit} variant="primary" busy={busy} disabled={disabled} />
-      </div>
-    </form>
-  );
 }
 
 // MARK: Kalender
@@ -334,11 +323,11 @@ function ToolEdit({ rt, c, onDone }: { rt: McpRuntime; c: Connection; onDone(mes
 const toolSource = (client: StoreClient): ConnectionSource => {
   const rt = mcpRuntime(client);
   const item = (c: Connection): ConnectionItem => {
-    const state = toolState(c.data.enabled, rt.getState().status[c.id], c.data.exposeToAgents);
+    const state = toolState(c.data.enabled, rt.getState().status[c.id], c.data.exposeToAgents, c.data.service !== undefined);
     return {
       ...(c.data.catalogID && c.data.url === catalog(c.data.catalogID)?.url ? { offerID: "tool:" + c.data.catalogID } : {}),
-      id: `tool:${c.id}`, group: "tools", name: c.name, icon: iconFor(catalog(c.data.catalogID)), ...state,
-      ...(c.data.url ?? c.data.command ? { detail: c.data.url ? hostOf(c.data.url) : c.data.command! } : {}),
+      id: `tool:${c.id}`, group: "tools", name: c.name, icon: c.data.service ? OWN_ICON[c.data.service] : iconFor(catalog(c.data.catalogID)), ...state,
+      ...(c.data.url ?? c.data.command ? { detail: [c.data.url ? hostOf(c.data.url) : c.data.command!, c.data.computer ? `on ${c.data.computer}` : ""].filter(Boolean).join(" · ") } : {}),
       actions: [
         ...(c.data.enabled
           ? [
@@ -357,9 +346,9 @@ const toolSource = (client: StoreClient): ConnectionSource => {
           ? { id: "chat-only", label: "Use in chat only", run: () => rt.update(c.id, { exposeToAgents: false }) }
           : { id: "agents", label: "Let agents use it", run: () => rt.update(c.id, { exposeToAgents: true }) },
         ...(rt.getState().status[c.id]?.place === "device" && !rt.getState().status[c.id]?.signIn && rt.canShare(c) ? [{ id: "share", label: SHARE_LABEL, run: () => rt.share(c.id) }] : []),
-        { id: "remove", label: "Remove", danger: true, confirm: c.data.auth === "oauth" ? `Based signs out of ${c.name} on all your devices. Agents can no longer use its tools.` : "Based forgets the server and its token on all your devices. Agents can no longer use its tools.", run: () => rt.remove(c.id) },
+        { id: "remove", label: "Remove", danger: true, confirm: c.data.service ? `Based forgets ${c.name} and its sign-in on all your devices. The service itself does not change.` : c.data.auth === "oauth" ? `Based signs out of ${c.name} on all your devices. Agents can no longer use its tools.` : "Based forgets the server and its token on all your devices. Agents can no longer use its tools.", run: () => rt.remove(c.id) },
       ],
-      Edit: (p) => <ToolEdit rt={rt} c={c} {...p} />,
+      Edit: (p) => (c.data.service ? <OwnServiceEdit rt={rt} c={c} {...p} /> : <ToolEdit rt={rt} c={c} {...p} />),
     };
   };
   const drive = googleServices.find((g) => g.id === "google-drive" && catalogUsable(g, { stdio: false, oauth: true }));
@@ -377,17 +366,21 @@ const toolSource = (client: StoreClient): ConnectionSource => {
         keywords: ["mcp", "tools", "agent", ...(e.keywords ?? [])],
         Form: (p) => (e.auth === "oauth" ? <OAuthForm rt={rt} entry={e} {...p} /> : <ToolForm rt={rt} entry={e} {...p} />),
       })),
-      { id: "tool:custom", group: "tools", name: "Custom MCP server", purpose: "Connect any MCP server by its address.", icon: "link", how: "Address and token", keywords: ["mcp", "tools", "agent", "url", "server", "own"], Form: (p) => <ToolForm rt={rt} {...p} /> },
+      { id: "tool:own", group: "tools", category: OWN_CATEGORY, name: "Your own service", purpose: "An app you host yourself, a device in your home network or a program on your Mac. Based finds out what it can do.", icon: "terminal", access: "write", how: "Address and sign-in",
+        keywords: ["own", "self-hosted", "selfhosted", "local", "localhost", "home", "server", "nas", "api", "rest", "openapi", "swagger", "docker", "home assistant", "n8n", "program", "command", "stdio", "mcp", "webhook"], Form: (p) => <OwnServiceForm rt={rt} {...p} /> },
+      { id: "tool:custom", group: "tools", category: OWN_CATEGORY, name: "Custom MCP server", purpose: "Connect any MCP server by its address.", icon: "link", how: "Address and token", keywords: ["mcp", "tools", "agent", "url", "server", "own"], Form: (p) => <ToolForm rt={rt} {...p} /> },
     ],
     refresh: () => void rt.refresh().catch(() => undefined),
   });
 };
 
 const catalog = (id: string | undefined) => MCP_CATALOG.find((e) => e.id === id);
+const OWN_ICON: Record<NonNullable<Connection["data"]["service"]>, IconName> = { api: "link", mcp: "link", program: "terminal" };
 const ICONS: Record<string, IconName> = { "google-drive": "drive", "google-docs": "page", "google-sheets": "database", "google-slides": "board", "google-gmail": "mail", "google-calendar": "calendar", "google-tasks": "tasks", notion: "page", airtable: "database", granola: "mic", fireflies: "mic", github: "terminal", linear: "tasks", sentry: "flag", stripe: "buildings", attio: "buildings", canva: "palette", filesystem: "folder" };
 const iconFor = (e: CatalogEntry | undefined): IconName => (e && ICONS[e.id]) || "link";
 /** Reihenfolge der Abschnitte im Marktplatz. */
-export const MARKET_ORDER: readonly string[] = CATALOG_CATEGORIES;
+export const OWN_CATEGORY = "Your own services";
+export const MARKET_ORDER: readonly string[] = [OWN_CATEGORY, ...CATALOG_CATEGORIES];
 
 const hostOf = (url: string) => { try { return new URL(url).host; } catch { return "Unknown server"; } };
 
@@ -465,10 +458,16 @@ export function mailOfferFor(host: string | undefined): string | undefined {
   return host ? MAIL_HOSTS.find(([pattern]) => pattern.test(host))?.[1] : undefined;
 }
 function mailProvider(item: ConnectionItem): ConnectionItem {
-  if (item.offerID) return item;
   const account = mailStore().getState().accounts.find((a) => `mail:${a.id}` === item.id);
-  // Ohne bekannten Anbieter: das allgemeine Angebot („Other email account“).
-  return { ...item, offerID: mailOfferFor(account?.imap?.host) ?? "mail" };
+  // iCloud und Fastmail: „Connected“ gilt nur für die Mail, solange der Kalender derselben Anmeldung fehlt. Das steht da.
+  const missing = account && account.auth !== "google" ? missingCalendar(account.imap?.host, [account.email, account.user]) : undefined;
+  return {
+    ...item,
+    // Ohne bekannten Anbieter: das allgemeine Angebot („Other email account“).
+    offerID: item.offerID ?? mailOfferFor(account?.imap?.host) ?? "mail",
+    detail: ["Mail", item.detail].filter(Boolean).join(" · "),
+    ...(missing ? { finishInEdit: "Connect calendar", stateText: [item.stateText, "Calendar not connected"].filter(Boolean).join(" · ") } : {}),
+  };
 }
 
 let registered = false;

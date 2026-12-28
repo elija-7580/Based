@@ -109,7 +109,7 @@ export interface OfferStatus {
   detail: string;
 }
 
-const first = (i: ConnectionItem) => i.account ?? i.detail?.split(" · ")[0] ?? i.name;
+const first = (i: ConnectionItem) => (i.account ?? i.detail?.split(" · ")[0] ?? i.name) + (i.finishInEdit ? " (mail only)" : "");
 
 /**
  * Was von einem Angebot schon verbunden ist (K3: an der Stelle sagen, dass die Verbindung besteht). Zeilen tragen die
