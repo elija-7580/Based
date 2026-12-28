@@ -98,7 +98,12 @@ final class BasedUITests: XCTestCase {
             return
         }
         let wanted = capsule(name)
-        for _ in 0..<5 where !wanted.exists { bar("native-back", line: line) }
+        // On a busy Mac the way back takes seconds, and the button of the screen being left is still there to be asked for.
+        // Whoever looks at the screen waits until it stands before going back once more.
+        for turn in 0..<5 {
+            if turn == 0 ? wanted.exists : wanted.waitForExistence(timeout: 5) { break }
+            bar("native-back", line: line)
+        }
         press(wanted, "capsule \(name)", line: line)
     }
     private func capsule(_ name: String) -> XCUIElement {
