@@ -3,14 +3,14 @@
 //
 // Mit einem gespeicherten Zugang anmelden (secrets.ts): SSH und HTTPS, beides in diesem Prozess. Der Zugang steht nie in
 // einer Datei, einer Umgebungsvariable oder einem Befehl. SSH über ssh2 (MIT, https://github.com/mscdex/ssh2).
-import { createHash } from "node:crypto";
+import { createHash, createPrivateKey } from "node:crypto";
 import type { SecretTarget } from "@based/brain/secrets";
 import ssh from "ssh2";
 
 export interface SecretValue { value: string; passphrase?: string | undefined }
 
 export class SecretError extends Error {
-  constructor(message: string, readonly status = 400, /** Welches Feld der Mensch ändern muss. */ readonly field?: "value" | "passphrase" | "user" | "host" | "port" | "header") { super(message); }
+  constructor(message: string, readonly status = 400, /** Welches Feld der Mensch ändern muss. */ readonly field?: string) { super(message); }
 }
 
 const READY_MS = 15_000, SSH_MS = 100_000, HTTP_MS = 60_000;
@@ -18,12 +18,32 @@ const OUTPUT_BYTES = 256 << 10, BODY_BYTES = 2 << 20;
 
 const PEM = /-----BEGIN ((?:[A-Z0-9]+ )*PRIVATE KEY)-----([\s\S]*?)-----END \1-----/;
 export const isPrivateKey = (value: string) => value.includes("PRIVATE KEY-----") || value.startsWith("PuTTY-User-Key-File-");
+const field = (b: Buffer) => { const n = Buffer.alloc(4); n.writeUInt32BE(b.length); return Buffer.concat([n, b]); };
+/**
+ * ssh2 liest PKCS#8 („BEGIN PRIVATE KEY“) nicht; Tresore wie 1Password und `openssl genpkey` liefern aber genau das.
+ * RSA und EC gehen in ihre alte PEM-Form, Ed25519 hat nur die von OpenSSH.
+ */
+function fromPKCS8(pem: string): string {
+  try {
+    const key = createPrivateKey(pem), kind = key.asymmetricKeyType;
+    if (kind === "rsa") return key.export({ type: "pkcs1", format: "pem" }).toString();
+    if (kind === "ec") return key.export({ type: "sec1", format: "pem" }).toString();
+    if (kind !== "ed25519") return pem;
+    const jwk = key.export({ format: "jwk" }), pub = Buffer.from(jwk.x!, "base64url"), type = field(Buffer.from("ssh-ed25519"));
+    const secret = Buffer.concat([Buffer.alloc(8), type, field(pub), field(Buffer.concat([Buffer.from(jwk.d!, "base64url"), pub])), field(Buffer.alloc(0))]);
+    const pad = Buffer.from(Array.from({ length: (8 - secret.length % 8) % 8 }, (_, i) => i + 1));
+    const count = Buffer.from([0, 0, 0, 1]), none = field(Buffer.from("none"));
+    const all = Buffer.concat([Buffer.from("openssh-key-v1\0"), none, none, field(Buffer.alloc(0)), count, field(Buffer.concat([type, field(pub)])), field(Buffer.concat([secret, pad]))]);
+    return `-----BEGIN OPENSSH PRIVATE KEY-----\n${all.toString("base64").match(/.{1,70}/g)!.join("\n")}\n-----END OPENSSH PRIVATE KEY-----\n`;
+  } catch { return pem; }
+}
 /** Ein einzeiliges Feld wirft Zeilenumbrüche weg; bei einem Schlüssel ohne Kopfzeilen lassen sie sich wiederherstellen. */
 export function tidyKey(value: string): string {
   const m = PEM.exec(value);
   if (!m || m[2]!.includes(":")) return value.trim().replace(/\r\n?/g, "\n") + "\n";
   const body = m[2]!.replace(/\s+/g, "").match(/.{1,70}/g)?.join("\n") ?? "";
-  return `-----BEGIN ${m[1]}-----\n${body}\n-----END ${m[1]}-----\n`;
+  const pem = `-----BEGIN ${m[1]}-----\n${body}\n-----END ${m[1]}-----\n`;
+  return m[1] === "PRIVATE KEY" ? fromPKCS8(pem) : pem;
 }
 
 /** Prüft einen SSH-Schlüssel, bevor er irgendwohin geht. */

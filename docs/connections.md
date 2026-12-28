@@ -285,5 +285,37 @@ to do; the server signs in.
   run commands on a server can print what is stored there in another form.
 - Chats with a plan, runs on the server and chats with an API key get the same tools. External MCP programs and agents with a
   restricted list of connections do not. Values are never entered from a device that is only paired.
-- `SecretStore.reveal` is the only place a value comes out. A vault such as Vaultwarden would be a second source there.
+- `SecretStore.reveal` is the only place a value comes out: from our own file, or fresh from a password vault (below).
   `deploy/private-actions` (PR 287) stays the stricter, separate way with a passkey per action.
+
+### Password vaults
+
+**Settings → Connections → Password vaults** connects a vault to the Based server (`apps/server/src/vaults.ts`). The owner
+then picks single entries with "Choose from vault…", in the field an agent asked for or under "Add password or key…". Each
+becomes a normal saved sign-in, bound to one place. Agents get no tool for the vault and never see the names in it.
+
+| Vault | Signs in with | Checked against |
+| --- | --- | --- |
+| Vaultwarden, Bitwarden | personal API key and master password | a real Vaultwarden with items from the official CLI and web vault; Bitwarden's cloud not yet |
+| 1Password | token of a service account | stand-ins only, no real account yet |
+| 1Password Connect | address and access token | stand-ins only |
+| HashiCorp Vault, OpenBao | token or AppRole, KV version 1 and 2 | a real OpenBao |
+| Infisical | machine identity with Universal Auth | a real server; self-hosted ones must be recent (API v4) |
+
+- **The value is fetched for every use** and never saved. Change it in the vault and the next call uses the new one. If the
+  vault cannot be reached, the sign-in does not work.
+- **Based only reads.** It never writes to a vault.
+- **What the server can open:** For Bitwarden and Vaultwarden it keeps the API key and the account key, sealed, but not the master
+  password. That opens the whole account, so use a separate account for Based and share a collection with it. The other vaults limit
+  access themselves: a service account to its vaults, a token to its policy, an identity to its project.
+- Bitwarden items that ask for the master password again are not offered. Neither are cards, identities, deleted items or
+  keys with a passphrase.
+- 1Password counts requests: 1,000 per hour for service accounts and, by plan, 1,000 to 50,000 per day. Each use costs one or two.
+- When a vault refuses the sign-in, it says so in the settings. "Sign in again…" keeps the chosen entries;
+  "Disconnect…" removes them from Based.
+- Addresses need `https`, except inside a private network (loopback, private ranges, Tailscale, `.local`).
+- Not possible: Proton Pass, LastPass, Dashlane and Apple Passwords have no access for a server that we know of, and a KeePass
+  file would first have to reach the server. For these, enter the single value.
+
+`apps/server/test/vaults.test.ts` runs with stand-ins; `vaults-real.test.ts` runs against real programs when their addresses are
+set (`REAL_VAULTWARDEN`, `REAL_OPENBAO`, `REAL_INFISICAL`).
