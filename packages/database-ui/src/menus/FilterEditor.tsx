@@ -12,7 +12,7 @@ import {
 } from "../logic/filters.js";
 import { DateField } from "@based/ui/native";
 import { fromInputValue, parseTextInput, personSuggestions, toInputValue } from "../logic/values.js";
-import { Icon, MenuItem, MenuSeparator, OptionPill, Popover, type Anchor } from "../ui.js";
+import { composing, Icon, MenuItem, MenuSeparator, OptionPill, Popover, type Anchor } from "../ui.js";
 import { focusRule, PropertyPicker } from "./PropertyPicker.js";
 
 type Case = [string, unknown];
@@ -46,7 +46,7 @@ function PickedField({ prop, kind, ids, onChange }: { prop: PropertySchema; kind
   const [query, setQuery] = useState("");
   const q = query.trim().toLocaleLowerCase();
   const target = prop.relation?.databaseID;
-  const [found, setFound] = useState<{ query: string; ids: string[] }>();
+  const [found, setFound] = useState<{ target: string; query: string; ids: string[] | "failed" }>();
   const [known, setKnown] = useState<string[]>([]);
   useEffect(() => {
     if (kind !== "people" || !people) return;
@@ -57,36 +57,60 @@ function PickedField({ prop, kind, ids, onChange }: { prop: PropertySchema; kind
   useEffect(() => {
     if (kind !== "relation" || !relations || !target) return;
     let live = true;
-    relations.candidates(target, query, CHOICES, []).then((r) => { if (live) setFound({ query, ids: r }); }, () => undefined);
+    relations.candidates(target, query, CHOICES, []).then((r) => { if (live) setFound({ target, query, ids: r }); }, () => { if (live) setFound({ target, query, ids: "failed" }); });
     return () => { live = false; };
   }, [kind, relations, target, query]);
   const choices = useMemo(() => {
     if (kind === "relation") {
-      const all = relations ? found?.ids ?? [] : target ? rowsOf(store, target).filter((r) => !r.props?.isTemplate).map((r) => r.id) : [];
-      return all.map((id) => ({ id, name: titleOf(store, id) || "Untitled" })).filter((c) => relations || !q || c.name.toLocaleLowerCase().includes(q)).slice(0, CHOICES);
+      const all = relations ? (found && found.target === target && found.ids !== "failed" ? found.ids : []) : target ? rowsOf(store, target).filter((r) => !r.props?.isTemplate).map((r) => r.id) : [];
+      return all.map((id) => ({ id, name: titleOf(store, id) || "Untitled" })).filter((c) => (relations && found?.query === query) || !q || c.name.toLocaleLowerCase().includes(q)).slice(0, CHOICES);
     }
     const agents = [{ value: "me", name: "Me" }, ...(assignees?.() ?? [])].filter((a) => !q || a.name.toLocaleLowerCase().includes(q)).map((a) => ({ id: a.value, name: a.name }));
     return [...agents, ...personSuggestions(rowsOf(store, db.id), db.properties, known, query, []).map((n) => ({ id: n, name: n }))].slice(0, CHOICES);
   }, [kind, relations, found, target, store, db, q, query, assignees, known]);
   const name = (id: string) => (kind === "relation" ? titleOf(store, id) || "Untitled" : personLabel(id));
   const toggle = (id: string) => onChange(ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]);
-  const ready = kind !== "relation" || !relations || found?.query === query;
+  const ready = kind !== "relation" || !relations || (found?.target === target && found?.query === query);
+  const failed = kind === "relation" && !!relations && ready && found?.ids === "failed";
+  const free = choices.filter((c) => !ids.includes(c.id));
   return (
     <div className="dbui-option-choices" role="group" aria-label={prop.name}>
       {ids.map((id) => <Choice key={id} on onClick={() => toggle(id)}><OptionPill name={name(id)} color="gray" /></Choice>)}
       <input className="dbui-input" aria-label="Value" placeholder={kind === "relation" ? "Search pages" : "Search people"} value={query} onChange={(e) => setQuery(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+          if (e.key !== "Enter" || composing(e)) return;
           e.preventDefault();
-          const hit = q && ready ? choices.find((c) => c.name.toLocaleLowerCase() === q) ?? choices[0] : undefined;
-          if (hit) { if (!ids.includes(hit.id)) toggle(hit.id); setQuery(""); }
+          const hit = q && ready ? free.find((c) => c.name.toLocaleLowerCase() === q) ?? (choices.some((c) => c.name.toLocaleLowerCase() === q) ? undefined : free[0]) : undefined;
+          if (hit) toggle(hit.id);
+          if (ready && choices.length) setQuery("");
         }} />
-      {choices.filter((c) => !ids.includes(c.id)).map((c) => (
+      {free.map((c) => (
         <Choice key={c.id} on={false} onClick={() => { toggle(c.id); setQuery(""); }}><OptionPill name={c.name} color="gray" /></Choice>
       ))}
-      {q && ready && !choices.length ? <span className="dbui-hint">{kind === "relation" ? "No pages" : "No people"}</span> : null}
+      {failed ? <span className="dbui-hint danger" role="alert">Couldn’t search. Change the text to try again.</span> : q && ready && !choices.length ? <span className="dbui-hint">{kind === "relation" ? "No pages" : "No people"}</span> : null}
     </div>
   );
+}
+
+/** Zahl einer Regel. Was keine Zahl ist, bleibt stehen und wird gesagt; beim Verlassen steht wieder da, was gilt. */
+function NumberValue({ shown, format, onChange }: { shown: string; format: string | undefined; onChange: (value: unknown) => void }) {
+  const [typed, setTyped] = useState<string>();
+  const parsed = typed === undefined ? null : parseTextInput("number", typed, format);
+  return (
+    <span className="dbui-inline">
+      <input className={"dbui-input" + (parsed === undefined ? " invalid" : "")} aria-label="Value" aria-invalid={parsed === undefined || undefined} inputMode="decimal" value={typed ?? shown}
+        onChange={(e) => { setTyped(e.target.value); const n = parseTextInput("number", e.target.value, format); if (n !== undefined) onChange(n ?? undefined); }}
+        onBlur={() => setTyped(undefined)} />
+      {parsed === undefined && <span className="dbui-hint danger" role="alert">Enter a number</span>}
+    </span>
+  );
+}
+
+/** Text einer Regel: beim Tippen der eigene, danach der gespeicherte. */
+function TextValue({ shown, onChange }: { shown: string; onChange: (value: unknown) => void }) {
+  const [typed, setTyped] = useState<string>();
+  return <input className="dbui-input" aria-label="Value" value={typed ?? shown} placeholder="Value"
+    onChange={(e) => { setTyped(e.target.value); onChange(e.target.value ? { text: { _0: e.target.value } } : undefined); }} onBlur={() => setTyped(undefined)} />;
 }
 
 function ValueField({ cond, prop, onChange }: { cond: FilterCondition; prop: PropertySchema | undefined; onChange: (value: unknown) => void }) {
@@ -103,9 +127,7 @@ function ValueField({ cond, prop, onChange }: { cond: FilterCondition; prop: Pro
       );
     case "number":
       // Dieselbe Schreibweise wie in der Zelle: „2,5“ ist 2.5, und bei Prozent meint 25 die 25 %.
-      return <input className="dbui-input" aria-label="Value" inputMode="decimal"
-        defaultValue={v?.[0] === "number" ? String(prop?.numberFormat === "percent" ? percentShown(v[1] as number) : v[1]) : ""}
-        onChange={(e) => { const n = parseTextInput("number", e.target.value, prop?.numberFormat); if (n !== undefined) onChange(n ?? undefined); }} />;
+      return <NumberValue shown={v?.[0] === "number" ? String(prop?.numberFormat === "percent" ? percentShown(v[1] as number) : v[1]) : ""} format={prop?.numberFormat} onChange={onChange} />;
     case "date": {
       const rel = v?.[0] === "relative" ? (v[1] as string) : v?.[0] === "date" ? "exact" : "";
       return (
@@ -140,8 +162,7 @@ function ValueField({ cond, prop, onChange }: { cond: FilterCondition; prop: Pro
       return <PickedField prop={prop!} kind={kind} ids={v?.[0] === "options" ? (v[1] as string[]) : []} onChange={(ids) => onChange(ids.length ? { options: { _0: ids } } : undefined)} />;
     default: {
       const text = v?.[0] === "text" ? String(v[1]) : v?.[0] === "options" ? (v[1] as string[]).join(", ") : "";
-      return <input className="dbui-input" aria-label="Value" defaultValue={text} placeholder="Value"
-        onChange={(e) => onChange(e.target.value ? { text: { _0: e.target.value } } : undefined)} />;
+      return <TextValue shown={text} onChange={onChange} />;
     }
   }
 }
@@ -218,9 +239,10 @@ function GroupEditor({ group, path, root, onSave, depth, onAdd }: {
 /** Popover mit allen Filtern einer Ansicht. */
 export function FilterEditor({ view, anchor, onClose }: { view: DatabaseView; anchor: Anchor; onClose: () => void }) {
   const { store } = useDB();
-  // Eingaben laufen lokal und werden sofort gespeichert (Undo-Schritt je Änderung).
-  const [draft, setDraft] = useState<FilterGroup>(view.filter ?? EMPTY_FILTER);
-  const save = (g: FilterGroup) => { setDraft(g); setFilter(store, view.id, g); };
+  // Jede Eingabe wird sofort gespeichert (Undo-Schritt je Änderung) und ändert den Filter, wie er gerade dasteht: Eine
+  // eigene Kopie nähme Regeln, die inzwischen in einem anderen Fenster dazukamen, wieder weg.
+  const draft = (store.views.get(view.id) ?? view).filter ?? EMPTY_FILTER;
+  const save = (g: FilterGroup) => setFilter(store, view.id, g);
   const { db } = useDB();
   const rt = useResultType();
   const [adding, setAdding] = useState(false);

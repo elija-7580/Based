@@ -34,3 +34,43 @@ it("liest Zeilen von früher ohne Auftrag", async () => {
   tables.drafts!.set("x", { id: "x", server: "s", key: "new", draft, open: false } as { id: string });
   expect(await deviceDrafts()!.load("s")).toEqual({ new: { draft, open: false } });
 });
+
+it("zwei Tabs beginnen je eine neue Mail: beide bleiben, und jede behält ihre eigenen Anhänge (E7-001)", async () => {
+  const a = deviceDrafts()!, b = deviceDrafts()!, file = new File(["A"], "A.pdf");
+  await a.load("s"); await b.load("s");
+  const alpha = { ...draft, uid: "a", text: "Alpha", files: [file] }, beta = { ...draft, uid: "b", text: "Beta" };
+  vi.spyOn(Date, "now").mockReturnValueOnce(1000).mockReturnValueOnce(2000);
+  await a.put("s", "new", { draft: alpha, open: true }, [file]);
+  await b.put("s", "new", { draft: beta, open: true });
+  const kept = await deviceDrafts()!.load("s");
+  expect(Object.fromEntries(Object.entries(kept).map(([k, v]) => [k, [v.draft.text, v.draft.files?.length ?? 0]]))).toEqual({ new: ["Beta", 0], "new\na": ["Alpha", 1] });
+  // Verworfen oder gesendet nimmt nur den eigenen weg.
+  await a.put("s", "new", undefined);
+  expect(Object.values(await deviceDrafts()!.load("s")).map((k) => k.draft.text)).toEqual(["Beta"]);
+});
+
+it("ein wartender Entwurf aus dem anderen Tab lässt sich weiterschreiben und verwerfen, ohne den am Platz anzurühren", async () => {
+  const file = new File(["A"], "A.pdf"), first = deviceDrafts()!, other = deviceDrafts()!;
+  await first.put("s", "new", { draft: { ...draft, uid: "a", text: "Alpha", files: [file] }, open: false }, [file]);
+  await new Promise((r) => setTimeout(r, 2));
+  await other.put("s", "new", { draft: { ...draft, uid: "b", text: "Beta" }, open: false });
+  const again = deviceDrafts()!, kept = await again.load("s"), alpha = kept["new\na"]!;
+  // Beide tauschen den Platz: Alpha wird weitergeschrieben, Beta wartet.
+  await again.putAll!("s", [{ key: "new", kept: { ...alpha, draft: { ...alpha.draft, text: "Alpha 2" } } }, { key: "new\na", kept: undefined }, { key: "new\nb", kept: kept.new }]);
+  const now = await deviceDrafts()!.load("s");
+  expect(Object.values(now).map((k) => [k.draft.text, k.draft.files?.length ?? 0]).sort()).toEqual([["Alpha 2", 1], ["Beta", 0]]);
+  expect(tables.drafts!.size).toBe(2);
+});
+
+it("zieht eine Zeile von früher beim ersten Schreiben samt Anhang um und lässt keine zurück", async () => {
+  const id = JSON.stringify(["s", "new"]), file = new File(["A"], "A.pdf"), row = { id, server: "s", key: "new", draft, open: false };
+  tables.drafts!.set(id, row as { id: string });
+  tables.files!.set(id, { id, files: [file] } as { id: string });
+  const keeper = deviceDrafts()!, kept = (await keeper.load("s")).new!;
+  expect(kept.draft.files).toHaveLength(1);
+  await keeper.put("s", "new", { ...kept, draft: { ...kept.draft, text: "More" } });
+  expect([tables.drafts!.size, tables.files!.size]).toEqual([1, 1]);
+  expect((await deviceDrafts()!.load("s")).new!.draft).toMatchObject({ text: "More", files: [file] });
+  await keeper.put("s", "new", undefined);
+  expect([tables.drafts!.size, tables.files!.size]).toEqual([0, 0]);
+});

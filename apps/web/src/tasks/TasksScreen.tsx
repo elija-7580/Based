@@ -6,6 +6,7 @@
 import { settleApproval } from "../home/settleApproval.js";
 import { askedPage } from "../home/ApprovalDetails.js";
 import { ApprovalRequest } from "../home/ApprovalRequest.js";
+import { openApprovals } from "../home/openApprovals.js";
 import { askingAgent } from "../home/RunApproval.js";
 import { useSnapshot } from "../shell/useSnapshot.js";
 import { Badge } from "@astryxdesign/core/Badge";
@@ -222,6 +223,8 @@ function Requests({ target, client, state, onReview }: { target: string | undefi
     }
     return groups;
   }, [snap?.runs]);
+  // Wie auf Home: Eine Anfrage steht da, sobald der Workspace sie kennt.
+  const waiting = openApprovals(snap, ui.approvals);
   const level = snap ? budgetLevel(snap.spentEUR, snap.main.monthlyBudgetEUR) : "ok";
 
   return (
@@ -237,19 +240,22 @@ function Requests({ target, client, state, onReview }: { target: string | undefi
             ) : null}
           </VStack>
 
-          {ui.approvals.length > 0 ? (
+          {waiting.length > 0 ? (
             <VStack gap={3}>
-              {ui.approvals.map((a) => (
-                <Card key={a.runID + a.callID} data-testid="run-approval">
+              {waiting.map((a) => {
+                const run = snap?.runs.find((r) => r.id === a.runID), who = askingAgent(run, snap);
+                return <Card key={a.runID + a.callID} data-testid="run-approval">
                   <VStack gap={2}>
                     <HStack gap={2} vAlign="center"><StatusDot variant="warning" label="Needs you" /><Text type="label">Needs you</Text></HStack>
-                    {snap?.runs.find(r => r.id === a.runID)?.data.kind === "request"
-                      ? <BasedButton label="Review in Inbox" onClick={() => onReview(a.runID)} />
-                      : <ApprovalRequest tool={a.name} input={a.input} always={false} text={approvalSentence(askingAgent(snap?.runs.find((r) => r.id === a.runID), snap), a.name, a.input, askedPage(a.input))}
+                    {run?.data.kind === "request"
+                      // Ohne Betreff sähe eine Anfrage aus wie die andere (Astra F163).
+                      ? <><Text type="body" display="block">{run.data.title || approvalSentence(who, a.name, a.input, askedPage(a.input))}</Text><Text type="supporting" color="secondary">{`Asked by ${who}`}</Text>
+                        <BasedButton label="Review in Inbox" onClick={() => onReview(a.runID)} /></>
+                      : <ApprovalRequest tool={a.name} input={a.input} always={false} text={approvalSentence(who, a.name, a.input, askedPage(a.input))}
                       onAnswer={(c) => settleApproval(client, rt.agents, { runID: a.runID, callID: a.callID, tool: a.name }, c === "deny" ? "deny" : "allow", "")} />}
                   </VStack>
-                </Card>
-              ))}
+                </Card>;
+              })}
             </VStack>
           ) : null}
 
@@ -361,7 +367,7 @@ function TaskCard({ task, target, problem, runs, projectName, onAnswer, onConfir
             </VStack>
           ) : null}
 
-          {d.answer && d.state === "done" ? <Text type="body" display="block" className="task-answer" data-testid="task-answer">{d.answer}</Text> : null}
+          {d.answer && d.state === "done" ? <AgentText text={d.answer} className="task-answer" testID="task-answer" /> : null}
 
           {(d.state === "done" || d.state === "undone" || d.state === "filed") && d.result && !(d.state === "done" && d.answer && d.result === "Answered") ? <Text type="supporting" color="secondary" data-testid="task-result">{d.result}</Text> : null}
           {d.state === "failed" ? <Text type="supporting" className="task-error">{d.error ?? "Something went wrong."}</Text> : null}
