@@ -1,0 +1,76 @@
+0	screen	results/grace/01.xml	1080	2400
+1798486634	adb	shell	input	tap	540	1985
+0	screen	results/grace/02.xml	1080	2400
+0	screen	results/grace/03.xml	1080	2400
+1798486651	adb	shell	input	tap	540	2262
+0	screen	results/grace/04.xml	1080	2400
+1798486661	adb	shell	input	swipe	540	1900	540	600	400
+0	screen	results/grace/05.xml	1080	2400
+1798486668	adb	shell	input	tap	540	830
+0	screen	results/grace/06.xml	1080	2400
+1798486677	adb	shell	input	tap	969	2257
+0	screen	results/grace/07.xml	1080	2400
+1798486685	adb	shell	input	tap	760	1401
+0	screen	results/grace/08.xml	1080	2400
+1798486694	adb	shell	input	text	Shopping
+1798486696	adb	shell	input	keyevent	KEYCODE_ENTER
+1798486697	adb	shell	input	text	[]%sMilk
+0	screen	results/grace/09.xml	1080	2400
+1798486706	adb	shell	input	keyevent	KEYCODE_ENTER
+1798486707	adb	shell	input	text	Bread
+1798486708	adb	shell	input	keyevent	KEYCODE_ENTER
+1798486709	adb	shell	input	text	Apples
+0	screen	results/grace/10.xml	1080	2400
+1798486717	adb	shell	input	swipe	800	1443	200	1443	400
+0	screen	results/grace/11.xml	1080	2400
+1798486724	adb	shell	input	tap	80	612
+0	screen	results/grace/12.xml	1080	2400
+1798486729	adb	shell	am	force-stop	com.friedrichulrich.based.next.test
+1798486732	tree	/home/runner/work/Based/Based/results/grace/tree-28.xml
+1798486732	adb	shell	monkey	-p	com.friedrichulrich.based.next.test	-c	android.intent.category.LAUNCHER	1
+0	screen	results/grace/13.xml	1080	2400
+1798486744	adb	shell	input	tap	90	210
+0	screen	results/grace/14.xml	1080	2400
+1798486751	adb	shell	input	tap	613	210
+0	screen	results/grace/15.xml	1080	2400
+1798486759	adb	shell	input	tap	750	210
+0	screen	results/grace/16.xml	1080	2400
+1798486766	adb	shell	input	tap	891	210
+0	screen	results/grace/17.xml	1080	2400
+1798486775	adb	shell	input	swipe	900	210	300	210	400
+0	screen	results/grace/18.xml	1080	2400
+1798486782	adb	shell	input	tap	229	210
+1798486786	tree	/home/runner/work/Based/Based/results/grace/tree-42.xml
+1798486786	adb	shell	input	tap	1001	210
+0	screen	results/grace/19.xml	1080	2400
+1798486792	adb	shell	input	tap	619	1361
+0	screen	results/grace/20.xml	1080	2400
+1798486799	adb	shell	input	tap	110	2257
+0	screen	results/grace/21.xml	1080	2400
+1798486807	adb	shell	input	tap	335	902
+0	screen	results/grace/22.xml	1080	2400
+1798486816	adb	shell	input	tap	969	2257
+0	screen	results/grace/23.xml	1080	2400
+1798486825	adb	shell	input	tap	79	190
+1798486829	tree	/home/runner/work/Based/Based/results/grace/tree-54.xml
+1798486829	adb	shell	input	tap	969	2257
+1798486830	keyboard	shown
+1798486830	adb	shell	input	keyevent	KEYCODE_BACK
+1798486831	keyboard	hidden
+1798486831	adb	shell	input	keyevent	KEYCODE_BACK
+0	screen	results/grace/24.xml	1080	2400
+1798486838	adb	shell	input	tap	90	210
+1798486843	tree	/home/runner/work/Based/Based/results/grace/tree-62.xml
+1798486843	adb	shell	input	tap	764	210
+1798486847	tree	/home/runner/work/Based/Based/results/grace/tree-64.xml
+1798486847	adb	shell	input	tap	969	2257
+0	screen	results/grace/25.xml	1080	2400
+1798486855	adb	shell	input	tap	749	1529
+0	screen	results/grace/26.xml	1080	2400
+1798486863	keyboard	shown
+1798486863	adb	shell	input	keyevent	KEYCODE_BACK
+1798486864	keyboard	hidden
+1798486864	adb	shell	input	keyevent	KEYCODE_BACK
+1798486868	tree	/home/runner/work/Based/Based/results/grace/tree-73.xml
+1798486868	adb	shell	input	tap	82	210
+0	screen	results/grace/27.xml	1080	2400

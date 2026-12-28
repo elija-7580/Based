@@ -1,0 +1,898 @@
+{
+  "schema": "ecr.trace/0",
+  "id": "grace-20261228T194130",
+  "adapter": {
+    "id": "mobile-maestro"
+  },
+  "persona": {
+    "id": "grace",
+    "profile": "Retired nurse, 74, low vision, uses Android's largest font size (200 %) and high contrast text.",
+    "goal": "Write a shopping note, add three things to tick off, close the app, open it again and find the note.",
+    "locale": "en-US",
+    "context": {
+      "platform": "android",
+      "device": "Pixel 7, Android 15, 200 % font",
+      "fontScale": 2.0,
+      "theme": "light"
+    }
+  },
+  "params": [
+    {
+      "name": "TEXT_1",
+      "secret": true,
+      "description": "A text the agent typed"
+    },
+    {
+      "name": "TEXT_2",
+      "secret": true,
+      "description": "A text the agent typed"
+    },
+    {
+      "name": "TEXT_3",
+      "secret": true,
+      "description": "A text the agent typed"
+    },
+    {
+      "name": "TEXT_4",
+      "secret": true,
+      "description": "A text the agent typed"
+    }
+  ],
+  "invariants": [],
+  "steps": [
+    {
+      "id": "s1",
+      "action": {
+        "kind": "launchApp",
+        "appId": "com.friedrichulrich.based.next.test",
+        "clearState": true
+      },
+      "checkpoints": []
+    },
+    {
+      "id": "s2",
+      "action": {
+        "kind": "tapOn",
+        "target": {
+          "text": "Start on this device"
+        }
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "01",
+        "point": [
+          540,
+          1985
+        ],
+        "bounds": [
+          223,
+          1942,
+          857,
+          2028
+        ],
+        "size": [
+          1080,
+          2400
+        ]
+      }
+    },
+    {
+      "id": "s3",
+      "action": {
+        "kind": "tapOn",
+        "target": {
+          "text": "Skip"
+        }
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "03",
+        "point": [
+          540,
+          2262
+        ],
+        "bounds": [
+          471,
+          2219,
+          610,
+          2305
+        ],
+        "size": [
+          1080,
+          2400
+        ]
+      }
+    },
+    {
+      "id": "s4",
+      "action": {
+        "kind": "swipe",
+        "direction": "UP",
+        "from": "50%,79%",
+        "to": "50%,25%"
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "04",
+        "from": [
+          540,
+          1900
+        ],
+        "to": [
+          540,
+          600
+        ],
+        "size": [
+          1080,
+          2400
+        ]
+      }
+    },
+    {
+      "id": "s5",
+      "action": {
+        "kind": "tapOn",
+        "target": {
+          "text": "Based"
+        },
+        "at": "50%,35%"
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "05",
+        "point": [
+          540,
+          830
+        ],
+        "bounds": [
+          0,
+          0,
+          1080,
+          2400
+        ],
+        "size": [
+          1080,
+          2400
+        ]
+      }
+    },
+    {
+      "id": "s6",
+      "action": {
+        "kind": "tapOn",
+        "target": {
+          "text": "New"
+        }
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "06",
+        "point": [
+          969,
+          2257
+        ],
+        "bounds": [
+          901,
+          2189,
+          1038,
+          2326
+        ],
+        "size": [
+          1080,
+          2400
+        ]
+      }
+    },
+    {
+      "id": "s7",
+      "action": {
+        "kind": "tapOn",
+        "target": {
+          "text": "New page"
+        }
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "07",
+        "point": [
+          760,
+          1401
+        ],
+        "bounds": [
+          598,
+          1358,
+          923,
+          1444
+        ],
+        "size": [
+          1080,
+          2400
+        ]
+      }
+    },
+    {
+      "id": "s8",
+      "action": {
+        "kind": "inputText",
+        "text": {
+          "param": "TEXT_1"
+        }
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "08"
+      }
+    },
+    {
+      "id": "s9",
+      "action": {
+        "kind": "pressKey",
+        "key": "Enter"
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "08"
+      }
+    },
+    {
+      "id": "s10",
+      "action": {
+        "kind": "inputText",
+        "text": {
+          "param": "TEXT_2"
+        }
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "08"
+      }
+    },
+    {
+      "id": "s11",
+      "action": {
+        "kind": "pressKey",
+        "key": "Enter"
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "09"
+      }
+    },
+    {
+      "id": "s12",
+      "action": {
+        "kind": "inputText",
+        "text": {
+          "param": "TEXT_3"
+        }
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "09"
+      }
+    },
+    {
+      "id": "s13",
+      "action": {
+        "kind": "pressKey",
+        "key": "Enter"
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "09"
+      }
+    },
+    {
+      "id": "s14",
+      "action": {
+        "kind": "inputText",
+        "text": {
+          "param": "TEXT_4"
+        }
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "09"
+      }
+    },
+    {
+      "id": "s15",
+      "action": {
+        "kind": "swipe",
+        "direction": "LEFT",
+        "from": "74%,60%",
+        "to": "19%,60%"
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "10",
+        "from": [
+          800,
+          1443
+        ],
+        "to": [
+          200,
+          1443
+        ],
+        "size": [
+          1080,
+          2400
+        ]
+      }
+    },
+    {
+      "id": "s16",
+      "action": {
+        "kind": "tapOn",
+        "target": {
+          "text": "Based"
+        },
+        "at": "7%,26%"
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "11",
+        "point": [
+          80,
+          612
+        ],
+        "bounds": [
+          0,
+          0,
+          1080,
+          2400
+        ],
+        "size": [
+          1080,
+          2400
+        ]
+      }
+    },
+    {
+      "id": "s17",
+      "action": {
+        "kind": "launchApp",
+        "appId": "com.friedrichulrich.based.next.test"
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "12"
+      }
+    },
+    {
+      "id": "s18",
+      "action": {
+        "kind": "tapOn",
+        "target": {
+          "text": "Home"
+        }
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "13",
+        "point": [
+          90,
+          210
+        ],
+        "bounds": [
+          27,
+          147,
+          153,
+          273
+        ],
+        "size": [
+          1080,
+          2400
+        ]
+      }
+    },
+    {
+      "id": "s19",
+      "action": {
+        "kind": "tapOn",
+        "target": {
+          "text": "Inbox"
+        }
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "14",
+        "point": [
+          613,
+          210
+        ],
+        "bounds": [
+          543,
+          147,
+          683,
+          273
+        ],
+        "size": [
+          1080,
+          2400
+        ]
+      }
+    },
+    {
+      "id": "s20",
+      "action": {
+        "kind": "tapOn",
+        "target": {
+          "text": "Tasks"
+        }
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "15",
+        "point": [
+          750,
+          210
+        ],
+        "bounds": [
+          680,
+          147,
+          820,
+          273
+        ],
+        "size": [
+          1080,
+          2400
+        ]
+      }
+    },
+    {
+      "id": "s21",
+      "action": {
+        "kind": "tapOn",
+        "target": {
+          "text": "Chat"
+        }
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "16",
+        "point": [
+          891,
+          210
+        ],
+        "bounds": [
+          844,
+          147,
+          938,
+          273
+        ],
+        "size": [
+          1080,
+          2400
+        ]
+      }
+    },
+    {
+      "id": "s22",
+      "action": {
+        "kind": "swipe",
+        "direction": "LEFT",
+        "from": "83%,9%",
+        "to": "28%,9%"
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "17",
+        "from": [
+          900,
+          210
+        ],
+        "to": [
+          300,
+          210
+        ],
+        "size": [
+          1080,
+          2400
+        ]
+      }
+    },
+    {
+      "id": "s23",
+      "action": {
+        "kind": "tapOn",
+        "target": {
+          "text": "Home"
+        }
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "18",
+        "point": [
+          229,
+          210
+        ],
+        "bounds": [
+          159,
+          147,
+          299,
+          273
+        ],
+        "size": [
+          1080,
+          2400
+        ]
+      }
+    },
+    {
+      "id": "s24",
+      "action": {
+        "kind": "tapOn",
+        "target": {
+          "text": "More"
+        }
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "18",
+        "point": [
+          1001,
+          210
+        ],
+        "bounds": [
+          938,
+          147,
+          1064,
+          273
+        ],
+        "size": [
+          1080,
+          2400
+        ]
+      }
+    },
+    {
+      "id": "s25",
+      "action": {
+        "kind": "tapOn",
+        "target": {
+          "text": "Settings"
+        }
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "19",
+        "point": [
+          619,
+          1361
+        ],
+        "bounds": [
+          486,
+          1318,
+          753,
+          1404
+        ],
+        "size": [
+          1080,
+          2400
+        ]
+      }
+    },
+    {
+      "id": "s26",
+      "action": {
+        "kind": "tapOn",
+        "target": {
+          "text": "Search"
+        }
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "20",
+        "point": [
+          110,
+          2257
+        ],
+        "bounds": [
+          42,
+          2189,
+          179,
+          2326
+        ],
+        "size": [
+          1080,
+          2400
+        ]
+      }
+    },
+    {
+      "id": "s27",
+      "action": {
+        "kind": "tapOn",
+        "target": {
+          "text": "Calendar"
+        }
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "21",
+        "point": [
+          335,
+          902
+        ],
+        "bounds": [
+          190,
+          859,
+          481,
+          945
+        ],
+        "size": [
+          1080,
+          2400
+        ]
+      }
+    },
+    {
+      "id": "s28",
+      "action": {
+        "kind": "tapOn",
+        "target": {
+          "text": "New event"
+        }
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "22",
+        "point": [
+          969,
+          2257
+        ],
+        "bounds": [
+          901,
+          2189,
+          1038,
+          2326
+        ],
+        "size": [
+          1080,
+          2400
+        ]
+      }
+    },
+    {
+      "id": "s29",
+      "action": {
+        "kind": "tapOn",
+        "target": {
+          "text": "Close"
+        }
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "23",
+        "point": [
+          79,
+          190
+        ],
+        "bounds": [
+          16,
+          129,
+          142,
+          251
+        ],
+        "size": [
+          1080,
+          2400
+        ]
+      }
+    },
+    {
+      "id": "s30",
+      "action": {
+        "kind": "tapOn",
+        "target": {
+          "text": "New event"
+        }
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "23",
+        "point": [
+          969,
+          2257
+        ],
+        "bounds": [
+          901,
+          2189,
+          1038,
+          2326
+        ],
+        "size": [
+          1080,
+          2400
+        ]
+      }
+    },
+    {
+      "id": "s31",
+      "action": {
+        "kind": "hideKeyboard"
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "23"
+      }
+    },
+    {
+      "id": "s32",
+      "action": {
+        "kind": "pressKey",
+        "key": "Back"
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "23"
+      }
+    },
+    {
+      "id": "s33",
+      "action": {
+        "kind": "tapOn",
+        "target": {
+          "text": "Back"
+        }
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "24",
+        "point": [
+          90,
+          210
+        ],
+        "bounds": [
+          27,
+          147,
+          153,
+          273
+        ],
+        "size": [
+          1080,
+          2400
+        ]
+      }
+    },
+    {
+      "id": "s34",
+      "action": {
+        "kind": "tapOn",
+        "target": {
+          "text": "Based"
+        },
+        "at": "71%,9%"
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "24",
+        "point": [
+          764,
+          210
+        ],
+        "bounds": [
+          0,
+          0,
+          1080,
+          2400
+        ],
+        "size": [
+          1080,
+          2400
+        ]
+      }
+    },
+    {
+      "id": "s35",
+      "action": {
+        "kind": "tapOn",
+        "target": {
+          "text": "New"
+        }
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "24",
+        "point": [
+          969,
+          2257
+        ],
+        "bounds": [
+          901,
+          2189,
+          1038,
+          2326
+        ],
+        "size": [
+          1080,
+          2400
+        ]
+      }
+    },
+    {
+      "id": "s36",
+      "action": {
+        "kind": "tapOn",
+        "target": {
+          "text": "New task"
+        }
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "25",
+        "point": [
+          749,
+          1529
+        ],
+        "bounds": [
+          598,
+          1486,
+          901,
+          1572
+        ],
+        "size": [
+          1080,
+          2400
+        ]
+      }
+    },
+    {
+      "id": "s37",
+      "action": {
+        "kind": "hideKeyboard"
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "26"
+      }
+    },
+    {
+      "id": "s38",
+      "action": {
+        "kind": "pressKey",
+        "key": "Back"
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "26"
+      }
+    },
+    {
+      "id": "s39",
+      "action": {
+        "kind": "tapOn",
+        "target": {
+          "text": "M"
+        }
+      },
+      "checkpoints": [],
+      "evidence": {
+        "screen": "26",
+        "point": [
+          82,
+          210
+        ],
+        "bounds": [
+          50,
+          167,
+          114,
+          253
+        ],
+        "size": [
+          1080,
+          2400
+        ]
+      }
+    }
+  ],
+  "evidence": {
+    "lastScreen": "27"
+  },
+  "provenance": {
+    "exploredAt": "2026-12-28T19:41:30Z",
+    "agent": "mobile-agent-testers",
+    "model": "claude-sonnet-5-6"
+  }
+}

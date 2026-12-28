@@ -1,0 +1,7 @@
+{"score": 8, "issues": [
+{"title": "Chat icon in top bar is cut off next to the More button at 200% font", "severity": "minor", "screen": "Home / Tasks", "screens": ["14", "16", "19", "26"]},
+{"title": "Checklist circles touch the item text", "severity": "cosmetic", "screen": "Page", "screens": ["06", "09", "10", "13"]},
+{"title": "Low-vision visibility: faint calendar lines, small labels, faint off switch, placeholder as black as text", "severity": "cosmetic", "screen": "Page / Calendar / New event", "screens": ["08", "22", "23"]},
+{"title": "Several touch targets under 48 dp", "severity": "cosmetic", "screen": "Page / Tasks / Calendar / New event", "screens": ["06", "08", "16", "22", "23"]},
+{"title": "Templates entry has no icon and is misaligned in the workspace menu", "severity": "cosmetic", "screen": "Workspace menu", "screens": ["27"]}
+]}
