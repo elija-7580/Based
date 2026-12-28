@@ -1,0 +1,74 @@
+[
+  {
+    "id": "grace",
+    "platform": "android",
+    "profile": "Retired nurse, 74, low vision, uses Android's largest font size (200 %) and high contrast text.",
+    "goal": "Write a shopping note, add three things to tick off, close the app, open it again and find the note.",
+    "locale": "en-US",
+    "geo": [41.8781, -87.6298],
+    "device": { "name": "Pixel 7, Android 15, 200 % font", "profile": "pixel_7", "android_api": 35, "font_scale": 2.0, "theme": "light", "increase_contrast": true }
+  },
+  {
+    "id": "layla",
+    "platform": "android",
+    "profile": "Pharmacist, 39, phone set to Arabic, writes notes in English at work, dark mode.",
+    "goal": "Make a small table of five medicines with an amount and a date, then look one of them up again.",
+    "locale": "ar-EG",
+    "geo": [30.0444, 31.2357],
+    "device": { "name": "Pixel 6, Android 15, Arabic", "profile": "pixel_6", "android_api": 35, "font_scale": 1.15, "theme": "dark" }
+  },
+  {
+    "id": "lucia",
+    "platform": "android",
+    "profile": "Teacher, 47, uses the family tablet, phone language Spanish, careful with every button.",
+    "goal": "Plan a school trip: one page with a checklist and one appointment in the calendar. Judge whether the layout uses the big screen.",
+    "locale": "es-ES",
+    "geo": [40.4168, -3.7038],
+    "device": { "name": "Pixel Tablet, Android 15", "profile": "pixel_tablet", "android_api": 35, "font_scale": 1.0, "theme": "light" }
+  },
+  {
+    "id": "felipe",
+    "platform": "android",
+    "profile": "Delivery rider, 27, small phone, red-green color blind, skips every text and taps fast.",
+    "goal": "Get past the start as fast as possible, note two ideas and turn one of them into a task for tomorrow.",
+    "locale": "pt-BR",
+    "geo": [-23.5505, -46.6333],
+    "device": { "name": "Pixel 4a, Android 15", "profile": "pixel_4a", "android_api": 35, "font_scale": 1.0, "theme": "light", "color_filter": "deuteranopia" }
+  },
+  {
+    "id": "sven",
+    "platform": "ios",
+    "profile": "Retired carpenter, 71, small iPhone with the largest text size iOS offers, more contrast, reduced motion.",
+    "goal": "Write a note with a list of tools, close the app, open it again and find the note.",
+    "locale": "sv-SE",
+    "geo": [59.3293, 18.0686],
+    "device": { "simulator": "iPhone SE (3rd generation)", "ios": 26, "text_size": "accessibility-extra-extra-extra-large", "theme": "dark", "increase_contrast": true, "reduce_motion": true }
+  },
+  {
+    "id": "jonas",
+    "platform": "ios",
+    "profile": "Engineer, 45, uses an iPad with a large text size, tries odd input: very long words, emoji, umlauts.",
+    "goal": "Make a small table of five tools with a price and a date, sort it, then write a page about one of them.",
+    "locale": "de-DE",
+    "geo": [52.52, 13.405],
+    "device": { "simulator": "iPad Air 11-inch (M3)", "ios": 26, "text_size": "accessibility-medium", "theme": "light" }
+  },
+  {
+    "id": "amira",
+    "platform": "ios",
+    "profile": "Student, 22, iPhone set to Arabic, writes in English and Arabic.",
+    "goal": "Write a page with a heading and one paragraph in Arabic and one in English, then add an appointment for next week.",
+    "locale": "ar-SA",
+    "geo": [24.7136, 46.6753],
+    "device": { "simulator": "iPhone 17 Pro", "ios": 26, "text_size": "large", "theme": "light" }
+  },
+  {
+    "id": "noah",
+    "platform": "ios",
+    "profile": "Sales rep, 41, big iPhone, largest standard text size, always in a hurry.",
+    "goal": "Get past the start as fast as possible, note two ideas and turn one of them into a task for tomorrow.",
+    "locale": "en-US",
+    "geo": [30.2672, -97.7431],
+    "device": { "simulator": "iPhone 17 Pro Max", "ios": 26, "text_size": "extra-extra-extra-large", "theme": "dark" }
+  }
+]

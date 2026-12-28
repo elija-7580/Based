@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { plainText, propertyOf, valueCase, type Block, type Database, type DatabaseView, type WorkspaceStore } from "@based/core";
-import { hrefOf, optionTone, storedFiles } from "./values.js";
+import { hrefOf, optionTone, storedFiles, type StoredFile } from "./values.js";
 
 /** Was oben auf einer Karte steht. Bild und Zeichen dürfen fehlen, dann bleibt die Fläche leer. */
-export type CardCover = { image: string | undefined } | { emoji: string | undefined } | { color: string } | { text: string };
+export type CardCover = { image: string | undefined } | { /** Hochgeladenes Bild: die Kennung für `FileHost.open`. */ asset: string } | { emoji: string | undefined } | { color: string } | { text: string };
+
+const isPicture = (a: StoredFile["asset"]) => !!a && (a.mime ? a.mime.startsWith("image/") : /\.(png|jpe?g|gif|webp|avif|svg|heic)$/i.test(a.name));
 
 /** Vorschau einer Karte: Seiteninhalt, Icon, Cover oder Bild aus einer Files-Property. Ohne Inhalt keine leere Fläche. */
 export function cardCover(store: WorkspaceStore, db: Database, view: DatabaseView, row: Block): CardCover | undefined {
@@ -13,7 +15,8 @@ export function cardCover(store: WorkspaceStore, db: Database, view: DatabaseVie
   if (kind === "none") return undefined;
   if (kind === "property") {
     const p = propertyOf(db, String(c?.[1]));
-    const f = p ? storedFiles(row, p).find((x) => x.url) : undefined;
+    const f = p ? storedFiles(row, p).find((x) => x.url || isPicture(x.asset)) : undefined;
+    if (f && !f.url) return { asset: f.asset!.id };
     return { image: f?.url ? hrefOf(f.url) : undefined };
   }
   if (kind === "pageIcon") {

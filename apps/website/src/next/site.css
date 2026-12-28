@@ -405,6 +405,7 @@ h1 .pen, h2 .pen { stroke-width: 1.1; } p .pen-strike, td .pen-strike { top: .24
 .prose h3 { margin-top: 28px; font-size: 19px; }
 .prose ul, .prose ol { padding-inline-start: 22px; }
 .prose ul { list-style: disc; } .prose ol { list-style: decimal; }
+.prose table { width: 100%; border-collapse: collapse; line-height: 1.45; } .prose th, .prose td { padding: 10px 16px 10px 0; border-bottom: 1px solid var(--line); text-align: start; vertical-align: top; overflow-wrap: break-word; } .prose th { font-weight: 650; } .prose :is(th, td):last-child { padding-inline-end: 0; }
 .prose li + li { margin-top: 6px; } .prose li::marker { color: var(--muted); }
 .prose code { overflow-wrap: anywhere; padding: 2px 5px; border-radius: 5px; background: var(--wash); font: 400 .88em/1.4 var(--mono); }
 pre { overflow-x: auto; padding: 16px 18px; border-radius: var(--r-lg); background: var(--wash); font: 400 14px/1.6 var(--mono); }

@@ -198,7 +198,7 @@ private fun BoardBody(shell: Shell, doc: BoardDoc, model: BoardModel, below: Dp)
             }
         }
         val empty = model.empty
-        if (!doc.whole) Box(Modifier.fillMaxSize().padding(bottom = covered), Alignment.Center) { Ring() } else if (empty != null) BoardHint(empty, covered)
+        if (!doc.whole) Box(Modifier.fillMaxSize().padding(bottom = covered), Alignment.Center) { Ring() } else if (empty != null && doc.strokes.isEmpty()) BoardHint(empty, covered)
         if (model.edit != null) BoardBar(store, field, model.edit, below)
         Column(Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp).padding(bottom = below + 8.dp).onSizeChanged { foot = it.height }, Arrangement.spacedBy(8.dp)) {
             adding.fault?.let { words -> BoardPlate {

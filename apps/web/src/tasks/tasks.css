@@ -8,7 +8,7 @@
 .task-input { white-space: pre-wrap; overflow-wrap: anywhere; }
 .task-plan { list-style: none; margin: 0; padding: 0; }
 .task-answer {
-  white-space: pre-wrap; overflow-wrap: anywhere; padding: var(--space-3); border-radius: var(--radius-md);
+  overflow-wrap: anywhere; padding: var(--space-3); border-radius: var(--radius-md);
   background: color-mix(in srgb, var(--marker) 22%, transparent);
 }
 .task-error { color: var(--danger); }
@@ -74,6 +74,7 @@
    Fünf Spalten nebeneinander; reicht die Breite nicht, rollt das Board, nicht die Seite. */
 .issues .runs-board { grid-template-columns: repeat(5, minmax(11rem, 1fr)); overflow-x: auto; }
 .issues .runs-card { cursor: pointer; }
+.issues .issue-dot { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .issues .runs-card[data-status="needsYou"] .runs-card-state { color: var(--ink); }
 .issues .runs-card:hover { background: var(--surface-raised); }
 .issue-detail { display: flex; flex-direction: column; gap: var(--space-4); }

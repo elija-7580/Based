@@ -64,7 +64,7 @@ async function network(target: number) {
 it.each(GUESTS)("Echtzeit-Text gemischt, mit Funklöchern, Eingeladene dabei: %s: kein Zeichen fehlt, keines steht doppelt", async (guests) => {
   let state = SEED * 7919;
   const rnd = () => (state = (state * 48271) % 2147483647) / 2147483647;
-  const app = createApp({ token: TOKEN, log: silentLogger, compactEvery: false, collabDebounce: 200 });
+  const app = createApp({ token: TOKEN, log: silentLogger, compactEvery: false, collabDebounce: 200, firstPull: FIRST });
   cleanup.push(() => app.close());
   let ahead = 0;
   const { first } = app.sync;
