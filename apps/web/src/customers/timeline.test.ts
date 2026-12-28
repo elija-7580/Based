@@ -18,7 +18,7 @@ describe("Gesprächsschicht (Etappe 5)", () => {
     const r = await conversationsWith({ emails: ["lena@example.com"], names: ["Lena"] });
     expect(r.items.map((c) => c.title)).toEqual(["Chat", "Offer"]);
     expect(r.failed).toEqual(["Calendar"]);
-    expect(await conversationsWith({ emails: [], names: [] })).toEqual({ items: [], failed: [] });
+    expect(await conversationsWith({ emails: [], names: [] })).toEqual({ items: [], failed: [], partial: [] });
     offs.forEach((o) => o());
   });
 

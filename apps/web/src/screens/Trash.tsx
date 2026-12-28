@@ -8,6 +8,7 @@ import { Icon } from "../icons.js";
 import { fromSwift, relative } from "../shell/format.js";
 import { guestKeepsTrash, guestTrashHint, mayDeleteForever } from "../shell/guest.js";
 import { restoreTargets } from "../shell/guestTrash.js";
+import { emptyTrashItems, trashItems } from "../shell/trashItems.js";
 import { useSnapshot } from "../shell/useSnapshot.js";
 import type { TrashedProject } from "@based/brain";
 import type { ShellState, StoreClient } from "../worker/client.js";
@@ -17,14 +18,11 @@ const NONE: readonly TrashedProject[] = [];
 
 export const Trash = guarded("Trash", TrashContent);
 function TrashContent({ client, state, onOpenPage }: { client: StoreClient; state: ShellState; onOpenPage: (id: string) => void }) {
-  // Projekte liegen neben den Seiten (26.12.2026). Die Projektseite, die mit ihrem Projekt hierher kam, steht nicht noch
-  // einmal da: sie kommt mit dem Projekt zurück und geht mit ihm endgültig weg.
   useSnapshot(client, "agents", state.ready && !state.agents);
   const projects = state.agents?.trashedProjects ?? NONE;
-  const own = new Set(projects.map((p) => p.pageID));
   const names = new Map(projects.map((p) => [p.id, p.name]));
   const nameOf = (id: string) => names.get(id) ?? state.titles.get(id) ?? "Untitled";
-  const items: { id: string; trashedAt: number; from?: string | undefined }[] = [...projects, ...(state.outline?.trash ?? []).filter((e) => !own.has(e.id))].sort((a, b) => b.trashedAt - a.trashedAt);
+  const items = trashItems(state);
   const isProject = (id: string) => names.has(id);
   const kind = (n: number) => projects.length ? (n === 1 ? "item" : "items") : n === 1 ? "page" : "pages";
   const what = projects.length ? "Pages and projects" : "Pages";
@@ -33,7 +31,7 @@ function TrashContent({ client, state, onOpenPage }: { client: StoreClient; stat
   const entries = items.filter(e => nameOf(e.id).toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
   if (sort === "name") entries.sort((a,b) => nameOf(a.id).localeCompare(nameOf(b.id)));
   const [restored, setRestored] = useState<string[]>([]);
-  const restoredProjects = useRef<ReadonlySet<string>>(new Set());
+  const restoredProjects = useRef(new Set<string>());
   const [error, setError] = useState(false);
   // Die Frage gilt für genau diese Seiten; was währenddessen in den Papierkorb kommt, bleibt liegen.
   const [confirm, setConfirm] = useState<string[]>();
@@ -52,28 +50,30 @@ function TrashContent({ client, state, onOpenPage }: { client: StoreClient; stat
   const batch = useBatchSelection(entries.slice(0, shown).map(e => e.id));
   const restore = async (picked: string[], undo = false) => {
     setError(false);
+    // Der Hinweis von vorhin gilt nicht mehr, und „Undo“ nimmt nur zurück, was diesmal wirklich ging (Astra, 27.12.2026, E14-005).
+    setRestored([]);
+    const done: string[] = [];
     try {
       // Gast: eine Seite kommt nur an ihre alte Stelle zurück – liegt die Seite darüber auch hier, kommt sie mit.
       const pages = picked.filter((id) => !(undo ? restoredProjects.current.has(id) : isProject(id)));
       const back = picked.filter((id) => !pages.includes(id));
       const ids = undo ? pages : await restoreTargets(client, pages, state.outline?.trash ?? []);
       if (ids.length) await client.command({ op: undo ? "trash" : "restore", ids });
-      for (const id of back) await client.agents({ op: undo ? "trashProject" : "restoreProject", id });
-      restoredProjects.current = new Set(undo ? [] : back);
-      setRestored(undo ? [] : [...back, ...ids]);
+      done.push(...ids);
+      for (const id of back) {
+        await client.agents({ op: undo ? "trashProject" : "restoreProject", id });
+        restoredProjects.current.add(id);
+        done.push(id);
+      }
       batch.clear();
     } catch { setError(true); }
-  };
-  const removeAll = async (ids: string[]) => {
-    for (const id of ids.filter(isProject)) await client.agents({ op: "deleteProjectForever", id });
-    const pages = ids.filter((id) => !isProject(id));
-    if (pages.length) await client.command({ op: "emptyTrash", ids: pages });
+    setRestored(undo ? picked.filter((id) => !done.includes(id)) : done);
   };
   const empty = (ids: string[]) => {
     setConfirm(undefined);
     setEmptying(ids.length);
     setError(false);
-    void removeAll(ids).catch(() => setError(true)).finally(() => setEmptying(undefined));
+    void emptyTrashItems(client, ids.map((id) => (isProject(id) ? { id, project: true } : { id }))).catch(() => setError(true)).finally(() => setEmptying(undefined));
   };
   return (
     <div className="content">

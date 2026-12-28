@@ -35,15 +35,15 @@ export function coverBackground(c: PageCoverValue): string | undefined {
 /** Bild-URL für ein Asset bzw. einen Link (Assets werden lokal aufgelöst). */
 export function useImageURL(src: { asset: CoverAsset } | { url: string } | undefined): string | undefined {
   const key = src ? ("asset" in src ? "a:" + src.asset.id : "u:" + src.url) : "";
-  const [url, setURL] = useState<string | undefined>();
+  const [loaded, setLoaded] = useState<{ key: string; url: string }>();
   useEffect(() => {
-    if (!src) { setURL(undefined); return; }
-    if ("url" in src) { setURL(src.url); return; }
+    if (!src || "url" in src) return;
     let alive = true;
-    void assets()?.resolveFileUrl(ASSET_URL_PREFIX + src.asset.id).then((u) => { if (alive) setURL(u); }, () => undefined);
+    void assets()?.resolveFileUrl(ASSET_URL_PREFIX + src.asset.id).then((u) => { if (alive && u) setLoaded({ key, url: u }); }, () => undefined);
     return () => { alive = false; };
   }, [key]); // src steckt vollständig in key
-  return url;
+  // Solange das neue Bild fehlt (oder nicht kommt), steht nie das vorige da.
+  return src && "url" in src ? src.url : loaded?.key === key ? loaded.url : undefined;
 }
 
 async function uploadImage(file: File): Promise<CoverAsset | undefined> {
@@ -57,7 +57,10 @@ export function CoverPicker({ store, pageID, onClose, hasCover }: { store: Works
   const [link, setLink] = useState("");
   const file = useRef<HTMLInputElement>(null);
   const box = useRef<HTMLDivElement>(null);
-  const set = (c: PageCoverValue | undefined) => { setPageCover(store, pageID, c); onClose(); };
+  /** Zählt jede Wahl: ein Bild, das noch hochlädt, überschreibt keine spätere und kommt nach dem Schließen nicht mehr. */
+  const choice = useRef(0);
+  useEffect(() => () => { choice.current++; }, []);
+  const set = (c: PageCoverValue | undefined) => { choice.current++; setPageCover(store, pageID, c); onClose(); };
   const [upload, setUpload] = useState<"busy" | "failed">();
   useEffect(() => {
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
@@ -86,12 +89,14 @@ export function CoverPicker({ store, pageID, onClose, hasCover }: { store: Works
       <input ref={file} type="file" accept="image/*" hidden data-testid="cover-file" onChange={async (e) => {
         const input = e.currentTarget, f = input.files?.[0];
         if (!f) return;
+        const mine = ++choice.current;
         setUpload("busy");
         try {
           const a = await uploadImage(f);
-          setUpload(undefined);
+          if (mine !== choice.current) return;
+          setUpload(a ? undefined : "failed");
           if (a) set({ asset: { _0: a } });
-        } catch { setUpload("failed"); }
+        } catch { if (mine === choice.current) setUpload("failed"); }
         // Sonst meldet der Browser dieselbe Datei beim nächsten Versuch nicht.
         finally { input.value = ""; }
       }} />
@@ -123,18 +128,23 @@ export function PageCoverBand({ store, pageID, readOnly, position }: { store: Wo
   useEffect(() => {
     if (!editing) return;
     const key = (e: KeyboardEvent) => {
+      // Enter auf „Cancel“ drückt „Cancel“, nicht „Save position“.
+      if (e.defaultPrevented || (e.key === "Enter" && e.target instanceof Element && e.target.closest("button"))) return;
       if (e.key === "Escape") { e.preventDefault(); cancel(); }
       else if (e.key === "Enter") { e.preventDefault(); save(); }
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   });
-  const cancel = () => { setEditing(false); setDraft(undefined); setLiveHeight(undefined); };
+  /** Ein noch laufender Zug endet mit: sonst käme die verworfene Stelle beim Weiterziehen zurück. */
+  const letGo = () => { drag.current = undefined; resize.current = undefined; };
+  const cancel = () => { letGo(); setEditing(false); setDraft(undefined); setLiveHeight(undefined); };
   if (!cover) return null;
   const pos = draft ?? position;
   const scale = liveHeight ?? coverHeight(store, pageID);
   // Position und Höhe gehören zum Bearbeiten-Modus: „Save position“ speichert beides, „Cancel“ verwirft beides.
   const save = () => {
+    letGo();
     if (draft !== undefined) setCoverPosition(store, pageID, draft);
     if (liveHeight !== undefined) setCoverHeight(store, pageID, liveHeight);
     setEditing(false); setDraft(undefined); setLiveHeight(undefined);

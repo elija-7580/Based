@@ -4,7 +4,7 @@
 import { composing } from "../shell/composing.js";
 import { BasedIconButton } from "@based/ui/astryx";
 import type { StoreClient } from "../worker/client.js";
-import { useDictation } from "./useDictation.js";
+import { mayRefocus, useDictation } from "./useDictation.js";
 import { useComposeMention } from "./useComposeMention.js";
 import { useComposeCommands, type ComposeCommand } from "./useComposeCommands.js";
 import { composerDraft, draftDelivery } from "../shell/composerDraft.js";
@@ -62,10 +62,13 @@ export function Composer(props: ComposerProps) {
 
 function ComposerField({ client, modelPicker, permission, list, showDetails, onSubmit, busy = false, onStop, disabled = false, sendDisabled = false, placeholder, details, autoFocus, inputID = "ask", draftKey, onDraftChange, label = "Ask Based", submitRequest, notice, commands, tools, onAttach }: ComposerProps) {
   const draft = composerDraft(draftKey);
+  /** Zählt jede Änderung am Feld; `sentAt` ist der Stand beim Senden (ein neu geöffnetes Feld kennt keinen und beginnt bei null). */
+  const typed = useRef(0), sentAt = useRef(0);
   const [text, setTextState] = useState(draft.read);
   useEffect(() => { if (draftKey) onDraftChange?.(text); }, [draftKey]);
   const setText = (t: string) => {
     draft.write(t);
+    if (t !== source.current || t !== text) typed.current++;
     setTextState(t);
     onDraftChange?.(t);
   };
@@ -74,8 +77,8 @@ function ComposerField({ client, modelPicker, permission, list, showDetails, onS
   source.current = text;
   const shown = shownMentions(text);
   const caret = useRef<number>(undefined);
-  const setShown = (value: string) => {
-    const next = editShownMentions(source.current, value);
+  const setShown = (value: string, at?: number) => {
+    const next = editShownMentions(source.current, value, at);
     source.current = next.text;
     if (shownMentions(next.text) !== value) caret.current = next.cursor;
     setText(next.text);
@@ -87,7 +90,7 @@ function ComposerField({ client, modelPicker, permission, list, showDetails, onS
     caret.current = undefined;
   });
   const ref = useRef<HTMLDivElement>(null);
-  const mention = useComposeMention(client, setShown, "inline");
+  const mention = useComposeMention(client, (value) => setShown(value), "inline");
   const slash = useComposeCommands(shown, commands, setShown, disabled);
   const field = useRef<HTMLTextAreaElement>(null);
   const live = onSubmit !== undefined;
@@ -98,7 +101,8 @@ function ComposerField({ client, modelPicker, permission, list, showDetails, onS
     setSending(delivery.busy());
     return delivery.subscribe(accepted => {
       setSending(delivery.busy());
-      if (accepted !== undefined) setTextState(now => now === accepted ? "" : now);
+      // „Weiter“ senden, ändern und wieder „Weiter“ schreiben ist die nächste Nachricht: Sie bleibt (Astra, E15-005).
+      if (accepted !== undefined && sentAt.current === typed.current) setTextState(now => now === accepted ? "" : now);
     });
   }, [delivery]);
   const dictation = useDictation(field, setShown, !live || disabled || sending, draftKey);
@@ -106,14 +110,15 @@ function ComposerField({ client, modelPicker, permission, list, showDetails, onS
   const submit = () => {
     if (!onSubmit || disabled || sendDisabled || sending || dictation.active || !text.trim()) return;
     setFailed(undefined);
-    const sent = text;
+    const sent = text, at = draft.revision();
+    sentAt.current = typed.current;
     const done = (ok: boolean | void) => {
       if (ok === false) { delivery.finish(); return; }
-      draft.acknowledge(sent);
+      draft.acknowledge(sent, at);
       // Nur leeren, wenn inzwischen nichts Neues getippt wurde
-      setTextState((now) => { if (now === sent) { onDraftChange?.(""); return ""; } return now; });
+      setTextState((now) => { if (now === sent && sentAt.current === typed.current) { onDraftChange?.(""); return ""; } return now; });
       delivery.finish(sent);
-      field.current?.focus();
+      if (mayRefocus(field.current)) field.current?.focus();
     };
     if (!delivery.begin()) return;
     const fail = (e: unknown) => {
@@ -221,7 +226,7 @@ function ComposerField({ client, modelPicker, permission, list, showDetails, onS
             data-autofocus={autoFocus || undefined}
             onChange={(e) => {
               dictation.cancel();
-              setShown(e.target.value);
+              setShown(e.target.value, e.target.selectionEnd);
               mention.onInput(e);
             }}
             {...(slash.controls ? { "aria-controls": slash.controls } : {})}

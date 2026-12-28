@@ -445,7 +445,7 @@ describe("Farben der Auswahl, Text tippen, Snap-Vorschau", () => {
   it("Text-Werkzeug gewählt und losgetippt: der Text beginnt mit der Taste, dort wo der Zeiger ist", () => {
     const { ctl } = setup();
     ctl.setTool("text");
-    ctl.hover = { x: 250, y: 120 };
+    ctl.pointer = { x: 250, y: 120 };
     expect(ctl.keyDown({ key: "H" })).toBe(true);
     expect(ctl.editing).toMatchObject({ kind: "text", text: "H", rect: { x: 250 } });
   });

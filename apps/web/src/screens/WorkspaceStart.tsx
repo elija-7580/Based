@@ -52,7 +52,11 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
   const setup = useTwoFactorSetup((pass) => void connect(pass));
   // Firmen-Login (24.12.2026): gibt es ihn am Server, steht er neben E-Mail und Passwort.
   const company = useCompanySignIn((device) => { if (device) return enter(device); });
-  const choose = (next: typeof mode) => { setMode(next); setChosen(true); setError(""); setPassword(""); setCode(""); second.reset(); company.cancel(); };
+  const choose = (next: typeof mode) => {
+    // Ein getipptes „bdp_…“ bestimmte sonst weiter, was hier steht, und „Sign in with email“ täte nichts (Astra, S8-009).
+    if (next !== "token" && ticket) { setToken(""); setByHand(false); }
+    setMode(next); setChosen(true); setError(""); setPassword(""); setCode(""); second.reset(); company.cancel();
+  };
   // Wer schon ein Token tippt, hat gewählt (wie unter Settings → Sync & server).
   const typedToken = token.trim() !== "";
   useEffect(() => {
@@ -72,14 +76,13 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
    *  Firmen-Anmeldung, die dort noch läuft, öffnet hier nichts mehr. */
   const forget = () => { setPassword(""); setCode(""); second.reset(); setup.cancel(); company.cancel(); };
   useInvitation((incoming) => {
-    if (busy) return;
     forget();
     setJoin(true);
     setError("error" in incoming ? incoming.error : "");
     setUrl("config" in incoming ? incoming.config.url : "");
     setToken("config" in incoming ? incoming.config.token : "");
     setByHand(false);
-  });
+  }, busy);
   const typeToken = (value: string) => { setByHand(true); setToken(value); };
   const typeAddress = (input: string) => {
     if (!typingLink(url, input)) return changeAddress(input);
@@ -141,6 +144,8 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
           });
           // Keep the issued token in this screen if the network drops or storage fails. A retry must not redeem twice.
           setToken(target.token);
+          setMode("token");
+          setChosen(true);
         }
         await enter(target, false);
       }
@@ -239,7 +244,7 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
         <p className="t-desc welcome-lead">{lead}</p>
       </header>
       {join ? <form className="welcome-tour" onSubmit={(e) => { e.preventDefault(); void connect(); }}>
-        {scannable ? <ScanPairing disabled={waiting} onLink={changeAddress} /> : null}
+        {scannable ? <ScanPairing disabled={waiting} form={[url, token, login, password, code].join("\n")} onLink={changeAddress} /> : null}
         <BasedField label="Server address or pairing link" autoFocus={!ticket && !native && !globalThis.matchMedia?.("(pointer: coarse)").matches} autoComplete="off" disabled={waiting} value={url} onChange={typeAddress} />
         {fromLink || typed ? null : company.waiting ? company.panel() : byAccount ? <>
           {mode === "invite" ? <BasedField label="Invite or reset code" autoComplete="off" disabled={waiting} value={code} onChange={setCode} placeholder="bdi_…" />

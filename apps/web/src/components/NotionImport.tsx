@@ -47,12 +47,29 @@ export function NotionImport({ client, onBack, onDone, onBusy, onClose }: Props)
   const [rowContent, setRowContent] = useState(true);
   const [check, setCheck] = useState<{ k: "idle" } | { k: "busy" } | { k: "ok"; who: string } | { k: "bad"; message: string }>({ k: "idle" });
   const job = useRef<NotionImportJob | undefined>(undefined);
+  /** Der eine laufende Versuch: er sperrt sofort, noch bevor die Verbindung steht, und lässt sich auch davor abbrechen. */
+  const attempt = useRef<{ stopped: boolean } | undefined>(undefined);
+  const begin = () => {
+    if (attempt.current) return undefined;
+    setPhase({ k: "running", fraction: 0, message: "Connecting to Notion…" });
+    return (attempt.current = { stopped: false });
+  };
+  const stop = () => {
+    if (job.current) { job.current.cancel(); return; }
+    if (attempt.current) attempt.current.stopped = true;
+    attempt.current = undefined;
+    setPhase({ k: "form" });
+  };
+  /** Eine Prüfung gilt nur dem Token, mit dem sie begann. */
+  const checks = useRef(0);
+  const forgetCheck = () => { checks.current++; setCheck({ k: "idle" }); };
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
     void notionToken.has().then((h) => alive.current && setSaved(h)).catch(() => undefined);
     return () => {
       alive.current = false;
+      if (attempt.current) attempt.current.stopped = true;
       job.current?.cancel();
     };
   }, []);
@@ -79,39 +96,48 @@ export function NotionImport({ client, onBack, onDone, onBusy, onClose }: Props)
   const wrongLinks = !zip && unreadable > 0 && targets.length === 0;
 
   const verify = async () => {
+    const n = ++checks.current, current = () => alive.current && n === checks.current;
     setCheck({ k: "busy" });
     try {
       const t = await currentToken();
       if (!t) throw new Error("Paste the integration token first.");
       const transport = await notionTransport();
       const who = await NotionWorkspaceImport.verify(t, transport, base ? { baseURL: base } : undefined);
-      if (alive.current) setCheck({ k: "ok", who });
+      if (current()) setCheck({ k: "ok", who });
     } catch (e) {
-      if (alive.current) setCheck({ k: "bad", message: describeNotionError(e, { customBase: base !== undefined }) });
+      if (current()) setCheck({ k: "bad", message: describeNotionError(e, { customBase: base !== undefined }) });
     }
   };
 
   const startHybrid = async (mode: HybridMode) => {
+    const run = begin();
+    if (!run) return;
     try {
       const t = await currentToken();
+      if (run.stopped) return;
       if (!t) {
         setPhase({ k: "error", message: "Paste the integration token first." });
         return;
       }
       if (token.trim()) await notionToken.set(remember ? token : undefined);
+      const transport = await notionTransport();
+      if (run.stopped) return;
       setPhase({ k: "form" });
-      hybridImport.start({ client, token: t, mode, zips, zipName: zipsLabel(zips), transport: await notionTransport(), baseURL: base, downloadFiles: files });
+      hybridImport.start({ client, token: t, mode, zips, zipName: zipsLabel(zips), transport, baseURL: base, downloadFiles: files });
     } catch (e) {
-      if (alive.current) setPhase({ k: "error", message: describeNotionError(e, { customBase: base !== undefined }) });
-    }
+      if (alive.current && !run.stopped) setPhase({ k: "error", message: describeNotionError(e, { customBase: base !== undefined }) });
+    } finally { if (attempt.current === run) attempt.current = undefined; }
   };
 
   const start = async () => {
     if (zip) return startHybrid("full");
     if (wrongLinks) return;
+    const run = begin();
+    if (!run) return;
     let report: string | undefined;
     try {
       const t = await currentToken();
+      if (run.stopped) return;
       if (!t) {
         setPhase({ k: "error", message: "Paste the integration token first." });
         return;
@@ -120,13 +146,14 @@ export function NotionImport({ client, onBack, onDone, onBusy, onClose }: Props)
         if (remember) await notionToken.set(token);
         else await notionToken.set(undefined);
       }
-      setPhase({ k: "running", fraction: 0, message: "Connecting to Notion…" });
       const transport = await notionTransport();
+      if (run.stopped) return;
+      const stored = client.importRun();
       const running = runNotionImport({
         token: t, targets, transport, baseURL: base, requestsPerSecond: notionTestRate(),
         options: { subpages, downloadFiles: files, rowContent },
         onProgress: (fraction, message) => alive.current && setPhase({ k: "running", fraction, message }),
-        onAsset: (a) => client.importAsset(a),
+        onAsset: (a) => stored.asset(a),
       });
       job.current = running;
       const done = await running.result;
@@ -134,14 +161,14 @@ export function NotionImport({ client, onBack, onDone, onBusy, onClose }: Props)
       report = done.report;
       if (!alive.current) return;
       setPhase({ k: "writing" });
-      const summary = await client.commitImport(done.payload);
+      const summary = await stored.commit(done.payload);
       if (alive.current) onDone(summary, done.report);
     } catch (e) {
       job.current = undefined;
-      if (!alive.current) return;
+      if (!alive.current || run.stopped) return;
       if (e instanceof ImportCancelledError) setPhase({ k: "form" });
       else setPhase({ k: "error", message: describeNotionError(e, { customBase: base !== undefined }), report: e instanceof NotionImportError ? e.report : report });
-    }
+    } finally { if (attempt.current === run) attempt.current = undefined; }
   };
 
   if (hybridRunning) return <HybridRunning status={hybrid} onClose={onClose} />;
@@ -156,7 +183,7 @@ export function NotionImport({ client, onBack, onDone, onBusy, onClose }: Props)
           <span style={{ width: `${Math.round(fraction * 100)}%` }} />
         </div>
         <div className="dialog-actions">
-          <button type="button" className="btn" disabled={phase.k !== "running"} onClick={() => job.current?.cancel()}>Cancel</button>
+          <button type="button" className="btn" disabled={phase.k !== "running"} onClick={stop}>Cancel</button>
         </div>
       </>
     );
@@ -202,7 +229,7 @@ export function NotionImport({ client, onBack, onDone, onBusy, onClose }: Props)
         <span className="field-row">
           <input type="password" className="input" autoComplete="off" spellCheck={false} aria-label="Integration token"
             placeholder={saved ? "Saved on this device — paste a new one to replace it" : "ntn_…"} value={token}
-            onChange={(e) => { setToken(e.target.value); setCheck({ k: "idle" }); }} />
+            onChange={(e) => { setToken(e.target.value); forgetCheck(); }} />
           <button type="button" className="btn" disabled={check.k === "busy" || (!token.trim() && !saved)} onClick={() => void verify()}>{check.k === "busy" ? "Checking…" : "Check"}</button>
         </span>
       </label>
@@ -210,7 +237,7 @@ export function NotionImport({ client, onBack, onDone, onBusy, onClose }: Props)
       {check.k === "bad" ? <p className="dialog-error" role="alert">{check.message}</p> : null}
       <div className="notion-options">
         <CheckboxInput label="Remember the token on this device" value={remember} onChange={setRemember} />
-        {saved ? <button type="button" className="btn ghost" onClick={() => void notionToken.set(undefined).then(() => { setSaved(false); setCheck({ k: "idle" }); })}>Forget saved token</button> : null}
+        {saved ? <button type="button" className="btn ghost" onClick={() => void notionToken.set(undefined).then(() => { setSaved(false); forgetCheck(); })}>Forget saved token</button> : null}
       </div>
       <div className="field">
         <span className="t-meta" id="notion-zip-label">Notion export for large workspaces (optional)</span>

@@ -1,6 +1,8 @@
 // Teilen über den Sync-Server (docs/sharing.md): Zugangsliste einer Seite, veröffentlichen, Links anlegen und
 // widerrufen, Rollen von Personen ändern. Nur HTTP; die Oberfläche (Share-Panel) bleibt dünn.
 
+import { limitedFetch } from "./deadline.js";
+
 export type ShareRole = "view" | "comment" | "edit" | "full";
 export type ShareLinkKind = "access" | "invite" | "publish";
 
@@ -68,6 +70,9 @@ export class ShareAPIError extends Error {
   }
 }
 
+/** Die Anfrage kam an, ihre Antwort nicht lesbar zurück: Ob etwas entstanden ist, zeigt erst der neu geladene Stand. */
+const UNREADABLE_ANSWER = "The server's answer didn't arrive completely. Check whether the change is there before you try again.";
+
 /** Verständliche Meldung für eine Antwort des Servers. */
 export function shareErrorMessage(e: unknown): string {
   if (e instanceof ShareAPIError) {
@@ -89,17 +94,20 @@ export class ShareAPI {
   private readonly base: string;
   private readonly fetcher: typeof fetch;
 
-  constructor(readonly opts: { url: string; token: string; fetch?: typeof fetch }) {
+  constructor(readonly opts: { url: string; token: string; fetch?: typeof fetch; requestLimitMs?: number }) {
     this.base = opts.url.replace(/\/+$/, "");
-    this.fetcher = opts.fetch ?? ((...a) => fetch(...a));
+    // Mit Zeitgrenze: Nach einem Netzwechsel bliebe eine offene Anfrage sonst für immer stehen, samt gesperrter Knöpfe.
+    this.fetcher = limitedFetch(opts.fetch ?? ((...a) => fetch(...a)), opts.requestLimitMs);
   }
 
-  private async request<T>(method: "GET" | "POST" | "PATCH" | "DELETE", path: string, body?: unknown): Promise<T> {
+  private async request<T>(method: "GET" | "POST" | "PATCH" | "DELETE", path: string, body?: unknown, answer: "data" | "none" = "data"): Promise<T> {
     const init: RequestInit = { method, headers: { Authorization: `Bearer ${this.opts.token}`, ...(body === undefined ? {} : { "Content-Type": "application/json" }) } };
     if (body !== undefined) init.body = JSON.stringify(body);
     const res = await this.fetcher(this.base + path, init);
-    const data = (await res.json().catch(() => undefined)) as { error?: string } | undefined;
+    const data = (await res.json().catch(() => undefined)) as { error?: string } | null | undefined;
     if (!res.ok) throw new ShareAPIError(res.status, data?.error ?? "");
+    // Angekommen, aber die Antwort ist abgeschnitten: kein Erfolg melden, der keinen Link und keinen Kommentar enthält.
+    if (answer === "data" && (typeof data !== "object" || data === null)) throw new ShareAPIError(res.status, UNREADABLE_ANSWER);
     return data as T;
   }
 
@@ -118,8 +126,8 @@ export class ShareAPI {
 
   async changePageComment(pageID: string, id: string, change: { body: string } | { resolved: boolean } | { remove: true }): Promise<void> {
     const path = `/share/v1/pages/${encodeURIComponent(pageID)}/comments/${encodeURIComponent(id)}`;
-    if ("remove" in change) await this.request("DELETE", path);
-    else await this.request("PATCH", path, change);
+    if ("remove" in change) await this.request("DELETE", path, undefined, "none");
+    else await this.request("PATCH", path, change, "none");
   }
 
   access(pageID: string): Promise<PageAccess> {
@@ -141,11 +149,11 @@ export class ShareAPI {
   }
 
   async revoke(linkID: string): Promise<void> {
-    await this.request("POST", `/share/v1/links/${encodeURIComponent(linkID)}/revoke`, {});
+    await this.request("POST", `/share/v1/links/${encodeURIComponent(linkID)}/revoke`, {}, "none");
   }
 
   async setRole(userID: string, pageID: string, role: ShareRole | null): Promise<void> {
-    await this.request("POST", "/share/v1/grants", { userID, pageID, role });
+    await this.request("POST", "/share/v1/grants", { userID, pageID, role }, "none");
   }
 }
 

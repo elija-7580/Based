@@ -122,6 +122,9 @@ test("Tastatur: N + Enter legt an, Tab wählt in Leserichtung und sagt es an, Pf
   await expect(board).toHaveAttribute("data-tool", "note");
   await page.keyboard.press("Enter");
   await expect(board).toHaveAttribute("data-objects", "1");
+  // Der neue Zettel nimmt gleich Text an (E13-017); Escape verlässt nur das Feld.
+  await page.keyboard.type("Plan");
+  await page.keyboard.press("Escape");
   await page.keyboard.press("r");
   await page.keyboard.press("Enter");
   await expect(board).toHaveAttribute("data-objects", "2");
@@ -129,7 +132,7 @@ test("Tastatur: N + Enter legt an, Tab wählt in Leserichtung und sagt es an, Pf
   await expect(board).toHaveAttribute("data-selected", "0");
   await page.keyboard.press("Tab");
   await expect(board).toHaveAttribute("data-selected", "1");
-  await expect(board.locator(".wb-live")).toHaveText(/^(Sticky note|Shape), 1 of 2$/);
+  await expect(board.locator(".wb-live")).toHaveText(/^(Sticky note: Plan|Shape), 1 of 2$/);
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("Delete");
   await expect(board).toHaveAttribute("data-objects", "1");
@@ -212,6 +215,7 @@ test("Viele Objekte: 4 096 Zettel weit herausgezoomt, Verschieben der Fläche bl
   await board.focus();
   await page.keyboard.press("n");
   await page.keyboard.press("Enter");
+  await page.keyboard.press("Escape"); // aus dem Textfeld
   // ⌘A + ⌘D verdoppelt: 1 → 4096
   for (let i = 0; i < 12; i++) {
     await page.keyboard.press("ControlOrMeta+a");

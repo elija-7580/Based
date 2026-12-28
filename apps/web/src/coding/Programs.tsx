@@ -13,6 +13,22 @@ export function mcpSetup(id:string){
   if(id==="opencode"||id==="opencode-v2")return "based connect opencode";
   return JSON.stringify({mcpServers:{based:{command:"based",args:["mcp"]}}},null,2);
 }
+/** „"/Pfad/Mein Agent/app" --acp“ → Programm und Argumente. Leerzeichen in Anführungszeichen oder nach „\\“ trennen nicht. `undefined`: ein Anführungszeichen ist offen. */
+export function splitCommand(line:string):string[]|undefined{
+  const out:string[]=[];
+  let word:string|undefined,quote="";
+  for(let i=0;i<line.length;i++){
+    const c=line[i]!;
+    if(quote){if(c===quote)quote="";else word+=c;}
+    else if(c==='"'||c==="'"){quote=c;word??="";}
+    else if(c==="\\"&&line[i+1]===" "){word=(word??"")+" ";i++;}
+    else if(/\s/.test(c)){if(word!==undefined)out.push(word);word=undefined;}
+    else word=(word??"")+c;
+  }
+  if(quote)return undefined;
+  if(word!==undefined)out.push(word);
+  return out;
+}
 export function Programs(){
   const {connection}=useCodingConnection();
   const [data,set]=useState<Data>();
@@ -47,7 +63,12 @@ export function Programs(){
       <ul className="group lines">{data.added.map(p=>row(p,true))}</ul>
       <BasedField label="Program name" value={name} onChange={rename}/>
       <BasedField label="Installed command and arguments" placeholder="my-agent --acp" value={command} onChange={configure}/>
-      <BasedButton label="Add program" disabled={busy||!name.trim()||!command.trim()} onClick={()=>{const [exe,...args]=command.trim().split(/\s+/);void load("add",{name,command:exe,args});}}/>
+      <BasedButton label="Add program" disabled={busy||!name.trim()||!command.trim()} onClick={()=>{
+        const words=splitCommand(command);
+        if(!words?.[0])return note("Close the quotation mark around the path.");
+        const [exe,...args]=words;
+        void load("add",{name,command:exe,args});
+      }}/>
     </>:null}
   </section>;
 }

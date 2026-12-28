@@ -14,6 +14,10 @@ export interface SquadSuggestion { id: string; name: string; how: string; agents
 /** Entwurf im Editor: neue Agenten tragen bis zum Speichern einen eigenen Schlüssel. */
 export interface SquadDraft { name: string; how: string; seats: Seats; fresh: Readonly<Record<string, Blueprint>> }
 
+/** Die Angaben eines Squads, wie sie im Editor heißen. */
+export type SquadPart = "Name" | "How this squad works" | "Agents";
+export const squadParts = (d: SquadDraft): Record<SquadPart, unknown> => ({ Name: d.name.trim(), "How this squad works": d.how.trim(), Agents: d.seats });
+
 type Team = Pick<AgentSnapshot, "agents">;
 const norm = (s: string) => s.normalize("NFKC").trim().toLowerCase();
 
@@ -86,11 +90,16 @@ export function draftOf(s: SquadSuggestion): SquadDraft {
   return { name: s.name, how: s.how, seats: { leaderID: ids[0] ?? MAIN_AGENT_ID, memberIDs: ids.slice(1) }, fresh };
 }
 
-/** Entwurf → ein Speicherbefehl. Nur neue Agenten, die auch einen Platz haben, werden angelegt. */
-export function teamInput(d: SquadDraft, id?: string): TeamInput {
+/** Entwurf → ein Speicherbefehl. Nur neue Agenten, die auch einen Platz haben, werden angelegt. `only`: beim Ändern nur diese Angaben. */
+export function teamInput(d: SquadDraft, id?: string, only?: readonly SquadPart[]): TeamInput {
+  const sends = (part: SquadPart) => !id || !only || only.includes(part);
   const used = [d.seats.leaderID, ...d.seats.memberIDs];
   return {
-    squads: [{ ...(id ? { id } : {}), patch: { name: d.name, leaderID: d.seats.leaderID, memberIDs: [...d.seats.memberIDs], instructions: d.how } }],
+    squads: [{ ...(id ? { id } : {}), patch: {
+      ...(sends("Name") ? { name: d.name } : {}),
+      ...(sends("Agents") ? { leaderID: d.seats.leaderID, memberIDs: [...d.seats.memberIDs] } : {}),
+      ...(sends("How this squad works") ? { instructions: d.how } : {}),
+    } }],
     newAgents: used.filter((k) => Object.hasOwn(d.fresh, k)).map((key) => ({ key, input: d.fresh[key]! })),
   };
 }
@@ -130,11 +139,13 @@ export function parseSquad(answer: string, team: Team): SquadSuggestion {
     if (out.length >= SQUAD_MEMBERS_MAX) break;
     const name = text(item?.name, 60);
     if (!name || names.has(norm(name))) continue;
-    names.add(norm(name));
     const known = norm(name) === "main agent" ? { id: MAIN_AGENT_ID, name: "Main agent", role: "" } : team.agents?.filter((a) => norm(a.name) === norm(name)).map((a) => ({ id: a.id, name: a.name, role: a.data.role ?? "" }))[0];
-    if (known) { out.push({ key: known.id, id: known.id, draft: { name: known.name, role: known.role, instructions: "" } }); continue; }
+    // Der Name ist erst vergeben, wenn der Eintrag taugt: danach kann noch die vollständige Fassung kommen (E5-030).
+    if (known) { names.add(norm(name)); out.push({ key: known.id, id: known.id, draft: { name: known.name, role: known.role, instructions: "" } }); continue; }
     const role = text(item.role, 120), instructions = text(item.instructions, 8000);
-    if (role && instructions) out.push({ key: "ai:" + norm(name), draft: { name, role, instructions } });
+    if (!role || !instructions) continue;
+    names.add(norm(name));
+    out.push({ key: "ai:" + norm(name), draft: { name, role, instructions } });
   }
   if (!out.length) throw problem();
   const lead = out.findIndex((a) => norm(a.draft.name) === norm(text(raw.lead, 60)));
@@ -160,4 +171,21 @@ export function mergeSuggestion(d: SquadDraft, s: SquadSuggestion, existing: rea
   const leaderID = empty ? ids[0] ?? MAIN_AGENT_ID : d.seats.leaderID;
   const memberIDs = [...new Set([...d.seats.memberIDs, ...ids])].filter((id) => id !== leaderID).slice(0, SQUAD_MEMBERS_MAX);
   return { name: d.name.trim() ? d.name : s.name, how: d.how.trim() ? d.how : s.how, seats: { leaderID, memberIDs }, fresh };
+}
+
+/**
+ * „Undo draft“: nur, was der Vorschlag brachte und seither niemand geändert hat, geht wieder (Astra Runde 2, E5-013).
+ * `before`: der Entwurf vor dem Vorschlag, `after`: gleich danach.
+ */
+export function undoSuggestion(now: SquadDraft, before: SquadDraft, after: SquadDraft): SquadDraft {
+  const had = new Set([before.seats.leaderID, ...before.seats.memberIDs]);
+  const drop = new Set([after.seats.leaderID, ...after.seats.memberIDs].filter((id) => !had.has(id)
+    && JSON.stringify(now.fresh[id]) === JSON.stringify(after.fresh[id])));
+  const leaderID = drop.has(now.seats.leaderID) ? before.seats.leaderID : now.seats.leaderID;
+  return {
+    name: now.name === after.name ? before.name : now.name,
+    how: now.how === after.how ? before.how : now.how,
+    seats: { leaderID, memberIDs: now.seats.memberIDs.filter((id) => !drop.has(id) && id !== leaderID) },
+    fresh: Object.fromEntries(Object.entries(now.fresh).filter(([id]) => !drop.has(id))),
+  };
 }

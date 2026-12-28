@@ -13,7 +13,7 @@ import { FEEDBACK_EMAIL, reportEmail } from "@based/core";
 import { appShellPort, openMailto } from "../desktop.js";
 import { APP_NAME, CHANNEL } from "../shell/beta.js";
 import { bundleFile, REPORTS_DIR, reportStore } from "../shell/reportStore.js";
-import { closeReport, reportUI, saveReport, sendReport } from "../shell/reportUI.js";
+import { closeReport, reportUI, saveReport, sendNow, sendReport } from "../shell/reportUI.js";
 
 export function ReportProblemDialog({ onOpenDiagnostics }: { onOpenDiagnostics: () => void }) {
   const s = useSyncExternalStore(reportUI.subscribe, reportUI.get);
@@ -84,12 +84,14 @@ export function ReportProblemDialog({ onOpenDiagnostics }: { onOpenDiagnostics: 
     }
     const notSent = send?.kind === "later"
       ? "Couldn’t reach Based right now. The report will be sent automatically when you’re back online or next time Based starts."
+      : send?.kind === "kept" ? "Couldn’t send this report. It’s saved here, but it won’t be sent on its own."
       : send?.kind === "rejected" || send?.kind === "too-large" ? "Based couldn’t accept this report. Please email it to us instead." : undefined;
     return (
       <BasedDialog open onClose={closeReport} title="Report saved" subtitle={notSent ?? (s.saved.where === "this browser" ? `Kept ${appShellPort() ? "on this device" : "in this browser"}. Save it as a file to pass it on.` : "Agents can read it with `based reports`.")}
         actions={<>
           {canReveal ? <BasedButton label="Show in Finder" onClick={() => void reveal()} /> : <BasedButton label="Save as file…" onClick={() => void download()} />}
-          <BasedButton label="Open Diagnostics" variant="ghost" onClick={() => { closeReport(); onOpenDiagnostics(); }} />
+          {send?.kind === "kept" ? <BasedButton label="Send again" onClick={() => void sendNow(s.saved.id)} />
+            : <BasedButton label="Open Diagnostics" variant="ghost" onClick={() => { closeReport(); onOpenDiagnostics(); }} />}
           <BasedButton label="Done" variant="primary" onClick={closeReport} />
         </>}>
         <VStack gap={4}>

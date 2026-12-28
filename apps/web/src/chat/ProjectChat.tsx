@@ -3,7 +3,7 @@
 
 import { useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { isGuest } from "../shell/guest.js";
-import { ChatSchedule } from "./ChatSchedule.js";
+import { ChatSchedule, useScheduleForm } from "./ChatSchedule.js";
 import { BasedButton, BasedEmpty, BasedNavRow, BasedShowMore } from "@based/ui/astryx";
 import { Composer } from "../components/Composer.js";
 import { RestoreProject } from "../home/deleteProject.js";
@@ -38,8 +38,7 @@ export function ProjectChat({ client, history, projectID }: { client: StoreClien
   const [error, setError] = useState<string>();
   const [pending, setPending] = useState<string>();
   const [draft, setDraft] = useState("");
-  const [scheduled, setScheduled] = useState<string>();
-  const asked = useRef(0);
+  const scheduling = useScheduleForm(), scheduled = scheduling.form;
   const [saving, setSaving] = useState(false);
   const [settings, setSettings] = useState(false);
   const inputID = useId();
@@ -91,11 +90,12 @@ export function ProjectChat({ client, history, projectID }: { client: StoreClien
       {settings ? <BasedButton label="Back to project" onClick={() => setSettings(false)} /> : project && <BasedButton label="Project" variant="ghost" icon={<Icon name="folder" size={16} />}
         onClick={() => history.navigate({ name: "project", id: projectID })} />}
     </header>}
-    {writable && !isGuest() && snap && scheduled !== undefined && <ChatSchedule key={asked.current} client={client} snap={snap} projectID={projectID}
-      initial={scheduled} close={() => setScheduled(undefined)} manage={id => {
-        setScheduled(undefined);
+    {writable && !isGuest() && snap && scheduled !== undefined && <ChatSchedule key={scheduled.n} held={scheduling.held} client={client} snap={snap} projectID={projectID}
+      initial={scheduled.text} close={scheduling.close} manage={id => {
+        scheduling.close();
         history.navigate({ name: "team", tab: "routines", ...(id ? { item: id } : {}) });
       }} />}
+    {scheduling.confirm}
     <div className="chat-body">
       <div className="chat-main">
         {settings ? <div className="chat-scroll"><AiSettingsSection compact /></div> : <>
@@ -120,7 +120,7 @@ export function ProjectChat({ client, history, projectID }: { client: StoreClien
           {error && <p className="chat-error t-desc" role="alert">{error}</p>}
           <div className="chat-contexts">
             <ChatScope snap={snap} history={history} projectID={projectID} />
-            {writable && !isGuest() && !settings && <BasedButton label="Schedule" variant="ghost" icon={<Icon name="calendar" size={16} />} disabled={disabled} onClick={() => { asked.current++; setScheduled(draft); }} />}
+            {writable && !isGuest() && !settings && <BasedButton label="Schedule" variant="ghost" icon={<Icon name="calendar" size={16} />} disabled={disabled} onClick={() => scheduling.open(draft)} />}
             {writable && <PlannerControls ready={ui.ready} client={client} snap={snap} projectID={projectID} setProject={choose} hideProject
               setup={settings ? undefined : setup} onError={setError} onSaving={setSaving} />}
           </div>

@@ -22,7 +22,7 @@ import { targetRoute } from "../inbox/model.js";
 import { composerDraft } from "../shell/composerDraft.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
-import { useSnapshot } from "../shell/useSnapshot.js";
+import { LoadFailure, useSnapshot } from "../shell/useSnapshot.js";
 import {
   HOME_FINISHED_MAX, HOME_FINISHED_MS, briefWindow, composerTask, dayStart, greetingSentence, greetingWord, homeList, homeListSummary, homeModel, morningBrief, moveSelection, selectionAfterDone, taskCard,
   type DueItem, type HomeItem, type NeedsYou,
@@ -135,7 +135,7 @@ function keysBlocked(e: KeyboardEvent): boolean {
  */
 export const Home = memo(guarded("Home", HomeContent), sameHome);
 /** Ein erledigter Eintrag von Home und sein Rückweg in der Datenbank. */
-interface Settled { it: HomeItem; step?: string | undefined; marked?: boolean }
+interface Settled { it: HomeItem; step?: string | undefined; marked?: boolean; /** Es gab einen Schritt zum Zurücknehmen. */ way?: boolean }
 /** Was kurz nacheinander erledigt wurde: eine Meldung, ein ⌘Z. */
 interface Streak { items: Settled[]; work: Promise<unknown>; undo?: () => Promise<void> }
 
@@ -196,7 +196,9 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   const dismissed = useDismissed();
   const hidden = useDoneItems();
 
-  const loadError = useSnapshot(client, "agents", state.ready && !snap);
+  const agentsError = useSnapshot(client, "agents", state.ready && !snap);
+  /** Was von Aufgaben und Kästchen gerade nicht geladen werden konnte. */
+  const [workMissing, setWorkMissing] = useState<string>();
 
   const busy = (snap?.runs ?? []).some((r) => r.data.status === "running" || r.data.status === "queued");
   const now = useNow(busy ? 1000 : 5000);
@@ -207,6 +209,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   // Zeilen liefert: viel Überfälliges soll die kommende Woche nicht verdrängen. `dueRev`: nach „e“ und Undo neu holen.
   const [briefDue, setBriefDue] = useState<{ items: readonly DueItem[]; capped: boolean }>({ items: [], capped: false });
   const [dueRev, setDueRev] = useState(0);
+  const loadError = agentsError || workMissing ? <>{agentsError}{workMissing ? <LoadFailure label={workMissing} retry={() => setDueRev((n) => n + 1)} /> : null}</> : null;
   // Offene Aufgaben ohne Datum aus Tasks (Gruppe „No date“), mit denselben Auslösern neu geholt wie das Fällige
   const [openTasks, setOpenTasks] = useState<readonly DueItem[]>([]);
   // BSD-686: offene Kästchen aus allen Seiten, mit denselben Auslösern neu geholt. Seit 24.12.2026 stehen sie bei den
@@ -234,14 +237,19 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     let live = true;
     const w = briefWindow(Date.now());
     const work = client.agents<ProjectsWork>({ op: "projectsWork" }).catch(() => undefined);
-    Promise.all([client.dueItems(w.fromMs, w.todayMs - 1), client.dueItems(w.todayMs, w.toMs), client.openTasks(), client.openTodos(todosOpen ? TODOS_OPEN_LIMIT : undefined)]).then(async ([a, b, o, t]) => {
+    // Jede Abfrage für sich: Kommt eine nicht, steht der Rest trotzdem da, und darüber, was fehlt (Astra, 27.12.2026, E14-030).
+    void Promise.all([
+      Promise.all([client.dueItems(w.fromMs, w.todayMs - 1), client.dueItems(w.todayMs, w.toMs)]).catch(() => undefined),
+      client.openTasks().catch(() => undefined), client.openTodos(todosOpen ? TODOS_OPEN_LIMIT : undefined).catch(() => undefined),
+    ]).then(async ([due, o, t]) => {
       const x = await work; // alles auf einmal zeigen
       if (!live) return;
       if (x) setProjectWork((was) => reuse(was, x));
-      setBriefDue((was) => reuse(was, { items: [...a, ...b], capped: a.length >= DUE_LIMIT || b.length >= DUE_LIMIT }));
-      setOpenTasks((was) => reuse(was, o));
-      setOpenTodos((was) => reuse(was, t));
-    }, () => undefined);
+      if (due) setBriefDue((was) => reuse(was, { items: due.flat(), capped: due.some((d) => d.length >= DUE_LIMIT) }));
+      if (o) setOpenTasks((was) => reuse(was, o));
+      if (t) setOpenTodos((was) => reuse(was, t));
+      setWorkMissing(due && o ? (t ? undefined : "the to-dos in your pages") : t ? "all of your tasks" : "your tasks and to-dos");
+    });
     return () => { live = false; };
   }, [state.ready, client, minute, state.titles, state.outline, dueRev, agentChanges, todosOpen]);
   const brief = useMemo(() => morningBrief(briefDue.items, now), [briefDue, hour]); // `now` tickt sekündlich; der Überblick ändert sich höchstens stündlich
@@ -316,8 +324,8 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     if (follow) {
       // Folgeauftrag an den Agenten des gewählten Laufs; der neue Lauf steht danach gewählt in der Liste.
       const next = await client.agents<{ id: string }>({ op: "followUp", id: follow, text });
-      setFollowRun(undefined);
-      setWantRun(next.id);
+      // Inzwischen woanders weitergemacht: Der neue Lauf steht in der Liste, die Auswahl bleibt.
+      if (followTarget.current === follow) { setFollowRun(undefined); setWantRun(next.id); }
       return true;
     }
     if (!available || savingModel) return false;
@@ -351,7 +359,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
         return;
       }
       if (how === "always" && !canRemember(n)) return;
-      await settleApproval(client, rt.agents, n, how === "no" ? "deny" : how, snap?.main.permissions.rules ?? "");
+      await settleApproval(client, rt.agents, n, how === "no" ? "deny" : how);
     });
 
   const stopRun = (runID: string) =>
@@ -463,8 +471,11 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   const [toast, setToast] = useState<{ text: string; undo?: () => void; streak?: boolean }>();
   const closeToast = useCallback(() => setToast(undefined), []);
   // Der Rückweg steht auch in der gemeinsamen Liste (shell/pageUndo.ts): ⌘Z gilt weiter, wenn der Hinweis weg ist.
+  const streak = useRef<Streak | undefined>(undefined);
   const say = useCallback((text: string, undo?: () => Promise<unknown>, redo?: () => Promise<unknown>) => {
     const back = undo && offerUndo(undefined, () => { setToast(undefined); return undo(); }, { label: text, redo });
+    // Ein neuer Hinweis: Was davor noch erledigt wird, meldet sich nicht mehr an seiner Stelle (Astra, 27.12.2026, E14-016).
+    streak.current = undefined;
     setToast({ text, ...(back ? { undo: back } : {}) });
   }, []);
 
@@ -512,7 +523,6 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
 
   // Erledigen, einzeln oder mehrere auf einmal. Was kurz nacheinander erledigt wird (Auswahl, „e“ gedrückt halten),
   // gehört zu einer Folge mit einer Meldung und einem Undo für alles (24.12.2026).
-  const streak = useRef<Streak | undefined>(undefined);
   const doneMany = (items: readonly HomeItem[]) => {
     // schon Erledigtes zählt nicht noch einmal (Tastenwiederholung kann schneller sein als das nächste Bild)
     const todo = items.filter((it) => it.canDone && !doneItems.get().has(it.key));
@@ -546,6 +556,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
         try {
           const r = await client.command<{ ok: boolean; step?: string }>({ op: "undoable", command: box ? { op: "completeTodo", blockID: box } : { op: "completeDue", rowID: row } });
           d.step = r.step;
+          d.way = !!r.step;
           // Ohne Schritt: es gab nichts zu ändern, oder ein älteres Based-Fenster führt den Store und kennt den Befehl nicht.
           d.marked = r.ok && (!!r.step || await (box ? client.completeTodo(box) : client.completeDue(row)));
         } catch (error) {
@@ -555,7 +566,11 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
           throw error;
         }
       }
-      await inbox;
+      // Eine Benachrichtigung ist nur erledigt, wenn der Eingang es bestätigt; sonst bliebe „Done“ mit einem Undo ohne Wirkung (Astra, E14-017).
+      try { await inbox; } catch (error) {
+        s.items = s.items.filter((x) => x.it.kind !== "notification" || !entries.includes(x));
+        throw error;
+      }
     };
     const back = async () => {
       if (streak.current === s) streak.current = undefined;
@@ -563,6 +578,9 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
       for (const d of [...s.items].reverse()) if (d.step) { await client.command({ op: "undoStep", step: d.step }); d.step = undefined; }
       await forget(s.items);
       setDueRev((n) => n + 1);
+      // Ein älteres Based-Fenster hat abgehakt, ohne einen Rückweg zu nennen: das sagen, statt still nichts zu tun (Astra, E14-015).
+      const stuck = s.items.filter((d) => d.marked && !d.way);
+      if (stuck.length) setError(`${stuck.length === 1 ? `“${stuck[0]!.it.title}” stays` : `${stuck.length} items stay`} done. Another Based window is out of date. Reload it, then change ${stuck.length === 1 ? "it" : "them"} in ${stuck.length === 1 ? "its page" : "their pages"}.`);
     };
     const again = async () => { await settle(s.items, s.work); setDueRev((n) => n + 1); };
     // Ein Schritt für die ganze Folge, sofort angemeldet: ⌘Z direkt danach geht nicht verloren (shell/pageUndo.ts).
@@ -650,6 +668,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     return () => { live = false; };
   }, [client, assignRow, assignRev, dueRev, snap?.runs]);
   const assignTo = (rowID: string, value: string, name: string) => act(async () => {
+    const at = selectedKey;
     const ref = personRef(value);
     if (!ref) return;
     const to = ref.kind === "agent" ? { agentID: ref.id } : { squadID: ref.id };
@@ -657,7 +676,8 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     setAssignRev((n) => n + 1);
     setDueRev((n) => n + 1);
     // Der Lauf steht gewählt in der Liste, während er von „Queued“ über „Running“ nach „Finished“ wandert.
-    setStep(undefined); setFollowRun(undefined); setWantRun(result.run.id);
+    // Nur, solange niemand etwas anderes gewählt hat: Getipptes ginge sonst an den falschen Auftrag (Astra, 27.12.2026, E14-003).
+    if (keys.current.selectedKey === at && !followTarget.current) { setStep(undefined); setWantRun(result.run.id); }
     if (result.status === "duplicate") { say(`Already assigned to ${name}`); return; }
     const steps = assignSteps(client, result, to);
     const reload = () => { setAssignRev((n) => n + 1); setDueRev((n) => n + 1); };
@@ -868,7 +888,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   const answerApproval = async (it: HomeItem, allow: boolean) => {
     if (it.needs?.kind !== "approval") return;
     setError(undefined);
-    try { await settleApproval(client, rt.agents, it.needs, allow ? "allow" : "deny", ""); }
+    try { await settleApproval(client, rt.agents, it.needs, allow ? "allow" : "deny"); }
     catch (e) { setError(e instanceof Error ? e.message : String(e)); throw e; }
   };
   const summary = homeListSummary(today);

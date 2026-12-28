@@ -6,7 +6,7 @@
 // ein. Gelesen wird sie ohne Modell (brain memory/importText.ts), gespeichert erst, was man geprüft hat.
 import { MEMORY_IMPORT_QUESTION, parseMemoryImport, type ImportedFact } from "@based/brain";
 import { BasedButton, BasedShowMore, BasedTextArea } from "@based/ui/astryx";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { BrainClient } from "../../brain/client.js";
 import { Icon, type IconName } from "../../icons.js";
 import { copyText } from "../../shell/copyText.js";
@@ -44,16 +44,20 @@ export function ContextStep({ client, steps, next, back, skip, onImport }: Setup
   const keep = found.facts.filter(kept);
   const plain = found.facts.filter((f) => !f.sensitive), hidden = found.facts.filter((f) => f.sensitive);
   const flip = (fact: string) => setFlipped((s) => { const n = new Set(s); if (!n.delete(fact)) n.add(fact); return n; });
-  const write = (text: string) => { setAnswer(text); draft.set(text); setFlipped(new Set()); setSaved(undefined); };
+  const latest = useRef(answer);
+  // Was man weggelassen oder behalten hat, gilt weiter, wenn man nur eine andere Zeile berichtigt (Astra, E14-013).
+  const write = (text: string) => { latest.current = text; setAnswer(text); draft.set(text); setSaved(undefined); };
 
   const copyQuestion = async () => setCopied(await copyText(MEMORY_IMPORT_QUESTION));
   const save = async () => {
     if (busy) return;
+    const sent = answer;
     setBusy(true);
     setError(undefined);
     try {
       const count = await brain.importMemories(keep.map(({ fact, kind }) => ({ fact, kind })), from);
-      write("");
+      // Nur die gespeicherte Antwort leeren, nie eine, die inzwischen dasteht (Astra, E14-001).
+      if (latest.current === sent) { write(""); setFlipped(new Set()); }
       setSaved({ count, from });
       setReviewing(false);
       setOpen(false);
@@ -71,7 +75,7 @@ export function ContextStep({ client, steps, next, back, skip, onImport }: Setup
 
   if (reviewing && found.facts.length) return (
     <SetupFrame step="context" steps={steps} title={`${things(found.facts.length)} about you`} lead="Keep what is right. Nothing is saved before you say so."
-      back={() => setReviewing(false)} leave={{ label: "Not now", onClick: drop, disabled: busy }}
+      busy={busy} back={() => setReviewing(false)} leave={{ label: "Not now", onClick: drop, disabled: busy }}
       next={{ label: keep.length ? `Save ${memories(keep.length)}` : "Save", onClick: () => void save(), busy, disabled: !keep.length }}>
       <BasedShowMore items={plain} limit={6} noun="memories">{(shown) => <ul className="tour-points" data-testid="setup-facts">{shown.map(fact)}</ul>}</BasedShowMore>
       {hidden.length ? <ul className="tour-points" data-testid="setup-private">

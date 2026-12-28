@@ -47,7 +47,8 @@ Facts the design rests on (checked in the code):
    Behind the switch `propertyRecords` (off by default). **Done.**
 3. File migration: schema version 4 (`enablePropertyRecords`). Before anything is rewritten, the database
    records are copied into the table `property_migration_backup` inside the same file; on Node the whole file is
-   copied as well. A file at version 4 always opens in the new format. The server runs the same step. **Done.**
+   copied as well. The first copy is never overwritten: if a file is reverted and converted again with other contents,
+   the later state is stored next to it (`<id>@<milliseconds>`). A file at version 4 always opens in the new format. The server runs the same step. **Done.**
 4. Everything around it. **Done:** sharing (a property record has the role of its database), search, the page
    replica in the web app, MCP and CLI (they read the composed view). Archives stay in the portable old format
    (version 2): `store.exportRecords()` writes databases with their property list, so older builds and the

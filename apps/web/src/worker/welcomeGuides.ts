@@ -97,7 +97,7 @@ export const EVERYTHING: readonly FeatureGroup[] = [
       { text: "No account. Everything works offline and is saved as you type. If something can’t be saved, the sidebar says so.", rows: ["First start without account (welcome)", "Offline editing", "Visible save errors (no silent in-memory fallback)"] },
       { text: "Page history: see and restore earlier versions of a page.", rows: ["Page history / versions"] },
       { text: "Trash: deleted pages wait there until you restore them or delete them for good.", rows: ["Trash with restore and delete forever"] },
-      { text: "Backups every hour with the local server (Settings → Sync & server), and a full copy before every update.", rows: ["Automatic local backups + one-click restore"] },
+      { text: "Backups every hour with the local server (Settings → Sync & server), and of your pages before every update.", rows: ["Automatic local backups + one-click restore"] },
     ],
   },
   {

@@ -14,12 +14,14 @@ export function ICloudGroup() {
   const ls = localServer();
   const s = useSyncExternalStore(ls.subscribe, ls.getState);
   const [info, setInfo] = useState<Info>();
+  /** Die letzte Abfrage scheiterte; steht da, bis wieder eine gelingt. */
+  const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const running = s.status === "running";
   useEffect(() => {
-    if (!running || !s.icloud) { setInfo(undefined); return; }
+    if (!running || !s.icloud) { setInfo(undefined); setFailed(false); return; }
     let live = true;
-    const load = () => ls.folderSync().then((v) => { if (live) setInfo(v); }, () => undefined);
+    const load = () => ls.folderSync().then((v) => { if (live) { setInfo(v); setFailed(false); } }, () => { if (live) setFailed(true); });
     load();
     const t = setInterval(load, 10_000);
     return () => { live = false; clearInterval(t); };
@@ -31,6 +33,7 @@ export function ICloudGroup() {
     try { await ls.setICloud(!s.icloud); } finally { setBusy(false); }
   };
   const status = !s.icloud ? "Off" : !running ? "Starts with the local server"
+    : failed ? `Couldn’t check. Based tries again every few seconds.${info?.lastRound ? ` Last checked ${relative(new Date(info.lastRound))}` : ""}`
     : info?.error ? `Problem: ${info.error}` : info?.lastRound ? `Last checked ${relative(new Date(info.lastRound))}` : "Starting…";
   return (
     <Group>

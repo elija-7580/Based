@@ -43,7 +43,7 @@ export function timelineRows(events: readonly TimelineEvent[], talks: readonly C
   const said = (e: TimelineEvent) => e.kind === "contact" && talks.some((c) => c.channel === "mail" && Math.abs(c.atMs - e.atMs) < 60_000);
   const rows: TimelineRow[] = events.filter((e) => !said(e)).map((e, i) => ({ key: `e${i}`, atMs: e.atMs, icon: EVENT_ICON[e.kind], title: e.title, detail: [e.who, e.detail].filter(Boolean).join(" · ") || undefined, to: eventRoute(e), ...(e.kind === "history" ? { written: true } : {}) }));
   talks.forEach((c, i) => {
-    if (c.upcoming || c.atMs > now) return;
+    if (c.atMs > now) return; // nicht `upcoming`: das galt beim Laden, inzwischen kann der Termin gewesen sein (E8-024)
     rows.push({ key: `c${i}`, atMs: c.atMs, icon: CHANNEL_ICON[c.channel] ?? "chat", title: c.title, detail: [CHANNEL_LABEL[c.channel] ?? c.channel, c.detail].filter(Boolean).join(" · "), to: talkRoute(c) });
   });
   return rows.sort((a, b) => b.atMs - a.atMs);
@@ -54,29 +54,36 @@ export function timelineRows(events: readonly TimelineEvent[], talks: readonly C
  * neu angelegten stand „Not yet“ über einem Verlauf voller Mails. Ohne Datum wird deshalb einmal nachgesehen.
  */
 export function LastContact({ lastMs, emails, now }: { lastMs: number | undefined; emails: readonly string[]; now: number }) {
-  const [seen, setSeen] = useState<{ key: string; atMs: number | undefined }>();
+  const [seen, setSeen] = useState<{ key: string; atMs: number | undefined; gap: boolean }>();
   const key = emails.join(",");
   const unknown = lastMs === undefined && key !== "";
   useEffect(() => {
     if (!unknown) return;
     let live = true;
-    void conversationsWith({ emails: key.split(","), names: [] }).then((r) => { if (live) setSeen({ key, atMs: r.items.find((c) => c.atMs <= Date.now())?.atMs }); });
+    void conversationsWith({ emails: key.split(","), names: [] }).then((r) => { if (live) setSeen({ key, atMs: r.items.find((c) => c.atMs <= Date.now())?.atMs, gap: r.failed.length + r.partial.length > 0 }); });
     return () => { live = false; };
   }, [key, unknown]);
-  const at = lastMs ?? (seen?.key === key ? seen.atMs : undefined);
+  const found = seen?.key === key ? seen : undefined;
+  const at = lastMs ?? found?.atMs;
+  // „Nie“ steht erst da, wenn alle Quellen geantwortet haben (E8-023)
+  if (at === undefined && unknown && !found) return <span>Checking…</span>;
+  if (at === undefined && found?.gap) return <span>Unknown: mail or calendar could not be reached</span>;
   if (at === undefined) return <span>Not yet</span>;
   return <span title={fullDate(at)}>{relativeTime(at, now)}</span>;
 }
 
 export function Timeline({ events, emails, name, now, max = 30, onNavigate }: { events: readonly TimelineEvent[] | undefined; emails: readonly string[]; name: string; now: number; /** So viele stehen sofort da. */ max?: number; onNavigate: (r: Route) => void }) {
-  const [talks, setTalks] = useState<{ items: Conversation[]; failed: string[] }>();
+  const [loaded, setLoaded] = useState<{ of: string; items: Conversation[]; failed: string[]; partial: string[] }>();
   const key = emails.join(",");
+  // Was zu den Adressen von eben gehört, gilt für die neuen nicht (E8-021)
+  const of = key + "\n" + name;
+  const talks = loaded?.of === of ? loaded : undefined;
   useEffect(() => {
     let live = true;
-    void conversationsWith({ emails: [...emails], names: name ? [name] : [] }).then((r) => { if (live) setTalks(r); });
+    void conversationsWith({ emails: [...emails], names: name ? [name] : [] }).then((r) => { if (live) setLoaded({ of, ...r }); });
     return () => { live = false; };
     // `key` steht für die Adressen (neues Array bei jedem Render)
-  }, [key, name]);
+  }, [of]);
   // Nicht `now`: das rückt nur jede Minute vor, eine eben verschickte Mail stünde so lange noch in der Zukunft.
   const rows = useMemo(() => timelineRows(events ?? [], talks?.items ?? [], Math.max(now, Date.now())), [events, talks, now]);
   const { shown, toggle } = useBasedShowMore(rows, max, "entries");
@@ -99,8 +106,8 @@ export function Timeline({ events, emails, name, now, max = 30, onNavigate }: { 
         })}
       </ul>
       {toggle}
-      {talks === undefined && emails.length ? <p className="t-desc" aria-busy="true">Looking up mail and calendar…</p>
-        : talks?.failed.length ? <p className="t-desc">{talks.failed.join(" and ")} could not be reached.</p> : null}
+      {talks === undefined ? emails.length ? <p className="t-desc" aria-busy="true">Looking up mail and calendar…</p> : null
+        : talks.failed.length + talks.partial.length ? <p className="t-desc">{[talks.failed.length ? `${talks.failed.join(" and ")} could not be reached.` : "", talks.partial.length ? `${talks.partial.join(" and ")} answered only in part, so entries may be missing.` : ""].filter(Boolean).join(" ")}</p> : null}
     </>
   );
 }

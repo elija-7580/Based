@@ -15,7 +15,7 @@ import { leadLabel, REMIND_CHOICES } from "./reminders.js";
 import { caldavStore } from "./caldav.js";
 import { caldavTimes, displayZone, durationUnits, eventURL, meetingLink, readRange, readTime, toggleAllDay, type Range, type TimeDraft } from "./eventTime.js";
 import { EventChoice, EventTiming, initRepeat, LocalTime, localTimeText, readRepeat, repeatLabel, RepeatPicker, type Choice, type RepeatDraft } from "./EventTiming.js";
-import { when } from "./planner.js";
+import { createdID, when, type Created } from "./planner.js";
 import { routeToHash } from "../shell/router.js";
 import { useNativeForm, type NativeForm } from "../mobile/nativeForm.js";
 import { nativeScreens } from "../mobile/nativeScreens.js";
@@ -29,7 +29,7 @@ interface Props {
   client: StoreClient;
   calendars: Array<{ id: string; name: string; readOnly: boolean }>;
   /** `created`: der eben angelegte Termin, damit der Kalender ihn zeigt. */
-  onClose: (message?: string, created?: { title: string; startMs: number }) => void;
+  onClose: (message?: string, created?: Created) => void;
   preferred?: string;
   event?: CalendarEvent;
   scheduleTask?: boolean;
@@ -41,7 +41,8 @@ interface Props {
   defaultTitle?: string;
   onMeetingNotes?: (() => Promise<void>) | undefined;
   /** Zeile unter den Zeiten, wenn dort schon etwas liegt; `use` übernimmt eine andere Zeit. */
-  clash?: (range: Range, use: (startMs: number, endMs: number) => void) => ReactNode;
+  /** `whole`: die Änderung gilt der ganzen Serie, nicht nur diesem Vorkommen. */
+  clash?: (range: Range, use: (startMs: number, endMs: number) => void, whole: boolean) => ReactNode;
   /** Meldet dem Kalender, dass etwas Ungespeichertes dasteht. */
   dirty?: { current: boolean };
 }
@@ -210,12 +211,12 @@ function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => 
   // Die Fassung, die dieser Dialog zeigt: der Server schreibt nur, wenn der Termin seither nicht woanders geändert wurde.
   const seen: Record<string, string> = event?.etag ? { ifVersion: event.etag } : {};
 
-  async function run(action: () => Promise<unknown>, message?: string, created?: { title: string; startMs: number }): Promise<boolean> {
+  async function run(action: () => Promise<unknown>, message?: string, created?: Created): Promise<boolean> {
     if (sending.current) return false;
     sending.current = true;
     setBusy(true);
     setError("");
-    try { await action(); if (created) onClose(message, created); else onClose(message); return true; }
+    try { const answer = await action(); if (created) onClose(message, { ...created, ...createdID(created.calendarID, answer) }); else onClose(message); return true; }
     catch (e) { setError(e instanceof Error ? e.message : String(e)); return false; }
     finally { sending.current = false; setBusy(false); }
   }
@@ -247,7 +248,7 @@ function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => 
         ? caldavStore().run("calendar_update_event", { id: event.ref, ...input, ...seen })
         : caldavStore().run("calendar_create_event", { ...input, calendar }),
       event ? "Event updated." : "Event created.",
-      event ? undefined : { title: common.title, startMs: range.startMs });
+      event ? undefined : { title: common.title, startMs: range.startMs, calendarID: calendar });
   }
 
   function remove() {
@@ -382,7 +383,7 @@ function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => 
       </div>
       {local && taskLabel && !loadError ? <span className="t-desc">{taskLabel}</span> : null}
       <EventTiming time={time} change={(next) => modify(setTime, next)} onEditing={setEditingDuration} />
-      {!time.allDay && !free && typeof wanted !== "string" ? props.clash?.(wanted, (startMs, endMs) => modify(setTime, readTime({ startMs, endMs, allDay: false, zone: time.zone }))) : null}
+      {!time.allDay && !free && typeof wanted !== "string" ? props.clash?.(wanted, (startMs, endMs) => modify(setTime, readTime({ startMs, endMs, allDay: false, zone: time.zone })), !series || !instance) : null}
       {canRepeat ? <div className="event-strip">
         <RepeatPicker day={time.day} value={repeat} onChange={(v) => modify(setRepeat, v)} />
       </div> : null}

@@ -66,9 +66,13 @@ function CopyAddress({ label, hint, address, testID, serverURL }: { serverURL?: 
   );
 }
 
-/** Eine Zeile je Client: Name, wo man es einfügt, „Copy setup“; darunter das kopierte Schnipsel. */
-function ClientRows({ target, make, disabled }: { target: AIAppTarget; make: (c: AIAppClient) => Promise<string>; disabled: boolean }) {
-  const [shown, setShown] = useState<{ client: AIAppClient; text: string; copied: boolean }>();
+/** Was eingefügt wird, und der Zugang, für den es gilt (nur am Server). */
+interface Setup { text: string; access?: string | undefined }
+
+/** Eine Zeile je Client: Name, wo man es einfügt, „Copy setup“; darunter das kopierte Schnipsel, solange sein Zugang gilt. */
+function ClientRows({ target, make, disabled, revoked }: { target: AIAppTarget; make: (c: AIAppClient) => Promise<Setup>; disabled: boolean; revoked?: ReadonlySet<string> }) {
+  const [made, setShown] = useState<Setup & { client: AIAppClient; copied: boolean }>();
+  const shown = made?.access && revoked?.has(made.access) ? undefined : made;
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState<AIAppClient>();
   const run = async (client: AIAppClient) => {
@@ -76,8 +80,8 @@ function ClientRows({ target, make, disabled }: { target: AIAppTarget; make: (c:
     setError(undefined);
     setBusy(client);
     try {
-      const text = await make(client);
-      setShown({ client, text, copied: await copy(text) });
+      const setup = await make(client);
+      setShown({ ...setup, client, copied: await copy(setup.text) });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -119,9 +123,9 @@ function LocalMcpAddress({ url, inDialog = false }: { url: string; inDialog?: bo
 }
 
 function MacTarget() {
+  const sync = useSyncExternalStore(syncConfig.subscribe, syncConfig.get);
   const ls = localServer();
   const s = useSyncExternalStore(ls.subscribe, ls.getState);
-  const sync = useSyncExternalStore(syncConfig.subscribe, syncConfig.get);
   useEffect(() => { void ls.cliStatus(); }, [ls]);
   if (s.status === "unavailable") {
     return <Note testID="ai-apps-mac-unavailable">Open Based on your Mac to connect apps there. The Mac app runs Based for them while it is open.</Note>;
@@ -140,7 +144,7 @@ function MacTarget() {
         {s.cli.installed ? null : <BasedButton label="Install…" disabled={s.cli.busy} onClick={() => void ls.installCli()} />}
       </Row>
       {s.cli.message ? <Note>{s.cli.message}</Note> : null}
-      <ClientRows target="mac" disabled={!s.cli.installed} make={async (c) => macSetup(c, command)} />
+      <ClientRows target="mac" disabled={!s.cli.installed} make={async (c) => ({ text: macSetup(c, command) })} />
       {s.status === "running" && s.url ? <LocalMcpAddress url={s.url} inDialog /> : null}
     </Lines>
   );
@@ -241,14 +245,16 @@ function ServerTarget({ onOpenSync }: { onOpenSync: () => void }) {
       </Lines>
     );
   }
-  return <ServerApps key={session.version} target={target} command={s.cli.target ?? PLACES.cliName} missing={s.status !== "unavailable" && !s.cli.installed} />;
+  return <ServerApps key={session.version} target={target} command={s.cli.target ?? PLACES.cliName}
+    missing={s.status === "unavailable" ? "browser" : s.cli.installed ? undefined : "command"} />;
 }
 
-function ServerApps({ target, command, missing }: { target: Target; command: string; /** Am Mac: der Befehl ist nicht installiert. */ missing: boolean }) {
+function ServerApps({ target, command, missing }: { target: Target; command: string; /** Warum der Pfad des Befehls fehlt: im Browser kennt ihn niemand, am Mac ist er nicht installiert. */ missing: "browser" | "command" | undefined }) {
   const [tokens, setTokens] = useState<ServerToken[]>([]);
   /** Das Gerät, mit dem diese App selbst angemeldet ist: es kann sich hier nicht den eigenen Zugang nehmen. */
   const [current, setCurrent] = useState<string>();
   const [revoking, setRevoking] = useState<string>();
+  const [revoked, setRevoked] = useState<ReadonlySet<string>>(new Set());
   const [asked, setAsked] = useState<ServerToken>();
   const [error, setError] = useState<string>();
   const [names, setNames] = useState<string[]>();
@@ -267,7 +273,7 @@ function ServerApps({ target, command, missing }: { target: Target; command: str
   const revoke = (id: string) => {
     setError(undefined);
     setRevoking(id);
-    void serverCall(target, "DELETE", `/devices/${encodeURIComponent(id)}`).then(load, (e: unknown) => setError(message(e))).finally(() => setRevoking(undefined));
+    void serverCall(target, "DELETE", `/devices/${encodeURIComponent(id)}`).then(() => { setRevoked((ids) => new Set(ids).add(id)); return load(); }, (e: unknown) => setError(message(e))).finally(() => setRevoking(undefined));
   };
   useEffect(() => {
     let live = true;
@@ -277,6 +283,7 @@ function ServerApps({ target, command, missing }: { target: Target; command: str
     return () => { live = false; };
   }, [url, token, attempt]);
   const make = async (c: AIAppClient) => {
+    if (c === "claude-desktop" && missing === "browser") throw new Error("Claude Desktop starts the Based command on your computer. Open the Based app there, install the command (Sync & server → Advanced) and copy this setup from the app.");
     if (c === "claude-desktop" && missing) throw new Error("Install the Based command first (Sync & server → Advanced). Claude Desktop starts it.");
     if (!names) throw new Error("Load command access before creating a token.");
     const r = await serverCall<{ token: string; device?: { id: string } }>(target, "POST", "/devices/mcp", { commands: names, name: tokenName(c, tokens.map((t) => t.name)) });
@@ -288,7 +295,7 @@ function ServerApps({ target, command, missing }: { target: Target; command: str
     }
     void load();
     if (catalog) setNames(prev => prev === names ? startingAccess(catalog.commands) : prev);
-    return serverSetup(c, target.url, r.token, command);
+    return { text: serverSetup(c, target.url, r.token, command), access: r.device?.id };
   };
   return (
     <Lines gap={3}>
@@ -309,7 +316,7 @@ function ServerApps({ target, command, missing }: { target: Target; command: str
         <BasedButton label="Edit access" disabled={!names} onClick={() => setEdit("new")} />
       </Row>
       <Note>Copy setup creates a separate token per app. They cannot sync the workspace or administer the server.</Note>
-      <ClientRows target="server" disabled={!names} make={make} />
+      <ClientRows target="server" disabled={!names} make={make} revoked={revoked} />
       {tokens.length > 0 ? (
         <Lines gap={2} testID="ai-apps-tokens">
           <Note>Apps and devices with their own token</Note>

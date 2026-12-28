@@ -154,7 +154,7 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
     return () => clearTimeout(timer);
   }, [searchKey, current]);
   // Audit A03: ein wartendes Enter merkt sich auch, wohin (Tab, daneben) – ⌘/⌥Enter warten genauso auf die Treffer.
-  const pendingEnter = useRef<{ i: number; how?: "tab" | "split" } | undefined>(undefined);
+  const pendingEnter = useRef<{ i: number; how?: "tab" | "split"; /** Diese Zeile war gemeint; ihr Platz kann sich noch ändern. */ id?: string } | undefined>(undefined);
   useEffect(() => {
     setFailed(false);
     if (!query.trim()) {
@@ -327,7 +327,7 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
     const it = items[i];
     if (!it) return;
     if (resolving(it)) {
-      pendingEnter.current = { i, how };
+      pendingEnter.current = { i, how, id: identity(it) };
       return;
     }
     opened.current = true;
@@ -375,12 +375,13 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
   // Die Treffer zur Eingabe sind da: ein wartendes Enter öffnet jetzt (gleiche Stelle in der neuen Liste).
   useEffect(() => {
     const p = pendingEnter.current;
-    if (p === undefined || !current || resolving(items[p.i]) || (!items.length && waiting)) return;
+    const i = p?.id === undefined ? p?.i ?? 0 : items.findIndex(it => identity(it) === p.id);
+    if (p === undefined || !current || resolving(items[i]) || (!items.length && waiting)) return;
     pendingEnter.current = undefined;
-    const it = items[p.i];
+    const it = items[i];
     if (!opensLate(it)) return;
     // In einen Tab oder daneben geht nur, was eine Route hat; sonst wie Enter.
-    open(p.i, p.how && it && refOfItem(it) ? p.how : undefined);
+    open(i, p.how && it && refOfItem(it) ? p.how : undefined);
   }, [hits, result?.resolving, searchKey, waiting, items.length]);
 
   const hint = (i: number, active = cur) => {
@@ -461,6 +462,7 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
   return (
     <div className="qf-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div role="dialog" aria-modal="true" aria-label="Quick Find" className="qf quick-find" data-desktop={desktop || undefined} onKeyDown={(e) => {
+        if (composing(e)) return;
         if (e.key === "Escape") { e.preventDefault(); if (actions) { setActions(undefined); input.current?.focus(); } else onClose(); return; }
         // BSD-304: Tab bleibt im Dialog (aria-modal) – vom letzten Element zurück zum ersten und umgekehrt.
         if (e.key === "Tab") {
@@ -518,6 +520,7 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
                 enter();
               } else if (e.key === "Escape") {
                 e.preventDefault();
+                e.stopPropagation(); // sonst schließt der Dialog ein zweites Mal
                 onClose();
               }
             }}

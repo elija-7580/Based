@@ -7,7 +7,7 @@ import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Text } from "@astryxdesign/core/Text";
 import { ToggleButton } from "@astryxdesign/core/ToggleButton";
 import { BasedButton, BasedInlineForm, BasedField } from "@based/ui/astryx";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Icon } from "../icons.js";
 import type { StoreClient } from "../worker/client.js";
 
@@ -27,20 +27,26 @@ function TeamspaceDialogContent({ client, teamspace, onClose, onSaved }: { clien
   const [icon, setIcon] = useState<string | undefined>(teamspace.icon);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | undefined>();
+  /** Was schon gespeichert ist: nach einem halben Erfolg zählt das und nicht mehr der Stand beim Öffnen. */
+  const stored = useRef({ name: teamspace.name, icon: teamspace.icon });
+  const open = useRef(true);
+  useEffect(() => { open.current = true; return () => { open.current = false; }; }, []);
   const isNew = teamspace.id === undefined;
   const trimmed = name.trim();
 
   const save = async () => {
     if (busy || trimmed === "") return;
     setBusy(true);
+    setError(undefined);
     try {
       let id = teamspace.id;
       if (id === undefined) {
         id = await client.command<string>({ op: "createTeamspace", name: trimmed, ...(icon ? { icon } : {}) });
       } else {
-        if (trimmed !== teamspace.name) await client.command({ op: "renameTeamspace", id, name: trimmed });
-        if (icon !== teamspace.icon) await client.command({ op: "setTeamspaceIcon", id, ...(icon ? { icon } : {}) });
+        if (trimmed !== stored.current.name) { await client.command({ op: "renameTeamspace", id, name: trimmed }); stored.current.name = trimmed; }
+        if (icon !== stored.current.icon) { await client.command({ op: "setTeamspaceIcon", id, ...(icon ? { icon } : {}) }); stored.current.icon = icon; }
       }
+      if (!open.current) return; // eine späte Antwort schließt nie das nächste Fenster
       onSaved?.(id);
       onClose();
     } catch (e) {
@@ -52,9 +58,9 @@ function TeamspaceDialogContent({ client, teamspace, onClose, onSaved }: { clien
   return (
     // BSD-352: Hülle, Name und Knöpfe aus @based/ui/astryx; „busy“ nur am Knopf, damit der Dialog beim Speichern
     // nicht seine Art wechselt.
-    <BasedInlineForm onClose={onClose} title={isNew ? "New teamspace" : "Edit teamspace"} testID="teamspace-dialog"
+    <BasedInlineForm onClose={() => { if (!busy) onClose(); }} title={isNew ? "New teamspace" : "Edit teamspace"} testID="teamspace-dialog"
       actions={<>
-        <BasedButton label="Cancel" variant="ghost" onClick={onClose} />
+        <BasedButton label="Cancel" variant="ghost" disabled={busy} onClick={onClose} />
         <BasedButton label={isNew ? "Create" : "Save"} variant="primary" disabled={trimmed === ""} busy={busy} onClick={() => void save()} />
       </>}>
       <BasedField label="Name" placeholder="Research" value={name} onChange={setName} onEnter={() => void save()} autoFocus required />

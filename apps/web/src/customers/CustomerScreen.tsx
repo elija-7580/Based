@@ -37,9 +37,9 @@ import type { ShellState, StoreClient } from "../worker/client.js";
 import type { CallListItem } from "../worker/calls.js";
 import type { AddEntryResult, CompanyItem, Created, PersonItem, PipelineEntry, PipelineInfo, RecordDetail, RecordExtras, RecordPatch } from "../worker/customers.js";
 import { isPersonalDomain, normalizeDomain, normalizeEmail, parseDomains } from "./domains.js";
-import { amount, dateLabel, dueLabel, durationLabel, fullDate, matchCalls, relativeTime } from "./model.js";
+import { amount, dateLabel, dialNumber, dueLabel, durationLabel, fullDate, matchCalls, relativeTime } from "./model.js";
 import { CustomersSidebar } from "./CustomersSidebar.js";
-import { AddRelationDialog, NewContactDialog, NewPipelineDialog, RowLink, Tile, companyLabel, matchesOf, message, personLabel, useCalendarEvents, useOverview } from "./parts.js";
+import { AddRelationDialog, NewContactDialog, NewPipelineDialog, RowLink, Tile, companyCalled, companyLabel, message, personLabel, useCalendarEvents, useOverview } from "./parts.js";
 import { NetworkView } from "./Network.js";
 import { RecordEmails } from "./RecordEmails.js";
 import { RecordLinked } from "./RecordLinked.js";
@@ -77,7 +77,9 @@ function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNav
   const [dialog, setDialog] = useState<"contact" | "pipeline" | "relation" | "briefing">();
   const [extras, setExtras] = useState<RecordExtras>();
   const [mergeFrom, setMergeFrom] = useState<PersonItem | CompanyItem>();
+  const [extrasFailed, setExtrasFailed] = useState(false);
   const [calls, setCalls] = useState<CallListItem[]>();
+  const [callsFailed, setCallsFailed] = useState(false);
   const writable = state.status?.state !== "readonly";
   const now = useNow(60_000);
   const events = useCalendarEvents();
@@ -87,16 +89,16 @@ function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNav
     let live = true;
     setRecordFailed(false);
     client.customers<RecordDetail | null>({ op: "record", id: recordID }).then((d) => { if (live) setDetail(d); }, () => { if (live) setRecordFailed(true); });
-    client.customers<RecordExtras>({ op: "extras", id: recordID }).then((x) => { if (live) setExtras(x); }, () => undefined);
+    client.customers<RecordExtras>({ op: "extras", id: recordID }).then((x) => { if (live) { setExtras(x); setExtrasFailed(false); } }, () => { if (live) setExtrasFailed(true); });
     return () => { live = false; };
   }, [client, recordID, state.ready, state.titles, revision, tick]);
 
   useEffect(() => {
     if (!state.ready) return;
     let live = true;
-    client.calls<CallListItem[]>({ op: "list" }).then((c) => { if (live) setCalls(c); }, () => { if (live) setCalls([]); });
+    client.calls<CallListItem[]>({ op: "list" }).then((c) => { if (live) { setCalls(c); setCallsFailed(false); } }, () => { if (live) setCallsFailed(true); });
     return () => { live = false; };
-  }, [client, state.ready, state.titles, revision]);
+  }, [client, state.ready, state.titles, revision, tick]);
 
   const reload = () => { setTick((n) => n + 1); reloadOverview(); };
   // Scheitert eine Aktion (schreibgeschützt, Speicher voll), sagt es der Hinweis; vorher geschah still nichts.
@@ -206,11 +208,10 @@ function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNav
   /** Firma über Name oder Domain: eine bekannte wird verbunden, eine unbekannte angelegt, leer löst die Verbindung. */
   const setCompany = async (q: string) => {
     if (!q) return change({ companyID: null });
-    const low = q.toLowerCase(), domain = /[./]/.test(low) && !low.includes(" ") ? normalizeDomain(low) : undefined;
-    const hits = matchesOf(data?.companies ?? [], q);
-    if (hits.length > 1) throw new Error(`${hits.length} companies are called “${q}”. Enter the domain of the one you mean${hits.some((c) => c.domains[0]) ? `, like ${hits.find((c) => c.domains[0])!.domains[0]}` : ""}.`);
-    const hit = hits[0] ?? data?.companies.find((c) => c.name.toLowerCase() === low || (domain !== undefined && c.domains.includes(domain))); // auch eine archivierte
-    return change({ companyID: hit?.id ?? (await client.customers<Created>({ op: "createCompany", ...(domain ? { domain: q } : { name: q }) })).id });
+    // Ohne die Liste sähe jede bekannte Firma neu aus und würde ein zweites Mal angelegt (E8-004).
+    if (!data) throw new Error("Your companies are still loading. Try again in a moment.");
+    const domain = /[./]/.test(q) && !q.includes(" ") ? normalizeDomain(q) : undefined;
+    return change({ companyID: companyCalled(data.companies, q)?.id ?? (await client.customers<Created>({ op: "createCompany", ...(domain ? { domain: q } : { name: q }) })).id });
   };
   const setDomains = (text: string) => {
     // Adressen wie gmail.com gehören keiner Firma; die Datenschicht lässt sie weg – das sagt schon das Feld.
@@ -241,7 +242,7 @@ function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNav
     ...(fitting.length ? [{}] : []),
     { label: "New pipeline…", description: company ? "No company pipeline fits? Create one" : "No people pipeline fits? Create one", onSelect: () => setDialog("pipeline") },
   ];
-  const callNumber = company ? "" : (detail.person.phone ?? "").replace(/[^\d+]/g, "");
+  const callNumber = company ? "" : dialNumber(detail.person.phone ?? "");
   // In Kontakt bleiben: fällig = letzter Kontakt (sonst der älteste Eintrag im Verlauf, also das Anlegen) + Abstand.
   const rhythm = company ? undefined : RHYTHMS.find((r) => r.id === detail.person.rhythm);
   const since = item.lastMs ?? extras?.timeline.at(-1)?.atMs;
@@ -390,11 +391,12 @@ function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNav
           <MeetingTasks key={recordID + detail.person.email} client={client} state={state} personID={recordID} email={detail.person.email} onNavigate={onNavigate} /> : null}
         <RecordLinked key={recordID + "tasks"} client={client} state={state} id={recordID} name={title} kind="tasks" now={now} max={8} readOnly={!writable} keyed={!company} onUse={() => remember("tasks")} />
         <RecordEmails key={recordID + "emails"} emails={emails} now={now} max={5} onNavigate={onNavigate} onUse={() => remember("emails")} />
-        {linked?.length ? (
+        {linked?.length || callsFailed ? (
           <section className="cust-section cust-list" aria-label="Meetings" data-testid="customer-calls" data-part="calls" onClickCapture={() => remember("calls")}>
             <h2 className="t-section">Meetings</h2>
+            {callsFailed ? <LoadFailure label="your meetings" retry={reload} /> : null}
             <ul className="group">
-              {linked.map((c) => (
+              {linked?.map((c) => (
                 <li key={c.id}>
                   <RowLink to={{ name: "call", id: c.id }} onNavigate={onNavigate} label={c.title}>
                     <span className="tile"><Icon name={c.kind === "voiceNote" ? "mic" : "phone"} /></span>
@@ -416,7 +418,7 @@ function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNav
               <h2 className="t-section">Relationships</h2>
               {dialog === "relation" ? null : <BasedButton label="Add relationship" variant="ghost" icon={<Icon name="plus" size={16} />} onClick={() => setDialog("relation")} />}
             </div>
-            {dialog === "relation" && detail.kind === "person" ? <AddRelationDialog client={client} person={{ id: recordID, name: title }} people={data?.people ?? []} onClose={() => setDialog(undefined)} onDone={(text) => { setDialog(undefined); setNotice(text); reload(); }} /> : null}
+            {dialog === "relation" && detail.kind === "person" ? <AddRelationDialog client={client} person={{ id: recordID, name: title }} people={data?.people} onClose={() => setDialog(undefined)} onDone={(text) => { setDialog(undefined); setNotice(text); reload(); }} /> : null}
             {extras?.relations.length ? (
               <ul className="group">
                 {extras.relations.map((r) => (
@@ -432,7 +434,7 @@ function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNav
                   </li>
                 ))}
               </ul>
-            ) : null}
+            ) : extrasFailed ? <LoadFailure label="relationships" retry={reload} /> : null}
             {extras && extras.network.nodes.length > 2 ? <NetworkView network={extras.network} onNavigate={onNavigate} /> : null}
             {extras && extras.network.more > 0 ? <p className="t-desc">{extras.network.more} more people are connected further out. Open a person to see their network.</p> : null}
           </section>
@@ -460,7 +462,8 @@ function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNav
         {detail.kind === "person" ? <PrivateNote client={client} personID={recordID} name={title} /> : null}
         <section className="cust-section cust-list" aria-label="Timeline" data-testid="customer-timeline" data-part="timeline" onClickCapture={() => remember("timeline")}>
           <h2 className="t-section">Timeline</h2>
-          <Timeline events={extras?.timeline} emails={emails} name={title} now={now} max={8} onNavigate={onNavigate} />
+          {extrasFailed ? <LoadFailure label={extras ? "the latest entries" : "calls, deals and relationships"} retry={reload} /> : null}
+          <Timeline events={extras?.timeline ?? (extrasFailed ? [] : undefined)} emails={emails} name={title} now={now} max={8} onNavigate={onNavigate} />
         </section>
       </div>
 

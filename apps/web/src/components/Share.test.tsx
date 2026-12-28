@@ -3,12 +3,13 @@
 // @vitest-environment jsdom
 // Teilen: Kopieren und Rollen ändern nehmen niemandem den Zugriff, und nichts wandert von einer Seite zur nächsten.
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { flushSync } from "react-dom";
 import type { ShareLinkInfo } from "@based/sync";
 import { mountView } from "../test/dom.js";
 
 const state = vi.hoisted(() => ({
   config: { url: "https://one.test", token: "test-token" } as { url: string; token: string } | undefined,
-  secrets: new Map<string, string>(), copied: [] as string[], vault: undefined as Promise<void> | undefined,
+  secrets: new Map<string, string>(), copied: [] as string[], deaf: false, vault: undefined as Promise<void> | undefined,
 }));
 vi.mock("../shell/storage.js", () => ({
   syncConfig: { get: () => state.config },
@@ -17,18 +18,20 @@ vi.mock("../shell/storage.js", () => ({
     setSecret: async (name: string, value: string) => { state.secrets.set(name, value); },
   }),
 }));
-vi.mock("../shell/copyText.js", () => ({ copyText: async (text: string) => { state.copied.push(text); return true; } }));
+vi.mock("../shell/copyText.js", () => ({ copyText: async (text: string) => { if (state.deaf) return false; state.copied.push(text); return true; } }));
 const { SharePanel } = await import("./Share.js");
 
 let links: ShareLinkInfo[], calls: string[], failCreate: boolean, shareURL: string | undefined, roleRoute: boolean, me: Promise<void> | undefined;
 /** Links, deren Änderung oder Widerruf der Server ablehnt (Status), und ob er den Stand noch zeigt. */
 let refuse: Record<string, number>, readable: boolean;
+let people: { id: string; userID: string; name: string; role: string }[], members: Promise<unknown[]> | undefined;
 let view: ReturnType<typeof mountView> | undefined;
 const link = (id: string, more: Partial<ShareLinkInfo> = {}): ShareLinkInfo => ({ id, kind: "access", role: "edit", pageID: "P1", label: null, active: true, ...more });
 
 beforeEach(() => {
   state.config = { url: "https://one.test", token: "test-token" };
-  state.secrets.clear(); state.copied = []; state.vault = undefined;
+  state.secrets.clear(); state.copied = []; state.deaf = false; state.vault = undefined;
+  people = []; members = undefined;
   links = []; calls = []; failCreate = false; shareURL = undefined; roleRoute = true; me = undefined;
   refuse = {}; readable = true;
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
@@ -37,6 +40,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => {
     const { pathname, search } = new URL(input), method = init?.method ?? "GET";
     if (method !== "GET") calls.push(`${method} ${pathname}`);
+    if (pathname.endsWith("/members/v1")) return members ? Response.json({ members: await members }) : Response.json({}, { status: 404 });
     if (pathname.endsWith("/me")) { await me; return Response.json({ kind: "owner", name: "Me", ...(shareURL ? { shareURL } : {}) }); }
     const refused = refuse[pathname.split("/").at(-1) + " " + pathname.split("/").at(-2)];
     if (refused) return Response.json({ error: "Refused by the test server." }, { status: refused });
@@ -54,7 +58,7 @@ beforeEach(() => {
       links = [...links, made];
       return Response.json({ ...made, path: "/s/secret-" + made.id });
     }
-    return Response.json({ pageID: "P1", people: [], links: search.includes("P2") || pathname.includes("P2") ? [] : links });
+    return Response.json({ pageID: "P1", people, links: search.includes("P2") || pathname.includes("P2") ? [] : links });
   });
 });
 afterEach(() => { view?.close(); view = undefined; vi.unstubAllGlobals(); });
@@ -165,7 +169,7 @@ it("Wird die Adresse zum Teilen erst nach dem Öffnen ungültig, sagt das Panel 
   shareURL = "ftp://nowhere.test";
   const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
   view = mountView(panel());
-  await ready();
+  await vi.waitFor(() => expect(document.querySelector<HTMLInputElement>('input[placeholder="Name or email"]')?.disabled).toBe(false));
   answer();
   await vi.waitFor(() => expect(document.body.textContent).toContain("Invalid sharing address"));
   expect(errors.mock.calls.flat().map(String).join("\n")).not.toMatch(/hooks/i);
@@ -245,4 +249,113 @@ it("Lässt sich der Stand nach einem Fehler nicht lesen, sagt das Panel, dass ei
   vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => { const r = await real(input, init); if (input.endsWith("/b/role")) readable = false; return r; });
   await chooseRole("Can view");
   await vi.waitFor(() => expect(document.body.textContent).toContain("Part of the change may have been made"));
+});
+
+const MIA = { id: "m1", login: "mia@example.org", name: "Mia", role: "member", shareUser: "u-mia" };
+const inviteField = () => document.querySelector<HTMLInputElement>('input[placeholder="Name or email"]')!;
+const invite = (who: string) => {
+  flushSync(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(inviteField(), who);
+    inviteField().dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  view!.key(inviteField(), { key: "Enter" });
+};
+
+it("Wer schon Zugriff hat, behält seine Rolle, wenn man seine Adresse noch einmal einlädt", async () => {
+  members = Promise.resolve([MIA]);
+  people = [{ id: "a1", userID: "u-mia", name: "Mia", role: "view" }];
+  view = mountView(panel());
+  await ready();
+  invite("mia@example.org");
+  await vi.waitFor(() => expect(status()).toContain("Mia already has access"));
+  expect(calls).toEqual([]);
+});
+
+it("Eine Einladung wartet auf die Mitglieder: ein bekanntes Konto bekommt keinen zweiten Zugang per Link", async () => {
+  let answer!: (list: unknown[]) => void;
+  members = new Promise((r) => { answer = r; });
+  view = mountView(panel());
+  await ready();
+  invite("mia@example.org");
+  await new Promise((r) => setTimeout(r, 60));
+  expect(calls).toEqual([]);
+  answer([MIA]);
+  await vi.waitFor(() => expect(status()).toContain("Added Mia"));
+  expect(calls.some((c) => c.endsWith("/links"))).toBe(false);
+});
+
+it("Kopien warten auf die öffentliche Adresse, und beide Mails nennen sie", async () => {
+  let answer!: () => void;
+  me = new Promise((r) => { answer = r; });
+  shareURL = "https://public.test";
+  view = mountView(panel());
+  await vi.waitFor(() => expect(inviteField().disabled).toBe(false));
+  await new Promise((r) => setTimeout(r, 50));
+  invite("zoe@example.org");
+  await new Promise((r) => setTimeout(r, 60));
+  expect(state.copied).toEqual([]);
+  answer();
+  await vi.waitFor(() => expect(state.copied).toEqual(["https://public.test/s/secret-new0"]));
+  await vi.waitFor(() => expect(document.querySelector("[data-testid=share-invite]")?.getAttribute("data-url")).toBe("https://public.test/s/secret-new0"));
+});
+
+it("„Cancel invite“ nimmt auch „Invite ready“ mit, aber nur für diese Einladung", async () => {
+  view = mountView(panel());
+  await ready();
+  const shown = () => document.querySelector("[data-testid=share-invite]")?.getAttribute("data-url");
+  const cancel = async (n: number) => {
+    await ready();
+    const rows = [...document.querySelectorAll<HTMLElement>("li, [role=listitem]")].filter((el) => el.textContent?.includes("hasn't joined yet"));
+    const open = rows[n]!.querySelector<HTMLButtonElement>("button")!;
+    open.click();
+    await vi.waitFor(() => {
+      const item = [...document.getElementById(open.getAttribute("aria-controls")!)?.querySelectorAll<HTMLElement>("[role=menuitem]") ?? []].find((el) => el.textContent?.startsWith("Cancel invite"));
+      if (!item) throw new Error("no menu");
+      item.click();
+    });
+  };
+  invite("a@example.org");
+  await vi.waitFor(() => expect(shown()).toContain("new0"));
+  await ready();
+  invite("b@example.org");
+  await vi.waitFor(() => expect(shown()).toContain("new1"));
+  await cancel(0);
+  await vi.waitFor(() => expect(status()).toContain("Invite canceled"));
+  expect(shown()).toContain("new1");
+  await cancel(0);
+  await vi.waitFor(() => expect(shown()).toBeUndefined());
+});
+
+it("„Only people invited“ sagt, wenn die Seite noch veröffentlicht oder von oben offen ist", async () => {
+  links = [link("own", { role: "view" }), link("pub", { kind: "publish", role: "view" }), link("up", { role: "view", inherited: true } as Partial<ShareLinkInfo>)];
+  view = mountView(panel());
+  await ready();
+  await chooseMode("Anyone with the link", "Only people invited");
+  await vi.waitFor(() => expect(status()).toContain("still published on the web"));
+  expect(status()).toContain("a page above");
+  expect(status()).not.toContain("Only invited people");
+});
+
+it("Geht das Kopieren nicht, steht die Adresse im selben Reiter zum Markieren", async () => {
+  links = [link("mine", { role: "view" })];
+  state.secrets.set("share.link.mine", "/s/mine");
+  state.deaf = true;
+  view = mountView(panel());
+  await ready();
+  view.press(/^Copy link/);
+  await vi.waitFor(() => expect(document.querySelector("[data-testid=share-copy-by-hand]")?.textContent).toBe("https://one.test/s/mine"));
+  state.deaf = false;
+  view.press(/^Copy link/);
+  await vi.waitFor(() => expect(document.querySelector("[data-testid=share-copy-by-hand]")).toBeNull());
+});
+
+it("„Unpublish“ lässt keine alte Erfolgsmeldung stehen", async () => {
+  links = [link("pub", { kind: "publish", role: "view", path: "/p/pub" } as Partial<ShareLinkInfo>)];
+  view = mountView(panel());
+  await ready();
+  view.press("Publish · live");
+  view.press(/^Copy link/);
+  await vi.waitFor(() => expect(status()).toContain("Public link copied"));
+  view.press("Unpublish");
+  await vi.waitFor(() => expect(status()).toContain("Unpublished"));
 });

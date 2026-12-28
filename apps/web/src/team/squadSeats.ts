@@ -40,6 +40,8 @@ export function moveSeat(s: Seats, id: string, to: SeatTarget, standIn = false):
     const next = heir(s);
     if (next === undefined) return s;
     base = { leaderID: next, memberIDs: without(s.memberIDs, next) };
+    // Kam die neue Leitung nicht aus der Reihe, wäre die alte dort eine zu viel (Astra Runde 2, E5-029).
+    if (isFull(base)) return s;
   } else if (from < 0 && isFull(s)) return s;
   let index = to.index ?? s.memberIDs.length;
   if (from >= 0 && from < index) index--;

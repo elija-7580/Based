@@ -21,7 +21,7 @@ const kDriveKey = (a: { driveID: string; email: string }) => `kdrive:${a.driveID
 export async function cloudAccount(client: StoreClient, source: CloudSource): Promise<string | undefined> {
   if (source === "google") return mcpRuntime(client).googleDrive()?.id;
   const status = await kDriveStatus();
-  return status && kDriveKey(status);
+  return status?.key;
 }
 async function deviceKDrive(): Promise<KDriveAccount | undefined> {
   const raw = await secretVault().getSecret(KDRIVE);
@@ -48,12 +48,13 @@ async function kDrive(scope: StorageScope): Promise<KDriveAccount | "server"> {
   }
   return account ?? "server";
 }
-export interface KDriveStatus { driveID: string; email: string; allowChat: boolean; server: boolean; agents: boolean }
+/** `key`: wem die Anmeldung gehört, wie bei `cloudAccount`. */
+export interface KDriveStatus { key: string; driveID: string; email: string; allowChat: boolean; server: boolean; agents: boolean }
 export async function kDriveStatus(): Promise<KDriveStatus | undefined> {
   const there = await serverKDrive();
-  if (there) return { driveID: there.driveID, email: there.email, allowChat: there.chat, server: true, agents: there.agents };
+  if (there) return { key: kDriveKey(there), driveID: there.driveID, email: there.email, allowChat: there.chat, server: true, agents: there.agents };
   const account = await deviceKDrive().catch(() => undefined);
-  return account && { driveID: account.driveID, email: account.email, allowChat: account.allowChat, server: false, agents: false };
+  return account && { key: kDriveKey(account), driveID: account.driveID, email: account.email, allowChat: account.allowChat, server: false, agents: false };
 }
 /** `everywhere`: am Based-Server ablegen, der die Anmeldung vorher prüft; sonst verschlüsselt an diesem Gerät. */
 export async function connectKDrive(account: KDriveAccount, everywhere = false) {
@@ -79,10 +80,21 @@ export async function setKDriveChat(allowChat: boolean) {
   await secretVault().setSecret(KDRIVE, JSON.stringify({ ...account, allowChat }));
 }
 export const setKDriveAgents = (agents: boolean) => sharedAccounts().setKDriveUse({ agents });
-/** `everywhere`: auch die Anmeldung am Server, für alle Geräte. Nur, wenn das vorher so dastand und bestätigt ist. */
-export async function disconnectKDrive(everywhere: boolean) {
-  if (everywhere && await serverKDrive()) await sharedAccounts().removeKDrive();
+/**
+ * Trennt genau das Konto, das dastand und bestätigt wurde. `everywhere`: es liegt am Server und gilt für alle Geräte.
+ * Ein anderes, das nur an diesem Gerät liegt, bleibt; es kommt zurück (`true`), weil es jetzt wieder gilt (E9-004).
+ */
+export async function disconnectKDrive(everywhere: boolean, shown?: string): Promise<boolean> {
+  if (everywhere) {
+    const there = await serverKDrive();
+    if (sharedAccounts().getState().unreachable) throw new Error("Your Based server could not be reached. Try again.");
+    if (there && shown !== undefined && kDriveKey(there) !== shown) throw new Error("The connected account changed. Refresh to see its files.");
+    if (there) await sharedAccounts().removeKDrive();
+    const local = await deviceKDrive().catch(() => undefined);
+    if (local && shown !== undefined && kDriveKey(local) !== shown) return true;
+  }
   await secretVault().setSecret(KDRIVE, undefined);
+  return false;
 }
 
 async function request(url: string, init: RequestInit, guard?: () => void): Promise<Response> {
@@ -90,13 +102,38 @@ async function request(url: string, init: RequestInit, guard?: () => void): Prom
   const transport = await oauthFetch() ?? globalThis.fetch;
   guard?.();
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 60_000);
+  const timer = setTimeout(() => controller.abort(), IDLE_MS);
   try {
-    return await transport(url, { ...init, credentials: "omit", redirect: "error", cache: "no-store", referrerPolicy: "no-referrer", signal: controller.signal });
+    return untilStalled(await transport(url, { ...init, credentials: "omit", redirect: "error", cache: "no-store", referrerPolicy: "no-referrer", signal: controller.signal }), controller);
   } catch {
-    throw new Error(controller.signal.aborted ? "The storage service took too long to respond." :
+    throw new Error(controller.signal.aborted ? TOO_LONG :
       "Could not reach the storage service. Check the network and browser access, or try the Mac app.");
   } finally { clearTimeout(timer); }
+}
+
+const IDLE_MS = 60_000;
+const TOO_LONG = "The storage service took too long to respond.";
+/** Auch der Inhalt darf nicht ewig stocken: kommt eine Minute lang nichts mehr, bricht das Lesen ab. Langsam ist erlaubt. */
+function untilStalled(response: Response, controller: AbortController): Response {
+  if (!response.body) return response;
+  const reader = response.body.getReader();
+  const body = new ReadableStream<Uint8Array>({
+    async pull(out) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const stalled = new Promise<never>((_, no) => { timer = setTimeout(() => no(new Error(TOO_LONG)), IDLE_MS); });
+      try {
+        const part = await Promise.race([reader.read(), stalled]);
+        if (part.done) out.close();
+        else out.enqueue(part.value);
+      } catch (e) {
+        controller.abort();
+        void reader.cancel().catch(() => undefined);
+        out.error(e);
+      } finally { clearTimeout(timer); }
+    },
+    cancel: (why) => reader.cancel(why),
+  });
+  return new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers });
 }
 
 function checked(response: Response): Response {
@@ -213,6 +250,13 @@ export async function listCloudFiles(client: StoreClient, source: CloudSource, f
   const response = await google(client, "?" + params, scope);
   const data = await response.json() as { files?: Parameters<typeof googleFile>[0][]; nextPageToken?: string; incompleteSearch?: boolean };
   return { entries: (data.files ?? []).map(googleFile), more: data.nextPageToken, truncated: data.incompleteSearch };
+}
+
+/** Name eines Google-Ordners, der ohne seinen Weg geöffnet wurde (Lesezeichen, Neuladen). */
+export async function googleFolderName(client: StoreClient, id: string): Promise<string> {
+  const entry = await (await google(client, "/" + googleID(id) + "?fields=name&supportsAllDrives=true")).json() as { name?: string };
+  if (!entry.name) throw new Error("The file or folder is no longer available.");
+  return entry.name;
 }
 
 export async function listCloudFolders(client: StoreClient, source: CloudSource, folderID?: string): Promise<Array<{ id: string; name: string }>> {

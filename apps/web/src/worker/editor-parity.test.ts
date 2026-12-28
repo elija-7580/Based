@@ -318,10 +318,12 @@ describe("Worker: Relationen zu einer anderen Datenbank", () => {
     const found = host.relationCandidates(tasks.blockID, projects.databaseID, "garden", 50, ["P23"]);
     expect(found.found).toBe(true);
     expect(found.ids).toEqual(["P3"]);
-    expect(found.records.map((x) => x.data.id)).toEqual(["P3"]);
+    expect(found.records.map((x) => x.data.id).filter((id) => /^P\d/.test(id))).toEqual(["P3"]);
     expect(host.relationCandidates(tasks.blockID, projects.databaseID, "", 5).ids).toEqual(["P0", "P1", "P2", "P3", "P4"]);
-    // schon geschickte Zeilen nicht noch einmal
-    expect(host.relationCandidates(tasks.blockID, projects.databaseID, "garden", 50).records.map((x) => x.data.id)).toEqual(["P23"]);
+    // auch schon geschickte Zeilen: ein zweites Fenster auf derselben Seite kennt sie noch nicht (Astra E18-019)
+    expect(host.relationCandidates(tasks.blockID, projects.databaseID, "garden", 50).records.map((x) => x.data.id)).toEqual(expect.arrayContaining(["P3", "P23"]));
+    // dasselbe Fenster oder ein zweites öffnet die Seite noch einmal: die angebotenen Zeilen folgen weiter
+    host.openPage(tasks.blockID);
     // Änderungen an angebotenen Zeilen folgen der Seite
     sent.length = 0;
     store.transact("t", (tx) => tx.update("P3", (b) => { b.text = "Garden shed"; }));

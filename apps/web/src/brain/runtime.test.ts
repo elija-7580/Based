@@ -368,6 +368,67 @@ describe("Agent Brain in the chat", () => {
     expect(called).toBe(0);
   });
 
+  it("E4-003: a memory whose note in the chat failed is not saved twice", async () => {
+    const { brainHost, c, brain, settings, idle, saved } = setup();
+    settings.update((s) => ({ ...s, memories: { suggest: true } }));
+    brain.extractor = async () => JSON.stringify({ memories: [{ title: "Coffee", type: "Preference", body: "Drinks espresso, no sugar." }] });
+    send(brain, c, "I always drink espresso without sugar, by the way.");
+    await idle();
+    const { memorySuggestionsOf } = await import("@based/brain");
+    const [m] = memorySuggestionsOf(c.getState().events);
+    vi.spyOn(c, "appendEvents").mockRejectedValueOnce(new Error("busy"));
+    await expect(brain.saveMemory(m!)).rejects.toThrow("busy");
+    expect(brain.memorySaved(m!)).toBe(true);
+    await brain.saveMemory(m!);
+    expect(brainHost.brain.memories()).toHaveLength(1);
+    expect(memorySuggestionsOf(saved()).map((p) => p.state)).toEqual(["saved"]);
+  });
+
+  it("E4-005: skills found for one text are not sent with another", async () => {
+    const { c, brain } = setup();
+    const found = (id: string) => ({ selected: [{ id, name: id, description: "" }], candidates: [] });
+    vi.spyOn(brain.client, "route").mockImplementation(async (text) => found(text.startsWith("Translate") ? "translate" : "plan") as never);
+    brain.setDraft("Translate this sentence");
+    await vi.waitFor(() => expect(brain.getState().chips.map((x) => x.id)).toEqual(["translate"]));
+    expect(brain.captureSend("Translate this sentence").chips).toHaveLength(1);
+    brain.setDraft("Plan the week");
+    expect(brain.captureSend("Plan the week")).toMatchObject({ routing: undefined, chips: [] });
+    await vi.waitFor(() => expect(brain.captureSend("Plan the week").chips.map((x) => x.id)).toEqual(["plan"]));
+    // Von Hand Gewähltes bleibt.
+    brain.swapChip(undefined, { id: "mine", name: "mine", description: "" });
+    brain.setDraft("Plan the week now");
+    expect(brain.captureSend("Plan the week now").chips.map((x) => x.id)).toContain("mine");
+    expect(c.getState().running).toBe(false);
+  });
+
+  it("E4-011: only skills that were loaded are noted, the missing one is named", async () => {
+    const { c, brain, idle, saved } = setup();
+    vi.spyOn(brain.client, "skillsByID").mockResolvedValue([{ id: "a", name: "Alpha", description: "", body: "Do A.", enabled: true }] as never);
+    brain.setDraft("Plan Monday");
+    brain.swapChip(undefined, { id: "a", name: "Alpha", description: "" });
+    brain.swapChip(undefined, { id: "b", name: "Beta", description: "" });
+    send(brain, c, "Plan Monday");
+    await idle();
+    expect(saved().find((e) => e.type === "skills")).toMatchObject({ skills: [{ id: "a" }] });
+    expect(saved().find((e) => e.type === "notice")).toMatchObject({ text: "“Beta” could not be loaded and was not used for this answer." });
+  });
+
+  it("E4-012: a source that was missing is looked up again after a while", async () => {
+    const { brain } = setup();
+    const answers = [null, { pageID: "p", title: "Plan" }];
+    const ask = vi.spyOn(brain.client, "resolveCitations").mockImplementation(async ([m]) => ({ [`${m!.kind}:${m!.id}`]: answers.shift() }) as never);
+    const text = "See [[page:11111111-1111-4111-8111-111111111111]]";
+    const at = vi.spyOn(Date, "now").mockReturnValue(1000);
+    brain.resolveCitations([text]);
+    await vi.waitFor(() => expect(brain.getState().citations.size).toBe(1));
+    brain.resolveCitations([text]);
+    expect(ask).toHaveBeenCalledTimes(1);
+    at.mockReturnValue(60_000);
+    brain.resolveCitations([text]);
+    await vi.waitFor(() => expect([...brain.getState().citations.values()][0]).toMatchObject({ title: "Plan" }));
+    at.mockRestore();
+  });
+
   it("short messages produce no memory call", async () => {
     const { c, brain, settings, idle, saved } = setup();
     settings.update((s) => ({ ...s, memories: { suggest: true } }));

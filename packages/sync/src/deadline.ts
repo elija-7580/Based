@@ -67,10 +67,14 @@ export class RequestLimits {
 
 const NO_BODY = new Set([101, 204, 205, 304]);
 
-/** `fetch` mit Zeitgrenze für Anfrage und Antwort zusammen; die Antwort kommt vollständig gelesen zurück. */
-export function limitedFetch(fetcher: typeof fetch, base = REQUEST_LIMIT_MS): typeof fetch {
+/**
+ * `fetch` mit Zeitgrenze für Anfrage und Antwort zusammen; die Antwort kommt vollständig gelesen zurück. `kindOf`: welche
+ * Anfragen sich eine Grenze teilen (Standard: je Methode). Kurze und lange gehören getrennt, sonst nimmt die schnelle
+ * Antwort der kurzen der langen die Verlängerung wieder weg.
+ */
+export function limitedFetch(fetcher: typeof fetch, base = REQUEST_LIMIT_MS, kindOf: (method: string, url: string) => string = (method) => method): typeof fetch {
   const limits = new RequestLimits(base);
-  return (input, init) => limits.run(init?.method ?? "GET", init?.signal, async (signal) => {
+  return (input, init) => limits.run(kindOf(init?.method ?? "GET", typeof input === "string" ? input : input instanceof URL ? input.href : input.url), init?.signal, async (signal) => {
     const res = await fetcher(input, { ...init, signal });
     const body = NO_BODY.has(res.status) ? null : await res.arrayBuffer();
     return new Response(body, { status: res.status, statusText: res.statusText, headers: res.headers });

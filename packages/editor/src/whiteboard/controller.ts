@@ -9,6 +9,7 @@ import {
   BOARD_FILL_COLORS, BOARD_HIGHLIGHT_COLORS, BOARD_HIGHLIGHT_WIDTHS, BOARD_PEN_WIDTHS, BOARD_STROKE_COLORS, boardFileParts, FILE_CARD_SIZE, IMAGE_MAX_SIDE, PDF_PAGE_WIDTH, PREVIEW_SIZES,
   type BoardFileInfo, type BoardPoint as Point, type ConnectorShape, type BoardRect as Rect, type BoardSize as Size, type Camera, type Handle, type InkPoint, type WBObject, type WBShape,
 } from "@based/core";
+import { boardTextHeight, textFieldOf } from "./markdown.js";
 import type { BoardBackground, BoardSession } from "./session.js";
 
 // BSD-265–267 (Whiteboard 3–5): Werkzeuge in der Reihenfolge des Entwurfs „Based – Whiteboard“ (Board „Mac“).
@@ -57,6 +58,20 @@ export const SNAP_HOLD_MS = 450;
 export const DOUBLE_CLICK_MS = 420;
 export const TEXT_WIDTH = 320;
 export const TEXT_LINE = 26;
+/** So viele Zeichen stehen höchstens in einem eingefügten Text-Objekt. */
+export const TEXT_MAX = 20_000;
+/** Langen Text an Zeilenenden teilen, notfalls mitten in einer Zeile. */
+function splitText(text: string): string[] {
+  const parts: string[] = [];
+  let rest = text;
+  while (rest.length > TEXT_MAX) {
+    const line = rest.lastIndexOf("\n", TEXT_MAX), code = rest.charCodeAt(TEXT_MAX - 1);
+    const cut = line > TEXT_MAX / 2 ? line : code >= 0xd800 && code < 0xdc00 ? TEXT_MAX - 1 : TEXT_MAX;
+    parts.push(rest.slice(0, cut));
+    rest = rest.slice(line === cut ? cut + 1 : cut);
+  }
+  return [...parts, rest];
+}
 export const FRAME_SIZE: Size = { w: 480, h: 320 };
 
 /** Standardgrößen neuer Objekte (Design „Based – Whiteboard“: Zettel 168 × 150). */
@@ -94,7 +109,7 @@ export interface KeyInput { key: string; code?: string; shift?: boolean; alt?: b
 
 type Gesture =
   | { kind: "pan"; last: Point }
-  | { kind: "press"; start: Point; world: Point; hit: string | undefined; wasSelected: boolean; shift: boolean; alt: boolean }
+  | { kind: "press"; start: Point; world: Point; hit: string | undefined; wasSelected: boolean; shift: boolean; alt: boolean; task: boolean }
   | { kind: "move"; world: Point; ids: string[]; start: Map<string, Rect>; duplicate: boolean; copies?: WBObject[] }
   | { kind: "resize"; world: Point; handle: Handle; from: Rect; start: Map<string, Rect> }
   | { kind: "marquee"; start: Point; world: Point; base: Set<string> }
@@ -107,7 +122,9 @@ type Gesture =
 /** Strich, der gerade entsteht (Weltkoordinaten) – die Ansicht zeichnet ihn über die fertige Fläche. */
 export interface LiveInk { points: readonly InkPoint[]; tool: "pen" | "highlighter"; color: string; width: number; sim: boolean }
 /** Text, der gerade bearbeitet wird: ein vorhandenes Objekt oder ein neuer Text an einer Stelle. */
-export interface BoardEdit { id: string | undefined; kind: "text" | "note" | "shape" | "frame" | "connector"; rect: Rect; text: string; /** Zählt jede Bearbeitung: das Eingabefeld bleibt dasselbe, auch wenn sein Objekt erst entsteht. */ n: number; /** Zettel mit der Fassung, die jemand anderes inzwischen geschrieben hat. */ theirs?: string }
+export interface BoardEdit { id: string | undefined; kind: "text" | "note" | "shape" | "frame" | "connector"; rect: Rect; text: string; /** Zählt jede Bearbeitung: das Eingabefeld bleibt dasselbe, auch wenn sein Objekt erst entsteht. */ n: number; /** Zettel mit der Fassung, die jemand anderes inzwischen geschrieben hat, und was darauf kam. */ theirs?: { id: string; text: string }; /** Womit das Feld aufgeht, wenn schon etwas getippt ist. */ typed?: string }
+/** Getipptes, das wegen einer Sperre noch nicht aufs Board konnte, je Seite (Astra, E13-001). */
+const held = new Map<string, { edit: BoardEdit; text: string; height?: number }[]>();
 
 /** Was die Ansicht zeichnet. */
 export interface BoardScene {
@@ -136,12 +153,17 @@ export interface BoardScene {
   erasing: ReadonlySet<string> | undefined;
   background: BoardBackground;
   previewScroll: ReadonlyMap<string, number>;
+  /** Wie weit eine Vorschau rollen kann: das Zeichnen trägt es ein, dort steht die Höhe des Textes fest. */
+  previewEnds?: Map<string, number>;
 }
 
 const sizeOf = (tool: BoxTool) => (tool === "note" ? NOTE_SIZE : tool === "frame" ? FRAME_SIZE : SHAPE_SIZE);
 const hasText = (o: WBObject) => o.kind === "text" || o.kind === "note" || o.kind === "shape" || o.kind === "frame" || o.kind === "connector";
 const rectOf = (o: WBShape): Rect => ({ x: o.x, y: o.y, w: o.w, h: o.h });
 const KIND_NAMES: Record<string, string> = { note: "Sticky note", shape: "Shape", text: "Text", image: "Image", file: "File", ink: "Drawing", frame: "Frame", page: "Page", connector: "Connector" };
+
+/** Text in dieser Größe ist auf dem Bildschirm lesbar; darunter zeichnet die Fläche ihn nicht. */
+export const legibleAt = (size: number, zoom: number) => size * zoom >= 5;
 
 /** Name eines Objekts für Screenreader. */
 export function describeObject(o: WBObject): string {
@@ -207,16 +229,25 @@ export class BoardController {
   snapShapes = true;
   /** Present: Nummer des gezeigten Frames (Frames sind die Folien), sonst `undefined`. */
   presenting: number | undefined;
+  /** Der gezeigte Frame: Seine Nummer ändert sich, wenn woanders einer dazukommt oder wegfällt. */
+  private slide: string | undefined;
   /** Wie weit die Textvorschau einer Datei gerollt ist (Welt-px, nur für diese Sitzung). */
   readonly previewScroll = new Map<string, number>();
+  private readonly previewEnds = new Map<string, number>();
+  /** Zählt jede Bedienung: Wer wartet, merkt so, ob inzwischen jemand weitergearbeitet hat. */
+  handled = 0;
+  /** Meldung für die Ansicht: etwas ging nicht oder wartet. */
+  onNotice: ((text: string) => void) | undefined;
   /** Text im Eingabefeld (die Ansicht zeigt es an der Stelle des Objekts). */
   editing: BoardEdit | undefined;
   /** Zählt bei jedem neuen Punkt des laufenden Strichs hoch (die Fläche darunter bleibt, wie sie ist). */
   inkVersion = 0;
 
   private gesture: Gesture | undefined;
-  /** Letzte Zeigerstelle über der Fläche (Welt) – dort beginnt getippter Text. */
-  hover: Point | undefined;
+  /** Zeiger über der Fläche (Bildschirm-px): Rollt die Fläche darunter weg, bleibt er, wo er ist. */
+  pointer: Point | undefined;
+  /** Stelle unter dem Zeiger (Welt) – dort beginnt getippter Text. */
+  get hover(): Point | undefined { return this.pointer && screenToWorld(this.camera, this.pointer); }
   private lastClick: { at: number; p: Point; hit: string | undefined } | undefined;
   private readonly now: () => number;
   private readonly onOpenFile: ((obj: WBShape) => void) | undefined;
@@ -249,40 +280,77 @@ export class BoardController {
       if (this.focused && !session.byID.has(this.focused)) this.focused = undefined;
       // Nur lesbar geworden (Papierkorb, Sperre): laufende Geste und Anlege-Werkzeug enden.
       if (session.readOnly && (isEditTool(this.tool) || this.editing || (this.gesture && this.gesture.kind !== "pan"))) {
-        this.gesture = undefined; this.preview = undefined; this.marquee = undefined; this.editing = undefined; this.tool = "select";
+        if (this.editing && this.draft) this.hold(this.editing, this.draft.text, this.draft.height);
+        this.gesture = undefined; this.preview = undefined; this.marquee = undefined; this.editing = undefined; this.draft = undefined; this.tool = "select";
       }
+      this.followSlide();
       // Woanders gelöscht, während hier geschrieben wird: Getipptes bleibt und wird beim Übernehmen ein eigener Text (C13-5).
       const e = this.editing;
       if (e?.id && !session.byID.has(e.id)) {
         const typed = this.draft?.text.replace(/\s+$/, "") ?? "";
         if (typed && typed !== e.text.replace(/\s+$/, "")) { e.id = undefined; e.kind = "text"; } else this.editing = undefined;
       }
+      this.resumeHeld();
       this.changed();
     });
+  }
+
+  /** Behalten, was wegen einer Sperre nicht aufs Board kann. */
+  private hold(edit: BoardEdit, text: string, height?: number) {
+    if (text.replace(/\s+$/, "") === (edit.id === undefined ? "" : edit.text.replace(/\s+$/, ""))) return;
+    const page = this.session.pageID;
+    held.set(page, [...(held.get(page) ?? []), { edit, text, ...(height !== undefined ? { height } : {}) }]);
+    this.onNotice?.("This board is read only now. What you typed is kept and goes on the board once you can edit it again.");
+  }
+  /** Die Sperre ist weg: Was wartete, kommt aufs Board, wie es beim Übernehmen dorthin gekommen wäre. */
+  resumeHeld() {
+    const waiting = held.get(this.session.pageID);
+    if (!waiting || this.readOnly || this.editing || this.presenting !== undefined) return;
+    held.delete(this.session.pageID);
+    const { tool, selection } = this;
+    for (const { edit, text, height } of waiting) {
+      this.editing = edit.id !== undefined && !this.session.byID.has(edit.id) ? { ...edit, id: undefined, kind: "text", text: "" } : edit;
+      this.commitEdit(text, height !== undefined ? { height } : {});
+    }
+    this.tool = tool;
+    this.selection = selection;
+    this.announcement = "What you typed is on the board now";
+    this.changed();
   }
 
   /** Getippt, aber noch nicht übernommen (die Ansicht meldet jede Eingabe). */
   private draft: { text: string; height?: number } | undefined;
   private edits = 0;
   draftEdit(text: string, height?: number) {
+    this.handled += 1;
     if (this.editing) this.draft = { text, ...(height !== undefined ? { height } : {}) };
   }
+  /** Steht im offenen Feld etwas, das noch nicht gesichert ist? */
+  get unsaved(): boolean { return this.editing !== undefined && this.draft !== undefined; }
   /** Eine offene Bearbeitung übernehmen, bevor etwas anderes sie ablöst: nichts Getipptes geht still verloren. */
   private settleEdit() {
     const e = this.editing;
     if (!e) return;
     this.commitEdit(this.draft?.text ?? e.text, this.draft?.height !== undefined ? { height: this.draft.height } : {});
   }
-  /** Getipptes sichern, ohne das Schreiben zu beenden (Tipp-Pause, Wechsel in eine andere App, Neuladen). */
-  saveDraft() {
+  /**
+   * Getipptes sichern, ohne das Schreiben zu beenden (Tipp-Pause, Wechsel in eine andere App, Neuladen). `leaving`: das
+   * Fenster geht vielleicht zu, ein geleerter Text verschwindet dann schon jetzt.
+   */
+  saveDraft(leaving = false) {
     const e = this.editing, d = this.draft;
-    if (!e || !d || d.text.replace(/\s+$/, "") === "") return;
+    if (!e || !d || (d.text.replace(/\s+$/, "") === "" && (e.id === undefined || e.text.replace(/\s+$/, "") === ""))) return;
     const tool = this.tool, selection = this.selection;
-    const id = this.commitEdit(d.text, d.height !== undefined ? { height: d.height } : {});
+    const before = e.id, id = this.commitEdit(d.text, { ...(d.height !== undefined ? { height: d.height } : {}), pause: !leaving });
     this.tool = tool;
-    this.selection = id ? new Set([id]) : selection;
+    const there = id !== undefined && this.session.byID.has(id);
+    this.selection = there ? new Set([id]) : selection;
+    if (this.readOnly) return;
     this.editing = e;
-    e.id = id;
+    this.draft = undefined;
+    if (before !== undefined && !there) e.kind = "text";
+    else if (before !== undefined && id !== before) e.kind = "note";
+    e.id = there ? id : undefined;
     e.text = d.text;
     this.changed();
   }
@@ -363,13 +431,14 @@ export class BoardController {
   }
   /** Rad: mit ⌘/Strg (Pinch auf dem Trackpad) zoomen, sonst verschieben. */
   wheel(e: { x: number; y: number; deltaX: number; deltaY: number; zoom: boolean }) {
+    this.handled += 1;
     if (this.presenting !== undefined) return;
     // Über einer gewählten Textvorschau rollt das Rad ihren Inhalt, nicht die Fläche.
     if (!e.zoom && this.selection.size === 1) {
       const o = this.session.get([...this.selection][0]!);
       const w = screenToWorld(this.camera, e);
       if (o && isShape(o) && o.kind === "file" && o.style?.view === "text" && w.x >= o.x && w.x <= o.x + o.w && w.y >= o.y && w.y <= o.y + o.h) {
-        this.previewScroll.set(o.id, Math.max(0, Math.min(6000, (this.previewScroll.get(o.id) ?? 0) + e.deltaY / this.camera.zoom)));
+        this.previewScroll.set(o.id, Math.max(0, Math.min(this.previewEnds.get(o.id) ?? 6000, (this.previewScroll.get(o.id) ?? 0) + e.deltaY / this.camera.zoom)));
         this.changed();
         return;
       }
@@ -416,19 +485,26 @@ export class BoardController {
     const slides = this.slides();
     if (index === undefined || slides.length === 0) {
       if (this.presenting === undefined) return;
-      this.presenting = undefined;
+      this.presenting = this.slide = undefined;
       this.camera = this.beforePresent ?? this.camera;
       this.changed();
       return;
     }
-    if (this.presenting === undefined) { this.beforePresent = this.camera; this.cancel(); this.cancelEdit(); this.select([], { quiet: true }); }
+    if (this.presenting === undefined) { this.beforePresent = this.camera; this.cancel(); this.settleEdit(); this.select([], { quiet: true }); }
     const i = Math.max(0, Math.min(slides.length - 1, index));
     this.presenting = i;
+    this.slide = slides[i]!.id;
     this.camera = fitCamera(slides[i]!, this.viewport, 32);
     this.announcement = `Slide ${i + 1} of ${slides.length}: ${slides[i]!.text ?? "Frame"}`;
     this.changed();
   }
   private beforePresent: Camera | undefined;
+  /** Woanders kam ein Frame dazu oder fiel weg: Die Nummer folgt dem gezeigten; ist er selbst weg, kommt der nächste oder die Fläche. */
+  private followSlide() {
+    if (this.presenting === undefined) return;
+    const at = this.slides().findIndex((f) => f.id === this.slide);
+    if (at < 0) this.present(this.presenting); else this.presenting = at;
+  }
 
   // MARK: Werkzeug und Auswahl
 
@@ -525,6 +601,17 @@ export class BoardController {
     return [...this.selection].filter((id) => { const o = this.session.get(id); return o !== undefined && !isLocked(o); });
   }
 
+  /** Dazu, was ganz in einem gewählten Frame liegt: Er nimmt es mit, beim Ziehen wie mit den Pfeiltasten. */
+  private withContents(chosen: readonly string[]): string[] {
+    const ids = new Set(chosen);
+    for (const id of chosen) {
+      const f = this.session.get(id);
+      if (!f || f.kind !== "frame") continue;
+      for (const o of this.spatial.search(f)) if (isShape(o) && o.kind !== "frame" && !isLocked(o) && rectContains(f, objectBounds(o, this.session.byID)!)) ids.add(o.id);
+    }
+    return [...ids];
+  }
+
   deleteSelection(): boolean {
     if (this.selection.size === 0) return false;
     const ids = this.free();
@@ -550,7 +637,7 @@ export class BoardController {
 
   nudge(d: Point): boolean {
     const patches = new Map<string, Record<string, unknown>>();
-    for (const id of this.free()) {
+    for (const id of this.withContents(this.free())) {
       const o = this.session.get(id);
       if (o && isShape(o)) patches.set(id, { x: o.x + d.x, y: o.y + d.y });
     }
@@ -567,10 +654,10 @@ export class BoardController {
   createAtCenter(tool: BoxTool): string | undefined {
     const c = screenToWorld(this.camera, { x: this.viewport.w / 2, y: this.viewport.h / 2 });
     const s = sizeOf(tool);
-    return this.create(tool, { x: c.x - s.w / 2, y: c.y - s.h / 2, ...s });
+    return this.create(tool, { x: c.x - s.w / 2, y: c.y - s.h / 2, ...s }, { edit: true });
   }
 
-  private create(tool: BoxTool, r: Rect, opts: { edit?: boolean } = {}): string | undefined {
+  private create(tool: BoxTool, r: Rect, opts: { edit?: boolean; typed?: string } = {}): string | undefined {
     const id = this.newID();
     // Frames liegen hinter allem (sie sind die Unterlage ihrer Objekte), alles andere kommt nach vorn.
     const z = tool === "frame" ? backZ(this.session.objects) : frontZs(this.session.objects, 1)[0]!;
@@ -583,7 +670,7 @@ export class BoardController {
     this.tool = "select";
     this.select([id]);
     // „N, dann tippen“: der neue Zettel nimmt sofort Text an.
-    if (opts.edit && tool === "note") this.startEdit(id);
+    if (opts.edit && tool === "note") this.startEdit(id, opts.typed);
     return id;
   }
 
@@ -683,6 +770,10 @@ export class BoardController {
   get selectionLocked(): boolean {
     return [...this.selection].some((id) => { const o = this.session.get(id); return o !== undefined && isLocked(o); });
   }
+  /** Festmachen lässt sich nur, was eine eigene Lage hat: Verbindungen folgen ihren Enden. */
+  get canLock(): boolean {
+    return [...this.selection].some((id) => { const o = this.session.get(id); return o !== undefined && isShape(o); });
+  }
   setLocked(locked: boolean): boolean {
     const patches = new Map<string, Record<string, unknown>>();
     for (const id of this.selection) {
@@ -709,8 +800,9 @@ export class BoardController {
   /**
    * Dateien ablegen (Ziehen, Einfügen, Auswahl): Bilder als Bild in ihrer Form, alles andere als Dateikarte. Die
    * Bytes liegen im Dateispeicher; das Objekt trägt nur Adresse, Name, Art und Größe. Ein Undo-Schritt für alle.
+   * `quiet`: Inzwischen wird etwas anderes getan; Werkzeug, Auswahl und Ausschnitt bleiben, wie sie sind.
    */
-  addFiles(files: readonly BoardFile[], at?: Point): string[] {
+  addFiles(files: readonly BoardFile[], at?: Point, quiet = false): string[] {
     if (this.readOnly || files.length === 0) return [];
     const c = at ?? screenToWorld(this.camera, { x: this.viewport.w / 2, y: this.viewport.h / 2 });
     // Je Datei ein Objekt – bei einem PDF eines je Seite (der „Ausdruck“: Seiten untereinander, zum Draufschreiben).
@@ -735,6 +827,11 @@ export class BoardController {
       return { id: this.newID(), kind: p.kind, z: zs[i]!, x: Math.round(c.x - p.size.w / 2), y: Math.round(top), ...p.size, rot: 0, ref: p.f.ref, style: p.style };
     });
     if (!this.session.add(objs)) return [];
+    if (quiet) {
+      this.announcement = files.length === 1 ? `Added ${files[0]!.name}` : `Added ${files.length} files`;
+      this.changed();
+      return objs.map((o) => o.id);
+    }
     this.tool = "select";
     this.select(objs.map((o) => o.id));
     const first = objs[0];
@@ -747,30 +844,37 @@ export class BoardController {
     const value = text.replace(/\r\n?/g, "\n").replace(/\s+$/, "");
     if (this.readOnly || value === "") return undefined;
     const c = at ?? screenToWorld(this.camera, { x: this.viewport.w / 2, y: this.viewport.h / 2 });
-    // Höhe geschätzt (rund 38 Zeichen je Zeile bei dieser Breite); beim nächsten Bearbeiten wird sie genau.
-    const rows = value.split("\n").reduce((n, l) => n + Math.max(1, Math.ceil(l.length / 38)), 0);
-    const id = this.newID();
-    const h = rows * TEXT_LINE;
-    if (!this.session.add([{ id, kind: "text", z: frontZs(this.session.objects, 1)[0]!, x: Math.round(c.x - TEXT_WIDTH / 2), y: Math.round(c.y - h / 2), w: TEXT_WIDTH, h, rot: 0, text: value }])) return undefined;
+    // Sehr langer Text steht in mehreren Objekten untereinander, nichts fällt weg (Astra, E13-009).
+    const parts = splitText(value), zs = frontZs(this.session.objects, parts.length);
+    const heights = parts.map((part) => Math.ceil(boardTextHeight(part, TEXT_WIDTH) ?? part.split("\n").reduce((n, l) => n + Math.max(1, Math.ceil(l.length / 38)), 0) * TEXT_LINE));
+    let y = Math.round(parts.length > 1 ? c.y : c.y - heights[0]! / 2);
+    const objs: WBObject[] = parts.map((part, i) => {
+      const top = y;
+      y += heights[i]! + 16;
+      return { id: this.newID(), kind: "text", z: zs[i]!, x: Math.round(c.x - TEXT_WIDTH / 2), y: top, w: TEXT_WIDTH, h: heights[i]!, rot: 0, text: part };
+    });
+    if (!this.session.add(objs)) return undefined;
     this.tool = "select";
-    this.select([id]);
-    return id;
+    this.select(objs.map((o) => o.id));
+    return objs[0]!.id;
   }
 
   // MARK: Text
 
-  /** Text eines Objekts bearbeiten (Doppelklick, Enter). */
-  startEdit(id: string): boolean {
+  /** Text eines Objekts bearbeiten (Doppelklick, Enter). `typed`: Die erste Taste steht schon da. */
+  startEdit(id: string, typed?: string): boolean {
     const o = this.session.get(id);
     if (!o || this.readOnly || !hasText(o)) return false;
+    if (isLocked(o)) { this.announcement = "This is locked in place. Unlock it to edit the text."; this.changed(); return false; }
     const r = objectBounds(o, this.session.byID);
     if (!r) return false;
     const text = (isConnector(o) ? o.label : o.text) ?? "";
     const rect = isConnector(o) ? { x: r.x + r.w / 2 - 80, y: r.y + r.h / 2 - 14, w: 160, h: 28 } : { x: o.x, y: o.y, w: o.w, h: o.kind === "frame" ? 42 : o.h };
     if (this.editing?.id === id) return true;
     this.settleEdit();
-    this.draft = undefined;
-    this.editing = { id, kind: o.kind as BoardEdit["kind"], rect, text, n: ++this.edits };
+    this.handled += 1;
+    this.draft = typed ? { text: typed } : undefined;
+    this.editing = { id, kind: o.kind as BoardEdit["kind"], rect, text, n: ++this.edits, ...(typed ? { typed } : {}) };
     this.select([id], { quiet: true });
     return true;
   }
@@ -778,7 +882,8 @@ export class BoardController {
   startText(world: Point, initial = ""): boolean {
     if (this.readOnly) return false;
     this.settleEdit();
-    this.draft = undefined;
+    this.handled += 1;
+    this.draft = initial ? { text: initial } : undefined;
     this.editing = { n: ++this.edits, id: undefined, kind: "text", rect: { x: Math.round(world.x), y: Math.round(world.y - TEXT_LINE / 2), w: TEXT_WIDTH, h: TEXT_LINE }, text: initial };
     this.tool = "select";
     this.select([], { quiet: true });
@@ -786,13 +891,15 @@ export class BoardController {
   }
   /**
    * Eingabe übernehmen. `height`: gemessene Höhe des Textes (Welt-px) – Text-Objekte wachsen mit. `next`: danach
-   * gleich den nächsten Zettel daneben anlegen (Tab). Leerer neuer Text legt nichts an, ein geleerter Text verschwindet.
+   * gleich den nächsten Zettel daneben anlegen (Tab). Leerer neuer Text legt nichts an, ein geleerter Text verschwindet
+   * (`pause`: erst, wenn das Schreiben endet).
    */
-  commitEdit(text: string, opts: { height?: number; next?: boolean } = {}): string | undefined {
+  commitEdit(text: string, opts: { height?: number; next?: boolean; pause?: boolean } = {}): string | undefined {
     const e = this.editing;
     if (!e) return undefined;
     this.editing = undefined;
     this.draft = undefined;
+    if (this.readOnly) { this.hold(e, text, opts.height); this.changed(); return e.id; }
     const value = text.replace(/\s+$/, "");
     let id = e.id;
     if (!id) {
@@ -806,39 +913,62 @@ export class BoardController {
       const theirs = o ? ((isConnector(o) ? o.label : o.text) ?? "") : "", changed = theirs.replace(/\s+$/, "") !== opened;
       // Nichts geändert: nichts schreiben. Sonst überschriebe bloßes Ansehen, was jemand inzwischen geändert hat.
       // Ebenso, wenn hier nur geleert und dort weitergeschrieben wurde.
-      if (value === opened || (value === "" && changed)) { /* unberührt */ }
-      else if (o && o.kind === "text" && value === "") this.session.remove([id]);
+      if (o && o.kind === "text" && value === "" && !opts.pause && !isLocked(o) && theirs.trim() === "") this.session.remove([id]);
+      else if (value === opened || (value === "" && changed)) { /* unberührt */ }
+      else if (o && isLocked(o)) {
+        // Inzwischen festgesteckt: Es bleibt, wie es ist; das Getippte steht daneben (Astra, E13-007).
+        if (value !== "") id = this.beside(e, o, value) ?? id;
+        this.announcement = "This was locked in place meanwhile. What you typed is next to it.";
+      } else if (o && o.kind === "text" && value === "" && !opts.pause) this.session.remove([id]);
       else if (o && changed && theirs.trim() && theirs.replace(/\s+$/, "") !== value && this.keepTheirs(e, o, theirs) === undefined) { /* nur lesbar */ }
       else if (o && isConnector(o)) this.session.patch(new Map([[id, { label: value === "" ? undefined : value }]]));
       else if (o) this.session.patch(new Map([[id, { text: value === "" ? undefined : value, ...(o.kind === "text" && opts.height ? { h: Math.max(TEXT_LINE, Math.ceil(opts.height)) } : {}) }]]));
     }
     if (opts.next && e.kind === "note" && id) {
       const o = this.session.get(id);
-      if (o && isShape(o)) this.create("note", { x: o.x + o.w + 16, y: o.y, w: o.w, h: o.h }, { edit: true });
+      const next = { x: 0, y: 0, w: 0, h: 0 };
+      if (o && isShape(o)) Object.assign(next, { x: o.x + o.w + 16, y: o.y, w: o.w, h: o.h });
+      if (next.w && this.create("note", next, { edit: true })) this.reveal(next);
     }
     this.changed();
     return id;
   }
+  private textOf(id: string): string | undefined { const o = this.session.get(id); return o && isShape(o) ? o.text : undefined; }
   /**
    * Beide haben denselben Text geändert: die andere Fassung bleibt als Zettel daneben stehen (C13-5). Je Bearbeitung
    * höchstens einer, der die jüngste andere Fassung zeigt; sonst legten zwei Schreibende einander ständig neue hin.
    */
   private keepTheirs(e: BoardEdit, o: WBObject, text: string): string | undefined {
-    if (e.theirs && this.session.get(e.theirs)) { this.session.patch(new Map([[e.theirs, { text }]])); return e.theirs; }
+    // Hat jemand den Zettel daneben selbst weitergeschrieben, gehört er ihm: Die neue Fassung bekommt ihren eigenen (E13-002).
+    if (e.theirs && this.textOf(e.theirs.id) === e.theirs.text) this.session.patch(new Map([[e.theirs.id, { text }]]));
+    else {
+      const id = this.beside(e, o, text);
+      if (id === undefined) return undefined;
+      e.theirs = { id, text };
+    }
+    e.theirs.text = text;
+    this.announcement = "Someone else changed this text too. Their version is next to yours.";
+    return e.theirs.id;
+  }
+  /** Ein Zettel rechts neben dem Objekt, in seiner Farbe; liegt dort schon einer, daneben. */
+  private beside(e: BoardEdit, o: WBObject, text: string): string | undefined {
     const id = this.newID(), r = isShape(o) && o.kind !== "frame" ? rectOf(o) : { ...e.rect, h: 160 };
     const style = o.kind === "note" && o.style?.color ? { color: o.style.color } : { color: NOTE_COLORS[0]! };
-    if (!this.session.add([{ id, kind: "note", z: frontZs(this.session.objects, 1)[0]!, x: r.x + r.w + 16, y: r.y, w: Math.max(r.w, 160), h: Math.max(r.h, 80), rot: 0, text, style }])) return undefined;
-    e.theirs = id;
-    this.announcement = "Someone else changed this text too. Their version is next to yours.";
-    return id;
+    const at = { x: r.x + r.w + 16, y: r.y, w: Math.max(r.w, 160), h: Math.max(r.h, 80) };
+    while (this.session.objects.some((n) => n.kind === "note" && n.x === at.x && n.y === at.y)) at.x += at.w + 16;
+    return this.session.add([{ id, kind: "note", z: frontZs(this.session.objects, 1)[0]!, ...at, rot: 0, text, style }]) ? id : undefined;
+  }
+  /** Aufgabe unter dem Punkt, wenn ihr Kästchen auf dem Bildschirm zu sehen ist. */
+  private taskLine(id: string, world: Point): number | undefined {
+    if (this.readOnly || !this.taskAt) return undefined;
+    const o = this.session.get(id);
+    if (!o || !isShape(o) || isLocked(o) || !o.text || (o.kind !== "note" && o.kind !== "text" && o.kind !== "shape")) return undefined;
+    return legibleAt(textFieldOf(o)?.size ?? 0, this.camera.zoom) ? this.taskAt(o, world) : undefined;
   }
   /** Klick auf ein Aufgaben-Kästchen in Markdown: abhaken bzw. wieder öffnen (wie in Notion, ohne Bearbeiten). */
   private toggleTaskAt(id: string, world: Point): boolean {
-    if (this.readOnly || !this.taskAt) return false;
-    const o = this.session.get(id);
-    if (!o || !isShape(o) || isLocked(o) || !o.text || (o.kind !== "note" && o.kind !== "text" && o.kind !== "shape")) return false;
-    const line = this.taskAt(o, world);
-    if (line === undefined) return false;
+    const line = this.taskLine(id, world), o = this.session.get(id);
+    if (line === undefined || !o || !isShape(o) || !o.text) return false;
     const next = toggleTask(o.text, line);
     if (next === o.text) return false;
     this.session.patch(new Map([[id, { text: next }]]));
@@ -866,9 +996,7 @@ export class BoardController {
     const world = screenToWorld(this.camera, p);
     const hit = this.pick(world, 2 / this.camera.zoom);
     if (!hit) return "default";
-    const o = this.session.get(hit);
-    if (!this.readOnly && this.taskAt && o && isShape(o) && !isLocked(o) && o.text && this.taskAt(o, world) !== undefined) return "pointer";
-    return "move";
+    return this.taskLine(hit, world) !== undefined ? "pointer" : "move";
   }
 
   private handleAt(p: Point): Handle | undefined {
@@ -905,6 +1033,7 @@ export class BoardController {
   }
 
   pointerDown(e: PointerInput) {
+    this.handled += 1;
     // Present: ein Klick blättert weiter (am Ende zurück zur Fläche).
     if (this.presenting !== undefined) {
       if (e.button === 0 || e.button === undefined) this.present(this.presenting + 1 < this.slides().length ? this.presenting + 1 : undefined);
@@ -913,15 +1042,16 @@ export class BoardController {
     if (this.gesture) this.cancel();
     const p = { x: e.x, y: e.y };
     const world = screenToWorld(this.camera, p);
+    if (e.button === 2) {
+      // Rechtsklick: das Objekt unter dem Zeiger wählen (das Menü gilt der Auswahl), sonst nichts anfassen. Auch mit der
+      // Hand: Sonst gälte das Menü dem, was vorher gewählt war (Astra, E13-004).
+      const hit = this.spatial.hit(world, 2 / this.camera.zoom);
+      if (hit && !this.selection.has(hit)) this.select([hit]);
+      return;
+    }
     if (e.button === 1 || e.pan || this.tool === "hand" || this.space) {
       this.gesture = { kind: "pan", last: p };
       this.changed();
-      return;
-    }
-    if (e.button === 2) {
-      // Rechtsklick: das Objekt unter dem Zeiger wählen (das Menü gilt der Auswahl), sonst nichts anfassen.
-      const hit = this.spatial.hit(world, 2 / this.camera.zoom);
-      if (hit && !this.selection.has(hit)) this.select([hit]);
       return;
     }
     if (isBoxTool(this.tool)) {
@@ -947,7 +1077,7 @@ export class BoardController {
       return;
     }
     if (this.tool === "text") {
-      const hit = this.spatial.hit(world, 2 / this.camera.zoom);
+      const hit = this.pick(world, 2 / this.camera.zoom);
       const o = hit ? this.session.get(hit) : undefined;
       if (o && (o.kind === "text" || o.kind === "note")) this.startEdit(o.id); else this.startText(world);
       this.changed();
@@ -969,8 +1099,10 @@ export class BoardController {
     }
     const held = e.grab ? [...this.selection][0] : undefined;
     const hit = held ?? this.pick(world, 2 / this.camera.zoom) ?? (e.reach ? this.pick(world, e.reach / this.camera.zoom) : undefined);
-    if (hit && !held && !e.shift && !e.alt && this.toggleTaskAt(hit, world)) return;
-    this.gesture = { kind: "press", start: p, world, hit, wasSelected: hit !== undefined && this.selection.has(hit), shift: e.shift === true, alt: e.alt === true };
+    // Kästchen einer Aufgabe: abgehakt wird beim Loslassen, wer zieht oder zoomt, hat es nicht gemeint (Astra, E13-008).
+    const task = hit !== undefined && !held && !e.shift && !e.alt && this.taskLine(hit, world) !== undefined;
+    this.gesture = { kind: "press", start: p, world, hit, wasSelected: hit !== undefined && this.selection.has(hit), shift: e.shift === true, alt: e.alt === true, task };
+    if (task) return;
     if (hit && !this.selection.has(hit)) this.select(e.shift ? [...this.selection, hit] : [hit]);
     else if (this.focused) { this.focused = undefined; this.changed(); }
   }
@@ -988,15 +1120,9 @@ export class BoardController {
       case "press": {
         if (Math.hypot(p.x - g.start.x, p.y - g.start.y) < DRAG_THRESHOLD) return;
         if (g.hit && !this.readOnly) {
-          const ids = this.free().filter((id) => isShape(this.session.get(id)!));
+          if (g.task && !this.selection.has(g.hit)) this.select([g.hit]);
+          const ids = this.withContents(this.free().filter((id) => isShape(this.session.get(id)!)));
           if (ids.length === 0) return;
-          // Ein Frame nimmt mit, was ganz in ihm liegt.
-          const chosen = new Set(ids);
-          for (const id of ids) {
-            const f = this.session.get(id);
-            if (!f || f.kind !== "frame") continue;
-            for (const o of this.spatial.search(f)) if (isShape(o) && !chosen.has(o.id) && o.kind !== "frame" && !isLocked(o) && rectContains(f, objectBounds(o, this.session.byID)!)) { chosen.add(o.id); ids.push(o.id); }
-          }
           const start = new Map(ids.map((id) => [id, rectOf(this.session.get(id) as WBShape)]));
           this.gesture = { kind: "move", world: g.world, ids, start, duplicate: g.alt };
         } else if (!g.hit) {
@@ -1008,12 +1134,12 @@ export class BoardController {
       case "move": {
         const d = { x: world.x - g.world.x, y: world.y - g.world.y };
         if (g.duplicate) g.copies = duplicateObjects(this.session.objects, new Set(this.selection), this.newIDStable(g), d);
-        else this.preview = new Map([...g.start].map(([id, r]) => [id, { ...r, x: r.x + d.x, y: r.y + d.y }]));
+        else this.preview = this.moved(g.start.keys(), d);
         break;
       }
       case "resize": {
         const to = resizeRect(g.from, g.handle, { x: world.x - g.world.x, y: world.y - g.world.y }, { keepAspect: e.shift === true });
-        this.preview = new Map([...g.start].map(([id, r]) => [id, scaleInto(r, g.from, to)]));
+        this.preview = new Map(this.untouched(g.start).map(([id, r]) => [id, scaleInto(r, g.from, to)]));
         break;
       }
       case "marquee": {
@@ -1063,7 +1189,17 @@ export class BoardController {
     this.changed();
   }
 
-  /** Den fertigen Strich als Objekt ablegen: ausgedünnt, relativ zu seinem Rahmen, kompakt kodiert. */
+  /** Verschoben von dort, wo sie jetzt liegen: Jemand anderes kann sie während des Ziehens bewegt oder festgesteckt haben (Astra, E13-006). */
+  private moved(ids: Iterable<string>, d: Point): Map<string, Rect> {
+    const out = new Map<string, Rect>();
+    for (const id of ids) { const o = this.session.get(id); if (o && isShape(o) && !isLocked(o)) out.set(id, { ...rectOf(o), x: o.x + d.x, y: o.y + d.y }); }
+    return out;
+  }
+  /** Noch so groß und dort, wie beim Anfassen. Was jemand anderes verändert hat, wird nicht mitskaliert. */
+  private untouched(start: ReadonlyMap<string, Rect>): [string, Rect][] {
+    return [...start].filter(([id, r]) => { const o = this.session.get(id); return o && isShape(o) && !isLocked(o) && o.x === r.x && o.y === r.y && o.w === r.w && o.h === r.h; });
+  }
+
   /**
    * Snap shapes: die Ansicht ruft das kurz nach der letzten Bewegung. Liegt der Stift lange genug still und ähnelt der
    * Strich einer Form, erscheint die Form als Vorschau; beim Loslassen wird sie übernommen.
@@ -1079,6 +1215,7 @@ export class BoardController {
     return true;
   }
 
+  /** Den fertigen Strich als Objekt ablegen: ausgedünnt, relativ zu seinem Rahmen, kompakt kodiert. */
   private finishInk(g: Extract<Gesture, { kind: "ink" }>) {
     const s = g.tool === "pen" ? this.pen : this.highlighter;
     const width = (g.tool === "pen" ? PEN_WIDTHS : HIGHLIGHT_WIDTHS)[s.width] ?? 2.6;
@@ -1088,7 +1225,7 @@ export class BoardController {
     if (shape && shape.kind !== "line") {
       const id = this.newID();
       const r = shape.bounds;
-      this.session.add([{ id, kind: "shape", z: frontZs(this.session.objects, 1)[0]!, x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.w), h: Math.round(r.h), rot: 0, style: { shape: shape.kind } }]);
+      this.session.add([{ id, kind: "shape", z: frontZs(this.session.objects, 1)[0]!, x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.w), h: Math.round(r.h), rot: 0, style: { shape: shape.kind, color: s.color } }]);
       this.announcement = shape.kind === "oval" ? "Snapped to an oval" : "Snapped to a rectangle";
       return;
     }
@@ -1114,7 +1251,7 @@ export class BoardController {
         break;
       case "erase":
         if (g.hit.size) {
-          const n = this.session.remove([...g.hit]).length;
+          const n = this.session.remove([...g.hit].filter((id) => { const o = this.session.get(id); return o && !isLocked(o); })).length;
           if (n) this.announcement = n === 1 ? "Erased 1 line" : `Erased ${n} lines`;
         }
         break;
@@ -1143,6 +1280,7 @@ export class BoardController {
         }
         break;
       case "press": {
+        if (g.task && g.hit && this.toggleTaskAt(g.hit, g.world)) break;
         // Doppelklick: Text des Objekts bearbeiten bzw. an einer leeren Stelle lostippen.
         const at = this.now();
         const twice = this.lastClick !== undefined && at - this.lastClick.at <= DOUBLE_CLICK_MS && this.lastClick.hit === g.hit && Math.hypot(e.x - this.lastClick.p.x, e.y - this.lastClick.p.y) <= 6;
@@ -1166,14 +1304,16 @@ export class BoardController {
           const copies = duplicateObjects(this.session.objects, new Set(this.selection), this.newIDStable(g), d);
           if (copies.length && this.session.add(copies)) this.select(copies.map((o) => o.id));
         } else if (d.x !== 0 || d.y !== 0) {
-          this.session.patch(new Map([...g.start].map(([id, r]) => [id, { x: r.x + d.x, y: r.y + d.y }])));
+          this.session.patch(new Map([...this.moved(g.start.keys(), d)].map(([id, r]) => [id, { x: r.x, y: r.y }])));
         }
         break;
       }
       case "resize": {
         const to = resizeRect(g.from, g.handle, { x: world.x - g.world.x, y: world.y - g.world.y }, { keepAspect: e.shift === true });
         this.preview = undefined;
-        this.session.patch(new Map([...g.start].map(([id, r]) => {
+        const same = this.untouched(g.start);
+        if (same.length < g.start.size) this.announcement = "Someone else changed the size or position meanwhile";
+        this.session.patch(new Map(same.map(([id, r]) => {
           const n = scaleInto(r, g.from, to);
           return [id, { x: Math.round(n.x), y: Math.round(n.y), w: Math.round(n.w), h: Math.round(n.h) }];
         })));
@@ -1222,6 +1362,7 @@ export class BoardController {
 
   /** `true`: verarbeitet (die Ansicht ruft preventDefault). */
   keyDown(e: KeyInput): boolean {
+    this.handled += 1;
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (this.presenting !== undefined) {
       if (k === "Escape") this.present(undefined);
@@ -1265,8 +1406,10 @@ export class BoardController {
     const d = nudgeDelta(e.key, e.shift === true);
     if (d) return this.selection.size > 0 ? this.nudge(d) : (this.setCamera(panBy(this.camera, -d.x * 40, -d.y * 40)), true);
     // Text-Werkzeug gewählt und einfach losgetippt: der Text beginnt dort, wo der Zeiger ist (sonst in der Mitte).
-    if (this.tool === "text" && !this.readOnly && e.key.length === 1 && e.key !== " ") {
+    // „N, dann tippen“ ebenso: Der Zettel liegt unter dem Zeiger und beginnt mit der Taste (Astra, E13-017).
+    if ((this.tool === "text" || this.tool === "note") && !this.readOnly && !e.repeat && e.key.length === 1 && e.key !== " ") {
       const at = this.hover ?? screenToWorld(this.camera, { x: this.viewport.w / 2, y: this.viewport.h / 2 });
+      if (this.tool === "note") return this.create("note", { x: at.x - NOTE_SIZE.w / 2, y: at.y - NOTE_SIZE.h / 2, ...NOTE_SIZE }, { edit: true, typed: e.key }) !== undefined;
       this.startText(at, e.key);
       this.changed();
       return true;
@@ -1339,6 +1482,7 @@ export class BoardController {
       editing: this.editing?.id,
       background: this.session.background,
       previewScroll: this.previewScroll,
+      previewEnds: this.previewEnds,
       erasing: erased,
       snap: g?.kind === "ink" && g.snap ? { ...g.snap, from: g.points[0]!, to: g.points[g.points.length - 1]! } : undefined,
     };

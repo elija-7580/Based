@@ -64,6 +64,7 @@ function waitInBrowser(state: string, popup: Window | null, signal?: AbortSignal
 
 export async function waitAtServer(server: { url: string; token: string }, state: string, signal?: AbortSignal): Promise<string> {
   const until = Date.now() + WAIT_MS;
+  let broken = 0;
   while (Date.now() < until) {
     if (signal?.aborted) throw new Error("Cancelled.");
     const res = await fetch(`${server.url.replace(/\/+$/, "")}/local/oauth/result?state=${encodeURIComponent(state)}`, { headers: { Authorization: `Bearer ${server.token}` }, ...(signal ? { signal } : {}) })
@@ -72,6 +73,9 @@ export async function waitAtServer(server: { url: string; token: string }, state
     const body = (await res.json().catch(() => ({}))) as { code?: string; error?: string; pending?: boolean };
     if (body.code) return body.code;
     if (body.error) throw new Error(`Sign-in cancelled: ${body.error}.`);
+    // Weiter wartet nur, wem der Server sagt, dass die Anmeldung noch offen ist. Ein einzelner Aussetzer zählt nicht (E8-030).
+    broken = res.ok ? 0 : broken + 1;
+    if (broken >= 3) throw new Error("Your server could not check the sign-in. Try again.");
     await new Promise<void>((r) => {
       const go = () => { clearTimeout(timer); signal?.removeEventListener("abort", go); r(); };
       const timer = setTimeout(go, 1500);

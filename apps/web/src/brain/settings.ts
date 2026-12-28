@@ -45,11 +45,13 @@ function read<T>(key: string): T | undefined {
   }
 }
 
-function write(key: string, v: unknown) {
+/** `false`: der Speicher nahm es nicht an, es gilt nur für diese Sitzung. */
+function write(key: string, v: unknown): boolean {
   try {
     globalThis.localStorage?.setItem(key, JSON.stringify(v));
+    return true;
   } catch {
-    // nur für diese Sitzung
+    return false;
   }
 }
 
@@ -76,6 +78,8 @@ export function parseBrainSettings(v: unknown): BrainSettings {
 export class BrainSettingsStore {
   private state: BrainSettings;
   private listeners = new Set<() => void>();
+  /** Die letzte Änderung steht nur hier, nicht im Speicher: Bis sie gespeichert ist, gilt dieser Stand (Astra, E4-008). */
+  unsaved = false;
 
   constructor() {
     this.state = parseBrainSettings(read(KEY));
@@ -84,6 +88,7 @@ export class BrainSettingsStore {
   }
 
   private reread() {
+    if (this.unsaved) return;
     this.state = parseBrainSettings(read(KEY));
     for (const fn of this.listeners) fn();
   }
@@ -96,8 +101,8 @@ export class BrainSettingsStore {
   };
 
   update(f: (s: BrainSettings) => BrainSettings) {
-    this.state = parseBrainSettings(f(parseBrainSettings(read(KEY) ?? this.state))); // vom gespeicherten Stand, nicht vom eigenen: sonst fiele zurück, was ein anderes Fenster änderte
-    write(KEY, this.state);
+    this.state = parseBrainSettings(f(parseBrainSettings((this.unsaved ? undefined : read(KEY)) ?? this.state))); // vom gespeicherten Stand, nicht vom eigenen: sonst fiele zurück, was ein anderes Fenster änderte
+    this.unsaved = !write(KEY, this.state);
     for (const fn of this.listeners) fn();
   }
 

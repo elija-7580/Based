@@ -320,6 +320,7 @@ function fakeWindow(hash = "") {
       pushState: (s: unknown, _: string, h: string) => { entries.splice(i + 1); entries.push({ state: s, hash: h }); i++; },
       back: () => { i--; listeners.forEach((f) => f()); },
       forward: () => { i++; listeners.forEach((f) => f()); },
+      go: (d: number) => { i += d; listeners.forEach((f) => f()); },
     },
     addEventListener: (_: string, f: () => void) => listeners.push(f),
   } as unknown as Window;

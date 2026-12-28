@@ -36,10 +36,29 @@ export function grants(key: string, user: string): Map<string, AccessMode> {
   return out;
 }
 
-export function setGrant(key: string, user: string, root: string, mode: AccessMode) {
-  const entries = grants(key, user);
-  if (mode === "off") entries.delete(root);
-  else entries.set(root, mode);
-  if (entries.size) localStorage.setItem(key + "." + user, JSON.stringify([...entries]));
-  else localStorage.removeItem(key + "." + user);
+export const setGrant = (key: string, user: string, root: string, mode: AccessMode) => setGrants(key, [{ user, root, mode }]);
+
+/** Alle Änderungen oder keine: scheitert das Speichern mittendrin, gilt wieder der Stand davor (E9-028). */
+export function setGrants(key: string, changes: Iterable<{ user: string; root: string; mode: AccessMode }>) {
+  const next = new Map<string, Map<string, AccessMode>>();
+  for (const { user, root, mode } of changes) {
+    const entries = next.get(user) ?? grants(key, user);
+    if (mode === "off") entries.delete(root);
+    else entries.set(root, mode);
+    next.set(user, entries);
+  }
+  const put = (name: string, value: string | null) => (value === null ? localStorage.removeItem(name) : localStorage.setItem(name, value));
+  const before: [string, string | null][] = [];
+  try {
+    for (const [user, entries] of next) {
+      const name = key + "." + user;
+      before.push([name, localStorage.getItem(name)]);
+      put(name, entries.size ? JSON.stringify([...entries]) : null);
+    }
+  } catch (e) {
+    // Erst alles wegnehmen: dann ist für den alten Stand sicher Platz, und im Zweifel ist der Zugriff aus.
+    for (const [name] of before) localStorage.removeItem(name);
+    for (const [name, value] of before) put(name, value);
+    throw e;
+  }
 }

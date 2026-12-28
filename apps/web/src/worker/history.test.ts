@@ -1,5 +1,5 @@
 // BSD-73: wann Seiten eine Version bekommen (PageHistory im Worker).
-import { MemoryHistoryStorage, MemoryPersistence, VersionHistory, WorkspaceStore, type WireRecord } from "@based/core";
+import { deleteForever, MemoryHistoryStorage, MemoryPersistence, VersionHistory, WorkspaceStore, type WireRecord } from "@based/core";
 import { describe, expect, it } from "vitest";
 import { PageHistory } from "./history.js";
 
@@ -90,11 +90,12 @@ describe("PageHistory", () => {
   });
 
   it("aufgeschobene Version: endgültig gelöscht heißt auch hier gelöscht; ein Schreibfehler wird nachgeholt", () => {
-    const { h } = setup();
-    h.pageOpenedLater("P");
-    h.forget(["P"]);
+    const { store, h } = setup();
+    h.pageOpenedLater("S");
+    deleteForever(store, ["S"]);
+    h.forget(["S"]);
     while (!h.openedSteps().next().done);
-    expect(h.history.versions("P")).toEqual([]);
+    expect(h.history.versions("S")).toEqual([]);
     h.pageOpenedLater("P");
     (h.history.storage as MemoryHistoryStorage).failNextPut = new Error("quota exceeded");
     h.finishOpened();
@@ -134,11 +135,13 @@ describe("PageHistory", () => {
   });
 
   it("abgebrochene Version: nichts von ihr bleibt vor dem Aufräumen geschützt", () => {
-    const { h } = setup();
-    h.pageOpenedLater("P");
+    const { store, h } = setup();
+    h.pageOpenedLater("S");
     const steps = h.openedSteps();
     for (let i = 0; i < 2; i++) steps.next();
-    h.forget(["P"]);
+    delete store.beforeWrite; // sonst wird sie vor dem Löschen noch fertig
+    deleteForever(store, ["S"]);
+    h.forget(["S"]);
     expect((h.history as unknown as { recording: Set<unknown> }).recording.size).toBe(0);
   });
 });

@@ -301,6 +301,21 @@ export function routinePatch(f: RoutineForm, cur: Rec<ScheduleData>, withAgent: 
   return patch;
 }
 
+/** Die Angaben des Formulars, wie sie dort heißen; „Starts“ fasst alles zusammen, was den Beginn bestimmt. */
+export const routineParts = (f: RoutineForm) => ({
+  Name: f.name.trim(), "What to do": f.prompt.trim(), "Only if": f.condition.trim(), "Run by": f.agentID, "Result page": f.resultPage,
+  Starts: f.start === "schedule" ? f.when.trim() : formTrigger(f) ?? f.start,
+});
+export type RoutinePart = keyof ReturnType<typeof routineParts>;
+const PART_KEYS: Readonly<Record<RoutinePart, readonly (keyof SchedulePatch)[]>> = {
+  Name: ["name"], "What to do": ["prompt"], "Only if": ["condition"], "Run by": ["agentID"], "Result page": ["target"], Starts: ["when", "trigger"],
+};
+/** Wie `routinePatch`, aber nur mit den hier geänderten Angaben: Was woanders gespeichert wurde, bleibt (Astra Runde 2, E5-004). */
+export function routineEdit(f: RoutineForm, cur: Rec<ScheduleData>, withAgent: boolean, changed: readonly RoutinePart[]): Partial<SchedulePatch> {
+  const keep = new Set<string>(changed.flatMap((p) => PART_KEYS[p]));
+  return Object.fromEntries(Object.entries(routinePatch(f, cur, withAgent)).filter(([k]) => keep.has(k)));
+}
+
 /** Felder für `createSchedule`. */
 export function routineCreate(f: RoutineForm, withAgent: boolean): { name: string; when: string; prompt: string; trigger?: RoutineTrigger; agentID?: string; condition?: string; target?: RoutineTargetChoice } {
   const trigger = formTrigger(f);

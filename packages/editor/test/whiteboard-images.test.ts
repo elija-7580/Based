@@ -24,6 +24,7 @@ describe("BoardImageCache", () => {
     const loaded = vi.fn();
     const cache = new BoardImageCache(async (r) => r, loaded, async () => { const b = bitmap(); made.push(b); return b; }, 2);
     for (const ref of ["a", "b", "c"]) {
+      cache.begin();
       cache.get(ref);
       await vi.waitFor(() => expect(cache.get(ref)).toBeDefined());
     }

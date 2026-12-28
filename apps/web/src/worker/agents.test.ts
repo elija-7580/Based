@@ -49,6 +49,23 @@ function setup(file: string) {
 const settle = () => new Promise((r) => setTimeout(r, 10));
 
 describe("Aufträge über den Store-Worker", () => {
+  it("E1-011, E1-013: ein überholter Stand wird nicht überschrieben, „Always allow“ hängt an den jetzigen Regeln an", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "based-project-conflict-"));
+    dirs.push(dir);
+    const { client } = setup(join(dir, "workspace.sqlite"));
+    await client.init({});
+    const { id } = await client.agents<{ id: string }>({ op: "createProject", name: "Alpha", goal: "Ship" });
+    const budget = async () => (await client.agents<{ id: string; data: { budgetEUR?: number } }[]>({ op: "projects" })).find((p) => p.id === id)!.data.budgetEUR;
+    await client.agents({ op: "updateProject", id, patch: { budgetEUR: 0 } });
+    await expect(client.agents({ op: "updateProject", id, patch: { budgetEUR: 30 }, expected: { budgetEUR: 20 } })).rejects.toThrow("changed elsewhere");
+    expect(await budget()).toBe(0);
+    await client.agents({ op: "updateProject", id, patch: { budgetEUR: 30 }, expected: { budgetEUR: 0 } });
+    expect(await budget()).toBe(30);
+    await Promise.all(["create_page", "add_row"].map((allowTool) => client.agents({ op: "saveMain", patch: {}, allowTool })));
+    const main = await client.agents<{ permissions: { rules: string } }>({ op: "main" });
+    expect(main.permissions.rules).toMatch(/allow based\.create_page\nallow based\.add_row$/);
+  });
+
   it("holt Ereignisse in der Ruhezeit nach dem Schließen der App nach, genau einmal", async () => {
     const dir = mkdtempSync(join(tmpdir(), "based-routine-pending-"));
     dirs.push(dir);

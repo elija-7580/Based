@@ -119,12 +119,14 @@ it("Geräte: die private Eingabe bleibt nach einem Fehler, und ohne Verbindung n
   expect(document.body.textContent).not.toContain("Could not refresh");
 });
 
+const still = { subscribe: () => () => undefined, getState: () => IDLE } as unknown as StoreClient, IDLE = { status: { state: "synced" } };
+
 it("Private Aktionen: verschwindet die gewählte, rückt keine andere unter den Knopf", async () => {
   const action = (id: string) => ({ id, title: id, fields: ["x"], destination: "POST https://api.example/" + id });
   const send = vi.fn();
   let list = [action("one"), action("two")];
   actions.connect.mockImplementation(async () => ({ ownerOrigin: "https://approval.example", catalog: { actions: list }, send }));
-  view = mountView(<PrivateActions client={{} as StoreClient} />);
+  view = mountView(<PrivateActions client={still} />);
   await vi.waitFor(() => expect(view!.maybeButton("Private actions")).toBeTruthy());
   view.press("Private actions");
   await vi.waitFor(() => expect(off("Request action")).toBe(false));

@@ -110,6 +110,8 @@ export interface OfferStatus {
   connected: number;
   /** Davon brauchen so viele einen Blick (neu verbinden). */
   broken: number;
+  /** Alle angehalten: verbunden, aber es läuft nichts. */
+  paused?: boolean;
   /** „ann@example.org“ oder „3 of 7 tools“: woran man die Verbindung erkennt. */
   detail: string;
 }
@@ -129,10 +131,24 @@ export function offerStatus(offer: Pick<ConnectionOffer, "id">, offers: readonly
   const tools = new Set(mine.map((i) => i.offerID).filter((id) => id !== undefined && parts.includes(id))).size;
   const names = [...new Set(mine.map(first))];
   const detail = parts.length ? `${tools} of ${parts.length} tools` : names.length > 2 ? `${names.length} accounts` : names.join(", ");
-  return { connected: mine.length, broken, detail };
+  return { connected: mine.length, broken, ...(mine.every((i) => i.state === "paused") ? { paused: true } : {}), detail };
+}
+
+/**
+ * Die Zeile, die beim Verbinden entstanden ist. Kennt das Formular ihre Kennung, zählt nur die. Sonst muss es eindeutig sein: eine
+ * andere Verbindung kann im selben Moment dazukommen, und P hielte dann die falsche an (Astra Runde 2, E8-012).
+ */
+export function newRow(want: { id?: string | undefined; offer: Pick<ConnectionOffer, "id">; before: ReadonlySet<string> }, offers: readonly Pick<ConnectionOffer, "id" | "bundle">[], items: readonly ConnectionItem[]): ConnectionItem | undefined {
+  if (want.id) return items.find((i) => i.id === want.id);
+  const parts = offers.filter((o) => o.bundle === want.offer.id).map((o) => o.id);
+  const ids = new Set([want.offer.id, ...parts]);
+  const mine = items.filter((i) => !want.before.has(i.id) && [i.id, i.offerID, ...(i.offerIDs ?? [])].some((id) => id !== undefined && ids.has(id)));
+  return parts.length || mine.length === 1 ? mine[0] : undefined;
 }
 
 /** Wo eine neue Verbindung jetzt wirkt und wo man sie wieder trennt: nach dem Verbinden, für jedes Angebot gleich. */
-export function afterConnect(offer: Pick<ConnectionOffer, "worksIn">): string {
+export function afterConnect(offer: Pick<ConnectionOffer, "worksIn"> & { id?: string }, added?: Pick<ConnectionItem, "state">): string {
+  // Adressbücher beginnen angehalten; ihre Meldung nennt den nächsten Schritt schon (E8-032)
+  if (added?.state === "paused" || (!added && offer.id?.startsWith("contacts:"))) return "";
   return `${offer.worksIn ? `It now works in ${offer.worksIn}. ` : ""}Manage or remove it in its row.`;
 }

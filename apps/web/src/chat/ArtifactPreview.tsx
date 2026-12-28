@@ -50,8 +50,9 @@ export function ArtifactPreview({ source, counts, data, storageKey, fix, onMemor
   useLayoutEffect(() => {
     if (initial === undefined) return;
     last.current = initial ?? undefined;
-    const ticket = slot && initial ? crypto.randomUUID() : undefined;
-    const inputs = previewInputs(data, initial ?? undefined, ticket);
+    // Auch ohne „Remember app state“ sagt die Seite, was in ihr steht: Wer es einschaltet, behält das Eingetragene. Gespeichert wird davor nichts.
+    const ticket = slot ? crypto.randomUUID() : undefined;
+    const inputs = previewInputs(data, initial ?? (slot ? { controls: {} } : undefined), ticket);
     // Zahlen und Daten aus dem Workspace gehören zu dieser Vorschau, nicht ins Bild im Chat. Die iPhone-App zeigt dort keines.
     const plain = !native && !counts && data === undefined && !initial, load = crypto.randomUUID();
     const init = counts ? "<script>window.basedCounts=Object.freeze(" + counts + ")</script>" : "";
@@ -85,8 +86,9 @@ export function ArtifactPreview({ source, counts, data, storageKey, fix, onMemor
       const sent = said as { ticket?: unknown; raw?: unknown } | null | undefined;
       if (!ticket || sent?.ticket !== ticket) return;
       const value = snapshot(sent.raw);
-      if (!value) { setNotice("Use valid JSON up to 64 KiB for app state."); return; }
+      if (!value) { if (initial) setNotice("Use valid JSON up to 64 KiB for app state."); return; }
       last.current = value;
+      if (!initial) return;
       next = sent.raw as string;
       void persist();
     };
@@ -147,7 +149,7 @@ export function ArtifactPreview({ source, counts, data, storageKey, fix, onMemor
     finally { erasing.current = false; }
   };
   const on = !!initial, offered = !!slot && initial !== undefined;
-  const toggle = useEffectEvent(() => void remember(on ? null : { controls: {} }));
+  const toggle = useEffectEvent(() => void remember(on ? null : last.current ?? { controls: {} }));
   const publish = useEffectEvent((memory: PreviewMemory | undefined) => onMemory?.(memory));
   useLayoutEffect(() => {
     if (!offered) return;

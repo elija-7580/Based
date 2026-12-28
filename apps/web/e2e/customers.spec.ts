@@ -333,3 +333,27 @@ test("failed record reads offer retry before showing a genuinely missing custome
   await alert.getByRole("button", { name: "Try again" }).press("Enter");
   await expect(page.getByTestId("customer-missing")).toBeVisible();
 });
+
+test("E8-016, E8-019: eine gelöschte Pipeline zeigt keine andere, und Ladefehler stehen als eine Zeile da", async ({ page }) => {
+  await open(page);
+  await customers(page, { op: "createPipeline", name: "Hiring", tracks: "contact" });
+  const { id } = await customers<{ id: string }>(page, { op: "createContact", name: "Anna Lee", email: "anna@gmail.com" });
+  await page.evaluate(() => { location.hash = "customers-pipeline-not-there"; });
+  await expect(page.getByTestId("customers-pipeline-gone")).toContainText("This pipeline isn't here anymore");
+  await expect(page.getByTestId("customers-nav-pipelines")).toContainText("Hiring");
+  await expect(page.getByTestId("customers-nav-pipelines")).not.toHaveAttribute("aria-current", /.+/);
+  await page.evaluate((person) => {
+    const { client } = (globalThis as unknown as { __based: { client: Client } }).__based;
+    const read = client.customers.bind(client);
+    client.customers = async (q) => {
+      if ((q as { op: string }).op === "note") throw new Error("offline");
+      return read(q);
+    };
+    location.hash = "customer-" + person;
+  }, id);
+  const alert = record(page).getByRole("alert").filter({ hasText: "your private note" });
+  await expect(alert).toBeVisible();
+  const line = (await alert.locator("p").boundingBox())!, button = (await alert.getByRole("button", { name: "Try again" }).boundingBox())!;
+  expect(button.x).toBeGreaterThan(line.x + line.width);
+  expect(button.width).toBeLessThan(200);
+});

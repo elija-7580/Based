@@ -31,6 +31,8 @@ import { localServer } from "../../desktop/localServer.js";
 import { WebDevices } from "../../desktop/TailnetGroup.js";
 import { isInvitation, linkLike, parsePairingLink, typingLink } from "../../shell/pairing.js";
 import { deviceDenied } from "../../shell/syncProblem.js";
+import { emptyTrashItems, trashItems, type TrashItem } from "../../shell/trashItems.js";
+import { useSnapshot } from "../../shell/useSnapshot.js";
 import { MacAccessSection } from "../../desktop/MacAccessSection.js";
 import { NotifyAboutSection, NotifyDeviceSection, NotifyMoreSection } from "./NotificationsSection.js";
 import { TriageSettings } from "../../inbox/TriageSettings.js";
@@ -206,7 +208,7 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
   };
   useEffect(() => forgetCredentials(), [saved]);
   useInvitation((invitation) => {
-    if (saving || isGuest()) return;
+    if (isGuest()) return;
     setReview(false);
     if (connected || syncConfig.get()) {
       setError("This device is already connected. Nothing changed. To switch servers, disconnect first and create a new link.");
@@ -217,7 +219,7 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
     setURL("config" in invitation ? invitation.config.url : "");
     setToken("config" in invitation ? invitation.config.token : "");
     setByHand(false);
-  });
+  }, saving);
   const typeAddress = (input: string) => {
     if (!typingLink(url, input)) return changeAddress(input);
     forgetCredentials(); setToken(""); setURL(input); setError(undefined);
@@ -401,7 +403,7 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
                 {ticket ? <BasedButton label="Discard link" variant="ghost" type="button" disabled={saving} onClick={() => changeAddress("")} /> : null}
               </> : null
             )}
-            {!connected && !ticket ? <ScanPairing disabled={saving} onLink={changeAddress} /> : null}
+            {!connected && !ticket ? <ScanPairing disabled={saving} form={[url, token, login, password, code].join("\n")} onLink={changeAddress} /> : null}
           </HStack>
           <BasedConfirm open={review} onClose={() => setReview(false)} title="Sync this workspace?"
             description={"Your existing pages, changes and files can be uploaded to " + url + ". Continue only if you created the link and want to sync this workspace."}
@@ -523,9 +525,12 @@ const count = (n: number, one: string) => `${n} ${n === 1 ? one : one + "s"}`;
 // seit 25.12.2026 nur noch an einer Stelle: „Import & export“ darunter auf derselben Seite.
 function WorkspaceSection({ client, state, navigate }: SettingsSectionProps) {
   // Die Frage gilt für genau diese Seiten (wie im Papierkorb selbst); was währenddessen dazukommt, bleibt liegen.
-  const [confirm, setConfirm] = useState<string[]>();
+  const [confirm, setConfirm] = useState<TrashItem[]>();
+  // Projekte im Papierkorb kennt erst dieser Stand; ohne ihn zählte „Empty Trash…“ das Falsche.
+  const unread = useSnapshot(client, "agents", state.ready && !state.agents);
   const nodes = Object.values(state.outline?.nodes ?? {});
-  const trash = state.outline?.trash.length ?? 0;
+  const waiting = trashItems(state), trash = waiting.length;
+  const kind = (list: readonly TrashItem[]) => (list.some((e) => e.project) ? "item" : "page");
   const icon = state.outline?.workspaceIcon;
   const setIcon = (next?: string) => void client.command({ op: "setWorkspaceIcon", ...(next ? { icon: next } : {}) }).catch(() => client.showNotice("Couldn’t change the icon. Try again."));
   return (
@@ -553,14 +558,15 @@ function WorkspaceSection({ client, state, navigate }: SettingsSectionProps) {
         </Row>
       </Group>
       <Group>
-        <Row label="Trash" hint={trash ? `${count(trash, "page")} waiting in the Trash` : "The Trash is empty"}>
+        <Row label="Trash" hint={trash ? `${count(trash, kind(waiting))} waiting in the Trash` : "The Trash is empty"}>
           <HStack gap={2}>
             <BasedButton label="Open Trash" variant="ghost" onClick={() => navigate({ name: "trash" })} />
-            {mayDeleteForever() ? <BasedButton label="Empty Trash…" variant="danger" disabled={trash === 0} onClick={() => setConfirm((state.outline?.trash ?? []).map((t) => t.id))} /> : null}
+            {mayDeleteForever() ? <BasedButton label="Empty Trash…" variant="danger" disabled={trash === 0 || !state.agents} onClick={() => setConfirm(waiting)} /> : null}
           </HStack>
         </Row>
+        {trash ? unread : null}
       </Group>
-      <BasedConfirm open={!!confirm} onClose={() => setConfirm(undefined)} title="Empty the Trash?" description={`${count(confirm?.length ?? 0, "page")} will be deleted for good. This can't be undone.`} actionLabel="Empty Trash" onConfirm={async () => { if (confirm) await client.command({ op: "emptyTrash", ids: confirm }); }} />
+      <BasedConfirm open={!!confirm} onClose={() => setConfirm(undefined)} title="Empty the Trash?" description={`${count(confirm?.length ?? 0, kind(confirm ?? []))} will be deleted for good. This can't be undone.`} actionLabel="Empty Trash" onConfirm={async () => { if (confirm) await emptyTrashItems(client, confirm); }} />
     </VStack>
   );
 }

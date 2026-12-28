@@ -3,7 +3,7 @@
 //
 // Ein Projekt von Hand löschen, überall gleich (Home, Projekte, Projektseite; 26.12.2026): dieselbe eine Rückfrage wie
 // beim Hauptagenten, mit denselben Sätzen aus dem Kern. Danach nimmt „Undo“ und ⌘Z den Schritt zurück.
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import type { ProjectContents, TrashedProject } from "@based/brain";
 import { BasedButton, BasedConfirm } from "@based/ui/astryx";
 import { runUndoable } from "../shell/pageUndo.js";
@@ -17,9 +17,12 @@ export interface DeleteProject {
 
 export function useDeleteProject(client: StoreClient): DeleteProject {
   const [asked, setAsked] = useState<{ id: string; name: string; text: string }>();
+  /** Nur die Vorschau zur letzten Wahl öffnet die Rückfrage; eine späte zu einem anderen Projekt nicht mehr (Astra, E1-009). */
+  const latest = useRef(0);
   const ask = ({ id, name }: { id: string; name: string }) => {
+    const mine = ++latest.current;
     client.agents<ProjectContents & { lines: string[] }>({ op: "projectTrashPreview", id })
-      .then((p) => setAsked({ id, name: p.name || name, text: p.lines.join(" ") }), () => client.showNotice("Couldn’t open this project. Try again."));
+      .then((p) => { if (mine === latest.current) setAsked({ id, name: p.name || name, text: p.lines.join(" ") }); }, () => { if (mine === latest.current) client.showNotice("Couldn’t open this project. Try again."); });
   };
   const remove = async () => {
     if (!asked) return;

@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useRestoreFocus } from "../shell/restoreFocus.js";
 import { Icon } from "../icons.js";
+import { composing } from "../shell/composing.js";
 import type { BoardFind } from "@based/editor";
 import { clearMatches, findRanges, firstVisibleIndex, MAX_MATCHES, paintMatches, revealRange } from "../shell/findInPage.js";
 
@@ -116,6 +117,7 @@ export function FindBar({ root, focusSignal, step, onClose, board }: Props) {
         spellCheck={false}
         onChange={(e) => setQuery(e.target.value)}
         onKeyDown={(e) => {
+          if (composing(e)) return;
           if (e.key === "Enter") {
             e.preventDefault();
             go(e.shiftKey ? -1 : 1);

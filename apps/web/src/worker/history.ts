@@ -260,10 +260,10 @@ export class PageHistory {
     if (missing.length) throw new Error(`This version is incomplete (${missing.length} missing ${missing.length === 1 ? "object" : "objects"}); nothing was changed.`);
     const title = () => titleOf(this.store, pageID);
     this.finishOpened(pageID);
-    this.dirty.delete(pageID);
     // wirft bei einem Schreibfehler: dann bleibt die Seite, wie sie ist
     runAtOnce(this.saveOpened(pageID));
     this.history.record(pageID, structuredClone(versionBlocks(this.store, pageID)), title(), "before restore", this.now() / 1000);
+    this.dirty.delete(pageID);
     const r = restoreVersion(this.store, pageID, blocks);
     if (!r) throw new Error("This page can't be restored.");
     if (this.store.isReadOnly) throw new Error("read-only: " + (this.store.writeFailure?.message ?? ""));
@@ -271,13 +271,20 @@ export class PageHistory {
     return { restored: r.restored, removed: r.removed, copied: Object.keys(r.copied).length, trashed: r.trashed.length };
   }
 
-  /** Seiten werden endgültig gelöscht: ihr Verlauf (und der ihrer Unterseiten) geht mit. */
-  forget(ids: string[]) {
+  /** Diese Seiten und ihre Unterseiten (vor dem endgültigen Löschen fragen, danach `forget`). */
+  pagesOf(ids: readonly string[]): string[] {
     const pages = new Set<string>();
     for (const id of ids) {
       pages.add(id);
       for (const d of subtree(this.store, id)) if (isPageLike(this.store.blocks.get(d))) pages.add(d);
     }
+    return [...pages];
+  }
+
+  /** Endgültig gelöschte Seiten: Ihr Verlauf geht mit. Was es noch gibt (das Löschen ist gescheitert), behält ihn. */
+  forget(ids: readonly string[]) {
+    if (this.store.isReadOnly) return;
+    const pages = new Set(ids.filter((id) => !this.store.blocks.has(id)));
     for (const p of pages) {
       this.dirty.delete(p);
       this.opened.get(p)?.return(undefined); // gibt frei, was die angefangene Version vor dem Aufräumen schützt

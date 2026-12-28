@@ -32,6 +32,7 @@ import { EditorController, isEmptyLine, ownsInput, rebaseRange, scrollParent, sh
 import { caretOnEdgeLine, caretX, dateRunAt, fillMention, fillObjectMention, followLink, linkIn, menuAnchor, objectMenuIcon, offsetAt, offsetOf, renderRich, selectionIn, typedLink, type MentionInfo } from "./dom.js";
 import { SLASH_ITEMS, filterSlash, slashItemsFor, type SlashItem } from "./slash.js";
 import { BlockIcon } from "./icons.js";
+import { followSteps } from "./stepKeys.js";
 import { SELECTION_ACTIONS, WRITE_ACTIONS, readableDiff, type AIAction, type AITurn, type EditorAI } from "../ui/ai.js";
 import { findMentions, placeMention, type MentionItem } from "./mentions.js";
 import { PresenceLayer, usePeers, useRealtime } from "./realtime.js";
@@ -566,7 +567,12 @@ export function BlockEditor(props: PageEditorProps) {
         after = f.blockId;
         const release = props.keepOpen?.();
         void props.uploadFile?.(file, f.blockId)
-          .then((url) => cmd.setBlockProps(store, [f.blockId], uploadedProps(url, file), type === "image" ? "Add image" : "Upload"))
+          .then((url) => {
+            // Inzwischen von Hand ein anderes gewählt: Das spätere gilt, auch wenn dieses hier länger lud (Astra, R8-007).
+            const now = store.blocks.get(f.blockId)?.props;
+            if (now?.asset || now?.url) return;
+            cmd.setBlockProps(store, [f.blockId], uploadedProps(url, file), type === "image" ? "Add image" : "Upload");
+          })
           .catch((e: unknown) => notify(notAdded(file, e)))
           .finally(release);
       }
@@ -2420,6 +2426,8 @@ function ImageBlock({ block: b }: { block: Block }) {
   const input = useRef<HTMLInputElement>(null);
   const replaceInput = useRef<HTMLInputElement>(null);
   const captionRef = useRef<HTMLInputElement>(null);
+  /** Wird gerade beschriftet, bleibt das Feld auch, solange ein anderswo getauschtes Bild lädt (Astra, S8-002). */
+  const [captioning, setCaptioning] = useState(false);
   const fig = useRef<HTMLElement>(null);
   const [busy, setBusy] = useState(false);
   const [live, setLive] = useState<number | undefined>();
@@ -2516,8 +2524,8 @@ function ImageBlock({ block: b }: { block: Block }) {
           ) : null}
         </span>
       )}
-      {src && (caption !== undefined || editable) ? (
-        <DraftInput ref={captionRef} className="bx2-caption" aria-label="Caption" placeholder={editable ? "Add a caption" : ""} readOnly={!editable} value={caption ?? ""}
+      {(src || captioning) && (caption !== undefined || editable) ? (
+        <DraftInput ref={captionRef} onHeld={setCaptioning} className="bx2-caption" aria-label="Caption" placeholder={editable ? "Add a caption" : ""} readOnly={!editable} value={caption ?? ""}
           onCommit={(v) => { cmd.setBlockProps(store, [b.id], { caption: v || undefined }, "Caption"); }}
           onKeyDown={(e) => { if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); (e.target as HTMLInputElement).blur(); } }} />
       ) : null}
@@ -2902,6 +2910,16 @@ function ButtonBlock({ block: b, depth }: { block: Block; depth: number }) {
 let wanted: string | undefined;
 export function openButtonSetup(id: string | undefined) { wanted = id; }
 
+/** Je Schritt ein fester Schlüssel: Nimmt ein anderes Gerät einen Schritt davor weg, zieht ein angefangenes Feld mit (Astra, S8-001). */
+function useStepKeys(steps: readonly ButtonAction[]): readonly number[] {
+  const texts = steps.map((st) => JSON.stringify(st)), now = texts.join("\n");
+  const [held, setHeld] = useState(() => ({ now, texts, keys: texts.map((_, i) => i), next: texts.length }));
+  if (held.now === now) return held.keys;
+  const { keys, next } = followSteps(held.texts, held.keys, texts, held.next);
+  setHeld({ now, texts, keys, next });
+  return keys;
+}
+
 function ButtonSetup({ block: b, depth, led, onDone }: { block: Block; depth: number; /** Aus der iPhone-App hierher geführt. */ led: boolean; onDone: () => void }) {
   const { store, props, ctrl, notify } = useLiveCtx();
   const name = useRef<HTMLInputElement>(null);
@@ -2912,8 +2930,10 @@ function ButtonSetup({ block: b, depth, led, onDone }: { block: Block; depth: nu
     show();
     return () => clearTimeout(later);
   }, [led]);
-  const [label, setLabel] = useState(b.props?.buttonLabel ?? "");
+  /** Nur Getipptes: Solange hier niemand schreibt, gilt der Name aus dem Block (Astra, S8-007). */
+  const [label, setLabel] = useState<string>();
   const steps = effectiveButtonActions(b.props);
+  const keys = useStepKeys(steps);
   const [picking, setPicking] = useState<{ step: number; /** Die Schritte beim Öffnen: Sie haben keine Kennung, nur ihren Platz. */ steps: string; kind: "database" | "page" } | undefined>();
   const [dbTitles, setDbTitles] = useState<Record<string, string>>({});
   const kids = useKids(store, b.id);
@@ -2941,14 +2961,15 @@ function ButtonSetup({ block: b, depth, led, onDone }: { block: Block; depth: nu
     <div className="bx2-btn-setup" role="group" aria-label="Button settings" onKeyDown={(e) => { if (e.key !== "Escape" && !(e.target as Element).closest(".bx2-btn-template")) e.stopPropagation(); }}>
       <label className="bx2-btn-field">
         <span className="bx2-btn-caption">Button name</span>
-        <input className="bx2-link-input" value={label} placeholder="Button" aria-label="Button name" ref={name} autoFocus
+        <input className="bx2-link-input" value={label ?? b.props?.buttonLabel ?? ""} placeholder="Button" aria-label="Button name" ref={name} autoFocus
+          onBlur={() => setLabel(undefined)}
           onChange={(e) => { setLabel(e.target.value); setButton(store, b.id, { label: e.target.value }, "button-label:" + b.id); }}
           onKeyDown={(e) => { if (e.key === "Enter") onDone(); }} />
       </label>
       <span className="bx2-btn-caption">When clicked</span>
       <ol className="bx2-btn-steps">
         {steps.map((st, i) => (
-          <li key={i} className="bx2-btn-step" data-kind={st.kind}>
+          <li key={keys[i]} className="bx2-btn-step" data-kind={st.kind}>
             {isKnownButtonAction(st.kind) ? (
               <select className="bx2-link-input bx2-btn-kind" aria-label={`Step ${i + 1}`} value={st.kind} onChange={(e) => save(steps.map((x, n) => (n === i ? ({ kind: e.target.value } as ButtonAction) : x)))}>
                 {BUTTON_ACTION_KINDS.map((k) => <option key={k} value={k}>{buttonActionName(k)}</option>)}
@@ -3010,10 +3031,10 @@ function ButtonSetup({ block: b, depth, led, onDone }: { block: Block; depth: nu
 }
 
 /** Eingabefeld, das beim Verlassen speichert. Kommt vorher ein neuer Stand (anderes Gerät), bleibt das Getippte stehen. */
-function DraftInput({ value, onCommit, ref, ...rest }: Omit<ComponentProps<"input">, "value" | "defaultValue" | "onChange" | "onBlur"> & { value: string; onCommit: (value: string) => void }) {
+function DraftInput({ value, onCommit, onHeld, ref, ...rest }: Omit<ComponentProps<"input">, "value" | "defaultValue" | "onChange" | "onFocus" | "onBlur"> & { value: string; onCommit: (value: string) => void; /** Der Cursor steht darin. */ onHeld?: (held: boolean) => void }) {
   const [draft, setDraft] = useState<string>();
   return <input ref={ref} {...rest} value={draft ?? value} onChange={(e) => setDraft(e.target.value)}
-    onBlur={() => { setDraft(undefined); if (draft !== undefined && draft !== value) onCommit(draft); }} />;
+    onFocus={() => onHeld?.(true)} onBlur={() => { onHeld?.(false); setDraft(undefined); if (draft !== undefined && draft !== value) onCommit(draft); }} />;
 }
 
 // Feld für eine Inline-Gleichung: Enter übernimmt, Escape bricht ab, leer + Enter entfernt sie.

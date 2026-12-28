@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { expect, test, vi } from "vitest";
+import { SYNCED_BUT_INCOMPLETE, syncedButWaiting } from "@based/sync";
 import { connectionRefused, NO_BASED_SERVER, syncText, TOKEN_REFUSED } from "./syncText.js";
 
 test("der Zustand steht einmal da und ohne Protokolltext", () => {
   expect(syncText({ state: "synced", detail: "Synced · live (protocol v3) · 4 changes" })).toBe("Synced");
+  // Astra E19-020: „Synced“ allein erst, wenn wirklich alles angekommen ist
+  expect(syncText({ state: "synced", detail: `Synced · live (protocol v3) · ${syncedButWaiting(1)}` })).toBe("Synced · 1 change isn’t on the server yet.");
+  expect(syncText({ state: "synced", detail: `Synced · live (protocol v3) · 4 changes · ${syncedButWaiting(12)} · ${SYNCED_BUT_INCOMPLETE}` })).toBe("Synced · 12 changes aren’t on the server yet.");
+  expect(syncText({ state: "synced", detail: `Synced · live (protocol v3) · ${SYNCED_BUT_INCOMPLETE}` })).toContain("can’t be read yet");
   expect(syncText({ state: "local" })).toBe("On this device");
   expect(syncText({ state: "error", detail: 'HTTP 401 on sync/v2/push: {"error":"unauthorized"}' })).toBe("Sync error · " + TOKEN_REFUSED);
   expect(syncText({ state: "error", detail: "HTTP 404 on sync/v2/push" })).toBe("Sync error · " + NO_BASED_SERVER);

@@ -12,6 +12,10 @@ export function setupStep({ group, id }: { group: ConnectionGroup; id: string })
   if (id.startsWith("calendar:") || id.startsWith("caldav:")) return "calendar";
 }
 
+/** Gehört eine bestehende Verbindung in diesen Schritt? Ein Konto mit Mail und Kalender steht in beiden (E8-034). */
+export const servesStep = (item: { group: ConnectionGroup; id: string; serves?: readonly string[] }, step: SetupStep): boolean =>
+  item.serves ? item.serves.includes(step) : setupStep(item) === step;
+
 export function setupSteps(includeAI: boolean): SetupStep[] {
   return includeAI ? ["mail", "calendar", "models"] : ["mail", "calendar"];
 }

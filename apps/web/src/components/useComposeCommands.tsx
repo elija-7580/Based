@@ -51,7 +51,8 @@ export function useComposeCommands(text: string, commands: readonly ComposeComma
   const hits = !commands || disabled || !focused || dismissed === text ? [] : composeCommandHits(text, commands);
   const at = Math.min(active, Math.max(0, hits.length - 1));
   const id = useId();
-  useEffect(() => setActive(0), [text]);
+  // Esc gilt nur, bis sich der Text ändert: löschen und „/“ neu tippen öffnet die Liste wieder.
+  useEffect(() => { setActive(0); setDismissed((was) => (was === text ? was : undefined)); }, [text]);
   const pick = (c: ComposeCommand) => {
     write(c.insert ?? "");
     c.run?.();
@@ -62,7 +63,7 @@ export function useComposeCommands(text: string, commands: readonly ComposeComma
     if (e.key === "ArrowDown") setActive((at + 1) % hits.length);
     else if (e.key === "ArrowUp") setActive((at + hits.length - 1) % hits.length);
     else if (e.key === "Escape") setDismissed(text);
-    else if ((e.key === "Enter" && !e.shiftKey) || e.key === "Tab") pick(hits[at]!);
+    else if ((e.key === "Enter" && !e.shiftKey) || (e.key === "Tab" && !e.shiftKey)) pick(hits[at]!);
     else return false;
     e.preventDefault();
     e.stopPropagation();

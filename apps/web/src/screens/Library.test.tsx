@@ -22,12 +22,14 @@ const item = (id: string): LibraryItem => ({ id, title: id, kind: "page", locati
 const state = { outline: { sections: [] }, titles: {}, status: { state: "local" } } as unknown as ShellState;
 let host: HTMLElement, root: Root, items: LibraryItem[], answer: () => Promise<unknown>;
 const showNotice = vi.fn();
-const client = { library: async () => items, showNotice, command: async () => answer() } as unknown as StoreClient;
+let loads: () => Promise<LibraryItem[]>;
+const sent: { op: string; ids?: string[] }[] = [];
+const client = { library: () => loads(), showNotice, command: async (c: { op: string }) => { sent.push(c); return answer(); } } as unknown as StoreClient;
 const count = () => host.querySelector('[data-testid="library-count"]')!.textContent;
 const selected = () => host.querySelector('[data-testid="library-selected"]')?.textContent;
 const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 20)); });
-async function show() {
-  await act(async () => root.render(<Library client={client} state={state} onOpenPage={() => undefined} />));
+async function show(shown = state) {
+  await act(async () => root.render(<Library client={client} state={shown} onOpenPage={() => undefined} />));
   await settle();
 }
 async function trashAll() {
@@ -40,6 +42,8 @@ beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   items = [item("a"), item("b")];
+  loads = async () => items;
+  sent.length = 0;
   phone.on = false;
   showNotice.mockClear();
   host = document.body.appendChild(document.createElement("div"));
@@ -87,4 +91,71 @@ it("iPhone-App: dieselbe Regel beim Wischen", async () => {
   await swipe();
   await settle();
   expect(count()).toContain("Moved 1 item to Trash.");
+});
+
+// Astras Durchsicht der Library (E14, 27.12.2026).
+const button = (name: string) => [...host.querySelectorAll<HTMLButtonElement>("button")].find((b) => (b.getAttribute("aria-label") ?? b.textContent ?? "").includes(name));
+const click = (name: string) => act(async () => { button(name)!.click(); });
+const check = (at: number, init: MouseEventInit = {}) => act(async () => { host.querySelectorAll(".lib-row input[type=checkbox], .lib-columns input[type=checkbox]")[at]!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, ...init })); });
+const readonly = { ...state, status: { state: "readonly" } } as unknown as ShellState;
+
+it("E14-004: scheitert das Nachladen, bleiben die Zeilen und die Auswahl, und „Try again“ holt es nach", async () => {
+  await show();
+  await check(1);
+  expect(selected()).toBe("1 selected");
+  loads = async () => { throw new Error("busy"); };
+  await show({ ...state, titles: {} } as unknown as ShellState);
+  await act(async () => { await new Promise((r) => setTimeout(r, 700)); });
+  expect(host.querySelector("[role=alert]")?.textContent).toContain("the latest changes");
+  expect(host.querySelectorAll("[role=listitem]").length).toBe(2);
+  loads = async () => items;
+  await click("Try again");
+  await act(async () => { await new Promise((r) => setTimeout(r, 700)); });
+  expect(host.querySelector("[role=alert]")).toBeNull();
+  expect(selected()).toBe("1 selected");
+});
+
+it("E14-008: ein doppelter Klick auf „Duplicate“ legt nur eine Kopie an", async () => {
+  let done!: () => void;
+  answer = () => new Promise<void>((r) => { done = r; });
+  await show();
+  await check(1);
+  await act(async () => { const b = button("Duplicate")!; b.click(); b.click(); });
+  expect(sent.filter((c) => c.op === "duplicate")).toHaveLength(1);
+  await act(async () => done());
+  await settle();
+  expect(count()).toContain("Duplicated 1 item.");
+});
+
+it("E14-026: nach „Clear selection“ beginnt ein Klick mit Umschalt neu", async () => {
+  items = ["a", "b", "c", "d"].map(item);
+  await show();
+  await check(1);
+  await click("Clear selection");
+  await check(4, { shiftKey: true });
+  expect(selected()).toBe("1 selected");
+  // Umschalt am Kästchen selbst wählt danach den Bereich.
+  await check(2, { shiftKey: true });
+  expect(selected()).toBe("3 selected");
+});
+
+it("E14-027: was man während des Verschiebens neu wählt, bleibt gewählt", async () => {
+  let done!: (ids: string[]) => void;
+  answer = () => new Promise<string[]>((r) => { done = r; });
+  await show();
+  await check(1);
+  await click("Move to Trash");
+  await check(2);
+  const first = sent.find((c) => c.ids)!.ids!;
+  await act(async () => done(first));
+  await settle();
+  expect(selected()).toBe("1 selected");
+});
+
+it("E14-028: wird der Workspace nur lesbar, verschwinden die Sammelaktionen, die Auswahl bleibt", async () => {
+  await show();
+  await check(1);
+  await show(readonly);
+  expect(selected()).toBe("1 selected");
+  for (const name of ["Move to…", "Duplicate", "Favorites", "Move to Trash"]) expect(host.querySelector(".lib-bulk")?.textContent).not.toContain(name);
 });

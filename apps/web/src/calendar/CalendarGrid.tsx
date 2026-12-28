@@ -8,7 +8,7 @@ import { dueDate, taskHint, taskKey, type DayTask } from "./dayTasks.js";
 import { MONTH_ROWS_MIN, shareRows, useMonthRows, weekRows } from "./monthRoom.js";
 import { Icon } from "../icons.js";
 import { ZOOM_MAX, ZOOM_MIN, type WorkHours } from "../shell/storage.js";
-import { firstVisibleMinute, atMinutes, clock, dayEntries, eventKey, minutes, nextDay, place, range, shiftMonth, gridDays, shiftedEnd, startOfDay, weekDates, type Editor, type Task, type View } from "./planner.js";
+import { firstVisibleMinute, atMinutes, clock, dayEntries, eventKey, minutes, nextDay, place, range, shiftMonth, gridDays, shiftedEnd, startOfDay, weekDates, type Editor, type Task, type View, droppedStart } from "./planner.js";
 
 /** So lange nach dem Anlegen gilt ein weiterer Klick als zweiter Teil eines Doppelklicks (ms). */
 const DOUBLE_CLICK=500;
@@ -262,7 +262,7 @@ export function CalendarGrid(p:GridProps) {
         const drag=dragged.current;
         if(!drag) return;
         const e=drag.item;
-        const start=e.allDay ? d : atMinutes(d,timed?Math.max(0,min-drag.offset):minutes(e.startMs));
+        const start=e.allDay ? d : timed ? droppedStart(e,d,min,drag.offset) : atMinutes(d,minutes(e.startMs));
         // Mit gedrückter Alt-Taste bleibt das Original stehen (BusyCal: Option-Ziehen dupliziert).
         if(start!==e.startMs || ev.altKey) p.move(e,start,shiftedEnd(e,start),ev.altKey);
         dragged.current=undefined;
@@ -280,7 +280,10 @@ export function CalendarGrid(p:GridProps) {
       draggable={draggable} onDragStart={(ev)=>{
         ev.stopPropagation();
         ev.dataTransfer.setData("application/x-based-calendar","move"); ev.dataTransfer.effectAllowed="copyMove";
-        const offset=compact?0:Math.floor(Math.max(0,ev.clientY-ev.currentTarget.getBoundingClientRect().top)/ev.currentTarget.offsetHeight*(e.endMs-e.startMs)/900000)*15;
+        // Vom wirklichen Beginn bis zum Griff: das Stück am Folgetag beginnt erst um Mitternacht.
+        const col=compact?null:ev.currentTarget.closest<HTMLElement>(".cal-hours"), piece=on??startOfDay(e.startMs);
+        const held=col ? Math.round((piece-startOfDay(e.startMs))/86400000)*1440+position(col,ev.clientY,1)-minutes(e.startMs) : 0;
+        const offset=Math.floor(Math.max(0,held)/15)*15;
         dragged.current={item:e,offset};
       }} onDragEnd={()=>{dragged.current=undefined;setOver(undefined);}}>
       {compact && !e.allDay ? <span className="t-meta">{clock(e.startMs)} </span>:null}

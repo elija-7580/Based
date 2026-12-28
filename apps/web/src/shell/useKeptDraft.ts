@@ -6,7 +6,8 @@
 import { useCallback, useState } from "react";
 import { composerDraft } from "./composerDraft.js";
 
-export function useKeptDraft(scope: string): [string, (text: string) => void] {
+/** Das Dritte nimmt Abgeschicktes weg, aber nur, wenn das Feld noch genau so dasteht. */
+export function useKeptDraft(scope: string): [string, (text: string) => void, (sent: string) => void] {
   const [state, setState] = useState(() => ({ scope, text: composerDraft(scope).read() }));
   // Dieselbe Ansicht zeigt ein anderes Ziel: dessen Text, noch in diesem Bild.
   const shown = state.scope === scope ? state : { scope, text: composerDraft(scope).read() };
@@ -15,5 +16,9 @@ export function useKeptDraft(scope: string): [string, (text: string) => void] {
     composerDraft(scope).write(text);
     setState((now) => (now.scope === scope ? { scope, text } : now));
   }, [scope]);
-  return [shown.text, write];
+  const clearSent = useCallback((sent: string) => {
+    composerDraft(scope).acknowledge(sent);
+    setState((now) => (now.scope === scope && now.text === sent ? { scope, text: "" } : now));
+  }, [scope]);
+  return [shown.text, write, clearSent];
 }

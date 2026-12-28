@@ -17,7 +17,7 @@ import { aiSetting } from "./shell/ai.js";
 import { deviceNode, guestDeviceNode, lazyStoreSetting, propertyRecordsSetting, recentPages, secretVault, startPage, syncConfig, watchInboxLedger } from "./shell/storage.js";
 import type { SyncConfig } from "./worker/protocol.js";
 import { memberSelf, signedOutHere } from "./shell/members.js";
-import { fetchGuestMe, guestAccessChange, guestHasNothing, guestIDFromSearch, guestStartPage, keepGuestNotice, leaveGuest, loadGuest, parseShareFragment, rememberGuest, setGuestAccess, takeGuestNotice, watchGuestRevocation, type GuestConfig, type GuestMe } from "./shell/guest.js";
+import { fetchGuestMe, guestAccessChange, guestHasNothing, guestIDFromSearch, guestPageFromSearch, guestSearch, guestStartPage, keepGuestNotice, leaveGuest, loadGuest, parseShareFragment, rememberGuest, setGuestAccess, takeGuestNotice, watchGuestRevocation, type GuestConfig, type GuestMe } from "./shell/guest.js";
 import { memoryKV, SecretStore } from "./shell/secrets.js";
 import { firstRun, welcomeAllowed } from "./shell/firstRun.js";
 import { handleOAuthReturn } from "./connections/oauthReturn.js";
@@ -27,6 +27,7 @@ import { WebAppSection } from "./screens/settings/WebAppSection.js";
 import { capturePairingFragment, pairingInbox } from "./shell/pairing.js";
 import { nativePort } from "./mobile/nativeInbox.js";
 import { installSystemUI } from "./mobile/nativeBars.js";
+import { StartFailed } from "./shell/startFailed.js";
 import { holdNativeStart } from "./mobile/nativeStart.js";
 import { subscribeNativePairing } from "./mobile/nativePairing.js";
 import { installWebApp } from "./shell/webApp.js";
@@ -77,6 +78,7 @@ import { bootMark, diagnosticsLog, installDiagnostics, noteActivity } from "./sh
 import { armHangWatch, installHangMonitor, noteStoreBusy, noteStoreRequest } from "./shell/hangs.js";
 import { installUnloadGuard } from "./shell/unloadGuard.js";
 import { installChunkReload } from "./shell/chunkReload.js";
+import { watchKeyboardLayout } from "./shell/keyboardLayout.js";
 import { FormDrafts } from "@based/ui/astryx";
 import { anyDirtyDraft, confirmLeave, dirtyDraft, useDraftOwner } from "./shell/draftGuard.js";
 import { exposeReplayHooks, installBugRecorder } from "./shell/bugReport.js";
@@ -99,6 +101,8 @@ const isPromptWindow = (): boolean => isMeetingPromptWindow() || isAnywhereWindo
 installSystemUI();
 // BSD-374: Scroll-Gesten bleiben am Bereich, in dem sie begonnen haben (innere Felder fangen sie nicht ab).
 installWheelLatch();
+// Deutsche Tastatur: die Hilfe nennt ⌘Ö und ⌘Ä statt ⌘[ und ⌘].
+watchKeyboardLayout();
 installStylesLoading();
 // Das Meeting-Fenster (Feedback 18. 11.) bekommt keine eigene Diagnose: es würde die Sitzungs-Marke des Hauptfensters
 // überschreiben, und sein Schließen sähe wie ein Absturz aus.
@@ -167,7 +171,7 @@ if (handleOAuthReturn()) {
       // Echtzeit-Text wie beim Besitzer (27.12.2026); wo ihn der Server Gästen nicht gibt, bleibt es beim Sync.
       syncConfig.set({ url: config.server, token: config.secret });
       document.title = "Shared · Based";
-      start({ id, config, me, start: guestStartPage(config, me) });
+      start({ id, config, me, start: guestStartPage({ ...config, page: guestPageFromSearch(location.search) ?? config.page }, me) });
     });
   }
 }
@@ -175,7 +179,7 @@ if (handleOAuthReturn()) {
 /** In den Gast-Modus für diesen Link: Konfiguration verschlüsselt ablegen, den Tab unter `?guest=<id>` neu laden. */
 function enterGuest(config: GuestConfig) {
   void rememberGuest(secretVault(), config).then(
-    (id) => location.replace(`${location.pathname}?guest=${id}`),
+    (id) => location.replace(location.pathname + guestSearch(id, config.page)),
     () => location.replace(location.pathname),
   );
 }
@@ -211,9 +215,14 @@ async function startOwner() {
   }
   if ((!welcomeAllowed() && !pairingInbox.get()) || isPageWindow() || deviceNode.get() || firstRun.get() || await watchStep("server settings", syncConfig.load()) || syncConfig.unread()) return start(undefined);
   const element = document.getElementById("root")!;
-  const { WorkspaceStart } = await import("./screens/WorkspaceStart.js");
   const root = createRoot(element);
   const appearance = appearanceStore.get();
+  const WorkspaceStart = await import("./screens/WorkspaceStart.js").then((m) => m.WorkspaceStart, () => undefined);
+  if (!WorkspaceStart) {
+    diagnosticsLog.add("error", "the first screen could not be loaded");
+    root.render(<Theme theme={astryxThemes[appearance.density]} mode={effectiveTheme(appearance)}><StartFailed retry={() => location.reload()} /></Theme>);
+    return;
+  }
   const begin = () => {
     holdNativeStart();
     root.unmount();
@@ -423,7 +432,7 @@ function start(guest: GuestBoot | undefined) {
   void startDesktop({ close: () => history.close(), count: () => history.tabs.length }).catch(() => undefined);
   // BSD-456: Sicherung vor App-Updates = Based-Archiv des ganzen Workspaces (nicht im Gast-Tab).
   if (isTauri() && !guest) void import("./desktop/preUpdate.js").then((m) => {
-    m.setPreUpdateArchive(async () => (await client.exportWorkspace("pre-update")).data);
+    m.setPreUpdateArchive(() => client.exportWorkspace("pre-update"));
     m.setUpdateNotice((text) => client.showNotice(text));
     m.setRestartCheck(async () => {
       if (meetingHost()?.getState().recording) return "A meeting is being recorded. Stop the recording first.";

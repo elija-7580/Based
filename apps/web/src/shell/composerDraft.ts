@@ -4,6 +4,9 @@
 import { isGuest } from "./guest.js";
 import { deviceNode } from "./storage.js";
 
+// Every change counts, also one that ends in the same words again. Kept per tab, next to the text in its session.
+const changes = new Map<string, number>();
+
 // Per tab. Never put a guest's prompts in the owner's session or sync unsent text.
 export function composerDraft(scope: string | undefined) {
   const key = "based:unsent:" + scope;
@@ -14,15 +17,18 @@ export function composerDraft(scope: string | undefined) {
   }
   function write(text: string) {
     if (!enabled) return;
+    if (text !== read()) changes.set(key, revision() + 1);
     try {
       if (text) sessionStorage.setItem(key, text);
       else sessionStorage.removeItem(key);
     } catch { /* The live field still works in private mode. */ }
   }
-  function acknowledge(sent: string) {
-    if (read() === sent) write("");
+  const revision = () => changes.get(key) ?? 0;
+  /** `at`: the `revision` that was sent. Written anew in the same words, it is the next message and stays. */
+  function acknowledge(sent: string, at = revision()) {
+    if (at === revision() && read() === sent) write("");
   }
-  return { read, write, acknowledge };
+  return { read, write, acknowledge, revision };
 }
 
 // In the phone apps the tab ends with the app, so what was begun also lies on the device, by the id of that device: a new

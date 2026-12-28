@@ -11,7 +11,13 @@ import { QuickFind } from "./QuickFind.js";
 
 vi.mock("../shell/ai.js", async (load) => ({ ...(await load<object>()), aiSetting: { get: () => true, subscribe: () => () => undefined } }));
 
-const run = async (hits: unknown[], commands?: () => { id: string; label: string; keywords: string[] }[]) => {
+const contacts = vi.hoisted(() => ({ rows: undefined as Promise<Map<string, unknown>> | undefined, found: undefined as Promise<unknown[]> | undefined }));
+vi.mock("../shell/objectDirectory.js", async (load) => {
+  const all = await load<typeof import("../shell/objectDirectory.js")>();
+  return { ...all, contactRows: (...a: Parameters<typeof all.contactRows>) => contacts.rows ?? all.contactRows(...a), objectDirectory: () => ({ search: () => contacts.found ?? Promise.resolve([]) }) };
+});
+
+const run = async (hits: unknown[], commands?: () => { id: string; label: string; keywords: string[] }[], desktop = false) => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   Element.prototype.scrollIntoView = () => undefined;
@@ -22,11 +28,11 @@ const run = async (hits: unknown[], commands?: () => { id: string; label: string
   const wait = new Promise((r) => { answer = r; });
   let state = { ready: true, titles: new Map(), status: { state: "ready" } } as unknown as ShellState;
   const heard = new Set<() => void>();
-  const client = new Proxy({}, { get: (_, k) => k === "getState" ? () => state : k === "subscribe" ? (f: () => void) => { heard.add(f); return () => { heard.delete(f); }; } : typeof k === "string" && /find|search/i.test(k) ? () => wait : async () => undefined }) as unknown as StoreClient;
+  const client = new Proxy({}, { get: (_, k) => k === "getState" ? () => state : k === "subscribe" ? (f: () => void) => { heard.add(f); return () => { heard.delete(f); }; } : k === "searchChats" ? async () => [] : typeof k === "string" && /find|search/i.test(k) ? () => wait : async () => undefined }) as unknown as StoreClient;
   const onOpen = vi.fn(), onCommand = vi.fn();
   const host = document.body.appendChild(document.createElement("main"));
   const root = createRoot(host);
-  await act(async () => root.render(<QuickFind client={client} titles={state.titles} recent={[]} onOpen={onOpen} onClose={() => undefined} onCommand={onCommand} />));
+  await act(async () => root.render(<QuickFind {...(desktop ? { desktop, objects: {} as never } : {})} client={client} titles={state.titles} recent={[]} onOpen={onOpen} onClose={() => undefined} onCommand={onCommand} />));
   const input = document.querySelector<HTMLInputElement>("input")!;
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "prepare quarterly numbers");
@@ -62,5 +68,19 @@ it("ein neuer Stand der Agenten steht in der offenen Suche sofort unter den Befe
   label = "Watch the second run";
   await t.change({ agents: { runs: [] } as unknown as NonNullable<ShellState["agents"]> });
   expect(t.text()).toContain("Watch the second run");
+  await t.done();
+});
+
+it("rückt ein neuer Treffer davor, öffnet ein wartendes Enter trotzdem die gemeinte Zeile", async () => {
+  let known!: (m: Map<string, unknown>) => void, found!: (r: unknown[]) => void;
+  contacts.rows = new Promise((r) => { known = r; });
+  contacts.found = new Promise((r) => { found = r; });
+  const t = await run([{ pageID: "r1", title: "Prepare numbers", path: "", kind: "row" }, { pageID: "r2", title: "Quarterly", path: "", kind: "row" }], () => [], true);
+  await t.enter();
+  expect(t.onOpen).not.toHaveBeenCalled();
+  await act(async () => { found([{ title: "prepare quarterly numbers", noun: "Task", group: "Tasks", link: "based://agent/x1" }]); await new Promise((r) => setTimeout(r, 20)); });
+  await act(async () => { known(new Map()); await new Promise((r) => setTimeout(r, 20)); });
+  expect(t.onOpen.mock.calls.map((c) => c[0])).toEqual(["r1"]);
+  contacts.rows = contacts.found = undefined;
   await t.done();
 });

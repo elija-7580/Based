@@ -18,27 +18,29 @@ export function decodeText(bytes: Uint8Array): string {
 }
 
 /** CSV in Zeilen und Zellen; Trennzeichen Komma, Strichpunkt oder Tab (aus der Kopfzeile erkannt), Anführungszeichen nach RFC 4180. */
-export function parseCSV(text: string): string[][] {
+export function parseCSV(text: string, /** Zeile, in der ein Anführungszeichen aufgeht und nie zu. */ onOpen?: (line: number) => void): string[][] {
   const src = text.replace(/^\uFEFF/, "");
   const head = src.split(/\r?\n/, 1)[0] ?? "";
   const count = (ch: string) => head.split(ch).length - 1;
   const sep = count("\t") > count(",") && count("\t") >= count(";") ? "\t" : count(";") > count(",") ? ";" : ",";
   const rows: string[][] = [];
-  let row: string[] = [], cell = "", quoted = false;
+  let row: string[] = [], cell = "", quoted = false, line = 1, from = 1;
   for (let i = 0; i < src.length; i++) {
     const ch = src[i]!;
+    if (ch === "\n" || (ch === "\r" && src[i + 1] !== "\n")) line++;
     if (quoted) {
       if (ch === '"') {
         if (src[i + 1] === '"') { cell += '"'; i++; } else quoted = false;
       } else cell += ch;
-    } else if (ch === '"' && cell === "") quoted = true;
+    } else if (ch === '"' && cell === "") { quoted = true; from = line; }
     else if (ch === sep) { row.push(cell); cell = ""; }
     else if (ch === "\n" || ch === "\r") {
-      if (ch === "\r" && src[i + 1] === "\n") i++;
+      if (ch === "\r" && src[i + 1] === "\n") { i++; line++; }
       row.push(cell); cell = "";
       rows.push(row); row = [];
     } else cell += ch;
   }
+  if (quoted) onOpen?.(from);
   if (cell !== "" || row.length) { row.push(cell); rows.push(row); }
   return rows.filter((r) => r.some((c) => c.trim() !== ""));
 }
@@ -52,11 +54,25 @@ const firstFilled = (row: readonly string[], cols: readonly number[]) => cols.ma
 
 export type Parsed<T> = { rows: T[]; skipped: number } | { error: string };
 
+/** Ein offenes Anführungszeichen verschluckt den Rest der Datei: dann wird nichts eingelesen (E8-015). */
+function table(text: string): string[][] | { error: string } {
+  let open: number | undefined;
+  const rows = parseCSV(text, (line) => { open = line; });
+  if (open !== undefined) return { error: `Line ${open} has a quotation mark that is never closed. Fix that line, then import again.` };
+  return rows.length ? rows : { error: "This file is empty." };
+}
+const yes = (v: string | undefined) => v !== undefined && /^(yes|true|1|ja|x)$/i.test(v);
+const LINKEDIN = /^(?:https?:\/\/)?(?:[a-z0-9-]+\.)*linkedin\.com(?:\/|$)/i;
+const timeOf = (v: string | undefined) => { const ms = v && /^\d{4}-\d{2}-\d{2}/.test(v) ? Date.parse(v) : NaN; return Number.isFinite(ms) ? { lastMs: ms } : {}; };
+
 /** Firmen: Name aus „name“, „company“ oder „company name“; Domain aus „domain“, „domains“ oder „website“ (Pflicht). */
 export function companiesFromCSV(text: string): Parsed<ImportCompany> {
-  const [header, ...body] = parseCSV(text);
-  if (!header) return { error: "This file is empty." };
+  const all = table(text);
+  if ("error" in all) return all;
+  const [header = [], ...body] = all;
   const name = columns(header, ["name", "company", "company name"]);
+  // Die Spalten des eigenen Exports (E8-017)
+  const about = columns(header, ["description"]), archived = columns(header, ["archived"]), last = columns(header, ["last interaction"]);
   const domain = columns(header, ["domain", "domains", "website"]);
   if (!domain.length) return { error: "Add a Domain column with values like acme.com." };
   const rows: ImportCompany[] = [];
@@ -65,7 +81,8 @@ export function companiesFromCSV(text: string): Parsed<ImportCompany> {
     const domains = parseDomains(domain.map((i) => r[i] ?? "").join(" "));
     if (!domains.length) { skipped += 1; continue; }
     const n = firstFilled(r, name);
-    rows.push({ domains, ...(n ? { name: n } : {}) });
+    const text = firstFilled(r, about);
+    rows.push({ domains, ...(n ? { name: n } : {}), ...(text ? { description: text } : {}), ...(yes(firstFilled(r, archived)) ? { archived: true } : {}), ...timeOf(firstFilled(r, last)) });
   }
   if (!rows.length) return { error: "No row has a domain like acme.com." };
   return { rows, skipped };
@@ -75,11 +92,12 @@ const PHONE_COLUMNS = ["phone", "phone number", "mobile", "mobile phone", "work 
 
 /** Personen: „name“ (oder „first name“ + „last name“), „email“, Telefon aus den üblichen Spaltennamen; dazu „job title“ und „company“. */
 export function contactsFromCSV(text: string): Parsed<ImportContact> {
-  const table = parseCSV(text);
+  const all = table(text);
+  if ("error" in all) return all;
   // „Connections.csv“ aus LinkedIns eigenem Export: über der Kopfzeile steht ein Absatz „Notes:“, die Adresse des Profils heißt „URL“.
-  const head = /^notes:?$/i.test(table[0]?.[0]?.trim() ?? "") ? table.findIndex((r) => r[0]?.trim().toLowerCase() === "first name") : -1;
-  const [header, ...body] = head > 0 ? table.slice(head) : table;
-  if (!header) return { error: "This file is empty." };
+  const head = /^notes:?$/i.test(all[0]?.[0]?.trim() ?? "") ? all.findIndex((r) => r[0]?.trim().toLowerCase() === "first name") : -1;
+  const [header = [], ...body] = head > 0 ? all.slice(head) : all;
+  const archived = columns(header, ["archived"]), contacted = columns(header, ["last contacted"]);
   const name = columns(header, ["name", "contact", "contact name", "full name"]);
   const first = columns(header, ["first name", "firstname", "given name", "vorname"]);
   const last = columns(header, ["last name", "lastname", "surname", "family name", "nachname"]);
@@ -103,9 +121,10 @@ export function contactsFromCSV(text: string): Parsed<ImportContact> {
       if (!p || p.replace(/\D/g, "").length < 6) { skipped += 1; continue; }
       n = p;
     }
-    const linkedin = links.map((i) => r[i]?.trim()).find((v) => v && /^https?:\/\/(?:[a-z0-9-]+\.)*linkedin\.com(?:\/|$)/i.test(v));
+    const linkedin = links.map((i) => r[i]?.trim()).find((v) => v && LINKEDIN.test(v));
     const t = firstFilled(r, title), o = firstFilled(r, org);
-    rows.push({ ...(n ? { name: n } : {}), ...(e ? { email: e } : {}), ...(p ? { phone: p } : {}), ...(t ? { title: t } : {}), ...(o ? { company: o } : {}), ...(linkedin ? { linkedin } : {}) });
+    rows.push({ ...(n ? { name: n } : {}), ...(e ? { email: e } : {}), ...(p ? { phone: p } : {}), ...(t ? { title: t } : {}), ...(o ? { company: o } : {}), ...(linkedin ? { linkedin } : {}),
+      ...(yes(firstFilled(r, archived)) ? { archived: true } : {}), ...timeOf(firstFilled(r, contacted)) });
   }
   if (!rows.length) return { error: "No row has a name or an email address." };
   return { rows, skipped };

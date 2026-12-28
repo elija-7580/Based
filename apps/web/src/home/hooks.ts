@@ -117,17 +117,19 @@ globalThis.window?.addEventListener("storage", (e) => {
 
 export const useDoneItems = () => useSyncExternalStore(doneItems.subscribe, doneItems.get);
 
+const NONE: readonly StoredChatEvent[] = [];
 /** Schritte aus dem Transkript eines Laufs: der Runner sichert es nach Werkzeug-Ergebnissen, also auch während des
  *  Laufs (dann alle 2 s nachladen). */
 export function useRunEvents(client: Pick<StoreClient, "chatLoad">, chatID: string | undefined, finished: boolean): readonly StoredChatEvent[] {
-  const [events, setEvents] = useState<readonly StoredChatEvent[]>([]);
+  const [loaded, setLoaded] = useState<{ client: unknown; chatID: string; events: readonly StoredChatEvent[] }>();
   useEffect(() => {
     if (!chatID) return;
     let live = true;
-    const load = () => client.chatLoad(chatID).then((c) => { if (live) setEvents(c.events as StoredChatEvent[]); }).catch(() => undefined);
+    const load = () => client.chatLoad(chatID).then((c) => { if (live) setLoaded({ client, chatID, events: c.events as StoredChatEvent[] }); }).catch(() => undefined);
     void load();
     const timer = finished ? undefined : setInterval(load, 2000);
     return () => { live = false; if (timer) clearInterval(timer); };
   }, [client, chatID, finished]);
-  return events;
+  // Nur die Schritte dieses Laufs: bis die eigenen da sind, stünden sonst die des vorigen hier (Astra, E1-038).
+  return loaded && loaded.chatID === chatID && loaded.client === client ? loaded.events : NONE;
 }

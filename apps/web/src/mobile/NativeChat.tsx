@@ -20,7 +20,7 @@ import type { AiConfig } from "../chat/aiConfig.js";
 import { formatLabel, splitArtifacts, type Artifact } from "../chat/artifacts.js";
 import { ArtifactDock, useShelf, useShelfOpen } from "../chat/ArtifactWorkspace.js";
 import { PREVIEW_UNCHECKED, usageLine, type MessageActions } from "../chat/ChatMessages.js";
-import type { ChatRowActions } from "../chat/ChatView.js";
+import type { ChatListState, ChatRowActions } from "../chat/ChatView.js";
 import { CHAT_COMMANDS, skillCommands, speakableText, type ChatCommand, type SkillDraft } from "../chat/commands.js";
 import { researchQuestion, type ChatController, type ChatViewState, type PendingApproval } from "../chat/controller.js";
 import { failureText } from "../chat/failureText.js";
@@ -64,8 +64,8 @@ const FACES = 8;
 /** Swift-Datum (Sekunden seit 2001) → ms seit 1970. */
 const fromSwift = (t: number) => (t + 978_307_200) * 1000;
 
-export function NativeChats({ client, chats, active, current, actions, onTalk, onOpen, onRename, onDelete, onNew, onImport, onCli }: {
-  client: StoreClient; chats: readonly ChatInfo[]; active: ChatViewState["active"]; current: string | undefined; actions: ChatRowActions;
+export function NativeChats({ client, chats, list, active, current, actions, onTalk, onOpen, onRename, onDelete, onNew, onImport, onCli }: {
+  client: StoreClient; chats: readonly ChatInfo[]; /** Warum noch keine dastehen (noch nicht geladen, `retry`: gescheitert). */ list?: ChatListState | undefined; active: ChatViewState["active"]; current: string | undefined; actions: ChatRowActions;
   /** Das Gespräch mit dem Hauptagenten: steht immer ganz oben. */ onTalk: () => void; onOpen: (id: string, message?: string) => void; onRename: (name: string, id: string) => Promise<unknown>; onDelete: (id: string) => void; onNew: () => void; onImport?: (() => void) | undefined; onCli: (session: CliSession, connection: CodingConnection) => void;
 }) {
   const [query, setQuery] = useState(""), [limit, setLimit] = useState(STEP), [folded, setFolded] = useState(true);
@@ -100,9 +100,9 @@ export function NativeChats({ client, chats, active, current, actions, onTalk, o
     ],
     ...(q ? { searching: true as const } : {}), ...(!q && (recent.length > limit || coding.length > limit) ? { more: true as const } : {}),
     ...(q ? hits.length ? {} : { empty: search.loading ? { title: "Searching…", text: "", symbol: "magnifyingglass" } : search.error ? { title: "Could not search", text: "Check your connection and try again.", symbol: "exclamationmark.triangle" } : { title: "No matches", text: `No chat matches “${q}”.`, symbol: "magnifyingglass" } }
-      : chats.length || coding.length ? {} : { empty: { title: "No chats yet", text: "Ask about your workspace, draft a page or schedule a task.", symbol: "bubble.left", button: "New chat" } }),
+      : chats.length || coding.length ? {} : list ? { empty: list.retry ? { title: "Couldn’t load your chats", text: "Check your connection and try again.", symbol: "exclamationmark.triangle", button: "Try again" } : { title: "Loading…", text: "", symbol: "bubble.left" } } : { empty: { title: "No chats yet", text: "Ask about your workspace, draft a page or schedule a task.", symbol: "bubble.left", button: "New chat" } }),
   }, {
-    ...rows.on, search: setQuery, more: () => setLimit((n) => n + STEP), clear: onNew, toggle: () => setFolded(!folded), tool: () => onImport?.(),
+    ...rows.on, search: setQuery, more: () => setLimit((n) => n + STEP), clear: () => (list?.retry ?? onNew)(), toggle: () => setFolded(!folded), tool: () => onImport?.(),
   });
   return <>
     <div hidden data-native-page="list:chats" /><AreaActions main={{ label: "New chat", onClick: onNew }} />

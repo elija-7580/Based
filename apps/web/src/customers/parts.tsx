@@ -95,6 +95,30 @@ export function matchesOf<T extends CompanyItem | PersonItem>(items: readonly T[
 const fromElsewhere = (r: CompanyItem | PersonItem | undefined) =>
   r && "source" in r && r.source ? `${personLabel(r as PersonItem)} comes from your own database “${r.source}”. Add them to Customers first.` : undefined;
 
+/**
+ * Wen das Getippte meint, samt der Wahl unter Gleichnamigen. Die Wahl gilt der Person, nicht der Stelle in der Liste: heißt sie
+ * inzwischen anders, bleibt sie gemeint. Ist sie weg, wird neu gefragt statt eine Neue anzulegen (Astra Runde 2, E8-002).
+ */
+export function useMatch<T extends CompanyItem | PersonItem>(items: readonly T[], q: string) {
+  const [picked, setPicked] = useState({ q: "", id: "" });
+  const matches = useMemo(() => matchesOf(items, q), [items, q]);
+  const chosen = picked.q === q ? picked.id : "";
+  const kept = chosen ? items.find((r) => r.id === chosen && !r.archived) : undefined;
+  const match = kept ?? (matches.length === 1 && !chosen ? matches[0] : undefined);
+  const gone = !!chosen && !kept;
+  return { match, gone, matches: kept && !matches.includes(kept) ? [kept, ...matches] : matches, chosen: kept ? chosen : "", choose: (id: string) => setPicked({ q, id }), unclear: !match && (matches.length > 1 || gone) };
+}
+
+/** Firma zu einem Namen oder einer Domain, notfalls eine archivierte; Gleichnamige müssen über ihre Domain gemeint sein. */
+export function companyCalled(companies: readonly CompanyItem[], q: string): CompanyItem | undefined {
+  const low = q.trim().toLowerCase(), domain = /[./]/.test(low) && !low.includes(" ") ? normalizeDomain(low) : undefined;
+  const active = matchesOf(companies, q);
+  const own = domain === undefined ? undefined : companies.find((c) => c.domains.includes(domain));
+  const hits = active.length ? active : own ? [own] : companies.filter((c) => c.name.toLowerCase() === low);
+  if (hits.length > 1) throw new Error(`${hits.length} companies are called “${q}”. Enter the domain of the one you mean${hits.some((c) => c.domains[0]) ? `, like ${hits.find((c) => c.domains[0])!.domains[0]}` : ""}.`);
+  return hits[0];
+}
+
 /** Auswahl bei mehreren Treffern; ohne Wahl wird nichts gespeichert. */
 function SameName({ matches, value, onChange, noun }: { matches: readonly (CompanyItem | PersonItem)[]; value: string; onChange: (id: string) => void; noun: string }) {
   return <BasedPicker label={`Which ${noun}`} testID="customers-same-name" value={value} onChange={onChange}
@@ -241,10 +265,7 @@ function AddEntryDialogContent({ client, onClose, onDone, pipeline, data }: Dial
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const q = text.trim();
-  const matches = useMemo<(CompanyItem | PersonItem)[]>(() => (company ? matchesOf(data.companies, q) : matchesOf(data.people, q)), [q, company, data]);
-  const [chosen, setChosen] = useState("");
-  const match = matches.length > 1 ? matches.find((r) => r.id === chosen) : matches[0];
-  const unclear = matches.length > 1 && !match;
+  const { match, matches, chosen, choose, unclear, gone } = useMatch<CompanyItem | PersonItem>(company ? data.companies : data.people, q);
   const noun = company ? "company" : "person";
   const plan = !q || unclear ? "" : match
     ? `Adds ${chosenLabel(match, matches)} to ${pipeline.name}.`
@@ -282,7 +303,8 @@ function AddEntryDialogContent({ client, onClose, onDone, pipeline, data }: Dial
       actions={<><BasedButton label="Cancel" variant="ghost" onClick={onClose} /><BasedButton label={title} variant="primary" busy={busy} disabled={!q || unclear} onClick={() => void save()} /></>}>
       <>
         <BasedField label={company ? "Company" : "Person"} value={text} onChange={setText} placeholder={company ? "Name or domain, like acme.com" : "Name or address, like jane@acme.com"} autoFocus onEnter={() => void save()} />
-        {matches.length > 1 ? <SameName matches={matches} value={chosen} onChange={setChosen} noun={noun} /> : null}
+        {matches.length > 1 || gone ? <SameName matches={matches} value={chosen} onChange={choose} noun={noun} /> : null}
+        {gone ? <p className="t-desc" role="alert">{`This ${noun} isn't in Customers anymore. ${matches.length ? "Choose again." : "Enter another name."}`}</p> : null}
         {pipeline.stages.length ? <BasedPicker label="Stage" options={pipeline.stages.map((s) => ({ id: s.id, label: s.name }))} value={stage} onChange={setStage} /> : null}
         {plan ? <p className="t-desc" data-testid="customers-entry-plan">{plan}</p> : null}
         {error ? <p className="t-desc" role="alert">{error}</p> : null}
@@ -296,23 +318,22 @@ function AddEntryDialogContent({ client, onClose, onDone, pipeline, data }: Dial
  * Person wird genommen, eine unbekannte angelegt. Darunter steht der Satz, der gespeichert wird.
  */
 export const AddRelationDialog = guarded("AddRelationDialog", AddRelationDialogContent);
-function AddRelationDialogContent({ client, onClose, onDone, person, people }: DialogProps & { onDone: (text: string) => void; person: { id: string; name: string }; people: readonly PersonItem[] }) {
+function AddRelationDialogContent({ client, onClose, onDone, person, people }: DialogProps & { onDone: (text: string) => void; person: { id: string; name: string }; /** Fehlt, solange die Übersicht nicht geladen ist: dann ist unbekannt, wen es schon gibt. */ people: readonly PersonItem[] | undefined }) {
   const [text, setText] = useState("");
   const [type, setType] = useState(RELATION_CHOICES[0]!.id);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const q = text.trim();
-  const matches = useMemo(() => matchesOf(people.filter((p) => p.id !== person.id), q), [q, people, person.id]);
-  const [chosen, setChosen] = useState("");
-  const match = matches.length > 1 ? matches.find((p) => p.id === chosen) : matches[0];
-  const unclear = matches.length > 1 && !match;
-  const self = q !== "" && !matches.length && people.some((p) => p.id === person.id && p.name.toLowerCase() === q.toLowerCase());
+  const others = useMemo(() => (people ?? []).filter((p) => p.id !== person.id), [people, person.id]);
+  const { match, matches, chosen, choose, unclear: open, gone } = useMatch(others, q);
+  const unclear = open || !people;
+  const self = q !== "" && !matches.length && !!people?.some((p) => p.id === person.id && p.name.toLowerCase() === q.toLowerCase());
   const label = RELATION_CHOICES.find((c) => c.id === type)?.label ?? "";
   const plan = !q || self || unclear ? "" : `${person.name}: ${label.toLowerCase()} ${match ? chosenLabel(match, matches) : q}.${match ? "" : " This person isn't in Customers yet and will be added."}`;
   const save = async () => {
     if (!q || busy || self || unclear) return;
-    const foreign = fromElsewhere(match) ?? fromElsewhere(people.find((p) => p.id === person.id));
+    const foreign = fromElsewhere(match) ?? fromElsewhere(people?.find((p) => p.id === person.id));
     if (foreign) return setError(foreign);
     setBusy(true);
     setError(undefined);
@@ -338,7 +359,9 @@ function AddRelationDialogContent({ client, onClose, onDone, person, people }: D
         <BasedPicker label="Relationship" options={RELATION_CHOICES.map((c) => ({ id: c.id, label: c.label }))} value={type} onChange={setType} testID="customers-relation-type" />
         <BasedField label="Person" value={text} onChange={setText} placeholder="Name or address, like omar@acme.com" autoFocus onEnter={() => void save()}
           {...(self ? { error: "A person can't be related to themselves." } : {})} />
-        {matches.length > 1 ? <SameName matches={matches} value={chosen} onChange={setChosen} noun="person" /> : null}
+        {people ? null : <p className="t-desc" role="status">Based is still loading who is in Customers. You can save once the list is there.</p>}
+        {matches.length > 1 || gone ? <SameName matches={matches} value={chosen} onChange={choose} noun="person" /> : null}
+        {gone ? <p className="t-desc" role="alert">{`This person isn't in Customers anymore. ${matches.length ? "Choose again." : "Enter another name."}`}</p> : null}
         <BasedField label="Note" value={note} onChange={setNote} placeholder="Optional, like how they met" onEnter={() => void save()} />
         {plan ? <p className="t-desc" data-testid="customers-relation-plan">{plan}</p> : null}
         {error ? <p className="t-desc" role="alert">{error}</p> : null}

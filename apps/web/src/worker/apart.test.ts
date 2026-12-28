@@ -158,3 +158,26 @@ it("führt mit dem zusammen, was inzwischen getippt wurde, und schreibt nichts d
   expect(withEdit(edit, "zero one two")).toBe("zero one two three");
   expect(withEdit(edit, "zero one two three")).toBe("zero one two three");
 });
+
+it("Astra E18-003: Überschriebenes liegt auf dem Gerät, bis es übernommen ist, und der nächste Start holt es nach", () => {
+  let saved: { id: string; before?: unknown; after?: unknown }[] = [];
+  const keep = (lost: typeof saved) => { saved = structuredClone(lost); };
+  let seq = 0;
+  apart.close();
+  apart = new ApartText(store, { seqOf: () => (seq += 1), pushed: () => pushed }, (edits) => offered.push(...edits.map((e) => e.key)), () => true, keep as never);
+  observe();
+  type("one two three");
+  expect(saved).toEqual([]);
+  // Das Fenster schreibt seine alte Fassung zurück, dann endet der Tab.
+  type("one two", "Merge");
+  apart.overwritten(["x"]);
+  expect(saved).toEqual([{ id: "x", before: "one two", after: "one two three" }]);
+  apart.close();
+  offered = [];
+  apart = new ApartText(store, { seqOf: () => (seq += 1), pushed: () => pushed }, (edits) => offered.push(...edits.map((e) => e.key)), () => true, keep as never);
+  apart.restore(structuredClone(saved) as never);
+  expect(offered).toHaveLength(1);
+  vi.advanceTimersByTime(60_000);
+  expect(store.blocks.get("x")?.text).toBe("one two three");
+  expect(saved).toEqual([]);
+});

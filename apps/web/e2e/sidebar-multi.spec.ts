@@ -113,3 +113,33 @@ test("Sammelmenü am unteren Rand (900 × 600) bleibt im Fenster", async ({ page
   expect(box.y + box.height).toBeLessThanOrEqual(600 - 8 + 1);
   await expect(bulk.getByRole("menuitem", { name: "Move to Trash" })).toBeInViewport();
 });
+
+test("Zugeklappt heißt nicht mehr gewählt, und ein unverändertes Umbenennen schreibt nichts zurück", async ({ page }) => {
+  await ready(page);
+  const run = (c: Record<string, unknown>) => page.evaluate((x) => (globalThis as unknown as { __based: { client: { command(c: unknown): Promise<string> } } }).__based.client.command(x), c);
+  const parent = await run({ op: "createPage", title: "Folder" }), child = await run({ op: "createPage", title: "Inside", parent });
+  await run({ op: "createPage", title: "Beside" });
+  const tree = page.getByRole("tree", { name: "Pages" }), row = (name: string) => tree.getByRole("treeitem", { name });
+  await row("Folder").focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(row("Inside")).toBeVisible();
+  await row("Folder").click();
+  await row("Inside").click({ modifiers: ["Shift"] });
+  await expect(tree.locator("[data-picked]")).toHaveCount(2);
+  await row("Folder").focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(row("Inside")).toHaveCount(0);
+  await page.keyboard.press("ArrowRight");
+  await expect(row("Inside")).toBeVisible();
+  await expect(tree.locator("[data-picked]")).toHaveCount(1);
+
+  await page.keyboard.press("Escape");
+  await row("Inside").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Rename" }).click();
+  await expect(tree.getByRole("textbox")).toHaveValue("Inside");
+  // Währenddessen benennt ein anderes Gerät oder ein Agent sie um.
+  await run({ op: "rename", id: child, title: "Renamed elsewhere" });
+  await tree.getByRole("textbox").press("Enter");
+  await expect(row("Renamed elsewhere")).toBeVisible();
+  await expect(row("Inside")).toHaveCount(0);
+});

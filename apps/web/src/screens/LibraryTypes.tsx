@@ -78,14 +78,14 @@ export function LibraryTypes({ client, sources, readOnly, onClose, onOpen, onFil
                 <strong>{current.title}</strong>
                 <span className="t-desc">{current.source?.properties.join(" · ")}</span>
               </div>
-            ) : <BasedField label="Database name" placeholder="Plants" value={title} onChange={setTitle} autoFocus />}
-            <BasedField label="Type name" placeholder="Plant" value={name} onChange={setName} autoFocus={!!current}
+            ) : <BasedField label="Database name" placeholder="Plants" disabled={busy} value={title} onChange={setTitle} autoFocus />}
+            <BasedField label="Type name" placeholder="Plant" disabled={busy} value={name} onChange={setName} autoFocus={!!current}
               {...(name.length > 40 ? { error: "Use up to 40 characters." } : {})} />
             <div className="lib-type-controls" aria-label="Suggested labels" role="group">
-              {presets.map(t => <LibraryTypeBadge key={t.name} type={t} onClick={() => { setName(t.name); setColor(t.color); }} />)}
+              {presets.map(t => <LibraryTypeBadge key={t.name} type={t} {...(busy ? {} : { onClick: () => { setName(t.name); setColor(t.color); } })} />)}
             </div>
             <div className="lib-type-controls">
-              <BasedPicker label="Color" options={colors} value={color} onChange={v => setColor(LIBRARY_COLORS.find(c => c === v) ?? color)} />
+              <BasedPicker label="Color" disabled={busy} options={colors} value={color} onChange={v => setColor(LIBRARY_COLORS.find(c => c === v) ?? color)} />
               <LibraryTypeBadge type={draft} />
             </div>
             <div className="lib-type-controls">

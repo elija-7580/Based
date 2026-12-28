@@ -157,7 +157,7 @@ function Approval({ client, snap, item, run, approvals, review, failed, reload, 
         // Nur, was die Antwort belegt, gilt als entschieden. Erlaubt und dann gescheitert ist kein „Allowed“.
         if (!(allow ? ["done", "queued", "running"] : ["cancelled"]).includes(status)) throw new Error("The request did not take this answer.");
       } else {
-        await settleApproval(client, tasksRuntime(client).agents, { ...needs, args: input }, always ? "always" : allow ? "allow" : "deny", rules);
+        await settleApproval(client, tasksRuntime(client).agents, { ...needs, args: input }, always ? "always" : allow ? "allow" : "deny");
       }
       feel(allow ? "success" : "light");
       onAnswered(allow);

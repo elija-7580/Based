@@ -5,10 +5,12 @@
 // je mit Fortschritt und Stand, aufklappbar zu den Aufgaben, die bis dahin fällig sind. Gelesen über
 // `domain.projectRoadmap`; geändert wird nur das Feld `milestones` am Projekt (docs/data-format.md). Aufbau nur aus
 // Elementen des Systems: Objektzeile (aufklappbar), Menü, Felder an der Stelle (BasedInlineForm), „Show more“.
+import { confirmLeave } from "../shell/draftGuard.js";
+import { LoadFailure } from "../shell/useSnapshot.js";
 import { runUndoable } from "../shell/pageUndo.js";
 import type { domain } from "@based/brain";
 import { BasedButton, BasedConfirm, BasedField, BasedInlineForm, BasedLinkRow, BasedMenu, BasedShowMore } from "@based/ui/astryx";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "../icons.js";
 import type { StoreClient } from "../worker/client.js";
 import { formatDay, parseDay } from "./milestoneDay.js";
@@ -34,7 +36,12 @@ export function ProjectRoadmap({ client, projectID, projectName, writable, refre
   const [rev, setRev] = useState(0);
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const [editing, setEditing] = useState<Editing>();
+  const [failed, setFailed] = useState(false);
   const [error, setError] = useState<string>();
+  /** Läuft das Speichern des offenen Formulars noch? `true` am Ende, wenn es geklappt hat. */
+  const saving = useRef<Promise<boolean>>(undefined);
+  /** Ein anderes Formular öffnen: erst das laufende Speichern abwarten, dann nach Getipptem fragen (Astra, E1-002). */
+  const start = async (next: Editing) => { if ((!saving.current || await saving.current) && await confirmLeave()) setEditing(next); };
   // „Heute“ gehört zum Stand (Late): mit dem neuen Tag neu lesen
   const [day, setDay] = useState(() => new Date().toDateString());
   useEffect(() => {
@@ -43,11 +50,12 @@ export function ProjectRoadmap({ client, projectID, projectName, writable, refre
   }, []);
   useEffect(() => {
     let live = true;
-    client.agents<domain.ProjectRoadmap | undefined>({ op: "projectRoadmap", id: projectID, nowMs: Date.now() }).then((r) => { if (live) { setRoad(r); onRoad?.(r); } }, () => undefined);
+    client.agents<domain.ProjectRoadmap | undefined>({ op: "projectRoadmap", id: projectID, nowMs: Date.now() }).then((r) => { if (live) { setRoad(r); setFailed(false); onRoad?.(r); } }, () => { if (live) setFailed(true); });
     return () => { live = false; };
   }, [client, projectID, refresh, rev, day]);
 
-  if (!road) return null;
+  const failure = failed ? <LoadFailure label="the milestones" retry={() => setRev((n) => n + 1)} /> : null;
+  if (!road) return failure;
   const act = (action: Parameters<StoreClient["agents"]>[0]) => {
     setError(undefined);
     return client.agents(action).then(() => setRev((n) => n + 1), (e: unknown) => setError(e instanceof Error ? e.message : String(e)));
@@ -72,20 +80,26 @@ export function ProjectRoadmap({ client, projectID, projectName, writable, refre
   );
 
   const form = (e: Exclude<Editing, { mode: "remove" }>) => (
-    <MilestoneForm key={e.mode + (e.mode === "add" ? "" : e.milestone.id)} editing={e} onClose={() => setEditing(undefined)}
-      onSave={(name, d) => client.agents(e.mode === "add"
+    <MilestoneForm key={e.mode + (e.mode === "add" ? "" : e.milestone.id)} editing={e} onClose={() => setEditing((now) => (now === e ? undefined : now))}
+      onSave={(name, d) => {
+        const job = client.agents(e.mode === "add"
         ? { op: "addMilestone", id: projectID, name, day: d }
-        : { op: "updateMilestone", id: projectID, milestoneID: e.milestone.id, patch: { name, day: d }, nowMs: Date.now() }).then(() => setRev((n) => n + 1))} />
+        : { op: "updateMilestone", id: projectID, milestoneID: e.milestone.id,
+          // Nur, was hier geändert wurde: das andere kann inzwischen jemand anders verschoben haben (Astra, E1-010).
+          patch: { ...(name !== e.milestone.name ? { name } : {}), ...(d !== e.milestone.day ? { day: d } : {}) }, nowMs: Date.now() }).then(() => setRev((n) => n + 1));
+        saving.current = job.then(() => true, () => false).finally(() => { saving.current = undefined; });
+        return job;
+      }} />
   );
 
   // Ohne Meilenstein und ohne Schreibrecht gibt es nichts zu zeigen
-  if (road.milestones.length === 0 && !writable) return null;
+  if (road.milestones.length === 0 && !writable && !editing) return failure;
   return (
     <section style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }} aria-label="Roadmap" data-testid="project-roadmap">
       <span style={{ ...row, flexWrap: "wrap" }}>
         <h2 className="t-section" style={grow}>Milestones</h2>
         {onOpenTimeline ? <BasedButton variant="ghost" label="Open timeline" onClick={onOpenTimeline} /> : null}
-        {writable && editing?.mode !== "add" ? <BasedButton variant="ghost" label="Add milestone" onClick={() => setEditing({ mode: "add" })} /> : null}
+        {writable && editing?.mode !== "add" ? <BasedButton variant="ghost" label="Add milestone" onClick={() => void start({ mode: "add" })} /> : null}
       </span>
       {editing?.mode === "add" ? form(editing) : null}
       {road.milestones.length === 0 ? null : (
@@ -102,13 +116,13 @@ export function ProjectRoadmap({ client, projectID, projectName, writable, refre
                       meta={[formatDay(m.day), m.total ? `${m.done}/${m.total}` : undefined, STATE[m.state]].filter(Boolean).join(" · ")} />
                   </span>
                   {writable ? <BasedMenu label={`More for ${m.name}`} icon={<Icon name="more" size={18} />} variant="ghost" align="end" items={[
-                    { label: "Rename…", onSelect: () => setEditing({ mode: "rename", milestone: m }) },
-                    { label: "Change date…", onSelect: () => setEditing({ mode: "date", milestone: m }) },
+                    { label: "Rename…", onSelect: () => void start({ mode: "rename", milestone: m }) },
+                    { label: "Change date…", onSelect: () => void start({ mode: "date", milestone: m }) },
                     m.state === "done"
                       ? { label: "Reopen", onSelect: () => void act({ op: "updateMilestone", id: projectID, milestoneID: m.id, patch: { done: false }, nowMs: Date.now() }) }
                       : { label: "Mark done", onSelect: () => void act({ op: "updateMilestone", id: projectID, milestoneID: m.id, patch: { done: true }, nowMs: Date.now() }) },
                     {},
-                    { label: "Remove…", danger: true, onSelect: () => setEditing({ mode: "remove", milestone: m }) },
+                    { label: "Remove…", danger: true, onSelect: () => void start({ mode: "remove", milestone: m }) },
                   ]} /> : null}
                 </span>
                 {isOpen ? tasks(m, hasTasks ? `No tasks are due by ${formatDay(m.day)}.` : `Tasks of ${projectName} with a due date up to ${formatDay(m.day)} appear here.`, `Tasks for ${m.name}`) : null}
@@ -119,6 +133,7 @@ export function ProjectRoadmap({ client, projectID, projectName, writable, refre
           {extra("undated", "No date", road.undated)}
         </ol>
       )}
+      {failure}
       {error ? <p className="t-desc" role="alert" style={{ margin: 0 }}>{error}</p> : null}
       {editing?.mode === "remove" ? (
         <BasedConfirm open title="Remove milestone?" actionLabel="Remove" onClose={() => setEditing(undefined)}

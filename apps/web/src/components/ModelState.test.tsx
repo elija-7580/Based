@@ -37,3 +37,20 @@ test("model status distinguishes loading, missing configuration, runtime failure
     root.unmount();
   }
 });
+
+test("Ist der Server nicht erreichbar, führt „Sync & server…“ zu Sync und nicht zu den Agenten", () => {
+  const host = document.createElement("div"), root = createRoot(host), onSetup = vi.fn();
+  const config = new AiConfig({ storage: { getItem: () => null, setItem: vi.fn() }, secrets: () => new SecretStore(memoryKV()) });
+  let reachable = false;
+  vi.spyOn(config, "getState").mockReturnValue({ ...config.getState(), loaded: true });
+  vi.spyOn(config, "serverModel").mockReturnValue({} as never);
+  vi.spyOn(config, "needsDeviceModel").mockReturnValue(false);
+  vi.spyOn(config, "serverReachable").mockImplementation(() => reachable);
+  const press = () => { flushSync(() => root.render(<ModelState key={String(reachable)} context="chat" config={config} ready={false} onSetup={onSetup} />)); host.querySelector("button")!.click(); };
+  press();
+  expect(onSetup).toHaveBeenLastCalledWith({ name: "settings", page: "sync" });
+  reachable = true;
+  press();
+  expect(onSetup).toHaveBeenLastCalledWith({ name: "settings", page: "agents" });
+  root.unmount();
+});

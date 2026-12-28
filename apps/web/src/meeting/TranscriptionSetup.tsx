@@ -7,7 +7,7 @@
 import { BasedButton, BasedMenu } from "@based/ui/astryx";
 import { isTauri } from "../desktop.js";
 import { Row } from "../screens/settings/parts.js";
-import { useTranscriptionSetup } from "./useTranscription.js";
+import { useTranscriptionSetup, type TranscriptionSetupState } from "./useTranscription.js";
 import { downloadPercent, megabytes, modelLabel, MODEL_TIERS, type TranscribeModelChoice, type TranscribeStatus, type TranscriptionStep } from "./whisper.js";
 
 const tierOf = (m: Pick<TranscribeModelChoice, "id" | "name"> | undefined) => (m ? MODEL_TIERS[m.id]?.tier ?? m.name ?? m.id : "the speech model");
@@ -47,7 +47,22 @@ export function transcriptionHint(step: TranscriptionStep, o: { local: boolean; 
 
 export function TranscriptionSetup() {
   const t = useTranscriptionSetup();
-  if (t.found === undefined) return <Row label="Transcription" hint="Checking…" />;
+  return (
+    <>
+      <SetupRow label="Transcription" t={t} />
+      {/* Transkribiert ein anderer Server, lässt sich dieser Mac trotzdem noch einrichten. */}
+      {isTauri() && t.found && !t.found.server.local ? <LocalSetup /> : null}
+    </>
+  );
+}
+
+function LocalSetup() {
+  const t = useTranscriptionSetup(true);
+  return t.found ? <SetupRow label="Transcription on this Mac" t={t} /> : null;
+}
+
+function SetupRow({ label, t }: { label: string; t: TranscriptionSetupState }) {
+  if (t.found === undefined) return <Row label={label} hint="Checking…" />;
   const desktop = isTauri();
   const status = t.found?.status;
   const hint = transcriptionHint(t.step, { local: t.found?.server.local ?? false, desktop, status, choice: t.choice });
@@ -55,7 +70,7 @@ export function TranscriptionSetup() {
   const c = t.choice;
   const canChoose = models && models.length > 1 && status?.engineInstalled && t.step !== "downloading";
   return (
-    <Row label="Transcription" hint={t.problem ? `${hint} ${t.problem}` : hint}>
+    <Row label={label} hint={t.problem ? `${hint} ${t.problem}` : hint}>
       {canChoose && c ? (
         <BasedMenu
           label={`${modelLabel(c)}${c.installed ? " · downloaded" : ""}`}

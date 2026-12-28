@@ -30,13 +30,39 @@ export function withEdit(edit: Pick<ApartEdit, "before" | "after">, text: RichTe
   return sameText(both, text) ? text : both === "" ? undefined : both;
 }
 
+/** Eine überschriebene Änderung, wie sie auf dem Gerät liegt. */
+export type SavedEdit = Omit<ApartEdit, "key">;
+
 export class ApartText {
   private readonly entries = new Map<number, Entry>();
   /** Zufällig, damit eine verspätete Meldung an einen neuen Worker (Wechsel des Store-Tabs) nichts Fremdes trifft. */
   private next = Math.floor(Math.random() * 2 ** 48);
 
   /** `offer`: Fenster fragen, wer die Änderungen übernimmt. `isOpen`: Steht der Block auf einer offenen Seite? */
-  constructor(private readonly store: WorkspaceStore, private readonly sync: PushedUpTo, private readonly offer: (edits: { key: number; id: string }[]) => void, private readonly isOpen: (id: string) => boolean = () => true) {}
+  constructor(private readonly store: WorkspaceStore, private readonly sync: PushedUpTo, private readonly offer: (edits: { key: number; id: string }[]) => void, private readonly isOpen: (id: string) => boolean = () => true,
+    /** Überschriebenes, das nur noch hier steht, auf dem Gerät ablegen: Endet der Tab vor der Übernahme, holt es der nächste Start nach. */
+    private readonly keep: (lost: SavedEdit[]) => void = () => undefined) {}
+
+  private kept = "[]";
+  private keepLost() {
+    const lost = [...this.entries.values()].filter((e) => e.lost).map(({ id, before, after }) => ({ id, before, after }));
+    const text = JSON.stringify(lost);
+    if (text === this.kept) return;
+    this.kept = text;
+    this.keep(lost);
+  }
+
+  /** Beim Start: was der vorige Tab nicht mehr übernehmen konnte. */
+  restore(saved: readonly SavedEdit[]) {
+    const back = saved.filter((e) => this.store.blocks.has(e.id)).map((e): Entry => ({ id: e.id, before: e.before, after: e.after, key: this.next++, at: Date.now(), seq: this.sync.seqOf(e.id) }));
+    for (const e of back) {
+      this.entries.set(e.key, e);
+      e.lost = this.orElseHere(e);
+    }
+    this.kept = "";
+    this.keepLost();
+    this.ask(back);
+  }
 
   /** Eine Änderung in diesem Worker. `live`: Blöcke, deren Text ein Fenster selbst über Yjs schickt. */
   note(change: StoreChange, live: ReadonlySet<string>) {
@@ -74,6 +100,7 @@ export class ApartText {
     const pushed = this.sync.pushed(), blocks = new Set(ids);
     const here = [...this.entries.values()].filter((e) => blocks.has(e.id));
     for (const e of here) if (!e.lost && e.seq > pushed) e.lost = e.taken ? true : this.orElseHere(e);
+    this.keepLost();
     this.ask(here.filter((e) => !e.taken));
   }
 
@@ -83,10 +110,11 @@ export class ApartText {
       if (this.store.isReadOnly) return void (e.lost = this.orElseHere(e));
       this.entries.delete(e.key);
       const now = this.store.blocks.get(e.id), text = withEdit(e, now?.text);
-      if (!now || sameText(text, now.text)) return;
+      if (!now || sameText(text, now.text)) return this.keepLost();
       this.store.transact("Edit", (tx) => tx.update(e.id, (b) => { if (text === undefined) delete b.text; else b.text = text; }), { undoable: false });
       // Nicht gespeichert (Platte voll): Sie steht weiter nur hier
       if (this.store.isReadOnly) this.entries.set(e.key, Object.assign(e, { lost: this.orElseHere(e) }));
+      this.keepLost();
     }, APART_TAKE_MS);
   }
 
@@ -132,6 +160,7 @@ export class ApartText {
       this.entries.delete(key);
       blocks.add(e.id);
     }
+    this.keepLost();
     this.ask([...this.entries.values()].filter((e) => blocks.has(e.id) && !e.taken));
   }
 

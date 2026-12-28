@@ -56,6 +56,7 @@
 .task-subtasks{display:flex;flex-direction:column;gap:var(--space-2);margin-top:var(--space-6);padding-top:var(--space-4);border-top:1px solid var(--line)}
 .task-subtasks-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
 .task-subtasks-list li{display:flex;align-items:center;gap:var(--space-2);min-width:0}
+.task-subtasks-lost{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-2);min-width:0}
 .task-subtasks-list li[data-done] .button{text-decoration:line-through;color:var(--ink-soft)}
 .task-activity-quick{display:flex;flex-wrap:wrap;gap:var(--space-1);align-self:stretch}
 

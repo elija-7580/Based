@@ -14,10 +14,15 @@ export function conversationMemory(client: StoreClient, chatID: string, onSaved:
     await client.chatSave(chatID, events.length, [e], undefined, events.length);
     onSaved([...events, e]);
   };
+  // Schon gespeichert, nur der Vermerk fehlt noch: Ein neuer Versuch speichert nicht doppelt (wie BrainChat, E4-003).
+  const saved = new Map<string, string>();
   return {
+    memorySaved: ({ id }) => saved.has(id),
     async saveMemory({ id, suggestion: s }) {
-      const memoryID = await brain.saveMemory({ title: s.title, kind: s.kind, body: withChat(s.body, "main"), updates: s.updates, replaces: s.replaces });
+      const memoryID = saved.get(id) ?? await brain.saveMemory({ title: s.title, kind: s.kind, body: withChat(s.body, "main"), updates: s.updates, replaces: s.replaces });
+      saved.set(id, memoryID);
       await note({ type: "memoryDecision", id, decision: "saved", memoryID });
+      saved.delete(id);
     },
     dismissMemory: ({ id }) => note({ type: "memoryDecision", id, decision: "dismissed" }),
     async undoMemory({ id, memoryID, replacedID }) {

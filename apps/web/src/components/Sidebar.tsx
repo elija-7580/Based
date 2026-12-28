@@ -50,7 +50,8 @@ import { beginDock } from "../shell/docking.js";
 import { noteDragStart, releasedAsClick } from "../shell/clickSlop.js";
 import { openOverlay } from "@based/ui/native";
 import { linkOf } from "../shell/objects.js";
-import { copyWithNote } from "./CopyNote.js";
+import { composing } from "../shell/composing.js";
+import { copyNote, copyWithNote } from "./CopyNote.js";
 
 /** Nur geschlossene Formen werden im aktiven Zustand gefüllt (Lupe und Zahnrad nicht). */
 const FILLABLE = new Set<IconName>(["home", "graph", "trash", "chat", "settings", "library", "search", "bulb", "bell", "inbox", "template"]);
@@ -284,9 +285,12 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
   // Gelöschte oder nicht mehr sichtbare Seiten fallen aus der Auswahl.
   useEffect(() => {
     if (!picked.size || !outline) return;
-    const live = [...picked].filter((id) => outlineNode(outline, id) && !outline.trash.some((t) => t.id === id));
+    // Auch was in einem zugeklappten Ast liegt: eine Sammelaktion träfe sonst Seiten, die man nicht mehr sieht.
+    const shown = new Set(rows.flatMap((r) => (r.kind === "page" ? [r.id] : [])));
+    const live = [...picked].filter((id) => shown.has(id) && outlineNode(outline, id) && !outline.trash.some((t) => t.id === id));
+    if (pickAnchor.current && !shown.has(pickAnchor.current.id)) pickAnchor.current = undefined;
     if (live.length !== picked.size) setPicked(new Set(live));
-  }, [outline, picked]);
+  }, [outline, picked, rows]);
   // BSD-398: Die aktive Seite wird nur beim Wechsel der Seite in Sicht gerollt (oder sobald ihre Zeile erstmals da
   // ist) – nicht, wenn sich nur ihr Index verschiebt, weil man oberhalb etwas auf- oder zuklappt. Sonst sprang die
   // Liste beim Aufklappen zur aktiven Seite.
@@ -905,7 +909,7 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
           onOpenTab={() => asNewTabs(() => onOpenPage(menu.id))}
           onOpenSplit={() => asSplit(() => onOpenPage(menu.id))}
           onCopyLink={() => void copyPageLinks([menu.id])}
-          onExport={(format) => void client.exportPage(menu.id, format).then(download).catch(() => undefined)}
+          onExport={(format) => void exportFromMenu(client, menu.id, format)}
           isHome={homePage === menu.id}
           mayBeHome={outline?.nodes[menu.id] !== undefined}
           onHome={(on) => {
@@ -1008,6 +1012,15 @@ function useUnread(client: StoreClient): number {
   });
 }
 
+/** Export aus dem Seitenmenü: es ist da schon zu, also sagt der Hinweis, wenn nichts oder nicht alles kam. */
+export async function exportFromMenu(client: Pick<StoreClient, "exportPage">, id: string, format: "markdown" | "html"): Promise<void> {
+  try {
+    const file = await client.exportPage(id, format);
+    if (file.missingAttachments) copyNote(`Not exported. ${file.summary} Open the page and choose Export… to download it anyway.`);
+    else download(file);
+  } catch (e) { copyNote(`Couldn’t export this page. ${e instanceof Error ? e.message : String(e)}`); }
+}
+
 /** Eine eigene App: öffnet ihre erste Seite. Umbenennen, ordnen und löschen stehen in der App selbst und unter „Apps“. */
 function AppRow({ row, style, active, onOpen }: { row: Extract<SidebarRow, { kind: "app" }>; style: CSSProperties; active: boolean; onOpen: () => void }) {
   return (
@@ -1023,6 +1036,10 @@ function AppRow({ row, style, active, onOpen }: { row: Extract<SidebarRow, { kin
 
 const PageRow = memo(function PageRow(p: RowProps) {
   const { row } = p, title = useTitle(p.client, row.id) ?? "Untitled";
+  // Womit das Umbenennen begann: unverändert verlassen schreibt nichts, auch wenn die Seite inzwischen anders heißt.
+  const before = useRef<string | undefined>(undefined);
+  if (!p.renaming) before.current = undefined;
+  else before.current ??= title === "Untitled" ? "" : title;
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.target !== e.currentTarget) return;
     if (e.key === "Enter") p.act.current.open(row.id);
@@ -1076,13 +1093,14 @@ const PageRow = memo(function PageRow(p: RowProps) {
         <input
           className="tree-rename"
           aria-label="Page name"
-          defaultValue={title === "Untitled" ? "" : title}
+          defaultValue={before.current}
           autoFocus
           onClick={(e) => e.stopPropagation()}
           onFocus={(e) => e.currentTarget.select()}
-          onBlur={(e) => p.act.current.rename(row.id, e.currentTarget.value)}
+          onBlur={(e) => { if (e.currentTarget.value === before.current) p.act.current.cancelRename(); else p.act.current.rename(row.id, e.currentTarget.value); }}
           onKeyDown={(e) => {
             e.stopPropagation();
+            if (composing(e)) return;
             if (e.key === "Enter") e.currentTarget.blur();
             else if (e.key === "Escape") p.act.current.cancelRename();
           }}

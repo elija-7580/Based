@@ -4,7 +4,7 @@
 import { openWorkspace } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
 import { afterEach, describe, expect, it } from "vitest";
-import type { WireRecord } from "@based/core";
+import { plainText, type WireRecord } from "@based/core";
 import { JOURNAL_PREFIX, StoreClient, type JournalStorage } from "./client.js";
 import { StoreHost } from "./host.js";
 import "./features.js"; // schon übersetzt, bevor die Uhr eines Tests läuft (der Host lädt ihn sonst erst im Test)
@@ -30,7 +30,8 @@ function silentClient() {
   return { client: new StoreClient(end), sent };
 }
 
-function setup() {
+function setup(persistent = true) {
+  const notices: string[] = [];
   const toHost = new Set<Fn<RequestMessage>>();
   const toClient = new Set<Fn<Event>>();
   const end: Endpoint<Event, RequestMessage> = {
@@ -41,13 +42,14 @@ function setup() {
   const db = openNodeDatabase(":memory:");
   const host = new StoreHost({
     post: (e) => { const c = structuredClone(e); setTimeout(() => toClient.forEach((f) => f({ data: c }))); },
-    open: async ({ device }) => ({ ...openWorkspace(db, { device }), persistent: true }),
+    open: async ({ device }) => ({ ...openWorkspace(db, { device }), persistent }),
     defer: (fn) => setTimeout(fn, 0),
   });
   hosts.push(host);
+  toClient.add((e) => { if (e.data.type === "notice") notices.push((e.data as { message: string }).message); });
   let queue = Promise.resolve();
   toHost.add((e) => { queue = queue.then(() => host.handle(e.data)); });
-  return { host, client: new StoreClient(end) };
+  return { host, client: new StoreClient(end), notices: () => notices };
 }
 
 const block = (id: string, text: string, millis: number, node = "a"): WireRecord =>
@@ -102,6 +104,85 @@ describe("BSD-416 Journal unbestätigter Änderungen", () => {
     s.setItem(JOURNAL_PREFIX + "c", JSON.stringify({ v: 1, at: 0, upserts: [fresh] }));
     await client.replayJournal(s);
     expect(s.m.size).toBe(1);
+  });
+});
+
+describe("Journal: gilt nur, wo inzwischen nichts anderes geschah", () => {
+  type Text = { text: string; parent?: string; sk?: string };
+  const put = (id: string, page: string, millis: number, d: Text, node = "win"): WireRecord => ({ kind: "block", data: { ...(block(id, d.text, millis, node) as { data: object }).data, parent: "b:" + page, ...d } }) as WireRecord;
+
+  /** Start mit gespeicherten Blöcken; `left` sind die Anfragen, die beim Schließen offen blieben. */
+  async function start(blocks: Record<string, string>, persistent = true) {
+    const { client, notices } = setup(persistent);
+    await client.init({ device: "dev" });
+    const page = await client.command<string>({ op: "createPage", title: "Journal page" });
+    const t = Date.now() + 1000, base = Object.entries(blocks).map(([id, text], i) => put(id, page, t, { text, sk: "a" + (i + 1) }));
+    if (base.length) await client.request({ type: "applyLocal", pageID: page, upserts: base, deletions: [] });
+    const s = new MapStorage();
+    const left = (...requests: { expected?: WireRecord[]; upserts?: WireRecord[]; deletions?: string[] }[]) => {
+      const gone = silentClient().client;
+      for (const r of requests) void gone.request({ type: "applyLocal", pageID: page, upserts: [], ...r, deletions: (r.deletions ?? []) as never });
+      gone.journalUnsaved(s, JOURNAL_PREFIX + "x");
+    };
+    const elsewhere = (upserts: WireRecord[], deletions: string[] = []) => client.request({ type: "applyLocal", pageID: page, upserts, deletions: deletions as never });
+    const text = async (id: string) => { const b = (await client.openPage(page)).store.blocks.get(id); return b && plainText(b.text); };
+    return { client, notices, page, t, base, s, left, elsewhere, text };
+  }
+
+  it("ein danach gelöschter Block kommt nicht zurück", async () => {
+    const w = await start({ x: "Buy milk" });
+    w.left({ expected: w.base, upserts: [put("x", w.page, w.t + 10, { text: "Buy milk and eggs", sk: "a1" })] });
+    await w.elsewhere([], ["block:x"]);
+    await w.client.replayJournal(w.s);
+    expect(await w.text("x")).toBeUndefined();
+    expect(w.s.m.size).toBe(0);
+  });
+
+  it("Zusammenführen zweier Absätze kommt mit seiner Löschung an, nichts steht doppelt", async () => {
+    const w = await start({ x: "One", y: "Two" });
+    w.left({ expected: w.base, upserts: [put("x", w.page, w.t + 10, { text: "OneTwo", sk: "a1" })], deletions: ["block:y"] });
+    await w.client.replayJournal(w.s);
+    expect([await w.text("x"), await w.text("y")]).toEqual(["OneTwo", undefined]);
+  });
+
+  it("wurde an anderer Stelle weitergeschrieben, bleiben beide Texte", async () => {
+    const w = await start({ x: "Buy milk today" });
+    w.left({ expected: w.base, upserts: [put("x", w.page, w.t + 10, { text: "Buy milk today, please", sk: "a1" })] });
+    await w.elsewhere([put("x", w.page, w.t + 20, { text: "Now: Buy milk today", sk: "a1" }, "other")]);
+    await w.client.replayJournal(w.s);
+    expect(await w.text("x")).toBe("Now: Buy milk today, please");
+    expect(w.notices()).toEqual([]);
+  });
+
+  it("dieselbe Stelle anders geschrieben: der Stand bleibt, das Getippte liegt einmal auf einer eigenen Seite", async () => {
+    const w = await start({ x: "Meet at ten" });
+    w.left({ expected: w.base, upserts: [put("x", w.page, w.t + 10, { text: "Meet at noon", sk: "a1" })] });
+    const saved = w.s.getItem(JOURNAL_PREFIX + "x")!;
+    await w.elsewhere([put("x", w.page, w.t + 5, { text: "Meet at four", sk: "a1" }, "other")]);
+    await w.client.replayJournal(w.s);
+    expect(await w.text("x")).toBe("Meet at four");
+    expect(w.notices()).toEqual([expect.stringContaining("Recovered: Meet at noon")]);
+    w.s.setItem(JOURNAL_PREFIX + "x", saved); // derselbe Rest noch einmal
+    await w.client.replayJournal(w.s);
+    expect(w.notices()).toHaveLength(1);
+  });
+
+  it("kam die Änderung noch an und ging es danach weiter, ändert das Journal nichts", async () => {
+    const w = await start({ x: "Draft" });
+    const mine = put("x", w.page, w.t + 10, { text: "Draft one", sk: "a1" });
+    w.left({ expected: w.base, upserts: [mine] });
+    await w.elsewhere([mine]);
+    await w.elsewhere([put("x", w.page, w.t + 20, { text: "Draft one, sent", sk: "a1" }, "other")]);
+    await w.client.replayJournal(w.s);
+    expect(await w.text("x")).toBe("Draft one, sent");
+    expect(w.notices()).toEqual([]);
+  });
+
+  it("ohne dauerhaften Speicher bleibt das Journal für den nächsten Start liegen", async () => {
+    const w = await start({}, false);
+    w.left({ upserts: [put("n", w.page, w.t + 10, { text: "Do not lose this" })] });
+    await w.client.replayJournal(w.s).catch(() => undefined);
+    expect(w.s.getItem(JOURNAL_PREFIX + "x")).toContain("Do not lose this");
   });
 });
 

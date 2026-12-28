@@ -80,7 +80,7 @@ export async function fetchICS(url: string, g: TestHook = globalThis as TestHook
   }
   const server = await serverAccess();
   if (!server?.url) throw new Error("Calendars load in the Mac app, or in the browser once a Based server is connected (Settings → Sync & server).");
-  const res = await fetch(`${server.url.replace(/\/+$/, "")}/local/calendar/fetch`, { method: "POST", headers: { Authorization: `Bearer ${server.token}`, "Content-Type": "application/json" }, body: JSON.stringify({ url }) });
+  const res = await fetch(`${server.url.replace(/\/+$/, "")}/local/calendar/fetch`, { method: "POST", headers: { Authorization: `Bearer ${server.token}`, "Content-Type": "application/json" }, body: JSON.stringify({ url }), signal: AbortSignal.timeout(30_000) });
   if (!res.ok) {
     const body = (await res.json().catch(() => ({}))) as { error?: string };
     throw new Error(res.status === 404 ? "Your Based server is too old to load calendars. Update it and try again." : `The calendar could not be loaded: ${body.error ?? `HTTP ${res.status}`}.`);
@@ -119,6 +119,8 @@ export class CalendarStore {
   /** Die Ablage ließ sich nicht lesen: die Abos sind unbekannt, nicht leer. Bis sie lesbar ist, wird nichts geschrieben. */
   private unreadable = false;
   private running: Promise<void> | undefined;
+  /** Der Teil von `running`, der die Abos selbst holt, ohne die weiteren Quellen. */
+  private fetching: Promise<void> | undefined;
   private lastRefresh = 0;
 
   constructor(private readonly opts: { vault?: { getSecret(name: string): Promise<string | undefined>; setSecret(name: string, value: string | undefined): Promise<void> }; fetch?: Fetcher; now?: () => number; shared?: SharedAccountsClient } = {}) {
@@ -208,7 +210,18 @@ export class CalendarStore {
     if (this.unreadable) throw new Error("Your saved calendars could not be read. Nothing was changed. Try again.");
   }
 
-  private async save() { await this.vault().setSecret(SECRET, this.links.length ? JSON.stringify(this.links) : undefined); }
+  /** Eine Änderung nach der anderen: jede rechnet mit dem Stand, den die vorige gespeichert hat. */
+  private changing: Promise<unknown> = Promise.resolve();
+  private inOrder<T>(change: () => Promise<T>): Promise<T> {
+    const done = this.changing.then(change);
+    this.changing = done.catch(() => undefined);
+    return done;
+  }
+  /** Erst was gespeichert ist, gilt: nach einem Fehler steht die Liste da wie vorher. */
+  private async save(links: CalendarLink[]) {
+    await this.vault().setSecret(SECRET, links.length ? JSON.stringify(links) : undefined);
+    this.links = links;
+  }
 
   private read(link: AnyLink, text: string, window = agendaWindow(this.now())): CalendarEvent[] {
     const known = this.texts.get(link.id);
@@ -219,7 +232,9 @@ export class CalendarStore {
 
   /** Termine aller Abos in einem beliebigen Fenster (holt vorher neu, wenn der Stand alt ist). */
   async eventsBetween(fromMs: number, toMs: number): Promise<CalendarEvent[]> {
-    await this.refresh();
+    // Nur auf die Abos warten: ein langsames CalDAV-Konto (`addSource`) hat hier nichts beizutragen.
+    void this.refresh().catch(() => undefined);
+    await this.fetching;
     return [...this.workspace.filter((e) => e.endMs > fromMs && e.startMs < toMs), ...this.active().flatMap((l) => {
       const ics = this.texts.get(l.id)?.ics;
       return ics ? ics.events({ fromMs, toMs }).map((e) => ({ ...e, id: `${l.id}:${e.id}`, calendar: l.name, calendarID: l.id })) : [];
@@ -237,17 +252,17 @@ export class CalendarStore {
     await this.loadToChange();
     const norm = normalizeCalendarURL(input.url);
     if ("problem" in norm) throw new Error(norm.problem);
-    if (this.all().length >= CALENDAR_MAX) throw new Error(`You can connect up to ${CALENDAR_MAX} calendars.`);
-    if (this.links.some((l) => l.url === norm.url)) throw new Error("That calendar is already connected.");
+    const check = () => {
+      if (this.all().length >= CALENDAR_MAX) throw new Error(`You can connect up to ${CALENDAR_MAX} calendars.`);
+      if (this.links.some((l) => l.url === norm.url)) throw new Error("That calendar is already connected.");
+    };
+    check();
     const text = await this.fetchICS(norm.url);
     if (!looksLikeICS(text)) throw new Error("That link did not return a calendar. In Google Calendar use “Secret address in iCal format”, in iCloud the public calendar link.");
     const name = (input.name?.trim() || calendarName(text) || hostOf(norm.url) || "Calendar").slice(0, 80);
     const link: CalendarLink = { id: crypto.randomUUID(), name, url: norm.url };
     if (input.everywhere && this.opts.shared?.canShare()) await this.opts.shared.putCalendar(link.id, { name, url: norm.url });
-    else {
-      this.links = [...this.links, link];
-      await this.save();
-    }
+    else await this.inOrder(async () => { check(); await this.save([...this.links, link]); });
     const events = this.read(link, text);
     this.byCalendar.set(link.id, events);
     this.status.set(link.id, { fetchedAt: this.now(), events: events.length });
@@ -270,18 +285,16 @@ export class CalendarStore {
       if (!(e instanceof SharedRequestError) || e.status !== 409) throw e;
       kept = false;
     }
-    this.links = this.links.filter((l) => l.id !== id);
+    await this.inOrder(() => this.save(this.links.filter((l) => l.id !== id)));
     if (!kept) this.forget(id);
-    await this.save();
     this.publish();
   }
 
   async remove(id: string): Promise<void> {
     await this.loadToChange();
     if (this.isShared(id)) await this.opts.shared!.removeCalendar(id);
-    this.links = this.links.filter((l) => l.id !== id);
+    await this.inOrder(() => this.save(this.links.filter((l) => l.id !== id)));
     this.forget(id);
-    await this.save();
     this.publish();
   }
 
@@ -291,12 +304,11 @@ export class CalendarStore {
     const link = this.all().find((l) => l.id === id);
     if (!link || Boolean(link.paused) === paused) return;
     if ("shared" in link) await this.opts.shared!.putCalendar(id, { name: link.name, paused });
-    else this.links = this.links.map((l) => {
+    else await this.inOrder(() => this.save(this.links.map((l) => {
       if (l.id !== id) return l;
       const { paused: _was, ...rest } = l;
       return paused ? { ...rest, paused: true } : rest;
-    });
-    await this.save();
+    })));
     if (paused) {
       this.forget(id);
       this.publish();
@@ -309,14 +321,15 @@ export class CalendarStore {
   /** Alle Abos neu holen. Ohne `force` nur, wenn der Stand älter als zehn Minuten ist. */
   refresh(force = false): Promise<void> {
     if (this.running) return this.running;
-    this.running = (async () => {
+    let others: Promise<unknown> | undefined;
+    this.fetching = (async () => {
       await this.load();
       if (!this.active().length && !this.sources.size) return;
       if (!force && this.now() - this.lastRefresh < CALENDAR_MAX_AGE_MS) return;
       this.lastRefresh = this.now();
       // Eine Quelle, die scheitert, meldet das selbst (calendar/caldav.tsx: „Could not refresh calendars“).
-      const others = Promise.all([...this.sources].map((source) => source().catch(() => undefined)));
-      if (!this.active().length) { await others; return; }
+      others = Promise.all([...this.sources].map((source) => source().catch(() => undefined)));
+      if (!this.active().length) return;
       this.publish({ loading: true });
       let failed = false;
       await Promise.all(this.active().map(async (link) => {
@@ -334,9 +347,9 @@ export class CalendarStore {
       }));
       // Nach einem Fehler (offline, Server noch nicht bereit) schon nach einer Minute wieder versuchen.
       if (failed) this.lastRefresh = this.now() - CALENDAR_MAX_AGE_MS + CALENDAR_RETRY_MS;
-      await others;
       this.publish({ loading: false });
-    })().finally(() => { this.running = undefined; });
+    })();
+    this.running = this.fetching.then(async () => { await others; }).finally(() => { this.running = undefined; });
     return this.running;
   }
 }

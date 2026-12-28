@@ -5,45 +5,30 @@
 // Felder zurück, ⇧⌘Z setzt sie wieder. Der Kern schreibt Projekte ohne Undo-Schritt, deshalb der Weg über `offerUndo`.
 import type { ProjectData, Rec } from "@based/brain";
 import { offerUndo } from "../shell/pageUndo.js";
-import type { AgentAction } from "../worker/agents.js";
 import type { StoreClient } from "../worker/client.js";
+import { projectBefore, untouched, type ProjectPatch } from "./projectFields.js";
 
-export type ProjectPatch = Extract<AgentAction, { op: "updateProject" }>["patch"];
+export { projectBefore, type ProjectPatch };
 
-/** Der Stand vor `patch`, nur für dessen Felder; was es vorher nicht gab, wird wieder leer. */
-export function projectBefore(p: Rec<ProjectData>, patch: ProjectPatch): ProjectPatch {
-  const d = p.data;
-  return {
-    ...(patch.name !== undefined ? { name: p.name } : {}),
-    ...(patch.goal !== undefined ? { goal: d.goal ?? "" } : {}),
-    ...(patch.status !== undefined ? { status: d.status } : {}),
-    ...(patch.autoReview !== undefined ? { autoReview: d.autoReview ?? false } : {}),
-    ...(patch.backgroundTasks !== undefined ? { backgroundTasks: d.backgroundTasks ?? false } : {}),
-    ...(patch.permissions !== undefined ? { permissions: d.permissions ?? "" } : {}),
-    ...(patch.budgetEUR !== undefined ? { budgetEUR: d.budgetEUR ?? null } : {}),
-    ...(patch.codeFolder !== undefined ? { codeFolder: d.codeFolder ?? "" } : {}),
-    ...(patch.contextPages !== undefined ? { contextPages: d.contextPages ?? null } : {}),
-  };
-}
-
-/** So, wie der Kern es ablegt: ohne Leerraum am Rand, Seiten einmal, keine Seiten wie „nichts festgelegt“. */
-const kept = (v: unknown) => JSON.stringify(typeof v === "string" ? v.trim() : Array.isArray(v) ? (v.length ? [...new Set(v)] : null) : v);
-
+/** `project` ist der Stand, den der Mensch vor sich hatte: steht ein Feld inzwischen anders, lehnt der Worker ab. */
 export async function changeProject(client: StoreClient, project: Rec<ProjectData>, patch: ProjectPatch): Promise<void> {
   const before = projectBefore(project, patch);
   if (!Object.keys(before).length) return;
-  const write = (p: ProjectPatch) => client.agents({ op: "updateProject", id: project.id, patch: p });
+  const write = (p: ProjectPatch, expected?: ProjectPatch) => client.agents({ op: "updateProject", id: project.id, patch: p, ...(expected ? { expected } : {}) });
+  /** Diese Felder nimmt der nächste Schritt zurück oder setzt sie wieder: nur, was der letzte wirklich schrieb (Astra, E1-012). */
+  let fields = Object.keys(before);
+  const only = (p: ProjectPatch) => Object.fromEntries(Object.entries(p).filter(([k]) => fields.includes(k))) as ProjectPatch;
   /** Setzt `to`, aber nur in den Feldern, die noch auf `from` stehen: Was seither jemand anders eintrug, bleibt. */
   const swap = async (from: ProjectPatch, to: ProjectPatch) => {
     const list = await client.agents<readonly Rec<ProjectData>[] | undefined>({ op: "projects" });
     const now = Array.isArray(list) ? list.find((p) => p.id === project.id) : undefined;
-    if (!now) return write(to);
-    const is = projectBefore(now, patch);
-    const mine = Object.fromEntries(Object.entries(to).filter(([k]) => kept(is[k as keyof ProjectPatch]) === kept(from[k as keyof ProjectPatch]))) as ProjectPatch;
+    if (!now) return write(only(to));
+    const mine = untouched(now, from, only(to));
     if (!Object.keys(mine).length) throw new Error("It has changed since.");
-    return write(mine);
+    await write(mine);
+    fields = Object.keys(mine);
   };
-  const job = write(patch);
+  const job = write(patch, before);
   // Lehnt der Kern die Änderung ab, gibt es nichts zurückzunehmen: `before` überschriebe sonst, was seither kam.
   let failed = false;
   const settled = job.catch(() => { failed = true; });

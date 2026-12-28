@@ -46,6 +46,12 @@ export function readStored(storage: Pick<Storage, "getItem" | "setItem"> | undef
 
 const listeners = new Set<() => void>();
 let cache: boolean | undefined;
+/** Ein anderes Fenster hat umgeschaltet (oder den Speicher geleert): neu lesen und Bescheid geben (Astra, E15-013). */
+function onStorage(e: StorageEvent) {
+  if (e.key !== null && e.key !== KEY) return;
+  cache = undefined;
+  listeners.forEach((fn) => fn());
+}
 
 export const aiSetting = {
   /**
@@ -65,8 +71,12 @@ export const aiSetting = {
     listeners.forEach((fn) => fn());
   },
   subscribe: (fn: () => void) => {
+    if (!listeners.size) globalThis.window?.addEventListener("storage", onStorage);
     listeners.add(fn);
-    return () => void listeners.delete(fn);
+    return () => {
+      listeners.delete(fn);
+      if (!listeners.size) globalThis.window?.removeEventListener("storage", onStorage);
+    };
   },
 };
 

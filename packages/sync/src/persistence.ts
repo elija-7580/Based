@@ -88,6 +88,9 @@ const BASE_MAX_WRITE = 2000;
 /** Wie `SERVER_KEY` und `PUSHED_KEY` in client.ts. */
 const BOUND_SERVER_KEY = "sync.v2.server";
 const PUSH_CURSOR_KEY = "sync.v2.pushed";
+/** Wie `PUSH_DEFERRED_KEY` und `PUSH_ALL_KEY` in client.ts. */
+const WAITING_KEYS_KEY = "sync.v2.pushDeferred";
+const PUSH_ALL_CURSOR_KEY = "sync.v2.pushAll";
 /** Vorhandene Zeile an ihrem Platz ändern: `INSERT OR REPLACE` legte sie hinten neu an und schrieb den Schlüssel-Index mit um. */
 const UPSERT_SQL = "INSERT INTO records(kind, id, data) VALUES(?, ?, ?) ON CONFLICT(kind, id) DO UPDATE SET data = excluded.data";
 /** Ein Record hat einen Log-Eintrag, seine neueste Änderung: `REPLACE` entfernt den alten (Index `changes_key`) und vergibt eine höhere `seq`. */
@@ -191,7 +194,7 @@ export class SqlitePersistence implements Persistence {
     if (kind === "block") {
       // Gewöhnliche Blöcke: gleiche Prüfung, ohne den Weg durch Zod (`fastBlock`); sonst entscheidet Zod wie immer.
       const block = fastBlock(data, pool);
-      if (block) return { kind, data: block };
+      if (block?.id === id) return { kind, data: block };
     }
     const fail = (error: string) => {
       const key = keyOf(kind, id);
@@ -203,10 +206,13 @@ export class SqlitePersistence implements Persistence {
     };
     if (!KINDS.has(kind)) return fail(`unknown record kind ${kind}`);
     const parsed = safeParseRecordOfKind(kind, data);
-    if (parsed.ok) return parsed.record;
+    // Die Zeile gilt unter ihrem eigenen Schlüssel. Nennen ihre Daten eine andere ID (beschädigte Datei), stünde sonst
+    // ein fremder Record an der Stelle des echten.
+    const own = (r: WireRecord) => (r.data.id === id ? r : fail(`the row's data belongs to another id (${r.data.id})`));
+    if (parsed.ok) return own(parsed.record);
     const repaired = withWholeStamp(data);
     const again = repaired === undefined ? undefined : safeParseRecordOfKind(kind, repaired);
-    return again?.ok ? again.record : fail(parsed.error.message);
+    return again?.ok ? own(again.record) : fail(parsed.error.message);
   }
 
   /**
@@ -475,7 +481,7 @@ export class SqlitePersistence implements Persistence {
           ]);
         };
         // Aus dem Y.Doc abgeleitet, aber es wartet noch eine eigene Änderung an diesem Record: die muss weiter hinaus.
-        const waits = new Set(derived ? upserts.flatMap((r) => { const e = this.change(keyOf(r.kind, r.data.id)); return e?.local && e.seq > this.metaInt(PUSH_CURSOR_KEY) ? [r] : []; }) : []);
+        const waits = derived ? this.stillToSend(upserts) : new Set<WireRecord>();
         if (!derived) this.keepBases(upserts, deletions, flag === 1);
         if (staged) this.writeBases(staged);
         for (const r of upserts) {
@@ -512,6 +518,33 @@ export class SqlitePersistence implements Persistence {
         throw e;
       }
     });
+  }
+
+  /**
+   * Records, deren letzter Log-Eintrag noch zum Server muss: hinter dem Push-Cursor, zurückgestellt (davor, aber nicht
+   * angekommen) oder nach einem bestätigten Serverwechsel noch nicht übertragen.
+   */
+  private stillToSend(records: readonly WireRecord[]): Set<WireRecord> {
+    const pushed = this.metaInt(PUSH_CURSOR_KEY), all = this.metaInt(PUSH_ALL_CURSOR_KEY);
+    let deferred: ReadonlySet<unknown> | undefined;
+    const isDeferred = (key: RecordKeyString) => {
+      if (!deferred) {
+        const text = this.meta(WAITING_KEYS_KEY);
+        let list: unknown;
+        try {
+          list = JSON.parse(text ?? "[]");
+        } catch {
+          list = [];
+        }
+        deferred = new Set(Array.isArray(list) ? list : []);
+      }
+      return deferred.has(key);
+    };
+    return new Set(records.filter((r) => {
+      const key = keyOf(r.kind, r.data.id), e = this.change(key);
+      if (!e || e.derived) return false;
+      return e.seq > pushed ? e.local || e.seq <= all : isDeferred(key);
+    }));
   }
 
   // MARK: Ausgangsstände für das Zusammenführen (docs/data-format.md, „Ausgangsstände“)
@@ -578,8 +611,11 @@ export class SqlitePersistence implements Persistence {
   bases(id: string): BlockBase[] {
     return this.guard("read bases", () => {
       if (!this.basedIDs.has(id)) return [];
+      // Außerhalb von `try`: Scheitert das Lesen der Datei, endet die Runde. Als „kein Ausgangsstand“ ersetzte ihn der
+      // nächste Push durch den eigenen Text, und die Änderung des anderen Geräts gälte als gelöscht.
+      const text = this.meta(BASE_PREFIX + id) ?? "[]";
       try {
-        const list = JSON.parse(this.meta(BASE_PREFIX + id) ?? "[]") as { at?: unknown; data?: unknown }[];
+        const list = JSON.parse(text) as { at?: unknown; data?: unknown }[];
         return (Array.isArray(list) ? list : []).flatMap((b) => {
           const parsed = safeParseRecord({ kind: "block", data: b?.data });
           return parsed.ok && typeof b.at === "number" ? [{ at: b.at, record: parsed.record, ...((b as { open?: unknown }).open === true ? { open: true } : {}) }] : [];

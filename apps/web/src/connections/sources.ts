@@ -61,6 +61,8 @@ export interface ConnectionItem {
   account?: string;
   /** Inhalt des Dialogs „Edit …“ (z. B. neues Token); fehlt er, gibt es den Menüeintrag nicht. */
   Edit?: ComponentType<{ onDone(message?: string): void }>;
+  /** Zusammengelegte Zeile: was sie alles verbindet. Die geführte Einrichtung zeigt sie in jedem dieser Schritte. */
+  serves?: readonly ConnectionPart[];
   /** Gestört ist der Teil, den man in „Edit“ behebt (neues Passwort), nicht der mit der Aktion „reconnect“. */
   fixInEdit?: boolean;
   /** Ein Teil des Kontos fehlt noch und lässt sich in „Edit“ verbinden: Beschriftung des Knopfs („Connect calendar“). */
@@ -90,8 +92,8 @@ export interface ConnectionOffer {
   worksIn?: string;
   /** Teil eines Sammelangebots mit dieser Kennung: die Liste „All connections“ zeigt nur das Sammelangebot. */
   bundle?: string;
-  /** Inhalt des Dialogs „Add …“. `onDone` schließt ihn und zeigt die Meldung, `onCancel` führt zur Auswahl zurück. */
-  Form: ComponentType<{ onDone(message?: string): void; onCancel(): void }>;
+  /** Inhalt des Dialogs „Add …“. `onDone` schließt ihn und zeigt die Meldung, `onCancel` führt zur Auswahl zurück. `id`: die Zeile, die dabei entstanden ist. */
+  Form: ComponentType<{ onDone(message?: string, id?: string): void; onCancel(): void }>;
 }
 
 export interface ConnectionSource {
@@ -101,6 +103,8 @@ export interface ConnectionSource {
   getVersion(): number;
   items(): ConnectionItem[];
   offers(): ConnectionOffer[];
+  /** Was sich gerade nicht nachsehen lässt („Address books“): die Seite sagt es, auch wenn es keine Zeile dazu gibt. */
+  unreachable?(): string | undefined;
   /** Beim Öffnen der Seite: Stand auffrischen (Kalender neu holen, Server prüfen). */
   refresh?(): void;
 }
@@ -145,6 +149,8 @@ export const connectionSources = {
    */
   offers: (): ConnectionOffer[] => [...sources.values()].flatMap((s) => safe(() => s.offers())).map(listOffer)
     .sort((a, b) => listingRank(a.id) - listingRank(b.id)),
+  /** Was gerade nicht zu erreichen ist, je Quelle ein Name. */
+  unreachable: (): string[] => [...sources.values()].flatMap((s) => safe(() => { const what = s.unreachable?.(); return what ? [what] : []; })),
   refresh: (): void => { for (const s of sources.values()) safe(() => { s.refresh?.(); return []; }); },
 };
 

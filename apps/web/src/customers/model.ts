@@ -159,16 +159,24 @@ export function durationLabel(seconds: number | undefined): string {
 
 /** Fälligkeit in Worten: „due today“, „3 days overdue“, „in 5 days“. */
 export function dueLabel(ms: number, now: number): string {
-  const days = Math.floor((startOfDay(ms) - startOfDay(now)) / DAY);
+  const days = dayNumber(ms) - dayNumber(now);
   if (days === 0) return "due today";
   if (days < 0) return `${-days} ${days === -1 ? "day" : "days"} overdue`;
   return `in ${days} ${days === 1 ? "day" : "days"}`;
 }
 
-function startOfDay(ms: number): number {
+/** Der örtliche Kalendertag als Nummer: zur Zeitumstellung hat ein Tag 23 oder 25 Stunden (E8-025). */
+function dayNumber(ms: number): number {
   const d = new Date(ms);
-  d.setHours(0, 0, 0, 0);
-  return d.getTime();
+  return Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / DAY);
+}
+
+/** Nummer zum Wählen: nur die erste Hauptnummer. Eine Durchwahl („ext. 23“) hinge sonst an ihr und ergäbe eine andere (E8-005). */
+export function dialNumber(phone: string): string {
+  const from = phone.search(/[+\d]/);
+  if (from < 0) return "";
+  const main = phone.slice(from).replace(/^(\+[\d\s]*)\(0\)/, "$1").match(/^\+?[\d\s()./\u2010-\u2013-]*/)![0];
+  return main.replace(/[^\d+]/g, "");
 }
 
 /** Anteil als Prozent: 0.25 → „25%“. */

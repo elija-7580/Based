@@ -23,6 +23,9 @@ export interface BasedInlineFormProps {
   /** Steht Getipptes in einem Feld, fragt das erste Escape nach, erst das zweite verwirft. Standard: an, wo `onSubmit`
    *  speichert. `false`, wenn `onClose` selbst nachfragt. */
   guard?: boolean | undefined;
+  /** Weiß das Formular selbst, ob etwas ungespeichert ist (auch eine Auswahl oder ein gerade nicht gezeigtes Feld), sagt es
+   *  das hier. Sonst zählt, ob jemand getippt hat und ein Feld Text trägt. */
+  unsaved?: boolean | undefined;
   testID?: string;
 }
 
@@ -41,19 +44,20 @@ const TEXT = "input:not([type=checkbox], [type=radio], [type=file], [hidden]), t
 const holdsText = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>(TEXT)].some((f) =>
   (f instanceof HTMLInputElement || f instanceof HTMLTextAreaElement ? (f.type === "search" ? "" : f.value) : f.textContent ?? "").trim() !== "");
 
-export function BasedInlineForm({ onClose, title, subtitle, children, actions, busy, onSubmit, guard = !!onSubmit, testID }: BasedInlineFormProps) {
+export function BasedInlineForm({ onClose, title, subtitle, children, actions, busy, onSubmit, guard = !!onSubmit, unsaved, testID }: BasedInlineFormProps) {
   const root = useRef<HTMLElement>(null);
   const heading = useId();
   const [asked, setAsked] = useState(false);
   const typed = useRef(false);
-  const now = useRef({ onClose, onSubmit, busy, guard, asked });
-  now.current = { onClose, onSubmit, busy, guard, asked };
-  const busyUntil = useRef(0);
+  const now = useRef({ onClose, onSubmit, busy, guard, unsaved, asked });
+  now.current = { onClose, onSubmit, busy, guard, unsaved, asked };
+  const holds = (el: HTMLElement) => now.current.unsaved ?? (typed.current && holdsText(el));
+  const busyUntil = useRef(-Infinity); // 0 hieße: in der ersten Sekunde nach dem Laden gilt nichts als ungespeichert
   useEffect(() => { if (busy) return () => { busyUntil.current = performance.now(); }; }, [busy]);
   // Navigation, Zurück und Schließen gingen am Escape vorbei und nahmen Getipptes mit (Prüfung 26.12.2026, C05-4)
   useContext(FormDrafts)({
     label: title,
-    dirty: () => guard && !busy && typed.current && performance.now() - busyUntil.current > SAVED_MS && !!root.current && holdsText(root.current),
+    dirty: () => guard && !busy && performance.now() - busyUntil.current > SAVED_MS && !!root.current && holds(root.current),
     save: async () => {
       if (!onSubmit) return false;
       const el = root.current;
@@ -89,7 +93,7 @@ export function BasedInlineForm({ onClose, title, subtitle, children, actions, b
         e.stopPropagation();
         if (now.current.busy) return;
         // Astra, 26.12.2026: Escape nahm Getipptes ohne ein Wort mit
-        if (now.current.guard && !now.current.asked && typed.current && holdsText(el)) { setAsked(true); return; }
+        if (now.current.guard && !now.current.asked && holds(el)) { setAsked(true); return; }
         now.current.onClose();
         return;
       }
@@ -125,7 +129,7 @@ export function BasedInlineForm({ onClose, title, subtitle, children, actions, b
 }
 
 /** Dieselben Angaben als Fenster: nur für ein Formular, das auch ohne eigene Stelle geöffnet wird (⌘K, Menü einer Zeile). */
-export function BasedFormDialog({ subtitle, onSubmit, guard: _guard, ...props }: BasedInlineFormProps) {
+export function BasedFormDialog({ subtitle, onSubmit, guard: _guard, unsaved: _unsaved, ...props }: BasedInlineFormProps) {
   return <BasedDialog open form {...props} {...(subtitle ? { subtitle } : {})} {...(onSubmit ? { onSubmit } : {})} />;
 }
 

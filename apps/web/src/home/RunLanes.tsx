@@ -6,7 +6,7 @@
 // in @based/brain/home (runLanes.ts); ohne Uhrzeiten (ältere Läufe) nur die Schritte.
 import { BasedField } from "@based/ui/astryx";
 import type { RunLanes } from "@based/brain/home";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { clock } from "./hooks.js";
 
 const dur = (ms: number) => (ms < 1000 ? `${Math.round(ms)} ms` : ms < 60_000 ? `${(ms / 1000).toFixed(ms < 10_000 ? 1 : 0)} s` : `${Math.floor(ms / 60_000)} min ${Math.round((ms % 60_000) / 1000)} s`);
@@ -20,6 +20,14 @@ export function RunLanesView({ lanes: l }: { lanes: RunLanes }) {
     const q = filter.trim().toLowerCase();
     return q ? l.steps.filter((s) => `${s.label} ${s.detail}`.toLowerCase().includes(q)) : l.steps;
   }, [l.steps, filter]);
+  // Ein Balken führt immer zu seinem Schritt; blendet der Filter ihn aus, geht der Filter weg (Astra, E1-034).
+  const [jump, setJump] = useState<{ id: string }>();
+  useEffect(() => {
+    const target = jump && document.getElementById(`step-${jump.id}`);
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView?.({ block: "nearest" });
+  }, [jump]);
+  const goTo = (id: string) => { if (!shown.some((s) => s.id === id)) setFilter(""); setJump({ id }); };
   if (!l.steps.length && !l.bars.length) return null;
   const t = l.totals;
   return (
@@ -36,7 +44,7 @@ export function RunLanesView({ lanes: l }: { lanes: RunLanes }) {
                   {l.bars.filter((b) => b.lane === lane).map((b, i) => (
                     <a key={i} className="run-lane-bar" data-lane={lane} data-ok={b.ok === false ? "no" : b.ok ? "yes" : undefined} data-running={b.running ? "" : undefined}
                       style={{ left: pos(b.startMs), width: width(b.startMs, b.endMs) }} title={`${b.label} · ${dur(b.endMs - b.startMs)}`}
-                      {...(b.stepID ? { href: `#step-${b.stepID}`, onClick: (e) => { e.preventDefault(); const target = document.getElementById(`step-${b.stepID}`); target?.focus({ preventScroll: true }); target?.scrollIntoView({ block: "nearest" }); } } : { "aria-hidden": true })} />
+                      {...(b.stepID ? { href: `#step-${b.stepID}`, onClick: (e) => { e.preventDefault(); goTo(b.stepID!); } } : { "aria-hidden": true })} />
                   ))}
                 </span>
               </div>

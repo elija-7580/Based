@@ -41,7 +41,8 @@ export interface ConversationAdapter {
   channel: Channel;
   /** Kanal in Worten („Mail“, „Calendar“). */
   label: string;
-  load: (who: Who) => Promise<Conversation[]>;
+  /** `gap` ruft auf, wer nur einen Teil lesen konnte: das Gefundene zählt, die Lücke wird genannt. */
+  load: (who: Who, gap?: () => void) => Promise<Conversation[]>;
 }
 
 const adapters = new Map<Channel, ConversationAdapter>();
@@ -55,11 +56,11 @@ export function registerConversationAdapter(a: ConversationAdapter): () => void 
 export const conversationChannels = (): ConversationAdapter[] => [...adapters.values()];
 
 /** Alle Gespräche mit einer Person, neueste zuerst; ein Adapter, der scheitert (offline, kein Konto), fehlt einfach. */
-export async function conversationsWith(who: Who): Promise<{ items: Conversation[]; failed: string[] }> {
-  if (!who.emails.length && !who.names.length) return { items: [], failed: [] };
-  const failed: string[] = [];
-  const all = await Promise.all([...adapters.values()].map((a) => a.load(who).catch(() => { failed.push(a.label); return [] as Conversation[]; })));
-  return { items: all.flat().sort((x, y) => y.atMs - x.atMs), failed };
+export async function conversationsWith(who: Who): Promise<{ items: Conversation[]; failed: string[]; /** Quellen, die nur zum Teil geantwortet haben. */ partial: string[] }> {
+  if (!who.emails.length && !who.names.length) return { items: [], failed: [], partial: [] };
+  const failed: string[] = [], partial = new Set<string>();
+  const all = await Promise.all([...adapters.values()].map((a) => a.load(who, () => partial.add(a.label)).catch(() => { failed.push(a.label); return [] as Conversation[]; })));
+  return { items: all.flat().sort((x, y) => y.atMs - x.atMs), failed, partial: [...partial] };
 }
 
 const lower = (who: Who) => new Set(who.emails.map((e) => e.trim().toLowerCase()).filter(Boolean));
@@ -72,7 +73,7 @@ const PIECE_MS = 91 * DAY_MS;
 export const calendarAdapter: ConversationAdapter = {
   channel: "calendar",
   label: "Calendar",
-  load: async (who) => {
+  load: async (who, gap) => {
     const addresses = lower(who);
     if (!addresses.size) return [];
     const store = calendarStore();
@@ -87,7 +88,10 @@ export const calendarAdapter: ConversationAdapter = {
     const past = await Promise.allSettled(pieces);
     const events = new Map<string, CalendarEvent>();
     for (const e of [...past.flatMap((p) => (p.status === "fulfilled" ? p.value : [])), ...store.getState().events]) events.set(eventKey(e), e);
-    if (!events.size && past.some((p) => p.status === "rejected")) throw new Error("The calendar could not be read.");
+    if (past.some((p) => p.status === "rejected")) {
+      if (past.every((p) => p.status === "rejected") && !events.size) throw new Error("The calendar could not be read.");
+      gap?.();
+    }
     return [...events.values()]
       .filter((e) => e.people?.some((p) => addresses.has(p.email.toLowerCase())))
       .map((e) => ({ atMs: e.startMs, channel: "calendar", eventID: e.id, title: e.title || "Event", ...(e.location ? { detail: e.location } : {}), ...(e.startMs > now ? { upcoming: true } : {}) }));
@@ -98,7 +102,7 @@ export const calendarAdapter: ConversationAdapter = {
 export const mailAdapter: ConversationAdapter = {
   channel: "mail",
   label: "Mail",
-  load: async (who) => {
+  load: async (who, gap) => {
     const addresses = lower(who);
     if (!addresses.size) return [];
     const { mailStore } = await import("../mail/store.js");
@@ -118,6 +122,7 @@ export const mailAdapter: ConversationAdapter = {
       if (!pages.length) break;
     }
     if (asked && !pages.length) throw new Error("Mail could not be reached.");
+    if (pages.length < asked) gap?.();
     for (const { address, folder, threads } of pages) {
       for (const t of threads) {
         // Absender stehen in `participants`; in „Gesendet“ ist das man selbst, dort reicht der Treffer der Suche

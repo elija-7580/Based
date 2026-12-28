@@ -226,7 +226,7 @@ const Turn = memo(function Turn({ info, waits, writable, onHandedOver, onGrow, .
     if (!d.chatID) return undefined;
     const act = conversationMemory(client, d.chatID, setEvents), { onError } = p;
     const told = (doing: Promise<void>) => doing.catch((e: unknown) => onError(e instanceof Error ? e.message : String(e)));
-    return { saveMemory: (m) => told(act.saveMemory(m)), dismissMemory: (m) => told(act.dismissMemory(m)), undoMemory: (m) => told(act.undoMemory(m)) } satisfies MemoryActions;
+    return { memorySaved: act.memorySaved, saveMemory: (m) => told(act.saveMemory(m)), dismissMemory: (m) => told(act.dismissMemory(m)), undoMemory: (m) => told(act.undoMemory(m)) } satisfies MemoryActions;
   }, [client, d.chatID, setEvents, p.onError]);
   // Wie im Chat: Was sich Based gemerkt hat, steht unter der Antwort.
   const plain = useContext(AnswerHooksContext);

@@ -51,7 +51,7 @@ function sourceOf(id: string, subscribe: (fn: () => void) => () => void, rest: P
 
 // MARK: Kalender
 
-function CalendarForm({ kind, onDone, onCancel }: { kind: CalendarKind; onDone(message?: string): void; onCancel(): void }) {
+function CalendarForm({ kind, onDone, onCancel }: { kind: CalendarKind; onDone(message?: string, id?: string): void; onCancel(): void }) {
   const [url, setURL] = useState("");
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -59,14 +59,14 @@ function CalendarForm({ kind, onDone, onCancel }: { kind: CalendarKind; onDone(m
   const share = useShare();
   const add = () => {
     setBusy(true); setError(undefined);
-    calendarStore().add({ name, url, everywhere: share.on }).then((c) => onDone(`Connected ${c.name}.`), (e: unknown) => { setBusy(false); setError(message(e)); });
+    calendarStore().add({ name, url, everywhere: share.on }).then((c) => onDone(`Connected ${c.name}.`, `calendar:${c.id}`), (e: unknown) => { setBusy(false); setError(message(e)); });
   };
   return (
     <ConnectionForm submit="Connect calendar" busy={busy} disabled={!url.trim()} onSubmit={add} onCancel={onCancel}>
       <p className="t-desc">{kind.steps}</p>
       <p className="t-desc" data-testid="calendar-link-note">Based only reads this calendar: its events show in Calendar and on Home, and you cannot change them here.{share.offered ? "" : " The link is stored encrypted on this device and is not synced."}</p>
-      <BasedField label="Calendar link" type="url" value={url} onChange={(v) => { setURL(v); setError(undefined); }} placeholder={kind.placeholder} autoComplete="off" autoFocus {...(error ? { error } : {})} />
-      <BasedField label="Name" value={name} onChange={setName} placeholder="Optional, for example Work" />
+      <BasedField label="Calendar link" type="url" disabled={busy} value={url} onChange={(v) => { setURL(v); setError(undefined); }} placeholder={kind.placeholder} autoComplete="off" autoFocus {...(error ? { error } : {})} />
+      <BasedField label="Name" value={name} onChange={setName} disabled={busy} placeholder="Optional, for example Work" />
       <ShareCheck share={share} disabled={busy} then="Your other devices show these events too." />
     </ConnectionForm>
   );
@@ -111,7 +111,7 @@ const calendarSource = (): ConnectionSource => {
 
 // MARK: Werkzeuge (MCP)
 
-function ToolForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry?: CatalogEntry | undefined; onDone(message?: string): void; onCancel(): void }) {
+function ToolForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry?: CatalogEntry | undefined; onDone(message?: string, id?: string): void; onCancel(): void }) {
   const [name, setName] = useState(entry?.name ?? "");
   const [url, setURL] = useState(entry?.url ?? "");
   const [token, setToken] = useState("");
@@ -125,7 +125,7 @@ function ToolForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry?: Cat
     const input = entry ? { ...connectionFromCatalog(entry), name: name.trim() } : { name: name.trim(), transport: "http" as const, url: url.trim() };
     // Erst melden, wenn feststeht, ob der Server antwortet: die Meldung sagt dann, ob es verbunden ist oder was fehlt.
     rt.add(input, token, share.on).then(async (c) => { await rt.verifyNew([c.id]).catch(() => undefined); return c; })
-      .then((c) => onDone(`Added ${c.name}.`), (e: unknown) => { setBusy(false); setError(message(e)); });
+      .then((c) => onDone(`Added ${c.name}.`, `tool:${c.id}`), (e: unknown) => { setBusy(false); setError(message(e)); });
   };
   return (
     <ConnectionForm submit="Connect" busy={busy} disabled={!name.trim() || !url.trim() || Boolean(problem) || (entry?.auth === "token" && !token.trim())} onSubmit={add} onCancel={onCancel}>
@@ -133,9 +133,9 @@ function ToolForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry?: Cat
         {entry ? `${entry.purpose} ` : "Any MCP server with a Streamable HTTP address. "}
         {share.offered ? "Tools are available in chat." : "Tools are available in chat. Choose “Let agents use it” in Connections to share them with agents."}
       </p>
-      <BasedField label="Name" value={name} onChange={setName} placeholder="For example Tracker" required {...(entry ? {} : { autoFocus: true })} />
-      {entry ? null : <BasedField label="Server address" type="url" value={url} onChange={setURL} placeholder="https://…/mcp" autoComplete="off" required {...(problem ? { error: problem } : {})} />}
-      <BasedField label="Token" type="password" value={token} onChange={(v) => { setToken(v); setError(undefined); }} autoComplete="off" {...(entry ? { autoFocus: true } : {})}
+      <BasedField label="Name" value={name} onChange={setName} placeholder="For example Tracker" required disabled={busy} {...(entry ? {} : { autoFocus: true })} />
+      {entry ? null : <BasedField label="Server address" type="url" value={url} onChange={setURL} placeholder="https://…/mcp" autoComplete="off" required disabled={busy} {...(problem ? { error: problem } : {})} />}
+      <BasedField label="Token" type="password" value={token} disabled={busy} onChange={(v) => { setToken(v); setError(undefined); }} autoComplete="off" {...(entry ? { autoFocus: true } : {})}
         placeholder={entry?.auth === "token" ? "Paste your access token" : "Optional"} {...(error ? { error } : {})}
         hint={entry?.note ? `${entry.note} It is only sent to ${entry.name}.` : entry?.auth === "token" ? `Create a personal access token for ${entry.name}. ${share.offered ? `It is only sent to ${entry.name}` : `It is stored encrypted on this device and only sent to ${entry.name}`}.` : `Sent as “Authorization: Bearer …”.${share.offered ? "" : " Stored encrypted on this device."}`} />
       <ShareCheck share={share} disabled={busy} then="Your agents can use it once you let them." />
@@ -327,9 +327,9 @@ function ToolEdit({ rt, c, onDone }: { rt: McpRuntime; c: Connection; onDone(mes
         {c.data.transport === "http" ? "Remote MCP server" : "Local MCP process"} · {c.data.enabled ? c.data.exposeToAgents ? "Chat and permitted agents" : "Chat only" : "Paused"}
         {c.data.transport === "http" && c.data.auth === "oauth" && c.data.url ? " · " + hostOf(c.data.url) : ""}
       </p>
-      <BasedField label="Name" value={name} onChange={setName} required {...(error ? { error } : {})} />
-      {c.data.transport === "http" && c.data.auth !== "oauth" ? <BasedField label="Server address" type="url" value={url} onChange={setURL} autoComplete="off" required /> : null}
-      {c.data.transport === "http" && c.data.auth !== "oauth" ? <BasedField label="Token" type="password" value={token} onChange={setToken} autoComplete="off" placeholder={c.data.secretRef ? "Saved. Enter a new token to replace it" : "Optional"} /> : null}
+      <BasedField label="Name" value={name} onChange={setName} required disabled={busy} {...(error ? { error } : {})} />
+      {c.data.transport === "http" && c.data.auth !== "oauth" ? <BasedField label="Server address" type="url" value={url} onChange={setURL} autoComplete="off" required disabled={busy} /> : null}
+      {c.data.transport === "http" && c.data.auth !== "oauth" ? <BasedField label="Token" type="password" value={token} onChange={setToken} autoComplete="off" disabled={busy} placeholder={c.data.secretRef ? "Saved. Enter a new token to replace it" : "Optional"} /> : null}
     </ConnectionForm>
   );
 }

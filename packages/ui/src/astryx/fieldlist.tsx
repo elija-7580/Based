@@ -29,13 +29,15 @@ export interface BasedFieldListProps {
   onPick: (index: number) => void;
   /** Statt der Zeilen, solange nichts zu wählen ist („Searching…“). */
   empty?: string;
+  /** Es fehlt etwas (eine Quelle hat nicht geantwortet): steht unter den Zeilen, statt „Nothing found.“ zu behaupten. */
+  problem?: ReactNode;
   /** Taste und Wort für das Übernehmen im Fuß, der beim Halten von ⌘ erscheint. */
   accept?: { keys: string; label: string };
   id?: string;
   testID?: string;
 }
 
-export function BasedFieldList({ label, items, active, onPick, empty, accept = { keys: "Enter", label: "choose" }, id, testID }: BasedFieldListProps) {
+export function BasedFieldList({ label, items, active, onPick, empty, problem, accept = { keys: "Enter", label: "choose" }, id, testID }: BasedFieldListProps) {
   const list = useRef<HTMLDivElement>(null);
   // Von Hand statt scrollIntoView: das rollte auch das Gespräch dahinter.
   useLayoutEffect(() => {
@@ -55,7 +57,8 @@ export function BasedFieldList({ label, items, active, onPick, empty, accept = {
           {x.kind ? <span className="based-field-row-kind t-meta">{x.kind}</span> : null}
         </div>
       ))}
-      {items.length === 0 && empty ? <p className="based-field-list-empty t-desc" role="status">{empty}</p> : null}
+      {problem ? <div className="based-field-list-empty" onMouseDown={(e) => e.preventDefault()}>{problem}</div>
+        : items.length === 0 && empty ? <p className="based-field-list-empty t-desc" role="status">{empty}</p> : null}
       <div className="based-field-list-foot t-meta"><BasedKeys keys="ArrowUp / ArrowDown" /> move <BasedKeys keys={accept.keys} /> {accept.label} <BasedKeys keys="Escape" /> close</div>
     </div>
   );
