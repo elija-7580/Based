@@ -196,7 +196,7 @@ it("steht der Kommentar schon auf GitHub, ist er gesendet und kein Fehler", asyn
   type("Fixed in 1.2");
   postNow();
   await vi.waitFor(() => expect(host.querySelector("[data-testid=task-github-note]")?.textContent).toBe("Comment posted on GitHub."));
-  expect(document.querySelector("dialog[open]")).toBeNull();
+  await vi.waitFor(() => expect(document.querySelector("dialog[open]")).toBeNull()); // geht im Effekt nach der Meldung zu
   await choose("Comment…");
   expect(document.querySelector<HTMLTextAreaElement>("dialog[open] textarea")!.value).toBe("");
 });
