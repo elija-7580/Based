@@ -138,9 +138,11 @@ private fun ColumnScope.StartForm(shell: Shell, step: StartModel.Step, given: Li
         val next = wanting.lastOrNull { it !in asked }
         asked.retainAll(wanting.toSet())
         if (next == null) return@LaunchedEffect
+        val before = focus
         delay(80)
         asked.addAll(wanting)
-        go(next)
+        // Somebody has tapped a field meanwhile. The hand knows better.
+        if (focus == null || focus == before) go(next)
     }
     LaunchedEffect(busy) { if (busy) manager.clearFocus() }
     LaunchedEffect(step.error, step.tries) { if (step.error != null) { shell.haptics.play(Haptics.Kind.Error); delay(if (opens == step.error to step.tries) 600 else 80); reach.bringIntoView() } }
@@ -166,7 +168,7 @@ private fun ColumnScope.StartForm(shell: Shell, step: StartModel.Step, given: Li
                 StartField(shell, field, spots.getOrPut(field.id) { FocusRequester() }, fields.drop(at + 1).none { it.disabled != true }, { on -> if (on) focus = field.id else if (focus == field.id) focus = null }) {
                     // Return leads to the next field, in the last one it sends.
                     val next = fields.drop(at + 1).firstOrNull { it.disabled != true }
-                    if (next != null) go(next.id) else { shell.haptics.play(Haptics.Kind.Medium); store.act(Part.start, "submit", seat = step.id) }
+                    if (next != null) go(next.id) else if (step.buttons.none { it.primary == true && it.disabled == true }) { shell.haptics.play(Haptics.Kind.Medium); store.act(Part.start, "submit", seat = step.id) }
                 }
             }
         }

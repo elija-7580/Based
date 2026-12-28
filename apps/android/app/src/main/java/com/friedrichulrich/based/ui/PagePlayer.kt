@@ -46,12 +46,15 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.ScaleFactor
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -63,6 +66,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import java.io.ByteArrayInputStream
 import java.io.File
+import kotlin.math.min
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -183,6 +187,13 @@ private fun Over(name: String, close: () -> Unit, tools: @Composable () -> Unit 
 
 @Composable
 fun PictureView(name: String, image: ImageBitmap, share: (() -> Unit)?, close: () -> Unit) = Over(name, close, { share?.let { SignButton("square.and.arrow.up", "Share", act = it) } }) {
+    // Opened to be seen large: a small picture grows up to the edge, but a tiny sign doesn't become a blur.
+    val most = LocalDensity.current.density * 4
+    val grows = remember(most) {
+        object : ContentScale {
+            override fun computeScaleFactor(srcSize: Size, dstSize: Size) = min(dstSize.width / srcSize.width, dstSize.height / srcSize.height).coerceAtMost(most).let { ScaleFactor(it, it) }
+        }
+    }
     var by by remember { mutableFloatStateOf(1f) }
     var to by remember { mutableStateOf(Offset.Zero) }
     Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().pointerInput(Unit) {
@@ -192,7 +203,7 @@ fun PictureView(name: String, image: ImageBitmap, share: (() -> Unit)?, close: (
             to = Offset((to.x + pan.x).coerceIn(-x, x), (to.y + pan.y).coerceIn(-y, y))
         }
     }.pointerInput(Unit) { detectTapGestures(onDoubleTap = { by = if (by > 1f) 1f else 2.5f; to = Offset.Zero }) }) {
-        Image(image, name, Modifier.fillMaxSize().padding(8.dp).graphicsLayer { scaleX = by; scaleY = by; translationX = to.x; translationY = to.y }.semantics { testTag = "thing-image" }, contentScale = ContentScale.Inside)
+        Image(image, name, Modifier.fillMaxSize().padding(8.dp).graphicsLayer { scaleX = by; scaleY = by; translationX = to.x; translationY = to.y }.semantics { testTag = "thing-image" }, contentScale = grows)
     }
 }
 
