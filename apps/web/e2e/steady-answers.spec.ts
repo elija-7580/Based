@@ -133,3 +133,63 @@ test("Aufgaben: Neuladen direkt nach New task lässt keine leere Aufgabe stehen,
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText("Water the beans");
 });
+
+/** Datenbank mit 60 Zeilen als Liste, Galerie oder Board, auf Wunsch in eine Seite eingebettet. */
+async function beds(page: Page, type: "list" | "gallery" | "board", inline = false) {
+  await page.goto("/");
+  await ready(page);
+  const host = await page.evaluate(async ([type, inline]) => {
+    interface Store { blocks: Map<string, { props: { databaseID: string } }>; databases: Map<string, { properties: object[] }>; views: Map<string, { id: string; databaseID: string }>; transact(label: string, f: (tx: { put(r: object): void }) => void): void }
+    const c = (globalThis as unknown as { __based: { client: { command(c: object): Promise<string>; openPage(id: string): Promise<{ store: Store }> } } }).__based.client;
+    const id = await c.command({ op: "createDatabase", rows: 0, title: "Beds" }), { store } = await c.openPage(id);
+    const databaseID = store.blocks.get(id)!.props.databaseID, db = store.databases.get(databaseID)!, view = [...store.views.values()].find((v) => v.databaseID === databaseID)!;
+    const shape = { ...view, type, ...(type === "board" ? { groupBy: { propertyID: "stage" } } : {}) };
+    store.transact("Seed", (tx) => {
+      tx.put({ kind: "database", data: { ...db, properties: [...db.properties, { id: "stage", name: "Stage", type: "select", options: [{ id: "a", name: "Open", color: "blue" }] }] } });
+      tx.put({ kind: "view", data: shape });
+      for (let i = 0; i < 60; i++) tx.put({ kind: "block", data: { id: crypto.randomUUID(), type: "page", parent: "d:" + databaseID, sk: "z" + String(i).padStart(4, "0"), text: "Row " + String(i + 1).padStart(3, "0"), values: { stage: { select: { _0: "a" } } }, createdAt: 1, updatedAt: 1 } });
+    });
+    if (!inline) return id;
+    const page = await c.command({ op: "createPage", title: "Garden" }), { store: s } = await c.openPage(page), blockID = crypto.randomUUID();
+    s.transact("Embed", (tx) => {
+      tx.put({ kind: "view", data: { ...shape, id: crypto.randomUUID(), blockID } });
+      tx.put({ kind: "block", data: { id: blockID, type: "databaseInline", parent: "b:" + page, sk: "m", props: { databaseID }, createdAt: 1, updatedAt: 1 } });
+    });
+    return page;
+  }, [type, inline] as const);
+  await page.goto("/#page-" + host);
+  const area = inline ? page.locator(".shell-database.inline") : page.getByTestId("database-view");
+  await expect(area.locator("[data-row-id]").first()).toBeVisible();
+  return area;
+}
+
+for (const type of ["list", "gallery", "board"] as const) test(`${type}: New bei offener Suche schließt die Suche und öffnet den Namen der neuen Zeile`, async ({ page }) => {
+  const area = await beds(page, type), rows = area.locator("[data-row-id]");
+  await area.getByRole("button", { name: "Search", exact: true }).click();
+  await page.keyboard.type("Row 00");
+  await expect(rows).toHaveCount(9);
+  await area.locator(".dbui-new-row").first().click();
+  await expect(page.locator(".dbui-popover :is(input, textarea)")).toBeFocused();
+  await page.keyboard.type("Water the roses");
+  await page.keyboard.press("Enter");
+  await expect(rows.filter({ hasText: "Water the roses" })).toHaveCount(1);
+  await expect(rows.filter({ hasText: "Untitled" })).toHaveCount(0);
+});
+
+for (const [type, inline] of [["list", true], ["gallery", true], ["gallery", false]] as const) test(`${type}${inline ? " in einer Seite" : ""}: ein doppelter Klick auf New bei vielen Zeilen trifft nur New`, async ({ page }) => {
+  const area = await beds(page, type, inline), rows = area.locator("[data-row-id]"), add = area.locator(".dbui-new-row").last();
+  // Ans Ende rollen: „New“ steht unter der letzten Zeile.
+  await rows.first().hover();
+  await expect(async () => { if (!inline) await page.mouse.wheel(0, 3000); await expect(add).toBeVisible({ timeout: 100 }); }).toPass();
+  await add.scrollIntoViewIfNeeded();
+  const url = page.url();
+  await add.dblclick({ delay: 40 });
+  await expect(page.locator(".dbui-popover :is(input, textarea)")).toBeFocused();
+  await page.waitForTimeout(600);
+  await page.keyboard.type("Water the roses");
+  await page.keyboard.press("Enter");
+  await expect(rows.filter({ hasText: "Water the roses" })).toHaveCount(1);
+  await expect(rows.filter({ hasText: "Untitled" })).toHaveCount(0);
+  expect(page.url()).toBe(url);
+  await expect(page.getByTestId("row-peek")).toHaveCount(0);
+});

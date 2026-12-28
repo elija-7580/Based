@@ -5,7 +5,7 @@
 // Tastatur geht: Datum „2026-12-12“, Zeiten „14:00“; ohne Beginn ganztägig. ⌘↩ speichert.
 // Jetzt auch für Based-Termine. Für ganztägige Termine gibt es ein eigenes Feld.
 import type { StoreClient } from "../worker/client.js";
-import { LOCAL_CALENDAR, deviceZone, type CalendarEvent, type CalendarEventFields } from "@based/brain/calendar";
+import { LOCAL_CALENDAR, deviceZone, unanswered, type CalendarEvent, type CalendarEventFields } from "@based/brain/calendar";
 import { BasedButton, BasedConfirm, BasedInlineForm, BasedField, BasedPicker, BasedSwitcher, BasedTextArea } from "@based/ui/astryx";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { openExternal } from "../desktop.js";
@@ -138,6 +138,9 @@ export function EventDialog(props: Props) {
   return <EventForm key={JSON.stringify([event?.ref, scope])} {...props} scope={scope} switchScope={setScope} onTyped={setTyped} reading={reading} edit={() => setReading(false)} />;
 }
 
+/** So oft fragt ein angefangener Termin nach seinem Kalender, solange der fehlt. */
+const ASK_AGAIN_MS = 15_000;
+
 function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => void; onTyped: (typed: boolean) => void; reading: boolean; edit: () => void }) {
   const { event, client, onClose, preferred, calendars, scope, switchScope } = props;
   const writable = calendars.filter((c) => !c.readOnly);
@@ -160,6 +163,8 @@ function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => 
   const [tasks, setTasks] = useState<Choice[]>();
   const [loadError, setLoadError] = useState("");
   const [error, setError] = useState("");
+  /** Der letzte Versuch blieb ohne Antwort, der Termin kann schon gespeichert sein. Weiterschreiben klärt das nicht, erst der nächste Versuch. */
+  const [unsure, setUnsure] = useState("");
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
   const [confirm, setConfirm] = useState<"delete" | "switch" | "discard" | "stop">();
@@ -178,7 +183,17 @@ function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => 
   const canRepeat = local && !instance;
   const target = writable.find((c) => c.id === calendar);
   const lost = target ? "" : changed && calendar ? "This calendar can’t be reached right now. Your changes stay here until you can save them." : "Choose an available calendar.";
+  const problem = [unsure, lost || error || (local ? loadError : "")].filter(Boolean).join(" ");
   const disabled = busy || !target || editingDuration || (local && schedule && !task);
+  // Fehlt der Kalender dem angefangenen Termin, fragt das Formular selbst weiter nach ihm: Sonst bliebe „Create“ aus, auch wenn er zurück ist.
+  const waits = !target && changed && !!calendar;
+  useEffect(() => {
+    if (!waits) return;
+    let timer: ReturnType<typeof setTimeout>, over = false;
+    const next = () => { timer = setTimeout(() => void caldavStore().refreshEvents().catch(() => undefined).finally(() => { if (!over) next(); }), ASK_AGAIN_MS); };
+    next();
+    return () => { over = true; clearTimeout(timer); };
+  }, [waits]);
   const removeLabel = series ? instance ? "Delete occurrence" : "Delete series" : "Delete event";
   const nextScope = scope === "occurrence" ? "series" : "occurrence";
 
@@ -220,8 +235,9 @@ function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => 
     sending.current = true;
     setBusy(true);
     setError("");
+    setUnsure("");
     try { await action(); if (created) onClose(message, created); else onClose(message); return true; }
-    catch (e) { setError(e instanceof Error ? e.message : String(e)); return false; }
+    catch (e) { (unanswered(e) ? setUnsure : setError)(e instanceof Error ? e.message : String(e)); return false; }
     finally { sending.current = false; setBusy(false); }
   }
 
@@ -323,7 +339,7 @@ function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => 
   const sheet = (): NativeForm => reads?.form ?? eventForm({
     id: JSON.stringify(["edit", event?.id, scope]), name: event ? "Edit event" : schedule ? "Schedule a task" : "New event", save: event ? "Save" : "Add",
     title, time, repeat, location, url, notes, disabled: disabled || !title.trim() || typeof wrong === "string", busy, dirty: changed, canRepeat,
-    error: lost || error || (local ? loadError : ""), ...(typeof wrong === "string" ? { wrongTime: wrong } : {}), localTime: localTimeText(time),
+    error: problem, ...(typeof wrong === "string" ? { wrongTime: wrong } : {}), localTime: localTimeText(time),
     ...(series ? { scope: { value: scope, note: scopeNote || undefined } } : {}),
     picks: [...(canChangeCalendar && writable.length > 1 ? [{ id: "calendar", label: "Calendar", symbol: "calendar", value: calendar, choices: writable.map((c) => ({ id: c.id, label: c.name })) }] : []),
       { id: "free", label: "Show as", symbol: "circle.lefthalf.filled", value: free ? "free" : "busy", choices: showAs },
@@ -404,7 +420,7 @@ function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => 
         onMeetingNotes={scope === "occurrence" ? props.onMeetingNotes : undefined} disabled={changed || busy} />
       <BasedTextArea label="Notes" value={notes} rows={2} maxLength={16000} onChange={(v) => modify(setNotes, v)} />
       {!local && target ? <span className="t-desc">Syncs to {target.name}.</span> : null}
-      {!target || error || (local && loadError) ? <p className="event-warning" role="alert">{lost || error || loadError}</p> : null}
+      {problem ? <p className="event-warning" role="alert">{problem}</p> : null}
       {ask}
     </div>
   </BasedInlineForm>;

@@ -66,6 +66,8 @@ export interface StatusInfo {
   storageWarnings?: string[];
   /** Der Browser hat die Dateien des Workspaces gelöscht, während er offen war: alles steht nur noch im Speicher. */
   storageGone?: true;
+  /** Neues Gerät: Die Seitenleiste ist da, der Text vieler Seiten noch nicht. Die Zahl ändert sich, sobald eine Seite ganz da ist. */
+  arriving?: number;
 }
 
 /** Stand der Datei-Übertragung für die Sync-Anzeige. */
@@ -121,6 +123,8 @@ export type Command =
   | { op: "pageAncestors"; id: string }
   /** Weiß dieses Gerät, dass es die Seite gab und sie gelöscht wurde? Sonst ist sie vielleicht nur noch nicht hier. */
   | { op: "pageDeleted"; id: string }
+  /** Die Seite ist hier, ihr Text aber noch unterwegs (neues Gerät). Nur zu fragen, solange `StatusInfo.arriving` gesetzt ist. */
+  | { op: "textArriving"; id: string }
   /** Text dieses Geräts, den der Server nicht hat oder nicht annahm (Gast, dessen Zugang sich ändert); eine Zeile je Block. */
   | { op: "unsentText" }
   | { op: "linkedTask"; from: string; title: string }

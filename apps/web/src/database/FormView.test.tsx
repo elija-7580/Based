@@ -63,6 +63,24 @@ it("Gast ohne Leitung: „Not sent yet“, bis der Server die Antwort hat", asyn
   expect(says()).toEqual(["Response submitted"]);
 });
 
+it("auch die nächste Antwort nach dem geschlossenen Dank ist erst da, wenn der Server sie hat", async () => {
+  now({ state: "memory", persistent: false, sync: "synced" });
+  const submit = await open();
+  submit();
+  await wait(0);
+  expect(says()).toEqual(["Response submitted"]);
+  flushSync(() => host.querySelector<HTMLElement>("form button[aria-label^=Dismiss]")!.click());
+  expect(says()).toEqual([]);
+  now({ state: "memory", persistent: false, sync: "offline" });
+  submit();
+  now({ state: "memory", persistent: false, sync: "offline", unsent: true });
+  await wait(0);
+  expect(says()).toEqual(["Not sent yet"]);
+  now({ state: "memory", persistent: false, sync: "synced" });
+  await wait(0);
+  expect(says()).toEqual(["Response submitted"]);
+});
+
 it("schweigt die Leitung nur, steht nach drei Sekunden dasselbe da", async () => {
   now({ state: "memory", persistent: false, sync: "synced" });
   const submit = await open();

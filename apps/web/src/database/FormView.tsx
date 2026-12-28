@@ -1,7 +1,7 @@
 // Formular-Ansicht (Notion „Forms“) aus Astryx-Formkomponenten. Zwei Modi: „Edit form“ (Fragen aus den Properties
 // ein-/ausblenden, ordnen, Pflicht, Hilfetext, Titel/Beschreibung) und „Fill out“ (ausfüllen, absenden → neue Zeile).
 // Logik und Speicherformat: @based/database-ui logic/form.ts.
-import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
@@ -22,8 +22,8 @@ import {
   formDescription, formQuestions, formTitle, hiddenFormProperties, setFormDescription, setFormTitle, setQuestionDescription,
   setQuestionRequired, useFormFill, type FormAnswer, type FormQuestion, type FormRenderProps, type PlaceAnswer,
 } from "@based/database-ui";
-import { editorClient } from "../editorSlot.js";
 import { Icon } from "../icons.js";
+import { useDelivery } from "./useDelivery.js";
 import "./form.css";
 import { BasedSwitcher } from "@based/ui/astryx";
 
@@ -117,35 +117,6 @@ function Field({ q, value, onChange, error }: { q: FormQuestion; value: FormAnsw
     case "place": return <PlaceField q={q} value={typeof value === "object" && !Array.isArray(value) ? value : {}} onChange={onChange} error={error} />;
     default: return <TextInput {...common} value={text} onChange={onChange} />;
   }
-}
-
-const NO_CHANGES = () => () => undefined;
-const SLOW_MS = 3000;
-
-/**
- * Ist die letzte Antwort sicher? Auf einem Gerät mit Speicher sofort. Ein Gast hat keinen: Seine Antwort lebt nur in diesem
- * Fenster, bis der Server sie hat (`status.unsent`), und ginge mit ihm verloren.
- */
-function useDelivery(submitted: number): "sent" | "sending" | "waiting" {
-  const client = editorClient();
-  const status = useSyncExternalStore(client?.subscribe ?? NO_CHANGES, () => client?.getState().status);
-  const [told, setTold] = useState(0), [sent, setSent] = useState(0), [slow, setSlow] = useState(false);
-  const kept = !client || !status || status.persistent;
-  useEffect(() => {
-    setSlow(false);
-    if (!submitted || kept) return;
-    let on = true;
-    // Der Stand, der diese Antwort schon kennt, kommt nach der Bestätigung des Schreibens: Eine Frage danach wartet ihn ab.
-    void client.settled().then(() => client.command({ op: "unsentText" })).then(() => { if (on) setTold(submitted); }, () => undefined);
-    const t = setTimeout(() => setSlow(true), SLOW_MS);
-    return () => { on = false; clearTimeout(t); };
-  }, [client, submitted, kept]);
-  const arrived = kept || (told === submitted && !status.unsent);
-  // Einmal angekommen bleibt es dabei, auch wenn danach anderes noch unterwegs ist.
-  useEffect(() => { if (arrived) setSent(submitted); }, [arrived, submitted]);
-  if (arrived || sent === submitted) return "sent";
-  const sync = status.sync ?? status.state;
-  return slow || sync === "offline" || sync === "error" ? "waiting" : "sending";
 }
 
 function Filler({ p }: { p: FormRenderProps }) {

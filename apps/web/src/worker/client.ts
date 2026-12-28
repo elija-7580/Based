@@ -55,7 +55,7 @@ export class RequestCancelled extends Error {
 /** BSD-336: Anfragen, die etwas speichern (Lesen, Suchen, Öffnen zählen nicht). */
 const WRITE_TYPES = new Set(["command", "applyLocal", "commitImport", "importAsset", "assetPut", "ydocSave", "discardImport", "linkObjects", "unlinkObjects", "undoUnlink",
   "completeDue", "completeTodo", "todoToTask", "hybridStructure", "hybridContent"]);
-const READ_COMMANDS = new Set(["pageAncestors", "pageDeleted", "unsentText"]);
+const READ_COMMANDS = new Set(["pageAncestors", "pageDeleted", "textArriving", "unsentText"]);
 const READ_CALLS = new Set<CallsQuery["op"]>(["list", "get", "search", "contacts", "followUpSource"]);
 const receiptWrites = new Set<AgentAction["op"]>(["calendarImport", "calendarChange", "saveCapture"]);
 /** Was Agenten, Chat, Drive und Brain nur lesen. Alles andere zählt als Änderung: Eine neue Aktion fragt lieber einmal zu viel nach (C18-7). */

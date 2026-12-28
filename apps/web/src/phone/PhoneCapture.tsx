@@ -134,7 +134,10 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
   const { text } = note, now = useRef(note);
   now.current = note;
   const [unkept, setUnkept] = useState({ text: false, file: false });
-  const keepText = (value: string) => { const lost = !unsent.write(value); setUnkept((is) => (is.text === lost ? is : { ...is, text: lost })); };
+  const keepText = (value: string) => {
+    unsent.write(value);
+    void unsent.kept().then((kept) => setUnkept((is) => (is.text === !kept ? is : { ...is, text: !kept })));
+  };
   const [picked, setPicked] = useState<File>();
   const mark = useRef(markOf(first));
   // Die Datei von vorhin kommt später als der Text. Bis dahin wartet „Save“, sonst ginge die Notiz ohne sie hinaus.

@@ -2,7 +2,7 @@
 // scrollbar; Karten per Drag & Drop in andere Spalten bzw. an andere Stellen (moveRowToGroup, ein Undo-Schritt).
 // Swimlanes (11.12.2026, Tasks wie Macro): mit `swimlanePropertyID` steht das Board in Bahnen übereinander, je
 // Wert dieser Property eine; eine Karte in eine andere Zelle ziehen setzt Spalte und Bahn zugleich (moveRowToCell).
-import { createContext, memo, useCallback, useContext, useMemo, useRef, useState, type DragEvent } from "react";
+import { createContext, memo, useCallback, useContext, useMemo, useRef, useState, type DragEvent, type MouseEvent } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { groupSettable, moveRowToCell, moveRowToGroup, rowsOf, setGroupHidden, type Block, type DatabaseView, type PropertySchema, type QueryResult, type RowGroup } from "@based/core";
 import { CellEditor } from "../cells/CellEditor.js";
@@ -100,8 +100,9 @@ function Column({ group, gp, view, props, onMenu, onEditTitle, onSorted, lane, t
   const name = useNameNew(scrollRef, (id) => {
     const i = group.rows.findIndex((r) => r.id === id);
     if (i >= limit) setLimit(i + 1); else if (i >= 0) virtualizer.scrollToIndex(i);
+    return i >= 0;
   }, onEditTitle);
-  const addNamed = () => name(addRow(group.id));
+  const addNamed = (e: MouseEvent) => name(e, addRow(group.id));
   const sorted = (view.sorts?.length ?? 0) > 0;
   const isOption = ["select", "status", "multiSelect"].includes(gp.type) && group.id !== "";
 

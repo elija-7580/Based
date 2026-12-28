@@ -45,6 +45,8 @@ it("nimmt die Platte nichts mehr an, bleibt die Aufnahme im Fenster, bis sie ges
   await host.stop();
   expect(host.errorFor(id)).toContain("only in this window");
   expect(host.errorFor(id)).not.toContain("keeps it on this device");
+  // Der Satz steht auch in der App, dort gibt es keinen Download.
+  expect(host.errorFor(id)).not.toContain("download");
   expect(host.getState().unsaved).toEqual([id]);
 
   await host.downloadUnsaved!(id);

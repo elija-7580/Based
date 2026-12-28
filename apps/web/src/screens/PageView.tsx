@@ -50,7 +50,7 @@ import { hybridImport } from "../worker/notionHybridClient.js";
 import { fromSwift, longDate, relative } from "../shell/format.js";
 import { guestHome, guestKnownTitle, guestStillComing, guestMayEdit, guestNoticeParts, guestRole, isGuest, mayDeleteForever, noteGuestTitle } from "../shell/guest.js";
 import { GuestGone } from "../shell/GuestEmpty.js";
-import { MissingPage } from "../shell/MissingPage.js";
+import { MissingPage, useTextArriving } from "../shell/MissingPage.js";
 import { restoreTargets } from "../shell/guestTrash.js";
 import { linkOf } from "../shell/objects.js";
 import { copyWithNote } from "../components/CopyNote.js";
@@ -373,7 +373,9 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   useEffect(() => () => { setPlain(undefined); setAround(false); openButtonSetup(undefined); }, [pageID]);
   // Ein neues Ziel auf derselben Seite (Suche, Erwähnung) geht dem Knopf vor, zu dem „Edit button“ geführt hat.
   useEffect(() => () => setAim(undefined), [pageID, focusBlock]);
-  const native = nativeScreens() && !!store && !!page && phone && plain !== pageID && pageDrawnNatively(store, page, readOnly);
+  // Neues Gerät: Die Seite steht schon in der Seitenleiste, ihr Text ist noch unterwegs.
+  const arriving = useTextArriving(client, pageID, store && page?.type === "page" ? store.children("b:" + pageID).length === 0 : undefined);
+  const native = !arriving && nativeScreens() && !!store && !!page && phone && plain !== pageID && pageDrawnNatively(store, page, readOnly);
   // Der Stand von jetzt, nicht der beim Zeichnen: Danach entscheidet sich, ob ein Tipp in der iPhone-App noch gilt.
   const standing = (): PageStanding => {
     const now = store?.blocks.get(pageID);
@@ -404,7 +406,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   const hasNear = nativeScreens() && hasPagesAround(state.outline, pageID);
   const near = hasNear && around ? pagesAround(state.outline, pageID).map((s) => ({ title: s.title, choices: s.ids.map((id) => ({ id, label: state.titles.get(id) || "Untitled", symbol: state.outline?.nodes[id]?.kind === "database" ? "tablecells" : "doc.text", run: () => onOpenPage(id) })) })) : [];
   useNativePicks(around && near.length ? { id: "around", title: "Pages around this one", sections: near } : undefined, () => setAround(false));
-  const nativeBoard = nativeScreens() && phone && !!store && !!page && page.type === "page" && isBoardPage(page) && !trashed && !guest && !pendingImport && !restored && plain !== pageID;
+  const nativeBoard = !arriving && nativeScreens() && phone && !!store && !!page && page.type === "page" && isBoardPage(page) && !trashed && !guest && !pendingImport && !restored && plain !== pageID;
   const discussed = featureVisible("sharing") && page?.type === "page" && !trashed && !board && !parentID;
   talks.current = discussed;
   const loading = !store && !failed;
@@ -427,6 +429,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
     body = <GuestGone pageID={pageID} known={goneTitle !== undefined} home={homeThere ? { title: state.titles.get(home) ?? "", open: () => onOpenPage(home) } : undefined} />;
   }
   else if (!page) body = <MissingPage client={client} pageID={pageID} native={phone && nativeScreens()} />;
+  else if (arriving) body = <MissingPage client={client} pageID={pageID} arriving native={phone && nativeScreens()} />;
   else if (nativeBoard) body = <NativeBoard key={pageID} store={store} pageID={pageID} title={title || "Untitled"} readOnly={readOnly} titles={state.titles} onOpenPage={(id) => onOpenPage(id)} onWeb={() => setPlain(pageID)} />;
   else if (board) {
     // BSD-264: Board-Seite – die Fläche füllt das Panel (kein Seitenkopf; umbenennen über die Seitenleiste).

@@ -43,6 +43,10 @@ export function cutOffText(turn: ChatTurnBuilder): string {
   return "Based was closed or lost the connection while answering." + (open ? ` “${stepLabel(open.toolName, open.input)}” may already be done. Check before you retry.` : "");
 }
 
+/** Fertig, ohne Fehler und ohne ein Wort: Dann sagt die Antwort, dass es am Modell lag (Astra, 27.12.2026, M221). */
+export const emptyAnswer = (turn: ChatTurnBuilder): boolean => turn.done && !turn.error && !turn.stopped && !turn.notices.length
+  && turn.parts.every((p) => p.kind === "thinking" || (p.kind === "text" && !p.text.trim()));
+
 /** Die Rückfragen, die eine Antwort gestellt hat, jede einmal und in ihrer Reihenfolge. */
 export const requestIDs = (turn: ChatTurnBuilder): string[] =>
   [...new Set(turn.parts.flatMap((p) => (p.kind === "tool" ? requestOf(p)?.id ?? [] : [])))];
