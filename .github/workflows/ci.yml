@@ -253,7 +253,9 @@ jobs:
     # standen die Merge-Checks sonst stundenlang hinter den neun Browser-Jobs der anderen an.
     # 27.12.2026: nicht für Entwürfe. Die 20 Plätze bei GitHub waren die Hälfte der Zeit fast voll, ein Fünftel
     # der Browserzeit ging an Läufe, die der nächste Push abbrach.
-    needs: [static, unit, smoke]
+    # 28.12.2026: nur noch hinter „smoke“ (baut die App). Auf die Unit-Tests zu warten kostete rund fünf Minuten je Lauf;
+    # „report“ verlangt weiter Merge-Check und Browser-Tests.
+    needs: [smoke]
     if: ${{ !cancelled() && !inputs.only && !github.event.pull_request.draft }}
     # BSD-440: ubuntu-latest ist seit 15.11. Ubuntu 26.04 (ICU 78); Playwright 1.65 bringt WebKit für 24.04 mit (braucht libicudata.so.74)
     runs-on: ubuntu-24.04
@@ -264,16 +266,25 @@ jobs:
       matrix:
         # Jede Zeile bekommt ihren Teil der Specs aus ci/e2e-shard.mjs; „total“ muss je Browser zur Zahl der Zeilen
         # passen (ci/e2e-shard.test.mjs), sonst fielen Specs weg.
+        # 28.12.2026: 6 und 10 Teile statt 4 und 5, seit das Konto 40 statt 20 Jobs gleichzeitig darf. Berechnet aus drei
+        # Läufen auf main: längster Teil rund 11 statt 22 Minuten Tests, je Teil rund eine Minute Anlauf dazu.
         include:
-          - { browser: chromium, shard: 1, total: 4 }
-          - { browser: chromium, shard: 2, total: 4 }
-          - { browser: chromium, shard: 3, total: 4 }
-          - { browser: chromium, shard: 4, total: 4 }
-          - { browser: webkit, shard: 1, total: 5 }
-          - { browser: webkit, shard: 2, total: 5 }
-          - { browser: webkit, shard: 3, total: 5 }
-          - { browser: webkit, shard: 4, total: 5 }
-          - { browser: webkit, shard: 5, total: 5 }
+          - { browser: chromium, shard: 1, total: 6 }
+          - { browser: chromium, shard: 2, total: 6 }
+          - { browser: chromium, shard: 3, total: 6 }
+          - { browser: chromium, shard: 4, total: 6 }
+          - { browser: chromium, shard: 5, total: 6 }
+          - { browser: chromium, shard: 6, total: 6 }
+          - { browser: webkit, shard: 1, total: 10 }
+          - { browser: webkit, shard: 2, total: 10 }
+          - { browser: webkit, shard: 3, total: 10 }
+          - { browser: webkit, shard: 4, total: 10 }
+          - { browser: webkit, shard: 5, total: 10 }
+          - { browser: webkit, shard: 6, total: 10 }
+          - { browser: webkit, shard: 7, total: 10 }
+          - { browser: webkit, shard: 8, total: 10 }
+          - { browser: webkit, shard: 9, total: 10 }
+          - { browser: webkit, shard: 10, total: 10 }
     steps:
       - uses: actions/checkout@v4
         with:
