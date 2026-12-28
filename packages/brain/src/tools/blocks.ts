@@ -6,6 +6,7 @@
 import { heldWorkspaceFiles, blockHandles, blockOutline, isBoardPage, runBlockScript } from "@based/core";
 import { limitSchema, needStr, obj, offsetSchema, optNum, pageID, PAGE_URI, ToolError, type ToolDef } from "./base.js";
 import type { ToolCtx } from "./context.js";
+import { FORM_TEXT, isFormAnswer } from "../formText.js";
 
 /** Das Nötigste der Skriptsprache; die ganze Grammatik steht in `based_guide` (Thema blocks) – so kostet die Werkzeugliste wenig. */
 const BLOCK_SCRIPT_SHORT = [
@@ -36,7 +37,7 @@ export function blockTools(ctx: ToolCtx): ToolDef[] {
       run: (a) => {
         const id = needStr(a, "id");
         editable(id);
-        return blockOutline(store, id, { offset: optNum(a, "offset", 0), limit: Math.max(1, optNum(a, "limit", 200)), pageLink: (pid) => ({ title: ctx.title(pid), url: PAGE_URI + pid }) });
+        return (isFormAnswer(store.blocks.get(id)) ? `${FORM_TEXT}\n` : "") + blockOutline(store, id, { offset: optNum(a, "offset", 0), limit: Math.max(1, optNum(a, "limit", 200)), pageLink: (pid) => ({ title: ctx.title(pid), url: PAGE_URI + pid }) });
       },
     },
     {

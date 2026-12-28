@@ -4,6 +4,7 @@
 // Welche Werkzeuge Text holen, den andere geschrieben haben. Ein Lauf, der solchen Text gesehen hat, fragt danach vor
 // jedem Abruf im Web und vor jeder neuen Routine (agentRunner.ts, für Läufe über ein Abo apps/server/src/app.ts).
 // Auch Namen zählen: Datei- und Terminnamen kommen ebenso von außen. Ein neues lesendes Werkzeug gehört hierher.
+import { FORM_TEXT } from "../formText.js";
 import { MAIL_EVENT } from "./routines.js";
 
 const FOREIGN_READS: ReadonlySet<string> = new Set([
@@ -36,6 +37,7 @@ export function readsForeign(name: string): boolean {
  * Buchungen und importierte Termine `outside`; Issues aus GitHub nennt `get_project` „untrusted title“.
  */
 export function returnsForeign(name: string, output: string): boolean {
+  if (output.includes(FORM_TEXT)) return true;
   const n = bare(name);
   if (n.startsWith("workspace_calendar_")) return output.includes('"outside":true');
   if (n === "get_run") return output.includes(FOREIGN_RUN);

@@ -9,6 +9,7 @@
 // - Geschrieben wird als Agent (BSD-522: Herkunft „ai“/„mixed“, Autor je Block).
 // - `undo_last` nimmt den letzten eigenen Schreib-Aufruf zurück (genau diesen Schritt, auch wenn danach der Mensch
 //   weitergeschrieben hat; was seither geändert wurde, bleibt).
+import { formNote } from "./formText.js";
 import {
   canonicalEqual,
   attachSearchIndex, heldBacklinks, isPageLike, parseObjectLink, isTrashed, MarkdownExporter, MarkdownImporter, markdownWithDateMentions, pageFormat, titleOf,
@@ -502,7 +503,7 @@ export class WorkspaceTools implements ToolHost {
       page,
       writable,
       title: (id) => titleOf(store, id) || "Untitled",
-      line: (id) => `- ${titleOf(store, id) || "Untitled"} (id: ${id})`,
+      line: (id) => `- ${titleOf(store, id) || "Untitled"} (id: ${id})${formNote(store.blocks.get(id))}`,
       importer: () => new MarkdownImporter({
         // Links auf based://page/<id> oder eine bekannte Seiten-ID werden Erwähnungen.
         resolveLink: (target) => {

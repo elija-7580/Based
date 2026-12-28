@@ -8,3 +8,7 @@
 .db-form-place legend { padding: 0; margin-bottom: var(--space-1); }
 .db-form-place [role="alert"] { color: var(--danger); }
 .db-form-fill, .db-form-fill > *, .db-form-question > * { width: 100%; }
+.db-form-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.db-form-head-share { margin-inline-start: auto; }
+.db-form-share { display: flex; flex-direction: column; gap: var(--space-3); border-block: 1px solid var(--line); padding-block: var(--space-4); }
+.db-form-share-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
