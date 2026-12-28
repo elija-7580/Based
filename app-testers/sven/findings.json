@@ -1,0 +1,12 @@
+{"score": 6, "issues": [
+{"title": "Calendar month title truncated to 'Decem...'", "severity": "minor", "screen": "Calendar", "screens": ["29"]},
+{"title": "Floating bottom bar overlaps large text and shows it through", "severity": "minor", "screen": "Page, Home, Inbox, Chat", "screens": ["07", "11", "18", "19", "22", "24"]},
+{"title": "New menu opens scrolled to bottom, Quick note hidden with no cue", "severity": "minor", "screen": "New menu", "screens": ["08"]},
+{"title": "Start and tour screens hide text and choices below the fold", "severity": "minor", "screen": "Start", "screens": ["01", "03", "04", "05"]},
+{"title": "Page title keeps pasted line breaks and fills the screen", "severity": "minor", "screen": "Page", "screens": ["11", "14", "16", "17"]},
+{"title": "New page leaves almost no room to write above the keyboard", "severity": "minor", "screen": "Page", "screens": ["09"]},
+{"title": "Touch targets under 44 pt in top bar", "severity": "minor", "screen": "Page, Home, Settings", "screens": ["07", "18", "27"]},
+{"title": "Bottom bar peeks behind formatting toolbar; some buttons off screen with no cue", "severity": "cosmetic", "screen": "Page", "screens": ["10", "13", "15"]},
+{"title": "To-do circle sits outside the page margin", "severity": "cosmetic", "screen": "Page", "screens": ["15"]},
+{"title": "Lavender status bar strip stays over dark content", "severity": "cosmetic", "screen": "Tour step 4", "screens": ["05", "06"]}
+]}
