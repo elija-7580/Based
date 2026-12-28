@@ -11,3 +11,4 @@ export * from "./caldav-cache.js";
 export * from "./caldav-tool.js";
 export * from "./booking-tool.js";
 export * from "./invite.js";
+export * from "../operation.js";

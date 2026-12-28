@@ -13,14 +13,19 @@
 // 27.12.2026: Die CI prüft die Grenzen jetzt bei jedem Lauf (vorher niemand: ein Import in assetBridge.ts hatte 73 kB ins
 // Startskript geholt). Stand Start-JS 552 kB, CSS 94 kB. Damit ein kleiner Zuwachs nicht jeden offenen PR rot macht:
 // JS-Grenze 555 → 570 kB, CSS 95 → 97 kB. Wer darüber kommt, sucht zuerst den festen Import.
+// 28.12.2026: Zusammenführen von Listen, Zellen mit mehreren Einträgen, Terminserien und nach einer Sicherung des Servers
+// (merge-lists.ts, sync/client.ts) braucht schon der erste Abgleich – Worker 238 → 244 kB; Worker-Grenze 243 → 249 kB.
 // 28.12.2026: Der erste Abgleich fragt vor dem Senden nach Seiten, die am Server endgültig gelöscht sind
 // (sync/gone-on-server.ts, 2 kB), und die Gliederung nennt eigene Apps, damit die Leiste beim Laden nicht springt
 // (brain/app-builder/model.ts, 1 kB). Beides gehört vor `init` – Worker 240 → 243,1 kB; Worker-Grenze 243 → 246 kB.
+// 28.12.2026: Angefangene Texte und Zellen kommen vor dem ersten Bild vom Gerät zurück (shell/draftsOnDevice.ts,
+// cellDrafts.ts), und fehlender Speicher wird gleich gemeldet (StorageAlert.tsx, storageLoss.ts), zusammen 8 kB, die nicht
+// später laden können – Start-JS 567 → 575 kB; JS-Grenze 570 → 577 kB. Der Worker trägt beide Teile oben: 252 kB, Grenze 254 kB.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 
-const BUDGET_KB = { js: 570, css: 97, worker: 246 };
+const BUDGET_KB = { js: 577, css: 97, worker: 254 };
 const dir = new URL("../dist/assets/", import.meta.url).pathname;
 const html = readFileSync(new URL("../dist/index.html", import.meta.url), "utf8");
 const entry = (ext) => {

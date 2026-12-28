@@ -35,6 +35,34 @@ it("asks once, in the running answer, and answers exactly that request after its
   } finally { root.unmount(); host.remove(); vi.unstubAllGlobals(); }
 });
 
+it("does not show a step as running after the answer was cut off, and says what to check before Retry", () => {
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} unobserve() {} });
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }));
+  const host = document.body.appendChild(document.createElement("main")), root = createRoot(host);
+  const mail: StoredChatEvent[] = [{ type: "userMessage", text: "send it" }, { type: "toolUse", id: "call_0", name: "send_mail", input: { to: "ada@example.com" } }];
+  const read: StoredChatEvent[] = [{ type: "userMessage", text: "look" }, { type: "toolUse", id: "call_0", name: "search_pages", input: { query: "a" } }];
+  const show = (events: StoredChatEvent[], p: { running?: boolean; resumable?: boolean }) => flushSync(() => root.render(<ChatMessages items={foldTranscript(events).items} running={p.running ?? false}
+    resumable={p.resumable ?? true} empty={null} approvals={[]} onRetry={() => undefined} onAnswer={() => undefined} />));
+  try {
+    show(mail, {});
+    expect(host.querySelector(".chat-step")?.textContent).toContain("Not confirmed");
+    expect(host.textContent).toContain("may already be done. Check before you retry.");
+    // Whether it was allowed before the app went away is not stored, so it may have run as well.
+    show([...mail, { type: "permissionRequest", id: "call_0", name: "send_mail", input: { to: "ada@example.com" } } as StoredChatEvent], {});
+    expect(host.querySelector(".chat-step")?.textContent).toContain("Not confirmed");
+    expect(host.textContent).toContain("may already be done. Check before you retry.");
+    // Another window can still be working on it.
+    show(mail, { resumable: false });
+    expect(host.textContent).not.toContain("Not confirmed");
+    show(mail, { running: true });
+    expect(host.textContent).not.toContain("Not confirmed");
+    show([...mail, ...read], { running: true });
+    expect(host.textContent).toContain("Not confirmed");
+    show(read, {});
+    expect(host.textContent).not.toContain("Check before you retry");
+  } finally { root.unmount(); host.remove(); vi.unstubAllGlobals(); }
+});
+
 it("ein langes Gespräch steht ohne `chat` (CLI, Coding) gleich ganz da, im Chat zuerst mit den neuesten Nachrichten", () => {
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} unobserve() {} });
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }));

@@ -24,6 +24,8 @@ const { SharePanel } = await import("./Share.js");
 let links: ShareLinkInfo[], calls: string[], failCreate: boolean, shareURL: string | undefined, roleRoute: boolean, me: Promise<void> | undefined;
 /** Links, deren Änderung oder Widerruf der Server ablehnt (Status), und ob er den Stand noch zeigt. */
 let refuse: Record<string, number>, readable: boolean;
+/** So viele Antworten auf einen neuen Link kommen nicht an; `ops`: die Kennungen dieser Anfragen. */
+let lost: number, ops: (string | null)[];
 let people: { id: string; userID: string; name: string; role: string }[], members: Promise<unknown[]> | undefined;
 let view: ReturnType<typeof mountView> | undefined;
 const link = (id: string, more: Partial<ShareLinkInfo> = {}): ShareLinkInfo => ({ id, kind: "access", role: "edit", pageID: "P1", label: null, active: true, ...more });
@@ -33,7 +35,7 @@ beforeEach(() => {
   state.secrets.clear(); state.copied = []; state.deaf = false; state.vault = undefined;
   people = []; members = undefined;
   links = []; calls = []; failCreate = false; shareURL = undefined; roleRoute = true; me = undefined;
-  refuse = {}; readable = true;
+  refuse = {}; readable = true; lost = 0; ops = [];
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) { this.open = true; };
   HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) { this.open = false; };
@@ -53,8 +55,10 @@ beforeEach(() => {
     }
     if (method === "DELETE" || pathname.endsWith("/revoke")) { links = links.filter((l) => !pathname.includes("/" + l.id)); return Response.json({}); }
     if (method === "POST" && pathname.endsWith("/links")) {
+      ops.push(new URL(input).searchParams.get("op"));
       if (failCreate) return Response.json({ error: "no" }, { status: 500 });
-      const body = JSON.parse(String(init?.body)) as Partial<ShareLinkInfo>, made = link("new" + links.length, { kind: body.kind!, role: body.role! });
+      const body = JSON.parse(String(init?.body)) as Partial<ShareLinkInfo>, made = link("new" + links.length, { kind: body.kind!, role: body.role!, label: body.label ?? null });
+      if (lost > 0) { lost--; throw new TypeError("Failed to fetch"); }
       links = [...links, made];
       return Response.json({ ...made, path: "/s/secret-" + made.id });
     }
@@ -249,6 +253,26 @@ it("Lässt sich der Stand nach einem Fehler nicht lesen, sagt das Panel, dass ei
   vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => { const r = await real(input, init); if (input.endsWith("/b/role")) readable = false; return r; });
   await chooseRole("Can view");
   await vi.waitFor(() => expect(document.body.textContent).toContain("Part of the change may have been made"));
+});
+
+it("Kommt auf „Invite“ keine Antwort, meint der nächste Klick dieselbe Einladung; danach ist es eine neue", async () => {
+  view = mountView(panel());
+  await ready();
+  const invite = async (count: number) => {
+    view!.type("Invite", "Mia");
+    await vi.waitFor(() => expect(view!.maybeButton("Invite")?.disabled).toBe(false));
+    view!.press("Invite");
+    await vi.waitFor(() => { expect(ops.length).toBe(count); expect(copy()?.disabled).toBe(false); });
+  };
+  lost = 1;
+  await invite(1);
+  expect(document.body.textContent).toContain("Can't reach the server");
+  await invite(2);
+  await vi.waitFor(() => expect(document.body.textContent).toContain("Invite link for Mia copied."));
+  await invite(3);
+  expect(ops[0]).toMatch(/^[\w-]{16,64}$/);
+  expect(ops[1]).toBe(ops[0]);
+  expect(ops[2]).not.toBe(ops[0]);
 });
 
 const MIA = { id: "m1", login: "mia@example.org", name: "Mia", role: "member", shareUser: "u-mia" };

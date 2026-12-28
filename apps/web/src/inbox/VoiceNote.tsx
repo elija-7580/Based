@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { BasedButton, BasedDialog } from "@based/ui/astryx";
+import { BasedAsk, BasedButton, BasedDialog } from "@based/ui/astryx";
 import { comboLabel } from "@based/ui";
 import type { AudioCapture, QuickCapture } from "@based/brain";
 import { listenForVoiceNote } from "../desktop.js";
@@ -9,7 +9,7 @@ import { meetingHost } from "../editorSlot.js";
 import { startBrowserCapture } from "../meeting/capture.js";
 import type { StoreClient } from "../worker/client.js";
 import { prepareCapture, transcribeCapture } from "./capture.js";
-import { discardRecording, journalRecording, recoverRecordings } from "../capture/recordingJournal.js";
+import { discardRecording, journalRecording, RECORDING_UNKEPT, recoverRecordings } from "../capture/recordingJournal.js";
 import { VoiceRecording } from "../components/viewParts.js";
 import { isGuest } from "../shell/guest.js";
 import { deviceNode } from "../shell/storage.js";
@@ -24,7 +24,7 @@ export function toggleVoiceNote() {
 interface Draft { id: string; at: number; file: File; duration: number; item?: QuickCapture }
 type State =
   | { kind: "request" | "saving" }
-  | { kind: "recording"; capture: AudioCapture; paused: boolean; id: string; journal: ReturnType<typeof journalRecording> }
+  | { kind: "recording"; capture: AudioCapture; paused: boolean; id: string; journal: ReturnType<typeof journalRecording>; /** Liegt nur im Arbeitsspeicher. */ unkept?: boolean }
   | { kind: "error"; message: string; draft?: Draft };
 
 function Download({ file }: { file: File }) {
@@ -120,11 +120,23 @@ export function VoiceNote({ client, enabled, recover = true, onSaved }: {
     try {
       // Jedes Stück geht sofort auf die Platte: wird die App vor „Stop“ beendet, ist die Aufnahme beim nächsten Start da.
       const id = crypto.randomUUID();
-      const journal = journalRecording(device(), id, Date.now());
-      const capture = await startBrowserCapture({ systemAudio: false, onChunk: (c) => journal.append(c.data as Blob, c.end) })
+      let unkept = false, ended = false;
+      const journal = journalRecording(device(), id, Date.now(), undefined, () => {
+        unkept = true;
+        if (current.current?.kind === "recording" && current.current.id === id) change({ ...current.current, unkept });
+      });
+      // Mikrofon abgezogen oder entzogen: es kommt nichts mehr dazu. Sichern, was da ist, statt weiter „Recording“ zu zeigen.
+      const lostMicrophone = () => {
+        ended = true;
+        if (current.current?.kind !== "recording" || current.current.id !== id) return;
+        client.showNotice("The microphone was disconnected, so the recording stopped.");
+        void stop();
+      };
+      const capture = await startBrowserCapture({ systemAudio: false, onChunk: (c) => journal.append(c.data as Blob, c.end), onEnded: lostMicrophone })
         .catch((e: unknown) => { void journal.discard(); throw e; });
       if (current.current !== request) { await capture.stop(); void journal.discard(); return; }
-      change({ kind: "recording", capture, paused: false, id, journal });
+      change({ kind: "recording", capture, paused: false, id, journal, unkept });
+      if (ended) lostMicrophone();
     } catch {
       if (current.current === request) change({ kind: "error", message: "Microphone unavailable. Allow access in system or browser settings and try again." });
     }
@@ -178,6 +190,7 @@ export function VoiceNote({ client, enabled, recover = true, onSaved }: {
       if (state.paused) state.capture.resume(); else state.capture.pause();
       change({ ...state, paused: !state.paused });
     }} />}
+    {state.kind === "recording" && state.unkept ? <span role="alert" className="t-desc">{RECORDING_UNKEPT}</span> : null}
     {state.kind === "error" && <span role="alert" className="t-desc">{state.message}</span>}
     {draft && <>
       <Download file={draft.file} />
@@ -191,9 +204,5 @@ export function VoiceNote({ client, enabled, recover = true, onSaved }: {
 export function Discard({ onDiscard }: { onDiscard: () => void }) {
   const [asking, setAsking] = useState(false);
   if (!asking) return <BasedButton label="Discard unsaved recording" variant="ghost" onClick={() => setAsking(true)} />;
-  return <>
-    {/* „Keep“ steht dort, wo eben geklickt wurde: ein Doppelklick verwirft nichts. */}
-    <BasedButton label="Keep recording" variant="ghost" onClick={() => setAsking(false)} />
-    <BasedButton label="Discard forever" variant="danger" onClick={onDiscard} />
-  </>;
+  return <BasedAsk label="Discard forever" onConfirm={onDiscard} cancelLabel="Keep recording" onCancel={() => setAsking(false)} />;
 }

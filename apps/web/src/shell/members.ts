@@ -5,7 +5,7 @@
 // des Besitzers. Admins arbeiten wie der Besitzer, Mitglieder sehen nur Freigegebenes. Der Server verschickt keine
 // Mail: Einladen und Zurücksetzen geben einen Einmal-Code, den man selbst weitergibt.
 import type { SyncConfig } from "../worker/protocol.js";
-import { call, failure, sessionFrom, thisDeviceName } from "./account.js";
+import { call, failure, NoAnswer, once, SecondFactorNeeded, sessionFrom, thisDeviceName } from "./account.js";
 import { rememberGuest } from "./guest.js";
 import { secretVault } from "./storage.js";
 
@@ -104,14 +104,19 @@ const leaving = new Set<string>();
  * vor der Antwort aufs Abmelden – das ist dann kein entzogener Zugang.
  */
 export const signedOutHere = (token: string): boolean => leaving.has(token);
+const signedOut = new Set<string>();
+/** Hat sich die Person hier selbst abgemeldet? Was dabei verloren geht, stand schon in der Rückfrage (MemberAccount.tsx). */
+export const agreedToSignOut = (token: string): boolean => signedOut.has(token);
 /** Abmelden am Server. Kennt er die Anmeldung schon nicht mehr (401), ist das Ziel erreicht. */
 export async function signOutMember(server: SyncConfig): Promise<void> {
   leaving.add(server.token);
+  signedOut.add(server.token);
   try {
     const r = await call(server.url, "/members/v1/me/logout", { token: server.token, body: {} });
     if (!r.ok && r.status !== 401) throw await failure(r, "Could not sign out.");
   } catch (e) {
     leaving.delete(server.token);
+    signedOut.delete(server.token);
     throw e;
   }
 }
@@ -130,9 +135,15 @@ export async function deleteOwnAccount(server: SyncConfig, proof: { current: str
 
 /** Einladung oder Zurücksetzen einlösen: die Person setzt ihr Passwort, dieses Gerät ist danach angemeldet. */
 export async function joinWithCode(url: string, code: string, password: string, request?: typeof fetch, secondFactor?: string): Promise<SyncConfig> {
-  const r = await call(url, "/members/v1/join", { body: { code: code.trim(), password, device: thisDeviceName(), secondFactor }, ...(request ? { request } : {}) });
-  if (!r.ok) throw await failure(r, "Could not use this code.");
-  return sessionFrom(url, await r.json().catch(() => undefined));
+  return once(["join", url, code.trim()].join("\n"), async () => {
+    const r = await call(url, "/members/v1/join", { body: { code: code.trim(), password, device: thisDeviceName(), secondFactor }, ...(request ? { request } : {}) });
+    if (!r.ok) throw await failure(r, "Could not use this code.");
+    return sessionFrom(url, await r.json().catch(() => undefined));
+  }, async (e) => {
+    // Die Adresse steckt im Code, nur die Person kennt sie: Anmelden kann hier niemand für sie.
+    if (e instanceof NoAnswer || e instanceof SecondFactorNeeded) return undefined;
+    throw new Error("Your first try may have worked. Go back to sign in and use your email and the password you just chose.");
+  });
 }
 
 /** Tokens eines Mitglieds (`bdu_`): es sieht nur Freigegebenes, also kein Token für den Arbeitsbereich dieses Geräts. */

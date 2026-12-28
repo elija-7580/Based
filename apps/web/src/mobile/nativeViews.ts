@@ -4,6 +4,7 @@
 // Diagramm, Karte, Formular und Dashboard als Teil `list` der Hülle. Was darin steht, beschreibt packages/database-ui
 // (layouts/SystemViews.tsx); hier bekommt es die Form, die SwiftUI liest (apps/mobile/ios/App/Screens/View*.swift).
 import type { SystemChart, SystemListProps, SystemPin, SystemPlaceRow, SystemQuestion, SystemRow } from "@based/database-ui";
+import type { Delivery } from "../database/useDelivery.js";
 import type { NativeItem } from "./nativeForm.js";
 import type { nativeRows, NativeAction, NativeHandlers, NativeLead, NativeRow } from "./nativeScreens.js";
 
@@ -22,7 +23,7 @@ export interface NativeQuestions {
   /** Ohne ihn ist die Datenbank gesperrt. */
   submit?: string; responses: string;
   /** Der Dank nach dem Absenden. */
-  done?: { title: string; text: string; button: string };
+  done?: { title: string; text: string; button: string; /** Noch nicht beim Server (Gast). */ symbol?: string };
 }
 export interface NativeDashboard { widgets: { id: string; title: string; symbol?: string; detail?: string; note?: string; chart?: SystemChart; rows?: NativeRow[]; /** Hat eine ganze Ansicht. */ open?: true; /** Dort stehen noch mehr Zeilen. */ more?: string }[] }
 
@@ -48,8 +49,16 @@ function question(q: SystemQuestion): NativeQuestions["questions"][number] {
 /** Das Kästchen einer Aufgabe, oder nur ihr Stand, wo er sich nicht ändern lässt. */
 export const checkLead = ({ done, fixed }: Pick<SystemRow, "done" | "fixed">): NativeLead => ({ ...(fixed ? { state: done ? "done" as const : "open" as const } : { check: true as const }), ...(done ? { on: true as const } : {}) });
 
+/** Was nach dem Absenden dasteht. Ein Gast hat keinen Speicher: Seine Antwort ginge mit der App verloren, bis der Server sie hat. */
+const thanks = (submitted: number, delivery: Delivery): NonNullable<NativeQuestions["done"]> => ({
+  ...(delivery === "sent" ? { title: submitted === 1 ? "Response submitted" : `${submitted} responses submitted`, text: "A new page was added to the database." }
+    : delivery === "sending" ? { title: "Sending your response…", text: "Keep the app open until it’s sent.", symbol: "arrow.up.circle" }
+      : { title: "Not sent yet", text: "Can’t reach the server. Keep the app open: your response is sent as soon as the server answers.", symbol: "exclamationmark.circle" }),
+  button: "Submit another response",
+});
+
 /** `closed`: Hier entsteht keine Zeile über das Feld der Liste. */
-export function nativeViews(list: SystemListProps, rows: ReturnType<typeof nativeRows>): { model: { chart?: NativeChart; map?: NativeMap; form?: NativeQuestions; dashboard?: NativeDashboard }; on: NativeHandlers; closed: boolean } {
+export function nativeViews(list: SystemListProps, rows: ReturnType<typeof nativeRows>, delivery: Delivery = "sent"): { model: { chart?: NativeChart; map?: NativeMap; form?: NativeQuestions; dashboard?: NativeDashboard }; on: NativeHandlers; closed: boolean } {
   const { chart, map, form, dashboard } = list;
   const row = (r: SystemRow | SystemPlaceRow, actions: readonly (NativeAction & { run: () => void })[] = []): NativeRow => {
     const { done, due } = r as SystemRow, lead: NativeLead | undefined = done === undefined ? r.icon ? { emoji: r.icon } : undefined : checkLead(r as SystemRow);
@@ -75,7 +84,7 @@ export function nativeViews(list: SystemListProps, rows: ReturnType<typeof nativ
     model: { form: {
       title: form.title, ...(form.description ? { description: form.description } : {}), ...(form.error ? { error: form.error } : {}), ...(form.refused ? { tries: form.refused } : {}), questions: form.questions.map(question),
       ...(list.locked ? {} : { submit: "Submit" }), responses: `${form.responses.toLocaleString("en-US")} ${form.responses === 1 ? "page" : "pages"} in this database`,
-      ...(form.submitted ? { done: { title: form.submitted === 1 ? "Response submitted" : `${form.submitted} responses submitted`, text: "A new page was added to the database.", button: "Submit another response" } } : {}),
+      ...(form.submitted ? { done: thanks(form.submitted, delivery) } : {}),
     } },
     // „Submit“ sagt, ob es ging: Die Hülle rollt sonst zur ersten Frage, an der etwas fehlt.
     // Abgeschickt ist abgeschickt: Was danach noch kommt, gehört nicht in das nächste, leere Formular.

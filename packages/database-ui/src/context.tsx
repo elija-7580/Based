@@ -72,7 +72,17 @@ export interface FileHost {
 
 /** Agent oder Squad, dem man eine Zeile geben kann: `value` ist der Personen-Wert (`agent:<id>`, `squad:<id>`). */
 export interface Assignable { value: string; name: string; kind: "agent" | "squad" }
-export const ShellSlots = createContext<{ renderForm?: ((p: FormRenderProps) => ReactNode) | undefined; /** Zeichnet das System die Liste (iPhone-App), beschreibt sie sich hierüber (layouts/SystemList.tsx). */ renderSystemList?: ((p: SystemListProps) => ReactNode) | undefined; /** Ebenso die Eigenschaften einer Zeile (layouts/SystemFields.tsx). */ renderSystemFields?: ((p: SystemFieldsProps) => ReactNode) | undefined; files?: FileHost | undefined; ai?: AutofillWriter | undefined; databases?: DatabaseSource | undefined; people?: (() => Promise<string[]>) | undefined; assignees?: (() => readonly Assignable[]) | undefined; relations?: RelationSource | undefined; mentions?: MentionHost | undefined }>({});
+export const ShellSlots = createContext<{ renderForm?: ((p: FormRenderProps) => ReactNode) | undefined; /** Zeichnet das System die Liste (iPhone-App), beschreibt sie sich hierüber (layouts/SystemList.tsx). */ renderSystemList?: ((p: SystemListProps) => ReactNode) | undefined; /** Ebenso die Eigenschaften einer Zeile (layouts/SystemFields.tsx). */ renderSystemFields?: ((p: SystemFieldsProps) => ReactNode) | undefined; files?: FileHost | undefined; ai?: AutofillWriter | undefined; databases?: DatabaseSource | undefined; people?: (() => Promise<string[]>) | undefined; assignees?: (() => readonly Assignable[]) | undefined; relations?: RelationSource | undefined; mentions?: MentionHost | undefined; cellDrafts?: CellDrafts | undefined }>({});
+
+/**
+ * Der Text einer offenen Zelle steht erst beim Schließen in der Zeile (sonst spränge die sortierte Tabelle beim Tippen und
+ * jede Pause wäre ein Schritt für Undo). Bis dahin merkt die Shell ihn sich hier, falls die App vorher endet;
+ * `restoreCell` (logic/cellDraft.ts) trägt ihn beim nächsten Start ein. Text leer lassen heißt auch: merken.
+ */
+export interface CellDrafts {
+  keep(rowID: string, propID: string, opened: string, text: string): void;
+  drop(rowID: string, propID: string): void;
+}
 
 /**
  * Abnahme G-3: „@“ in einer Textzelle. Die Auswahl gehört der Shell (dieselbe wie in Kommentaren und im Editor);

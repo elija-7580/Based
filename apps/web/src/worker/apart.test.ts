@@ -31,6 +31,14 @@ it("bietet eine Änderung an, und nur das erste Fenster bekommt sie", () => {
   expect(apart.take(offered)).toEqual([]);
 });
 
+it("auch was ein Fenster ohne Echtzeit-Text schickt, wird einem mit angeboten", () => {
+  observe();
+  const b = store.blocks.get("x")!;
+  // Wie `applyLocal`: mit den Stempeln des Fensters
+  store.transact("Edit", (tx) => tx.put({ kind: "block", data: { ...b, text: "one two three", stamp: store.clock.now() } }), { undoable: false, keepStamps: true });
+  expect(apart.take(offered)).toEqual([{ key: offered[0], id: "x", before: "one two", after: "one two three" }]);
+});
+
 it("Text aus dem Fenster selbst, Zusammengeführtes und Häkchen zählen nicht", () => {
   const stop = observe(["x"]);
   type("one two three");
@@ -157,6 +165,54 @@ it("führt mit dem zusammen, was inzwischen getippt wurde, und schreibt nichts d
   const edit = { before: "one two", after: "one two three" };
   expect(withEdit(edit, "zero one two")).toBe("zero one two three");
   expect(withEdit(edit, "zero one two three")).toBe("zero one two three");
+});
+
+it("leitet ein Fenster seinen Text ab, bevor es die Änderungen kennt, bleiben sie gespeichert", () => {
+  observe();
+  type("one two t");
+  type("one two th");
+  expect(apart.within("x", "one two")).toBe("one two th");
+  // Kennt es sie schon, auch nur zum Teil, stehen sie nicht doppelt da; was es selbst hat, bleibt
+  expect(apart.within("x", "one two t")).toBe("one two th");
+  expect(apart.within("x", "one two th")).toBe("one two th");
+  expect(apart.within("x", "zero one two")).toBe("zero one two th");
+  expect(apart.within("y", "one two")).toBe("one two");
+  apart.done(apart.take(offered).map((e) => e.key));
+  expect(apart.within("x", "one two")).toBe("one two");
+});
+
+// 28.12.2026: In einer neuen Zeile getippt, bevor ihr Echtzeit-Text da war. Das Fenster schrieb es beim Binden selbst ins
+// Y.Doc, übernahm es danach noch einmal von hier, und es stand doppelt da.
+it("Getipptes in einer neuen Zeile gilt als erledigt, sobald dasselbe Fenster dafür Echtzeit-Text hat, das andere nicht", () => {
+  let window = 1;
+  store.observe((c) => apart.note(c, new Set(), { window, soon: ["x"] }));
+  type("one two O");
+  type("one two Ow");
+  window = 2;
+  type("zero one two Ow");
+  apart.bound({ window: 1, bound: ["x"] });
+  expect(apart.within("x", "one two opens Ow t")).toBe("zero one two opens Ow t");
+  expect(apart.take(offered).map((e) => e.after)).toEqual(["zero one two Ow"]);
+});
+
+it("gelöschte Buchstaben kommen dabei nicht zurück", () => {
+  observe();
+  type("one tw");
+  expect(apart.within("x", "one two")).toBe("one tw");
+  type("");
+  expect(apart.within("x", "one two")).toBeUndefined();
+});
+
+it("übernimmt sie kein Fenster, geht der Record noch einmal hinaus, auch wenn sie darin steht", () => {
+  observe();
+  type("one two three");
+  apart.overwritten(["x"]);
+  const before = store.blocks.get("x")!.stamp!, seen: string[] = [];
+  store.observe((c) => seen.push(c.origin));
+  vi.advanceTimersByTime(6000);
+  expect(store.blocks.get("x")!.text).toBe("one two three");
+  expect(store.blocks.get("x")!.stamp).not.toEqual(before);
+  expect(seen).toEqual(["local"]);
 });
 
 it("Astra E18-003: Überschriebenes liegt auf dem Gerät, bis es übernommen ist, und der nächste Start holt es nach", () => {

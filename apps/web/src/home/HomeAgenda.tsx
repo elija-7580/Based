@@ -49,7 +49,7 @@ export function HomeAgenda({ lastMeeting, client, state, onNavigate, day, onDay,
         return <li key={at} data-today={i === 0 ? "" : undefined} data-active={active ? "" : undefined}>
           <span className="t-meta" aria-hidden="true">{i === 0 ? "Today" : dayText(at, "weekday")}</span>
           <BasedButton label={String(date.getDate())} variant={active ? "primary" : "ghost"}
-            ariaLabel={(active ? "Show all days, selected " : "Show ") + label + ", " + count + " scheduled"}
+            ariaLabel={(active ? "Show all days, selected " : "Show ") + label + ", " + count + (all.groups.some(g => g.cut?.includes(at)) ? "+" : "") + " scheduled"}
             onClick={() => onDay(active ? undefined : at)} />
         </li>;
       })}

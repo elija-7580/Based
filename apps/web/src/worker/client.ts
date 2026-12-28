@@ -45,7 +45,7 @@ export interface ShellState {
   /** Drive: alle Dateien und Ordner, sobald der Bereich einmal geöffnet war. */
   drive?: DriveSnapshot;
   /** BSD-163: letzter Hinweis aus dem Worker (`id` zählt hoch, damit derselbe Text erneut erscheint). */
-  notice?: { id: number; message: string };
+  notice?: { id: number; message: string; lasting?: boolean };
 }
 
 const INITIAL: ShellState = { ready: false, outline: undefined, titles: new Map(), status: { state: "starting", persistent: false, canUndo: false, canRedo: false } };
@@ -60,7 +60,7 @@ export class RequestCancelled extends Error {
 /** BSD-336: Anfragen, die etwas speichern (Lesen, Suchen, Öffnen zählen nicht). */
 const WRITE_TYPES = new Set(["command", "applyLocal", "commitImport", "importAsset", "assetPut", "ydocSave", "discardImport", "linkObjects", "unlinkObjects", "undoUnlink",
   "completeDue", "completeTodo", "todoToTask", "hybridStructure", "hybridContent", "importTemplates"]);
-const READ_COMMANDS = new Set(["pageAncestors", "templates", "templatePreview", "templateEntries"]);
+const READ_COMMANDS = new Set(["pageAncestors", "pageDeleted", "textArriving", "unsentText", "templates", "templatePreview", "templateEntries"]);
 const READ_CALLS = new Set<CallsQuery["op"]>(["list", "get", "search", "contacts", "followUpSource"]);
 const receiptWrites = new Set<AgentAction["op"]>(["calendarImport", "calendarChange", "saveCapture"]);
 /** Was Agenten, Chat, Drive und Brain nur lesen. Alles andere zählt als Änderung: Eine neue Aktion fragt lieber einmal zu viel nach (C18-7). */
@@ -219,9 +219,10 @@ export class StoreClient {
     const keys: string[] = [];
     try { for (let i = 0; i < storage.length; i++) { const k = storage.key(i); if (k?.startsWith(JOURNAL_PREFIX)) keys.push(k); } } catch { return 0; }
     for (const k of keys.sort()) {
-      let left: UnsavedEdit[] = [];
+      let left: UnsavedEdit[] = [], at: number | undefined;
       try {
-        const v = JSON.parse(storage.getItem(k) ?? "null") as { v?: unknown; upserts?: unknown; edits?: unknown } | null;
+        const v = JSON.parse(storage.getItem(k) ?? "null") as { v?: unknown; at?: unknown; upserts?: unknown; edits?: unknown } | null;
+        if (typeof v?.at === "number") at = v.at;
         if (v?.v === 1 && Array.isArray(v.upserts)) {
           const upserts = v.upserts as WireRecord[], byKey = new Map(upserts.map((r) => [recordKeyOf(r) as string, r]));
           left = Array.isArray(v.edits)
@@ -232,10 +233,10 @@ export class StoreClient {
       while (left.length) {
         const { seen, expected, upserts, deletions } = left[0]!;
         // Scheitert es (auch: der Store-Tab hat inzwischen keinen dauerhaften Speicher), bleibt der Rest für den nächsten Start.
-        await this.request({ type: "applyLocal", pageID: "", upserts, deletions, lww: true, ...(seen.length ? { expected, seen } : {}) });
+        await this.request({ type: "applyLocal", pageID: "", upserts, deletions, lww: true, ...(seen.length || expected.length ? { expected, seen, ...(at !== undefined && deletions.length ? { at } : {}) } : {}) });
         n += upserts.length + deletions.length;
         left = left.slice(1);
-        if (left.length) try { storage.setItem(k, JSON.stringify({ v: 1, at: Date.now(), upserts: left.flatMap((e) => e.upserts), edits: left.map((e) => ({ ...e, upserts: e.upserts.map(recordKeyOf) })) })); } catch { /* bleibt vollständig; zweimal nachholen schadet nicht */ }
+        if (left.length) try { storage.setItem(k, JSON.stringify({ v: 1, at: at ?? Date.now(), upserts: left.flatMap((e) => e.upserts), edits: left.map((e) => ({ ...e, upserts: e.upserts.map(recordKeyOf) })) })); } catch { /* bleibt vollständig; zweimal nachholen schadet nicht */ }
       }
       try { storage.removeItem(k); } catch { /* gesperrt */ }
     }
@@ -378,7 +379,7 @@ export class StoreClient {
         return;
       }
       case "drive": this.set({ drive: ev.snapshot }); return;
-      case "notice": this.set({ notice: { id: (this.state.notice?.id ?? 0) + 1, message: ev.message } }); return;
+      case "notice": this.set({ notice: { id: (this.state.notice?.id ?? 0) + 1, message: ev.message, ...(ev.lasting ? { lasting: true } : {}) } }); return;
       case "pageChanges": this.replicas.get(ev.pageID)?.receive(ev.upserts, ev.deletions, ev.corrected); return;
       case "localModelProgress": for (const f of this.modelProgress) f(ev); return;
     }
@@ -588,8 +589,8 @@ export class StoreClient {
   }
 
   /** BSD-278: fällige Aufgaben aus den Datenbanken für den rechten Bogen der Startseite. */
-  dueItems(fromMs: number, toMs: number, limit?: number): Promise<DueItem[]> {
-    return this.request({ type: "dueItems", fromMs, toMs, ...(limit ? { limit } : {}) });
+  dueItems(fromMs: number, toMs: number, limit?: number, cuts?: readonly number[]): Promise<DueItem[]> {
+    return this.request({ type: "dueItems", fromMs, toMs, ...(limit ? { limit } : {}), ...(cuts ? { cuts } : {}) });
   }
 
   /** Kalender: Datenbanken mit Datum, deren Seiten dort stehen können, und ihre Seiten im Fenster. */
@@ -787,8 +788,15 @@ export class StoreClient {
     return this.request<LocalModelInfo[]>({ type: "localModels", action, consent: [...consent] });
   }
 
+  /** Text, den der Server noch nicht hat. Antwortet der Store-Tab nicht, wartet niemand auf ihn. */
+  unsentText(): Promise<string> {
+    return Promise.race([this.command<string>({ op: "unsentText" }).catch(() => ""), new Promise<string>((r) => setTimeout(() => r(""), 3000))]);
+  }
+
   /** Vor einem Push: getrennten Echtzeit-Text abgleichen oder verwerfen (editorSlot.tsx). */
   onLiveText: ((discard: boolean, at: number) => void) | undefined;
+  /** Die Verbindung des Echtzeit-Texts ist abgebrochen, oder der Server hat sie beendet. */
+  onLiveTextLost: (() => void) | undefined;
 
   /** Texte, die über Echtzeit-Text hinausgingen (Ausgangsstand für das Zusammenführen). */
   liveTextSent(texts: readonly LiveText[], confirmed: boolean): Promise<boolean> {

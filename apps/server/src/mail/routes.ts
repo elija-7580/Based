@@ -7,8 +7,9 @@
 import { MAIL_IMAGE_COUNT, mailImageLoader, type MailImageLoader } from "./images.js";
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { MAIL_FILE_COUNT, MAIL_FLAG_COLORS, MailError, REVIEW_MAX, type MailAccountPatch } from "@based/brain/mail";
+import { MAIL_FILE_COUNT, MAIL_FLAG_COLORS, MAIL_UNSURE, MailError, REVIEW_MAX, type MailAccountPatch } from "@based/brain/mail";
 import { json, type RouteResult, type Router } from "../router.js";
+import type { OnceRule } from "../once.js";
 import type { ContactsSync } from "../contacts-sync.js";
 import { shareMailAccount } from "./share.js";
 import type { MailService } from "./service.js";
@@ -82,9 +83,16 @@ function read<T>(schema: z.ZodType<T>, body: Buffer): { ok: true; value: T } | {
 }
 
 const failed = (e: unknown): RouteResult => {
-  if (e instanceof MailError) return { status: e.status >= 400 && e.status <= 599 ? e.status : 500, json: { error: e.message, ...(e.field ? { field: e.field } : {}) } };
+  if (e instanceof MailError) return { status: e.status >= 400 && e.status <= 599 ? e.status : 500, json: { error: e.message, ...(e.field ? { field: e.field } : {}) },
+    // Vor dem Übertragen gescheitert oder ausdrücklich abgelehnt: sicher nicht gesendet (service.ts `submit`).
+    ...((e as { notSent?: unknown }).notSent === true ? { undone: true } : {}) };
   throw e;
 };
+
+/** Anfragen mit Kennung (once.ts): was jemand prüfen soll, wenn offen ist, ob es geschah. */
+const done = () => json({ ok: true });
+const once = (unsure: string, more: Omit<OnceRule, "unsure"> = {}): { once: OnceRule } => ({ once: { unsure, ...more } });
+const SENT = once(MAIL_UNSURE.send, { done }), DRAFT = once(MAIL_UNSURE.draft, { done });
 
 /** Dateiname für `Content-Disposition`: eine ASCII-Fassung und die echte (RFC 6266 / RFC 5987). */
 export function contentDisposition(name: string): string {
@@ -136,12 +144,12 @@ export function registerMailRoutes(router: Router, mail: MailService, contacts?:
       return json({ account: await mail.finishGmail(input.value.state, input.value.code,
         email => contacts?.hasGoogleSource(email) === true) });
     } catch (e) { return failed(e); }
-  });
+  }, once("The account may already be connected. Check Connections before you sign in again."));
   router.add("POST", "/mail/v1/gmail/workspace", async ({ body, signal }) => {
     const input = read(workspaceRequest, body);
     if (!input.ok) return input.reply;
     try { return json(await mail.workspaceTool(input.value, signal)); } catch (e) { return failed(e); }
-  });
+  }, once("It may already have happened. Check there before you try again."));
   router.add("POST", "/mail/v1/gmail/labels", async ({ body }) => {
     const input = read(z.object({
       ids: z.array(id).min(1).max(200), change: z.object({ label: text(1024).min(1), add: z.boolean() }).strict().optional(),
@@ -155,7 +163,7 @@ export function registerMailRoutes(router: Router, mail: MailService, contacts?:
     const input = read(accountInput, body);
     if (!input.ok) return input.reply;
     try { return json({ account: await mail.addAccount(input.value) }, 201); } catch (e) { return failed(e); }
-  });
+  }, once("The account may already be connected. Check Connections before you try again.", { again: true }));
   router.add("POST", "/mail/v1/accounts/test", async ({ body }) => {
     const input = read(accountInput, body);
     if (!input.ok) return input.reply;
@@ -188,7 +196,7 @@ export function registerMailRoutes(router: Router, mail: MailService, contacts?:
     if (!input.ok) return input.reply;
     const { accountId, name, path } = input.value;
     try { return json({ folder: path !== undefined ? await mail.renameFolder(accountId, path, name) : await mail.createFolder(accountId, name) }); } catch (e) { return failed(e); }
-  });
+  }, once("The folder may already have changed. Check your folders before you try again."));
   router.add("POST", "/mail/v1/folders/delete", async ({ body }) => {
     const input = read(z.object({ accountId: id, path: text(1000).min(1) }).strict(), body);
     if (!input.ok) return input.reply;
@@ -259,7 +267,7 @@ export function registerMailRoutes(router: Router, mail: MailService, contacts?:
     }).strict(), body);
     if (!input.ok) return input.reply;
     try { return json({ search: await mail.saveSearch(input.value) }); } catch (e) { return failed(e); }
-  });
+  }, once("The search may already be saved. Check your saved searches before you try again."));
   router.add("POST", "/mail/v1/searches/delete", async ({ body }) => {
     const input = read(z.object({ id: text(200) }).strict(), body);
     if (!input.ok) return input.reply;
@@ -273,18 +281,18 @@ export function registerMailRoutes(router: Router, mail: MailService, contacts?:
   });
   router.add("POST", "/mail/v1/messages/:id/unsubscribe", async ({ params }) => {
     try { return json({ unsubscribe: await mail.unsubscribe(params.id!) }); } catch (e) { return failed(e); }
-  });
+  }, once("The list may already have received your request. Reopen the message before you try again."));
   router.add("POST", "/mail/v1/messages/:id/invite", async ({ params, body }) => {
     const input = read(z.union([z.object({ answer: z.enum(["accepted", "tentative", "declined"]) }).strict(), z.object({ eventId: z.string().min(1).max(200).nullable() }).strict()]), body);
     if (!input.ok) return input.reply;
     const v = input.value;
     try { return json({ invite: "answer" in v ? await mail.answerInvite(params.id!, v.answer) : await mail.linkInvite(params.id!, v.eventId) }); } catch (e) { return failed(e); }
-  });
+  }, { once: ({ id: message }) => ({ unsure: MAIL_UNSURE.invite, done: async () => { try { return json({ invite: await mail.invite(message!) }); } catch (e) { return failed(e); } } }) });
   router.add("POST", "/mail/v1/messages/:id/redirect", async ({ params, body }) => {
     const input = read(z.object({ to: z.array(address).min(1).max(50) }).strict(), body);
     if (!input.ok) return input.reply;
     try { await mail.redirect(params.id!, input.value.to); return json({ ok: true }); } catch (e) { return failed(e); }
-  });
+  }, once(MAIL_UNSURE.redirect, { done }));
   router.add("GET", "/mail/v1/messages/:id", async ({ params }) => {
     try { return json({ message: await mail.message(params.id!) }); } catch (e) { return failed(e); }
   });
@@ -295,7 +303,7 @@ export function registerMailRoutes(router: Router, mail: MailService, contacts?:
     }).strict(), body);
     if (!input.ok) return input.reply;
     try { return json(await mail.importMailbox(input.value, input.value.messages)); } catch (e) { return failed(e); }
-  }, { bodyLimit: 28 << 20 });
+  }, { bodyLimit: 28 << 20, ...once("Some messages may already be imported. Check the folder before you import again.", { again: true }) });
   router.add("POST", "/mail/v1/archive/export", async ({ body }) => {
     const input = read(z.object({ ids: z.array(id).min(1).max(MAIL_ARCHIVE_COUNT) }).strict(), body);
     if (!input.ok) return input.reply;
@@ -346,18 +354,18 @@ export function registerMailRoutes(router: Router, mail: MailService, contacts?:
         if (mode === "send") await mail.send(input.value); else await mail.saveDraft(input.value);
         return json({ ok: true });
       } catch (e) { return failed(e); }
-    }, { bodyLimit: 28 << 20 });
+    }, { bodyLimit: 28 << 20, ...(mode === "send" ? SENT : DRAFT) });
   }
   router.add("POST", "/mail/v1/send", async ({ body }) => {
     const input = read(sendInput, body);
     if (!input.ok) return input.reply;
     try { await mail.send(input.value); return json({ ok: true }); } catch (e) { return failed(e); }
-  }, { bodyLimit: MAIL_SEND_BODY_LIMIT });
+  }, { bodyLimit: MAIL_SEND_BODY_LIMIT, ...SENT });
   router.add("POST", "/mail/v1/drafts", async ({ body }) => {
     const input = read(sendInput, body);
     if (!input.ok) return input.reply;
     try { await mail.saveDraft(input.value); return json({ ok: true }); } catch (e) { return failed(e); }
-  }, { bodyLimit: MAIL_SEND_BODY_LIMIT });
+  }, { bodyLimit: MAIL_SEND_BODY_LIMIT, ...DRAFT });
 
   const zone = z.string().min(1).max(100);
   const schedule = z.object({
@@ -382,7 +390,7 @@ export function registerMailRoutes(router: Router, mail: MailService, contacts?:
   });
   router.add("POST", "/mail/v1/delivery/:id/retry", async ({ params }) => {
     try { return json(await mail.delivery.retry(params.id!)); } catch (e) { return failed(e); }
-  });
+  }, once("It may already be on its way. Check Scheduled before you try again."));
   router.add("POST", "/mail/v1/delivery/:id/dismiss", async ({ params }) => {
     try { await mail.delivery.dismiss(params.id!); return json({ ok: true }); } catch (e) { return failed(e); }
   });
@@ -409,7 +417,7 @@ export function registerMailRoutes(router: Router, mail: MailService, contacts?:
     const input = read(z.object({ messageId: id, text: text(REVIEW_MAX), signature: z.enum(["none", "signature", "replySignature", "forwardSignature"]) }).strict(), body);
     if (!input.ok) return input.reply;
     try { await mail.sendReviewed(input.value); return json({ ok: true }); } catch (e) { return failed(e); }
-  });
+  }, SENT);
 
   // Long-Poll wie /sync/v2/wait: antwortet, sobald sich etwas geändert hat, sonst nach `timeout` Sekunden (1…55).
   router.add("GET", "/mail/v1/wait", async ({ url, signal }) => {

@@ -42,6 +42,8 @@ export interface StatusInfo {
   detail?: string;
   /** Daten liegen dauerhaft im OPFS. */
   persistent: boolean;
+  /** Nur im Speicher: Etwas davon hat der Server noch nicht. Schließt das Fenster, ist es weg. */
+  unsent?: boolean;
   canUndo: boolean;
   canRedo: boolean;
   /** Dateien (BSD-78): nur gesetzt, wenn etwas aussteht oder gescheitert ist. */
@@ -64,6 +66,10 @@ export interface StatusInfo {
   clockSkew?: number;
   /** BSD-330: Nebendateien, die nur im Speicher liegen, obwohl der Workspace dauerhaft ist (je ein Satz). */
   storageWarnings?: string[];
+  /** Der Browser hat die Dateien des Workspaces gelöscht, während er offen war: alles steht nur noch im Speicher. */
+  storageGone?: true;
+  /** Neues Gerät: Die Seitenleiste ist da, der Text vieler Seiten noch nicht. Die Zahl ändert sich, sobald eine Seite ganz da ist. */
+  arriving?: number;
 }
 
 /** Stand der Datei-Übertragung für die Sync-Anzeige. */
@@ -130,6 +136,12 @@ export type Command =
   | { op: "deleteTemplate"; id: string }
   /** BSD-168: Seiten über einer Seite (oberste zuerst), auch für Datenbank-Zeilen – Breadcrumb und ⇧⌘U. */
   | { op: "pageAncestors"; id: string }
+  /** Weiß dieses Gerät, dass es die Seite gab und sie gelöscht wurde? Sonst ist sie vielleicht nur noch nicht hier. */
+  | { op: "pageDeleted"; id: string }
+  /** Die Seite ist hier, ihr Text aber noch unterwegs (neues Gerät). Nur zu fragen, solange `StatusInfo.arriving` gesetzt ist. */
+  | { op: "textArriving"; id: string }
+  /** Text dieses Geräts, den der Server nicht hat oder nicht annahm (Gast, dessen Zugang sich ändert); eine Zeile je Block. */
+  | { op: "unsentText" }
   | { op: "linkedTask"; from: string; title: string }
   /** Quick Entry im Kalender: eine Aufgabe im Tracker des Bereichs „Tasks“, fällig am Tag `due` (YYYY-MM-DD) um `dueTime` (HH:MM). */
   | { op: "newTask"; title: string; due?: string; dueTime?: string }
@@ -339,7 +351,7 @@ export type Request =
   | { type: "rowContents"; pageID: string; ids: string[] }
   | { type: "closePage"; pageID: string }
   /** Änderungen aus einer Seiten-Replik (Editor) übernehmen. */
-  | { type: "applyLocal"; pageID: string; expected?: WireRecord[]; upserts: WireRecord[]; deletions: RecordKeyString[]; derived?: boolean; /** Blöcke, deren Text dieses Fenster selbst über Echtzeit-Text schickt */ live?: string[]; /** Dabei übernommene Änderungen aus `apartTake` */ apart?: number[]; /** BSD-416: nur übernehmen, was neuer ist (Nachholen aus dem Journal) */ lww?: boolean; /** Mit `lww`: Stempel der eigenen Fassungen; gilt nur, wo inzwischen nichts anderes geschah (unsaved.ts) */ seen?: string[] }
+  | { type: "applyLocal"; pageID: string; expected?: WireRecord[]; upserts: WireRecord[]; deletions: RecordKeyString[]; derived?: boolean; /** Blöcke, deren Text dieses Fenster selbst über Echtzeit-Text schickt */ live?: string[]; /** Blöcke, deren Text es gleich selbst schickt (ihr Echtzeit-Text kommt noch vom Server) */ soon?: string[]; /** Von `soon` seither so weit: Das Getippte steht im Y.Doc */ bound?: string[]; /** Welches Fenster (zu `soon`, `bound`) */ window?: number; /** Dabei übernommene Änderungen aus `apartTake` */ apart?: number[]; /** BSD-416: nur übernehmen, was neuer ist (Nachholen aus dem Journal) */ lww?: boolean; /** Mit `seen`: wann `deletions` gelöscht wurden (Date.now()). So viel zählen sie beim Abgleich, nicht wie eben erst gelöscht. */ at?: number; /** Mit `lww`: Stempel der eigenen Fassungen; gilt nur, wo inzwischen nichts anderes geschah (unsaved.ts) */ seen?: string[] }
   | { type: "setSync"; sync?: SyncConfig; decline?: string }
   | { type: "syncNow" }
   /** Zustimmung zu `StatusInfo.serverChange`: `to` muss die dort genannte Adresse sein. Antwort: ob sie galt. */
@@ -405,7 +417,7 @@ export type Request =
   /** BSD-90: Stellen, an denen der Titel der Seite als reiner Text vorkommt (Antwort: UnlinkedMentionInfo[]). */
   | { type: "unlinkedMentions"; pageID: string }
   /** BSD-278: fällige, offene Datenbank-Zeilen im Fenster (Antwort: DueItem[] aus @based/brain/home). */
-  | { type: "dueItems"; fromMs: number; toMs: number; limit?: number }
+  | { type: "dueItems"; fromMs: number; toMs: number; limit?: number; cuts?: readonly number[] }
   | { type: "datedSources" }
   | { type: "datedPages"; fromMs: number; toMs: number; databaseIDs: string[] }
   | { type: "openTasks" }
@@ -430,7 +442,7 @@ export type Request =
   /** Echtzeit-Text dieses Tabs ist getrennt und wartet auf `liveText` (`true`) bzw. hat sich geklärt. */
   | { type: "liveTextWaiting"; tab: string; waiting: boolean }
   /** Textänderungen aus dem Worker (Agenten) ins Y.Doc übernehmen; nur das erste Fenster bekommt sie. Antwort: ApartEdit[]. */
-  | { type: "apartTake"; keys: number[] }
+  | { type: "apartTake"; keys: number[]; bound?: string[]; window?: number }
   /** Stand schon im Y.Doc. */
   | { type: "apartDone"; keys: number[] }
   /** Über Yjs hinausgegangene Texte; `confirmed`: Der Server hat sie. */
@@ -507,6 +519,8 @@ export interface InitResult {
   node: string;
   persistent: boolean;
   created: boolean;
+  /** Die Datei gab es vor diesem Start nicht (nicht dasselbe wie leer: ein geleerter Workspace hat seine Datei noch). */
+  newFile?: boolean;
   homePageID?: string;
 }
 
@@ -533,7 +547,8 @@ export type Event =
   | { type: "agents"; snapshot: AgentSnapshot }
   | { type: "drive"; snapshot: DriveSnapshot }
   /** BSD-163: kurzer Hinweis für die Oberfläche (z. B. verweigertes Löschen des Agent Brain). */
-  | { type: "notice"; message: string }
+  /** `lasting`: bleibt stehen, bis jemand ihn schließt oder ein anderer kommt. */
+  | { type: "notice"; message: string; lasting?: boolean }
   /** Eine Datenbank-Zeile oder Aufnahme hat sich geändert (auch nur ein Wert): Listen darüber laden neu. */
   | { type: "objects" }
   /** Änderungen an einer offenen Seite (für die Replik im Hauptthread). */

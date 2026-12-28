@@ -79,6 +79,7 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
   // `version` ist der Stand der Quellen: ändert er sich, wird neu gelesen.
   const all = useMemo(() => sortConnections(mergeAccounts(connectionSources.items())), [version]);
   const offers = useMemo(() => connectionSources.offers(), [version]);
+  const problem = useMemo(() => connectionSources.problem(), [version]);
   const unreachable = useMemo(() => connectionSources.unreachable(), [version]);
   const [category, setCategory] = useState("all");
   // Aus einem anderen Bereich gekommen: ein Angebot (Drive → „Connect Google Drive“) öffnet gleich seinen Dialog; ein
@@ -105,6 +106,8 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
   const catalog = mcp ? withoutBundles(offers.filter((o) => o.id.startsWith("tool:") && o !== custom)) : withoutBundled(offers);
   const found = new Set(searchConnections(visible, query));
   const groups = grouped(visible.filter((i) => found.has(i) || i.id === editing), view);
+  // MCP-Server stehen im Workspace, nicht am Server der Konten: dort fehlt dann nichts.
+  const unread = mcp ? undefined : problem;
   const market = { ...view, order: MARKET_ORDER };
   const categories = marketCategories(catalog, market);
   const matching = !showOffers ? [] : marketplace(searchOffers(catalog, query), { ...market, ...(category !== "all" ? { category } : {}) });
@@ -351,7 +354,7 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
   }, [formKey, isPhone]);
   const body = (
     <>
-      {!embedded ? <AreaActions count={<p className="t-meta area-count" data-head-count="" data-testid="connections-count">{summary(visible)}</p>} more={places} /> : null}
+      {!embedded ? <AreaActions count={<p className="t-meta area-count" data-head-count="" data-testid="connections-count">{summary(visible, unread !== undefined)}</p>} more={places} /> : null}
       <div className="conn-bar">
         {ai ? <BasedSwitcher label="Connections view" value={scope} onChange={(v) => { setScope(v); setBrowse(false); setCurrent(undefined); setCategory("all"); setQuery(""); }}
           items={[{ id: "all", label: "All connections" }, { id: "mcp", label: "MCP servers" }]} /> : null}
@@ -360,7 +363,7 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
         {mcp && !searching && catalog.length ? <BasedButton label={browse ? "Hide integrations" : "Browse integrations"}
           onClick={() => { setBrowse(!browse); setCategory("all"); setCurrent(undefined); }} /> : null}
         {/* Zahl und „More“ bleiben zusammen am Ende der Zeile, auch wenn sie umbricht (kein Knopf allein im Inhalt). */}
-        {embedded ? <span className="conn-tail"><span className="t-meta conn-count" data-testid="connections-count">{summary(visible)}</span>
+        {embedded ? <span className="conn-tail"><span className="t-meta conn-count" data-testid="connections-count">{summary(visible, unread !== undefined)}</span>
           {places.length ? <AreaActions more={places} /> : null}</span> : null}
       </div>
       {mcp ? <p className="t-desc conn-explain">Open a server to check its address and who can use its tools. For apps that access Based, choose More → Apps with access.</p>
@@ -374,13 +377,17 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
           {addForm}
         </section>
       ) : null}
-      {unreachable.length ? (
+      {unread ? <div className="conn-unread" role="status" data-testid="connections-unread">
+        <p className="t-desc">{visible.length ? "Some connections could not be loaded." : "Your connections could not be loaded."} {unread}</p>
+        <BasedButton label="Try again" onClick={() => connectionSources.refresh()} />
+      </div> : null}
+      {unreachable.length && !unread ? (
         <section className="load-failure" role="status" data-testid="connections-unreachable">
           <p className="t-desc">{unreachable.join(" and ")} could not be checked: your Based server did not answer.</p>
           <BasedButton label="Try again" onClick={() => connectionSources.refresh()} />
         </section>
       ) : null}
-      {visible.length === 0 && !searching ? (
+      {visible.length === 0 && !searching && !unread ? (
         <p className="t-desc conn-empty" data-testid="connections-empty">
           {mcp ? "No MCP servers yet. Add a server by address or browse integrations." : "Nothing is connected yet."}
         </p>

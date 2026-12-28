@@ -8,8 +8,8 @@ import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore, us
 import { keepSame, onTitles } from "../shell/shellState.js";
 import type { StoreClient } from "../worker/client.js";
 import { deviceZone, LOCAL_CALENDAR, type CalDavProblem, type CalendarEvent } from "@based/brain/calendar";
-import { calendarViewPref, calendarExtraZone, calendarRolling, calendarDays, calendarWeeks, calendarWeekends, calendarWorkHours, calendarZoom, ZOOM_MAX, ZOOM_MIN, calendarPageSources, calendarDueTasks, calendarRemind, calendarSets, hiddenCalendarIDs, weekStartPref } from "../shell/storage.js";
-import { derivedID, weekStartForLocale } from "@based/core";
+import { calendarViewPref, calendarExtraZone, calendarRolling, calendarDays, calendarWeeks, calendarWeekends, calendarWorkHours, calendarZoom, ZOOM_MAX, ZOOM_MIN, calendarPageSources, calendarDueTasks, calendarRemind, calendarSets, hiddenCalendarIDs, knownCalendars, weekStartPref } from "../shell/storage.js";
+import { weekStartForLocale } from "@based/core";
 import { CalendarFiles } from "./CalendarFiles.js";
 import { BookingDialog } from "./BookingDialog.js";
 import { useIsPhone } from "../phone/usePhoneLayout.js";
@@ -27,6 +27,7 @@ import { ownsPlainKeys } from "../shell/goKeys.js";
 import { idleFocus } from "../shell/idleFocus.js";
 import { changeEventUndoable, changeEventsUndoable, offerUndo } from "../shell/pageUndo.js";
 import { useCreateIntent } from "../shell/createIntent.js";
+import { calendarKey, missingCalendars } from "./known.js";
 import { inCalendar, type CalendarPick } from "./view.js";
 import { availableSlots } from "./availability.js";
 import { ClashLine } from "./ClashLine.js";
@@ -282,11 +283,10 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
   useEffect(()=>{
     if(!dueOn || view==="year") {setDue([]);return;}
     let round=0;
-    // Zwei Fenster, damit altes Überfälliges die Tage im Blick nicht verdrängt. „Alle erledigen“ meint wirklich alle,
-    // deshalb kommt das Überfällige nicht in Stücken zu 50.
+    // Ohne Grenze: Der Schnitt nähme die späteren Tage weg, und „Alle erledigen“ meint wirklich alle.
     const load=()=>{
       const mine=++round, settle=askTasks(), parts=[client.dueItems(from,to-1)];
-      if(today>=from && today<to) parts.push(client.dueItems(nextDay(today,-366),today-1,500));
+      if(today>=from && today<to) parts.push(client.dueItems(nextDay(today,-366),today-1));
       void Promise.all(parts).then(rows=>{if(mine===round){setDue(keepSame(rows.flat()));settle();}},()=>{if(mine===round)setDue([]);});
     };
     load();
@@ -296,12 +296,16 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
   const dayTasks=useMemo(()=>tasksByDay(due.filter(t=>!finished.has(t.rowID)),today),[due,finished,today]);
   const hidden = useSyncExternalStore(hiddenCalendarIDs.subscribe, hiddenCalendarIDs.get);
   const choices: CalendarPick[] = useMemo(() => [...s.writable, ...s.calendars].map(({ id, name }) => ({ id, name })), [s.writable, s.calendars]);
-  const included = useMemo(() => choices.filter((c) => !hidden.includes(derivedID("visible-calendar", c.id))), [choices, hidden]);
+  const included = useMemo(() => choices.filter((c) => !hidden.includes(calendarKey(c.id))), [choices, hidden]);
   const only = included.length === 1 ? included[0] : undefined;
+  // Ein verbundener Kalender, der gerade fehlt: „New event“ sagt es, statt still in einen anderen zu schreiben.
+  const remembered = useSyncExternalStore(knownCalendars.subscribe, knownCalendars.get);
+  const dav = useSyncExternalStore(caldavStore().subscribe, caldavStore().getState);
+  const missing = useMemo(() => (dav.server || !dav.loaded ? missingCalendars(remembered, s.writable, hidden, !!dav.failed || dav.problems.some((p) => !p.pending)) : undefined), [remembered, s.writable, hidden, dav]);
   /** Statt des Rasters steht „All calendars hidden“: dann gelten auch die Tasten nichts Unsichtbarem. */
   const allHidden = s.loaded && count > 0 && !included.length;
   const toggle = (id: string) => {
-    const key = derivedID("visible-calendar", id);
+    const key = calendarKey(id);
     // Der Stand von jetzt, nicht der gezeichnete: Zwei Tipps am iPhone können vor dem nächsten Bild kommen.
     const hidden = hiddenCalendarIDs.get();
     hiddenCalendarIDs.set(hidden.includes(key) ? hidden.filter((x) => x !== key) : [...hidden, key]);
@@ -793,12 +797,12 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
   // Überschneidungen stehen schon beim Bearbeiten da, auch für Tage, die der Kalender gerade nicht zeigt.
   const known=useMemo(()=>({events,from,to:Math.max(to,nextDay(offerStart,7)),ready:!checking}),[events,from,to,offerStart,checking]);
   const clash=(range:{startMs:number;endMs:number},use:(startMs:number,endMs:number)=>void,whole:boolean)=><EventClash {...{client,known,range,use,whole}} event={dialog?.event} shown={e=>included.some(c=>inCalendar(e,c))} />;
-  const editor=dialog?<EventDialog client={client} clash={clash} onMeetingNotes={dialog.event && notesEnabled ? () => openNotes(dialog.event!) : undefined} {...dialog} dirty={dirty} key={JSON.stringify([dialog.event?.id,dialog.defaultStart,dialog.defaultEnd,dialog.defaultAllDay,dialog.scheduleTask,dialog.defaultTask?.id])} preferred={dialog.scheduleTask?LOCAL_CALENDAR.id:only?.id} calendars={s.writable} onClose={(m,created)=>{
+  const editor=dialog?<EventDialog client={client} clash={clash} onMeetingNotes={dialog.event && notesEnabled ? () => openNotes(dialog.event!) : undefined} {...dialog} dirty={dirty} key={JSON.stringify([dialog.event?.id,dialog.defaultStart,dialog.defaultEnd,dialog.defaultAllDay,dialog.scheduleTask,dialog.defaultTask?.id])} preferred={dialog.scheduleTask?LOCAL_CALENDAR.id:only?.id} missing={missing} calendars={s.writable} onClose={(m,created)=>{
           setDialog(undefined);
           const elsewhere=!!created && showCreated(created);
           if(m){if(!elsewhere) showToast(m);refresh(n=>n+1);}
         }}/>:null;
-  const quickEntry=quick && canWrite?<QuickEntry client={client} held={quickDraft} onFailed={showToast} calendars={s.writable} preferred={only?.id} now={now} day={day!==today?day:undefined}
+  const quickEntry=quick && canWrite?<QuickEntry client={client} held={quickDraft} onFailed={showToast} calendars={s.writable} preferred={only?.id} missing={missing} now={now} day={day!==today?day:undefined}
         onJump={d=>go(d,view==="year"?"month":view)} onClose={()=>{setQuick(false);body.current?.focus();}}
         onCreated={created=>{ showCreated(created,view==="year"?"month":view); refresh(n=>n+1); }}
         onTask={due=>{ if(due!==undefined) reveal(due,view==="year"?"month":view); refresh(n=>n+1); }}/>:null;

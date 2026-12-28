@@ -384,9 +384,9 @@ describe("Gäste, Anmeldung und Synchronisierung", () => {
     const signals: (AbortSignal | null | undefined)[] = [], revoked = vi.fn(), events = new EventTarget();
     const fetcher = vi.fn((_: unknown, init?: RequestInit) => {
       signals.push(init?.signal);
-      return signals.length === 1 ? new Promise<Response>(() => undefined) : Promise.resolve(new Response("", { status: 401 }));
+      return signals.length === 1 ? new Promise<Response>(() => undefined) : Promise.resolve(Response.json({ error: "unauthorized" }, { status: 401 }));
     }) as unknown as typeof fetch;
-    const w = watchGuestRevocation({ server: "https://s.example", secret: "x" }, revoked, { fetcher, events, intervalMs: 15_000 });
+    const w = watchGuestRevocation({ server: "https://s.example", secret: "x" }, revoked, { fetcher, events, intervalMs: 15_000, confirmMs: 0 });
     end(() => w.stop());
     w.poke();
     events.dispatchEvent(new Event("focus")); // gleich danach: die erste läuft noch

@@ -124,3 +124,32 @@ it("a page that renews its code by itself does not end a pairing started elsewhe
   expect((await progress(second.ticket)).choices).toContain(claim.code);
   expect((await call("/pairing/start", { name: "New device", renews: second.ticket }, TOKEN)).status).toBe(201);
 });
+
+it("the same device may repeat its claim while the code is valid; any other claim ends the pairing as before", async () => {
+  const attempt = "a".repeat(43), other = "b".repeat(43);
+  const { ticket, code } = await start();
+  const first = await call("/pairing/claim", { code, name: "Phone", attempt });
+  expect(await call("/pairing/claim", { code, name: "Phone", attempt })).toEqual(first);
+  expect(await call("/pairing/claim", { ticket, name: "Renamed", attempt })).toEqual(first);
+  expect(await progress(ticket)).toMatchObject({ state: "claimed", name: "Phone" });
+  await call("/pairing/approve", { ticket, code: first.json.code, picked: true }, TOKEN);
+  expect(await call("/pairing/claim", { code, attempt })).toEqual(first);
+  expect((await call("/pairing/redeem", { receipt: first.json.receipt })).json.token).toMatch(/^bdo_/);
+  expect(await devices()).toEqual(["Phone"]);
+  expect((await call("/pairing/claim", { code, attempt })).status).toBe(410);
+  // Eine andere Kennung, keine oder eine zu kurze: wie bisher bekommt dann keines der beiden Geräte Zugang.
+  for (const [mine, theirs] of [[attempt, other], [attempt, undefined], [undefined, attempt], ["short", "short"], [undefined, undefined]]) {
+    const next = await start();
+    const claim = (await call("/pairing/claim", { code: next.code, attempt: mine })).json;
+    expect((await call("/pairing/claim", { code: next.code, attempt: theirs })).status).toBe(410);
+    expect(await progress(next.ticket)).toEqual({ state: "reused" });
+    expect((await call("/pairing/redeem", { receipt: claim.receipt })).status).toBe(410);
+  }
+  // Dieselbe Kennung verlängert keinen Code und gilt nicht für den nächsten.
+  const late = await start();
+  const claim = (await call("/pairing/claim", { code: late.code, attempt })).json;
+  now += 120_001;
+  expect((await call("/pairing/claim", { code: late.code, attempt })).status).toBe(410);
+  const fresh = await start();
+  expect((await call("/pairing/claim", { code: fresh.code, attempt })).json.receipt).not.toBe(claim.receipt);
+});

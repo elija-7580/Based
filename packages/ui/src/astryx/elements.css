@@ -29,6 +29,7 @@
 :root:not([data-show-keys]) .based-field-list-foot { display: none; }
 
 /* Seitenblatt: Inhalt auf derselben Linie wie der Titel im Kopf. */
+.based-ask-inline { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .based-sheet, .based-sheet-body { display: block; }
 .based-sheet-body { padding-inline: var(--space-4); }
 
@@ -52,6 +53,8 @@
 
 /* Leerzustand (BasedEmpty): Icon-Kachel über dem Titel; Abstand nach oben, damit er nicht am Kopf klebt. */
 .based-empty { display: flex; justify-content: center; padding: var(--space-7) var(--space-3); user-select: none; }
+/* Auf sehr schmalen Telefonen schrumpft der Tisch, statt Titel und Satz an den Rand zu drücken. */
+.based-empty > * { min-width: 0; }
 /* Die fünf Tische: Einstieg, leere Bereiche, „Jump back in“ und Gesichter der Agenten. */
 [data-tone="sun"] { --desk: var(--desk-sun); }
 [data-tone="mint"] { --desk: var(--desk-mint); }

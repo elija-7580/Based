@@ -63,7 +63,7 @@ interface Props {
 }
 
 /** Das Formular „Assign a task“ stand offen, als man den Bereich verließ (nur dieser Tab). */
-const assignmentOpen = composerDraft("assign-open");
+const assignmentOpen = composerDraft("assign-open", { tabOnly: true });
 
 const TONE = { working: "active", needsYou: "danger", queued: "muted", idle: "muted" } as const;
 /** `data-status` wie an den anderen Listen der Läufe. */

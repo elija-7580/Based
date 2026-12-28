@@ -14,6 +14,8 @@ import { TEXTS } from "@based/editor/headless";
 import { openWorkspace, SyncClient } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
 import { META_MAP, META_ORIGIN, RETIRED_DOC_MESSAGE } from "../src/collab.js";
+import type { Socket } from "node:net";
+import { WebSocket } from "ws";
 import * as Y from "yjs";
 import { createLogger } from "../src/log.js";
 import { post, startApp, TOKEN } from "./helpers.js";
@@ -257,6 +259,24 @@ describe("Hocuspocus /collab", () => {
     expect(app.collab.sessions.size).toBe(0);
   });
 
+  it("Text einer gelöschten Seite geht, sobald die Löschung abgelaufen ist; alles andere bleibt", async () => {
+    const app = await startApp({ compactEvery: 50 });
+    cleanup.push(() => app.close());
+    const { store } = app.sync, states = app.collab.opts.states;
+    const kept = createPage(store, { title: "Bleibt" }), gone = createPage(store, { title: "Weg" }), recent = createPage(store, { title: "Eben gelöscht" });
+    const stored = (updated: number, ...names: string[]) => { for (const n of names) { states.save(n, new Uint8Array([0, 0])); states.db.run("UPDATE yjs_documents SET updated = ? WHERE name = ?", [updated, n]); } };
+    const now = Date.now(), day = 86_400_000, old = (now - 100 * day) / 1000;
+    stored(old, `text:${kept}`, `text:${gone}`, `text:${recent}`, `page:${gone}`);
+    stored(now / 1000, "text:gerade-geschrieben");
+    const push = async (id: string, millis: number) => expect((await post(`${app.url}/sync/v2/push`, { records: [], deletions: [{ kind: "block", id, stamp: { millis, counter: 0, node: "dev" } }] })).status).toBe(200);
+    await push(gone, now + 1000);
+    expect(app.collab.forgetDeleted(90)).toBe(0); // die Löschung ist noch nicht abgelaufen
+    app.sync.compactTombstones(90, now + 91 * day);
+    await push(recent, now + 1000);
+    await expect.poll(() => states.load(`text:${gone}`), { timeout: 5000 }).toBeUndefined(); // regelmäßiges Aufräumen
+    for (const n of [`text:${kept}`, `text:${recent}`, `page:${gone}`, "text:gerade-geschrieben"]) expect(states.load(n), n).toBeDefined();
+  });
+
   it("andere WebSocket-Pfade: 404", async () => {
     const app = await startApp();
     cleanup.push(() => app.close());
@@ -268,3 +288,27 @@ describe("Hocuspocus /collab", () => {
     expect(result).toBe("error");
   });
 });
+
+it("ein Leser, dessen Verbindung stillsteht, wird getrennt; die anderen schreiben weiter", async () => {
+  const app = await startApp({ collabMaxBacklog: 200_000 });
+  cleanup.push(() => app.close());
+  const id = createPage(app.sync.store, { title: "Lang" });
+  addChild(app.sync.store, id, "x1", "start");
+  const sockets: WebSocket[] = [];
+  class Still extends WebSocket { constructor(url: string, protocols?: string[]) { super(url, protocols); sockets.push(this); } }
+  const reader = new HocuspocusProvider({ url: app.url.replace("http", "ws") + "/collab", name: `text:${id}`, token: TOKEN, document: new Y.Doc(), WebSocketPolyfill: Still } as never);
+  cleanup.push(() => reader.destroy());
+  const writer = provider(app.url, `text:${id}`);
+  await expect.poll(() => reader.isSynced && writer.p.isSynced, { timeout: 5000 }).toBe(true);
+  const connections = () => app.collab.hocuspocus.documents.get(`text:${id}`)?.getConnections().length;
+  expect(connections()).toBe(2);
+  (sockets[0] as unknown as { _socket: Socket })._socket.pause();
+  const t = ytext(writer.document, "x1")!;
+  for (let i = 0; i < 150 && connections() === 2; i++) {
+    t.delete(0, t.length);
+    t.insert(0, "x".repeat(100_000) + i);
+    await new Promise((r) => setTimeout(r, 5));
+  }
+  expect(connections()).toBe(1);
+  expect(writer.p.isSynced).toBe(true);
+}, 20_000);

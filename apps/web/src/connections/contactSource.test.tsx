@@ -197,7 +197,8 @@ test("Outlook: Code zeigen, warten, verbinden; geöffnet wird nur eine Seite von
   for (const bad of ["https://microsoft.com.evil.test/", "http://microsoft.com/link", "javascript:alert(1)", "https://evilmicrosoft.com/"]) expect(() => microsoftPage(bad), bad).toThrow();
   const source = contactsConnectionSource();
   let polls = 0;
-  vi.stubGlobal("fetch", async (url: string) => {
+  vi.stubGlobal("fetch", async (address: string) => {
+    const url = address.split("?")[0]!; // die Kennung der Anfrage (`?op=`) steht dahinter
     if (url.endsWith("/microsoft/client")) return Response.json({ configured: true });
     if (url.endsWith("/microsoft/start")) return Response.json({ state: "s", code: "ABCD1234", url: "https://www.microsoft.com/link", intervalMs: 5, expiresMs: 60_000 });
     if (url.endsWith("/microsoft/finish")) { polls++; if (polls === 2) throw new TypeError("offline"); return Response.json(polls < 4 ? { pending: true } : { id: "o", linked: 0, enabled: false }); }

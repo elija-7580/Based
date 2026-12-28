@@ -77,9 +77,15 @@ export class PageReplica {
       if (expected.length && c.origin !== "derived") req.expected = expected;
       if (c.origin === "derived") req.derived = true;
       if (c.origin !== "derived" && this.store.liveText.size > 0) {
-        const live = upserts.flatMap((r) => (r.kind === "block" && [...this.store.liveText].some((writes) => writes(r.data.id)) ? [r.data.id] : []));
+        const texts = upserts.flatMap((r) => (r.kind === "block" ? [r.data.id] : [])), live = texts.filter((id) => this.isLive(id));
+        const soon = texts.filter((id) => !live.includes(id) && this.isLive(id, true));
         if (live.length > 0) req.live = live;
+        if (soon.length > 0) {
+          Object.assign(req, { soon, window: this.window });
+          for (const id of soon) this.soon.add(id);
+        }
       }
+      Object.assign(req, this.nowBound());
       this.client.request(req).then(
         () => {
           this.lastError = undefined;
@@ -103,21 +109,35 @@ export class PageReplica {
     });
   }
 
+  private isLive(id: string, soon = false): boolean {
+    return [...this.store.liveText].some((writes) => writes(id, soon));
+  }
+
+  /** Kennung dieses Fensters für `soon` und `bound`. */
+  private readonly window = Math.random();
+  /** Hier Getipptes, das der Worker noch als an Yjs vorbei geändert führt. */
+  private readonly soon = new Set<string>();
+  private nowBound(): { bound?: string[]; window?: number } {
+    const bound = [...this.soon].filter((id) => this.isLive(id));
+    for (const id of bound) this.soon.delete(id);
+    return bound.length > 0 ? { bound, window: this.window } : {};
+  }
+
   private closed = false;
   /** Gerade läuft die Übernahme dieser Änderungen aus dem Worker. */
   private applying: number[] | undefined;
 
   /** Was ein Agent im Worker an einem Text geändert hat, den dieses Fenster über Echtzeit-Text schreibt. */
   async takeApart(offered: readonly { key: number; id: string }[]) {
-    const mine = offered.filter((e) => [...this.store.liveText].some((writes) => writes(e.id))).map((e) => e.key);
+    const mine = offered.filter((e) => this.isLive(e.id)).map((e) => e.key);
     if (mine.length === 0) return;
     const asked = Date.now();
-    const edits = await this.client.request<ApartEdit[]>({ type: "apartTake", keys: mine }).catch(() => []);
+    const edits = await this.client.request<ApartEdit[]>({ type: "apartTake", keys: mine, ...this.nowBound() }).catch(() => []);
     // Inzwischen geschlossen: Der Worker bietet sie einem anderen Fenster an oder schreibt sie selbst.
     // Ebenso, wenn dieses Fenster so lange eingefroren war, dass sie schon weitergegeben sind.
     if (edits.length === 0 || this.closed || Date.now() - asked > APART_TAKE_MS - 1000) return;
     // In der Zwischenzeit gelöscht, verschoben oder getrennt: Was dieses Fenster nicht mehr schreibt, bestätigt es nicht
-    const still = edits.filter((e) => this.store.blocks.has(e.id) && [...this.store.liveText].some((writes) => writes(e.id)));
+    const still = edits.filter((e) => this.store.blocks.has(e.id) && this.isLive(e.id));
     if (still.length === 0) return;
     const texts = new Map<string, RichText | undefined>();
     for (const e of still) {

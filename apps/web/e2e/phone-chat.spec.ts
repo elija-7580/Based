@@ -381,3 +381,19 @@ test("Eine Aufgabe planen ist ein Blatt mit Tag und Uhrzeit von iOS", async ({ p
   await act(page, "chat", "menu", "schedule");
   await expect.poll(async () => (await field("prompt"))?.value).toBe("Summarize my mail");
 });
+
+test("Eine leere Antwort sagt es und bietet Retry an; davor steht es als eine Zeile", async ({ page }) => {
+  await newChat(page, [{ text: "" }]);
+  await act(page, "chat", "send", "How is Lisbon?");
+  const empty = { title: "The model sent an empty answer", lines: ["Try again, or choose another model."], buttons: [{ id: "retry", label: "Retry" }] };
+  await expect.poll(async () => (await answer(page))?.notes).toMatchObject([empty]);
+  expect((await answer(page))!.tools).toEqual([]);
+  await act(page, "chat", "send", "And Porto?");
+  await expect.poll(async () => (await turns(page)).filter((t) => t.kind === "answer").map((t) => [t.lines?.length, t.notes?.length])).toEqual([[1, 0], [0, 1]]);
+  expect((await turns(page))[1]!.lines).toEqual(["The model sent an empty answer."]);
+  await script(page, [{ text: "Rainy." }]);
+  const { id, notes } = (await answer(page))!;
+  await act(page, "chat", "note", id, notes![0]!.id, "retry");
+  await expect.poll(() => words(page)).toBe("Rainy.");
+  expect((await answer(page))!.notes).toEqual([]);
+});

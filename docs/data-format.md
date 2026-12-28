@@ -28,7 +28,7 @@ Keine Änderung an Werten, Beziehungen oder am Dateiformat. Ältere Clients igno
 |---|---|---|
 | Records (Seiten, Blöcke, Zeilen, Ansichten) | fest, nur additiv | bleiben, wie sie sind |
 | Datenbank-Spalten als eigene Records (ADR 0014) | **neue Dateien beginnen so (BSD-569)**; alte werden ausdrücklich umgestellt | wer mit der Beta anfängt, braucht keine Umstellung |
-| Workspace-Listen (Favoriten, Teamspaces) als feinere Records | offen (ADR 0014, Schritt 9) | spätere Migration, ohne Verlust |
+| Workspace-Listen (Favoriten, Teamspaces) als feinere Records | offen (ADR 0014, Schritt 9); gleichzeitige Änderungen führt der Abgleich seit 27.12.2026 auch so zusammen | spätere Migration, ohne Verlust |
 | Prozent-Zahlen | fest: gespeichert wird der Anteil (0.25 = 25 %), wie Notion (BSD-564) | – |
 | Datum ohne Uhrzeit | **fest (BSD-578): trägt den Kalendertag `day` / `endDay`**, gilt in jeder Zeitzone | neue Werte sind eindeutig; ältere ohne `day` bekommen ihn bei der nächsten Änderung |
 | Wer hat geschrieben (`createdBy`, `updatedBy`, Personen-Werte) | fest als Regel: **`"me"` heißt „der Besitzer des Workspaces“** (s. u.) | kein Record wird je umgeschrieben; das erste Konto setzt einmal `workspace.ownerID` |
@@ -168,7 +168,7 @@ Bisher war ein Datum ohne Uhrzeit nur ein Zeitpunkt: Mitternacht in der Zeitzone
 
 ## Workspace-Kalender und Inbox-Übertragungen (16.12.2026)
 
-- Ein `calendarEvent` ist ein synchronisierter Record mit Formatversion 1. `startMs` und `endMs` sind Unix-Millisekunden mit exklusivem Ende. Der Datensatz enthält Titel, Ort, Ganztagsmerkmal, eine Revision und optional `taskID` für eine Aufgabenzeile. Den offenen Editor gegen die inzwischen geladene Revision prüfen. Gleichzeitige Änderungen zweier noch getrennter Geräte führt der Merge der Workspace-Records Feld für Feld zusammen (seit 27. 12. 2026, vorher galt der spätere Termin als Ganzes); die Zeit samt Wiederholung kommt als Ganzes von einer Seite. Am Format ändert das nichts.
+- Ein `calendarEvent` ist ein synchronisierter Record mit Formatversion 1. `startMs` und `endMs` sind Unix-Millisekunden mit exklusivem Ende. Der Datensatz enthält Titel, Ort, Ganztagsmerkmal, eine Revision und optional `taskID` für eine Aufgabenzeile. Den offenen Editor gegen die inzwischen geladene Revision prüfen. Gleichzeitige Änderungen zweier noch getrennter Geräte führt der Abgleich je Feld und je Tag zusammen (`docs/sync-protocol.md`).
 - Optional enthält der Termin Notizen (`notes`), einen HTTP- oder HTTPS-Link (`url`), die IANA-Zeitzone (`zone`) und die Verfügbarkeit (`free`). Nur `free: true` gibt den Zeitraum für Buchungen frei. Bei neuen ganztägigen Terminen bestimmen `day` und `endDay` die Kalendertage in der jeweiligen Anzeigezone. Das Ende ist exklusiv. Ältere Einträge behalten ihre gespeicherten Zeiten bis zur nächsten Bearbeitung.
 - Eigene Erinnerung (23. 12. 2026): optional trägt der Termin `remind`, ganze Minuten vor dem Beginn (0 bis 40 320), `-1` heißt keine Erinnerung. Fehlt das Feld, gilt die Einstellung des Geräts (`based.calendar.remind`, steht nicht im Workspace). Das Feld wird nur geschrieben, wenn jemand im Termin eine eigene Zeit wählt; „Default“ nimmt es wieder weg. Bestehende Termine werden nicht umgeschrieben, ältere Apps lassen das Feld stehen und erinnern nach ihrer Geräte-Einstellung. Ein bearbeiteter Einzeltermin einer Serie (`exceptions`) kann seinen eigenen Wert tragen. Verbundene Kalender (CalDAV) bekommen das Feld nicht.
 - Herkunft (26. 12. 2026): optional trägt der Termin `outside: true`, wenn ihn jemand anderes geschrieben hat (Buchung über einen Link, importierte Kalenderdatei). Das Feld entsteht nur beim Anlegen und bleibt beim Bearbeiten stehen. Agenten behandeln solche Termine als fremden Text. Bestehende Termine werden nicht umgeschrieben: ältere Buchungen erkennt Based am Titel („… · Name (Adresse)“), ältere Importe gelten weiter als eigene. Ältere Apps lassen das Feld stehen.
@@ -395,6 +395,10 @@ Systemton der Mac-App über 15 Minuten besteht aus mehreren Spuren `system` mit 
 
 Neue serverseitige SQLite-Tabelle `share_trashed` (`id`, `who`, `at`), angelegt mit `CREATE TABLE IF NOT EXISTS` neben `share_moves` und `share_deleted`. Sie hält fest, welcher Gast (`link:<Link-ID>` oder `user:<Nutzer-ID>`) eine Seite in den Papierkorb gelegt hat und mit welchem `trashedAt`; der Eintrag gilt nur, solange der Record genau dieses `trashedAt` trägt. Sie gehört dem Server und geht nicht in den Sync. Ohne Eintrag (ältere Datei, gelöschte Tabelle) gilt das bisherige Verhalten: Gelöschtes verschwindet beim Gast. `GET /share/v1/me` nennt zusätzlich `ownTrash: true`; fehlt das Feld (älterer Server, Swift-Server), zeigt die Gast-Ansicht keinen Papierkorb. Kein neuer Record, kein neues Feld an Records, kein Versionswechsel.
 
+### 27.12.2026 · Beitritt eines Gastes wiederholen
+
+Neue serverseitige SQLite-Tabelle `share_joins` (`user`, `link`, `attempt`, `at`), angelegt mit `CREATE TABLE IF NOT EXISTS` neben `share_trashed`. Eine Zeile steht dort höchstens, bis der Gast seinen Link zum ersten Mal benutzt, und gilt fünf Minuten; `attempt` ist der SHA-256 einer Zufallskennung. Sie gehört dem Server und geht nicht in den Sync. Ohne Zeile (ältere Datei, gelöschte Tabelle) gilt das bisherige Verhalten: eine angenommene Einladung ist benutzt. Ältere Server beachten die Tabelle nicht. `share.v1` bleibt unverändert, kein neues Feld an Records.
+
 ### Regeln für alle Agenten · 24.12.2026
 
 Neuer Record `agentPolicy` mit fester ID `00000000-0000-4000-8000-0000000c0a17` unter `w`, Feld `props.policy`:
@@ -453,6 +457,41 @@ gehen: Fehlt er (Datei einer älteren Version, noch nicht hinausgeschickte Ände
 der spätere Stand. Ältere Versionen lesen ihn nicht. Hat danach eine ältere Version in dieselbe Datei geschrieben, kann
 ein Eintrag veraltet sein: Es wird dann gegen einen älteren gemeinsamen Stand zusammengeführt. Kein Record und keine
 Tabelle ändert sich, keine Migration.
+
+### 27.12.2026 · Tags, Teamspaces und Favoriten von zwei Geräten bleiben beide
+
+Dieselben Ausgangsstände entstehen jetzt auch für Spalten, Datenbanken und den Workspace-Record, unter
+`sync.base.property:<ID>`, `sync.base.database:<ID>` und `sync.base.workspace:workspace` (Blöcke bleiben unter ihrer
+bloßen ID). Damit führt der Abgleich `options`, die Spalten einer Datenbank, `teamspaces` und `favorites` nach Kennung
+zusammen, statt den ganzen Record zu ersetzen (Regeln: `docs/sync-protocol.md`). Kein Record, kein Feld und keine
+Tabelle ändert sich, in keinem der beiden Datenformate; vorhandene Dateien werden nicht umgeschrieben. Eine ältere
+Version lässt die neuen Einträge ungelesen stehen, und bei ihr gilt weiter der spätere Stand. Eine Änderung von vor dem
+Update hat keinen Ausgangsstand: Auch für sie gilt der spätere Stand.
+
+### 27.12.2026 · Zellen mit mehreren Einträgen und Terminserien von zwei Geräten
+
+Tags, Personen, Dateien und Relationen in einer Zelle führt der Abgleich jetzt je Eintrag zusammen, einen `calendarEvent`
+je Feld und `exceptions` je Tag (Regeln: `docs/sync-protocol.md`). Kein Record, kein Feld und keine Tabelle ändert sich,
+in keinem der beiden Datenformate. Ein zusammengeführter Termin bekommt eine `revision`, die aus den beiden Revisionen
+abgeleitet ist (`derivedID("calendarEvent", …)`), damit alle Geräte dieselbe schreiben. Neu ist nur der `meta`-Wert
+`sync.v2.relationsWaiting` der lokalen Datei (Zeile → [Zeitpunkt ms, Zahl der Angleichungen], höchstens 500): Zeilen,
+deren zweite Relationsseite noch verglichen wird. Er gehört dem Gerät, geht nicht in den Sync und darf verloren gehen;
+ältere Versionen lesen ihn nicht. Vorhandene Zellen werden nicht umgeschrieben, auch keine, deren beide Seiten schon
+vorher nicht übereinstimmten; erst wenn zwei Geräte eine davon zugleich ändern.
+
+### 27.12.2026 · Ausgangsstände nach dem Zurückspielen des Servers
+
+Ein Eintrag in `sync.base.*` der lokalen Datei kann zusätzlich `before: true` tragen: Er stammt aus der Zeit, bevor
+derselbe Server aus einer Sicherung zurückkam. Bisher wurden alle Ausgangsstände dabei vergessen. Das Feld gehört dem
+Gerät und geht nicht in den Sync. Eine ältere Version liest es nicht und behandelt den Eintrag wie einen gewöhnlichen
+Ausgangsstand. Kein Record und keine Tabelle ändert sich, keine Migration.
+
+### 28.12.2026 · Seiten, deren Text noch unterwegs ist
+
+Kommt auf einem neuen Gerät die Gliederung vor dem Rest, steht bis zum Ende dieses Abgleichs `sync.v2.arriving` im `meta`
+der lokalen Datei: `{ seq, at }`, der Stand des Change-Logs und die Uhrzeit (ms) zu Beginn. Daran erkennt das Gerät auch
+nach einem Neustart, welche leere Seite nur noch keinen Text hat. Der Wert gehört dem Gerät und geht nicht in den Sync;
+ältere Versionen lesen ihn nicht. Kein Record und keine Tabelle ändert sich, keine Migration.
 
 ### Benannte Abo-Konten · 26.12.2026
 

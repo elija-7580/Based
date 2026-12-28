@@ -15,7 +15,8 @@ const InfomaniakMail = (props: { onDone(message?: string): void; onCancel(): voi
 
 export function createMailConnectionSource(store: () => MailStore = mailStore, mac: () => MacMailAccounts = macMailAccounts): ConnectionSource {
   let version = 0;
-  let seen: readonly MailAccount[] | undefined;
+  let seen: readonly MailAccount[] | undefined, stuck: string | undefined;
+  const problem = () => { const { accounts, unread } = store().getState(); return accounts.length ? undefined : unread; };
   /** Je Konto dieselbe Komponente, solange das Konto dasselbe ist – sonst verlöre ein offenes Formular seinen Zustand. */
   const editors = new Map<string, { account: MailAccount; Edit: ComponentType<{ onDone(message?: string): void }> }>();
   const editor = (account: MailAccount) => {
@@ -32,8 +33,9 @@ export function createMailConnectionSource(store: () => MailStore = mailStore, m
       // Nur Änderungen an den Konten zählen (nicht jede neue Mail in der Liste).
       const off = s.subscribe(() => {
         const now = s.getState().accounts;
-        if (now === seen) return;
+        if (now === seen && stuck === problem()) return;
         seen = now;
+        stuck = problem();
         version++;
         fn();
       });
@@ -42,6 +44,8 @@ export function createMailConnectionSource(store: () => MailStore = mailStore, m
       return () => { off(); offMac(); };
     },
     getVersion: () => version,
+    problem,
+    refresh: () => { if (problem()) void store().init(true); },
     items() {
       const s = store();
       // Konten, die nur im lokalen Server dieser Mac-App liegen: hier steht der eine Schritt, der sie überall verfügbar macht.

@@ -93,7 +93,7 @@ function startStore(): StartedStore {
       const copy = structuredClone(e);
       setTimeout(() => alive && toClient.forEach((f) => f({ data: copy })));
     },
-    open: async ({ device }) => ({ ...openWorkspace(db, { device }), persistent: true }),
+    open: async ({ device }) => ({ ...openWorkspace(db, { device }), persistent: true, newFile: true }),
     defer: (fn) => setTimeout(fn, 0),
   });
   let queue = Promise.resolve();
@@ -140,6 +140,8 @@ describe("Mehrere Tabs: ein Store-Tab, die anderen verbunden", () => {
     const b = tab(env, "B");
     const rb = await b.client.init({});
     expect(rb.created).toBe(false);
+    // Dasselbe für „die Datei ist neu“: der zweite Tab hielte sonst einen eben angelegten Workspace für einen Verlust.
+    expect([ra.newFile, rb.newFile]).toEqual([true, undefined]);
     expect(a.link.role).toBe("leader");
     expect(b.link.role).toBe("follower");
     expect(started).toBe(1);

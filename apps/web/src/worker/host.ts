@@ -88,7 +88,7 @@ import {
   type Stamp,
   isTaskTracker,
 } from "@based/core";
-import { AssetError, AssetSync, limitedFetch, MemoryAssetBlobStore, MemoryYDocStorage, pendingServerChange, PULLED_KEY, PUSH_ALL_KEY, PUSHED_KEY, SERVER_CONSENT_KEY, SERVER_RUNS_KEY, SERVER_CHANGE_PAUSED, recoverWrites, SyncClient, type WriteRecovery, type AssetBlobStore, type DeviceNodeStore, type SqlitePersistence, type YDocStorage } from "@based/sync";
+import { AssetError, AssetSync, limitedFetch, MemoryAssetBlobStore, MemoryYDocStorage, pendingServerChange, PULLED_KEY, PUSH_ALL_KEY, PUSHED_KEY, SERVER_CONSENT_KEY, SERVER_RUNS_KEY, SERVER_CHANGE_PAUSED, SYNC_RECEIVING, SYNC_WAITING, recoverWrites, SyncClient, type WriteRecovery, type AssetBlobStore, type DeviceNodeStore, type SqlitePersistence, type YDocStorage } from "@based/sync";
 import type { AssetStore, StoredAsset } from "./assets.js";
 import type { ImportSummary } from "./interop.js";
 import type { ImportPayload, PackedImportPayload } from "./importer.js";
@@ -107,6 +107,7 @@ import { type ImportedAssets, BUSY_REPORT_MS, LIVE_TEXT_WAIT_MS, liveTextOn, typ
 import { keepCopy, stillValid } from "./unsaved.js";
 import type { UnsavedEdit } from "./unsavedEdits.js";
 import { ApartText, type SavedEdit, sameText, withEdit } from "./apart.js";
+import { diskFull, plainError } from "./diskFull.js";
 import type { AssetGetResult, AssetInfo, Command, LocalModelAction, LocalModelInfo, LocalModelPurpose, DatabaseInfo, Event, GraphResult, HistoryAction, InitResult, PageInfo, ConnectedItem, QuickFindHit, RelationCandidates, RequestMessage, SearchHabits, SearchResult, StatusInfo, SyncConfig, SyncState, SyncedRecords, TemplateSource } from "./protocol.js";
 
 export interface OpenedWorkspace {
@@ -116,6 +117,8 @@ export interface OpenedWorkspace {
   persistent: boolean;
   /** Warum nicht dauerhaft (für den Status). */
   note?: string;
+  /** Die Datei gab es vorher nicht (InitResult.newFile). */
+  newFile?: boolean;
   /** Ablage des Versionsverlaufs (history.sqlite); ohne: im Speicher. */
   history?: HistoryStorage;
   /** Ablage der Dateien (BSD-78; OPFS); ohne: im Speicher. */
@@ -134,6 +137,8 @@ export interface HostOptions {
   post: (e: Event) => void;
   fetch?: typeof fetch;
   online?: () => boolean;
+  /** Liegen die Dateien des Workspaces noch im Browser? „Websitedaten löschen“ nimmt sie auch unter einem offenen Fenster weg. */
+  filesThere?: () => Promise<boolean>;
   /** Sync-Takt (Tests: kurz). */
   syncTiming?: { intervalMs?: number; waitTimeoutSeconds?: number; pushDelayMs?: number; firstMissing?: number };
   /** Datei-Übertragung (Tests: kleine Stücke, kurze Wartezeiten). */
@@ -210,10 +215,14 @@ interface RelatedSet {
 
 /** So lange nach einer Änderung vom Sync kann ein Fenster noch auf dem Stand davor weiterschreiben. */
 const SYNC_JUST_NOW_MS = 10_000;
+/** So lange gilt ein abgelehnter Text als eben erst getippt. */
+const REFUSED_KEPT_MS = 60_000;
 /** So lange wartet eine Seite beim Öffnen auf die Auskunft, ob der Server wieder da ist. */
 const PENDING_CHECK_MS = 2_000;
 /** So lange gehen Dateien den Records voraus, die sie nennen; danach überholen die Records. */
 const FILES_FIRST_MS = 2_000;
+/** Abstand der Prüfungen, ob die Dateien des Workspaces noch da sind. */
+const FILES_CHECK_MS = 3_000;
 
 /** Kommt diese Zeile einer offenen Datenbank ohne ihren Inhalt? Vorlagen nicht: Eine neue Zeile kopiert sie. */
 const comesEmpty = (row: Block | undefined) => row?.type === "page" && !row.props?.isTemplate && !row.props?.databaseID;
@@ -364,7 +373,7 @@ export class StoreHost {
   /** Eine Anfrage der UI. Antworten gehen als `reply` mit derselben ID zurück. */
   async handle(msg: RequestMessage): Promise<void> {
     const reply = (result: unknown) => this.opts.post({ type: "reply", id: msg.id, ok: true, result });
-    const fail = (e: unknown) => this.opts.post({ type: "reply", id: msg.id, ok: false, error: e instanceof Error ? e.message : String(e) });
+    const fail = (e: unknown) => this.opts.post({ type: "reply", id: msg.id, ok: false, error: plainError(e) });
     // Antwort außerhalb der Schlange: Warten auf Dateien, Netz oder ein Modell hält keine andere Anfrage auf.
     const later = (result: Promise<unknown>) => void result.then(reply, fail).then(() => { if (!this.stopped) this.flush(); });
     // Lange Arbeit: Was in eine Zeitscheibe passt, ist sofort beantwortet; der Rest läuft in Stücken neben den Anfragen.
@@ -380,6 +389,7 @@ export class StoreHost {
     this.currentRequest = msg.type === "command" ? `command ${msg.command.op}` : msg.type;
     const op = this.currentRequest, began = Date.now();
     this.lastRequest = performance.now();
+    const rejected = this.ws?.store.writeFailure?.rejected ?? 0;
     try {
       switch (msg.type) {
         case "init": reply(await this.init(msg.device, msg.sync, msg.opfs, msg.propertyRecords, msg.lazy, msg.userID, msg.syncUnread)); void this.loadFeatures().catch(() => undefined); break;
@@ -409,7 +419,7 @@ export class StoreHost {
         case "includeDatabase": reply(this.includeDatabase(msg.pageID, msg.databaseID)); break;
         case "listDatabases": reply(this.listDatabases(msg.query, msg.limit)); break;
         case "relationCandidates": reply(this.relationCandidates(msg.pageID, msg.databaseID, msg.query, msg.limit, msg.exclude)); break;
-        case "dueItems": reply(this.f.dueItems(this.store, msg.fromMs, msg.toMs, msg.limit)); break;
+        case "dueItems": reply(this.f.dueItems(this.store, msg.fromMs, msg.toMs, msg.limit, msg.cuts)); break;
         case "datedSources": reply(this.f.datedSources(this.store)); break;
         case "datedPages": reply(this.f.datedPages(this.store, msg.fromMs, msg.toMs, msg.databaseIDs)); break;
         case "openTasks": reply(this.f.openTasks(this.store)); break;
@@ -451,7 +461,7 @@ export class StoreHost {
           reply(!this.sync?.serverChange);
           break;
         // Eine Runde kann am Netz hängen: sie darf keine andere Anfrage aufhalten.
-        case "syncNow": later((this.sync?.syncNow() ?? Promise.resolve()).then(() => true)); break;
+        case "syncNow": void this.checkFiles(); later((this.sync?.syncNow() ?? Promise.resolve()).then(() => true)); break;
         case "confirmServerChange": reply(this.confirmServerChange(msg.to)); break;
         case "decideGone": reply(this.decideGone(msg.keys, msg.keep)); break;
         case "commitImport": reply(await this.commitImport(msg.payload, msg.parent, msg.run, msg.assets)); break;
@@ -489,7 +499,7 @@ export class StoreHost {
           break;
         }
         case "ydocLoad": reply(this.ydocs.get(msg.rootID) ?? null); break;
-        case "apartTake": reply(this.apart?.take(msg.keys) ?? []); break;
+        case "apartTake": this.apart?.bound(msg); reply(this.apart?.take(msg.keys) ?? []); break;
         case "apartDone": this.apart?.done(msg.keys); reply(true); break;
         case "liveTextSent":
           this.ws?.persistence.sentLive(msg.texts, msg.confirmed);
@@ -520,7 +530,9 @@ export class StoreHost {
         case "localModels": later(this.localModels(msg.action, msg.consent)); break;
       }
     } catch (e) {
-      fail(e);
+      // Ließ sich dabei nicht speichern, ist das der Grund – was danach noch schiefging, sagt niemandem etwas.
+      const failure = this.ws?.store.writeFailure;
+      fail(failure && failure.rejected > rejected ? failure.message : e);
     }
     this.flush();
     // `init` wartet auf Dateien und Netz – das blockiert die Schlange nicht und wird nicht gemeldet.
@@ -592,6 +604,40 @@ export class StoreHost {
     }
   }
 
+  /** Texte, die der Server nicht annahm: `applyRemote` ersetzt sie gleich durch seine. */
+  private readonly refusedTexts = new Map<string, { text: string; at: number }>();
+
+  /** Eigene Änderungen, die noch hinter dem Push-Cursor warten. */
+  private *unsentKeys(): Generator<RecordKeyString> {
+    const p = this.ws?.persistence;
+    if (!p || !this.sync) return;
+    for (let after = p.metaInt(PUSHED_KEY), page = p.changes(after, 1000); page.length > 0; page = page.length < 1000 ? [] : p.changes(after, 1000)) {
+      for (const e of page) if (e.local && (e.deleted || this.onSharedPage(e.key))) yield e.key;
+      after = page[page.length - 1]!.seq;
+    }
+  }
+
+  /**
+   * Gehört der Record zu einer Seite, die der Server kennt? Eigene Vorlagen, die jeder neue Speicher mitbringt, nimmt er
+   * von einem Gast nie an; über sie hat niemand etwas zu erfahren. `refused`: eben abgelehnt, `theirs`: davon hat er eine
+   * eigene Fassung.
+   */
+  private onSharedPage(key: RecordKeyString, refused?: ReadonlySet<RecordKeyString>, theirs?: ReadonlySet<RecordKeyString>): boolean {
+    const store = this.store, p = this.ws!.persistence, record = store.record(key);
+    const id = record?.kind === "block" ? record.data.id : record?.kind === "database" ? record.data.blockID
+      : record?.kind === "view" || record?.kind === "property" ? store.databases.get(record.data.databaseID)?.blockID : undefined;
+    return id !== undefined && [id, ...pageAncestors(store, id)].some((page) => (refused?.has(`block:${page}`) ? theirs?.has(`block:${page}`) : p.change(`block:${page}`)?.local === false || p.bases(page).some((b) => !b.open)));
+  }
+
+  private unsentText(): string {
+    const texts = new Map([...this.refusedTexts].flatMap(([id, r]) => (Date.now() - r.at < REFUSED_KEPT_MS ? [[id, r.text] as const] : [])));
+    for (const key of this.unsentKeys()) {
+      const id = key.startsWith("block:") ? key.slice(6) : undefined, b = id === undefined ? undefined : this.store.blocks.get(id);
+      if (b && b.trashedAt === undefined) texts.set(b.id, plainText(b.text));
+    }
+    return [...texts.values()].filter((t) => t.trim()).join("\n");
+  }
+
   /** Tabs mit getrenntem Echtzeit-Text (packages/editor/src/yjs/collab.ts, `settle`). */
   private readonly liveTextTabs = new Set<string>();
   private liveTextUsed = false;
@@ -601,6 +647,7 @@ export class StoreHost {
   private apart: ApartText | undefined;
   /** Während `applyLocal`: Blöcke, deren Text das Fenster selbst über Yjs schickt. */
   private fromLiveText: ReadonlySet<string> = new Set();
+  private typedIn: { window?: number | undefined; soon?: readonly string[] | undefined } | undefined;
   private liveTextSettled: (() => void) | undefined;
 
   /** Vor dem Push: jeder Tab gleicht seinen Echtzeit-Text zuerst ab oder verwirft ihn. */
@@ -663,7 +710,7 @@ export class StoreHost {
       migrateAssetURLBlocks(store);
       if (partial && !store.isReadOnly) this.ws.persistence.setMeta(ASSET_URL_MIGRATED, "1");
     }
-    store.observe((c) => this.onChange(c));
+    store.observe((c) => { this.onChange(c); this.checkFilesSoon(); });
     const apart = (this.apart = new ApartText(store, {
       seqOf: (id) => this.ws?.persistence.change(`block:${id}` as RecordKeyString)?.seq ?? 0,
       pushed: () => this.ws?.persistence.metaInt(PUSHED_KEY) ?? 0,
@@ -671,7 +718,7 @@ export class StoreHost {
     (lost) => { try { this.ws?.persistence.setMeta(APART_KEY, lost.length ? JSON.stringify(lost) : undefined); } catch { /* Platte voll: Der Worker übernimmt es weiter selbst */ } }));
     this.restoreApart(apart);
     store.observe((c) => {
-      if (this.liveTextUsed) apart.note(c, this.fromLiveText);
+      if (this.liveTextUsed) apart.note(c, this.fromLiveText, this.typedIn);
       if ((c.origin !== "remote" && c.name !== "Merge") || c.keys.length > 200) return;
       const now = Date.now();
       for (const [id, at] of this.fromSync) if (now - at > SYNC_JUST_NOW_MS) this.fromSync.delete(id);
@@ -686,13 +733,16 @@ export class StoreHost {
     if (this.assets.status().failed > 0) this.assets.dropFailed(assetIDsInStore(store));
     this.startHistory();
     this.writes = recoverWrites(store, (readOnly) => {
+      const waiting = this.held.length > 0;
       const all = readOnly || this.saveHeld();
       this.postStatus();
-      if (readOnly) this.opts.post({ type: "notice", message: /full|quota/i.test(store.writeFailure?.message ?? "")
-        ? "Based can't save: the disk is full. Free up some space and keep this window open; your text is saved as soon as there is room."
+      const full = diskFull(store.writeFailure?.message);
+      // Bleibt stehen, bis es wieder geht: Neuladen bei voller Platte kann den Browser den ganzen Speicher kosten.
+      if (readOnly) this.opts.post({ type: "notice", lasting: true, message: full
+        ? `Based can't save${full === "full" ? ": the disk is" : ". The disk may be"} full. Don't reload or close this window. Free up some space, and your text is saved by itself.`
         : "Based can't save right now. Keep this window open; it keeps trying and then saves your text." });
       // Passte etwas nicht mehr, steht schon da, was (`edit`); „gespeichert“ verdrängte den Hinweis.
-      else if (!store.isReadOnly && all) this.opts.post({ type: "notice", message: "Saving works again. Your text is saved." });
+      else if (!store.isReadOnly && all) this.opts.post({ type: "notice", message: waiting ? "Saving works again. Your text is saved." : "Saving works again." });
       // Was währenddessen auf anderen Geräten geschah, jetzt holen.
       if (!store.isReadOnly) void this.sync?.syncNow();
     });
@@ -710,8 +760,31 @@ export class StoreHost {
     setTimeout(() => { void this.migrateImportedAssets().catch(() => undefined); }, this.opts.migrateDelayMs ?? 2000);
     const out: InitResult = { node: store.clock.node, persistent: this.ws.persistent, created };
     if (homePageID) out.homePageID = homePageID;
+    if (this.ws.newFile) out.newFile = true;
     return out;
   }
+
+  private filesCheckedAt = -Infinity;
+  private filesTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Nach Änderungen, höchstens alle 3 s; im Leerlauf weckt nichts den Worker. */
+  private checkFilesSoon(): void {
+    if (this.filesTimer || !this.opts.filesThere || !this.ws?.persistent || this.stopped) return;
+    this.filesTimer = setTimeout(() => { this.filesTimer = undefined; void this.checkFiles(); }, Math.max(0, this.filesCheckedAt + FILES_CHECK_MS - performance.now()));
+  }
+
+  /** SQLite schreibt in gelöschte Dateien ohne Fehler weiter: Ohne diese Frage hieße es bis zum Neuladen „On this device“. */
+  private async checkFiles(): Promise<void> {
+    const ws = this.ws, there = this.opts.filesThere;
+    if (!there || !ws?.persistent || this.stopped) return;
+    this.filesCheckedAt = performance.now();
+    if (await there() || await there() || this.stopped || !ws.persistent) return;
+    ws.persistent = false;
+    ws.note = "Not saved on this device: the browser deleted Based's files";
+    this.storageGone = true;
+    if (this.syncState === "local") { this.syncState = "memory"; this.syncDetail = ws.note; }
+    this.postStatus();
+  }
+  private storageGone = false;
 
   private restoreApart(apart: ApartText) {
     try {
@@ -759,6 +832,9 @@ export class StoreHost {
         return store.blocks.has(id) ? id : undefined;
       }
       case "pageAncestors": return pageAncestors(store, c.id);
+      case "pageDeleted": return !store.blocks.has(c.id) && this.ws?.persistence.change(`block:${c.id}` as RecordKeyString)?.deleted === true;
+      case "textArriving": return this.sync?.textArriving(c.id) === true;
+      case "unsentText": return this.unsentText();
       case "addWelcomeGuides": return this.f.addWelcomeGuides(store, c.parent);
       case "addStarterTemplate": return this.f.addStarterTemplate(store, c.template);
       case "templates": return this.f.savedTemplates(store);
@@ -2014,12 +2090,31 @@ export class StoreHost {
     });
   }
 
+  /** Text aus dem Y.Doc eines Fensters, mit dem, was es noch übernehmen soll (`ApartText.within`). */
+  private withApart(upserts: readonly WireRecord[]): WireRecord[] {
+    return upserts.map((r): WireRecord => {
+      if (r.kind !== "block" || !this.apart) return r;
+      const { text: old, ...rest } = r.data, text = this.apart.within(r.data.id, old);
+      return text === old ? r : { kind: "block", data: text === undefined ? rest : { ...rest, text } } as WireRecord;
+    });
+  }
+
   private write(msg: Extract<RequestMessage, { type: "applyLocal" }>): boolean {
     if (msg.lww) {
       // Nur im Speicher gesichert wäre es mit dem Fenster weg, das Journal aber schon gelöscht.
       if (!this.ws?.persistent) throw new Error("This window isn’t saving to this device. The change stays set aside for the next start.");
-      if (msg.seen) return this.replay({ expected: msg.expected ?? [], upserts: msg.upserts, deletions: msg.deletions, seen: msg.seen });
+      if (msg.seen) return this.replay({ expected: msg.expected ?? [], upserts: msg.upserts, deletions: msg.deletions, seen: msg.seen }, msg.at);
     }
+    this.apart?.bound(msg);
+    this.typedIn = msg;
+    try {
+      return this.writeNow(msg);
+    } finally {
+      this.typedIn = undefined;
+    }
+  }
+
+  private writeNow(msg: Extract<RequestMessage, { type: "applyLocal" }>): boolean {
     msg = this.takenOver(msg);
     // Validate the entire edit before committing any of its records.
     const merged = new Map<RecordKeyString, WireRecord>();
@@ -2047,20 +2142,20 @@ export class StoreHost {
       this.applyLocal(upserts, msg.deletions, msg.derived === true, msg.live);
       return !this.store.isReadOnly;
     }
-    this.applyLocal(msg.lww ? this.newerOnly(msg.upserts) : msg.derived ? this.onlyText(msg.pageID, msg.upserts) : msg.upserts, msg.lww ? [] : msg.deletions, msg.derived === true, msg.live);
+    this.applyLocal(msg.lww ? this.newerOnly(msg.upserts) : msg.derived ? this.withApart(this.onlyText(msg.pageID, msg.upserts)) : msg.upserts, msg.lww ? [] : msg.deletions, msg.derived === true, msg.live);
     if (msg.derived) this.apart?.overwritten(msg.upserts.map((r) => r.data.id));
     return !this.store.isReadOnly;
   }
 
   /** Beim Schließen noch unterwegs gewesen (unsaved.ts): Was sich inzwischen widerspricht, liegt danach auf einer eigenen Seite. */
-  private replay(edit: UnsavedEdit): boolean {
-    const store = this.store, { upserts, deletions, lost } = stillValid(store, edit);
+  private replay(edit: UnsavedEdit, millis?: number): boolean {
+    const store = this.store, at = millis === undefined ? undefined : { millis, counter: 0, node: this.store.clock.node }, { upserts, deletions, lost } = stillValid(store, edit);
     if (lost.length > 0) {
       const copy = keepCopy(store, edit, lost);
       if (store.isReadOnly) return false;
       if (copy) this.opts.post({ type: "notice", message: `Text you typed before closing changed somewhere else in the meantime. Your version is on the page “${copy.title}”.` });
     }
-    if (upserts.length + deletions.length > 0) this.applyLocal(upserts, deletions);
+    if (upserts.length + deletions.length > 0) this.applyLocal(upserts, deletions, false, [], at);
     return !store.isReadOnly;
   }
 
@@ -2074,7 +2169,7 @@ export class StoreHost {
         if (!this.edit(msg)) return all;
         answer = { type: "reply", id: msg.id, ok: true, result: true };
       } catch (e) {
-        answer = { type: "reply", id: msg.id, ok: false, error: e instanceof Error ? e.message : String(e) };
+        answer = { type: "reply", id: msg.id, ok: false, error: plainError(e) };
         all = false;
       }
       this.held.shift();
@@ -2101,14 +2196,15 @@ export class StoreHost {
     });
   }
 
-  applyLocal(upserts: WireRecord[], deletions: RecordKeyString[], derived = false, live: readonly string[] = []) {
+  /** `at`: Zeitpunkt nachgeholter Löschungen. Er geht mit, sonst gälten sie beim Abgleich als eben erst gelöscht. */
+  applyLocal(upserts: WireRecord[], deletions: RecordKeyString[], derived = false, live: readonly string[] = [], at?: Stamp) {
     const store = this.store;
     for (const r of upserts) if (r.data.stamp) store.clock.observe(r.data.stamp as never);
     this.fromLiveText = new Set(live);
     try {
       store.transact("Edit", (tx) => {
         for (const r of upserts) tx.put(r);
-        for (const k of deletions) tx.remove(k);
+        for (const k of deletions) { tx.remove(k); if (at) tx.tombstoneStamps.set(k, at); }
       }, derived ? { undoable: false, keepStamps: true, derived: true } : { undoable: false, keepStamps: true });
     } finally {
       this.fromLiveText = new Set();
@@ -2471,9 +2567,17 @@ export class StoreHost {
       // Sitzung den Zustand der neuen nicht überschreiben (der Client verwirft sie ohnehin, das hier ist der zweite Riegel).
       onStatus: (s) => { if (this.sync === sync) this.onSyncStatus(s); },
       onClockSkew: () => this.postStatus(),
+      onRefused: (keys, theirs) => {
+        if (ws.persistent) return;
+        for (const key of keys) {
+          const b = key.startsWith("block:") ? ws.store.blocks.get(key.slice(6)) : undefined;
+          if (b && this.onSharedPage(key, keys, theirs)) this.refusedTexts.set(b.id, { text: plainText(b.text), at: Date.now() });
+        }
+      },
       onGoneItems: () => { if (this.sync === sync) this.postStatus(); },
       openPage: () => this.lastOpened,
       firstMissing: this.opts.syncTiming?.firstMissing,
+      onArriving: () => { if (this.sync === sync) this.postStatus(); },
       onServerChange: (change) => {
         if (this.sync !== sync) return;
         if (change && !this.assetsOnHold) {
@@ -2688,6 +2792,7 @@ export class StoreHost {
     this.history?.finishOpened();
     this.apart?.close();
     clearTimeout(this.prepareTimer);
+    clearTimeout(this.filesTimer);
     for (const ready of this.preparedWaiters.splice(0)) ready();
     this.outlineLane.stop();
     this.agentsLane.stop();
@@ -2708,6 +2813,16 @@ export class StoreHost {
       if (this.structureDirty || this.agentsLane.urgent) this.flush();
       this.syncState = "synced";
       this.syncDetail = s;
+    } else if (s === SYNC_WAITING) {
+      // Die Runde ist noch offen. Ein Fehler von vorhin bleibt stehen, bis sie endet.
+      if (this.syncState !== "synced") return;
+      this.syncState = "syncing";
+      this.syncDetail = undefined;
+    } else if (s === SYNC_RECEIVING) {
+      // Der Rest kann noch Minuten dauern (neues Gerät). So lange ist „Offline“ nicht wahr.
+      if (this.syncState !== "offline") return;
+      this.syncState = "syncing";
+      this.syncDetail = undefined;
     } else if (s === SERVER_CHANGE_PAUSED) {
       // Kein Fehler des Speichers („readonly“): der Sync wartet auf eine Entscheidung, `status().serverChange` sagt welche.
       this.syncState = "error";
@@ -2744,11 +2859,15 @@ export class StoreHost {
     }
     const s: StatusInfo = { state, persistent: this.ws?.persistent ?? false, canUndo: store?.canUndo ?? false, canRedo: store?.canRedo ?? false };
     if (detail) s.detail = detail;
+    if (this.ws && !this.ws.persistent && !this.unsentKeys().next().done) s.unsent = true;
     if (state !== syncState) s.sync = syncState;
     if (this.sync?.serverChange) {
       s.serverChange = { ...this.sync.serverChange };
       s.changePreview = { records: this.ws?.persistence.recordCount() ?? 0, uploads: this.assets?.status().pending ?? 0 };
     }
+    if (this.storageGone) s.storageGone = true;
+    const arriving = this.sync?.arriving;
+    if (arriving !== undefined) s.arriving = arriving;
     const gone = this.sync?.goneItems() ?? [];
     if (gone.length > 0) s.goneOnServer = gone;
     if (this.sync?.clockSkew !== undefined) s.clockSkew = Math.round(this.sync.clockSkew / 1000);

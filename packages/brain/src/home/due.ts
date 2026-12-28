@@ -57,8 +57,12 @@ export function dueRule(db: Database): Rule | undefined {
 /** Elija 24.12.2026: je Datenbank abschaltbar, ob ihre Zeilen auf Home (und im Überblick der Agenten) als fällig zählen. */
 export const hiddenOnHome = (store: WorkspaceStore, db: Database): boolean => store.blocks.get(db.blockID)?.props?.format?.hideOnHome === true;
 
-/** Fällige, offene Zeilen mit Datum in [fromMs, toMs], nach Fälligkeit sortiert (höchstens `limit`). */
-export function dueItems(store: WorkspaceStore, fromMs: number, toMs_: number, limit = 50): DueItem[] {
+/**
+ * Fällige, offene Zeilen mit Datum in [fromMs, toMs], nach Fälligkeit sortiert. Alle, außer man gibt `limit` an: Ein
+ * stiller Schnitt nimmt immer die spätesten Tage weg. `cuts` (aufsteigend) teilt das Fenster in Abschnitte; `limit`
+ * gilt dann je Abschnitt, damit ein voller Tag die folgenden nicht verdrängt.
+ */
+export function dueItems(store: WorkspaceStore, fromMs: number, toMs_: number, limit = Infinity, cuts: readonly number[] = []): DueItem[] {
   const found: { row: Block; dueMs: number; allDay: boolean; db: Database }[] = [];
   for (const db of store.databases.values()) {
     if (!store.blocks.has(db.blockID) || isTrashed(store, db.blockID)) continue;
@@ -85,11 +89,14 @@ export function dueItems(store: WorkspaceStore, fromMs: number, toMs_: number, l
   // Titel erst nach dem Sortieren, nur bis `limit` voll ist: ein großer Tracker hat tausende fällige Zeilen.
   found.sort((a, b) => a.dueMs - b.dueMs || (a.row.id < b.row.id ? -1 : 1));
   const out: DueItem[] = [];
+  let part = 0, taken = 0;
   for (const { row, dueMs, allDay, db } of found) {
-    if (out.length >= limit) break;
+    while (part < cuts.length && dueMs >= cuts[part]!) { part++; taken = 0; }
+    if (taken >= limit) { if (part >= cuts.length) break; continue; }
     const title = titleOf(store, row.id) || "Untitled";
     if (isDayTitle(title)) continue;
     out.push({ rowID: row.id, title, databaseID: db.id, databaseTitle: plainText(db.title) || "Untitled", dueMs, allDay });
+    taken++;
   }
   return out;
 }

@@ -3,7 +3,7 @@
 
 // Neues Gerät verbinden (26.12.2026) gegen einen echten Server, mit zwei Geräten: scannen mit einer nachgestellten Kamera,
 // kurzer Code ohne Kamera, falsche Zahl, zweimal benutzter Code.
-import { expect, test, type BrowserContext, type BrowserType, type Page } from "@playwright/test";
+import { expect, test, type BrowserContext, type BrowserType, type Page, type Route } from "@playwright/test";
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -184,6 +184,30 @@ test("ein kurzer Netzausfall beendet die Kopplung auf keiner Seite", async ({ pa
   await expect.poll(() => dropped, { timeout: 10_000 }).toBeGreaterThan(2);
   // Die Bestätigung kommt an, nur ihre Antwort nicht.
   await page.route("**/pairing/approve", async (route) => { await route.fetch(); await route.abort(); });
+  await panel.getByRole("button", { name: number, exact: true }).click();
+  await expect(device.getByTestId("based-root")).toHaveAttribute("data-ready", "", { timeout: 25_000 });
+  await expect(page.getByText(/ is connected\.$/)).toBeVisible({ timeout: 15_000 });
+});
+
+test("geht die Antwort auf den Code verloren, führt derselbe Code am selben Gerät trotzdem hinein, auch nach einem Neustart der App", async ({ page, playwright, browserName, baseURL }) => {
+  test.setTimeout(90_000);
+  const panel = await connected(page);
+  const device = await newDevice({ playwright, browserName, baseURL }, { phone: false });
+  const code = (await panel.getByTestId("pair-short-code").textContent())!;
+  const connect = async () => {
+    await device.getByLabel("Server address or pairing link").fill(serverURL);
+    await device.getByLabel("Code or device token").fill(code);
+    await device.getByRole("button", { name: "Connect", exact: true }).click();
+  };
+  const lose = async (route: Route) => { await route.fetch(); await route.abort(); };
+  await device.route("**/pairing/claim", lose);
+  await connect();
+  await expect(device.getByRole("alert")).toContainText("Could not reach the server");
+  await device.unroute("**/pairing/claim", lose);
+  await device.reload();
+  await device.getByRole("button", { name: "Open an existing workspace" }).click();
+  await connect();
+  const number = await shown(device);
   await panel.getByRole("button", { name: number, exact: true }).click();
   await expect(device.getByTestId("based-root")).toHaveAttribute("data-ready", "", { timeout: 25_000 });
   await expect(page.getByText(/ is connected\.$/)).toBeVisible({ timeout: 15_000 });

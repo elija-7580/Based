@@ -33,6 +33,12 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 /** „bug, ui , bug“ → ["bug", "ui"] */
 export const parseLabels = (text: string): string[] => [...new Set(text.split(",").map((l) => l.trim()).filter(Boolean))];
 
+/** Der zuletzt abgeschickte Kommentar. `asked`: Dass sein Ausgang offen ist, stand schon da. */
+interface Posting { id: string; text: string; asked?: true }
+function readPosting(json: string): Posting | undefined {
+  try { return json ? JSON.parse(json) as Posting : undefined; } catch { return undefined; }
+}
+
 export function TaskGithub({ rowID, readOnly, drawn }: RowActivityProps) {
   const c = client;
   const tasks = useSyncExternalStore(c ? (l) => c.subscribe(l) : noSub, () => c?.getState().agents?.tasks);
@@ -63,8 +69,11 @@ function IssuePanel({ task, readOnly, server, drawnFor }: { task: Task; readOnly
   const [error, setError] = useState<string>();
   const [note, setNote] = useState<string>();
   // Nicht abgeschickt ist nicht verworfen: der Kommentar steht beim nächsten Öffnen wieder da.
-  const [comment, setComment] = useKeptDraft("github-comment:" + JSON.stringify([server?.url, task.id, issue.repo, issue.number]));
-  const [requestID, setRequestID] = useState(() => crypto.randomUUID());
+  const scope = JSON.stringify([server?.url, task.id, issue.repo, issue.number]);
+  const [comment, setComment] = useKeptDraft("github-comment:" + scope);
+  // Kennung des abgeschickten Kommentars, bis GitHub ihn hat: Derselbe Text geht auch nach einem Neustart nicht zweimal
+  // hinaus. Hat der Server gesagt, dass der Ausgang offen ist, entscheidet der Mensch: der nächste Druck sendet neu.
+  const [posting, setPosting] = useKeptDraft("github-comment-sent:" + scope);
   // Ohne Antwort fehlen die Aktionen: das sagt die Fläche, und sie fragt noch einmal, sobald das Netz zurück ist (Astra, E2-022).
   const { attempt, failed, setFailed, retry } = useRetry();
   useEffect(() => {
@@ -83,13 +92,28 @@ function IssuePanel({ task, readOnly, server, drawnFor }: { task: Task; readOnly
   const act = async (run: (s: GithubServer) => Promise<string>) => {
     if (!server || busy) return;
     setBusy(true); setError(undefined);
-    try { setNote(await run(server)); setOpen(undefined); setRequestID(crypto.randomUUID()); }
+    try { setNote(await run(server)); setOpen(undefined); }
     catch (e) { setError(message(e)); }
     finally { setBusy(false); }
   };
   const post = () => {
     if (open?.kind !== "comment" || !open.text.trim()) return;
-    void act(async (s) => { await githubApi.comment(s, task.id, open.text.trim(), requestID); setComment(""); return "Comment posted on GitHub."; });
+    const text = open.text.trim(), sent = readPosting(posting), id = sent?.text === text && !sent.asked ? sent.id : crypto.randomUUID();
+    setPosting(JSON.stringify({ id, text }));
+    void act(async (s) => {
+      try { await githubApi.comment(s, task.id, text, id); }
+      catch (e) {
+        // Der Server hat abgelehnt: nichts ging hinaus. Ohne Antwort, bei 409 und 5xx (auch von einem Proxy) ist es offen.
+        const { status, done, uncertain } = e as { status?: number; done?: boolean; uncertain?: boolean };
+        if (!done) {
+          if (uncertain || status === 409) setPosting(JSON.stringify({ id, text, asked: true }));
+          else if (status !== undefined && status < 500) setPosting("");
+          throw e;
+        }
+      }
+      setComment(""); setPosting("");
+      return "Comment posted on GitHub.";
+    });
   };
   const startClose = async () => {
     begin({ kind: "close" });
@@ -107,7 +131,10 @@ function IssuePanel({ task, readOnly, server, drawnFor }: { task: Task; readOnly
     planIssue(client, task).then(() => setNote("The main agent is on it. Its answer or plan appears on Home."), (e: unknown) => setNote(message(e))).finally(() => setBusy(false));
   };
   const writes: { id: string; label: string; symbol: string; description: string; run: () => void }[] = canWrite && issue.state === "open" ? [
-    { id: "comment", label: "Comment…", symbol: "text.bubble", description: "Post a comment on the issue", run: () => begin({ kind: "comment", text: comment }) },
+    { id: "comment", label: "Comment…", symbol: "text.bubble", description: "Post a comment on the issue", run: () => {
+      begin({ kind: "comment", text: comment });
+      if (comment.trim() && readPosting(posting)?.text === comment.trim()) setError("This comment may already be on GitHub. Check the issue before you post it again.");
+    } },
     { id: "labels", label: "Set labels…", symbol: "tag", description: "Replace the labels of the issue", run: () => begin({ kind: "labels", text: (issue.labels ?? []).join(", ") }) },
     ...(closing ? [] : [{ id: "close", label: "Close issue…", symbol: "checkmark.circle", description: "Close it on GitHub and complete the task", run: () => void startClose() }]),
   ] : [];
@@ -139,7 +166,7 @@ function IssuePanel({ task, readOnly, server, drawnFor }: { task: Task; readOnly
             onClick={post} />
         </>}>
         <p className="t-desc">Everyone who can see {where} on GitHub can read this. It is posted in your name and cannot be taken back from Based.</p>
-        <BasedTextArea label="Comment" value={open?.kind === "comment" ? open.text : ""} onChange={(text) => { setOpen({ kind: "comment", text }); setComment(text); }} rows={5} autoFocus {...(error ? { error } : {})} />
+        <BasedTextArea label="Comment" value={open?.kind === "comment" ? open.text : ""} onChange={(text) => { setOpen({ kind: "comment", text }); setComment(text); if (!text.trim()) setPosting(""); }} rows={5} autoFocus {...(error ? { error } : {})} />
       </BasedDialog> : null}
       {dialog("labels") ? <BasedDialog open={open?.kind === "labels"} onClose={() => setOpen(undefined)} title="Set labels on GitHub" subtitle={where} form busy={busy} testID="github-labels-dialog"
         actions={<>

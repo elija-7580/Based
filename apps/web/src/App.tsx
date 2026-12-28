@@ -3,6 +3,8 @@
 // Projekt-Detail (BSD-133).
 import { RunRoute } from "./team/RunRoute.js";
 import { ViewBoundary } from "./shell/ViewBoundary.js";
+import { tryAgain } from "./shell/chunkReload.js";
+import { BasedButton } from "@based/ui/astryx";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { appearanceStore, applyAppearance, effectiveTheme, onSystemThemeChange, type AppFont } from "./appearance.js";
@@ -58,6 +60,7 @@ import { featureVisible } from "./shell/beta.js";
 import { guestHome, isGuest } from "./shell/guest.js";
 import { guestAllowsCommand, guestAllowsShortcut } from "./shell/guestScope.js";
 import { GuestEmpty } from "./shell/GuestEmpty.js";
+import { StorageAlert } from "./shell/StorageAlert.js";
 import { SyncDenied } from "./shell/SyncDenied.js";
 import { PaneDivider } from "./shell/PaneDivider.js";
 import { dockHandlers } from "./shell/docking.js";
@@ -693,6 +696,7 @@ export function App({ client, history }: { client: StoreClient; history: History
       <div className="content"><div className="column">
         <h1 className="t-title">Based couldn't open your workspace</h1>
         <p className="t-desc">{failure}</p>
+        <p><RetryOpen /></p>
       </div></div>
     );
   } else if (tourOpen && main) {
@@ -802,6 +806,7 @@ export function App({ client, history }: { client: StoreClient; history: History
         {outdated ?
           <div role="alert" className="t-desc">An older Based window is managing this workspace. Save your work, close the other Based windows and reload to finish updating.</div> : null}
         {live("syncDenied", ({ status }) => <SyncDenied status={status} route={route} onNavigate={navigate} />)}
+        {live("storageAlert", ({ status }) => <StorageAlert client={client} status={status} onNavigate={navigate} onImport={() => setImporting("pick")} />)}
         <div className={"panes" + (split ? " split" : "")} data-testid={split ? "split" : undefined}>
           {(split ? [split.left, split.right] : [{ id: activeTab, route }]).map((t, i) => {
             const side = i === 0 ? "left" : "right";
@@ -828,7 +833,7 @@ export function App({ client, history }: { client: StoreClient; history: History
           <span className="swipe-forward"><Icon name="forward" size={18} /></span>
         </div>
       </main>
-      {phone && !guest ? (
+      {phone && !guest && !failure ? (
         live("phoneBar", ({ agents }) => <PhoneBar client={client} writable={ready && !readOnly && !isGuest()} history={history} route={route} ai={ai} advanced={appearance.agentDetails}
           notifications={agents?.notifications} onHome={goHome} onNavigate={navigate} onSearch={() => setQuickFind(true)}
           create={readOnly ? undefined : commands} />)
@@ -905,6 +910,12 @@ export function App({ client, history }: { client: StoreClient; history: History
 
 /** Die Inhaltsfläche rollt nur senkrecht: ein seitlicher Versatz (Trackpad, scrollIntoView, Code) wird sofort,
  *  noch vor dem Zeichnen, zurückgesetzt. */
+/** Der Workspace ging nicht auf: noch einmal öffnen. Bleibt der Knopf stehen, ist noch keine Verbindung da. */
+function RetryOpen() {
+  const [busy, setBusy] = useState(false);
+  return <BasedButton label="Try again" variant="primary" busy={busy} testID="open-again" onClick={() => { setBusy(true); void tryAgain().finally(() => setBusy(false)); }} />;
+}
+
 function keepPanelStill(e: { currentTarget: HTMLElement }) {
   if (e.currentTarget.scrollLeft !== 0) e.currentTarget.scrollLeft = 0;
 }

@@ -538,8 +538,11 @@ export class WorkspaceStore {
   /** Wird gerufen, wenn `writeFailure` gesetzt oder gelöscht wird (Banner in der UI). */
   onWriteFailureChanged: (() => void) | undefined;
   private observers = new Set<(change: StoreChange) => void>();
-  /** Wer den Text eines Blocks gerade selbst über Echtzeit-Text verschickt (`TextSession`). */
-  readonly liveText = new Set<(blockID: string) => boolean>();
+  /**
+   * Wer den Text eines Blocks gerade selbst über Echtzeit-Text verschickt (`TextSession`). `soon`: auch den eines neuen
+   * Blocks, dessen Echtzeit-Text noch vom Server kommt.
+   */
+  readonly liveText = new Set<(blockID: string, soon?: boolean) => boolean>();
   private undoStack: UndoEntry[] = [];
   private undoSeq = 0;
   private redoStack: UndoEntry[] = [];

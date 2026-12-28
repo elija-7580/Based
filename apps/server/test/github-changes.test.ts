@@ -202,3 +202,29 @@ it("needs a request ID for a comment and takes issue addresses of this GitHub on
   expect(await s.tools.call("github_issue", { issue: `https://example.com/${REPO}/issues/${number}` })).toMatchObject({ isError: true });
   for (const base of [s.github.url, "https://github.com"]) expect(await s.tools.call("github_issue", { issue: `${base}/${REPO}/issues/${number}` })).toMatchObject({ isError: false });
 });
+
+it("GitHub gave no answer: the same request says so until a person posts again, a finished one says it is there", async () => {
+  const s = await setup();
+  await s.github.openIssue(REPO, "Gallery");
+  await s.sync();
+  const taskID = s.agents.tasks()[0]!.id;
+  const comment = async (requestID: string) => {
+    const r = await post(s.app.url + "/github/v1/comment", { taskID, body: "Fixed", requestID });
+    return { ...r.body as object, status: r.status };
+  };
+  s.answer((path) => (path.endsWith("/comments") ? new Response(null, { status: 503 }) : undefined));
+  expect(await comment("request-1")).toMatchObject({ status: 504, uncertain: true });
+  s.answer(() => undefined);
+  const again = await comment("request-1");
+  expect(again).toMatchObject({ status: 409, uncertain: true });
+  expect(again).toHaveProperty("error", expect.not.stringContaining("already sent"));
+  expect(await comment("request-2")).toMatchObject({ status: 200 });
+  expect(await comment("request-2")).toMatchObject({ status: 409, done: true });
+  // Während die erste Anfrage noch läuft, wartet die zweite auf ihr Ergebnis.
+  const held = s.hold((m, p) => m === "POST" && p.endsWith("/comments"));
+  const both = [comment("request-3"), comment("request-3")];
+  await held.hit;
+  held.open();
+  for (const r of await Promise.all(both)) expect(r).toMatchObject({ status: 200 });
+  expect(s.github.requests.filter((r) => r.method === "POST" && r.path.endsWith("/comments"))).toHaveLength(2);
+});

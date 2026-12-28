@@ -813,6 +813,9 @@ html[data-shell="desktop"][data-phone]:not([data-fullscreen]) { --safe-top: var(
 .shell-alert { flex: none; display: flex; align-items: center; gap: var(--space-2); min-width: 0; padding: var(--space-1) var(--space-3); }
 .shell-alert .based-inline-status { flex: 1; min-width: 0; }
 .shell-alert .based-inline-status > [role="status"] { color: var(--ink); }
+/* Schmal rutschen die Knöpfe unter den Satz: der Punkt bleibt neben dessen erster Zeile. */
+.shell[data-phone] .shell-alert { align-items: flex-start; }
+.shell[data-phone] .shell-alert > .dot { margin-block-start: calc((var(--type-description-leading) * var(--type-description-size) - var(--space-2)) / 2); }
 /* Gast-Tab mit eingeklappter Leiste (es gibt keine Icon-Leiste): „Show sidebar“ steht in der Kopfzeile vor den Pfeilen,
    mittig auf deren Höhe, und die Kopfzeile rückt um seine Breite ein – sonst liegt er auf den Pfeilen. */
 html:not([data-shell="desktop"]) .shell:not([data-phone]) .sidebar-show { top: calc((var(--topbar-height) - var(--control-md)) / 2 + var(--safe-top)); }
@@ -975,6 +978,8 @@ html:not([data-shell="desktop"]) .shell:not([data-phone]):has(.sidebar-show) .to
 .notion-options { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-5); }
 .notion-ok { margin: 0; color: var(--ink); }
 .screen-loading { flex: 1; min-height: var(--space-8); }
+/* Dauert es (erster Start auf langsamer Leitung), steht statt einer leeren Fläche dasselbe Wort wie auf einer Seite da. */
+.screen-loading:empty::after { content: "Opening…"; display: block; padding: var(--space-8) var(--space-4); text-align: center; color: var(--muted); font-size: var(--type-description-size); animation: fade-in var(--duration-fast) var(--ease-out) calc(var(--duration-fast) * 16) both; }
 
 /* Die Oberfläche ist kein Text: Beschriftungen von Seitenleiste, Tabs, Menüs, Knöpfen und Schaltern lassen sich nicht
    markieren oder kopieren (Ziehen, Doppelklick, ⌘A) – auch nicht die Kopfzeile der Seite, die Zeile „Edited … Created …“
@@ -1293,6 +1298,9 @@ html:not([data-phone]) .sidebar .menu { background: var(--surface-card); }
 .model-logo { display: inline-block; flex: none; vertical-align: text-bottom; }
 .model-name > .model-logo { margin-inline-end: var(--space-1); }
 .chat-meta > .model-logo { margin-inline-end: var(--space-1); }
+
+/* Teilen-Link, dessen Server noch nicht antwortet (shell/GuestWaiting.tsx): mitten im Fenster. */
+.guest-waiting { min-height: 100dvh; display: grid; place-items: center; }
 
 /* Am Server gelöscht, hier geändert (components/GoneOnServerDialog.tsx) */
 .gone-list { list-style: none; margin: 0; padding: 0; min-width: 0; border-block: 1px solid var(--line); }

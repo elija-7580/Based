@@ -39,8 +39,41 @@ describe("Gast-Modus (BSD-235)", () => {
     expect(seen).toEqual(["https://x.example/share/v1/me Bearer bdl_s"]);
     expect(me !== "revoked" && guestStartPage(cfg, me)).toBe("p1");
     expect(guestStartPage({ ...cfg, page: "sub" }, me === "revoked" ? undefined : me)).toBe("sub");
-    expect(await fetchGuestMe(cfg, async () => new Response("", { status: 401 }))).toBe("revoked");
+    expect(await fetchGuestMe(cfg, async () => Response.json({ error: "unauthorized" }, { status: 401 }))).toBe("revoked");
     expect(await fetchGuestMe(cfg, async () => { throw new TypeError("offline"); })).toBeUndefined();
+  });
+});
+
+describe("Wer antwortet, ist nicht immer der Server", () => {
+  const cfg = { server: "https://x.example", secret: "bdl_s" };
+  it("eine Absage gilt nur vom Based-Server selbst, nicht von einem Proxy davor", async () => {
+    for (const r of [new Response("404 page not found", { status: 404 }), new Response("<html>Forbidden</html>", { status: 403 }), new Response("", { status: 401 }), Response.json({ message: "No route" }, { status: 404 }), Response.json({ error: "no such host" }, { status: 404 })])
+      expect(await fetchGuestMe(cfg, async () => r)).toBeUndefined();
+    for (const r of [Response.json({ error: "unauthorized" }, { status: 401 }), Response.json({ error: "not found" }, { status: 404 })])
+      expect(await fetchGuestMe(cfg, async () => r)).toBe("revoked");
+  });
+  it("eine Anmeldeseite mit HTTP 200 ist keine Auskunft", async () => {
+    expect(await fetchGuestMe(cfg, async () => new Response("<html>Sign in</html>"))).toBeUndefined();
+    expect(await fetchGuestMe(cfg, async () => Response.json({}))).toBeUndefined();
+  });
+  it("die Frage hat eine Frist", async () => {
+    let signal: AbortSignal | null | undefined;
+    await fetchGuestMe(cfg, async (_url, init) => { signal = init?.signal; throw new TypeError("offline"); });
+    expect(signal).toBeInstanceOf(AbortSignal);
+  });
+  it("bei offener Seite zählt erst die zweite Absage", async () => {
+    vi.useFakeTimers();
+    let left = 1, revoked = 0;
+    const fetcher = (async () => left-- > 0 ? Response.json({ error: "unauthorized" }, { status: 401 }) : Response.json({ pages: [] })) as unknown as typeof fetch;
+    const w = watchGuestRevocation(cfg, () => { revoked++; }, { intervalMs: 60_000, fetcher, events: new EventTarget() });
+    w.poke();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(revoked).toBe(0);
+    left = 2;
+    w.poke();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(revoked).toBe(1);
+    vi.useRealTimers();
   });
 });
 
@@ -85,7 +118,7 @@ describe("Widerruf während der Gast offen ist (BSD-235 Teil 3)", () => {
     const fetcher = (async (url: string) => {
       calls.push(url);
       if (fail) throw new TypeError("offline");
-      return new Response(JSON.stringify({ role: "edit", pages: [] }), { status });
+      return new Response(JSON.stringify(status === 200 ? { role: "edit", pages: [] } : { error: "unauthorized" }), { status });
     }) as unknown as typeof fetch;
     const events = new EventTarget();
     let revoked = 0;
@@ -100,12 +133,12 @@ describe("Widerruf während der Gast offen ist (BSD-235 Teil 3)", () => {
     fail = false;
     status = 403;
     w.poke();
-    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(1500);
     expect(revoked).toBe(1);
     await vi.advanceTimersByTimeAsync(5000);
     events.dispatchEvent(new Event("focus"));
     expect(revoked).toBe(1);
-    expect(calls).toHaveLength(3);
+    expect(calls).toHaveLength(4);
     vi.useRealTimers();
   });
 

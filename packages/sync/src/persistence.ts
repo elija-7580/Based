@@ -43,15 +43,25 @@ export interface ChangeEntry {
   stampUnreadable?: true;
 }
 
-/** Ein Stand eines Blocks, den der Server hatte. `at`: ab wann ihn ein anderes Gerät haben konnte (ms, wie im Stempel). */
+/** Ein Stand eines Records (Block, Spalte, Datenbank, Workspace), den der Server hatte. `at`: ab wann ihn ein anderes Gerät haben konnte (ms, wie im Stempel). */
 export interface BlockBase {
   at: number;
   record: WireRecord;
   /** Eigener Push, auf den noch keine Antwort kam: Ob der Server diesen Stand hatte, ist offen. */
   open?: boolean;
+  /** Von vor dem Zurückspielen des Servers: Was er heute hat, beruht nicht von selbst darauf. */
+  before?: boolean;
 }
 
-const encodeBases = (list: readonly BlockBase[]) => list.length > 0 ? JSON.stringify(list.map((b) => ({ at: b.at, data: b.record.data, ...(b.open ? { open: true } : {}) }))) : undefined;
+/** Arten, deren Änderungen zusammengeführt werden (`mergeConcurrentRecord`). */
+const MERGED_KINDS = new Set<string>(["block", "property", "database", "workspace"]);
+/** Kennung der Ausgangsstände: bei Blöcken die Block-ID, sonst der ganze Schlüssel. `undefined`: Diese Art führt niemand zusammen. */
+export const baseID = (kind: string, id: string): string | undefined => (kind === "block" ? id : MERGED_KINDS.has(kind) ? `${kind}:${id}` : undefined);
+const baseIDOfKey = (key: string): string | undefined => baseID(key.slice(0, key.indexOf(":")), key.slice(key.indexOf(":") + 1));
+/** Zurück zum Record-Schlüssel. */
+export const baseKey = (id: string): RecordKeyString => (/^(property|database|workspace):/.test(id) ? (id as RecordKeyString) : keyOf("block", id));
+
+const encodeBases = (list: readonly BlockBase[]) => list.length > 0 ? JSON.stringify(list.map((b) => ({ at: b.at, data: b.record.data, ...(b.open ? { open: true } : {}), ...(b.before ? { before: true } : {}) }))) : undefined;
 
 /** Text eines Blocks, wie er über Yjs hinausging. */
 export type LiveText = readonly [blockID: string, text: RichText | undefined];
@@ -78,7 +88,7 @@ export const SKELETON_SQL =
   `CASE WHEN json_valid(${JSON_TEXT}) AND (json_extract(${JSON_TEXT}, '$.type') IN (${SKELETON_TYPES.map((t) => `'${t}'`).join(", ")})` +
   ` OR json_extract(${JSON_TEXT}, '$.trashedAt') IS NOT NULL) THEN 1 END`;
 const CLOCK_MAX_KEY = "clock.max";
-/** `meta`-Schlüssel je Block: Ausgangsstände (`bases`). Ältere Versionen lesen sie nicht. */
+/** `meta`-Schlüssel je Record (`baseID`): Ausgangsstände (`bases`). Ältere Versionen lesen sie nicht. */
 const BASE_PREFIX = "sync.base.";
 const BASE_END = "sync.base/"; // „/“ folgt im Zeichensatz auf „.“
 /** So viele unbestätigte Texte über Yjs je Block merkt sich die Datei höchstens. */
@@ -87,6 +97,8 @@ const LIVE_KEPT = 200;
 const BASE_MAX_WRITE = 2000;
 /** Wie `SERVER_KEY` und `PUSHED_KEY` in client.ts. */
 const BOUND_SERVER_KEY = "sync.v2.server";
+/** Steht, solange nach einem Serverwechsel noch nicht alles hinausging (`PUSH_ALL_KEY` in client.ts). */
+const START_OVER_KEY = "sync.v2.pushAll";
 const PUSH_CURSOR_KEY = "sync.v2.pushed";
 /** Wie `PUSH_DEFERRED_KEY` und `PUSH_ALL_KEY` in client.ts. */
 const WAITING_KEYS_KEY = "sync.v2.pushDeferred";
@@ -549,7 +561,7 @@ export class SqlitePersistence implements Persistence {
 
   // MARK: Ausgangsstände für das Zusammenführen (docs/data-format.md, „Ausgangsstände“)
 
-  /** Blöcke mit gemerktem Ausgangsstand; `undefined`: noch nicht gelesen. */
+  /** Records (`baseID`) mit gemerktem Ausgangsstand; `undefined`: noch nicht gelesen. */
   private based: Set<string> | undefined;
   private get basedIDs(): Set<string> {
     // Bereich statt LIKE: nutzt den Primärschlüssel
@@ -557,7 +569,7 @@ export class SqlitePersistence implements Persistence {
   }
 
   /**
-   * In der Transaktion von `write`, vor den Zeilen: Ändert dieses Gerät einen Block, den der Server schon hat, wird
+   * In der Transaktion von `write`, vor den Zeilen: Ändert dieses Gerät einen Record, den der Server schon hat, wird
    * dessen Stand von vorher gemerkt – nur damit lässt sich später sagen, was dieses und was ein anderes Gerät geändert
    * hat. Kommt etwas von außen, ist es der neue gemeinsame Stand. Ohne Server gibt es nichts zu merken.
    */
@@ -567,24 +579,34 @@ export class SqlitePersistence implements Persistence {
       this.later.delete(BASE_PREFIX + id);
       if (ids.delete(id)) setMeta(this.db, BASE_PREFIX + id, undefined);
     };
-    for (const key of deletions) if (ids.size > 0 && key.startsWith("block:")) drop(key.slice(6));
+    if (ids.size > 0) for (const key of deletions) {
+      const id = baseIDOfKey(key);
+      if (id !== undefined) drop(id);
+    }
     if (!local) {
-      if (ids.size > 0) for (const r of upserts) if (r.kind === "block") drop(r.data.id);
+      if (ids.size > 0) for (const r of upserts) {
+        const id = baseID(r.kind, r.data.id);
+        if (id !== undefined) drop(id);
+      }
       return;
     }
     if (upserts.length > BASE_MAX_WRITE || this.meta(BOUND_SERVER_KEY) === undefined) return;
     const pushed = this.metaInt(PUSH_CURSOR_KEY);
+    // Der Server hat diese Stände vielleicht noch nicht: Sein älterer sähe aus wie eine Änderung daran
+    const startOver = this.metaInt(START_OVER_KEY) > 0;
     for (const r of upserts) {
-      if (r.kind !== "block" || ids.has(r.data.id)) continue;
-      const row = first(this.db, "SELECT data FROM records WHERE kind = 'block' AND id = ?", [r.data.id]);
+      const id = baseID(r.kind, r.data.id);
+      if (id === undefined || ids.has(id)) continue;
+      const row = first(this.db, "SELECT data FROM records WHERE kind = ? AND id = ?", [r.kind, r.data.id]);
       const text = asText(row?.data);
       if (text === undefined) {
         // Neu, niemand sonst hat ihn: Der erste hinausgeschickte Stand wird der Ausgangsstand
-        setMeta(this.db, BASE_PREFIX + r.data.id, "[]");
-        ids.add(r.data.id);
+        setMeta(this.db, BASE_PREFIX + id, "[]");
+        ids.add(id);
         continue;
       }
-      const e = this.change(keyOf("block", r.data.id));
+      if (startOver) continue;
+      const e = this.change(keyOf(r.kind, r.data.id));
       if (e?.local && e.seq > pushed) continue; // hier entstanden und noch nicht beim Server
       let before: unknown;
       try {
@@ -594,18 +616,18 @@ export class SqlitePersistence implements Persistence {
       }
       // Aus dem Y.Doc abgeleitet: Den Stempel hat dieses Gerät vergeben, er benennt keinen Stand des Servers
       if (e?.derived && before && typeof before === "object") delete (before as { stamp?: unknown }).stamp;
-      setMeta(this.db, BASE_PREFIX + r.data.id, JSON.stringify([{ at: 0, data: before }]));
-      ids.add(r.data.id);
+      setMeta(this.db, BASE_PREFIX + id, JSON.stringify([{ at: 0, data: before }]));
+      ids.add(id);
     }
   }
 
-  /** IDs der Blöcke, die dieses Gerät geändert hat und deren Ausgangsstand gemerkt ist. */
+  /** Records (`baseID`), die dieses Gerät geändert hat und deren Ausgangsstand gemerkt ist. */
   editedBlocks(): ReadonlySet<string> {
     return this.guard("read bases", () => this.basedIDs);
   }
 
   /**
-   * Stände, auf denen eine fremde Änderung an diesem Block beruhen kann, der älteste zuerst: der von vor der ersten
+   * Stände, auf denen eine fremde Änderung an diesem Record beruhen kann, der älteste zuerst: der von vor der ersten
    * eigenen Änderung (`at: 0`), dann jeder hinausgeschickte mit dem Zeitpunkt, vor dem ihn niemand sonst haben konnte.
    */
   bases(id: string): BlockBase[] {
@@ -615,10 +637,11 @@ export class SqlitePersistence implements Persistence {
       // nächste Push durch den eigenen Text, und die Änderung des anderen Geräts gälte als gelöscht.
       const text = this.meta(BASE_PREFIX + id) ?? "[]";
       try {
+        const kind = baseKey(id).split(":", 1)[0];
         const list = JSON.parse(text) as { at?: unknown; data?: unknown }[];
         return (Array.isArray(list) ? list : []).flatMap((b) => {
-          const parsed = safeParseRecord({ kind: "block", data: b?.data });
-          return parsed.ok && typeof b.at === "number" ? [{ at: b.at, record: parsed.record, ...((b as { open?: unknown }).open === true ? { open: true } : {}) }] : [];
+          const parsed = safeParseRecord({ kind, data: b?.data });
+          return parsed.ok && typeof b.at === "number" ? [{ at: b.at, record: parsed.record, ...((b as { open?: unknown }).open === true ? { open: true } : {}), ...((b as { before?: unknown }).before === true ? { before: true } : {}) }] : [];
         });
       } catch {
         return [];
@@ -640,6 +663,8 @@ export class SqlitePersistence implements Persistence {
       const { stamp: _, text: __, ...rest } = from.data;
       const record = { kind: "block", data: text === undefined ? rest : { ...rest, text } } as WireRecord;
       if (confirmed) {
+        this.confirmedLive.set(id, Date.now());
+        this.unsaved.delete(id);
         next.set(id, [{ at: 0, record }, ...list.slice(sure + 1)]);
         const [first, ...later] = this.duringRequest.get(id) ?? list;
         this.duringRequest.set(id, [first!, ...later.slice(-LIVE_KEPT), { at: 0, record, open: true }]);
@@ -649,6 +674,34 @@ export class SqlitePersistence implements Persistence {
         let over = list.filter((b) => b.open && !b.record.data.stamp).length + 1 - LIVE_KEPT;
         next.set(id, [...list.filter((b) => !(b.open && !b.record.data.stamp && over-- > 0)), { at: 0, record, open: true }]);
       }
+    }
+    this.saveBases(next);
+  }
+
+  /** Wann der Server zuletzt Echtzeit-Text dieses Blocks bestätigte. */
+  private readonly confirmedLive = new Map<string, number>();
+  /** Blöcke, deren bestätigter Echtzeit-Text einen Neustart vielleicht nicht überstand (`liveUnsaved`). */
+  private readonly unsaved = new Set<string>();
+  isUnsaved(id: string): boolean {
+    return this.unsaved.has(id);
+  }
+
+  /**
+   * Der Server ist neu gestartet (bemerkt um `at`). Was er vorher über Yjs bestätigte, stand vielleicht nur in seinem
+   * Speicher. Nannte das Fenster beim Trennen seine letzten Stände (`sentLive`), gilt der älteste davon als gemeinsamer,
+   * und auch der bestätigte ist offen. Bis dahin bleibt er: Etwas Älteres ist nicht bekannt.
+   */
+  liveUnsaved(at: number): void {
+    const next = new Map<string, readonly BlockBase[]>();
+    for (const id of this.editedBlocks()) {
+      if ((this.confirmedLive.get(id) ?? 0) >= at) continue;
+      const [sure, ...later] = this.bases(id), live = (b: BlockBase) => b.record.kind === "block" && !b.record.data.stamp;
+      const from = later.findIndex((b) => b.open && !b.before && live(b));
+      if (!sure || sure.open || sure.before || !live(sure) || from < 0) continue;
+      next.set(id, [{ at: 0, record: later[from]!.record }, ...later.filter((_, i) => i !== from), { ...sure, open: true }]);
+      this.confirmedLive.set(id, Date.now());
+      this.unsaved.add(id);
+      this.duringRequest.delete(id);
     }
     this.saveBases(next);
   }
@@ -669,14 +722,14 @@ export class SqlitePersistence implements Persistence {
     return this.duringRequest.get(id) ?? this.bases(id);
   }
 
-  /** Blöcke mit Ausgangsstand, deren Änderung noch hinter dem Push-Cursor wartet. */
+  /** Records (`baseID`) mit Ausgangsstand, deren Änderung noch hinter dem Push-Cursor wartet. */
   waitingEdits(pushed: number): string[] {
     return this.guard("read bases", () => {
       const ids = this.basedIDs;
       if (ids.size === 0) return [];
       // NOT INDEXED: hinter dem Cursor lesen. Sonst nimmt SQLite den Index über `kind` und geht bei jedem Push alle Blöcke durch.
-      return this.db.all("SELECT id FROM changes NOT INDEXED WHERE seq > ? AND kind = 'block' AND local = 1", [pushed]).flatMap((r) => {
-        const id = asText(r.id);
+      return this.db.all("SELECT kind, id FROM changes NOT INDEXED WHERE seq > ? AND local = 1", [pushed]).flatMap((r) => {
+        const id = baseID(asText(r.kind) ?? "", asText(r.id) ?? "");
         return id !== undefined && ids.has(id) ? [id] : [];
       });
     });
@@ -686,7 +739,10 @@ export class SqlitePersistence implements Persistence {
   /** `write` speichert auch diese Ausgangsstände, in derselben Transaktion: beides oder nichts. */
   withBases(all: ReadonlyMap<string, readonly BlockBase[]>, write: () => void): void {
     this.stagedBases = all;
-    for (const id of all.keys()) this.duringRequest.delete(id);
+    for (const id of all.keys()) {
+      this.duringRequest.delete(id);
+      this.unsaved.delete(id);
+    }
     try {
       write();
     } finally {
@@ -728,6 +784,17 @@ export class SqlitePersistence implements Persistence {
     const none = new Map([...this.editedBlocks()].map((id): [string, BlockBase[]] => [id, []]));
     this.setMetas({ ...Object.fromEntries([...none.keys()].map((id) => [BASE_PREFIX + id, undefined])), ...and });
     this.trackBases(none);
+  }
+
+  /** Derselbe Server, aus einer Sicherung zurückgespielt: Die Stände bleiben, gekennzeichnet; mit `and` in einer Transaktion. */
+  keepRestored(and: Record<string, string | undefined>): void {
+    // Hier neu Angelegtes (leere Liste) bleibt, wie es ist
+    const all = new Map([...this.editedBlocks()].flatMap((id): [string, BlockBase[]][] => {
+      const list = this.bases(id);
+      return list.length > 0 ? [[id, list.map((b) => ({ ...b, before: true }))]] : [];
+    }));
+    this.duringRequest.clear();
+    this.setMetas({ ...Object.fromEntries([...all].map(([id, list]) => [BASE_PREFIX + id, encodeBases(list)])), ...and });
   }
 
   /**

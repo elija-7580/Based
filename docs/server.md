@@ -162,7 +162,9 @@ Server ab; ihr Inhalt steht in den Records, gespeicherte alte Zustände bleiben 
 Absätze unten zur `DocSession` beschreiben die frühere Brücke; für `text:` gelten dieselben Regeln mit der
 `TextSession`. Auth über die Hocuspocus-Auth-
 Nachricht (Provider-Option `token`), unbekannte Seiten werden abgewiesen. Speichern 2 s nach der letzten Änderung
-(spätestens 10 s) in `<db>.collab.sqlite`, Tabelle `yjs_documents(name, state, updated)`.
+(spätestens 10 s) in `<db>.collab.sqlite`, Tabelle `yjs_documents(name, state, updated)`. Den Zustand einer endgültig
+gelöschten Seite entfernt das stündliche Aufräumen, sobald ihre Löschung abgelaufen ist (90 Tage) und so lange auch
+niemand darin geschrieben hat; `page:<id>` bleibt.
 
 **Brücke Y.Doc ↔ Records (BSD-220, Teil 1):** Je geladenem Dokument läuft eine `DocSession` aus
 `@based/editor/headless` (kopfloser BlockNote-Konverter, läuft in Node ohne DOM). Regeln:
@@ -305,6 +307,10 @@ nicht (die CLI meldet nur Tokens), Budgets in € greifen dort also nicht.
 
 Zustand für die Oberfläche: `GET /agents/v1/providers` (Owner) → `{ executes, providers: [{ id, name, kind: "plan" |
 "key", ready, summary, fix, isDefault }] }`; nennt nie einen Schlüssel.
+
+Führt der Server keine Läufe aus, tun es die offenen Apps. Damit ein Lauf nur auf einem Gerät beginnt, fragt die App vorher
+`POST /agents/v1/runs/claim` (Owner) mit `{ run, attempt, owner }` → `{ granted }`. Die Zusage gilt fünf Minuten, steht nur im
+Speicher und ist für denselben `owner` wiederholbar. Ältere Server antworten 404, dann beginnt die App wie früher.
 
 Abo-Verbrauch (12.12.2026, Vorbild Orca): `GET /agents/v1/usage` (Owner) → `{ usage: [{ id: "claude" | "chatgpt",
 name, state: "ok" | "signedOut" | "expired" | "error", plan?, note?, windows: [{ label, usedPercent, resetsAt? }] }] }`.
@@ -453,7 +459,10 @@ Code: `apps/server/src/account.ts`, Oberfläche: Settings → Sync & server → 
   → bei `claimed` drei Zahlen (`choices`), `/pairing/approve` mit `picked: true`. Ältere Apps schicken die sechs
   Ziffern ohne `picked` und dürfen sich vertippen. Eine offene Seite erneuert ihren Code mit `renews`; läuft
   inzwischen eine andere Kopplung, antwortet der Server 409. Geht die Antwort mit dem Schlüssel verloren, bekommt
-  derselbe Beleg einen neuen, solange der alte unbenutzt ist. `/pairing/cancel` meldet `issued: true`, wenn das Gerät
+  derselbe Beleg einen neuen, solange der alte unbenutzt ist. Geht schon die Antwort auf den Code verloren, darf dasselbe
+  Gerät ihn noch einmal schicken: `/pairing/claim` nimmt dafür optional `attempt` (Zufallskennung des Geräts, 32 Bytes in
+  Base64url, am Server nur gehasht im Speicher) und gibt bei derselben Kennung denselben Beleg und dieselbe Zahl, solange
+  der Code gilt. Eine andere oder keine Kennung zählt wie bisher als zweites Gerät. `/pairing/cancel` meldet `issued: true`, wenn das Gerät
   schon verbunden ist. Nur gescannte Geräte können selbst keine weiteren hinzufügen, dafür
   melden sie sich mit dem Konto an. Ein Server im Tailnet ist nur mit Tailscale am neuen Gerät erreichbar.
 - **Schutz vor Raten:** falsche Passwörter und Codes zählen in der Sperre je Adresse (siehe unten). Zusätzlich je
@@ -802,14 +811,16 @@ Befehle ausführen, und MCP-Server aus seiner eigenen Konfiguration lassen sich 
 ## Betrieb und Härtung (BSD-75)
 
 - Long-Poll (`/sync/v2/wait`, `/coding/…`) ist ereignisgesteuert: jede gespeicherte Änderung weckt die Wartenden,
-  kein Abfragen, kein blockierter Thread. Grenzen: höchstens 16 offene waits je Client (Owner bzw. geteilter
-  Principal) und 1024 insgesamt (`maxWaitsPerClient`, `maxWaits`); darüber `429` mit `Retry-After: 5` (der
+  kein Abfragen, kein blockierter Thread. Grenzen: höchstens 64 offene waits je Client (Gerät, Owner,
+  Gast; bei einem Link je Adresse) und 4096 insgesamt, davon drei Viertel für Gäste (`maxWaitsPerClient`, `maxWaits`); darüber `429` mit `Retry-After: 5` (der
   Sync-Client wartet dann mit Backoff).
 - Logs: JSONL auf stderr, nur Methode, Pfad ohne Query, Status, Dauer, Zähler – keine Titel, Texte, Tokens, Bodies.
 - Falsche Tokens (`auth-guard.ts`, 21.12.2026): zehn *verschiedene* falsche Tokens in 10 Minuten sperren die Adresse
   für 15 Minuten (`429` mit `Retry-After`, WebSocket-Terminal `4429`). Das gilt gemeinsam für Router, öffentliches
   Tor, CardDAV, Terminal, Collab und Kopplung. Ein Gerät, das ein altes Token wiederholt, sperrt nichts; Tokens, die
-  seit dem Start schon galten, gehen auch von einer gesperrten Adresse weiter. IPv6 zählt je `/64`. Zähler liegen nur
+  seit dem Start schon galten, gehen auch von einer gesperrten Adresse weiter, ebenso ausgestellte Geräte-Tokens
+  (`bdo_…`, `bdu_…`, 32 zufällige Bytes): So kommen nach einem Neustart alle verbundenen Geräte wieder herein. Haupt-Token,
+  Passwörter und Codes werden dort während der Sperre nicht geprüft. IPv6 zählt je `/64`. Zähler liegen nur
   im Speicher, ein Neustart hebt Sperren auf. Die Adresse kommt aus dem letzten Eintrag von `X-Forwarded-For`, aber
   nur, wenn die Verbindung vom eigenen Rechner oder aus einem privaten Netz kommt (Caddy, `tailscale serve`).
 - Zugriffsprotokoll auf Stufe `info`: `access` (je Adresse, Art und Gerät einmal je Stunde), `access without token`
@@ -822,7 +833,8 @@ Befehle ausführen, und MCP-Server aus seiner eigenen Konfiguration lassen sich 
   Lässt sich die Datei nicht schreiben, steht das einmal auf stderr, und die nächste Zeile darin nennt die Zahl der fehlenden.
 - Volle Platte oder gesperrte Datei: Der Server liest weiter, lehnt Pushes mit `507` ab (Geräte behalten ihre Änderungen
   und schicken sie wieder), meldet `readOnly: true` unter `/health` und nimmt von selbst wieder an, sobald Schreiben geht.
-  Kein Neustart nötig. Eine beschädigte Datei bleibt schreibgeschützt.
+  Kein Neustart nötig. Echtzeit-Text pausiert so lange auf den Seiten, an denen gerade getippt wird; getippter Text steht
+  auf den Geräten. Eine beschädigte Datei bleibt schreibgeschützt.
 - Start: Der Server lauscht, sobald der Workspace geladen ist. Was alle Records durchsieht und keine Rechte prüft, folgt
   danach: Modell für die Suche nach Bedeutung (2 s), Tombstone-GC und Dateien aufräumen (5 s), erste Sicherung in
   `BASED_BACKUP_DIR` (10 s; mit Ordner- oder Geräte-Sync sofort, damit der Stand vor dem Einmischen feststeht). Endet der

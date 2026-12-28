@@ -6,6 +6,7 @@ import { AgentStore, MEMORIES_CALL, dataOf, onAgentDevice, NOTIFICATION_TYPE, RU
 import {
   isPageLike,
   recordKey,
+  StoreReadOnlyError,
   compareStamps,
   keyOf,
   parseKey,
@@ -205,7 +206,7 @@ export interface SyncServiceOptions {
 
 /** BSD-75: zu viele offene Long-Polls (je Client oder gesamt). */
 export class WaitLimit extends Error {
-  constructor(readonly scope: "client" | "server") {
+  constructor(readonly scope: "client" | "guests" | "server") {
     super(scope === "client" ? "too many open waits for this client" : "too many open waits");
     this.name = "WaitLimit";
   }
@@ -216,6 +217,8 @@ export class SyncService {
   beforePush?: (records: readonly WireRecord[]) => void;
   /** Läuft, bevor Records an ein Gerät gehen (Echtzeit-Text schreibt alles, was er schon bestätigt hat). */
   beforeReply?: () => void;
+  /** Blöcke, bei denen das nicht ging (Platte voll): Ihr Record ist älter als der bestätigte Text. */
+  unwritten?: () => ReadonlySet<string>;
   /** Schreibt dieses Gerät dessen, der gerade pusht (`pushing`), den Block über Echtzeit-Text? Dann zählt sein Text erst, wenn er im Y.Doc steht. */
   isLive?: (blockID: string, node: string) => boolean;
   /** Wessen Push gerade eingespielt wird: ein Gast; `undefined`: der Besitzer oder keiner. */
@@ -226,6 +229,7 @@ export class SyncService {
   private readonly lineage = new Map<string, { had: Stamp[]; blind: Stamp[] }>();
   private readonly waiters = new Set<(seq?: number) => void>();
   private readonly perClient = new Map<string, number>();
+  private guestWaits = 0;
   private readonly maxWaitsPerClient: number;
   private readonly maxWaits: number;
   private readonly unobserve: () => void;
@@ -274,7 +278,7 @@ export class SyncService {
     this.agentPolicy = new AgentPolicy(db, this.store, this.nowMillis);
     this.boot = this.recordBoot();
     this.maxWaitsPerClient = opts.maxWaitsPerClient ?? 64;
-    this.maxWaits = opts.maxWaits ?? 1024;
+    this.maxWaits = opts.maxWaits ?? 4096;
     // Jede gespeicherte Änderung (Push, MCP, …) weckt wartende Long-Polls – ohne Abfrageschleife.
     this.unobserve = this.store.observe(() => this.wake());
   }
@@ -344,6 +348,16 @@ export class SyncService {
     }
   }
 
+  /**
+   * Ein Gerät hielte seinen bestätigten Text, der in der Antwort fehlt, für anderswo gelöscht. Dann lieber keine: Es
+   * fragt wieder, und ist inzwischen Platz, steht er darin.
+   */
+  private refuseUnwritten(keys: Iterable<RecordKeyString>) {
+    const missing = this.unwritten?.();
+    if (!missing?.size) return;
+    for (const key of keys) if (key.startsWith("block:") && missing.has(key.slice("block:".length))) throw new StoreReadOnlyError("write failed");
+  }
+
   private takePush(p: DecodedPush, trusted: boolean, owner: boolean): PushReply {
     this.beforePush?.(p.records);
     const unseen = this.holdUnseen(p);
@@ -388,7 +402,11 @@ export class SyncService {
       }
       back.push(wireDeletion(k, undefined));
     }
-    if (unseen.size > 0) this.beforeReply?.();
+    if (unseen.size > 0) {
+      this.beforeReply?.();
+      this.wake(); // angenommen ist der Rest, auch wenn die Antwort gleich ausbleibt
+      this.refuseUnwritten(unseen.keys());
+    }
     for (const k of unseen.keys()) {
       const r = this.store.record(k);
       if (r) newer.push(r);
@@ -412,7 +430,9 @@ export class SyncService {
       if (r.kind !== "block" || !stamp) continue;
       const id = r.data.id, old = this.lineage.get(id), at = before.get(id), now = this.store.blocks.get(id)?.stamp;
       if ((!old && p.records.length > LINEAGE_PUSH) || !now || compareStamps(now, stamp) !== 0 || (at && compareStamps(at, now) === 0)) continue;
-      const had = old?.had ?? [], blind = old?.blind ?? [];
+      // Auch, was das Gerät kennt und dieser Server nicht: Er kann aus einer Sicherung zurückgespielt sein
+      const own = p.seen?.get(id)?.filter((s) => compareStamps(s, stamp) !== 0 && !old?.had.some((h) => compareStamps(h, s) === 0)) ?? [];
+      const had = [...own, ...(old?.had ?? [])], blind = old?.blind ?? [];
       this.lineage.delete(id); // ans Ende
       this.lineage.set(id, !at || p.seen?.has(id)
         ? { had: [...had, ...(at && !had.some((s) => compareStamps(s, at) === 0) ? [at] : []), stamp].slice(-LINEAGE_STAMPS), blind }
@@ -638,6 +658,7 @@ export class SyncService {
     }
     const page: PullPage = { records, deletions, next: taken > 0 ? entries[taken - 1]!.seq : after, more: entries.length > taken };
     if (unreadable.length > 0) page.unreadable = unreadable;
+    this.refuseUnwritten(records.map(recordKey));
     pageTexts.set(records, texts);
     return page;
   }
@@ -649,6 +670,12 @@ export class SyncService {
    * was über die Grenze geht, fehlt und kommt mit dem `pull`.
    */
   first(page?: string): WireRecord[] {
+    const out = this.readFirst(page);
+    this.refuseUnwritten(out.map(recordKey));
+    return out;
+  }
+
+  private readFirst(page?: string): WireRecord[] {
     this.beforeReply?.();
     const store = this.store, out: WireRecord[] = [], done = new Set<RecordKeyString>();
     let bytes = 0;
@@ -710,7 +737,7 @@ export class SyncService {
    * Long-Poll: antwortet, sobald es eine Änderung nach `after` gibt, spätestens nach `timeoutSeconds` (1…55).
    * Ereignisgesteuert (Store-Beobachter), kein Abfragen. `signal` bricht ab (Verbindung geschlossen).
    */
-  wait(after: number, timeoutSeconds = 25, signal?: AbortSignal, client = "anonymous"): Promise<number> {
+  wait(after: number, timeoutSeconds = 25, signal?: AbortSignal, client = "anonymous", guest = false): Promise<number> {
     const timeout = Math.min(Math.max(timeoutSeconds, 1), MAX_WAIT_SECONDS) * 1000;
     return new Promise((resolve, reject) => {
       if (this.seq > after || signal?.aborted || this.closed) return resolve(this.seq);
@@ -718,10 +745,14 @@ export class SyncService {
       const mine = this.perClient.get(client) ?? 0;
       if (mine >= this.maxWaitsPerClient) return reject(new WaitLimit("client"));
       if (this.waiters.size >= this.maxWaits) return reject(new WaitLimit("server"));
+      // Gäste lassen immer ein Viertel frei: Die eigenen Geräte des Besitzers warten auch dann, wenn ein Link gerade viele hat.
+      if (guest && this.guestWaits >= this.maxWaits * 0.75) return reject(new WaitLimit("guests"));
+      if (guest) this.guestWaits++;
       this.perClient.set(client, mine + 1);
       const done = (seq = this.seq) => {
         if (seq <= after && !signal?.aborted && !timedOut && !this.closed) return; // noch nichts Neues: weiter warten
         this.waiters.delete(done);
+        if (guest) this.guestWaits--;
         const n = (this.perClient.get(client) ?? 1) - 1;
         if (n <= 0) this.perClient.delete(client); else this.perClient.set(client, n);
         clearTimeout(timer);

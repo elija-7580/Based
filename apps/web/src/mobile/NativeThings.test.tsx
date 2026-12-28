@@ -5,6 +5,7 @@ import { addMeetingContext, blockCommands as cmd, meetingInfo, MemoryPersistence
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { fakeDrafts } from "../shell/draftsOnDevice.fake.js";
 import { deviceNode } from "../shell/storage.js";
 import type { StoreClient } from "../worker/client.js";
 import type { NativeForm } from "./nativeForm.js";
@@ -285,20 +286,23 @@ it("vergisst einen Entwurf, den die Hand zurückgenommen hat", async () => {
 
 it("ein Entwurf übersteht das Ende der App", async () => {
   deviceNode.set("device");
-  const t = mount(), held = () => Object.keys(localStorage).map((k) => localStorage.getItem(k)).join();
+  const app = fakeDrafts(), held = () => Object.keys(sessionStorage).map((k) => sessionStorage.getItem(k)).join();
+  await app.restart();
+  const t = mount();
   await t.tap("m");
   await t.act("set", "text", "Kickoff with Ada");
   t.show(true);
   await settle();
   end();
   // Der Tab ist weg, nur das Gerät weiß es noch.
-  sessionStorage.clear();
+  await app.restart();
   expect(held()).toContain("Kickoff with Ada");
   const next = mount();
   await next.tap("m");
   expect(next.value()).toBe("Kickoff with Ada");
   await next.act("save");
   expect(next.text("m")).toBe("Kickoff with Ada");
+  await app.restart();
   expect(held()).not.toContain("Kickoff with Ada");
 });
 

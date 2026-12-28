@@ -1,6 +1,6 @@
 // Relationen schreiben (portiert aus BasedCore Store/DatabaseOps.swift `setRelation`) mit „Limit to 1 page“
 // im Kern erzwungen (BSD-125): gilt damit für UI, Agenten, Import und MCP gleichermaßen.
-import type { Block, PropertySchema, PropertyValue } from "../model/records.js";
+import type { Block, PropertySchema, PropertyValue, WireRecord } from "../model/records.js";
 import { databaseOfRow, propertyById } from "../query/engine.js";
 import type { Tx, WorkspaceStore } from "./store.js";
 
@@ -72,6 +72,53 @@ export function setRelation(store: WorkspaceStore, rowID: string, propertyID: st
       setIDs(tx, t, mirror, relationIDs(target.values?.[mirror]).filter((x) => x !== rowID));
     }
   });
+}
+
+/** Relationen dieser Zeile, die nur auf eine Seite zeigen dürfen. */
+export function singleRelations(store: WorkspaceStore, rowID: string): (propertyID: string) => boolean {
+  const db = databaseOfRow(store, rowID);
+  return (id) => (db && propertyById(db, id))?.relation?.limitOne === true;
+}
+
+/** Zeilen, deren Verweise sich zwischen diesen Ständen einer Zeile unterscheiden: Nur ihre Gegenseite kann abweichen. */
+export function relationsBetween(...states: readonly (WireRecord | undefined)[]): string[] {
+  const of = states.map((r) => new Set(r?.kind === "block" ? Object.entries(r.data.values ?? {}).flatMap(([p, v]) => relationIDs(v).map((id) => JSON.stringify([p, id]))) : []));
+  // Je Spalte: Dieselbe Zeile steht vielleicht in einer anderen auf beiden Seiten
+  const apart = [...new Set(of.flatMap((s) => [...s]))].filter((key) => !of.every((s) => s.has(key)));
+  return [...new Set(apart.map((key) => (JSON.parse(key) as [string, string])[1]))];
+}
+
+/**
+ * Zwei Geräte haben verknüpft, ohne voneinander zu wissen; die beiden Seiten einer two-way-Relation liegen in
+ * verschiedenen Zeilen und wurden einzeln zusammengeführt. Wo in `rowIDs` nur eine Seite auf die andere zeigt: Zeigt die
+ * Gegenseite auf eine andere Zeile und darf nur eine nennen, fällt der Verweis weg; sonst kommt der fehlende dazu. Eine
+ * Änderung wie jede andere, ohne Undo. `settled`: Zeilen, an denen nichts mehr geändert
+ * wird. Gibt die geänderten Zeilen zurück.
+ */
+export function agreeRelations(store: WorkspaceStore, rowIDs: Iterable<string>, settled: ReadonlySet<string> = new Set()): string[] {
+  const now = new Map<string, string[]>(), at = (row: string, p: string) => JSON.stringify([row, p]);
+  const cell = (row: string, p: string) => now.get(at(row, p)) ?? relationIDs(store.blocks.get(row)?.values?.[p]);
+  const changed = new Map<string, [row: string, p: string]>();
+  const set = (row: string, p: string, ids: string[]) => { now.set(at(row, p), ids); changed.set(at(row, p), [row, p]); };
+  for (const row of [...new Set(rowIDs)].sort()) {
+    const db = databaseOfRow(store, row);
+    for (const p of db?.properties ?? []) {
+      if (p.type !== "relation" || cell(row, p.id).length === 0) continue;
+      const back = mirrorOf(store, db!.id, p.id);
+      if (!back) continue;
+      for (const target of cell(row, p.id)) {
+        // Noch nicht da, gelöscht oder woanders: dazu lässt sich nichts sagen
+        if (store.blocks.get(target)?.parent !== "d:" + p.relation!.databaseID) continue;
+        const there = cell(target, back.id);
+        if (there.includes(row) || settled.has(row) || settled.has(target)) continue;
+        if (back.relation?.limitOne && there.length > 0) set(row, p.id, cell(row, p.id).filter((x) => x !== target));
+        else set(target, back.id, [...there, row]);
+      }
+    }
+  }
+  if (changed.size === 0 || store.isReadOnly) return [];
+  store.transact("Merge", (tx) => { for (const [key, [row, p]] of changed) setIDs(tx, row, p, now.get(key)!); }, { undoable: false });
+  return [...new Set([...changed.values()].map(([row]) => row))];
 }
 
 /**

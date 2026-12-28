@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { useEffect, useState } from "react";
-import { BasedButton, BasedDialog, BasedField, BasedPicker } from "@based/ui/astryx";
+import { BasedAsk, BasedButton, BasedDialog, BasedField, BasedPicker } from "@based/ui/astryx";
 import { MAIN_AGENT_ID } from "@based/brain";
 import type { Action, Station, StationStatus } from "@based/brain/stations";
 import { syncConfig } from "../shell/storage.js";
@@ -164,11 +164,9 @@ export function Controls({ device, agent, connection }: { device: string; agent:
         Folders · {status.folders.join(", ") || "None"}<br />Commands · {status.commands.join(", ") || "None"}<br />
         Images to model · {status.vision ? "Allowed" : "Off"}</p>
       <section className="chat-contexts">
-        <BasedButton variant="danger" label={confirm ? "Stop until restart" : "Stop access"} onClick={() => {
-          if (!confirm) ask(true);
-          else { ask(false); render(undefined); void act({ op: "stop" }); }
-        }} />
-        {confirm && <BasedButton label="Cancel" variant="ghost" onClick={() => ask(false)} />}
+        {confirm ? <BasedAsk label="Stop until restart" onCancel={() => ask(false)}
+          onConfirm={() => { ask(false); render(undefined); void act({ op: "stop" }); }} />
+          : <BasedButton variant="danger" label="Stop access" onClick={() => ask(true)} />}
       </section>
     </>}
     {!!status?.history.length && <section aria-label="Recent activity">

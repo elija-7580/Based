@@ -368,6 +368,8 @@ export class History {
   private list: TabState[];
   private activeIndex = 0;
   private pos = 0;
+  /** Der Eintrag vor unserem ersten ist nur ein Halt (`keepOneBehind`): Dort angekommen geht es gleich weiter hinaus. */
+  private stop = false;
   private listeners = new Set<() => void>();
   private snapshot: readonly TabInfo[] = [];
   private pair: [string, string] | undefined;
@@ -402,10 +404,17 @@ export class History {
       const allowed = this.allowed;
       this.allowed = false;
       const tab = this.active;
-      const layer = !allowed && typeof s?.b === "number" && s.b < this.pos ? backSteps.top() : undefined;
+      const back = !allowed && typeof s?.b === "number" && s.b < this.pos;
+      const over = back ? backSteps.covering() : undefined, layer = back ? over ?? backSteps.top() : undefined;
       if (layer) {
         // Der Browser ist schon einen Eintrag zurück; geschlossen wird nur die Ebene, die Ansicht bleibt.
-        return this.returnFrom(s!.b!, () => this.guarded([this.activeID], () => layer.close()));
+        // Menü und Blatt fragen selbst nach ungesicherten Eingaben; die der Ansicht dahinter bleiben offen.
+        return this.returnFrom(s!.b!, () => (over ? over.close() : this.guarded([this.activeID], () => layer.close())));
+      }
+      if (this.stop && s?.b === 0 && tab.index === 0) {
+        this.pos = 0;
+        this.stop = false;
+        return this.win.history.back();
       }
       const manual = typeof s?.b !== "number" ? routeFromHash(win.location.hash) : undefined;
       const d = typeof s?.b !== "number" || s.b === this.pos ? 0 : s.b < this.pos ? -1 : 1;
@@ -499,6 +508,14 @@ export class History {
   get route(): Route {
     const t = this.active;
     return t.entries[t.index]!;
+  }
+
+  /** Legt vor die erste Ansicht einen Halt, damit Zurück dort noch etwas schließen kann, statt die App zu verlassen. */
+  keepOneBehind() {
+    if (this.pos > 0) return;
+    this.pos = 1;
+    this.stop = true;
+    this.win.history.pushState({ b: 1 }, "", "#" + routeToHash(this.route));
   }
 
   get canBack() {

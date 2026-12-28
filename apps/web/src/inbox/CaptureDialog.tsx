@@ -8,14 +8,20 @@ import type { StoreClient } from "../worker/client.js";
 import { Icon } from "../icons.js";
 import { saveCapture } from "./capture.js";
 import { useDraftOwner } from "../shell/draftGuard.js";
+import { composerDraft } from "../shell/composerDraft.js";
 import "./capture.css";
 
 /** `inline`: schreibt auf der Seite, dort wo sie geöffnet wurde (Home, Inbox). Sonst als Fläche am Rand (⌘K) oder Blatt (Telefon). */
-export function CaptureDialog({ client, initial, inline, onClose }: {
+export function CaptureDialog({ client, initial, inline, onClose: closed }: {
   client: StoreClient; inline?: boolean; initial?: { text?: string; file?: File }; /** `next`: eine Datei, die beim Speichern dazukam und die nächste Idee wird. */ onClose: (page?: string, next?: File) => void;
 }) {
   const [file, setFile] = useState<File | undefined>(initial?.file);
-  const [text, setText] = useState(initial?.text ?? "");
+  // Eine begonnene Idee wartet, bis sie gesichert oder verworfen ist. Kommt der Text von außen, bleibt sie unberührt liegen.
+  const [kept] = useState(() => composerDraft(initial?.text ? undefined : "idea"));
+  const [begun] = useState(() => kept.read());
+  const [text, setTyped] = useState(initial?.text || begun);
+  const setText = (next: string) => { setTyped(next); kept.write(next); };
+  const onClose = (page?: string, after?: File) => { kept.write(""); closed(page, after); };
   const [preview, setPreview] = useState("");
   const picker = useRef<HTMLInputElement>(null);
   const camera = useRef<HTMLInputElement>(null);
@@ -87,5 +93,5 @@ export function CaptureDialog({ client, initial, inline, onClose }: {
       {error ? <p role="alert" className="t-desc">{error}</p> : null}
     </div>;
   const same = { title: "New idea", busy, onSubmit: submit, onClose: () => onClose(), actions, children: fields };
-  return inline ? <BasedInlineForm {...same} testID="capture-inline" /> : <BasedDialog open form {...same} />;
+  return inline ? <BasedInlineForm {...same} restored={!!begun} testID="capture-inline" /> : <BasedDialog open form {...same} />;
 }

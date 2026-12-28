@@ -12,6 +12,7 @@ import { download } from "../shell/download.js";
 import { exportStylesheet } from "../shell/exportCss.js";
 import { useModalFocus } from "../shell/modalFocus.js";
 import { printHTML } from "../shell/print.js";
+import { plainError } from "../worker/diskFull.js";
 import type { StoreClient } from "../worker/client.js";
 import { CopyReport, NotionImport } from "./NotionImport.js";
 import { ImportCancelledError, prepareInWorker, readFiles, type PreparingImport } from "../worker/importClient.js";
@@ -106,7 +107,7 @@ function ImportDialogContent({ client, onClose, onOpenPage, onDone, onImported, 
       running.current = undefined;
       if (!alive.current) return;
       if (e instanceof ImportCancelledError) setPhase({ k: "pick" });
-      else setPhase({ k: "error", message: e instanceof Error ? e.message : String(e) });
+      else setPhase({ k: "error", message: plainError(e) });
     } finally {
       if (files.current) files.current.value = "";
       if (folder.current) folder.current.value = "";

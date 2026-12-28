@@ -13,7 +13,7 @@ import { appearanceStore } from "../appearance.js";
 import { jumpToBlock } from "../brain/jump.js";
 import { memoryLine, undoable } from "../brain/memoryLine.js";
 import type { BrainChat } from "../brain/runtime.js";
-import { activityOf, blocksOf, requestsByTurn, secretAskIDs, shownSteps, STEP_STATE, versionLabel } from "../chat/answerView.js";
+import { cutOffText, emptyAnswer, NOT_CONFIRMED, unfinished, activityOf, blocksOf, requestsByTurn, secretAskIDs, shownSteps, STEP_STATE, versionLabel } from "../chat/answerView.js";
 import { secretsClient } from "../secrets/client.js";
 import { secretPlace, type SecretAsk } from "@based/brain/secrets";
 import type { AiConfig } from "../chat/aiConfig.js";
@@ -200,16 +200,16 @@ function useNativeTurns(input: TurnsInput) {
       return made;
     };
     const waits = (id: string) => s.approvals.some((a) => a.call.id === id);
-    const step = (turn: string, g: StepGroup): NativeStep => {
+    const step = (turn: string, g: StepGroup, stale: boolean): NativeStep => {
       const part = g.parts[0]!, many = g.parts.length > 1, same = g.parts.every((p) => stepTarget(p) === stepTarget(part)), ask = s.approvals.find((a) => a.call.id === part.id);
       const named = (at: string) => targetName(at, input.title ?? (() => undefined));
       const target = named(many && !same ? "" : waitingTarget(part, ask));
       const token = !many && part.status === "done" && s.undoSession && part.undo?.startsWith(s.undoSession + ":") ? part.undo : undefined;
       const result = many || !part.undo ? undefined : s.undone[part.undo], failed = g.parts.every((p) => p.status === "failed"), targets = many && !same ? g.parts.map((p) => named(stepTarget(p))).filter(Boolean) : [];
       const output = (!many || same) && part.output && !failed ? plainOutput(part.output) : "", cut = output.length > OUTPUT && !whole.has(turn + "\n" + g.id);
-      return { id: g.id, label: g.label, state: failed ? "stopped" : many ? "done" : STEP_STATE[part.status] ?? "done", ...(target ? { target } : {}), ...(many ? { count: g.parts.length } : {}), ...(failed ? { failed: part.output ? plainOutput(part.output) : "This step didn’t work." } : {}),
+      return { id: g.id, label: g.label, state: failed || (stale && g.parts.some(unfinished)) ? "stopped" : many ? "done" : STEP_STATE[part.status] ?? "done", ...(target ? { target } : {}), ...(many ? { count: g.parts.length } : {}), ...(failed ? { failed: part.output ? plainOutput(part.output) : "This step didn’t work." } : {}),
         ...(targets.length ? { items: targets } : {}), ...(output ? { output: cut ? startOf(output) : output } : {}), ...(cut ? { cut: true as const } : {}), ...(!many && stepPage(part) && !(result?.ok && !result.pending) ? { open: true as const } : {}),
-        ...(token && !result?.ok ? { undo: result?.pending ? "busy" as const : "ready" as const } : {}), ...(result && !result.pending ? { note: result.text } : {}) };
+        ...(token && !result?.ok ? { undo: result?.pending ? "busy" as const : "ready" as const } : {}), ...(result && !result.pending ? { note: result.text } : stale && g.parts.some(unfinished) ? { note: NOT_CONFIRMED } : {}) };
     };
     const lastAnswer = items.findLastIndex((i) => i.kind === "assistant"), since = items.findLast((i) => i.kind === "user")?.at;
     let asked: Extract<TranscriptItem, { kind: "user" }> | undefined;
@@ -240,28 +240,29 @@ function useNativeTurns(input: TurnsInput) {
       if (viewing) text("version", viewing.text, false);
       else for (const block of blocksOf(turn.parts)) {
         // Worüber die Freigabe darunter fragt, steht nicht noch einmal als Schritt darüber.
-        if (Array.isArray(block)) { const steps = shownSteps(!actions || all ? block : block.filter((p) => p.id !== s.approvals[0]?.call.id), !actions || all, (p) => waits(p.id)).map((g) => step(turnKey(chat, item.id), g)); if (steps.length) pieces.push({ id: block[0]!.id, steps }); }
+        if (Array.isArray(block)) { const steps = shownSteps(!actions || all ? block : block.filter((p) => p.id !== s.approvals[0]?.call.id), !actions || all, (p) => waits(p.id)).map((g) => step(turnKey(chat, item.id), g, !turn.done && (end ? input.resumable && !s.running : true))); if (steps.length) pieces.push({ id: block[0]!.id, steps }); }
         else if (block.kind === "thinking") { if ((!actions || all) && block.text) pieces.push({ id: block.id, thought: blocks(block.text, block.status === "running") }); }
         else if (block.text) text(block.id, block.text, block.status === "running");
       }
       const seen = !viewing && activityOf(turn, active, !!s.reconnecting, meta), n = users[i]!, answer = viewing?.text ?? turn.text;
       const events = brainEvents?.get(n) ?? [], memories = memorySuggestionsOf(events), hidden = events.find((e) => e.type === "redaction") as { count: number } | undefined;
       const skills = events.flatMap((e) => (e.type === "skills" ? (e as unknown as { skills: { name: string }[] }).skills.map((k) => k.name) : []));
-      const retry = [{ id: "retry", label: "Retry", primary: true as const }];
+      const empty = !viewing && emptyAnswer(turn), retry = [{ id: "retry", label: "Retry", primary: true as const }];
       return { id: item.id, kind: "answer", pieces, ...(count > 1 && turn.done ? { version: { at, count, ...(label ? { label } : {}) } } : {}),
         ...(seen && (actions || active) ? { activity: { label: seen.label, ...(active ? { live: true as const } : {}), ...(seen.pending ? { needs: true as const } : {}), ...(active && seen.count ? { count: seen.count } : {}), ...(active && since !== undefined ? { since } : {}), ...(seen.canExpand && actions ? { open: all } : {}) } } : {}),
         ...(meta && (all || viewing) ? { meta } : {}),
-        lines: [...turn.notices, ...(!viewing && turn.error && turn.stopped ? ["Stopped."] : []), ...(!viewing && turn.error && !turn.stopped && !last ? ["This answer failed."] : []), ...(skills.length ? ["Skills: " + skills.join(", ")] : []), ...(hidden ? [`${hidden.count} detail${hidden.count === 1 ? "" : "s"} redacted. The provider saw placeholders.`] : []),
+        lines: [...turn.notices, ...(!viewing && turn.error && turn.stopped ? ["Stopped."] : []), ...(!viewing && turn.error && !turn.stopped && !last ? ["This answer failed."] : []), ...(empty && !(last && actions) ? ["The model sent an empty answer."] : []), ...(skills.length ? ["Skills: " + skills.join(", ")] : []), ...(hidden ? [`${hidden.count} detail${hidden.count === 1 ? "" : "s"} redacted. The provider saw placeholders.`] : []),
           ...memories.filter((m) => m.state !== "pending" && !undoable(m)).map(memoryLine)],
         notes: [
           // Was scheiterte, war die neueste Fassung. Unter einer älteren stünde es an der falschen Antwort.
           ...(!viewing && turn.error && !turn.stopped && last ? [{ id: "error", symbol: "exclamationmark.triangle", danger: true as const, title: turn.error === SERVER_RESTARTED ? "The answer was interrupted" : "The answer failed", lines: [failureText(turn.error)], buttons: retry }] : []),
-          ...(input.resumable && !s.running && !turn.done && end ? [{ id: "error", symbol: "arrow.clockwise", title: "This answer didn’t finish", lines: ["Based was closed or lost the connection while answering."], buttons: retry }] : []),
+          ...(input.resumable && !s.running && !turn.done && end ? [{ id: "error", symbol: "arrow.clockwise", title: "This answer didn’t finish", lines: [cutOffText(turn)], buttons: retry }] : []),
+          ...(empty && last && actions ? [{ id: "error", symbol: "info.circle", title: "The model sent an empty answer", lines: ["Try again, or choose another model."], buttons: retry }] : []),
           ...memories.filter((m) => m.state === "pending").map((m): NativeNote => ({ id: "memory:" + m.id, symbol: "bookmark", title: (m.suggestion.updates || m.suggestion.replaces ? "Update memory: " : "Remember: ") + m.suggestion.title, lines: [(m.suggestion.sensitive ? "Sensitive, saved only if you confirm. " : "") + m.suggestion.body], buttons: [{ id: "save", label: "Save", primary: true }, { id: "dismiss", label: "Dismiss", quiet: true }] })),
           ...memories.filter(undoable).map((m): NativeNote => ({ id: "memory:" + m.id, symbol: "bookmark", title: m.replacedID ? "Updated memory" : "Remembered", lines: [m.suggestion.body], buttons: [{ id: "undo", label: "Undo", quiet: true }] })),
         ],
         // Eine ältere Fassung ist ganz, auch wenn die neueste scheiterte.
-        tools: !turn.done || !n || (!viewing && turn.error && !turn.stopped && !turn.text) ? [] : [
+        tools: !turn.done || !n || (!viewing && turn.error && !turn.stopped && !turn.text) || (empty && last) ? [] : [
           ...(answer ? [{ id: "copy", label: "Copy", symbol: "doc.on.doc" }] : []),
           ...(!actions ? [] : [
             { id: "again", label: "Regenerate", symbol: "arrow.clockwise", ...off }, ...(answer ? [{ id: "speak", label: "Read aloud", symbol: "speaker.wave.2" }, { id: "shorter", label: "Shorter", symbol: "text.badge.minus", ...off }, { id: "simpler", label: "Simpler", symbol: "lightbulb", ...off }] : []),

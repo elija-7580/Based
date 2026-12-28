@@ -66,9 +66,9 @@ async function call<T>(server: GithubServer, path: string, method = "GET", body?
     });
   } catch { throw new Error("Your Based server could not be reached. Check the connection and try again."); }
   if (!response.ok) {
-    const data = await response.json().catch(() => ({})) as { error?: string };
+    const data = await response.json().catch(() => ({})) as { error?: string; done?: boolean; uncertain?: boolean };
     // Ein älterer Server kennt die Route nicht.
-    throw Object.assign(new Error(response.status === 404 && (!data.error || data.error === "not found") ? "Update your Based server to connect GitHub here." : data.error ?? "GitHub is not available on this server."), { status: response.status });
+    throw Object.assign(new Error(response.status === 404 && (!data.error || data.error === "not found") ? "Update your Based server to connect GitHub here." : data.error ?? "GitHub is not available on this server."), { status: response.status, done: data.done, uncertain: data.uncertain });
   }
   return await response.json() as T;
 }

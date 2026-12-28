@@ -11,9 +11,12 @@
 // der Record zuerst an, legt der Server eigene Yjs-Items dafür an, und mit dem Y.Doc des Geräts steht der Text doppelt
 // da. Deshalb verbindet sich eine getrennte Wurzel nicht von selbst wieder: Der Sync ruft vor jedem Push `settle`.
 // Dann ist entweder zuerst das Y.Doc abgeglichen, oder es wird verworfen, und der Text geht nur über die Records.
+// Mehrere Fenster eines Geräts teilen sich die Records, aber jedes hat sein eigenes Y.Doc. Ohne Verbindung träfen sich
+// die nie, und jedes Fenster leitete aus seinem den alten Text ab, über das eben im anderen Getippte. Deshalb geben sie
+// einander ihre Yjs-Änderungen direkt weiter (`windows`): dieselben Items wie über den Server, also nie doppelt.
 // Die Verbindung selbst (Hocuspocus-Provider, Token) baut die Hülle (`connect`); hier liegt nur die Regel.
 import * as Y from "yjs";
-import { textDocName, type LiveText } from "./text-session.js";
+import { TEXT_STORE_ORIGIN, textDocName, WINDOW_ORIGIN, type LiveText } from "./text-session.js";
 import { LOAD_ORIGIN, type YDocStore } from "./ydoc-store.js";
 
 /** Y.Map mit Metadaten im Dokument (wie apps/server/src/collab.ts). */
@@ -64,6 +67,15 @@ export interface CollabSource {
   open(rootID: string): Promise<CollabHandle | undefined>;
 }
 
+/**
+ * Yjs-Änderung eines Fensters an die anderen, oder was es schon hat (`have`): Dann schicken sie den Rest, mit `ask` auch
+ * ihren eigenen Stand. `since`/`lostAt`: von wann bis wann sein Y.Doc verbunden war; `openSince`: seit wann etwas darin
+ * steht, das der Server nicht bestätigt hat.
+ */
+export interface WindowMessage { root: string; since: number; lostAt?: number | undefined; openSince?: number | undefined; update?: Uint8Array; have?: Uint8Array; ask?: boolean }
+/** Die anderen Fenster dieses Geräts am selben Store. */
+export interface WindowChannel { post(m: WindowMessage): void; onMessage(fn: (m: WindowMessage) => void): void }
+
 export interface CollabBinderOptions {
   /** Verbindung aufbauen; `undefined` = gerade kein Echtzeit-Text (aus, kein Server). */
   connect: (name: string, doc: Y.Doc) => CollabConnection | undefined;
@@ -90,9 +102,11 @@ export interface CollabBinderOptions {
   onSent?: (texts: readonly LiveText[], confirmed: boolean) => void;
   /** Es gibt getrennte Wurzeln, die auf `settle` warten (`true`), bzw. keine mehr. */
   onWaiting?: (waiting: boolean) => void;
+  /** Andere Fenster dieses Geräts am selben Store. */
+  windows?: WindowChannel | undefined;
 }
 
-interface OpenRoot { doc: Y.Doc; conn: CollabConnection; refs: number; lost: boolean; settling: boolean; dropped: Set<() => void>; acked: Set<() => void> }
+interface OpenRoot { doc: Y.Doc; conn: CollabConnection; refs: number; lost: boolean; settling: boolean; since: number; lostAt?: number | undefined; openSince?: number | undefined; otherLost?: boolean; dropped: Set<() => void>; acked: Set<() => void> }
 
 export function fromServer(doc: Y.Doc): boolean {
   return doc.getMap(COLLAB_META_MAP).get(COLLAB_META_ORIGIN) === "server";
@@ -103,7 +117,9 @@ export class CollabBinder implements CollabSource {
   private readonly pending = new Map<string, Promise<unknown>>();
   private waiting = false;
 
-  constructor(private readonly opts: CollabBinderOptions) {}
+  constructor(private readonly opts: CollabBinderOptions) {
+    opts.windows?.onMessage((m) => this.fromWindow(m));
+  }
 
   async open(rootID: string): Promise<CollabHandle | undefined> {
     // Gleichzeitiges Öffnen derselben Wurzel (zwei Editoren): eine Verbindung, nicht zwei.
@@ -160,6 +176,7 @@ export class CollabBinder implements CollabSource {
       doc.destroy();
       return undefined;
     }
+    let since = Date.now();
     if (!fromServer(doc)) {
       const ok = await Promise.race([
         conn.synced.then(() => true, () => false),
@@ -170,6 +187,7 @@ export class CollabBinder implements CollabSource {
         doc.destroy();
         return undefined;
       }
+      since = Date.now();
       // Während des Verbindens getippt: der Stand vom Server würde es überschreiben.
       if (this.opts.unsynced && await this.opts.unsynced(rootID).catch(() => true)) {
         conn.destroy();
@@ -177,12 +195,23 @@ export class CollabBinder implements CollabSource {
         return undefined;
       }
     }
-    const entry: OpenRoot = { doc, conn, refs: 1, lost: false, settling: false, dropped: new Set(), acked: new Set() };
+    const entry: OpenRoot = { doc, conn, refs: 1, lost: false, settling: false, since, dropped: new Set(), acked: new Set() };
     this.open_.set(rootID, entry);
-    conn.onAcked?.(() => { for (const fn of [...entry.acked]) fn(); });
+    if (this.opts.windows) {
+      doc.on("update", (update: Uint8Array, origin: unknown) => {
+        if (origin === TEXT_STORE_ORIGIN || origin === WINDOW_ORIGIN) entry.openSince ??= Date.now();
+        // Was vom Server kommt, hat ein verbundenes Fenster selbst
+        if (origin === TEXT_STORE_ORIGIN || (origin !== WINDOW_ORIGIN && entry.otherLost)) this.toWindows(rootID, entry, { update });
+      });
+      this.meet(rootID, entry);
+    }
+    conn.onAcked?.(() => { entry.openSince = undefined; for (const fn of [...entry.acked]) fn(); });
     conn.onLost?.(() => {
       if (this.open_.get(rootID) !== entry) return;
       entry.lost = true;
+      entry.lostAt ??= Date.now();
+      // Was ein anderes Fenster noch vom Server bekam, kommt jetzt nur noch von dort
+      this.meet(rootID, entry);
       this.report();
     });
     return this.handle(rootID, entry);
@@ -204,11 +233,38 @@ export class CollabBinder implements CollabSource {
           new Promise<boolean>((r) => setTimeout(() => r(false), timeoutMs)),
         ]);
         entry.settling = false;
-        if (ok && !entry.lost) return;
+        if (ok && !entry.lost) {
+          entry.since = Date.now();
+          entry.lostAt = entry.openSince = undefined;
+          this.meet(rootID, entry);
+          return;
+        }
       }
       this.drop(rootID, entry);
     }));
     this.report();
+  }
+
+  private toWindows(root: string, { since, lostAt, openSince }: OpenRoot, m: Pick<WindowMessage, "update" | "have" | "ask">) {
+    this.opts.windows?.post({ root, since, lostAt, openSince, ...m });
+  }
+
+  /** Mit den anderen Fenstern abgleichen. */
+  private meet(root: string, entry: OpenRoot) {
+    this.toWindows(root, entry, { have: Y.encodeStateVector(entry.doc), ask: true });
+  }
+
+  private fromWindow(m: WindowMessage) {
+    const entry = this.open_.get(m.root);
+    if (!entry) return;
+    entry.otherLost = m.lostAt !== undefined;
+    // Glich sich das eine neu ab, als das andere schon getrennt war und Unbestätigtes hatte, ging dieser Text als Record
+    // zum Server und steht dort mit eigenen Items. Zusammen stünde er doppelt da; das getrennte wird bald verworfen.
+    const sentAsRecord = (lost: { lostAt?: number | undefined; openSince?: number | undefined }, since: number) =>
+      lost.lostAt !== undefined && lost.lostAt < since && lost.openSince !== undefined && lost.openSince < since;
+    if (sentAsRecord(m, entry.since) || sentAsRecord(entry, m.since)) return;
+    if (m.update) Y.applyUpdate(entry.doc, m.update, WINDOW_ORIGIN);
+    if (m.have) this.toWindows(m.root, entry, { update: Y.encodeStateAsUpdate(entry.doc, m.have), ...(m.ask ? { have: Y.encodeStateVector(entry.doc) } : {}) });
   }
 
   private drop(rootID: string, entry: OpenRoot) {

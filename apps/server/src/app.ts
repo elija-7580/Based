@@ -13,6 +13,9 @@ import { ASSET_CHUNK_LIMIT, ASSET_HASH, AssetError, AssetStore, assetHashesIn, p
 import { Collab, YStateStore } from "./collab.js";
 import { createLogger, type Logger } from "./log.js";
 import { RunOwners } from "./run-owners.js";
+import { OnceRequests } from "./once.js";
+import { clientAddress } from "./auth-guard.js";
+import { RunClaims } from "./run-claims.js";
 import { EffectLedger } from "./effect-ledger.js";
 import { createMcpServer, mcpInventory, mcpRuleRefusal, mcpToolHandlers, mcpToolList, type McpServerOptions } from "./mcp.js";
 import { answerDirect, directRequest } from "./mcp-direct.js";
@@ -106,6 +109,10 @@ export interface AppOptions extends SyncServiceOptions {
   collabDb?: string | SqlDatabase;
   /** Hocuspocus speichert nach so vielen ms Ruhe. */
   collabDebounce?: number;
+  /** Abstand der Versuche, nicht gespeicherten Echtzeit-Text doch zu speichern (Tests). */
+  collabRetryMs?: number;
+  /** Höchstens so viele Bytes warten auf einen Leser von /collab (Standard 32 MiB). */
+  collabMaxBacklog?: number;
   /** Ordner für Dateien (Standard: `<db>.assets` neben der Datenbank, bei In-Memory ein temporärer Ordner). */
   assetsDir?: string;
   /** Größte Datei in Bytes (Standard 100 MiB). */
@@ -323,7 +330,7 @@ export function createApp(opts: AppOptions): App {
     const who = audit.actor(), result = await run();
     audit.noteRoute(at, result?.status, who);
     return result;
-  }), mainToken: (req) => account.tokenRemote() || isLoopbackRequest(req), token: opts.token, allowedOrigin: opts.allowedOrigin, log, sharedPrincipal: (t) => share.principal(t), ownerDevice: (t) => devices.check(t)?.id, selfMcp: (t, req) => opts.selfAccess?.accepts(t, req) === true, mcpClient: (t) => devices.check(t, "mcp")?.id ?? grants.device(t),
+  }), once: new OnceRequests(ledger, log, opts.nowMillis), mainToken: (req) => account.tokenRemote() || isLoopbackRequest(req), token: opts.token, allowedOrigin: opts.allowedOrigin, log, sharedPrincipal: (t) => share.principal(t), ownerDevice: (t) => devices.check(t)?.id, selfMcp: (t, req) => opts.selfAccess?.accepts(t, req) === true, mcpClient: (t) => devices.check(t, "mcp")?.id ?? grants.device(t),
     challenge: (req, route, hadToken) => (route.path === "/mcp" ? mcpChallenge(requestOrigin(req, opts.publicURL), hadToken) : undefined) });
   const collabPath = opts.collabDb ?? (typeof opts.db === "string" && opts.db !== ":memory:" ? opts.db.replace(/(\.sqlite)?$/, ".collab.sqlite") : ":memory:");
   const collabDb = typeof collabPath === "string" ? openNodeDatabase(collabPath) : collabPath;
@@ -337,9 +344,12 @@ export function createApp(opts: AppOptions): App {
     },
     pushing: () => sync.pushing,
     guestWrote: ({ who, token }, blocks) => share.assets.beforePush(who, blocks.map((data) => ({ kind: "block", data })), [], (hash) => { const p = share.principal(token); return p !== undefined && share.canReadAsset(p, hash); }),
-    ...(opts.collabDebounce !== undefined ? { debounce: opts.collabDebounce } : {}) });
+    ...(opts.collabMaxBacklog !== undefined ? { maxBacklog: opts.collabMaxBacklog } : {}),
+    ...(opts.collabDebounce !== undefined ? { debounce: opts.collabDebounce } : {}),
+    ...(opts.collabRetryMs !== undefined ? { unsavedRetryMs: opts.collabRetryMs } : {}) });
   sync.beforePush = (records) => collab.settle(records);
   sync.beforeReply = () => collab.flush();
+  sync.unwritten = () => collab.unwritten();
   sync.isLive = (id, node) => collab.isLive(id, node);
   share.onAccessChange = () => { collab.recheck(true); };
 
@@ -535,9 +545,11 @@ export function createApp(opts: AppOptions): App {
       throw e;
     }
     // BSD-75: Grenze je Gerät (bzw. Haupt-Token, geteilter Principal), damit eines den anderen nichts wegnimmt; darüber 429 mit Retry-After statt offener Verbindung.
-    const client = caller?.kind === "shared" ? "shared:" + (ShareService.who(principalOf(caller)) ?? "guest") : caller?.device ? "device:" + caller.device : "owner";
+    const p = caller?.kind === "shared" ? principalOf(caller) : undefined;
+    // Ein Link steht für alle, die ihn öffnen: dort zählt die Grenze je Adresse.
+    const client = p ? `shared:${ShareService.who(p) ?? "guest"}${p.kind === "link" ? " " + clientAddress(req) : ""}` : caller?.kind !== "shared" && caller?.device ? "device:" + caller.device : "owner";
     try {
-      return json({ seq: await sync.wait(after, timeout, signal, client) });
+      return json({ seq: await sync.wait(after, timeout, signal, client, p !== undefined) });
     } catch (e) {
       if (e instanceof WaitLimit) {
         log.warning("long-poll limit", { scope: e.scope, waiting: sync.waiting });
@@ -735,6 +747,12 @@ export function createApp(opts: AppOptions): App {
     const providers = await providerStatus();
     return json({ executes: scheduler.executes || !!opts.agentPinnedOnly, calendarTriggers: scheduler.executes, providers, model: resolveServerModel(providers) });
   });
+  // Zwei offene Geräte, ein Lauf: Wer zuerst fragt, führt ihn aus (docs/architecture/automation-reliability.md).
+  const claims = new RunClaims((id) => getRecord<RunData>(sync.store, RUN_TYPE, id)?.data, opts.nowMillis, () => scheduler.executes);
+  router.add("POST", "/agents/v1/runs/claim", ({ body }) => handle(() => {
+    const answer = claims.claim(parseJSON(body));
+    return json({ granted: answer === true, ...(answer === "uncertain" ? { uncertain: true } : {}) });
+  }));
   if (models) registerModelStream(router, models);
   router.add("GET", "/agents/v1/usage", async () => json({ usage: opts.planUsage ? await opts.planUsage() : [] }));
 
@@ -1018,6 +1036,12 @@ export function createApp(opts: AppOptions): App {
       if (n > 0) log.info("compacted tombstones", { count: n });
     } catch (e) {
       log.warning("tombstone compaction failed", { error: e instanceof Error ? e.name : "unknown" });
+    }
+    try {
+      const n = collab.forgetDeleted(TOMBSTONE_RETENTION_DAYS);
+      if (n > 0) log.info("removed text of deleted pages", { count: n });
+    } catch (e) {
+      log.warning("collab clean-up failed", { error: e instanceof Error ? e.name : "unknown" });
     }
     try {
       const r = collectAssets();

@@ -17,6 +17,8 @@ export interface BasedEmptyAction {
   variant?: BasedButtonVariant;
   /** Tastenkürzel in Register-Schreibweise („Mod+N“, „C“); steht als Tastenkappe im Knopf. */
   keys?: string;
+  /** Zeigt den Spinner und sperrt erneutes Auslösen. */
+  busy?: boolean;
 }
 
 export interface BasedEmptyProps {
@@ -30,7 +32,7 @@ export interface BasedEmptyProps {
   action?: BasedEmptyAction;
   secondary?: BasedEmptyAction;
   /** Titel als Überschrift dieser Ebene, wo die Fläche sonst keine hat. */
-  headingLevel?: 2 | 3;
+  headingLevel?: 1 | 2 | 3;
   testID?: string;
 }
 

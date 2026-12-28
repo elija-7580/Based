@@ -173,7 +173,12 @@ jobs:
           node scripts/release-notes.mjs --short > dist/notes-short.md || echo "• Small fixes and improvements" > dist/notes-short.md
           ditto "$BUNDLE/$APP_NAME.app" "$RUNNER_TEMP/dmg/$APP_NAME.app"
           ln -s /Applications "$RUNNER_TEMP/dmg/Applications"
-          hdiutil create -volname "$APP_NAME" -srcfolder "$RUNNER_TEMP/dmg" -ov -format UDZO dist/Based-Next.dmg
+          # macOS auf den GitHub-Rechnern meldet hier manchmal „Resource busy“ (28.12., nach 35 Minuten Bau). Kurz warten hilft.
+          for try in 1 2 3 4 5; do
+            hdiutil create -volname "$APP_NAME" -srcfolder "$RUNNER_TEMP/dmg" -ov -format UDZO dist/Based-Next.dmg && break
+            [ "$try" -lt 5 ] || exit 1
+            sleep $((try * 10))
+          done
           hdiutil verify dist/Based-Next.dmg
           if [ -f "$BUNDLE/$APP_NAME.app.tar.gz" ]; then
             cp "$BUNDLE/$APP_NAME.app.tar.gz" dist/Based-Next.app.tar.gz

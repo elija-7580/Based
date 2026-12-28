@@ -2,7 +2,7 @@
 // Regeln (Abstammung, Rückfall ohne /collab) liegen in @based/editor (CollabBinder); hier nur die Verbindung.
 // Token aus dem verschlüsselten Speicher, als Hocuspocus-Auth-Nachricht – nie in der URL.
 import { HocuspocusProvider } from "@hocuspocus/provider";
-import { CollabBinder, type CollabBinderOptions, type CollabConnection, type CollabSource, type PresenceChannel, type YDocStore } from "@based/editor";
+import { CollabBinder, type CollabBinderOptions, type CollabConnection, type CollabSource, type PresenceChannel, type WindowChannel, type WindowMessage, type YDocStore } from "@based/editor";
 import type * as Y from "yjs";
 import { liveTextOn, type SyncConfig } from "./worker/protocol.js";
 
@@ -26,6 +26,14 @@ export function connectHocuspocus(cfg: SyncConfig, name: string, doc: Y.Doc): Co
   let dropped = false;
   let lost: (() => void) | undefined;
   let everything: (() => void) | undefined;
+  // Nicht von selbst wieder verbinden: erst `settle` im Binder entscheidet, ob dieses Dokument noch gilt.
+  const gone = () => {
+    if (!live) return;
+    live = false;
+    dropped = true;
+    provider.disconnect();
+    lost?.();
+  };
   const provider = new HocuspocusProvider({
     url: collabURL(cfg.url),
     name,
@@ -33,14 +41,9 @@ export function connectHocuspocus(cfg: SyncConfig, name: string, doc: Y.Doc): Co
     token: cfg.token,
     onSynced: () => { live = true; dropped = false; settle?.ok(); },
     onUnsyncedChanges: ({ number }) => { if (number === 0) { acked?.ok(); if (live) everything?.(); } },
-    // Nicht von selbst wieder verbinden: erst `settle` im Binder entscheidet, ob dieses Dokument noch gilt.
-    onDisconnect: () => {
-      if (!live) return;
-      live = false;
-      dropped = true;
-      provider.disconnect();
-      lost?.();
-    },
+    onDisconnect: gone,
+    // Beendet der Server nur das Dokument (Freigabe geändert), bleibt die Leitung offen, und `onDisconnect` kommt nicht.
+    onClose: gone,
     onAuthenticationFailed: () => { for (const x of [settle, acked]) x?.fail(new Error("collab: not authorised")); },
   });
   const presence = (provider.awareness ?? undefined) as PresenceChannel | undefined;
@@ -63,14 +66,25 @@ export function connectHocuspocus(cfg: SyncConfig, name: string, doc: Y.Doc): Co
   };
 }
 
+/** Die Fenster dieses Browsers am selben Store: der eigene Workspace, oder die Tabs einer Einladung (`guest`). */
+export function otherWindows(guest: string | undefined): WindowChannel | undefined {
+  if (typeof BroadcastChannel !== "function") return undefined;
+  const channel = new BroadcastChannel(guest === undefined ? "based-live-text" : `based-live-text-guest-${guest}`);
+  return {
+    post: (m) => channel.postMessage(m),
+    onMessage: (fn) => { channel.onmessage = (e: MessageEvent<WindowMessage>) => fn(e.data); },
+  };
+}
+
 /** Binder für die Shell: verbindet nur, wenn ein Server eingestellt und Echtzeit-Text an ist. */
-export function createCollab(docStore: YDocStore, config: () => SyncConfig | undefined, unsynced?: (rootID: string) => Promise<boolean>, docName?: (rootID: string) => string, onWaiting?: (waiting: boolean) => void, onSent?: CollabBinderOptions["onSent"]): CollabBinder {
+export function createCollab(docStore: YDocStore, config: () => SyncConfig | undefined, unsynced?: (rootID: string) => Promise<boolean>, docName?: (rootID: string) => string, onWaiting?: (waiting: boolean) => void, onSent?: CollabBinderOptions["onSent"], windows?: WindowChannel): CollabBinder {
   return new CollabBinder({
     docStore,
     ...(docName ? { docName } : {}),
     ...(unsynced ? { unsynced } : {}),
     ...(onWaiting ? { onWaiting } : {}),
     ...(onSent ? { onSent } : {}),
+    windows,
     syncTimeoutMs: 2500,
     // Offline nicht erst auf einen Abgleich warten (der Editor öffnete sonst verzögert); ein gespeicherter Stand vom
     // Server verbindet trotzdem – der Provider holt nach, sobald das Netz zurück ist.

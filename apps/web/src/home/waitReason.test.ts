@@ -41,6 +41,14 @@ describe("waitReason: warum ein eingereihter Lauf noch nicht läuft", () => {
     expect(waitReason({ status: "queued" }, now, { server: ok, running: 1 })).toBeUndefined();
   });
 
+  it("sagt, wenn dieses Gerät kein Modell dafür hat, außer der Server führt den Lauf aus", () => {
+    const text = /^This device has no model for this\./;
+    expect(waitReason({ status: "queued" }, now, { here: false })).toMatch(text);
+    expect(waitReason({ status: "queued" }, now, { here: false, server: { ...ok, executes: false, ready: false } })).toMatch(text);
+    expect(waitReason({ status: "queued" }, now, { here: false, server: ok })).toBeUndefined();
+    expect(waitReason({ status: "queued" }, now, { here: true })).toBeUndefined();
+  });
+
   it("ein Agent von außen: seine Frage und wo man antwortet; ohne Frage nur das Warten", () => {
     const d = { status: "needsYou", external: true, externalAgent: "Claude Code" } as const;
     expect(waitReason({ ...d, result: "Which button do you mean?" }, now)).toBe("Claude Code asks: Which button do you mean? Answer in the program where it runs.");

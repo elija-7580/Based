@@ -173,7 +173,7 @@ export function AddDevice({ address, access, onChange }: { address: string; acce
         if (r.status === 410 && invite.until - Date.now() > 3000) return finish("This code is no longer active. Nothing was connected.");
         const data = r.ok ? await r.json() as { state?: string; name?: unknown; choices?: unknown } : undefined;
         if (done) return;
-        if (data?.state === "reused") return finish("This code was used twice, so nothing was connected. If that was not you, make sure nobody else can see your screen. Then try again.");
+        if (data?.state === "reused") return finish("This code was used twice, so nothing was connected. A dropped connection can cause this. If you didn’t enter it yourself, make sure nobody else can see your screen. Then try again.");
         if (data?.state === "claimed" && !claim) {
           setNote("");
           return setClaim({

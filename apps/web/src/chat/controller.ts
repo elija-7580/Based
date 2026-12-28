@@ -337,6 +337,8 @@ export interface ChatControllerOptions {
   web?: () => Promise<WebApi | string>;
   /** Deep Research: warum genau diese Suche oder Adresse nicht geht (Regeln des Besitzers). */
   webRefusal?: ResearchOptions["refuse"];
+  /** Was in diesem Chat gerade wartet (Text der Nachrichten), nach jeder Änderung; leer: nichts mehr. */
+  keepWaiting?: (chatID: string, texts: readonly string[]) => void;
 }
 
 /** So beginnt eine Nachricht, die eine Recherche startet (/research); steht so im Verlauf. */
@@ -404,11 +406,17 @@ export class ChatController {
   private newSlot(chatID?: string): Slot {
     const slot: Slot = { chatID, queue: new PromptQueue<TurnRequest>((req) => this.startTurn(slot, req)), events: [], approvals: [], error: undefined, plan: undefined, reconnecting: false, compacting: false, held: 0 };
     slot.queue.onChange = () => {
+      this.keepWaiting(slot);
       if (slot === this.slot) this.set({ waiting: slot.queue.waiting, running: slot.queue.isBusy });
       else this.settle(slot);
       this.noteActive();
     };
     return slot;
+  }
+
+  /** Bearbeitete Nachrichten stehen noch in ihrem Feld, eine Arbeit am Chat hat keinen Text. */
+  private keepWaiting(slot: Slot) {
+    if (slot.chatID) this.o.keepWaiting?.(slot.chatID, slot.queue.waiting.filter((w) => !w.payload.work && !w.payload.replaces).map((w) => w.text));
   }
 
   /** Ein verlassener Chat, in dem nichts mehr läuft, muss nicht im Speicher bleiben. */
@@ -462,6 +470,7 @@ export class ChatController {
     Object.assign(slot, p);
     if (slot === this.slot) this.set(p);
     if ("approvals" in p || "chatID" in p) this.noteActive();
+    if ("chatID" in p) this.keepWaiting(slot);
   }
 
   private noteActive() {
@@ -931,7 +940,7 @@ export class ChatController {
 
   /**
    * Die letzte Nachricht nach einem Fehler noch einmal schicken: an derselben Stelle, der gescheiterte Versuch weicht
-   * (sonst stünde die Frage doppelt da und ginge doppelt ans Modell). Hat der Versuch schon Werkzeuge ausgeführt, bleibt
+   * (sonst stünde die Frage doppelt da und ginge doppelt ans Modell). Hat der Versuch schon Werkzeuge begonnen (auch ohne Ergebnis: Die App ging währenddessen zu), bleibt
    * er stehen – das Modell muss wissen, was es getan hat, sonst legt es dieselbe Seite noch einmal an.
    */
   async retry(): Promise<void> {
@@ -948,7 +957,7 @@ export class ChatController {
     }
     const text = this.userText(ordinal);
     if (text === undefined || this.state.chatID !== id || asked() !== ordinal || !canonicalEqual(question, lastAsked(this.state.events))) return;
-    const acted = this.state.events.slice(this.userIndex(ordinal)).some((e) => e.type === "toolResult");
+    const acted = this.state.events.slice(this.userIndex(ordinal)).some((e) => e.type === "toolUse" || e.type === "toolResult");
     const about = (this.state.events[this.userIndex(ordinal)] as ChatEventOf<"userMessage">).about;
     if (acted) this.queue.submit(text, { text, ...(about ? { about: { key: about.key, label: about.label } } : {}) });
     else await this.rewrite(ordinal, "again");

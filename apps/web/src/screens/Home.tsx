@@ -24,7 +24,7 @@ import { guarded } from "../shell/ViewBoundary.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { LoadFailure, useSnapshot } from "../shell/useSnapshot.js";
 import {
-  HOME_FINISHED_MAX, HOME_FINISHED_MS, briefWindow, composerTask, dayStart, greetingSentence, greetingWord, homeList, homeListSummary, homeModel, morningBrief, moveSelection, selectionAfterDone, taskCard,
+  BRIEF_DAYS, HOME_FINISHED_MAX, HOME_FINISHED_MS, briefWindow, composerTask, dayStart, greetingSentence, greetingWord, homeList, homeListSummary, homeModel, morningBrief, moveSelection, selectionAfterDone, taskCard,
   type DueItem, type HomeItem, type NeedsYou,
 } from "@based/brain/home";
 import { agentName, githubIssueRowID, inboxRows, isRunFinished, runActorName, toMs, type AgentSnapshot, type SkillRecord, type TaskAssignees } from "@based/brain";
@@ -114,7 +114,7 @@ export interface HomeProps {
 const RECENT_SHOWN = 4;
 /** Am Rechner steht „Recent“ als Liste in der rechten Spalte. */
 const RECENT_DESKTOP = 5;
-/** Jede Abfrage der fälligen Zeilen liefert höchstens so viele. */
+/** So viele fällige Zeilen zeigt Home höchstens je Tag, dazu so viele überfällige. Gibt es mehr, steht ein „+“ an der Zahl. */
 const DUE_LIMIT = 50;
 /** So viele Kästchen aus Seiten holt Home, wenn die älteren aufgeklappt sind. */
 const TODOS_OPEN_LIMIT = 200;
@@ -207,7 +207,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
 
   // Fällige Zeilen: überfällig (90 Tage zurück), heute, sieben Tage voraus. Zwei Abfragen, weil jede höchstens 50
   // Zeilen liefert: viel Überfälliges soll die kommende Woche nicht verdrängen. `dueRev`: nach „e“ und Undo neu holen.
-  const [briefDue, setBriefDue] = useState<{ items: readonly DueItem[]; capped: boolean }>({ items: [], capped: false });
+  const [briefDue, setBriefDue] = useState<{ items: readonly DueItem[]; cutDays: readonly number[] }>({ items: [], cutDays: [] });
   const [dueRev, setDueRev] = useState(0);
   const loadError = agentsError || workMissing ? <>{agentsError}{workMissing ? <LoadFailure label={workMissing} retry={() => setDueRev((n) => n + 1)} /> : null}</> : null;
   // Offene Aufgaben ohne Datum aus Tasks (Gruppe „No date“), mit denselben Auslösern neu geholt wie das Fällige
@@ -235,17 +235,20 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   useEffect(() => {
     if (!state.ready) return;
     let live = true;
-    const w = briefWindow(Date.now());
+    const w = briefWindow(Date.now()), days = Array.from({ length: BRIEF_DAYS }, (_, i) => dayStart(w.todayMs, i));
     const work = client.agents<ProjectsWork>({ op: "projectsWork" }).catch(() => undefined);
     // Jede Abfrage für sich: Kommt eine nicht, steht der Rest trotzdem da, und darüber, was fehlt (Astra, 27.12.2026, E14-030).
     void Promise.all([
-      Promise.all([client.dueItems(w.fromMs, w.todayMs - 1), client.dueItems(w.todayMs, w.toMs)]).catch(() => undefined),
+      client.dueItems(w.fromMs, w.toMs, DUE_LIMIT + 1, days).catch(() => undefined),
       client.openTasks().catch(() => undefined), client.openTodos(todosOpen ? TODOS_OPEN_LIMIT : undefined).catch(() => undefined),
     ]).then(async ([due, o, t]) => {
       const x = await work; // alles auf einmal zeigen
       if (!live) return;
       if (x) setProjectWork((was) => reuse(was, x));
-      if (due) setBriefDue((was) => reuse(was, { items: due.flat(), capped: due.some((d) => d.length >= DUE_LIMIT) }));
+      if (due) {
+        const parts = [w.fromMs, ...days].map((at, i) => ({ at, items: due.filter((d) => d.dueMs >= at && d.dueMs < (days[i] ?? Infinity)) }));
+        setBriefDue((was) => reuse(was, { items: parts.flatMap((p) => p.items.slice(0, DUE_LIMIT)), cutDays: parts.filter((p) => p.items.length > DUE_LIMIT).map((p) => p.at) }));
+      }
       if (o) setOpenTasks((was) => reuse(was, o));
       if (t) setOpenTodos((was) => reuse(was, t));
       setWorkMissing(due && o ? (t ? undefined : "the to-dos in your pages") : t ? "all of your tasks" : "your tasks and to-dos");
@@ -289,7 +292,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     return out;
   }, [composer.id, snap]);
   const allItems = useMemo(
-    () => homeList({ nowMs: now, model, due: briefDue.items, open: openTasks, todos: openTodos.items, todosTotal: openTodos.total, todosOpen, events, inbox, held, hidden, pageTitle: (id) => state.titles.get(id) }),
+    () => homeList({ nowMs: now, model, due: briefDue.items, cutDays: briefDue.cutDays, open: openTasks, todos: openTodos.items, todosTotal: openTodos.total, todosOpen, events, inbox, held, hidden, pageTitle: (id) => state.titles.get(id) }),
     [now, model, briefDue, openTasks, openTodos, todosOpen, events, inbox, held, hidden, state.titles],
   );
 
@@ -928,7 +931,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
       // Elija 24.12.2026: Home dort wählen, wo man es sucht – im Menü oben rechts, aus allen Seiten.
       ...(isGuest() ? [] : [{ label: "Choose Home page…", description: "The page that Home in the sidebar opens", onSelect: () => setPickingHome(true) }]),
     ]} />;
-  const briefExport = prefs.briefing && <HomeBriefExport request={briefOpen} waitingReplies={replies.count} list={allItems} {...(snap ? { snap } : {})} nowMs={now} capped={briefDue.capped} />;
+  const briefExport = prefs.briefing && <HomeBriefExport request={briefOpen} waitingReplies={replies.count} list={allItems} {...(snap ? { snap } : {})} nowMs={now} capped={briefDue.cutDays.length > 0} />;
   const greet = (
         <header className="home-greet" aria-label="Greeting">
           <div className="home-title">
@@ -1053,13 +1056,14 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
           <BasedSwitcher fill label="Home sections" testID="phone-sections" value={section}
             items={[
               { id: "pages", label: "Home" },
-              { id: "agenda", label: today.items.length ? "Agenda · " + (today.items.length > 99 ? "99+" : today.items.length) : "Agenda" },
+              { id: "agenda", label: today.items.length ? "Agenda · " + (today.items.length > 99 ? "99" : today.items.length) + (today.items.length > 99 || today.groups.some((g) => g.cut) ? "+" : "") : "Agenda" },
             ]}
             onChange={value => { setSection(value); setFocusDay(undefined); }} />
         )}
+        {phone && !state.ready ? <div className="screen-loading" role="status" aria-label="Loading" /> : null}
         {phone && state.ready && section === "pages" && !selected && <>
           {briefExport}
-          <PhoneStart name={state.outline?.workspaceName.trim() || "Workspace"} now={now} ai={ai} onDone={done} snap={snap} items={list.items} onOpenPage={onOpenPage} onNavigate={onNavigate}
+          <PhoneStart name={state.outline?.workspaceName.trim() || "Workspace"} now={now} ai={ai} onDone={done} snap={snap} items={list.items} cut={list.groups.some((g) => g.cut && (g.id === "today" || g.id === "overdue"))} onOpenPage={onOpenPage} onNavigate={onNavigate}
             pages={[...favorites, ...otherPages].map((r) => ({ id: r.id, title: r.title, kind: r.kind, icon: r.icon, at: recentList.find((e) => e.id === r.id)?.at,
               tile: <IconView icon={r.icon} fallback={<PageTile database={r.kind === "database"} />} /> }))}
             approvals={<>{snap ? <PhoneApprovals client={client} snap={snap} items={list.items.filter((it) => it.group === "needs")} approvals={ui.approvals}
@@ -1161,7 +1165,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
             </header>}
             {projects}
             {prefs.progress && <WorkProgress list={list} onSelect={setSelectedKey} />}
-            {prefs.briefing && !prefs.calendar && <MorningBrief brief={brief} capped={briefDue.capped} chart />}
+            {prefs.briefing && !prefs.calendar && <MorningBrief brief={brief} cutDays={briefDue.cutDays} chart />}
 
           </section>
       )}

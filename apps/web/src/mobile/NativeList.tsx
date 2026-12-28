@@ -6,6 +6,7 @@
 // daraus der Teil `list` der Hülle. Gezeichnet in apps/mobile/ios/App/Screens/ListScreen.swift.
 import type { SystemCommand, SystemGroup, SystemListProps } from "@based/database-ui";
 import { BasedButton } from "@based/ui/astryx";
+import { useDelivery } from "../database/useDelivery.js";
 import { flushSync } from "react-dom";
 import { editorClient } from "../editorSlot.js";
 import { formScope, keptAnswers, useFormKeeper } from "./formDraft.js";
@@ -54,7 +55,7 @@ export function NativeList({ frame: around, list }: { frame: NativeListFrame; li
   const { noun, note, choose, within } = list;
   // Ein Widget ist ein Schirm für sich: Er schiebt sich über sein Dashboard und behält seinen Rollstand.
   const frame: NativeListFrame = within ? { page: `${around.page}/${within.id}`, title: within.title } : around;
-  const drawn = nativeViews(list, rows), form = drawn.model.form?.submit && !drawn.model.form.done ? drawn.model.form : undefined;
+  const drawn = nativeViews(list, rows, useDelivery(list.form?.submitted ?? 0)), form = drawn.model.form?.submit && !drawn.model.form.done ? drawn.model.form : undefined;
   const answer = drawn.on["set"] as ((id: string, value: string | boolean, on?: boolean) => unknown) | undefined;
   const keeper = useFormKeeper(() => (form ? keptAnswers(formScope(form.title, frame.page), form.questions, (...v) => flushSync(() => { answer?.(...v); })) : []));
   const [one, many] = noun;

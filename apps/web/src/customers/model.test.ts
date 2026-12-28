@@ -152,6 +152,13 @@ describe("Fälligkeit und Anteil", () => {
     expect(dueLabel(new Date(2026, 11, 10, 23, 0).getTime(), now)).toBe("1 day overdue");
     expect(dueLabel(new Date(2026, 11, 1, 9, 0).getTime(), now)).toBe("10 days overdue");
     expect(dueLabel(new Date(2026, 11, 14, 9, 0).getTime(), now)).toBe("in 3 days");
+    const old = process.env.TZ;
+    process.env.TZ = "Europe/Vienna";
+    try {
+      const at = (month: number, day: number) => new Date(2027, month, day, 9, 0).getTime();
+      expect(dueLabel(at(2, 29), at(2, 28))).toBe("in 1 day");
+      expect(dueLabel(at(9, 31), at(10, 1))).toBe("1 day overdue");
+    } finally { process.env.TZ = old; }
     expect(percent(0.25)).toBe("25%");
     expect(parseView("sales")).toEqual({ list: "sales" });
     expect(viewFor("sales")).toBe("sales");

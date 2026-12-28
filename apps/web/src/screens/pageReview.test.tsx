@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // @vitest-environment jsdom
 // Astras Durchsicht (E14, 27.12.2026): Papierkorb, Willkommen, Koppeln, Library-Typen und Graph.
+import { ASK_SETTLE_MS } from "@based/ui/astryx";
 import type { LibraryItem } from "@based/core";
 import { flushSync } from "react-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -56,6 +57,7 @@ it("E14-029: scheitert „Delete forever“, bleibt die Seite stehen", async () 
   const command = vi.fn(async () => { throw new Error("busy"); }), showNotice = vi.fn(), gone = vi.fn();
   ui = mount(<TrashedBanner client={{ command, showNotice } as unknown as StoreClient} pageID="a" trash={[{ id: "a" }]} onDeleted={gone} />);
   ui.press("Delete forever");
+  await new Promise((r) => setTimeout(r, ASK_SETTLE_MS + 20));
   ui.press("Delete this page forever");
   await settle();
   expect(gone).not.toHaveBeenCalled();

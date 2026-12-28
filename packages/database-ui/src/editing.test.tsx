@@ -18,6 +18,7 @@ import type { PeekRenderProps } from "./DatabaseView.js";
 import { RowProperties } from "./RowProperties.js";
 import { newRowValues } from "./layouts/shared.js";
 import { PropertyConfig, PropertyMenu } from "./menus/PropertyMenu.js";
+import { restoreCell } from "./logic/cellDraft.js";
 import { undoOwner } from "./logic/undoOwner.js";
 
 const PROPS: PropertySchema[] = [
@@ -176,6 +177,58 @@ describe("Feld verschwindet, ohne geschlossen zu werden", () => {
     const fresh = () => { act(() => create.current!()); const id = store.children("d:" + dbID).find((x) => !seen.has(x))!; seen.add(id); return id; };
     return { store, dbID, view, fresh };
   };
+
+  it("während die Zelle offen ist, wartet ihr Text bei der Shell; die Zeile und Undo bleiben unberührt", async () => {
+    const m = make(), kept = new Map<string, [string, string]>();
+    const cellDrafts = { keep: (r: string, p: string, was: string, now: string) => void kept.set(r + p, [was, now]), drop: (r: string, p: string) => void kept.delete(r + p) };
+    act(() => root.render(<DatabaseView store={m.store} databaseID={m.dbID} viewID={m.viewID} cellDrafts={cellDrafts} />));
+    await open(m.rows[0]!, 1);
+    expect(kept.size).toBe(0);
+    const step = m.store.lastUndoStep;
+    type(field()!, "a long"); type(field()!, "a long text");
+    expect([...kept]).toEqual([[m.rows[0]! + "a", ["", "a long text"]]]);
+    expect([m.store.lastUndoStep, text(m, m.rows[0]!, "a")]).toEqual([step, undefined]);
+    // Escape übernimmt den Text wie bisher
+    press(field()!, "Escape");
+    await vi.waitFor(() => expect(field()).toBeNull());
+    expect([kept.size, m.store.blocks.get(m.rows[0]!)!.values?.a]).toEqual([0, pv("text", "a long text")]);
+    m.store.undo();
+    expect(text(m, m.rows[0]!, "a")).toBeUndefined();
+  });
+
+  it("geht der Tab zu, steht der Text in der Zeile; kommt er zurück, gilt das Feld weiter", async () => {
+    const m = make();
+    show(m); await open(m.rows[0]!, 1);
+    type(field()!, "half a"); act(() => { window.dispatchEvent(new Event("pagehide")); });
+    expect(text(m, m.rows[0]!, "a")).toBe("half a");
+    type(field()!, "half a sentence"); press(field()!, "Enter");
+    expect(text(m, m.rows[0]!, "a")).toBe("half a sentence");
+  });
+
+  it("der gemerkte Text kommt nur in eine Zelle, die noch so dasteht wie beim Öffnen", () => {
+    const m = make(), [row] = m.rows as [string];
+    expect(restoreCell(m.store, row, "a", "", "a long text")).toBe(true);
+    expect(text(m, row, "a")).toBe("a long text");
+    expect(restoreCell(m.store, row, "a", "", "a long text")).toBe(true); // schon eingetragen
+    expect(restoreCell(m.store, row, "a", "", "something else")).toBe(false);
+    expect(restoreCell(m.store, row, "n", "", "12,x")).toBe(false);
+    expect(restoreCell(m.store, row, "gone", "", "text")).toBe(false);
+    setDatabaseLocked(m.store, m.dbID, true);
+    expect(restoreCell(m.store, row, "b", "", "text")).toBe(false);
+    expect([text(m, row, "a"), text(m, row, "b"), text(m, row, "n")]).toEqual(["a long text", undefined, undefined]);
+  });
+
+  it("was beim Schließen der App schon als Wert gespeichert ist, gilt als eingetragen, auch wenn es anders getippt war", async () => {
+    for (const [prop, typed, stored] of [["n", "1,5", 1.5], ["n", "1.50", 1.5], ["n", "007", 7], ["w", " https://based.example ", "https://based.example"]] as const) {
+      const m = make(), row = m.rows[0]!;
+      m.store.transact("schema", (tx) => tx.put({ kind: "database", data: { ...structuredClone(m.store.databases.get(m.dbID)!), properties: [...m.store.databases.get(m.dbID)!.properties, { id: "w", name: "Web", type: "url" }] } }), { undoable: false });
+      expect(restoreCell(m.store, row, prop, "", typed)).toBe(true);
+      expect(text(m, row, prop)).toBe(stored);
+      expect(restoreCell(m.store, row, prop, "", typed), typed).toBe(true);
+      expect(restoreCell(m.store, row, prop, "", prop === "n" ? "2,5" : "https://other.example")).toBe(false);
+      expect(text(m, row, prop)).toBe(stored);
+    }
+  });
 
   it("neue Aufgabe: der getippte Name bleibt, wenn die ganze Ansicht verschwindet", async () => {
     const { store, fresh } = await task();
@@ -508,4 +561,21 @@ it("Runs: die Zeilen bieten in Tabelle und Liste kein „Duplicate“ an, „Del
     await vi.waitFor(() => expect(host.querySelector("[aria-label^='Delete Daily check']")).toBeTruthy());
     expect(host.querySelector("[aria-label^='Duplicate']")).toBeNull();
   }
+});
+
+it.each(["board", "gallery", "list"] as const)("%s: „New“ öffnet den Namen der neuen Zeile, danach steht der Fokus auf ihr und nicht auf dem Knopf", async (kind) => {
+  const m = make(), before = [...m.rows];
+  m.store.transact("view", (tx) => tx.put({ kind: "view", data: { ...structuredClone(m.store.views.get(m.viewID)!), type: kind } }), { undoable: false });
+  if (kind === "board") setGroupBy(m.store, m.viewID, { propertyID: "s" });
+  show(m);
+  const button = () => host.querySelector<HTMLElement>(".dbui-new-row")!;
+  await vi.waitFor(() => expect(button()).toBeTruthy());
+  act(() => { button().focus(); button().click(); });
+  await vi.waitFor(() => expect(field()).toBeTruthy());
+  const made = m.store.children("d:" + m.dbID).filter((id) => !before.includes(id));
+  expect(made).toHaveLength(1);
+  type(field()!, "Water the red roses");
+  press(field()!, "Enter");
+  expect(titleOf(m.store, made[0]!)).toBe("Water the red roses");
+  await vi.waitFor(() => expect(document.activeElement?.closest("[data-row-id]")?.getAttribute("data-row-id")).toBe(made[0]));
 });

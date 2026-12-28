@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import { BasedButton, BasedCheck, BasedField, BasedPicker } from "@based/ui/astryx";
+import { withOperation } from "@based/brain/mail";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { copyText } from "../shell/copyText.js";
 import { googleSetupPrompt, microsoftSetupPrompt, secretSetupPrompt } from "./setupPrompt.js";
@@ -30,7 +31,7 @@ const source = "/contacts/v1/sources/";
 const sync = "/contacts/v1/sync";
 
 async function request<T>(server: Server, path: string, method = "GET", payload?: object): Promise<T> {
-  const response = await fetch(server.url.replace(/\/+$/, "") + path, { method,
+  const response = await fetch(server.url.replace(/\/+$/, "") + (method === "POST" ? withOperation(path) : path), { method,
     headers: { Authorization: "Bearer " + server.token, ...(payload ? { "Content-Type": "application/json" } : {}) },
     ...(payload ? { body: JSON.stringify(payload) } : {}), redirect: "error", cache: "no-store" });
   if (!response.ok) {
@@ -249,7 +250,7 @@ export function contactsConnectionSource(): ConnectionSource & { withSharedConta
     const server = await serverAccess();
     // Nur „kennt der Server nicht“ heißt: nichts da. Ist er gerade nicht zu erreichen, bleibt der letzte Stand stehen.
     let failed = false;
-    const data = server && await request<{ accounts: Account[] }>(server, sync).catch((e: { status?: number }) => { failed = e?.status !== 404; return undefined; });
+    const data = server && await request<{ accounts: Account[] }>(server, sync).catch((e: { status?: number }) => { failed = !e?.status || e.status >= 500; return undefined; });
     if (revision !== outstanding) return;
     const same = server?.url === from;
     from = server?.url;

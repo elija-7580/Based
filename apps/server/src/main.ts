@@ -325,7 +325,7 @@ export const APP_ORIGINS: readonly string[] = ["tauri://localhost", "http://taur
  * Origins, die einen Server im Netz aus einem Fenster ansprechen dürfen: BASED_PUBLIC_URL, die Based-Apps (sonst
  * scheitert jede Anfrage der Mac- und iPhone-App an CORS), die http(s)-Origins aus BASED_ALLOWED_ORIGINS (mit
  * Komma getrennt, z. B. ein selbst gehosteter Web-Client) und die Web-App aus BASED_WEB_URL. Der Token bleibt für jede Anfrage Pflicht; der Server
- * setzt keine Cookies.
+ * setzt keine Cookies, die etwas öffnen (nur share-routes.ts merkt sich damit einen Beitritt).
  */
 export function serverOrigins(publicURL: string | undefined, extra: string | undefined, webURL?: string | undefined): string[] {
   const more = (extra ?? "").split(",").map((v) => allowedOrigin(v.trim())).filter((v): v is string => v !== undefined);

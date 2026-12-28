@@ -1,7 +1,7 @@
 // BSD-436: Startvorlagen beim ersten Start. Läuft in beiden Datenformaten (run-ts: einmal mit BASED_PROPERTY_RECORDS=1),
 // prüft je Vorlage Struktur, Ansichten und Werte, die Gültigkeit aller Records und die Zeit (Akzeptanz: < 3 s).
 import { describe, expect, it } from "vitest";
-import { MemoryPersistence, parseRecord, STARTER_TEMPLATES, WorkspaceStore, addStarterTemplate, plainText, rowsOf, viewsForBlock } from "../src/index.js";
+import { MemoryPersistence, parseRecord, STARTER_TEMPLATES, WorkspaceStore, addStarterTemplate, plainText, rowsOf, valueCase, values, viewsForBlock } from "../src/index.js";
 
 const fresh = (opts: { propertyRecords?: boolean } = {}) =>
   new WorkspaceStore({ persistence: new MemoryPersistence([]), node: "n", ...(opts.propertyRecords !== undefined ? { propertyRecords: opts.propertyRecords } : {}) });
@@ -55,6 +55,22 @@ describe("Startvorlagen (BSD-436)", () => {
       .toEqual(["Getting started", "How we work", "Glossary"]);
     // oben unter Private, in Reihenfolge des Anlegens
     expect(store.children("w")).toEqual([notes, journal, wiki]);
+  });
+
+  it.each([
+    ["America/New_York", "2027-03-12T13:55:00Z", "2027-03-12", "2027-03-14"],
+    ["America/Los_Angeles", "2027-03-13T13:55:00Z", "2027-03-13", "2027-03-15"],
+    ["Europe/Vienna", "2027-03-26T23:30:00Z", "2027-03-27", "2027-03-29"],
+  ])("„Today“ ist der heutige Tag des Geräts (%s)", (tz, now, today, later) => {
+    const old = process.env.TZ;
+    process.env.TZ = tz;
+    try {
+      const store = new WorkspaceStore({ persistence: new MemoryPersistence([]), node: "n", now: () => values.fromJSDate(new Date(now)) });
+      const days = (id: string) => rowsOf(store, store.blocks.get(id)!.props!.databaseID!)
+        .flatMap((r) => Object.values(r.values ?? {}).flatMap((v) => { const c = valueCase(v); return c?.[0] === "date" ? [(c[1] as { day?: string }).day] : []; }));
+      expect(days(addStarterTemplate(store, "tasks")!)).toEqual([today, later]);
+      expect(days(addStarterTemplate(store, "journal")!)).toEqual([today]);
+    } finally { process.env.TZ = old; }
   });
 
   for (const propertyRecords of [false, true]) {

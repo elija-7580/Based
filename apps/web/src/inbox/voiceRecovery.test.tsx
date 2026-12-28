@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // @vitest-environment jsdom
 // Astras Durchsicht der Aufnahme (E1): was einmal auf der Platte liegt, geht nur mit einer Entscheidung verloren.
+import { ASK_SETTLE_MS } from "@based/ui/astryx";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -44,6 +45,7 @@ it("E1-024: nach jeder Entscheidung kommt die nächste abgerissene Aufnahme", as
   await act(async () => root.render(<VoiceNote client={client} enabled onSaved={() => {}} />));
   expect(offered()).toBe("A.webm");
   await click("Discard unsaved recording");
+  await act(() => new Promise((r) => setTimeout(r, ASK_SETTLE_MS + 20)));
   await click("Discard forever");
   expect(offered()).toBe("B.webm");
 });

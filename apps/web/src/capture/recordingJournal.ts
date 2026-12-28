@@ -53,17 +53,21 @@ async function run<T>(mode: IDBTransactionMode, body: (meta: IDBObjectStore, chu
 const range = (id: string) => IDBKeyRange.bound([id, 0], [id, Number.MAX_SAFE_INTEGER]);
 const extension = (mime: string) => (mime.includes("mp4") ? "m4a" : mime.includes("ogg") ? "ogg" : mime.includes("wav") ? "wav" : "webm");
 
+/** Satz dazu, während die Aufnahme läuft. */
+export const RECORDING_UNKEPT = "This recording is only in memory. Stop to save it.";
+
 /** Aufnahmen, die in diesem Fenster gerade laufen (für Browser ohne Web Locks). */
 const live = new Set<string>();
 
 /**
  * Beginnt das Mitschreiben einer Aufnahme. `append` kehrt sofort zurück und schreibt der Reihe nach; `discard`
  * löscht alles, sobald die Aufnahme an anderer Stelle sicher ist (im Workspace oder vom Nutzer verworfen).
- * Ohne `device` (Gast) oder ohne IndexedDB wird nichts geschrieben.
+ * Ohne `device` (Gast) oder ohne IndexedDB wird nichts geschrieben. `onLost`: einmal, sobald sich ein Stück nicht sichern
+ * ließ (Platte voll) – ab da liegt die Aufnahme nur im Arbeitsspeicher, und wer aufnimmt, soll es erfahren.
  */
-export function journalRecording(device: string | undefined, id: string, at: number, meeting?: MeetingTape) {
+export function journalRecording(device: string | undefined, id: string, at: number, meeting?: MeetingTape, onLost?: () => void) {
   const usable = !!device && typeof indexedDB !== "undefined";
-  let seq = 0, started = false;
+  let seq = 0, started = false, lost = false;
   let chain: Promise<unknown> = Promise.resolve();
   let release: (() => void) | undefined;
   if (usable) {
@@ -85,7 +89,16 @@ export function journalRecording(device: string | undefined, id: string, at: num
           return undefined;
         });
         started = true;
-      }).catch(() => undefined);
+      }).catch(() => {
+        if (lost) return;
+        lost = true;
+        onLost?.();
+      });
+    },
+    /** Liegt die ganze Aufnahme auf dem Gerät? Nachgezählt: Auf einer vollen Platte löscht der Browser manchmal alles, was schon stand. */
+    async holds(): Promise<boolean> {
+      await chain;
+      return usable && !lost && seq > 0 && await run<number>("readonly", (_, chunks) => chunks.count(range(id))).catch(() => 0) === seq;
     },
     /** Die Aufnahme ist zu Ende; die Stücke bleiben, bis `discardRecording` sie löscht. */
     async close() { await chain; done(); },

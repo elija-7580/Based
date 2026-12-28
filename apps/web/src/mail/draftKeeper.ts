@@ -8,7 +8,8 @@ import { call } from "../shell/account.js";
 import type { MailDraft } from "./store.js";
 
 /** Ein Sendeauftrag ohne bekanntes Ende: seine Kennung und der Stand des Entwurfs, für den sie gilt. */
-export interface SendOrder { id: string; content: string }
+/** `undo`: „Undo“ gedrückt, Antwort des Servers steht aus; danach fragt Based auch nach einem Neustart. */
+export interface SendOrder { id: string; content: string; undo?: true }
 export interface KeptDraft {
   draft: MailDraft;
   /** Das Schreibfeld war offen. */

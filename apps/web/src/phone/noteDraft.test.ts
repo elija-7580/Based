@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { fakeDrafts } from "../shell/draftsOnDevice.fake.js";
 import { dropFile, keepFile, keptFile, noteDraft } from "./noteDraft.js";
 
 const kv = vi.hoisted(() => ({ held: new Map<string, unknown>(), gate: Promise.resolve() }));
@@ -14,57 +15,62 @@ vi.mock("../shell/secrets.js", async (original) => ({
 afterEach(() => { vi.restoreAllMocks(); kv.held.clear(); });
 
 const device = (node: string) => localStorage.setItem("based.device", JSON.stringify(node));
-beforeEach(() => { sessionStorage.clear(); localStorage.clear(); device("one"); });
+let app: ReturnType<typeof fakeDrafts>;
+beforeEach(async () => { localStorage.clear(); device("one"); app = fakeDrafts(); await app.restart(); });
 
-it("behält den Entwurf in der App über deren Ende, im Browser nur im Tab", () => {
+it("behält den Entwurf in der App über deren Ende, im Browser nur im Tab", async () => {
   noteDraft(true).write("one");
-  sessionStorage.clear();
+  await app.restart();
   expect(noteDraft(true).read()).toBe("one");
-  localStorage.clear();
+  noteDraft(true).write("");
   noteDraft(false).write("two");
   expect(noteDraft(false).read()).toBe("two");
-  sessionStorage.clear();
+  await app.restart();
   expect(noteDraft(false).read()).toBe("");
 });
 
-it("vergisst nur, was wirklich gespeichert wurde", () => {
+it("vergisst nur, was wirklich gespeichert wurde", async () => {
   const draft = noteDraft(true);
   draft.write("newer");
   draft.acknowledge("older");
   expect(draft.read()).toBe("newer");
   draft.acknowledge("newer");
-  sessionStorage.clear();
+  await app.restart();
   expect(noteDraft(true).read()).toBe("");
 });
 
-it("zeigt einem neu angelegten Workspace nichts vom alten", () => {
+it("zeigt einem neu angelegten Workspace nichts vom alten", async () => {
   noteDraft(true).write("private");
-  sessionStorage.clear();
+  await app.restart();
   device("two");
+  await app.restart();
   expect(noteDraft(true).read()).toBe("");
   device("one");
+  await app.restart();
   expect(noteDraft(true).read()).toBe("private");
 });
 
-it("sagt, wenn der neue Stand nicht mehr auf das Gerät passt", () => {
-  const draft = noteDraft(true);
-  expect(draft.write("A")).toBe(true);
-  const spy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new DOMException("full", "QuotaExceededError"); });
-  expect(draft.write("B")).toBe(false);
-  spy.mockRestore();
-  expect(draft.write("B")).toBe(true);
-  expect(draft.write("")).toBe(true);
-  expect(noteDraft(false).write("C")).toBe(true);
+it("sagt, wenn der neue Stand nicht mehr auf das Gerät passt", async () => {
+  const draft = noteDraft(true), write = (text: string, d = draft) => { d.write(text); return d.kept(); };
+  expect(await write("A")).toBe(true);
+  app.disk.full = true;
+  expect(await write("B")).toBe(false);
+  expect(await write("C", noteDraft(false))).toBe(true);
+  app.disk.full = false;
+  expect(await write("B")).toBe(true);
+  expect(await write("")).toBe(true);
 });
 
-it("vergisst nach dem Speichern auch den Anfang, der noch auf das Gerät passte (F116)", () => {
+it("vergisst nach dem Speichern auch den Anfang, der noch auf das Gerät passte (F116)", async () => {
   const draft = noteDraft(true);
   draft.write("Astra");
-  const spy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new DOMException("full", "QuotaExceededError"); });
-  expect(draft.write("Astra Morgen")).toBe(false);
-  spy.mockRestore();
+  expect(await draft.kept()).toBe(true);
+  app.disk.full = true;
+  draft.write("Astra Morgen");
+  expect(await draft.kept()).toBe(false);
+  app.disk.full = false;
   draft.acknowledge("Astra Morgen");
-  sessionStorage.clear();
+  await app.restart();
   expect(noteDraft(true).read()).toBe("");
 });
 

@@ -11,7 +11,7 @@ import { mountView } from "../test/dom.js";
 import type { StoreClient } from "../worker/client.js";
 
 const undoable = vi.hoisted(() => ({ run: vi.fn(async (..._: unknown[]): Promise<unknown> => true), result: vi.fn(async (..._: unknown[]): Promise<unknown> => ({ value: { squadIDs: ["q"], agentIDs: ["new"] }, undoable: true })) }));
-vi.mock("../tasks/runtime.js", () => { const s = { approvals: [], active: [], ready: true }; return { tasksRuntime: () => ({ agents: { cancel: () => {} }, stopRun: async () => {}, subscribe: () => () => {}, getState: () => s }) }; });
+vi.mock("../tasks/runtime.js", () => { const s = { approvals: [], active: [], ready: true }; return { runsHere: () => true, tasksRuntime: () => ({ agents: { cancel: () => {} }, stopRun: async () => {}, subscribe: () => () => {}, getState: () => s }) }; });
 vi.mock("../shell/pageUndo.js", () => ({ runUndoable: undoable.run, runUndoableResult: undoable.result, offerUndo: () => () => {} }));
 vi.mock("../components/ModelState.js", () => ({ ModelState: () => null }));
 vi.mock("../chat/AiSettingsSection.js", () => ({ AiSettingsSection: () => null }));

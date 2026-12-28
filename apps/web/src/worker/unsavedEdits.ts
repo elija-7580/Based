@@ -23,31 +23,32 @@ export const stampKey = (s: Stamp | undefined) => (s ? `${s.millis}:${s.counter}
 
 /** Unbestätigte Änderungen in der Reihenfolge des Sendens, zu ihrem Endstand zusammengefasst. */
 export function unsavedEdits(requests: readonly Pick<Apply, "expected" | "upserts" | "deletions">[]): UnsavedEdit[] {
-  interface Group { base: Map<RecordKeyString, WireRecord | undefined>; now: Map<RecordKeyString, WireRecord | undefined>; seen: Set<string> }
+  interface Group { base: Map<RecordKeyString, WireRecord | undefined>; now: Map<RecordKeyString, WireRecord | undefined>; seen: Set<string>; /** mit Stempel geschrieben */ stamped: Set<RecordKeyString> }
   let groups: Group[] = [];
   for (const req of requests) {
     const expected = new Map((req.expected ?? []).map((r) => [recordKeyOf(r), r] as const));
     const next: [RecordKeyString, WireRecord | undefined][] = [...req.upserts.map((r) => [recordKeyOf(r), r] as [RecordKeyString, WireRecord]), ...req.deletions.map((k): [RecordKeyString, undefined] => [k, undefined])];
     if (next.length === 0) continue;
     const joined = groups.filter((g) => next.some(([k]) => g.now.has(k)));
-    const group: Group = joined[0] ?? { base: new Map(), now: new Map(), seen: new Set() };
+    const group: Group = joined[0] ?? { base: new Map(), now: new Map(), seen: new Set(), stamped: new Set() };
     for (const g of joined.slice(1)) {
       for (const [k, r] of g.base) group.base.set(k, r);
       for (const [k, r] of g.now) group.now.set(k, r);
       for (const s of g.seen) group.seen.add(s);
+      for (const k of g.stamped) group.stamped.add(k);
     }
     for (const [k, r] of next) {
       if (!group.base.has(k)) group.base.set(k, expected.get(k));
       group.now.set(k, r);
-      if (r && stampOf(r)) group.seen.add(stampKey(stampOf(r)));
+      if (r && stampOf(r)) { group.seen.add(stampKey(stampOf(r))); group.stamped.add(k); }
     }
     groups = [...groups.filter((g) => !joined.includes(g)), group];
   }
   return groups.map((g) => ({
     expected: [...g.base.values()].filter((r) => r !== undefined),
     upserts: [...g.now.values()].filter((r) => r !== undefined),
-    // Erst in dieser Bearbeitung entstanden und wieder weg: davon weiß sonst niemand.
-    deletions: [...g.now].flatMap(([k, r]) => (!r && g.base.get(k) ? [k] : [])),
+    // Auch, was erst in dieser Bearbeitung entstand und wieder weg ist: Das Anlegen kann noch angekommen sein, das Löschen nicht.
+    deletions: [...g.now].flatMap(([k, r]) => (!r && (g.base.get(k) || g.stamped.has(k)) ? [k] : [])),
     seen: [...g.seen],
   })).filter((e) => e.upserts.length + e.deletions.length > 0);
 }

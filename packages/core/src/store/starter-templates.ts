@@ -3,6 +3,7 @@
 // eine kleine, sofort nutzbare Seite bzw. Datenbank oben unter Private, aus den gewöhnlichen Store-Operationen gebaut
 // (damit gilt sie in beiden Datenformaten, BSD-30). Texte englisch und kurz; nichts davon braucht einen Server.
 import type { Block, PropertyValue } from "../model/records.js";
+import { addCalendar, startOfDay } from "../query/value.js";
 import { keysBetween } from "../sortkeys.js";
 import { addOption, addProperty, addRow, addView, createDatabase, pv as v, setGroupHidden } from "./database-ops.js";
 import { createPage } from "./pages.js";
@@ -31,7 +32,6 @@ function addLines(store: WorkspaceStore, pageID: string, lines: readonly Line[])
 
 const optionID = (store: WorkspaceStore, db: string, prop: string, name: string) =>
   store.databases.get(db)?.properties.find((p) => p.id === prop)?.options?.find((o) => o.name === name)?.id;
-const DAY = 86_400;
 
 function tasks(store: WorkspaceStore): string {
   const made = createDatabase(store, { parent: "w", title: "Tasks", viewType: "board", sampleRows: 0, undoable: false });
@@ -43,10 +43,10 @@ function tasks(store: WorkspaceStore): string {
   // Jede Aufgabe hat einen Status: die leere Spalte „No Status“ bleibt zu (sonst passt Done bei 1280 nicht mehr hin).
   setGroupHidden(store, made.viewID, "", true);
   addView(store, made.blockID, "table", "All tasks");
-  const today = Math.floor(store.now() / DAY) * DAY;
+  const today = startOfDay(store.now());
   const rows: [string, string, string, number | undefined][] = [
     ["Try Based for a day", "In progress", "High", today],
-    ["Move one list from Notion", "Not started", "Medium", today + 2 * DAY],
+    ["Move one list from Notion", "Not started", "Medium", addCalendar(today, "day", 2)],
     ["Drag a card to Done", "Not started", "Low", undefined],
     ["Open Based", "Done", "Low", undefined],
   ];
@@ -84,7 +84,7 @@ function journal(store: WorkspaceStore): string {
   const db = made.databaseID;
   const date = store.databases.get(db)!.properties.find((p) => p.type === "date")!.id;
   addView(store, made.blockID, "list", "Entries");
-  const today = Math.floor(store.now() / DAY) * DAY;
+  const today = startOfDay(store.now());
   const row = addRow(store, db, { title: "Today", values: { [date]: v("date", { start: today, includeTime: false }) } });
   if (row) addLines(store, row, [["heading2", "What happened"], ["text", ""], ["heading2", "What I want to remember"], ["text", ""]]);
   return made.blockID;

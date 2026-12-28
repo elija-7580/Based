@@ -134,8 +134,9 @@ export class ShareAPI {
     return this.request("GET", `/share/v1/pages/${encodeURIComponent(pageID)}`);
   }
 
-  createLink(pageID: string, kind: ShareLinkKind, role: ShareRole, opts: { label?: string; expiresInDays?: number; uses?: number } = {}): Promise<ShareLinkInfo & { secret?: string }> {
-    return this.request("POST", "/share/v1/links", { pageID, kind, role, ...opts });
+  /** `op`: Kennung der Handlung. Der Browser wiederholt eine Anfrage ohne Antwort von selbst; dieselbe Kennung gibt denselben Link. */
+  createLink(pageID: string, kind: ShareLinkKind, role: ShareRole, { op, ...opts }: { label?: string; expiresInDays?: number; uses?: number; op?: string } = {}): Promise<ShareLinkInfo & { secret?: string }> {
+    return this.request("POST", "/share/v1/links" + (op ? `?op=${encodeURIComponent(op)}` : ""), { pageID, kind, role, ...opts });
   }
 
   /** Veröffentlichen; eine schon veröffentlichte Seite behält ihren Link. */

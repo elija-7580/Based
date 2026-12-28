@@ -303,7 +303,7 @@ it("E8-030: ein Server, der nur Fehler liefert, lässt die Anmeldung nicht ewig 
 it("E8-030: die Anmeldung bei Google Contacts lässt sich abbrechen, ein geschlossenes Fenster wird genannt", async () => {
   const popup = { closed: false, close: vi.fn(), location: { replace: vi.fn() }, opener: null };
   vi.stubGlobal("open", () => popup);
-  vi.stubGlobal("fetch", async (url: string) => Response.json(url.endsWith("/client") ? { configured: true } : url.endsWith("/start") ? { url: "https://accounts.google.com/x", state: "s" } : { pending: true }));
+  vi.stubGlobal("fetch", async (url: string) => Response.json(url.endsWith("/client") ? { configured: true } : url.split("?")[0]!.endsWith("/start") ? { url: "https://accounts.google.com/x", state: "s" } : { pending: true }));
   const Form = contactsConnectionSource().offers().find((o) => o.id === "contacts:google")!.Form, cancel = vi.fn();
   mount(<Form onDone={() => {}} onCancel={cancel} />);
   await vi.waitFor(() => expect(document.querySelector("[data-testid=contacts-google-shared]")).toBeTruthy());

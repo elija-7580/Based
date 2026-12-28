@@ -118,3 +118,39 @@ it("Budgets vieler Pläne lesen jeden Lauf einmal", () => {
   expect(out.get("p7")).toEqual({ spentEUR: 2, budgetEUR: 2, level: "stop" });
   expect(reads).toBeLessThanOrEqual(3 * runs.length);
 });
+
+it("zwei Geräte, ein fälliger Termin: Nur wer die Zusage hat, legt den Lauf an und führt ihn aus", async () => {
+  const due = Date.UTC(2026, 11, 12, 6, 0, 5);
+  const devices = [setup(), setup()] as const;
+  const [a, b] = devices;
+  const r = a.agents.createSchedule("Report", "daily 07:00", "Write it", { timeZone: "Europe/Berlin" });
+  a.store.transact("Due", (tx) => tx.update(r.id, (x) => { (x.props as { schedule: { nextAt: number } }).schedule.nextAt = fromMs(due); }), { undoable: false });
+  b.store.transact("Sync", (tx) => tx.put({ kind: "block", data: structuredClone(a.store.blocks.get(r.id)!) }), { undoable: false });
+  const owners = new Map<string, string>(), begun: string[] = [];
+  let answers = false;
+  const runners = devices.map((d, i) => new AgentRunner({
+    backend: { ...d.backend, fireDueSchedule: async (id, n) => d.agents.fireDueSchedule(id, n) }, owner: "tab-" + i,
+    engine: () => ({ label: "x", async *run() { begun.push("tab-" + i); yield { type: "text", text: "Written." }; } }),
+    reserve: async (id, attempt, owner) => {
+      if (!answers) return false;
+      const key = id + attempt;
+      if (!owners.has(key)) owners.set(key, owner);
+      return owners.get(key) === owner;
+    },
+  }));
+  // Keine Antwort: Nichts beginnt, und nichts wird geschrieben, was später den Abgleich stört.
+  await Promise.all(runners.map((x) => x.tick()));
+  expect(begun).toEqual([]);
+  expect([a.agents.runs(), b.agents.runs()]).toEqual([[], []]);
+  answers = true;
+  await Promise.all(runners.map((x) => x.tick()));
+  await expect.poll(() => begun.length).toBeGreaterThan(0);
+  await expect.poll(() => runners.flatMap((x) => x.activeRuns)).toEqual([]);
+  expect(begun).toHaveLength(1);
+  expect(devices.map((d) => d.agents.runs().length).sort()).toEqual([0, 1]);
+  // Der nächste Versuch gehört wieder dem, der zuerst fragt.
+  const id = b.queue("asked", { autoRetries: 1 });
+  owners.set(id + "0.1", "tab-0");
+  await runners[1]!.tick(false);
+  expect(b.agents.run(id)?.data.status).toBe("queued");
+});

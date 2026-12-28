@@ -23,6 +23,8 @@ export interface BasedInlineFormProps {
   /** Steht Getipptes in einem Feld, fragt das erste Escape nach, erst das zweite verwirft. Standard: an, wo `onSubmit`
    *  speichert. `false`, wenn `onClose` selbst nachfragt. */
   guard?: boolean | undefined;
+  /** Das Formular geht mit einem früher begonnenen Text auf: Er zählt als getippt, Escape und Verlassen fragen. */
+  restored?: boolean | undefined;
   /** Weiß das Formular selbst, ob etwas ungespeichert ist (auch eine Auswahl oder ein gerade nicht gezeigtes Feld), sagt es
    *  das hier. Sonst zählt, ob jemand getippt hat und ein Feld Text trägt. */
   unsaved?: boolean | undefined;
@@ -44,11 +46,11 @@ const TEXT = "input:not([type=checkbox], [type=radio], [type=file], [hidden]), t
 const holdsText = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>(TEXT)].some((f) =>
   (f instanceof HTMLInputElement || f instanceof HTMLTextAreaElement ? (f.type === "search" ? "" : f.value) : f.textContent ?? "").trim() !== "");
 
-export function BasedInlineForm({ onClose, title, subtitle, children, actions, busy, onSubmit, guard = !!onSubmit, unsaved, testID }: BasedInlineFormProps) {
+export function BasedInlineForm({ onClose, title, subtitle, children, actions, busy, onSubmit, guard = !!onSubmit, restored = false, unsaved, testID }: BasedInlineFormProps) {
   const root = useRef<HTMLElement>(null);
   const heading = useId();
   const [asked, setAsked] = useState(false);
-  const typed = useRef(false);
+  const typed = useRef(restored);
   const now = useRef({ onClose, onSubmit, busy, guard, unsaved, asked });
   now.current = { onClose, onSubmit, busy, guard, unsaved, asked };
   const holds = (el: HTMLElement) => now.current.unsaved ?? (typed.current && holdsText(el));
@@ -129,7 +131,7 @@ export function BasedInlineForm({ onClose, title, subtitle, children, actions, b
 }
 
 /** Dieselben Angaben als Fenster: nur für ein Formular, das auch ohne eigene Stelle geöffnet wird (⌘K, Menü einer Zeile). */
-export function BasedFormDialog({ subtitle, onSubmit, guard: _guard, unsaved: _unsaved, ...props }: BasedInlineFormProps) {
+export function BasedFormDialog({ subtitle, onSubmit, guard: _guard, restored: _restored, unsaved: _unsaved, ...props }: BasedInlineFormProps) {
   return <BasedDialog open form {...props} {...(subtitle ? { subtitle } : {})} {...(onSubmit ? { onSubmit } : {})} />;
 }
 

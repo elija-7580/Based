@@ -729,6 +729,17 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    // Nach einem Klick liegt der Fokus auf dem Kästchen der Zeile: Löschen und Duplizieren gelten auch von dort der Auswahl.
+    if (selected.size && !locked && (e.target as HTMLElement).matches(".dbui-row-check") && !e.altKey && !e.shiftKey
+      && (["Delete", "Backspace"].includes(e.key) || ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "d"))) {
+      e.preventDefault();
+      if (!e.repeat) rowAction.current("", e.key.toLowerCase() === "d" ? "duplicate" : "delete", true);
+      // Das Kästchen geht mit seiner Zeile: weiter in der Tabelle, ohne dass eine Zelle aktiv wird.
+      focusByPointer.current = true;
+      e.currentTarget.focus({ preventScroll: true });
+      focusByPointer.current = false;
+      return;
+    }
     if (e.target !== e.currentTarget) return;
     if (startEntry && e.key === "Enter" && !e.metaKey && !e.ctrlKey && !e.altKey) {
       e.preventDefault();
@@ -870,7 +881,9 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
         e.preventDefault();
         // ⌘⌫: die Zeile (bzw. die gewählten Zeilen) löschen, mit „Undo“ in der Leiste darüber.
         // Gehalten nur einmal: Danach ist die Auswahl leer, und die nächste Wiederholung träfe die Zeile daneben.
-        if (mod && !locked) { if (!e.repeat) rowAction.current(active.rowID, "delete", true); break; }
+        if (e.repeat) break;
+        // Mit gewählten Zeilen gilt auch die Taste allein der Auswahl: sonst verlor nur die aktive Zelle still ihren Wert.
+        if (!locked && (mod || (selected.size && !isMulti(range)))) { rowAction.current(active.rowID, "delete", true); break; }
         if (isMulti(range)) { clearRange(range); break; }
         const p = props[active.col];
         if (p && !locked && canEdit(store, db, p)) setValue(store, active.rowID, p.id, null);

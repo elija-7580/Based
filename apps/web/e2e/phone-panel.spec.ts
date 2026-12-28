@@ -194,10 +194,10 @@ test("Einstellungen „General“: ein geschlossenes Popover verdeckt die Leiste
   await expect.poll(async () => (await bars(page))?.covered).toBe(false);
 });
 
-test("Eine gelöschte Seite sagt es auf einem Schirm von iOS", async ({ page }) => {
+test("Eine Seite, die es hier nicht gibt, sagt es auf einem Schirm von iOS", async ({ page }) => {
   await go(page, "page-gone");
   await expect.poll(async () => (await bars(page))?.screen).toBe("panel:gone/gone");
-  expect((await panel(page))!.empty).toMatchObject({ title: "This page was deleted" });
+  expect((await panel(page))!.empty).toMatchObject({ title: "This page isn’t in this workspace" });
 });
 
 test("Projekte: je Projekt eine Karte mit Ziel, Stand und nächstem Schritt; die Projektseite nennt Name und Wert in einer Zeile", async ({ page }) => {

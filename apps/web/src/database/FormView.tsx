@@ -23,6 +23,7 @@ import {
   setQuestionRequired, useFormFill, type FormAnswer, type FormQuestion, type FormRenderProps, type PlaceAnswer,
 } from "@based/database-ui";
 import { Icon } from "../icons.js";
+import { useDelivery } from "./useDelivery.js";
 import "./form.css";
 import { BasedButton, BasedSwitcher } from "@based/ui/astryx";
 import { isGuest } from "../shell/guest.js";
@@ -123,6 +124,7 @@ function Field({ q, value, onChange, error }: { q: FormQuestion; value: FormAnsw
 function Filler({ p }: { p: FormRenderProps }) {
   const { questions, answers, errors, submitted, set, submit, dismiss } = useFormFill(p.store, p.db, p.view);
   const description = formDescription(p.view, p.db);
+  const delivery = useDelivery(submitted);
   const send = () => { if (!p.locked) submit(); };
   // Gehaltenes Enter schickt nur einmal ab; während einer Eingabe mit Zeichenauswahl gehört es der Auswahl.
   const onKeyDown = (e: KeyboardEvent<HTMLFormElement>) => {
@@ -139,7 +141,11 @@ function Filler({ p }: { p: FormRenderProps }) {
           {p.fill && formTitle(p.view) === p.view.name ? null : <Heading level={2}>{formTitle(p.view)}</Heading>}
           {description && <Text type="supporting" display="block">{description}</Text>}
         </VStack>
-        {submitted > 0 && (
+        {submitted > 0 && delivery !== "sent" && (
+          delivery === "sending" ? <Banner status="info" title="Sending your response…" description="Keep this window open until it’s sent." />
+            : <Banner status="warning" title="Not sent yet" description="Can’t reach the server. Keep this window open: your response is sent as soon as the server answers." />
+        )}
+        {submitted > 0 && delivery === "sent" && (
           <Banner status="success" title={submitted === 1 ? "Response submitted" : `${submitted} responses submitted`} description="A new page was added to the database." isDismissable onDismiss={dismiss} />
         )}
         {errors[""] && <Banner status="error" title={errors[""]} />}
@@ -149,6 +155,7 @@ function Filler({ p }: { p: FormRenderProps }) {
         <HStack gap={3}>
           <Button label="Submit" variant="primary" type="submit" isDisabled={p.locked} tooltip="Submit (⌘↩)" />
           <Text type="supporting" hasTabularNumbers>{p.responses.toLocaleString("en-US")} {p.responses === 1 ? "page" : "pages"} in this database</Text>
+          {p.locked && <Text type="supporting">You can view this form, but not submit it.</Text>}
         </HStack>
       </VStack>
     </form>

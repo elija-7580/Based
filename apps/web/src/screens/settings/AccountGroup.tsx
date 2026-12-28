@@ -5,7 +5,7 @@
 // Wiederherstellungs-Codes, Server-Token von außen abschalten, abmelden. Heikle Schritte fragen das Passwort ab.
 import { BasedButton, BasedCheck, BasedConfirm, BasedDialog, BasedField, BasedMenu } from "@based/ui/astryx";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { accountConfigured, accountInfo, changePassword, createAccount, newRecoveryCodes, passwordHint, setTokenAccess, signIn, signOut, type AccountInfo } from "../../shell/account.js";
+import { CodesLost, accountConfigured, accountInfo, changePassword, createAccount, newRecoveryCodes, passwordHint, setTokenAccess, signIn, signOut, type AccountInfo } from "../../shell/account.js";
 import { takeSignInAgain } from "../../shell/syncProblem.js";
 import { changeOwnPassword, signOutMember } from "../../shell/members.js";
 import type { SyncConfig } from "../../worker/protocol.js";
@@ -112,7 +112,13 @@ export function AccountGroup({ server, onSession, onSignedOut, onInfo, denied = 
       await work();
       if (mine()) setStep(undefined);
       await load();
-    } catch (e) { if (mine()) setError(second.explain(e, fallback)); } finally { if (mine()) setBusy(false); }
+    } catch (e) {
+      if (!mine()) return;
+      setError(second.explain(e, fallback));
+      if (!(e instanceof CodesLost)) return;
+      await load();
+      if (mine()) { setCurrent(password); setStep("signin"); }
+    } finally { if (mine()) setBusy(false); }
   };
   const leave = () => {
     if (busy) return;

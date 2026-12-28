@@ -5,6 +5,7 @@
 // und Anweisungen, Squads aus Agenten mit einer Leitung, und „Assign task“ – die Aufgabe wird ein Lauf, den Based im
 // Hintergrund abarbeitet (bei einem Squad verteilt die Leitung). Darunter die letzten Aufgaben mit Stand; ein Klick
 // öffnet den Lauf. Alles liegt als Records im Workspace (synct); gerechnet wird in ./model.ts und @based/brain.
+import { keptForm } from "../shell/keptForm.js";
 import { settleApproval } from "../home/settleApproval.js";
 import { dateText } from "@based/core";
 import { runUndoable } from "../shell/pageUndo.js";
@@ -281,17 +282,21 @@ function PresenceDot({ presence }: { presence: Presence }) {
   return <span className="team-presence" data-presence-dot={presence}><StatusCircle state={circleOf(presence)} size={16} /></span>;
 }
 
-export function AgentForm({ client, snap, id, onClose }: { client: StoreClient; snap: AgentSnapshot; id?: string | undefined; onClose: () => void }) {
+export function AgentForm({ client, snap, id, onClose: closed }: { client: StoreClient; snap: AgentSnapshot; id?: string | undefined; onClose: () => void }) {
   const cur = id ? snap.agents?.find((a) => a.id === id) : undefined;
   const read = (a: typeof cur) => ({ Name: a?.name ?? "", Role: a?.data.role ?? "", Instructions: a?.data.instructions ?? "", Model: { ref: a?.data.model ?? SAME, account: a?.data.account },
     Skills: a?.data.skills ?? [], Connections: a ? a.data.connections ?? null : [] });
   const [start] = useState(() => read(cur));
   const clash = useClash();
-  const [name, setName] = useState(cur?.name ?? "");
+  const [opened] = useState({ name: cur?.name ?? "", role: cur?.data.role ?? "", instructions: cur?.data.instructions ?? "" });
+  const [kept] = useState(() => keptForm("agent:" + (id ?? ""), opened));
+  const onClose = () => { kept.drop(); closed(); };
+  const [name, setName] = useState((kept.begun ?? opened).name);
   const [originalScope] = useState(cur?.data.writeScope);
   const [scope, setScope] = useState(originalScope);
-  const [role, setRole] = useState(cur?.data.role ?? "");
-  const [instructions, setInstructions] = useState(cur?.data.instructions ?? "");
+  const [role, setRole] = useState((kept.begun ?? opened).role);
+  const [instructions, setInstructions] = useState((kept.begun ?? opened).instructions);
+  useEffect(() => kept.keep({ name, role, instructions }), [kept, name, role, instructions]);
   const [model, setModel] = useState(cur?.data.model ?? SAME);
   const [account, setAccount] = useState(cur?.data.account);
   // Skills und Verbindungen je Agent (11.12.2026): feste Skills gehen in jeden Lauf; Verbindungen schränken ein (leer = alle freigegebenen).
@@ -335,7 +340,7 @@ export function AgentForm({ client, snap, id, onClose }: { client: StoreClient; 
   };
   return (
     <>
-      <BasedInlineForm onClose={onClose} title={id ? "Edit agent" : "New agent"} busy={busy || designing} testID="team-agent-form" onSubmit={save}
+      <BasedInlineForm onClose={onClose} title={id ? "Edit agent" : "New agent"} busy={busy || designing} testID="team-agent-form" restored={!!kept.begun} onSubmit={save}
         actions={<>
           {id ? <BasedButton label="Remove agent" variant="danger" onClick={() => setRemoving(true)} disabled={busy || designing} /> : null}
           <BasedButton label="Cancel" variant="ghost" onClick={onClose} disabled={busy} />

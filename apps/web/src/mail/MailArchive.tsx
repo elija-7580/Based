@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import {
-  MAIL_ARCHIVE_BYTES, MAIL_ARCHIVE_COUNT, MAIL_ARCHIVE_LIMIT, MAIL_IMPORT_FOLDER, mailImportDestination, splitMailArchive,
+  MAIL_ARCHIVE_BYTES, MAIL_ARCHIVE_COUNT, MAIL_ARCHIVE_LIMIT, MAIL_IMPORT_FOLDER, mailImportDestination, splitMailArchive, withOperation,
   type ArchivedMail, type MailImportResult, type MailImportTarget, type MailThreadSummary,
 } from "@based/brain/mail";
 import { BasedButton, BasedCheck, BasedDialog, BasedPicker } from "@based/ui/astryx";
@@ -16,7 +16,7 @@ const reason = (e: unknown) => e instanceof Error ? e.message : "Please check yo
 async function archiveRequest(server: Server, action: "import" | "export", payload: object) {
   const active = await serverAccess();
   if (active?.url !== server.url || active.token !== server.token) throw new Error("Your Based server changed. Start again.");
-  const response = await fetch(server.url.replace(/\/+$/, "") + "/mail/v1/archive/" + action, {
+  const response = await fetch(server.url.replace(/\/+$/, "") + (action === "import" ? withOperation("/mail/v1/archive/import") : "/mail/v1/archive/export"), {
     method: "POST", credentials: "omit", redirect: "error", cache: "no-store",
     headers: { Authorization: "Bearer " + server.token, "Content-Type": "application/json" },
     body: JSON.stringify(payload),

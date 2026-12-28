@@ -103,6 +103,8 @@ export interface ConnectionSource {
   getVersion(): number;
   items(): ConnectionItem[];
   offers(): ConnectionOffer[];
+  /** Warum die Verbindungen dieser Quelle gerade nicht zu lesen sind (Server antwortet nicht); sonst heißt leer „keine“. */
+  problem?(): string | undefined;
   /** Was sich gerade nicht nachsehen lässt („Address books“): die Seite sagt es, auch wenn es keine Zeile dazu gibt. */
   unreachable?(): string | undefined;
   /** Beim Öffnen der Seite: Stand auffrischen (Kalender neu holen, Server prüfen). */
@@ -143,6 +145,8 @@ export const connectionSources = {
   getVersion: (): number => version,
   list: (): ConnectionSource[] => [...sources.values()],
   items: (): ConnectionItem[] => [...sources.values()].flatMap((s) => safe(() => s.items())),
+  /** Der erste Grund, aus dem ein Teil der Liste fehlt. */
+  problem: (): string | undefined => [...sources.values()].flatMap((s) => safe(() => { const p = s.problem?.(); return p ? [p] : []; }))[0],
   /**
    * Jedes Angebot so benannt und einsortiert, wie ./providers.ts es für alle festlegt (eine Regel, nicht je Quelle):
    * dieselbe Reihenfolge im Marktplatz und in der geführten Einrichtung. Was die Regel nicht kennt, behält seinen Platz.

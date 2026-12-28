@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // Abnahme „Gast“, Runde 3: Papierkorb eines Gastes und die Seite, die es bei ihm nicht mehr gibt.
 import { describe, expect, it } from "vitest";
-import { guestGone, guestHasNothing, guestKeepsTrash, guestKnownTitle, guestTrashHint, noteGuestTitle, setGuestAccess } from "./guest.js";
+import { guestGone, guestHasNothing, guestKeepsTrash, guestKnownTitle, guestStillComing, guestTrashHint, noteGuestTitle, setGuestAccess } from "./guest.js";
 import { restoreTargets } from "./guestTrash.js";
 
 const page = (role: string) => ({ id: "root", title: "Offer for Acme", role });
@@ -48,6 +48,13 @@ describe("Die offene Seite gibt es beim Gast nicht mehr", () => {
     noteGuestTitle("sub", "Appendix A");
     noteGuestTitle("sub", "  "); // ein leerer Titel überschreibt den bekannten nicht
     expect(guestKnownTitle("sub")).toBe("Appendix A");
+  });
+
+  it("nach dem Neuladen gilt sie erst als weg, wenn der Server geantwortet hat; eine schon gezeigte sofort", () => {
+    setGuestAccess({ pages: [page("edit")] }, "root");
+    expect(["starting", "syncing", "offline", "synced", "error"].map((s) => guestStillComing("root", s))).toEqual([true, true, true, false, false]);
+    noteGuestTitle("root", "");
+    expect(guestStillComing("root", "syncing")).toBe(false);
   });
 
   it("nur eine Unterseite fehlt: zurück zur geteilten Seite; sonst hinaus", () => {

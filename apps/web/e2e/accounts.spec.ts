@@ -180,7 +180,7 @@ test("Infomaniak Mail: Gerätepasswort mit Weg dorthin, auch bei eigener Domain;
   fakeServer(page);
   const reason = "Incoming mail (IMAP): the password was rejected. Infomaniak needs a device password for this address: in the Infomaniak Manager open Mail Service → your domain → the address → Devices → Add a device, then paste the new password here.";
   let sent: { imap?: { host: string } } = {};
-  await page.route(`${SERVER}/mail/v1/accounts`, (route) => {
+  await page.route(`${SERVER}/mail/v1/accounts*`, (route) => {
     if (route.request().method() !== "POST") return route.fallback();
     sent = route.request().postDataJSON() as typeof sent;
     return route.fulfill({ status: 422, contentType: "application/json", body: JSON.stringify({ error: reason, field: "password" }) });

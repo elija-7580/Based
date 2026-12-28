@@ -4,7 +4,7 @@
 import { openWorkspace } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
 import { afterEach, describe, expect, it } from "vitest";
-import { plainText, type WireRecord } from "@based/core";
+import { plainText, type WireRecord, WorkspaceStore } from "@based/core";
 import { JOURNAL_PREFIX, StoreClient, type JournalStorage } from "./client.js";
 import { StoreHost } from "./host.js";
 import "./features.js"; // schon übersetzt, bevor die Uhr eines Tests läuft (der Host lädt ihn sonst erst im Test)
@@ -77,7 +77,8 @@ describe("BSD-416 Journal unbestätigter Änderungen", () => {
     void client.request({ type: "applyLocal", pageID: "p", upserts: [], deletions: ["block:x", "block:y"] });
     void client.request({ type: "applyLocal", pageID: "p", upserts: [block("y", "undone", 12)], deletions: [] });
     const s = new MapStorage();
-    expect(client.journalUnsaved(s, JOURNAL_PREFIX + "t")).toBe(1);
+    expect(client.journalUnsaved(s, JOURNAL_PREFIX + "t")).toBe(2);
+    expect((JSON.parse(s.getItem(JOURNAL_PREFIX + "t")!) as { edits: { deletions: string[] }[] }).edits.flatMap((e) => e.deletions)).toEqual(["block:x"]);
     expect(s.getItem(JOURNAL_PREFIX + "t")).toContain("undone");
     expect(s.getItem(JOURNAL_PREFIX + "t")).not.toContain("typed");
   });
@@ -104,6 +105,22 @@ describe("BSD-416 Journal unbestätigter Änderungen", () => {
     s.setItem(JOURNAL_PREFIX + "c", JSON.stringify({ v: 1, at: 0, upserts: [fresh] }));
     await client.replayJournal(s);
     expect(s.m.size).toBe(1);
+  });
+
+  it("holt auch eine Löschung nach; was seitdem geändert wurde, bleibt, und sie zählt ab ihrer Zeit", async () => {
+    const { client, host } = setup();
+    await client.init({ device: "dev" });
+    const page = await client.command<string>({ op: "createPage", title: "Journal page" });
+    const at = Date.now() + 1000;
+    const on = (id: string, millis: number) => ({ kind: "block", data: { ...block(id, "row", millis).data, parent: "b:" + page } }) as WireRecord;
+    await client.request({ type: "applyLocal", pageID: page, upserts: [on("left", at - 500), on("named", at + 500), on("other", at - 500)], deletions: [] });
+    const s = new MapStorage();
+    s.setItem(JOURNAL_PREFIX + "a", JSON.stringify({ v: 1, at, upserts: [], edits: [{ expected: [on("left", at - 500), { kind: "block", data: { ...on("named", at - 500).data, text: "before" } } as WireRecord], upserts: [], deletions: ["block:left", "block:named", "block:never"], seen: [] }] }));
+    await client.replayJournal(s);
+    expect(s.m.size).toBe(0);
+    const { store } = await client.openPage(page);
+    expect(["left", "named", "other"].map((id) => store.blocks.has(id))).toEqual([false, true, true]);
+    expect((host as unknown as { store: WorkspaceStore }).store.persistence?.tombstone("block:left")?.millis).toBe(at);
   });
 });
 

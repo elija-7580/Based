@@ -155,4 +155,24 @@ describe("Wiederholung von Aufgaben", () => {
     for (const id of [noDue, canceled, plain]) expect(repeatTask(store, id)).toBeUndefined();
     expect(live(store, tracker)).toHaveLength(4);
   });
+
+  it.each([
+    ["Weekly", "2027-03-21T09:00:00", "2027-03-28T09:00:00"],
+    ["Weekly", "2027-03-28T09:00:00", "2027-04-04T09:00:00"],
+    ["Weekly", "2027-10-24T09:00:00", "2027-10-31T09:00:00"],
+    ["Daily", "2027-03-27T23:30:00", "2027-03-28T23:30:00"],
+  ] as const)("mit Uhrzeit: über die Zeitumstellung bleibt die Uhrzeit (%s, %s)", async (repeat, from, to) => {
+    const old = process.env.TZ;
+    process.env.TZ = "Europe/Vienna";
+    try {
+      const { store, tracker } = setup();
+      const p = tracker.properties, at = (iso: string) => fromMs(new Date(iso).getTime());
+      const row = addRow(store, tracker.databaseID, { title: "Call the office" })!;
+      setValue(store, row, p.due, pv("date", { start: at(from), end: at(from) + 1800, includeTime: true }));
+      setTaskRepeat(store, row, repeat);
+      setValue(store, row, p.status, status(store, tracker, "Completed"));
+      await tick();
+      expect(valueCase(store.blocks.get(repeatSuccessorID(row))!.values?.[p.due])?.[1]).toEqual({ start: at(to), end: at(to) + 1800, includeTime: true });
+    } finally { process.env.TZ = old; }
+  });
 });

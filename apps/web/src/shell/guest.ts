@@ -89,13 +89,27 @@ export async function loadGuest(vault: GuestVault, id: string): Promise<GuestCon
  */
 export interface GuestMe { kind: string; name: string; pages: { id: string; title: string; role: string }[]; workspace?: string; ownTrash?: boolean }
 
-/** Wer bin ich auf dem Server? `undefined` bei 401/403 (Link widerrufen oder abgelaufen) oder Netzfehler. */
+/** So lange darf die Frage „Wer bin ich?“ dauern: Eine Leitung, die annimmt und schweigt, hielte den Start sonst für immer auf. */
+const GUEST_ME_LIMIT_MS = 8000;
+
+/**
+ * Lehnt der Based-Server selbst ab? Ein Proxy oder Netzfilter davor antwortet auch mit 401, 403 oder 404, etwa während
+ * der Server neu startet; über den Link sagt das nichts.
+ */
+async function refusedByServer(r: Response): Promise<boolean> {
+  if (r.status !== 401 && r.status !== 403 && r.status !== 404) return false;
+  const error = (await r.json().catch(() => undefined) as { error?: unknown } | null | undefined)?.error;
+  return typeof error === "string" && (r.status !== 404 || error === "not found");
+}
+
+/** Wer bin ich auf dem Server? „revoked“: Der Link gilt nicht mehr. `undefined`: Der Server ist nicht zu erreichen. */
 export async function fetchGuestMe(cfg: GuestConfig, fetcher: typeof fetch = (...a) => fetch(...a), signal?: AbortSignal): Promise<GuestMe | "revoked" | undefined> {
   try {
-    const r = await fetcher(`${cfg.server.replace(/\/+$/, "")}/share/v1/me`, { headers: { Authorization: `Bearer ${cfg.secret}` }, ...(signal ? { signal } : {}) });
-    if (r.status === 401 || r.status === 403 || r.status === 404) return "revoked";
+    const r = await fetcher(`${cfg.server.replace(/\/+$/, "")}/share/v1/me`, { headers: { Authorization: `Bearer ${cfg.secret}` }, signal: signal ?? AbortSignal.timeout(GUEST_ME_LIMIT_MS) });
+    if (await refusedByServer(r)) return "revoked";
     if (!r.ok) return undefined;
-    return (await r.json()) as GuestMe;
+    const me = (await r.json()) as GuestMe | null;
+    return Array.isArray(me?.pages) ? me : undefined;
   } catch {
     return undefined;
   }
@@ -121,6 +135,8 @@ let guestTrash = false;
 let guestPerson = false;
 /** Zuletzt gesehene Titel der Seiten dieses Gast-Tabs (nur im Speicher): bleibt stehen, wenn eine Seite verschwindet. */
 const guestTitles = new Map<string, string>();
+/** Seiten, die dieser Tab schon gezeigt hat (die Titel oben nennt auch der Server beim Start). */
+const guestSeen = new Set<string>();
 
 /**
  * BSD-235: Läuft dieser Tab als Gast (geteilter Link)? Die eine Abfrage für alles, was ein Gast nicht sieht; was er
@@ -138,6 +154,7 @@ export function setGuestAccess(me: (Pick<GuestMe, "pages"> & Partial<Pick<GuestM
   guestTrash = me?.ownTrash === true;
   guestPerson = me?.kind === "user";
   guestTitles.clear();
+  guestSeen.clear();
   for (const p of me?.pages ?? []) if (p.title.trim()) guestTitles.set(p.id, p.title);
 }
 
@@ -155,11 +172,19 @@ export function guestTrashHint(forever: boolean = deleteForeverAllowed, person: 
 
 /** Titel einer Seite merken, solange der Gast sie sieht (PageView). */
 export function noteGuestTitle(id: string, title: string) {
-  if (guestMode && title.trim()) guestTitles.set(id, title);
+  if (!guestMode) return;
+  guestSeen.add(id);
+  if (title.trim()) guestTitles.set(id, title);
 }
 
 /** Der Titel, den diese Seite zuletzt hatte (aus dem Tab oder vom Server genannt); `undefined`: nie gesehen. */
 export const guestKnownTitle = (id: string): string | undefined => (guestMode ? guestTitles.get(id) : undefined);
+
+/**
+ * Fehlt die Seite nur, weil der erste Abgleich noch läuft? Nach einem Neuladen ist der Gast-Tab leer, bis der Server
+ * geantwortet hat: „gelöscht“ oder „nicht geteilt“ wäre bis dahin geraten. Hat der Tab sie schon gezeigt, ist sie weg.
+ */
+export const guestStillComing = (id: string, sync: string | undefined): boolean => !guestSeen.has(id) && sync !== "synced" && sync !== "error";
 
 /**
  * Die Seite, die der Gast offen hat, gibt es bei ihm nicht mehr. Was dort steht und wohin es weitergeht:
@@ -278,9 +303,10 @@ const STUCK_MS = 5000;
 /**
  * BSD-235 Teil 3: Widerruf wirkt, während der Gast die Seite offen hat. Prüft `/share/v1/me` alle `intervalMs`, beim
  * Zurückkommen ins Fenster und wenn `poke()` gerufen wird (z. B. bei einem Sync-Fehler); ist der Link widerrufen oder
- * entfernt, wird `onRevoked` genau einmal gerufen. Gibt `{ stop, poke }` zurück. Netzfehler zählen nicht als Widerruf.
+ * entfernt, wird `onRevoked` genau einmal gerufen. Gibt `{ stop, poke }` zurück. Netzfehler zählen nicht als Widerruf,
+ * und erst die zweite Absage nach `confirmMs` gilt: Danach lädt der Tab neu, und was noch nicht gesendet ist, wäre weg.
  */
-export function watchGuestRevocation(cfg: GuestConfig, onRevoked: () => void, o: { intervalMs?: number; fetcher?: typeof fetch; events?: Pick<EventTarget, "addEventListener" | "removeEventListener">; onAccess?: (me: GuestMe) => void } = {}): { stop(): void; poke(): void } {
+export function watchGuestRevocation(cfg: GuestConfig, onRevoked: () => void, o: { intervalMs?: number; confirmMs?: number; fetcher?: typeof fetch; events?: Pick<EventTarget, "addEventListener" | "removeEventListener">; onAccess?: (me: GuestMe) => void } = {}): { stop(): void; poke(): void } {
   let stopped = false;
   /** Die laufende Anfrage. Hängt sie (Netz weg, Rechner schlief), löst die nächste sie ab (Astra, E15-016). */
   let running: { since: number; abort: AbortController } | undefined;
@@ -288,7 +314,13 @@ export function watchGuestRevocation(cfg: GuestConfig, onRevoked: () => void, o:
     if (stopped || (running && Date.now() - running.since < STUCK_MS)) return;
     running?.abort.abort();
     const mine = running = { since: Date.now(), abort: new AbortController() };
-    const me = await fetchGuestMe(cfg, o.fetcher, mine.abort.signal);
+    let me = await fetchGuestMe(cfg, o.fetcher, mine.abort.signal);
+    if (me === "revoked") {
+      await new Promise((r) => setTimeout(r, o.confirmMs ?? 1500));
+      if (stopped || running !== mine) return;
+      mine.since = Date.now();
+      me = await fetchGuestMe(cfg, o.fetcher, mine.abort.signal);
+    }
     if (stopped || running !== mine) return;
     running = undefined;
     if (me === "revoked") { stop(); onRevoked(); }

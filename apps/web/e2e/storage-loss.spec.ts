@@ -1,0 +1,122 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+// Browser räumen Speicher (volle Platte, „Websitedaten löschen“) oder geben keinen her. Based sagt dann, was los ist:
+// nie eine leere Willkommensseite ohne ein Wort, nie „Saved“, wenn nichts gespeichert wird.
+import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fullShell } from "./full-shell.js";
+
+let ctx: BrowserContext;
+let dir: string;
+// WebKit hat OPFS nur in einem dauerhaften Profil (wie storage.spec.ts).
+const open = async (playwright: typeof import("@playwright/test"), browserName: "chromium" | "webkit" | "firefox", baseURL: string, viewport = { width: 1280, height: 820 }, serviceWorkers: "allow" | "block" = "allow") => {
+  dir = mkdtempSync(join(tmpdir(), "based-loss-"));
+  ctx = await playwright[browserName].launchPersistentContext(dir, { baseURL, viewport, serviceWorkers });
+  return ctx.pages()[0] ?? ctx.newPage();
+};
+test.afterEach(async () => {
+  await ctx.close();
+  rmSync(dir, { recursive: true, force: true });
+});
+const ready = async (page: Page, path: string) => {
+  await page.goto(path);
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+};
+type Client = { command(c: object): Promise<string>; settled(): Promise<unknown>; getState(): { outline?: { nodes: Record<string, unknown> } } };
+const makePage = (page: Page, title: string) => page.evaluate(async (t) => {
+  const { client } = (globalThis as unknown as { __based: { client: Client } }).__based;
+  return client.command({ op: "createPage", title: t });
+}, title);
+const notice = (page: Page) => page.getByTestId("storage-alert");
+
+test("Workspace weg beim Start: Based sagt es; erster Besuch und geleerter Workspace bleiben still", async ({ playwright, browserName, baseURL }) => {
+  const page = await open(playwright as never, browserName, baseURL!);
+  await ready(page, "/#home");
+  await expect(notice(page)).toHaveCount(0);
+  const id = await makePage(page, "Precious");
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("based.workspaceHere"))).toContain("content");
+
+  // Alles selbst gelöscht: kein Verlust.
+  await page.evaluate(async () => {
+    const { client } = (globalThis as unknown as { __based: { client: Client } }).__based;
+    const ids = Object.keys(client.getState().outline!.nodes);
+    await client.command({ op: "trash", ids });
+    await client.command({ op: "deleteForever", ids });
+  });
+  await page.goto("/manifest.webmanifest");
+  await ready(page, "/#home");
+  await expect(notice(page)).toHaveCount(0);
+
+  // Der Browser hat den Speicher geräumt, localStorage blieb. Der alte Worker lässt die Dateien erst kurz danach los.
+  await page.goto("/manifest.webmanifest");
+  await expect.poll(() => page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    return root.removeEntry(".based-sahpool", { recursive: true }).then(() => "gone", (e: Error) => e.name);
+  })).toBe("gone");
+  await ready(page, "/#page-" + id);
+  await expect(notice(page)).toHaveAttribute("data-kind", "missing");
+  await expect(page.getByText("This page isn’t on this device any more.")).toBeVisible();
+  await expect(page.getByText("This page was deleted.")).toHaveCount(0);
+  await page.goto("/manifest.webmanifest");
+  await ready(page, "/#home");
+  await expect(notice(page)).toBeVisible();
+  await notice(page).getByRole("button", { name: "Import an archive…" }).click();
+  await expect(page.getByRole("dialog", { name: "Import" })).toBeVisible();
+  await page.getByRole("dialog", { name: "Import" }).getByRole("button", { name: "Close", exact: true }).last().click();
+  await notice(page).getByRole("button", { name: "Dismiss" }).click();
+  await expect(notice(page)).toHaveCount(0);
+  await page.goto("/manifest.webmanifest");
+  await ready(page, "/#home");
+  await expect(notice(page)).toHaveCount(0);
+});
+
+for (const [width, height] of [[1280, 820], [393, 852]] as const) {
+  test(`Kein Platz beim ersten Besuch: der Hinweis steht, bis es wieder geht · ${width}`, async ({ playwright, browserName, baseURL }) => {
+    const page = await open(playwright as never, browserName, baseURL!, { width, height }, "block"); // sonst holt mal der Service Worker den Store-Worker, an `route` vorbei
+    await page.addInitScript(() => { (globalThis as { __basedStorageAlert?: boolean }).__basedStorageAlert = true; });
+    await page.route(/store\.worker[^/]*\.js/, async (route) => {
+      const r = await route.fetch();
+      await route.fulfill({ response: r, body: `StorageManager.prototype.getDirectory = () => Promise.reject(new DOMException("No space available for this operation"));\n${await r.text()}` });
+    });
+    await ready(page, "/#home");
+    await expect(notice(page)).toHaveAttribute("data-kind", "full");
+    await expect(notice(page)).toContainText("nothing you write here is saved");
+    await expect(notice(page)).toBeInViewport();
+    const asked: string[] = [];
+    page.on("dialog", (d) => { asked.push(d.type()); void d.accept(); });
+    await makePage(page, "Speech");
+    await page.locator("body").click({ position: { x: 5, y: height - 5 } }); // der Browser fragt nur nach einer Eingabe
+    await page.reload();
+    expect(asked).toEqual(["beforeunload"]);
+  });
+}
+
+test("Websitedaten gelöscht, während Based offen ist: nicht mehr „On this device“", async ({ playwright, browserName, baseURL }) => {
+  test.skip(browserName !== "chromium", "nur über das Protokoll von Chromium zu löschen");
+  const page = await open(playwright as never, browserName, baseURL!);
+  await ready(page, "/#home");
+  await makePage(page, "One");
+  const cdp = await ctx.newCDPSession(page);
+  await cdp.send("Storage.clearDataForOrigin", { origin: new URL(baseURL!).origin, storageTypes: "all" });
+  await makePage(page, "Two");
+  await expect(notice(page)).toHaveAttribute("data-kind", "gone", { timeout: 25_000 });
+  await expect(page.getByTestId("sync-status")).toHaveAttribute("data-state", "memory");
+  await notice(page).getByRole("button", { name: "Export…" }).click();
+  await expect(page.getByRole("dialog", { name: /Export/ })).toBeVisible();
+});
+
+test("Erster Besuch, dann offline: noch nie geöffnete Ansichten gehen auf", async ({ playwright, browserName, baseURL }) => {
+  const page = await open(playwright as never, browserName, baseURL!);
+  await fullShell(ctx);
+  await ready(page, "/#prefs-account");
+  await expect(page.getByTestId("web-app-status")).toHaveText("Ready", { timeout: 30_000 });
+  await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
+  await ctx.setOffline(true);
+  for (const [route, heading] of [["chat", "Ask Based"], ["trash", "Trash"]] as const) {
+    await page.evaluate((r) => { location.hash = r; }, route);
+    await expect(page.getByRole("main").getByRole("heading", { name: heading }).first()).toBeVisible();
+    await expect(page.getByText("Something went wrong")).toHaveCount(0);
+  }
+});

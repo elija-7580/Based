@@ -1,6 +1,6 @@
 // BSD-155: Gemeinsames der Layouts: Zeilenmenü, neue Zeile (mit Gruppen- und Filterwerten), Gruppenkopf,
 // Agent-Strich, Kartenfelder.
-import { memo, useContext, useEffect, useState } from "react";
+import { memo, useContext, useEffect, useLayoutEffect, useState, type MouseEvent, type RefObject } from "react";
 import {
   addRow, deleteRows, duplicateRow, propertyOf, setTaskRepeat, setValue, sortByHand, pv, TASK_REPEATS, valueCase, valueForGroup, visiblePropertyIDs, withRowContents,
   type Block, type Database, type DatabaseView, type PropertySchema, type PropertyValue, type QueryResult, type RowGroup, type TaskRepeat, type WorkspaceStore,
@@ -97,6 +97,52 @@ export function useAddRow(view: DatabaseView, lane?: { propertyID: string; id: s
     if (id) engine.keep(shown, id);
     return id;
   };
+}
+
+/**
+ * Nach „New“ in Board, Galerie und Liste geht der Name der neuen Zeile auf, wie in der Tabelle. Sonst bliebe der Fokus auf
+ * dem Knopf: Getipptes ginge verloren, und jedes Leerzeichen legte noch eine leere Zeile an. Liegt die Zeile nicht im
+ * sichtbaren Ausschnitt, holt `reveal` sie erst herein; `false`: Die Liste enthält sie nicht. Verbirgt sie die Suche, geht die
+ * Suche zu, wie in der Tabelle. Gibt den Auftrag zurück, den der Knopf mit seinem Klick erteilt.
+ */
+export function useNameNew(root: RefObject<HTMLElement | null>, reveal: (rowID: string) => boolean, open: (row: Block, el: HTMLElement) => void) {
+  const { store } = useDB();
+  const clearSearch = useContext(ClearSearch);
+  const [rowID, setRowID] = useState<string>();
+  useLayoutEffect(() => {
+    const row = rowID === undefined ? undefined : store.blocks.get(rowID);
+    if (!row) return;
+    const el = root.current?.querySelector<HTMLElement>(`[data-row-id="${CSS.escape(row.id)}"]`);
+    if (!el) { if (!reveal(row.id)) clearSearch?.(); return; }
+    setRowID(undefined);
+    el.scrollIntoView({ block: "nearest" });
+    // Am Namen verankert: Dorthin geht der Fokus beim Schließen zurück, nicht auf den Knopf.
+    open(row, el.querySelector<HTMLElement>(".dbui-card-open, .dbui-list-title") ?? el);
+  });
+  // Eine Zeile, die nirgends erscheint, soll nicht irgendwann später aufgehen.
+  useEffect(() => {
+    if (rowID === undefined) return;
+    const t = setTimeout(() => setRowID(undefined), 1000);
+    return () => clearTimeout(t);
+  }, [rowID]);
+  return (e: MouseEvent, id: string | undefined) => { ignoreSecondClick(e.nativeEvent); setRowID(id); };
+}
+
+const DOUBLE_CLICK_MS = 500, DOUBLE_CLICK_PX = 8;
+/**
+ * Nach „New“ rückt die Liste weiter: Der zweite Klick eines Doppelklicks träfe, was jetzt unter dem Zeiger liegt (eine andere
+ * Zeile ginge auf), oder schlösse als Klick daneben den eben geöffneten Namen. An derselben Stelle zählt er deshalb nicht.
+ */
+function ignoreSecondClick(first: globalThis.MouseEvent) {
+  if (!first.detail) return; // mit der Tastatur gedrückt
+  const kinds = ["pointerdown", "mousedown", "click", "dblclick"] as const;
+  const swallow = (e: globalThis.MouseEvent) => {
+    if (!e.isTrusted || Math.hypot(e.clientX - first.clientX, e.clientY - first.clientY) > DOUBLE_CLICK_PX) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  };
+  for (const kind of kinds) window.addEventListener(kind, swallow, true);
+  setTimeout(() => { for (const kind of kinds) window.removeEventListener(kind, swallow, true); }, DOUBLE_CLICK_MS);
 }
 
 /** Unterseite „Repeat“ des Zeilenmenüs (keine Kennung eines Feldes). */

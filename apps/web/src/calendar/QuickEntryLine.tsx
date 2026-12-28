@@ -11,6 +11,7 @@ import type { StoreClient } from "../worker/client.js";
 import { caldavStore } from "./caldav.js";
 import { clock, createdID, isoDay, remoteTimes, startOfDay, type Created } from "./planner.js";
 import { matchCalendar, parseQuickEntry, type QuickEntry as Parsed } from "./quickEntry.js";
+import { savedInstead, type MissingCalendars } from "./known.js";
 import { repeatLabel } from "./EventTiming.js";
 import { useNativeForm } from "../mobile/nativeForm.js";
 import { nativeScreens } from "../mobile/nativeScreens.js";
@@ -19,12 +20,14 @@ const dayText = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numer
 type Calendar = { id: string; name: string; readOnly: boolean };
 
 /** Der Kalender, in dem der Satz landet, oder der Grund, warum er nicht angelegt werden kann. */
-export function quickTarget(entry: Parsed, calendars: readonly Calendar[], preferred?: string): Calendar | string {
+export function quickTarget(entry: Parsed, calendars: readonly Calendar[], preferred?: string, missing?: MissingCalendars): Calendar | string {
   const writable = calendars.filter((c) => !c.readOnly);
   if (!writable.length) return "Connect a calendar you can write to.";
   const local = writable.find((c) => c.id === LOCAL_CALENDAR.id);
   if (entry.calendar) {
     const named = matchCalendar(entry.calendar, writable);
+    const away = named ? undefined : matchCalendar(entry.calendar, (missing?.names ?? []).map((name) => ({ id: name, name })));
+    if (away) return `${away.name} ${missing!.why}. Try again later, or leave out “/${entry.calendar}”.`;
     if (!named) return "No calendar matches “/" + entry.calendar + "”.";
     if (entry.recurrence && named.id !== LOCAL_CALENDAR.id) return "Repeats can be set in the Based calendar only.";
     return named;
@@ -41,9 +44,9 @@ export function useQuickDraft() {
   return useMemo(() => ({ draft, sending, change: (next: Partial<QuickDraft>) => set((d) => ({ ...d, ...next })) }), [draft]);
 }
 
-export function QuickEntry({ client, calendars, held, preferred, now, day, onJump, onCreated, onTask, onClose, onFailed }: {
+export function QuickEntry({ client, calendars, held, preferred, missing, now, day, onJump, onCreated, onTask, onClose, onFailed }: {
   held: ReturnType<typeof useQuickDraft>; /** Gescheitert, als die Zeile schon zu war. */ onFailed: (text: string) => void;
-  client: StoreClient; calendars: readonly Calendar[]; preferred?: string | undefined; now: number;
+  client: StoreClient; calendars: readonly Calendar[]; preferred?: string | undefined; missing?: MissingCalendars | undefined; now: number;
   /** Der gewählte Tag der Ansicht, wenn es nicht heute ist. */ day?: number | undefined;
   onJump: (day: number) => void; onCreated: (created: Created) => void; onTask: (dueMs: number | undefined) => void; onClose: () => void;
 }) {
@@ -58,7 +61,8 @@ export function QuickEntry({ client, calendars, held, preferred, now, day, onJum
   };
   const native = nativeScreens();
   const entry = useMemo(() => parseQuickEntry(text, now, day), [text, now, day]);
-  const target = entry.kind === "event" ? quickTarget(entry, calendars, preferred) : undefined;
+  const target = entry.kind === "event" ? quickTarget(entry, calendars, preferred, missing) : undefined;
+  const instead = entry.kind === "event" && !entry.calendar && !entry.recurrence && typeof target === "object" ? savedInstead(missing, target, target.id === LOCAL_CALENDAR.id) : "";
   const blocked = typeof target === "string" ? target : "";
 
   // Am iPhone ist das ein Blatt: Es geht zu, damit man sieht, was entstanden ist.
@@ -113,7 +117,7 @@ export function QuickEntry({ client, calendars, held, preferred, now, day, onJum
     sections: [
       { id: "text", ...(entry.kind === "empty" ? { note: hint } : {}), items: [{ kind: "text", id: "text", label: "Quick entry", value: text, placeholder: "Lunch with Joe Tuesday 12:00", focus: true }] },
       // Was Based aus dem Satz liest.
-      ...(entry.kind === "empty" ? [] : [{ id: "read", items: [
+      ...(entry.kind === "empty" ? [] : [{ id: "read", ...(instead ? { note: instead } : {}), items: [
         ...(entry.kind === "jump" ? [{ kind: "info" as const, id: "day", label: "Go to", value: dayText.format(entry.startMs) }] : [{ kind: "info" as const, id: "title", label: entry.kind === "task" ? "Task" : "Event", value: entry.title }]),
         ...(entry.kind === "event" ? [{ kind: "info" as const, id: "when", label: "When", value: when }] : entry.kind === "task" ? [{ kind: "info" as const, id: "when", label: "Due", value: !entry.dated ? "No due date" : dayText.format(entry.startMs) + (entry.allDay ? "" : " · " + clock(entry.startMs)) }] : []),
         ...(entry.kind === "event" && entry.recurrence ? [{ kind: "info" as const, id: "repeat", label: "Repeats", value: repeatLabel(entry.recurrence).replace(/^Repeats /, "") }] : []),
@@ -142,7 +146,7 @@ export function QuickEntry({ client, calendars, held, preferred, now, day, onJum
           {entry.recurrence ? <span>{repeatLabel(entry.recurrence)}</span> : null}
           {entry.location ? <span>{entry.location}</span> : null}
           {entry.url ? <span>{entry.url.replace(/^https?:\/\//, "")}</span> : null}
-          {typeof target === "object" ? <span>{target.name}</span> : null}
+          {typeof target === "object" ? <span>{instead || target.name}</span> : null}
         </> : hint}
     </div>
   </div>;

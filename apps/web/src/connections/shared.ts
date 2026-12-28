@@ -6,7 +6,7 @@
 // nur, was da ist, und lässt ihn die Anfragen stellen. Zuständig ist allein der Sync-Server des Arbeitsbereichs, nicht
 // der lokale Server der Mac-App: nur dort sehen ihn die anderen Geräte.
 import { addressOf, type Connection } from "@based/brain";
-import { deviceZone } from "@based/brain/calendar";
+import { deviceZone, withOperation } from "@based/brain/calendar";
 import type { OAuthRecord, StaticClient } from "@based/brain/mcp";
 import { syncConfig } from "../shell/storage.js";
 
@@ -184,8 +184,9 @@ export class SharedAccountsClient {
       check();
       const asked = this.key();
       const headers = new Headers(init.headers);
-      const r = await this.send("POST", `/connections/v1/mcp/${encodeURIComponent(id)}/relay`, {
-        message: JSON.parse(init.body) as unknown, session: headers.get("mcp-session-id") ?? undefined, version: headers.get("mcp-protocol-version") ?? undefined,
+      const message = JSON.parse(init.body) as { method?: string }, relay = `/connections/v1/mcp/${encodeURIComponent(id)}/relay`;
+      const r = await this.send("POST", message.method === "tools/call" ? withOperation(relay) : relay, {
+        message, session: headers.get("mcp-session-id") ?? undefined, version: headers.get("mcp-protocol-version") ?? undefined,
       }, init.signal ?? undefined);
       if (!r.ok) {
         const reply = (await r.json().catch(() => ({}))) as { error?: string; signIn?: boolean };
@@ -210,7 +211,7 @@ export class SharedAccountsClient {
     if (!s) throw new Error("Connect your Based server first (Settings → Sync & server).");
     let r: Response;
     try {
-      r = await (this.o.fetch ?? fetch)(`${base(s.url)}${at}`, {
+      r = await (this.o.fetch ?? fetch)(base(s.url) + (upload ? withOperation(at) : at), {
         method: upload ? "POST" : "GET", headers: { Authorization: `Bearer ${s.token}`, ...(upload ? { "Content-Type": upload.type || "application/octet-stream" } : {}) },
         ...(upload ? { body: upload } : {}), signal: AbortSignal.timeout(120_000),
       });

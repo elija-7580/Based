@@ -76,6 +76,8 @@ export interface BasedPickerOption {
   short?: string;
   /** Zeichen vor dem Namen (Logo des Anbieters). */
   icon?: ReactNode;
+  /** Steht da, lässt sich gerade nicht wählen (ausgegraut); `description` sagt warum. */
+  disabled?: boolean;
 }
 
 /** Text der Filter-Pille (BasedPicker): „Type: All types“. Fehlt der Wert in den Optionen, nur das Label. */

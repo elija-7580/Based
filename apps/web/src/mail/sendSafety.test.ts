@@ -28,7 +28,7 @@ const pdf = (id: string): MailAttachment => ({ id, filename: `${id}.pdf`, conten
 const entry = (patch: Partial<DeliveryEntry> = {}): DeliveryEntry => ({ id: "d1", accountId: "work", zone: "UTC", at: Date.now() + 10_000, recipients: 1, first: "anna@x.example", subject: "Hi", files: 0, state: "queued", ...patch });
 
 type Answer = (body: unknown) => unknown;
-interface FakeServer { accounts: MailAccount[]; messages: MailMessage[]; calls: { at: string; body: unknown }[]; answers: Record<string, Answer> }
+interface FakeServer { accounts: MailAccount[]; messages: MailMessage[]; calls: { at: string; body: unknown }[]; ops: (string | null)[]; answers: Record<string, Answer> }
 class Refused { constructor(readonly status: number, readonly error: string) {} }
 let servers: Record<string, FakeServer>;
 let rows: Map<string, KeptDraft>;
@@ -40,7 +40,7 @@ beforeEach(() => {
   vi.stubGlobal("localStorage", { getItem: (k: string) => kv.get(k) ?? null, setItem: (k: string, v: string) => { kv.set(k, v); }, removeItem: (k: string) => { kv.delete(k); } });
   local.status = "unavailable";
   local.listeners.clear();
-  servers = Object.fromEntries([A, B, local.url].map((url) => [url, { accounts: [box("work"), box("home")], messages: [msg("alice", "alice", 1000), msg("bob", "bob", 2000)], calls: [], answers: {} }]));
+  servers = Object.fromEntries([A, B, local.url].map((url) => [url, { accounts: [box("work"), box("home")], messages: [msg("alice", "alice", 1000), msg("bob", "bob", 2000)], calls: [], ops: [], answers: {} }]));
   rows = new Map();
   const at = (scope: string, key: string) => JSON.stringify([scope, key]);
   drafts = {
@@ -50,7 +50,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", async (url: string, init: RequestInit = {}) => {
     const u = new URL(url), s = servers[u.origin]!, path = u.pathname.replace("/mail/v1/", ""), at = `${init.method ?? "GET"} ${path}`;
     const body = typeof init.body === "string" ? JSON.parse(init.body) as unknown : undefined;
-    if (init.method && init.method !== "GET") s.calls.push({ at, body });
+    if (init.method && init.method !== "GET") { s.calls.push({ at, body }); if (at === "POST send") s.ops.push(u.searchParams.get("op")); }
     const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status, headers: { "Content-Type": "application/json" } });
     if (path.includes("/attachments/")) return new Response("x");
     const last = s.messages.at(-1)!;
@@ -67,10 +67,10 @@ afterEach(() => { store?.dispose(); syncConfig.set(undefined); vi.unstubAllGloba
 const settled = () => new Promise((r) => setTimeout(r, 20));
 const connect = async (url: string) => { await syncConfig.save({ url, token: "t" }); };
 const move = async (url: string) => { await connect(url); await store.init(); await settled(); };
-async function start(url: string | null = A) {
+async function start(url: string | null = A, sleep?: () => Promise<void>) {
   syncConfig._use(new SecretStore(memoryKV()));
   if (url) await connect(url);
-  store = new MailStore({ drafts });
+  store = new MailStore({ drafts, ...(sleep ? { sleep } : {}) });
   await store.init();
   await settled();
 }
@@ -615,4 +615,259 @@ it("when the local server stops, Mail offers to start it, and what was typed is 
   await move(A);
   await turn("off");
   expect(store.getState().availability).toBe("ready");
+});
+
+const lost = () => { throw new TypeError("Failed to fetch"); };
+const send = (key = NEW_DRAFT) => store.send(key, inputOf(draft(key)));
+
+it("sending again after a lost answer is the same operation, also after a restart; a changed or a new message is not", async () => {
+  await start();
+  servers[A]!.answers["POST send"] = lost;
+  write();
+  expect(await send()).toBe(false);
+  expect(store.getState().sendError).toMatch(/may already have been sent. Check Sent/i);
+  expect(await send()).toBe(false);
+  store.dispose();
+  await start();
+  store.compose("new");
+  expect(await send()).toBe(false);
+  store.updateDraft(NEW_DRAFT, { text: "Hello again" });
+  expect(await send()).toBe(false);
+  servers[A]!.answers["POST send"] = () => ({});
+  expect(await send()).toBe(true);
+  write({ text: "Hello again" });
+  expect(await send()).toBe(true);
+  const [first, second, third, changed, done, next] = servers[A]!.ops;
+  expect(first).toMatch(/^[\w-]{36}$/);
+  expect([second, third, done]).toEqual([first, first, changed]);
+  expect(new Set([first, changed, next]).size).toBe(3);
+});
+
+it("an answered refusal ends the operation", async () => {
+  await start();
+  servers[A]!.answers["POST send"] = () => new Refused(409, "Based could not confirm this. Check Sent.");
+  write();
+  expect(await send()).toBe(false);
+  expect(await send()).toBe(false);
+  expect(new Set(servers[A]!.ops).size).toBe(2);
+});
+
+it("the same text never goes out on both ways: a planned message is taken back before it is sent now", async () => {
+  await start();
+  servers[A]!.answers["POST delivery"] = lost;
+  write();
+  expect(await plan()).toBe(false);
+  const id = (sent(A, "POST delivery")[0] as { id: string }).id;
+  servers[A]!.answers[`DELETE delivery/${id}`] = () => new Refused(409, "Too late.");
+  servers[A]!.answers["GET delivery"] = () => ({ entries: [entry({ id, state: "sent" })] });
+  expect(await send()).toBe(false);
+  expect(store.getState().sendError).toContain("already on its way");
+  expect(servers[A]!.ops).toEqual([]);
+});
+
+it("scheduling after a lost send says that it is not confirmed first", async () => {
+  await start();
+  servers[A]!.answers["POST send"] = lost;
+  write();
+  await send();
+  expect(await plan()).toBe(false);
+  expect(store.getState().sendError).toMatch(/could not confirm.*Check Sent/);
+  expect(sent(A, "POST delivery")).toEqual([]);
+  expect(await plan()).toBe(true);
+});
+
+it("offers Undo for the chosen seconds although the clock of the device is ahead or behind", async () => {
+  await start();
+  for (const skew of [-60_000, 0, 60_000]) {
+    servers[A]!.answers["POST delivery"] = (b) => entry({ id: (b as { id: string }).id, at: Date.now() + 10_000 + skew });
+    write();
+    expect(await plan()).toBe(true);
+    const left = store.getState().toast!.undoUntil! - Date.now();
+    expect(left, String(skew)).toBeGreaterThan(9000);
+    expect(left, String(skew)).toBeLessThanOrEqual(10_000);
+  }
+});
+
+async function undoLost(after: (id: string) => void) {
+  const waits: (() => void)[] = [];
+  await start(A, () => new Promise<void>((r) => { waits.push(r); }));
+  write();
+  expect(await plan()).toBe(true);
+  const id = (sent(A, "POST delivery")[0] as { id: string }).id;
+  servers[A]!.answers[`DELETE delivery/${id}`] = lost;
+  await store.undo();
+  // Der Text liegt sofort wieder da, und der Hinweis behauptet nichts.
+  expect(draft().text).toBe("Hello");
+  expect(store.getState().toast).toMatchObject({ text: "Checking Undo. Your text is kept.", stays: true });
+  await settled();
+  expect([...rows.values()].map((r) => r.draft.text)).toEqual(["Hello"]);
+  const next = async () => { for (const w of waits.splice(0)) w(); await settled(); };
+  await next();
+  expect(store.getState().toast?.stays).toBe(true);
+  after(id);
+  return { id, next };
+}
+
+it("Undo without an answer keeps the text and says what happened once the server answers: taken back", async () => {
+  const { id, next } = await undoLost((x) => { servers[A]!.answers[`DELETE delivery/${x}`] = () => ({}); });
+  await next();
+  expect(store.getState().toast?.text).toBe("Sending cancelled");
+  expect(store.getState().composing).toBe(NEW_DRAFT);
+  expect(await plan()).toBe(true);
+  expect((sent(A, "POST delivery")[1] as { id: string }).id).not.toBe(id);
+});
+
+it("Undo without an answer: the message had gone out", async () => {
+  const { next } = await undoLost((x) => {
+    servers[A]!.answers[`DELETE delivery/${x}`] = () => new Refused(409, "Too late.");
+    servers[A]!.answers["GET delivery"] = () => ({ entries: [entry({ id: x, state: "sent" })] });
+  });
+  await next();
+  expect(store.getState().toast?.text).toBe("Too late to undo. The message was sent.");
+  expect(store.getState().drafts).toEqual({});
+});
+
+it("Undo without an answer: sent again meanwhile it is the same operation, and nothing takes it back later", async () => {
+  const { id, next } = await undoLost(() => {});
+  store.compose("new");
+  expect(await plan()).toBe(true);
+  expect(sent(A, "POST delivery").map((b) => (b as { id: string }).id)).toEqual([id, id]);
+  const before = sent(A, `DELETE delivery/${id}`).length;
+  await next();
+  expect(sent(A, `DELETE delivery/${id}`)).toHaveLength(before);
+});
+
+/** Wie `undoLost`, dann endet die App, bevor der Server über das „Undo“ Bescheid gab. */
+async function undoLostAndClosed(patch: Partial<MailDraft> = {}) {
+  const { id } = await undoLost(() => {});
+  if (Object.keys(patch).length) { store.compose("new"); store.updateDraft(NEW_DRAFT, patch); await store.flushDrafts(); }
+  return id;
+}
+const wentOut = (id: string) => {
+  servers[A]!.answers[`DELETE delivery/${id}`] = () => new Refused(409, "Too late.");
+  servers[A]!.answers["GET delivery"] = () => ({ entries: [entry({ id, state: "sent" })] });
+};
+
+it("Undo without an answer, app closed: it says after the start that the message had gone out, and the text is no draft any more", async () => {
+  wentOut(await undoLostAndClosed());
+  await reload();
+  expect(store.getState().toast?.text).toBe("Too late to undo. The message was sent.");
+  expect(store.getState().drafts).toEqual({});
+  await settled();
+  expect(rows.size).toBe(0);
+});
+
+it("Undo without an answer, app closed: text changed since stays, and it says that the first one went out", async () => {
+  const id = await undoLostAndClosed({ text: "Hello again" });
+  wentOut(id);
+  await reload();
+  expect(store.getState().toast?.text).toBe("Too late to undo. The message was sent.");
+  expect(draft().text).toBe("Hello again");
+  await reload();
+  expect(store.getState().toast).toBeUndefined();
+});
+
+it("Undo without an answer, app closed: still waiting at the server it is taken back after the start", async () => {
+  const id = await undoLostAndClosed();
+  servers[A]!.answers[`DELETE delivery/${id}`] = () => ({});
+  await reload();
+  expect(store.getState().toast?.text).toMatch(/^Sending cancelled/);
+  expect(draft().text).toBe("Hello");
+  expect(await plan()).toBe(true);
+  expect(orders().at(-1)).not.toBe(id);
+});
+
+it("Undo without an answer, app closed: the server does not know it, that is said once", async () => {
+  const id = await undoLostAndClosed();
+  servers[A]!.answers[`DELETE delivery/${id}`] = () => new Refused(404, "Not found.");
+  await reload();
+  expect(store.getState().toast?.text).toBe("Undo not confirmed. Check Sent.");
+  await reload();
+  expect(store.getState().toast).toBeUndefined();
+  expect(draft().text).toBe("Hello");
+});
+
+it("a planned message without an answer, app closed: gone out it does not lie there as a draft, still planned nothing takes it back", async () => {
+  await start();
+  servers[A]!.answers["POST delivery"] = lost;
+  write();
+  expect(await plan()).toBe(false);
+  const id = orders()[0]!;
+  servers[A]!.answers["GET delivery"] = () => ({ entries: [entry({ id })] });
+  await reload();
+  expect(draft().text).toBe("Hello");
+  expect(sent(A, `DELETE delivery/${id}`)).toEqual([]);
+  wentOut(id);
+  await reload();
+  expect(store.getState().toast?.text).toBe("“Hi” was sent.");
+  expect(store.getState().drafts).toEqual({});
+});
+
+it("Mail opened while the line was down: once it is back the kept text is there, and what is written then is kept too", async () => {
+  await start();
+  write();
+  await store.flushDrafts();
+  store.dispose();
+  const s = servers[A]!;
+  s.answers["GET accounts"] = s.answers["GET /members/v1/me"] = lost;
+  await reload();
+  expect(store.getState().drafts).toEqual({});
+  delete s.answers["GET accounts"];
+  delete s.answers["GET /members/v1/me"];
+  await store.refresh();
+  await settled();
+  expect(draft().text).toBe("Hello");
+  store.updateDraft(NEW_DRAFT, { text: "Hello again" });
+  await store.flushDrafts();
+  expect([...rows.values()].map((r) => r.draft.text)).toEqual(["Hello again"]);
+});
+
+it("the server does not say at first whose drafts these are: the next answer of the server brings them, without any change", async () => {
+  await start();
+  write();
+  await store.flushDrafts();
+  store.dispose();
+  const s = servers[A]!;
+  s.answers["GET /members/v1/me"] = lost;
+  const waits: (() => void)[] = [];
+  store = new MailStore({ drafts, hidden: () => false, sleep: () => new Promise<void>((r) => { waits.push(r); }) });
+  const off = store.connect();
+  await store.init();
+  await settled();
+  expect(store.getState().accounts).toHaveLength(2);
+  expect(store.getState().drafts).toEqual({});
+  delete s.answers["GET /members/v1/me"];
+  for (let i = 0; i < 3 && !store.getState().drafts[NEW_DRAFT]; i++) { for (const w of waits.splice(0)) w(); await settled(); }
+  expect(draft().text).toBe("Hello");
+  off();
+});
+
+it("Undo pressed and the app closed before the server answered: the text is on the device, and the start says what became of it", async () => {
+  await start();
+  write();
+  expect(await plan()).toBe(true);
+  const id = (sent(A, "POST delivery")[0] as { id: string }).id;
+  const release = hold(A, `DELETE delivery/${id}`);
+  void store.undo();
+  await settled();
+  expect([...rows.values()].map((r) => [r.draft.text, r.order])).toEqual([["Hello", expect.objectContaining({ id, undo: true })]]);
+  // Der Server hat noch zurückgenommen, die Antwort kam nicht mehr an.
+  servers[A]!.answers[`DELETE delivery/${id}`] = () => ({});
+  await reload();
+  expect(store.getState().toast?.text).toMatch(/^Sending cancelled/);
+  expect(draft().text).toBe("Hello");
+  await release(); // „Undo“ läuft der Reihe nach: Das hängende hielte sonst die nächsten auf
+});
+
+it("Undo too late: the text put back for the question goes away again", async () => {
+  await start();
+  write();
+  expect(await plan()).toBe(true);
+  const id = (sent(A, "POST delivery")[0] as { id: string }).id;
+  servers[A]!.answers[`DELETE delivery/${id}`] = () => new Refused(409, "Too late.");
+  await store.undo().catch(() => undefined);
+  await settled();
+  expect(store.getState().toast?.text).toBe("Too late.");
+  expect(store.getState().drafts).toEqual({});
+  expect(rows.size).toBe(0);
 });

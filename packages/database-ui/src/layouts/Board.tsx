@@ -2,21 +2,21 @@
 // scrollbar; Karten per Drag & Drop in andere Spalten bzw. an andere Stellen (moveRowToGroup, ein Undo-Schritt).
 // Swimlanes (11.12.2026, Tasks wie Macro): mit `swimlanePropertyID` steht das Board in Bahnen übereinander, je
 // Wert dieser Property eine; eine Karte in eine andere Zelle ziehen setzt Spalte und Bahn zugleich (moveRowToCell).
-import { createContext, memo, useCallback, useContext, useMemo, useRef, useState, type DragEvent } from "react";
+import { createContext, memo, useCallback, useContext, useMemo, useRef, useState, type DragEvent, type MouseEvent } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { groupSettable, moveRowToCell, moveRowToGroup, setGroupHidden, type Block, type DatabaseView, type PropertySchema, type QueryResult, type RowGroup } from "@based/core";
+import { groupSettable, moveRowToCell, moveRowToGroup, rowsOf, setGroupHidden, type Block, type DatabaseView, type PropertySchema, type QueryResult, type RowGroup } from "@based/core";
 import { CellEditor } from "../cells/CellEditor.js";
 import { InlineView, PhoneRows, useDB } from "../context.js";
 import { Icon, OptionPill, type Anchor } from "../ui.js";
 import { cardKeys } from "../cardKeys.js";
-import { CardBody, cardProperties, EmptyState, GestureNote, type NoteAction, groupProperty, RowMenu, sortedNote, useAddRow } from "./shared.js";
+import { CardBody, cardProperties, EmptyState, GestureNote, type NoteAction, groupProperty, RowMenu, sortedNote, useAddRow, useNameNew } from "./shared.js";
 import { checkable, hasAppRows, isAppProperty } from "../logic/appRows.js";
 import { completedNote, completeRows, DeletedBar, SelectionBar } from "./Table.js";
 import { drawnSpots, useRowPick, type RowSpot } from "./rowPick.js";
 import { undoThis, type Deleted } from "../logic/undoNote.js";
 import { boardLanes, laneProperty, type BoardLane } from "../logic/lanes.js";
 import { useScrollEdges } from "../scrollEdges.js";
-import { BasedIconButton } from "@based/ui/astryx";
+import { BasedEmpty, BasedIconButton } from "@based/ui/astryx";
 import { useRowGestures, type RowSort } from "@based/ui/native";
 
 const CARD_ESTIMATE = 72;
@@ -97,11 +97,14 @@ function Column({ group, gp, view, props, onMenu, onEditTitle, onSorted, lane, t
     gap: CARD_GAP,
     overscan: 6,
   });
+  const name = useNameNew(scrollRef, (id) => {
+    const i = group.rows.findIndex((r) => r.id === id);
+    if (i >= limit) setLimit(i + 1); else if (i >= 0) virtualizer.scrollToIndex(i);
+    return i >= 0;
+  }, onEditTitle);
+  const addNamed = (e: MouseEvent) => name(e, addRow(group.id));
   const sorted = (view.sorts?.length ?? 0) > 0;
   const isOption = ["select", "status", "multiSelect"].includes(gp.type) && group.id !== "";
-
-  // Eingebettet: die neue Karte steht meist am Ende, dort lag sie sonst hinter „Load more“.
-  const create = () => { if (addRow(group.id) && group.rows.length >= limit) setLimit(group.rows.length + 1); };
 
   const target = (e: DragEvent<HTMLElement>): { before: string | null } => {
     const card = (e.target as HTMLElement).closest<HTMLElement>("[data-row-id]");
@@ -146,7 +149,7 @@ function Column({ group, gp, view, props, onMenu, onEditTitle, onSorted, lane, t
         {isOption ? <OptionPill name={group.title} color={group.color} of={gp} /> : <span className="dbui-group-title" title={group.title}>{group.title}</span>}
         <span className="dbui-count">{group.rows.length}</span>
         {!locked && <button type="button" className="dbui-icon-btn" aria-label={`Hide ${group.title}`} onClick={() => setGroupHidden(store, view.id, group.id, true)}><Icon name="eyeOff" size={14} /></button>}
-        {!locked && !appRows && settable && <button type="button" className="dbui-icon-btn" aria-label={`New in ${group.title}`} onClick={create}><Icon name="plus" size={14} /></button>}
+        {!locked && !appRows && settable && <button type="button" className="dbui-icon-btn" aria-label={`New in ${group.title}`} onClick={addNamed}><Icon name="plus" size={14} /></button>}
       </header>
       <div className="dbui-board-scroll" ref={scrollRef} role="list" aria-label={`${group.title} cards`}>
         {inline ? (
@@ -177,7 +180,7 @@ function Column({ group, gp, view, props, onMenu, onEditTitle, onSorted, lane, t
           Load more <span className="dbui-count">{Math.min(hiddenCards, inline?.pageSize ?? 25)} of {hiddenCards}</span>
         </button>
       ) : null}
-      {!locked && !appRows && settable && <button type="button" className="dbui-new-row" onClick={create}><Icon name="plus" size={14} />New</button>}
+      {!locked && !appRows && settable && <button type="button" className="dbui-new-row" onClick={addNamed}><Icon name="plus" size={14} />New</button>}
     </section>
   );
 }
@@ -223,8 +226,10 @@ function Lanes({ view, gp, props, prop, lanes, onMenu, onEditTitle, onSorted, to
 }
 
 export function BoardLayout({ view, result }: { view: DatabaseView; result: QueryResult }) {
-  const { db } = useDB();
+  const { store, db } = useDB();
   const gp = groupProperty(db, view);
+  // Läufe legt nur die App an: Ohne einen stünde hier nur die ausgeblendete Gruppe, ohne ein Wort dazu.
+  if (hasAppRows(store, db) && !rowsOf(store, db.id).length) return <BasedEmpty title="No runs yet" description="When an agent works on a task, its run shows up here." testID="runs-empty" />;
   if (!gp || !result.groups) return <EmptyState>Group this board by a Status or Select property (View settings → Group by).</EmptyState>;
   return <GroupedBoard view={view} result={result} gp={gp} groups={result.groups} />;
 }

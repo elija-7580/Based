@@ -18,7 +18,7 @@ import { WorkStage } from "./WorkStage.js";
 
 vi.mock("../tasks/runtime.js", () => {
   const ui = { ready: true, approvals: [], active: [] };
-  return { tasksRuntime: () => ({ getState: () => ui, subscribe: () => () => undefined, agents: {} }) };
+  return { runsHere: () => true, tasksRuntime: () => ({ getState: () => ui, subscribe: () => () => undefined, agents: {} }) };
 });
 const chat = vi.hoisted(() => ({ open: vi.fn(async () => {}) }));
 vi.mock("../components/Connected.js", () => ({ Connected: () => null }));

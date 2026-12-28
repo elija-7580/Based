@@ -54,7 +54,7 @@ export function WorkStage({ client, snap, work, now, writable, view, focus, omit
   // Offen steht, wo etwas passiert; Ruhendes ist eine Zeile.
   const isOpen = (p: MapProject) => (p.status === "needs" || p.status === "running" || p.status === "queued") !== flipped.has(p.id);
   const all = (p: MapProject) => onNavigate(p.id ? { name: "project", id: p.id } : { name: "team", tab: "runs" });
-  const form = adding ? <NewProject client={client} onClose={() => setAdding(false)} onOpen={(id) => { setAdding(false); onNavigate({ name: "project", id }); }} /> : null;
+  const form = adding ? <NewProject key="new-project" client={client} onClose={() => setAdding(false)} onOpen={(id) => { setAdding(false); onNavigate({ name: "project", id }); }} /> : null;
   return <section className="work-stage" aria-label="Projects" data-testid="home-flow">
     {/* Das Formular steht mit und ohne Projekte an derselben Stelle, sonst finge es beim ersten Projekt leer von vorn an (Astra, E1-003). */}
     {!map.length ? form ? null : <BasedEmpty title="No projects yet" description="Create one, or tell the main agent below what you want to get done."
@@ -90,7 +90,7 @@ export function WorkStage({ client, snap, work, now, writable, view, focus, omit
   </section>;
 }
 
-function Axis({ map, now, onStep }: { map: readonly MapProject[]; now: number; onStep: (s: MapStep) => void }) {
+export function Axis({ map, now, onStep }: { map: readonly MapProject[]; now: number; onStep: (s: MapStep) => void }) {
   // Elija 24.12.2026: Die Achse lässt sich blättern (eine Woche vor und zurück), „Today“ führt zurück.
   const [shift, setShift] = useState(0);
   const today = dayStart(now), from = dayStart(now, shift - BEFORE), to = dayStart(now, shift + DAYS - BEFORE);
@@ -101,7 +101,7 @@ function Axis({ map, now, onStep }: { map: readonly MapProject[]; now: number; o
   const groups = map.filter((p) => p.id).map((p) => ({ p, rows: onAxis(lineSteps(p.steps.filter((s) => inWindow(s, from, to, now)), 6), from, to, now) })).filter((g) => g.rows.length);
   return <div className="axis" data-testid="home-axis" style={{ "--days": DAYS, "--now": `${at}%` } as CSSProperties}>
     <div className="axis-nav" role="group" aria-label="Timeline range">
-      <span className="t-meta" data-testid="axis-range">{shown(from)} – {shown(to - DAY)}</span>
+      <span className="t-meta" data-testid="axis-range">{shown(from)} – {shown(days[days.length - 1]!)}</span>
       {shift ? <BasedButton label="Today" variant="ghost" onClick={() => setShift(0)} /> : null}
       <BasedIconButton label="Earlier" tooltip="One week earlier" icon={<span className="axis-back"><Icon name="forward" size={16} /></span>} onClick={() => setShift((n) => n - 7)} />
       <BasedIconButton label="Later" tooltip="One week later" icon={<Icon name="forward" size={16} />} onClick={() => setShift((n) => n + 7)} />

@@ -11,7 +11,7 @@ import {
 import { hasAppRows } from "./logic/appRows.js";
 import { dropDraft, keepDraft, noteDraft } from "./logic/draftRow.js";
 import { joinUndo, undoOwner } from "./logic/undoOwner.js";
-import { DBContext, INLINE_PAGE_SIZE, ClearSearch, RowNoun, TypeToEdit, InlineView, PhoneRows, ShellSlots, useDatabaseContext, useDB, type Assignable, type DatabaseSource, type FileHost, type FormRenderProps, type MentionHost, type RelationSource, type RowActions } from "./context.js";
+import { DBContext, INLINE_PAGE_SIZE, ClearSearch, RowNoun, TypeToEdit, InlineView, PhoneRows, ShellSlots, useDatabaseContext, useDB, type Assignable, type CellDrafts, type DatabaseSource, type FileHost, type FormRenderProps, type MentionHost, type RelationSource, type RowActions } from "./context.js";
 import { countConditions, describeCondition, topConditions } from "./logic/filters.js";
 import { openModeOf, parsePeek, peekPosition, peekShortcut, restorePeek, rowOrder, serializePeek, type OpenMode, type PeekState } from "./logic/peek.js";
 import { FilterEditor } from "./menus/FilterEditor.js";
@@ -87,6 +87,7 @@ export interface DatabaseViewProps {
   relations?: RelationSource | undefined;
   /** Abnahme G-3: Objekt-Auswahl und Adressen der Shell für „@“ in Textzellen; ohne: Textzellen bleiben reiner Text. */
   mentions?: MentionHost | undefined;
+  cellDrafts?: CellDrafts | undefined;
   /** Erster Wochentag für Kalender und Timeline (0 = Sonntag … 6 = Samstag) aus den App-Einstellungen; sonst aus dem Locale. */
   weekStart?: number | undefined;
   /** BSD-213: Sammelaktionen der Shell für ausgewählte Zeilen (in Tabs öffnen, Links kopieren). */
@@ -399,7 +400,7 @@ function Toolbar({ createRowRef, view, search, setSearch, onNew, settingsRequest
       {!readOnly && <button type="button" className="dbui-icon-btn" aria-label="View settings" onClick={(e) => setSettings(e.currentTarget)}><Icon name="settings" size={14} /></button>}
       {!locked && showsRows && !isForm && !hasAppRows(store, db) && (
         <span className="dbui-split">
-          <button type="button" className="dbui-chip primary" {...toolKey("N", "New")} onClick={() => onNew()}>New</button>
+          <button type="button" className="dbui-chip primary" {...toolKey("N", "New")} onClick={(e) => { if (e.detail < 2) onNew(); /* der zweite Klick eines Doppelklicks legt keine zweite Zeile an */ }}>New</button>
           <button type="button" className="dbui-chip primary dbui-split-more" aria-label="New page templates" aria-haspopup="menu" onClick={(e) => setTemplates(e.currentTarget)}><Icon name="chevronDown" size={14} /></button>
         </span>
       )}
@@ -629,7 +630,16 @@ function Inner({ startView, historyEntry, createRowRef, blockID, viewID, onViewC
   const setPeek = useCallback((s: PeekState | undefined) => { setPeekState(s); storage?.set(serializePeek(s)); }, [storage]);
   // Eine neue Aufgabe, die im Peek unberührt blieb, geht mit ihm (logic/draftRow.ts).
   const peekRow = peek?.rowID;
-  useEffect(() => (peekRow ? () => { dropDraft(store, peekRow); } : undefined), [peekRow, store]);
+  useEffect(() => {
+    if (!peekRow) return;
+    // Auch wenn der Tab geht. Steht in einem offenen Feld schon etwas, das noch nicht in der Zeile ist, bleibt sie.
+    const leaving = (e: PageTransitionEvent) => {
+      const el = document.activeElement as HTMLInputElement | null;
+      if (!e.persisted && !(el?.value ?? (el?.isContentEditable ? el.textContent : ""))?.trim()) dropDraft(store, peekRow);
+    };
+    window.addEventListener("pagehide", leaving, true);
+    return () => { window.removeEventListener("pagehide", leaving, true); dropDraft(store, peekRow); };
+  }, [peekRow, store]);
   const restored = useRef(false);
   useEffect(() => {
     if (restored.current || !peekOptions || !active) return;
@@ -725,7 +735,7 @@ function Inner({ startView, historyEntry, createRowRef, blockID, viewID, onViewC
       <div ref={body} className="dbui-body" role="tabpanel" aria-label={active.name} data-view-type={shown.type} data-phone-rows={phone ? "" : undefined}>
         {setup === active.id && !system && <span data-native-back=""><BasedButton label="Done" variant="primary" onClick={() => setSetup(undefined)} /></span>}
         <TableHistoryContext.Provider value={!inline && shown.type === "table" ? history : null}>
-          <RowNoun.Provider value={noun}><ClearSearch.Provider value={clearSearch}><PhoneRows.Provider value={!!phone}>{system ? <SystemView key={active.id} view={shown} search={search} onSearch={setSearch} entry={entry} onView={select} place={place} onPlace={setPlace}
+          <RowNoun.Provider value={noun}><ClearSearch.Provider value={search ? clearSearch : undefined}><PhoneRows.Provider value={!!phone}>{system ? <SystemView key={active.id} view={shown} search={search} onSearch={setSearch} entry={entry} onView={select} place={place} onPlace={setPlace}
             views={views.map((v) => ({ id: v.id, name: phoneViewName(v, active, shown.type), type: v.id === active.id ? shown.type : v.type, on: v.id === active.id }))}
             tools={[
               // Fragen und Widgets legt man im Web an und ordnet sie dort; „Done“ führt zurück.
@@ -759,7 +769,7 @@ export function DatabaseView(props: DatabaseViewProps) {
   const ctx = useDatabaseContext(store, databaseID, { readOnly: props.readOnly, onOpenPage: props.onOpenPage, isAgentEdit: props.isAgentEdit, weekStart: props.weekStart, rowActions: props.rowActions, scope: props.scope });
   const style = { height: props.height ?? (props.inline ? "auto" : "100%") };
   const inline = useMemo(() => (props.inline ? { pageSize: INLINE_PAGE_SIZE } : null), [props.inline]);
-  const slots = useMemo(() => ({ renderForm: props.renderForm, renderSystemList: props.renderSystemList, files: props.files, ai: props.ai, databases: props.databases, people: props.people, assignees: props.assignees, relations: props.relations, mentions: props.mentions }), [props.renderForm, props.renderSystemList, props.files, props.ai, props.databases, props.people, props.assignees, props.relations, props.mentions]);
+  const slots = useMemo(() => ({ renderForm: props.renderForm, renderSystemList: props.renderSystemList, files: props.files, ai: props.ai, databases: props.databases, people: props.people, assignees: props.assignees, relations: props.relations, mentions: props.mentions, cellDrafts: props.cellDrafts }), [props.renderForm, props.renderSystemList, props.files, props.ai, props.databases, props.people, props.assignees, props.relations, props.mentions, props.cellDrafts]);
   // BSD-293: ⌘Z/⇧⌘Z (⌘Y) für Änderungen in der Datenbank, solange der Fokus nicht in einem Textfeld oder Editor liegt.
   // Mehrere Datenbanken im Fenster (geteilte Ansicht: jede mit eigenem Store): genau eine nimmt die Taste (logic/undoOwner.ts).
   const root = useRef<HTMLDivElement>(null);

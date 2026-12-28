@@ -24,3 +24,25 @@ it("Echtzeit-Text: Kommt vom Server ein älterer Stand als Record, bleibt die Sc
   ctrl.textArrived("t", "Hallo und B <");
   expect(ctrl.caret.from).toBe("Hallo und B <".length);
 });
+
+it("Fehlt eben Getipptes für einen Augenblick und kommt wieder, steht die Schreibmarke danach dahinter", () => {
+  const ctrl = new EditorController(new WorkspaceStore({ persistence: new MemoryPersistence([]), node: "A" }), "P");
+  const at = (from: number, text: string) => { ctrl.caret = { id: "t", from, to: from }; ctrl.shown.set("t", text); };
+  at(6, "alphaX");
+  ctrl.textArrived("t", "alpha");
+  expect(ctrl.caret?.from).toBe(5);
+  ctrl.textArrived("t", "alphaX");
+  expect(ctrl.caret?.from).toBe(6);
+  // In zwei Schritten weg, dazwischen schreibt jemand davor, auf einmal wieder da
+  at(8, "alphaXYZ omega");
+  ctrl.textArrived("t", "alphaXY omega");
+  ctrl.textArrived("t", "alpha omega");
+  ctrl.textArrived("t", "> alpha omega");
+  ctrl.textArrived("t", "> alphaXYZ omega");
+  expect(ctrl.caret?.from).toBe(10);
+  // Von jemand anderem kommt etwas anderes: bleibt davor
+  at(6, "alphaX");
+  ctrl.textArrived("t", "alpha");
+  ctrl.textArrived("t", "alpha and beta");
+  expect(ctrl.caret?.from).toBe(5);
+});

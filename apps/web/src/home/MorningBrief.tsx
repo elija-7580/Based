@@ -7,12 +7,13 @@
 // in @based/brain/home (brief.ts). Ohne fällige Zeilen entfällt der Abschnitt.
 import { briefChartLabel, briefLabel, type MorningBrief as Brief } from "@based/brain/home";
 
-export function MorningBrief({ brief, capped, chart = true }: { brief: Brief; capped: boolean; /** Aus, wenn die Agenda links dieselbe Woche schon zeigt. */ chart?: boolean }) {
+export function MorningBrief({ brief, cutDays, chart = true }: { brief: Brief; /** Tage, von denen nur die ersten geladen sind (`HomeListInput.cutDays`). */ cutDays: readonly number[]; /** Aus, wenn die Agenda links dieselbe Woche schon zeigt. */ chart?: boolean }) {
   if (brief.empty) return null;
+  const today = brief.days[0]!.startMs;
   const parts = [
-    brief.overdue.length ? briefLabel("overdue", brief.overdue.length, capped) : undefined,
-    brief.today.length ? briefLabel("today", brief.today.length) : undefined,
-    brief.upcoming.length ? briefLabel("upcoming", brief.upcoming.length, capped) : undefined,
+    brief.overdue.length ? briefLabel("overdue", brief.overdue.length, cutDays.some((at) => at < today)) : undefined,
+    brief.today.length ? briefLabel("today", brief.today.length, cutDays.includes(today)) : undefined,
+    brief.upcoming.length ? briefLabel("upcoming", brief.upcoming.length, cutDays.some((at) => at > today)) : undefined,
   ].filter(Boolean);
   return (
     <section className="home-brief" aria-label="What is due" data-testid="home-brief">

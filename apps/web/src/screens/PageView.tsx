@@ -5,7 +5,7 @@ import { showMessage } from "../shell/prompts.js";
 import { TODAY_NAME } from "../shell/names";
 import { PageAssignment } from "../components/PageAssignment.js";
 import { HistoryButtons } from "../shell/AreaTopbar.js";
-import { BasedButton, BasedKeys, BasedPageHeader, BasedPresence, BasedDetailPanel, SystemMenuSource } from "@based/ui/astryx";
+import { BasedAsk, BasedButton, BasedKeys, BasedPageHeader, BasedPresence, BasedDetailPanel, SystemMenuSource } from "@based/ui/astryx";
 import { systemUI, type MenuEntry } from "@based/ui/native";
 import { VoiceStatus, voiceReceipt } from "../inbox/VoiceStatus.js";
 import { WorkspaceAction } from "../components/WorkspaceAction.js";
@@ -50,8 +50,9 @@ import { IMPORTING, noteDeed, pageNotes, restoredText, type PageStanding } from 
 import { useIsPhone } from "../phone/usePhoneLayout.js";
 import { hybridImport } from "../worker/notionHybridClient.js";
 import { fromSwift, longDate, relative } from "../shell/format.js";
-import { guestHome, guestKnownTitle, guestMayEdit, guestNoticeParts, guestRole, isGuest, mayDeleteForever, noteGuestTitle } from "../shell/guest.js";
+import { guestHome, guestKnownTitle, guestStillComing, guestMayEdit, guestNoticeParts, guestRole, isGuest, mayDeleteForever, noteGuestTitle } from "../shell/guest.js";
 import { GuestGone } from "../shell/GuestEmpty.js";
+import { MissingPage, useTextArriving } from "../shell/MissingPage.js";
 import { restoreTargets } from "../shell/guestTrash.js";
 import { linkOf } from "../shell/objects.js";
 import { copyWithNote } from "../components/CopyNote.js";
@@ -268,9 +269,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   const guest = isGuest();
   // Gast-Tab: verschwindet die offene Seite (der Besitzer hat sie gelöscht), bleibt ihr letzter Titel stehen.
   const liveTitle = useTitle(client, pageID);
-  useEffect(() => { if (guest && page && liveTitle) noteGuestTitle(pageID, liveTitle); }, [guest, page, pageID, liveTitle]);
-  const synced = state.status.sync, [guestSettled, setGuestSettled] = useState(false);
-  useEffect(() => { if (synced === "synced" || synced === "offline" || synced === "error") setGuestSettled(true); }, [synced]);
+  useEffect(() => { if (guest && page) noteGuestTitle(pageID, liveTitle ?? ""); }, [guest, page, pageID, liveTitle]);
   const goneTitle = guest && store && !page ? guestKnownTitle(pageID) : undefined;
   const title = liveTitle ?? goneTitle ?? "";
   const outline = state.outline;
@@ -381,7 +380,9 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   useEffect(() => () => { setPlain(undefined); setAround(false); openButtonSetup(undefined); }, [pageID]);
   // Ein neues Ziel auf derselben Seite (Suche, Erwähnung) geht dem Knopf vor, zu dem „Edit button“ geführt hat.
   useEffect(() => () => setAim(undefined), [pageID, focusBlock]);
-  const native = nativeScreens() && !!store && !!page && phone && plain !== pageID && pageDrawnNatively(store, page, readOnly);
+  // Neues Gerät: Die Seite steht schon in der Seitenleiste, ihr Text ist noch unterwegs.
+  const arriving = useTextArriving(client, pageID, store && page?.type === "page" ? store.children("b:" + pageID).length === 0 : undefined);
+  const native = !arriving && nativeScreens() && !!store && !!page && phone && plain !== pageID && pageDrawnNatively(store, page, readOnly);
   // Der Stand von jetzt, nicht der beim Zeichnen: Danach entscheidet sich, ob ein Tipp in der iPhone-App noch gilt.
   const standing = (): PageStanding => {
     const now = store?.blocks.get(pageID);
@@ -412,7 +413,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   const hasNear = nativeScreens() && hasPagesAround(state.outline, pageID);
   const near = hasNear && around ? pagesAround(state.outline, pageID).map((s) => ({ title: s.title, choices: s.ids.map((id) => ({ id, label: state.titles.get(id) || "Untitled", symbol: state.outline?.nodes[id]?.kind === "database" ? "tablecells" : "doc.text", run: () => onOpenPage(id) })) })) : [];
   useNativePicks(around && near.length ? { id: "around", title: "Pages around this one", sections: near } : undefined, () => setAround(false));
-  const nativeBoard = nativeScreens() && phone && !!store && !!page && page.type === "page" && isBoardPage(page) && !trashed && !guest && !pendingImport && !restored && plain !== pageID;
+  const nativeBoard = !arriving && nativeScreens() && phone && !!store && !!page && page.type === "page" && isBoardPage(page) && !trashed && !guest && !pendingImport && !restored && plain !== pageID;
   const discussed = featureVisible("sharing") && page?.type === "page" && !trashed && !board && !parentID;
   talks.current = discussed;
   const loading = !store && !failed;
@@ -426,8 +427,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   let body;
   if (failed) body = <><p className="t-desc">Couldn't open this page: {failed}</p>{phone && nativeScreens() ? <NativeGone pageID={pageID} title="Couldn’t open this page" text={failed} symbol="exclamationmark.triangle" action={{ label: "Try again", run: () => { setFailed(undefined); setAttempt((n) => n + 1); } }} /> : null}</>;
   else if (!store) body = <p className="t-desc page-opening" aria-busy="true">Opening…</p>;
-  // Vor dem ersten Abgleich weiß ein Gast noch nicht, ob es die Seite gibt: nicht gleich „gelöscht“ melden (M219).
-  else if (!page && guest && !guestSettled && goneTitle === undefined) body = <p className="t-desc page-opening" aria-busy="true">Opening…</p>;
+  else if (!page && guest && guestStillComing(pageID, state.status.sync ?? state.status.state)) body = <p className="t-desc page-opening" aria-busy="true">Opening…</p>;
   else if (!page && guest) {
     // Der Besitzer hat die Seite gelöscht (oder aus dem geteilten Bereich genommen): sagen, was los ist, und den Weg
     // weiter zeigen. Kommt sie zurück, zeichnet dieselbe Ansicht sie wieder – ohne Neuladen.
@@ -435,7 +435,8 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
     const homeThere = home !== undefined && home !== pageID && !!outline?.nodes[home];
     body = <GuestGone pageID={pageID} known={goneTitle !== undefined} home={homeThere ? { title: state.titles.get(home) ?? "", open: () => onOpenPage(home) } : undefined} />;
   }
-  else if (!page) body = <><p className="t-desc">This page was deleted.</p>{phone && nativeScreens() ? <NativeGone pageID={pageID} title="This page was deleted" text="The link leads to a page that is no longer in this workspace." /> : null}</>;
+  else if (!page) body = <MissingPage client={client} pageID={pageID} native={phone && nativeScreens()} />;
+  else if (arriving) body = <MissingPage client={client} pageID={pageID} arriving native={phone && nativeScreens()} />;
   else if (nativeBoard) body = <NativeBoard key={pageID} store={store} pageID={pageID} title={title || "Untitled"} readOnly={readOnly} titles={state.titles} onOpenPage={(id) => onOpenPage(id)} onWeb={() => setPlain(pageID)} />;
   else if (board) {
     // BSD-264: Board-Seite – die Fläche füllt das Panel (kein Seitenkopf; umbenennen über die Seitenleiste).
@@ -706,16 +707,11 @@ export function TrashedBanner({ client, pageID, trash, onDeleted }: { client: St
     catch { client.showNotice("Couldn’t delete this page. Try again."); setDeleting(false); return; }
     onDeleted();
   };
-  const actions = useRef<HTMLSpanElement>(null);
-  useEffect(() => { if (asking) actions.current?.querySelector("button")?.focus(); }, [asking]);
   return (
     <div className="trash-banner" role="status">
       <span>This page is in the Trash.</span>
       {asking ? (
-        <span ref={actions} className="actions" onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setAsking(false); } }}>
-          <BasedButton label="Delete forever" variant="danger" ariaLabel="Delete this page forever" busy={deleting} onClick={() => void remove()} />
-          <BasedButton label="Cancel" variant="ghost" disabled={deleting} onClick={() => setAsking(false)} />
-        </span>
+        <BasedAsk label="Delete forever" ariaLabel="Delete this page forever" onCancel={() => { if (!deleting) setAsking(false); }} onConfirm={() => void remove()} />
       ) : (
         <>
           <BasedButton label="Restore" onClick={() => void restoreTargets(client, [pageID], trash).then((ids) => client.command({ op: "restore", ids })).catch(() => client.showNotice(NOT_RESTORED))} />
