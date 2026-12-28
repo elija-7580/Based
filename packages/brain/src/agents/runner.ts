@@ -354,7 +354,7 @@ export class TaskRunner {
             let attempt: Pick<PlanAttempt, "parse" | "raw">;
             try {
               const direct = directPlan(t.data.input, t.data.projectID);
-              attempt = direct ? { parse: { ok: true as const, plan: direct }, raw: "" } : await planOnce(meter.engine, t.data.input, { projects: ctx.projects, inactive: ctx.inactive, currentProjectID: t.data.projectID, answers: t.data.answers, examples: ctx.examples, agents: ctx.agents, previousError: t.data.attempts > 0 ? t.data.error : undefined, today: this.today() }, stop);
+              attempt = direct ? { parse: { ok: true as const, plan: direct }, raw: "" } : await planOnce(meter.engine, t.data.input, { projects: ctx.projects, inactive: ctx.inactive, currentProjectID: t.data.projectID, answers: t.data.answers, examples: ctx.examples, agents: ctx.agents, decisions: ctx.decisions, previousError: t.data.attempts > 0 ? t.data.error : undefined, today: this.today() }, stop);
             } catch (e) {
               if (isAbort(e) || stop.aborted) return;
               if (meter.state.refusal) {
