@@ -12,6 +12,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.net.Uri
 import android.os.IBinder
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -19,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
 
 /**
  * Shows a running voice note as a notification and keeps the microphone while another app is in front. The workspace is the
@@ -85,7 +87,7 @@ class RecordingService : Service() {
         private fun note(context: Context, seconds: Int, paused: Boolean): Notification {
             context.getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(CHANNEL, "Recording", NotificationManager.IMPORTANCE_LOW))
             val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-            val end = PendingIntent.getService(context, 1, Intent(context, RecordingService::class.java).setAction(STOP).putExtra(ID, current), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            val end = PendingIntent.getService(context, 1, Intent(context, RecordingService::class.java).setAction(STOP).setData("based:recording/${Uri.encode(current.orEmpty())}".toUri()).putExtra(ID, current), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             return NotificationCompat.Builder(context, CHANNEL).setSmallIcon(R.drawable.mark).setContentTitle(if (paused) "Recording paused" else "Recording")
                 .setContentText("%d:%02d".format(seconds / 60, seconds % 60).takeIf { paused }).setOngoing(true).setOnlyAlertOnce(true).setContentIntent(open)
                 .setUsesChronometer(!paused).setShowWhen(!paused).setWhen(System.currentTimeMillis() - seconds * 1000L).setCategory(NotificationCompat.CATEGORY_SERVICE)
