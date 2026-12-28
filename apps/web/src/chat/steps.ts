@@ -25,7 +25,7 @@ const LABELS: Record<string, string> = {
   more_tools: "Look up tools", run_tool: "Work in Based",
   page_history: "Version history", read_version: "Read version", restore_version: "Restore version",
   // Websuche und Deep Research (nach Odysseus)
-  web_search: "Search the web", web_fetch: "Read web page", research_plan: "Plan research", research_notes: "Take notes",
+  web_search: "Search the web", web_fetch: "Read web page", browser_go: "Open web page", browser_page: "Work on web page", browser_type: "Fill in web page", browser_send: "Send from web page", browser_handoff: "Hand over the browser", research_plan: "Plan research", research_notes: "Take notes",
   get_workspace: "Read workspace", update_workspace: "Update workspace", create_teamspace: "Create teamspace", update_teamspace: "Update teamspace", delete_teamspace: "Delete teamspace",
   // Bereiche
   mail_list: "Read inbox", mail_read: "Read mail", mail_search: "Search mail", mail_send: "Send mail", mail_draft: "Draft mail", mail_reply: "Reply to mail",

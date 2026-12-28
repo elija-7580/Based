@@ -18,6 +18,7 @@ import { LOCAL_CALENDAR, type CalendarEvent } from "@based/brain/calendar";
 import { calendarStore } from "../calendar/store.js";
 import { bookingTools, loadBookingTools } from "../calendar/bookingTools.js";
 import { mailStore } from "../mail/store.js";
+import { agentBrowserTools } from "../shell/agentBrowser.js";
 import { connectedTools } from "../chat/stations.js";
 import { computerTools } from "../drive/computerTools.js";
 import { cloudStorageTools } from "../drive/cloudTools.js";
@@ -308,6 +309,7 @@ export class TasksRuntime {
     const extra = mcp.tools(scope);
     const cloud = cloudStorageTools(this.client, scope);
     const stations = await connectedTools(this.client, req.agentID || MAIN_AGENT_ID, req.project?.connections);
+    const browser = await agentBrowserTools(req.agentID || MAIN_AGENT_ID);
     const computer = await computerTools(this.client, {
       agentID: req.agentID || MAIN_AGENT_ID, ...(req.project ? { project: req.project } : {}),
     }).catch(() => undefined);
@@ -318,7 +320,7 @@ export class TasksRuntime {
     await mailStore().ready();
     // Etappe 7: was der Agent sich merkt, trägt seinen Namen (Reiter „Memory“ am Agenten)
     const memory = req.runID ? await runBrainHost(this.client, req.runID) : undefined;
-    const tools = combineToolHosts(...[base, memory, extra, cloud, computer, stations, calendar, bookingTools(), mailStore().tools()].filter((h) => h !== undefined));
+    const tools = combineToolHosts(...[base, memory, extra, cloud, computer, stations, browser, calendar, bookingTools(), mailStore().tools()].filter((h) => h !== undefined));
     // BSD-392: Budget ab 80 % → ohne ausdrücklich gewähltes Modell auf Low routen (wie Swift `AgentBudget.forceLow`).
     const ref = req.model || !req.forceLow ? req.model : this.config.modelFor({ text: req.task ?? "" }, { forceLow: true }).choice?.ref;
     return this.modelEngine(ref, { tools, policy: req.policy }, undefined, req.account);

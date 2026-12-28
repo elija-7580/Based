@@ -232,6 +232,9 @@ function shortList(values: readonly string[]): string {
  * wird für sich gekürzt und sagt das; er schiebt kein anderes Feld aus der Vorschau.
  */
 export function requestPreview(input: JSONValue): string {
+  // Browser der Agenten: was auf der Seite steht, liest sich als Text besser als in Anführungszeichen und \\n.
+  const page = input && typeof input === "object" && !Array.isArray(input) ? input : {};
+  if (typeof page.site === "string" && typeof page.button === "string" && typeof page.sends === "string") return `To: ${page.site}\nButton: ${page.button}\n\n${page.sends}`;
   if (!input || typeof input !== "object" || Array.isArray(input)) return JSON.stringify(input, null, 2).slice(0, 4000);
   const to: Record<string, JSONValue> = {}, rest: Record<string, JSONValue> = {};
   for (const [k, v] of Object.entries(input)) (RECIPIENT_FIELD.test(k) ? to : rest)[k] = v;
@@ -255,6 +258,10 @@ export function externalRequestTitle(name: string, args: unknown): string {
     const to = shortList(["to", "recipient", "recipients", "channel"].flatMap((k) => names(a[k])));
     return `${app.replaceAll("_", " ").replace(/^./, (c) => c.toUpperCase())}: ${tool.replace(/[_-]+/g, " ")}${to ? ` to ${to}` : ""}`;
   }
+  if (name === "browser_send") return `Press “${str(a.button)}” on ${str(a.site).replace(/^https:\/\//, "")}`;
+  if (name === "browser_handoff") return `Take over the browser${str(a.site) ? ` on ${str(a.site).replace(/^https:\/\//, "")}` : ""}${str(a.reason) ? `: ${str(a.reason)}` : ""}`;
+  if (name === "browser_go") return `Open ${str(a.url)} in the browser`;
+  if (name === "browser_type") return `Type “${str(a.text)}” in the browser`;
   if (name === "cloud_drive_create_text") return `Create “${str(a.name)}” in kDrive`;
   if (name === "cloud_drive_edit_text") return `Change “${str(a.id).split("/").at(-1)}” in kDrive`;
   if (name === "mail_draft") return `Save email draft${str(a.subject) ? ` “${str(a.subject)}”` : ""}`;
@@ -361,7 +368,8 @@ export function mcpToolHandlers(pages: Pages, opts: McpServerOptions = {}, clien
       try {
         const r = await extra.call(name, args);
         opts.onResult?.(name, r.text);
-        return r.isError ? fail(r.text) : text(r.text);
+        if (r.isError) return fail(r.text);
+        return r.jpeg ? { content: [{ type: "text", text: r.text }, { type: "image", data: r.jpeg, mimeType: "image/jpeg" }] } : text(r.text);
       } catch (e) {
         return fail(`Tool ${name} failed: ${e instanceof Error ? e.message : String(e)}`);
       }

@@ -18,7 +18,11 @@ const FOREIGN_READS: ReadonlySet<string> = new Set([
   "browser_open", "browser_click", "browser_fill", "browser_select", "browser_snapshot", "local_app_control",
 ]);
 
-const WEB_READS: ReadonlySet<string> = new Set(["web_fetch", "web_search"]);
+// Eine Adresse oder getippter Text im Browser der Agenten trägt genauso nach außen wie ein Abruf.
+const WEB_READS: ReadonlySet<string> = new Set(["web_fetch", "web_search", "browser_go", "browser_type"]);
+
+/** Steht vor dem Text einer Seite, auf der sich der Mensch im Browser des Agenten angemeldet hat (agentBrowser.ts). */
+export const SIGNED_IN_PAGE = "Signed-in page: it can show the user's private data.";
 
 /** `based.x`, `mcp__based__x` und `x` sind dasselbe Werkzeug. */
 const bare = (name: string) => name.toLowerCase().replace(/^(?:based\.)?(?:mcp__based__)?/, "");
@@ -38,6 +42,7 @@ export function readsForeign(name: string): boolean {
 export function returnsForeign(name: string, output: string): boolean {
   const n = bare(name);
   if (n.startsWith("workspace_calendar_")) return output.includes('"outside":true');
+  if (n.startsWith("browser_")) return output.startsWith(SIGNED_IN_PAGE);
   if (n === "get_run") return output.includes(FOREIGN_RUN);
   return n === "get_project" && output.includes(" · untrusted title: ");
 }

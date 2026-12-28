@@ -29,6 +29,7 @@ import { speakableText } from "./commands.js";
 import { researchQuestion, type RewriteKind } from "./controller.js";
 import { AgentBar } from "../components/AgentMark.js";
 import type { PendingApproval } from "./controller.js";
+import { ShowBrowser } from "./AgentBrowserPanel.js";
 import { ApprovalDetails } from "../home/ApprovalDetails.js";
 import { MAIL_UNCHECKED, useMailEnvelope } from "../home/useMailEnvelope.js";
 import { objectFromLink, routeOfObject } from "../shell/objects.js";
@@ -300,6 +301,7 @@ export function StepRow({ group, approval, onAnswer, undo }: { group: StepGroup;
             : <ChangePreview text={approval.preview ?? wanted ?? raw} title={approval.preview ? undefined : command || approval.call.name.trim() === wanted ? "Command" : "Details"} />}
           {!sends && approval.unchecked ? <p className="t-desc chat-tool-note" role="status">{PREVIEW_UNCHECKED}</p> : null}
           {sends && mail.failed ? <p className="t-desc chat-tool-note" role="alert">{MAIL_UNCHECKED}</p> : null}
+          <ShowBrowser tool={approval.call.name} input={approval.call.arguments} name="Based" />
           <BasedApproval key={approval.key} testID="chat-approval" always={false} checked={!approval.checking && (!sends || !!mail.envelope)} text={wanted === target ? `Based wants to ${group.label.toLowerCase()}.` : `Based wants to ${what}.`}
           onAnswer={(c) => onAnswer(approval.key, c !== "deny")} /></>
       ) : null}

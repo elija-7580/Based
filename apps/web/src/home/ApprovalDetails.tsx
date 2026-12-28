@@ -111,6 +111,12 @@ export function useApprovalDetails(input: unknown, envelope?: MailEnvelope): Det
   const facts = input != null && typeof input === "object" && Array.isArray((input as { facts?: unknown }).facts) ? memoryFacts(input) : [];
   // Nur wo es nichts anderes gibt: schickt ein Werkzeug weitere Angaben mit, steht alles da.
   if (facts.length && fields.length === 1) return { memories: facts, rows: [] };
+  // Browser der Agenten: was hinausgeht, ohne die inneren Kennungen.
+  const page = input != null && typeof input === "object" ? input as { site?: unknown; button?: unknown; sends?: unknown; reason?: unknown; agent?: unknown } : {};
+  if (typeof page.agent === "string" && typeof page.site === "string") {
+    const row = (key: string, label: string, value: unknown): DetailRow[] => (typeof value === "string" && value ? [{ key, label, values: [value] }] : []);
+    return { rows: [...row("site", "website", page.site.replace(/^https:\/\//, "")), ...row("button", "button", page.button), ...row("sends", "sends", page.sends), ...row("reason", "for you to do", page.reason)] };
+  }
   const known = editorClient()?.getState().titles;
   // Eine geprüfte Mail: der Umschlag, wie er hinausgeht, steht immer ganz da – auch das Konto und Empfänger, die der Agent
   // gar nicht genannt hat. Seine eigenen Angaben dazu zeigten nur, was er wollte.

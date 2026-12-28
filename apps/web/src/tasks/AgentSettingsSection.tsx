@@ -16,6 +16,7 @@ import { budgetLevel, CHECK_IN_HOURS, checkInSettings, deviceTimeZone, formatEUR
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { aiConfig } from "../chat/aiConfig.js";
 import { PERMISSIONS } from "../chat/AiSettingsSection.js";
+import { AgentBrowserGroup } from "./AgentBrowserGroup.js";
 import { CompanyRulesGroup } from "./CompanyRulesGroup.js";
 import { scheduleHint, useServerRuns } from "./serverRuns.js";
 import { Group, Row } from "../screens/settings/parts.js";
@@ -118,6 +119,8 @@ export function AgentSettingsSection({ client, state, navigate }: SettingsSectio
         {problem ? <Text type="supporting" color="secondary" role="alert">{`Not saved. ${problem}`}</Text> : null}
       </Group>
 
+      <AgentBrowserGroup agents={snap.agents} />
+
       <CompanyRulesGroup synced={snap.company} openSync={() => navigate({ name: "settings", page: "sync" })} />
 
       <Group>
@@ -169,6 +172,6 @@ let registered = false;
 export function registerAgentSettings() {
   if (registered) return;
   registered = true;
-  registerSettingsSection({ id: "main-agent", page: "agent-work", title: "Main agent", order: 20, ai: true, component: AgentSettingsSection, provides: ["Agents and the main agent"], keywords: ["Planner model", "Budget", "Schedules", "Check in", "Reach out", "Rules for everyone", "Company rules"] });
+  registerSettingsSection({ id: "main-agent", page: "agent-work", title: "Main agent", order: 20, ai: true, component: AgentSettingsSection, provides: ["Agents and the main agent"], keywords: ["Planner model", "Budget", "Schedules", "Check in", "Browser for agents", "Reach out", "Rules for everyone", "Company rules"] });
 }
 registerAgentSettings();

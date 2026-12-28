@@ -10,6 +10,7 @@
     ".": "./src/index.ts",
     "./private-actions": "./src/private-actions.ts",
     "./stations": "./src/stations.ts",
+    "./agent-browser": "./src/agentBrowser.ts",
     "./home": "./src/home/index.ts",
     "./calendar": "./src/calendar/index.ts",
     "./mail": "./src/mail/index.ts",

@@ -33,6 +33,7 @@ import { pdfTextNode } from "./drive-tools.js";
 import { noteMailContacts } from "@based/brain/crm";
 import { AgentBrain, AgentStore, combineToolHosts, isToolRequest, getRecord, RUN_TYPE, type RunData, runApprovedHostRequests } from "@based/brain";
 import { registerPrivateActions } from "./private-actions.js";
+import { AgentBrowser, registerAgentBrowser } from "./agent-browser/index.js";
 import { registerStations } from "./stations/transport.js";
 import { registerWebRoutes, webApi, type WebResearchOptions } from "./web-research.js";
 import { webToolHost } from "@based/brain/research";
@@ -148,7 +149,9 @@ export interface AppOptions extends SyncServiceOptions {
   github?: GitHubConfig | undefined;
   /** BSD-243 Teil 2: Modell für Läufe auf dem Server (ohne: Läufe warten auf eine offene App). */
   /** `ctx.mail`: die Mail dieses Servers für die Werkzeuge der Läufe (fehlt mit `mail: false`). */
-  agentEngine?: ((store: WorkspaceStore, ctx: { mail?: MailApi | undefined; calendar?: ToolHost | undefined; web?: ToolHost | undefined; github?: ToolHost | undefined; connections?: SharedConnectionTools | undefined }) => AgentRunnerOptions["engine"]) | undefined;
+  /** Nur Tests: ein eigener Browser der Agenten. */
+  agentBrowser?: ((db: SqlDatabase) => AgentBrowser) | undefined;
+  agentEngine?: ((store: WorkspaceStore, ctx: { mail?: MailApi | undefined; calendar?: ToolHost | undefined; web?: ToolHost | undefined; github?: ToolHost | undefined; connections?: SharedConnectionTools | undefined; browser?: AgentBrowser | undefined }) => AgentRunnerOptions["engine"]) | undefined;
   /** Zugang der eigenen Agenten-Sitzungen zu /mcp (self-access.ts); ohne: keiner. */
   selfAccess?: SelfAccess | undefined;
   /** Zustand der Anbieter für `GET /agents/v1/providers`. */
@@ -270,7 +273,9 @@ export function createApp(opts: AppOptions): App {
   // Buchungslinks als Werkzeuge: die Routen (und damit `bookingApi`) entstehen weiter unten, die Agenten schon hier.
   const booking: { api?: BookingApi } = {};
   const bookingTools = bookingToolHost(() => booking.api, { ...(opts.nowMillis ? { now: opts.nowMillis } : {}) });
-  const engine = opts.agentEngine?.(sync.store, { mail: opts.mail === false ? undefined : mail, calendar: combineToolHosts(...(opts.caldav === false ? [] : [caldav.tools]), bookingTools, sharedCalendars), ...(web ? { web: webToolHost(web) } : {}), github: github.tools, connections });
+  // Browser der Agenten: ab Werk aus, Schalter in den Einstellungen (docs/agent-browser.md)
+  const agentBrowser = opts.agentBrowser?.(db) ?? AgentBrowser.from(db, typeof opts.db === "string" && opts.db !== ":memory:" ? opts.db.replace(/(\.sqlite)?$/, ".browser") : join(tmpdir(), `based-browser-${process.pid}`), process.env);
+  const engine = opts.agentEngine?.(sync.store, { mail: opts.mail === false ? undefined : mail, calendar: combineToolHosts(...(opts.caldav === false ? [] : [caldav.tools]), bookingTools, sharedCalendars), ...(web ? { web: webToolHost(web) } : {}), github: github.tools, connections, browser: agentBrowser });
   const triage = engine && opts.mail !== false ? mailTriage(mail, sync.store, engine) : undefined;
   const rankFacts = process.env.BASED_AGENT_MEMORY_VECTORS === "1" ? rankServerFacts(pages) : undefined;
   const owners = new RunOwners(db, opts.nowMillis);
@@ -372,11 +377,11 @@ export function createApp(opts: AppOptions): App {
   const runRules = new RunRules(sync.store);
   // Läufe und Chats über ein Abo holen ihre Werkzeuge hier; sie sollen dasselbe können wie Läufe über einen API-Schlüssel.
   const planTools = async (runID: string | null, scope: () => ConnectionScope | undefined): Promise<ToolHost | undefined> => {
-    const on = [sharedCalendars, kDriveTools(shared, kDrivePermits(shared, scope)), ...(runID ? [github.tools, await runFolders?.host(runID)] : [])].filter((h) => h?.specs.length) as ToolHost[];
+    const on = [sharedCalendars, kDriveTools(shared, kDrivePermits(shared, scope)), agentBrowser.planTools(sync.store, runID), ...(runID ? [github.tools, await runFolders?.host(runID)] : [])].filter((h) => h?.specs.length) as ToolHost[];
     return on.length ? combineToolHosts(...on) : undefined;
   };
   // Zugestimmte Rückfragen: auch die aus Läufen über ein Abo.
-  const requestTools = combineToolHosts(...hostTools, github.tools, approvedKDriveTools(shared));
+  const requestTools = combineToolHosts(...hostTools, github.tools, approvedKDriveTools(shared), agentBrowser.approved);
   // Emptying the trash has no explicit arguments. Bind approval to the actual set of trash entries as well.
   const effectInput = (name: string, input: unknown) => name === "empty_trash"
     ? { input, ids: trashedPages(sync.store).map(b => b.id).sort() }
@@ -673,6 +678,7 @@ export function createApp(opts: AppOptions): App {
   if (web) registerWebRoutes(router, web);
   registerPrivateActions(router, process.env.BASED_PRIVATE_ACTIONS_FILE);
   registerStations(router, process.env.BASED_STATIONS_FILE);
+  registerAgentBrowser(router, agentBrowser, isOwner);
   // MARK: Ein Konto je Anbieter (Etappe 2): Mail und Kalender mit einer Anmeldung
   registerAccountRoutes(router, { ...(opts.mail === false ? {} : { mail }), ...(opts.caldav === false ? {} : { caldav }) });
 
@@ -1106,6 +1112,7 @@ export function createApp(opts: AppOptions): App {
       if (firstGC) clearTimeout(firstGC);
       // Zuerst: laufende Läufe übergeben, solange Datenbank und Agenten-Sitzungen noch offen sind.
       await scheduler.stop();
+      await agentBrowser.close().catch(() => undefined);
       // BSD-274: beim Beenden noch einmal sichern (nur bei Änderungen)
       if (backups) { backups.stop(); await backups.snapshot().catch(() => undefined); }
       if (folderSync) await folderSync.stop().catch(() => undefined);
