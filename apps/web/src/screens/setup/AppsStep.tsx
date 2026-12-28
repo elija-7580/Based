@@ -10,8 +10,8 @@ import { BasedButton } from "@based/ui/astryx";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { BrainClient } from "../../brain/client.js";
 import { ModelLogo } from "../../connections/ConnectionIcon.js";
-import { AI_APP_CLIENTS, macSetup, serverSetup, serverTarget, tokenName, whereToPaste, type AIAppClient } from "../../desktop/aiApps.js";
-import { readable, serverCall, type CommandRight, type ServerToken } from "../../desktop/AIAppsSection.js";
+import { AI_APP_CLIENTS, macSetup, ownMemoryOff, serverSetup, serverTarget, tokenName, whereToPaste, type AIAppClient } from "../../desktop/aiApps.js";
+import { serverCall, startingAccess, type CommandRight, type ServerToken } from "../../desktop/AIAppsSection.js";
 import { localServer, PLACES } from "../../desktop/localServer.js";
 import { Icon } from "../../icons.js";
 import { copyText } from "../../shell/copyText.js";
@@ -21,8 +21,6 @@ import { Snippet } from "../settings/parts.js";
 import { Connected, SetupFrame, SetupRow } from "./SetupFrame.js";
 import { useMacServer } from "./useMacServer.js";
 
-/** Was eine App hier darf: alles lesen, was ohne Rückfrage geht, und Memories ablegen. */
-const SAVE = "remember";
 const POLL_MS = 3000;
 interface Setup { text: string; copied: boolean; id?: string; name: string }
 
@@ -77,7 +75,7 @@ export function AppsStep({ client, steps, next, back, skip, onNavigate }: SetupP
         // Noch einmal gedrückt, bevor die App den ersten Zugang benutzt hat: Der alte bleibt nicht liegen.
         if (old?.id && !tokens.find((t) => t.id === old.id)?.lastSeenAt) await serverCall(target, "DELETE", `/devices/${encodeURIComponent(old.id)}`).catch(() => undefined);
         const { commands } = await serverCall<{ commands: CommandRight[] }>(target, "GET", "/devices/mcp/commands");
-        const allowed = [...new Set([...readable(commands), ...commands.filter((c) => c.name === SAVE && c.available).map((c) => c.name)])];
+        const allowed = startingAccess(commands);
         const { devices } = await serverCall<{ devices: ServerToken[] }>(target, "GET", "/devices");
         const label = tokenName(id, devices.map((d) => d.name));
         const r = await serverCall<{ token: string; device?: { id: string } }>(target, "POST", "/devices/mcp", { commands: allowed, name: label });
@@ -118,6 +116,7 @@ export function AppsStep({ client, steps, next, back, skip, onNavigate }: SetupP
                 <BasedButton label={setup.copied ? "Copied" : "Copy"} ariaLabel={`Copy the setup for ${c.name}`} variant="secondary" onClick={() => void copyText(setup.text).then((copied) => setMade((m) => ({ ...m, [c.id]: { ...setup, copied } })))} />
                 <span className="t-desc" role="status">{target ? `Waiting for ${c.name}. This row changes as soon as it asks Based something.` : `Then ask ${c.name}: “What do you know about me in Based?”`}</span>
               </span>
+              {ownMemoryOff(c.id) ? <span className="t-desc">{ownMemoryOff(c.id)}</span> : null}
             </> : null}
           </SetupRow>;
         }) : (
