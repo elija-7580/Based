@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { expect, it } from "vitest";
+import { MCP_CATALOG } from "@based/brain/mcp";
 import { PROVIDERS } from "../chat/aiConfig.js";
 import { AI_APP_CLIENTS } from "../desktop/aiApps.js";
 import { logoFor, logoSymbol, MARKS, modelMark } from "./logoMarks.js";
@@ -24,4 +25,14 @@ it("alle eingebauten Anbieter und KI-Apps haben ein Logo", () => {
     expect(logoFor("model:" + kind)?.kind, kind).toBe("mark");
   }
   for (const { id } of AI_APP_CLIENTS) expect(MARKS[modelMark(id)!], id).toBeDefined();
+});
+
+it("jeder Dienst im Katalog trägt sein Logo; nur für Fireflies gibt es kein freies Zeichen", () => {
+  // „Files on this computer“ ist kein Anbieter und behält das allgemeine Symbol.
+  const plain = MCP_CATALOG.filter((e) => !["mark", "colors", "google"].includes(logoFor("tool:" + e.id)?.kind ?? "")).map((e) => e.id);
+  expect(plain.sort()).toEqual(["filesystem", "fireflies"]);
+  expect(logoFor("account:fastmail")?.kind).toBe("colors");
+  // Ein Name aus der Hand des Nutzers bekommt nie ein Zeichen.
+  expect(logoFor("slack")).toBeUndefined();
+  expect(logoFor("tool:constructor")).toBeUndefined();
 });

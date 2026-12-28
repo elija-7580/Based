@@ -19,6 +19,7 @@ export function ConnectionIcon({ offer, fallback }: { offer: string | undefined;
   if (logo.kind === "letter") return <span className="conn-logo conn-letter" aria-hidden="true">{logo.letter}</span>;
   return <span className="conn-logo" aria-hidden="true">
     {logo.kind === "google" ? <svg viewBox="0 0 48 48" data-logo="google">{GOOGLE_G.map((g) => <path key={g.color} d={g.d} fill={g.color} />)}</svg>
+      : logo.kind === "colors" ? <svg viewBox={logo.mark.viewBox} data-service={logo.id}>{logo.mark.shapes.map((x) => <path key={x.d} d={x.d} fill={x.color ?? "currentColor"} />)}</svg>
       : logo.kind === "cloud" ? <svg viewBox="0 0 24 24" data-logo="cloud" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round"><path d={CLOUD} /></svg>
       : <svg viewBox="0 0 24 24" data-logo={Object.keys(MARKS).find((id) => MARKS[id] === logo.mark)}><path d={logo.mark.d} fill={logo.mark.color ?? "currentColor"} fillRule={logo.mark.evenodd ? "evenodd" : undefined} /></svg>}
   </span>;
