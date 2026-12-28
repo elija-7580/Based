@@ -1,0 +1,4 @@
+** TEST BUILD SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testPad]' started.
+Test Case '-[BasedUITests.BasedUITests testPad]' passed (77.601 seconds).
+** TEST EXECUTE SUCCEEDED **
