@@ -12,9 +12,9 @@ func inlineMarkdown(_ text: String) -> AttributedString {
 struct StateMark: View {
     let state: String
     var size: CGFloat = 20
-    @ScaledMetric(relativeTo: .body) private var scale = 1.0
+    @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
     var body: some View {
-        if state == "running" { ProgressView().controlSize(.small) } else { StateDisc(state: state).frame(width: size * scale, height: size * scale) }
+        if state == "running" { ProgressView().controlSize(.small) } else { StateDisc(state: state).frame(width: size * min(scale, SignGrowth.most), height: size * min(scale, SignGrowth.most)) }
     }
 }
 
@@ -60,29 +60,31 @@ struct StateDisc: View {
 /// How far a project is: the circle closes. The same ring as in the workspace (packages/ui, ProgressCircle).
 struct PartRing: View {
     let part: Double
-    @ScaledMetric(relativeTo: .body) private var size = 21.0
+    @ScaledMetric(relativeTo: .body) private var size: CGFloat = 21
     var body: some View {
         ZStack {
             Circle().stroke(Palette.raised, lineWidth: 3.5)
             Circle().trim(from: 0, to: min(1, max(0, part))).stroke(Color.primary, style: StrokeStyle(lineWidth: 3.5, lineCap: .round)).rotationEffect(.degrees(-90))
         }
-        .frame(width: size, height: size)
+        .frame(width: min(size, 21 * SignGrowth.most), height: min(size, 21 * SignGrowth.most))
         .animation(.snappy, value: part)
     }
 }
 
 struct LetterMark: View {
     let letter: String
-    @ScaledMetric(relativeTo: .body) private var size = 28.0
+    @ScaledMetric(relativeTo: .body) private var size: CGFloat = 28
+    private var side: CGFloat { min(max(28, size), 28 * SignGrowth.most) }
     var body: some View {
-        Text(letter).font(.footnote.weight(.semibold)).foregroundStyle(.primary)
-            .frame(width: max(28, size), height: max(28, size)).background(Palette.well, in: Circle())
+        Text(letter).font(.footnote.weight(.semibold)).foregroundStyle(.primary).dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            .frame(width: side, height: side).background(Palette.well, in: Circle())
     }
 }
 
 struct LeadView: View {
     let lead: RowModel.Lead?
-    @ScaledMetric(relativeTo: .body) private var size = 28.0
+    @ScaledMetric(relativeTo: .body) private var size: CGFloat = 28
+    private var side: CGFloat { min(max(28, size), 28 * SignGrowth.most) }
     var body: some View {
         Group {
             if let symbol = lead?.symbol { SignView(name: symbol).foregroundStyle(lead?.tone == nil ? Palette.quiet : Color(uiColor: Palette.inkColor)) }
@@ -92,7 +94,8 @@ struct LeadView: View {
             else if let state = lead?.state { StateMark(state: state) }
         }
         .font(lead?.tone == nil ? .title3 : .body)
-        .frame(width: max(28, size), height: max(28, size))
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        .frame(width: side, height: side)
         // As on the cards of Home: a page carries its colour wherever it is named.
         .background { if let tone = lead?.tone { RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Palette.desk(tone)) } }
         .accessibilityHidden(true)

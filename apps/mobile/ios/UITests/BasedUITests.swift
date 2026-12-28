@@ -324,6 +324,21 @@ final class BasedUITests: XCTestCase {
         XCTAssertTrue(field.isHittable && app.buttons["Send"].firstMatch.isHittable, "The rows push the field away")
         app.terminate()
 
+        // The largest size there is: signs beside words stop growing, or they lie over each other.
+        try launch(arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        XCTAssertTrue(top.waitForExistence(timeout: 10), "Home does not begin with the day")
+        photo("90d-home-largest-text")
+        press(capsule("Tasks"), "Tasks")
+        photo("90d-tasks-largest-text")
+        press(capsule("Chat"), "Chat")
+        photo("90d-chat-largest-text")
+        press(capsule("Home"), "Home")
+        row("Studio move")
+        XCTAssertTrue(app.textViews["page-text"].firstMatch.waitForExistence(timeout: 15), "The page does not open")
+        pause(1.5)
+        photo("90d-page-largest-text")
+        app.terminate()
+
         try launch()
         XCUIDevice.shared.orientation = .landscapeLeft
         defer { XCUIDevice.shared.orientation = .portrait }

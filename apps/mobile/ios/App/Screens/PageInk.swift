@@ -25,12 +25,14 @@ final class BlockStyle: NSObject {
     /// The room for bullet, number, circle or chevron.
     private(set) lazy var lead: CGFloat = {
         switch look.kind {
-        case "bullet", "toggle": 24
+        case "bullet": max(24, ceil(((look.mark ?? "") as NSString).size(withAttributes: [.font: PageInkFonts.body(digits: false)]).width) + 13)
+        case "toggle": 14 * PageInkFonts.growth + 10
         // "100." needs more room than "1.", and all of them more with large text.
         case "number": max(24, ceil(((look.mark ?? "") as NSString).size(withAttributes: [.font: PageInkFonts.body(digits: true)]).width) + 6)
-        case "todo", "callout": 32
+        case "todo": 22 * PageInkFonts.growth + 10
+        case "callout": max(32, ceil(((look.mark ?? "") as NSString).size(withAttributes: [.font: PageInkFonts.body(digits: false)]).width) + 8)
         case "quote": 16
-        default: look.folds ? 28 : 0
+        default: look.folds ? 14 * PageInkFonts.growth + 14 : 0
         }
     }()
     static let step: CGFloat = 24, pad: CGFloat = 14
@@ -274,9 +276,9 @@ final class BlockFragment: NSTextLayoutFragment {
             UIColor.label.setFill()
             UIBezierPath(roundedRect: CGRect(x: x, y: y + words.top, width: 3, height: words.bottom - words.top), cornerRadius: 1.5).fill()
         case "todo":
-            symbol(look.on ? "checkmark.circle.fill" : "circle", 20, .regular, Palette.quietColor, CGPoint(x: x + 11, y: middle))
+            symbol(look.on ? "checkmark.circle.fill" : "circle", 20, .regular, Palette.quietColor, CGPoint(x: x + 11 * PageInkFonts.growth, y: middle))
         case "toggle":
-            symbol(look.on ? "chevron.down" : "chevron.right", 13, .semibold, Palette.quietColor, CGPoint(x: x + 9, y: middle))
+            symbol(look.on ? "chevron.down" : "chevron.right", 13, .semibold, Palette.quietColor, CGPoint(x: x + 9 * PageInkFonts.growth, y: middle))
         case "bullet", "number", "callout":
             guard let mark = look.mark else { return }
             let font = PageInkFonts.body(digits: look.kind == "number")
@@ -284,12 +286,12 @@ final class BlockFragment: NSTextLayoutFragment {
             NSAttributedString(string: mark, attributes: [.font: font, .foregroundColor: color])
                 .draw(at: CGPoint(x: x + (look.kind == "bullet" ? 5 : 0), y: y + line.minY + first.glyphOrigin.y - font.ascender))
         default:
-            if look.folds { symbol(look.on ? "chevron.down" : "chevron.right", 14, .semibold, Palette.quietColor, CGPoint(x: x + 9, y: middle)) }
+            if look.folds { symbol(look.on ? "chevron.down" : "chevron.right", 14, .semibold, Palette.quietColor, CGPoint(x: x + 9 * PageInkFonts.growth, y: middle)) }
         }
     }
 
     private func symbol(_ name: String, _ size: CGFloat, _ weight: UIImage.SymbolWeight, _ color: UIColor, _ center: CGPoint) {
-        let shape = UIImage.SymbolConfiguration(font: UIFontMetrics(forTextStyle: .body).scaledFont(for: .systemFont(ofSize: size)), scale: .medium)
+        let shape = UIImage.SymbolConfiguration(font: UIFontMetrics(forTextStyle: .body).scaledFont(for: .systemFont(ofSize: size), maximumPointSize: size * SignGrowth.most), scale: .medium)
             .applying(UIImage.SymbolConfiguration(weight: weight))
         guard let image = UIImage(systemName: name, withConfiguration: shape)?.withTintColor(color, renderingMode: .alwaysOriginal) else { return }
         image.draw(at: CGPoint(x: center.x - image.size.width / 2, y: center.y - image.size.height / 2))
@@ -357,6 +359,8 @@ final class BlockFragment: NSTextLayoutFragment {
 
 /// Fonts for what is drawn beside the text. TextKit draws on the main thread, but doesn't say so to the compiler.
 enum PageInkFonts {
+    /// How much larger the signs beside the text are than at the usual size. Smaller text keeps their room.
+    static var growth: CGFloat { min(max(1, UIFontMetrics(forTextStyle: .body).scaledValue(for: 100) / 100), SignGrowth.most) }
     static func height(_ kind: String) -> CGFloat { MainActor.assumeIsolated { PageInk.font(kind).capHeight } }
     static func body(digits: Bool) -> UIFont {
         let base = UIFont.preferredFont(forTextStyle: .body)

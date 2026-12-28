@@ -113,6 +113,8 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         field.addSubview(header)
         hint.text = "Write something…"
         hint.textColor = .tertiaryLabel
+        hint.adjustsFontSizeToFitWidth = true
+        hint.minimumScaleFactor = 0.6
         hint.isAccessibilityElement = false
         field.addSubview(hint)
         view.addSubview(field)
@@ -329,7 +331,7 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         hint.isHidden = !(field.isEditable && doc.settled && (doc.lines.isEmpty || doc.lines.count == 1 && doc.lines[0].kind == "text" && doc.lines[0].text.isEmpty) && field.textStorage.length < 2)
         if !hint.isHidden {
             hint.font = PageInk.font("text")
-            let place = CGRect(x: margin + 1, y: field.textContainerInset.top + 1, width: 240, height: ceil(hint.font.lineHeight))
+            let place = CGRect(x: margin + 1, y: field.textContainerInset.top + 1, width: max(240, field.bounds.width - 2 * margin - 2), height: ceil(hint.font.lineHeight))
             if hint.frame != place { hint.frame = place }
         }
     }

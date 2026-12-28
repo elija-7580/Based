@@ -156,7 +156,7 @@ struct FieldsView: View {
         return look {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 // A drawn sign has no baseline and would stand on the line: its middle belongs to that of the small letters.
-                Image(sign: field.symbol, 17).font(.footnote).frame(width: 20).alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 5 }
+                Image(sign: field.symbol, 17).font(.footnote).dynamicTypeSize(...DynamicTypeSize.xxxLarge).frame(width: 20).alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 5 }
                 Text(field.label).lineLimit(large ? nil : 2).multilineTextAlignment(.leading)
             }
             .font(.subheadline).foregroundStyle(Palette.quiet)
@@ -241,7 +241,7 @@ struct RowTail: View {
 
     private func quiet(_ label: String, _ symbol: String, _ id: String, _ press: @escaping () -> Void) -> some View {
         Button(action: press) {
-            HStack(spacing: 12) { Image(sign: symbol).font(.title3).frame(width: 28, height: 28); Text(label) }
+            HStack(spacing: 12) { Image(sign: symbol).font(.title3).dynamicTypeSize(...DynamicTypeSize.xxxLarge).frame(width: 28, height: 28); Text(label) }
                 .foregroundStyle(Palette.quiet).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(Rectangle())
         }
         .buttonStyle(PressStyle()).accessibilityIdentifier(id)
