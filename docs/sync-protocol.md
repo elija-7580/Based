@@ -256,6 +256,11 @@ older clients see the reply they know:
 TypeScript client asks for `limit=5000&bytes=2097152`: few requests for many small records, and still a bounded
 transaction per page for large ones.
 
+A `pull` or `first` answers `507` if it would contain a block whose live text the server has confirmed but could not write
+as a record (disk full). With the older record, a device would take its own text for deleted elsewhere. The device keeps
+its cursor and asks again. After a server restart the client also no longer counts live text confirmed before it as common
+ground, unless the window never named an earlier version.
+
 ### `GET /sync/v2/first?page=<block id>`
 
 Only if `info.sync.first`, only for the owner's own devices. Records a new device needs first, ahead of the pull:
