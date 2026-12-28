@@ -100,7 +100,8 @@ export function DetailsSection(props: SettingsSectionProps) {
   const [tab, setTab] = useState<DetailTab>("hangs");
   return (
     <VStack gap={3}>
-      <BasedSwitcher label="Details" value={tab} onChange={(v) => setTab(v as DetailTab)} items={DETAIL_TABS.map((t) => ({ id: t.id, label: t.label }))} />
+      {/* Ein Suchtreffer („Crash reports“) öffnet gleich seinen Reiter: reveal.ts. */}
+      <span data-reveal-opens=""><BasedSwitcher label="Details" value={tab} onChange={(v) => setTab(v as DetailTab)} items={DETAIL_TABS.map((t) => ({ id: t.id, label: t.label }))} /></span>
       <div data-testid={`diagnostics-tab-${tab}`}>
         {tab === "hangs" ? <HangsSection {...props} /> : tab === "log" ? <LogSection {...props} /> : tab === "crash" ? <CrashReportsSection {...props} /> : <ReportsSection {...props} />}
       </div>
