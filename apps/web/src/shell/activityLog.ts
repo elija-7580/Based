@@ -144,6 +144,8 @@ export function activityText(e: ActivityEntry, titleOf: (id: string) => string |
     }
     case "booking_link_created": return d.agent ? "An agent created a scheduling link" : "Created a scheduling link";
     case "booking_link_removed": return d.agent ? "An agent removed a scheduling link" : "Removed a scheduling link";
+    case "form_link_created": return "Shared a form with a public link";
+    case "form_link_removed": return "Stopped sharing a form";
     case "connection_added": return `Connected ${CONNECTED[String(d.kind)] ?? "a service"}`;
     case "connection_changed": return `Changed the connection to ${CONNECTED[String(d.kind)] ?? "a service"}`;
     case "connection_removed": return `Disconnected ${CONNECTED[String(d.kind)] ?? "a service"}`;

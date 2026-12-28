@@ -367,6 +367,19 @@ Collab-WebSocket, kein MCP. Öffentlich wird er erst mit `tailscale funnel --bg 
 `shareURL`, das Share-Panel sagt dann „Links open for anyone“. Getrennt von `BASED_PUBLIC_URL`, das in Docker die
 Tailnet-Adresse ist. Test: `test/public-gate.test.ts`, E2E `apps/web/e2e/share-gate.spec.ts`.
 
+### Formulare per Link (28.12.2026)
+
+`form-routes.ts`, `form-page.ts`: „Share form“ in der Formular-Ansicht legt einen Link `/share/v1/form/<id>` an. Wer ihn hat,
+antwortet ohne Based und ohne Konto; jede Antwort wird eine Zeile der Datenbank mit `createdBy: "g-form"` („Form response“).
+Die Seite zeigt nur Titel, Beschreibung, Fragen und Auswahl, nie Antworten oder andere Properties, und wird bei jedem Aufruf aus
+der Ansicht gelesen. Gesperrt, im Papierkorb oder ohne Fragen nimmt sie nichts an. Verwalten darf nur der Besitzer
+(`GET/POST/DELETE /forms/v1/links/<Ansicht>`). „Stop sharing“ schließt die Adresse; erneutes Teilen gibt eine neue. Je Link
+höchstens 60 Antworten in der Minute und 2.000 am Tag. Die Links stehen in der Tabelle `form_links` dieses Servers.
+
+Voraussetzung ist `BASED_SHARE_URL` mit einer HTTPS-Adresse, die Fremde erreichen: die des Tors oben oder, wenn der Server
+selbst schon öffentlich hinter HTTPS steht (Caddy), dessen eigene Adresse. Test: `test/forms.test.ts`, E2E `form-link.spec.ts`.
+Agenten bekommen solche Zeilen mit dem Vermerk, dass der Text von außen kommt (`packages/brain/src/formText.ts`).
+
 ## Telefonregister fürs iPhone (CardDAV, 13.12.2026)
 
 `carddav.ts`: die Personen aus Customers (CRM-Liste und eigene Personen-Datenbank, `allPeople`) mit Telefon oder

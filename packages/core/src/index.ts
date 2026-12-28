@@ -9,7 +9,7 @@ export * from "./model/records.js";
 export { fastBlock, type SharedStrings } from "./model/fast-block.js";
 // BSD-522: Herkunft pro Seite und Block (Regeln; Datenfelder in model/schema.ts).
 export { AUTHOR_KINDS, PAGE_ORIGINS, ProvenanceError, authorID, authorKindOf, checkOriginChange, contentChanged, isPageOrigin, originAfterEdit, type Actor, type Author, type AuthorKind, type PageOrigin } from "./model/provenance.js";
-export { AGENT_PERSON, SQUAD_PERSON, agentPerson, personLabel, personRef, setPersonDirectory, squadPerson, type PersonRef } from "./model/people.js";
+export { AGENT_PERSON, SQUAD_PERSON, agentPerson, formGuest, personLabel, personRef, setPersonDirectory, squadPerson, type PersonRef } from "./model/people.js";
 export { mergeBlockEdit, mergeText } from "./store/merge-edit.js";
 export { arrivedText, mergeConcurrentBlock, mergeConcurrentText, textDistance } from "./store/merge-concurrent.js";
 export { applyProvenance, setPageOrigin } from "./store/provenance-ops.js";
@@ -294,3 +294,7 @@ export type { MentionPart } from "./model/mentionText.js";
 // Notion-Import ohne Token: HTML-Export und eine Beschreibung der Datenbanken.
 export { OFFLINE_FINDING, notionExportDatabases, offlineNotionSource, type OfflineNotionSource, type OfflineStats } from "./interop/notion-offline/source.js";
 export { FINDING as DESCRIPTION_FINDING, OfflineFindings, inspectNotionDescription, parseNotionDescription, type NotionDescription } from "./interop/notion-offline/description.js";
+// Formulare: Fragen, Prüfung, Absenden (App und öffentliche Seite des Servers) und Orte.
+export * from "./store/forms.js";
+export { coordinateError, encodePlace, hasCoordinates, parseCoordinate, parsePlace, type Place } from "./model/place.js";
+export { parseNumberInput } from "./model/numberInput.js";

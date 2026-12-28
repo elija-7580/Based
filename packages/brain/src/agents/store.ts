@@ -3,6 +3,7 @@
 // (⌘Z nimmt keinen Zustandswechsel zurück) – nur das Ausführen eines Plans ist einer (executor.ts).
 import { COMPANY_POLICY_TYPE, companyPolicyRecord, companyVerdictIn, type CompanyPolicyData } from "./companyPolicy.js";
 import { startsForeign, startsRuns } from "./foreignReads.js";
+import { isFormAnswer } from "../formText.js";
 import { cleanScope, mayAppend, writeScope, type AgentWriteScope } from "./writeScope.js";
 import { BACKGROUND_TASKS_MAX, busyConversations, conversationEntries, isConversationTurn, MAIN_CONVERSATION, type ConversationEntry } from "./conversation.js";
 import type { AutoRetry } from "./recovery.js";
@@ -1638,7 +1639,9 @@ export class AgentStore {
     if (!stillTriggers(s.data, cause)) return undefined;
     if (key && (this.store.blocks.has(runID) || this.store.persistence?.tombstone(`block:${runID}`))) return undefined;
     const runs = this.runs();
-    const base = { kind: "schedule" as const, ...(s.data.deviceID !== undefined ? { deviceID: s.data.deviceID } : {}), budgetEUR: s.data.budgetEUR ?? this.main().perTaskEUR ?? 0.5, agentID: s.data.agentID, title: s.name || "Routine", scheduleID: s.id, ...(s.data.projectID ? { projectID: s.data.projectID } : {}) };
+    const base = { kind: "schedule" as const, ...(s.data.deviceID !== undefined ? { deviceID: s.data.deviceID } : {}), budgetEUR: s.data.budgetEUR ?? this.main().perTaskEUR ?? 0.5, agentID: s.data.agentID, title: s.name || "Routine", scheduleID: s.id, ...(s.data.projectID ? { projectID: s.data.projectID } : {}),
+      // Die Zeile kam über den öffentlichen Link eines Formulars: ihr Titel steht schon im Auftrag.
+      ...(cause.subjectID && isFormAnswer(this.store.blocks.get(cause.subjectID)) ? { foreign: true as const } : {}) };
     if (cause.kind !== "manual") {
       // Older devices could assign a random run ID.
       if (key && runs.some((r) => r.data.scheduleID === id && causeOf(r.data)?.key === key)) return undefined;
