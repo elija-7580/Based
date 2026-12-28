@@ -1,0 +1,39 @@
+** TEST BUILD SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testLooks]' started.
+Test Case '-[BasedUITests.BasedUITests testLooks]' passed (247.252 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testTyping]' started.
+Test Case '-[BasedUITests.BasedUITests testTyping]' passed (231.478 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testCalendar]' started.
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:872: error: -[BasedUITests.BasedUITests testCalendar] : XCTAssertTrue failed - The next week did not come
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:874: error: -[BasedUITests.BasedUITests testCalendar] : XCTAssertTrue failed - The swipe went further than one day
+Test Case '-[BasedUITests.BasedUITests testCalendar]' failed (254.133 seconds).
+Test Suite 'BasedUITests' failed at 2026-12-28 15:53:14.474.
+Test Suite 'BasedUITests.xctest' failed at 2026-12-28 15:53:14.476.
+Test Suite 'Selected tests' failed at 2026-12-28 15:53:14.476.
+** TEST EXECUTE FAILED **
+Test Case '-[BasedUITests.BasedUITests testBegun]' started.
+Test Case '-[BasedUITests.BasedUITests testBegun]' passed (342.113 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testTapToWrite]' started.
+Test Case '-[BasedUITests.BasedUITests testTapToWrite]' passed (94.955 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testLanes]' started.
+Test Case '-[BasedUITests.BasedUITests testLanes]' passed (251.634 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testFormTwice]' started.
+Test Case '-[BasedUITests.BasedUITests testFormTwice]' passed (176.854 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testGraph]' started.
+Test Case '-[BasedUITests.BasedUITests testGraph]' passed (167.726 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testStill]' started.
+Test Case '-[BasedUITests.BasedUITests testStill]' passed (164.760 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testTickAndLeave]' started.
+Test Case '-[BasedUITests.BasedUITests testTickAndLeave]' passed (120.165 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testAnswerInChat]' started.
+Test Case '-[BasedUITests.BasedUITests testAnswerInChat]' passed (98.880 seconds).
+** TEST EXECUTE SUCCEEDED **

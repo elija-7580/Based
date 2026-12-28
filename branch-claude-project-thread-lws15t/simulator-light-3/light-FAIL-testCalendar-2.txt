@@ -1,0 +1,144 @@
+XCTAssertTrue failed - The swipe went further than one day
+Attributes: Application, 0x11a8d8a00, pid: 49553, label: 'Based'
+Element subtree:
+ →Application, 0x11a8d8a00, pid: 49553, label: 'Based'
+    Window (Main), 0x11a8d8b40, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x11a8d8c80, {{0.0, 0.0}, {402.0, 874.0}}
+        Other, 0x11a8d8dc0, {{0.0, 0.0}, {402.0, 874.0}}
+          Other, 0x11a8d8f00, {{0.0, 0.0}, {402.0, 874.0}}
+            Other, 0x11a8d9040, {{0.0, 0.0}, {402.0, 874.0}}
+              NavigationBar, 0x11a8d9180, {{0.0, 62.0}, {402.0, 54.0}}, identifier: 'Based.BarsPage'
+                Button, 0x11a8d92c0, {{20.0, 66.0}, {36.0, 36.0}}, identifier: 'native-back', label: 'Back'
+                Button, 0x11a8d9400, {{346.0, 66.0}, {36.0, 36.0}}, identifier: 'native-More', label: 'More'
+              Other, 0x11a8d9540, {{0.0, 0.0}, {402.0, 874.0}}
+                Other, 0x11a8d9680, {{0.0, 0.0}, {402.0, 874.0}}
+                  Other, 0x11a8d97c0, {{0.0, 0.0}, {402.0, 874.0}}
+                    Other, 0x11a8d9a40, {{0.0, 0.0}, {402.0, 874.0}}
+                      Other, 0x11a8d9b80, {{0.0, 0.0}, {402.0, 874.0}}
+                        Other, 0x11a8d9cc0, {{0.0, 0.0}, {402.0, 116.0}}
+                        Other, 0x11a8d9e00, {{0.0, 0.0}, {402.0, 874.0}}
+                          StaticText, 0x11a8da6c0, {{20.0, 123.8}, {152.3, 28.3}}, label: 'January 2027'
+                          Button, 0x11a8d9f40, {{180.3, 116.0}, {73.7, 44.0}}, identifier: 'calendar-today', label: 'Today'
+                          Button, 0x11a8da440, {{254.0, 116.0}, {44.0, 44.0}}, identifier: 'calendar-view', label: 'View', value: Day
+                            Button, 0x11a8da580, {{254.0, 116.0}, {44.0, 44.0}}
+                              Image, 0x11a8da300, {{254.0, 116.0}, {44.0, 44.0}}, identifier: 'calendar.day.timeline.left', label: 'calendar.day.timeline.left'
+                          Button, 0x11a8da080, {{298.0, 116.0}, {44.0, 44.0}}, identifier: 'calendar-search', label: 'Search events'
+                            Image, 0x11a8da1c0, {{298.0, 116.0}, {44.0, 44.0}}
+                          Button, 0x11a8d9900, {{342.0, 116.0}, {44.0, 44.0}}, identifier: 'calendar-options', label: 'View options'
+                            Button, 0x11a8da940, {{342.0, 116.0}, {44.0, 44.0}}
+                              Image, 0x11a8da800, {{342.0, 116.0}, {44.0, 44.0}}
+                          Button, 0x11a8daa80, {{8.0, 160.0}, {55.0, 64.3}}, label: 'Sunday, 27 December', value: Nothing planned
+                            Button, 0x11a8dabc0, {{8.0, 160.0}, {55.0, 64.3}}, label: 'S, 27'
+                              StaticText, 0x11a8dad00, {{31.7, 160.0}, {7.7, 13.3}}, label: 'S'
+                              StaticText, 0x11a8dae40, {{23.4, 184.3}, {24.3, 24.0}}, label: '27'
+                          Button, 0x11a8daf80, {{63.0, 160.0}, {55.3, 64.3}}, label: 'Monday, 28 December', value: 7 items
+                            Button, 0x11a8db0c0, {{63.0, 160.0}, {55.3, 64.3}}, label: 'M, 28'
+                              StaticText, 0x11a8db200, {{85.7, 160.0}, {10.0, 13.3}}, label: 'M'
+                              StaticText, 0x11a8db340, {{78.0, 184.3}, {25.3, 24.0}}, label: '28'
+                          Button, 0x11a8db480, {{118.3, 160.0}, {55.0, 64.3}}, label: 'Tuesday, 29 December', value: 3 items
+                            Button, 0x11a8db5c0, {{118.3, 160.0}, {55.0, 64.3}}, label: 'T, 29'
+                              StaticText, 0x11a8db700, {{142.2, 160.0}, {7.3, 13.3}}, label: 'T'
+                              StaticText, 0x11a8db840, {{133.7, 184.3}, {24.3, 24.0}}, label: '29'
+                          Button, 0x11a8db980, {{173.3, 160.0}, {55.3, 64.3}}, label: 'Wednesday, 30 December', value: 2 items
+                            Button, 0x11a8dbac0, {{173.3, 160.0}, {55.3, 64.3}}, label: 'W, 30'
+                              StaticText, 0x11a8dbc00, {{195.5, 160.0}, {11.0, 13.3}}, label: 'W'
+                              StaticText, 0x11a8dbd40, {{188.8, 184.3}, {24.3, 24.0}}, label: '30'
+                          Button, 0x11a8dbe80, {{228.7, 160.0}, {55.0, 64.3}}, label: 'Thursday, 31 December', value: Nothing planned
+                            Button, 0x11e3f4000, {{228.7, 160.0}, {55.0, 64.3}}, label: 'T, 31'
+                              StaticText, 0x11e3f4140, {{252.5, 160.0}, {7.3, 13.3}}, label: 'T'
+                              StaticText, 0x11e3f4280, {{244.0, 184.3}, {24.3, 24.0}}, label: '31'
+                          Button, 0x11e3f43c0, {{283.7, 160.0}, {55.3, 64.3}}, label: 'Friday, 1 January', value: 1 item
+                            Button, 0x11e3f4500, {{283.7, 160.0}, {55.3, 64.3}}, label: 'F, 1'
+                              StaticText, 0x11e3f4640, {{308.0, 160.0}, {6.7, 13.3}}, label: 'F'
+                              StaticText, 0x11e3f4780, {{305.1, 184.3}, {12.3, 24.0}}, label: '1'
+                          Button, 0x11e3f48c0, {{339.0, 160.0}, {55.0, 64.3}}, label: 'Saturday, 2 January', value: Nothing planned, Selected
+                            Button, 0x11e3f4a00, {{339.0, 160.0}, {55.0, 64.3}}, label: 'S, 2'
+                              StaticText, 0x11e3f4b40, {{362.6, 160.0}, {7.7, 13.3}}, label: 'S'
+                              StaticText, 0x11e3f4c80, {{360.1, 184.3}, {12.7, 24.0}}, label: '2'
+                          ScrollView, 0x11e3f4dc0, {{0.0, 238.7}, {402.0, 635.3}}
+                            Other, 0x11e3f4f00, {{0.0, -465.3}, {402.0, 1474.0}}
+                              ScrollView, 0x11e3f5040, {{50.0, -455.3}, {352.0, 1440.0}}
+                                Other, 0x11e3f5180, {{-66126.0, -455.3}, {130592.0, 1440.0}}
+                                  Other, 0x11e3f52c0, {{-302.0, -455.3}, {1408.0, 1440.0}}
+                                    Other, 0x11e3f5400, {{-302.0, -455.3}, {352.0, 1440.0}}, label: 'Friday, 1 January'
+                                      Other, 0x11e3f5540, {{-302.0, -455.3}, {352.0, 1440.0}}
+                                    Other, 0x11e3f5680, {{50.0, -455.3}, {352.0, 1440.0}}, label: 'Saturday, 2 January'
+                                      Other, 0x11e3f57c0, {{50.0, -455.3}, {352.0, 1440.0}}
+                                    Other, 0x11e3f5900, {{402.0, -455.3}, {352.0, 1440.0}}, label: 'Sunday, 3 January'
+                                      Other, 0x11e3f5a40, {{402.0, -455.3}, {352.0, 1440.0}}
+                                      Button, 0x11e3f5b80, {{403.0, 564.7}, {340.0, 59.0}}, label: 'Print deadline, 17:00 to 18:00'
+                                        StaticText, 0x11e3f5cc0, {{414.0, 578.7}, {87.7, 15.7}}, label: 'Print deadline'
+                                        StaticText, 0x11e3f5e00, {{414.0, 595.3}, {81.7, 14.3}}, label: '17:00 – 18:00'
+                                    Other, 0x11e3f5f40, {{754.0, -455.3}, {352.0, 1440.0}}, label: 'Monday, 4 January'
+                                      Other, 0x11e3f6080, {{754.0, -455.3}, {352.0, 1440.0}}
+                                  Other, 0x11e3f61c0, {{-66126.0, -455.3}, {130592.0, 1440.0}}
+                            Other, 0x11e3f6300, {{369.0, 266.7}, {30.0, 523.3}}, label: 'Vertical scroll bar, 3 pages', value: 76%
+                              Other, 0x11e3f6440, {{396.0, 499.0}, {3.0, 205.0}}
+                            Other, 0x11e3f6580, {{369.0, 266.7}, {30.0, 523.3}}, label: 'Vertical scroll bar, 3 pages', value: 76%
+                              Other, 0x11e3f66c0, {{396.0, 499.0}, {3.0, 205.0}}
+                    WebView, 0x11e3f6800, {{0.0, 0.0}, {402.0, 874.0}}
+                      WebView, 0x11e3f6940, {{0.0, 0.0}, {402.0, 874.0}}
+                        Other, 0x11e3f6a80, {{0.0, 0.0}, {402.0, 874.0}}
+                          Other, 0x11e3f6bc0, {{0.0, 0.0}, {402.0, 170.8}}
+                        WebView, 0x11e3f6d00, {{0.0, 0.0}, {402.0, 874.0}}
+                          Other, 0x11e3f6e40, {{0.0, 0.0}, {402.0, 874.0}}
+                            Other, 0x11e3f6f80, {{0.0, 0.0}, {402.0, 874.0}}
+                              Other, 0x11e3f70c0, {{0.0, 0.0}, {402.0, 874.0}}
+                                Other, 0x11e3f7200, {{0.0, 0.0}, {402.0, 874.0}}, label: 'Based', Focused
+                                  Other, 0x11e3f7340, {{0.0, 0.0}, {402.0, 874.0}}, Focused
+                                    Other, 0x11e3f7480, {{0.0, 0.0}, {402.0, 874.0}}, label: 'main', Focused
+                                      Other, 0x11e3f75c0, {{0.0, 0.0}, {402.0, 10.0}}, Focused
+                                    Other, 0x11e3f7700, {{0.0, 0.0}, {402.0, 10.0}}, label: 'application status', Focused
+                                    Other, 0x11e3f7840, {{0.0, 0.0}, {402.0, 10.0}}, label: 'content information', Focused
+                                      Other, 0x11e3f7980, {{0.0, 0.0}, {402.0, 10.0}}, Focused
+                                  Image, 0x11e3f7ac0, {{0.0, 437.0}, {1.0, 1.0}}, label: 'Examples ready', Focused
+                        Other, 0x11e3f7c00, {{0.0, 0.0}, {402.0, 874.0}}
+                        Other, 0x11e3f7d40, {{369.0, 116.0}, {30.0, 674.0}}, label: 'Vertical scroll bar, 1 page', value: 0%
+                          Other, 0x11e3f7e80, {{396.0, 119.0}, {3.0, 668.0}}
+                        Other, 0x11e3f8000, {{62.0, 757.0}, {278.0, 30.0}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+                          Other, 0x11e3f8140, {{65.0, 784.0}, {272.0, 3.0}}
+                        Other, 0x11e3f8280, {{369.0, 116.0}, {30.0, 674.0}}, label: 'Vertical scroll bar, 1 page', value: 0%
+                          Other, 0x11e3f83c0, {{396.0, 119.0}, {3.0, 668.0}}
+                        Other, 0x11e3f8500, {{62.0, 757.0}, {278.0, 30.0}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+                          Other, 0x11e3f8640, {{65.0, 784.0}, {272.0, 3.0}}
+              ScrollView, 0x11e3f8780, {{0.0, 0.0}, {402.0, 874.0}}
+                Other, 0x11e3f88c0, {{0.0, 0.0}, {402.0, 874.0}}
+                  Other, 0x11e3f8a00, {{0.0, 0.0}, {402.0, 170.8}}
+                Other, 0x11e3f8b40, {{0.0, 0.0}, {402.0, 874.0}}
+                  Other, 0x11e3f8c80, {{0.0, 0.0}, {402.0, 170.8}}
+                    Image, 0x11e3f8dc0, {{-120.0, -166.0}, {642.0, 332.0}}, identifier: 'AdditionalDimmingOverlay'
+                    Other, 0x11e3f8f00, {{0.0, 0.0}, {402.0, 170.8}}
+                      Other, 0x11e3f9040, {{0.0, 0.0}, {402.0, 170.8}}
+                    Other, 0x11e3f9180, {{0.0, 0.0}, {402.0, 170.8}}
+                      Other, 0x11e3f92c0, {{0.0, 0.0}, {402.0, 170.8}}
+                      Other, 0x11e3f9400, {{0.0, 0.0}, {402.0, 170.8}}
+                Other, 0x11e3f9540, {{62.0, 841.0}, {278.0, 30.0}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+                  Other, 0x11e3f9680, {{336.0, 868.0}, {7.0, 3.0}}
+                Other, 0x11e3f97c0, {{62.0, 841.0}, {278.0, 30.0}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+                  Other, 0x11e3f9900, {{336.0, 868.0}, {7.0, 3.0}}
+              Other, 0x11e3f9a40, {{0.0, 0.0}, {402.0, 874.0}}
+                Other, 0x11e3f9b80, {{0.0, 0.0}, {402.0, 874.0}}
+              Other, 0x11e3f9cc0, {{16.0, 798.0}, {370.0, 52.0}}
+                Other, 0x11e3f9e00, {{16.0, 798.0}, {52.0, 52.0}}
+                  Other, 0x11e3f9f40, {{16.0, 798.0}, {52.0, 52.0}}
+                    Button, 0x11e3fa080, {{16.0, 798.0}, {52.0, 52.0}}, identifier: 'native-search', label: 'Search'
+                Other, 0x11e3fa1c0, {{78.0, 798.0}, {246.0, 52.0}}
+                  Other, 0x11e3fa300, {{78.0, 798.0}, {246.0, 52.0}}
+                    Other, 0x11e3fa440, {{78.0, 798.0}, {246.0, 52.0}}
+                      Other, 0x11e3fa580, {{78.0, 798.0}, {246.0, 52.0}}
+                        Button, 0x11e3fa6c0, {{78.0, 798.0}, {190.0, 52.0}}, identifier: 'native-ask', label: 'No model yet'
+                          StaticText, 0x11e3fa800, {{96.0, 813.7}, {101.3, 20.3}}, label: 'No model yet'
+                        Button, 0x11e3fa940, {{268.0, 798.0}, {56.0, 52.0}}, identifier: 'native-speak', label: 'Record an idea'
+                Other, 0x11e3faa80, {{334.0, 798.0}, {52.0, 52.0}}
+                  Other, 0x11e3fabc0, {{334.0, 798.0}, {52.0, 52.0}}
+                    Button, 0x11e3fad00, {{334.0, 798.0}, {52.0, 52.0}}, identifier: 'native-create', label: 'New event'
+    Window, 0x11e3fae40, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x11e3faf80, {{0.0, 0.0}, {402.0, 874.0}}
+        Other, 0x11e3fb0c0, {{0.0, 0.0}, {402.0, 874.0}}
+Path to element:
+ →Application, 0x11a8d8a00, pid: 49553, label: 'Based'
+Query chain:
+ →Find: Target Application 'com.friedrich-ulrich.based.next'
+  Output: {
+    Application, 0x11e3fb200, pid: 49553, label: 'Based'
+  }
