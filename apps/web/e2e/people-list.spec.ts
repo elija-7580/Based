@@ -41,15 +41,17 @@ for (const theme of ["light", "dark"] as const) {
     await ready(page, "customers");
     const seeded = await customers<{ personID: string }>(page, { op: "seed", companies: 6 });
     await customers(page, { op: "update", id: seeded.personID, patch: { title: "Head of Sales" } });
-    await page.reload();
+    // Kein Neuladen: WebKit hat im flüchtigen Testprofil kein OPFS, die Daten wären weg. Nur den Bereich neu öffnen.
+    await page.goto("/#home");
+    await expect(page.getByTestId("customers-screen")).toHaveCount(0);
     await ready(page, "customers");
     const list = page.getByTestId("customers-people");
     const rows = list.locator("a.row");
     const count = page.getByTestId("customers-count");
     const bar = page.getByTestId("people-selected");
+    await expect(list.locator(".cust-col-role").filter({ hasText: "Head of Sales" })).toBeVisible();
     const all = await rows.count();
     expect(all).toBeGreaterThan(5);
-    await expect(list.locator(".cust-col-role").filter({ hasText: "Head of Sales" })).toBeVisible();
 
     // X, ⇧X, ⌘A, Esc; ein Klick auf das Kästchen öffnet die Person nicht, nichts verrutscht
     const top = async () => (await rows.nth(1).boundingBox())!.y;
