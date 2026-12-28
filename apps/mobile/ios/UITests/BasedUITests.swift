@@ -1436,8 +1436,13 @@ final class BasedUITests: XCTestCase {
             pause(1)
         }
         let middle = CGVector(dx: 0.5, dy: 0.5)
-        moving.coordinate(withNormalizedOffset: middle).press(forDuration: 1, thenDragTo: code.coordinate(withNormalizedOffset: middle), withVelocity: .slow, thenHoldForDuration: 1.6)
-        for _ in 0..<10 where group.value as? String != "Code" { pause(0.5) }
+        // The row is dragged once it has been lifted. On a busy Mac that came after a second, when the finger was already on its
+        // way, and nothing was dragged. So it waits for the menu, and a second try starts sooner.
+        for hold in [Self.long, 1] where group.value as? String != "Code" {
+            moving.coordinate(withNormalizedOffset: middle).press(forDuration: hold, thenDragTo: code.coordinate(withNormalizedOffset: middle), withVelocity: .slow, thenHoldForDuration: 1.6)
+            for _ in 0..<10 where group.value as? String != "Code" { pause(0.5) }
+            dismissMenu("Duplicate")
+        }
         // Below the heading of its new group, not only below the first row of the old one.
         XCTAssertGreaterThan(moving.frame.midY, named("Code").frame.midY, "The row did not move")
         photo("82c-table-moved")
