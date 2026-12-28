@@ -14,7 +14,8 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import { addConnection, AgentStore, MAIN_AGENT_ID, type NewConnection } from "@based/brain";
 import { afterEach, describe, expect, it } from "vitest";
 import { BridgeHub } from "../src/bridge.js";
-import { addressRefusal, serviceAddress, splitCommand } from "../src/own-services.js";
+import { splitCommand } from "@based/brain/mcp";
+import { addressRefusal, serviceAddress } from "../src/own-services.js";
 import { SharedAccounts, sharedAccountFiles } from "../src/shared-accounts.js";
 import { runScope, SharedConnectionTools } from "../src/shared-tools.js";
 import { auth, get, post, startApp, TOKEN } from "./helpers.js";

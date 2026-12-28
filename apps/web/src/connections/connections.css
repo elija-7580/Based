@@ -137,3 +137,12 @@
 .setup-options > .row { flex: none; }
 .setup-options .setup-description { display: grid; min-width: 0; }
 .setup-options .setup-description > * { overflow-wrap: anywhere; }
+
+/* Eigener Dienst (OwnServiceForm.tsx): Wahl mit Namen darüber; das Gefundene hinter einer Linie, je Aktion eine Zeile. */
+.conn-choice { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); min-width: 0; }
+.conn-choice .t-label { user-select: none; }
+.conn-found { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; padding-top: var(--space-3); border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.conn-actions-list { list-style: none; margin: 0; padding: 0; }
+.conn-actions-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--space-3); align-items: baseline; padding-block: var(--space-2); border-bottom: 1px solid var(--line); }
+.conn-actions-list .t-desc { grid-column: 1 / -1; }
+.conn-action-name { font-family: var(--font-mono); font-size: var(--type-description-size); }

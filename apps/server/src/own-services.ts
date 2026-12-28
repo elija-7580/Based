@@ -320,18 +320,3 @@ export async function checkService(input: { url: string; signIn: OwnSignIn; netw
   if (first.status >= 500) throw new OwnServiceError(`The service answers with an error (HTTP ${first.status}).`);
   return result("api", url.replace(/[?#].*$/, "").replace(/\/+$/, ""), at.hostname, []);
 }
-
-/** Befehlszeile in Befehl und Angaben teilen (Anführungszeichen halten zusammen, keine Shell). */
-export function splitCommand(line: string): string[] {
-  const out: string[] = [];
-  let cur = "", quote = "", open = false;
-  for (const c of line.trim()) {
-    if (quote) { if (c === quote) quote = ""; else cur += c; }
-    else if (c === '"' || c === "'") { quote = c; open = true; }
-    else if (/\s/.test(c)) { if (cur || open) out.push(cur); cur = ""; open = false; }
-    else cur += c;
-  }
-  if (quote) throw new OwnServiceError("A quotation mark is missing in the command.");
-  if (cur || open) out.push(cur);
-  return out;
-}
