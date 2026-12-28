@@ -144,6 +144,8 @@ export interface RunData {
   captureIdea?: { receiptID: string; sourceID: string; pageID?: string };
   /** Das Gespräch, zu dem der Lauf gehört (28.12.2026, conversation.ts): eine Nachricht (`kind: chat`) oder ein Auftrag daneben. */
   conversation?: string;
+  /** Eine Nachricht im Gespräch: Nach der Antwort merkt sich Based, was der Nutzer darin entschieden hat (28.12.2026, seine Einstellung am Gerät). */
+  keepDecisions?: boolean;
   [key: string]: unknown;
 }
 

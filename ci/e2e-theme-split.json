@@ -195,6 +195,9 @@
   "Home: eine Mail wird in der Vorschau freigegeben, mit Empfängern (1728, {theme})",
   "Home: eine Mail wird in der Vorschau freigegeben, mit Empfängern (900, {theme})"
  ],
+ "main-conversation.spec.ts": [
+  "Main agent ({theme}): Eine Entscheidung merkt sich Based unter der Antwort, mit Undo; Unklares fragt es"
+ ],
  "meeting-follow-up.spec.ts": [
   "Meeting task returns to the original passage from a contact ({theme})"
  ],

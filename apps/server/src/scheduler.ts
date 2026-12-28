@@ -7,7 +7,7 @@
 // überstehen einen Neustart und geben den Platz für andere Projekte frei. Die Antwort der App kommt über Sync.
 import { randomUUID } from "node:crypto";
 import { workspaceEvents } from "@based/brain/calendar";
-import { onAgentDevice, TaskRowAgents, RunRows, RUN_TYPE, SCHEDULE_TYPE, type RankAgentFacts, type RoutineJournal, AgentRunner, AgentStore, CALENDAR_START_WINDOW_MS, pagePathCandidates, calendarFires, nextCalendarFire, toMs, ChatStore, MAX_LEAD_MINUTES, triggerOf, mailFires, RoutineWatcher, type RoutineFire, type RoutineMailEvent, type AgentRunBackend, type AgentRunnerOptions, type Rec, type RunApproval, type RunData } from "@based/brain";
+import { AgentBrain, onAgentDevice, TaskRowAgents, RunRows, RUN_TYPE, SCHEDULE_TYPE, type RankAgentFacts, type RoutineJournal, AgentRunner, AgentStore, CALENDAR_START_WINDOW_MS, pagePathCandidates, calendarFires, nextCalendarFire, toMs, ChatStore, MAX_LEAD_MINUTES, triggerOf, mailFires, RoutineWatcher, type RoutineFire, type RoutineMailEvent, type AgentRunBackend, type AgentRunnerOptions, type Rec, type RunApproval, type RunData } from "@based/brain";
 import { isTaskTracker, parseKey, type WorkspaceStore } from "@based/core";
 import { configuredReplays } from "./replay.js";
 import { BackgroundProjects } from "./background.js";
@@ -55,6 +55,7 @@ function approvalGate(ledger: EffectLedger): NonNullable<AgentRunnerOptions["app
 /** Run-Backend direkt über den Server-Store (gleiche Records wie über Sync v2). */
 export function storeRunBackend(agents: AgentStore, chats: ChatStore, rankFacts?: RankAgentFacts): AgentRunBackend {
   const a = <T>(f: () => T) => Promise.resolve().then(f);
+  const brain = new AgentBrain(agents.store);
   return {
     runs: () => a(() => agents.runs()), run: (id) => a(() => agents.run(id)), claimRun: (id, o) => a(() => agents.claimRun(id, o)), updateRun: (id, p) => a(() => agents.updateRun(id, p)),
     createRun: (d) => a(() => agents.createRun(d)), main: () => a(() => agents.main()), agents: () => a(() => agents.agents()), projects: () => a(() => agents.projects()),
@@ -66,6 +67,7 @@ export function storeRunBackend(agents: AgentStore, chats: ChatStore, rankFacts?
     contextPack: (id) => rankFacts ? agents.rankedContextPack(id, rankFacts) : a(() => agents.contextPack(id)),
     plans: () => a(() => agents.plans()),
     conversation: () => a(() => agents.conversation()),
+    memories: () => a(() => brain.memories()), saveOwn: (m) => a(() => brain.saveOwn(m)),
   };
 }
 
