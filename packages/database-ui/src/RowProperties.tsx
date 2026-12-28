@@ -19,7 +19,7 @@ function isEmptyCell(row: Block, p: PropertySchema): boolean {
 
 export function RowProperties({ rowID }: { rowID: string }) {
   const prefix = useId();
-  const { store, db, locked } = useDB();
+  const { store, db, engine, locked } = useDB();
   const row = store.blocks.get(rowID);
   const [editing, setEditing] = useState<{ rowID: string; propID: string; anchor: HTMLElement } | null>(null);
   // Vor/Zurück im Peek zeigt eine andere Zeile in denselben Feldern: ein offenes Feld gehört zur vorigen.
@@ -29,6 +29,8 @@ export function RowProperties({ rowID }: { rowID: string }) {
     // Lauf eines Agenten: steht das Ergebnis auf der Seite, wäre die Kurzfassung hier dasselbe noch einmal.
     && !(p.id === RUN_ROW_PROPERTIES.summary && row.props?.runResult !== undefined && isAppProperty(store, db, p.id)));
   const editingProp = editing ? props.find((p) => p.id === editing.propID) : undefined;
+  // Eine automatisch zugeordnete Seite steht nicht in der Zeile, zu sehen ist sie trotzdem.
+  const matched = (p: PropertySchema) => { const v = p.type === "relation" && p.relation?.rowMatch ? engine.value(row, p, db) : undefined; return v?.t === "list" && v.v.length > 0; };
   const toggle = (p: PropertySchema) => {
     const c = valueCase(row.values?.[p.id]);
     setValue(store, row.id, p.id, pv("checkbox", !(c?.[0] === "checkbox" && c[1] === true)));
@@ -48,7 +50,7 @@ export function RowProperties({ rowID }: { rowID: string }) {
               onClick: (e: React.MouseEvent<HTMLElement>) => { if (!(e.target as HTMLElement).closest("a")) open(e.currentTarget); },
               onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); open(e.currentTarget); } },
             } : {})}>
-              {isEmptyCell(row, p)
+              {isEmptyCell(row, p) && !matched(p)
                 ? <span className="dbui-hint">Empty</span>
                 : <CellView row={row} prop={p} wrap {...(!locked && p.type === "checkbox" && !isAppProperty(store, db, p.id) ? { onToggleCheckbox: () => toggle(p) } : {})} />}
             </div>

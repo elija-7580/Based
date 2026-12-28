@@ -172,8 +172,9 @@ class MailPen {
         question = ""
         // The words it was about are gone.
         asking = null
-        from = 0
-        to = 0
+        // Whoever opens a text that was begun goes on writing behind it.
+        from = (text.length - 1).coerceAtLeast(0)
+        to = from
         turned = false
         view?.show(true)
         settle()

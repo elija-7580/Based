@@ -30,8 +30,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.runtime.Composable
@@ -43,6 +45,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -56,11 +59,9 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.testTag
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.friedrichulrich.based.Draft
 import com.friedrichulrich.based.Haptics
@@ -255,7 +256,7 @@ private fun Activity(shell: Shell, doc: PageDoc, model: TalkModel, ask: (Asked) 
                 Words(post.line + " · " + post.`when`, Modifier.weight(1f), Type.sub, palette.quiet)
                 SignView("chevron.right", size = 15.dp, color = palette.quiet)
             } else Row(led.padding(vertical = 10.dp), Arrangement.spacedBy(12.dp)) {
-                LetterMark(post.who.take(1).uppercase())
+                LetterMark(firstLetter(post.who))
                 Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
                     Row(Modifier.heightIn(min = 28.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
                         Words(post.who, style = Type.sub.semi(), lines = 1)
@@ -330,7 +331,11 @@ private fun WriteSheet(
     shell: Shell, drafts: PageDrafts, name: String, title: String, about: String, button: String, old: String = "", unit: String = "", hint: String = "", keys: String? = null,
     long: Boolean = false, many: Boolean = false, once: Boolean = false, close: () -> Unit, send: suspend (String) -> String?,
 ) {
-    var value by remember { mutableStateOf((drafts[name]?.text ?: old).let { TextFieldValue(it, TextRange(it.length)) }) }
+    // Changed at once and not with the next picture: after Return the field is empty before the next letter arrives.
+    val field = remember { TextFieldState(drafts[name]?.text ?: old) }
+    /** What of it is known here. The rest the hand has written since. */
+    val known = remember { arrayOf(field.text.toString()) }
+    fun put(text: String) { known[0] = text; field.setTextAndPlaceCursorAtEnd(text) }
     var error by remember { mutableStateOf<String?>(null) }
     /** On its way, perhaps since before this sheet was opened again. */
     val busy = drafts.busy(name)
@@ -339,10 +344,11 @@ private fun WriteSheet(
     /** Of several: the sheet goes once all of them have arrived. */
     var ends by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
-    fun next() { drafts.next(name)?.let { value = TextFieldValue(it.text, TextRange(it.text.length)); error = it.why } }
+    fun next() { drafts.next(name)?.let { put(it.text); error = it.why } }
     LaunchedEffect(Unit) { focus.requestFocus() }
+    LaunchedEffect(Unit) { snapshotFlow { field.text.toString() }.collect { if (it != known[0]) { known[0] = it; error = null; ends = false; drafts.keep(name, it, old) } } }
     val refused = if (many) drafts.refused else emptyList()
-    LaunchedEffect(refused) { if (refused.isNotEmpty()) { ends = false; if (value.text.isEmpty()) next() else error = refused.first().why } }
+    LaunchedEffect(refused) { if (refused.isNotEmpty()) { ends = false; if (field.text.isEmpty()) next() else error = refused.first().why } }
     val open = drafts.open
     LaunchedEffect(ends, open) { if (ends && open == 0) { shell.haptics.play(Haptics.Kind.Success); close() } }
     // The answer finds whichever sheet stands here by then.
@@ -350,12 +356,12 @@ private fun WriteSheet(
     val answer = drafts.answer(name)
     LaunchedEffect(answer) { if (answer != null && answer !== first) { if (answer.why == null) close() else error = answer.why } }
     fun go() {
-        val sent = value.text
+        val sent = field.text.toString()
         if (many && sent.isBlank() && drafts.refused.isNotEmpty()) { next(); return }
         if (many && sent.isBlank() && drafts.open > 0) { ends = true; return }
         if (many && sent.isNotBlank()) {
             // The field is free at once, so what is typed while the last one is on its way stays whole.
-            value = TextFieldValue("")
+            put("")
             error = null
             shell.haptics.play(Haptics.Kind.Soft)
             val one = drafts.hand(name, sent)
@@ -369,11 +375,11 @@ private fun WriteSheet(
     val quiet = palette.quiet
     Sheeted(title, about, close, { TextButton(button, color = palette.accent, style = Type.body.semi(), enabled = !busy && !ends) { go() } }, { if (!many && !busy) drafts.drop(name); close() }) {
         Row(Modifier.padding(horizontal = 20.dp).padding(top = 10.dp, bottom = if (long) 24.dp else 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            BasicTextField(value, { next -> if (next.text != value.text) { error = null; ends = false; drafts.keep(name, next.text, old) }; value = next }, Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = if (unit.isEmpty()) title else "$title in $unit"; testTag = "row-write" },
+            BasicTextField(field, Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = if (unit.isEmpty()) title else "$title in $unit"; testTag = "row-write" },
                 // What goes out now is what the answer is about: nothing more is written into it until then.
-                readOnly = busy, singleLine = !long, minLines = if (long) 3 else 1, maxLines = if (long) 12 else 1, textStyle = Type.strong.copy(color = palette.text, fontWeight = null), cursorBrush = SolidColor(palette.accent),
+                readOnly = busy, lineLimits = if (long) TextFieldLineLimits.MultiLine(3, 12) else TextFieldLineLimits.SingleLine, textStyle = Type.strong.copy(color = palette.text, fontWeight = null), cursorBrush = SolidColor(palette.accent),
                 keyboardOptions = KeyboardOptions(if (keys == null) KeyboardCapitalization.Sentences else KeyboardCapitalization.None, keys == null, when (keys) { "number" -> KeyboardType.Decimal; "url" -> KeyboardType.Uri; "email" -> KeyboardType.Email; "phone" -> KeyboardType.Phone; else -> KeyboardType.Text }, if (long) ImeAction.Default else ImeAction.Done),
-                keyboardActions = KeyboardActions { go() }, decorationBox = { inner -> Box { if (value.text.isEmpty()) Words(hint, style = Type.strong.copy(fontWeight = null), color = quiet, lines = 1); inner() } })
+                onKeyboardAction = { go() }, decorator = { inner -> Box { if (field.text.isEmpty()) Words(hint, style = Type.strong.copy(fontWeight = null), color = quiet, lines = 1); inner() } })
             if (unit.isNotEmpty()) Words(unit, color = quiet)
         }
         val why = error

@@ -14,7 +14,7 @@ import { MAP_HEIGHTS } from "../map/geo.js";
 import { mapProperty } from "../layouts/Map.js";
 import { groupable, groupProperty } from "../layouts/shared.js";
 import { PropertyPicker } from "./PropertyPicker.js";
-import { Icon, leaveOnEnter, MenuItem, MenuLabel, MenuSeparator, Popover, VIEW_ICONS, type Anchor } from "../ui.js";
+import { composing, Icon, leaveOnEnter, MenuItem, MenuLabel, MenuSeparator, Popover, VIEW_ICONS, type Anchor } from "../ui.js";
 
 export const LAYOUTS = ["table", "board", "list", "gallery", "chart", "calendar", "timeline", "form", "map"];
 const LAYOUT_LABELS: Record<string, string> = { table: "Table", board: "Board", list: "List", gallery: "Gallery", chart: "Chart", calendar: "Calendar", timeline: "Timeline", dashboard: "Dashboard", form: "Form", map: "Map" };
@@ -323,8 +323,10 @@ export function ViewSettings({ view, anchor, onClose, groups, onDeleted, onSelec
   canDelete?: boolean | undefined;
 }) {
   const { store, db, locked } = useDB();
-  const [name, setName] = useState(view.name);
-  const commit = () => { const n = name.trim(); if (n && n !== view.name) renameView(store, view.id, n); };
+  // Nur, was hier getippt wurde (wie beim Namen einer Property): sonst käme ein inzwischen geänderter Name wieder zurück.
+  const [typed, setName] = useState<string>();
+  const name = typed ?? view.name;
+  const commit = () => { const n = typed?.trim(); if (n && n !== view.name) renameView(store, view.id, n); setName(undefined); };
   const close = () => { commit(); onClose(); };
   const isWidget = view.widgetOf !== undefined;
   const inline = useContext(InlineView) !== null && !isWidget;
@@ -349,7 +351,7 @@ export function ViewSettings({ view, anchor, onClose, groups, onDeleted, onSelec
           <div className="dbui-option-field">
             <span className="dbui-menu-icon" aria-hidden><Icon name={VIEW_ICONS[t] ?? "table"} /></span>
             <input className="dbui-input bare" aria-label="View name" value={name} disabled={locked} onChange={(e) => setName(e.target.value)} onBlur={commit}
-              onKeyDown={(e) => { if (e.key === "Enter") close(); }} />
+              onKeyDown={(e) => { if (e.key === "Enter" && !composing(e)) close(); }} />
           </div>
           {rows.length > 0 && (
             <div className="dbui-settings-pages" role="menu" aria-label="View options">

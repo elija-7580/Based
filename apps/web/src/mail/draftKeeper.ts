@@ -28,8 +28,10 @@ export interface DraftChange { key: string; kept: KeptDraft | undefined; files?:
 /** Dieses Gerät behält gerade gar nichts (privater Modus, gesperrter Speicher): Entwürfe gelten nur für die Sitzung. */
 export class DraftsSessionOnly extends Error {}
 
-type Row = { id: string; server: string; key: string; draft: MailDraft; open: boolean; order?: SendOrder };
-const rowID = (server: string, key: string) => JSON.stringify([server, key]);
+/** `at`: wann geschrieben. Fehlt an Zeilen von früher; deren `id` nennt außerdem nur Server und Platz. */
+type Row = { id: string; server: string; key: string; draft: MailDraft; open: boolean; order?: SendOrder; at?: number };
+/** Je Entwurf eine Zeile, nicht je Platz: zwei Tabs beginnen beide an „new“ und überschrieben sich sonst (Astra E7-001). */
+const rowID = (server: string, key: string, uid: string | undefined) => JSON.stringify(uid ? [server, key, uid] : [server, key]);
 
 /** Gesperrter Speicher meldet sich schon beim Öffnen; alles andere (kein Platz, Fehler beim Schreiben) kann wieder gehen. */
 const refused = (e: unknown) => (e instanceof DOMException && (e.name === "SecurityError" || e.name === "InvalidStateError") ? new DraftsSessionOnly(e.message) : e);
@@ -63,37 +65,67 @@ async function run<T>(mode: IDBTransactionMode, work: (drafts: IDBObjectStore, f
   }
 }
 
-const putAll = (server: string, changes: readonly DraftChange[]) => run("readwrite", (drafts, files) => {
-  for (const { key, kept, files: attached } of changes) {
-    const id = rowID(server, key);
-    if (!kept) {
-      drafts.delete(id);
-      files.delete(id);
-    } else {
-      const { files: _, ...draft } = kept.draft;
-      drafts.put({ id, server, key, draft, open: kept.open, ...(kept.order ? { order: kept.order } : {}) } satisfies Row);
-      if (attached?.length) files.put({ id, files: [...attached] });
-      else if (attached) files.delete(id);
-    }
-  }
-  return () => undefined;
-});
+export function deviceDrafts(): DraftKeeper | undefined {
+  if (typeof indexedDB === "undefined") return undefined;
+  /** Zeilen, die dieses Fenster an einem Platz geladen oder geschrieben hat. Nur sie nimmt es weg, nie die eines anderen Tabs. */
+  const own = new Map<string, Set<string>>();
+  /** Zeilen, deren Anhänge dieses Fenster schon abgelegt weiß. */
+  const filed = new Set<string>();
+  const placeOf = (server: string, key: string) => {
+    const place = JSON.stringify([server, key]), ids = own.get(place) ?? new Set<string>();
+    own.set(place, ids);
+    return ids;
+  };
+  /** Eine Zeile gehört zu genau einem Platz. */
+  const settle = (server: string, key: string, id: string) => { for (const ids of own.values()) ids.delete(id); placeOf(server, key).add(id); };
 
-export const deviceDrafts = (): DraftKeeper | undefined => typeof indexedDB === "undefined" ? undefined : {
-  load: (server) => run("readonly", (drafts, files) => {
-    const rows = drafts.getAll() as IDBRequest<Row[]>;
-    const kept = files.getAll() as IDBRequest<{ id: string; files: File[] }[]>;
-    return () => {
-      const attached = new Map(kept.result.map((f) => [f.id, f.files]));
-      return Object.fromEntries(rows.result.filter((r) => r.server === server).map((r) => {
-        const own = attached.get(r.id);
-        return [r.key, { open: r.open, draft: own?.length ? { ...r.draft, files: own } : r.draft, ...(r.order ? { order: r.order } : {}) }];
-      }));
-    };
-  }),
-  put: (server, key, kept, files) => putAll(server, [{ key, kept, files }]),
-  putAll,
-};
+  const putAll = (server: string, changes: readonly DraftChange[]) => {
+    const written = new Set<string>(), gone = new Set<string>(), rows: { row: Row; attached: readonly File[] | undefined }[] = [];
+    const at = Date.now();
+    for (const { key, kept, files } of changes) {
+      for (const id of placeOf(server, key)) gone.add(id);
+      if (!kept) continue;
+      const { files: all, ...draft } = kept.draft, id = rowID(server, key, draft.uid);
+      written.add(id);
+      rows.push({ row: { id, server, key, draft, open: kept.open, at, ...(kept.order ? { order: kept.order } : {}) }, attached: files ?? (filed.has(id) ? undefined : all ?? []) });
+      settle(server, key, id);
+      filed.add(id);
+    }
+    for (const id of gone) if (!written.has(id)) filed.delete(id);
+    return run("readwrite", (drafts, files) => {
+      for (const id of gone) if (!written.has(id)) { drafts.delete(id); files.delete(id); }
+      for (const { row, attached } of rows) {
+        drafts.put(row);
+        if (attached?.length) files.put({ id: row.id, files: [...attached] });
+        else if (attached) files.delete(row.id);
+      }
+      return () => undefined;
+    });
+  };
+
+  return {
+    load: (server) => run("readonly", (drafts, files) => {
+      const rows = drafts.getAll() as IDBRequest<Row[]>;
+      const kept = files.getAll() as IDBRequest<{ id: string; files: File[] }[]>;
+      return () => {
+        const attached = new Map(kept.result.map((f) => [f.id, f.files])), found: Record<string, KeptDraft> = {}, places = new Map<string, string>();
+        // Der jüngste behält den Platz, ältere aus anderen Tabs warten daneben (dieselbe Form wie `asideKey`).
+        for (const r of rows.result.filter((x) => x.server === server).sort((a, b) => (b.at ?? 0) - (a.at ?? 0))) {
+          const uid = r.draft.uid, again = uid && places.get(uid);
+          if (again) { settle(server, again, r.id); continue; }
+          const key = found[r.key] ? `${r.key.split("\n")[0]!}\n${uid ?? r.id}` : r.key, files = attached.get(r.id);
+          found[key] = { open: r.open, draft: files?.length ? { ...r.draft, files } : r.draft, ...(r.order ? { order: r.order } : {}) };
+          if (uid) places.set(uid, key);
+          settle(server, key, r.id);
+          filed.add(r.id);
+        }
+        return found;
+      };
+    }),
+    put: (server, key, kept, files) => putAll(server, [{ key, kept, files }]),
+    putAll,
+  };
+}
 
 /**
  * Wem die Entwürfe auf diesem Gerät gehören: Server und angemeldetes Konto. Ein Admin hat am selben Server ein eigenes

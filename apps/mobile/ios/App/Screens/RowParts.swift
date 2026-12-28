@@ -373,16 +373,33 @@ struct CheckBox: View {
 
 /// What was written on the sheets of a page and has not arrived, by sheet. It outlasts them, and the page as well (ScreenStore).
 @MainActor final class PageDrafts {
+    private let page: String
     private var texts: [String: String] = [:]
+    /// What was begun before the app ended has been looked up.
+    private var looked = false
+    init(page: String) { self.page = page }
     /// Sub-tasks on their way, and those that were refused.
     let subtasks = WriteQueue()
     var isEmpty: Bool { texts.isEmpty && subtasks.isEmpty }
     subscript(sheet: String) -> String? {
-        get { texts[sheet] }
-        set { texts[sheet] = newValue }
+        get { look(); return texts[sheet] }
+        set {
+            look()
+            texts[sheet] = newValue
+            guard !Self.loose(sheet) else { return }
+            BegunTexts.keep(BegunTexts(sheets: texts.filter { !Self.loose($0.key) && !($0.value.isEmpty && ["comment", "subtask"].contains($0.key)) }), of: name)
+        }
+    }
+    private var name: String { "page:" + page }
+    /// Text of the page itself that was refused belongs to this one state of it.
+    private static func loose(_ sheet: String) -> Bool { sheet.hasPrefix("kept-") }
+    private func look() {
+        guard !looked, BegunTexts.room != nil else { return }
+        looked = true
+        texts.merge(BegunTexts.of(name).sheets) { mine, _ in mine }
     }
     /// Only what was sent goes. Meanwhile something else may have been written there.
-    func arrived(_ sheet: String, _ text: String) { if texts[sheet] == text { texts[sheet] = nil } }
+    func arrived(_ sheet: String, _ text: String) { if self[sheet] == text { self[sheet] = nil } }
 }
 
 /// Names handed over one after the other. One that was refused waits here for itself, also when the sheet is gone.

@@ -75,28 +75,32 @@ export function quickCommands(query: string, opts: { ai: boolean; create: readon
   const view = { ai: opts.ai, server: !!syncConfig.get() && !isGuest() };
   const pages = listedSettingsPages(visibleSettingsPages(SETTINGS_PAGES, view).filter((p) => settingsPageVisible(p.id)), settingsRegistry, view);
   const settings = fold(query).trim().length < 3 ? [] : searchSettings(query, pages, settingsRegistry, view, 3)
-    .map((h): QuickCommand => ({ id: SETTING + (h.page === "sync" && /^(Add|Pair) a device$/.test(h.label) ? "pair/" : h.page + "/" + (h.section ?? "")), label: h.label, keywords: [], icon: "settings", noun: "Setting", ...(h.where !== "Page" && h.where !== h.label ? { where: h.where } : {}) }));
+    .map((h): QuickCommand => ({ id: SETTING + (h.page === "sync" && /^(Add|Pair) a device$/.test(h.label) ? "pair/" : [h.page, h.section ?? "", ...(h.item ? ["i", encodeURIComponent(h.item)] : h.row ? ["r", encodeURIComponent(h.row)] : [])].join("/")), label: h.label, keywords: [], icon: "settings", noun: "Setting", ...(h.where !== "Page" && h.where !== h.label ? { where: h.where } : {}) }));
   return isCreating(query)
     ? { create: create.slice(0, 4), more: [...places.slice(0, 2), ...settings.slice(0, 1)] }
     : { create: [], more: [...places.slice(0, 3), ...create.slice(0, 3), ...settings] };
 }
 
-export type QuickTarget = { create: string } | { route: Route; section?: string };
+export type QuickTarget = { create: string } | { route: Route; section?: SettingsTarget };
+
+/** Stelle in den Einstellungen: ein Abschnitt und darin (wenn bekannt) die Zeile, siehe SettingsHit. */
+export interface SettingsTarget { section: string; row?: string; item?: string }
 
 /** Kennung eines Befehls → was zu tun ist. */
 export function parseQuickCommand(id: string): QuickTarget | undefined {
   if (id.startsWith(CREATE)) return { create: id.slice(CREATE.length) };
   if (id.startsWith(GO)) return { route: routeFromHash(id.slice(GO.length)) };
   if (!id.startsWith(SETTING)) return undefined;
-  const [page = "", section] = id.slice(SETTING.length).split("/");
-  return { route: { name: "settings", page }, ...(section ? { section } : {}) };
+  const [page = "", section, kind, at] = id.slice(SETTING.length).split("/");
+  const line = at === undefined ? {} : kind === "i" ? { item: decodeURIComponent(at) } : { row: decodeURIComponent(at) };
+  return { route: { name: "settings", page }, ...(section ? { section: { section, ...line } } : {}) };
 }
 
-// Abschnitt, zu dem die Einstellungen nach dem Öffnen rollen (Settings.tsx holt ihn ab).
-let wanted: string | undefined;
-export const requestSettingsSection = (id: string | undefined) => { wanted = id; };
-export function takeSettingsSection(): string | undefined {
-  const id = wanted;
+// Stelle, zu der die Einstellungen nach dem Öffnen rollen (Settings.tsx holt sie ab).
+let wanted: SettingsTarget | undefined;
+export const requestSettingsSection = (to: SettingsTarget | string | undefined) => { wanted = typeof to === "string" ? { section: to } : to; };
+export function takeSettingsSection(): SettingsTarget | undefined {
+  const to = wanted;
   wanted = undefined;
-  return id;
+  return to;
 }

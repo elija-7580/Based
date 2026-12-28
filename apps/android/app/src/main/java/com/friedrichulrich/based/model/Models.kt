@@ -421,6 +421,8 @@ object TickReader : KSerializer<Tick> {
     val swipes: Boolean? = null,
     /** The screen of ours is still the one before. Until the new one stands, a finger would hit what is about to go. */
     val settles: Boolean? = null,
+    /** The workspace on this device: what was begun belongs to it (PageDrafts.kt). */
+    val room: String? = null,
 ) {
     @Serializable data class Tab(val id: String, val label: String, val symbol: String, val badge: Int? = null)
     /** `create`: it makes something new and stands at the bottom right. */
