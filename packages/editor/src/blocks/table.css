@@ -1,0 +1,54 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+   SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+
+   Einfache Tabelle (docs/design/elements.md, „Einfache Tabelle“): Griffe, Breiten und „+“ liegen als eigene Schicht darüber. */
+.bx2-table-wrap { position: relative; outline: none; }
+/* Platz für „+ Zeile“ unter der Tabelle, damit die Leiste nicht über dem nächsten Block liegt */
+.bx2-table-wrap[data-editable] { padding-block-end: var(--space-5); }
+.bx2-table-scroll { overflow-x: auto; overscroll-behavior-x: contain; }
+.bx2-table { border-collapse: collapse; font-size: var(--type-ui-size); }
+.bx2-table[data-sized] { table-layout: fixed; }
+.bx2-table :is(td, th) { min-width: calc(3 * var(--space-7)); padding: 0; border: 1px solid var(--line); border-radius: 0; text-align: start; vertical-align: top; }
+.bx2-table[data-sized] :is(td, th) { min-width: 0; }
+.bx2-table th { font-weight: 600; }
+.bx2-table th:not([class*="Background"]) { background: var(--surface-soft); }
+.bx2-cell { min-height: 1.5em; padding: var(--space-1) var(--space-2); line-height: 1.5; box-sizing: content-box; outline: none; white-space: pre-wrap; overflow-wrap: anywhere; caret-color: var(--ink); }
+.bx2-cell a { color: inherit; text-decoration: underline; text-decoration-color: var(--muted); text-underline-offset: var(--space-half); }
+/* Die Zelle, in der man schreibt */
+.bx2-table :is(td, th):focus-within { outline: var(--space-half) solid var(--focus-ring); outline-offset: calc(-1 * var(--space-half)); }
+.bx2-table-wrap[data-picking] { -webkit-user-select: none; user-select: none; }
+.bx2-table-wrap[data-picking] .bx2-cell { -webkit-user-select: none; user-select: none; }
+
+.bx2-table-chrome { -webkit-user-select: none; user-select: none; }
+.bx2-table-clip { position: absolute; overflow: hidden; pointer-events: none; }
+.bx2-table-selection { position: absolute; box-sizing: border-box; border: var(--space-half) solid var(--focus-ring); background: color-mix(in srgb, var(--focus-ring) 10%, transparent); }
+.bx2-table-drop { position: absolute; background: var(--focus-ring); }
+.bx2-table-drop[data-axis="row"] { height: 3px; margin-top: -1px; }
+.bx2-table-drop[data-axis="col"] { width: 3px; margin-left: -1px; }
+
+.bx2-table-resize { position: absolute; top: 0; width: var(--space-2); margin-left: calc(-1 * var(--space-1)); cursor: col-resize; pointer-events: auto; touch-action: none; }
+.bx2-table-resize::after { content: ""; position: absolute; inset-block: 0; left: calc(var(--space-1) - 1px); width: var(--space-half); background: var(--focus-ring); opacity: 0; transition: opacity var(--duration-fast) var(--ease-out); }
+.bx2-table-resize:hover::after, .bx2-table-resize[data-on]::after { opacity: 1; }
+
+/* Griff: kleine Pille auf der Kante; getroffen wird auch der Rand darum (`::before`) */
+.bx2-table-grip { position: absolute; z-index: 2; display: flex; align-items: center; justify-content: center; border-radius: var(--radius-sm); background: var(--bg); box-shadow: var(--shadow-control); color: var(--muted); cursor: grab; touch-action: none; transform: translate(-50%, -50%); }
+.bx2-table-grip[data-axis="col"] { width: var(--space-5); height: var(--space-4); }
+.bx2-table-grip[data-axis="row"] { width: var(--space-4); height: var(--space-5); }
+.bx2-table-grip::before { content: ""; position: absolute; inset: calc(-1 * var(--space-half)); }
+.bx2-table-grip > span { width: var(--icon-sm); height: var(--icon-sm); background: currentColor; -webkit-mask: var(--glyph) center no-repeat; mask: var(--glyph) center no-repeat; --glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='16' viewBox='0 0 10 16'%3E%3Cpath d='M2.5 3h0M7.5 3h0M2.5 8h0M7.5 8h0M2.5 13h0M7.5 13h0' stroke='black' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E"); }
+.bx2-table-grip[data-axis="col"] > span { transform: rotate(90deg); }
+.bx2-table-grip:hover { background: var(--surface-raised); color: var(--ink); }
+.bx2-table-grip[data-on] { background: var(--focus-ring); color: var(--bg); box-shadow: none; }
+
+.bx2-table-plus { position: absolute; display: flex; align-items: center; justify-content: center; border-radius: var(--radius-sm); background: var(--surface-soft); color: var(--muted); cursor: pointer; touch-action: none; }
+.bx2-table-plus[data-axis="row"] { height: var(--space-4); margin-top: var(--space-1); }
+.bx2-table-plus[data-axis="col"] { width: var(--space-4); margin-left: var(--space-1); }
+/* Der Zwischenraum zur Tabelle gehört zum Knopf: Auf dem Weg dorthin verschwindet er nicht */
+.bx2-table-plus::before { content: ""; position: absolute; inset: calc(-1 * var(--space-1)); }
+.bx2-table-plus > span { width: var(--icon-sm); height: var(--icon-sm); background: currentColor; -webkit-mask: var(--glyph) center no-repeat; mask: var(--glyph) center no-repeat; --glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='M8 3v10M3 8h10' stroke='black' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E"); }
+.bx2-table-plus:hover { background: var(--selected); color: var(--ink); }
+.bx2-table-plus, .bx2-table-grip { transition: opacity var(--duration-fast) var(--ease-out); }
+@starting-style { .bx2-table-plus, .bx2-table-grip { opacity: 0; } }
+.bx2-table-ghost { position: absolute; z-index: 1; box-sizing: border-box; border: 1px dashed var(--focus-ring); background: color-mix(in srgb, var(--focus-ring) 10%, transparent); pointer-events: none; }
+.bx2-table-ghost[data-less] { border-color: var(--danger); background: color-mix(in srgb, var(--danger) 10%, transparent); }
+@media (forced-colors: active) { .bx2-table-selection { border-color: Highlight; } }
