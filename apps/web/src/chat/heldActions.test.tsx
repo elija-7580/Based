@@ -122,6 +122,67 @@ it("eine angefangene Änderung bleibt, wenn man eine andere Nachricht bearbeitet
   expect(field().value).toBe("B1");
 });
 
+const elsewhere = (text: string): StoredChatEvent[] => [{ type: "userMessage", text }, { type: "text", text: "Sure." }, { type: "result", text: "", isError: false }];
+const submit = (field: HTMLTextAreaElement) => flushSync(() => field.form!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+
+it("E3-001: ist die bearbeitete Nachricht woanders ersetzt, bleibt der Text im Feld und geht als neue hinaus", async () => {
+  const { controller, host, backend, idle, ids: [, b], field, type, click } = await open();
+  click("chat-edit", 1);
+  type("B2 changed");
+  const saved = host.chats.load(b!);
+  host.handle({ op: "save", id: b!, base: saved.findLastIndex((e) => e.type === "userMessage"), events: elsewhere("from the phone") });
+  controller.follow(await backend.chatList());
+  await vi.waitFor(() => expect(document.body.textContent).toContain("from the phone"));
+  submit(field());
+  await vi.waitFor(() => expect(controller.getState().editing).toBeUndefined());
+  await new Promise((r) => setTimeout(r, 30));
+  expect(field().value).toBe("B2 changed");
+  expect(JSON.stringify(host.chats.load(b!))).toContain("from the phone");
+  submit(field());
+  await vi.waitFor(() => expect(JSON.stringify(host.chats.load(b!))).toContain("Answer to B2 changed"));
+  await idle();
+  expect(JSON.stringify(host.chats.load(b!))).toContain("from the phone");
+});
+
+it("E3-003: was beim Löschen des Chats noch geschrieben wird, steht danach im neuen", async () => {
+  const { controller, host, backend, ids: [, b], field, type } = await open();
+  const remove = backend.chatDelete;
+  let release = () => {};
+  backend.chatDelete = async (id) => { await new Promise<void>((r) => { release = r; }); return remove(id); };
+  const gone = controller.remove(b!);
+  await vi.waitFor(() => expect(controller.deleting).toBe(true));
+  type("one more thing");
+  submit(field());
+  await new Promise((r) => setTimeout(r, 20));
+  expect(field().value).toBe("one more thing");
+  expect(document.body.textContent).toContain("This chat is being deleted.");
+  release();
+  await gone;
+  expect(host.chats.get(b!)).toBeUndefined();
+});
+
+it("E3-009: „/retry“ nach einem Fehler behält, was schon getan ist, wie der Knopf daneben", async () => {
+  const { controller, idle, field, type } = await open();
+  controller.setEngineFactory((ctx) => new ScriptedEngine({ script: () => [{ tool: "create_page", input: { title: "Made" } }, { fail: "overloaded" }], tools: ctx.tools, policy: ctx.policy }));
+  controller.send("make it");
+  await vi.waitFor(() => expect(controller.getState().approvals.some((a) => !a.checking)).toBe(true));
+  controller.answer(controller.getState().approvals[0]!.key, true);
+  await idle();
+  controller.setEngineFactory((ctx) => new ScriptedEngine({ script: () => [{ text: "Done." }], tools: ctx.tools, policy: ctx.policy }));
+  type("/retry");
+  submit(field());
+  await vi.waitFor(() => expect(JSON.stringify(controller.getState().events)).toContain("Done."));
+  await idle();
+  expect(controller.getState().events.filter((e) => e.type === "toolResult")).toHaveLength(1);
+  expect(JSON.stringify(controller.getState().events)).toContain("overloaded");
+});
+
+it("E3-029: scheitert das Kopieren, steht das da", async () => {
+  await open();
+  document.querySelectorAll<HTMLElement>("[data-testid=chat-copy]")[0]!.click();
+  await vi.waitFor(() => expect(document.body.textContent).toContain("Could not copy."));
+});
+
 it("iPhone-App: scheitert das Bearbeiten, kommt der Text nur in ein leeres Feld desselben Chats zurück; sonst holt ihn „Edit message“", async () => {
   const shell = window as unknown as { basedShell?: unknown; webkit?: unknown; basedScreens?: { act(part: string, name: string, ...v: unknown[]): unknown } };
   // Die Hülle zeichnet nur im Handy-Layout (nativeScreens).

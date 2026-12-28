@@ -108,7 +108,7 @@ describe("G1", () => {
     rt.note(plan);
     expect(chat.canWrite()).toBe(true);
   });
-  it("übernimmt späte Antworten nach früherer Abwahl ohne Geräteeintrag, auch bei Wechsel des Modells", async () => {
+  it("übernimmt späte Antworten ohne Geräteeintrag, auch bei Wechsel des Modells, aber kein hier ausgeschaltetes Abo", async () => {
     let reply!: (response: Response) => void;
     const { rt, config, storage, chat } = device(() => new Promise(resolve => { reply = resolve; }));
     const pending = rt.refresh();
@@ -119,10 +119,12 @@ describe("G1", () => {
     expect(chat.getState().ready).toBe(true);
     expect(resolveModel(config)).toMatchObject({ ready: true, ref: "chatgpt/auto", source: "plan" });
     expect(storage.setItem).not.toHaveBeenCalled();
-    config.setChatGPT(false);
     config.setProvider("ollama", { models: ["local"] });
     config.setCompute("high");
     expect(config.modelFor({ text: "Hello" }).choice?.ref).toBe("chatgpt/auto");
+    config.setChatGPT(false);
+    expect(config.modelFor({ text: "Hello" }).choice?.ref).toBe("ollama/local");
+    expect(config.models().map((m) => m.ref)).not.toContain("chatgpt/auto");
     rt.note({ providers: [{ id: "claude", ready: true }] });
     expect(config.activeModel()?.ref).toBe("claude/auto");
     rt.note({ providers: [], model: { ready: false, fix: "Reconnect." } });

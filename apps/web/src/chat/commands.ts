@@ -105,7 +105,7 @@ export function chatToMarkdown(title: string, events: readonly StoredChatEvent[]
     if (text) out.push(text, "");
     if (turn.error && !turn.stopped) out.push(`> Failed: ${turn.error}`, "");
   }
-  return out.join("\n").replace(/\n{3,}/g, "\n\n").trimEnd() + "\n";
+  return out.join("\n").trimEnd() + "\n";
 }
 
 /** Text zum Vorlesen: Markdown-Zeichen und Links weg, Inhalt bleibt. */

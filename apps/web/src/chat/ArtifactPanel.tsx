@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
-import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { unifiedDiff } from "@based/brain";
 import { blockCommands, escapeMarkdown } from "@based/core";
 import { ArtifactPreview, type PreviewMemory } from "./ArtifactPreview.js";
@@ -19,6 +19,7 @@ import { useIsPhone } from "../phone/usePhoneLayout.js";
 import { featureVisible } from "../shell/beta.js";
 import { isGuest } from "../shell/guest.js";
 import { copyText } from "../shell/copyText.js";
+import { composerDraft } from "../shell/composerDraft.js";
 import { routeToHash, type Route, type History } from "../shell/router.js";
 import type { StoreClient } from "../worker/client.js";
 import { artifactDraft, type Work } from "./artifactDraft.js";
@@ -26,6 +27,11 @@ import { artifactPage, createdPageID, fileType, formatLabel, requestCounts, type
 import { exportFileName } from "./commands.js";
 
 export type Mode = "preview" | "source" | "edit" | "changes";
+/** Die Rückmeldung zu einer Seite, bis sie dort steht: Sie überlebt das Schließen und den Wechsel zu einem anderen Artefakt. */
+const feedbackDraft = (page: string) => composerDraft(JSON.stringify(["artifact-feedback", page]));
+/** Seiten, die gerade angelegt werden, je Fassung. Wer das Panel inzwischen schließt und wieder öffnet, legt keine zweite an. */
+const making = new Map<string, Promise<unknown>>();
+
 type Props = {
   items: Artifact[]; index: number; mode: Mode; setMode: (m: Mode) => void; client: StoreClient;
   scope: string; project: boolean; history: History | undefined; markdown: (text: string) => ReactNode;
@@ -80,6 +86,13 @@ export function ArtifactPanel({ items, index, mode, setMode, client, scope, proj
       if (!active) return;
       setIdentity({ source: current, key: id || undefined });
       if (!id) return;
+      const running = making.get(id);
+      if (running) {
+        setSaving(true);
+        await running.catch(() => undefined);
+        setSaving(false);
+        if (!active) return;
+      }
       const savedID = await readArtifact(id + ":page");
       if (savedID && active && createdPageID("(id: " + savedID + ")") === savedID) {
         const info = await client.pageInfo([savedID]);
@@ -100,7 +113,11 @@ export function ArtifactPanel({ items, index, mode, setMode, client, scope, proj
   const pageID = pages.get(source);
   // Eine angefangene Rückmeldung gehört zu ihrer Seite und bleibt beim Umschalten der Ansicht stehen.
   const feedback = note && note.page === pageID ? note.text : undefined;
-  const setFeedback = (text: string | undefined) => { setAsked(false); setNote(text === undefined || !pageID ? undefined : { page: pageID, text }); };
+  const setFeedback = (text: string | undefined) => { setAsked(false); if (pageID) feedbackDraft(pageID).write(text ?? ""); setNote(text === undefined || !pageID ? undefined : { page: pageID, text }); };
+  useEffect(() => {
+    const text = pageID && feedbackDraft(pageID).read();
+    if (text) setNote(now => now?.page === pageID ? now : { page: pageID, text });
+  }, [pageID]);
   const related = items.slice(0, index).filter(a => a.format === item.format && a.title === item.title);
   const before = position ? versions[work.bases?.[position - 1] ?? position - 1] : related.at(-1)?.source;
   const canLive = !isGuest() && item.format === "html" && source.includes("basedCounts");
@@ -129,6 +146,9 @@ export function ArtifactPanel({ items, index, mode, setMode, client, scope, proj
   const save = async (note?: string) => {
     if (saving || (note === undefined ? saved : !pageID || !note.trim())) return;
     setSaving(true);
+    const made = note === undefined && key ? key : undefined;
+    let settle = () => {};
+    if (made) making.set(made, new Promise<void>(done => { settle = done; }));
     try {
       if (client.getState().status.state === "readonly") throw new Error("This workspace is read-only.");
       const result = note === undefined
@@ -141,12 +161,18 @@ export function ArtifactPanel({ items, index, mode, setMode, client, scope, proj
         setStatus("Saved as a page in Private.");
         if (id && key) await writeArtifact(key + ":page", id).catch(() => setStatus("Saved in Private. The shortcut is available until you close this panel."));
       } else {
-        setFeedback(undefined);
+        // Was seit dem Absenden dazukam, ist noch nicht auf der Seite und bleibt stehen.
+        if (feedbackDraft(pageID!).read() === note) feedbackDraft(pageID!).write("");
+        setNote(now => now?.page === pageID && now?.text === note ? undefined : now);
         setStatus("Feedback added to the saved page.");
       }
     } catch (e) {
       setStatus(e instanceof Error ? e.message : "Could not save this page. Try again.");
-    } finally { setSaving(false); }
+    } finally {
+      if (made) making.delete(made);
+      settle();
+      setSaving(false);
+    }
   };
   const navigate = (route: Route) => {
     if (history) history.navigate(route);
@@ -256,8 +282,8 @@ export function ArtifactPanel({ items, index, mode, setMode, client, scope, proj
         showMenu(actions, at, { label: "Artifact actions", onClose: () => setMenu("") });
       }} />
     </section></>}
-    {mode === "preview" ? connected && !isGuest() ?
-      <ArtifactData client={client} projectID={project ? scope : undefined} render={renderPreview} close={() => setConnected(false)} />
+    {mode === "preview" ? item.format === "html" && !isGuest() ?
+      <ArtifactData on={connected} client={client} projectID={project ? scope : undefined} render={renderPreview} close={() => setConnected(false)} />
       : renderPreview() : mode === "edit" ? <section className="artifact-edit">
       <BasedTextArea label={"Edit " + label} value={source} rows={14} autoFocus maxLength={blockCommands.HTML_FILE_MAX_CHARS}
         onChange={draft => { setDiscarded(undefined); update({ versions: work.versions, ...(work.bases ? { bases: work.bases } : {}), draft, base: work.draft === undefined ? position : work.base ?? position }); }} />

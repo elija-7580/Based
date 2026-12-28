@@ -17,7 +17,8 @@ import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { Markdown } from "@astryxdesign/core/Markdown";
 import { formatCost, formatTokens, SERVER_RESTARTED, PAGE_URI, type ChatPart, type ChatTurnBuilder, type TranscriptItem, type TurnUsage } from "@based/brain";
 import { createContext, memo, useSyncExternalStore, useContext, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
-import { BasedButton, BasedApproval, BasedIconButton } from "@based/ui/astryx";
+import { BasedButton, BasedApproval, BasedIconButton, BasedToast } from "@based/ui/astryx";
+import { copyText } from "../shell/copyText.js";
 import { showMenu } from "@based/ui/native";
 import { StatusCircle, useSlices } from "@based/ui";
 import { activityOf, blocksOf, requestsByTurn, shownSteps, STEP_STATE, versionLabel } from "./answerView.js";
@@ -142,16 +143,17 @@ function useSpeech(text: string): { supported: boolean; speaking: boolean; toggl
 }
 
 function CopyButton({ text, what }: { text: string; what: string }) {
-  const [done, setDone] = useState(false);
+  const [done, setDone] = useState<boolean>();
   useEffect(() => {
     if (!done) return;
-    const t = setTimeout(() => setDone(false), 1500);
+    const t = setTimeout(() => setDone(undefined), 1500);
     return () => clearTimeout(t);
   }, [done]);
-  return (
+  return <>
     <BasedIconButton label={done ? "Copied" : `Copy ${what}`} icon={<Icon name={done ? "check" : "duplicate"} size={16} />} testID="chat-copy"
-      onClick={() => { void navigator.clipboard?.writeText(text).then(() => setDone(true), () => undefined); }} />
-  );
+      onClick={() => { setDone(undefined); void copyText(text).then(setDone); }} />
+    <BasedToast open={done === false} onClose={() => setDone(undefined)} testID="chat-copy-failed">Could not copy. Select the text to copy it.</BasedToast>
+  </>;
 }
 
 function UserActions({ text, ordinal, actions }: { text: string; ordinal: number; actions: TurnActions }) {

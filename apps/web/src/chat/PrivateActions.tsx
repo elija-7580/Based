@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { BasedButton, BasedDialog, BasedPicker } from "@based/ui/astryx";
 import { isTauri } from "../desktop.js";
 import type { StoreClient } from "../worker/client.js";
@@ -16,6 +16,13 @@ export function PrivateActions({ client }: { client: StoreClient }) {
   const [error, fail] = useState("");
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(false);
+  // Beim ersten Mal keine Verbindung: Sobald sie wieder da ist, wird noch einmal gefragt. Vorher gibt es hier keinen Knopf dafür.
+  const state = useSyncExternalStore(client.subscribe, client.getState).status.state, away = state === "offline" || state === "error";
+  useEffect(() => {
+    const again = () => refresh(n => n + 1);
+    window.addEventListener("online", again);
+    return () => window.removeEventListener("online", again);
+  }, []);
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
@@ -30,7 +37,7 @@ export function PrivateActions({ client }: { client: StoreClient }) {
       if (!controller.signal.aborted) { setConnection(undefined); fail("Check your connection or server permissions."); }
     }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [client, revision, open]);
+  }, [client, revision, open, away]);
   if (!open && !connection?.catalog.actions.length) return null;
   const list = connection?.catalog.actions ?? [];
   const action = selected ? list.find(a => a.id === selected) : list.find(a => a.latest?.status === "pending") ?? list[0];
