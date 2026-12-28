@@ -127,6 +127,16 @@ describe("Gespräch mit dem Hauptagenten", () => {
     expect((await t.tools.callForRun(turn.id, "start_background_task", { task: "z", agent: "Nobody" })).text).toContain("No agent named");
   });
 
+  it("ein Auftrag aus einem offenen Projekt gehört zu diesem Projekt", async () => {
+    const t = setup(() => []);
+    const project = t.agents.createProject("Reservations", { goal: "Take reservations online" });
+    const turn = t.agents.say("go", { context: `project id: ${project.id}` });
+    t.agents.claimRun(turn.id, "w");
+    expect((await t.tools.callForRun(turn.id, "start_background_task", { task: "Draft the mail", project_id: project.id })).isError).toBe(false);
+    expect(t.agents.runs().find((r) => r.data.parentID === turn.id)?.data).toMatchObject({ projectID: project.id, conversation: "main" });
+    expect(await t.tools.callForRun(turn.id, "start_background_task", { task: "x", project_id: "nope" })).toMatchObject({ isError: true });
+  });
+
   it("schreibt nach den Regeln des Nutzers, nach fremdem Text nur mit Rückfrage", async () => {
     const t = setup((p) => [{ tool: "create_page", input: { title: p } }, { text: "Created." }]);
     t.agents.saveMain((d) => { d.permissions.mode = "free"; });

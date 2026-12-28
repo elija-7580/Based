@@ -897,12 +897,12 @@ export class AgentStore {
   }
 
   /** Einen Auftrag neben dem Gespräch starten (`start_background_task`). `turnID`: die Nachricht, aus der er kommt. */
-  startBackground(turnID: string, to: Assignee, task: string, title?: string): Rec<RunData> {
+  startBackground(turnID: string, to: Assignee, task: string, title?: string, projectID?: string): Rec<RunData> {
     const turn = this.run(turnID);
     if (!turn || turn.data.status !== "running" || !isConversationTurn(turn.data)) throw new Error("Background tasks start only from the conversation with the user. Do the work in this run.");
     const started = this.runs().filter((r) => r.data.parentID === turnID).length;
     if (started >= BACKGROUND_TASKS_MAX) throw new Error(`This message already started ${started} background tasks. Continue with what is there.`);
-    return this.assign(to, task, { parentID: turnID, conversation: MAIN_CONVERSATION, ...(title?.trim() ? { title: assignmentTitle(title) } : {}) });
+    return this.assign(to, task, { parentID: turnID, conversation: MAIN_CONVERSATION, ...(projectID ? { projectID } : {}), ...(title?.trim() ? { title: assignmentTitle(title) } : {}) });
   }
 
   /**

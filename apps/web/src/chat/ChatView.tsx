@@ -674,7 +674,7 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
   const useLocal = localModel ? () => config.setModel(localModel.ref) : undefined;
   // Die Zeile über den Chats sagt, ob er gerade arbeitet oder fragt.
   const talkRun = agents?.runs.find((r) => isConversationTurn(r.data) && !isRunFinished(r.data.status));
-  const talkRow = agents ? <BasedNavRow label="Main agent" testID="chat-main-agent" current={talk && !showSettings} icon={<Icon name="agent" />} onClick={openTalk}
+  const talkRow = agents ? <BasedNavRow label="Main agent" testID="chat-main-agent" current={talk && !showSettings} icon={<Icon name="mainAgent" />} onClick={openTalk}
     {...(talkRun ? { end: <StatusCircle state={talkRun.data.status === "needsYou" ? "needs" : "running"} size={16} /> } : {})} /> : null;
   const talkInput = `${inputID}-main`;
   const goTo = (r: Route) => { if (history) history.navigate(r); else window.location.hash = routeToHash(r); };

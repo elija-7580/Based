@@ -44,7 +44,11 @@ höchstens **eine** Zeile mit Umschalter, Filter und Suche.
 Seite, die sonst keinen Knopf in der Kopfzeile hat. `primary` (Blau) trägt nur die eine Entscheidung: „Allow“, „Send“,
 der Abschluss eines Dialogs; sie steht rechts, die Absage links daneben. Wer nur weiterführt („Open run“), ist nie blau. Selten Gebrauchtes ist `ghost` oder steht im Menü.
 In Ruhe steht an keinem Knopf eine Taste (Elijá, 24. 12. 2026); sie erscheint, solange ⌘ gehalten wird, nie als Zeile am Ende einer Liste. Kein Knopf schwebt allein
-im Inhalt: er gehört in die Kopfzeile oder an die Überschrift seines Abschnitts.
+im Inhalt: er gehört in die Kopfzeile oder an die Überschrift seines Abschnitts. Die eine Ausnahme ist der Hauptagent unten
+rechts (`AgentButton`, Elijá, 28. 12. 2026): auf jeder Seite an derselben Stelle, 44 px, rund, `secondary` mit `shadow-float`,
+Zeichen `mainAgent` (das Blatt mit Gesicht). Arbeitet er oder braucht er ein Ja, trägt er den Kreis (`StatusCircle`). Listen lassen
+am Ende Platz für ihn (`html[data-agent-button]` in `chat.css`); ein neuer Rollbereich, der bis in die Ecke reicht, kommt dort dazu.
+Kein Bereich hat daneben ein eigenes Feld für den Hauptagenten, nur Home.
 
 **6 · Felder.** Weiß mit feiner Kante; Fokus zeichnet `focus-ring`. Mehrere Zeilen eines Blatts (Mail schreiben) trennt
 eine Linie, die Felder darin haben keinen eigenen Rahmen.

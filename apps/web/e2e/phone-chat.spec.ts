@@ -20,7 +20,9 @@ const list = (page: Page) => part(page, "list") as unknown as Promise<List | nul
 const turns = async (page: Page) => ((await part(page, "turns")) as unknown as { all: Turn[] } | undefined)?.all ?? [];
 const answer = async (page: Page) => (await turns(page)).findLast((t) => t.kind === "answer");
 const words = async (page: Page) => (await answer(page))?.pieces?.flatMap((p) => p.blocks ?? []).map((b) => b.text).join("\n") ?? "";
-const rows = async (page: Page) => (await list(page))?.sections.flatMap((s) => s.rows) ?? [];
+/** Die eigenen Gespräche; darüber steht immer der Hauptagent. */
+const own = async (page: Page) => (await list(page))?.sections.filter((s) => s.id !== "main") ?? [];
+const rows = async (page: Page) => (await own(page)).flatMap((s) => s.rows);
 const ask = <T,>(page: Page, ...values: unknown[]) => page.evaluate((v) => (window as unknown as Shell).basedScreens!.act(...v) as T, values);
 const press = (page: Page, label: string) => page.evaluate((l) => { const s = window as unknown as Shell; s.basedBars!["press"]!(s.bars!.actions.find((a) => a.label === l)!.id); }, label);
 const pick = (page: Page, label: string) => page.evaluate((l) => {
@@ -253,14 +255,14 @@ test("Umbenennen, Anheften, Suchen und Löschen", async ({ page }) => {
   await back(page);
   await expect.poll(async () => (await rows(page))[0]?.title).toBe("Street signs");
   await act(page, "list", "action", (await rows(page))[0]!.id, "pin");
-  await expect.poll(async () => (await list(page))!.sections[0]!.title).toBe("Pinned");
+  await expect.poll(async () => (await own(page))[0]?.title).toBe("Pinned");
   await act(page, "list", "search", "zebra");
-  await expect.poll(async () => (await list(page))!.sections[0]?.id).toBe("hits");
+  await expect.poll(async () => (await own(page))[0]?.id).toBe("hits");
   await act(page, "list", "tap", (await rows(page))[0]!.id);
   await expect.poll(async () => (await part(page, "chat"))?.["focus"]).toMatchObject({ at: (await answer(page))!.id });
   await back(page);
   // Zurück steht wieder die ganze Liste, die Suche ist vorbei.
-  await expect.poll(async () => (await list(page))?.sections[0]?.id).toBe("pinned");
+  await expect.poll(async () => (await own(page))[0]?.id).toBe("pinned");
   await act(page, "list", "action", (await rows(page))[0]!.id, "delete");
   await expect.poll(async () => (await list(page))!.empty?.title).toBe("No chats yet");
   await expect(page.locator(".based-toast")).toBeVisible();
@@ -324,14 +326,29 @@ test("Aus der Liste in den zuletzt offenen Chat, in die Einstellungen und zurüc
   await expect.poll(async () => (await bars(page))?.screen).toBe("home");
   await tab(page, "chat");
   await expect.poll(async () => (await bars(page))?.screen).toBe("list:chats");
-  const rows = ((await part(page, "list"))!["sections"] as { rows: { id: string }[] }[]).flatMap((s) => s.rows);
-  await act(page, "list", "tap", rows[0]!.id);
+  await act(page, "list", "tap", (await rows(page))[0]!.id);
   await expect.poll(() => words(page)).toBe("Sunny.");
   await pick(page, "Chat settings…");
   await expect.poll(async () => (await bars(page))?.screen).toBe("panel:settings/agents");
   await back(page);
   await expect.poll(async () => (await bars(page))?.screen).toBe("chat:main");
   await expect.poll(() => words(page)).toBe("Sunny.");
+  await back(page);
+  await expect.poll(async () => (await bars(page))?.screen).toBe("list:chats");
+});
+
+test("Der Hauptagent steht ganz oben; sein Gespräch zeichnet das Web, Zurück führt zur Liste", async ({ page }) => {
+  await openChats(page);
+  expect((await list(page))!.sections[0]).toMatchObject({ id: "main", rows: [{ title: "Main agent" }] });
+  await act(page, "list", "tap", "main-agent");
+  const field = page.getByRole("textbox", { name: "Message the main agent" });
+  await expect(field).toBeVisible();
+  await expect(page).toHaveURL(/#chat\/main$/);
+  await field.fill("Good morning");
+  await field.press("Enter");
+  await expect(page.getByTestId("main-conversation").getByTestId("user-message")).toHaveText("Good morning");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  if (process.env.BASED_SCREENSHOTS === "1") await page.screenshot({ path: "test-results/screens/web-chat-main-agent-iphone-app.png" });
   await back(page);
   await expect.poll(async () => (await bars(page))?.screen).toBe("list:chats");
 });

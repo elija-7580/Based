@@ -101,7 +101,7 @@ export function MainConversation({ client, chats, compact, inputID, autoFocus, c
     <div ref={messages} className="chat-scroll" data-testid="chat-messages">
       {loadError ?? (status ? <p className="t-meta" role="status">{status}</p> : null)}
       {snap && more ? <div className="talk-earlier"><BasedButton label="Show earlier" variant="ghost" onClick={() => void earlier()} /></div> : null}
-      {snap && !entries.length ? <BasedEmpty icon={<Icon name="agent" />} headingLevel={2} title="Your main agent"
+      {snap && !entries.length ? <BasedEmpty icon={<Icon name="mainAgent" />} headingLevel={2} title="Your main agent"
         description="One conversation that goes on across all your devices. Ask, or hand over work: it runs in the background and the result comes back here." /> : null}
       {snap ? <div className="talk" role="log" aria-label="Conversation with the main agent" data-testid="main-conversation">
         {shown.map((e) => e.kind === "turn"

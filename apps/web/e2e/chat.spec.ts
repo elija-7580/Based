@@ -421,14 +421,16 @@ for (const [width, height] of [[900, 600], [1280, 820], [1728, 1000], [390, 844]
 test("model setup paths preserve a request and show one action on Home", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 820 });
   await page.goto("/#tasks");
-  await page.getByTestId("tasks-nav-requests").press("Enter");
-  const request = page.getByLabel("Tell the main agent");
+  await page.getByTestId("agent-button").press("Enter");
+  const request = page.getByRole("textbox", { name: "Message the main agent" });
   await request.fill("Check the dates");
   const setup = page.getByRole("button", { name: "Set up a model", exact: true });
   await setup.press("Enter");
-  await expect(page.getByTestId("settings-page")).toHaveAttribute("data-page", "agents");
-  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Back", exact: true }).press("Enter");
+  const dock = page.getByTestId("chat-dock");
+  await expect(dock.getByTestId("ai-settings")).toBeVisible();
+  await dock.getByRole("button", { name: "Back to chat" }).press("Enter");
   await expect(request).toHaveValue("Check the dates");
+  await dock.getByRole("button", { name: "Close chat" }).press("Enter");
   await page.goto("/#home");
   await expect(setup).toHaveCount(1);
   const field = page.getByLabel("Tell Based", { exact: true });

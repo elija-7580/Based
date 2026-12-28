@@ -37,7 +37,7 @@ export function startBackgroundTask(store: WorkspaceStore, turnID: string, a: Re
     const agent = optStr(a, "agent"), squad = optStr(a, "squad");
     if (agent !== undefined && squad !== undefined) throw new ToolError("Pass either agent or squad.");
     const q = squad === undefined ? undefined : squadByRef(s, squad), who = q ? undefined : agentByRef(s, agent ?? "main");
-    const run = s.startBackground(turnID, q ? { squadID: q.id } : { agentID: who!.id }, needStr(a, "task"), optStr(a, "title"));
+    const run = s.startBackground(turnID, q ? { squadID: q.id } : { agentID: who!.id }, needStr(a, "task"), optStr(a, "title"), optStr(a, "project_id"));
     return `Started “${run.data.title}” in the background with ${q ? `the squad ${q.name}` : who!.name} (run id: ${run.id}). Its result appears in this conversation when it is done.`;
   });
 }
@@ -103,7 +103,7 @@ export function teamTools(ctx: ToolCtx): ToolDef[] {
       spec: {
         name: START_BACKGROUND_TASK,
         description: "In the conversation with the user: hand over work that takes long or can run on its own. It runs beside the conversation, cannot see it, and its result appears there when done.",
-        inputSchema: obj({ task: TASK, title: str("Short title the user sees"), agent: str("Agent name or id (default: the main agent)"), squad: str("Squad name or id, instead of agent") }, ["task"]),
+        inputSchema: obj({ task: TASK, title: str("Short title the user sees"), agent: str("Agent name or id (default: the main agent)"), squad: str("Squad name or id, instead of agent"), project_id: str("Project id the work belongs to, for example the project the user has open") }, ["task"]),
       },
       run: () => { throw new ToolError("Background tasks start only from the conversation with the user in Based. Use assign_task instead."); },
     },

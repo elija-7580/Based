@@ -6,6 +6,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExtern
 import type { History, Route } from "../shell/router.js";
 import { useIsPhone } from "../phone/usePhoneLayout.js";
 import type { StoreClient } from "../worker/client.js";
+import { AgentButton } from "./AgentButton.js";
 import { dockWidth, sidebarSpace, useChatDock } from "./dockLayout.js";
 import { mainInPanel, setMainInPanel } from "./panel.js";
 import { chatController, onOpenChatPanel, openChatPanel, restoreLastChat, setChatPanelOpen } from "./runtime.js";
@@ -135,7 +136,9 @@ function ChatDockContent({ client, history, route }: { client: StoreClient; hist
     write(WIDTH_KEY, String(v));
   };
 
-  if (onPage || phone || !open) return null;
+  if (onPage || phone) return null;
+  // Geschlossen steht an seiner Stelle der Knopf zum Hauptagenten, auf jeder Seite (Elijá, 28.12.2026).
+  if (!open) return <AgentButton client={client} onOpen={() => { setMainInPanel(true); setOpenSaved(true); }} />;
   return (
     <aside className="chat-dock" style={{ width: shown }} data-testid="chat-dock" data-floating={floats || undefined}>
       <div
