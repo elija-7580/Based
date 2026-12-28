@@ -24,7 +24,10 @@ async function tokens(page: Page) {
     // Auf Apple-Systemen (WebKit) sind Menüs Glas: dann gilt chrome-bg statt surface-card
     probe.style.color = document.querySelector("[data-material=glass]") ? "var(--chrome-bg)" : "var(--surface-card)";
     const bg = getComputedStyle(probe).color;
-    const out = { radius: px("--radius-xl"), bg, padding: px("--space-1"), rowHeight: Math.round(parseFloat(px("--control-md"))), rowRadius: px("--radius-md"), rowPadLeft: px("--space-3") };
+    // Popover der Astryx-Bausteine bleiben auch dort deckend (docs/design/astryx.md, „Glas für Astryx-Popover“ steht noch aus)
+    probe.style.color = "var(--surface-card)";
+    const card = getComputedStyle(probe).color;
+    const out = { radius: px("--radius-xl"), bg, card, padding: px("--space-1"), rowHeight: Math.round(parseFloat(px("--control-md"))), rowRadius: px("--radius-md"), rowPadLeft: px("--space-3") };
     probe.remove();
     return out;
   });
@@ -112,7 +115,7 @@ for (const theme of ["light", "dark"] as const) test(`Ein Menü: alle Menü-Fami
     return { height: el.getBoundingClientRect().height, radius: s?.borderTopLeftRadius, bg: s?.backgroundColor, tall: surface?.getBoundingClientRect().height };
   });
   expect(box.radius, "Rechte: Radius").toBe(want.radius);
-  expect(box.bg, "Rechte: Fläche").toBe(want.bg);
+  expect(box.bg, "Rechte: Fläche").toBe(want.card);
   expect(box.height, "Rechte: zweizeilige Zeile, keine Kachel").toBeLessThanOrEqual(56);
   if (test.info().project.name === "chromium") await page.screenshot({ path: `test-results/screens/web-chat-permission-${theme}.png` });
   await page.keyboard.press("Escape");
