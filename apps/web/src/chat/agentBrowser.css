@@ -1,8 +1,9 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich */
-.agent-browser-page { aspect-ratio: 1280 / 800; border: 1px solid var(--line); border-radius: var(--radius-control); overflow: hidden; background: var(--surface-raised); }
+/* Immer die ganze Seite: in niedrigen Fenstern wird das Bild kleiner, nie unten abgeschnitten. */
+.agent-browser-page { flex: none; width: min(100%, calc((100dvh - 19rem) * 1.6)); min-width: min(100%, 16rem); aspect-ratio: 1280 / 800; border: 1px solid var(--line); border-radius: var(--radius-control); overflow: hidden; background: var(--surface-raised); }
 .agent-browser-page[data-manual] { cursor: crosshair; touch-action: none; }
 .agent-browser-page > img { display: block; width: 100%; user-select: none; }
-.agent-browser-type { display: flex; align-items: center; gap: var(--space-2); }
+.agent-browser-type { display: flex; align-items: flex-end; gap: var(--space-2); }
 .agent-browser-type > :first-child { flex: 1; min-width: 0; }
-.agent-browser-open { display: flex; }
+.agent-browser-open { display: flex; padding-block-end: var(--space-2); }

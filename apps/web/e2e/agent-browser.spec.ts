@@ -25,6 +25,10 @@ async function server(page: Page, start: { enabled?: boolean; available?: boolea
   const state = { enabled: false, available: true, canChange: true, open: false, manual: false, ...start };
   const acts: { agent: string; action: Record<string, unknown> }[] = [];
   const now = () => ({ available: state.available, enabled: state.enabled, canChange: state.canChange, sessions: state.open ? [{ agent: MAIN, site: SITE, manual: state.manual, waiting: false, last: 1 }] : [] });
+  // Ohne Mail und Kalender am Server.
+  await page.route(/\/(mail|calendar)\/v1\//, (route) => route.fulfill({ status: 404, json: { error: "not found" } }));
+  // Der Server führt hier keine Läufe aus: Das Skript läuft im Tab und nimmt trotzdem den Browser am Server.
+  await page.route("**/agents/v1/providers", (route) => route.fulfill({ json: { providers: [], executes: false } }));
   await page.route("**/agents/v1/browser", async (route) => {
     const body = route.request().method() === "POST" ? route.request().postDataJSON() as { enabled?: boolean; forget?: true } : {};
     if (body.enabled !== undefined) state.enabled = body.enabled;
@@ -86,6 +90,9 @@ for (const theme of ["light", "dark"]) {
     expect(box.y).toBeGreaterThanOrEqual(0);
     expect(box.y + box.height).toBeLessThanOrEqual(600);
     await expect(panel.getByRole("button", { name: "Hand back" })).toBeInViewport();
+    const frame = (await panel.getByRole("application").boundingBox())!, seen = (await picture.boundingBox())!;
+    expect(seen.y + seen.height).toBeLessThanOrEqual(frame.y + frame.height + 1);
+    await expect(picture).toBeInViewport({ ratio: 0.99 });
     await page.setViewportSize({ width: 1280, height: 820 });
 
     acts.length = 0;

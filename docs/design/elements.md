@@ -1280,7 +1280,7 @@ Bereich Chat. Über einem Schirm aus SwiftUI bekommt das Web keinen Finger; was 
 
 ### Browser der Agenten (28.12.2026)
 
-`chat/AgentBrowserPanel.tsx`, geöffnet an einer Rückfrage („Open browser“ beim Übergeben, sonst „Show page“) oder „Show“ in Settings → Agents. Ein großer Dialog:
+`chat/AgentBrowserPanel.tsx`, geöffnet an einer Rückfrage („Open browser“ beim Übergeben, sonst „Show page“) oder „Show“ in Settings → Agents. Ein breites Seitenblatt:
 im Kopf wessen Browser und welche Website, darunter das Bild der Seite im Verhältnis 16:10, unten eine Zeile mit dem Stand und
 einem Knopf. Sieht man zu, heißt er „Take over“ und das Bild nimmt keine Klicks an; hat man übernommen, heißt er „Hand back“,
 das Bild trägt den Fokusrahmen, und Maus, Rad und Tasten gehen an die Seite. Es gibt keine nachgebaute Adresszeile: Der Agent

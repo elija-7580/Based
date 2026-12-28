@@ -292,7 +292,7 @@ export class TasksRuntime {
       await this.catalog?.catch(() => undefined);
       const memory = await runBrainHost(this.client, req.runID);
       await mailStore().ready();
-      return new ScriptedEngine({ script: this.runScript.script, tools: combineToolHosts(...[host, memory, mailStore().tools()].filter((h) => h !== undefined)), policy: req.policy, delayMs: this.runScript.delayMs });
+      return new ScriptedEngine({ script: this.runScript.script, tools: combineToolHosts(...[host, memory, await agentBrowserTools(req.agentID || MAIN_AGENT_ID), mailStore().tools()].filter((h) => h !== undefined)), policy: req.policy, delayMs: this.runScript.delayMs });
     }
     const base = this.toolHost(req.runID);
     await this.catalog?.catch(() => undefined);
