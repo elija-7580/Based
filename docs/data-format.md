@@ -210,6 +210,21 @@ Seit 26.12.2026 trägt eine Zeile, die eine verbundene KI-App über MCP speicher
 App aus ihrer Anmeldung am Server, nie aus dem Aufruf. Der Eintrag bleibt gemeinsam (`memoryAgentID` leer). Ohne das Feld
 ist die App unbekannt; ältere Apps lassen es stehen. Nichts wird nachgetragen.
 
+### 28.12.2026 · Ein Gedächtnis für Chat und Agenten
+
+- Die Spalte „Type“ in Memories kennt zusätzlich `Decision`. In einer vorhandenen Datenbank entsteht die Option
+  erst mit der ersten Entscheidung. Ältere Apps zeigen sie als gewöhnliche Auswahl.
+- `props.memoryOrigin: "user"` (optional) an einer Zeile in Memories heißt: eigene Worte des Nutzers oder von ihm
+  bestätigt. Nur solche Zeilen gelten in Chats und Läufen als Entscheidung. Hat ein Agent die Zeile angelegt oder
+  geändert (`origin` „ai“ oder „mixed“), zählt sie nicht mehr dazu. Fehlt das Feld (Zeilen von vorher), gilt als eigen,
+  was weder `memoryAgentID` noch eine Zeile „Learned from“ trägt. Nichts wird nachgetragen.
+- Eine neue Entscheidung setzt die alte auf den vorhandenen Status „Superseded“; Undo setzt ihn zurück auf „Active“.
+- `run.decisions?: { id, title, tool }[]` (höchstens 12) nennt die Entscheidungen, auf die sich ein Lauf berufen hat.
+- Im Transkript kennt `memorySuggestion.suggestion` zusätzlich `replaces`, `quote` und `clear`, `memoryDecision` die Felder
+  `auto` und `replacedID` und den Wert `decision: "undone"`. Ältere Apps zeigen für „undone“ „Not saved“.
+- Aus gewöhnlichen Seiten werden keine Tatsachen mehr gelernt. Früher Gelerntes („Learned from“) bleibt lesbar und lässt
+  sich in den Einstellungen gesammelt entfernen. Das Feld `pages` im Lesestand des Geräts (localStorage) entfällt.
+
 ### 17.12.2026 · Herkunft gespeicherter Aufgabenaufträge
 
 Ein durch `delegateTask` angelegter Lauf kann in `props.run.orderSource` die Kennungen unter `blocks` für Titel und Notizblöcke der neuen Aufgabenzeile enthalten. Bei einer bereits bestehenden Zeile bezeichnet `start` stattdessen den Anfang des vom Nutzer ergänzten Auftrags in `instructions` in UTF-16-Codeeinheiten ab null. Die Angaben sind optional. Ohne eindeutige Herkunft erzeugt der Index keine Verweise aus dem zusammengesetzten Agentenauftrag. Die Änderung schreibt keine Altbestände um. Verweise aus Kommentaren, Hauptagentenaufträgen und eigenen Chatbeiträgen bleiben abgeleitet.

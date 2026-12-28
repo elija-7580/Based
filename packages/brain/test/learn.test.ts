@@ -3,63 +3,31 @@
 import { createPage } from "@based/core";
 import { describe, expect, it } from "vitest";
 import {
-  AgentBrain, emptyLearnState, LEARN_MAX_PER_HOUR, LEARN_REMOTE_SETTLE_MS, LEARN_SETTLE_MS, learnBudgetLeft, learnPrompt, markLearned, markStyle, nextLearnPage, parseLearnState,
-  parseStyle, personalContext, relevantMemories, STYLE_REFRESH_MS, STYLE_TITLE, styleDue, learnHash, type LearnCandidate, type MemoryRecord,
+  AgentBrain, emptyLearnState, LEARN_MAX_PER_HOUR, learnBudgetLeft, markStyle, parseLearnState,
+  parseStyle, personalContext, relevantMemories, STYLE_REFRESH_MS, STYLE_TITLE, styleDue, learnHash, type MemoryKind, type MemoryRecord,
 } from "../src/index.js";
 import { memoryStore } from "./helpers.js";
 
 const long = (s: string) => (s + " ").repeat(80);
-const cand = (id: string, text: string, editedAt: number, remote = false): LearnCandidate => ({ id, title: id, text, editedAt, ...(remote ? { remote } : {}) });
 const NOW = 10_000_000_000;
 
-describe("learning from notes: which page is next", () => {
-  it("waits until a page has settled and skips short pages", () => {
-    const s = emptyLearnState();
-    expect(nextLearnPage([cand("a", long("I run Based."), NOW - 1000)], s, NOW)).toBeUndefined();
-    expect(nextLearnPage([cand("a", "milk, eggs", NOW - LEARN_SETTLE_MS)], s, NOW)).toBeUndefined();
-    expect(nextLearnPage([cand("a", long("I run Based."), NOW - LEARN_SETTLE_MS)], s, NOW)?.id).toBe("a");
-  });
+/** So hat das Lernen aus Seiten bis 28.12.2026 abgelegt; solche Zeilen gibt es in Workspaces weiter. */
+const learned = (brain: AgentBrain, title: string, kind: MemoryKind, body: string, page: string) =>
+  brain.saveMemory({ title, kind, body: `${body}\n\nLearned from: [Page](based://page/${page})` });
 
-  it("gives the device that wrote a page time to learn first", () => {
-    const c = cand("a", long("Synced."), NOW - LEARN_SETTLE_MS * 2, true);
-    expect(nextLearnPage([c], emptyLearnState(), NOW)).toBeUndefined();
-    expect(nextLearnPage([{ ...c, editedAt: NOW - LEARN_REMOTE_SETTLE_MS }], emptyLearnState(), NOW)?.id).toBe("a");
-  });
-
-  it("reads a version once, the oldest change first, and again only after the text changed", () => {
-    const a = cand("a", long("Alpha"), NOW - LEARN_SETTLE_MS * 3), b = cand("b", long("Beta"), NOW - LEARN_SETTLE_MS * 5);
-    let s = emptyLearnState();
-    expect(nextLearnPage([a, b], s, NOW)?.id).toBe("b");
-    s = markLearned(s, "b", b.text, NOW);
-    expect(nextLearnPage([a, b], s, NOW)?.id).toBe("a");
-    s = markLearned(s, "a", a.text, NOW);
-    expect(nextLearnPage([a, b], s, NOW)).toBeUndefined();
-    expect(nextLearnPage([{ ...a, text: long("Alpha two") }, b], s, NOW)?.id).toBe("a");
-  });
-
+describe("state on this device", () => {
   it("stops at the hourly budget and recovers an hour later", () => {
     let s = emptyLearnState();
-    for (let i = 0; i < LEARN_MAX_PER_HOUR; i++) s = markLearned(s, "p" + i, "x" + i, NOW);
+    for (let i = 0; i < LEARN_MAX_PER_HOUR; i++) s = markStyle(s, "x" + i, NOW);
     expect(learnBudgetLeft(s, NOW)).toBe(0);
-    const c = cand("new", long("New"), NOW - LEARN_SETTLE_MS);
-    expect(nextLearnPage([c], s, NOW)).toBeUndefined();
-    expect(nextLearnPage([{ ...c, editedAt: NOW }], s, NOW + 3_600_001 + LEARN_SETTLE_MS)?.id).toBe("new");
-    // Zu kurze Seiten merken kostet kein Budget.
-    expect(learnBudgetLeft(markLearned(emptyLearnState(), "s", "short", NOW, false), NOW)).toBe(LEARN_MAX_PER_HOUR);
+    expect(learnBudgetLeft(s, NOW + 3_600_001)).toBe(LEARN_MAX_PER_HOUR);
   });
 
-  it("keeps its state through storage and ignores broken values", () => {
-    const s = markStyle(markLearned({ ...emptyLearnState(), seeded: true }, "a", "text", NOW), "samples", NOW);
-    expect(parseLearnState(JSON.parse(JSON.stringify(s)))).toEqual(s);
+  it("keeps its state through storage, drops the old page list and ignores broken values", () => {
+    const s = markStyle(emptyLearnState(), "samples", NOW);
+    expect(parseLearnState(JSON.parse(JSON.stringify({ ...s, seeded: true, pages: { a: { hash: "h", at: 1 } } })))).toEqual(s);
     expect(parseLearnState("nope")).toEqual(emptyLearnState());
-    expect(parseLearnState({ pages: { a: { hash: 1 } }, runs: ["x", 5] })).toEqual({ v: 1, pages: {}, runs: [5] });
-  });
-
-  it("sends the note, capped, with the titles of what is already known", () => {
-    const p = learnPrompt({ title: "Ideas", text: "x".repeat(10_000) }, [{ id: "m", title: "Project Based", kind: "Work", body: "" }]);
-    expect(p).toContain("- Project Based (Work)");
-    expect(p).toContain("Note “Ideas”");
-    expect(p.length).toBeLessThan(6200);
+    expect(parseLearnState({ runs: ["x", 5] })).toEqual({ v: 1, runs: [5] });
   });
 });
 
@@ -93,37 +61,14 @@ describe("writing style", () => {
   });
 });
 
-describe("what was learned is saved without asking, private topics wait", () => {
-  it("links the page it came from and extends a memory with a similar title", () => {
-    const store = memoryStore();
-    const brain = new AgentBrain(store);
-    const page = createPage(store, { title: "Ideas" });
-    const id = brain.saveLearned({ title: "Project Based", kind: "Work", body: "Building a notes app.", sensitive: false }, page);
-    expect(brain.saveLearned({ title: "Project Based", kind: "Work", body: "Wants it to replace Notion.", sensitive: false }, page)).toBe(id);
-    const m = brain.activeMemories().find((x) => x.id === id)!;
-    expect(m.body).toContain("Building a notes app.");
-    expect(m.body).toContain("Wants it to replace Notion.");
-    expect(m.body).toContain(`Learned from: [Ideas](based://page/${page})`);
-  });
-
-  it("puts sensitive facts into “To review”, where they don't count yet", () => {
-    const store = memoryStore();
-    const brain = new AgentBrain(store);
-    const page = createPage(store, { title: "Journal" });
-    const id = brain.saveLearned({ title: "Health", kind: "Profile", body: "Sees a doctor monthly.", sensitive: true }, page);
-    expect(brain.memories().find((m) => m.id === id)!.status).toBe("To review");
-    expect(brain.activeMemories()).toHaveLength(0);
-    // Eine Quelle, die es nicht (mehr) gibt, verhindert das Merken nicht.
-    expect(brain.saveLearned({ title: "Money", kind: "Profile", body: "Has a loan.", sensitive: true }, "missing")).toBeTruthy();
-  });
-
+describe("what was learned from pages earlier", () => {
   it("can be forgotten as a whole – what the user saved stays", () => {
     const store = memoryStore();
     const brain = new AgentBrain(store);
     const page = createPage(store, { title: "Ideas" });
     const own = brain.saveMemory({ title: "Role", kind: "Profile", body: "Founder." });
-    brain.saveLearned({ title: "Project Based", kind: "Work", body: "Building a notes app.", sensitive: false }, page);
-    brain.saveLearned({ title: "Health", kind: "Profile", body: "Sees a doctor monthly.", sensitive: true }, page);
+    learned(brain, "Project Based", "Work", "Building a notes app.", page);
+    brain.remember({ fact: "Health: Sees a doctor monthly.", kind: "Profile", review: true, detail: `Learned from: [Ideas](based://page/${page})` });
     brain.setStyle("- Short.");
     expect(brain.learnedMemories()).toHaveLength(3);
     expect(brain.forgetLearned()).toBe(3);
@@ -139,10 +84,10 @@ describe("forgetting what was learned (BSD-667)", () => {
     const page = createPage(store, { title: "Ideas" });
     const other = createPage(store, { title: "Journal" });
     const own = brain.saveMemory({ title: "Project Based", kind: "Work", body: "My own note about Based.\n\nSecond own paragraph." });
-    expect(brain.saveLearned({ title: "Project Based", kind: "Work", body: "Building a notes app.", sensitive: false }, page)).toBe(own);
-    brain.saveLearned({ title: "Project Based", kind: "Work", body: "Wants to replace Notion.", sensitive: false }, other);
-    const learned = brain.saveLearned({ title: "Morning routine", kind: "Preference", body: "Runs at six.", sensitive: false }, page);
-    expect(brain.learnedMemories().map((m) => m.id).sort()).toEqual([own, learned].sort());
+    expect(learned(brain, "Project Based", "Work", "Building a notes app.", page)).toBe(own);
+    learned(brain, "Project Based", "Work", "Wants to replace Notion.", other);
+    const routine = learned(brain, "Morning routine", "Preference", "Runs at six.", page);
+    expect(brain.learnedMemories().map((m) => m.id).sort()).toEqual([own, routine].sort());
 
     expect(brain.forgetLearned()).toBe(2);
     const left = brain.memories();
