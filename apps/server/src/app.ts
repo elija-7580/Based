@@ -38,6 +38,8 @@ import { CalDavAccounts, caldavFiles, registerCalDavRoutes, type CalDavAccountsO
 import { SharedAccounts, sharedAccountFiles } from "./shared-accounts.js";
 import { approvedKDriveTools, kDrivePermits, kDriveTools } from "./kdrive-tools.js";
 import { registerSharedAccounts } from "./shared-routes.js";
+import { registerSecrets } from "./secret-routes.js";
+import { approvedSecretTools, scopedSecretTools } from "./secrets.js";
 import { RunRules, runScope, scopeRefusal, SharedConnectionTools, type ConnectionScope } from "./shared-tools.js";
 import { registerAccountRoutes } from "./accounts-routes.js";
 import { mailTriage } from "./mail/triage.js";
@@ -371,11 +373,11 @@ export function createApp(opts: AppOptions): App {
   const runRules = new RunRules(sync.store);
   // Läufe und Chats über ein Abo holen ihre Werkzeuge hier; sie sollen dasselbe können wie Läufe über einen API-Schlüssel.
   const planTools = async (runID: string | null, scope: () => ConnectionScope | undefined): Promise<ToolHost | undefined> => {
-    const on = [sharedCalendars, kDriveTools(shared, kDrivePermits(shared, scope)), ...(runID ? [github.tools, await runFolders?.host(runID)] : [])].filter((h) => h?.specs.length) as ToolHost[];
+    const on = [sharedCalendars, kDriveTools(shared, kDrivePermits(shared, scope)), scopedSecretTools(shared.secrets, scope), ...(runID ? [github.tools, await runFolders?.host(runID)] : [])].filter((h) => h?.specs.length) as ToolHost[];
     return on.length ? combineToolHosts(...on) : undefined;
   };
   // Zugestimmte Rückfragen: auch die aus Läufen über ein Abo.
-  const requestTools = combineToolHosts(...hostTools, github.tools, approvedKDriveTools(shared));
+  const requestTools = combineToolHosts(...hostTools, github.tools, approvedKDriveTools(shared), approvedSecretTools(shared.secrets));
   // Emptying the trash has no explicit arguments. Bind approval to the actual set of trash entries as well.
   const effectInput = (name: string, input: unknown) => name === "empty_trash"
     ? { input, ids: trashedPages(sync.store).map(b => b.id).sort() }
@@ -780,6 +782,7 @@ export function createApp(opts: AppOptions): App {
   // Weitere Konten (members.ts): ein Admin verwaltet wie ein angemeldetes Gerät des Besitzers.
   const mainOnly = canManage(account, (device) => members.isAdminDevice(device));
   registerSharedAccounts(router, shared, sync.store, mainOnly, canManage(account));
+  registerSecrets(router, shared.secrets, canManage(account));
   registerPairing(router, devices, opts.nowMillis, mainOnly, (device, by) => members.adopt(by, device), audit);
   const second = secondFactorCheck(router, twoFactor, opts.nowMillis, (id) => audit.failedSignIn(id === OWNER_ACCOUNT ? account.state().login : members.get(id)?.login, "second_factor"));
   const work = new PasswordWork();

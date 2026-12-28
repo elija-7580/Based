@@ -257,6 +257,8 @@ export function externalRequestTitle(name: string, args: unknown): string {
   }
   if (name === "cloud_drive_create_text") return `Create “${str(a.name)}” in kDrive`;
   if (name === "cloud_drive_edit_text") return `Change “${str(a.id).split("/").at(-1)}” in kDrive`;
+  if (name === "secret_ssh") return `Run a command on ${str(a.to)}`;
+  if (name === "secret_send") return `${str(a.method)} ${str(a.to)}${str(a.path)}`;
   if (name === "mail_draft") return `Save email draft${str(a.subject) ? ` “${str(a.subject)}”` : ""}`;
   if (name === "calendar_invite") return `Send calendar invitations${names(a.guests).length ? ` to ${shortList(names(a.guests))}` : ""}${str(a.title) ? `: “${str(a.title)}”` : ""}${str(a.when) ? `, ${str(a.when)}` : ""}`;
   if (name === "calendar_delete_event") return `Delete calendar event${str(a.title) ? ` “${str(a.title)}”${str(a.when) ? `, ${str(a.when)}` : ""}` : str(a.id) ? ` ${str(a.id)}` : ""}${names(a.guests).length ? `, with ${names(a.guests).length === 1 ? "1 guest" : `${names(a.guests).length} guests`}` : ""}`;
@@ -352,9 +354,11 @@ export function mcpToolHandlers(pages: Pages, opts: McpServerOptions = {}, clien
     // Lesen kann über MCP niemand bestätigen: die Rückfrage im Eingang führt nur Änderungen aus.
     if (company && !write) return fail(`This needs the user's approval in Based (${company.reason}). MCP clients can't ask for it.`);
     if (extra && isExtra(name)) {
-      const refused = opts.refuse?.(name, extra.isWrite(name) || mustAsk(name) !== undefined, args) ?? mcpRuleRefusal(pages.store, name, args, extra.isWrite(name) || mustAsk(name) !== undefined);
+      // Ein Zugang, den der Mensch ohne Rückfrage freigegeben hat, läuft gleich; eine Regel des Servers fragt trotzdem.
+      const asks = mustAsk(name) !== undefined || (extra.isWrite(name) && (company !== undefined || extra.preapproved?.(name, args) !== true));
+      const refused = opts.refuse?.(name, asks, args) ?? mcpRuleRefusal(pages.store, name, args, asks);
       if (refused) return fail(refused);
-      if (extra.isWrite(name) || mustAsk(name) !== undefined) {
+      if (asks) {
         // Gefragt wird nach dem fertigen Aufruf (Empfänger, Konto, beantwortete Mail), und genau der läuft nach „Allow“.
         let input: JSONValue;
         try { input = await extra.settle?.(name, args) ?? args; } catch (e) { return fail(e instanceof Error ? e.message : String(e)); }

@@ -4,11 +4,13 @@
 // Mail: Hinweise an einer Unterhaltung und an einer Nachricht – die gesetzte Erinnerung, ein blockierter Absender und
 // „Unsubscribe“ (Maßstab Apple Mail). Alles steht in der Zeile selbst; auch die Rückfrage vor dem Abbestellen.
 import { displayName, type MailMessage, type MailReminder, type MailThreadSummary } from "@based/brain/mail";
-import { BasedButton } from "@based/ui/astryx";
+import { BasedButton, visibleKeys } from "@based/ui/astryx";
 import { showMenu, type MenuEntry } from "@based/ui/native";
 import { useState } from "react";
 import { openRemindMenu, whenText } from "./remind.js";
-import type { MailStore } from "./store.js";
+import { originOf, type MailState, type MailStore } from "./store.js";
+import { ACTION_KEYS } from "../shell/actionKeys.js";
+import type { ObjectAction } from "../shell/objects.js";
 
 const openPage = (url: string) => { window.open(url, "_blank", "noopener,noreferrer"); };
 
@@ -118,4 +120,53 @@ export function askReminder(at: Element, store: MailStore, ids: readonly string[
   const s = store.getState();
   const current = ids.length === 1 ? (s.threads.find((t) => t.id === ids[0]) ?? (s.open?.id === ids[0] ? s.open : undefined))?.reminder : undefined;
   openRemindMenu(at, run, current, (text) => store.notify(text, "error"));
+}
+
+/** Ordner, in die sich diese Unterhaltungen verschieben lassen; bei mehreren Konten keiner. */
+export function moveTargets(s: MailState, store: MailStore, rows: readonly MailThreadSummary[]): { label: string; run: () => void }[] {
+  const first = rows[0];
+  if (!first || rows.some((r) => r.accountId !== first.accountId)) return [];
+  const current = first.origin ?? originOf(s.selection);
+  return s.folders.flatMap((folder) => {
+    if (folder.accountId !== first.accountId || folder.role === "drafts" || folder.role === "sent") return [];
+    const destination = folder.role === "other" ? folder.path : folder.role;
+    if (destination === current || folder.path === current) return [];
+    const label = folder.role === "other" ? folder.path : folder.name;
+    return [{ label, run: () => {
+      store.clearPicks();
+      void store.moveMany(rows.map((row) => row.id), destination, (count) => "Moved " + count + " to " + label);
+    } }];
+  });
+}
+export const openRowMove = (at: HTMLElement, targets: { label: string; run: () => void }[]) => { showMenu(targets.map((t) => ({ ...t, icon: "folder" })), at, { label: "Move to" }); };
+
+type RowAct = Record<"archive" | "trash" | "unread" | "flag" | "flagColor" | "junk" | "remind" | "move", () => void> & { compose: (mode: "reply" | "replyAll" | "forward") => void };
+/** Rechtsklick auf Zeilen der Liste: antworten, wegräumen, kennzeichnen. Was im gezeigten Ordner nichts täte, fehlt. */
+export function rowActions({ s, store, rows, act }: { s: MailState; store: MailStore; rows: readonly MailThreadSummary[]; act: RowAct }): ObjectAction[][] {
+  const one = rows.length === 1 ? rows[0]! : undefined, marks = store.knowsMarks(), drafts = store.inDrafts();
+  const at = originOf(s.selection), inJunk = rows.every((t) => store.inJunk(t.id));
+  return [
+    !one ? [] : [
+      ...(drafts ? [{ label: "Edit draft", icon: "edit", hint: "Enter", run: () => void store.editDraft(one.id) }] : [
+        { label: "Reply", icon: "reply", hint: "R", run: () => act.compose("reply") },
+        { label: "Reply all", icon: "replyAll", hint: "⇧R", run: () => act.compose("replyAll") },
+      ]),
+      { label: "Forward", icon: "forwardMail", hint: "F", run: () => act.compose("forward") },
+    ],
+    [
+      ...(at === "archive" ? [] : [{ label: "Archive", icon: "archive", hint: "E", run: act.archive }]),
+      ...(at === "trash" ? [] : [{ label: "Move to Trash", icon: "trash", hint: visibleKeys(ACTION_KEYS.remove), run: act.trash }]),
+      ...(moveTargets(s, store, rows).length ? [{ label: "Move to…", icon: "folder", run: act.move }] : []),
+      ...(drafts ? [] : [{ label: inJunk ? "Not junk" : "Move to Junk", icon: inJunk ? "inbox" : "junk", hint: "!", run: act.junk }]),
+    ],
+    [
+      { label: rows.some((t) => t.unread) ? "Mark as read" : "Mark as unread", icon: "mail", hint: "U", run: act.unread },
+      { label: rows.some((t) => !t.flagged) ? "Flag" : "Remove flag", icon: "flag", hint: "L", run: act.flag },
+      ...(marks ? [
+        { label: "Flag color…", icon: "flag", hint: "⇧L", run: act.flagColor },
+        { label: "Remind me…", icon: "history", hint: "H", run: act.remind },
+        ...(one ? [{ label: one.muted ? "Turn notifications on" : "Mute conversation", icon: one.muted ? "bell" : "bellOff", hint: "M", run: () => void store.setMuted(one.id, !one.muted) }] : []),
+      ] : []),
+    ],
+  ];
 }
