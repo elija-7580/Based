@@ -153,6 +153,7 @@ final class BoardField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
         model = next
         self.covered = covered
         if old?.tool != next.tool || old?.hand != next.hand || old?.present != next.present || old?.readOnly != next.readOnly { arrange() }
+        if (old?.present == nil) != (next.present == nil) { spots = nil }
         // Nothing can be changed from here on: what the finger has begun ends.
         if next.readOnly == true && old?.readOnly != true || next.present != nil && old?.present == nil { touch.letGo() }
         // The text closes first: while it is open the board doesn't move.
@@ -975,12 +976,14 @@ final class BoardField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
     private func seek() {
         guard let writer, flight == nil, !scroll.isTracking, !scroll.isDecelerating, let place = writer.selectedTextRange?.end else { return }
         let caret = convert(writer.caretRect(for: place), from: writer), low = bounds.height - keys - 12
-        guard caret.minY.isFinite, caret.maxY.isFinite, low > 24 else { return }
-        var way: CGFloat = 0
+        guard caret.minX.isFinite, caret.minY.isFinite, caret.maxY.isFinite, low > 24 else { return }
+        var way: CGFloat = 0, side: CGFloat = 0
         // Of a very large letter the upper end is to be seen.
         if caret.minY < 8 { way = caret.minY - 8 } else if caret.maxY > low { way = min(caret.maxY - low, caret.minY - 8) }
-        guard abs(way) > 0.5 else { return }
-        scroll.contentOffset.y += way
+        // A field wider than the screen: the place to write runs out of it at the side as well (Astra S7-001).
+        if caret.minX < 16 { side = caret.minX - 16 } else if caret.maxX > bounds.width - 16 { side = caret.maxX - bounds.width + 16 }
+        guard abs(way) > 0.5 || abs(side) > 0.5 else { return }
+        scroll.contentOffset = CGPoint(x: scroll.contentOffset.x + side, y: scroll.contentOffset.y + way)
         arrive()
     }
 
@@ -1022,7 +1025,8 @@ final class BoardField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
             let now = sight, seen = now.source(bounds)
             let before: (BoardItem, BoardItem) -> Bool = { a, b in a.frame.minY == b.frame.minY ? a.frame.minX < b.frame.minX : a.frame.minY < b.frame.minY }
             let here = doc.list.filter { $0.frame.intersects(seen) }.sorted(by: before)
-            let there = here.count < Self.named ? doc.list.filter { !$0.frame.intersects(seen) }.sorted(by: before) : []
+            // While frames are presented only the one on the screen is there to be read (Astra S7-002).
+            let there = here.count < Self.named && model?.present == nil ? doc.list.filter { !$0.frame.intersects(seen) }.sorted(by: before) : []
             // Whatever is on the screen can be reached, the others only as far as they fill the list.
             let made = (here + there.prefix(max(0, Self.named - here.count))).map { BoardSpot(self, $0) }
             spots = made
@@ -1041,7 +1045,7 @@ final class BoardField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
     }
 
     fileprivate func bring(_ item: BoardItem) {
-        guard bounds.width > 0, !scroll.isTracking, looked != 0 else { return }
+        guard bounds.width > 0, !scroll.isTracking, looked != 0, model?.present == nil else { return }
         let now = sight, free = CGRect(x: 0, y: 0, width: bounds.width, height: max(1, bounds.height - covered)), middle = CGPoint(x: item.frame.midX, y: item.frame.midY)
         guard !free.contains(now.place(middle)) else { return }
         let kept = spots
