@@ -6,6 +6,7 @@
 // daraus der Teil `list` der Hülle. Gezeichnet in apps/mobile/ios/App/Screens/ListScreen.swift.
 import type { SystemCommand, SystemGroup, SystemListProps } from "@based/database-ui";
 import { BasedButton } from "@based/ui/astryx";
+import { useDelivery } from "../database/useDelivery.js";
 import { editorClient } from "../editorSlot.js";
 import { FIELD } from "./NativeFields.js";
 import { picture } from "./nativePicture.js";
@@ -52,7 +53,7 @@ export function NativeList({ frame: around, list }: { frame: NativeListFrame; li
   const { noun, note, choose, within } = list;
   // Ein Widget ist ein Schirm für sich: Er schiebt sich über sein Dashboard und behält seinen Rollstand.
   const frame: NativeListFrame = within ? { page: `${around.page}/${within.id}`, title: within.title } : around;
-  const drawn = nativeViews(list, rows);
+  const drawn = nativeViews(list, rows, useDelivery(list.form?.submitted ?? 0));
   const [one, many] = noun;
   const section = (g: SystemGroup): NativeSection => ({ id: g.id, ...(g.title === undefined ? {} : { title: g.title }), ...(g.state ? { state: g.state } : {}), count: g.count, open: g.open, rows: g.rows.map((r) => rows.row({
     id: r.id, title: r.title, ...(r.detail ? { detail: r.detail } : {}),
