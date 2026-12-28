@@ -8,10 +8,13 @@ export type SidebarRow =
   /** Ein Teamspace unter „Teamspaces“: auf-/zuklappbar, seine Seiten darunter (Tiefe 1). */
   | { kind: "teamspace"; key: string; id: string; name: string; icon?: string; collapsed: boolean; count: number }
   | { kind: "page"; key: string; id: string; depth: number; hasChildren: boolean; expanded: boolean; database: boolean }
+  /** Eine eigene App (apps/). */
+  | { kind: "app"; key: string; id: string; name: string; icon: string }
   | { kind: "empty"; key: string; depth: number; parent: string };
 
 export const FAVORITES = "favorites";
 export const RECENT = "recent";
+export const APPS = "apps";
 /** So viele zuletzt geöffnete Seiten zeigt die Leiste ohne Seitenbaum. */
 export const RECENT_ROWS = 6;
 
@@ -53,6 +56,12 @@ export function flattenSidebar(outline: Outline, expanded: ReadonlySet<string>, 
       path.delete(id);
     }
   };
+  // Eigene Apps stehen oben: sie sind feste Orte wie die Bereiche darüber. Ohne Apps kein leerer Abschnitt.
+  if (outline.apps?.length && !opts.guest) {
+    const c = collapsed.has(APPS);
+    rows.push({ kind: "header", key: "h/" + APPS, label: "Apps", group: APPS, collapsed: c });
+    if (!c) for (const a of outline.apps) rows.push({ kind: "app", key: "app/" + a.id, ...a });
+  }
   if (outline.favorites.length > 0) {
     const c = collapsed.has(FAVORITES);
     rows.push({ kind: "header", key: "h/" + FAVORITES, label: "Favorites", group: FAVORITES, collapsed: c });

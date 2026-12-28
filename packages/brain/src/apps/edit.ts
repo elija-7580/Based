@@ -11,6 +11,7 @@ import {
   APP_BLOCK_KINDS, APP_ICONS, APP_TYPE, APP_VIEWS, APP_WIDTHS, appData, appInfo, appContact, deletedApps, listApps, liveDatabase, relationsTo,
   type AppBlock, type AppData, type AppInfo, type AppPage,
 } from "./model.js";
+import { openTaskList } from "../home/due.js";
 import { buildPreset, type AppPreset } from "./presets.js";
 import { resolveDatabase } from "./sources.js";
 
@@ -47,6 +48,8 @@ export type AppsQuery =
   | { op: "databases" }
   /** Mit wem die gewählte Zeile zu tun hat (für Mail und Termine). */
   | { op: "contact"; rowID: string }
+  /** Offene Aufgaben: alle, oder nur die mit `rowID` verbundenen (die Verbindungen kennt der Worker und nennt sie als `ids`). */
+  | { op: "tasks"; rowID?: string; ids?: string[] }
   | { op: "deleteForever"; id: string };
 
 export type AppChange =
@@ -320,6 +323,7 @@ export function appsRequest(store: WorkspaceStore, q: AppsQuery): unknown {
     case "get": return appInfo(store, q.id) ?? null;
     case "contact": return appContact(store, q.rowID);
     case "databases": return appDatabases(store);
+    case "tasks": return openTaskList(store, q.ids ?? (q.rowID ? [] : undefined));
     case "deleteForever": {
       const b = store.blocks.get(q.id);
       if (b?.type !== APP_TYPE || b.trashedAt === undefined || store.isReadOnly) return false;

@@ -37,6 +37,14 @@ export interface TrashEntry {
   from?: string;
 }
 
+/** Eigene App (Blockart `app`, @based/brain/apps) in der Seitenleiste. */
+export interface OutlineApp {
+  id: string;
+  name: string;
+  /** Name eines Zeichens der App (apps/web/src/icons.tsx). */
+  icon: string;
+}
+
 export interface Outline {
   workspaceName: string;
   /** BSD-205: Emoji des Workspaces, falls gesetzt. */
@@ -48,6 +56,8 @@ export interface Outline {
   nodes: Record<string, OutlineNode>;
   favorites: string[];
   trash: TrashEntry[];
+  /** Eigene Apps in ihrer Reihenfolge; fehlt ohne Apps. `buildOutline` kennt sie nicht, der Worker trägt sie ein. */
+  apps?: OutlineApp[];
 }
 
 /** Gehört die Datenbank diesem Block (nicht nur eine verknüpfte Ansicht)? */
@@ -253,9 +263,10 @@ export function buildOutlineByWalk(store: WorkspaceStore): Outline {
   return finishOutline(store, sections, children, nodes);
 }
 
-/** Arbeit der Agenten im Papierkorb: ein gelöschtes Projekt zeigt die Oberfläche als Projekt (`trashedProjects` in
+/** Eigene Apps haben ihre eigene Liste „Recently deleted“ und sind keine Seiten.
+ *  Arbeit der Agenten im Papierkorb: ein gelöschtes Projekt zeigt die Oberfläche als Projekt (`trashedProjects` in
  *  @based/brain); was mit ihm ging, ist kein eigener Eintrag und keine Seite. */
-const WORK_RECORDS: ReadonlySet<string> = new Set(["agentProject", "agentTask", "agentRun", "agentPlan"]);
+const WORK_RECORDS: ReadonlySet<string> = new Set(["agentProject", "agentTask", "agentRun", "agentPlan", "app"]);
 
 /** `trashed`: Gerüst-Blöcke im Papierkorb, falls schon gesammelt (sonst über das Gerüst gesucht). */
 function finishOutline(store: WorkspaceStore, sections: OutlineSection[], children: Record<string, string[]>, nodes: Record<string, OutlineNode>, trashed?: readonly Block[]): Outline {
@@ -320,6 +331,7 @@ export function pageTitles(store: WorkspaceStore): Record<string, string> {
  */
 export function structureSignature(b: Block | undefined): string {
   if (!b) return "";
+  if (b.type === "app") return [b.type, b.sk, b.trashedAt ?? "", typeof b.text === "string" ? b.text : JSON.stringify(b.text ?? ""), JSON.stringify((b.props as { app?: { icon?: unknown } } | undefined)?.app?.icon ?? "")].join("\u0001");
   if (b.parent.startsWith("d:")) return b.trashedAt === undefined ? "" : ["row", b.parent, b.trashedAt].join("\u0001");
   const type = b.props?.libraryType;
   const custom = parseLibraryType(type);

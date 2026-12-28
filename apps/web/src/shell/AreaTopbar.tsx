@@ -19,6 +19,7 @@ import { TABS } from "../team/tabs.js";
 import { DRIVE_TABS } from "../drive/tabs.js";
 import { driveSources } from "../drive/cloudTypes.js";
 import { useCallKind } from "../calls/kind.js";
+import { appLook, appLooks } from "../apps/look.js";
 import { CALENDAR_PLACES, calendarPlace } from "./areaPlaces.js";
 
 /** Bereich der Icon-Leiste und Ort darin, für den Pfad. Rein, getestet. */
@@ -31,6 +32,8 @@ export function areaCrumbs(route: Route, /** Die offene Aufnahme ist eine Sprach
     case "library": return { area: name("library"), root: { name: "library" } };
     case "graph": return { area: name("library"), root: { name: "library" }, place: "Graph" };
     case "drive": return { area: name("library"), root: { name: "library" }, place: DRIVE_TABS.find(t => t.id === route.view)?.label ?? (route.source ? driveSources[route.source] : "Drive") };
+    case "apps": return { area: name("library"), root: { name: "library" }, place: "Apps" };
+    case "app": return { area: "Apps", root: { name: "apps" }, place: appLook(route.id)?.name ?? "App" };
     case "customers": {
       const list = route.view?.startsWith("pipeline") ? "Pipelines" : route.view === "companies" ? "Companies" : route.view === "sales" ? "Follow-ups" : "People";
       return { area: name("library"), root: { name: "library" }, place: list,
@@ -95,6 +98,7 @@ export function AreaTopbar({ route, history, onNavigate, splitMenu }: {
   // Steht der Bereich schon als Kopf über seiner Spalte daneben, nennt der Pfad ihn nicht noch einmal (Elijá 26.12.2026).
   const named = useSyncExternalStore(areaSlot.subscribe, areaSlot.name, () => "") === areaCrumbs(route)?.area;
   const voice = useCallKind(route.name === "call" ? route.id : undefined) === "voiceNote";
+  useSyncExternalStore(appLooks.subscribe, appLooks.get);
   const crumbs = areaCrumbs(route, voice);
   if (!crumbs) return null;
   // Am Telefon heißt der Eingang im Kopf wie in der Leiste darunter.

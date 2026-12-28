@@ -2,6 +2,8 @@
 // als Transaktionen aus und schickt der UI nur, was sie braucht: Seitenleisten-Struktur (nur bei Strukturänderungen),
 // Titel (nur geänderte), Status und die Records offener Seiten. Ohne Worker-Globals, damit er in Node testbar ist
 // (die Worker-Datei `store.worker.ts` verbindet ihn nur mit `self`).
+import type { Outline } from "@based/core";
+import { APP_TYPE, listApps } from "@based/brain/apps/model";
 import {
   buildOutline,
   createPage,
@@ -414,7 +416,11 @@ export class StoreHost {
           if (msg.q.op === "list" || msg.q.op === "search") answer(this.afterScans(() => this.f.callsRequest(this.store, msg.q)));
           else reply(this.f.callsRequest(this.store, msg.q));
           break;
-        case "apps": reply(this.f.appsRequest(this.store, msg.q)); break;
+        case "apps":
+          if (msg.q.op === "tasks" && msg.q.rowID) {
+            const { rowID } = msg.q;
+            answer(this.afterScans(() => this.f.appsRequest(this.store, { op: "tasks", ids: this.connected(rowID).filter((c) => c.type === "task").map((c) => c.id) })));
+          } else reply(this.f.appsRequest(this.store, msg.q)); break;
         case "customers": reply(await this.f.customersRequest(this.store, msg.q)); break;
         // ADR 0017 Stufe B: Mit Laden nach Bedarf müsste jede Seitenöffnung die ganze Datei absuchen (gemessen 1 s bei
         // 520 000 Records). Bis die Suche über einen Index in SQLite läuft, gibt es dort keine unverlinkten Erwähnungen.
@@ -675,7 +681,7 @@ export class StoreHost {
       if (!store.isReadOnly) void this.sync?.syncNow();
     });
     this.rebuildTracking();
-    this.opts.post({ type: "outline", outline: buildOutline(store) });
+    this.opts.post({ type: "outline", outline: this.outline() });
     this.opts.post({ type: "titles", titles: Object.fromEntries(this.titles), full: true });
     this.syncState = this.ws.persistent ? "local" : "memory";
     this.syncDetail = this.ws.note;
@@ -1157,16 +1163,24 @@ export class StoreHost {
     this.scheduleFlush();
   }
 
+  /** Gliederung samt eigenen Apps: beides kommt zusammen, damit die Leiste beim Laden nicht springt. */
+  private outline(): Outline {
+    const outline = buildOutline(this.store);
+    const apps = listApps(this.store);
+    for (const a of apps) this.signatures.set(a.id, structureSignature(this.store.blocks.get(a.id)));
+    return apps.length ? { ...outline, apps: apps.map(({ id, name, icon }) => ({ id, name, icon })) } : outline;
+  }
+
   private trackBlock(id: string, moved: boolean) {
     const store = this.store;
     const b = store.blocks.get(id);
     // Seiten, Zeilen und Inline-Datenbanken (stehen seit BSD-377 in der Seitenleiste: eine in den Papierkorb gelegte
     // blieb dort sonst bis zur nächsten anderen Strukturänderung stehen). Eine gelöschte Zeile hatte keine Signatur –
     // ihr Titel muss trotzdem aus der Tabelle.
-    if (hasPageTitle(b) || this.signatures.has(id) || (!b && this.titles.has(id))) {
+    if (hasPageTitle(b) || b?.type === APP_TYPE || this.signatures.has(id) || (!b && this.titles.has(id))) {
       const sig = structureSignature(b);
       if (sig !== (this.signatures.get(id) ?? "")) this.structureDirty = true;
-      if (b && hasPageTitle(b) && sig) this.signatures.set(id, sig);
+      if (b && (hasPageTitle(b) || b.type === APP_TYPE) && sig) this.signatures.set(id, sig);
       else this.signatures.delete(id);
       this.trackTitle(id);
     } else if (this.structureDirty) {
@@ -1198,7 +1212,7 @@ export class StoreHost {
     if (!this.ws) return;
     if (this.structureDirty && this.outlineLane.open()) {
       this.structureDirty = false;
-      this.opts.post({ type: "outline", outline: buildOutline(this.store) });
+      this.opts.post({ type: "outline", outline: this.outline() });
     }
     if (this.titleDelta.size) {
       // Steht eine gelöschte Seite noch in der letzten Gliederung, geht ihr Titel erst mit der nächsten (sonst „Untitled“).

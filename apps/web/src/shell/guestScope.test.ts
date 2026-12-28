@@ -14,7 +14,7 @@ import { matchCommands, NAV, NAV_COMMANDS, navAvailable, navLayout } from "./sid
 // prüfen, dass Hülle, Seitenleiste, ⌘K und Tasten sie alle befolgen.
 const AREAS: Route[] = [
   { name: "home" }, { name: "tasks" }, { name: "calendar" }, { name: "mail" }, { name: "notifications" }, { name: "library" }, { name: "team" },
-  { name: "chat" }, { name: "meetings" }, { name: "customers" }, { name: "drive" }, { name: "graph" }, { name: "connections" }, { name: "settings" },
+  { name: "chat" }, { name: "meetings" }, { name: "customers" }, { name: "apps" }, { name: "app", id: "a" }, { name: "drive" }, { name: "graph" }, { name: "connections" }, { name: "settings" },
   { name: "foryou" }, { name: "calls" }, { name: "coding" },
 ];
 

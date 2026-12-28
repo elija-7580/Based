@@ -19,7 +19,7 @@ export type Channel = "dev" | "beta" | "stable";
 export const CHANNEL: Channel = typeof __BASED_CHANNEL__ === "string" && (__BASED_CHANNEL__ === "beta" || __BASED_CHANNEL__ === "stable") ? __BASED_CHANNEL__ : "dev";
 
 /** Funktionen, die ein Kanal ausblenden kann. */
-export type GatedFeature = "meetings" | "graph" | "realtimeText" | "coding" | "sharing" | "agentMarks" | "whiteboard" | "fastStart" | "calendar" | "calls" | "customers" | "connections" | "inbox" | "mail" | "drive" | "tasks";
+export type GatedFeature = "meetings" | "graph" | "realtimeText" | "coding" | "sharing" | "agentMarks" | "whiteboard" | "fastStart" | "calendar" | "calls" | "customers" | "connections" | "inbox" | "mail" | "drive" | "tasks" | "apps";
 
 /** Auf beta ausgeblendet, mit Grund (für Menschen; wird nicht angezeigt). */
 // Elija 17.11.: Meeting-Notizen sind in der Beta – Aufnahme, Notizen mit Zeit, Transkript auf dem Mac (BSD-453 behoben,
@@ -36,6 +36,7 @@ export const BETA_HIDDEN: Readonly<Partial<Record<GatedFeature, string>>> = {
   mail: "Mail braucht den Based-Server (IMAP/SMTP) und ist neu; auf beta erst nach Elijas Freigabe",
   connections: "Konten, Werkzeuge für Agenten und Modelle sind nicht in der Beta (BSD-458, BSD-460)",
   calls: "Neuer Bereich (11.12.2026), erst auf main erproben",
+  apps: "Eigene Apps (28.12.2026) bringen eine neue Blockart, erst auf main erproben",
   customers: "Neuer Bereich (11.12.2026), erst auf main erproben",
   inbox: "For you und Notifications leben von Agenten und Kalendern, die es auf beta nicht gibt",
   drive: "Drive (11.12.2026) ist neu und legt zwei neue Record-Arten an; die Beta bleibt bei Notizen, bis es sich bewährt hat",
@@ -58,6 +59,8 @@ const COMMAND_FEATURE: Readonly<Record<string, GatedFeature>> = {
   calendar: "calendar",
   calls: "calls",
   call: "calls",
+  apps: "apps",
+  app: "apps",
   customers: "customers",
   customer: "customers",
   connections: "connections",

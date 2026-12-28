@@ -32,6 +32,9 @@ export type Route =
   | { name: "customers"; view?: string }
   /** Codex-Review F14: `kind: "company"` gibt Firmen eine eigene Adresse (`#company-<id>`), Personen bleiben `#customer-<id>`. */
   | { name: "customer"; id: string; kind?: "company"; tab?: CustomerTab }
+  /** Eigene Apps (28.12.2026): alle Apps; eine App mit ihrer Seite und dem gewählten Eintrag der Liste. */
+  | { name: "apps" }
+  | { name: "app"; id: string; page?: string; row?: string }
   | { name: "connections"; setup?: "welcome" | "guided" | `notion/${string}` }
   | { name: "mail"; thread?: string; at?: string }
   /** Eingang (11.12.2026): Vorschläge („For you“) und Benachrichtigungen. */
@@ -85,6 +88,8 @@ export function routeToHash(r: Route): string {
     case "call": return "call-" + enc(r.id) + (r.view ? "/" + r.view : "");
     case "customers": return r.view ? "customers-" + enc(r.view) : "customers";
     case "customer": return (r.kind === "company" ? "company-" : "customer-") + enc(r.id) + (r.tab ? "/" + r.tab : "");
+    case "apps": return "apps";
+    case "app": return "app-" + [r.id, ...(r.page ? [r.page, ...(r.row ? [r.row] : [])] : [])].map(enc).join("/");
     case "connections": return r.setup?.startsWith("notion/") ? r.setup : r.setup === "welcome" ? "connections/welcome" : r.setup ? "connections/setup" : "connections";
     case "mail": return r.thread ? "mail/" + enc(r.thread) : withPlace("mail", r.at);
     case "foryou": return withPlace("foryou", r.at);
@@ -106,6 +111,10 @@ export function routeFromHash(hash: string): Route {
   if (projectChat) return { name: "chat", projectID: dec(projectChat[1]!) };
   const chat = /^chat\/([^/]+)(?:\/([^/]+))?$/.exec(h);
   if (chat) return { name: "chat", id: dec(chat[1]!), ...(chat[2] ? { message: dec(chat[2]) } : {}) };
+  if (h.startsWith("app-") && h.length > 4) {
+    const [id, page, row] = h.slice(4).split("/").map(dec);
+    return { name: "app", id: id!, ...(page ? { page, ...(row ? { row } : {}) } : {}) };
+  }
   if (h.startsWith("page-") && h.length > 5) {
     const [id, block] = h.slice(5).split("/");
     return { name: "page", id: dec(id!), ...(block ? { block: dec(block) } : {}) };
@@ -153,6 +162,7 @@ export function routeFromHash(hash: string): Route {
     case "voice-notes": return { name: "calls", voice: true };
     case "calls": return { name: "calls" };
     case "customers": return { name: "customers" };
+    case "apps": return { name: "apps" };
     case "connections/setup": return { name: "connections", setup: "guided" };
     case "connections/welcome": return { name: "connections", setup: "welcome" };
     case "connections": return { name: "connections" };
@@ -174,13 +184,15 @@ export const sameRoute = (a: Route, b: Route) => routeToHash(a) === routeToHash(
 const sameStop = (a: Route, b: Route) => (a.name === "settings" && b.name === "settings")
   // Ein Reiter von Agents ist ein Halt (25.12.2026, vorher alle zusammen: Zurück verließ gleich den Bereich). Was in ihm
   // gewählt ist (Agent, Squad, Plan), schreibt nur die Adresse fort.
-  || (a.name === "team" && b.name === "team" && teamTab(a) === teamTab(b));
+  || (a.name === "team" && b.name === "team" && teamTab(a) === teamTab(b))
+  // Eine Seite einer App ist ein Halt; welche Firma in ihrer Liste gewählt ist, schreibt nur die Adresse fort.
+  || (a.name === "app" && b.name === "app" && a.id === b.id && a.page === b.page);
 const teamTab = (r: Route & { name: "team" }) => (r.plan ? "plans" : r.tab ?? "agents");
 
 /** Eine einzelne Sache (Seite, Lauf, Anruf, Datei, Mail …) im Unterschied zu einem Bereich mit seiner Liste. */
 function isDetail(r: Route): boolean {
   switch (r.name) {
-    case "page": case "agent": case "project": case "call": case "customer": case "settings": return true;
+    case "page": case "agent": case "project": case "call": case "customer": case "app": case "settings": return true;
     case "mail": return !!r.thread;
     case "tasks": return !!r.request;
     case "calendar": return !!r.event;
@@ -193,7 +205,7 @@ function isDetail(r: Route): boolean {
 
 /** Der Bereich, in dessen Liste eine Sache steht. */
 const areaOf = (r: Route): Route["name"] =>
-  r.name === "call" ? "calls" : r.name === "customer" ? "customers" : r.name === "agent" ? "team" : r.name;
+  r.name === "call" ? "calls" : r.name === "customer" ? "customers" : r.name === "agent" ? "team" : r.name === "app" ? "apps" : r.name;
 
 /**
  * Wohin im Verlauf „Back“ oder Escape einer Ansicht gehört (`up`, 22.12.2026): zurück auf ihre Liste, damit man nicht

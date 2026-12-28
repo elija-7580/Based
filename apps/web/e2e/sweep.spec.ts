@@ -59,7 +59,7 @@ const AREAS: Area[] = [
   { name: "Agents", hash: "#team" }, { name: "Runs", hash: "#team-runs" }, { name: "Routines", hash: "#team-routines" },
   { name: "Squads", hash: "#team-squads" }, { name: "Plans", hash: "#team-plans" }, { name: "Analytics", hash: "#team-analytics" }, { name: "Memory", hash: "#team-memory" },
   { name: "Calendar", hash: "#calendar" }, { name: "Mail", hash: "#mail" }, { name: "Meetings", hash: "#meetings" }, { name: "Voice notes", hash: "#voice-notes" },
-  { name: "People", hash: "#customers" }, { name: "Drive", hash: "#drive" }, { name: "Graph", hash: "#graph" }, { name: "Trash", hash: "#trash" }, { name: "Chat", hash: "#chat" },
+  { name: "People", hash: "#customers" }, { name: "Drive", hash: "#drive" }, { name: "Apps", hash: "#apps" }, { name: "Graph", hash: "#graph" }, { name: "Trash", hash: "#trash" }, { name: "Chat", hash: "#chat" },
   { name: "Connections", hash: "#connections" }, { name: "Connections setup", hash: "#connections/setup", scope: "dialog[open]" }, { name: "Connections welcome", hash: "#connections/welcome", scope: "dialog[open]" },
   ...["sync", "agents", "notifications", "workspace", "import", "appearance", "editor", "meetings", "language", "account", "ai-apps", "updates", "diagnostics", "about"]
     .map((p) => ({ name: "Settings " + p, hash: "#prefs-" + p, scope: "[data-testid=settings-page]", limit: 12 })),
