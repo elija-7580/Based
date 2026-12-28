@@ -33,11 +33,12 @@ export function RequestView({ card, asked, work, projectName, testID, ...h }: {
   const project = card.projectID ? projectName(card.projectID) : undefined;
   return <article className="stage-item request-view" data-testid={testID} data-phase={p} data-task-id={card.id} aria-label="Task card" aria-live="polite">
     <header><h2 className="stage-title">{card.input}</h2>
-      <p className="t-desc stage-sub"><span data-testid="home-task-head">{card.head}</span>{project ? <span> · {project}</span> : null}</p></header>
+      <p className="t-desc stage-sub"><span data-testid="home-task-head">{card.head}</span>{project ?
+        <BasedButton variant="ghost" size="sm" label={project} ariaLabel={`Open project ${project}`} onClick={() => h.onOpenProject(card.projectID!)} /> : null}</p></header>
     <ol className="stage-moments">
       <BasedMoment state="done" title="You asked" time={clock(asked)} />
       {work.map((s) => <BasedMoment key={s.id} state={s.state} title={s.title} who={s.who} time={s.state === "queued" ? "Next" : clock(s.atMs)}
-        onClick={() => { if (s.runID) h.onOpenRun(s.runID); }} testID="request-step" />)}
+        onClick={s.runID ? () => h.onOpenRun(s.runID!) : undefined} testID="request-step" />)}
     </ol>
     <BasedEmbed icon={<Icon name={look.icon} size={16} />} title={look.title} tone={look.tone}
       aside={closable ? <BasedIconButton label="Put card away" icon={<Icon name="close" size={16} />} onClick={h.onClose} /> : undefined}>

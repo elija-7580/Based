@@ -18,7 +18,7 @@ export function narrowed({ cut, ...g }: HomeGroup, items: HomeItem[], day: numbe
 export function agendaWindow(source: HomeList, day: number | undefined): HomeList {
   if (day === undefined) return source;
   const groups = source.groups.flatMap((g) => {
-    const items = g.items.filter((it) => it.group === "needs" || it.group === "review" || it.group === "overdue" || onAgendaDay(it, day));
+    const items = g.items.filter((it) => it.group === "needs" || it.group === "overdue" || onAgendaDay(it, day));
     return items.length ? [narrowed(g, items, day)] : [];
   });
   const items = groups.flatMap((g) => g.items);
