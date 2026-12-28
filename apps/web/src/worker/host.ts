@@ -792,6 +792,7 @@ export class StoreHost {
       }
       case "pageAncestors": return pageAncestors(store, c.id);
       case "pageDeleted": return !store.blocks.has(c.id) && this.ws?.persistence.change(`block:${c.id}` as RecordKeyString)?.deleted === true;
+      case "textArriving": return this.sync?.textArriving(c.id) === true;
       case "unsentText": return this.unsentText();
       case "addWelcomeGuides": return this.f.addWelcomeGuides(store, c.parent);
       case "addStarterTemplate": return this.f.addStarterTemplate(store, c.template);
@@ -2431,6 +2432,7 @@ export class StoreHost {
       },
       openPage: () => this.lastOpened,
       firstMissing: this.opts.syncTiming?.firstMissing,
+      onArriving: () => { if (this.sync === sync) this.postStatus(); },
       onServerChange: (change) => {
         if (this.sync !== sync) return;
         if (change && !this.assetsOnHold) {
@@ -2708,6 +2710,8 @@ export class StoreHost {
       s.changePreview = { records: this.ws?.persistence.recordCount() ?? 0, uploads: this.assets?.status().pending ?? 0 };
     }
     if (this.storageGone) s.storageGone = true;
+    const arriving = this.sync?.arriving;
+    if (arriving !== undefined) s.arriving = arriving;
     if (this.sync?.clockSkew !== undefined) s.clockSkew = Math.round(this.sync.clockSkew / 1000);
     if (store?.propertyRecords) s.propertyRecords = true;
     if (this.ws?.persistent && this.ws.storageWarnings?.length) s.storageWarnings = [...this.ws.storageWarnings];

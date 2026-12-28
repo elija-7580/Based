@@ -205,6 +205,8 @@ export interface SyncClientOptions {
   openPage?: () => string | undefined;
   /** Ab so vielen fehlenden Einträgen (Standard `FIRST_MISSING`); Dauertests setzen es auf 0. */
   firstMissing?: number;
+  /** `arriving` oder die Antwort von `textArriving` hat sich geändert. */
+  onArriving?: () => void;
   /** Ein Serverwechsel wartet auf Zustimmung (`ServerChange`) bzw. ist erledigt (`undefined`). */
   onServerChange?: (change: ServerChange | undefined) => void;
   /**
@@ -373,6 +375,13 @@ const BASE_KEEP_MS = 24 * 3600_000;
 
 /** IDs der Blöcke ohne Elternteil, die auf einen vollständigen Stand warten, statt in den Papierkorb zu kommen (JSON). */
 const ORPHANS_WAITING_KEY = "sync.v2.orphansWaiting";
+/**
+ * JSON `{ seq, at }`, solange ein Abgleich läuft, bei dem die Gliederung vor dem Rest kam (auch über Abbruch und Neustart):
+ * Stand des eigenen Change-Logs und Uhrzeit, als er begann. Eine Seite von danach hat ihren Text vielleicht noch nicht.
+ */
+const ARRIVING_KEY = "sync.v2.arriving";
+/** `createdAt` zählt Sekunden seit 2001. */
+const SWIFT_EPOCH = 978307200;
 
 /**
  * Zeilen, deren Relationen zusammengeführt wurden (JSON, Zeile → [Zeitpunkt, wie oft angeglichen]). Die Gegenseite kommt
@@ -704,6 +713,10 @@ export class SyncClient {
         const guarded = new Set(this.deferredKeys());
         const records = decodeRecords(reply.records).filter((r) => !guarded.has(recordKey(r)) && !deleted.has(recordKey(r)));
         this.store.applyRemote(this.mergeIncoming(records, reply), []);
+        if (page !== undefined && records.some((r) => r.kind === "block" && r.data.id === page)) {
+          this.complete.add(page);
+          this.opts.onArriving?.();
+        }
       } catch (e) {
         if (e instanceof SyncStoppedError) return;
         asked.delete(page);
@@ -714,6 +727,33 @@ export class SyncClient {
   }
 
   // MARK: Runden
+
+  /**
+   * Steht der Text vieler Seiten noch aus? Eine Zahl, die sich ändert, sobald eine Seite ganz da ist; `undefined`, wenn
+   * nichts aussteht.
+   */
+  get arriving(): number | undefined {
+    return this.persistence.meta(ARRIVING_KEY) === undefined ? undefined : this.complete.size;
+  }
+
+  /** Die Seite kam mit der Gliederung, und von ihrem Text ist hier noch nichts. Eine leere Seite ist etwas anderes. */
+  textArriving(page: string): boolean {
+    const raw = this.persistence.meta(ARRIVING_KEY), b = this.store.blocks.get(page);
+    if (raw === undefined || !b || this.complete.has(page) || this.store.children("b:" + page).length > 0) return false;
+    let began: { seq?: unknown; at?: unknown } | null;
+    try {
+      began = JSON.parse(raw) as typeof began;
+    } catch {
+      return false;
+    }
+    const entry = this.persistence.change(keyOf("block", page));
+    // Schon vorher hier, oder seither auf diesem Gerät angelegt (nicht nur umbenannt)
+    if (!entry || typeof began?.seq !== "number" || typeof began.at !== "number" || entry.seq <= began.seq) return false;
+    return !(entry.local && (b.createdAt + SWIFT_EPOCH) * 1000 >= began.at);
+  }
+
+  /** Seiten, die der Server in dieser Sitzung ganz geschickt hat. */
+  private readonly complete = new Set<string>();
 
   /** Eine Sync-Runde; läuft schon eine, geht diese danach noch einmal herum (BSD-72). */
   async syncNow(): Promise<void> {
@@ -1255,6 +1295,10 @@ export class SyncClient {
     const muchMissing = this.opts.openPage && caps.first && !fullPull && typeof info?.seq === "number" && info.seq - after > (this.opts.firstMissing ?? FIRST_MISSING);
     let started: Promise<unknown> | undefined, cursorSaved = () => {};
     if (muchMissing) {
+      if (this.persistence.meta(ARRIVING_KEY) === undefined) {
+        this.persistence.setMeta(ARRIVING_KEY, JSON.stringify({ seq: this.persistence.maxSeq(), at: Date.now() }));
+        this.opts.onArriving?.();
+      }
       // Angewendet wird erst mit einem Cursor über 0: Nur dann merkt ein abgebrochener erster Abgleich später, dass der
       // Server inzwischen Löschungen entfernt hat (`oldestSeq`), und räumt auf. Dafür genügt ein Eintrag.
       const saved = new Promise<void>((done) => { cursorSaved = done; });
@@ -1300,6 +1344,11 @@ export class SyncClient {
         cursorSaved();
         await waitForEarly();
       }
+    }
+    if (this.persistence.meta(ARRIVING_KEY) !== undefined) {
+      this.persistence.setMeta(ARRIVING_KEY, undefined);
+      this.complete.clear();
+      this.opts.onArriving?.();
     }
     // Nachholen: je Sitzung einmal (nach einem Update ist das die erste Runde), danach höchstens stündlich. Jede
     // Seite ist der heutige Stand des Servers und wird wie jede andere angewendet (Last-Writer-Wins) – was hier

@@ -3,7 +3,7 @@
 //
 // Eine Seite, die dieses Gerät nicht hat: Gelöscht heißt sie nur, wenn es die Löschung kennt. Sonst ist sie vielleicht
 // noch unterwegs, und dieselbe Ansicht zeichnet sie, sobald sie ankommt.
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { NativeGone } from "../mobile/NativeGone.js";
 import type { StoreClient } from "../worker/client.js";
 import type { SyncState } from "../worker/protocol.js";
@@ -38,8 +38,37 @@ export function useMissingPage(client: StoreClient, pageID: string): ReturnType<
   return lost ? LOST : missingPage(sync, known?.id === pageID ? known.deleted : undefined);
 }
 
-export function MissingPage({ client, pageID, native = false, className = "" }: { client: StoreClient; pageID: string; native?: boolean; className?: string }) {
-  const gone = useMissingPage(client, pageID);
+/** Der Text einer Seite, die mit der Seitenleiste schon da ist: Bis er kommt, ist sie nicht leer, sondern unterwegs. */
+export function arrivingText(sync: SyncState): { title: string; text: string } | undefined {
+  return sync === "starting" || sync === "syncing" || sync === "synced" ? undefined : missingPage("offline", false);
+}
+
+/**
+ * Steht der Text dieser Seite noch aus? `empty`: Sie hat hier keinen Inhalt; `undefined`, solange sie selbst fehlt.
+ * Eine Seite, die schon zu sehen war, wird nicht wieder zum Hinweis, auch wenn jemand alles daraus löscht.
+ */
+export function useTextArriving(client: StoreClient, pageID: string, empty: boolean | undefined): boolean {
+  const count = useSyncExternalStore(client.subscribe, () => client.getState().status.arriving);
+  const [known, setKnown] = useState<{ id: string; arriving: boolean }>();
+  const shown = useRef<string>(undefined);
+  const ask = empty === true && count !== undefined && shown.current !== pageID;
+  useEffect(() => {
+    if (!ask) return;
+    let live = true;
+    void client.command({ op: "textArriving", id: pageID }).then((r) => r === true, () => false).then((arriving) => { if (live) setKnown({ id: pageID, arriving }); });
+    return () => { live = false; };
+  }, [client, pageID, ask, count]);
+  const arriving = ask && (known?.id !== pageID || known.arriving);
+  const here = empty === false || (empty === true && count !== undefined && !arriving);
+  useEffect(() => { if (here) shown.current = pageID; else if (shown.current !== pageID) shown.current = undefined; }, [here, pageID]);
+  return arriving;
+}
+
+/** `arriving`: Die Seite selbst ist hier, nur ihr Text fehlt noch. */
+export function MissingPage({ client, pageID, native = false, className = "", arriving = false }: { client: StoreClient; pageID: string; native?: boolean; className?: string; arriving?: boolean }) {
+  const missing = useMissingPage(client, pageID);
+  const status = useSyncExternalStore(client.subscribe, () => client.getState().status);
+  const gone = arriving ? arrivingText(status.sync ?? status.state) : missing;
   if (!gone) return <p className={"t-desc page-opening " + className} role="status" aria-busy="true">Opening…</p>;
   return <>
     <p className={"t-desc " + className} role="status" data-testid="page-missing">{gone === DELETED || gone === LOST ? gone.title + "." : `${gone.title}. ${gone.text}`}</p>

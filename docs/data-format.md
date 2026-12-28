@@ -459,6 +459,13 @@ derselbe Server aus einer Sicherung zurückkam. Bisher wurden alle Ausgangsstän
 Gerät und geht nicht in den Sync. Eine ältere Version liest es nicht und behandelt den Eintrag wie einen gewöhnlichen
 Ausgangsstand. Kein Record und keine Tabelle ändert sich, keine Migration.
 
+### 28.12.2026 · Seiten, deren Text noch unterwegs ist
+
+Kommt auf einem neuen Gerät die Gliederung vor dem Rest, steht bis zum Ende dieses Abgleichs `sync.v2.arriving` im `meta`
+der lokalen Datei: `{ seq, at }`, der Stand des Change-Logs und die Uhrzeit (ms) zu Beginn. Daran erkennt das Gerät auch
+nach einem Neustart, welche leere Seite nur noch keinen Text hat. Der Wert gehört dem Gerät und geht nicht in den Sync;
+ältere Versionen lesen ihn nicht. Kein Record und keine Tabelle ändert sich, keine Migration.
+
 ### Benannte Abo-Konten · 26.12.2026
 
 Die optionale Kennung `account` in der Coding-Sitzung bezeichnet ein lokales Konto. Ohne Kennung gelten die bisherigen Ordner. Namen und Verbindungszustand stehen nur in der privaten Datei `~/.based-agent-accounts/accounts.json` (v1), die erst bei Änderungen entsteht. Die Anmeldung bleibt im jeweiligen Programm. Weder Workspace-Datei noch Exportformat ändern sich.
