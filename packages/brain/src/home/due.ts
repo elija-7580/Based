@@ -3,7 +3,7 @@
 // Property und einer Status- oder Checkbox-Property. Eine Zeile ist fällig, wenn ihr Datum (erste Datums-Property,
 // Beginn) im Fenster liegt und sie nicht erledigt ist (Status in der Gruppe „Complete“ bzw. Checkbox angehakt).
 // Überfälliges von heute (Uhrzeit vorbei, ganztägig heute) liegt auf „now“, damit es rechts sichtbar bleibt.
-import { containingPage, isRunsDatabase, isTrashed, liveScan, parseKey, plainText, rowsOf, titleOf, WORKSPACE_TASKS_DATABASE_ID, type Block, type Database, type PropertySchema, type RecordKeyString, type StoreChange, type WorkspaceStore } from "@based/core";
+import { containingPage, databaseOfRow, isRunsDatabase, isTrashed, liveScan, parseKey, plainText, rowsOf, titleOf, WORKSPACE_TASKS_DATABASE_ID, type Block, type Database, type PropertySchema, type RecordKeyString, type StoreChange, type WorkspaceStore } from "@based/core";
 import { SWIFT_EPOCH_MS } from "../agents/basics.js";
 import { CRM_BLOCK_ID } from "../crm/customers.js";
 import { isDayTitle } from "./dayPage.js";
@@ -206,4 +206,22 @@ export function doneValue(db: Database): { propertyID: string; kind: "status" | 
   }
   const box = db.properties.find((p) => p.type === "checkbox");
   return box ? { propertyID: box.id, kind: "checkbox", value: true } : undefined;
+}
+
+/** Stand einer Aufgabe (`dueState`): erst ihr Titel, dann ob und wann sie erledigt wurde und für welchen Tag sie steht. */
+export interface DueState {
+  title: string;
+  done: boolean;
+  /** Zuletzt geändert (ms seit 1970); bei einer erledigten Zeile spätestens der Zeitpunkt des Abhakens. */
+  changedMs: number;
+  /** Fälligkeit (ms seit 1970); fehlt ohne Datum. */
+  dueMs?: number;
+}
+
+/** Eine einzelne Aufgabe, auch wenn sie erledigt ist (`dueItems` kennt nur offene). `null`: gelöscht, im Papierkorb oder keine Aufgabe. */
+export function dueState(store: WorkspaceStore, rowID: string): DueState | null {
+  const row = store.blocks.get(rowID), db = databaseOfRow(store, rowID), rule = db && dueRule(db);
+  if (!row || !rule || isTrashed(store, rowID)) return null;
+  const at = (row.values?.[rule.date.id] as { date?: { _0?: { start: number } } } | undefined)?.date?._0?.start;
+  return { title: titleOf(store, rowID) || "Untitled", done: rule.isDone(row), changedMs: toMs(row.updatedAt), ...(at === undefined ? {} : { dueMs: toMs(at) }) };
 }

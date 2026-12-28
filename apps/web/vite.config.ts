@@ -32,6 +32,8 @@ export default defineConfig({
     __BASED_AI_DEFAULT__: JSON.stringify(process.env.BASED_AI_DEFAULT === "on"),
     // Seitenleiste (shell/layoutOptions.tsx): die E2E-Specs laufen mit dem Seitenbaum in der Leiste.
     __BASED_PAGE_TREE_DEFAULT__: JSON.stringify(process.env.BASED_PAGE_TREE_DEFAULT === "on"),
+    // Checkliste für die ersten Tage (home/firstDays.ts): aus, bis Elijá sie freigibt.
+    __BASED_FIRST_DAYS__: JSON.stringify(process.env.BASED_FIRST_DAYS === "on"),
     // Nur Test-Builds (scripts/web-app-shell.ts): der Worker für offline lädt Dateien erst bei Gebrauch.
     __BASED_LAZY_SHELL__: JSON.stringify(process.env.BASED_LAZY_SHELL === "on"),
     // Beta-Gate (shell/beta.ts): was ein Beta-Build ausblendet; „stable“ ist Based Notes für alle.
