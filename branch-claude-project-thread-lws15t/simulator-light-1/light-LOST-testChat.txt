@@ -1,0 +1,746 @@
+Timestamp               Ty Process[PID:TID]
+2026-12-28 15:19:00.203 Df SpringBoard[3539:36b3] [com.apple.CoverSheetKit:Common] CSProminentDisplayView updating effective display date with date: Sat Jan  1 09:41:00 2000
+2026-12-28 15:19:00.207 Df SpringBoard[3539:36b3] [com.apple.SpringBoard:StatusBarish] Handle mach timer callback
+2026-12-28 15:19:00.208 Df SpringBoard[3539:36b3] [com.apple.SpringBoard:StatusBarish] Got date for next minute boundary: Mon Dec 28 15:19:00 2026
+ now: 51258318198 seconds: 1798471140.207829 correction: 0.033333 remaining: 1434212105
+2026-12-28 15:19:00.208 Df SpringBoard[3539:36b3] [com.apple.SpringBoard:StatusBarish] Re-arming timer at Mon Dec 28 15:19:00 2026 for 52692530303
+2026-12-28 15:19:00.563 Df Based[62223:2a959] [com.apple.dt.xctest:Default] Received request to fetch matches for query: ↪︎ Descendants matching predicate identifier == "NotificationShortLookView" OR elementType == 7
+2026-12-28 15:19:00.563 Df Based[62223:2a663] [com.apple.dt.xctest:Default] Evaluating query:
+ ↪︎ Descendants matching predicate identifier == "NotificationShortLookView" OR elementType == 7
+2026-12-28 15:19:00.563 Df Based[62223:2a663] [com.apple.dt.xctest:Default] Getting root element snapshot
+2026-12-28 15:19:00.563 Df Based[62223:2a663] [com.apple.dt.xctest:Default] Getting snapshot for App element pid: 62223 for query ↪︎ Descendants matching predicate identifier == "NotificationShortLookView" OR elementType == 7
+2026-12-28 15:19:00.564 Df Based[62223:2a663] [com.apple.dt.xctest:Default] Query requires iOS snapshot attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeIdentifier, XC_kAXXCAttributeAutomationType, XC_kAXXCAttributeTraits.
+2026-12-28 15:19:00.564 Df Based[62223:2a663] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[not MT]: about to CFRunLoopPerform
+2026-12-28 15:19:00.594 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[MT]: inside CFRunLoopPerform
+2026-12-28 15:19:00.594 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[MT]: MT responded in time (won the race to the busy flag)
+2026-12-28 15:19:00.596 Df Based[62223:2a663] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[not MT]: waiting with 30.00s responsiveness timeout
+2026-12-28 15:19:00.597 Df Based[62223:2a663] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[not MT]: waiting 60.00s for work to complete
+2026-12-28 15:19:00.599 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Got main window <AXUIElementRef 0x13ef5e8e0> {pid=62223} {uid=[ID:3 hash:0x104260400]}
+2026-12-28 15:19:00.599 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Capturing hierarchy with attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeParent, XC_kAXXCAttributeIdentifier, XC_kAXXCAttributeAutomationType, XC_kAXXCAttributeTraits
+2026-12-28 15:19:00.600 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Capturing hierarchy with parameters {
+    attributes =     (
+        5003,
+        5004,
+        5002,
+        5019,
+        5058,
+        2004
+    );
+    maxArrayCount = 2147483647;
+    maxChildren = 2147483647;
+    maxDepth = 2147483647;
+    snapshotKeyHonorModalViews = 0;
+    traverseFromParentsToChildren = 1;
+}
+2026-12-28 15:19:00.678 A  SpringBoard[3539:299b5] (RunningBoardServices) observedProcessStatesDidChange
+2026-12-28 15:19:00.678 Df SpringBoard[3539:299b5] [com.apple.runningboard:monitor] Received state update for 4864 (xpcservice<com.apple.AdaptiveMusicApp.AdaptiveMusicWidget([osservice<com.apple.chronod>:3606])>{vt hash: 19026499}[uuid:9D3AF676-A9A0-46CB-8B11-82C0F2586FE9]{definition:com.apple.AdaptiveMusicApp.AdaptiveMusicWidget[extension][client]}, running-active-NotVisible
+2026-12-28 15:19:00.681 Df SpringBoard[3539:2a3d4] [com.apple.FrontBoard:Process] [xpcservice<com.apple.AdaptiveMusicApp.AdaptiveMusicWidget>:4864] Setting process task state to: Running
+2026-12-28 15:19:00.705 A  SpringBoard[3539:2ad23] (RunningBoardServices) observedProcessStatesDidChange
+2026-12-28 15:19:00.705 Df SpringBoard[3539:2ad23] [com.apple.runningboard:monitor] Received state update for 4891 (xpcservice<com.apple.AdaptiveMusicApp.AdaptiveMusicControl([osservice<com.apple.chronod>:3606])>{vt hash: 19026499}[uuid:9D3AF676-A9A0-46CB-8B11-82C0F2586FE9]{definition:com.apple.AdaptiveMusicApp.AdaptiveMusicControl[extension][client]}, running-active-NotVisible
+2026-12-28 15:19:00.778 A  SpringBoard[3539:2ad23] (RunningBoardServices) observedProcessStatesDidChange
+2026-12-28 15:19:00.779 Df SpringBoard[3539:2ad23] [com.apple.runningboard:monitor] Received state update for 4864 (xpcservice<com.apple.AdaptiveMusicApp.AdaptiveMusicWidget([osservice<com.apple.chronod>:3606])>{vt hash: 19026499}[uuid:9D3AF676-A9A0-46CB-8B11-82C0F2586FE9]{definition:com.apple.AdaptiveMusicApp.AdaptiveMusicWidget[extension][client]}, running-active-NotVisible
+2026-12-28 15:19:00.793 A  SpringBoard[3539:299b5] (RunningBoardServices) observedProcessStatesDidChange
+2026-12-28 15:19:00.793 Df SpringBoard[3539:299b5] [com.apple.runningboard:monitor] Received state update for 4864 (xpcservice<com.apple.AdaptiveMusicApp.AdaptiveMusicWidget([osservice<com.apple.chronod>:3606])>{vt hash: 19026499}[uuid:9D3AF676-A9A0-46CB-8B11-82C0F2586FE9]{definition:com.apple.AdaptiveMusicApp.AdaptiveMusicWidget[extension][client]}, running-suspended-NotVisible
+2026-12-28 15:19:00.793 A  SpringBoard[3539:2ad23] (RunningBoardServices) observedProcessStatesDidChange
+2026-12-28 15:19:00.794 Df SpringBoard[3539:2ad23] [com.apple.runningboard:monitor] Received state update for 4891 (xpcservice<com.apple.AdaptiveMusicApp.AdaptiveMusicControl([osservice<com.apple.chronod>:3606])>{vt hash: 19026499}[uuid:9D3AF676-A9A0-46CB-8B11-82C0F2586FE9]{definition:com.apple.AdaptiveMusicApp.AdaptiveMusicControl[extension][client]}, running-suspended-NotVisible
+2026-12-28 15:19:00.797 Df SpringBoard[3539:2a3d4] [com.apple.FrontBoard:Process] [xpcservice<com.apple.AdaptiveMusicApp.AdaptiveMusicWidget>:4864] Setting process task state to: Suspended
+2026-12-28 15:19:00.960 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Snapshot attributes 5003, 5004, 5002, 5019, 5058, 2004
+2026-12-28 15:19:01.057 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Got snapshot for <AXUIElementRef 0x13ef77b10> {pid=62223} {uid=[ID:1 hash:0x0]}
+2026-12-28 15:19:01.057 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Got app orientation 0
+2026-12-28 15:19:01.057 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Captured accessibility snapshot data in 0.46s
+2026-12-28 15:19:01.057 Df Based[62223:2a663] [com.apple.dt.xctest:Default] Found main window: Window
+2026-12-28 15:19:01.057 Df Based[62223:2a663] [com.apple.dt.xctest:Default] StaticText is not actually a child of Button, identifier: 'native-places', including at this point anyway (rdar://problem/20738636)
+2026-12-28 15:19:01.057 Df Based[62223:2a663] [com.apple.dt.xctest:Default] StaticText is not actually a child of Button, identifier: 'tab-home', Selected, including at this point anyway (rdar://problem/20738636)
+2026-12-28 15:19:01.058 Df Based[62223:2a663] [com.apple.dt.xctest:Default] Preferring automation type 14 instead of legacy element type OTHER derived from class/trait: SwiftUI.AccessibilityNode:UIResponder 1108101562369
+2026-12-28 15:19:01.058 E  Based[62223:2a663] [com.apple.dt.xctest:Default] Automation type mismatch; legacy system derived element type 9 from class SwiftUI.AccessibilityNode:UIResponder, traits 1108101562369, but AXAutomationType returned 14 which maps to 14
+2026-12-28 15:19:01.058 Df Based[62223:2a663] [com.apple.dt.xctest:Default] Image is not actually a child of Button, including at this point anyway (rdar://problem/20738636)
+2026-12-28 15:19:01.058 Df Based[62223:2a663] [com.apple.dt.xctest:Default] Button is not actually a child of Button, including at this point anyway (rdar://problem/20738636)
+2026-12-28 15:19:01.059 Df Based[62223:2a663] [com.apple.dt.xctest:Default] ScrollView is not actually a child of Other, including at this point anyway (rdar://problem/20738636)
+2026-12-28 15:19:01.059 Df Based[62223:2a663] [com.apple.dt.xctest:Default] CollectionView is not actually a child of Other, including at this point anyway (rdar://problem/20738636)
+2026-12-28 15:19:01.059 Df Based[62223:2a663] [com.apple.dt.xctest:Default] Preferring automation type 58 instead of legacy element type OTHER derived from class/trait: Based.BasedWebView:UIView 146028888064
+2026-12-28 15:19:01.059 Df Based[62223:2a663] [com.apple.dt.xctest:Default] Preferring automation type 58 instead of legacy element type OTHER derived from class/trait: WKContentView:UIView 146028888064
+2026-12-28 15:19:01.059 Df Based[62223:2a663] [com.apple.dt.xctest:Default] Element RemotePlaceholder, pid: 62578, child of WebView, is remote hosted
+2026-12-28 15:19:01.060 Df Based[62223:2a663] [com.apple.dt.xctest:Default] Button, identifier: 'native-search' is not actually a child of Other, including at this point anyway (rdar://problem/20738636)
+2026-12-28 15:19:01.060 Df Based[62223:2a663] [com.apple.dt.xctest:Default] StaticText is not actually a child of Button, identifier: 'native-ask', including at this point anyway (rdar://problem/20738636)
+2026-12-28 15:19:01.060 Df Based[62223:2a663] [com.apple.dt.xctest:Default] Other is not actually a child of Other, including at this point anyway (rdar://problem/20738636)
+2026-12-28 15:19:01.060 Df Based[62223:2a663] [com.apple.dt.xctest:Default] Button, identifier: 'native-create' is not actually a child of Other, including at this point anyway (rdar://problem/20738636)
+2026-12-28 15:19:01.061 Df Based[62223:2a663] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[not MT]: about to CFRunLoopPerform
+2026-12-28 15:19:01.061 Df Based[62223:2a663] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[not MT]: waiting with 30.00s responsiveness timeout
+2026-12-28 15:19:01.061 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[MT]: inside CFRunLoopPerform
+2026-12-28 15:19:01.061 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[MT]: MT responded in time (won the race to the busy flag)
+2026-12-28 15:19:01.061 Df Based[62223:2a663] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[not MT]: waiting 60.00s for work to complete
+2026-12-28 15:19:01.061 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] XCTElementQuery: set data source for rootElementSnapshot to <XCTAutomationSession: 0x10407e400>
+2026-12-28 15:19:01.062 Df Based[62223:2a663] [com.apple.dt.xctest:Default] Finding all matches with input Application, pid: 62223 using transformers 
+↪︎ Descendants matching predicate identifier == "NotificationShortLookView" OR elementType == 7
+2026-12-28 15:19:01.064 Df Based[62223:2a663] [com.apple.dt.xctest:Default] [Match All] applied transformer `Descendants matching predicate identifier == "NotificationShortLookView" OR elementType == 7` to input {(
+    Application, pid: 62223
+)}, found {(
+)}
+2026-12-28 15:19:01.064 Df Based[62223:2a663] [com.apple.dt.xctest:Default] [Match All] setting out related elements in early return {(
+)}
+2026-12-28 15:19:01.069 Df Based[62223:2a663] [com.apple.dt.xctest:Default] Current tree:
+Application, 0x169435180, pid: 62223 <App element pid: 62223>
+  Window (Main), 0x1694375c0 <AX element pid: 62223, elementOrHash.elementID: 4364567552.3>
+    Other, 0x169434140 <AX element pid: 62223, elementOrHash.elementID: 4375110656.4>
+      Other, 0x169435a40 <AX element pid: 62223, elementOrHash.elementID: 4376583040.5>
+        Other, 0x1694352c0 <AX element pid: 62223, elementOrHash.elementID: 4375367616.6>
+          Other, 0x169434000 <AX element pid: 62223, elementOrHash.elementID: 4374803584.15>
+            NavigationBar, 0x1694348c0, identifier: 'Based.BarsPage' <AX element pid: 62223, elementOrHash.elementID: 4376536064.16>
+              Other, 0x169434b40 <AX element pid: 62223, elementOrHash.elementID: 4374791040.21>
+                Other, 0x169437700 <AX element pid: 62223, elementOrHash.elementID: 4374791936.29>
+                  Button, 0x169435e00, identifier: 'native-places' <AX element pid: 62223, elementOrHash.elementID: 4376529920.35>
+                    StaticText, 0x169434c80 <AX element pid: 62223, elementOrHash.elementID: 5273666432.47>
+                  Button, 0x1694370c0, identifier: 'tab-home', Selected <AX element pid: 62223, elementOrHash.elementID: 5273667328.36>
+                    StaticText, 0x169434780 <AX element pid: 62223, elementOrHash.elementID: 5273670912.48>
+                  Button, 0x169435400, identifier: 'tab-notifications' <AX element pid: 62223, elementOrHash.elementID: 5273668224.37>
+                  Button, 0x169434f00, identifier: 'tab-tasks' <AX element pid: 62223, elementOrHash.elementID: 5273669120.38>
+                  Button, 0x169434500, identifier: 'tab-chat' <AX element pid: 62223, elementOrHash.elementID: 5273670016.39>
+              Button, 0x169434280, identifier: 'native-More' <AX element pid: 62223, elementOrHash.elementID: 6063673728.296>
+            Other, 0x169436440 <AX element pid: 62223, elementOrHash.elementID: 4366192128.17>
+              Other, 0x1694343c0 <AX element pid: 62223, elementOrHash.elementID: 4374835008.22>
+                Other, 0x169437200 <AX element pid: 62223, elementOrHash.elementID: 4374826944.30>
+                  Other, 0x169434640 <AX element pid: 62223, elementOrHash.elementID: 4374828288.40>
+                    Other, 0x169435cc0 <AX element pid: 62223, elementOrHash.elementID: 4364576768.73>
+                      Other, 0x169435b80 <AX element pid: 62223, elementOrHash.elementID: 5276117056.77>
+                      Other, 0x169436800 <AX element pid: 62223, elementOrHash.elementID: 5280786048.78>
+                        CollectionView, 0x1694366c0 <AX element pid: 62223, elementOrHash.elementID: 4376894464.80>
+                          Other, 0x169435040 <AX element pid: 62223, elementOrHash.elementID: 5282680320.307>
+                          Other, 0x169434a00 <AX element pid: 62223, elementOrHash.elementID: 5280785152.308>
+                            Other, 0x169435900 <AX element pid: 62223, elementOrHash.elementID: 5282270720.323>
+                          Other, 0x169434dc0 <AX element pid: 62223, elementOrHash.elementID: 5280784256.309>
+                          Cell, 0x169436a80 <AX element pid: 62223, elementOrHash.elementID: 4467566592.310>
+                            Other, 0x169436940 <AX element pid: 62223, elementOrHash.elementID: 4377783296.324>
+                              Other, 0x169437840 <AX element pid: 62223, elementOrHash.elementID: 5273677184.337>
+                                Other, 0x13fd57700 <AX element pid: 62223, elementOrHash.elementID: 4375239680.347>
+                            Other, 0x13a66fc00 <AX element pid: 62223, elementOrHash.elementID: 4374853632.325>
+                              Other, 0x13ed65180 <AX element pid: 62223, elementOrHash.elementID: 4364518912.338>
+                                Other, 0x13ed652c0 <AX element pid: 62223, elementOrHash.elementID: 4375235648.348>
+                                  StaticText, 0x13ed643c0, identifier: 'home-date' <AX element pid: 62223, elementOrHash.elementID: 4375245504.357>
+                          Other, 0x13ed64640 <AX element pid: 62223, elementOrHash.elementID: 6320980480.311>
+                          Cell, 0x13ed64140 <AX element pid: 62223, elementOrHash.elementID: 5347941888.312>
+                            Other, 0x13ed65400 <AX element pid: 62223, elementOrHash.elementID: 6063625216.326>
+                              Other, 0x13ed64280 <AX element pid: 62223, elementOrHash.elementID: 5284098304.339>
+                                Other, 0x13ed666c0 <AX element pid: 62223, elementOrHash.elementID: 4375240576.349>
+                            Other, 0x13ed64500 <AX element pid: 62223, elementOrHash.elementID: 6062831616.327>
+                              Other, 0x13ed64000 <AX element pid: 62223, elementOrHash.elementID: 5349393920.340>
+                                Other, 0x13ed66940 <AX element pid: 62223, elementOrHash.elementID: 5276108544.350>
+                                  Other, 0x13ed66580, identifier: 'native-approval' <AX element pid: 62223, elementOrHash.elementID: 5276109888.358>
+                                    StaticText, 0x13ed66800 <AX element pid: 62223, elementOrHash.elementID: 4375244160.363>
+                                    StaticText, 0x13ed65040 <AX element pid: 62223, elementOrHash.elementID: 4375242816.364>
+                                    Button, 0x104242e40 <AX element pid: 62223, elementOrHash.elementID: 4375234304.365>
+                                      Button, 0x104241900 <AX element pid: 62223, elementOrHash.elementID: 6064492032.381>
+                                        Image, 0x104e5ed00 <AX element pid: 62223, elementOrHash.elementID: 4375241024.387>
+                                    StaticText, 0x13a583840 <AX element pid: 62223, elementOrHash.elementID: 4375237440.366>
+                                    StaticText, 0x13e974a00 <AX element pid: 62223, elementOrHash.elementID: 4375236096.367>
+                                    StaticText, 0x13e975400 <AX element pid: 62223, elementOrHash.elementID: 4375234752.368>
+                                    StaticText, 0x13ed3af80 <AX element pid: 62223, elementOrHash.elementID: 4375233408.369>
+                                    StaticText, 0x13ed3b200 <AX element pid: 62223, elementOrHash.elementID: 5347610112.370>
+                                    StaticText, 0x13ed3b980 <AX element pid: 62223, elementOrHash.elementID: 5347610560.371>
+                                    StaticText, 0x13ed3ae40 <AX element pid: 62223, elementOrHash.elementID: 5347609216.372>
+                                    Button, 0x13ed3bc00 <AX element pid: 62223, elementOrHash.elementID: 5276113472.373>
+                                    StaticText, 0x13ed3b840 <AX element pid: 62223, elementOrHash.elementID: 5276112576.374>
+                                    Button, 0x13e9e5e00 <AX element pid: 62223, elementOrHash.elementID: 5276106752.375>
+                                    Button, 0x13e9e7ac0 <AX element pid: 62223, elementOrHash.elementID: 5276111232.376>
+                          Other, 0x13e9e66c0 <AX element pid: 62223, elementOrHash.elementID: 6320980992.313>
+                          Cell, 0x13edb3480 <AX element pid: 62223, elementOrHash.elementID: 5347943168.314>
+                            Other, 0x13edb0000 <AX element pid: 62223, elementOrHash.elementID: 6063628288.328>
+                              Other, 0x13edb35c0 <AX element pid: 62223, elementOrHash.elementID: 5284097408.341>
+                                Other, 0x13edb2a80 <AX element pid: 62223, elementOrHash.elementID: 5276107200.351>
+                            Other, 0x13edb0140 <AX element pid: 62223, elementOrHash.elementID: 6062832064.329>
+                              Other, 0x13edb3980 <AX element pid: 62223, elementOrHash.elementID: 5349395456.342>
+                                Other, 0x13edb03c0 <AX element pid: 62223, elementOrHash.elementID: 4374762752.352>
+                                  Button, 0x13edb2080 <AX element pid: 62223, elementOrHash.elementID: 4374757824.359>
+                                    Other, 0x13edb1e00 <AX element pid: 62223, elementOrHash.elementID: 5346269312.377>
+                                    StaticText, 0x13edb2f80 <AX element pid: 62223, elementOrHash.elementID: 4374761408.378>
+                                    StaticText, 0x13edb3200 <AX element pid: 62223, elementOrHash.elementID: 4374759616.379>
+                          Cell, 0x13edb30c0 <AX element pid: 62223, elementOrHash.elementID: 4467570432.315>
+                            Other, 0x13edb2e40 <AX element pid: 62223, elementOrHash.elementID: 5282678272.330>
+                            Other, 0x13edb2800 <AX element pid: 62223, elementOrHash.elementID: 5282269376.331>
+                              Other, 0x13edb1f40 <AX element pid: 62223, elementOrHash.elementID: 4364521984.343>
+                                Other, 0x13edb2d00 <AX element pid: 62223, elementOrHash.elementID: 4374674304.353>
+                                  StaticText, 0x13edb3340 <AX element pid: 62223, elementOrHash.elementID: 4374764096.360>
+                          Other, 0x1697df5c0 <AX element pid: 62223, elementOrHash.elementID: 5282680832.316>
+                          Cell, 0x1697dc780 <AX element pid: 62223, elementOrHash.elementID: 4467567872.317>
+                            Other, 0x1697de800 <AX element pid: 62223, elementOrHash.elementID: 4377781760.332>
+                              Other, 0x1697df840 <AX element pid: 62223, elementOrHash.elementID: 5273678080.344>
+                                Other, 0x1697dd7c0 <AX element pid: 62223, elementOrHash.elementID: 5275983744.354>
+                            Other, 0x1697dfe80 <AX element pid: 62223, elementOrHash.elementID: 5282267584.333>
+                              Other, 0x1697ddf40 <AX element pid: 62223, elementOrHash.elementID: 4364520448.345>
+                                Other, 0x1697dfd40 <AX element pid: 62223, elementOrHash.elementID: 4374741888.355>
+                                  ScrollView, 0x1697dd040 <AX element pid: 62223, elementOrHash.elementID: 4364313600.361>
+                                    Other, 0x1697df980 <AX element pid: 62223, elementOrHash.elementID: 5282685440.380>
+                                      Button, 0x1695892c0 <AX element pid: 62223, elementOrHash.elementID: 5275988224.382>
+                                        StaticText, 0x169588f00 <AX element pid: 62223, elementOrHash.elementID: 5275987776.388>
+                                        StaticText, 0x169588b40 <AX element pid: 62223, elementOrHash.elementID: 5275990912.389>
+                                        Image, 0x169589040 <AX element pid: 62223, elementOrHash.elementID: 5275989568.390>
+                                      Button, 0x13fcddcc0 <AX element pid: 62223, elementOrHash.elementID: 5275985536.383>
+                                        StaticText, 0x13fcdc640 <AX element pid: 62223, elementOrHash.elementID: 5275986880.391>
+                                        StaticText, 0x13fcdcb40 <AX element pid: 62223, elementOrHash.elementID: 5275977920.392>
+                                        Image, 0x13fcdc8c0 <AX element pid: 62223, elementOrHash.elementID: 5275982400.393>
+                                      Button, 0x104f312c0 <AX element pid: 62223, elementOrHash.elementID: 5275980160.384>
+                                        StaticText, 0x104f32e40 <AX element pid: 62223, elementOrHash.elementID: 5275984192.394>
+                                        StaticText, 0x13ae85900 <AX element pid: 62223, elementOrHash.elementID: 5275982848.395>
+                                        StaticText, 0x13ae848c0 <AX element pid: 62223, elementOrHash.elementID: 5275981504.396>
+                                      Button, 0x13ae84b40 <AX element pid: 62223, elementOrHash.elementID: 5275977024.385>
+                                        StaticText, 0x13ae85040 <AX element pid: 62223, elementOrHash.elementID: 5275975680.397>
+                                        StaticText, 0x13ae84280 <AX element pid: 62223, elementOrHash.elementID: 5275979712.398>
+                                        Image, 0x13ae84500 <AX element pid: 62223, elementOrHash.elementID: 5275978368.399>
+                          Other, 0x13ae84640 <AX element pid: 62223, elementOrHash.elementID: 6320981504.318>
+                          Cell, 0x13ae84000 <AX element pid: 62223, elementOrHash.elementID: 5347948288.319>
+                            Other, 0x13ae85180 <AX element pid: 62223, elementOrHash.elementID: 6063634944.334>
+                            Other, 0x13ae84c80 <AX element pid: 62223, elementOrHash.elementID: 4375214976.335>
+                              Other, 0x13ed7c640 <AX element pid: 62223, elementOrHash.elementID: 5349401600.346>
+                                Other, 0x13ed7e940 <AX element pid: 62223, elementOrHash.elementID: 4374747264.356>
+                                  StaticText, 0x13ed7c8c0 <AX element pid: 62223, elementOrHash.elementID: 4374744128.362>
+                          Other, 0x13ed7f480 <AX element pid: 62223, elementOrHash.elementID: 4467160576.320>
+                            Other, 0x13ed7e440 <AX element pid: 62223, elementOrHash.elementID: 4374852288.336>
+                          Other, 0x13ed7e080 <AX element pid: 62223, elementOrHash.elementID: 4467160576.320>
+                            Other, 0x13fc05f40 <AX element pid: 62223, elementOrHash.elementID: 4374852288.336>
+                  WebView, 0x13fc04280 <AX element pid: 62223, elementOrHash.elementID: 4364238848.41>
+                    WebView, 0x13fc05e00 <AX element pid: 62223, elementOrHash.elementID: 4364241408.49>
+                      Other, 0x13fc06300 <AX element pid: 62223, elementOrHash.elementID: 4375372992.59>
+                        Other, 0x13ec38dc0 <AX element pid: 62223, elementOrHash.elementID: 4375118272.64>
+                      WebView, 0x13ec38a00 <AX element pid: 62223, elementOrHash.elementID: 4365025280.60>
+                        RemotePlaceholder, 0x13ec38780, pid: 62578 <AX element pid: 62578, elementOrHash.elementID: 16851030856814385578.9999>
+                      Other, 0x13ec3be80 <AX element pid: 62223, elementOrHash.elementID: 4375372544.61>
+                      Other, 0x13ec38b40 <AX element pid: 62223, elementOrHash.elementID: 4377778176.62>
+                        Other, 0x13ec3a1c0 <AX element pid: 62223, elementOrHash.elementID: 4374767680.65>
+                      Other, 0x13ec39e00 <AX element pid: 62223, elementOrHash.elementID: 4377777664.63>
+                        Other, 0x13ec3bd40 <AX element pid: 62223, elementOrHash.elementID: 4374767232.66>
+                      Other, 0x13ec39cc0 <AX element pid: 62223, elementOrHash.elementID: 4377778176.62>
+                        Other, 0x13ec3a580 <AX element pid: 62223, elementOrHash.elementID: 4374767680.65>
+                      Other, 0x13ec38000 <AX element pid: 62223, elementOrHash.elementID: 4377777664.63>
+                        Other, 0x13ec3a080 <AX element pid: 62223, elementOrHash.elementID: 4374767232.66>
+            ScrollView, 0x13ec39900 <AX element pid: 62223, elementOrHash.elementID: 4364246528.18>
+              Other, 0x13ec3bac0 <AX element pid: 62223, elementOrHash.elementID: 4374802240.23>
+                Other, 0x13ec39180 <AX element pid: 62223, elementOrHash.elementID: 4374841088.31>
+              Other, 0x13ec3abc0 <AX element pid: 62223, elementOrHash.elementID: 4374801344.24>
+                Other, 0x13ec3a800 <AX element pid: 62223, elementOrHash.elementID: 5273375104.32>
+                  Image, 0x13ec3b980, identifier: 'AdditionalDimmingOverlay' <AX element pid: 62223, elementOrHash.elementID: 4378488832.96>
+                  Other, 0x13ec392c0 <AX element pid: 62223, elementOrHash.elementID: 4374843328.42>
+                  Other, 0x13ec38f00 <AX element pid: 62223, elementOrHash.elementID: 4376540672.43>
+                    Other, 0x13ec39680 <AX element pid: 62223, elementOrHash.elementID: 4374841984.50>
+                  Other, 0x13ec39a40 <AX element pid: 62223, elementOrHash.elementID: 4378488320.44>
+                    Other, 0x13ec39540 <AX element pid: 62223, elementOrHash.elementID: 4374846912.51>
+                  Other, 0x1695c3c00 <AX element pid: 62223, elementOrHash.elementID: 5273375744.45>
+                    Other, 0x1695c3e80 <AX element pid: 62223, elementOrHash.elementID: 4374842432.52>
+                    Other, 0x13a640780 <AX element pid: 62223, elementOrHash.elementID: 4374847360.53>
+              Other, 0x13a6412c0 <AX element pid: 62223, elementOrHash.elementID: 4378478592.25>
+                Other, 0x13a640c80 <AX element pid: 62223, elementOrHash.elementID: 4375373888.33>
+              Other, 0x13ebcd680 <AX element pid: 62223, elementOrHash.elementID: 4378478592.25>
+                Other, 0x13ebced00 <AX element pid: 62223, elementOrHash.elementID: 4375373888.33>
+            Other, 0x13ebcca00 <AX element pid: 62223, elementOrHash.elementID: 4375363072.19>
+              Other, 0x13ebccb40 <AX element pid: 62223, elementOrHash.elementID: 4378478080.26>
+            Other, 0x13ebcc640 <AX element pid: 62223, elementOrHash.elementID: 4377785856.20>
+              Other, 0x13ebcc140 <AX element pid: 62223, elementOrHash.elementID: 4374798656.27>
+                Other, 0x13ebccf00 <AX element pid: 62223, elementOrHash.elementID: 4376585600.34>
+                  Button, 0x13ebcd180, identifier: 'native-search' <AX element pid: 62223, elementOrHash.elementID: 4376528384.46>
+              Other, 0x13ebccdc0 <AX element pid: 62223, elementOrHash.elementID: 4374799104.67>
+                Other, 0x13ee1cdc0 <AX element pid: 62223, elementOrHash.elementID: 4376590720.69>
+                  Other, 0x13ee1c8c0 <AX element pid: 62223, elementOrHash.elementID: 4376586240.71>
+                    Other, 0x13ee1c000 <AX element pid: 62223, elementOrHash.elementID: 4374793728.75>
+                      Button, 0x13ee1cb40, identifier: 'native-ask' <AX element pid: 62223, elementOrHash.elementID: 4376536832.108>
+                        StaticText, 0x16942ef80 <AX element pid: 62223, elementOrHash.elementID: 5273671808.123>
+                      Button, 0x16942da40, identifier: 'native-speak' <AX element pid: 62223, elementOrHash.elementID: 4376537600.79>
+              Other, 0x16942dcc0 <AX element pid: 62223, elementOrHash.elementID: 4374799552.68>
+                Other, 0x16942df40 <AX element pid: 62223, elementOrHash.elementID: 4376584320.70>
+                  Button, 0x16942e080, identifier: 'native-create' <AX element pid: 62223, elementOrHash.elementID: 4376529152.72>
+2026-12-28 15:19:01.083 Df Based[62223:2a663] [com.apple.dt.xctest:Default] Query ↪︎ Descendants matching predicate identifier == "NotificationShortLookView" OR elementType == 7 found matching snapshots: {(
+)} (error: (null))
+2026-12-28 15:19:01.084 Df Based[62223:2a663] [com.apple.dt.xctest:Default] Found remote element in snapshot tree: RemotePlaceholder, pid: 62578
+2026-12-28 15:19:01.084 Df Based[62223:2a663] [com.apple.dt.xctest:Default] Replying to query ↪︎ Descendants matching predicate identifier == "NotificationShortLookView" OR elementType == 7 with results: <XCTElementQueryResults: 0x13efa94d0> (error: (null))
+2026-12-28 15:19:01.114 Df Based[62223:2a663] [com.apple.dt.xctest:Default] Received attributes request for element: AX element pid: 62223, elementOrHash.elementID: 5273670016.39. Attributes: (
+    "XC_kAXXCAttributeVisiblePoint"
+)
+2026-12-28 15:19:01.114 Df Based[62223:2a663] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[not MT]: about to CFRunLoopPerform
+2026-12-28 15:19:01.114 Df Based[62223:2a663] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[not MT]: waiting with 30.00s responsiveness timeout
+2026-12-28 15:19:01.114 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[MT]: inside CFRunLoopPerform
+2026-12-28 15:19:01.114 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[MT]: MT responded in time (won the race to the busy flag)
+2026-12-28 15:19:01.114 Df Based[62223:2a663] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[not MT]: waiting 60.00s for work to complete
+2026-12-28 15:19:01.114 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeVisiblePoint for AX element pid: 62223, elementOrHash.elementID: 5273670016.39
+2026-12-28 15:19:01.119 E  Based[62223:2a3d1] [com.apple.Accessibility:AXRuntimeCommon] Unknown client: Based
+2026-12-28 15:19:01.251 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 15:19:01.252 Df Based[62223:2a663] [com.apple.dt.xctest:Default] Replying with attribute values: {
+    "XC_kAXXCAttributeVisiblePoint" =     {
+        X = 294;
+        Y = 84;
+    };
+}
+2026-12-28 15:19:01.258 Df Based[62223:2a663] [com.apple.dt.xctest:Default] Received attributes request for element: AX element pid: 62223, elementOrHash.elementID: 5273670016.39. Attributes: (
+    "XC_kAXXCAttributeSystemAutomationProperties"
+)
+2026-12-28 15:19:01.258 Df Based[62223:2a691] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[not MT]: about to CFRunLoopPerform
+2026-12-28 15:19:01.258 Df Based[62223:2a691] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[not MT]: waiting with 30.00s responsiveness timeout
+2026-12-28 15:19:01.258 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[MT]: inside CFRunLoopPerform
+2026-12-28 15:19:01.258 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[MT]: MT responded in time (won the race to the busy flag)
+2026-12-28 15:19:01.258 Df Based[62223:2a691] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[not MT]: waiting 60.00s for work to complete
+2026-12-28 15:19:01.258 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeSystemAutomationProperties for AX element pid: 62223, elementOrHash.elementID: 5273670016.39
+2026-12-28 15:19:01.261 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 15:19:01.261 Df Based[62223:2a691] [com.apple.dt.xctest:Default] Replying with attribute values: {
+}
+2026-12-28 15:19:01.263 Df Based[62223:2a691] [com.apple.dt.xctest:Default] Received attributes request for element: AX element pid: 62223, elementOrHash.elementID: 4364567552.3. Attributes: (
+    "XC_kAXXCAttributeFrame",
+    "XC_kAXXCAttributeWindowDisplayId",
+    "XC_kAXXCAttributeWindowContextId"
+)
+2026-12-28 15:19:01.264 Df Based[62223:2a663] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[not MT]: about to CFRunLoopPerform
+2026-12-28 15:19:01.264 Df Based[62223:2a663] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[not MT]: waiting with 30.00s responsiveness timeout
+2026-12-28 15:19:01.264 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[MT]: inside CFRunLoopPerform
+2026-12-28 15:19:01.264 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[MT]: MT responded in time (won the race to the busy flag)
+2026-12-28 15:19:01.264 Df Based[62223:2a663] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[not MT]: waiting 60.00s for work to complete
+2026-12-28 15:19:01.289 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeFrame, XC_kAXXCAttributeWindowDisplayId, XC_kAXXCAttributeWindowContextId for AX element pid: 62223, elementOrHash.elementID: 4364567552.3
+2026-12-28 15:19:01.289 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 15:19:01.289 Df Based[62223:2a663] [com.apple.dt.xctest:Default] Replying with attribute values: {
+    "XC_kAXXCAttributeFrame" =     {
+        Height = 874;
+        Width = 402;
+        X = 0;
+        Y = 0;
+    };
+    "XC_kAXXCAttributeWindowContextId" = 3009412878;
+    "XC_kAXXCAttributeWindowDisplayId" = 1;
+}
+2026-12-28 15:19:01.378 Df backboardd[3560:28e6e] [com.apple.iohid:default] Connection added: IOHIDEventSystemConnection uuid:70B58307-90DA-48A5-A1F9-26D767E45D25 pid:16373 process:testmanagerd type:Simple entitlements:0x1c caller:HID: -[HIDEventSystemClient initWithType:andAttributes:] + 96 attributes:(null) state:0x0 events:0 mask:0x0 dropped:0 dropStatus:0 droppedMask:0x0 lastDroppedTime:NONE
+2026-12-28 15:19:01.381 Df backboardd[3560:2ad4b] [com.apple.iohid:connection] 70B58307-90DA-48A5-A1F9-26D767E45D25: HIDVS ID:106379e00007f create
+2026-12-28 15:19:01.382 Df backboardd[3560:2ad3b] [com.apple.iohid:default] Add filter:IOHIDServiceFilter uuid:E7F175B6-F787-4929-8470-078EB728CAF3 name:com.apple.iokit.hid.IOHIDEventProcessorFilter  for service:0x106379e00007f
+2026-12-28 15:19:01.383 Df backboardd[3560:2ad3b] [com.apple.iohid:default] Service added: IOHIDService name: id:0x106379e00007f primaryUsagePage:0xd primaryUsage:0x4 transport:Recap locationID:recap-bus-0 reportInterval:0 batchInterval:0 events:0 mask:0x0 sensorcontrols:7
+2026-12-28 15:19:01.401 Df backboardd[3560:2ad3b] [com.apple.iohid:connection] 5017FB00-B710-4635-8E19-D242D581C7C4: iohideventsystem_client_dispatch_notification_results:0x10000004
+2026-12-28 15:19:01.404 Df backboardd[3560:2ad4c] [com.apple.BackBoard:HID] unknown senderID: 0x106379E00007F
+2026-12-28 15:19:01.404 Df backboardd[3560:28e6e] [com.apple.BackBoard:HID] cache sender info for senderID:106379E00007F -- BKIOHIDService
+2026-12-28 15:19:01.405 Df backboardd[3560:2ad4c] [com.apple.BackBoard:HID] we already have a service for senderID:106379E00007F
+2026-12-28 15:19:01.410 Df backboardd[3560:28e6e] [com.apple.BackBoard:TouchEvents] digitizer attached (sender 106379E00007F) service:<BKIOHIDService: 0x10d90ff00; serviceStatus: matched; IOHIDService: IOHIDService name: id:0x106379e00007f primaryUsagePage:0xd primaryUsage:0x4 transport:Recap locationID:recap-bus-0 reportInterval:0 batchInterval:0 events:1 mask:0x800 sensorcontrols:7; senderID: 0x
+2026-12-28 15:19:01.414 E  backboardd[3560:28e6e] [com.apple.BackBoard:TouchEvents] *** already have a main display digitizer
+2026-12-28 15:19:01.414 Df backboardd[3560:28e6e] [com.apple.BackBoard:TouchEvents] service 106379E00007F setProperty:480 forKey:QuantizationDPI
+2026-12-28 15:19:01.414 Df backboardd[3560:28e6e] [com.apple.BackBoard:TouchEvents] service 106379E00007F restore persistent props {
+    GraphicsOrientation = 1;
+}
+2026-12-28 15:19:01.416 Df backboardd[3560:28e6e] [com.apple.BackBoard:TouchEvents] init: <BKDirectTouchState: 0x10d99eae0; touchScreen; builtin; senderID: 0x106379E00007F; contacts: contacts: []; destinations: []; latentSystemGestureDestinations: ()>
+2026-12-28 15:19:01.417 E  backboardd[3560:2ad4c] [com.apple.BackBoard:TouchEvents] *** unknown digitizer <BKIOHIDService: 0x10d90fb80; serviceStatus: <unknown>; IOHIDService: IOHIDService name: id:0x106379e00007f primaryUsagePage:0xd primaryUsage:0x4 transport:Recap locationID:recap-bus-0 reportInterval:0 batchInterval:0 events:1 mask:0x800 sensorcontrols:7; senderID: 0x106379E00007F; displayUUID
+2026-12-28 15:19:01.417 Df backboardd[3560:2ad4c] [com.apple.BackBoard:TouchEvents] service 106379E00007F setProperty:480 forKey:QuantizationDPI
+2026-12-28 15:19:01.417 Df backboardd[3560:2ad4c] [com.apple.BackBoard:TouchEvents] service 106379E00007F restore persistent props {
+    GraphicsOrientation = 1;
+}
+2026-12-28 15:19:01.417 Df backboardd[3560:2ad4c] [com.apple.BackBoard:TouchEvents] init: <BKDirectTouchState: 0x10d99f8e0; touchScreen; builtin; senderID: 0x106379E00007F; contacts: contacts: []; destinations: []; latentSystemGestureDestinations: ()>
+2026-12-28 15:19:01.418 E  backboardd[3560:2ad4c] [com.apple.BackBoard:TouchEvents] touch down without previous range event: 2
+2026-12-28 15:19:01.419 Df backboardd[3560:2ad4c] [com.apple.BackBoard:TouchEvents] contact 2 presence: touching
+2026-12-28 15:19:01.419 Df backboardd[3560:2ad4c] [com.apple.BackBoard:TouchEvents] Touch entered (insideExclusive) <BKSHitTestRegion: 0x10c0b2990; {{0, 0}, {402, 874}}; exclusive: {{0, 0}, {402, 874}}>
+2026-12-28 15:19:01.435 E  backboardd[3560:2ad4c] [com.apple.BackBoard:TouchEvents] didn't see a previous touch down or range-in event for pathIndex:2; skipping event
+2026-12-28 15:19:01.436 E  backboardd[3560:2ad4c] [com.apple.BackBoard:TouchEvents] didn't see a previous touch down or range-in event for pathIndex:2; skipping event
+2026-12-28 15:19:01.436 E  backboardd[3560:2ad4c] [com.apple.BackBoard:TouchEvents] didn't see a previous touch down or range-in event for pathIndex:2; skipping event
+2026-12-28 15:19:01.443 E  backboardd[3560:28e6e] [com.apple.BackBoard:TouchEvents] didn't see a previous touch down or range-in event for pathIndex:2; skipping event
+2026-12-28 15:19:01.448 Df backboardd[3560:2ad3b] [com.apple.AttentionAwareness:AttentionAwareness]    2137.00290: notify client com.apple.siri.AttentionAwareness.Touch of <AWDigitizerButtonKeyboardAttentionEvent: 0x10d9b9d40> (timestamp:    2136.95897 sender 4500061984 displayUUID (null) tagIndex 0 (tag not present in server))
+2026-12-28 15:19:01.450 Df backboardd[3560:2ad3b] [com.apple.AttentionAwareness:AttentionAwareness]    2137.00597: notify client com.apple.SpringBoard.HomeGrabberView-1 of <AWDigitizerButtonKeyboardAttentionEvent: 0x10d9bbf40> (timestamp:    2136.95897 sender 4500061984 displayUUID (null) tagIndex 0 (tag not present in server))
+2026-12-28 15:19:01.450 Df backboardd[3560:2ad3b] [com.apple.AttentionAwareness:AttentionAwareness]    2137.00618: notify client com.apple.SpringBoard.HomeGrabberView-2 of <AWDigitizerButtonKeyboardAttentionEvent: 0x10d9b9cc0> (timestamp:    2136.95897 sender 4500061984 displayUUID (null) tagIndex 0 (tag not present in server))
+2026-12-28 15:19:01.450 Df backboardd[3560:2ad3b] [com.apple.AttentionAwareness:AttentionAwareness]    2137.00623: notify client com.apple.SpringBoard.HomeGrabberView-3 of <AWDigitizerButtonKeyboardAttentionEvent: 0x10d9bba00> (timestamp:    2136.95897 sender 4500061984 displayUUID (null) tagIndex 0 (tag not present in server))
+2026-12-28 15:19:01.450 Df backboardd[3560:2ad3b] [com.apple.AttentionAwareness:AttentionAwareness]    2137.00626: notify client com.apple.SpringBoard.HomeGrabberView-4 of <AWDigitizerButtonKeyboardAttentionEvent: 0x10d9bbac0> (timestamp:    2136.95897 sender 4500061984 displayUUID (null) tagIndex 0 (tag not present in server))
+2026-12-28 15:19:01.450 Df backboardd[3560:2ad3b] [com.apple.AttentionAwareness:AttentionAwareness]    2137.00628: notify client com.apple.SpringBoard.HomeGrabberView-11 of <AWDigitizerButtonKeyboardAttentionEvent: 0x10d9bb3c0> (timestamp:    2136.95897 sender 4500061984 displayUUID (null) tagIndex 0 (tag not present in server))
+2026-12-28 15:19:01.452 Df Based[62223:2a3d1] [com.apple.KeyboardArbiter:Client] TX focusApplication (peekAppEvent) stealKB:Y scene:com.friedrich-ulrich.based.next-default
+2026-12-28 15:19:01.453 Df Based[62223:2a3d1] [com.apple.UIKit:EventDispatch] Evaluating dispatch of UIEvent: 0x1041e5a00; type: 0; subtype: 0; backing type: 11; shouldSend: 1; ignoreInteractionEvents: 0, systemGestureStateChange: 0
+2026-12-28 15:19:01.453 Df Based[62223:2a3d1] [com.apple.UIKit:EventDispatch] Sending UIEvent type: 0; subtype: 0; to windows: 1
+2026-12-28 15:19:01.453 Df Based[62223:2a3d1] [com.apple.UIKit:EventDispatch] Sending UIEvent type: 0; subtype: 0; to window: <UIWindow: 0x104260400>; contextId: 0xB35FFF0E
+2026-12-28 15:19:01.453 Df SpringBoard[3539:299b5] [com.apple.KeyboardArbiter:Handle] RX com.friedrich-ulrich.based.next(62223) focusApplicationWithPID:62223 stealKeyboard:Y
+    context:<contextID:3009412878 sceneID:com.friedrich-ulrich.based.next-default>
+2026-12-28 15:19:01.459 E  backboardd[3560:2ad3b] [com.apple.BackBoard:TouchEvents] didn't see a previous touch down or range-in event for pathIndex:2; skipping event
+2026-12-28 15:19:01.474 E  backboardd[3560:2ad4c] [com.apple.BackBoard:TouchEvents] didn't see a previous touch down or range-in event for pathIndex:2; skipping event
+2026-12-28 15:19:01.474 E  backboardd[3560:2ad4c] [com.apple.BackBoard:TouchEvents] didn't see a previous touch down or range-in event for pathIndex:2; skipping event
+2026-12-28 15:19:01.488 Df SpringBoard[3539:36b3] [com.apple.UIKit:EventDispatch] Evaluating dispatch of UIEvent: 0x102dd2400; type: 0; subtype: 0; backing type: 11; shouldSend: 1; ignoreInteractionEvents: 0, systemGestureStateChange: 0
+2026-12-28 15:19:01.490 Df SpringBoard[3539:36b3] [com.apple.UIKit:EventDispatch] Sending UIEvent type: 0; subtype: 0; to windows: 1
+2026-12-28 15:19:01.490 Df SpringBoard[3539:36b3] [com.apple.UIKit:EventDispatch] Sending UIEvent type: 0; subtype: 0; to window: <_UISystemGestureWindow: 0x102e6a800>; contextId: 0x67DF2D29
+2026-12-28 15:19:01.503 A  SpringBoard[3539:36b3] (UIKitCore) send gesture actions
+2026-12-28 15:19:01.504 Df SpringBoard[3539:36b3] [com.apple.SpringBoard:InputUI] Focused scene identity did change to: (null)
+2026-12-28 15:19:01.521 F  Based[62223:2a3d1] [com.friedrich-ulrich.based.next:touch] Touch began at 294,84 after 0 moves on CapsuleButton tab-chat
+2026-12-28 15:19:01.521 A  Based[62223:2a3d1] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.536 A  Based[62223:2a3d1] (UIKitCore) send control actions
+2026-12-28 15:19:01.541 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.541 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.541 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.541 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.541 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.541 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.542 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.542 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.542 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.542 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.542 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.542 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.571 Df backboardd[3560:2ad4c] [com.apple.AttentionAwareness:AttentionAwareness]    2137.12729: notify client com.apple.siri.AttentionAwareness.Touch of <AWAttentionLostEvent: 0x10c206b40> (timestamp:    2137.12722 attentionLostTimeout       0.10000 tagIndex 0 (tag not present in server))
+2026-12-28 15:19:01.579 A  SpringBoard[3539:36b3] (UIKitCore) send gesture actions
+2026-12-28 15:19:01.611 Df SpringBoard[3539:36b3] [com.apple.UIKit:EventDispatch] Evaluating dispatch of UIEvent: 0x102dd2400; type: 0; subtype: 0; backing type: 11; shouldSend: 0; ignoreInteractionEvents: 0, systemGestureStateChange: 1
+2026-12-28 15:19:01.612 Df Based[62223:2a3d1] [com.apple.UIKit:EventDispatch] Evaluating dispatch of UIEvent: 0x1041e5a00; type: 0; subtype: 0; backing type: 11; shouldSend: 0; ignoreInteractionEvents: 0, systemGestureStateChange: 1
+2026-12-28 15:19:01.617 Df backboardd[3560:2ad4e] [com.apple.iohid:default] Connection removed: IOHIDEventSystemConnection uuid:70B58307-90DA-48A5-A1F9-26D767E45D25 pid:16373 process:testmanagerd type:Simple entitlements:0x1c caller:HID: -[HIDEventSystemClient initWithType:andAttributes:] + 96 attributes:(null) state:0x3 events:0 mask:0x0 dropped:0 dropStatus:0 droppedMask:0x0 lastDroppedTime:NONE
+2026-12-28 15:19:01.618 Df backboardd[3560:2ad4d] [com.apple.BackBoard:TouchEvents] digitizer detached (sender 106379E00007F) builtIn:1
+2026-12-28 15:19:01.618 Df backboardd[3560:2ad4d] [com.apple.BackBoard:TouchEvents] cancel -- digitizer did disappear:<BKDirectTouchState: 0x10d99eae0; touchScreen; builtin; senderID: 0x106379E00007F; contacts: contacts: []; destinations: []; latentSystemGestureDestinations: ()>
+2026-12-28 15:19:01.618 Df backboardd[3560:2ad4d] [com.apple.BackBoard:TouchEvents] invalidate: <BKDirectTouchState: 0x10d99eae0; touchScreen; builtin; senderID: 0x106379E00007F; contacts: contacts: []; destinations: []; latentSystemGestureDestinations: ()>
+2026-12-28 15:19:01.619 E  backboardd[3560:2ad3b] [com.apple.iohid:connection] 70B58307-90DA-48A5-A1F9-26D767E45D25: HIDVS ID:106379e00007f iohideventsystem_client_dispatch_virtual_service_notification:10000003
+2026-12-28 15:19:01.619 Df backboardd[3560:2ad4d] [com.apple.BackBoard:TouchEvents] digitizer detached (sender 106379E00007F) builtIn:1
+2026-12-28 15:19:01.619 Df backboardd[3560:2ad4c] [com.apple.BackBoard:TouchEvents] touchstats 106379E00007F-<main> events starting 0.183766s ago: [averageProcessingTime (µs): 70.45]
+2026-12-28 15:19:01.622 E  backboardd[3560:2ad3b] [com.apple.iohid:connection] 70B58307-90DA-48A5-A1F9-26D767E45D25: HIDVS ID:106379e00007f iohideventsystem_client_dispatch_virtual_service_notification:10000003
+2026-12-28 15:19:01.622 Df backboardd[3560:2ad3b] [com.apple.iohid:default] Service removed: IOHIDService name: id:0x106379e00007f primaryUsagePage:0xd primaryUsage:0x4 transport:Recap locationID:recap-bus-0 reportInterval:0 batchInterval:0 events:9 mask:0x801 sensorcontrols:7 {
+    Digitizer = 8;
+    NULL = 1;
+}
+2026-12-28 15:19:01.628 Df backboardd[3560:36c2] [com.apple.BackBoard:HID] purge sender info for senderID:106379E00007F -- BKIOHIDService
+2026-12-28 15:19:01.635 Df backboardd[3560:2ad4d] [com.apple.BackBoard:TouchEvents] cancel -- digitizer did disappear:<BKDirectTouchState: 0x10d99f8e0; touchScreen; builtin; senderID: 0x106379E00007F; contacts: contacts: [pathIndex: 2; touchIdentifier: 116; touching; locked; destinations: ((hitTest); contextID: 0xB35FFF0E; clientPort: 0x2A7B3; inheritedSceneHostSettings: <identifier: sceneID:com.f
+2026-12-28 15:19:01.635 Df backboardd[3560:2ad4d] [com.apple.BackBoard:TouchEvents] invalidate: <BKDirectTouchState: 0x10d99f8e0; touchScreen; builtin; senderID: 0x106379E00007F; contacts: contacts: [pathIndex: 2; touchIdentifier: 116; touching; locked; destinations: ((hitTest); contextID: 0xB35FFF0E; clientPort: 0x2A7B3; inheritedSceneHostSettings: <identifier: sceneID:com.friedrich-ulrich.based.
+2026-12-28 15:19:01.635 Df backboardd[3560:2ad4d] [com.apple.BackBoard:TouchEvents] canceling paths contacts: [pathIndex: 2; touchIdentifier: 116; touching; locked; destinations: ((hitTest); contextID: 0xB35FFF0E; clientPort: 0x2A7B3; inheritedSceneHostSettings: <identifier: sceneID:com.friedrich-ulrich.based.next-default; touchBehavior: foreground>, (touchStream|filterDetachedTouches); contextID:
+2026-12-28 15:19:01.636 Df backboardd[3560:2ad4d] [com.apple.BackBoard:TouchEvents] not removing destination (external): <BKTouchDestination: 0x10d8f0330; (hitTest); contextID: 0x7FAA4590; clientPort: 0x5013; externalReferences: 1>
+2026-12-28 15:19:01.636 Df backboardd[3560:2ad4d] [com.apple.BackBoard:TouchEvents] not removing destination (external): <BKTouchDestination: 0x10d8f3360; (hitTest); contextID: 0xB35FFF0E; clientPort: 0x2A7B3; inheritedSceneHostSettings: <identifier: sceneID:com.friedrich-ulrich.based.next-default; touchBehavior: foreground>; externalReferences: 1>
+2026-12-28 15:19:01.636 Df backboardd[3560:2ad4d] [com.apple.BackBoard:TouchEvents] not removing destination (external): <BKTouchDestination: 0x10d8f26d0; (hitTest); contextID: 0x7EC0D046; clientPort: 0x5013; externalReferences: 1>
+2026-12-28 15:19:01.637 Df backboardd[3560:2ad4d] [com.apple.BackBoard:TouchEvents] not removing destination (external): <BKTouchDestination: 0x10c0bab80; (touchStream|filterDetachedTouches); contextID: 0x67DF2D29; clientPort: 0x5013; externalReferences: 1>
+2026-12-28 15:19:01.637 Df backboardd[3560:2ad4d] (HIDAnalytics) HIDAnalytics Unregister Send event com.apple.hid.queueUsage
+2026-12-28 15:19:01.639 Df Based[62223:2a3d1] [com.apple.UIKit:EventDispatch] Evaluating dispatch of UIEvent: 0x1041e5a00; type: 0; subtype: 0; backing type: 11; shouldSend: 1; ignoreInteractionEvents: 0, systemGestureStateChange: 0
+2026-12-28 15:19:01.639 Df Based[62223:2a3d1] [com.apple.UIKit:EventDispatch] Sending UIEvent type: 0; subtype: 0; to windows: 1
+2026-12-28 15:19:01.639 Df Based[62223:2a3d1] [com.apple.UIKit:EventDispatch] Sending UIEvent type: 0; subtype: 0; to window: <UIWindow: 0x104260400>; contextId: 0xB35FFF0E
+2026-12-28 15:19:01.639 Df backboardd[3560:2ad4d] (HIDAnalytics) HIDAnalytics Unregister Send event com.apple.hid.analytics.service
+2026-12-28 15:19:01.641 Df backboardd[3560:2ad4d] (HIDAnalytics) HIDAnalytics Unregister Send event com.apple.hid.analytics.service.dispatchEvent
+2026-12-28 15:19:01.642 F  Based[62223:2a3d1] [com.friedrich-ulrich.based.next:touch] Touch cancelled at 294,84 after 0 moves on CapsuleButton tab-chat
+2026-12-28 15:19:01.642 A  Based[62223:2a3d1] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.642 Df SpringBoard[3539:36b3] [com.apple.UIKit:EventDispatch] Evaluating dispatch of UIEvent: 0x102dd2400; type: 0; subtype: 0; backing type: 11; shouldSend: 1; ignoreInteractionEvents: 0, systemGestureStateChange: 0
+2026-12-28 15:19:01.642 Df SpringBoard[3539:36b3] [com.apple.UIKit:EventDispatch] Sending UIEvent type: 0; subtype: 0; to windows: 1
+2026-12-28 15:19:01.642 Df SpringBoard[3539:36b3] [com.apple.UIKit:EventDispatch] Sending UIEvent type: 0; subtype: 0; to window: <_UISystemGestureWindow: 0x102e6a800>; contextId: 0x67DF2D29
+2026-12-28 15:19:01.643 A  SpringBoard[3539:36b3] (UIKitCore) send gesture actions
+2026-12-28 15:19:01.644 Df backboardd[3560:2ad3b] [com.apple.BackBoard:TouchEvents] touchstats 106379E00007F-<main> events starting 0.226498s ago: [
+    down: 1,
+    up: 1,
+    rangeIn: 1,
+    rangeOut: 1,
+    soft cancel: 1,
+    pathsSeen: 2,
+    destinations: {
+        Based.62223 contextID B35FFF0E: {
+            touchIDs: 74;
+        };
+    },
+    averageProcessingTime (µs): 15704.04
+]
+2026-12-28 15:19:01.660 F  Based[62223:2a3d1] [com.friedrich-ulrich.based.next:touch] Cancelled in app state 0, shows BasedViewController as before true, window true, gestures UISwipeGestureRecognizer:0 UISwipeGestureRecognizer:5
+2026-12-28 15:19:01.660 A  Based[62223:2a3d1] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.661 A  Based[62223:2a3d1] (UIKitCore) send control actions
+2026-12-28 15:19:01.663 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.663 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.663 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.663 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.663 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.663 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.664 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.664 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.678 Df SpringBoard[3539:36b3] [com.apple.ControlCenter:ControlConfiguration] AppIntent metadata changed
+2026-12-28 15:19:01.681 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.681 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.681 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.681 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.681 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.681 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.681 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.681 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.692 Df Based[62223:2a691] [com.apple.dt.xctest:Default] Received request to notify when the main run loop is idle
+2026-12-28 15:19:01.692 Df Based[62223:2a691] [com.apple.dt.xctest:Default] Idle notifier finished setting up run loop observer
+2026-12-28 15:19:01.692 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Idle notifier run loop observer fired
+2026-12-28 15:19:01.692 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Sending main run loop idle reply
+2026-12-28 15:19:01.693 Df Based[62223:2a691] [com.apple.dt.xctest:Default] Received request to notify when animations are idle
+2026-12-28 15:19:01.697 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.697 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.697 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.697 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.697 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.697 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.697 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.697 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.714 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.714 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.714 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.714 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.714 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.714 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.714 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.714 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.731 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.731 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.731 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.731 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.731 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.731 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.731 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.731 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.748 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.748 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.748 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.748 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.748 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.748 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.748 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.748 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.764 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.764 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.764 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.764 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.765 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.765 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.765 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.765 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.782 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.782 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.782 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.782 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.782 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.782 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.782 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.782 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.799 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.799 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.799 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.799 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.799 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.799 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.799 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.799 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.816 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.816 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.816 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.816 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.816 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.816 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.816 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.816 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.832 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.832 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.832 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.832 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.832 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.832 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.832 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.832 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.849 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.849 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.849 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.849 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.849 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.849 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.849 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.849 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.865 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.865 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.865 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.865 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.865 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.865 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.865 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.865 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.882 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.882 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.882 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.882 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.882 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.882 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.882 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.882 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.899 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.899 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.899 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.899 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.899 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.899 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.899 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.899 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.914 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Sending animations idle reply with error: (null)
+2026-12-28 15:19:01.916 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.916 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.916 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.916 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.916 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.916 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.916 F  backboardd[3560:373b] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 15:19:01.916 A  backboardd[3560:373b] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 15:19:01.925 Df Based[62223:2a691] [com.apple.dt.xctest:Default] Received request to notify when the main run loop is idle
+2026-12-28 15:19:01.925 Df Based[62223:2a691] [com.apple.dt.xctest:Default] Idle notifier finished setting up run loop observer
+2026-12-28 15:19:01.925 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Idle notifier run loop observer fired
+2026-12-28 15:19:01.925 Df Based[62223:2a691] [com.apple.dt.xctest:Default] Received request to notify when animations are idle
+2026-12-28 15:19:01.925 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Sending main run loop idle reply
+2026-12-28 15:19:01.925 Df Based[62223:2a691] [com.apple.dt.xctest:Default] Sending animations idle reply with error: (null)
+2026-12-28 15:19:01.931 Df Based[62223:2a663] [com.apple.dt.xctest:Default] Received request to fetch matches for query: ↪︎ Descendants matching type Button
+    ↪︎ Elements matching predicate '"tab-chat" IN identifiers' (First Match)
+2026-12-28 15:19:01.932 Df Based[62223:2a691] [com.apple.dt.xctest:Default] Evaluating query:
+ ↪︎ Descendants matching type Button
+    ↪︎ Elements matching predicate '"tab-chat" IN identifiers' (First Match)
+2026-12-28 15:19:01.942 Df Based[62223:2a691] [com.apple.dt.xctest:Default] Getting root element snapshot
+2026-12-28 15:19:01.942 Df Based[62223:2a691] [com.apple.dt.xctest:Default] Returning faulting root node. Data source will be attached when needed on MT.
+2026-12-28 15:19:01.942 Df Based[62223:2a691] [com.apple.dt.xctest:Default] Decomposed transformers into first match sequences:
+↪︎ Descendants matching type Button
+    ↪︎ Elements matching predicate '"tab-chat" IN identifiers' (First Match)
+2026-12-28 15:19:01.942 Df Based[62223:2a691] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[not MT]: about to CFRunLoopPerform
+2026-12-28 15:19:01.942 Df Based[62223:2a691] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[not MT]: waiting with 30.00s responsiveness timeout
+2026-12-28 15:19:01.942 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[MT]: inside CFRunLoopPerform
+2026-12-28 15:19:01.942 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[MT]: MT responded in time (won the race to the busy flag)
+2026-12-28 15:19:01.942 Df Based[62223:2a691] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[not MT]: waiting 60.00s for work to complete
+2026-12-28 15:19:01.949 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] XCTElementQuery: set data source for rootElementSnapshot to <XCTAutomationSession: 0x10407e400>
+2026-12-28 15:19:01.949 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Beginning first match sequence for input App element pid: 62223 with transformers 
+↪︎ Descendants matching type Button
+    ↪︎ Elements matching predicate '"tab-chat" IN identifiers' (First Match)
+2026-12-28 15:19:01.949 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Current tree:
+0x16942f700 <App element pid: 62223>
+2026-12-28 15:19:01.949 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeChildren for App element pid: 62223
+2026-12-28 15:19:01.950 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 15:19:01.951 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] App element pid: 62223 (App element pid: 62223) faulted in {
+    "XC_kAXXCAttributeChildren" =     (
+        "AX element pid: 62223, elementOrHash.elementID: 4364567552.3"
+    );
+}: (no error) for children using XC_kAXXCAttributeChildren
+2026-12-28 15:19:01.951 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] [First Match] iteration with input App element pid: 62223 and transformer `Descendants matching type Button`
+2026-12-28 15:19:01.951 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 62223, elementOrHash.elementID: 4364567552.3
+2026-12-28 15:19:01.952 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 15:19:01.952 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] AX element pid: 62223, elementOrHash.elementID: 4364567552.3 (AX element pid: 62223, elementOrHash.elementID: 4364567552.3) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 2;
+    "XC_kAXXCAttributeElementBaseType" = UIWindow;
+    "XC_kAXXCAttributeElementType" = UIWindow;
+    "XC_kAXXCAttributeTraits" = 0;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 15:19:01.952 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Computed elementType Window.
+2026-12-28 15:19:01.953 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeChildren for AX element pid: 62223, elementOrHash.elementID: 4364567552.3
+2026-12-28 15:19:01.953 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 15:19:01.953 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Window (AX element pid: 62223, elementOrHash.elementID: 4364567552.3) faulted in {
+    "XC_kAXXCAttributeChildren" =     (
+        "AX element pid: 62223, elementOrHash.elementID: 4375110656.4"
+    );
+}: (no error) for children using XC_kAXXCAttributeChildren
+2026-12-28 15:19:01.953 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 62223, elementOrHash.elementID: 4375110656.4
+2026-12-28 15:19:01.953 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 15:19:01.954 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] AX element pid: 62223, elementOrHash.elementID: 4375110656.4 (AX element pid: 62223, elementOrHash.elementID: 4375110656.4) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 0;
+    "XC_kAXXCAttributeElementBaseType" = UITransitionView;
+    "XC_kAXXCAttributeElementType" = UITransitionView;
+    "XC_kAXXCAttributeTraits" = 0;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 15:19:01.954 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Computed elementType Other.
+2026-12-28 15:19:01.954 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeChildren for AX element pid: 62223, elementOrHash.elementID: 4375110656.4
+2026-12-28 15:19:01.954 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 15:19:01.954 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Other (AX element pid: 62223, elementOrHash.elementID: 4375110656.4) faulted in {
+    "XC_kAXXCAttributeChildren" =     (
+        "AX element pid: 62223, elementOrHash.elementID: 4376583040.5"
+    );
+}: (no error) for children using XC_kAXXCAttributeChildren
+2026-12-28 15:19:01.954 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 62223, elementOrHash.elementID: 4376583040.5
+2026-12-28 15:19:01.955 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 15:19:01.957 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] AX element pid: 62223, elementOrHash.elementID: 4376583040.5 (AX element pid: 62223, elementOrHash.elementID: 4376583040.5) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 0;
+    "XC_kAXXCAttributeElementBaseType" = UIDropShadowView;
+    "XC_kAXXCAttributeElementType" = UIDropShadowView;
+    "XC_kAXXCAttributeTraits" = 0;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 15:19:01.957 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Computed elementType Other.
+2026-12-28 15:19:01.957 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeChildren for AX element pid: 62223, elementOrHash.elementID: 4376583040.5
+2026-12-28 15:19:01.957 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 15:19:01.958 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Other (AX element pid: 62223, elementOrHash.elementID: 4376583040.5) faulted in {
+    "XC_kAXXCAttributeChildren" =     (
+        "AX element pid: 62223, elementOrHash.elementID: 4375367616.6"
+    );
+}: (no error) for children using XC_kAXXCAttributeChildren
+2026-12-28 15:19:01.958 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 62223, elementOrHash.elementID: 4375367616.6
+2026-12-28 15:19:01.958 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 15:19:01.958 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] AX element pid: 62223, elementOrHash.elementID: 4375367616.6 (AX element pid: 62223, elementOrHash.elementID: 4375367616.6) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 0;
+    "XC_kAXXCAttributeElementBaseType" = UIView;
+    "XC_kAXXCAttributeElementType" = UIView;
+    "XC_kAXXCAttributeTraits" = 8589934592;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 15:19:01.959 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Computed elementType Other.
+2026-12-28 15:19:01.959 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeChildren for AX element pid: 62223, elementOrHash.elementID: 4375367616.6
+2026-12-28 15:19:01.959 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 15:19:01.959 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Other (AX element pid: 62223, elementOrHash.elementID: 4375367616.6) faulted in {
+    "XC_kAXXCAttributeChildren" =     (
+        "AX element pid: 62223, elementOrHash.elementID: 4374803584.15"
+    );
+}: (no error) for children using XC_kAXXCAttributeChildren
+2026-12-28 15:19:01.959 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 62223, elementOrHash.elementID: 4374803584.15
+2026-12-28 15:19:01.960 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 15:19:01.960 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] AX element pid: 62223, elementOrHash.elementID: 4374803584.15 (AX element pid: 62223, elementOrHash.elementID: 4374803584.15) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 0;
+    "XC_kAXXCAttributeElementBaseType" = UILayoutContainerView;
+    "XC_kAXXCAttributeElementType" = UILayoutContainerView;
+    "XC_kAXXCAttributeTraits" = 8589934592;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 15:19:01.960 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Computed elementType Other.
+2026-12-28 15:19:01.961 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeChildren for AX element pid: 62223, elementOrHash.elementID: 4374803584.15
+2026-12-28 15:19:01.966 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 15:19:01.966 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Other (AX element pid: 62223, elementOrHash.elementID: 4374803584.15) faulted in {
+    "XC_kAXXCAttributeChildren" =     (
+        "AX element pid: 62223, elementOrHash.elementID: 4376536064.16",
+        "AX element pid: 62223, elementOrHash.elementID: 4366192128.17",
+        "AX element pid: 62223, elementOrHash.elementID: 4364246528.18",
+        "AX element pid: 62223, elementOrHash.elementID: 4375363072.19",
+        "AX element pid: 62223, elementOrHash.elementID: 4377785856.20"
+    );
+}: (no error) for children using XC_kAXXCAttributeChildren
+2026-12-28 15:19:01.966 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 62223, elementOrHash.elementID: 4376536064.16
+2026-12-28 15:19:01.966 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 15:19:01.967 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] AX element pid: 62223, elementOrHash.elementID: 4376536064.16 (AX element pid: 62223, elementOrHash.elementID: 4376536064.16) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 21;
+    "XC_kAXXCAttributeElementBaseType" = UINavigationBar;
+    "XC_kAXXCAttributeElementType" = UINavigationBar;
+    "XC_kAXXCAttributeTraits" = 8589934592;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 15:19:01.967 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Computed elementType NavigationBar.
+2026-12-28 15:19:01.967 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 62223, elementOrHash.elementID: 4366192128.17
+2026-12-28 15:19:01.970 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 15:19:01.970 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] AX element pid: 62223, elementOrHash.elementID: 4366192128.17 (AX element pid: 62223, elementOrHash.elementID: 4366192128.17) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 0;
+    "XC_kAXXCAttributeElementBaseType" = UINavigationTransitionView;
+    "XC_kAXXCAttributeElementType" = UINavigationTransitionView;
+    "XC_kAXXCAttributeTraits" = 8589934592;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 15:19:01.970 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Computed elementType Other.
+2026-12-28 15:19:01.970 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 62223, elementOrHash.elementID: 4364246528.18
+2026-12-28 15:19:01.971 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 15:19:01.971 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] AX element pid: 62223, elementOrHash.elementID: 4364246528.18 (AX element pid: 62223, elementOrHash.elementID: 4364246528.18) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 46;
+    "XC_kAXXCAttributeElementBaseType" = UIScrollView;
+    "XC_kAXXCAttributeElementType" = UIScrollView;
+    "XC_kAXXCAttributeTraits" = 8589934592;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 15:19:01.971 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Computed elementType ScrollView.
+2026-12-28 15:19:01.971 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 62223, elementOrHash.elementID: 4375363072.19
+2026-12-28 15:19:01.985 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 15:19:01.985 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] AX element pid: 62223, elementOrHash.elementID: 4375363072.19 (AX element pid: 62223, elementOrHash.elementID: 4375363072.19) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 0;
+    "XC_kAXXCAttributeElementBaseType" = "_UIFloatingBarContainerView";
+    "XC_kAXXCAttributeElementType" = "_UIFloatingBarContainerView";
+    "XC_kAXXCAttributeTraits" = 8589934592;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 15:19:01.985 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Computed elementType Other.
+2026-12-28 15:19:01.985 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 62223, elementOrHash.elementID: 4377785856.20
+2026-12-28 15:19:01.986 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 15:19:01.987 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] AX element pid: 62223, elementOrHash.elementID: 4377785856.20 (AX element pid: 62223, elementOrHash.elementID: 4377785856.20) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 0;
+    "XC_kAXXCAttributeElementBaseType" = UIStackView;
+    "XC_kAXXCAttributeElementType" = "Based.BottomRow";
+    "XC_kAXXCAttributeTraits" = 8589934592;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 15:19:01.987 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Computed elementType Other.
+2026-12-28 15:19:01.987 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeChildren for AX element pid: 62223, elementOrHash.elementID: 4376536064.16
+2026-12-28 15:19:01.997 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 15:19:01.997 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] NavigationBar (AX element pid: 62223, elementOrHash.elementID: 4376536064.16) faulted in {
+    "XC_kAXXCAttributeChildren" =     (
+        "AX element pid: 62223, elementOrHash.elementID: 4374791040.21",
+        "AX element pid: 62223, elementOrHash.elementID: 6063673728.296"
+    );
+}: (no error) for children using XC_kAXXCAttributeChildren
+2026-12-28 15:19:01.997 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 62223, elementOrHash.elementID: 4374791040.21
+2026-12-28 15:19:01.998 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 15:19:01.998 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] AX element pid: 62223, elementOrHash.elementID: 4374791040.21 (AX element pid: 62223, elementOrHash.elementID: 4374791040.21) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 0;
+    "XC_kAXXCAttributeElementBaseType" = UIView;
+    "XC_kAXXCAttributeElementType" = "Based.CapsuleRow";
+    "XC_kAXXCAttributeTraits" = 8589934592;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 15:19:01.998 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Computed elementType Other.
+2026-12-28 15:19:01.998 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 62223, elementOrHash.elementID: 6063673728.296
+2026-12-28 15:19:01.998 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 15:19:01.999 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] AX element pid: 62223, elementOrHash.elementID: 6063673728.296 (AX element pid: 62223, elementOrHash.elementID: 6063673728.296) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 9;
+    "XC_kAXXCAttributeElementBaseType" = "_UIButtonBarButton";
+    "XC_kAXXCAttributeElementType" = "_UIButtonBarButton";
+    "XC_kAXXCAttributeTraits" = 8589934593;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 15:19:01.999 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Computed elementType Button.
+2026-12-28 15:19:01.999 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] [First Match] iteration with input Button and transformer `Elements matching predicate '"tab-chat" IN identifiers'`
+2026-12-28 15:19:01.999 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeLabel for AX element pid: 62223, elementOrHash.elementID: 6063673728.296
+2026-12-28 15:19:01.999 Df Based[62223:2a3d1] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
