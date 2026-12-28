@@ -152,7 +152,7 @@ test("Fragen: Erwähnung aus der Hülle, gesendet mit Link, Antwort in Stücken"
   await expect.poll(async () => part(page, "ask")).toBeNull();
 });
 
-test("Fragen: „+“ bietet Skill, Projekt und Modell an, das Projekt geht mit der Frage hinaus", async ({ page }) => {
+test("Fragen: „+“ bietet Skill, Projekt und Modell an, die Wahl steht am Feld und lässt sich nehmen", async ({ page }) => {
   const project = await agents(page, { op: "createProject", name: "Spring launch" }) as unknown as { id: string };
   await page.evaluate(() => { (window as unknown as Shell).basedBars!["ask"]!(); });
   const menu = async () => ((await part(page, "ask"))?.["menu"] as { id: string; label: string; choices?: { id: string; label: string }[] }[] | undefined) ?? [];
