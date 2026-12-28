@@ -1,6 +1,10 @@
 # Connecting agent programs
 
-Open Settings → AI models → Agent programs. Discovery checks the executable on the server's PATH without running it. Install and sign in with the vendor yourself. Select Enable for an installed entry or enter a trusted custom command and plain arguments. Start a session in Coding. Removal only changes the list of saved programs. Legacy server overrides remain in force. The Mac app and server prefer `claude-agent-acp` and `codex-acp` when available on the server's PATH at startup. For each missing adapter, Based keeps the existing `npx` command below. The first launch through npx may download that package. No separate adapter installation is required.
+Open Settings → Models → Agent programs. When both hosts are connected, choose Your server or This Mac. Installed, enabled agents appear in the chat model picker under Agent programs with their execution location. Selecting a program uses its configured default model. If the selected host goes offline, choose another program explicitly.
+
+For Google Antigravity, install the CLI and run `agy login` as the user running Based on the chosen host. In a container, the CLI and its login must be available inside the container. Based detects `agy` on PATH. Installation does not confirm a valid Google login.
+
+Discovery checks the executable on the server's PATH without running it. Install and sign in with the vendor yourself. Select Enable for an installed entry or enter a trusted custom command and plain arguments. Start a session in Coding. Removal only changes the list of saved programs. Legacy server overrides remain in force. The Mac app and server prefer `claude-agent-acp` and `codex-acp` when available on the server's PATH at startup. For each missing adapter, Based keeps the existing `npx` command below. The first launch through npx may download that package. No separate adapter installation is required.
 
 Copy setup supplies a local stdio connection. Claude Code and Codex receive a CLI command. For clients accepting the common mcpServers format use the supplied JSON. For other clients enter `based` as executable and `mcp` as its sole argument. Put the Based CLI on the client's PATH first. See [MCP configuration](mcp.md) for permissions and remote use.
 
@@ -11,7 +15,7 @@ ACP in a cell means the Based client implements the operation if the adapter sup
 | Program | Way | Start | Prompt | Stream | Approve | Stop | Resume | Model | Usage | Tested how |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Amp | ACP | `amp-acp` | ACP | ACP | ACP inbox | Cancel | Handover | Adapter dependent | Events if offered | Registry only |
-| Google Antigravity | ACP | `antigravity acp --process-per-session` | ACP | ACP | ACP inbox | Cancel | Handover | Adapter dependent | Events if offered | Registry only |
+| Google Antigravity | ACP | `agy acp --process-per-session` or `antigravity acp --process-per-session` | ACP | ACP | ACP inbox | Cancel | Handover | Adapter dependent | Events if offered | Registry only |
 | Auggie CLI | ACP | `auggie --acp` | ACP | ACP | ACP inbox | Cancel | Handover | Adapter dependent | Events if offered | Registry only |
 | Autohand Code | ACP | `autohand --acp` | ACP | ACP | ACP inbox | Cancel | Handover | Adapter dependent | Events if offered | Fake executable on PATH |
 | Bob | ACP | `bob acp` | ACP | ACP | ACP inbox | Cancel | Handover | Adapter dependent | Events if offered | Registry only |

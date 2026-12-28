@@ -17,7 +17,7 @@ import type { SendChoice } from "../brain/runtime.js";
 import type { AiConfig, ModelChoice, ProviderKind } from "./aiConfig.js";
 
 /** Anbieter, die als Sitzung einer CLI auf dem Server laufen (ChatGPT über Codex, Claude-Abo über Claude Code). */
-const viaSession = (kind: ProviderKind): boolean => kind === "chatgpt" || kind === "claude";
+const viaSession = (kind: ProviderKind): boolean => kind === "chatgpt" || kind === "claude" || kind === "acp";
 
 /** Was der Controller vom Store-Client braucht (StoreClient; in Tests ein Fake). */
 export interface ChatBackend {

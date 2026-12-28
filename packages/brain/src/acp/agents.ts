@@ -38,6 +38,7 @@ export const DEFAULT_AGENTS: readonly AgentDefinition[] = [
  * an, wenn sein Befehl im PATH liegt. `signIn`: womit man sich auf dem Rechner anmeldet (Based sieht die Anmeldung nicht).
  */
 export const CLI_AGENTS: readonly (AgentDefinition & { signIn: string })[] = [
+  { ...def("antigravity", "Google Antigravity", "agy", ["acp", "--process-per-session"], "G", "Google account via Antigravity CLI."), signIn: "agy login" },
   { ...def("copilot", "GitHub Copilot", "copilot", ["--acp"], "🐙", "GitHub Copilot CLI with your Copilot plan."), signIn: "copilot" },
   { ...def("cursor", "Cursor Agent", "cursor-agent", ["acp"], "🖱️", "Cursor's CLI agent with your Cursor plan."), signIn: "cursor-agent login" },
   { ...def("grok", "Grok Build", "grok", ["agent", "stdio"], "✖️", "xAI's CLI agent."), signIn: "grok" },

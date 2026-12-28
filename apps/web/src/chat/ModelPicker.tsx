@@ -135,6 +135,7 @@ export function ModelPicker({ config, fixed, short, testID, label = "Model", fal
         if (account && chosen) void load(chosen.ref, account);
         else void config.loadPlanModels();
         void config.loadCatalogs();
+        if (!fixed) for (const host of config.programHosts()) void host.runtime.refresh();
       }}
       footer={setup && <BasedButton label={setup.label} variant="ghost" icon={<Icon name="settings" size={16} />} onClick={() => setup.open()} />} />
     {!disabled && chosen && provider && (accounts.length > 1 || accounts.some(a => !a.original) || account) ? <BasedPicker label="Account"

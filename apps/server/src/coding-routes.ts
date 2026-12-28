@@ -69,7 +69,7 @@ export function registerCodingRoutes(router: Router, coding: CodingSessions, log
   if(profiles && host)registerPrograms(router,coding,host,profiles.root);
   const resets = profiles && new ResetQueue(coding, profiles.root, message => log.warning(message));
   router.add("GET", "/coding/agents", () =>
-    json({ agents: coding.agents().map((a) => ({ id: a.id, name: a.name, icon: a.icon, note: a.note })) }));
+    json({ cwd: coding.roots[0], agents: coding.agents().map((a) => ({ id: a.id, name: a.name, icon: a.icon, note: a.note })) }));
 
   router.add("GET", "/coding/sessions", () => json({ sessions: coding.list() }));
 
