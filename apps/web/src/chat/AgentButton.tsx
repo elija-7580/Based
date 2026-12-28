@@ -23,7 +23,9 @@ export function AgentButton({ client, onOpen }: { client: StoreClient; onOpen: (
   useLayoutEffect(() => {
     const root = document.documentElement;
     root.dataset.agentButton = "";
-    return () => { delete root.dataset.agentButton; };
+    // Der Platz geht erst, wenn der Chat daneben steht: Änderte sich beides im selben Bild, meldete Safari eine Schleife
+    // („ResizeObserver loop“), weil die Tabelle dann zugleich höher und schmaler wird.
+    return () => { requestAnimationFrame(() => requestAnimationFrame(() => { if (!document.querySelector(".agent-tab")) delete root.dataset.agentButton; })); };
   }, []);
   return (
     <div className="agent-tab" data-state={state}>
