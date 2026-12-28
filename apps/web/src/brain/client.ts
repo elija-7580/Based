@@ -1,5 +1,5 @@
 // Dünner Zugang zum Agent Brain im Store-Worker (worker/brain.ts) über den vorhandenen StoreClient.
-import type { LearnCandidate, MemoryKind, MemoryRecord, MemorySuggestion, SemanticHit, SkillCorrection, SkillRecord, SkillRouting, ToolResult, ToolSpec } from "@based/brain";
+import type { MemoryKind, MemoryRecord, SemanticHit, SkillCorrection, SkillRecord, SkillRouting, ToolResult, ToolSpec } from "@based/brain";
 import type { JSONValue } from "@based/core";
 import type { BrainAction, BrainStatus, LearnedStatus, ResolvedCitation, SkillImportReport } from "../worker/brain.js";
 import type { StoreClient } from "../worker/client.js";
@@ -21,13 +21,16 @@ export class BrainClient {
   route(query: string, corrections: SkillCorrection[]) { return this.call<SkillRouting>({ op: "route", query, corrections }); }
   skillsByID(ids: string[]) { return this.call<SkillRecord[]>({ op: "skillsByID", ids }); }
   memories() { return this.call<(MemoryRecord & { createdAt?: number | undefined; pinned?: boolean })[]>({ op: "memories" }); }
-  saveMemory(m: { title: string; kind: MemoryKind; body: string; updates?: string | undefined }) {
-    return this.call<string>(m.updates ? { op: "saveMemory", title: m.title, kind: m.kind, body: m.body, updates: m.updates } : { op: "saveMemory", title: m.title, kind: m.kind, body: m.body });
+  saveMemory(m: { title: string; kind: MemoryKind; body: string; updates?: string | undefined; replaces?: string | undefined }) {
+    return this.call<string>({ op: "saveMemory", title: m.title, kind: m.kind, body: m.body, ...(m.updates ? { updates: m.updates } : {}), ...(m.replaces ? { replaces: m.replaces } : {}) });
   }
+  saveOwn(m: { title: string; kind: MemoryKind; body: string; replaces?: string | undefined }) {
+    return this.call<{ id: string; replacedID?: string; duplicate?: boolean }>({ op: "saveOwn", title: m.title, kind: m.kind, body: m.body, ...(m.replaces ? { replaces: m.replaces } : {}) });
+  }
+  undoOwn(id: string, replacedID?: string) { return this.call<boolean>(replacedID ? { op: "undoOwn", id, replacedID } : { op: "undoOwn", id }); }
+  chatContext(query: string) { return this.call<string>({ op: "chatContext", query }); }
   /** Antwort: wie viele neu dazukamen. */
   importMemories(facts: { fact: string; kind: MemoryKind }[], from?: string) { return this.call<number>(from ? { op: "importMemories", facts, from } : { op: "importMemories", facts }); }
-  learnCandidates(seed: boolean) { return this.call<LearnCandidate[]>(seed ? { op: "learnCandidates", seed } : { op: "learnCandidates" }); }
-  learnSave(pageID: string, suggestions: MemorySuggestion[]) { return this.call<string[]>({ op: "learnSave", pageID, suggestions }); }
   styleSamples() { return this.call<string>({ op: "styleSamples" }); }
   saveStyle(body: string) { return this.call<string>({ op: "saveStyle", body }); }
   learned() { return this.call<LearnedStatus>({ op: "learned" }); }

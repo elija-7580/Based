@@ -150,7 +150,7 @@ for (const theme of ["light", "dark"] as const) {
     const vcf = ["BEGIN:VCARD", "VERSION:3.0", "N:Doe;Jane;;;", "FN:Jane Doe", "ORG:Acme;", "TITLE:Head of Sales", "item1.EMAIL;type=INTERNET:jane@acme.com", "TEL;type=CELL:+43 660 1234567", "END:VCARD",
       "BEGIN:VCARD", "VERSION:3.0", "FN:Omar Haddad", "ORG:Initech", "END:VCARD", "BEGIN:VCARD", "VERSION:3.0", "NOTE:empty", "END:VCARD"].join("\r\n");
     await areaMore(page);
-    await expect(page.getByRole("menuitem", { name: /^Import people/ })).toContainText("vCard from iCloud or Google Contacts");
+    await expect(page.getByRole("menuitem", { name: /^Import people/ })).toContainText("vCard from iCloud or Google, a LinkedIn export");
     const chooser = page.waitForEvent("filechooser");
     await page.getByRole("menuitem", { name: /^Import people/ }).click();
     await (await chooser).setFiles({ name: "contacts.vcf", mimeType: "text/vcard", buffer: Buffer.from(vcf) });

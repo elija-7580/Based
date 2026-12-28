@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { afterEach, expect, it, vi } from "vitest";
-import { AGENT_TYPE, AgentStore, answerToolRequest, COMPANY_POLICY_ID, COMPANY_POLICY_TYPE, companyPolicies, companyPolicyRecord, MAIN_AGENT_ID, putRecord, updateRecord, type AgentData, type CompanyPolicyData } from "@based/brain";
+import { AGENT_TYPE, AgentBrain, AgentStore, answerToolRequest, COMPANY_POLICY_ID, COMPANY_POLICY_TYPE, companyPolicies, companyPolicyRecord, MAIN_AGENT_ID, putRecord, updateRecord, type AgentData, type CompanyPolicyData } from "@based/brain";
 import { createPage, keyOf, MemoryPersistence, WorkspaceStore, type WireRecord } from "@based/core";
 import type { SqlDatabase, SqlValue } from "@based/sync";
 import { AgentPolicy, POLICY_KEY } from "../src/agent-policy.js";
@@ -273,6 +273,21 @@ it("a run of an own agent follows that agent's rules over MCP too", async () => 
   expect((await main.call("create_schedule", { ...routine, name: "Second" })).text).not.toContain("Asked the user");
   await main.call("run_tool", { name: "read_meeting", args: { id: "none" } });
   expect((await main.call("create_schedule", { ...routine, name: "Third" })).text).toContain("Asked the user");
+});
+
+it("a subscription run can refer to something the user decided, and only to that", async () => {
+  const { app, mcp } = await server({}, false);
+  const store = app.sync.store, agents = new AgentStore(store), brain = new AgentBrain(store);
+  const own = brain.saveOwn({ title: "Meeting notes", kind: "Decision", body: "Every meeting gets a notes page." });
+  const guess = brain.remember({ fact: "Notes go into a database.", kind: "Decision", by: { id: MAIN_AGENT_ID, name: "Main agent" } });
+  const run = agents.createRun({ kind: "subagent", status: "running", agentID: MAIN_AGENT_ID, title: "Work" }).id;
+  const { call } = await mcp(`/mcp?run=${run}`);
+  expect((await call("use_decision", { decision: guess.id, tool: "create_page" })).isError).toBe(true);
+  expect((await call("use_decision", { decision: own.id, tool: "trash_page" })).isError).toBe(true);
+  expect((await call("use_decision", { decision: own.id, tool: "create_page" })).isError).toBe(false);
+  expect(agents.run(run)!.data.decisions).toEqual([{ id: own.id, title: "Meeting notes", tool: "create_page" }]);
+  // Ohne Lauf gibt es nichts, worauf sich das beziehen könnte.
+  expect((await (await mcp()).call("use_decision", { decision: own.id, tool: "create_page" })).isError).toBe(true);
 });
 
 it("a subscription run keeps the note about outside text after a restart and passes it on", async () => {

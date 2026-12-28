@@ -29,6 +29,17 @@ it("this device cannot revoke its own access, others can be revoked", async () =
   expect(ui!.button("Revoke My Mac")).toBeUndefined();
 });
 
+it("a new app may read and save memories, nothing else", async () => {
+  const c = (name: string, write: boolean, available = true) => ({ name, group: "x", write, approval: "none", available });
+  const request = open((path, method) => path.endsWith("/commands") ? Response.json({ commands: [c("search", false), c("remember", true), c("create_page", true), c("mail_read", false, false)] })
+    : path === "/devices/mcp" && method === "POST" ? Response.json({ token: "bdm_ok", device: { id: "new" } }) : undefined);
+  await vi.waitFor(() => expect(ui!.text()).toContain("2 commands · 1 write"));
+  ui!.press("Copy setup for Claude Code");
+  await vi.waitFor(() => expect(ui!.text()).toContain("turn auto memory off"));
+  const sent = request.mock.calls.find(([url, init]) => url.endsWith("/devices/mcp") && init?.method === "POST")![1]!.body as string;
+  expect(JSON.parse(sent)).toMatchObject({ commands: ["search", "remember"] });
+});
+
 it("reports a refused revoke and keeps the app listed", async () => {
   open((_, method) => method === "DELETE" ? Response.json({}, { status: 500 }) : undefined);
   await vi.waitFor(() => expect(ui!.button("Revoke Cursor")).toBeDefined());
