@@ -19,9 +19,26 @@ function swap(text, from, to) {
   return text.replace(from, () => to);
 }
 
+/**
+ * Der Browser der Agenten braucht ein zweites Image (Stufe `browser` im Dockerfile), das keine Version veröffentlicht:
+ * ihn gibt es nur für Server, die selbst bauen. Das Paket bietet ihn deshalb nicht an.
+ */
+function withoutBrowser(compose) {
+  const from = compose.indexOf("  # Browser der Agenten (docs/agent-browser.md)"), to = compose.indexOf("  backup:\n");
+  if (from < 0 || to < from) throw new Error("docker-compose.yml: expected the browser service before backup");
+  let out = compose.slice(0, from) + compose.slice(to);
+  for (const part of [
+    "      # Browser der Agenten (Dienst `browser` unten); ohne ihn fehlt der Socket, und der Schalter in Based bleibt aus.\n      BASED_BROWSER_SOCKET: /browser-socket/browser.sock\n",
+    "      - browser-socket:/browser-socket\n",
+    "networks:\n  # Eigenes Netz: vom Browser aus ist der Server nicht erreichbar.\n  browser:\n",
+    "  browser-data:\n  browser-socket:\n",
+  ]) out = swap(out, part, "");
+  return out;
+}
+
 /** Compose-Datei mit fertigem Image; welche Version läuft, steht in .env. */
 export function releaseCompose(compose) {
-  let out = swap(compose, "    build:\n      context: ..\n      dockerfile: deploy/Dockerfile\n", `    image: ${IMAGE}:\${BASED_VERSION:?the version to run, e.g. 1.0.0}\n`);
+  let out = swap(withoutBrowser(compose), "    build:\n      context: ..\n      dockerfile: deploy/Dockerfile\n", `    image: ${IMAGE}:\${BASED_VERSION:?the version to run, e.g. 1.0.0}\n`);
   out = swap(out, "      BASED_BUILD: ${BASED_BUILD:-unknown}\n", "");
   // Based Notes speichert keine Claude-Abo-Token: jeder meldet sein eigenes Claude Code im Container an (README.md).
   out = swap(out, "      # Claude-Abo ohne Anmeldung im Container: Token aus `claude setup-token` (auf dem eigenen Rechner erzeugt)\n      CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}\n      BASED_CODING_ENV: claude=CLAUDE_CODE_OAUTH_TOKEN\n", "");

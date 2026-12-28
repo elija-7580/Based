@@ -7,7 +7,7 @@ It is off until you turn it on.
 ## Turn it on
 
 1. Give the server a browser.
-   - **Docker:** add `COMPOSE_PROFILES=browser` to `.env`, then run `docker compose up -d --build`. This starts a second container that holds nothing but Chromium. If you copied `docker-compose.yml` earlier, take over the service `browser`, its two volumes, its network and the two new lines on the service `based`.
+   - **Docker:** add `COMPOSE_PROFILES=browser` to `.env`, then run `docker compose up -d --build`. This starts a second container that holds nothing but Chromium. If you copied `docker-compose.yml` earlier, take over the service `browser`, its two volumes, its network and the two new lines on the service `based`. The ready-made server package of a release does not include this container yet; build from source for it.
    - **Node or the Mac app:** Based uses Chrome, Chromium or Edge if one is installed. `BASED_BROWSER_EXECUTABLE` names another one by its absolute path.
 2. Open Settings → Agents and turn on “Browser for agents”. Only the owner of the server can do this.
 

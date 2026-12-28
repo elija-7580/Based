@@ -59,12 +59,17 @@ test("Server-Paket: dieselbe Compose-Datei mit fertigem Image, ohne Bau", () => 
   const source = read("deploy/docker-compose.yml"), out = releaseCompose(source);
   assert.doesNotMatch(out, /build:|dockerfile|BASED_BUILD/);
   assert.ok(out.includes(`    image: ${IMAGE}:\${BASED_VERSION:?`));
+  // Der Browser der Agenten hat kein fertiges Image: Dienst, Volumes, Netz und Socket fehlen ganz.
+  assert.match(source, /^ {2}browser:$/m);
+  assert.doesNotMatch(out, /browser-(socket|data)|BASED_BROWSER|^ {2}browser:|profiles:.*browser/m);
   // Alles andere ist gleich: Härtung, Ports, Volumes, Dienste.
   const body = (s) => s.slice(s.indexOf("services:")).split("\n");
   const own = new Set(body(source));
   assert.deepEqual(body(out).filter((l) => !own.has(l)).map((l) => l.trim().split(":")[0]), ["image"]);
-  assert.equal(body(source).length - body(out).length, 6);
-  assert.throws(() => releaseCompose("services:\n  based:\n    image: x\n"), /expected exactly once/);
+  const service = source.slice(source.indexOf("  # Browser der Agenten (docs/"), source.indexOf("  backup:\n")).split("\n").length - 1;
+  assert.equal(body(source).length - body(out).length, 6 + service + 8);
+  assert.throws(() => releaseCompose("services:\n  based:\n    image: x\n"), /expected the browser service/);
+  assert.throws(() => releaseCompose(source.replace("dockerfile: deploy/Dockerfile", "dockerfile: x")), /expected exactly once/);
   const env = releaseEnv(read("deploy/.env.example"), "1.2.3");
   assert.match(env, /^BASED_VERSION=1\.2\.3$/m);
   assert.doesNotMatch(env, /BASED_BUILD/);
