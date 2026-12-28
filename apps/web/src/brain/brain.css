@@ -24,7 +24,9 @@
 .brain-redacted { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .brain-redacted .brain-chip-label { border: 1px solid var(--line); background: var(--surface-raised); color: var(--muted); padding-right: var(--space-2); }
 .brain-memory-actions { display: inline-flex; gap: var(--space-1); }
-.brain-memory-done { margin: 0; }
+.brain-memory-done { display: flex; align-items: center; gap: var(--space-2); }
+.brain-memory-done > :first-child { min-width: 0; overflow-wrap: anywhere; }
+.brain-memory-done > button { flex: none; }
 
 .brain-cite { text-decoration: none; padding-inline: 1px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .brain-cite:hover { color: var(--ink); }

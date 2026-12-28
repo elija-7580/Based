@@ -5,7 +5,7 @@
 // Berechtigungen: Modus + Regeln des Agenten, geschichtet mit dem Projekt; fragepflichtige Aufrufe warten als
 // „Needs you“ am Run, bis jemand an der Karte erlaubt oder ablehnt.
 // Zeitpläne: in der App, solange sie offen ist; auf dem Server (BSD-243) mit eigenem Runner, wenn dort ein Modell eingerichtet ist.
-import { callRules } from "./companyPolicy.js";
+import { callRules, companyCheck, companyPolicies } from "./companyPolicy.js";
 import { canonicalEqual } from "@based/core";
 import { CHECK_IN_ROLE, isCheckIn, saysNothing } from "./checkIn.js";
 import type { ChatEngine, ChatRequest, ToolPolicy } from "../engine.js";
@@ -20,9 +20,10 @@ import { BUDGET_BUSY, budgetForceLow, budgetLevel, projectSpentThisMonth, schedu
 import type { AgentReplays } from "./replay.js";
 import { autoRetry, interruptedText, retryWaits } from "./recovery.js";
 import { busyConversations, CONVERSATION_RESULT_CHARS, CONVERSATION_SYSTEM, conversationHistory, inConversation, isConversationTurn, MAIN_CONVERSATION, START_BACKGROUND_TASK, type ConversationEntry } from "./conversation.js";
-import { toolOf } from "../tools/toolNames.js";
 import { meteredEngine } from "./meteredEngine.js";
-import { Permissions, touchedPages } from "./permissions.js";
+import { alwaysAsks, globMatch, mustAsk, Permissions, touchedPages } from "./permissions.js";
+import { basedTool, toolOf } from "../tools/toolNames.js";
+import { DECIDABLE_TOOLS, runDecisions } from "../memory/decisions.js";
 import { readsForeign, readsWeb, returnsForeign, startsForeign } from "./foreignReads.js";
 import { PlanRecorder } from "../planmode.js";
 import type { JSONValue } from "@based/core";
@@ -146,6 +147,14 @@ export interface AgentRunnerOptions {
     claim(run: Rec<RunData>, question: RunApproval): boolean;
     finish(id: string, outcome: "done" | "uncertain"): void;
   };
+}
+
+/** Holt dieser Schritt einer Abo-Sitzung sicher nichts von außen? Nur Based-Werkzeuge und die Buchhaltung der CLI selbst. */
+function staysInside(name: string, input: unknown): boolean {
+  if (/^(?:ToolSearch|TodoWrite|Plan)$/.test(name)) return true;
+  if (!/^(?:based\s*[:./]|mcp__based__)/i.test(name)) return false;
+  const { tool } = toolOf(name, input as JSONValue);
+  return tool !== undefined && !readsWeb(tool) && !readsForeign(tool);
 }
 
 export const SUBAGENT_SYSTEM = "You are a sub-agent of Based's main agent. Answer the request directly in the requested format. Use workspace tools only when needed, then report the result and affected pages. Stay within the task. The user reads only your last message: make it the complete result, never an announcement of what you are about to do.";
@@ -518,7 +527,36 @@ export class AgentRunner {
           approvedCallID = call.id;
           return preApproved.arguments as ToolCall["arguments"];
         },
-        approve: (call) => new Promise<boolean>((resolve, reject) => {
+        approve: async (call) => {
+          // Schon entschieden: Der Lauf beruft sich auf ein eigenes Wort des Nutzers (`use_decision`).
+          const decided = preApproved && sameCall(preApproved, call) ? undefined : await decidedBefore(call);
+          if (!decided) return ask(call);
+          if (abort.signal.aborted || !await update({ grantedCall: { name: call.name, arguments: call.arguments } })) return false;
+          relied.add(decided);
+          return !abort.signal.aborted;
+        },
+      };
+      const relied = new Set<string>();
+      /**
+       * Titel der Entscheidung, die diesen Aufruf ohne Rückfrage deckt. Sie ersetzt nur die Frage des Modus „vor Änderungen
+       * fragen“. Fragen, die aus einer Regel, vom Besitzer, aus Schreibgrenzen oder von fremdem Text kommen, bleiben.
+       */
+      const decidedBefore = async (call: ToolCall): Promise<string | undefined> => {
+        const name = basedTool(call.name);
+        if (!name || looks || perms.mode !== "askEdits" || this.o.approvals === "deny" || !DECIDABLE_TOOLS.has(name) || own?.writeScope !== undefined || readForeign || readWeb) return undefined;
+        const now = (await this.run(runID))?.data;
+        const hit = !now || startsForeign(now) ? undefined : runDecisions(now.decisions).find((d) => d.tool === name);
+        if (!hit || alwaysAsks({ tool: name }) || mustAsk(name)) return undefined;
+        if (call.name !== name) {
+          // Abo-Sitzung: Based sieht nur die Frage der CLI. Hat sie außerhalb von Based etwas gelesen, fragt sie weiter,
+          // ebenso, sobald irgendeine Regel dieses Werkzeug nennt (Ziel und Angaben kennt hier niemand sicher).
+          if (transcript().some((e) => e.type === "toolUse" && typeof e.name === "string" && !staysInside(e.name, e.input))) return undefined;
+          if (companyPolicies().length || perms.rules.some((r) => r.effect !== "allow" && globMatch(r.tool, `based.${name}`))) return undefined;
+        } else if ((await policy.rules!(call)) === "ask") return undefined;
+        const company = await companyCheck(name, call.arguments, true, policy.paths);
+        return company?.verdict ? undefined : hit.title;
+      };
+      const ask = (call: ToolCall) => new Promise<boolean>((resolve, reject) => {
           if (abort.signal.aborted || looks || this.o.approvals === "deny") return resolve(false);
           if (preApproved && sameCall(preApproved, call)) {
             if (preApproved.server) {
@@ -560,8 +598,7 @@ export class AgentRunner {
             this.approvals.push({ runID, call, resolve: (ok) => { void answer(ok).catch(reject); } });
             this.o.onChange?.();
           })().catch(reject);
-        }),
-      };
+        });
       const before: Rec<RunData>[] = [];
       for (const id of Array.isArray(run.data.dependsOn) ? run.data.dependsOn : []) {
         const dep = typeof id === "string" ? await this.run(id) : undefined;
@@ -723,7 +760,7 @@ export class AgentRunner {
       const earlier = memoriesResume && typeof run.data.result === "string" && run.data.result ? run.data.result : undefined;
       const result = earlier !== undefined
         ? earlier + (approvedCallID === undefined || failed ? "\n\nThe memories of this run were not saved." : "")
-        : failed ? failure(failed) : ((summary || "Done") + planned);
+        : failed ? failure(failed) : ((summary || "Done") + planned + (relied.size ? `\n\nDone without asking, because you decided it before: ${[...relied].map((t) => `“${t}”`).join(", ")}.` : ""));
       if (earlier !== undefined) failed = undefined;
       const stillThere = await this.run(runID);
       if (!stillThere || stillThere.data.status === "cancelled") return;

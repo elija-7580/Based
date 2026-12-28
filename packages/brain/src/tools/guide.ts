@@ -30,6 +30,7 @@ parent and sub-pages.
 remember(fact, type?, about?, source?, replaces?, detail?) – one durable fact per call, one sentence, written so it makes
 sense on its own ("Elija prefers answers in German"). Not for things that only matter in this conversation.
 - \`about\`: ids of the pages it concerns (person, project, topic). They become links, so the fact shows up around those pages.
+- Save it only here, not also in your own memory: Based is the one memory all of the user's AI apps share.
 - Call recall first. If a fact changed, pass the old memory's id as \`replaces\`: the old one is kept as Superseded.
 - The same fact is never stored twice; you get the existing memory back.
 - Health, money and similar private facts are stored as "To review" and only count once the user sets them to Active.

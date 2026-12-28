@@ -134,7 +134,8 @@ export class BackgroundProjects {
     };
     const context = () => {
       const ctx = a.planningContext();
-      return { ...ctx, projects: ctx.projects.filter((p) => p.id === projectID), agents: [], examples: [] };
+      return { ...ctx, projects: ctx.projects.filter((p) => p.id === projectID), agents: [], examples: [],
+        decisions: a.allowedStanding(MAIN_AGENT_ID, a.projects().find((p) => p.id === projectID)?.data.permissions) };
     };
     const fail = (error: string) => a.apply(id, { type: "fail", error });
     const backend: TaskBackend = {

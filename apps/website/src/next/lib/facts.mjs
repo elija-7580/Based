@@ -30,5 +30,8 @@ export const FACTS = [
   ["Mail", "Based Notes connects to Gmail, iCloud, Fastmail and other accounts with IMAP. Microsoft 365 with modern sign-in doesn't work yet."],
   ["Agents", "Agents in Based Notes read and draft on their own. Sending a mail always needs a person's approval."],
   ["Models", "Agents in Based Notes run on your own Claude or ChatGPT subscription, on API keys or on local models through Ollama."],
-  ["Import", "Based Notes imports pages, databases, relations, views and most formulas from Notion."],
+  ["AI switch", "The AI features of Based Notes are off until you turn them on, on each device. Mail, calendar, tasks, notes and databases work without them."],
+  ["Limits", "Based Notes has no limit for notes, databases or devices. A single file can have up to 100 MB."],
+  ["Export", "Based Notes exports to Markdown, HTML, PDF, Word, CSV and a lossless archive, and export is free."],
+  ["Import", "Based Notes imports pages, databases, relations, views and most formulas from Notion, and reads Obsidian vaults, Evernote notebooks and 12 other sources."],
 ];
