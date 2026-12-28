@@ -1,0 +1,43 @@
+Timestamp               Ty Process[PID:TID]
+2026-12-28 01:42:52.325 F  Based[15496:c1ab] [com.apple.renderbox:error] building pipeline stroke_lines-oaca5pa8feba4 took 0.689202 seconds
+2026-12-28 01:42:52.585 F  Based[15496:c1ab] [com.apple.WebKit:Process] WebContent process (0x1120dc0c0) took 1.469581 seconds to launch
+2026-12-28 01:42:52.768 F  Based[15496:c1ab] [com.apple.WebKit:Process] GPU process (0x1121281e0) took 1.589178 seconds to launch
+2026-12-28 01:44:30.295 F  Based[19115:e689] [com.apple.renderbox:error] building pipeline stroke_lines-oaca5pa8feba4 took 0.530154 seconds
+2026-12-28 01:44:30.901 F  Based[19115:e689] [com.apple.WebKit:Process] GPU process (0x1161341e0) took 1.906068 seconds to launch
+2026-12-28 01:44:30.906 F  Based[19115:e689] [com.apple.WebKit:Process] WebContent process (0x1160e00c0) took 1.978604 seconds to launch
+2026-12-28 01:44:37.650 F  Based[19115:e689] [com.apple.runtime-issues:SwiftUI] Adding 'ScreenEdge' as a subview of UIHostingController.view is not supported and may result in a broken view hierarchy. Add your view above UIHostingController.view in a common superview or insert it into your SwiftUI content in a UIViewRepresentable instead.
+2026-12-28 01:44:42.037 F  Based[19115:e689] [com.apple.runtime-issues:SwiftUI] Adding 'ScreenEdge' as a subview of UIHostingController.view is not supported and may result in a broken view hierarchy. Add your view above UIHostingController.view in a common superview or insert it into your SwiftUI content in a UIViewRepresentable instead.
+2026-12-28 01:44:56.870 F  Based[19115:e689] [com.friedrich-ulrich.based.next:touch] Touch began at 128,365 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2026-12-28 01:44:58.050 F  Based[19115:e689] [com.friedrich-ulrich.based.next:touch] Touch cancelled at 128,365 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2026-12-28 01:44:58.062 F  Based[19115:e689] [com.friedrich-ulrich.based.next:touch] Cancelled in app state 0, shows BasedViewController as before true, window true, gestures UIScrollViewPanGestureRecognizer:5 _UIRelationshipGestureRecognizer:0 _UISwipeActionPanGestureRecognizer:5
+2026-12-28 01:45:01.315 F  Based[19115:e689] [com.friedrich-ulrich.based.next:touch] Touch began at 128,365 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2026-12-28 01:45:06.136 F  Based[19115:e689] [com.friedrich-ulrich.based.next:touch] Touch began at 201,337 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2026-12-28 01:45:11.336 F  Based[19115:e689] [com.friedrich-ulrich.based.next:touch] Touch began at 191,499 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2026-12-28 01:45:17.417 F  Based[19115:e689] [com.friedrich-ulrich.based.next:touch] Touch began at 173,824 after 0 moves on UIButton native-ask
+2026-12-28 01:45:17.489 F  Based[19115:e689] [com.friedrich-ulrich.based.next:touch] Touch ended at 173,824 after 0 moves on UIButton native-ask
+2026-12-28 01:45:26.042 F  Based[19115:eb05] [com.friedrich-ulrich.based.next:still] The app stood still for 4.0 s
+2026-12-28 01:45:47.421 F  Based[21525:fe74] [com.apple.runtime-issues:SwiftUI] Adding 'ScreenEdge' as a subview of UIHostingController.view is not supported and may result in a broken view hierarchy. Add your view above UIHostingController.view in a common superview or insert it into your SwiftUI content in a UIViewRepresentable instead.
+2026-12-28 01:45:56.715 F  Based[21525:fe74] [com.friedrich-ulrich.based.next:touch] Touch began at 437,301 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2026-12-28 01:47:18.443 F  Based[26070:1308d] [com.apple.renderbox:error] building pipeline stroke_lines-oaca5pa8feba4 took 0.543564 seconds
+2026-12-28 01:47:18.889 F  Based[26070:1308d] [com.apple.WebKit:Process] GPU process (0x1121301e0) took 1.376996 seconds to launch
+2026-12-28 01:47:18.894 F  Based[26070:1308d] [com.apple.WebKit:Process] WebContent process (0x1120e00c0) took 1.445983 seconds to launch
+2026-12-28 01:47:25.532 F  Based[26070:1308d] [com.apple.runtime-issues:SwiftUI] Adding 'ScreenEdge' as a subview of UIHostingController.view is not supported and may result in a broken view hierarchy. Add your view above UIHostingController.view in a common superview or insert it into your SwiftUI content in a UIViewRepresentable instead.
+2026-12-28 01:47:29.210 F  Based[26070:1308d] [com.apple.runtime-issues:SwiftUI] Adding 'ScreenEdge' as a subview of UIHostingController.view is not supported and may result in a broken view hierarchy. Add your view above UIHostingController.view in a common superview or insert it into your SwiftUI content in a UIViewRepresentable instead.
+2026-12-28 01:47:37.224 F  Based[26070:134a8] [com.friedrich-ulrich.based.next:still] The app stood still for 4.1 s
+2026-12-28 01:47:41.245 F  Based[26070:1308d] [com.friedrich-ulrich.based.next:touch] Touch began at 201,537 after 0 moves on UpdateCoalescingCollectionView
+2026-12-28 01:47:44.763 F  Based[26070:1308d] [com.friedrich-ulrich.based.next:touch] Touch began at 201,537 after 0 moves on UpdateCoalescingCollectionView
+2026-12-28 01:47:51.738 F  Based[26070:1308d] [com.friedrich-ulrich.based.next:touch] Touch began at 106,742 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2026-12-28 01:47:51.952 F  Based[26070:1308d] [com.apple.runtime-issues:SwiftUI] Adding 'ScreenEdge' as a subview of UIHostingController.view is not supported and may result in a broken view hierarchy. Add your view above UIHostingController.view in a common superview or insert it into your SwiftUI content in a UIViewRepresentable instead.
+2026-12-28 01:47:54.064 F  Based[26070:1308d] [com.friedrich-ulrich.based.next:touch] Touch began at 201,537 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2026-12-28 01:47:59.051 F  Based[26070:1308d] [com.friedrich-ulrich.based.next:touch] Touch began at 201,537 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2026-12-28 01:48:08.422 F  Based[26070:1308d] [com.friedrich-ulrich.based.next:touch] Touch began at 201,523 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2026-12-28 01:48:08.490 F  Based[26070:1308d] [com.friedrich-ulrich.based.next:touch] Touch ended at 201,523 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2026-12-28 01:48:11.698 F  Based[26070:1308d] [com.friedrich-ulrich.based.next:touch] Touch began at 201,437 after 0 moves on PageField page-text
+2026-12-28 01:48:11.769 F  Based[26070:1308d] [com.friedrich-ulrich.based.next:touch] Touch ended at 201,437 after 0 moves on PageField page-text
+2026-12-28 01:48:17.770 F  Based[26070:134a8] [com.friedrich-ulrich.based.next:still] The app stood still for 2.3 s
+2026-12-28 01:48:21.568 F  Based[26070:1308d] [com.friedrich-ulrich.based.next:page] 52 letters were typed while the page was drawn
+2026-12-28 01:48:25.571 F  Based[26070:1308d] [com.friedrich-ulrich.based.next:page] 10 letters were typed while the page was drawn
+2026-12-28 01:48:45.036 F  Based[26070:1308d] [com.friedrich-ulrich.based.next:touch] Touch began at 38,84 after 0 moves on _UIButtonBarButton native-back
+2026-12-28 01:48:45.137 F  Based[26070:1308d] [com.friedrich-ulrich.based.next:touch] Touch ended at 38,84 after 0 moves on _UIButtonBarButton native-back
+2026-12-28 01:48:56.171 F  Based[26070:1308d] [com.friedrich-ulrich.based.next:touch] Touch began at 201,523 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2026-12-28 01:48:56.225 F  Based[26070:1308d] [com.friedrich-ulrich.based.next:touch] Touch ended at 201,523 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>

@@ -1,34 +1,48 @@
 ** TEST BUILD SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testLooks]' started.
-Test Case '-[BasedUITests.BasedUITests testLooks]' passed (121.291 seconds).
+Test Case '-[BasedUITests.BasedUITests testLooks]' passed (111.028 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testTyping]' started.
-Test Case '-[BasedUITests.BasedUITests testTyping]' passed (122.657 seconds).
-** TEST EXECUTE SUCCEEDED **
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:572: error: -[BasedUITests.BasedUITests testTyping] : XCTAssertEqual failed: ("- |") is not equal to ("Light|Heating|Costs|Rent and van|Keys|Boxes||") - Round 1
+Test Case '-[BasedUITests.BasedUITests testTyping]' failed (113.905 seconds).
+Test Suite 'BasedUITests' failed at 2026-12-28 01:49:01.855.
+Test Suite 'BasedUITests.xctest' failed at 2026-12-28 01:49:01.856.
+Test Suite 'Selected tests' failed at 2026-12-28 01:49:01.857.
+** TEST EXECUTE FAILED **
 Test Case '-[BasedUITests.BasedUITests testCalendar]' started.
-Test Case '-[BasedUITests.BasedUITests testCalendar]' passed (268.106 seconds).
+Test Case '-[BasedUITests.BasedUITests testCalendar]' passed (257.246 seconds).
 ** TEST EXECUTE SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testChat]' started.
-Test Case '-[BasedUITests.BasedUITests testChat]' passed (183.279 seconds).
+Test Case '-[BasedUITests.BasedUITests testBegun]' started.
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:963: error: -[BasedUITests.BasedUITests testBegun] : failed - Missing: Write a comment
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:967: error: -[BasedUITests.BasedUITests testBegun] : XCTAssertTrue failed - No field for the comment
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:968: error: -[BasedUITests.BasedUITests testBegun] : Failed to get matching snapshot: No matches found for first query match sequence: `Descendants matching type Any` -> `Elements matching predicate '"row-write" IN identifiers'`, given input App element pid: 49160
+Test Case '-[BasedUITests.BasedUITests testBegun]' failed (130.863 seconds).
+Test Suite 'BasedUITests' failed at 2026-12-28 01:58:37.007.
+Test Suite 'BasedUITests.xctest' failed at 2026-12-28 01:58:37.008.
+Test Suite 'Selected tests' failed at 2026-12-28 01:58:37.008.
+** TEST EXECUTE FAILED **
+Test Case '-[BasedUITests.BasedUITests testTapToWrite]' started.
+Test Case '-[BasedUITests.BasedUITests testTapToWrite]' passed (78.507 seconds).
 ** TEST EXECUTE SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testPeers]' started.
-Test Case '-[BasedUITests.BasedUITests testPeers]' passed (62.102 seconds).
+Test Case '-[BasedUITests.BasedUITests testLanes]' started.
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:1338: error: -[BasedUITests.BasedUITests testLanes] : XCTAssertEqual failed: ("Optional("Design")") is not equal to ("Optional("Code")") - The cell still says the group it came from
+Test Case '-[BasedUITests.BasedUITests testLanes]' failed (220.139 seconds).
+Test Suite 'BasedUITests' failed at 2026-12-28 02:05:50.369.
+Test Suite 'BasedUITests.xctest' failed at 2026-12-28 02:05:50.370.
+Test Suite 'Selected tests' failed at 2026-12-28 02:05:50.371.
+** TEST EXECUTE FAILED **
+Test Case '-[BasedUITests.BasedUITests testFormTwice]' started.
+Test Case '-[BasedUITests.BasedUITests testFormTwice]' passed (194.260 seconds).
 ** TEST EXECUTE SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testTable]' started.
-Test Case '-[BasedUITests.BasedUITests testTable]' passed (422.967 seconds).
+Test Case '-[BasedUITests.BasedUITests testGraph]' started.
+Test Case '-[BasedUITests.BasedUITests testGraph]' passed (177.484 seconds).
 ** TEST EXECUTE SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testThings]' started.
-Test Case '-[BasedUITests.BasedUITests testThings]' passed (306.160 seconds).
+Test Case '-[BasedUITests.BasedUITests testStill]' started.
+Test Case '-[BasedUITests.BasedUITests testStill]' passed (150.216 seconds).
 ** TEST EXECUTE SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testMailWriting]' started.
-Test Case '-[BasedUITests.BasedUITests testMailWriting]' passed (261.596 seconds).
+Test Case '-[BasedUITests.BasedUITests testTickAndLeave]' started.
+Test Case '-[BasedUITests.BasedUITests testTickAndLeave]' passed (94.894 seconds).
 ** TEST EXECUTE SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testTalk]' started.
-Test Case '-[BasedUITests.BasedUITests testTalk]' passed (386.451 seconds).
-** TEST EXECUTE SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testModels]' started.
-Test Case '-[BasedUITests.BasedUITests testModels]' passed (138.827 seconds).
-** TEST EXECUTE SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testArtifact]' started.
-Test Case '-[BasedUITests.BasedUITests testArtifact]' passed (97.659 seconds).
+Test Case '-[BasedUITests.BasedUITests testAnswerInChat]' started.
+Test Case '-[BasedUITests.BasedUITests testAnswerInChat]' passed (96.833 seconds).
 ** TEST EXECUTE SUCCEEDED **

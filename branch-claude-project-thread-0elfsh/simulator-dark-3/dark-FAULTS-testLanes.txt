@@ -1,0 +1,70 @@
+Timestamp               Ty Process[PID:TID]
+2026-12-28 02:00:02.843 F  Based[57157:27391] [com.apple.renderbox:error] building pipeline stroke_lines-oaca5pa8feba4 took 0.823755 seconds
+2026-12-28 02:00:03.416 F  Based[57157:27391] [com.apple.WebKit:Process] GPU process (0x1131141e0) took 2.287366 seconds to launch
+2026-12-28 02:00:03.422 F  Based[57157:27391] [com.apple.WebKit:Process] WebContent process (0x1130c80c0) took 2.409097 seconds to launch
+2026-12-28 02:00:10.278 F  Based[57157:27391] [com.apple.runtime-issues:SwiftUI] Adding 'ScreenEdge' as a subview of UIHostingController.view is not supported and may result in a broken view hierarchy. Add your view above UIHostingController.view in a common superview or insert it into your SwiftUI content in a UIViewRepresentable instead.
+2026-12-28 02:00:14.012 F  Based[57157:27391] [com.apple.runtime-issues:SwiftUI] Adding 'ScreenEdge' as a subview of UIHostingController.view is not supported and may result in a broken view hierarchy. Add your view above UIHostingController.view in a common superview or insert it into your SwiftUI content in a UIViewRepresentable instead.
+2026-12-28 02:00:28.165 F  Based[57157:27391] [com.friedrich-ulrich.based.next:touch] Touch began at 115,84 after 0 moves on CapsuleButton tab-home
+2026-12-28 02:00:28.204 F  Based[57157:27391] [com.friedrich-ulrich.based.next:touch] Touch ended at 115,84 after 0 moves on CapsuleButton tab-home
+2026-12-28 02:00:32.743 F  Based[57157:27391] [com.friedrich-ulrich.based.next:touch] Touch began at 201,756 after 0 moves on PlatformGroupContainer
+2026-12-28 02:00:37.591 F  Based[57157:27391] [com.friedrich-ulrich.based.next:touch] Touch began at 154,756 after 0 moves on PlatformGroupContainer
+2026-12-28 02:00:41.902 F  Based[57157:27391] [com.friedrich-ulrich.based.next:touch] Touch began at 120,485 after 0 moves on UIView
+2026-12-28 02:00:42.004 F  Based[57157:27391] [com.friedrich-ulrich.based.next:touch] Touch ended at 120,485 after 0 moves on UIView
+2026-12-28 02:00:48.312 F  Based[57157:27391] [com.friedrich-ulrich.based.next:touch] Touch began at 201,337 after 0 moves on UIView
+2026-12-28 02:00:50.745 F  Based[57157:27391] [com.friedrich-ulrich.based.next:touch] Touch began at 201,437 after 0 moves on UIView
+2026-12-28 02:00:50.820 F  Based[57157:27391] [com.friedrich-ulrich.based.next:touch] Touch ended at 201,437 after 0 moves on UIView
+2026-12-28 02:00:56.018 F  Based[57157:27391] [com.friedrich-ulrich.based.next:touch] Touch began at 201,337 after 0 moves on UIView
+2026-12-28 02:00:58.365 F  Based[57157:27391] [com.friedrich-ulrich.based.next:touch] Touch began at 341,583 after 0 moves on UIView
+2026-12-28 02:00:58.437 F  Based[57157:27391] [com.friedrich-ulrich.based.next:touch] Touch ended at 341,583 after 0 moves on UIView
+2026-12-28 02:01:03.888 F  Based[57157:27391] [com.friedrich-ulrich.based.next:touch] Touch began at 201,337 after 0 moves on UIView
+2026-12-28 02:02:17.636 F  Based[63889:2b8ef] [com.apple.renderbox:error] building pipeline stroke_lines-oaca5pa8feba4 took 0.664811 seconds
+2026-12-28 02:02:18.092 F  Based[63889:2b8ef] [com.apple.WebKit:Process] WebContent process (0x1130cc0c0) took 1.844840 seconds to launch
+2026-12-28 02:02:18.133 F  Based[63889:2b8ef] [com.apple.WebKit:Process] GPU process (0x1131181e0) took 1.760157 seconds to launch
+2026-12-28 02:02:26.118 F  Based[63889:2b8ef] [com.apple.runtime-issues:SwiftUI] Adding 'ScreenEdge' as a subview of UIHostingController.view is not supported and may result in a broken view hierarchy. Add your view above UIHostingController.view in a common superview or insert it into your SwiftUI content in a UIViewRepresentable instead.
+2026-12-28 02:02:30.237 F  Based[63889:2b8ef] [com.apple.runtime-issues:SwiftUI] Adding 'ScreenEdge' as a subview of UIHostingController.view is not supported and may result in a broken view hierarchy. Add your view above UIHostingController.view in a common superview or insert it into your SwiftUI content in a UIViewRepresentable instead.
+2026-12-28 02:02:38.868 F  Based[63889:2b8ef] [com.friedrich-ulrich.based.next:touch] Touch began at 42,824 after 0 moves on UIButton native-search
+2026-12-28 02:02:39.020 F  Based[63889:2b8ef] [com.friedrich-ulrich.based.next:touch] Touch cancelled at 42,824 after 0 moves on UIButton native-search
+2026-12-28 02:02:39.038 F  Based[63889:2b8ef] [com.friedrich-ulrich.based.next:touch] Cancelled in app state 0, shows BasedViewController as before true, window true, gestures _UISystemGestureGateGestureRecognizer:3 _UIFlexInteractionPanGestureRecognizer:4
+2026-12-28 02:02:40.344 F  Based[63889:2b8ef] [com.friedrich-ulrich.based.next:touch] Touch began at 42,824 after 0 moves on UIButton native-search
+2026-12-28 02:02:40.422 F  Based[63889:2b8ef] [com.friedrich-ulrich.based.next:touch] Touch ended at 42,824 after 0 moves on UIButton native-search
+2026-12-28 02:02:40.467 F  Based[63889:2b8ef] [com.apple.runtime-issues:SwiftUI] Adding 'ScreenEdge' as a subview of UIHostingController.view is not supported and may result in a broken view hierarchy. Add your view above UIHostingController.view in a common superview or insert it into your SwiftUI content in a UIViewRepresentable instead.
+2026-12-28 02:02:58.527 F  Based[63889:2b8ef] [com.friedrich-ulrich.based.next:touch] Touch began at 201,247 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2026-12-28 02:02:58.593 F  Based[63889:2b8ef] [com.friedrich-ulrich.based.next:touch] Touch ended at 201,247 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2026-12-28 02:02:59.262 F  Based[63889:2b8ef] [com.apple.runtime-issues:SwiftUI] Adding 'ScreenEdge' as a subview of UIHostingController.view is not supported and may result in a broken view hierarchy. Add your view above UIHostingController.view in a common superview or insert it into your SwiftUI content in a UIViewRepresentable instead.
+2026-12-28 02:03:05.276 F  Based[63889:2b8ef] [com.friedrich-ulrich.based.next:touch] Touch began at 75,182 after 0 moves on HostingUIButton
+2026-12-28 02:03:05.337 F  Based[63889:2b8ef] [com.friedrich-ulrich.based.next:touch] Touch ended at 75,182 after 0 moves on HostingUIButton
+2026-12-28 02:03:10.282 F  Based[63889:2b8ef] [com.friedrich-ulrich.based.next:touch] Touch began at 141,191 after 0 moves on UIStackView
+2026-12-28 02:03:20.267 F  Based[63889:2b8ef] [com.friedrich-ulrich.based.next:touch] Touch began at 201,450 after 0 moves on PlatformGroupContainer
+2026-12-28 02:03:26.604 F  Based[63889:2b8ef] [com.friedrich-ulrich.based.next:touch] Touch began at 201,450 after 0 moves on PlatformGroupContainer
+2026-12-28 02:03:32.732 F  Based[63889:2b8ef] [com.friedrich-ulrich.based.next:touch] Touch began at 180,555 after 0 moves on PlatformGroupContainer
+2026-12-28 02:03:41.761 F  Based[63889:2b8ef] [com.friedrich-ulrich.based.next:touch] Touch began at 200,524 after 0 moves on PlatformGroupContainer
+2026-12-28 02:03:46.257 F  Based[63889:2b8ef] [com.friedrich-ulrich.based.next:touch] Touch began at 38,84 after 0 moves on _UIButtonBarButton native-back
+2026-12-28 02:03:46.341 F  Based[63889:2b8ef] [com.friedrich-ulrich.based.next:touch] Touch ended at 38,84 after 0 moves on _UIButtonBarButton native-back
+2026-12-28 02:03:50.183 F  Based[63889:2b8ef] [com.friedrich-ulrich.based.next:touch] Touch began at 301,437 after 0 moves on PlatformGroupContainer
+2026-12-28 02:03:55.807 F  Based[63889:2b8ef] [com.friedrich-ulrich.based.next:touch] Touch began at 75,182 after 0 moves on HostingUIButton
+2026-12-28 02:03:55.888 F  Based[63889:2b8ef] [com.friedrich-ulrich.based.next:touch] Touch ended at 75,182 after 0 moves on HostingUIButton
+2026-12-28 02:04:00.519 F  Based[63889:2b8ef] [com.friedrich-ulrich.based.next:touch] Touch began at 141,233 after 0 moves on UIStackView
+2026-12-28 02:04:07.306 F  Based[63889:2b8ef] [com.friedrich-ulrich.based.next:touch] Touch began at 201,447 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2026-12-28 02:04:07.354 F  Based[63889:2b8ef] [com.friedrich-ulrich.based.next:touch] Touch ended at 201,447 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2026-12-28 02:04:12.305 F  Based[63889:2b8ef] [com.friedrich-ulrich.based.next:touch] Touch began at 87,182 after 0 moves on HostingUIButton
+2026-12-28 02:04:12.405 F  Based[63889:2b8ef] [com.friedrich-ulrich.based.next:touch] Touch ended at 87,182 after 0 moves on HostingUIButton
+2026-12-28 02:04:17.507 F  Based[63889:2b8ef] [com.friedrich-ulrich.based.next:touch] Touch began at 141,275 after 0 moves on UIStackView
+2026-12-28 02:04:26.731 F  Based[63889:2b8ef] [com.friedrich-ulrich.based.next:touch] Touch began at 364,188 after 0 moves on HostingUIButton
+2026-12-28 02:04:26.787 F  Based[63889:2b8ef] [com.friedrich-ulrich.based.next:touch] Touch ended at 364,188 after 0 moves on HostingUIButton
+2026-12-28 02:04:31.957 F  Based[63889:2b8ef] [com.friedrich-ulrich.based.next:touch] Touch began at 261,365 after 0 moves on UIStackView
+2026-12-28 02:04:37.746 F  Based[63889:2b8ef] [com.friedrich-ulrich.based.next:touch] Touch began at 301,437 after 0 moves on PlatformGroupContainer
+2026-12-28 02:04:43.812 F  Based[63889:2b8ef] [com.friedrich-ulrich.based.next:touch] Touch began at 350,277 after 0 moves on PlatformGroupContainer
+2026-12-28 02:04:48.328 F  Based[63889:2b8ef] [com.friedrich-ulrich.based.next:touch] Touch began at 74,182 after 0 moves on HostingUIButton
+2026-12-28 02:04:48.405 F  Based[63889:2b8ef] [com.friedrich-ulrich.based.next:touch] Touch ended at 74,182 after 0 moves on HostingUIButton
+2026-12-28 02:04:53.129 F  Based[63889:2b8ef] [com.friedrich-ulrich.based.next:touch] Touch began at 141,317 after 0 moves on UIStackView
+2026-12-28 02:05:00.335 F  Based[63889:2b8ef] [com.friedrich-ulrich.based.next:touch] Touch began at 364,188 after 0 moves on HostingUIButton
+2026-12-28 02:05:00.403 F  Based[63889:2b8ef] [com.friedrich-ulrich.based.next:touch] Touch ended at 364,188 after 0 moves on HostingUIButton
+2026-12-28 02:05:05.254 F  Based[63889:2b8ef] [com.friedrich-ulrich.based.next:touch] Touch began at 261,383 after 0 moves on UIStackView
+2026-12-28 02:05:14.178 F  Based[63889:2b8ef] [com.friedrich-ulrich.based.next:touch] Touch began at 116,521 after 0 moves on PlatformGroupContainer
+2026-12-28 02:05:15.311 F  Based[63889:2b8ef] [com.friedrich-ulrich.based.next:touch] Touch began at 116,550 after 0 moves on _UIContextMenuContainerView
+2026-12-28 02:05:29.493 F  Based[63889:2b8ef] [com.friedrich-ulrich.based.next:touch] Touch began at 77,182 after 0 moves on HostingUIButton
+2026-12-28 02:05:29.553 F  Based[63889:2b8ef] [com.friedrich-ulrich.based.next:touch] Touch ended at 77,182 after 0 moves on HostingUIButton
+2026-12-28 02:05:33.907 F  Based[63889:2b8ef] [com.friedrich-ulrich.based.next:touch] Touch began at 141,275 after 0 moves on UIStackView
+2026-12-28 02:05:40.059 F  Based[63889:2b8ef] [com.friedrich-ulrich.based.next:touch] Touch began at 116,603 after 0 moves on PlatformGroupContainer
+2026-12-28 02:05:46.831 F  Based[63889:2b8ef] [com.friedrich-ulrich.based.next:touch] Touch began at 38,84 after 0 moves on _UIButtonBarButton native-back
+2026-12-28 02:05:46.903 F  Based[63889:2b8ef] [com.friedrich-ulrich.based.next:touch] Touch ended at 38,84 after 0 moves on _UIButtonBarButton native-back
