@@ -836,6 +836,8 @@ html:not([data-shell="desktop"]) .shell:not([data-phone]):has(.sidebar-show) .to
 /* Ohne eigenes Icon trägt die Seite die Farbe ihrer Karte auf Home, wie am iPhone; ein Klick wählt ein Icon. */
 .page-sign { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; padding: 0; border: 0; border-radius: var(--radius-xl); background: var(--desk); cursor: pointer; }
 .page-icon-row:has(> .page-sign) { margin-block: 0 var(--space-2); }
+/* Die leere Zeile beim Laden und beim lesenden Gast ist so hoch wie das Zeichen, sonst springt der Titel. */
+.page-icon-row[aria-hidden] { min-height: 2.75rem; }
 .page-sign .page-tile { color: var(--ink); }
 .page-sign svg { width: 1.375rem; height: 1.375rem; }
 .page-icon:hover:not(:disabled) { background: var(--surface-raised); }

@@ -225,6 +225,9 @@ def build(action, output):
                     if keyword in detail:
                         category = hint
                         break
+                # Only the compiler's own lines: the rest of the log can hold signing details and stays on the runner.
+                for line in dict.fromkeys(re.findall(r"[^/\n]+\.swift:\d+:\d+: error: .*", detail)):
+                    print(line, file=sys.stderr)
                 raise ValueError(f"{phase} failed ({result.returncode}). {category} Log file: {log.name}")
         print(f"Archiving Based 0.1.0 ({version})…", flush=True)
         xcode("archive", "-project", "Based.xcodeproj", "-scheme", "Based", "-configuration", "Release",

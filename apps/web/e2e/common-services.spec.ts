@@ -65,7 +65,7 @@ for (const theme of ["light", "dark"] as const) {
     // Logos statt Buchstaben (Elijá, 28.12.2026), einfarbig wie mehrfarbig.
     await expect(market.getByRole("listitem", { name: "Slack", exact: true }).locator('[data-service="slack"] path')).toHaveCount(4);
     await expect(market.getByRole("listitem", { name: "Asana", exact: true }).locator('[data-logo="asana"]')).toBeVisible();
-    await expect(market.locator(".conn-letter")).toHaveText(["F"]);
+    await expect(market.locator(".conn-letter")).toHaveText(["O", "F"]);
     await market.getByRole("listitem", { name: "Slack", exact: true }).scrollIntoViewIfNeeded();
     await shoot(page, browserName, `katalog-${theme}`);
 

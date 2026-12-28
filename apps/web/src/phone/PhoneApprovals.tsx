@@ -11,7 +11,7 @@ import { approvalText, deletesForever, type HomeItem } from "@based/brain/home";
 import { BasedApproval, BasedApprovalText, BasedPhoneRow, BasedReviewCard } from "@based/ui/astryx";
 import { feel } from "@based/ui/native";
 import { StatusCircle } from "@based/ui";
-import { ApprovalDetails, useApprovalDetails } from "../home/ApprovalDetails.js";
+import { ApprovalDetails, askedPage, useApprovalDetails } from "../home/ApprovalDetails.js";
 import { settleApproval } from "../home/settleApproval.js";
 import { canAlwaysAllow } from "../home/projectPolicy.js";
 import { MAIL_UNCHECKED, useMailEnvelope } from "../home/useMailEnvelope.js";
@@ -172,7 +172,8 @@ function Approval({ client, snap, item, run, approvals, review, failed, reload, 
   };
   const openLabel = needs ? "Open" : item.kind === "question" ? "Answer" : "Review";
   const card = {
-    who, action: needs ? approvalText(needs.tool, input).replace(/^W/, "w") : item.kind === "question" ? "has a question" : "stopped and needs you", title: item.title,
+    // Am Rechner nennt der Satz die Seite wie in den Zeilen darunter; am Telefon steht sie in den Angaben der Karte.
+    who, action: needs ? approvalText(needs.tool, input, desk ? askedPage(input) : undefined).replace(/^W/, "w") : item.kind === "question" ? "has a question" : "stopped and needs you", title: item.title,
     fields: needs ? fields : [], body: !needs ? undefined : envelope ? body : review?.preview || body,
     busy: busy || (request && !review && !failed), checked: !needed || !!envelope,
     error: error ?? (unread ? "Could not load this request. Check your connection." : unchecked ? MAIL_UNCHECKED : undefined),

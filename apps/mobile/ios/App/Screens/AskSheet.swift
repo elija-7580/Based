@@ -12,7 +12,6 @@ struct AskSheet: View {
     @State private var given: String?
     @State private var dictation = Dictation()
     @FocusState private var writing: Bool
-    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
         NavigationStack {
