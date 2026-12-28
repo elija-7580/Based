@@ -4,6 +4,7 @@
 // Chat in der iPhone-App: die Liste der Gespräche und ein Gespräch (Elijá, 25.12.2026: „Die gesamte iPhone App gehört
 // in Swift ui gebaut“). Was gesendet wird, was wartet und was ein Schritt getan hat, entscheiden weiter
 // chat/ChatView.tsx und chat/controller.ts; hier wird daraus, was die Hülle zeichnet (ChatScreen.swift, ListScreen.swift).
+import { deletesForever } from "@based/brain/home";
 import { citationTarget, isConversationTurn, isRunFinished, memorySuggestionsOf, REDACT_KIND_LABELS, renderCitations, SERVER_RESTARTED, toolSummary, type ChatInfo, type CliSession, type StoredChatEvent, type TranscriptItem } from "@based/brain";
 import { BasedButton, BasedConfirm, faceTone, type BasedMenuItem } from "@based/ui/astryx";
 import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
@@ -30,7 +31,7 @@ import { groupChats } from "../chat/projectThread.js";
 import { acpKind, approvalDetail, basedTool, plainOutput, stepLabel, stepPage, stepTarget, targetName, waitingTarget, type StepGroup } from "../chat/steps.js";
 import { useChatSearch } from "../chat/useChatSearch.js";
 import { routeOfView } from "../chat/viewContext.js";
-import { cliDetail, cliKey, useCliChats, useCliTranscript } from "../coding/CliChats.js";
+import { cliDetail, cliKey, cliTitle, useCliChats, useCliTranscript } from "../coding/CliChats.js";
 import type { CodingConnection } from "../coding/connection.js";
 import { logoSymbol } from "../connections/logoMarks.js";
 import { useApprovalDetails } from "../home/ApprovalDetails.js";
@@ -95,7 +96,7 @@ export function NativeChats({ client, chats, active, current, actions, onTalk, o
       ...(pinned.length ? [{ id: "pinned", title: "Pinned", rows: pinned.map(row) }] : []),
       ...(recent.length ? [{ id: "recent", ...(pinned.length || agent.length || coding.length ? { title: "Recent" } : {}), rows: recent.slice(0, limit).map(row) }] : []),
       ...(agent.length ? [{ id: "agent", title: "Agent transcripts", count: agent.length, open: !folded, rows: folded ? [] : agent.map(row) }] : []),
-      ...(coding.length ? [{ id: "coding", title: "Claude Code & Codex", rows: coding.slice(0, limit).map((x) => rows.row({ id: cliKey(x), title: x.title || "Untitled", detail: cliDetail(x), lead: { symbol: logoSymbol(x.tool) ?? "terminal" } }, () => onCli(x, connection!))) }] : []),
+      ...(coding.length ? [{ id: "coding", title: "Claude Code & Codex", rows: coding.slice(0, limit).map((x) => rows.row({ id: cliKey(x), title: cliTitle(x), detail: cliDetail(x), lead: { symbol: logoSymbol(x.tool) ?? "terminal" } }, () => onCli(x, connection!))) }] : []),
     ],
     ...(q ? { searching: true as const } : {}), ...(!q && (recent.length > limit || coding.length > limit) ? { more: true as const } : {}),
     ...(q ? hits.length ? {} : { empty: search.loading ? { title: "Searching…", text: "", symbol: "magnifyingglass" } : search.error ? { title: "Could not search", text: "Check your connection and try again.", symbol: "exclamationmark.triangle" } : { title: "No matches", text: `No chat matches “${q}”.`, symbol: "magnifyingglass" } }
@@ -259,7 +260,8 @@ function useNativeTurns(input: TurnsInput) {
           ...memories.filter((m) => m.state === "pending").map((m): NativeNote => ({ id: "memory:" + m.id, symbol: "bookmark", title: (m.suggestion.updates || m.suggestion.replaces ? "Update memory: " : "Remember: ") + m.suggestion.title, lines: [(m.suggestion.sensitive ? "Sensitive, saved only if you confirm. " : "") + m.suggestion.body], buttons: [{ id: "save", label: "Save", primary: true }, { id: "dismiss", label: "Dismiss", quiet: true }] })),
           ...memories.filter(undoable).map((m): NativeNote => ({ id: "memory:" + m.id, symbol: "bookmark", title: m.replacedID ? "Updated memory" : "Remembered", lines: [m.suggestion.body], buttons: [{ id: "undo", label: "Undo", quiet: true }] })),
         ],
-        tools: !turn.done || !n || (turn.error && !turn.stopped && !turn.text) ? [] : [
+        // Eine ältere Fassung ist ganz, auch wenn die neueste scheiterte.
+        tools: !turn.done || !n || (!viewing && turn.error && !turn.stopped && !turn.text) ? [] : [
           ...(answer ? [{ id: "copy", label: "Copy", symbol: "doc.on.doc" }] : []),
           ...(!actions ? [] : [
             { id: "again", label: "Regenerate", symbol: "arrow.clockwise", ...off }, ...(answer ? [{ id: "speak", label: "Read aloud", symbol: "speaker.wave.2" }, { id: "shorter", label: "Shorter", symbol: "text.badge.minus", ...off }, { id: "simpler", label: "Simpler", symbol: "lightbulb", ...off }] : []),
@@ -377,7 +379,7 @@ function useToolApproval(chat: string, ask: PendingApproval | undefined): Native
   return {
     key: chat + "|" + ask.key, who: "Based", action: "wants to " + label.toLowerCase(), title: target || label, fields, ...(body && body !== target ? { body } : {}),
     details: [...(details.memories ? [{ label: details.memories.length === 1 ? "Memory" : "Memories", value: details.memories.join("\n") }] : []), ...details.rows.map((r) => ({ label: upper(r.label), value: r.values.join("\n") }))],
-    busy: false, checked: !ask.checking && (!sends || !!envelope), decide: true, ...(sends && failed ? { error: MAIL_UNCHECKED } : !sends && ask.unchecked ? { error: PREVIEW_UNCHECKED } : {}),
+    busy: false, checked: !ask.checking && (!sends || !!envelope), decide: true, ...(deletesForever(tool) ? { forever: true as const } : {}), ...(sends && failed ? { error: MAIL_UNCHECKED } : !sends && ask.unchecked ? { error: PREVIEW_UNCHECKED } : {}),
   };
 }
 

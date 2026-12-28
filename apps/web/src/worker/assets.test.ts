@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { assetNotice, assetsLabel, createAssetBridge } from "../assetBridge.js";
 import { StoreClient } from "./client.js";
 import { readFileSync } from "node:fs";
-import { assetIDsInStore, makeBlock, MemoryAssetSink } from "@based/core";
+import { assetIDsInStore, blockCommands, makeBlock, MemoryAssetSink, type SavedTemplate } from "@based/core";
 import { MemoryAssetStore } from "./assets.js";
 import { drainDeferred, packImportPayload, prepareFiles, StreamingAssetSink, type ImportFile } from "./importer.js";
 import { StoreHost } from "./host.js";
@@ -451,3 +451,31 @@ describe("Große Datei, langsames Netz (Prüfung 26.12.2026)", () => {
   }, 10_000);
 });
 
+
+describe("Vorlagen (28.12.2026)", () => {
+  it("als Datei weitergeben: das Bild kommt mit, die benutzte Vorlage zeigt es; Fremdes wird mit Grund abgelehnt", async () => {
+    const server = fakeServer();
+    const a = device(server.fetcher), b = device(server.fetcher);
+    await a.client.init({});
+    await b.client.init({});
+    const data = png(700);
+    const pageID = (await a.client.command<string>({ op: "createPage", title: "Poster" }))!;
+    const asset = await a.client.assetPut("poster.png", data.slice().buffer, "image/png");
+    blockCommands.insertBlock(a.host["store"]!, { inside: pageID }, "image", { props: { asset: { ...asset } } });
+    const saved = await a.client.command<string>({ op: "saveTemplate", pageID, name: "Poster: A3", description: "", entries: false });
+    const file = await a.client.exportTemplate(saved);
+    expect(file).toMatchObject({ name: "Poster- A3 template.based.zip", missingAttachments: 0 });
+
+    const bytes = file.data as Uint8Array;
+    const [id] = await b.client.importTemplates(bytes.slice().buffer as ArrayBuffer);
+    expect((await b.client.command<SavedTemplate[]>({ op: "templates" })).map((t) => [t.id, t.name])).toEqual([[id, "Poster: A3"]]);
+    const used = await b.client.command<string>({ op: "useTemplate", from: { saved: id! } });
+    const image = b.host["store"]!.blocks.get(b.host["store"]!.children("b:" + used)[0]!)!;
+    const got = await b.client.assetGet(image.props!.asset!.id);
+    expect(got.ok && new Uint8Array(got.bytes)).toEqual(data);
+
+    const pages = b.host["store"]!.children("w").length;
+    await expect(b.client.importTemplates(png(300).buffer)).rejects.toThrow("This file isn’t a Based template.");
+    expect(b.host["store"]!.children("w").length).toBe(pages);
+  });
+});

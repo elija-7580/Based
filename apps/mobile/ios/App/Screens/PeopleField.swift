@@ -23,8 +23,8 @@ struct PeopleField: View {
     @State private var asked = 0
     /// Text on its way to becoming a mark. Until the answer it is no second address, neither for Return nor for leaving the field.
     @State private var adding: String?
-    /// Tapped while another was still on its way. It follows.
-    @State private var next: String?
+    /// Tapped while another was still on its way, and what stood in the field then. It follows.
+    @State private var next: (id: String, typed: String)?
 
     /// iOS doesn't tell about the delete key in an empty field. So there is always a sign without width in it, and when
     /// that goes, the last mark goes. Two of them take turns: SwiftUI writes only what differs into the field, the same
@@ -86,9 +86,10 @@ struct PeopleField: View {
         add(text, again: again)
     }
 
-    private func add(_ text: String, again: Bool) {
+    /// `words`: what it was chosen for, if something else may stand in the field by now.
+    private func add(_ text: String, for words: String? = nil, again: Bool) {
         guard adding == nil else { return }
-        let before = typed
+        let before = words ?? typed
         adding = before
         set(text, true) { fits in
             adding = nil
@@ -98,8 +99,10 @@ struct PeopleField: View {
             Haptics.shared.play(.selection)
             // The answer may come late: what was typed since then stays, and ends like any other text.
             let rest = Self.rest(of: typed, after: before)
+            // The workspace has emptied its line with the mark. It hears the rest anew, even if that hasn't changed.
+            if !rest.isEmpty { typed = "" }
             typed = rest
-            if let chosen { add(chosen, again: true); return }
+            if let chosen { add(chosen.id, for: chosen.typed, again: true); return }
             if rest.isEmpty { found = [] } else if focus.wrappedValue != id || Self.ends(rest) { finish(again: focus.wrappedValue == id) }
         }
         // Return takes the focus for a moment. Whoever has chosen another field by then stays there.
@@ -141,7 +144,7 @@ struct PeopleField: View {
     }
 
     private func suggestion(_ person: ChoiceModel) -> some View {
-        Button { if fits(person) { if adding == nil { add(person.id, again: true) } else { next = person.id } } } label: {
+        Button { if fits(person) { if adding == nil { add(person.id, again: true) } else { next = (person.id, typed) } } } label: {
             HStack(spacing: 12) {
                 LetterMark(letter: String(person.label.prefix(1)).uppercased())
                 VStack(alignment: .leading, spacing: 1) {

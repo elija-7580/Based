@@ -7,7 +7,7 @@
 // Karten sind dieselben Bausteine wie dort (team.css), gerechnet in ./issues.ts. Nichts hier schreibt ohne einen Klick
 // nach GitHub: Schließen geht nur über IssueReview mit eigener Bestätigung.
 import { AgentText } from "../components/AgentText.js";
-import type { AgentSnapshot, Assignee } from "@based/brain";
+import { untouchedIssue, type AgentSnapshot, type Assignee } from "@based/brain";
 import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { StatusCircle, type CircleState } from "@based/ui";
 import { BasedButton, BasedField, BasedMenu, BasedPicker, BasedSheet, BasedFaces } from "@based/ui/astryx";
@@ -23,6 +23,7 @@ import { assignmentOptions } from "../team/assignment.js";
 import { boardStart, columnCount, moveOnBoard, type BoardCursor } from "../team/board.js";
 import type { StoreClient } from "../worker/client.js";
 import { ISSUE_COLUMNS, issueColumns, issueRepos, issueURL, type IssueCard, type IssueColumnID } from "./issues.js";
+import { PLAN_HINT, planIssue } from "./planIssue.js";
 import "../team/team.css";
 
 const ALL = "all";
@@ -166,9 +167,11 @@ export function IssuesBoard({ client, snap, writable }: { client: StoreClient; s
           {error ? <span className="t-desc plan-error" role="alert">{error}</span> : null}
           <span className="task-actions">
             {canAssign(detail) ? <BasedMenu label="Assign" variant={detail.runID ? "secondary" : "primary"} items={assignItems(detail)} /> : null}
+            {writable && detail.column === "new" && untouchedIssue(detailTask.data) ? <BasedButton label="Plan a response" onClick={() => { setError(undefined); planIssue(client, detailTask).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))); }} /> : null}
             {detail.runID ? <BasedButton label="Open run" onClick={() => { location.hash = "agent-" + detail.runID; }} /> : null}
             <BasedButton label="Open on GitHub" onClick={() => github(detail)} />
           </span>
+          {writable && detail.column === "new" && untouchedIssue(detailTask.data) ? <span className="t-meta">{PLAN_HINT}.</span> : null}
           {detail.column === "new" || detail.column === "working" ? null : <IssueReview key={detail.taskID} titled={false} task={detailTask} writable={writable} />}
         </span> : null}
       </BasedSheet>

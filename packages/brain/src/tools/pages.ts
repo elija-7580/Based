@@ -11,6 +11,7 @@ import {
 import { trashedProjects } from "../agents/projectTrash.js";
 import { bool, limitSchema, needStr, obj, offsetSchema, optNum, optStr, pageID, pagedBy, S, str, ToolError, type ToolDef } from "./base.js";
 import type { ToolCtx } from "./context.js";
+import { FORM_TEXT, isFormAnswer } from "../formText.js";
 import { sectionFrom, sectionName } from "./workspace.js";
 
 const ID = { page_id: "id" };
@@ -132,7 +133,7 @@ export function pageTools(ctx: ToolCtx): ToolDef[] {
       run: (a) => {
         const id = needStr(a, "id");
         ctx.page(id, true);
-        const md = ctx.exporter().export(id);
+        const md = (isFormAnswer(store.blocks.get(id)) ? `${FORM_TEXT}\n\n` : "") + ctx.exporter().export(id);
         return isTrashed(store, id) ? `(in the Trash)\n\n${md}` : md;
       },
     },

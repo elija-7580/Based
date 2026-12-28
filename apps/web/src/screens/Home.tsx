@@ -50,7 +50,7 @@ import { mailBriefLabel } from "../home/mailBrief.js";
 import { HomeBriefExport } from "../home/HomeBriefExport.js";
 
 import { BasedInlineForm, BasedSwitcher } from "@based/ui/astryx";
-import { derivedID, personRef } from "@based/core";
+import { derivedID, outlineNode, personRef } from "@based/core";
 import type { CalendarEvent } from "@based/brain/calendar";
 import { EventDialog } from "../calendar/EventDialog.js";
 import { hiddenCalendarIDs } from "../shell/storage.js";
@@ -171,8 +171,8 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     const o = state.outline;
     if (!o) return { recent: [], favorites: [] };
     const trashed = new Set(o.trash.map((t) => t.id));
-    const show = (id: string) => !!o.nodes[id] && !trashed.has(id);
-    const page = (id: string) => ({ id, kind: o.nodes[id]!.kind, icon: o.nodes[id]!.icon, title: state.titles.get(id)?.trim() || "Untitled" });
+    const show = (id: string) => !!outlineNode(o, id) && !trashed.has(id);
+    const page = (id: string) => ({ id, kind: outlineNode(o, id)!.kind, icon: outlineNode(o, id)!.icon, title: state.titles.get(id)?.trim() || "Untitled" });
     return {
       recent: recentList.filter(r => show(r.id)).slice(0, phone ? RECENT_SHOWN : RECENT_DESKTOP).map(r => page(r.id)),
       favorites: phone ? o.favorites.filter(show).slice(0, RECENT_SHOWN).map(page) : [],

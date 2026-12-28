@@ -65,6 +65,30 @@ describe("Seiten", () => {
     expect(pageTitles(s).inl).toBe("Daily");
   });
 
+  // Elijá, 28.12.2026: der Stern auf einem Lauf (Zeile von „Runs“) tat nichts. Gespeichert wurde er, gezeigt nicht.
+  it("Datenbankzeile und Seite darin als Favorit: in der Leiste, aber nicht im Seitenbaum", () => {
+    const { s } = make([
+      blk("dbp", "w", "a0", "databasePage", { props: { databaseID: "db" } }),
+      { kind: "database", data: { id: "db", blockID: "dbp", title: "Runs", properties: [], createdAt: 0, updatedAt: 0, stamp: { millis: 1, counter: 0, node: "x" } } },
+      blk("row", "d:db", "a0", "page", { props: { icon: "🙂" } }),
+      blk("sub", "b:row", "a0"),
+    ]);
+    setFavorite(s, ["row", "sub", "gone"], true);
+    const o = buildOutline(s);
+    expect(o.favorites).toEqual(["row", "sub"]);
+    expect(o.starred).toEqual({ row: { kind: "page", section: PRIVATE_SECTION, icon: "🙂" }, sub: { kind: "page", section: PRIVATE_SECTION } });
+    expect(Object.keys(o.nodes)).toEqual(["dbp"]);
+    trashPages(s, ["row"]);
+    expect(buildOutline(s).favorites).toEqual([]);
+    restorePages(s, ["row"]);
+    expect(buildOutline(s).favorites).toEqual(["row", "sub"]);
+    trashPages(s, ["dbp"]);
+    expect(buildOutline(s).favorites).toEqual([]);
+    restorePages(s, ["dbp"]);
+    setFavorite(s, ["row", "sub"], false);
+    expect(buildOutline(s)).not.toHaveProperty("starred");
+  });
+
   it("Papierkorb: verstecken, wiederherstellen, verwaiste nach oben, endgültig löschen", () => {
     const { s, p, tick } = make([blk("a", "w", "a0"), blk("b", "b:a", "a0"), blk("t", "b:b", "a0", "text")]);
     setFavorite(s, ["b"], true);

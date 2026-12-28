@@ -141,8 +141,8 @@ const REACH = 12;
 
 type BoardEdit = NonNullable<BoardController["editing"]>;
 /** Text, den noch niemand übernommen hat, mit dem Feld, in dem er stand. */
-export interface BoardDraft { of: BoardEdit; text: string; height: number; /** Das Board war gesperrt, als sein Feld zuging. */ locked?: true }
-/** Wo Texte liegen, solange das Board nichts annimmt: Sie überdauern Seite und App. */
+export interface BoardDraft { of: BoardEdit; text: string; height: number; /** Nur ein Nachzügler von etwas, das schon übernommen war: Ist sein Objekt weg, bleibt es weg. */ after?: true }
+/** Wo Texte liegen, die noch niemand übernommen hat, auch der im offenen Feld: Sie überdauern Seite und App. */
 export interface BoardDrafts { read(): BoardDraft[]; write(drafts: BoardDraft[]): void }
 const trimmed = (text: string) => text.replace(/\s+$/, "");
 
@@ -190,8 +190,8 @@ export class BoardHand {
     try {
       for (const late of all) {
         const { of, text, height } = late, o = of.id === undefined ? undefined : session.get(of.id);
-        // Ist das Objekt weg, bleibt es weg. Was wegen einer Sperre wartete, wollte aber niemand löschen: Es wird ein eigener Text.
-        if (of.id !== undefined && !o && !late.locked) continue;
+        // Hat jemand anderes das Objekt gelöscht, während hier geschrieben wurde, wird es ein eigener Text.
+        if (of.id !== undefined && !o && late.after) continue;
         const now = o && ((isConnector(o) ? o.label : o.text) ?? "");
         // Steht dort inzwischen etwas anderes, überschreibt es niemand: Der Text kommt daneben.
         ctl.editing = of.id !== undefined && !o ? { id: undefined, kind: "text", rect: of.rect, text: "", n: of.n } : now === undefined || trimmed(now) === trimmed(of.text) ? of : { id: undefined, kind: "text", rect: { ...of.rect, y: of.rect.y + of.rect.h + 16 }, text: "", n: of.n };
@@ -200,14 +200,18 @@ export class BoardHand {
       // Was gerade geschrieben wird, bleibt offen.
       if (open) { ctl.editing = open; ctl.selection = chosen; }
     } finally { this.saving = false; }
-    this.drafts?.write([]);
+    this.store();
     if (open) ctl.refresh();
+  }
+  /** iOS beendet die App im Hintergrund, ohne zu fragen: Auch der Text im offenen Feld liegt dann schon auf dem Gerät. */
+  private store() {
+    const { draft } = this;
+    this.drafts?.write(draft && trimmed(draft.text) !== trimmed(draft.of.text) ? [...this.waiting, draft] : this.waiting);
   }
   private wait(draft: BoardDraft) {
     if (trimmed(draft.text) === trimmed(draft.of.text)) return;
-    const locked = this.session.readOnly;
-    this.waiting = [...this.waiting.filter((d) => d.of !== draft.of), locked ? { ...draft, locked: true } : draft];
-    if (locked) this.drafts?.write(this.waiting);
+    this.waiting = [...this.waiting.filter((d) => d.of !== draft.of), draft];
+    this.store();
   }
   /** Übernimmt, was im offenen Feld stand. */
   private commit(of: BoardEdit, text: string, height: number, next = false) {
@@ -274,12 +278,13 @@ export class BoardHand {
   }
 
   /** Was im Textfeld der Hülle steht, noch nicht übernommen. */
-  type(text: string, height: number) { this.draft = this.ctl.editing && { of: this.ctl.editing, text, height }; }
+  type(text: string, height: number) { this.draft = this.ctl.editing && { of: this.ctl.editing, text, height }; this.store(); }
   /** Übernimmt den Text. `next`: gleich der nächste Zettel daneben. */
   write(text: string, height: number, next = false) {
     const of = this.ctl.editing;
     this.draft = undefined;
     if (of) this.commit(of, text, height, next);
+    this.store();
   }
   /** Das Board geht zu, auch mitten im Schreiben: Was dasteht, gilt. Nimmt es nichts an, wartet es auf dem Gerät. */
   leave() { if (this.draft && this.draft.of === this.ctl.editing && !this.session.readOnly) this.write(this.draft.text, this.draft.height); else this.rescue(); }
@@ -291,7 +296,7 @@ export class BoardHand {
     // Ein geleerter Text ging als Objekt weg: Was danach noch kam, wird ein neuer.
     const now = done ? { ...of, id: of.kind === "text" && !trimmed(done.text) ? undefined : done.id, text: done.text } : of;
     if (done) this.written.set(now, done);
-    this.wait({ of: now, text, height });
+    this.wait({ of: now, text, height, ...(done ? { after: true as const } : {}) });
     this.rescue();
   }
 

@@ -117,7 +117,8 @@ jobs:
       # Ohne diese Programme überspringen sich die Tests für Sprachnotizen am Server und für getrennte Abo-Konten.
       # Ubuntu verbietet bwrap sonst die eigenen Namensräume.
       - name: ffmpeg und bubblewrap
-        timeout-minutes: 5
+        # Die Paketquelle ist an manchen Tagen langsam: am 28.12.2026 war alles eingerichtet, als die fünf Minuten um waren.
+        timeout-minutes: 10
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends ffmpeg bubblewrap

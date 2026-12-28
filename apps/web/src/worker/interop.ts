@@ -9,10 +9,18 @@ import {
   exportOPML,
   exportPageJSON,
   exportWorkspaceHTML,
+  isArchive,
+  loadArchive,
   planWorkspaceExport,
   printPageHTML,
+  putTemplate,
   runAtOnce,
+  savedSnapshot,
+  savedTemplates,
+  templateFileRecord,
+  templatesInFile,
   topLevelPages,
+  withAssets,
   writeArchive,
   writeExportZip,
   type AssetRef,
@@ -163,4 +171,32 @@ export async function exportWorkspace(store: WorkspaceStore, format: WorkspaceEx
   const { zip, report } = writeExportZip(plan, (ref: AssetRef) => files.get(ref.id));
   const summary = [`Exported ${count(report.pages, "page")}${report.assets > 0 ? ` and ${count(report.assets, "file")}` : ""}.`, missingNote(report.failures.length)].filter(Boolean).join(" ");
   return { name: `Based Export Markdown ${today()}.zip`, mime: "application/zip", data: zip, summary };
+}
+
+// MARK: Vorlagen als Datei (28.12.2026)
+
+/** Ein gewöhnliches Based-Archiv, in dem nur die Vorlage und ihre Dateien liegen. */
+export async function exportTemplate(store: WorkspaceStore, id: string, assets?: AssetStore): Promise<ExportFile> {
+  const snapshot = savedSnapshot(store, id), { name, description } = savedTemplates(store).find((t) => t.id === id)!;
+  const record = templateFileRecord({ name, description }, snapshot, store.now());
+  const refs = runAtOnce(archiveAssetRefSteps([record]));
+  const files = await loadAssets(assets, refs);
+  const r = runAtOnce(archivePackageSteps([record], name, refs, (ref) => files.get(ref.id)));
+  const file = `${name.replace(/[\\/:*?"<>|]/g, "-")} template.based.zip`;
+  return { name: file, mime: "application/zip", data: r.zip, missingAttachments: r.missing.length, summary: [`Saved “${file}”.`, missingNote(r.missing.length)].filter(Boolean).join(" ") };
+}
+
+/** Vorlagen aus einer Datei übernehmen. Sonst wird nichts daraus gelesen, auch wenn sie ein ganzer Workspace ist. */
+export async function importTemplates(store: WorkspaceStore, bytes: Uint8Array, addAsset: (data: Uint8Array, name: string, mime?: string) => Promise<{ id: string }>): Promise<string[]> {
+  if (!isArchive(bytes)) throw new Error("This file isn’t a Based template.");
+  const { read, assets } = loadArchive(bytes);
+  const found = templatesInFile(read.records);
+  if (!found.length) throw new Error("There is no template in this file.");
+  const wanted = new Map(found.flatMap((t) => runAtOnce(archiveAssetRefSteps(t.snapshot.blocks.map((data) => ({ kind: "block" as const, data }))))).map((r) => [r.id, r]));
+  const moved = new Map<string, string>();
+  for (const a of assets) {
+    const ref = wanted.get(a.ref.id);
+    if (ref) moved.set(ref.id, (await addAsset(a.data, ref.name, ref.mime)).id);
+  }
+  return store.atomic("Add templates", () => found.map((t) => putTemplate(store, withAssets(t.snapshot, moved), t)));
 }

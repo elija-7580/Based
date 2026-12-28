@@ -24,6 +24,7 @@ export { buttonVariant, dialogPurpose, fieldStatus, menuItems, pickerText } from
 export type { BasedButtonVariant, BasedMenuItem, BasedPickerOption } from "./variants.js";
 export { BasedChip, type BasedChipProps } from "./chip.js";
 export { BasedNavRow, type BasedNavRowDrop, type BasedNavRowProps } from "./navrow.js";
+export { BasedOfferCard, BasedOfferGrid, BasedShapePicture, type BasedDeskTone, type BasedOfferCardProps, type BasedShape } from "./offer.js";
 export { BasedLinkRow, type BasedLinkRowProps } from "./linkrow.js";
 export { BasedEmbed, BasedFaces, faceTone, BasedMoment, BasedPresence, type BasedPresencePeer, BasedStepMark, BasedWorkBar, BasedWorkRow, STEP_LABEL, type BasedStepState, type BasedWorkRowProps } from "./steps.js";
 export { BasedListRow, type BasedListRowProps } from "./listrow.js";

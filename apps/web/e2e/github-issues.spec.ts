@@ -140,3 +140,30 @@ test("Zuweisen trifft das gewählte Issue, auch wenn das Seitenblatt verspätet 
   await expect(issue("Safari")).toHaveAttribute("aria-label", /Writer/);
   await expect(issue("umlauts")).not.toHaveAttribute("aria-label", /Writer/);
 });
+
+// Elijá, 28.12.2026: Ein Issue ist eine Aufgabe und fragt nicht von selbst. Der Plan beginnt am Issue.
+test("Neue Issues stehen nicht als Fragen auf Home, „Plan a response“ steht am Issue", async ({ page, browserName }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await seed(page);
+  await expect(page.getByTestId("tasks-nav-requests")).not.toContainText(/\d/);
+  await page.locator("[data-issue]", { hasText: "Safari" }).click();
+  const detail = page.getByTestId("issue-detail");
+  await expect(detail.getByRole("button", { name: "Plan a response" })).toBeVisible();
+  if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") {
+    for (const colorScheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme });
+      for (const [width, height] of [[1280, 820], [900, 600], [1728, 1000]] as const) {
+        await page.setViewportSize({ width, height });
+        await page.waitForTimeout(250);
+        await page.screenshot({ path: `test-results/screens/web-github-issue-new-${colorScheme}-${width}.png` });
+      }
+    }
+  }
+  await page.keyboard.press("Escape");
+  await page.locator("[data-issue]", { hasText: "umlauts" }).click();
+  await expect(detail.getByRole("button", { name: "Plan a response" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => { location.hash = "#home"; });
+  await expect(page.getByRole("region", { name: "Projects" })).toContainText("Dark mode");
+  await expect(page.getByText("Typo on the pricing page")).toHaveCount(0);
+});

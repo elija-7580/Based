@@ -10,7 +10,7 @@ import { List, ListItem } from "@astryxdesign/core/List";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { BasedChip, BasedField } from "@based/ui/astryx";
 import { LoadProblem } from "../components/LoadProblem.js";
-import { LibraryTabs } from "../components/LibraryTabs.js";
+import { LibraryTabs, type LibraryPlace } from "../components/LibraryTabs.js";
 import { Icon } from "../icons.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import type { MeetingListItem } from "../worker/protocol.js";
@@ -20,7 +20,7 @@ interface Props {
   client: StoreClient;
   state: ShellState;
   onOpenPage: (id: string) => void;
-  onSwitch: (to: "library" | "graph" | "meetings" | "customers") => void;
+  onSwitch: (to: LibraryPlace) => void;
   onNewMeeting: () => void;
 }
 

@@ -56,6 +56,27 @@ describe("CLI-Verlauf", () => {
     expect(claudeCliSession({ path: "/x/e.jsonl", mtime: 5, size: 0 }, [""], [])).toBeUndefined();
   });
 
+  it("Claude-Sitzung: eigener Name vor dem vergebenen, sonst die Nachricht ohne Rahmen, der Befehl mit Angaben, die letzte Nachricht", () => {
+    const file = { path: "/x/n.jsonl", mtime: 5, size: 10 };
+    const user = (content: string, more: object = {}) => j({ type: "user", sessionId: "n", cwd: "/p", timestamp: "2026-12-01T10:00:00.000Z", message: { role: "user", content }, ...more });
+    const title = (head: string[], tail: string[] = []) => claudeCliSession(file, head, tail)?.title;
+    const ai = j({ type: "ai-title", aiTitle: "Login repair", sessionId: "n" });
+    expect(title([user("Why?")], [ai])).toBe("Login repair");
+    expect(title([user("Why?")], [j({ type: "custom-title", customTitle: "My name", sessionId: "n" }), ai])).toBe("My name");
+    expect(title([user("<system-reminder>\nRules\n</system-reminder>\n<ctx a=\"1\">x</ctx>\nFix the header")])).toBe("Fix the header");
+    const command = (args: string) => user(`<command-message>review</command-message>\n<command-name>/review</command-name>\n<command-args>${args}</command-args>`);
+    expect(title([command("the login page")])).toBe("/review the login page");
+    expect(title([command(""), user("Then this")])).toBe("Then this");
+    expect(title([command("")])).toBe("/review");
+    expect(title([user("<job>timer</job>")], [j({ type: "last-prompt", lastPrompt: "Ship it" })])).toBe("Ship it");
+    expect(title([user("<job>timer</job>")])).toBe("Claude Code session");
+  });
+
+  it("Mitschriften von Unteragenten sind keine eigenen Gespräche", () => {
+    const line = j({ type: "user", isSidechain: true, sessionId: "abc-1", cwd: "/p", timestamp: "2026-12-01T10:00:00.000Z", message: { role: "user", content: "Search the repo" } });
+    expect(claudeCliSession({ path: "/x/agent-1.jsonl", mtime: 5, size: 10 }, [line], [line])).toBeUndefined();
+  });
+
   it("Codex-Sitzung: Meta, Rauschen übersprungen, ID notfalls aus dem Dateinamen", () => {
     expect(codexCliSession({ path: "/x/rollout-a.jsonl", mtime: 7, size: 1 }, CODEX.split("\n"))).toMatchObject({ id: "0199-uuid", cwd: "/p/api", title: "Add a health route", updatedAt: 7 });
     const id = "12345678-1234-1234-1234-123456789abc";

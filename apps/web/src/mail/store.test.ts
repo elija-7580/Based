@@ -1441,3 +1441,12 @@ describe("a draft that could not be kept on this device", () => {
     store.dispose();
   });
 });
+
+it("aus Junk und Trash geöffnet, fragt die App nach den Mails dieses Ordners", async () => {
+  const f = fake(2), asked: unknown[] = [], thread = f.api.thread;
+  const store = new MailStore({ api: { ...f.api, thread: (id, opts) => { asked.push(opts); return thread(id, opts); } } });
+  await store.init();
+  await store.open("t1");
+  for (const view of ["junk", "trash"]) { store.select({ view }); await store.open("t1"); }
+  expect(asked).toEqual([{ drafts: false }, { drafts: false, folder: "junk" }, { drafts: false, folder: "trash" }]);
+});
