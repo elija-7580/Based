@@ -207,6 +207,11 @@
  "people-database.spec.ts": [
   "Eigene Personen-Datenbank verknüpfen ({theme})"
  ],
+ "people-list.spec.ts": [
+  "People: mehrere wählen, filtern, zusammenführen ({theme})",
+  "Person: Reiter Emails, Tasks und Files ({theme})",
+  "Person: ein Agent schreibt den Verlauf, er steht lesbar unter Timeline und Notes ({theme})"
+ ],
  "person-history.spec.ts": [
   "Person: private Notiz und Verlauf ({theme})"
  ],
