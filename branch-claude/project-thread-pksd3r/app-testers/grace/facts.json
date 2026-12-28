@@ -3,17 +3,17 @@
   "persona": "grace",
   "platform": "android",
   "agent": {
-    "ended": null,
-    "status": null,
-    "turns": null,
-    "costUsd": null
+    "ended": "no screen",
+    "status": "finished",
+    "turns": 7,
+    "costUsd": 0.0463018
   },
   "screens": {
-    "taken": 130,
-    "distinct": 77,
+    "taken": 0,
+    "distinct": 0,
     "unread": 0,
-    "longestWithNothingNew": 11,
-    "actionsWithNoEffect": 14
+    "longestWithNothingNew": 0,
+    "actionsWithNoEffect": 0
   },
   "app": {
     "crashes": 0,
