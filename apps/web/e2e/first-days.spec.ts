@@ -107,8 +107,11 @@ test("alle vier Schritte: planen, vorbereiten lassen, am nächsten Tag erledigen
     await shots(page, "2-no-model");
     await scripted(page, { text: "Draft: goals, open points, next steps." });
     await step(page, "prepare").getByRole("button", { name: "Prepare it" }).click();
-    await expect(step(page, "prepare")).toHaveAttribute("data-done", "");
+    // Solange der Lauf arbeitet, ist nichts vorbereitet: getan ist der Schritt erst mit dem Ergebnis
+    await expect(step(page, "prepare")).toContainText("Based is on it.");
+    expect(await doneSteps(page)).toEqual(["setup", "plan"]);
     await expect(step(page, "prepare")).toContainText("The draft is in the task.", { timeout: 15_000 });
+    await expect(step(page, "prepare")).toHaveAttribute("data-done", "");
     const id = await taskID(page);
     const order = await page.evaluate(async (row) => ((await (globalThis as unknown as Globals).__based.client.agents({ op: "runs" })) as { data: Record<string, unknown> }[]).filter((r) => r.data.taskRowID === row).map((r) => JSON.stringify(r.data)), id);
     expect(order).toHaveLength(1);
@@ -153,6 +156,9 @@ test("noch am selben Tag erledigt oder gelöscht: neu planen; am nächsten Tag z
   const { page, close } = await fresh(playwright, browserName, baseURL!);
   try {
     await plan(page);
+    await scripted(page, { text: "Draft: goals, open points, next steps." });
+    await step(page, "prepare").getByRole("button", { name: "Prepare it" }).click();
+    await expect(step(page, "prepare")).toHaveAttribute("data-done", "", { timeout: 15_000 });
     // Am selben Tag erledigt: der Worker stempelt mit der echten Uhr, also gilt hier „geplant heute“.
     const id = await taskID(page);
     await nextDay(page);
@@ -171,6 +177,9 @@ test("noch am selben Tag erledigt oder gelöscht: neu planen; am nächsten Tag z
     await plan(page, "Call the printer");
     const second = await taskID(page);
     expect(second).not.toBe(id);
+    // Der Entwurf gehörte zur ersten Aufgabe, für die neue ist noch nichts vorbereitet (nach dem Neuladen fehlt das Modell)
+    await expect(step(page, "prepare").getByRole("button", { name: "Set up a model" })).toBeVisible();
+    expect(await doneSteps(page)).toEqual(["setup", "plan"]);
     await page.evaluate((row) => (globalThis as unknown as Globals).__based.client.command({ op: "trash", ids: [row] }), second);
     await expect(step(page, "plan")).toContainText("That task is gone.");
     // Zurückgeholt gilt sie wieder
@@ -205,6 +214,22 @@ test("scheitert der Lauf, steht das da und der Weg zu ihm; der nächste Tag blei
     await expect(step(page, "finish").getByRole("button", { name: "Mark done" })).toBeVisible();
     await step(page, "prepare").getByRole("button", { name: "Open run" }).click();
     await expect(page.getByText("The model is out of credit.").first()).toBeVisible();
+  } finally { await close(); }
+});
+
+test("fragt der Agent zurück, steht die Frage darüber und der Schritt gilt nicht als getan", async ({ playwright, browserName, baseURL }) => {
+  const { page, close } = await fresh(playwright, browserName, baseURL!);
+  try {
+    await plan(page);
+    await page.evaluate((row) => (globalThis as unknown as Globals).__based.client.agents({ op: "createRun", data: {
+      kind: "subagent", status: "needsYou", agentID: "00000000-0000-4000-8000-0000000a6e17", title: "Write the agenda", instructions: "Write the agenda", taskRowID: row,
+      approval: { callID: "c1", name: "create_page", arguments: { title: "Agenda" }, input: "{\"title\":\"Agenda\"}" },
+    } }), await taskID(page));
+    await expect(step(page, "prepare")).toContainText("Based has a question for you.");
+    expect(await doneSteps(page)).toEqual(["setup", "plan"]);
+    await expect(step(page, "prepare").getByRole("button")).toHaveCount(0);
+    await expect(page.getByTestId("home").getByRole("group", { name: "Needs you" })).toContainText("Write the agenda");
+    await shots(page, "9-question");
   } finally { await close(); }
 });
 

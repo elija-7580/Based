@@ -3,7 +3,7 @@
 //
 // „Your first two days“ auf Home (Regeln und Merker in firstDays.ts, Aussehen in docs/design/elements.md „Checkliste“).
 // Zeilen mit Kreis und Linie; nur ein Schritt, der jetzt geht, trägt eine Bedienung.
-import { agentName, isRunFinished, MAIN_AGENT_ID, type AgentSnapshot } from "@based/brain";
+import { agentName, MAIN_AGENT_ID, type AgentSnapshot } from "@based/brain";
 import { dayStart, type DueState } from "@based/brain/home";
 import { StatusCircle } from "@based/ui";
 import { BasedButton, BasedField } from "@based/ui/astryx";
@@ -35,7 +35,7 @@ interface Props {
 }
 
 /** Was der Main Agent zur Aufgabe dazu gesagt bekommt. */
-const PREPARE = "Only prepare this task, do not carry it out. Collect what this workspace already says about it, list the open questions, and write a short first draft the person can finish. Do not contact anyone and do not mark the task as done.";
+const PREPARE = "Only prepare this task, do not carry it out. Collect what this workspace already says about it, list the open questions, say plainly what you could not find, and write a short first draft the person can finish. Do not contact anyone and do not mark the task as done.";
 
 const dayText = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short" });
 
@@ -72,7 +72,8 @@ function Checklist({ client, state, ai, ready, onOpenPage, onNavigate, onChanged
 
   const run = lastRun(state.agents, taskID);
   const handed = !!run && run.data.status !== "cancelled" && run.data.status !== "failed";
-  const view = firstDaysView({ mark, task, handed, ai, now });
+  const prepared = run?.data.status === "done" || !!mark.preparedAt;
+  const view = firstDaysView({ mark, task, prepared, ai, now });
   const finished = view.steps.at(-1)!.done;
   useEffect(() => { if (run?.data.status === "done" && !mark.preparedAt) firstDays.update({ preparedAt: Date.now() }); }, [run?.data.status, mark.preparedAt]);
   useEffect(() => { if (task !== undefined && finished !== !!mark.finishedAt) firstDays.update({ finishedAt: finished ? Date.now() : undefined }); }, [task, finished, mark.finishedAt]);
@@ -102,7 +103,7 @@ function Checklist({ client, state, ai, ready, onOpenPage, onNavigate, onChanged
       const at = Date.now();
       const { value } = await runUndoableResult<string | undefined>(client, { op: "newTask", title, due: isoDay(dayStart(at, 1)) }, () => "Task added for tomorrow");
       if (!value) throw new Error("Couldn’t add the task. Close other Based windows and reload.");
-      firstDays.update({ task: { id: value, at } });
+      firstDays.update({ task: { id: value, at }, preparedAt: undefined });
       setText("");
     });
   };
@@ -135,10 +136,11 @@ function Checklist({ client, state, ai, ready, onOpenPage, onNavigate, onChanged
     },
     prepare: {
       title: "Let Based prepare it",
-      detail: handed ? (isRunFinished(run!.data.status) ? "The draft is in the task." : run!.data.status === "needsYou" ? "Based has a question for you." : "Based is on it. The draft will be in the task.")
+      detail: planned && prepared ? "The draft is in the task." : handed ? (run!.data.status === "needsYou" ? "Based has a question for you. Answer it above, under Needs you." : "Based is on it. The draft will be in the task.")
         : run?.data.status === "failed" ? "That did not work. Open the run to see why and try again." : "Your main agent collects what it knows and writes a first draft into the task.",
       aside: !planned || finished ? undefined
-        : handed ? (view.open ? undefined : <BasedButton label="Open task" variant="ghost" onClick={() => onOpenPage(taskID!)} />)
+        : run?.data.status === "needsYou" ? undefined // beantwortet wird die Frage direkt über der Liste (NeedsYouRows)
+        : prepared || handed ? (view.open ? undefined : <BasedButton label="Open task" variant="ghost" onClick={() => onOpenPage(taskID!)} />)
         : run?.data.status === "failed" ? <BasedButton label="Open run" onClick={() => onNavigate({ name: "agent", id: run.id })} />
         : ready ? <BasedButton label="Prepare it" busy={busy === "prepare"} onClick={() => void prepare()} />
         : <BasedButton label="Set up a model" onClick={() => onNavigate({ name: "settings", page: "agents" })} />,

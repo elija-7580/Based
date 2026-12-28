@@ -25,7 +25,7 @@ export interface FirstDaysMark {
   startedAt: number;
   /** Die geplante Aufgabe (Zeile in Tasks) und wann sie geplant wurde. */
   task?: { id: string; at: number };
-  /** Ein Agent hat eine geplante Aufgabe fertig vorbereitet. */
+  /** Ein Agent hat diese geplante Aufgabe fertig vorbereitet; eine neu geplante beginnt ohne. */
   preparedAt?: number;
   finishedAt?: number;
   hidden?: boolean;
@@ -42,8 +42,8 @@ export interface FirstDaysView {
   again?: "early" | "gone";
 }
 
-/** `task`: Stand der geplanten Aufgabe, `null` = gibt es nicht mehr, `undefined` = noch nicht gelesen. */
-export function firstDaysView({ mark, task, handed, ai, now }: { mark: FirstDaysMark; task: DueState | null | undefined; handed: boolean; ai: boolean; now: number }): FirstDaysView {
+/** `task`: Stand der geplanten Aufgabe, `null` = gibt es nicht mehr, `undefined` = noch nicht gelesen. `prepared`: ihr Lauf ist fertig, sein Ergebnis steht in ihr. */
+export function firstDaysView({ mark, task, prepared, ai, now }: { mark: FirstDaysMark; task: DueState | null | undefined; prepared: boolean; ai: boolean; now: number }): FirstDaysView {
   // „Morgen“ zählt ab dem Planen: Wer die Aufgabe noch am selben Tag abhakt, hat keinen zweiten Tag.
   const nextDay = mark.task && dayStart(mark.task.at, 1);
   const again = !mark.task ? undefined : task === null ? "gone" as const : task?.done && task.changedMs < nextDay! ? "early" as const : undefined;
@@ -52,7 +52,7 @@ export function firstDaysView({ mark, task, handed, ai, now }: { mark: FirstDays
   const steps = [
     { id: "setup" as const, done: true },
     { id: "plan" as const, done: planned },
-    ...(ai ? [{ id: "prepare" as const, done: !!mark.preparedAt || (planned && handed) }] : []),
+    ...(ai ? [{ id: "prepare" as const, done: planned && (prepared || !!mark.preparedAt) }] : []),
     { id: "finish" as const, done: finished },
   ];
   const opensAt = planned ? Math.max(nextDay!, task?.dueMs === undefined ? 0 : dayStart(task.dueMs)) : undefined;

@@ -7,7 +7,7 @@ const at = (day: number, hour = 0, minute = 0) => new Date(2027, 0, day, hour, m
 const MON = at(4, 18), TUE = at(5);
 const mark: FirstDaysMark = { startedAt: MON, task: { id: "T", at: MON } };
 const open = { title: "Agenda", done: false, changedMs: MON, dueMs: TUE };
-const view = (over: Partial<Parameters<typeof firstDaysView>[0]> = {}) => firstDaysView({ mark, task: open, handed: false, ai: true, now: MON, ...over });
+const view = (over: Partial<Parameters<typeof firstDaysView>[0]> = {}) => firstDaysView({ mark, task: open, prepared: false, ai: true, now: MON, ...over });
 const done = (v: ReturnType<typeof view>) => v.steps.filter((s) => s.done).map((s) => s.id);
 
 describe("firstDaysView", () => {
@@ -19,11 +19,16 @@ describe("firstDaysView", () => {
 
   it("geplant und vorbereitet: der letzte Schritt öffnet um Mitternacht, keine Minute früher", () => {
     expect(done(view())).toEqual(["setup", "plan"]);
-    expect(done(view({ handed: true }))).toEqual(["setup", "plan", "prepare"]);
+    expect(done(view({ prepared: true }))).toEqual(["setup", "plan", "prepare"]);
     expect(view({ now: at(4, 23, 59) }).open).toBe(false);
     expect(view({ now: TUE }).open).toBe(true);
     expect(view({ now: at(9, 12) }).open).toBe(true);
     expect(view({ task: undefined }).opensAt).toBe(TUE); // noch nicht gelesen: kein Flackern
+  });
+
+  it("„prepare“ ist erst mit dem fertigen Lauf getan und bleibt es, wenn der Lauf später verschwindet", () => {
+    expect(done(view({ prepared: false }))).toEqual(["setup", "plan"]);
+    expect(done(view({ mark: { ...mark, preparedAt: MON } }))).toEqual(["setup", "plan", "prepare"]);
   });
 
   it("am nächsten Tag erledigt: fertig, auch ohne „prepare“ und auch in der Aufgabe selbst abgehakt", () => {
@@ -33,11 +38,11 @@ describe("firstDaysView", () => {
     expect(v.again).toBeUndefined();
   });
 
-  it("noch am selben Tag erledigt oder gelöscht: neu planen; was vorbereitet war, bleibt getan", () => {
+  it("noch am selben Tag erledigt oder gelöscht: neu planen; die Vorbereitung gehört zur alten Aufgabe und zählt nicht weiter", () => {
     const early = { ...open, done: true, changedMs: at(4, 20) };
     for (const now of [MON, at(5, 9)]) expect(view({ now, task: early })).toMatchObject({ again: "early", done: 1, open: false });
-    expect(view({ task: null, handed: true })).toMatchObject({ again: "gone", done: 1 });
-    expect(done(view({ task: early, mark: { ...mark, preparedAt: MON } }))).toEqual(["setup", "prepare"]);
+    expect(view({ task: null, prepared: true })).toMatchObject({ again: "gone", done: 1 });
+    expect(done(view({ task: early, mark: { ...mark, preparedAt: MON } }))).toEqual(["setup"]);
   });
 
   it("verschobenes Datum gilt; nach vorn auf heute oder ohne Datum bleibt es bei morgen", () => {
