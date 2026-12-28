@@ -179,8 +179,14 @@ export async function checkForUpdates(opts: { interactive: boolean }) {
     // Neustart nach dem Update ist ein gewolltes Ende – sonst meldete der nächste Start „didn't close normally“.
     const { markSessionEnd } = await import("./shell/diagnostics.js");
     markSessionEnd();
-    const { relaunch } = await import("@tauri-apps/plugin-process");
-    await relaunch();
+    // Ab hier ist das Update installiert: scheitert nur der Neustart, ist das kein gescheitertes Update.
+    try {
+      const { relaunch } = await import("@tauri-apps/plugin-process");
+      await relaunch();
+    } catch (e) {
+      diagnosticsLog.add("error", `restart after the update failed: ${e instanceof Error ? e.message : String(e)}`);
+      await showMessage("The update is installed, but Based could not restart by itself. Quit Based and open it again to use the new version.", { title: "Update installed" });
+    }
   } catch (e) {
     // Ohne Netz oder ohne signiertes Release still bleiben; nur auf ausdrückliche Nachfrage melden.
     // Wer „Install and Restart“ gedrückt hat, erfährt es auch bei der stillen Suche.
@@ -291,7 +297,7 @@ export async function startDesktop(tabs?: { close: () => void; count: () => numb
 
 /** BSD-138: „Install Command Line Tool…“ – zeigt, wo das geht (Opt-in in den Einstellungen). */
 async function showCliInstall() {
-  await showMessage("Open Settings → Sync & server → “Local server & command line” and choose Install… there. It needs Node.js 22 or newer on this Mac; Based doesn't download anything.", { title: "Install Command Line Tool" });
+  await showMessage("Open Settings → Sync & server → Advanced. Under This computer, choose Install… next to Terminal command.", { title: "Install Command Line Tool" });
 }
 
 /** Feedback 18. 11. (Meeting erkannt): Hauptfenster zeigen und nach vorn holen – auch wenn es ausgeblendet war. */

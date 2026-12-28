@@ -19,7 +19,7 @@ async function open(o: Partial<AnywhereBridge> = {}) {
   let answer: (a: AnywhereAnswer) => void = () => undefined, reopen = () => undefined as void;
   const bridge = {
     context: vi.fn(async () => mail), ask: vi.fn(async (a: AnywhereAsk) => { asks.push(a); }), cancel: vi.fn(async (_id: string) => undefined),
-    insert: vi.fn(async (_text: string) => true), copy: vi.fn(async (_text: string) => undefined), hide: vi.fn(async () => undefined), access: vi.fn(async () => undefined),
+    insert: vi.fn(async (_text: string) => "done" as const), copy: vi.fn(async (_text: string) => undefined), hide: vi.fn(async () => undefined), access: vi.fn(async () => undefined),
     onOpen: vi.fn(async (fn: () => void) => { reopen = fn; return () => undefined; }), onAnswer: vi.fn(async (fn: (a: AnywhereAnswer) => void) => { answer = fn; return () => undefined; }),
     ...o,
   } satisfies AnywhereBridge;
@@ -49,18 +49,18 @@ it("Enter inserts the result, except on a focused button, which keeps its own En
 });
 
 it("inserts once, however often it is asked", async () => {
-  const done = later<boolean>();
+  const done = later<"done">();
   const p = await open({ insert: vi.fn(() => done.promise) });
   await p.result();
   key("Enter"); key("Enter");
   ui!.button("Insert into Mail")!.click();
   expect(p.bridge.insert).toHaveBeenCalledTimes(1);
-  done.resolve(true);
+  done.resolve("done");
   await settle();
   expect(phase()).toBe("ask");
 });
 
-it.each([["refused", async () => false], ["broken", async () => { throw new Error("gone"); }]])("a result that couldn't be pasted (%s) stays, and can be copied", async (_name, insert) => {
+it.each([["refused", async () => "failed" as const], ["moved", async () => "moved" as const], ["broken", async () => { throw new Error("gone"); }]])("a result that couldn't be pasted (%s) stays, and can be copied", async (_name, insert) => {
   const p = await open({ insert: vi.fn(insert) });
   await p.result();
   key("Enter");
@@ -184,4 +184,14 @@ it("the result takes the focus, so that Enter inserts it", async () => {
   expect(document.activeElement?.getAttribute("data-testid")).toBe("anywhere-result");
   key("Enter");
   expect(p.bridge.insert).toHaveBeenCalledTimes(1);
+});
+
+it("E9-001: is the selection too long to read whole, the answer is only copied, never put in its place", async () => {
+  const p = await open({ context: vi.fn(async () => ({ ...mail, selection: "START and a lot more", selection_cut: true })) });
+  await p.result();
+  expect(ui!.button("Insert into Mail")).toBeUndefined();
+  key("Enter", document.body);
+  await settle();
+  expect(p.bridge.insert).not.toHaveBeenCalled();
+  expect(p.bridge.copy).toHaveBeenCalledWith("Hello");
 });

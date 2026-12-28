@@ -208,7 +208,7 @@ function readSettings(): { cloudFolders: CloudFolder[]; enabled: boolean; tailne
       item && ["icloud", "google", "kdrive", "other"].includes(item.provider) && typeof item.path === "string" && item.path.startsWith("/")
     ).slice(0, 24) as CloudFolder[] : [];
     return { cloudFolders, enabled: v.enabled === true || (v.enabled === undefined && DESKTOP_PREVIEW && isTauri()), tailnet: v.tailnet === true, icloud: v.icloud === true, icloudDevice: typeof v.icloudDevice === "string" ? v.icloudDevice : undefined,
-      backupDir: typeof v.backupDir === "string" && v.backupDir.startsWith("/") ? v.backupDir : undefined,
+      backupDir: typeof v.backupDir === "string" && /^\/+[^/]/.test(v.backupDir) ? v.backupDir : undefined,
       cliTarget: typeof v.cliTarget === "string" && v.cliTarget ? v.cliTarget : undefined };
   } catch {
     return { cloudFolders: [], enabled: false, tailnet: false, icloud: false, icloudDevice: undefined, backupDir: undefined, cliTarget: undefined };
@@ -220,10 +220,18 @@ function readSettings(): { cloudFolders: CloudFolder[]; enabled: boolean; tailne
  * auf die interne Platte auszuweichen) oder der Standardordner des Kanals unter ~/Documents.
  */
 export function backupEnv(documents: string, chosen: string | undefined, channel: DesktopChannel = DESKTOP_CHANNEL): Record<string, string> {
-  const dir = chosen?.trim().replace(/\/+$/, "");
+  // Leerzeichen gehören zum Namen: „Archiv“ und „Archiv “ sind zwei Ordner.
+  const dir = chosen?.replace(/\/+$/, "");
   if (dir && dir.startsWith("/")) return { BASED_BACKUP_DIR: dir, BASED_BACKUP_CREATE: "0" };
   return { BASED_BACKUP_DIR: channelServerEnv(documents, channel).BASED_BACKUP_DIR! };
 }
+
+/** Der lokale Server hat geantwortet, aber nicht vollständig: ob er den Auftrag ausgeführt hat, ist offen. */
+export class UnclearAnswer extends Error {
+  constructor() { super("The local server's answer was incomplete. Try again."); }
+}
+const counted = (p: { added: number; changed: number; removed: number } | undefined): boolean =>
+  [p?.added, p?.changed, p?.removed].every((n) => typeof n === "number");
 
 class LocalServer {
   private state: LocalServerState = {
@@ -403,7 +411,9 @@ class LocalServer {
 
   /** BSD-449: Backup-Ordner wählen (`undefined` = Standardordner); der laufende Server startet damit neu. */
   async setBackupDir(dir: string | undefined): Promise<void> {
-    this.save({ backupDir: dir?.startsWith("/") ? dir.replace(/\/+$/, "") || "/" : undefined });
+    // Vorher ablehnen: der Server fiele sonst still auf den Standardordner zurück.
+    if (dir !== undefined && !/^\/+[^/]/.test(dir)) throw new Error("Choose a folder inside a drive, not the whole drive. Nothing was changed.");
+    this.save({ backupDir: dir?.replace(/\/+$/, "") });
     await this.restart();
   }
 
@@ -416,26 +426,29 @@ class LocalServer {
   }
 
   /** BSD-334: Stand des Ordner-Syncs im lokalen Server. */
-  folderSync() { return this.call<{ dir: string; device: string; lastRound: number | null; error: string | null }>("GET", "/folder-sync"); }
+  folderSync() { return this.call<{ dir: string; device: string; lastRound: number | null; error: string | null }>("GET", "/folder-sync", (v) => "lastRound" in v); }
 
   /** Wirft, wenn die Liste nicht zu lesen ist: eine leere hieße „kein Gerät hat Zugang“. */
   async devices(): Promise<{ id: string; name: string; createdAt: number; lastSeenAt?: number }[]> {
-    return (await this.call<{ devices: { id: string; name: string; createdAt: number; lastSeenAt?: number }[] }>("GET", "/devices")).devices;
+    return (await this.call<{ devices: { id: string; name: string; createdAt: number; lastSeenAt?: number }[] }>("GET", "/devices", (v) => Array.isArray(v.devices))).devices;
   }
 
   /** BSD-274: Backups des lokalen Servers. */
-  private async call<T>(method: "GET" | "POST", route: string, body?: object): Promise<T> {
+  private async call<T>(method: "GET" | "POST", route: string, whole: (v: Partial<T>) => boolean, body?: object): Promise<T> {
     if (!this.state.url) throw new Error("The local server isn't running.");
-    const r = await fetch(`${this.state.url}${route}`, { method, headers: { Authorization: `Bearer ${await this.token()}`, ...(body ? { "Content-Type": "application/json" } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
-    const v = (await r.json().catch(() => ({}))) as T & { error?: string };
-    if (!r.ok) throw new Error(v.error ?? `The local server answered ${r.status}.`);
+    const r = await fetch(`${this.state.url}${route}`, { method, headers: { Authorization: `Bearer ${await this.token()}`, ...(body ? { "Content-Type": "application/json" } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) })
+      .catch((e: unknown) => { throw method === "POST" ? new UnclearAnswer() : e; });
+    const v = (await r.json().catch(() => undefined)) as (T & { error?: string }) | undefined;
+    if (!r.ok) throw new Error(v?.error ?? `The local server answered ${r.status}.`);
+    // Eine abgebrochene Antwort ist kein Ergebnis: weder „erledigt“ noch „nichts zu tun“.
+    if (!v || typeof v !== "object" || !whole(v)) throw new UnclearAnswer();
     return v;
   }
-  backups() { return this.call<{ dir: string; reachable?: boolean; last?: { at: number; name: string }; error?: string; snapshots: { name: string; at: number }[] }>("GET", "/backups"); }
-  backupNow() { return this.call<{ snapshot: { name: string; at: number } | null }>("POST", "/backups"); }
+  backups() { return this.call<{ dir: string; reachable?: boolean; last?: { at: number; name: string }; error?: string; snapshots: { name: string; at: number }[] }>("GET", "/backups", (v) => typeof v.dir === "string" && Array.isArray(v.snapshots)); }
+  backupNow() { return this.call<{ snapshot: { name: string; at: number } | null }>("POST", "/backups", (v) => v.snapshot === null || typeof v.snapshot?.name === "string"); }
   /** `id` nennt der Server seit 26.12.2026: `backupRestore` spielt damit nur genau diese Sicherung ein. */
-  backupPreview(name: string) { return this.call<{ id?: string; pages: { added: number; changed: number; removed: number }; damaged?: { readable: number; expected: number; skipped: number } }>("GET", `/backups/${encodeURIComponent(name)}/preview`); }
-  backupRestore(name: string, id?: string) { return this.call<{ before?: string; pages: { added: number; changed: number; removed: number }; missing?: string[] }>("POST", `/backups/${encodeURIComponent(name)}/restore`, id ? { id } : undefined); }
+  backupPreview(name: string) { return this.call<{ id?: string; pages: { added: number; changed: number; removed: number }; damaged?: { readable: number; expected: number; skipped: number } }>("GET", `/backups/${encodeURIComponent(name)}/preview`, (v) => counted(v.pages)); }
+  backupRestore(name: string, id?: string) { return this.call<{ before?: string; pages: { added: number; changed: number; removed: number }; missing?: string[] }>("POST", `/backups/${encodeURIComponent(name)}/restore`, (v) => counted(v.pages), id ? { id } : undefined); }
 
   /** Wirft, wenn der Server das Gerät nicht entfernt hat. Ein unbekanntes Gerät (404) ist schon weg. */
   async removeDevice(id: string): Promise<void> {
@@ -445,7 +458,7 @@ class LocalServer {
   }
 
   availableCloudFolders() {
-    return this.call<{ roots: { id: string; name: string; provider: CloudFolder["provider"] }[] }>("GET", "/cloud/v1/roots");
+    return this.call<{ roots: { id: string; name: string; provider: CloudFolder["provider"] }[] }>("GET", "/cloud/v1/roots", (v) => Array.isArray(v.roots));
   }
 
   async setCloudFolders(cloudFolders: CloudFolder[]): Promise<void> {

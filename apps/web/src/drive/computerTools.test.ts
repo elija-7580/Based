@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { StoreClient } from "../worker/client.js";
-import { computerBinding, grants, setGrant, CHAT, agentKey } from "./computerAccess.js";
+import { computerBinding, grants, setGrant, setGrants, CHAT, agentKey } from "./computerAccess.js";
 import { saveComputer } from "./computer.js";
 import { computerTools } from "./computerTools.js";
 
@@ -12,6 +12,8 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("../mail/store.js", () => ({ serverAccess: mocks.server }));
 vi.mock("../shell/prompts.js", () => ({ askUser: mocks.ask }));
+const pdf = vi.hoisted(() => ({ pages: [] as string[] }));
+vi.mock("./aiTools.js", () => ({ pdfText: async (_: ArrayBuffer, page: number) => ({ pages: [pdf.pages[page - 1]], pageCount: pdf.pages.length }) }));
 const client = { getState: () => ({ status: { state: "ready" } }) } as unknown as StoreClient;
 const root = "1".repeat(24), google = "2".repeat(24), chat = { chat: true } as const;
 const request = vi.fn(async (path: string, opts: RequestInit) => {
@@ -21,7 +23,7 @@ const request = vi.fn(async (path: string, opts: RequestInit) => {
   ] });
   if (url.pathname.endsWith("/list")) {
     const path = url.searchParams.get("path");
-    return Response.json({ entries: path ? [{ path: "Orbit/Notes.md", name: "Notes.md", size: 15, kind: "file", modifiedMs: 1767225600000 }]
+    return Response.json({ entries: path ? [{ path: "Orbit/Notes.md", name: "Notes.md", size: 15, kind: "file", modifiedMs: 1767225600000 }, { path: "Orbit/Plan.pdf", name: "Plan.pdf", size: 15, kind: "file", modifiedMs: 1767225600000 }]
       : [{ path: "Orbit", name: "Orbit", kind: "folder" }] });
   }
   if (url.pathname.endsWith("/file")) return new Response("Report for Mars");
@@ -90,6 +92,32 @@ describe("approved computer folders", () => {
     expect(request).toHaveBeenLastCalledWith("https://mac.example/cloud/v1/create-text", expect.objectContaining({
       method: "POST", body: JSON.stringify({ confirmed: true, root, folder: "", filename: "Notes.md", text: "Next steps" }),
     }));
+  });
+  it("E9-028: scheitert das Speichern mittendrin, gilt keine der Änderungen", () => {
+    setGrant(key, CHAT, root, "read");
+    const store = localStorage as { setItem: (k: string, v: string) => unknown };
+    const set = store.setItem;
+    let writes = 0;
+    store.setItem = (k, v) => { if (++writes === 2) throw new Error("full"); return set(k, v); };
+    expect(() => setGrants(key, [{ user: CHAT, root, mode: "create" }, { user: "a:x", root: google, mode: "read" }])).toThrow("full");
+    store.setItem = set;
+    expect([...grants(key, CHAT)]).toEqual([[root, "read"]]);
+    expect(grants(key, "a:x").size).toBe(0);
+  });
+  it("E9-024: das Weiterlesen überspringt nichts: erst die Seite zu Ende, dann die nächste von vorn", async () => {
+    pdf.pages = ["a".repeat(24_500) + "END", "START of two"];
+    setGrant(key, CHAT, root, "read");
+    const host = (await computerTools(client, chat))!;
+    await host.call("computer_list", {});
+    await host.call("computer_list", { folder: root });
+    await host.call("computer_list", { folder: root + "/Orbit" });
+    let all = "", next: { page?: number; offset?: number } | undefined = {};
+    for (let i = 0; next && i < 5; i++) {
+      const r = JSON.parse((await host.call("computer_read", { id: root + "/Orbit/Plan.pdf", ...next })).text) as { text: string; nextPage?: number; nextOffset?: number };
+      all += r.text;
+      next = r.nextPage === undefined ? undefined : { page: r.nextPage, offset: r.nextOffset ?? 0 };
+    }
+    expect(all).toBe(pdf.pages.join(""));
   });
   it("can review changed files without suppressing subfolders", async () => {
     setGrant(key, CHAT, root, "read");

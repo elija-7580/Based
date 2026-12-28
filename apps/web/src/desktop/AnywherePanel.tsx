@@ -6,7 +6,7 @@
 import { BasedButton, BasedField, BasedKeys } from "@based/ui/astryx";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  ACCESS_HINT, ACCESS_RESET_HINT, actionsFor, ANYWHERE_ANSWER, ANYWHERE_ASK, ANYWHERE_CANCEL, ANYWHERE_OPEN, EMPTY_CONTEXT, readable, type AnywhereAnswer, type AnywhereAsk, type AnywhereContext,
+  ACCESS_HINT, ACCESS_RESET_HINT, actionsFor, ANYWHERE_ANSWER, ANYWHERE_ASK, ANYWHERE_CANCEL, ANYWHERE_OPEN, CUT_HINT, EMPTY_CONTEXT, readable, type AnywhereAnswer, type AnywhereAsk, type AnywhereContext, type AnywhereInserted,
 } from "./anywhere.js";
 import "./anywhere.css";
 
@@ -21,7 +21,7 @@ export interface AnywhereBridge {
   context(): Promise<AnywhereContext>;
   ask(a: AnywhereAsk): Promise<void>;
   cancel(id: string): Promise<void>;
-  insert(text: string): Promise<boolean>;
+  insert(text: string): Promise<AnywhereInserted>;
   copy(text: string): Promise<void>;
   hide(): Promise<void>;
   /** An die Freigabe „Bedienungshilfen“ führen; `reset` entfernt vorher den alten Eintrag von Based. */
@@ -34,7 +34,7 @@ export const tauriBridge: AnywhereBridge = {
   context: async () => (await import("@tauri-apps/api/core")).invoke<AnywhereContext>("anywhere_context"),
   ask: async (a) => (await import("@tauri-apps/api/event")).emitTo("main", ANYWHERE_ASK, a),
   cancel: async (id) => (await import("@tauri-apps/api/event")).emitTo("main", ANYWHERE_CANCEL, id),
-  insert: async (text) => (await import("@tauri-apps/api/core")).invoke<boolean>("anywhere_insert", { text }),
+  insert: async (text) => (await import("@tauri-apps/api/core")).invoke<AnywhereInserted>("anywhere_insert", { text }),
   copy: async (text) => (await import("@tauri-apps/plugin-clipboard-manager")).writeText(text),
   hide: async () => (await import("@tauri-apps/api/core")).invoke<void>("anywhere_dismiss"),
   access: async (reset) => {
@@ -181,16 +181,18 @@ export function AnywherePanel({ bridge = tauriBridge }: { bridge?: AnywhereBridg
     setNote(undefined);
     const mine = opening.current;
     void (async () => {
-      const ok = await (how === "insert" ? bridge.insert(text) : bridge.copy(text).then(() => true)).catch(() => false);
+      const outcome = await (how === "insert" ? bridge.insert(text) : bridge.copy(text).then(() => "done" as const)).catch(() => "failed" as const);
       if (mine !== opening.current) return;
       working.current = false;
       setBusy(undefined);
-      if (!ok) setNote(how === "insert" ? "Couldn't paste into the app. The text is still here: use Copy." : "Couldn't copy. Select the text and copy it yourself.");
+      if (outcome === "moved") setNote("Another field or selection is active in the app now, so nothing was pasted. Go back to the one from before and insert again, or use Copy.");
+      else if (outcome !== "done") setNote(how === "insert" ? "Couldn't paste into the app. The text is still here: use Copy." : "Couldn't copy. Select the text and copy it yourself.");
       else if (how === "insert") forget();
       else await hide("Copied. The window couldn't be closed.");
     })();
   }, [bridge, forget, hide]);
 
+  const cut = !!ctx && !!readable(ctx).selection_cut;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.isComposing) return;
@@ -203,12 +205,12 @@ export function AnywherePanel({ bridge = tauriBridge }: { bridge?: AnywhereBridg
       } else if (e.key === "Enter" && phase.name === "result" && !(e.target instanceof Element && e.target.closest("button"))) {
         // Auf einem Knopf („Try again“, „Copy“) gehört ↩ dem Knopf.
         e.preventDefault();
-        if (!e.repeat) take("insert", phase.text);
+        if (!e.repeat) take(cut ? "copy" : "insert", phase.text);
       }
     };
     addEventListener("keydown", onKey);
     return () => removeEventListener("keydown", onKey);
-  }, [phase, stop, take, hide]);
+  }, [phase, stop, take, hide, cut]);
 
   const access = useCallback((reset: boolean) => {
     void bridge.access(reset).catch((e: unknown) => show({ name: "error", message: `Couldn't open System Settings: ${e instanceof Error ? e.message : String(e)}` }));
@@ -243,8 +245,8 @@ export function AnywherePanel({ bridge = tauriBridge }: { bridge?: AnywhereBridg
           <footer className="anywhere-actions">
             <BasedButton label="Try again" variant="ghost" disabled={!!busy} onClick={() => send(last.current)} />
             <span className="anywhere-actions-end">
-              <BasedButton label="Copy" variant="secondary" disabled={busy === "insert"} busy={busy === "copy"} onClick={() => take("copy", phase.text)} />
-              <BasedButton label={ctx?.app ? `Insert into ${ctx.app}` : "Insert"} variant="primary" disabled={busy === "copy"} busy={busy === "insert"} onClick={() => take("insert", phase.text)} />
+              <BasedButton label="Copy" variant={cut ? "primary" : "secondary"} disabled={busy === "insert"} busy={busy === "copy"} onClick={() => take("copy", phase.text)} />
+              {cut ? null : <BasedButton label={ctx?.app ? `Insert into ${ctx.app}` : "Insert"} variant="primary" disabled={busy === "copy"} busy={busy === "insert"} onClick={() => take("insert", phase.text)} />}
             </span>
           </footer>
         </>
@@ -261,7 +263,7 @@ export function AnywherePanel({ bridge = tauriBridge }: { bridge?: AnywhereBridg
           ) : (
             <footer className="anywhere-actions">
               {quick.map((a) => <BasedButton key={a.id} label={a.label} variant="secondary" onClick={() => send(a.prompt)} />)}
-              {ctx && quick.length === 0 ? <p className="anywhere-note">{ctx.secure ? "Password field: Based read nothing." : ctx.own ? "You are in Based. In another app, Based also reads the field you are in." : "Based couldn't read this field. It still writes from your instruction."}</p> : null}
+              {ctx && quick.length === 0 ? <p className="anywhere-note">{cut ? CUT_HINT : ctx.secure ? "Password field: Based read nothing." : ctx.own ? "You are in Based. In another app, Based also reads the field you are in." : "Based couldn't read this field. It still writes from your instruction."}</p> : null}
               <span className="anywhere-actions-end">
                 <BasedKeys keys="Esc" />
                 <BasedButton label="Write" variant="primary" disabled={!instruction.trim()} onClick={() => send(instruction)} />

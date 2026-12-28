@@ -4,7 +4,7 @@
 
 import { describe, expect, it, vi, afterEach, beforeEach } from "vitest";
 import { secretVault, syncConfig } from "../shell/storage.js";
-import { cloudAccount, disconnectKDrive, listCloudFiles, listCloudFolders, parseDav, readCloudFile, uploadCloudFile } from "./cloud.js";
+import { cloudAccount, disconnectKDrive, kDriveStatus, listCloudFiles, listCloudFolders, parseDav, readCloudFile, uploadCloudFile } from "./cloud.js";
 import { davChild, fileURLPath, googleDownload, googleFile, googleID, kDriveOrigin } from "./cloudTypes.js";
 import { driveRouteFromHash, driveRouteToHash } from "./route.js";
 import type { StoreClient } from "../worker/client.js";
@@ -142,6 +142,25 @@ describe("cloud storage", () => {
       await disconnectKDrive(true);
       expect(calls.filter((c) => c.startsWith("DELETE"))).toHaveLength(1);
     } finally { syncConfig.set(undefined); vi.unstubAllGlobals(); }
+  });
+
+  it("E9-004: ein anderes, nur an diesem Gerät eingerichtetes Konto überlebt das Trennen des gemeinsamen", async () => {
+    let shared: string | null = "b@example.com";
+    const removed: string[] = [];
+    vi.stubGlobal("fetch", async (_url: string, init: RequestInit = {}) => {
+      if (init.method === "DELETE") { removed.push(shared!); shared = null; }
+      return Response.json({ manage: true, ...(shared ? { kdrive: { driveID: "12345", email: shared, chat: false, agents: false } } : {}) });
+    });
+    try {
+      await secretVault().setSecret("drive:kdrive", JSON.stringify({ driveID: "12345", email: "a@example.com", password: "pw", allowChat: false }));
+      await syncConfig.save({ url: "https://based.test", token: "t" });
+      const shown = await cloudAccount(client, "kdrive");
+      await expect(disconnectKDrive(true, "kdrive:12345:other")).rejects.toThrow("account changed");
+      expect(removed).toEqual([]);
+      expect(await disconnectKDrive(true, shown)).toBe(true);
+      expect(removed).toEqual(["b@example.com"]);
+      expect((await kDriveStatus())?.email).toBe("a@example.com");
+    } finally { syncConfig.set(undefined); await secretVault().setSecret("drive:kdrive", undefined); vi.unstubAllGlobals(); }
   });
 
   it("revokes tool access on connection changes and excludes personal kDrive reads in delegated runs", async () => {

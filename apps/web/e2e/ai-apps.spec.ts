@@ -206,6 +206,10 @@ test("BSD-630: MCP-Adresse kopierbar – lokal auf der Seite und im Dialog, Serv
 
   await page.getByRole("button", { name: "Connect…" }).click();
   const dialog = page.getByTestId("ai-apps-dialog");
+  // Vorgewählt ist der Server, mit dem dieser Workspace abgleicht (E9-009); der Mac sagt, dass er eigene Daten hat.
+  await expect(dialog.getByTestId("ai-apps-target").getByRole("radio", { name: "Server" })).toHaveAttribute("aria-checked", "true");
+  await dialog.getByTestId("ai-apps-target").getByRole("radio", { name: "This Mac" }).click();
+  await expect(dialog.getByTestId("ai-apps-mac-separate")).toContainText("separate data");
   await expect(dialog.getByTestId("ai-apps-local-mcp-value")).toHaveText("http://127.0.0.1:47822/mcp");
   await page.route("**/devices/mcp/commands", r => r.abort(), { times: 1 });
   await dialog.getByTestId("ai-apps-target").getByRole("radio", { name: "Server" }).click();
