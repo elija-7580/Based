@@ -9,6 +9,8 @@ export class FakeServer {
   readonly store: WorkspaceStore;
   token = "secret";
   oldestSeq = 0;
+  /** Der Zugang sieht den ganzen Workspace (`info.sync.whole`). */
+  whole = true;
   /** Anfragen schlagen fehl, solange gesetzt (Offline-Simulation). */
   offline = false;
   requests: string[] = [];
@@ -27,7 +29,7 @@ export class FakeServer {
     const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
     switch (url.pathname) {
       case "/sync/v2/info":
-        return json({ protocol: 2, seq: this.persistence.maxSeq(), oldestSeq: this.oldestSeq });
+        return json({ protocol: 2, seq: this.persistence.maxSeq(), oldestSeq: this.oldestSeq, sync: { whole: this.whole } });
       case "/sync/v2/wait": {
         const after = Number(url.searchParams.get("after") ?? 0);
         const deadline = Date.now() + Math.min(Number(url.searchParams.get("timeout") ?? 25), 55) * 1000;

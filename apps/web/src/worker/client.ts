@@ -9,6 +9,7 @@ import {
   type LibraryItem,
   type Outline,
   type WireRecord,
+  type RecordKeyString,
 } from "@based/core";
 import type { ImportPayload, PackedImportPayload } from "./importer.js";
 import type { PageReplica } from "./pageReplica.js";
@@ -466,6 +467,11 @@ export class StoreClient {
    */
   confirmServerChange(to: string): Promise<boolean> {
     return this.request<boolean>({ type: "confirmServerChange", to });
+  }
+
+  /** Behalten oder löschen, was am Server fehlt (`StatusInfo.goneOnServer`). */
+  decideGone(keys: RecordKeyString[], keep: boolean): Promise<boolean> {
+    return this.request<boolean>({ type: "decideGone", keys, keep });
   }
 
   /** Versionsverlauf einer Seite (BSD-73): Liste (neueste zuerst), Inhalt einer Version, Wiederherstellen. */

@@ -48,6 +48,13 @@ export async function once<T>(key: string, step: () => Promise<T>, look: (e: unk
 /** Das Passwort stimmt, der Code aus der Authenticator-App fehlt oder ist falsch (components/SecondFactor.tsx fragt danach). */
 export class SecondFactorNeeded extends Error {}
 
+/** Was eine Authenticator-App zum Einrichten braucht; `ticket` weist die Person bei `enrollTwoFactor` aus. */
+export interface TwoFactorSetup { ticket: string; secret: string; uri: string }
+/** Das Passwort stimmt, der Server verlangt aber einen zweiten Faktor, den das Konto noch nicht hat (settings/TwoFactorSetup.tsx). */
+export class TwoFactorSetupNeeded extends Error {
+  constructor(message: string, readonly setup: TwoFactorSetup) { super(message); }
+}
+
 /** Meldung des Servers (kurz, englisch) oder ein allgemeiner Satz. */
 export async function failure(r: Response, fallback: string): Promise<Error> {
   if (r.status === 429) return new Error("Too many attempts. Wait 15 minutes and try again.");
@@ -57,8 +64,10 @@ export async function failure(r: Response, fallback: string): Promise<Error> {
     if (known?.error === "Not found") return new Error("This no longer exists. The list is up to date again.");
     return new Error("This server has no account sign-in yet. Update the server first.");
   }
-  const data = await r.json().catch(() => undefined) as { error?: unknown; secondFactor?: unknown } | undefined;
+  const data = await r.json().catch(() => undefined) as { error?: unknown; secondFactor?: unknown; setUpTwoFactor?: Partial<TwoFactorSetup> } | undefined;
   const text = typeof data?.error === "string" && data.error.length < 300 ? data.error : fallback;
+  const { ticket, secret, uri } = data?.setUpTwoFactor ?? {};
+  if (typeof ticket === "string" && typeof secret === "string" && typeof uri === "string") return new TwoFactorSetupNeeded(text, { ticket, secret, uri });
   return data?.secondFactor === true ? new SecondFactorNeeded(text) : new Error(text);
 }
 
@@ -95,6 +104,15 @@ export async function signIn(url: string, login: string, password: string, reque
   const r = await call(url, "/account/v1/login", { body: { login, password, name: thisDeviceName(), secondFactor }, ...(request ? { request } : {}) });
   if (!r.ok) throw await failure(r, "Could not sign in.");
   return sessionFrom(url, await r.json().catch(() => undefined));
+}
+
+/** Zweiten Faktor beim Anmelden einrichten. `pass` geht danach einmal als `secondFactor` mit derselben Anmeldung hinaus. */
+export async function enrollTwoFactor(url: string, ticket: string, code: string): Promise<{ recoveryCodes: string[]; pass: string }> {
+  const r = await call(url, "/two-factor/v1/enroll", { body: { ticket, code } });
+  if (!r.ok) throw await failure(r, "Could not turn on two-step sign-in.");
+  const data = await r.json().catch(() => undefined) as { recoveryCodes?: unknown; pass?: unknown } | undefined;
+  if (!Array.isArray(data?.recoveryCodes) || typeof data.pass !== "string") throw new Error("Invalid response from the server.");
+  return { recoveryCodes: data.recoveryCodes.map(String), pass: data.pass };
 }
 
 export async function recoverAccount(url: string, login: string, code: string, password: string, request?: typeof fetch, secondFactor?: string): Promise<SyncConfig> {

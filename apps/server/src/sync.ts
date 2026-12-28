@@ -326,10 +326,11 @@ export class SyncService {
     return next !== undefined && Number(next.start_seq) < at;
   }
 
-  info() {
+  /** `whole`: Wer fragt, sieht den ganzen Workspace (kein Gast, kein Mitglied mit einzelnen Freigaben). */
+  info(whole = false) {
     // ADR 0017 A2: was dieser Server zusätzlich kann. Ein Client nutzt es nur, wenn es hier steht; ohne das Feld
     // (ältere Server, Swift) schickt er dieselben Anfragen wie bisher.
-    return { protocol: this.protocol, seq: this.seq, oldestSeq: this.oldestSeq, ...(this.boot ? { boot: this.boot } : {}), sync: { maxPage: MAX_PAGE, pageBytes: true, gzip: true, runs: true, seen: true, ...(this.firstPull ? { first: true } : {}) } };
+    return { protocol: this.protocol, seq: this.seq, oldestSeq: this.oldestSeq, ...(this.boot ? { boot: this.boot } : {}), sync: { maxPage: MAX_PAGE, pageBytes: true, gzip: true, runs: true, seen: true, ...(this.firstPull ? { first: true } : {}), ...(whole ? { whole: true } : {}) } };
   }
 
   /** Push zusammenführen (Last-Writer-Wins). Ungestempelte Löschungen stempelt der Server beim Empfang. */
@@ -391,8 +392,14 @@ export class SyncService {
     const stale = new Set(restamped.length > 0 ? merge.stale : []);
     for (const k of restamped) {
       const r = this.store.record(k);
-      if (!r) continue;
-      if (!stale.has(k)) newer.push(r);
+      if (r) {
+        if (!stale.has(k)) newer.push(r);
+      } else {
+        // Eine Löschung: Behielte das Gerät seinen Stempel, wiese es jede spätere Änderung daran ab.
+        const stamp = this.persistence.tombstone(k) ?? p.stamps.get(k);
+        if (!stamp) continue;
+        if (!merge.tombstoned.has(k)) deleted.push(wireDeletion(k, stamp));
+      }
       back.push(wireDeletion(k, undefined));
     }
     if (unseen.size > 0) {
@@ -559,7 +566,11 @@ export class SyncService {
         keys.push(key);
       }
     }
-    for (const [k, s] of p.stamps) if (s.millis > limit) p.stamps.set(k, this.receivedStamp(k, s));
+    for (const [k, s] of p.stamps) {
+      if (s.millis <= limit) continue;
+      p.stamps.set(k, this.receivedStamp(k, s));
+      keys.push(k);
+    }
     return keys;
   }
 
@@ -829,36 +840,6 @@ export class SyncService {
     }
     // `seq` bleibt monoton: oldestSeq deckt eine entfernte oberste Zeile ab.
     return old.length;
-  }
-
-  // MARK: v1 (nur für sehr alte Apps; aktuelle Clients fallen nur bei 404 auf v1 zurück)
-
-  /** v1 `GET /sync/pull?since=<stamp-json>`: alles mit neuerem Stempel plus Tombstones, Cursor = höchster Stempel. */
-  pullV1(since: Stamp | undefined) {
-    const newerThan = (s: Stamp) => !since || compare(s, since) > 0;
-    let cursor: Stamp = since ?? { millis: 0, counter: 0, node: "" };
-    const records: WireRecord[] = [];
-    for (const r of this.store.allRecords()) {
-      const s = (r.data.stamp as Stamp | undefined) ?? { millis: 0, counter: 0, node: "" };
-      if (newerThan(s)) records.push(r);
-      if (compare(s, cursor) > 0) cursor = s;
-    }
-    const deletions: { kind: RecordKind; id: string }[] = [];
-    for (const r of this.persistence.db.all("SELECT kind, id, deleted_stamp FROM changes WHERE deleted = 1")) {
-      const s = decodeStamp(asText(r.deleted_stamp));
-      if (since && (!s || compare(s, since) <= 0)) continue;
-      deletions.push({ kind: asText(r.kind) as RecordKind, id: asText(r.id) ?? "" });
-      if (s && compare(s, cursor) > 0) cursor = s;
-    }
-    return { records, deletions, cursor };
-  }
-
-  /** v1 `POST /sync/push`: zusammenführen, neuere Server-Stände zurück. */
-  pushV1(body: unknown) {
-    const b = body as { records?: unknown; deletions?: unknown; cursor?: unknown } | null;
-    // v1-Löschungen haben keinen Stempel; der Server stempelt sie beim Empfang (wie v2 ohne Stempel).
-    const reply = this.push({ records: b?.records, deletions: b?.deletions ?? [] });
-    return { records: reply.newer, deletions: [], cursor: this.store.clock.current };
   }
 }
 

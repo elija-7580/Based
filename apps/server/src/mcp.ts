@@ -13,7 +13,7 @@ import { PAGE_URI, type Pages } from "./pages.js";
 import type { AssetStore } from "./assets.js";
 import type { DirectHandlers } from "./mcp-direct.js";
 import { shortName } from "./names.js";
-import { AgentBrain, AgentStore, AGENT_TYPE, checkArgs, companyPolicies, companyVerdictIn, createToolRequest, defaultMainAgent, getRecord, GUIDE, MAIN_AGENT_ID, mainArgument, mustAsk, pagePathCandidates, Permissions, placeholderRefusal, targetPage, UNNOTED_WRITE, domain, taskRowDatabase, TASK_TYPE, type TaskData, RUN_TYPE, type RunData, PROJECT_TYPE, type ProjectData, type AgentData, type ToolDef, type ToolHost, unwrap } from "@based/brain";
+import { AgentBrain, AgentStore, AGENT_TYPE, checkArgs, companyPolicies, companyVerdictIn, createToolRequest, defaultMainAgent, getRecord, GUIDE, MAIN_AGENT_ID, mainArgument, mustAsk, pagePathCandidates, Permissions, placeholderRefusal, STRAY_PLACEHOLDER, type Redactor, targetPage, UNNOTED_WRITE, domain, taskRowDatabase, TASK_TYPE, type TaskData, RUN_TYPE, type RunData, PROJECT_TYPE, type ProjectData, type AgentData, type ToolDef, type ToolHost, unwrap } from "@based/brain";
 import { trashedPages, valueCase, type Author, type JSONValue, type WorkspaceStore } from "@based/core";
 
 export { GUIDE } from "@based/brain";
@@ -198,6 +198,8 @@ export interface McpServerOptions {
   extra?: ToolHost | undefined;
   /** Platzhalter der aufrufenden Abo-Sitzung: Aufrufe damit werden abgelehnt (redact/session.ts). */
   placeholders?: (() => ReadonlySet<string>) | undefined;
+  /** Läuft dieser Aufruf in einem geschwärzten Lauf des Servers (run-redaction.ts)? Er kennt nur Platzhalter. */
+  redactor?: Redactor | undefined;
   /** Weitere Verbote (Regeln des Agenten und Projekts, für die ein Lauf arbeitet). `asks`: der Aufruf fragt ohnehin im Eingang. */
   refuse?: ((name: string, asks: boolean, args: unknown) => string | undefined) | undefined;
   /** Legt dieser Aufrufer eine Routine nur mit Rückfrage an, auch mit einer Erlaubt-Regel (delegierter Lauf, fremder Text gelesen)? */
@@ -473,11 +475,26 @@ export function mcpToolHandlers(pages: Pages, opts: McpServerOptions = {}, clien
     }
     return r.isError ? fail(r.text) : text(r.text);
   };
+  const { redactor } = opts;
+  /** Echte Angaben in den Aufruf, Platzhalter in die Antwort. */
+  const redactedCall = async (r: Redactor, name: string, args: Record<string, unknown> | undefined): Promise<CallToolResult> => {
+    const input = args && (r.restoreJSON(args as JSONValue) as Record<string, unknown>);
+    let result: CallToolResult;
+    try { result = r.hasStray(JSON.stringify(input) ?? "") ? fail(STRAY_PLACEHOLDER) : await call(name, input); } catch (e) { result = fail(e instanceof Error ? e.message : String(e)); }
+    return { ...result, content: result.content.map((c) => (c.type === "text" ? { ...c, text: redacted(r, c.text) } : c)) };
+  };
   return {
     list: () => [...listed().map((d) => entryOf(d).tool), ...listExtra()],
     listJSON: () => `[${[...listed().map((d) => entryOf(d).json), ...listExtra().map((t) => JSON.stringify(t))].join(",")}]`,
-    call,
+    call: redactor ? (name, args) => redactedCall(redactor, name, args) : call,
   };
+}
+
+/** Was schon wie ein Platzhalter aussieht, stand so in der Quelle und bleibt. */
+function redacted(r: Redactor | undefined, text: string): string {
+  if (!r) return text;
+  r.reserve(text, true);
+  return r.redact(text).text;
 }
 
 /**
@@ -512,7 +529,7 @@ export function createMcpServer(pages: Pages, opts: McpServerOptions = {}, metho
       for (let i = 2; used.has(name); i++) name = `${base}-${i}`;
       used.add(name);
       server.registerPrompt(name, { title: skill.name, description: skill.description || `Skill “${skill.name}” from Based`, argsSchema: { input: z.string().optional().describe("What to apply the skill to") } },
-        ({ input }: { input?: string | undefined }) => ({ messages: [{ role: "user" as const, content: { type: "text" as const, text: skill.body + (input?.trim() ? `\n\n---\n${input.trim()}` : "") } }] }));
+        ({ input }: { input?: string | undefined }) => ({ messages: [{ role: "user" as const, content: { type: "text" as const, text: redacted(opts.redactor, skill.body) + (input?.trim() ? `\n\n---\n${input.trim()}` : "") } }] }));
     }
   }
 
@@ -532,7 +549,7 @@ export function createMcpServer(pages: Pages, opts: McpServerOptions = {}, metho
     "page",
     new ResourceTemplate(`${PAGE_URI}{id}`, {
       list: () => ({
-        resources: pages.allPages(500).filter((id) => !barred(id)).map((id) => ({ uri: PAGE_URI + id, name: pages.title(id), mimeType: "text/markdown" })),
+        resources: pages.allPages(500).filter((id) => !barred(id)).map((id) => ({ uri: PAGE_URI + id, name: redacted(opts.redactor, pages.title(id)), mimeType: "text/markdown" })),
       }),
     }),
     { title: "Based page", mimeType: "text/markdown" },
@@ -540,7 +557,7 @@ export function createMcpServer(pages: Pages, opts: McpServerOptions = {}, metho
       const id = String(Array.isArray(vars.id) ? vars.id[0] : vars.id);
       const refused = barred(id);
       if (refused) throw new Error(refused);
-      return { contents: [{ uri: uri.href, mimeType: "text/markdown", text: pages.read(id) }] };
+      return { contents: [{ uri: uri.href, mimeType: "text/markdown", text: redacted(opts.redactor, pages.read(id)) }] };
     },
   );
 

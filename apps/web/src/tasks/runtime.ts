@@ -11,6 +11,7 @@ import {
 } from "@based/brain";
 import { BrainClient } from "../brain/client.js";
 import { maskPeople } from "../brain/mask.js";
+import { startRedactSync } from "../brain/redactSync.js";
 import { aiConfig, type AiConfig } from "../chat/aiConfig.js";
 import type { StoreClient } from "../worker/client.js";
 import { reuse } from "../worker/reuse.js";
@@ -198,6 +199,7 @@ export class TasksRuntime {
     rt?.start();
     const off = rt?.subscribe(() => { if (this.started) void this.agentsTick(); });
     if (off) this.undo.push(off);
+    this.undo.push(startRedactSync());
     void this.agentsTick();
     // abgelaufene Leases (anderer Tab geschlossen) und fällige Zeitpläne
     this.timer = setInterval(() => {

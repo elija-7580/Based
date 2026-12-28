@@ -69,6 +69,9 @@ export class SignInVault {
 
 export class TwoFactor {
   private readonly setups = new Map<string, { secret: Buffer; expires: number }>();
+  /** Nur im Speicher, nach Prüfsumme: Einrichten beim Anmelden (two-factor-policy.ts) und der Pass danach. */
+  private readonly tickets = new Map<string, { account: string; expires: number }>();
+  private readonly passes = new Map<string, { account: string; expires: number }>();
 
   constructor(private readonly db: SqlDatabase, private readonly account: OwnerAccount, private readonly vault: SignInVault, private readonly now: () => number = Date.now) {
     db.exec("CREATE TABLE IF NOT EXISTS two_factor (account TEXT PRIMARY KEY, secret TEXT NOT NULL, last_step INTEGER NOT NULL, created REAL NOT NULL)");
@@ -106,6 +109,32 @@ export class TwoFactor {
   settingUp(account: string): boolean {
     const s = this.setups.get(account);
     return s !== undefined && s.expires > this.now();
+  }
+
+  private issue(into: Map<string, { account: string; expires: number }>, account: string): string {
+    for (const [k, t] of into) if (t.expires <= this.now() || t.account === account) into.delete(k);
+    const token = "bdf_" + randomBytes(24).toString("base64url");
+    into.set(sha(token), { account, expires: this.now() + TWO_FACTOR_SETUP_MS });
+    return token;
+  }
+  /** Einrichten für jemanden, der noch nicht angemeldet ist, dessen Passwort aber stimmte. */
+  beginWithTicket(account: string, label: string): { ticket: string; secret: string; uri: string } {
+    return { ticket: this.issue(this.tickets, account), ...this.begin(account, label) };
+  }
+  ticketOwner(ticket: string): string | undefined {
+    const t = this.tickets.get(sha(ticket));
+    return t && t.expires > this.now() ? t.account : undefined;
+  }
+  /** Gilt einmal anstelle eines Codes: Den der App hat das Einrichten schon verbraucht. */
+  newPass(account: string): string {
+    for (const [k, t] of this.tickets) if (t.account === account) this.tickets.delete(k);
+    return this.issue(this.passes, account);
+  }
+  usePass(account: string, pass: string): boolean {
+    const key = sha(pass), p = this.passes.get(key);
+    if (p?.account !== account) return false;
+    this.passes.delete(key);
+    return p.expires > this.now();
   }
 
   /** Neue Wiederherstellungs-Codes; die alten verfallen, mit `batch` erst mit `codesReceived` (account.ts `newBatch`). */
@@ -179,6 +208,7 @@ export function secondFactorCheck(router: Router, twoFactor: TwoFactor, now: () 
   return (req, account, given, path) => {
     if (!twoFactor.enabled(account)) return undefined;
     if (typeof given !== "string" || !given.trim() || given.length > 64) return secondFactorNeeded();
+    if (twoFactor.usePass(account, given)) return undefined;
     const t = now(), app = isAppCode(given);
     const recent = (failed.get(account) ?? []).filter((at) => t - at < CODE_FAILURE_WINDOW_MS);
     // Nur Codes der App zählen hier: ein Wiederherstellungs-Code hat 60 Bit und bleibt der Weg an der Sperre vorbei.
@@ -210,6 +240,8 @@ export interface TwoFactorDeps {
   /** Passwort und, wenn eingeschaltet, der Code; `undefined` heißt: weiter. */
   ownerPassword: (req: IncomingMessage, caller: Caller<unknown> | undefined, v: Record<string, unknown>, path: string) => Promise<RouteResult>;
   memberPassword: (req: IncomingMessage, m: Member, v: Record<string, unknown>, path: string) => Promise<RouteResult>;
+  /** Der zweite Faktor ist hier Pflicht (two-factor-policy.ts); `deadline`: bis wann dieses Mitglied ihn einrichten muss. */
+  required?: ((m: Member | undefined) => { deadline?: number | undefined } | undefined) | undefined;
 }
 
 export function registerTwoFactor(router: Router, d: TwoFactorDeps) {
@@ -227,15 +259,18 @@ export function registerTwoFactor(router: Router, d: TwoFactorDeps) {
   router.add("GET", "/two-factor/v1", ({ caller }) => {
     const me = self(caller);
     if (!me) return noStore({ available: false, enabled: false });
-    const enabled = twoFactor.enabled(me.id);
-    return noStore({ available: true, enabled, ...(enabled ? { recoveryCodes: twoFactor.codesLeft(me.id) } : {}) });
+    const enabled = twoFactor.enabled(me.id), must = d.required?.(me.member);
+    return noStore({ available: true, enabled, ...(must ? { required: true, ...(enabled || must.deadline === undefined ? {} : { deadline: must.deadline }) } : {}), ...(enabled ? { recoveryCodes: twoFactor.codesLeft(me.id) } : {}) });
   }, { access: "shared" });
 
   /** Schritt mit Passwort; ist der zweite Faktor schon an, auch mit Code. */
-  const step = (path: string, run: (me: NonNullable<ReturnType<typeof self>>, v: Record<string, unknown>) => RouteResult) =>
+  const step = (path: string, run: (me: NonNullable<ReturnType<typeof self>>, v: Record<string, unknown>) => RouteResult, early?: () => RouteResult) =>
     router.add("POST", path, async ({ req, caller, body }) => {
       const me = self(caller);
       if (!me) return none();
+      // Vor dem Passwort: eine Absage verbraucht sonst einen Code.
+      const no = early?.();
+      if (no) return no;
       const v = parse(body);
       return (await (me.member ? d.memberPassword(req, me.member, v, path) : d.ownerPassword(req, caller, v, path))) ?? run(me, v);
     }, shared);
@@ -272,12 +307,13 @@ export function registerTwoFactor(router: Router, d: TwoFactorDeps) {
     return noStore({ recoveryCodes, ...(batch ? { batch } : {}) });
   });
 
+  const stays = () => (d.required?.(undefined) ? error("This workspace requires two-step sign-in. It can't be turned off.", 409) : undefined);
   step("/two-factor/v1/off", (me) => {
     const off = audit.atomic(() => { const had = twoFactor.remove(me.id); if (had) audit.add("two_factor_disabled", { target: target(me) }); return had; });
     if (!off) return error("Two-step sign-in is off", 409);
     router.config.log.info("two-step sign-in disabled");
     return noStore({ ok: true });
-  });
+  }, stays);
 
   // Handy und Codes verloren. Nur der Besitzer: ein Admin könnte sonst zusammen mit einem Rücksetz-Code ein fremdes
   // Konto übernehmen.

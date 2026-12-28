@@ -29,6 +29,7 @@ import {
   WorkspaceStore,
   ZERO_STAMP,
 } from "@based/core";
+import { GONE_KEY, GoneOnServer, type GoneItem } from "./gone-on-server.js";
 import { RequestLimits, withDeadline } from "./deadline.js";
 import { baseID, baseKey, type BlockBase, type ChangeEntry, type SqlitePersistence } from "./persistence.js";
 
@@ -149,7 +150,7 @@ export const NOT_FROM_SERVER = "Something else answered instead of the server. Y
 export const SERVER_CHANGE_PAUSED = "Sync paused: this is a different sync server. Confirm before this device's data is sent to it.";
 
 const serverAddress = (baseURL: string) => baseURL.replace(/\/+$/, "");
-const SERVER_CURSOR_KEYS = [PUSHED_KEY, PULLED_KEY, FULL_PULL_OWED_KEY, PUSH_DEFERRED_KEY, PULL_SKIPPED_KEY, SERVER_CONSENT_KEY, RESTORE_PENDING_KEY, HISTORY_KEY, PUSH_ALL_KEY, PUSH_ALL_LATE_KEY, FILES_OWED_KEY, PULL_START_KEY];
+const SERVER_CURSOR_KEYS = [PUSHED_KEY, PULLED_KEY, FULL_PULL_OWED_KEY, PUSH_DEFERRED_KEY, PULL_SKIPPED_KEY, SERVER_CONSENT_KEY, RESTORE_PENDING_KEY, HISTORY_KEY, PUSH_ALL_KEY, PUSH_ALL_LATE_KEY, FILES_OWED_KEY, PULL_START_KEY, GONE_KEY];
 
 /** Die Datei gehört zu einer anderen Adresse, mit der schon etwas ausgetauscht wurde (ohne Blick auf eine Zustimmung). */
 function addressChange(persistence: SqlitePersistence, to: string): ServerChange | undefined {
@@ -227,6 +228,8 @@ export interface SyncClientOptions {
   waitingAfterMs?: number;
   /** BSD-286: Die eigene Uhr weicht um `skewMs` (Server minus Gerät) ab bzw. stimmt wieder (`undefined`). */
   onClockSkew?: (skewMs: number | undefined) => void;
+  /** `SyncClient.goneItems` hat sich geändert. */
+  onGoneItems?: () => void;
 }
 
 /** BSD-286: ab dieser Abweichung zur Server-Uhr warnt Based und stempelt mit der korrigierten Zeit. */
@@ -245,6 +248,9 @@ export function clockSkewFrom(dateHeader: string | null, sentAt: number, receive
   // Der Header schneidet Millisekunden ab: Abweichungen unter einer Sekunde plus halbe Laufzeit sind Rauschen.
   return Math.abs(diff) <= 1000 + (receivedAt - sentAt) / 2 ? 0 : diff;
 }
+
+/** Eine Seite von `sync/v2/pull`, noch ungeprüft. */
+type PullReply = { records?: unknown; deletions?: unknown; next?: unknown; more?: unknown; unreadable?: unknown; incomplete?: unknown; boot?: unknown; blind?: unknown; had?: unknown } | null;
 
 export interface SyncRoundResult {
   pushed: number;
@@ -539,7 +545,7 @@ export interface ServerInfo {
   /** Der mitgeschickte Punkt (`boot`, `at`) gehört nicht zum Verlauf dieses Servers: aus einer Sicherung zurückgespielt oder neu aufgesetzt. */
   restored?: boolean;
   /** ADR 0017 A2: Zusatzfähigkeiten des Servers (fehlt bei älteren Servern). */
-  sync?: { maxPage?: number; pageBytes?: boolean; gzip?: boolean; /** kennt die Datenbank „Runs“: ihre Zeilen lösen dort keine Routinen aus */ runs?: boolean; /** kennt `seen` im Push und nennt `blind` */ seen?: boolean; /** kennt `first`: Gliederung und einzelne Seiten vor dem Rest */ first?: boolean };
+  sync?: { maxPage?: number; pageBytes?: boolean; gzip?: boolean; /** kennt die Datenbank „Runs“: ihre Zeilen lösen dort keine Routinen aus */ runs?: boolean; /** kennt `seen` im Push und nennt `blind` */ seen?: boolean; /** kennt `first`: Gliederung und einzelne Seiten vor dem Rest */ first?: boolean; /** Dieser Zugang sieht den ganzen Workspace: Was in einem vollen Pull fehlt, gibt es am Server nicht */ whole?: boolean };
 }
 
 /** Zielgröße einer Pull-Seite (ADR 0017 A2): groß genug für wenige Anfragen, klein genug für eine Transaktion. */
@@ -654,6 +660,20 @@ export class SyncClient {
     this.fetcher = opts.fetch ?? ((...a) => fetch(...a));
     this.limits = new RequestLimits(opts.requestLimitMs);
     this.deviceClock = store.clock.wallClock;
+    this.gone = new GoneOnServer(store, persistence);
+  }
+
+  /** Hier geändert, am Server vor über 90 Tagen gelöscht: wartet auf die Entscheidung des Nutzers. */
+  private readonly gone: GoneOnServer;
+
+  goneItems(): GoneItem[] {
+    return this.gone.items();
+  }
+
+  /** `keep`: geht mit der nächsten Runde wieder an alle Geräte; sonst wird es auch hier gelöscht. */
+  decideGone(keys: readonly RecordKeyString[], keep: boolean): void {
+    this.gone.decide(keys, keep);
+    this.opts.onGoneItems?.();
   }
 
   /**
@@ -1117,6 +1137,8 @@ export class SyncClient {
           rejected.delete(k);
           continue;
         }
+        const corrected = gone.has(k) ? deleted.stamps.get(k) : undefined;
+        if (corrected) this.persistence.correctTombstone(k, gone.get(k)!, corrected);
         const now = this.store.record(k)?.data.stamp as Stamp | undefined;
         const then = sent.get(k);
         if ((now === undefined) !== (then === undefined) || (now && then && compareStamps(now, then) !== 0)) rejected.delete(k);
@@ -1140,6 +1162,15 @@ export class SyncClient {
       return [...unread];
     };
 
+    const fetchPage = (from: number, limit = caps.pullLimit) => this.request<PullReply>(
+      "GET",
+      `sync/v2/pull?after=${from}&limit=${limit}${caps.pullBytes ? `&bytes=${caps.pullBytes}` : ""}${this.boot ? "&boot=1" : ""}`,
+      undefined,
+      signal,
+      false,
+      epoch,
+    );
+
     // Der Blick vor dem Push liest alles, was fehlt, und merkt sich keinen Cursor: Auf einer Leitung, die immer wieder
     // bricht, käme ein neues Gerät nie weiter. Der Pull führt genauso zusammen und merkt sich jede Seite.
     const start = this.pullStart(info);
@@ -1153,8 +1184,9 @@ export class SyncClient {
     // Push: jede lokale Änderung nach `pushed`.
     let pushed = this.persistence.metaInt(PUSHED_KEY);
     const pushAll = this.persistence.metaInt(PUSH_ALL_KEY);
+    await this.lookForGone(info, pushAll > 0, fetchPage, alive);
     /** Geht der Eintrag hinaus? Eine fremde Löschung ohne Stempel bekäme beim Server einen neuen und schlüge dort jede jüngere Bearbeitung. */
-    const goesOut = (e: ChangeEntry) => e.local || (e.seq <= pushAll && !e.derived && (!e.deleted || !!e.deletedStamp));
+    const goesOut = (e: ChangeEntry) => (e.deleted || !this.gone.holds(e.key)) && (e.local || (e.seq <= pushAll && !e.derived && (!e.deleted || !!e.deletedStamp)));
     /** Eltern, die erst hinter `cursor` an die Reihe kämen, gehen mit ihren Kindern hinaus (siehe `held`). */
     const checkedParents = new Set<RecordKeyString>();
     const withParents = (records: WireRecord[], cursor: number): WireRecord[] => {
@@ -1188,7 +1220,7 @@ export class SyncClient {
         // Erledigt sich von selbst: kein Eintrag mehr, vom Server ersetzt (nicht lokal) oder neu geändert (liegt hinter
         // dem Cursor und kommt unten an die Reihe). Eine Löschung steht hier, weil der Server sie abgelehnt hat.
         if (!e || !(e.local || fromBefore(e)) || (e.deleted && !e.deletedStamp && !e.local) || e.seq > pushed) continue;
-        if (stillRefused(key, e.seq)) {
+        if (stillRefused(key, e.seq) || (!e.deleted && this.gone.holds(key))) {
           keep.push(key);
           continue;
         }
@@ -1299,15 +1331,6 @@ export class SyncClient {
     // Lokale Änderungen, die diese Version nicht lesen und deshalb nicht pushen konnte: Der Server kennt sie nicht,
     // sein (älterer) Stand darf sie nicht ersetzen.
     const guarded = new Set(this.deferredKeys());
-    type PullReply = { records?: unknown; deletions?: unknown; next?: unknown; more?: unknown; unreadable?: unknown; incomplete?: unknown; boot?: unknown; blind?: unknown; had?: unknown } | null;
-    const fetchPage = (from: number, limit = caps.pullLimit) => this.request<PullReply>(
-      "GET",
-      `sync/v2/pull?after=${from}&limit=${limit}${caps.pullBytes ? `&bytes=${caps.pullBytes}` : ""}${this.boot ? "&boot=1" : ""}`,
-      undefined,
-      signal,
-      false,
-      epoch,
-    );
     this.persistence.requestStarts();
     /** Die nächste Seite, schon unterwegs, während die vorige angewendet wird. Angewendet wird streng nacheinander. */
     let ahead: { from: number; page: Promise<PullReply> } | undefined;
@@ -1378,6 +1401,7 @@ export class SyncClient {
         records = this.mergeIncoming(records, page);
         // Angekommenes wird als nicht-lokal geloggt und deshalb nie zurückgepusht.
         this.store.applyRemote(records, removed, deletions.stamps);
+        if (this.gone.size > 0) this.backOnServer(here);
         for (const c of orphanCandidates(this.store, here, removed)) candidates.push(c);
       }
       return { arrived: candidates.slice(known), next, boot: page.boot, more: page.more === true, present, missing, unknown, uncertain };
@@ -1483,7 +1507,7 @@ export class SyncClient {
         const gone = this.store
           .allRecords()
           .map((r) => keyOf(r.kind, r.data.id))
-          .filter((k) => !k.startsWith("workspace:") && !seen.has(k) && !unpushed.has(k) && !unreadable.has(k));
+          .filter((k) => !k.startsWith("workspace:") && !seen.has(k) && !unpushed.has(k) && !unreadable.has(k) && !this.gone.holds(k));
         if (gone.length > 0) {
           candidates.push(...orphanCandidates(this.store, [], gone));
           this.store.applyRemote([], gone);
@@ -1501,9 +1525,11 @@ export class SyncClient {
       // Zusammen: Rückte nur der Cursor vor, wüsste nach einem Abbruch niemand mehr, dass etwas fehlt.
       this.persistence.setMetas({ [PULLED_KEY]: String(Math.max(after, oldest)), [PULL_SKIPPED_KEY]: undefined, [FULL_PULL_OWED_KEY]: incomplete ? "1" : undefined });
       this.owedTried = true;
+      this.gone.settled();
     }
     this.tidyRelations();
     this.tidyTree(candidates);
+    this.opts.onGoneItems?.();
     // Ein Server ohne `info` hat die Runde trotzdem bedient: spätestens jetzt gehört die Datei zu ihm.
     if (this.persistence.meta(SERVER_KEY) !== this.baseURL) this.persistence.setMeta(SERVER_KEY, this.baseURL);
     if (!pullFirst) {
@@ -1524,6 +1550,62 @@ export class SyncClient {
     // Ein früherer Voll-Pull kam mit unlesbaren Einträgen an: je Sitzung einmal wiederholen (z. B. nach einem Update).
     const owed = this.persistence.meta(FULL_PULL_OWED_KEY) === "1";
     return { after, oldest, behind, fullPull: behind || (after > 0 && owed && !this.owedTried) };
+  }
+
+  // MARK: Gelöscht, während dieses Gerät weg war
+
+  /**
+   * War das Gerät länger weg, als der Server Löschungen aufhebt, sagt er ihm nichts mehr davon. Bevor eigene Änderungen
+   * hinausgehen, wird deshalb nachgesehen, was es dort noch gibt (nur Kennungen, angewendet wird nichts). Was hier in
+   * etwas Gelöschtem wartet, bleibt zurück, bis der Nutzer entscheidet (`gone-on-server.ts`).
+   *
+   * Nur, wenn der Server sagt, dass dieser Zugang alles sieht: Einem Gast fehlt auch, was ihm nicht mehr freigegeben ist.
+   */
+  private async lookForGone(info: ServerInfo | undefined, everything: boolean, fetchPage: (from: number) => Promise<PullReply>, alive: () => void) {
+    // `behind`, nicht nur der Cursor: Ein erster Abgleich, der abbrach, war nicht lange weg.
+    if (everything || info?.sync?.whole !== true || !this.pullStart(info).behind) return;
+    const pushed = this.persistence.metaInt(PUSHED_KEY), deferred = new Set(this.deferredKeys());
+    const waiting = new Set<RecordKeyString>([...this.persistence.derivedKeys(), ...deferred]);
+    for (let at = pushed, batch = this.persistence.changes(at, 5000); batch.length > 0; batch = this.persistence.changes(at, 5000)) {
+      for (const e of batch) if (e.local && !e.deleted) waiting.add(e.key);
+      at = batch[batch.length - 1]!.seq;
+    }
+    if (waiting.size === 0 && this.gone.size === 0) return;
+    const known = new Set<RecordKeyString>();
+    for (let from = 0; ; ) {
+      const page = await fetchPage(from);
+      alive();
+      this.checkBoot(page?.boot);
+      const lists = [page?.records, page?.deletions, page?.unreadable ?? []];
+      const keys = lists.flatMap((list, i) => (Array.isArray(list) ? list as ({ kind?: unknown; id?: unknown; data?: { id?: unknown } | null } | null)[] : [null]).map((x) => ({ kind: x?.kind, id: i === 0 ? x?.data?.id : x?.id })));
+      // Unvollständig: Dann ist „fehlt“ nur ein Verdacht, und alles bleibt, wie es ohne Nachsehen wäre.
+      if (page?.incomplete === true || keys.some((k) => typeof k.kind !== "string" || typeof k.id !== "string")) return;
+      for (const k of keys) known.add(`${String(k.kind)}:${String(k.id)}` as RecordKeyString);
+      if (page?.more !== true) break;
+      if (typeof page.next !== "number" || page.next <= from) return;
+      from = page.next;
+    }
+    this.gone.find(known, waiting, (key) => {
+      const e = this.persistence.change(key);
+      if (!e || e.deleted) return false;
+      if (!e.local || (e.seq <= pushed && !deferred.has(key))) return true;
+      // Geändert und noch nicht hinausgegangen: Einen bestätigten Stand gibt es nur, wenn der Server ihn schon hatte.
+      return key.startsWith("block:") && this.persistence.bases(key.slice("block:".length)).some((b) => !b.open);
+    });
+    if (this.gone.size > 0) this.opts.log?.("warning", `Sync: ${this.gone.size} entries were changed here and deleted on the server while this device was away; waiting for a decision`);
+  }
+
+  /** Ein anderes Gerät hat zurückgeholt, worüber hier noch entschieden werden sollte: Der Abgleich entscheidet wie immer. */
+  private backOnServer(records: readonly WireRecord[]) {
+    const back = this.gone.arrived(records.map(recordKey));
+    if (back.length === 0) return;
+    // Ist der eigene Stand neuer, muss er noch hinaus: Der Cursor ist an ihm schon vorbei.
+    const theirs = new Map(records.map((r) => [recordKey(r), r.data.stamp as Stamp | undefined]));
+    const newer = back.filter((k) => {
+      const ours = this.store.record(k)?.data.stamp as Stamp | undefined, stamp = theirs.get(k);
+      return ours && stamp && compareStamps(ours, stamp) > 0;
+    });
+    if (newer.length > 0) this.store.transact("Sync", (tx) => { for (const k of newer) tx.restamp(k); }, { undoable: false });
   }
 
   // MARK: Zwei Geräte ändern denselben Block
@@ -1914,6 +1996,7 @@ export class SyncClient {
     // Derselbe Server mit einem älteren Stand: Was zuletzt gemeinsam war, wissen die Geräte noch
     if (restored) this.persistence.keepRestored(start);
     else this.persistence.clearBases(start);
+    this.gone.load();
   }
 
   /** Der letzte Neustart des Servers, den dieses Gerät bemerkt hat. */

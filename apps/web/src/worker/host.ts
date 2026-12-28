@@ -451,6 +451,7 @@ export class StoreHost {
         // Eine Runde kann am Netz hängen: sie darf keine andere Anfrage aufhalten.
         case "syncNow": void this.checkFiles(); later((this.sync?.syncNow() ?? Promise.resolve()).then(() => true)); break;
         case "confirmServerChange": reply(this.confirmServerChange(msg.to)); break;
+        case "decideGone": reply(this.decideGone(msg.keys, msg.keep)); break;
         case "commitImport": reply(await this.commitImport(msg.payload, msg.parent, msg.run, msg.assets)); break;
         case "importAsset": reply(await this.importAsset(msg.run, msg.bytes, msg.name, msg.mime)); break;
         case "hybridStructure": reply(this.hybridStructure(await transfer(), msg.wire, msg.parent, msg.assets)); break;
@@ -2473,6 +2474,7 @@ export class StoreHost {
           if (b && this.onSharedPage(key, keys, theirs)) this.refusedTexts.set(b.id, { text: plainText(b.text), at: Date.now() });
         }
       },
+      onGoneItems: () => { if (this.sync === sync) this.postStatus(); },
       openPage: () => this.lastOpened,
       firstMissing: this.opts.syncTiming?.firstMissing,
       onArriving: () => { if (this.sync === sync) this.postStatus(); },
@@ -2532,6 +2534,15 @@ export class StoreHost {
     this.syncDetail = undefined;
     this.postStatus();
     void sync.syncNow();
+    return true;
+  }
+
+  /** Die Antwort des Nutzers zu `StatusInfo.goneOnServer`. `false`: Der Sync läuft nicht mehr. */
+  private decideGone(keys: RecordKeyString[], keep: boolean): boolean {
+    if (!this.sync) return false;
+    this.sync.decideGone(keys, keep);
+    this.flush();
+    void this.sync.syncNow();
     return true;
   }
 
@@ -2757,6 +2768,8 @@ export class StoreHost {
     if (this.storageGone) s.storageGone = true;
     const arriving = this.sync?.arriving;
     if (arriving !== undefined) s.arriving = arriving;
+    const gone = this.sync?.goneItems() ?? [];
+    if (gone.length > 0) s.goneOnServer = gone;
     if (this.sync?.clockSkew !== undefined) s.clockSkew = Math.round(this.sync.clockSkew / 1000);
     if (store?.propertyRecords) s.propertyRecords = true;
     if (this.ws?.persistent && this.ws.storageWarnings?.length) s.storageWarnings = [...this.ws.storageWarnings];

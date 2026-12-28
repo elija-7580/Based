@@ -201,3 +201,27 @@ test("mit zweitem Faktor fragt das Formular nach dem Code", async ({ page, brows
   await save.click();
   await expect(page.getByTestId("company-rules-summary")).toContainText("Blocked: Share pages, Delete.");
 });
+
+test("Schwärzen gilt mit einem Schalter auch am Server, und ein zweites Gerät übernimmt es", async ({ page, browser, baseURL, browserName }) => {
+  test.setTimeout(120_000);
+  const open = async (p: Page) => {
+    await connect(p, TOKEN);
+    await p.goto("/#prefs-agent-privacy");
+    await expect(p.getByText("The same setting applies to agent runs on your Based server and on your other devices.")).toBeVisible();
+  };
+  const saved = async () => (await api("/agents/v1/redaction")).json;
+  await open(page);
+  await expect(page.getByRole("switch", { name: "Redact sensitive details", exact: true })).not.toBeChecked();
+  expect(await saved()).toEqual({ configured: false });
+  await page.getByRole("switch", { name: "Redact sensitive details", exact: true }).click();
+  await page.getByLabel("Names to redact").fill("Ann Lee");
+  await expect.poll(saved).toMatchObject({ configured: true, enabled: true, names: ["Ann Lee"] });
+  await shots(page, "redaction", browserName);
+  const other = await browser.newContext({ baseURL: baseURL! });
+  try {
+    const second = await other.newPage();
+    await open(second);
+    await expect(second.getByRole("switch", { name: "Redact sensitive details", exact: true })).toBeChecked();
+    await expect(second.getByLabel("Names to redact")).toHaveValue("Ann Lee");
+  } finally { await other.close(); }
+});
