@@ -93,7 +93,13 @@ export function useComposer(draftKey: string, store: MailStore, client: StoreCli
   const slot = d.signatureSlot ?? signatureSlot(account, d.mode);
   const signature = account?.[slot];
   const signing = d.signature !== false;
-  const set = (patch: Partial<MailDraft>) => { store.updateDraft(draftKey, patch); if (Object.keys(problems).length) setProblems({}); };
+  const set = (patch: Partial<MailDraft>) => {
+    // Ein Feld, das erst durch die Prüfung aufklappt, meldet beim Erscheinen seinen alten Text: das ist keine Änderung, der Hinweis bleibt.
+    const now = store.getState().drafts[draftKey];
+    if (now && (Object.keys(patch) as (keyof MailDraft)[]).every((k) => patch[k] === now[k])) return;
+    store.updateDraft(draftKey, patch);
+    if (Object.keys(problems).length) setProblems({});
+  };
   const check = (): MailSendInput | undefined => {
     const p = draftProblems(d);
     setProblems(p);
@@ -122,7 +128,14 @@ export function useComposer(draftKey: string, store: MailStore, client: StoreCli
     void store.send(draftKey, input, selected && client && email
       ? () => client.agents<boolean>({ op: "finishCallTask", email, task: selected }) : undefined);
   };
-  const save = () => { void store.saveDraft(draftKey, draftInput(d, signature, draftSender(d, s.accounts))); };
+  const save = () => {
+    // Ohne Empfänger geht Sichern, aber was keine Adresse ist, ginge im gesicherten Entwurf verloren (Astra E7-005).
+    const p = draftProblems(d);
+    if (!invalidAddresses(d.to).length) delete p.to;
+    setProblems(p);
+    if (p.cc || p.bcc) store.updateDraft(draftKey, { showCc: true });
+    if (!Object.keys(p).length) void store.saveDraft(draftKey, draftInput(d, signature, draftSender(d, s.accounts)));
+  };
   return { s, d, account, known, set, send, save, problems, choices, selected, select, options, slot, signature, signing, choice, later, deliveryError, setDeliveryError, deliverable: !!(available || d.delivery) };
 }
 
@@ -179,7 +192,7 @@ export function Composer({ draftKey, store = mailStore(), onClose, client }: { c
           {d.html !== undefined ? (
             // Mit Formatierung: bearbeitet wird der eigene Teil; das Zitat der Antwort steht darunter und geht unverändert mit.
             <div className="mail-body" data-rich="">
-              <RichBody html={d.html} disabled={s.sending} autoFocus onChange={({ html, text }) => set({ html, quoted: quotedPart, text: quotedPart ? `${text}\n\n${quotedPart}` : text })} />
+              <RichBody html={d.html} disabled={s.sending} autoFocus onImage={() => store.addImage(d.uid)} onChange={({ html, text }) => set({ html, quoted: quotedPart, text: quotedPart ? `${text}\n\n${quotedPart}` : text })} />
               {quotedPart ? <p className="mail-rich-quoted" data-testid="mail-rich-quoted">{quotedPart}</p> : null}
             </div>
           ) : (

@@ -17,7 +17,7 @@ import { linkOf, routeOfObject } from "./shell/objects.js";
 import { routeToHash } from "./shell/router.js";
 import { ObjectPicker } from "./components/ObjectPicker.js";
 import { mentionTypes } from "./components/useComposeMention.js";
-import { copyWithNote } from "./components/CopyNote.js";
+import { copyNote, copyWithNote } from "./components/CopyNote.js";
 import { asNewTabs, wantsNewTab } from "./shell/newTabIntent.js";
 import { assets } from "./assetBridge.js";
 import { chatCanWrite, chatWrite } from "./chat/load.js";
@@ -90,7 +90,7 @@ export function ShellDatabaseView({ store, blockID, rowID, databaseID, readOnly,
   }), [onOpenPage]);
   const files = useMemo(() => {
     const a = assets();
-    return a ? { upload: async (f: File) => (await a.uploadFile(f)).slice(ASSET_URL_PREFIX.length), open: (id: string) => a.resolveFileUrl(ASSET_URL_PREFIX + id) } : undefined;
+    return a ? { upload: async (f: File) => (await a.uploadFile(f)).slice(ASSET_URL_PREFIX.length), open: (id: string, wanted?: () => boolean) => a.resolveFileUrl(ASSET_URL_PREFIX + id, wanted), failed: copyNote } : undefined;
   }, []);
   // BSD-225 Teil 2: „Autofill with AI“ im Property-Menü über das eingestellte Modell (wie „Ask AI“ im Editor)
   const aiOn = useSyncExternalStore(aiSetting.subscribe, aiSetting.get);

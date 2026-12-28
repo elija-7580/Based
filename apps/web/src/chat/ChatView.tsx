@@ -28,7 +28,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { HStack } from "@astryxdesign/core/Layout";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { List, ListItem } from "@astryxdesign/core/List";
-import type { ChatInfo, CliSession, PermissionMode } from "@based/brain";
+import { soundsDecisive, type ChatInfo, type CliSession, type PermissionMode } from "@based/brain";
 import { BasedInlineName, BasedInlineStatus, BasedMenu, type BasedMenuItem, BasedButton, BasedChip, BasedField, BasedIconButton, BasedShowMore } from "@based/ui/astryx";
 import { drawEverything, StatusCircle } from "@based/ui";
 import { showMenu } from "@based/ui/native";
@@ -512,7 +512,7 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
       case "remember":
         if (!brain) toast.show("Memories need the Agent Brain. Turn it on in Settings → Skills & memories.");
         else if (!cmd.arg) toast.show("Write what Based should remember after /remember.");
-        else brain.client.saveMemory({ title: memoryTitle(cmd.arg), kind: "Notes", body: brain.memoryWithSource(cmd.arg) }).then(() => toast.show("Remembered. Based uses this in every chat."), (e: unknown) => {
+        else brain.client.saveOwn({ title: memoryTitle(cmd.arg), kind: soundsDecisive(cmd.arg) ? "Decision" : "Notes", body: brain.memoryWithSource(cmd.arg) }).then(() => toast.show("Remembered. Based uses this in every chat."), (e: unknown) => {
           toast.show(e instanceof Error ? e.message : String(e));
           // Nicht gespeichert: der Text kommt zurück, wenn inzwischen nichts anderes dasteht.
           if (!typed.current && controller.getState().chatID === s.chatID) fillComposer(inputID, text);

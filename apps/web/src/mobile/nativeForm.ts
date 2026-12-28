@@ -7,9 +7,10 @@
 import { useLayoutEffect, useRef } from "react";
 import { flushSync } from "react-dom";
 import { askUser } from "../shell/prompts.js";
+import { formScope, keptFields, useFormKeeper } from "./formDraft.js";
 import { linkFrom, tidyLines, type MailLine } from "./mailText.js";
 import type { PanelItem, PanelSection } from "./nativeMirror.js";
-import { useNativePart, type NativeChoice, type NativeRow } from "./nativeScreens.js";
+import { nativeScreens, useNativePart, type NativeChoice, type NativeRow } from "./nativeScreens.js";
 
 interface Base { id: string; label: string; symbol?: string; detail?: string; disabled?: true }
 export type NativeItem = Base & (
@@ -59,7 +60,7 @@ export interface NativeFormHandlers {
   /** Die Hand hat ein Feld verlassen. */ leave?: (id: string) => void;
   /** Ein Stück einer Datei aus einem Feld `attach`; `say`: Das geht nicht, und warum. */
   take?: (id: string, name: string, type: string, size: number, at: number, data: string) => Promise<{ say?: string; done?: true }>;
-  save?: (id?: string) => unknown; close: () => void; /** `close` fragt bei Angefangenem selbst. */ asks?: true; /** Was im Suchfeld (`search`) steht. */ search?: (words: string) => void;
+  save?: (id?: string) => unknown; close: () => void; /** `close` fragt bei Angefangenem selbst. */ asks?: true; /** Merkt sich Angefangenes selbst auf dem Gerät. */ keeps?: true; /** Was im Suchfeld (`search`) steht. */ search?: (words: string) => void;
 }
 
 export interface NativePick { /** Was gemeint ist (Seite, Ordner), wo zwei Antworten gleich heißen können. */ id?: string; label: string; detail?: string; symbol?: string; on?: true; danger?: boolean; run: () => void }
@@ -84,10 +85,15 @@ export function useNativePicks(ask: { id: string; title: string; sections: { tit
   { close, press: (id) => { const chosen = sections.flatMap((s) => s.choices).find((c) => c.id === id); if (chosen) { close(); chosen.run(); } } });
 }
 
+/** Nur was erst mit seinem Knopf gilt, ist ein Entwurf. Alles andere steht schon im Workspace. */
+const waitsForButton = (form: NativeForm) => !!form.save || form.sections.some((s) => s.items.some((x) => x.kind === "button" && x.role === "primary"));
+
 /** Zeigt das Blatt, solange `form` da ist. Ohne Hülle geschieht nichts. */
 export function useNativeForm(form: NativeForm | undefined, on: NativeFormHandlers) {
   const now = useRef({ form, on }), asking = useRef(false);
   useLayoutEffect(() => { now.current = { form, on }; });
+  const keeper = useFormKeeper(() => (!form || on.keeps || !waitsForButton(form) || !nativeScreens() ? []
+    : keptFields(formScope(form.title, form.id), form.sections.flatMap((s) => s.items), (...v) => flushSync(() => on.set?.(...v)))));
   /** „Cancel“ und Wegwischen. Was geschrieben ist, geht erst nach einer Rückfrage (Astra F117). */
   const close = async () => {
     const { form, on } = now.current;
@@ -100,7 +106,7 @@ export function useNativeForm(form: NativeForm | undefined, on: NativeFormHandle
   };
   useNativePart("form", form, {
     // Sofort übernommen: „Save“ kommt gleich danach und muss den Buchstaben davor schon kennen.
-    set: (id: string, value: string | boolean, state?: boolean) => { let said: unknown; flushSync(() => { said = on.set?.(id, value, state); }); return said ?? null; },
+    set: (id: string, value: string | boolean, state?: boolean) => { let said: unknown; keeper.hand(id); flushSync(() => { said = on.set?.(id, value, state); }); return said ?? null; },
     press: async (id: string) => (await on.press?.(id)) ?? null, tap: (id: string) => { on.tap?.(id); },
     find: async (id: string, words: string) => (await on.find?.(id, words)) ?? [],
     typed: (id: string, text: string) => { flushSync(() => on.typed?.(id, text)); },

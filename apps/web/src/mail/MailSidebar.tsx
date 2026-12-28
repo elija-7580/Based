@@ -63,19 +63,29 @@ export const MAIL_DRAG = "application/x-based-mail";
 /** Ansichten, in die man ziehen kann. Flagged ist kein Ordner; Drafts und Sent füllt nur das Konto selbst. */
 const DROP_VIEWS = new Set(["inbox", "archive", "trash"]);
 
-/** Was beim Ziehen mitgeht: die Auswahl, wenn die gezogene Zeile dazugehört, sonst nur sie. */
+/** Was beim Ziehen mitgeht: die Auswahl, wenn die gezogene Zeile dazugehört, sonst nur sie. `others`: Konten, die sonst noch dabei sind. */
 export function dragPayload(id: string, accountId: string, picked: ReadonlySet<string>, rows: readonly { id: string; accountId: string }[]): string {
-  const ids = picked.has(id) ? rows.filter((r) => picked.has(r.id) && r.accountId === accountId).map((r) => r.id) : [id];
-  return JSON.stringify({ accountId, ids });
+  const taken = picked.has(id) ? rows.filter((r) => picked.has(r.id)) : [{ id, accountId }];
+  const others = [...new Set(taken.map((r) => r.accountId))].filter((a) => a !== accountId);
+  return JSON.stringify({ accountId, ids: taken.map((r) => r.id), ...(others.length ? { others } : {}) });
 }
 
 /** Liest die Daten wieder; alles Unerwartete (fremde Quelle, kaputtes JSON) ergibt nichts. */
-export function readDrag(raw: string): { accountId: string; ids: string[] } | undefined {
+export function readDrag(raw: string): { accountId: string; ids: string[]; others?: string[] } | undefined {
   try {
-    const v = JSON.parse(raw) as { accountId?: unknown; ids?: unknown };
+    const v = JSON.parse(raw) as { accountId?: unknown; ids?: unknown; others?: unknown };
     if (typeof v.accountId !== "string" || !Array.isArray(v.ids) || !v.ids.length || !v.ids.every((x) => typeof x === "string")) return undefined;
-    return { accountId: v.accountId, ids: v.ids as string[] };
+    const others = Array.isArray(v.others) ? v.others.filter((x) => typeof x === "string") : [];
+    return { accountId: v.accountId, ids: v.ids as string[], ...(others.length ? { others } : {}) };
   } catch { return undefined; }
+}
+
+/** Konto, Signatur oder Ordnername öffnen. Steht dort schon ein Formular mit Änderungen, fragt es erst (Astra E7-010). */
+export function openForm(store: MailStore, form: Parameters<MailStore["showForm"]>[0]) {
+  const now = store.getState();
+  if (JSON.stringify([now.accountDialog, now.signatureDialog, now.mailboxDialog]) === JSON.stringify([form.accountDialog, form.signatureDialog, form.mailboxDialog])) return;
+  if (!now.accountDialog && now.signatureDialog === undefined && !now.mailboxDialog) { store.showForm(form); return; }
+  void confirmLeave().then((ok) => { if (ok) store.showForm(form); });
 }
 
 /** Seit 13.12.2026 in shell/areaSidebar.tsx (gilt für alle Bereiche); hier weiter angeboten für bestehende Importe. */
@@ -96,6 +106,8 @@ export const MailSidebar = memo(function MailSidebar({ s, store }: { s: MailStat
     onDrop: (data) => {
       const d = readDrag(data.getData(MAIL_DRAG));
       if (!d) return;
+      // Nie still nur einen Teil der Auswahl verschieben: gemischt geht nur in die gemeinsamen Postfächer.
+      if (accountId && d.others) { store.notify(`${label} belongs to one account. Select only conversations from that account.`, "error"); return; }
       if (accountId && d.accountId !== accountId) { store.notify(`${label} belongs to another account.`, "error"); return; }
       store.clearPicks();
       void store.moveMany(d.ids, to, (n) => `Moved ${n} to ${label}`);
@@ -135,7 +147,7 @@ export const MailSidebar = memo(function MailSidebar({ s, store }: { s: MailStat
         </AreaSection>
       ) : null}
       {others.length || account ? (
-        <AreaSection label="More" action={account ? <BasedIconButton label="New mailbox" icon={<Icon name="plus" size={16} />} onClick={() => store.showMailboxDialog({ mode: "new", accountId: account })} testID="mail-new-mailbox" /> : undefined}>
+        <AreaSection label="More" action={account ? <BasedIconButton label="New mailbox" icon={<Icon name="plus" size={16} />} onClick={() => openForm(store, { mailboxDialog: { mode: "new", accountId: account } })} testID="mail-new-mailbox" /> : undefined}>
           {others.map((f) => {
             const view = f.role === "junk" ? "junk" : f.path;
             return <BasedNavRow key={f.path} label={f.name} icon={icon("folder")} count={f.unread} current={sel.view === view} onClick={() => go({ accountId: f.accountId, view })} testID="mail-folder" drop={drop(view, f.name, f.accountId)} />;
@@ -143,9 +155,9 @@ export const MailSidebar = memo(function MailSidebar({ s, store }: { s: MailStat
         </AreaSection>
       ) : null}
       <AreaSection label={several ? "Manage" : "Account"}>
-        <BasedNavRow label="Add account" icon={icon("plus")} onClick={() => store.showAccountDialog({ mode: "add" })} testID="mail-add-account" />
-        {editable.map((a) => <BasedNavRow key={`settings-${a.id}`} label={named ? `Settings: ${a.name}` : "Account settings"} icon={icon("settings")} onClick={() => store.showAccountDialog({ mode: "edit", id: a.id })} />)}
-        {editable.map((a) => <BasedNavRow key={`signature-${a.id}`} label={named ? `Signature: ${a.name}` : "Signature…"} icon={icon("edit")} onClick={() => store.showSignatureDialog(a.id)} />)}
+        <BasedNavRow label="Add account" icon={icon("plus")} onClick={() => openForm(store, { accountDialog: { mode: "add" } })} testID="mail-add-account" />
+        {editable.map((a) => <BasedNavRow key={`settings-${a.id}`} label={named ? `Settings: ${a.name}` : "Account settings"} icon={icon("settings")} onClick={() => openForm(store, { accountDialog: { mode: "edit", id: a.id } })} />)}
+        {editable.map((a) => <BasedNavRow key={`signature-${a.id}`} label={named ? `Signature: ${a.name}` : "Signature…"} icon={icon("edit")} onClick={() => openForm(store, { signatureDialog: a.id })} />)}
       </AreaSection>
     </AreaSidebar>
   );
