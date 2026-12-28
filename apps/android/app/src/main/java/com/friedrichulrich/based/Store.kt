@@ -81,6 +81,10 @@ class Turns {
 
     /** False when a message is missing that was never sent. */
     fun take(patch: TurnsPatch): Boolean {
+        // Checked before anything changes: a gap keeps what stands, and the words of another conversation never come along.
+        val come = patch.set.mapTo(HashSet()) { it.id }
+        if (patch.order.any { it !in come && (patch.chat != chat || it !in held) }) return false
+        if (patch.chat != chat) held.clear()
         for (next in patch.set) held[next.id]?.let { it.model = next } ?: run { held[next.id] = Turn(next) }
         val order = patch.order.mapNotNull { held[it] }
         held.keys.retainAll(patch.order.toSet())
@@ -156,6 +160,8 @@ class Store(private val scope: CoroutineScope, val haptics: Haptics, private val
     val unsent = mutableStateMapOf<String, List<UnsentRow>>()
     fun keepRow(page: String, row: UnsentRow) { unsent[page] = (unsent[page].orEmpty() + row).sortedBy { it.at }; storeRows(page) }
     fun dropRow(page: String, row: UnsentRow) { val rest = unsent[page].orEmpty().filter { it !== row }; if (rest.isEmpty()) unsent.remove(page) else unsent[page] = rest; storeRows(page) }
+    /** Which workspace this device holds. What was begun in another one does not belong here. */
+    fun enter(room: String) { if (drafts?.enter(room) == true) { recalled.clear(); going.clear(); writing.clear(); unsent.clear() } }
     /** On their way, and without an answer yet. */
     private val going = HashMap<String, List<UnsentRow>>()
     /** What stands in the field, and the waiting row it takes the place of. */
@@ -301,6 +307,8 @@ class Store(private val scope: CoroutineScope, val haptics: Haptics, private val
     fun heading(screen: String?): String? = when {
         screen == "list:mail" -> lists["mail"]?.title
         screen?.startsWith("thread:") == true -> threads[screen.substring(7)]?.title
+        // The bar says what the screen itself says: "Overview" is only a part of a project.
+        screen?.startsWith("panel:") == true -> panels[screen.substring(6)]?.title
         else -> null
     }
 
@@ -311,8 +319,12 @@ class Store(private val scope: CoroutineScope, val haptics: Haptics, private val
 
     fun tap(part: Part, row: RowModel, seat: String? = seat(part)) {
         haptics.play(Haptics.Kind.Soft)
+        tapped = System.nanoTime()
         act(part, "tap", row.id, seat = seat)
     }
+    private var tapped: Long? = null
+    /** A row was tapped a moment ago, and what it opens may still be on its way. */
+    val opens: Boolean get() = tapped?.let { System.nanoTime() - it < 600_000_000 } == true
 
     fun run(action: RowAction, row: RowModel, part: Part, choice: String? = null, seat: String? = seat(part)) {
         if (action.day != null) {

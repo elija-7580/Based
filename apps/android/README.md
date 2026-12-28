@@ -22,6 +22,8 @@ Was gezeichnet wird und wie es sich verhält, steht in `docs/design/elements.md`
 
 - Zeilen und Karten verschiebt man über das Menü der Zeile, nicht durch Ziehen.
 - Die Zurück-Geste von Android ersetzt das Wischen vom linken Rand.
+- Auf dem ersten Schirm eines Tabs wechselt seitliches Wischen zum Tab daneben (`Shell.push`, `Shell.drop`). Was selbst
+  quer rollt, geht vor. Es gilt auch auf den Zeilen, deren Aktionen stehen im Menü (`LocalStill`). „Swipe gestures“ aus schaltet es ab.
 - Kein Widget und keine Uhr-App.
 - Die Karte einer Datenbank kommt aus `assets/land.txt`. Ändert sich `land.ts` im Web, erzeugt `node apps/android/land.mjs` sie neu.
 - Den QR-Code zum Verbinden liest das Web (`bridge.js` drückt dessen Knopf „Scan QR code“).

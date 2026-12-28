@@ -364,10 +364,12 @@ private val Kinds = listOf(
 @Composable
 private fun TurnPanel(shell: Shell, kind: String, most: Dp, turn: (String) -> Unit) = Plate {
     Column(Modifier.heightIn(max = most).verticalScroll(rememberScrollState()).padding(6.dp).semantics { testTag = "page-turn" }) {
-        Kinds.chunked(2).forEach { pair ->
+        // In half the width "Heading 1" loses its number with larger text.
+        val beside = if (LocalDensity.current.fontScale > 1.2f) 1 else 2
+        Kinds.chunked(beside).forEach { pair ->
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 pair.forEach { (it, own) -> PanelLine(it.second, it.third, Modifier.weight(1f), on = own == kind) { shell.haptics.play(Haptics.Kind.Selection); turn(it.first) } }
-                if (pair.size == 1) Spacer(Modifier.weight(1f))
+                if (pair.size < beside) Spacer(Modifier.weight(1f))
             }
         }
     }

@@ -215,6 +215,9 @@ export interface QuickFindHit {
   approx?: true;
 }
 
+/** Was ⌘K auf diesem Gerät gelernt hat (shell/searchHabits.ts), auf Seiten und Zeilen beschränkt. */
+export type SearchHabits = Pick<import("@based/core").SearchOptions, "boost" | "first">;
+
 export interface SearchResult {
   query: string;
   hits: QuickFindHit[];
@@ -321,7 +324,7 @@ export interface ApartEdit { key: number; id: string; before: RichText | undefin
 export type Request =
   | { type: "init"; device?: string; sync?: SyncConfig; opfs?: string; propertyRecords?: boolean; lazy?: boolean; /** BSD-579: wer hier schreibt, wenn es nicht der Besitzer ist (Gast: `g-…`); ohne Angabe „me“. */ userID?: string; /** Ein Sync-Server ist gespeichert, ließ sich aber nicht lesen (InitParams). */ syncUnread?: boolean }
   | { type: "command"; command: Command }
-  | { type: "search"; query: string; limit?: number; filters?: SearchFilters; sort?: SearchSort }
+  | { type: "search"; query: string; limit?: number; filters?: SearchFilters; sort?: SearchSort; habits?: SearchHabits }
   | { type: "warmSearch" }
   /** `flat`: Zeilen einer Datenbankseite ohne ihren Inhalt (Antwort: `PageRecords.flat`). Ein älterer Store-Tab überliest es und schickt alles. */
   | { type: "openPage"; pageID: string; flat?: boolean }

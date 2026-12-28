@@ -7,7 +7,7 @@ import { AgentStore, fromMs, MAIN_AGENT_ID, type AgentSnapshot, type Rec, type R
 import { createDatabase, keysBetween, pv, setValue } from "@based/core";
 import { CRM_BLOCK_ID } from "../src/crm/customers.js";
 import {
-  finishedSince, homeList, agentDetail, doneValue, dueItems, groupByProject, showCost, arcGeometry, arcStageHeight, fitArcWidth, arcPath, arcPoint, arcTicks, composerTask, costLine, frameStart, greetingSentence, homeModel, overlaps, placeSide,
+  finishedSince, homeList, agentDetail, doneValue, dueItems, dueState, groupByProject, showCost, arcGeometry, arcStageHeight, fitArcWidth, arcPath, arcPoint, arcTicks, composerTask, costLine, frameStart, greetingSentence, homeModel, overlaps, placeSide,
   projectDetail, ringLayout, taskCard, timeToT, visibleTicks, type HomeModel, BRIEF_DAYS, briefChartLabel, briefLabel, briefWindow, dayStart, morningBrief,
 } from "../src/home/index.js";
 
@@ -446,6 +446,9 @@ describe("BSD-278: Startseite – Ring ohne Doppelkarte, fällige Aufgaben, Erle
     setValue(store, "row0", s.propertyID, pv(s.kind, s.value));
     setValue(store, "row4", c.propertyID, pv(c.kind, c.value));
     expect(dueItems(store, from, to)).toEqual([]);
+    // Einzeln gefragt gibt es auch die erledigte Zeile noch, mit dem Zeitpunkt der letzten Änderung
+    expect(dueState(store, "row0")).toEqual({ title: "Pay rent", done: true, dueMs: from, changedMs: expect.any(Number) as number });
+    expect(dueState(store, "missing")).toBeNull();
     store.undo();
     expect(dueItems(store, from, to).map((d) => d.title)).toEqual(["Water plants"]);
 

@@ -2,6 +2,9 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 package com.friedrichulrich.based.ui
 
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -21,10 +24,14 @@ internal const val TOP = "\u0000"
 internal class RowEntry(private val store: Store, private val page: String) {
     /** The group the field stands in, or `TOP` above all of them. Null while there is none. */
     var at by mutableStateOf<String?>(null); private set
-    private var text by mutableStateOf("")
+    /** What the keyboard writes into. It is changed here at once and not with the next picture: after Return the field is empty before
+     *  the next letter arrives, however fast that is. */
+    val line = TextFieldState()
+    /** The field as long as another group has the words: it stays empty until it goes. */
+    val blank = TextFieldState()
     var words: String
-        get() = text
-        set(next) { text = next; store.writeRow(page, made(false)?.takeIf { it !== returned }, returned) }
+        get() = line.text.toString()
+        set(next) { line.setTextAndPlaceCursorAtEnd(next); keep() }
     /** Calls the keyboard back to the field that is open already. */
     var calls by mutableIntStateOf(0); private set
     /** What stands in the field came back, because the workspace did not take it. It waits without calling the keyboard, and in
@@ -39,6 +46,9 @@ internal class RowEntry(private val store: Store, private val page: String) {
     private var gone = false
 
     init { store.recallRows(page) }
+
+    /** The hand has written: it outlasts the app from here on. */
+    fun keep() = store.writeRow(page, made(false)?.takeIf { it !== returned }, returned)
 
     private val list get() = store.lists[page]
     private val seat get() = list?.seat
@@ -105,7 +115,7 @@ internal class RowEntry(private val store: Store, private val page: String) {
         if (gone || at != null || list?.create == null) return
         val all = store.unsent[page].orEmpty().filter { it !in aside }
         val note = all.firstOrNull(::home) ?: all.firstOrNull() ?: return
-        text = note.title
+        line.setTextAndPlaceCursorAtEnd(note.title)
         returned = note
         here()
         at = if (home(note) && shows(note.place)) note.place else TOP
@@ -114,7 +124,7 @@ internal class RowEntry(private val store: Store, private val page: String) {
     /** What stands in the field. Only Return sends something that came back to where the field stands now: until then it belongs
      *  where it was written, even if the field had to stand somewhere else. */
     private fun made(sent: Boolean): UnsentRow? {
-        val title = text.trim()
+        val title = words.trim()
         val place = at
         val held = returned
         if (place == null || title.isEmpty()) return null
@@ -126,7 +136,7 @@ internal class RowEntry(private val store: Store, private val page: String) {
     private fun take(sent: Boolean = false): UnsentRow? {
         val note = made(sent)
         val held = returned
-        text = ""
+        line.clearText()
         returned = null
         store.writeRow(page, null, null)
         held?.let { store.dropRow(page, it) }

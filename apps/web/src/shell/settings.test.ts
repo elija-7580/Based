@@ -163,8 +163,8 @@ describe("Einstellungen: Suche", () => {
   };
   const find = (q: string, opts = {}) => searchSettings(q, SETTINGS_PAGES, reg(), opts);
   it("findet einzelne Einstellungen über ihr Stichwort und nennt, wo sie liegen", () => {
-    expect(find("dark")[0]).toEqual({ page: "appearance", section: "appearance", label: "Dark mode", where: "Appearance" });
-    expect(find("spell")[0]).toEqual({ page: "editor", section: "writing", label: "Spell-check", where: "Home & pages · New pages" });
+    expect(find("dark")[0]).toEqual({ page: "appearance", section: "appearance", label: "Dark mode", row: "Dark mode", where: "Appearance" });
+    expect(find("spell")[0]).toEqual({ page: "editor", section: "writing", label: "Spell-check", row: "Spell-check", where: "Home & pages · New pages" });
     expect(find("token")[0]!.page).toBe("sync");
   });
   it("findet Seiten am Titel, auch ohne Abschnitte", () => {
@@ -202,6 +202,21 @@ describe("Einstellungen: Suche", () => {
     const beta = SETTINGS_PAGES.filter((p) => p.id !== "agents");
     expect(searchSettings("agents", beta, reg()).some((h) => h.page === "agents")).toBe(false);
   });
+});
+
+it("Einträge sind eigene Treffer mit eigener Zeile, vor dem Suchwort desselben Abschnitts", () => {
+  const r = new SettingsRegistry();
+  const items = [{ id: "add:github", label: "GitHub", state: "Not connected" }, { id: "mail:1", label: "Work mail", state: "Connected", keywords: ["Gmail"] }];
+  r.register({ id: "links", page: "connections", title: "Connections", keywords: ["GitHub", ["Agenda", "Calendar link"]], items: () => items, component: undefined });
+  const find = (q: string) => searchSettings(q, SETTINGS_PAGES, r).filter((h) => h.section === "links");
+  expect(find("github")).toEqual([{ page: "connections", section: "links", item: "add:github", label: "GitHub", where: "Connections · Not connected" }]);
+  expect(find("gmail")).toMatchObject([{ item: "mail:1", label: "Work mail" }]);
+  // ohne passenden Eintrag gilt das Suchwort; es nennt die Zeile, die es meint
+  expect(find("agenda")).toEqual([{ page: "connections", section: "links", label: "Agenda", row: "Calendar link", where: "Connections" }]);
+  // viele Einträge verdrängen nicht alles andere
+  const many = new SettingsRegistry();
+  many.register({ id: "links", page: "connections", title: "Accounts", items: () => Array.from({ length: 9 }, (_, i) => ({ id: "x" + i, label: "Google " + i })), component: undefined });
+  expect(searchSettings("google", SETTINGS_PAGES, many)).toHaveLength(5);
 });
 
 it("Suchwörter für AI-Teile gelten nur mit eingeschalteter AI", () => {

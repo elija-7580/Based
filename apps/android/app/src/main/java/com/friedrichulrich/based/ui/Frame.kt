@@ -11,6 +11,10 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,10 +34,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
@@ -43,6 +51,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -61,6 +70,8 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -84,6 +95,8 @@ import com.friedrichulrich.based.model.BarsState
 import com.friedrichulrich.based.model.MenuItem
 import com.friedrichulrich.based.model.read
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.math.abs
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 val BarHeight = 56.dp
@@ -105,7 +118,7 @@ fun Themed(shell: Shell, content: @Composable () -> Unit) = BasedTheme(shell.loo
  *  covers them, and a page pushed aside uncovers the screen it came from. */
 @Composable
 fun StageView(shell: Shell) = Themed(shell) {
-    Box(Modifier.fillMaxSize().background(palette.ground)) {
+    Box(Modifier.fillMaxSize().background(palette.ground).turns(shell)) {
         if (!shell.ready || shell.failed != null || shell.wide) return@Box
         val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -118,20 +131,40 @@ fun StageView(shell: Shell) = Themed(shell) {
         val shown = if (slide != null) listOf(slide.from, slide.to) else listOfNotNull(open)
         for (name in shown) key(name) {
             val room = room(name)
-            CompositionLocalProvider(LocalRoom provides room) {
+            CompositionLocalProvider(LocalRoom provides room, LocalStill provides (name in shell.store.roots)) {
                 val deeper = slide != null && slide.step > 0
                 Box(Modifier.zIndex(if (slide == null || (name == slide.to) == deeper) 1f else 0f).fillMaxSize().graphicsLayer {
                     if (slide == null) return@graphicsLayer
                     val done = shell.travel.value
                     val aside = if (slide.whole) 1f else 0.3f
                     translationX = size.width * if (name == slide.to) { if (deeper) 1 - done else -(1 - done) * aside } else { if (deeper) -done * aside else done }
-                }.then(if (name == slide?.from) Untouched else Modifier).background(palette.ground)) {
+                }.then(if (name == slide?.from && !shell.pushes) Untouched else Modifier).background(palette.ground)) {
                     holder.SaveableStateProvider(name) { Screen(shell, name) }
                     TopFade(room.top, if (name.startsWith("page:")) palette.paper else palette.ground)
                 }
             }
         }
     }
+}
+
+/** Pushed sideways, the first screen of a tab makes room for the one beside it. Whatever rolls sideways itself lies inside and
+ *  takes the finger first. Rows stay where they are here (`LocalStill`). */
+@Composable
+private fun Modifier.turns(shell: Shell): Modifier {
+    val focus = LocalFocusManager.current
+    val fast = with(LocalDensity.current) { 500.dp.toPx() }
+    var width by remember { mutableFloatStateOf(1f) }
+    val gone = remember { floatArrayOf(0f) }
+    return onSizeChanged { width = it.width.toFloat().coerceAtLeast(1f) }.draggable(rememberDraggableState { by ->
+        gone[0] += by
+        val far = gone[0]
+        shell.scope.launch { shell.push(if (far < 0) 1 else -1, abs(far) / width) }
+    }, Orientation.Horizontal, shell.turns, onDragStarted = { gone[0] = 0f; focus.clearFocus() }, onDragStopped = { speed ->
+        val far = gone[0]
+        // Whoever pushes back at the end stays.
+        val goes = if (abs(speed) > fast) speed < 0 == far < 0 else abs(far) > width * 0.4f
+        shell.scope.launch { shell.drop(if (far < 0) 1 else -1, goes && far != 0f) }
+    })
 }
 
 /** The screen on its way out: the workspace is already on the next one, and a tap here would land there. */
@@ -182,7 +215,7 @@ fun BarsView(shell: Shell, retry: () -> Unit, escape: () -> Unit, wide: () -> Un
 /** The first thing one sees of Based: a figure on its table, as in the first start. */
 @Composable
 private fun Opening(shell: Shell, retry: () -> Unit) {
-    Box(Modifier.fillMaxSize().background(palette.ground).padding(32.dp), Alignment.Center) {
+    Box(Modifier.fillMaxSize().background(palette.ground).verticalScroll(rememberScrollState()).padding(32.dp), Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             FigureDesk("run", "sun", Modifier.widthIn(max = 300.dp), 132.dp)
             Spacer(Modifier.height(24.dp))
@@ -200,10 +233,14 @@ private fun WayBack(shell: Shell, bars: BarsState, escape: () -> Unit) {
     val focus = LocalFocusManager.current
     PredictiveBackHandler(!leaves) { progress ->
         val pulls = shell.below != null
+        val from = shell.screen
+        // Meant for what the tap before it opens. Taken for the screen that is still there, it would skip that one, too.
+        val early = shell.store.opens
         try {
             progress.collect { if (pulls) shell.pull(it.progress) }
             focus.clearFocus()
             when {
+                shell.screen != from || early && !bars.covered -> if (pulls) shell.release(false)
                 bars.covered -> escape()
                 bars.screen == "search" -> shell.store.act(Part.search, "close")
                 pulls -> { shell.haptics.play(Haptics.Kind.Soft); shell.release(true) }
@@ -258,7 +295,7 @@ private fun Actions(shell: Shell, bars: BarsState) {
 private fun AskedMenu(shell: Shell, id: String, content: @Composable (() -> Unit) -> Unit) {
     var items by remember { mutableStateOf<List<MenuItem>?>(null) }
     Box {
-        content { shell.haptics.play(Haptics.Kind.Soft); shell.ask("menu", id) { items = read<List<MenuItem>>(it) ?: emptyList() } }
+        content { shell.haptics.play(Haptics.Kind.Soft); shell.ask("menu", id) { items = read<List<MenuItem>>(it)?.takeIf { all -> all.isNotEmpty() } } }
         EntryMenu(items != null, items.orEmpty().entries { shell.send("pick", id, it) }) { items = null }
     }
 }
@@ -284,16 +321,21 @@ private fun Way(shell: Shell, back: String?) {
 private fun Capsules(shell: Shell, bars: BarsState, modifier: Modifier) {
     val open = shell.heading ?: bars.tab
     val name = bars.workspace ?: "Workspace"
-    Row(modifier, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+    // With large text they don't fit beside each other. Then the row rolls instead of pressing the open one to a line.
+    val large = largeText()
+    val roll = rememberScrollState()
+    val seen = remember { BringIntoViewRequester() }
+    if (large) LaunchedEffect(open) { delay(300); seen.bringIntoView() }
+    Row(if (large) modifier.horizontalScroll(roll) else modifier, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
         AskedMenu(shell, "places") { act ->
             Box(Modifier.padding(end = 6.dp).size(38.dp).clip(CircleShape).background(palette.desk("sun")).clickable(role = Role.Button, onClick = act)
-                .semantics { contentDescription = "$name, all places"; testTag = "native-places" }, Alignment.Center) { Words(name.take(1).uppercase().ifEmpty { "B" }, style = Type.body.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = palette.ink) }
+                .semantics { contentDescription = "$name, all places"; testTag = "native-places" }, Alignment.Center) { Words(firstLetter(name).ifEmpty { "B" }, style = Type.body.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = palette.ink) }
         }
         bars.tabs.forEach { tab ->
             val on = tab.id == open
             val back by animateColorAsState(if (on) palette.chosen else palette.chosen.copy(alpha = 0f), label = "capsule")
             // The open one takes the room its name needs, the others never share it.
-            Box(if (on) Modifier.weight(1f, false) else Modifier) {
+            Box(if (!on) Modifier else if (large) Modifier.bringIntoViewRequester(seen) else Modifier.weight(1f, false)) {
                 Row(Modifier.shadow(if (on) 5.dp else 0.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.25f), spotColor = Color.Black.copy(alpha = 0.25f)).background(back, CircleShape).clip(CircleShape).clickable(role = Role.Tab) { shell.choose(tab.id) }
                     .semantics { contentDescription = tab.label; selected = on; testTag = "tab-" + tab.id; tab.badge?.let { stateDescription = "$it new" } }
                     .height(38.dp).animateContentSize().padding(horizontal = if (on) 13.dp else 9.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) {
@@ -308,12 +350,13 @@ private fun Capsules(shell: Shell, bars: BarsState, modifier: Modifier) {
 
 @Composable
 private fun SearchBar(shell: Shell) {
-    var words by remember { mutableStateOf("") }
+    // Kept by the shell: a dialog above the search takes this field away for a while.
+    val words = shell.searched
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
+    LaunchedEffect(Unit) { if (words.isEmpty()) focus.requestFocus() }
     val manager = LocalFocusManager.current
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        SearchLine(words, "Search", Modifier.weight(1f).semantics { testTag = "search-field" }, focus, go = { manager.clearFocus(); shell.store.act(Part.search, "go") }) { words = it; shell.store.act(Part.search, "query", it) }
+        SearchLine(words, "Search", Modifier.weight(1f).semantics { testTag = "search-field" }, focus, go = { manager.clearFocus(); shell.store.act(Part.search, "go") }) { shell.searched = it; shell.store.act(Part.search, "query", it) }
         TextButton("Cancel") { shell.haptics.play(Haptics.Kind.Soft); manager.clearFocus(); shell.store.act(Part.search, "close") }
     }
 }
@@ -332,8 +375,9 @@ fun SearchLine(words: String, prompt: String, modifier: Modifier = Modifier, foc
 
 // Below
 
+/** What floats over something else keeps every tap to itself, also one that hits none of its signs. */
 @Composable
-fun Modifier.floats(shape: Shape = CircleShape): Modifier = shadow(10.dp, shape, ambientColor = Color.Black.copy(alpha = 0.3f), spotColor = Color.Black.copy(alpha = 0.3f)).background(if (palette.dark) palette.well else palette.card, shape).clip(shape)
+fun Modifier.floats(shape: Shape = CircleShape): Modifier = shadow(10.dp, shape, ambientColor = Color.Black.copy(alpha = 0.3f), spotColor = Color.Black.copy(alpha = 0.3f)).background(if (palette.dark) palette.well else palette.card, shape).clip(shape).pointerInput(Unit) {}
 
 /** The one row at the bottom: search, ask, something new. */
 @Composable
@@ -341,11 +385,15 @@ private fun BottomRow(shell: Shell, bars: BarsState, modifier: Modifier) {
     val safe = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val asks = bars.recording != null || !bars.talks && (bars.ask != null || bars.speak != null)
     Row(modifier.padding(horizontal = 16.dp).padding(bottom = lift(safe)).widthIn(max = 560.dp).fillMaxWidth().height(RowHeight), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-        if (!bars.talks) Round("magnifyingglass", "Search", "native-search") { shell.haptics.play(Haptics.Kind.Soft); shell.send("tab", "search") }
+        // With large letters a recording needs the whole row for its name, its time and "Stop".
+        val alone = bars.recording != null && largeText()
+        if (!bars.talks && !alone) Round("magnifyingglass", "Search", "native-search") { shell.haptics.play(Haptics.Kind.Soft); shell.send("tab", "search") }
         if (asks) Box(Modifier.weight(1f).fillMaxHeight().floats()) { bars.recording?.let { Recording(shell, it) } ?: AskLine(shell, bars) } else Spacer(Modifier.weight(1f))
         val made = bars.actions.firstOrNull { it.create == true && it.disabled != true }
-        if (!bars.talks && (bars.creates == true || made != null)) {
+        if (!bars.talks && !alone && (bars.creates == true || made != null)) {
             if (made != null && made.menu != true) Round("square.and.pencil", made.label, "native-create") { shell.press(made.id) }
+            // A button with a menu of its own ("New project") opens that one.
+            else if (made != null) AskedMenu(shell, made.id) { Round("square.and.pencil", made.label, "native-create", it) }
             else AskedMenu(shell, "create") { Round("square.and.pencil", "New", "native-create", it) }
         }
     }
