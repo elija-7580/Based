@@ -164,7 +164,7 @@ export async function main(argv: string[], io: { env?: Record<string, string | u
       // BSD-581: stdout gehört dem Protokoll; Meldungen nur auf stderr. Endet, wenn der Client stdin schließt.
       const upstream = new StreamableHTTPClientTransport(new URL(config.url + (process.env.BASED_MCP_TOOLS?.trim().toLowerCase() === "all" ? "/mcp?tools=all" : "/mcp")), { requestInit: { headers: { Authorization: `Bearer ${config.token}` } } });
       const local = new StdioServerTransport();
-      const done = bridge(local, upstream, (e) => err(`based mcp: ${e.message}`));
+      const done = bridge(local, upstream, (e) => err(`based mcp: ${e.message}`), config.fallback ? FALLBACK_NOTICE : undefined);
       process.stdin.once("end", () => void local.close());
       await done;
       return 0;

@@ -206,9 +206,14 @@ test("BSD-630: MCP-Adresse kopierbar – lokal auf der Seite und im Dialog, Serv
 
   await page.getByRole("button", { name: "Connect…" }).click();
   const dialog = page.getByTestId("ai-apps-dialog");
+  // Der Mac gleicht mit einem Server ab: dort liegen Mail und Seiten aller Geräte, also steht er zuerst da.
+  const target = dialog.getByTestId("ai-apps-target");
+  await expect(target.getByRole("radio", { name: "Server" })).toBeChecked();
+  await target.getByRole("radio", { name: "This Mac" }).click();
   await expect(dialog.getByTestId("ai-apps-local-mcp-value")).toHaveText("http://127.0.0.1:47822/mcp");
+  await expect(dialog.getByTestId("ai-apps-mac-elsewhere")).toBeVisible();
   await page.route("**/devices/mcp/commands", r => r.abort(), { times: 1 });
-  await dialog.getByTestId("ai-apps-target").getByRole("radio", { name: "Server" }).click();
+  await target.getByRole("radio", { name: "Server" }).click();
   const remote = dialog.getByTestId("ai-apps-server-mcp");
   await page.setViewportSize({ width: 900, height: 600 });
   await expect(remote.getByRole("button", { name: "Copy mcp address" })).toBeInViewport({ ratio: 1 });
