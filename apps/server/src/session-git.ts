@@ -11,6 +11,15 @@ import {error,json,type Router} from "./router.js";
 type Tree={cwd:string;root:string;branch:string;base:string};
 const conflict=(message:string)=>new CodingError(message,409);
 
+// Git reads the other entries under .git/worktrees while it adds one. Two at the same time can hit a half-written
+// entry ("failed to read .git/worktrees/…/commondir"), also from a linked checkout. So this server adds one at a time.
+let adding:Promise<unknown>=Promise.resolve();
+const oneAtATime=<T>(work:()=>Promise<T>):Promise<T>=>{
+  const next=adding.then(work,work);
+  adding=next.catch(()=>undefined);
+  return next;
+};
+
 /** Only trees registered by this server process may be removed. No branch deletion, force or implicit cleanup. */
 export class SessionGit{
   private created=new Map<string,Tree>();
@@ -28,7 +37,7 @@ export class SessionGit{
     const id=randomUUID(),branch="based/"+id;
     const parent=await worktreeDirectory(root);
     const cwd=join(parent,id);
-    await git(root,["worktree","add","--no-track","-b",branch,cwd,base]);
+    await oneAtATime(()=>git(root,["worktree","add","--no-track","-b",branch,cwd,base]));
     const tree={root,base,cwd,branch};
     this.created.set(cwd,tree);
     return tree;
