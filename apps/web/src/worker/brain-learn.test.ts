@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // Lernen aus Notizen, Worker-Seite: welche Seiten der BrainHost anbietet und was er daraus speichert.
-import { createPage, MemoryPersistence, WorkspaceStore } from "@based/core";
+import { contentFingerprint, createPage, IMPORT_FINGERPRINT_KEY, MemoryPersistence, WorkspaceStore, type Block, type WireRecord } from "@based/core";
 import { WorkspaceTools, type LearnCandidate } from "@based/brain";
 import { describe, expect, it } from "vitest";
 import { BrainHost } from "./brain.js";
@@ -67,5 +67,76 @@ describe("BrainHost: learning from notes", () => {
     expect(t.host.handle({ op: "personal", query: "anything" })).toBe("");
     t.host.handle({ op: "saveStyle", body: "- Short and direct." });
     expect(t.host.handle({ op: "personal", query: "anything" })).toContain("- Short and direct.");
+  });
+
+  describe("only from pages somebody really changed", () => {
+    /** Ein zweites Gerät schreibt, dieses bekommt es über Sync. */
+    function twoDevices() {
+      const t = setup();
+      const other = new WorkspaceStore({ node: "u", persistence: new MemoryPersistence() });
+      const id = createPage(other, { title: "Gr&ouml;&szlig;en" });
+      new WorkspaceTools(other).callSync("append_markdown", { page_id: id, markdown: "Alte Notiz." });
+      const text = other.children("b:" + id)[0]!;
+      other.transact("x", (tx) => tx.update(text, (b) => { b.text = "T&uuml;r &raquo; Haus"; }));
+      const sync = () => t.store.applyRemote(other.exportRecords().filter((r) => r.kind === "block"));
+      const settle = () => { sync(); t.host.handle({ op: "learnSave", pageID: id, suggestions: [] }); expect(t.candidates()).toEqual([]); };
+      return { ...t, other, id, text, sync, settle };
+    }
+
+    it("offers a page another device wrote, once", () => {
+      const t = twoDevices();
+      t.sync();
+      expect(t.candidates()).toMatchObject([{ id: t.id, remote: true }]);
+    });
+
+    it("ignores repaired characters, formatting, checking and moving, here and over sync", () => {
+      const t = twoDevices();
+      t.settle();
+      const edits: ((b: Block) => void)[] = [
+        (b) => { b.text = "Tür » Haus"; },
+        (b) => { b.text = [{ t: "Tür » ", m: { b: true } }, { t: "Haus" }]; },
+        (b) => { b.type = "todo"; b.props = { checked: true }; },
+        (b) => { b.sk = "zz"; },
+      ];
+      for (const f of edits) {
+        t.other.transact("fix", (tx) => tx.update(t.text, f));
+        t.sync();
+        expect(t.candidates()).toEqual([]);
+      }
+      t.store.transact("bold", (tx) => tx.update(t.text, (b) => { b.text = "Tür » Haus"; }));
+      expect(t.candidates()).toEqual([]);
+      t.other.transact("title", (tx) => tx.update(t.id, (b) => { b.text = "Größen"; }));
+      t.sync();
+      expect(t.candidates()).toEqual([]);
+      t.other.transact("type", (tx) => tx.update(t.text, (b) => { b.text = "Tür » Haus und Garten"; }));
+      t.sync();
+      expect(t.candidates().map((c) => c.id)).toEqual([t.id]);
+    });
+
+    it("ignores an import that arrives over sync until somebody edits it", () => {
+      const t = setup();
+      const block = (id: string, over: Partial<Block>): WireRecord => {
+        const b = { id, type: "text", parent: "b:imp", sk: "a", createdAt: 1, updatedAt: 1, stamp: { millis: 1, counter: 0, node: "u" }, ...over } as Block;
+        return { kind: "block", data: { ...b, [IMPORT_FINGERPRINT_KEY]: contentFingerprint(b) } };
+      };
+      const text = block("t1", { text: "Aus Notion." });
+      t.store.applyRemote([block("imp", { type: "page", parent: "w", text: "Import" }), text]);
+      expect(t.candidates()).toEqual([]);
+      t.store.applyRemote([{ kind: "block", data: { ...text.data, text: "Aus Notion, von mir ergänzt.", stamp: { millis: 2, counter: 0, node: "u" } } } as WireRecord]);
+      expect(t.candidates().map((c) => c.id)).toEqual(["imp"]);
+      // Ein Import, den auf dem anderen Gerät schon jemand bearbeitet hat, bevor er hier ankam.
+      const edited = block("t2", { parent: "b:imp2", text: "Vorher" });
+      t.store.applyRemote([block("imp2", { type: "page", parent: "w", text: "Zweiter" }), { kind: "block", data: { ...edited.data, text: "Nachher" } } as WireRecord]);
+      expect(t.candidates().map((c) => c.id)).toEqual(["imp", "imp2"]);
+    });
+
+    it("still notices a new transcript", () => {
+      const t = twoDevices();
+      t.other.transact("m", (tx) => tx.put({ kind: "block", data: { id: "tr", type: "transcript", parent: "b:" + t.id, sk: "b", createdAt: 1, updatedAt: 1, props: { segments: [] } } as unknown as Block }));
+      t.settle();
+      t.other.transact("m", (tx) => tx.update("tr", (b) => { b.props = { segments: [{ id: "s", t: "Hallo", s: 0, e: 1 }] } as never; }));
+      t.sync();
+      expect(t.candidates().map((c) => c.id)).toEqual([t.id]);
+    });
   });
 });
