@@ -3,7 +3,7 @@
 //
 // Bereich „Team“ (Elija 11.12.2026): was die Listen zeigen – rein, ohne DOM. Agenten (der Hauptagent zuerst) mit
 // Rolle und dem, was gerade läuft; Squads mit Leitung und Mitgliedern; die letzten Aufgaben mit Agent und Status.
-import { isFinished, needsUser, dependencyState, agentName, isRunFinished, resultLine, runActorName, MAIN_AGENT_ID, toMs, type AgentData, type AgentSnapshot, type Rec, type RunData, type RunStatus, type SquadData } from "@based/brain";
+import { isFinished, needsUser, dependencyState, agentName, isRunFinished, resultLine, runActorName, runOwnerID, MAIN_AGENT_ID, toMs, type AgentData, type AgentSnapshot, type Rec, type RunData, type RunStatus, type SquadData } from "@based/brain";
 import { dayStart } from "@based/brain/home";
 
 /** Was ein Agent gerade tut: arbeitet, wartet auf dich, hat Wartendes, ruht. */
@@ -60,7 +60,7 @@ export const statusLabel = (s: RunStatus) => STATUS[s] ?? s;
 const isWork = (r: Rec<RunData>) => r.data.kind === "subagent" || r.data.kind === "schedule";
 const openRuns = (runs: readonly Rec<RunData>[], f: (r: Rec<RunData>) => boolean) => runs.filter((r) => isWork(r) && !isRunFinished(r.data.status) && f(r)).length;
 
-const ownerOf = (r: Rec<RunData>) => r.data.agentID ?? MAIN_AGENT_ID;
+const ownerOf = (r: Rec<RunData>) => runOwnerID(r.data);
 
 /** Präsenz eines Agenten aus seinen offenen Läufen: laufend schlägt „braucht dich“ schlägt wartend. */
 export function presenceOf(runs: readonly Rec<RunData>[], agentID: string): Pick<AgentRow, "presence" | "now"> {
@@ -204,7 +204,7 @@ export function squadMap(snap: AgentSnapshot, squadID: string, nowMs = Date.now(
       : current.data.status === "queued" && dependencyState(current.data, byID) === "blocked" ? "Blocked" : STATUS[current.data.status];
     const transfers = mine.map(r => {
       const parent = byID.get(r.data.parentID!);
-      return { id: r.id, from: parent ? agentName(ownerOf(parent), agents) : "Earlier run", title: r.data.title || r.name };
+      return { id: r.id, from: parent ? runActorName({ ...parent.data, agentID: parent.data.agentID ?? MAIN_AGENT_ID }, (id) => agentName(id, agents)) : "Earlier run", title: r.data.title || r.name };
     });
     const role = agents.find((a) => a.id === id)?.data.role;
     return {

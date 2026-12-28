@@ -715,7 +715,7 @@ export function agentDetail(runID: string, snapshot: AgentSnapshot, nowMs: numbe
   }
   if (lands.length === 0) lands.push({ label: d.kind === "subagent" || d.kind === "schedule" ? "Result on this card and in its transcript" : "Inbox" });
   const timeline = runTimeline(runID, snapshot, nowMs)!;
-  const out: AgentDetail = { run, title: d.title || run.name, kindLabel: KIND_LABEL[d.kind], status: STATUS_LABEL[d.status], metrics, tree, lands, live: liveEntries(run, task), timeline };
+  const out: AgentDetail = { run, title: d.title || run.name, kindLabel: d.external && d.externalAgent ? d.externalAgent : KIND_LABEL[d.kind], status: STATUS_LABEL[d.status], metrics, tree, lands, live: liveEntries(run, task), timeline };
   if (task) out.task = task;
   if (project) out.project = project;
   return out;

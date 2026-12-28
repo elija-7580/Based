@@ -4,7 +4,7 @@
 // Codex über MCP) melden sich selbst und werden vom Runner weder gestartet noch als unterbrochen gemeldet.
 import { addRow, createPage, createTaskTracker, MemoryPersistence, pv, setValue, WorkspaceStore } from "@based/core";
 import { describe, expect, it } from "vitest";
-import { AgentRunner, AgentStore, fromMs, MAIN_AGENT_ID, ScriptedEngine, TaskRowAgents, type AgentRunBackend } from "../src/index.js";
+import { AgentRunner, AgentStore, fromMs, MAIN_AGENT_ID, ScriptedEngine, taskActivity, TaskRowAgents, type AgentRunBackend } from "../src/index.js";
 import { WorkspaceTools } from "../src/tools.js";
 
 function setup() {
@@ -228,6 +228,7 @@ describe("Agenten von außen übernehmen eine Aufgabe (based connect)", () => {
     expect(second).toContain(`Also open on this task: Claude Code, Running (run id: ${id})`);
     agents.updateRun(idIn(second), { status: "cancelled" });
 
+    expect(taskActivity(agents, row)!.map((x) => x.who)).toEqual(["Claude Code", "Codex"]);
     ok("update_run", { id, status: "done", result: "Changed the button on branch fix/login." });
     await new Promise((r) => setTimeout(r, 0));
     link.flush();
