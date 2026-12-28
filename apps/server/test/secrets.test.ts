@@ -22,8 +22,15 @@ afterEach(async () => { for (const f of cleanup.splice(0).reverse()) await f(); 
 const headers = { Authorization: `Bearer ${TOKEN}`, "Content-Type": "application/json" };
 
 const { utils } = ssh;
-const key = utils.generateKeyPairSync("ed25519"), locked = utils.generateKeyPairSync("ed25519", { passphrase: "open-sesame", cipher: "aes256-ctr", rounds: 4 });
-const hostKeys = [utils.generateKeyPairSync("ed25519").private, utils.generateKeyPairSync("ed25519").private];
+/** ssh2 1.17 schreibt rund jeden 150. Schlüssel so, dass es ihn selbst nicht mehr lesen kann. Dann noch einmal. */
+function pair(options?: { passphrase: string; cipher: string; rounds: number }) {
+  for (;;) {
+    const made = utils.generateKeyPairSync("ed25519", options);
+    if (!(utils.parseKey(made.private, options?.passphrase) instanceof Error)) return made;
+  }
+}
+const key = pair(), locked = pair({ passphrase: "open-sesame", cipher: "aes256-ctr", rounds: 4 });
+const hostKeys = [pair().private, pair().private];
 const PASSWORD = "correct-horse-battery";
 
 /** Führt nichts aus: „echo“ gibt den Befehl zurück, `cat` das, was hineinkam. */
