@@ -1,0 +1,1575 @@
+Timestamp               Ty Process[PID:TID]
+2026-12-28 14:31:49.136 Df Based[19184:e6d0] [com.apple.dt.xctest:Default] Received request to fetch matches for query: ↪︎ Descendants matching type Button
+    ↪︎ Elements matching predicate '"native-places" IN identifiers' (First Match)
+2026-12-28 14:31:49.136 Df Based[19184:e756] [com.apple.dt.xctest:Default] Evaluating query:
+ ↪︎ Descendants matching type Button
+    ↪︎ Elements matching predicate '"native-places" IN identifiers' (First Match)
+2026-12-28 14:31:49.136 Df Based[19184:e756] [com.apple.dt.xctest:Default] Getting root element snapshot
+2026-12-28 14:31:49.136 Df Based[19184:e756] [com.apple.dt.xctest:Default] Returning faulting root node. Data source will be attached when needed on MT.
+2026-12-28 14:31:49.136 Df Based[19184:e756] [com.apple.dt.xctest:Default] Decomposed transformers into first match sequences:
+↪︎ Descendants matching type Button
+    ↪︎ Elements matching predicate '"native-places" IN identifiers' (First Match)
+2026-12-28 14:31:49.136 Df Based[19184:e756] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[not MT]: about to CFRunLoopPerform
+2026-12-28 14:31:49.137 Df Based[19184:e756] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[not MT]: waiting with 30.00s responsiveness timeout
+2026-12-28 14:31:49.137 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[MT]: inside CFRunLoopPerform
+2026-12-28 14:31:49.137 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[MT]: MT responded in time (won the race to the busy flag)
+2026-12-28 14:31:49.137 Df Based[19184:e756] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[not MT]: waiting 60.00s for work to complete
+2026-12-28 14:31:49.137 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] XCTElementQuery: set data source for rootElementSnapshot to <XCTAutomationSession: 0x101c7c3c0>
+2026-12-28 14:31:49.137 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Beginning first match sequence for input App element pid: 19184 with transformers 
+↪︎ Descendants matching type Button
+    ↪︎ Elements matching predicate '"native-places" IN identifiers' (First Match)
+2026-12-28 14:31:49.137 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Current tree:
+0x13e6e4b40 <App element pid: 19184>
+2026-12-28 14:31:49.137 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeChildren for App element pid: 19184
+2026-12-28 14:31:49.137 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.138 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] App element pid: 19184 (App element pid: 19184) faulted in {
+    "XC_kAXXCAttributeChildren" =     (
+        "AX element pid: 19184, elementOrHash.elementID: 4327030784.4"
+    );
+}: (no error) for children using XC_kAXXCAttributeChildren
+2026-12-28 14:31:49.138 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] [First Match] iteration with input App element pid: 19184 and transformer `Descendants matching type Button`
+2026-12-28 14:31:49.138 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 19184, elementOrHash.elementID: 4327030784.4
+2026-12-28 14:31:49.138 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.138 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] AX element pid: 19184, elementOrHash.elementID: 4327030784.4 (AX element pid: 19184, elementOrHash.elementID: 4327030784.4) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 2;
+    "XC_kAXXCAttributeElementBaseType" = UIWindow;
+    "XC_kAXXCAttributeElementType" = UIWindow;
+    "XC_kAXXCAttributeTraits" = 0;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 14:31:49.138 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Computed elementType Window.
+2026-12-28 14:31:49.138 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeChildren for AX element pid: 19184, elementOrHash.elementID: 4327030784.4
+2026-12-28 14:31:49.138 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.139 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Window (AX element pid: 19184, elementOrHash.elementID: 4327030784.4) faulted in {
+    "XC_kAXXCAttributeChildren" =     (
+        "AX element pid: 19184, elementOrHash.elementID: 4344087040.5"
+    );
+}: (no error) for children using XC_kAXXCAttributeChildren
+2026-12-28 14:31:49.139 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 19184, elementOrHash.elementID: 4344087040.5
+2026-12-28 14:31:49.139 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.139 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] AX element pid: 19184, elementOrHash.elementID: 4344087040.5 (AX element pid: 19184, elementOrHash.elementID: 4344087040.5) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 0;
+    "XC_kAXXCAttributeElementBaseType" = UITransitionView;
+    "XC_kAXXCAttributeElementType" = UITransitionView;
+    "XC_kAXXCAttributeTraits" = 0;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 14:31:49.139 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Computed elementType Other.
+2026-12-28 14:31:49.139 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeChildren for AX element pid: 19184, elementOrHash.elementID: 4344087040.5
+2026-12-28 14:31:49.139 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.139 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Other (AX element pid: 19184, elementOrHash.elementID: 4344087040.5) faulted in {
+    "XC_kAXXCAttributeChildren" =     (
+        "AX element pid: 19184, elementOrHash.elementID: 4343520128.6"
+    );
+}: (no error) for children using XC_kAXXCAttributeChildren
+2026-12-28 14:31:49.139 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 19184, elementOrHash.elementID: 4343520128.6
+2026-12-28 14:31:49.139 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.140 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] AX element pid: 19184, elementOrHash.elementID: 4343520128.6 (AX element pid: 19184, elementOrHash.elementID: 4343520128.6) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 0;
+    "XC_kAXXCAttributeElementBaseType" = UIDropShadowView;
+    "XC_kAXXCAttributeElementType" = UIDropShadowView;
+    "XC_kAXXCAttributeTraits" = 0;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 14:31:49.140 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Computed elementType Other.
+2026-12-28 14:31:49.140 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeChildren for AX element pid: 19184, elementOrHash.elementID: 4343520128.6
+2026-12-28 14:31:49.140 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.140 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Other (AX element pid: 19184, elementOrHash.elementID: 4343520128.6) faulted in {
+    "XC_kAXXCAttributeChildren" =     (
+        "AX element pid: 19184, elementOrHash.elementID: 4341863232.7"
+    );
+}: (no error) for children using XC_kAXXCAttributeChildren
+2026-12-28 14:31:49.140 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 19184, elementOrHash.elementID: 4341863232.7
+2026-12-28 14:31:49.140 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.140 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] AX element pid: 19184, elementOrHash.elementID: 4341863232.7 (AX element pid: 19184, elementOrHash.elementID: 4341863232.7) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 0;
+    "XC_kAXXCAttributeElementBaseType" = UIView;
+    "XC_kAXXCAttributeElementType" = UIView;
+    "XC_kAXXCAttributeTraits" = 8589934592;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 14:31:49.140 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Computed elementType Other.
+2026-12-28 14:31:49.140 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeChildren for AX element pid: 19184, elementOrHash.elementID: 4341863232.7
+2026-12-28 14:31:49.141 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.141 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Other (AX element pid: 19184, elementOrHash.elementID: 4341863232.7) faulted in {
+    "XC_kAXXCAttributeChildren" =     (
+        "AX element pid: 19184, elementOrHash.elementID: 4341432320.37"
+    );
+}: (no error) for children using XC_kAXXCAttributeChildren
+2026-12-28 14:31:49.141 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 19184, elementOrHash.elementID: 4341432320.37
+2026-12-28 14:31:49.141 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.141 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] AX element pid: 19184, elementOrHash.elementID: 4341432320.37 (AX element pid: 19184, elementOrHash.elementID: 4341432320.37) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 0;
+    "XC_kAXXCAttributeElementBaseType" = UILayoutContainerView;
+    "XC_kAXXCAttributeElementType" = UILayoutContainerView;
+    "XC_kAXXCAttributeTraits" = 8589934592;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 14:31:49.141 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Computed elementType Other.
+2026-12-28 14:31:49.141 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeChildren for AX element pid: 19184, elementOrHash.elementID: 4341432320.37
+2026-12-28 14:31:49.143 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.144 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Other (AX element pid: 19184, elementOrHash.elementID: 4341432320.37) faulted in {
+    "XC_kAXXCAttributeChildren" =     (
+        "AX element pid: 19184, elementOrHash.elementID: 4343427840.38",
+        "AX element pid: 19184, elementOrHash.elementID: 4341439936.39",
+        "AX element pid: 19184, elementOrHash.elementID: 4326727168.40",
+        "AX element pid: 19184, elementOrHash.elementID: 4344905216.41",
+        "AX element pid: 19184, elementOrHash.elementID: 4344093696.42"
+    );
+}: (no error) for children using XC_kAXXCAttributeChildren
+2026-12-28 14:31:49.144 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 19184, elementOrHash.elementID: 4343427840.38
+2026-12-28 14:31:49.144 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.144 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] AX element pid: 19184, elementOrHash.elementID: 4343427840.38 (AX element pid: 19184, elementOrHash.elementID: 4343427840.38) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 21;
+    "XC_kAXXCAttributeElementBaseType" = UINavigationBar;
+    "XC_kAXXCAttributeElementType" = UINavigationBar;
+    "XC_kAXXCAttributeTraits" = 8589934592;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 14:31:49.144 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Computed elementType NavigationBar.
+2026-12-28 14:31:49.144 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 19184, elementOrHash.elementID: 4341439936.39
+2026-12-28 14:31:49.144 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.145 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] AX element pid: 19184, elementOrHash.elementID: 4341439936.39 (AX element pid: 19184, elementOrHash.elementID: 4341439936.39) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 0;
+    "XC_kAXXCAttributeElementBaseType" = UINavigationTransitionView;
+    "XC_kAXXCAttributeElementType" = UINavigationTransitionView;
+    "XC_kAXXCAttributeTraits" = 8589934592;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 14:31:49.145 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Computed elementType Other.
+2026-12-28 14:31:49.145 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 19184, elementOrHash.elementID: 4326727168.40
+2026-12-28 14:31:49.145 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.145 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] AX element pid: 19184, elementOrHash.elementID: 4326727168.40 (AX element pid: 19184, elementOrHash.elementID: 4326727168.40) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 46;
+    "XC_kAXXCAttributeElementBaseType" = UIScrollView;
+    "XC_kAXXCAttributeElementType" = UIScrollView;
+    "XC_kAXXCAttributeTraits" = 8589934592;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 14:31:49.145 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Computed elementType ScrollView.
+2026-12-28 14:31:49.145 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 19184, elementOrHash.elementID: 4344905216.41
+2026-12-28 14:31:49.145 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.145 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] AX element pid: 19184, elementOrHash.elementID: 4344905216.41 (AX element pid: 19184, elementOrHash.elementID: 4344905216.41) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 0;
+    "XC_kAXXCAttributeElementBaseType" = "_UIFloatingBarContainerView";
+    "XC_kAXXCAttributeElementType" = "_UIFloatingBarContainerView";
+    "XC_kAXXCAttributeTraits" = 8589934592;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 14:31:49.146 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Computed elementType Other.
+2026-12-28 14:31:49.146 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 19184, elementOrHash.elementID: 4344093696.42
+2026-12-28 14:31:49.146 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.146 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] AX element pid: 19184, elementOrHash.elementID: 4344093696.42 (AX element pid: 19184, elementOrHash.elementID: 4344093696.42) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 0;
+    "XC_kAXXCAttributeElementBaseType" = UIStackView;
+    "XC_kAXXCAttributeElementType" = "Based.BottomRow";
+    "XC_kAXXCAttributeTraits" = 8589934592;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 14:31:49.146 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Computed elementType Other.
+2026-12-28 14:31:49.146 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeChildren for AX element pid: 19184, elementOrHash.elementID: 4343427840.38
+2026-12-28 14:31:49.152 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.152 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] NavigationBar (AX element pid: 19184, elementOrHash.elementID: 4343427840.38) faulted in {
+    "XC_kAXXCAttributeChildren" =     (
+        "AX element pid: 19184, elementOrHash.elementID: 4341314688.43",
+        "AX element pid: 19184, elementOrHash.elementID: 5360198400.471"
+    );
+}: (no error) for children using XC_kAXXCAttributeChildren
+2026-12-28 14:31:49.152 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 19184, elementOrHash.elementID: 4341314688.43
+2026-12-28 14:31:49.152 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.152 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] AX element pid: 19184, elementOrHash.elementID: 4341314688.43 (AX element pid: 19184, elementOrHash.elementID: 4341314688.43) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 0;
+    "XC_kAXXCAttributeElementBaseType" = UIView;
+    "XC_kAXXCAttributeElementType" = "Based.CapsuleRow";
+    "XC_kAXXCAttributeTraits" = 8589934592;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 14:31:49.153 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Computed elementType Other.
+2026-12-28 14:31:49.153 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 19184, elementOrHash.elementID: 5360198400.471
+2026-12-28 14:31:49.153 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.153 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] AX element pid: 19184, elementOrHash.elementID: 5360198400.471 (AX element pid: 19184, elementOrHash.elementID: 5360198400.471) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 9;
+    "XC_kAXXCAttributeElementBaseType" = "_UIButtonBarButton";
+    "XC_kAXXCAttributeElementType" = "_UIButtonBarButton";
+    "XC_kAXXCAttributeTraits" = 8589934593;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 14:31:49.153 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Computed elementType Button.
+2026-12-28 14:31:49.153 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] [First Match] iteration with input Button and transformer `Elements matching predicate '"native-places" IN identifiers'`
+2026-12-28 14:31:49.153 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeLabel for AX element pid: 19184, elementOrHash.elementID: 5360198400.471
+2026-12-28 14:31:49.153 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.153 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Checking 'More' for privileged AX value slot attributes
+2026-12-28 14:31:49.153 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Button (AX element pid: 19184, elementOrHash.elementID: 5360198400.471) faulted in {
+    "XC_kAXXCAttributeLabel" = More;
+}: (no error) for label using XC_kAXXCAttributeLabel
+2026-12-28 14:31:49.154 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeValue for AX element pid: 19184, elementOrHash.elementID: 5360198400.471
+2026-12-28 14:31:49.154 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.154 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Button, label: 'More' (AX element pid: 19184, elementOrHash.elementID: 5360198400.471) faulted in {
+}: (no error) for value using XC_kAXXCAttributeValue
+2026-12-28 14:31:49.154 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributePlaceholderValue for AX element pid: 19184, elementOrHash.elementID: 5360198400.471
+2026-12-28 14:31:49.154 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.154 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Button, label: 'More' (AX element pid: 19184, elementOrHash.elementID: 5360198400.471) faulted in {
+}: (no error) for placeholderValue using XC_kAXXCAttributePlaceholderValue
+2026-12-28 14:31:49.154 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeIdentifier for AX element pid: 19184, elementOrHash.elementID: 5360198400.471
+2026-12-28 14:31:49.154 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.154 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Button, label: 'More' (AX element pid: 19184, elementOrHash.elementID: 5360198400.471) faulted in {
+    "XC_kAXXCAttributeIdentifier" = "native-More";
+}: (no error) for identifier using XC_kAXXCAttributeIdentifier
+2026-12-28 14:31:49.154 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] [First Match] no match found for transformer `Elements matching predicate '"native-places" IN identifiers'`
+2026-12-28 14:31:49.154 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeChildren for AX element pid: 19184, elementOrHash.elementID: 4341439936.39
+2026-12-28 14:31:49.154 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.155 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Other (AX element pid: 19184, elementOrHash.elementID: 4341439936.39) faulted in {
+    "XC_kAXXCAttributeChildren" =     (
+        "AX element pid: 19184, elementOrHash.elementID: 4341472704.44"
+    );
+}: (no error) for children using XC_kAXXCAttributeChildren
+2026-12-28 14:31:49.155 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 19184, elementOrHash.elementID: 4341472704.44
+2026-12-28 14:31:49.155 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.155 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] AX element pid: 19184, elementOrHash.elementID: 4341472704.44 (AX element pid: 19184, elementOrHash.elementID: 4341472704.44) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 0;
+    "XC_kAXXCAttributeElementBaseType" = UIViewControllerWrapperView;
+    "XC_kAXXCAttributeElementType" = UIViewControllerWrapperView;
+    "XC_kAXXCAttributeTraits" = 8589934592;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 14:31:49.155 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Computed elementType Other.
+2026-12-28 14:31:49.155 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeChildren for AX element pid: 19184, elementOrHash.elementID: 4326727168.40
+2026-12-28 14:31:49.155 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.156 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] ScrollView (AX element pid: 19184, elementOrHash.elementID: 4326727168.40) faulted in {
+    "XC_kAXXCAttributeChildren" =     (
+        "AX element pid: 19184, elementOrHash.elementID: 4341365632.45",
+        "AX element pid: 19184, elementOrHash.elementID: 4341267328.46",
+        "AX element pid: 19184, elementOrHash.elementID: 4341623296.47",
+        "AX element pid: 19184, elementOrHash.elementID: 4341623296.47"
+    );
+}: (no error) for children using XC_kAXXCAttributeChildren
+2026-12-28 14:31:49.156 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 19184, elementOrHash.elementID: 4341365632.45
+2026-12-28 14:31:49.156 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.156 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] AX element pid: 19184, elementOrHash.elementID: 4341365632.45 (AX element pid: 19184, elementOrHash.elementID: 4341365632.45) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 0;
+    "XC_kAXXCAttributeElementBaseType" = "_UITouchPassthroughView";
+    "XC_kAXXCAttributeElementType" = "_UITouchPassthroughView";
+    "XC_kAXXCAttributeTraits" = 8589934592;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 14:31:49.156 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Computed elementType Other.
+2026-12-28 14:31:49.156 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 19184, elementOrHash.elementID: 4341267328.46
+2026-12-28 14:31:49.156 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.156 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] AX element pid: 19184, elementOrHash.elementID: 4341267328.46 (AX element pid: 19184, elementOrHash.elementID: 4341267328.46) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 0;
+    "XC_kAXXCAttributeElementBaseType" = "_UITouchPassthroughView";
+    "XC_kAXXCAttributeElementType" = "_UITouchPassthroughView";
+    "XC_kAXXCAttributeTraits" = 8589934592;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 14:31:49.156 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Computed elementType Other.
+2026-12-28 14:31:49.156 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 19184, elementOrHash.elementID: 4341623296.47
+2026-12-28 14:31:49.157 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.157 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] AX element pid: 19184, elementOrHash.elementID: 4341623296.47 (AX element pid: 19184, elementOrHash.elementID: 4341623296.47) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 0;
+    "XC_kAXXCAttributeElementBaseType" = "_UIScrollViewScrollIndicator";
+    "XC_kAXXCAttributeElementType" = "_UIScrollViewScrollIndicator";
+    "XC_kAXXCAttributeTraits" = 8589938688;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 14:31:49.157 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Computed elementType Other.
+2026-12-28 14:31:49.157 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 19184, elementOrHash.elementID: 4341623296.47
+2026-12-28 14:31:49.157 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.157 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] AX element pid: 19184, elementOrHash.elementID: 4341623296.47 (AX element pid: 19184, elementOrHash.elementID: 4341623296.47) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 0;
+    "XC_kAXXCAttributeElementBaseType" = "_UIScrollViewScrollIndicator";
+    "XC_kAXXCAttributeElementType" = "_UIScrollViewScrollIndicator";
+    "XC_kAXXCAttributeTraits" = 8589938688;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 14:31:49.157 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Computed elementType Other.
+2026-12-28 14:31:49.158 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeChildren for AX element pid: 19184, elementOrHash.elementID: 4344905216.41
+2026-12-28 14:31:49.158 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.158 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Other (AX element pid: 19184, elementOrHash.elementID: 4344905216.41) faulted in {
+    "XC_kAXXCAttributeChildren" =     (
+        "AX element pid: 19184, elementOrHash.elementID: 4341618688.48"
+    );
+}: (no error) for children using XC_kAXXCAttributeChildren
+2026-12-28 14:31:49.158 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 19184, elementOrHash.elementID: 4341618688.48
+2026-12-28 14:31:49.158 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.158 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] AX element pid: 19184, elementOrHash.elementID: 4341618688.48 (AX element pid: 19184, elementOrHash.elementID: 4341618688.48) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 0;
+    "XC_kAXXCAttributeElementBaseType" = "_TtGC5UIKitP10$186ecd81022FloatingBarHostingViewVS_20FloatingBarContainer_";
+    "XC_kAXXCAttributeElementType" = "_TtGC5UIKitP10$186ecd81022FloatingBarHostingViewVS_20FloatingBarContainer_";
+    "XC_kAXXCAttributeTraits" = 8589934592;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 14:31:49.158 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Computed elementType Other.
+2026-12-28 14:31:49.158 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeChildren for AX element pid: 19184, elementOrHash.elementID: 4344093696.42
+2026-12-28 14:31:49.159 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.159 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Other (AX element pid: 19184, elementOrHash.elementID: 4344093696.42) faulted in {
+    "XC_kAXXCAttributeChildren" =     (
+        "AX element pid: 19184, elementOrHash.elementID: 4341371264.49",
+        "AX element pid: 19184, elementOrHash.elementID: 4341371712.174",
+        "AX element pid: 19184, elementOrHash.elementID: 4341372160.175"
+    );
+}: (no error) for children using XC_kAXXCAttributeChildren
+2026-12-28 14:31:49.159 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 19184, elementOrHash.elementID: 4341371264.49
+2026-12-28 14:31:49.159 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.159 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] AX element pid: 19184, elementOrHash.elementID: 4341371264.49 (AX element pid: 19184, elementOrHash.elementID: 4341371264.49) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 0;
+    "XC_kAXXCAttributeElementBaseType" = UIView;
+    "XC_kAXXCAttributeElementType" = "Based.FloatingView";
+    "XC_kAXXCAttributeTraits" = 8589934592;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 14:31:49.159 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Computed elementType Other.
+2026-12-28 14:31:49.159 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 19184, elementOrHash.elementID: 4341371712.174
+2026-12-28 14:31:49.159 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.159 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] AX element pid: 19184, elementOrHash.elementID: 4341371712.174 (AX element pid: 19184, elementOrHash.elementID: 4341371712.174) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 0;
+    "XC_kAXXCAttributeElementBaseType" = UIView;
+    "XC_kAXXCAttributeElementType" = "Based.FloatingView";
+    "XC_kAXXCAttributeTraits" = 8589934592;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 14:31:49.159 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Computed elementType Other.
+2026-12-28 14:31:49.160 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 19184, elementOrHash.elementID: 4341372160.175
+2026-12-28 14:31:49.160 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.160 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] AX element pid: 19184, elementOrHash.elementID: 4341372160.175 (AX element pid: 19184, elementOrHash.elementID: 4341372160.175) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 0;
+    "XC_kAXXCAttributeElementBaseType" = UIView;
+    "XC_kAXXCAttributeElementType" = "Based.FloatingView";
+    "XC_kAXXCAttributeTraits" = 8589934592;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 14:31:49.160 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Computed elementType Other.
+2026-12-28 14:31:49.160 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeChildren for AX element pid: 19184, elementOrHash.elementID: 4341314688.43
+2026-12-28 14:31:49.160 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.160 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Other (AX element pid: 19184, elementOrHash.elementID: 4341314688.43) faulted in {
+    "XC_kAXXCAttributeChildren" =     (
+        "AX element pid: 19184, elementOrHash.elementID: 4341305280.51"
+    );
+}: (no error) for children using XC_kAXXCAttributeChildren
+2026-12-28 14:31:49.160 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 19184, elementOrHash.elementID: 4341305280.51
+2026-12-28 14:31:49.160 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.160 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] AX element pid: 19184, elementOrHash.elementID: 4341305280.51 (AX element pid: 19184, elementOrHash.elementID: 4341305280.51) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 0;
+    "XC_kAXXCAttributeElementBaseType" = UIStackView;
+    "XC_kAXXCAttributeElementType" = "_TtC5BasedP33_0644415A7274222BD4598BCF67E643C812CapsuleStack";
+    "XC_kAXXCAttributeTraits" = 8589934592;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 14:31:49.161 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Computed elementType Other.
+2026-12-28 14:31:49.161 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeChildren for AX element pid: 19184, elementOrHash.elementID: 5360198400.471
+2026-12-28 14:31:49.161 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.161 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Button, identifier: 'native-More', label: 'More' (AX element pid: 19184, elementOrHash.elementID: 5360198400.471) faulted in {
+    "XC_kAXXCAttributeChildren" =     (
+    );
+}: (no error) for children using XC_kAXXCAttributeChildren
+2026-12-28 14:31:49.162 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeChildren for AX element pid: 19184, elementOrHash.elementID: 4341472704.44
+2026-12-28 14:31:49.162 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.162 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Other (AX element pid: 19184, elementOrHash.elementID: 4341472704.44) faulted in {
+    "XC_kAXXCAttributeChildren" =     (
+        "AX element pid: 19184, elementOrHash.elementID: 4341471360.52"
+    );
+}: (no error) for children using XC_kAXXCAttributeChildren
+2026-12-28 14:31:49.162 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 19184, elementOrHash.elementID: 4341471360.52
+2026-12-28 14:31:49.162 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.162 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] AX element pid: 19184, elementOrHash.elementID: 4341471360.52 (AX element pid: 19184, elementOrHash.elementID: 4341471360.52) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 0;
+    "XC_kAXXCAttributeElementBaseType" = UIView;
+    "XC_kAXXCAttributeElementType" = UIView;
+    "XC_kAXXCAttributeTraits" = 8589934592;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 14:31:49.162 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Computed elementType Other.
+2026-12-28 14:31:49.162 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeChildren for AX element pid: 19184, elementOrHash.elementID: 4341365632.45
+2026-12-28 14:31:49.163 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.163 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Other (AX element pid: 19184, elementOrHash.elementID: 4341365632.45) faulted in {
+    "XC_kAXXCAttributeChildren" =     (
+        "AX element pid: 19184, elementOrHash.elementID: 4341480320.53"
+    );
+}: (no error) for children using XC_kAXXCAttributeChildren
+2026-12-28 14:31:49.163 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 19184, elementOrHash.elementID: 4341480320.53
+2026-12-28 14:31:49.163 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.163 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] AX element pid: 19184, elementOrHash.elementID: 4341480320.53 (AX element pid: 19184, elementOrHash.elementID: 4341480320.53) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 0;
+    "XC_kAXXCAttributeElementBaseType" = "_TtCC5UIKit20ScrollEdgeEffectView12BackdropView";
+    "XC_kAXXCAttributeElementType" = "_TtCC5UIKit20ScrollEdgeEffectView12BackdropView";
+    "XC_kAXXCAttributeTraits" = 8589934592;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 14:31:49.163 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Computed elementType Other.
+2026-12-28 14:31:49.163 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeChildren for AX element pid: 19184, elementOrHash.elementID: 4341267328.46
+2026-12-28 14:31:49.164 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.164 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Other (AX element pid: 19184, elementOrHash.elementID: 4341267328.46) faulted in {
+    "XC_kAXXCAttributeChildren" =     (
+        "AX element pid: 19184, elementOrHash.elementID: 5315562624.54"
+    );
+}: (no error) for children using XC_kAXXCAttributeChildren
+2026-12-28 14:31:49.164 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 19184, elementOrHash.elementID: 5315562624.54
+2026-12-28 14:31:49.164 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.164 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] AX element pid: 19184, elementOrHash.elementID: 5315562624.54 (AX element pid: 19184, elementOrHash.elementID: 5315562624.54) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 0;
+    "XC_kAXXCAttributeElementBaseType" = "UIKit.ScrollEdgeEffectView";
+    "XC_kAXXCAttributeElementType" = "UIKit.ScrollEdgeEffectView";
+    "XC_kAXXCAttributeTraits" = 8589934592;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 14:31:49.164 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Computed elementType Other.
+2026-12-28 14:31:49.164 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeChildren for AX element pid: 19184, elementOrHash.elementID: 4341623296.47
+2026-12-28 14:31:49.164 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.164 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Other (AX element pid: 19184, elementOrHash.elementID: 4341623296.47) faulted in {
+    "XC_kAXXCAttributeChildren" =     (
+        "AX element pid: 19184, elementOrHash.elementID: 4341443968.55"
+    );
+}: (no error) for children using XC_kAXXCAttributeChildren
+2026-12-28 14:31:49.164 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 19184, elementOrHash.elementID: 4341443968.55
+2026-12-28 14:31:49.165 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.165 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] AX element pid: 19184, elementOrHash.elementID: 4341443968.55 (AX element pid: 19184, elementOrHash.elementID: 4341443968.55) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 0;
+    "XC_kAXXCAttributeElementBaseType" = UIView;
+    "XC_kAXXCAttributeElementType" = UIView;
+    "XC_kAXXCAttributeTraits" = 8589934592;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 14:31:49.165 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Computed elementType Other.
+2026-12-28 14:31:49.165 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeChildren for AX element pid: 19184, elementOrHash.elementID: 4341623296.47
+2026-12-28 14:31:49.165 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.165 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Other (AX element pid: 19184, elementOrHash.elementID: 4341623296.47) faulted in {
+    "XC_kAXXCAttributeChildren" =     (
+        "AX element pid: 19184, elementOrHash.elementID: 4341443968.55"
+    );
+}: (no error) for children using XC_kAXXCAttributeChildren
+2026-12-28 14:31:49.165 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 19184, elementOrHash.elementID: 4341443968.55
+2026-12-28 14:31:49.165 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.166 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] AX element pid: 19184, elementOrHash.elementID: 4341443968.55 (AX element pid: 19184, elementOrHash.elementID: 4341443968.55) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 0;
+    "XC_kAXXCAttributeElementBaseType" = UIView;
+    "XC_kAXXCAttributeElementType" = UIView;
+    "XC_kAXXCAttributeTraits" = 8589934592;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 14:31:49.166 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Computed elementType Other.
+2026-12-28 14:31:49.166 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeChildren for AX element pid: 19184, elementOrHash.elementID: 4341618688.48
+2026-12-28 14:31:49.166 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.166 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Other (AX element pid: 19184, elementOrHash.elementID: 4341618688.48) faulted in {
+    "XC_kAXXCAttributeChildren" =     (
+    );
+}: (no error) for children using XC_kAXXCAttributeChildren
+2026-12-28 14:31:49.166 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeChildren for AX element pid: 19184, elementOrHash.elementID: 4341371264.49
+2026-12-28 14:31:49.166 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.166 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Other (AX element pid: 19184, elementOrHash.elementID: 4341371264.49) faulted in {
+    "XC_kAXXCAttributeChildren" =     (
+        "AX element pid: 19184, elementOrHash.elementID: 4341608320.56"
+    );
+}: (no error) for children using XC_kAXXCAttributeChildren
+2026-12-28 14:31:49.166 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 19184, elementOrHash.elementID: 4341608320.56
+2026-12-28 14:31:49.166 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.166 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] AX element pid: 19184, elementOrHash.elementID: 4341608320.56 (AX element pid: 19184, elementOrHash.elementID: 4341608320.56) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 0;
+    "XC_kAXXCAttributeElementBaseType" = UIVisualEffectView;
+    "XC_kAXXCAttributeElementType" = UIVisualEffectView;
+    "XC_kAXXCAttributeTraits" = 8589934592;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 14:31:49.166 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Computed elementType Other.
+2026-12-28 14:31:49.167 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeChildren for AX element pid: 19184, elementOrHash.elementID: 4341371712.174
+2026-12-28 14:31:49.167 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.167 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Other (AX element pid: 19184, elementOrHash.elementID: 4341371712.174) faulted in {
+    "XC_kAXXCAttributeChildren" =     (
+        "AX element pid: 19184, elementOrHash.elementID: 4341610880.176"
+    );
+}: (no error) for children using XC_kAXXCAttributeChildren
+2026-12-28 14:31:49.167 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 19184, elementOrHash.elementID: 4341610880.176
+2026-12-28 14:31:49.167 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.167 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] AX element pid: 19184, elementOrHash.elementID: 4341610880.176 (AX element pid: 19184, elementOrHash.elementID: 4341610880.176) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 0;
+    "XC_kAXXCAttributeElementBaseType" = UIVisualEffectView;
+    "XC_kAXXCAttributeElementType" = UIVisualEffectView;
+    "XC_kAXXCAttributeTraits" = 8589934592;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 14:31:49.167 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Computed elementType Other.
+2026-12-28 14:31:49.167 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeChildren for AX element pid: 19184, elementOrHash.elementID: 4341372160.175
+2026-12-28 14:31:49.167 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.167 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Other (AX element pid: 19184, elementOrHash.elementID: 4341372160.175) faulted in {
+    "XC_kAXXCAttributeChildren" =     (
+        "AX element pid: 19184, elementOrHash.elementID: 5315559424.177"
+    );
+}: (no error) for children using XC_kAXXCAttributeChildren
+2026-12-28 14:31:49.167 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 19184, elementOrHash.elementID: 5315559424.177
+2026-12-28 14:31:49.167 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.168 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] AX element pid: 19184, elementOrHash.elementID: 5315559424.177 (AX element pid: 19184, elementOrHash.elementID: 5315559424.177) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 0;
+    "XC_kAXXCAttributeElementBaseType" = UIVisualEffectView;
+    "XC_kAXXCAttributeElementType" = UIVisualEffectView;
+    "XC_kAXXCAttributeTraits" = 8589934592;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 14:31:49.168 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Computed elementType Other.
+2026-12-28 14:31:49.168 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeChildren for AX element pid: 19184, elementOrHash.elementID: 4341305280.51
+2026-12-28 14:31:49.168 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.168 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Other (AX element pid: 19184, elementOrHash.elementID: 4341305280.51) faulted in {
+    "XC_kAXXCAttributeChildren" =     (
+        "AX element pid: 19184, elementOrHash.elementID: 4343423232.57",
+        "AX element pid: 19184, elementOrHash.elementID: 5315716736.58",
+        "AX element pid: 19184, elementOrHash.elementID: 5315717632.59",
+        "AX element pid: 19184, elementOrHash.elementID: 5315718528.60",
+        "AX element pid: 19184, elementOrHash.elementID: 5315719424.61"
+    );
+}: (no error) for children using XC_kAXXCAttributeChildren
+2026-12-28 14:31:49.168 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 19184, elementOrHash.elementID: 4343423232.57
+2026-12-28 14:31:49.168 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.169 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] AX element pid: 19184, elementOrHash.elementID: 4343423232.57 (AX element pid: 19184, elementOrHash.elementID: 4343423232.57) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 9;
+    "XC_kAXXCAttributeElementBaseType" = UIButton;
+    "XC_kAXXCAttributeElementType" = "_TtC5BasedP33_0644415A7274222BD4598BCF67E643C812PlacesButton";
+    "XC_kAXXCAttributeTraits" = 8589934593;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 14:31:49.169 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Computed elementType Button.
+2026-12-28 14:31:49.169 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] [First Match] iteration with input Button and transformer `Elements matching predicate '"native-places" IN identifiers'`
+2026-12-28 14:31:49.169 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeLabel for AX element pid: 19184, elementOrHash.elementID: 4343423232.57
+2026-12-28 14:31:49.169 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.169 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Checking 'My Workspace, all places' for privileged AX value slot attributes
+2026-12-28 14:31:49.169 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Button (AX element pid: 19184, elementOrHash.elementID: 4343423232.57) faulted in {
+    "XC_kAXXCAttributeLabel" = "My Workspace, all places";
+}: (no error) for label using XC_kAXXCAttributeLabel
+2026-12-28 14:31:49.169 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeValue for AX element pid: 19184, elementOrHash.elementID: 4343423232.57
+2026-12-28 14:31:49.169 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.169 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Button, label: 'My Workspace, all places' (AX element pid: 19184, elementOrHash.elementID: 4343423232.57) faulted in {
+}: (no error) for value using XC_kAXXCAttributeValue
+2026-12-28 14:31:49.169 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributePlaceholderValue for AX element pid: 19184, elementOrHash.elementID: 4343423232.57
+2026-12-28 14:31:49.169 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.169 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Button, label: 'My Workspace, all places' (AX element pid: 19184, elementOrHash.elementID: 4343423232.57) faulted in {
+}: (no error) for placeholderValue using XC_kAXXCAttributePlaceholderValue
+2026-12-28 14:31:49.170 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeIdentifier for AX element pid: 19184, elementOrHash.elementID: 4343423232.57
+2026-12-28 14:31:49.170 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.170 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Button, label: 'My Workspace, all places' (AX element pid: 19184, elementOrHash.elementID: 4343423232.57) faulted in {
+    "XC_kAXXCAttributeIdentifier" = "native-places";
+}: (no error) for identifier using XC_kAXXCAttributeIdentifier
+2026-12-28 14:31:49.170 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] [First Match] match found and no more transformers in the current sequence - done, returning Button, identifier: 'native-places', label: 'My Workspace, all places'
+2026-12-28 14:31:49.170 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] [First Match] unioned related elements {(
+)} from {(
+)}
+2026-12-28 14:31:49.171 Df Based[19184:e756] [com.apple.dt.xctest:Default] Current tree:
+0x13e6e4b40 <App element pid: 19184>
+  Window, 0x13e6e7ac0 <AX element pid: 19184, elementOrHash.elementID: 4327030784.4>
+    Other, 0x13e6e6940 <AX element pid: 19184, elementOrHash.elementID: 4344087040.5>
+      Other, 0x13cf20000 <AX element pid: 19184, elementOrHash.elementID: 4343520128.6>
+        Other, 0x13cf203c0 <AX element pid: 19184, elementOrHash.elementID: 4341863232.7>
+          Other, 0x13ee2bd40 <AX element pid: 19184, elementOrHash.elementID: 4341432320.37>
+            NavigationBar, 0x102fe7980 <AX element pid: 19184, elementOrHash.elementID: 4343427840.38>
+              Other, 0x16b62c3c0 <AX element pid: 19184, elementOrHash.elementID: 4341314688.43>
+                Other, 0x16b62f840 <AX element pid: 19184, elementOrHash.elementID: 4341305280.51>
+                  Button, 0x16b62d040, identifier: 'native-places', label: 'My Workspace, all places' <AX element pid: 19184, elementOrHash.elementID: 4343423232.57>
+                  0x16b62ebc0 <AX element pid: 19184, elementOrHash.elementID: 5315716736.58>
+                  0x16b62df40 <AX element pid: 19184, elementOrHash.elementID: 5315717632.59>
+                  0x16b62f5c0 <AX element pid: 19184, elementOrHash.elementID: 5315718528.60>
+                  0x16b62cdc0 <AX element pid: 19184, elementOrHash.elementID: 5315719424.61>
+              Button, 0x16b62ca00, identifier: 'native-More', label: 'More' <AX element pid: 19184, elementOrHash.elementID: 5360198400.471>
+            Other, 0x102fe75c0 <AX element pid: 19184, elementOrHash.elementID: 4341439936.39>
+              Other, 0x16b62c280 <AX element pid: 19184, elementOrHash.elementID: 4341472704.44>
+                Other, 0x16b62d540 <AX element pid: 19184, elementOrHash.elementID: 4341471360.52>
+            ScrollView, 0x102fe52c0 <AX element pid: 19184, elementOrHash.elementID: 4326727168.40>
+              Other, 0x16b62c000 <AX element pid: 19184, elementOrHash.elementID: 4341365632.45>
+                Other, 0x16b62e940 <AX element pid: 19184, elementOrHash.elementID: 4341480320.53>
+              Other, 0x16b62c140 <AX element pid: 19184, elementOrHash.elementID: 4341267328.46>
+                Other, 0x16b62e440 <AX element pid: 19184, elementOrHash.elementID: 5315562624.54>
+              Other, 0x16b62f340 <AX element pid: 19184, elementOrHash.elementID: 4341623296.47>
+                Other, 0x16b62ea80 <AX element pid: 19184, elementOrHash.elementID: 4341443968.55>
+              Other, 0x16b62c780 <AX element pid: 19184, elementOrHash.elementID: 4341623296.47>
+                Other, 0x16b62ed00 <AX element pid: 19184, elementOrHash.elementID: 4341443968.55>
+            Other, 0x16b62cb40 <AX element pid: 19184, elementOrHash.elementID: 4344905216.41>
+              Other, 0x16b62d2c0 <AX element pid: 19184, elementOrHash.elementID: 4341618688.48>
+            Other, 0x16b62cc80 <AX element pid: 19184, elementOrHash.elementID: 4344093696.42>
+              Other, 0x16b62e1c0 <AX element pid: 19184, elementOrHash.elementID: 4341371264.49>
+                Other, 0x16b62e300 <AX element pid: 19184, elementOrHash.elementID: 4341608320.56>
+              Other, 0x16b62f980 <AX element pid: 19184, elementOrHash.elementID: 4341371712.174>
+                Other, 0x16b62fc00 <AX element pid: 19184, elementOrHash.elementID: 4341610880.176>
+              Other, 0x16b62c500 <AX element pid: 19184, elementOrHash.elementID: 4341372160.175>
+                Other, 0x16b62fe80 <AX element pid: 19184, elementOrHash.elementID: 5315559424.177>
+2026-12-28 14:31:49.171 Df Based[19184:e756] [com.apple.dt.xctest:Default] Query ↪︎ Descendants matching type Button
+    ↪︎ Elements matching predicate '"native-places" IN identifiers' (First Match) found matching snapshots: {(
+    Button, identifier: 'native-places', label: 'My Workspace, all places'
+)} (error: (null))
+2026-12-28 14:31:49.171 Df Based[19184:e756] [com.apple.dt.xctest:Default] Replying to query ↪︎ Descendants matching type Button
+    ↪︎ Elements matching predicate '"native-places" IN identifiers' (First Match) with results: <XCTElementQueryResults: 0x13f794ae0> (error: (null))
+2026-12-28 14:31:49.179 Df Based[19184:e756] [com.apple.dt.xctest:Default] Received request to notify when the main run loop is idle
+2026-12-28 14:31:49.179 Df Based[19184:e756] [com.apple.dt.xctest:Default] Idle notifier finished setting up run loop observer
+2026-12-28 14:31:49.179 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Idle notifier run loop observer fired
+2026-12-28 14:31:49.179 Df Based[19184:e756] [com.apple.dt.xctest:Default] Received request to notify when animations are idle
+2026-12-28 14:31:49.179 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Sending main run loop idle reply
+2026-12-28 14:31:49.179 Df Based[19184:e756] [com.apple.dt.xctest:Default] Sending animations idle reply with error: (null)
+2026-12-28 14:31:49.183 Df Based[19184:e756] [com.apple.dt.xctest:Default] Received request to fetch matches for query: ↪︎ Descendants matching type Button
+    ↪︎ Elements matching predicate '"native-places" IN identifiers' (First Match)
+2026-12-28 14:31:49.183 Df Based[19184:e756] [com.apple.dt.xctest:Default] Evaluating query:
+ ↪︎ Descendants matching type Button
+    ↪︎ Elements matching predicate '"native-places" IN identifiers' (First Match)
+2026-12-28 14:31:49.183 Df Based[19184:e756] [com.apple.dt.xctest:Default] Getting root element snapshot
+2026-12-28 14:31:49.183 Df Based[19184:e756] [com.apple.dt.xctest:Default] Returning faulting root node. Data source will be attached when needed on MT.
+2026-12-28 14:31:49.183 Df Based[19184:e756] [com.apple.dt.xctest:Default] Decomposed transformers into first match sequences:
+↪︎ Descendants matching type Button
+    ↪︎ Elements matching predicate '"native-places" IN identifiers' (First Match)
+2026-12-28 14:31:49.183 Df Based[19184:e756] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[not MT]: about to CFRunLoopPerform
+2026-12-28 14:31:49.183 Df Based[19184:e756] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[not MT]: waiting with 30.00s responsiveness timeout
+2026-12-28 14:31:49.183 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[MT]: inside CFRunLoopPerform
+2026-12-28 14:31:49.184 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[MT]: MT responded in time (won the race to the busy flag)
+2026-12-28 14:31:49.184 Df Based[19184:e756] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[not MT]: waiting 60.00s for work to complete
+2026-12-28 14:31:49.184 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] XCTElementQuery: set data source for rootElementSnapshot to <XCTAutomationSession: 0x101c7c3c0>
+2026-12-28 14:31:49.184 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Beginning first match sequence for input App element pid: 19184 with transformers 
+↪︎ Descendants matching type Button
+    ↪︎ Elements matching predicate '"native-places" IN identifiers' (First Match)
+2026-12-28 14:31:49.184 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Current tree:
+0x16b62f200 <App element pid: 19184>
+2026-12-28 14:31:49.185 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeChildren for App element pid: 19184
+2026-12-28 14:31:49.185 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.185 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] App element pid: 19184 (App element pid: 19184) faulted in {
+    "XC_kAXXCAttributeChildren" =     (
+        "AX element pid: 19184, elementOrHash.elementID: 4327030784.4"
+    );
+}: (no error) for children using XC_kAXXCAttributeChildren
+2026-12-28 14:31:49.185 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] [First Match] iteration with input App element pid: 19184 and transformer `Descendants matching type Button`
+2026-12-28 14:31:49.185 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 19184, elementOrHash.elementID: 4327030784.4
+2026-12-28 14:31:49.185 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.185 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] AX element pid: 19184, elementOrHash.elementID: 4327030784.4 (AX element pid: 19184, elementOrHash.elementID: 4327030784.4) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 2;
+    "XC_kAXXCAttributeElementBaseType" = UIWindow;
+    "XC_kAXXCAttributeElementType" = UIWindow;
+    "XC_kAXXCAttributeTraits" = 0;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 14:31:49.185 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Computed elementType Window.
+2026-12-28 14:31:49.186 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeChildren for AX element pid: 19184, elementOrHash.elementID: 4327030784.4
+2026-12-28 14:31:49.186 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.186 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Window (AX element pid: 19184, elementOrHash.elementID: 4327030784.4) faulted in {
+    "XC_kAXXCAttributeChildren" =     (
+        "AX element pid: 19184, elementOrHash.elementID: 4344087040.5"
+    );
+}: (no error) for children using XC_kAXXCAttributeChildren
+2026-12-28 14:31:49.186 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 19184, elementOrHash.elementID: 4344087040.5
+2026-12-28 14:31:49.186 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.186 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] AX element pid: 19184, elementOrHash.elementID: 4344087040.5 (AX element pid: 19184, elementOrHash.elementID: 4344087040.5) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 0;
+    "XC_kAXXCAttributeElementBaseType" = UITransitionView;
+    "XC_kAXXCAttributeElementType" = UITransitionView;
+    "XC_kAXXCAttributeTraits" = 0;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 14:31:49.186 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Computed elementType Other.
+2026-12-28 14:31:49.186 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeChildren for AX element pid: 19184, elementOrHash.elementID: 4344087040.5
+2026-12-28 14:31:49.186 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.186 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Other (AX element pid: 19184, elementOrHash.elementID: 4344087040.5) faulted in {
+    "XC_kAXXCAttributeChildren" =     (
+        "AX element pid: 19184, elementOrHash.elementID: 4343520128.6"
+    );
+}: (no error) for children using XC_kAXXCAttributeChildren
+2026-12-28 14:31:49.186 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 19184, elementOrHash.elementID: 4343520128.6
+2026-12-28 14:31:49.187 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.187 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] AX element pid: 19184, elementOrHash.elementID: 4343520128.6 (AX element pid: 19184, elementOrHash.elementID: 4343520128.6) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 0;
+    "XC_kAXXCAttributeElementBaseType" = UIDropShadowView;
+    "XC_kAXXCAttributeElementType" = UIDropShadowView;
+    "XC_kAXXCAttributeTraits" = 0;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 14:31:49.187 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Computed elementType Other.
+2026-12-28 14:31:49.187 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeChildren for AX element pid: 19184, elementOrHash.elementID: 4343520128.6
+2026-12-28 14:31:49.187 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.187 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Other (AX element pid: 19184, elementOrHash.elementID: 4343520128.6) faulted in {
+    "XC_kAXXCAttributeChildren" =     (
+        "AX element pid: 19184, elementOrHash.elementID: 4341863232.7"
+    );
+}: (no error) for children using XC_kAXXCAttributeChildren
+2026-12-28 14:31:49.187 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 19184, elementOrHash.elementID: 4341863232.7
+2026-12-28 14:31:49.187 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.188 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] AX element pid: 19184, elementOrHash.elementID: 4341863232.7 (AX element pid: 19184, elementOrHash.elementID: 4341863232.7) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 0;
+    "XC_kAXXCAttributeElementBaseType" = UIView;
+    "XC_kAXXCAttributeElementType" = UIView;
+    "XC_kAXXCAttributeTraits" = 8589934592;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 14:31:49.188 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Computed elementType Other.
+2026-12-28 14:31:49.188 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeChildren for AX element pid: 19184, elementOrHash.elementID: 4341863232.7
+2026-12-28 14:31:49.188 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.188 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Other (AX element pid: 19184, elementOrHash.elementID: 4341863232.7) faulted in {
+    "XC_kAXXCAttributeChildren" =     (
+        "AX element pid: 19184, elementOrHash.elementID: 4341432320.37"
+    );
+}: (no error) for children using XC_kAXXCAttributeChildren
+2026-12-28 14:31:49.188 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 19184, elementOrHash.elementID: 4341432320.37
+2026-12-28 14:31:49.188 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.188 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] AX element pid: 19184, elementOrHash.elementID: 4341432320.37 (AX element pid: 19184, elementOrHash.elementID: 4341432320.37) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 0;
+    "XC_kAXXCAttributeElementBaseType" = UILayoutContainerView;
+    "XC_kAXXCAttributeElementType" = UILayoutContainerView;
+    "XC_kAXXCAttributeTraits" = 8589934592;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 14:31:49.189 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Computed elementType Other.
+2026-12-28 14:31:49.189 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeChildren for AX element pid: 19184, elementOrHash.elementID: 4341432320.37
+2026-12-28 14:31:49.191 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.191 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Other (AX element pid: 19184, elementOrHash.elementID: 4341432320.37) faulted in {
+    "XC_kAXXCAttributeChildren" =     (
+        "AX element pid: 19184, elementOrHash.elementID: 4343427840.38",
+        "AX element pid: 19184, elementOrHash.elementID: 4341439936.39",
+        "AX element pid: 19184, elementOrHash.elementID: 4326727168.40",
+        "AX element pid: 19184, elementOrHash.elementID: 4344905216.41",
+        "AX element pid: 19184, elementOrHash.elementID: 4344093696.42"
+    );
+}: (no error) for children using XC_kAXXCAttributeChildren
+2026-12-28 14:31:49.191 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 19184, elementOrHash.elementID: 4343427840.38
+2026-12-28 14:31:49.191 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.191 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] AX element pid: 19184, elementOrHash.elementID: 4343427840.38 (AX element pid: 19184, elementOrHash.elementID: 4343427840.38) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 21;
+    "XC_kAXXCAttributeElementBaseType" = UINavigationBar;
+    "XC_kAXXCAttributeElementType" = UINavigationBar;
+    "XC_kAXXCAttributeTraits" = 8589934592;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 14:31:49.191 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Computed elementType NavigationBar.
+2026-12-28 14:31:49.191 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 19184, elementOrHash.elementID: 4341439936.39
+2026-12-28 14:31:49.191 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.192 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] AX element pid: 19184, elementOrHash.elementID: 4341439936.39 (AX element pid: 19184, elementOrHash.elementID: 4341439936.39) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 0;
+    "XC_kAXXCAttributeElementBaseType" = UINavigationTransitionView;
+    "XC_kAXXCAttributeElementType" = UINavigationTransitionView;
+    "XC_kAXXCAttributeTraits" = 8589934592;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 14:31:49.192 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Computed elementType Other.
+2026-12-28 14:31:49.192 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 19184, elementOrHash.elementID: 4326727168.40
+2026-12-28 14:31:49.192 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.192 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] AX element pid: 19184, elementOrHash.elementID: 4326727168.40 (AX element pid: 19184, elementOrHash.elementID: 4326727168.40) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 46;
+    "XC_kAXXCAttributeElementBaseType" = UIScrollView;
+    "XC_kAXXCAttributeElementType" = UIScrollView;
+    "XC_kAXXCAttributeTraits" = 8589934592;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 14:31:49.192 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Computed elementType ScrollView.
+2026-12-28 14:31:49.192 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 19184, elementOrHash.elementID: 4344905216.41
+2026-12-28 14:31:49.193 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.193 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] AX element pid: 19184, elementOrHash.elementID: 4344905216.41 (AX element pid: 19184, elementOrHash.elementID: 4344905216.41) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 0;
+    "XC_kAXXCAttributeElementBaseType" = "_UIFloatingBarContainerView";
+    "XC_kAXXCAttributeElementType" = "_UIFloatingBarContainerView";
+    "XC_kAXXCAttributeTraits" = 8589934592;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 14:31:49.193 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Computed elementType Other.
+2026-12-28 14:31:49.193 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 19184, elementOrHash.elementID: 4344093696.42
+2026-12-28 14:31:49.193 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.193 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] AX element pid: 19184, elementOrHash.elementID: 4344093696.42 (AX element pid: 19184, elementOrHash.elementID: 4344093696.42) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 0;
+    "XC_kAXXCAttributeElementBaseType" = UIStackView;
+    "XC_kAXXCAttributeElementType" = "Based.BottomRow";
+    "XC_kAXXCAttributeTraits" = 8589934592;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 14:31:49.193 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Computed elementType Other.
+2026-12-28 14:31:49.194 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeChildren for AX element pid: 19184, elementOrHash.elementID: 4343427840.38
+2026-12-28 14:31:49.208 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.208 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] NavigationBar (AX element pid: 19184, elementOrHash.elementID: 4343427840.38) faulted in {
+    "XC_kAXXCAttributeChildren" =     (
+        "AX element pid: 19184, elementOrHash.elementID: 4341314688.43",
+        "AX element pid: 19184, elementOrHash.elementID: 5360198400.471"
+    );
+}: (no error) for children using XC_kAXXCAttributeChildren
+2026-12-28 14:31:49.209 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 19184, elementOrHash.elementID: 4341314688.43
+2026-12-28 14:31:49.209 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.209 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] AX element pid: 19184, elementOrHash.elementID: 4341314688.43 (AX element pid: 19184, elementOrHash.elementID: 4341314688.43) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 0;
+    "XC_kAXXCAttributeElementBaseType" = UIView;
+    "XC_kAXXCAttributeElementType" = "Based.CapsuleRow";
+    "XC_kAXXCAttributeTraits" = 8589934592;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 14:31:49.209 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Computed elementType Other.
+2026-12-28 14:31:49.209 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 19184, elementOrHash.elementID: 5360198400.471
+2026-12-28 14:31:49.209 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.209 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] AX element pid: 19184, elementOrHash.elementID: 5360198400.471 (AX element pid: 19184, elementOrHash.elementID: 5360198400.471) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 9;
+    "XC_kAXXCAttributeElementBaseType" = "_UIButtonBarButton";
+    "XC_kAXXCAttributeElementType" = "_UIButtonBarButton";
+    "XC_kAXXCAttributeTraits" = 8589934593;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 14:31:49.210 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Computed elementType Button.
+2026-12-28 14:31:49.210 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] [First Match] iteration with input Button and transformer `Elements matching predicate '"native-places" IN identifiers'`
+2026-12-28 14:31:49.210 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeLabel for AX element pid: 19184, elementOrHash.elementID: 5360198400.471
+2026-12-28 14:31:49.210 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.210 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Checking 'More' for privileged AX value slot attributes
+2026-12-28 14:31:49.210 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Button (AX element pid: 19184, elementOrHash.elementID: 5360198400.471) faulted in {
+    "XC_kAXXCAttributeLabel" = More;
+}: (no error) for label using XC_kAXXCAttributeLabel
+2026-12-28 14:31:49.210 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeValue for AX element pid: 19184, elementOrHash.elementID: 5360198400.471
+2026-12-28 14:31:49.210 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.210 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Button, label: 'More' (AX element pid: 19184, elementOrHash.elementID: 5360198400.471) faulted in {
+}: (no error) for value using XC_kAXXCAttributeValue
+2026-12-28 14:31:49.211 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributePlaceholderValue for AX element pid: 19184, elementOrHash.elementID: 5360198400.471
+2026-12-28 14:31:49.211 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.211 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Button, label: 'More' (AX element pid: 19184, elementOrHash.elementID: 5360198400.471) faulted in {
+}: (no error) for placeholderValue using XC_kAXXCAttributePlaceholderValue
+2026-12-28 14:31:49.211 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeIdentifier for AX element pid: 19184, elementOrHash.elementID: 5360198400.471
+2026-12-28 14:31:49.211 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.211 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Button, label: 'More' (AX element pid: 19184, elementOrHash.elementID: 5360198400.471) faulted in {
+    "XC_kAXXCAttributeIdentifier" = "native-More";
+}: (no error) for identifier using XC_kAXXCAttributeIdentifier
+2026-12-28 14:31:49.211 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] [First Match] no match found for transformer `Elements matching predicate '"native-places" IN identifiers'`
+2026-12-28 14:31:49.211 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeChildren for AX element pid: 19184, elementOrHash.elementID: 4341439936.39
+2026-12-28 14:31:49.212 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.212 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Other (AX element pid: 19184, elementOrHash.elementID: 4341439936.39) faulted in {
+    "XC_kAXXCAttributeChildren" =     (
+        "AX element pid: 19184, elementOrHash.elementID: 4341472704.44"
+    );
+}: (no error) for children using XC_kAXXCAttributeChildren
+2026-12-28 14:31:49.212 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 19184, elementOrHash.elementID: 4341472704.44
+2026-12-28 14:31:49.212 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.212 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] AX element pid: 19184, elementOrHash.elementID: 4341472704.44 (AX element pid: 19184, elementOrHash.elementID: 4341472704.44) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 0;
+    "XC_kAXXCAttributeElementBaseType" = UIViewControllerWrapperView;
+    "XC_kAXXCAttributeElementType" = UIViewControllerWrapperView;
+    "XC_kAXXCAttributeTraits" = 8589934592;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 14:31:49.212 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Computed elementType Other.
+2026-12-28 14:31:49.212 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeChildren for AX element pid: 19184, elementOrHash.elementID: 4326727168.40
+2026-12-28 14:31:49.212 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.212 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] ScrollView (AX element pid: 19184, elementOrHash.elementID: 4326727168.40) faulted in {
+    "XC_kAXXCAttributeChildren" =     (
+        "AX element pid: 19184, elementOrHash.elementID: 4341365632.45",
+        "AX element pid: 19184, elementOrHash.elementID: 4341267328.46",
+        "AX element pid: 19184, elementOrHash.elementID: 4341623296.47",
+        "AX element pid: 19184, elementOrHash.elementID: 4341623296.47"
+    );
+}: (no error) for children using XC_kAXXCAttributeChildren
+2026-12-28 14:31:49.213 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 19184, elementOrHash.elementID: 4341365632.45
+2026-12-28 14:31:49.213 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.213 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] AX element pid: 19184, elementOrHash.elementID: 4341365632.45 (AX element pid: 19184, elementOrHash.elementID: 4341365632.45) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 0;
+    "XC_kAXXCAttributeElementBaseType" = "_UITouchPassthroughView";
+    "XC_kAXXCAttributeElementType" = "_UITouchPassthroughView";
+    "XC_kAXXCAttributeTraits" = 8589934592;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 14:31:49.213 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Computed elementType Other.
+2026-12-28 14:31:49.213 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 19184, elementOrHash.elementID: 4341267328.46
+2026-12-28 14:31:49.213 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.213 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] AX element pid: 19184, elementOrHash.elementID: 4341267328.46 (AX element pid: 19184, elementOrHash.elementID: 4341267328.46) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 0;
+    "XC_kAXXCAttributeElementBaseType" = "_UITouchPassthroughView";
+    "XC_kAXXCAttributeElementType" = "_UITouchPassthroughView";
+    "XC_kAXXCAttributeTraits" = 8589934592;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 14:31:49.214 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Computed elementType Other.
+2026-12-28 14:31:49.214 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 19184, elementOrHash.elementID: 4341623296.47
+2026-12-28 14:31:49.214 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.214 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] AX element pid: 19184, elementOrHash.elementID: 4341623296.47 (AX element pid: 19184, elementOrHash.elementID: 4341623296.47) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 0;
+    "XC_kAXXCAttributeElementBaseType" = "_UIScrollViewScrollIndicator";
+    "XC_kAXXCAttributeElementType" = "_UIScrollViewScrollIndicator";
+    "XC_kAXXCAttributeTraits" = 8589938688;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 14:31:49.214 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Computed elementType Other.
+2026-12-28 14:31:49.214 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 19184, elementOrHash.elementID: 4341623296.47
+2026-12-28 14:31:49.214 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.215 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] AX element pid: 19184, elementOrHash.elementID: 4341623296.47 (AX element pid: 19184, elementOrHash.elementID: 4341623296.47) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 0;
+    "XC_kAXXCAttributeElementBaseType" = "_UIScrollViewScrollIndicator";
+    "XC_kAXXCAttributeElementType" = "_UIScrollViewScrollIndicator";
+    "XC_kAXXCAttributeTraits" = 8589938688;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 14:31:49.215 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Computed elementType Other.
+2026-12-28 14:31:49.215 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeChildren for AX element pid: 19184, elementOrHash.elementID: 4344905216.41
+2026-12-28 14:31:49.215 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.216 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Other (AX element pid: 19184, elementOrHash.elementID: 4344905216.41) faulted in {
+    "XC_kAXXCAttributeChildren" =     (
+        "AX element pid: 19184, elementOrHash.elementID: 4341618688.48"
+    );
+}: (no error) for children using XC_kAXXCAttributeChildren
+2026-12-28 14:31:49.216 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 19184, elementOrHash.elementID: 4341618688.48
+2026-12-28 14:31:49.216 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.216 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] AX element pid: 19184, elementOrHash.elementID: 4341618688.48 (AX element pid: 19184, elementOrHash.elementID: 4341618688.48) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 0;
+    "XC_kAXXCAttributeElementBaseType" = "_TtGC5UIKitP10$186ecd81022FloatingBarHostingViewVS_20FloatingBarContainer_";
+    "XC_kAXXCAttributeElementType" = "_TtGC5UIKitP10$186ecd81022FloatingBarHostingViewVS_20FloatingBarContainer_";
+    "XC_kAXXCAttributeTraits" = 8589934592;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 14:31:49.217 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Computed elementType Other.
+2026-12-28 14:31:49.217 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeChildren for AX element pid: 19184, elementOrHash.elementID: 4344093696.42
+2026-12-28 14:31:49.218 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.218 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Other (AX element pid: 19184, elementOrHash.elementID: 4344093696.42) faulted in {
+    "XC_kAXXCAttributeChildren" =     (
+        "AX element pid: 19184, elementOrHash.elementID: 4341371264.49",
+        "AX element pid: 19184, elementOrHash.elementID: 4341371712.174",
+        "AX element pid: 19184, elementOrHash.elementID: 4341372160.175"
+    );
+}: (no error) for children using XC_kAXXCAttributeChildren
+2026-12-28 14:31:49.219 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 19184, elementOrHash.elementID: 4341371264.49
+2026-12-28 14:31:49.219 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.219 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] AX element pid: 19184, elementOrHash.elementID: 4341371264.49 (AX element pid: 19184, elementOrHash.elementID: 4341371264.49) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 0;
+    "XC_kAXXCAttributeElementBaseType" = UIView;
+    "XC_kAXXCAttributeElementType" = "Based.FloatingView";
+    "XC_kAXXCAttributeTraits" = 8589934592;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 14:31:49.220 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Computed elementType Other.
+2026-12-28 14:31:49.220 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 19184, elementOrHash.elementID: 4341371712.174
+2026-12-28 14:31:49.221 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.222 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] AX element pid: 19184, elementOrHash.elementID: 4341371712.174 (AX element pid: 19184, elementOrHash.elementID: 4341371712.174) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 0;
+    "XC_kAXXCAttributeElementBaseType" = UIView;
+    "XC_kAXXCAttributeElementType" = "Based.FloatingView";
+    "XC_kAXXCAttributeTraits" = 8589934592;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 14:31:49.222 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Computed elementType Other.
+2026-12-28 14:31:49.222 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 19184, elementOrHash.elementID: 4341372160.175
+2026-12-28 14:31:49.223 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.223 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] AX element pid: 19184, elementOrHash.elementID: 4341372160.175 (AX element pid: 19184, elementOrHash.elementID: 4341372160.175) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 0;
+    "XC_kAXXCAttributeElementBaseType" = UIView;
+    "XC_kAXXCAttributeElementType" = "Based.FloatingView";
+    "XC_kAXXCAttributeTraits" = 8589934592;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 14:31:49.223 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Computed elementType Other.
+2026-12-28 14:31:49.223 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeChildren for AX element pid: 19184, elementOrHash.elementID: 4341314688.43
+2026-12-28 14:31:49.224 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.224 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Other (AX element pid: 19184, elementOrHash.elementID: 4341314688.43) faulted in {
+    "XC_kAXXCAttributeChildren" =     (
+        "AX element pid: 19184, elementOrHash.elementID: 4341305280.51"
+    );
+}: (no error) for children using XC_kAXXCAttributeChildren
+2026-12-28 14:31:49.224 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 19184, elementOrHash.elementID: 4341305280.51
+2026-12-28 14:31:49.224 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.224 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] AX element pid: 19184, elementOrHash.elementID: 4341305280.51 (AX element pid: 19184, elementOrHash.elementID: 4341305280.51) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 0;
+    "XC_kAXXCAttributeElementBaseType" = UIStackView;
+    "XC_kAXXCAttributeElementType" = "_TtC5BasedP33_0644415A7274222BD4598BCF67E643C812CapsuleStack";
+    "XC_kAXXCAttributeTraits" = 8589934592;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 14:31:49.224 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Computed elementType Other.
+2026-12-28 14:31:49.224 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeChildren for AX element pid: 19184, elementOrHash.elementID: 5360198400.471
+2026-12-28 14:31:49.224 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.224 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Button, identifier: 'native-More', label: 'More' (AX element pid: 19184, elementOrHash.elementID: 5360198400.471) faulted in {
+    "XC_kAXXCAttributeChildren" =     (
+    );
+}: (no error) for children using XC_kAXXCAttributeChildren
+2026-12-28 14:31:49.224 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeChildren for AX element pid: 19184, elementOrHash.elementID: 4341472704.44
+2026-12-28 14:31:49.224 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.225 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Other (AX element pid: 19184, elementOrHash.elementID: 4341472704.44) faulted in {
+    "XC_kAXXCAttributeChildren" =     (
+        "AX element pid: 19184, elementOrHash.elementID: 4341471360.52"
+    );
+}: (no error) for children using XC_kAXXCAttributeChildren
+2026-12-28 14:31:49.225 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 19184, elementOrHash.elementID: 4341471360.52
+2026-12-28 14:31:49.225 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.225 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] AX element pid: 19184, elementOrHash.elementID: 4341471360.52 (AX element pid: 19184, elementOrHash.elementID: 4341471360.52) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 0;
+    "XC_kAXXCAttributeElementBaseType" = UIView;
+    "XC_kAXXCAttributeElementType" = UIView;
+    "XC_kAXXCAttributeTraits" = 8589934592;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 14:31:49.225 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Computed elementType Other.
+2026-12-28 14:31:49.225 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeChildren for AX element pid: 19184, elementOrHash.elementID: 4341365632.45
+2026-12-28 14:31:49.225 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.225 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Other (AX element pid: 19184, elementOrHash.elementID: 4341365632.45) faulted in {
+    "XC_kAXXCAttributeChildren" =     (
+        "AX element pid: 19184, elementOrHash.elementID: 4341480320.53"
+    );
+}: (no error) for children using XC_kAXXCAttributeChildren
+2026-12-28 14:31:49.225 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 19184, elementOrHash.elementID: 4341480320.53
+2026-12-28 14:31:49.225 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.225 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] AX element pid: 19184, elementOrHash.elementID: 4341480320.53 (AX element pid: 19184, elementOrHash.elementID: 4341480320.53) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 0;
+    "XC_kAXXCAttributeElementBaseType" = "_TtCC5UIKit20ScrollEdgeEffectView12BackdropView";
+    "XC_kAXXCAttributeElementType" = "_TtCC5UIKit20ScrollEdgeEffectView12BackdropView";
+    "XC_kAXXCAttributeTraits" = 8589934592;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 14:31:49.226 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Computed elementType Other.
+2026-12-28 14:31:49.226 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeChildren for AX element pid: 19184, elementOrHash.elementID: 4341267328.46
+2026-12-28 14:31:49.226 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.226 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Other (AX element pid: 19184, elementOrHash.elementID: 4341267328.46) faulted in {
+    "XC_kAXXCAttributeChildren" =     (
+        "AX element pid: 19184, elementOrHash.elementID: 5315562624.54"
+    );
+}: (no error) for children using XC_kAXXCAttributeChildren
+2026-12-28 14:31:49.226 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 19184, elementOrHash.elementID: 5315562624.54
+2026-12-28 14:31:49.226 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.226 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] AX element pid: 19184, elementOrHash.elementID: 5315562624.54 (AX element pid: 19184, elementOrHash.elementID: 5315562624.54) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 0;
+    "XC_kAXXCAttributeElementBaseType" = "UIKit.ScrollEdgeEffectView";
+    "XC_kAXXCAttributeElementType" = "UIKit.ScrollEdgeEffectView";
+    "XC_kAXXCAttributeTraits" = 8589934592;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 14:31:49.226 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Computed elementType Other.
+2026-12-28 14:31:49.226 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeChildren for AX element pid: 19184, elementOrHash.elementID: 4341623296.47
+2026-12-28 14:31:49.226 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.227 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Other (AX element pid: 19184, elementOrHash.elementID: 4341623296.47) faulted in {
+    "XC_kAXXCAttributeChildren" =     (
+        "AX element pid: 19184, elementOrHash.elementID: 4341443968.55"
+    );
+}: (no error) for children using XC_kAXXCAttributeChildren
+2026-12-28 14:31:49.227 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 19184, elementOrHash.elementID: 4341443968.55
+2026-12-28 14:31:49.227 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.227 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] AX element pid: 19184, elementOrHash.elementID: 4341443968.55 (AX element pid: 19184, elementOrHash.elementID: 4341443968.55) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 0;
+    "XC_kAXXCAttributeElementBaseType" = UIView;
+    "XC_kAXXCAttributeElementType" = UIView;
+    "XC_kAXXCAttributeTraits" = 8589934592;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 14:31:49.227 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Computed elementType Other.
+2026-12-28 14:31:49.227 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeChildren for AX element pid: 19184, elementOrHash.elementID: 4341623296.47
+2026-12-28 14:31:49.227 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.227 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Other (AX element pid: 19184, elementOrHash.elementID: 4341623296.47) faulted in {
+    "XC_kAXXCAttributeChildren" =     (
+        "AX element pid: 19184, elementOrHash.elementID: 4341443968.55"
+    );
+}: (no error) for children using XC_kAXXCAttributeChildren
+2026-12-28 14:31:49.227 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 19184, elementOrHash.elementID: 4341443968.55
+2026-12-28 14:31:49.227 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.228 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] AX element pid: 19184, elementOrHash.elementID: 4341443968.55 (AX element pid: 19184, elementOrHash.elementID: 4341443968.55) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 0;
+    "XC_kAXXCAttributeElementBaseType" = UIView;
+    "XC_kAXXCAttributeElementType" = UIView;
+    "XC_kAXXCAttributeTraits" = 8589934592;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 14:31:49.228 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Computed elementType Other.
+2026-12-28 14:31:49.228 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeChildren for AX element pid: 19184, elementOrHash.elementID: 4341618688.48
+2026-12-28 14:31:49.228 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.228 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Other (AX element pid: 19184, elementOrHash.elementID: 4341618688.48) faulted in {
+    "XC_kAXXCAttributeChildren" =     (
+    );
+}: (no error) for children using XC_kAXXCAttributeChildren
+2026-12-28 14:31:49.228 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeChildren for AX element pid: 19184, elementOrHash.elementID: 4341371264.49
+2026-12-28 14:31:49.228 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.228 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Other (AX element pid: 19184, elementOrHash.elementID: 4341371264.49) faulted in {
+    "XC_kAXXCAttributeChildren" =     (
+        "AX element pid: 19184, elementOrHash.elementID: 4341608320.56"
+    );
+}: (no error) for children using XC_kAXXCAttributeChildren
+2026-12-28 14:31:49.228 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 19184, elementOrHash.elementID: 4341608320.56
+2026-12-28 14:31:49.228 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.228 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] AX element pid: 19184, elementOrHash.elementID: 4341608320.56 (AX element pid: 19184, elementOrHash.elementID: 4341608320.56) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 0;
+    "XC_kAXXCAttributeElementBaseType" = UIVisualEffectView;
+    "XC_kAXXCAttributeElementType" = UIVisualEffectView;
+    "XC_kAXXCAttributeTraits" = 8589934592;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 14:31:49.229 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Computed elementType Other.
+2026-12-28 14:31:49.229 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeChildren for AX element pid: 19184, elementOrHash.elementID: 4341371712.174
+2026-12-28 14:31:49.229 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.229 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Other (AX element pid: 19184, elementOrHash.elementID: 4341371712.174) faulted in {
+    "XC_kAXXCAttributeChildren" =     (
+        "AX element pid: 19184, elementOrHash.elementID: 4341610880.176"
+    );
+}: (no error) for children using XC_kAXXCAttributeChildren
+2026-12-28 14:31:49.229 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 19184, elementOrHash.elementID: 4341610880.176
+2026-12-28 14:31:49.229 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.229 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] AX element pid: 19184, elementOrHash.elementID: 4341610880.176 (AX element pid: 19184, elementOrHash.elementID: 4341610880.176) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 0;
+    "XC_kAXXCAttributeElementBaseType" = UIVisualEffectView;
+    "XC_kAXXCAttributeElementType" = UIVisualEffectView;
+    "XC_kAXXCAttributeTraits" = 8589934592;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 14:31:49.229 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Computed elementType Other.
+2026-12-28 14:31:49.229 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeChildren for AX element pid: 19184, elementOrHash.elementID: 4341372160.175
+2026-12-28 14:31:49.229 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.230 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Other (AX element pid: 19184, elementOrHash.elementID: 4341372160.175) faulted in {
+    "XC_kAXXCAttributeChildren" =     (
+        "AX element pid: 19184, elementOrHash.elementID: 5315559424.177"
+    );
+}: (no error) for children using XC_kAXXCAttributeChildren
+2026-12-28 14:31:49.230 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 19184, elementOrHash.elementID: 5315559424.177
+2026-12-28 14:31:49.230 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.230 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] AX element pid: 19184, elementOrHash.elementID: 5315559424.177 (AX element pid: 19184, elementOrHash.elementID: 5315559424.177) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 0;
+    "XC_kAXXCAttributeElementBaseType" = UIVisualEffectView;
+    "XC_kAXXCAttributeElementType" = UIVisualEffectView;
+    "XC_kAXXCAttributeTraits" = 8589934592;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 14:31:49.230 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Computed elementType Other.
+2026-12-28 14:31:49.230 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeChildren for AX element pid: 19184, elementOrHash.elementID: 4341305280.51
+2026-12-28 14:31:49.231 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.231 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Other (AX element pid: 19184, elementOrHash.elementID: 4341305280.51) faulted in {
+    "XC_kAXXCAttributeChildren" =     (
+        "AX element pid: 19184, elementOrHash.elementID: 4343423232.57",
+        "AX element pid: 19184, elementOrHash.elementID: 5315716736.58",
+        "AX element pid: 19184, elementOrHash.elementID: 5315717632.59",
+        "AX element pid: 19184, elementOrHash.elementID: 5315718528.60",
+        "AX element pid: 19184, elementOrHash.elementID: 5315719424.61"
+    );
+}: (no error) for children using XC_kAXXCAttributeChildren
+2026-12-28 14:31:49.231 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType for AX element pid: 19184, elementOrHash.elementID: 4343423232.57
+2026-12-28 14:31:49.231 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.231 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] AX element pid: 19184, elementOrHash.elementID: 4343423232.57 (AX element pid: 19184, elementOrHash.elementID: 4343423232.57) faulted in {
+    "XC_kAXXCAttributeAutomationType" = 9;
+    "XC_kAXXCAttributeElementBaseType" = UIButton;
+    "XC_kAXXCAttributeElementType" = "_TtC5BasedP33_0644415A7274222BD4598BCF67E643C812PlacesButton";
+    "XC_kAXXCAttributeTraits" = 8589934593;
+}: (no error) for elementType using XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeTraits, XC_kAXXCAttributeAutomationType
+2026-12-28 14:31:49.231 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Computed elementType Button.
+2026-12-28 14:31:49.231 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] [First Match] iteration with input Button and transformer `Elements matching predicate '"native-places" IN identifiers'`
+2026-12-28 14:31:49.231 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeLabel for AX element pid: 19184, elementOrHash.elementID: 4343423232.57
+2026-12-28 14:31:49.232 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.232 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Checking 'My Workspace, all places' for privileged AX value slot attributes
+2026-12-28 14:31:49.232 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Button (AX element pid: 19184, elementOrHash.elementID: 4343423232.57) faulted in {
+    "XC_kAXXCAttributeLabel" = "My Workspace, all places";
+}: (no error) for label using XC_kAXXCAttributeLabel
+2026-12-28 14:31:49.232 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeValue for AX element pid: 19184, elementOrHash.elementID: 4343423232.57
+2026-12-28 14:31:49.232 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.232 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Button, label: 'My Workspace, all places' (AX element pid: 19184, elementOrHash.elementID: 4343423232.57) faulted in {
+}: (no error) for value using XC_kAXXCAttributeValue
+2026-12-28 14:31:49.232 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributePlaceholderValue for AX element pid: 19184, elementOrHash.elementID: 4343423232.57
+2026-12-28 14:31:49.232 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.232 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Button, label: 'My Workspace, all places' (AX element pid: 19184, elementOrHash.elementID: 4343423232.57) faulted in {
+}: (no error) for placeholderValue using XC_kAXXCAttributePlaceholderValue
+2026-12-28 14:31:49.233 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeIdentifier for AX element pid: 19184, elementOrHash.elementID: 4343423232.57
+2026-12-28 14:31:49.233 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.233 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Button, label: 'My Workspace, all places' (AX element pid: 19184, elementOrHash.elementID: 4343423232.57) faulted in {
+    "XC_kAXXCAttributeIdentifier" = "native-places";
+}: (no error) for identifier using XC_kAXXCAttributeIdentifier
+2026-12-28 14:31:49.233 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] [First Match] match found and no more transformers in the current sequence - done, returning Button, identifier: 'native-places', label: 'My Workspace, all places'
+2026-12-28 14:31:49.233 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] [First Match] unioned related elements {(
+)} from {(
+)}
+2026-12-28 14:31:49.234 Df Based[19184:e756] [com.apple.dt.xctest:Default] Current tree:
+0x16b62f200 <App element pid: 19184>
+  Window, 0x16b62d040 <AX element pid: 19184, elementOrHash.elementID: 4327030784.4>
+    Other, 0x16b62d680 <AX element pid: 19184, elementOrHash.elementID: 4344087040.5>
+      Other, 0x16b62cf00 <AX element pid: 19184, elementOrHash.elementID: 4343520128.6>
+        Other, 0x16b62fd40 <AX element pid: 19184, elementOrHash.elementID: 4341863232.7>
+          Other, 0x16b62ee40 <AX element pid: 19184, elementOrHash.elementID: 4341432320.37>
+            NavigationBar, 0x16b62e580 <AX element pid: 19184, elementOrHash.elementID: 4343427840.38>
+              Other, 0x16b62c500 <AX element pid: 19184, elementOrHash.elementID: 4341314688.43>
+                Other, 0x16b62ea80 <AX element pid: 19184, elementOrHash.elementID: 4341305280.51>
+                  Button, 0x16b62c3c0, identifier: 'native-places', label: 'My Workspace, all places' <AX element pid: 19184, elementOrHash.elementID: 4343423232.57>
+                  0x16b62f840 <AX element pid: 19184, elementOrHash.elementID: 5315716736.58>
+                  0x16b62cdc0 <AX element pid: 19184, elementOrHash.elementID: 5315717632.59>
+                  0x16b62f5c0 <AX element pid: 19184, elementOrHash.elementID: 5315718528.60>
+                  0x16b62df40 <AX element pid: 19184, elementOrHash.elementID: 5315719424.61>
+              Button, 0x16b62fe80, identifier: 'native-More', label: 'More' <AX element pid: 19184, elementOrHash.elementID: 5360198400.471>
+            Other, 0x16b62ef80 <AX element pid: 19184, elementOrHash.elementID: 4341439936.39>
+              Other, 0x16b62cc80 <AX element pid: 19184, elementOrHash.elementID: 4341472704.44>
+                Other, 0x16b62f340 <AX element pid: 19184, elementOrHash.elementID: 4341471360.52>
+            ScrollView, 0x16b62f700 <AX element pid: 19184, elementOrHash.elementID: 4326727168.40>
+              Other, 0x16b62f980 <AX element pid: 19184, elementOrHash.elementID: 4341365632.45>
+                Other, 0x16b62c140 <AX element pid: 19184, elementOrHash.elementID: 4341480320.53>
+              Other, 0x16b62fc00 <AX element pid: 19184, elementOrHash.elementID: 4341267328.46>
+                Other, 0x16b62e440 <AX element pid: 19184, elementOrHash.elementID: 5315562624.54>
+              Other, 0x16b62e1c0 <AX element pid: 19184, elementOrHash.elementID: 4341623296.47>
+                Other, 0x16b62c000 <AX element pid: 19184, elementOrHash.elementID: 4341443968.55>
+              Other, 0x16b62e300 <AX element pid: 19184, elementOrHash.elementID: 4341623296.47>
+                Other, 0x16b62e940 <AX element pid: 19184, elementOrHash.elementID: 4341443968.55>
+            Other, 0x16b62fac0 <AX element pid: 19184, elementOrHash.elementID: 4344905216.41>
+              Other, 0x16b62d2c0 <AX element pid: 19184, elementOrHash.elementID: 4341618688.48>
+            Other, 0x16b62d400 <AX element pid: 19184, elementOrHash.elementID: 4344093696.42>
+              Other, 0x16b62cb40 <AX element pid: 19184, elementOrHash.elementID: 4341371264.49>
+                Other, 0x16b62c280 <AX element pid: 19184, elementOrHash.elementID: 4341608320.56>
+              Other, 0x16b62c780 <AX element pid: 19184, elementOrHash.elementID: 4341371712.174>
+                Other, 0x16b62d540 <AX element pid: 19184, elementOrHash.elementID: 4341610880.176>
+              Other, 0x16b62ed00 <AX element pid: 19184, elementOrHash.elementID: 4341372160.175>
+                Other, 0x16b62ca00 <AX element pid: 19184, elementOrHash.elementID: 5315559424.177>
+2026-12-28 14:31:49.235 Df Based[19184:e756] [com.apple.dt.xctest:Default] Query ↪︎ Descendants matching type Button
+    ↪︎ Elements matching predicate '"native-places" IN identifiers' (First Match) found matching snapshots: {(
+    Button, identifier: 'native-places', label: 'My Workspace, all places'
+)} (error: (null))
+2026-12-28 14:31:49.236 Df Based[19184:e756] [com.apple.dt.xctest:Default] Replying to query ↪︎ Descendants matching type Button
+    ↪︎ Elements matching predicate '"native-places" IN identifiers' (First Match) with results: <XCTElementQueryResults: 0x13f796d00> (error: (null))
+2026-12-28 14:31:49.240 Df Based[19184:e756] [com.apple.dt.xctest:Default] Received attributes request for element: AX element pid: 19184, elementOrHash.elementID: 4343423232.57. Attributes: (
+    "XC_kAXXCAttributeFrame",
+    "XC_kAXXCAttributeWindowDisplayId",
+    "XC_kAXXCAttributeWindowContextId"
+)
+2026-12-28 14:31:49.240 Df Based[19184:e6d0] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[not MT]: about to CFRunLoopPerform
+2026-12-28 14:31:49.241 Df Based[19184:e6d0] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[not MT]: waiting with 30.00s responsiveness timeout
+2026-12-28 14:31:49.241 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[MT]: inside CFRunLoopPerform
+2026-12-28 14:31:49.241 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[MT]: MT responded in time (won the race to the busy flag)
+2026-12-28 14:31:49.241 Df Based[19184:e6d0] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[not MT]: waiting 60.00s for work to complete
+2026-12-28 14:31:49.241 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeFrame, XC_kAXXCAttributeWindowDisplayId, XC_kAXXCAttributeWindowContextId for AX element pid: 19184, elementOrHash.elementID: 4343423232.57
+2026-12-28 14:31:49.241 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:49.241 Df Based[19184:e6d0] [com.apple.dt.xctest:Default] Replying with attribute values: {
+    "XC_kAXXCAttributeFrame" =     {
+        Height = 38;
+        Width = 38;
+        X = 16;
+        Y = 65;
+    };
+    "XC_kAXXCAttributeWindowContextId" = 1073911552;
+    "XC_kAXXCAttributeWindowDisplayId" = 1;
+}
+2026-12-28 14:31:49.663 Df Based[19184:e765] [com.apple.WebKit:PerformanceLogging] WebContent[19878]: PerformanceMonitor::measurePostLoadCPUUsage: Process was using 18.9% CPU after the page load.
+2026-12-28 14:31:50.358 Df Based[19184:e108] [com.apple.dt.xctest:Default] Received request to fetch matches for query: ↪︎ Descendants matching predicate identifier == "NotificationShortLookView" OR elementType == 7
+2026-12-28 14:31:50.358 Df Based[19184:e108] [com.apple.dt.xctest:Default] Evaluating query:
+ ↪︎ Descendants matching predicate identifier == "NotificationShortLookView" OR elementType == 7
+2026-12-28 14:31:50.358 Df Based[19184:e108] [com.apple.dt.xctest:Default] Getting root element snapshot
+2026-12-28 14:31:50.358 Df Based[19184:e108] [com.apple.dt.xctest:Default] Getting snapshot for App element pid: 19184 for query ↪︎ Descendants matching predicate identifier == "NotificationShortLookView" OR elementType == 7
+2026-12-28 14:31:50.358 Df Based[19184:e108] [com.apple.dt.xctest:Default] Query requires iOS snapshot attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeIdentifier, XC_kAXXCAttributeAutomationType, XC_kAXXCAttributeTraits.
+2026-12-28 14:31:50.358 Df Based[19184:e108] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[not MT]: about to CFRunLoopPerform
+2026-12-28 14:31:50.359 Df Based[19184:e108] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[not MT]: waiting with 30.00s responsiveness timeout
+2026-12-28 14:31:50.359 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[MT]: inside CFRunLoopPerform
+2026-12-28 14:31:50.359 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[MT]: MT responded in time (won the race to the busy flag)
+2026-12-28 14:31:50.359 Df Based[19184:e108] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[not MT]: waiting 60.00s for work to complete
+2026-12-28 14:31:50.359 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got main window <AXUIElementRef 0x13e6ce010> {pid=19184} {uid=[ID:4 hash:0x101e94000]}
+2026-12-28 14:31:50.359 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Capturing hierarchy with attributes XC_kAXXCAttributeElementType, XC_kAXXCAttributeElementBaseType, XC_kAXXCAttributeParent, XC_kAXXCAttributeIdentifier, XC_kAXXCAttributeAutomationType, XC_kAXXCAttributeTraits
+2026-12-28 14:31:50.359 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Capturing hierarchy with parameters {
+    attributes =     (
+        5003,
+        5004,
+        5002,
+        5019,
+        5058,
+        2004
+    );
+    maxArrayCount = 2147483647;
+    maxChildren = 2147483647;
+    maxDepth = 2147483647;
+    snapshotKeyHonorModalViews = 0;
+    traverseFromParentsToChildren = 1;
+}
+2026-12-28 14:31:50.360 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Snapshot attributes 5003, 5004, 5002, 5019, 5058, 2004
+2026-12-28 14:31:50.396 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got snapshot for <AXUIElementRef 0x13e8d79f0> {pid=19184} {uid=[ID:1 hash:0x0]}
+2026-12-28 14:31:50.396 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got app orientation 0
+2026-12-28 14:31:50.396 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Captured accessibility snapshot data in 0.04s
+2026-12-28 14:31:50.396 Df Based[19184:e108] [com.apple.dt.xctest:Default] Found main window: Window
+2026-12-28 14:31:50.396 Df Based[19184:e108] [com.apple.dt.xctest:Default] StaticText is not actually a child of Button, identifier: 'native-places', including at this point anyway (rdar://problem/20738636)
+2026-12-28 14:31:50.396 Df Based[19184:e108] [com.apple.dt.xctest:Default] StaticText is not actually a child of Button, identifier: 'tab-home', Selected, including at this point anyway (rdar://problem/20738636)
+2026-12-28 14:31:50.396 Df Based[19184:e108] [com.apple.dt.xctest:Default] Preferring automation type 14 instead of legacy element type OTHER derived from class/trait: SwiftUI.AccessibilityNode:UIResponder 1108101562369
+2026-12-28 14:31:50.396 E  Based[19184:e108] [com.apple.dt.xctest:Default] Automation type mismatch; legacy system derived element type 9 from class SwiftUI.AccessibilityNode:UIResponder, traits 1108101562369, but AXAutomationType returned 14 which maps to 14
+2026-12-28 14:31:50.397 Df Based[19184:e108] [com.apple.dt.xctest:Default] Image is not actually a child of Button, including at this point anyway (rdar://problem/20738636)
+2026-12-28 14:31:50.397 Df Based[19184:e108] [com.apple.dt.xctest:Default] Button is not actually a child of Button, including at this point anyway (rdar://problem/20738636)
+2026-12-28 14:31:50.397 Df Based[19184:e108] [com.apple.dt.xctest:Default] ScrollView is not actually a child of Other, including at this point anyway (rdar://problem/20738636)
+2026-12-28 14:31:50.397 Df Based[19184:e108] [com.apple.dt.xctest:Default] CollectionView is not actually a child of Other, including at this point anyway (rdar://problem/20738636)
+2026-12-28 14:31:50.397 Df Based[19184:e108] [com.apple.dt.xctest:Default] Preferring automation type 58 instead of legacy element type OTHER derived from class/trait: Based.BasedWebView:UIView 146028888064
+2026-12-28 14:31:50.397 Df Based[19184:e108] [com.apple.dt.xctest:Default] Preferring automation type 58 instead of legacy element type OTHER derived from class/trait: WKContentView:UIView 146028888064
+2026-12-28 14:31:50.397 Df Based[19184:e108] [com.apple.dt.xctest:Default] Element RemotePlaceholder, pid: 19878, child of WebView, is remote hosted
+2026-12-28 14:31:50.397 Df Based[19184:e108] [com.apple.dt.xctest:Default] Button, identifier: 'native-search' is not actually a child of Other, including at this point anyway (rdar://problem/20738636)
+2026-12-28 14:31:50.398 Df Based[19184:e108] [com.apple.dt.xctest:Default] StaticText is not actually a child of Button, identifier: 'native-ask', including at this point anyway (rdar://problem/20738636)
+2026-12-28 14:31:50.398 Df Based[19184:e108] [com.apple.dt.xctest:Default] Other is not actually a child of Other, including at this point anyway (rdar://problem/20738636)
+2026-12-28 14:31:50.398 Df Based[19184:e108] [com.apple.dt.xctest:Default] Button, identifier: 'native-create' is not actually a child of Other, including at this point anyway (rdar://problem/20738636)
+2026-12-28 14:31:50.398 Df Based[19184:e108] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[not MT]: about to CFRunLoopPerform
+2026-12-28 14:31:50.398 Df Based[19184:e108] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[not MT]: waiting with 30.00s responsiveness timeout
+2026-12-28 14:31:50.398 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[MT]: inside CFRunLoopPerform
+2026-12-28 14:31:50.398 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[MT]: MT responded in time (won the race to the busy flag)
+2026-12-28 14:31:50.398 Df Based[19184:e108] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[not MT]: waiting 60.00s for work to complete
+2026-12-28 14:31:50.398 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] XCTElementQuery: set data source for rootElementSnapshot to <XCTAutomationSession: 0x101c7c3c0>
+2026-12-28 14:31:50.398 Df Based[19184:e108] [com.apple.dt.xctest:Default] Finding all matches with input Application, pid: 19184 using transformers 
+↪︎ Descendants matching predicate identifier == "NotificationShortLookView" OR elementType == 7
+2026-12-28 14:31:50.399 Df Based[19184:e108] [com.apple.dt.xctest:Default] [Match All] applied transformer `Descendants matching predicate identifier == "NotificationShortLookView" OR elementType == 7` to input {(
+    Application, pid: 19184
+)}, found {(
+)}
+2026-12-28 14:31:50.399 Df Based[19184:e108] [com.apple.dt.xctest:Default] [Match All] setting out related elements in early return {(
+)}
+2026-12-28 14:31:50.401 Df Based[19184:e108] [com.apple.dt.xctest:Default] Current tree:
+Application, 0x16b62ebc0, pid: 19184 <App element pid: 19184>
+  Window (Main), 0x16b62c3c0 <AX element pid: 19184, elementOrHash.elementID: 4327030784.4>
+    Other, 0x16b62d180 <AX element pid: 19184, elementOrHash.elementID: 4344087040.5>
+      Other, 0x16b62e800 <AX element pid: 19184, elementOrHash.elementID: 4343520128.6>
+        Other, 0x16b62e6c0 <AX element pid: 19184, elementOrHash.elementID: 4341863232.7>
+          Other, 0x16b62f480 <AX element pid: 19184, elementOrHash.elementID: 4341432320.37>
+            NavigationBar, 0x16b62f200, identifier: 'Based.BarsPage' <AX element pid: 19184, elementOrHash.elementID: 4343427840.38>
+              Other, 0x16b62d040 <AX element pid: 19184, elementOrHash.elementID: 4341314688.43>
+                Other, 0x16b62d680 <AX element pid: 19184, elementOrHash.elementID: 4341305280.51>
+                  Button, 0x16b62cf00, identifier: 'native-places' <AX element pid: 19184, elementOrHash.elementID: 4343423232.57>
+                    StaticText, 0x16b62fd40 <AX element pid: 19184, elementOrHash.elementID: 5315715840.66>
+                  Button, 0x16b62ee40, identifier: 'tab-home', Selected <AX element pid: 19184, elementOrHash.elementID: 5315716736.58>
+                    StaticText, 0x16b62d400 <AX element pid: 19184, elementOrHash.elementID: 5315720320.67>
+                  Button, 0x16b62ed00, identifier: 'tab-notifications' <AX element pid: 19184, elementOrHash.elementID: 5315717632.59>
+                  Button, 0x16b62ca00, identifier: 'tab-tasks' <AX element pid: 19184, elementOrHash.elementID: 5315718528.60>
+                  Button, 0x16b62c780, identifier: 'tab-chat' <AX element pid: 19184, elementOrHash.elementID: 5315719424.61>
+              Button, 0x16b62d540, identifier: 'native-More' <AX element pid: 19184, elementOrHash.elementID: 5360198400.471>
+            Other, 0x16b62cb40 <AX element pid: 19184, elementOrHash.elementID: 4341439936.39>
+              Other, 0x16b62c280 <AX element pid: 19184, elementOrHash.elementID: 4341472704.44>
+                Other, 0x16b62fac0 <AX element pid: 19184, elementOrHash.elementID: 4341471360.52>
+                  Other, 0x16b62d2c0 <AX element pid: 19184, elementOrHash.elementID: 4341408512.62>
+                    Other, 0x16b62f700 <AX element pid: 19184, elementOrHash.elementID: 4327032832.88>
+                      Other, 0x16b62e300 <AX element pid: 19184, elementOrHash.elementID: 5336156352.91>
+                      Other, 0x16b62e940 <AX element pid: 19184, elementOrHash.elementID: 5336156800.92>
+                        CollectionView, 0x16b62e1c0 <AX element pid: 19184, elementOrHash.elementID: 4343716864.101>
+                          Other, 0x16b62c000 <AX element pid: 19184, elementOrHash.elementID: 5337631232.112>
+                          Other, 0x16b62fc00 <AX element pid: 19184, elementOrHash.elementID: 5336369792.482>
+                            Other, 0x16b62e440 <AX element pid: 19184, elementOrHash.elementID: 5336376064.490>
+                          Other, 0x16b62f980 <AX element pid: 19184, elementOrHash.elementID: 5336369344.483>
+                            Other, 0x16b62c140 <AX element pid: 19184, elementOrHash.elementID: 5315565184.491>
+                              Other, 0x16b62ef80 <AX element pid: 19184, elementOrHash.elementID: 5336377856.496>
+                              Other, 0x16b62cc80 <AX element pid: 19184, elementOrHash.elementID: 5315574784.497>
+                                Other, 0x16b62f340 <AX element pid: 19184, elementOrHash.elementID: 5336376960.502>
+                          Cell, 0x16b62e580 <AX element pid: 19184, elementOrHash.elementID: 4430668544.113>
+                            Other, 0x16b62fe80 <AX element pid: 19184, elementOrHash.elementID: 4344426496.121>
+                              Other, 0x16b62c500 <AX element pid: 19184, elementOrHash.elementID: 5315713152.132>
+                                Other, 0x16b62ea80 <AX element pid: 19184, elementOrHash.elementID: 5339348992.140>
+                            Other, 0x16b62df40 <AX element pid: 19184, elementOrHash.elementID: 5336373824.122>
+                              Other, 0x16b62f5c0 <AX element pid: 19184, elementOrHash.elementID: 4432286208.133>
+                                Other, 0x16b62cdc0 <AX element pid: 19184, elementOrHash.elementID: 5339349888.141>
+                                  StaticText, 0x16b62f840, identifier: 'home-date' <AX element pid: 19184, elementOrHash.elementID: 5339349440.148>
+                          Other, 0x102fe52c0 <AX element pid: 19184, elementOrHash.elementID: 5342615552.484>
+                          Cell, 0x102fe75c0 <AX element pid: 19184, elementOrHash.elementID: 5349221120.485>
+                            Other, 0x102fe7980 <AX element pid: 19184, elementOrHash.elementID: 4344414720.492>
+                              Other, 0x13cf203c0 <AX element pid: 19184, elementOrHash.elementID: 5360157568.498>
+                                Other, 0x13cf20000 <AX element pid: 19184, elementOrHash.elementID: 5339356160.503>
+                            Other, 0x13e6e6940 <AX element pid: 19184, elementOrHash.elementID: 4341200896.493>
+                              Other, 0x13e6e7ac0 <AX element pid: 19184, elementOrHash.elementID: 5351245312.499>
+                                Other, 0x13e6e4b40 <AX element pid: 19184, elementOrHash.elementID: 5357809024.504>
+                                  Other, 0x13ee2bd40, identifier: 'native-approval' <AX element pid: 19184, elementOrHash.elementID: 5357810816.507>
+                                    StaticText, 0x16b51af80 <AX element pid: 19184, elementOrHash.elementID: 5339355712.510>
+                                    StaticText, 0x16b518000 <AX element pid: 19184, elementOrHash.elementID: 5340411904.511>
+                                    Button, 0x16b51abc0 <AX element pid: 19184, elementOrHash.elementID: 5341508736.512>
+                                      Button, 0x16b519040 <AX element pid: 19184, elementOrHash.elementID: 5360162944.527>
+                                        Image, 0x16b51ad00 <AX element pid: 19184, elementOrHash.elementID: 5341510080.533>
+                                    StaticText, 0x16b51a080 <AX element pid: 19184, elementOrHash.elementID: 5341508288.513>
+                                    StaticText, 0x16b51a1c0 <AX element pid: 19184, elementOrHash.elementID: 5341509632.514>
+                                    StaticText, 0x16b51a800 <AX element pid: 19184, elementOrHash.elementID: 5341510976.515>
+                                    StaticText, 0x16b518f00 <AX element pid: 19184, elementOrHash.elementID: 5341510528.516>
+                                    StaticText, 0x16b51a580 <AX element pid: 19184, elementOrHash.elementID: 5344934336.517>
+                                    StaticText, 0x16b519b80 <AX element pid: 19184, elementOrHash.elementID: 5344933440.518>
+                                    StaticText, 0x16b51aa80 <AX element pid: 19184, elementOrHash.elementID: 5344930304.519>
+                                    Button, 0x16b51bac0 <AX element pid: 19184, elementOrHash.elementID: 5345138368.520>
+                                    StaticText, 0x16b51ae40 <AX element pid: 19184, elementOrHash.elementID: 5346419456.521>
+                                    Button, 0x16b518c80 <AX element pid: 19184, elementOrHash.elementID: 5349982208.522>
+                                    Button, 0x16b51a300 <AX element pid: 19184, elementOrHash.elementID: 5350524672.523>
+                          Other, 0x16b519400 <AX element pid: 19184, elementOrHash.elementID: 5359877632.486>
+                          Cell, 0x16b519f40 <AX element pid: 19184, elementOrHash.elementID: 5349218560.487>
+                            Other, 0x16b518140 <AX element pid: 19184, elementOrHash.elementID: 5342611456.494>
+                              Other, 0x16b5197c0 <AX element pid: 19184, elementOrHash.elementID: 5360158464.500>
+                                Other, 0x16b5188c0 <AX element pid: 19184, elementOrHash.elementID: 5357810368.505>
+                            Other, 0x16b519cc0 <AX element pid: 19184, elementOrHash.elementID: 4341201344.495>
+                              Other, 0x16b519680 <AX element pid: 19184, elementOrHash.elementID: 5351248384.501>
+                                Other, 0x16b519900 <AX element pid: 19184, elementOrHash.elementID: 5357808128.506>
+                                  Button, 0x16b518dc0 <AX element pid: 19184, elementOrHash.elementID: 5357809920.508>
+                                    Other, 0x16b518500 <AX element pid: 19184, elementOrHash.elementID: 5357807680.524>
+                                    StaticText, 0x16b519180 <AX element pid: 19184, elementOrHash.elementID: 5357809472.525>
+                                    StaticText, 0x16b519540 <AX element pid: 19184, elementOrHash.elementID: 5357808576.526>
+                          Cell, 0x16b518780 <AX element pid: 19184, elementOrHash.elementID: 4430672384.114>
+                            Other, 0x16b518a00 <AX element pid: 19184, elementOrHash.elementID: 5337629184.123>
+                            Other, 0x16b519e00 <AX element pid: 19184, elementOrHash.elementID: 5336375168.124>
+                              Other, 0x16b5183c0 <AX element pid: 19184, elementOrHash.elementID: 4432287744.134>
+                                Other, 0x16b518640 <AX element pid: 19184, elementOrHash.elementID: 5339350784.142>
+                                  StaticText, 0x16b51a440 <AX element pid: 19184, elementOrHash.elementID: 5339350336.149>
+                          Other, 0x16b518280 <AX element pid: 19184, elementOrHash.elementID: 5337631744.115>
+                          Cell, 0x13cdf7d40 <AX element pid: 19184, elementOrHash.elementID: 4430669824.116>
+                            Other, 0x13cdf4280 <AX element pid: 19184, elementOrHash.elementID: 4344427520.125>
+                              Other, 0x13cdf6440 <AX element pid: 19184, elementOrHash.elementID: 5315707776.135>
+                                Other, 0x13cdf4780 <AX element pid: 19184, elementOrHash.elementID: 5339351232.143>
+                            Other, 0x13e72e300 <AX element pid: 19184, elementOrHash.elementID: 5336374272.126>
+                              Other, 0x13e72dcc0 <AX element pid: 19184, elementOrHash.elementID: 4432284672.136>
+                                Other, 0x13e72d540 <AX element pid: 19184, elementOrHash.elementID: 5339353920.144>
+                                  ScrollView, 0x102fc6580 <AX element pid: 19184, elementOrHash.elementID: 4326774784.150>
+                                    Other, 0x102fc5e00 <AX element pid: 19184, elementOrHash.elementID: 5337635328.153>
+                                      Button, 0x16b53c500 <AX element pid: 19184, elementOrHash.elementID: 5339355264.528>
+                                        StaticText, 0x16b53c140 <AX element pid: 19184, elementOrHash.elementID: 5359612160.534>
+                                        StaticText, 0x16b53f0c0 <AX element pid: 19184, elementOrHash.elementID: 5359614400.535>
+                                        Image, 0x16b53fd40 <AX element pid: 19184, elementOrHash.elementID: 5359603200.536>
+                                      Button, 0x16b53da40 <AX element pid: 19184, elementOrHash.elementID: 5339360192.529>
+                                        StaticText, 0x16b53d7c0 <AX element pid: 19184, elementOrHash.elementID: 5339361536.537>
+                                        StaticText, 0x16b53e300 <AX element pid: 19184, elementOrHash.elementID: 5339361088.538>
+                                        Image, 0x16b53cdc0 <AX element pid: 19184, elementOrHash.elementID: 5339360640.539>
+                                      Button, 0x16b53f840 <AX element pid: 19184, elementOrHash.elementID: 5339358400.530>
+                                        StaticText, 0x13e71bac0 <AX element pid: 19184, elementOrHash.elementID: 5339359744.540>
+                                        StaticText, 0x13e71aa80 <AX element pid: 19184, elementOrHash.elementID: 5339359296.541>
+                                        StaticText, 0x13e719180 <AX element pid: 19184, elementOrHash.elementID: 5339358848.542>
+                                      Button, 0x13e71b980 <AX element pid: 19184, elementOrHash.elementID: 5339356608.531>
+                                        StaticText, 0x13e71a080 <AX element pid: 19184, elementOrHash.elementID: 5339357952.543>
+                                        StaticText, 0x13e719040 <AX element pid: 19184, elementOrHash.elementID: 5339357504.544>
+                                        Image, 0x13f760500 <AX element pid: 19184, elementOrHash.elementID: 5339357056.545>
+                          Other, 0x13ea192c0 <AX element pid: 19184, elementOrHash.elementID: 5337632256.117>
+                          Cell, 0x13f7bb980 <AX element pid: 19184, elementOrHash.elementID: 4430673664.118>
+                            Other, 0x13f7ba800 <AX element pid: 19184, elementOrHash.elementID: 5337630208.127>
+                            Other, 0x13f4103c0 <AX element pid: 19184, elementOrHash.elementID: 5336375616.128>
+                              Other, 0x13f412080 <AX element pid: 19184, elementOrHash.elementID: 4432289280.137>
+                                Other, 0x13f410280 <AX element pid: 19184, elementOrHash.elementID: 5339354816.145>
+                                  StaticText, 0x13f411e00 <AX element pid: 19184, elementOrHash.elementID: 5357127424.509>
+                          Other, 0x13f4126c0 <AX element pid: 19184, elementOrHash.elementID: 4344423424.120>
+                            Other, 0x13f411a40 <AX element pid: 19184, elementOrHash.elementID: 5336372928.131>
+                          Other, 0x13f410640 <AX element pid: 19184, elementOrHash.elementID: 4344423424.120>
+                            Other, 0x13f410780 <AX element pid: 19184, elementOrHash.elementID: 5336372928.131>
+                  WebView, 0x13cf40dc0 <AX element pid: 19184, elementOrHash.elementID: 4326719488.15>
+                    WebView, 0x13cf43ac0 <AX element pid: 19184, elementOrHash.elementID: 4326722048.17>
+                      Other, 0x13cf43980 <AX element pid: 19184, elementOrHash.elementID: 4341868160.74>
+                        Other, 0x13cf42e40 <AX element pid: 19184, elementOrHash.elementID: 4341631616.77>
+                      WebView, 0x13cf43700 <AX element pid: 19184, elementOrHash.elementID: 4327342080.19>
+                        RemotePlaceholder, 0x13cf42800, pid: 19878 <AX element pid: 19878, elementOrHash.elementID: 9960741845238450041.9999>
+                      Other, 0x13f4fa800 <AX element pid: 19184, elementOrHash.elementID: 4341867712.75>
+                      Other, 0x13f4f8c80 <AX element pid: 19184, elementOrHash.elementID: 4344889856.20>
+                        Other, 0x13ef78b40 <AX element pid: 19184, elementOrHash.elementID: 4341629824.23>
+                      Other, 0x13ef79e00 <AX element pid: 19184, elementOrHash.elementID: 4344889344.21>
+                        Other, 0x13ef79540 <AX element pid: 19184, elementOrHash.elementID: 4341629376.24>
+                      Other, 0x13f7f1b80 <AX element pid: 19184, elementOrHash.elementID: 4344889856.20>
+                        Other, 0x13f7f2f80 <AX element pid: 19184, elementOrHash.elementID: 4341629824.23>
+                      Other, 0x13f7f2800 <AX element pid: 19184, elementOrHash.elementID: 4344889344.21>
+                        Other, 0x13f7f12c0 <AX element pid: 19184, elementOrHash.elementID: 4341629376.24>
+            ScrollView, 0x13f7f21c0 <AX element pid: 19184, elementOrHash.elementID: 4326727168.40>
+              Other, 0x13f7f1a40 <AX element pid: 19184, elementOrHash.elementID: 4341365632.45>
+                Other, 0x13f79f200 <AX element pid: 19184, elementOrHash.elementID: 4341480320.53>
+              Other, 0x13f79fac0 <AX element pid: 19184, elementOrHash.elementID: 4341267328.46>
+                Other, 0x13f79d2c0 <AX element pid: 19184, elementOrHash.elementID: 5315562624.54>
+                  Other, 0x13f79c000 <AX element pid: 19184, elementOrHash.elementID: 4341316032.63>
+                  Other, 0x13f79d180 <AX element pid: 19184, elementOrHash.elementID: 5315570304.64>
+                    Other, 0x13f79f840 <AX element pid: 19184, elementOrHash.elementID: 4341408960.68>
+              Other, 0x13f79f480 <AX element pid: 19184, elementOrHash.elementID: 4341623296.47>
+                Other, 0x13ef89e00 <AX element pid: 19184, elementOrHash.elementID: 4341443968.55>
+              Other, 0x13ef8a940 <AX element pid: 19184, elementOrHash.elementID: 4341623296.47>
+                Other, 0x13f78f0c0 <AX element pid: 19184, elementOrHash.elementID: 4341443968.55>
+            Other, 0x13f78ed00 <AX element pid: 19184, elementOrHash.elementID: 4344905216.41>
+              Other, 0x13f78ee40 <AX element pid: 19184, elementOrHash.elementID: 4341618688.48>
+            Other, 0x13f78f200 <AX element pid: 19184, elementOrHash.elementID: 4344093696.42>
+              Other, 0x13f78dcc0 <AX element pid: 19184, elementOrHash.elementID: 4341371264.49>
+                Other, 0x13f78e080 <AX element pid: 19184, elementOrHash.elementID: 4341608320.56>
+                  Button, 0x13f78ebc0, identifier: 'native-search' <AX element pid: 19184, elementOrHash.elementID: 4343424000.65>
+              Other, 0x13f78fe80 <AX element pid: 19184, elementOrHash.elementID: 4341371712.174>
+                Other, 0x13f78f340 <AX element pid: 19184, elementOrHash.elementID: 4341610880.176>
+                  Other, 0x13f78de00 <AX element pid: 19184, elementOrHash.elementID: 4343523328.178>
+                    Other, 0x13f78df40 <AX element pid: 19184, elementOrHash.elementID: 4341367680.182>
+                      Button, 0x16b644000, identifier: 'native-ask' <AX element pid: 19184, elementOrHash.elementID: 4343425536.185>
+                        StaticText, 0x16b644140 <AX element pid: 19184, elementOrHash.elementID: 5315712256.197>
+                      Button, 0x16b644280, identifier: 'native-speak' <AX element pid: 19184, elementOrHash.elementID: 4343426304.186>
+              Other, 0x16b6443c0 <AX element pid: 19184, elementOrHash.elementID: 4341372160.175>
+                Other, 0x16b644500 <AX element pid: 19184, elementOrHash.elementID: 5315559424.177>
+                  Button, 0x16b644640, identifier: 'native-create' <AX element pid: 19184, elementOrHash.elementID: 4343424768.179>
+2026-12-28 14:31:50.403 Df Based[19184:e108] [com.apple.dt.xctest:Default] Query ↪︎ Descendants matching predicate identifier == "NotificationShortLookView" OR elementType == 7 found matching snapshots: {(
+)} (error: (null))
+2026-12-28 14:31:50.403 Df Based[19184:e108] [com.apple.dt.xctest:Default] Found remote element in snapshot tree: RemotePlaceholder, pid: 19878
+2026-12-28 14:31:50.404 Df Based[19184:e108] [com.apple.dt.xctest:Default] Replying to query ↪︎ Descendants matching predicate identifier == "NotificationShortLookView" OR elementType == 7 with results: <XCTElementQueryResults: 0x16b53bc00> (error: (null))
+2026-12-28 14:31:50.414 Df Based[19184:e108] [com.apple.dt.xctest:Default] Received attributes request for element: AX element pid: 19184, elementOrHash.elementID: 4343423232.57. Attributes: (
+    "XC_kAXXCAttributeVisiblePoint"
+)
+2026-12-28 14:31:50.414 Df Based[19184:e108] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[not MT]: about to CFRunLoopPerform
+2026-12-28 14:31:50.414 Df Based[19184:e108] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[not MT]: waiting with 30.00s responsiveness timeout
+2026-12-28 14:31:50.414 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[MT]: inside CFRunLoopPerform
+2026-12-28 14:31:50.414 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[MT]: MT responded in time (won the race to the busy flag)
+2026-12-28 14:31:50.414 Df Based[19184:e108] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[not MT]: waiting 60.00s for work to complete
+2026-12-28 14:31:50.414 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeVisiblePoint for AX element pid: 19184, elementOrHash.elementID: 4343423232.57
+2026-12-28 14:31:50.416 E  Based[19184:e0d3] [com.apple.Accessibility:AXRuntimeCommon] Unknown client: Based
+2026-12-28 14:31:50.429 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:50.429 Df Based[19184:e108] [com.apple.dt.xctest:Default] Replying with attribute values: {
+    "XC_kAXXCAttributeVisiblePoint" =     {
+        X = 35;
+        Y = 84;
+    };
+}
+2026-12-28 14:31:50.432 Df Based[19184:e108] [com.apple.dt.xctest:Default] Received attributes request for element: AX element pid: 19184, elementOrHash.elementID: 4343423232.57. Attributes: (
+    "XC_kAXXCAttributeSystemAutomationProperties"
+)
+2026-12-28 14:31:50.432 Df Based[19184:e6d0] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[not MT]: about to CFRunLoopPerform
+2026-12-28 14:31:50.432 Df Based[19184:e6d0] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[not MT]: waiting with 30.00s responsiveness timeout
+2026-12-28 14:31:50.432 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[MT]: inside CFRunLoopPerform
+2026-12-28 14:31:50.432 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[MT]: MT responded in time (won the race to the busy flag)
+2026-12-28 14:31:50.432 Df Based[19184:e6d0] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[not MT]: waiting 60.00s for work to complete
+2026-12-28 14:31:50.432 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeSystemAutomationProperties for AX element pid: 19184, elementOrHash.elementID: 4343423232.57
+2026-12-28 14:31:50.432 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:50.432 Df Based[19184:e6d0] [com.apple.dt.xctest:Default] Replying with attribute values: {
+}
+2026-12-28 14:31:50.433 Df Based[19184:e6d0] [com.apple.dt.xctest:Default] Received attributes request for element: AX element pid: 19184, elementOrHash.elementID: 4327030784.4. Attributes: (
+    "XC_kAXXCAttributeFrame",
+    "XC_kAXXCAttributeWindowDisplayId",
+    "XC_kAXXCAttributeWindowContextId"
+)
+2026-12-28 14:31:50.433 Df Based[19184:e6d0] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[not MT]: about to CFRunLoopPerform
+2026-12-28 14:31:50.433 Df Based[19184:e6d0] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[not MT]: waiting with 30.00s responsiveness timeout
+2026-12-28 14:31:50.433 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[MT]: inside CFRunLoopPerform
+2026-12-28 14:31:50.433 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[MT]: MT responded in time (won the race to the busy flag)
+2026-12-28 14:31:50.433 Df Based[19184:e6d0] [com.apple.dt.xctest:Default] XCTPerformOnMainRunLoop[not MT]: waiting 60.00s for work to complete
+2026-12-28 14:31:50.433 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Fetching AX attributes XC_kAXXCAttributeFrame, XC_kAXXCAttributeWindowDisplayId, XC_kAXXCAttributeWindowContextId for AX element pid: 19184, elementOrHash.elementID: 4327030784.4
+2026-12-28 14:31:50.433 Df Based[19184:e0d3] [com.apple.dt.xctest:Default] Got attributes, transferring to dictionary for return.
+2026-12-28 14:31:50.433 Df Based[19184:e6d0] [com.apple.dt.xctest:Default] Replying with attribute values: {
+    "XC_kAXXCAttributeFrame" =     {
+        Height = 874;
+        Width = 402;
+        X = 0;
+        Y = 0;
+    };
+    "XC_kAXXCAttributeWindowContextId" = 1073911552;
+    "XC_kAXXCAttributeWindowDisplayId" = 1;
+}
+2026-12-28 14:31:50.713 Df backboardd[3510:d505] [com.apple.iohid:default] Connection added: IOHIDEventSystemConnection uuid:3D0D547D-06E0-4C21-A89E-C79704BEC872 pid:17643 process:testmanagerd type:Simple entitlements:0x1c caller:HID: -[HIDEventSystemClient initWithType:andAttributes:] + 96 attributes:(null) state:0x0 events:0 mask:0x0 dropped:0 dropStatus:0 droppedMask:0x0 lastDroppedTime:NONE
+2026-12-28 14:31:50.714 Df backboardd[3510:eea9] [com.apple.iohid:connection] 3D0D547D-06E0-4C21-A89E-C79704BEC872: HIDVS ID:104368e000000 create
+2026-12-28 14:31:50.715 Df backboardd[3510:dfeb] [com.apple.iohid:default] Add filter:IOHIDServiceFilter uuid:0FB94F6C-DB24-4E2A-A60B-768CDB701047 name:com.apple.iokit.hid.IOHIDEventProcessorFilter  for service:0x104368e000000
+2026-12-28 14:31:50.716 Df backboardd[3510:dfeb] [com.apple.iohid:default] Service added: IOHIDService name: id:0x104368e000000 primaryUsagePage:0xd primaryUsage:0x4 transport:Recap locationID:recap-bus-0 reportInterval:0 batchInterval:0 events:0 mask:0x0 sensorcontrols:7
+2026-12-28 14:31:50.732 Df backboardd[3510:dfeb] [com.apple.BackBoard:HID] unknown senderID: 0x104368E000000
+2026-12-28 14:31:50.732 Df backboardd[3510:d505] [com.apple.BackBoard:HID] cache sender info for senderID:104368E000000 -- BKIOHIDService
+2026-12-28 14:31:50.733 Df backboardd[3510:dfeb] [com.apple.BackBoard:HID] we already have a service for senderID:104368E000000
+2026-12-28 14:31:50.733 Df backboardd[3510:d505] [com.apple.BackBoard:TouchEvents] digitizer attached (sender 104368E000000) service:<BKIOHIDService: 0x10b687e80; serviceStatus: matched; IOHIDService: IOHIDService name: id:0x104368e000000 primaryUsagePage:0xd primaryUsage:0x4 transport:Recap locationID:recap-bus-0 reportInterval:0 batchInterval:0 events:1 mask:0x800 sensorcontrols:7; senderID: 0x1
+2026-12-28 14:31:50.733 E  backboardd[3510:d505] [com.apple.BackBoard:TouchEvents] *** already have a main display digitizer
+2026-12-28 14:31:50.733 Df backboardd[3510:d505] [com.apple.BackBoard:TouchEvents] service 104368E000000 setProperty:480 forKey:QuantizationDPI
+2026-12-28 14:31:50.733 Df backboardd[3510:d505] [com.apple.BackBoard:TouchEvents] service 104368E000000 restore persistent props {
+    GraphicsOrientation = 1;
+}
+2026-12-28 14:31:50.733 Df backboardd[3510:d505] [com.apple.BackBoard:TouchEvents] init: <BKDirectTouchState: 0x111cb1ea0; touchScreen; builtin; senderID: 0x104368E000000; contacts: contacts: []; destinations: []; latentSystemGestureDestinations: ()>
+2026-12-28 14:31:50.733 E  backboardd[3510:dfeb] [com.apple.BackBoard:TouchEvents] *** unknown digitizer <BKIOHIDService: 0x10b687f80; serviceStatus: <unknown>; IOHIDService: IOHIDService name: id:0x104368e000000 primaryUsagePage:0xd primaryUsage:0x4 transport:Recap locationID:recap-bus-0 reportInterval:0 batchInterval:0 events:1 mask:0x800 sensorcontrols:7; senderID: 0x104368E000000; displayUUID:
+2026-12-28 14:31:50.733 Df backboardd[3510:dfeb] [com.apple.BackBoard:TouchEvents] service 104368E000000 setProperty:480 forKey:QuantizationDPI
+2026-12-28 14:31:50.733 Df backboardd[3510:dfeb] [com.apple.BackBoard:TouchEvents] service 104368E000000 restore persistent props {
+    GraphicsOrientation = 1;
+}
+2026-12-28 14:31:50.734 Df backboardd[3510:dfeb] [com.apple.BackBoard:TouchEvents] init: <BKDirectTouchState: 0x111cb1960; touchScreen; builtin; senderID: 0x104368E000000; contacts: contacts: []; destinations: []; latentSystemGestureDestinations: ()>
+2026-12-28 14:31:50.735 E  backboardd[3510:dfeb] [com.apple.BackBoard:TouchEvents] touch down without previous range event: 2
+2026-12-28 14:31:50.735 Df backboardd[3510:dfeb] [com.apple.BackBoard:TouchEvents] contact 2 presence: touching
+2026-12-28 14:31:50.735 Df backboardd[3510:dfeb] [com.apple.BackBoard:TouchEvents] Touch entered (insideExclusive) <BKSHitTestRegion: 0x109cbea70; {{0, 0}, {402, 874}}; exclusive: {{0, 0}, {402, 874}}>
+2026-12-28 14:31:50.739 E  backboardd[3510:dfeb] [com.apple.BackBoard:TouchEvents] didn't see a previous touch down or range-in event for pathIndex:2; skipping event
+2026-12-28 14:31:50.739 E  backboardd[3510:dfeb] [com.apple.BackBoard:TouchEvents] didn't see a previous touch down or range-in event for pathIndex:2; skipping event
+2026-12-28 14:31:50.742 Df backboardd[3510:eeac] [com.apple.AttentionAwareness:AttentionAwareness]     755.41055: notify client com.apple.siri.AttentionAwareness.Touch of <AWDigitizerButtonKeyboardAttentionEvent: 0x109e579c0> (timestamp:     755.40056 sender 4460935232 displayUUID (null) tagIndex 0 (tag not present in server))
+2026-12-28 14:31:50.742 Df backboardd[3510:eeac] [com.apple.AttentionAwareness:AttentionAwareness]     755.41078: notify client com.apple.SpringBoard.HomeGrabberView-1 of <AWDigitizerButtonKeyboardAttentionEvent: 0x109e54f40> (timestamp:     755.40056 sender 4460935232 displayUUID (null) tagIndex 0 (tag not present in server))
+2026-12-28 14:31:50.742 Df backboardd[3510:eeac] [com.apple.AttentionAwareness:AttentionAwareness]     755.41084: notify client com.apple.SpringBoard.HomeGrabberView-2 of <AWDigitizerButtonKeyboardAttentionEvent: 0x109e55180> (timestamp:     755.40056 sender 4460935232 displayUUID (null) tagIndex 0 (tag not present in server))
+2026-12-28 14:31:50.742 Df backboardd[3510:eeac] [com.apple.AttentionAwareness:AttentionAwareness]     755.41086: notify client com.apple.SpringBoard.HomeGrabberView-3 of <AWDigitizerButtonKeyboardAttentionEvent: 0x109e55040> (timestamp:     755.40056 sender 4460935232 displayUUID (null) tagIndex 0 (tag not present in server))
+2026-12-28 14:31:50.742 Df backboardd[3510:eeac] [com.apple.AttentionAwareness:AttentionAwareness]     755.41088: notify client com.apple.SpringBoard.AppSuggestionManager of <AWDigitizerButtonKeyboardAttentionEvent: 0x109e55080> (timestamp:     755.40056 sender 4460935232 displayUUID (null) tagIndex 0 (tag not present in server))
+2026-12-28 14:31:50.742 Df backboardd[3510:eeac] [com.apple.AttentionAwareness:AttentionAwareness]     755.41091: notify client com.apple.SpringBoard.HomeGrabberView-4 of <AWDigitizerButtonKeyboardAttentionEvent: 0x109e551c0> (timestamp:     755.40056 sender 4460935232 displayUUID (null) tagIndex 0 (tag not present in server))
+2026-12-28 14:31:50.742 Df backboardd[3510:eeac] [com.apple.AttentionAwareness:AttentionAwareness]     755.41095: notify client com.apple.SpringBoard.HomeGrabberView-7 of <AWDigitizerButtonKeyboardAttentionEvent: 0x109e57900> (timestamp:     755.40056 sender 4460935232 displayUUID (null) tagIndex 0 (tag not present in server))
+2026-12-28 14:31:50.742 Df backboardd[3510:eeac] [com.apple.AttentionAwareness:AttentionAwareness]     755.41100: notify client com.apple.SpringBoard.AppSuggestionManager of <AWAttentionLostEvent: 0x109e560c0> (timestamp:     755.41098 attentionLostTimeout       0.00000 tagIndex 0 (tag not present in server))
+2026-12-28 14:31:50.742 Df backboardd[3510:eeac] [com.apple.AttentionAwareness:AttentionAwareness]     755.41107: notify client com.apple.SpringBoard.AppSuggestionManager of <AWDigitizerButtonKeyboardAttentionEvent: 0x109e55100> (timestamp:     755.40056 sender 4460935232 displayUUID (null) tagIndex 0 (tag not present in server))
+2026-12-28 14:31:50.742 Df backboardd[3510:eeac] [com.apple.AttentionAwareness:AttentionAwareness]     755.41110: notify client com.apple.SpringBoard.AppSuggestionManager of <AWAttentionLostEvent: 0x109e560c0> (timestamp:     755.41110 attentionLostTimeout       0.00000 tagIndex 0 (tag not present in server))
+2026-12-28 14:31:50.743 Df backboardd[3510:eeac] [com.apple.AttentionAwareness:AttentionAwareness]     755.41197: notify client com.apple.SpringBoard.AppSuggestionManager of <AWDigitizerButtonKeyboardAttentionEvent: 0x109e55100> (timestamp:     755.40056 sender 4460935232 displayUUID (null) tagIndex 0 (tag not present in server))
+2026-12-28 14:31:50.743 Df backboardd[3510:eeac] [com.apple.AttentionAwareness:AttentionAwareness]     755.41203: notify client com.apple.SpringBoard.AppSuggestionManager of <AWAttentionLostEvent: 0x109e560c0> (timestamp:     755.41202 attentionLostTimeout       0.00000 tagIndex 0 (tag not present in server))
+2026-12-28 14:31:50.750 E  backboardd[3510:eeac] [com.apple.BackBoard:TouchEvents] didn't see a previous touch down or range-in event for pathIndex:2; skipping event
+2026-12-28 14:31:50.750 Df backboardd[3510:dfeb] [com.apple.AttentionAwareness:AttentionAwareness]     755.41897: notify client com.apple.SpringBoard.AppSuggestionManager of <AWDigitizerButtonKeyboardAttentionEvent: 0x109e55100> (timestamp:     755.41722 sender 4460935232 displayUUID (null) tagIndex 0 (tag not present in server))
+2026-12-28 14:31:50.750 Df backboardd[3510:dfeb] [com.apple.AttentionAwareness:AttentionAwareness]     755.41906: notify client com.apple.SpringBoard.AppSuggestionManager of <AWAttentionLostEvent: 0x109e560c0> (timestamp:     755.41906 attentionLostTimeout       0.00000 tagIndex 0 (tag not present in server))
+2026-12-28 14:31:50.756 Df Based[19184:e0d3] [com.apple.KeyboardArbiter:Client] TX focusApplication (peekAppEvent) stealKB:Y scene:com.friedrich-ulrich.based.next-default
+2026-12-28 14:31:50.757 Df Based[19184:e0d3] [com.apple.UIKit:EventDispatch] Evaluating dispatch of UIEvent: 0x101de1a00; type: 0; subtype: 0; backing type: 11; shouldSend: 1; ignoreInteractionEvents: 0, systemGestureStateChange: 0
+2026-12-28 14:31:50.757 Df Based[19184:e0d3] [com.apple.UIKit:EventDispatch] Sending UIEvent type: 0; subtype: 0; to windows: 1
+2026-12-28 14:31:50.757 Df Based[19184:e0d3] [com.apple.UIKit:EventDispatch] Sending UIEvent type: 0; subtype: 0; to window: <UIWindow: 0x101e94000>; contextId: 0x40029700
+2026-12-28 14:31:50.763 F  Based[19184:e0d3] [com.friedrich-ulrich.based.next:touch] Touch began at 35,84 after 0 moves on PlacesButton native-places
+2026-12-28 14:31:50.764 A  Based[19184:e0d3] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 14:31:50.765 E  backboardd[3510:dfeb] [com.apple.BackBoard:TouchEvents] didn't see a previous touch down or range-in event for pathIndex:2; skipping event
+2026-12-28 14:31:50.766 Df backboardd[3510:dfeb] [com.apple.AttentionAwareness:AttentionAwareness]     755.43458: notify client com.apple.SpringBoard.AppSuggestionManager of <AWDigitizerButtonKeyboardAttentionEvent: 0x109e55100> (timestamp:     755.43389 sender 4460935232 displayUUID (null) tagIndex 0 (tag not present in server))
+2026-12-28 14:31:50.766 Df backboardd[3510:dfeb] [com.apple.AttentionAwareness:AttentionAwareness]     755.43468: notify client com.apple.SpringBoard.AppSuggestionManager of <AWAttentionLostEvent: 0x109e560c0> (timestamp:     755.43467 attentionLostTimeout       0.00000 tagIndex 0 (tag not present in server))
+2026-12-28 14:31:50.766 A  Based[19184:e0d3] (UIKitCore) send control actions
+2026-12-28 14:31:50.770 Sd Based[19184:0] (21AB2359-DEEC-3444-94FE-B7257E43BE34) IOHIDManager State
+{
+    DispatchQueue = 0;
+    RunLoop = 1;
+    createOptions = 0;
+    isOpen = 0;
+    openOptions = 0;
+}
+2026-12-28 14:31:50.770 F  backboardd[3510:36aa] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 14:31:50.770 A  backboardd[3510:36aa] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 14:31:50.770 F  backboardd[3510:36aa] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 14:31:50.770 A  backboardd[3510:36aa] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 14:31:50.770 F  backboardd[3510:36aa] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 14:31:50.770 A  backboardd[3510:36aa] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 14:31:50.770 F  backboardd[3510:36aa] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 14:31:50.770 A  backboardd[3510:36aa] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 14:31:50.784 E  backboardd[3510:dfeb] [com.apple.BackBoard:TouchEvents] didn't see a previous touch down or range-in event for pathIndex:2; skipping event
+2026-12-28 14:31:50.785 Df backboardd[3510:dfeb] [com.apple.AttentionAwareness:AttentionAwareness]     755.45368: notify client com.apple.SpringBoard.AppSuggestionManager of <AWDigitizerButtonKeyboardAttentionEvent: 0x10b6c3e40> (timestamp:     755.45056 sender 4460935232 displayUUID (null) tagIndex 0 (tag not present in server))
+2026-12-28 14:31:50.785 Df backboardd[3510:dfeb] [com.apple.AttentionAwareness:AttentionAwareness]     755.45377: notify client com.apple.SpringBoard.AppSuggestionManager of <AWAttentionLostEvent: 0x10b6c3ac0> (timestamp:     755.45377 attentionLostTimeout       0.00000 tagIndex 0 (tag not present in server))
+2026-12-28 14:31:50.804 E  backboardd[3510:d505] [com.apple.BackBoard:TouchEvents] didn't see a previous touch down or range-in event for pathIndex:2; skipping event
+2026-12-28 14:31:50.804 E  backboardd[3510:d505] [com.apple.BackBoard:TouchEvents] didn't see a previous touch down or range-in event for pathIndex:2; skipping event
+2026-12-28 14:31:50.804 Df backboardd[3510:d505] [com.apple.AttentionAwareness:AttentionAwareness]     755.47341: notify client com.apple.SpringBoard.AppSuggestionManager of <AWDigitizerButtonKeyboardAttentionEvent: 0x10b6c3e40> (timestamp:     755.46722 sender 4460935232 displayUUID (null) tagIndex 0 (tag not present in server))
+2026-12-28 14:31:50.805 Df backboardd[3510:d505] [com.apple.AttentionAwareness:AttentionAwareness]     755.47396: notify client com.apple.SpringBoard.AppSuggestionManager of <AWAttentionLostEvent: 0x10b6c3ac0> (timestamp:     755.47395 attentionLostTimeout       0.00000 tagIndex 0 (tag not present in server))
+2026-12-28 14:31:50.805 Df backboardd[3510:d505] [com.apple.AttentionAwareness:AttentionAwareness]     755.47401: notify client com.apple.SpringBoard.AppSuggestionManager of <AWDigitizerButtonKeyboardAttentionEvent: 0x10b6c3e40> (timestamp:     755.46722 sender 4460935232 displayUUID (null) tagIndex 0 (tag not present in server))
+2026-12-28 14:31:50.805 Df backboardd[3510:d505] [com.apple.AttentionAwareness:AttentionAwareness]     755.47418: notify client com.apple.SpringBoard.AppSuggestionManager of <AWAttentionLostEvent: 0x10b6c3ac0> (timestamp:     755.47416 attentionLostTimeout       0.00000 tagIndex 0 (tag not present in server))
+2026-12-28 14:31:50.907 Df backboardd[3510:dfeb] [com.apple.AttentionAwareness:AttentionAwareness]     755.57562: notify client com.apple.siri.AttentionAwareness.Touch of <AWAttentionLostEvent: 0x10b6c3e40> (timestamp:     755.57559 attentionLostTimeout       0.10000 tagIndex 0 (tag not present in server))
+2026-12-28 14:31:50.908 Df backboardd[3510:eea9] [com.apple.iohid:default] Connection removed: IOHIDEventSystemConnection uuid:3D0D547D-06E0-4C21-A89E-C79704BEC872 pid:17643 process:testmanagerd type:Simple entitlements:0x1c caller:HID: -[HIDEventSystemClient initWithType:andAttributes:] + 96 attributes:(null) state:0x3 events:0 mask:0x0 dropped:0 dropStatus:0 droppedMask:0x0 lastDroppedTime:NONE
+2026-12-28 14:31:50.908 E  backboardd[3510:d505] [com.apple.iohid:connection] 3D0D547D-06E0-4C21-A89E-C79704BEC872: HIDVS ID:104368e000000 iohideventsystem_client_dispatch_virtual_service_notification:10000003
+2026-12-28 14:31:50.908 Df backboardd[3510:eead] [com.apple.BackBoard:TouchEvents] digitizer detached (sender 104368E000000) builtIn:1
+2026-12-28 14:31:50.908 E  backboardd[3510:d505] [com.apple.iohid:connection] 3D0D547D-06E0-4C21-A89E-C79704BEC872: HIDVS ID:104368e000000 iohideventsystem_client_dispatch_virtual_service_notification:10000003
+2026-12-28 14:31:50.908 Df backboardd[3510:eead] [com.apple.BackBoard:TouchEvents] cancel -- digitizer did disappear:<BKDirectTouchState: 0x111cb1ea0; touchScreen; builtin; senderID: 0x104368E000000; contacts: contacts: []; destinations: []; latentSystemGestureDestinations: ()>
+2026-12-28 14:31:50.909 Df backboardd[3510:eead] [com.apple.BackBoard:TouchEvents] invalidate: <BKDirectTouchState: 0x111cb1ea0; touchScreen; builtin; senderID: 0x104368E000000; contacts: contacts: []; destinations: []; latentSystemGestureDestinations: ()>
+2026-12-28 14:31:50.909 Df backboardd[3510:d505] [com.apple.iohid:default] Service removed: IOHIDService name: id:0x104368e000000 primaryUsagePage:0xd primaryUsage:0x4 transport:Recap locationID:recap-bus-0 reportInterval:0 batchInterval:0 events:9 mask:0x801 sensorcontrols:7 {
+    Digitizer = 8;
+    NULL = 1;
+}
+2026-12-28 14:31:50.909 Df backboardd[3510:eeac] [com.apple.BackBoard:TouchEvents] digitizer detached (sender 104368E000000) builtIn:1
+2026-12-28 14:31:50.909 Df backboardd[3510:eead] [com.apple.BackBoard:TouchEvents] touchstats 104368E000000-<main> events starting 0.168487s ago: [averageProcessingTime (µs): 32.17]
+2026-12-28 14:31:50.909 Df backboardd[3510:eeac] [com.apple.BackBoard:TouchEvents] cancel -- digitizer did disappear:<BKDirectTouchState: 0x111cb1960; touchScreen; builtin; senderID: 0x104368E000000; contacts: contacts: [pathIndex: 2; touchIdentifier: 1; touching; locked; destinations: ((hitTest); contextID: 0x40029700; clientPort: 0x25867; inheritedSceneHostSettings: <identifier: sceneID:com.frie
+2026-12-28 14:31:50.909 Df backboardd[3510:eeac] [com.apple.BackBoard:TouchEvents] invalidate: <BKDirectTouchState: 0x111cb1960; touchScreen; builtin; senderID: 0x104368E000000; contacts: contacts: [pathIndex: 2; touchIdentifier: 1; touching; locked; destinations: ((hitTest); contextID: 0x40029700; clientPort: 0x25867; inheritedSceneHostSettings: <identifier: sceneID:com.friedrich-ulrich.based.nex
+2026-12-28 14:31:50.909 Df backboardd[3510:eeac] [com.apple.BackBoard:TouchEvents] canceling paths contacts: [pathIndex: 2; touchIdentifier: 1; touching; locked; destinations: ((hitTest); contextID: 0x40029700; clientPort: 0x25867; inheritedSceneHostSettings: <identifier: sceneID:com.friedrich-ulrich.based.next-default; touchBehavior: foreground>, (touchStream|filterDetachedTouches); contextID: 0x
+2026-12-28 14:31:50.909 Df backboardd[3510:eeac] [com.apple.BackBoard:TouchEvents] not removing destination (external): <BKTouchDestination: 0x10b52aa30; (hitTest); contextID: 0x40029700; clientPort: 0x25867; inheritedSceneHostSettings: <identifier: sceneID:com.friedrich-ulrich.based.next-default; touchBehavior: foreground>; externalReferences: 1>
+2026-12-28 14:31:50.909 Df backboardd[3510:362e] [com.apple.BackBoard:HID] purge sender info for senderID:104368E000000 -- BKIOHIDService
+2026-12-28 14:31:50.909 Df backboardd[3510:eeac] [com.apple.BackBoard:TouchEvents] not removing destination (external): <BKTouchDestination: 0x10b529050; (hitTest); contextID: 0xC912FB4C; clientPort: 0x5007; externalReferences: 1>
+2026-12-28 14:31:50.909 Df backboardd[3510:eeac] [com.apple.BackBoard:TouchEvents] not removing destination (external): <BKTouchDestination: 0x10b528c90; (hitTest); contextID: 0x808AEC99; clientPort: 0x5007; externalReferences: 1>
+2026-12-28 14:31:50.909 Df backboardd[3510:eeac] [com.apple.BackBoard:TouchEvents] not removing destination (external): <BKTouchDestination: 0x109d44840; (touchStream|filterDetachedTouches); contextID: 0x369C01D5; clientPort: 0x5007; externalReferences: 1>
+2026-12-28 14:31:50.910 Df backboardd[3510:eead] [com.apple.BackBoard:TouchEvents] touchstats 104368E000000-<main> events starting 0.176025s ago: [
+    down: 1,
+    up: 1,
+    rangeIn: 1,
+    rangeOut: 1,
+    soft cancel: 1,
+    pathsSeen: 2,
+    destinations: {
+        Based.19184 contextID 40029700: {
+            touchIDs: 1;
+        };
+    },
+    averageProcessingTime (µs): 6398.92
+]
+2026-12-28 14:31:50.910 Df Based[19184:e0d3] [com.apple.UIKit:EventDispatch] Evaluating dispatch of UIEvent: 0x101de1a00; type: 0; subtype: 0; backing type: 11; shouldSend: 1; ignoreInteractionEvents: 0, systemGestureStateChange: 0
+2026-12-28 14:31:50.910 Df Based[19184:e0d3] [com.apple.UIKit:EventDispatch] Sending UIEvent type: 0; subtype: 0; to windows: 1
+2026-12-28 14:31:50.910 Df Based[19184:e0d3] [com.apple.UIKit:EventDispatch] Sending UIEvent type: 0; subtype: 0; to window: <UIWindow: 0x101e94000>; contextId: 0x40029700
+2026-12-28 14:31:50.911 Df backboardd[3510:362e] (HIDAnalytics) HIDAnalytics Unregister Send event com.apple.hid.queueUsage
+2026-12-28 14:31:50.911 Df backboardd[3510:362e] (HIDAnalytics) HIDAnalytics Unregister Send event com.apple.hid.analytics.service
+2026-12-28 14:31:50.911 Df backboardd[3510:362e] (HIDAnalytics) HIDAnalytics Unregister Send event com.apple.hid.analytics.service.dispatchEvent
+2026-12-28 14:31:50.911 F  Based[19184:e0d3] [com.friedrich-ulrich.based.next:touch] Touch cancelled at 35,84 after 0 moves on PlacesButton native-places
+2026-12-28 14:31:50.911 A  Based[19184:e0d3] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 14:31:50.920 F  Based[19184:e0d3] [com.friedrich-ulrich.based.next:touch] Cancelled in app state 0, shows BasedViewController as before true, window true, gestures _UITouchDownGestureRecognizer:5 _UIRelationshipGestureRecognizer:5 _UIRelationshipGestureRecognizer:5 UISwipeGestureRecognizer:5 UISwipeGestureRecognizer:5 _UISystemGestureGateGestureRecognizer:3
+2026-12-28 14:31:50.921 A  Based[19184:e0d3] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 14:31:50.926 A  Based[19184:e0d3] (UIKitCore) send gesture actions
+2026-12-28 14:31:50.927 A  Based[19184:e0d3] (UIKitCore) send control actions
+2026-12-28 14:31:50.927 A  Based[19184:e0d3] (UIKitCore) send gesture actions
+2026-12-28 14:31:50.930 F  backboardd[3510:36aa] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 14:31:50.930 A  backboardd[3510:36aa] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 14:31:50.930 F  backboardd[3510:36aa] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 14:31:50.930 A  backboardd[3510:36aa] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 14:31:50.949 F  backboardd[3510:36aa] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 14:31:50.949 A  backboardd[3510:36aa] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 14:31:50.949 F  backboardd[3510:36aa] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 14:31:50.949 A  backboardd[3510:36aa] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 14:31:50.967 F  backboardd[3510:36aa] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 14:31:50.967 A  backboardd[3510:36aa] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 14:31:50.967 F  backboardd[3510:36aa] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 14:31:50.967 A  backboardd[3510:36aa] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 14:31:50.984 F  backboardd[3510:36aa] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 14:31:50.984 A  backboardd[3510:36aa] (libsystem_trace.dylib) Activity for state dumps
+2026-12-28 14:31:50.984 F  backboardd[3510:36aa] (IOSurface) IOSurfaceQueryTransactionList got non-success return from kernel
+2026-12-28 14:31:50.984 A  backboardd[3510:36aa] (libsystem_trace.dylib) Activity for state dumps
