@@ -447,10 +447,10 @@ private fun EventBlock(row: RowModel, height: Dp, narrow: Boolean, slim: Boolean
     Row(modifier.clip(shape).background(if (row.free == true) palette.card else palette.grounds[row.tint] ?: palette.well).then(if (row.free == true) Modifier.border(1.dp, ink.copy(alpha = 0.5f), shape) else Modifier)
         .semantics(true) { contentDescription = listOfNotNull(row.title, times.joinToString(" to ").ifEmpty { null }, row.detail).joinToString(", "); if (row.free == true) stateDescription = "Free" }) {
         Box(Modifier.width(3.dp).fillMaxHeight().background(if (row.clash == true) palette.danger else ink))
-        Column(Modifier.padding(horizontal = if (slim) 2.dp else if (narrow) 4.dp else 8.dp, vertical = if (height < 28.dp) 1.dp else 4.dp)) {
+        Column(Modifier.padding(horizontal = if (slim) 2.dp else if (narrow) 4.dp else 8.dp, vertical = if (tall < 28.dp) 1.dp else 4.dp)) {
             // Too narrow for a word, it ends at the edge instead of breaking into single letters.
             if (slim) Text(row.title, style = Type.tiny.semi(), maxLines = 1, softWrap = false, overflow = TextOverflow.Clip)
-            else Words(row.title, style = (if (narrow) Type.tiny else Type.foot).semi(), lines = if (narrow && tall > 54.dp) 3 else 1)
+            else Words(row.title, style = (if (narrow || tall < 20.dp) Type.tiny else Type.foot).semi(), lines = if (narrow && tall > 54.dp) 3 else 1)
             if (tall > 38.dp && !slim) Words(listOfNotNull(if (narrow) row.end else times.joinToString(" – ").ifEmpty { null }, row.detail.takeIf { !narrow }).joinToString(" · "), style = Type.tiny.digits(), color = palette.quiet, lines = if (tall > 70.dp) 2 else 1)
         }
     }
