@@ -5,9 +5,10 @@
 // (shell/secrets.ts) unter `secretRef`. stdio-Server brauchen die Desktop-Hülle (noch nicht angebunden).
 import type { JSONValue } from "@based/core";
 import { connectionsFor, type AgentData, type Connection, type ConnectionPatch, type NewConnection, type ProjectData, type ToolHost } from "@based/brain";
-import { oauthRefFor, secretRefFor, validateConnection } from "@based/brain";
+import { addressOf, oauthRefFor, secretRefFor, validateConnection } from "@based/brain";
 import { BasedOAuthProvider, GOOGLE_AUTH_PARAMS, httpTransport, McpConnection, McpToolHost, renewSignIn, SignInRequired, type FetchLike, type OAuthRecord, type McpStatus, type StaticClient } from "@based/brain/mcp";
 import { SHARED_SIGN_IN, shareableConnection, sharedAccounts, type DriveAccess, type SharedAccountsClient, type SharedGrant } from "../connections/shared.js";
+import { ownOnMac } from "../connections/ownServices.js";
 import type { SecretStore } from "../shell/secrets.js";
 import { readLink, workspaceFetch } from "../connections/googleServer.js";
 import { trustedGoogleService } from "../connections/googleWorkspace.js";
@@ -76,6 +77,8 @@ export class McpRuntime {
     private readonly oauth: { fetch?: () => Promise<FetchLike | undefined>; googleClient?: () => Promise<StaticClient | undefined> } = {},
     /** Anmeldungen, die am Based-Server für alle Geräte liegen (connections/shared.ts). */
     private readonly shared?: SharedAccountsClient,
+    /** Eigene Dienste, die über den Server dieses Macs laufen (connections/ownServices.ts). */
+    private readonly mac?: { remove(id: string): Promise<void>; tidy(known: ReadonlySet<string>): void },
   ) {
     let last = shared?.getState().connections;
     shared?.subscribe(() => {
@@ -137,6 +140,7 @@ export class McpRuntime {
       if (!server?.connections.some((x) => x.id === id)) { if (server?.available) this.leftShared.delete(id); }
       else void this.shared!.removeConnection(id).then(() => this.leftShared.delete(id), () => undefined);
     }
+    this.mac?.tidy(new Set(now.keys()));
     const status: Record<string, ConnectionStatus> = {};
     const keep = new Set<string>();
     for (const c of list) {
@@ -144,7 +148,15 @@ export class McpRuntime {
         status[c.id] = { status: "disabled", tools: 0 };
         continue;
       }
-      if (c.data.transport !== "http" || !c.data.url) {
+      const own = c.data.service !== undefined, remote = this.shared?.find(c), address = addressOf(c);
+      // Ein eigener Dienst wird nie direkt angesprochen: seine Anmeldung und die Netzsperre liegen am Server.
+      if (own && (!remote || remote.own?.online === false)) {
+        const cur = this.live.get(c.id);
+        if (cur) { void cur.conn.close(); this.live.delete(c.id); }
+        status[c.id] = { status: "failed", tools: 0, error: remote ? `${remote.own!.computer ?? "The computer it runs on"} is not reachable. Open Based there.` : !this.shared?.url() ? "Connect your Based server to use this service here." : server?.unreachable ? "Your Based server could not be reached." : "This service is not on your Based server. Open Edit to set it up again." };
+        continue;
+      }
+      if (!address || (c.data.transport !== "http" && !own)) {
         status[c.id] = { status: "unsupported", tools: 0, error: "Needs the desktop app (local command)." };
         continue;
       }
@@ -152,7 +164,6 @@ export class McpRuntime {
         status[c.id] = { status: "failed", tools: 0, error: "Reconnect this service from the Google Workspace catalogue." };
         continue;
       }
-      const remote = this.shared?.find(c);
       const token = !remote && c.data.secretRef ? await this.secrets().getSecret(c.data.secretRef).catch(() => undefined) : undefined;
       const signIn = !remote && c.data.auth === "oauth" ? await this.secrets().getSecret(oauthRefFor(c.id)).catch(() => undefined) : undefined;
       // Fehlt das Token, wird nicht ohne verbunden: der Dienst sähe sonst Anfragen, die niemandem gehören.
@@ -166,14 +177,14 @@ export class McpRuntime {
         continue;
       }
       // Schlüssel ohne das Token selbst (nur ob es eins gibt und wie lang es ist, damit ein neues neu verbindet).
-      const key = JSON.stringify([c.name, c.data.url, c.data.headerName ?? "", token ? token.length + ":" + hash(token) : "", signIn ? hash(signIn) : "", ...(remote ? [this.shared!.url() ?? "", remote.at] : [])]);
+      const key = JSON.stringify([c.name, address, c.data.headerName ?? "", token ? token.length + ":" + hash(token) : "", signIn ? hash(signIn) : "", ...(remote ? [this.shared!.url() ?? "", remote.at] : [])]);
       keep.add(c.id);
       const cur = this.live.get(c.id);
       if (cur && cur.key === key && !this.worthRetrying(c.id, cur)) continue;
       if (cur) void cur.conn.close();
       const relay = remote ? this.shared!.fetchFor(c) : workspaceFetch(c, signIn);
       const provider = !relay && c.data.auth === "oauth" ? await this.provider(c) : undefined;
-      const conn = new McpConnection(c.name, () => httpTransport(c.data.url!, { token, headerName: c.data.headerName, fetch: relay ?? this.fetchImpl, authProvider: provider }), { timeoutMs: 30_000 });
+      const conn = new McpConnection(c.name, () => httpTransport(address, { token, headerName: c.data.headerName, fetch: relay ?? this.fetchImpl, authProvider: provider }), { timeoutMs: 30_000 });
       const live: Live = { instance: crypto.randomUUID(), key, conn, ready: Promise.resolve(), status: { status: "connecting", tools: 0 }, tries: cur?.key === key ? cur.tries : 0, again: 0 };
       // Mit Anmeldung: vorher das Token erneuern (über den Fetch ohne CORS), dann verbinden. Fehlt eine gültige
       // Anmeldung, heißt der Zustand „neu anmelden“.
@@ -221,6 +232,7 @@ export class McpRuntime {
     const c = this.state.connections.find((x) => x.id === id);
     if (!c || !this.shared?.getState().available) return {};
     if (this.shared.find(c)) return { place: "everywhere" };
+    if (c.data.service) return {};
     return c.data.transport === "http" ? { place: "device" } : {};
   }
 
@@ -343,6 +355,8 @@ export class McpRuntime {
     return {
       specs: tools.specs.filter((s) => !barred(s.name)),
       isWrite: (name) => tools.isWrite(name),
+      // Änderungen in einem eigenen Dienst brauchen immer ein Ja, auch bei „Work freely“ (am Server gilt dasselbe).
+      asks: (name) => tools.isWrite(name) && ready.some(([id, l]) => tools.belongsTo(name, l.conn) && allowed.some((c) => c.id === id && c.data.service !== undefined)),
       call: async (name, input, signal) => {
         const source = ready.find(([, l]) => tools.belongsTo(name, l.conn));
         if (!source) return { text: "Unknown tool " + name, isError: true };
@@ -428,6 +442,23 @@ export class McpRuntime {
     return c;
   }
 
+  /** Eigener Dienst: `store` legt ihn am Server (und am Mac) ab, bevor die Verbindung gilt. */
+  async addOwn(input: NewConnection, store: (id: string) => Promise<void>): Promise<Connection> {
+    const id = globalThis.crypto.randomUUID();
+    const c = await this.backend.agents<Connection>({ op: "addConnection", id, input });
+    try { await store(id); }
+    catch (e) { await this.backend.agents({ op: "removeConnection", id }); throw e; }
+    await this.refresh();
+    return c;
+  }
+  async updateOwn(id: string, patch: ConnectionPatch, store: (id: string) => Promise<void>): Promise<void> {
+    // Nimmt der Arbeitsbereich gerade nichts an, scheitert schon dieser leere Schritt; er ändert nichts.
+    await this.backend.agents({ op: "updateConnection", id, patch: {} });
+    await store(id);
+    await this.backend.agents({ op: "updateConnection", id, patch });
+    await this.refresh();
+  }
+
   async update(id: string, patch: ConnectionPatch, token?: string): Promise<void> {
     const withToken = token !== undefined && token.trim() !== "";
     const before = (await this.backend.agents<Connection[]>({ op: "connections" })).find((x) => x.id === id);
@@ -492,6 +523,7 @@ export class McpRuntime {
     const from = this.shared?.url();
     // Erreicht das den Server nicht, versucht es jeder Abgleich wieder; nach einer Woche ohne Record vergisst er die Anmeldung selbst.
     if (this.shared?.getState().connections.some((x) => x.id === id)) await this.shared.removeConnection(id).catch(() => this.leftShared.set(id, from));
+    await this.mac?.remove(id);
     await this.refresh();
     if (refs.some((ref) => this.leftSecrets.has(ref))) throw new Error(`${c!.name} is removed, but its saved sign-in could not be deleted from this device yet. Based tries again while it is open.`);
   }
@@ -550,7 +582,7 @@ export function mcpRuntime(client: ConnectionsBackend & { subscribe(fn: () => vo
     const rt = new McpRuntime(client, secretVault, undefined, {
       fetch: () => import("../connections/oauth.js").then((m) => m.oauthFetch()),
       googleClient: () => import("../connections/oauth.js").then((m) => m.googleClient.get()),
-    }, sharedAccounts());
+    }, sharedAccounts(), ownOnMac());
     shared = rt;
     let last = client.getState().agents;
     client.subscribe(() => {
