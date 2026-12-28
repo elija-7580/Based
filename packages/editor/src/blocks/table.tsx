@@ -15,7 +15,7 @@ import { caretOnEdgeLine, dateRunAt, followLink, linkIn, menuAnchor, offsetOf, s
 import { findMentions, mentionOf, type MentionItem } from "./mentions.js";
 import { BLOCK_COLORS, keyHint, MenuRow } from "./menuRow.js";
 import { startDrag } from "./pointer.js";
-import { TableIcon } from "./tableIcons.js";
+import { TableIcon } from "./icons.js";
 import { cellAt, CellWriter, type CellCaret, type CellSpot } from "./tableCells.js";
 import "./table.css";
 
