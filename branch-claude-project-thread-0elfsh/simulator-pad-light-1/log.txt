@@ -1,105 +1,3 @@
-    cd /Users/runner/work/Based/Based/apps/mobile/ios
-    builtin-Swift-Compilation -- /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name Based -Onone @/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Objects-normal/arm64/Based.SwiftFileList -DDEBUG -enable-bare-slash-regex -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk -target arm64-apple-ios17.0-simulator -g -module-cache-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex -Xfrontend -serialize-debugging-options -enable-testing -Xcc -D_LIBCPP_HARDENING_MODE\=_LIBCPP_HARDENING_MODE_DEBUG -swift-version 5 -I /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator -F /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator -c -j3 -enable-batch-mode -incremental -Xcc -ivfsstatcache -Xcc /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/SDKStatCaches.noindex/iphonesimulator26.5-23F81a-688ef53f1462e2c8f657fdc38a81448ff45c64a1807a658693f2a61704f17a36.sdkstatcache -output-file-map /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Objects-normal/arm64/Based-OutputFileMap.json -use-frontend-parseable-output -save-temps -no-color-diagnostics -explicit-module-build -module-cache-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -clang-scanner-module-cache-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex -sdk-module-cache-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex -serialize-diagnostics -emit-dependencies -emit-module -emit-module-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Objects-normal/arm64/Based.swiftmodule -validate-clang-modules-once -clang-build-session-file /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/Session.modulevalidation -Xcc -I/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/swift-overrides.hmap -emit-const-values -Xfrontend -const-gather-protocols-file -Xfrontend /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Objects-normal/arm64/Based_const_extract_protocols.json -Xcc -iquote -Xcc /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Based-generated-files.hmap -Xcc -I/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Based-own-target-headers.hmap -Xcc -I/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Based-all-target-headers.hmap -Xcc -iquote -Xcc /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Based-project-headers.hmap -Xcc -I/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/include -Xcc -I/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/DerivedSources-normal/arm64 -Xcc -I/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/DerivedSources/arm64 -Xcc -I/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/DerivedSources -Xcc -DDEBUG\=1 -emit-objc-header -emit-objc-header-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Objects-normal/arm64/Based-Swift.h -working-directory /Users/runner/work/Based/Based/apps/mobile/ios -experimental-emit-module-separately -disable-cmo
-
-Ld /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/Based.app/Based.debug.dylib normal (in target 'Based' from project 'Based')
-    cd /Users/runner/work/Based/Based/apps/mobile/ios
-    /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -Xlinker -reproducible -target arm64-apple-ios17.0-simulator -dynamiclib -isysroot /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk -O0 -L/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/EagerLinkingTBDs/Debug-iphonesimulator -L/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator -F/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/EagerLinkingTBDs/Debug-iphonesimulator -F/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator -filelist /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Objects-normal/arm64/Based.LinkFileList -install_name @rpath/Based.debug.dylib -Xlinker -rpath -Xlinker /usr/lib/swift -Xlinker -rpath -Xlinker @executable_path/Frameworks -Xlinker -dead_strip -Xlinker -object_path_lto -Xlinker /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Objects-normal/arm64/Based_lto.o -rdynamic -Xlinker -no_deduplicate -Xlinker -objc_abi_version -Xlinker 2 -Xlinker -dependency_info -Xlinker /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Objects-normal/arm64/Based_dependency_info.dat -fobjc-link-runtime -L/Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphonesimulator -L/usr/lib/swift -Xlinker -add_ast_path -Xlinker /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Objects-normal/arm64/Based.swiftmodule @/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Objects-normal/arm64/Based-linker-args.resp -Xlinker -alias -Xlinker _main -Xlinker ___debug_main_executable_dylib_entry_point -Xlinker -no_adhoc_codesign -o /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/Based.app/Based.debug.dylib
-
-ConstructStubExecutorLinkFileList /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Based-ExecutorLinkFileList-normal-arm64.txt (in target 'Based' from project 'Based')
-    cd /Users/runner/work/Based/Based/apps/mobile/ios
-    construct-stub-executor-link-file-list /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/Based.app/Based.debug.dylib /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib/libPreviewsJITStubExecutor_no_swift_entry_point.a /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib/libPreviewsJITStubExecutor.a --output /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Based-ExecutorLinkFileList-normal-arm64.txt
-note: Using stub executor library with Swift entry point. (in target 'Based' from project 'Based')
-
-Ld /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/Based.app/Based normal (in target 'Based' from project 'Based')
-    cd /Users/runner/work/Based/Based/apps/mobile/ios
-    /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -Xlinker -reproducible -target arm64-apple-ios17.0-simulator -isysroot /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk -O0 -L/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator -F/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator -Xlinker -rpath -Xlinker @executable_path -Xlinker -rpath -Xlinker @executable_path/Frameworks -rdynamic -Xlinker -no_deduplicate -Xlinker -objc_abi_version -Xlinker 2 -e ___debug_blank_executor_main -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __debug_dylib -Xlinker /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Based-DebugDylibPath-normal-arm64.txt -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __debug_instlnm -Xlinker /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Based-DebugDylibInstallName-normal-arm64.txt -Xlinker -filelist -Xlinker /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Based-ExecutorLinkFileList-normal-arm64.txt -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __entitlements -Xlinker /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Based.app-Simulated.xcent -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __ents_der -Xlinker /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Based.app-Simulated.xcent.der /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/Based.app/Based.debug.dylib -Xlinker -no_adhoc_codesign -o /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/Based.app/Based
-
-Copy /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/Based.app/PlugIns/BasedShare.appex /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedShare.appex (in target 'Based' from project 'Based')
-    cd /Users/runner/work/Based/Based/apps/mobile/ios
-    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -exclude Headers -exclude PrivateHeaders -exclude Modules -exclude \*.tbd -resolve-src-symlinks -remove-static-executable /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedShare.appex /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/Based.app/PlugIns
-
-Copy /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/Based.app/PlugIns/BasedActivity.appex /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedActivity.appex (in target 'Based' from project 'Based')
-    cd /Users/runner/work/Based/Based/apps/mobile/ios
-    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -exclude Headers -exclude PrivateHeaders -exclude Modules -exclude \*.tbd -resolve-src-symlinks -remove-static-executable /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedActivity.appex /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/Based.app/PlugIns
-
-Copy /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/Based.app/Watch/BasedWatch.app /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-watchsimulator/BasedWatch.app (in target 'Based' from project 'Based')
-    cd /Users/runner/work/Based/Based/apps/mobile/ios
-    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -exclude Headers -exclude PrivateHeaders -exclude Modules -exclude \*.tbd -resolve-src-symlinks -remove-static-executable /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-watchsimulator/BasedWatch.app /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/Based.app/Watch
-
-ProcessInfoPlistFile /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/Based.app/Info.plist /Users/runner/work/Based/Based/apps/mobile/ios/App/Info.plist (in target 'Based' from project 'Based')
-    cd /Users/runner/work/Based/Based/apps/mobile/ios
-    builtin-infoPlistUtility /Users/runner/work/Based/Based/apps/mobile/ios/App/Info.plist -producttype com.apple.product-type.application -genpkginfo /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/Based.app/PkgInfo -expandbuildsettings -format binary -platform iphonesimulator -additionalcontentfile /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/assetcatalog_generated_info.plist -scanforprivacyfile /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/Based.app/PlugIns/BasedActivity.appex -scanforprivacyfile /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/Based.app/PlugIns/BasedShare.appex -scanforprivacyfile /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/Based.app/Watch/BasedWatch.app -o /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/Based.app/Info.plist
-
-ExtractAppIntentsMetadata (in target 'Based' from project 'Based')
-    cd /Users/runner/work/Based/Based/apps/mobile/ios
-    /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/appintentsmetadataprocessor --toolchain-dir /var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v17.6.109.0.1r7utU/Metal.xctoolchain --module-name Based --sdk-root /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk --xcode-version 17F113 --platform-family iOS --deployment-target 17.0 --bundle-identifier com.friedrich-ulrich.based.next --output /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/Based.app --target-triple arm64-apple-ios17.0-simulator --binary-file /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/Based.app/Based --dependency-file /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Objects-normal/arm64/Based_dependency_info.dat --stringsdata-file /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Objects-normal/arm64/ExtractedAppShortcutsMetadata.stringsdata --source-file-list /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Objects-normal/arm64/Based.SwiftFileList --metadata-file-list /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Based.DependencyMetadataFileList --static-metadata-file-list /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Based.DependencyStaticMetadataFileList --swift-const-vals-list /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Objects-normal/arm64/Based.SwiftConstValuesFileList --compile-time-extraction --deployment-aware-processing --validate-assistant-intents --no-app-shortcuts-localization
-2026-12-28 08:25:57.032 appintentsmetadataprocessor[14050:44155] Starting appintentsmetadataprocessor export
-2026-12-28 08:25:57.669 appintentsmetadataprocessor[14050:44155] Writing Metadata.appintents
-2026-12-28 08:25:57.669 appintentsmetadataprocessor[14050:44155] Metadata root: /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/Based.app/Metadata.appintents
-
-CopySwiftLibs /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/Based.app (in target 'Based' from project 'Based')
-    cd /Users/runner/work/Based/Based/apps/mobile/ios
-    builtin-swiftStdLibTool --copy --verbose --sign - --scan-executable /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/Based.app/Based.debug.dylib --scan-folder /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/Based.app/Frameworks --scan-folder /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/Based.app/PlugIns --scan-folder /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/Based.app/SystemExtensions --scan-folder /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/Based.app/Extensions --platform iphonesimulator --toolchain /var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v17.6.109.0.1r7utU/Metal.xctoolchain --toolchain /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain --destination /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/Based.app/Frameworks --strip-bitcode --strip-bitcode-tool /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/bitcode_strip --emit-dependency-info /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/SwiftStdLibToolInputDependencies.dep --filter-for-swift-os
-
-AppIntentsSSUTraining (in target 'Based' from project 'Based')
-    cd /Users/runner/work/Based/Based/apps/mobile/ios
-    /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/appintentsnltrainingprocessor --infoplist-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/Based.app/Info.plist --temp-dir-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/ssu --bundle-id com.friedrich-ulrich.based.next --product-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/Based.app --extracted-metadata-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/Based.app/Metadata.appintents --metadata-file-list /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Based.DependencyMetadataFileList --source-file /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/Based.app/Info.plist --archive-ssu-assets
-2026-12-28 08:25:57.794 appintentsnltrainingprocessor[14053:44188] Parsing options for appintentsnltrainingprocessor
-2026-12-28 08:25:57.795 appintentsnltrainingprocessor[14053:44188] Starting AppIntents SSU YAML Generation
-2026-12-28 08:25:57.839 appintentsnltrainingprocessor[14053:44188] No AppShortcuts found - Skipping.
-
-CodeSign /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/Based.app/Based.debug.dylib (in target 'Based' from project 'Based')
-    cd /Users/runner/work/Based/Based/apps/mobile/ios
-    
-    Signing Identity:     "Sign to Run Locally"
-    
-    /usr/bin/codesign --force --sign - --timestamp\=none --generate-entitlement-der /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/Based.app/Based.debug.dylib
-
-CodeSign /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/Based.app/__preview.dylib (in target 'Based' from project 'Based')
-    cd /Users/runner/work/Based/Based/apps/mobile/ios
-    
-    Signing Identity:     "Sign to Run Locally"
-    
-    /usr/bin/codesign --force --sign - --timestamp\=none --generate-entitlement-der /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/Based.app/__preview.dylib
-
-CodeSign /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/Based.app (in target 'Based' from project 'Based')
-    cd /Users/runner/work/Based/Based/apps/mobile/ios
-    
-    Signing Identity:     "Sign to Run Locally"
-    
-    /usr/bin/codesign --force --sign - --entitlements /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Based.app.xcent --timestamp\=none --generate-entitlement-der /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/Based.app
-
-ValidateEmbeddedBinary /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/Based.app/PlugIns/BasedShare.appex (in target 'Based' from project 'Based')
-    cd /Users/runner/work/Based/Based/apps/mobile/ios
-    /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/embeddedBinaryValidationUtility /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/Based.app/PlugIns/BasedShare.appex -signing-cert - -info-plist-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/Based.app/Info.plist
-
-ValidateEmbeddedBinary /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/Based.app/Watch/BasedWatch.app (in target 'Based' from project 'Based')
-    cd /Users/runner/work/Based/Based/apps/mobile/ios
-    /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/embeddedBinaryValidationUtility /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/Based.app/Watch/BasedWatch.app -signing-cert - -info-plist-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/Based.app/Info.plist
-
-ValidateEmbeddedBinary /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/Based.app/PlugIns/BasedActivity.appex (in target 'Based' from project 'Based')
-    cd /Users/runner/work/Based/Based/apps/mobile/ios
-    /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/embeddedBinaryValidationUtility /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/Based.app/PlugIns/BasedActivity.appex -signing-cert - -info-plist-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/Based.app/Info.plist
-
-RegisterExecutionPolicyException /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/Based.app (in target 'Based' from project 'Based')
-    cd /Users/runner/work/Based/Based/apps/mobile/ios
-    builtin-RegisterExecutionPolicyException /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/Based.app
-
-Validate /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/Based.app (in target 'Based' from project 'Based')
-    cd /Users/runner/work/Based/Based/apps/mobile/ios
-    builtin-validationUtility /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/Based.app -shallow-bundle -infoplist-subpath Info.plist
-
-Touch /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/Based.app (in target 'Based' from project 'Based')
-    cd /Users/runner/work/Based/Based/apps/mobile/ios
-    /usr/bin/touch -c /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/Based.app
-
-ProcessInfoPlistFile /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedUITests-Runner.app/PlugIns/BasedUITests.xctest/Info.plist /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/empty-BasedUITests.plist (in target 'BasedUITests' from project 'Based')
-    cd /Users/runner/work/Based/Based/apps/mobile/ios
-    builtin-infoPlistUtility /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/empty-BasedUITests.plist -producttype com.apple.product-type.bundle.ui-testing -expandbuildsettings -format binary -platform iphonesimulator -additionalcontentfile /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/ProductTypeInfoPlistAdditions.plist -o /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedUITests-Runner.app/PlugIns/BasedUITests.xctest/Info.plist
-
-Ld /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedUITests-Runner.app/PlugIns/BasedUITests.xctest/BasedUITests normal (in target 'BasedUITests' from project 'Based')
-    cd /Users/runner/work/Based/Based/apps/mobile/ios
-    /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -Xlinker -reproducible -target arm64-apple-ios17.0-simulator -bundle -isysroot /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk -O0 -L/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/EagerLinkingTBDs/Debug-iphonesimulator -L/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator -L/Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib -F/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/EagerLinkingTBDs/Debug-iphonesimulator -F/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator -iframework /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks -iframework /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk/Developer/Library/Frameworks -filelist /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/Objects-normal/arm64/BasedUITests.LinkFileList -Xlinker -rpath -Xlinker /usr/lib/swift -Xlinker -rpath -Xlinker @loader_path/Frameworks -Xlinker -rpath -Xlinker @executable_path/Frameworks -Xlinker -dead_strip -Xlinker -object_path_lto -Xlinker /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/Objects-normal/arm64/BasedUITests_lto.o -rdynamic -Xlinker -no_deduplicate -Xlinker -objc_abi_version -Xlinker 2 -Xlinker -dependency_info -Xlinker /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/Objects-normal/arm64/BasedUITests_dependency_info.dat -fobjc-link-runtime -L/Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphonesimulator -L/usr/lib/swift -Xlinker -add_ast_path -Xlinker /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/Objects-normal/arm64/BasedUITests.swiftmodule @/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/Objects-normal/arm64/BasedUITests-linker-args.resp -Xlinker -needed_framework -Xlinker XCTest -framework XCTest -Xlinker -needed-lXCTestSwiftSupport -lXCTestSwiftSupport -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __entitlements -Xlinker /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/BasedUITests.xctest-Simulated.xcent -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __ents_der -Xlinker /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/BasedUITests.xctest-Simulated.xcent.der -Xlinker -no_adhoc_codesign -o /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedUITests-Runner.app/PlugIns/BasedUITests.xctest/BasedUITests
 
 CpResource /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedUITests-Runner.app/PlugIns/BasedUITests.xctest/seed.js /Users/runner/work/Based/Based/apps/mobile/ios/UITests/seed.js (in target 'BasedUITests' from project 'Based')
     cd /Users/runner/work/Based/Based/apps/mobile/ios
@@ -109,26 +7,30 @@ CpResource /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Produc
     cd /Users/runner/work/Based/Based/apps/mobile/ios
     builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/Based/Based/apps/mobile/ios/UITests/models.js /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedUITests-Runner.app/PlugIns/BasedUITests.xctest
 
+Ld /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedUITests-Runner.app/PlugIns/BasedUITests.xctest/BasedUITests normal (in target 'BasedUITests' from project 'Based')
+    cd /Users/runner/work/Based/Based/apps/mobile/ios
+    /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -Xlinker -reproducible -target arm64-apple-ios17.0-simulator -bundle -isysroot /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk -O0 -L/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/EagerLinkingTBDs/Debug-iphonesimulator -L/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator -L/Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib -F/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/EagerLinkingTBDs/Debug-iphonesimulator -F/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator -iframework /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks -iframework /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk/Developer/Library/Frameworks -filelist /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/Objects-normal/arm64/BasedUITests.LinkFileList -Xlinker -rpath -Xlinker /usr/lib/swift -Xlinker -rpath -Xlinker @loader_path/Frameworks -Xlinker -rpath -Xlinker @executable_path/Frameworks -Xlinker -dead_strip -Xlinker -object_path_lto -Xlinker /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/Objects-normal/arm64/BasedUITests_lto.o -rdynamic -Xlinker -no_deduplicate -Xlinker -objc_abi_version -Xlinker 2 -Xlinker -dependency_info -Xlinker /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/Objects-normal/arm64/BasedUITests_dependency_info.dat -fobjc-link-runtime -L/Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphonesimulator -L/usr/lib/swift -Xlinker -add_ast_path -Xlinker /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/Objects-normal/arm64/BasedUITests.swiftmodule @/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/Objects-normal/arm64/BasedUITests-linker-args.resp -Xlinker -needed_framework -Xlinker XCTest -framework XCTest -Xlinker -needed-lXCTestSwiftSupport -lXCTestSwiftSupport -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __entitlements -Xlinker /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/BasedUITests.xctest-Simulated.xcent -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __ents_der -Xlinker /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/BasedUITests.xctest-Simulated.xcent.der -Xlinker -no_adhoc_codesign -o /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedUITests-Runner.app/PlugIns/BasedUITests.xctest/BasedUITests
+
 CpResource /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedUITests-Runner.app/PlugIns/BasedUITests.xctest/mail.js /Users/runner/work/Based/Based/apps/mobile/ios/UITests/mail.js (in target 'BasedUITests' from project 'Based')
     cd /Users/runner/work/Based/Based/apps/mobile/ios
     builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks /Users/runner/work/Based/Based/apps/mobile/ios/UITests/mail.js /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedUITests-Runner.app/PlugIns/BasedUITests.xctest
 
-CopySwiftLibs /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedUITests-Runner.app/PlugIns/BasedUITests.xctest (in target 'BasedUITests' from project 'Based')
-    cd /Users/runner/work/Based/Based/apps/mobile/ios
-    builtin-swiftStdLibTool --copy --verbose --sign - --scan-executable /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedUITests-Runner.app/PlugIns/BasedUITests.xctest/BasedUITests --scan-folder /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedUITests-Runner.app/PlugIns/BasedUITests.xctest/Frameworks --scan-folder /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedUITests-Runner.app/PlugIns/BasedUITests.xctest/PlugIns --scan-folder /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedUITests-Runner.app/PlugIns/BasedUITests.xctest/SystemExtensions --scan-folder /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedUITests-Runner.app/PlugIns/BasedUITests.xctest/Extensions --platform iphonesimulator --toolchain /var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v17.6.109.0.1r7utU/Metal.xctoolchain --toolchain /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain --destination /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedUITests-Runner.app/PlugIns/BasedUITests.xctest/Frameworks --strip-bitcode --scan-executable /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib/libXCTestSwiftSupport.dylib --strip-bitcode-tool /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/bitcode_strip --emit-dependency-info /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/SwiftStdLibToolInputDependencies.dep --filter-for-swift-os
-
 ExtractAppIntentsMetadata (in target 'BasedUITests' from project 'Based')
     cd /Users/runner/work/Based/Based/apps/mobile/ios
-    /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/appintentsmetadataprocessor --toolchain-dir /var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v17.6.109.0.1r7utU/Metal.xctoolchain --module-name BasedUITests --sdk-root /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk --xcode-version 17F113 --platform-family iOS --deployment-target 17.0 --bundle-identifier com.friedrich-ulrich.based.next.uitests --output /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedUITests-Runner.app/PlugIns/BasedUITests.xctest --target-triple arm64-apple-ios17.0-simulator --binary-file /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedUITests-Runner.app/PlugIns/BasedUITests.xctest/BasedUITests --dependency-file /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/Objects-normal/arm64/BasedUITests_dependency_info.dat --stringsdata-file /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/Objects-normal/arm64/ExtractedAppShortcutsMetadata.stringsdata --source-file-list /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/Objects-normal/arm64/BasedUITests.SwiftFileList --metadata-file-list /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/BasedUITests.DependencyMetadataFileList --static-metadata-file-list /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/BasedUITests.DependencyStaticMetadataFileList --swift-const-vals-list /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/Objects-normal/arm64/BasedUITests.SwiftConstValuesFileList --compile-time-extraction --deployment-aware-processing --validate-assistant-intents --no-app-shortcuts-localization
-2026-12-28 08:26:02.463 appintentsmetadataprocessor[14073:44317] Starting appintentsmetadataprocessor export
-2026-12-28 08:26:02.471 appintentsmetadataprocessor[14073:44317] warning: Metadata extraction skipped. No AppIntents.framework dependency found.
+    /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/appintentsmetadataprocessor --toolchain-dir /var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v17.6.109.0.klGgNs/Metal.xctoolchain --module-name BasedUITests --sdk-root /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk --xcode-version 17F113 --platform-family iOS --deployment-target 17.0 --bundle-identifier com.friedrich-ulrich.based.next.uitests --output /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedUITests-Runner.app/PlugIns/BasedUITests.xctest --target-triple arm64-apple-ios17.0-simulator --binary-file /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedUITests-Runner.app/PlugIns/BasedUITests.xctest/BasedUITests --dependency-file /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/Objects-normal/arm64/BasedUITests_dependency_info.dat --stringsdata-file /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/Objects-normal/arm64/ExtractedAppShortcutsMetadata.stringsdata --source-file-list /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/Objects-normal/arm64/BasedUITests.SwiftFileList --metadata-file-list /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/BasedUITests.DependencyMetadataFileList --static-metadata-file-list /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/BasedUITests.DependencyStaticMetadataFileList --swift-const-vals-list /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/Objects-normal/arm64/BasedUITests.SwiftConstValuesFileList --compile-time-extraction --deployment-aware-processing --validate-assistant-intents --no-app-shortcuts-localization
+2026-12-28 10:31:09.667 appintentsmetadataprocessor[13977:45308] Starting appintentsmetadataprocessor export
+2026-12-28 10:31:09.671 appintentsmetadataprocessor[13977:45308] warning: Metadata extraction skipped. No AppIntents.framework dependency found.
+
+CopySwiftLibs /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedUITests-Runner.app/PlugIns/BasedUITests.xctest (in target 'BasedUITests' from project 'Based')
+    cd /Users/runner/work/Based/Based/apps/mobile/ios
+    builtin-swiftStdLibTool --copy --verbose --sign - --scan-executable /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedUITests-Runner.app/PlugIns/BasedUITests.xctest/BasedUITests --scan-folder /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedUITests-Runner.app/PlugIns/BasedUITests.xctest/Frameworks --scan-folder /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedUITests-Runner.app/PlugIns/BasedUITests.xctest/PlugIns --scan-folder /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedUITests-Runner.app/PlugIns/BasedUITests.xctest/SystemExtensions --scan-folder /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedUITests-Runner.app/PlugIns/BasedUITests.xctest/Extensions --platform iphonesimulator --toolchain /var/run/com.apple.security.cryptexd/mnt/com.apple.MobileAsset.MetalToolchain-v17.6.109.0.klGgNs/Metal.xctoolchain --toolchain /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain --destination /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedUITests-Runner.app/PlugIns/BasedUITests.xctest/Frameworks --strip-bitcode --scan-executable /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib/libXCTestSwiftSupport.dylib --strip-bitcode-tool /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/bitcode_strip --emit-dependency-info /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/SwiftStdLibToolInputDependencies.dep --filter-for-swift-os
 
 AppIntentsSSUTraining (in target 'BasedUITests' from project 'Based')
     cd /Users/runner/work/Based/Based/apps/mobile/ios
     /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/appintentsnltrainingprocessor --infoplist-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedUITests-Runner.app/PlugIns/BasedUITests.xctest/Info.plist --temp-dir-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/ssu --bundle-id com.friedrich-ulrich.based.next.uitests --product-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedUITests-Runner.app/PlugIns/BasedUITests.xctest --extracted-metadata-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedUITests-Runner.app/PlugIns/BasedUITests.xctest/Metadata.appintents --metadata-file-list /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/BasedUITests.DependencyMetadataFileList --source-file /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedUITests-Runner.app/PlugIns/BasedUITests.xctest/Info.plist --archive-ssu-assets
-2026-12-28 08:26:02.506 appintentsnltrainingprocessor[14074:44318] Parsing options for appintentsnltrainingprocessor
-2026-12-28 08:26:02.507 appintentsnltrainingprocessor[14074:44318] Starting AppIntents SSU YAML Generation
-2026-12-28 08:26:02.507 appintentsnltrainingprocessor[14074:44318] No AppShortcuts found - Skipping.
+2026-12-28 10:31:09.693 appintentsnltrainingprocessor[13978:45309] Parsing options for appintentsnltrainingprocessor
+2026-12-28 10:31:09.693 appintentsnltrainingprocessor[13978:45309] Starting AppIntents SSU YAML Generation
+2026-12-28 10:31:09.693 appintentsnltrainingprocessor[13978:45309] No AppShortcuts found - Skipping.
 
 MkDir /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedUITests-Runner.app (in target 'BasedUITests' from project 'Based')
     cd /Users/runner/work/Based/Based/apps/mobile/ios
@@ -204,7 +106,7 @@ Touch /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/De
 ** TEST BUILD SUCCEEDED **
 
 Command line invocation:
-    /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/xcodebuild test-without-building "-only-testing:BasedUITests/BasedUITests/testPad" -project Based.xcodeproj -scheme BasedUITests -destination id=4A147CD7-B401-47CD-B692-24FABEDBCAA8 -derivedDataPath /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui -parallel-testing-enabled NO CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO COMPILER_INDEX_STORE_ENABLE=NO
+    /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/xcodebuild test-without-building "-only-testing:BasedUITests/BasedUITests/testPad" -project Based.xcodeproj -scheme BasedUITests -destination id=184087D4-0210-4656-B0D8-DF9D80C6FBAF -derivedDataPath /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui -parallel-testing-enabled NO CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO COMPILER_INDEX_STORE_ENABLE=NO
 
 Build settings from command line:
     CODE_SIGN_IDENTITY = -
@@ -212,84 +114,182 @@ Build settings from command line:
     COMPILER_INDEX_STORE_ENABLE = NO
 
 --- xcodebuild: WARNING: Using the first of multiple matching destinations:
-{ platform:iOS Simulator, arch:arm64, id:4A147CD7-B401-47CD-B692-24FABEDBCAA8, OS:26.5, name:Based UI }
-{ platform:iOS Simulator, arch:x86_64, id:4A147CD7-B401-47CD-B692-24FABEDBCAA8, OS:26.5, name:Based UI }
-2026-12-28 08:28:16.106387+0000 BasedUITests-Runner[19072:58084] [Default] Running tests...
-2026-12-28 08:28:16.216392+0000 BasedUITests-Runner[19072:58084] [UIKit App Config] Update the Info.plist: Launch screens will soon be required.
-objc[19072]: Class UIAccessibilityLoaderWebShared is implemented in both /Library/Developer/CoreSimulator/Volumes/iOS_23F77/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x108bf4310) and /Library/Developer/CoreSimulator/Volumes/iOS_23F77/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x108c28398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+{ platform:iOS Simulator, arch:arm64, id:184087D4-0210-4656-B0D8-DF9D80C6FBAF, OS:26.5, name:Based UI }
+{ platform:iOS Simulator, arch:x86_64, id:184087D4-0210-4656-B0D8-DF9D80C6FBAF, OS:26.5, name:Based UI }
+2026-12-28 10:33:09.854335+0000 BasedUITests-Runner[16607:53182] [Default] Running tests...
+2026-12-28 10:33:09.934160+0000 BasedUITests-Runner[16607:53182] [UIKit App Config] Update the Info.plist: Launch screens will soon be required.
+objc[16607]: Class UIAccessibilityLoaderWebShared is implemented in both /Library/Developer/CoreSimulator/Volumes/iOS_23F77/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x109e9c310) and /Library/Developer/CoreSimulator/Volumes/iOS_23F77/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x1091ec398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
     t =      nans Interface orientation changed to Portrait
-Test Suite 'Selected tests' started at 2026-12-28 08:28:28.735.
-Test Suite 'BasedUITests.xctest' started at 2026-12-28 08:28:28.737.
-Test Suite 'BasedUITests' started at 2026-12-28 08:28:28.737.
+Test Suite 'Selected tests' started at 2026-12-28 10:33:26.537.
+Test Suite 'BasedUITests.xctest' started at 2026-12-28 10:33:26.539.
+Test Suite 'BasedUITests' started at 2026-12-28 10:33:26.539.
 Test Case '-[BasedUITests.BasedUITests testPad]' started.
-    t =     0.00s Start Test at 2026-12-28 08:28:28.742
-    t =     2.21s Set Up
-    t =     2.23s Open com.friedrich-ulrich.based.next
-    t =     2.23s     Launch com.friedrich-ulrich.based.next
-2026-12-28 08:28:32.345 xcodebuild[17771:54221] [MT] IDELaunchParametersSnapshot: The operation couldn’t be completed. (DebuggerLLDB.DebuggerVersionStore.StoreError error 0.)
-2026-12-28 08:28:32.345 xcodebuild[17771:54221] [MT] IDELaunchParametersSnapshot: no debugger version
-    t =    14.82s         Setting up automation session
-    t =    42.41s         Wait for com.friedrich-ulrich.based.next to idle
-    t =    48.74s Waiting 120.0s for "Examples ready" Image to exist
-    t =    49.78s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    49.82s         Checking existence of `"Examples ready" Image`
-    t =    52.30s         Capturing element debug description
-    t =    52.79s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    52.80s         Checking existence of `"Examples ready" Image`
-    t =    57.24s         Capturing element debug description
-    t =    57.76s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    57.76s         Checking existence of `"Examples ready" Image`
-    t =    58.08s         Capturing element debug description
-    t =    58.79s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    58.80s         Checking existence of `"Examples ready" Image`
-    t =    59.06s         Capturing element debug description
-    t =    59.83s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    59.83s         Checking existence of `"Examples ready" Image`
-    t =    60.18s         Capturing element debug description
-    t =    60.81s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    60.82s         Checking existence of `"Examples ready" Image`
-    t =    62.66s Waiting 15.0s for "Hammer" StaticText to exist
-    t =    63.69s     Checking `Expect predicate `existsNoRetry == 1` for object "Hammer" StaticText`
-    t =    63.69s         Checking existence of `"Hammer" StaticText`
-    t =    71.03s Find the "Hammer" StaticText
-    t =    71.26s Find the "Price" StaticText
-    t =    72.38s     Find the "Price" StaticText (retry 1)
-    t =    73.49s     Find the "Price" StaticText (retry 2)
-    t =    73.61s     Collecting debug information to assist test failure triage
-    t =    73.61s         Requesting snapshot of accessibility hierarchy for app with pid 19940
-    t =    73.80s     Requesting snapshot of accessibility hierarchy for app with pid 19940
-    t =    74.01s     Requesting snapshot of accessibility hierarchy for app with pid 19940
-    t =    74.55s     Requesting snapshot of accessibility hierarchy for app with pid 19940
-    t =    75.51s     Requesting snapshot of accessibility hierarchy for app with pid 19940
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:362: error: -[BasedUITests.BasedUITests testPad] : Failed to get matching snapshot: No matches found for first query match sequence: `Descendants matching type WebView` -> `Descendants matching type StaticText` -> `Elements matching predicate '"Price" IN identifiers'`, given input App element pid: 19940
-Possibly caused by runtime issues:
-Automation type mismatch: computed Other from legacy attributes vs WebView from modern attribute. Input attributes and values: {
-    "XC_kAXXCAttributeAutomationType" = 58;
-    "XC_kAXXCAttributeElementBaseType" = UIView;
-    "XC_kAXXCAttributeElementType" = "Based.BasedWebView";
-    "XC_kAXXCAttributeTraits" = 146028888064;
-}
-Automation type mismatch: computed Other from legacy attributes vs WebView from modern attribute. Input attributes and values: {
-    "XC_kAXXCAttributeAutomationType" = 58;
-    "XC_kAXXCAttributeElementBaseType" = UIView;
-    "XC_kAXXCAttributeElementType" = WKContentView;
-    "XC_kAXXCAttributeTraits" = 146028888064;
-}
-See test report attachments for more detail.
-    t =    76.73s Tear Down
-Test Case '-[BasedUITests.BasedUITests testPad]' failed (77.649 seconds).
-Test Suite 'BasedUITests' failed at 2026-12-28 08:29:46.390.
-	 Executed 1 test, with 1 failure (0 unexpected) in 77.649 (77.653) seconds
-Test Suite 'BasedUITests.xctest' failed at 2026-12-28 08:29:46.391.
-	 Executed 1 test, with 1 failure (0 unexpected) in 77.649 (77.654) seconds
-Test Suite 'Selected tests' failed at 2026-12-28 08:29:46.391.
-	 Executed 1 test, with 1 failure (0 unexpected) in 77.649 (77.656) seconds
-2026-12-28 08:30:37.720 xcodebuild[17771:54221] [MT] IDETestOperationsObserverDebug: 177.433 elapsed -- Testing started completed.
-2026-12-28 08:30:37.720 xcodebuild[17771:54221] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
-2026-12-28 08:30:37.720 xcodebuild[17771:54221] [MT] IDETestOperationsObserverDebug: 177.433 sec, +177.433 sec -- end
+    t =     0.00s Start Test at 2026-12-28 10:33:26.540
+    t =     2.38s Set Up
+    t =     2.40s Open com.friedrich-ulrich.based.next
+2026-12-28 10:33:29.956 xcodebuild[16365:52110] [MT] IDELaunchParametersSnapshot: The operation couldn’t be completed. (DebuggerLLDB.DebuggerVersionStore.StoreError error 0.)
+2026-12-28 10:33:29.956 xcodebuild[16365:52110] [MT] IDELaunchParametersSnapshot: no debugger version
+    t =     2.40s     Launch com.friedrich-ulrich.based.next
+    t =    13.40s         Setting up automation session
+    t =    16.61s         Wait for com.friedrich-ulrich.based.next to idle
+    t =    20.19s Waiting 120.0s for "Examples ready" Image to exist
+    t =    21.20s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    21.20s         Checking existence of `"Examples ready" Image`
+    t =    21.44s         Capturing element debug description
+    t =    22.28s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    22.29s         Checking existence of `"Examples ready" Image`
+    t =    23.40s         Capturing element debug description
+    t =    24.21s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    24.21s         Checking existence of `"Examples ready" Image`
+    t =    25.12s         Capturing element debug description
+    t =    25.23s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    25.24s         Checking existence of `"Examples ready" Image`
+    t =    26.11s         Capturing element debug description
+    t =    26.19s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    26.19s         Checking existence of `"Examples ready" Image`
+    t =    26.66s         Capturing element debug description
+    t =    27.20s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    27.20s         Checking existence of `"Examples ready" Image`
+    t =    28.00s         Capturing element debug description
+    t =    28.19s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    28.20s         Checking existence of `"Examples ready" Image`
+    t =    28.33s         Capturing element debug description
+    t =    29.28s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    29.28s         Checking existence of `"Examples ready" Image`
+    t =    31.04s Waiting 15.0s for "Hammer" StaticText to exist
+    t =    32.06s     Checking `Expect predicate `existsNoRetry == 1` for object "Hammer" StaticText`
+    t =    32.06s         Checking existence of `"Hammer" StaticText`
+    t =    33.49s Find the "Hammer" StaticText
+    t =    33.84s Find the "Price" Button
+    t =    34.05s Find the "Hammer" StaticText
+    t =    34.21s Tap Target Application 'com.friedrich-ulrich.based.next'[0.00, 0.00] -> (649.0, 389.0)
+    t =    34.21s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    34.22s     Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =    34.27s     Check for interrupting elements affecting "Based" Application
+    t =    34.43s         Wait for com.apple.springboard to idle
+    t =    34.71s     Synthesize event
+    t =    34.73s         Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =    34.81s         Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =    34.88s         Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =    36.57s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    39.92s Waiting 5.0s for Keyboard (First Match) to exist
+    t =    40.97s     Checking `Expect predicate `existsNoRetry == 1` for object Keyboard (First Match)`
+    t =    40.97s         Checking existence of `Keyboard (First Match)`
+    t =    41.02s Type '125
+' into Target Application 'com.friedrich-ulrich.based.next'
+    t =    41.02s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    41.03s     Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =    41.14s     Check for interrupting elements affecting "Based" Application
+    t =    41.19s         Wait for com.apple.springboard to idle
+    t =    41.24s     Synthesize event
+    t =    41.52s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    41.60s Waiting 5.0s for "125" StaticText to exist
+    t =    42.63s     Checking `Expect predicate `existsNoRetry == 1` for object "125" StaticText`
+    t =    42.63s         Checking existence of `"125" StaticText`
+    t =    42.71s Waiting 8.0s for "Sort" Button to exist
+    t =    43.77s     Checking `Expect predicate `existsNoRetry == 1` for object "Sort" Button`
+    t =    43.77s         Checking existence of `"Sort" Button`
+    t =    43.85s Tap "Sort" Button
+    t =    43.85s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    43.85s     Find the "Sort" Button
+    t =    43.94s     Check for interrupting elements affecting "Sort" Button
+    t =    43.99s         Wait for com.apple.springboard to idle
+    t =    44.02s     Synthesize event
+    t =    44.33s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    46.65s Find the "Name" Button
+    t =    46.87s Get all elements bound by index for: Elements matching predicate 'label == "Name"'
+    t =    47.01s Find the Any (Element at index 1)
+    t =    47.09s Find the Any (Element at index 0)
+    t =    47.19s Find the "Name" MenuItem
+    t =    47.53s Waiting 8.0s for "Name" MenuItem to exist
+    t =    48.59s     Checking `Expect predicate `existsNoRetry == 1` for object "Name" MenuItem`
+    t =    48.59s         Checking existence of `"Name" MenuItem`
+    t =    48.68s Tap "Name" MenuItem
+    t =    48.69s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    48.69s     Find the "Name" MenuItem
+    t =    48.78s     Check for interrupting elements affecting "Name" MenuItem
+    t =    48.86s         Wait for com.apple.springboard to idle
+    t =    48.89s     Synthesize event
+    t =    49.20s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    51.77s Checking existence of `"Descending" Button`
+    t =    51.87s Terminate com.friedrich-ulrich.based.next:17781
+    t =    54.93s Open com.friedrich-ulrich.based.next
+    t =    54.93s     Launch com.friedrich-ulrich.based.next
+2026-12-28 10:34:21.544 xcodebuild[16365:52110] [MT] IDELaunchParametersSnapshot: The operation couldn’t be completed. (DebuggerLLDB.DebuggerVersionStore.StoreError error 0.)
+2026-12-28 10:34:21.544 xcodebuild[16365:52110] [MT] IDELaunchParametersSnapshot: no debugger version
+    t =    64.20s         Setting up automation session
+    t =    80.84s         Wait for com.friedrich-ulrich.based.next to idle
+    t =    86.17s Waiting 120.0s for "Examples ready" Image to exist
+    t =    87.21s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    87.21s         Checking existence of `"Examples ready" Image`
+    t =    87.65s         Capturing element debug description
+    t =    88.20s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    88.20s         Checking existence of `"Examples ready" Image`
+    t =    90.80s         Capturing element debug description
+    t =    91.25s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    91.25s         Checking existence of `"Examples ready" Image`
+    t =    91.45s         Capturing element debug description
+    t =    92.19s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    92.19s         Checking existence of `"Examples ready" Image`
+    t =    93.95s Waiting 15.0s for "Hammer" StaticText to exist
+    t =    94.98s     Checking `Expect predicate `existsNoRetry == 1` for object "Hammer" StaticText`
+    t =    94.99s         Checking existence of `"Hammer" StaticText`
+    t =    95.97s Find the "Hammer" StaticText
+    t =    96.72s Requesting snapshot of accessibility hierarchy for app with pid 19747
+    t =    98.13s Requesting snapshot of accessibility hierarchy for app with pid 19747
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:393: error: -[BasedUITests.BasedUITests testPad] : XCTAssertGreaterThan failed: ("19.0") is not greater than ("20.7") - The text does not grow
+    t =    98.99s Checking existence of `"tab-home" Button`
+    t =    99.09s Find the "Price" Button
+    t =    99.25s Find the "Drill" StaticText
+    t =    99.35s Tap Target Application 'com.friedrich-ulrich.based.next'[0.00, 0.00] -> (779.0, 410.5)
+    t =    99.35s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    99.36s     Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =    99.43s     Check for interrupting elements affecting "Based" Application
+    t =    99.49s         Wait for com.apple.springboard to idle
+    t =    99.56s     Synthesize event
+    t =    99.57s         Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =    99.61s         Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =    99.66s         Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =   100.00s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   101.72s Waiting 5.0s for Keyboard (First Match) to exist
+    t =   102.78s     Checking `Expect predicate `existsNoRetry == 1` for object Keyboard (First Match)`
+    t =   102.78s         Checking existence of `Keyboard (First Match)`
+    t =   103.11s Type '80
+' into Target Application 'com.friedrich-ulrich.based.next'
+    t =   103.11s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   103.12s     Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =   103.28s     Check for interrupting elements affecting "Based" Application
+    t =   103.42s         Wait for com.apple.springboard to idle
+    t =   103.52s     Synthesize event
+    t =   103.81s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   112.32s Waiting 5.0s for "80" StaticText to exist
+    t =   113.34s     Checking `Expect predicate `existsNoRetry == 1` for object "80" StaticText`
+    t =   113.34s         Checking existence of `"80" StaticText`
+    t =   113.46s Setting device orientation to Landscape Left
+    t =   113.47s     Device orientation changed to Landscape Left
+    t =   113.89s     Interface orientation changed to Landscape Right
+    t =   114.76s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   114.88s     Wait for com.apple.springboard to idle
+    t =   117.38s Checking existence of `"tab-home" Button`
+    t =   117.66s Setting device orientation to Portrait
+    t =   118.04s     Interface orientation changed to Portrait
+    t =   118.21s     Device orientation changed to Portrait
+    t =   118.68s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   119.10s     Wait for com.apple.springboard to idle
+    t =   119.18s Tear Down
+Test Case '-[BasedUITests.BasedUITests testPad]' failed (120.931 seconds).
+Test Suite 'BasedUITests' failed at 2026-12-28 10:35:27.472.
+	 Executed 1 test, with 1 failure (0 unexpected) in 120.931 (120.933) seconds
+Test Suite 'BasedUITests.xctest' failed at 2026-12-28 10:35:27.473.
+	 Executed 1 test, with 1 failure (0 unexpected) in 120.931 (120.934) seconds
+Test Suite 'Selected tests' failed at 2026-12-28 10:35:27.474.
+	 Executed 1 test, with 1 failure (0 unexpected) in 120.931 (120.937) seconds
+2026-12-28 10:36:07.004 xcodebuild[16365:52110] [MT] IDETestOperationsObserverDebug: 191.660 elapsed -- Testing started completed.
+2026-12-28 10:36:07.004 xcodebuild[16365:52110] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-28 10:36:07.004 xcodebuild[16365:52110] [MT] IDETestOperationsObserverDebug: 191.660 sec, +191.660 sec -- end
 
 Test session results, code coverage, and logs:
-	/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Logs/Test/Test-BasedUITests-2026.12.28_08-27-36-+0000.xcresult
+	/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Logs/Test/Test-BasedUITests-2026.12.28_10-32-50-+0000.xcresult
 
 Failing tests:
 	BasedUITests.testPad()

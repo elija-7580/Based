@@ -1,9 +1,24 @@
 Timestamp               Ty Process[PID:TID]
-2026-12-28 08:26:58.680 F  Based[16422:c55b] [com.apple.renderbox:error] building pipeline stroke_lines-oaca5pa8feba4 took 0.552830 seconds
-2026-12-28 08:26:58.996 F  Based[16422:c55b] [com.apple.WebKit:Process] WebContent process (0x1100d80c0) took 1.312186 seconds to launch
-2026-12-28 08:26:59.243 F  Based[16422:c55b] [com.apple.WebKit:Process] GPU process (0x1101201e0) took 1.505552 seconds to launch
-2026-12-28 08:29:15.478 F  Based[19940:ec0e] [com.apple.renderbox:error] building pipeline stroke_lines-oaca5pa8feba4 took 0.953298 seconds
-2026-12-28 08:29:16.034 F  Based[19940:ec0e] [com.apple.WebKit:Process] GPU process (0x1101281e0) took 2.046610 seconds to launch
-2026-12-28 08:29:16.039 F  Based[19940:ec0e] [com.apple.WebKit:Process] WebContent process (0x1100e00c0) took 2.158382 seconds to launch
-2026-12-28 08:29:25.366 F  Based[19940:fac3] [com.friedrich-ulrich.based.next:still] The app stood still for 3.2 s
-2026-12-28 08:29:32.712 F  Based[19940:fac3] [com.friedrich-ulrich.based.next:still] The app stood still for 2.2 s
+2026-12-28 10:32:10.758 F  Based[15330:c01f] [com.apple.renderbox:error] building pipeline stroke_lines-oaca5pa8feba4 took 0.975134 seconds
+2026-12-28 10:32:11.266 F  Based[15330:c01f] [com.apple.WebKit:Process] WebContent process (0x1100d40c0) took 2.018482 seconds to launch
+2026-12-28 10:32:12.011 F  Based[15330:c01f] [com.apple.WebKit:Process] GPU process (0x1101141e0) took 2.675184 seconds to launch
+2026-12-28 10:32:12.448 F  Based[15330:c01f] [com.apple.WebKit:Process] Networking process (0x110140190) took 1.200225 seconds to launch
+2026-12-28 10:33:44.678 F  Based[17781:dc3d] [com.apple.renderbox:error] building pipeline stroke_lines-oaca5pa8feba4 took 0.682231 seconds
+2026-12-28 10:33:45.249 F  Based[17781:dc3d] [com.apple.WebKit:Process] WebContent process (0x1140e40c0) took 1.912065 seconds to launch
+2026-12-28 10:33:45.272 F  Based[17781:dc3d] [com.apple.WebKit:Process] GPU process (0x11412c1e0) took 1.849442 seconds to launch
+2026-12-28 10:34:02.523 F  Based[17781:dc3d] [com.friedrich-ulrich.based.next:touch] Touch began at 649,389 after 0 moves on WKChildScrollView
+2026-12-28 10:34:02.590 F  Based[17781:dc3d] [com.friedrich-ulrich.based.next:touch] Touch ended at 649,389 after 0 moves on nothing
+2026-12-28 10:34:10.255 F  Based[17781:dc3d] [com.friedrich-ulrich.based.next:touch] Touch began at 598,283 after 0 moves on WKChildScrollView
+2026-12-28 10:34:10.336 F  Based[17781:dc3d] [com.friedrich-ulrich.based.next:touch] Touch ended at 598,283 after 0 moves on nothing
+2026-12-28 10:34:15.126 F  Based[17781:dc3d] [com.friedrich-ulrich.based.next:touch] Touch began at 688,362 after 0 moves on UIView
+2026-12-28 10:34:15.205 F  Based[17781:dc3d] [com.friedrich-ulrich.based.next:touch] Touch ended at 688,362 after 0 moves on nothing
+2026-12-28 10:34:51.018 F  Based[19747:f09f] [com.apple.WebKit:Process] WebContent process (0x1150d40c0) took 1.841630 seconds to launch
+2026-12-28 10:34:51.058 F  Based[19747:f09f] [com.apple.WebKit:Process] GPU process (0x1151181e0) took 1.805555 seconds to launch
+2026-12-28 10:34:52.256 F  Based[19747:f09f] [com.apple.WebKit:Process] WebContent process (0x1150d4680) took 1.061614 seconds to launch
+2026-12-28 10:35:05.959 F  Based[19747:f09f] [com.friedrich-ulrich.based.next:touch] Touch began at 779,410 after 0 moves on UIView
+2026-12-28 10:35:05.975 F  Based[19747:f09f] [com.friedrich-ulrich.based.next:touch] Touch ended at 779,410 after 0 moves on nothing
+2026-12-28 10:35:10.854 F  Based[19747:f09f] [com.apple.UIKit:KeyboardTaskQueue] -[UIKeyboardTaskQueue _lockWhenReadyForMainThread] Keyboard queue task timeout detected
+
+Last Exception Backtrace:
+No stack!
+2026-12-28 10:35:18.396 F  Based[19747:f839] [com.friedrich-ulrich.based.next:still] The app stood still for 7.8 s
