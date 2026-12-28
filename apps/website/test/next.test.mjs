@@ -212,10 +212,22 @@ test("The pen never replaces the printed words", () => {
 });
 
 test("Guides name their sources, and other apps come before Based", () => {
-  const guides = pages.filter((p) => /^\/guides\/.+/.test(p.path)); assert.equal(guides.length, 5);
+  const guides = pages.filter((p) => /^\/guides\/.+/.test(p.path)); assert.equal(guides.length, 8);
   for (const g of guides) assert.ok(attrs(/<ul class="src">([\s\S]*?)<\/ul>/.exec(g.html)[1], /href="(https:[^"]+)"/g).length >= 2, g.path);
   const rows = attrs(guides.find((p) => p.path.includes("notion")).html, /<th scope="row">([^<]+)<\/th>/g);
   assert.equal(rows.indexOf("Based"), 5);
+});
+
+test("The counted reviews add up, and every comparison that uses them says how they were counted", () => {
+  const guide = pages.find((p) => p.path === "/guides/app-complaints/").html;
+  const rows = [...guide.matchAll(/(\d+) \((\d+)%\)/g)]; assert.equal(rows.length, 9);
+  for (const [, n, share] of rows) assert.equal(Math.round(n / 528 * 100), Number(share));
+  const used = pages.filter((p) => /^\/compare\/.+/.test(p.path) && p.html.includes("What unhappy")); assert.equal(used.length, 5);
+  for (const p of used) {
+    assert.ok(p.html.includes('href="/guides/app-complaints/">How they were counted'), p.path);
+    const total = Number(/Counted in (\d+) App Store reviews/.exec(p.html)[1]);
+    for (const [, n, of] of p.html.matchAll(/(\d+) of (\d+)<\/td>/g)) assert.ok(Number(of) === total && Number(n) <= total && total >= 20, p.path);
+  }
 });
 
 test("Both fonts come with their licence", () => {
