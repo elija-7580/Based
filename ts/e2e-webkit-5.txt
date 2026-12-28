@@ -1,61 +1,61 @@
-success d70196a42132d552d8b9c79ce470aa23c8352cbd
-  ✓  436 [webkit] › e2e/today.spec.ts:113:1 › Modellhinweis auf Home folgt Anmeldung, offline und erneuter Verbindung (3.8s)
-  ✓  437 [webkit] › e2e/tabs.spec.ts:158:1 › Sync-Token nicht im Klartext: alter localStorage-Eintrag wird verschlüsselt übernommen (5.2s)
-  ✓  438 [webkit] › e2e/today.spec.ts:145:1 › Grund in der Zeile, erneuter Versuch aus der Auswahl mit R (5.2s)
-(node:39153) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+success 65a6b2e7c0566f3f27facda21c798b6c0fa535a6
+  ✓  414 [webkit] › e2e/squad-map.spec.ts:7:40 › Squad handoffs follow live work (dark) (3.9s)
+  ✓  415 [webkit] › e2e/shortcuts.spec.ts:286:1 › Neue Seite: 20 Zeichen gleich nach ⌥⌘N kommen alle an (2.2s)
+  ✓  417 [webkit] › e2e/store-worker.spec.ts:9:1 › Store worker: files can still be added after the chat tools have loaded (2.1s)
+  ✓  416 [webkit] › e2e/shortcuts.spec.ts:295:1 › Neue Seite: é ohne Tastendruck geht nie in die vorige Seite; zweimal ⌥⌘N – Text in der angezeigten Seite (3.4s)
+(node:37585) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  440 [webkit] › e2e/today.spec.ts:177:1 › Gedrücktes E erledigt der Reihe nach, ein Undo holt die Folge zurück (2.7s)
-  ✓  441 [webkit] › e2e/today.spec.ts:192:1 › Mehrmals zurückstellen ohne zugänglichen Sitzungsspeicher (3.5s)
-{"t":"2026-12-28T15:25:42.577Z","level":"warning","category":"server","message":"access denied","client":"device 51175a94-eded-408a-a761-c93fe35bdbda","path":"/two-factor/v1/start","attempts":1}
-  ✓  442 [webkit] › e2e/ui-finish-widths.spec.ts:8:1 › Vier Standardspalten und der Aufgabenplan passen ins kleine Fenster (4.5s)
-  ✓  443 [webkit] › e2e/ui-finish-widths.spec.ts:26:1 › Assignee und Priority bleiben in der Aufgabenliste deutlich getrennt (4.2s)
-  ✓  444 [webkit] › e2e/web-app.spec.ts:7:1 › installed shell can reopen the same workspace offline (4.0s)
-  -  445 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Home
-  -  446 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Inbox
-  -  447 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Library
-  -  448 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Page
-  -  449 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Database
-  -  450 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Tasks
-  -  451 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Projects
-  -  452 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Project
-  -  453 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Agents
-  -  454 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Runs
-  -  455 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Routines
-  -  456 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Squads
-  -  457 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Plans
-  -  458 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Analytics
-  -  459 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Memory
-  -  460 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Calendar
-  -  461 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Mail
-  -  462 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Meetings
-  -  463 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Voice notes
-  -  464 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf People
-  -  465 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Drive
-  -  466 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Graph
-  -  467 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Trash
-  -  468 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Chat
-  -  469 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections
-  -  470 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections setup
-  -  471 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections welcome
-  -  472 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings sync
-  -  473 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings agents
-  -  474 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings notifications
-  -  475 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings workspace
-  -  476 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings import
-  -  477 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance
-  -  478 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor
-  ✓  439 [webkit] › e2e/two-factor-company.spec.ts:105:1 › Besitzer: zweiten Faktor einschalten und Firmen-Login einrichten (18.5s)
-  -  479 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings
-  -  481 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language
-  -  482 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account
-  -  483 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps
-  -  484 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates
-  -  485 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics
-  -  486 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about
-{"t":"2026-12-28T15:27:05.828Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":1}
-  ✓  480 [webkit] › e2e/two-factor-company.spec.ts:187:1 › Frisches Gerät: Besitzer braucht den Code (6.0s)
-  ✓  487 [webkit] › e2e/two-factor-company.spec.ts:221:1 › Frisches Gerät: Kollegin tritt über die Firma bei und sieht nur Freigegebenes (7.0s)
-  ✓  488 [webkit] › e2e/two-factor-company.spec.ts:280:1 › Seite des Servers mit dem Code zum Abtippen (Mac- und iPhone-App) (363ms)
+  ✓  419 [webkit] › e2e/shortcuts.spec.ts:323:1 › Customize Create reorders by drag, assigns a direct action and resets (6.3s)
+  ✓  420 [webkit] › e2e/shortcuts.spec.ts:352:1 › Customize Create supports keyboard movement, free digits, cancellation and touch (4.1s)
+  ✓  421 [webkit] › e2e/tabs.spec.ts:32:1 › zwei Browser-Tabs: Änderungen sofort im anderen, Store-Tab schließen, der andere speichert weiter (6.1s)
+  ✓  418 [webkit] › e2e/sync-assets.spec.ts:104:1 › Bild auf Gerät A → auf Gerät B sichtbar, Bytes identisch; Platzhalter, wenn die Datei nicht ladbar ist (17.8s)
+  ✓  423 [webkit] › e2e/sync-assets.spec.ts:169:1 › komprimierter Push aus dem Browser: Preflight erlaubt Content-Encoding, Server nimmt gzip an und antwortet gepackt (2.0s)
+  ✓  422 [webkit] › e2e/tabs.spec.ts:77:1 › Tabs in der Shell: öffnen, wechseln, eigener Verlauf, umsortieren, schließen, nach dem Neuladen noch da @smoke (6.2s)
+  ✓  424 [webkit] › e2e/text-direction.spec.ts:28:3 › Arabisch beginnt rechts, Punkt und Haken stehen davor (1280) (3.3s)
+  ✓  425 [webkit] › e2e/tabs.spec.ts:158:1 › Sync-Token nicht im Klartext: alter localStorage-Eintrag wird verschlüsselt übernommen (4.5s)
+  ✓  426 [webkit] › e2e/text-direction.spec.ts:28:3 › Arabisch beginnt rechts, Punkt und Haken stehen davor (390) (3.3s)
+(node:38473) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  428 [webkit] › e2e/text-direction.spec.ts:63:1 › Pfeiltasten: links führt in arabischem Text weiter, rechts zurück (2.2s)
+{"t":"2026-12-28T15:56:10.130Z","level":"warning","category":"server","message":"access denied","client":"device 8a9b38a6-7e99-49aa-a9b2-82e9aaa15f22","path":"/two-factor/v1/start","attempts":1}
+  ✓  429 [webkit] › e2e/ui-finish-tools.spec.ts:6:1 › Die Suche sitzt rechts neben den Filtern und bleibt mit Tab erreichbar (5.6s)
+  ✓  430 [webkit] › e2e/ui-finish-tools.spec.ts:60:1 › Wird das Fenster beim Suchen in der Library schmaler oder breiter, geht das Tippen weiter (1.5s)
+  ✓  431 [webkit] › e2e/ui-finish-tools.spec.ts:76:1 › Library und Drive zeigen nur den Filterwert und behalten den vollständigen Namen (3.7s)
+  ✓  427 [webkit] › e2e/two-factor-company.spec.ts:105:1 › Besitzer: zweiten Faktor einschalten und Firmen-Login einrichten (15.0s)
+  ✓  432 [webkit] › e2e/unlinked.spec.ts:10:1 › unverlinkte Erwähnung finden und verlinken (4.2s)
+  ✓  434 [webkit] › e2e/unlinked.spec.ts:57:1 › [[Titel]] fertig getippt wird zur Erwähnung – vorhandene Seite oder neu angelegt (BSD-90 Teil 2) (3.2s)
+{"t":"2026-12-28T15:57:36.839Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":1}
+  ✓  435 [webkit] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · compact (2.7s)
+  ✓  433 [webkit] › e2e/two-factor-company.spec.ts:187:1 › Frisches Gerät: Besitzer braucht den Code (7.3s)
+  ✓  436 [webkit] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · comfortable (3.4s)
+  ✓  438 [webkit] › e2e/work-pieces.spec.ts:74:1 › Geschützte Felder bleiben auf der ganzen Seite geschützt (2.8s)
+  ✓  437 [webkit] › e2e/two-factor-company.spec.ts:221:1 › Frisches Gerät: Kollegin tritt über die Firma bei und sieht nur Freigegebenes (8.5s)
+  ✓  440 [webkit] › e2e/two-factor-company.spec.ts:280:1 › Seite des Servers mit dem Code zum Abtippen (Mac- und iPhone-App) (507ms)
+  ✓  439 [webkit] › e2e/work-pieces.spec.ts:84:1 › Design-Kit · Aktionen im Fokus, eine Leeraktion und Dialogfuß (3.6s)
 
-  50 skipped
-  438 passed (22.6m)
+
+  1) [webkit] › e2e/daily-flows.spec.ts:466:1 › Home: Pfeile und D gelten sofort nach dem Wechsel hierher 
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: 2
+    Received: 3
+
+    Call Log:
+    - Timeout 5000ms exceeded while waiting on the predicate
+
+      476 |   await expect(page.getByTestId("home-approval")).toBeVisible();
+      477 |   await page.keyboard.press("d");
+    > 478 |   await expect.poll(() => waiting(page)).toBe(2);
+          |                                          ^
+      479 | });
+      480 |
+      481 | test("Calendar: die Pfeile blättern sofort nach dem Öffnen", async ({ page }) => {
+        at /home/runner/work/Based/Based/apps/web/e2e/daily-flows.spec.ts:478:42
+
+    Error Context: test-results/daily-flows-Home-Pfeile-un-8ecb1-rt-nach-dem-Wechsel-hierher-webkit/error-context.md
+
+  1 flaky
+    [webkit] › e2e/daily-flows.spec.ts:466:1 › Home: Pfeile und D gelten sofort nach dem Wechsel hierher 
+  17 skipped
+  421 passed (16.1m)

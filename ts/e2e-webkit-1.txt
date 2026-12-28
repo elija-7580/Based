@@ -1,61 +1,61 @@
-success d70196a42132d552d8b9c79ce470aa23c8352cbd
-{"t":"2026-12-28T15:24:21.967Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":2}
-  ✓  465 [webkit] › e2e/verbindungen-abnahme.spec.ts:87:1 › Konto, Geräteliste, Kopplung per Link und Code, Widerruf und wieder anmelden (14.2s)
-  ✓  469 [webkit] › e2e/work-pieces.spec.ts:84:1 › Design-Kit · Aktionen im Fokus, eine Leeraktion und Dialogfuß (4.8s)
-  ✓  470 [webkit] › e2e/verbindungen-abnahme.spec.ts:177:1 › Teilen: Rechte ändern lässt den Link bestehen; Einladung öffnet die Seite in Based (9.3s)
-{"t":"2026-12-28T15:24:33.998Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mcp","attempts":3}
-  ✓  471 [webkit] › e2e/verbindungen-abnahme.spec.ts:242:1 › Verbindungen: ein MCP-Server mit falschem Token sagt in einem Satz, was fehlt, und verbindet nach der Korrektur (2.9s)
+success 65a6b2e7c0566f3f27facda21c798b6c0fa535a6
+  -  475 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Calendar
+  -  476 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Mail
+  -  477 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Meetings
+  -  478 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Voice notes
+  -  479 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf People
+  -  480 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Drive
+  -  481 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Graph
+  -  482 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Trash
+  -  483 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Chat
+  -  484 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections
+  -  485 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections setup
+  -  486 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections welcome
+  -  487 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings sync
+  -  488 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings agents
+  -  489 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings notifications
+  -  490 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings workspace
+  -  491 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings import
+  -  492 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance
+  -  493 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor
+  -  494 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings
+  -  495 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language
+  -  496 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account
+  -  497 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps
+  -  498 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates
+  -  499 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics
+  -  500 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about
+  ✓  459 [webkit] › e2e/shared-accounts.spec.ts:264:1 › kDrive nur an diesem Gerät zieht erst auf Klick zum Server um (5.3s)
 
 
-  1) [webkit] › e2e/chat-artifacts.spec.ts:82:1 › switch between outputs, return focus, leave unclosed fences alone 
+  1) [webkit] › e2e/chain-agents.spec.ts:78:1 › A3: Mailkonto verbinden, Routine „When mail arrives“, Mail trifft ein, Senden erst nach Allow 
 
-    Error: expect(locator).toHaveAttribute(expected) failed
+    Error: expect(locator).toContainText(expected) failed
 
-    Locator: getByTestId('assistant-message')
-    Expected: ""
-    Timeout: 5000ms
+    Locator: getByTestId('agents-preview').getByTestId('run-approval')
+    Expected substring: "wants to draft an email"
+    Timeout: 30000ms
     Error: element(s) not found
 
     Call log:
-      - Expect "toHaveAttribute" getByTestId('assistant-message') with timeout 5000ms
-      - waiting for getByTestId('assistant-message')
+      - Expect "toContainText" getByTestId('agents-preview').getByTestId('run-approval') with timeout 30000ms
+      - waiting for getByTestId('agents-preview').getByTestId('run-approval')
 
 
-      25 |   await input.fill("/artifact Build a travel budget calculator");
-      26 |   await input.press("Enter");
-    > 27 |   await expect(page.getByTestId("assistant-message")).toHaveAttribute("data-done", "");
-         |                                                       ^
-      28 |   return input;
-      29 | }
-      30 |
-        at start (/home/runner/work/Based/Based/apps/web/e2e/chat-artifacts.spec.ts:27:55)
-        at /home/runner/work/Based/Based/apps/web/e2e/chat-artifacts.spec.ts:84:3
+      121 |   };
+      122 |   await open();
+    > 123 |   await expect(approval).toContainText("wants to draft an email", { timeout: 30_000 });
+          |                          ^
+      124 |   await approval.getByRole("button", { name: /^Allow/ }).click();
+      125 |   await expect(approval).toContainText("wants to send an email", { timeout: 30_000 });
+      126 |   // Wer freigibt, sieht, an wen die Antwort geht und was darin steht (vorher stand dort nur die Kennung der Mail).
+        at /home/runner/work/Based/Based/apps/web/e2e/chain-agents.spec.ts:123:26
 
-    Error Context: test-results/chat-artifacts-switch-betw-f5947-leave-unclosed-fences-alone-webkit/error-context.md
+    Error Context: test-results/chain-agents-A3-Mailkonto--bddf4--ein-Senden-erst-nach-Allow-webkit/error-context.md
 
-  2) [webkit] › e2e/phone.spec.ts:171:5 › Nachschlagen, Zeile ändern, zurück und Aufgabe abhaken - 430 - dark 
+    Error Context: test-results/chain-agents-A3-Mailkonto--bddf4--ein-Senden-erst-nach-Allow-webkit/error-context.md
 
-    Error: expect(received).toBe(expected) // Object.is equality
-
-    Expected: 568
-    Received: 548
-
-    Call Log:
-    - Timeout 5000ms exceeded while waiting on the predicate
-
-      217 |       await expect(page.getByTestId("row-peek")).toHaveCount(0);
-      218 |       await expect(anchor).toBeInViewport();
-    > 219 |       await expect.poll(() => scroll.evaluate(el => el.scrollTop)).toBe(position);
-          |                                                                    ^
-      220 |       // die Zeile zeigt nur zwei Felder; das geänderte steht auf ihrer Seite
-      221 |       await anchor.tap();
-      222 |       await expect(page.getByTestId("row-peek")).toContainText("Morgen");
-        at /home/runner/work/Based/Based/apps/web/e2e/phone.spec.ts:219:68
-
-    Error Context: test-results/phone-Nachschlagen-Zeile-ä-c0000-ufgabe-abhaken---430---dark-webkit/error-context.md
-
-  2 flaky
-    [webkit] › e2e/chat-artifacts.spec.ts:82:1 › switch between outputs, return focus, leave unclosed fences alone 
-    [webkit] › e2e/phone.spec.ts:171:5 › Nachschlagen, Zeile ändern, zurück und Aufgabe abhaken - 430 - dark 
-  5 skipped
-  462 passed (20.5m)
+  1 flaky
+    [webkit] › e2e/chain-agents.spec.ts:78:1 › A3: Mailkonto verbinden, Routine „When mail arrives“, Mail trifft ein, Senden erst nach Allow 
+  54 skipped
+  443 passed (18.4m)

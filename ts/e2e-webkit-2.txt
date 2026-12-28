@@ -1,61 +1,61 @@
-success d70196a42132d552d8b9c79ce470aa23c8352cbd
-  ✓  459 [webkit] › e2e/team.spec.ts:370:3 › Team: Agent entfernen pausiert seine Routinen, bis jemand neu wählt (light) (7.3s)
-  ✓  460 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1280×820) (10.4s)
-  ✓  461 [webkit] › e2e/team.spec.ts:370:3 › Team: Agent entfernen pausiert seine Routinen, bis jemand neu wählt (dark) (8.7s)
-  -  463 [webkit] › e2e/phone-native-talk.spec.ts:36:1 › Notizen einer Besprechung schreibt man wie jeden Absatz, und nichts Aufgenommenes geht mit einer Auswahl verloren
-  -  464 [webkit] › e2e/phone-native-talk.spec.ts:64:1 › Aufnehmen läuft weiter, wenn man die Seite verlässt; danach stehen Transkript und Wiedergabe da
-  -  465 [webkit] › e2e/phone-native-talk.spec.ts:93:1 › Das Transkript steht mit Sprechern da, und ein Name gilt überall
-  -  466 [webkit] › e2e/phone-native-talk.spec.ts:109:1 › Wird die Seite gesperrt, während ein Blatt offen ist, schließt es, und nichts davon kommt noch an
-  -  467 [webkit] › e2e/phone-native-talk.spec.ts:124:1 › Ein Transkript ohne Besprechung zeigt weiter das Web
-  -  468 [webkit] › e2e/phone-native-talk.spec.ts:130:1 › Eine schnelle Notiz: Entwurf bleibt über das Schließen und das Ende der App, mit Datei gespeichert
-  -  469 [webkit] › e2e/phone-native-talk.spec.ts:159:1 › Eine Aufnahme, die nicht gesichert wurde, bleibt auch nach dem Wegwischen erreichbar
-  ✓  462 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1512×940) (7.8s)
-  ✓  470 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1728×1000) (7.4s)
+success 65a6b2e7c0566f3f27facda21c798b6c0fa535a6
+  ✓  428 [webkit] › e2e/sharing.spec.ts:79:1 › Veröffentlichen → /p/<id> ohne Token lesbar → zurückziehen → 404 (9.5s)
+  ✓  431 [webkit] › e2e/sidebar-scroll.spec.ts:10:1 › @smoke Aufklappen oberhalb der aktiven Seite: Liste bleibt stehen, Zeile bleibt unter der Maus (3.2s)
+  ✓  433 [webkit] › e2e/simple-table.spec.ts:76:1 › Schreiben: Formatierung bleibt, ⌘B, Inline-Markdown, Rückgängig und Neuladen (6.4s)
+  ✓  434 [webkit] › e2e/simple-table.spec.ts:108:1 › Schreiben: ⌫ löscht zeichenweise, die Schreibmarke bleibt an ihrer Stelle (2.8s)
+  ✓  435 [webkit] › e2e/simple-table.spec.ts:119:1 › Der blaue Rahmen: genau eine Zelle, und nur einer zur Zeit (2.3s)
+  ✓  432 [webkit] › e2e/sharing.spec.ts:147:1 › dunkel: Panel und veröffentlichte Seite; ohne Server ein ehrlicher Hinweis (12.9s)
+  ✓  436 [webkit] › e2e/simple-table.spec.ts:133:1 › Wählen mit Maus und Tastatur, leeren, färben, kopieren und einfügen (3.9s)
+  ✓  438 [webkit] › e2e/simple-table.spec.ts:163:1 › Aus Excel und Google Sheets einfügen (2.8s)
+  ✓  437 [webkit] › e2e/squad-builder.spec.ts:40:40 › Squad bauen: Vorschläge, neuer Agent und Ziehen im Editor (light) (5.7s)
+  ✓  439 [webkit] › e2e/simple-table.spec.ts:173:1 › Griffe: Klick öffnet das Menü, Ziehen verschiebt Zeile und Spalte (4.3s)
+  ✓  440 [webkit] › e2e/squad-builder.spec.ts:40:40 › Squad bauen: Vorschläge, neuer Agent und Ziehen im Editor (dark) (5.5s)
+  ✓  441 [webkit] › e2e/simple-table.spec.ts:205:1 › Spaltenbreite ziehen und zurücksetzen, Kopfspalte über das Blockmenü (7.3s)
+  ✓  442 [webkit] › e2e/squad-builder.spec.ts:89:40 › Squads-Seite: Agenten zwischen Squads ziehen, Menü und Undo (light) (6.0s)
+  ✓  443 [webkit] › e2e/simple-table.spec.ts:234:1 › „+“ an den Rändern: Klick eine, Ziehen mehrere, zurück nur Leere (3.8s)
+  ✓  445 [webkit] › e2e/simple-table.spec.ts:253:1 › Tastatur: Tab legt eine Zeile an, Pfeile wechseln erst am Rand des Textes, Escape wählt den Block (3.0s)
+  ✓  444 [webkit] › e2e/squad-builder.spec.ts:89:40 › Squads-Seite: Agenten zwischen Squads ziehen, Menü und Undo (dark) (6.9s)
+  ✓  446 [webkit] › e2e/simple-table.spec.ts:274:1 › @ in einer Zelle erwähnt eine Seite, ⌘K setzt einen Link (3.6s)
+  ✓  447 [webkit] › e2e/squad-builder.spec.ts:130:1 › Fertiger Squad: mit einem Klick anlegen oder erst ansehen (3.3s)
+  ✓  448 [webkit] › e2e/simple-table.spec.ts:293:1 › Gelöscht wird die letzte Zeile nur mit der ganzen Tabelle (3.5s)
+  ✓  449 [webkit] › e2e/squad-builder.spec.ts:147:1 › „Draft with AI“ füllt den Entwurf, gespeichert wird erst mit Create (3.8s)
+  ✓  450 [webkit] › e2e/simple-table.spec.ts:310:1 › Gesperrte Seite: lesen und kopieren geht, ändern nicht (2.7s)
+  ✓  452 [webkit] › e2e/simple-table.spec.ts:330:3 › Touch › Tippen auf eine Zelle zeigt die Griffe, der Griff öffnet das Menü (3.4s)
+  ✓  451 [webkit] › e2e/storage.spec.ts:55:1 › Versionsverlauf übersteht das Neuladen; keine Speicher-Warnung (8.8s)
+  ✓  453 [webkit] › e2e/switch-parity.spec.ts:42:1 › AI-Knopf in der Kopfzeile öffnet und schließt das Chat-Panel (wie ⌘J) (4.1s)
+  ✓  454 [webkit] › e2e/storage.spec.ts:76:1 › erzwungener Speicher-Fallback von history.sqlite ist sichtbar, nicht nur in der Konsole (4.2s)
+  ✓  455 [webkit] › e2e/switch-parity.spec.ts:55:1 › ⇧⌘U öffnet die Elternseite; oben angekommen passiert nichts (4.5s)
+  ✓  457 [webkit] › e2e/switch-parity.spec.ts:67:1 › Datenbank-Zeile: Breadcrumb zeigt Datenbank und Seiten darüber, ⇧⌘U springt zur Datenbank (3.8s)
+  ✓  456 [webkit] › e2e/task-tracker.spec.ts:11:3 › Aufgaben-Tracker anlegen: Ansichten und Spalten (light) (5.0s)
+  ✓  459 [webkit] › e2e/task-tracker.spec.ts:11:3 › Aufgaben-Tracker anlegen: Ansichten und Spalten (dark) (4.7s)
+  ✓  458 [webkit] › e2e/switch-parity.spec.ts:90:1 › Einstellungen → Pages: neue Seiten mit Serif und voller Breite, Rechtschreibprüfung aus (5.3s)
+  ✓  460 [webkit] › e2e/team-links.spec.ts:12:1 › Links auf Agent, Squad und Routine wählen genau dieses Ding (2.4s)
+  ✓  461 [webkit] › e2e/switch-parity.spec.ts:109:1 › Bild: Doppelklick zeigt es groß, Esc schließt; Breite bleibt nach dem Neuladen (6.6s)
+  ✓  462 [webkit] › e2e/team.spec.ts:46:3 › Team: Agenten, Squad, Aufgaben zuweisen (light) (9.5s)
+  ✓  463 [webkit] › e2e/ui-finish-list.spec.ts:9:3 › Laufliste zeigt die Entscheidung unter dem Titel und hält die Agenten bündig (light) (6.1s)
+  ✓  465 [webkit] › e2e/ui-finish-list.spec.ts:9:3 › Laufliste zeigt die Entscheidung unter dem Titel und hält die Agenten bündig (dark) (6.1s)
+  ✓  464 [webkit] › e2e/team.spec.ts:46:3 › Team: Agenten, Squad, Aufgaben zuweisen (dark) (8.9s)
+  ✓  466 [webkit] › e2e/home-scrollbar.spec.ts:9:1 › Voller Home mit sichtbarer Laufleiste: Inhalt und Eingabefeld teilen beide Kanten (7.9s)
+  ✓  467 [webkit] › e2e/team.spec.ts:169:3 › Team: Routinen aus Vorlage, pausieren, ändern, entfernen; Analytics (light) (9.3s)
+  ✓  468 [webkit] › e2e/mac-review.spec.ts:21:1 › 2, 47: eine offene Freigabe lässt sich im Eingang nicht wegräumen (6.4s)
+  ✓  469 [webkit] › e2e/team.spec.ts:169:3 › Team: Routinen aus Vorlage, pausieren, ändern, entfernen; Analytics (dark) (9.6s)
+  ✓  470 [webkit] › e2e/mac-review.spec.ts:43:1 › 8: Escape fragt nach, bevor ein angefangenes Formular verschwindet (5.7s)
+  ✓  472 [webkit] › e2e/mac-review.spec.ts:65:1 › 12: was Suche oder Filter verbergen, wandert nicht ungesehen in den Papierkorb (5.4s)
+  ✓  471 [webkit] › e2e/team.spec.ts:275:3 › Team: Agent bei der Arbeit sichtbar, Watch, 7-Tage-Balken (light) (7.9s)
+  ✓  473 [webkit] › e2e/mac-review.spec.ts:80:1 › 44: schmaler Kalender zeigt drei lesbare Tage, breit die Woche; die eigene Wahl bleibt (5.8s)
+  ✓  475 [webkit] › e2e/mac-review.spec.ts:89:1 › 4, 11: „Assign task“ im Kopf meint den gewählten Agenten, ein Entwurf bleibt bei seinem Empfänger (2.4s)
+  ✓  474 [webkit] › e2e/team.spec.ts:275:3 › Team: Agent bei der Arbeit sichtbar, Watch, 7-Tage-Balken (dark) (8.2s)
+  ✓  477 [webkit] › e2e/team.spec.ts:312:1 › Team: ⌘K gibt einem Agenten eine Aufgabe (4.1s)
+  ✓  476 [webkit] › e2e/mac-review.spec.ts:115:1 › 3: Zurück fragt bei einem angefangenen Termin nach (6.1s)
+  ✓  478 [webkit] › e2e/team.spec.ts:326:1 › Team: Agent mit festen Skills und Verbindungen (2.6s)
+  ✓  480 [webkit] › e2e/team.spec.ts:339:1 › Team: Runtimes zeigt, wo Agenten laufen können (2.8s)
+  ✓  481 [webkit] › e2e/team.spec.ts:351:1 › Team: Auch bei großem Textfeld bleiben beide Squad-Aktionen im Seitenfluss erreichbar (3.6s)
+  ✓  479 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (900×600) (10.1s)
+  ✓  482 [webkit] › e2e/team.spec.ts:370:3 › Team: Agent entfernen pausiert seine Routinen, bis jemand neu wählt (light) (7.3s)
+  ✓  483 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1280×820) (9.0s)
+  ✓  484 [webkit] › e2e/team.spec.ts:370:3 › Team: Agent entfernen pausiert seine Routinen, bis jemand neu wählt (dark) (7.4s)
+  ✓  485 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1512×940) (7.2s)
+  ✓  486 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1728×1000) (6.0s)
 
-
-  1) [webkit] › e2e/mail-delivery.spec.ts:35:1 › A server with undo defaults to ten seconds, but explicit Send now sends a signed message immediately 
-
-    Test timeout of 30000ms exceeded.
-
-    Error: locator.click: Test timeout of 30000ms exceeded.
-    Call log:
-      - waiting for getByRole('menuitem', { name: /Send now/ })
-        - locator resolved to <div tabindex="-1" data-size="md" role="menuitem" data-align="center" data-density="balanced" data-astryx-pressable="" class="astryx-item x78zum5 x6s0dn4 x1txdalj xw1s368 x1n2onr6 x15406qy xkvfbh3 xlr8y92 x11z29ks xli5ek3 xem8lmn xogcwkh x1t1ddl7 xziyay6 xz2mauf x1l7afqf x7ngsy6 x10ogxw0 xubczrd x18xnkjv x14e4jsf x6su2wr xif6eam x1ocadqd x1ukh9kf xrkptjy xjscm90 x1kec4ew x13r5q6d x1dn949c xw7rim2 xr9xsjc x1bxn267 x1osot8d xbkwwzw x10t12yn x1dn5vsf x1k57tk5 x1vidyx5 x1t137rt x1jhp3zv xx47ajj x9f619 …>…</div>
-      - attempting click action
-        - waiting for element to be visible, enabled and stable
-        - element is not stable
-      - retrying click action
-        - waiting for element to be visible, enabled and stable
-        - element is visible, enabled and stable
-        - scrolling into view if needed
-        - done scrolling
-        - performing click action
-        - <p class="mail-signature-text" data-testid="mail-composer-signature-text">Ann Lee↵Head of Operations · Northwind↵northwind.…</p> from <div class="mail-sheet">…</div> subtree intercepts pointer events
-      - retrying click action
-        - waiting 20ms
-        2 × waiting for element to be visible, enabled and stable
-          - element is not visible
-        - retrying click action
-          - waiting 100ms
-        51 × waiting for element to be visible, enabled and stable
-           - element is not visible
-         - retrying click action
-           - waiting 500ms
-        - waiting for element to be visible, enabled and stable
-
-
-      41 |   await expect(delivery).toContainText("10 s to undo");
-      42 |   await delivery.click();
-    > 43 |   await page.getByRole("menuitem", { name: /Send now/ }).click();
-         |                                                          ^
-      44 |   await expect(delivery).toContainText("Send now");
-      45 |   await draft.getByRole("combobox", { name: "To", exact: true }).fill("ann@example.org");
-      46 |   await draft.getByLabel("Subject").fill("Immediate delivery");
-        at /home/runner/work/Based/Based/apps/web/e2e/mail-delivery.spec.ts:43:58
-
-    Error Context: test-results/mail-delivery-A-server-wit-612eb--signed-message-immediately-webkit/error-context.md
-
-  1 flaky
-    [webkit] › e2e/mail-delivery.spec.ts:35:1 › A server with undo defaults to ten seconds, but explicit Send now sends a signed message immediately 
-  36 skipped
-  432 passed (22.1m)
+  27 skipped
+  459 passed (20.0m)
