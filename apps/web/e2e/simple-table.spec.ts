@@ -1,0 +1,307 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Einfache Tabelle, bedient wie in Notion: schreiben mit Formatierung, wählen, ziehen, Breiten, Menüs, Zwischenablage.
+import { expect, test, type Locator, type Page } from "@playwright/test";
+
+const ROWS: unknown[][] = [
+  ["Title", "Author", "Mood", "Notes"],
+  ["The Glass Orchard", "Mira Holt", "Quiet", "Slow start, then it does not let go. Good for long evenings on the balcony."],
+  ["Seven Harbours", "Jon Reyes", "Bright", [{ t: "Has a " }, { t: "map", m: { b: true } }, { t: ", see " }, { t: "publisher", m: { link: "https://example.com/harbours" } }]],
+  ["Night Trains", "Ada Lindqvist", "Calm", "Short chapters"],
+];
+
+interface Wire { id: string; type: string; props?: Record<string, unknown>; trashedAt?: number }
+interface Based { client: { command(c: unknown): Promise<string>; openPage(id: string): Promise<{ store: { blocks: Map<string, Wire>; children(p: string): string[]; transact(n: string, f: (tx: { put(r: unknown): void }) => void): void } }> } }
+
+async function open(page: Page, rows = ROWS, props: Record<string, unknown> = {}): Promise<string> {
+  await page.addInitScript(() => localStorage.setItem("based.newEditor", "true"));
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto("/");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  const id = await page.evaluate(() => (globalThis as unknown as { __based: Based }).__based.client.command({ op: "createPage", title: "Reading list" }));
+  await page.goto(`/#page-${id}`);
+  await expect(page.getByTestId("block-editor")).toBeVisible();
+  await page.evaluate(async ([id, rows, props]) => {
+    const { store } = await (globalThis as unknown as { __based: Based }).__based.client.openPage(id);
+    const now = (Date.now() - 978_307_200_000) / 1000;
+    const block = (bid: string, type: string, parent: string, sk: string, more: object) => ({ kind: "block", data: { id: bid, type, parent, sk, createdAt: now, updatedAt: now, ...more } });
+    store.transact("Seed", (tx) => {
+      tx.put(block("before", "text", "b:" + id, "a0", { text: "Books for the next months." }));
+      tx.put(block("table", "table", "b:" + id, "a1", { props: { tableColumns: rows[0]!.length, tableHeaderRow: true, ...props } }));
+      rows.forEach((cells, i) => tx.put(block("row" + i, "tableRow", "b:table", "a" + String(i).padStart(4, "0"), { props: { cells } })));
+      tx.put(block("after", "text", "b:" + id, "a2", { text: "Next step." }));
+    });
+  }, [id, rows, props] as const);
+  await expect(cell(page, 0, 0)).toBeVisible();
+  return id;
+}
+const cell = (page: Page, row: number, col: number): Locator => page.locator(`[data-cell="${row}:${col}"]`);
+const selection = (page: Page) => page.getByTestId("table-selection");
+const menu = (page: Page) => page.getByTestId("table-menu");
+const grip = (page: Page, axis: "row" | "col") => page.locator(`.bx2-table-grip[data-axis="${axis}"]`);
+const mod = (keys: string) => `ControlOrMeta+${keys}`;
+
+/** Was gespeichert ist: Inhalt je Zeile (Klartext) und die Eigenschaften der Tabelle. */
+async function saved(page: Page, id: string) {
+  return page.evaluate(async (id) => {
+    const { store } = await (globalThis as unknown as { __based: Based }).__based.client.openPage(id);
+    const plain = (c: unknown) => (typeof c === "string" ? c : (c as { t: string }[]).map((r) => r.t).join(""));
+    const rows = store.children("b:table").map((x) => store.blocks.get(x)!).filter((b) => b.trashedAt === undefined);
+    return { props: store.blocks.get("table")?.props ?? {}, text: rows.map((r) => (r.props!.cells as unknown[]).map(plain)), cells: rows.map((r) => r.props!.cells as unknown[]), colors: rows.map((r) => r.props!.cellColors) };
+  }, id);
+}
+const text = async (page: Page, id: string) => (await saved(page, id)).text;
+
+async function dragTo(page: Page, from: Locator, to: { x: number; y: number }, release = true) {
+  const b = (await from.boundingBox())!;
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(b.x + b.width / 2 + 6, b.y + b.height / 2 + 6);
+  await page.mouse.move(to.x, to.y, { steps: 6 });
+  if (release) await page.mouse.up();
+}
+const middle = async (l: Locator) => { const b = (await l.boundingBox())!; return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
+
+async function clip(page: Page, type: "copy" | "cut" | "paste", data: Record<string, string> = {}): Promise<Record<string, string>> {
+  return page.evaluate(([t, d]) => {
+    const dt = new DataTransfer();
+    for (const [k, v] of Object.entries(d)) dt.setData(k, v);
+    document.activeElement!.dispatchEvent(new ClipboardEvent(t, { clipboardData: dt, bubbles: true, cancelable: true }));
+    return Object.fromEntries(["text/plain", "text/html", "application/x-based-cells"].map((k) => [k, dt.getData(k)]));
+  }, [type, data] as const);
+}
+
+test("Schreiben: Formatierung bleibt, ⌘B, Inline-Markdown, Rückgängig und Neuladen", async ({ page }) => {
+  const id = await open(page);
+  // Fett und Link stehen auch beim Bearbeiten da
+  await expect(cell(page, 2, 3).locator(".bx2-b")).toHaveText("map");
+  await expect(cell(page, 2, 3).locator("a")).toHaveText("publisher");
+  await cell(page, 2, 3).click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" first");
+  await expect(cell(page, 2, 3).locator(".bx2-b")).toHaveText("map");
+  await cell(page, 3, 3).click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" and **big**");
+  await expect(cell(page, 3, 3).locator(".bx2-b")).toHaveText("big");
+  await page.keyboard.type(" words");
+  await expect(cell(page, 3, 3)).toHaveText("Short chapters and big words");
+  await expect(cell(page, 3, 3).locator(".bx2-b")).toHaveText("big");
+  await page.keyboard.press("Shift+Enter");
+  await page.keyboard.type("two");
+  await expect.poll(async () => (await text(page, id))[3]![3]).toBe("Short chapters and big words\ntwo");
+  await cell(page, 1, 1).click();
+  await page.keyboard.press(mod("a"));
+  await page.keyboard.press(mod("b"));
+  await expect(cell(page, 1, 1).locator(".bx2-b")).toHaveText("Mira Holt");
+  await expect(page.getByTestId("format-bar").getByRole("button", { name: "Bold" })).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press(mod("z"));
+  await expect(cell(page, 1, 1).locator(".bx2-b")).toHaveCount(0);
+  await expect(cell(page, 1, 1)).toBeFocused();
+  await page.reload();
+  await expect(cell(page, 3, 3)).toContainText("big words");
+  expect((await saved(page, id)).cells[2]![3]).toEqual([{ t: "Has a " }, { t: "map", m: { b: true } }, { t: ", see " }, { t: "publisher", m: { link: "https://example.com/harbours" } }, { t: " first" }]);
+});
+
+test("Schreiben: ⌫ löscht zeichenweise, die Schreibmarke bleibt an ihrer Stelle", async ({ page }) => {
+  const id = await open(page);
+  await cell(page, 1, 2).click();
+  await page.keyboard.press("Home");
+  await page.keyboard.type("Very ");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("Delete");
+  await page.keyboard.type("!");
+  await expect.poll(async () => (await text(page, id))[1]![2]).toBe("Very!uiet");
+});
+
+test("Der blaue Rahmen: genau eine Zelle, und nur einer zur Zeit", async ({ page }) => {
+  await open(page);
+  await cell(page, 1, 1).click();
+  const frame = (l: Locator) => l.evaluate((e) => getComputedStyle(e.parentElement!).outlineStyle);
+  expect(await frame(cell(page, 1, 1))).toBe("solid");
+  expect(await frame(cell(page, 1, 2))).toBe("none");
+  await dragTo(page, cell(page, 1, 1), await middle(cell(page, 2, 2)));
+  await expect(selection(page)).toBeVisible();
+  expect(await frame(cell(page, 1, 1))).toBe("none");
+  // Klick daneben: keine Auswahl mehr
+  await page.locator('[data-editable-id="after"]').click();
+  await expect(selection(page)).toHaveCount(0);
+});
+
+test("Wählen mit Maus und Tastatur, leeren, färben, kopieren und einfügen", async ({ page }) => {
+  const id = await open(page);
+  await dragTo(page, cell(page, 1, 1), await middle(cell(page, 2, 2)));
+  const copied = await clip(page, "copy");
+  expect(copied["text/plain"]).toBe("Mira Holt\tQuiet\nJon Reyes\tBright");
+  expect(copied["text/html"]).toContain("<td>Mira Holt</td>");
+  await page.keyboard.press("Backspace");
+  await expect.poll(async () => (await text(page, id)).slice(1, 3).map((r) => r.slice(1, 3))).toEqual([["", ""], ["", ""]]);
+  await page.keyboard.press(mod("z"));
+  await expect.poll(async () => (await text(page, id))[1]![1]).toBe("Mira Holt");
+  // Einfügen an der Ecke: Die Tabelle wächst mit
+  await cell(page, 3, 3).click();
+  await clip(page, "paste", copied);
+  await expect.poll(async () => { const t = await text(page, id); return [t.length, t[0]!.length, t[3]![3], t[4]![4]]; }).toEqual([5, 5, "Mira Holt", "Bright"]);
+  await expect(selection(page)).toBeVisible();
+  // ⇧Pfeil am Rand des Textes geht in die Nachbarzellen weiter
+  await cell(page, 1, 0).click();
+  await page.keyboard.press("End");
+  await page.keyboard.press("Shift+ArrowRight");
+  await page.keyboard.press("Shift+ArrowDown");
+  await page.keyboard.press(mod("/"));
+  await menu(page).getByRole("menuitem", { name: "Color" }).click();
+  await menu(page).getByRole("menuitemradio", { name: "Yellow background" }).click();
+  await expect.poll(async () => (await saved(page, id)).colors.slice(1, 3)).toEqual([["yellowBackground", "yellowBackground", null, null, null], ["yellowBackground", "yellowBackground", null, null, null]]);
+  // Tippen ersetzt die Zelle, Enter schreibt darin weiter
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.type("New");
+  await expect.poll(async () => (await text(page, id))[1]![1]).toBe("New");
+});
+
+test("Aus Excel und Google Sheets einfügen", async ({ page }) => {
+  const id = await open(page, [["", ""], ["", ""]]);
+  await cell(page, 0, 0).click();
+  await clip(page, "paste", { "text/plain": "a\tb\tc\n1\t\"x\ty\"\t3\n" });
+  await expect.poll(() => text(page, id)).toEqual([["a", "b", "c"], ["1", "x\ty", "3"]]);
+  await cell(page, 1, 0).click();
+  await clip(page, "paste", { "text/plain": "one line" });
+  await expect.poll(async () => (await text(page, id))[1]![0]).toBe("1one line");
+});
+
+test("Griffe: Klick öffnet das Menü, Ziehen verschiebt Zeile und Spalte", async ({ page }) => {
+  const id = await open(page);
+  await cell(page, 2, 1).hover();
+  await grip(page, "row").click();
+  await expect(menu(page).getByRole("menuitem")).toHaveText([/Color/, /Insert above/, /Insert below/, /Duplicate/, /Move up/, /Move down/, /Clear contents/, /Delete row/]);
+  await menu(page).getByRole("menuitem", { name: "Duplicate" }).click();
+  await expect.poll(async () => (await text(page, id)).map((r) => r[0])).toEqual(["Title", "The Glass Orchard", "Seven Harbours", "Seven Harbours", "Night Trains"]);
+  // Der Griff der Kopie ist gewählt: ⌘⌫ löscht sie wieder
+  await page.keyboard.press(mod("Backspace"));
+  await expect.poll(async () => (await text(page, id)).length).toBe(4);
+
+  await cell(page, 3, 1).hover();
+  const first = (await cell(page, 1, 0).boundingBox())!;
+  await dragTo(page, grip(page, "row"), { x: first.x, y: first.y + 2 });
+  await expect.poll(async () => (await text(page, id)).map((r) => r[0])).toEqual(["Title", "Night Trains", "The Glass Orchard", "Seven Harbours"]);
+  await expect(selection(page)).toBeVisible();
+
+  await cell(page, 1, 0).hover();
+  const last = (await cell(page, 0, 3).boundingBox())!;
+  await dragTo(page, grip(page, "col"), { x: last.x + last.width - 4, y: last.y });
+  await expect.poll(async () => (await text(page, id))[0]).toEqual(["Author", "Mood", "Notes", "Title"]);
+  // Mit der Tastatur zurück
+  await page.keyboard.press(mod("Shift+ArrowLeft"));
+  await expect.poll(async () => (await text(page, id))[0]).toEqual(["Author", "Mood", "Title", "Notes"]);
+  // Escape bricht ein Ziehen ab
+  await cell(page, 1, 0).hover();
+  await dragTo(page, grip(page, "col"), { x: last.x + last.width - 4, y: last.y }, false);
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  expect((await text(page, id))[0]).toEqual(["Author", "Mood", "Title", "Notes"]);
+});
+
+test("Spaltenbreite ziehen und zurücksetzen, Kopfspalte über das Blockmenü", async ({ page }) => {
+  const id = await open(page);
+  const before = (await cell(page, 0, 1).boundingBox())!.width;
+  await cell(page, 1, 1).hover();
+  const b = (await page.getByRole("separator", { name: "Resize column 2" }).boundingBox())!;
+  await page.mouse.move(b.x + b.width / 2, b.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(b.x + b.width / 2 + 30, b.y + 20, { steps: 4 });
+  await page.mouse.move(b.x + b.width / 2 + 60, b.y + 20, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(async () => Math.round((await cell(page, 0, 1).boundingBox())!.width - before)).toBe(60);
+  expect((await saved(page, id)).props.tableColumnWidths).toHaveLength(4);
+  await page.reload();
+  await expect.poll(async () => Math.round((await cell(page, 0, 1).boundingBox())!.width - before)).toBe(60);
+
+  const blockMenu = async (name: string) => {
+    await cell(page, 1, 1).hover();
+    await page.locator('[data-handle="table"]').click();
+    await page.getByTestId("block-menu").getByText(name, { exact: true }).click();
+  };
+  await blockMenu("Header column");
+  await expect(page.locator(".bx2-table th[scope=row]")).toHaveCount(3);
+  await blockMenu("Fit to page width");
+  const widths = (await saved(page, id)).props.tableColumnWidths as number[];
+  expect(new Set(widths).size).toBe(1);
+  await blockMenu("Reset column widths");
+  expect((await saved(page, id)).props.tableColumnWidths).toBeUndefined();
+});
+
+test("„+“ an den Rändern: Klick eine, Ziehen mehrere, zurück nur Leere", async ({ page }) => {
+  const id = await open(page);
+  const size = async () => { const t = await text(page, id); return [t.length, t[0]!.length]; };
+  await cell(page, 1, 1).hover();
+  await page.getByRole("button", { name: "Add row" }).click();
+  await expect.poll(size).toEqual([5, 4]);
+  await page.getByRole("button", { name: "Add column" }).click();
+  await expect.poll(size).toEqual([5, 5]);
+  const plus = page.getByRole("button", { name: "Add row" }), h = (await cell(page, 4, 0).boundingBox())!.height, at = await middle(plus);
+  await dragTo(page, plus, { x: at.x, y: at.y + h * 3 }, false);
+  // Die Vorschau bleibt, auch wenn der Zeiger längst unter der Tabelle ist
+  await expect(page.locator(".bx2-table-ghost")).toBeVisible();
+  await page.mouse.up();
+  await expect.poll(size).toEqual([8, 5]);
+  const now = await middle(plus);
+  await dragTo(page, plus, { x: now.x, y: now.y - h * 20 });
+  await expect.poll(size).toEqual([4, 5]);
+});
+
+test("Tastatur: Tab legt eine Zeile an, Pfeile wechseln erst am Rand des Textes, Escape wählt den Block", async ({ page }) => {
+  const id = await open(page);
+  await cell(page, 3, 3).click();
+  await page.keyboard.press("Tab");
+  await expect(cell(page, 4, 0)).toBeFocused();
+  await page.keyboard.type("Fifth");
+  await expect.poll(async () => (await text(page, id))[4]![0]).toBe("Fifth");
+  // Die lange Notiz bricht um: ↓ geht erst in ihre zweite Zeile, dann eine Zelle tiefer
+  await cell(page, 1, 3).click({ position: { x: 30, y: 12 } });
+  await page.keyboard.press("ArrowDown");
+  await expect(cell(page, 1, 3)).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(cell(page, 2, 3)).toBeFocused();
+  await page.keyboard.press(mod("a"));
+  await page.keyboard.press(mod("a"));
+  await expect(selection(page)).toBeVisible();
+  await page.keyboard.press(mod("a"));
+  await expect(page.locator('.bx2-block[data-block-id="table"]')).toHaveAttribute("data-selected", "");
+  await expect(selection(page)).toHaveCount(0);
+});
+
+test("@ in einer Zelle erwähnt eine Seite, ⌘K setzt einen Link", async ({ page }) => {
+  const id = await open(page);
+  await page.evaluate(() => (globalThis as unknown as { __based: Based }).__based.client.command({ op: "createPage", title: "Lighthouse" }));
+  await cell(page, 3, 3).click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" @Light");
+  await page.getByTestId("mention-menu").getByRole("option", { name: /^Lighthouse/ }).click();
+  await expect(cell(page, 3, 3).locator(".bx2-mention")).toContainText("Lighthouse");
+  await page.keyboard.type("ok");
+  await expect.poll(async () => (await text(page, id))[3]![3]).toBe("Short chapters Lighthouse ok");
+  await cell(page, 1, 1).click();
+  await page.keyboard.press(mod("a"));
+  await page.keyboard.press(mod("k"));
+  await page.getByTestId("link-popover").getByRole("textbox").fill("example.com/mira");
+  await page.keyboard.press("Enter");
+  await expect(cell(page, 1, 1).locator("a")).toHaveAttribute("href", "https://example.com/mira");
+  await expect(cell(page, 1, 1)).toBeFocused();
+});
+
+test("Gelöscht wird die letzte Zeile nur mit der ganzen Tabelle", async ({ page }) => {
+  const id = await open(page);
+  await cell(page, 0, 0).hover();
+  await grip(page, "row").click();
+  await expect(menu(page).getByRole("menuitemcheckbox", { name: "Header row" })).toHaveAttribute("aria-checked", "true");
+  await menu(page).getByRole("menuitemcheckbox", { name: "Header row" }).click();
+  await expect(page.locator(".bx2-table th")).toHaveCount(0);
+  await page.keyboard.press("Shift+ArrowDown");
+  await page.keyboard.press("Shift+ArrowDown");
+  await page.keyboard.press("Shift+ArrowDown");
+  await page.keyboard.press(mod("Backspace"));
+  await expect(page.locator(".bx2-table")).toHaveCount(0);
+  await page.keyboard.press(mod("z"));
+  await expect(page.locator(".bx2-table")).toHaveCount(1);
+  expect((await text(page, id)).length).toBe(4);
+});
