@@ -97,9 +97,10 @@
 @container inbox (max-width: 46rem) {
   .foryou-panes { flex-direction: column; }
 }
-/* Am Telefon steht der Text unter dem Namen, beide mit bis zu zwei Zeilen: Sonst fehlte, um welche Aufgabe es geht. */
+/* Am Telefon steht der Text unter dem Namen, der Name mit bis zu drei Zeilen, der Text mit zwei: Sonst fehlte, um welche Aufgabe es geht. */
 .shell[data-phone] .foryou-list .inbox-text { flex-direction: column; align-items: stretch; gap: var(--space-half); }
 .shell[data-phone] .foryou-row .inbox-text :is(strong, .t-desc) { max-width: none; white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.shell[data-phone] .foryou-row .inbox-text strong { -webkit-line-clamp: 3; }
 @media (prefers-reduced-motion: reduce) { .foryou-row[data-running] .tile { animation: none; }  }
 
 .inbox-request { overflow-wrap: anywhere; }

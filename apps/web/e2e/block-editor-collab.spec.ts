@@ -32,8 +32,9 @@ async function startServer(port: number, dir = mkdtempSync(join(tmpdir(), "based
   throw new Error("based-server did not start");
 }
 
-async function deviceOn(browser: Browser, baseURL: string, more: { serviceWorkers?: "block" } = {}): Promise<Page> {
-  const ctx = await browser.newContext({ baseURL, viewport: { width: 1280, height: 800 }, ...more });
+async function deviceOn(browser: Browser, baseURL: string, { profile, ...more }: { serviceWorkers?: "block"; /** Fester Ordner: WebKit behält einen Workspace nur dort über das Neuladen. */ profile?: string } = {}): Promise<Page> {
+  const options = { baseURL, viewport: { width: 1280, height: 800 }, ...more };
+  const ctx = profile ? await browser.browserType().launchPersistentContext(profile, options) : await browser.newContext(options);
   await ctx.addInitScript(() => localStorage.setItem("based.newEditor", "true"));
   const page = await ctx.newPage();
   await page.goto("/");
@@ -290,9 +291,9 @@ test("Dieselbe Seite in zwei Tabs, der Server ist weg: Getipptes steht in beiden
   const port = 20_000 + webPort + 7400 + (browserName === "webkit" ? 100 : 0);
   const serverURL = `http://127.0.0.1:${port}`;
   const first = await startServer(port), dir = first.dir;
-  let proc = first.proc;
+  let proc = first.proc, device: Page | undefined;
   try {
-    const one = await deviceOn(browser, baseURL!);
+    const one = device = await deviceOn(browser, baseURL!, { profile: join(dir, "browser") });
     await connect(one, serverURL);
     await livePage(one, serverURL, "Minutes", "Alpha");
     const two = await one.context().newPage();
@@ -325,6 +326,7 @@ test("Dieselbe Seite in zwei Tabs, der Server ist weg: Getipptes steht in beiden
     await expect(firstLine(two)).toHaveText("Alpha one two three");
     await expect(firstLine(one)).toHaveText("Alpha one two three");
   } finally {
+    await device?.context().close();
     proc.kill();
     rmSync(dir, { recursive: true, force: true });
   }

@@ -104,7 +104,8 @@ test("Ohne Mikrofon: Das Blatt nennt den Grund und führt zur getippten Notiz", 
   await ready(page);
   await page.getByTestId("phone-speak").tap();
   const sheet = page.getByTestId("phone-note");
-  await expect(sheet.getByRole("alert")).toContainText("Microphone unavailable");
+  // Ohne dauerhaften Speicher (WebKit in Playwright) steht daneben noch „Temporary storage“.
+  await expect(sheet.getByRole("alert").filter({ hasText: "Microphone unavailable" })).toBeVisible();
   await expect(sheet.getByRole("heading", { name: "No recording" })).toBeVisible();
   await sheet.getByRole("button", { name: "Write a note" }).tap();
   await expect(sheet.getByLabel("Note")).toBeFocused();

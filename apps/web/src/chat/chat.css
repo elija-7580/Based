@@ -78,6 +78,8 @@
 /* Rückfragen unter der Antwort (26. 12. 2026): flach im Verlauf, ohne Karte (elements.md „Rückfragen im Chat“). */
 .chat-requests { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; padding-block: var(--space-2); }
 .chat-requests .based-approval { padding: 0; background: transparent; }
+/* Der zweite Klick eines Doppelklicks auf „Deny“ öffnet nicht die Seite, die eben nachgerückt ist. */
+.chat-requests[data-moving] a { pointer-events: none; }
 .chat-requests-wait { margin: 0; }
 .chat-requests-pages { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); min-width: 0; }
 .chat-requests-pages > :is(ul, .chat-requests-actions) { align-self: stretch; }

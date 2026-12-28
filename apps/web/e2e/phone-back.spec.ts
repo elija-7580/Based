@@ -90,7 +90,7 @@ test("Quick note mit Text: Zurück wirft ihn nicht weg", async ({ page }) => {
   const note = page.getByTestId("phone-note");
   await note.getByRole("textbox").first().fill("Half a thought");
   await page.goBack();
-  expect(await hash(page)).toBe("#home");
+  await expect.poll(() => hash(page)).toBe("#home");
   await expect(note).toBeHidden();
   await createNew(page, "Quick note");
   await expect(note.getByRole("textbox").first()).toHaveValue("Half a thought");

@@ -4,6 +4,7 @@
 // Rückfragen an der Stelle eines Knopfes beantwortet kein zweiter Druck derselben Bewegung (`BasedAsk`), Wiederherstellen
 // trifft genau eine Zeile, und Löschen in der Tabelle löscht, was gewählt ist.
 import { expect, test, type Page } from "@playwright/test";
+import { test as stored } from "./replay/fixture.js";
 
 const command = <T,>(page: Page, c: object) => page.evaluate((m) => (globalThis as unknown as { __based: { client: { command(c: unknown): Promise<unknown> } } }).__based.client.command(m), c) as Promise<T>;
 const ready = (page: Page) => expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "", { timeout: 30_000 });
@@ -111,7 +112,7 @@ test("Galerie: ein doppelter Klick auf New unter den Karten legt eine an", async
   await expect(cards).toHaveCount(2);
 });
 
-test("Aufgaben: Neuladen direkt nach New task lässt keine leere Aufgabe stehen, eine getippte bleibt", async ({ page }) => {
+stored("Aufgaben: Neuladen direkt nach New task lässt keine leere Aufgabe stehen, eine getippte bleibt", async ({ page }) => {
   await page.goto("/#tasks");
   await ready(page);
   const rows = page.locator("[data-row-id]");

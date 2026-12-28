@@ -30,7 +30,7 @@ export function ChatRequests({ client, ids, live, onShown }: { client: StoreClie
   const problem = asked.unread && !live ? <BasedInlineStatus message={UNREAD} action={<BasedButton variant="ghost" label="Try again" onClick={asked.retry} />} /> : null;
   if (!shown) return problem;
   if (live) return n ? <p className="t-desc chat-requests-wait">{waitingLine(n)}</p> : null;
-  return <section className="chat-requests" aria-label="Requests from agents" data-testid="chat-requests">
+  return <section className="chat-requests" aria-label="Requests from agents" data-testid="chat-requests" data-moving={asked.moving ? "" : undefined}>
     {problem}
     {summaryOf(answered).map((s) => {
       const outcome = OUTCOME[s.status] ?? ANSWERED;
