@@ -24,6 +24,7 @@ import type { LiveText } from "@based/sync";
 import type { AgentAction } from "./agents.js";
 import type { DriveAction } from "./drive.js";
 import type { DriveSnapshot, HybridContentResult, HybridPageContent, HybridPendingPage, HybridStructureResult, HybridStructureWire, JSONValue, SearchFilters, SearchSort } from "@based/core";
+import type { WorkspaceStore } from "@based/core";
 import type { ChatDeleted, ChatLoaded, ToolCatalog } from "./chat.js";
 import type { AssetGetResult, AssetInfo, Command, LocalModelAction, LocalModelInfo, LocalModelPurpose, DatabaseInfo, Endpoint, Event, GraphResult, HistoryContent, HistoryList, HistoryRestoreResult, InitResult, PageInfo, ConnectedItem, LinkObjectsResult, PageRecords, RelationCandidates, Request, RequestMessage, SearchResult, StatusInfo, SyncConfig, SyncedRecords } from "./protocol.js";
 
@@ -473,9 +474,11 @@ export class StoreClient {
   }
 
   /** Ein Synced-Block-Original in die offene Replik von `pageID` holen (für „Paste synced block“). */
-  async includeSynced(pageID: string, source: string): Promise<boolean> {
-    const r = await this.request<SyncedRecords>({ type: "includeSynced", pageID, source });
-    if (r.records.length) this.replicas.get(pageID)?.receive(r.records, []);
+  async includeSynced(pageID: string, source: string, store?: WorkspaceStore): Promise<boolean> {
+    // Eine Zeile im Peek steht in der Replik ihrer Datenbank.
+    const replica = [...this.replicas.values()].find((x) => x.store === store) ?? this.replicas.get(pageID);
+    const r = await this.request<SyncedRecords>({ type: "includeSynced", pageID: replica?.pageID ?? pageID, source });
+    if (r.records.length) replica?.receive(r.records, []);
     return r.found;
   }
 

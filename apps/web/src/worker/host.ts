@@ -209,6 +209,9 @@ const PENDING_CHECK_MS = 2_000;
 /** So lange gehen Dateien den Records voraus, die sie nennen; danach überholen die Records. */
 const FILES_FIRST_MS = 2_000;
 
+/** Kommt diese Zeile einer offenen Datenbank ohne ihren Inhalt? Vorlagen nicht: Eine neue Zeile kopiert sie. */
+const comesEmpty = (row: Block | undefined) => row?.type === "page" && !row.props?.isTemplate && !row.props?.databaseID;
+
 export class StoreHost {
   ws: OpenedWorkspace | undefined;
   private device: string | undefined;
@@ -900,14 +903,20 @@ export class StoreHost {
         this.historyTimer = undefined;
       }
     };
+    this.tickHistory = () => {
+      if (history.pending && !this.historyTimer && !this.stopped) this.historyTimer = setInterval(tick, 20_000);
+    };
+    ws.store.beforeWrite = (before) => history.beforeWrite(before);
     ws.store.observe((c) => {
       history.onChange(c);
-      if (history.pending && !this.historyTimer && !this.stopped) this.historyTimer = setInterval(tick, 20_000);
+      this.tickHistory?.();
     });
     // Alte Versionen ausdünnen, nicht beim Start selbst.
     setTimeout(() => { if (!this.stopped) void this.inSlices("history maintain", history.maintainSteps()).catch(() => undefined); }, 30_000);
   }
 
+  /** Den Takt starten, wenn Seiten auf eine Version warten (auch nach einem gescheiterten Speichern). */
+  private tickHistory: (() => void) | undefined;
   private recordingOpened = false;
   /** Die Version geöffneter Seiten entsteht hinter der Antwort: Eine Seite mit 2 000 Blöcken wartete sonst 0,3 s darauf. */
   private recordOpened(): void {
@@ -915,6 +924,7 @@ export class StoreHost {
     this.recordingOpened = true;
     void this.inSlices("history opened", this.history.openedSteps(), true).catch(() => undefined).finally(() => {
       this.recordingOpened = false;
+      this.tickHistory?.();
       this.recordOpened();
     });
   }
@@ -1252,7 +1262,8 @@ export class StoreHost {
     else if (kind === "database") blockID = store.databases.get(id)?.blockID;
     else if (kind === "view") blockID = store.views.get(id)?.blockID;
     if (!blockID) return false;
-    if (blockID === pageID || isDescendant(store, blockID, pageID)) return true;
+    // Was in einer Zeile steht, deren Inhalt die Replik nicht hat, bekommt sie auch nicht in Teilen.
+    if (blockID === pageID || (isDescendant(store, blockID, pageID) && !(kind === "block" && this.hiddenRow(pageID, blockID)))) return true;
     if (!deps) return false;
     if (deps.roots.has(blockID)) return true;
     if (kind === "block" && deps.ancestors.has(blockID)) return true;
@@ -1578,6 +1589,8 @@ export class StoreHost {
     const keys = this.openPages.get(pageID);
     const deps = this.syncedDeps.get(pageID);
     if (!original || !store.blocks.has(original) || !keys || !deps) return { found: false, records: [] };
+    const hidden = this.hiddenRow(pageID, original) ?? this.hiddenRow(pageID, source);
+    if (hidden) return { found: true, records: this.rowContents(pageID, [hidden]) };
     if (original === pageID || isDescendant(store, original, pageID)) return { found: true, records: [] };
     const ancestors: string[] = [];
     for (let cur = store.blocks.get(original), n = 0; cur && n < 1000; n++) {
@@ -1630,17 +1643,40 @@ export class StoreHost {
    * 5 000 Zeilen zu je 20 Absätzen bei jedem Öffnen 100 000 Records in den Hauptthread. Vorlagen kommen ganz (eine neue
    * Zeile kopiert sie). Später geänderter Inhalt kommt wie bisher als `pageChanges`; wer alles braucht, fragt `rowContents`.
    */
-  private ownBlocks(pageID: string, filled: ReadonlySet<string> | undefined): string[] {
+  private ownBlocks(pageID: string, filled: Set<string> | undefined): string[] {
     const store = this.store;
     const db = filled ? store.blocks.get(pageID)?.props?.databaseID : undefined;
     if (!db) return subtree(store, pageID);
     const out = subtree(store, pageID, false);
     for (const id of store.children("d:" + db)) {
       out.push(id);
-      const row = store.blocks.get(id);
-      if (filled!.has(id) || row?.type !== "page" || row.props?.isTemplate || row.props?.databaseID) for (const x of subtree(store, id)) out.push(x);
+      if (!filled!.has(id) && comesEmpty(store.blocks.get(id))) continue;
+      filled!.add(id);
+      for (const x of subtree(store, id)) out.push(x);
     }
     return out;
+  }
+
+  /** Die Zeile, in der `id` steht, wenn die Replik von `pageID` deren Inhalt nicht hat. Sie hat ihn ganz oder gar nicht. */
+  private hiddenRow(pageID: string, id: string): string | undefined {
+    const filled = this.flatPages.get(pageID);
+    const db = filled && this.store.blocks.get(pageID)?.props?.databaseID;
+    if (!db) return undefined;
+    let at = this.store.blocks.get(id);
+    for (let n = 0; at && n < 1000; n++) {
+      const { parent } = at;
+      if (parent === "d:" + db) return at.id === id || filled.has(at.id) || !comesEmpty(at) ? undefined : at.id;
+      const up: string | undefined = parent.startsWith("b:") ? parent.slice(2) : parent.startsWith("d:") ? this.store.databases.get(parent.slice(2))?.blockID : undefined;
+      at = up === undefined ? undefined : this.store.blocks.get(up);
+    }
+    return undefined;
+  }
+
+  /** Der Replik alles in der Zeile `row` schicken, samt dem, was darin von anderen Seiten gezeigt wird. */
+  private fillRow(pageID: string, row: string) {
+    this.flatPages.get(pageID)?.add(row);
+    for (const r of this.recordsFor(subtree(this.store, row))) this.notePageChange(pageID, recordKey(r));
+    this.syncedDirty.add(pageID);
   }
 
   /**
@@ -1650,11 +1686,21 @@ export class StoreHost {
   private noteShownContents(pageID: string, kind: string, id: string, moved: boolean) {
     const store = this.store;
     let ids: string[] = [];
+    if (kind === "block") {
+      if (!store.blocks.has(id)) { this.flatPages.get(pageID)?.delete(id); return; }
+      // In eine Zeile gezogen, von der die Replik sonst nichts hat: Dann bekommt sie die ganze.
+      const row = moved ? this.hiddenRow(pageID, id) : undefined;
+      if (row) { this.fillRow(pageID, row); return; }
+    }
     if (kind === "view" && this.flatDatabase(pageID) === undefined) {
       this.flatPages.delete(pageID);
       this.syncedDirty.add(pageID);
       ids = subtree(store, pageID);
-    } else if (kind === "block" && (store.blocks.get(id)?.props?.isTemplate || (moved && store.blocks.get(id)?.parent.startsWith("b:")))) ids = subtree(store, id);
+    } else if (kind === "block" && (store.blocks.get(id)?.props?.isTemplate || (moved && store.blocks.get(id)?.parent.startsWith("b:")))) {
+      ids = subtree(store, id);
+      if (store.blocks.get(id)?.props?.isTemplate) this.flatPages.get(pageID)?.add(id);
+      if (ids.some((x) => { const p = store.blocks.get(x)?.props; return p?.syncSource || p?.databaseID; })) this.syncedDirty.add(pageID);
+    }
     if (ids.length) for (const r of this.recordsFor(ids)) this.notePageChange(pageID, recordKey(r));
   }
 
@@ -1680,14 +1726,15 @@ export class StoreHost {
     const keys = new Set<RecordKeyString>();
     const page = store.blocks.get(pageID);
     const before = this.openPages.get(pageID);
-    const filled = this.flatPages.get(pageID) ?? new Set<string>();
+    const filled = new Set<string>();
     let flat = false;
     const deps: PageDeps = { roots: new Set<string>(), ancestors: new Set<string>(), databases: new Set<string>(), related: new Set<string>(), relatedRows: new Set<string>() };
     if (page) {
       // Den Teilbaum einmal gehen (vorher dreimal je Öffnen: Records, Synced-Originale, verknüpfte Datenbanken –
       // bei einer Datenbank mit 100 000 Zeilen je ~80 ms).
-      // Führt ein anderer Tab die Seite schon ganz, bleibt sie ganz: Der Stand hier gilt für alle Tabs zusammen.
-      flat = wantsFlat && (!before || this.flatPages.has(pageID)) && this.flatDatabase(pageID) !== undefined;
+      // Nur für ein einzelnes Fenster: Was eine Replik schon hat, steht hier je Seite, nicht je Tab. Kommt ein zweiter
+      // dazu, bekommt er alles, und der erste den Rest nachgereicht.
+      flat = wantsFlat && !before && this.flatDatabase(pageID) !== undefined;
       const own = this.ownBlocks(pageID, flat ? filled : undefined);
       for (const r of this.recordsFor([pageID, ...own])) records.push(r);
       // Synced-Kopien zeigen den Inhalt eines Originals, das auf einer anderen Seite liegen kann.
@@ -1705,10 +1752,14 @@ export class StoreHost {
       for (const r of records) if (r.kind !== "workspace") keys.add(recordKey(r));
     }
     // Ein anderer Tab kann schon mehr davon haben (nachgeholter Inhalt): dessen Löschungen weiter melden.
-    if (flat && before) for (const k of before) keys.add(k);
+    if (before) for (const k of before) keys.add(k);
+    const partly = this.flatPages.delete(pageID);
     if (flat) this.flatPages.set(pageID, filled);
-    else this.flatPages.delete(pageID);
     this.openPages.set(pageID, keys);
+    if (partly && before) {
+      for (const r of records) if (!before.has(recordKey(r))) this.notePageChange(pageID, recordKey(r));
+      this.scheduleFlush();
+    }
     this.syncedDeps.set(pageID, deps);
     this.history?.pageOpenedLater(pageID);
     return { pageID, node: store.clock.node, records, propertyRecords: store.propertyRecords, ...(flat ? { flat } : {}) };
@@ -1860,7 +1911,17 @@ export class StoreHost {
 
   /** `false`: nicht gespeichert, weil die Datei kein Schreiben annimmt. Der Store ist dann unverändert. */
   private edit(msg: Extract<RequestMessage, { type: "applyLocal" }>): boolean {
-    if (this.store.isReadOnly || !this.write(msg)) return false;
+    if (this.store.isReadOnly) return false;
+    const filled = this.flatPages.get(msg.pageID);
+    // Eine Zeile, die dieses Fenster anlegt, hat es ganz.
+    if (filled) for (const r of msg.upserts) if (r.kind === "block" && r.data.parent.startsWith("d:") && !this.store.blocks.has(r.data.id)) filled.add(r.data.id);
+    if (!this.write(msg)) return false;
+    if (filled) {
+      // In eine Zeile geschrieben, deren Inhalt es nicht hat: den Rest nachreichen.
+      const rows = new Set(msg.upserts.flatMap((r) => (r.kind === "block" && this.hiddenRow(msg.pageID, r.data.id)) || []));
+      for (const row of rows) this.fillRow(msg.pageID, row);
+      if (rows.size) this.scheduleFlush();
+    }
     if (msg.apart) this.apart?.done(msg.apart);
     return true;
   }
