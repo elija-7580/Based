@@ -57,6 +57,7 @@ import {
   MemoryHistoryStorage,
   VersionHistory,
   type Block,
+  type Outline,
   type Work,
   type GraphFilter,
   type HistoryStorage,
@@ -220,6 +221,8 @@ export class StoreHost {
   private signatures = new Map<string, string>();
   private titles = new Map<string, string>();
   private structureDirty = false;
+  /** Favoriten außerhalb des Seitenbaums (Datenbankzeilen), wie die Oberfläche sie zuletzt bekam. */
+  private starred: Outline["starred"];
   /** Gliederung und Agenten-Stand: Was ein Pull ändert, darf kurz warten (`PULL_VIEW_MS`), der Rest geht sofort raus. */
   private outlineLane = new PullLane(() => this.flush());
   private agentsLane = new PullLane(() => this.flush());
@@ -676,7 +679,7 @@ export class StoreHost {
       if (!store.isReadOnly) void this.sync?.syncNow();
     });
     this.rebuildTracking();
-    this.opts.post({ type: "outline", outline: buildOutline(store) });
+    this.postOutline(store);
     this.opts.post({ type: "titles", titles: Object.fromEntries(this.titles), full: true });
     this.syncState = this.ws.persistent ? "local" : "memory";
     this.syncDetail = this.ws.note;
@@ -1168,6 +1171,12 @@ export class StoreHost {
     this.scheduleFlush();
   }
 
+  private postOutline(store: WorkspaceStore) {
+    const outline = buildOutline(store);
+    this.starred = outline.starred;
+    this.opts.post({ type: "outline", outline });
+  }
+
   private trackBlock(id: string, moved: boolean) {
     const store = this.store;
     const b = store.blocks.get(id);
@@ -1179,6 +1188,8 @@ export class StoreHost {
       if (sig !== (this.signatures.get(id) ?? "")) this.structureDirty = true;
       if (b && hasPageTitle(b) && sig) this.signatures.set(id, sig);
       else this.signatures.delete(id);
+      // Zeilen haben keine Signatur; als Favorit steht eine aber in der Leiste: ihr Symbol und ihr Eintreffen zählen.
+      if (b && !sig && this.store.workspace.favorites.includes(id) && (!this.starred?.[id] || this.starred[id]!.icon !== iconText(b))) this.structureDirty = true;
       this.trackTitle(id);
     } else if (this.structureDirty) {
       // schon vermerkt: nicht noch je Block nach Kindern fragen
@@ -1209,7 +1220,7 @@ export class StoreHost {
     if (!this.ws) return;
     if (this.structureDirty && this.outlineLane.open()) {
       this.structureDirty = false;
-      this.opts.post({ type: "outline", outline: buildOutline(this.store) });
+      this.postOutline(this.store);
     }
     if (this.titleDelta.size) {
       // Steht eine gelöschte Seite noch in der letzten Gliederung, geht ihr Titel erst mit der nächsten (sonst „Untitled“).

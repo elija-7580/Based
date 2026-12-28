@@ -468,6 +468,8 @@ html:not([data-phone]) {
   display: inline-flex; align-items: center; justify-content: center; padding: 0; transition: transform var(--duration-fast) var(--ease-out);
 }
 .twisty.open { transform: rotate(90deg); }
+/* Datenbankzeile als Favorit: nichts aufzuklappen, der Platz bleibt (Zeilen stehen auf Touch bündig). */
+.twisty.leaf { visibility: hidden; }
 /* Elija 22.11.2026 (wie auf der Website): in Ruhe zeigt eine Zeile nur ihr Icon; der Pfeil zum Auf- und Zuklappen
    liegt an derselben Stelle und erscheint beim Überfahren oder mit dem Tastaturfokus (wie in Notion). Nur Deckkraft –
    nichts verschiebt sich. Ohne Maus (Touch) stehen Pfeil und Icon wie bisher nebeneinander. */
@@ -476,6 +478,7 @@ html:not([data-phone]) {
   .tree-row > .tree-icon { width: var(--space-5); transition: opacity var(--duration-fast) var(--ease-out); }
   .tree-row:hover > .twisty, .tree-row:focus-visible > .twisty { opacity: 1; }
   .tree-row:hover > .tree-icon, .tree-row:focus-visible > .tree-icon { opacity: 0; }
+  .tree-row > .twisty.leaf + .tree-icon { opacity: 1; }
 }
 .twisty:hover { background: var(--surface-raised); color: var(--ink); }
 .tree-icon { width: var(--icon-md); flex: none; display: inline-flex; justify-content: center; color: var(--muted); }
