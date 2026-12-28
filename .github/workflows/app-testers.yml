@@ -43,7 +43,7 @@ jobs:
       - id: rows
         working-directory: ci/app-testers
         env:
-          ANDROID: ${{ inputs.android || 'grace' }}
+          ANDROID: ${{ inputs.android || 'grace,layla' }}
           IOS: ${{ inputs.ios || 'none' }}
         run: |
           { PLATFORM=android PERSONAS="$ANDROID" python3 ../../tools/scripts/matrix.py
@@ -57,7 +57,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-        with: { persist-credentials: false }
+        with: { ref: main, persist-credentials: false } # PROBE: ref entfernen
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: pnpm }
