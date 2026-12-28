@@ -199,7 +199,7 @@ struct ListScreen: View {
         else if section.title != nil || !rows.isEmpty {
             Section {
                 ForEach(rows) { row in
-                    if let picks = list.picks { PickRow(store: store, row: row, on: picks.ids.contains(row.id), letter: page == "mail") } else { ListRow(store: store, part: .list, row: row, letter: page == "mail") }
+                    if let picks = list.picks { PickRow(store: store, row: row, on: picks.ids.contains(row.id), letter: page == "mail") } else { ListRow(store: store, part: .list, row: row, lines: 2, letter: page == "mail") }
                 }
                     .onMove(perform: list.sortable == true ? { move(rows, from: $0, to: $1, in: section.id) } : nil)
                 if let create = list.create, section.open != false {
