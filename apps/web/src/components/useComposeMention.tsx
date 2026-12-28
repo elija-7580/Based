@@ -4,7 +4,7 @@
 import { composing } from "../shell/composing.js";
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type SyntheticEvent } from "react";
 import { flushSync } from "react-dom";
-import { BasedKeys } from "@based/ui/astryx";
+import { BasedFieldList } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
 import { capabilities } from "../shell/capabilities.js";
 import { insertMention, startsMention } from "../shell/composeMention.js";
@@ -51,18 +51,9 @@ function MentionList({ client, state, active, setActive, hitsRef, busyRef, onPic
     return () => state.field.removeAttribute("aria-controls");
   }, [state.field, id]);
   return (
-    <div className="mention-list" role="listbox" id={id} aria-label="Mention" data-testid="mention-list">
-      {hits.map((h, i) => (
-        <div key={`${h.type}:${h.id}`} role="option" aria-selected={i === active} className="mention-row" data-active={i === active ? "" : undefined} data-object={`${h.type}:${h.id}`}
-          onMouseDown={(e) => { e.preventDefault(); onPick(h); }}>
-          <span className="mention-icon" aria-hidden="true"><Icon name={OBJECT_ICON[h.type] ?? "link"} size={16} /></span>
-          <span className="mention-title">{h.title}</span>
-          <span className="t-meta mention-kind">{h.type === "run" ? "Agent run" : objectNoun(h.type)}</span>
-        </div>
-      ))}
-      {hits.length === 0 ? <p className="mention-empty t-desc" role="status">{loading ? "Searching…" : state.query.trim() ? "Nothing found." : "Type to find a page, task, person or project."}</p> : null}
-      <div className="mention-foot t-meta"><BasedKeys keys="ArrowUp / ArrowDown" /> move <BasedKeys keys="Enter" /> insert <BasedKeys keys="Escape" /> close</div>
-    </div>
+    <BasedFieldList label="Mention" id={id} testID="mention-list" active={active} onPick={(i) => onPick(hits[i]!)} accept={{ keys: "Enter", label: "insert" }}
+      items={hits.map((h) => ({ id: `${h.type}:${h.id}`, object: `${h.type}:${h.id}`, title: h.title, icon: <Icon name={OBJECT_ICON[h.type] ?? "link"} size={16} />, kind: h.type === "run" ? "Agent run" : objectNoun(h.type) }))}
+      empty={loading ? "Searching…" : state.query.trim() ? "Nothing found." : "Type to find a page, task, person or project."} />
   );
 }
 

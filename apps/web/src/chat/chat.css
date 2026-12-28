@@ -186,19 +186,6 @@
 .chat-side .area-section-head { padding-inline: var(--space-3) 0; }
 
 .chat-composer { position: relative; }
-.chat-slash {
-  position: absolute; left: var(--space-3); right: var(--space-3); bottom: 100%; z-index: 2;
-  display: flex; flex-direction: column; max-height: calc(var(--space-6) * 8);
-  overflow-y: auto; padding: var(--space-1); background: var(--surface-card); border-radius: var(--radius-xl);
-  box-shadow: var(--shadow-menu); user-select: none; --rise: calc(-1 * var(--overlay-gap, var(--space-1))); animation: rise-in var(--duration-fast) var(--ease-out);
-}
-.chat-slash-row { display: flex; align-items: center; gap: var(--space-3); min-height: var(--control-md); padding: 0 var(--space-3); border-radius: var(--radius-md); cursor: pointer; }
-.chat-slash-row[data-active] { background: var(--surface-raised); }
-.chat-slash-name { flex: none; color: var(--ink); }
-.chat-slash-hint { color: var(--muted); }
-.chat-slash-desc { flex: 1; min-width: 0; color: var(--muted); font-size: var(--type-description-size); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.chat-slash-kind { flex: none; }
-.chat-slash-foot { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-3); color: var(--muted); }
 .chat-editing { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin: 0 var(--space-3) var(--space-2); padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3); background: var(--surface-raised); border-radius: var(--radius-lg); user-select: none; }
 .compare-answers { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(17rem, 1fr); overflow-x: auto; gap: var(--space-4); }
 .compare-answers section { overflow-wrap: anywhere; min-width: 0; }
@@ -215,17 +202,6 @@
 .chat-contexts:not(:empty) { padding: var(--space-1) var(--space-1) var(--space-2); }
 .chat-contexts .home-planner, .chat-contexts .based-picker, .chat-contexts .based-picker button { max-width: 100%; min-width: 0; }
 .chat-contexts .based-picker button span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.chat-view .composer .pill-label { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.chat-view .composer .pill-icon { flex: none; }
-/* Keep the model and permission lists above the docked input, including in narrow split panes. */
-.chat-view .composer .popover {
-  top: auto; bottom: calc(100% + var(--space-1)); left: 0; max-width: 100%;
-  max-height: min(55vh, calc(var(--space-8) * 10)); overflow-y: auto; overscroll-behavior: contain;
-}
-.chat-view .composer .option { overflow-wrap: anywhere; }
-.chat-view .composer .option:focus-visible { outline-offset: calc(-1 * var(--space-1)); }
-.chat-view .composer .popover-head { flex-wrap: wrap; }
-.chat-view .composer .popover-foot { overflow-wrap: anywhere; }
 .chat-view[data-compact] .chat-scroll { padding-inline: var(--space-3); }
 .chat-view[data-compact] .chat-head-actions { gap: 0; }
 .chat-main .composer-bar:has(.based-quick) .details { min-width: 0; }
@@ -236,16 +212,10 @@
 .chat-main .composer-bar:has(> .based-picker) > .based-quick { flex-shrink: 100; }
 /* Mit Denkstufe wird die Leiste früher eng: dann zeigt der Freigabe-Modus seine Kurzfassung (wie sonst erst ganz schmal). */
 @container chat-body (max-width: 42rem) {
-  .chat-main .composer-bar:has(> .based-picker) .pill[data-option="permission"] { --pill-chevron: none; padding-inline: var(--space-1); flex: none; }
-  .chat-main .composer-bar:has(> .based-picker) .pill[data-option="permission"] .pill-icon { display: inline-flex; }
-  .chat-main .composer-bar:has(> .based-picker) .pill[data-option="permission"] .pill-label { display: none; }
-  .chat-main .composer-bar:has(> .based-picker) .pill[data-option="permission"] .pill-short { display: inline; }
-  .chat-main .composer-bar .pill[data-option="permission"] > svg { display: var(--pill-chevron, inline); }
+  .chat-main .composer-bar:has(> .based-picker) .composer-permission { --permission-short: inline; --permission-full: none; }
 }
 @container chat-body (max-width: 34rem) {
   .chat-main .composer-bar { gap: var(--space-1); }
-  .chat-main .composer-bar > .pill { gap: var(--space-1); padding-inline: var(--space-2); }
-  .chat-main .composer-bar .pill-icon { display: none; }
   .chat-main .composer-bar .details { display: none; }
 }
 
@@ -280,11 +250,7 @@ html[data-phone] .chat-view .composer-input { font-size: max(1rem, var(--size-bo
 html[data-phone] .chat-view :is(.chat-head, .composer-bar, .thread-actions, .chat-contexts) button {
   min-height: var(--phone-hit); min-width: var(--phone-hit);
 }
-html[data-phone] .chat-view .composer-bar > .pill { min-width: 0; }
-html[data-phone] .chat-view .chat-slash { max-height: 42vh; }
-html[data-phone] .chat-view .chat-slash-row { min-height: var(--phone-hit); }
 @media (max-height: 32rem) {
-  html[data-phone] .chat-view .composer .popover { bottom: var(--control-lg); }
   html[data-phone] .thread-hint { display: none; }
 }
 
@@ -293,14 +259,11 @@ html[data-phone] .chat-view .chat-slash-row { min-height: var(--phone-hit); }
 .model-catalog { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); border-radius: var(--radius-lg); background: var(--surface-soft); }
 .model-catalog .ai-actions { max-height: calc(var(--space-8) * 4); overflow-y: auto; }
 html[data-phone] .ai-settings .ai-actions button { min-height: var(--phone-hit); }
-.pill-short { display: none; }
+.composer-permission { flex: none; display: inline-flex; min-width: 0; }
+.composer-permission .based-picker-short { display: var(--permission-short, none); }
+.composer-permission .based-picker-full { display: var(--permission-full, inline); }
 @container chat-body (max-width: 28rem) {
-  .chat-main .composer-bar .pill[data-option="permission"] { padding-inline: var(--space-1); flex: none; }
-  .chat-main .composer-bar .pill[data-option="permission"] .pill-icon { display: inline-flex; }
-  .chat-main .composer-bar .pill[data-option="permission"] .pill-label { display: none; }
-  .chat-main .composer-bar .pill[data-option="permission"] .pill-short { display: inline; }
-  .chat-main .composer-bar .pill[data-option="permission"] > svg { display: none; }
-  .chat-main .composer-bar .pill[data-option="compute"] { flex: 1 1 auto; justify-content: center; }
+  .chat-main .composer-permission { --permission-short: inline; --permission-full: none; }
   /* Ganz schmal gezogen rücken Diktat und Senden in eine zweite Zeile, statt dass der Name des Modells abgeschnitten wird. */
   .chat-main .composer-bar { flex-wrap: wrap; }
   /* Modell, Denkstufe und Rechte passen hier nicht in eine Zeile: Modell und Denkstufe stehen in der ersten, der Rest darunter. */
@@ -356,7 +319,6 @@ html[data-phone] .ai-settings .ai-actions button { min-height: var(--phone-hit);
 html[data-phone] .chat-view :is(.chat-activity, .chat-actions, .chat-latest) button { min-height: var(--phone-hit); min-width: var(--phone-hit); }
 
 /* Das Feld selbst steht in styles.css („Ein Eingabefeld überall“); hier nur, was das Panel eigen hat. */
-.chat-view .composer-bar .pill-icon, .chat-view .composer-bar .pill[aria-expanded="true"] .pill-icon { width: auto; height: auto; background: none; color: inherit; }
 /* Im Gespräch mit dem Hauptagenten steht im Feld selbst, was mitgeht: über dem Text, durch eine Linie getrennt. */
 .composer-field > .chat-context { margin-bottom: var(--space-2); padding: 0 var(--space-2) var(--space-1); border-bottom: 1px solid var(--line); }
 .talk-first { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); min-height: 100%; box-sizing: border-box; justify-content: flex-end; }

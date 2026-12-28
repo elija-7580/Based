@@ -4,6 +4,29 @@
 .astryx-segmented-control { min-height: var(--control-md); }
 .astryx-segmented-control-item[aria-checked="true"] { background: var(--based-segment); box-shadow: var(--shadow-control); }
 .based-picker[data-active] .astryx-button { background: var(--selected); }
+.based-picker-short { display: none; }
+
+/* Liste am Feld (BasedFieldList): „/“ und „@“ direkt über einem Textfeld. Fläche und Zeilen wie das Menü, so breit wie das
+   Feld, höchstens acht Zeilen; steht im Elternteil mit `position: relative`. Tasten erst beim Halten von ⌘. */
+.based-field-list {
+  position: absolute; inset-inline: 0; bottom: calc(100% + var(--space-1)); z-index: 6; display: flex; flex-direction: column; box-sizing: border-box;
+  max-width: 26rem; max-height: min(50vh, calc(var(--control-md) * 8 + var(--space-1) * 2)); overflow-y: auto; overscroll-behavior: contain; padding: var(--space-1);
+  background: var(--surface-card); color: var(--ink); border-radius: var(--radius-xl); box-shadow: var(--shadow-menu); font-size: var(--type-ui-size); user-select: none;
+  --rise: calc(-1 * var(--overlay-gap, var(--space-1))); animation: rise-in var(--duration-fast) var(--ease-out);
+}
+.based-field-list[data-wide] { max-width: 40rem; }
+[data-material="glass"] .based-field-list { background: var(--chrome-bg); backdrop-filter: var(--chrome-filter); -webkit-backdrop-filter: var(--chrome-filter); box-shadow: var(--shadow-menu), var(--chrome-edge); }
+.based-field-row { flex: none; display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-md); padding: 0 var(--space-3); border-radius: var(--radius-md); cursor: pointer; }
+.based-field-row[data-active], .based-field-row:hover { background: var(--selected); }
+.based-field-row-icon { flex: none; display: inline-flex; color: var(--muted); }
+.based-field-row-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.based-field-list[data-wide] .based-field-row-title { flex: 0 1 auto; max-width: 60%; }
+.based-field-row-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.based-field-row-quiet { color: var(--muted); }
+.based-field-row-kind { flex: none; margin-inline-start: auto; }
+.based-field-list-empty { margin: 0; padding: var(--space-2) var(--space-3); }
+.based-field-list-foot { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-3) 0; color: var(--muted); }
+:root:not([data-show-keys]) .based-field-list-foot { display: none; }
 
 /* Seitenblatt: Inhalt auf derselben Linie wie der Titel im Kopf. */
 .based-sheet, .based-sheet-body { display: block; }

@@ -290,6 +290,8 @@ test("aus dem Tresor: für die Bitte eines Agenten steht der passende Eintrag vo
   await expect(pick).toHaveCount(0);
   await expect(card(page).getByRole("button", { name: "Choose from vault…" })).toBeFocused();
   await card(page).getByRole("button", { name: "Choose from vault…" }).press("Enter");
+  // Die Liste kommt beim Öffnen neu vom Server; vorher gibt es nichts zu wählen.
+  await expect(pick.getByRole("option").first()).toContainText("Web server key");
   await find.press("Enter");
   // Für SSH gilt der Schlüssel, nicht das Passwort daneben.
   await expect(card(page).getByTestId("secret-picked")).toContainText("From Vaultwarden: Web server key");

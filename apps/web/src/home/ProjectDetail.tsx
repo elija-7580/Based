@@ -297,7 +297,7 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
             ? <TaskAssignment client={client} snap={snap} projectID={p.id} requested={assigning} ready={ui.ready} readOnly={!writable} onNavigate={onNavigate}
                 onAssigned={() => setAssigning(undefined)} onCancel={() => setAssigning(undefined)} />
             : canAssign
-            ? <Composer client={client} showDetails={showDetails} hide={["agent", "compute", "permission"]} label={`Tell Based about ${p.name}`} inputID="project-ask" draftKey={"project-ask-" + p.id} placeholder="Give this project a next step…"
+            ? <Composer client={client} showDetails={showDetails} label={`Tell Based about ${p.name}`} inputID="project-ask" draftKey={"project-ask-" + p.id} placeholder="Give this project a next step…"
                 onSubmit={async (text) => { await rt.submit(text, { projectID: p.id }); }} />
             : writable ? <p className="project-page-closed t-desc">
                 <span>{p.data.status === "paused" ? `${p.name} is paused.` : `${p.name} is done.`}</span>

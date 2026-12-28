@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ASSET_URL_PREFIX } from "@based/editor";
 import { COVER_GRADIENT_COUNT, COVER_HEIGHT_MAX, COVER_HEIGHT_MIN, coverHeight, setCoverHeight, pageCover, setCoverPosition, setPageCover, setPageIconImage, type CoverAsset, type PageCoverValue, type WorkspaceStore } from "@based/core";
 import { assets } from "../assetBridge.js";
-import { BasedButton } from "@based/ui/astryx";
+import { BasedButton, BasedField } from "@based/ui/astryx";
 
 /** Farben fürs Cover: nur Töne, für die es Tokens gibt (Status-Tönungen); weitere Farben/Verläufe sind eine Designfrage. */
 export const COVER_COLORS: { id: string; label: string; css: string }[] = [
@@ -56,26 +56,33 @@ async function uploadImage(file: File): Promise<CoverAsset | undefined> {
 export function CoverPicker({ store, pageID, onClose, hasCover }: { store: WorkspaceStore; pageID: string; onClose: () => void; hasCover: boolean }) {
   const [link, setLink] = useState("");
   const file = useRef<HTMLInputElement>(null);
+  const box = useRef<HTMLDivElement>(null);
   const set = (c: PageCoverValue | undefined) => { setPageCover(store, pageID, c); onClose(); };
   const [upload, setUpload] = useState<"busy" | "failed">();
   useEffect(() => {
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    // Ein Klick daneben schließt wie bei jedem Menü; der Knopf, der es öffnet, steht im selben Bereich und schaltet selbst um.
+    const outside = (e: PointerEvent) => { if (!box.current?.parentElement?.contains(e.target as Node)) onClose(); };
     window.addEventListener("keydown", esc);
-    return () => window.removeEventListener("keydown", esc);
+    document.addEventListener("pointerdown", outside);
+    return () => { window.removeEventListener("keydown", esc); document.removeEventListener("pointerdown", outside); };
   }, [onClose]);
   return (
-    <div className="cover-picker menu" role="dialog" aria-label="Cover" data-testid="cover-picker">
-      <p className="menu-foot t-meta">Color</p>
-      <div className="cover-swatches">
-        {COVER_COLORS.map((c) => <button key={c.id} type="button" className="cover-swatch" aria-label={c.label} style={{ background: c.css }} onClick={() => set({ color: { _0: c.id } })} />)}
+    <div ref={box} className="cover-picker menu" role="dialog" aria-label="Cover" data-testid="cover-picker">
+      <div className="cover-group">
+        <p className="t-meta">Color</p>
+        <div className="cover-swatches">
+          {COVER_COLORS.map((c) => <button key={c.id} type="button" className="cover-swatch" aria-label={c.label} style={{ background: c.css }} onClick={() => set({ color: { _0: c.id } })} />)}
+        </div>
       </div>
-      <p className="menu-foot t-meta">Gradient</p>
-      <div className="cover-swatches cover-gallery" role="group" aria-label="Gradients">
-        {Array.from({ length: COVER_GRADIENT_COUNT }, (_, i) => (
-          <button key={i} type="button" className="cover-swatch" aria-label={`Gradient ${i + 1}`} style={{ background: gradientCss(i) }} onClick={() => set({ gradient: { _0: i } })} />
-        ))}
+      <div className="cover-group">
+        <p className="t-meta">Gradient</p>
+        <div className="cover-swatches cover-gallery" role="group" aria-label="Gradients">
+          {Array.from({ length: COVER_GRADIENT_COUNT }, (_, i) => (
+            <button key={i} type="button" className="cover-swatch" aria-label={`Gradient ${i + 1}`} style={{ background: gradientCss(i) }} onClick={() => set({ gradient: { _0: i } })} />
+          ))}
+        </div>
       </div>
-      <button type="button" className="menu-item" onClick={() => file.current?.click()}>Upload image…</button>
       <input ref={file} type="file" accept="image/*" hidden data-testid="cover-file" onChange={async (e) => {
         const input = e.currentTarget, f = input.files?.[0];
         if (!f) return;
@@ -88,12 +95,15 @@ export function CoverPicker({ store, pageID, onClose, hasCover }: { store: Works
         // Sonst meldet der Browser dieselbe Datei beim nächsten Versuch nicht.
         finally { input.value = ""; }
       }} />
-      {upload ? <p className="menu-foot t-desc" role={upload === "failed" ? "alert" : "status"}>{upload === "failed" ? "Couldn’t save this image. Try again." : "Uploading…"}</p> : null}
+      {upload ? <p className="t-desc" role={upload === "failed" ? "alert" : "status"}>{upload === "failed" ? "Couldn’t save this image. Try again." : "Uploading…"}</p> : null}
       <form className="cover-link" onSubmit={(e) => { e.preventDefault(); if (/^https?:\/\//.test(link.trim())) set({ url: { _0: link.trim() } }); }}>
-        <input className="field" aria-label="Image link" placeholder="Paste an image link…" value={link} onChange={(e) => setLink(e.target.value)} />
+        <BasedField label="Image link" labelHidden placeholder="Paste an image link…" value={link} onChange={setLink} />
         <BasedButton type="submit" variant="ghost" label="Apply" />
       </form>
-      {hasCover ? <button type="button" className="menu-item danger" onClick={() => set(undefined)}>Remove cover</button> : null}
+      <div className="cover-actions">
+        <BasedButton label="Upload image…" onClick={() => file.current?.click()} />
+        {hasCover ? <BasedButton variant="ghost" label="Remove cover" onClick={() => set(undefined)} /> : null}
+      </div>
     </div>
   );
 }

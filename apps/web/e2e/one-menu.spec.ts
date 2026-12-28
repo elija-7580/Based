@@ -5,7 +5,8 @@ import { expectEditable, focusEditorEnd } from "./editor-helpers.js";
 // BSD-527 (Element-System 3, docs/design/elements.md Abschnitt 4 „Menü“): jede Liste, aus der man wählt, ist dasselbe
 // Menü – Fläche `surface-card`, Radius `radius-xl`, `shadow-menu`, Innenabstand `space-1`; Zeile Höhe `md`, Radius
 // `radius-md`, Text `ui` (14 px). Geprüft an allen Menü-Familien: Slash-Menü (Editor), Spaltenmenü (Datenbank),
-// Seitenmenü „…“ und Seitenleisten-Menü (Shell), Kontextmenü (Based statt System) und das Astryx-Menü (Design-Kit).
+// Seitenmenü „…“ und Seitenleisten-Menü (Shell), Kontextmenü (Based statt System) und das Astryx-Menü (Design-Kit). Seit 28.12.2026 auch die Rechte im Chat und
+// die Listen am Feld („/“ und „@“): Das Rechte-Menü war als letztes Stück der alten Gestaltung stehen geblieben.
 
 type Look = { radius: string; bg: string; padding: string; shadow: boolean; rowHeight: number; rowRadius: string; rowFont: string; rowPadLeft: string };
 
@@ -23,7 +24,10 @@ async function tokens(page: Page) {
     // Auf Apple-Systemen (WebKit) sind Menüs Glas: dann gilt chrome-bg statt surface-card
     probe.style.color = document.querySelector("[data-material=glass]") ? "var(--chrome-bg)" : "var(--surface-card)";
     const bg = getComputedStyle(probe).color;
-    const out = { radius: px("--radius-xl"), bg, padding: px("--space-1"), rowHeight: Math.round(parseFloat(px("--control-md"))), rowRadius: px("--radius-md"), rowPadLeft: px("--space-3") };
+    // Popover der Astryx-Bausteine bleiben auch dort deckend (docs/design/astryx.md, „Glas für Astryx-Popover“ steht noch aus)
+    probe.style.color = "var(--surface-card)";
+    const card = getComputedStyle(probe).color;
+    const out = { radius: px("--radius-xl"), bg, card, padding: px("--space-1"), rowHeight: Math.round(parseFloat(px("--control-md"))), rowRadius: px("--radius-md"), rowPadLeft: px("--space-3") };
     probe.remove();
     return out;
   });
@@ -78,6 +82,48 @@ for (const theme of ["light", "dark"] as const) test(`Ein Menü: alle Menü-Fami
   await expect(pm).toBeVisible();
   if (test.info().project.name === "chromium") await page.screenshot({ path: `test-results/screens/web-elements-v11-menu-${theme}.png` });
   await page.keyboard.press("Escape");
+
+  await page.goto("/#home");
+  const ask = page.locator("#home-ask");
+  await ask.fill("/");
+  const commands = page.getByTestId("compose-commands");
+  looks["„/“ auf Home"] = await look(commands, commands.getByRole("option").first());
+  await ask.fill("");
+  await ask.pressSequentially("@");
+  await page.keyboard.type("wel");
+  const mentions = page.getByTestId("mention-list");
+  await expect(mentions.getByRole("option").first()).toBeVisible();
+  looks["„@“ auf Home"] = await look(mentions, mentions.getByRole("option").first());
+  await ask.fill("");
+  await page.goto("/#chat");
+  const text = page.locator(".chat-view textarea").first();
+  await text.fill("/");
+  const chat = page.getByTestId("chat-commands");
+  looks["„/“ im Chat"] = await look(chat, chat.getByRole("option").first());
+  await text.fill("");
+
+  // Rechte im Chat: der gemeinsame Baustein, mit Erklärung zweizeilig; Wählen ändert den Knopf, Esc gibt den Fokus zurück.
+  const permission = page.getByTestId("chat-permission").getByRole("button");
+  await expect(permission).toHaveAccessibleName("Permission: Ask before edits");
+  await permission.click();
+  const rows = page.getByRole("menuitem").filter({ visible: true });
+  await expect(rows).toHaveCount(4);
+  const box = await rows.first().evaluate((el) => {
+    let surface: HTMLElement | null = el as HTMLElement;
+    while (surface && getComputedStyle(surface).boxShadow === "none") surface = surface.parentElement;
+    const s = surface && getComputedStyle(surface);
+    return { height: el.getBoundingClientRect().height, radius: s?.borderTopLeftRadius, bg: s?.backgroundColor, tall: surface?.getBoundingClientRect().height };
+  });
+  expect(box.radius, "Rechte: Radius").toBe(want.radius);
+  expect(box.bg, "Rechte: Fläche").toBe(want.card);
+  expect(box.height, "Rechte: zweizeilige Zeile, keine Kachel").toBeLessThanOrEqual(56);
+  if (test.info().project.name === "chromium") await page.screenshot({ path: `test-results/screens/web-chat-permission-${theme}.png` });
+  await page.keyboard.press("Escape");
+  await expect(rows).toHaveCount(0);
+  await expect(permission).toBeFocused();
+  await permission.click();
+  await rows.filter({ hasText: "Plan first" }).click();
+  await expect(permission).toHaveAccessibleName("Permission: Plan first");
 
   const wrong: string[] = [];
   for (const [name, l] of Object.entries(looks)) {
