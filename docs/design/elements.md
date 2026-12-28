@@ -398,6 +398,10 @@ in `phone/skin.css`, Gesten in `phone/rows.css`, Tastatur in `phone/writing.css`
    - *Hinweis* (`GestureNote`): dunkle Kapsel über der Leiste mit genau einer Aktion, verschwindet nach 6 Sekunden.
    - „Gestures“ aus: keine Zeile wischt, langes Drücken bleibt. Der Rand (20 px) gehört Zurück und Vorwärts.
    - Jede Geste hat denselben Weg auch ohne Geste (Kästchen, Menü der Zeile).
+   - *Ein Tipp genügt* (28. 12. 2026). iOS hält einen Tipp für ein Überfahren, wenn dabei etwas zum Drücken erscheint, und
+     schluckt ihn. Was `:hover` zeigt, kommt darum erst nach dem Klick: Das richtet der Bau für jede Regel selbst ein
+     (`apps/web/scripts/tap-first.ts`, `:root[data-finger]` aus `packages/ui/src/native/finger.ts`). Was Code beim Überfahren
+     zeigt, lässt `pointerType === "touch"` aus. Eine Auswahl bekommt auf Touch nie von selbst den Fokus, sie klappte auf.
 9. **Aufgaben wie bei Things** (Elija: „sehr geil“). Kästchen 26 px mit runden Ecken und 2-px-Strich, Fläche für den
    Daumen 44 px; Name 1rem kräftig, darunter klein das Übrige, rechts die Fälligkeit („Today“ kräftig, vorbei in
    `--danger`). In Seiten: To-dos in Daumenhöhe, eine Linie unter der Überschrift davor, neben dem Titel ein Ring mit

@@ -326,6 +326,8 @@ test("Aus der Liste in den zuletzt offenen Chat, in die Einstellungen und zurüc
   await expect.poll(async () => (await bars(page))?.screen).toBe("list:chats");
   const rows = ((await part(page, "list"))!["sections"] as { rows: { id: string }[] }[]).flatMap((s) => s.rows);
   await act(page, "list", "tap", rows[0]!.id);
+  // Die Nachrichten kennt die Hülle noch von vorhin; der Schirm ist erst da, wenn auch die Leiste zu ihm gehört.
+  await expect.poll(async () => (await bars(page))?.screen).toBe("chat:main");
   await expect.poll(() => words(page)).toBe("Sunny.");
   await pick(page, "Chat settings…");
   await expect.poll(async () => (await bars(page))?.screen).toBe("panel:settings/agents");

@@ -220,8 +220,8 @@
 .dbui-entry { position: sticky; left: 0; box-sizing: border-box; padding-inline: var(--dbui-gutter) var(--space-2); align-self: center; }
 .dbui-scroll:has(.dbui-entry) { scroll-padding-block: calc(var(--dbui-row) + var(--space-4)); }
 /* Die Zeile unter dem Zeiger trägt `data-hot` (layouts/Table.tsx, 24.12.2026): immer genau eine. An `:hover` blieben
-   in der Mac-App (WKWebView) Kästchen, Griff, „Open“ und Werkzeuge jeder überfahrenen Zeile stehen. Ohne schwebenden
-   Zeiger (Touch) gilt weiter `:hover`. */
+   in der Mac-App (WKWebView) Kästchen, Griff, „Open“ und Werkzeuge jeder überfahrenen Zeile stehen. Am Finger trägt
+   sie es erst nach dem Tipp: Knöpfe, die `:hover` zeigt, kosten am iPad den ersten Tipp. */
 .dbui-vrow:not(.group):not(.new)[data-hot] { background: var(--surface-soft); }
 /* Linien und Flächen der Zeilen beginnen an der ersten Spalte – die Kästchen-Spalte, die links in den Rand hängt, bleibt
    frei (wie Notion). Sonst liefen die Linien über den Seitenrand bzw. in einer Spalte über den Abstand in die Nachbarspalte. */
@@ -851,13 +851,6 @@ html:not([data-phone]) .dbui-cal-bar { row-gap: var(--space-5); }
 .dbui-row-check { margin: 0; opacity: 0; accent-color: var(--ink); }
 .dbui-vrow[data-hot] .dbui-row-check, .dbui-vrow.selected .dbui-row-check, .dbui-thead:hover .dbui-row-check, .dbui-row-check.shown, .dbui-row-check:focus-visible { opacity: 1; }
 .dbui-table:has(.dbui-vrow.selected) .dbui-row-check { opacity: 1; }
-@media (hover: none) {
-  .dbui-vrow:not(.group):not(.new):hover { background: var(--surface-soft); }
-  .dbui-table .dbui-vrow:not(.group):not(.new):hover { background: linear-gradient(to right, transparent var(--dbui-gutter), var(--surface-soft) var(--dbui-gutter)); }
-  .dbui-vrow:hover .dbui-open-btn { display: inline-flex; }
-  .dbui-vrow:hover :is(.dbui-row-handle, .dbui-row-check) { opacity: 1; }
-  .dbui-vrow:hover .dbui-row-tools-in { opacity: 1; pointer-events: auto; }
-}
 .dbui-vrow.selected { background: var(--selected); }
 .dbui-table .dbui-vrow.selected { background: linear-gradient(to right, transparent var(--dbui-gutter), var(--selected) var(--dbui-gutter)); }
 .dbui-selection-bar {
