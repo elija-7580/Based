@@ -8,6 +8,7 @@ import { composing } from "../shell/composing.js";
 import { BasedKeys } from "@based/ui/astryx";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { Icon, type IconName } from "../icons.js";
+import { primary } from "./useComposeMention.js";
 import { filterCommands, type PaletteCommand } from "./NewPalette.js";
 
 export interface ComposeCommand {
@@ -52,7 +53,8 @@ export function useComposeCommands(text: string, commands: readonly ComposeComma
   const at = Math.min(active, Math.max(0, hits.length - 1));
   const id = useId();
   const list = useRef<HTMLDivElement>(null);
-  useEffect(() => setActive(0), [text]);
+  // Esc gilt nur, bis sich der Text ändert: löschen und „/“ neu tippen öffnet die Liste wieder.
+  useEffect(() => { setActive(0); setDismissed((was) => (was === text ? was : undefined)); }, [text]);
   useEffect(() => { list.current?.querySelector("[data-active]")?.scrollIntoView({ block: "nearest" }); }, [at]);
   const pick = (c: ComposeCommand) => {
     write(c.insert ?? "");
@@ -64,7 +66,7 @@ export function useComposeCommands(text: string, commands: readonly ComposeComma
     if (e.key === "ArrowDown") setActive((at + 1) % hits.length);
     else if (e.key === "ArrowUp") setActive((at + hits.length - 1) % hits.length);
     else if (e.key === "Escape") setDismissed(text);
-    else if ((e.key === "Enter" && !e.shiftKey) || e.key === "Tab") pick(hits[at]!);
+    else if ((e.key === "Enter" && !e.shiftKey) || (e.key === "Tab" && !e.shiftKey)) pick(hits[at]!);
     else return false;
     e.preventDefault();
     e.stopPropagation();
@@ -79,7 +81,7 @@ export function useComposeCommands(text: string, commands: readonly ComposeComma
       <div ref={list} className="mention-list" role="listbox" id={id} aria-label="Commands" data-testid="compose-commands">
         {hits.map((c, i) => (
           <div key={c.id} role="option" aria-selected={i === at} className="mention-row" data-active={i === at ? "" : undefined}
-            onMouseDown={(e) => { e.preventDefault(); pick(c); }}>
+            onMouseDown={(e) => { e.preventDefault(); if (primary(e)) pick(c); }}>
             <span className="mention-icon" aria-hidden="true"><Icon name={c.icon} size={16} /></span>
             <span className="mention-title">{c.title}</span>
             {c.kind ? <span className="t-meta mention-kind">{c.kind}</span> : null}

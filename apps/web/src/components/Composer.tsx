@@ -5,7 +5,7 @@
 import { composing } from "../shell/composing.js";
 import { BasedIconButton } from "@based/ui/astryx";
 import type { StoreClient } from "../worker/client.js";
-import { useDictation } from "./useDictation.js";
+import { mayRefocus, useDictation } from "./useDictation.js";
 import { useComposeMention } from "./useComposeMention.js";
 import { useComposeCommands, type ComposeCommand } from "./useComposeCommands.js";
 import { composerDraft, draftDelivery } from "../shell/composerDraft.js";
@@ -164,7 +164,7 @@ function ComposerField({ client, modelPicker, showDetails, onSubmit, busy = fals
       // Nur leeren, wenn inzwischen nichts Neues getippt wurde
       setTextState((now) => { if (now === sent) { onDraftChange?.(""); return ""; } return now; });
       delivery.finish(sent);
-      field.current?.focus();
+      if (mayRefocus(field.current)) field.current?.focus();
     };
     if (!delivery.begin()) return;
     const fail = (e: unknown) => {

@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import type { AgentSnapshot, DelegateResult } from "@based/brain";
 import { BasedButton, BasedField, BasedPicker, BasedTextArea } from "@based/ui/astryx";
-import { useRef, useState } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
 import type { MailStore } from "../mail/store.js";
 import { aiSetting } from "../shell/ai.js";
 import { isGuest } from "../shell/guest.js";
@@ -40,6 +40,7 @@ export function SourceAssignment({ client, source, snap, placeholder, context, o
   const [saved, setSaved] = useState<{ rowID: string; runID: string; duplicate: boolean; who: string }>();
   const pending = useRef(false);
   const loadError = useSnapshot(client, "agents", !snap);
+  const readOnly = useSyncExternalStore(client.subscribe, () => client.getState().status.state === "readonly");
   const taskTitle = source.type === "task" ? client.getState().titles.get(source.id) : undefined;
   const { options, target } = assignmentOptions(snap, recipient, [taskTitle, draft].join(" "));
   const hasTask = !!draft.trim() || !!taskTitle?.trim();
@@ -95,10 +96,11 @@ export function SourceAssignment({ client, source, snap, placeholder, context, o
       </div>
       {snap && <BasedPicker label="To" options={options} value={recipient} defaultValue="auto" testID="source-recipient"
         onChange={v => { if (!pending.current) { setRecipient(v); setError(""); } }} />}
-      <BasedButton label="Assign" variant="primary" disabled={!snap || !target || !hasTask} busy={busy} onClick={() => void send()} />
+      <BasedButton label="Assign" variant="primary" disabled={!snap || !target || !hasTask || readOnly} busy={busy} onClick={() => void send()} />
       <BasedButton label="Cancel" variant="ghost" disabled={busy} onClick={close} />
       <span className="page-assignment-context t-desc" data-page={source.type === "page" ? "" : undefined} title={context}>{context}</span>
       {loadError ?? (!snap && <span className="t-desc" role="status">Loading agents…</span>)}
+      {readOnly && <span role="status" className="t-desc">This workspace is read-only right now. Your text stays here.</span>}
       {!target && !error && <span role="alert" className="t-desc">Choose an available agent or squad.</span>}
       {error && <span role="alert" className="t-desc">{error}</span>}
     </>}

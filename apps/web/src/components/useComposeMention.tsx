@@ -10,6 +10,7 @@ import { capabilities } from "../shell/capabilities.js";
 import { insertMention, startsMention } from "../shell/composeMention.js";
 import { objectNoun } from "../shell/objectDirectory.js";
 import type { StoreClient } from "../worker/client.js";
+import { LoadProblem } from "./LoadProblem.js";
 import { OBJECT_ICON, ObjectPicker, useObjectHits, type PickedObject } from "./ObjectPicker.js";
 
 /** Arten, die „@“ in einem Textfeld anbietet (Kommentar, Mail, Textzelle). */
@@ -25,16 +26,19 @@ interface Selection {
   range: [number, number];
 }
 
+/** Nur ein einfacher Klick wählt: Rechtsklick (am Mac auch Ctrl-Klick) führt nichts aus. */
+export const primary = (e: { button: number; ctrlKey: boolean }): boolean => e.button === 0 && !e.ctrlKey;
+
 /** Wo das @ steht, solange die Liste am Feld offen ist. Der Suchtext ist, was danach bis zur Schreibmarke steht. */
-interface Inline { field: HTMLTextAreaElement; at: number; query: string; /** Was der Knopf „@“ selbst geschrieben hat („@“ oder „ @“). */ wrote?: string }
+interface Inline { field: HTMLTextAreaElement; at: number; query: string; /** Was der Knopf „@“ selbst geschrieben hat („@“ oder „ @“). */ wrote?: string; /** Anfang der markierten Stelle, die erst die Wahl ersetzt. */ from?: number }
 
 /**
  * Die Liste direkt am Feld (elements.md J7, 24.12.2026): der Fokus bleibt im Textfeld, Tippen filtert, ↑/↓ wählt,
  * ↩ oder Tab fügt ein, Esc schließt und lässt den getippten Text stehen.
  */
-function MentionList({ client, state, active, setActive, hitsRef, busyRef, onPick }: {
+function MentionList({ client, state, active, setActive, hitsRef, busyRef, retryRef, onPick }: {
   client: StoreClient; state: Inline; active: number; setActive: (n: number) => void;
-  hitsRef: { current: readonly PickedObject[] }; busyRef: { current: boolean }; onPick: (o: PickedObject) => void;
+  hitsRef: { current: readonly PickedObject[] }; busyRef: { current: boolean }; retryRef: { current: (() => void) | undefined }; onPick: (o: PickedObject) => void;
 }) {
   const found = useObjectHits(client, state.query, mentionTypes, [], 8);
   const id = useId();
@@ -45,6 +49,7 @@ function MentionList({ client, state, active, setActive, hitsRef, busyRef, onPic
   const hits = last.current, loading = found.loading;
   hitsRef.current = hits;
   busyRef.current = loading;
+  retryRef.current = found.failed ? found.retry : undefined;
   useEffect(() => setActive(0), [hits]);
   useEffect(() => {
     state.field.setAttribute("aria-controls", id);
@@ -54,14 +59,15 @@ function MentionList({ client, state, active, setActive, hitsRef, busyRef, onPic
     <div className="mention-list" role="listbox" id={id} aria-label="Mention" data-testid="mention-list">
       {hits.map((h, i) => (
         <div key={`${h.type}:${h.id}`} role="option" aria-selected={i === active} className="mention-row" data-active={i === active ? "" : undefined} data-object={`${h.type}:${h.id}`}
-          onMouseDown={(e) => { e.preventDefault(); onPick(h); }}>
+          onMouseDown={(e) => { e.preventDefault(); if (primary(e)) onPick(h); }}>
           <span className="mention-icon" aria-hidden="true"><Icon name={OBJECT_ICON[h.type] ?? "link"} size={16} /></span>
           <span className="mention-title">{h.title}</span>
           <span className="t-meta mention-kind">{h.type === "run" ? "Agent run" : objectNoun(h.type)}</span>
         </div>
       ))}
-      {hits.length === 0 ? <p className="mention-empty t-desc" role="status">{loading ? "Searching…" : state.query.trim() ? "Nothing found." : "Type to find a page, task, person or project."}</p> : null}
-      <div className="mention-foot t-meta"><BasedKeys keys="ArrowUp / ArrowDown" /> move <BasedKeys keys="Enter" /> insert <BasedKeys keys="Escape" /> close</div>
+      {found.failed && !loading ? <div className="mention-empty" onMouseDown={(e) => e.preventDefault()}><LoadProblem what={hits.length ? "some results" : "results"} retry={found.retry} /></div>
+        : hits.length === 0 ? <p className="mention-empty t-desc" role="status">{loading ? "Searching…" : state.query.trim() ? "Nothing found." : "Type to find a page, task, person or project."}</p> : null}
+      <div className="mention-foot t-meta"><BasedKeys keys="ArrowUp / ArrowDown" /> move {hits.length ? <><BasedKeys keys="Enter" /> insert </> : null}<BasedKeys keys="Escape" /> close</div>
     </div>
   );
 }
@@ -77,15 +83,18 @@ export function useComposeMention(client: StoreClient | undefined, write: (value
   const [active, setActive] = useState(0);
   const hits = useRef<readonly PickedObject[]>([]);
   const busy = useRef(false);
+  const retry = useRef<(() => void) | undefined>(undefined);
   const useList = context === "inline";
   const open = (field: HTMLTextAreaElement, typed = false) => {
     if (!client || field.disabled || field.readOnly) return;
     if (useList) {
       let at = field.selectionStart - Number(typed);
-      let wrote: string | undefined;
+      let wrote: string | undefined, from: number | undefined;
       if (!typed) {
-        // Der Knopf „@“ schreibt das Zeichen selbst, mit Abstand zum Wort davor.
-        const before = field.value.slice(0, field.selectionStart);
+        // Der Knopf „@“ schreibt das Zeichen selbst, mit Abstand zum Wort davor. Markiertes bleibt davor stehen, bis
+        // etwas gewählt ist: Abbrechen nahm es sonst mit (Astra, 28.12.2026).
+        if (field.selectionStart !== field.selectionEnd) from = field.selectionStart;
+        const before = field.value.slice(0, field.selectionEnd);
         const lead = before && !/\s$/.test(before) ? " " : "";
         at = before.length + lead.length;
         wrote = lead + "@";
@@ -93,7 +102,7 @@ export function useComposeMention(client: StoreClient | undefined, write: (value
         field.focus();
         field.setSelectionRange(at + 1, at + 1);
       }
-      setInline({ field, at, query: "", ...(wrote ? { wrote } : {}) });
+      setInline({ field, at, query: "", ...(wrote ? { wrote } : {}), ...(from === undefined ? {} : { from }) });
       return;
     }
     setSelection({ field, text: field.value, start: field.selectionStart, range: [field.selectionStart - Number(typed), field.selectionEnd] });
@@ -113,21 +122,21 @@ export function useComposeMention(client: StoreClient | undefined, write: (value
   /** Schließt die Liste ohne Wahl. Das „@“, das der Knopf geschrieben hat, geht mit; ein selbst getipptes bleibt stehen (J7). */
   const dismiss = (focus = false) => {
     if (!inline) return;
-    const { field, at, query, wrote } = inline;
+    const { field, at, query, wrote, from: marked } = inline;
     setInline(undefined);
     const from = at + 1 - (wrote?.length ?? 0);
     if (!wrote || query || !field.isConnected || field.value.slice(from, at + 1) !== wrote) return;
     const text = field.value.slice(0, from) + field.value.slice(at + 1);
     if (!focus) { write(text); return; }
     flushSync(() => write(text));
-    field.setSelectionRange(from, from);
+    field.setSelectionRange(marked ?? from, from);
   };
   const pick = (ref: PickedObject) => {
     if (!inline) return;
-    const { field, at } = inline;
+    const { field, at, from = at } = inline;
     setInline(undefined);
     if (!field.isConnected || field.disabled || field.readOnly || field.value[at] !== "@") return;
-    const next = insertMention(field.value, [at, Math.max(at + 1, field.selectionStart)], ref);
+    const next = insertMention(field.value, [from, Math.max(at + 1, field.selectionStart)], ref);
     const cursor = flushSync(() => write(next.text)) ?? next.cursor;
     field.focus();
     field.setSelectionRange(cursor, cursor);
@@ -140,10 +149,12 @@ export function useComposeMention(client: StoreClient | undefined, write: (value
     if (e.key === "Escape") { dismiss(true); return stop(); }
     if (e.key === "ArrowDown" && n) { setActive((active + 1) % n); return stop(); }
     if (e.key === "ArrowUp" && n) { setActive((active + n - 1) % n); return stop(); }
-    if ((e.key === "Enter" && !e.shiftKey) || e.key === "Tab") {
+    if ((e.key === "Enter" && !e.shiftKey) || (e.key === "Tab" && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey)) {
       const hit = hits.current[active];
       // Noch am Suchen: die Taste verfällt, statt eine halbe Erwähnung abzuschicken.
       if (!hit && busy.current) return stop();
+      // Suche gescheitert: Enter sucht noch einmal, statt die halbe Erwähnung abzuschicken.
+      if (!hit && retry.current) { retry.current(); return stop(); }
       if (!hit) { setInline(undefined); return e.key === "Enter" ? false : stop(); }
       pick(hit);
       return stop();
@@ -170,6 +181,6 @@ export function useComposeMention(client: StoreClient | undefined, write: (value
       flushSync(() => write(next.text));
       close(next.cursor);
     }} />;
-  const list = client && inline ? <MentionList client={client} state={inline} active={active} setActive={setActive} hitsRef={hits} busyRef={busy} onPick={pick} /> : null;
+  const list = client && inline ? <MentionList client={client} state={inline} active={active} setActive={setActive} hitsRef={hits} busyRef={busy} retryRef={retry} onPick={pick} /> : null;
   return { open, onInput, onKeyDown, dialog, list, dismiss: () => dismiss() };
 }

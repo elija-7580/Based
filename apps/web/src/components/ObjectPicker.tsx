@@ -107,9 +107,10 @@ function ObjectPickerContent({ client, title, subtitle, types, exclude = [], act
     try { await onPick(o); } catch { setPickError(true); } finally { setBusy(false); }
   };
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (composing(e)) return;
     if (e.key === "ArrowDown") { e.preventDefault(); setAt((i) => Math.min(hits.length - 1, i + 1)); }
     else if (e.key === "ArrowUp") { e.preventDefault(); setAt((i) => Math.max(0, i - 1)); }
-    else if (e.key === "Enter" && !e.metaKey && !e.ctrlKey && !composing(e)) { e.preventDefault(); void choose(hits[at]); }
+    else if (e.key === "Enter" && !e.metaKey && !e.ctrlKey) { e.preventDefault(); void choose(hits[at]); }
   };
   const current = hits[at];
   return (

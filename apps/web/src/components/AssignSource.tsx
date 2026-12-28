@@ -33,7 +33,9 @@ export function AssignSource({ client, source, variant = "ghost", keys }: { clie
   const may = useMayAssign(client);
   const [open, setOpen] = useState<string>();
   const trigger = useRef<HTMLSpanElement>(null);
-  if (!may) return null;
+  // Ein kurzer Schreibschutz nimmt eine angefangene Eingabe nicht mit: das Formular bleibt stehen und wartet.
+  const waits = open === source.id && !!client.getState().ready && aiSetting.get() && !isGuest();
+  if (!may && !waits) return null;
   if (open !== source.id) return <span ref={trigger}>
     <BasedButton label="Assign to agent…" variant={variant} {...(keys ? { keys } : {})} onClick={() => setOpen(source.id)} />
   </span>;

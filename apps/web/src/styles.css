@@ -664,6 +664,7 @@ html:not([data-phone]) {
 .block-divider { border: 0; border-top: 1px solid var(--line); width: 100%; margin: var(--space-2) 0; }
 .block-toggle summary { cursor: pointer; }
 .block-page { display: inline-flex; align-items: center; gap: var(--space-2); border: 0; background: transparent; padding: var(--space-1) 0; color: var(--ink); text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; text-align: left; }
+.block-page.still { text-decoration: none; }
 .block-media { background: var(--surface-soft); border-radius: var(--radius-sm); padding: var(--space-3) var(--space-4); }
 .mention { border: 0; background: transparent; padding: 0; color: var(--ink); text-decoration: underline; text-decoration-color: var(--line); }
 .empty-page { padding: var(--space-2) 0; }

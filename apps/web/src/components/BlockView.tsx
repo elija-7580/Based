@@ -8,10 +8,12 @@ interface Props {
   store: WorkspaceStore;
   pageID: string;
   readOnly: boolean;
-  onOpenPage: (id: string) => void;
+  /** Fehlt (Vorschau einer alten Version): Verweise stehen als Text da, nicht als Knöpfe, die nichts tun. */
+  onOpenPage?: OpenPage;
 }
+type OpenPage = ((id: string) => void) | undefined;
 
-function Rich({ text, store, onOpenPage }: { text: RichText | undefined; store: WorkspaceStore; onOpenPage: (id: string) => void }) {
+function Rich({ text, store, onOpenPage }: { text: RichText | undefined; store: WorkspaceStore; onOpenPage: OpenPage }) {
   if (text === undefined) return null;
   if (typeof text === "string") return <>{text}</>;
   return (
@@ -20,7 +22,7 @@ function Rich({ text, store, onOpenPage }: { text: RichText | undefined; store: 
         const m = r.mention as Record<string, { _0: unknown }> | undefined;
         if (m?.page) {
           const id = String(m.page._0);
-          return <button key={i} type="button" className="mention" onClick={() => onOpenPage(id)}>{titleOf(store, id)}</button>;
+          return onOpenPage ? <button key={i} type="button" className="mention" onClick={() => onOpenPage(id)}>{titleOf(store, id)}</button> : <span key={i} className="mention">{titleOf(store, id)}</span>;
         }
         let node: ReactNode = r.t ?? (r.eq !== undefined ? r.eq : m?.link ? String(m.link._0) : "");
         if (r.m?.c) node = <code className="t-code">{node}</code>;
@@ -41,7 +43,7 @@ export function BlockView({ store, pageID, readOnly, onOpenPage }: Props) {
   return <div className="blocks t-body"><Blocks ids={kids} store={store} readOnly={readOnly} onOpenPage={onOpenPage} /></div>;
 }
 
-function Blocks({ ids, store, readOnly, onOpenPage }: { ids: readonly string[]; store: WorkspaceStore; readOnly: boolean; onOpenPage: (id: string) => void }) {
+function Blocks({ ids, store, readOnly, onOpenPage }: { ids: readonly string[]; store: WorkspaceStore; readOnly: boolean; onOpenPage: OpenPage }) {
   const out: ReactNode[] = [];
   let n = 0;
   for (const id of ids) {
@@ -53,7 +55,12 @@ function Blocks({ ids, store, readOnly, onOpenPage }: { ids: readonly string[]; 
   return <>{out}</>;
 }
 
-function BlockItem({ b, index, store, readOnly, onOpenPage }: { b: Block; index: number; store: WorkspaceStore; readOnly: boolean; onOpenPage: (id: string) => void }) {
+function PageLine({ id, icon, store, onOpenPage }: { id: string; icon: "page" | "database"; store: WorkspaceStore; onOpenPage: OpenPage }) {
+  const inner = <><Icon name={icon} size={18} /><span>{titleOf(store, id)}</span></>;
+  return onOpenPage ? <button type="button" className="block-page" onClick={() => onOpenPage(id)}>{inner}</button> : <div className="block-page still">{inner}</div>;
+}
+
+function BlockItem({ b, index, store, readOnly, onOpenPage }: { b: Block; index: number; store: WorkspaceStore; readOnly: boolean; onOpenPage: OpenPage }) {
   const text = <Rich text={b.text} store={store} onOpenPage={onOpenPage} />;
   const kids = store.children("b:" + b.id);
   const nested = kids.length && b.type !== "page" && b.type !== "databasePage" ? (
@@ -84,15 +91,10 @@ function BlockItem({ b, index, store, readOnly, onOpenPage }: { b: Block; index:
     case "divider": return <hr className="block-divider" />;
     case "toggle": return <details className="block-toggle" open={b.props?.isOpen === true}><summary>{text}</summary>{nested}</details>;
     case "page": case "databasePage":
-      return (
-        <button type="button" className="block-page" onClick={() => onOpenPage(b.id)}>
-          <Icon name={b.type === "page" ? "page" : "database"} size={18} />
-          <span>{titleOf(store, b.id)}</span>
-        </button>
-      );
+      return <PageLine id={b.id} icon={b.type === "page" ? "page" : "database"} store={store} onOpenPage={onOpenPage} />;
     case "linkToPage": {
       const target = b.props?.linkTarget;
-      return target ? <button type="button" className="block-page" onClick={() => onOpenPage(target)}><Icon name="page" size={18} /><span>{titleOf(store, target)}</span></button> : null;
+      return target ? <PageLine id={target} icon="page" store={store} onOpenPage={onOpenPage} /> : null;
     }
     case "image": case "video": case "audio": case "file": case "pdf": case "bookmark": case "embed": {
       const caption = richPlain(b.props?.caption) || b.props?.bookmark?.title || b.props?.url || b.props?.asset?.name || b.type;

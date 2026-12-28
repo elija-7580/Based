@@ -94,17 +94,18 @@ export const Connected = guarded("Connected", ConnectedContent);
 function ConnectedContent({ client, id, empty, title, postsOnly, readOnly = false, via, ask, hide, quiet = false, drawn, planned = false }: ConnectedProps) {
   const state = useSyncExternalStore(client.subscribe, client.getState);
   const active = useContext(ActivePane);
-  const [loadedItems, setItems] = useState<ConnectedItem[]>();
+  const [loadedFor, setItems] = useState<{ id: string; items: ConnectedItem[] }>();
+  const loadedItems = loadedFor?.id === id ? loadedFor.items : undefined;
   const [addingTask, setAddingTask] = useState(false);
   const [picking, setPicking] = useState(false);
   const [toast, setToast] = useState<{ text: string; undo?: () => void }>();
   const [version, setVersion] = useState(0);
   const { failed, setFailed, retry, attempt } = useRetry();
-  const loaded = useRef(false);
+  const loaded = useRef<string | false>(false);
   // Neu, wenn sich Titel oder Struktur ändern (wie Backlinks), gebündelt statt bei jedem Tastendruck anderswo
   useEffect(() => {
     let alive = true;
-    const t = setTimeout(() => void readDeadline(client.connected(id)).then((r) => { if (alive) { loaded.current = true; setFailed(false); setItems(postsOnly ? r.filter(item => item.posts?.length || item.type === "notion") : r); } }, () => alive && setFailed(true)), loaded.current ? 800 : 0);
+    const t = setTimeout(() => void readDeadline(client.connected(id)).then((r) => { if (alive) { loaded.current = id; setFailed(false); setItems({ id, items: postsOnly ? r.filter(item => item.posts?.length || item.type === "notion") : r }); } }, () => alive && setFailed(true)), loaded.current === id ? 800 : 0);
     return () => { alive = false; clearTimeout(t); };
   }, [client, id, state.titles, state.outline, state.agents, postsOnly, version, attempt]);
   // Termine, die für diese Aufgabe im Kalender stehen: der Kalender nannte die Aufgabe, sie selbst sagte „Nothing linked
@@ -178,7 +179,8 @@ function ConnectedContent({ client, id, empty, title, postsOnly, readOnly = fals
       c.linked && !readOnly ? [{ id: "unlink", label: "Unlink", symbol: "xmark", danger: true, run: () => void unlink(c) }] : [])) })),
     ...(toast ? { note: { text: toast.text, ...(toast.undo ? { button: "Undo" } : {}) } } : {}),
   } : undefined, { ...rows.on, tool: (tool: string) => (tool === "task" ? setAddingTask : setPicking)(true), note: () => { toast?.undo?.(); setToast(undefined); } });
-  if (failed) return drawn ? null : <LoadProblem what="connections" retry={retry} />;
+  // Ein späterer Abruf darf scheitern, ohne die Liste und ein halb ausgefülltes Formular mitzunehmen.
+  if (failed && !loadedItems) return drawn ? null : <LoadProblem what="connections" retry={retry} />;
   if (!loadedItems || !items) return null;
   const picker = picking ? (
     <ObjectPicker types={via ? domain.LINKABLE.filter(t => t !== "mail" && t !== "notion") : domain.LINKABLE} client={client} title="Link to…" {...(title ? { subtitle: title } : {})} action="Link" exclude={[id, ...loadedItems.map((c) => c.id)]} testID="connected-link-dialog"
@@ -201,6 +203,7 @@ function ConnectedContent({ client, id, empty, title, postsOnly, readOnly = fals
         {readOnly || postsOnly ? null : <BasedButton label="Link…" variant="ghost" keys={LINK_KEYS} icon={<Icon name="link" size={20} />} onClick={() => setPicking(true)} />}
         {!postsOnly && !readOnly && <BasedMenu label="Link options" icon={<Icon name="more" size={18} />} variant="ghost" align="end" items={[{ label: "Create linked task…", description: "A new task that points back here", onSelect: () => setAddingTask(true) }]} />}
       </div>}
+      {failed && <LoadProblem what="new connections" retry={retry} />}
       {addingTask && <LinkedTask inline key={id} id={id} client={client} close={() => setAddingTask(false)} {...(via ? { create: via.task, suggest: via.taskTitle } : {})} />}
       {items.length === 0 ? (quiet || empty === "" ? null : <p className="t-desc">{empty ?? "Nothing linked yet. Link a page, task, person, file or project."}</p>) : groupConnected(items).map((g) => (
         <div key={g.type} className="connected-group" role="group" aria-label={g.label}>

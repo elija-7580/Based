@@ -358,8 +358,9 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   const created = useMemo(() => (page ? longDate(fromSwift(page.createdAt)) : ""), [page?.createdAt]);
 
   const board = isBoardPage(page);
-  const canAssign = !!page && !parentID && !readOnly && !guest && ai && state.ready;
-  const assigning = canAssign && assignment === pageID;
+  const mayAssign = !!page && !parentID && !guest && ai && state.ready, canAssign = mayAssign && !readOnly;
+  // Schon offen bleibt das Formular auch im Schreibschutz stehen, sonst wäre der Text weg.
+  const assigning = mayAssign && assignment === pageID;
   const closeAssignment = () => {
     setAssignment(undefined);
     requestAnimationFrame(() => assignTrigger.current?.querySelector("button")?.focus({ preventScroll: true }));

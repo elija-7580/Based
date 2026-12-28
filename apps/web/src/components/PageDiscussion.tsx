@@ -84,15 +84,16 @@ export function PageDiscussion(props: Props) {
   const agents = useSyncExternalStore(props.client.subscribe, () => props.client.getState().agents);
   const [known, setKnown] = useState<Feed>();
   const count = openCount(known?.comments ?? []);
+  /** Zahl am Knopf, Markierungen im Text und die offene Liste kommen aus derselben Antwort. */
+  const take = useCallback((f: Feed | undefined) => {
+    setKnown(f);
+    onTalk?.({ canComment: f?.canComment === true, threads: anchored(f?.comments ?? []) });
+  }, [onTalk]);
   useEffect(() => {
     let live = true;
-    void discuss(client, api, pageID).then((f) => {
-      if (!live) return;
-      setKnown(f);
-      onTalk?.({ canComment: f?.canComment === true, threads: anchored(f?.comments ?? []) });
-    }, () => undefined);
+    void discuss(client, api, pageID).then((f) => { if (live) take(f); }, () => undefined);
     return () => { live = false; };
-  }, [client, api, pageID, agents, open, onTalk]);
+  }, [client, api, pageID, agents, open, take]);
   useEffect(() => {
     if (wanted === pageID && known) { wanted = undefined; onRequest("all"); }
   }, [pageID, known, onRequest]);
@@ -109,7 +110,7 @@ export function PageDiscussion(props: Props) {
   return <>
     {count ? <BasedButton variant="ghost" label={String(count)} ariaLabel={`Page comments, ${count}`} icon={icon} onClick={toggle} />
       : <BasedIconButton label="Page comments" testID="page-comments" icon={icon} pressed={open} onClick={toggle} />}
-    {request && props.place ? createPortal(<Discussion key={JSON.stringify(request)} {...props} request={request} known={known} api={api} draft={draft} setDraft={setDraft}
+    {request && props.place ? createPortal(<Discussion key={JSON.stringify(request)} {...props} request={request} known={known} onFeed={take} api={api} draft={draft} setDraft={setDraft}
       reply={typeof request === "object" && "anchor" in request ? undefined : reply} setReply={setReply} edits={edits} setEdits={setEdits} close={close} />, props.place) : null}
   </>;
 }
@@ -120,7 +121,7 @@ const nowhere = () => "";
 type Editing = { id: string; body: string };
 type Change = { body: string } | { resolved: boolean } | { remove: true };
 
-function Discussion({ client, pageID, request, known, text, api, close, draft, setDraft, reply, setReply, edits, setEdits }: Props & { request: TalkRequest; known: Feed | undefined; api: ShareAPI | undefined; close: () => void; reply: PageComment | undefined; setReply: (c: PageComment | undefined) => void; edits: readonly Editing[]; setEdits: Dispatch<SetStateAction<readonly Editing[]>>; draft: string; setDraft: (v: string | ((d: string) => string)) => void }) {
+function Discussion({ client, pageID, request, known, onFeed, text, api, close, draft, setDraft, reply, setReply, edits, setEdits }: Props & { request: TalkRequest; known: Feed | undefined; onFeed: (f: Feed | undefined) => void; api: ShareAPI | undefined; close: () => void; reply: PageComment | undefined; setReply: (c: PageComment | undefined) => void; edits: readonly Editing[]; setEdits: Dispatch<SetStateAction<readonly Editing[]>>; draft: string; setDraft: (v: string | ((d: string) => string)) => void }) {
   const agents = useSyncExternalStore(client.subscribe, () => client.getState().agents);
   const now = useNow(30_000);
   const editing = edits.at(-1);
@@ -163,7 +164,7 @@ function Discussion({ client, pageID, request, known, text, api, close, draft, s
     const id = ++sequence.current;
     try {
       const result = await discuss(client, api, pageID);
-      if (id === sequence.current) { setFeed(result); setError(""); }
+      if (id === sequence.current) { setFeed(result); onFeed(result); setError(""); }
     } catch (e) {
       if (id === sequence.current) { 
         // Netz kurz weg: was dasteht, bleibt stehen (sonst verschwände das Feld mitten im Tippen).
@@ -171,7 +172,7 @@ function Discussion({ client, pageID, request, known, text, api, close, draft, s
         setError(shareErrorMessage(e));
       }
     }
-  }, [client, api, pageID]);
+  }, [client, api, pageID, onFeed]);
   useEffect(() => {
     void load();
     const timer = setInterval(() => { if (!document.hidden) void load(); }, 15000);
