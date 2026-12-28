@@ -892,13 +892,13 @@ export class AgentStore {
    * oder App) mit dem bisherigen Gespräch ausführt. `context`: was der Nutzer gerade offen hat, für das Modell.
    * `id` vergibt der Aufrufer, wenn ein Wiederholen nichts verdoppeln darf.
    */
-  say(text: string, opts: { id?: string; context?: string } = {}): Rec<RunData> {
+  say(text: string, opts: { id?: string; context?: string; /** Darin steht auch, was andere geschrieben haben. */ foreign?: boolean; via?: string } = {}): Rec<RunData> {
     const said = text.trim();
     if (!said) throw new Error("Write a message first.");
     const known = opts.id && this.run(opts.id);
     if (known) return known;
     const context = opts.context?.trim();
-    return this.createRun({ kind: "chat", status: "queued", agentID: MAIN_AGENT_ID, title: assignmentTitle(said), instructions: said, conversation: MAIN_CONVERSATION, ...(context ? { system: context.slice(0, 4000) } : {}) }, opts.id);
+    return this.createRun({ kind: "chat", status: "queued", agentID: MAIN_AGENT_ID, title: assignmentTitle(said), instructions: said, conversation: MAIN_CONVERSATION, ...(context ? { system: context.slice(0, 4000) } : {}), ...(opts.foreign ? { foreign: true } : {}), ...(opts.via ? { via: opts.via } : {}) }, opts.id);
   }
 
   /** Das Gespräch mit dem Hauptagenten in zeitlicher Folge. */

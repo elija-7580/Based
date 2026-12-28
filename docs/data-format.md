@@ -250,6 +250,8 @@ Der Zeitstempel `server_capture_voice.since` erlaubt Änderungen der Sprachregel
 
 `agentRun.props.run` und `agentPlan.props.plan` können `foreign: true` tragen (26. 12. 2026): der Lauf hat Text gelesen, den andere geschrieben haben, oder stammt von so einem Lauf. Agenten fragen dann vor Webabrufen und neuen Routinen. Das Feld wird nur gesetzt, nie zurückgenommen. Fehlt es, gilt wie bisher, was der Lauf selbst liest. Ältere Versionen lassen es stehen. Keine Migration.
 
+`agentRun.props.run.via` (28. 12. 2026, optional, offene Aufzählung, heute nur `"mail"`): eine Nachricht im Gespräch mit dem Hauptagenten kam nicht aus der App. Nur für die Anzeige. Ältere Versionen lassen das Feld stehen. Die Adresse selbst und welche Mail schon übergeben wurde, stehen im Mail-Zwischenspeicher des Servers (`mail_meta`, `mail_to_agent`), nicht im Workspace. Keine Migration.
+
 ### Schreibziele von Agenten (18.12.2026)
 
 `agentProfile.props.agent.writeScope` ist optional. Form `{pages: string[], databases: {id: string, resultPropertyID?: string}[]}`. Kennungen sind exakt und vererben sich nicht auf Unterseiten. Ohne Eintrag bleibt die Ergebnisrückgabe für zugewiesene Tracker-Aufgaben bestehen. Zwei leere Listen erteilen keine Schreibziele. Nur ein leeres Textfeld der zugewiesenen Zeile darf die Antwort aufnehmen. Der Ergebnisblock verwendet die vorhandene Autorentabelle aus BSD-522. Keine Umschreibung alter Einträge.

@@ -206,6 +206,7 @@ const Turn = memo(function Turn({ info, waits, writable, onGrow, ...p }: RunProp
   const queued = d.status === "queued";
   const retry = reviewRun(p.snap, run.id);
   return <div className="talk-turn" data-object={"run:" + run.id} data-status={d.status}>
+    {d.via === "mail" ? <p className="t-meta talk-via">By mail</p> : null}
     <ChatMessages client={client} items={items} running={!isRunFinished(d.status) && d.status !== "needsYou" && !(queued && waits)} approvals={[]} onAnswer={none} empty={null} actions={ACTIONS}
       onRetry={() => { if (writable && retry?.retry) void client.agents({ op: "retryRun", id: run.id, attempt: retry.attempt }).catch((e: unknown) => p.onError(e instanceof Error ? e.message : String(e))); else p.onError(retry?.blocked ?? "This answer can’t be retried. Send the message again."); }} />
     {queued ? waits ? <p className="t-desc" role="status">Next, after the answer above.</p> : <RunWait run={d} now={p.now} /> : null}

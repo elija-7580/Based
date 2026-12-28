@@ -44,6 +44,7 @@ import { registerSharedAccounts } from "./shared-routes.js";
 import { RunRules, runScope, scopeRefusal, SharedConnectionTools, type ConnectionScope } from "./shared-tools.js";
 import { registerAccountRoutes } from "./accounts-routes.js";
 import { mailTriage } from "./mail/triage.js";
+import { AgentAddress } from "./mail/agent-address.js";
 import { MailRoutines } from "./mail/routines.js";
 import { createMailService, mailImageLoader, registerMailRoutes, type MailAppOptions, type MailService } from "./mail/index.js";
 import { registerCodingRoutes, type CodingHost } from "./coding-routes.js";
@@ -688,8 +689,10 @@ export function createApp(opts: AppOptions): App {
     registerMailTasks(router, mail, sync.store);
     // Routinen mit Auslöser „neue Mail“ (packages/brain/src/agents/routines.ts): je passender Routine ein wartender Lauf.
     mail.bindRoutines(new MailRoutines(mail.store.db, scheduler, log));
+    mail.bindAgentAddress(new AgentAddress(mail, () => new AgentStore(sync.store), log, opts.mail?.now, opts.mail?.sentChecksMs));
     mail.bindContacts((seen) => { noteMailContacts(sync.store, seen); });
     mail.start();
+    mail.agentAddress?.start();
   }
   // Das Modell lädt an einem Stück; bis dahin sucht `recall` nach Wörtern und Nachbarn, wie ohne Modell.
   const modelStart = setTimeout(() => { void brain.start(); void images.start(); }, MODEL_DELAY_MS);

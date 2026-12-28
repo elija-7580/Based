@@ -129,6 +129,8 @@ export interface RunData {
    * Steht am Record, damit es Neustarts übersteht und an weitergegebene Läufe mitgeht.
    */
   foreign?: boolean;
+  /** Woher eine Nachricht im Gespräch kam, wenn nicht aus der App (heute nur „mail“). */
+  via?: string;
   captureIdea?: { receiptID: string; sourceID: string; pageID?: string };
   /** Das Gespräch, zu dem der Lauf gehört (28.12.2026, conversation.ts): eine Nachricht (`kind: chat`) oder ein Auftrag daneben. */
   conversation?: string;

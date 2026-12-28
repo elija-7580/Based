@@ -28,6 +28,7 @@ import { driveRequest } from "../google-drive.js";
 import type { GoogleDriveRelay } from "../shared-accounts.js";
 import { invitationReply, type Invitation } from "@based/brain/calendar";
 import { BODY_VERSION, MailStore, MailVault, messageIdFor, type AccountRow, type FolderRow, type MessageBody, type MessageRow } from "./store.js";
+import type { AgentAddress } from "./agent-address.js";
 import type { MailRoutines } from "./routines.js";
 import { DeliveryQueue } from "./delivery.js";
 import { flagColorChange, flagColorIndex, flagColorName, flagColorOf } from "./flags.js";
@@ -203,6 +204,7 @@ interface KnownAddress { name?: string | undefined; address: string; score: numb
 
 type Host = {
   routines?: MailRoutines;
+  agentAddress?: AgentAddress;
   store: MailStore;
   transport: MailTransport;
   log: Logger;
@@ -407,6 +409,11 @@ class AccountWorker {
     this.poking = true;
     void this.run(async (s) => { this.poking = false; const inbox = this.host.store.folderByRole(this.id, "inbox"); if (inbox) await this.syncFolder(s, inbox.path); })
       .catch(() => { this.poking = false; });
+  }
+
+  /** „Sent“ jetzt abgleichen, sonst käme es erst mit dem vollen Abgleich dran. */
+  syncSent(): Promise<void> {
+    return this.run(async (s) => { const sent = this.host.store.folderByRole(this.id, "sent"); if (sent) await this.syncFolder(s, sent.path); }, SYNC);
   }
 
   private syncInbox(): Promise<void> {
@@ -660,6 +667,7 @@ class AccountWorker {
           if (row.from.address && !own && (folder.role === "inbox" || folder.role === "other" || folder.role === "archive"))
             this.host.marks.arrived(this.id, row.threadId, env.receivedAt ?? env.date);
           if (folder.role === "sent" && baseline) this.host.sent(row, env);
+          if (folder.role === "inbox" && baseline) this.host.agentAddress?.arrived(row);
           if ((baseline || known) && !own && senderOf(row)?.blocked) { if (folder.role === "inbox") store.addArrival(row); blocked.push(row.id); continue; }
           if (folder.role === "inbox" && account.firstSyncDone && row.from.address && !sameAddress(row.from.address, account.email)) {
             // After a UIDVALIDITY change only recent, previously unseen RFC IDs are safe to start.
@@ -963,6 +971,9 @@ export class MailService implements MailApi {
   }
 
   bindRoutines(routines: MailRoutines) { this.host.routines = routines; }
+  bindAgentAddress(address: AgentAddress) { this.host.agentAddress = address; }
+  get agentAddress(): AgentAddress | undefined { return this.host.agentAddress; }
+  async syncSent(accountId: string): Promise<void> { await this.workers.get(accountId)?.syncSent(); }
 
   private onContacts: ((seen: MailContact[]) => void) | undefined;
   /** Mit wem gerade gemailt wurde (Posteingang: Absender, Gesendet: Empfänger), je Abgleich einmal, ohne eigene Adressen. */
@@ -993,6 +1004,7 @@ export class MailService implements MailApi {
     if (this.closed) return;
     this.closed = true;
     this.host.routines?.close();
+    this.host.agentAddress?.stop();
     this.marks.stop();
     await this.delivery.stop();
     for (const w of this.waiters) w.done();
@@ -1691,6 +1703,7 @@ export class MailService implements MailApi {
 
   /** Eine eigene Mail steht neu in „Sent“, gleich mit welchem Programm geschrieben. */
   private sent(row: MessageRow, env: RemoteEnvelope) {
+    this.host.agentAddress?.sent(row);
     this.marks.answered(row.accountId, row.threadId);
     if (!this.followUps(row.accountId) || !env.preview || row.date <= this.now() - FOLLOW_UP_AFTER) return;
     const self = this.store.accounts();

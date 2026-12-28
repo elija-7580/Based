@@ -16,6 +16,7 @@ import { budgetLevel, CHECK_IN_HOURS, checkInSettings, deviceTimeZone, formatEUR
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { aiConfig } from "../chat/aiConfig.js";
 import { PERMISSIONS } from "../chat/AiSettingsSection.js";
+import { AgentMailRow } from "./AgentMailRow.js";
 import { AgentBrowserGroup } from "./AgentBrowserGroup.js";
 import { CompanyRulesGroup } from "./CompanyRulesGroup.js";
 import { scheduleHint, useServerRuns } from "./serverRuns.js";
@@ -115,6 +116,7 @@ export function AgentSettingsSection({ client, state, navigate }: SettingsSectio
             </HStack>
           </Row>
         ) : null}
+        <AgentMailRow />
         {state.status.state !== "readonly" && <MainWriteTargets key={JSON.stringify(main.writeScope) ?? "default"} client={client} initial={main.writeScope} />}
         {problem ? <Text type="supporting" color="secondary" role="alert">{`Not saved. ${problem}`}</Text> : null}
       </Group>
