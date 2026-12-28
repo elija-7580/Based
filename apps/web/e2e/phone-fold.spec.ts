@@ -132,9 +132,9 @@ test("Klappen lässt den Titel stehen, wenn die Seite ganz oben steht und die Ze
   await page.setViewportSize({ width: 1280, height: 820 });
   await page.waitForTimeout(900); // das Halten nach dem Wechsel ist vorbei
   await page.keyboard.type("Garden diary");
-  for (let i = 0; i < 10; i++) { await page.keyboard.press("Enter"); await page.keyboard.type(`Day ${i}`); }
+  for (let i = 0; i < 9; i++) { await page.keyboard.press("Enter"); await page.keyboard.type(`Day ${i}`); }
   await page.waitForTimeout(200);
-  const last = page.locator(".bx2-field", { hasText: /^Day 9$/ });
+  const last = page.locator(".bx2-field", { hasText: /^Day 8$/ });
   const top = await last.evaluate((e) => e.getBoundingClientRect().top - e.closest(".panel")!.getBoundingClientRect().top);
   expect(top).toBeGreaterThan(300); // sonst griffe die Regel für die obere Hälfte gar nicht
   await page.setViewportSize({ width: 900, height: 600 });
