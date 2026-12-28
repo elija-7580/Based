@@ -183,7 +183,7 @@ test.describe("Kontakte auf dem Telefon", () => {
     const head = page.getByTestId("customer-screen");
     await expect(head).toContainText("+43 (664) 555 01-23");
     // Die Nummer bleibt beisammen: sie rückt als Ganzes in die nächste Zeile, statt nach „+43“ umzubrechen.
-    const number = await head.locator(".cust-phone").evaluate((el) => ({ height: el.getBoundingClientRect().height, line: parseFloat(getComputedStyle(el).lineHeight) }));
+    const number = await head.getByTestId("customer-phone").locator(".based-editable").evaluate((el) => ({ height: el.getBoundingClientRect().height, line: parseFloat(getComputedStyle(el).lineHeight) }));
     expect(number.height).toBeLessThan(number.line * 1.5);
     const call = head.getByRole("button", { name: "Call Lena Hofer" });
     await expect(call).toBeInViewport({ ratio: 1 });

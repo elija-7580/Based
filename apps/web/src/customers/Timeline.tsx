@@ -4,7 +4,8 @@
 // Verlauf einer Person oder Firma (Etappe 5, 12.12.2026): was im Workspace steht (Calls, Deals, Beziehungen, Kontakt)
 // und was die Gesprächsschicht aus Mail und Kalender holt, in einer Liste, neueste zuerst, mit Kanal je Zeile.
 import { parseObjectLink } from "@based/core";
-import { useEffect, useState } from "react";
+import { useBasedShowMore } from "@based/ui/astryx";
+import { useEffect, useMemo, useState } from "react";
 import { Icon, type IconName } from "../icons.js";
 import type { Route } from "../shell/router.js";
 import type { TimelineEvent } from "../worker/customers.js";
@@ -49,10 +50,10 @@ export function timelineRows(events: readonly TimelineEvent[], talks: readonly C
 }
 
 /**
- * „Last contacted …“ im Kopf eines Records. Der Server vermerkt nur Mails, die nach dem Anlegen der Person kommen; bei einer
- * neu angelegten stand „Not contacted yet“ über einem Verlauf voller Mails. Ohne Datum wird deshalb einmal nachgesehen.
+ * Der letzte Kontakt als Eigenschaft eines Records. Der Server vermerkt nur Mails, die nach dem Anlegen der Person kommen; bei einer
+ * neu angelegten stand „Not yet“ über einem Verlauf voller Mails. Ohne Datum wird deshalb einmal nachgesehen.
  */
-export function LastContact({ lastMs, company, emails, now }: { lastMs: number | undefined; company: boolean; emails: readonly string[]; now: number }) {
+export function LastContact({ lastMs, emails, now }: { lastMs: number | undefined; emails: readonly string[]; now: number }) {
   const [seen, setSeen] = useState<{ key: string; atMs: number | undefined }>();
   const key = emails.join(",");
   const unknown = lastMs === undefined && key !== "";
@@ -63,11 +64,11 @@ export function LastContact({ lastMs, company, emails, now }: { lastMs: number |
     return () => { live = false; };
   }, [key, unknown]);
   const at = lastMs ?? (seen?.key === key ? seen.atMs : undefined);
-  if (at === undefined) return company ? "No interaction yet" : "Not contacted yet";
-  return <span title={fullDate(at)}>{company ? "Last interacted" : "Last contacted"} {relativeTime(at, now).replace(/^Just now$/, "just now").replace(/^Yesterday$/, "yesterday")}</span>;
+  if (at === undefined) return <span>Not yet</span>;
+  return <span title={fullDate(at)}>{relativeTime(at, now)}</span>;
 }
 
-export function Timeline({ events, emails, name, now, onNavigate }: { events: readonly TimelineEvent[] | undefined; emails: readonly string[]; name: string; now: number; onNavigate: (r: Route) => void }) {
+export function Timeline({ events, emails, name, now, max = 30, onNavigate }: { events: readonly TimelineEvent[] | undefined; emails: readonly string[]; name: string; now: number; /** So viele stehen sofort da. */ max?: number; onNavigate: (r: Route) => void }) {
   const [talks, setTalks] = useState<{ items: Conversation[]; failed: string[] }>();
   const key = emails.join(",");
   useEffect(() => {
@@ -76,13 +77,14 @@ export function Timeline({ events, emails, name, now, onNavigate }: { events: re
     return () => { live = false; };
     // `key` steht für die Adressen (neues Array bei jedem Render)
   }, [key, name]);
-  if (!events) return <p className="t-desc" aria-busy="true">Loading…</p>;
   // Nicht `now`: das rückt nur jede Minute vor, eine eben verschickte Mail stünde so lange noch in der Zukunft.
-  const rows = timelineRows(events, talks?.items ?? [], Math.max(now, Date.now()));
+  const rows = useMemo(() => timelineRows(events ?? [], talks?.items ?? [], Math.max(now, Date.now())), [events, talks, now]);
+  const { shown, toggle } = useBasedShowMore(rows, max, "entries");
+  if (!events) return <p className="t-desc" aria-busy="true">Loading…</p>;
   return (
     <>
       <ul className="group" data-testid="customer-timeline-list">
-        {rows.map((r) => {
+        {shown.map((r) => {
           const body = (
             <>
               <span className="tile"><Icon name={r.icon} /></span>
@@ -96,10 +98,9 @@ export function Timeline({ events, emails, name, now, onNavigate }: { events: re
           return <li key={r.key}>{r.to ? <RowLink to={r.to} onNavigate={onNavigate} label={r.title}>{body}</RowLink> : <span className="row cust-static">{body}</span>}</li>;
         })}
       </ul>
-      <p className="t-desc">
-        Calls, deals, relationships, written history, mail and calendar, newest first. Mail and events are looked up by email address when you open this.
-        {talks === undefined ? " Looking up mail and calendar…" : talks.failed.length ? ` ${talks.failed.join(" and ")} could not be reached.` : ""}
-      </p>
+      {toggle}
+      {talks === undefined && emails.length ? <p className="t-desc" aria-busy="true">Looking up mail and calendar…</p>
+        : talks?.failed.length ? <p className="t-desc">{talks.failed.join(" and ")} could not be reached.</p> : null}
     </>
   );
 }

@@ -40,10 +40,8 @@ for (const theme of ["light", "dark"] as const) {
     await shots(page, "note", theme, browserName);
 
     // Verlauf: Workspace-Ereignisse plus Mail und Kalender (ohne Server: nur ein Satz, nichts bricht)
-    await page.getByTestId("customer-tabs").getByRole("radio", { name: "Timeline" }).or(page.getByTestId("customer-tabs").getByRole("tab", { name: "Timeline" })).or(page.getByTestId("customer-tabs").getByText("Timeline")).first().click();
     const timeline = page.getByTestId("customer-timeline");
     await expect(timeline.getByTestId("customer-timeline-list")).toContainText("Added to Customers");
-    await expect(timeline).toContainText("mail and calendar, newest first");
     await expect(timeline).not.toContainText("Looking up mail and calendar…");
     await shots(page, "timeline", theme, browserName);
   });

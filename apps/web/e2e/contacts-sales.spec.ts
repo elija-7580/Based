@@ -61,9 +61,9 @@ for (const theme of ["light", "dark"] as const) {
     await open(page, "customer-" + seeded.personID);
     await expect(page.getByTestId("customer-name")).toHaveText("Jane Doe");
 
-    // leer: ein Satz, der sagt, wozu es gut ist
+    // leer: nur die eine Aktion
     const relations = page.getByTestId("customer-relations");
-    await expect(relations).toContainText("No relationships yet");
+    await expect(relations.locator("li, p")).toHaveCount(0);
 
     // Beziehung zu einer bekannten Person: der Satz steht vor dem Speichern da
     await relations.getByRole("button", { name: "Add relationship" }).click();
@@ -97,22 +97,22 @@ for (const theme of ["light", "dark"] as const) {
 
     // Rolle und In Kontakt bleiben
     const details = page.getByTestId("customer-details");
-    await details.getByLabel("Job title").fill("Head of Sales");
-    await details.getByLabel("Job title").press("Enter");
-    // Abnahme 22.12.2026: die Nummer steht oben bei Rolle, Adresse und Firma (zum Nachschlagen und für „Call“),
-    // nicht erst unten in „Record details“. Eine Zeile, in dieser Reihenfolge.
-    await expect(record(page).locator(".cust-record-title p.t-desc")).toHaveText("Head of Sales · jane.doe@acme.com · +43 660 1000000 · Acme");
+    await details.getByTestId("customer-title").getByRole("button").click();
+    await details.getByRole("textbox", { name: "Job title" }).fill("Head of Sales");
+    await page.keyboard.press("Enter");
+    // Abnahme 22.12.2026: die Nummer steht oben bei Rolle, Firma und Adresse, ohne zu rollen.
+    for (const [id, text] of [["title", "Head of Sales"], ["company", "Acme"], ["email", "jane.doe@acme.com"], ["phone", "+43 660 1000000"]] as const) await expect(page.getByTestId("customer-" + id)).toContainText(text);
+    await expect(page.getByTestId("customer-phone")).toBeInViewport({ ratio: 1 });
     await expect(record(page).getByRole("button", { name: "Call Jane Doe" })).toBeVisible();
     await details.getByTestId("customer-rhythm").getByRole("button").click();
     await page.getByRole("menuitem", { name: "Every week" }).click();
-    await expect(page.getByTestId("customer-due")).toContainText("Stay in touch: in 7 days");
+    await expect(page.getByTestId("customer-due")).toContainText("in 7 days");
     await record(page).getByRole("button", { name: /^Log contact/ }).click();
     await expect(page.getByTestId("customer-notice")).toContainText("Contact logged");
     await fits(page, "customer-screen");
     await shots(page, "person", theme, browserName);
 
     // Verlauf: zusammengesetzt, neuestes zuerst; Einträge führen zum Ziel
-    await page.getByTestId("customer-tabs").getByRole("radio", { name: "Timeline" }).click();
     const timeline = page.getByTestId("customer-timeline");
     await expect(timeline.locator("li").first()).toContainText("In contact");
     await expect(timeline).toContainText("Reports to Lena Haddad");
@@ -125,7 +125,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.getByTestId("customer-name")).toHaveText("Lena Haddad");
     await expect(page.getByTestId("customer-relations").locator("li")).toContainText("Manages · Acme · Since 2025");
     await page.getByTestId("customer-relations").getByRole("button", { name: "Remove relationship with Jane Doe" }).click();
-    await expect(page.getByTestId("customer-relations")).toContainText("No relationships yet");
+    await expect(page.getByTestId("customer-relations").locator("li")).toHaveCount(0);
 
     // Dublette: gleicher Name → Hinweis, zusammenführen mit Rückfrage
     await customers(page, { op: "createContact", name: "Jane Doe" });
@@ -207,7 +207,7 @@ for (const theme of ["light", "dark"] as const) {
     const omar = people.find((p) => p.name === "Omar Haddad")!;
     expect(omar.companyName).toBe("Acme");
     await page.evaluate((id) => { location.hash = "customer-" + id; }, omar.id);
-    await expect(page.getByTestId("customer-next-event")).toContainText("Next: Kickoff with Acme");
+    await expect(page.getByTestId("customer-next-event")).toContainText("Kickoff with Acme");
   });
 
   test(`Netz einer Person: Mitte, Ring, außen; Personen sind Links (${theme})`, async ({ page, browserName }) => {

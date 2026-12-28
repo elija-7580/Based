@@ -44,13 +44,30 @@
 .cust-form p { margin: 0; }
 /* Seite einer Firma oder Person */
 .cust-top { display: flex; align-items: center; gap: var(--space-2); }
-.cust-record-head { display: flex; align-items: flex-start; gap: var(--space-4); min-width: 0; }
+.area-topbar ~ .content .column.cust-page { max-width: 46rem; margin-inline: auto; }
+.area-topbar ~ .content[data-testid="customer-screen"] { padding-top: var(--space-6); }
+.cust-page > .cust-record-head { margin-bottom: calc(-1 * var(--space-2)); }
+.cust-page > .cust-actions { margin-bottom: calc(-1 * var(--space-2)); }
+.cust-page .cust-net { aspect-ratio: 5 / 2; }
+.cust-page [data-part] { scroll-margin-top: var(--space-5); }
+.cust-record-head { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); min-width: 0; }
 .cust-record-head .tile { width: var(--space-8); height: var(--space-8); border-radius: var(--radius-lg); background: var(--surface-raised); }
-.cust-record-title { display: flex; flex-direction: column; gap: var(--space-1); flex: 1; min-width: 0; }
-.cust-record-title h1 { margin: 0; overflow-wrap: anywhere; }
-.cust-record-title p { margin: 0; overflow-wrap: anywhere; }
-/* Die Nummer rückt als Ganzes in die nächste Zeile; nur was länger ist als eine Zeile, bricht in sich um. */
-.cust-phone { display: inline-block; max-width: 100%; }
+.cust-record-head h1 { margin: 0; max-width: 100%; font-size: var(--type-title-size); font-weight: var(--type-title-weight); line-height: var(--type-title-leading); letter-spacing: var(--type-title-tracking); overflow-wrap: anywhere; }
+.cust-record-head .based-inline-name { flex: none; width: 100%; max-width: none; }
+.cust-props { display: flex; flex-direction: column; min-width: 0; }
+.cust-props .based-editable { white-space: pre-line; }
+/* Der Text eines Menüs steht auf derselben Kante wie die übrigen Werte. */
+.cust-props [data-testid="customer-rhythm"] .astryx-button { margin-inline-start: calc(-1 * var(--space-3)); }
+.cust-props [data-testid="customer-description"] { align-items: start; padding-block: var(--space-1); }
+.cust-props [data-testid="customer-description"] .based-inline-name { max-width: none; }
+.cust-aside { color: var(--muted); }
+/* Zeilen ohne Kasten: ihr Inhalt steht auf der Kante der Seite, die Fläche unter dem Zeiger ragt darüber hinaus. */
+.cust-page .group { border: 0; border-radius: 0; padding: 0; margin-inline: calc(-1 * var(--space-3)); }
+/* Knöpfe ohne Fläche: ihr Text endet auf der rechten Kante, wie die Zeiten darunter. */
+.cust-page .cust-section-head, .cust-page .connected-head { margin-inline-end: calc(-1 * var(--space-3)); }
+.cust-notes .shell-editor { margin-inline: calc(-1 * var(--space-8)) 0; }
+.cust-notes .bx2-editor { padding: 0 0 0 calc(var(--space-8) - var(--space-half)); }
+.cust-notes .bx2-tail { min-height: var(--space-4); }
 .cust-section { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
 .cust-section h2 { margin: 0; }
 .cust-section > p { margin: 0; }

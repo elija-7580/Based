@@ -29,7 +29,7 @@ const detailOf = (i: LinkedItem, now: number) => [
   i.dueMs !== undefined && i.phase !== "done" && i.phase !== "cancelled" ? dueLabel(i.dueMs, now) : undefined, i.via?.name,
 ].filter(Boolean).join(" · ");
 
-export function RecordLinked({ client, state, id, name, kind, now, max = 30, readOnly = false }: { client: StoreClient; state: ShellState; id: string; name: string; kind: LinkedKind; now: number; max?: number; readOnly?: boolean }) {
+export function RecordLinked({ client, state, id, name, kind, now, max = 30, readOnly = false, keyed = true, onUse }: { client: StoreClient; state: ShellState; id: string; name: string; kind: LinkedKind; now: number; max?: number; readOnly?: boolean; /** „New task“ trägt die Taste N. */ keyed?: boolean; /** Etwas darin wurde angeklickt. */ onUse?: () => void }) {
   const [items, setItems] = useState<LinkedItem[]>();
   const [adding, setAdding] = useState(false);
   const [picking, setPicking] = useState(false);
@@ -62,18 +62,20 @@ export function RecordLinked({ client, state, id, name, kind, now, max = 30, rea
     offerUndo(`Unlinked ${i.title}`, () => step(() => client.undoUnlink(token!)), { label: `Unlinked ${i.title}`, redo: () => step(async () => !!(token = await client.unlinkWithUndo(id, i.id))) });
   };
   if (failed) return <LoadProblem what={kind === "tasks" ? "tasks" : "files"} retry={retry} />;
+  // Ein leerer Abschnitt erklärt sich nicht: Dateien fehlen dann („Link…“ steht unter „Connected“), Aufgaben zeigen nur „New task“.
+  const empty = !mine.length;
+  if (empty && !picking && (kind === "files" || readOnly)) return notice ? <BasedToast open onClose={() => setNotice(undefined)}>{notice}</BasedToast> : null;
   return (
-    <>
+    <section className="cust-section cust-list" aria-label={kind === "tasks" ? "Tasks" : "Files"} data-testid={`customer-${kind}`} data-part={kind} onClickCapture={onUse}>
       <div className="cust-section-head">
         <h2 className="t-section">{kind === "tasks" ? "Tasks" : "Files"}</h2>
         {readOnly || adding ? null : <span className="cust-actions">
           <BasedButton label="Link…" variant="ghost" ariaLabel={kind === "tasks" ? "Link a task or project" : "Link a file or page"} onClick={() => setPicking(true)} />
-          {kind === "tasks" ? <BasedButton label="New task" keys={ACTION_KEYS.create} icon={<Icon name="plus" size={16} />} onClick={() => setAdding(true)} /> : null}
+          {kind === "tasks" ? <BasedButton label="New task" variant="ghost" {...(keyed ? { keys: ACTION_KEYS.create } : {})} icon={<Icon name="plus" size={16} />} onClick={() => setAdding(true)} /> : null}
         </span>}
       </div>
       {adding ? <LinkedTask inline key={id} id={id} client={client} close={() => setAdding(false)} /> : null}
-      {!items ? <p className="t-desc" aria-busy="true">Loading…</p> : !mine.length ? (adding ? null
-        : <p className="t-desc">{kind === "tasks" ? `No tasks yet. A task appears here when it is linked to ${name} or mentions them.` : `No files yet. Link a file, folder or page that belongs to ${name}.`}</p>) : (
+      {empty ? null : (
         <ul className="group" data-testid={`customer-${kind}-list`}>
           {shown.map((i) => (
             <li key={i.id} className="cust-pair">
@@ -97,6 +99,6 @@ export function RecordLinked({ client, state, id, name, kind, now, max = 30, rea
           if (!r.existed) offerUndo(`Linked ${o.title}`, () => step(() => client.unlinkObjects(id, o.id)), { label: `Linked ${o.title}`, redo: () => step(async () => (await client.linkObjects(id, o.id)).ok) });
         }} /> : null}
       <BasedToast open={notice !== undefined} onClose={() => setNotice(undefined)}>{notice}</BasedToast>
-    </>
+    </section>
   );
 }

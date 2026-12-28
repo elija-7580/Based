@@ -352,11 +352,11 @@ export const KEYMAP: readonly KeyEntry[] = [
   on("calls.rename", "edit", "Rename the recording", "Meetings"),
   on("calls.delete", "remove", "Delete the recording (asks first)", "Meetings"),
   // MARK: People (customers/, shell/screenKeys.ts)
-  on("people.new", "create", "New person, company, deal or pipeline; on a page: add a relationship or person", "People", { hud: true }),
+  on("people.new", "create", "New person, company, deal or pipeline; on a page: a task (person) or a person (company)", "People", { hud: true }),
   { id: "people.move", label: "Next or previous row", keys: "J / K", scope: "area", area: "People", group: "People" },
   { id: "people.open", label: "Open the row", keys: "Enter", scope: "area", area: "People", group: "People" },
   on("people.search", "search", "Search the list", "People", { hud: true }),
-  { id: "people.lists", label: "People, companies, follow-ups, pipelines; on a page: its tabs", keys: "1 / 2 / 3 / 4 / 5", scope: "area", area: "People", group: "People", hud: true },
+  { id: "people.lists", label: "People, companies, follow-ups, pipelines; on a page: its sections, 9 the last", keys: "1 / 2 / 3 / 4 / 5", scope: "area", area: "People", group: "People", hud: true },
   { id: "people.mail", label: "Write an email", keys: "M", scope: "area", area: "People", group: "People", hud: true },
   { id: "people.call", label: "Call", keys: "T", scope: "area", area: "People", group: "People" },
   { id: "people.log", label: "Log contact: you were in touch today", keys: "L", scope: "area", area: "People", group: "People" },
@@ -369,7 +369,7 @@ export const KEYMAP: readonly KeyEntry[] = [
   on("people.archive", "done", "Archive, or bring back from the archive", "People", { hud: true }),
   on("people.more", "more", "More actions", "People"),
   on("people.rename", "edit", "Edit the name", "People"),
-  { id: "people.save", label: "Save changes", keys: "Mod+Enter", scope: "area", area: "People", group: "People" },
+  { id: "people.save", label: "Save the field you are editing", keys: "Mod+Enter", scope: "area", area: "People", group: "People" },
   on("people.delete", "remove", "Delete the person or company (asks first), or all selected rows (to Trash, with undo)", "People"),
   { id: "people.back", label: "Back to the list", keys: "Escape", scope: "area", area: "People", group: "People" },
   // MARK: Drive (apps/web/src/drive) – j/k, Enter, e, x, Esc stehen unter „Lists“

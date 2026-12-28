@@ -3,8 +3,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import { installMailFake, type MailFakeOptions } from "./mail-fake.js";
 
-// People als Werkzeug (28.12.2026): mehrere wählen und auf einmal bearbeiten, filtern, zusammenführen; die Reiter
-// Emails, Tasks und Files einer Person. Fotos (BASED_SCREENSHOTS=1): test-results/screens/web-people-<zustand>-<theme>-<breite>.png.
+// People als Werkzeug (28.12.2026): mehrere wählen und auf einmal bearbeiten, filtern, zusammenführen; die Abschnitte
+// Emails, Tasks und Files auf der Seite einer Person. Fotos (BASED_SCREENSHOTS=1): test-results/screens/web-people-<zustand>-<theme>-<breite>.png.
 
 type Client = { customers: (q: unknown) => Promise<unknown>; command: (c: unknown) => Promise<unknown> };
 const customers = <T,>(page: Page, q: unknown) =>
@@ -12,14 +12,15 @@ const customers = <T,>(page: Page, q: unknown) =>
 
 const SIZES = [{ width: 900, height: 600 }, { width: 1728, height: 1000 }, { width: 1280, height: 820 }];
 
-/** In allen drei Größen: nichts rollt quer, die Leiste über der Liste und die Reiter bleiben in ihrer Spalte. */
+/** In allen drei Größen: nichts rollt quer, die Leiste über der Liste und die Zeilen bleiben in ihrer Spalte. */
 async function fits(page: Page, name: string, theme: string, browserName: string) {
   for (const size of SIZES) {
     await page.setViewportSize(size);
     await page.waitForTimeout(200);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `kein Querrollen bei ${size.width}`).toBe(true);
     const out = await page.locator(".column").first().evaluate((c) => {
-      const right = c.getBoundingClientRect().right + 1;
+      // Auf der Seite einer Person ragt die Fläche einer Zeile um ihren Innenabstand über die Spalte, ihr Text nicht.
+      const right = c.getBoundingClientRect().right + 1 + (c.classList.contains("cust-page") ? 12 : 0);
       return [...c.querySelectorAll(".cust-picked > *, .cust-bar > *, .cust-head, .cust-list .row, .cust-section-head")].filter((e) => e.getClientRects().length && e.getBoundingClientRect().right > right).length;
     });
     expect(out, `alles in der Spalte bei ${size.width}`).toBe(0);
@@ -133,7 +134,7 @@ for (const theme of ["light", "dark"] as const) {
     await fits(page, "filter", theme, browserName);
   });
 
-  test(`Person: Reiter Emails, Tasks und Files (${theme})`, async ({ page, browserName }) => {
+  test(`Person: Emails, Tasks und Files auf ihrer Seite (${theme})`, async ({ page, browserName }) => {
     test.setTimeout(90_000);
     await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
     await page.addInitScript(installMailFake, { accounts: 2 } as MailFakeOptions);
@@ -141,18 +142,19 @@ for (const theme of ["light", "dark"] as const) {
     await ready(page, "customers");
     const lena = await customers<{ id: string }>(page, { op: "createContact", name: "Lena Hoffmann", email: "lena@northwind.example" });
     await ready(page, `customer-${lena.id}`, "customer-screen");
-    const tabs = page.getByTestId("customer-tabs");
 
-    await tabs.getByRole("radio", { name: "Emails" }).click();
     const mails = page.getByTestId("customer-emails-list");
     await expect(mails).toContainText("Quarterly numbers are in");
     await fits(page, "emails", theme, browserName);
 
-    // Die Ziffern folgen der Reihenfolge der Reiter
-    await page.keyboard.press("4");
-    await expect(tabs.getByRole("radio", { name: "Tasks" })).toBeChecked();
+    // Leer erklärt sich nichts: Aufgaben zeigen nur ihre Aktionen, Dateien fehlen. Die Ziffern springen zum Abschnitt.
     const tasks = page.getByTestId("customer-tasks");
-    await expect(tasks).toContainText("No tasks yet");
+    await expect(tasks.locator("p")).toHaveCount(0);
+    await expect(page.getByTestId("customer-files")).toHaveCount(0);
+    await page.setViewportSize({ width: 1280, height: 500 });
+    await page.keyboard.press("2");
+    await expect.poll(async () => (await tasks.boundingBox())!.y, "Tasks steht oben").toBeLessThan(200);
+    await page.setViewportSize({ width: 1280, height: 820 });
     await page.keyboard.press("n");
     await page.getByLabel("Task title").fill("Send the offer");
     await page.keyboard.press("Enter");
@@ -162,27 +164,25 @@ for (const theme of ["light", "dark"] as const) {
     await fits(page, "tasks", theme, browserName);
     // Lösen und zurückholen
     await page.getByRole("button", { name: "Unlink Send the offer" }).click();
-    await expect(tasks).toContainText("No tasks yet");
+    await expect(row).toHaveCount(0);
     await page.keyboard.press("ControlOrMeta+z");
     await expect(row).toBeVisible();
 
-    await tabs.getByRole("radio", { name: "Files" }).click();
-    await expect(page.getByTestId("customer-files")).toContainText("No files yet");
-    await page.getByRole("button", { name: "Link a file or page" }).click();
-    await page.getByTestId("customer-link-dialog").getByRole("searchbox").fill("Welcome");
+    await page.getByTestId("connected").getByRole("button", { name: /^Link…/ }).click();
+    await page.getByTestId("connected-link-dialog").getByRole("searchbox").fill("Welcome");
     await page.getByTestId("object-picker-hit").first().click();
     await expect(page.getByTestId("customer-files-list")).toContainText("Welcome");
     await fits(page, "files", theme, browserName);
 
-    // Eine Mail öffnet sich in Mail, „Zurück“ landet wieder auf dem Reiter
-    await tabs.getByRole("radio", { name: "Emails" }).click();
+    // Eine Mail öffnet sich in Mail, „Zurück“ landet wieder am Abschnitt
     await mails.getByRole("link", { name: "Quarterly numbers are in" }).click();
     await expect(page).toHaveURL(/#mail/);
     await page.goBack();
-    await expect(page.getByTestId("customer-emails")).toBeVisible();
+    await expect(page).toHaveURL(/\/emails$/);
+    await expect(page.getByTestId("customer-emails")).toBeInViewport();
   });
 
-  test(`Person: ein Agent schreibt den Verlauf, er steht lesbar unter Timeline und Notes (${theme})`, async ({ page, browserName }) => {
+  test(`Person: ein Agent schreibt den Verlauf, er steht lesbar im Text der Seite und in der Timeline (${theme})`, async ({ page, browserName }) => {
     await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
     await page.setViewportSize({ width: 1280, height: 820 });
     await ready(page, "customers");
@@ -193,13 +193,10 @@ for (const theme of ["light", "dark"] as const) {
     expect((await note(text, "based://mail/t1")).isError).toBe(false);
     expect((await note(text, "based://mail/t1")).text).toContain("Already in the history");
     await ready(page, "customer-" + mia.id, "customer-screen");
-    const tabs = page.getByTestId("customer-tabs");
-    await tabs.getByRole("radio", { name: "Timeline" }).click();
     const line = page.getByTestId("customer-timeline-list").getByText(text);
     await expect(line).toBeVisible();
     expect(await line.evaluate((e) => e.scrollWidth <= e.clientWidth + 1), "der ganze Satz ist zu lesen").toBe(true);
     await fits(page, "history", theme, browserName);
-    await tabs.getByRole("radio", { name: "Notes" }).click();
     await expect(page.getByTestId("customer-notes").getByText("Asked for a fixed price")).toBeVisible();
     await fits(page, "history-notes", theme, browserName);
   });

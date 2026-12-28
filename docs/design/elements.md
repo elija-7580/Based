@@ -1163,6 +1163,17 @@ Titel, Eigenschaften, Text und Zeilen), keine Seitenspalte, keine Kennzahlen-Lei
 
 Gleicher Eintrag im Design-Kit unter „Page properties“.
 
+**Personen und Firmen genauso** (28.12.2026; Elija: „people usw sollen alle so wie Seiten aufgebaut sein“;
+`apps/web/src/customers/CustomerScreen.tsx`): eine Spalte statt Reitern und Formular. Kachel, Name, Aktionen, Eigenschaften,
+Text der Seite, dann Abschnitte (Personen, Aufgaben, Mails, Aufnahmen, Dateien, Beziehungen, Pipelines, Connected, private
+Notiz, Timeline).
+
+- Was man mit einem Wert tut, steht als `ghost`-Knopf dahinter: „Open“ an Firma und Website, „Log contact“ an „Last contact“.
+- Ein mehrzeiliger Wert (Beschreibung) ist `BasedInlineName` mit `multiline`: Enter speichert, ⇧Enter bricht um. `saveOnUnmount`
+  speichert auch, wenn die Seite zugeht, während noch geschrieben wird.
+- Zeilen stehen ohne Kasten auf der Kante der Seite; nur die Fläche unter dem Zeiger ragt um den Innenabstand hinaus.
+- Die Ziffern springen zum Abschnitt (9 zum letzten). Wer aus einem Abschnitt etwas öffnet, landet mit „Zurück“ wieder dort.
+
 ### Projekt löschen (26.12.2026)
 
 - **Von Hand:** letzter Punkt im Menü des Projekts, abgesetzt und rot: „Delete project…“ (Home-Zeile, Projektliste,
