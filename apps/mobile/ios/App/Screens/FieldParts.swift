@@ -36,6 +36,17 @@ struct FieldMenu: View {
     }
 }
 
+/// What an empty field says. iOS cuts it off after one line, so in the largest text sizes it is one short word.
+/// VoiceOver still gets the whole of it, as the label of the field.
+enum FieldHint {
+    static func shown(_ hint: String, listening: Bool, at size: DynamicTypeSize) -> String {
+        listening ? "Listening…" : size.isAccessibilitySize ? "Message" : hint
+    }
+
+    /// The row of signs below the text has fixed places. Larger than this they leave no room for the name of the model.
+    static let row = ...DynamicTypeSize.xxxLarge
+}
+
 /// What goes along with the next message, above its text. A tap takes it away.
 struct FieldChips: View {
     let chips: [ChoiceModel]

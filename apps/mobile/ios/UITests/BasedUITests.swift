@@ -1188,6 +1188,28 @@ final class BasedUITests: XCTestCase {
         photo("71h-chat-sent")
     }
 
+    /// In the largest text the row below a field keeps its places, and the model can still be read.
+    func testFieldsLargest() throws {
+        try launch(arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        let any = { (id: String) in self.app.descendants(matching: .any)[id].firstMatch }
+        let edge = app.windows.firstMatch.frame.maxX
+        press(app.buttons["native-ask"].firstMatch, "Ask Based…")
+        XCTAssertTrue(any("native-ask-field").waitForExistence(timeout: 5), "No field to ask")
+        XCTAssertLessThanOrEqual(any("dictate").frame.maxX, edge, "The microphone of Ask Based is outside")
+        photo("09g-ask-largest")
+        press(app.navigationBars.buttons["Close"].firstMatch, "Close")
+        XCTAssertTrue(any("native-ask-field").waitForNonExistence(timeout: 5), "The sheet stays")
+
+        tab("Chat")
+        if !find("Moving the studio").waitForExistence(timeout: 10) { tab("Chat") }
+        row("Moving the studio")
+        XCTAssertTrue(any("chat-field").waitForExistence(timeout: 10), "The conversation is not drawn by SwiftUI")
+        XCTAssertLessThan(app.buttons["Mention"].firstMatch.frame.height, 50, "The @ grows out of its place")
+        XCTAssertGreaterThan(any("chat-model").frame.width, 90, "Nothing is left of the model's name")
+        XCTAssertLessThanOrEqual(any("chat-send").frame.maxX, edge, "Send is outside")
+        photo("71i-chat-largest")
+    }
+
     /// Up and back to the end, again and again: a conversation longer than the screen froze the app on the second way back.
     func testChatRolls() throws {
         try launch()

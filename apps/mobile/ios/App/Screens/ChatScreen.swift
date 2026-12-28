@@ -588,6 +588,7 @@ private struct ChatComposer: View {
     @State private var given: String?
     @State private var dictation = Dictation()
     @FocusState private var focus: Bool
+    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -595,8 +596,8 @@ private struct ChatComposer: View {
             DictateFault(dictation: dictation)
             VStack(alignment: .leading, spacing: 2) {
                 if !field.chips.isEmpty { FieldChips(chips: field.chips) { store.act(.chat, "chip", $0) } }
-                TextField(dictation.on ? "Listening…" : field.placeholder, text: $text, axis: .vertical).lineLimit(1...7).focused($focus)
-                    .padding(.vertical, 8).disabled(!field.write).accessibilityIdentifier("chat-field")
+                TextField(FieldHint.shown(field.placeholder, listening: dictation.on, at: type), text: $text, axis: .vertical).lineLimit(1...7).focused($focus)
+                    .padding(.vertical, 8).disabled(!field.write).accessibilityLabel(field.placeholder).accessibilityIdentifier("chat-field")
                 HStack(spacing: 4) {
                     if !field.menu.isEmpty {
                         FieldMenu(items: field.menu, name: "chat-menu") { item, choice in
@@ -616,6 +617,7 @@ private struct ChatComposer: View {
                     DictateButton(dictation: dictation, enabled: field.write, text: $text, writing: focus)
                     go
                 }
+                .dynamicTypeSize(FieldHint.row)
             }
             .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 4)
             .background(Palette.card, in: Self.shape)

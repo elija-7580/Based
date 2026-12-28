@@ -11,6 +11,7 @@ struct AskSheet: View {
     @State private var given: String?
     @State private var dictation = Dictation()
     @FocusState private var writing: Bool
+    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
         NavigationStack {
@@ -148,9 +149,9 @@ struct AskSheet: View {
                     .font(.footnote).padding(.top, 4)
                 }
                 if let chips = model.chips, !chips.isEmpty { FieldChips(chips: chips) { store.act(.ask, "chip", $0) } }
-                TextField(dictation.on ? "Listening…" : model.placeholder, text: $text, axis: .vertical).lineLimit(1...6).focused($writing)
+                TextField(FieldHint.shown(model.placeholder, listening: dictation.on, at: type), text: $text, axis: .vertical).lineLimit(1...6).focused($writing)
                     .padding(.vertical, 8).disabled(!model.writable)
-                    .accessibilityIdentifier("native-ask-field")
+                    .accessibilityLabel(model.placeholder).accessibilityIdentifier("native-ask-field")
                 HStack(spacing: 4) {
                     if let menu = model.menu, !menu.isEmpty {
                         FieldMenu(items: menu, name: "ask-menu") { item, choice in
@@ -187,6 +188,7 @@ struct AskSheet: View {
                     .padding(.trailing, -8)
                     .accessibilityLabel("Send")
                 }
+                .dynamicTypeSize(FieldHint.row)
             }
             .padding(.horizontal, 16).padding(.vertical, 6)
             .background(Palette.well, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
