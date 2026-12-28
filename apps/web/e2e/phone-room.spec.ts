@@ -64,7 +64,14 @@ test("Schmales Telefon: Namen in „For you“ stehen ganz da, Leerzustände hal
   await page.evaluate(() => { location.hash = "foryou"; });
   const name = page.locator(".foryou-row strong").filter({ hasText: "File the tax return" });
   await expect(name).toBeVisible();
-  expect(await name.evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight + 1)).toBe(true);
+  // Jede gezeichnete Zeile liegt ganz im Feld des Namens; bei Rot stehen die Maße da.
+  expect(await name.evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const box = el.getBoundingClientRect(), css = getComputedStyle(el);
+    const out = [...range.getClientRects()].filter((r) => r.right > box.right + 1 || r.bottom > box.bottom + 2);
+    return out.length ? { out, box, scroll: [el.scrollWidth, el.clientWidth, el.scrollHeight, el.clientHeight], css: [css.display, css.whiteSpace, css.webkitLineClamp, css.fontSize, css.lineHeight, css.fontFamily] } : null;
+  })).toBeNull();
 
   await page.evaluate(() => { location.hash = "team-squads"; });
   const words = page.getByTestId("team-squads-empty").getByText(/^A squad is/);
