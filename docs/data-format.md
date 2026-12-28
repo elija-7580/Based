@@ -350,6 +350,8 @@ Neue serverseitige SQLite-Tabelle `server_run_owners` (`id`, `started`), angeleg
 
 Die Server-Datenbank hat eine zusätzliche Tabelle `server_boots(n, id, start_seq)`, eine Zeile je Start. Auf Geräten kommen die Metaeinträge `sync.v2.history` (`{boot, seq}`) und `sync.v2.pushAll` (Änderungsnummer) dazu. Fehlen sie, gilt das bisherige Verhalten. Records und Dateiversion bleiben unverändert.
 
+Seit 28.12.2026 kommt auf Geräten `sync.v2.goneOnServer` dazu (`{roots, keys, open?}`, Listen von Schlüsseln): eigene Änderungen in etwas, das der Server vor über 90 Tagen gelöscht hat, bis der Nutzer sich entscheidet (docs/sync-protocol.md, „Deleted while a device was away“). Der Eintrag fehlt sonst. Ältere Versionen lesen ihn nicht; die Einträge bleiben dann auf dem Gerät und gehen erst hinaus, wenn sie wieder geändert werden. Records und Dateiversion bleiben unverändert.
+
 Seit 26.12.2026 kommen ebenso `sync.v2.pushAllLate` (Änderungsnummer) und `sync.v2.filesOwed` (`1`) dazu, beide nur nach einem bestätigten Serverwechsel und nur, bis alles beim neuen Server ist (docs/sync-protocol.md). Ältere Versionen lesen sie nicht.
 
 Angefangene Mails liegen nur auf dem Gerät in der IndexedDB `based-mail-drafts` (Tabellen `drafts` und `files`), getrennt nach Serveradresse. Sie gehören nicht zum Workspace und werden nicht synchronisiert.

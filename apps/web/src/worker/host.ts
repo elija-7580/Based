@@ -442,6 +442,7 @@ export class StoreHost {
         // Eine Runde kann am Netz hängen: sie darf keine andere Anfrage aufhalten.
         case "syncNow": later((this.sync?.syncNow() ?? Promise.resolve()).then(() => true)); break;
         case "confirmServerChange": reply(this.confirmServerChange(msg.to)); break;
+        case "decideGone": reply(this.decideGone(msg.keys, msg.keep)); break;
         case "commitImport": reply(await this.commitImport(msg.payload, msg.parent)); break;
         case "importAsset": reply(await this.importAsset(msg.assetID, msg.bytes, msg.name, msg.mime, msg.hybrid)); break;
         case "hybridStructure": reply(this.hybridStructure(await transfer(), msg.wire, msg.parent)); break;
@@ -2414,6 +2415,7 @@ export class StoreHost {
       // Sitzung den Zustand der neuen nicht überschreiben (der Client verwirft sie ohnehin, das hier ist der zweite Riegel).
       onStatus: (s) => { if (this.sync === sync) this.onSyncStatus(s); },
       onClockSkew: () => this.postStatus(),
+      onGoneItems: () => { if (this.sync === sync) this.postStatus(); },
       openPage: () => this.lastOpened,
       firstMissing: this.opts.syncTiming?.firstMissing,
       onServerChange: (change) => {
@@ -2472,6 +2474,15 @@ export class StoreHost {
     this.syncDetail = undefined;
     this.postStatus();
     void sync.syncNow();
+    return true;
+  }
+
+  /** Die Antwort des Nutzers zu `StatusInfo.goneOnServer`. `false`: Der Sync läuft nicht mehr. */
+  private decideGone(keys: RecordKeyString[], keep: boolean): boolean {
+    if (!this.sync) return false;
+    this.sync.decideGone(keys, keep);
+    this.flush();
+    void this.sync.syncNow();
     return true;
   }
 
@@ -2685,6 +2696,8 @@ export class StoreHost {
       s.serverChange = { ...this.sync.serverChange };
       s.changePreview = { records: this.ws?.persistence.recordCount() ?? 0, uploads: this.assets?.status().pending ?? 0 };
     }
+    const gone = this.sync?.goneItems() ?? [];
+    if (gone.length > 0) s.goneOnServer = gone;
     if (this.sync?.clockSkew !== undefined) s.clockSkew = Math.round(this.sync.clockSkew / 1000);
     if (store?.propertyRecords) s.propertyRecords = true;
     if (this.ws?.persistent && this.ws.storageWarnings?.length) s.storageWarnings = [...this.ws.storageWarnings];
