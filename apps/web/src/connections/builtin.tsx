@@ -24,7 +24,7 @@ import { mailConnectionSource } from "../mail/connectionSource.js";
 import { AddMailConnection } from "../mail/AddMailConnection.js";
 import { mailStore, serverAccess } from "../mail/store.js";
 import { GOOGLE_WORKSPACE } from "./providers.js";
-import { contactsConnectionSource, sharedGoogleClient } from "./contactSource.js";
+import { contactsConnectionSource, sharedClient } from "./contactSource.js";
 import { accountConnectionSource } from "./accountSource.js";
 import { googleClient, googleClientProblem, reserveSignInWindow, signIn, signInRedirect } from "./oauth.js";
 import { GOOGLE_API_FOR_HOST, googleSetupPrompt } from "./setupPrompt.js";
@@ -174,7 +174,7 @@ function OAuthForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry: Cat
   useEffect(() => {
     if (!google) return;
     let live = true;
-    void serverAccess().then((s) => (s ? sharedGoogleClient(s) : false)).then((ok) => { if (live) setServerClient(ok); }, () => undefined);
+    void serverAccess().then((s) => (s ? sharedClient(s, "google") : false)).then((ok) => { if (live) setServerClient(ok); }, () => undefined);
     return () => { live = false; };
   }, [google]);
   // Falsch eingetragen oder bei Google gelöscht: der gespeicherte Client lässt sich hier ersetzen.

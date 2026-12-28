@@ -8,6 +8,8 @@ import { canEmbedDatabase } from "../database-target.js";
 import { createLinkedView, trashedRoot, type WorkspaceStore } from "@based/core";
 import { COMPANIES_DB_ID, PEOPLE_DB_ID, baseRequest, ensureSpace, listPipelines, type BaseQuery } from "./customers.js";
 import { duplicatesOf, link, merge, network, reconnects, relationsOf, suggestContacts, timeline, touch, unlink, type Encounter } from "./relations.js";
+import { addEntries, archiveRecords, mergeRecords, removeRecords } from "./bulk.js";
+import { linkedItems } from "./linked.js";
 import { salesSummary, saveDeal, type DealPatch } from "./sales.js";
 import { privateNote, setPrivateNote } from "./notes.js";
 import { peopleSourceChoices, peopleSource, setPeopleSource, type PeopleSource, type PeopleSourceChoice } from "./peopleSource.js";
@@ -15,6 +17,8 @@ import { peopleSourceChoices, peopleSource, setPeopleSource, type PeopleSource, 
 export * from "./customers.js";
 export * from "./relations.js";
 export * from "./sales.js";
+export * from "./bulk.js";
+export * from "./linked.js";
 export * from "./notes.js";
 export * from "./peopleSource.js";
 export * from "./contacts-vcard.js";
@@ -33,6 +37,13 @@ export type CustomersQuery =
   /** „Heute Kontakt gehabt“. */
   | { op: "touch"; id: string }
   | { op: "merge"; keepID: string; dropID: string }
+  /** Mehrere auf einmal, je ein Undo-Schritt (Antwort: BulkResult). */
+  | { op: "archiveMany"; ids: string[]; archived: boolean }
+  | { op: "removeMany"; ids: string[] }
+  | { op: "addEntries"; pipelineID: string; ids: string[] }
+  | { op: "mergeMany"; keepID: string; dropIDs: string[] }
+  /** Verbundene Aufgaben, Projekte, Dateien und Seiten (Antwort: LinkedItem[]). */
+  | { op: "linked"; id: string }
   /** Wer aus diesen Terminen (oder Mails) noch nicht in Customers steht (Antwort: ContactSuggestion[]). Legt nichts an. */
   | { op: "suggest"; seen: Encounter[] }
   /** Deal ändern: Stage, Ergebnis, Betrag, Abschluss, nächster Schritt (Antwort: SaveDealResult). */
@@ -85,6 +96,11 @@ export function customersRequest(store: WorkspaceStore, q: CustomersQuery): unkn
     case "unlink": return unlink(store, q.edgeID);
     case "touch": return touch(store, q.id, Date.now());
     case "merge": return merge(store, q.keepID, q.dropID);
+    case "archiveMany": return archiveRecords(store, q.ids, q.archived);
+    case "removeMany": return removeRecords(store, q.ids);
+    case "addEntries": return addEntries(store, q.pipelineID, q.ids);
+    case "mergeMany": return mergeRecords(store, q.keepID, q.dropIDs);
+    case "linked": return linkedItems(store, q.id);
     case "suggest": return suggestContacts(store, q.seen);
     case "saveDeal": return saveDeal(store, { rowID: q.rowID }, q.patch);
     case "sales": return { ...salesSummary(store, Date.now()), reconnects: reconnects(store, Date.now()) } satisfies SalesOverview;

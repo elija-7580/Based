@@ -3,12 +3,14 @@
 //
 // Kontakte und Vertrieb: Beziehungen (ein Record je Beziehung), Verlauf, In Kontakt bleiben, Zusammenführen, Prognose
 // und die Werkzeuge für Agenten – auf einem Store im Speicher.
-import { MemoryPersistence, WorkspaceStore, createPage, dbops, isTrashed, makeBlock, plainText, setRelation } from "@based/core";
+import { MemoryPersistence, WORKSPACE_TASKS_DATABASE_ID, WorkspaceStore, createPage, dbops, isTrashed, makeBlock, plainText, setRelation } from "@based/core";
 import { describe, expect, it } from "vitest";
 import {
   LINKS_DB_ID, P, PEOPLE_DB_ID, addEntry, createCompany, createContact, createPipeline, customersRequest, deals, importContacts, duplicatesOf, ensureSpace, link, merge, overview, privateNote, setPrivateNote,
   network, reconnects, recordDetail, relationsOf, salesSummary, saveDeal, stageProbability, suggestContacts, timeline, touch, unlink, updateRecord, type SalesOverview,
 } from "../src/crm/index.js";
+import { createTask } from "../src/agents/taskCreate.js";
+import { addEntries, archiveRecords, linkedItems, mergeRecords, removeRecords } from "../src/crm/index.js";
 import * as domain from "../src/domain/index.js";
 import { WorkspaceTools } from "../src/tools.js";
 
@@ -390,5 +392,101 @@ describe("Werkzeuge für Agenten", () => {
     expect(call(tools, "crm_merge", { keep: jane, drop: acme }).isError).toBe(true);
     expect(call(tools, "crm_search", { kind: "person" }).text.split("\n").length).toBe(2);
     expect(call(tools, "crm_summary").text.length, "der Überblick bleibt klein").toBeLessThan(1200);
+  });
+});
+
+describe("Mehrere auf einmal", () => {
+  it("archivieren, zurückholen und löschen sind je ein Undo-Schritt", () => {
+    const store = fresh();
+    const { jane, omar, mei } = people(store);
+    const active = () => overview(store).people.filter((p) => !p.archived).map((p) => p.name).sort();
+    expect(archiveRecords(store, [jane, omar, jane, "nope"], true)).toEqual({ done: 2, skipped: 1 });
+    expect(active()).toEqual(["Mei Chen"]);
+    store.undo();
+    expect(active()).toEqual(["Jane Doe", "Mei Chen", "Omar Haddad"]);
+    archiveRecords(store, [jane], true);
+    expect(archiveRecords(store, [jane], false)).toEqual({ done: 1, skipped: 0 });
+    expect(active().length).toBe(3);
+    expect(removeRecords(store, [jane, mei])).toEqual({ done: 2, skipped: 0 });
+    expect(active()).toEqual(["Omar Haddad"]);
+    store.undo();
+    expect(active().length).toBe(3);
+  });
+
+  it("in eine Pipeline: wer schon drin ist oder nicht passt, wird übersprungen; eigene Stufen", () => {
+    const store = fresh();
+    const { jane, omar } = people(store);
+    const acme = overview(store).companies.find((c) => c.name === "Acme")!.id;
+    const hiring = createPipeline(store, "Hiring", "contact", ["Applied", " applied ", "", "Interview"]);
+    expect(hiring.stages.map((s) => s.name)).toEqual(["Applied", "Interview"]);
+    addEntry(store, hiring.id, jane);
+    expect(addEntries(store, hiring.id, [jane, omar, acme])).toEqual({ done: 1, skipped: 2 });
+    expect(deals(store, Date.now()).length).toBe(2);
+    expect(addEntries(store, "nope", [jane])).toEqual({ done: 0, skipped: 1 });
+  });
+
+  it("mehrere Dubletten in eine: Leeres kommt der Reihe nach, ein Undo holt alle zurück", () => {
+    const store = fresh();
+    const a = createContact(store, { name: "Jane Doe" }).id;
+    const b = createContact(store, { name: "Jane Doe", phone: "+43 1 111" }).id;
+    const c = createContact(store, { name: "J. Doe", email: "jane@acme.com", phone: "+43 1 222" }).id;
+    expect(mergeRecords(store, a, [b, c, a])).toEqual({ done: 2, skipped: 1 });
+    expect(recordDetail(store, a)).toMatchObject({ person: { name: "Jane Doe", phone: "+43 1 111", email: "jane@acme.com", companyName: "Acme" } });
+    expect(isTrashed(store, b) && isTrashed(store, c)).toBe(true);
+    store.undo();
+    expect(isTrashed(store, b) || isTrashed(store, c)).toBe(false);
+    expect(recordDetail(store, a)).toMatchObject({ person: { name: "Jane Doe" } });
+  });
+});
+
+describe("Verbundenes", () => {
+  it("Aufgaben und Seiten einer Person; die Firma sieht sie über ihre Person, Deals zählen nicht", () => {
+    const store = fresh();
+    const { jane } = people(store);
+    const acme = overview(store).companies.find((c) => c.name === "Acme")!.id;
+    const late = createTask(store, { title: "Send offer", due: "2027-01-10" }), soon = createTask(store, { title: "Call back", due: "2027-01-05" });
+    if (!late.ok || !soon.ok) throw new Error("task");
+    const page = createPage(store, { title: "Offer draft" });
+    for (const id of [late.rowID, soon.rowID, page]) domain.linkObjects(store, jane, id);
+    const sales = createPipeline(store, "Sales", "company");
+    addEntry(store, sales.id, acme);
+    const mine = linkedItems(store, jane);
+    expect(mine.map((x) => `${x.type} ${x.title}`)).toEqual(["task Call back", "task Send offer", "page Offer draft"]);
+    expect(mine[0]).toMatchObject({ linked: true, phase: "open" });
+    expect(mine[0]!.dueMs).toBeDefined();
+    const theirs = linkedItems(store, acme);
+    expect(theirs.map((x) => x.title)).toEqual(["Call back", "Send offer", "Offer draft"]);
+    expect(theirs[0]).toMatchObject({ via: { id: jane, name: "Jane Doe" } });
+    expect(theirs[0]!.linked).toBeUndefined();
+    expect(linkedItems(store, "nope")).toEqual([]);
+    expect(store.databases.has(WORKSPACE_TASKS_DATABASE_ID)).toBe(true);
+  });
+});
+
+describe("Werkzeuge: Pipeline, viele auf einmal, Filter", () => {
+  it("ein Agent legt eine Pipeline an, füllt sie, filtert nach Kontakt und Firma und archiviert", () => {
+    const store = fresh(), tools = new WorkspaceTools(store);
+    const run = (name: string, args: Record<string, unknown>) => tools.callSync(name, args as never);
+    const { jane, omar, mei } = people(store);
+    const made = run("crm_pipeline", { name: "Hiring", tracks: "person", stages: ["Applied", "Interview"] }).text;
+    expect(made).toContain("Stages: Applied, Interview.");
+    expect(run("crm_pipeline", { name: "hiring" }).text).toContain("Already there");
+    expect(run("crm_bulk", { ids: [jane, omar], action: "add_to_pipeline", pipeline: "hiring" }).text).toBe("Added to Hiring: 2.");
+    expect(run("crm_bulk", { ids: [jane, mei], action: "add_to_pipeline", pipeline: "Hiring" }).text).toContain("Skipped: 1");
+    expect(run("crm_bulk", { ids: [jane, "nope"], action: "archive" }).isError).toBe(true);
+    expect(overview(store).people.some((p) => p.archived), "bei einem Fehler ändert sich nichts").toBe(false);
+    touch(store, jane, Date.now());
+    const quiet = run("crm_search", { kind: "person", not_contacted_days: 30 }).text;
+    expect(quiet).toContain("Omar Haddad");
+    expect(quiet).not.toContain("Jane Doe");
+    const globex = overview(store).companies.find((c) => c.name === "Globex")!.id;
+    expect(run("crm_search", { company: globex }).text).toMatch(/^- person: Mei Chen[^\n]*$/);
+    expect(run("crm_bulk", { ids: [mei], action: "archive" }).text).toBe("Archived: 1.");
+    expect(run("crm_search", { archived: true, kind: "person" }).text).toContain("Mei Chen");
+    expect(run("crm_search", { query: "mei" }).text).not.toContain("person: Mei Chen");
+    const task = createTask(store, { title: "Prepare offer" });
+    if (!task.ok) throw new Error("task");
+    domain.linkObjects(store, jane, task.rowID);
+    expect(run("crm_get", { id: jane }).text).toContain(`- task: Prepare offer (id: ${task.rowID})`);
   });
 });

@@ -5,7 +5,7 @@
 // Sparsam im Kontext: erst suchen (eine Zeile je Treffer, höchstens 25), dann EINEN Record als Karte lesen;
 // `crm_summary` liefert die Zahlen des Vertriebs fertig gerechnet, damit kein Agent durch Deals blättern muss.
 import {
-  ATTENTION_MAX, COMPANIES_DB_ID, isSourceRow, peopleSource, PEOPLE_DB_ID, RELATION_CHOICES, RHYTHMS, createCompany, createContact, deals, duplicatesOf, hasSpace, link, listPipelines, merge, overview, personVCard,
+  ATTENTION_MAX, COMPANIES_DB_ID, addEntries, archiveRecords, createPipeline, isSourceRow, linkedItems, peopleSource, PEOPLE_DB_ID, RELATION_CHOICES, RHYTHMS, createCompany, createContact, deals, duplicatesOf, hasSpace, link, listPipelines, merge, overview, personVCard,
   reconnects, recordDetail, relationsOf, salesSummary, saveDeal, timeline, touch, unlink, updateRecord, type DealItem, type DealPatch, type RecordPatch,
 } from "../crm/index.js";
 import { normalizeEmail } from "../crm/domains.js";
@@ -15,6 +15,8 @@ import { needStr, obj, offsetSchema, optNum, optStr, str, ToolError, type Args, 
 import type { ToolCtx } from "./context.js";
 
 const MAX = 25;
+const BULK_MAX = 200;
+const DAY_MS = 86_400_000;
 const phoneDigits = (value?: string) => value?.replace(/[^0-9]/g, "") ?? "";
 const phoneQuery = (value: string) => /^[+()0-9./\s-]+$/.test(value) && phoneDigits(value).length >= 6 ? phoneDigits(value) : "";
 const day = (ms: number | undefined) => (ms === undefined ? "" : new Date(ms).toISOString().slice(0, 10));
@@ -52,8 +54,10 @@ export function crmTools(ctx: ToolCtx): ToolDef[] {
       group: "databases", write: false,
       spec: {
         name: "crm_search",
-        description: `Find people, companies and deals in Customers by name, email, phone number, domain or job title. Use format=json and offset for paged contact fields, up to ${MAX} per call. Use crm_get for a card or vCard.`,
+        description: `Find people, companies and deals in Customers by name, email, phone number, domain or job title. Use format=json and offset for paged contact fields, up to ${MAX} per call. Narrow by company, by who has not been contacted for a while, or list what is archived. Use crm_get for a card or vCard.`,
         inputSchema: obj({ query: str("Words to look for; empty lists the most recently contacted"), kind: { type: "string", enum: ["person", "company", "deal"] },
+          company: str("Company id: only its people"), not_contacted_days: { type: "integer", minimum: 1, maximum: 3650, description: "Only people and companies without contact for this many days, including never" },
+          archived: { type: "boolean", description: "true: only archived records (default: only active ones)" },
           format: { type: "string", enum: ["text", "json"] }, offset: offsetSchema, limit: { type: "integer", minimum: 1, maximum: MAX } }),
       },
       run: (a) => {
@@ -63,20 +67,25 @@ export function crmTools(ctx: ToolCtx): ToolDef[] {
         const words = (optStr(a, "query") ?? "").toLowerCase().split(/\s+/).filter(Boolean);
         const kind = optStr(a, "kind"), limit = Math.min(MAX, Math.max(1, optNum(a, "limit", MAX)));
         const match = (...fields: (string | undefined)[]) => { const hay = fields.filter(Boolean).join(" ").toLowerCase(); return words.every((w) => hay.includes(w)); };
+        const archived = a.archived === true, company = optStr(a, "company"), quiet = optNum(a, "not_contacted_days", 0);
+        if (company && kindOf(company) !== "company") throw new ToolError(`No company with id ${company} (crm_search finds companies).`);
+        const before = Date.now() - quiet * DAY_MS;
+        const wanted = (x: { archived: boolean; lastMs?: number }) => x.archived === archived && (!quiet || (x.lastMs ?? 0) <= before);
+        const narrowed = archived || quiet > 0 || company !== undefined;
         const o = overview(store);
         const lines: { last: number; line: string; record: { id: string; kind: string; [key: string]: unknown } }[] = [];
         if (!kind || kind === "person") for (const p of o.people) {
-          if (!p.archived && (match(p.name, p.email, p.companyName, p.title, p.phone) || (phone && phoneDigits(p.phone).includes(phone)))) lines.push({
+          if (wanted(p) && (!company || p.companyID === company) && (match(p.name, p.email, p.companyName, p.title, p.phone) || (phone && phoneDigits(p.phone).includes(phone)))) lines.push({
             record: { kind: "person", id: p.id, name: p.name, email: p.email, phone: p.phone, company: p.companyID,
               company_name: p.companyName, job_title: p.title, linkedin: p.linkedin, source: p.source, last_contact_ms: p.lastMs },
             last: p.lastMs ?? 0, line: `- person: ${p.name || p.email || "Untitled"} (id: ${p.id}) — ${[p.title, p.companyName, p.email, p.lastMs ? `last contact ${day(p.lastMs)}` : ""].filter(Boolean).join(" · ")}` });
         }
-        if (!kind || kind === "company") for (const c of o.companies) {
-          if (!c.archived && match(c.name, c.domains.join(" "), c.description)) lines.push({
+        if (!company && (!kind || kind === "company")) for (const c of o.companies) {
+          if (wanted(c) && match(c.name, c.domains.join(" "), c.description)) lines.push({
             record: { kind: "company", id: c.id, name: c.name, domains: c.domains, people: c.people, last_contact_ms: c.lastMs },
             last: c.lastMs ?? 0, line: `- company: ${c.name || c.domains[0] || "Untitled"} (id: ${c.id}) — ${[c.domains[0], `${c.people} people`, c.lastMs ? `last interaction ${day(c.lastMs)}` : ""].filter(Boolean).join(" · ")}` });
         }
-        if (kind === "deal" || (!kind && words.length)) for (const d of deals(store, Date.now())) {
+        if (!narrowed && (kind === "deal" || (!kind && words.length))) for (const d of deals(store, Date.now())) {
           if (match(d.title, d.pipelineName, d.stage, d.next)) lines.push({
             record: { kind: "deal", id: d.rowID, title: d.title, pipeline: d.pipelineName, stage: d.stage, state: d.state, record: d.recordID },
             last: d.nextMs ?? d.closeMs ?? 0, line: dealLine(d).replace("- ", "- deal: ") });
@@ -85,6 +94,7 @@ export function crmTools(ctx: ToolCtx): ToolDef[] {
         const items = lines.slice(offset, offset + limit);
         const next = offset + items.length;
         if (a.format === "json") return JSON.stringify({ results: items.map((x) => x.record), total: lines.length, nextOffset: next < lines.length ? next : null });
+        if (!lines.length && narrowed) return "Nothing in Customers matches these filters.";
         if (!lines.length) return words.length ? `Nothing in Customers matches “${optStr(a, "query")}”.` : "Customers is empty.";
         if (!items.length) return "No more results.";
         return items.map((l) => l.line).join("\n") + (lines.length > next ? `\n(${lines.length - next} more, offset: ${next})` : "");
@@ -94,7 +104,7 @@ export function crmTools(ctx: ToolCtx): ToolDef[] {
       group: "databases", write: false,
       spec: {
         name: "crm_get",
-        description: "One person or company from Customers as a short card: details, company or people, relationships to other people, deals, and what happened last (calls, deals, contact). Use before a meeting or an email to know who someone is.",
+        description: "One person or company from Customers as a short card: details, company or people, relationships to other people, deals, linked tasks, projects and files, and what happened last (calls, deals, contact). Use before a meeting or an email to know who someone is.",
         inputSchema: obj({ id: str("Id from crm_search"), format: { type: "string", enum: ["text", "vcard"], description: "vcard returns just this person's contact fields as a .vcf card" }, events: { type: "integer", minimum: 0, maximum: MAX, description: "How many timeline entries (default 8)" } }, ["id"]),
       },
       run: (a) => {
@@ -124,6 +134,9 @@ export function crmTools(ctx: ToolCtx): ToolDef[] {
         }
         const mine = deals(store, Date.now()).filter((x) => x.recordID === id);
         if (mine.length) lines.push("", "Deals:", ...mine.slice(0, MAX).map(dealLine));
+        const linked = linkedItems(store, id);
+        if (linked.length) lines.push("", "Linked:", ...linked.slice(0, MAX).map((x) => `- ${x.type}: ${x.title} (id: ${x.id})${[x.status, x.dueMs !== undefined ? `due ${day(x.dueMs)}` : "", x.via ? `via ${x.via.name}` : ""].filter(Boolean).map((t) => ` · ${t}`).join("")}`),
+          ...(linked.length > MAX ? [`(${linked.length - MAX} more)`] : []));
         const n = Math.min(MAX, optNum(a, "events", 8));
         const events = n ? timeline(store, id, n) : [];
         if (events.length) lines.push("", "Timeline:", ...events.map((e) => `- ${day(e.atMs)} ${e.title}${e.who ? ` (${e.who})` : ""}${e.detail ? ` — ${e.detail}` : ""}${e.target?.kind === "call" ? ` (meeting id: ${e.target.id})` : ""}`));
@@ -279,6 +292,49 @@ export function crmTools(ctx: ToolCtx): ToolDef[] {
         }
         const d = deals(store, Date.now()).find((x) => x.rowID === r.rowID);
         return `${r.created ? "Added" : "Saved"}:\n${d ? dealLine(d) : r.rowID}`;
+      },
+    },
+    {
+      group: "databases", write: true,
+      spec: {
+        name: "crm_pipeline",
+        description: "Create a pipeline: a board that moves companies or people through stages. Without stages it gets Lead, Qualified, Demo, Trial, Negotiation, Customer, Churned. An existing pipeline with that name is returned instead of a second one. Add deals with crm_deal or crm_bulk; rename stages with update_database.",
+        inputSchema: obj({ name: str("Pipeline name"), tracks: { type: "string", enum: ["company", "person"], description: "What moves through it (default company)" },
+          stages: { type: "array", items: { type: "string", maxLength: 80 }, maxItems: 20, description: "Stage names in order" } }, ["name"]),
+      },
+      run: (a: Args) => {
+        const name = needStr(a, "name").trim();
+        if (!name) throw new ToolError("Pass a name for the pipeline.");
+        const known = listPipelines(store).find((p) => p.name.toLowerCase() === name.toLowerCase());
+        const p = known ?? createPipeline(store, name, optStr(a, "tracks") === "person" ? "contact" : "company", Array.isArray(a.stages) ? a.stages.map(String) : undefined);
+        return `${known ? "Already there" : "Added"}: pipeline ${p.name} (id: ${p.id}), tracks ${p.tracks === "company" ? "companies" : "people"}. Stages: ${p.stages.map((s) => s.name).join(", ")}.`;
+      },
+    },
+    {
+      group: "databases", write: true,
+      spec: {
+        name: "crm_bulk",
+        description: `One change for up to ${BULK_MAX} people or companies at once, as a single step the user can undo: archive, restore, add_to_pipeline (with pipeline) or log_contact (people you were actually in touch with today). Sends nothing and deletes nothing.`,
+        inputSchema: obj({ ids: { type: "array", items: { type: "string" }, maxItems: BULK_MAX, description: "Ids from crm_search" },
+          action: { type: "string", enum: ["archive", "restore", "add_to_pipeline", "log_contact"] }, pipeline: str("add_to_pipeline: pipeline name or id") }, ["ids", "action"]),
+      },
+      run: (a: Args) => {
+        const ids = Array.isArray(a.ids) ? [...new Set(a.ids.map(String))] : [];
+        if (!ids.length) throw new ToolError("Pass at least one id.");
+        const missing = ids.filter((id) => !kindOf(id) || isTrashed(store, id));
+        if (missing.length) throw new ToolError(`Not in Customers: ${missing.slice(0, 5).join(", ")}${missing.length > 5 ? ` and ${missing.length - 5} more` : ""}. Nothing was changed.`);
+        const action = needStr(a, "action");
+        const said = (what: string, r: { done: number; skipped: number }, why: string) => `${what}: ${r.done}.${r.skipped ? ` Skipped: ${r.skipped} (${why}).` : ""}`;
+        if (action === "archive" || action === "restore") return said(action === "archive" ? "Archived" : "Restored", archiveRecords(store, ids, action === "archive"), "rows of the user's own people database have no archive");
+        if (action === "log_contact") {
+          const now = Date.now();
+          const done = store.atomic("Log contact", () => ids.filter((id) => touch(store, id, now)).length);
+          return said("Contact logged", { done, skipped: ids.length - done }, "only people in Customers have a last contact");
+        }
+        const q = (optStr(a, "pipeline") ?? "").trim();
+        const p = listPipelines(store).find((x) => x.id === q) ?? listPipelines(store).find((x) => x.name.toLowerCase() === q.toLowerCase());
+        if (!p) throw new ToolError(`No pipeline “${q}”. Pipelines: ${listPipelines(store).map((x) => x.name).join(", ") || "none yet, crm_pipeline adds one"}.`);
+        return said(`Added to ${p.name}`, addEntries(store, p.id, ids), `already in it, or not a ${p.tracks === "company" ? "company" : "person"}`);
       },
     },
     {

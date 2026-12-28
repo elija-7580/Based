@@ -93,6 +93,25 @@ export function googleSetupPrompt(s: GoogleSetup): string {
   ].join("\n");
 }
 
+/** Auftrag für eine KI mit Browser: App bei Microsoft Entra für die Anmeldung mit Code. Es entsteht kein Geheimnis; die ID ist öffentlich. */
+export function microsoftSetupPrompt(app: string): string {
+  return [
+    `Register an app in Microsoft Entra for “${app}”. Work through the steps in order and tell me briefly what you are doing.`,
+    "",
+    "Rules:",
+    ...RULES.filter((r) => !r.includes("client secret")).map((r) => `- ${r}`),
+    "- Do not create a client secret or certificate. This app does not need one.",
+    "",
+    "Steps:",
+    ...[
+      "Open https://entra.microsoft.com, tell me which account is signed in and wait until I confirm it.",
+      `App registrations → New registration. Name: ${app}. Supported account types: accounts in any organizational directory and personal Microsoft accounts. Leave the redirect address empty. If an app named “${app}” already exists, ask me first.`,
+      "Open the new app → Authentication and set “Allow public client flows” to Yes. Save.",
+      "Tell me the “Application (client) ID” from the overview so I can enter it in Based. It is not a secret.",
+    ].map((t, i) => `${i + 1}. ${t}`),
+  ].join("\n");
+}
+
 /** API-Namen zu den Hosts der Google-MCP-Dienste (Tasks braucht keine eigene API). */
 export const GOOGLE_API_FOR_HOST: Readonly<Record<string, string>> = {
   "drivemcp.googleapis.com": "Google Drive API", "docsmcp.googleapis.com": "Google Docs API", "sheetsmcp.googleapis.com": "Google Sheets API",

@@ -163,7 +163,7 @@ export type BaseQuery =
   | { op: "record"; id: string }
   | { op: "createCompany"; name?: string; domain?: string }
   | { op: "createContact"; name?: string; email?: string; companyID?: string; linkCompany?: boolean }
-  | { op: "createPipeline"; name: string; tracks: Tracks }
+  | { op: "createPipeline"; name: string; tracks: Tracks; stages?: string[] }
   | { op: "addEntry"; pipelineID: string; recordID: string; stageID?: string }
   | { op: "update"; id: string; patch: RecordPatch }
   | { op: "remove"; id: string }
@@ -288,11 +288,18 @@ export function ensureSpace(store: WorkspaceStore) {
   }, { undoable: false });
 }
 
+/** Eigene Stufen (leere und doppelte fallen weg, die Farben kommen der Reihe nach), sonst die üblichen. */
+function stagesOf(names: readonly string[] | undefined): readonly { name: string; color: string }[] {
+  const seen = new Set<string>();
+  const own = (names ?? []).map((n) => n.trim()).filter((n) => n !== "" && !seen.has(n.toLowerCase()) && !!seen.add(n.toLowerCase()));
+  return own.length ? own.map((n, i) => ({ name: n, color: DEFAULT_STAGES.find((s) => s.name.toLowerCase() === n.toLowerCase())?.color ?? DEFAULT_STAGES[i % DEFAULT_STAGES.length]!.color })) : DEFAULT_STAGES;
+}
+
 /** Neue Pipeline: Board nach Stage und eine Tabelle. */
-export function createPipeline(store: WorkspaceStore, name: string, tracks: Tracks): PipelineInfo {
+export function createPipeline(store: WorkspaceStore, name: string, tracks: Tracks, stageNames?: readonly string[]): PipelineInfo {
   ensureSpace(store);
   const blockID = newID(), databaseID = newID();
-  const stage = prop(P.stage, "Stage", "select", { options: options(DEFAULT_STAGES) });
+  const stage = prop(P.stage, "Stage", "select", { options: options(stagesOf(stageNames)) });
   const outcome = prop(P.outcome, "Outcome", "select", { options: options(OUTCOMES) });
   const target = tracks === "contact" ? PEOPLE_DB_ID : COMPANIES_DB_ID;
   const title = name.trim() || "Pipeline";
@@ -855,7 +862,7 @@ export function baseRequest(store: WorkspaceStore, q: BaseQuery): unknown {
     case "record": return recordDetail(store, q.id) ?? null;
     case "createCompany": return createCompany(store, q);
     case "createContact": return createContact(store, q);
-    case "createPipeline": return createPipeline(store, q.name, q.tracks);
+    case "createPipeline": return createPipeline(store, q.name, q.tracks, q.stages);
     case "addEntry": return addEntry(store, q.pipelineID, q.recordID, q.stageID);
     case "update": updateRecord(store, q.id, q.patch); return true;
     case "remove": trashPages(store, [q.id]); return true;

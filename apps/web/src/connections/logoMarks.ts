@@ -66,7 +66,7 @@ export type LogoKind = { kind: "mark"; mark: Mark } | { kind: "google" } | { kin
 const TOOLS = ["github", "notion", "airtable", "linear", "sentry", "stripe", "vercel", "supabase", "neon", "netlify"];
 /** Eingebaute Angebote ohne freies Zeichen: Anfangsbuchstabe. */
 const LETTERS: Record<string, string> = {
-  "account:fastmail": "F", "tool:granola": "G", "tool:fireflies": "F", "tool:attio": "A", "tool:canva": "C",
+  "account:fastmail": "F", "contacts:fastmail": "F", "contacts:microsoft": "O", "tool:granola": "G", "tool:fireflies": "F", "tool:attio": "A", "tool:canva": "C",
 };
 
 /** Zeichen zu einer festen Kennung (Angebot oder Anbieter); `undefined` = das allgemeine Symbol der Zeile. */

@@ -1,11 +1,11 @@
 # Connect an address book
 
 Based syncs the people in the workspace with the address books you enable. The Based server must be running
-and your devices must sync with that server. No server-wide Google key or paid model is required.
+and your devices must sync with that server. No paid model is required.
 
 ## Setup
 
-Open **People → Import and export → Contacts on your phone**, or search **Connections** for the provider.
+Open **People → ⋯ → Sync contacts…**, or filter **Connections** by Contacts.
 Choosing a contact-only connection does not set up mail or calendar.
 
 - **iCloud Contacts**. Enter the Apple Account email and an [app-specific password](https://support.apple.com/en-us/102654).
@@ -14,7 +14,17 @@ Choosing a contact-only connection does not set up mail or calendar.
 - **Infomaniak Contacts**. Use the Infomaniak account email and an app password created in
   [Infomaniak Manager](https://manager.infomaniak.com/). Based starts CardDAV discovery at
   [sync.infomaniak.com](https://sync.infomaniak.com/). Select the address book when several are offered.
-- **Google Contacts**. In a Google Cloud project, [enable the People API](https://console.cloud.google.com/apis/library/people.googleapis.com).
+- **Outlook Contacts** (Outlook.com, Hotmail, Microsoft 365). Based shows a short code, you enter it on Microsoft's page and sign in there
+  ([device authorization](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-device-code)). There is no secret and no redirect
+  address, so it works on every server. Microsoft needs one app registration: in [Microsoft Entra](https://entra.microsoft.com/) register an app
+  for work, school and personal accounts and turn on **Allow public client flows**. Put its ID on the server as `BASED_MICROSOFT_CLIENT_ID`
+  (the ID is not a secret) or enter it in the form. Based syncs the main contacts folder through Microsoft Graph (`Contacts.ReadWrite`).
+- **Fastmail Contacts**. Account email and an app password. With Fastmail Mail and Calendar connected, choose Manage → Enable contact sync instead.
+- **Other contacts account**. Nextcloud, mailbox.org and any other CardDAV server over HTTPS. The server name is enough for Nextcloud: Based tries
+  `/.well-known/carddav` and `/remote.php/dav/`. The password is sent only to the server you entered. After a rejected password Based stops trying.
+- **Google Contacts**. If the server has a Google client, or a Gmail account is already connected, only the Google sign-in is left.
+  Google's CardDAV and People API [accept OAuth only](https://developers.google.com/people/carddav), so an app password does not work here.
+  Without a client: in a Google Cloud project, [enable the People API](https://console.cloud.google.com/apis/library/people.googleapis.com).
   Configure the consent screen and add your address as a test user if the app is in testing.
   Create an OAuth client of type **Web application**. Copy the redirect address displayed by Based exactly
   into the authorized redirect URIs. Use HTTPS or localhost. The browser opening the consent page must be
@@ -23,7 +33,8 @@ Choosing a contact-only connection does not set up mail or calendar.
   The server exchanges a short-lived code using PKCE and requests offline access.
   [Google OAuth setup](https://developers.google.com/identity/protocols/oauth2/web-server).
 
-New connections start paused. Check the account name and chosen book in People, then choose **Turn on**.
+The first address book starts syncing right away unless you turn that off in the form. Every further one starts paused:
+check the account name and chosen book in People, then choose **Turn on**.
 The first sync can copy people with phone numbers or email addresses to the remote account. If you enable
 multiple accounts, contacts imported from one may also be copied to another. Keep sync paused if those
 accounts must stay separate. Review suggestions and duplicates in People before connecting a second book.
@@ -37,8 +48,8 @@ to the same field favor the remote book. Additional phone and email entries are 
 Google uses a paginated snapshot of saved contacts. A timeout or interrupted page stops that sync.
 
 Use **Sync now** to refresh immediately. Automatic sync runs every five minutes and after workspace changes.
-On newly added contact-only accounts, even one deletion is held for review. Open **People → Import and export →
-Contacts on your phone** to see the counts. Approval applies only to that set of changes. Existing calendar-linked
+On newly added contact-only accounts, even one deletion is held for review. Open **People → ⋯ →
+Sync contacts…** to see the counts. Approval applies only to that set of changes. Existing calendar-linked
 CardDAV connections keep their previous protection against bulk deletions.
 
 Use **Pause sync** to keep the mapping, or **Disconnect** in Connections to remove the stored login and mapping.
@@ -72,5 +83,5 @@ agent credentials.
 
 Owner routes use `/contacts/v1/sync` for status, `PUT /contacts/v1/sync/:id` for activation and
 `POST /contacts/v1/sync/:id/run` for manual sync. Connection setup uses the `/contacts/v1/sources/` prefix with
-`carddav`, `google/start`, `google/finish`, and `DELETE :id`. The Google redirect returns to the existing
+`carddav`, `google/start`, `google/finish`, `microsoft/start`, `microsoft/finish`, and `DELETE :id`. The Google redirect returns to the existing
 `/oauth/callback` route. Contact account routes are unavailable through the public sharing gateway.
