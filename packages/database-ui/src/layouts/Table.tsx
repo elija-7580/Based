@@ -966,7 +966,11 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
       if (!text || !rect) return;
       e.preventDefault();
       const grid_ = decodeTSV(text);
-      setValues(store, planPaste(grid_, rect, clip.current.visibleOrder, clip.current.props).filter((e) => !isAppProperty(store, db, e.propertyID)), "Paste");
+      const kept: string[] = [];
+      const changes = planPaste(grid_, rect, clip.current.visibleOrder, clip.current.props, (p, raw) => { if (raw.trim() && pasteable(p)) kept.push(p.name); }).filter((e) => !isAppProperty(store, db, e.propertyID));
+      setValues(store, changes, "Paste");
+      // Was nicht passt, ändert nichts. Das steht dann auch da: Sonst sähe es aus, als wäre alles angekommen.
+      if (kept.length) setNote({ text: `${kept.length === 1 ? "1 cell" : `${kept.length} cells`} kept ${kept.length === 1 ? "its value" : "their values"}: the text doesn’t fit ${new Set(kept).size === 1 ? `“${kept[0]}”` : "these columns"}`, ...(changes.length ? { label: "Undo", run: undoThis(store) } : { label: "Dismiss", run: () => undefined }) });
       // Eingefügten Bereich markieren (wie Tabellenprogramme)
       const single = grid_.length === 1 && grid_[0]!.length === 1;
       if (!single) {

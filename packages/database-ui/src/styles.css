@@ -538,6 +538,10 @@ textarea.dbui-input { padding: var(--space-1) var(--space-2); resize: vertical; 
 /* Der Zelleneditor steht im Rahmen der aktiven Zelle und hat keinen eigenen. */
 .dbui-cell-editor .dbui-input { width: 100%; border-color: transparent; background: transparent; }
 .dbui-cell-editor .dbui-input:focus-visible { outline: none; }
+/* Zelle anderswo geändert: die Wahl steht unter dem Feld, bricht um und macht den Editor nicht breiter als seine Zelle. */
+.dbui-conflict { width: 0; min-width: 100%; box-sizing: border-box; display: grid; gap: var(--space-2); padding: var(--space-2); border-top: 1px solid var(--line); }
+.dbui-conflict p { margin: 0; white-space: normal; }
+.dbui-conflict .dbui-row-actions { justify-content: flex-start; }
 .dbui-input.invalid { border-color: var(--danger); }
 .dbui-input.bare { border: 0; flex: 1; min-width: calc(var(--space-8) + var(--space-5)); outline: none; }
 .dbui-input.small, .dbui-select.small { min-height: var(--space-5); font-size: var(--type-description-size); }
@@ -574,6 +578,7 @@ textarea.dbui-input { padding: var(--space-1) var(--space-2); resize: vertical; 
 .dbui-filter-row > .dbui-select { flex: none; max-width: calc(var(--space-8) * 3); }
 .dbui-filter-row > :is(.dbui-input, .dbui-inline, .dbui-option-choices) { flex: 1 1 auto; min-width: 0; }
 .dbui-filter-row > .dbui-inline > :is(.dbui-input, .dbui-select) { min-width: 0; flex: 1 1 auto; }
+.dbui-filter-row > .dbui-inline > [role="alert"] { white-space: nowrap; }
 .dbui-filter-row > .dbui-icon-btn { flex: none; margin-left: auto; }
 .dbui-inline { display: inline-flex; gap: var(--space-1); }
 .dbui-option-choices { display: flex; flex-wrap: wrap; gap: var(--space-1); }

@@ -83,7 +83,8 @@ export function useSignatureForm(account: MailAccount, store: MailStore, onClose
         setBusy(false);
         return;
       }
-      store.notify(Object.keys(patch).length > 1 ? "Signatures saved" : empty ? "Signature removed" : "Signature saved", "info");
+      const changed = Object.values(patch);
+      store.notify(changed.length > 1 ? "Signatures saved" : changed[0] === null ? "Signature removed" : "Signature saved", "info");
       onClose();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -149,9 +150,13 @@ function SignatureForm({ account, store, onClose }: { account: MailAccount; stor
 /** Dialog „Signature“ für das Konto in `signatureDialog`. Esc schließt, ⌘↵ speichert. */
 export function SignatureDialog({ store = mailStore() }: { store?: MailStore }) {
   const s = useSyncExternalStore(store.subscribe, store.getState);
-  const account = s.accounts.find((a) => a.id === s.signatureDialog);
+  // Auf einem anderen Gerät entfernt, während das Formular offen ist: der Text bleibt stehen, bis man es schließt.
+  const last = useRef<MailAccount>(undefined);
+  const account = s.signatureDialog === undefined ? undefined : s.accounts.find((a) => a.id === s.signatureDialog) ?? (last.current?.id === s.signatureDialog ? last.current : undefined);
+  last.current = account;
   if (!account) return null;
-  const close = () => store.showSignatureDialog(undefined);
+  // Ein spätes „gespeichert“ schließt nur das eigene Formular, nicht das inzwischen geöffnete eines anderen Kontos.
+  const close = () => { if (store.getState().signatureDialog === account.id) store.showSignatureDialog(undefined); };
   return (
     <BasedInlineForm guard onClose={close} title="Signature" subtitle={account.email} testID="mail-signature-dialog">
       <SignatureForm key={account.id} account={account} store={store} onClose={close} />
