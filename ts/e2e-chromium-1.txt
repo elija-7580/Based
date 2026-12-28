@@ -1,56 +1,55 @@
-success b8ce013cd372552b6dc6fecaa0e0972e0573ec1c
-  ✓  280 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Agents (7.4s)
-  ✓  281 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Runs (7.6s)
-  ✓  282 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Routines (8.4s)
-  ✓  283 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Squads (5.9s)
-  ✓  284 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Plans (4.5s)
-  ✓  286 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Memory (3.2s)
-  ✓  285 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Analytics (5.8s)
-  ✓  288 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Mail (5.2s)
-  ✓  287 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Calendar (9.6s)
-  ✓  289 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Meetings (4.0s)
-  ✓  290 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Voice notes (4.4s)
-  ✓  291 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf People (5.4s)
-  ✓  292 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Drive (6.1s)
-  ✓  293 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Apps (4.1s)
-  ✓  294 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Templates (4.9s)
-  ✓  295 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Graph (4.5s)
-  ✓  296 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Trash (2.7s)
-  ✓  298 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections (4.6s)
-  ✓  297 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Chat (8.7s)
-  ✓  299 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections setup (8.1s)
-  ✓  300 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections welcome (9.7s)
-  ✓  301 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings sync (6.0s)
-  ✓  302 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings agents (5.1s)
-  ✓  303 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings notifications (5.2s)
-  ✓  304 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings workspace (5.6s)
-  ✓  305 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings import (5.8s)
-  ✓  306 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance (9.5s)
-  ✓  308 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings (3.2s)
-  ✓  307 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor (10.6s)
-  ✓  310 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account (3.3s)
-  ✓  311 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps (2.4s)
-  ✓  309 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language (8.4s)
-  ✓  312 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates (2.5s)
-  ✓  314 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about (2.5s)
-  ✓  313 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics (7.8s)
-  ✘  250 [chromium] › e2e/two-devices.spec.ts:135:1 › Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielte Sicherung (7.0m)
-(node:17464) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-(node:17679) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-(node:17692) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-(node:17704) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-(node:17720) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  315 [chromium] › e2e/two-devices.spec.ts:135:1 › Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielte Sicherung (retry #1) (36.9s)
+success 30fed57004cc5abf2a4c7073b26d5357596f4d9c
+  ✓  297 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Apps (4.2s)
+  ✓  296 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Drive (6.4s)
+  ✓  298 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Templates (5.1s)
+  ✓  299 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Graph (4.6s)
+  ✓  300 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Trash (4.3s)
+  ✓  302 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections (5.3s)
+  ✓  301 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Chat (9.0s)
+  ✓  303 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections setup (9.4s)
+  ✓  305 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings sync (6.6s)
+  ✓  306 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings agents (5.5s)
+  ✓  304 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections welcome (10.4s)
+  ✓  307 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings notifications (5.6s)
+  ✓  308 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings workspace (5.8s)
+  ✓  309 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings import (6.3s)
+  ✓  312 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings (3.6s)
+  ✓  311 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor (7.8s)
+  ✓  310 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance (11.4s)
+  ✓  314 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account (3.5s)
+  ✓  315 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps (2.8s)
+  ✓  316 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates (2.9s)
+  ✓  313 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language (10.6s)
+  ✓  318 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about (2.8s)
+  ✓  317 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics (8.5s)
 
 
-  1) [chromium] › e2e/two-devices.spec.ts:135:1 › Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielte Sicherung 
+  1) [chromium] › e2e/two-devices.spec.ts:135:1 › Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielte Sicherung › Sicherung von vorher zurückgespielt: Rückfrage, danach ist alles wieder am Server 
 
-    Test timeout of 420000ms exceeded.
+    Error: expect(locator).toHaveAttribute(expected) failed
+
+    Locator:  getByTestId('block-editor')
+    Expected: ""
+    Received: serializes to the same string
+    Timeout:  20000ms
+
+    Call log:
+      - Expect "toHaveAttribute" getByTestId('block-editor') with timeout 20000ms
+      - waiting for getByTestId('block-editor')
+        43 × locator resolved to <div tabindex="-1" class="bx2-editor" data-theme="light" data-testid="block-editor" writingsuggestions="false" data-root="6E754379-6507-496D-9CC0-1372B3489CEA">…</div>
+           - unexpected value "null"
+
+
+      238 |     await page.getByRole("treeitem", { name: "Live text" }).click();
+      239 |     const editor = page.getByTestId("block-editor");
+    > 240 |     await expect(editor).toHaveAttribute("data-collab", "", { timeout: 20_000 });
+          |                          ^
+      241 |     return editor.locator("[data-editable-id]").first();
+      242 |   };
+      243 |   await test.step("Sicherung von vorher zurückgespielt: Rückfrage, danach ist alles wieder am Server", async () => {
+        at open (/home/runner/work/Based/Based/apps/web/e2e/two-devices.spec.ts:240:26)
+        at /home/runner/work/Based/Based/apps/web/e2e/two-devices.spec.ts:302:18
+        at /home/runner/work/Based/Based/apps/web/e2e/two-devices.spec.ts:243:3
 
     Error Context: test-results/two-devices-Zwei-Geräte-al-9a832-d-zurückgespielte-Sicherung-chromium/error-context.md
 
@@ -58,4 +57,5 @@ success b8ce013cd372552b6dc6fecaa0e0972e0573ec1c
 
   1 flaky
     [chromium] › e2e/two-devices.spec.ts:135:1 › Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielte Sicherung 
-  313 passed (13.8m)
+  2 skipped
+  314 passed (11.0m)

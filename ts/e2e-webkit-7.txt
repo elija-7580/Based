@@ -1,61 +1,61 @@
-failure b8ce013cd372552b6dc6fecaa0e0972e0573ec1c
-  ✓  226 [webkit] › e2e/tasks-area.spec.ts:350:3 › Tasks: Board mit Swimlanes je Projekt, Karte wechselt Bahn und Spalte (light) (5.8s)
-  ✓  228 [webkit] › e2e/tasks-area.spec.ts:350:3 › Tasks: Board mit Swimlanes je Projekt, Karte wechselt Bahn und Spalte (dark) (4.2s)
-  ✓  229 [webkit] › e2e/tasks-area.spec.ts:396:1 › Tasks: n und sofort tippen – kein Zeichen geht verloren, keine leere Aufgabe (2.0s)
-  ✓  230 [webkit] › e2e/tasks-area.spec.ts:411:1 › Tasks: Abzeichen zeigt, welcher Agent an einer Aufgabe arbeitet (2.6s)
-  ✓  231 [webkit] › e2e/tasks-area.spec.ts:436:1 › Tasks: Kommentar mit @Agent startet einen Lauf, die Antwort steht im Verlauf (3.8s)
-  ✓  232 [webkit] › e2e/tasks-area.spec.ts:473:1 › Tasks: Unteraufgaben in der Aufgabe anlegen und öffnen (2.6s)
-  ✓  233 [webkit] › e2e/tasks-area.spec.ts:493:1 › Tasks: Workflow – Agent je Status übernimmt und schiebt weiter (3.2s)
-  ✓  234 [webkit] › e2e/tasks-area.spec.ts:516:1 › Tasks: mehrere Aufgaben mit X markieren, Status gemeinsam setzen, löschen und zurückholen (3.1s)
-  ✓  235 [webkit] › e2e/tasks-area.spec.ts:541:1 › Tasks: nach Status gruppiert, Kreis und S ändern ihn, Gruppen lassen sich abschalten (4.9s)
+success 30fed57004cc5abf2a4c7073b26d5357596f4d9c
+  -  209 [webkit] › e2e/settings.spec.ts:299:5 › Fast start: 1728×1000 dark – Schalter sichtbar, nichts gekürzt; nach Neustart lädt Based nach Bedarf
+  ✓  196 [webkit] › e2e/shared-accounts.spec.ts:109:1 › ohne Häkchen bleibt es am Gerät und lässt sich später freigeben (9.6s)
+(node:21787) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  210 [webkit] › e2e/settings.spec.ts:343:1 › About: „Show licenses“ zeigt die Lizenztexte der eingebauten Pakete (6.2s)
+  ✓  212 [webkit] › e2e/settings.spec.ts:368:3 › Aufbau: jede Seite kurz, ohne Kästen, Linien bündig mit dem Titel (light) (8.2s)
+  ✓  211 [webkit] › e2e/shared-accounts.spec.ts:129:3 › API-Schlüssel: am ersten Gerät eingetragen, der Chat am zweiten antwortet damit (light) (16.5s)
+  ✓  213 [webkit] › e2e/settings.spec.ts:368:3 › Aufbau: jede Seite kurz, ohne Kästen, Linien bündig mit dem Titel (dark) (6.5s)
+(node:22057) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  215 [webkit] › e2e/settings.spec.ts:409:1 › Übersicht: Theme mit Vorschau, Freigabe und Wege wirken sofort und führen zur Seite (5.2s)
+  ✓  216 [webkit] › e2e/settings.spec.ts:438:1 › Alte Adressen öffnen die Seite, auf der ihr Abschnitt jetzt steht, und rollen dorthin (3.2s)
+  ✓  217 [webkit] › e2e/settings.spec.ts:449:1 › Agents: Regeln und Budget stehen mit ihrem „Save“ in einer Karte; Background work ist eine Karte wie die anderen (2.9s)
+  ✓  218 [webkit] › e2e/settings.spec.ts:468:1 › Based MCP verbindet nur Apps; Ideen und Suche stehen bei Models; Sync & server ohne Terminal und Ordner (3.1s)
+  ✓  214 [webkit] › e2e/shared-accounts.spec.ts:129:3 › API-Schlüssel: am ersten Gerät eingetragen, der Chat am zweiten antwortet damit (dark) (17.1s)
+(node:22461) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:22484) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  220 [webkit] › e2e/shared-accounts.spec.ts:164:1 › Kalender-Link: am ersten Gerät verbunden, am zweiten in der Liste, die Adresse bleibt am Server (12.3s)
+(node:22705) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  219 [webkit] › e2e/sharing.spec.ts:100:1 › Veröffentlichen → /p/<id> ohne Token lesbar → zurückziehen → 404 (13.3s)
+  ✓  221 [webkit] › e2e/shared-accounts.spec.ts:186:3 › Google Drive am Server: Dateien ohne Anmeldung am Gerät, Zugriff der Agenten für alle Geräte (light) (15.5s)
+(node:23025) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  222 [webkit] › e2e/sharing.spec.ts:171:1 › dunkel: Panel und veröffentlichte Seite; ohne Server ein ehrlicher Hinweis (18.2s)
+  ✓  223 [webkit] › e2e/shared-accounts.spec.ts:186:3 › Google Drive am Server: Dateien ohne Anmeldung am Gerät, Zugriff der Agenten für alle Geräte (dark) (12.9s)
+(node:23278) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  224 [webkit] › e2e/tasks-area.spec.ts:66:3 › Tasks: Tracker mit fünf Ansichten, Agent übernimmt eine Aufgabe (light) (12.0s)
+  ✓  225 [webkit] › e2e/shared-accounts.spec.ts:224:3 › kDrive: einmal angemeldet, am zweiten Gerät da, für Agenten erst nach dem Schalter (light) (14.2s)
+  ✓  226 [webkit] › e2e/tasks-area.spec.ts:66:3 › Tasks: Tracker mit fünf Ansichten, Agent übernimmt eine Aufgabe (dark) (9.9s)
+(node:23488) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  228 [webkit] › e2e/tasks-area.spec.ts:147:1 › Tasks nur mit der Tastatur: anlegen, wandern, öffnen, abschließen, Ansicht wechseln (4.9s)
+  ✓  229 [webkit] › e2e/tasks-area.spec.ts:192:3 › Tasks: eigene Leiste mit Orten, Ansichten nur als Reiter (light) (4.9s)
+  ✓  230 [webkit] › e2e/tasks-area.spec.ts:192:3 › Tasks: eigene Leiste mit Orten, Ansichten nur als Reiter (dark) (4.5s)
+  ✓  227 [webkit] › e2e/shared-accounts.spec.ts:224:3 › kDrive: einmal angemeldet, am zweiten Gerät da, für Agenten erst nach dem Schalter (dark) (16.1s)
+(node:23872) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  231 [webkit] › e2e/tasks-area.spec.ts:221:3 › Tasks: Abhängigkeit im Gantt als Pfeil, zu früher Beginn fällt auf (light) (7.7s)
+  ✓  232 [webkit] › e2e/shared-accounts.spec.ts:264:1 › kDrive nur an diesem Gerät zieht erst auf Klick zum Server um (7.2s)
+  ✓  234 [webkit] › e2e/ui-finish-navigation.spec.ts:8:3 › Mail markiert nur den Ordner mit einer Fläche, Tasks richtet die Ziele an den Symbolen aus (light) (3.9s)
+  ✓  233 [webkit] › e2e/tasks-area.spec.ts:221:3 › Tasks: Abhängigkeit im Gantt als Pfeil, zu früher Beginn fällt auf (dark) (7.8s)
+  ✓  235 [webkit] › e2e/ui-finish-navigation.spec.ts:8:3 › Mail markiert nur den Ordner mit einer Fläche, Tasks richtet die Ziele an den Symbolen aus (dark) (3.6s)
+  ✓  236 [webkit] › e2e/tasks-area.spec.ts:304:3 › Tasks: Projekt in der Leiste filtert alle Ansichten (light) (3.7s)
+  ✓  237 [webkit] › e2e/tasks-area.spec.ts:304:3 › Tasks: Projekt in der Leiste filtert alle Ansichten (dark) (3.5s)
+  ✓  238 [webkit] › e2e/tasks-area.spec.ts:350:3 › Tasks: Board mit Swimlanes je Projekt, Karte wechselt Bahn und Spalte (light) (4.6s)
+  ✓  239 [webkit] › e2e/tasks-area.spec.ts:350:3 › Tasks: Board mit Swimlanes je Projekt, Karte wechselt Bahn und Spalte (dark) (4.2s)
+  ✓  240 [webkit] › e2e/tasks-area.spec.ts:396:1 › Tasks: n und sofort tippen – kein Zeichen geht verloren, keine leere Aufgabe (2.2s)
+  ✓  241 [webkit] › e2e/tasks-area.spec.ts:411:1 › Tasks: Abzeichen zeigt, welcher Agent an einer Aufgabe arbeitet (3.0s)
+  ✓  242 [webkit] › e2e/tasks-area.spec.ts:436:1 › Tasks: Kommentar mit @Agent startet einen Lauf, die Antwort steht im Verlauf (4.3s)
+  ✓  243 [webkit] › e2e/tasks-area.spec.ts:473:1 › Tasks: Unteraufgaben in der Aufgabe anlegen und öffnen (3.2s)
+  ✓  244 [webkit] › e2e/tasks-area.spec.ts:513:1 › Tasks: Workflow – Agent je Status übernimmt und schiebt weiter (3.8s)
+  ✓  245 [webkit] › e2e/tasks-area.spec.ts:536:1 › Tasks: mehrere Aufgaben mit X markieren, Status gemeinsam setzen, löschen und zurückholen (3.3s)
+  ✓  246 [webkit] › e2e/tasks-area.spec.ts:561:1 › Tasks: nach Status gruppiert, Kreis und S ändern ihn, Gruppen lassen sich abschalten (5.5s)
 
-
-  1) [webkit] › e2e/mac-soft.spec.ts:20:1 › Freigabe auf Home: Angaben in der Zeile, Knöpfe am Ende, Review holt die nächste, D und Y entscheiden 
-
-    Error: expect(received).toBe(expected) // Object.is equality
-
-    Expected: 1
-    Received: 2
-
-    Call Log:
-    - Timeout 5000ms exceeded while waiting on the predicate
-
-      38 |   await expect(open).toContainText(first[1]!);
-      39 |   await page.keyboard.press("d");
-    > 40 |   await expect.poll(() => pending(page)).toBe(1);
-         |                                          ^
-      41 |   await expect(open).toContainText(first[0]!);
-      42 |   // Ein zweiter Druck kurz danach gilt der nächsten Freigabe bewusst nicht.
-      43 |   await page.waitForTimeout(1100);
-        at /home/runner/work/Based/Based/apps/web/e2e/mac-soft.spec.ts:40:42
-
-    Error Context: test-results/mac-soft-Freigabe-auf-Home-10095-nächste-D-und-Y-entscheiden-webkit/error-context.md
-
-    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
-
-    Error: expect(received).toBe(expected) // Object.is equality
-
-    Expected: 1
-    Received: 2
-
-    Call Log:
-    - Timeout 5000ms exceeded while waiting on the predicate
-
-      38 |   await expect(open).toContainText(first[1]!);
-      39 |   await page.keyboard.press("d");
-    > 40 |   await expect.poll(() => pending(page)).toBe(1);
-         |                                          ^
-      41 |   await expect(open).toContainText(first[0]!);
-      42 |   // Ein zweiter Druck kurz danach gilt der nächsten Freigabe bewusst nicht.
-      43 |   await page.waitForTimeout(1100);
-        at /home/runner/work/Based/Based/apps/web/e2e/mac-soft.spec.ts:40:42
-
-    Error Context: test-results/mac-soft-Freigabe-auf-Home-10095-nächste-D-und-Y-entscheiden-webkit-retry1/error-context.md
-
-  1 failed
-    [webkit] › e2e/mac-soft.spec.ts:20:1 › Freigabe auf Home: Angaben in der Zeile, Knöpfe am Ende, Review holt die nächste, D und Y entscheiden 
-  19 skipped
-  214 passed (11.7m)
-undefined
-/home/runner/work/Based/Based/apps/web:
- ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --workers=2 --grep-invert @perf /e2e/shared-accounts\.spec\.ts$ /e2e/tasks-area\.spec\.ts$ /e2e/morning\.spec\.ts$ /e2e/buchung-abnahme\.spec\.ts$ /e2e/settings\.spec\.ts$ /e2e/go-keys\.spec\.ts$ /e2e/screen-keys\.spec\.ts$ /e2e/code-pass\.spec\.ts$ /e2e/meeting\.spec\.ts$ /e2e/brain\.spec\.ts$ /e2e/google-kalender\.spec\.ts$ /e2e/panel-still\.spec\.ts$ /e2e/phone-mail\.spec\.ts$ /e2e/chat-focus\.spec\.ts$ /e2e/calendar\.spec\.ts$ /e2e/ai-setup\.spec\.ts$ /e2e/phone-native-canvas\.spec\.ts$ /e2e/database-perf\.spec\.ts$ /e2e/mac-soft\.spec\.ts$ /e2e/shortcut-toggle\.spec\.ts$ /e2e/phone-shortcut\.spec\.ts$ /e2e/project-one\.spec\.ts$ /e2e/figures\.spec\.ts$ /e2e/mail-saved\.spec\.ts$ /e2e/activity-log\.spec\.ts$ /e2e/smoke\.spec\.ts$ /e2e/computer-access\.spec\.ts$ /e2e/feedback-2011\.spec\.ts$ /e2e/graph-overview\.spec\.ts$ /e2e/draft-leave\.spec\.ts$ /e2e/mail-delivery\.spec\.ts$ /e2e/text-direction\.spec\.ts$ /e2e/mcp\.spec\.ts$ /e2e/team-skills\.spec\.ts$ /e2e/graph-layout\.spec\.ts$ /e2e/scroll-latch\.spec\.ts$
+  20 skipped
+  226 passed (12.6m)
