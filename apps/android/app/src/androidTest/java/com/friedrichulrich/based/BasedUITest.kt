@@ -1294,6 +1294,28 @@ class BasedUITest {
         check(gone(id("board-field")), "Back does not lead away from the board")
     }
 
+    /** Without the head of a table, "View settings" is where the phone makes a new property. */
+    @Test fun newProperty() {
+        launch()
+        search("Content plan")
+        check(wait(id("list-options"), 15) != null, "The database is not drawn by Compose")
+        press("list-options", "the options")
+        row("View settings")
+        row("Properties")
+        photo("33-properties")
+        tap(below("New property"), "New property")
+        photo("33b-property-kinds")
+        row("Number")
+        val name = wait(By.clazz("android.widget.EditText"))
+        check(name?.text == "Number", "No field for the name of the new property")
+        name?.text = "Amount"
+        pause(1.0)
+        photo("33c-property-name")
+        row("Close")
+        check(below("Amount") != null, "The new property is missing among the others")
+        photo("33d-properties-after")
+    }
+
     /** Large text, and lying on its side: the places stay in reach. */
     @Test fun looks() {
         launch()
@@ -1302,7 +1324,32 @@ class BasedUITest {
             pause(3.0)
             photo("90-home-large-text")
             check(seen(id("tab-chat")) != null, "Large text pushes the last place out of the bar")
+            // As large as Android goes, and a phone that speaks Arabic. Both only show in the pictures.
+            device.executeShellCommand("settings put system font_scale 2.0")
+            pause(3.0)
+            home("Launch plan")
+            tap(wait(By.desc("Page menu"), 15), "the page menu")
+            photo("90b-menu-largest-text")
+            back()
+            press("native-back", "back")
+            press("native-ask", "Ask Based")
+            pause(1.0)
+            photo("90c-ask-largest-text")
+            row("Close")
+            home("Calendar")
+            pause(2.0)
+            photo("90d-calendar-largest-text")
+            press("native-back", "back")
             device.executeShellCommand("settings put system font_scale 1.0")
+            device.executeShellCommand("cmd locale set-app-locales ${context.packageName} --user 0 --locales ar")
+            pause(4.0)
+            home("Launch plan")
+            tap(wait(By.desc("Page menu"), 15), "the page menu")
+            photo("90e-menu-arabic")
+            back()
+            press("native-back", "back")
+            device.executeShellCommand("cmd locale set-app-locales ${context.packageName} --user 0")
+            pause(4.0)
             device.setOrientationLeft()
             pause(3.0)
             photo("91-home-landscape")
@@ -1332,6 +1379,7 @@ class BasedUITest {
             check(wait(id("tab-chat")) != null, "The bars do not come back on a narrow window")
         } finally {
             device.executeShellCommand("settings put system font_scale 1.0")
+            device.executeShellCommand("cmd locale set-app-locales ${context.packageName} --user 0")
             device.executeShellCommand("wm size reset")
             device.setOrientationNatural()
             device.unfreezeRotation()

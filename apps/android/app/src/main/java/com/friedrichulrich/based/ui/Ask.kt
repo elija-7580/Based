@@ -236,7 +236,8 @@ fun ColumnScope.AskSheet(shell: Shell, model: AskModel) {
                 }
                 if (model.sources.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Words("Sources", style = Type.sub.semi(), color = palette.quiet); Group(store, Part.ask, model.sources) }
             } else {
-                if (draft.text.isEmpty()) FigureDesk("call", "sky", height = 96.dp)
+                // With large text the ideas need its room.
+                if (draft.text.isEmpty() && !largeText()) FigureDesk("call", "sky", height = 96.dp)
                 Column(Modifier.alpha(if (model.writable) 1f else 0.4f)) { model.ideas.forEach { row -> RowLine(row, Modifier.press(model.writable && !model.sending) { store.tap(Part.ask, row) }.heightIn(min = 48.dp)) } }
             }
         }

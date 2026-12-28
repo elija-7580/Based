@@ -129,8 +129,9 @@ private fun Dates(shell: Shell, model: CalendarModel, symbol: String, head: @Com
         LaunchedEffect(shell.screen) { if (shell.screen == "calendar") shell.scrolled = false }
         Column(Modifier.fillMaxSize().padding(top = LocalRoom.current.top + 6.dp)) {
             head()
-            // The columns are as wide as the screen allows: beyond this size a number would only be cut. The list has room for every size.
-            if (model.empty != null) EmptyScreen(shell, model.empty, symbol) { store.act(Part.calendar, "clear") } else CompositionLocalProvider(LocalDensity provides LocalDensity.current.let { Density(it.density, minOf(it.fontScale, 1.35f)) }) {
+            // The columns are as wide as the screen allows: beyond this size a number would only be cut. One day has more room than
+            // several beside each other, the list has room for every size.
+            if (model.empty != null) EmptyScreen(shell, model.empty, symbol) { store.act(Part.calendar, "clear") } else CompositionLocalProvider(LocalDensity provides LocalDensity.current.let { Density(it.density, minOf(it.fontScale, if (model.layout == CalendarModel.Layout.Day) 1.6f else 1.35f)) }) {
                 val one = model.layout == CalendarModel.Layout.Day
                 val scope = rememberCoroutineScope()
                 /** The week above and the hours below go by the same wishes: the last one counts, whoever it came from. */
@@ -286,7 +287,7 @@ private fun HourGrid(shell: Shell, model: CalendarModel, wishes: Wishes, go: (In
         LaunchedEffect(Unit) { snapshotFlow { down.maxValue }.first { it in 1 until Int.MAX_VALUE }; down.scrollTo(with(density) { (hour * (model.open / 60) - 12.dp).roundToPx() }.coerceAtLeast(0)) }
         Refreshed(shell, Part.calendar, 4.dp) {
             Row(Modifier.fillMaxSize().verticalScroll(down, held == null).padding(top = 10.dp, bottom = LocalRoom.current.bottom + 12.dp)) {
-                Box(Modifier.width(Gutter).height(hour * 24)) { for (at in 1..23) Words(Day.clock(at * 60), Modifier.offset(y = hour * at - 8.dp).fillMaxWidth(), Type.tiny.digits(), palette.quiet, 1, TextAlign.Center) }
+                Box(Modifier.width(Gutter).height(hour * 24)) { for (at in 1..23) Words(Day.clock(at * 60), Modifier.offset(y = hour * at - with(density) { Type.tiny.lineHeight.toDp() } / 2).fillMaxWidth(), Type.tiny.digits(), palette.quiet, 1, TextAlign.Center) }
                 BoxWithConstraints(Modifier.height(hour * 24).weight(1f)) {
                     val width = maxWidth / count
                     val high = with(density) { hour.toPx() }
@@ -441,14 +442,16 @@ private fun EventBlock(row: RowModel, height: Dp, narrow: Boolean, slim: Boolean
     val ink = palette.inks[row.tint] ?: palette.quiet
     val shape = RoundedCornerShape(8.dp)
     val times = listOfNotNull(row.end, row.until)
+    /** Room for a second line: larger letters need more of it. */
+    val tall = height / LocalDensity.current.fontScale.coerceAtLeast(1f)
     Row(modifier.clip(shape).background(if (row.free == true) palette.card else palette.grounds[row.tint] ?: palette.well).then(if (row.free == true) Modifier.border(1.dp, ink.copy(alpha = 0.5f), shape) else Modifier)
         .semantics(true) { contentDescription = listOfNotNull(row.title, times.joinToString(" to ").ifEmpty { null }, row.detail).joinToString(", "); if (row.free == true) stateDescription = "Free" }) {
         Box(Modifier.width(3.dp).fillMaxHeight().background(if (row.clash == true) palette.danger else ink))
         Column(Modifier.padding(horizontal = if (slim) 2.dp else if (narrow) 4.dp else 8.dp, vertical = if (height < 28.dp) 1.dp else 4.dp)) {
             // Too narrow for a word, it ends at the edge instead of breaking into single letters.
             if (slim) Text(row.title, style = Type.tiny.semi(), maxLines = 1, softWrap = false, overflow = TextOverflow.Clip)
-            else Words(row.title, style = (if (narrow) Type.tiny else Type.foot).semi(), lines = if (narrow && height > 54.dp) 3 else 1)
-            if (height > 38.dp && !slim) Words(listOfNotNull(if (narrow) row.end else times.joinToString(" – ").ifEmpty { null }, row.detail.takeIf { !narrow }).joinToString(" · "), style = Type.tiny.digits(), color = palette.quiet, lines = if (height > 70.dp) 2 else 1)
+            else Words(row.title, style = (if (narrow) Type.tiny else Type.foot).semi(), lines = if (narrow && tall > 54.dp) 3 else 1)
+            if (tall > 38.dp && !slim) Words(listOfNotNull(if (narrow) row.end else times.joinToString(" – ").ifEmpty { null }, row.detail.takeIf { !narrow }).joinToString(" · "), style = Type.tiny.digits(), color = palette.quiet, lines = if (tall > 70.dp) 2 else 1)
         }
     }
 }
