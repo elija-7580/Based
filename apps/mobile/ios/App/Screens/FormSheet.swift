@@ -107,7 +107,7 @@ struct FormSheet: View {
                         Haptics.shared.play(.light)
                         settle { if let id = save.id { store.act(.form, seat: form.id, "save", id) } else { store.act(.form, seat: form.id, "save") } }
                     }
-                        .accessibilityLabel(save.label).fontWeight(.semibold).tint(Palette.accent).disabled(save.disabled == true).accessibilityIdentifier("form-save")
+                        .accessibilityLabel(save.label).fontWeight(.semibold).tint(Palette.accent).disabled(save.disabled == true || store.loading[form.id] != nil).accessibilityIdentifier("form-save")
                 }
             }
         }
@@ -669,9 +669,15 @@ private struct FormText: View {
         }
     }
 
-    /// “1,5” and “1.” are the numbers 1.5 and 1 on their way. The workspace answers with those, and the hand writes on.
+    /// “1,5”, “1.” and “1.234,56” are the numbers 1.5, 1 and 1234.56 on their way. The workspace answers with those, and the hand
+    /// writes on. It reads them the same way (`numberText` in nativeMirror.ts).
     private func same(_ one: String, _ other: String) -> Bool {
-        func plain(_ text: String) -> String { let dots = text.replacingOccurrences(of: ",", with: "."); return dots.hasSuffix(".") ? String(dots.dropLast()) : dots }
+        func plain(_ typed: String) -> String {
+            let text = typed.filter { !$0.isWhitespace && $0 != "'" && $0 != "’" }
+            guard let mark = text.last(where: { $0 == "," || $0 == "." }) else { return text }
+            let whole = text.filter { $0 == mark || $0 != "," && $0 != "." }, dots = whole.filter { $0 == mark }.count > 1 ? whole.filter { $0 != mark } : whole.replacingOccurrences(of: String(mark), with: ".")
+            return dots.hasSuffix(".") ? String(dots.dropLast()) : dots
+        }
         return one == other || item.keys == "number" && plain(one) == plain(other)
     }
 

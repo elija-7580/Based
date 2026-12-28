@@ -4,6 +4,7 @@
 // Chat in der iPhone-App: die Liste der Gespräche und ein Gespräch (Elijá, 25.12.2026: „Die gesamte iPhone App gehört
 // in Swift ui gebaut“). Was gesendet wird, was wartet und was ein Schritt getan hat, entscheiden weiter
 // chat/ChatView.tsx und chat/controller.ts; hier wird daraus, was die Hülle zeichnet (ChatScreen.swift, ListScreen.swift).
+import { deletesForever } from "@based/brain/home";
 import { citationTarget, memorySuggestionsOf, REDACT_KIND_LABELS, renderCitations, SERVER_RESTARTED, toolSummary, type ChatInfo, type CliSession, type StoredChatEvent, type TranscriptItem } from "@based/brain";
 import { BasedButton, BasedConfirm, faceTone, type BasedMenuItem } from "@based/ui/astryx";
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
@@ -253,7 +254,8 @@ function useNativeTurns(input: TurnsInput) {
           ...(input.resumable && !s.running && !turn.done && end ? [{ id: "error", symbol: "arrow.clockwise", title: "This answer didn’t finish", lines: ["Based was closed or lost the connection while answering."], buttons: retry }] : []),
           ...memories.filter((m) => m.state === "pending").map((m): NativeNote => ({ id: "memory:" + m.id, symbol: "bookmark", title: (m.suggestion.updates ? "Update memory: " : "Remember: ") + m.suggestion.title, lines: [(m.suggestion.sensitive ? "Sensitive, saved only if you confirm. " : "") + m.suggestion.body], buttons: [{ id: "save", label: "Save", primary: true }, { id: "dismiss", label: "Dismiss", quiet: true }] })),
         ],
-        tools: !turn.done || !n || (turn.error && !turn.stopped && !turn.text) ? [] : [
+        // Eine ältere Fassung ist ganz, auch wenn die neueste scheiterte.
+        tools: !turn.done || !n || (!viewing && turn.error && !turn.stopped && !turn.text) ? [] : [
           ...(answer ? [{ id: "copy", label: "Copy", symbol: "doc.on.doc" }] : []),
           ...(!actions ? [] : [
             { id: "again", label: "Regenerate", symbol: "arrow.clockwise", ...off }, ...(answer ? [{ id: "speak", label: "Read aloud", symbol: "speaker.wave.2" }, { id: "shorter", label: "Shorter", symbol: "text.badge.minus", ...off }, { id: "simpler", label: "Simpler", symbol: "lightbulb", ...off }] : []),
@@ -359,7 +361,7 @@ function useToolApproval(chat: string, ask: PendingApproval | undefined): Native
   return {
     key: chat + "|" + ask.key, who: "Based", action: "wants to " + label.toLowerCase(), title: target || label, fields, ...(body && body !== target ? { body } : {}),
     details: [...(details.memories ? [{ label: details.memories.length === 1 ? "Memory" : "Memories", value: details.memories.join("\n") }] : []), ...details.rows.map((r) => ({ label: upper(r.label), value: r.values.join("\n") }))],
-    busy: false, checked: !ask.checking && (!sends || !!envelope), decide: true, ...(sends && failed ? { error: MAIL_UNCHECKED } : !sends && ask.unchecked ? { error: PREVIEW_UNCHECKED } : {}),
+    busy: false, checked: !ask.checking && (!sends || !!envelope), decide: true, ...(deletesForever(tool) ? { forever: true as const } : {}), ...(sends && failed ? { error: MAIL_UNCHECKED } : !sends && ask.unchecked ? { error: PREVIEW_UNCHECKED } : {}),
   };
 }
 

@@ -84,6 +84,8 @@ final class BoardField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
     private var writer: BoardWriter?
     /// So much of the lower edge lies under the keyboard.
     private var keys: CGFloat = 0
+    /// Covers everything but the frame being shown.
+    private let beside = CAShapeLayer()
     private lazy var once = UITapGestureRecognizer(target: self, action: #selector(tapped))
 
     init(store: ScreenStore, doc: BoardDoc) {
@@ -116,6 +118,8 @@ final class BoardField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
             layer.lineJoin = .round
             marks.layer.addSublayer(layer)
         }
+        beside.fillRule = .evenOdd
+        marks.layer.addSublayer(beside)
         once.delegate = self
         touch.delegate = self
         scroll.addGestureRecognizer(once)
@@ -341,9 +345,20 @@ final class BoardField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
         for stroke in doc.strokes { draw(stroke, now) }
         if let stroke { draw(stroke, course.path, now) }
         mark(now)
+        veil(now)
         writer?.place(now)
         CATransaction.commit()
         if needs(now) { paint(now) }
+    }
+
+    /// While frames are shown, only the frame is there: what lies beside it on the board would distract.
+    private func veil(_ now: BoardSight) {
+        guard let frame = model?.present?.frame, frame.width > 0 else { beside.path = nil; return }
+        let path = CGMutablePath(), hole = now.place(frame), round = min(12, hole.width / 2, hole.height / 2)
+        path.addRect(bounds)
+        path.addRoundedRect(in: hole, cornerWidth: round, cornerHeight: round)
+        beside.path = path
+        beside.fillColor = Palette.groundColor.resolvedColor(with: traitCollection).cgColor
     }
 
     private static func rect(of shot: BoardShot, in now: BoardSight) -> CGRect { now.place(shot.sight.source(shot.area)) }

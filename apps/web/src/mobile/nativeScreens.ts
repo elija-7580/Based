@@ -71,6 +71,7 @@ export interface NativeApproval {
   key: string; who: string; action: string; title: string; fields: NativeField[]; body?: string; details: NativeField[]; note?: string;
   busy: boolean; checked: boolean; error?: string; decide: boolean; /** Diese Art künftig ohne Frage erlauben. */ always?: true; open?: string;
   /** Eben hat sich etwas geändert: Einen Augenblick lang nimmt auch „Deny“ nichts an. */ hold?: true;
+  /** Erlauben löscht endgültig: Der Knopf ist nicht blau und heißt auch so. */ forever?: true;
 }
 /** Rückfragen eines Agenten unter seiner Antwort (NativeChatRequests.tsx). */
 export interface NativeAsked {

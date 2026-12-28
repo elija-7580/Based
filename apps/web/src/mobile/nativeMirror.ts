@@ -532,12 +532,23 @@ function read(root: Element, pressed: Pressed): PanelView | undefined {
   return view;
 }
 
+/**
+ * Eine Zahl, wie man sie tippt oder einfügt: „1,5“, „1.“, „1.234,56“, „1 234“. Stehen Punkt und Komma da, trennt das hintere die
+ * Nachkommastellen; eines, das sich wiederholt, trennt Tausender (Astra S2-001). `FormSheet.swift` vergleicht ebenso (`plain`).
+ */
+export function numberText(typed: string): string {
+  const text = typed.replace(/[\s'’]/g, ""), comma = text.lastIndexOf(","), dot = text.lastIndexOf("."), mark = comma > dot ? "," : ".", other = mark === "," ? "." : ",";
+  const whole = text.replaceAll(other, "");
+  return (whole.split(mark).length > 2 ? whole.replaceAll(mark, "") : whole.replace(mark, ".")).replace(/\.$/, "");
+}
+const noNumber = (value: string) => value !== "" && Number.isNaN(Number(value));
+
 /** Schreibt in ein Feld, wie es eine Taste täte: React hört nur auf den Setzer des Elements selbst. */
 const write = (el: HTMLElement, value: string) => {
   // Ein Zahlenfeld nimmt „1.“ und „1,5“ nicht an und wäre danach leer. Was erst halb dasteht, bleibt in der Hülle, bis es eine Zahl ist.
   if (el instanceof HTMLInputElement && el.type === "number") {
-    value = value.trim().replace(",", ".").replace(/\.$/, "");
-    if (el.value === value || value !== "" && Number.isNaN(Number(value))) return;
+    value = numberText(value);
+    if (el.value === value || noNumber(value)) return;
   }
   const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
   Object.getOwnPropertyDescriptor(proto, "value")!.set!.call(el, value);
@@ -592,6 +603,8 @@ export function mirrorHandlers(pressed: Pressed) {
     submit: (id: string, value?: string) => {
       const el = at(id);
       if (!el) return;
+      // Was keine Zahl ist, speichert nicht heimlich die alte.
+      if (value !== undefined && el instanceof HTMLInputElement && el.type === "number" && noNumber(numberText(value))) return;
       if (value !== undefined && (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) && !el.readOnly && el.value !== value) flushSync(() => write(el, value));
       el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
     },

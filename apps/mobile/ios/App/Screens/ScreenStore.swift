@@ -62,6 +62,8 @@ struct ApprovalModel: Decodable, Equatable {
     let busy: Bool; let checked: Bool; let error: String?; let decide: Bool; let always: Bool?; let open: String?
     /// Something just changed. For a moment not even "Deny" counts.
     let hold: Bool?
+    /// Allowing it deletes for good.
+    let forever: Bool?
 }
 
 struct InboxModel: Decodable, Equatable {
@@ -217,6 +219,8 @@ final class ScreenStore {
     var dating: Dating?
     /// Screens at the start of a place. Its capsule says the name already, so they begin with their content.
     private(set) var roots: Set<String> = ["home", "inbox"]
+    /// Forms that still wait for a file from this iPhone, and for how many.
+    var loading: [String: Int] = [:]
     /// Rows swiped or ticked away. The workspace takes a moment to agree, and until then they must not come back.
     /// Each belongs to the list it left: another one that doesn't have it says nothing about it.
     private(set) var gone: [String: (list: String, turn: Int)] = [:]

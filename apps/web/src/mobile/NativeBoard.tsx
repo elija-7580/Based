@@ -27,7 +27,7 @@ export interface NativeBoardModel {
   pen?: { color: string; ink: string; width: number; colors: NativeInk[]; widths: { id: number; label: string; size: number }[]; saved: { /** Werkzeug, Farbe und Stärke: Der Listenplatz kann beim Tipp schon einem anderen gehören. */ id: string; label: string; ink: string; width: number; marker?: true; on?: true }[]; saves?: true; snap?: boolean };
   /** Auswahl: Farbreihen und was sich mit ihr tun lässt. */
   chosen?: { /** Wechselt mit der Auswahl und kommt mit jedem Befehl für sie zurück. */ key: number; title: string; rows: { id: string; label: string; colors: NativeInk[] }[]; actions: NativeAction[] };
-  undo?: true; redo?: true; /** So viele Folien (Frames) gibt es. */ slides?: number; present?: { at: number; of: number; title: string };
+  undo?: true; redo?: true; /** So viele Folien (Frames) gibt es. */ slides?: number; present?: { at: number; of: number; title: string; /** x, y, Breite und Höhe des Frames: Was daneben liegt, bleibt weg. */ box?: number[] };
   edit?: ReturnType<typeof editOf>; /** Wechselt `rev`, fährt die Hülle dorthin. */ look?: { x: number; y: number; zoom: number; rev: number };
   /** Dateien, die gerade in den Speicher gehen. */ busy?: number;
 }
@@ -162,7 +162,7 @@ function Surface({ store, pageID, title, titles, onWeb, hand, place }: Props & {
   const meant = (key?: number) => key === undefined || (key === picks.current.key && picks.current.of === ctl.selection);
   const edit = editOf(ctl, edits.current.key), locked = session.readOnly, size = ctl.selection.size;
   const drawing = ctl.tool === "pen" || ctl.tool === "highlighter", now = presetOf(ctl), marker = ctl.tool === "highlighter";
-  const slides = ctl.slides(), files = assets();
+  const slides = ctl.slides(), slide = ctl.presenting === undefined ? undefined : slides[ctl.presenting], files = assets();
   const only = size === 1 ? session.get([...ctl.selection][0]!) : undefined;
   const save = (next: InkPreset[]) => { setPresets(next); storePresets(next); };
 
@@ -201,7 +201,7 @@ function Surface({ store, pageID, title, titles, onWeb, hand, place }: Props & {
       actions: actions.map(({ run: _, ...a }) => a),
     } } : {}),
     ...(!locked && session.canUndo ? { undo: true as const } : {}), ...(!locked && session.canRedo ? { redo: true as const } : {}),
-    ...(slides.length ? { slides: slides.length } : {}), ...(ctl.presenting === undefined ? {} : { present: { at: ctl.presenting + 1, of: slides.length, title: slides[ctl.presenting]?.text ?? "Frame" } }),
+    ...(slides.length ? { slides: slides.length } : {}), ...(ctl.presenting === undefined ? {} : { present: { at: ctl.presenting + 1, of: slides.length, title: slide?.text ?? "Frame", ...(slide ? { box: [slide.x, slide.y, slide.w, slide.h] } : {}) } }),
     ...(edit ? { edit } : {}), ...(look.current ? { look: look.current } : {}), ...(busy ? { busy } : {}),
   }, {
     // Die Hülle sagt, welchen Ausschnitt sie zeigt. Beim ersten Mal zählt nur die Größe: Den Anfang bestimmt der Controller.

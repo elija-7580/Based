@@ -58,8 +58,8 @@ export function answerBlocks(markdown: string): NativeBlock[] {
       // Steht ein Bild mitten im Punkt, geht er danach weiter: kein zweites Zeichen davor.
       let rest = false;
       say(box ? box[2]! : item[4]!, (text) => { const made: NativeBlock = { kind: "item", mark, depth, text, ...(rest ? { rest: true as const } : {}) }; rest = true; return made; },
-        // Beginnt der Punkt mit einem Bild, stehen Häkchen und Nummer trotzdem da.
-        () => { if (!rest && mark !== "•") out.push({ kind: "item", mark, depth, text: "" }); rest = true; });
+        // Beginnt der Punkt mit einem Bild, stehen Häkchen und Nummer trotzdem da. Der Strich steht erst vor den Wörtern danach.
+        () => { if (!rest && mark !== "•") { out.push({ kind: "item", mark, depth, text: "" }); rest = true; } });
       continue;
     }
     if (line.includes("|") && lines[i + 1]?.includes("|") && RULE.test(lines[i + 1]!)) {
@@ -70,7 +70,12 @@ export function answerBlocks(markdown: string): NativeBlock[] {
     }
     if (/^\s{0,3}>/.test(line)) { add("quote", line.replace(/^\s{0,3}>\s?/, "")); continue; }
     // Eingerückt unter einem Punkt geht der Punkt weiter.
-    if (!open && last?.kind === "item" && /^\s{2,}/.test(line) && lines[i - 1]?.trim()) { last.text += "\n" + inline(line.trim()); continue; }
+    if (!open && last?.kind === "item" && /^\s{2,}/.test(line) && lines[i - 1]?.trim()) {
+      const { mark, depth } = last;
+      if ([...line.matchAll(IMAGE)].some((m) => m[3] ?? m[6])) say(line.trim(), (text) => ({ kind: "item", mark, depth, text, rest: true }));
+      else last.text += "\n" + inline(line.trim());
+      continue;
+    }
     add("text", line);
   }
   flush();

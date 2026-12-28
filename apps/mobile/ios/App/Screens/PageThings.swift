@@ -707,6 +707,11 @@ final class PageThings: NSObject {
         line.removeAll { !$0.stays }
     }
 
+    /// Its block is gone: nothing would be left to stop the sound with.
+    func stays(_ lines: [PageLine]) {
+        if let id = player.id, !lines.contains(where: { $0.id == id }) { player.stop() }
+    }
+
     // MARK: Taps
 
     func act(_ id: String, _ what: String, _ value: String? = nil, stays: Bool = false) {

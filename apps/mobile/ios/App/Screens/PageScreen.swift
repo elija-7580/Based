@@ -579,6 +579,7 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
 
         for at in span { if let source = lines[at].thing?.image { load(source) } }
         anyThings = lines.contains { $0.thing?.card != nil }
+        things.stays(lines)
         let caret = doc.caret
         doc.shown()
         shown = doc.rev

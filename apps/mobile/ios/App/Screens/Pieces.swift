@@ -566,9 +566,10 @@ struct PressStyle: ButtonStyle {
 
 /// The quiet button next to the blue one. The grey of `.bordered` weighs more than the decision beside it.
 struct SoftStyle: ButtonStyle {
+    var tint = Color.primary
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.foregroundStyle(Color.primary.opacity(enabled ? 1 : 0.4))
+        configuration.label.foregroundStyle(tint.opacity(enabled ? 1 : 0.4))
             .padding(.horizontal, 20).frame(minHeight: 50)
             .background(Palette.raised.opacity(configuration.isPressed ? 0.6 : 1), in: Capsule())
             .contentShape(Capsule())

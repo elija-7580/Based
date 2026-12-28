@@ -1239,6 +1239,9 @@ final class BasedUITests: XCTestCase {
             let card = app.descendants(matching: .any).matching(identifier: "native-approval").containing(NSPredicate(format: "label CONTAINS %@", title)).firstMatch
             let deny = card.buttons["Deny"].firstMatch
             free(deny)
+            // What can't be taken back says so on its button, and isn't the blue one.
+            let forever = title.hasPrefix("Delete forever")
+            XCTAssertTrue(card.buttons[forever ? "Delete forever" : "Allow"].exists && !card.buttons[forever ? "Allow" : "Delete forever"].exists, "The wrong button under \(title)")
             press(deny, "Deny under \(title)")
             XCTAssertTrue(card.waitForNonExistence(timeout: 8), "Still open: \(title)")
         }

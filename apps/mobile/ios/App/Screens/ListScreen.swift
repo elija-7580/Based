@@ -494,9 +494,10 @@ struct ListScreen: View {
     private func close() {
         guard entry != nil else { return }
         refused = nil
-        let note = take()
+        let back = returned, note = take()
         withAnimation(.snappy) { entry = nil }
-        if let note { hand(note) }
+        // As in `write(in:)`: untouched, it waits on.
+        if let note { if note == back { park(note) } else { hand(note) } }
         offer()
     }
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { expect, it } from "vitest";
-import { approvalSentence, approvalText } from "../src/home/index.js";
+import { approvalSentence, approvalText, deletesForever } from "../src/home/index.js";
 
 it("one wording for every place that asks for approval", () => {
   expect(approvalText("trash_page")).toBe("Wants to move a page to the Trash");
@@ -14,4 +14,9 @@ it("one wording for every place that asks for approval", () => {
   // Welche Seite, wenn sie bekannt ist; Zeichen wie „$&“ im Titel bleiben, wie sie sind.
   expect(approvalSentence("Writer", "trash_page", { id: "p" }, "“Budget $&”")).toBe("Writer wants to move “Budget $&” to the Trash.");
   expect(approvalText("trash_page", undefined, "3 pages")).toBe("Wants to move 3 pages to the Trash");
+});
+
+it("only what can't come back asks as „Delete forever“", () => {
+  expect(["delete_forever", "drive_delete_forever", "empty_trash"].every(deletesForever)).toBe(true);
+  expect(["trash_page", "drive_trash", "calendar_delete_event", "delete_forever_notes", undefined].some(deletesForever)).toBe(false);
 });
