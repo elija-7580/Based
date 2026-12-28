@@ -5,7 +5,7 @@
 // rein, ohne DOM. Gerechnet aus den Läufen im Workspace (agentRun): Summen, Läufe je Tag, je Agent und je Modell.
 // Der Hauptagent im Chat zählt nicht mit (das sind Gespräche, keine Aufgaben).
 import { dateText } from "@based/core";
-import { agentName, isRunFinished, MAIN_AGENT_ID, toMs, type AgentSnapshot, type Rec, type RunData } from "@based/brain";
+import { agentName, isRunFinished, MAIN_AGENT_ID, runActorName, runOwnerID, toMs, type AgentSnapshot, type Rec, type RunData } from "@based/brain";
 import { dayStart } from "@based/brain/home";
 
 export const ANALYTICS_DAYS = 14;
@@ -109,7 +109,7 @@ export function analytics(snap: AgentSnapshot, nowMs: number, dayCount = ANALYTI
   const done = inRange.filter((r) => r.data.status === "done").length;
   const failed = inRange.filter((r) => r.data.status === "failed").length;
   const agents = snap.agents ?? [];
-  const byAgent = rows(inRange, (r) => { const id = r.data.agentID ?? MAIN_AGENT_ID; return { key: id, name: agentName(id, agents) }; });
+  const byAgent = rows(inRange, (r) => { const d = { ...r.data, agentID: r.data.agentID ?? MAIN_AGENT_ID }; return { key: runOwnerID(d), name: runActorName(d, (id) => agentName(id, agents)) }; });
   const mix = new Map<FailureClass, number>();
   for (const r of inRange) if (r.data.status === "failed") { const c = failureClass(r.data.result); mix.set(c, (mix.get(c) ?? 0) + 1); }
   const worst = [...byAgent].sort((a, b) => b.failed - a.failed)[0];

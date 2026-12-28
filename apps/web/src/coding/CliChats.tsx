@@ -4,8 +4,10 @@ import { BasedButton,BasedLinkRow,BasedEmpty } from "@based/ui/astryx";
 import { ModelLogo } from "../connections/ConnectionIcon.js";
 import { copyText } from "../shell/copyText.js";
 import { LoadProblem, useRetry } from "../components/LoadProblem.js";
-import { cliResumeCommand, CodingAPIError, codingErrorMessage, foldTranscript, type CliSession, type TranscriptItem } from "@based/brain";
-import { useEffect, useRef, useState } from "react";
+import { CLI_UNTITLED, cliResumeCommand, CodingAPIError, codingErrorMessage, foldTranscript, type CliSession, type TranscriptItem } from "@based/brain";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { appearanceStore } from "../appearance.js";
+import { navAvailable } from "../shell/sidebarNav.js";
 import { ChatMessages } from "../chat/ChatMessages.js";
 import { relative } from "../shell/format.js";
 import { codingModelFor, useCodingConnection, type CodingConnection } from "./connection.js";
@@ -18,8 +20,8 @@ const noop = () => {};
 
 export const cliKey = (x: Pick<CliSession, "tool" | "id">) => `${x.tool}:${x.id}`;
 
-/** Die Gespräche aus Claude Code und Codex, neueste zuerst. */
-export function useCliChats() {
+/** Die Gespräche aus Claude Code und Codex, neueste zuerst. `on`: nur laden, solange sie zu sehen sind. */
+export function useCliChats(on = true) {
   const { connection, local, pending, turnOnLocal } = useCodingConnection();
   const [list, setList] = useState<CliSession[]>();
   const { failed, setFailed, retry, attempt } = useRetry();
@@ -27,7 +29,7 @@ export function useCliChats() {
   useEffect(() => {
     setList(undefined);
     setFailed(false);
-    if (!connection) return;
+    if (!connection || !on) return;
     let generation = 0;
     let alive = true;
     const load = () => {
@@ -47,13 +49,25 @@ export function useCliChats() {
     const timer = setInterval(() => { if (document.visibilityState === "visible") load(); }, 10_000);
     load();
     return () => { alive = false; clearInterval(timer); window.removeEventListener("focus", load); };
-  }, [key, attempt]);
+  }, [key, attempt, on]);
   return { connection, local, pending, turnOnLocal, failed, retry, list: list && [...list].sort((a, b) => b.updatedAt - a.updatedAt) };
 }
 export const cliDetail = (x: CliSession) => [TOOL[x.tool], relative(new Date(x.updatedAt)), projectOf(x.cwd)].filter(Boolean).join(" · ");
 
+/** Name in den Listen. Ohne erkennbaren Inhalt hießen sonst alle gleich: Dann steht da, wann das Gespräch begann. */
+export function cliTitle(x: Pick<CliSession, "title" | "tool" | "startedAt" | "updatedAt">): string {
+  if (x.title && x.title !== CLI_UNTITLED[x.tool]) return x.title;
+  return "Started " + new Date(x.startedAt ?? x.updatedAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+}
+
+/** Steht Coding als eigener Bereich in der Leiste, gehören die Gespräche dorthin und nicht noch einmal unter die Chats. */
+export function CliChatList(props: Parameters<typeof CliChatGroup>[0]) {
+  const { agentDetails } = useSyncExternalStore(appearanceStore.subscribe, appearanceStore.get, appearanceStore.get);
+  return navAvailable("coding", { advanced: agentDetails }) ? null : <CliChatGroup {...props} />;
+}
+
 /** Gruppe „Claude Code & Codex“ in der Chat-Liste. Ohne Verbindung: in der Desktop-App ein Knopf, sonst nichts. */
-export function CliChatList({ current, onOpen }: { current: string | undefined; onOpen: (x: CliSession, c: CodingConnection) => void }) {
+function CliChatGroup({ current, onOpen }: { current: string | undefined; onOpen: (x: CliSession, c: CodingConnection) => void }) {
   const { connection, local, pending, turnOnLocal, failed, retry, list } = useCliChats();
   if (!connection) {
     if (local.status === "unavailable" || pending) return null;
@@ -72,7 +86,7 @@ export function CliChatList({ current, onOpen }: { current: string | undefined; 
       <span className="t-meta">Claude Code &amp; Codex</span><ul className="group lines">
         {list.slice(0, SHOWN).map((x) => (
           <li key={cliKey(x)} aria-current={current===cliKey(x)?"true":undefined}>
-            <BasedLinkRow label={x.title||"Untitled"} icon={<ModelLogo model={x.tool}/>} snippet={cliDetail(x)} onClick={()=>onOpen(x,connection)}/>
+            <BasedLinkRow label={cliTitle(x)} icon={<ModelLogo model={x.tool}/>} snippet={cliDetail(x)} onClick={()=>onOpen(x,connection)}/>
           </li>
         ))}
       </ul>

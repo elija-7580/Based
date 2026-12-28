@@ -23,6 +23,6 @@ describe("Logo-Dateien", () => {
 
   it("Logo-Intro, Buchungsseite und die Anmeldung für AI-Apps zeichnen dasselbe Zeichen", () => {
     expect(MARK).toEqual(GEOMETRY);
-    for (const file of ["apps/server/src/booking-page.ts", "apps/server/src/mcp-oauth.ts"]) expect(read(file), file).toContain(walking("currentColor"));
+    for (const file of ["apps/server/src/public-page.ts", "apps/server/src/mcp-oauth.ts"]) expect(read(file), file).toContain(walking("currentColor"));
   });
 });

@@ -145,7 +145,7 @@ export function taskActivity(agents: AgentStore, rowID: string): ActivityItem[] 
     if (r.data.taskRowID !== rowID) continue;
     const a = typeof r.data.assignee === "string" ? r.data.assignee : "";
     const via = a.startsWith(COMMENT_ASSIGNEE);
-    const who = name(via ? a.slice(COMMENT_ASSIGNEE.length) : a || `agent:${r.data.agentID}`);
+    const who = r.data.external && r.data.externalAgent ? r.data.externalAgent : name(via ? a.slice(COMMENT_ASSIGNEE.length) : a || `agent:${r.data.agentID}`);
     out.push({ kind: "run", id: r.id, atMs: toMs(r.data.startedAt), who, title: r.data.title || r.name, status: r.data.status, ...(r.data.endedAt ? { endMs: toMs(r.data.endedAt) } : {}), viaComment: via });
   }
   return out.sort((a, b) => a.atMs - b.atMs || (a.id < b.id ? -1 : 1));

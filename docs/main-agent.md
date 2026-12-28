@@ -33,7 +33,7 @@ im Panel (⌘J).
   mit Zusatz: `name+agent@…`. Was du von einem verbundenen Konto dorthin schickst oder weiterleitest, steht als deine Nachricht im
   Gespräch, mit „By mail“. Er antwortet dort, nie von selbst per Mail. Zustellen tut Based, was neu in „Sent“ dieses Kontos liegt;
   ein gefälschter Absender kommt so nicht durch, und Post von anderen an die Adresse bleibt einfach im Posteingang. Der Text gilt
-  als fremd: jede Änderung fragt nach. Das Mailprogramm muss Gesendetes am Server ablegen (tun Mail von Apple, Gmail und Based), und
+  als fremd: jede Änderung fragt nach, auch mit einem Zugang, der sonst ohne Rückfrage läuft. Wer sich dasselbe Konto teilt, kann ihm also schreiben, aber ohne dein Ja nichts ändern. Das Mailprogramm muss Gesendetes am Server ablegen (tun Mail von Apple, Gmail und Based), und
   der Anbieter Adressen mit „+“ annehmen (Gmail, iCloud, Fastmail; sonst ein eigenes Postfach verbinden). Code:
   `apps/server/src/mail/agent-address.ts`, Tests `apps/server/test/agent-address.test.ts`, `apps/web/e2e/agent-mail.spec.ts`.
 - **Mitlesen.** Während er antwortet, wird die Mitschrift etwa jede Sekunde gespeichert; „Stop“ behält, was schon dasteht.

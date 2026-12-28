@@ -1,7 +1,7 @@
 // BSD-223 Teil 4: Client für die /coding-Routen des based-servers (Web, Desktop, iPhone). Reines fetch, kein DOM.
 // Long-Poll für Ereignisse und Inbox; das Token geht nur in den Authorization-Header.
 import type { StoredChatEvent } from "../events.js";
-import type { ChatConnections, CodingSessionState, CodingSessionView } from "./sessions.js";
+import type { ChatConnections, CodingSessionState, CodingSessionView, CodingWork } from "./sessions.js";
 import type { InboxItem } from "./inbox.js";
 import type { CliSession } from "./history.js";
 import type { AgentStatus, DoctorTool } from "./doctor.js";
@@ -54,8 +54,13 @@ export class CodingClient {
     return (await this.request<{ agents: CodingAgentInfo[] }>("GET", "/coding/agents")).agents;
   }
 
+  /** Bleibende Kennung des Servers (`CodingWorkspace.place`), sobald die Liste einmal da war; ältere Server nennen keine. */
+  place: string | undefined;
+
   async sessions(): Promise<CodingSessionView[]> {
-    return (await this.request<{ sessions: CodingSessionView[] }>("GET", "/coding/sessions")).sessions;
+    const r = await this.request<{ sessions: CodingSessionView[]; place?: string }>("GET", "/coding/sessions");
+    this.place = r.place;
+    return r.sessions;
   }
 
   /** Neue Sitzung; schlägt der Start fehl, kommt die Sitzung mit `state: "failed"` und `error` zurück. */
@@ -65,7 +70,7 @@ export class CodingClient {
   async removeWorktree(id:string) {
     await this.request("DELETE","/coding/sessions/"+encodeURIComponent(id)+"/changes");
   }
-  create(input: { worktree?:boolean; account?: string; agent: string; cwd: string; mode?: string; resume?: string; handoffFrom?: string; effort?: ComputeLevel; model?: string; thinking?: string; purpose?: "chat" | "coding"; connections?: ChatConnections | undefined }): Promise<CodingSessionView> {
+  create(input: { worktree?:boolean; account?: string; agent: string; cwd: string; mode?: string; resume?: string; handoffFrom?: string; effort?: ComputeLevel; model?: string; thinking?: string; purpose?: "chat" | "coding"; connections?: ChatConnections | undefined; work?: CodingWork | undefined }): Promise<CodingSessionView> {
     return this.request("POST", input.worktree?"/coding/worktrees":"/coding/sessions", input.handoffFrom ? { ...input, carryTranscript: true } : input);
   }
 

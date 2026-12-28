@@ -73,6 +73,7 @@ export function contextOfRoute(route: Route, titles: ReadonlyMap<string, string>
     case "library": return { key: "library", label: "Library", prompt: "The user is looking at the library, the list of all their pages. list_pages and search show them." };
     case "meetings": return { key: "meetings", label: "Meetings", prompt: "The user is looking at their meeting notes. list_meetings and read_meeting show them." };
     case "graph": return { key: "graph", label: "Graph", prompt: "The user is looking at the graph of links between their pages. backlinks and related show the links of a page." };
+    case "templates": return { key: "templates", label: "Templates", prompt: "The user is looking at the templates: ready-made pages and databases, and the ones they saved from their own pages." };
     case "trash": return { key: "trash", label: "Trash", prompt: "The user is looking at the Trash. list_trash shows what is in it." };
     case "project": {
       const name = projectName?.(route.id)?.trim();

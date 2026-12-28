@@ -53,5 +53,9 @@ export function PropertyPicker({ title, properties, selected, onPick, none, chil
 /** Nach der Wahl eines Felds springt der Fokus in die neue Regel, damit man gleich weitertippt. */
 export function focusRule(root: HTMLElement | null, selector: string) {
   const all = root?.querySelectorAll<HTMLElement>(selector);
-  all?.[all.length - 1]?.focus({ preventScroll: true });
+  const field = all?.[all.length - 1];
+  // Am iPad klappt eine Auswahl auf, sobald sie den Fokus bekommt. Dort bekommt ihn das Fenster um sie herum.
+  const at = field?.matches("select") && globalThis.matchMedia?.("(hover: none)")?.matches ? field.closest<HTMLElement>(".dbui-popover") : field;
+  if (at && at !== field) at.tabIndex = -1;
+  at?.focus({ preventScroll: true });
 }

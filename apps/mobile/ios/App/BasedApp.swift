@@ -108,9 +108,7 @@ final class BasedViewController: UIViewController, WKNavigationDelegate, WKUIDel
         let config = WKWebViewConfiguration()
         config.userContentController.addScriptMessageHandler(inbox, contentWorld: .page, name: "basedCapture")
         config.userContentController.addScriptMessageHandler(bars, contentWorld: .page, name: "basedBars")
-        // Known before the workspace loads: this shell draws Home, Inbox, Ask and Search itself (App/Screens).
-        config.userContentController.addUserScript(WKUserScript(source: "window.basedShell = { screens: true };",
-                                                                injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        tell(config.userContentController)
         config.allowsInlineMediaPlayback = true
         // "Play" is a button of SwiftUI: the web view never sees the tap that asked for the sound.
         config.mediaTypesRequiringUserActionForPlayback = []
@@ -157,7 +155,74 @@ final class BasedViewController: UIViewController, WKNavigationDelegate, WKUIDel
             browser.leadingAnchor.constraint(equalTo: view.leadingAnchor), browser.trailingAnchor.constraint(equalTo: view.trailingAnchor)
         ])
         NotificationCenter.default.addObserver(self, selector: #selector(wake), name: UIApplication.willEnterForegroundNotification, object: nil)
+        registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (shell: BasedViewController, _: UITraitCollection) in shell.grow() }
         start()
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        grow()
+    }
+
+    /// A wide iPad shows the workspace itself, and a web page knows nothing of the text size of the system. So it grows as a
+    /// whole, as far as its layout for wide windows lasts: below that the screens for a phone would come up
+    /// (phone/usePhoneLayout.ts). Those are drawn here and follow the text size by themselves.
+    /// Not `pageZoom`: on an iPad it makes the page wider than the screen and leaves the letters as small as they were.
+    private func grow() {
+        let width = view.bounds.width, room = min(width / 660, view.bounds.height / 530)
+        let most = UIDevice.current.userInterfaceIdiom == .pad ? max(room, 1) : 1
+        let zoom = (min(Self.growth(traitCollection.preferredContentSizeCategory), most) * 20).rounded(.down) / 20
+        let points = zoom > 1 ? Int((width / zoom).rounded(.up)) : nil
+        guard points != window?.points || points != nil && width != window?.width else { return }
+        window = points.map { (points: $0, width: width) }
+        let control = browser.configuration.userContentController
+        // Once for the next page that loads, and once for the one that is there.
+        control.removeAllUserScripts()
+        tell(control)
+        browser.evaluateJavaScript(viewport)
+    }
+    /// How many of its own points the page is wide, and on how many of the screen. Nil as long as they are the same.
+    private var window: (points: Int, width: CGFloat)?
+
+    /// What the workspace has to know before it loads.
+    private func tell(_ control: WKUserContentController) {
+        // This shell draws Home, Inbox, Ask and Search itself (App/Screens).
+        control.addUserScript(WKUserScript(source: "window.basedShell = { screens: true };", injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        if window != nil { control.addUserScript(WKUserScript(source: viewport, injectionTime: .atDocumentStart, forMainFrameOnly: true)) }
+    }
+
+    /// Sets the width of the page, as soon as it says one itself (index.html). The largest scale only holds until iOS has
+    /// taken it on; after that two fingers may enlarge the page again.
+    private var viewport: String {
+        let scale = window.map { String(format: "%.4f", $0.width / CGFloat($0.points)) } ?? "1", width = window.map { String($0.points) } ?? "device-width"
+        return """
+        (() => {
+          const next = "width=\(width), initial-scale=\(scale), minimum-scale=\(scale), viewport-fit=cover", held = next + ", maximum-scale=\(scale)";
+          const set = () => {
+            const tag = document.querySelector("meta[name=viewport]");
+            if (!tag) return false;
+            tag.content = held;
+            setTimeout(() => { if (tag.content === held) tag.content = next; }, 500);
+            return true;
+          };
+          if (set()) return;
+          const watch = new MutationObserver(() => { if (set()) watch.disconnect(); });
+          watch.observe(document, { childList: true, subtree: true });
+        })();
+        """
+    }
+
+    /// About as much as the body text of iOS grows, and never smaller than the design.
+    private static func growth(_ size: UIContentSizeCategory) -> CGFloat {
+        switch size {
+        case .extraLarge: 1.1
+        case .extraExtraLarge: 1.2
+        case .extraExtraExtraLarge: 1.35
+        case .accessibilityMedium: 1.5
+        case .accessibilityLarge: 1.7
+        case .accessibilityExtraLarge, .accessibilityExtraExtraLarge, .accessibilityExtraExtraExtraLarge: 1.9
+        default: 1
+        }
     }
 
     /// While the app slept, iOS may have closed the door the workspace loads its parts through.

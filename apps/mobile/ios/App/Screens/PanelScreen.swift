@@ -49,6 +49,7 @@ struct PanelScreen: View {
             }
         }
         .screenList()
+        .environment(\.firm, !store.swipesRows("panel:" + page))
         .scrollDismissesKeyboard(.interactively)
         // A name or an amount turns into a field where it stands: the hand writes on.
         .onChange(of: writes) { _, field in if let field { focus = field } }
@@ -184,7 +185,7 @@ struct FormLine: View {
             Button { store.tap(part, row) } label: {
                 HStack(spacing: 8) {
                     RowLine(row: row, lines: 3, chosen: chosen)
-                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Palette.quiet).accessibilityHidden(true)
+                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Palette.quiet).dynamicTypeSize(...DynamicTypeSize.accessibility1).accessibilityHidden(true)
                 }
             }
             .tint(.primary).accessibilityAddTraits(chosen ? .isSelected : []).modifier(HoldMenu(store: store, part: part, row: row))

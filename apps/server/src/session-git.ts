@@ -6,6 +6,7 @@ import {mkdtemp,realpath,rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {cliRefusal,CodingError,pathWithin,type CodingSessions} from "@based/brain";
+import {workOf} from "./coding-work.js";
 import {error,json,type Router} from "./router.js";
 
 type Tree={cwd:string;root:string;branch:string;base:string};
@@ -79,7 +80,7 @@ export function registerSessionGit(router:Router,coding:CodingSessions){
       const account=typeof b.account==="string"?b.account:undefined;
       coding.profile?.(agent,account);
       const tree=await work.prepare(b.cwd);
-      const view=await coding.create({agentId:agent.id,cwd:tree.cwd,account});
+      const view=await coding.create({agentId:agent.id,cwd:tree.cwd,account,work:workOf(b.work)});
       return json(view,view.state==="failed"?502:201);
     }catch(e){return e instanceof CodingError?error(e.message,e.status):error("Check the project folder and permissions.",409);}
   },{bodyLimit:4096});

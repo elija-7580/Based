@@ -2,7 +2,33 @@
 
 Open Settings → AI models → Agent programs. Discovery checks the executable on the server's PATH without running it. Install and sign in with the vendor yourself. Select Enable for an installed entry or enter a trusted custom command and plain arguments. Start a session in Coding. Removal only changes the list of saved programs. Legacy server overrides remain in force. The Mac app and server prefer `claude-agent-acp` and `codex-acp` when available on the server's PATH at startup. For each missing adapter, Based keeps the existing `npx` command below. The first launch through npx may download that package. No separate adapter installation is required.
 
-Copy setup supplies a local stdio connection. Claude Code and Codex receive a CLI command. For clients accepting the common mcpServers format use the supplied JSON. For other clients enter `based` as executable and `mcp` as its sole argument. Put the Based CLI on the client's PATH first. See [MCP configuration](mcp.md) for permissions and remote use.
+Copy setup supplies a local stdio connection. Claude Code, Codex and OpenCode receive `based connect …` (next section). For clients accepting the common mcpServers format use the supplied JSON. For other clients enter `based` as executable and `mcp` as its sole argument. Put the Based CLI on the client's PATH first. See [MCP configuration](mcp.md) for permissions and remote use.
+
+## Your own Claude Code, Codex or OpenCode takes tasks from Based
+
+Run `based connect claude`, `based connect codex` or `based connect opencode` on the computer where the program is installed. Then say in a new session, for example, “Take my next task from Based.” The program is the unmodified one with your own sign-in. Based never sees that sign-in.
+
+| Part | Claude Code | Codex | OpenCode 1.x |
+| --- | --- | --- | --- |
+| Access, written by the program's own `mcp add`, no token stored there | `~/.claude.json` | `~/.codex/config.toml` | `~/.config/opencode/opencode.jsonc` |
+| Instructions (skill) | `~/.claude/skills/based` | `~/.agents/skills/based` | `~/.config/opencode/skills/based` |
+| Automatic status | hooks in `~/.claude/settings.json` | hooks in `~/.codex/hooks.json`, after you trust them under `/hooks` | `~/.config/opencode/plugins/based.js` |
+
+The agent registers with `create_run` (`external`, `agent_name`, `taskID`), reports with `update_run` and files its result on the task, which then waits in review. It never closes the task. The hooks report what a model forgets: it waits for you, works again, or its session ended without a result. A run stopped in Based is noticed within about 30 seconds of work, and the agent is told to stop. Hooks do nothing while no session works on a run (`~/.config/based/agent-runs`), never decide about a permission, and always exit successfully.
+
+An existing `based` entry, a skill of your own and invalid settings files are left alone. `based connect … --no-hooks` skips the automatic status. `based disconnect …` removes instructions and hooks and names the command that removes the access.
+
+Checked on 28 December 2026 with Claude Code 2.1.358, Codex 0.180.0 and OpenCode 1.19.6 against a scripted stand-in for the model: take a task, report the result, stop with a question, stop from Based. Not checked with a real sign-in. The Codex hooks ran with their trust prompt bypassed. OpenCode 2 has a different plugin interface and gets access and instructions only. The first start of OpenCode 1.x with any plugin downloads files and took about 90 seconds in the test environment.
+
+Herdr, Orca and T3 Code start these same programs with your configuration, so sessions there should have the connection too. That was not checked with a real sign-in.
+
+## Coding on a task or a project
+
+A project can have a code folder (Edit project → Code folder). Its tasks then show “Start coding”. With “Show agent details” on in Settings, every task shows it. The new session gets the task with its notes, starts in the project's folder and stays linked to the task: the task shows whether the agent works or waits for you, and you can answer its permission requests there. If the server that runs the session also holds the workspace, the agent gets Based's own tools as well.
+
+A session never files a result by itself. “Add result to task…” in the session puts the agent's last answer in front of you to edit, adds it to the task and moves the task to In review. Ending a session without that leaves the task as it is. Stopping the run in Based stops the agent's current turn, and the session stays open.
+
+The folder is a path on the computer that runs the session. Agents that Based runs in the background do not use it yet.
 
 ## Capability and test matrix
 
@@ -57,16 +83,45 @@ ACP in a cell means the Based client implements the operation if the adapter sup
 | Stakpak | ACP | `stakpak acp` | ACP | ACP | ACP inbox | Cancel | Handover | Adapter dependent | Events if offered | Registry only |
 | VT Code | ACP | `vtcode acp` | ACP | ACP | ACP inbox | Cancel | Handover | Adapter dependent | Events if offered | Registry only |
 | Hermes, custom commands | ACP | Owner enabled | ACP | ACP | ACP inbox | Cancel | Handover | Adapter dependent | Events if offered | Custom registration only |
-| Herdr 0.9.5 | Local JSON socket 22 | Task and optional worktree | Explicit | Recent 60 lines | In Herdr | In Herdr | In Herdr | Program default | Unknown | Fake socket |
+| Herdr 0.9.5 | Local JSON socket 22 | Task as start argument, optional worktree | When ready | Screen, every 3 s | In Herdr | Esc in Herdr | In Herdr | Program default | Unknown | Real Herdr 0.9.5 with Claude Code 2.1.358 and a scripted stand-in for the model |
+| T3 Code, source of 28 Dec 2026 | Its command `t3 thread …` | Task as first message, optional worktree | When ready, never while it waits | Last messages, every 3 s | In T3 Code | In T3 Code | In T3 Code | Provider and model, or default of the project | Unknown | Real T3 Code from source with Claude Code and a scripted stand-in for the model |
+| Orca 1.4.214 | Its command `orca … --json` | Task as first message, optional worktree | When ready, never while it waits | Conversation, every 3 s | In Orca | In Orca | In Orca | Settings in Orca | Unknown | Real Orca server from source with Claude Code and a scripted stand-in for the model |
 | Any compatible tool client | MCP | Client starts based mcp | Client | Client | Client and Based permissions | Client | Client | Client | Client | Setup text only |
 
 The offline command index is a projection of [ACP registry metadata](https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json) ([Apache 2.0](https://github.com/agentclientprotocol/registry/blob/main/LICENSE)). Run `node scripts/update-agent-registry.mjs` and review the command names and arguments before release. Local executable names inferred from package names may differ by distribution. Packages, icons and launch scripts are excluded.
 
 ## Herdr
 
-Agents → Runtimes has one switch. It starts off. Based checks the [default Unix socket](https://herdr.dev/tui/docs/socket-api/) and [Herdr 0.9.5 protocol](https://github.com/herdrdev/herdr/blob/v0.9.5/docs/next/api/herdr-api.schema.json) for each operation. Only agents reporting an allowed coding folder appear. There is no remote socket selector. The new-task flow uses the server user's existing program setup. Separate Based login profiles require using Coding for launches.
+Turn on “Connect to Herdr” in Coding → Setup or in Agents → Runtimes. It starts off. Based talks to the [default Unix socket](https://herdr.dev/tui/docs/socket-api/) of the user who runs the server and expects protocol 22 ([Herdr 0.9.5](https://github.com/herdrdev/herdr/blob/v0.9.5/docs/next/api/herdr-api.schema.json)). Only agents in folders allowed for Coding are shown. Changes arrive by themselves. If Herdr is closed, Coding says so and connects again when it is back.
 
-Select a task, choose a folder and write the prompt. After inspecting the result, add the displayed text to the task as a comment if appropriate. This association lasts while Runtimes stays open. Nothing marks the task done. Herdr estimates activity from the screen. A blocked agent needs a person in Herdr. A lost connection requires checking the pane before sending again.
+- **Start.** “Runs in: Herdr” appears in the start form, with or without a task. Based opens a workspace, or a worktree, and passes the task as a start argument of the program. The program uses the sign-in of the user who runs the server. With separate Based login profiles, start in Based instead. Line breaks become Unicode line separators, because Herdr takes no control characters there. The text therefore also lands in the shell history of that pane.
+- **At the task.** The task shows whether the agent works or waits. The server keeps this up to date when it holds the workspace, otherwise the open app does. If the agent is connected to Based (see above), it can file its result itself. Otherwise use “Add result to task…”.
+- **Questions.** You answer them in Herdr. “Open in Herdr” brings the pane to the front on the computer where Herdr runs. Based never answers a question and refuses to send text while the screen shows one, also when Herdr reports the agent as idle.
+- **Stop.** Sends Esc to a working agent. The pane stays open. When the pane is closed, the run at the task ends without a result.
+
+Herdr derives “working” and “ready” from the screen. Ready does not mean that the work succeeded.
+
+## T3 Code
+
+Turn on “Connect to T3 Code” in Coding → Setup or in Agents → Runtimes. It starts off. Based runs T3 Code's own command for scripts, `t3 thread`, as the user who runs the server. If the command is missing, run `npx t3 install` once on that computer. T3 Code has to be running there.
+
+- **What is shown.** Open threads of T3 Code projects that are a folder allowed for Coding, or a Git repository directly inside one. T3 Code's command has no list of projects, so Based asks folder by folder. Threads you settled in T3 Code are left out.
+- **Delay.** The command reports no changes by itself, so Based looks again: every few seconds while a thread works, every half minute when all are quiet, every ten minutes in folders without a project. Expect a new state after about 5 to 8 seconds.
+- **Start.** “Runs in: T3 Code” appears in the start form. A folder that is not a T3 Code project yet becomes one. You choose the default of the project or one of the listed models. Accounts and permission mode are those of T3 Code. A project there can be set to full access, and the agent then asks nothing.
+- **Questions.** You answer them in T3 Code. It would take a sent message as the answer to an open question, so Based refuses to send while a thread waits.
+- **Open.** “Open in T3 Code” brings up the project in its desktop app, not the single thread.
+- **Stop.** Only in T3 Code, because the command offers no way to interrupt.
+
+## Orca
+
+Turn on “Connect to Orca” in Coding → Setup or in Agents → Runtimes. It starts off. Based runs Orca's own command (`orca`, on Linux `orca-ide`) as the user who runs the server. Orca has to be running there. Based never opens it.
+
+- **What is shown.** Chats and terminal agents in projects whose folder is allowed for Coding, including their worktrees, which Orca keeps elsewhere. Agents on other computers connected to Orca are left out. Based looks again every 5 seconds.
+- **Start.** “Runs in: Orca” lists the agents turned on in Orca. Whether it becomes a chat or a terminal is decided by your setting in Orca, as are account, model and permissions. Orca starts Claude Code without permission prompts unless you change that there. A folder that is not a project in Orca yet becomes one. A worktree is created by Orca, with the setup steps of that project.
+- **If a terminal asks something first,** for example whether to trust the folder, Orca cannot hand over the task. Based says so after up to a minute. Answer in Orca, then start again.
+- **Questions.** You answer them in Orca. Based refuses to send while an agent waits, and Orca itself refuses it too.
+- **Open.** “Open in Orca” asks its window to show the agent. Without an open window, Based says so.
+- **Stop.** Only in Orca. Its command has no way to interrupt a chat.
 
 ## Coding worktrees
 

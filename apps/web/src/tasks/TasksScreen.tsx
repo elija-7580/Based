@@ -30,7 +30,7 @@ import { Icon } from "../icons.js";
 import { AreaActions } from "../shell/AreaActions.js";
 import { useAreaView } from "../shell/areaView.js";
 import { AreaSection, AreaSidebar, useAreaSidebarShown } from "../shell/areaSidebar.js";
-import { needsUser, taskRetryBlock } from "@based/brain";
+import { needsUser, taskRetryBlock, untouchedIssue } from "@based/brain";
 import type { NativeListFrame } from "../mobile/NativeList.js";
 import { approvalSentence } from "@based/brain/home";
 import { tasksRuntime } from "./runtime.js";
@@ -227,6 +227,8 @@ function Requests({ target, client, state, onReview }: { target: string | undefi
   const waiting = openApprovals(snap, ui.approvals);
   const level = snap ? budgetLevel(snap.spentEUR, snap.main.monthlyBudgetEUR) : "ok";
 
+  // Issues, mit denen noch niemand etwas angefangen hat, stehen unter „GitHub issues“, nicht zwischen den Aufträgen.
+  const requests = (snap?.tasks ?? []).filter((t) => t.id === target || !untouchedIssue(t.data));
   return (
         <VStack gap={5}>
           <VStack gap={1}>
@@ -259,11 +261,11 @@ function Requests({ target, client, state, onReview }: { target: string | undefi
             </VStack>
           ) : null}
 
-          {!snap ? loadError ?? <Skeleton height={80} /> : snap.tasks.length === 0 ? (
+          {!snap ? loadError ?? <Skeleton height={80} /> : requests.length === 0 ? (
             <EmptyState title="No requests yet" description="What you ask for on Home appears here, with its steps and costs." isCompact />
           ) : (
             <VStack ref={list} gap={3} as="ul" className="task-list" aria-label="Tasks">
-              {snap.tasks.map((t) => (
+              {requests.map((t) => (
                 <TaskCard key={t.id} task={t} target={t.id === target} runs={runsByTask.get(t.id) ?? []} problem={problems[t.id]} projectName={projectName}
                   onAnswer={(o) => act(t.id, () => rt.runner.answer(t.id, o))()} onConfirm={act(t.id, () => rt.runner.confirm(t.id))} onDismiss={act(t.id, () => rt.runner.dismiss(t.id))}
                   onUndo={act(t.id, () => rt.runner.undo(t.id))} onRetry={act(t.id, () => rt.runner.retry(t.id))} onOpen={(id) => { location.hash = "page-" + id; }} />
