@@ -48,10 +48,15 @@ final class BasedUITests: XCTestCase {
     /// One finger from here to there. A slow simulator hands over a drag in one piece now and then, and then nothing moves.
     /// What the app got stands in NOTES ("Touch … after n moves"). A second try has to do; its picture says that one got lost.
     private func drag(_ from: XCUICoordinate, to end: XCUICoordinate, _ name: String, velocity: XCUIGestureVelocity = .default, until done: () -> Bool) -> Bool {
-        for turn in 1...2 {
+        var tries = 0
+        for turn in 1...4 {
+            let lost = XCTDarwinNotificationExpectation(notificationName: "com.friedrich-ulrich.based.next.finger-lost")
             from.press(forDuration: 0.05, thenDragTo: end, withVelocity: velocity, thenHoldForDuration: 0.1)
             if done() { return true }
             photo("LOST-\(name)-\(turn)")
+            // A finger that Xcode took away doesn't count (`tap`).
+            if XCTWaiter().wait(for: [lost], timeout: 0.1) != .completed { tries += 1 }
+            if tries == 2 { return false }
         }
         return false
     }
@@ -93,7 +98,12 @@ final class BasedUITests: XCTestCase {
             return
         }
         let wanted = capsule(name)
-        for _ in 0..<5 where !wanted.exists { bar("native-back", line: line) }
+        // On a busy Mac the way back takes seconds, and the button of the screen being left is still there to be asked for.
+        // Whoever looks at the screen waits until it stands before going back once more.
+        for turn in 0..<5 {
+            if turn == 0 ? wanted.exists : wanted.waitForExistence(timeout: 5) { break }
+            bar("native-back", line: line)
+        }
         press(wanted, "capsule \(name)", line: line)
     }
     private func capsule(_ name: String) -> XCUIElement {
@@ -564,6 +574,8 @@ final class BasedUITests: XCTestCase {
             text.typeText("- Light\nHeating\n\n## Costs\nRent and van\n1. Keys\nBoxes\n\n")
             wanted += "Light|Heating|Costs|Rent and van|Keys|Boxes|"
             pause(1.5)
+            // A busy Mac holds the app up for seconds while the keys wait in line. They all have to arrive, however late.
+            for _ in 0..<16 where said != wanted + "|" { pause(0.5) }
             XCTAssertEqual(said, wanted + "|", "Round \(turn)")
             if said != wanted + "|" { photo("22b-typing-\(turn)"); break }
         }
@@ -941,6 +953,107 @@ final class BasedUITests: XCTestCase {
         photo("67-remind")
     }
 
+    /// iOS ends an app whenever it likes. What was begun stands there again: a comment, a new task, an event, an answer to a mail
+    /// (Astra F161, F162).
+    func testBegun() throws {
+        try launch(mail: true)
+        let any = { (id: String) in self.app.descendants(matching: .any)[id].firstMatch }
+        let entry = app.textFields["list-entry"].firstMatch
+        // Only tasks have comments.
+        let open = {
+            self.row("Order the van")
+            let page = self.app.textViews["page-text"].firstMatch, comment = any("row-comment")
+            XCTAssertTrue(page.waitForExistence(timeout: 15), "The task is not a page of iOS")
+            self.pause(1.5)
+            for _ in 0..<6 where !(comment.exists && comment.isHittable) { page.swipeUp(velocity: .slow); self.pause(0.6) }
+            self.press(comment, "Write a comment")
+        }
+        tab("Tasks")
+        create()
+        XCTAssertTrue(entry.waitForExistence(timeout: 8), "No field for a new task")
+        entry.typeText("Order the van\n")
+        pause(0.8)
+        entry.typeText("\n")
+        open()
+        let write = any("row-write")
+        XCTAssertTrue(write.waitForExistence(timeout: 5), "No field for the comment")
+        write.typeText("Ask about the piano")
+        app.terminate()
+
+        try launch(mail: true)
+        tab("Tasks")
+        open()
+        XCTAssertTrue(write.waitForExistence(timeout: 5), "No field for the comment after a new start")
+        XCTAssertEqual(write.value as? String, "Ask about the piano", "The comment is gone")
+        photo("32-comment-again")
+        press(app.buttons["Cancel"].firstMatch, "Cancel")
+        tab("Tasks")
+        create()
+        XCTAssertTrue(entry.waitForExistence(timeout: 8), "No field for a new task")
+        entry.typeText("Return the keys")
+        app.terminate()
+
+        try launch(mail: true)
+        tab("Tasks")
+        XCTAssertTrue(entry.waitForExistence(timeout: 10), "The task begun is gone")
+        XCTAssertEqual(entry.value as? String, "Return the keys")
+        photo("32b-task-again")
+        press(entry, "the task begun")
+        entry.typeText("\n")
+        pause(0.8)
+        entry.typeText("\n")
+        XCTAssertTrue(find("Return the keys").waitForExistence(timeout: 8), "The task was not added")
+        tab("Search")
+        row("Calendar")
+        XCTAssertTrue(any("calendar-view").waitForExistence(timeout: 15), "The calendar is not drawn by SwiftUI")
+        create()
+        let title = any("form-title"), place = any("form-location")
+        XCTAssertTrue(title.waitForExistence(timeout: 8), "No form for a new event")
+        pause(0.8)
+        title.typeText("Flat viewing")
+        press(place, "Location")
+        place.typeText("Mill Street 4")
+        app.terminate()
+
+        try launch(mail: true)
+        tab("Search")
+        row("Calendar")
+        XCTAssertTrue(any("calendar-view").waitForExistence(timeout: 15), "The calendar is not drawn by SwiftUI")
+        create()
+        XCTAssertTrue(title.waitForExistence(timeout: 8), "No form for a new event after a new start")
+        pause(1)
+        photo("32c-event-again")
+        XCTAssertEqual(title.value as? String, "Flat viewing", "The title is gone")
+        XCTAssertEqual(place.value as? String, "Mill Street 4", "The place is gone")
+        press(any("form-save"), "Add")
+        XCTAssertTrue(any("form-save").waitForNonExistence(timeout: 8), "The form stayed")
+
+        let named = { (words: String) in self.app.buttons.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch }
+        tab("Search")
+        row("Mail")
+        press(named("Offsite planning"), "the conversation")
+        press(any("thread-reply"), "Reply")
+        let text = any("compose-text")
+        XCTAssertTrue(text.waitForExistence(timeout: 8), "No sheet to write in")
+        pause(1)
+        text.typeText("Hi Mara, I bring the")
+        pause(1)
+        app.terminate()
+
+        try launch(mail: true)
+        tab("Search")
+        row("Mail")
+        press(named("Offsite planning"), "the conversation")
+        // The answer opens by itself where it was left; on a slow simulator that takes a moment.
+        if !text.waitForExistence(timeout: 5) { press(any("thread-reply"), "Reply") }
+        XCTAssertTrue(text.waitForExistence(timeout: 8), "The answer does not open again")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "No keyboard for the answer")
+        pause(0.8)
+        text.typeText(" markers.")
+        photo("32d-answer-again")
+        XCTAssertTrue((text.value as? String ?? "").hasPrefix("Hi Mara, I bring the markers."), "What is written on stands elsewhere: \(text.value as? String ?? "")")
+    }
+
     /// Chats: the list, a conversation with steps and a table, a request, an answer that runs and is stopped.
     func testChat() throws {
         try launch()
@@ -1229,10 +1342,14 @@ final class BasedUITests: XCTestCase {
         let poster = named("Poster for the launch"), code = named("Faster first start"), group = app.buttons["Team, Poster for the launch"].firstMatch
         XCTAssertTrue(poster.waitForExistence(timeout: 8) && code.waitForExistence(timeout: 5), "The table has no groups")
         XCTAssertEqual(group.value as? String, "Design")
+        // The row to drop on lay half under the bottom row, and there the list rolls away below the finger.
+        spot(0.5, 0.62).press(forDuration: 0.05, thenDragTo: spot(0.5, 0.42), withVelocity: .slow, thenHoldForDuration: 0.3)
+        pause(1)
         let middle = CGVector(dx: 0.5, dy: 0.5)
-        poster.coordinate(withNormalizedOffset: middle).press(forDuration: 1, thenDragTo: code.coordinate(withNormalizedOffset: middle), withVelocity: .slow, thenHoldForDuration: 0.6)
+        poster.coordinate(withNormalizedOffset: middle).press(forDuration: 1.6, thenDragTo: code.coordinate(withNormalizedOffset: middle), withVelocity: .slow, thenHoldForDuration: 1.6)
         for _ in 0..<10 where group.value as? String != "Code" { pause(0.5) }
-        XCTAssertGreaterThan(poster.frame.midY, named("Draw the new icons").frame.midY, "The row did not move")
+        // Below the heading of its new group, not only below the first row of the old one.
+        XCTAssertGreaterThan(poster.frame.midY, named("Code").frame.midY, "The row did not move")
         photo("82c-table-moved")
         XCTAssertEqual(group.value as? String, "Code", "The cell still says the group it came from")
         show("Sheet")
@@ -1812,7 +1929,7 @@ final class BasedUITests: XCTestCase {
         }
         box("Drafts")
         press(named("Packing list"), "the draft")
-        press(any("thread-review"), "Continue draft")
+        press(any("thread-review"), "Edit draft")
         XCTAssertTrue(text.waitForExistence(timeout: 10), "The draft does not open")
         XCTAssertEqual(any("compose-subject").value as? String, "Packing list")
         let kept = text.value as? String ?? ""

@@ -89,6 +89,7 @@ ersetzt sie die Liste.
 Block liegt ganz in einem Kasten mit runden Ecken (`radius-sm`, 7 % `ink`), nie nur eine Linie links. Menüs am Desktop
 sind auf Apple-Systemen Glas: `glass-fill` deckt 60 %, dahinter Unschärfe; die Seite scheint durch. Mehrere
 ausgewählte Blöcke hintereinander bilden einen Kasten. Tests: `e2e/marquee.spec.ts`, `e2e/page-work.spec.ts`.
+Ein Rechtsklick-Menü zeigt alle Befehle auf einmal und scrollt erst am Fensterrand (`tall`); Auswahllisten scrollen früher.
 
 **12 · Eine beschriftete Leiste mit festen Plätzen.** Links steht eine einzige Leiste (`sidebar`, der einzige getönte
 Streifen) mit sieben Bereichen in Worten: Home, Inbox, Tasks, Calendar, Mail, Agents, Library (Elija, 24. 12. 2026:
@@ -647,6 +648,7 @@ Die Android-App (`apps/android`) zeichnet dieselben Schirme aus denselben Beschr
 Compose. Aufbau, Maße, Farben, Zeichen und Figuren sind die der iPhone-App. Abweichungen, weil Android es so macht:
 
 - Zurück geht die Geste oder Taste von Android: erst Menü oder Tastatur, dann Blatt, dann Schirm. Nur auf Home verlässt sie die App.
+- Seitlich wischen wechselt auf dem ersten Schirm eines Tabs zum Tab daneben, der Schirm folgt dem Finger (Elija, 28. 12. 2026). Das gilt auch auf den Zeilen, ihre Aktionen stehen dort im Menü beim Halten; überall sonst wischen die Zeilen wie bisher. Was selbst quer rollt, geht vor. Am ersten und letzten Tab geschieht nichts, „Gestures“ aus schaltet es ab.
 - Menüs, Blätter und Rückfragen sind die von Material 3 in den Farben von Based, ohne deren Schatten und Tönungen.
 - Schrift ist die des Systems und folgt der eingestellten Schriftgröße.
 - Vibration nutzt die vordefinierten Muster des Geräts, mit denselben Bedeutungen (`Haptics.kt`).
@@ -813,6 +815,7 @@ Jede Zeile ist ein Element, das es genau einmal gibt. „Baustein“ ist der Nam
 | **Läufe als Datenbank** | `RunsDatabase` (`apps/web/src/team/RunsDatabase.tsx`, Agents → Runs, Taste 7, seit 24. 12. 2026; ersetzt das eigene Lauf-Board vom 11. 12.) | Die Läufe der Agenten sind eine gewöhnliche Datenbank „Runs“ (`ensureWorkspaceRuns`, `props.tracker: "runs"`): jeder Lauf eine Zeile und Seite, das Ergebnis ist der Seiteninhalt. Der Reiter zeigt sie über `slots.DatabaseView` wie jede Datenbank, ohne eigene Bausteine: Ansicht „Board“ nach Status (Queued · Needs you · Working · Done · Failed · Stopped, leere Spalten ausgeblendet, Karte mit Titel, Agent, Summary) und Tabelle „All runs“. Suche, Filter, Sortierung, Gruppierung und Tasten kommen aus `packages/database-ui`. Zeilen legt nur ein Lauf an, und seine Felder (Status, Agent, Started …) lassen sich nicht von Hand setzen: kein „New“, kein „Duplicate“, kein Ziehen zwischen den Spalten (`logic/appRows.ts`, seit 26. 12. 2026); eigene Felder, Name und Ansichten bleiben frei. Auf der Zeilenseite steht unter dem Inhalt der Abschnitt „Run“ (`RunRow`, siehe „Ergebnis eines Laufs“). Liegt die Datenbank im Papierkorb: `BasedEmpty` mit „Restore“ |
 | **Issues-Board** | `IssuesBoard` (`apps/web/src/tasks/IssuesBoard.tsx`, Tasks → GitHub issues, seit 22. 12. 2026; Aufbau nach Multicas Board, eigener Code) | Dieselben Spalten und Karten wie das Lauf-Board, fünf nebeneinander: New · Needs you · Working · Review · Closed (Closed die neuesten 30); unter der Mindestbreite rollt das Board seitlich, nie die Seite. Karte: `#Nummer` (`meta`; ab zwei Repositories mit Namen), Titel zwei Zeilen, Ergebnis oder Fehler zwei Zeilen, Fuß nur, was die Spalte nicht schon sagt („for 12 min“, „Failed 6 min ago“), Agent als Bild rechts. Eine Zeile darüber: Suche, Repository (ab zwei), rechts für die gewählte Karte „Assign“ (A, Menü) und „Open on GitHub“ (O). Enter öffnet das Seitenblatt mit ganzem Ergebnis, „Open run“ und dem Schließen auf GitHub. Der Eintrag in der Leiste steht nur da, wenn es Issues gibt |
 | **Datumszelle** | `DateEditor` (`packages/database-ui/src/cells/CellEditor.tsx`) mit `DateCalendar` (`@based/ui/native`, seit 22. 12. 2026) | Das Monatsblatt steht fest im Popover unter dem Feld, kein zweites Aufklappen. Der Fokus bleibt im Feld: tippen, ↑/↓ Woche, ⌥←/→ Tag, Bild↑/↓ Monat, Enter nimmt den Tag und schließt. Mit Endtag setzt der Kalender das Feld, in dem man zuletzt war. Wochenbeginn aus Settings → Language & region, auch in allen anderen Based-Kalendern |
+| **Checkliste** | `FirstDays` (`apps/web/src/home/FirstDaysList.tsx`, seit 27. 12. 2026; aus, bis der Build mit `BASED_FIRST_DAYS=on` sie einschaltet) | Ein kurzer Weg in wenigen Schritten, nur am Rechner: auf Home unter „Needs you“, ohne KI über dem Titel der Startseite. Abschnitt ohne Karte: `heading`, rechts „1 of 4 done“ in `meta` und „Hide“ (`ghost`, mit Undo). Je Schritt eine Zeile mit Linie `line`, Abstand `space-3`: Kreis (`StatusCircle`, `open` oder `done`), Titel `ui` kräftig (getan: `muted`, normal), ein Satz `description`. Nur ein Schritt, der jetzt geht, trägt eine Bedienung: Feld mit „Add“ unter dem Text oder Knöpfe rechts (`secondary`, daneben höchstens ein `ghost`), in schmalen Spalten (≤ 28rem) unter dem Text. Ein Schritt für später nennt rechts in `meta` den Tag statt eines gesperrten Knopfs. Kein Blau, kein Balken, keine Figur. Nach einer Antwort geht der Fokus zum nächsten Schritt. Ist alles getan, steht „All done“ und „Close“ da, beim nächsten Besuch nichts mehr |
 | **Nachfrage am Lauf** | `.agent-follow-up` (Lauf-Seite `apps/web/src/home/AgentDetail.tsx`, unter dem Ergebnis, seit 11. 12. 2026; Vorbild Orca) | Nur bei beendeten Läufen von Agenten und Routinen: Abschnitt mit Überschrift „Follow up“, ein Satz in `description` (fertig: „Give the agent a next step …“, gescheitert: „Tell the agent what to do differently …“), `BasedTextArea` „Next step“ (3 Zeilen) und „Send follow-up“ (`primary`, ⌘↵). Legt einen neuen Lauf desselben Agenten bzw. Squads an (`parentID` = dieser Lauf, Auftrag mit früherer Aufgabe und Ergebnis) und öffnet ihn. „Retry“ im Kopf gilt für jeden gescheiterten oder gestoppten Lauf, den der Runner startet. Seit 12. 12.: Tastenleiste `agent-keys` unter den Knöpfen (A / D Freigabe, R Retry, ⇧⌫ Stop, F Nachfrage, Esc zurück); Brotkrumen und Esc führen auf Agents → Runs (`#team-runs`), bei Läufen aus Home nach Home. Jeder Reiter im Bereich Agents steht in der Adresse (`#team-<reiter>`) und ist ein eigener Schritt für Zurück (seit 25. 12. 2026) |
 | **Ergebnis eines Laufs** | `RunResultPage` (`apps/web/src/home/RunResultPage.tsx`) und die Zeile der Datenbank „Runs“ (`team/RunRow.tsx`), seit 24. 12. 2026 | Das Ergebnis ist der Inhalt einer gewöhnlichen Seite im Editor (formatiert, zu bearbeiten, zu kommentieren); darunter der Abschnitt „Run“ mit `StatusCircle` und Wort, Freigabe (`BasedApproval`), Knöpfen `secondary`/`ghost` und der Nachfrage (`BasedTextArea`, ein `primary`). Die Notiz je Zeile (`ResultReview`, 11. 12. 2026) gibt es nicht mehr. **Ein Lauf öffnet überall als seine Seite:** die Adresse `#agent-<id>` (Home, Eingang, Plans, Agents, Routinen, Projekte, Chat) führt über `team/RunRoute.tsx` auf die Zeilenseite. Das ganze Protokoll (Zeitachse, Bahnen, Prüfung von GitHub und Antworten) bleibt unter `#agentlog-<id>`, erreichbar über den `ghost`-Knopf „Full log“ im Abschnitt „Run“; nur „Watch“ bei einem laufenden Lauf öffnet es direkt. Zwischen Seitentext und Abschnitt „Run“ steht kein leerer Schreibraum (Ende des Editors `--space-6`, `tasks.css`, gilt für jede Zeilenseite mit Aktivität). |
 | **Squad-Bild** | `SquadMap` (`apps/web/src/team/SquadMap.tsx`, Agents → Squads) | Ohne eigene Fläche (seit 22. 12. 2026). Leitung oben, Mitglieder in einer Reihe darunter, verbunden wie ein Organigramm mit 1-px-Linien `line`; eine gerade laufende Übergabe in `ink`. Über jedem Mitglied die Zahl der Übergaben der letzten sieben Tage in `meta`. Karten weiß mit 1-px-Kante, 18rem breit: Kreis, Name, Zustand mit Laufzeit in `meta`, darunter die Aufgabe über die ganze Breite in höchstens zwei Zeilen; anklickbar nur, wenn es einen Lauf zu öffnen gibt. Zeigt Agenten, keine Läufe. Seit 25. 12. 2026 zum Anfassen (`SquadsBoard`): Karten lassen sich ziehen, „Add agent“ steht rechts am Namen des Squads, darüber liegen alle Agenten als Marken (`.seat-chip`, `md`) |
@@ -985,6 +988,8 @@ Die Tabellenzeile verwendet am Ende für die Tastatureingabe ein `BasedField` mi
 
 Die Leiste verteilt ihre Orte gleichmäßig. Search öffnet dieselbe Suche wie ⌘K und zeigt dort die übrigen Orte (siehe „Telefon“ Punkt 6). Home, Inbox, Mikrofon, Tasks sofern verfügbar und Search erhalten jeweils mindestens die Berührungsfläche `--phone-hit`, auch auf kleinen Telefonen. Bestehende Schriftwahl und Sicherheitsabstände gelten weiter.
 
+Quick Find lernt wie Alfred (28. 12. 2026): Was man zu einer Eingabe öffnet, steht beim nächsten Mal zu derselben Eingabe oben, vier Wochen lang und nur auf diesem Gerät (`shell/searchHabits.ts`). Oft Geöffnetes rückt vor, aber nie vor einen genau so heißenden Titel. Befehle, die Agenten beauftragen, lernt es nicht. Anfangsbuchstaben finden Titel („bkf“) und werden markiert. Zwischen zwei Buchstaben wird die Liste nie leer: Das Vorige bleibt höchstens 200 ms ganz stehen, danach nur, was noch passt. Enter wartet auf die Treffer der Eingabe.
+
 Quick Find verwendet auf dem Telefon einen `BasedIconButton` „Close search“ neben dem Suchfeld. Die Tastenerklärungen gehören zur Desktopansicht. Esc und der Tipp auf den Hintergrund bleiben verfügbar. Die Fläche zum Schließen verwendet dasselbe Mindestmaß wie die Navigation.
 
 ### 17.12. · Aufnahme und Ablage (J3, O03)
@@ -1064,6 +1069,10 @@ In der Planung auf Home nennt die Zeile auch bei ausgeblendeten Details, dass ne
 - BasedMenu kann wie der Workspace-Wechsler in Notion den sichtbaren Namen und einen kleinen Pfeil
   als Auslöser verwenden. Der volle Name bleibt zugänglich, lange Titel weichen der Nachbaraktion.
   Name und Pfeil bilden ein Fokusziel. Das bestehende Menü übernimmt Escape und die Pfeiltasten.
+- Ein Treffer der Einstellungssuche führt zur Zeile selbst (seit 28. 12. 2026): sie rollt in die Mitte, hat den Fokus und
+  liegt auf `selected`, bis zum nächsten Klick oder Tastendruck. Keine Bewegung, kein Rahmen, der Wert ändert sich nicht.
+  Suchwörter (`keywords`) heißen wie die Zeile; ein anderes Wort nennt sie dazu: `["Dark mode", "Theme"]`. Einzelne
+  Einträge einer Seite (Connections) meldet der Abschnitt über `items`.
 - Eine Aktion aus dem Menü und ein Treffer derselben Einstellung zeigen wie bei Linear denselben
   Abschnitt. Der Sprung geht zur erlaubten Aktion oder zur fehlenden Voraussetzung. Die Einladung
   erfordert eine bewusste Bestätigung. Keine zweite Kopplungsoberfläche.
@@ -1222,6 +1231,24 @@ immer da, bei Einzelnem auch, was das Erlauben auslöst. Endgültig löschen, se
 dem Text des Agenten, und die Antwort gilt nur der Fassung, die zu sehen war (`revision`). Danach steht je Ergebnis eine Zeile
 („Allowed“, „Denied“, „Didn’t work“). Dieselbe Rückfrage steht nur unter der letzten Antwort, die sie nennt.
 Der Verlauf rollt über die ganze Breite der Fläche; die Bildlaufleiste liegt an ihrem Rand, nicht mitten im Fenster.
+
+### Zugang im Chat (28.12.2026)
+
+Braucht ein Agent ein Passwort, einen Token oder einen SSH-Schlüssel, bittet er mit `secret_request`. Unter seiner fertigen
+Antwort steht dann das geschützte Feld (`SecretAskCard` in `secrets/SecretForm.tsx`), ohne Kasten und ohne den Fokus zu nehmen:
+
+- `StatusCircle` „needs“, „Sign-in needed: Name“, darunter der Grund des Agenten. **Wofür der Zugang gilt, kommt vom Server**
+  und steht halbfett über den Knöpfen, nie nur im Text des Agenten.
+- Ein `BasedField` vom Typ `password` nimmt Schlüssel und Passwort; bei SSH darunter „Choose key file…“. Die Passphrase
+  erscheint erst, wenn der Schlüssel eine hat. Fehler stehen am Feld, das Getippte bleibt.
+- Haken „Use without asking me each time“, aus. Die Folge steht dabei.
+- Rechts „Not now“, dann als einziger blauer Knopf „Save and continue“ (der Agent macht gleich weiter) oder „Save“. Danach
+  bleibt eine Zeile: „Saved Web server“ oder „Not shared“.
+- Selbst hinterlegen: „More → Hand over a password or key…“ öffnet dasselbe Formular über dem Eingabefeld
+  (`BasedInlineForm`), in der iPhone-App als Blatt. Verwaltet wird unter Settings → Connections → Passwords and keys.
+- Steht in einer Nachricht ein Schlüssel im Klartext, hält der Chat einmal an: „Send anyway“ oder „Store safely…“. Erst wenn
+  er sicher liegt, ersetzt sein Name ihn im Entwurf.
+- Kein Wert erscheint je wieder: kein „anzeigen“, kein „kopieren“, auch nicht in den Einstellungen.
 
 ### Unterbrochen und gescheitert (24.12.2026)
 

@@ -230,6 +230,8 @@ class BoardField(context: Context, private val store: Store, private val doc: Bo
         if (old?.tool != next.tool || old.hand != next.hand || old.present != next.present || old.readOnly != next.readOnly) last = null
         // Nothing can be changed from here on: what the finger has begun ends.
         if (next.readOnly == true && old?.readOnly != true || next.present != null && old?.present == null) letGo()
+        // The field closes first, or the place to go to would still wait for it.
+        if (next.edit == null && writer != null) write(null)
         val look = next.look
         if (look != null) { if (look.rev != looked) go(look) else if (uncovers) report() }
         else if (looked != 0 || old == null) { looked = 0; greet() }
@@ -757,7 +759,7 @@ class BoardField(context: Context, private val store: Store, private val doc: Bo
                 val frame = doc.over.selection?.let(sight::place)
                 if (now.tool != "select" || !doc.over.handles || frame == null) return false
                 val inside = frame.holds(point)
-                val room = if (inside) min(22.0, min(frame.w, frame.h) / 5) else 22.0
+                val room = if (inside) min(22.0, min(frame.w, frame.h) / 5) else 24.0
                 // Those that are drawn, and they are drawn around it with a distance of 2.
                 val near = boardHandles(frame, min(frame.w, frame.h) >= 32).minBy { it.far(point) }
                 drag = if (near.far(point) <= room) Drag(near, near.x - point.x, near.y - point.y, grab = false, begun = false)
@@ -966,7 +968,7 @@ class BoardField(context: Context, private val store: Store, private val doc: Bo
     private fun tapped(point: BoardPoint) {
         // Beside the text it is done.
         if (writer != null) { hand(false); return }
-        if (looked == 0 || doc.renews) return
+        if (looked == 0 || !doc.whole || doc.renews) return
         val now = SystemClock.uptimeMillis()
         val first = last
         if (first != null && now - first.time < 350 && first.sight == sight && first.at.far(point) < 24 && model?.present == null) {
@@ -1006,13 +1008,12 @@ class BoardField(context: Context, private val store: Store, private val doc: Bo
         val old = writer
         if (old != null) {
             writer = null
-            // It closes without anybody having heard of these words, or they came after the text was handed over.
-            val text = old.text.toString()
-            if (text != old.known) tell("rest", old.edit.key, text, old.high)
-            old.close()
-            if (edit == null) { keyboard.hideSoftInputFromWindow(windowToken, 0); old.clearFocus() }
-            // The picture with the new text follows in a moment. Until then the words stay.
-            postDelayed({ removeView(old) }, 120)
+            old.typed = {}
+            old.handed = true
+            rest(old)
+            if (edit == null) keyboard.hideSoftInputFromWindow(windowToken, 0)
+            // The picture with the new text follows in a moment. Until then the words stay, and so does what the keyboard still brings.
+            postDelayed({ rest(old); old.close(); if (edit == null) old.clearFocus(); removeView(old) }, if (closed) 0 else 120)
         }
         name()
         if (edit == null || width == 0 || closed) { sync(); return }
@@ -1037,6 +1038,12 @@ class BoardField(context: Context, private val store: Store, private val doc: Bo
         val free = (wide - frame.w * k) / 2
         // One wider than the screen begins at its edge, where the first words stand.
         move(BoardSight.at(k, BoardPoint(frame.x, frame.y), BoardPoint(if (edit.center == true) free else max(16.0, free), max(24.0, (half - frame.h * k) / 2))))
+    }
+
+    /** It closes without anybody having heard of these words, or they came after the text was handed over. */
+    private fun rest(old: BoardWriter) {
+        val text = old.text.toString()
+        if (text != old.known) { old.known = text; tell("rest", old.edit.key, text, old.high) }
     }
 
     /** `covers`: from the lower edge up to where the text may stand. */
@@ -1065,7 +1072,7 @@ class BoardField(context: Context, private val store: Store, private val doc: Bo
             // Nobody answered: what was written stays in the field.
             when ((answer as? JsonPrimitive)?.booleanOrNull) { null -> now.handed = false; false -> write(null); true -> now.known = text }
         }
-        // While it is handed over nothing can be written in it. Without an answer it opens again.
+        // Without an answer it can be handed over once more.
         later(8000) { if (writer === now) now.handed = false }
     }
 

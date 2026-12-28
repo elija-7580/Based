@@ -81,7 +81,7 @@ internal fun TableView(shell: Shell, name: String, list: ListModel, entry: Strin
                     rest.forEach { (column, width) -> Box(Modifier.width(width).fillMaxHeight().padding(horizontal = 12.dp), side(column)) { ColumnName(column.label) } }
                 }
                 Line()
-                LazyColumn(Modifier.fillMaxWidth().weight(1f).semantics { testTag = "list-table" }, contentPadding = endRoom(56.dp)) {
+                LazyColumn(Modifier.fillMaxWidth().weight(1f).overKeys().semantics { testTag = "list-table" }, contentPadding = endRoom(56.dp)) {
                     list.sections.distinctBy { it.id }.forEach { section ->
                         section.title?.let { title -> item(section.id + "-head", "head") { GroupHead(shell, title, section, list.seat, Modifier.pinned(state).width(seen).padding(horizontal = Margin + 4.dp)) } }
                         val rows = store.rows(section.rows, "list:" + list.page).distinctBy { it.id }

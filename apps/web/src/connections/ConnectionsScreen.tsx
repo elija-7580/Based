@@ -85,6 +85,7 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
   useEffect(() => {
     const want = connectIntent.take();
     if (want?.startsWith("part:")) return setCategory(want);
+    if (want?.startsWith("row:")) return setCurrent(want.slice(4));
     const offer = want ? offers.find((o) => o.id === want) : undefined;
     if (offer) setOpen({ kind: "add", offer });
   }, []);
@@ -164,6 +165,8 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
     setCurrent(key);
     if (key) queueMicrotask(() => listRef.current?.querySelector(`[data-row="${CSS.escape(key)}"]`)?.scrollIntoView({ block: "nearest" }));
   };
+  // Treffer der Einstellungssuche: Filter weg, damit die Zeile zu sehen ist, und auswählen (Enter öffnet sie).
+  useEffect(() => connectIntent.onShow((row) => { setScope("all"); setCategory("all"); setQuery(""); setOpen(undefined); setCurrent(row); }), []);
   const act = useRef({ run, pick, select, setOpen });
   act.current = { run, pick, select, setOpen };
   useEffect(() => {

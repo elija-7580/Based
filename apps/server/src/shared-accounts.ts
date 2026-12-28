@@ -10,6 +10,7 @@
 //    bleibt der Record im Arbeitsbereich.
 //  - API-Schlüssel von KI-Anbietern, wenn der Mensch das am Formular so gewählt hat.
 //  - Links abonnierter Kalender (die Adresse ist dort das Geheimnis).
+//  - Passwörter, Schlüssel und Tokens, die ein Agent benutzen, aber nie sehen darf (secrets.ts).
 //  - Infomaniak kDrive (Kennung und Anwendungspasswort, kdrive.ts).
 //  - Eigene Dienste: MCP-Server und APIs auch im eigenen Netz, Programme am Server der Mac-App (own-services.ts) und
 //    Verweise auf einen Mac, der sie für diesen Server erreicht (bridge.ts).
@@ -24,6 +25,7 @@ import { KDriveClient, KDriveError, type KDriveLogin } from "./kdrive.js";
 import { MailVault } from "./mail/store.js";
 import { BridgeHub } from "./bridge.js";
 import { apiReply, checkService, ownProblem, OwnServiceError, ownRequest, ProgramHost, signedHeaders, type OwnCheck, type OwnGrant, type OwnSend, type OwnSignIn, type ProgramGrant } from "./own-services.js";
+import { SecretStore, type AskRow, type SecretRow } from "./secrets.js";
 
 /** Nach so langer Zeit ohne Record im Arbeitsbereich wird die Anmeldung dazu vergessen. */
 const ORPHAN_MS = 7 * 86_400_000;
@@ -61,8 +63,8 @@ interface ConnectionRow { own?: OwnInfo; /** Nur am Mac: versiegelter Schlüssel
 interface ModelRow { kind: string; baseURL?: string; models: string[]; sealed: string; savedAt: number }
 interface CalendarRow { id: string; name: string; host: string; zone?: string; paused?: true; sealed: string; savedAt: number }
 interface KDriveRow { driveID: string; email: string; sealed: string; savedAt: number; signIn?: true; chat?: true; agents?: true }
-/** `kdrive` fehlt in Dateien vor dem 26.12.2026. */
-interface FileData { v: 1; connections: ConnectionRow[]; models: ModelRow[]; calendars: CalendarRow[]; kdrive?: KDriveRow }
+/** `kdrive` fehlt in Dateien vor dem 26.12.2026, `secrets` und `secretAsks` vor dem 28.12.2026. */
+interface FileData { v: 1; connections: ConnectionRow[]; models: ModelRow[]; calendars: CalendarRow[]; kdrive?: KDriveRow; secrets?: SecretRow[]; secretAsks?: AskRow[] }
 
 export interface SharedConnectionInfo {
   id: string; url: string; auth: ConnectionGrant["auth"];
@@ -132,11 +134,18 @@ export class SharedAccounts {
   readonly bridge = new BridgeHub();
   private readonly programs = new ProgramHost();
   private readonly tickets = new Map<string, { at: number; check: OwnCheck; grant: OwnGrant | ProgramGrant }>();
+  /** Zugänge für Agenten (secrets.ts), in derselben Datei und mit demselben Schlüssel. */
+  readonly secrets: SecretStore;
 
   constructor(private readonly o: SharedAccountsOptions = {}) {
     this.vault = new MailVault(o.keyFile);
     this.request = o.fetch ?? fetch;
     this.now = o.now ?? Date.now;
+    this.secrets = new SecretStore({
+      rows: () => this.data.secrets ?? [], asks: () => this.data.secretAsks ?? [],
+      save: (rows, asks) => { this.data.secrets = rows; this.data.secretAsks = asks; this.store(); },
+      seal: (aad, value) => this.seal(aad, value), open: (aad, sealed) => this.open(aad, sealed), now: this.now, fetch: this.request,
+    });
     if (!o.file || !existsSync(o.file)) return;
     try {
       const raw = JSON.parse(readFileSync(o.file, "utf8")) as Partial<FileData>;
@@ -150,12 +159,14 @@ export class SharedAccounts {
 
   onChange(fn: () => void): () => void { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; }
 
+  private store() {
+    if (!this.o.file) return;
+    const tmp = `${this.o.file}.tmp`;
+    writeFileSync(tmp, JSON.stringify(this.data), { mode: 0o600 });
+    renameSync(tmp, this.o.file);
+  }
   private save() {
-    if (this.o.file) {
-      const tmp = `${this.o.file}.tmp`;
-      writeFileSync(tmp, JSON.stringify(this.data), { mode: 0o600 });
-      renameSync(tmp, this.o.file);
-    }
+    this.store();
     for (const fn of this.listeners) fn();
   }
   private seal(aad: string, value: unknown) { return Buffer.from(this.vault.seal(aad, JSON.stringify(value))).toString("base64"); }
@@ -233,7 +244,7 @@ export class SharedAccounts {
     const grant = t.grant.auth === "own" ? { ...t.grant, ...(readOnly ? { readOnly } : {}) } : t.grant;
     const signIn = grant.auth === "own" ? grant.signIn : undefined;
     const label = signIn?.type === "header" ? signIn.name : signIn?.type === "basic" ? signIn.user : undefined;
-    return this.store(id, t.check.service === "program" ? `program:${id}` : t.check.url, grant, {
+    return this.storeOwn(id, t.check.service === "program" ? `program:${id}` : t.check.url, grant, {
       service: t.check.service, actions: t.check.described ? t.check.total : 0,
       ...(signIn ? { signIn: signIn.type } : {}), ...(label ? { label } : {}), ...(grant.auth === "own" && grant.network ? { network: true as const } : {}), ...(readOnly ? { readOnly: true as const } : {}),
       ...(this.canRunPrograms ? { computer: computerName() } : {}), ...(input.bridge ? { bridge: true as const } : {}),
@@ -241,9 +252,9 @@ export class SharedAccounts {
   }
   /** Am Based-Server: der Dienst läuft auf einem Mac, der ihn mit `key` bedient. */
   putBridge(id: string, input: { url: string; key: string; computer: string; service: OwnInfo["service"]; actions: number; readOnly?: boolean | undefined }): SharedConnectionInfo {
-    return this.store(id, input.url, { auth: "bridge", key: input.key }, { service: input.service, actions: input.actions, computer: input.computer, ...(input.readOnly ? { readOnly: true as const } : {}) });
+    return this.storeOwn(id, input.url, { auth: "bridge", key: input.key }, { service: input.service, actions: input.actions, computer: input.computer, ...(input.readOnly ? { readOnly: true as const } : {}) });
   }
-  private store(id: string, url: string, grant: ConnectionGrant, own: OwnInfo, bridgeKey?: string): SharedConnectionInfo {
+  private storeOwn(id: string, url: string, grant: ConnectionGrant, own: OwnInfo, bridgeKey?: string): SharedConnectionInfo {
     this.programs.stop(id);
     this.proposals.delete(id);
     const row: ConnectionRow = { id, url, auth: grant.auth, own, sealed: this.seal(`mcp:${id}:${url}`, grant), savedAt: this.now(), ...(bridgeKey ? { bridgeKey: this.seal(`bridge:${id}`, bridgeKey) } : {}) };

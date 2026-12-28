@@ -13,7 +13,10 @@ import { Icon, type IconName } from "../icons.js";
 import type { Route } from "../shell/router.js";
 import { aiSetting } from "../shell/ai.js";
 import { settingsPageVisible } from "../shell/beta.js";
-import { takeSettingsSection } from "../shell/quickCommands.js";
+import { takeSettingsSection, type SettingsTarget } from "../shell/quickCommands.js";
+import { registerBuiltinConnections } from "../connections/builtin.js";
+import { connectIntent } from "../connections/intent.js";
+import { reveal } from "./settings/reveal.js";
 import { devViewPref, syncConfig } from "../shell/storage.js";
 import { listedSettingsPages, resolveSettingsPage, searchSettings, settingsDeeper, settingsHome, settingsHost, settingsNavigation, settingsParent, settingsParts, SETTINGS_PAGES, visibleSettingsPages, type SettingsHit } from "../shell/settings.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
@@ -27,6 +30,7 @@ import { settingsRegistry } from "./settings/registry.js";
 import { registerBuiltinSettings } from "./settings/sections.js";
 import "../brain/BrainSettings.js";
 import "../connections/settingsSection.js";
+import "../secrets/settingsSection.js";
 import "../desktop/LocalServerSection.js";
 import "../desktop/AIAppsSection.js";
 import "../desktop/AIRequestsSection.js";
@@ -90,13 +94,15 @@ function SettingsContent({ page: pageID, value, onChange, client, state, onNavig
   const [active, setActive] = useState(0);
   const hits = searchSettings(query, pages, settingsRegistry, view);
   const cur = Math.min(active, Math.max(0, hits.length - 1));
-  const target = useRef<string | undefined>(undefined);
+  const target = useRef<SettingsTarget | undefined>(undefined);
+  const revealed = useRef<(() => void) | undefined>(undefined);
+  useEffect(() => () => revealed.current?.(), []);
   // Adresse einer Seite, die auf einer anderen erscheint: dort zu ihrem ersten Abschnitt.
   const arrival = asked.id !== page.id ? settingsRegistry.sectionsFor(asked.id, view)[0]?.id : undefined;
   const arrived = useRef<string | undefined>(undefined);
   const open = (hit: SettingsHit) => {
     const pairing = hit.page === "sync" && (hit.label === "Add a device" || hit.label === "Pair a device");
-    target.current = pairing ? "pair" : hit.section;
+    target.current = pairing ? { section: "pair" } : hit.section ? { section: hit.section, ...(hit.item ? { item: hit.item } : hit.row ? { row: hit.row } : {}) } : undefined;
     searched.current = true;
     if (hit.section === "diagnostics-dev") setDeveloper(true);
     setQuery("");
@@ -162,7 +168,8 @@ function SettingsContent({ page: pageID, value, onChange, client, state, onNavig
   useEffect(() => {
     const jump = arrived.current !== asked.id ? arrival : undefined;
     arrived.current = asked.id;
-    const id = target.current ??= takeSettingsSection() ?? jump;
+    const to = target.current ??= takeSettingsSection() ?? (jump ? { section: jump } : undefined);
+    const id = to?.section;
     if (id === "diagnostics-dev") setDeveloper(true);
     if ((pairShortcut.current || id === "pair") && page.id === "sync") {
       pairShortcut.current = false;
@@ -177,21 +184,23 @@ function SettingsContent({ page: pageID, value, onChange, client, state, onNavig
       destination?.scrollIntoView({ block: "center" });
       return;
     }
-    if (!id) return;
+    if (!to || !id) return;
     const el = document.querySelector<HTMLElement>(`[data-testid="settings-section-${CSS.escape(id)}"]`);
     if (!el) return;
     target.current = undefined;
-    el.scrollIntoView({ block: "start" });
     // Wer „Import“ sucht, will importieren: der Knopf hat den Fokus, Enter öffnet den Dialog. Eine Adresse zeigt wie
     // überall auf den Abschnitt, Tab geht von dort zum selben Knopf.
-    ((id === "import-export" && searched.current ? el.querySelector<HTMLElement>("button") : null) ?? el).focus({ preventScroll: true });
+    const focus = id === "import-export" && searched.current ? el.querySelector<HTMLElement>("button") : null;
+    if (to.item && page.id === "connections") connectIntent.show(to.item);
+    revealed.current?.();
+    revealed.current = reveal(el, to, focus);
     searched.current = false;
   });
   const results = hits.length ? (
     <List density="compact" data-testid="settings-results" header={<Text type="supporting" weight="semibold" color="secondary" className="settings-nav-head">Results</Text>}>
       {hits.map((h, i) => (
         <ListItem
-          key={h.page + "/" + (h.section ?? "") + "/" + h.label}
+          key={h.page + "/" + (h.section ?? "") + "/" + (h.item ?? h.label)}
           label={<Text type="body" weight={i === cur ? "semibold" : "medium"}>{h.label}</Text>}
           description={h.where}
           isSelected={i === cur}
@@ -215,7 +224,7 @@ function SettingsContent({ page: pageID, value, onChange, client, state, onNavig
       <span className="settings-leave"><BasedButton label="Back" variant="ghost" icon={<Icon name="back" size={16} />} onClick={onClose} /><strong className="t-section">Settings</strong></span>
       <span className="settings-search" data-testid="settings-search">
         <BasedField label="Search settings" labelHidden type="search" placeholder="Search settings" value={query}
-          onChange={(v) => { setQuery(v); setActive(0); }} onKeyDown={onSearchKey} />
+          onChange={(v) => { if (settingsPageVisible("connections")) registerBuiltinConnections(client); setQuery(v); setActive(0); }} onKeyDown={onSearchKey} />
       </span>
       {searching ? <div ref={resultList}>{results}</div> : groups.map((g, group) => (
         <List key={g.id} density={narrow ? "balanced" : "compact"} {...(g.title ? { header: <Text type="supporting" weight="semibold" color="secondary" className="settings-nav-head">{g.title}</Text> } : {})}>

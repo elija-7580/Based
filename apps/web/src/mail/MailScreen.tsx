@@ -36,7 +36,7 @@ import { emlFilename } from "./attachments.js";
 import { desktopAlerts } from "../inbox/alerts.js";
 import { mailAlerts } from "./alerts.js";
 import { AttachmentPreview, InlineImages, saveAll, saveBlob } from "./AttachmentPreview.js";
-import { askReminder, BlockedNote, correspondent, ListNote, openReaderMenu, readerEntries, ReminderNote } from "./MessageNotes.js";
+import { askReminder, BlockedNote, correspondent, ListNote, moveTargets, openReaderMenu, openRowMove, rowActions, readerEntries, ReminderNote } from "./MessageNotes.js";
 import { whenText, type ReminderChoice } from "./remind.js";
 import { AccountForm } from "./AccountForm.js";
 import { fileSize, fullTime, groupByDate, linkParts, listTime, mailDocument, frameNonce, FRAME_MESSAGE, type MailDocumentOptions, prefersHtml, recipientLine, senderLine, splitQuoted } from "./body.js";
@@ -50,10 +50,10 @@ import { NEW_DRAFT } from "./store.js";
 import { SignatureDialog, useFrameStyle } from "./Signature.js";
 import { SavedSearch } from "./SavedSearch.js";
 import { fileIcon } from "./fileIcon.js";
-import { folderAccount, MAIL_VIEWS, MailSidebar, markViews, savedHere, useAreaSidebarShown, savedOf, viewLabel, dragPayload, MAIL_DRAG } from "./MailSidebar.js";
+import { folderAccount, MAIL_VIEWS, MailSidebar, markViews, savedHere, useAreaSidebarShown, savedOf, viewLabel, dragPayload, openForm, MAIL_DRAG } from "./MailSidebar.js";
 import { mailStore, originOf, type ComposeMode, type MailState, type MailStore } from "./store.js";
 import "./mail.css";
-import { objectAttr } from "../shell/objects.js";
+import { objectAttr, registerObjectLead } from "../shell/objects.js";
 import { idleFocus } from "../shell/idleFocus.js";
 import { modalOpen } from "../shell/goKeys.js";
 import { useRowGestures } from "@based/ui/native";
@@ -172,11 +172,10 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
     // Bis zum nächsten Bild kann sich alles geändert haben (WebKit: Klick auf „Undo“ lässt den Fokus fallen, dann „/“):
     // ein inzwischen gewähltes Textfeld und ein inzwischen anderer Zeiger gewinnen – sonst holte die alte
     // Zeile den Fokus aus der Suche zurück und zwei Zeilen rissen ihn sich gegenseitig weg.
-    const before = document.activeElement;
     const run = () => {
       const cursor = store.getState().cursor;
       const now = document.activeElement;
-      if ((now !== before && isText(now)) || (cursor && cursor !== id)) return;
+      if (isText(now) || (cursor && cursor !== id)) return;
       const el = document.getElementById(rowID(id));
       if (!el) { if (tries++ < 12 && cursor === id) requestAnimationFrame(run); return; }
       if (el.contains(document.activeElement)) return;
@@ -210,7 +209,7 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
   // Zeile verloren, holt sie sich den Fokus zurück, bevor die Hülle ihn auffängt (die nächste Taste landete im Suchfeld).
   const inRows = useRef(false);
   useEffect(() => {
-    const note = (e: FocusEvent) => { inRows.current = e.target instanceof Element && !!e.target.closest(".mail-rows"); };
+    const note = (e: FocusEvent) => { if (e.target instanceof Element && isText(e.target)) wantRow.current = false; inRows.current = e.target instanceof Element && !!e.target.closest(".mail-rows"); };
     document.addEventListener("focusin", note, true);
     return () => document.removeEventListener("focusin", note, true);
   }, []);
@@ -233,6 +232,10 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
     wasOpen.current = s.openId;
   }, [s.openId, focusRow, store]);
 
+  // Die Lesefläche nimmt die Auswahl ab (schmales Fenster, „Show list only“): Tasten und Knöpfe meinen dann dieselbe Mail, die man sieht.
+  const alone = !split && !!s.openId && !!s.picked?.length;
+  useLayoutEffect(() => { if (alone) store.clearPicks(); }, [alone, store]);
+
   const act = useMemo(() => {
     const target = () => { const st = store.getState(); return st.openId ?? st.cursor; };
     /** Verschieben; war die Unterhaltung offen, rückt die nächste nach – gibt es keine mehr, steht wieder die Liste. */
@@ -249,13 +252,24 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
       const id = store.moveCursor(delta);
       if (id && before.openId && id !== before.openId) void store.open(id);
     };
+    /**
+     * Antworten, stumm schalten: gilt genau einer Unterhaltung. Sind mehrere gewählt, liegt die offene verdeckt daneben und
+     * wäre das falsche Ziel (Astra E7-025).
+     */
+    const only = (what: string) => {
+      const { picked = [] } = store.getState();
+      if (picked.length > 1) { store.notify(`Select a single conversation to ${what}.`); return undefined; }
+      return picked[0] ?? target();
+    };
+    let writing = 0;
     const compose = (mode: ComposeMode) => {
-      const st = store.getState();
+      const turn = ++writing;
       if (mode === "new") return store.compose("new");
-      if (st.open) return store.compose(mode);
-      const id = st.cursor;
-      // Inzwischen eine andere Unterhaltung geöffnet: dann nicht dort antworten.
-      if (id) void store.open(id).then(() => { if (store.getState().openId === id) store.compose(mode); });
+      const id = only(mode === "forward" ? "forward it" : "reply"), st = store.getState();
+      if (!id) return;
+      if (st.open?.id === id && !st.picked?.length) return store.compose(mode);
+      // Inzwischen eine andere Unterhaltung geöffnet oder etwas anderes zu schreiben begonnen: dann nicht dort antworten.
+      void store.open(id).then(() => { const now = store.getState(); if (turn === writing && now.open?.id === id && now.composing !== NEW_DRAFT) store.compose(mode); });
     };
     /** Auf eine bestimmte Zeile (Home, End, erste Zeile); eine offene Unterhaltung wechselt mit. */
     const go = (index: number) => {
@@ -272,7 +286,7 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
     return {
       step,
       go,
-      open: () => { const id = store.getState().cursor ?? store.moveCursor(1); if (id) void store.open(id); },
+      open: () => { const id = store.getState().cursor ?? store.moveCursor(1); if (id) void (store.inDrafts() ? store.editDraft(id) : store.open(id)); },
       archive: (which?: string) => {
         const many = picked(which);
         if (many) void store.moveMany(many, "archive", (n) => (n === 1 ? "Archived" : `Archived ${n} conversations`));
@@ -286,12 +300,12 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
       unread: (which?: string) => {
         const many = picked(which);
         // Ist eine der gewählten ungelesen, werden alle gelesen; sonst alle ungelesen (wie Gmail und Superhuman).
-        if (many) { void store.setUnreadMany(many, !pickedThreads(many).some((t) => t.unread)); return; }
+        if (many) { void store.setUnreadMany(many, !pickedThreads(many).some((t) => t.unread), true); return; }
         const id = which ?? target(); if (id) void store.toggleUnread(id);
       },
       flag: (which?: string) => {
         const many = picked(which);
-        if (many) { void store.setFlaggedMany(many, pickedThreads(many).some((t) => !t.flagged)); return; }
+        if (many) { void store.setFlaggedMany(many, pickedThreads(many).some((t) => !t.flagged), true); return; }
         const id = which ?? target(); if (id) void store.toggleFlag(id);
       },
       /** ⇧L: Farbe der Flagge wählen, am Knopf der Lesefläche, sonst an der Zeile. */
@@ -299,7 +313,7 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
         const id = target(), many = picked(undefined), ids = many ?? (id ? [id] : []);
         const st = store.getState(), rows = ids.flatMap((x) => st.threads.find((t) => t.id === x) ?? (st.open?.id === x ? st.open : [])), one = rows.length === 1 ? rows[0] : undefined;
         const anchor = at ?? document.querySelector("[data-testid=mail-flag]") ?? (id ? document.getElementById(rowID(id)) : null);
-        if (anchor && ids.length) openFlagMenu(anchor, one?.flagColor, rows.some((t) => t.flagged), (color) => void store.setFlagColor(ids, color));
+        if (anchor && ids.length) openFlagMenu(anchor, one?.flagColor, rows.some((t) => t.flagged), (color) => void store.setFlagColor(ids, color, !!many));
       },
       junk: (which?: string) => {
         const many = picked(which), out = !!many?.every((id) => store.inJunk(id));
@@ -307,10 +321,10 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
         else moveAway((id) => store.junk(id), which);
       },
       /** H: das Menü mit den Zeiten, am Knopf der Lesefläche oder der Auswahl, sonst an der Zeile. */
-      remind: (which?: string) => {
+      remind: (which?: string, at?: Element) => {
         if (!store.knowsMarks()) { store.notify("Update your Based server to set reminders.", "error"); return; }
         const id = which ?? target(), many = picked(which), ids = many ?? (id ? [id] : []);
-        const anchor = document.querySelector("[data-testid=mail-remind], [data-mail-remind] button") ?? (id ? document.getElementById(rowID(id)) : null);
+        const anchor = at ?? document.querySelector("[data-testid=mail-remind], [data-mail-remind] button") ?? (id ? document.getElementById(rowID(id)) : null);
         if (!anchor || !ids.length) return;
         askReminder(anchor, store, ids, (choice) => {
           if (many) { void store.remind(many, choice); store.clearPicks(); }
@@ -320,7 +334,7 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
       /** Zeit schon gewählt (iPhone-App). */
       remindAt: (id: string, choice: ReminderChoice | null) => moveAway((x) => store.remind([x], choice), id),
       mute: () => {
-        const id = target(), t = store.getState().threads.find((x) => x.id === id) ?? store.getState().open;
+        const id = only("mute it"), t = store.getState().threads.find((x) => x.id === id) ?? store.getState().open;
         if (id && t && store.knowsMarks()) void store.setMuted(id, !t.muted);
       },
       /** x: Zeile mit dem Zeiger in die Auswahl nehmen oder heraus. */
@@ -332,6 +346,21 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
       },
     };
   }, [store]);
+
+  // Rechtsklick auf eine Zeile: dieselben Handlungen wie Tasten und Knöpfe. Auf einer gewählten Zeile gelten sie der ganzen Auswahl.
+  useEffect(() => registerObjectLead("mail", (ref, el) => {
+    const st = store.getState(), rows = st.picked?.includes(ref.id) ? st.threads.filter((t) => st.picked!.includes(t.id)) : st.threads.filter((t) => t.id === ref.id);
+    if (!el.classList.contains("mail-row") || !root.current?.contains(el) || !rows.length) return [];
+    const which = st.picked?.includes(ref.id) ? undefined : ref.id;
+    return rowActions({
+      s: st, store, rows, act: {
+        compose: (mode) => void store.open(ref.id).then(() => { if (store.getState().openId === ref.id) store.compose(mode); }),
+        archive: () => act.archive(which), trash: () => act.trash(which), unread: () => act.unread(which), flag: () => act.flag(which), junk: () => act.junk(which), remind: () => act.remind(which, el),
+        move: () => openRowMove(el, moveTargets(store.getState(), store, rows)),
+        flagColor: () => openFlagMenu(el, rows.length === 1 ? rows[0]!.flagColor : undefined, rows.some((t) => t.flagged), (color) => void store.setFlagColor(rows.map((t) => t.id), color)),
+      },
+    });
+  }), [store, act]);
 
   // Codex-Review F08: in der geteilten Ansicht hört nur die aktive Hälfte auf die Tasten
   const paneActive = useContext(ActivePane);
@@ -361,8 +390,8 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
         else if (e.key.toLowerCase() === "f" && !e.shiftKey) { e.preventDefault(); act.search(); }
         return;
       }
-      // „Redirect to“ und die Felder einer gespeicherten Suche kennen ihre Tasten selbst (Esc schließt sie).
-      if (t?.closest(".mail-redirect, .mail-saved-form")) return;
+      // „Redirect to“, das Link-Feld samt Knopf und die Felder einer gespeicherten Suche kennen ihre Tasten selbst (Esc schließt sie).
+      if (t?.closest(".mail-redirect, .mail-saved-form, .mail-rich-link")) return;
       const done = () => { e.preventDefault(); e.stopPropagation(); };
       // Ein Anhang ist offen: Esc und Leertaste führen zurück, die Pfeile blättern; antworten oder archivieren tut hier nichts.
       if (st.preview && !isText(t)) {
@@ -373,8 +402,8 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
       }
       if (isText(t)) {
         if (e.key !== "Escape") return;
-        // Das Link-Feld und offene Vorschläge schließen zuerst sich selbst, nicht die ganze Antwort.
-        if (t?.closest(".mail-rich-link") || t?.getAttribute("aria-expanded") === "true") return;
+        // Offene Vorschläge schließen zuerst sich selbst, nicht die ganze Antwort.
+        if (t?.getAttribute("aria-expanded") === "true") return;
         done();
         if (t?.closest(".mail-composer")) {
           const mode = st.composing && st.drafts[st.composing]?.mode;
@@ -429,7 +458,7 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
         case "!": done(); act.junk(); return;
         case "l": done(); act.flag(); return; // „s“ gehört der Hülle (geteilte Ansicht)
         case "L": done(); act.flagColor(); return;
-        case "p": if (st.openId) { done(); void printConversation(store); } return; // ⌘P gehört der Suche der Hülle
+        case "p": if (st.picked?.length) { done(); store.notify("Open a single conversation to print it."); } else if (st.openId) { done(); void printConversation(store); } return; // ⌘P gehört der Suche der Hülle
         case "r": done(); act.compose("reply"); return;
         // Allen antworten ist ⇧R: A heißt auch hier „zuweisen“ (der Knopf im Kopf der Unterhaltung, shell/actionKeys.ts).
         case "R": done(); act.compose("replyAll"); return;
@@ -541,7 +570,7 @@ type Actions = {
   flag: (id?: string) => void;
   flagColor: (at?: Element) => void;
   junk: (id?: string) => void;
-  remind: (id?: string) => void;
+  remind: (id?: string, at?: Element) => void;
   pick: () => void;
   compose: (mode: ComposeMode) => void;
 };
@@ -618,7 +647,8 @@ function AccountDialog({ s, store }: { s: MailState; store: MailStore }) {
   const d = s.accountDialog;
   const account = d?.mode === "edit" ? s.accounts.find((a) => a.id === d.id) : undefined;
   const [removing, setRemoving] = useState(false);
-  const close = () => store.showAccountDialog(undefined);
+  // Ein spätes „gespeichert“ schließt nur das eigene Formular.
+  const close = () => { if (store.getState().accountDialog === d) store.showAccountDialog(undefined); };
   if (!d || (d.mode === "edit" && !account)) return null;
   return (
     <>
@@ -660,19 +690,7 @@ function ListEmpty({ s, label }: { s: MailState; label: string }) {
 }
 
 function MoveMenu({ s, store, rows }: { s: MailState; store: MailStore; rows: MailThreadSummary[] }) {
-  const first = rows[0];
-  if (!first || rows.some(r => r.accountId !== first.accountId)) return null;
-  const current = first.origin ?? originOf(s.selection);
-  const items: BasedMenuItem[] = s.folders.flatMap(folder => {
-    if (folder.accountId !== first.accountId || folder.role === "drafts" || folder.role === "sent") return [];
-    const destination = folder.role === "other" ? folder.path : folder.role;
-    if (destination === current || folder.path === current) return [];
-    const label = folder.role === "other" ? folder.path : folder.name;
-    return [{ label, onSelect: () => {
-      store.clearPicks();
-      void store.moveMany(rows.map(row => row.id), destination, count => "Moved " + count + " to " + label);
-    } }];
-  });
+  const items: BasedMenuItem[] = moveTargets(s, store, rows).map(({ label, run }) => ({ label, onSelect: run }));
   return items.length ? <BasedMenu label="Move to" items={items} variant="ghost" /> : null;
 }
 
@@ -758,7 +776,7 @@ const MailRow = memo(function MailRow({ t, from, time, remindAt, noReply, cursor
         if (e.metaKey || e.ctrlKey) { e.preventDefault(); store.togglePick(t.id); store.setCursor(t.id); return; }
         if (e.shiftKey) { e.preventDefault(); window.getSelection()?.removeAllRanges(); store.pickRange(t.id); store.setCursor(t.id); return; }
         void store.open(t.id);
-      }} onFocus={() => store.setCursor(t.id)} onMouseEnter={() => onHover(t.id)}>
+      }} onDoubleClick={() => { if (store.inDrafts()) void store.editDraft(t.id); }} onFocus={() => store.setCursor(t.id)} onMouseEnter={() => onHover(t.id)}>
       <span role="gridcell" className="mail-row-select" onClick={e => e.stopPropagation()}>
         <span className="mail-row-dot" aria-hidden="true" />
         <BasedIconButton label={(picked ? "Deselect " : "Select ") + (t.subject || "conversation")} pressed={picked}
@@ -843,8 +861,10 @@ const ThreadList = memo(function ThreadList({ client, s, store, act, compact, ta
   ];
   const several = s.accounts.length > 1;
   const broken = sel.accountId ? s.accounts.find((a) => a.id === sel.accountId && a.state === "reconnect") : s.accounts.find((a) => a.state === "reconnect");
-  const issue = s.deliveryIssues?.[0];
-  const moreIssues = (s.deliveryIssues?.length ?? 1) - 1;
+  const issues = s.deliveryIssues?.filter((e) => !sel.accountId || e.accountId === sel.accountId) ?? [];
+  const issue = issues[0], moreIssues = issues.length - 1;
+  // Unter allen Konten gehört dazu, von wem: zwei gescheiterte Mails können sonst gleich aussehen.
+  const issueFrom = issue && several && !sel.accountId ? s.accounts.find((a) => a.id === issue.accountId)?.email : undefined;
   const onRange = useCallback((r: { end: number }) => { const st = store.getState(); if (st.more && r.end >= st.threads.length - 4) void store.loadMore(); }, [store]);
 
   // Reiter: sechs Ansichten; ist es eng, die ersten drei und der Rest im Menü „More“ – dort stehen auch die übrigen
@@ -853,9 +873,9 @@ const ThreadList = memo(function ThreadList({ client, s, store, act, compact, ta
   const account = folderAccount(s);
   const others = account ? s.folders.filter((f) => f.accountId === account && (f.role === "other" || f.role === "junk")) : [];
   const accountItems: BasedMenuItem[] = [
-    { label: "Add account", onSelect: () => store.showAccountDialog({ mode: "add" }) },
-    ...s.accounts.map((a) => ({ label: several ? `${a.name} settings` : "Account settings", onSelect: () => store.showAccountDialog({ mode: "edit", id: a.id }) })),
-    ...s.accounts.map((a) => ({ label: several ? `${a.name} signature…` : "Signature…", onSelect: () => store.showSignatureDialog(a.id) })),
+    { label: "Add account", onSelect: () => openForm(store, { accountDialog: { mode: "add" } }) },
+    ...s.accounts.map((a) => ({ label: several ? `${a.name} settings` : "Account settings", onSelect: () => openForm(store, { accountDialog: { mode: "edit", id: a.id } }) })),
+    ...s.accounts.map((a) => ({ label: several ? `${a.name} signature…` : "Signature…", onSelect: () => openForm(store, { signatureDialog: a.id }) })),
   ];
   // Eigene Ordner: anlegen im Konto der Ansicht; umbenennen und löschen nur, wenn gerade ein eigener Ordner gewählt ist.
   const own = ownMailbox(s);
@@ -923,7 +943,7 @@ const ThreadList = memo(function ThreadList({ client, s, store, act, compact, ta
     const notes: NativeNote[] = [
       ...(broken ? [{ id: "broken", symbol: "exclamationmark.triangle", danger: true as const, lines: [`${broken.name} cannot connect. ${broken.stateText ?? ""}`.trim()], buttons: [{ id: "retry", label: s.retrying === broken.id ? "Connecting…" : "Retry", ...(s.retrying === broken.id ? { disabled: true as const } : {}) }, { id: "fix", label: "Fix" }] }] : []),
       ...(issue ? [{ id: "issue", symbol: "exclamationmark.triangle", danger: true as const, title: (issue.state === "failed" ? "Not sent: " : "May not have been sent: ") + (issue.subject || "No subject"),
-        lines: [(issue.state === "failed" ? (issue.reason ?? "").replace(/^Not sent\. /, "") : "Check Sent before sending it again.") + (moreIssues > 0 ? ` ${moreIssues} more in Scheduled.` : "")].filter((x) => x.trim()),
+        lines: [(issueFrom ? `From ${issueFrom}. ` : "") + (issue.state === "failed" ? (issue.reason ?? "").replace(/^Not sent\. /, "") : "Check Sent before sending it again.") + (moreIssues > 0 ? ` ${moreIssues} more in Scheduled.` : "")].filter((x) => x.trim()),
         buttons: [...(issue.state === "failed" ? [{ id: "retry", label: "Retry" }, { id: "edit", label: "Edit" }] : []), { id: "dismiss", label: "Dismiss" }] }] : []),
       ...(saved ? [{ id: "saved", symbol: "magnifyingglass", lines: [`Searches all mail for ${saved.q}.`], buttons: [{ id: "edit", label: "Edit" }] }] : s.saved !== undefined && q ? [{ id: "save", symbol: "magnifyingglass", lines: ["Keep this search as a mailbox, or sort new mail with it."], buttons: [{ id: "save", label: "Save search" }] }] : []),
     ];
@@ -994,7 +1014,7 @@ const ThreadList = memo(function ThreadList({ client, s, store, act, compact, ta
         // Abnahme D2: was nach den Sekunden zum Abbrechen nicht hinausging, steht hier – nicht nur als Zahl im Kopf.
         <p className="t-desc mail-note" role="alert" data-testid="mail-delivery-issue" data-state={issue.state}>
           <span className="mail-note-text">
-            {issue.state === "failed" ? "Not sent: " : "May not have been sent: "}“{issue.subject || "No subject"}”{issue.first ? ` to ${issue.first}` : ""}{issue.recipients > 1 ? ` +${issue.recipients - 1}` : ""}.
+            {issue.state === "failed" ? "Not sent: " : "May not have been sent: "}“{issue.subject || "No subject"}”{issue.first ? ` to ${issue.first}` : ""}{issue.recipients > 1 ? ` +${issue.recipients - 1}` : ""}{issueFrom ? ` from ${issueFrom}` : ""}.
             {" "}{issue.state === "failed" ? (issue.reason ?? "").replace(/^Not sent\. /, "") : "Check Sent before sending it again."}
             {moreIssues ? ` ${moreIssues} more in Scheduled.` : ""}
           </span>
@@ -1046,7 +1066,8 @@ function Reader({ client, s, quiet, store, act, covered, native = false }: { /**
   useEffect(() => {
     if (composing) requestAnimationFrame(() => scroller.current?.querySelector(".mail-composer")?.scrollIntoView({ block: "nearest" }));
   }, [composing]);
-  // Eine andere Unterhaltung beginnt oben.
+  // Eine andere Unterhaltung beginnt oben, ohne das Formular der vorigen.
+  useEffect(() => { setRedirecting(undefined); }, [s.openId]);
   useEffect(() => { if (scroller.current) scroller.current.scrollTop = 0; }, [s.openId]);
 
   const [ask, setAsk] = useState({ link: 0, task: 0 });
@@ -1081,9 +1102,11 @@ function Reader({ client, s, quiet, store, act, covered, native = false }: { /**
   const subject = summary?.subject.trim() || "(no subject)";
   const at = s.threads.findIndex((t) => t.id === id);
   const last = thread && store.answerable(thread.messages);
-  const saved = thread?.messages.filter((m) => store.canReview(m)).at(-1);
+  const drafts = thread?.messages.filter((m) => store.canReview(m)) ?? [], saved = drafts.at(-1);
   const many = !!last && new Set([...last.to, ...last.cc, last.from].map((a) => a.address.toLowerCase()).filter((a) => !self.has(a))).size > 1;
   const draft = s.drafts[id];
+  // Ein Entwurf wird geschrieben, nicht beantwortet.
+  const onlyDrafts = !!thread?.messages.length && thread.messages.every((m) => store.isDraft(m));
   // Eine angefangene Antwort an alle braucht ihren Knopf, auch wenn die letzte Nachricht nur einen Absender hat.
   const toAll = many || store.unfinished(id, "replyAll");
   const marks = store.knowsMarks();
@@ -1094,12 +1117,13 @@ function Reader({ client, s, quiet, store, act, covered, native = false }: { /**
     const menu: BasedMenuItem[] = [
       ...(thread ? readerEntries({ store, thread, from: correspondent(thread.messages, self), inJunk: store.inJunk(id), onJunk: () => act.junk(id), onPrint: () => void printConversation(store), onRedirect: undefined }) : [])
         .flatMap((e): BasedMenuItem[] => ("run" in e && e.run ? [{ label: e.label, ...(e.danger ? { danger: true } : {}), onSelect: () => { void e.run!(); } }] : "separator" in e ? [{}] : [])),
+      ...drafts.slice(0, -1).map((m) => ({ label: `Continue draft from ${fullTime(m.date)}`, onSelect: () => store.reviewCopy(m) })),
       ...(thread && mayAssign ? [{}, { label: "Assign to agent…", onSelect: () => setAssigning(id) }] : []),
     ];
     return <>
       <NativeThread key={id} s={s} store={store} client={client} thread={thread} title={subject} frame={frame} acts={{ ...act, remind: act.remindAt }} menu={menu}
         buttons={[
-          ...(saved ? [{ id: "review", label: "Continue draft", primary: true as const }] : []),
+          ...(saved ? [{ id: "review", label: "Edit draft", primary: true as const }] : []),
           { id: "reply", label: continues("reply", "reply", "Reply"), symbol: "arrowshape.turn.up.left" }, ...(toAll ? [{ id: "replyAll", label: continues("replyAll", "reply all", "Reply all"), symbol: "arrowshape.turn.up.left.2" }] : []),
           { id: "forward", label: continues("forward", "forward", "Forward"), symbol: "arrowshape.turn.up.right" },
         ]} onButton={(b) => { if (b === "review") { if (saved) store.reviewCopy(saved); } else act.compose(b as ComposeMode); }} />
@@ -1134,8 +1158,14 @@ function Reader({ client, s, quiet, store, act, covered, native = false }: { /**
         <div className="mail-reader-col">
           <div className="mail-reader-head">
             <h2 className="mail-reader-subject" tabIndex={-1} title={subject}>{subject}</h2>
+            {saved ? <BasedButton label="Edit draft" variant="primary" icon={<Icon name="edit" size={16} />} onClick={() => store.reviewCopy(saved)} testID="mail-edit-draft" /> : null}
             {client && thread && <AssignSource key={thread.id} client={client} source={{ type: "mail", accountID: thread.accountId, id: thread.id, store }} variant="secondary" keys={ACTION_KEYS.assign} />}
           </div>
+          {onlyDrafts && !saved ? (
+            <p className="t-desc mail-note" data-testid="mail-draft-locked">
+              <span className="mail-note-text">This draft can’t be edited in Based: a recipient’s address is not complete, or its attachments are missing. Open it in the app it was written in.</span>
+            </p>
+          ) : null}
           {thread?.reminder ? <ReminderNote id={id} reminder={thread.reminder} store={store} onFollowUp={() => act.compose("replyAll")} /> : null}
           {s.openError ? (
             <div className="mail-list-empty" role="alert" data-testid="mail-reader-error">
@@ -1151,7 +1181,7 @@ function Reader({ client, s, quiet, store, act, covered, native = false }: { /**
             <>
               <ol className="mail-messages" aria-label={`${thread.messages.length} ${thread.messages.length === 1 ? "message" : "messages"}`}>
                 {thread.messages.map((m, i) => (
-                  <Message key={m.id} s={quiet} m={m} startOpen={i === thread.messages.length - 1 || m.unread} self={self} images={s.images.has(m.id) || !!store.sender(m.from.address)?.images} inline={s.fetched.get(m.id)} auto={s.imageMode === "auto"} proxy={store.canFetchImages()} frame={frame} store={store} client={client} />
+                  <Message key={m.id} s={quiet} m={m} startOpen={i === thread.messages.length - 1 || m.unread} self={self} images={s.images.has(m.id) || !!store.sender(m.from.address)?.images} inline={s.fetched.get(m.id)} auto={s.imageMode === "auto"} proxy={store.canFetchImages()} frame={frame} store={store} client={client} resume={m !== saved && drafts.includes(m)} />
                 ))}
               </ol>
               {redirected ? <Redirect key={redirected.id} m={redirected} store={store} client={client} onClose={() => { setRedirecting(undefined); requestAnimationFrame(() => document.querySelector<HTMLElement>("[data-testid=mail-reader-more]")?.focus()); }} /> : null}
@@ -1159,9 +1189,8 @@ function Reader({ client, s, quiet, store, act, covered, native = false }: { /**
                 <Composer key={draft?.uid} client={client} draftKey={id} store={store} onClose={() => undefined} />
               ) : (
                 <div className="mail-reply" data-testid="mail-reply">
-                  {saved ? <BasedButton label="Continue draft" onClick={() => store.reviewCopy(saved)} /> : null}
-                  <span data-mail-compose="reply"><BasedButton label={store.unfinished(id, "reply") ? "Continue reply" : "Reply"} keys="R" icon={<Icon name="reply" size={16} />} onClick={() => act.compose("reply")} /></span>
-                  {toAll ? <span data-mail-compose="replyAll"><BasedButton label={store.unfinished(id, "replyAll") ? "Continue reply all" : "Reply all"} keys="Shift+R" icon={<Icon name="replyAll" size={16} />} onClick={() => act.compose("replyAll")} /></span> : null}
+                  {onlyDrafts ? null : <span data-mail-compose="reply"><BasedButton label={store.unfinished(id, "reply") ? "Continue reply" : "Reply"} keys="R" icon={<Icon name="reply" size={16} />} onClick={() => act.compose("reply")} /></span>}
+                  {toAll && !onlyDrafts ? <span data-mail-compose="replyAll"><BasedButton label={store.unfinished(id, "replyAll") ? "Continue reply all" : "Reply all"} keys="Shift+R" icon={<Icon name="replyAll" size={16} />} onClick={() => act.compose("replyAll")} /></span> : null}
                   <span data-mail-compose="forward"><BasedButton label={store.unfinished(id, "forward") ? "Continue forward" : "Forward"} variant="ghost" keys="F" icon={<Icon name="forwardMail" size={16} />} onClick={() => act.compose("forward")} /></span>
                   {summary && at >= 0 && <MoveMenu s={s} store={store} rows={[summary]} />}
                 </div>
@@ -1187,7 +1216,7 @@ function PlainText({ text }: { text: string }) {
 /** Langer Dateiname: Anfang und Endung bleiben lesbar. */
 const shortName = (name: string) => (name.length <= 36 ? name : `${name.slice(0, 22)}…${name.slice(-11)}`);
 
-const Message = memo(function Message({ m, startOpen, self, images: allowed, inline, auto, proxy, frame, store, client }: { client?: StoreClient | undefined; /** Zeichnet mit, wenn sich etwas anderes als ein Entwurf ändert: Hinweise und Bilder fragen den Speicher direkt. */ s: MailState; m: MailMessage; startOpen: boolean; self: ReadonlySet<string>;
+const Message = memo(function Message({ m, startOpen, self, images: allowed, inline, auto, proxy, frame, store, client, resume }: { /** Ein älterer Entwurf neben dem jüngsten, den „Continue draft“ unten meint. */ resume: boolean; client?: StoreClient | undefined; /** Zeichnet mit, wenn sich etwas anderes als ein Entwurf ändert: Hinweise und Bilder fragen den Speicher direkt. */ s: MailState; m: MailMessage; startOpen: boolean; self: ReadonlySet<string>;
   /** Für diese Nachricht oder diesen Absender erlaubt. */ images: boolean; /** Vom Based-Server geholte Bilder. */ inline: Readonly<Record<string, string>> | undefined;
   /** Bilder laden von selbst (über den Server). */ auto: boolean; /** Der Server kann Bilder holen. */ proxy: boolean; frame: ReturnType<typeof useFrameStyle>; store: MailStore }) {
   const [open, setOpen] = useState(startOpen);
@@ -1259,6 +1288,7 @@ const Message = memo(function Message({ m, startOpen, self, images: allowed, inl
       ) : null}
       {details && source ? <MessageSource m={m} store={store} /> : null}
       <InviteNote m={m} store={store} client={client} />
+      {resume ? <p className="t-desc mail-note" data-testid="mail-older-draft"><span className="mail-note-text">This draft has not been sent.</span><BasedButton label="Continue this draft" onClick={() => store.reviewCopy(m)} /></p> : null}
       <BlockedNote m={m} store={store} />
       <ListNote m={m} store={store} />
       {m.remoteImages && !images && !viaServer ? (

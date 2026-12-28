@@ -6,7 +6,7 @@
 // darunter und wird beim Senden unter den eigenen Text und über das Zitat gesetzt (`withSignature`) – mit einer
 // HTML-Signatur geht die Nachricht als Text und HTML hinaus. Der Entwurf lebt im Speicher (mail/store.ts) und übersteht ein
 // versehentliches Schließen; ⌘↵ sendet. Schlägt das Senden fehl, bleibt alles stehen und der Grund steht am Formular.
-import { hasSignature, SIGNATURE_CONTEXTS, signatureSlot, type SignatureSlot, invalidAddresses, parseAddressList, splitDraftText, withSignature, type MailSendInput, type MailSignature } from "@based/brain/mail";
+import { hasSignature, SIGNATURE_CONTEXTS, signatureSlot, type SignatureSlot, invalidAddresses, parseAddressList, splitDraftText, withSignature, type MailAddress, type MailSendInput, type MailSignature } from "@based/brain/mail";
 import { useComposeMention } from "../components/useComposeMention.js";
 import { MentionText } from "../components/MentionText.js";
 import { BasedButton, BasedCheck, BasedConfirm, BasedInlineForm, BasedField, BasedIconButton, BasedPicker, BasedTextArea } from "@based/ui/astryx";
@@ -19,7 +19,7 @@ import { deliveryChoice, deliveryPreset, deliveryTime, deliveryZone, type Delive
 import { DeliveryPicker } from "./ScheduledMail.js";
 import { MailFiles } from "./MailFiles.js";
 import { SignatureFrame } from "./Signature.js";
-import { draftHasText, mailStore, NEW_DRAFT, sendingAt, type MailDraft, type MailStore } from "./store.js";
+import { chooseSender, draftHasText, draftSender, mailStore, senderChoice, NEW_DRAFT, sendingAt, type MailDraft, type MailStore } from "./store.js";
 
 import type { StoreClient } from "../worker/client.js";
 import type { domain } from "@based/brain";
@@ -44,14 +44,14 @@ export function draftProblems(d: MailDraft): Problems {
  * Was gesendet wird. Mit `signature` (der des Absenderkontos, wenn der Entwurf sie will): eigener Text, Signatur,
  * Zitat – und bei einer HTML-Signatur dazu die HTML-Fassung. Ohne bleibt der Text, wie er im Feld steht.
  */
-export function draftInput(d: MailDraft, signature?: MailSignature | undefined): MailSendInput {
+export function draftInput(d: MailDraft, signature?: MailSignature | undefined, from?: MailAddress | undefined): MailSendInput {
   const cc = parseAddressList(d.cc), bcc = parseAddressList(d.bcc);
   const parts = draftParts(d);
   // Mit Formatierung gibt es immer eine HTML-Fassung, auch ohne Signatur.
   const signed = d.html ? withSignature({ ...parts, html: d.html }, d.signature !== false ? signature : undefined)
     : d.signature !== false && hasSignature(signature) ? withSignature(parts, signature) : undefined;
   return {
-    accountId: d.accountId, to: parseAddressList(d.to), ...(cc.length ? { cc } : {}), ...(bcc.length ? { bcc } : {}), subject: d.subject.trim(),
+    accountId: d.accountId, ...(from ? { from } : {}), to: parseAddressList(d.to), ...(cc.length ? { cc } : {}), ...(bcc.length ? { bcc } : {}), subject: d.subject.trim(),
     text: signed ? signed.text : d.text, ...(signed?.html ? { html: signed.html } : d.restoredHTML ? { html: d.restoredHTML } : {}), ...(d.replyTo ? { replyTo: d.replyTo } : {}),
   };
 }
@@ -93,12 +93,18 @@ export function useComposer(draftKey: string, store: MailStore, client: StoreCli
   const slot = d.signatureSlot ?? signatureSlot(account, d.mode);
   const signature = account?.[slot];
   const signing = d.signature !== false;
-  const set = (patch: Partial<MailDraft>) => { store.updateDraft(draftKey, patch); if (Object.keys(problems).length) setProblems({}); };
+  const set = (patch: Partial<MailDraft>) => {
+    // Ein Feld, das erst durch die Prüfung aufklappt, meldet beim Erscheinen seinen alten Text: das ist keine Änderung, der Hinweis bleibt.
+    const now = store.getState().drafts[draftKey];
+    if (now && (Object.keys(patch) as (keyof MailDraft)[]).every((k) => patch[k] === now[k])) return;
+    store.updateDraft(draftKey, patch);
+    if (Object.keys(problems).length) setProblems({});
+  };
   const check = (): MailSendInput | undefined => {
     const p = draftProblems(d);
     setProblems(p);
     if (p.cc || p.bcc) store.updateDraft(draftKey, { showCc: true });
-    return Object.keys(p).length ? undefined : draftInput(d, signature);
+    return Object.keys(p).length ? undefined : draftInput(d, signature, draftSender(d, s.accounts));
   };
   const available = !!(account?.delivery && store.deliveryApi());
   const choice = deliveryChoice(d.delivery, preset, available);
@@ -122,7 +128,14 @@ export function useComposer(draftKey: string, store: MailStore, client: StoreCli
     void store.send(draftKey, input, selected && client && email
       ? () => client.agents<boolean>({ op: "finishCallTask", email, task: selected }) : undefined);
   };
-  const save = () => { void store.saveDraft(draftKey, draftInput(d, signature)); };
+  const save = () => {
+    // Ohne Empfänger geht Sichern, aber was keine Adresse ist, ginge im gesicherten Entwurf verloren (Astra E7-005).
+    const p = draftProblems(d);
+    if (!invalidAddresses(d.to).length) delete p.to;
+    setProblems(p);
+    if (p.cc || p.bcc) store.updateDraft(draftKey, { showCc: true });
+    if (!Object.keys(p).length) void store.saveDraft(draftKey, draftInput(d, signature, draftSender(d, s.accounts)));
+  };
   return { s, d, account, known, set, send, save, problems, choices, selected, select, options, slot, signature, signing, choice, later, deliveryError, setDeliveryError, deliverable: !!(available || d.delivery) };
 }
 
@@ -141,6 +154,7 @@ export function Composer({ draftKey, store = mailStore(), onClose, client }: { c
   const mention = useComposeMention(client, text => form?.set({ text }), "mail");
   if (!form) return null;
   const { s, d, account, known, set, send, save, problems, choices, selected, select, options, slot, signature, signing, choice, later, deliveryError, setDeliveryError } = form;
+  const sender = senderChoice(d, s.accounts);
   const quotedPart = d.html !== undefined ? draftParts(d).quoted : "";
   // In der Einfangphase: steht der Fokus auf dem Knopf „Delivery“, öffnete ⌘Enter sonst zugleich dessen Menü.
   const onKey = (e: KeyboardEvent) => {
@@ -159,9 +173,9 @@ export function Composer({ draftKey, store = mailStore(), onClose, client }: { c
         <div className="mail-sheet">
           {inline ? <h3 className="t-meta mail-composer-title">{TITLE[d.mode]}</h3> : null}
           {/* Auch bei nur einem Konto, wenn das des Entwurfs weg ist: dann wählt man hier den Absender. */}
-          {s.accounts.length > 1 || !account ? (
+          {sender.shown ? (
             <div className="mail-composer-from">
-              <BasedPicker label="From" value={d.accountId} onChange={(accountId) => set({ accountId, signatureSlot: undefined })} options={s.accounts.map((a) => ({ id: a.id, label: a.email }))} testID="mail-composer-from" />
+              <BasedPicker label="From" value={sender.value} onChange={(id) => set(chooseSender(d, id))} options={sender.options} testID="mail-composer-from" />
             </div>
           ) : null}
           <div className="mail-line mail-composer-to">
@@ -178,7 +192,7 @@ export function Composer({ draftKey, store = mailStore(), onClose, client }: { c
           {d.html !== undefined ? (
             // Mit Formatierung: bearbeitet wird der eigene Teil; das Zitat der Antwort steht darunter und geht unverändert mit.
             <div className="mail-body" data-rich="">
-              <RichBody html={d.html} disabled={s.sending} autoFocus onChange={({ html, text }) => set({ html, quoted: quotedPart, text: quotedPart ? `${text}\n\n${quotedPart}` : text })} />
+              <RichBody html={d.html} disabled={s.sending} autoFocus onImage={() => store.addImage(d.uid)} onChange={({ html, text }) => set({ html, quoted: quotedPart, text: quotedPart ? `${text}\n\n${quotedPart}` : text })} />
               {quotedPart ? <p className="mail-rich-quoted" data-testid="mail-rich-quoted">{quotedPart}</p> : null}
             </div>
           ) : (

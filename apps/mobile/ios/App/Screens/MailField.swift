@@ -216,7 +216,9 @@ final class MailPen: NSObject, UITextViewDelegate, NSTextLayoutManagerDelegate {
         write { $0.setAttributedString(MailInk.text(next)) }
         tidy()
         view.undoManager?.removeAllActions()
-        view.selectedRange = NSRange(location: 0, length: 0)
+        // Whoever opens a text that was begun goes on writing behind it (Astra F161).
+        let whole = view.textStorage.string as NSString
+        view.selectedRange = NSRange(location: whole.hasSuffix("\n") ? whole.length - 1 : whole.length, length: 0)
         applying = false
         settle(again: true)
         // As the field says it, so that leaving it untouched is no change.

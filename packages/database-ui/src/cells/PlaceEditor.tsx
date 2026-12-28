@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { pv, setValue, valueCase } from "@based/core";
 import { useDB } from "../context.js";
 import { coordinateError, encodePlace, parseCoordinate, parsePlace } from "../logic/place.js";
-import { Popover } from "../ui.js";
+import { composing, Popover } from "../ui.js";
 import type { CellFieldProps } from "./CellEditor.js";
 
 export function PlaceEditor({ row, prop, anchor, onClose, mayWrite }: CellFieldProps) {
@@ -27,7 +27,7 @@ export function PlaceEditor({ row, prop, anchor, onClose, mayWrite }: CellFieldP
     if (!mayWrite() || !changed("name", "address", "lat", "lon")) { done.current = true; return true; }
     // Nur was hier geändert wurde; alles andere bleibt, wie es inzwischen dasteht.
     const name = changed("name") ? f.name : now.name, address = changed("address") ? f.address : now.address;
-    const at = changed("lat", "lon") ? f : now;
+    const at = { lat: changed("lat") ? f.lat : now.lat, lon: changed("lon") ? f.lon : now.lon };
     const e = coordinateError(at.lat, at.lon);
     if (e && !leaving) { setError(e); return false; }
     done.current = true;
@@ -52,7 +52,7 @@ export function PlaceEditor({ row, prop, anchor, onClose, mayWrite }: CellFieldP
       <span className="dbui-field-label">{label}</span>
       <input className={"dbui-input" + (error && (key === "lat" || key === "lon") ? " invalid" : "")} aria-label={label} value={f[key]} {...extra}
         onChange={(e) => { setF({ ...f, [key]: e.target.value }); setError(undefined); }}
-        onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (commit()) onClose(); } }} />
+        onKeyDown={(e) => { if (e.key === "Enter" && !composing(e)) { e.preventDefault(); if (commit()) onClose(); } }} />
     </label>
   );
   return (

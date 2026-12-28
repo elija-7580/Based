@@ -116,12 +116,12 @@ fun LazyListScope.faces(id: String, title: String?, rows: List<RowModel>, open: 
         LazyRow(contentPadding = PaddingValues(horizontal = Margin - 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(bottom = 22.dp)) {
             items(rows, { it.id }) { row ->
                 val works = row.lead?.state == "running"
-                Column(Modifier.width(74.dp).press { open(row) }.semantics { if (works) stateDescription = "Working" }, Arrangement.spacedBy(5.dp), Alignment.CenterHorizontally) {
+                Column(Modifier.width(if (largeText()) 112.dp else 74.dp).press { open(row) }.semantics { if (works) stateDescription = "Working" }, Arrangement.spacedBy(5.dp), Alignment.CenterHorizontally) {
                     Box(Modifier.size(64.dp).then(if (works) Modifier.border(2.5.dp, palette.action, CircleShape) else Modifier), Alignment.Center) {
                         if (row.lead?.letter != null) LetterMark(row.lead.letter, 56.dp, row.cover?.color)
                         else Box(Modifier.size(56.dp).background(palette.desk(row.cover?.color), CircleShape), Alignment.Center) { row.lead?.symbol?.let { SignView(it) } }
                     }
-                    Words(row.title, style = Type.foot, lines = 1, align = TextAlign.Center)
+                    Words(row.title, style = Type.foot, lines = if (largeText()) 3 else 1, align = TextAlign.Center)
                 }
             }
         }
