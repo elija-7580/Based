@@ -290,6 +290,22 @@ test("Neue Seite: 20 Zeichen gleich nach ⌥⌘N kommen alle an", async ({ page 
   await expect(page.getByLabel("Page title")).toHaveValue("Twenty chars at once");
 });
 
+// Das zweite Enter beendete das Auffangen: Auf einem langsamen Gerät fehlten die Zeilen, bis die Seite stand, oder sie
+// landeten im Titel.
+test("Neue Seite: mehrere Zeilen gleich hintereinander getippt kommen alle an, in ihrer Reihenfolge", async ({ page }) => {
+  await ready(page);
+  await slowCreate(page);
+  const lines = Array.from({ length: 12 }, (_, i) => `Line ${i + 1} of the list`);
+  await page.keyboard.press("ControlOrMeta+Alt+n");
+  await page.keyboard.type("Many lines");
+  for (const line of lines) {
+    await page.keyboard.press("Enter");
+    await page.keyboard.type(line);
+  }
+  await expect(page.getByLabel("Page title")).toHaveValue("Many lines");
+  await expect.poll(async () => (await page.getByTestId("block-editor").locator("[data-editable-id]").allInnerTexts()).map((t) => t.trim()).filter(Boolean)).toEqual(lines);
+});
+
 // BSD-654: Zeichen ohne gewöhnlichen Tastendruck (tote Taste ´+e, Eingabemethode, Emoji-Auswahl) landeten im Fenster
 // vor dem Titelfokus im Titel der vorigen Seite; zweimal ⌥⌘N schrieb in die erste neue Seite statt in die angezeigte.
 test("Neue Seite: é ohne Tastendruck geht nie in die vorige Seite; zweimal ⌥⌘N – Text in der angezeigten Seite", async ({ page }) => {

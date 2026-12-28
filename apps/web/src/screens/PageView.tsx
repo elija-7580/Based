@@ -56,8 +56,8 @@ import { copyWithNote } from "../components/CopyNote.js";
 import { routeToHash, type PaneHistory, type Route } from "../shell/router.js";
 import { FIND_EVENT, type ShortcutAction } from "../shell/shortcuts.js";
 import { slots } from "../slots.js";
-import { stopTypedAhead, takeFreshPage, takeTypedAhead, editable } from "../shell/freshPage.js";
-import { typeInto } from "./typedRest.js";
+import { editable, letThrough, stopTypedAhead, takeFreshPage, takeTypedAhead } from "../shell/freshPage.js";
+import { typeLines } from "./typedRest.js";
 import { trashPages } from "../shell/pageUndo.js";
 import { LiveState, useShell, useTitle, useTitles } from "../shell/shellState.js";
 import type { PageReplica, ShellState, StoreClient } from "../worker/client.js";
@@ -1045,8 +1045,8 @@ function TitleField({ id, title, readOnly, onRename, loading }: { loading: boole
           const now = document.activeElement;
           const waiting = !body?.contains(now) && (now === el || !editable(now));
           if (el.isConnected && waiting && ++tries < 60) return void requestAnimationFrame(typeRest);
-          stopTypedAhead(id);
-          if (ahead.body) typeInto(body, ahead.body);
+          // Bis die letzte Zeile steht, fängt freshPage weiter auf: sonst überholte die nächste Taste das Aufgefangene.
+          typeLines(body, ahead, () => stopTypedAhead(id), letThrough);
         };
         const into = () => {
           if (document.activeElement !== el) return stopTypedAhead(id); // inzwischen woanders hin geklickt
