@@ -89,6 +89,17 @@ stored("Leere App: Bausteine hinzufügen, ziehen, mit Tasten ordnen, ⌘Z, Neula
   await expect.poll(() => names(page)).toEqual(["Tasks", "Mail"]);
   await add.getByRole("button", { name: "Calendar" }).dragTo(page.locator("[data-block]").nth(1), { targetPosition: { x: 8, y: 30 } });
   await expect.poll(() => names(page)).toEqual(["Tasks", "Calendar", "Mail"]);
+  // Schnell losgelassen, bevor die Einfügestelle gezeichnet ist: Es zählt der Ort des Loslassens, nicht das Ende.
+  await page.evaluate(() => {
+    const [first, , last] = [...document.querySelectorAll<HTMLElement>("[data-block]")], data = new DataTransfer(), box = first!.getBoundingClientRect();
+    const fire = (el: Element, type: string) => el.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: data, clientX: box.left + 8, clientY: box.top + 8 }));
+    fire(last!.querySelector("header")!, "dragstart");
+    fire(first!, "drop");
+    fire(last!.querySelector("header")!, "dragend");
+  });
+  await expect.poll(() => names(page)).toEqual(["Mail", "Tasks", "Calendar"]);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(() => names(page)).toEqual(["Tasks", "Calendar", "Mail"]);
   await page.locator("[data-block]").nth(0).focus();
   await page.keyboard.press("Alt+ArrowDown");
   await expect.poll(() => names(page)).toEqual(["Calendar", "Tasks", "Mail"]);
