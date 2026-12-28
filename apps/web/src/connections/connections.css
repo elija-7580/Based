@@ -119,6 +119,8 @@
 /* Aufgeklappt: die Karte nimmt die ganze Zeile, darin stehen die Felder (kein Dialog). */
 .conn-card[data-open] { grid-column: 1 / -1; cursor: default; background: transparent; border-color: var(--line-strong, var(--line)); }
 .conn-inline { flex: 1 1 100%; min-width: 0; padding-inline: var(--space-1); margin-inline: calc(var(--space-1) * -1); max-width: var(--page-measure); display: flex; flex-direction: column; gap: var(--space-3); padding-top: var(--space-3); cursor: default; }
+/* Schrumpft mit der Zeile (die Regel für die übrigen Teile, flex: none, ließ das Formular im schmalen Fenster rechts hinauslaufen). */
+.conn-row > .conn-inline { flex: 1 1 100%; }
 .conn-row .conn-inline { padding: var(--space-2) 0 var(--space-2) calc(var(--icon-lg) + var(--space-3)); }
 
 /* Eine Fluchtlinie: Gruppenname, Satz zum Anbieter und Leerhinweis beginnen an der Kante der Karten. */

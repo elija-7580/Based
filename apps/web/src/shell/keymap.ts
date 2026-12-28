@@ -264,6 +264,12 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "table.tab", label: "Next or previous cell (adds a row at the end)", keys: "Tab / Shift+Tab", scope: "table", group: "Simple table", hud: true },
   { id: "table.rows", label: "Row above or below", keys: "ArrowUp / ArrowDown", scope: "table", group: "Simple table", hud: true },
   { id: "table.down", label: "Cell below", keys: "Enter", scope: "table", group: "Simple table", hud: true },
+  { id: "table.range", label: "Select several cells", keys: "Shift+Arrows", scope: "table", group: "Simple table", hud: true },
+  { id: "table.menu", label: "Row and column options", keys: "Mod+/", scope: "table", group: "Simple table", hud: true },
+  { id: "table.duplicate", label: "Duplicate the selected rows or columns", keys: "Mod+D", scope: "table", group: "Simple table" },
+  { id: "table.move", label: "Move the selected rows or columns", keys: "Mod+Shift+Arrows", scope: "table", group: "Simple table" },
+  { id: "table.clear", label: "Clear the selected cells", keys: "Backspace", scope: "table", group: "Simple table" },
+  { id: "table.delete", label: "Delete the selected rows or columns", keys: "Mod+Backspace", scope: "table", group: "Simple table" },
   { id: "table.leave", label: "Select the table", keys: "Escape", scope: "table", group: "Simple table", hud: true },
 
   // MARK: Bereich Mail (apps/web/src/mail/MailScreen.tsx) – j/k, Pfeile, Enter, e (archivieren) und Esc stehen unter „Lists“.
@@ -438,7 +444,7 @@ export function scopeOf(el: ScopeTarget | null | undefined): KeyScope {
   if (el.closest("[data-chat-results]")) return "chatSearch";
   if (el.closest("[data-list-keys]")) return "list";
   if (el.closest("[role=menu], [role=listbox], [role=dialog], .dbui-popover")) return "menu";
-  if (el.closest(".bx2-cell")) return "table";
+  if (el.closest(".bx2-cell, .bx2-table-wrap")) return "table";
   if (el.closest("[role=grid]")) return "database";
   if (el.closest("[data-editable-id]")) return "editor";
   if (el.closest("[data-testid=block-editor]")) return "blocks";
