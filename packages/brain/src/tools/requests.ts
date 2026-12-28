@@ -180,6 +180,8 @@ const EFFECTS: Readonly<Record<string, string>> = {
   mail_send: "Allowing sends this email from your account. It can't be taken back.",
   calendar_invite: "Allowing sends calendar invitations to the guests.",
   workspace_calendar_delete_event: "Allowing deletes this event from Based Calendar. Any linked task stays.",
+  secret_ssh: "Allowing runs this command on the server with your saved sign-in. Based can't undo it.",
+  secret_send: "Allowing sends this request with your saved sign-in. Based can't undo it.",
   calendar_delete_event: "Allowing deletes the event from your calendar.",
 };
 
