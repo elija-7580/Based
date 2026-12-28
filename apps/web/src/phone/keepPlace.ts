@@ -37,10 +37,10 @@ export function keepPlace(): () => void {
   const later = () => { if (!frame) { clearTimeout(timer); timer = window.setTimeout(note, 120); } };
   const stop = () => { cancelAnimationFrame(frame); frame = 0; };
   const hands = () => { if (frame) { stop(); later(); } };
+  const lineOf = (at: Place | undefined, box: HTMLElement | null) => (at && box?.querySelector<HTMLElement>(`.bx2-field[data-editable-id="${CSS.escape(at.id)}"]`)) ?? undefined;
   function hold() {
-    const box = panel(), at = place;
-    const el = at && box?.querySelector<HTMLElement>(`.bx2-field[data-editable-id="${CSS.escape(at.id)}"]`);
-    if (box && el) {
+    const box = panel(), at = place, el = lineOf(at, box);
+    if (box && at && el) {
       // Die Zeile der Schreibmarke bleibt ganz im Bild, auch wenn der Schirm jetzt niedriger ist.
       const most = Math.max(0, box.clientHeight / 2);
       const now = topIn(el, box);
@@ -56,6 +56,9 @@ export function keepPlace(): () => void {
     if (window.innerWidth === width) return;
     width = window.innerWidth;
     clearTimeout(timer);
+    // Liegt inzwischen etwas anderes da (Library, eine andere Seite), gilt die Stelle nicht mehr: Wer gleich zurückkommt,
+    // landete sonst unterhalb des Titels.
+    if (!lineOf(place, panel())) place = undefined;
     if (!place) { later(); return; }
     until = performance.now() + SETTLE_MS;
     if (!frame) frame = requestAnimationFrame(hold);
