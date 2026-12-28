@@ -119,7 +119,9 @@
 /* Aufgeklappt: die Karte nimmt die ganze Zeile, darin stehen die Felder (kein Dialog). */
 .conn-card[data-open] { grid-column: 1 / -1; cursor: default; background: transparent; border-color: var(--line-strong, var(--line)); }
 .conn-inline { flex: 1 1 100%; min-width: 0; padding-inline: var(--space-1); margin-inline: calc(var(--space-1) * -1); max-width: var(--page-measure); display: flex; flex-direction: column; gap: var(--space-3); padding-top: var(--space-3); cursor: default; }
-.conn-row .conn-inline { padding: var(--space-2) 0 var(--space-2) calc(var(--icon-lg) + var(--space-3)); }
+/* Breite der Zeile, nicht die des längsten Satzes: sonst liefen die Felder in schmalen Fenstern über ihren Rand. */
+.conn-row > .conn-inline { flex: 0 1 100%; max-width: min(100%, var(--page-measure)); }
+.conn-row .conn-inline { box-sizing: border-box; margin-inline: 0; padding: var(--space-2) 0 var(--space-2) calc(var(--icon-lg) + var(--space-3)); }
 
 /* Eine Fluchtlinie: Gruppenname, Satz zum Anbieter und Leerhinweis beginnen an der Kante der Karten. */
 .conn [data-testid="connections-available"] .conn-title, .conn [data-testid="connections-available"] .conn-family-note { padding-inline: 0; }

@@ -12,7 +12,7 @@ One rule for every provider, in one file (`apps/web/src/connections/providers.ts
 and the offer ids, which never change (deep links and `connectIntent` use them).
 
 - A provider with several parts (Google, iCloud, Infomaniak, Fastmail) is one group at the top of the marketplace, with
-  one sentence saying which sign-in covers what. Everything else follows under "Other mail & calendar", the tool
+  one sentence saying which sign-in covers what. Everything else follows under "Other mail & calendar", "Your own services", the tool
   categories, "Agent tools" and "AI models".
 - An entry is named provider + part ("Gmail", "Google Contacts", "iCloud Mail and Calendar", "Infomaniak Calendar").
   A calendar that is only subscribed by its link is called "… calendar link" and says "Read only"; it is never
@@ -145,6 +145,40 @@ there until **Manage → Use on all my devices**.
 
 Client: `apps/web/src/connections/shared.ts`, checkbox `ShareCheck.tsx`. Tests: `apps/server/test/shared-accounts.test.ts`,
 `connections/shared.test.ts`, `apps/web/e2e/shared-accounts.spec.ts` (two devices, one real server).
+
+## Your own services (28 December 2026)
+
+“Your own service” connects what you run yourself: an app on your server, a device in your home network or a program on
+your Mac. Code: `apps/web/src/connections/OwnServiceForm.tsx` and `ownServices.ts`, `apps/server/src/own-services.ts` and
+`bridge.ts`, `packages/brain/src/mcp/service.ts`.
+
+1. **Enter an address or a command and press “Check”.** Based looks for an MCP server or an OpenAPI/Swagger file (JSON or
+   YAML) at the address and in the usual places, and shows what it found, where requests go and which actions change data.
+   Nothing is saved before “Connect”.
+2. **Every service becomes MCP tools.** Up to 40 described actions become one tool each. Larger APIs get `find_actions`,
+   `read_action` and `change_action`; an API without a description gets `read` and `send`. Chat and agents use them like
+   any other connection.
+3. **Changes always ask,** in chat and for agents in the background, also with “Work freely”. An API can be set to read
+   only; then the tools that change something do not exist.
+
+**Where it runs.** *Based server:* the server calls the service. *This Mac:* address, sign-in and programs stay with the
+server inside the Mac app. The Mac asks the Based server for waiting calls over an outgoing connection, so nothing is
+opened to the outside. It works while Based is open on that Mac; otherwise the connection says which computer is missing.
+Programs run only on the Mac, with the rights of the person, and stop after ten minutes without a call.
+
+**Safety.**
+
+- Only the owner, on a signed-in device, can check, add or change a service.
+- An address in a private network works only after ticking “Allow this address in your own network”, for this one
+  service. The check uses the resolved address of every connection. Cloud metadata and link-local addresses never work.
+  `http://` works only in a private network. Redirects are never followed. All other network guards are unchanged.
+- Sign-ins are sealed on the server that uses them, go only to the service's own host, never reach another device and are
+  removed from answers. A saved sign-in is not used for another address.
+- The bridge between Based server and Mac needs a random key that both sides hold; the Mac answers only for services set
+  up for that key.
+
+Self-signed certificates are not accepted. Tests: `apps/server/test/own-services.test.ts`,
+`packages/brain/test/service.test.ts`, `apps/web/e2e/own-services.spec.ts`.
 
 ## Google Workspace
 

@@ -24,7 +24,7 @@ const hostOf = (address: string): string => {
 export function programName(command: string): string {
   const [first = "", ...args] = splitCommand(command);
   const runner = /^(npx|bunx|uvx|node|python3?|pnpm|npm|deno|bun|docker)$/.test(first.split("/").at(-1)!);
-  const main = (runner ? args.find((a) => !a.startsWith("-") && !/^(run|exec|dlx|tool)$/.test(a)) : undefined) ?? first;
+  const main = (runner ? args.find((a) => /\.(m?[jt]s|py)$/.test(a)) ?? args.find((a) => !a.startsWith("-") && !/^(run|exec|dlx|tool)$/.test(a)) : undefined) ?? first;
   return main.split("/").at(-1)!.replace(/@[^@]*$/, "").replace(/\.(m?[jt]s|py)$/, "").replace(/^(mcp-)?server-|^mcp-|-mcp(-server)?$/g, "") || first;
 }
 
@@ -35,10 +35,13 @@ function Choice({ label, hint, children }: { label: string; hint?: string; child
 
 function Found({ found }: { found: OwnFound }) {
   const { shown, toggle } = useBasedShowMore(found.actions, 5, "actions");
+  const top = useRef<HTMLDivElement>(null);
+  // Das Gefundene steht unter den Feldern: in einem niedrigen Fenster sähe man sonst nicht, dass etwas passiert ist.
+  useEffect(() => { top.current?.scrollIntoView({ block: "nearest" }); }, []);
   const kind = found.service === "api" ? "REST API" : found.service === "mcp" ? "MCP server" : "Program with MCP";
   return (
-    <div className="conn-found" role="status" data-testid="own-found">
-      <span className="t-heading">Found {found.name}</span>
+    <div className="conn-found" ref={top} role="status" data-testid="own-found">
+      <strong>Found {found.name}</strong>
       <span className="t-desc">{[kind, found.described ? `${found.total} ${found.total === 1 ? "action" : "actions"}` : "", found.url ? `requests go to ${found.url}` : ""].filter(Boolean).join(" · ")}</span>
       {found.described ? <>
         <ul className="conn-actions-list">{shown.map((a) => <li key={a.name}><span className="conn-action-name">{a.name}</span><span className="t-meta">{a.write ? "Changes data" : "Reads"}</span>{a.description ? <span className="t-desc">{a.description}</span> : null}</li>)}</ul>

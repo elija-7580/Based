@@ -42,8 +42,10 @@ async function shots(page: Page, name: string, theme: string, browserName: strin
     const fields = page.getByTestId("connection-dialog");
     if (await fields.count()) {
       expect(await fields.evaluate((el) => el.scrollWidth <= el.clientWidth), `${name} ${theme} ${width}: Felder`).toBe(true);
+      expect(await fields.evaluate((el) => el.getBoundingClientRect().right <= el.closest("li")!.getBoundingClientRect().right), `${name} ${theme} ${width}: Rand der Zeile`).toBe(true);
       await fields.evaluate((el) => el.closest("li")!.scrollIntoView({ block: "start" }));
     }
+    if (name === "angebot") await page.getByRole("listitem", { name: "Your own service" }).scrollIntoViewIfNeeded();
     if (process.env.BASED_SCREENSHOTS && browserName === "chromium") { await page.waitForTimeout(250); await page.screenshot({ path: join(screens, `eigene-dienste-${name}-${theme}-${width}.png`) }); }
   }
   await page.setViewportSize({ width: 1280, height: 820 });
@@ -54,22 +56,22 @@ const pick = (page: Page, name: string) => page.getByTestId("connection-dialog")
 
 for (const theme of ["light", "dark"] as const) {
   test(`Dienst im eigenen Netz: prüfen, freigeben, verbinden, Schlüssel nur am Server (${theme})`, async ({ browser, baseURL, browserName }) => {
-    test.setTimeout(120_000);
+    test.setTimeout(Number(process.env.T ?? 120_000));
     const { page, close } = await device(browser, baseURL!, { theme });
     await shots(page, "angebot", theme, browserName);
     await page.getByRole("button", { name: "Connect Your own service" }).click();
     const form = page.getByTestId("connection-dialog"), check = form.getByRole("button", { name: "Check", exact: true });
-    await form.getByLabel("Address", { exact: true }).fill(at.garden);
+    await form.getByRole("textbox", { name: /^Address/ }).fill(at.garden);
     // Eine Adresse im eigenen Netz geht nur mit dem Häkchen für genau diesen Dienst.
     await expect(check).toBeDisabled();
     await form.getByRole("checkbox", { name: "Allow this address in your own network" }).check();
     await pick(page, "API key");
     await expect(form.getByLabel("Header")).toHaveValue("X-API-Key");
-    await form.getByLabel("Key", { exact: true }).fill("garden-key-1234");
+    await form.getByRole("textbox", { name: /^Key/ }).fill("garden-key-1234");
     await shots(page, "eingabe", theme, browserName);
     await check.click();
     await expect(form.getByTestId("own-found")).toContainText(`REST API · 7 actions · requests go to ${at.garden}`);
-    await expect(form.getByLabel("Name")).toHaveValue("Garden");
+    await expect(form.getByRole("textbox", { name: /^Name/ })).toHaveValue("Garden");
     await shots(page, "gefunden", theme, browserName);
     await form.getByRole("button", { name: "Connect", exact: true }).click();
     await expect(row(page, "Garden").getByTestId("connection-state")).toHaveText("Connected");
@@ -80,9 +82,9 @@ for (const theme of ["light", "dark"] as const) {
 
     // Nur der Name: ohne neue Prüfung. Nur Lesen: danach fehlen die Werkzeuge, die etwas ändern.
     await manage(page, "Garden", "Edit…");
-    await expect(form.getByLabel("Key", { exact: true })).toHaveAttribute("placeholder", "Saved. Enter a new one to replace it");
+    await expect(form.getByRole("textbox", { name: /^Key/ })).toHaveAttribute("placeholder", "Saved. Enter a new one to replace it");
     await shots(page, "bearbeiten", theme, browserName);
-    await form.getByLabel("Name").fill("Greenhouse");
+    await form.getByRole("textbox", { name: /^Name/ }).fill("Greenhouse");
     await form.getByRole("button", { name: "Save", exact: true }).click();
     await manage(page, "Greenhouse", "Edit…");
     await form.getByRole("button", { name: "Check", exact: true }).click();
@@ -96,16 +98,16 @@ for (const theme of ["light", "dark"] as const) {
   });
 
   test(`Dienst nur auf dem Mac: gilt über den Mac auch am zweiten Gerät (${theme})`, async ({ browser, baseURL, browserName }) => {
-    test.setTimeout(120_000);
+    test.setTimeout(Number(process.env.T ?? 120_000));
     const mac = await device(browser, baseURL!, { theme, mac: true });
     await mac.page.getByRole("button", { name: "Connect Your own service" }).click();
     const form = mac.page.getByTestId("connection-dialog");
-    await form.getByLabel("Address", { exact: true }).fill(at.garden);
+    await form.getByRole("textbox", { name: /^Address/ }).fill(at.garden);
     // Eine Adresse dieses Rechners: der Mac ist vorgewählt.
     await expect(form.getByRole("radio", { name: "This Mac", exact: true })).toBeChecked();
     await form.getByRole("checkbox", { name: "Allow this address in your own network" }).check();
     await pick(mac.page, "API key");
-    await form.getByLabel("Key", { exact: true }).fill("garden-key-1234");
+    await form.getByRole("textbox", { name: /^Key/ }).fill("garden-key-1234");
     await shots(mac.page, "mac", theme, browserName);
     await form.getByRole("button", { name: "Check", exact: true }).click();
     await form.getByRole("button", { name: "Connect", exact: true }).click();
@@ -129,7 +131,7 @@ for (const theme of ["light", "dark"] as const) {
 }
 
 test("Programm auf dem Mac: Befehl prüfen, Meldung bei Fehlern, verbinden", async ({ browser, baseURL, browserName }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(Number(process.env.T ?? 120_000));
   const { page, close } = await device(browser, baseURL!, { mac: true });
   await page.getByRole("button", { name: "Connect Your own service" }).click();
   const form = page.getByTestId("connection-dialog");

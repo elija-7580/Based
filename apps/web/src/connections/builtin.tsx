@@ -8,7 +8,7 @@
 import { githubSourceFor } from "./githubSource.js";
 import { CATALOG_CATEGORIES, catalogUsable, connectionFromCatalog, MCP_CATALOG, validateConnection, type CatalogEntry, type Connection } from "@based/brain";
 import { BasedButton, BasedCheck, BasedField } from "@based/ui/astryx";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { calendarStore, type CalendarInfo } from "../calendar/store.js";
 import { ChatGPTPanel, ClaudePlanPanel } from "../chat/AiSettingsSection.js";
 import { ProviderEditor } from "../chat/ProviderEditor.js";

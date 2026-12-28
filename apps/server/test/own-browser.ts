@@ -25,7 +25,7 @@ const garden = createServer((req, res) => {
     "/weather": { get: { operationId: "read_weather", ...operation("Rain and temperature at the station.") } },
   } });
   if (req.url === "/") return send(200, { ok: true });
-  seen.push(`${req.method} ${req.url} ${String(req.headers["x-api-key"] ?? "")}`);
+  if (/^\/(plants|beds|water|weather)/.test(req.url!)) seen.push(`${req.method} ${req.url} ${String(req.headers["x-api-key"] ?? "")}`);
   return req.headers["x-api-key"] === key ? send(200, []) : send(401, {});
 });
 await new Promise<void>((r) => garden.listen(0, "127.0.0.1", r));
