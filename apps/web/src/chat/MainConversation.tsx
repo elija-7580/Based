@@ -4,7 +4,7 @@
 // Das eine Gespräch mit dem Hauptagenten (28.12.2026, packages/brain/src/agents/conversation.ts): auf jedem Gerät
 // dasselbe, am Server beantwortet, wenn einer verbunden ist. Hier steht nur die Ansicht; jede Nachricht ist ein Lauf,
 // ihre Mitschrift kommt aus dem Chat dieses Laufs. Aufträge im Hintergrund und die von Home stehen mit darin.
-import { conversationEntries, isRunFinished, type AgentSnapshot, type ChatInfo, type ConversationEntry, type Rec, type RunData, type StoredChatEvent } from "@based/brain";
+import { CHECK_IN_ID, CHECK_IN_ROLE, conversationEntries, deviceTimeZone, formatFire, isRunFinished, toMs, type AgentSnapshot, type ChatInfo, type ConversationEntry, type Rec, type RunData, type StoredChatEvent } from "@based/brain";
 import { BasedButton, BasedEmpty, BasedIconButton, BasedLinkRow } from "@based/ui/astryx";
 import { circleOf, StatusCircle } from "@based/ui";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
@@ -22,6 +22,7 @@ import { tasksRuntime, type TasksRuntime, type TasksUiState } from "../tasks/run
 import { reviewRun } from "../team/runReview.js";
 import type { StoreClient } from "../worker/client.js";
 import { ArtifactText } from "./ArtifactWorkspace.js";
+import { unreadTalk } from "./AgentButton.js";
 import { AnswerMarkdown, ChatMessages, type MessageActions } from "./ChatMessages.js";
 import { RequestEntry } from "./RequestEntry.js";
 import { useTranscript } from "./transcript.js";
@@ -95,6 +96,15 @@ export function MainConversation({ client, chats, compact, inputID, autoFocus, c
     action().catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))).finally(() => setPending(undefined));
   };
   const projectName = (id: string) => snap?.projects.find((p) => p.id === id)?.name;
+  // Wer hier liest, hat gesehen, was der Agent von selbst geschrieben hat: Punkt am Knopf und Eintrag im Eingang sind erledigt.
+  const unread = unreadTalk(snap).join(" ");
+  useEffect(() => {
+    if (unread && writable && !document.hidden) void client.agents({ op: "inboxSeen", ids: unread.split(" ") }).catch(() => undefined);
+  }, [client, unread, writable, now]);
+  // Einmal anbieten; ein „Not now“ gilt auf allen Geräten, danach steht der Schalter in den Einstellungen.
+  const offer = writable && !!snap && ui.ready && !answering && !snap.schedules.some((s) => s.id === CHECK_IN_ID);
+  const checkIn = (enabled: boolean) => act("check-in", () => client.agents({ op: "setCheckIn", patch: { enabled }, timeZone: deviceTimeZone() }));
+
   const status = !state.ready ? "Connecting…" : !snap ? "Loading…" : undefined;
 
   return <>
@@ -112,6 +122,11 @@ export function MainConversation({ client, chats, compact, inputID, autoFocus, c
           : <RequestEntry key={e.id} client={client} runner={rt.runner} projectName={projectName} writable={writable} disabled={!!pending} busy={pending === e.id} act={act} onNavigate={onNavigate}
               entry={{ key: e.id, request: e.task, runs: snap.runs.filter((r) => r.data.taskID === e.task.id && r.data.kind !== "chat" && r.data.kind !== "main"), updatedAt: e.task.data.updatedAt, needsYou: e.task.data.state === "question" || e.task.data.state === "proposal" }} />)}
       </div> : null}
+      {offer ? <aside className="talk-offer" data-testid="check-in-offer">
+        <p className="t-desc">It can also look at your mail, calendar and tasks every few hours, and write here only when something needs you.</p>
+        <BasedButton label="Turn on" variant="secondary" onClick={() => checkIn(true)} disabled={!!pending} />
+        <BasedButton label="Not now" variant="ghost" onClick={() => checkIn(false)} disabled={!!pending} />
+      </aside> : null}
     </div>
     {away && ready ? <aside className="chat-latest">
       {asking ? <BasedButton label="Review request" icon={<Icon name="down" size={16} />} onClick={latest} />
@@ -190,7 +205,7 @@ const Turn = memo(function Turn({ info, waits, writable, onGrow, ...p }: RunProp
 const Background = memo(function Background(p: RunProps) {
   const { run, client, onNavigate } = p, d = run.data, finished = isRunFinished(d.status);
   return <section className="talk-task" aria-label={`Background task: ${d.title || run.name}`} data-object={"run:" + run.id} data-status={d.status}>
-    <BasedLinkRow label={d.title || run.name} icon={<StatusCircle state={circleOf(d.status)} size={16} />} meta={WORD[d.status] ?? d.status} onClick={() => onNavigate({ name: "agent", id: run.id })} />
+    <BasedLinkRow label={d.role === CHECK_IN_ROLE ? "Checked in on its own" : d.title || run.name} icon={<StatusCircle state={circleOf(d.status)} size={16} />} meta={d.kind === "schedule" && d.status === "done" ? formatFire(toMs(d.endedAt ?? d.startedAt), p.now) : WORD[d.status] ?? d.status} onClick={() => onNavigate({ name: "agent", id: run.id })} />
     {finished ? null : <RunWait run={d} now={p.now} />}
     <Approvals {...p} />
     {finished && d.result ? <div className="chat-text"><ArtifactText text={d.result} render={(text) => <AnswerMarkdown text={text} streaming={false} />} /></div> : null}

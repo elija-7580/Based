@@ -10,7 +10,7 @@ import { hasMeta, routineJournal } from "./routineJournal.js";
 import type { WorkspaceTools } from "@based/brain/tools";
 import {
   cleanScope, type AgentWriteScope, PAGE_COMMENT_TYPE, changePageComment, changeTaskComment, commentOwner, type CommentAnchor, type CommentChange, pageDiscussion, postPageComment, triggerOf, scheduleActivity, isServerOwner, withSavedBy, saveQuickCapture, type QuickCapture, addConnection, addTaskComment, delegateTask, taskAssignees, unassignTask, undoAssign, type AssignBack, domain, taskActivity, readWorkflow, saveWorkflow, type WorkflowStep, taskSubtasks, addSubtask, AGENT_RECORD_TYPES, addCompanyPolicySource, companyPolicyRecord, AgentStore, TaskRowAgents, RunRows, runOfRow, runRowID, runWritten, INBOX_RECORD_TYPES, InboxStore, RoutineWatcher, answerToolRequest, CONNECTION_TYPE, listConnections, removeConnection, updateConnection,
-  type ConnectionPatch, type NewConnection, type InboxCategory, type InboxSyncExtra, type AgentData, type AgentInput, type Assignee, type SquadInput, type TeamInput, type PlanInput, type AgentSnapshot, type NewRun, type PlannerExample, type ProjectStatus, type RunPatch, type RoutineTrigger, type RoutineTargetInput, type RunCause, type TaskEvent } from "@based/brain";
+  type ConnectionPatch, type NewConnection, type InboxCategory, type InboxSyncExtra, type AgentData, type AgentInput, type Assignee, type SquadInput, type TeamInput, type PlanInput, type AgentSnapshot, type NewRun, type PlannerExample, type ProjectStatus, type RunPatch, type RoutineTrigger, type RoutineTargetInput, type CheckInSettings, type RunCause, type TaskEvent } from "@based/brain";
 
 /** Löschen und Verwandtes, das ⌘Z zurückholt. */
 export type AgentRemoval = Extract<AgentAction, { op: "deleteAgent" | "deleteSquad" | "saveTeam" | "deletePlan" | "trashProject" | "deleteSchedule" | "removeMilestone" | "changeTaskComment" | "changePageComment" }>;
@@ -132,7 +132,8 @@ export type AgentAction =
   | { op: "contextPack"; id: string }
   | { op: "plans" }
   | { op: "schedules" }
-  | { op: "createSchedule"; projectID?: string; deviceID?: string; name: string; when: string; prompt: string; trigger?: RoutineTrigger; agentID?: string; condition?: string; timeZone?: string; budgetEUR?: number; target?: RoutineTargetInput }
+  | { op: "createSchedule"; projectID?: string; deviceID?: string; name: string; when: string; prompt: string; trigger?: RoutineTrigger; agentID?: string; condition?: string; timeZone?: string; budgetEUR?: number; target?: RoutineTargetInput; conversation?: string }
+  | { op: "setCheckIn"; patch: Partial<CheckInSettings>; timeZone?: string }
   | { op: "updateSchedule"; id: string; patch: { deviceID?: string | null; enabled?: boolean; when?: string; prompt?: string; name?: string; trigger?: RoutineTrigger | null; agentID?: string; condition?: string; timeZone?: string; budgetEUR?: number; target?: RoutineTargetInput | null } }
   /** Routinen mit Auslösern (11.12.2026): „Run now“, ein Ereignis von außerhalb des Stores (Termin) und die Runde, die Wartendes feuert. */
   | { op: "runSchedule"; id: string }
@@ -450,8 +451,9 @@ export class AgentHost {
       case "schedules": return s.schedules();
       case "createSchedule": {
         if (a.projectID && !s.projects().some(p => p.id === a.projectID && p.data.status === "active")) throw new Error("Choose an active project.");
-        return this.primed(this.checked(() => s.createSchedule(a.name, a.when, a.prompt, { ...(a.projectID ? { projectID: a.projectID } : {}), ...(a.deviceID !== undefined ? { deviceID: a.deviceID } : {}), ...(a.trigger ? { trigger: a.trigger } : {}), ...(a.agentID ? { agentID: a.agentID } : {}), ...(a.condition ? { condition: a.condition } : {}), ...(a.timeZone ? { timeZone: a.timeZone } : {}), ...(a.budgetEUR !== undefined ? { budgetEUR: a.budgetEUR } : {}), ...(a.target ? { target: a.target } : {}) })));
+        return this.primed(this.checked(() => s.createSchedule(a.name, a.when, a.prompt, { ...(a.projectID ? { projectID: a.projectID } : {}), ...(a.deviceID !== undefined ? { deviceID: a.deviceID } : {}), ...(a.trigger ? { trigger: a.trigger } : {}), ...(a.agentID ? { agentID: a.agentID } : {}), ...(a.condition ? { condition: a.condition } : {}), ...(a.timeZone ? { timeZone: a.timeZone } : {}), ...(a.budgetEUR !== undefined ? { budgetEUR: a.budgetEUR } : {}), ...(a.target ? { target: a.target } : {}), ...(a.conversation ? { conversation: a.conversation } : {}) })));
       }
+      case "setCheckIn": return this.primed(this.checked(() => s.setCheckIn(a.patch, a.timeZone)));
       case "updateSchedule": return this.primed(this.checked(() => s.updateSchedule(a.id, a.patch)));
       case "pageDiscussion": {
         const page = this.store.blocks.get(a.pageID);

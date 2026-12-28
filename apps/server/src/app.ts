@@ -271,6 +271,7 @@ export function createApp(opts: AppOptions): App {
   const rankFacts = process.env.BASED_AGENT_MEMORY_VECTORS === "1" ? rankServerFacts(pages) : undefined;
   const owners = new RunOwners(db, opts.nowMillis);
   const scheduler = new Scheduler(sync.store, { owner: owners.owner, deadOwner: owners.dead, rankFacts, ...(opts.agentPinnedOnly ? { pinnedOnly: true } : {}), ...(opts.agentDeviceID ? { deviceID: opts.agentDeviceID } : {}), log, ledger, journal: routineJournal(db), ...(opts.runTimeoutMs ? { runTimeoutMs: opts.runTimeoutMs } : {}), projectModel: opts.projectModel, ...(opts.nowMillis ? { now: opts.nowMillis } : {}), ...(opts.scheduleEvery ? { intervalMs: opts.scheduleEvery } : {}),
+    ...(opts.mail === false ? {} : { outside: () => mail.newest() }),
     modelReady: async () => resolveServerModel(await providerStatus()).ready,
     ...(triage ?? (engine ? { engine } : {})) });
   if (opts.agentEngine) log.info("scheduler: runs execute on the server");
@@ -959,7 +960,7 @@ export function createApp(opts: AppOptions): App {
       if (device && !app) return error("Access revoked", 401);
       const access: McpServerOptions = {
         assets, toolList: mcpToolList(url.searchParams.get("tools")), extra,
-        refuse: (name, asks, args) => scope && scoped(name) ? scopeRefusal(sync.store, scope(), name, asks, args) : run ? runRules.refusal(run, name, asks, args) : undefined,
+        refuse: (name, asks, args, writes) => (run ? runRules.lookOnly(run, asks || writes === true) : undefined) ?? (scope && scoped(name) ? scopeRefusal(sync.store, scope(), name, asks, args) : run ? runRules.refusal(run, name, asks, args) : undefined),
         ...(run ? { runID: run, askRoutine: () => runRules.askRoutine(run), onResult: (name: string, output: string) => runRules.note(run, name, output), within: (name: string, output: string) => runRules.pass(run, name, output) } : {}),
         ...(session && opts.coding ? { placeholders: () => opts.coding!.placeholders(session) } : {}),
         commands: caller?.kind === "mcp" ? devices.commands(caller.device) : undefined,

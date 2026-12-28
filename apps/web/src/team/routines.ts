@@ -6,7 +6,7 @@
 // vorhandene Record `agentSchedule`; sie startet nach der Uhr (`when`) oder bei einem Ereignis (`trigger`, siehe
 // packages/brain/src/agents/routines.ts). Hier entsteht keine neue Form.
 import {
-  AUTOMATION_FINDER, scheduleActivity, agentName, causeOf, DEFAULT_LEAD_MINUTES, describeTrigger, formatFire, isKnownEvent, MAIL_EVENT, MAIN_AGENT_ID, MAX_LEAD_MINUTES, parseSchedule, resultLine, ROUTINE_CONDITION_MAX, toMs, triggerOf,
+  AUTOMATION_FINDER, scheduleActivity, agentName, causeOf, DEFAULT_LEAD_MINUTES, describeTrigger, formatFire, isKnownEvent, MAIL_EVENT, MAIN_AGENT_ID, MAIN_CONVERSATION, MAX_LEAD_MINUTES, parseSchedule, resultLine, ROUTINE_CONDITION_MAX, toMs, triggerOf,
   type AgentSnapshot, type Rec, type RoutineEvent, type RoutineTrigger, type RunData, type RunStatus, type ScheduleData,
 } from "@based/brain";
 import { relative } from "../shell/format.js";
@@ -29,6 +29,8 @@ export interface RoutinePreset {
   id: string; name: string; when: string; prompt: string; description: string; trigger?: RoutineTrigger;
   /** Die Vorlage schreibt jedes Mal auf dieselbe Seite: der Dialog wählt „New page“ als Zielseite vor. */
   resultPage?: boolean;
+  /** Das Ergebnis steht im Gespräch mit dem Hauptagenten. */
+  talk?: boolean;
 }
 
 export const driveReview: RoutinePreset = {
@@ -44,8 +46,8 @@ export const ROUTINE_PRESETS: readonly RoutinePreset[] = [
   // in „For you“ und entsteht erst mit „Turn on“.
   { ...AUTOMATION_FINDER },
   {
-    id: "morning", name: "Morning briefing", when: "daily 07:00", resultPage: true, description: "Every day at 07:00: today's meetings, what is due, mail that needs you and what waits for you, on one page.",
-    prompt: "Prepare my morning briefing. 1) Call overview for what is overdue, due today, waiting for me and unread. 2) Read today's events with calendar_events (if no calendar is connected, say so in one line). 3) If mail_list is available, list the unread mail and pick what needs an answer today; never send or move mail. 4) Write the briefing under a heading with today's date, with short sections: Today (meetings with times), Due (overdue first), Mail (only if there is mail that needs me), Waiting for me, and Prepare (what I should look at before each meeting). Keep it under 250 words. Do not change any other page.",
+    id: "morning", name: "Morning briefing", when: "daily 07:00", talk: true, description: "Every day at 07:00: today's meetings, what is due, mail that needs you and what waits for you, from your main agent.",
+    prompt: "Prepare my morning briefing. 1) Call overview for what is overdue, due today, waiting for me and unread. 2) Read today's events with calendar_events (if no calendar is connected, say so in one line). 3) If mail_list is available, list the unread mail and pick what needs an answer today; never send or move mail. 4) Write the briefing with short sections: Today (meetings with times), Due (overdue first), Mail (only if there is mail that needs me), Waiting for me, and Prepare (what I should look at before each meeting). Keep it under 250 words. Answer with the briefing itself.",
   },
   {
     id: "weekly", name: "Weekly review", when: "weekly fri 16:00", resultPage: true, description: "Fridays at 16:00: what got done this week and what is open for the next.",
@@ -204,6 +206,8 @@ export interface RoutineForm {
 
 export const NO_RESULT_PAGE = "";
 export const NEW_RESULT_PAGE = "new";
+/** Keine Seite: ins Gespräch mit dem Hauptagenten. */
+export const RESULT_TALK = "conversation";
 
 export type RoutineField = "name" | "when" | "leadMinutes" | "condition" | "prompt";
 
@@ -224,7 +228,7 @@ export function routineForm(cur?: Rec<ScheduleData>, preset?: RoutinePreset): Ro
     agentID: cur?.data.agentID || MAIN_AGENT_ID,
     condition: cur?.data.condition ?? "",
     prompt: cur?.data.prompt ?? preset?.prompt ?? "",
-    resultPage: typeof cur?.data.targetPageID === "string" && cur.data.targetPageID ? cur.data.targetPageID : !cur && preset?.resultPage ? NEW_RESULT_PAGE : NO_RESULT_PAGE,
+    resultPage: cur?.data.conversation === MAIN_CONVERSATION || (!cur && preset?.talk) ? RESULT_TALK : typeof cur?.data.targetPageID === "string" && cur.data.targetPageID ? cur.data.targetPageID : !cur && preset?.resultPage ? NEW_RESULT_PAGE : NO_RESULT_PAGE,
   };
 }
 
@@ -268,10 +272,10 @@ export function routineProblem(f: RoutineForm, cur?: Rec<ScheduleData>): { field
 }
 
 export type RoutineTargetChoice = { pageID: string } | { newPage: string };
-export type SchedulePatch = { name: string; prompt: string; condition: string; when?: string; trigger?: RoutineTrigger | null; agentID?: string; target?: RoutineTargetChoice | null };
+export type SchedulePatch = { name: string; prompt: string; condition: string; when?: string; trigger?: RoutineTrigger | null; agentID?: string; target?: RoutineTargetChoice | null; conversation?: string | null };
 
 const formTarget = (f: RoutineForm): RoutineTargetChoice | undefined =>
-  f.resultPage === NO_RESULT_PAGE ? undefined : f.resultPage === NEW_RESULT_PAGE ? { newPage: f.name.trim() } : { pageID: f.resultPage };
+  f.resultPage === NO_RESULT_PAGE || f.resultPage === RESULT_TALK ? undefined : f.resultPage === NEW_RESULT_PAGE ? { newPage: f.name.trim() } : { pageID: f.resultPage };
 
 /** Änderung an einer bestehenden Routine. `withAgent`: die Auswahl „Run by“ war zu sehen. */
 export function routinePatch(f: RoutineForm, cur: Rec<ScheduleData>, withAgent: boolean): SchedulePatch {
@@ -285,18 +289,22 @@ export function routinePatch(f: RoutineForm, cur: Rec<ScheduleData>, withAgent: 
   if (withAgent) patch.agentID = f.agentID;
   // Nur bei einer Änderung: eine unveränderte Zielseite wird nicht neu geprüft oder neu geschrieben.
   const before = typeof cur.data.targetPageID === "string" ? cur.data.targetPageID : NO_RESULT_PAGE;
-  if (f.resultPage !== before) patch.target = formTarget(f) ?? null;
+  const talks = cur.data.conversation === MAIN_CONVERSATION;
+  if (f.resultPage !== (talks ? RESULT_TALK : before)) {
+    patch.target = formTarget(f) ?? null;
+    if (talks !== (f.resultPage === RESULT_TALK)) patch.conversation = talks ? null : MAIN_CONVERSATION;
+  }
   return patch;
 }
 
 /** Felder für `createSchedule`. */
-export function routineCreate(f: RoutineForm, withAgent: boolean): { name: string; when: string; prompt: string; trigger?: RoutineTrigger; agentID?: string; condition?: string; target?: RoutineTargetChoice } {
+export function routineCreate(f: RoutineForm, withAgent: boolean): { name: string; when: string; prompt: string; trigger?: RoutineTrigger; agentID?: string; condition?: string; target?: RoutineTargetChoice; conversation?: string } {
   const trigger = formTrigger(f);
   const target = formTarget(f);
   return {
     name: f.name.trim(), when: trigger ? "" : f.when.trim(), prompt: f.prompt.trim(),
     ...(trigger ? { trigger } : {}), ...(withAgent && f.agentID !== MAIN_AGENT_ID ? { agentID: f.agentID } : {}), ...(f.condition.trim() ? { condition: f.condition.trim() } : {}),
-    ...(target ? { target } : {}),
+    ...(target ? { target } : {}), ...(f.resultPage === RESULT_TALK ? { conversation: MAIN_CONVERSATION } : {}),
   };
 }
 

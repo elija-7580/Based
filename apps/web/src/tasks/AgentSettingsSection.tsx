@@ -12,7 +12,7 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { Switch } from "@astryxdesign/core/Switch";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
-import { budgetLevel, formatEUR, formatFire, parseLayer, toMs, type AgentData, type PermissionMode } from "@based/brain";
+import { budgetLevel, CHECK_IN_HOURS, CHECK_IN_ID, checkInSettings, deviceTimeZone, formatEUR, formatFire, parseLayer, toMs, type AgentData, type CheckInSettings, type PermissionMode } from "@based/brain";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { aiConfig } from "../chat/aiConfig.js";
 import { PERMISSIONS } from "../chat/AiSettingsSection.js";
@@ -35,6 +35,12 @@ export function readAmount(text: string): number | null | undefined {
 const shown = (n: number | undefined) => (n === undefined ? "" : String(n));
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+const HOURS: readonly string[] = ["8-20", "7-22", "8-18", "0-0"];
+const hoursLabel = (id: string) => {
+  const [from, to] = id.split("-");
+  return from === to ? "Day and night" : `${from!.padStart(2, "0")}:00 to ${to!.padStart(2, "0")}:00`;
+};
 
 export function AgentSettingsSection({ client, state, navigate }: SettingsSectionProps) {
   const snap = state.agents;
@@ -65,6 +71,8 @@ export function AgentSettingsSection({ client, state, navigate }: SettingsSectio
   if (loadError) return loadError;
   if (!snap || !main) return <Text type="supporting" color="secondary">Loading…</Text>;
   void ai;
+  const checks = checkInSettings(snap.schedules.find((s) => s.id === CHECK_IN_ID));
+  const check = (patch: Partial<CheckInSettings>) => void client.agents({ op: "setCheckIn", patch, timeZone: deviceTimeZone() }).then(() => setProblem(undefined), (e: unknown) => setProblem(message(e)));
   const send = (patch: Record<string, unknown>, clear: string[] = []) => client.agents({ op: "saveMain", patch, clear: clear as (keyof AgentData)[] });
   // Was oben steht, gilt sofort. „Saved“ neben dem Knopf meint nur Regeln und Budget (C02-14).
   const save = (patch: Record<string, unknown>, clear: string[] = []) => send(patch, clear).then(() => setProblem(undefined), (e: unknown) => setProblem(message(e)));
@@ -93,6 +101,19 @@ export function AgentSettingsSection({ client, state, navigate }: SettingsSectio
           <BasedPicker label="What the main agent may do alone" brief value={main.permissions.mode} onChange={(v) => void save({ mode: v as PermissionMode })}
             options={PERMISSIONS.map((p) => ({ id: p.mode, label: p.name, description: p.desc }))} />
         </Row>
+        <Row label="Check in on its own" hint="It looks at your mail, calendar and tasks and writes in your conversation only when something needs you. It changes nothing.">
+          <Switch label="Check in on its own" isLabelHidden value={checks.enabled} onChange={(enabled) => check({ enabled })} />
+        </Row>
+        {checks.enabled ? (
+          <Row label="How often" hint="It asks the model only if something is new since the last time.">
+            <HStack gap={2} vAlign="center">
+              <BasedPicker label="How often" brief value={String(checks.everyHours)} onChange={(v) => check({ everyHours: Number(v) })}
+                options={[...new Set([...CHECK_IN_HOURS, checks.everyHours])].sort((a, b) => a - b).map((h) => ({ id: String(h), label: h === 1 ? "Every hour" : `Every ${h} hours` }))} />
+              <BasedPicker label="Between" brief value={`${checks.from}-${checks.to}`} onChange={(v) => { const [from, to] = v.split("-").map(Number); check({ from: from!, to: to! }); }}
+                options={[...new Set([...HOURS, `${checks.from}-${checks.to}`])].map((id) => ({ id, label: hoursLabel(id) }))} />
+            </HStack>
+          </Row>
+        ) : null}
         {state.status.state !== "readonly" && <MainWriteTargets key={JSON.stringify(main.writeScope) ?? "default"} client={client} initial={main.writeScope} />}
         {problem ? <Text type="supporting" color="secondary" role="alert">{`Not saved. ${problem}`}</Text> : null}
       </Group>
@@ -129,8 +150,8 @@ export function AgentSettingsSection({ client, state, navigate }: SettingsSectio
       <Group>
         <strong className="settings-subhead">Schedules</strong>
         <Text type="supporting" color="secondary" data-testid="schedules-where">{scheduleHint(serverRuns)}</Text>
-        {snap.schedules.length === 0 ? <Text type="supporting" color="secondary">None yet — ask the main agent, e.g. “daily brief every morning at 6:30”.</Text> : null}
-        {snap.schedules.map((s) => (
+        {snap.schedules.every((s) => s.id === CHECK_IN_ID) ? <Text type="supporting" color="secondary">None yet — ask the main agent, e.g. “daily brief every morning at 6:30”.</Text> : null}
+        {snap.schedules.filter((s) => s.id !== CHECK_IN_ID).map((s) => (
           <Row key={s.id} label={s.name} hint={`${s.data.when}${s.data.nextAt !== undefined ? ` · next ${formatFire(toMs(s.data.nextAt), Date.now())}` : " · no next time"}`}>
             <HStack gap={2} vAlign="center">
               <Switch label="On" isLabelHidden value={s.data.enabled} onChange={(on) => void client.agents({ op: "updateSchedule", id: s.id, patch: { enabled: on } })} />
@@ -148,6 +169,6 @@ let registered = false;
 export function registerAgentSettings() {
   if (registered) return;
   registered = true;
-  registerSettingsSection({ id: "main-agent", page: "agent-work", title: "Main agent", order: 20, ai: true, component: AgentSettingsSection, provides: ["Agents and the main agent"], keywords: ["Planner model", "Budget", "Schedules", "Rules for everyone", "Company rules"] });
+  registerSettingsSection({ id: "main-agent", page: "agent-work", title: "Main agent", order: 20, ai: true, component: AgentSettingsSection, provides: ["Agents and the main agent"], keywords: ["Planner model", "Budget", "Schedules", "Check in", "Reach out", "Rules for everyone", "Company rules"] });
 }
 registerAgentSettings();

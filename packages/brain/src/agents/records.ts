@@ -132,6 +132,8 @@ export interface RunData {
   captureIdea?: { receiptID: string; sourceID: string; pageID?: string };
   /** Das Gespräch, zu dem der Lauf gehört (28.12.2026, conversation.ts): eine Nachricht (`kind: chat`) oder ein Auftrag daneben. */
   conversation?: string;
+  /** Der Hauptagent hat von selbst nachgesehen und nichts gefunden (checkIn.ts): steht nicht im Gespräch. */
+  quiet?: boolean;
   [key: string]: unknown;
 }
 
@@ -251,6 +253,10 @@ export interface ScheduleData {
    * (Dialog der Routine), kein Werkzeug.
    */
   targetPageID?: string;
+  /** 28.12.2026: `"main"`: Die Ergebnisse stehen im Gespräch mit dem Hauptagenten (conversation.ts). */
+  conversation?: string;
+  /** 28.12.2026: Der Hauptagent sieht von selbst nach (checkIn.ts): Stunden, in denen er das darf, und was zuletzt anstand. */
+  checkIn?: import("./checkIn.js").CheckInData;
   [key: string]: unknown;
 }
 

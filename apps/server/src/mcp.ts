@@ -199,7 +199,7 @@ export interface McpServerOptions {
   /** Platzhalter der aufrufenden Abo-Sitzung: Aufrufe damit werden abgelehnt (redact/session.ts). */
   placeholders?: (() => ReadonlySet<string>) | undefined;
   /** Weitere Verbote (Regeln des Agenten und Projekts, für die ein Lauf arbeitet). `asks`: der Aufruf fragt ohnehin im Eingang. */
-  refuse?: ((name: string, asks: boolean, args: unknown) => string | undefined) | undefined;
+  refuse?: ((name: string, asks: boolean, args: unknown, writes?: boolean) => string | undefined) | undefined;
   /** Legt dieser Aufrufer eine Routine nur mit Rückfrage an, auch mit einer Erlaubt-Regel (delegierter Lauf, fremder Text gelesen)? */
   askRoutine?: (() => boolean) | undefined;
   /** Lauf, für den dieser Aufrufer arbeitet (Sitzung eines Abos, die der Server selbst gestartet hat). */
@@ -346,13 +346,13 @@ export function mcpToolHandlers(pages: Pages, opts: McpServerOptions = {}, clien
     // Lesen kann über MCP niemand bestätigen: die Rückfrage im Eingang führt nur Änderungen aus.
     if (company && !write) return fail(`This needs the user's approval in Based (${company.reason}). MCP clients can't ask for it.`);
     if (extra && isExtra(name)) {
-      const refused = opts.refuse?.(name, extra.isWrite(name) || mustAsk(name) !== undefined, args) ?? mcpRuleRefusal(pages.store, name, args, extra.isWrite(name) || mustAsk(name) !== undefined);
+      const refused = opts.refuse?.(name, extra.isWrite(name) || mustAsk(name) !== undefined, args, write) ?? mcpRuleRefusal(pages.store, name, args, extra.isWrite(name) || mustAsk(name) !== undefined);
       if (refused) return fail(refused);
       if (extra.isWrite(name) || mustAsk(name) !== undefined) {
         // Gefragt wird nach dem fertigen Aufruf (Empfänger, Konto, beantwortete Mail), und genau der läuft nach „Allow“.
         let input: JSONValue;
         try { input = await extra.settle?.(name, args) ?? args; } catch (e) { return fail(e instanceof Error ? e.message : String(e)); }
-        const late = opts.refuse?.(name, true, input) ?? mcpRuleRefusal(pages.store, name, input, true);
+        const late = opts.refuse?.(name, true, input, write) ?? mcpRuleRefusal(pages.store, name, input, true);
         if (late) return fail(late);
         return text(createToolRequest(pages.store, { name, input, actor: opts.appActor ?? client(), onCreated: (id) => opts.registerEffect?.(id, name, input), title: externalRequestTitle(name, input), preview: requestPreview(input), ...(pages.requestPlace ? { place: pages.requestPlace } : {}) }));
       }
@@ -367,7 +367,7 @@ export function mcpToolHandlers(pages: Pages, opts: McpServerOptions = {}, clien
     // Jedes schreibende Werkzeug prüft vorher die Regeln (BSD-221 Teil 3e) – neue Werkzeuge automatisch.
     if (def) {
       const refused = mcpRuleRefusal(pages.store, name, args)
-        ?? opts.refuse?.(name, protectedWrite(name, asObject(args)) || ["update_project", "create_schedule", "update_schedule"].includes(name), args);
+        ?? opts.refuse?.(name, protectedWrite(name, asObject(args)) || ["update_project", "create_schedule", "update_schedule"].includes(name), args, write);
       if (refused) return fail(refused);
       if (["task_assign", "assign_task", "delegate_task", "start_background_task", "retry_run"].includes(name) && !pages.canAssign(args)) return fail("Assignment is not allowed by the permission rules in Based.");
       if (!args || typeof args !== "object" || Array.isArray(args)) return fail("Expected an object.");

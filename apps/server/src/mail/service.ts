@@ -1250,6 +1250,9 @@ export class MailService implements MailApi {
 
   // MARK: Konten
 
+  /** Kennung der neuesten Mail im Posteingang: Ist sie dieselbe, kam nichts dazu (Hauptagent, checkIn.ts). */
+  newest(): string { return this.closed ? "" : String(this.store.newestInbox()); }
+
   async accounts(): Promise<MailAccount[]> {
     const unread = this.store.inboxUnread();
     return this.store.accounts().map((a) => this.toAccount(a, unread));

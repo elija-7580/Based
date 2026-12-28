@@ -368,6 +368,9 @@ html[data-phone] .project-chat .chat-contexts { flex-wrap: wrap; }
 .agent-button { position: fixed; right: var(--space-5); bottom: var(--space-5); z-index: 15; display: grid; border-radius: var(--radius-pill); box-shadow: var(--shadow-float); }
 .agent-button button { width: calc(var(--control-md) + var(--space-3)); height: calc(var(--control-md) + var(--space-3)); border-radius: var(--radius-pill); }
 .agent-button-state { position: absolute; top: calc(-1 * var(--space-1)); right: calc(-1 * var(--space-1)); display: grid; padding: 1px; border-radius: var(--radius-pill); background: var(--bg); pointer-events: none; }
+.agent-button-new { width: var(--space-2); height: var(--space-2); margin: var(--space-1); border-radius: var(--radius-pill); background: var(--accent); }
+.talk-offer { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-5); }
+.talk-offer p { flex: 1 1 16rem; margin: 0; }
 html[data-agent-button] :is(.content, .home-side, .home-beside, .inbox-list, .inbox-preview, .foryou-main, .mail-fill, .mail-reader-scroll, .lib-list, .agents-col, .gx-side, .cal-tasks, .cal-side,
   .drive-file-side, .project-page-scroll, .page-database .dbui-scroll, .page-database .dbui-board-scroll) { padding-bottom: calc(var(--control-md) + var(--space-3) + 2 * var(--space-5)); }
 @media print { .agent-button { display: none; } }
