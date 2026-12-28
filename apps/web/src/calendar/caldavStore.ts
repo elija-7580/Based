@@ -205,8 +205,16 @@ export const caldavStore = (): CalDavStore => {
     // Mail), ist am Server auch der Kalender weg – dann die Liste neu holen statt eine tote Zeile zu zeigen.
     const mail = mailStore();
     let seen = mail.getState().accounts;
+    // Der Server kam erst nach dem ersten Laden dazu oder ist ein anderer (Anmeldung, lokaler Server läuft an): Mail
+    // merkt das selbst, ohne diese Frage bliebe die Liste der Kalender bis zum Neustart leer. Je Adresse einmal.
+    let asked: string | undefined;
     mail.subscribe(() => {
       const { accounts, availability } = mail.getState();
+      const url = availability === "ready" ? mail.serverURL() : undefined;
+      if (url && url !== asked) {
+        asked = url;
+        if (store.getState().loaded && store.getState().server?.url !== url) void store.load(true);
+      }
       if (accounts === seen || availability !== "ready") return;
       seen = accounts;
       if (store.getState().accounts.some((a) => a.auth === "google" && a.mailbox && !accounts.some((m) => m.id === a.mailbox))) void store.load(true);
