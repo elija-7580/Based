@@ -52,10 +52,16 @@ export interface SearchOptions {
    * den genauen (niedrigere Punkte).
    */
   extended?: boolean;
+  /** Titel auch über die Anfangsbuchstaben ihrer Wörter finden (⌘K, „bkf“). */
+  initials?: boolean;
+  /** Gewohnheit (⌘K): zusätzliche Punkte je Seite oder Zeile, falls sie Treffer ist. Ein genauer Titel bleibt davor. */
+  boost?: ReadonlyMap<string, number>;
+  /** Dieser Eintrag steht ganz oben, falls er Treffer ist (und fällt nicht hinter `limit`). */
+  first?: string;
 }
 
 /** BSD-425: Punkte der zusätzlichen Treffer (unter Inhalt 20 und Zeile 15 aus der Swift-Suche). */
-export const EXTENDED_SCORES = { spread: 12, extraContent: 18, extraRow: 14, fuzzyTitle: 8, joinedTitle: 7, fuzzy: 6 } as const;
+export const EXTENDED_SCORES = { initials: 56, initialsStart: 46,  spread: 12, extraContent: 18, extraRow: 14, fuzzyTitle: 8, joinedTitle: 7, fuzzy: 6 } as const;
 
 /** Was die Suche aus dem Arbeitsbereich braucht (ein `WorkspaceStore` passt). */
 export interface SearchSource {
@@ -106,6 +112,17 @@ function titleScore(title: string, q: string, terms: string[]): number | undefin
   if (terms.every((t) => wordStartsWith(title, t))) return 60;
   if (title.includes(q)) return 45;
   return 35;
+}
+
+/** Die Anfangsbuchstaben der Wörter eines gefalteten Titels („based komplett fertigstellen“ → „bkf“). */
+export function titleInitials(title: string): string {
+  let out = "", inside = false;
+  for (const c of title) {
+    const word = c < "\x80" ? (c >= "a" && c <= "z") || (c >= "0" && c <= "9") : WORD_CHAR.test(c);
+    if (word && !inside) out += c;
+    inside = word;
+  }
+  return out;
 }
 
 /** Ausschnitt um den ersten Treffer (Swift `SearchEngine.snippet`). */
@@ -376,7 +393,7 @@ const isRowBlock = (b: Block) => b.parent.startsWith("d:");
 const TITLE = 0, CONTENT = 1, ROW = 2, EXTRA = 3, EXTRA_ROW = 4, KINDS = 5;
 
 /** Wodurch eine Seite Treffer ist (für Blocksprung und Ausschnitt, die erst für die gezeigten Treffer entstehen). */
-const NONE = 0, BY_TITLE = 1, BY_CONTENT = 2, BY_ROW = 3, BY_EXTRA = 4, BY_EXTRA_ROW = 5, BY_SPREAD = 6, BY_WORDS = 7, BY_FUZZY = 8;
+const NONE = 0, BY_TITLE = 1, BY_CONTENT = 2, BY_ROW = 3, BY_EXTRA = 4, BY_EXTRA_ROW = 5, BY_SPREAD = 6, BY_WORDS = 7, BY_FUZZY = 8, BY_INITIALS = 9;
 
 /** Wo ein Begriff vorkommt; gilt bis zur nächsten Änderung. */
 interface TermHits {
@@ -463,6 +480,8 @@ export class SearchIndex implements SearchSource {
   private titles: (string | undefined)[] = [];
   /** Buchstabenpaare des Titels ohne Leerzeichen (64 Bit, 0 = noch nicht berechnet) für zusammengeschriebene Titel. */
   private titlePairs = new Int32Array(0);
+  /** Anfangsbuchstaben je Titeleintrag. Ein geänderter Text hat eine neue Nummer; nur `load` und `compact` verwerfen sie. */
+  private initials: string[] = [];
   // Wiederverwendet statt je Suche neu angelegt (Suchen laufen nie ineinander).
   private byScratch = new Uint8Array(0);
   private scoreScratch = new Float64Array(0);
@@ -500,6 +519,7 @@ export class SearchIndex implements SearchSource {
     for (const m of [this.blocks, this.databases, this.children, this.mentionedBy, this.mentionsOf, this.contentOf, this.extraOf, this.owners]) m.clear();
     this.words = new WordIndex();
     this.texts = [];
+    this.initials = [];
     this.entryBlock = [];
     for (const bits of this.live) bits.fill(0);
     this.liveCount = 0;
@@ -847,6 +867,7 @@ export class SearchIndex implements SearchSource {
       else this.ownerEntries[o * 3 + (kind === TITLE ? 0 : kind === ROW ? 1 : 2)] = k;
     }
     this.texts = texts;
+    this.initials = [];
     this.entryBlock = blocks;
     this.entryOwner = owner;
     this.live = live;
@@ -1026,6 +1047,19 @@ export class SearchIndex implements SearchSource {
       list.push(o);
     });
     if (stop()) return undefined;
+    // Wie in Alfred: „bkf“ findet „Based komplett fertigstellen“. Zwei Buchstaben müssen alle Anfangsbuchstaben sein.
+    if (opts.initials && single && q.length >= 2 && q.length <= 6) {
+      eachBit(this.live[TITLE]!, (e) => {
+        const letters = (this.initials[e] ??= titleInitials(this.texts[e]!));
+        if (letters.length < q.length || !letters.startsWith(q) || (q.length === 2 && letters.length > 2)) return;
+        const o = owner[e]!;
+        if (by[o] !== NONE || !allowed(o)) return;
+        score[o] = (letters.length === q.length ? EXTENDED_SCORES.initials : EXTENDED_SCORES.initialsStart) + recency(o);
+        by[o] = BY_INITIALS;
+        list.push(o);
+      });
+      if (stop()) return undefined;
+    }
     let content: Uint32Array | undefined;
     if (!filters.titleOnly) {
       // Welcher Block zuerst passt, zählt nicht für die Punkte – das klärt `reveal` für die gezeigten Seiten.
@@ -1052,6 +1086,14 @@ export class SearchIndex implements SearchSource {
     if (opts.extended && terms.length > 0 && terms.length <= 30) {
       if (!this.extendedHits(q, terms, found, allowed, recency, filters.titleOnly === true, limit, stop)) return undefined;
     }
+    for (const [page, points] of opts.boost ?? []) {
+      const o = this.owners.get(page);
+      if (o === undefined || by[o] === NONE) continue;
+      const e = this.ownerEntries[o * 3]!;
+      score[o] = e >= 0 && this.texts[e] === q ? score[o]! + points : Math.max(score[o]!, Math.min(99, score[o]! + points));
+    }
+    const first = opts.first === undefined ? undefined : this.owners.get(opts.first);
+    if (first !== undefined && by[first] !== NONE) score[first] = 1000;
     const id = this.ownerIDs;
     const byId = (a: number, b: number) => (id[a]! < id[b]! ? -1 : id[a]! > id[b]! ? 1 : 0);
     const title = (o: number) => (this.titles[o] ??= searchTitle(this, id[o]!));

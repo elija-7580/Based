@@ -166,6 +166,19 @@ test("Ein Board steht in Spalten; eine Karte wechselt die Spalte", async ({ page
   expect((await columns())[0]!.rows).toHaveLength(0);
 });
 
+test("Aus einer Aufgabe zurück steht wieder die gewählte Ansicht da", async ({ page }) => {
+  await tasks(page);
+  const shown = async () => ((await part(page, "list"))?.["views"] as { id: string; on: boolean }[] | undefined)?.find((v) => v.on)?.id;
+  const first = await shown(), other = ((await part(page, "list"))!["views"] as { id: string; on: boolean }[]).find((v) => !v.on)!.id;
+  await act(page, "list", "view", other);
+  await expect.poll(shown).toBe(other);
+  expect(other).not.toBe(first);
+  await go(page, "home");
+  await expect.poll(async () => (await bars(page))?.screen).toBe("home");
+  await go(page, "tasks");
+  await expect.poll(shown).toBe(other);
+});
+
 test("Ein Kalender zeigt einen Tag, eine Zeitleiste von wann bis wann, eine Galerie Karten", async ({ page }) => {
   await tasks(page);
   const now = Math.floor((Date.now() - new Date().getTimezoneOffset() * 60_000) / 86_400_000);

@@ -99,8 +99,8 @@ fun CalendarScreen(shell: Shell) {
     SearchEnds(model.searching == true, words, close)
     val today = @Composable { modifier: Modifier -> Pill("Today", modifier.semantics { testTag = "calendar-today" }, menu = false) { shell.haptics.play(Haptics.Kind.Selection); store.act(Part.calendar, "day", model.today) } }
     val away = model.day != model.today && model.searching != true
-    // Beside very large text there is no room for both.
-    val large = largeText()
+    // Beside large text there is no room for both.
+    val large = LocalDensity.current.fontScale >= 1.3f
     val controls = @Composable {
         ScreenControls(shell, Part.calendar, model.views, model.tools, name = if (model.searching == true) "Results" else model.title, find = "Search events", searches = searches, search = { if (searches) { close(); store.act(Part.calendar, "search", "") } else searches = true }) {
             if (away && !large) today(Modifier)
