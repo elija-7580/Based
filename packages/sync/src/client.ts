@@ -307,7 +307,16 @@ function nearest(theirs: WireRecord, known: BlockBase, later: readonly BlockBase
     const d = textDistance(text(b.record), text(theirs));
     if (d < least || (d === least && includesEdit(first.record, b.record, theirs))) [best, least] = [b, d];
   }
-  if (best === known || best.record.kind !== "block") return best;
+  if (best.record.kind !== "block") return best;
+  if (least > 0) {
+    // Steht dort nur ein Teil eines späteren Stands und sonst nichts, ist es dieser Teil (der Server startete neu, bevor er
+    // den Rest speichern konnte). Vom bekannten Stand aus gesehen hätten ihn beide Seiten hinzugefügt, und er stünde doppelt da.
+    for (const b of later) {
+      const part = arrivedText(text(known.record), text(b.record), text(theirs));
+      if (textDistance(part, text(theirs)) === 0) return { ...best, record: { ...best.record, data: { ...best.record.data, text: part } } };
+    }
+  }
+  if (best === known) return best;
   // Vielleicht kam nur ein Teil davon an: Der Rest ist weiter eine eigene Änderung, sonst gälte er als dort gelöscht
   const whole = text(best.record), arrived = arrivedText(text(known.record), whole, text(theirs));
   return textDistance(whole, arrived) === 0 ? best : { ...best, record: { ...best.record, data: { ...best.record.data, text: arrived } } };

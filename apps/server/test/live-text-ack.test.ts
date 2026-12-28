@@ -84,3 +84,20 @@ it("bestätigt der Server Text erst, während seine Antwort unterwegs ist, gilt 
   await sync.syncOnce();
   expect([here(), plainText(store.blocks.get("x")?.text)]).toEqual(["eggs milk tea", "eggs milk tea"]);
 });
+
+it("steht im Record nur ein Teil dessen, was über Yjs schon da war, steht dieser Teil danach nicht zweimal da", async () => {
+  const app = await startApp();
+  cleanup.push(() => app.close());
+  const store = app.sync.store, page = createPage(store, { title: "Liste" }), now = store.now();
+  store.transact("t", (tx) => tx.put({ kind: "block", data: { id: "x", type: "text", parent: "b:" + page, sk: "a0", text: "milk", createdAt: now, updatedAt: now } as Block }));
+  const ws = openWorkspace(openNodeDatabase(":memory:"), { node: "AAAA0001" });
+  const sync = new SyncClient(ws.store, ws.persistence, { baseURL: app.url, token: TOKEN });
+  await sync.syncOnce();
+  // Hier getippt (AB), mitten im Wort kam von anderswo cd dazu; der Server konnte nur cd noch schreiben, bevor er neu startete
+  store.setText("x", "milkcd");
+  ws.store.setText("x", "milkABcd");
+  ws.persistence.sentLive([["x", "milk"], ["x", "milkAB"], ["x", "milkABcd"]], false);
+  await sync.syncOnce();
+  await sync.syncOnce();
+  expect([plainText(ws.store.blocks.get("x")?.text), plainText(store.blocks.get("x")?.text)]).toEqual(["milkABcd", "milkABcd"]);
+});
