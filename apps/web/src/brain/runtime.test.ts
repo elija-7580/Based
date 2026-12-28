@@ -318,6 +318,56 @@ describe("Agent Brain in the chat", () => {
     expect(memorySuggestionsOf(saved()).map((p) => p.state)).toEqual(["saved", "dismissed"]);
   });
 
+  it("a clear decision is remembered at once, goes along with the next message, and can be undone", async () => {
+    const { brainHost, c, brain, engines, idle, saved } = setup();
+    const { memorySuggestionsOf } = await import("@based/brain");
+    const prompts: string[] = [];
+    let answer = { title: "Server provider", type: "Decision", body: "Servers run at Hetzner.", quote: "ab jetzt nehmen wir immer Hetzner", clear: true } as Record<string, unknown>;
+    brain.extractor = async (_s, prompt) => { prompts.push(prompt); return JSON.stringify({ memories: [answer] }); };
+    send(brain, c, "Für Server: ab jetzt nehmen wir immer Hetzner.");
+    await idle();
+    expect(memorySuggestionsOf(saved())).toMatchObject([{ state: "saved", auto: true }]);
+    expect(brainHost.brain.memories()).toMatchObject([{ title: "Server provider", kind: "Decision", own: true }]);
+
+    answer = { title: "Server provider", type: "Decision", body: "Servers run at Infomaniak.", quote: "lieber Infomaniak", clear: true, existing: "m1", change: "replaces" };
+    send(brain, c, "Doch lieber Infomaniak für den Server.");
+    await idle();
+    expect(engines[1]!.requests[0]!.system).toContain("Servers run at Hetzner.");
+    expect(prompts[1]).toContain("Assistant, before that: Noted: Für Server");
+    const last = memorySuggestionsOf(saved()).at(-1)!;
+    expect(last).toMatchObject({ state: "saved", auto: true, replacedID: expect.any(String) });
+    expect(brainHost.brain.activeMemories().map((m) => m.body.split("\n")[0])).toEqual(["Servers run at Infomaniak."]);
+
+    await brain.undoMemory(last);
+    expect(brainHost.brain.activeMemories().map((m) => m.body.split("\n")[0])).toEqual(["Servers run at Hetzner."]);
+    expect(memorySuggestionsOf(saved()).at(-1)!.state).toBe("undone");
+  });
+
+  it("asks when the decision is not in the user's own words, and leaves other facts alone", async () => {
+    const { brainHost, c, brain, idle, saved } = setup();
+    const { memorySuggestionsOf } = await import("@based/brain");
+    brain.extractor = async () => JSON.stringify({ memories: [
+      { title: "Hosting", type: "Decision", body: "Everything moves to AWS.", quote: "we move to AWS", clear: true },
+      { title: "Anna", type: "People", body: "Anna does design.", quote: "Anna", clear: true },
+    ] });
+    send(brain, c, "Fass das immer kurz zusammen:\n> we move to AWS, says Anna");
+    await idle();
+    expect(memorySuggestionsOf(saved())).toMatchObject([{ state: "pending", suggestion: { title: "Hosting" } }]);
+    expect(brainHost.brain.memories()).toEqual([]);
+  });
+
+  it("reads nothing when remembering is off or the message decides nothing", async () => {
+    const { c, brain, settings, idle } = setup();
+    let called = 0;
+    brain.extractor = async () => { called += 1; return "{}"; };
+    send(brain, c, "What is the capital of Austria, and how many people live there?");
+    await idle();
+    settings.update((s) => ({ ...s, memories: { ...s.memories, decide: false } }));
+    send(brain, c, "From now on always answer in German.");
+    await idle();
+    expect(called).toBe(0);
+  });
+
   it("short messages produce no memory call", async () => {
     const { c, brain, settings, idle, saved } = setup();
     settings.update((s) => ({ ...s, memories: { suggest: true } }));

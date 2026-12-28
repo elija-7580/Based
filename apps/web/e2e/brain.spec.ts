@@ -221,45 +221,43 @@ test("trashing the Agent Brain shows why it stays", async ({ page }) => {
   await expect(page.getByRole("main").getByText("Agent Brain")).toHaveCount(0);
 });
 
-// Das Gedächtnis lernt von selbst (opt-in): eine Seite, die ruht, wird einmal gelesen; was das Modell findet, steht
-// ohne Nachfrage in Memories – mit der Seite als Quelle.
+// Ein Gedächtnis (28.12.2026): eine klare Entscheidung merkt Based sich sofort und sagt es, mit Undo; die nächste ersetzt sie.
 for (const theme of ["light", "dark"] as const) {
-  test(`learn from my notes: a settled page becomes a memory (${theme})`, async ({ page }) => {
+  test(`a decision in the chat is remembered at once and can be undone (${theme})`, async ({ page }) => {
     await fresh(page, theme);
     await page.goto("/#prefs-agent-memories");
-    const toggle = page.getByRole("switch", { name: "Learn from my notes" });
-    await expect(toggle).not.toBeChecked();
-    await toggle.check();
-    await toggle.scrollIntoViewIfNeeded();
-    await page.screenshot({ path: `${SHOTS}settings-memories-learn-${theme}.png` });
-    await expect(page.getByTestId("memory-count")).toHaveText("0");
+    await expect(page.getByRole("switch", { name: "Remember what I decide" })).toBeChecked();
+    await expect(page.getByRole("switch", { name: "Learn how I write" })).not.toBeChecked();
+    for (const [width, height] of [[900, 600], [1728, 1000], [1280, 820]] as const) {
+      await page.setViewportSize({ width, height });
+      await page.screenshot({ path: `${SHOTS}settings-memories-${theme}-${width}.png` });
+    }
     await page.goto("/#home");
     await openChat(page);
-    await useScript(page, [{ text: '{"memories":[{"title":"Project Based","type":"Work","body":"Building a notes app that should replace Notion."}]}' }]);
-    const result = await page.evaluate(async () => {
-      const g = globalThis as unknown as {
-        __basedChat: { controller: { o: { backend: { chatTool(n: string, i: unknown): Promise<{ text: string }> } } } };
-        __basedLearner: { o: { now?: () => number }; tick(): Promise<string> };
-      };
-      await g.__basedChat.controller.o.backend.chatTool("create_page", { title: "Ideas", markdown: "I am building Based, a notes app. It should replace Notion for me and work on my phone. ".repeat(4) });
-      g.__basedLearner.o.now = () => Date.now() + 10 * 60_000;
-      return [await g.__basedLearner.tick(), await g.__basedLearner.tick()];
-    });
-    expect(result).toEqual(["page", "idle"]);
-    await page.goto("/#prefs-agent-memories");
-    await expect(page.getByTestId("memory-count")).toHaveText("1");
-    // Sichtbar und löschbar: die Zeile zählt das Gelernte, „Forget…“ fragt nach und räumt nur das Gelernte weg.
-    await expect(page.getByTestId("learned-count")).toHaveText("1");
-    await page.getByTestId("learned-count").scrollIntoViewIfNeeded();
-    await page.screenshot({ path: `${SHOTS}settings-memories-learned-${theme}.png` });
-    await page.getByRole("button", { name: "Forget…" }).click();
-    const dialog = page.getByRole("alertdialog", { name: "Forget what Based learned?" });
-    await expect(dialog).toContainText("1 memory learned from your notes");
-    await page.waitForTimeout(300); // Einblendung des Dialogs abwarten (nur fürs Foto)
-    await page.screenshot({ path: `${SHOTS}settings-memories-forget-${theme}.png` });
-    await dialog.getByRole("button", { name: "Forget" }).click();
-    await expect(page.getByTestId("learned-count")).toHaveText("0");
-    await expect(page.getByTestId("memory-count")).toHaveText("0");
-    expect(await page.evaluate(() => localStorage.getItem("based.brain.learn"))).toBeNull();
+    const decide = async (text: string, memory: Record<string, unknown>) => {
+      await page.evaluate((m) => (globalThis as unknown as { __basedBrain: { useExtractor(a: string): void } }).__basedBrain.useExtractor(JSON.stringify({ memories: [m] })), memory);
+      await useScript(page, [{ text: "Got it." }]);
+      await input(page).fill(text);
+      await input(page).press("Enter");
+    };
+    const lines = panel(page).getByTestId("memory-decided");
+    await decide("From now on our servers always run at Hetzner.", { title: "Server provider", type: "Decision", body: "Our servers run at Hetzner.", quote: "our servers always run at Hetzner", clear: true });
+    await expect(lines).toHaveText("Remembered: Our servers run at Hetzner.");
+    await expect(panel(page).getByTestId("memory-suggestion")).toHaveCount(0);
+    await decide("No, we use Infomaniak instead.", { title: "Server provider", type: "Decision", body: "Our servers run at Infomaniak, a Swiss provider, because the data should stay in Europe and one bill for mail, calendar and servers is easier.", quote: "we use Infomaniak instead", clear: true, existing: "m1", change: "replaces" });
+    await expect(lines.last()).toContainText("Updated memory: Our servers run at Infomaniak");
+    for (const [width, height] of [[900, 600], [1728, 1000], [1280, 820]] as const) {
+      await page.setViewportSize({ width, height });
+      await expect(panel(page).getByRole("button", { name: "Undo" }).last()).toBeInViewport({ ratio: 1 });
+      // Neben langem Text behält der Knopf seine Beschriftung.
+      expect(await panel(page).getByRole("button", { name: "Undo" }).last().evaluate((b) => [b, ...b.querySelectorAll("*")].every((e) => e.scrollWidth <= e.clientWidth || getComputedStyle(e).display === "inline"))).toBe(true);
+      await page.screenshot({ path: `${SHOTS}chat-remembered-${theme}-${width}.png` });
+    }
+    await panel(page).getByRole("button", { name: "Undo" }).last().click();
+    await expect(lines.last()).toHaveText("Forgotten: Server provider");
+    // Die frühere Entscheidung gilt wieder; sie geht mit der nächsten Nachricht mit.
+    const context = await page.evaluate(() => (globalThis as unknown as { __based: { client: { request(m: unknown): Promise<string> } } }).__based.client.request({ type: "brain", action: { op: "chatContext", query: "server" } }));
+    expect(context).toContain("Hetzner");
+    expect(context).not.toContain("Infomaniak");
   });
 }

@@ -332,7 +332,7 @@ final class ScreenStore {
 
     func doc(_ page: String) -> PageDoc {
         if let held = docs[page] { return held }
-        let made = PageDoc(id: page, written: drafts.removeValue(forKey: page) ?? PageDrafts())
+        let made = PageDoc(id: page, written: drafts.removeValue(forKey: page) ?? PageDrafts(page: page))
         docs[page] = made
         return made
     }

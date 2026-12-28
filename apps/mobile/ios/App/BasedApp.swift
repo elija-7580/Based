@@ -505,8 +505,9 @@ private final class TouchWitness: UIGestureRecognizer {
         let others = (touch.gestureRecognizers ?? []).filter { $0 !== self }
         let gestures = others.map { "\(type(of: $0)):\($0.state.rawValue)" }.joined(separator: " ")
         Self.log.fault("Cancelled in app state \(app.rawValue), shows \(now.map { String(describing: type(of: $0)) } ?? "nothing", privacy: .public) as before \(now === self.shown), window \(touch.window != nil), gestures \(gestures, privacy: .public)")
-        // The gate of iOS for its own gestures at the edges ends with every touch.
-        let won = others.contains { [.began, .changed, .ended].contains($0.state) && !String(describing: type(of: $0)).hasPrefix("_UISystemGestureGate") }
+        // The gate of iOS for its own gestures at the edges ends with every touch, and glass gives way under every finger.
+        let always = ["_UISystemGestureGate", "_UIFlexInteraction"]
+        let won = others.contains { one in [.began, .changed, .ended].contains(one.state) && !always.contains { String(describing: type(of: one)).hasPrefix($0) } }
         guard moves == 0, app == .active, now === shown, !won, touch.view?.window != nil else { return }
         CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName("com.friedrich-ulrich.based.next.finger-lost" as CFString), nil, nil, true)
     }

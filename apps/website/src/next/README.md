@@ -1,6 +1,6 @@
 # Website basednotes.app (seit 25. 12. 2026)
 
-52 Seiten für das, was Based Notes jetzt ist: Startseite, zwölf Produktseiten, elf Vergleiche, fünf Ratgeber, Pricing,
+57 Seiten für das, was Based Notes jetzt ist: Startseite, zwölf Produktseiten, dreizehn Vergleiche, acht Ratgeber, Pricing,
 Self-hosting, Security, MCP, Keyboard, Import, Leaving Notion, Beta, Inspirations, Roadmap, Manifesto, FAQ, Docs und die
 Pflichtseiten.
 
