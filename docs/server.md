@@ -50,7 +50,7 @@ verweigert den Start.
 | DELETE | dieselben | Besitzer-Geräte | | Anmeldung vergessen |
 | POST | `/connections/v1/mcp/:id/relay` | Besitzer-Geräte | 8 MB | eine MCP-Nachricht mit der abgelegten Anmeldung weiterreichen; 409 mit `signIn` = neu anmelden |
 | GET | `/health`, `/` | öffentlich | | `{ok, name, impl: "ts", protocol: 2, time}` |
-| GET | `/sync/v2/info` | Owner, Gast | | `{protocol, seq, oldestSeq}` |
+| GET | `/sync/v2/info` | Owner, Gast | | `{protocol, seq, oldestSeq, sync}`; `sync.whole`: dieser Zugang sieht den ganzen Workspace |
 | POST | `/sync/v2/push` | Owner, Gast | 32 MiB | `{records, deletions}` → `{newer, seq, deleted}`; Gäste nach Rolle geprüft |
 | GET, POST | `/local/transcribe` | Owner | 16 MiB | Nur mit `BASED_WHISPER_*`. GET → `{engine, ready}`; POST: WAV 16 kHz mono 16 Bit (`?language=de\|auto&prompt=…`) → JSON von `whisper-cli -oj`; ein Lauf nach dem anderen |
 | POST | `/local/transcribe/model` | Owner | 1 KiB | `{action: download\|select\|cancel\|remove, id?}` für die Modelle aus dem Katalog (whisper-base, whisper-small – Standard –, whisper-large-v3-turbo); `download` und `select` machen das Modell zum gewählten. GET `/local/transcribe` zeigt `model` (das gewählte) und `models` (alle: installed, downloading, loaded, error, active). Dateien werden direkt auf die Platte geladen (Fortsetzen per Range) |
@@ -84,7 +84,7 @@ verweigert den Start.
 | GET | `/p/<id>[/<page>]`, `/s/<secret>` | öffentlich | | Publish to web, Link-Landeseiten ([sharing.md](sharing.md)) |
 | | `/share/v1/…` | Owner, Gast | 4 KiB | Freigaben, Links, Widerruf ([sharing.md](sharing.md)) |
 | | `/sandbox/…` | Owner | | Läufe, Snapshots, Restore, Aufräumen (nur mit `--sandbox`) |
-| POST | `/sync/push`, GET `/sync/pull?since` | Owner | 32 MiB | v1 für sehr alte Apps (Stempel-Cursor) |
+| POST | `/sync/push`, GET `/sync/pull` | Owner | | v1, abgeschaltet: antwortet immer 426 mit „Update Based“ |
 | POST | `/mcp` | Owner | 32 MiB | MCP Streamable HTTP (zustandslos, JSON-Antworten) |
 | GET/DELETE | `/mcp` | Owner | | 405 (kein SSE) |
 | WS | `/collab` | Owner; Gast je Seite, Token in der Auth-Nachricht | 16 MiB/Nachricht | Hocuspocus, Dokument `text:<id>` (`page:<id>` seit BSD-407 Teil 4c abgewiesen) |
@@ -116,8 +116,8 @@ Client-Code wiederverwendet. Eingehende Pushes werden als *remote* geloggt; `pul
 - **seq** = `max(MAX(changes.seq), oldestSeq)`: bleibt monoton, auch wenn die GC die oberste Zeile entfernt.
 - **Tombstone-GC** 5 s nach dem Start und dann stündlich: gestempelte Löschzeilen älter als 90 Tage, `meta sync.oldestSeq`
   steigt (gleicher Schlüssel und gleiches Format wie Swift, die Datei ist austauschbar).
-- **v1** (`/sync/push|pull`): Tombstones kommen aus dem Change-Log (nicht aus `meta sync.tombstones`). Aktuelle
-  Swift-Clients nutzen v1 nur nach einem 404 auf v2, also nie gegen diesen Server.
+- **v1** (`/sync/push|pull`) ist seit 28.12.2026 abgeschaltet und antwortet mit 426. Swift-Clients nutzen v1 nur nach
+  einem 404 auf v2, also nie gegen diesen Server.
 - Der Swift-Server legt beim Start eigene Records an (Agent-Brain-Datenbanken, Workspace-Record mit frischem
   Stempel); der TS-Server nicht. Er ändert beim Start nichts am Workspace.
 - **Workspace-Record beim ersten Sync (BSD-179):** Gegen den Standard-Record des Swift-Servers („My Workspace“,

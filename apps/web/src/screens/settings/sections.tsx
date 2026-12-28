@@ -19,6 +19,7 @@ import { BUILD } from "../../shell/bugReport.js";
 import { connectionRefused, SYNC_LABEL, syncText } from "../../shell/syncText.js";
 import { appIdentity, appShellName, appShellPort, checkForUpdates, isMobileShell, isPhoneApp, isTauri, openExternal, type AppIdentity } from "../../desktop.js";
 import { GIVE_ONCE_URL, SPONSOR_URL } from "../../shell/support.js";
+import { goneReview } from "../../shell/goneOnServer.js";
 import { connectSync } from "../../shell/serverChange.js";
 import { liveTextOn } from "../../worker/protocol.js";
 import { anyDirtyDraft } from "../../shell/draftGuard.js";
@@ -353,6 +354,11 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
       {status.storageWarnings?.length ? (
         <Row label="Storage" hint={nativeStorage() ? "These parts start empty again when Based restarts. Close Based and open it again; if it stays, copy the report under Diagnostics." : "These parts start empty again after a reload. Close other Based tabs and reload; if it stays, copy the report under Diagnostics."}>
           <Value testID="sync-storage-warning">{status.storageWarnings.join(" ")}</Value>
+        </Row>
+      ) : null}
+      {status.goneOnServer?.length ? (
+        <Row label="Deleted on the server" hint="You changed this here while this device was offline. It stays only on this device until you decide.">
+          <BasedButton label={`Review ${status.goneOnServer.length}`} onClick={goneReview.open} testID="sync-gone-review" />
         </Row>
       ) : null}
       {status.clockSkew !== undefined ? (
