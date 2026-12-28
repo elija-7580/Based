@@ -237,7 +237,7 @@ const inspirations = {
   body: open(`${under("Almost")} nothing here was my idea.`, "Based learned from Notion, Macro, Linear, Multica and others. Their good ideas come together in one place, and I would rather name them than pretend.") +
     sec("What came from where", "", `<ul class="big-list">${[...TOOK, ["Orca", "How to follow up on a run, leave a note on the result and see what is new.", "https://github.com/stablyai/orca"], ["Apple Mail", "A mail is a page you read, with as little around it as possible."], ["Odysseus", "Chat with sources, projects and models you can swap.", "https://github.com/odysseus-dev/odysseus"]].map(([n, t, h]) => `<li><strong>${n}</strong><p>${t}</p>${h ? `<a href="${h}">${h.startsWith("/") ? "Compare" : "GitHub"}</a>` : ""}</li>`).join("")}</ul>`, { cls: "flush" }) +
     sec("Ideas and code are different things.", `Ideas are free to learn from. Where Based uses code from another project, the licence allows it and the source says where it came from. Based itself is under the <a href="${GITHUB}">AGPL-3.0</a>.`, `<p class="cap" style="margin:0">The names belong to their owners. None of these projects is affiliated with Based or has approved this page.</p>`),
-  next: [["/compare/", "Comparisons", "Based next to eleven of them."], ["/manifesto/", "Manifesto", "What I care about."], ["/roadmap/", "Roadmap", "What comes next."]],
+  next: [["/compare/", "Comparisons", "Based next to thirteen apps."], ["/manifesto/", "Manifesto", "What I care about."], ["/roadmap/", "Roadmap", "What comes next."]],
 };
 const roadmap = {
   path: "/roadmap/", name: "Roadmap", crumbs: R, date: "2026-12-25",
@@ -271,7 +271,7 @@ const ALL = [
   ["Which devices are supported?", `Mac with macOS 13 or later and the web app in any current browser. iPhone and Apple Watch are in internal testing.`],
   ["Can I import from Notion?", `Yes, with databases, relations, views and most formulas. <a href="/leaving-notion/">Leaving Notion</a> has the steps and the limits.`],
   ["Is Based open source?", `Yes, under the GNU AGPL v3. The code is on <a href="${GITHUB}">GitHub</a>.`],
-  ["Is it free?", `Yes, for everyone and with every feature, during the beta and after it. Companies can pay for support and for a licence of their own. Those prices are coming soon, see <a href="/pricing/">Pricing</a>.`],
+  ["Is it free?", `Yes, for everyone and with every feature, during the beta and after it. Companies can pay for support and for a licence of their own. Those prices are coming soon, see <a href="/pricing/">Pricing</a>. There is no limit for notes or devices.`],
   ["Is there a hosted version?", PRICE.hosted],
   ["How is Based funded?", `By donations today, and later by companies that pay for support or a licence. There are no investors and no ads. You can <a href="${SPONSORS}">sponsor Based on GitHub</a> from $3 a month or once, and sponsors get nothing extra.`],
   ["How do I join the beta?", `It isn't open yet. Put your address on the <a href="/beta/">waitlist</a>: you get a confirmation right away and another mail when it opens for you.`],
@@ -280,14 +280,14 @@ const ALL = [
   ["Do I need a server?", "For one Mac, no. Pages, databases and mail run on the Mac itself. For a second device, the web app, and mail and agents that go on while the Mac is off, yes."],
   ["Is it end-to-end encrypted?", `No. Your own server can read the workspace, because mail, search and agents run there. Backups can be encrypted.`],
   ["Can I use it with a team?", "A small one, with limits. You invite people with a code, and everyone signs in with their own account. Members see only what you share with them, and they have no mail and no agents of their own. Admins work in the whole workspace and can read its mail."],
-  ["Do I need AI?", "No. Everything except the agents and the AI buttons works without a model."],
+  ["Do I need AI?", `No. The AI features are off until you switch them on, on each device. Mail, calendar, tasks, notes and databases work without a model. <a href="/guides/notes-without-ai/">Notes apps without AI</a> compares the switch with other apps.`],
   ["Which AI models work?", "For yourself, Claude and ChatGPT subscriptions. Also API keys from eight providers and local models through Ollama, which is what a team needs."],
   ["Can agents do something I don't want?", `Sending always asks. Deleting for good asks too, unless you write a rule that allows it. An agent you let work freely can move pages to the trash, where you get them back. You also choose which tools each agent has. <a href="/agents/">More on agents</a>`],
 ];
 /** Headline, first and last question of a group in ALL. */
 const GROUPS = [["The app", 0, 4], ["Price and beta", 4, 9], ["Data and server", 9, 13], ["AI and agents", 13, 16]];
 const questions = {
-  path: "/faq/", name: "Questions", crumbs: undefined, date: "2026-12-26", faq: ALL,
+  path: "/faq/", name: "Questions", crumbs: undefined, date: "2026-12-28", faq: ALL,
   title: "Questions about Based: price, data, AI and import",
   description: "Short answers about Based: what it costs, where your data is stored, whether you need a server or AI, how the Notion import works and who builds it.",
   body: open("Questions.", `Short answers. If yours is missing, write to <a href="mailto:hello@basednotes.app">hello@basednotes.app</a>.`, { btns: [] }) + GROUPS.map(([h, from, to], i) => faq(ALL.slice(from, to), { h, first: !i })).join("") + sec("The facts", "One sentence each, to look up or to quote.", lines(FACTS), { id: "facts" }),
