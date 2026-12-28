@@ -1148,6 +1148,8 @@ final class BasedUITests: XCTestCase {
         press(app.buttons["native-ask"].firstMatch, "Ask Based…")
         let ask = any("native-ask-field")
         XCTAssertTrue(ask.waitForExistence(timeout: 5), "No field to ask")
+        // The field takes the hand by itself. The first keyboard after the start can take a slow machine many seconds.
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 20), "Ask Based opens without the keyboard")
         ask.typeText("Look at the launch plan")
         press(any("dictate"), "the microphone")
         XCTAssertTrue(app.buttons["Stop dictating"].firstMatch.waitForExistence(timeout: 5), "It does not listen")
