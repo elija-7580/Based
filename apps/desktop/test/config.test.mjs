@@ -185,6 +185,8 @@ test("Info.plist: Mikrofon für Meeting Notes (macOS verweigert getUserMedia ohn
   const plist = readFileSync(new URL("../src-tauri/Info.plist", import.meta.url), "utf8");
   assert.match(plist, /<key>NSMicrophoneUsageDescription<\/key>\s*<string>[^<]{20,}<\/string>/);
   assert.match(plist, /<key>NSAudioCaptureUsageDescription<\/key>\s*<string>[^<]{20,}<\/string>/);
+  // Diktieren im Chat: ohne diesen Satz lehnt WebKit die Spracherkennung ab, ohne zu fragen (28.12.2026).
+  assert.match(plist, /<key>NSSpeechRecognitionUsageDescription<\/key>\s*<string>[^<]{20,}<\/string>/);
 });
 
 // BSD-453: Die App ist mit Hardened Runtime signiert (auch ad hoc). Ohne das Recht audio-input verweigert macOS das

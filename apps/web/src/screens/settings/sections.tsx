@@ -30,6 +30,7 @@ import { localServer } from "../../desktop/localServer.js";
 import { WebDevices } from "../../desktop/TailnetGroup.js";
 import { isInvitation, linkLike, parsePairingLink, typingLink } from "../../shell/pairing.js";
 import { deviceDenied } from "../../shell/syncProblem.js";
+import { MacAccessSection } from "../../desktop/MacAccessSection.js";
 import { NotifyAboutSection, NotifyDeviceSection, NotifyMoreSection } from "./NotificationsSection.js";
 import { TriageSettings } from "../../inbox/TriageSettings.js";
 import { BackgroundWork } from "../../home/BackgroundWork.js";
@@ -989,6 +990,8 @@ export function registerBuiltinSettings() {
     keywords: ["Default font", "Serif", "Mono", "Small text", "Full width", "Spell-check", "Spelling"] });
   if (featureVisible("meetings")) registerSettingsSection({ id: "meetings", page: "meetings", title: "Meeting notes", order: 10, component: MeetingsSection,
     keywords: ["Transcribe recordings", "Transcription", "Whisper model", "Recording", "Battery"] });
+  if (isTauri()) registerSettingsSection({ id: "mac-access", page: "mac-access", title: "On this Mac", order: 10, component: MacAccessSection,
+    keywords: ["Permissions", "Privacy", "Access", "Microphone", "Speech recognition", "Dictation", "System audio", "Accessibility", "System Settings"] });
   registerSettingsSection({ id: "language", page: "language", title: "Week", order: 30, component: LanguageSection, provides: ["Start week on Monday"], keywords: ["Start week on", "Monday", "Sunday", "Calendar"] });
   registerSettingsSection({ id: "workspace", page: "workspace", title: "Workspace", order: 10, component: WorkspaceSection, provides: ["Workspace icon"],
     keywords: ["Workspace name", "Rename workspace", "Workspace icon", "Export all content", "Trash", "Empty trash"] });

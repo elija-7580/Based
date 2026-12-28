@@ -77,6 +77,7 @@ export const SETTINGS_PAGES: readonly SettingsPageDef[] = [
   { id: "editor", group: "app", title: "Home & pages", summary: AI_OPTION ? "What opens first, what Home shows, and how new pages start." : "What opens first, and how new pages start.", missing: ["Semantic search", "Quick capture"] },
   { id: "notifications", group: "app", title: "Notifications", summary: "What Based tells you about, and how this device alerts you.", ai: "page", missing: ["Push notifications", "Email digests"] },
   { id: "language", into: "editor", group: "app", title: "First day of week", summary: "Where weeks start in calendars and date pickers.", missing: ["App language", "Start week on Monday", "Timezone", "Date and time format"] },
+  { id: "mac-access", group: "app", title: "Mac permissions", summary: "What macOS lets Based use on this Mac.", missing: [] },
   { id: "meetings", group: "app", title: "Meeting notes", summary: "Recording and transcription on this device.", missing: ["Meeting voices"] },
   { id: "about", group: "app", title: "About", summary: `${productName()} — the notes app that keeps your data yours.`, missing: [] },
   { id: "updates", into: "about", group: "app", title: "Updates", summary: "How this copy of Based stays current.", missing: [] },

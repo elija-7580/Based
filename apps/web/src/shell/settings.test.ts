@@ -28,7 +28,7 @@ describe("Einstellungen: Modell", () => {
   it("die Leiste nennt, was man sucht; Seltenes liegt eine Ebene tiefer, Kleines steht auf einer anderen Seite", () => {
     const nav = settingsNavigation(SETTINGS_PAGES).map((g) => g.pages.map((p) => p.title));
     expect(nav).toEqual([["Overview"], ["General", "Sync & server", "Connections", "People", "Teamspaces", "Security"],
-      ["Models", "Agents", "Skills & memories", "Based MCP"], ["Appearance", "Sidebar", "Home & pages", "Notifications", "Meeting notes", "About"]]);
+      ["Models", "Agents", "Skills & memories", "Based MCP"], ["Appearance", "Sidebar", "Home & pages", "Notifications", "Mac permissions", "Meeting notes", "About"]]);
     const page = (id: string) => SETTINGS_PAGES.find((p) => p.id === id)!;
     const deeper = (id: string, pages: readonly SettingsPageDef[] = SETTINGS_PAGES) => settingsDeeper(page(id), pages).map((p) => p.id);
     const parts = (id: string) => settingsParts(page(id), SETTINGS_PAGES).map((p) => p.id);
