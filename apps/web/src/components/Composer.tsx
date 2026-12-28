@@ -1,7 +1,6 @@
-// Composer (v8): graue Fassung, weißes Feld, Pillen Agent · Compute · Permission mit Popover-Menüs.
-// BSD-159: mit `onSubmit` wird er zum echten Eingabefeld des Chats (mehrzeilig, Enter sendet, Shift+Enter bricht um,
-// Stop-Knopf während einer Antwort); Optionen und Auswahl der Pillen können von außen kommen. Ohne `onSubmit`
-// bleibt er die Vorschau auf Home wie bisher.
+// Eingabefeld an Based auf Home, Projektseite und im Chat (docs/design/elements.md, „Eingabefeld an Based“).
+// BSD-159: mehrzeilig, Enter sendet, Shift+Enter bricht um, Stop-Knopf während einer Antwort. Auswahlen (Modell, Rechte)
+// kommen als fertige Bausteine von außen; das Feld zeichnet keine eigenen Menüs (28.12.2026).
 import { composing } from "../shell/composing.js";
 import { BasedIconButton } from "@based/ui/astryx";
 import type { StoreClient } from "../worker/client.js";
@@ -10,47 +9,17 @@ import { useComposeMention } from "./useComposeMention.js";
 import { useComposeCommands, type ComposeCommand } from "./useComposeCommands.js";
 import { composerDraft, draftDelivery } from "../shell/composerDraft.js";
 import { editShownMentions, shownMentions } from "../shell/composeMention.js";
-import { useEffect, useLayoutEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import { Icon, type IconName } from "../icons.js";
-
-export interface ComposerOption { name: string; /** Kurzfassung für den Knopf im schmalen Panel. */ short?: string; desc: string; icon: IconName; meta?: string }
-type Option = ComposerOption;
-export type ComposerMenuKey = "agent" | "compute" | "permission";
-interface Menu { key: "agent" | "compute" | "permission"; title: string; hint: string; foot: string; icon: IconName; options: Option[] }
-
-const MENUS: Menu[] = [
-  {
-    key: "agent", title: "Agent", hint: "who takes this", icon: "agent", foot: "The main agent can hand work to the others.",
-    options: [
-      { name: "Main", desc: "Plans, delegates, writes updates", icon: "agent", meta: "always on" },
-      { name: "Tutor", desc: "Explains and quizzes you", icon: "tutor" },
-      { name: "Researcher", desc: "Reads sources, cites them", icon: "research" },
-      { name: "Night shift", desc: "Works through the backlog at night", icon: "night", meta: "02:00" },
-    ],
-  },
-  {
-    key: "compute", title: "Compute", hint: "how hard Based thinks", icon: "model", foot: "Advanced: choose a specific model or your own API key.",
-    options: [
-      { name: "Auto", desc: "Picks per task — recommended", icon: "auto" },
-      { name: "Fast", desc: "Quick answers, light tasks", icon: "fast" },
-      { name: "Deep", desc: "Long reasoning, big documents", icon: "deep" },
-      { name: "Specific model…", desc: "Claude, GPT, Gemini, local", icon: "pick" },
-    ],
-  },
-  {
-    key: "permission", title: "Permission", hint: "what Based may do alone", icon: "perm", foot: "Agents never delete pages or share anything without asking.",
-    options: [
-      { name: "Ask every time", desc: "Confirm each change", icon: "ask" },
-      { name: "Ask before edits", desc: "Reads freely, asks before writing", icon: "perm", meta: "default" },
-      { name: "Work freely", desc: "Edits and runs in the sandbox", icon: "free" },
-    ],
-  },
-];
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Icon } from "../icons.js";
 
 export interface ComposerProps {
   client?: StoreClient;
   showDetails: boolean;
   modelPicker?: ReactNode;
+  /** Was Based allein darf (Chat), hinter der Modellwahl. */
+  permission?: ReactNode;
+  /** Eigene Liste am Feld (Befehle des Chats), steht wie „@“ direkt darüber. */
+  list?: ReactNode;
   /**
    * Senden (macht das Feld zum echten Chat-Eingabefeld). Gibt `false` zurück, wenn nicht gesendet wurde. Ein Promise
    * hält den Entwurf, bis das Schreiben bestätigt ist; scheitert es, bleibt der Text stehen und der Grund erscheint
@@ -64,14 +33,6 @@ export interface ComposerProps {
   /** The draft stays editable when only delivery is unavailable. */
   sendDisabled?: boolean;
   placeholder?: string;
-  /** Eigene Optionen je Pille (z. B. die eingetragenen Modelle unter Compute). */
-  options?: Partial<Record<ComposerMenuKey, ComposerOption[]>>;
-  /** Fußzeile eines Menüs (z. B. Link zu den Einstellungen). */
-  foot?: Partial<Record<ComposerMenuKey, ReactNode>>;
-  picked?: Partial<Record<ComposerMenuKey, string>>;
-  onPick?: (key: ComposerMenuKey, name: string) => void;
-  /** Pillen, die nicht gezeigt werden. */
-  hide?: ComposerMenuKey[];
   /** Text in der Details-Zeile (sonst die Vorschau). */
   details?: ReactNode;
   autoFocus?: boolean;
@@ -99,10 +60,7 @@ export function Composer(props: ComposerProps) {
   return <ComposerField key={props.draftKey ?? ""} {...props} />;
 }
 
-function ComposerField({ client, modelPicker, showDetails, onSubmit, busy = false, onStop, disabled = false, sendDisabled = false, placeholder, options, foot, picked: pickedProp, onPick, hide = [], details, autoFocus, inputID = "ask", draftKey, onDraftChange, label = "Ask Based", submitRequest, notice, commands, tools, onAttach }: ComposerProps) {
-  const [open, setOpen] = useState<Menu["key"] | null>(null);
-  const [pickedState, setPicked] = useState<Record<Menu["key"], string>>({ agent: "Main", compute: "Auto", permission: "Ask before edits" });
-  const picked = { ...pickedState, ...pickedProp };
+function ComposerField({ client, modelPicker, permission, list, showDetails, onSubmit, busy = false, onStop, disabled = false, sendDisabled = false, placeholder, details, autoFocus, inputID = "ask", draftKey, onDraftChange, label = "Ask Based", submitRequest, notice, commands, tools, onAttach }: ComposerProps) {
   const draft = composerDraft(draftKey);
   const [text, setTextState] = useState(draft.read);
   useEffect(() => { if (draftKey) onDraftChange?.(text); }, [draftKey]);
@@ -129,19 +87,10 @@ function ComposerField({ client, modelPicker, showDetails, onSubmit, busy = fals
     caret.current = undefined;
   });
   const ref = useRef<HTMLDivElement>(null);
-  const menuID = useId();
-  const trigger = useRef<HTMLButtonElement | null>(null);
-  const closeMenu = () => {
-    setOpen(null);
-    trigger.current?.focus({ preventScroll: true });
-  };
   const mention = useComposeMention(client, setShown, "inline");
   const slash = useComposeCommands(shown, commands, setShown, disabled);
   const field = useRef<HTMLTextAreaElement>(null);
   const live = onSubmit !== undefined;
-  // Codex-Review F25: im echten Eingabefeld nur Pillen mit echten Wahlen (von außen); die Vorschau-Optionen
-  // änderten sonst nur das Label und gingen nie mit.
-  const menus = MENUS.filter((m) => !hide.includes(m.key) && (!live || (options?.[m.key]?.length ?? 0) > 0)).map((m) => ({ ...m, ...(live && m.key === "compute" ? { title: "Model", hint: "Choose how Based answers" } : {}), options: options?.[m.key] ?? m.options, foot: foot?.[m.key] ?? m.foot }));
 
   const delivery = useMemo(() => draftDelivery(client ?? {}, draftKey || inputID), [client, draftKey, inputID]);
   const [sending, setSending] = useState(delivery.busy);
@@ -249,31 +198,12 @@ function ComposerField({ client, modelPicker, showDetails, onSubmit, busy = fals
     return () => { cancelAnimationFrame(frame); observer.disconnect(); };
   }, [live]);
 
-  useEffect(() => {
-    if (!open) return;
-    const list = ref.current?.querySelector<HTMLElement>(".popover");
-    const selected = list?.querySelector<HTMLElement>('[aria-selected="true"]') ?? list?.querySelector<HTMLElement>('[role="option"]');
-    selected?.focus({ preventScroll: true });
-    if (list && selected) list.scrollTop = Math.max(0, selected.offsetTop + selected.offsetHeight - list.clientHeight);
-    const outside = (e: Event) => {
-      const target = e.target as Node;
-      if (!list?.contains(target) && !trigger.current?.contains(target)) setOpen(null);
-    };
-    document.addEventListener("pointerdown", outside);
-    document.addEventListener("focusin", outside);
-    return () => {
-      document.removeEventListener("pointerdown", outside);
-      document.removeEventListener("focusin", outside);
-    };
-  }, [open]);
-
-  const short = (m: Pick<Menu, "key" | "options">) => m.options.find((o) => o.name === picked[m.key])?.short;
-  const menu = menus.find((m) => m.key === open);
   return (
     <div className="composer" ref={ref}>
       {mention.dialog}
       {mention.list}
       {slash.list}
+      {list}
       {dictation.status}
       <form className="composer-field" onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <label htmlFor={inputID} className="sr-only">{label}</label>
@@ -326,25 +256,7 @@ function ComposerField({ client, modelPicker, showDetails, onSubmit, busy = fals
             </button>
           ) : null}
           {modelPicker}
-          {menus.map((m) => (
-            <button key={m.key} type="button" className="pill" data-option={m.key} aria-haspopup="listbox" aria-expanded={open === m.key}
-              aria-controls={open === m.key ? menuID : undefined}
-              title={m.title + ": " + picked[m.key]}
-              aria-label={m.title + ": " + picked[m.key]}
-              onClick={(e) => { trigger.current = e.currentTarget; setOpen(open === m.key ? null : m.key); }}
-              onKeyDown={(e) => {
-                if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-                  e.preventDefault();
-                  trigger.current = e.currentTarget;
-                  setOpen(m.key);
-                }
-              }}>
-              <span className="pill-icon"><Icon name={m.icon} size={16} /></span>
-              <span className="pill-label">{picked[m.key]}</span>
-              {short(m) ? <span className="pill-short">{short(m)}</span> : null}
-              <Icon name="chevron" size={14} />
-            </button>
-          ))}
+          {permission ? <span className="composer-permission">{permission}</span> : null}
           {showDetails ? <span className="details">{details ?? "model auto · ask before edits"}</span> : null}
           <span className="composer-end">
           {live && dictation.button}
@@ -360,55 +272,6 @@ function ComposerField({ client, modelPicker, showDetails, onSubmit, busy = fals
         </div>
       </form>
       {failed ? <p className="t-desc composer-error" role="alert" data-testid="composer-error">{failed}</p> : null}
-      {menu ? (
-        <div className="popover" role="listbox" id={menuID} aria-label={menu.title}
-          style={live ? undefined : { left: `calc(var(--space-8) * ${menus.indexOf(menu) * 2 + 1})` }}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") {
-              e.preventDefault();
-              e.stopPropagation();
-              closeMenu();
-              return;
-            }
-            if (e.key === "Tab") { closeMenu(); return; }
-            const items = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="option"]')];
-            if (!items.length) return;
-            const current = items.indexOf(document.activeElement as HTMLElement);
-            const next = e.key === "Home" ? 0 : e.key === "End" ? items.length - 1
-              : e.key === "ArrowDown" ? (current + 1) % items.length
-                : e.key === "ArrowUp" ? (current + items.length - 1) % items.length : undefined;
-            if (next !== undefined) { e.preventDefault(); items[next]?.focus(); }
-          }}>
-          <div className="popover-head">
-            <strong>{menu.title}</strong>
-            <span className="t-desc">{menu.hint}</span>
-          </div>
-          {menu.options.map((o) => (
-            <button
-              key={o.name}
-              type="button"
-              role="option"
-              className="option"
-              tabIndex={-1}
-              aria-selected={picked[menu.key] === o.name}
-              onClick={() => {
-                setPicked({ ...pickedState, [menu.key]: o.name });
-                onPick?.(menu.key, o.name);
-                closeMenu();
-              }}
-            >
-              <span className="tile"><Icon name={o.icon} /></span>
-              <span className="grow" style={{ flex: 1, minWidth: 0 }}>
-                <strong style={{ display: "block" }}>{o.name}</strong>
-                <span className="t-desc" style={{ display: "block" }}>{o.desc}</span>
-              </span>
-              {o.meta ? <span className="t-meta">{o.meta}</span> : null}
-              <span className="check"><Icon name="check" size={18} /></span>
-            </button>
-          ))}
-          <div className="popover-foot t-desc">{menu.foot}</div>
-        </div>
-      ) : null}
     </div>
   );
 }

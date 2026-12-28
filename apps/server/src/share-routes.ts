@@ -326,7 +326,7 @@ export function registerShareRoutes(router: Router, { share, sync, assets, log, 
     if (typeof b.userID !== "string" || typeof b.pageID !== "string") return error("userID, pageID", 400);
     const role = b.role === null || b.role === undefined ? null : b.role;
     if (role !== null && !isRole(role)) return error("role must be view, comment, edit, full or null", 400);
-    if (share.setGrant(b.userID, b.pageID, role, principalOf(ctx.caller))) audit?.add(role === null ? "share_access_removed" : "share_access_set", { target: { kind: "page", id: b.pageID }, detail: { person: share.userName(b.userID), role: role ?? undefined } });
+    if (share.setGrant(b.userID, b.pageID, role, principalOf(ctx.caller), account?.(ctx.caller))) audit?.add(role === null ? "share_access_removed" : "share_access_set", { target: { kind: "page", id: b.pageID }, detail: { person: share.userName(b.userID), role: role ?? undefined } });
     return json({ ok: true });
   }), { access: "shared", bodyLimit: 4096 });
 

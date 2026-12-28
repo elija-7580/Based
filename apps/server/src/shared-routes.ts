@@ -17,6 +17,12 @@
 //   PUT    /connections/v1/kdrive/access   ob Chats lesen und Agenten arbeiten dürfen
 //   GET    /connections/v1/kdrive/list     Ordner für die Dateiansicht (`folder`)
 //   GET    /connections/v1/kdrive/file     eine Datei (`path`); POST legt eine neue ab, ersetzt nie
+//   POST   /connections/v1/own/check       eigenen Dienst prüfen (own-services.ts); legt noch nichts ab
+//   PUT    /connections/v1/own/:id         das Geprüfte ablegen
+//   PUT    /connections/v1/own/:id/bridge  der Dienst läuft auf einem Mac (bridge.ts)
+//   POST   /connections/v1/bridge/poll     der Mac holt Aufrufe ab; /answer bringt die Antwort
+//   PUT    /local/bridge                  nur Server der Mac-App: für diesen Based-Server Aufrufe abholen; GET, DELETE
+// Eigene Dienste darf nur der Besitzer eintragen, kein Admin: sie öffnen eine Adresse in seinem Netz.
 import { listConnections } from "@based/brain";
 import { zoneKnown } from "@based/brain/calendar";
 import { DEFAULT_MAX_ASSET_BYTES, type WorkspaceStore } from "@based/core";
@@ -25,7 +31,8 @@ import { z } from "zod";
 import { error, json, type Caller, type Router, type RouteResult } from "./router.js";
 import { DRIVE_ACCESS } from "./google-drive.js";
 import { KDriveError, kDrivePath } from "./kdrive.js";
-import { SharedAccountError, type SharedAccounts } from "./shared-accounts.js";
+import { BRIDGE_BYTES, BridgeWorker } from "./bridge.js";
+import { computerName, SharedAccountError, type SharedAccounts } from "./shared-accounts.js";
 
 const RELAY_BYTES = 8 << 20;
 /** Wie die größte Datei der App (DEFAULT_MAX_ASSET_BYTES), plus Rahmen des Uploads. */
@@ -53,6 +60,22 @@ const modelBody = z.object({ key: secret.optional(), baseURL: url.optional(), mo
 const calendarBody = z.object({ name: short, url: url.optional(), paused: z.boolean().optional(), zone: z.string().max(100).refine(zoneKnown).optional() });
 const kDriveBody = z.object({ driveID: z.string().trim().regex(/^\d{1,25}$/), email: z.string().trim().max(320).regex(/^[^\s:@]+@[^\s:@]+$/), password: z.string().min(1).max(1000), chat: z.boolean().optional(), agents: z.boolean().optional() });
 const kDriveUse = z.object({ chat: z.boolean().optional(), agents: z.boolean().optional() });
+const shownName = z.string().trim().min(1).max(100);
+const signIn = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("none") }),
+  z.object({ type: z.literal("token"), token: secret }),
+  z.object({ type: z.literal("header"), name: z.string().trim().regex(/^[A-Za-z0-9-]{1,100}$/), value: secret.regex(/^[^\r\n]+$/) }),
+  z.object({ type: z.literal("basic"), user: short.regex(/^[^:]+$/), password: z.string().max(20_000) }),
+]);
+const connectionID = z.string().regex(ID);
+const ownCheck = z.union([
+  z.object({ id: connectionID.optional(), url, signIn: signIn.optional(), network: z.boolean().default(false) }),
+  z.object({ id: connectionID.optional(), program: z.object({ command: short, args: z.array(z.string().max(2000)).max(50), env: z.record(z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,99}$/), z.string().max(20_000)).optional() }) }),
+]);
+const bridgeKey = z.string().regex(/^[A-Za-z0-9_-]{40,100}$/);
+const ownBody = z.object({ ticket: z.uuid(), readOnly: z.boolean().optional(), bridge: bridgeKey.optional() });
+const bridgeBody = z.object({ url, key: bridgeKey, computer: shownName, service: z.enum(["mcp", "api", "program"]), actions: z.number().int().min(0).max(100_000), readOnly: z.boolean().optional() });
+const answerBody = z.object({ key: bridgeKey, call: z.uuid(), status: z.number().int().min(200).max(599), type: short.optional(), session: short.optional(), body: z.string().optional(), error: z.string().max(2000).optional(), signIn: z.boolean().optional() });
 const relayBody = z.object({ message: z.unknown(), session: short.optional(), version: short.optional() });
 
 /** Die Antwort der Gegenseite an die App weitergeben. */
@@ -80,7 +103,7 @@ export function registerSharedAccounts(router: Router, shared: SharedAccounts, s
     try { return await f(); }
     catch (e) {
       if (e instanceof KDriveError) return error(e.message, e.status >= 400 && e.status < 500 ? e.status : 502);
-      if (e instanceof SharedAccountError) return { status: e.status, json: { error: e.message, ...(e.signIn ? { signIn: true } : {}) } };
+      if (e instanceof SharedAccountError) return { status: e.status, json: { error: e.message, ...(e.signIn ? { signIn: true } : {}), ...(e.needs ? { needs: e.needs } : {}) } };
       throw e;
     }
   };
@@ -101,7 +124,7 @@ export function registerSharedAccounts(router: Router, shared: SharedAccounts, s
     shared.prune(new Set(listConnections(store).map((c) => c.id)));
     // `drive`: dieser Server kann Google Drive führen (Dateiansicht und Einstellung für KI).
     // `kdrive`: `null` heißt, dieser Server kann es, es liegt aber keine Anmeldung da.
-    return json({ kdrive: shared.kDrive() ?? null, drive: true, manage: manage(caller), connections: shared.connections().filter(row => owner(caller) || !notion(row.url)), models: shared.models(), calendars: shared.calendars() });
+    return json({ kdrive: shared.kDrive() ?? null, drive: true, manage: manage(caller), own: { manage: owner(caller), programs: shared.canRunPrograms, computer: shared.canRunPrograms ? computerName() : null }, connections: shared.connections().filter(row => owner(caller) || !notion(row.url)), models: shared.models(), calendars: shared.calendars() });
   });
 
   router.add("PUT", "/connections/v1/mcp/:id", ({ caller, params, body }) => guarded(() => {
@@ -113,6 +136,45 @@ export function registerSharedAccounts(router: Router, shared: SharedAccounts, s
   })());
   router.add("PUT", "/connections/v1/mcp/:id/access", ({ caller, params, body }) => guarded(() =>
     (manage(caller) ? json(shared.setDriveAccess(params.id!, parse(accessBody, body).access)) : denied()))());
+
+  const ownerOnly = () => error("Only the owner of this Based server can add their own services, on a signed-in device.", 403);
+  router.add("POST", "/connections/v1/own/check", ({ caller, body, signal }) => guarded(async () => (owner(caller) ? json(await shared.checkOwn(parse(ownCheck, body), signal)) : ownerOnly()))());
+  router.add("PUT", "/connections/v1/own/:id", ({ caller, params, body }) => guarded(() => {
+    if (!owner(caller)) return ownerOnly();
+    if (!ID.test(params.id!)) return error("Check the connection.", 400);
+    return json(shared.putOwn(params.id!, parse(ownBody, body)));
+  })());
+  router.add("PUT", "/connections/v1/own/:id/bridge", ({ caller, params, body }) => guarded(() => {
+    if (!owner(caller)) return ownerOnly();
+    if (!ID.test(params.id!)) return error("Check the connection.", 400);
+    const input = parse(bridgeBody, body);
+    if (!/^(https?:|program:)/.test(input.url)) return error("Check url.", 400);
+    return json(shared.putBridge(params.id!, input));
+  })());
+  router.add("POST", "/connections/v1/bridge/poll", ({ caller, body, signal }) => guarded(async () => {
+    if (!owner(caller)) return ownerOnly();
+    const { key } = parse(z.object({ key: bridgeKey }), body);
+    if (!shared.knowsBridge(key)) return error("No service uses this computer.", 410);
+    return json({ calls: await shared.bridge.poll(key, signal) });
+  })(), { bodyLimit: 1024 });
+  router.add("POST", "/connections/v1/bridge/answer", ({ caller, body }) => guarded(() => {
+    if (!owner(caller)) return ownerOnly();
+    const { key, ...answer } = parse(answerBody, body);
+    return shared.bridge.answer(key, answer) ? json({ ok: true }) : error("Nobody waits for this answer.", 404);
+  })(), { bodyLimit: BRIDGE_BYTES * 2 });
+  // Am Mac: die App sagt nach jedem Start, für welchen Based-Server dieser Rechner seine Dienste bereithält.
+  if (shared.canRunPrograms) {
+    const worker = new BridgeWorker(shared);
+    shared.onClose(() => worker.stop());
+    router.add("PUT", "/local/bridge", ({ caller, body }) => guarded(() => {
+      if (!owner(caller)) return ownerOnly();
+      const target = parse(z.object({ url: url.regex(/^https?:\/\//i), token: secret, key: bridgeKey }), body);
+      worker.start(target);
+      return json(worker.status());
+    })());
+    router.add("GET", "/local/bridge", () => json(worker.status()));
+    router.add("DELETE", "/local/bridge", ({ caller }) => { if (!owner(caller)) return ownerOnly(); worker.stop(); return json(worker.status()); });
+  }
   router.add("DELETE", "/connections/v1/mcp/:id", ({ params, caller }) => isNotion(params.id!) && !owner(caller) ? denied() : removed(shared.removeConnection(params.id!)));
 
   router.add("POST","/connections/v1/mcp/:id/proposals",({params,body,caller})=>guarded(()=>{

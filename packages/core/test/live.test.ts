@@ -54,7 +54,7 @@ function start(seed: number, lazy: boolean) {
   const rnd = rng(seed);
   const ids: string[] = [];
   const records: WireRecord[] = [
-    { kind: "workspace", data: { id: "workspace", name: "W", favorites: [], teamspaces: [{ id: "ts1", name: "Team" }], createdAt: 0, updatedAt: 0, stamp } } as never,
+    { kind: "workspace", data: { id: "workspace", name: "W", favorites: ["n5", "n11", "n17", "n23", "late1"], teamspaces: [{ id: "ts1", name: "Team" }], createdAt: 0, updatedAt: 0, stamp } } as never,
     ...["db1", "db2"].map((id, i) => ({ kind: "database", data: { id, blockID: "n" + i, title: id, properties: [], createdAt: 0, updatedAt: 0, stamp } }) as never),
   ];
   for (let i = 0; i < 30; i++) { records.push({ kind: "block", data: { ...randomBlock(rnd, "n" + i, ids), stamp } } as never); ids.push("n" + i); }

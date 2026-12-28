@@ -55,6 +55,8 @@ const P = {
   strike: "M5 12h14M16 7.5c-.7-1.7-2.2-3-4.2-3-2.4 0-4.3 1.4-4.3 3.4 0 .9.4 1.6 1.1 2.1M8 16.5c.7 1.7 2.2 3 4.3 3 2.4 0 4.2-1.4 4.2-3.4 0-.6-.2-1.2-.5-1.6",
   sqrt: "M3.5 13h3l3 6 4.5-14.5h6.5",
   comment: "M5.5 4.5h13A1.5 1.5 0 0 1 20 6v9a1.5 1.5 0 0 1-1.5 1.5H12L8 20v-3.5H5.5A1.5 1.5 0 0 1 4 15V6a1.5 1.5 0 0 1 1.5-1.5z",
+  // Dieselbe Sprechblase wie „Chat“ in der Shell; der Kommentar hat die mit dem Strich am linken Rand
+  askChat: "M5 5.5h14A1.5 1.5 0 0 1 20.5 7v8.5A1.5 1.5 0 0 1 19 17h-8l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5V7A1.5 1.5 0 0 1 5 5.5zM8 11.25h8M12.8 8l3.2 3.25-3.2 3.25",
   textColor: "M6.5 17 12 4.5 17.5 17M8.7 12.5h6.6M5 20.5h14",
   // BSD-347: Ziele ohne eigenes Icon (Seite, Datenbank, Datei) – wie in der Seitenleiste, kein Emoji
   database: "M4 6.5A1.5 1.5 0 0 1 5.5 5h13A1.5 1.5 0 0 1 20 6.5v11a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5zM4 10h16M10 10v9",

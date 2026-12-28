@@ -62,6 +62,8 @@ struct ApprovalModel: Decodable, Equatable {
     let busy: Bool; let checked: Bool; let error: String?; let decide: Bool; let always: Bool?; let open: String?
     /// Something just changed. For a moment not even "Deny" counts.
     let hold: Bool?
+    /// Allowing it deletes for good.
+    let forever: Bool?
 }
 
 struct InboxModel: Decodable, Equatable {
@@ -89,6 +91,8 @@ struct AskModel: Decodable, Equatable {
     let draft: Draft; let status: Status?; let steps: [RowModel]; let lines: [String]; let answer: [Block]
     let buttons: [Choice]; let sources: [RowModel]; let notice: Notice?; let error: String?
     let writable: Bool; let sending: Bool; let working: Bool
+    /// "+" at the field, and what of it goes along with the next question.
+    let menu: [ChoiceModel]?; let chips: [ChoiceModel]?
 }
 
 struct SearchModel: Decodable, Equatable {
@@ -156,6 +160,8 @@ extension EnvironmentValues {
     /// Which list, form or conversation a view was drawn from, as the workspace named it. Every tap that changes something
     /// takes it along: on the way it may have become another one.
     @Entry var seat: String?
+    /// Rows here don't move sideways (`ScreenStore.swipesRows`).
+    @Entry var firm = false
 }
 
 /// The screens SwiftUI draws, always as the workspace last described them.
@@ -215,6 +221,8 @@ final class ScreenStore {
     var dating: Dating?
     /// Screens at the start of a place. Its capsule says the name already, so they begin with their content.
     private(set) var roots: Set<String> = ["home", "inbox"]
+    /// Forms that still wait for a file from this iPhone, and for how many.
+    var loading: [String: Int] = [:]
     /// Rows swiped or ticked away. The workspace takes a moment to agree, and until then they must not come back.
     /// Each belongs to the list it left: another one that doesn't have it says nothing about it.
     private(set) var gone: [String: (list: String, turn: Int)] = [:]
@@ -372,6 +380,10 @@ final class ScreenStore {
         guard screen != "search", roots.contains(screen) != root else { return }
         if root { roots.insert(screen) } else { roots.remove(screen) }
     }
+
+    /// Whether a finger sideways moves a row. At the start of a place it changes the place instead (Elijá, 28.12.2026), and what the
+    /// row can do stands in its menu. Mail keeps its swipes: there they are the quickest way.
+    func swipesRows(_ screen: String) -> Bool { !roots.contains(screen) || screen == "list:mail" }
 
     /// What stands large on the screen, for the bar once that has gone under it. Mail names itself "Mail" everywhere.
     func heading(_ screen: String?) -> String? {

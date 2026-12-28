@@ -125,6 +125,9 @@ export class BasedCLI {
       case "mcp":
       case "reports":
       case "check":
+      case "connect":
+      case "disconnect":
+      case "hook":
         throw new CLIError("handled by the executable");
       case "tools": {
         this.tools = undefined;

@@ -549,7 +549,7 @@ struct ComposeSheet: View {
     }
 
     private func sign(_ name: String) -> some View {
-        Image(sign: name).font(.title3).foregroundStyle(.primary).frame(width: 48, height: 48).contentShape(Rectangle())
+        Image(sign: name).font(.title3).foregroundStyle(.primary).dynamicTypeSize(...DynamicTypeSize.accessibility1).frame(width: 48, height: 48).contentShape(Rectangle())
     }
 
     private func menu(_ label: String, _ pick: ComposeModel.Pick, _ name: String, symbol: String) -> some View {

@@ -14,6 +14,8 @@ import { BasedIconButton, BasedNavRow } from "@based/ui/astryx";
 import { commandVisible as navCommandVisible, featureVisible } from "../shell/beta.js";
 import "./teamspaces.css";
 import { Icon, type IconName } from "../icons.js";
+import { appIcon } from "../apps/look.js";
+import { requestCreate } from "../shell/createIntent.js";
 import { WorkspaceMenu } from "./WorkspaceMenu.js";
 import { DeleteTeamspaceDialog, MemberAccount, MoveDialog, TeamspaceDialog } from "./viewParts.js";
 import type { TeamspaceEdit } from "./TeamspaceDialog.js";
@@ -22,7 +24,8 @@ import { SYNC_LABEL, syncText } from "../shell/syncText.js";
 import { openPageWindow } from "../desktop.js";
 import { asNewTabs, asSplit } from "../shell/newTabIntent.js";
 import { download } from "../shell/download.js";
-import { ancestorsInOutline, dropZone, flattenSidebar, mayDrop, openPages, pickRows, recentRows, rowIndexOf, type SidebarRow } from "../shell/sidebarModel.js";
+import { outlineNode } from "@based/core";
+import { APPS, ancestorsInOutline, dropZone, flattenSidebar, mayDrop, openPages, pickRows, recentRows, rowIndexOf, type SidebarRow } from "../shell/sidebarModel.js";
 import { mailUnread } from "../mail/alerts.js";
 import { isMemberSession } from "../shell/members.js";
 import { guestKeepsTrash, guestMayEdit, guestWorkspaceName, isGuest, leaveGuest } from "../shell/guest.js";
@@ -50,7 +53,7 @@ import { linkOf } from "../shell/objects.js";
 import { copyWithNote } from "./CopyNote.js";
 
 /** Nur geschlossene Formen werden im aktiven Zustand gefüllt (Lupe und Zahnrad nicht). */
-const FILLABLE = new Set<IconName>(["home", "graph", "trash", "chat", "settings", "library", "search", "bulb", "bell", "inbox"]);
+const FILLABLE = new Set<IconName>(["home", "graph", "trash", "chat", "settings", "library", "search", "bulb", "bell", "inbox", "template"]);
 const PRIVATE = "private";
 const DRAG_TYPE = "application/x-based-page";
 const NAV_DRAG_TYPE = "application/x-based-nav";
@@ -281,7 +284,7 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
   // Gelöschte oder nicht mehr sichtbare Seiten fallen aus der Auswahl.
   useEffect(() => {
     if (!picked.size || !outline) return;
-    const live = [...picked].filter((id) => outline.nodes[id] && !outline.trash.some((t) => t.id === id));
+    const live = [...picked].filter((id) => outlineNode(outline, id) && !outline.trash.some((t) => t.id === id));
     if (live.length !== picked.size) setPicked(new Set(live));
   }, [outline, picked]);
   // BSD-398: Die aktive Seite wird nur beim Wechsel der Seite in Sicht gerollt (oder sobald ihre Zeile erstmals da
@@ -395,6 +398,7 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
     if (row.kind === "header") {
       const add = row.group === "teamspaces"
         ? { label: "New teamspace", run: () => setEditTeamspace({ name: "" }) }
+        : row.group === APPS ? { label: "New app", run: () => { onNavigate({ name: "apps" }); requestCreate("app"); } }
         : row.section ? { label: `New page in ${row.label}`, run: () => void onNewPage({ section: row.section! }) } : undefined;
       return (
         // BSD-443: im role=tree sind nur Treeitems erlaubt – der Abschnittskopf ist selbst ein (aufklappbarer) Eintrag,
@@ -467,6 +471,7 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
         </div>
       );
     }
+    if (row.kind === "app") return <AppRow key={row.key} row={row} style={style} active={route.name === "app" && route.id === row.id} onOpen={() => onNavigate({ name: "app", id: row.id })} />;
     if (row.kind === "empty") {
       return <div className="tree-empty t-desc" style={{ ...style, paddingLeft: indent(row.depth) }}>No pages inside</div>;
     }
@@ -475,7 +480,7 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
         row={row}
         style={style}
         client={client}
-        icon={outline?.nodes[row.id]?.icon}
+        icon={outlineNode(outline, row.id)?.icon}
         libraryType={outline?.nodes[row.id]?.libraryType}
         active={row.id === activeID}
         picked={picked.has(row.id)}
@@ -510,12 +515,14 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
     mail: { id: "mail", name: "Mail", icon: "mail", active: route.name === "mail", ...(mailCount ? { badge: unreadLabel(mailCount), badgeLabel: `${mailCount} unread` } : {}), go: () => onNavigate({ name: "mail" }) },
     calendar: { id: "calendar", name: "Calendar", icon: "calendar", active: route.name === "calendar", go: () => onNavigate({ name: "calendar" }) },
     calls: { id: "calls", name: "Meetings", icon: "phone", active: route.name === "calls" || route.name === "call", go: () => onNavigate({ name: "meetings" }) },
+    apps: { id: "apps", name: "Apps", icon: "apps", active: route.name === "apps" || (route.name === "app" && !outline?.apps?.some((a) => a.id === route.id)), go: () => onNavigate({ name: "apps" }) },
     customers: { id: "customers", name: "People", icon: "teamspace", active: route.name === "customers" || route.name === "customer", go: () => onNavigate({ name: "customers" }) },
     team: { id: "team", name: "Agents", icon: "agent", active: (route.name === "team" && route.tab !== "projects") || route.name === "agent", go: () => onNavigate({ name: "team" }) },
     connections: { id: "connections", name: "Connections", icon: "link", active: route.name === "connections", go: () => onNavigate({ name: "connections" }) },
     drive: { id: "drive", name: "Drive", icon: "drive", cut: "driveLight", active: route.name === "drive", go: () => onNavigate({ name: "drive" }) },
     coding: { id: "coding", name: "Coding", icon: "terminal", active: route.name === "coding", go: () => onNavigate({ name: "coding" }) },
     graph: { id: "graph", name: "Graph", icon: "graph", active: route.name === "graph", go: () => onNavigate({ name: "graph" }) },
+    templates: { id: "templates", name: "Templates", icon: "template", active: route.name === "templates", go: () => onNavigate({ name: "templates" }) },
     library: { id: "library", name: "Library", icon: "library", active: route.name === "library", go: () => onNavigate({ name: "library" }) },
     trash: { id: "trash", name: "Trash", icon: "trash", active: route.name === "trash", ...(trashCount ? { badge: String(trashCount) } : {}), go: () => onNavigate({ name: "trash" }) },
     settings: { id: "settings", name: "Settings", icon: "settings", active: route.name === "settings", key: keyLabel(","), go: () => onNavigate({ name: "settings" }) },
@@ -527,7 +534,8 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
   // Sieben Bereiche (Elija 24.12.2026): was zu einem Bereich gehört, steht in seiner Spalte daneben. Nur wo für die
   // Spalte kein Platz ist (Icon-Leiste, schmales Fenster) und für Gäste führt weiter „More“ dorthin.
   const familyMode = !rail && !guest && columnRoom;
-  const layout = shownLayout(navPrefs, { advanced, ai, workspace: !railOnly, pageTree: options.pageTree || guest });
+  // Coding führt „Erweitert“ in der Leiste; über ⌘K oder G K kommt man auch ohne hin, dann steht die Zeile, solange man dort ist.
+  const layout = shownLayout(navPrefs, { advanced: advanced || route.name === "coding", ai, workspace: !railOnly, pageTree: options.pageTree || guest });
   const direct = (id: NavID) => layout.top.includes(id) || layout.footer.includes(id);
   // Home ist die frei gewählte Seite, „Today“ (früher Overview) steht daneben: unter dem einen Eintrag Home, in dessen
   // Spalte. Ist Home ausgeblendet, bleibt die eigene Zeile oben, sonst gäbe es keinen Weg dorthin.
@@ -543,13 +551,15 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
   const secondary: NavEntry[] = [
     ...(["projects", "chat"] as const).filter((id) => listed(id) && orphan(id)).map((id) => entries[id]),
     ...(meetings && orphan("calls") ? [meetings] : []),
-    ...(["customers", "drive", "graph", "connections", "coding"] as const).filter((id) => listed(id) && orphan(id)).map((id) => entries[id]),
+    ...(["customers", "drive", "apps", "templates", "graph", "connections"] as const).filter((id) => listed(id) && orphan(id)).map((id) => entries[id]),
     // For you ist eine Unterseite der Inbox; ist die ausgeblendet, bleibt es hier erreichbar.
     ...(listed("foryou") && !direct("notifications") ? [entries.foryou] : []),
   ];
   // Familie des offenen Bereichs für seine Spalte: der Bereich selbst (wenn er keine eigenen Unterseiten zeigt) und was dazugehört.
   const openChild = AREA_FAMILY.flatMap((f) => f.children).map((id) => (id === "calls" && meetings ? meetings : entries[id])).find((n) => n.active);
-  const openTop = openChild ? areaParent(openChild.id) : [...layout.top, ...layout.footer].find((id) => entries[id].active);
+  const openTop = openChild ? areaParent(openChild.id) : [...layout.top, ...layout.footer].find((id) => entries[id].active)
+    // In den Einstellungen ausgeblendet: Die Spalte nennt trotzdem den Bereich.
+    ?? (entries.coding.active ? "coding" : undefined);
   const familyOf = familyMode ? AREA_FAMILY.find((f) => f.parent === openTop) : undefined;
   const familyRows = (familyOf?.own ? [] : familyOf?.children ?? []).flatMap((id) => (id === "calls" ? (meetings ? [meetings] : []) : listed(id) ? [entries[id]] : []));
   // Die Zeile zurück zum Bereich nur, wenn es ihn auf diesem Kanal und mit diesen Einstellungen gibt.
@@ -559,7 +569,7 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
   const familyHead = !!familyOf && !subFilled && !ownPlaces && navAvailable(familyOf.parent, { advanced, ai });
   // Highlight the parent unless the destination has its own row.
   for (const [child, parent] of [
-    ["drive", "library"], ["graph", "library"], ["customers", "library"], ["coding", "team"], ["projects", "tasks"],
+    ["drive", "library"], ["apps", "library"], ["graph", "library"], ["templates", "library"], ["customers", "library"], ["projects", "tasks"],
     ["calls", "calendar"], ["foryou", "notifications"], ["chat", "team"], ["connections", "settings"],
   ] as const) {
     if (entries[child].active && !direct(child) && (rail || !secondary.some((n) => n.id === child))) entries[parent].active = true;
@@ -800,7 +810,7 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
         </AreaFamily>
       ) : null}
       {openTop ? <AreaName name={entries[openTop].name} /> : null}
-      {familyOf?.parent === "team" ? <LiveState key="team" client={client}>{({ agents }) => <TeamPlaces snap={agents} route={route} onNavigate={onNavigate} lead={familyRows.filter((n) => n.id === "chat").map(plainRow)} rest={familyRows.filter((n) => n.id !== "chat").map(plainRow)} />}</LiveState>
+      {familyOf?.parent === "team" ? <LiveState key="team" client={client}>{({ agents }) => <TeamPlaces snap={agents} route={route} onNavigate={onNavigate} lead={familyRows.filter((n) => n.id === "chat").map(plainRow)} />}</LiveState>
         : familyOf?.parent === "tasks" ? <LiveState key="tasks" client={client}>{({ agents }) => <TasksPlaces snap={agents} route={route} onNavigate={onNavigate} ai={ai} />}</LiveState>
         : calendarPlaces ? <CalendarPlaces route={route} onNavigate={onNavigate} /> : null}
       {familyOf && familyOf.parent !== "team" && !calendarPlaces && (familyRows.length || (familyOf.own && openChild && familyHead)) ? (
@@ -890,19 +900,21 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
           onAdd={() => void addInside(menu.id)}
           onMove={() => setMoving([menu.id])}
           onDuplicate={() => void client.command({ op: "duplicate", ids: [menu.id] })}
+          onTemplate={navCommandVisible("templates") ? () => onNavigate({ name: "templates", from: menu.id }) : undefined}
           onOpenWindow={() => void openPageWindow(routeToHash({ name: "page", id: menu.id }), client.getState().titles.get(menu.id) ?? "")}
           onOpenTab={() => asNewTabs(() => onOpenPage(menu.id))}
           onOpenSplit={() => asSplit(() => onOpenPage(menu.id))}
           onCopyLink={() => void copyPageLinks([menu.id])}
           onExport={(format) => void client.exportPage(menu.id, format).then(download).catch(() => undefined)}
           isHome={homePage === menu.id}
+          mayBeHome={outline?.nodes[menu.id] !== undefined}
           onHome={(on) => {
             startPage.set(on ? menu.id : undefined);
             if (on) onOpenPage(menu.id);
             else onNavigate({ name: "home" });
           }}
           dashboard={ai}
-          quickMoves={(outline?.nodes[menu.id]?.parent === undefined ? outline?.sections ?? [] : []).filter((x) => x.id !== menuSection).map((x) => ({ id: x.id, label: `Move to ${x.name}` }))}
+          quickMoves={(outline?.nodes[menu.id] && outline.nodes[menu.id]!.parent === undefined ? outline?.sections ?? [] : []).filter((x) => x.id !== menuSection).map((x) => ({ id: x.id, label: `Move to ${x.name}` }))}
           onQuickMove={(section) => void runUndoable(client, { op: "moveToSection", ids: [menu.id], section }, movedText(1, outline?.sections.find((x) => x.id === section)?.name ?? "Private"))}
           onTrash={() => moveToTrash([menu.id])}
         />
@@ -996,13 +1008,26 @@ function useUnread(client: StoreClient): number {
   });
 }
 
+/** Eine eigene App: öffnet ihre erste Seite. Umbenennen, ordnen und löschen stehen in der App selbst und unter „Apps“. */
+function AppRow({ row, style, active, onOpen }: { row: Extract<SidebarRow, { kind: "app" }>; style: CSSProperties; active: boolean; onOpen: () => void }) {
+  return (
+    <div role="treeitem" aria-level={1} aria-selected={active} aria-label={row.name} tabIndex={active ? 0 : -1} data-row="" data-testid="sidebar-app"
+      className={"tree-row" + (active ? " active" : "")} style={{ ...style, paddingLeft: indent(0) }}
+      onClick={onOpen} onKeyDown={(e) => { if (e.target === e.currentTarget && e.key === "Enter") onOpen(); }}>
+      <span className="twisty" aria-hidden="true" />
+      <span className="tree-icon" aria-hidden="true"><Icon name={appIcon(row.icon)} size={16} /></span>
+      <span className="tree-title">{row.name}</span>
+    </div>
+  );
+}
+
 const PageRow = memo(function PageRow(p: RowProps) {
   const { row } = p, title = useTitle(p.client, row.id) ?? "Untitled";
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.target !== e.currentTarget) return;
     if (e.key === "Enter") p.act.current.open(row.id);
     else if (e.key === " " && e.shiftKey) { e.preventDefault(); p.act.current.pick(row.id, "toggle", row.key); }
-    else if (e.key === "ArrowRight" && !row.expanded) p.act.current.toggle(row.id);
+    else if (e.key === "ArrowRight" && !row.expanded && !row.leaf) p.act.current.toggle(row.id);
     else if (e.key === "ArrowLeft" && row.expanded) p.act.current.toggle(row.id);
   };
   return (
@@ -1034,7 +1059,7 @@ const PageRow = memo(function PageRow(p: RowProps) {
         p.act.current.menu(row.id, e.clientX, e.clientY, row.key);
       }}
     >
-      <button
+      {row.leaf ? <span className="twisty leaf" aria-hidden="true" /> : <button
         type="button"
         className={"twisty" + (row.expanded ? " open" : "")}
         aria-label={row.expanded ? "Collapse" : "Expand"}
@@ -1045,7 +1070,7 @@ const PageRow = memo(function PageRow(p: RowProps) {
         }}
       >
         <Icon name="right" size={14} />
-      </button>
+      </button>}
       <span className="tree-icon" aria-hidden="true"><IconView icon={p.icon} fallback={<PageTile database={row.database} />} /></span>
       {p.renaming ? (
         <input
@@ -1081,7 +1106,7 @@ const PageRow = memo(function PageRow(p: RowProps) {
         >
           <Icon name="more" size={16} />
         </button>
-        {!row.database && p.canAdd ? (
+        {!row.database && !row.leaf && p.canAdd ? (
           <button
             type="button"
             className="tree-action"
@@ -1309,7 +1334,7 @@ function copyPageLinks(ids: string[]): Promise<void> {
   return copyWithNote(ids.map((id) => linkOf({ type: "page", id })).join("\n"), ids.length === 1 ? "Link copied." : `${ids.length} links copied.`).then(() => undefined);
 }
 
-function PageMenu({ menu, guest, favorite, canNest, onClose, onFavorite, onRename, onAdd, onTrash, onMove, onDuplicate, onOpenWindow, onOpenTab, onOpenSplit, onCopyLink, onExport, isHome, onHome, dashboard, quickMoves, onQuickMove }: {
+function PageMenu({ menu, guest, favorite, canNest, onClose, onFavorite, onRename, onAdd, onTrash, onMove, onDuplicate, onTemplate, onOpenWindow, onOpenTab, onOpenSplit, onCopyLink, onExport, isHome, mayBeHome, onHome, dashboard, quickMoves, onQuickMove }: {
   menu: Menu;
   /** Gast-Tab: `edit` darf ändern und löschen, `read` nur öffnen, verlinken, exportieren; `undefined` = Besitzer. */
   guest: "edit" | "read" | undefined;
@@ -1322,6 +1347,8 @@ function PageMenu({ menu, guest, favorite, canNest, onClose, onFavorite, onRenam
   onTrash: () => void;
   onMove: () => void;
   onDuplicate: () => void;
+  /** Seite als Vorlage behalten (templates/TemplatesScreen.tsx); fehlt, wo es keine Vorlagen gibt. */
+  onTemplate: (() => void) | undefined;
   /** BSD-202: in eigenem Fenster (Hülle) bzw. neuem Browser-Fenster. */
   onOpenWindow: () => void;
   /** BSD-288 (wie Swift): neuer Tab, Link kopieren, als Markdown/HTML exportieren. */
@@ -1333,6 +1360,8 @@ function PageMenu({ menu, guest, favorite, canNest, onClose, onFavorite, onRenam
   /** Diese Seite ist Home bzw. soll es werden (aus: zurück zum Dashboard). */
   isHome: boolean;
   onHome: (on: boolean) => void;
+  /** Ein Eintrag einer Datenbank steht nicht im Seitenbaum und kann nicht Home sein. */
+  mayBeHome: boolean;
   /** BSD-504: Gibt es ein Dashboard (AI an)? Ohne AI heißt es an der Home-Seite „Remove as Home“ (Home bleibt dann leer, Feedback 20. 11.). */
   dashboard: boolean;
   /** Direkt in einen anderen Abschnitt (Private, Teamspaces) – nur für Seiten der obersten Ebene. */
@@ -1356,10 +1385,11 @@ function PageMenu({ menu, guest, favorite, canNest, onClose, onFavorite, onRenam
   return (
     <div ref={ref} role="menu" aria-label="Page actions" className="menu" style={pos}>
       {guest ? null : item(favorite ? "Remove from Favorites" : "Add to Favorites", "star", () => onFavorite(!favorite))}
-      {guest ? null : item(isHome ? (dashboard ? `Use ${TODAY_NAME} as Home` : "Remove as Home") : "Set as Home", "home", () => onHome(!isHome))}
+      {guest || (!mayBeHome && !isHome) ? null : item(isHome ? (dashboard ? `Use ${TODAY_NAME} as Home` : "Remove as Home") : "Set as Home", "home", () => onHome(!isHome))}
       {guest === "read" ? null : item("Rename", "page", onRename)}
       {canNest && guest !== "read" ? item("Add a page inside", "plus", onAdd) : null}
       {guest === "read" ? null : item("Duplicate", "duplicate", onDuplicate)}
+      {guest || !onTemplate ? null : item("Save as template…", "template", onTemplate)}
       {item("Open in new tab", "expand", onOpenTab)}
       {item("Open in split view", "split", onOpenSplit)}
       {item("Open in new window", "expand", onOpenWindow)}

@@ -384,3 +384,33 @@ export function offsetAt(root: HTMLElement, x: number, y: number): number | unde
   const range = doc.caretRangeFromPoint?.(x, y);
   return range && root.contains(range.startContainer) ? offsetOf(root, range.startContainer, range.startOffset) : undefined;
 }
+
+/** Wo ein Menü an der Schreibmarke steht: darunter, `above` ist die Oberkante der Zeile. */
+export function menuAnchor(field: HTMLElement) {
+  const selection = field.ownerDocument.getSelection();
+  const caret = selection?.rangeCount && field.contains(selection.anchorNode) ? selection.getRangeAt(0).getBoundingClientRect() : null;
+  const box = caret && (caret.width || caret.height) ? caret : field.getBoundingClientRect();
+  return { x: box.left, y: box.bottom + 6, above: box.top - 6 };
+}
+
+/** Das Datum, das genau an `from` beginnt. */
+export function dateRunAt(text: RichText | undefined, from: number): Run | undefined {
+  let pos = 0;
+  for (const r of cmd.runsOf(text)) {
+    if (pos === from && (r.mention as { date?: unknown } | undefined)?.date) return r;
+    if (pos > from) return undefined;
+    pos += r.t.length;
+  }
+  return undefined;
+}
+
+/** Link im Bereich (für ⌘K: vorhandene URL vorbelegen). */
+export function linkIn(text: RichText | undefined, from: number, to: number): string | undefined {
+  let pos = 0;
+  for (const r of cmd.runsOf(text)) {
+    const end = pos + r.t.length;
+    if (end > from && pos < Math.max(to, from + 1) && typeof r.m.link === "string") return r.m.link;
+    pos = end;
+  }
+  return undefined;
+}

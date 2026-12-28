@@ -24,7 +24,8 @@ const PAGE_TYPES = new Set(["page", "databasePage", "databaseInline", "meeting",
 
 export function unlinkedMentions(store: WorkspaceStore, pageID: string, limit = 50): UnlinkedMention[] {
   const title = titleOf(store, pageID).trim();
-  if (title.length < 3) return [];
+  // Ohne eigenen Titel heißt eine Seite nur in der Anzeige „Untitled“: Danach zu suchen fände jedes solche Wort (28.12.2026).
+  if (title.length < 3 || title === "Untitled") return [];
   const re = new RegExp(`(?<![\\p{L}\\p{N}_])${escape(title)}(?![\\p{L}\\p{N}_])`, "giu");
   const out: UnlinkedMention[] = [];
   // ADR 0017 Stufe B: Mit Laden nach Bedarf sucht SQLite die Datei nach einem Stück des Titels ab (das längste aus

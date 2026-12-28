@@ -141,9 +141,9 @@ export function parseMemorySuggestions(answer: string, existing: readonly Memory
 }
 
 /** Ein Austausch fürs Extrahieren: die letzte Nutzer-Nachricht und die Antwort darauf (gekürzt). */
-export function exchangeText(user: string, answer: string, limit = 6000, previous?: string): string {
+export function exchangeText(user: string, answer: string | undefined, limit = 6000, previous?: string): string {
   const before = previous?.trim() ? `Assistant, before that: ${previous.trim().slice(-1500)}\n\n` : "";
-  return `${before}User: ${user}\n\nAssistant: ${answer}`.slice(0, limit);
+  return `${before}User: ${user}${answer === undefined ? "" : `\n\nAssistant: ${answer}`}`.slice(0, limit);
 }
 
 // MARK: Vorschläge im Transkript

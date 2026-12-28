@@ -41,6 +41,24 @@ for (const { part, min, of } of PARTS) test(`Klick-Durchlauf ${part}: jeder Scre
   page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
   page.on("dialog", (d) => void d.dismiss().catch(() => undefined));
 
+  // „ResizeObserver loop …“ sagt nicht, wer es war: Dann steht dabei, welche Beobachter in diesem Bild gemeldet haben.
+  await page.addInitScript(() => {
+    const Native = window.ResizeObserver;
+    let seen: { at: unknown; what: string }[] = [];
+    window.ResizeObserver = class extends Native {
+      constructor(done: ResizeObserverCallback) {
+        super((entries, me) => {
+          const at = document.timeline.currentTime;
+          seen = seen.filter((x) => x.at === at);
+          seen.push({ at, what: entries.map((e) => `${e.target.tagName}.${e.target.getAttribute("class") ?? ""} ${e.contentRect.width}×${e.contentRect.height}`).join(", ") });
+          done(entries, me);
+        });
+      }
+    };
+    window.addEventListener("error", (e) => {
+      if (e.message.startsWith("ResizeObserver")) console.error(`${location.hash}: ${e.message}\n${seen.map((x) => x.what).join("\n")}`);
+    });
+  });
   await page.goto("/");
   await ready(page);
   const pageID = (await command(page, { op: "createPage", title: "Crawl page" })) as string;

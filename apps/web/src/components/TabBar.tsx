@@ -3,6 +3,7 @@
 import { BasedIconButton } from "@based/ui/astryx";
 import { useEffect, useReducer, useState, useSyncExternalStore, type DragEvent } from "react";
 import { Icon, type IconName } from "../icons.js";
+import { appIcon, appLook, appLooks } from "../apps/look.js";
 import { sameRoute, type History, type Route } from "../shell/router.js";
 import { objectDirectory } from "../shell/objectDirectory.js";
 import { linkOf, objectOfRoute } from "../shell/objects.js";
@@ -30,12 +31,15 @@ export function routeTitle(r: Route, titles: ReadonlyMap<string, string>): strin
     case "trash": return "Trash";
     case "settings": return "Settings";
     case "graph": return "Graph";
+    case "templates": return "Templates";
     case "chat": return "Chat";
     case "tasks": return "Tasks";
     case "team": return "Agents";
     case "calendar": return "Calendar";
     case "calls": return r.voice ? "Voice notes" : "Meetings";
     case "call": return "Meeting";
+    case "apps": return "Apps";
+    case "app": return appLook(r.id)?.name ?? "App";
     case "customers": return "People";
     case "customer": return r.kind === "company" ? "Company" : "Person";
     case "connections": return "Connections";
@@ -43,7 +47,7 @@ export function routeTitle(r: Route, titles: ReadonlyMap<string, string>): strin
     case "foryou": return "For you";
     case "notifications": return "Notifications";
     case "drive": return "Drive";
-    case "coding": return "Coding agents";
+    case "coding": return "Coding";
     case "library": return "Library";
     case "meetings": return "Meetings";
     case "agent": return "Agent";
@@ -59,11 +63,14 @@ export function routeIcon(r: Route): IconName {
     case "trash": return "trash";
     case "settings": return "settings";
     case "graph": return "graph";
+    case "templates": return "template";
     case "chat": return "chat";
     case "tasks": return "tasks";
     case "team": return "agent";
     case "calendar": return "calendar";
     case "calls": case "call": return "phone";
+    case "apps": return "apps";
+    case "app": return appIcon(appLook(r.id)?.icon);
     case "customers": return "buildings";
     case "customer": return r.kind === "company" ? "buildings" : "person";
     case "connections": return "link";
@@ -89,6 +96,7 @@ export function TabBar({ history, client }: { history: History; client: Pick<Sto
   const [drop, setDrop] = useState<{ id: string; after: boolean } | undefined>();
   const [, renamed] = useReducer((n: number) => n + 1, 0);
   const shown = tabs.length > 1;
+  useSyncExternalStore(appLooks.subscribe, appLooks.get);
   useEffect(() => shown ? directory.subscribe?.(renamed) : undefined, [shown]);
   if (!shown) return null;
 

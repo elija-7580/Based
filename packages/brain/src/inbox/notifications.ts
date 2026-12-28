@@ -15,7 +15,7 @@ import { fromMs, toMs } from "../agents/basics.js";
 import type { Rec, RunData } from "../agents/records.js";
 import { runActorName } from "../agents/squads.js";
 import { resultLine } from "../agents/resultLine.js";
-import { needsUser } from "../agents/taskState.js";
+import { waitsForUser } from "../agents/taskState.js";
 import type { TaskData } from "../agents/task.js";
 
 export const NOTIFICATION_TYPE = "notification";
@@ -119,6 +119,10 @@ export interface RunSource {
  * Mensch sitzt davor), Weitergaben innerhalb eines Squads (nur die Leitung meldet sich), abgebrochene Läufe, Läufe im
  * eigenen Auftrag von Based (`purpose`, z. B. Vorschläge) und alles, was länger als zwei Tage her ist.
  */
+/** Wohin ein Agent von außen führt: zur Aufgabe, die er übernommen hat, sonst zu seinem Lauf. */
+export const externalTarget = (r: { id: string; data: RunData }): NotificationTarget =>
+  typeof r.data.taskRowID === "string" ? { type: "row", id: r.data.taskRowID } : { type: "run", id: r.id };
+
 export function runNotifications(src: RunSource, nowMs: number): NotificationDraft[] {
   const out: NotificationDraft[] = [];
   for (const r of src.runs) {
@@ -136,6 +140,11 @@ export function runNotifications(src: RunSource, nowMs: number): NotificationDra
       // 26. 12.: Der Hauptagent fragt an der Aufgabe nach (Rückfrage, Plan, „Does this meet the goal?“): das meldet
       // `taskNotifications`. Hier stand sonst zusätzlich „needs your approval“, obwohl es nichts freizugeben gibt.
       if (d.kind === "main" && d.taskID && !d.approval) continue;
+      // Ein Agent von außen fragt in seinem Programm; seine Frage steht im Ergebnisfeld. Je Frage eine Benachrichtigung.
+      if (d.external && !d.approval) {
+        out.push(draft(["needsYou", r.id, d.result ?? ""], { kind: "needsYou", at: r.updatedAt, key: `run:${r.id}`, title: `${who} waits for you`, subject, body: clip(resultLine(d.result)), actor, target: externalTarget(r) }));
+        continue;
+      }
       const call = d.approval?.callID ?? "";
       out.push(draft(["needsYou", r.id, call], { kind: "needsYou", at: r.updatedAt, key: `${target.type}:${target.id}`, title: d.kind === "request" ? "A tool asks for your approval" : `${who} needs your approval`, subject, body: clip(d.approval?.name ? approvalText(d.approval.name, d.approval.arguments) : undefined), actor, target }));
       continue;
@@ -166,7 +175,7 @@ export interface TaskSource {
 export function taskNotifications(tasks: readonly TaskSource[]): NotificationDraft[] {
   const out: NotificationDraft[] = [];
   for (const t of tasks) {
-    if (!needsUser(t.data.state)) continue;
+    if (!waitsForUser(t.data)) continue;
     const question = t.data.state === "question";
     out.push(draft(["taskQuestion", t.id, t.data.state, String(t.data.updatedAt)], {
       kind: "taskQuestion", at: t.data.updatedAt, key: `task:${t.id}`,

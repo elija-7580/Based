@@ -44,7 +44,7 @@ describe("Beta-Gate", () => {
     expect(ids("lib", "beta")).toEqual(["library"]);
     expect(ids("report", "beta")).toEqual(["report"]);
     // jeder Befehl ist entweder sichtbar oder steht für eine ausgeblendete Funktion
-    expect(NAV_COMMANDS.filter((c) => !commandVisible(c.id, "beta")).map((c) => c.id).sort()).toEqual(["calendar", "coding", "connections", "customers", "drive", "foryou", "graph", "mail", "notifications", "projects", "tasks"]);
+    expect(NAV_COMMANDS.filter((c) => !commandVisible(c.id, "beta")).map((c) => c.id).sort()).toEqual(["apps", "calendar", "coding", "connections", "customers", "drive", "foryou", "graph", "mail", "notifications", "projects", "tasks", "templates"]);
   });
 
   it("Seitenleiste: Graph, Coding und Calendar erscheinen auf beta nicht (Graph und Coding auch angepinnt nicht)", () => {
@@ -86,7 +86,7 @@ describe("Beta-Gate: Einstellungen", () => {
       expect(settingsPageVisible(id, "dev"), id).toBe(true);
     }
     const beta = SETTINGS_PAGES.filter((p) => settingsPageVisible(p.id, "beta")).map((p) => p.id);
-    expect(beta).toEqual(["overview", "workspace", "import", "sync", "account", "sync-advanced", "ai-apps", "appearance", "sidebar", "editor", "language", "meetings", "about", "updates", "billing", "diagnostics"]);
+    expect(beta).toEqual(["overview", "workspace", "import", "sync", "account", "sync-advanced", "ai-apps", "appearance", "sidebar", "editor", "language", "mac-access", "meetings", "about", "updates", "billing", "diagnostics"]);
     expect(SETTINGS_PAGES.filter((p) => settingsPageVisible(p.id, "dev")).length).toBe(SETTINGS_PAGES.length);
   });
 });

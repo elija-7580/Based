@@ -3,7 +3,6 @@
 package com.friedrichulrich.based
 
 import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.TextFieldValue
 import com.friedrichulrich.based.model.AskedPart
 import com.friedrichulrich.based.model.FrameModel
 import com.friedrichulrich.based.model.GraphBox
@@ -11,7 +10,7 @@ import com.friedrichulrich.based.model.GraphNet
 import com.friedrichulrich.based.model.GraphView
 import com.friedrichulrich.based.model.graphHit
 import com.friedrichulrich.based.model.read
-import com.friedrichulrich.based.ui.Draft
+import com.friedrichulrich.based.ui.ChatLine
 import com.friedrichulrich.based.ui.Once
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
@@ -23,40 +22,85 @@ import org.junit.Test
 class ChatGraphTest {
     private val told = ArrayList<String>()
     private val typed = { text: String, _: Int -> told += text }
-    private fun Draft.write(text: String) = type(TextFieldValue(text, TextRange(text.length)), typed)
+    private fun ChatLine.write(text: String) { state.edit { replace(0, length, text); selection = TextRange(length) }; tell(typed) }
 
     @Test fun twoTapsSendOnce() {
-        val draft = Draft("Hello")
-        assertTrue(draft.send(5000))
-        assertFalse(draft.send(5300))
-        assertTrue("It was refused, and is meant again", draft.send(6100))
-        draft.follow("", 6200, typed)
-        draft.write("Hello")
-        assertTrue("The same words once more, after the field was empty", draft.send(6400))
+        val line = ChatLine("Hello")
+        assertTrue(line.send(5000))
+        assertFalse(line.send(5300))
+        assertTrue("It was refused, and is meant again", line.send(6100))
+        line.follow("", null, typed)
+        line.write("Hello")
+        assertTrue("The same words once more, after the field was empty", line.send(6400))
     }
 
     @Test fun aDoubleTapOnSendDoesNotStop() {
-        val draft = Draft("Hello")
-        assertFalse(draft.justSent(5000))
-        draft.send(5000)
-        draft.follow("", 5100, typed)
-        assertTrue("The field is empty, Stop stands there", draft.justSent(5250))
-        assertFalse(draft.justSent(5700))
+        val line = ChatLine("Hello")
+        assertFalse(line.justSent(5000))
+        line.send(5000)
+        line.follow("", null, typed)
+        assertTrue("The field is empty, Stop stands there", line.justSent(5250))
+        assertFalse(line.justSent(5700))
     }
 
     @Test fun whatFollowsASentTextStays() {
-        val draft = Draft("Hello")
-        draft.send(5000)
-        draft.write("Hello and")
-        draft.follow("", 5100, typed)
-        assertEquals(" and", draft.text)
+        val line = ChatLine("Hello")
+        line.send(5000)
+        line.write("Hello and")
+        line.follow("", null, typed)
+        assertEquals(" and", line.text)
         assertEquals(listOf("Hello and", " and"), told)
-        draft.follow("", 5200, typed)
-        assertEquals("Emptied without sending, it is empty", "", draft.text)
-        draft.send(9000)
-        draft.write("Later")
-        draft.follow("Edit this", 9100, typed)
-        assertEquals("A text put in takes the place", "Edit this", draft.text)
+        line.follow("", null, typed)
+        assertEquals("Emptied without sending, it is empty", "", line.text)
+        line.send(9000)
+        line.write("Later")
+        line.follow("Edit this", null, typed)
+        assertEquals("A text put in takes the place", "Edit this", line.text)
+    }
+
+    @Test fun whatIsWrittenStaysWithoutTheHandAndTheWorkspaceHearsIt() {
+        val line = ChatLine("A")
+        line.send(5000)
+        line.write("AB")
+        // Late, and the hand is somewhere else by now.
+        line.follow("", listOf("A"), typed)
+        assertEquals("B", line.text)
+        line.write("AB")
+        told.clear()
+        line.follow("/x", listOf("A"), typed)
+        assertEquals("AB", line.text)
+        assertEquals("What the workspace put in was not taken, so it hears what stands here", listOf("AB"), told)
+    }
+
+    @Test fun theHandStaysAtItsLetterAndIsTold() {
+        val places = ArrayList<String>()
+        val both = { text: String, at: Int -> places += "$text|$at" }
+        val line = ChatLine("A")
+        line.send(5000)
+        line.tell(both)
+        assertEquals("Told already", emptyList<String>(), places)
+        line.state.edit { replace(0, length, "A東京x"); selection = TextRange(3) }
+        line.follow("", listOf("A"), both)
+        assertEquals("東京x", line.text)
+        assertEquals(listOf("東京x|2"), places)
+        line.state.edit { selection = TextRange(1) }
+        line.tell(both)
+        assertEquals("A hand that only moved", "東京x|1", places.last())
+        line.insert("@", both)
+        assertEquals("東 @京x|3", places.last())
+        line.send(9000)
+        line.state.edit { selection = TextRange(length) }
+        line.tell(both)
+        assertEquals("On its way: moving the hand must not bring it back as a draft", 3, places.size)
+    }
+
+    @Test fun stopWorksAtOnceInAnotherChat() {
+        val line = ChatLine("Hello")
+        line.send(5000)
+        line.other("")
+        assertFalse(line.justSent(5200))
+        line.write("Hello")
+        assertTrue("The same words in another chat are another message", line.send(5300))
     }
 
     @Test fun oneButtonOnceAnotherAtOnce() {

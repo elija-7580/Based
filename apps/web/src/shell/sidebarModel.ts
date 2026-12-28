@@ -1,17 +1,20 @@
 // BSD-153: die Seitenleiste als flache Zeilenliste (für die virtualisierte Liste). Nur Struktur und Auf/Zu-Zustand;
 // Titel kommen beim Rendern aus der Titel-Tabelle, damit Tippen die Liste nicht neu aufbaut.
-import { PRIVATE_SECTION, sectionKey, type Outline } from "@based/core";
+import { outlineNode, PRIVATE_SECTION, sectionKey, type Outline } from "@based/core";
 
 export type SidebarRow =
   /** Abschnittskopf: Favorites, Teamspaces (mit „+“ für einen neuen Teamspace) oder Private (mit „+“ für eine Seite). */
   | { kind: "header"; key: string; label: string; group: string; section?: string; collapsed: boolean; /** „Private“ ohne Teamspaces: ihr Menü bietet „New teamspace…“ an. */ offerTeamspace?: true }
   /** Ein Teamspace unter „Teamspaces“: auf-/zuklappbar, seine Seiten darunter (Tiefe 1). */
   | { kind: "teamspace"; key: string; id: string; name: string; icon?: string; collapsed: boolean; count: number }
-  | { kind: "page"; key: string; id: string; depth: number; hasChildren: boolean; expanded: boolean; database: boolean }
+  | { kind: "page"; key: string; id: string; depth: number; hasChildren: boolean; expanded: boolean; database: boolean; /** Lässt sich nicht aufklappen (Datenbankzeile als Favorit). */ leaf?: true }
+  /** Eine eigene App (apps/). */
+  | { kind: "app"; key: string; id: string; name: string; icon: string }
   | { kind: "empty"; key: string; depth: number; parent: string };
 
 export const FAVORITES = "favorites";
 export const RECENT = "recent";
+export const APPS = "apps";
 /** So viele zuletzt geöffnete Seiten zeigt die Leiste ohne Seitenbaum. */
 export const RECENT_ROWS = 6;
 
@@ -37,12 +40,14 @@ export function flattenSidebar(outline: Outline, expanded: ReadonlySet<string>, 
   const rows: SidebarRow[] = [];
   const pages = (ids: readonly string[], depth: number, scope: string, path: Set<string>) => {
     for (const id of ids) {
-      const node = outline.nodes[id];
+      const node = outlineNode(outline, id);
       if (!node || path.has(id)) continue;
       const kids = outline.children[id] ?? [];
-      const exp = expanded.has(id);
+      // Eine Datenbankzeile als Favorit: was in ihr liegt, kennt die Leiste nicht, also gibt es nichts aufzuklappen.
+      const leaf = !outline.nodes[id];
+      const exp = !leaf && expanded.has(id);
       const key = `${scope}/${id}`;
-      rows.push({ kind: "page", key, id, depth, hasChildren: kids.length > 0, expanded: exp, database: node.kind === "database" });
+      rows.push({ kind: "page", key, id, depth, hasChildren: kids.length > 0, expanded: exp, database: node.kind === "database", ...(leaf ? { leaf: true as const } : {}) });
       if (!exp) continue;
       if (kids.length === 0) {
         if (node.kind === "page") rows.push({ kind: "empty", key: key + "/empty", depth: depth + 1, parent: id });
@@ -53,6 +58,12 @@ export function flattenSidebar(outline: Outline, expanded: ReadonlySet<string>, 
       path.delete(id);
     }
   };
+  // Eigene Apps stehen oben: sie sind feste Orte wie die Bereiche darüber. Ohne Apps kein leerer Abschnitt.
+  if (outline.apps?.length && !opts.guest) {
+    const c = collapsed.has(APPS);
+    rows.push({ kind: "header", key: "h/" + APPS, label: "Apps", group: APPS, collapsed: c });
+    if (!c) for (const a of outline.apps) rows.push({ kind: "app", key: "app/" + a.id, ...a });
+  }
   if (outline.favorites.length > 0) {
     const c = collapsed.has(FAVORITES);
     rows.push({ kind: "header", key: "h/" + FAVORITES, label: "Favorites", group: FAVORITES, collapsed: c });

@@ -47,6 +47,10 @@ export interface ShareGrant {
   userID: string;
   role: ShareRole;
   createdAt: SwiftDate;
+  /** Wer die Freigabe erteilt hat (28.12.2026), wie `SharingLink.by`; fehlt beim Besitzer und bei älteren Freigaben. */
+  by?: string;
+  /** Jemand anderes hat die Rolle angehoben, wie `SharingLink.raised`. */
+  raised?: { by: string; from: ShareRole };
 }
 
 export interface SharingLink {
@@ -699,7 +703,7 @@ export class ShareService {
     const token = secureToken("bdu_", 32);
     const user: ShareUser = { id: secureToken("", 9), name: clean, createdAt: this.now, tokenHashes: [sha256(token)], lastSeen: this.now };
     this.state.users.push(user);
-    this.state.grants.push({ id: secureToken("", 9), pageID: l.pageID, userID: user.id, role: l.role, createdAt: this.now });
+    this.state.grants.push({ id: secureToken("", 9), pageID: l.pageID, userID: user.id, role: l.role, createdAt: this.now, ...(l.by ? { by: l.by } : {}) });
     l.lastUsed = this.now;
     if (l.usesLeft !== undefined) l.usesLeft -= 1;
     this.save();
@@ -769,17 +773,52 @@ export class ShareService {
   }
 
   /** Rückgabe: hat sich etwas geändert? */
-  setGrant(userID: string, pageID: string, role: ShareRole | null, by: SharePrincipal): boolean {
+  setGrant(userID: string, pageID: string, role: ShareRole | null, by: SharePrincipal, account?: string): boolean {
     if (!this.state.users.some((u) => u.id === userID)) throw new ShareError(404, "Not found.");
     const mine = this.rolePage(by, pageID);
     if (!canShare(mine)) throw new ShareError(403, "Sharing needs full access to the page.");
     if (role !== null && RANK[role] > RANK[mine!]) throw new ShareError(403, "You can't give more access than you have.");
-    const old = this.state.grants.find((g) => g.userID === userID && g.pageID === pageID)?.role ?? null, before = old !== null;
+    const was = this.state.grants.find((g) => g.userID === userID && g.pageID === pageID), old = was?.role ?? null, before = old !== null;
     this.state.grants = this.state.grants.filter((g) => !(g.userID === userID && g.pageID === pageID));
-    if (role !== null) this.state.grants.push({ id: secureToken("", 9), pageID, userID, role, createdAt: this.now });
+    if (role !== null) this.state.grants.push({ id: secureToken("", 9), pageID, userID, role, createdAt: this.now, ...this.giver(was, role, by.kind === "user" ? by.user.id : account) });
     this.save();
     if (role !== null && !before) this.later(() => this.relogForScope(pageID));
     return old !== role;
+  }
+
+  /** Von wem eine Freigabe ist: wer sie erteilt hat; wer eine fremde nur anhebt, steht mit der alten Rolle daneben. */
+  private giver(was: ShareGrant | undefined, role: ShareRole, who: string | undefined): Pick<ShareGrant, "by" | "raised"> {
+    if (!was) return who === undefined ? {} : { by: who };
+    const by = was.by === undefined ? {} : { by: was.by }, from = was.raised?.from ?? was.role;
+    if (RANK[role] <= RANK[from]) return by;
+    // Der Besitzer bestätigt damit die höhere Rolle: sie hängt an niemandem mehr.
+    if (who === undefined) return {};
+    return who === was.by ? by : { ...by, raised: { by: who, from } };
+  }
+
+  /** Was diese Konten oder Nutzer anderen freigegeben haben. `from`: nur angehoben, vorher galt diese Rolle. */
+  givenBy(who: readonly string[]): { grant: ShareGrant; from?: ShareRole }[] {
+    return this.state.grants.flatMap((grant) => {
+      if (who.includes(grant.userID)) return [];
+      if (grant.by !== undefined && who.includes(grant.by)) return [{ grant }];
+      return grant.raised && who.includes(grant.raised.by) ? [{ grant, from: grant.raised.from }] : [];
+    });
+  }
+
+  /** Diese Freigaben beenden; nur angehobene fallen auf ihre alte Rolle zurück. Gibt die geänderten zurück. */
+  endGivenBy(who: readonly string[]): { grant: ShareGrant; from?: ShareRole }[] {
+    const given = this.givenBy(who).map((g) => ({ ...g, grant: { ...g.grant } }));
+    if (!given.length) return given;
+    const ends = new Map(given.map((g) => [g.grant.id, g.from]));
+    this.state.grants = this.state.grants.flatMap((g) => {
+      if (!ends.has(g.id)) return [g];
+      const from = ends.get(g.id);
+      if (from === undefined) return [];
+      const { raised: _, ...rest } = g;
+      return [{ ...rest, role: from }];
+    });
+    this.save();
+    return given;
   }
 
   /** Anzeigename eines eingeladenen Nutzers. */

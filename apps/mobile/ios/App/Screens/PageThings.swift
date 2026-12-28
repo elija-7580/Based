@@ -256,6 +256,7 @@ private struct ThingAudio: View {
                 Text(thing.title).font(.subheadline.weight(.semibold)).lineLimit(ThingRoom.large ? 2 : 1)
                 if mine { scale } else if let detail = thing.detail { Text(detail).font(.footnote).foregroundStyle(Palette.quiet).lineLimit(1) }
             }
+            .multilineTextAlignment(.leading)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, ThingRoom.pad)
@@ -705,6 +706,11 @@ final class PageThings: NSObject {
         visit += 1
         for lane in Array(turns.keys) { turn(lane) }
         line.removeAll { !$0.stays }
+    }
+
+    /// Its block is gone: nothing would be left to stop the sound with.
+    func stays(_ lines: [PageLine]) {
+        if let id = player.id, !lines.contains(where: { $0.id == id }) { player.stop() }
     }
 
     // MARK: Taps

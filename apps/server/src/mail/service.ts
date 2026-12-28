@@ -16,7 +16,7 @@ import { prepareImport } from "./archive.js";
 import {
   htmlToText, MAIL_ROLES, MAIL_SIGNATURE_LIMIT, SIGNATURE_CONTEXTS, MailError, signatureTextFromHtml, snippetOf,
   type MailAccount, type MailAccountInput, type MailAccountPatch, type MailApi, type MailChanges, type MailEvent, type MailFlagColor, type MailListOptions, type MailFolder, type MailFolderRole,
-  type MailMarkChange, type MailMessage, type MailMoved, type MailMessageSummary, type MailReminderEvent, type MailSavedInput, type MailSavedSearch, savedIDOf, type MailSender, type MailSenderPatch, type MailSendInput, type MailInvite, type MailInviteAnswer, type MailUnsubscribe, type MailSignature, type ReviewSend, type MailThread, type MailThreadQuery, type MailThreadSummary,
+  type MailMarkChange, type MailMessage, type MailMoved, type MailMessageSummary, type MailReminderEvent, type MailSavedInput, type MailSavedSearch, savedIDOf, type MailSender, type MailSenderPatch, type MailSendInput, type MailInvite, type MailInviteAnswer, type MailUnsubscribe, type MailSignature, type ReviewSend, type MailThread, type MailThreadOptions, type MailThreadQuery, type MailThreadSummary,
 } from "@based/brain/mail";
 import type { MailContact } from "@based/brain/crm";
 import type { SqlDatabase } from "@based/sync";
@@ -1070,6 +1070,13 @@ export class MailService implements MailApi {
     return configuredClient();
   }
 
+  /** Für Google Contacts: der Client des Servers, sonst der eines schon verbundenen Gmail-Kontos. Nur im Server. */
+  knownGoogleClient() {
+    if (this.closed) return configuredClient();
+    const grant = configuredClient() ? undefined : this.store.accounts().map((a) => this.grantOf(a)).find((g) => g !== undefined);
+    return grant ? { client_id: grant.client_id, client_secret: grant.client_secret } : configuredClient();
+  }
+
   gmailConfigured(accountID?: string): boolean {
     return !!this.googleClient(accountID);
   }
@@ -1352,6 +1359,21 @@ export class MailService implements MailApi {
     this.parsed.clear();
     this.bump();
     this.log.info("mail: account removed", { accounts: this.store.accounts().length });
+  }
+
+  /** Alles, womit sich dieses Konto an einem anderen Based-Server anlegen lässt, samt Passwort. Nur für `shareMailAccount`. */
+  shareable(id: string): { input: MailAccountInput; pending: boolean } {
+    const a = this.requireAccount(id);
+    if (this.store.sealedPassword(id)?.[0] === 2) throw new MailError("Google sign-ins can’t be copied. Add this account again with Sign in with Google.", 409);
+    const creds = this.credentials(a);
+    if (!creds) throw new MailError("The saved password can no longer be read. Add this account again.", 409, "password");
+    return {
+      input: {
+        name: a.name, ...(a.senderName ? { senderName: a.senderName } : {}), email: a.email, user: a.user, password: creds.password, imap: a.imap, smtp: a.smtp,
+        ...(a.signature ? { signature: a.signature } : {}), ...(a.replySignature ? { replySignature: a.replySignature } : {}), ...(a.forwardSignature ? { forwardSignature: a.forwardSignature } : {}),
+      },
+      pending: (this.delivery.counts(id)?.pending ?? 0) > 0,
+    };
   }
 
   async syncAccount(id: string): Promise<void> {
@@ -2012,17 +2034,21 @@ export class MailService implements MailApi {
     return { thread: id.slice("mail:".length) };
   }
 
-  /** Die Nachrichten einer Unterhaltung, wie man sie liest: ohne Papierkorb, Spam und Entwürfe, jede Mail einmal. */
-  private conversation(id: string, bodies = true, drafts = false): MessageRow[] {
+  /**
+   * Die Nachrichten einer Unterhaltung, wie man sie liest: ohne Papierkorb, Spam und Entwürfe, jede Mail einmal. Aus
+   * einem dieser Ordner geöffnet (`from`, Rolle oder Pfad) gehört dazu, was dort liegt; sonst fehlte gerade die angeklickte.
+   */
+  private conversation(id: string, bodies = true, drafts = false, from?: string): MessageRow[] {
     const linked = this.linkedThread(id);
     const all = (bodies ? this.store.threadMessages(linked.thread) : this.store.threadHeads(linked.thread)).filter((m) => linked.account === undefined || m.accountId === linked.account);
     if (all.length === 0) return [];
     const roles = new Map(this.store.folders(all[0]!.accountId).map((f) => [f.path, f.role]));
     // Papierkorb, Spam und Entwürfe gehören nicht in die Unterhaltung – außer sie besteht nur daraus.
-    const hidden = (m: MessageRow) => { const r = roles.get(m.folder); return r === "trash" || r === "junk" || (r === "drafts" && !drafts); };
+    const opened = (m: MessageRow) => from !== undefined && (m.folder === from || roles.get(m.folder) === roleOf(from));
+    const hidden = (m: MessageRow) => { const r = roles.get(m.folder); if (opened(m)) return false; return r === "trash" || r === "junk" || (r === "drafts" && !drafts); };
     const visible = all.some((m) => !hidden(m)) ? all.filter((m) => !hidden(m)) : all;
     // Dieselbe Mail in zwei Ordnern (Gmail: Posteingang und Alle Nachrichten) nur einmal; der Posteingang gewinnt.
-    const rank = (m: MessageRow) => ["inbox", "sent", "other", "archive", "drafts", "junk", "trash"].indexOf(roles.get(m.folder) ?? "other");
+    const rank = (m: MessageRow) => opened(m) ? -1 : ["inbox", "sent", "other", "archive", "drafts", "junk", "trash"].indexOf(roles.get(m.folder) ?? "other");
     const byMessageId = new Map<string, MessageRow>();
     const rows: MessageRow[] = [];
     for (const m of visible) {
@@ -2047,8 +2073,8 @@ export class MailService implements MailApi {
   }
 
   /** `drafts`: gesicherte Entwürfe mitgeben, sonst wäre eine gesicherte Antwort im Ordner Drafts nicht zu sehen (Prüfung 26.12.2026, C07-1). */
-  async thread(id: string, opts: { drafts?: boolean } = {}): Promise<MailThread> {
-    const rows = this.conversation(id, true, opts.drafts);
+  async thread(id: string, opts: MailThreadOptions = {}): Promise<MailThread> {
+    const rows = this.conversation(id, true, opts.drafts, opts.folder);
     if (rows.length === 0) throw new MailError("This conversation does not exist (it may have been moved or deleted).", 404);
     const messages: MailMessage[] = [];
     // Alle fehlenden Inhalte zugleich anfordern, dann der Reihe nach einsammeln.

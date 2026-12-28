@@ -267,11 +267,19 @@ describe("Board für die Hülle: Finger", () => {
     session.setLocked(false);
     expect(session.get("b")).toMatchObject({ text: "Later" });
     expect(ctl.editing).toBeUndefined();
-    // Ist das Objekt weg, bleibt es weg.
+    // Löscht jemand das Objekt, während hier geschrieben wird, bleibt das Geschriebene als eigener Text (B6-005).
     ctl.startEdit("a");
     hand.type("Too late", 40);
     session.remove(["a"]);
     expect(session.get("a")).toBeUndefined();
+    expect(session.objects.filter((o) => o.kind === "text")).toMatchObject([{ text: "Too late" }]);
+    // War es schon übernommen, holt ein Nachzügler nichts Gelöschtes zurück.
+    ctl.startEdit("b");
+    const b = ctl.editing!;
+    hand.write("Final", 40);
+    session.remove(["b"]);
+    hand.rest(b, "Final!", 40);
+    expect(session.objects.map((o) => o.kind)).toEqual(["frame", "text"]);
   });
 
   it("ein gesperrt verlassenes Board gibt den Text beim nächsten Öffnen zurück (Astra Pro P7-002)", () => {
@@ -306,6 +314,36 @@ describe("Board für die Hülle: Finger", () => {
     expect(session.objects).toHaveLength(3);
   });
 
+  it("auch der Text im offenen Feld überlebt das Ende der App (Astra B6-004)", () => {
+    const { store, page, session } = open([note("a", 100, 100, "a0", { text: "Old" })]);
+    let kept: BoardDraft[] = [];
+    const drafts = { read: () => JSON.parse(JSON.stringify(kept)) as BoardDraft[], write: (d: BoardDraft[]) => { kept = d; } };
+    // Ohne `leave`: So endet eine App, die iOS im Hintergrund beendet.
+    const again = () => { const s = new BoardSession(store, page), h = new BoardHand(s, { drafts, taskAt: boardTaskAt, onOpenPage: () => undefined, onOpenFile: () => undefined }); stop.push(() => { h.ctl.destroy(); s.destroy(); }); return h; };
+    const first = again();
+    first.ctl.startEdit("a");
+    first.type("Old", 40);
+    expect(kept).toEqual([]);
+    first.type("Old and new", 40);
+    expect(kept.map((d) => d.text)).toEqual(["Old and new"]);
+    again();
+    expect(session.get("a")).toMatchObject({ text: "Old and new" });
+    expect(kept).toEqual([]);
+    // Ein neuer Text genauso, und nur einmal.
+    const third = again();
+    third.ctl.startText({ x: 0, y: 500 });
+    third.type("Fresh", 24);
+    again();
+    again();
+    expect(session.objects.filter((o) => o.kind === "text")).toMatchObject([{ text: "Fresh" }]);
+    // Übernommen liegt nichts mehr auf dem Gerät.
+    const last = again();
+    last.ctl.startEdit("a");
+    last.type("Done", 40);
+    last.write("Done", 40);
+    expect(kept).toEqual([]);
+  });
+
   it("wegen einer Sperre gewarteter Text bleibt, auch wenn sein Objekt inzwischen weg ist (Astra Pro R7-002)", () => {
     const { session, hand, ctl } = open([note("a", 100, 100)]);
     ctl.startEdit("a");
@@ -313,7 +351,7 @@ describe("Board für die Hülle: Finger", () => {
     session.setLocked(true);
     session.setLocked(false);
     expect(session.get("a")).toMatchObject({ text: "Draft 17" });
-    let kept: BoardDraft[] = [{ of: { id: "gone", kind: "note", rect: { x: 10, y: 20, w: 200, h: 80 }, text: "Old", n: 0 } as unknown as BoardDraft["of"], text: "Draft 18", height: 40, locked: true }];
+    let kept: BoardDraft[] = [{ of: { id: "gone", kind: "note", rect: { x: 10, y: 20, w: 200, h: 80 }, text: "Old", n: 0 } as unknown as BoardDraft["of"], text: "Draft 18", height: 40 }];
     const more = open([]), h = new BoardHand(more.session, { drafts: { read: () => kept, write: (d) => { kept = d; } }, taskAt: boardTaskAt, onOpenPage: () => undefined, onOpenFile: () => undefined });
     stop.push(() => h.ctl.destroy());
     expect(more.session.objects).toMatchObject([{ kind: "text", text: "Draft 18" }]);

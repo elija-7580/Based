@@ -5,12 +5,16 @@
 // schickt neue Werte dorthin. Ein Wert steht nur im Feld und in der einen Anfrage, nie in diesem Zustand.
 import type { JSONValue } from "@based/core";
 import type { ToolHost, ToolResult } from "@based/brain";
-import { secretTools, type SavedSecret, type SecretsState, type SecretTarget } from "@based/brain/secrets";
+import { secretTools, type SavedSecret, type SavedVault, type SecretsState, type SecretTarget, type VaultEntry, type VaultEntryFields, type VaultKind } from "@based/brain/secrets";
 import { serverAccess } from "../mail/store.js";
 import { syncConfig } from "../shell/storage.js";
 
 export interface SecretsView extends SecretsState { /** Der Server kennt Zugänge und hat geantwortet. */ available: boolean; /** Bitten, die hier beantwortet wurden: Kennung → Name des Zugangs, `null` nach „Not now“. */ answered: Readonly<Record<string, string | null>> }
-export interface SecretEntry { value: string; passphrase?: string; ask?: string; label?: string; user?: string; target?: Partial<SecretTarget>; free?: boolean }
+/** Getippt, oder wo der Wert in einem Tresor steht. */
+export type SecretGiven = { value: string; passphrase?: string } | { from: { vault: string; item: string; field: string } };
+export type SecretEntry = SecretGiven & { ask?: string; label?: string; user?: string; target?: Partial<SecretTarget>; free?: boolean };
+/** Anmeldung an einem Tresor: je Art andere Felder (apps/server/src/vaults.ts). Geht einmal an den Server. */
+export type VaultSignIn = { kind: VaultKind; label: string } & Readonly<Record<string, string>>;
 export class SecretRequestError extends Error {
   constructor(message: string, readonly field?: string) { super(message); }
 }
@@ -49,7 +53,7 @@ export class SecretsClient {
     try {
       const r = await this.send("GET", "", undefined, signal), b = r.ok ? (await r.json()) as Partial<SecretsState> : undefined;
       if (mine !== this.asked) return;
-      if (b) this.set({ available: true, manage: b.manage === true, saved: b.saved ?? [], asks: b.asks ?? [], answered: this.view.answered });
+      if (b) this.set({ available: true, manage: b.manage === true, saved: b.saved ?? [], asks: b.asks ?? [], ...(b.vaults ? { vaults: b.vaults } : {}), answered: this.view.answered });
       else if (r.status < 500) this.set(NONE);
     } catch { /* der letzte Stand gilt */ }
   }
@@ -71,7 +75,7 @@ export class SecretsClient {
     await this.refresh();
     return saved;
   }
-  async replace(id: string, value: { value: string; passphrase?: string }): Promise<SavedSecret> {
+  async replace(id: string, value: SecretGiven): Promise<SavedSecret> {
     const saved = await this.change<SavedSecret>("PUT", `/${id}`, value);
     await this.refresh();
     return saved;
@@ -79,6 +83,22 @@ export class SecretsClient {
   async setFree(id: string, free: boolean): Promise<void> { await this.change("PUT", `/${id}/free`, { free }); await this.refresh(); }
   async remove(id: string): Promise<void> { await this.change("DELETE", `/${id}`); await this.refresh(); }
   async decline(ask: string): Promise<void> { await this.change("DELETE", `/asks/${ask}`); this.answer(ask, null); await this.refresh(); }
+
+  /** Tresor verbinden oder (`id`) neu anmelden. */
+  async connectVault(input: VaultSignIn, id?: string): Promise<SavedVault> {
+    const saved = await this.change<SavedVault>(id ? "PUT" : "POST", id ? `/vaults/${id}` : "/vaults", input);
+    await this.refresh();
+    return saved;
+  }
+  async disconnectVault(id: string): Promise<void> { await this.change("DELETE", `/vaults/${id}`); await this.refresh(); }
+  /** Was in einem Tresor liegt, ohne Werte. Wird jedes Mal frisch geholt und nirgends abgelegt. */
+  async vaultEntries(id: string): Promise<{ entries: VaultEntry[]; cut: boolean }> { return this.look(() => this.change("GET", `/vaults/${id}/items`)); }
+  async vaultFields(id: string, item: string): Promise<VaultEntryFields> { return this.look(() => this.change("POST", `/vaults/${id}/fields`, { item })); }
+  /** Nimmt der Tresor die Anmeldung nicht mehr an, steht das danach am Tresor. */
+  private async look<T>(job: () => Promise<T>): Promise<T> {
+    try { return await job(); }
+    catch (e) { void this.refresh(); throw e; }
+  }
 
   /** Die Werkzeuge für einen Chat, der in der App läuft (API-Schlüssel). Angemeldet wird sich auch dann am Server. */
   async tools(): Promise<ToolHost | undefined> {

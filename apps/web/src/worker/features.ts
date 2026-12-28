@@ -10,25 +10,35 @@
 // (`import type`): ein gewöhnlicher Import zöge den Bereich wieder ins Startskript des Workers.
 export {
   addStarterTemplate,
+  applySnapshot,
   blockCommands,
   captureTextParts,
   createBoardPage,
   createMeeting,
   createTaskTracker,
+  deletePageTemplate,
+  describeTemplate,
   ensureWorkspaceTasks,
   filterGraph,
+  gallerySnapshot,
   hybridPending,
   insertBoardPageCards,
   linkUnlinkedMention,
   meetingTitleFor,
   pageGraphSteps,
   previewRowMatch,
+  previewSnapshot,
+  savedSnapshot,
+  savedTemplates,
+  savePageTemplate,
+  templateEntryCount,
   voiceNotePlace,
   voiceNoteTitleFor,
 } from "@based/core";
 export { datedPages, datedSources, doneValue, dueItems, heldTodos, openTasks } from "@based/brain/home";
 export { checkTodo, createTask, domain, localModels, todoToTask } from "@based/brain";
 export { changeWorkspaceEvent, changeWorkspaceEvents } from "@based/brain/calendar";
+export { appsRequest, changeApp } from "@based/brain/apps";
 export { AgentHost } from "./agents.js";
 export { BrainHost } from "./brain.js";
 export { callsRequest } from "./calls.js";

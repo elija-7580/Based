@@ -46,9 +46,18 @@ const overlaps = (page: Page) => page.evaluate(() => {
       seen.push({ text: text.slice(0, 40), el, l, r, t, b });
     }
   }
+  // Der Reiter „Ask …“ liegt deckend über dem Ende einer Liste. Solange sie weiterrollt, kommt die Zeile darunter hervor;
+  // erst am Ende der Liste muss sie frei stehen (agent-button.spec.ts prüft das auch).
+  const rollsOn = (a: Element, b: Element) => {
+    const under = a.closest(".agent-tab") ? b : b.closest(".agent-tab") ? a : undefined;
+    for (let el = under?.parentElement; el; el = el.parentElement) {
+      if (/auto|scroll/.test(getComputedStyle(el).overflowY) && el.scrollTop + el.clientHeight < el.scrollHeight - 1) return true;
+    }
+    return false;
+  };
   const out: string[] = [];
   seen.forEach((a, i) => seen.slice(i + 1).forEach((c) => {
-    if (a.el !== c.el && Math.min(a.r, c.r) - Math.max(a.l, c.l) > 3 && Math.min(a.b, c.b) - Math.max(a.t, c.t) > 5) out.push(`„${a.text}“ und „${c.text}“`);
+    if (!rollsOn(a.el, c.el) && a.el !== c.el && Math.min(a.r, c.r) - Math.max(a.l, c.l) > 3 && Math.min(a.b, c.b) - Math.max(a.t, c.t) > 5) out.push(`„${a.text}“ und „${c.text}“`);
   }));
   return out;
 });

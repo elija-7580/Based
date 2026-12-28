@@ -2,6 +2,8 @@
 // als Transaktionen aus und schickt der UI nur, was sie braucht: Seitenleisten-Struktur (nur bei Strukturänderungen),
 // Titel (nur geänderte), Status und die Records offener Seiten. Ohne Worker-Globals, damit er in Node testbar ist
 // (die Worker-Datei `store.worker.ts` verbindet ihn nur mit `self`).
+import type { Outline } from "@based/core";
+import { APP_TYPE, listApps } from "@based/brain/apps/model";
 import {
   buildOutline,
   createPage,
@@ -103,7 +105,7 @@ import type { domain, localModels } from "@based/brain";
 import { nextMessage } from "./nextMessage.js";
 import { BUSY_REPORT_MS, LIVE_TEXT_WAIT_MS, liveTextOn, type MeetingListItem, type StoreInfo } from "./protocol.js";
 import { ApartText, sameText, withEdit } from "./apart.js";
-import type { AssetGetResult, AssetInfo, Command, LocalModelAction, LocalModelInfo, LocalModelPurpose, DatabaseInfo, Event, GraphResult, HistoryAction, InitResult, PageInfo, ConnectedItem, QuickFindHit, RelationCandidates, RequestMessage, SearchHabits, SearchResult, StatusInfo, SyncConfig, SyncState, SyncedRecords } from "./protocol.js";
+import type { AssetGetResult, AssetInfo, Command, LocalModelAction, LocalModelInfo, LocalModelPurpose, DatabaseInfo, Event, GraphResult, HistoryAction, InitResult, PageInfo, ConnectedItem, QuickFindHit, RelationCandidates, RequestMessage, SearchHabits, SearchResult, StatusInfo, SyncConfig, SyncState, SyncedRecords, TemplateSource } from "./protocol.js";
 
 export interface OpenedWorkspace {
   store: WorkspaceStore;
@@ -223,6 +225,8 @@ export class StoreHost {
   private signatures = new Map<string, string>();
   private titles = new Map<string, string>();
   private structureDirty = false;
+  /** Favoriten außerhalb des Seitenbaums (Datenbankzeilen), wie die Oberfläche sie zuletzt bekam. */
+  private starred: Outline["starred"];
   /** Gliederung und Agenten-Stand: Was ein Pull ändert, darf kurz warten (`PULL_VIEW_MS`), der Rest geht sofort raus. */
   private outlineLane = new PullLane(() => this.flush());
   private agentsLane = new PullLane(() => this.flush());
@@ -422,6 +426,11 @@ export class StoreHost {
           if (msg.q.op === "list" || msg.q.op === "search") answer(this.afterScans(() => this.f.callsRequest(this.store, msg.q)));
           else reply(this.f.callsRequest(this.store, msg.q));
           break;
+        case "apps":
+          if (msg.q.op === "tasks" && msg.q.rowID) {
+            const { rowID } = msg.q;
+            answer(this.afterScans(() => this.f.appsRequest(this.store, { op: "tasks", ids: this.connected(rowID).filter((c) => c.type === "task").map((c) => c.id) })));
+          } else reply(this.f.appsRequest(this.store, msg.q)); break;
         case "customers": reply(await this.f.customersRequest(this.store, msg.q)); break;
         // ADR 0017 Stufe B: Mit Laden nach Bedarf müsste jede Seitenöffnung die ganze Datei absuchen (gemessen 1 s bei
         // 520 000 Records). Bis die Suche über einen Index in SQLite läuft, gibt es dort keine unverlinkten Erwähnungen.
@@ -444,12 +453,15 @@ export class StoreHost {
         // Eine Runde kann am Netz hängen: sie darf keine andere Anfrage aufhalten.
         case "syncNow": later((this.sync?.syncNow() ?? Promise.resolve()).then(() => true)); break;
         case "confirmServerChange": reply(this.confirmServerChange(msg.to)); break;
+        case "decideGone": reply(this.decideGone(msg.keys, msg.keep)); break;
         case "commitImport": reply(await this.commitImport(msg.payload, msg.parent)); break;
         case "importAsset": reply(await this.importAsset(msg.assetID, msg.bytes, msg.name, msg.mime, msg.hybrid)); break;
         case "hybridStructure": reply(this.hybridStructure(await transfer(), msg.wire, msg.parent)); break;
         case "hybridPending": reply(this.f.hybridPending(this.store)); break;
         case "hybridContent": reply(this.hybridContent(await transfer(), msg.batch)); break;
         case "discardImport": reply(await this.discardImport()); break;
+        case "exportTemplate": reply(await (await transfer()).exportTemplate(this.store, msg.template, this.exportAssets())); break;
+        case "importTemplates": reply(await (await transfer()).importTemplates(this.store, new Uint8Array(msg.bytes), (data, name, mime) => this.assets ? this.assets.add(data, name, mime) : Promise.reject(new Error("not initialised")))); break;
         case "exportPage": reply(await (await transfer()).exportPage(this.store, msg.pageID, msg.format, this.exportAssets(), msg.html)); break;
         case "exportWorkspace": later(transfer().then((t) => t.exportWorkspace(this.store, msg.format, this.exportAssets(), msg.html, (work) => this.inSlices(op, work)))); break;
         case "printPage": reply(await (await transfer()).printPage(this.store, msg.pageID, this.exportAssets(), msg.css)); break;
@@ -682,7 +694,7 @@ export class StoreHost {
       if (!store.isReadOnly) void this.sync?.syncNow();
     });
     this.rebuildTracking();
-    this.opts.post({ type: "outline", outline: buildOutline(store) });
+    this.postOutline();
     this.opts.post({ type: "titles", titles: Object.fromEntries(this.titles), full: true });
     this.syncState = this.ws.persistent ? "local" : "memory";
     this.syncDetail = this.ws.note;
@@ -708,6 +720,10 @@ export class StoreHost {
     return allowed;
   }
 
+  private templateSnapshot(from: TemplateSource) {
+    return "saved" in from ? this.f.savedSnapshot(this.store, from.saved) : this.f.gallerySnapshot(from.gallery);
+  }
+
   command(c: Command): unknown {
     const store = this.store;
     switch (c.op) {
@@ -729,6 +745,13 @@ export class StoreHost {
       case "pageAncestors": return pageAncestors(store, c.id);
       case "addWelcomeGuides": return this.f.addWelcomeGuides(store, c.parent);
       case "addStarterTemplate": return this.f.addStarterTemplate(store, c.template);
+      case "templates": return this.f.savedTemplates(store);
+      case "templatePreview": return this.f.previewSnapshot(this.templateSnapshot(c.from));
+      case "templateEntries": return this.f.templateEntryCount(store, c.pageID);
+      case "useTemplate": return this.f.applySnapshot(store, this.templateSnapshot(c.from), c.section && c.section !== PRIVATE_SECTION ? { section: { kind: "teamspace", id: c.section } } : {});
+      case "saveTemplate": return this.f.savePageTemplate(store, c.pageID, c);
+      case "editTemplate": return this.f.describeTemplate(store, c.id, c);
+      case "deleteTemplate": return this.f.deletePageTemplate(store, c.id);
       case "createMeetingPage": {
         const id = createPage(store, { title: this.f.meetingTitleFor(new Date()) });
         this.f.createMeeting(store, { parent: "b:" + id });
@@ -829,6 +852,7 @@ export class StoreHost {
       case "setTeamspaceIcon": return setTeamspaceIcon(store, c.id, c.icon);
       case "deleteTeamspace": return deleteTeamspace(store, c.id);
       case "crm": return this.f.customersRequest(store, c.q);
+      case "app": return this.f.changeApp(store, c.change);
       case "call": return this.f.callsRequest(store, c.q) !== undefined;
       case "calendar": return this.f.changeWorkspaceEvent(store, c.change);
       case "calendarBatch": return this.f.changeWorkspaceEvents(store, c.changes);
@@ -1129,7 +1153,7 @@ export class StoreHost {
       if (this.index && (kind === "block" || kind === "database")) this.indexDirty.add(key);
       if (kind === "block" && !this.objectsDirty) {
         const b = store.blocks.get(id);
-        this.objectsDirty = !b || b.parent.startsWith("d:") || ["meeting", "objectLink", "personNote"].includes(b.type);
+        this.objectsDirty = !b || b.parent.startsWith("d:") || ["meeting", "objectLink", "personNote", "pageTemplate"].includes(b.type);
       }
       if (kind === "workspace") this.structureDirty = true;
       else if (kind === "block") this.trackBlock(id, moved?.has(key) === true);
@@ -1171,17 +1195,33 @@ export class StoreHost {
     this.scheduleFlush();
   }
 
+  /** Gliederung samt eigenen Apps: beides kommt zusammen, damit die Leiste beim Laden nicht springt. */
+  private outline(): Outline {
+    const outline = buildOutline(this.store);
+    const apps = listApps(this.store);
+    for (const a of apps) this.signatures.set(a.id, structureSignature(this.store.blocks.get(a.id)));
+    return apps.length ? { ...outline, apps: apps.map(({ id, name, icon }) => ({ id, name, icon })) } : outline;
+  }
+
+  private postOutline() {
+    const outline = this.outline();
+    this.starred = outline.starred;
+    this.opts.post({ type: "outline", outline });
+  }
+
   private trackBlock(id: string, moved: boolean) {
     const store = this.store;
     const b = store.blocks.get(id);
     // Seiten, Zeilen und Inline-Datenbanken (stehen seit BSD-377 in der Seitenleiste: eine in den Papierkorb gelegte
     // blieb dort sonst bis zur nächsten anderen Strukturänderung stehen). Eine gelöschte Zeile hatte keine Signatur –
     // ihr Titel muss trotzdem aus der Tabelle.
-    if (hasPageTitle(b) || this.signatures.has(id) || (!b && this.titles.has(id))) {
+    if (hasPageTitle(b) || b?.type === APP_TYPE || this.signatures.has(id) || (!b && this.titles.has(id))) {
       const sig = structureSignature(b);
       if (sig !== (this.signatures.get(id) ?? "")) this.structureDirty = true;
-      if (b && hasPageTitle(b) && sig) this.signatures.set(id, sig);
+      if (b && (hasPageTitle(b) || b.type === APP_TYPE) && sig) this.signatures.set(id, sig);
       else this.signatures.delete(id);
+      // Zeilen haben keine Signatur; als Favorit steht eine aber in der Leiste: ihr Symbol und ihr Eintreffen zählen.
+      if (b && !sig && this.store.workspace.favorites.includes(id) && (!this.starred?.[id] || this.starred[id]!.icon !== iconText(b))) this.structureDirty = true;
       this.trackTitle(id);
     } else if (this.structureDirty) {
       // schon vermerkt: nicht noch je Block nach Kindern fragen
@@ -1212,7 +1252,7 @@ export class StoreHost {
     if (!this.ws) return;
     if (this.structureDirty && this.outlineLane.open()) {
       this.structureDirty = false;
-      this.opts.post({ type: "outline", outline: buildOutline(this.store) });
+      this.postOutline();
     }
     if (this.titleDelta.size) {
       // Steht eine gelöschte Seite noch in der letzten Gliederung, geht ihr Titel erst mit der nächsten (sonst „Untitled“).
@@ -2396,6 +2436,7 @@ export class StoreHost {
       // Sitzung den Zustand der neuen nicht überschreiben (der Client verwirft sie ohnehin, das hier ist der zweite Riegel).
       onStatus: (s) => { if (this.sync === sync) this.onSyncStatus(s); },
       onClockSkew: () => this.postStatus(),
+      onGoneItems: () => { if (this.sync === sync) this.postStatus(); },
       openPage: () => this.lastOpened,
       firstMissing: this.opts.syncTiming?.firstMissing,
       onServerChange: (change) => {
@@ -2454,6 +2495,15 @@ export class StoreHost {
     this.syncDetail = undefined;
     this.postStatus();
     void sync.syncNow();
+    return true;
+  }
+
+  /** Die Antwort des Nutzers zu `StatusInfo.goneOnServer`. `false`: Der Sync läuft nicht mehr. */
+  private decideGone(keys: RecordKeyString[], keep: boolean): boolean {
+    if (!this.sync) return false;
+    this.sync.decideGone(keys, keep);
+    this.flush();
+    void this.sync.syncNow();
     return true;
   }
 
@@ -2667,6 +2717,8 @@ export class StoreHost {
       s.serverChange = { ...this.sync.serverChange };
       s.changePreview = { records: this.ws?.persistence.recordCount() ?? 0, uploads: this.assets?.status().pending ?? 0 };
     }
+    const gone = this.sync?.goneItems() ?? [];
+    if (gone.length > 0) s.goneOnServer = gone;
     if (this.sync?.clockSkew !== undefined) s.clockSkew = Math.round(this.sync.clockSkew / 1000);
     if (store?.propertyRecords) s.propertyRecords = true;
     if (this.ws?.persistent && this.ws.storageWarnings?.length) s.storageWarnings = [...this.ws.storageWarnings];

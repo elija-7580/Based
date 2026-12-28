@@ -344,6 +344,9 @@ function devicePref<T>(key: string, fallback: T, valid: (v: unknown) => v is T) 
   };
 }
 
+/** Coding: worin man zuletzt begonnen hat, „based“ oder ein anderes Programm (brain acp/hosts.ts). */
+export const codingPlacePref = devicePref<string>("based.coding.runsIn", "based", (v): v is string => typeof v === "string");
+
 export interface NewPageFormat { font: "default" | "serif" | "mono"; smallText: boolean; fullWidth: boolean }
 const isNewPageFormat = (v: unknown): v is NewPageFormat => {
   const o = v as Partial<NewPageFormat> | undefined;

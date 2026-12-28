@@ -161,7 +161,7 @@ test("Frame, Form und Verbindung entstehen beim Ziehen; doppelt getippt lässt s
   await expect.poll(async () => (await model(page)).look!.rev).toBe(asked + 1);
 
   await act(page, "board", "present", true);
-  await expect.poll(async () => (await model(page)).present).toEqual({ at: 1, of: 1, title: "Frame" });
+  await expect.poll(async () => (await model(page)).present).toEqual({ at: 1, of: 1, title: "Frame", box: [20, 60, 360, 440] });
   const zoom = (await model(page)).look!.zoom;
   expect(zoom).toBeLessThan(1);
   expect(await ask(page, "board", "tap", 200, 300, CAM, false)).toBe("done");
@@ -252,7 +252,8 @@ test("Gesperrt: iOS zeigt das Board nur, ohne Werkzeuge, und nichts ändert sich
   const m = await model(page);
   expect([m.tools, m.adds, m.pen, m.undo]).toEqual([undefined, undefined, undefined, undefined]);
   expect((await bars(page))!.screen).toBe("board:" + id);
-  expect(await ask(page, "board", "stroke", stroke("s-locked", id, WAVE))).toBe(false);
+  // Was vor der Sperre gezeichnet war, behält die Hülle, bis das Board wieder etwas annimmt (Astra B6-001).
+  expect(await ask(page, "board", "stroke", stroke("s-locked", id, WAVE))).toBeNull();
   await act(page, "board", "tool", "pen");
   expect(await ask(page, "board", "tap", 200, 300, CAM, false)).toBe("chosen");
   expect(await ask(page, "board", "tap", 200, 300, CAM, true)).toBe("chosen");

@@ -9,7 +9,19 @@
 .coding .coding-session-list .backlink { min-height: var(--control-md); }
 .coding-actions .coding-mono { flex: 1 1 12ch; min-width: 0; }
 .coding .backlink { width: 100%; margin-inline: 0; }
-.coding .group li[aria-current="true"] .backlink, .coding-menu [aria-selected="true"] { background: var(--accent-soft); }
+.coding .group li[aria-current="true"] .backlink { background: var(--accent-soft); }
+/* Spalte des Bereichs: Sitzungen und Gespräche, je Projekt ein Abschnitt (gleiche Zeilen wie unter den Chats) */
+.area-sidebar .coding-session-list, .coding-projects .group { list-style: none; padding: 0; margin: 0; }
+.coding-projects { display: flex; flex-direction: column; gap: var(--space-3); }
+.area-sidebar .coding-session-list .backlink, .area-sidebar .coding-projects .backlink { width: 100%; margin-inline: 0; }
+.area-sidebar .coding-session-list li[aria-current="true"] .backlink, .area-sidebar .coding-projects li[aria-current="true"] .backlink { background: var(--selected); }
+.coding-title-row { flex-wrap: nowrap; }
+.coding-title-row > button { flex: none; }
+.coding-name { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.coding-new .coding-stack { align-items: flex-start; }
+.coding-new .coding-stack > .field, .coding-new .coding-stack > label { align-self: stretch; }
+.coding-new { width: 100%; max-width: calc(var(--page-measure) / 1.5); }
+.coding-cli { display: flex; flex-direction: column; min-height: 0; }
 .coding-side .group { list-style: none; padding: 0; }
 @media (min-width: 761px) {
   .coding-side .coding-session-list { flex: 1 1 0; height: 0; min-height: calc(var(--control-md) * 2); overflow-y: auto; }
@@ -19,6 +31,8 @@
 .coding-main { flex: 1 1 0; min-width: 0; }
 .coding-console, .coding-terminal { min-height: calc(var(--space-8) * 2); height: 0; flex: 1 1 0; border-top: 1px solid var(--line); }
 .coding-console { overflow: auto; }
+.coding-screen { margin: 0; padding-block: var(--space-3); white-space: pre-wrap; user-select: text; }
+.coding-hosts p { margin: 0; }
 .coding-mono { font-family: var(--font-mono); overflow-wrap: anywhere; }
 .coding-ask { overflow-wrap: anywhere; padding-block: var(--space-3); border-block: 1px solid var(--line); }
 .coding-ask .coding-mono { white-space: pre-wrap; }
@@ -35,7 +49,6 @@
 .coding-composer > button { flex-shrink: 0; }
 /* BSD-313: Slash-/Datei-Menü über der Eingabe */
 .coding-composer-wrap { position: relative; }
-.coding-menu { padding: var(--space-1); background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius-md); position: absolute; left: 0; right: 0; bottom: calc(100% + var(--space-1)); max-height: calc(var(--space-8) * 5); overflow: auto; z-index: 5; box-shadow: var(--shadow-float); }
 /* BSD-314: Terminal (xterm.js) – gleiche Fläche wie die Konsole */
 .coding-terminal { background: var(--bg); padding: var(--space-2); box-sizing: border-box; overflow: hidden; }
 .coding-changes { padding: var(--space-3); box-sizing: border-box; overflow-wrap: anywhere; }

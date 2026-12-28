@@ -115,6 +115,29 @@ export function openTasks(store: WorkspaceStore, limit = 8): DueItem[] {
   return out;
 }
 
+/**
+ * Offene Aufgaben für eine eigene App (28.12.2026): ohne `ids` alle aus dem Tracker des Bereichs Tasks, sonst genau
+ * diese Zeilen, soweit sie offen sind. Mit Datum zuerst (das früheste oben), danach die ohne, neueste zuerst.
+ */
+export function openTaskList(store: WorkspaceStore, ids?: readonly string[], limit = 200): DueItem[] {
+  const rows = ids ? ids.map((id) => store.blocks.get(id)).filter((b): b is Block => b !== undefined && b.parent.startsWith("d:") && b.trashedAt === undefined)
+    : [...rowsOf(store, WORKSPACE_TASKS_DATABASE_ID)].reverse();
+  const rules = new Map<string, Rule | undefined>();
+  const dated: DueItem[] = [], undated: DueItem[] = [];
+  for (const row of rows) {
+    const db = store.databases.get(row.parent.slice(2));
+    if (!db || row.props?.isTemplate) continue;
+    if (!rules.has(db.id)) rules.set(db.id, isTrashed(store, db.blockID) ? undefined : dueRule(db));
+    const rule = rules.get(db.id);
+    if (!rule || rule.isDone(row)) continue;
+    const at = (row.values?.[rule.date.id] as { date?: { _0?: { start: number; includeTime: boolean } } } | undefined)?.date?._0;
+    const item = { rowID: row.id, title: titleOf(store, row.id) || "Untitled", databaseID: db.id, databaseTitle: plainText(db.title) || "Tasks" };
+    if (at) dated.push({ ...item, dueMs: toMs(at.start), allDay: !at.includeTime });
+    else if (undated.length < limit) undated.push({ ...item, dueMs: 0, allDay: true, undated: true });
+  }
+  return [...dated.sort((a, b) => a.dueMs - b.dueMs), ...undated].slice(0, limit);
+}
+
 /** Titel der Seite, die ein neuer Workspace mitbringt (apps/web worker/host.ts `createWelcome`). */
 const WELCOME_PAGE_TITLE = "Welcome to Based";
 

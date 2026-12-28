@@ -110,6 +110,29 @@ struct NativeTests {
         try restored.restoreLegacyWatch(from: aside)
         check(try restored.pending() == [image], "A repeated delivery of a kept note stays acknowledged")
 
+        var said = DictatedText("Call Anna today", at: 9)
+        for words in ["and", "and her", "and her brother"] { said.hear(words) }
+        check(said.text == "Call Anna and her brother today", "Dictated words stand where the hand was")
+        said.keep()
+        said.hear("Wait")
+        check(said.text == "Call Anna and her brother Wait today", "A finished part stays when the next one begins")
+        var anew = DictatedText("")
+        anew.hear("one two three four")
+        anew.hear("Then")
+        anew.hear("Then five")
+        check(anew.text == "one two three four Then five", "Nothing is lost when iOS begins anew after a pause")
+        var pause = DictatedText("Hi 👋🏽", at: 4)
+        pause.hear("Buy milk")
+        pause.pause()
+        pause.hear("Buy milk and bread")
+        pause.pause()
+        pause.hear("Eggs")
+        check(pause.text == "Hi 👋🏽 Buy milk and bread Eggs", "A part that goes on after a pause stands there once")
+        check(DictatedText("Kept", at: 0).text == "Kept", "Without a word nothing changes")
+        let known = ["en-GB", "en-US", "de-CH", "de-DE", "pt_BR"]
+        check(DictatedText.language(wanted: ["de-AT", "en-US"], known: known) == "de-DE" && DictatedText.language(wanted: ["en-AT"], known: known) == "en-US"
+            && DictatedText.language(wanted: ["emoji", "pt"], known: known) == "pt-BR" && DictatedText.language(wanted: ["xx"], known: known) == nil, "Dictation listens in the language of the keyboard")
+
         let good = "based://pair?url=https%3A%2F%2Fmy-mac.local&token=bdp_example"
         check(AppRoutes.pairingLink(URL(string: good)!) == good, "One-time pairing link")
         for bad in [good + "&token=bdp_duplicate", good.replacingOccurrences(of: "bdp_", with: "bdo_"),

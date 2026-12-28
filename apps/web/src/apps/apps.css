@@ -1,0 +1,78 @@
+/* Eigene Apps (28.12.2026): Liste links, Bausteine daneben, beim Bauen die Einstellungen rechts. Weiße Flächen mit
+   Haarlinien, keine Kacheln. Regeln: docs/design/elements.md, „Eigene Apps“. */
+.apps-rows { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-1); min-width: 0; padding-inline: var(--space-2); }
+.apps-section { display: flex; flex-direction: column; gap: var(--space-2); }
+.apps-section > h2, .app-panel-group > h3, .app-block-head > h3, .app-row-head > h2, .app-note > p, .app-panel p { margin: 0; }
+@media (pointer: fine) { :is(.apps-rows, .app-list) .backlink { min-height: var(--control-md); font-size: var(--type-ui-size); } }
+
+.app-screen { flex: 1; min-height: 0; height: 100%; box-sizing: border-box; display: flex; flex-direction: column; }
+.app-frame { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
+.app-tabs { flex: none; padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--line); min-width: 0; }
+.app-panes { flex: 1; min-height: 0; display: flex; }
+
+.app-list { flex: 0 0 16rem; min-width: 0; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3) 0 0 var(--space-4); border-inline-end: 1px solid var(--line); }
+[data-narrow] .app-list { flex: 1; border: 0; padding-inline-end: var(--space-4); }
+.app-list-head { display: flex; align-items: center; gap: var(--space-1); padding-inline-end: var(--space-2); }
+.app-list-rows { --app-row: 32; flex: 1; min-height: 0; display: flex; flex-direction: column; outline: none; }
+@media (pointer: coarse) { .app-list-rows { --app-row: 44; } }
+.app-list-rows > :not(p) { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.app-list-rows .backlink { margin-inline: 0; width: calc(100% - var(--space-2)); height: 100%; }
+.app-list-rows .backlink[aria-selected="true"] { background: var(--selected); }
+.app-list-rows:focus-visible .backlink[aria-selected="true"] { outline: var(--marker-width) solid var(--focus-ring); outline-offset: calc(-1 * var(--marker-width)); }
+
+.app-main { flex: 1; min-width: 0; overflow-y: auto; overscroll-behavior: contain; padding: var(--space-4) var(--space-6) var(--space-7); container: app-main / inline-size; }
+[data-narrow] .app-main { padding-inline: var(--space-4); }
+.app-row-head { display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-md); padding-bottom: var(--space-4); }
+.app-row-head > h2 { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.app-blocks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-6); row-gap: var(--space-5); align-items: start; }
+.app-block { position: relative; min-width: 0; padding-top: var(--space-2); border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: var(--space-1); }
+.app-block[data-width="full"] { grid-column: 1 / -1; }
+.app-block-head { display: flex; align-items: center; min-height: var(--control-md); }
+.app-block-head > h3 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app-block-body { min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: var(--space-2); }
+.app-block-body > button, .app-note > button { align-self: flex-start; }
+.app-note { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; }
+.app-notes { min-width: 0; }
+.app-block-head > button { margin-inline-start: auto; opacity: 0; transition: opacity var(--duration-fast) var(--ease-out); }
+.app-block:hover .app-block-head > button, .app-block-head > button:focus-visible { opacity: 1; }
+@media (hover: none) { .app-block-head > button { opacity: 1; } }
+.app-block-body .dbui-root { --dbui-inset: 0px; }
+/* Ohne Kopf darüber fällt die Linie der ersten Bausteine mit der unter den Reitern zusammen */
+:not([data-editing]) > .app-frame .app-main:not([data-row]) { padding-top: 0; }
+:not([data-editing]) > .app-frame .app-main:not([data-row]) > .app-blocks { margin-top: -1px; }
+.app-actions { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+/* Beim Bauen stehen die Werkzeuge der gewählten Ansicht immer da, nicht erst unter dem Zeiger */
+:is(.app-block[data-selected], .app-panel-view) .dbui-root.inline .dbui-head.untitled :is(.dbui-toolbar, .dbui-actions) { opacity: 1; box-shadow: none; }
+.app-block-body .dbui-body .dbui-empty { padding: var(--space-1) var(--space-3); text-align: start; }
+/* Schmale Bausteine: der Name geht vor, dahinter höchstens ein Feld */
+.app-block-body .dbui-body { container: dbui-body / inline-size; }
+@container dbui-body (max-width: 27.99rem) {
+  .app-block-body .dbui-list-title { flex: 1 0 50%; }
+  .app-block-body .dbui-list-prop:nth-of-type(n + 2) { display: none; }
+}
+@container app-main (max-width: 38rem) { .app-blocks { grid-template-columns: minmax(0, 1fr); } }
+
+/* Bauen */
+[data-editing] .app-block { padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-md); cursor: pointer; }
+[data-editing] .app-block-head { cursor: grab; }
+[data-editing] .app-block:hover { background: var(--surface-soft); }
+[data-editing] .app-block[data-selected] { border-color: var(--accent); background: var(--bg); cursor: default; }
+.app-block[data-drop]::after { content: ""; position: absolute; inset-block: 0; width: var(--marker-width); background: var(--accent); border-radius: var(--marker-width); inset-inline-start: calc(-1 * var(--space-3)); }
+.app-block[data-drop="after"]::after { inset-inline: auto calc(-1 * var(--space-3)); }
+.app-block[data-width="full"][data-drop]::after { inset: calc(-1 * var(--space-3)) 0 auto; width: auto; height: var(--marker-width); }
+.app-block[data-width="full"][data-drop="after"]::after { inset: auto 0 calc(-1 * var(--space-3)); }
+.app-panel { flex: 0 0 18rem; min-width: 0; box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: var(--space-5); padding: var(--space-3) var(--space-4) var(--space-6); border-inline-start: 1px solid var(--line); }
+.app-panel-group { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-3); min-width: 0; }
+.app-panel-group > button { align-self: flex-start; }
+.app-panel-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
+/* Von der Liste stehen hier nur Filter und Sortierung, ihre Zeilen zeigt die Seite */
+.app-panel-view { min-width: 0; }
+.app-panel-view .dbui-body, .app-panel-view .dbui-tabs, .app-panel-view :is(.dbui-split, .dbui-open-full, .dbui-rowcount) { display: none; }
+.app-panel-view .dbui-actions { flex-wrap: wrap; margin-inline-start: 0; }
+
+.app-add-off { display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-md); }
+.app-add-off > :last-child { margin-inline-start: auto; }
+.app-icons { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+[data-narrow][class] > .app-panes:has(.app-panel) { flex-direction: column; overflow-y: auto; }
+[data-narrow] .app-panes:has(.app-panel) > :is(.app-main, .app-panel) { flex: none; overflow: visible; }
+[data-narrow] .app-panel { border: 0; border-top: 1px solid var(--line); }

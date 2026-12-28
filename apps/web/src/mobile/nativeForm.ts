@@ -34,7 +34,7 @@ export type NativeItem = Base & (
   /** Nur die Uhrzeit („09:00“). */ | { kind: "time"; value: string; /** Darf fehlen. */ none?: string }
   /** Nur zu lesen; `link`: Ein Tipp meldet sich mit `press`. */
   | { kind: "info"; value?: string; link?: true; /** Der Tipp führt auf eine weitere Seite des Blatts: Name und Wert stehen da, am Ende der Pfeil. */ more?: true }
-  | { kind: "button"; role?: "primary" | "danger"; /** Die geltende Wahl trägt ein Häkchen. */ on?: true }
+  | { kind: "button"; role?: "primary" | "danger"; /** Die geltende Wahl trägt ein Häkchen. */ on?: true; /** Führt woandershin: Angefangenes (`dirty`) geht erst nach der Rückfrage. */ leaves?: true }
   /** Foto, Kamera oder Datei wählen; sie kommt in Stücken über `take`. */
   | { kind: "attach" });
 export interface NativeForm {
@@ -95,24 +95,28 @@ export function useNativeForm(form: NativeForm | undefined, on: NativeFormHandle
   const keeper = useFormKeeper(() => (!form || on.keeps || !waitsForButton(form) || !nativeScreens() ? []
     : keptFields(formScope(form.title, form.id), form.sections.flatMap((s) => s.items), (...v) => flushSync(() => on.set?.(...v)))));
   /** „Cancel“ und Wegwischen. Was geschrieben ist, geht erst nach einer Rückfrage (Astra F117). */
-  const close = async () => {
+  const leave = async (go: () => unknown): Promise<unknown> => {
     const { form, on } = now.current;
-    if (!form?.dirty || on.asks) { on.close(); return; }
+    if (!form?.dirty || on.asks) return go();
     if (asking.current) return;
     asking.current = true;
     const yes = await askUser("Your unsaved edits will be lost.", { title: "Discard changes?", okLabel: "Discard", cancelLabel: "Keep editing" }).finally(() => { asking.current = false; });
     // Steht inzwischen ein anderes Blatt da, war es nicht gemeint.
-    if (yes && now.current.form?.id === form.id) now.current.on.close();
+    if (yes && now.current.form?.id === form.id) return go();
+  };
+  const press = async (id: string) => {
+    const go = () => now.current.on.press?.(id), item = now.current.form?.sections.flatMap((s) => s.items).find((x) => x.id === id);
+    return (await (item?.kind === "button" && item.leaves ? leave(go) : go())) ?? null;
   };
   useNativePart("form", form, {
     // Sofort übernommen: „Save“ kommt gleich danach und muss den Buchstaben davor schon kennen.
     set: (id: string, value: string | boolean, state?: boolean) => { let said: unknown; keeper.hand(id); flushSync(() => { said = on.set?.(id, value, state); }); return said ?? null; },
-    press: async (id: string) => (await on.press?.(id)) ?? null, tap: (id: string) => { on.tap?.(id); },
+    press, tap: (id: string) => { on.tap?.(id); },
     find: async (id: string, words: string) => (await on.find?.(id, words)) ?? [],
     typed: (id: string, text: string) => { flushSync(() => on.typed?.(id, text)); },
     // `true`: angekommen. Ohne das behält die Hülle die Zeilen und schickt sie wieder.
     lines: (id: string, lines: unknown) => { if (!on.lines) return false; flushSync(() => on.lines?.(id, tidyLines(lines))); return true; }, link: (typed: string) => linkFrom(typed) ?? null, document: (id: string) => on.document?.(id) ?? null,
     take: async (id: string, name: string, type: string, size: number, at: number, data: string) => (await on.take?.(id, name, type, size, at, data)) ?? null,
-    leave: (id: string) => { on.leave?.(id); }, save: (id?: string) => { void on.save?.(id); }, close: () => { void close(); }, search: (words: string) => { on.search?.(words); },
+    leave: (id: string) => { on.leave?.(id); }, save: (id?: string) => { void on.save?.(id); }, close: () => { void leave(() => now.current.on.close()); }, search: (words: string) => { on.search?.(words); },
   });
 }
