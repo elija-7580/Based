@@ -42,8 +42,10 @@ test("28: eine andere Länge behält die gewählte Zeit, und was wegfällt, steh
   await screen.getByRole("button", { name: "Next week" }).click();
   const form = await share(page);
   await form.getByRole("button", { name: "Clear selection" }).click();
-  // Der zweite Tag: Am ersten (heute) fehlt 10:00, sobald es später ist, und der Test wäre ab zehn Uhr rot.
-  const day = form.locator("details").nth(1);
+  // Der zweite Tag, bei seinem Namen: Heute fehlt 10:00, sobald es später ist, und mit einer längeren Dauer fällt heute
+  // am Nachmittag ganz weg. Dann wäre der zweite Tag ein anderer.
+  const name = (await form.locator("details").nth(1).locator("summary").innerText()).split(" · ")[0]!;
+  const day = form.locator("details").filter({ hasText: name });
   await day.locator("summary").click();
   // 63: dieselbe Uhr wie in „From: 09:00“
   await expect(form).not.toContainText(/\d [AP]M\b/);
