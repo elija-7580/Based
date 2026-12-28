@@ -101,3 +101,27 @@ it("steht im Record nur ein Teil dessen, was über Yjs schon da war, steht diese
   await sync.syncOnce();
   expect([plainText(ws.store.blocks.get("x")?.text), plainText(store.blocks.get("x")?.text)]).toEqual(["milkABcd", "milkABcd"]);
 });
+
+it("der Server startet neu, bevor er bestätigten Text gespeichert hat: Der Text gilt nicht als dort gelöscht", async () => {
+  // Zwei Starte auf derselben Datei
+  const file = openNodeDatabase(), db = new Proxy(file, { get: (t, k) => { const v = Reflect.get(t, k) as unknown; return k === "close" ? () => undefined : typeof v === "function" ? v.bind(t) as unknown : v; } });
+  const one = await startApp({ db }), page = createPage(one.sync.store, { title: "Liste" }), now = one.sync.store.now();
+  one.sync.store.transact("t", (tx) => tx.put({ kind: "block", data: { id: "x", type: "text", parent: "b:" + page, sk: "a0", text: "milk", createdAt: now, updatedAt: now } as Block }));
+  const ws = openWorkspace(openNodeDatabase(":memory:"), { node: "AAAA0001" });
+  let url = one.url, close = () => {};
+  const sync = new SyncClient(ws.store, ws.persistence, { baseURL: "https://based.test", token: TOKEN, beforePush: async () => close(), fetch: (input, init) => fetch(String(input).replace("https://based.test", url), init) });
+  await sync.syncOnce();
+  // Woanders kam viel dazu; hier getippt, alles über Yjs bestätigt. Als Record steht beim Neustart nur der Text von woanders.
+  one.sync.store.setText("x", "apples and pears and milk");
+  ws.store.setText("x", "apples and pears and milk tea");
+  ws.persistence.sentLive([["x", "apples and pears and milk tea"]], true);
+  await one.close();
+  const two = await startApp({ db });
+  cleanup.push(() => two.close());
+  url = two.url;
+  // Das Fenster gibt erst in der Runde auf und nennt, was es zuletzt hatte
+  close = () => { close = () => {}; ws.persistence.sentLive([["x", "milk"], ["x", "milk tea"], ["x", "apples and pears and milk tea"]], false); };
+  await sync.syncOnce().catch(() => undefined);
+  await sync.syncOnce();
+  expect([plainText(ws.store.blocks.get("x")?.text), plainText(two.sync.store.blocks.get("x")?.text)]).toEqual(["apples and pears and milk tea", "apples and pears and milk tea"]);
+});

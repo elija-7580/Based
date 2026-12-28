@@ -627,6 +627,7 @@ export class SqlitePersistence implements Persistence {
       const { stamp: _, text: __, ...rest } = from.data;
       const record = { kind: "block", data: text === undefined ? rest : { ...rest, text } } as WireRecord;
       if (confirmed) {
+        this.confirmedLive.set(id, Date.now());
         next.set(id, [{ at: 0, record }, ...list.slice(sure + 1)]);
         const [first, ...later] = this.duringRequest.get(id) ?? list;
         this.duringRequest.set(id, [first!, ...later.slice(-LIVE_KEPT), { at: 0, record, open: true }]);
@@ -636,6 +637,28 @@ export class SqlitePersistence implements Persistence {
         let over = list.filter((b) => b.open && !b.record.data.stamp).length + 1 - LIVE_KEPT;
         next.set(id, [...list.filter((b) => !(b.open && !b.record.data.stamp && over-- > 0)), { at: 0, record, open: true }]);
       }
+    }
+    this.saveBases(next);
+  }
+
+  /** Wann der Server zuletzt Echtzeit-Text dieses Blocks bestätigte. */
+  private readonly confirmedLive = new Map<string, number>();
+
+  /**
+   * Der Server ist neu gestartet (bemerkt um `at`). Was er vorher über Yjs bestätigte, stand vielleicht nur in seinem
+   * Speicher. Nannte das Fenster beim Trennen seine letzten Stände (`sentLive`), gilt der älteste davon als gemeinsamer,
+   * und auch der bestätigte ist offen. Bis dahin bleibt er: Etwas Älteres ist nicht bekannt.
+   */
+  liveUnsaved(at: number): void {
+    const next = new Map<string, readonly BlockBase[]>();
+    for (const id of this.editedBlocks()) {
+      if ((this.confirmedLive.get(id) ?? 0) >= at) continue;
+      const [sure, ...later] = this.bases(id), live = (b: BlockBase) => b.record.kind === "block" && !b.record.data.stamp;
+      const from = later.findIndex((b) => b.open && live(b));
+      if (!sure || sure.open || sure.before || !live(sure) || from < 0) continue;
+      next.set(id, [{ at: 0, record: later[from]!.record }, ...later.filter((_, i) => i !== from), { ...sure, open: true }]);
+      this.confirmedLive.set(id, Date.now());
+      this.duringRequest.delete(id);
     }
     this.saveBases(next);
   }

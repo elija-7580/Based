@@ -373,6 +373,8 @@ function baseOfRecord(theirs: WireRecord, bases: readonly BlockBase[]): BlockBas
 
 /** Höchstens so viele Records je Push, wenn Stände von vor dem Zurückspielen des Servers dabei sind (`LINEAGE_PUSH` am Server). */
 const RESTORED_PUSH = 200;
+/** So lange nach einem Neustart des Servers kann ein Fenster noch am Text von davor hängen. */
+const RESTART_MS = 60_000;
 /** So oft sieht ein Push höchstens nach, was ein anderes Gerät inzwischen geschickt hat. */
 const MERGE_LOOKS = 3;
 /** So oft hintereinander gibt der Server einen Block zurück, bevor der neuere Stempel entscheidet (niemand hängt fest). */
@@ -836,6 +838,8 @@ export class SyncClient {
       throw new SyncProtocolError(info.protocol);
     }
     const caps = syncCapabilities(info, this.pageSize, this.opts.pageBytes ?? PULL_PAGE_BYTES);
+    const last = this.history()?.boot;
+    if (last !== undefined && typeof info?.boot === "string" && info.boot !== last && this.restart?.boot !== info.boot) this.restart = { boot: info.boot, at: Date.now() };
     this.bindCursors(info);
     // Nur eine Antwort zählt: ohne Verbindung gilt, was dieser Server zuletzt gesagt hat.
     if (info) this.persistence.setMeta(SERVER_RUNS_KEY, info.sync?.runs === true ? this.baseURL : undefined);
@@ -854,6 +858,8 @@ export class SyncClient {
       log?.("warning", "Sync: step before push failed");
     }
     alive();
+    // Erst jetzt haben die Fenster gesagt, was sie zuletzt geschickt hatten. Meldet sich eines später, gilt es noch eine Weile
+    if (this.restart && Date.now() - this.restart.at < RESTART_MS) this.persistence.liveUnsaved(this.restart.at);
 
     /**
      * Wie `push`, aber ein einzelner Eintrag, den der Server als ungültig ablehnt, hält den Rest nicht auf. Der Server
@@ -1787,6 +1793,9 @@ export class SyncClient {
     if (restored) this.persistence.keepRestored(start);
     else this.persistence.clearBases(start);
   }
+
+  /** Der letzte Neustart des Servers, den dieses Gerät bemerkt hat. */
+  private restart: { boot: string; at: number } | undefined;
 
   /** Kennung des Serverstarts, die `info` in dieser Runde genannt hat. */
   private boot: string | undefined;
