@@ -50,7 +50,7 @@ import { linkOf } from "../shell/objects.js";
 import { copyWithNote } from "./CopyNote.js";
 
 /** Nur geschlossene Formen werden im aktiven Zustand gefüllt (Lupe und Zahnrad nicht). */
-const FILLABLE = new Set<IconName>(["home", "graph", "trash", "chat", "settings", "library", "search", "bulb", "bell", "inbox"]);
+const FILLABLE = new Set<IconName>(["home", "graph", "trash", "chat", "settings", "library", "search", "bulb", "bell", "inbox", "template"]);
 const PRIVATE = "private";
 const DRAG_TYPE = "application/x-based-page";
 const NAV_DRAG_TYPE = "application/x-based-nav";
@@ -516,6 +516,7 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
     drive: { id: "drive", name: "Drive", icon: "drive", cut: "driveLight", active: route.name === "drive", go: () => onNavigate({ name: "drive" }) },
     coding: { id: "coding", name: "Coding", icon: "terminal", active: route.name === "coding", go: () => onNavigate({ name: "coding" }) },
     graph: { id: "graph", name: "Graph", icon: "graph", active: route.name === "graph", go: () => onNavigate({ name: "graph" }) },
+    templates: { id: "templates", name: "Templates", icon: "template", active: route.name === "templates", go: () => onNavigate({ name: "templates" }) },
     library: { id: "library", name: "Library", icon: "library", active: route.name === "library", go: () => onNavigate({ name: "library" }) },
     trash: { id: "trash", name: "Trash", icon: "trash", active: route.name === "trash", ...(trashCount ? { badge: String(trashCount) } : {}), go: () => onNavigate({ name: "trash" }) },
     settings: { id: "settings", name: "Settings", icon: "settings", active: route.name === "settings", key: keyLabel(","), go: () => onNavigate({ name: "settings" }) },
@@ -543,7 +544,7 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
   const secondary: NavEntry[] = [
     ...(["projects", "chat"] as const).filter((id) => listed(id) && orphan(id)).map((id) => entries[id]),
     ...(meetings && orphan("calls") ? [meetings] : []),
-    ...(["customers", "drive", "graph", "connections", "coding"] as const).filter((id) => listed(id) && orphan(id)).map((id) => entries[id]),
+    ...(["customers", "drive", "templates", "graph", "connections", "coding"] as const).filter((id) => listed(id) && orphan(id)).map((id) => entries[id]),
     // For you ist eine Unterseite der Inbox; ist die ausgeblendet, bleibt es hier erreichbar.
     ...(listed("foryou") && !direct("notifications") ? [entries.foryou] : []),
   ];
@@ -559,7 +560,7 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
   const familyHead = !!familyOf && !subFilled && !ownPlaces && navAvailable(familyOf.parent, { advanced, ai });
   // Highlight the parent unless the destination has its own row.
   for (const [child, parent] of [
-    ["drive", "library"], ["graph", "library"], ["customers", "library"], ["coding", "team"], ["projects", "tasks"],
+    ["drive", "library"], ["graph", "library"], ["templates", "library"], ["customers", "library"], ["coding", "team"], ["projects", "tasks"],
     ["calls", "calendar"], ["foryou", "notifications"], ["chat", "team"], ["connections", "settings"],
   ] as const) {
     if (entries[child].active && !direct(child) && (rail || !secondary.some((n) => n.id === child))) entries[parent].active = true;
@@ -890,6 +891,7 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
           onAdd={() => void addInside(menu.id)}
           onMove={() => setMoving([menu.id])}
           onDuplicate={() => void client.command({ op: "duplicate", ids: [menu.id] })}
+          onTemplate={navCommandVisible("templates") ? () => onNavigate({ name: "templates", from: menu.id }) : undefined}
           onOpenWindow={() => void openPageWindow(routeToHash({ name: "page", id: menu.id }), client.getState().titles.get(menu.id) ?? "")}
           onOpenTab={() => asNewTabs(() => onOpenPage(menu.id))}
           onOpenSplit={() => asSplit(() => onOpenPage(menu.id))}
@@ -1309,7 +1311,7 @@ function copyPageLinks(ids: string[]): Promise<void> {
   return copyWithNote(ids.map((id) => linkOf({ type: "page", id })).join("\n"), ids.length === 1 ? "Link copied." : `${ids.length} links copied.`).then(() => undefined);
 }
 
-function PageMenu({ menu, guest, favorite, canNest, onClose, onFavorite, onRename, onAdd, onTrash, onMove, onDuplicate, onOpenWindow, onOpenTab, onOpenSplit, onCopyLink, onExport, isHome, onHome, dashboard, quickMoves, onQuickMove }: {
+function PageMenu({ menu, guest, favorite, canNest, onClose, onFavorite, onRename, onAdd, onTrash, onMove, onDuplicate, onTemplate, onOpenWindow, onOpenTab, onOpenSplit, onCopyLink, onExport, isHome, onHome, dashboard, quickMoves, onQuickMove }: {
   menu: Menu;
   /** Gast-Tab: `edit` darf ändern und löschen, `read` nur öffnen, verlinken, exportieren; `undefined` = Besitzer. */
   guest: "edit" | "read" | undefined;
@@ -1322,6 +1324,8 @@ function PageMenu({ menu, guest, favorite, canNest, onClose, onFavorite, onRenam
   onTrash: () => void;
   onMove: () => void;
   onDuplicate: () => void;
+  /** Seite als Vorlage behalten (templates/TemplatesScreen.tsx); fehlt, wo es keine Vorlagen gibt. */
+  onTemplate: (() => void) | undefined;
   /** BSD-202: in eigenem Fenster (Hülle) bzw. neuem Browser-Fenster. */
   onOpenWindow: () => void;
   /** BSD-288 (wie Swift): neuer Tab, Link kopieren, als Markdown/HTML exportieren. */
@@ -1360,6 +1364,7 @@ function PageMenu({ menu, guest, favorite, canNest, onClose, onFavorite, onRenam
       {guest === "read" ? null : item("Rename", "page", onRename)}
       {canNest && guest !== "read" ? item("Add a page inside", "plus", onAdd) : null}
       {guest === "read" ? null : item("Duplicate", "duplicate", onDuplicate)}
+      {guest || !onTemplate ? null : item("Save as template…", "template", onTemplate)}
       {item("Open in new tab", "expand", onOpenTab)}
       {item("Open in split view", "split", onOpenSplit)}
       {item("Open in new window", "expand", onOpenWindow)}

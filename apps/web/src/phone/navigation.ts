@@ -9,11 +9,11 @@ export const PLACE_LABEL: Record<Area, string> = {
   home: "Home", notifications: "Inbox", tasks: "Tasks", library: "Library", search: "Search",
   projects: "Projects", chat: "Chat", team: "Agents", drive: "Drive", graph: "Graph", coding: "Coding",
   foryou: "For you", mail: "Mail", calendar: "Calendar", calls: "Meetings", customers: "People",
-  connections: "Connections", settings: "Settings", trash: "Trash",
+  connections: "Connections", settings: "Settings", trash: "Trash", templates: "Templates",
 };
 
 // Was die Suche mit leerem Feld als Orte zeigt: zuerst, was man unterwegs nachschaut, zuletzt das Verwalten.
-const places: Area[] = ["calendar", "mail", "library", "tasks", "team", "projects", "settings", "chat", "calls", "customers", "drive", "connections", "graph", "foryou", "coding", "trash"];
+const places: Area[] = ["calendar", "mail", "library", "tasks", "team", "projects", "settings", "chat", "calls", "customers", "drive", "connections", "templates", "graph", "foryou", "coding", "trash"];
 
 // Home, Eingang und Suche stehen fest. Der eine Ort dazwischen lässt sich in den Einstellungen wählen.
 const shortcuts: Area[] = ["tasks", "calendar", "mail", "chat", "team", "library", "drive", "connections", "settings"];

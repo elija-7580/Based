@@ -54,8 +54,8 @@ export class RequestCancelled extends Error {
 
 /** BSD-336: Anfragen, die etwas speichern (Lesen, Suchen, Öffnen zählen nicht). */
 const WRITE_TYPES = new Set(["command", "applyLocal", "commitImport", "importAsset", "assetPut", "ydocSave", "discardImport", "linkObjects", "unlinkObjects", "undoUnlink",
-  "completeDue", "completeTodo", "todoToTask", "hybridStructure", "hybridContent"]);
-const READ_COMMANDS = new Set(["pageAncestors"]);
+  "completeDue", "completeTodo", "todoToTask", "hybridStructure", "hybridContent", "importTemplates"]);
+const READ_COMMANDS = new Set(["pageAncestors", "templates", "templatePreview", "templateEntries"]);
 const READ_CALLS = new Set<CallsQuery["op"]>(["list", "get", "search", "contacts", "followUpSource"]);
 const receiptWrites = new Set<AgentAction["op"]>(["calendarImport", "calendarChange", "saveCapture"]);
 /** Was Agenten, Chat, Drive und Brain nur lesen. Alles andere zählt als Änderung: Eine neue Aktion fragt lieber einmal zu viel nach (C18-7). */
@@ -692,6 +692,16 @@ export class StoreClient {
 
   commitImport(payload: ImportPayload | PackedImportPayload, parent?: string): Promise<ImportSummary> {
     return this.request<ImportSummary>(parent ? { type: "commitImport", payload, parent } : { type: "commitImport", payload });
+  }
+
+  /** Vorlage als Datei (`.based.zip`), ohne Personen und ohne Verweise auf andere Seiten. */
+  exportTemplate(id: string): Promise<ExportFile> {
+    return this.request<ExportFile>({ type: "exportTemplate", template: id });
+  }
+
+  /** Vorlagen aus einer Datei zu den eigenen legen; Antwort: ihre Kennungen. */
+  importTemplates(bytes: ArrayBuffer): Promise<string[]> {
+    return this.request<string[]>({ type: "importTemplates", bytes });
   }
 
   exportPage(pageID: string, format: PageExportFormat, html?: HTMLExportChoice): Promise<ExportFile> {

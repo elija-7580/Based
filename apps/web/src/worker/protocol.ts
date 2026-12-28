@@ -90,7 +90,10 @@ export type AssetGetResult =
   | { ok: true; bytes: ArrayBuffer }
   | { ok: false; code: string; message: string };
 
-export type UndoableCommand = Extract<Command, { op: "rename" | "drop" | "moveToSection" | "moveInto" | "deleteTeamspace" | "crm" | "call" | "calendar" | "calendarBatch" | "newTask" | "agents" | "completeDue" | "completeDueMany" | "completeTodo" | "todoToTask" }>;
+/** Fertige Vorlage der Sammlung oder eine eigene (Kennung ihres Records). */
+export type TemplateSource = { gallery: import("@based/core").GalleryTemplateID } | { saved: string };
+
+export type UndoableCommand = Extract<Command, { op: "deleteTemplate" | "editTemplate" | "rename" | "drop" | "moveToSection" | "moveInto" | "deleteTeamspace" | "crm" | "call" | "calendar" | "calendarBatch" | "newTask" | "agents" | "completeDue" | "completeDueMany" | "completeTodo" | "todoToTask" }>;
 
 export type Command =
   | { op: "createPage"; parent?: string; section?: string; title?: string; after?: string; format?: { font?: "default" | "serif" | "mono"; smallText?: boolean; fullWidth?: boolean } }
@@ -113,6 +116,16 @@ export type Command =
   | { op: "addWelcomeGuides"; parent: string }
   /** BSD-436: Startvorlage (Tasks, Notes, Journal, Wiki) oben unter Private anlegen; Antwort: ID der Seite. */
   | { op: "addStarterTemplate"; template: StarterTemplateID }
+  /** Bereich „Templates“ (28.12.2026): eigene Vorlagen, Vorschau, Zeilen in den Datenbanken einer Seite. Nur lesen. */
+  | { op: "templates" }
+  | { op: "templatePreview"; from: TemplateSource }
+  | { op: "templateEntries"; pageID: string }
+  /** Vorlage anlegen, oben unter Private bzw. in einem Teamspace; Antwort: ID der neuen Seite. */
+  | { op: "useTemplate"; from: TemplateSource; section?: string }
+  /** Eine Seite als Vorlage sichern (`entries`: samt Zeilen ihrer Datenbanken); Antwort: ID der Vorlage. */
+  | { op: "saveTemplate"; pageID: string; name: string; description: string; entries: boolean }
+  | { op: "editTemplate"; id: string; name: string; description: string }
+  | { op: "deleteTemplate"; id: string }
   /** BSD-168: Seiten über einer Seite (oberste zuerst), auch für Datenbank-Zeilen – Breadcrumb und ⇧⌘U. */
   | { op: "pageAncestors"; id: string }
   | { op: "linkedTask"; from: string; title: string }
@@ -332,6 +345,9 @@ export type Request =
   | { type: "hybridStructure"; wire: HybridStructureWire; parent?: string }
   | { type: "hybridPending" }
   | { type: "hybridContent"; batch: HybridPageContent[] }
+  /** Vorlage als Datei zum Weitergeben, und Vorlagen aus so einer Datei; Antwort: `ExportFile` bzw. die neuen Kennungen. */
+  | { type: "exportTemplate"; template: string }
+  | { type: "importTemplates"; bytes: ArrayBuffer }
   /** Exporte (Antwort: ExportFile). */
   | { type: "exportPage"; pageID: string; format: PageExportFormat; html?: HTMLExportChoice }
   | { type: "exportWorkspace"; format: WorkspaceExportFormat; html?: HTMLExportChoice }

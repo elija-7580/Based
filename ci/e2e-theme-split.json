@@ -324,6 +324,9 @@
   "Team: Agenten, Squad, Aufgaben zuweisen ({theme})",
   "Team: Routinen aus Vorlage, pausieren, ändern, entfernen; Analytics ({theme})"
  ],
+ "templates.spec.ts": [
+  "Nichts läuft über oder wird abgeschnitten, in drei Größen, {theme}"
+ ],
  "ui-finish-list.spec.ts": [
   "Laufliste zeigt die Entscheidung unter dem Titel und hält die Agenten bündig ({theme})"
  ]
