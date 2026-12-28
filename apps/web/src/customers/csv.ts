@@ -75,7 +75,10 @@ const PHONE_COLUMNS = ["phone", "phone number", "mobile", "mobile phone", "work 
 
 /** Personen: „name“ (oder „first name“ + „last name“), „email“, Telefon aus den üblichen Spaltennamen; dazu „job title“ und „company“. */
 export function contactsFromCSV(text: string): Parsed<ImportContact> {
-  const [header, ...body] = parseCSV(text);
+  const table = parseCSV(text);
+  // „Connections.csv“ aus LinkedIns eigenem Export: über der Kopfzeile steht ein Absatz „Notes:“, die Adresse des Profils heißt „URL“.
+  const head = /^notes:?$/i.test(table[0]?.[0]?.trim() ?? "") ? table.findIndex((r) => r[0]?.trim().toLowerCase() === "first name") : -1;
+  const [header, ...body] = head > 0 ? table.slice(head) : table;
   if (!header) return { error: "This file is empty." };
   const name = columns(header, ["name", "contact", "contact name", "full name"]);
   const first = columns(header, ["first name", "firstname", "given name", "vorname"]);
@@ -85,7 +88,7 @@ export function contactsFromCSV(text: string): Parsed<ImportContact> {
     .replace(/^organization \d+ - (title|name)$/, "organization $1"));
   const email = columns(fields, ["email", "email address", "e-mail", "e-mail address", "e-mail-adresse"]);
   const phone = columns(fields, PHONE_COLUMNS);
-  const links = columns(fields, ["linkedin", "linkedin url", "website"]);
+  const links = columns(fields, ["linkedin", "linkedin url", "website", "url"]);
   const title = columns(fields, ["organization title", "job title", "title", "role", "position"]);
   const org = columns(fields, ["company", "company name", "organization", "organisation", "organization name", "firma"]);
   if (!name.length && !first.length && !last.length && !email.length && !phone.length) return { error: "Add a Name or an Email column." };

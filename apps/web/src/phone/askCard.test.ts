@@ -34,6 +34,12 @@ describe("Antwort in Stücken", () => {
     expect(answerBlocks("[![Badge](https://b.example/x.svg)](https://ci.example/run) passed")).toEqual([{ kind: "image", src: "https://b.example/x.svg", text: "Badge", host: "b.example" }, { kind: "text", text: "[Badge](https://ci.example/run)" }, { kind: "text", text: "passed" }]);
     expect(answerBlocks("[![](https://b.example/x_(1).png)](https://b.example/wiki_(a))")).toEqual([{ kind: "image", src: "https://b.example/x_(1).png", text: "", host: "b.example" }, { kind: "text", text: "[Open link](https://b.example/wiki_(a))" }]);
   });
+  it("ein Bild in der Zeile unter einem Punkt und eines an seinem Anfang", () => {
+    expect(answerBlocks("- Plan\n  ![Floor](based-asset:a) as asked")).toEqual([
+      { kind: "item", text: "Plan", mark: "•", depth: 0 }, { kind: "image", src: "based-asset:a", text: "Floor" }, { kind: "item", text: "as asked", mark: "•", depth: 0, rest: true }]);
+    // Der Strich steht vor den Wörtern, wenn der Punkt mit dem Bild beginnt.
+    expect(answerBlocks("- ![Floor](based-asset:a) as asked")).toEqual([{ kind: "image", src: "based-asset:a", text: "Floor" }, { kind: "item", text: "as asked", mark: "•", depth: 0 }]);
+  });
   it("setzt vor einen Punkt mit einem Bild darin nur ein Zeichen", () => {
     expect(answerBlocks("3. Before ![Cat](based-asset:a) after")).toEqual([
       { kind: "item", text: "Before", mark: "3.", depth: 0 }, { kind: "image", src: "based-asset:a", text: "Cat" }, { kind: "item", text: "after", mark: "3.", depth: 0, rest: true }]);

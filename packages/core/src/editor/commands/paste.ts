@@ -1,6 +1,7 @@
 // BSD-382 (ADR 0016, E1): Kopieren und Einfügen im neuen Block-Editor. Einfügen nimmt HTML (Notion, Google Docs,
 // Web; über den Kern-Importer mit Swift-Fixtures), Markdown, Klartext oder Based-intern (Records mit allem darin,
 // auch Datenbanken). Ein Einfügen = eine Transaktion = ein Undo-Schritt.
+import { lacksRowContents } from "../../store/row-contents.js";
 import type { BlockProps, WireRecord } from "../../model/records.js";
 import { makeBlock } from "../../interop/builder.js";
 import { ClipboardHTMLImporter, type ImportedBlock } from "../../interop/clipboard.js";
@@ -163,7 +164,8 @@ function putImported(store: WorkspaceStore, tx: Tx, items: readonly ImportedBloc
 
 /** Woher kopiert wird: aus demselben Workspace direkt aus dem Store (aktueller Stand), sonst aus den Records der Zwischenablage. */
 function clipboardSource(store: WorkspaceStore, clip: BasedClipboard): { source: WorkspaceStore; local: boolean; roots: string[] } {
-  const local = clip.part !== true && clip.roots.every((id) => store.blocks.has(id));
+  // Führt der Store Zeilen ohne Inhalt, fehlt ihm vielleicht, was in einem Block steht: dann zählt die Zwischenablage.
+  const local = clip.part !== true && !lacksRowContents(store) && clip.roots.every((id) => store.blocks.has(id));
   let source = store;
   if (!local) {
     const records = clip.records.filter((r) => r.kind !== "workspace");

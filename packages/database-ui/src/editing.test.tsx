@@ -386,6 +386,25 @@ describe("Menüs", () => {
     expect(order().slice(0, 3)).toEqual([title.id, "b", "a"]);
   });
 
+  it("View settings: eine neue Eigenschaft steht in dieser Ansicht, gesperrt gibt es keine", () => {
+    const m = make();
+    show(m);
+    const open = () => {
+      act(() => button("View settings").click());
+      act(() => [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find((x) => x.textContent?.startsWith("Properties"))!.click());
+    };
+    const line = () => document.querySelector<HTMLElement>("[data-testid=settings-new-property]");
+    open();
+    act(() => line()!.click());
+    act(() => [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find((x) => x.textContent === "Number")!.click());
+    const added = m.store.databases.get(m.dbID)!.properties.at(-1)!;
+    expect(added).toMatchObject({ name: "Number", type: "number" });
+    expect(m.store.views.get(m.viewID)!.properties).toContainEqual({ id: added.id, visible: true });
+    expect(document.querySelector<HTMLInputElement>("input[aria-label='Property name']")!.value).toBe("Number");
+    schema(m, (db) => { db.locked = true; });
+    expect(line()).toBeNull();
+  });
+
   it("Property umbenennen: Enter übernimmt und schließt", () => {
     const m = make(), closed = vi.fn();
     menu(m, <PropertyMenu p={PROPS[0]!} view={m.store.views.get(m.viewID)!} anchor={host} onClose={closed} />);

@@ -98,7 +98,10 @@ struct FormAttach: View {
         let seat = self.seat
         fault = nil
         arrived = 0
+        // Until it is there, “Save” would leave it out.
+        if let seat { store.loading[seat, default: 0] += 1 }
         Task { @MainActor in
+            defer { if let seat { store.loading[seat] = store.loading[seat].flatMap { $0 > 1 ? $0 - 1 : nil } } }
             do {
                 try await work(seat)
                 Haptics.shared.play(.success)

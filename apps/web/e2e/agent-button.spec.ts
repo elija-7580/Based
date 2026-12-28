@@ -126,6 +126,26 @@ test("Tabelle mit Summenzeile: sie bleibt am Ende der Tabelle und über dem Haup
   await shot(page, "table-900", browserName);
 });
 
+// Werte stehen in den Einstellungen rechts am Rand. Welche Zeile unten liegt, hängt vom Inhalt ab („p50 282 ms“ bei Hängern).
+for (const [width, height] of [[1280, 820], [900, 600]] as const) {
+  test(`Einstellungen enden über dem Hauptagenten (${width} × ${height})`, async ({ page, browserName }) => {
+    await page.setViewportSize({ width, height });
+    await open(page, "prefs-diagnostics");
+    for (const area of ["prefs-diagnostics", "prefs-agents", "prefs-sync", "prefs-appearance"]) {
+      await page.evaluate((h) => { location.hash = h; }, area);
+      await expect(page.locator(".settings-page")).toBeVisible();
+      const ends = () => page.evaluate(() => {
+        const scroller = document.querySelector(".settings-page")!.closest(".astryx-layout-content")!, last = document.querySelector(".settings-page")!.lastElementChild!;
+        scroller.scrollTop = scroller.scrollHeight;
+        const tab = document.querySelector(".agent-tab")!.getBoundingClientRect().top;
+        return { page: scroller.getBoundingClientRect().bottom <= tab, last: last.getBoundingClientRect().bottom <= tab };
+      });
+      await expect.poll(ends, { message: area }).toEqual({ page: true, last: true });
+      await shot(page, `${area}-${width}`, browserName);
+    }
+  });
+}
+
 test("Tasks → Requests zeigt nur noch die Liste, kein Feld", async ({ page, browserName }) => {
   await page.setViewportSize({ width: 1280, height: 820 });
   await open(page, "tasks");

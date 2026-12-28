@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
-import type { AgentSnapshot, TranscriptItem } from "@based/brain";
+import { waitsForUser, type AgentSnapshot, type TranscriptItem } from "@based/brain";
 import { blockCommands } from "@based/core";
 
 export type Format = "html" | "svg" | "markdown";
@@ -95,7 +95,7 @@ export function requestCounts(tasks: AgentSnapshot["tasks"], projectID?: string)
     if (projectID && data.projectID !== projectID) continue;
     counts.total++;
     if (data.state === "done") counts.done++;
-    if (data.state === "proposal" || data.state === "question") counts.needsYou++;
+    if (waitsForUser(data)) counts.needsYou++;
   }
   return counts;
 }

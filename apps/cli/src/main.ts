@@ -10,6 +10,8 @@ import { loadArchive, propertyRecords } from "@based/core";
 import { CLIError, parseArgs, VERSION } from "./args.js";
 import { BasedCLI, type MCPSession } from "./cli.js";
 import { checkURL, configFileContents, configPath, FALLBACK_NOTICE, resolveConfig } from "./config.js";
+import { connectProgram, disconnectProgram } from "./agent-connect.js";
+import { handleHook, httpCall, OpenRunFiles, type HookInput } from "./agent-hook.js";
 import { bridge } from "./mcp-proxy.js";
 import { formatReports, listReports } from "./reports.js";
 
@@ -153,6 +155,20 @@ export async function main(argv: string[], io: { env?: Record<string, string | u
       }
       return report.ok ? 0 : 1;
     }
+    if (command.name === "disconnect") {
+      disconnectProgram(command.program, { home, env, out });
+      return 0;
+    }
+    if (command.name === "hook") {
+      // Immer Erfolg: ein Hook, der scheitert, darf die Sitzung des Agenten nicht aufhalten.
+      try {
+        const input = JSON.parse(await stdin()) as HookInput;
+        const c = resolveConfig(options, { env, home, readFile, fileMode, alive });
+        const said = await handleHook(input, new OpenRunFiles(home), httpCall(c.url, c.token, input.hook_event_name === "SessionEnd" ? 1200 : 5000));
+        if (said) out(said);
+      } catch { /* Server aus, keine Anmeldung, fremde Eingabe */ }
+      return 0;
+    }
     const config = resolveConfig(options, { env, home, readFile, fileMode, alive });
     // Auf stderr: stdout bleibt für Skripte und das MCP-Protokoll, wie es ist.
     if (config.fallback && (command.name === "config" || command.name === "mcp")) err(FALLBACK_NOTICE);
@@ -164,12 +180,22 @@ export async function main(argv: string[], io: { env?: Record<string, string | u
       // BSD-581: stdout gehört dem Protokoll; Meldungen nur auf stderr. Endet, wenn der Client stdin schließt.
       const upstream = new StreamableHTTPClientTransport(new URL(config.url + (process.env.BASED_MCP_TOOLS?.trim().toLowerCase() === "all" ? "/mcp?tools=all" : "/mcp")), { requestInit: { headers: { Authorization: `Bearer ${config.token}` } } });
       const local = new StdioServerTransport();
-      const done = bridge(local, upstream, (e) => err(`based mcp: ${e.message}`));
+      const done = bridge(local, upstream, (e) => err(`based mcp: ${e.message}`), config.fallback ? FALLBACK_NOTICE : undefined);
       process.stdin.once("end", () => void local.close());
       await done;
       return 0;
     }
     const session = await connect(config.url, config.token);
+    if (command.name === "connect") {
+      const tools = await session.listTools().finally(() => session.close());
+      const run = tools.find((t) => t.name === "create_run");
+      if (!run) throw new CLIError(`${config.url} doesn't let this login register runs. Use a login with access to create_run and update_run.`);
+      if (!("taskID" in (run.inputSchema?.properties ?? {}))) throw new CLIError(`Update the Based server at ${config.url} first. It can't link an agent to a task yet.`);
+      if (config.fallback) err(FALLBACK_NOTICE);
+      out(`Based at ${config.url}`);
+      connectProgram(command.program, { home, env, hooks: command.hooks, out });
+      return 0;
+    }
     try {
       await new BasedCLI(session, { json: options.json, out, stdin }).execute(command);
     } finally {

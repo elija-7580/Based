@@ -117,6 +117,9 @@
   "control a connected browser 390 {theme}",
   "control a connected browser 900 {theme}"
  ],
+ "common-services.spec.ts": [
+  "Häufige Dienste ({theme}): eigene App bei Asana eintragen, falsches Geheimnis erklären, verbinden"
+ ],
  "connected-link.spec.ts": [
   "Connected: Person mit Projekt verbinden, lösen, rückgängig ({theme})"
  ],
@@ -206,6 +209,11 @@
  ],
  "people-database.spec.ts": [
   "Eigene Personen-Datenbank verknüpfen ({theme})"
+ ],
+ "people-list.spec.ts": [
+  "People: mehrere wählen, filtern, zusammenführen ({theme})",
+  "Person: Emails, Tasks und Files auf ihrer Seite ({theme})",
+  "Person: ein Agent schreibt den Verlauf, er steht lesbar im Text der Seite und in der Timeline ({theme})"
  ],
  "person-history.spec.ts": [
   "Person: private Notiz und Verlauf ({theme})"
@@ -323,6 +331,9 @@
   "Team: Agent entfernen pausiert seine Routinen, bis jemand neu wählt ({theme})",
   "Team: Agenten, Squad, Aufgaben zuweisen ({theme})",
   "Team: Routinen aus Vorlage, pausieren, ändern, entfernen; Analytics ({theme})"
+ ],
+ "templates.spec.ts": [
+  "Nichts läuft über oder wird abgeschnitten, in drei Größen, {theme}"
  ],
  "ui-finish-list.spec.ts": [
   "Laufliste zeigt die Entscheidung unter dem Titel und hält die Agenten bündig ({theme})"

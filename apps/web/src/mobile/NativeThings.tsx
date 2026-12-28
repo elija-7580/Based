@@ -10,6 +10,7 @@ import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRe
 import { assetNotice, assets } from "../assetBridge.js";
 import { meetingHost, pageDirectory } from "../editorSlot.js";
 import { loadTeX, renderTeX } from "../equation.js";
+import { deviceDraft } from "../shell/composerDraft.js";
 import type { StoreClient } from "../worker/client.js";
 import { readRecording } from "./nativeBars.js";
 import { AGAIN, CHANGED, MOVED, searchLost, isMeetingForm, meetingText, useMeetingForm, type MeetingForm } from "./meetingForm.js";
@@ -22,8 +23,20 @@ type Asked = ThingForm & { text: string; was: string; turn: number };
 type ThingAsked = Exclude<ThingForm, MeetingForm> & { text: string; was: string; turn: number };
 let turns = 0;
 
-/** Angefangenes, das eine Sperre oder der Papierkorb unterbrochen hat. Es steht wieder da, sobald das Blatt noch einmal aufgeht. */
-const drafts = new Map<string, { text: string; was: string }>();
+/**
+ * Angefangenes, das eine Sperre oder der Papierkorb unterbrochen hat. Es steht wieder da, sobald das Blatt noch einmal aufgeht,
+ * auch nach dem Ende der App (Astra S3-002): Solange das Blatt offen ist, merkt sich `formDraft.ts` den Text, danach dies hier.
+ */
+const draftOf = (key: string | undefined) => {
+  const held = deviceDraft("thing:" + key);
+  return {
+    read(): { text: string; was: string } | undefined {
+      if (!key) return undefined;
+      try { const now = JSON.parse(held.read() || "null") as { text?: unknown; was?: unknown } | null; return typeof now?.text === "string" && typeof now.was === "string" ? { text: now.text, was: now.was } : undefined; } catch { return undefined; }
+    },
+    write(next?: { text: string; was: string }) { if (key) held.write(next ? JSON.stringify(next) : ""); },
+  };
+};
 const draftKey = (a: ThingForm) => ("id" in a ? [a.kind, a.id, "speaker" in a ? a.speaker : "item" in a ? a.item : ""].join(":") : undefined);
 
 /** Was in diesem Block jetzt steht. */
@@ -49,7 +62,7 @@ export function useNativeThings({ client, store, pageID, readOnly, later, open, 
     include: (id) => client.includeDatabase(pageID, id),
     form: (next) => {
       const text = heldText(store, next);
-      ask({ ...next, text, was: text, ...drafts.get(draftKey(next) ?? ""), turn: ++turns });
+      ask({ ...next, text, was: text, ...draftOf(draftKey(next)).read(), turn: ++turns });
     },
     confirm: async (what) => await systemUI()?.confirm(what).catch(() => false) ?? false,
     recording: () => readRecording() !== undefined || meetingHost()?.getState().recording === true, meetings: meetingHost,
@@ -69,10 +82,10 @@ export function useNativeThings({ client, store, pageID, readOnly, later, open, 
     if (!readOnly || !asked || asked.kind === "contextText") return;
     const key = draftKey(asked);
     // Steht wieder das Alte da, ist auch ein früherer Entwurf zurückgenommen.
-    if (key && asked.kind !== "contextPage") { if (asked.text !== asked.was) drafts.set(key, { text: asked.text, was: asked.was }); else drafts.delete(key); }
+    if (key && asked.kind !== "contextPage") draftOf(key).write(asked.text !== asked.was ? { text: asked.text, was: asked.was } : undefined);
     ask(undefined);
   }, [readOnly, asked]);
-  const show = (next: Asked | undefined) => { if (!next && asked) drafts.delete(draftKey(asked) ?? ""); ask(next); };
+  const show = (next: Asked | undefined) => { if (!next && asked) draftOf(draftKey(asked)).write(); ask(next); };
   /** Erst fragen, dann schreiben: Ein anderes Gerät kann den Block inzwischen verschoben, gelöscht oder umgewandelt haben. */
   const holds = (a: ThingForm) => "id" in a && sameKind(store.blocks.get(a.id)?.type, a) && things.holds(a.id);
   useThingForm(client, store, pageID, readOnly, asked && !isMeetingForm(asked) ? asked : undefined, show, (id) => things.here(id), holds);

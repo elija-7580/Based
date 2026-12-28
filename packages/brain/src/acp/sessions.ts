@@ -19,6 +19,7 @@ import type { ComputeLevel } from "../routing.js";
 import { PermissionInbox, type InboxItem } from "./inbox.js";
 import type { PlanEffort, PlanModel, PlanModels } from "./plan-models.js";
 import { placeholdersIn } from "../redact/session.js";
+import { cliPromptTitle } from "./history.js";
 
 export type CodingSessionState = "starting" | "idle" | "running" | "failed" | "closed";
 
@@ -39,6 +40,8 @@ export interface CodingSessionView {
   agentId: string;
   account?: string;
   agentName: string;
+  /** Erste Nachricht der Sitzung in einer Zeile; fehlt, solange nichts gesagt wurde. */
+  title?: string;
   cwd: string;
   state: CodingSessionState;
   /** Sitzungs-ID beim Agenten (zum Fortsetzen). */
@@ -57,10 +60,21 @@ export interface CodingSessionView {
   handoffFrom: string | undefined;
   /** BSD-411: läuft in einer Sandbox (Shell-Befehle „sandboxed“). */
   sandboxed: boolean;
+  /**
+   * Aufgabe, an der die Sitzung arbeitet (agents/codingRuns.ts). `tracked`: dieser Server führt den Lauf an der Aufgabe
+   * selbst; sonst tut es die App. `tools`: der Agent hat die Werkzeuge des Workspaces.
+   */
+  work?: CodingWork & { place?: string; tracked: boolean; tools: boolean };
   /** Modell und Denkstufe, mit denen die Sitzung läuft, wie der Agent sie meldet. */
   model?: string;
   thinking?: string;
 }
+
+/** Zeile des Trackers und der Lauf, der für die Sitzung an ihr steht. */
+export interface CodingWork { rowID: string; runID: string }
+
+/** Was der Server über den Workspace weiß (apps/server/src/coding-work.ts). */
+export interface CodingWorkspace { place: string; hasTask(rowID: string): boolean; hasRun(runID: string): boolean }
 
 export interface ConnectedAgent {
   client: AcpClient;
@@ -141,6 +155,8 @@ class Session {
   /** Verlauf früherer Agenten (Agentenwechsel), geht beim ersten Prompt als Transkript mit. */
   limit: PlanLimit | undefined;
   chat = false;
+  work: CodingWork | undefined;
+  tools = false;
   constructor(
     readonly id: string,
     readonly agent: AgentDefinition,
@@ -149,8 +165,10 @@ class Session {
     readonly createdAt: number,
     readonly handoffFrom: string | undefined,
     readonly account?: string,
+    private readonly changed: () => void = () => undefined,
   ) {}
   wake() {
+    this.changed();
     const w = this.waiters;
     this.waiters = [];
     for (const x of w) x.resolve();
@@ -162,6 +180,10 @@ export class CodingSessions {
   readonly inbox: PermissionInbox;
   /** BSD-314: wird mit der ID gerufen, wenn eine Sitzung endet (z. B. ihr Terminal schließen). */
   readonly onClosed = new Set<(id: string) => void>();
+  /** Stand einer Sitzung oder ihrer Fragen hat sich vielleicht geändert (kommt auch je Textstück). */
+  readonly onChanged = new Set<(id: string) => void>();
+  /** Ohne: der Server kennt keinen Workspace, Aufgaben führt die App. */
+  workspace?: CodingWorkspace;
   private readonly sessions = new Map<string, Session>();
   private counter = 0;
   private endings = 0;
@@ -205,7 +227,7 @@ export class CodingSessions {
   }
 
   /** Sitzung anlegen und Agenten starten. `handoffFrom`: Verlauf dieser Sitzung geht an den neuen Agenten. */
-  async create(input: { carryTranscript?: boolean; recovery?: StoredChatEvent[]; account?: string | undefined; agentId: string; cwd: string; mode?: string | undefined; resume?: string | undefined; handoffFrom?: string | undefined; effort?: ComputeLevel | undefined; model?: string | undefined; thinking?: string | undefined; purpose?: "chat" | "coding" | undefined; connections?: ChatConnections | undefined }): Promise<CodingSessionView> {
+  async create(input: { carryTranscript?: boolean; recovery?: StoredChatEvent[]; account?: string | undefined; agentId: string; cwd: string; mode?: string | undefined; resume?: string | undefined; handoffFrom?: string | undefined; effort?: ComputeLevel | undefined; model?: string | undefined; thinking?: string | undefined; purpose?: "chat" | "coding" | undefined; connections?: ChatConnections | undefined; work?: CodingWork | undefined }): Promise<CodingSessionView> {
     const found = this.agents().find((a) => a.id === input.agentId);
     // BSD-257: Denkstufe (Low/Auto/High) als Codex-Konfig-Override; andere Agenten bleiben gleich.
     // Eine ausdrückliche Wahl (Modell oder Stufe) setzt die Sitzung selbst; der Override gilt nur für die alte Form.
@@ -229,7 +251,10 @@ export class CodingSessions {
         (input.agentId === "codex" || input.agentId === "claude") && !from.account && !input.account &&
         !input.mode && !input.model && !input.thinking && !input.effort && !from.limit) return this.view(from);
     const mode = (input.mode !== undefined ? parseMode(input.mode) : undefined) ?? from?.mode ?? "askEdits";
-    const s = new Session(`cs-${this.boot}-${++this.counter}`, agent, cwd, mode, (this.o.now ?? Date.now)(), from?.id, input.account);
+    const s = new Session(`cs-${this.boot}-${++this.counter}`, agent, cwd, mode, (this.o.now ?? Date.now)(), from?.id, input.account, () => { for (const fn of this.onChanged) fn(s.id); });
+    // Nach einem Agentenwechsel arbeitet die neue Sitzung an der Aufgabe weiter, die alte nicht mehr.
+    s.work = input.work ?? from?.work;
+    s.tools = !!s.work && this.workspace?.hasTask(s.work.rowID) === true && !!this.o.chatMcpServers;
     this.release();
     this.sessions.set(s.id, s);
     const permissions = () => this.permissionsFor(s);
@@ -260,7 +285,7 @@ export class CodingSessions {
         agent,
         connect: async () => proc.client,
         cwd,
-        mcpServers: [...(this.o.mcpServers?.() ?? []), ...(input.purpose === "chat" ? this.o.chatMcpServers?.(input.connections, s.id) ?? [] : [])],
+        mcpServers: [...(this.o.mcpServers?.() ?? []), ...(input.purpose === "chat" || s.tools ? this.o.chatMcpServers?.(input.connections, s.id) ?? [] : [])],
         resumeSessionId: input.resume,
         sessionMeta: companySessionMeta(agent.id),
         inbox: this.inbox,
@@ -276,6 +301,7 @@ export class CodingSessions {
       })(), this.o.startMs ?? 180_000, `${agent.name} did not start a session in time.`);
       stillValid();
       s.state = "idle";
+      if (from) from.work = undefined;
     } catch (e) {
       if (s.state !== "closed") s.state = "failed";
       s.error = e instanceof Error ? e.message : String(e);
@@ -576,7 +602,10 @@ export class CodingSessions {
   }
 
   private view(s: Session): CodingSessionView {
+    const first = s.events.find((e) => e.type === "userMessage");
+    const title = typeof first?.text === "string" ? cliPromptTitle(first.text).title : undefined;
     return {
+      ...(title && { title }),
       id: s.id,
       agentId: s.agent.id,
       ...(s.account && { account: s.account }),
@@ -594,6 +623,7 @@ export class CodingSessions {
       error: s.error,
       handoffFrom: s.handoffFrom,
       sandboxed: s.agentProcess?.sandboxed === true,
+      ...(s.work && { work: { ...s.work, ...(this.workspace && { place: this.workspace.place }), tracked: this.workspace?.hasRun(s.work.runID) === true, tools: s.tools } }),
       ...configView(s.agentProcess?.client),
     };
   }

@@ -241,6 +241,9 @@ export interface RunPatch {
   reserveUSD?: number | "remaining" | null;
   status?: RunData["status"];
   result?: string;
+  /** Coding-Sitzung hinter dem Lauf und ihr Programm (codingRuns.ts, nach einem Agentenwechsel). */
+  coding?: RunData["coding"];
+  externalAgent?: string;
   chatID?: string;
   model?: string;
   /** Verbrauch hinzufügen (USD; € wird mit dem Kurs des Agenten gerechnet). */
@@ -987,6 +990,8 @@ export class AgentStore {
         else delete d.endedAt;
       }
       if (patch.result !== undefined) d.result = patch.result;
+      if (patch.coding) d.coding = patch.coding;
+      if (patch.externalAgent) d.externalAgent = patch.externalAgent;
       if (patch.chatID) d.chatID = patch.chatID;
       if (patch.model) d.model = patch.model;
       if (patch.modelRef) d.modelRef = patch.modelRef;
@@ -1280,7 +1285,7 @@ export class AgentStore {
     return pageID;
   }
 
-  updateProject(id: string, patch: { name?: string; status?: ProjectStatus; goal?: string; autoReview?: boolean; backgroundTasks?: boolean; permissions?: string; budgetEUR?: number | null; contextPages?: string[] | null }) {
+  updateProject(id: string, patch: { name?: string; status?: ProjectStatus; goal?: string; autoReview?: boolean; backgroundTasks?: boolean; permissions?: string; budgetEUR?: number | null; contextPages?: string[] | null; codeFolder?: string }) {
     if (!getRecord<ProjectData>(this.store, PROJECT_TYPE, id)) throw new Error("This project no longer exists.");
     this.store.transact("Project", (tx) => updateRecord<ProjectData>(tx, PROJECT_TYPE, id, (d) => {
       if (patch.contextPages === null) delete d.contextPages;
@@ -1288,6 +1293,7 @@ export class AgentStore {
         const ids = [...new Set(patch.contextPages.filter((x) => typeof x === "string" && x.trim()))].slice(0, CONTEXT_PAGES_MAX);
         if (ids.length) d.contextPages = ids; else delete d.contextPages;
       }
+      if (patch.codeFolder !== undefined) { if (patch.codeFolder.trim()) d.codeFolder = patch.codeFolder.trim(); else delete d.codeFolder; }
       if (patch.status) d.status = patch.status;
       if (patch.goal !== undefined) d.goal = patch.goal;
       if (typeof patch.autoReview === "boolean") d.autoReview = patch.autoReview;

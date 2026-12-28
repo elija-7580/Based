@@ -61,6 +61,7 @@ export type { LayoutOptions, Point } from "./graph/layout.js";
 export { treeLayout } from "./graph/tree-layout.js";
 export type { TreeLayout, TreeLayoutOptions } from "./graph/tree-layout.js";
 export { PRIVATE_SECTION, SHARED_SECTION, buildOutline, buildOutlineByWalk, iconText, pageAncestors, pageLocation, pageTitles, sectionKey, structureSignature } from "./store/outline.js";
+export { outlineNode } from "./store/outline-keys.js";
 export type { Outline, OutlineNode, OutlineSection, TrashEntry } from "./store/outline.js";
 // BSD-156: Import und Export (Notion-HTML, Markdown/CSV, Workspace-Archiv, ZIP)
 export { ImportIDs, changedSinceImport, contentFingerprint, derivedID, importFingerprint, IMPORT_FINGERPRINT_KEY, notionIDInFileName, notionIDInName, notionUUID, versionHash } from "./interop/importids.js";
@@ -137,6 +138,8 @@ export {
 export type { AddRowOptions, CreatedDatabase, CreatedTaskTracker, InsertPosition as RowInsertPosition } from "./store/database-ops.js";
 export { lacksRowContents, loadRowContents, setRowContentsLoader, showsRowContents, withRowContents } from "./store/row-contents.js";
 export { addStarterTemplate, STARTER_TEMPLATES, type StarterTemplate, type StarterTemplateID } from "./store/starter-templates.js";
+export { applySnapshot, captureTemplate, deletePageTemplate, describeTemplate, PAGE_TEMPLATE_TYPE, parseSnapshot, previewSnapshot, putTemplate, savedAssets, savedSnapshot, savedTemplates, savePageTemplate, shareableSnapshot, TEMPLATE_DESCRIPTION_MAX, TEMPLATE_NAME_MAX, templateEntryCount, templateFileRecord, templatesInFile, withAssets, type PreviewDatabase, type TemplateLine, type SavedTemplate, type TemplateDestination, type TemplatePreview, type TemplateSnapshot } from "./store/page-templates.js";
+export { GALLERY_TEMPLATES, gallerySnapshot, TEMPLATE_CATEGORIES, type GalleryTemplate, type GalleryTemplateID, type TemplateCategory, type TemplateShape } from "./store/template-gallery.js";
 export { chartDateBucket, chartNumber, chartPoints } from "./query/chart.js";
 export type { ChartPoint } from "./query/chart.js";
 export {

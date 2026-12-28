@@ -27,11 +27,13 @@ client can do in the workspace what the user does in the app — and learn how B
 
 **Connect an app (BSD-581):** Settings → Connections → „Based MCP“ (bis 24. 12. 2026 „Connect AI apps“) shows one dialog with two targets, the same MCP
 on both. *This Mac*: the client starts `based mcp` (stdio; the CLI finds the Mac app's local server and its token
-itself, so no token lands in the client's config) – Claude Code `claude mcp add --scope user based -- <path>/based mcp`,
+itself, so no token lands in the client's config) – Claude Code, Codex and OpenCode `<path>/based connect claude|codex|opencode` (docs/agent-programs.md),
 Claude Desktop / Cursor `{"mcpServers": {"based": {"command": "<path>/based", "args": ["mcp"]}}}`. *Server* (Based
 Cloud or your own based-server): each client gets its own revokable token (`bdo_…`, same list as paired devices),
 shown once in the copied setup – Claude Code and Cursor over Streamable HTTP with an `Authorization` header, Claude
 Desktop via `based mcp` with `BASED_URL` / `BASED_TOKEN` in `env`. Not yet: read-only tokens (BSD-538).
+When the app syncs with another server, the dialog opens on *Server*: mail accounts and pages live there, the Mac's own
+server does not have them. `based mcp` without a configured server says so in its MCP instructions.
 
 **Sign in from Claude (claude.ai, Claude Desktop, Claude on the phone, Claude Code; 24.12.2026):** these apps cannot
 send a fixed token, so a based-server that is reachable over HTTPS also speaks OAuth 2.1 as the MCP specification
@@ -221,12 +223,15 @@ sub-pages and databases.
 | `add_rows` / `update_rows` | Many rows in one step, all or nothing |
 | `create_database` / `update_database` | Create; rename; properties (add, rename, retype, delete); options (add, rename, colour, delete, order); formulas, relations (also two-way), rollups; number formats, ID prefix, descriptions; row templates; lock |
 | `list_views` / `create_view` / `update_view` / `delete_view` | Views with filters, sorts, grouping; visible properties and their order, wrap, card and date settings, footer calculations, chart settings, dashboard widgets |
-| `crm_search` | People, companies and deals in Customers by name, email, domain or job title; one line per hit, at most 25 |
-| `crm_get` | One person or company as a short card: details, relationships, deals, timeline (calls, deals, contact), possible duplicates |
+| `crm_search` | People, companies and deals in Customers by name, email, domain or job title; filter by company, days without contact or archived; one line per hit, at most 25 |
+| `crm_get` | One person or company as a short card: details, relationships, deals, linked tasks, projects and files, timeline (calls, deals, contact), possible duplicates |
 | `crm_summary` | Sales, already added up: open deals by stage with value and weighted forecast, won and lost, deals that need attention, people to get back in touch with |
 | `crm_save` | Add or change a person or company; a known email or domain returns the existing record |
 | `crm_link` | Record how two people are connected (“from reports to to”); one record covers both directions |
 | `crm_deal` | Add or change a deal: stage, outcome, amount, close date, next step and its date |
+| `crm_pipeline` | Create a pipeline for companies or people, with your own stages if you like |
+| `crm_note` | One dated line in the history of a person or company (what happened, the impression), once per source and day |
+| `crm_bulk` | One change for up to 200 records at once: archive, restore, add to a pipeline, log contact; one undo step |
 | `crm_merge` | Join two duplicates; the kept record wins, deals and relationships move over |
 
 ### Agent brain (BSD-541)
@@ -287,7 +292,7 @@ Not ported from the Swift server: the resources `brain://about` and
 | `stop_run` / `retry_run` | Stop a queued, running or waiting run (what it changed stays); start a failed or stopped run again with the same instructions. Requests to the user, chats and runs of the main agent can only be stopped by the user; a run that may already have changed something is not started again. |
 | `update_plan` | Name, goal, budget (€) of a plan; with a budget steps run on the low model from 80 % and stop at 100 % until it is raised. `create_plan` also takes `template` (feature, research, inbox) and a goal |
 | `read_plan` / `list_plans` | A plan wave by wave: each step with run status, role, agent, cost, dependency state (ready, waiting, blocked) and result; all plans with progress |
-| `create_run` | One run in the graph (`depends_on` = run ids). With `external: true` an agent outside Based (Claude Code, Codex …) registers its own work: the run shows as running, Based never runs it |
+| `create_run` | One run in the graph (`depends_on` = run ids). With `external: true` an agent outside Based (Claude Code, Codex …) registers its own work: the run shows as running, Based never runs it. `agent_name` is the name shown in Based, `taskID` takes a task: it moves to In progress, the answer carries its text, and the result is filed on it |
 | `update_run` | Only for such external runs: status (running, needsYou, done, failed), result, usage (`add_cost_usd`, tokens) |
 | `drive_list`, `drive_read` | The Drive: list a folder or find by name; read a file as text (text, CSV, code, PDFs page by page) |
 | `drive_write_text`, `drive_add_file` | Write a Markdown/text file into the Drive (new or overwrite); put a stored file (`upload_file` ref) into the Drive |

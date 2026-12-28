@@ -292,6 +292,8 @@ final class BarsController: UINavigationController, UIScrollViewDelegate {
     private var heading: String?
     /// The tab whose screen was seen last.
     private var seat: String?
+    /// The screen each place began with when it was last open.
+    private var places: [String: String] = [:]
     private var left: (screen: String, tab: String, at: Date)?
 
     init(browser: BasedWebView, store: ScreenStore, send: @escaping (String, [Any]) -> Void, ask: @escaping (String, [Any], @escaping (Any?) -> Void) -> Void) {
@@ -304,6 +306,7 @@ final class BarsController: UINavigationController, UIScrollViewDelegate {
         page.appear = { [weak self] _ in self?.adopt() }
         stage.changed = { [weak self] in self?.follow() }
         stage.beside = { [weak self] in self?.step($0) }
+        stage.neighbor = { [weak self] by in self?.place(by).map { id in ScreenStage.Place(screen: self?.places[id]) } }
         capsules.choose = { [weak self] in self?.choose($0) }
         capsules.workspace.menu = menu("places")
         row.search.addAction(UIAction { [weak self] _ in
@@ -420,6 +423,7 @@ final class BarsController: UINavigationController, UIScrollViewDelegate {
         if next.screen != nil, next.screen != "search" {
             if moves, next.root == true, let seat, seat != next.tab, let from = index(of: seat), let to = index(of: next.tab) { beside = to > from ? 1 : -1 }
             seat = next.tab
+            if next.root == true { places[next.tab] = next.screen }
         }
         // The search lies above the screen it was opened from. Its way back closes it, and leads nowhere else.
         if next.screen == "search" { stage.back = { [weak self] in self?.store.act(.search, "close") } }
@@ -466,11 +470,13 @@ final class BarsController: UINavigationController, UIScrollViewDelegate {
         }
     }
 
-    /// The place beside the open one: a swipe over the capsules, or from the edge of the screen.
-    private func step(_ by: Int) {
-        guard let state, state.root == true, state.swipes != false, state.screen != "search", !state.covered, let at = index(of: heading ?? state.tab), state.tabs.indices.contains(at + by) else { return }
-        choose(state.tabs[at + by].id)
+    /// The place beside the open one: a swipe over the capsules, or across the screen.
+    private func place(_ by: Int) -> String? {
+        guard let state, state.root == true, state.swipes != false, state.screen != "search", !state.covered, let at = index(of: heading ?? state.tab), state.tabs.indices.contains(at + by) else { return nil }
+        return state.tabs[at + by].id
     }
+
+    private func step(_ by: Int) { if let id = place(by) { choose(id) } }
 
     @objc private func swiped(_ gesture: UISwipeGestureRecognizer) { step(gesture.direction == .left ? 1 : -1) }
 
@@ -823,7 +829,9 @@ final class NativeBars: NSObject, WKScriptMessageHandlerWithReply {
     }
 
     private func choose(_ items: [BarsMenuItem], at: BarsRect, in webView: WKWebView, done: @escaping (Int) -> Void) {
-        let rect = CGRect(x: at.x, y: at.y, width: max(at.width, 1), height: max(at.height, 1))
+        // The page counts in its own points. On an iPad with large text they are larger (BasedViewController.grow).
+        let zoom = webView.scrollView.zoomScale
+        let rect = CGRect(x: at.x * zoom, y: at.y * zoom, width: max(at.width * zoom, 1), height: max(at.height * zoom, 1))
         guard #available(iOS 17.4, *) else {
             // Before 17.4 no app can open a menu by itself; the action sheet is the element for that.
             let sheet = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)

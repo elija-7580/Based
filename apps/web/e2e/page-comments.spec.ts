@@ -20,6 +20,8 @@ test("Besitzer kommentiert ohne Verbindung; die Zahl steht am Knopf und bleibt n
     await page.getByLabel("Server URL").fill("http://127.0.0.1:9");
     await page.getByLabel("Token").fill("test-token-0123456789");
     await page.getByRole("button", { name: "Connect", exact: true }).click();
+    // Die Adresse gilt erst, wenn sie verschlüsselt gespeichert ist. Käme das erst nach dem Öffnen der Kommentare, schlösse der Serverwechsel sie wieder.
+    await expect(page.getByRole("button", { name: "Disconnect", exact: true })).toBeEnabled();
     const id = await page.evaluate(() => (globalThis as unknown as { __based: { client: { command(c: object): Promise<string> } } }).__based.client.command({ op: "createPage", title: "Offer" }));
     await page.goto("/#page-" + id);
     await page.getByRole("button", { name: "Page comments" }).click();

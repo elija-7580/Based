@@ -174,7 +174,7 @@ private struct MessageCard: View {
             }
             if message.open, let tools = message.tools, !tools.isEmpty {
                 Menu {
-                    ForEach(tools) { tool in Button { use(tool.id) } label: { Label(tool.label, sign: tool.symbol ?? "circle") } }
+                    ForEach(tools) { tool in Button { use(tool.id) } label: { Label(tool.label, sign: tool.symbol ?? "circle") }.disabled(tool.id == "eml" && fetching != nil) }
                 } label: {
                     Image(sign: "ellipsis").foregroundStyle(Palette.quiet).frame(width: 44, height: 44).contentShape(Rectangle())
                 }
@@ -253,6 +253,8 @@ private struct MessageCard: View {
                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     .contentShape(Rectangle())
                 }
+                // One after the other: while one loads, the others say that they wait.
+                .disabled(fetching != nil && fetching != file.id).opacity(fetching != nil && fetching != file.id ? 0.45 : 1)
                 .buttonStyle(PressStyle()).accessibilityElement(children: .ignore).accessibilityLabel(file.name).accessibilityValue(file.size).accessibilityAddTraits(.isButton)
                 .accessibilityIdentifier("message-file")
             }

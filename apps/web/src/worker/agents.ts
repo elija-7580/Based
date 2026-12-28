@@ -9,7 +9,7 @@ import { pendingReviews, requestStates } from "../inbox/approval.js";
 import { hasMeta, routineJournal } from "./routineJournal.js";
 import type { WorkspaceTools } from "@based/brain/tools";
 import {
-  cleanScope, type AgentWriteScope, PAGE_COMMENT_TYPE, changePageComment, changeTaskComment, commentOwner, type CommentAnchor, type CommentChange, pageDiscussion, postPageComment, triggerOf, scheduleActivity, isServerOwner, withSavedBy, saveQuickCapture, type QuickCapture, addConnection, addTaskComment, delegateTask, taskAssignees, unassignTask, undoAssign, type AssignBack, domain, taskActivity, readWorkflow, saveWorkflow, type WorkflowStep, taskSubtasks, addSubtask, AGENT_RECORD_TYPES, addCompanyPolicySource, companyPolicyRecord, AgentStore, TaskRowAgents, RunRows, runOfRow, runRowID, runWritten, INBOX_RECORD_TYPES, InboxStore, RoutineWatcher, answerToolRequest, CONNECTION_TYPE, listConnections, removeConnection, updateConnection,
+  cleanScope, codingBrief, codingTask, followCodingRun, handInCodingRun, startCodingRun, type CodingRunSession, type RunCoding, type AgentWriteScope, PAGE_COMMENT_TYPE, changePageComment, changeTaskComment, commentOwner, type CommentAnchor, type CommentChange, pageDiscussion, postPageComment, triggerOf, scheduleActivity, isServerOwner, withSavedBy, saveQuickCapture, type QuickCapture, addConnection, addTaskComment, delegateTask, taskAssignees, unassignTask, undoAssign, type AssignBack, domain, taskActivity, readWorkflow, saveWorkflow, type WorkflowStep, taskSubtasks, addSubtask, AGENT_RECORD_TYPES, addCompanyPolicySource, companyPolicyRecord, AgentStore, TaskRowAgents, RunRows, runOfRow, runRowID, runWritten, INBOX_RECORD_TYPES, InboxStore, RoutineWatcher, answerToolRequest, CONNECTION_TYPE, listConnections, removeConnection, updateConnection,
   type ConnectionPatch, type NewConnection, type InboxCategory, type InboxSyncExtra, type AgentData, type AgentInput, type Assignee, type SquadInput, type TeamInput, type PlanInput, type AgentSnapshot, type NewRun, type PlannerExample, type ProjectStatus, type RunPatch, type RoutineTrigger, type RoutineTargetInput, type RunCause, type TaskEvent } from "@based/brain";
 
 /** Löschen und Verwandtes, das ⌘Z zurückholt. */
@@ -113,7 +113,7 @@ export type AgentAction =
   | { op: "deletePlan"; id: string }
   | { op: "projects" }
   | { op: "createProject"; name: string; goal?: string }
-  | { op: "updateProject"; id: string; patch: { name?: string; status?: ProjectStatus; goal?: string; permissions?: string; autoReview?: boolean; backgroundTasks?: boolean; budgetEUR?: number | null; contextPages?: string[] | null } }
+  | { op: "updateProject"; id: string; patch: { name?: string; status?: ProjectStatus; goal?: string; permissions?: string; autoReview?: boolean; backgroundTasks?: boolean; budgetEUR?: number | null; contextPages?: string[] | null; codeFolder?: string } }
   /** Projekt in den Papierkorb und zurück (26.12.2026). `projectTrashPreview`: was dabei geschieht, für die Rückfrage. */
   | { op: "trashProject"; id: string }
   | { op: "projectTrashPreview" | "restoreProject" | "deleteProjectForever"; id: string }
@@ -144,6 +144,12 @@ export type AgentAction =
   | { op: "changeTaskComment"; id: string; body?: string }
   | { op: "taskComment"; rowID: string; body: string }
   | { op: "taskActivity"; rowID: string }
+  /** Coding an einer Aufgabe (brain agents/codingRuns.ts). */
+  | { op: "codingTask"; rowID: string }
+  | { op: "codingBrief"; runID: string; rowID: string; elsewhere?: boolean; instructions?: string }
+  | { op: "startCodingRun"; runID: string; rowID: string; agentName: string; coding: RunCoding; instructions?: string }
+  | { op: "followCodingRun"; runID: string; session?: CodingRunSession }
+  | { op: "handInCodingRun"; runID: string; result: string }
   /** Workflow eines Aufgaben-Trackers (brain agents/taskWorkflow.ts): Status mit zuständigem Agenten. */
   | { op: "workflow"; databaseID: string }
   | { op: "saveWorkflow"; databaseID: string; steps: WorkflowStep[] }
@@ -471,6 +477,11 @@ export class AgentHost {
       case "changePageComment": case "changeTaskComment": return this.remove(a);
       case "taskComment": return this.checked(() => addTaskComment(s, a.rowID, a.body));
       case "taskActivity": return taskActivity(s, a.rowID);
+      case "codingTask": return codingTask(s, a.rowID);
+      case "codingBrief": return codingBrief(s, a);
+      case "startCodingRun": return this.checked(() => startCodingRun(s, a));
+      case "followCodingRun": return followCodingRun(s, a.runID, a.session);
+      case "handInCodingRun": return this.checked(() => { handInCodingRun(s, a.runID, a.result); });
       case "workflow": {
         const db = this.store.databases.get(a.databaseID);
         const status = db?.properties.find((p) => p.type === "status");
