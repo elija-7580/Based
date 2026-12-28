@@ -997,6 +997,8 @@ Die Tabellenzeile verwendet am Ende für die Tastatureingabe ein `BasedField` mi
 
 Die Leiste verteilt ihre Orte gleichmäßig. Search öffnet dieselbe Suche wie ⌘K und zeigt dort die übrigen Orte (siehe „Telefon“ Punkt 6). Home, Inbox, Mikrofon, Tasks sofern verfügbar und Search erhalten jeweils mindestens die Berührungsfläche `--phone-hit`, auch auf kleinen Telefonen. Bestehende Schriftwahl und Sicherheitsabstände gelten weiter.
 
+Quick Find lernt wie Alfred (28. 12. 2026): Was man zu einer Eingabe öffnet, steht beim nächsten Mal zu derselben Eingabe oben, vier Wochen lang und nur auf diesem Gerät (`shell/searchHabits.ts`). Oft Geöffnetes rückt vor, aber nie vor einen genau so heißenden Titel. Befehle, die Agenten beauftragen, lernt es nicht. Anfangsbuchstaben finden Titel („bkf“) und werden markiert. Zwischen zwei Buchstaben wird die Liste nie leer: Das Vorige bleibt höchstens 200 ms ganz stehen, danach nur, was noch passt. Enter wartet auf die Treffer der Eingabe.
+
 Quick Find verwendet auf dem Telefon einen `BasedIconButton` „Close search“ neben dem Suchfeld. Die Tastenerklärungen gehören zur Desktopansicht. Esc und der Tipp auf den Hintergrund bleiben verfügbar. Die Fläche zum Schließen verwendet dasselbe Mindestmaß wie die Navigation.
 
 ### 17.12. · Aufnahme und Ablage (J3, O03)
