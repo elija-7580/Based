@@ -1,61 +1,61 @@
-success 341992aba01f88e2365bb8eeddd39fce892cc888
-  -  391 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Drive
-  -  392 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Graph
-  -  393 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Trash
-  -  394 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Chat
-  -  395 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections
-  -  396 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections setup
-  -  397 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections welcome
-  -  398 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings sync
-  -  399 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings agents
-  -  400 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings notifications
-  -  401 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings workspace
-  -  402 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings import
-  -  403 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance
-  -  404 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor
-  -  405 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings
-  -  406 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language
-  -  407 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account
-  -  408 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps
-  -  409 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates
-  -  410 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics
-  -  411 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about
-  ✓  370 [webkit] › e2e/workspace-overview.spec.ts:110:1 › Memory matching is opt-in and an unavailable model keeps text search usable (2.4s)
-  ✓  412 [webkit] › e2e/workspace-overview.spec.ts:151:1 › A phone keeps the squad lead readable and the run accessible without hover (2.1s)
+success f1c52a31bf625e10e436d7979690368c84aa0382
+  ✓  354 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1728 light (13.8s)
+  ✓  356 [webkit] › e2e/welcome.spec.ts:602:1 › Einstieg: Tisch in Dunkel lesbar, Titel ohne das Durchgestrichene, nichts springt (6.8s)
+  ✓  358 [webkit] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · compact (3.9s)
+  ✓  359 [webkit] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · comfortable (2.8s)
+  ✓  360 [webkit] › e2e/work-pieces.spec.ts:74:1 › Geschützte Felder bleiben auf der ganzen Seite geschützt (3.3s)
+  ✓  361 [webkit] › e2e/work-pieces.spec.ts:84:1 › Design-Kit · Aktionen im Fokus, eine Leeraktion und Dialogfuß (4.5s)
+  ✓  357 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1728 dark (16.7s)
+  -  363 [webkit] › e2e/voice.spec.ts:209:1 › Voice note survives the window closing before Stop
+  -  364 [webkit] › e2e/area-column-fit.spec.ts:10:1 › Tasks and the calendar week fit beside the area column at 1280 px
+  -  365 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Home
+  -  366 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Inbox
+  -  367 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Library
+  -  368 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Page
+  -  369 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Database
+  -  370 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Tasks
+  -  371 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Projects
+  -  372 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Project
+  -  373 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Agents
+  -  374 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Runs
+  -  375 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Routines
+  -  376 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Squads
+  -  377 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Plans
+  -  378 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Analytics
+  -  379 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Memory
+  -  380 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Calendar
+  -  381 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Mail
+  -  382 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Meetings
+  -  383 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Voice notes
+  -  384 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf People
+  -  385 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Drive
+  -  386 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Graph
+  -  387 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Trash
+  -  388 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Chat
+  -  389 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections
+  -  390 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections setup
+  -  391 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections welcome
+  -  392 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings sync
+  -  393 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings agents
+  -  394 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings notifications
+  -  395 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings workspace
+  -  396 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings import
+  -  397 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance
+  -  398 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor
+  -  399 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings
+  -  400 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language
+  -  401 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account
+  -  402 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps
+  -  403 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates
+  -  404 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics
+  -  405 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about
+  ✓  362 [webkit] › e2e/workspace-overview.spec.ts:13:1 › Shortcuts and work sections persist independently across reload (7.1s)
+  ✓  406 [webkit] › e2e/workspace-overview.spec.ts:44:1 › Home and Chat both expose model search and setup (3.2s)
+  ✓  407 [webkit] › e2e/workspace-overview.spec.ts:61:1 › Personal Home and agent overview remain separate (2.8s)
+  ✓  408 [webkit] › e2e/workspace-overview.spec.ts:79:1 › People opens from More, and calls and meetings share the calendar header (3.4s)
+  ✓  409 [webkit] › e2e/workspace-overview.spec.ts:98:1 › The overview header fits a small laptop without a separate menu row (2.5s)
+  ✓  410 [webkit] › e2e/workspace-overview.spec.ts:110:1 › Memory matching is opt-in and an unavailable model keeps text search usable (2.8s)
+  ✓  411 [webkit] › e2e/workspace-overview.spec.ts:151:1 › A phone keeps the squad lead readable and the run accessible without hover (2.6s)
 
-
-  1) [webkit] › e2e/two-devices.spec.ts:135:1 › Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielte Sicherung › Sicherung von vorher zurückgespielt: Rückfrage, danach ist alles wieder am Server 
-
-    Error: expect(locator).toHaveAttribute(expected) failed
-
-    Locator:  getByTestId('block-editor')
-    Expected: ""
-    Received: serializes to the same string
-    Timeout:  20000ms
-
-    Call log:
-      - Expect "toHaveAttribute" getByTestId('block-editor') with timeout 20000ms
-      - waiting for getByTestId('block-editor')
-        44 × locator resolved to <div tabindex="-1" class="bx2-editor" data-theme="light" data-testid="block-editor" writingsuggestions="false" data-root="3A550074-7C39-4133-9485-EC709F918013">…</div>
-           - unexpected value "null"
-
-
-      238 |     await page.getByRole("treeitem", { name: "Live text" }).click();
-      239 |     const editor = page.getByTestId("block-editor");
-    > 240 |     await expect(editor).toHaveAttribute("data-collab", "", { timeout: 20_000 });
-          |                          ^
-      241 |     return editor.locator("[data-editable-id]").first();
-      242 |   };
-      243 |   await test.step("Sicherung von vorher zurückgespielt: Rückfrage, danach ist alles wieder am Server", async () => {
-        at open (/home/runner/work/Based/Based/apps/web/e2e/two-devices.spec.ts:240:26)
-        at /home/runner/work/Based/Based/apps/web/e2e/two-devices.spec.ts:302:18
-        at /home/runner/work/Based/Based/apps/web/e2e/two-devices.spec.ts:243:3
-
-    Error Context: test-results/two-devices-Zwei-Geräte-al-9a832-d-zurückgespielte-Sicherung-webkit/error-context.md
-
-    Error Context: test-results/two-devices-Zwei-Geräte-al-9a832-d-zurückgespielte-Sicherung-webkit/error-context.md
-
-  1 flaky
-    [webkit] › e2e/two-devices.spec.ts:135:1 › Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielte Sicherung 
   46 skipped
-  364 passed (18.1m)
+  365 passed (22.4m)
