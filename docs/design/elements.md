@@ -655,6 +655,7 @@ Die Android-App (`apps/android`) zeichnet dieselben Schirme aus denselben Beschr
 Compose. Aufbau, Maße, Farben, Zeichen und Figuren sind die der iPhone-App. Abweichungen, weil Android es so macht:
 
 - Zurück geht die Geste oder Taste von Android: erst Menü oder Tastatur, dann Blatt, dann Schirm. Nur auf Home verlässt sie die App.
+- Seitlich wischen wechselt auf dem ersten Schirm eines Tabs zum Tab daneben, der Schirm folgt dem Finger (Elija, 28. 12. 2026). Das gilt auch auf den Zeilen, ihre Aktionen stehen dort im Menü beim Halten; überall sonst wischen die Zeilen wie bisher. Was selbst quer rollt, geht vor. Am ersten und letzten Tab geschieht nichts, „Gestures“ aus schaltet es ab.
 - Menüs, Blätter und Rückfragen sind die von Material 3 in den Farben von Based, ohne deren Schatten und Tönungen.
 - Schrift ist die des Systems und folgt der eingestellten Schriftgröße.
 - Vibration nutzt die vordefinierten Muster des Geräts, mit denselben Bedeutungen (`Haptics.kt`).
@@ -993,6 +994,8 @@ Die Tabellenzeile verwendet am Ende für die Tastatureingabe ein `BasedField` mi
 ### Telefon · Suche und Bereiche (J2, 17.12.2026)
 
 Die Leiste verteilt ihre Orte gleichmäßig. Search öffnet dieselbe Suche wie ⌘K und zeigt dort die übrigen Orte (siehe „Telefon“ Punkt 6). Home, Inbox, Mikrofon, Tasks sofern verfügbar und Search erhalten jeweils mindestens die Berührungsfläche `--phone-hit`, auch auf kleinen Telefonen. Bestehende Schriftwahl und Sicherheitsabstände gelten weiter.
+
+Quick Find lernt wie Alfred (28. 12. 2026): Was man zu einer Eingabe öffnet, steht beim nächsten Mal zu derselben Eingabe oben, vier Wochen lang und nur auf diesem Gerät (`shell/searchHabits.ts`). Oft Geöffnetes rückt vor, aber nie vor einen genau so heißenden Titel. Befehle, die Agenten beauftragen, lernt es nicht. Anfangsbuchstaben finden Titel („bkf“) und werden markiert. Zwischen zwei Buchstaben wird die Liste nie leer: Das Vorige bleibt höchstens 200 ms ganz stehen, danach nur, was noch passt. Enter wartet auf die Treffer der Eingabe.
 
 Quick Find verwendet auf dem Telefon einen `BasedIconButton` „Close search“ neben dem Suchfeld. Die Tastenerklärungen gehören zur Desktopansicht. Esc und der Tipp auf den Hintergrund bleiben verfügbar. Die Fläche zum Schließen verwendet dasselbe Mindestmaß wie die Navigation.
 

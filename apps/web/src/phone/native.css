@@ -10,6 +10,8 @@ html[data-native-bars] .shell[data-phone] .panel::after { content: ""; flex: non
 
 /* Unten: nur noch, was wirklich Inhalt ist (ein Hinweis). */
 html[data-native-bars] .shell[data-phone] .phone-dock { padding: 0; }
+/* Darunter kommt nichts mehr: „Offline“ steht sonst unter der Gestenleiste des Systems. */
+html[data-native-bars] .shell[data-phone] .phone-network:not(:empty) { padding-block-end: max(var(--space-1), var(--bar-bottom)); }
 html[data-native-bars] .shell[data-phone] .phone-dock::before, html[data-native-bars] .phone-bar > :is(.phone-row, .based-ask) { display: none; }
 html[data-native-bars] .phone-bar .based-recording { position: absolute; visibility: hidden; pointer-events: none; }
 
