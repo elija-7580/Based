@@ -169,16 +169,18 @@ export class TwoFactor {
       if (!secret) return false;
       const step = this.matching(Buffer.from(secret, "base64"), code, Number(r!.last_step));
       if (step === undefined) return false;
-      this.db.run("UPDATE two_factor SET last_step = ? WHERE account = ?", [step, account]);
-      return true;
+      // Nur die unveränderte Einrichtung darf diesen Zeitschritt einmal verbrauchen.
+      return this.db.all(
+        "UPDATE two_factor SET last_step = ? WHERE account = ? AND secret = ? AND last_step < ? RETURNING last_step",
+        [step, account, String(r!.secret), step],
+      ).length === 1;
     }
     if (account === OWNER_ACCOUNT) return this.account.useRecoveryCode(this.account.state().login, code);
     const hash = sha(cleanCode(code));
     const row = this.db.all("SELECT batch FROM two_factor_codes WHERE hash = ? AND account = ?", [hash, account])[0];
     if (!row) return false;
     if (row.batch != null) this.codesReceived(account, String(row.batch));
-    this.db.run("DELETE FROM two_factor_codes WHERE hash = ? AND account = ?", [hash, account]);
-    return true;
+    return this.db.all("DELETE FROM two_factor_codes WHERE hash = ? AND account = ? RETURNING account", [hash, account]).length === 1;
   }
 
   /** Der Zeitschritt, zu dem der Code passt, jünger als `after`; immer drei Vergleiche. */

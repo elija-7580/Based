@@ -14,6 +14,12 @@ export default tseslint.config(
   { files: ["apps/website/src/next/client/**/*.mjs", "apps/website/scripts/og-next.mjs"], languageOptions: { globals: { ...globals.browser, ...globals.node } } },
   { rules: { "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_", varsIgnorePattern: "^_" }] } },
   {
+    files: ["apps/server/src/{account,company-login,devices,mcp-oauth,members,pairing,share,two-factor}.ts"],
+    rules: {
+      "no-restricted-properties": ["error", { object: "Math", property: "random", message: "Use node:crypto for codes and tokens." }]
+    }
+  },
+  {
     files: ["packages/**/*.{ts,tsx}"],
     rules: {
       "no-restricted-imports": ["error", {

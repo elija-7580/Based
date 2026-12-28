@@ -1,4 +1,19 @@
+{
+	servers {
+		timeouts {
+			read_header 15s
+			idle 2m
+		}
+		max_header_size 16KB
+	}
+}
+
 {$BASED_DOMAIN} {
 	encode zstd gzip
-	reverse_proxy based:8787
+	reverse_proxy based:8787 {
+		header_up X-Forwarded-For {http.request.remote.host}
+		transport http {
+			versions 1.1
+		}
+	}
 }

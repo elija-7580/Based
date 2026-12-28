@@ -136,10 +136,14 @@ struct NativeTests {
         let good = "based://pair?url=https%3A%2F%2Fmy-mac.local&token=bdp_example"
         check(AppRoutes.pairingLink(URL(string: good)!) == good, "One-time pairing link")
         for bad in [good + "&token=bdp_duplicate", good.replacingOccurrences(of: "bdp_", with: "bdo_"),
+                    good.replacingOccurrences(of: "my-mac.local", with: "user%40my-mac.local"),
                     good.replacingOccurrences(of: "https", with: "file"), good + "#other"] {
             precondition(AppRoutes.pairingLink(URL(string: bad)!) == nil)
         }
         check(AppRoutes.isLocal(AppRoutes.origin) && !AppRoutes.isLocal(URL(string: "https://example.com")!), "Only the local origin is trusted")
+        for other in ["http://127.0.0.1:54782", "https://127.0.0.1:54781", "http://user@127.0.0.1:54781"] {
+            precondition(!AppRoutes.isLocal(URL(string: other)!))
+        }
         let index = root.appendingPathComponent("index.html")
         let assets = ["/index.html": index]
         let header = "GET / HTTP/1.1\r\nHost: \(AppRoutes.host):\(AppRoutes.port)"

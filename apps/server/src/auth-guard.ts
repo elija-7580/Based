@@ -17,6 +17,7 @@
 import { createHmac, randomBytes } from "node:crypto";
 import type { IncomingMessage } from "node:http";
 import { isIP } from "node:net";
+import { plainAddress as plain, trustedProxy } from "./proxy-peers.js";
 import type { Logger } from "./log.js";
 
 export const FAILURE_LIMIT = 10;
@@ -28,12 +29,10 @@ const MAX_CLIENTS = 10_000;
 const MAX_KNOWN = 1_000;
 const TRUST_MS = 30 * 24 * 60 * 60_000;
 
-const plain = (address: string) => address.replace(/^::ffff:(?=\d+\.)/i, "").replace(/%.*$/, "");
-
 /** Geräte-Token des Besitzers oder eines Eingeladenen (devices.ts, share.ts): 32 zufällige Bytes in Base64url. */
 const ISSUED = /^bd[ou]_[A-Za-z0-9_-]{43}$/;
 
-/** Eigener Rechner oder privates Netz: nur dort steht ein Proxy, dessen `X-Forwarded-For` zählt. */
+/** Lokale Adressen nicht dauerhaft als bekannte Clients einstufen. */
 function isLocalPeer(address: string): boolean {
   return /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(address) || address === "::1" || /^f[cd]/i.test(address);
 }
@@ -53,9 +52,9 @@ function network(address: string): string {
  * hängt der eigene Proxy an; alles davor kann der Client erfinden). Kommt die Anfrage direkt aus dem Netz, zählt der
  * Header nicht.
  */
-export function clientAddress(req: Pick<IncomingMessage, "headers" | "socket">): string {
+export function clientAddress(req: Pick<IncomingMessage, "headers" | "socket">, accepts = trustedProxy): string {
   const peer = plain(req.socket?.remoteAddress ?? "");
-  if (isLocalPeer(peer)) {
+  if (accepts(peer)) {
     const last = plain(String(req.headers["x-forwarded-for"] ?? "").split(",").at(-1)!.trim());
     if (isIP(last)) return network(last);
   }

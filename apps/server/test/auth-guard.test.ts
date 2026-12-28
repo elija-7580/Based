@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { AuthGuard, clientAddress, FAILURE_LIMIT, FAILURE_WINDOW_MS, LOCK_MS } from "../src/auth-guard.js";
+import { proxyPeers } from "../src/proxy-peers.js";
 import { carddavPassword } from "../src/carddav.js";
 import { createLogger, silentLogger } from "../src/log.js";
 import { get, post, startApp, TOKEN } from "./helpers.js";
@@ -19,7 +20,12 @@ const request = (remoteAddress: string, forwarded?: string) => ({ socket: { remo
 
 describe("clientAddress", () => {
   it("trusts only the entry its own proxy appended", () => {
-    expect(clientAddress(request("172.18.0.2", "1.1.1.1, 203.0.113.7"))).toBe("203.0.113.7");
+    const via = request("172.18.0.2", "1.1.1.1, 203.0.113.7");
+    const configured = proxyPeers("172.18.0.2, ::1");
+    expect(clientAddress(via, (peer) => configured.has(peer))).toBe("203.0.113.7");
+    expect(clientAddress(via, (peer) => proxyPeers().has(peer))).toBe("172.18.0.2");
+    expect(proxyPeers("").size).toBe(0);
+    expect(() => proxyPeers("not-an-address")).toThrow("BASED_TRUSTED_PROXIES");
     expect(clientAddress(request("::ffff:127.0.0.1", "203.0.113.7"))).toBe("203.0.113.7");
     expect(clientAddress(request("198.51.100.4", "203.0.113.7"))).toBe("198.51.100.4");
     expect(clientAddress(request("127.0.0.1", "nonsense\"}"))).toBe("127.0.0.1");

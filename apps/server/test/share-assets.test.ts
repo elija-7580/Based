@@ -24,7 +24,12 @@ async function setup(options: Parameters<typeof startApp>[0] = {}) {
   let open = true;
   const close = async () => { if (open) { open = false; await app.close(); } };
   cleanup.push(close);
-  const file = async (hash: string, headers: Headers) => (await fetch(`${app.url}/sync/v2/asset/${hash}`, { headers })).status;
+  const file = async (hash: string, headers: Headers) => {
+    const response = await fetch(`${app.url}/sync/v2/asset/${hash}`, { headers });
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    await response.arrayBuffer();
+    return response.status;
+  };
   const status = async (hash: string, headers: Headers) => {
     const r = await get(`${app.url}/sync/v2/asset/${hash}/status`, headers);
     return { status: r.status, body: r.body as unknown };
