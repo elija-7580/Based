@@ -412,6 +412,8 @@ export async function main(argv: string[] = process.argv.slice(2), loginPath?: P
     // BSD-541: liegt das Embedding-Modell schon neben der Datenbank, sucht `recall` auch über stdio nach Bedeutung.
     const brain = new BrainIndex({ store: sync.store, pages, log, modelsDir: defaultModelsDir(opts.db), indexFile: defaultVectorsFile(opts.db) });
     void brain.start();
+    // Der Client ist weg: Index sichern und das Modell beenden, damit der Prozess endet.
+    process.stdin.once("end", () => brain.close());
     const server = createMcpServer(pages, { assets, localFiles: true, toolList: mcpToolList(process.env.BASED_MCP_TOOLS) });
     await server.connect(new StdioServerTransport());
     log.info("mcp on stdio", { db: opts.db });

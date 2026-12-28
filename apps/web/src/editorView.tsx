@@ -111,7 +111,7 @@ export function ShellPageEditor({ store, pageID, readOnly, onOpenPage, focusBloc
   const resolveFileUrl = useMemo(() => (files ? (u: string) => files.resolveFileUrl(u) : undefined), [files]);
   const keepOpen = useMemo(() => (client ? () => client.holdPage(pageID) : undefined), [client, pageID]);
   const linkToBlock = useMemo(() => blockLink(pageID), [pageID]);
-  const loadSynced = useMemo(() => (client ? (source: string) => client.includeSynced(pageID, source) : undefined), [client, pageID]);
+  const loadSynced = useMemo(() => (client ? (source: string) => client.includeSynced(pageID, source, store) : undefined), [client, pageID, store]);
   const databases = useMemo(() => (client ? {
     list: async (q: string) => (await client.listDatabases(q)).map((d) => ({ id: d.id, title: d.title, path: d.path })),
     include: (id: string) => client.includeDatabase(pageID, id),
