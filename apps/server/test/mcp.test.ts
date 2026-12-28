@@ -263,7 +263,8 @@ describe("MCP über Streamable HTTP", () => {
     await client.connect(new StreamableHTTPClientTransport(new URL(`${app.url}/mcp?tools=all`), { requestInit: { headers: { Authorization: `Bearer ${TOKEN}` } } }));
     cleanup.push(() => client.close());
     const listed = (await client.listTools()).tools;
-    const layer = app.pages.tools({ assets: app.assets }).all;
+    // Aufträge neben dem Gespräch startet nur der Hauptagent, während er antwortet.
+    const layer = app.pages.tools({ assets: app.assets }).all.filter((d) => d.spec.name !== "start_background_task");
     expect(listed.map((t) => t.name)).toEqual(layer.map((d) => d.spec.name));
     for (const d of layer) {
       const t = listed.find((x) => x.name === d.spec.name)!;

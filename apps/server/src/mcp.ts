@@ -13,7 +13,7 @@ import { PAGE_URI, type Pages } from "./pages.js";
 import type { AssetStore } from "./assets.js";
 import type { DirectHandlers } from "./mcp-direct.js";
 import { shortName } from "./names.js";
-import { AgentBrain, AgentStore, AGENT_TYPE, checkArgs, companyPolicies, companyVerdictIn, createToolRequest, defaultMainAgent, getRecord, GUIDE, MAIN_AGENT_ID, mainArgument, mustAsk, pagePathCandidates, Permissions, placeholderRefusal, targetPage, UNNOTED_WRITE, domain, taskRowDatabase, TASK_TYPE, type TaskData, RUN_TYPE, type RunData, PROJECT_TYPE, type ProjectData, type AgentData, type ToolDef, type ToolHost, unwrap } from "@based/brain";
+import { AgentBrain, AgentStore, AGENT_TYPE, checkArgs, companyPolicies, companyVerdictIn, createToolRequest, defaultMainAgent, getRecord, GUIDE, MAIN_AGENT_ID, mainArgument, mustAsk, pagePathCandidates, Permissions, placeholderRefusal, targetPage, UNNOTED_WRITE, domain, taskRowDatabase, TASK_TYPE, type TaskData, RUN_TYPE, type RunData, PROJECT_TYPE, type ProjectData, type AgentData, type ToolDef, type ToolHost, unwrap, START_BACKGROUND_TASK } from "@based/brain";
 import { trashedPages, valueCase, type Author, type JSONValue, type WorkspaceStore } from "@based/core";
 
 export { GUIDE } from "@based/brain";
@@ -202,7 +202,10 @@ export interface McpServerOptions {
   refuse?: ((name: string, asks: boolean, args: unknown) => string | undefined) | undefined;
   /** Legt dieser Aufrufer eine Routine nur mit Rückfrage an, auch mit einer Erlaubt-Regel (delegierter Lauf, fremder Text gelesen)? */
   askRoutine?: (() => boolean) | undefined;
-  /** Lauf eines Agenten: worauf er sich beruft, prüft und vermerkt der Workspace (`AgentStore.useDecision`). */
+  /**
+   * Lauf, für den dieser Aufrufer arbeitet (Sitzung eines Abos, die der Server selbst gestartet hat). Worauf er sich
+   * beruft, prüft und vermerkt der Workspace (`AgentStore.useDecision`).
+   */
   runID?: string | undefined;
   /** Antwort eines Werkzeugs, bevor der Client sie sieht. */
   onResult?: ((name: string, output: string) => void) | undefined;
@@ -315,7 +318,7 @@ export function mcpToolHandlers(pages: Pages, opts: McpServerOptions = {}, clien
   // MARK: Werkzeuge – aus der einen Schicht, mit ihrem JSON-Schema (keine zweite Beschreibung hier).
   const allowed = (name: string) => !opts.commands || opts.commands.has(name);
   const listed = () => opts.commands ? tools.all.filter(d => allowed(d.spec.name))
-    : opts.toolList === "all" ? tools.all : tools.compact;
+    : opts.toolList === "all" ? tools.all.filter((d) => opts.runID !== undefined || d.spec.name !== START_BACKGROUND_TASK) : tools.compact;
   const extra = opts.extra;
   // `specs` baut der verbundene Host bei jedem Zugriff neu; je Anfrage genügt einmal.
   const extraSpecs = extra?.specs ?? [];
@@ -377,7 +380,7 @@ export function mcpToolHandlers(pages: Pages, opts: McpServerOptions = {}, clien
       const refused = mcpRuleRefusal(pages.store, name, args)
         ?? opts.refuse?.(name, protectedWrite(name, asObject(args)) || ["update_project", "create_schedule", "update_schedule"].includes(name), args);
       if (refused) return fail(refused);
-      if (["task_assign", "assign_task", "delegate_task", "retry_run"].includes(name) && !pages.canAssign(args)) return fail("Assignment is not allowed by the permission rules in Based.");
+      if (["task_assign", "assign_task", "delegate_task", "start_background_task", "retry_run"].includes(name) && !pages.canAssign(args)) return fail("Assignment is not allowed by the permission rules in Based.");
       if (!args || typeof args !== "object" || Array.isArray(args)) return fail("Expected an object.");
       const raw = args as Record<string, JSONValue>;
       const register = (input: unknown) => opts.registerEffect ? (id: string) => opts.registerEffect!(id, name, input) : undefined;
@@ -467,6 +470,11 @@ export function mcpToolHandlers(pages: Pages, opts: McpServerOptions = {}, clien
           return fail(e instanceof Error ? e.message : String(e));
         }
       }
+    }
+    // Nur aus dem Gespräch mit dem Nutzer: die Nachricht, zu der der Auftrag gehört, nennt der Server, nicht das Modell.
+    if (name === START_BACKGROUND_TASK && opts.runID) {
+      const started = await tools.callForRun(opts.runID, name, (args ?? {}) as JSONValue);
+      return started.isError ? fail(started.text) : text(started.text);
     }
     // BSD-522: alles, was ein MCP-Client schreibt, gilt als von einem Agenten (Seite „ai“ bzw. „mixed“, Autor je Block).
     const within = opts.within;

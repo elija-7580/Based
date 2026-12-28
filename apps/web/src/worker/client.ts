@@ -61,7 +61,7 @@ const receiptWrites = new Set<AgentAction["op"]>(["calendarImport", "calendarCha
 /** Was Agenten, Chat, Drive und Brain nur lesen. Alles andere zählt als Änderung: Eine neue Aktion fragt lieber einmal zu viel nach (C18-7). */
 const AGENT_READS = new Set<AgentAction["op"]>(["snapshot", "finishedSince", "runBrainSpecs", "calendarRange", "calendarTasks", "calendarIndex", "taskEvents", "calendarEvent",
   "tasks", "task", "planningContext", "runs", "run", "taskAssignees", "searchTasks", "searchRuns", "pendingReviews", "requests", "main", "agents", "company", "runActivity", "scheduleActivity",
-  "runOfRow", "rowOfRun", "runWritten", "projects", "projectTasks", "projectsWork", "projectViews", "projectLinks", "projectRoadmap", "contextPack", "plans", "schedules", "taskActivity", "workflow",
+  "conversation", "runOfRow", "rowOfRun", "runWritten", "projects", "projectTasks", "projectsWork", "projectViews", "projectLinks", "projectRoadmap", "contextPack", "plans", "schedules", "taskActivity", "workflow",
   "taskSubtasks", "callTasks", "databaseProperties", "connections",
   // Läuft von selbst alle paar Minuten und kommt beim nächsten Start wieder.
   "inboxSync", "routinesFlush", "reconcileDelegations", "suggestionsRefresh"]);

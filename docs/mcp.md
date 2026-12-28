@@ -284,6 +284,7 @@ Not ported from the Swift server: the resources `brain://about` and
 | `list_team` | Agents (name, role) and squads (lead, members) |
 | `assign_task` | Give a task to an agent or squad. For a GitHub review use `issue_task_id` from `get_project`. Same issue revision and assignee return the same run. `get_run` links to the request. Review does not authorize closing the issue. |
 | `delegate_task` | For a squad's lead during its run: hand one part to a member (`parent_run` links it to the lead's run) |
+| `start_background_task` | Only while the main agent answers the user in the conversation ([main-agent.md](main-agent.md)): start work beside it. Its result appears there. Not offered to other MCP clients. |
 | `create_plan` / `start_plan` / `cancel_plan` | Agent graph: a plan of steps with `depends_on`, `wave`, `role`, `agent` (draft first); start turns every step into a queued run that Based starts once its dependencies are done; cancel stops the open runs |
 | `stop_run` / `retry_run` | Stop a queued, running or waiting run (what it changed stays); start a failed or stopped run again with the same instructions. Requests to the user, chats and runs of the main agent can only be stopped by the user; a run that may already have changed something is not started again. |
 | `update_plan` | Name, goal, budget (€) of a plan; with a budget steps run on the low model from 80 % and stop at 100 % until it is raised. `create_plan` also takes `template` (feature, research, inbox) and a goal |

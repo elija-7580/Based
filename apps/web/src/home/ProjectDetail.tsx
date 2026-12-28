@@ -289,7 +289,8 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
       </div>
       </div>
 
-      {editing && writable ? null : (
+      {/* Am Rechner steht hier kein eigenes Feld mehr (Elijá, 28.12.2026): Der Hauptagent unten rechts kennt das offene Projekt. */}
+      {(editing && writable) || (canAssign && !assigning && !phone) ? null : (
         <div className="project-page-dock" ref={ask} key={p.id}>
           {canAssign && assigning
             // Dasselbe Formular wie unter Agents, an der Stelle des Eingabefelds, mit diesem Projekt (Astra, 26.12.2026, Befund 13)

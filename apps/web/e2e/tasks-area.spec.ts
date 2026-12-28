@@ -130,7 +130,7 @@ for (const theme of ["light", "dark"] as const) {
 
     // „Requests“: die Auftragsliste an den Hauptagenten; die Wahl bleibt beim Neuladen
     await page.getByTestId("tasks-nav-requests").click();
-    await expect(screen.getByLabel("Tell the main agent")).toBeVisible();
+    await expect(screen.getByRole("heading", { name: "No requests yet" })).toBeVisible();
     await expect(page.getByTestId("tasks-tracker")).toHaveCount(0);
     await shots(page, "requests", theme, browserName);
     await fits(page);

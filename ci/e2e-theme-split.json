@@ -246,9 +246,9 @@
   "Löschen passt in jedes Fenster ({theme})"
  ],
  "project-page.spec.ts": [
-  "Projektseite: eine Spalte, Eingabefeld unten, nichts läuft heraus (1280 × 820, {theme})",
-  "Projektseite: eine Spalte, Eingabefeld unten, nichts läuft heraus (1728 × 1000, {theme})",
-  "Projektseite: eine Spalte, Eingabefeld unten, nichts läuft heraus (900 × 600, {theme})"
+  "Projektseite: eine Spalte, nichts läuft heraus (1280 × 820, {theme})",
+  "Projektseite: eine Spalte, nichts läuft heraus (1728 × 1000, {theme})",
+  "Projektseite: eine Spalte, nichts läuft heraus (900 × 600, {theme})"
  ],
  "report.spec.ts": [
   "⇧⌘B → Report saved → Email report öffnet eine Mail an hello@basednotes.app ({theme})",

@@ -91,6 +91,9 @@ export type AgentAction =
   /** Squads mit neuen Agenten in einem Schritt (Antwort: TeamResult); als `undoable`-Befehl nimmt ⌘Z alles zusammen zurück. */
   | { op: "saveTeam"; input: TeamInput }
   | { op: "assign"; to: Assignee; task: string; projectID?: string }
+  /** Eine Nachricht im Gespräch mit dem Hauptagenten (brain agents/conversation.ts). */
+  | { op: "say"; text: string; id?: string; context?: string }
+  | { op: "conversation" }
   /** Agenten-Graph (11.12.2026): Pläne anlegen, starten, abbrechen; einen fehlgeschlagenen Lauf noch einmal einreihen. */
   | { op: "createPlan"; input: PlanInput; id?: string }
   | { op: "startPlan" | "cancelPlan"; id: string }
@@ -396,6 +399,8 @@ export class AgentHost {
       case "deleteAgent": case "deleteSquad": case "saveTeam": case "deletePlan": case "trashProject": case "deleteSchedule": case "removeMilestone": return this.remove(a);
       case "createSquad": return this.checked(() => s.createSquad(a.input));
       case "updateSquad": return this.checked(() => s.updateSquad(a.id, a.patch));
+      case "say": return this.checked(() => s.say(a.text, { ...(a.id ? { id: a.id } : {}), ...(a.context ? { context: a.context } : {}) }));
+      case "conversation": return s.conversation();
       case "assign": return this.checked(() => s.assign(a.to, a.task, a.projectID ? { projectID: a.projectID } : {}));
       case "createPlan": return this.checked(() => s.createPlan(a.input, a.id));
       case "startPlan": return this.checked(() => s.startPlan(a.id));
