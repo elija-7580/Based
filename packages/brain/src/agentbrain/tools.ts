@@ -208,6 +208,7 @@ export function combineToolHosts(...hosts: readonly ToolHost[]): ToolHost {
     },
     isWrite: (name) => owner(name)?.isWrite(name) ?? true,
     asks: (name) => owner(name)?.asks?.(name) ?? false,
+    preapproved: (name, input) => owner(name)?.preapproved?.(name, input) ?? false,
     recordsWrites: (name) => owner(name)?.recordsWrites?.(name) ?? false,
     parallel: (name) => owner(name)?.parallel?.(name) ?? false,
     settle: async (name, input, signal) => await owner(name)?.settle?.(name, input, signal) ?? input,
