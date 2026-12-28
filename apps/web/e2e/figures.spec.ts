@@ -22,7 +22,9 @@ for (const theme of ["light", "dark"] as const) test(`Leere Bereiche: eine Figur
       expect(box.y, hash).toBeGreaterThan(60);
       expect(title.y, hash).toBeGreaterThanOrEqual(box.y + box.height);
       expect(title.y + title.height, hash).toBeLessThan(height);
-      expect(await figure(page).evaluate((el) => getComputedStyle(el).backgroundColor), hash).not.toBe("rgba(0, 0, 0, 0)");
+      // Frei auf ihrem Boden, nicht in einem Kasten (Elijá, 28.12.2026)
+      expect(await figure(page).evaluate((el) => getComputedStyle(el).backgroundColor), hash).toBe("rgba(0, 0, 0, 0)");
+      expect(await figure(page).evaluate((el) => getComputedStyle(el, "::before").backgroundColor), hash).not.toBe("rgba(0, 0, 0, 0)");
     }
   }
   // Auf Home steht keine: dort liegt das Eingabefeld darüber

@@ -39,7 +39,7 @@ Anzahl (`.area-count`) und Aktionen über `<AreaActions>` (`shell/AreaActions.ts
 Titel noch Pfad. Detailseiten (Person, Lauf, Projekt) tragen ihren Namen als `h1` in `heading` im Inhalt. Darunter folgt
 höchstens **eine** Zeile mit Umschalter, Filter und Suche.
 
-**5 · Knöpfe.** Weiß mit weicher Kante (`shadow-control`), Radius `radius-control`, keine graue Pille. Anlegen („New …“,
+**5 · Knöpfe.** Weiß mit weicher Kante (`shadow-control`), Radius `radius-control`, keine graue Pille. Kapseln am Rechner probiert und verworfen („die runden Knöpfe finde ich nicht so nice“, Elijá, 28. 12. 2026). Anlegen („New …“,
 „Compose“) und „Assign task“ sind `secondary`; einzige Ausnahme ist „New“ in der Werkzeugzeile einer Datenbank als ganzer
 Seite, die sonst keinen Knopf in der Kopfzeile hat. `primary` (Blau) trägt nur die eine Entscheidung: „Allow“, „Send“,
 der Abschluss eines Dialogs; sie steht rechts, die Absage links daneben. Wer nur weiterführt („Open run“), ist nie blau. Selten Gebrauchtes ist `ghost` oder steht im Menü.
@@ -306,6 +306,7 @@ Wörter und Reihenfolge; die Anordnung gehört dem Gerät. Am Rechner keine wei�
 - **Bereichsname** im Kopf (`AreaTopbar`, `.chat-title`) in Überschriftgröße, der Pfad davor bleibt `label`.
 - **„Jump back in“** auf Home (`BasedJumpCard` mit `tone`): zuletzt Geöffnetes als fünf, vier oder drei Karten je nach Breite, nie
   zum Schieben. Der Name hat zwei Zeilen, die Zeit steht in allen Karten auf derselben Höhe. Farbe je Seite aus ihrer Kennung (`home/pageTone.ts`), oben die Farbfläche, das Zeichen halb darauf, Name, Zeit.
+  Kein Rand, weicher Schatten (`shadow-soft`). Dieselbe Farbe trägt die Seite selbst über dem Titel, solange sie kein eigenes Icon hat (`.page-sign`, Klick: Icon wählen). In Zeilen (Seitenspalte, Library) bleibt das Zeichen grau: „viel zu bunt“ (22. 12. 2026).
   Abschaltbar („Recent pages“). Im leeren Workspace heißt der Abschnitt „Start here“ und trägt den Schnellstart.
 - **Gesichter der Agenten** (`BasedFaces`): Anfangsbuchstabe auf einem der fünf Tische, derselbe Agent überall in derselben Farbe
   (`faceTone`, auch am iPhone).
@@ -329,6 +330,8 @@ nichts läuft in einem Chat zum Scrollen auf.
   `BasedApprovalText` (Titel, darunter „Writer wants to create page“). Eine Freigabe wird in der Zeile beantwortet
   (Deny D, Allow A), alles andere trägt einen Knopf dorthin („Answer“, „Review“, „Review in Inbox“). Klick auf die Zeile
   öffnet die Einzelheiten. Drei stehen gleich da, der Rest hinter „N more“. Wartet nichts, fehlt der Abschnitt.
+  Die erste Freigabe zeigt ihre Angaben gleich mit: dieselbe Zeile, klein darunter Felder und zwei Zeilen Text, Deny und Allow am Zeilenende (`PhoneRequest desk`);
+  „Review“ holt eine andere an ihre Stelle. Keine Karte und keine breiten Knöpfe wie am iPhone (Elijá, 28. 12. 2026).
   Ist die Mitte schmal (≤ 26rem), stehen Titel und Wunsch ungekürzt da und die Knöpfe darunter.
 - **Projects** (`home/WorkStage.tsx`): Überschrift, rechts `BasedSwitcher` „Overview“ und „Timeline“ und, solange eine
   Anfrage offen ist, ihr Text. Der Satz zum Stand steht am Rechner nur noch für Vorleser da.

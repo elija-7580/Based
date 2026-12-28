@@ -392,6 +392,9 @@ html[data-agent-button] .page-database .dbui-scroll:has(.dbui-tfoot) { margin-bo
 @container home (max-width: 38rem) { html[data-agent-button]:not([data-phone]) .home .home-bottom { padding-bottom: calc(var(--control-md) + var(--space-2)); } }
 @media print { .agent-tab { display: none; } }
 
+/* Leerer Chat: Figur und Satz stehen gleich über dem Feld, in das man schreibt, statt weit oben im Weißen. */
+html:not([data-phone]) .chat-main > .chat-scroll:has(.based-empty) { display: flex; flex-direction: column; justify-content: flex-end; }
+
 /* Zugang im Chat (secrets/): das Feld steht unter dem Wunsch, eingerückt wie die Liste der Rückfragen. */
 .secret-ask { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
 .secret-ask-body { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; padding-left: calc(var(--space-4) + var(--space-2)); }

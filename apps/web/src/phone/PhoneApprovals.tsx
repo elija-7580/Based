@@ -8,7 +8,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { MAIN_AGENT_ID, type AgentSnapshot } from "@based/brain";
 import { approvalText, deletesForever, type HomeItem } from "@based/brain/home";
-import { BasedPhoneRow, BasedReviewCard } from "@based/ui/astryx";
+import { BasedApproval, BasedApprovalText, BasedPhoneRow, BasedReviewCard } from "@based/ui/astryx";
 import { feel } from "@based/ui/native";
 import { StatusCircle } from "@based/ui";
 import { ApprovalDetails, useApprovalDetails } from "../home/ApprovalDetails.js";
@@ -97,9 +97,10 @@ export function PhoneApprovals({ client, snap, items, approvals, writable, onOpe
 }
 
 /** Dieselbe Karte für eine Anfrage im Eingang: dort hieß es bisher nur „Review in Inbox“. */
-export function PhoneRequest({ client, snap, runID, writable, onOpen, onClose, approvals = [] }: {
+export function PhoneRequest({ client, snap, runID, writable, onOpen, onClose, approvals = [], desk = false }: {
   client: StoreClient; snap: AgentSnapshot; runID: string; writable: boolean; onOpen: () => void;
   /** Nur in SwiftUI: das Blatt schließt. */ onClose?: () => void; approvals?: TasksUiState["approvals"];
+  /** Am Rechner: eine Zeile wie die übrigen, mit den Angaben darunter und den Knöpfen am Zeilenende. */ desk?: boolean;
 }) {
   const run = snap.runs.find((r) => r.id === runID), waits = approvals.find((a) => a.runID === runID);
   const ask = run?.data.approval ?? (waits && { callID: waits.callID, name: waits.name, arguments: waits.input });
@@ -110,7 +111,7 @@ export function PhoneRequest({ client, snap, runID, writable, onOpen, onClose, a
   const item: HomeItem = { key: "request:" + runID, kind: "approval", group: "needs", title: run.data.title ?? run.name, atMs: 0, canDone: false, runID,
     needs: { kind: "approval", id: `approval:${runID}:${ask.callID}`, runID, callID: ask.callID, title: run.data.title ?? run.name, tool: ask.name, args: ask.arguments } };
   return <Approval part="request" key={ask.callID + (review?.revision ?? "")} client={client} snap={snap} item={item} run={run} approvals={approvals} review={review} failed={failed} reload={reload} writable={writable}
-    settling={settling} onOpen={onOpen} onAnswered={() => onClose?.()} onClose={onClose} />;
+    settling={settling} onOpen={onOpen} onAnswered={() => onClose?.()} onClose={onClose} desk={desk} />;
 }
 
 function parsed(json: string): unknown {
@@ -121,10 +122,10 @@ interface ApprovalProps {
   client: StoreClient; snap: AgentSnapshot; item: HomeItem; run: AgentSnapshot["runs"][number] | undefined; approvals: TasksUiState["approvals"];
   review: Review | undefined; failed: boolean; reload: () => void; writable: boolean; onOpen: () => void; onAnswered: (allow: boolean) => void; settling: ReturnType<typeof useSettling>;
   /** Wo SwiftUI sie zeichnet: als Karte auf Home oder als Blatt im Eingang. */
-  part: "approval" | "request"; onClose?: (() => void) | undefined;
+  part: "approval" | "request"; onClose?: (() => void) | undefined; desk?: boolean;
 }
 
-function Approval({ client, snap, item, run, approvals, review, failed, reload, writable, onOpen, onAnswered, settling, part, onClose }: ApprovalProps) {
+function Approval({ client, snap, item, run, approvals, review, failed, reload, writable, onOpen, onAnswered, settling, part, onClose, desk }: ApprovalProps) {
   const [error, setError] = useState<string>();
   const needs = item.needs?.kind === "approval" ? item.needs : undefined;
   const request = run?.data.kind === "request";
@@ -144,8 +145,9 @@ function Approval({ client, snap, item, run, approvals, review, failed, reload, 
   const canRemember = !request && !!needs && writable && run?.data.approval?.callID === needs.callID && canAlwaysAllow(run, needs.tool, rules);
   /** Die Anfrage ließ sich nicht laden: Es dreht sich nichts, und entschieden wird erst wieder, wenn sie da ist. */
   const unread = request && failed;
-  const answer = async (allow: boolean, always = false) => {
-    if (!needs || busy || unread) return;
+  /** `true`: entschieden. Sonst bleibt die Freigabe stehen, und der Grund steht dabei. */
+  const answer = async (allow: boolean, always = false): Promise<boolean> => {
+    if (!needs || busy || unread) return false;
     setBusy(true);
     setError(undefined);
     try {
@@ -159,11 +161,13 @@ function Approval({ client, snap, item, run, approvals, review, failed, reload, 
       }
       feel(allow ? "success" : "light");
       onAnswered(allow);
+      return true;
     } catch {
       feel("error");
       setError("Could not confirm this. Read it again before you decide.");
       reload();
       setBusy(false);
+      return false;
     }
   };
   const openLabel = needs ? "Open" : item.kind === "question" ? "Answer" : "Review";
@@ -189,6 +193,14 @@ function Approval({ client, snap, item, run, approvals, review, failed, reload, 
     open: (read: string) => { if (read === key) onOpen(); }, close: (read?: string) => { if (!read || read === key) onClose?.(); },
   });
   if (native) return null;
+  if (desk && needs) return <BasedApproval testID="home-approval-row" always={false} hold={card.busy || unread || !writable} checked={card.checked}
+    text={<BasedApprovalText title={`${who} ${card.action}`} detail={item.title ? `For “${item.title}”` : undefined} wrap onOpen={onOpen} />}
+    details={<>
+      {fields.length ? <dl className="based-review-fields">{fields.map((f) => <div key={f.label}><dt>{f.label}</dt><dd>{f.value}</dd></div>)}</dl> : null}
+      {card.body ? <p className="based-review-body">{card.body}</p> : null}
+      {card.error ? <p className="based-review-error" role="alert">{card.error}</p> : null}
+    </>}
+    onAnswer={async (choice) => { if (!(await answer(choice !== "deny"))) throw new Error("not answered"); }} />;
   if (!needs) return <BasedReviewCard testID="phone-approval" who={who} action={card.action} title={card.title} open={{ label: openLabel, onClick: onOpen }} />;
   return <BasedReviewCard testID="phone-approval" {...card} busy={card.busy || unread}
     details={input === undefined && !review ? undefined : <>
