@@ -23,12 +23,11 @@ async function open(page: Page) {
   await hook(page);
 }
 
-const input = (page: Page) => page.getByLabel("Tell the main agent");
 const card = (page: Page, text: string) => page.getByTestId("task-card").filter({ hasText: text });
 
 async function send(page: Page, text: string) {
-  await input(page).fill(text);
-  await page.getByRole("button", { name: "Send", exact: true }).click();
+  // Ein eigenes Feld hat die Liste nicht mehr (Elijá, 28.12.2026); Aufträge kommen von Home und aus Projekten.
+  await page.evaluate((t) => (globalThis as unknown as { __basedTasks: { runtime: { submit(text: string): Promise<unknown> } } }).__basedTasks.runtime.submit(t), text);
 }
 
 /** Der Bereich „Tasks“ hat seine eigene Leiste; der Seitenbaum steht in den anderen Bereichen (hier: Home). */
@@ -47,15 +46,13 @@ test("Eingabe → Received → Plan → ausgeführt → Undo; Rückfrage; Neulad
   try {
     const page = ctx.pages()[0] ?? (await ctx.newPage());
     await open(page);
-    await expect(page.getByRole("heading", { name: "No tasks yet" })).toBeVisible();
-    await expect(page.getByText(/No model set up: tasks are saved and wait/)).toBeVisible();
+    await expect(page.getByRole("heading", { name: "No requests yet" })).toBeVisible();
 
     // ohne Modell: sofort gespeichert, wartet
     await send(page, "Write a page about green tea");
     const tea = card(page, "Write a page about green tea");
     await expect(tea.getByTestId("task-state")).toHaveText("Received");
     await expect(tea).toContainText("waiting: no model set up");
-    await expect(input(page)).toHaveValue("");
 
     // Planer an (Scripted, mit Pause, damit „Understanding“ sichtbar ist) → läuft weiter
     await call(page, "useRules", 700);

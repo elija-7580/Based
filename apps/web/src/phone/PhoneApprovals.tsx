@@ -7,7 +7,7 @@
 //   Anfrage einer AI-App – `reviewRequest` mit der gelesenen Fassung (`revision`); hat sie sich geändert, scheitert es.
 import { useEffect, useMemo, useState } from "react";
 import { MAIN_AGENT_ID, type AgentSnapshot } from "@based/brain";
-import { approvalText, type HomeItem } from "@based/brain/home";
+import { approvalText, deletesForever, type HomeItem } from "@based/brain/home";
 import { BasedPhoneRow, BasedReviewCard } from "@based/ui/astryx";
 import { feel } from "@based/ui/native";
 import { StatusCircle } from "@based/ui";
@@ -181,7 +181,7 @@ function Approval({ client, snap, item, run, approvals, review, failed, reload, 
       ...all.rows.map((r) => ({ label: r.label.replace(/^./, (c) => c.toUpperCase()), value: r.values.join("\n") })),
       ...(review?.preview && !envelope ? [{ label: "Preview", value: review.preview }] : []),
     ],
-    ...(canRemember ? { always: true as const } : {}), open: openLabel,
+    ...(canRemember ? { always: true as const } : {}), ...(deletesForever(needs?.tool) ? { forever: true as const } : {}), open: openLabel,
   }, {
     // Ob erlaubt werden darf, entscheidet diese Seite, nicht der Knopf in der Hülle. `read`: worüber man dort gelesen
     // hat. Ist hier inzwischen die nächste Freigabe dran, gilt der Tipp nicht ihr.

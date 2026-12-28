@@ -20,6 +20,7 @@ import { Pages } from "./pages.js";
 import { rankServerFacts } from "./memory-context.js";
 import { error, json, LARGE_BODY_LIMIT, requestURL, Router, tokenEquals, type Caller } from "./router.js";
 import type { AgentRunnerOptions, CodingSessions, PtyFactory, ToolHost } from "@based/brain";
+import { registerFormRoutes } from "./form-routes.js";
 import { bookingToolHost, registerBookingRoutes, type BookingApi } from "./booking-routes.js";
 import { registerCalendarRoutes } from "./calendar-routes.js";
 import { RunFolders } from "./cloud-agent-tools.js";
@@ -663,6 +664,7 @@ export function createApp(opts: AppOptions): App {
       },
     },
   });
+  registerFormRoutes(router, { db, store: sync.store, shareURL: opts.shareURL, now: opts.nowMillis, audit });
   registerOAuthRoutes(router);
   // MARK: Kalender mit Schreibrecht (CalDAV)
   if (opts.caldav !== false) registerCalDavRoutes(router, caldav);
@@ -685,7 +687,7 @@ export function createApp(opts: AppOptions): App {
   // Das Modell lädt an einem Stück; bis dahin sucht `recall` nach Wörtern und Nachbarn, wie ohne Modell.
   const modelStart = setTimeout(() => { void brain.start(); void images.start(); }, MODEL_DELAY_MS);
   modelStart.unref();
-  const disposeCoding = opts.coding && registerCodingRoutes(router, opts.coding, log, opts.codingLongPollMs, opts.codingHost);
+  const disposeCoding = opts.coding && registerCodingRoutes(router, opts.coding, log, opts.codingLongPollMs, opts.codingHost, sync.store);
   // Womit der Server Läufe ausführt (Abo-Anmeldungen, API-Keys): Zustand für die Verbindungen-Seite, nie ein Schlüssel.
   const ideas = registerCaptureIdeas(router, {
     assets, transcribe,

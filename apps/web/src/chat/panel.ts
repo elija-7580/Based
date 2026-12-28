@@ -4,8 +4,18 @@
 // Seitenansicht lesen ihn, ohne den Chat-Code (Anbieter, Werkzeuge, Agent Brain) in den Start-Chunk zu ziehen.
 
 const panelListeners = new Set<(open: boolean) => void>();
-/** Das Chat-Panel öffnen (ChatDock hört zu). */
-export function openChatPanel() {
+const MAIN_KEY = "based.chatMain";
+/** Zeigt das Panel das Gespräch mit dem Hauptagenten statt eines Chats? Gemerkt je Gerät, so geht es dort wieder auf. */
+export function mainInPanel(): boolean {
+  try { return globalThis.localStorage?.getItem(MAIN_KEY) === "1"; } catch { return false; }
+}
+export function setMainInPanel(main: boolean) {
+  try { globalThis.localStorage?.setItem(MAIN_KEY, main ? "1" : "0"); } catch { /* nur für diese Sitzung */ }
+}
+
+/** Das Chat-Panel öffnen (ChatDock hört zu): mit einem Chat oder dem Gespräch mit dem Hauptagenten. */
+export function openChatPanel(main = false) {
+  setMainInPanel(main);
   for (const fn of panelListeners) fn(true);
 }
 export function onOpenChatPanel(fn: (open: boolean) => void): () => void {

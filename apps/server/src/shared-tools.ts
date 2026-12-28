@@ -21,7 +21,7 @@ const RETRY_MS = 30_000;
 interface Live { url: string; name: string; conn: McpConnection; ready: Promise<unknown>; used: number; waited: boolean }
 
 /** Was der laufende Lauf gerade darf; endet er oder verschwindet sein Agent, nichts mehr. */
-export function runScope(store: WorkspaceStore, runID: string): (ConnectionScope & { agent: AgentData }) | undefined {
+export function runScope(store: WorkspaceStore, runID: string): (ConnectionScope & { agent: AgentData; foreign?: boolean }) | undefined {
   const agents = new AgentStore(store);
   const run = agents.run(runID)?.data;
   if (run?.status !== "running") return undefined;
@@ -30,9 +30,11 @@ export function runScope(store: WorkspaceStore, runID: string): (ConnectionScope
   if (run.agentID && run.agentID !== MAIN_AGENT_ID && !own) return undefined;
   const { connections: _main, ...base } = main;
   const agent = own ? { ...base, permissions: own.permissions ?? main.permissions, ...(own.connections ? { connections: own.connections } : {}) } : main;
-  if (!run.projectID) return { agent };
+  // Mit fremdem Text gestartet (Auslöser): Dauerhafte Freigaben zählen dann nicht.
+  const foreign = startsForeign(run) ? { foreign: true } : {};
+  if (!run.projectID) return { agent, ...foreign };
   const project = agents.projects().find((p) => p.id === run.projectID)?.data;
-  return project?.status === "active" ? { agent, project } : undefined;
+  return project?.status === "active" ? { agent, project, ...foreign } : undefined;
 }
 
 /**

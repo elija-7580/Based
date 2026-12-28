@@ -73,10 +73,11 @@ export function contextOfRoute(route: Route, titles: ReadonlyMap<string, string>
     case "library": return { key: "library", label: "Library", prompt: "The user is looking at the library, the list of all their pages. list_pages and search show them." };
     case "meetings": return { key: "meetings", label: "Meetings", prompt: "The user is looking at their meeting notes. list_meetings and read_meeting show them." };
     case "graph": return { key: "graph", label: "Graph", prompt: "The user is looking at the graph of links between their pages. backlinks and related show the links of a page." };
+    case "templates": return { key: "templates", label: "Templates", prompt: "The user is looking at the templates: ready-made pages and databases, and the ones they saved from their own pages." };
     case "trash": return { key: "trash", label: "Trash", prompt: "The user is looking at the Trash. list_trash shows what is in it." };
     case "project": {
       const name = projectName?.(route.id)?.trim();
-      return { key: `project:${route.id}`, label: name ? `Project ${quote(name)}` : "Project", prompt: `The user has ${name ? `the project ${quote(name)}` : "a project"} open (project id: ${route.id}).` };
+      return { key: `project:${route.id}`, label: name ? `Project ${quote(name)}` : "Project", prompt: `The user has ${name ? `the project ${quote(name)}` : "a project"} open (project id: ${route.id}). Read it with get_project. Work for it belongs to this project: pass this project id when you start a task.` };
     }
     case "agent": return { key: `agent:${route.id}`, label: "Agent run", prompt: `The user has an agent run open (run id: ${route.id}).` };
     case "calls": return { key: "calls", label: route.voice ? "Voice notes" : "Meetings", prompt: "The user is looking at their recorded meetings and voice notes. list_meetings shows them (with query it searches the transcripts); read_meeting reads one." };

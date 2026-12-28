@@ -27,11 +27,13 @@ client can do in the workspace what the user does in the app — and learn how B
 
 **Connect an app (BSD-581):** Settings → Connections → „Based MCP“ (bis 24. 12. 2026 „Connect AI apps“) shows one dialog with two targets, the same MCP
 on both. *This Mac*: the client starts `based mcp` (stdio; the CLI finds the Mac app's local server and its token
-itself, so no token lands in the client's config) – Claude Code `claude mcp add --scope user based -- <path>/based mcp`,
+itself, so no token lands in the client's config) – Claude Code, Codex and OpenCode `<path>/based connect claude|codex|opencode` (docs/agent-programs.md),
 Claude Desktop / Cursor `{"mcpServers": {"based": {"command": "<path>/based", "args": ["mcp"]}}}`. *Server* (Based
 Cloud or your own based-server): each client gets its own revokable token (`bdo_…`, same list as paired devices),
 shown once in the copied setup – Claude Code and Cursor over Streamable HTTP with an `Authorization` header, Claude
 Desktop via `based mcp` with `BASED_URL` / `BASED_TOKEN` in `env`. Not yet: read-only tokens (BSD-538).
+When the app syncs with another server, the dialog opens on *Server*: mail accounts and pages live there, the Mac's own
+server does not have them. `based mcp` without a configured server says so in its MCP instructions.
 
 **Sign in from Claude (claude.ai, Claude Desktop, Claude on the phone, Claude Code; 24.12.2026):** these apps cannot
 send a fixed token, so a based-server that is reachable over HTTPS also speaks OAuth 2.1 as the MCP specification
@@ -282,11 +284,12 @@ Not ported from the Swift server: the resources `brain://about` and
 | `list_team` | Agents (name, role) and squads (lead, members) |
 | `assign_task` | Give a task to an agent or squad. For a GitHub review use `issue_task_id` from `get_project`. Same issue revision and assignee return the same run. `get_run` links to the request. Review does not authorize closing the issue. |
 | `delegate_task` | For a squad's lead during its run: hand one part to a member (`parent_run` links it to the lead's run) |
+| `start_background_task` | Only while the main agent answers the user in the conversation ([main-agent.md](main-agent.md)): start work beside it. Its result appears there. Not offered to other MCP clients. |
 | `create_plan` / `start_plan` / `cancel_plan` | Agent graph: a plan of steps with `depends_on`, `wave`, `role`, `agent` (draft first); start turns every step into a queued run that Based starts once its dependencies are done; cancel stops the open runs |
 | `stop_run` / `retry_run` | Stop a queued, running or waiting run (what it changed stays); start a failed or stopped run again with the same instructions. Requests to the user, chats and runs of the main agent can only be stopped by the user; a run that may already have changed something is not started again. |
 | `update_plan` | Name, goal, budget (€) of a plan; with a budget steps run on the low model from 80 % and stop at 100 % until it is raised. `create_plan` also takes `template` (feature, research, inbox) and a goal |
 | `read_plan` / `list_plans` | A plan wave by wave: each step with run status, role, agent, cost, dependency state (ready, waiting, blocked) and result; all plans with progress |
-| `create_run` | One run in the graph (`depends_on` = run ids). With `external: true` an agent outside Based (Claude Code, Codex …) registers its own work: the run shows as running, Based never runs it |
+| `create_run` | One run in the graph (`depends_on` = run ids). With `external: true` an agent outside Based (Claude Code, Codex …) registers its own work: the run shows as running, Based never runs it. `agent_name` is the name shown in Based, `taskID` takes a task: it moves to In progress, the answer carries its text, and the result is filed on it |
 | `update_run` | Only for such external runs: status (running, needsYou, done, failed), result, usage (`add_cost_usd`, tokens) |
 | `drive_list`, `drive_read` | The Drive: list a folder or find by name; read a file as text (text, CSV, code, PDFs page by page) |
 | `drive_write_text`, `drive_add_file` | Write a Markdown/text file into the Drive (new or overwrite); put a stored file (`upload_file` ref) into the Drive |

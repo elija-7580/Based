@@ -65,6 +65,7 @@ export function storeRunBackend(agents: AgentStore, chats: ChatStore, rankFacts?
     projectUpdate: (id, md, runID) => a(() => agents.projectUpdate(id, md, runID)),
     contextPack: (id) => rankFacts ? agents.rankedContextPack(id, rankFacts) : a(() => agents.contextPack(id)),
     plans: () => a(() => agents.plans()),
+    conversation: () => a(() => agents.conversation()),
   };
 }
 

@@ -334,6 +334,14 @@ describe("Werkzeuge", () => {
     expect(api.queries[0]).toEqual({ folder: "inbox", limit: 20 });
   });
 
+  it("mail_list aus Junk nennt Nachrichten-Kennungen: über die Unterhaltung fehlte die Mail beim Lesen", async () => {
+    const api = fakeMail([me], [message("m1", { threadId: "t1" }), message("m2", { threadId: "t1", folder: "Junk", text: "filtered" })]);
+    const r = await host(api).call("mail_list", { folder: "junk" });
+    expect(r.text).toContain("- [m2] ");
+    expect(r.text).toContain("message ids");
+    expect((await host(api).call("mail_read", { id: "m2" })).text).toContain("filtered");
+  });
+
   it("mail_list: Filter, Seiten, Konto, Fehler in den Angaben", async () => {
     const api = fakeMail([me, work], inbox());
     const h = host(api);

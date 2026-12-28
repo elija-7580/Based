@@ -5,7 +5,7 @@
 // Regeln (chat/useChatRequests.ts): was gefragt ist, kommt aus dem Record, und eine Antwort gilt nur der Fassung, die in
 // der Hülle zu lesen war. Welche das ist, sagt der Schlüssel, den ein Tipp mitbringt (RequestCards.swift).
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
-import { approvalText } from "@based/brain/home";
+import { approvalText, deletesForever } from "@based/brain/home";
 import { feel } from "@based/ui/native";
 import { placeOf, summaryOf, trashedPage, type Asked } from "../chat/requests.js";
 import { ANSWERED, missedLine, OUTCOME, pagesHead, readOnlyLine, REFUSED, UNREAD, useChatRequests, useTrashChoice, waitingLine } from "../chat/useChatRequests.js";
@@ -115,7 +115,7 @@ function OneAsk({ turn, ask, hold, send, onModel, presses }: { turn: string; ask
   useReport<NativeApproval>(ask.id, {
     key, who: ask.app, action: approvalText(ask.tool, ask.input).replace(/^W/, "w"), title: ask.question, fields, ...(text ? { body: text } : {}), note: moves ? place : ask.effect,
     details: [...(all.memories ? [{ label: all.memories.length === 1 ? "Memory" : "Memories", value: all.memories.join("\n") }] : []), ...all.rows.map((r) => ({ label: upper(r.label), value: r.values.join("\n") }))],
-    busy, checked, decide: true, ...(hold ? { hold: true as const } : {}), ...(needed && failed ? { error: MAIL_UNCHECKED } : {}), ...(page && ask.page?.state === "open" ? { open: "Open page" } : {}),
+    busy, checked, decide: true, ...(hold ? { hold: true as const } : {}), ...(deletesForever(ask.tool) ? { forever: true as const } : {}), ...(needed && failed ? { error: MAIL_UNCHECKED } : {}), ...(page && ask.page?.state === "open" ? { open: "Open page" } : {}),
   }, onModel);
   useEffect(() => {
     presses.set(ask.id, (read, allow) => {

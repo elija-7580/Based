@@ -434,3 +434,21 @@
 /* Lädt ein Bereich sein CSS nach, während ein Tooltip oder Menü offen ist, dreht WebKit sich beim Platzieren endlos
    (apps/web, shell/stylesLoading.ts, nur dort gesetzt). So lange bleibt die Einblendung an ihrem ersten Platz. */
 [data-styles-loading] [popover] { position-try-fallbacks: none !important; }
+/* Vorlagen: Karten mit Bild. Der Tisch bleibt auch in Dunkel hell, das Blatt darauf ist abgeschnitten. */
+.based-offers { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr)); gap: var(--space-5) var(--space-4); }
+.based-offer-item { min-width: 0; display: flex; }
+.based-offer { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: var(--space-half); padding: 0; border: 0; border-radius: var(--radius-lg); background: none; color: var(--ink); font: inherit; text-align: start; cursor: pointer; user-select: none; }
+.based-offer[aria-current] .based-shape { box-shadow: 0 0 0 var(--space-half) var(--bg), 0 0 0 var(--space-1) var(--ink); }
+.based-offer:focus-visible { outline: none; }
+.based-offer:focus-visible .based-shape { box-shadow: 0 0 0 var(--space-half) var(--bg), 0 0 0 var(--space-1) var(--focus-ring); }
+.based-offer strong { margin-top: var(--space-2); font-size: var(--type-ui-size); font-weight: var(--weight-heading); overflow-wrap: anywhere; }
+.based-offer .t-desc { overflow-wrap: anywhere; }
+.based-shape { display: flex; justify-content: center; height: 7.5rem; padding: var(--space-4) var(--space-4) 0; box-sizing: border-box; overflow: hidden; border-radius: var(--radius-lg); background: var(--desk); color: var(--ink); }
+.based-shape svg { display: block; width: 11rem; max-width: 100%; height: auto; flex: none; align-self: flex-start; transition: translate var(--duration-fast) var(--ease-out); }
+.based-shape rect { fill: color-mix(in srgb, var(--ink) 16%, var(--bg)); }
+.based-shape rect[data-kind="mark"] { fill: color-mix(in srgb, var(--ink) 72%, var(--bg)); }
+.based-shape rect[data-kind="line"] { fill: var(--line); }
+.based-shape rect[data-kind="card"] { fill: var(--bg); stroke: color-mix(in srgb, var(--ink) 22%, var(--bg)); stroke-width: 0.75; }
+.based-shape .based-shape-sheet { fill: var(--bg); }
+@media (hover: hover) { .based-offer:hover .based-shape svg { translate: 0 calc(var(--space-1) * -1); } }
+@media (prefers-reduced-motion: reduce) { .based-shape svg { transition: none; } }

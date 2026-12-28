@@ -4,6 +4,7 @@
 import { createRoot, type Root } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { prompts } from "../shell/prompts.js";
 import { useNativeForm, useNativePicks, type NativeForm, type NativePick } from "./nativeForm.js";
 
 const shell = window as unknown as { basedShell?: unknown; webkit?: unknown; basedScreens: { act(part: string, name: string, ...values: unknown[]): unknown } };
@@ -60,4 +61,29 @@ it("nimmt niemand die Zeilen eines Felds, gelten sie nicht als angekommen (R2-00
   flushSync(() => root.render(<Form hears />));
   expect(shell.basedScreens.act("form", "lines", "text", [])).toBe(true);
   expect(got).toHaveBeenCalledOnce();
+});
+
+it("ein Knopf, der woandershin führt, fragt bei Angefangenem zuerst (S8-003)", async () => {
+  const press = vi.fn();
+  const form = (dirty: boolean): NativeForm => ({ id: "task", title: "Task", ...(dirty ? { dirty: true as const } : {}), sections: [{ id: "more", items: [
+    { kind: "button", id: "all", label: "All routines", leaves: true }, { kind: "button", id: "stay", label: "Add one" }] }] });
+  function Form({ dirty }: { dirty: boolean }) { useNativeForm(form(dirty), { close, press }); return null; }
+  const tap = (id: string) => shell.basedScreens.act("form", "press", id) as Promise<unknown>;
+  flushSync(() => root.render(<Form dirty />));
+  await vi.waitFor(() => expect(sent?.dirty).toBe(true));
+  await tap("stay");
+  expect(press.mock.calls).toEqual([["stay"]]);
+  const kept = tap("all");
+  await vi.waitFor(() => expect(prompts.current()?.title).toBe("Discard changes?"));
+  prompts.settle(prompts.current()!.id, false);
+  await kept;
+  expect(press).toHaveBeenCalledTimes(1);
+  const left = tap("all");
+  await vi.waitFor(() => expect(prompts.current()).toBeTruthy());
+  prompts.settle(prompts.current()!.id, true);
+  await left;
+  expect(press).toHaveBeenLastCalledWith("all");
+  flushSync(() => root.render(<Form dirty={false} />));
+  await tap("all");
+  expect(press).toHaveBeenCalledTimes(3);
 });

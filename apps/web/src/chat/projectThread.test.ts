@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import type { AgentSnapshot, ChatInfo } from "@based/brain";
 import { routeFromHash, routeToHash } from "../shell/router.js";
-import { groupChats, projectThread } from "./projectThread.js";
+import { groupChats, isTalk, projectThread } from "./projectThread.js";
 
 type Run = AgentSnapshot["runs"][number];
 const usage = { inputTokens: 0, outputTokens: 0, costUSD: 0, estimated: false };
@@ -43,5 +43,10 @@ describe("project conversations", () => {
     expect(groups.recent.map((c) => c.id)).toEqual(["own", "current"]);
     expect(groups.pinned.map((c) => c.id)).toEqual(["pinned"]);
     expect(groups.agent.map((c) => c.id)).toEqual(["transcript"]);
+  });
+  it("shows answers of the main agent only in their conversation, never as separate chats", () => {
+    const groups = groupChats([chat("own"), chat("answer"), chat("old answer", true)], [run("answer", { chatID: "answer", kind: "chat", conversation: "main" })], undefined, ["answer", "old answer"]);
+    expect([groups.recent, groups.pinned, groups.agent].map((g) => g.map((c) => c.id))).toEqual([["own"], [], []]);
+    expect(["main", "answer", "own", undefined].map((id) => isTalk(id, ["answer"]))).toEqual([true, true, false, false]);
   });
 });

@@ -36,6 +36,7 @@ struct HomeScreen: View {
             }
         }
         .screenList()
+        .environment(\.firm, !store.swipesRows("home"))
         .refreshable { await store.refresh(.home) }
     }
 
@@ -85,10 +86,11 @@ private struct JumpCard: View {
                 .padding(.horizontal, 14).padding(.top, 26).padding(.bottom, 13)
             }
             .overlay(alignment: .topLeading) {
-                LeadView(lead: row.lead).frame(width: 40, height: 40).background(Palette.card, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                LeadView(lead: row.lead).dynamicTypeSize(...DynamicTypeSize.xxxLarge).frame(width: 40, height: 40).background(Palette.card, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
                     .padding(.leading, 11).padding(.top, 36)
             }
-            .frame(width: width, alignment: .leading).frame(maxHeight: .infinity, alignment: .top)
+            // Never wider than the screen: the next one looks in from the side.
+            .frame(width: min(width, 264), alignment: .leading).frame(maxHeight: .infinity, alignment: .top)
             .background(Palette.card).clipShape(Self.shape).contentShape(Self.shape)
             .shadow(color: .black.opacity(0.05), radius: 8, y: 3)
         }
