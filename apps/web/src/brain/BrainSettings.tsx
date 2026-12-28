@@ -37,6 +37,14 @@ function download(bytes: ArrayBuffer, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+/** Der Speicher des Geräts nahm die Änderung nicht an: Sie gilt, geht aber mit dem Fenster verloren. */
+function Unsaved() {
+  return brainSettings().unsaved ? <Text type="supporting" color="secondary" role="alert">Based could not save these settings on this device. They apply until you close Based. Free some storage, then change a setting again.</Text> : null;
+}
+
+const reasonOf = (e: unknown) => (e instanceof Error && e.message ? e.message : "Try again.");
+const namesIn = (text: string) => text.split("\n").map((n) => n.trim()).filter(Boolean);
+
 function SkillsSection({ client: store, state, navigate }: SettingsSectionProps) {
   const client = useRef(new BrainClient(store)).current;
   const settings = useSyncExternalStore(brainSettings().subscribe, brainSettings().getState);
@@ -51,18 +59,44 @@ function SkillsSection({ client: store, state, navigate }: SettingsSectionProps)
     else setSkills([]);
   }, [client, status]);
 
-  const importFiles = async (files: FileList | null) => {
-    if (!files || files.length === 0) return;
-    const list = await Promise.all([...files].map(async (f) => ({ name: f.name, bytes: await f.arrayBuffer() })));
-    const r = await client.importSkills(list);
-    const names = r.imported.map((i) => i.name);
-    setMessage([names.length ? `Imported ${names.join(", ")}.` : "", ...r.errors].filter(Boolean).join(" "));
-    reload();
+  const importFiles = async (picked: FileList | null) => {
+    if (!picked || picked.length === 0) return;
+    const files = [...picked]; // Die Liste gehört dem Feld und ist leer, sobald es geleert wird.
+    // Jeder Versuch hat seine eigene Meldung (Astra, E4-010).
+    setMessage(undefined);
+    try {
+      const list = await Promise.all(files.map(async (f) => ({ name: f.name, bytes: await f.arrayBuffer() })));
+      const r = await client.importSkills(list);
+      const names = r.imported.map((i) => i.name);
+      setMessage([names.length ? `Imported ${names.join(", ")}.` : "", ...r.errors].filter(Boolean).join(" "));
+      reload();
+    } catch (e) {
+      setMessage(`${files.map((f) => f.name).join(", ")} could not be imported. ${reasonOf(e)}`);
+    }
+  };
+  const exportAll = () => {
+    setMessage(undefined);
+    client.exportSkills().then((b) => download(b, "skills.zip")).catch((e: unknown) => setMessage(`Your skills could not be exported. ${reasonOf(e)}`));
+  };
+  // Je Skill gilt die letzte Wahl; scheitert sie, springt der Schalter zurück (Astra, E4-009).
+  const switched = useRef(new Map<string, number>());
+  const enable = (s: SkillRecord, on: boolean) => {
+    const mine = (switched.current.get(s.id) ?? 0) + 1;
+    switched.current.set(s.id, mine);
+    const show = (enabled: boolean) => setSkills((all) => all.map((x) => (x.id === s.id ? { ...x, enabled } : x)));
+    setMessage(undefined);
+    show(on);
+    client.setSkillEnabled(s.id, on).catch((e: unknown) => {
+      if (switched.current.get(s.id) !== mine) return;
+      show(!on);
+      setMessage(`“${s.name}” could not be turned ${on ? "on" : "off"}. ${reasonOf(e)}`);
+    });
   };
 
   return (
     <VStack gap={0}>
       <Group>
+        <Unsaved />
         {ai ? (
           <Switch
             label="Pick skills automatically"
@@ -88,11 +122,11 @@ function SkillsSection({ client: store, state, navigate }: SettingsSectionProps)
           <Row label="No skills yet" hint="Import a SKILL.md, or add a row to the Skills database in Agent Brain." />
         ) : skills.map((s) => (
           <Switch key={s.id} label={s.name} description={s.description} value={s.enabled} labelPosition="start" labelSpacing="spread" width="100%"
-            onChange={(on) => { setSkills(skills.map((x) => (x.id === s.id ? { ...x, enabled: on } : x))); void client.setSkillEnabled(s.id, on); }} />
+            onChange={(on) => enable(s, on)} />
         ))}
         <Row label="Agent Brain" hint="Skills and memories are databases in your workspace — they sync like every page and can't be deleted.">
           {status?.exists && status.rootID ? <BasedButton label="Open" variant="ghost" onClick={() => navigate({ name: "page", id: status.rootID! })} /> : null}
-          {skills.length > 0 ? <BasedButton label="Export all (ZIP)" variant="ghost" onClick={() => void client.exportSkills().then((b) => download(b, "skills.zip"))} /> : null}
+          {skills.length > 0 ? <BasedButton label="Export all (ZIP)" variant="ghost" onClick={exportAll} /> : null}
         </Row>
       </Group>
     </VStack>
@@ -103,7 +137,9 @@ export function PrivacySection({ client: store }: SettingsSectionProps) {
   const client = useRef(new BrainClient(store)).current;
   const settings = useSyncExternalStore(brainSettings().subscribe, brainSettings().getState);
   const r = settings.redact;
-  const [names, setNames] = useState(r.names.join("\n"));
+  const [text, setNames] = useState(r.names.join("\n"));
+  // Hat ein anderes Fenster die Liste geändert, steht hier dessen Stand: Sonst ersetzte die nächste Eingabe ihn (Astra, E4-001).
+  const names = namesIn(text).join("\n") === r.names.join("\n") ? text : r.names.join("\n");
   const [known, setKnown] = useState<string[]>([]);
   const [sample, setSample] = useState("Write to anna.schmidt@example.org, IBAN DE89 3704 0044 0532 0130 00, call +49 30 1234567.");
   useEffect(() => { void client.personNames().then(setKnown, () => undefined); }, [client]);
@@ -112,6 +148,7 @@ export function PrivacySection({ client: store }: SettingsSectionProps) {
   return (
     <VStack gap={0}>
       <Group>
+        <Unsaved />
         <Switch
           label="Redact sensitive details"
           description="Before anything goes to an AI provider — your message, pages, search results and tool output — Based replaces names, emails, phone numbers, IBANs, card numbers, addresses and keys with placeholders and puts the real values back into the answer. Models on this computer are left alone."
@@ -132,7 +169,7 @@ export function PrivacySection({ client: store }: SettingsSectionProps) {
           ))}
         </div>
         <TextArea label="Names to redact" description={`One per line. People from your memories are included${known.length ? ` (${known.length})` : ""}.`} value={names}
-          onChange={(v) => { setNames(v); update({ names: v.split("\n").map((n) => n.trim()).filter(Boolean) }); }} />
+          onChange={(v) => { setNames(v); update({ names: namesIn(v) }); }} />
       </Group>
       <Group>
         <TextArea label="Try it" description="Nothing leaves this device." value={sample} onChange={setSample} />
@@ -151,9 +188,10 @@ function MemoriesSection({ client: store, state, navigate }: SettingsSectionProp
   const [forgetting, setForgetting] = useState(false);
   useEffect(() => { void client.learned().then(setLearned, () => undefined); }, [client, status]);
   const forget = async () => {
-    await client.forgetLearned();
-    // Auch der Lesestand auf diesem Gerät: sonst gälten die Seiten weiter als gelesen.
+    // Zuerst der Lesestand auf diesem Gerät: Sonst gälten die Seiten weiter als gelesen, und eine Antwort, die noch
+    // unterwegs ist, würde nach dem Vergessen gespeichert (learner.ts, Astra, E4-002).
     try { localStorage.removeItem("based.brain.learn"); } catch { /* nur für diese Sitzung */ }
+    await client.forgetLearned();
     setForgetting(false);
     reload();
   };
@@ -162,6 +200,7 @@ function MemoriesSection({ client: store, state, navigate }: SettingsSectionProp
     : `${learned.review > 0 ? `${learned.review} private ${learned.review === 1 ? "topic waits" : "topics wait"} as “To review” and ${learned.review === 1 ? "is" : "are"} not used yet. ` : ""}Each memory links the page it came from.`;
   return (
     <Group>
+      <Unsaved />
       {ai ? (
         <Switch
           label="Remember what I decide"

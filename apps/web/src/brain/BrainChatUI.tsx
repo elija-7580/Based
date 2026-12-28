@@ -153,7 +153,13 @@ function RedactionChip({ ev }: { ev: RedactionEvent }) {
 
 function MemoryCard({ m, brain }: { m: PendingMemory; brain: BrainChat }) {
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<string>();
   const s = m.suggestion;
+  const answer = (step: () => Promise<void>) => () => {
+    setBusy(true);
+    setFailed(undefined);
+    step().catch(() => setFailed(brain.memorySaved(m) ? "The memory is saved, but this chat could not note it. Try again." : "That didn’t work. Try again.")).finally(() => setBusy(false));
+  };
   const title = (s.updates || s.replaces ? "Update memory: " : "Remember: ") + s.title;
   if (m.state !== "pending") {
     return (
@@ -172,11 +178,12 @@ function MemoryCard({ m, brain }: { m: PendingMemory; brain: BrainChat }) {
         collapsible={false}
         endContent={
           <span className="brain-memory-actions">
-            <Button variant="primary" label="Save" isDisabled={busy} onClick={() => { setBusy(true); void brain.saveMemory(m).finally(() => setBusy(false)); }} />
-            <Button variant="ghost" label="Dismiss" isDisabled={busy} onClick={() => { setBusy(true); void brain.dismissMemory(m).finally(() => setBusy(false)); }} />
+            <Button variant="primary" label="Save" isDisabled={busy} onClick={answer(() => brain.saveMemory(m))} />
+            {brain.memorySaved(m) ? null : <Button variant="ghost" label="Dismiss" isDisabled={busy} onClick={answer(() => brain.dismissMemory(m))} />}
           </span>
         }
       />
+      {failed ? <p className="t-desc" role="alert">{failed}</p> : null}
     </div>
   );
 }

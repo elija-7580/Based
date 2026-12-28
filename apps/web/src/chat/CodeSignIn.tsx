@@ -18,6 +18,9 @@ export interface CodeFlow {
   cancel?(): void;
 }
 
+/** Ob der Code ankam, ist offen: Die Anmeldung läuft weiter, und der Code bleibt im Feld (Astra, E4-017). */
+export class CodeUnclear extends Error {}
+
 export const SIGN_IN_CODE = /^[A-Za-z0-9_\-.~]{8,512}(#[A-Za-z0-9_\-.~]{8,512})?$/;
 
 export function CodeSignIn({ flow, resetKey, intro, site, startLabel, onReady, testID, autoOpen = true }: {
@@ -84,7 +87,12 @@ export function CodeSignIn({ flow, resetKey, intro, site, startLabel, onReady, t
       await running.flow.submit(value, running.controller.signal);
       if (current.current !== running) return;
       if (!running.flow.settled) { current.current = undefined; setBusy(undefined); setUrl(""); setCode(""); onReady(); }
-    } catch (e) { if (current.current === running) stop(text(e)); }
+    } catch (e) {
+      if (current.current !== running) return;
+      if (!(e instanceof CodeUnclear)) return stop(text(e));
+      setBusy(undefined);
+      setMessage(e.message);
+    }
   }
   const invalid = code.trim() !== "" && !SIGN_IN_CODE.test(code.trim());
   return <div className="fields" data-testid={testID} data-state={url ? "code" : "start"}>

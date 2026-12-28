@@ -1,6 +1,7 @@
 // BSD-159: der eine ChatController der App und der Haken für Tests/E2E (`globalThis.__basedChat`): eine
 // ScriptedEngine statt eines echten Anbieters einsetzen – deterministisch, ohne Netz.
 import { callRules, chatTitleFrom, combineToolHosts, companyPolicies, MAIN_AGENT_ID, Permissions, ScriptedEngine, touchedPages, type AgentData, type ChatEvent, type ProjectData, type Rec, type ScriptStep, type StoredChatEvent } from "@based/brain";
+import { makeRecordID } from "@based/core";
 import type { StoreClient } from "../worker/client.js";
 import { aiConfig } from "./aiConfig.js";
 import { BrainClient } from "../brain/client.js";
@@ -38,7 +39,7 @@ export function turnOutcome(events: readonly StoredChatEvent[]): { status: "done
 }
 
 /** BSD-160 / ADR 0007: jeder Chat-Turn ist ein Run (Verbrauch in €, Modell, Chat) – fürs Budget und die Übersicht. */
-export async function recordChatRun(client: Pick<StoreClient, "agents">, t: { chatID: string; prompt: string; events: readonly StoredChatEvent[] }) {
+export async function recordChatRun(client: Pick<StoreClient, "agents">, t: { chatID: string; prompt: string; events: readonly StoredChatEvent[] }, waits: readonly number[] = [2000, 15_000, 60_000]) {
   const usage = { inputTokens: 0, outputTokens: 0, costUSD: 0 };
   let model: string | undefined, result = "";
   for (const e of t.events) {
@@ -52,10 +53,21 @@ export async function recordChatRun(client: Pick<StoreClient, "agents">, t: { ch
     else if (e.type === "text") result = (e as Extract<ChatEvent, { type: "text" }>).text;
   }
   const { status, reason } = turnOutcome(t.events);
-  await client.agents({ op: "createRun", data: {
-    kind: "chat", status, agentID: MAIN_AGENT_ID, title: chatTitleFrom(t.prompt) || "Chat", chatID: t.chatID, usage,
+  // Manche Anbieter nennen das Ergebnis erst am Ende. Enthält es den letzten Text (dann ist es der ganze Verlauf), genügt der (Astra, E4-025).
+  const end = t.events.findLast((e) => e.type === "result") as Extract<ChatEvent, { type: "result" }> | undefined;
+  if (end?.text.trim() && (!result.trim() || !end.text.includes(result.trim()))) result = end.text;
+  const run = { op: "createRun" as const, id: makeRecordID(), data: {
+    kind: "chat" as const, status, agentID: MAIN_AGENT_ID, title: chatTitleFrom(t.prompt) || "Chat", chatID: t.chatID, usage,
     ...(model ? { model } : {}), result: (reason ?? result).slice(0, 280),
-  } });
+  } };
+  // Sonst fehlten Verbrauch und Kosten im Budget. Dieselbe Kennung: Ein Versuch, der doch ankam, zählt nicht doppelt (Astra, E4-024).
+  for (let n = 0; ; n++) {
+    try { await client.agents(run); return; }
+    catch (e) {
+      if (waits[n] === undefined) throw e;
+      await new Promise((r) => setTimeout(r, waits[n]));
+    }
+  }
 }
 const LAST_KEY = "based.chat";
 
@@ -94,7 +106,11 @@ export function chatController(client: StoreClient): ChatController {
         const barred = webBlocked();
         if (barred) return barred;
         await loadWebAccess();
-        return webApiNow() ?? (await loadWebAccess(true)).reason ?? "Web search isn't available.";
+        const api = webApiNow();
+        if (api) return api;
+        // Gelingt erst die zweite Abfrage, gilt sie schon für diese Nachricht (Astra, E4-014).
+        const { reason } = await loadWebAccess(true);
+        return webApiNow() ?? reason ?? "Web search isn't available.";
       },
       webRefusal,
       paths: async (ids) => (await Promise.all(ids.map((id) => client.chatPagePaths(id)))).flat(),

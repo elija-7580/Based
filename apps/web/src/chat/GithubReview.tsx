@@ -19,6 +19,7 @@ interface Summary {
 }
 interface FileChange { filename: string; additions: number; deletions: number; patch?: string }
 interface Check { name: string; conclusion: string | null; status: string }
+interface Checks { runs: Check[]; total: number }
 interface Comment { user: { login: string }; body: string; created_at: string }
 
 async function load<T>(path: string, signal: AbortSignal): Promise<T> {
@@ -31,10 +32,23 @@ async function load<T>(path: string, signal: AbortSignal): Promise<T> {
   return response.json() as Promise<T>;
 }
 
+/** Alle Prüfungen eines Stands, höchstens drei Seiten; `total` sagt, wenn das nicht alle sind (Astra, E4-023). */
+async function loadChecks(repo: string, sha: string, signal: AbortSignal): Promise<Checks> {
+  const runs: Check[] = [];
+  let total = 0;
+  for (let page = 1; ; page++) {
+    const data = await load<{ check_runs: Check[]; total_count?: number }>(`${repo}/commits/${sha}/check-runs?per_page=100${page > 1 ? "&page=" + page : ""}`, signal)
+      .catch((e: unknown) => { if (page === 1) throw e; return undefined; });
+    runs.push(...data?.check_runs ?? []);
+    total = Math.max(runs.length, data?.total_count ?? total);
+    if (!data?.check_runs.length || page === 3 || runs.length >= total) return { runs, total };
+  }
+}
+
 function Review({ link }: { link: Link }) {
   const [tab, setTab] = useState("summary");
   const [item, setItem] = useState<Summary>();
-  const [checks, setChecks] = useState<Check[] | null>();
+  const [checks, setChecks] = useState<Checks | null>();
   const [files, setFiles] = useState<FileChange[] | null>();
   const [comments, setComments] = useState<Comment[] | null>();
   const [error, setError] = useState("");
@@ -45,10 +59,6 @@ function Review({ link }: { link: Link }) {
     void load<Summary>(route, signal).then(result => {
       if (signal.aborted) return;
       setItem(result);
-      if (result.head && /^[0-9a-f]{40}$/i.test(result.head.sha)) {
-        void load<{ check_runs: Check[] }>(link.repo + "/commits/" + result.head.sha + "/check-runs?per_page=100", signal)
-          .then(data => setChecks(data.check_runs)).catch(() => setChecks(null));
-      }
       void load<Comment[]>(link.repo + "/issues/" + link.number + "/comments?per_page=50", signal)
         .then(setComments).catch(() => setComments(null));
     }).catch((e: unknown) => {
@@ -56,17 +66,29 @@ function Review({ link }: { link: Link }) {
     });
     return () => controller.abort();
   }, [route, link.repo, link.number]);
+  const sha = item?.head?.sha;
   useEffect(() => {
-    if (tab !== "changes" || files !== undefined) return;
+    if (!sha || !/^[0-9a-f]{40}$/i.test(sha)) return;
     const controller = new AbortController();
-    void load<FileChange[]>(route + "/files?per_page=100", controller.signal)
-      .then(setFiles).catch(() => { if (!controller.signal.aborted) setFiles(null); });
+    setChecks(undefined);
+    loadChecks(link.repo, sha, controller.signal).then(found => { if (!controller.signal.aborted) setChecks(found); }, () => { if (!controller.signal.aborted) setChecks(null); });
     return () => controller.abort();
-  }, [route, tab, files]);
+  }, [link.repo, sha]);
+  useEffect(() => {
+    if (tab !== "changes" || files !== undefined || !sha) return;
+    const controller = new AbortController(), { signal } = controller;
+    void load<FileChange[]>(route + "/files?per_page=100", signal).then(async found => {
+      // Dateien, Summen und Prüfungen gehören zum selben Stand. Kam inzwischen ein Commit dazu, gilt der neue (Astra, E4-022).
+      const now = await load<Summary>(route, signal);
+      if (signal.aborted) return;
+      if (now.head?.sha === sha) setFiles(found); else setItem(now);
+    }).catch(() => { if (!signal.aborted) setFiles(null); });
+    return () => controller.abort();
+  }, [route, tab, files, sha]);
   if (error) return <p role="alert">{error}</p>;
   if (!item) return <p role="status">Loading from GitHub…</p>;
-  const failed = checks?.filter(c => c.conclusion && !["success", "neutral", "skipped"].includes(c.conclusion)) ?? [];
-  const pending = checks?.filter(c => c.status !== "completed").length ?? 0;
+  const failed = checks?.runs.filter(c => c.conclusion && !["success", "neutral", "skipped"].includes(c.conclusion)) ?? [];
+  const pending = checks?.runs.filter(c => c.status !== "completed").length ?? 0;
   return <article className="gh-review">
     {link.pull && <BasedSwitcher label="Pull request" value={tab} onChange={setTab} items={[
       { id: "summary", label: "Summary" }, { id: "changes", label: "Changes +" + item.additions + " −" + item.deletions },
@@ -79,8 +101,8 @@ function Review({ link }: { link: Link }) {
         {link.pull && <>
           <div>Reviewers · {item.requested_reviewers?.map(r => r.login).join(", ") || "None requested"}</div>
           <div className={failed.length ? "gh-minus" : ""}>{checks === null ? "Checks unavailable" : !checks ? "Loading checks…" :
-            !checks.length ? "No checks" : [failed.length ? failed.length + " unsuccessful" : "", pending ? pending + " pending" : "",
-              checks.length === 1 ? "1 check" : checks.length + " checks"].filter(Boolean).join(" · ")}</div>
+            !checks.runs.length ? "No checks" : [failed.length ? failed.length + " unsuccessful" : "", pending ? pending + " pending" : "",
+              checks.total > checks.runs.length ? `first ${checks.runs.length} of ${checks.total} checks` : checks.runs.length === 1 ? "1 check" : checks.runs.length + " checks"].filter(Boolean).join(" · ")}</div>
           {failed.map((c,i) => <div key={i} className="gh-minus">{c.name} · {c.conclusion}</div>)}
         </>}
         <div className="t-desc">{item.labels.map(l => l.name).join(" · ") || "No labels"}</div>

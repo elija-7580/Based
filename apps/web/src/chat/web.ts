@@ -9,9 +9,10 @@ import type { ToolHost } from "@based/brain";
 import { serverAccess } from "../mail/store.js";
 
 type Server = { url: string; token: string };
-interface WebAccess { server?: Server; provider?: string; reason?: string }
+interface WebAccess { server?: Server; provider?: string; reason?: string; /** Nur gerade nicht erreichbar. */ again?: boolean }
 
 const NO_SERVER = "Web search needs a Based server (the Mac app or your own). Connect one under Settings → Sync.";
+const STATUS_MS = 6000;
 let state: WebAccess = { reason: NO_SERVER };
 let loading: Promise<WebAccess> | undefined;
 let checkedAt = 0;
@@ -34,7 +35,11 @@ export async function loadWebAccess(force = false): Promise<WebAccess> {
   checkedAt = Date.now();
   const mine = ++asked;
   loading = check(server).then((next) => {
-    if (mine === asked) state = next;
+    if (mine === asked) {
+      state = next;
+      // Ein Aussetzer gilt nicht eine Minute lang: Der nächste Versuch fragt neu (Astra, E4-015).
+      if (next.again) checkedAt = 0;
+    }
     return next;
   });
   return loading;
@@ -43,13 +48,13 @@ export async function loadWebAccess(force = false): Promise<WebAccess> {
 async function check(server: Server | undefined): Promise<WebAccess> {
   if (!server) return { reason: NO_SERVER };
   try {
-    const res = await fetch(server.url.replace(/\/+$/, "") + "/web/v1/status", { headers: { Authorization: `Bearer ${server.token}` } });
+    const res = await fetch(server.url.replace(/\/+$/, "") + "/web/v1/status", { headers: { Authorization: `Bearer ${server.token}` }, signal: AbortSignal.timeout(STATUS_MS) });
     if (res.status === 404) return { reason: "Your Based server is too old for web search. Update it and try again." };
-    if (!res.ok) return { reason: `Your Based server answered with HTTP ${res.status}.` };
+    if (!res.ok) return { reason: `Your Based server answered with HTTP ${res.status}.`, again: true };
     const { search } = (await res.json()) as { search?: string };
     return { server, ...(search ? { provider: search } : {}) };
   } catch {
-    return { reason: "Your Based server can't be reached right now." };
+    return { reason: "Your Based server can't be reached right now.", again: true };
   }
 }
 

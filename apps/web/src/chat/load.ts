@@ -10,9 +10,17 @@ type ChatRuntime = typeof import("./runtime.js");
 let pending: Promise<ChatRuntime> | undefined;
 let loaded: ChatRuntime | undefined;
 
-/** Chat-Code laden (einmal); danach liefert `loadedChatController` ihn sofort. */
+let failedAt = -Infinity;
+const RETRY_MS = 5000;
+
+/** Chat-Code laden (einmal); danach liefert `loadedChatController` ihn sofort. Scheitert es, lädt der nächste Aufruf neu (Astra, E4-006). */
 export function loadChatRuntime(): Promise<ChatRuntime> {
-  return (pending ??= import("./runtime.js").then((m) => (loaded = m)));
+  return (pending ??= import("./runtime.js").then((m) => (loaded = m), () => {
+    pending = undefined;
+    failedAt = Date.now();
+    // Safari merkt sich einen gescheiterten Teil bis zum Neuladen.
+    throw new Error("Based could not load the AI part. Check your connection and try again. If it keeps failing, reload Based.");
+  }));
 }
 
 /** Only consult an already loaded runtime. Opening settings must never start AI. */
@@ -21,7 +29,8 @@ export const needsModelSetup = () => loaded?.needsModelSetup() ?? false;
 /** Der ChatController, sobald geladen; sonst `undefined` (und das Laden beginnt). */
 export function loadedChatController(client: StoreClient): ChatController | undefined {
   if (loaded) return loaded.chatController(client);
-  void loadChatRuntime();
+  // Wird beim Zeichnen gefragt: nach einem Fehler nicht bei jedem Bild neu versuchen.
+  if (Date.now() - failedAt > RETRY_MS) loadChatRuntime().catch(() => undefined);
   return undefined;
 }
 

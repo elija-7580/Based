@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { BasedButton, BasedDialog, BasedField, BasedPicker } from "@based/ui/astryx";
 import { MAIN_AGENT_ID } from "@based/brain";
 import type { Action, Station, StationStatus } from "@based/brain/stations";
+import { syncConfig } from "../shell/storage.js";
 import { connectStations, type Connection } from "./stations.js";
 
 const agentLabel = (id: string) => id === "chat" ? "Personal chat" : id === MAIN_AGENT_ID ? "Main agent" : id;
@@ -27,12 +28,23 @@ export function ConnectedDevices() {
   }, [open, attempt]);
   // Der Knopf erscheint erst, wenn der Server wirklich ein Gerät kennt; sonst führte er nur in einen leeren Dialog.
   const [known, setKnown] = useState(false);
+  // Noch keins da: nachsehen, wenn das Netz zurückkommt, der Server wechselt oder jemand wieder hierher schaut (Astra, E4-020).
+  const [look, again] = useState(0);
   useEffect(() => {
+    if (known) return;
+    const next = () => again((n) => n + 1);
+    addEventListener("online", next);
+    addEventListener("focus", next);
+    const off = syncConfig.subscribe(next);
+    return () => { removeEventListener("online", next); removeEventListener("focus", next); off(); };
+  }, [known]);
+  useEffect(() => {
+    if (known) return;
     const controller = new AbortController();
     connectStations(AbortSignal.any([controller.signal, AbortSignal.timeout(6000)]))
       .then((value) => { if (!controller.signal.aborted) setKnown(!!value?.devices.length); }, () => undefined);
     return () => controller.abort();
-  }, []);
+  }, [look, known]);
   const device = connection?.devices.find(d => d.id === selected) ?? connection?.devices[0];
   if (!known && !open) return null;
   return <>
@@ -57,6 +69,7 @@ function StationPanel({ device, connection }: { device: Station; connection: Con
   </>;
 }
 
+const READ_MS = 10_000, ACT_MS = 20_000;
 const placeOf = (s: { id: string; origin: string }) => s.id + "\n" + s.origin;
 
 export function Controls({ device, agent, connection }: { device: string; agent: string; connection: Connection }) {
@@ -64,7 +77,7 @@ export function Controls({ device, agent, connection }: { device: string; agent:
   const [session, select] = useState("");
   // Bild und private Eingabe gehören zu genau einer Sitzung auf genau einer Seite. Wechselt eines davon, ist die Eingabe
   // weg und das Bild nicht mehr klickbar, damit nichts in einem anderen Browser landet.
-  const [frame, render] = useState<{ session: string; at: string; jpeg: string }>();
+  const [frame, render] = useState<{ session: string; at: string; jpeg: string; /** Aufgenommen nach der letzten Aktion? Nur dann stimmt, was man anklickt (Astra, E4-004). */ after: number }>();
   const [typed, setTyped] = useState({ at: "", text: "" });
   const [error, fail] = useState("");
   // Stop geht auch, während anderes läuft: gezählt wird, was noch offen ist.
@@ -84,7 +97,7 @@ export function Controls({ device, agent, connection }: { device: string; agent:
     let timer: ReturnType<typeof setTimeout>;
     const poll = async () => {
       try {
-        const read = (action: Action) => connection.act(device, agent, action, controller.signal);
+        const read = (action: Action) => connection.act(device, agent, action, AbortSignal.any([controller.signal, AbortSignal.timeout(READ_MS)]));
         const current = JSON.parse((await read({ op: "status" })).text) as StationStatus;
         if (controller.signal.aborted) return;
         update(current);
@@ -93,7 +106,7 @@ export function Controls({ device, agent, connection }: { device: string; agent:
         const now = current.sessions.find(s => s.id === id);
         if (now) {
           const preview = await read({ op: "preview", session: now.id });
-          if (!controller.signal.aborted) render(preview.jpeg ? { session: now.id, at: placeOf(now), jpeg: preview.jpeg } : undefined);
+          if (!controller.signal.aborted) render(preview.jpeg ? { session: now.id, at: placeOf(now), jpeg: preview.jpeg, after: revision } : undefined);
         } else render(undefined);
       } catch {
         if (!controller.signal.aborted) { render(undefined); setLost(true); fail("Could not refresh this device. Check its connection and access."); }
@@ -108,12 +121,13 @@ export function Controls({ device, agent, connection }: { device: string; agent:
     if (busy && action.op !== "stop") return;
     fail(""); pending(n => n + 1);
     try {
-      await connection.act(device, agent, { ...action, ...(id ? { session: id } : {}) });
+      await connection.act(device, agent, { ...action, ...(id ? { session: id } : {}) }, AbortSignal.timeout(ACT_MS));
       // Erst wenn es drüben angekommen ist: sonst wäre die Eingabe nach einem Fehler weg.
       if (action.op === "manualText") setTyped(now => now.at === here && now.text === action.text ? { at: "", text: "" } : now);
-      refresh(n => n + 1);
-    } catch (e) { fail(e instanceof Error ? e.message : "Action failed."); }
-    finally { pending(n => n - 1); }
+    } catch (e) {
+      // Ob es drüben ankam, ist offen: nicht von selbst wiederholen, sondern nachsehen lassen (Astra, E4-021).
+      fail(e instanceof Error && e.name === "TimeoutError" ? "No answer from this device. Check the preview before you try again." : e instanceof Error ? e.message : "Action failed.");
+    } finally { pending(n => n - 1); refresh(n => n + 1); }
   }
   return <>
     {error && <p role="alert" className="t-desc">{error}</p>}
@@ -132,7 +146,7 @@ export function Controls({ device, agent, connection }: { device: string; agent:
         {frame && frame.session === selected.id && <img alt="Live browser preview" draggable={false} src={"data:image/jpeg;base64," + frame.jpeg}
           style={{ width: "100%", cursor: selected.manual ? "crosshair" : "default", borderRadius: "var(--radius-md)" }}
           onClick={e => {
-            if (!selected.manual || !e.isTrusted || busy || frame.at !== here) return;
+            if (!selected.manual || !e.isTrusted || busy || frame.at !== here || frame.after !== revision) return;
             const box = e.currentTarget.getBoundingClientRect();
             void act({ op: "manualClick", x: Math.floor(1280 * (e.clientX - box.left) / box.width), y: Math.floor(800 * (e.clientY - box.top) / box.height) });
           }} />}

@@ -36,6 +36,12 @@ describe("Rückfragen unter einer Antwort", () => {
     expect([...nextTicks(chosen, [row("b"), row("c")]).on], "nach einer Wahl bleibt Abgewähltes ab und Neues beginnt ohne").toEqual([]);
   });
 
+  it("E4-026: zwei Anträge für dieselbe Seite sind nicht zwei Seiten", () => {
+    const row = (id: string, page: string): RequestState => ({ id, title: "Move to Trash: “" + page + "”", status: "done" });
+    expect(summaryOf([row("a", "Plan"), row("b", "Plan")])[0]!.text).toBe("2 requests to move pages to the Trash");
+    expect(summaryOf([row("a", "Plan"), row("b", "Notes")])[0]!.text).toBe("Move 2 pages to the Trash");
+  });
+
   it("sagt je Ergebnis einmal, was daraus wurde", () => {
     const row = (id: string, status: string, result?: string): RequestState => ({ id, title: "Move to Trash: “" + id + "”", status, ...(result ? { result } : {}) });
     expect(summaryOf([row("a", "done"), row("b", "done"), row("c", "queued"), row("d", "running"), row("e", "failed", "Page is locked")])).toEqual([

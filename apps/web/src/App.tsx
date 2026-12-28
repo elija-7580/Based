@@ -201,7 +201,7 @@ export function App({ client, history }: { client: StoreClient; history: History
   useEffect(() => {
     if (!ready || !ai) return;
     // BSD-595: Chat-Code vorab laden, damit „Ask AI“ und Autofill sofort wissen, ob ein Modell eingerichtet ist.
-    void loadChatRuntime();
+    loadChatRuntime().catch(() => undefined);
     let stop: (() => void) | undefined, gone = false;
     void import("./tasks/runtime.js").then(({ tasksRuntime }) => {
       if (gone) return;

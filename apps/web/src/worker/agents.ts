@@ -62,7 +62,7 @@ export type AgentAction =
   | { op: "searchTasks"; q: string; limit?: number }
   /** F15: Läufe nach Titel über die ganze Geschichte (der Schnappschuss hält nur die neuesten 200). */
   | { op: "searchRuns"; q: string; limit?: number }
-  | { op: "createRun"; data: NewRun }
+  | { op: "createRun"; data: NewRun; /** Für einen zweiten Versuch: Gibt es den Lauf schon, bleibt es bei einem. */ id?: string }
   | { op: "updateRun"; id: string; patch: RunPatch }
   | { op: "claimRun"; id: string; owner: string }
   /** Rückfrage eines Werkzeugs beantworten (Allow/Deny in der Inbox); nur der Mensch in Based löst das aus. */
@@ -361,7 +361,7 @@ export class AgentHost {
         }
         return hits;
       }
-      case "createRun": return s.createRun(a.data);
+      case "createRun": return (a.id ? s.run(a.id) : undefined) ?? s.createRun(a.data, a.id);
       case "updateRun": return s.updateRun(a.id, a.patch);
       case "claimRun": return s.claimRun(a.id, a.owner);
       case "pendingReviews": return pendingReviews(s.runs());

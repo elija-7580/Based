@@ -233,10 +233,10 @@ function Requests({ target, client, state, onReview, onSetup }: { target: string
   const [problems, setProblems] = useState<Record<string, string>>({});
   // Bis zur Antwort nimmt eine Karte keine zweite Entscheidung an (Astra, E2-025).
   const pending = useRef(new Set<string>());
-  const [waiting, setWaiting] = useState<ReadonlySet<string>>(new Set());
+  const [answering, setAnswering] = useState<ReadonlySet<string>>(new Set());
   const act = (id: string, f: () => Promise<void>) => () => {
     if (pending.current.has(id)) return;
-    const mark = (on: boolean) => { if (on) pending.current.add(id); else pending.current.delete(id); setWaiting(new Set(pending.current)); };
+    const mark = (on: boolean) => { if (on) pending.current.add(id); else pending.current.delete(id); setAnswering(new Set(pending.current)); };
     mark(true);
     setProblems(({ [id]: _, ...rest }) => rest);
     f().catch((e: unknown) => setProblems((all) => ({ ...all, [id]: e instanceof Error ? e.message : String(e) }))).finally(() => mark(false));
@@ -314,7 +314,7 @@ function Requests({ target, client, state, onReview, onSetup }: { target: string
           ) : (
             <VStack ref={list} gap={3} as="ul" className="task-list" aria-label="Tasks">
               {snap.tasks.map((t) => (
-                <TaskCard key={t.id} task={t} target={t.id === target} runs={runsByTask.get(t.id) ?? []} mainCost={mainCost(t)} busy={waiting.has(t.id)} problem={problems[t.id]} projectName={projectName}
+                <TaskCard key={t.id} task={t} target={t.id === target} runs={runsByTask.get(t.id) ?? []} mainCost={mainCost(t)} busy={answering.has(t.id)} problem={problems[t.id]} projectName={projectName}
                   onAnswer={(o) => act(t.id, () => rt.runner.answer(t.id, o))()} onConfirm={act(t.id, () => rt.runner.confirm(t.id))} onDismiss={act(t.id, () => rt.runner.dismiss(t.id))}
                   onUndo={act(t.id, () => rt.runner.undo(t.id))} onRetry={act(t.id, () => rt.runner.retry(t.id))} onOpen={(id) => { location.hash = "page-" + id; }} />
               ))}
