@@ -39,8 +39,8 @@ class BasedUITest {
     private val misses = mutableListOf<String>()
     @get:Rule val test = TestName()
 
-    private fun launch(seed: Boolean = true, mail: Boolean = false, asks: Boolean = false, peers: Boolean = false) {
-        context.startActivity(Intent(context, MainActivity::class.java).putExtra("seed", seed).putExtra("mail", mail).putExtra("asks", asks).putExtra("peers", peers).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+    private fun launch(seed: Boolean = true, mail: Boolean = false, asks: Boolean = false, peers: Boolean = false, speech: String? = null) {
+        context.startActivity(Intent(context, MainActivity::class.java).putExtra("seed", seed).putExtra("mail", mail).putExtra("asks", asks).putExtra("peers", peers).putExtra("speech", speech).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
         if (!seed) return
         // The workspace lies behind the screens and is hidden from the test, so it says in its log that it is filled.
         val end = SystemClock.uptimeMillis() + 180_000
@@ -1095,6 +1095,36 @@ class BasedUITest {
         photo("72g-sent-twice")
         press("chat-model", "the model")
         photo("73-model")
+    }
+
+    /** Speaking into both fields, and what "+" offers in Ask Based. The emulator hears nothing, so the app is told what was said. */
+    @Test fun dictation() {
+        launch(speech = "and tell me what is still open")
+        press("native-ask", "Ask Based")
+        check(wait(id("native-ask-field")) != null, "No field to ask")
+        type("Look at the launch plan")
+        press("dictate", "the microphone")
+        photo("09c-ask-listening")
+        check(find("Look at the launch plan and tell me what is still open", 10) != null, "The words are not in the field")
+        press("dictate", "the microphone")
+        check(wait(By.desc("Dictate")) != null, "It goes on listening")
+        press("ask-menu", "the menu of Ask Based")
+        photo("09d-ask-menu")
+        row("Project")
+        photo("09e-ask-projects")
+        back()
+        row("Close")
+
+        tab("chat")
+        row("Moving the studio")
+        check(wait(id("chat-field"), 10) != null, "The conversation is not drawn by Compose")
+        press("dictate", "the microphone")
+        check(find("and tell me what is still open", 10) != null, "The words are not in the field of the chat")
+        photo("71h-chat-listening")
+        // Sending ends it, and nothing comes after.
+        press("chat-send", "Send")
+        check(wait(By.desc("Dictate")) != null, "It goes on listening after Send")
+        photo("71i-chat-sent")
     }
 
     @Test fun panel() {

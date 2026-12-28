@@ -8,6 +8,7 @@ mod anywhere;
 mod capture;
 mod menu;
 mod player;
+mod privacy;
 mod system_audio;
 use menu::{CHECK_UPDATES, CLOSE_TAB, CLOSE_WINDOW, INSTALL_CLI, REPORT_PROBLEM};
 
@@ -535,6 +536,7 @@ pub fn run() {
             register_voice_note, open_external, video_player_address, take_open_links, power_on_battery, mic_users, clipboard_html, spell_check, spell_learn, spell_ignore,
             anywhere::anywhere_trusted, anywhere::anywhere_context, anywhere::anywhere_insert, anywhere::anywhere_enable,
             anywhere::anywhere_request_access, anywhere::anywhere_dismiss,
+            privacy::mac_access, privacy::mac_access_ask, privacy::mac_access_settings,
             system_audio_status, system_audio_start, system_audio_take, system_audio_stop
         ])
         .setup(|app| {

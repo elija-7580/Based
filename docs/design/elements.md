@@ -543,6 +543,15 @@ Swift. `nativeMirror.ts` liest, was Based gezeichnet hat (Überschrift, Zeile, F
 - **Projects:** je Projekt eine eigene Karte. Oben Ring (`PartRing`, wie `ProgressCircle`), Name fett, Ziel, rechts „3 of 7 done“ oder blau „Needs you“; darunter der nächste Schritt. Der Stand steht nur einmal auf der Karte. Der Filter liegt im Menü neben dem Titel, Chat und Ändern beim Gedrückthalten.
 - **Eigenschaften** (`BasedPropertyRow`): Name links, Wert rechts, in einer Zeile. Menüs öffnen ihr Menü, ein Text wird an seiner Stelle zum Feld, und die Tastatur ist gleich da.
 - **Eingabefeld eines Bereichs** (`Composer`): nur Feld und Senden. Diktieren kann die Tastatur von iOS.
+- **Felder, in denen man mit Based spricht** (Chat und „Ask Based“, in der iPhone- und Android-App, seit 28. 12. 2026, Elija: „es gibt keine
+  Spracheingabe auf dem iPhone“, „keine Auswahlmöglichkeiten, keine Skills“): links „+“ mit allem, was mitgeht (Skill, Projekt, Modell,
+  im Chat dazu Erlaubnis und Befehle), dann „@“, rechts Mikrofon und Senden. Skill und Projekt stehen danach als Marke über dem Text, ein
+  Tipp nimmt sie weg. Der Skill gilt einer Nachricht, das Projekt, bis man es wegnimmt.
+- **Diktieren** (`Dictation.swift`, `Dictation.kt`): Die Worte stehen beim Reden an der Schreibmarke. Solange es zuhört, ist das Zeichen
+  `mic` in `phone-ground` auf einem Kreis in `danger`, 36 in 44, und das leere Feld sagt „Listening…“; kein neuer Ablauf bewegt sich.
+  Tippen, Senden, ein anderer Chat und der Hintergrund beenden es, was dasteht, bleibt. Gesendet wird nie von selbst. Fehler stehen als
+  eine Zeile in `danger` über dem Feld, fehlt die Erlaubnis, mit dem Weg in die Einstellungen. Das Mikrofon unten neben „Ask Based…“
+  bleibt die Sprachnotiz.
 
 #### In SwiftUI (seit 25. 12. 2026)
 
@@ -695,6 +704,7 @@ Compose. Aufbau, Maße, Farben, Zeichen und Figuren sind die der iPhone-App. Abw
 - Die Karte einer Datenbank zeichnet Based selbst aus den Umrissen der Länder (`land.txt`, ohne Straßen). Kein Kartendienst sieht den Ausschnitt.
 - Whiteboards und Graph haben am Rand keinen Gummizug. Im Graph hält man eine Seite und zieht sie weiter, um sie beiseite zu legen; das gilt, solange der Graph offen ist.
 - Den QR-Code zum Verbinden liest das Web, der erste Start tritt so lange beiseite.
+- Beim Diktieren endet Android nach jedem Satz und fängt für Based gleich wieder an; nach zehn Sekunden Stille hört es auf, am iPhone nach dreißig.
 - Anmeldungen bei Google und anderen öffnen den Browser. Sobald man zurück ist, fragt Based nach, ob es geklappt hat.
 - Geprüft: `apps/android/app/src/androidTest`; was das Web beschreibt, prüfen dieselben Specs wie fürs iPhone. Farben: `Look.kt`, geprüft gegen `tokens.json`.
 

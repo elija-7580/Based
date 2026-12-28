@@ -31,13 +31,14 @@ final class BasedUITests: XCTestCase {
     /// `mail`: with a mail server that only lives in the app. `asks`: with a conversation in which an agent asks for permission.
     /// `models`: with a server whose Claude subscription is signed in, also only inside the app.
     /// `pad`: on an iPad, with nothing but a table.
-    private func launch(mail: Bool = false, asks: Bool = false, models: Bool = false, peers: Bool = false, pad: Bool = false, arguments: [String] = []) throws {
+    private func launch(mail: Bool = false, asks: Bool = false, models: Bool = false, peers: Bool = false, pad: Bool = false, speech: String? = nil, arguments: [String] = []) throws {
         app = XCUIApplication()
         app.launchArguments = arguments
         let seed = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "seed", withExtension: "js"))
         let server = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "mail", withExtension: "js"))
         let accounts = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "models", withExtension: "js"))
         app.launchEnvironment["BASED_UI_TEST_SCRIPT"] = try (models ? String(contentsOf: accounts, encoding: .utf8) + "\n" : "") + (asks ? "window.basedAsks = true;\n" : "") + (peers ? "window.basedPeers = true;\n" : "") + (pad ? "window.basedPad = true;\n" : "") + (mail ? String(contentsOf: server, encoding: .utf8) + "\n" : "") + String(contentsOf: seed, encoding: .utf8)
+        app.launchEnvironment["BASED_SPEECH"] = speech
         app.launch()
         XCTAssertTrue(app.images["Examples ready"].waitForExistence(timeout: 120), "The examples did not load")
         if !pad { XCTAssertTrue(app.buttons["tab-home"].waitForExistence(timeout: 8), "No places at the top") }
@@ -1221,6 +1222,80 @@ final class BasedUITests: XCTestCase {
         press(any("chat-model"), "the model")
         pause(1)
         photo("73-model")
+    }
+
+    /// Speaking into both fields, and what "+" offers in Ask Based. The simulator hears nothing, so the app is told what was said.
+    func testDictation() throws {
+        try launch(speech: "and tell me what is still open")
+        let any = { (id: String) in self.app.descendants(matching: .any)[id].firstMatch }
+        let holds = { (field: XCUIElement, words: String) in
+            XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "value CONTAINS %@", words), object: field)], timeout: 10), .completed, "Not in the field: \(field.value ?? "")")
+        }
+        press(app.buttons["native-ask"].firstMatch, "Ask Based…")
+        let ask = any("native-ask-field")
+        XCTAssertTrue(ask.waitForExistence(timeout: 5), "No field to ask")
+        // The field takes the hand by itself. The first keyboard after the start can take a slow machine many seconds.
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 20), "Ask Based opens without the keyboard")
+        ask.typeText("Look at the launch plan")
+        press(any("dictate"), "the microphone")
+        XCTAssertTrue(app.buttons["Stop dictating"].firstMatch.waitForExistence(timeout: 5), "It does not listen")
+        photo("09c-ask-listening")
+        holds(ask, "Look at the launch plan and tell me what is still open")
+        press(app.buttons["Stop dictating"].firstMatch, "the microphone")
+        XCTAssertTrue(app.buttons["Dictate"].firstMatch.waitForExistence(timeout: 5), "It goes on listening")
+        ask.typeText(" now")
+        holds(ask, "what is still open now")
+        press(any("ask-menu"), "the menu of Ask Based")
+        // Its label also says which project is chosen: "Project, None".
+        let project = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Project")).firstMatch
+        XCTAssertTrue(project.waitForExistence(timeout: 5), "No project to choose")
+        photo("09d-ask-menu")
+        press(project, "Project")
+        // The projects open as a menu of their own, beginning with "None".
+        XCTAssertTrue(app.buttons["Newsletter"].firstMatch.waitForExistence(timeout: 5), "No projects in the menu")
+        photo("09e-ask-projects")
+        press(app.buttons["Newsletter"].firstMatch, "the project")
+        XCTAssertTrue(app.buttons["Remove Newsletter"].firstMatch.waitForExistence(timeout: 5), "The project doesn't stand above the text")
+        photo("09f-ask-project")
+        press(app.navigationBars.buttons["Close"].firstMatch, "Close")
+        XCTAssertTrue(ask.waitForNonExistence(timeout: 5), "The sheet stays")
+
+        tab("Chat")
+        if !find("Moving the studio").waitForExistence(timeout: 10) { tab("Chat") }
+        row("Moving the studio")
+        let chat = any("chat-field")
+        XCTAssertTrue(chat.waitForExistence(timeout: 10), "The conversation is not drawn by SwiftUI")
+        press(any("dictate"), "the microphone")
+        holds(chat, "tell me what is still open")
+        photo("71g-chat-listening")
+        // Sending ends it, and nothing comes after.
+        press(any("chat-send"), "Send")
+        XCTAssertTrue(app.buttons["Dictate"].firstMatch.waitForExistence(timeout: 5), "It goes on listening after Send")
+        pause(1.5)
+        XCTAssertFalse((chat.value as? String ?? "").contains("still open"), "Words came back into the empty field")
+        photo("71h-chat-sent")
+    }
+
+    /// In the largest text the row below a field keeps its places, and the model can still be read.
+    func testFieldsLargest() throws {
+        try launch(arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        let any = { (id: String) in self.app.descendants(matching: .any)[id].firstMatch }
+        let edge = app.windows.firstMatch.frame.maxX
+        press(app.buttons["native-ask"].firstMatch, "Ask Based…")
+        XCTAssertTrue(any("native-ask-field").waitForExistence(timeout: 5), "No field to ask")
+        XCTAssertLessThanOrEqual(any("dictate").frame.maxX, edge, "The microphone of Ask Based is outside")
+        photo("09g-ask-largest")
+        press(app.navigationBars.buttons["Close"].firstMatch, "Close")
+        XCTAssertTrue(any("native-ask-field").waitForNonExistence(timeout: 5), "The sheet stays")
+
+        tab("Chat")
+        if !find("Moving the studio").waitForExistence(timeout: 10) { tab("Chat") }
+        row("Moving the studio")
+        XCTAssertTrue(any("chat-field").waitForExistence(timeout: 10), "The conversation is not drawn by SwiftUI")
+        XCTAssertLessThan(app.buttons["Mention"].firstMatch.frame.height, 50, "The @ grows out of its place")
+        XCTAssertGreaterThan(any("chat-model").frame.width, 90, "Nothing is left of the model's name")
+        XCTAssertLessThanOrEqual(any("chat-send").frame.maxX, edge, "Send is outside")
+        photo("71i-chat-largest")
     }
 
     /// Up and back to the end, again and again: a conversation longer than the screen froze the app on the second way back.
