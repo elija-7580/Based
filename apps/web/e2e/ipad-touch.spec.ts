@@ -4,6 +4,7 @@
 // Datenbank am iPad mit dem Finger (KI-Tester Jonas, 28.12.2026). iOS schluckt einen Tipp, wenn beim Überfahren davor etwas
 // zum Drücken erscheint. Chromium tut das nicht, darum prüft der Test, dass bis zum Klick nichts erscheint.
 import { expect, test, type Page } from "@playwright/test";
+import { readFileSync } from "node:fs";
 import { openShell } from "./native-shell.js";
 
 test.use({ viewport: { width: 820, height: 1180 }, hasTouch: true, isMobile: true });
@@ -67,6 +68,23 @@ test("Die Spalten rücken zusammen, das „+“ für eine neue steht ganz da", a
   await page.setViewportSize({ width: 656, height: 944 });
   const narrow = () => view.getByTestId("table-scroll").evaluate((x) => x.getBoundingClientRect().right);
   await expect.poll(async () => { const b = (await add.boundingBox())!; return b.x + b.width - await narrow(); }).toBeLessThanOrEqual(0);
+});
+
+test("Mit großer Schrift des Systems wächst die Seite als Ganzes und bleibt auf dem Bildschirm", async ({ page }) => {
+  // Dasselbe Skript, das die App dem Web mitgibt (BasedViewController.viewport).
+  const swift = readFileSync(new URL("../../mobile/ios/App/BasedApp.swift", import.meta.url), "utf8");
+  const grow = (width: string, scale: string) => /private var viewport[\s\S]*?return """\n([\s\S]*?)\n\s+"""/.exec(swift)![1]!.replaceAll("\\(width)", width).replaceAll("\\(scale)", scale);
+  const seen = () => page.evaluate(() => [innerWidth, Math.round(visualViewport!.scale * 100), document.documentElement.scrollWidth]);
+  await page.addInitScript(grow("656", "1.2500"));
+  await openShell(page);
+  await expect.poll(seen).toEqual([656, 125, 656]);
+  await page.setViewportSize({ width: 1180, height: 820 });
+  await page.evaluate(grow("944", "1.2500"));
+  await expect.poll(seen).toEqual([944, 125, 944]);
+  await page.evaluate(grow("device-width", "1"));
+  await expect.poll(seen).toEqual([1180, 100, 1180]);
+  // Zwei Finger dürfen danach wieder vergrößern.
+  await expect(page.locator("meta[name=viewport]")).not.toHaveAttribute("content", /maximum-scale/);
 });
 
 test("Nach der Wahl eines Felds zum Sortieren klappt die Richtung nicht von selbst auf", async ({ page }) => {

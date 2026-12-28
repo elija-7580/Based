@@ -392,6 +392,8 @@ final class BasedUITests: XCTestCase {
         photo("95-pad-large-text")
         XCTAssertGreaterThan(word("Hammer").frame.height, plain * 1.15, "The text does not grow")
         XCTAssertFalse(app.buttons["tab-home"].exists, "Large text turns the iPad into a phone")
+        let menu = app.webViews.descendants(matching: .any)["Page menu"].firstMatch
+        XCTAssertLessThanOrEqual(menu.frame.maxX, app.frame.maxX, "With large text the page is wider than the screen")
         tap { cell("Drill", "Price").tap() }
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "One tap does not open the cell with large text")
         photo("95-pad-large-cell")
@@ -402,6 +404,7 @@ final class BasedUITests: XCTestCase {
         pause(2)
         photo("95-pad-large-landscape")
         XCTAssertFalse(app.buttons["tab-home"].exists, "Large text turns the iPad into a phone in landscape")
+        XCTAssertLessThanOrEqual(menu.frame.maxX, app.frame.maxX, "With large text the page is wider than the screen in landscape")
     }
 
     func testWalk() throws {
