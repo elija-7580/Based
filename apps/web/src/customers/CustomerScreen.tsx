@@ -53,7 +53,7 @@ import "./customers.css";
 const DAY_MS = 86_400_000;
 type Field = "name" | "domains" | "description" | "email" | "phone" | "linkedin" | "company" | "title";
 /** Was ein eigener Abschnitt der Seite schon zeigt, steht nicht noch einmal unter „Connected“. */
-const SHOWN: ReadonlySet<string> = new Set(["task", "project", "file", "folder", "page"]);
+const SHOWN: ReadonlySet<string> = new Set(["task", "file", "folder"]);
 
 /** So lange hält eine Seite, die an einem Abschnitt geöffnet wurde, ihn oben, während darüber noch geladen wird. */
 const FOLLOW_MS = 3_000;

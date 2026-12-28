@@ -48,7 +48,8 @@ export function RecordLinked({ client, state, id, name, kind, now, max = 30, rea
     client.customers<LinkedItem[]>({ op: "linked", id }).then((r) => { if (live) { setFailed(false); setItems(r); } }, () => { if (live) setFailed(true); });
     return () => { live = false; };
   }, [client, id, state.ready, state.titles, state.outline, revision, version, attempt, setFailed]);
-  const mine = (items ?? []).filter((i) => TYPES[kind].includes(i.type));
+  // Projekte und Seiten, die direkt hier hängen, zeigt „Connected“; hier nur die an den Personen einer Firma.
+  const mine = (items ?? []).filter((i) => TYPES[kind].includes(i.type) && (i.via || (i.type !== "project" && i.type !== "page")));
   const { shown, toggle } = useBasedShowMore(mine, max, kind);
   const refresh = () => window.dispatchEvent(new Event("based:relations-changed"));
   const step = async (run: () => Promise<boolean>) => {
@@ -70,7 +71,7 @@ export function RecordLinked({ client, state, id, name, kind, now, max = 30, rea
       <div className="cust-section-head">
         <h2 className="t-section">{kind === "tasks" ? "Tasks" : "Files"}</h2>
         {readOnly || adding ? null : <span className="cust-actions">
-          <BasedButton label="Link…" variant="ghost" ariaLabel={kind === "tasks" ? "Link a task or project" : "Link a file or page"} onClick={() => setPicking(true)} />
+          <BasedButton label="Link…" variant="ghost" ariaLabel={kind === "tasks" ? "Link a task" : "Link a file or folder"} onClick={() => setPicking(true)} />
           {kind === "tasks" ? <BasedButton label="New task" variant="ghost" {...(keyed ? { keys: ACTION_KEYS.create } : {})} icon={<Icon name="plus" size={16} />} onClick={() => setAdding(true)} /> : null}
         </span>}
       </div>
@@ -90,7 +91,7 @@ export function RecordLinked({ client, state, id, name, kind, now, max = 30, rea
         </ul>
       )}
       {toggle}
-      {picking ? <ObjectPicker client={client} types={TYPES[kind]} title="Link to…" subtitle={name} action="Link" exclude={[id, ...mine.map((i) => i.id)]} testID="customer-link-dialog" onClose={() => setPicking(false)}
+      {picking ? <ObjectPicker client={client} types={TYPES[kind].filter((t) => t !== "project" && t !== "page")} title="Link to…" subtitle={name} action="Link" exclude={[id, ...(items ?? []).map((i) => i.id)]} testID="customer-link-dialog" onClose={() => setPicking(false)}
         onPick={async (o) => {
           const r = await client.linkObjects(id, o.id);
           setPicking(false);

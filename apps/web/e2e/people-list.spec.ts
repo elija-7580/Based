@@ -168,10 +168,17 @@ for (const theme of ["light", "dark"] as const) {
     await page.keyboard.press("ControlOrMeta+z");
     await expect(row).toBeVisible();
 
-    await page.getByTestId("connected").getByRole("button", { name: /^Link…/ }).click();
-    await page.getByTestId("connected-link-dialog").getByRole("searchbox").fill("Welcome");
+    // Verbunden wird unter „Connected“: ein Ordner steht danach unter Files, eine Seite bleibt dort
+    await page.evaluate(() => (globalThis as unknown as { __based: { client: { drive: (q: unknown) => Promise<unknown> } } }).__based.client.drive({ op: "createFolder", name: "Offers" }));
+    const connected = page.getByTestId("connected"), search = page.getByTestId("connected-link-dialog").getByRole("searchbox");
+    await connected.getByRole("button", { name: /^Link…/ }).click();
+    await search.fill("Welcome");
     await page.getByTestId("object-picker-hit").first().click();
-    await expect(page.getByTestId("customer-files-list")).toContainText("Welcome");
+    await expect(connected.getByRole("group", { name: "Pages" })).toContainText("Welcome");
+    await connected.getByRole("button", { name: /^Link…/ }).click();
+    await search.fill("Offers");
+    await page.getByTestId("object-picker-hit").first().click();
+    await expect(page.getByTestId("customer-files-list")).toContainText("Offers");
     await fits(page, "files", theme, browserName);
 
     // Eine Mail öffnet sich in Mail, „Zurück“ landet wieder am Abschnitt
