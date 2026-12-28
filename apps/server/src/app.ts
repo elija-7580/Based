@@ -502,7 +502,7 @@ export function createApp(opts: AppOptions): App {
       return { status: 200, jsonText: pageJSON(page, { ...sync.lineageOf(page.records), ...bootFor(url) }) };
     }), { access: "shared" });
   // Nur für Geräte des Besitzers: Gäste und Mitglieder holen ihren Ausschnitt weiter über `pull` (Rechte je Record).
-  router.add("GET", "/sync/v2/first", ({ url, req }) =>
+  if (sync.firstPull) router.add("GET", "/sync/v2/first", ({ url, req }) =>
     handle(() => {
       sameProtocol(req);
       const records = sync.first(url.searchParams.get("page") ?? undefined);

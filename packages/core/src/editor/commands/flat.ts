@@ -358,8 +358,24 @@ function write(store: WorkspaceStore, made: Focus | undefined, text: string): Fo
 }
 
 function typed(store: WorkspaceStore, id: string, from: number, to: number, insert: string, breaks: string, marks?: Marks): Focus | undefined {
-  // Mehrere Absätze auf einmal (Diktat, Textbaustein): Klartext, nichts wird aus Zeichen zur Überschrift.
-  if (breaks.includes("\n")) return insertContent(store, { blockId: id, from, to }, { text: insert, plainOnly: true });
+  const parts = breaks.split("\n");
+  // Sehr viel auf einmal ist eine Kopie: Klartext, leere Zeilen fallen weg.
+  if (parts.length > 200) return insertContent(store, { blockId: id, from, to }, { text: insert, plainOnly: true });
+  // Mehrere Absätze auf einmal: Wer schnell tippt, schickt „Ende.⏎Neu“ in einem Stück, genauso Diktat und Textbaustein. Jeder
+  // Umbruch ist die Eingabetaste, auch der erste und der letzte. Nur was ganz zuletzt kommt, kann noch ein Kürzel sein.
+  if (parts.length > 1) return store.atomic("Typing", () => {
+    let at: Focus | undefined = { blockId: id, range: { from, to } };
+    for (const [i, part] of parts.entries()) {
+      if (!at || "selected" in at) return at;
+      const [a, z]: [number, number] = "offset" in at ? [at.offset, at.offset] : [at.range.from, at.range.to];
+      const text = part.replaceAll(FLAT_BREAK, "\n");
+      if (i === parts.length - 1) return text ? typed(store, at.blockId, a, z, text, part, marks) ?? at : at;
+      const put: Focus | undefined = text ? replaceText(store, { blockId: at.blockId, from: a, to: z }, text, { coalesce: null, ...(marks ? { marks } : {}) }) : at;
+      if (!put || "selected" in put) return put;
+      at = "offset" in put ? splitBlock(store, put.blockId, put.offset) : splitBlock(store, put.blockId, put.range.from, put.range.to);
+    }
+    return at;
+  });
   const f = replaceText(store, { blockId: id, from, to }, insert, { ...(insert.length > 1 ? { coalesce: null } : {}), ...(marks ? { marks } : {}) });
   if (!f || !("offset" in f) || from !== to) return f;
   const last = insert.at(-1)!;

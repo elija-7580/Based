@@ -382,6 +382,12 @@ html[data-phone] .project-chat .chat-contexts { flex-wrap: wrap; }
 .talk-offer { margin-top: var(--space-5); padding-top: var(--space-4); border-top: 1px solid var(--line); }
 .talk-offer p { max-width: 34rem; margin: 0 0 var(--space-2); }
 .talk-offer span { display: flex; gap: var(--space-2); }
-html[data-agent-button] :is(.content, .home-side, .home-beside, .inbox-list, .inbox-preview, .foryou-main, .mail-fill, .mail-reader-scroll, .lib-list, .agents-col, .gx-side, .cal-tasks, .cal-side,
-  .drive-file-side, .project-page-scroll, .page-database .dbui-scroll, .page-database .dbui-board-scroll) { padding-bottom: calc(var(--control-md) + var(--space-6)); }
+/* Listen enden mit etwas Platz für ihn. Was in .content liegt und eine klebende Fußzeile hat (Seite im Kalender), bekommt
+   keinen eigenen Abstand: Er höbe die Fußzeile an, und darunter schauten Zeilen hervor. Die Summenzeile einer Tabelle
+   rückt deshalb mit der ganzen Tabelle hoch. Auf Home hält .home-side schon Platz für das Feld darunter (overview.css). */
+html[data-agent-button] .content { padding-bottom: calc(var(--control-md) + var(--space-2)); }
+html[data-agent-button] :is(.home-beside, .inbox-list, .inbox-preview, .foryou-main, .mail-fill, .mail-reader-scroll, .lib-list, .agents-col, .gx-side,
+  .drive-file-side, .project-page-scroll, .page-database .dbui-scroll:not(:has(.dbui-tfoot)), .page-database .dbui-board-scroll) { padding-bottom: calc(var(--control-md) + var(--space-6)); }
+html[data-agent-button] .page-database .dbui-scroll:has(.dbui-tfoot) { margin-bottom: calc(var(--control-md) + var(--space-2)); }
+@container home (max-width: 38rem) { html[data-agent-button]:not([data-phone]) .home .home-bottom { padding-bottom: calc(var(--control-md) + var(--space-2)); } }
 @media print { .agent-tab { display: none; } }

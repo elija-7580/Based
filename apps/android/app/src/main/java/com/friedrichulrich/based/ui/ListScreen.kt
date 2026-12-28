@@ -39,8 +39,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -56,6 +56,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -311,13 +312,14 @@ private fun EntryField(store: Store, entry: RowEntry, label: String, place: Stri
     LaunchedEffect(entry.calls) { if (entry.calls != first || entry.returned == null) { focus.requestFocus(); keyboard?.show() } }
     // Another group may have the field by the time this one has lost the keyboard.
     val mine = entry.at == place
-    val text = if (mine) entry.words else ""
+    val field = if (mine) entry.line else entry.blank
+    LaunchedEffect(mine) { if (mine) snapshotFlow { entry.words }.collect { if (entry.at == place) entry.keep() } }
     Column(modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             Box(Modifier.size(28.dp), Alignment.Center) { StateDisc("open", 21.dp) }
-            BasicTextField(text, { if (entry.at == place) entry.words = it }, Modifier.weight(1f).semantics { testTag = "list-entry" }.focusRequester(focus).onFocusChanged { if (it.isFocused) seen = true else if (seen) { seen = false; if (entry.at == place) entry.close() } }, singleLine = true,
+            BasicTextField(field, Modifier.weight(1f).semantics { testTag = "list-entry" }.focusRequester(focus).onFocusChanged { if (it.isFocused) seen = true else if (seen) { seen = false; if (entry.at == place) entry.close() } }, lineLimits = TextFieldLineLimits.SingleLine,
                 textStyle = Type.body.copy(color = palette.text), cursorBrush = SolidColor(palette.accent), keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Next),
-                keyboardActions = KeyboardActions { if (entry.at == place) { if (entry.words.isNotBlank()) store.haptics.play(Haptics.Kind.Light); entry.add() } }, decorationBox = { field -> Box { if (text.isEmpty()) Words(label, color = palette.quiet, lines = 1); field() } })
+                onKeyboardAction = { if (entry.at == place) { if (entry.words.isNotBlank()) store.haptics.play(Haptics.Kind.Light); entry.add() } }, decorator = { inner -> Box { if (field.text.isEmpty()) Words(label, color = palette.quiet, lines = 1); inner() } })
         }
         if (mine) entry.said.forEach { Words(it, Modifier.padding(start = 56.dp, end = 16.dp, bottom = 10.dp).semantics { testTag = "list-entry-said" }, Type.foot, palette.quiet) }
     }
@@ -388,7 +390,7 @@ private fun Board(shell: Shell, name: String, list: ListModel, entry: String?, s
                         }
                         // Not among the cards: the column may have been pushed up.
                         list.create?.takeIf { entry == section.id }?.let { field(it, section.id, Modifier.padding(horizontal = 8.dp).padding(bottom = 8.dp).background(palette.card, Tile)) }
-                        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = room.bottom + 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        LazyColumn(Modifier.fillMaxSize().overKeys(), contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = roomBelow() + 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(store.rows(section.rows, "list:" + list.page).distinctBy { it.id }, { it.id }) { row ->
                                 BoardCard(store, row, list.seat, Modifier.animateItem()) { others(store, list, section, row) }
                             }
