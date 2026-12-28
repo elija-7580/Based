@@ -28,7 +28,7 @@ const run = async (hits: unknown[], commands?: () => { id: string; label: string
   const wait = new Promise((r) => { answer = r; });
   let state = { ready: true, titles: new Map(), status: { state: "ready" } } as unknown as ShellState;
   const heard = new Set<() => void>();
-  const client = new Proxy({}, { get: (_, k) => k === "getState" ? () => state : k === "subscribe" ? (f: () => void) => { heard.add(f); return () => { heard.delete(f); }; } : typeof k === "string" && /find|search/i.test(k) ? () => wait : async () => undefined }) as unknown as StoreClient;
+  const client = new Proxy({}, { get: (_, k) => k === "getState" ? () => state : k === "subscribe" ? (f: () => void) => { heard.add(f); return () => { heard.delete(f); }; } : k === "searchChats" ? async () => [] : typeof k === "string" && /find|search/i.test(k) ? () => wait : async () => undefined }) as unknown as StoreClient;
   const onOpen = vi.fn(), onCommand = vi.fn();
   const host = document.body.appendChild(document.createElement("main"));
   const root = createRoot(host);
