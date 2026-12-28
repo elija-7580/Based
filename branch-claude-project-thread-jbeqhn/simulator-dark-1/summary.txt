@@ -1,4 +1,7 @@
 ** TEST BUILD SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testDictation]' started.
-Test Case '-[BasedUITests.BasedUITests testDictation]' passed (119.957 seconds).
+Test Case '-[BasedUITests.BasedUITests testDictation]' passed (150.835 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testFieldsLargest]' started.
+Test Case '-[BasedUITests.BasedUITests testFieldsLargest]' passed (78.550 seconds).
 ** TEST EXECUTE SUCCEEDED **
