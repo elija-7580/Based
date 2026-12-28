@@ -133,7 +133,8 @@ function Filler({ p }: { p: FormRenderProps }) {
     <form className="db-form-fill" noValidate onSubmit={(e) => { e.preventDefault(); send(); }} onKeyDown={onKeyDown}>
       <VStack gap={5}>
         <VStack gap={1}>
-          <Heading level={2}>{formTitle(p.view)}</Heading>
+          {/* In einer App steht der Name schon am Baustein; nur ein eigener Titel kommt dazu */}
+          {p.fill && formTitle(p.view) === p.view.name ? null : <Heading level={2}>{formTitle(p.view)}</Heading>}
           {description && <Text type="supporting" display="block">{description}</Text>}
         </VStack>
         {submitted > 0 && (
@@ -154,11 +155,11 @@ function Filler({ p }: { p: FormRenderProps }) {
 
 export function FormView(p: FormRenderProps) {
   const [mode, setMode] = useState<"edit" | "fill">(p.locked ? "fill" : "edit");
-  const shown = p.locked ? "fill" : mode;
+  const shown = p.locked || p.fill ? "fill" : p.fill === false ? "edit" : mode;
   return (
     <div className="db-form-scroll">
     <div className="db-form" data-testid="form-view" data-mode={shown}>
-      {!p.locked && (
+      {!p.locked && p.fill === undefined && (
         <BasedSwitcher label="Form mode" value={shown} onChange={(v) => setMode(v === "fill" ? "fill" : "edit")}
           items={[{ id: "edit", label: "Edit form" }, { id: "fill", label: "Fill out" }]} />
       )}

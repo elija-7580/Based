@@ -81,19 +81,23 @@ const write = (tx: Tx, id: string, data: AppData) => tx.update(id, (b) => { b.pr
 /** Verknüpfte Ansicht unter der App; ihre Startansicht richtet sich nach `view`. */
 export function linkView(store: WorkspaceStore, appID: string, databaseID: string, view = "table", blockID = newID()): string {
   if (!liveDatabase(store, databaseID)) throw new Error("This database no longer exists.");
-  // Ein Formular ohne gewählte Felder zeigt alle beschreibbaren: genau richtig als Anfang.
   const made = dbops.createLinkedView(store, databaseID, "b:" + appID, view, { blockID });
   if (!made) throw new Error("This database can’t be shown.");
   // `createLinkedView` legt anders als „Ansicht hinzufügen“ keine Spalten an: ein Kalender ohne Datum bliebe leer.
   const v = store.views.get(made.viewID)!, db = store.databases.get(databaseID)!;
   if ((view === "calendar" || view === "timeline") && !v.datePropertyID) throw new Error(`“${dbTitle(store, databaseID)}” has no date to place entries on.`);
   if (view === "board" && !v.groupBy?.propertyID) throw new Error(`“${dbTitle(store, databaseID)}” has no status or select to group a board by.`);
+  // Ein Formular fragt anfangs alles, was man eintragen kann; was zu viel ist, nimmt man beim Bauen heraus.
+  if (view === "form") dbops.updateView(store, made.viewID, (x) => { x.properties = db.properties.map((p) => ({ id: p.id, visible: p.type === "title" || (ASKED.has(p.type) && !KEPT.has(p.id)) })); });
   // Archivierte Firmen und Personen gehören nicht in eine App; der Filter steht sichtbar in der Ansicht.
   const archived = db.properties.find((p) => p.id === "crmArchived");
   if (archived && view !== "form") dbops.updateView(store, made.viewID, (x) => { x.filter = notArchived(archived.id); });
   return blockID;
 }
 
+/** Fragen eines neuen Formulars. Haken und Daten, die Based selbst führt, gehören nicht dazu. */
+const ASKED: ReadonlySet<string> = new Set(["text", "number", "select", "multiSelect", "status", "date", "url", "email", "phone", "place"]);
+const KEPT: ReadonlySet<string> = new Set(["crmLastInteraction", "crmLastContacted", "crmArchived", "crmOutcome"]);
 const notArchived = (propertyID: string) => ({ combinator: "and", items: [{ condition: { _0: { id: newID(), propertyID, op: "equals", value: { bool: { _0: false } } } } }] }) as NonNullable<DatabaseView["filter"]>;
 const dbTitle = (store: WorkspaceStore, id: string) => { const db = store.databases.get(id); return db ? (typeof db.title === "string" ? db.title : db.title.map((r) => r.t ?? "").join("")) || "Untitled" : "Untitled"; };
 

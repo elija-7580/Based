@@ -32,7 +32,7 @@ export interface EditPanelProps {
   edit: (...edits: AppEdit[]) => Promise<boolean>;
 }
 
-const Group = ({ title, children }: { title: string; children: ReactNode }) => <section className="app-panel-group"><h3 className="t-heading">{title}</h3>{children}</section>;
+const Group = ({ title, children }: { title: string; children: ReactNode }) => <section className="app-panel-group"><h3 className="t-section">{title}</h3>{children}</section>;
 
 /** Name mit eigenem Entwurf: gespeichert wird beim Verlassen oder mit Enter, nicht bei jedem Buchstaben. */
 function NameField({ label, value, placeholder, allowEmpty = false, onSave }: { label: string; value: string; placeholder?: string; allowEmpty?: boolean; onSave: (v: string) => unknown }) {
@@ -103,7 +103,7 @@ function PageTab({ store, app, page, databases, onAddPage, onOpenPageOf, onOpenP
         onChange={(id) => void edit({ do: "page", pageID: page.id, list: id || null })} />
       <p className="t-meta">Blocks follow the entry you choose in the list.</p>
     </Group>
-    {list && View ? <Group title="Filter and sort the list"><div className="app-panel-view"><View store={store} blockID={list.blockID} databaseID={list.databaseID} readOnly={false} onOpenPage={onOpenPage} /></div></Group> : null}
+    {list && View ? <Group title="What the list shows"><div className="app-panel-view"><View store={store} blockID={list.blockID} databaseID={list.databaseID} readOnly={false} inApp="edit" onOpenPage={onOpenPage} /></div></Group> : null}
     <Group title="Pages">
       <ul className="apps-rows">{app.pages.map((x) => <li key={x.id}><BasedLinkRow label={x.name} icon={<Icon name="page" size={16} />} {...(x.id === page.id ? { meta: "Open" } : {})} onClick={() => onOpenPageOf(x.id)} /></li>)}</ul>
       <div className="app-panel-actions">

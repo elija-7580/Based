@@ -50,6 +50,8 @@ export interface FormRenderProps {
   db: Database;
   view: DatabaseView;
   locked: boolean;
+  /** Nur ausfüllen, ohne Umschalter (Baustein einer eigenen App); `false`: nur bearbeiten. */
+  fill?: boolean | undefined;
   /** Anzahl der Antworten (Zeilen laut Filter der Ansicht). */
   responses: number;
 }

@@ -25,14 +25,31 @@
 .app-row-head { display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-md); padding-bottom: var(--space-4); }
 .app-row-head > h2 { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .app-blocks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-6); row-gap: var(--space-5); align-items: start; }
-.app-block { position: relative; min-width: 0; padding-top: var(--space-3); border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: var(--space-2); }
+.app-block { position: relative; min-width: 0; padding-top: var(--space-2); border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: var(--space-1); }
 .app-block[data-width="full"] { grid-column: 1 / -1; }
-.app-block-head { display: flex; align-items: center; min-height: var(--space-5); }
+.app-block-head { display: flex; align-items: center; min-height: var(--control-md); }
 .app-block-head > h3 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .app-block-body { min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: var(--space-2); }
 .app-block-body > button, .app-note > button { align-self: flex-start; }
 .app-note { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; }
 .app-notes { min-width: 0; }
+.app-block-head > button { margin-inline-start: auto; opacity: 0; transition: opacity var(--duration-fast) var(--ease-out); }
+.app-block:hover .app-block-head > button, .app-block-head > button:focus-visible { opacity: 1; }
+@media (hover: none) { .app-block-head > button { opacity: 1; } }
+.app-block-body .dbui-root { --dbui-inset: 0px; }
+/* Ohne Kopf darüber fällt die Linie der ersten Bausteine mit der unter den Reitern zusammen */
+:not([data-editing]) > .app-frame .app-main:not([data-row]) { padding-top: 0; }
+:not([data-editing]) > .app-frame .app-main:not([data-row]) > .app-blocks { margin-top: -1px; }
+.app-actions { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+/* Beim Bauen stehen die Werkzeuge der gewählten Ansicht immer da, nicht erst unter dem Zeiger */
+:is(.app-block[data-selected], .app-panel-view) .dbui-root.inline .dbui-head.untitled :is(.dbui-toolbar, .dbui-actions) { opacity: 1; box-shadow: none; }
+.app-block-body .dbui-body .dbui-empty { padding: var(--space-1) var(--space-3); text-align: start; }
+/* Schmale Bausteine: der Name geht vor, dahinter höchstens ein Feld */
+.app-block-body .dbui-body { container: dbui-body / inline-size; }
+@container dbui-body (max-width: 27.99rem) {
+  .app-block-body .dbui-list-title { flex: 1 0 50%; }
+  .app-block-body .dbui-list-prop:nth-of-type(n + 2) { display: none; }
+}
 @container app-main (max-width: 38rem) { .app-blocks { grid-template-columns: minmax(0, 1fr); } }
 
 /* Bauen */
@@ -49,7 +66,11 @@
 .app-panel-group { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-3); min-width: 0; }
 .app-panel-group > button { align-self: flex-start; }
 .app-panel-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
-.app-panel-view { min-width: 0; max-height: 24rem; overflow: auto; }
+/* Von der Liste stehen hier nur Filter und Sortierung, ihre Zeilen zeigt die Seite */
+.app-panel-view { min-width: 0; }
+.app-panel-view .dbui-body, .app-panel-view .dbui-tabs, .app-panel-view :is(.dbui-split, .dbui-open-full, .dbui-rowcount) { display: none; }
+.app-panel-view .dbui-actions { flex-wrap: wrap; margin-inline-start: 0; }
+
 .app-add-off { display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-md); }
 .app-add-off > :last-child { margin-inline-start: auto; }
 .app-icons { display: flex; flex-wrap: wrap; gap: var(--space-1); }

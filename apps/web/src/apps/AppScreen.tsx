@@ -7,7 +7,7 @@ import { QueryEngine, dbops, titleOf, type WorkspaceStore } from "@based/core";
 import type { AppDatabase, AppEdit } from "@based/brain/apps";
 import { appInfo, liveDatabase, type AppBlock, type AppInfo, type AppPage } from "@based/brain/apps/model";
 import { BasedButton, BasedEmpty, BasedIconButton, BasedPicker, BasedSwitcher } from "@based/ui/astryx";
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
 import { LoadProblem } from "../components/LoadProblem.js";
 import { Icon } from "../icons.js";
 import { ACTION_KEYS } from "../shell/actionKeys.js";
@@ -114,7 +114,7 @@ function Loaded({ client, state, store, app, pageID, rowID, onSettle, onNavigate
 
   return (
     <div className="app-screen" ref={(el) => { root.current = el; }} data-editing={editing ? "" : undefined} data-testid="app-screen" data-app={app.id}>
-      <AreaActions main={readOnly ? undefined : editing ? { label: "Done", onClick: toggle, keys: ACTION_KEYS.edit } : { label: "Edit app", onClick: toggle, keys: ACTION_KEYS.edit }}
+      <AreaActions main={readOnly ? undefined : editing ? { label: "Done", icon: <Icon name="check" size={16} />, onClick: toggle, keys: ACTION_KEYS.edit } : { label: "Edit app", icon: <Icon name="edit" size={16} />, onClick: toggle, keys: ACTION_KEYS.edit }}
         more={readOnly ? undefined : [
           { label: "Duplicate app", onSelect: () => { const id = newID(); void changeApp(client, { op: "duplicate", id: app.id, newID: id }, "App duplicated").then((ok) => { if (ok) onNavigate({ name: "app", id }); }); } },
           {},
@@ -128,10 +128,13 @@ function Loaded({ client, state, store, app, pageID, rowID, onSettle, onNavigate
           </div> : null}
           <div className="app-panes">
             {listShown ? <ListPane key={page!.id} store={store} db={listDB} view={view} rows={rows} search={search} onSearch={setSearch} name={listName} rowID={current} readOnly={readOnly} onPick={pick} opens={!split} adding={adding} onAdding={setAdding} /> : null}
-            {pageShown ? <main className="app-main" data-testid="app-page">
+            {pageShown && listDB && !rows.length && !row && !editing ? <main className="app-main" data-testid="app-page">
+              <BasedEmpty icon={<Icon name="plus" size={20} />} headingLevel={2} title={`Nothing in ${listName} yet`} description="Add the first entry, and everything about it shows up here."
+                {...(readOnly ? {} : { action: { label: "Add entry", onClick: () => setAdding(true) } })} />
+            </main> : pageShown ? <main className="app-main" data-testid="app-page" data-row={row ? "" : undefined}>
               {row ? <header className="app-row-head">
                 {!split && !editing ? <BasedIconButton label={`Back to ${listName}`} icon={<Icon name="back" size={16} />} onClick={back} /> : null}
-                <h2 className="t-title">{row.title}</h2>
+                <h2 className="t-heading">{row.title}</h2>
                 <BasedButton label="Open page" variant="ghost" onClick={() => onOpenPage(row.id)} />
               </header> : null}
               <Blocks {...{ client, store, page, row, readOnly, onNavigate, onOpenPage, editing, selected, select, edit }} onDropNew={(key, to) => { const a = ADDABLE.find((x) => x.key === key); if (a) void add(a, to); }} />
@@ -215,14 +218,15 @@ function Blocks({ page, editing, selected, select, edit, onDropNew, ...rest }: B
     <div className="app-blocks" ref={grid} onDragOver={(e) => { if (editing && e.dataTransfer.types.includes(DRAG)) e.preventDefault(); }} onDrop={dropped}
       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDrop(undefined); }}>
       {blocks.map((b, i) => {
-        const name = blockLabel(store, b), on = editing && selected === b.id;
+        const name = blockLabel(store, b), on = editing && selected === b.id, db = b.kind === "database" ? liveDatabase(store, b.databaseID) : undefined;
         return (
           <section key={b.id} className="app-block" aria-label={name} data-block={b.id} data-kind={b.kind} data-width={b.width ?? "half"} data-selected={on ? "" : undefined} data-drop={drop?.id === b.id ? (drop.after ? "after" : "before") : undefined}
             {...(editing ? { tabIndex: 0, onKeyDown: (e: KeyboardEvent) => onKey(e, b, i), onClick: () => { if (!on) select(b.id); } } : {})} onDragOver={(e) => over(e, b)}>
             <header className="app-block-head" draggable={editing} onDragStart={(e) => { e.dataTransfer.setData(DRAG, b.id); e.dataTransfer.effectAllowed = "copyMove"; }} onDragEnd={() => setDrop(undefined)}>
-              <h3 className="t-heading">{name}</h3>
+              <h3 className="t-section">{name}</h3>
+              {!editing && db ? <BasedIconButton label={`Open ${databaseName(store, db.id)}`} icon={<Icon name="right" size={16} />} onClick={() => rest.onOpenPage(db.blockID)} /> : null}
             </header>
-            <Quiet still={editing && !on}><BlockBody {...rest} page={page} block={b} /></Quiet>
+            <Quiet still={editing && !on}><Suspense fallback={<p className="t-desc" aria-busy="true">Loading…</p>}><BlockBody {...rest} tools={on} page={page} block={b} /></Suspense></Quiet>
           </section>
         );
       })}

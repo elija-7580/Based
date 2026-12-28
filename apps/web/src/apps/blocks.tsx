@@ -33,6 +33,8 @@ export interface BlockProps {
   /** Links gewählte Zeile. */
   row: Row | undefined;
   readOnly: boolean;
+  /** Gerade beim Bauen gewählt: die Ansicht zeigt ihre Werkzeuge. */
+  tools: boolean;
   onNavigate: Navigate;
   onOpenPage: (id: string) => void;
 }
@@ -55,7 +57,7 @@ export function BlockBody(p: BlockProps) {
   }
 }
 
-function DatabaseBlock({ store, page, block, row, readOnly, onOpenPage }: BlockProps) {
+function DatabaseBlock({ store, page, block, row, readOnly, tools, onOpenPage }: BlockProps) {
   const db = liveDatabase(store, block.databaseID), rel = relationOf(store, page, block);
   const following = follows(page, block), relID = rel?.id, rowID = row?.id;
   // Dieselbe Datenbank wie die Liste: dann zeigt der Baustein alle Zeilen, es gibt keine Relation zu sich selbst.
@@ -63,7 +65,7 @@ function DatabaseBlock({ store, page, block, row, readOnly, onOpenPage }: BlockP
   const View = slots.DatabaseView;
   if (!db || !block.viewBlockID || !store.blocks.has(block.viewBlockID)) return <Note>This database was deleted.</Note>;
   if (following && !rel) return <Note>{`${databaseName(store, db.id)} has no relation to ${databaseName(store, page.list!.databaseID) ?? "the list"}. Add one, or let this block show everything.`}</Note>;
-  return View ? <View store={store} blockID={block.viewBlockID} databaseID={db.id} readOnly={readOnly} onOpenPage={onOpenPage} {...(scope ? { scope } : {})} /> : null;
+  return View ? <View store={store} blockID={block.viewBlockID} databaseID={db.id} narrowList readOnly={readOnly} inApp={tools ? "edit" : "use"} onOpenPage={onOpenPage} {...(scope ? { scope } : {})} /> : null;
 }
 
 function DetailsBlock({ store, page, row, readOnly, onOpenPage }: BlockProps) {
@@ -110,9 +112,9 @@ const mailRoute = (c: Conversation): Route => {
   return ref?.type === "mail" ? { name: "mail", thread: ref.id } : { name: "mail" };
 };
 
-function Rows<T>({ items, noun, label, children }: { items: readonly T[]; noun: string; label: string; children: (item: T, index: number) => ReactNode }) {
+function Rows<T>({ items, noun, label, action, children }: { items: readonly T[]; noun: string; label: string; action?: ReactNode; children: (item: T, index: number) => ReactNode }) {
   const { shown, toggle } = useBasedShowMore(items, LIMIT, noun);
-  return <><ul className="apps-rows" aria-label={label}>{shown.map((item, i) => <li key={i}>{children(item, i)}</li>)}</ul>{toggle}</>;
+  return <><ul className="apps-rows" aria-label={label}>{shown.map((item, i) => <li key={i}>{children(item, i)}</li>)}</ul>{toggle || action ? <div className="app-actions">{toggle}{action}</div> : null}</>;
 }
 
 /** Ob es überhaupt ein Mailkonto gibt; `undefined`, solange das nicht feststeht. */
@@ -143,8 +145,7 @@ function Threads({ who, title, onNavigate }: { who: Who; title: string; onNaviga
   const write = <BasedButton label="Write mail" variant="ghost" onClick={() => void writeMailTo(who.emails.slice(0, 1), () => onNavigate({ name: "mail" }))} />;
   if (!value.length) return <Note action={write}>{`No mail with ${title} yet.`}</Note>;
   return <>
-    <Rows items={value} noun="conversations" label={`Mail with ${title}`}>{(c) => <BasedLinkRow label={c.title} snippet={c.detail ?? ""} meta={relativeTime(c.atMs, now)} onClick={() => onNavigate(mailRoute(c))} />}</Rows>
-    {write}
+    <Rows items={value} noun="conversations" label={`Mail with ${title}`} action={write}>{(c) => <BasedLinkRow label={c.title} snippet={c.detail ?? ""} meta={relativeTime(c.atMs, now)} onClick={() => onNavigate(mailRoute(c))} />}</Rows>
   </>;
 }
 

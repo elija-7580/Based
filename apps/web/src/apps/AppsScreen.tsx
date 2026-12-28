@@ -7,10 +7,12 @@ import type { AppPreset, AppsOverview } from "@based/brain/apps";
 import type { AppInfo } from "@based/brain/apps/model";
 import { BasedConfirm, BasedEmpty, BasedInlineName, BasedLinkRow, BasedMenu } from "@based/ui/astryx";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { LibraryTabs } from "../components/LibraryTabs.js";
 import { LoadProblem, useRetry } from "../components/LoadProblem.js";
 import { Icon } from "../icons.js";
 import { EmptyDesk } from "../screens/Desk.js";
 import { AreaActions, areaAction } from "../shell/AreaActions.js";
+import { useAreaSidebarShown } from "../shell/areaSidebar.js";
 import { useListKeys } from "../shell/areaKeys.js";
 import { useCreateIntent } from "../shell/createIntent.js";
 import type { Navigate } from "../shell/router.js";
@@ -27,6 +29,7 @@ function Apps({ client, state, onNavigate }: { client: StoreClient; state: Shell
   const { failed, setFailed, retry, attempt } = useRetry();
   const [renaming, setRenaming] = useState<string>();
   const [forget, setForget] = useState<AppInfo>();
+  const sideShown = useAreaSidebarShown();
   const [tick, setTick] = useState(0);
   const root = useRef<HTMLDivElement>(null);
   const reload = useCallback(() => setTick((n) => n + 1), []);
@@ -53,12 +56,13 @@ function Apps({ client, state, onNavigate }: { client: StoreClient; state: Shell
       <AreaActions count={data && apps.length ? <p className="t-meta area-count">{apps.length === 1 ? "1 app" : `${apps.length} apps`}</p> : undefined}
         main={readOnly ? undefined : { label: "New app", items: starters }} />
       <div className="column">
+        {sideShown ? null : <LibraryTabs value="apps" onNavigate={(to) => { if (to !== "apps") onNavigate({ name: to }); }} />}
         {failed ? <LoadProblem what="your apps" retry={retry} /> : null}
         {data && !apps.length && !failed ? <>
           <BasedEmpty figure={<EmptyDesk area="projects" />} headingLevel={2} title="Build your own app"
             description="Put your databases, mail, calendar and tasks on one page, and see everything about the company or person you choose." />
           {readOnly ? null : <section className="apps-section" aria-labelledby="apps-start">
-            <h2 id="apps-start" className="t-heading">Start with</h2>
+            <h2 id="apps-start" className="t-section">Start with</h2>
             <ul className="apps-rows" data-testid="apps-start">
               {PRESETS.map((p) => <li key={p.id}><BasedLinkRow label={p.label} snippet={p.description} icon={<Icon name={p.icon} size={16} />} onClick={() => void create(p.id)} /></li>)}
             </ul>
@@ -82,7 +86,7 @@ function Apps({ client, state, onNavigate }: { client: StoreClient; state: Shell
           ))}
         </ul> : null}
         {data?.deleted.length ? <section className="apps-section" aria-labelledby="apps-deleted">
-          <h2 id="apps-deleted" className="t-heading">Recently deleted</h2>
+          <h2 id="apps-deleted" className="t-section">Recently deleted</h2>
           <ul className="apps-rows" data-testid="apps-deleted">
             {data.deleted.map((a) => <li key={a.id}><BasedLinkRow label={a.name} icon={<Icon name={appIcon(a.icon)} size={16} />} {...(readOnly ? {} : { meta: "Restore" })}
               onClick={() => { if (!readOnly) void run({ op: "restore", id: a.id }, "App restored"); }}

@@ -119,6 +119,8 @@ export interface DatabaseViewProps {
   phone?: boolean | undefined;
   /** Ein Board, dessen Spalten nicht nebeneinander passen, steht als Liste mit denselben Gruppen. Standard `false`. */
   narrowList?: boolean | undefined;
+  /** `false`: ohne Werkzeuge (Filter, Sortierung, Spalten, New), nur die Reiter, wenn es mehrere Ansichten gibt. In eigenen Apps stellt man die Ansicht beim Bauen ein. Standard `true`. */
+  tools?: boolean | undefined;
 }
 
 /** Breite in px, ab der ein Board mit `narrowList` seine Spalten zeigt (vier lesbare Karten). */
@@ -517,7 +519,7 @@ export function taskLayoutSource(view: Pick<View, "updatedAt" | "name" | "stamp"
   return view.stamp?.node === node ? "local" : "remote";
 }
 
-function Inner({ startView, historyEntry, createRowRef, blockID, viewID, onViewChange, showTitle, peek: peekOptions, inline, noun, phone, narrowList }: { startView?: string | undefined; phone?: boolean | undefined; narrowList?: boolean | undefined; historyEntry?: object | undefined; createRowRef?: DatabaseViewProps["createRowRef"]; noun?: readonly [string, string] | undefined; blockID: string; viewID: string | undefined; onViewChange: ((id: string) => void) | undefined; showTitle: boolean; peek: PeekOptions | undefined; inline?: boolean | undefined }) {
+function Inner({ startView, historyEntry, createRowRef, blockID, viewID, onViewChange, showTitle, peek: peekOptions, inline, noun, phone, narrowList, tools = true }: { startView?: string | undefined; phone?: boolean | undefined; narrowList?: boolean | undefined; tools?: boolean | undefined; historyEntry?: object | undefined; createRowRef?: DatabaseViewProps["createRowRef"]; noun?: readonly [string, string] | undefined; blockID: string; viewID: string | undefined; onViewChange: ((id: string) => void) | undefined; showTitle: boolean; peek: PeekOptions | undefined; inline?: boolean | undefined }) {
   const ctx = useDB();
   const { store, db, version } = ctx;
   const views = useMemo(() => {
@@ -694,18 +696,18 @@ function Inner({ startView, historyEntry, createRowRef, blockID, viewID, onViewC
   return (
     <DBContext.Provider value={inner}>
       {/* Inline lässt sich der Titel je Ansicht ausblenden (wie Notions „Show database title“); dann nur noch die Liste. */}
-      <div ref={head} className={"dbui-head" + (titled ? "" : " untitled")}>
+      {tools || views.length > 1 ? <div ref={head} className={"dbui-head" + (titled ? "" : " untitled") + (tools ? "" : " plain")}>
         {titled && <Title />}
         <BasedToolbar label="Database tools" className="dbui-toolbar">
           <Tabs views={views} active={active} onSelect={select} blockID={blockID} inline={inline} listed={narrow} onEdit={setEditView} pill={phone ? { shown: shown.type, onTable: showTable } : undefined} />
-          <Toolbar createRowRef={createRowRef} view={active} search={search} setSearch={setSearch} onNew={onNew} settingsRequest={editView} onSettingsShown={clearEditView} onSelect={select} canDelete={views.length > 1} noun={noun} />
-          {inline && outerOpen ? (
+          {tools ? <Toolbar createRowRef={createRowRef} view={active} search={search} setSearch={setSearch} onNew={onNew} settingsRequest={editView} onSettingsShown={clearEditView} onSelect={select} canDelete={views.length > 1} noun={noun} /> : null}
+          {tools && inline && outerOpen ? (
             <button type="button" className="dbui-icon-btn dbui-open-full" aria-label="Open as full page" title="Open as full page" onClick={() => outerOpen(blockID)}>
               <Icon name="open" size={14} />
             </button>
           ) : null}
         </BasedToolbar>
-      </div>
+      </div> : null}
       <div ref={body} className="dbui-body" role="tabpanel" aria-label={active.name} data-view-type={shown.type} data-phone-rows={phone ? "" : undefined}>
         {setup === active.id && !system && <span data-native-back=""><BasedButton label="Done" variant="primary" onClick={() => setSetup(undefined)} /></span>}
         <TableHistoryContext.Provider value={!inline && shown.type === "table" ? history : null}>
@@ -786,7 +788,7 @@ export function DatabaseView(props: DatabaseViewProps) {
           if (e.code === "KeyV" || tool.tagName === "INPUT") tool.focus();
           else (tool.querySelector("button") ?? tool).click();
         }}>
-        <Inner startView={props.startView} historyEntry={props.historyEntry} createRowRef={props.createRowRef} blockID={props.blockID ?? ctx.db.blockID} viewID={props.viewID} onViewChange={props.onViewChange} showTitle={props.showTitle !== false} peek={props.peek} inline={props.inline} noun={props.noun} phone={props.phone} narrowList={props.narrowList} />
+        <Inner startView={props.startView} historyEntry={props.historyEntry} createRowRef={props.createRowRef} blockID={props.blockID ?? ctx.db.blockID} viewID={props.viewID} onViewChange={props.onViewChange} showTitle={props.showTitle !== false} peek={props.peek} inline={props.inline} noun={props.noun} phone={props.phone} narrowList={props.narrowList} tools={props.tools} />
       </div>
       </TypeToEdit.Provider>
       </InlineView.Provider>

@@ -880,6 +880,8 @@ html:not([data-phone]) .dbui-cal-bar { row-gap: var(--space-5); }
    Kalender, Timeline, Diagramm, Karte, Dashboard brauchen eine Fläche und behalten die feste Höhe. */
 .dbui-root.inline .dbui-body:not(:is([data-view-type="table"], [data-view-type="board"], [data-view-type="list"], [data-view-type="gallery"])) { height: calc(var(--space-8) * 7); }
 .dbui-root.inline .dbui-body:is([data-view-type="board"], [data-view-type="list"], [data-view-type="gallery"]) { flex: none; }
+/* 28.12.2026: mit `flex: 1` galt die feste Höhe nicht, der Kalender wuchs auf alle seine Wochen und stand Jahre zurück. */
+.dbui-root.inline .dbui-body:is([data-view-type="calendar"], [data-view-type="timeline"], [data-view-type="map"]) { flex: none; }
 .dbui-root.inline :is(.dbui-gallery-wrap, .dbui-board) { flex: none; }
 .dbui-root.inline .dbui-board { padding-inline: 0; }
 .dbui-root.inline .dbui-board-col { max-height: none; }

@@ -1261,3 +1261,15 @@ holt den Verlauf von selbst ans Ende. Der Verbrauch in Tokens steht im Menü „
 
 Am Telefon gibt es kein Chat-Panel: Was es am Rechner öffnet („Open in Chat“, „Ask Based“ bei einem Kunden), führt dort in den
 Bereich Chat. Über einem Schirm aus SwiftUI bekommt das Web keinen Finger; was dort läge, ließe sich nicht schließen.
+
+### Eigene Apps (28.12.2026)
+
+Apps stellt man aus Seiten und Bausteinen zusammen (`apps/web/src/apps/`). Sie stehen in der Leiste unter „Apps“ und in der Library.
+- **Ansehen:** weiße Fläche mit Haarlinien. Links die Liste (16rem, eine Fokusstelle, Pfeile oder J/K), rechts Name und Bausteine
+  in zwei Spalten, jeder mit Überschrift `t-section`. Ab 38rem Inhalt zwei Spalten, darunter eine. Unter 44rem steht entweder die
+  Liste oder der Eintrag da, mit Zurück am Namen. Datenbanken zeigen hier keine Werkzeuge (`inApp="use"`), Formulare nur zum Ausfüllen.
+- **Bauen:** „Edit app“ (F2) wird an derselben Stelle zu „Done“. Nur dann haben Bausteine einen Rahmen; der gewählte trägt `accent`
+  und ist als einziger bedienbar. Rechts (18rem) `BasedSwitcher` Blocks, Page, App. Alles gilt sofort, ⌘Z nimmt es zurück, kein „Save“.
+- **Ziehen** am Kopf des Bausteins oder aus der Liste „Add a block“; die Einfügelinie ist `marker-width` breit. Dasselbe ohne
+  Maus: Pfeile wandern, ⌥↑/⌥↓ verschiebt, ⌫ entfernt, Enter wählt.
+- **Leer** sagt jeder Baustein in einem Satz, warum: nichts gewählt, keine Mailadresse, kein Konto, keine Relation, Datenbank gelöscht.
