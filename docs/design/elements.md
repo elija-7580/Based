@@ -1064,6 +1064,10 @@ In der Planung auf Home nennt die Zeile auch bei ausgeblendeten Details, dass ne
 - BasedMenu kann wie der Workspace-Wechsler in Notion den sichtbaren Namen und einen kleinen Pfeil
   als Auslöser verwenden. Der volle Name bleibt zugänglich, lange Titel weichen der Nachbaraktion.
   Name und Pfeil bilden ein Fokusziel. Das bestehende Menü übernimmt Escape und die Pfeiltasten.
+- Ein Treffer der Einstellungssuche führt zur Zeile selbst (seit 28. 12. 2026): sie rollt in die Mitte, hat den Fokus und
+  liegt auf `selected`, bis zum nächsten Klick oder Tastendruck. Keine Bewegung, kein Rahmen, der Wert ändert sich nicht.
+  Suchwörter (`keywords`) heißen wie die Zeile; ein anderes Wort nennt sie dazu: `["Dark mode", "Theme"]`. Einzelne
+  Einträge einer Seite (Connections) meldet der Abschnitt über `items`.
 - Eine Aktion aus dem Menü und ein Treffer derselben Einstellung zeigen wie bei Linear denselben
   Abschnitt. Der Sprung geht zur erlaubten Aktion oder zur fehlenden Voraussetzung. Die Einladung
   erfordert eine bewusste Bestätigung. Keine zweite Kopplungsoberfläche.
