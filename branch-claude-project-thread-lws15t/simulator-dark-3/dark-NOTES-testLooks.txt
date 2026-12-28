@@ -1,0 +1,27 @@
+2026-12-28 15:48:26.875 F  Based[20874:fd6b] [com.friedrich-ulrich.based.next:still] The app stood still for 3.4 s
+2026-12-28 15:48:45.583 F  Based[20874:f628] [com.friedrich-ulrich.based.next:touch] Touch began at 128,365 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2026-12-28 15:48:49.180 F  Based[20874:f628] [com.friedrich-ulrich.based.next:touch] Touch began at 128,365 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2026-12-28 15:48:53.320 F  Based[20874:f628] [com.friedrich-ulrich.based.next:touch] Touch began at 201,337 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2026-12-28 15:48:59.969 F  Based[20874:f628] [com.friedrich-ulrich.based.next:touch] Touch began at 191,499 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2026-12-28 15:49:06.467 F  Based[20874:f628] [com.friedrich-ulrich.based.next:touch] Touch began at 173,824 after 0 moves on UIButton native-ask
+2026-12-28 15:49:06.540 F  Based[20874:f628] [com.friedrich-ulrich.based.next:touch] Touch ended at 173,824 after 0 moves on UIButton native-ask
+2026-12-28 15:49:16.847 F  Based[20874:fd6b] [com.friedrich-ulrich.based.next:still] The app stood still for 2.3 s
+2026-12-28 15:49:57.034 F  Based[25050:11e7a] [com.friedrich-ulrich.based.next:touch] Touch began at 244,84 after 0 moves on CapsuleButton tab-tasks
+2026-12-28 15:49:57.074 F  Based[25050:11e7a] [com.friedrich-ulrich.based.next:touch] Touch ended at 244,84 after 0 moves on CapsuleButton tab-tasks
+2026-12-28 15:50:00.600 F  Based[25050:11e7a] [com.friedrich-ulrich.based.next:touch] Touch began at 292,84 after 0 moves on CapsuleButton tab-chat
+2026-12-28 15:50:00.672 F  Based[25050:11e7a] [com.friedrich-ulrich.based.next:touch] Touch ended at 292,84 after 0 moves on CapsuleButton tab-chat
+2026-12-28 15:50:03.915 F  Based[25050:11e7a] [com.friedrich-ulrich.based.next:touch] Touch began at 86,84 after 0 moves on CapsuleButton tab-home
+2026-12-28 15:50:03.989 F  Based[25050:11e7a] [com.friedrich-ulrich.based.next:touch] Touch ended at 86,84 after 0 moves on CapsuleButton tab-home
+2026-12-28 15:50:19.693 F  Based[25050:11e7a] [com.friedrich-ulrich.based.next:touch] Touch began at 201,568 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2026-12-28 15:50:22.659 F  Based[25050:11e7a] [com.friedrich-ulrich.based.next:touch] Touch began at 201,568 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2026-12-28 15:50:25.425 F  Based[25050:11e7a] [com.friedrich-ulrich.based.next:touch] Touch began at 201,568 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2026-12-28 15:50:28.292 F  Based[25050:11e7a] [com.friedrich-ulrich.based.next:touch] Touch began at 201,568 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2026-12-28 15:50:31.257 F  Based[25050:11e7a] [com.friedrich-ulrich.based.next:touch] Touch began at 201,568 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2026-12-28 15:50:34.267 F  Based[25050:11e7a] [com.friedrich-ulrich.based.next:touch] Touch began at 201,568 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2026-12-28 15:50:37.108 F  Based[25050:11e7a] [com.friedrich-ulrich.based.next:touch] Touch began at 201,568 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2026-12-28 15:50:39.916 F  Based[25050:11e7a] [com.friedrich-ulrich.based.next:touch] Touch began at 201,568 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2026-12-28 15:50:44.167 F  Based[25050:11e7a] [com.friedrich-ulrich.based.next:touch] Touch began at 201,568 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2026-12-28 15:50:47.661 F  Based[25050:11e7a] [com.friedrich-ulrich.based.next:touch] Touch began at 201,568 after 0 moves on PlatformGroupContainer
+2026-12-28 15:50:53.940 F  Based[25050:11e7a] [com.friedrich-ulrich.based.next:touch] Touch began at 201,475 after 0 moves on PlatformGroupContainer
+2026-12-28 15:50:59.309 F  Based[25050:11e7a] [com.friedrich-ulrich.based.next:touch] Touch began at 345,475 after 0 moves on PlatformGroupContainer
+2026-12-28 15:51:26.370 F  Based[28605:1406f] [com.friedrich-ulrich.based.next:touch] Touch began at 437,301 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>

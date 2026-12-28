@@ -1,0 +1,34 @@
+** TEST BUILD SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testLooks]' started.
+Test Case '-[BasedUITests.BasedUITests testLooks]' passed (248.235 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testTyping]' started.
+Test Case '-[BasedUITests.BasedUITests testTyping]' passed (152.179 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testCalendar]' started.
+Test Case '-[BasedUITests.BasedUITests testCalendar]' passed (258.050 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testBegun]' started.
+Test Case '-[BasedUITests.BasedUITests testBegun]' passed (335.005 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testTapToWrite]' started.
+Test Case '-[BasedUITests.BasedUITests testTapToWrite]' passed (93.663 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testLanes]' started.
+Test Case '-[BasedUITests.BasedUITests testLanes]' passed (216.158 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testFormTwice]' started.
+Test Case '-[BasedUITests.BasedUITests testFormTwice]' passed (171.624 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testGraph]' started.
+Test Case '-[BasedUITests.BasedUITests testGraph]' passed (174.037 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testStill]' started.
+Test Case '-[BasedUITests.BasedUITests testStill]' passed (154.010 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testTickAndLeave]' started.
+Test Case '-[BasedUITests.BasedUITests testTickAndLeave]' passed (100.201 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testAnswerInChat]' started.
+Test Case '-[BasedUITests.BasedUITests testAnswerInChat]' passed (113.636 seconds).
+** TEST EXECUTE SUCCEEDED **
