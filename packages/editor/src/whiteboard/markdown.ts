@@ -98,6 +98,20 @@ export function layoutMarkdown(measure: (font: string, s: string) => number, tex
 
 type Piece = Omit<MdFrag, "x">;
 
+/** Wie viele Zeichen von `s` in `width` passen, mindestens eines (ein Zeichenpaar bleibt ganz). Verdoppelnd gesucht: Ein sehr langes Wort wird nicht je Zeile ganz gemessen. */
+export function fitting(measure: (s: string) => number, s: string, width: number): number {
+  let low = 0, high = Math.min(s.length, 16);
+  while (measure(s.slice(0, high)) <= width) {
+    if (high === s.length) return high;
+    low = high;
+    high = Math.min(s.length, high * 2);
+  }
+  while (high - low > 1) { const mid = (low + high) >> 1; if (measure(s.slice(0, mid)) <= width) low = mid; else high = mid; }
+  const code = s.charCodeAt(low - 1), pair = low > 0 && code >= 0xd800 && code < 0xdc00;
+  if (pair) low -= 1;
+  return low > 0 ? low : Math.min(s.length, s.codePointAt(0)! > 0xffff ? 2 : 1);
+}
+
 /** Stücke greedy auf Zeilen verteilen (Wörter; ein überlanges Wort wird hart geteilt). */
 function wrapRuns(measure: (font: string, s: string) => number, runs: readonly MdRun[], width: number, font: (r: MdRun) => string, size: number): MdFrag[][] {
   const rows: MdFrag[][] = [];
@@ -132,9 +146,8 @@ function wrapRuns(measure: (font: string, s: string) => number, runs: readonly M
       if (x > 0) breakLine();
       if (w <= width) { put({ text: word, w, font: f, size, run }); continue; }
       let rest = word;
-      while (rest.length > 1 && measure(f, rest) > width - x) {
-        let n = rest.length - 1;
-        while (n > 1 && measure(f, rest.slice(0, n)) > width - x) n -= 1;
+      const fits = () => fitting((s) => measure(f, s), rest, width);
+      for (let n = fits(); n < rest.length; n = fits()) {
         put({ text: rest.slice(0, n), w: measure(f, rest.slice(0, n)), font: f, size, run });
         breakLine();
         rest = rest.slice(n);

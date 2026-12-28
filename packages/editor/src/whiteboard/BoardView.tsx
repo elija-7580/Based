@@ -10,7 +10,8 @@ import { BOARD_TOOLS, BoardController, FILL_COLORS, isEditTool, minimapTransform
 import { BoardImageCache } from "./images.js";
 import { BoardPdfCache } from "./pdf.js";
 import { BoardTextCache } from "./texts.js";
-import { PREVIEW_HEADER } from "./render.js";
+import { EMBED_MIN_WIDTH, PREVIEW_HEADER } from "./render.js";
+import { retryDelay } from "./retry.js";
 import { boardTaskAt, boardTextHeight } from "./markdown.js";
 import { PASTE_TEXT_MAX } from "./controller.js";
 import { drawBoardObjects, drawBoardOverlay, drawLiveInk, drawMinimap, fillToken, highlightToken, penToken, readBoardTheme, type BoardTheme } from "./render.js";
@@ -67,7 +68,7 @@ interface FileHost {
   openPage?: ((pageID: string) => void) | undefined;
   keepOpen?: (() => () => void) | undefined; notify?: ((text: string) => void) | undefined;
   /** Dateien auf ein Board legen, das gerade nicht mehr offen ist. */
-  late?: (files: BoardFile[], at: Point) => void | Promise<void>;
+  late?: (files: BoardFile[], at: Point | undefined, view: { camera: Camera; viewport: { w: number; h: number } }) => string[];
 }
 
 /** Höchstens so viel HTML wird für die Vorschau gelesen, und so viele eingebettete Vorschauen laufen gleichzeitig. */
@@ -80,6 +81,14 @@ function BoardEmbed({ obj, camera, active, resolve, renderPage }: { obj: WBShape
   const view = obj.kind === "page" ? "page" : String(obj.style?.view);
   const [src, setSrc] = useState<{ url?: string; html?: string; failed?: boolean }>({});
   const ref = obj.ref;
+  // Kam die Datei nicht, nach einer Weile noch einmal, solange die Karte zu sehen ist.
+  const [tries, setTries] = useState(0);
+  const failed = src.failed === true;
+  useEffect(() => {
+    if (!failed || !ref || !resolve) return;
+    const t = setTimeout(() => setTries((n) => n + 1), retryDelay(tries));
+    return () => clearTimeout(t);
+  }, [failed, ref, resolve, tries]);
   useEffect(() => {
     let alive = true;
     if (view === "page") return;
@@ -96,7 +105,7 @@ function BoardEmbed({ obj, camera, active, resolve, renderPage }: { obj: WBShape
       }
     })();
     return () => { alive = false; };
-  }, [ref, resolve, view]);
+  }, [ref, resolve, view, tries]);
   const style = {
     left: (obj.x - camera.x) * camera.zoom, top: (obj.y + PREVIEW_HEADER - camera.y) * camera.zoom, width: obj.w, height: Math.max(0, obj.h - PREVIEW_HEADER),
     transform: `scale(${camera.zoom})`,
@@ -105,7 +114,7 @@ function BoardEmbed({ obj, camera, active, resolve, renderPage }: { obj: WBShape
   return (
     <div className="wb-embed" data-view={view} data-active={active ? "" : undefined} data-testid="board-embed" style={style}>
       {view === "page" ? (obj.ref && renderPage ? renderPage(obj.ref, active) : <p className="wb-embed-note">This page can't be shown here.</p>)
-        : src.failed ? <p className="wb-embed-note">This file can't be shown right now.</p>
+        : src.failed ? <p className="wb-embed-note">This file can’t be shown right now. Trying again.</p>
         : view === "html" && src.html !== undefined ? <iframe className="wb-embed-frame" title={name} sandbox="" srcDoc={src.html} loading="lazy" referrerPolicy="no-referrer" />
           : view === "video" && src.url ? <video className="wb-embed-media" src={src.url} controls preload="metadata" playsInline aria-label={name} />
             : view === "audio" && src.url ? <audio className="wb-embed-audio" src={src.url} controls preload="metadata" aria-label={name} />
@@ -200,9 +209,14 @@ export function BoardView({ store, pageID, readOnly, uploadFile, resolveFileUrl,
   const openPage = useRef(onOpenPage);
   openPage.current = onOpenPage;
   const [ctl, setCtl] = useState<BoardController>();
-  const late = (files: BoardFile[], at: Point) => {
-    const session = new BoardSession(store, pageID), controller = new BoardController(session);
-    try { controller.addFiles(files, at); } finally { controller.destroy(); session.destroy(); }
+  const late: FileHost["late"] = (files, at, view) => {
+    const session = new BoardSession(store, pageID);
+    session.setLocked(readOnly);
+    const controller = new BoardController(session, { camera: view.camera });
+    try {
+      controller.setViewport(view.viewport);
+      return controller.addFiles(files, at);
+    } finally { controller.destroy(); session.destroy(); }
   };
   const host = useRef<FileHost>({ upload: uploadFile, resolve: resolveFileUrl, titles: pageTitles, pickPage, renderPage });
   host.current = { upload: uploadFile, resolve: resolveFileUrl, titles: pageTitles, pickPage, renderPage, openPage: onOpenPage, keepOpen, notify, late };
@@ -212,7 +226,7 @@ export function BoardView({ store, pageID, readOnly, uploadFile, resolveFileUrl,
       camera: embedCamera.current ?? cameras.get(pageID),
       onOpenPage: (id) => openPage.current?.(id),
       taskAt: boardTaskAt,
-      onOpenFile: (o) => saveBoardFile(o, host.current.resolve),
+      onOpenFile: (o) => saveBoardFile(o, host.current.resolve, (text) => controller.onNotice?.(text)),
     });
     setCtl(controller);
     return () => {
@@ -224,7 +238,7 @@ export function BoardView({ store, pageID, readOnly, uploadFile, resolveFileUrl,
     };
   }, [store, pageID]);
   // Seite nur lesbar (Papierkorb, gesperrt, Gast): die Sitzung nimmt dann keine Änderungen an.
-  useEffect(() => { ctl?.session.setLocked(readOnly); }, [ctl, readOnly]);
+  useEffect(() => { ctl?.session.setLocked(readOnly); if (!readOnly) ctl?.resumeHeld(); }, [ctl, readOnly]);
   // Gesperrter Ausschnitt: beim Verlassen (wieder gesperrt) zurück auf den Ausschnitt; Kamera zum Sperren herausreichen.
   const frozen = embed?.frozen === true;
   const lockedAt = embed?.camera;
@@ -280,6 +294,7 @@ function BoardSurface({ ctl, host, pageID, titles }: { ctl: BoardController; hos
   }, [notice]);
   /** Ist das Board schon zu, sagt es die App. */
   const notify = (text: string) => { if (alive.current) setNotice(text); else host.current.notify?.(text); };
+  useEffect(() => { ctl.onNotice = setNotice; return () => { ctl.onNotice = (text) => host.current.notify?.(text); }; }, [ctl, host]);
   /** Dateien in den Speicher legen und als Objekte ablegen (`at`: Stelle auf der Fläche in CSS-px, sonst Mitte). */
   const addFiles = async (list: readonly File[], at?: { x: number; y: number }) => {
     const upload = host.current.upload;
@@ -287,15 +302,17 @@ function BoardSurface({ ctl, host, pageID, titles }: { ctl: BoardController; hos
     setBusyFiles((n) => n + list.length);
     // Die Stelle gilt so, wie das Board beim Ablegen stand: bis die Datei da ist, kann man es verschoben haben.
     const place = at ? screenToWorld(ctl.camera, at) : undefined;
-    const middle = screenToWorld(ctl.camera, { x: ctl.viewport.w / 2, y: ctl.viewport.h / 2 });
+    // Der Weg zu diesem Board, gemerkt vor dem Warten: Danach zeigt dieselbe Ansicht vielleicht ein anderes (Astra, E13-003).
+    const view = { camera: ctl.camera, viewport: ctl.viewport }, late = host.current.late, handled = ctl.handled;
     const release = host.current.keepOpen?.();
     const failed: string[] = [];
     try {
       const done = await readBoardFiles(list, upload, failed);
-      if (alive.current) ctl.addFiles(done, place);
-      // Inzwischen eine andere Seite offen: die Dateien kommen trotzdem auf dieses Board.
-      else await host.current.late?.(done, place ?? middle);
-      if (failed.length) notify(failed.length === 1 ? `“${failed[0]}” couldn’t be added. Try again.` : `${failed.length} files couldn’t be added: ${failed.join(", ")}. Try again.`);
+      // Hat inzwischen jemand weitergearbeitet, bleiben Auswahl, Werkzeug und ein offenes Textfeld unberührt.
+      // Ist eine andere Seite offen, kommen die Dateien trotzdem auf dieses Board.
+      const added = done.length === 0 ? [] : alive.current ? ctl.addFiles(done, place, ctl.handled !== handled || ctl.editing !== undefined) : late?.(done, place, view) ?? [];
+      if (done.length > 0 && added.length === 0) notify(`The board is read only now, so ${done.length === 1 ? `“${done[0]!.name}” was` : `${done.map((f) => f.name).join(", ")} were`} not added. Unlock it and add ${done.length === 1 ? "it" : "them"} again.`);
+      else if (failed.length) notify(failed.length === 1 ? `“${failed[0]}” couldn’t be added. Try again.` : `${failed.length} files couldn’t be added: ${failed.join(", ")}. Try again.`);
     } finally {
       release?.();
       setBusyFiles((n) => n - list.length);
@@ -312,7 +329,7 @@ function BoardSurface({ ctl, host, pageID, titles }: { ctl: BoardController; hos
   const visibleEmbeds = (): WBShape[] => {
     if (embedCount.current.version !== session.version) embedCount.current = { version: session.version, any: session.objects.some(isEmbed) };
     if (!embedCount.current.any || ctl.viewport.w <= 0) return [];
-    const all = ctl.scene().objects.filter((o): o is WBShape => isShape(o) && isEmbed(o) && o.w * ctl.camera.zoom >= 180);
+    const all = ctl.scene().objects.filter((o): o is WBShape => isShape(o) && isEmbed(o) && o.w * ctl.camera.zoom >= EMBED_MIN_WIDTH);
     if (all.length <= EMBEDS_MAX) return all;
     // Die gewählte Karte ist immer dabei, sonst käme man an die fünfte nie heran.
     const first = all.filter((o) => ctl.selection.has(o.id)), rest = all.filter((o) => !ctl.selection.has(o.id));
@@ -372,7 +389,7 @@ function BoardSurface({ ctl, host, pageID, titles }: { ctl: BoardController; hos
     const imageCache = new BoardImageCache((ref, wanted) => host.current.resolve?.(ref, wanted), loaded);
     const textCache = new BoardTextCache((ref, wanted) => host.current.resolve?.(ref, wanted), loaded);
     const pdfCache = new BoardPdfCache((ref, wanted) => host.current.resolve?.(ref, wanted), loaded);
-    const images = { get: { image: imageCache.get, text: textCache.get, pdf: pdfCache.get, title: (id: string) => host.current.titles?.get(id) }, destroy: () => { imageCache.destroy(); textCache.destroy(); pdfCache.destroy(); } };
+    const images = { begin: () => { imageCache.begin(); textCache.begin(); pdfCache.begin(); }, get: { embeds: true as const, image: imageCache.get, text: textCache.get, textFailed: textCache.failed, pdf: pdfCache.get, title: (id: string) => host.current.titles?.get(id) }, destroy: () => { imageCache.destroy(); textCache.destroy(); pdfCache.destroy(); } };
 
     const draw = () => {
       frame = 0;
@@ -382,10 +399,10 @@ function BoardSurface({ ctl, host, pageID, titles }: { ctl: BoardController; hos
       const live = ctl.liveInk;
       if (lctx && layer.width > 0) {
         const key = `${ctl.version}|${session.version}|${layer.width}x${layer.height}|${themeVersion}`;
-        if (key !== layerKey) { drawBoardObjects(lctx, scene, theme, size, dpr, images.get); layerKey = key; }
+        if (key !== layerKey) { images.begin(); drawBoardObjects(lctx, scene, theme, size, dpr, images.get); layerKey = key; }
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.drawImage(layer, 0, 0);
-      } else drawBoardObjects(ctx, scene, theme, size, dpr, images.get);
+      } else { images.begin(); drawBoardObjects(ctx, scene, theme, size, dpr, images.get); }
       if (live) drawLiveInk(ctx, live, theme, scene.camera, dpr);
       drawBoardOverlay(ctx, scene, theme, dpr, session.peers());
       el.style.cursor = ctl.cursorAt(lastPointer);
@@ -498,7 +515,7 @@ function BoardSurface({ ctl, host, pageID, titles }: { ctl: BoardController; hos
     let snapTimer = 0;
     const onMove = (e: PointerEvent) => {
       lastPointer = at(e);
-      ctl.hover = screenToWorld(ctl.camera, lastPointer);
+      ctl.pointer = lastPointer;
       // Snap shapes: kurz nach der letzten Bewegung nachsehen, ob der Stift still liegt (dann Vorschau der Form).
       if (ctl.inking) { clearTimeout(snapTimer); snapTimer = window.setTimeout(() => ctl.tick(), SNAP_HOLD_MS + 20); }
       if (e.pointerType === "touch" && touches.has(e.pointerId)) {
@@ -537,7 +554,7 @@ function BoardSurface({ ctl, host, pageID, titles }: { ctl: BoardController; hos
       release(e);
       if (e.pointerId === active || active === undefined) { active = undefined; ctl.cancel(); }
     };
-    const onLeave = () => session.setCursor(undefined);
+    const onLeave = () => { ctl.pointer = undefined; session.setCursor(undefined); };
     // Rad: selbst behandeln und nicht weiterreichen – sonst rollt die Seite und das waagrechte Wischen der App
     // (Zurück/Vor, shell/historyGestures.ts) greift mitten im Verschieben der Fläche.
     const onWheel = (e: WheelEvent) => {
@@ -591,7 +608,7 @@ function BoardSurface({ ctl, host, pageID, titles }: { ctl: BoardController; hos
       const text = e.clipboardData?.getData("text/plain") ?? "";
       if (text.trim() === "") return;
       e.preventDefault();
-      if (text.length <= PASTE_TEXT_MAX || !host.current.upload) ctl.addText(text.slice(0, 20_000));
+      if (text.length <= PASTE_TEXT_MAX || !host.current.upload) ctl.addText(text);
       else void addFiles([new File([text], /^\s*[{[]/.test(text) ? "Pasted text.jsonl" : "Pasted text.txt", { type: "text/plain" })]);
     };
     el.addEventListener("dragover", onDragOver);
@@ -643,11 +660,11 @@ function BoardSurface({ ctl, host, pageID, titles }: { ctl: BoardController; hos
         { separator: true as const },
       ] : []),
       ...(ctl.selectedPage ? [
-        { label: ctl.selectedPage.full ? "Show as small card" : "Show the whole page", icon: "page", run: () => void ctl.togglePageFull() },
+        ...(edit ? [{ label: ctl.selectedPage.full ? "Show as small card" : "Show the whole page", icon: "page", run: () => void ctl.togglePageFull() }] : []),
         { label: "Open page", icon: "expand", run: () => { const o = ctl.session.get([...ctl.selection][0]!); if (o && o.kind === "page" && o.ref) openPageOf(o.ref); } },
         { separator: true as const },
       ] : []),
-      ...(edit && some ? [{ label: ctl.selectionLocked ? "Unlock" : "Lock in place", icon: "lock", run: () => void ctl.setLocked(!ctl.selectionLocked) }, { separator: true as const }] : []),
+      ...(edit && ctl.canLock ? [{ label: ctl.selectionLocked ? "Unlock" : "Lock in place", icon: "lock", run: () => void ctl.setLocked(!ctl.selectionLocked) }, { separator: true as const }] : []),
       ...(ctl.slides().length ? [{ label: "Present", icon: "expand", run: () => ctl.present(0) }, { separator: true as const }] : []),
       { label: "Select all", icon: "selectAll", hint: modKey("A"), run: () => ctl.selectAll() },
       { label: "Zoom to fit", hint: modKey("0"), run: () => ctl.fit() },
@@ -689,12 +706,14 @@ function BoardSurface({ ctl, host, pageID, titles }: { ctl: BoardController; hos
   useEffect(() => {
     if (!edit) return;
     let last: number | undefined;
-    const save = () => ctl.saveDraft();
+    const save = () => ctl.saveDraft(), leave = () => ctl.saveDraft(true);
     const el = editRef.current;
     const later = () => { window.clearTimeout(last); last = window.setTimeout(save, 1500); };
+    // Die erste Taste kam schon, bevor es das Feld gab.
+    if (ctl.unsaved) later();
     el?.addEventListener("input", later);
-    window.addEventListener("pagehide", save);
-    return () => { window.clearTimeout(last); el?.removeEventListener("input", later); window.removeEventListener("pagehide", save); };
+    window.addEventListener("pagehide", leave);
+    return () => { window.clearTimeout(last); el?.removeEventListener("input", later); window.removeEventListener("pagehide", leave); };
   }, [ctl, edit]);
   const commit = (el: HTMLTextAreaElement, next = false) => {
     const height = heightOf(el);
@@ -727,7 +746,7 @@ function BoardSurface({ ctl, host, pageID, titles }: { ctl: BoardController; hos
         </div>
       ) : null}
       {edit && editType ? (
-        <textarea key={edit.n} className="wb-edit" data-kind={edit.kind} data-testid="board-edit" aria-label="Text" defaultValue={edit.text} autoFocus spellCheck ref={editRef}
+        <textarea key={edit.n} className="wb-edit" data-kind={edit.kind} data-testid="board-edit" aria-label="Text" defaultValue={edit.typed ?? edit.text} autoFocus spellCheck ref={editRef}
           rows={1}
           style={{
             left: (edit.rect.x - ctl.camera.x) * ctl.camera.zoom, top: (edit.rect.y - ctl.camera.y) * ctl.camera.zoom, width: edit.rect.w, height: edit.kind === "text" ? undefined : edit.rect.h,
@@ -820,7 +839,7 @@ function BoardSurface({ ctl, host, pageID, titles }: { ctl: BoardController; hos
             <BasedIconButton label={busyFiles > 0 ? "Adding files…" : "Image or file"} tooltip="Image or file (⇧I) · or drop files on the board" size="md" disabled={!canFiles || busyFiles > 0}
               testID="board-tool-file" icon={<BlockIcon name="boardImage" />} onClick={() => picker.current?.click()} />
             <input ref={picker} type="file" multiple hidden aria-label="Add files to the board" data-testid="board-file-input"
-              onChange={(e) => { const list = [...(e.target.files ?? [])]; e.target.value = ""; void addFiles(list).then(() => root.current?.focus({ preventScroll: true })); }} />
+              onChange={(e) => { const list = [...(e.target.files ?? [])]; e.target.value = ""; root.current?.focus({ preventScroll: true }); void addFiles(list); }} />
           </>
         ) : null}
       </div>
