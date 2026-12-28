@@ -160,3 +160,22 @@ it("solange eine Seite entsteht, sind die Knöpfe sichtbar gesperrt, nach einem 
   await vi.waitFor(() => expect(sent!.buttons.some((b) => b.disabled)).toBe(false));
   expect(sent!.error).toBe("Offline");
 });
+
+it("ein Fehler der vorigen Frage steht nicht unter der nächsten", async () => {
+  let fail = (_: Error) => {};
+  runner.confirm.mockImplementationOnce(() => new Promise<void>((_, no) => { fail = no; }));
+  put(task("t1", "Call Anna"), task("t2", "Pay Anna"));
+  show("t1");
+  await vi.waitFor(() => expect(sent?.buttons.map((b) => b.id)).toContain("confirm"));
+  const first = sent!.key;
+  void say("press", "confirm", first);
+  await settle();
+  await say("type", "And Bob?", 8);
+  submit.mockResolvedValueOnce({ id: "t2" });
+  await say("send", "And Bob?", sent!.draft.rev);
+  await vi.waitFor(() => expect(sent!.key).not.toBe(first));
+  fail(new Error("Offline"));
+  await settle();
+  await settle();
+  expect(sent!.error).toBeFalsy();
+});

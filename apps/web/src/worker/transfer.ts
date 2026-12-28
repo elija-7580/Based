@@ -5,4 +5,4 @@
 // Import oder Export holt (host.ts). Die Nachrichten dahinter warten so lange, wie bei jeder anderen Anfrage.
 export { commitHybridContent, commitHybridStructure } from "@based/core";
 export { unpackImportPayload } from "./importer.js";
-export { commitImportPayload, exportPage, exportWorkspace, printPage } from "./interop.js";
+export { commitImportPayload, exportPage, exportTemplate, exportWorkspace, importTemplates, printPage } from "./interop.js";

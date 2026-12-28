@@ -30,16 +30,17 @@ final class BasedUITests: XCTestCase {
 
     /// `mail`: with a mail server that only lives in the app. `asks`: with a conversation in which an agent asks for permission.
     /// `models`: with a server whose Claude subscription is signed in, also only inside the app.
-    private func launch(mail: Bool = false, asks: Bool = false, models: Bool = false, peers: Bool = false, arguments: [String] = []) throws {
+    /// `pad`: on an iPad, with nothing but a table.
+    private func launch(mail: Bool = false, asks: Bool = false, models: Bool = false, peers: Bool = false, pad: Bool = false, arguments: [String] = []) throws {
         app = XCUIApplication()
         app.launchArguments = arguments
         let seed = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "seed", withExtension: "js"))
         let server = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "mail", withExtension: "js"))
         let accounts = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "models", withExtension: "js"))
-        app.launchEnvironment["BASED_UI_TEST_SCRIPT"] = try (models ? String(contentsOf: accounts, encoding: .utf8) + "\n" : "") + (asks ? "window.basedAsks = true;\n" : "") + (peers ? "window.basedPeers = true;\n" : "") + (mail ? String(contentsOf: server, encoding: .utf8) + "\n" : "") + String(contentsOf: seed, encoding: .utf8)
+        app.launchEnvironment["BASED_UI_TEST_SCRIPT"] = try (models ? String(contentsOf: accounts, encoding: .utf8) + "\n" : "") + (asks ? "window.basedAsks = true;\n" : "") + (peers ? "window.basedPeers = true;\n" : "") + (pad ? "window.basedPad = true;\n" : "") + (mail ? String(contentsOf: server, encoding: .utf8) + "\n" : "") + String(contentsOf: seed, encoding: .utf8)
         app.launch()
         XCTAssertTrue(app.images["Examples ready"].waitForExistence(timeout: 120), "The examples did not load")
-        XCTAssertTrue(app.buttons["tab-home"].waitForExistence(timeout: 8), "No places at the top")
+        if !pad { XCTAssertTrue(app.buttons["tab-home"].waitForExistence(timeout: 8), "No places at the top") }
         pause(1.5)
     }
 
@@ -147,6 +148,8 @@ final class BasedUITests: XCTestCase {
     /// A card of "Jump back in" beside the screen can't be tapped. The finger pushes the shelf until it is there.
     private func shelf(to card: XCUIElement) {
         let width = app.frame.width
+        // With large text the shelf lies below the screen, and there no finger reaches it.
+        if card.exists, !(0..<width).contains(card.frame.midX) { free(card) }
         for _ in 0..<3 {
             guard card.exists, !(0..<width).contains(card.frame.midX) else { return }
             let left = card.frame.midX >= width, middle = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: width / 2, dy: card.frame.midY))
@@ -324,6 +327,21 @@ final class BasedUITests: XCTestCase {
         XCTAssertTrue(field.isHittable && app.buttons["Send"].firstMatch.isHittable, "The rows push the field away")
         app.terminate()
 
+        // The largest size there is: signs beside words stop growing, or they lie over each other.
+        try launch(arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        XCTAssertTrue(top.waitForExistence(timeout: 10), "Home does not begin with the day")
+        photo("90d-home-largest-text")
+        press(capsule("Tasks"), "Tasks")
+        photo("90d-tasks-largest-text")
+        press(capsule("Chat"), "Chat")
+        photo("90d-chat-largest-text")
+        press(capsule("Home"), "Home")
+        row("Studio move")
+        XCTAssertTrue(app.textViews["page-text"].firstMatch.waitForExistence(timeout: 15), "The page does not open")
+        pause(1.5)
+        photo("90d-page-largest-text")
+        app.terminate()
+
         try launch()
         XCUIDevice.shared.orientation = .landscapeLeft
         defer { XCUIDevice.shared.orientation = .portrait }
@@ -334,6 +352,59 @@ final class BasedUITests: XCTestCase {
         list.swipeUp(velocity: .slow)
         pause(0.8)
         photo("91b-home-landscape-below")
+    }
+
+    /// A wide iPad shows the workspace itself. One tap has to be enough there too, and it follows the text size of the system.
+    /// ui-test.sh runs this on an iPad only (BASED_SIMULATOR="iPad Air 11-inch (M3)").
+    func testPad() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "Only on an iPad")
+        try launch(pad: true)
+        func word(_ text: String) -> XCUIElement { app.webViews.staticTexts[text].firstMatch }
+        // The name of a column is a button: it opens the menu of the column.
+        func column(_ name: String) -> CGRect { app.webViews.buttons[name].firstMatch.frame }
+        func cell(_ row: String, _ name: String) -> XCUICoordinate {
+            app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: column(name).midX, dy: word(row).frame.midY))
+        }
+        XCTAssertTrue(word("Hammer").waitForExistence(timeout: 15), "The table does not open")
+        photo("95-pad-table")
+        let plain = word("Hammer").frame.height
+        tap { cell("Hammer", "Price").tap() }
+        pause(0.8)
+        photo("95-pad-cell")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "One tap does not open the cell")
+        app.typeText("125\n")
+        XCTAssertTrue(word("125").waitForExistence(timeout: 5), "The number is not in its cell")
+
+        press(app.webViews.buttons["Sort"].firstMatch, "Sort")
+        // The menu calls the field as the column does, so what stands elsewhere is meant.
+        pause(1)
+        let head = column("Name")
+        let field = app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Name")).allElementsBoundByIndex.last { abs($0.frame.midY - head.midY) > 20 && $0.isHittable }
+        photo("95-pad-sort-menu")
+        press(try XCTUnwrap(field, "No field to sort by"), "the field to sort by")
+        pause(1)
+        photo("95-pad-sort")
+        XCTAssertFalse(app.buttons["Descending"].exists, "The direction opens by itself")
+        app.terminate()
+
+        try launch(pad: true, arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        XCTAssertTrue(word("Hammer").waitForExistence(timeout: 15), "The table is gone with large text")
+        photo("95-pad-large-text")
+        XCTAssertGreaterThan(word("Hammer").frame.height, plain * 1.15, "The text does not grow")
+        XCTAssertFalse(app.buttons["tab-home"].exists, "Large text turns the iPad into a phone")
+        let menu = app.webViews.descendants(matching: .any)["Page menu"].firstMatch
+        XCTAssertLessThanOrEqual(menu.frame.maxX, app.frame.maxX, "With large text the page is wider than the screen")
+        tap { cell("Drill", "Price").tap() }
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "One tap does not open the cell with large text")
+        photo("95-pad-large-cell")
+        app.typeText("80\n")
+        XCTAssertTrue(word("80").waitForExistence(timeout: 5), "The number is not in its cell with large text")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        pause(2)
+        photo("95-pad-large-landscape")
+        XCTAssertFalse(app.buttons["tab-home"].exists, "Large text turns the iPad into a phone in landscape")
+        XCTAssertLessThanOrEqual(menu.frame.maxX, app.frame.maxX, "With large text the page is wider than the screen in landscape")
     }
 
     func testWalk() throws {
@@ -359,11 +430,23 @@ final class BasedUITests: XCTestCase {
         tab("Home")
         XCTAssertTrue(atTop(), "The capsule did not lead to the top")
 
-        // The places lie beside each other: a swipe over the capsules, and one from the right edge.
+        // The places lie beside each other: a swipe over the capsules, one from the right edge and one right across the screen.
         app.navigationBars.firstMatch.swipeLeft()
         pause(1.2)
         XCTAssertTrue(capsule("Inbox").isSelected, "The swipe over the capsules did not lead to the inbox")
         XCTAssertTrue(drag(spot(0.995, 0.5), to: spot(0.2, 0.5), "beside") { capsule("Tasks").wait(for: \.isSelected, toEqual: true, timeout: 5) }, "The swipe from the edge did not lead to the next place")
+        // Across the screen, on the rows, there and back. The first place has none before it.
+        for (from, to, place) in [(0.25, 0.8, "Inbox"), (0.25, 0.8, "Home"), (0.8, 0.25, "Inbox"), (0.8, 0.25, "Tasks"), (0.8, 0.25, "Chat"), (0.25, 0.8, "Tasks")] {
+            pause(1.2)
+            XCTAssertTrue(drag(spot(from, 0.5), to: spot(to, 0.5), "across-\(place)") { capsule(place).wait(for: \.isSelected, toEqual: true, timeout: 5) }, "The swipe across the screen did not lead to \(place)")
+            XCTAssertFalse(app.navigationBars.buttons["native-back"].exists, "The swipe opened what lay under the finger")
+        }
+        pause(1)
+        photo("02c-across")
+        // Not far enough: the place comes back.
+        spot(0.6, 0.5).press(forDuration: 0.05, thenDragTo: spot(0.42, 0.5), withVelocity: .slow, thenHoldForDuration: 0.4)
+        pause(1.2)
+        XCTAssertTrue(capsule("Tasks").isSelected, "A short pull already changed the place")
         tab("Home")
         press(app.buttons["native-places"].firstMatch, "the sign of the workspace")
         XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 5), "The other places are missing")
@@ -379,9 +462,10 @@ final class BasedUITests: XCTestCase {
         photo("04-inbox")
         let read = find("Book the studio for 14 January")
         if read.waitForExistence(timeout: 5) {
-            // Held halfway the actions stay open, a full swipe would finish the row.
-            XCTAssertTrue(drag(spot(0.9, 0.5, of: read), to: spot(0.55, 0.5, of: read), "inbox", velocity: .slow) { app.buttons["Hide"].waitForExistence(timeout: 3) }, "The swipe shows no action")
-            photo("04b-inbox-swipe")
+            // Sideways lies the next place, so what the row can do comes with a long press.
+            read.press(forDuration: Self.long)
+            XCTAssertTrue(app.buttons["Hide"].waitForExistence(timeout: 5), "The menu of the row has no Hide")
+            photo("04b-inbox-menu")
             press(app.buttons["Hide"].firstMatch, "Hide")
             photo("04c-inbox-done")
         } else { XCTFail("Missing: the second request in the inbox") }
@@ -405,8 +489,8 @@ final class BasedUITests: XCTestCase {
         // The screen may still be sliding in, and until it stands the edge moves nothing.
         pause(1.5)
         photo("07-database")
-        // From the edge, back to Home, which lies below.
-        XCTAssertTrue(drag(spot(0.005, 0.5), to: spot(0.85, 0.5), "home") { top.waitForExistence(timeout: 8) }, "The swipe from the edge did not lead home")
+        // From the edge, back to Home, which lies below. It may stand where one left it, its date rolled out of sight.
+        XCTAssertTrue(drag(spot(0.005, 0.5), to: spot(0.85, 0.5), "home") { capsule("Home").waitForExistence(timeout: 8) }, "The swipe from the edge did not lead home")
         pause(1.2)
         photo("07b-home-after-swipe")
         press(scroll(to: "Library"), "Library")
@@ -432,7 +516,7 @@ final class BasedUITests: XCTestCase {
         tab("Tasks")
         XCTAssertTrue(app.descendants(matching: .any)["list-view"].firstMatch.waitForExistence(timeout: 10), "Tasks did not open")
         tab("Home")
-        XCTAssertTrue(top.waitForExistence(timeout: 8), "Home did not come back")
+        XCTAssertTrue(capsule("Home").waitForExistence(timeout: 8), "Home did not come back")
         row("Launch plan")
         bar("native-Page menu")
         XCTAssertTrue(app.buttons["Version history"].waitForExistence(timeout: 5), "The page menu of iOS did not open")
@@ -947,7 +1031,7 @@ final class BasedUITests: XCTestCase {
         // The list is still where the newsletter was read; rows far above it are not there to be touched.
         let held = named("Quarterly numbers are in")
         for _ in 0..<4 where !(held.exists && held.isHittable) { app.swipeDown(velocity: .slow); pause(0.6) }
-        held.press(forDuration: 0.9)
+        held.press(forDuration: Self.long)
         press(app.buttons["Remind me…"].firstMatch, "Remind me")
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Tomorrow")).firstMatch.waitForExistence(timeout: 5), "No times to choose")
         photo("67-remind")
@@ -1013,6 +1097,8 @@ final class BasedUITests: XCTestCase {
         title.typeText("Flat viewing")
         press(place, "Location")
         place.typeText("Mill Street 4")
+        // WebKit writes to the disk a moment after the page asked. The app ended here 0.4 s after the last key; no finger is that fast.
+        pause(1.5)
         app.terminate()
 
         try launch(mail: true)
@@ -1238,6 +1324,9 @@ final class BasedUITests: XCTestCase {
             let card = app.descendants(matching: .any).matching(identifier: "native-approval").containing(NSPredicate(format: "label CONTAINS %@", title)).firstMatch
             let deny = card.buttons["Deny"].firstMatch
             free(deny)
+            // What can't be taken back says so on its button, and isn't the blue one.
+            let forever = title.hasPrefix("Delete forever")
+            XCTAssertTrue(card.buttons[forever ? "Delete forever" : "Allow"].exists && !card.buttons[forever ? "Allow" : "Delete forever"].exists, "The wrong button under \(title)")
             press(deny, "Deny under \(title)")
             XCTAssertTrue(card.waitForNonExistence(timeout: 8), "Still open: \(title)")
         }
@@ -1339,17 +1428,26 @@ final class BasedUITests: XCTestCase {
         show("Teams")
         press(any("list-options"), "the options")
         press(app.buttons["Show as table"].firstMatch, "Show as table")
-        let poster = named("Poster for the launch"), code = named("Faster first start"), group = app.buttons["Team, Poster for the launch"].firstMatch
-        XCTAssertTrue(poster.waitForExistence(timeout: 8) && code.waitForExistence(timeout: 5), "The table has no groups")
+        let moving = named("Choose the colours"), code = named("Faster first start"), group = app.buttons["Team, Choose the colours"].firstMatch
+        XCTAssertTrue(moving.waitForExistence(timeout: 8) && code.waitForExistence(timeout: 5), "The table has no groups")
         XCTAssertEqual(group.value as? String, "Design")
-        // The row to drop on lay half under the bottom row, and there the list rolls away below the finger.
-        spot(0.5, 0.62).press(forDuration: 0.05, thenDragTo: spot(0.5, 0.42), withVelocity: .slow, thenHoldForDuration: 0.3)
-        pause(1)
+        // As a hand does it: the way down is free. Too far up, the menu of the held row opens below it, and a finger that goes
+        // down chooses in it instead of dragging the row. Too far down, the list rolls away below the finger at its end.
+        let high = (moving.frame.midY - app.frame.minY) / app.frame.height, up = high - 0.59
+        if up > 0.02 {
+            spot(0.5, 0.7).press(forDuration: 0.05, thenDragTo: spot(0.5, 0.7 - up - 0.012), withVelocity: .slow, thenHoldForDuration: 0.3)
+            pause(1)
+        }
         let middle = CGVector(dx: 0.5, dy: 0.5)
-        poster.coordinate(withNormalizedOffset: middle).press(forDuration: 1.6, thenDragTo: code.coordinate(withNormalizedOffset: middle), withVelocity: .slow, thenHoldForDuration: 1.6)
-        for _ in 0..<10 where group.value as? String != "Code" { pause(0.5) }
+        // The row is dragged once it has been lifted. On a busy Mac that came after a second, when the finger was already on its
+        // way, and nothing was dragged. So it waits for the menu, and a second try starts sooner.
+        for hold in [Self.long, 1] where group.value as? String != "Code" {
+            moving.coordinate(withNormalizedOffset: middle).press(forDuration: hold, thenDragTo: code.coordinate(withNormalizedOffset: middle), withVelocity: .slow, thenHoldForDuration: 1.6)
+            for _ in 0..<10 where group.value as? String != "Code" { pause(0.5) }
+            dismissMenu("Duplicate")
+        }
         // Below the heading of its new group, not only below the first row of the old one.
-        XCTAssertGreaterThan(poster.frame.midY, named("Code").frame.midY, "The row did not move")
+        XCTAssertGreaterThan(moving.frame.midY, named("Code").frame.midY, "The row did not move")
         photo("82c-table-moved")
         XCTAssertEqual(group.value as? String, "Code", "The cell still says the group it came from")
         show("Sheet")
@@ -1384,14 +1482,14 @@ final class BasedUITests: XCTestCase {
         photo("06c-task-done")
         tap { undo.tap() }
         XCTAssertTrue(app.buttons["Complete Order the paper samples"].waitForExistence(timeout: 5), "Undo did nothing")
-        let task = find("Pick a cover for January")
-        XCTAssertTrue(drag(spot(0.15, 0.5, of: task), to: spot(0.5, 0.5, of: task), "task", velocity: .slow) { app.buttons["Due"].waitForExistence(timeout: 3) }, "The swipe shows no action")
+        find("Pick a cover for January").press(forDuration: Self.long)
+        XCTAssertTrue(app.buttons["Due"].waitForExistence(timeout: 5), "The menu of the row has no Due")
         press(app.buttons["Due"].firstMatch, "Due")
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Tomorrow")).firstMatch.waitForExistence(timeout: 5), "No sheet for the day")
         photo("06d-task-day")
         press(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Tomorrow")).firstMatch, "Tomorrow")
         pause(1)
-        find("Pick a cover for January").press(forDuration: 0.9)
+        find("Pick a cover for January").press(forDuration: Self.long)
         XCTAssertTrue(app.buttons["Priority"].waitForExistence(timeout: 5), "The menu of the row has no Priority")
         photo("06e-task-menu")
         dismissMenu("Priority")
@@ -1401,6 +1499,10 @@ final class BasedUITests: XCTestCase {
         pause(1)
         photo("06f-task-board")
     }
+
+    /// How long a finger lies on something for its menu. On a busy Mac the app stood still while it built the first one, and
+    /// after 0.9 s the end of the touch was there before the menu: iOS took it for a tap.
+    private static let long: TimeInterval = 2
 
     /// `item` stands in the open menu. Without one the tap would land on whatever lies below, once on "Deny".
     private func dismissMenu(_ item: String) {
@@ -1476,7 +1578,7 @@ final class BasedUITests: XCTestCase {
         XCTAssertEqual(cell(1, 2).value as? String, "Mia")
         XCTAssertEqual(cell(2, 2).value as? String, "Lift", "The new row does not hold its words")
         photo("85d-table-changed")
-        cell(2, 1).press(forDuration: 0.9)
+        cell(2, 1).press(forDuration: Self.long)
         XCTAssertTrue(app.buttons["Delete row"].waitForExistence(timeout: 5), "A long press has no menu")
         photo("85e-table-menu")
         press(app.buttons["Delete row"].firstMatch, "Delete row")
@@ -1673,7 +1775,7 @@ final class BasedUITests: XCTestCase {
         photo("112-things-database")
         press(named("Add a box"), "the button")
         XCTAssertTrue((text.value as? String ?? "").contains("One more box"), "The button did nothing")
-        named("Add a box").press(forDuration: 0.9)
+        named("Add a box").press(forDuration: Self.long)
         XCTAssertTrue(app.buttons["Duplicate"].waitForExistence(timeout: 5), "A block has no menu")
         photo("112b-things-menu")
         dismissMenu("Duplicate")
@@ -1835,7 +1937,7 @@ final class BasedUITests: XCTestCase {
         press(any("graph-close"), "Close")
         XCTAssertTrue(any("graph-open").waitForNonExistence(timeout: 5), "The card stays")
 
-        page("Launch plan").press(forDuration: 0.9)
+        page("Launch plan").press(forDuration: Self.long)
         XCTAssertTrue(app.buttons["Show neighbourhood"].waitForExistence(timeout: 5), "No menu at a page")
         photo("96b-graph-menu")
         press(app.buttons["Show neighbourhood"].firstMatch, "Show neighbourhood")

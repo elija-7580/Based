@@ -29,6 +29,7 @@ export function areaCrumbs(route: Route, /** Die offene Aufnahme ist eine Sprach
     case "foryou": return { area: name("notifications"), root: { name: "notifications" }, place: "For you" };
     case "home": return { area: name("home"), root: { name: "home" } };
     case "library": return { area: name("library"), root: { name: "library" } };
+    case "templates": return { area: name("library"), root: { name: "library" }, place: "Templates" };
     case "graph": return { area: name("library"), root: { name: "library" }, place: "Graph" };
     case "drive": return { area: name("library"), root: { name: "library" }, place: DRIVE_TABS.find(t => t.id === route.view)?.label ?? (route.source ? driveSources[route.source] : "Drive") };
     case "customers": {
@@ -44,7 +45,7 @@ export function areaCrumbs(route: Route, /** Die offene Aufnahme ist eine Sprach
     case "team": return route.plan ? { area: name("team"), root: { name: "team" }, place: "Plans" } : route.tab === "projects" ? { area: "Projects", root: { name: "team", tab: "projects" } } : { area: name("team"), root: { name: "team" }, place: !route.tab || route.tab === "agents" ? "Agents" : TABS.find((t) => t.id === route.tab)?.label ?? "Agents" };
     case "agent": return { area: name("team"), root: { name: "team" }, mid: { label: "Runs", route: { name: "team", tab: "runs" } }, place: "Run" };
     case "project": return { area: "Projects", root: { name: "team", tab: "projects" }, place: "Overview" };
-    case "coding": return { area: name("team"), root: { name: "team" }, place: "Coding agents" };
+    case "coding": return { area: name("coding"), root: { name: "coding" } };
     case "chat": return undefined;
     case "mail": return { area: name("mail"), root: { name: "mail" } };
     case "calendar": return { area: name("calendar"), root: { name: "calendar" } };

@@ -12,7 +12,7 @@ import { dayStart } from "../home/brief.js";
 import { dueItems } from "../home/due.js";
 import { isTimeZone } from "./schedule.js";
 import { listRecords, RUN_TYPE, toMs, type RunData, type ScheduleData } from "./records.js";
-import { needsUser, TASK_TYPE, type TaskData } from "./task.js";
+import { waitsForUser, TASK_TYPE, type TaskData } from "./task.js";
 
 /** Feste Kennung: zwei Geräte, die es zugleich einschalten, legen denselben Record an. */
 export const CHECK_IN_ID = "00000000-0000-4000-8000-0000c4ec1000";
@@ -87,6 +87,6 @@ export function waitingNow(store: WorkspaceStore, nowMs: number, outside = ""): 
     if (isCheckIn(d)) continue;
     if (d.status === "needsYou" || (d.status === "failed" && toMs(d.endedAt ?? d.startedAt) > nowMs - 24 * HOUR_MS)) parts.push(`run ${r.id} ${d.status}`);
   }
-  for (const t of listRecords<TaskData>(store, TASK_TYPE)) if (needsUser(t.data.state)) parts.push(`task ${t.id} ${t.data.state}`);
+  for (const t of listRecords<TaskData>(store, TASK_TYPE)) if (waitsForUser(t.data)) parts.push(`task ${t.id} ${t.data.state}`);
   return parts.slice(0, SEEN_MAX).map((p) => derivedID("checkIn", p).slice(0, 8));
 }

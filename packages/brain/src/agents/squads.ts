@@ -12,6 +12,13 @@ import type { AgentData, Rec, RunData, SquadData } from "./records.js";
 export const AGENT_NAME_MAX = 60;
 export const AGENT_ROLE_MAX = 120;
 export const AGENT_INSTRUCTIONS_MAX = 8000;
+/**
+ * Zu wem ein Lauf zählt: sein Agent. Programme von außen (`external` mit Namen) tragen zwar die Kennung des
+ * Hauptagenten, zählen aber für sich, sonst stünde dort „Main agent · Needs you“ für eine Frage von Claude Code.
+ */
+export const runOwnerID = (d: RunData): string =>
+  d.external === true && d.externalAgent ? `external:${d.externalAgent}` : d.agentID ?? MAIN_AGENT_ID;
+
 /** So viele Mitglieder hat ein Squad höchstens (ohne Leitung). */
 export const SQUAD_MEMBERS_MAX = 12;
 
@@ -29,6 +36,7 @@ export const agentName = (id: string, agents: readonly Rec<AgentData>[]) => (id 
  * dem Workspace; im Eingang hieß sie deshalb „Removed agent“, auf der Freigabekarte aber „claude-code“.
  */
 export function runActorName(d: RunData, nameOf: (id: string) => string): string {
+  if (d.external === true && typeof d.externalAgent === "string" && d.externalAgent.trim()) return d.externalAgent.trim();
   if (d.kind !== "request") return nameOf(d.agentID);
   const by = (d.requestedBy as { name?: unknown } | undefined)?.name;
   if (typeof by === "string" && by.trim() && by !== "MCP client") return by.trim();

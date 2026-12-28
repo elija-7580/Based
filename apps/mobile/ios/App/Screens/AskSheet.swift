@@ -5,6 +5,7 @@ import SwiftUI
 /// Ask Based: a question, what became of it, and the field for the next one.
 struct AskSheet: View {
     let store: ScreenStore
+    @Environment(\.dynamicTypeSize) private var type
     @State private var text = ""
     @State private var rev = -1
     /// Text put in by the workspace. It knows that one already.
@@ -136,8 +137,10 @@ struct AskSheet: View {
             }
             if let error = model.error { Text(error).font(.footnote).foregroundStyle(Palette.danger).padding(.horizontal, 6) }
             VStack(alignment: .leading, spacing: 4) {
-                if let notice = model.notice {
-                    HStack(spacing: 6) {
+                // With very large text the hits need the room, and the notice comes back after them.
+                if let notice = model.notice, !type.isAccessibilitySize || model.suggest.isEmpty {
+                    let place = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 6))
+                    place {
                         Text(notice.text).foregroundStyle(Palette.quiet)
                         if let label = notice.button { Button(label) { Haptics.shared.play(.soft); store.act(.ask, "model") }.fontWeight(.semibold).tint(.primary) }
                     }
@@ -194,6 +197,8 @@ struct SuggestRows: View {
     let tap: (RowModel) -> Void
     /// How high all rows are together, once they have been laid out.
     @State private var whole: CGFloat?
+    /// The first row stands there in full, also with very large text.
+    @State private var first: CGFloat = 48
 
     var body: some View {
         let height = min(whole ?? CGFloat(rows.count) * 49, 260)
@@ -201,6 +206,7 @@ struct SuggestRows: View {
             VStack(spacing: 0) {
                 ForEach(rows) { row in
                     Button { tap(row) } label: { RowLine(row: row).padding(.horizontal, 14).padding(.vertical, 8).frame(minHeight: 48) }.buttonStyle(PressStyle())
+                        .background { if row.id == rows.first?.id { GeometryReader { room in Color.clear.onChange(of: room.size.height, initial: true) { _, next in if next > 0, first != next { first = next } } } } }
                     if row.id != rows.last?.id { Divider().padding(.leading, 54).padding(.trailing, 14) }
                 }
             }
@@ -209,7 +215,7 @@ struct SuggestRows: View {
             }
         }
         .scrollBounceBehavior(.basedOnSize)
-        .frame(minHeight: min(height, 48), maxHeight: height)
+        .frame(minHeight: min(height, first), maxHeight: height)
     }
 }
 

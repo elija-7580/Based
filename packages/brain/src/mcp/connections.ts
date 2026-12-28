@@ -33,8 +33,33 @@ export interface ConnectionData {
   scopes?: string[];
   /** OAuth: eigener Client des Nutzers (Google), Kennung und Geheimnis im Gerätespeicher. */
   oauthClient?: "google";
+  /**
+   * Eigener Dienst des Nutzers (28.12.2026): MCP-Server, gewöhnliche API oder Programm. Angesprochen wird er nur über
+   * den Based-Server oder einen Mac (own-services.ts), nie direkt; seine Adresse darf deshalb im eigenen Netz liegen.
+   */
+  service?: "mcp" | "api" | "program";
+  /** Der Dienst läuft nur auf diesem Rechner (Name zur Anzeige), erreichbar, solange Based dort läuft. */
+  computer?: string;
   [key: string]: unknown;
 }
+
+/** Adresse einer Verbindung, wie sie am Based-Server steht. Ein Programm hat keine und bekommt eine eigene. */
+export const addressOf = (c: { id: string; data: Pick<ConnectionData, "transport" | "url"> }): string | undefined =>
+  c.data.url ?? (c.data.transport === "stdio" ? `program:${c.id}` : undefined);
+
+/** Steht schon an der Adresse, dass sie im eigenen Netz liegt? Ein Name wie `nas.example.com` verrät es nicht. */
+export function internalHost(hostname: string): boolean {
+  const h = hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+  const v4 = /^(\d+)\.(\d+)\.\d+\.\d+$/.exec(h);
+  if (v4) {
+    const a = Number(v4[1]), b = Number(v4[2]);
+    return a === 10 || a === 127 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);
+  }
+  if (h.includes(":")) return h === "::1" || /^f[cd]/.test(h);
+  return !h.includes(".") || /\.(localhost|local|lan|home|internal|home\.arpa|ts\.net)$/.test(h);
+}
+/** Meint die Adresse den Rechner selbst? */
+export const loopbackHost = (hostname: string): boolean => /^(localhost|127(\.\d+){3}|\[?::1\]?)$/.test(hostname.toLowerCase()) || hostname.toLowerCase().endsWith(".localhost");
 
 export type Connection = Rec<ConnectionData>;
 
@@ -66,10 +91,12 @@ export interface NewConnection {
   auth?: "oauth";
   scopes?: string[];
   oauthClient?: "google";
+  service?: "mcp" | "api" | "program";
+  computer?: string;
 }
 
 /** Prüft URL bzw. Befehl; liefert eine Meldung für die Oberfläche oder `undefined`. */
-export function validateConnection(c: { name: string; transport: "http" | "stdio"; url?: string | undefined; command?: string | undefined }): string | undefined {
+export function validateConnection(c: { name: string; transport: "http" | "stdio"; url?: string | undefined; command?: string | undefined; service?: ConnectionData["service"] | undefined }): string | undefined {
   if (!c.name.trim()) return "Give the connection a name.";
   if (c.transport === "http") {
     let u: URL;
@@ -79,7 +106,7 @@ export function validateConnection(c: { name: string; transport: "http" | "stdio
       return "Enter the server URL (https://…).";
     }
     const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(u.hostname);
-    if (u.protocol !== "https:" && !(u.protocol === "http:" && local)) return "Use https:// (http:// only for localhost).";
+    if (u.protocol !== "https:" && !(u.protocol === "http:" && (local || (c.service && internalHost(u.hostname))))) return c.service ? "Use https://. An address without encryption only works in your own network." : "Use https:// (http:// only for localhost).";
     if (u.username || u.password) return "Put the token in the token field, not in the URL.";
     return undefined;
   }
@@ -119,6 +146,8 @@ export function addConnection(store: WorkspaceStore, input: NewConnection, id = 
     ...(input.auth === "oauth" && input.transport === "http" ? { auth: "oauth" as const } : {}),
     ...(input.scopes?.length ? { scopes: [...input.scopes] } : {}),
     ...(input.oauthClient ? { oauthClient: input.oauthClient } : {}),
+    ...(input.service ? { service: input.service } : {}),
+    ...(input.computer ? { computer: input.computer } : {}),
   };
   store.transact("Add connection", (tx) => putRecord(store, tx, CONNECTION_TYPE, id, input.name.trim(), data), { undoable: false });
   return getConnection(store, id)!;
@@ -131,19 +160,29 @@ export interface ConnectionPatch {
   url?: string;
   headerName?: string | null;
   withSecret?: boolean;
+  command?: string;
+  args?: string[];
+  service?: "mcp" | "api" | "program";
+  /** `null`: läuft nicht mehr nur auf einem Rechner. */
+  computer?: string | null;
 }
 
 export function updateConnection(store: WorkspaceStore, id: string, patch: ConnectionPatch): Connection | undefined {
   const cur = getConnection(store, id);
   if (!cur) return undefined;
-  if (patch.url !== undefined || patch.name !== undefined) {
-    const problem = validateConnection({ name: patch.name ?? cur.name, transport: cur.data.transport, url: patch.url ?? cur.data.url, command: cur.data.command });
+  if (patch.url !== undefined || patch.name !== undefined || patch.command !== undefined) {
+    const problem = validateConnection({ name: patch.name ?? cur.name, transport: cur.data.transport, url: patch.url ?? cur.data.url, command: patch.command ?? cur.data.command, service: patch.service ?? cur.data.service });
     if (problem) throw new Error(problem);
   }
   store.transact("Edit connection", (tx) => updateRecord<ConnectionData>(tx, CONNECTION_TYPE, id, (d) => {
     if (patch.enabled !== undefined) d.enabled = patch.enabled;
     if (patch.exposeToAgents !== undefined) d.exposeToAgents = patch.exposeToAgents;
     if (patch.url !== undefined) d.url = patch.url.trim();
+    if (patch.command !== undefined) d.command = patch.command.trim();
+    if (patch.args !== undefined) d.args = patch.args;
+    if (patch.service !== undefined) d.service = patch.service;
+    if (patch.computer === null) delete d.computer;
+    else if (patch.computer !== undefined) d.computer = patch.computer;
     if (patch.headerName === null) delete d.headerName;
     else if (patch.headerName !== undefined) d.headerName = patch.headerName;
     if (patch.withSecret === true) d.secretRef = secretRefFor(id);

@@ -49,7 +49,7 @@ try {
   const projects = lstatSync(projectFolder);
   assert.ok(projects.isDirectory());
   assert.equal(projects.mode & 0o777, 0o700);
-  assert.deepEqual(await api("herdr"), { enabled: false, projectFolder });
+  assert.ok((await api("hosts")).hosts.every(h => h.enabled === false && !h.agents.length));
   await api("accounts", { action: "rename", id: "codex", name: "Example" });
   assert.ok((await api("accounts")).accounts.some(a => a.id === "codex" && a.name === "Example"));
   console.log("Verified default desktop project folder and account settings without a configured coding root.");

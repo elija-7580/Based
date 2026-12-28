@@ -14,7 +14,7 @@ import { isRunFinished, toMs } from "../agents/basics.js";
 import type { AgentData, ProjectData, Rec, RunData, ScheduleData } from "../agents/records.js";
 import type { AgentSnapshot, TaskView } from "../agents/store.js";
 import { resultLine } from "../agents/resultLine.js";
-import { isFinished, needsUser, requestTitle, type TaskData } from "../agents/task.js";
+import { isFinished, waitsForUser, requestTitle, type TaskData } from "../agents/task.js";
 import { FRAME_SPAN_MS, type Frame } from "./arc.js";
 import type { DueItem } from "./due.js";
 
@@ -358,7 +358,7 @@ export function homeModel(i: HomeInput): HomeModel {
   }
   const askingTasks = new Set<string>();
   for (const t of s.tasks) {
-    if (t.id !== i.composerID && needsUser(t.data.state)) {
+    if (t.id !== i.composerID && waitsForUser(t.data)) {
       needsYou.push({ kind: "task", id: "task:" + t.id, taskID: t.id, card: taskCard(t, s.runs, name) });
       askingTasks.add(t.id);
     }
@@ -639,7 +639,7 @@ export function liveEntries(run: Rec<RunData>, task: TaskView | undefined): Live
   out.push({ atMs: toMs(run.data.startedAt), verb: "Started", text: resultLine(run.data.instructions, 160) || run.data.title });
   // Das Ergebnis steht schon formatiert auf der Seite des Laufs; hier nur, wie lange es gedauert hat (Elija 25.12.2026).
   if (run.data.endedAt !== undefined) out.push({ atMs: toMs(run.data.endedAt), verb: run.data.status === "done" ? "Done" : run.data.status === "cancelled" ? "Stopped" : "Failed", text: `after ${duration(toMs(run.data.endedAt) - toMs(run.data.startedAt))}` });
-  else if (run.data.status === "needsYou") out.push({ atMs: toMs(run.data.startedAt), verb: "Ask", text: "waiting for your approval" });
+  else if (run.data.status === "needsYou") out.push({ atMs: toMs(run.data.startedAt), verb: "Ask", text: run.data.external && !run.data.approval ? "waiting for you" : "waiting for your approval" });
   return out.sort((a, b) => a.atMs - b.atMs);
 }
 
@@ -717,7 +717,7 @@ export function agentDetail(runID: string, snapshot: AgentSnapshot, nowMs: numbe
   }
   if (lands.length === 0) lands.push({ label: d.kind === "subagent" || d.kind === "schedule" ? "Result on this card and in its transcript" : "Inbox" });
   const timeline = runTimeline(runID, snapshot, nowMs)!;
-  const out: AgentDetail = { run, title: d.title || run.name, kindLabel: KIND_LABEL[d.kind], status: STATUS_LABEL[d.status], metrics, tree, lands, live: liveEntries(run, task), timeline };
+  const out: AgentDetail = { run, title: d.title || run.name, kindLabel: d.external && d.externalAgent ? d.externalAgent : KIND_LABEL[d.kind], status: STATUS_LABEL[d.status], metrics, tree, lands, live: liveEntries(run, task), timeline };
   if (task) out.task = task;
   if (project) out.project = project;
   return out;

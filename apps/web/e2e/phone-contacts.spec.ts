@@ -149,6 +149,8 @@ test.describe("Kontakte auf dem Telefon", () => {
       await expect(field).toBeFocused();
       const close = page.getByRole("button", { name: "Close search" });
       await expect(close).toBeInViewport({ ratio: 1 });
+      // Erst messen, wenn die Suche steht: beim Hereinfahren liegt sie auf Bruchteilen eines Pixels, und aus 44 wird 43,999998.
+      await close.evaluate((button) => Promise.all(button.closest(".quick-find")!.getAnimations().map((animation) => animation.finished)));
       const target = await close.boundingBox();
       expect(target?.width).toBeGreaterThanOrEqual(44);
       expect(target?.height).toBeGreaterThanOrEqual(44);

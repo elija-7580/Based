@@ -66,7 +66,9 @@ function usePhoneAsk({ client, taskID, page, create, onClose, onNavigate }: Phon
   const [asked, setAsked] = useState(taskID);
   const [withPage, setWithPage] = useState(true);
   const about = withPage ? page : undefined;
-  const [error, setError] = useState<string>();
+  // Jeder Frage ihr Fehler: Was bei der vorigen noch unterwegs war und scheitert, steht nicht unter der nächsten.
+  const [errors, setErrors] = useState<Record<string, string | undefined>>({}), error = errors[asked ?? ""];
+  const setError = (text: string | undefined) => setErrors((now) => ({ ...now, [asked ?? ""]: text }));
   const projectName = (id: string) => snap?.projects.find((p) => p.id === id)?.name;
   const card = useMemo<TaskCardView & { asked: string } | undefined>(() => {
     const t = asked && snap?.tasks.find((x) => x.id === asked);

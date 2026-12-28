@@ -4,7 +4,7 @@
 // Zeichen der Anbieter auf der Verbindungen-Seite (Elijá, 22.12.2026: „mit den Logos der Verbindungen“, Vorbild Notion).
 //
 // Herkunft: Die Pfade in `MARKS` stammen unverändert aus Simple Icons 16.41.0 (https://simpleicons.org, Sammlung
-// unter CC0-1.0); `openai`, `qwen` und `grok` fehlen dort und stammen unverändert aus Lobe Icons 1.107.0
+// unter CC0-1.0; `opencode` aus 16.42.0); `openai`, `qwen` und `grok` fehlen dort und stammen unverändert aus Lobe Icons 1.107.0
 // (https://github.com/lobehub/lobe-icons, MIT, Copyright (c) 2023 LobeHub). Das Google-„G“ ist die vierfarbige Fassung aus Googles Vorgaben für Anmeldeknöpfe. Die Zeichen sind
 // Marken ihrer Inhaber und fallen nicht unter die AGPL dieses Repositorys; Based zeigt sie nur, um die Verbindung zu
 // dem jeweiligen Dienst zu benennen.
@@ -48,6 +48,7 @@ export const MARKS: Record<string, Mark> = {
   perplexity: { d: "M22.3977 7.0896h-2.3106V.0676l-7.5094 6.3542V.1577h-1.1554v6.1966L4.4904 0v7.0896H1.6023v10.3976h2.8882V24l6.932-6.3591v6.2005h1.1554v-6.0469l6.9318 6.1807v-6.4879h2.8882V7.0896zm-3.4657-4.531v4.531h-5.355l5.355-4.531zm-13.2862.0676 4.8691 4.4634H5.6458V2.6262zM2.7576 16.332V8.245h7.8476l-6.1149 6.1147v1.9723H2.7576zm2.8882 5.0404v-3.8852h.0001v-2.6488l5.7763-5.7764v7.0111l-5.7764 5.2993zm12.7086.0248-5.7766-5.1509V9.0618l5.7766 5.7766v6.5588zm2.8882-5.0652h-1.733v-1.9723L13.3948 8.245h7.8478v8.087z", color: "#1FB8CD" },
   nvidia: { d: "M8.948 8.798v-1.43a6.7 6.7 0 0 1 .424-.018c3.922-.124 6.493 3.374 6.493 3.374s-2.774 3.851-5.75 3.851c-.398 0-.787-.062-1.158-.185v-4.346c1.528.185 1.837.857 2.747 2.385l2.04-1.714s-1.492-1.952-4-1.952a6.016 6.016 0 0 0-.796.035m0-4.735v2.138l.424-.027c5.45-.185 9.01 4.47 9.01 4.47s-4.08 4.964-8.33 4.964c-.37 0-.733-.035-1.095-.097v1.325c.3.035.61.062.91.062 3.957 0 6.82-2.023 9.593-4.408.459.371 2.34 1.263 2.73 1.652-2.633 2.208-8.772 3.984-12.253 3.984-.335 0-.653-.018-.971-.053v1.864H24V4.063zm0 10.326v1.131c-3.657-.654-4.673-4.46-4.673-4.46s1.758-1.944 4.673-2.262v1.237H8.94c-1.528-.186-2.73 1.245-2.73 1.245s.68 2.412 2.739 3.11M2.456 10.9s2.164-3.197 6.5-3.533V6.201C4.153 6.59 0 10.653 0 10.653s2.35 6.802 8.948 7.42v-1.237c-4.84-.6-6.492-5.936-6.492-5.936z", color: "#76B900" },
   cursor: { d: "M11.503.131 1.891 5.678a.84.84 0 0 0-.42.726v11.188c0 .3.162.575.42.724l9.609 5.55a1 1 0 0 0 .998 0l9.61-5.55a.84.84 0 0 0 .42-.724V6.404a.84.84 0 0 0-.42-.726L12.497.131a1.01 1.01 0 0 0-.996 0M2.657 6.338h18.55c.263 0 .43.287.297.515L12.23 22.918c-.062.107-.229.064-.229-.06V12.335a.59.59 0 0 0-.295-.51l-9.11-5.257c-.109-.063-.064-.23.061-.23" },
+  opencode: { d: "M22 24H2V0h20zM17 4.8H7v14.4h10z" },
 };
 
 /** Google „G“, vier Farben, viewBox 0 0 48 48. */
@@ -92,7 +93,7 @@ export function logoFor(id: string | undefined): LogoKind | undefined {
 /** Hersteller, wie OpenRouter und die Anbieter selbst sie vor dem Modell nennen („google/gemini-…“). */
 const MAKERS: Record<string, string> = {
   anthropic: "claude", claude: "claude", openai: "openai", chatgpt: "openai", codex: "openai", google: "gemini", gemini: "gemini", mistral: "mistral", mistralai: "mistral",
-  "meta-llama": "meta", deepseek: "deepseek", qwen: "qwen", "x-ai": "grok", moonshotai: "kimi", perplexity: "perplexity", nvidia: "nvidia", cursor: "cursor", ollama: "ollama", openrouter: "openrouter",
+  "meta-llama": "meta", deepseek: "deepseek", qwen: "qwen", "x-ai": "grok", moonshotai: "kimi", perplexity: "perplexity", nvidia: "nvidia", cursor: "cursor", opencode: "opencode", ollama: "ollama", openrouter: "openrouter",
 };
 /** Modellnamen ohne Anbieter davor („gpt-5“, „Claude Code“), wie Läufe und Antworten sie speichern. */
 const NAMES: readonly [RegExp, string][] = [

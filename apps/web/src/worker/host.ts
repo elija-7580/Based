@@ -57,6 +57,7 @@ import {
   MemoryHistoryStorage,
   VersionHistory,
   type Block,
+  type Outline,
   type Work,
   type GraphFilter,
   type HistoryStorage,
@@ -103,7 +104,7 @@ import type { domain, localModels } from "@based/brain";
 import { nextMessage } from "./nextMessage.js";
 import { BUSY_REPORT_MS, LIVE_TEXT_WAIT_MS, liveTextOn, type MeetingListItem, type StoreInfo } from "./protocol.js";
 import { ApartText, sameText, withEdit } from "./apart.js";
-import type { AssetGetResult, AssetInfo, Command, LocalModelAction, LocalModelInfo, LocalModelPurpose, DatabaseInfo, Event, GraphResult, HistoryAction, InitResult, PageInfo, ConnectedItem, QuickFindHit, RelationCandidates, RequestMessage, SearchHabits, SearchResult, StatusInfo, SyncConfig, SyncState, SyncedRecords } from "./protocol.js";
+import type { AssetGetResult, AssetInfo, Command, LocalModelAction, LocalModelInfo, LocalModelPurpose, DatabaseInfo, Event, GraphResult, HistoryAction, InitResult, PageInfo, ConnectedItem, QuickFindHit, RelationCandidates, RequestMessage, SearchHabits, SearchResult, StatusInfo, SyncConfig, SyncState, SyncedRecords, TemplateSource } from "./protocol.js";
 
 export interface OpenedWorkspace {
   store: WorkspaceStore;
@@ -220,6 +221,8 @@ export class StoreHost {
   private signatures = new Map<string, string>();
   private titles = new Map<string, string>();
   private structureDirty = false;
+  /** Favoriten außerhalb des Seitenbaums (Datenbankzeilen), wie die Oberfläche sie zuletzt bekam. */
+  private starred: Outline["starred"];
   /** Gliederung und Agenten-Stand: Was ein Pull ändert, darf kurz warten (`PULL_VIEW_MS`), der Rest geht sofort raus. */
   private outlineLane = new PullLane(() => this.flush());
   private agentsLane = new PullLane(() => this.flush());
@@ -442,6 +445,8 @@ export class StoreHost {
         case "hybridPending": reply(this.f.hybridPending(this.store)); break;
         case "hybridContent": reply(this.hybridContent(await transfer(), msg.batch)); break;
         case "discardImport": reply(await this.discardImport()); break;
+        case "exportTemplate": reply(await (await transfer()).exportTemplate(this.store, msg.template, this.exportAssets())); break;
+        case "importTemplates": reply(await (await transfer()).importTemplates(this.store, new Uint8Array(msg.bytes), (data, name, mime) => this.assets ? this.assets.add(data, name, mime) : Promise.reject(new Error("not initialised")))); break;
         case "exportPage": reply(await (await transfer()).exportPage(this.store, msg.pageID, msg.format, this.exportAssets(), msg.html)); break;
         case "exportWorkspace": later(transfer().then((t) => t.exportWorkspace(this.store, msg.format, this.exportAssets(), msg.html, (work) => this.inSlices(op, work)))); break;
         case "printPage": reply(await (await transfer()).printPage(this.store, msg.pageID, this.exportAssets(), msg.css)); break;
@@ -674,7 +679,7 @@ export class StoreHost {
       if (!store.isReadOnly) void this.sync?.syncNow();
     });
     this.rebuildTracking();
-    this.opts.post({ type: "outline", outline: buildOutline(store) });
+    this.postOutline(store);
     this.opts.post({ type: "titles", titles: Object.fromEntries(this.titles), full: true });
     this.syncState = this.ws.persistent ? "local" : "memory";
     this.syncDetail = this.ws.note;
@@ -700,6 +705,10 @@ export class StoreHost {
     return allowed;
   }
 
+  private templateSnapshot(from: TemplateSource) {
+    return "saved" in from ? this.f.savedSnapshot(this.store, from.saved) : this.f.gallerySnapshot(from.gallery);
+  }
+
   command(c: Command): unknown {
     const store = this.store;
     switch (c.op) {
@@ -721,6 +730,13 @@ export class StoreHost {
       case "pageAncestors": return pageAncestors(store, c.id);
       case "addWelcomeGuides": return this.f.addWelcomeGuides(store, c.parent);
       case "addStarterTemplate": return this.f.addStarterTemplate(store, c.template);
+      case "templates": return this.f.savedTemplates(store);
+      case "templatePreview": return this.f.previewSnapshot(this.templateSnapshot(c.from));
+      case "templateEntries": return this.f.templateEntryCount(store, c.pageID);
+      case "useTemplate": return this.f.applySnapshot(store, this.templateSnapshot(c.from), c.section && c.section !== PRIVATE_SECTION ? { section: { kind: "teamspace", id: c.section } } : {});
+      case "saveTemplate": return this.f.savePageTemplate(store, c.pageID, c);
+      case "editTemplate": return this.f.describeTemplate(store, c.id, c);
+      case "deleteTemplate": return this.f.deletePageTemplate(store, c.id);
       case "createMeetingPage": {
         const id = createPage(store, { title: this.f.meetingTitleFor(new Date()) });
         this.f.createMeeting(store, { parent: "b:" + id });
@@ -1113,7 +1129,7 @@ export class StoreHost {
       if (this.index && (kind === "block" || kind === "database")) this.indexDirty.add(key);
       if (kind === "block" && !this.objectsDirty) {
         const b = store.blocks.get(id);
-        this.objectsDirty = !b || b.parent.startsWith("d:") || ["meeting", "objectLink", "personNote"].includes(b.type);
+        this.objectsDirty = !b || b.parent.startsWith("d:") || ["meeting", "objectLink", "personNote", "pageTemplate"].includes(b.type);
       }
       if (kind === "workspace") this.structureDirty = true;
       else if (kind === "block") this.trackBlock(id, moved?.has(key) === true);
@@ -1155,6 +1171,12 @@ export class StoreHost {
     this.scheduleFlush();
   }
 
+  private postOutline(store: WorkspaceStore) {
+    const outline = buildOutline(store);
+    this.starred = outline.starred;
+    this.opts.post({ type: "outline", outline });
+  }
+
   private trackBlock(id: string, moved: boolean) {
     const store = this.store;
     const b = store.blocks.get(id);
@@ -1166,6 +1188,8 @@ export class StoreHost {
       if (sig !== (this.signatures.get(id) ?? "")) this.structureDirty = true;
       if (b && hasPageTitle(b) && sig) this.signatures.set(id, sig);
       else this.signatures.delete(id);
+      // Zeilen haben keine Signatur; als Favorit steht eine aber in der Leiste: ihr Symbol und ihr Eintreffen zählen.
+      if (b && !sig && this.store.workspace.favorites.includes(id) && (!this.starred?.[id] || this.starred[id]!.icon !== iconText(b))) this.structureDirty = true;
       this.trackTitle(id);
     } else if (this.structureDirty) {
       // schon vermerkt: nicht noch je Block nach Kindern fragen
@@ -1196,7 +1220,7 @@ export class StoreHost {
     if (!this.ws) return;
     if (this.structureDirty && this.outlineLane.open()) {
       this.structureDirty = false;
-      this.opts.post({ type: "outline", outline: buildOutline(this.store) });
+      this.postOutline(this.store);
     }
     if (this.titleDelta.size) {
       // Steht eine gelöschte Seite noch in der letzten Gliederung, geht ihr Titel erst mit der nächsten (sonst „Untitled“).

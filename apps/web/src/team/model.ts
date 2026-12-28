@@ -3,7 +3,7 @@
 //
 // Bereich „Team“ (Elija 11.12.2026): was die Listen zeigen – rein, ohne DOM. Agenten (der Hauptagent zuerst) mit
 // Rolle und dem, was gerade läuft; Squads mit Leitung und Mitgliedern; die letzten Aufgaben mit Agent und Status.
-import { isFinished, needsUser, dependencyState, agentName, isRunFinished, resultLine, MAIN_AGENT_ID, toMs, type AgentData, type AgentSnapshot, type Rec, type RunData, type RunStatus, type SquadData } from "@based/brain";
+import { isFinished, untouchedIssue, waitsForUser, dependencyState, agentName, isRunFinished, resultLine, runActorName, runOwnerID, MAIN_AGENT_ID, toMs, type AgentData, type AgentSnapshot, type Rec, type RunData, type RunStatus, type SquadData } from "@based/brain";
 import { dayStart } from "@based/brain/home";
 
 /** Was ein Agent gerade tut: arbeitet, wartet auf dich, hat Wartendes, ruht. */
@@ -60,7 +60,7 @@ export const statusLabel = (s: RunStatus) => STATUS[s] ?? s;
 const isWork = (r: Rec<RunData>) => r.data.kind === "subagent" || r.data.kind === "schedule";
 const openRuns = (runs: readonly Rec<RunData>[], f: (r: Rec<RunData>) => boolean) => runs.filter((r) => isWork(r) && !isRunFinished(r.data.status) && f(r)).length;
 
-const ownerOf = (r: Rec<RunData>) => r.data.agentID ?? MAIN_AGENT_ID;
+const ownerOf = (r: Rec<RunData>) => runOwnerID(r.data);
 
 /** Präsenz eines Agenten aus seinen offenen Läufen: laufend schlägt „braucht dich“ schlägt wartend. */
 export function presenceOf(runs: readonly Rec<RunData>[], agentID: string): Pick<AgentRow, "presence" | "now"> {
@@ -97,7 +97,7 @@ export function mainActivity(snap: AgentSnapshot) {
   const tracking = new Set(snap.tasks.filter((t) => t.data.state === "delegated" || t.data.waiting).map((t) => t.data.runID));
   const live = snap.runs.filter(({ id, data: r }) => !tracking.has(id) && r.kind === "main" && !r.loopGuard && !isRunFinished(r.status));
   const running = new Set(live.map((r) => r.data.taskID));
-  const tasks = snap.tasks.filter(({ id, data }) => data.state !== "delegated" && !isFinished(data.state) && (needsUser(data.state) || !running.has(id)));
+  const tasks = snap.tasks.filter(({ id, data }) => data.state !== "delegated" && !isFinished(data.state) && !untouchedIssue(data) && (waitsForUser(data) || !running.has(id)));
   const pending = new Set(tasks.map((t) => t.id));
   const runs = live.filter(({ data: r }) => !r.taskID || !pending.has(r.taskID) || !!r.approval);
   return { tasks, runs };
@@ -128,7 +128,7 @@ export function agentRows(snap: AgentSnapshot, nowMs = Date.now()): AgentRow[] {
     const active = mainRuns.find((r) => r.data.status === "running");
     const approval = mainRuns.find((r) => r.data.status === "needsYou");
     const working = pending.some((t) => t.data.state === "understanding" || t.data.state === "executing");
-    const needs = pending.some((t) => needsUser(t.data.state));
+    const needs = pending.some((t) => waitsForUser(t.data));
     main.presence = active || working ? "working" : approval || needs || main.now ? "needsYou" : "queued";
     const run = active ?? (!working ? approval : undefined);
     if (run) main.now = { runID: run.id, title: run.data.title || run.name, startedAt: toMs(run.data.startedAt) };
@@ -160,7 +160,7 @@ export function workRows(snap: AgentSnapshot, limit = 12, of?: "squads" | "routi
   return snap.runs.filter((r) => isWork(r) && r.data.loopGuard !== true && (of === "squads" ? !!r.data.squadID : of === "routines" ? r.data.kind === "schedule" : true)).sort((a, b) => b.data.startedAt - a.data.startedAt).slice(0, limit).map((r) => {
     const squad = typeof r.data.squadID === "string" ? squads.find((q) => q.id === r.data.squadID)?.name : undefined;
     return {
-      runID: r.id, ...(r.data.taskRowID ? { rowID: r.data.taskRowID } : {}), title: r.data.title || r.name || "Task", who: [agentName(r.data.agentID ?? MAIN_AGENT_ID, agents), squad].filter(Boolean).join(" · "),
+      runID: r.id, ...(r.data.taskRowID ? { rowID: r.data.taskRowID } : {}), title: r.data.title || r.name || "Task", who: [runActorName({ ...r.data, agentID: r.data.agentID ?? MAIN_AGENT_ID }, (id) => agentName(id, agents)), squad].filter(Boolean).join(" · "),
       status: r.data.status, label: statusLabel(r.data.status), ...(r.data.result ? { result: resultLine(r.data.result) } : {}),
     };
   });
@@ -204,7 +204,7 @@ export function squadMap(snap: AgentSnapshot, squadID: string, nowMs = Date.now(
       : current.data.status === "queued" && dependencyState(current.data, byID) === "blocked" ? "Blocked" : STATUS[current.data.status];
     const transfers = mine.map(r => {
       const parent = byID.get(r.data.parentID!);
-      return { id: r.id, from: parent ? agentName(ownerOf(parent), agents) : "Earlier run", title: r.data.title || r.name };
+      return { id: r.id, from: parent ? runActorName({ ...parent.data, agentID: parent.data.agentID ?? MAIN_AGENT_ID }, (id) => agentName(id, agents)) : "Earlier run", title: r.data.title || r.name };
     });
     const role = agents.find((a) => a.id === id)?.data.role;
     return {
