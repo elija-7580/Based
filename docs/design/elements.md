@@ -647,7 +647,7 @@ Die Android-App (`apps/android`) zeichnet dieselben Schirme aus denselben Beschr
 Compose. Aufbau, Maße, Farben, Zeichen und Figuren sind die der iPhone-App. Abweichungen, weil Android es so macht:
 
 - Zurück geht die Geste oder Taste von Android: erst Menü oder Tastatur, dann Blatt, dann Schirm. Nur auf Home verlässt sie die App.
-- Seitlich wischen wechselt auf dem ersten Schirm eines Tabs zum Tab daneben, der Schirm folgt dem Finger (Elija, 28. 12. 2026). In Inbox und Tasks gilt das auch auf den Zeilen, ihre Aktionen stehen im Menü beim Halten; überall sonst wischen die Zeilen wie bisher. Was selbst quer rollt, geht vor. Am ersten und letzten Tab geschieht nichts, „Gestures“ aus schaltet es ab.
+- Seitlich wischen wechselt auf dem ersten Schirm eines Tabs zum Tab daneben, der Schirm folgt dem Finger (Elija, 28. 12. 2026). Das gilt auch auf den Zeilen, ihre Aktionen stehen dort im Menü beim Halten; überall sonst wischen die Zeilen wie bisher. Was selbst quer rollt, geht vor. Am ersten und letzten Tab geschieht nichts, „Gestures“ aus schaltet es ab.
 - Menüs, Blätter und Rückfragen sind die von Material 3 in den Farben von Based, ohne deren Schatten und Tönungen.
 - Schrift ist die des Systems und folgt der eingestellten Schriftgröße.
 - Vibration nutzt die vordefinierten Muster des Geräts, mit denselben Bedeutungen (`Haptics.kt`).

@@ -125,7 +125,7 @@ fun StageView(shell: Shell) = Themed(shell) {
         val shown = if (slide != null) listOf(slide.from, slide.to) else listOfNotNull(open)
         for (name in shown) key(name) {
             val room = room(name)
-            CompositionLocalProvider(LocalRoom provides room, LocalStill provides (name in shell.store.roots && (name == "inbox" || name == "list:tasks"))) {
+            CompositionLocalProvider(LocalRoom provides room, LocalStill provides (name in shell.store.roots)) {
                 val deeper = slide != null && slide.step > 0
                 Box(Modifier.zIndex(if (slide == null || (name == slide.to) == deeper) 1f else 0f).fillMaxSize().graphicsLayer {
                     if (slide == null) return@graphicsLayer
@@ -142,7 +142,7 @@ fun StageView(shell: Shell) = Themed(shell) {
 }
 
 /** Pushed sideways, the first screen of a tab makes room for the one beside it. Whatever rolls sideways itself lies inside and
- *  takes the finger first, and so do rows with actions, except in the inbox and the tasks (`LocalStill`). */
+ *  takes the finger first. Rows stay where they are here (`LocalStill`). */
 @Composable
 private fun Modifier.turns(shell: Shell): Modifier {
     val focus = LocalFocusManager.current

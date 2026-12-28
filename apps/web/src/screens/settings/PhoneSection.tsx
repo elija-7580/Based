@@ -26,7 +26,7 @@ const NATIVE_GUIDE: readonly [string, string][] = [
   ["Ideas", "Tap the microphone to record. Touch and hold it to type instead."],
   ["Switch places", "Swipe left or right on Home, Inbox or another place at the top."],
   ["Back", "Swipe in from the edge."],
-  ["Rows", "In Mail and databases, swipe a row for its quick actions. Everywhere else they are in its menu."],
+  ["Rows", "Swipe a row in Mail, the library or a database for its quick actions. In the places at the top they are in its menu."],
   ["Touch and hold", "Opens the menu of a row, card or link."],
 ];
 
