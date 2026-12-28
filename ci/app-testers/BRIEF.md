@@ -28,6 +28,7 @@ iOS
 
 - The words in Based are English on purpose, whatever the phone's language. Do not report missing translations. Do report
   dates, numbers and names of days that mix two languages on one screen, and layout that breaks in a right-to-left language.
+- Times are always shown with 24 hours (17:00), also on a phone that uses AM and PM.
 - Typing with the tools replaces what a field held. On iOS that is the whole page when the cursor is in a page: write a page
   in one go, with line breaks in the text. Text that the tool deleted is not a bug.
 - The Android tool types no accents and no Arabic. The microphone hears nothing, and there is no camera.
