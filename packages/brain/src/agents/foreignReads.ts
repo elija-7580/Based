@@ -13,6 +13,8 @@ const FOREIGN_READS: ReadonlySet<string> = new Set([
   "calendar_list", "calendar_events", "calendar_find",
   // Dateien von Computern und aus dem Drive: Inhalt und Name können von anderen stammen.
   "computer_list", "computer_search", "computer_read", "drive_read", "cloud_drive_list", "cloud_drive_read_text",
+  // Antworten von Servern und Diensten, bei denen sich Based mit einem gespeicherten Zugang anmeldet (secrets.ts).
+  "secret_get", "secret_send", "secret_ssh",
   // Mitschrift eines Gesprächs: auch die Worte der anderen.
   "read_meeting",
   "browser_control", "desktop_control", "device_files", "device_run",

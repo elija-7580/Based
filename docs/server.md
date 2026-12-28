@@ -35,7 +35,7 @@ Für Mail kommen `<db>.mail.sqlite` (Konten, Ordner, Nachrichten, geplante Mails
 `<db>.mail.key` (Schlüssel für Passwörter und Versandaufträge, Rechte 0600) dazu. Beide Dateien sind für
 [geplante Mails](mail-scheduling.md) erforderlich und bleiben außerhalb des Syncs. Siehe [mail.md](mail.md).
 `<db>.connections.json` und `<db>.connections.key` entstehen, sobald jemand eine Anmeldung „auf allen Geräten“ nutzt
-(Verbindungen, API-Schlüssel, Kalender-Links; [connections.md](connections.md), „One sign-in for every device“). Auch sie
+(Verbindungen, API-Schlüssel, Kalender-Links, Passwörter und Schlüssel für Agenten; [connections.md](connections.md), „One sign-in for every device“). Auch sie
 bleiben außerhalb des Syncs und gehören zusammen in jede Sicherung (`deploy/backup.sh`, `deploy/update-server.sh`).
 
 Ohne Token gibt es keinen Loopback-Sondermodus wie beim Swift-Server (`--insecure-public`): der TS-Server

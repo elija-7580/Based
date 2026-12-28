@@ -201,6 +201,19 @@ describe("ModelEngine", () => {
     expect(await executeTool(h, { id: "2", name: "search", arguments: {} }, { mode: "free" }, never, (e) => emit.push(e))).toEqual({ text: "disk full", isError: true });
     expect(emit).toEqual([]);
   });
+
+  it("ein vom Menschen freigegebener Aufruf läuft ohne Rückfrage, außer wenn alles gefragt werden soll", async () => {
+    const asked: string[] = [];
+    const run = async (mode: "ask" | "askEdits", standing: boolean) => {
+      const calls: string[] = [];
+      const p = new ScriptedProvider([{ calls: [{ id: "1", name: "create_page", arguments: { access: "Box" } }], stop: "tool_use" }, { text: "ok" }]);
+      const tools: ToolHost = { ...host(calls), asks: (n) => n === "create_page", preapproved: () => standing };
+      asked.length = 0;
+      await collect(runTurn(new ModelEngine({ provider: p, model: "m", tools, policy: { mode, approve: async (c) => { asked.push(c.name); return true; } } }), { prompt: "go" }, never));
+      return [asked.length, calls.length];
+    };
+    expect([await run("askEdits", true), await run("askEdits", false), await run("ask", true)]).toEqual([[0, 1], [1, 1], [1, 1]]);
+  });
 });
 
 describe("ScriptedEngine", () => {
