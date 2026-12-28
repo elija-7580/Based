@@ -38,9 +38,9 @@ export async function unassignTask(client: StoreClient, rowID: string): Promise<
 
 export type AssignTo = { agentID: string } | { squadID: string };
 
-/** Eine bestehende Aufgabe zuweisen. Wirft, wenn es nicht geht. */
-export async function assignTaskTo(client: StoreClient, rowID: string, to: AssignTo): Promise<Exclude<DelegateResult, { status: "rejected" }>> {
-  const result = await client.agents<DelegateResult>({ op: "delegate", to, text: "", rowID });
+/** Eine bestehende Aufgabe zuweisen. `note`: was der Zuständige zusätzlich beachten soll. Wirft, wenn es nicht geht. */
+export async function assignTaskTo(client: StoreClient, rowID: string, to: AssignTo, note = ""): Promise<Exclude<DelegateResult, { status: "rejected" }>> {
+  const result = await client.agents<DelegateResult>({ op: "delegate", to, text: note, rowID });
   if (result.status === "rejected") throw new Error(result.message);
   changed();
   return result;
@@ -51,7 +51,7 @@ export async function assignTaskTo(client: StoreClient, rowID: string, to: Assig
  * zurück. Wer schon vorher an der Aufgabe arbeitete, arbeitet weiter. Gab es den Lauf beim Wiederholen schon
  * („duplicate“), gehört er nicht diesem Schritt: ⌘Z nimmt dann nur zurück, was an der Zeile dazukam.
  */
-export function assignSteps(client: StoreClient, first: Exclude<DelegateResult, { status: "rejected" }>, to: AssignTo): { undo: () => Promise<void>; redo: () => Promise<void> } {
+export function assignSteps(client: StoreClient, first: Exclude<DelegateResult, { status: "rejected" }>, to: AssignTo, note = ""): { undo: () => Promise<void>; redo: () => Promise<void> } {
   let last = first;
   return {
     undo: async () => {
@@ -60,14 +60,14 @@ export function assignSteps(client: StoreClient, first: Exclude<DelegateResult, 
         if (last.status === "assigned") await stopRuns(client, [last.run.id]);
       } finally { changed(); }
     },
-    redo: async () => { last = await assignTaskTo(client, last.rowID, to); },
+    redo: async () => { last = await assignTaskTo(client, last.rowID, to, note); },
   };
 }
 
 /** Wie `assignTaskTo`, mit Hinweis und ⌘Z. */
-export async function assignWithUndo(client: StoreClient, rowID: string, to: AssignTo, name: string): Promise<void> {
-  const result = await assignTaskTo(client, rowID, to);
+export async function assignWithUndo(client: StoreClient, rowID: string, to: AssignTo, name: string, note = ""): Promise<void> {
+  const result = await assignTaskTo(client, rowID, to, note);
   if (result.status === "duplicate") return;
-  const { undo, redo } = assignSteps(client, result, to);
+  const { undo, redo } = assignSteps(client, result, to, note);
   offerUndo(`Assigned to ${name}`, undo, { redo });
 }
