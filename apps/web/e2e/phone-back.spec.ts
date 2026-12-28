@@ -57,9 +57,9 @@ test("Search, Ask, Menü und Quick note: Zurück schließt sie, die Seite bleibt
 
 test("Chat: Zurück schließt die Listen am Schreibfeld, der Chat bleibt", async ({ page }) => {
   await wayTo(page, "home", "chat");
-  for (const name of [/^Mention/, /^Permission/]) {
+  // „Mention“ ist eine Liste am Feld, „Permission“ seit Update 18 ein Menü wie überall.
+  for (const [name, list] of [[/^Mention/, page.locator(".composer [role=listbox]")], [/^Permission/, page.getByRole("menu", { name: /^Permission/ })]] as const) {
     await page.getByRole("button", { name }).filter({ visible: true }).first().tap();
-    const list = page.locator(".composer [role=listbox]");
     await expect(list).toBeVisible();
     await page.goBack();
     await expect(list).toHaveCount(0);
