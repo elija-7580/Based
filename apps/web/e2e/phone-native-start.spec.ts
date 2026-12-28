@@ -147,6 +147,43 @@ start("open a workspace: what is typed arrives, a wrong token is said, back lead
   await expect.poll(async () => (await step(page)).fields?.map((f) => f.value)).toEqual(["", ""]);
 });
 
+start("the server requires a second step: key and code, then the recovery codes, then signed in", async ({ page }) => {
+  const asked: string[] = [];
+  await page.route("https://sync.example/**", async (route) => {
+    const request = route.request(), path = new URL(request.url()).pathname;
+    const answer = (status: number, json?: unknown) => route.fulfill({ status, headers: { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*", "Access-Control-Allow-Methods": "GET, POST, OPTIONS" }, ...(json ? { json } : {}) });
+    if (request.method() === "OPTIONS") return answer(204);
+    if (path === "/account/v1/status") return answer(200, { configured: true });
+    if (path === "/two-factor/v1/enroll") return (request.postDataJSON() as { code: string }).code === "123456" ? answer(200, { recoveryCodes: ["aaaa-1", "bbbb-2"], pass: "bdf_pass" }) : answer(400, { error: "This code is wrong." });
+    if (path === "/account/v1/login") {
+      const proof = (request.postDataJSON() as { secondFactor?: string }).secondFactor;
+      asked.push(proof ?? "");
+      return proof ? answer(401, { error: "Stop here" }) : answer(403, { error: "Required", setUpTwoFactor: { ticket: "t", secret: "ABCDEFGH", uri: "otpauth://totp/x?secret=ABCDEFGH" } });
+    }
+    return answer(404);
+  });
+  await toQuestion(page);
+  await press(page, "join");
+  await act(page, "start", "set", "url", "https://sync.example");
+  await expect.poll(async () => (await step(page)).fields!.map((f) => f.id)).toContain("email");
+  await act(page, "start", "set", "email", "mia@example.org");
+  await act(page, "start", "set", "password-account", "mias long password");
+  await act(page, "start", "submit");
+  await expect.poll(() => at(page)).toBe("secure");
+  expect(await step(page)).toMatchObject({ title: "Set up two-step sign-in", status: "ABCD EFGH", tools: [{ id: "copy", label: "Copy key" }], buttons: [{ id: "secure", disabled: true }, { id: "unsecure" }] });
+  // Gezeichnet wird nur in der Hülle, kein Fenster des Webs darüber.
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await act(page, "start", "set", "setup", "000000");
+  await act(page, "start", "submit");
+  await expect.poll(async () => (await step(page)).error).toBe("This code is wrong.");
+  await act(page, "start", "set", "setup", "123456");
+  await press(page, "secure");
+  await expect.poll(async () => (await step(page)).status).toBe("aaaa-1\nbbbb-2");
+  await press(page, "saved");
+  await expect.poll(async () => (await step(page)).error).toBe("Stop here");
+  expect(asked).toEqual(["", "bdf_pass"]);
+});
+
 start("a pairing link fills the address, anything else is refused", async ({ page }) => {
   await toQuestion(page);
   await press(page, "join");

@@ -15,11 +15,12 @@ import { startCompanySignIn } from "../../shell/companySignIn.js";
 import { Row } from "./parts.js";
 import { DeleteAccount } from "./DeleteAccount.js";
 import { RecoveryCodes, SignOutFailed, sessionKey, useSignInSecurity } from "./SignInSecurity.js";
+import { useTwoFactorSetup } from "./TwoFactorSetup.js";
 
 type Step = "create" | "signin" | "again" | "password" | "codes" | "token-off" | "token-on" | "signout" | "still-in";
 
 export interface AccountGroupProps {
-  /** Zählt hoch, wenn der Firmen-Login geändert wurde. */
+  /** Zählt hoch, wenn der Firmen-Login oder die Pflicht zum zweiten Faktor geändert wurde. */
   companyRevision?: number;
   server: SyncConfig;
   /** Dieses Gerät mit dem neuen Geräte-Token weiter verbinden (nach „Sign in“). */
@@ -126,14 +127,20 @@ export function AccountGroup({ server, onSession, onSignedOut, onInfo, denied = 
   };
   const showCodes = (list: string[]) => setCodes(list);
 
+  /** Neu anmelden; verlangt der Server dabei einen zweiten Faktor, übernimmt die Einrichtung und ruft es noch einmal auf. */
+  const enter = (as: string, pass?: string) => void run(async () => {
+    try { await onSession((await signIn(server.url, as, current, undefined, pass ?? second.value)).token); }
+    catch (e) { if (setup.begin(server.url, e)) throw new Error(""); throw e; }
+  }, "Could not sign in.");
+  const signInAs = step === "again" ? login : info?.login ?? "";
+  const setup = useTwoFactorSetup((pass) => enter(signInAs, pass));
   const submit = () => {
     if (step === "create") {
       const weak = passwordHint(password, repeat);
       if (weak) return setError(weak);
       return void run(async () => showCodes((await createAccount(server, login, password)).recoveryCodes), "Could not create the account.");
     }
-    if (step === "signin") return void run(async () => onSession((await signIn(server.url, info?.login ?? "", current, undefined, second.value)).token), "Could not sign in.");
-    if (step === "again") return void run(async () => onSession((await signIn(server.url, login, current, undefined, second.value)).token), "Could not sign in.");
+    if (step === "signin" || step === "again") return enter(signInAs);
     if (step === "password") {
       const weak = passwordHint(password, repeat);
       if (weak) return setError(weak);
@@ -155,7 +162,8 @@ export function AccountGroup({ server, onSession, onSignedOut, onInfo, denied = 
         : "The server no longer accepts this device. Pages stored here stay."}>
         {hasAccount ? <span data-testid="account-sign-in-again"><BasedButton label="Sign in again…" variant="primary" onClick={() => { setLogin(info?.login ?? ""); open("again"); }} /></span> : null}
       </Row>
-      {step === "again" ? (
+      {setup.dialogs}
+      {step === "again" && !setup.now ? (
         <BasedDialog open form busy={busy} onClose={close} onSubmit={submit} title="Sign in again" subtitle="This device gets a new key. Nothing stored here is lost." testID="account-dialog"
           actions={<>
             <BasedButton label="Cancel" variant="ghost" disabled={busy} onClick={close} />
@@ -189,7 +197,7 @@ export function AccountGroup({ server, onSession, onSignedOut, onInfo, denied = 
         <BasedButton label="Create account…" onClick={() => { setLogin(""); open("create"); }} />
       </Row>
     ) : info.session ? (
-      <Row label="Based account" hint={`${info.login}${info.admin ? " · Admin" : ""} · signed in on this device${security.two?.enabled ? " · two-step sign-in on" : ""}${few && !info.admin ? ` · ${info.recoveryCodes} recovery ${info.recoveryCodes === 1 ? "code" : "codes"} left` : ""}`}>
+      <Row label="Based account" hint={`${info.login}${info.admin ? " · Admin" : ""} · signed in on this device${security.two?.enabled ? " · two-step sign-in on" : security.due ? ` · two-step sign-in: ${security.due.text.toLowerCase().replace(/ by (\w)/, (_, c: string) => " by " + c.toUpperCase())}` : ""}${few && !info.admin ? ` · ${info.recoveryCodes} recovery ${info.recoveryCodes === 1 ? "code" : "codes"} left` : ""}`}>
         <BasedMenu label="Manage" align="end" items={[
           ...(security.company?.only ? [] : [{ label: "Change password…", onSelect: () => open("password") }]),
           // Wiederherstellungs-Codes gehören zum Konto des Besitzers; ein Admin bekommt bei Bedarf einen Code vom Besitzer.
@@ -213,7 +221,8 @@ export function AccountGroup({ server, onSession, onSignedOut, onInfo, denied = 
       </Row>
     ) : null}
 
-    {dialog ? (
+    {setup.dialogs}
+    {dialog && !setup.now ? (
       <BasedDialog open form busy={busy} onClose={close} onSubmit={submit} title={dialog.title} {...(dialog.subtitle ? { subtitle: dialog.subtitle } : {})} testID="account-dialog"
         actions={<>
           <BasedButton label="Cancel" variant="ghost" disabled={busy} onClick={close} />

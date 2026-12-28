@@ -65,6 +65,8 @@ function Menu({ server, login, onSignedOut, onReload }: { server: SyncConfig; lo
     });
   };
   return <span data-testid="member-account">
+    {/* Pflicht mit Frist: danach endet die Anmeldung, also steht es da, ohne dass man das Menü öffnet. */}
+    {security.due ? <BasedButton label={"Two-step sign-in" + (security.due.day ? ` by ${security.due.day}` : "")} ariaLabel={`Set up two-step sign-in. ${security.due.text}.`} onClick={security.due.start} /> : null}
     <BasedMenu label={login ?? "Your account"} variant="ghost" align="start" items={[
       ...(onReload ? [{ label: "Reload account", description: "Could not be loaded", onSelect: onReload }] : [
         ...(security.company?.only ? [] : [{ label: "Change password…", onSelect: () => open("password") }]),
