@@ -419,8 +419,15 @@ export function NativeConversation(p: NativeConversationProps) {
     if (c.skill) brain?.swapChip(undefined, c.skill); else if (c.hint) field.put(`/${c.name} ${field.latest.current}`); else p.submit("/" + c.name);
   } })) }] } : undefined, () => setCommanding(false));
 
+  const [allSkills, setAllSkills] = useState<{ id: string; name: string; description: string }[]>();
+  useEffect(() => {
+    let live = true;
+    void brain?.client.skills().then((k) => { if (live) setAllSkills(k.filter((x) => x.enabled !== false)); }, () => undefined);
+    return () => { live = false; };
+  }, [brain]);
+
   const missing = p.settled && !s.ready && !p.model.checking, /* Nur ein eingetragener Server kann fehlen; ohne ihn führt der Knopf zu den Modellen und heißt auch so (Astra F149). */ offline = missing && config.serverModel() !== undefined && p.model.settings === "sync", check = mind?.privacyCheck, sensitive = mind?.sensitive.length ?? 0;
-  const redact = brain?.settings.getState(), chips = mind && ((redact?.skills.auto && (mind.routing?.candidates.length ?? 0) > 0) || mind.chips.length > 0) ? mind.chips : [], others = brain?.alternatives() ?? [];
+  const redact = brain?.settings.getState(), chips = mind && ((redact?.skills.auto && (mind.routing?.candidates.length ?? 0) > 0) || mind.chips.length > 0) ? mind.chips : [];
   const mask = (v: string) => (v.length <= 4 ? "•".repeat(v.length) : v.slice(0, 2) + "•".repeat(Math.min(8, v.length - 4)) + v.slice(-2));
   const plan = s.plan && s.plan.chatID === s.chatID && !s.running ? s.plan : undefined, few = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
   /** Die Antwort gilt dem Text, nach dem gefragt wurde. Steht inzwischen ein anderer im Feld, geht er nicht damit hinaus: Wer ihn sendet, wird neu gefragt. */
@@ -458,7 +465,11 @@ export function NativeConversation(p: NativeConversationProps) {
   const menu: (NativeChoice & { run?: (id: string) => void })[] = [
     { id: "permission", label: "Permission", symbol: "hand.raised", choices: p.permissions.map((x) => ({ id: x.name, label: x.name, on: x.name === p.permission })), run: p.onPermission },
     ...(p.projects.length ? [{ id: "project", label: "Project", symbol: "folder", choices: p.projects.map((x) => ({ id: x.id, label: x.name })), run: p.onProject }] : []),
-    ...(others.length ? [{ id: "skill", label: "Add a skill", symbol: "wand.and.stars", choices: others.map((a) => ({ id: a.id, label: a.name })), run: (id: string) => { const a = others.find((x) => x.id === id); if (a) brain!.swapChip(undefined, a); } }] : []),
+    // Alle eingeschalteten Skills, nicht nur die zum Text passenden: Sonst fehlte der Eintrag vor dem ersten Wort (Elijá, 28.12.2026).
+    ...(!brain || !allSkills ? [] : allSkills.length ? [{ id: "skill", label: "Skill", symbol: "wand.and.stars", choices: allSkills.map((k) => ({ id: k.id, label: k.name, ...(mind?.chips.some((c) => c.id === k.id) ? { on: true } : {}) })), run: (id: string) => {
+      const k = allSkills.find((x) => x.id === id);
+      if (mind?.chips.some((c) => c.id === id)) brain.removeChip(id); else if (k) brain.swapChip(undefined, { id: k.id, name: k.name, description: k.description });
+    } }] : [{ id: "skills", label: "Create a skill…", symbol: "wand.and.stars", run: () => go({ name: "team", tab: "skills" }) }]),
     ...(p.writable ? [{ id: "schedule", label: "Schedule…", symbol: "calendar", run: () => p.onSchedule(field.latest.current) }] : []),
     // Ist schon etwas geschrieben, kommen die Befehle in einem eigenen Blatt: Ein „/“ an seiner Stelle nähme den Entwurf mit.
     ...(s.loading ? [] : [{ id: "commands", label: "Commands", symbol: "command", run: () => { if (!field.latest.current.trim()) field.put("/"); else { setCommanding(true); void brain?.client.skills().then((k) => setSkills(skillCommands(k)), () => undefined); } } }]),

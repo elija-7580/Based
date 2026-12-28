@@ -175,6 +175,8 @@ class Draft(start: String = "") {
         value = next
         if (changed) typed(next.text, next.selection.end)
     }
+    /** Words that were spoken. They count as typed. */
+    fun dictate(next: String, hand: Int, typed: (String, Int) -> Unit) = type(TextFieldValue(next, TextRange(hand.coerceIn(0, next.length))), typed)
     fun insert(more: String, typed: (String, Int) -> Unit) {
         val at = value.selection.min
         val before = text.substring(0, at)
@@ -212,6 +214,7 @@ fun SendButton(enabled: Boolean, busy: Boolean = false, symbol: String = "arrow.
 fun ColumnScope.AskSheet(shell: Shell, model: AskModel) {
     val store = shell.store
     val draft = remember { Draft(model.draft.text) }
+    val dictation = rememberDictation(shell, draft)
     val once = remember { Once() }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { if (!model.asked && model.writable) { delay(200); runCatching { focus.requestFocus() } } }
@@ -244,6 +247,7 @@ fun ColumnScope.AskSheet(shell: Shell, model: AskModel) {
     Column(Modifier.padding(horizontal = 12.dp).padding(top = 8.dp, bottom = 10.dp), Arrangement.spacedBy(8.dp)) {
         // The field below gets its height first.
         SuggestRows(store, Part.ask, model.suggest, Modifier.weight(1f, false))
+        DictateFault(shell, dictation)
         model.error?.let { Words(it, Modifier.padding(horizontal = 6.dp), Type.foot, palette.danger) }
         Column(Modifier.background(palette.well, RoundedCornerShape(24.dp)).padding(horizontal = 16.dp, vertical = 6.dp)) {
             model.notice?.let { notice ->
@@ -252,8 +256,10 @@ fun ColumnScope.AskSheet(shell: Shell, model: AskModel) {
                     notice.button?.let { TextButton(it, style = Type.foot.semi()) { store.haptics.play(Haptics.Kind.Soft); store.act(Part.ask, "model") } }
                 }
             }
-            Field(draft, model.placeholder, Modifier.padding(top = 9.dp, bottom = 5.dp).semantics { testTag = "native-ask-field" }, model.writable, focus = focus, typed = typed)
+            model.chips?.takeIf { it.isNotEmpty() }?.let { FieldChips(store, Part.ask, it) }
+            Field(draft, if (dictation.on) "Listening…" else model.placeholder, Modifier.padding(top = 9.dp, bottom = 5.dp).semantics { testTag = "native-ask-field" }, model.writable, focus = focus, typed = typed)
             Row(verticalAlignment = Alignment.CenterVertically) {
+                model.menu?.takeIf { it.isNotEmpty() }?.let { FieldMenu(store, Part.ask, it) }
                 SignButton("at", "Mention", size = 21.dp, modifier = Modifier.padding(end = 2.dp), enabled = model.writable) { store.haptics.play(Haptics.Kind.Soft); draft.insert("@", typed); focus.requestFocus() }
                 Box(Modifier.weight(1f)) { model.about?.let { about ->
                     Box(Modifier.press(role = Role.Switch) { store.haptics.play(Haptics.Kind.Selection); store.act(Part.ask, "about") }.heightIn(min = 44.dp).clearAndSetSemantics { contentDescription = "About this page"; stateDescription = if (about.on) "On" else "Off"; role = Role.Switch; onClick { store.act(Part.ask, "about"); true } }, Alignment.Center) { Row(Modifier.heightIn(min = 36.dp).clip(CircleShape).background(if (about.on) palette.raised else Color.Transparent).padding(horizontal = 12.dp),
@@ -262,7 +268,8 @@ fun ColumnScope.AskSheet(shell: Shell, model: AskModel) {
                         SignView(if (about.on) "doc.text.fill" else "doc.text", size = 17.dp, color = color); Words(about.title, style = Type.sub, color = color, lines = 1)
                     } }
                 } }
-                SendButton(!draft.empty && model.writable, model.sending) { if (draft.send()) store.act(Part.ask, "send", draft.text, rev[0]) }
+                DictateButton(shell, dictation, draft, model.writable && !model.sending, typed = typed)
+                SendButton(!draft.empty && model.writable, model.sending) { dictation.stop(); if (draft.send()) store.act(Part.ask, "send", draft.text, rev[0]) }
             }
         }
     }

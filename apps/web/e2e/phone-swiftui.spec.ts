@@ -152,6 +152,21 @@ test("Fragen: Erwähnung aus der Hülle, gesendet mit Link, Antwort in Stücken"
   await expect.poll(async () => part(page, "ask")).toBeNull();
 });
 
+test("Fragen: „+“ bietet Skill, Projekt und Modell an, das Projekt geht mit der Frage hinaus", async ({ page }) => {
+  const project = await agents(page, { op: "createProject", name: "Spring launch" }) as unknown as { id: string };
+  await page.evaluate(() => { (window as unknown as Shell).basedBars!["ask"]!(); });
+  const menu = async () => ((await part(page, "ask"))?.["menu"] as { id: string; label: string; choices?: { id: string; label: string }[] }[] | undefined) ?? [];
+  await expect.poll(async () => (await menu()).map((m) => m.id)).toEqual(expect.arrayContaining(["skills", "project", "models"]));
+  expect((await menu()).find((m) => m.id === "project")!.choices!.map((c) => c.label)).toEqual(["None", "Spring launch"]);
+  await act(page, "ask", "menu", "project", project.id);
+  await expect.poll(async () => ((await part(page, "ask"))?.["chips"] as { label: string }[] | undefined)?.map((c) => c.label)).toEqual(["Spring launch"]);
+  await act(page, "ask", "chip", "project");
+  await expect.poll(async () => (await part(page, "ask"))?.["chips"]).toBeUndefined();
+  await act(page, "ask", "menu", "skills");
+  await expect.poll(async () => part(page, "ask")).toBeNull();
+  expect(new URL(page.url()).hash).toContain("skills");
+});
+
 /** Was an diesen Stellen vom Web über dem Schirm liegt. Über einem Schirm aus SwiftUI bekäme es keinen Finger: Niemand könnte es schließen. */
 const over = (page: Page) => page.evaluate(() => [[200, 120], [370, 120], [200, 400], [200, 700], [200, 780]].flatMap(([x, y]) => {
   const el = document.elementFromPoint(x!, y!);

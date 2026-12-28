@@ -89,6 +89,8 @@ struct AskModel: Decodable, Equatable {
     let draft: Draft; let status: Status?; let steps: [RowModel]; let lines: [String]; let answer: [Block]
     let buttons: [Choice]; let sources: [RowModel]; let notice: Notice?; let error: String?
     let writable: Bool; let sending: Bool; let working: Bool
+    /// "+" at the field, and what of it goes along with the next question.
+    let menu: [ChoiceModel]?; let chips: [ChoiceModel]?
 }
 
 struct SearchModel: Decodable, Equatable {

@@ -137,6 +137,8 @@ inline fun <reified T> read(value: JsonElement?): T? =
     val writable: Boolean, val sending: Boolean, val working: Boolean,
     /** Which request in which state stands here. A button takes it along, so a tap never counts for the next one. */
     val key: String = "",
+    /** "+" at the field, and what of it goes along with the next question. */
+    val menu: List<Choice>? = null, val chips: List<Choice>? = null,
 ) {
     @Serializable data class About(val title: String, val on: Boolean)
     /** `over`: what the workspace knew to stand in the field when it put this there. Anything else there is newer. */
