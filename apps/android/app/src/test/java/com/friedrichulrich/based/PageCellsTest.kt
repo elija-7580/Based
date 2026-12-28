@@ -82,6 +82,17 @@ class PageCellsTest {
         assertTrue(listOf("cell", 0, 0, "theirs\nXY") in told())
     }
 
+    /** Astra N002: the row was new, and "Undo" takes it away with the cell being written. */
+    @Test fun undoKeepsTheHandInTheTable() {
+        first("a:A|1", "b:B|2", "c:|")
+        cells.begin("t", 2, 1); cells.use("undo")
+        says("a:A|1", "b:B|2")
+        assertEquals(1 to 1, cells.at?.let { it.row to it.col }); assertEquals("2", cells.value.text)
+        type("20"); assertEquals(listOf("cell", 1, 1, "20"), told().last())
+        // Taken away by somebody else, nobody writes in another row.
+        first("a:A|1", "b:B|2"); cells.begin("t", 1, 0); says("a:A|1"); assertNull(cells.at)
+    }
+
     @Test fun afterDeleteRowWritingGoesOnInTheNext() {
         first("a:A|1", "b:B|2", "c:C|3")
         cells.begin("t", 1, 0)

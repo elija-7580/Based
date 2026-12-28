@@ -708,3 +708,24 @@ describe("Seite als Text der iPhone-App", () => {
     }
   });
 });
+
+/** Astra N005 (28.12.2026): „Ende.⏎Neu“ ging in einem Stück hinaus, und der Umbruch am Rand davon fiel weg. */
+describe("schnelle Eingabetaste", () => {
+  it("behält jeden Umbruch, wie auch immer die Hülle das Getippte zusammenfasst", () => {
+    const want = "AAA one.\nBBB two.\n/todo", bad: string[] = [];
+    for (let run = 1; run <= 400; run++) {
+      let seed = run * 7919;
+      const roll = (n: number) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return (seed >> 8) % n; };
+      const { store, pageID, field } = open([[], [""], ["Hello", ""]][roll(3)]!);
+      field.caret = Math.max(0, field.text.length - 1);
+      if (roll(2)) field.edit({ op: "end", at: field.caret });
+      for (let i = 0; i < want.length;) {
+        const what = roll(6), n = 1 + roll(roll(2) ? 1 : 8);
+        if (what === 0) field.send(); else if (what === 1) field.take(); else { field.put(want.slice(i, i + n)); i += n; }
+      }
+      for (let k = 0; k < 5; k++) field.settle();
+      if (!shown(store, pageID).includes(want) || !field.text.includes(want)) bad.push(`${run}: ${shown(store, pageID)}`);
+    }
+    expect(bad).toEqual([]);
+  });
+});

@@ -52,6 +52,7 @@ import com.friedrichulrich.based.calls
 import com.friedrichulrich.based.int
 import com.friedrichulrich.based.lineAt
 import com.friedrichulrich.based.missing
+import com.friedrichulrich.based.model.PageCell
 import com.friedrichulrich.based.model.PageLine
 import com.friedrichulrich.based.model.PeerModel
 import com.friedrichulrich.based.reaches
@@ -109,8 +110,12 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
     /** The words of the page have arrived. Before that nobody would take what is typed here. */
     var fed by mutableStateOf(false); private set
     /** What "Find in page" has found, and which of them is meant. */
-    var hits by mutableStateOf<List<IntRange>>(emptyList()); private set
+    /** A piece of the text, or a cell of the table that stands at `from`. */
+    class Hit(val from: Int, val to: Int, val cell: PageCell? = null)
+    var hits by mutableStateOf<List<Hit>>(emptyList()); private set
     var hit by mutableStateOf(0); private set
+    /** Grows each time one is to be seen. */
+    var leads by mutableStateOf(0); private set
     /** The cards and tables of the page. They are drawn over this field. */
     var places by mutableStateOf<List<ThingPlace>>(emptyList()); private set
     /** Where others write in what stands here now. */
@@ -750,9 +755,17 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
     }
     /** The text may change while the search is open. What was meant stays meant, as far as there is still so much. */
     private fun seek() {
-        val all = ArrayList<IntRange>()
-        var at = if (sought.isEmpty()) -1 else text.indexOf(sought, 0, true)
-        while (at >= 0) { all += at until at + sought.length; at = text.indexOf(sought, at + sought.length, true) }
+        val all = ArrayList<Hit>()
+        if (sought.isNotEmpty()) {
+            var at = text.indexOf(sought, 0, true)
+            while (at >= 0) { all += Hit(at, at + sought.length); at = text.indexOf(sought, at + sought.length, true) }
+            // What stands in a table isn't in the text: there it is one letter.
+            for (span in text.getSpans(0, length(), ThingSpan::class.java)) doc.tables[span.look.id]?.let { sheet ->
+                val place = text.getSpanStart(span)
+                for (row in sheet.rows.indices) for (col in 0 until sheet.cols) if (sheet.plain(row, col).contains(sought, true)) all += Hit(place, place, PageCell(span.look.id, row, col))
+            }
+            all.sortBy { it.from }
+        }
         hits = all
         hit = hit.coerceIn(0, max(0, all.size - 1))
         invalidate()
@@ -760,8 +773,11 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
     fun go(to: Int) {
         if (hits.isEmpty()) { invalidate(); return }
         hit = Math.floorMod(to, hits.size)
+        leads++
         invalidate()
-        val line = layout?.getLineForOffset(hits[hit].first) ?: return
+        // A cell brings itself into sight.
+        if (hits[hit].cell != null) return
+        val line = layout?.getLineForOffset(hits[hit].from) ?: return
         moved(Rect(0, layout.getLineTop(line), width, layout.getLineBottom(line)))
     }
 
@@ -895,7 +911,7 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
         canvas.translate(totalPaddingLeft.toFloat(), totalPaddingTop.toFloat())
         blocks.forEach { ground(canvas, it) }
         for (run in text.getSpans(0, length(), RunSpan::class.java)) run.ground?.let { behind(canvas, text.getSpanStart(run), text.getSpanEnd(run), it) }
-        hits.forEachIndexed { index, it -> behind(canvas, it.first, min(it.last + 1, length()), ink.palette.accent.copy(alpha = if (index == hit) 0.5f else 0.2f).toArgb()) }
+        hits.forEachIndexed { index, it -> if (it.cell == null) behind(canvas, it.from, min(it.to, length()), ink.palette.accent.copy(alpha = if (index == hit) 0.5f else 0.2f).toArgb()) }
         canvas.restore()
         super.onDraw(canvas)
         canvas.save()
