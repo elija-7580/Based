@@ -2,9 +2,9 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
 // App-Baukasten: anlegen, ändern, der gewählten Zeile folgen, löschen und zurückholen. Eine App besitzt keine Daten.
-import { MemoryPersistence, QueryEngine, WorkspaceStore, buildOutline, canonicalStringify, createPage, dbops, libraryItems, subtree } from "@based/core";
+import { MemoryPersistence, QueryEngine, WorkspaceStore, addRow, buildOutline, canonicalStringify, createPage, dbops, ensureWorkspaceTasks, libraryItems, pv, setValue, subtree } from "@based/core";
 import { describe, expect, it } from "vitest";
-import { appContact, appDatabases, appsRequest, changeApp, followRelation, followScope, listApps, type AppEdit, type AppInfo, type AppsOverview } from "../src/apps/index.js";
+import { appContact, appDatabases, appsRequest, changeApp, followRelation, followScope, listApps, type AppEdit, type AppInfo, type AppsOverview } from "../src/app-builder/index.js";
 import { WorkspaceTools } from "../src/tools.js";
 import { COMPANIES_DB_ID, P, PEOPLE_DB_ID, addEntry, createCompany, createContact, listPipelines } from "../src/crm/index.js";
 
@@ -218,5 +218,32 @@ describe("Werkzeuge für Agenten", () => {
     expect(r).toMatchObject({ isError: true });
     expect(canonicalStringify(store.blocks.get(listApps(store)[0]!.id)!)).toBe(before);
     expect((await call("app_create", {})).isError).toBe(true);
+  });
+});
+
+describe("Bausteine Aufgaben und Formular", () => {
+  it("Aufgaben: ohne Auswahl der Tracker, mit Auswahl nur deren offene Aufgaben; Erledigtes fehlt", () => {
+    const store = fresh();
+    const t = ensureWorkspaceTasks(store)!;
+    const status = store.databases.get(t.databaseID)!.properties.find((p) => p.type === "status")!;
+    const a = addRow(store, t.databaseID, { title: "First" })!, b = addRow(store, t.databaseID, { title: "Second" })!, c = addRow(store, t.databaseID, { title: "Finished" })!;
+    setValue(store, c, status.id, pv("status", status.statusGroups!.at(-1)!.optionIDs[0]!));
+    const titles = (ids?: string[]) => (appsRequest(store, { op: "tasks", ...(ids ? { ids } : {}) }) as { title: string }[]).map((x) => x.title);
+    expect(titles()).toEqual(["Second", "First"]);
+    expect(titles([a, c, "gone"])).toEqual(["First"]);
+    expect(titles([])).toEqual([]);
+    expect(b).toBeTruthy();
+  });
+
+  it("Formular zeigt von Anfang an alle Felder, die ein Mensch ausfüllen kann", () => {
+    const store = fresh();
+    createCompany(store, { name: "Acme" });
+    const id = (changeApp(store, { op: "create", name: "Lead" }) as { id: string }).id;
+    const block = edit(store, id, { do: "addBlock", pageID: app(store, id).pages[0]!.id, kind: "database", databaseID: COMPANIES_DB_ID, view: "form" }).pages[0]!.blocks[0]!;
+    const db = store.databases.get(COMPANIES_DB_ID)!;
+    const shown = viewOf(store, block.viewBlockID).properties!.filter((p) => p.visible).map((p) => db.properties.find((x) => x.id === p.id)!);
+    expect(shown.map((p) => p.type)).toContain("title");
+    expect(shown.map((p) => p.id)).toEqual(expect.arrayContaining(db.properties.filter((p) => p.type === "url" || p.type === "text").map((p) => p.id)));
+    expect(shown.some((p) => ["relation", "rollup", "formula", "createdTime"].includes(p.type) || p.id === "crmArchived")).toBe(false);
   });
 });

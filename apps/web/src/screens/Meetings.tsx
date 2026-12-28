@@ -20,7 +20,7 @@ interface Props {
   client: StoreClient;
   state: ShellState;
   onOpenPage: (id: string) => void;
-  onSwitch: (to: "library" | "graph" | "meetings" | "customers") => void;
+  onSwitch: (to: "library" | "graph" | "meetings" | "customers" | "apps") => void;
   onNewMeeting: () => void;
 }
 

@@ -274,7 +274,7 @@ export const NAV_COMMANDS: readonly NavCommand[] = [
   { id: "mail", label: "Mail", keywords: ["email", "inbox", "gmail", "icloud"] },
   { id: "connections", label: "Connections", keywords: ["integrations", "accounts", "mcp", "tools", "api key", "models"] },
   { id: "foryou", label: "For you", keywords: ["suggestions", "to do", "next", "ideas"] },
-  { id: "apps", label: "Apps", keywords: ["builder", "crm", "sales", "team", "custom"] },
+  { id: "apps", label: "Apps", keywords: ["builder", "crm", "sales", "custom"] },
   { id: "drive", label: "Drive", keywords: ["files", "pdf", "documents", "folders", "upload"] },
   { id: "coding", label: "Coding", keywords: ["code", "agent", "terminal"] },
   { id: "graph", label: "Graph", keywords: ["links", "map"] },

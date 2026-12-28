@@ -91,7 +91,7 @@ interface Props {
   /** BSD-281: Reiter Pages/Graph. */
   /** Legt eine Seite in „Private“ an und öffnet sie (Kopfzeile, Taste N). */
   onNewPage?: () => void;
-  onSwitch?: (to: "drive" | "customers" | "library" | "graph" | "meetings") => void;
+  onSwitch?: (to: "drive" | "customers" | "library" | "graph" | "meetings" | "apps") => void;
 }
 
 export const Library = guarded("Library", LibraryContent);

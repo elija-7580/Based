@@ -8,7 +8,7 @@ import { dbops, type JSONValue } from "@based/core";
 import {
   APP_BLOCK_KINDS, APP_ICONS, APP_PRESETS, APP_SOURCES, APP_VIEWS, APP_WIDTHS, appInfo, changeApp, deletedApps, followRelation, listApps, liveDatabase,
   type AppBlock, type AppEdit, type AppInfo, type AppPreset, type NewAppBlock,
-} from "../apps/index.js";
+} from "../app-builder/index.js";
 import { didYouMean, needStr, obj, optStr, str, ToolError, type Args, type ToolDef } from "./base.js";
 import type { ToolCtx } from "./context.js";
 

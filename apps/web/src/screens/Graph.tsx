@@ -31,7 +31,7 @@ interface Props {
   state: ShellState;
   onOpenPage: (id: string) => void;
   /** BSD-281: Reiter Pages/Graph. */
-  onSwitch?: (to: "library" | "graph" | "meetings" | "customers") => void;
+  onSwitch?: (to: "library" | "graph" | "meetings" | "customers" | "apps") => void;
 }
 
 const ALL = "all";

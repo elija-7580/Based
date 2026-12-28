@@ -36,7 +36,7 @@ export const BETA_HIDDEN: Readonly<Partial<Record<GatedFeature, string>>> = {
   mail: "Mail braucht den Based-Server (IMAP/SMTP) und ist neu; auf beta erst nach Elijas Freigabe",
   connections: "Konten, Werkzeuge für Agenten und Modelle sind nicht in der Beta (BSD-458, BSD-460)",
   calls: "Neuer Bereich (11.12.2026), erst auf main erproben",
-  apps: "Eigene Apps (28.12.2026) bringen eine neue Blockart, erst auf main erproben",
+  apps: "Neuer Bereich (28.12.2026), erst auf main erproben",
   customers: "Neuer Bereich (11.12.2026), erst auf main erproben",
   inbox: "For you und Notifications leben von Agenten und Kalendern, die es auf beta nicht gibt",
   drive: "Drive (11.12.2026) ist neu und legt zwei neue Record-Arten an; die Beta bleibt bei Notizen, bis es sich bewährt hat",
