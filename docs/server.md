@@ -381,7 +381,8 @@ archivieren, viele Löschungen auf einmal → `held`) in `packages/brain/src/crm
 den fünf Feldern geändert (`contacts-vcard.ts`). Stand je Konto in `<db>.contacts.json` (Modus 600), nicht im
 Arbeitsbereich. Läuft alle 5 Minuten und 20 s nach Änderungen im Store. Routen (Besitzer): `GET /contacts/v1/sync`,
 `PUT /contacts/v1/sync/:id {enabled}`, `POST /contacts/v1/sync/:id/run {allowDeletes?}`. In der App: Customers →
-Import and export → „Contacts on your phone…“. Google Contacts allein (`POST /contacts/v1/sources/google/start`)
+⋯ → „Sync contacts…“. Outlook (`microsoft-contacts.ts`, Anmeldung mit Code, `BASED_MICROSOFT_CLIENT_ID`) und jeder
+CardDAV-Server (`provider: "carddav"` mit `server`) stehen in `contact-sources.ts`, Test `test/contact-providers.test.ts`. Google Contacts allein (`POST /contacts/v1/sources/google/start`)
 nimmt den Google-Client, den der Server für Gmail schon hat (`BASED_GMAIL_CLIENT_ID`/`_SECRET`), wenn das Formular
 keinen eigenen mitschickt; `GET /contacts/v1/sources/google/client` → `{configured}` sagt dem Formular, dass es nicht
 noch einmal danach fragen muss (`test/contacts-google-client.test.ts`). Tests: `test/contacts-sync.test.ts`,

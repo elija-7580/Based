@@ -117,7 +117,7 @@ export type LogoKind = { kind: "mark"; mark: Mark } | { kind: "colors"; id: stri
 const TOOLS = ["github", "notion", "airtable", "linear", "sentry", "stripe", "vercel", "supabase", "neon", "netlify", "dropbox",
   "atlassian", "asana", "clickup", "todoist", "gitlab", "intercom", "zapier", "hubspot", "paypal", "miro", "webflow", "cloudflare", "posthog", "huggingface", "box", "canva"];
 /** Eingebaute Angebote ohne freies Zeichen: Anfangsbuchstabe. */
-const LETTERS: Record<string, string> = { "tool:fireflies": "F" };
+const LETTERS: Record<string, string> = { "contacts:microsoft": "O", "tool:fireflies": "F" };
 
 /** Zeichen zu einer festen Kennung (Angebot oder Anbieter); `undefined` = das allgemeine Symbol der Zeile. */
 export function logoFor(id: string | undefined): LogoKind | undefined {
@@ -132,7 +132,7 @@ export function logoFor(id: string | undefined): LogoKind | undefined {
   const [group, name] = id.split(":");
   // Intercom hat je Region einen eigenen Eintrag (tool:intercom-us, tool:intercom-eu).
   const service = name?.replace(/^intercom-(us|eu)$/, "intercom");
-  if ((group === "tool" || group === "account") && service && Object.hasOwn(COLOR_MARKS, service)) return { kind: "colors", id: service, mark: COLOR_MARKS[service]! };
+  if ((group === "tool" || group === "account" || group === "contacts") && service && Object.hasOwn(COLOR_MARKS, service)) return { kind: "colors", id: service, mark: COLOR_MARKS[service]! };
   if (group === "tool" && service && TOOLS.includes(service)) return { kind: "mark", mark: MARKS[service]! };
   if (group === "model" && name) {
     const key = name === "claude-code" ? "claude" : name === "chatgpt" ? "openai" : name === "google" ? "gemini" : name;

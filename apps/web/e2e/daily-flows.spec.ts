@@ -150,17 +150,17 @@ test("Person: Speichern springt nicht, die Pipeline von hier nimmt Personen, Lö
   await expect(page.getByTestId("customer-name")).toHaveText("Anna Berger");
 
   // Speichern: kein „Loading…“ dazwischen, die Stelle auf der Seite bleibt
-  const phone = page.getByTestId("customer-details").getByLabel("Phone");
+  const phone = page.getByTestId("customer-phone");
   await phone.scrollIntoViewIfNeeded();
   await page.evaluate(() => {
     const w = globalThis as unknown as { __gone: boolean };
     w.__gone = false;
     new MutationObserver(() => { if (!document.querySelector("[data-testid=customer-details]")) w.__gone = true; }).observe(document.body, { childList: true, subtree: true });
   });
-  await phone.fill("+43 1 234");
-  await page.getByRole("button", { name: /^Save/ }).click();
-  await expect(page.getByRole("button", { name: /^Save/ })).toHaveCount(0);
-  await expect(phone).toHaveValue("+43 1 234");
+  await phone.getByRole("button").click();
+  await phone.getByRole("textbox").fill("+43 1 234");
+  await page.keyboard.press("Enter");
+  await expect(phone.getByRole("button")).toHaveText("+43 1 234");
   expect(await page.evaluate(() => (globalThis as unknown as { __gone: boolean }).__gone)).toBe(false);
 
   // Pipeline für Personen: die Person steht danach darin
@@ -635,25 +635,27 @@ test("Offenes Chat-Panel: beim Bereichswechsel bleibt der Fokus im Bereich, mit 
   await expect(input).toHaveValue("");
 });
 
-stored("Zurück zu Person, Firma und Aufnahme landet auf dem zuletzt offenen Reiter, auch nach dem Neuladen", async ({ page }) => {
+stored("Zurück zu Person, Firma und Aufnahme landet, wo man war, auch nach dem Neuladen", async ({ page }) => {
   await start(page);
   const { id } = await objects<{ id: string }>(page, "customers", { op: "createContact", name: "Anna Berger", email: "anna@gmail.com" });
   const [call] = await objects<string[]>(page, "calls", { op: "seed", count: 1 });
   // Schmal: Zusammenfassung und Transkript sind Reiter statt zwei Spalten.
   await page.setViewportSize({ width: 900, height: 600 });
   const back = () => page.evaluate(() => (globalThis as unknown as { __based: { history: { back: () => void } } }).__based.history.back());
-  for (const [hash, tab, there] of [["customer-" + id, "Timeline", "timeline"], ["call-" + call, "Transcript", "transcript"]] as const) {
+  // Person und Firma sind eine Seite ohne Reiter: dort ist es der Abschnitt, aus dem man etwas geöffnet hat.
+  for (const [hash, there] of [["customer-" + id, "timeline"], ["call-" + call, "transcript"]] as const) {
     await go(page, "#library");
     await go(page, "#" + hash);
-    const radio = page.locator("main").getByRole("radio", { name: tab, exact: true });
-    await radio.click();
+    const timeline = page.getByTestId("customer-timeline").getByText("Added to Customers"), radio = page.locator("main").getByRole("radio", { name: "Transcript", exact: true });
+    const sameSpot = () => (there === "timeline" ? expect(timeline).toBeInViewport() : expect(radio).toBeChecked());
+    await (there === "timeline" ? timeline : radio).click();
     await expect(page).toHaveURL(new RegExp(`#${hash}/${there}$`));
     await go(page, "#calendar");
     await back();
-    await expect(radio).toBeChecked();
+    await sameSpot();
     await page.reload();
-    await expect(radio).toBeChecked();
-    // Der Reiter ist kein eigener Schritt: Zurück führt aus der Person hinaus.
+    await sameSpot();
+    // Das ist kein eigener Schritt: Zurück führt aus der Person hinaus.
     await back();
     await expect(page).toHaveURL(/#library$/);
   }
