@@ -414,6 +414,7 @@ export class StoreHost {
           if (msg.q.op === "list" || msg.q.op === "search") answer(this.afterScans(() => this.f.callsRequest(this.store, msg.q)));
           else reply(this.f.callsRequest(this.store, msg.q));
           break;
+        case "apps": reply(this.f.appsRequest(this.store, msg.q)); break;
         case "customers": reply(await this.f.customersRequest(this.store, msg.q)); break;
         // ADR 0017 Stufe B: Mit Laden nach Bedarf müsste jede Seitenöffnung die ganze Datei absuchen (gemessen 1 s bei
         // 520 000 Records). Bis die Suche über einen Index in SQLite läuft, gibt es dort keine unverlinkten Erwähnungen.
@@ -820,6 +821,7 @@ export class StoreHost {
       case "setTeamspaceIcon": return setTeamspaceIcon(store, c.id, c.icon);
       case "deleteTeamspace": return deleteTeamspace(store, c.id);
       case "crm": return this.f.customersRequest(store, c.q);
+      case "app": return this.f.changeApp(store, c.change);
       case "call": return this.f.callsRequest(store, c.q) !== undefined;
       case "calendar": return this.f.changeWorkspaceEvent(store, c.change);
       case "calendarBatch": return this.f.changeWorkspaceEvents(store, c.changes);

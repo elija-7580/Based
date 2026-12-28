@@ -523,6 +523,11 @@ export class StoreClient {
     return this.request({ type: "calls", q });
   }
 
+  /** Eigene Apps: lesen (geändert wird über den Befehl `app`, damit ⌘Z es zurücknimmt). */
+  apps<T>(q: import("@based/brain/apps").AppsQuery): Promise<T> {
+    return this.request({ type: "apps", q });
+  }
+
   /** Bereich Customers: Anfragen und Änderungen (worker/customers.ts). */
   customers<T>(q: CustomersQuery): Promise<T> {
     return this.request({ type: "customers", q });
