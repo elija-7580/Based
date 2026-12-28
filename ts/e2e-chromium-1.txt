@@ -1,61 +1,61 @@
-success 30fed57004cc5abf2a4c7073b26d5357596f4d9c
-  ✓  297 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Apps (4.2s)
-  ✓  296 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Drive (6.4s)
-  ✓  298 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Templates (5.1s)
-  ✓  299 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Graph (4.6s)
-  ✓  300 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Trash (4.3s)
-  ✓  302 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections (5.3s)
-  ✓  301 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Chat (9.0s)
-  ✓  303 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections setup (9.4s)
-  ✓  305 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings sync (6.6s)
-  ✓  306 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings agents (5.5s)
-  ✓  304 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections welcome (10.4s)
-  ✓  307 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings notifications (5.6s)
-  ✓  308 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings workspace (5.8s)
-  ✓  309 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings import (6.3s)
-  ✓  312 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings (3.6s)
-  ✓  311 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor (7.8s)
-  ✓  310 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance (11.4s)
-  ✓  314 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account (3.5s)
-  ✓  315 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps (2.8s)
-  ✓  316 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates (2.9s)
-  ✓  313 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language (10.6s)
-  ✓  318 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about (2.8s)
-  ✓  317 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics (8.5s)
+success e631b5040152438c7c38c4a394620e8ebafb4235
+  ✓  266 [chromium] › e2e/two-devices.spec.ts:135:1 › Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielte Sicherung (50.7s)
+  ✓  286 [chromium] › e2e/mac-review.spec.ts:89:1 › 4, 11: „Assign task“ im Kopf meint den gewählten Agenten, ein Entwurf bleibt bei seinem Empfänger (2.1s)
+  ✓  287 [chromium] › e2e/phone-native-talk.spec.ts:36:1 › Notizen einer Besprechung schreibt man wie jeden Absatz, und nichts Aufgenommenes geht mit einer Auswahl verloren (1.8s)
+  ✓  283 [chromium] › e2e/two-factor-company.spec.ts:290:1 › Pflicht für alle: der Besitzer schaltet sie ein, ein Mitglied sieht die Frist und richtet danach beim Anmelden ein (16.5s)
+  ✓  289 [chromium] › e2e/phone-native-talk.spec.ts:64:1 › Aufnehmen läuft weiter, wenn man die Seite verlässt; danach stehen Transkript und Wiedergabe da (3.3s)
+  ✓  291 [chromium] › e2e/phone-native-talk.spec.ts:93:1 › Das Transkript steht mit Sprechern da, und ein Name gilt überall (1.7s)
+  ✓  288 [chromium] › e2e/mac-review.spec.ts:115:1 › 3: Zurück fragt bei einem angefangenen Termin nach (6.1s)
+  ✓  292 [chromium] › e2e/phone-native-talk.spec.ts:109:1 › Wird die Seite gesperrt, während ein Blatt offen ist, schließt es, und nichts davon kommt noch an (1.7s)
+  ✓  294 [chromium] › e2e/phone-native-talk.spec.ts:124:1 › Ein Transkript ohne Besprechung zeigt weiter das Web (1.3s)
+  ✓  295 [chromium] › e2e/phone-native-talk.spec.ts:130:1 › Eine schnelle Notiz: Entwurf bleibt über das Schließen und das Ende der App, mit Datei gespeichert (2.3s)
+  ✓  293 [chromium] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (900×600) (5.2s)
+  ✓  297 [chromium] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1280×820) (4.2s)
+  ✓  296 [chromium] › e2e/phone-native-talk.spec.ts:159:1 › Eine Aufnahme, die nicht gesichert wurde, bleibt auch nach dem Wegwischen erreichbar (5.4s)
+  ✓  298 [chromium] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1512×940) (4.9s)
+  ✓  290 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Home (18.2s)
+  ✓  300 [chromium] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1728×1000) (3.8s)
+  ✓  301 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Library (7.1s)
+  ✓  299 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Inbox (11.8s)
+  ✓  302 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Page (7.9s)
+  ✓  304 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Tasks (8.6s)
+  ✓  305 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Projects (5.6s)
+  ✓  307 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Agents (5.8s)
+  ✓  306 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Project (9.4s)
+  ✓  308 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Runs (7.7s)
+  ✓  303 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Database (23.9s)
+  ✓  309 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Routines (8.5s)
+  ✓  311 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Plans (4.9s)
+  ✓  310 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Squads (5.9s)
+  ✓  313 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Memory (3.2s)
+  ✓  312 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Analytics (5.7s)
+  ✓  315 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Mail (5.2s)
+  ✓  316 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Meetings (4.1s)
+  ✓  314 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Calendar (9.7s)
+  ✓  317 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Voice notes (4.3s)
+  ✓  318 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf People (5.4s)
+  ✓  319 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Drive (6.2s)
+  ✓  320 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Apps (4.1s)
+  ✓  321 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Templates (4.9s)
+  ✓  322 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Graph (4.5s)
+  ✓  323 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Trash (4.2s)
+  ✓  325 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections (4.8s)
+  ✓  324 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Chat (8.8s)
+  ✓  326 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections setup (8.7s)
+  ✓  328 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings sync (6.3s)
+  ✓  327 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections welcome (9.4s)
+  ✓  329 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings agents (5.3s)
+  ✓  330 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings notifications (5.4s)
+  ✓  331 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings workspace (6.0s)
+  ✓  332 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings import (5.7s)
+  ✓  335 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings (3.2s)
+  ✓  333 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance (11.1s)
+  ✓  334 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor (11.0s)
+  ✓  336 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language (8.5s)
+  ✓  337 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account (3.6s)
+  ✓  338 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps (2.5s)
+  ✓  339 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates (2.7s)
+  ✓  341 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about (2.5s)
+  ✓  340 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics (8.0s)
 
-
-  1) [chromium] › e2e/two-devices.spec.ts:135:1 › Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielte Sicherung › Sicherung von vorher zurückgespielt: Rückfrage, danach ist alles wieder am Server 
-
-    Error: expect(locator).toHaveAttribute(expected) failed
-
-    Locator:  getByTestId('block-editor')
-    Expected: ""
-    Received: serializes to the same string
-    Timeout:  20000ms
-
-    Call log:
-      - Expect "toHaveAttribute" getByTestId('block-editor') with timeout 20000ms
-      - waiting for getByTestId('block-editor')
-        43 × locator resolved to <div tabindex="-1" class="bx2-editor" data-theme="light" data-testid="block-editor" writingsuggestions="false" data-root="6E754379-6507-496D-9CC0-1372B3489CEA">…</div>
-           - unexpected value "null"
-
-
-      238 |     await page.getByRole("treeitem", { name: "Live text" }).click();
-      239 |     const editor = page.getByTestId("block-editor");
-    > 240 |     await expect(editor).toHaveAttribute("data-collab", "", { timeout: 20_000 });
-          |                          ^
-      241 |     return editor.locator("[data-editable-id]").first();
-      242 |   };
-      243 |   await test.step("Sicherung von vorher zurückgespielt: Rückfrage, danach ist alles wieder am Server", async () => {
-        at open (/home/runner/work/Based/Based/apps/web/e2e/two-devices.spec.ts:240:26)
-        at /home/runner/work/Based/Based/apps/web/e2e/two-devices.spec.ts:302:18
-        at /home/runner/work/Based/Based/apps/web/e2e/two-devices.spec.ts:243:3
-
-    Error Context: test-results/two-devices-Zwei-Geräte-al-9a832-d-zurückgespielte-Sicherung-chromium/error-context.md
-
-    Error Context: test-results/two-devices-Zwei-Geräte-al-9a832-d-zurückgespielte-Sicherung-chromium/error-context.md
-
-  1 flaky
-    [chromium] › e2e/two-devices.spec.ts:135:1 › Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielte Sicherung 
-  2 skipped
-  314 passed (11.0m)
+  341 passed (9.5m)

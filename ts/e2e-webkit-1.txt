@@ -1,61 +1,61 @@
-success 30fed57004cc5abf2a4c7073b26d5357596f4d9c
-  ✓  172 [webkit] › e2e/phone-properties.spec.ts:87:5 › Zeilenseite, Auswahl und Relation per Touch · 932 · dark (12.3s)
-(node:20721) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  173 [webkit] › e2e/schedules-server.spec.ts:39:1 › BSD-243: Hinweis unter Schedules – ohne Server nur bei offener App, mit Server mit Modellzugang auch geschlossen (6.1s)
-  ✓  171 [webkit] › e2e/same-line.spec.ts:61:107 › Zwei Geräte ändern dieselbe Zeile, eines ohne Netz: beides bleibt (Voreinstellung) (23.6s)
-  ✓  174 [webkit] › e2e/server-runs.spec.ts:64:1 › Server führt aus: die App lässt wartende Läufe liegen, die Einstellungen sagen es (3.7s)
-(node:20880) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  176 [webkit] › e2e/server-runs.spec.ts:74:1 › Server führt nicht aus: die App führt den Lauf selbst aus (3.6s)
-  ✓  177 [webkit] › e2e/server-runs.spec.ts:81:1 › Ein angemeldeter lokaler Coding-Server übernimmt keine Läufe eines nicht synchronisierten Workspace (5.4s)
-  ✓  178 [webkit] › e2e/settings-search.spec.ts:17:1 › Font schaltet die Schrift der App, Style nur Größe und Gewicht – und beides wieder zurück (5.9s)
-  ✓  179 [webkit] › e2e/settings-search.spec.ts:42:1 › alter Stand „Bold“ ohne Schrift-Wahl behält seine Schrift; alter Link #prefs-my-settings öffnet Appearance (2.2s)
-  ✓  180 [webkit] › e2e/settings-search.spec.ts:50:1 › Suche: findet einzelne Einstellungen, verzeiht Tippfehler, Tastatur öffnet den Treffer und rollt zum Abschnitt (5.0s)
-  ✓  175 [webkit] › e2e/same-line.spec.ts:61:107 › Zwei Geräte ändern dieselbe Zeile, eines ohne Netz: beides bleibt (Echtzeit-Text aus) (26.3s)
-  ✓  181 [webkit] › e2e/settings-search.spec.ts:105:1 › Suche: „GitHub“ führt zur Karte GitHub, auch wenn Connections schon offen und gefiltert ist (4.5s)
-  ✓  182 [webkit] › e2e/smoke.spec.ts:12:1 › Shell mit Seitenleiste und Home @smoke (3.4s)
-  ✓  183 [webkit] › e2e/settings-search.spec.ts:129:1 › Suche: ein Treffer in einem Reiter öffnet den Reiter; ein übliches Wort führt zur gemeinten Zeile (3.3s)
-  ✓  184 [webkit] › e2e/smoke.spec.ts:25:1 › Composer zeigt nur Wahlen, die etwas bewirken @smoke (3.1s)
-  ✓  185 [webkit] › e2e/settings-search.spec.ts:142:1 › ⌘K findet auch Einstellungen und nennt ihre Seite (5.0s)
-  ✓  187 [webkit] › e2e/settings-search.spec.ts:153:1 › eine Seite mit nur einem gleichnamigen Abschnitt nennt ihren Namen einmal (3.1s)
-  ✓  186 [webkit] › e2e/smoke.spec.ts:30:1 › Theme-, Stil- und Calm-Umschalter ändern die Wurzel-Attribute @smoke (8.5s)
-  ✓  188 [webkit] › e2e/start-cost.spec.ts:35:1 › Start: Home fragt jeden Stand einmal ab, nicht nach jeder Nachricht neu (3.4s)
-  ✓  189 [webkit] › e2e/smoke.spec.ts:60:1 › Show agent details lässt das Eingabefeld auf Home ohne Technik-Zeile @smoke (5.5s)
-  ✓  190 [webkit] › e2e/start-cost.spec.ts:49:1 › Sync-Stand und Hinweise zeichnen Home nicht neu (4.2s)
-  -  192 [webkit] › e2e/start-cost.spec.ts:66:1 › Viele Wechsel zwischen den Bereichen lassen keine Knoten und Listener liegen
-(node:22369) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  191 [webkit] › e2e/storage.spec.ts:55:1 › Versionsverlauf übersteht das Neuladen; keine Speicher-Warnung (10.5s)
-{"t":"2026-12-28T20:12:16.967Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/sync/v2/info","attempts":1}
-  ✓  193 [webkit] › e2e/tailnet.spec.ts:39:1 › BSD-315: im Tailnet erreichbar – Adresse, Gerät koppeln (QR, eigenes Token), widerrufen (7.6s)
-  ✓  194 [webkit] › e2e/storage.spec.ts:76:1 › erzwungener Speicher-Fallback von history.sqlite ist sichtbar, nicht nur in der Konsole (4.1s)
-  ✓  195 [webkit] › e2e/tailnet.spec.ts:116:1 › Device pairing belongs to Settings and returns to the same place (5.6s)
-  ✓  196 [webkit] › e2e/text-direction.spec.ts:28:3 › Arabisch beginnt rechts, Punkt und Haken stehen davor (1280) (5.1s)
-  ✓  198 [webkit] › e2e/text-direction.spec.ts:28:3 › Arabisch beginnt rechts, Punkt und Haken stehen davor (390) (5.2s)
-  ✓  197 [webkit] › e2e/tailnet.spec.ts:144:1 › The pairing code stays in view when rows above it arrive late (6.8s)
-  ✓  199 [webkit] › e2e/text-direction.spec.ts:63:1 › Pfeiltasten: links führt in arabischem Text weiter, rechts zurück (3.5s)
-(node:23227) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  200 [webkit] › e2e/tailnet.spec.ts:178:3 › Pair from workspace with no typing on the phone · 390 (14.3s)
-{"t":"2026-12-28T20:12:51.817Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/sync/v2/info","attempts":1}
-{"t":"2026-12-28T20:12:53.030Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":2}
-  ✓  201 [webkit] › e2e/verbindungen-abnahme.spec.ts:87:1 › Konto, Geräteliste, Kopplung per Link und Code, Widerruf und wieder anmelden (17.6s)
-  ✓  202 [webkit] › e2e/tailnet.spec.ts:178:3 › Pair from workspace with no typing on the phone · 430 (13.3s)
-  ✓  204 [webkit] › e2e/tailnet.spec.ts:255:1 › Sync opens the local workspace and its matching AI app setup without copying credentials (4.4s)
-  ✓  205 [webkit] › e2e/tailnet.spec.ts:274:1 › Pasting a pairing link accepts only invitations and still requires review (3.9s)
-  ✓  203 [webkit] › e2e/verbindungen-abnahme.spec.ts:177:1 › Teilen: Rechte ändern lässt den Link bestehen; Einladung öffnet die Seite in Based (14.5s)
-{"t":"2026-12-28T20:13:12.660Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mcp","attempts":3}
-  ✓  207 [webkit] › e2e/verbindungen-abnahme.spec.ts:242:1 › Verbindungen: ein MCP-Server mit falschem Token sagt in einem Satz, was fehlt, und verbindet nach der Korrektur (5.9s)
-  ✓  206 [webkit] › e2e/workspace-overview.spec.ts:13:1 › Shortcuts and work sections persist independently across reload (10.7s)
-  ✓  208 [webkit] › e2e/workspace-overview.spec.ts:44:1 › Home and Chat both expose model search and setup (3.7s)
-  ✓  209 [webkit] › e2e/workspace-overview.spec.ts:61:1 › Personal Home and agent overview remain separate (3.2s)
-  ✓  210 [webkit] › e2e/workspace-overview.spec.ts:79:1 › People opens from More, and calls and meetings share the calendar header (3.8s)
-  ✓  211 [webkit] › e2e/workspace-overview.spec.ts:98:1 › The overview header fits a small laptop without a separate menu row (2.9s)
-  ✓  212 [webkit] › e2e/workspace-overview.spec.ts:110:1 › Memory matching is opt-in and an unavailable model keeps text search usable (2.8s)
-  ✓  213 [webkit] › e2e/workspace-overview.spec.ts:151:1 › A phone keeps the squad lead readable and the run accessible without hover (3.7s)
+success e631b5040152438c7c38c4a394620e8ebafb4235
+    +       "left": 1568,
+    +       "right": 1696,
+    +       "top": 1192,
+    +     },
+    +     "height": 40,
+    +     "id": "t-17",
+    +     "names": 504,
+    +     "subject": 696,
+    +     "subjectTop": 1202,
+    +     "time": 1696,
+    +     "timeFits": true,
+    +     "top": 1192,
+    +   },
+    +   Object {
+    +     "end": Object {
+    +       "left": 1568,
+    +       "right": 1696,
+    +       "top": 1234,
+    +     },
+    +     "height": 40,
+    +     "id": "t-18",
+    +     "names": 504,
+    +     "subject": 696,
+    +     "subjectTop": 1244,
+    +     "time": 1696,
+    +     "timeFits": true,
+    +     "top": 1234,
+    +   },
+    +   Object {
+    +     "end": Object {
+    +       "left": 1568,
+    +       "right": 1696,
+    +       "top": 1276,
+    +     },
+    +     "height": 40,
+    +     "id": "t-19",
+    +     "names": 504,
+    +     "subject": 696,
+    +     "subjectTop": 1286,
+    +     "time": 1696,
+    +     "timeFits": true,
+    +     "top": 1276,
+    +   },
+      ]
 
-  Slow test file: [webkit] › e2e/mail.spec.ts (5.5m)
-  Consider running tests from slow files in parallel. See: https://playwright.dev/docs/test-parallel
-  5 skipped
-  208 passed (13.1m)
+      1155 |   await expect.poll(() => target.getByTestId("mail-row-actions").evaluate((e) => getComputedStyle(e).opacity)).toBe("1");
+      1156 |   expect(await target.locator(".mail-row-time").evaluate((e) => getComputedStyle(e).visibility)).toBe("hidden");
+    > 1157 |   expect(await geometry()).toEqual(before);
+           |                            ^
+      1158 |   const end = (await target.locator(".mail-row-end").boundingBox())!;
+      1159 |   for (const b of await target.getByTestId("mail-row-actions").getByRole("button").all()) {
+      1160 |     const box = (await b.boundingBox())!;
+        at /home/runner/work/Based/Based/apps/web/e2e/mail.spec.ts:1157:28
+
+    Error Context: test-results/mail-Mail-Liste-eine-Zeile-bb39d-ante-nichts-verschiebt-sich-webkit/error-context.md
+
+  1 flaky
+    [webkit] › e2e/mail.spec.ts:1115:1 › Mail-Liste: eine Zeile je Unterhaltung – gleiche Höhe, Zeit auf einer Kante, nichts verschiebt sich 
+  47 skipped
+  209 passed (9.4m)

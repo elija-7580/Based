@@ -1,61 +1,61 @@
-success 30fed57004cc5abf2a4c7073b26d5357596f4d9c
-  ✓  185 [webkit] › e2e/phone-native-mail.spec.ts:401:1 › Verschieben gibt es nur in einem Konto (2.2s)
-  ✓  186 [webkit] › e2e/phone-native-mail.spec.ts:412:1 › Drucken gibt iOS dasselbe Blatt wie der Browser (1.3s)
-  ✓  184 [webkit] › e2e/phone-capture.spec.ts:59:5 › Inbox offline · 932 × 430 · dark (6.5s)
-  ✓  187 [webkit] › e2e/phone-native-mail.spec.ts:431:1 › „Redirect“ leitet die gewählte Nachricht um, auch wenn inzwischen eine neue ankommt (2.3s)
-  ✓  189 [webkit] › e2e/phone-native-mail.spec.ts:453:1 › Eine offene Nachricht bleibt offen, wenn eine neue dazukommt (2.2s)
-  ✓  188 [webkit] › e2e/phone-capture.spec.ts:240:1 › Ungesicherte Aufnahme einer früheren Version kommt nach dem Update zurück (4.0s)
-  ✓  190 [webkit] › e2e/phone-native-mail.spec.ts:465:1 › „Redirect“ geht nicht hinaus, solange in der Zeile etwas anderes als eine Adresse steht (2.4s)
-  ✓  192 [webkit] › e2e/phone-native-mail.spec.ts:486:1 › „Signature…“ verwirft nicht, was am Konto geändert ist (2.2s)
-  ✓  191 [webkit] › e2e/phone-shortcut.spec.ts:8:1 › Phone shortcut survives reload, opens Settings and leaves every button reachable (4.8s)
-  ✓  193 [webkit] › e2e/phone-native-mail.spec.ts:501:1 › Signatur: Der Wechsel des Formats geht von dem aus, was zuletzt geändert wurde (2.1s)
-  ✓  194 [webkit] › e2e/phone-shortcut.spec.ts:39:1 › The bar keeps its place on every screen and the microphone stands beside it, inside the screen (1.8s)
-  ✓  195 [webkit] › e2e/plan-steps.spec.ts:7:1 › Plan frei bauen: Blank, E, zwei Schritte parallel, einer wartet auf beide (3.5s)
-  ✓  196 [webkit] › e2e/phone-shortcut.spec.ts:67:1 › Agenda keeps all seven dates tappable and respects customization (4.6s)
-  ✓  197 [webkit] › e2e/plan-steps.spec.ts:64:1 › Schritt ohne Titel, aber mit Anweisung: wird genannt statt still weggelassen; Verlassen fragt (2.8s)
-  ✓  198 [webkit] › e2e/phone-shortcut.spec.ts:96:3 › A question is typed right above the keyboard and answered in the same sheet - 320 (3.3s)
-  ✓  200 [webkit] › e2e/phone-shortcut.spec.ts:96:3 › A question is typed right above the keyboard and answered in the same sheet - 390 (3.0s)
-  ✓  199 [webkit] › e2e/project-one.spec.ts:78:1 › Ein Projekt: Aufgabe mit gleichnamiger Option steht ohne „Connect“ auf der Projektseite und auf Home, Tasks führt zum Projekt (6.3s)
-  ✓  201 [webkit] › e2e/phone-shortcut.spec.ts:126:1 › A populated Home scrolls clear of the console (1.7s)
-  ✓  202 [webkit] › e2e/project-one.spec.ts:127:1 › Zwei gleichnamige Projekte: nichts wird zusammengeführt, „Choose…“ verbindet ausdrücklich (4.4s)
-  ✓  203 [webkit] › e2e/run-follow-up.spec.ts:20:3 › Lauf: Nachfrage und Retry (light) (3.7s)
-  ✓  205 [webkit] › e2e/run-follow-up.spec.ts:20:3 › Lauf: Nachfrage und Retry (dark) (3.8s)
-  ✓  206 [webkit] › e2e/shortcut-toggle.spec.ts:30:1 › ⌘F zweimal: Suchleiste zu, Schreibmarke zurück (2.4s)
-  ✓  207 [webkit] › e2e/shortcut-toggle.spec.ts:41:31 › ⌘K zweimal: Quick Find zu, Schreibmarke zurück (3.0s)
-  ✓  204 [webkit] › e2e/project-one.spec.ts:144:1 › Roadmap: Meilensteine anlegen, Aufgaben stehen unter dem richtigen, erledigt markieren, bleibt nach dem Neuladen (10.5s)
-  ✓  208 [webkit] › e2e/shortcut-toggle.spec.ts:41:31 › ⌘P zweimal: Quick Find zu, Schreibmarke zurück (3.1s)
-  ✓  209 [webkit] › e2e/shortcuts.spec.ts:13:1 › ⌘N öffnet „New…“: tippen filtert, Enter legt eine Datenbank an; ⌥⌘N neue Seite (3.3s)
-  ✓  210 [webkit] › e2e/shortcut-toggle.spec.ts:52:1 › ⌘N zweimal: Neu-Palette zu, Schreibmarke zurück (3.5s)
-  ✓  211 [webkit] › e2e/shortcuts.spec.ts:41:1 › ⌘N und Ziffer: 1 legt eine Seite an, 3 Meeting notes, 4 eine Datenbank; beim Tippen filtern Ziffern (BSD-256) (3.3s)
-  ✓  212 [webkit] › e2e/shortcut-toggle.spec.ts:62:1 › ⌘, zweimal: Einstellungen auf und zurück zur Seite (3.5s)
-  ✓  213 [webkit] › e2e/shortcuts.spec.ts:70:1 › ⌘P sucht, ⇧⌘L schaltet hell/dunkel, ⌘1/⌘9 wählen Tabs (4.0s)
-  ✓  214 [webkit] › e2e/shortcut-toggle.spec.ts:73:1 › Quick Find: Seite öffnen lässt den Fokus nicht in die Seitenleiste springen (3.4s)
-  ✓  215 [webkit] › e2e/shortcuts.spec.ts:93:1 › Kopfzeile: „Edited …“ und •••-Menü mit allen Seitenaktionen (3.5s)
-  ✓  216 [webkit] › e2e/shortcut-toggle.spec.ts:93:1 › ⌘N: „New page“ lässt den Fokus nicht in die Seitenleiste springen (2.9s)
-  ✓  217 [webkit] › e2e/shortcuts.spec.ts:127:1 › •••-Menü bei 900 × 600: bleibt im Fenster und rollt (3.8s)
-  ✓  218 [webkit] › e2e/shortcut-toggle.spec.ts:110:1 › Quick Find: nach Weitertippen ist der erste Eintrag ausgewählt, Enter öffnet ihn (2.7s)
-  ✓  219 [webkit] › e2e/shortcuts.spec.ts:150:1 › Neue Seite: Schreibmarke steht im Titel, Enter geht in den Text; Öffnen einer Seite fokussiert nichts (4.7s)
-  ✓  220 [webkit] › e2e/sidebar-multi.spec.ts:22:1 › ⇧-Klick wählt mehrere Seiten; Sammelaktionen Favorit und Papierkorb (4.4s)
-  ✓  221 [webkit] › e2e/shortcuts.spec.ts:198:1 › Neue Datenbank: Titel hat den Fokus, Tippen ersetzt „Untitled database“ (3.8s)
-  ✓  222 [webkit] › e2e/sidebar-multi.spec.ts:45:1 › Esc und normaler Klick heben die Auswahl auf (3.6s)
-  ✓  223 [webkit] › e2e/shortcuts.spec.ts:228:1 › Neue Seite: ⌘K gleich danach – Quick Find behält den Fokus, Esc schließt (3.2s)
-  ✓  224 [webkit] › e2e/sidebar-multi.spec.ts:59:1 › Eingeklappt: Zeiger auf „Show sidebar“ zeigt die Leiste des Bereichs schwebend (5.4s)
-  ✓  225 [webkit] › e2e/shortcuts.spec.ts:248:1 › Neue Seite: sofort Getipptes geht nicht verloren (⌥⌘N, ⌘N, „+“), Enter und Weitertippen auch (4.1s)
-  ✓  226 [webkit] › e2e/sidebar-multi.spec.ts:81:1 › Sammelmenü am unteren Rand (900 × 600) bleibt im Fenster (3.8s)
-  ✓  227 [webkit] › e2e/shortcuts.spec.ts:289:1 › Neue Seite: 20 Zeichen gleich nach ⌥⌘N kommen alle an (2.9s)
-  ✓  228 [webkit] › e2e/sidebar-multi.spec.ts:117:1 › Zugeklappt heißt nicht mehr gewählt, und ein unverändertes Umbenennen schreibt nichts zurück (3.8s)
-  ✓  229 [webkit] › e2e/shortcuts.spec.ts:298:1 › Neue Seite: mehrere Zeilen gleich hintereinander getippt kommen alle an, in ihrer Reihenfolge (4.5s)
-  ✓  230 [webkit] › e2e/sidebar-scroll.spec.ts:10:1 › @smoke Aufklappen oberhalb der aktiven Seite: Liste bleibt stehen, Zeile bleibt unter der Maus (4.0s)
-  ✓  231 [webkit] › e2e/shortcuts.spec.ts:314:1 › Neue Seite: é ohne Tastendruck geht nie in die vorige Seite; zweimal ⌥⌘N – Text in der angezeigten Seite (3.7s)
-  ✓  232 [webkit] › e2e/today.spec.ts:19:1 › Eine Idee ohne Maus oder verlorene Zeichen speichern und aus Home öffnen (3.5s)
-  ✓  234 [webkit] › e2e/today.spec.ts:38:1 › Mail in der Arbeitsliste und ein vollständiger fälliger Eintrag bei 900 (3.8s)
-  ✓  233 [webkit] › e2e/shortcuts.spec.ts:342:1 › Customize Create reorders by drag, assigns a direct action and resets (6.5s)
-  ✓  235 [webkit] › e2e/today.spec.ts:88:1 › Zurückstellen überlebt Bereichswechsel und lässt Fälligkeit unverändert (3.5s)
-  ✓  236 [webkit] › e2e/shortcuts.spec.ts:371:1 › Customize Create supports keyboard movement, free digits, cancellation and touch (4.3s)
-  ✓  237 [webkit] › e2e/today.spec.ts:113:1 › Modellhinweis auf Home folgt Anmeldung, offline und erneuter Verbindung (2.8s)
-  ✓  239 [webkit] › e2e/today.spec.ts:145:1 › Grund in der Zeile, erneuter Versuch aus der Auswahl mit R (4.3s)
-  ✓  240 [webkit] › e2e/today.spec.ts:177:1 › Gedrücktes E erledigt der Reihe nach, ein Undo holt die Folge zurück (2.4s)
-  ✓  238 [webkit] › e2e/home-scrollbar.spec.ts:9:1 › Voller Home mit sichtbarer Laufleiste: Inhalt und Eingabefeld teilen beide Kanten (7.6s)
-  ✓  241 [webkit] › e2e/today.spec.ts:192:1 › Mehrmals zurückstellen ohne zugänglichen Sitzungsspeicher (1.7s)
+success e631b5040152438c7c38c4a394620e8ebafb4235
+  ✓  228 [webkit] › e2e/phone-swiftui.spec.ts:176:1 › „Open in Chat“ führt in den Bereich Chat, und von dort kommt man wieder heraus (4.3s)
+  ✓  229 [webkit] › e2e/shortcuts.spec.ts:13:1 › ⌘N öffnet „New…“: tippen filtert, Enter legt eine Datenbank an; ⌥⌘N neue Seite (3.8s)
+  ✓  230 [webkit] › e2e/phone-swiftui.spec.ts:209:1 › „Ask Based“ bei einem Kunden öffnet sein neues Gespräch im Bereich Chat (3.7s)
+  ✓  231 [webkit] › e2e/shortcuts.spec.ts:41:1 › ⌘N und Ziffer: 1 legt eine Seite an, 3 Meeting notes, 4 eine Datenbank; beim Tippen filtern Ziffern (BSD-256) (4.5s)
+  ✓  232 [webkit] › e2e/phone-swiftui.spec.ts:222:1 › Suche ist ein eigener Tab und führt zurück (4.0s)
+  ✓  234 [webkit] › e2e/sidebar-scroll.spec.ts:10:1 › @smoke Aufklappen oberhalb der aktiven Seite: Liste bleibt stehen, Zeile bleibt unter der Maus (5.3s)
+  ✓  233 [webkit] › e2e/shortcuts.spec.ts:70:1 › ⌘P sucht, ⇧⌘L schaltet hell/dunkel, ⌘1/⌘9 wählen Tabs (6.0s)
+  ✓  235 [webkit] › e2e/sweep-findings.spec.ts:10:1 › Kein „to navigate“ von Astryx: Tastenhinweise zeigt Based nur beim Halten von ⌘ (3.6s)
+  ✓  236 [webkit] › e2e/shortcuts.spec.ts:93:1 › Kopfzeile: „Edited …“ und •••-Menü mit allen Seitenaktionen (6.6s)
+  ✓  237 [webkit] › e2e/sweep-findings.spec.ts:23:1 › 900 px mit Seitenleiste: Titel des Bereichs ist neben den Reitern ganz zu lesen (5.1s)
+  ✓  239 [webkit] › e2e/sweep-findings.spec.ts:47:1 › Voice notes: eigener Leerzustand statt „No meetings yet“ (2.9s)
+  ✓  238 [webkit] › e2e/shortcuts.spec.ts:127:1 › •••-Menü bei 900 × 600: bleibt im Fenster und rollt (6.4s)
+  ✓  240 [webkit] › e2e/today.spec.ts:19:1 › Eine Idee ohne Maus oder verlorene Zeichen speichern und aus Home öffnen (5.7s)
+  ✓  241 [webkit] › e2e/shortcuts.spec.ts:150:1 › Neue Seite: Schreibmarke steht im Titel, Enter geht in den Text; Öffnen einer Seite fokussiert nichts (7.1s)
+  ✓  242 [webkit] › e2e/today.spec.ts:38:1 › Mail in der Arbeitsliste und ein vollständiger fälliger Eintrag bei 900 (7.6s)
+  ✓  243 [webkit] › e2e/shortcuts.spec.ts:198:1 › Neue Datenbank: Titel hat den Fokus, Tippen ersetzt „Untitled database“ (6.6s)
+  ✓  244 [webkit] › e2e/today.spec.ts:88:1 › Zurückstellen überlebt Bereichswechsel und lässt Fälligkeit unverändert (5.5s)
+  ✓  245 [webkit] › e2e/shortcuts.spec.ts:228:1 › Neue Seite: ⌘K gleich danach – Quick Find behält den Fokus, Esc schließt (4.3s)
+  ✓  246 [webkit] › e2e/today.spec.ts:113:1 › Modellhinweis auf Home folgt Anmeldung, offline und erneuter Verbindung (6.6s)
+  ✓  247 [webkit] › e2e/shortcuts.spec.ts:248:1 › Neue Seite: sofort Getipptes geht nicht verloren (⌥⌘N, ⌘N, „+“), Enter und Weitertippen auch (7.0s)
+  ✓  249 [webkit] › e2e/shortcuts.spec.ts:289:1 › Neue Seite: 20 Zeichen gleich nach ⌥⌘N kommen alle an (4.5s)
+  ✓  248 [webkit] › e2e/today.spec.ts:145:1 › Grund in der Zeile, erneuter Versuch aus der Auswahl mit R (7.9s)
+  ✓  251 [webkit] › e2e/today.spec.ts:177:1 › Gedrücktes E erledigt der Reihe nach, ein Undo holt die Folge zurück (5.1s)
+  ✓  250 [webkit] › e2e/shortcuts.spec.ts:298:1 › Neue Seite: mehrere Zeilen gleich hintereinander getippt kommen alle an, in ihrer Reihenfolge (9.8s)
+  ✓  252 [webkit] › e2e/today.spec.ts:192:1 › Mehrmals zurückstellen ohne zugänglichen Sitzungsspeicher (4.7s)
+  ✓  253 [webkit] › e2e/shortcuts.spec.ts:314:1 › Neue Seite: é ohne Tastendruck geht nie in die vorige Seite; zweimal ⌥⌘N – Text in der angezeigten Seite (4.2s)
+  ✓  254 [webkit] › e2e/shortcuts.spec.ts:342:1 › Customize Create reorders by drag, assigns a direct action and resets (6.1s)
+  ✓  255 [webkit] › e2e/shortcuts.spec.ts:371:1 › Customize Create supports keyboard movement, free digits, cancellation and touch (4.0s)
 
-  241 passed (9.3m)
+
+  1) [webkit] › e2e/chat-mail-approval.spec.ts:64:1 › Wächst der Verlauf genau beim eigenen Rollen, bleibt sein Ende im Bild; wer hochrollt, bleibt dort 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByTestId('chat-panel')
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByTestId('chat-panel') with timeout 5000ms
+      - waiting for getByTestId('chat-panel')
+
+
+      25 |   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+      26 |   await page.keyboard.press(`${mod}+j`);
+    > 27 |   await expect(panel(page)).toBeVisible();
+         |                             ^
+      28 |   await page.waitForFunction(() => "__basedChat" in globalThis);
+      29 | }
+      30 |
+        at open (/home/runner/work/Based/Based/apps/web/e2e/chat-mail-approval.spec.ts:27:29)
+        at /home/runner/work/Based/Based/apps/web/e2e/chat-mail-approval.spec.ts:66:3
+
+    Error Context: test-results/chat-mail-approval-Wächst--ce02c-d-wer-hochrollt-bleibt-dort-webkit/error-context.md
+
+  1 flaky
+    [webkit] › e2e/chat-mail-approval.spec.ts:64:1 › Wächst der Verlauf genau beim eigenen Rollen, bleibt sein Ende im Bild; wer hochrollt, bleibt dort 
+  1 skipped
+  252 passed (14.4m)
