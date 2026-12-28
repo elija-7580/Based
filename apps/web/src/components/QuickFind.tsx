@@ -232,11 +232,13 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
   // Enter wartet weiter auf die Treffer dieser Eingabe. Zeilen, deren Art noch ungeklärt ist, bleiben nicht.
   const terms = fold(q).split(" ").filter(Boolean);
   const holdAll = !current && late !== searchKey;
-  const fits = (...texts: (string | undefined)[]) => holdAll || terms.every((t) => texts.some((x) => x && fold(x).includes(t)));
+  const matching = (...texts: (string | undefined)[]) => terms.every((t) => texts.some((x) => x && fold(x).includes(t)));
+  const fits = (...texts: (string | undefined)[]) => holdAll || matching(...texts);
   const directoryHits = filters.inPage || !found || !q ? [] : found.q === q ? found.refs : found.refs.filter((r) => fits(r.title, r.detail));
 
   const recentHits: QuickFindHit[] = recent.filter((r) => titles.has(r.id)).slice(0, desktop && onCommand ? 3 : places ? 5 : 8).map((r) => ({ pageID: r.id, title: titles.get(r.id)!, path: "", kind: outline?.nodes[r.id]?.kind ?? "page" }));
-  const held = (result ? result.hits.filter((h) => !result.resolving || h.kind !== "row") : recentHits).filter((h) => fits(h.title, h.snippet));
+  // Beim ersten Buchstaben gibt es noch keine Treffer: vom zuletzt Geöffneten nur, was wirklich passt, nie als falscher Treffer.
+  const held = result ? result.hits.filter((h) => (!result.resolving || h.kind !== "row") && fits(h.title, h.snippet)) : recentHits.filter((h) => matching(h.title));
   const pages = !q ? recentHits : hits ?? held;
   const ai = useSyncExternalStore(aiSetting.subscribe, aiSetting.get);
   useShell(client, (s) => (onCommand ? s.agents : undefined)); // „Assign a task to …“ und laufende Läufe stehen unter den Befehlen
