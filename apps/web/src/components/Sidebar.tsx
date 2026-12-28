@@ -22,6 +22,7 @@ import { SYNC_LABEL, syncText } from "../shell/syncText.js";
 import { openPageWindow } from "../desktop.js";
 import { asNewTabs, asSplit } from "../shell/newTabIntent.js";
 import { download } from "../shell/download.js";
+import { outlineNode } from "@based/core";
 import { ancestorsInOutline, dropZone, flattenSidebar, mayDrop, openPages, pickRows, recentRows, rowIndexOf, type SidebarRow } from "../shell/sidebarModel.js";
 import { mailUnread } from "../mail/alerts.js";
 import { isMemberSession } from "../shell/members.js";
@@ -281,7 +282,7 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
   // Gelöschte oder nicht mehr sichtbare Seiten fallen aus der Auswahl.
   useEffect(() => {
     if (!picked.size || !outline) return;
-    const live = [...picked].filter((id) => outline.nodes[id] && !outline.trash.some((t) => t.id === id));
+    const live = [...picked].filter((id) => outlineNode(outline, id) && !outline.trash.some((t) => t.id === id));
     if (live.length !== picked.size) setPicked(new Set(live));
   }, [outline, picked]);
   // BSD-398: Die aktive Seite wird nur beim Wechsel der Seite in Sicht gerollt (oder sobald ihre Zeile erstmals da
@@ -475,7 +476,7 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
         row={row}
         style={style}
         client={client}
-        icon={outline?.nodes[row.id]?.icon}
+        icon={outlineNode(outline, row.id)?.icon}
         libraryType={outline?.nodes[row.id]?.libraryType}
         active={row.id === activeID}
         picked={picked.has(row.id)}
@@ -896,13 +897,14 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
           onCopyLink={() => void copyPageLinks([menu.id])}
           onExport={(format) => void client.exportPage(menu.id, format).then(download).catch(() => undefined)}
           isHome={homePage === menu.id}
+          mayBeHome={outline?.nodes[menu.id] !== undefined}
           onHome={(on) => {
             startPage.set(on ? menu.id : undefined);
             if (on) onOpenPage(menu.id);
             else onNavigate({ name: "home" });
           }}
           dashboard={ai}
-          quickMoves={(outline?.nodes[menu.id]?.parent === undefined ? outline?.sections ?? [] : []).filter((x) => x.id !== menuSection).map((x) => ({ id: x.id, label: `Move to ${x.name}` }))}
+          quickMoves={(outline?.nodes[menu.id] && outline.nodes[menu.id]!.parent === undefined ? outline?.sections ?? [] : []).filter((x) => x.id !== menuSection).map((x) => ({ id: x.id, label: `Move to ${x.name}` }))}
           onQuickMove={(section) => void runUndoable(client, { op: "moveToSection", ids: [menu.id], section }, movedText(1, outline?.sections.find((x) => x.id === section)?.name ?? "Private"))}
           onTrash={() => moveToTrash([menu.id])}
         />
@@ -1002,7 +1004,7 @@ const PageRow = memo(function PageRow(p: RowProps) {
     if (e.target !== e.currentTarget) return;
     if (e.key === "Enter") p.act.current.open(row.id);
     else if (e.key === " " && e.shiftKey) { e.preventDefault(); p.act.current.pick(row.id, "toggle", row.key); }
-    else if (e.key === "ArrowRight" && !row.expanded) p.act.current.toggle(row.id);
+    else if (e.key === "ArrowRight" && !row.expanded && !row.leaf) p.act.current.toggle(row.id);
     else if (e.key === "ArrowLeft" && row.expanded) p.act.current.toggle(row.id);
   };
   return (
@@ -1034,7 +1036,7 @@ const PageRow = memo(function PageRow(p: RowProps) {
         p.act.current.menu(row.id, e.clientX, e.clientY, row.key);
       }}
     >
-      <button
+      {row.leaf ? <span className="twisty leaf" aria-hidden="true" /> : <button
         type="button"
         className={"twisty" + (row.expanded ? " open" : "")}
         aria-label={row.expanded ? "Collapse" : "Expand"}
@@ -1045,7 +1047,7 @@ const PageRow = memo(function PageRow(p: RowProps) {
         }}
       >
         <Icon name="right" size={14} />
-      </button>
+      </button>}
       <span className="tree-icon" aria-hidden="true"><IconView icon={p.icon} fallback={<PageTile database={row.database} />} /></span>
       {p.renaming ? (
         <input
@@ -1081,7 +1083,7 @@ const PageRow = memo(function PageRow(p: RowProps) {
         >
           <Icon name="more" size={16} />
         </button>
-        {!row.database && p.canAdd ? (
+        {!row.database && !row.leaf && p.canAdd ? (
           <button
             type="button"
             className="tree-action"
@@ -1309,7 +1311,7 @@ function copyPageLinks(ids: string[]): Promise<void> {
   return copyWithNote(ids.map((id) => linkOf({ type: "page", id })).join("\n"), ids.length === 1 ? "Link copied." : `${ids.length} links copied.`).then(() => undefined);
 }
 
-function PageMenu({ menu, guest, favorite, canNest, onClose, onFavorite, onRename, onAdd, onTrash, onMove, onDuplicate, onOpenWindow, onOpenTab, onOpenSplit, onCopyLink, onExport, isHome, onHome, dashboard, quickMoves, onQuickMove }: {
+function PageMenu({ menu, guest, favorite, canNest, onClose, onFavorite, onRename, onAdd, onTrash, onMove, onDuplicate, onOpenWindow, onOpenTab, onOpenSplit, onCopyLink, onExport, isHome, mayBeHome, onHome, dashboard, quickMoves, onQuickMove }: {
   menu: Menu;
   /** Gast-Tab: `edit` darf ändern und löschen, `read` nur öffnen, verlinken, exportieren; `undefined` = Besitzer. */
   guest: "edit" | "read" | undefined;
@@ -1333,6 +1335,8 @@ function PageMenu({ menu, guest, favorite, canNest, onClose, onFavorite, onRenam
   /** Diese Seite ist Home bzw. soll es werden (aus: zurück zum Dashboard). */
   isHome: boolean;
   onHome: (on: boolean) => void;
+  /** Ein Eintrag einer Datenbank steht nicht im Seitenbaum und kann nicht Home sein. */
+  mayBeHome: boolean;
   /** BSD-504: Gibt es ein Dashboard (AI an)? Ohne AI heißt es an der Home-Seite „Remove as Home“ (Home bleibt dann leer, Feedback 20. 11.). */
   dashboard: boolean;
   /** Direkt in einen anderen Abschnitt (Private, Teamspaces) – nur für Seiten der obersten Ebene. */
@@ -1356,7 +1360,7 @@ function PageMenu({ menu, guest, favorite, canNest, onClose, onFavorite, onRenam
   return (
     <div ref={ref} role="menu" aria-label="Page actions" className="menu" style={pos}>
       {guest ? null : item(favorite ? "Remove from Favorites" : "Add to Favorites", "star", () => onFavorite(!favorite))}
-      {guest ? null : item(isHome ? (dashboard ? `Use ${TODAY_NAME} as Home` : "Remove as Home") : "Set as Home", "home", () => onHome(!isHome))}
+      {guest || (!mayBeHome && !isHome) ? null : item(isHome ? (dashboard ? `Use ${TODAY_NAME} as Home` : "Remove as Home") : "Set as Home", "home", () => onHome(!isHome))}
       {guest === "read" ? null : item("Rename", "page", onRename)}
       {canNest && guest !== "read" ? item("Add a page inside", "plus", onAdd) : null}
       {guest === "read" ? null : item("Duplicate", "duplicate", onDuplicate)}
