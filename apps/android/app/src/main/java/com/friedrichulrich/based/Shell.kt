@@ -87,6 +87,7 @@ class Shell(val context: Context, val scope: CoroutineScope, val haptics: Haptic
         bars = next
         if (next == null) { slide = null; store.reset(); return }
         haptics.enabled = next.still != true
+        next.room?.let { if (old?.room != it) store.enter(it) }
         if (heading == next.tab) heading = null
         next.screen?.let { store.mark(it, next.root == true) }
         val now = System.currentTimeMillis()

@@ -293,7 +293,7 @@ fun SuggestRows(store: Store, part: Part, rows: List<RowModel>, modifier: Modifi
 fun SheetHead(title: String, trailing: @Composable () -> Unit = {}, back: Boolean = false, enabled: Boolean = true, close: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         if (back) SignButton("chevron.backward", "Back", Modifier.semantics { testTag = "form-back" }, enabled = enabled, act = close) else SignButton("xmark", "Close", enabled = enabled, act = close)
-        Words(title, Modifier.weight(1f).padding(horizontal = 6.dp).semantics { heading() }, Type.strong, lines = 1, align = TextAlign.Start)
+        Words(title, Modifier.weight(1f).padding(horizontal = 6.dp).semantics { heading() }, Type.strong, lines = 2, align = TextAlign.Start)
         trailing()
     }
 }

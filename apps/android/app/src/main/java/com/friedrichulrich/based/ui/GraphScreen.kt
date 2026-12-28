@@ -235,7 +235,9 @@ private fun Links(store: Store, node: GraphModel.Node, show: (RowModel) -> Unit)
                 Box(Modifier.combinedClickable(role = Role.Button, onLongClick = { store.haptics.play(Haptics.Kind.Medium); open = true }) { show(row) }.semantics { contentDescription = row.title }.heightIn(min = 48.dp), Alignment.Center) {
                     Row(Modifier.heightIn(min = 34.dp).background(palette.well, CircleShape).padding(horizontal = 12.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
                         val lead = row.lead
-                        if (lead?.emoji != null) Words(lead.emoji, style = Type.foot) else if (lead?.symbol != null) SignView(lead.symbol, size = 16.dp, color = palette.quiet)
+                        // The colour of the page, as on Home and in the card above.
+                        val tile = lead?.tone?.let { Modifier.background(palette.desk(it), RoundedCornerShape(7.dp)).padding(4.dp) } ?: Modifier
+                        Box(tile, Alignment.Center) { if (lead?.emoji != null) Words(lead.emoji, style = Type.foot) else if (lead?.symbol != null) SignView(lead.symbol, size = 16.dp, color = if (lead.tone == null) palette.quiet else palette.ink) }
                         Words(com.friedrichulrich.based.model.GraphNaming.short(row.title, 28), style = Type.sub, lines = 1)
                     }
                     EntryMenu(open, if (open) holdEntries(store, Part.graph, row) else emptyList()) { open = false }

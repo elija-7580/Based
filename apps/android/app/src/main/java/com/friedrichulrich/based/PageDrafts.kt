@@ -107,6 +107,16 @@ class DraftFiles(private val root: File, private val work: (Long, () -> Unit) ->
     /** The id of a page becomes a path, so only letters, digits and dashes may stand in it. */
     private fun fileOf(page: String): File? = if (page.length in 1..120 && page.all { it == '-' || it in '0'..'9' || it in 'a'..'z' || it in 'A'..'Z' }) File(root, "$page.json") else null
 
+    /** True when another workspace was here before: its drafts are gone then. */
+    fun enter(room: String): Boolean {
+        val sign = File(root, "room")
+        val before = runCatching { sign.readText() }.getOrNull()
+        if (before == room) return false
+        if (before != null) { due.clear(); root.listFiles()?.forEach { it.delete() } }
+        runCatching { root.mkdirs(); sign.writeText(room) }
+        return before != null
+    }
+
     fun read(page: String): KeptDrafts? = due[page] ?: fileOf(page)?.takeIf { it.exists() }?.let { file -> runCatching { Reader.decodeFromString<KeptDrafts>(file.readText()) }.getOrNull() }
 
     fun write(page: String, kept: KeptDrafts) { if (fileOf(page) != null && due.put(page, kept) == null) settle(page) }

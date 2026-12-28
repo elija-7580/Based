@@ -156,6 +156,8 @@ class Store(private val scope: CoroutineScope, val haptics: Haptics, private val
     val unsent = mutableStateMapOf<String, List<UnsentRow>>()
     fun keepRow(page: String, row: UnsentRow) { unsent[page] = (unsent[page].orEmpty() + row).sortedBy { it.at }; storeRows(page) }
     fun dropRow(page: String, row: UnsentRow) { val rest = unsent[page].orEmpty().filter { it !== row }; if (rest.isEmpty()) unsent.remove(page) else unsent[page] = rest; storeRows(page) }
+    /** Which workspace this device holds. What was begun in another one does not belong here. */
+    fun enter(room: String) { if (drafts?.enter(room) == true) { recalled.clear(); going.clear(); writing.clear(); unsent.clear() } }
     /** On their way, and without an answer yet. */
     private val going = HashMap<String, List<UnsentRow>>()
     /** What stands in the field, and the waiting row it takes the place of. */
@@ -301,6 +303,8 @@ class Store(private val scope: CoroutineScope, val haptics: Haptics, private val
     fun heading(screen: String?): String? = when {
         screen == "list:mail" -> lists["mail"]?.title
         screen?.startsWith("thread:") == true -> threads[screen.substring(7)]?.title
+        // The bar says what the screen itself says: "Overview" is only a part of a project.
+        screen?.startsWith("panel:") == true -> panels[screen.substring(6)]?.title
         else -> null
     }
 

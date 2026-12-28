@@ -61,7 +61,7 @@ fun PickBar(store: Store, picks: ListModel.Picks, seat: String?, modifier: Modif
     // The room ends 8 dp above the row that stood here. On the way to the search it is smaller for a moment.
     Column(modifier.padding(horizontal = 16.dp).padding(bottom = (room.bottom - 60.dp).coerceAtLeast(0.dp)).widthIn(max = 560.dp).fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
         // Every button says in full what it takes along, with larger text in a line of its own.
-        Beside(Modifier.fillMaxWidth().floats(RoundedCornerShape(26.dp)).heightIn(min = 52.dp).padding(start = 20.dp, end = 8.dp), first = {
+        Beside(Modifier.fillMaxWidth().floats(RoundedCornerShape(26.dp)).heightIn(min = 52.dp).padding(start = 20.dp, end = 8.dp), true, first = {
             Words(picks.title, Modifier.padding(vertical = 8.dp).semantics { testTag = "pick-title" }, Type.sub.semi().digits(), lines = 1)
         }) { Row(verticalAlignment = Alignment.CenterVertically) {
             picks.all?.let { TextButton(it, style = Type.sub.medium()) { store.haptics.play(Haptics.Kind.Selection); store.act(Part.list, "pickAll", seat = seat) } }

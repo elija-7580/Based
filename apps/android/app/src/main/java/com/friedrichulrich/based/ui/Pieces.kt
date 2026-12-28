@@ -190,9 +190,10 @@ fun TextButton(label: String, modifier: Modifier = Modifier, color: Color = pale
 @Composable
 fun Pill(label: String, modifier: Modifier = Modifier, symbol: String? = null, menu: Boolean = true, act: () -> Unit) {
     Box(modifier.heightIn(min = 44.dp).clickable(remember { MutableInteractionSource() }, null, role = Role.Button, onClick = act), Alignment.Center) {
-        Row(Modifier.heightIn(min = 36.dp).background(palette.raised, CircleShape).padding(horizontal = 14.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) {
+        Row(Modifier.heightIn(min = 36.dp).background(palette.raised, RoundedCornerShape(22.dp)).padding(horizontal = 14.dp, vertical = 4.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) {
             symbol?.let { SignView(it, size = 18.dp) }
-            Words(label, Modifier.weight(1f, false), Type.sub.semi(), lines = 1)
+            // What is shown is read whole, on two lines if it must be.
+            Words(label, Modifier.weight(1f, false), Type.sub.semi(), lines = 2)
             if (menu) SignView("chevron.down", size = 13.dp, color = palette.quiet)
         }
     }
@@ -356,15 +357,16 @@ fun RowLine(row: RowModel, modifier: Modifier = Modifier, lines: Int = 1, lead: 
         if (lead && row.lead != null) LeadView(row.lead)
         row.tint?.let { Box(Modifier.width(4.dp).height(34.dp).background(palette.inks[it] ?: palette.quiet, CircleShape)) }
         val done = row.lead?.on == true
-        Column(Modifier.weight(1f), Arrangement.spacedBy(1.dp)) {
+        val words = @Composable { modifier: Modifier -> Column(modifier, Arrangement.spacedBy(1.dp)) {
             Text(row.title, if (said == null) Modifier else Modifier.semantics { contentDescription = row.title + ", " + said }, color = if (done) palette.quiet else palette.text, style = if (row.unread == true || row.strong == true) Type.body.semi() else Type.body,
                 textDecoration = if (done) TextDecoration.LineThrough else null, maxLines = if (row.detail == null) maxOf(2, lines) else lines, overflow = TextOverflow.Ellipsis)
             row.detail?.let { Words(it, style = Type.sub, color = palette.quiet, lines = lines) }
-        }
-        row.end?.let { end ->
+        } }
+        val end = row.end
+        if (end == null) words(Modifier.weight(1f)) else Beside(Modifier.weight(1f), first = { words(Modifier) }) {
             Column(horizontalAlignment = Alignment.End) {
-                Words(end, Modifier.widthIn(max = 150.dp), Type.sub.digits(), toneOf(palette, row), 1)
-                row.until?.let { Words(it, style = Type.sub.digits(), color = palette.quiet, lines = 1) }
+                Words(end, style = Type.sub.digits(), color = toneOf(palette, row))
+                row.until?.let { Words(it, style = Type.sub.digits(), color = palette.quiet) }
             }
         }
         if (row.unread == true) Box(Modifier.size(8.dp).background(palette.action, CircleShape).semantics { contentDescription = "Unread" })
@@ -385,21 +387,28 @@ internal fun stateWord(row: RowModel): String? {
 @Composable
 fun largeText(): Boolean = LocalDensity.current.fontScale > 1.5f
 
-/** Two things beside each other while there is room for both, otherwise the second goes below. The first needs its whole width, or `least`. */
+/** A name and what belongs to it. They stand beside each other while the second fits on one line and leaves the first room to be
+ *  read, otherwise it goes below. Neither loses its end. `whole`: the first needs its full width, not only enough to read. */
 @Composable
-fun Beside(modifier: Modifier = Modifier, least: Dp? = null, gap: Dp = 12.dp, between: Dp = 2.dp, first: @Composable () -> Unit, second: @Composable () -> Unit) =
+fun Beside(modifier: Modifier = Modifier, whole: Boolean = false, gap: Dp = 8.dp, between: Dp = 2.dp, first: @Composable () -> Unit, second: @Composable () -> Unit) =
     Layout({ Box { first() }; Box { second() } }, modifier) { (one, other), room ->
         val beside = other.maxIntrinsicWidth(Constraints.Infinity)
+        val name = one.maxIntrinsicWidth(Constraints.Infinity)
+        if (!room.hasBoundedWidth) {
+            val (left, right) = one.measure(Constraints()) to other.measure(Constraints())
+            val height = maxOf(left.height, right.height, room.minHeight)
+            return@Layout layout(left.width + gap.roundToPx() + right.width, height) { left.placeRelative(0, (height - left.height) / 2); right.placeRelative(left.width + gap.roundToPx(), (height - right.height) / 2) }
+        }
         val rest = room.maxWidth - beside - gap.roundToPx()
-        if (rest >= (least?.roundToPx() ?: one.maxIntrinsicWidth(Constraints.Infinity))) {
+        if (rest >= if (whole) name else minOf(name, maxOf((room.maxWidth * 0.4f).toInt(), 120.sp.roundToPx()))) {
             val right = other.measure(Constraints(maxWidth = beside))
             val left = one.measure(Constraints(minWidth = rest, maxWidth = rest))
             val height = maxOf(left.height, right.height, room.minHeight)
             layout(room.maxWidth, height) { left.placeRelative(0, (height - left.height) / 2); right.placeRelative(room.maxWidth - right.width, (height - right.height) / 2) }
         } else {
-            val whole = Constraints(maxWidth = room.maxWidth)
-            val top = one.measure(whole)
-            val below = other.measure(whole)
+            val all = Constraints(maxWidth = room.maxWidth)
+            val top = one.measure(all)
+            val below = other.measure(all)
             val high = top.height + between.roundToPx() + below.height
             layout(room.maxWidth, maxOf(high, room.minHeight)) { val from = (maxOf(high, room.minHeight) - high) / 2; top.placeRelative(0, from); below.placeRelative(0, from + high - below.height) }
         }
