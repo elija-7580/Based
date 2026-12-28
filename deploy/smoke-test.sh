@@ -72,6 +72,30 @@ mcp create_page '{"title":"Written after the backup"}' >/dev/null
 has_page
 if mcp search '{"query":"Written after the backup"}' | grep -q "Written after the backup"; then echo "the restore kept a later page" >&2; exit 1; fi
 
+step "Auf eine neue Version, dann auf eine kaputte"
+# Eigene kleine Registry: upgrade.sh holt das Image wie von ghcr.io.
+docker run -d --name based-smoke-registry -p 127.0.0.1:5055:5000 registry:2 >/dev/null
+LOCAL=127.0.0.1:5055/based-server
+wait_for 30 curl -fsS http://127.0.0.1:5055/v2/
+printf 'FROM %s\nENV BASED_BUILD=%s\n' "$IMAGE" "$NEXT" | docker build -q -t "$LOCAL:$NEXT" -
+printf 'FROM %s\nENTRYPOINT ["/bin/sh","-c","echo broken; exit 1"]\n' "$IMAGE" | docker build -q -t "$LOCAL:$BROKEN" -
+docker push -q "$LOCAL:$NEXT"; docker push -q "$LOCAL:$BROKEN"
+for v in "$NEXT" "$BROKEN"; do
+  node "$HERE/release-bundle.mjs" "$v" "$WORK/tmp"
+  (cd "$WORK/tmp" && tar -xzf "based-server-$v.tar.gz" && sed -i "s#$REPO:#$LOCAL:#" based-server/docker-compose.yml \
+    && mkdir -p "../releases/stable-v$v" && tar -czf "../releases/stable-v$v/based-server-$v.tar.gz" based-server \
+    && cd "../releases/stable-v$v" && sha256sum "based-server-$v.tar.gz" > "based-server-$v.tar.gz.sha256")
+done
+export BASED_RELEASES="file://$WORK/releases"
+./upgrade.sh "$NEXT"
+running "$NEXT"
+has_page
+if BASED_UPGRADE_TRIES=10 ./upgrade.sh "$BROKEN"; then echo "the broken version counted as working" >&2; exit 1; fi
+running "$NEXT"
+has_page
+docker compose exec -T based sh -c 'command -v opencode'
+sudo test -s "$(echo backups/"$V"-*)/based.sqlite"
+
 step "Verschlüsselt sichern, auf einem neuen Server zurückspielen"
 docker run --rm alpine:3.20 sh -c 'apk add -q --no-cache age && age-keygen 2>/dev/null' > ../key.txt
 docker run --rm alpine:3.20 sh -c 'apk add -q --no-cache age && age-keygen 2>/dev/null' > ../wrong.txt
@@ -99,28 +123,5 @@ healthy
 has_page
 [ "$(docker compose exec -T based cat "/data/based.assets/${FILE:0:2}/$FILE")" = "smoke test file" ]
 
-step "Auf eine neue Version, dann auf eine kaputte"
-# Eigene kleine Registry: upgrade.sh holt das Image wie von ghcr.io.
-docker run -d --name based-smoke-registry -p 127.0.0.1:5055:5000 registry:2 >/dev/null
-LOCAL=127.0.0.1:5055/based-server
-wait_for 30 curl -fsS http://127.0.0.1:5055/v2/
-printf 'FROM %s\nENV BASED_BUILD=%s\n' "$IMAGE" "$NEXT" | docker build -q -t "$LOCAL:$NEXT" -
-printf 'FROM %s\nENTRYPOINT ["/bin/sh","-c","echo broken; exit 1"]\n' "$IMAGE" | docker build -q -t "$LOCAL:$BROKEN" -
-docker push -q "$LOCAL:$NEXT"; docker push -q "$LOCAL:$BROKEN"
-for v in "$NEXT" "$BROKEN"; do
-  node "$HERE/release-bundle.mjs" "$v" "$WORK/tmp"
-  (cd "$WORK/tmp" && tar -xzf "based-server-$v.tar.gz" && sed -i "s#$REPO:#$LOCAL:#" based-server/docker-compose.yml \
-    && mkdir -p "../releases/stable-v$v" && tar -czf "../releases/stable-v$v/based-server-$v.tar.gz" based-server \
-    && cd "../releases/stable-v$v" && sha256sum "based-server-$v.tar.gz" > "based-server-$v.tar.gz.sha256")
-done
-export BASED_RELEASES="file://$WORK/releases"
-./upgrade.sh "$NEXT"
-running "$NEXT"
-has_page
-if BASED_UPGRADE_TRIES=10 ./upgrade.sh "$BROKEN"; then echo "the broken version counted as working" >&2; exit 1; fi
-running "$NEXT"
-has_page
-docker compose exec -T based sh -c 'command -v opencode'
-sudo test -s "$(echo backups/"$V"-*)/based.sqlite"
 echo
 echo "Image $IMAGE: ok"
