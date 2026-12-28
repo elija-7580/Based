@@ -102,9 +102,10 @@ import type { BrainHost } from "./brain.js";
 import type { domain, localModels } from "@based/brain";
 import { nextMessage } from "./nextMessage.js";
 import { type ImportedAssets, BUSY_REPORT_MS, LIVE_TEXT_WAIT_MS, liveTextOn, type MeetingListItem, type StoreInfo } from "./protocol.js";
-import { keepCopy, stillValid, type UnsavedEdit } from "./unsaved.js";
+import { keepCopy, stillValid } from "./unsaved.js";
+import type { UnsavedEdit } from "./unsavedEdits.js";
 import { ApartText, type SavedEdit, sameText, withEdit } from "./apart.js";
-import type { AssetGetResult, AssetInfo, Command, LocalModelAction, LocalModelInfo, LocalModelPurpose, DatabaseInfo, Event, GraphResult, HistoryAction, InitResult, PageInfo, ConnectedItem, QuickFindHit, RelationCandidates, RequestMessage, SearchResult, StatusInfo, SyncConfig, SyncState, SyncedRecords } from "./protocol.js";
+import type { AssetGetResult, AssetInfo, Command, LocalModelAction, LocalModelInfo, LocalModelPurpose, DatabaseInfo, Event, GraphResult, HistoryAction, InitResult, PageInfo, ConnectedItem, QuickFindHit, RelationCandidates, RequestMessage, SearchHabits, SearchResult, StatusInfo, SyncConfig, SyncState, SyncedRecords } from "./protocol.js";
 
 export interface OpenedWorkspace {
   store: WorkspaceStore;
@@ -376,7 +377,7 @@ export class StoreHost {
       switch (msg.type) {
         case "init": reply(await this.init(msg.device, msg.sync, msg.opfs, msg.propertyRecords, msg.lazy, msg.userID, msg.syncUnread)); void this.loadFeatures().catch(() => undefined); break;
         case "command": this.history?.finishOpened(); reply(this.command(msg.command)); break;
-        case "search": this.queueSearch(msg.id, msg.query, msg.limit ?? 30, msg.filters, msg.sort, msg.tab); break;
+        case "search": this.queueSearch(msg.id, msg.query, msg.limit ?? 30, msg.filters, msg.sort, msg.tab, msg.habits); break;
         // Quick Find geht auf: der Index hat jetzt Vorrang, aber weiter in Stücken (die Liste fragt daneben schon nach).
         case "warmSearch": this.whenPrepared(() => reply(true)); break;
         case "openPage": reply(this.openPage(msg.pageID, msg.flat)); this.recordOpened(); this.lastOpened = msg.pageID; this.sync?.want(msg.pageID); break;
@@ -2268,7 +2269,7 @@ export class StoreHost {
   }
 
   /** Neuere Suchen brechen ältere ab, die noch nicht liefen (Tippen). */
-  private queueSearch(id: number, query: string, limit: number, filters?: SearchFilters, sort?: SearchSort, tab = "") {
+  private queueSearch(id: number, query: string, limit: number, filters?: SearchFilters, sort?: SearchSort, tab = "", habits?: SearchHabits) {
     const prev = this.pendingSearch.get(tab);
     if (prev !== undefined) this.opts.post({ type: "reply", id: prev, ok: false, error: "cancelled", cancelled: true });
     this.pendingSearch.set(tab, id);
@@ -2279,7 +2280,7 @@ export class StoreHost {
       const began = Date.now();
       let r: SearchResult | undefined;
       try {
-        r = this.search(query, limit, () => this.pendingSearch.has(tab), filters, sort);
+        r = this.search(query, limit, () => this.pendingSearch.has(tab), filters, sort, habits);
       } catch (e) {
         return this.opts.post({ type: "reply", id, ok: false, error: e instanceof Error ? e.message : String(e) });
       }
@@ -2292,12 +2293,12 @@ export class StoreHost {
   }
 
   /** Quick Find über den Volltextindex (Titel, Inhalt mit Snippet, Zeilenwerte); `undefined` = abgebrochen. */
-  search(query: string, limit = 30, isCancelled?: () => boolean, filters?: SearchFilters, sort?: SearchSort): SearchResult | undefined {
+  search(query: string, limit = 30, isCancelled?: () => boolean, filters?: SearchFilters, sort?: SearchSort, habits?: SearchHabits): SearchResult | undefined {
     const t0 = performance.now();
     const store = this.store;
     let found: ReturnType<SearchIndex["run"]> = [];
     if (query.trim()) {
-      const opts: SearchOptions = { limit, extended: true }; // BSD-425: Quick Find findet mehr als die Swift-Suche
+      const opts: SearchOptions = { limit, extended: true, initials: true, ...habits }; // BSD-425: Quick Find findet mehr als die Swift-Suche
       if (isCancelled) opts.isCancelled = isCancelled;
       if (filters) opts.filters = filters;
       if (sort) opts.sort = sort;

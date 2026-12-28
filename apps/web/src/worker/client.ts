@@ -5,7 +5,6 @@
 import { isIdeaWindow } from "../capture/ideaWindow.js";
 import { AwayClock } from "./awayClock.js";
 import {
-  recordKey,
   type GraphFilter,
   type LibraryItem,
   type Outline,
@@ -27,9 +26,9 @@ import type { AgentAction } from "./agents.js";
 import type { DriveAction } from "./drive.js";
 import type { DriveSnapshot, HybridContentResult, HybridPageContent, HybridPendingPage, HybridStructureResult, HybridStructureWire, JSONValue, SearchFilters, SearchSort } from "@based/core";
 import type { ChatDeleted, ChatLoaded, ToolCatalog } from "./chat.js";
-import type { AssetGetResult, AssetInfo, Command, LocalModelAction, LocalModelInfo, LocalModelPurpose, DatabaseInfo, Endpoint, Event, GraphResult, HistoryContent, HistoryList, HistoryRestoreResult, InitResult, PageInfo, ConnectedItem, LinkObjectsResult, PageRecords, RelationCandidates, Request, RequestMessage, SearchResult, StatusInfo, SyncConfig, SyncedRecords } from "./protocol.js";
+import type { AssetGetResult, AssetInfo, Command, LocalModelAction, LocalModelInfo, LocalModelPurpose, DatabaseInfo, Endpoint, Event, GraphResult, HistoryContent, HistoryList, HistoryRestoreResult, InitResult, PageInfo, ConnectedItem, LinkObjectsResult, PageRecords, RelationCandidates, Request, RequestMessage, SearchHabits, SearchResult, StatusInfo, SyncConfig, SyncedRecords } from "./protocol.js";
 
-import { unsavedEdits, type UnsavedEdit } from "./unsaved.js";
+import { recordKeyOf, unsavedEdits, type UnsavedEdit } from "./unsavedEdits.js";
 
 export interface ShellState {
   ready: boolean;
@@ -204,7 +203,7 @@ export class StoreClient {
     if (n === 0) return 0;
     // `upserts` liest auch eine ältere Fassung der App; `edits` nennt davon nur die Schlüssel.
     // Passt der Ausgangsstand nicht mehr dazu, wenigstens das Geschriebene.
-    for (const saved of [{ v: 1, at: Date.now(), upserts, edits: edits.map((e) => ({ ...e, upserts: e.upserts.map(recordKey) })) }, { v: 1, at: Date.now(), upserts }]) {
+    for (const saved of [{ v: 1, at: Date.now(), upserts, edits: edits.map((e) => ({ ...e, upserts: e.upserts.map(recordKeyOf) })) }, { v: 1, at: Date.now(), upserts }]) {
       const text = JSON.stringify(saved);
       if (text.length <= JOURNAL_MAX_CHARS) try { storage.setItem(key, text); return n; } catch { /* kein Platz */ }
     }
@@ -222,7 +221,7 @@ export class StoreClient {
       try {
         const v = JSON.parse(storage.getItem(k) ?? "null") as { v?: unknown; upserts?: unknown; edits?: unknown } | null;
         if (v?.v === 1 && Array.isArray(v.upserts)) {
-          const upserts = v.upserts as WireRecord[], byKey = new Map(upserts.map((r) => [recordKey(r) as string, r]));
+          const upserts = v.upserts as WireRecord[], byKey = new Map(upserts.map((r) => [recordKeyOf(r) as string, r]));
           left = Array.isArray(v.edits)
             ? (v.edits as (Omit<UnsavedEdit, "upserts"> & { upserts: string[] })[]).map((e) => ({ ...e, upserts: e.upserts.flatMap((key) => byKey.get(key) ?? []) }))
             : upserts.length ? [{ expected: [], upserts, deletions: [], seen: [] }] : [];
@@ -234,7 +233,7 @@ export class StoreClient {
         await this.request({ type: "applyLocal", pageID: "", upserts, deletions, lww: true, ...(seen.length ? { expected, seen } : {}) });
         n += upserts.length + deletions.length;
         left = left.slice(1);
-        if (left.length) try { storage.setItem(k, JSON.stringify({ v: 1, at: Date.now(), upserts: left.flatMap((e) => e.upserts), edits: left.map((e) => ({ ...e, upserts: e.upserts.map(recordKey) })) })); } catch { /* bleibt vollständig; zweimal nachholen schadet nicht */ }
+        if (left.length) try { storage.setItem(k, JSON.stringify({ v: 1, at: Date.now(), upserts: left.flatMap((e) => e.upserts), edits: left.map((e) => ({ ...e, upserts: e.upserts.map(recordKeyOf) })) })); } catch { /* bleibt vollständig; zweimal nachholen schadet nicht */ }
       }
       try { storage.removeItem(k); } catch { /* gesperrt */ }
     }
@@ -424,11 +423,12 @@ export class StoreClient {
   }
 
   /** Quick Find. Eine neuere Suche bricht die vorige ab (`undefined`). */
-  async search(query: string, limit?: number, opts: { filters?: SearchFilters; sort?: SearchSort } = {}): Promise<SearchResult | undefined> {
+  async search(query: string, limit?: number, opts: { filters?: SearchFilters; sort?: SearchSort; habits?: SearchHabits } = {}): Promise<SearchResult | undefined> {
     const req: Request = limit === undefined ? { type: "search", query } : { type: "search", query, limit };
     if (req.type === "search") {
       if (opts.filters && Object.keys(opts.filters).length) req.filters = opts.filters;
       if (opts.sort && opts.sort !== "bestMatch") req.sort = opts.sort;
+      if (opts.habits) req.habits = opts.habits;
     }
     const id = this.nextID;
     this.lastSearch = id;
