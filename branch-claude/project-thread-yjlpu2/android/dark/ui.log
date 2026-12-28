@@ -81,9 +81,9 @@ Daemon will be stopped at the end of the build
 > Task :app:packageDebugAndroidTest UP-TO-DATE
 > Task :app:createDebugAndroidTestApkListingFileRedirect UP-TO-DATE
 > Task :app:assembleDebugAndroidTest UP-TO-DATE
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1798424997523.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1798427191490.json
 
-BUILD SUCCESSFUL in 21s
+BUILD SUCCESSFUL in 13s
 68 actionable tasks: 1 executed, 67 up-to-date
 Performing Streamed Install
 Success
@@ -95,3 +95,43 @@ Night mode: yes
 == walk (dark)
 == views (dark)
 == lanes (dark)
+== drawnViews (dark)
+== peers (dark)
+== page (dark)
+== things (dark)
+== quickHand (dark)
+FAILED: quickHand (dark)
+
+com.friedrichulrich.based.BasedUITest:
+Error in quickHand(com.friedrichulrich.based.BasedUITest):
+java.lang.AssertionError: 
+The page says “First line one.|Second line two.|Third line three.|Fourth line four.|” instead of “First line one.|Second line two.|Third line three.|Fourth line four.”
+The page says “First line one.|Second line two.|Third line three.|Fourth line four.|” instead of “First line one.|Second line two.|Third line three.|Fourth line four.”
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:164)
+
+
+Time: 97.316
+There was 1 failure:
+1) quickHand(com.friedrichulrich.based.BasedUITest)
+java.lang.AssertionError: 
+The page says “First line one.|Second line two.|Third line three.|Fourth line four.|” instead of “First line one.|Second line two.|Third line three.|Fourth line four.”
+The page says “First line one.|Second line two.|Third line three.|Fourth line four.|” instead of “First line one.|Second line two.|Third line three.|Fourth line four.”
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:164)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+== row (dark)
+== calendar (dark)
+== mail (dark)
+== mailWriting (dark)
+== requests (dark)
+== chat (dark)
+== panel (dark)
+== note (dark)
+== graph (dark)
+== board (dark)
+== looks (dark)
