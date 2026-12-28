@@ -116,7 +116,8 @@ test("Weitergeben: Vorlage als Datei sichern und in einem anderen Workspace hinz
   await page.getByRole("button", { name: "Save template" }).click();
   await preview(page).getByRole("button", { name: "Template actions" }).click();
   const [saved] = await Promise.all([page.waitForEvent("download"), page.getByRole("menuitem", { name: /^Save as file/ }).click()]);
-  expect(saved.suggestedFilename()).toBe("Reading club template.based.zip");
+  // WebKit ersetzt Leerzeichen im vorgeschlagenen Namen durch Unterstriche.
+  expect(saved.suggestedFilename().replaceAll("_", " ")).toBe("Reading club template.based.zip");
   const buffer = readFileSync(await saved.path());
 
   const context = await browser.newContext();
