@@ -24,7 +24,7 @@ describe("Agent Brain store (BSD-163)", () => {
     expect(plainText(store.blocks.get(ids.root)!.text)).toBe("Agent Brain");
     expect(plainText(store.databases.get(ids.memoriesDB)!.title)).toBe("Memories");
     expect(store.databases.get(ids.skillsDB)!.properties.map((p) => p.name)).toEqual(["Name", "Description", "Enabled", "Frontmatter"]);
-    expect(store.databases.get(ids.memoriesDB)!.properties.find((p) => p.name === "Type")!.options!.map((o) => o.name)).toEqual(["Profile", "Preference", "Work", "People", "Notes"]);
+    expect(store.databases.get(ids.memoriesDB)!.properties.find((p) => p.name === "Type")!.options!.map((o) => o.name)).toEqual(["Decision", "Profile", "Preference", "Work", "People", "Notes"]);
     expect(brain.about()).toContain("## Role");
     // Ein zweites Objekt findet denselben Brain (z. B. nach Neustart).
     expect(new AgentBrain(store).find()).toEqual(ids);

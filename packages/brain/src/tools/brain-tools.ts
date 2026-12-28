@@ -113,7 +113,7 @@ export function brainTools(ctx: ToolCtx): ToolDef[] {
         // Die Vorlage („## Role“ …) ohne eigenen Text ist kein Profil.
         const raw = brain.about().trim();
         const about = raw.split("\n").some((l) => l.trim() && !/^#{1,6}\s/.test(l.trim())) ? raw : "";
-        const prefs = brain.activeMemories().filter((m) => m.kind === "Profile" || m.kind === "Preference").slice(0, 25);
+        const prefs = brain.activeMemories().filter((m) => m.kind === "Decision" || m.kind === "Profile" || m.kind === "Preference").sort((a, b) => Number(b.own === true) - Number(a.own === true)).slice(0, 25);
         const out = [about ? `# About me\n${about}` : "", prefs.length ? `# Profile and preferences\n${prefs.map((m) => `- ${m.title} (${m.kind}; id: ${m.id})`).join("\n")}` : ""].filter(Boolean).join("\n\n");
         return out || "Nothing saved about the user yet.";
       },
@@ -137,6 +137,18 @@ export function brainTools(ctx: ToolCtx): ToolDef[] {
       },
     },
     {
+      // Im Lauf eines Agenten fängt der Host den Aufruf ab (`WorkspaceTools.callForRun`, apps/server/src/mcp.ts).
+      group: "brain", write: false,
+      spec: {
+        name: "use_decision",
+        description:
+          "Only inside an agent run: rely on something the user already decided, so a reversible change it covers runs without asking again. " +
+          "Pass the decision's id from “What the user decided” and the tool you are about to call, then call that tool. It never covers sending, publishing, deleting, money or access.",
+        inputSchema: obj({ decision: { type: "string", minLength: 1 }, tool: { type: "string", minLength: 1, maxLength: 80, description: "Tool you call next, e.g. create_page" } }, ["decision", "tool"]),
+      },
+      run: () => { throw new ToolError("This works only inside an agent run. Make the change; if it needs permission, the user is asked."); },
+    },
+    {
       group: "brain", write: true,
       spec: {
         name: "remember",
@@ -145,7 +157,7 @@ export function brainTools(ctx: ToolCtx): ToolDef[] {
           "Duplicates are skipped. If a fact changed, pass the old memory's id as `replaces`. Private facts (health, money) wait for the user's review.",
         inputSchema: obj({
           fact: { type: "string", minLength: 1, maxLength: 2000 },
-          type: { type: "string", enum: [...MEMORY_KINDS], description: "Profile, Preference, Work, People or Notes (default Notes)" },
+          type: { type: "string", enum: [...MEMORY_KINDS], description: "Decision (the user settled it), Profile, Preference, Work, People or Notes (default Notes)" },
           about: { type: "array", maxItems: 10, items: { type: "string" }, description: "Ids of the pages this fact concerns (person, project, topic)" },
           source: str("Id of the page the fact comes from"),
           replaces: str("Active memory id to supersede. Keeps type and page links unless supplied."),
