@@ -5,7 +5,7 @@
 // ein Konto mit allem anzulegen, was derselbe Login öffnet (`POST /accounts/v1`, apps/server/src/accounts-routes.ts).
 // Connections („iCloud“, „Fastmail“) und Mail („Add account“ mit einer iCloud- oder Fastmail-Adresse) nehmen beide
 // diesen Weg; ohne UI-Abhängigkeiten, damit Mail ihn ohne Kreis über die Connections-Formulare nutzen kann.
-import { calendarOfMail, type AccountProvider, type LinkedAccount } from "@based/brain/mail";
+import { calendarForMail, calendarOfMail, type AccountProvider, type LinkedAccount } from "@based/brain/mail";
 import { caldavStore } from "../calendar/caldav.js";
 import { mailStore, serverAccess } from "../mail/store.js";
 import { connectionSources } from "./sources.js";
@@ -39,16 +39,38 @@ export function addedMessage(r: AddAccountResult): string {
   return [`Connected ${r.provider} ${ok.join(" and ")}.`, ...failed].join(" ");
 }
 
-/**
- * Neues Passwort der Mail auch im Kalender desselben Anbieters speichern (`calendarOfMail`, `imapHost` ist der Server,
- * der es gerade angenommen hat). Nur wenn genau dieser Kalender gestört ist: einer, der läuft, kann ein eigenes Passwort
- * haben. `false`: er nimmt dieses Passwort nicht.
- */
-export async function renewCalendar(imapHost: string, logins: readonly string[], password: string): Promise<boolean> {
-  const store = caldavStore(), { accounts, problems } = store.getState();
+/** Kalenderkonten desselben Anbieters mit einem dieser Anmeldenamen (`imapHost` ist der Mailserver des Kontos). */
+function calendarsOf(imapHost: string, logins: readonly string[]) {
   const same = new Set(logins.map((l) => l.toLowerCase()).filter(Boolean));
-  const broken = accounts.filter((a) => a.auth !== "google" && same.has(a.user.toLowerCase()) && calendarOfMail(imapHost, a.server)
-    && problems.some((p) => p.account === a.id && !p.pending));
+  return caldavStore().getState().accounts.filter((a) => a.auth !== "google" && same.has(a.user.toLowerCase()) && calendarOfMail(imapHost, a.server));
+}
+
+/**
+ * Der Kalender, den dieses Mailkonto öffnen könnte, der aber nicht verbunden ist (Elijá, 28.12.2026: iCloud stand als
+ * „Connected“ da, verbunden war nur die Mail). Nichts, solange nicht feststeht, welche Kalender der Server kennt.
+ */
+export function missingCalendar(imapHost: string | undefined, logins: readonly string[]): { server: string; name: string } | undefined {
+  const { server, accounts, loaded, failed } = caldavStore().getState();
+  if (!imapHost || !server || !loaded || (failed && !accounts.length)) return undefined;
+  return calendarsOf(imapHost, logins).length ? undefined : calendarForMail(imapHost);
+}
+
+/**
+ * Neues Passwort der Mail auch für den Kalender desselben Anbieters nutzen (`imapHost` ist der Server, der es gerade
+ * angenommen hat). Fehlt der Kalender, wird er damit verbunden. Gibt es ihn, nur wenn genau dieser gestört ist: einer,
+ * der läuft, kann ein eigenes Passwort haben. Die Rückgabe ist der Satz für die Meldung, leer, wenn nichts zu sagen ist.
+ */
+export async function renewCalendar(imapHost: string, logins: readonly string[], password: string): Promise<string> {
+  const store = caldavStore(), { problems } = store.getState();
+  const missing = missingCalendar(imapHost, logins);
+  if (missing) {
+    // Der eigene Benutzername der Mail geht vor (Adresse auf eigener Domain); CalDAV will ihn immer als ganze Adresse.
+    const user = logins.filter((l) => l.includes("@")).at(-1);
+    if (!user) return "";
+    return store.add({ ...missing, user, password }).then(() => `Connected your ${missing.name} calendars.`,
+      (e: unknown) => `Calendar not connected: ${e instanceof Error ? e.message : String(e)}`);
+  }
+  const broken = calendarsOf(imapHost, logins).filter((a) => problems.some((p) => p.account === a.id && !p.pending));
   const done = await Promise.all(broken.map((a) => store.add({ server: a.server, user: a.user, password, name: a.name }).then(() => true, () => false)));
-  return done.every(Boolean);
+  return done.every(Boolean) ? "" : "The calendar did not accept this password.";
 }

@@ -2031,7 +2031,7 @@ final class BasedUITests: XCTestCase {
         }
         box("Drafts")
         press(named("Packing list"), "the draft")
-        press(any("thread-review"), "Continue draft")
+        press(any("thread-review"), "Edit draft")
         XCTAssertTrue(text.waitForExistence(timeout: 10), "The draft does not open")
         XCTAssertEqual(any("compose-subject").value as? String, "Packing list")
         let kept = text.value as? String ?? ""

@@ -89,6 +89,7 @@ ersetzt sie die Liste.
 Block liegt ganz in einem Kasten mit runden Ecken (`radius-sm`, 7 % `ink`), nie nur eine Linie links. Menüs am Desktop
 sind auf Apple-Systemen Glas: `glass-fill` deckt 60 %, dahinter Unschärfe; die Seite scheint durch. Mehrere
 ausgewählte Blöcke hintereinander bilden einen Kasten. Tests: `e2e/marquee.spec.ts`, `e2e/page-work.spec.ts`.
+Ein Rechtsklick-Menü zeigt alle Befehle auf einmal und scrollt erst am Fensterrand (`tall`); Auswahllisten scrollen früher.
 
 **12 · Eine beschriftete Leiste mit festen Plätzen.** Links steht eine einzige Leiste (`sidebar`, der einzige getönte
 Streifen) mit sieben Bereichen in Worten: Home, Inbox, Tasks, Calendar, Mail, Agents, Library (Elija, 24. 12. 2026:
@@ -857,6 +858,7 @@ Jede Zeile ist ein Element, das es genau einmal gibt. „Baustein“ ist der Nam
 | **Einladung in einer Mail** | `InviteNote` (`apps/web/src/mail/Invite.tsx`, seit 22. 12. 2026) | Zwischen zwei Haarlinien über dem Text der Nachricht, keine Kachel: Titel in `label`, Zeit in Textgröße, darunter Ort, Einladender und Stand in `description`. Darunter „Accept“ (`primary`), „Maybe“ und „Decline“ (`secondary`); nach der Antwort nur noch `ghost`-Knöpfe („Change answer“, „Show in calendar“) |
 | **Mehrfachauswahl Datenbank** | `SelectionBar` (`packages/database-ui/src/layouts/Table.tsx`), `useRowPick` (`layouts/rowPick.tsx`), seit 25. 12. 2026 auch in Liste und Board | Gewählte Zeile und Karte auf `selected`. Über der Ansicht die Leiste: „N selected“, zuerst „Mark done“ (E, nur mit Status), dann die Auswahl-Felder und Seltenes. Danach „N marked done · Undo“ an derselben Stelle. |
 | **Mehrfachauswahl Mail** | `.mail-picked` (Mail-Liste, seit 13. 12. 2026) | X, ⌘-Klick, ⇧-Klick (bis hier) und ⌘A wählen Unterhaltungen (Fläche `selected`, feiner Rahmen `ink-2`). Statt der Tastenleiste steht dann „N selected“ mit Archive (E), Trash (⌫), Mark read/unread (U), Flag (L) und Clear (Esc); E, ⌫, U, L wirken auf alle, ein Hinweis mit einem „Undo“ für alle. Gleiche Regeln wie das Lauf-Board |
+| **Einfache Tabelle** | `TableBlock` (`packages/editor/src/blocks/table.tsx`, `table.css`, seit 28. 12. 2026) | Der Tabellenblock in einer Seite (keine Datenbank). Linien 1 px `line`, Kopfzeile und Kopfspalte halbfett auf leiser Fläche; Text bricht um. **Aktive Zelle:** genau ein Rahmen in `focus-ring`, ein gewählter Bereich hat einen Rahmen außen herum und eine leise Fläche. **Werkzeuge** liegen als eigene Schicht darüber und verschieben nichts: Griffe an der Oberkante der Spalte und am linken Rand der Zeile, „+“ rechts und unten, Breite an der Spaltenlinie; sie blenden beim Überfahren und in der aktiven Zelle ein (120 ms), beim Ziehen bleiben sie stehen. Griff klicken wählt und öffnet das Menü (`MenuRow`), ziehen verschiebt mit Linie am Ziel. „+“ klicken fügt eins an, ziehen mehrere (Vorschau gestrichelt), zurück nimmt nur Leeres weg. Keine Textknöpfe unter der Tabelle. Breiter als die Seite rollt sie in sich. **Tasten:** Pfeile wechseln am Rand des Textes die Zelle, Tab legt am Ende eine Zeile an, ⇧Pfeile wählen, ⌘/ öffnet das Menü, ⌘D, ⌘⌫ und ⇧⌘Pfeile gelten für gewählte Zeilen und Spalten, Escape wählt den Block |
 | **Tabellenzeile** | `TableLayout` (`packages/database-ui/src/layouts/Table.tsx`, seit 14. 12. 2026) | Zeile `md` (32, vorher 36), Kopf und Fuß ebenso; Zellinhalt `ui`, Chips `sm`. Rechts bleiben 64 px frei für „+“ im Kopf und die Werkzeuge, damit sie keinen Wert verdecken (seit 22. 12. 2026). In der Aufgabenliste bekommt der Name den freien Platz (bis 560); die übrigen Spalten geben zuerst nach, bis auf die Breite, die ihr Inhalt braucht. Wer eine Spalte zieht, behält seine Breiten. Spalten zieht man am Kopf an ihren Platz (Linie `focus-ring` an der Kante, der Name bleibt vorn), ohne Maus „Move left“/„Move right“ im Spaltenmenü. „Filter“ dort legt die Bedingung an und öffnet sie gleich. Eine neue Zeile bleibt sichtbar, auch wenn der Filter sie noch nicht zeigt, bis sie ihn einmal erfüllt, der Filter sich ändert oder die Seite neu lädt. Am Handy sind Reiter und Werkzeuge 44 hoch, Filter und Sort stehen als Symbol, alles in einer Zeile. Werkzeuge der Zeile rechts im sichtbaren Bereich (klebt am Rand, auch wenn die Spalten seitlich rollen): „Duplicate“ (⌘D) und „Delete“ (⌘⌫, danach „Deleted N pages“ mit „Undo“) als Icon-Knöpfe `sm` auf einer Pille `bg` mit `shadow-control`; blenden beim Überfahren und in der Zeile mit der aktiven Zelle ein (120 ms), nicht beim Bearbeiten oder Wählen eines Bereichs, auf Touch nie. Gewählte Zeilen zählen mit. Menü bleibt am Griff links (⇧F10). Die Tastenleiste darunter nennt Pfeile, Enter, Space, ⌘D, ⌘⌫, ⇧F10. KI-Spalte, die neue Zeilen selbst füllt: hinter dem Spaltennamen „Auto“ in `meta`/`muted` |
 | **Listenzeile der Datenbank** | `ListLayout` (`packages/database-ui/src/layouts/List.tsx`, Werkzeuge seit 15. 12. 2026) | Zeile `md` (32), ganzseitig mit Haarlinie (seit 22. 12. 2026), Felder ab 28rem untereinander wie Spalten, unter 40rem nur die ersten zwei (der Name geht vor). Am Ende der Zeile vor dem Menü dieselben Werkzeuge wie in der Tabelle: „Duplicate“ (⌘D) und „Delete“ (⌘⌫, danach „Deleted 1 page“ mit „Undo“) als Icon-Knöpfe `sm`; blenden beim Überfahren und mit Fokus in der Zeile ein (120 ms), auf Touch und gesperrt nie. Die Tasten gelten, solange der Fokus auf dem Namen steht; nach dem Löschen steht er auf der Nachbarzeile. Die Tastenleiste nennt Pfeile, Enter, ⌘D, ⌘⌫, ⇧F10 |
 | **Ziehen in Liste und Galerie** | `useRowDrag` (`packages/database-ui/src/layouts/rowDrag.ts`, seit 13. 12. 2026) | Zeilen und Karten ziehen wie im Board: Ziel als 1-px-Linie `ink-2` vor oder hinter der Zeile (Galerie links oder rechts), am Gruppenkopf Fläche `selected`. Gruppe wechseln setzt den Wert, ohne Sortierung auch die Stelle; ein Undo-Schritt. Felder einer Listenzeile öffnen per Klick oder Enter den Zelleneditor der Tabelle, ohne die Seite zu öffnen |
@@ -1238,6 +1240,24 @@ immer da, bei Einzelnem auch, was das Erlauben auslöst. Endgültig löschen, se
 dem Text des Agenten, und die Antwort gilt nur der Fassung, die zu sehen war (`revision`). Danach steht je Ergebnis eine Zeile
 („Allowed“, „Denied“, „Didn’t work“). Dieselbe Rückfrage steht nur unter der letzten Antwort, die sie nennt.
 Der Verlauf rollt über die ganze Breite der Fläche; die Bildlaufleiste liegt an ihrem Rand, nicht mitten im Fenster.
+
+### Zugang im Chat (28.12.2026)
+
+Braucht ein Agent ein Passwort, einen Token oder einen SSH-Schlüssel, bittet er mit `secret_request`. Unter seiner fertigen
+Antwort steht dann das geschützte Feld (`SecretAskCard` in `secrets/SecretForm.tsx`), ohne Kasten und ohne den Fokus zu nehmen:
+
+- `StatusCircle` „needs“, „Sign-in needed: Name“, darunter der Grund des Agenten. **Wofür der Zugang gilt, kommt vom Server**
+  und steht halbfett über den Knöpfen, nie nur im Text des Agenten.
+- Ein `BasedField` vom Typ `password` nimmt Schlüssel und Passwort; bei SSH darunter „Choose key file…“. Die Passphrase
+  erscheint erst, wenn der Schlüssel eine hat. Fehler stehen am Feld, das Getippte bleibt.
+- Haken „Use without asking me each time“, aus. Die Folge steht dabei.
+- Rechts „Not now“, dann als einziger blauer Knopf „Save and continue“ (der Agent macht gleich weiter) oder „Save“. Danach
+  bleibt eine Zeile: „Saved Web server“ oder „Not shared“.
+- Selbst hinterlegen: „More → Hand over a password or key…“ öffnet dasselbe Formular über dem Eingabefeld
+  (`BasedInlineForm`), in der iPhone-App als Blatt. Verwaltet wird unter Settings → Connections → Passwords and keys.
+- Steht in einer Nachricht ein Schlüssel im Klartext, hält der Chat einmal an: „Send anyway“ oder „Store safely…“. Erst wenn
+  er sicher liegt, ersetzt sein Name ihn im Entwurf.
+- Kein Wert erscheint je wieder: kein „anzeigen“, kein „kopieren“, auch nicht in den Einstellungen.
 
 ### Unterbrochen und gescheitert (24.12.2026)
 
