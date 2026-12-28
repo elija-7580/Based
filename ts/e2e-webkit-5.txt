@@ -1,15 +1,15 @@
-success 8e2cfe2e15841a511d9b3e862861e42b091deab7
-  ✓  436 [webkit] › e2e/today.spec.ts:113:1 › Modellhinweis auf Home folgt Anmeldung, offline und erneuter Verbindung (2.9s)
-  ✓  437 [webkit] › e2e/tabs.spec.ts:158:1 › Sync-Token nicht im Klartext: alter localStorage-Eintrag wird verschlüsselt übernommen (4.0s)
-(node:39694) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+success d70196a42132d552d8b9c79ce470aa23c8352cbd
+  ✓  436 [webkit] › e2e/today.spec.ts:113:1 › Modellhinweis auf Home folgt Anmeldung, offline und erneuter Verbindung (3.8s)
+  ✓  437 [webkit] › e2e/tabs.spec.ts:158:1 › Sync-Token nicht im Klartext: alter localStorage-Eintrag wird verschlüsselt übernommen (5.2s)
+  ✓  438 [webkit] › e2e/today.spec.ts:145:1 › Grund in der Zeile, erneuter Versuch aus der Auswahl mit R (5.2s)
+(node:39153) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  438 [webkit] › e2e/today.spec.ts:145:1 › Grund in der Zeile, erneuter Versuch aus der Auswahl mit R (3.3s)
-  ✓  440 [webkit] › e2e/today.spec.ts:177:1 › Gedrücktes E erledigt der Reihe nach, ein Undo holt die Folge zurück (2.4s)
-  ✓  441 [webkit] › e2e/today.spec.ts:192:1 › Mehrmals zurückstellen ohne zugänglichen Sitzungsspeicher (2.1s)
-{"t":"2026-12-28T14:28:13.656Z","level":"warning","category":"server","message":"access denied","client":"device 157f9f80-bd4d-497e-9607-00d48d94fbb6","path":"/two-factor/v1/start","attempts":1}
-  ✓  442 [webkit] › e2e/ui-finish-widths.spec.ts:8:1 › Vier Standardspalten und der Aufgabenplan passen ins kleine Fenster (2.9s)
-  ✓  443 [webkit] › e2e/ui-finish-widths.spec.ts:26:1 › Assignee und Priority bleiben in der Aufgabenliste deutlich getrennt (2.6s)
-  ✓  444 [webkit] › e2e/web-app.spec.ts:7:1 › installed shell can reopen the same workspace offline (2.6s)
+  ✓  440 [webkit] › e2e/today.spec.ts:177:1 › Gedrücktes E erledigt der Reihe nach, ein Undo holt die Folge zurück (2.7s)
+  ✓  441 [webkit] › e2e/today.spec.ts:192:1 › Mehrmals zurückstellen ohne zugänglichen Sitzungsspeicher (3.5s)
+{"t":"2026-12-28T15:25:42.577Z","level":"warning","category":"server","message":"access denied","client":"device 51175a94-eded-408a-a761-c93fe35bdbda","path":"/two-factor/v1/start","attempts":1}
+  ✓  442 [webkit] › e2e/ui-finish-widths.spec.ts:8:1 › Vier Standardspalten und der Aufgabenplan passen ins kleine Fenster (4.5s)
+  ✓  443 [webkit] › e2e/ui-finish-widths.spec.ts:26:1 › Assignee und Priority bleiben in der Aufgabenliste deutlich getrennt (4.2s)
+  ✓  444 [webkit] › e2e/web-app.spec.ts:7:1 › installed shell can reopen the same workspace offline (4.0s)
   -  445 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Home
   -  446 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Inbox
   -  447 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Library
@@ -44,18 +44,18 @@ success 8e2cfe2e15841a511d9b3e862861e42b091deab7
   -  476 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings import
   -  477 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance
   -  478 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor
+  ✓  439 [webkit] › e2e/two-factor-company.spec.ts:105:1 › Besitzer: zweiten Faktor einschalten und Firmen-Login einrichten (18.5s)
   -  479 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings
-  -  480 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language
-  -  481 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account
-  -  482 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps
-  -  483 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates
-  -  484 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics
-  -  485 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about
-  ✓  439 [webkit] › e2e/two-factor-company.spec.ts:105:1 › Besitzer: zweiten Faktor einschalten und Firmen-Login einrichten (14.6s)
-{"t":"2026-12-28T14:29:34.953Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":1}
-  ✓  486 [webkit] › e2e/two-factor-company.spec.ts:187:1 › Frisches Gerät: Besitzer braucht den Code (5.4s)
-  ✓  487 [webkit] › e2e/two-factor-company.spec.ts:221:1 › Frisches Gerät: Kollegin tritt über die Firma bei und sieht nur Freigegebenes (5.6s)
-  ✓  488 [webkit] › e2e/two-factor-company.spec.ts:280:1 › Seite des Servers mit dem Code zum Abtippen (Mac- und iPhone-App) (336ms)
+  -  481 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language
+  -  482 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account
+  -  483 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps
+  -  484 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates
+  -  485 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics
+  -  486 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about
+{"t":"2026-12-28T15:27:05.828Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":1}
+  ✓  480 [webkit] › e2e/two-factor-company.spec.ts:187:1 › Frisches Gerät: Besitzer braucht den Code (6.0s)
+  ✓  487 [webkit] › e2e/two-factor-company.spec.ts:221:1 › Frisches Gerät: Kollegin tritt über die Firma bei und sieht nur Freigegebenes (7.0s)
+  ✓  488 [webkit] › e2e/two-factor-company.spec.ts:280:1 › Seite des Servers mit dem Code zum Abtippen (Mac- und iPhone-App) (363ms)
 
   50 skipped
-  438 passed (16.7m)
+  438 passed (22.6m)

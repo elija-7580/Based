@@ -1,61 +1,61 @@
-failure 8e2cfe2e15841a511d9b3e862861e42b091deab7
-    +     "top": 1234,
-    +   },
-    +   Object {
-    +     "end": Object {
-    +       "left": 1568,
-    +       "right": 1696,
-    +       "top": 1276,
-    +     },
-    +     "height": 40,
-    +     "id": "t-19",
-    +     "names": 504,
-    +     "subject": 696,
-    +     "subjectTop": 1286,
-    +     "time": 1696,
-    +     "timeFits": true,
-    +     "top": 1276,
-    +   },
-      ]
+success d70196a42132d552d8b9c79ce470aa23c8352cbd
+{"t":"2026-12-28T15:24:21.967Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":2}
+  ✓  465 [webkit] › e2e/verbindungen-abnahme.spec.ts:87:1 › Konto, Geräteliste, Kopplung per Link und Code, Widerruf und wieder anmelden (14.2s)
+  ✓  469 [webkit] › e2e/work-pieces.spec.ts:84:1 › Design-Kit · Aktionen im Fokus, eine Leeraktion und Dialogfuß (4.8s)
+  ✓  470 [webkit] › e2e/verbindungen-abnahme.spec.ts:177:1 › Teilen: Rechte ändern lässt den Link bestehen; Einladung öffnet die Seite in Based (9.3s)
+{"t":"2026-12-28T15:24:33.998Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mcp","attempts":3}
+  ✓  471 [webkit] › e2e/verbindungen-abnahme.spec.ts:242:1 › Verbindungen: ein MCP-Server mit falschem Token sagt in einem Satz, was fehlt, und verbindet nach der Korrektur (2.9s)
 
-      1155 |   await expect.poll(() => target.getByTestId("mail-row-actions").evaluate((e) => getComputedStyle(e).opacity)).toBe("1");
-      1156 |   expect(await target.locator(".mail-row-time").evaluate((e) => getComputedStyle(e).visibility)).toBe("hidden");
-    > 1157 |   expect(await geometry()).toEqual(before);
-           |                            ^
-      1158 |   const end = (await target.locator(".mail-row-end").boundingBox())!;
-      1159 |   for (const b of await target.getByTestId("mail-row-actions").getByRole("button").all()) {
-      1160 |     const box = (await b.boundingBox())!;
-        at /home/runner/work/Based/Based/apps/web/e2e/mail.spec.ts:1157:28
 
-    Error Context: test-results/mail-Mail-Liste-eine-Zeile-bb39d-ante-nichts-verschiebt-sich-webkit-retry1/error-context.md
+  1) [webkit] › e2e/chat-artifacts.spec.ts:82:1 › switch between outputs, return focus, leave unclosed fences alone 
 
-  2) [webkit] › e2e/mail.spec.ts:1533:1 › Mail: die Lesefläche ersetzt die Liste – Position, Blättern, Adresse; „Back“ stellt Rollposition und Zeile wieder her 
+    Error: expect(locator).toHaveAttribute(expected) failed
 
-    Test timeout of 30000ms exceeded.
+    Locator: getByTestId('assistant-message')
+    Expected: ""
+    Timeout: 5000ms
+    Error: element(s) not found
 
-    Error: page.goForward: Test timeout of 30000ms exceeded.
     Call log:
-      - waiting for navigation until "load"
-        - navigated to "http://localhost:4173/#mail/t-11"
+      - Expect "toHaveAttribute" getByTestId('assistant-message') with timeout 5000ms
+      - waiting for getByTestId('assistant-message')
 
 
-      1590 |   await expect(page.getByTestId("mail-list")).toBeVisible();
-      1591 |   expect(Math.abs((await list.evaluate((el) => el.scrollTop)) - scrolled)).toBeLessThanOrEqual(1);
-    > 1592 |   await page.goForward();
-           |              ^
-      1593 |   await expect(r.getByRole("heading", { name: pick.subject, exact: true })).toBeVisible();
-      1594 |   await page.keyboard.press("Escape");
-      1595 |   await expect(r).toHaveCount(0);
-        at /home/runner/work/Based/Based/apps/web/e2e/mail.spec.ts:1592:14
+      25 |   await input.fill("/artifact Build a travel budget calculator");
+      26 |   await input.press("Enter");
+    > 27 |   await expect(page.getByTestId("assistant-message")).toHaveAttribute("data-done", "");
+         |                                                       ^
+      28 |   return input;
+      29 | }
+      30 |
+        at start (/home/runner/work/Based/Based/apps/web/e2e/chat-artifacts.spec.ts:27:55)
+        at /home/runner/work/Based/Based/apps/web/e2e/chat-artifacts.spec.ts:84:3
 
-    Error Context: test-results/mail-Mail-die-Lesefläche-e-70ed0-sition-und-Zeile-wieder-her-webkit/error-context.md
+    Error Context: test-results/chat-artifacts-switch-betw-f5947-leave-unclosed-fences-alone-webkit/error-context.md
 
-  1 failed
-    [webkit] › e2e/mail.spec.ts:1115:1 › Mail-Liste: eine Zeile je Unterhaltung – gleiche Höhe, Zeit auf einer Kante, nichts verschiebt sich 
-  1 flaky
-    [webkit] › e2e/mail.spec.ts:1533:1 › Mail: die Lesefläche ersetzt die Liste – Position, Blättern, Adresse; „Back“ stellt Rollposition und Zeile wieder her 
+  2) [webkit] › e2e/phone.spec.ts:171:5 › Nachschlagen, Zeile ändern, zurück und Aufgabe abhaken - 430 - dark 
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: 568
+    Received: 548
+
+    Call Log:
+    - Timeout 5000ms exceeded while waiting on the predicate
+
+      217 |       await expect(page.getByTestId("row-peek")).toHaveCount(0);
+      218 |       await expect(anchor).toBeInViewport();
+    > 219 |       await expect.poll(() => scroll.evaluate(el => el.scrollTop)).toBe(position);
+          |                                                                    ^
+      220 |       // die Zeile zeigt nur zwei Felder; das geänderte steht auf ihrer Seite
+      221 |       await anchor.tap();
+      222 |       await expect(page.getByTestId("row-peek")).toContainText("Morgen");
+        at /home/runner/work/Based/Based/apps/web/e2e/phone.spec.ts:219:68
+
+    Error Context: test-results/phone-Nachschlagen-Zeile-ä-c0000-ufgabe-abhaken---430---dark-webkit/error-context.md
+
+  2 flaky
+    [webkit] › e2e/chat-artifacts.spec.ts:82:1 › switch between outputs, return focus, leave unclosed fences alone 
+    [webkit] › e2e/phone.spec.ts:171:5 › Nachschlagen, Zeile ändern, zurück und Aufgabe abhaken - 430 - dark 
   5 skipped
-  460 passed (25.3m)
-undefined
-/home/runner/work/Based/Based/apps/web:
- ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --workers=2 --grep-invert @perf /e2e/mail\.spec\.ts$ /e2e/chat-artifacts\.spec\.ts$ /e2e/home\.spec\.ts$ /e2e/shared-accounts\.spec\.ts$ /e2e/database-views\.spec\.ts$ /e2e/compose-mention\.spec\.ts$ /e2e/editor-polish\.spec\.ts$ /e2e/native-free\.spec\.ts$ /e2e/mail-approval-everywhere\.spec\.ts$ /e2e/chat-release\.spec\.ts$ /e2e/google-kalender\.spec\.ts$ /e2e/create-anything\.spec\.ts$ /e2e/phone\.spec\.ts$ /e2e/coding\.spec\.ts$ /e2e/sidebar-steady\.spec\.ts$ /e2e/navigation-work\.spec\.ts$ /e2e/a11y-axe\.spec\.ts$ /e2e/marquee\.spec\.ts$ /e2e/chain-agents\.spec\.ts$ /e2e/preview-match\.spec\.ts$ /e2e/history-katex\.spec\.ts$ /e2e/inline-forms\.spec\.ts$ /e2e/calls\.spec\.ts$ /e2e/shell-layout\.spec\.ts$ /e2e/area-sidebar\.spec\.ts$ /e2e/abnahme-datenbanken\.spec\.ts$ /e2e/ai-switch\.spec\.ts$ /e2e/beta-data\.spec\.ts$ /e2e/code-pass\.spec\.ts$ /e2e/draft-leave\.spec\.ts$ /e2e/github-connection\.spec\.ts$ /e2e/mac-review-2\.spec\.ts$ /e2e/no-center-windows\.spec\.ts$ /e2e/phone-mail\.spec\.ts$ /e2e/phone-native-lanes\.spec\.ts$ /e2e/phone-native-table\.spec\.ts$ /e2e/phone-panel\.spec\.ts$ /e2e/replay/record-sample\.spec\.ts$ /e2e/row-contents\.spec\.ts$ /e2e/simple-table\.spec\.ts$ /e2e/switch-parity\.spec\.ts$ /e2e/ui-finish-list\.spec\.ts$ /e2e/block-drag\.spec\.ts$ /e2e/verbindungen-abnahme\.spec\.ts$ /e2e/phone-shortcut\.spec\.ts$ /e2e/editor-passthrough\.spec\.ts$ /e2e/bereiche\.spec\.ts$ /e2e/meeting-follow-up\.spec\.ts$ /e2e/block-editor-collab\.spec\.ts$ /e2e/accounts\.spec\.ts$ /e2e/mention-everywhere\.spec\.ts$ /e2e/sidebar-multi\.spec\.ts$ /e2e/work-pieces\.spec\.ts$ /e2e/agent-memory\.spec\.ts$ /e2e/crm-native\.spec\.ts$ /e2e/chatgpt\.spec\.ts$ /e2e/people-database\.spec\.ts$ /e2e/database-edges\.spec\.ts$ /e2e/keyboard\.spec\.ts$ /e2e/one-menu\.spec\.ts$ /e2e/agent-text\.spec\.ts$ /e2e/phase2\.spec\.ts$ /e2e/library-types\.spec\.ts$ /e2e/sweep-findings\.spec\.ts$ /e2e/database-select\.spec\.ts$ /e2e/mail-routine\.spec\.ts$ /e2e/anywhere\.spec\.ts$ /e2e/plan-steps\.spec\.ts$ /e2e/agents-run-preview\.spec\.ts$
+  462 passed (20.5m)
