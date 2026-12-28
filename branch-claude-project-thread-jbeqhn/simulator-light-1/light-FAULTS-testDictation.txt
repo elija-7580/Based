@@ -1,0 +1,31 @@
+Timestamp               Ty Process[PID:TID]
+2026-12-28 01:54:34.379 F  Based[17854:d5a0] [com.apple.renderbox:error] building pipeline stroke_lines-oaca5pa8feba4 took 0.895497 seconds
+2026-12-28 01:54:35.166 F  Based[17854:d5a0] [com.apple.WebKit:Process] WebContent process (0x1120e00c0) took 2.180013 seconds to launch
+2026-12-28 01:54:35.299 F  Based[17854:d5a0] [com.apple.WebKit:Process] GPU process (0x11211c1e0) took 2.231609 seconds to launch
+2026-12-28 01:54:35.642 F  Based[17854:d5a0] [com.apple.WebKit:Process] WebContent process (0x1120e0680) took 1.026867 seconds to launch
+2026-12-28 01:54:35.916 F  Based[17854:d5a0] [com.apple.WebKit:Process] Networking process (0x112160190) took 1.290706 seconds to launch
+2026-12-28 01:56:30.116 F  Based[21801:fe22] [com.apple.renderbox:error] building pipeline stroke_lines-oaca5pa8feba4 took 0.751020 seconds
+2026-12-28 01:56:30.651 F  Based[21801:fe22] [com.apple.WebKit:Process] WebContent process (0x1160e40c0) took 2.174307 seconds to launch
+2026-12-28 01:56:30.684 F  Based[21801:fe22] [com.apple.WebKit:Process] GPU process (0x11612c1e0) took 2.135830 seconds to launch
+2026-12-28 01:56:34.480 F  Based[21801:fe22] [com.apple.WebKit:Process] WebContent process (0x1160e4c40) took 1.846053 seconds to launch
+2026-12-28 01:56:39.857 F  Based[21801:fe22] [com.apple.runtime-issues:SwiftUI] Adding 'ScreenEdge' as a subview of UIHostingController.view is not supported and may result in a broken view hierarchy. Add your view above UIHostingController.view in a common superview or insert it into your SwiftUI content in a UIViewRepresentable instead.
+2026-12-28 01:56:44.876 F  Based[21801:fe22] [com.apple.runtime-issues:SwiftUI] Adding 'ScreenEdge' as a subview of UIHostingController.view is not supported and may result in a broken view hierarchy. Add your view above UIHostingController.view in a common superview or insert it into your SwiftUI content in a UIViewRepresentable instead.
+2026-12-28 01:57:03.512 F  Based[21801:10071] [com.friedrich-ulrich.based.next:still] The app stood still for 10.2 s
+2026-12-28 01:57:21.497 F  Based[21801:fe22] [com.friedrich-ulrich.based.next:touch] Touch began at 173,824 after 0 moves on UIButton native-ask
+2026-12-28 01:57:21.554 F  Based[21801:fe22] [com.friedrich-ulrich.based.next:touch] Touch ended at 173,824 after 0 moves on UIButton native-ask
+2026-12-28 01:57:33.657 F  Based[21801:fe22] [com.friedrich-ulrich.based.next:touch] Touch began at 312,501 after 0 moves on HostingView
+2026-12-28 01:57:43.108 F  Based[21801:fe22] [com.friedrich-ulrich.based.next:touch] Touch began at 312,501 after 0 moves on HostingView
+2026-12-28 01:57:50.354 F  Based[21801:fe22] [com.friedrich-ulrich.based.next:touch] Touch began at 40,501 after 0 moves on HostingUIButton
+2026-12-28 01:57:50.436 F  Based[21801:fe22] [com.friedrich-ulrich.based.next:touch] Touch ended at 40,501 after 0 moves on HostingUIButton
+2026-12-28 01:58:35.605 F  Based[26464:12e56] [com.apple.WebKit:Process] GPU process (0x11211c1e0) took 1.578141 seconds to launch
+2026-12-28 01:58:35.630 F  Based[26464:12e56] [com.apple.WebKit:Process] WebContent process (0x1120e40c0) took 1.818329 seconds to launch
+2026-12-28 01:58:41.266 F  Based[26464:12e56] [com.apple.runtime-issues:SwiftUI] Adding 'ScreenEdge' as a subview of UIHostingController.view is not supported and may result in a broken view hierarchy. Add your view above UIHostingController.view in a common superview or insert it into your SwiftUI content in a UIViewRepresentable instead.
+2026-12-28 01:58:53.167 F  Based[26464:12e56] [com.friedrich-ulrich.based.next:touch] Touch began at 294,84 after 0 moves on CapsuleButton tab-chat
+2026-12-28 01:58:53.221 F  Based[26464:12e56] [com.friedrich-ulrich.based.next:touch] Touch ended at 294,84 after 0 moves on CapsuleButton tab-chat
+2026-12-28 01:58:53.743 F  Based[26464:12e56] [com.apple.runtime-issues:SwiftUI] Adding 'ScreenEdge' as a subview of UIHostingController.view is not supported and may result in a broken view hierarchy. Add your view above UIHostingController.view in a common superview or insert it into your SwiftUI content in a UIViewRepresentable instead.
+2026-12-28 01:59:04.798 F  Based[26464:12e56] [com.friedrich-ulrich.based.next:touch] Touch began at 201,418 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2026-12-28 01:59:04.869 F  Based[26464:12e56] [com.friedrich-ulrich.based.next:touch] Touch ended at 201,418 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2026-12-28 01:59:05.108 F  Based[26464:12e56] [com.apple.runtime-issues:SwiftUI] Adding 'ScreenEdge' as a subview of UIHostingController.view is not supported and may result in a broken view hierarchy. Add your view above UIHostingController.view in a common superview or insert it into your SwiftUI content in a UIViewRepresentable instead.
+2026-12-28 01:59:10.484 F  Based[26464:12e56] [com.friedrich-ulrich.based.next:touch] Touch began at 314,806 after 0 moves on _UIHostingView<ChatScreen>
+2026-12-28 01:59:15.244 F  Based[26464:12e56] [com.friedrich-ulrich.based.next:touch] Touch began at 362,806 after 0 moves on _UIHostingView<ChatScreen>
+2026-12-28 01:59:15.319 F  Based[26464:12e56] [com.friedrich-ulrich.based.next:touch] Touch ended at 362,806 after 0 moves on _UIHostingView<ChatScreen>

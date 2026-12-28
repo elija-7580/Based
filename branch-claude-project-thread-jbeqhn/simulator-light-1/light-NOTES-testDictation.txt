@@ -1,0 +1,14 @@
+2026-12-28 01:57:03.512 F  Based[21801:10071] [com.friedrich-ulrich.based.next:still] The app stood still for 10.2 s
+2026-12-28 01:57:21.497 F  Based[21801:fe22] [com.friedrich-ulrich.based.next:touch] Touch began at 173,824 after 0 moves on UIButton native-ask
+2026-12-28 01:57:21.554 F  Based[21801:fe22] [com.friedrich-ulrich.based.next:touch] Touch ended at 173,824 after 0 moves on UIButton native-ask
+2026-12-28 01:57:33.657 F  Based[21801:fe22] [com.friedrich-ulrich.based.next:touch] Touch began at 312,501 after 0 moves on HostingView
+2026-12-28 01:57:43.108 F  Based[21801:fe22] [com.friedrich-ulrich.based.next:touch] Touch began at 312,501 after 0 moves on HostingView
+2026-12-28 01:57:50.354 F  Based[21801:fe22] [com.friedrich-ulrich.based.next:touch] Touch began at 40,501 after 0 moves on HostingUIButton
+2026-12-28 01:57:50.436 F  Based[21801:fe22] [com.friedrich-ulrich.based.next:touch] Touch ended at 40,501 after 0 moves on HostingUIButton
+2026-12-28 01:58:53.167 F  Based[26464:12e56] [com.friedrich-ulrich.based.next:touch] Touch began at 294,84 after 0 moves on CapsuleButton tab-chat
+2026-12-28 01:58:53.221 F  Based[26464:12e56] [com.friedrich-ulrich.based.next:touch] Touch ended at 294,84 after 0 moves on CapsuleButton tab-chat
+2026-12-28 01:59:04.798 F  Based[26464:12e56] [com.friedrich-ulrich.based.next:touch] Touch began at 201,418 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2026-12-28 01:59:04.869 F  Based[26464:12e56] [com.friedrich-ulrich.based.next:touch] Touch ended at 201,418 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2026-12-28 01:59:10.484 F  Based[26464:12e56] [com.friedrich-ulrich.based.next:touch] Touch began at 314,806 after 0 moves on _UIHostingView<ChatScreen>
+2026-12-28 01:59:15.244 F  Based[26464:12e56] [com.friedrich-ulrich.based.next:touch] Touch began at 362,806 after 0 moves on _UIHostingView<ChatScreen>
+2026-12-28 01:59:15.319 F  Based[26464:12e56] [com.friedrich-ulrich.based.next:touch] Touch ended at 362,806 after 0 moves on _UIHostingView<ChatScreen>

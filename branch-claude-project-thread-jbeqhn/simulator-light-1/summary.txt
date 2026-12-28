@@ -1,0 +1,14 @@
+** TEST BUILD SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testDictation]' started.
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:1048: error: -[BasedUITests.BasedUITests testDictation] : XCTAssertTrue failed - No project to choose
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:1050: error: -[BasedUITests.BasedUITests testDictation] : failed - Missing: Project
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:1066: error: -[BasedUITests.BasedUITests testDictation] : XCTAssertTrue failed - It goes on listening after Send
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:1068: error: -[BasedUITests.BasedUITests testDictation] : XCTAssertFalse failed - Words came back into the empty field
+Test Case '-[BasedUITests.BasedUITests testDictation]' failed (205.029 seconds).
+Test Suite 'BasedUITests' failed at 2026-12-28 01:59:27.059.
+Test Suite 'BasedUITests.xctest' failed at 2026-12-28 01:59:27.060.
+Test Suite 'Selected tests' failed at 2026-12-28 01:59:27.060.
+** TEST EXECUTE FAILED **
+Test Case '-[BasedUITests.BasedUITests testChat]' started.
+Test Case '-[BasedUITests.BasedUITests testChat]' passed (184.780 seconds).
+** TEST EXECUTE SUCCEEDED **
