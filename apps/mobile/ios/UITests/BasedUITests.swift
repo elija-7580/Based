@@ -1045,27 +1045,33 @@ final class BasedUITests: XCTestCase {
         ask.typeText(" now")
         holds(ask, "what is still open now")
         press(any("ask-menu"), "the menu of Ask Based")
-        XCTAssertTrue(app.buttons["Project"].firstMatch.waitForExistence(timeout: 5), "No project to choose")
+        // Its label also says which project is chosen: "Project, None".
+        let project = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Project")).firstMatch
+        XCTAssertTrue(project.waitForExistence(timeout: 5), "No project to choose")
         photo("09d-ask-menu")
-        press(app.buttons["Project"].firstMatch, "Project")
-        pause(0.8)
+        press(project, "Project")
+        // The projects open as a menu of their own, beginning with "None".
+        XCTAssertTrue(app.buttons["Newsletter"].firstMatch.waitForExistence(timeout: 5), "No projects in the menu")
         photo("09e-ask-projects")
-        app.terminate()
+        press(app.buttons["Newsletter"].firstMatch, "the project")
+        XCTAssertTrue(app.buttons["Remove Newsletter"].firstMatch.waitForExistence(timeout: 5), "The project doesn't stand above the text")
+        photo("09f-ask-project")
+        press(app.navigationBars.buttons["Close"].firstMatch, "Close")
+        XCTAssertTrue(ask.waitForNonExistence(timeout: 5), "The sheet stays")
 
-        try launch(speech: "Which boxes are packed")
         tab("Chat")
         if !find("Moving the studio").waitForExistence(timeout: 10) { tab("Chat") }
         row("Moving the studio")
         let chat = any("chat-field")
         XCTAssertTrue(chat.waitForExistence(timeout: 10), "The conversation is not drawn by SwiftUI")
         press(any("dictate"), "the microphone")
-        holds(chat, "Which boxes are packed")
+        holds(chat, "tell me what is still open")
         photo("71g-chat-listening")
         // Sending ends it, and nothing comes after.
         press(any("chat-send"), "Send")
         XCTAssertTrue(app.buttons["Dictate"].firstMatch.waitForExistence(timeout: 5), "It goes on listening after Send")
         pause(1.5)
-        XCTAssertFalse((chat.value as? String ?? "").contains("boxes"), "Words came back into the empty field")
+        XCTAssertFalse((chat.value as? String ?? "").contains("still open"), "Words came back into the empty field")
         photo("71h-chat-sent")
     }
 
