@@ -1,34 +1,39 @@
 ** TEST BUILD SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testPanel]' started.
-Test Case '-[BasedUITests.BasedUITests testPanel]' passed (257.294 seconds).
+Test Case '-[BasedUITests.BasedUITests testPanel]' passed (220.990 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testPage]' started.
-Test Case '-[BasedUITests.BasedUITests testPage]' passed (207.618 seconds).
+Test Case '-[BasedUITests.BasedUITests testPage]' passed (186.636 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testViews]' started.
-Test Case '-[BasedUITests.BasedUITests testViews]' passed (135.301 seconds).
+Test Case '-[BasedUITests.BasedUITests testViews]' passed (125.317 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testMail]' started.
-Test Case '-[BasedUITests.BasedUITests testMail]' passed (290.124 seconds).
+Test Case '-[BasedUITests.BasedUITests testMail]' passed (256.098 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testTapToWrite]' started.
-Test Case '-[BasedUITests.BasedUITests testTapToWrite]' passed (87.607 seconds).
+Test Case '-[BasedUITests.BasedUITests testTapToWrite]' passed (72.655 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testLanes]' started.
-Test Case '-[BasedUITests.BasedUITests testLanes]' passed (213.704 seconds).
-** TEST EXECUTE SUCCEEDED **
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:1164: error: -[BasedUITests.BasedUITests testLanes] : XCTAssertTrue failed - The search does not open
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:1165: error: -[BasedUITests.BasedUITests testLanes] : Failed to get matching snapshot: No matches found for first query match sequence: `Descendants matching type SearchField`, given input App element pid: 78455
+Test Case '-[BasedUITests.BasedUITests testLanes]' failed (63.099 seconds).
+Test Suite 'BasedUITests' failed at 2026-12-28 00:00:28.452.
+Test Suite 'BasedUITests.xctest' failed at 2026-12-28 00:00:28.454.
+Test Suite 'Selected tests' failed at 2026-12-28 00:00:28.456.
+** TEST EXECUTE FAILED **
 Test Case '-[BasedUITests.BasedUITests testFormTwice]' started.
-Test Case '-[BasedUITests.BasedUITests testFormTwice]' passed (157.186 seconds).
+Test Case '-[BasedUITests.BasedUITests testFormTwice]' passed (141.667 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testGraph]' started.
-Test Case '-[BasedUITests.BasedUITests testGraph]' passed (177.741 seconds).
+Test Case '-[BasedUITests.BasedUITests testGraph]' passed (167.332 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testStill]' started.
-Test Case '-[BasedUITests.BasedUITests testStill]' passed (168.266 seconds).
+Test Case '-[BasedUITests.BasedUITests testStill]' passed (144.073 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testTickAndLeave]' started.
-Test Case '-[BasedUITests.BasedUITests testTickAndLeave]' passed (94.552 seconds).
+Test Case '-[BasedUITests.BasedUITests testTickAndLeave]' passed (160.206 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testAnswerInChat]' started.
-Test Case '-[BasedUITests.BasedUITests testAnswerInChat]' passed (94.861 seconds).
+Test Case '-[BasedUITests.BasedUITests testAnswerInChat]' passed (171.022 seconds).
 ** TEST EXECUTE SUCCEEDED **
