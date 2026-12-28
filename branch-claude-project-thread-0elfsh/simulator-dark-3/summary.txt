@@ -1,43 +1,48 @@
 ** TEST BUILD SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testLooks]' started.
-Test Case '-[BasedUITests.BasedUITests testLooks]' passed (199.714 seconds).
-** TEST EXECUTE SUCCEEDED **
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:88: error: -[BasedUITests.BasedUITests testLooks] : Failed to failed to compute hit point for Button, {{564.0, 753.7}, {264.0, 277.0}}, label: 'Studio move, 2m': Activation point invalid and no suggested hit points based on element frame. (Underlying Error: Activation point invalid and no suggested hit points based on element frame)
+Test Case '-[BasedUITests.BasedUITests testLooks]' failed (176.820 seconds).
+Test Suite 'BasedUITests' failed at 2026-12-28 07:08:42.309.
+Test Suite 'BasedUITests.xctest' failed at 2026-12-28 07:08:42.311.
+Test Suite 'Selected tests' failed at 2026-12-28 07:08:42.311.
+** TEST EXECUTE FAILED **
 Test Case '-[BasedUITests.BasedUITests testTyping]' started.
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:579: error: -[BasedUITests.BasedUITests testTyping] : XCTAssertEqual failed: ("Light|Heating|Costs|Rent an|d van|Keys|Boxes||") is not equal to ("Light|Heating|Costs|Rent and van|Keys|Boxes||") - Round 1
-Test Case '-[BasedUITests.BasedUITests testTyping]' failed (141.026 seconds).
-Test Suite 'BasedUITests' failed at 2026-12-28 05:18:56.276.
-Test Suite 'BasedUITests.xctest' failed at 2026-12-28 05:18:56.278.
-Test Suite 'Selected tests' failed at 2026-12-28 05:18:56.281.
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:607: error: -[BasedUITests.BasedUITests testTyping] : XCTAssertEqual failed: ("Light|Heating|Costs|Re|nt and van|Keys|Boxes||") is not equal to ("Light|Heating|Costs|Rent and van|Keys|Boxes||") - Round 1
+Test Case '-[BasedUITests.BasedUITests testTyping]' failed (150.410 seconds).
+Test Suite 'BasedUITests' failed at 2026-12-28 07:12:19.021.
+Test Suite 'BasedUITests.xctest' failed at 2026-12-28 07:12:19.022.
+Test Suite 'Selected tests' failed at 2026-12-28 07:12:19.022.
 ** TEST EXECUTE FAILED **
 Test Case '-[BasedUITests.BasedUITests testCalendar]' started.
-Test Case '-[BasedUITests.BasedUITests testCalendar]' passed (269.204 seconds).
+Test Case '-[BasedUITests.BasedUITests testCalendar]' passed (274.976 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testBegun]' started.
-Test Case '-[BasedUITests.BasedUITests testBegun]' passed (359.312 seconds).
+Test Case '-[BasedUITests.BasedUITests testBegun]' passed (314.194 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testTapToWrite]' started.
-Test Case '-[BasedUITests.BasedUITests testTapToWrite]' passed (80.951 seconds).
+Test Case '-[BasedUITests.BasedUITests testTapToWrite]' passed (90.060 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testLanes]' started.
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:1352: error: -[BasedUITests.BasedUITests testLanes] : XCTAssertGreaterThan failed: ("360.33333333333326") is not greater than ("620.6666666666666") - The row did not move
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:1354: error: -[BasedUITests.BasedUITests testLanes] : XCTAssertEqual failed: ("Optional("Design")") is not equal to ("Optional("Code")") - The cell still says the group it came from
-Test Case '-[BasedUITests.BasedUITests testLanes]' failed (212.941 seconds).
-Test Suite 'BasedUITests' failed at 2026-12-28 05:40:05.654.
-Test Suite 'BasedUITests.xctest' failed at 2026-12-28 05:40:05.654.
-Test Suite 'Selected tests' failed at 2026-12-28 05:40:05.655.
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:1384: error: -[BasedUITests.BasedUITests testLanes] : XCTAssertGreaterThan failed: ("360.33333333333326") is not greater than ("566.3333333333333") - The row did not move
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:1386: error: -[BasedUITests.BasedUITests testLanes] : XCTAssertEqual failed: ("Optional("Design")") is not equal to ("Optional("Code")") - The cell still says the group it came from
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:1316: error: -[BasedUITests.BasedUITests testLanes] : failed - Missing: Sheet
+Test Case '-[BasedUITests.BasedUITests testLanes]' failed (370.501 seconds).
+Test Suite 'BasedUITests' failed at 2026-12-28 07:35:35.334.
+Test Suite 'BasedUITests.xctest' failed at 2026-12-28 07:35:35.336.
+Test Suite 'Selected tests' failed at 2026-12-28 07:35:35.338.
 ** TEST EXECUTE FAILED **
 Test Case '-[BasedUITests.BasedUITests testFormTwice]' started.
-Test Case '-[BasedUITests.BasedUITests testFormTwice]' passed (161.749 seconds).
+Test Case '-[BasedUITests.BasedUITests testFormTwice]' passed (191.893 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testGraph]' started.
-Test Case '-[BasedUITests.BasedUITests testGraph]' passed (161.553 seconds).
+Test Case '-[BasedUITests.BasedUITests testGraph]' passed (181.342 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testStill]' started.
-Test Case '-[BasedUITests.BasedUITests testStill]' passed (147.242 seconds).
+Test Case '-[BasedUITests.BasedUITests testStill]' passed (153.388 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testTickAndLeave]' started.
-Test Case '-[BasedUITests.BasedUITests testTickAndLeave]' passed (97.078 seconds).
+Test Case '-[BasedUITests.BasedUITests testTickAndLeave]' passed (98.688 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testAnswerInChat]' started.
-Test Case '-[BasedUITests.BasedUITests testAnswerInChat]' passed (95.641 seconds).
+Test Case '-[BasedUITests.BasedUITests testAnswerInChat]' passed (104.422 seconds).
 ** TEST EXECUTE SUCCEEDED **
