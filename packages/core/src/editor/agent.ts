@@ -27,7 +27,11 @@ import { plainText } from "../richtext.js";
 import { titleOf } from "../query/engine.js";
 import { CODE_VIEWS, codeLanguageID, codePreviewKind } from "./syntax.js";
 import { create, wrapInSyncedBlock, deleteBlocks, dissolveColumns, duplicateBlocks, indentBlocks, moveBlocks, moveBlocksToPage, outdentBlocks, setBlockProps, setBlockText, setChecked, turnInto, turnIntoEquation, turnIntoPage } from "./commands/blocks.js";
-import { addTableColumn, addTableRow, deleteTableColumn, deleteTableRow, setTableCell, tableModel, tableProps } from "./commands/table.js";
+import { tableCellColor, tableModel, tableProps } from "./commands/table.js";
+import {
+  colorTableCells, deleteTableColumns, deleteTableRows, duplicateTableColumns, duplicateTableRows, insertTableColumns, insertTableRows, moveTableColumns, moveTableRows,
+  pasteTableCells, setTableWidths, TABLE_COLUMN_MIN, TABLE_PASTE_MAX,
+} from "./commands/table-edit.js";
 import { blockText, plainRuns } from "./commands/text.js";
 import { canNestUnder, isToggle, liveChildren, TEXT_TYPES } from "./commands/tree.js";
 
@@ -68,8 +72,9 @@ export const BLOCK_SCRIPT_HELP = [
   "  linked: <database id> shows an existing database here ({view=table|board|…}). synced: <id of a synced block> puts a live copy here; sync h [h…] turns blocks into a synced block others can copy; unsync h makes a copy independent. button: Label {add=<database id> open=<page id> url=https://… confirm=\"Sure?\" insert} – the steps run in this order; insert adds the blocks you put {in=} the button.",
   "  A date in a text: @2026-11-20, @2026-11-20 14:00, @2026-11-20 → 2026-11-22, with a reminder @2026-11-20 09:00 (remind).",
   "Change: set h: new text | set h {attrs} | move h [h…] {after=|before=|in=|left=|right=|page=<page id>} | indent h… | outdent h… | dup h… | del h… | check h… | uncheck h… | uncols h (columns back to one flow)",
-  "Tables: cell h 2,1: text (row,column from 1) | row h add | row h del 3 | col h add | col h del 2",
-  `Attributes go last in braces: {color=blue} or {bg=blue} (${BLOCK_COLOR_NAMES.join(" ")}; color=default clears) · {type=h2} turns a block into another kind (also page, equation) · {toggle} on headings · {open=false} · {checked} · {icon=💡} on callouts · {lang=js wrap} on code · {show=code|both|result} on html and mermaid code · {width=400 align=center caption="…"} on media · {ratio=0.6} on a column (h.1 = first column of cols h) · {header=false} on tables.`,
+  "Tables (rows and columns count from 1): cell h 2,1: text | cell h 2,1: a | b\\nc | d fills several cells from there on, the table grows if needed (a literal bar in a cell is \\|) | cell h 2,1-4,3 {bg=yellow} colors a range | cell h 2,1-4,3: empties it.",
+  "  row h add (at the end) | row h add 3 at 2 (three new rows, the first becomes row 2) | row h del 2 or 2-4 | row h dup 2-4 | row h move 5 to 1 | row h set 2 {bg=blue}. col h … the same, also col h set 2 {width=240 bg=blue}.",
+  `Attributes go last in braces: {color=blue} or {bg=blue} (${BLOCK_COLOR_NAMES.join(" ")}; color=default clears) · {type=h2} turns a block into another kind (also page, equation) · {toggle} on headings · {open=false} · {checked} · {icon=💡} on callouts · {lang=js wrap} on code · {show=code|both|result} on html and mermaid code · {width=400 align=center caption="…"} on media · {ratio=0.6} on a column (h.1 = first column of cols h) · {header=false headercol widths=200,120,300} on tables (header = first row, headercol = first column, widths in px per column, widths=auto clears).`,
   "A text that itself ends in {…} and has no attributes needs an empty {} after it. Lines starting with # are comments. A wrong line is skipped with its reason; the other lines are applied. One call is one undo step.",
 ].join("\n");
 
@@ -184,6 +189,8 @@ export function blockOutline(store: WorkspaceStore, pageID: string, opts: BlockO
         const m = tableModel(store, b.id);
         body = `${m?.rows.length ?? 0}x${m?.cols ?? 0}`;
         if (m && !m.header) attrs.push("header=false");
+        if (p.tableHeaderColumn) attrs.push("headercol");
+        if (m && p.tableColumnWidths?.length === m.cols) attrs.push(`widths=${p.tableColumnWidths.map(Math.round).join(",")}`);
         break;
       }
       case "columnList": body = String(liveChildren(store, b.id).length); break;
@@ -211,7 +218,11 @@ export function blockOutline(store: WorkspaceStore, pageID: string, opts: BlockO
     out.push(`${"  ".repeat(depth)}${handles.get(b.id)!} ${name}${body ? " " + body : ""}${attrs.length ? ` {${attrs.join(" ")}}` : ""}`);
     if (b.type === "table") {
       const m = tableModel(store, b.id);
-      for (const r of m?.rows ?? []) out.push(`${"  ".repeat(depth + 1)}| ${r.cells.map((c) => oneLine(plainText(c), 40)).join(" | ")} |`);
+      (m?.rows ?? []).forEach((r) => {
+        // Farben hinter der Zeile, je Spalte: `{1:bg=blue 3:color=red}`
+        const colors = r.cells.flatMap((_c, j) => { const c = colorAttr(tableCellColor(p, r.id ? store.blocks.get(r.id)?.props : undefined, j)); return c ? [`${j + 1}:${c}`] : []; });
+        out.push(`${"  ".repeat(depth + 1)}| ${r.cells.map((c) => oneLine(md(c), 60).replaceAll("|", "\\|")).join(" | ")} |${colors.length ? ` {${colors.join(" ")}}` : ""}`);
+      });
     }
   }
   const rest = lines.length - offset - Math.min(limit, Math.max(0, lines.length - offset));
@@ -331,6 +342,11 @@ function splitAttrs(line: string): { rest: string; attrs: Attrs } {
 }
 
 const unescape = (s: string) => s.replace(/\\(n|\\)/g, (_, c: string) => (c === "n" ? "\n" : "\\"));
+
+/** Wie `unescape`, `\\|` bleibt für die Aufteilung in Zellen stehen. */
+const unescapeCells = (s: string) => s.replace(/\\(n|\\|\|)/g, (all, c: string) => (c === "n" ? "\n" : c === "|" ? all : "\\"));
+/** Breite einer Spalte, solange noch keine festgelegt ist (wie im Editor beim ersten Ziehen ohne Maß). */
+const TABLE_COLUMN_DEFAULT = 200;
 
 const PLACE_KEYS = ["after", "before", "in", "left", "right"] as const;
 type PlaceKey = (typeof PLACE_KEYS)[number];
@@ -534,7 +550,11 @@ export function runBlockScript(store: WorkspaceStore, pageID: string, script: st
         out.ratio = Math.round(n * 1000) / 1000;
       }
     }
-    if (type === "table") { const h = flag(attrs, "header"); known.add("header"); if (h !== undefined) out.tableHeaderRow = h; }
+    if (type === "table") {
+      const h = flag(attrs, "header"), c = flag(attrs, "headercol"); known.add("header"); known.add("headercol");
+      if (h !== undefined) out.tableHeaderRow = h;
+      if (c !== undefined) out.tableHeaderColumn = c ? true : undefined;
+    }
     return out;
   };
 
@@ -656,11 +676,12 @@ export function runBlockScript(store: WorkspaceStore, pageID: string, script: st
     }
     if (type === "table") {
       const style = styleProps(type, attrs, known);
-      checkKnown(attrs, known, "table");
-      const rows = content.trim() === "" ? [["", ""], ["", ""]] : content.split("\n").filter((r) => r.trim() !== "").map((r) => r.replace(/^\s*\|/, "").replace(/\|\s*$/, "").split("|").map((c) => c.trim()));
+      const rows = content.trim() === "" ? [["", ""], ["", ""]] : gridOf(content.split("\n").filter((r) => r.trim() !== "").join("\n"));
       const cols = Math.max(1, ...rows.map((r) => r.length));
+      const widths = widthsOf(attrs, known, cols);
+      checkKnown(attrs, known, "table");
       const id = store.transact("New table", (tx) => {
-        const t = create(store, tx, "table", place.parent, keyAt(tx, place)[0]!, [], { ...tableProps(cols), ...(style.tableHeaderRow === false ? { tableHeaderRow: false } : {}) });
+        const t = create(store, tx, "table", place.parent, keyAt(tx, place)[0]!, [], { ...tableProps(cols), ...clean({ ...style, tableColumnWidths: widths?.map(Math.round) }) });
         const keys = sortKeys(store, "b:" + t, { kind: "end" }, rows.length);
         rows.forEach((r, i) => create(store, tx, "tableRow", "b:" + t, keys[i]!, [], { cells: Array.from({ length: cols }, (_, k) => blockText(inline(r[k] ?? "")) ?? "") }));
         return t;
@@ -737,6 +758,7 @@ export function runBlockScript(store: WorkspaceStore, pageID: string, script: st
       else return fail(`a ${TO_NAME.get(b.type) ?? b.type} block has no text to set`);
     }
     // 3. Stil
+    const tableWidths = b.type === "table" ? widthsOf(attrs, known, tableModel(store, id)!.cols) : null;
     const style = styleProps(b.type, attrs, known);
     checkKnown(attrs, known, `a ${TO_NAME.get(b.type) ?? b.type} block`);
     if (Object.keys(style).length > 0) {
@@ -745,7 +767,8 @@ export function runBlockScript(store: WorkspaceStore, pageID: string, script: st
       delete rest.checked;
       if (Object.keys(rest).length > 0) setBlockProps(store, [id], rest as Partial<BlockProps>);
     }
-    if (to === undefined && raw === undefined && Object.keys(style).length === 0) return fail("set needs a text or attributes");
+    if (tableWidths !== null) setTableWidths(store, id, tableWidths);
+    if (to === undefined && raw === undefined && tableWidths === null && Object.keys(style).length === 0) return fail("set needs a text or attributes");
     result.changed += 1;
   };
 
@@ -777,18 +800,92 @@ export function runBlockScript(store: WorkspaceStore, pageID: string, script: st
     result.moved += ids.length;
   };
 
-  const doTable = (verb: "row" | "col", rest: string) => {
-    const m = /^(\S+)\s+(add|del)(?:\s+(\d+))?$/.exec(rest.trim());
-    if (!m) return fail(`${verb} h add | ${verb} h del <number>`);
-    const id = resolve(m[1]!);
-    if (store.blocks.get(id)?.type !== "table") return fail(`${m[1]} is not a table`);
-    let ok: boolean;
-    if (m[2] === "add") ok = verb === "row" ? addTableRow(store, id) : addTableColumn(store, id);
-    else {
-      if (!m[3]) return fail(`${verb} del needs the number (from 1)`);
-      ok = verb === "row" ? deleteTableRow(store, id, Number(m[3]) - 1) : deleteTableColumn(store, id, Number(m[3]) - 1);
+  /** Text mit `|` und Zeilenumbrüchen als Zellen; `\\|` ist ein Strich im Text. */
+  const gridOf = (content: string): string[][] => content.split("\n").map((r) => r.replace(/^\s*\|/, "").replace(/(?<!\\)\|\s*$/, "").split(/(?<!\\)\|/).map((c) => c.trim().replaceAll("\\|", "|")));
+
+  /** `widths=200,120` prüfen; `null` = ohne Angabe, `undefined` = wieder gleichmäßig. */
+  const widthsOf = (attrs: Attrs, known: Set<string>, cols: number): number[] | undefined | null => {
+    known.add("widths");
+    const v = attrs.get("widths");
+    if (v === undefined) return null;
+    if (v === "auto") return undefined;
+    const out = String(v).split(",").map(Number);
+    if (out.length !== cols || out.some((n) => !Number.isFinite(n) || n < TABLE_COLUMN_MIN || n > 2000)) return fail(`widths needs ${cols} numbers from ${TABLE_COLUMN_MIN} to 2000 (px), one per column, or auto`);
+    return out;
+  };
+
+  const tableOf = (ref: string) => {
+    const id = resolve(ref), m = tableModel(store, id);
+    if (!m) return fail(`${ref} is not a table`);
+    return { id, m };
+  };
+
+  const doTable = (verb: "row" | "col", rest: string, attrs: Attrs) => {
+    const m = /^(\S+)\s+(add|del|dup|move|set)(?:\s+(\d+)(?:\s*-\s*(\d+))?)?(?:\s+(at|to)\s+(\d+))?$/.exec(rest.trim());
+    const usage = `${verb} h add [count] [at n] | ${verb} h del n[-m] | ${verb} h dup n[-m] | ${verb} h move n[-m] to k | ${verb} h set n[-m] {bg=…}`;
+    if (!m) return fail(usage);
+    const { id, m: t } = tableOf(m[1]!), op = m[2]!, isRow = verb === "row", size = isRow ? t.rows.length : t.cols, what = isRow ? "row" : "column";
+    const first = m[3] ? Number(m[3]) : undefined, last = m[4] ? Number(m[4]) : first, target = m[6] ? Number(m[6]) : undefined;
+    if (attrs.size > 0 && op !== "set") return fail(`${verb} ${op} takes no attributes`);
+    if ((m[5] === "at") !== (op === "add" && target !== undefined) || (m[5] === "to") !== (op === "move")) return fail(usage);
+    if (op === "add") {
+      const count = first ?? 1, at = target ?? size + 1, max = isRow ? TABLE_PASTE_MAX.rows : TABLE_PASTE_MAX.cols;
+      if (m[4] || count < 1) return fail(usage);
+      if (at < 1 || at > size + 1) return fail(`at must be 1 to ${size + 1}`);
+      if (size + count > max) return fail(`a simple table holds up to ${max} ${what}s — use a database`);
+      if (!(isRow ? insertTableRows : insertTableColumns)(store, id, at - 1, count)) return fail(`no ${what} was added`);
+      result.changed += 1;
+      return;
     }
-    if (!ok) return fail(`no such ${verb === "row" ? "row" : "column"}, or it is the last one`);
+    if (first === undefined || last === undefined) return fail(`${verb} ${op} needs the number (from 1)`);
+    if (first < 1 || last < first || last > size) return fail(`no such ${what}, the table has ${size}`);
+    const from = first - 1, count = last - first + 1;
+    let ok = true;
+    if (op === "del") {
+      if (count === size) return fail(`a table keeps at least one ${what} — del the block to remove the table`);
+      ok = (isRow ? deleteTableRows : deleteTableColumns)(store, id, from, count);
+    } else if (op === "dup") ok = (isRow ? duplicateTableRows : duplicateTableColumns)(store, id, from, count);
+    else if (op === "move") {
+      // `to` ist die Stelle danach; der Befehl zählt die Stelle davor
+      if (target! < 1 || target! > size - count + 1) return fail(`to must be 1 to ${size - count + 1}`);
+      if (target === first) return fail(`nothing was moved (already there)`);
+      ok = (isRow ? moveTableRows : moveTableColumns)(store, id, from, count, target! - 1 < from ? target! - 1 : target! - 1 + count);
+    } else {
+      const color = colorOf(attrs), width = isRow ? undefined : attrs.get("width");
+      checkKnown(attrs, new Set(isRow ? ["color", "bg"] : ["color", "bg", "width"]), `a table ${what}`);
+      if (color === null && width === undefined) return fail(usage);
+      if (width !== undefined) {
+        const n = Number(width), own = store.blocks.get(id)!.props?.tableColumnWidths;
+        if (!Number.isFinite(n) || n < TABLE_COLUMN_MIN || n > 2000) return fail(`width must be between ${TABLE_COLUMN_MIN} and 2000 (px)`);
+        const now = own?.length === t.cols ? own : Array.from({ length: t.cols }, () => TABLE_COLUMN_DEFAULT);
+        setTableWidths(store, id, now.map((w, j) => (j >= from && j < from + count ? n : w)));
+      }
+      if (color !== null) {
+        const rect = isRow ? { top: from, bottom: from + count - 1, left: 0, right: t.cols - 1 } : { top: 0, bottom: t.rows.length - 1, left: from, right: from + count - 1 };
+        colorTableCells(store, id, rect, color as BlockProps["color"], { columns: !isRow });
+      }
+    }
+    if (!ok) return fail(`the ${what} could not be changed`);
+    result.changed += 1;
+  };
+
+  /** `cell h 2,1[-4,3]`: Text (auch mehrere Zellen auf einmal) und Farbe. */
+  const doCell = (ref: string, corner: readonly number[], raw: string | undefined, attrs: Attrs) => {
+    const { id, m } = tableOf(ref), [row, col] = corner as [number, number], toRow = corner[2] ?? row, toCol = corner[3] ?? col;
+    const rows = Math.max(1, m.rows.length);
+    if (row < 1 || col < 1 || toRow < row || toCol < col || toRow > rows || toCol > m.cols) return fail(`the table has ${rows} rows and ${m.cols} columns`);
+    checkKnown(attrs, new Set(["color", "bg"]), "a table cell");
+    const color = colorOf(attrs), rect = { top: row - 1, left: col - 1, bottom: toRow - 1, right: toCol - 1 };
+    if (raw === undefined && color === null) return fail("cell h 2,1: text  or  cell h 2,1-4,3 {bg=yellow}");
+    let filled = rect;
+    if (raw !== undefined) {
+      const text = unescapeCells(raw), grid = /(?<!\\)\|/.test(text) ? gridOf(text) : [[text.replaceAll("\\|", "|")]];
+      const wide = Math.max(...grid.map((r) => r.length));
+      if (row - 1 + grid.length > TABLE_PASTE_MAX.rows || col - 1 + wide > TABLE_PASTE_MAX.cols) return fail(`a simple table holds up to ${TABLE_PASTE_MAX.rows} rows and ${TABLE_PASTE_MAX.cols} columns — use a database`);
+      const cells = grid.map((r) => Array.from({ length: wide }, (_, j) => blockText(inline(r[j] ?? "")) ?? ""));
+      filled = pasteTableCells(store, id, rect, cells) ?? rect;
+    }
+    if (color !== null) colorTableCells(store, id, corner.length > 2 ? rect : filled, color as BlockProps["color"]);
     result.changed += 1;
   };
 
@@ -801,7 +898,7 @@ export function runBlockScript(store: WorkspaceStore, pageID: string, script: st
       switch (v) {
         case "set": return doSet(arg.trim(), undefined, attrs);
         case "move": return doMove(arg, attrs);
-        case "row": case "col": return doTable(v, arg);
+        case "row": case "col": return doTable(v, arg, attrs);
       }
       if (attrs.size > 0) return fail(`${v} takes no attributes`);
       const ids = refs(arg);
@@ -845,18 +942,8 @@ export function runBlockScript(store: WorkspaceStore, pageID: string, script: st
     }
     const setText = /^set\s+(\S+)\s*:\s?(.*)$/s.exec(rest);
     if (setText) return doSet(setText[1]!, setText[2]!, attrs);
-    const cell = /^cell\s+(\S+)\s+(\d+)\s*,\s*(\d+)\s*:\s?(.*)$/s.exec(rest);
-    if (cell) {
-      if (attrs.size > 0) return fail("cell takes no attributes");
-      const id = resolve(cell[1]!);
-      const m = tableModel(store, id);
-      if (!m) return fail(`${cell[1]} is not a table`);
-      const r = Number(cell[2]) - 1, c = Number(cell[3]) - 1;
-      if (r < 0 || r >= m.rows.length || c < 0 || c >= m.cols) return fail(`the table has ${m.rows.length} rows and ${m.cols} columns`);
-      setTableCell(store, id, r, c, unescape(cell[4]!));
-      result.changed += 1;
-      return;
-    }
+    const cell = /^cell\s+(\S+)\s+(\d+)\s*,\s*(\d+)(?:\s*-\s*(\d+)\s*,\s*(\d+))?\s*(?::\s?(.*))?$/s.exec(rest);
+    if (cell) return doCell(cell[1]!, cell.slice(2, 6).filter((n) => n !== undefined).map(Number), cell[6], attrs);
     const make = /^([A-Za-z][\w]*)(?:\s+([A-Za-z_][\w-]*))?\s*:\s?(.*)$/s.exec(rest);
     if (make) return doCreate(make[1]!.toLowerCase(), make[2], make[3]!, attrs);
     // `divider`, `toc` und `cols` gehen auch ohne Doppelpunkt

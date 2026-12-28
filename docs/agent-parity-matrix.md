@@ -152,7 +152,7 @@ und E23 rücken nach vorn (Visualisierungen, HTML). M6 bleibt: aufnehmen kann nu
 | Editor | E18 Bild einfügen (Upload, Link), Breite, Ausrichtung, Unterschrift | Slash, Ablegen, Bildleiste | Bild per Link im Markdown; `upload_file` legt nur aufs Board | erledigt | erledigt 18.11.: `linked: <Datenbank-ID> {view=}` | – |
 | Editor | E19 Video, Audio, Datei, PDF einfügen | Slash, Ablegen | – | erledigt | erledigt 18.11.: `file: <ref>` (Art aus der Datei), `video`, `audio`, `pdf` | – |
 | Editor | E20 Web-Bookmark, Embed | Slash, URL einfügen | – | erledigt | erledigt 18.11.: `synced:`, `sync`, `unsync` | – |
-| Editor | E21 Einfache Tabelle: Zellen, Zeile/Spalte | Tabelle | Markdown-Tabelle beim Anlegen | erledigt | erledigt 18.11.: `table`, `cell`, `row`, `col` | – |
+| Editor | E21 Einfache Tabelle: Zellen, Zeile/Spalte | Tabelle | Markdown-Tabelle beim Anlegen | erledigt | erledigt 18.11.: `table`, `cell`, `row`, `col`; seit 28.12. alles, was die Oberfläche kann: Stelle, Bereich, `dup`, `move`, `set {bg= width=}`, `cell h 2,1-4,3`, Formatierung in Zellen, `{headercol widths=…}` | – |
 | Editor | E22 Gleichung (Block, inline) | Slash | `$$…$$`, `$…$` im Markdown | erledigt | erledigt 18.11.: `equation:` und Markdown | – |
 | Editor | E23 Mermaid, HTML-Block (Code/Ergebnis zeigen) | Slash, Blockleiste | Code-Zaun `mermaid`/`html`; `add_html`/`add_mermaid` nur Swift | erledigt | erledigt 18.11.: `code: … {lang=html show=result}` | – |
 | Editor | E24 Unterseite, Inline-Datenbank, Whiteboard im Inhalt | Slash „Page“, „Database“, „Whiteboard“ | `create_page {parent}`, `create_database {inline}`, `draw_board {parent}` | erledigt | erledigt 18.11.: `page`, `database`, `board` an jeder Stelle über `edit_blocks` | – |
