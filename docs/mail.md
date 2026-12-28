@@ -318,6 +318,9 @@ Leiste in der Seitenleiste der Hülle (`<AreaSidebar>`, `shell/areaSidebar.tsx`)
   This week, Last week, dann der Monat; `dateGroup` in `body.ts`, Woche ab Montag, Ortszeit). Beim Überfahren und an
   der Zeile mit dem Tastatur-Zeiger stehen auf dem Platz der Zeit die Werkzeuge Archive, Trash, Read/Unread, Flag.
   Unter der Liste die Tastenhinweise (weg, wenn der Bereich schmaler als 36 rem ist oder die Liste leer).
+- **Rechtsklick auf eine Zeile** (`rowActions` in `MessageNotes.tsx`, `registerObjectLead` in `shell/objects.ts`): Reply,
+  Reply all, Forward; Archive, Move to Trash, Move to…, Move to Junk oder Not junk; gelesen, Flagge und Farbe, Remind me,
+  Mute. In Drafts steht „Edit draft“ vorn. Gehört die Zeile zur Auswahl, gilt der Befehl für alle Gewählten.
 - **Lesefläche:** ersetzt die Liste in jeder Breite – Leiste mit Back (Esc), Position („3 of 40“), Blättern (K/J) und
   den vier Werkzeugen, darunter die Lesespalte (höchstens 46 rem, in der Mitte): Betreff, frühere Nachrichten als je
   eine Zeile, die letzte offen auf einer weichen Fläche, darunter Reply / Reply all / Forward; die Antwort öffnet an

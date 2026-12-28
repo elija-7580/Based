@@ -2087,3 +2087,57 @@ test("Entwurf mit unfertiger Adresse: sagt, warum er sich nicht bearbeiten läss
   await expect(page.getByTestId("mail-draft-locked")).toBeVisible();
   await expect(page.getByTestId("mail-edit-draft")).toHaveCount(0);
 });
+
+for (const theme of ["light", "dark"] as const) {
+  test(`Rechtsklick auf eine Mail: antworten, verschieben, markieren, Junk; auf einer Auswahl für alle (${theme})`, async ({ page, browserName }) => {
+    await start(page, { accounts: 1, marks: true }, { theme, layout: "split" });
+    const menu = page.getByRole("menu");
+    const item = (name: string | RegExp) => menu.getByRole("menuitem", { name });
+    const planning = row(page, "Offsite planning");
+    await planning.click({ button: "right" });
+    for (const name of [/^Open/, /^Reply(?! all)/, /^Reply all/, /^Forward/, /^Archive/, /^Move to Trash/, /^Move to…/, /^Move to Junk/, /^Mark as/, /^(Flag|Remove flag)(?! color)/, /^Flag color/, /^Remind me/, /^Mute/, /^Connected/]) await expect(item(name)).toHaveCount(1);
+    // Alles auf einen Blick: Das Menü scrollt nicht, solange das Fenster reicht.
+    expect(await menu.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+    if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") {
+      for (const size of [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }]) {
+        await page.keyboard.press("Escape");
+        await page.setViewportSize(size);
+        await page.waitForTimeout(300);
+        await planning.click({ button: "right" });
+        await page.waitForTimeout(300);
+        await page.screenshot({ path: `test-results/screens/web-mail-row-menu-${theme}-${size.width}.png` });
+      }
+      await page.keyboard.press("Escape");
+      await page.setViewportSize({ width: 1280, height: 820 });
+      await planning.click({ button: "right" });
+    }
+    await item(/^Reply(?! all)/).click();
+    await expect(page.getByTestId("mail-composer")).toHaveAttribute("data-mode", "reply");
+    await expect(pane(page).locator(".mail-reader-subject")).toHaveText("Offsite planning");
+
+    // In Junk heißt der Eintrag „Not junk“ und führt zurück in den Posteingang.
+    await planning.click({ button: "right" });
+    await item(/^Move to Junk/).click();
+    await expect(planning).toHaveCount(0);
+    await side(page).getByRole("button", { name: /^Junk/ }).click();
+    await planning.click({ button: "right" });
+    await item(/^Not junk/).click();
+    await expect(planning).toHaveCount(0);
+    await openView(page, "Inbox");
+    await expect(planning).toBeVisible();
+
+    await planning.click({ button: "right" });
+    await item(/^Move to…/).click();
+    await item("Newsletters").click();
+    await expect(planning).toHaveCount(0);
+
+    // Zwei gewählte Zeilen: ein Rechtsklick auf eine davon archiviert beide.
+    const ids = await rows(page).evaluateAll((els) => els.slice(0, 2).map((e) => (e as HTMLElement).dataset.thread!));
+    for (const id of ids) await page.locator(`.mail-row[data-thread="${id}"]`).click({ modifiers: ["ControlOrMeta"] });
+    await rows(page).first().click({ button: "right" });
+    await expect(item(/^Reply/)).toHaveCount(0);
+    await item(/^Archive/).click();
+    await expect(page.getByTestId("mail-toast")).toContainText("Archived 2 conversations");
+    for (const id of ids) await expect(page.locator(`.mail-row[data-thread="${id}"]`)).toHaveCount(0);
+  });
+}
