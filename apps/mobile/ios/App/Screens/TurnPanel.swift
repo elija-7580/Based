@@ -37,15 +37,18 @@ private struct TurnList: View {
     /// How the page names the kinds that are called otherwise in a command.
     private static let names = ["heading1": "h1", "heading2": "h2", "heading3": "h3", "bulletedList": "bullet", "numberedList": "number"]
 
+    /// In half the width “Heading 1” lost its number before the accessibility sizes begin (Astra F143).
+    private var single: Bool { type >= .xxLarge }
+
     var body: some View {
         ScrollView {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: type.isAccessibilitySize ? 1 : 2), spacing: 0) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: single ? 1 : 2), spacing: 0) {
                 ForEach(PageBar.kinds, id: \.id) { item in
                     let on = (Self.names[item.id] ?? item.id) == kind
                     Button { Haptics.shared.play(.selection); pick(item.id) } label: {
                         HStack(spacing: 10) {
                             Image(sign: item.symbol).foregroundStyle(Palette.quiet).frame(width: sign)
-                            Text(item.title).lineLimit(type.isAccessibilitySize ? 2 : 1).multilineTextAlignment(.leading)
+                            Text(item.title).lineLimit(single ? 2 : 1).multilineTextAlignment(.leading)
                             Spacer(minLength: 0)
                             if on { Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(Palette.action) }
                         }

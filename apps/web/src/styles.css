@@ -89,6 +89,15 @@ input::placeholder { color: var(--muted); }
 /* Höhe der Zeile über der Seite (Tab-Leiste bzw. Knopf zum Einblenden) samt Abstand zum Panel */
 :root { --topbar-height: calc(var(--control-lg) + var(--space-1)); --titlebar-row: calc(var(--space-3) + var(--space-6) + var(--space-2)); }
 .shell { display: flex; height: 100vh; height: 100dvh; overflow: hidden; }
+/* Breites iPad: Das Fenster reicht hinter Uhrzeit und Batterie. Dort nimmt iOS die Tipps weg (Astra F160), also beginnt der
+   Inhalt darunter; als Rand, damit jede Spalte ihre Fläche bis oben behält. Im Browser ist er 0, am Telefon rechnen
+   phone/*.css selbst damit, und die Mac-App hält oben Platz für ihre Fensterknöpfe (workspace.css). */
+html:not([data-shell="desktop"]) .shell:not([data-phone]) {
+  & > :is(.sidebar:not(.peek), .area-column, .main, .chat-dock) { border-block-start: var(--safe-top) solid transparent; }
+  & > .sidebar:not(.peek, .view-peek, .rail-only) { border-block-start-color: var(--sidebar); }
+  & > .sidebar.view-peek .sidebar-view { top: calc(var(--space-3) + var(--safe-top)); }
+  & > .sidebar.peek { top: calc(var(--titlebar-row) + var(--safe-top)); }
+}
 .sidebar {
   flex: none; width: var(--sidebar-current, var(--shell-sidebar)); display: flex; flex-direction: row;
   position: relative; height: 100%; overflow: hidden;
@@ -829,7 +838,7 @@ html:not([data-phone]) {
 .shell[data-phone] .shell-alert > .dot { margin-block-start: calc((var(--type-description-leading) * var(--type-description-size) - var(--space-2)) / 2); }
 /* Gast-Tab mit eingeklappter Leiste (es gibt keine Icon-Leiste): „Show sidebar“ steht in der Kopfzeile vor den Pfeilen,
    mittig auf deren Höhe, und die Kopfzeile rückt um seine Breite ein – sonst liegt er auf den Pfeilen. */
-html:not([data-shell="desktop"]) .shell:not([data-phone]) .sidebar-show { top: calc((var(--topbar-height) - var(--control-md)) / 2); }
+html:not([data-shell="desktop"]) .shell:not([data-phone]) .sidebar-show { top: calc((var(--topbar-height) - var(--control-md)) / 2 + var(--safe-top)); }
 html:not([data-shell="desktop"]) .shell:not([data-phone]):has(.sidebar-show) .topbar { padding-inline-start: calc(var(--space-3) + var(--control-md) + var(--space-2)); }
 /* Gast-Ansicht: der Name des Workspace, aus dem geteilt wird, kürzt wie der eigene im Kopf der Leiste. */
 .workspace-head .guest-workspace { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-inline-start: var(--space-2); }

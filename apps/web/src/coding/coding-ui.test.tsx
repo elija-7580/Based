@@ -6,7 +6,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { CodingSessionView, FileMatch } from "@based/brain";
-import { CodingScreen, optionLabel } from "./CodingScreen.js";
+import { CodingScreen, optionLabel, startOf } from "./CodingScreen.js";
 import { Composer } from "./Composer.js";
 import type { CodingModel } from "./model.js";
 import { TerminalView } from "./TerminalView.js";
@@ -171,4 +171,15 @@ it("refreshes the session list once after the server resumes a scheduled session
   await act(async () => vi.advanceTimersByTimeAsync(60_000));
   expect(refreshSessions).toHaveBeenCalledOnce();
   expect(host.textContent).not.toContain("Waiting for a reset");
+});
+
+it("zwei Sitzungen mit demselben Agenten im selben Ordner unterscheidet ihr Beginn (Astra F137)", () => {
+  const at = new Date(); at.setHours(9, 5, 7, 0);
+  const one = { id: "1", agentName: "Fake", cwd: "/w/code", createdAt: at.getTime() } as CodingSessionView;
+  const two = { ...one, id: "2", createdAt: at.getTime() + 3_600_000 }, soon = { ...one, id: "3", createdAt: at.getTime() + 20_000 }, other = { ...one, id: "4", cwd: "/w/notes" };
+  expect(startOf(one, [one, other])).toBeUndefined();
+  expect(startOf(one, [one, two])).toBe("Started 09:05");
+  expect(startOf(two, [one, two])).toBe("Started 10:05");
+  // In derselben Minute begonnen: Dann sagen es die Sekunden.
+  expect([one, soon].map((x) => startOf(x, [one, soon]))).toEqual(["Started 09:05:07", "Started 09:05:27"]);
 });

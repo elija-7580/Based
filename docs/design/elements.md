@@ -598,6 +598,8 @@ Wer eine Seite nur liest, darf Abschnitte auf- und zuklappen; die Seite selbst �
 | Zeile einer Datenbank | eine Seite, die sich hereinschiebt (kein Peek): Titel, Eigenschaften, Text, darunter Unteraufgaben, Connected, Activity, Backlinks |
 | GitHub-Issue einer Zeile | Abschnitt „GitHub“ zwischen Unteraufgaben und Connected: Issue und Pull Requests als Zeilen mit Kreis, ein Tipp öffnet GitHub; Labels als graue Marken, Hinweise leise. Kommentieren, Labels und Schließen stehen unter „…“ und öffnen ein Blatt |
 | Eigenschaften | Name links (132 pt, leise), Wert rechts, Zeilen 44 pt; bei sehr großer Schrift untereinander. Auswahl als farbige Marke (Radius 7), Status mit Kreis, leer steht „Empty“. Ab neun Feldern stecken leere hinter „n empty properties“ |
+| Name und Wert (`NameAndValue`: Einstellungen, Blätter, Zeilen mit Angabe rechts) | Nebeneinander, solange der Wert ganz in einer Zeile steht und dem Namen 120 pt (mit der Schrift wachsend) oder 40 % der Breite bleiben. Sonst steht der Wert darunter. Keiner von beiden wird gekürzt |
+| Breites iPad | Zeigt die Fassung vom Rechner. Alles beginnt unter der Statuszeile (`--safe-top`), die Flächen der Spalten reichen bis oben |
 | Wert ändern | Status und Auswahl: `Menu`; Kästchen: ein Tipp; Datum: Blatt mit `DatePicker`, Time, End date, Clear; mehrere Optionen, Personen, Relationen: Blatt mit Suche und Haken; Text, Zahl, Link: Blatt mit Feld und Tastatur der Art; Dateien: Fenster aus dem Web |
 | Bereich Kalender | vier Ansichten: Day, „3 days“ (2 bis 7 unter „Calendars and display“), Month, List. Titel ist der Monat; „Today“ steht nur da, wenn ein anderer Tag gewählt ist |
 | Tag, mehrere Tage | Über dem Tag die Woche (Kreis 38 pt, Punkt: da ist etwas; seitlich wischen: andere Woche), ganztägig und Fälliges in höchstens zwei Zeilen, dann die Stunden (60 pt mal Zoom) auf einer Karte (`phone-card`, oben Radius 22, bis zum unteren Rand); außerhalb der Arbeitszeit `phone-ground`. Seitlich wischen: nächster Tag. Jetzt ist eine Linie in `danger` |
@@ -890,7 +892,7 @@ Vier Arten. Jede Einblendung in Based ist eine davon.
 | Tooltip | 500 ms nach dem Überfahren, 120 ms einblenden; beim Weiterwandern zum Nachbarn sofort | 80 ms | Verlassen, Escape, Klick |
 | Menü, Popover | sofort, 120 ms einblenden + 4 px vom Auslöser weg | 80 ms | Auswahl, Klick daneben, Escape |
 | Dialog, Seitenblatt | 180 ms einblenden + 8 px (Blatt: von rechts) | 120 ms | Aktion, Escape; Klick daneben nur ohne Eingaben |
-| Hinweis | 180 ms einblenden + 8 px von unten | 120 ms | nach 4 s, oder wenn der Anlass endet (Taste losgelassen) |
+| Hinweis | 180 ms einblenden + 8 px von unten | 120 ms | nach 4 s, mit Knopf am Touchscreen nach 8 s (dort gibt es kein ⌘Z), oder wenn der Anlass endet (Taste losgelassen) |
 
 - Nur in der iPhone-App kommen zwei Wege über den ganzen Schirm dazu, Seite und Blatt, mit `duration-page` (350 ms) und
   `ease-page` („Gefühl und Bewegung in der iPhone-App“). Sonst benutzt diese Werte niemand.

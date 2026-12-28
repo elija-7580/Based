@@ -281,3 +281,15 @@ it("eine gesperrte Antwort, die gerade gilt, und ein Tag nur zum Lesen sind gesp
   expect(named(view, "Role")).toMatchObject({ choices: [{ label: "Owner", disabled: true }, { label: "Guest" }] });
   expect(named(view, "Day")).toMatchObject({ kind: "date", disabled: true });
 });
+
+it("ein Name über dem Feld steht nicht noch einmal darin (Astra F155)", () => {
+  const view = read(`<label for="a">New comment</label><textarea id="a"></textarea><label for="b">Mail</label><input id="b" placeholder="name@example.com"><input aria-label="Name">`);
+  expect(named(view, "New comment")).toMatchObject({ kind: "text", named: true, placeholder: "" });
+  expect(named(view, "Mail")).toMatchObject({ named: true, placeholder: "name@example.com" });
+});
+
+it("die Reiter von Coding stehen einzeln wie die der anderen Bereiche (Astra F138)", () => {
+  const view = read(`<div class="coding-actions coding-tabs"><div class="based-switcher"><div role="radiogroup" aria-label="View"><button role="radio" aria-checked="true">Sessions</button><button role="radio" aria-checked="false">Setup</button></div></div></div>`);
+  expect(view.tabs?.choices.map((x) => [x.label, x.on === true])).toEqual([["Sessions", true], ["Setup", false]]);
+  expect(itemsOf(view)).toEqual([]);
+});

@@ -150,8 +150,8 @@ test("Umgebung einer Seite, Filter und der Weg zurück zu allem", async ({ page 
   await expect.poll(async () => (await net(page)).ids.includes(alone)).toBe(false);
   expect((await model(page)).tools.find((t) => t.id === "connected")!.on).toBe(true);
   expect((await model(page)).fit).toBeGreaterThan(fit);
-  // Ohne jede Art von Verbindung bleibt nichts, und ein Knopf führt zurück.
-  for (const kind of (await model(page)).tools.find((t) => t.id === "links")!.choices!) await act(page, "graph", "tool", "links", kind.id);
+  // Ohne jede Art von Verbindung bleibt nichts, und ein Knopf führt zurück. Alle Tipps kommen vor dem nächsten Bild: Keiner geht verloren.
+  await page.evaluate((kinds) => { for (const kind of kinds) void (window as unknown as Shell).basedScreens!.act("graph", "tool", "links", kind); }, (await model(page)).tools.find((t) => t.id === "links")!.choices!.map((c) => c.id));
   await expect.poll(async () => (await model(page)).empty).toMatchObject({ title: "Nothing matches", button: "Show all pages" });
   await act(page, "graph", "clear");
   await expect.poll(async () => (await model(page)).empty).toBeUndefined();
