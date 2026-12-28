@@ -1,10 +1,10 @@
 // BSD-319: Ablauf „Problem melden“ ohne React – einfrieren, Bildschirmfoto, Dialog auf, speichern. Auslöser: ⌘⇧B,
 // ⌘K → „Report a problem“, Menü Hilfe (Mac-App), Settings → Diagnostics.
-import type { BugBundle, ReportSendResult } from "@based/core";
+import type { BugBundle } from "@based/core";
 import { captureScreenshot, freezeReport, makeBundle, type FrozenReport } from "./bugReport.js";
 import { diagnosticsLog } from "./diagnostics.js";
 import { reportsChanged, reportStore, type SavedReport } from "./reportStore.js";
-import { sendSaved } from "./reportSend.js";
+import { sendSaved, type SendOutcome } from "./reportSend.js";
 
 export interface ReportDraft {
   frozen: FrozenReport;
@@ -12,7 +12,7 @@ export interface ReportDraft {
 }
 
 /** BSD-632: „Send to Based“ – läuft noch, oder wie es ausging (fehlt: nur gespeichert). */
-export type SendState = { kind: "sending" } | ReportSendResult;
+export type SendState = { kind: "sending" } | SendOutcome;
 
 type State =
   | { phase: "idle" } | { phase: "capturing" } | { phase: "open"; draft: ReportDraft }
@@ -49,15 +49,16 @@ export async function startReport() {
   set({ phase: "open", draft: { frozen, ...(shot ? { screenshot: shot } : {}) } });
 }
 
-export async function saveReport(note: string, opts: { realText: boolean; screenshot: boolean }): Promise<SavedReport> {
+export async function saveReport(note: string, opts: { realText: boolean; screenshot: boolean }, send = false): Promise<SavedReport> {
   if (state.phase !== "open") throw new Error("No report open");
   const draft = state.draft;
   const withShot = opts.screenshot && !!draft.screenshot;
   const bundle = makeBundle(draft.frozen, note, { realText: opts.realText, screenshot: withShot });
-  const saved = await (await reportStore()).save(bundle, withShot ? draft.screenshot : undefined);
+  const saved = await (await reportStore()).save(bundle, withShot ? draft.screenshot : undefined, send);
   diagnosticsLog.add("info", `problem report saved (${bundle.recording.events.length} events, ${bundle.layout.issues.length} layout issues)`);
   reportsChanged();
-  set({ phase: "saved", draft, saved, bundle });
+  // Geschlossen oder schon beim nächsten Bericht: Dieser liegt in der Liste, der Dialog gehört dem anderen (Astra, E16-013).
+  if (state.phase === "open" && state.draft === draft) set({ phase: "saved", draft, saved, bundle });
   return saved;
 }
 
@@ -66,10 +67,15 @@ export async function saveReport(note: string, opts: { realText: boolean; screen
  * dann „Sent“ oder „will send later“ (Warteschlange). Das Senden scheitert nie laut: der Bericht liegt ja lokal.
  */
 export async function sendReport(note: string, opts: { realText: boolean; screenshot: boolean }): Promise<SendState> {
-  const saved = await saveReport(note, opts);
-  if (state.phase === "saved") set({ ...state, send: { kind: "sending" } });
-  const result = await sendSaved(saved.id).catch((e: unknown): SendState => ({ kind: "later", reason: e instanceof Error ? e.message : String(e) }));
-  if (state.phase === "saved" && state.saved.id === saved.id) set({ ...state, send: result });
+  return sendNow((await saveReport(note, opts, true)).id);
+}
+
+/** Den gespeicherten Bericht senden und im Dialog zeigen, wie es ausging, solange er ihn zeigt. */
+export async function sendNow(id: string): Promise<SendState> {
+  const show = (send: SendState) => { if (state.phase === "saved" && state.saved.id === id) set({ ...state, send }); };
+  show({ kind: "sending" });
+  const result = await sendSaved(id).catch((e: unknown): SendState => ({ kind: "kept", reason: e instanceof Error ? e.message : String(e) }));
+  show(result);
   return result;
 }
 

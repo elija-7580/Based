@@ -331,6 +331,9 @@ function validSaved(s: SavedTabs | undefined): s is SavedTabs {
   return !!s && s.v === 1 && Array.isArray(s.tabs) && s.tabs.length > 0 && s.tabs.every((t) => typeof t?.id === "string" && Array.isArray(t.entries) && t.entries.length > 0);
 }
 
+/** So lange darf der Browser für einen Schritt brauchen, und so lange muss er ruhig sein, wenn mehrere zusammenkamen. */
+const RETURN_MS = 500, QUIET_MS = 150;
+
 /**
  * Tabs mit je eigenem Verlauf (wie Notion/Browser). `route`, `navigate`, `back`, `forward` betreffen den aktiven Tab.
  *
@@ -372,26 +375,29 @@ export class History {
     this.refresh();
     win.addEventListener("popstate", () => {
       const s = win.history.state as { b?: number } | null;
+      if (typeof s?.b === "number" && this.settling(s.b)) return;
+      if (this.returning) { clearTimeout(this.returning.timer); this.returning = undefined; } // eine Adresse von Hand geht vor
+      const allowed = this.allowed;
+      this.allowed = false;
       const tab = this.active;
-      const layer = typeof s?.b === "number" && s.b < this.pos ? backSteps.top() : undefined;
+      const layer = !allowed && typeof s?.b === "number" && s.b < this.pos ? backSteps.top() : undefined;
       if (layer) {
         // Der Browser ist schon einen Eintrag zurück; geschlossen wird nur die Ebene, die Ansicht bleibt.
-        this.win.history.pushState({ b: this.pos }, "", "#" + routeToHash(this.route));
-        return this.guarded([this.activeID], () => layer.close());
+        return this.returnFrom(s!.b!, () => this.guarded([this.activeID], () => layer.close()));
       }
       const manual = typeof s?.b !== "number" ? routeFromHash(win.location.hash) : undefined;
       const d = typeof s?.b !== "number" || s.b === this.pos ? 0 : s.b < this.pos ? -1 : 1;
       const to = manual ?? tab.entries[tab.index + d] ?? this.route, lost = this.leaving(to);
-      if (!sameRoute(to, this.route) && this.leaveGuard?.needs(lost)) {
-        // Der Browser ist schon gegangen: erst die Adresse der offenen Ansicht zurückholen, dann fragen. Ohne
-        // `history.go`, damit kein zweites popstate kommt; „Keep editing“ lässt alles, wie es war.
-        if (d < 0) this.win.history.pushState({ b: this.pos }, "", "#" + routeToHash(this.route));
-        else {
-          this.pos = s?.b ?? this.pos + 1;
-          this.syncURL();
+      if (!allowed && !sameRoute(to, this.route) && this.leaveGuard?.needs(lost)) {
+        // Der Browser ist schon gegangen: erst zur Adresse der offenen Ansicht zurück, dann fragen. Ein neuer Eintrag an
+        // ihrer Stelle schnitte ab, was danach kam, und Vor ginge nicht mehr (Astra, E16-016).
+        if (!manual) {
+          const by = s!.b! - this.pos;
+          return this.returnFrom(s!.b!, () => this.guarded(lost, () => { this.allowed = true; this.win.history.go(by); }));
         }
+        this.pos += 1;
+        this.syncURL();
         return this.guarded(lost, () => {
-          if (!manual) return this.step(d < 0 ? -1 : 1);
           this.push(this.active, manual);
           this.syncURL();
           this.changed();
@@ -413,6 +419,53 @@ export class History {
       this.refresh();
       for (const fn of this.listeners) fn();
     });
+  }
+
+  // MARK: Browserverlauf zurückholen
+
+  /** Unterwegs zur Stelle der offenen Ansicht. `straight`: bisher kam nichts dazwischen, die nächste Meldung ist die Ankunft. */
+  private returning: { straight: boolean; then: () => void; timer?: ReturnType<typeof setTimeout> } | undefined;
+  /** Der nächste Schritt des Browsers ist beantwortet und fragt nicht noch einmal. */
+  private allowed = false;
+
+  /** Den Browser von `at` zur offenen Ansicht zurückschicken; `then`, sobald er dort steht (er geht erst nach diesem Ereignis). */
+  private returnFrom(at: number, then: () => void) {
+    this.returning = { straight: true, then };
+    this.win.history.go(this.pos - at);
+    this.checkReturn(RETURN_MS);
+  }
+  /**
+   * Gehört das Ereignis noch zum Zurückholen? Drückt jemand dabei noch einmal Zurück, zählt auch das nicht als Schritt.
+   * Der Browser lässt dann Schritte aus: Es gilt, wo er steht, sobald er Ruhe gibt.
+   */
+  private settling(at: number): boolean {
+    const r = this.returning;
+    if (!r) return false;
+    if (r.straight && at === this.pos) this.returned();
+    else {
+      r.straight = false;
+      this.checkReturn(QUIET_MS);
+    }
+    return true;
+  }
+  private checkReturn(ms: number) {
+    const r = this.returning;
+    if (!r) return;
+    clearTimeout(r.timer);
+    r.timer = setTimeout(() => {
+      if (this.returning !== r) return;
+      const at = (this.win.history.state as { b?: number } | null)?.b;
+      if (typeof at !== "number" || at === this.pos) return this.returned();
+      r.straight = false;
+      this.win.history.go(this.pos - at);
+      this.checkReturn(RETURN_MS);
+    }, ms);
+  }
+  private returned() {
+    const r = this.returning;
+    this.returning = undefined;
+    clearTimeout(r?.timer);
+    r?.then();
   }
 
   // MARK: aktiver Tab
@@ -591,11 +644,15 @@ export class History {
 
   /** Tab schließen; nach dem letzten öffnet ein neuer Tab mit der Startseite – die App bleibt offen. */
   close(id: string = this.activeID) {
-    const i = this.list.findIndex((t) => t.id === id);
-    const shown = this.shown;
-    // Rückt nach der aktiven Hälfte ein dritter Tab nach, verschwindet auch die andere.
-    const next = (this.list[i + 1] ?? this.list[i - 1])?.id;
-    this.guarded(!shown.includes(id) ? [] : id === this.activeID && next !== this.opposite?.id ? shown : [id], () => this.closeNow(id));
+    const leaving = () => {
+      const i = this.list.findIndex((t) => t.id === id), shown = this.shown;
+      // Rückt nach der aktiven Hälfte ein dritter Tab nach, verschwindet auch die andere.
+      const next = (this.list[i + 1] ?? this.list[i - 1])?.id;
+      return !shown.includes(id) ? [] : id === this.activeID && next !== this.opposite?.id ? shown : [id];
+    };
+    const asked = leaving();
+    // Kam während der Frage ein Tab dazwischen, verschwände auch die andere Hälfte: Dann wird für sie gefragt (Astra, E16-010).
+    this.guarded(asked, () => leaving().every((t) => asked.includes(t)) ? this.closeNow(id) : this.close(id));
   }
   private closeNow(id: string) {
     const i = this.list.findIndex((t) => t.id === id);

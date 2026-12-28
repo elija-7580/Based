@@ -47,6 +47,8 @@ export function watchNewPages(client: Pick<StoreClient, "command" | "settled">, 
     if (read()[id] !== "cleared") return;
     await client.command({ op: "restoreUntouched", id });
     mark(id, "new");
+    // Inzwischen wieder verlassen: Darüber meldet der Verlauf nichts mehr (Astra, E16-017).
+    look();
   };
   const look = () => {
     const now = open();

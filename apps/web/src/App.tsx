@@ -498,7 +498,7 @@ export function App({ client, history }: { client: StoreClient; history: History
     if (info.target.closest(".wb-root")) return [];
     const hit = objectAt(info.target);
     if (hit) {
-      return objectMenu(hit.ref, hit.el, objectCtx).map((a) => ("separator" in a ? a : { label: a.label, ...(a.icon ? { icon: a.icon } : {}), ...(a.destructive ? { danger: true } : {}), run: a.run }));
+      return objectMenu(hit.ref, hit.el, objectCtx, hit.route).map((a) => ("separator" in a ? a : { label: a.label, ...(a.icon ? { icon: a.icon } : {}), ...(a.destructive ? { danger: true } : {}), run: a.run }));
     }
     const mod = shortcutLabel;
     const apple = /Mac|iPhone|iPad/.test(navigator.platform);
@@ -528,6 +528,8 @@ export function App({ client, history }: { client: StoreClient; history: History
       const a = matchShortcut(e);
       // Gast-Tab: nur suchen, lesen, sich bewegen (shell/guestScope.ts); der Rest bleibt beim Browser.
       if (!a || !guestAllowsShortcut(a.kind)) return;
+      // ⌥⌘5 kann eine Klammer schreiben und im Text zugleich eine Überschrift setzen: Dann hat der Editor sie genommen.
+      if (e.altKey && e.defaultPrevented && (a.kind === "back" || a.kind === "forward")) return;
       // BSD-310: ⌘W in der Desktop-App ans Menü durchlassen (kein preventDefault), sonst kommt „Close Tab“ nie an.
       if (menuOwnsShortcut(a, isTauri())) return;
       if (browserOwnsShortcut(a, hasAddressBar())) return;

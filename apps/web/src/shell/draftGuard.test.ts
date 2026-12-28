@@ -138,6 +138,7 @@ function browser(hash: string) {
       get state() { return entries[at]!.state; },
       replaceState(state: unknown, _t: string, url: string) { entries[at] = { state, hash: url }; },
       pushState(state: unknown, _t: string, url: string) { entries.splice(++at); entries.push({ state, hash: url }); },
+      go(d: number) { at += d; pop.forEach((f) => f()); },
     },
     addEventListener: (_: string, f: () => void) => pop.push(f),
   } as unknown as Pick<Window, "location" | "history" | "addEventListener">;

@@ -175,9 +175,9 @@ export function ReportsSection(_: SettingsSectionProps) {
         {reports === undefined ? null : reports.length === 0 ? (
           <Row label="No reports yet" hint={canReveal ? "Reports are saved in ~/.config/based/reports — agents list them with `based reports`." : `Reports are kept ${appShellPort() ? "on this device" : "in this browser"}.`} />
         ) : reports.map((r) => (
-          <Row key={r.id} label={r.note || "No description"} hint={`${when(r.createdAt)} · ${plural(r.events, "event")}${r.issues ? ` · ${plural(r.issues, "layout issue")}` : ""}${r.screenshot ? " · screenshot" : ""}`}>
+          <Row key={r.id} label={r.broken ? "This report can’t be read" : r.note || "No description"} hint={r.broken ? `${r.id} · Its file is damaged, so it can’t be sent.` : `${when(r.createdAt)} · ${plural(r.events, "event")}${r.issues ? ` · ${plural(r.issues, "layout issue")}` : ""}${r.screenshot ? " · screenshot" : ""}`}>
             <HStack gap={2}>
-              {canReveal ? <BasedButton label="Show in Finder" variant="ghost" onClick={() => void reveal(r.id)} /> : <BasedButton label="Save as file…" variant="ghost" onClick={() => void download(r.id)} />}
+              {canReveal ? r.broken ? null : <BasedButton label="Show in Finder" variant="ghost" onClick={() => void reveal(r.id)} /> : <BasedButton label="Save as file…" variant="ghost" onClick={() => void download(r.id)} />}
               <BasedButton label="Delete" variant="ghost" onClick={() => setDeleting(r)} />
             </HStack>
           </Row>

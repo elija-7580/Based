@@ -118,13 +118,13 @@ export function readObjectAttr(value: string | null | undefined): ObjectRef | un
  * Das Ding unter dem Zeiger: die innerste Zeile mit `data-object`, sonst ein Link der App (`<a href="#customer-…">`),
  * dessen Ziel ein Ding ist. So bekommen auch Zeilen, die schon als Link gebaut sind, ohne Zutun ihr Menü.
  */
-export function objectAt(target: Element | null): { ref: ObjectRef; el: HTMLElement } | undefined {
+export function objectAt(target: Element | null): { ref: ObjectRef; el: HTMLElement; /** Bei einem Link sein genaues Ziel, samt Reiter. */ route?: Route } | undefined {
   const tagged = target?.closest<HTMLElement>("[data-object]");
   const link = target?.closest<HTMLAnchorElement>("a[href^='#']");
   // Die innere Stelle gewinnt: ein Link in einer markierten Zeile meint das Ziel des Links.
   if (link && (!tagged || tagged.contains(link))) {
-    const ref = objectOfRoute(routeFromHash(link.getAttribute("href")!.slice(1)));
-    if (ref) return { ref, el: link };
+    const route = routeFromHash(link.getAttribute("href")!.slice(1)), ref = objectOfRoute(route);
+    if (ref) return { ref, el: link, route };
   }
   const ref = readObjectAttr(tagged?.dataset.object);
   return tagged && ref ? { ref, el: tagged } : undefined;
@@ -162,10 +162,9 @@ export const OBJECT_NOUN: Record<string, string> = {
 
 /**
  * Das Menü für ein Ding: Öffnen (mit Tab und Split, wenn es eine Seite hat), dann die Befehle der Art, dann „Copy
- * link“, Löschen zuletzt. Höchstens drei Gruppen (Apple HIG, Context menus).
+ * link“, Löschen zuletzt. „Open“ auf einem Link führt genau dorthin, wohin er zeigt (`route`; Astra, E16-024). Höchstens drei Gruppen (Apple HIG, Context menus).
  */
-export function objectMenu(ref: ObjectRef, el: HTMLElement, ctx: ObjectContext): Array<ObjectAction | { separator: true }> {
-  const route = routeOfObject(ref);
+export function objectMenu(ref: ObjectRef, el: HTMLElement, ctx: ObjectContext, route = routeOfObject(ref)): Array<ObjectAction | { separator: true }> {
   const open: ObjectAction[] = route
     ? [
       { label: "Open", icon: "forward", run: () => ctx.open(route) },

@@ -10,7 +10,7 @@ import { isTauri } from "../desktop.js";
 import { diagnosticsLog } from "./diagnostics.js";
 import { reportsChanged, reportStore } from "./reportStore.js";
 
-type Fetcher = (url: string, init: { method: string; headers: Record<string, string>; body: string }) => Promise<{ status: number; json(): Promise<unknown> }>;
+type Fetcher = (url: string, init: { method: string; headers: Record<string, string>; body: string; signal: AbortSignal }) => Promise<{ status: number; json(): Promise<unknown> }>;
 
 async function fetcher(): Promise<Fetcher> {
   if (isTauri()) {
@@ -27,15 +27,23 @@ const pngBase64 = (blob: Blob) => new Promise<string>((resolve, reject) => {
   r.readAsDataURL(blob);
 });
 
+/** Länger wartet ein Versuch nicht, Antwort eingeschlossen: Sonst hielte einer die ganze Warteschlange auf (Astra, E16-018). */
+const SEND_MS = 60_000;
+
 async function post(f: Fetcher, bundle: BugBundle, shot?: string): Promise<ReportSendResult> {
+  const limit = new AbortController();
+  const timer = setTimeout(() => limit.abort(), SEND_MS);
+  const late = new Promise<never>((_, reject) => { limit.signal.addEventListener("abort", () => reject(new Error("no complete answer in time"))); });
+  const answer = async () => {
+    const res = await f(REPORT_URL, { method: "POST", headers: { "content-type": "application/json" }, body: reportRequestBody(bundle, shot), signal: limit.signal });
+    return reportSendResult(res.status, await res.json().catch(() => undefined), bundle.id);
+  };
   try {
-    const res = await f(REPORT_URL, { method: "POST", headers: { "content-type": "application/json" }, body: reportRequestBody(bundle, shot) });
-    const body = await res.json().catch(() => undefined);
-    return reportSendResult(res.status, body, bundle.id);
+    return await Promise.race([answer(), late]);
   } catch (e) {
     diagnosticsLog.add("warning", `report send failed: ${e instanceof Error ? e.message : String(e)}`);
     return reportSendResult(0, undefined, bundle.id);
-  }
+  } finally { clearTimeout(timer); }
 }
 
 /** Ein Bündel senden; zu groß → ohne Bildschirmfoto noch einmal. */
@@ -51,17 +59,35 @@ export async function sendBundle(bundle: BugBundle, screenshot?: Blob, f?: Fetch
   return result;
 }
 
+/** `kept`: ging nicht und ließ sich auch nicht vormerken; er liegt nur hier (Astra, E16-006). */
+export type SendOutcome = ReportSendResult | { kind: "kept"; reason: string };
+
+const sending = new Map<string, Promise<SendOutcome>>();
 /**
- * Den gespeicherten Bericht `id` senden. Kommt er an (oder lehnt der Server ihn ab), raus aus der Warteschlange;
- * sonst hinein. Gibt das Ergebnis zurück.
+ * Den gespeicherten Bericht `id` senden. Er steht in der Warteschlange, bevor der erste Versuch beginnt, und verlässt
+ * sie, wenn er ankommt oder der Server ihn ablehnt. Gibt das Ergebnis zurück.
  */
-export async function sendSaved(id: string): Promise<ReportSendResult> {
+export function sendSaved(id: string): Promise<SendOutcome> {
+  const running = sending.get(id);
+  if (running) return running;
+  const job = sendQueued(id).finally(() => { sending.delete(id); });
+  sending.set(id, job);
+  return job;
+}
+async function sendQueued(id: string): Promise<SendOutcome> {
   const store = await reportStore();
   const saved = await store.load(id);
   if (!saved) return { kind: "rejected", status: 404 };
-  const result = await sendBundle(saved.bundle, saved.screenshot);
-  await store.queue(id, result.kind === "later");
+  /** Steht er danach in der Warteschlange (`on`)? Ging das Schreiben nicht, kann er seit dem Sichern schon darin stehen. */
+  const mark = (on: boolean) => store.queue(id, on).then(() => true, async (e: unknown) => {
+    diagnosticsLog.add("warning", `report outbox: ${e instanceof Error ? e.message : String(e)}`);
+    return on && (await store.queued().catch((): string[] => [])).includes(id);
+  });
+  const waits = await mark(true);
+  const sent = await sendBundle(saved.bundle, saved.screenshot);
+  const result: SendOutcome = sent.kind === "later" && !waits && !(await mark(true)) ? { kind: "kept", reason: sent.reason } : sent;
   if (result.kind === "later") retryLater(result.reason);
+  else if (result.kind !== "kept") await mark(false);
   diagnosticsLog.add(result.kind === "sent" ? "info" : "warning", `problem report ${id}: ${result.kind === "sent" ? `sent${result.duplicate ? " (already there)" : ""}` : result.kind === "later" ? `queued (${result.reason})` : result.kind}`);
   reportsChanged();
   return result;
@@ -93,11 +119,18 @@ export function flushReportOutbox(): Promise<void> {
   flushing ??= (async () => {
     try {
       const ids = await (await reportStore()).queued();
+      let unread = false;
       for (const id of ids) {
-        const r = await sendSaved(id);
-        if (r.kind === "later") return;
+        // Ein Bericht, der sich nicht lesen lässt, hält die anderen nicht auf (Astra, E16-019). Ist er kaputt, hilft auch
+        // kein neuer Versuch.
+        const r = await sendSaved(id).catch((e: unknown) => {
+          if (!(e instanceof SyntaxError)) unread = true;
+          diagnosticsLog.add("warning", `problem report ${id} can't be read: ${e instanceof Error ? e.message : String(e)}`);
+          return undefined;
+        });
+        if (r?.kind === "later") return;
       }
-      failures = 0;
+      if (unread) retryLater("storage"); else failures = 0;
     } catch (e) {
       retryLater("storage");
       diagnosticsLog.add("warning", `report outbox: ${e instanceof Error ? e.message : String(e)}`);

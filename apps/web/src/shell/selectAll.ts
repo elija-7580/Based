@@ -1,6 +1,8 @@
 // ⌘A wie in Notion: Es werden nur die Blöcke der Seite ausgewählt – nie Titel, Metazeile, Seitenleiste oder sonst
 // etwas von der Oberfläche. In einem Eingabefeld markiert ⌘A dessen Text (wie überall); im Seitentitel wählt ein
 // zweites ⌘A die Blöcke. Wo es keine Seite gibt (Home, Einstellungen), passiert nichts, statt alles blau zu färben.
+import { commandOnly } from "./shortcuts.js";
+
 export const SELECT_ALL_BLOCKS = "based:select-all-blocks";
 
 /** Felder ohne Text (Datei, Ankreuzfeld, Schalter): Darin gibt es nichts zu markieren. */
@@ -31,9 +33,10 @@ export function selectAllTarget(target: Element | null, doc: Document): "native"
   return editorAt(target, doc) ? "blocks" : "nothing";
 }
 
+/** Am Mac gehört ⌃A dem Text: Sprung an den Zeilenanfang (Astra, E16-026). */
 export function installSelectAll(win: Window): () => void {
   const onKey = (e: KeyboardEvent) => {
-    if (e.defaultPrevented || e.key.toLowerCase() !== "a" || !(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey) return;
+    if (e.defaultPrevented || e.key.toLowerCase() !== "a" || !(e.metaKey || (e.ctrlKey && !commandOnly())) || e.shiftKey || e.altKey) return;
     const doc = win.document;
     const target = e.target instanceof Element ? e.target : null, what = selectAllTarget(target, doc);
     if (what === "native") return;

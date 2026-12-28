@@ -319,5 +319,6 @@ export function validateSyncForm(input: { url: string; token: string }): SyncFor
   }
   if (url.protocol !== "https:" && url.protocol !== "http:") return { ok: false, field: "url", error: "The address must start with https:// or http://" };
   if (url.username || url.password) return { ok: false, field: "url", error: "Leave the token out of the address and put it in the Token field." };
+  if (url.search || url.hash || /[?#]$/.test(raw)) return { ok: false, field: "url", error: "Leave out everything from “?” or “#” on. The address ends before it." };
   return { ok: true, config: { url: raw.replace(/\/+$/, ""), token: input.token.trim() } };
 }

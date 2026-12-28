@@ -13,11 +13,14 @@ const OUTBOX = "outbox";
 export interface SavedReport extends BugBundleSummary {
   /** Ort für Menschen (Pfad im Dateisystem oder „this browser“). */
   where: string;
+  /** Der Ordner ist da, sein Inhalt lässt sich nicht lesen. */
+  broken?: true;
 }
 
 export interface ReportStore {
   readonly kind: "files" | "browser";
-  save(bundle: BugBundle, screenshot?: Blob): Promise<SavedReport>;
+  /** `send`: gleich in die Warteschlange, damit ein Neuladen vor dem ersten Versuch den Wunsch nicht verliert. */
+  save(bundle: BugBundle, screenshot?: Blob, send?: boolean): Promise<SavedReport>;
   list(): Promise<SavedReport[]>;
   load(id: string): Promise<{ bundle: BugBundle; screenshot?: Blob } | undefined>;
   remove(id: string): Promise<void>;
@@ -46,10 +49,12 @@ async function fileStore(): Promise<ReportStore> {
   const where = async (id: string) => join(home, dir(id));
   return {
     kind: "files",
-    async save(bundle, screenshot) {
+    async save(bundle, screenshot, send) {
       await fs.mkdir(dir(bundle.id), { baseDir, recursive: true });
       if (screenshot) await fs.writeFile(`${dir(bundle.id)}/screenshot.png`, new Uint8Array(await screenshot.arrayBuffer()), { baseDir });
       await fs.writeTextFile(`${dir(bundle.id)}/report.json`, JSON.stringify(bundle, null, 1), { baseDir });
+      // Ging nur die Marke nicht, ist der Bericht trotzdem gesichert; das Senden merkt ihn noch einmal vor.
+      if (send) await fs.writeTextFile(`${dir(bundle.id)}/${OUTBOX}`, "", { baseDir }).catch(() => undefined);
       return { ...summarizeBundle(bundle), where: await where(bundle.id) };
     },
     async list() {
@@ -59,8 +64,10 @@ async function fileStore(): Promise<ReportStore> {
         if (!e.isDirectory || !/^[\w-]{1,80}$/.test(e.name)) continue;
         try {
           const b = parseBugBundle(JSON.parse(await fs.readTextFile(`${dir(e.name)}/report.json`, { baseDir })));
-          if (b) out.push({ ...summarizeBundle(b), where: await where(e.name) });
-        } catch { /* halbes Bündel überspringen */ }
+          if (b) { out.push({ ...summarizeBundle(b), where: await where(e.name) }); continue; }
+        } catch { /* halbes Bündel */ }
+        // Zeigen statt verschweigen: Er lässt sich ansehen und löschen (Astra, E16-019).
+        out.push({ id: e.name, createdAt: "", note: "", events: 0, issues: 0, screenshot: false, realText: false, where: await where(e.name), broken: true });
       }
       return sortNewest(out);
     },
@@ -85,6 +92,7 @@ async function fileStore(): Promise<ReportStore> {
     // BSD-632: Warteschlange = leere Datei `outbox` im Bericht-Ordner (bleibt beim Neustart, liest sich ohne App).
     async queue(id, on) {
       const marker = `${dir(id)}/${OUTBOX}`;
+      if (on && !(await fs.exists(dir(id), { baseDir }))) return; // inzwischen gelöscht
       if (on) await fs.writeTextFile(marker, "", { baseDir });
       else if (await fs.exists(marker, { baseDir })) await fs.remove(marker, { baseDir });
     },
@@ -135,8 +143,8 @@ function browserStore(): ReportStore {
   const where = "this browser";
   return {
     kind: "browser",
-    async save(bundle, screenshot) {
-      const row: Row = { id: bundle.id, bundle, ...(screenshot ? { screenshot } : {}) };
+    async save(bundle, screenshot, send) {
+      const row: Row = { id: bundle.id, bundle, ...(screenshot ? { screenshot } : {}), ...(send ? { outbox: true } : {}) };
       await tx("readwrite", (s) => s.put(row));
       return { ...summarizeBundle(bundle), where };
     },
@@ -152,10 +160,16 @@ function browserStore(): ReportStore {
       await tx("readwrite", (s) => s.delete(safeID(id)));
     },
     async queue(id, on) {
-      const r = await tx<Row | undefined>("readonly", (s) => s.get(safeID(id)) as IDBRequest<Row | undefined>);
-      if (!r) return;
-      const { outbox: _old, ...rest } = r;
-      await tx("readwrite", (s) => s.put(on ? { ...rest, outbox: true } : rest));
+      // Lesen und Schreiben in einem Zug: Ein Bericht, den ein anderes Fenster gerade löscht, kommt nicht wieder (Astra, E16-005).
+      await tx<Row | undefined>("readwrite", (s) => {
+        const read = s.get(safeID(id)) as IDBRequest<Row | undefined>;
+        read.onsuccess = () => {
+          if (!read.result) return;
+          const { outbox: _old, ...rest } = read.result;
+          s.put(on ? { ...rest, outbox: true } : rest);
+        };
+        return read;
+      });
     },
     async queued() {
       if (await idbMissing(DB)) return [];

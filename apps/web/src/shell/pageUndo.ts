@@ -17,14 +17,16 @@ import type { UndoableCommand } from "../worker/protocol.js";
 
 export type WayBack = { op: "restore"; ids: string[] } | { op: "undoStep"; step: string } | (() => Promise<unknown>);
 
+export type Redone = Partial<Pick<PageStep, "undo" | "text" | "reopen">>;
+
 export interface PageStep {
   /** Satz im Hinweis; ohne ihn bleibt der Schritt still und nur ⌘Z nimmt ihn zurück (Umsortieren, Umbenennen). */
   text?: string | undefined;
   /** Was geschah, wenn der Bereich seinen eigenen Hinweis zeigt: steht nach einem späten ⌘Z hinter „Undone“. */
   label?: string | undefined;
   undo: WayBack;
-  /** Dasselbe noch einmal tun (⇧⌘Z). Antwort: der neue Weg zurück, falls er sich geändert hat. */
-  redo?: (() => Promise<WayBack | void>) | undefined;
+  /** Dasselbe noch einmal tun (⇧⌘Z). Antwort: was sich am Schritt geändert hat (Weg zurück, Anzahl im Satz). Geschah nichts, scheitert es. */
+  redo?: (() => Promise<Redone | void>) | undefined;
   /** `false`: der Schritt lässt sich nicht mehr zurücknehmen (die Mail ist inzwischen gesendet). */
   valid?: (() => boolean) | undefined;
   /** Zeitpunkt in ms: ein jüngerer Schritt in der offenen Datenbank geht vor. */
@@ -58,12 +60,20 @@ const set = (next: readonly PageStep[]) => { steps = next; listeners.forEach((l)
 const dialogOpen = () => typeof document !== "undefined" && document.querySelector("dialog[open]") !== null;
 const push = (s: Omit<PageStep, "seq" | "at" | "inDialog">) => set([...steps, { ...s, inDialog: dialogOpen(), at: Date.now(), seq: ++seq }].slice(-MAX_STEPS));
 /** Ein neuer Schritt: was davor zurückgenommen wurde, lässt sich danach nicht mehr wiederholen (wie überall am Mac). */
-const add = (s: Omit<PageStep, "seq" | "at" | "inDialog">) => { undone = []; push(s); };
+const add = (s: Omit<PageStep, "seq" | "at" | "inDialog">) => { undone = []; actions += 1; push(s); };
+/** Zählt neue Handlungen: Was davor zurückging und erst danach fertig wird, lässt sich nicht mehr wiederholen (Astra, E16-003). */
+let actions = 0;
+const nothing = () => new Error("Nothing to redo.");
 
 /** Seiten wurden in den Papierkorb gelegt (nachdem der Worker-Befehl abgeschickt ist). */
 export function movedToTrash(ids: readonly string[], reopen?: string, client?: StoreClient): void {
   if (ids.length) add({ text: trashedText(ids.length), undo: { op: "restore", ids: [...ids] }, reopen,
-    ...(client ? { redo: async () => { await client.command({ op: "trash", ids: [...ids] }); } } : {}) });
+    // Nur was diesmal wirklich ging, geht mit dem nächsten ⌘Z zurück (Astra, E16-001).
+    ...(client ? { redo: async () => {
+      const again = await client.command<unknown>({ op: "trash", ids: [...ids] }), moved = Array.isArray(again) ? again as string[] : [...ids];
+      if (!moved.length) throw nothing();
+      return { undo: { op: "restore", ids: moved }, text: trashedText(moved.length), reopen: reopen && moved.includes(reopen) ? reopen : undefined };
+    } } : {}) });
 }
 
 /**
@@ -86,7 +96,12 @@ export async function trashedOf(client: StoreClient, ids: readonly string[], reo
 
 /** Ein Chat wurde gelöscht (Chats kommen nicht in den Papierkorb): `step` holt ihn zurück. */
 export function chatDeleted(step: string, after?: () => void, again?: () => Promise<string | undefined>): void {
-  add({ text: "Chat deleted", undo: { op: "undoStep", step }, after, ...(again ? { redo: async () => wayBack(await again()) } : {}) });
+  add({ text: "Chat deleted", undo: { op: "undoStep", step }, after, ...(again ? { redo: async () => {
+    // Ohne neue Kennung zeigte der Rückweg auf das erste Löschen (Astra, E16-004).
+    const undo = wayBack(await again());
+    if (!undo) throw nothing();
+    return { undo };
+  } } : {}) });
 }
 
 export interface UndoOptions extends Pick<PageStep, "label" | "valid"> {
@@ -101,15 +116,17 @@ export interface UndoOptions extends Pick<PageStep, "label" | "valid"> {
 export function offerUndo(text: string | undefined, undo: () => Promise<unknown>, { label, valid, redo }: UndoOptions = {}): () => Promise<void> {
   add({ text, undo, label, valid, redo: redo && (async () => { await redo(); }) });
   const mine = seq;
-  return async () => {
+  // In die Reihe wie ⌘Z: Läuft dort noch etwas, kommt dieser danach, und ⇧⌘Z meint zuerst ihn (Astra, E16-012).
+  return () => inLine(async () => {
     const step = steps.find((s) => s.seq === mine);
     if (!step) return;
     set(steps.filter((s) => s.seq !== mine));
-    const job = undo().then(() => tookBack(step), () => { putBack(step); failListeners.forEach((l) => l()); });
-    // Ein ⇧⌘Z gleich danach wartet, bis der Schritt zurückgenommen ist.
-    void inLine(() => job);
-    await job;
-  };
+    const failed = () => failListeners.forEach((l) => l());
+    // Inzwischen nicht mehr zurückzunehmen (die Mail ist unterwegs): wie bei ⌘Z nichts mehr ausführen (Astra, E16-011).
+    if (!(step.valid?.() ?? true)) return failed();
+    const at = actions;
+    await undo().then(() => tookBack(step, at), () => { putBack(step); failed(); });
+  });
 }
 
 const wayBack = (step: string | undefined): WayBack | undefined => (step ? { op: "undoStep", step } : undefined);
@@ -119,9 +136,9 @@ function addCommand(client: StoreClient, command: UndoableCommand, step: string,
   add({ text, label, undo: { op: "undoStep", step }, after, redo: async () => {
     const again = await client.command<{ step?: string } | undefined>({ op: "undoable", command });
     const back = wayBack(again?.step);
-    if (!back) throw new Error("Nothing to redo.");
+    if (!back) throw nothing();
     after?.();
-    return back;
+    return { undo: back };
   } });
 }
 
@@ -171,7 +188,15 @@ export async function changeEventsUndoable(client: StoreClient, changes: EventCh
     if (step && await client.command<boolean>({ op: "undoStep", step }) === false) throw new Error("It has changed since.");
     step = undefined;
     await also.undo();
-  }, { label, redo: async () => { if (changes.length) step = await run(); await also.redo(); } });
+  }, { label, redo: async () => {
+    if (changes.length && !step) step = await run();
+    try { await also.redo(); }
+    catch (e) {
+      // Der verbundene Kalender nahm es nicht: auch hier zurück, sonst stünde die Hälfte ohne Rückweg da (Astra, E16-002).
+      if (step && await client.command<boolean>({ op: "undoStep", step }).catch(() => false) !== false) step = undefined;
+      throw e;
+    }
+  } });
 }
 
 /** Der letzte Schritt (noch nicht zurückgenommen), sonst `undefined`. Was inzwischen nicht mehr geht, zählt nicht. */
@@ -212,7 +237,8 @@ let line: Promise<unknown> = Promise.resolve();
 let running = 0;
 function inLine<T>(job: () => Promise<T>): Promise<T> {
   running += 1;
-  const p = line.then(job).finally(() => { running -= 1; });
+  // Läuft gerade nichts, beginnt er sofort: Der Schritt ist weg, bevor ein zweiter Klick ihn noch einmal nimmt.
+  const p = (running > 1 ? line.then(job) : job()).finally(() => { running -= 1; });
   line = p.catch(() => undefined);
   return p;
 }
@@ -226,17 +252,18 @@ export const undoBusy = (): boolean => running > 0;
 export const undoNext = (run: (step: PageStep) => Promise<boolean>): Promise<{ step: PageStep; result: "done" | "changed" | "failed" } | undefined> => inLine(async () => {
   const step = takeStep();
   if (!step) return undefined;
+  const at = actions;
   try {
     if (!(await run(step))) return { step, result: "changed" };
-    tookBack(step);
+    tookBack(step, at);
     return { step, result: "done" };
   } catch { putBack(step); return { step, result: "failed" }; }
 });
 export const redoNext = (): Promise<PageStep | undefined> => inLine(redoStep);
 
-/** Zurückgenommen: ab jetzt lässt er sich wiederholen. */
-export function tookBack(step: PageStep): void {
-  if (step.redo) undone = [...undone, step].slice(-MAX_STEPS);
+/** Zurückgenommen: ab jetzt lässt er sich wiederholen, außer es geschah seit `at` etwas Neues. */
+export function tookBack(step: PageStep, at = actions): void {
+  if (step.redo && at === actions) undone = [...undone, step].slice(-MAX_STEPS);
 }
 
 export const nextRedo = (): PageStep | undefined => undone[undone.length - 1];
@@ -246,12 +273,12 @@ export async function redoStep(): Promise<PageStep | undefined> {
   const step = nextRedo();
   if (!step?.redo) return undefined;
   const before = undone = undone.slice(0, -1);
-  let back: WayBack | void;
+  let now: Redone | void;
   // Gescheitert: ⇧⌘Z meint beim nächsten Mal wieder diesen, außer es kam inzwischen etwas Neues dazu.
-  try { back = await step.redo(); } catch (e) { if (undone === before && mayRetry(step)) undone = [...before, step]; throw e; }
+  try { now = await step.redo(); } catch (e) { if (undone === before && mayRetry(step)) undone = [...before, step]; throw e; }
   const { seq: _seq, at: _at, inDialog: _inDialog, ...rest } = step;
   // Der Bereich zeigt beim Wiederholen keinen eigenen Hinweis: dann sagt ihn der gemeinsame.
-  push({ ...rest, text: step.text ?? step.label, ...(back ? { undo: back } : {}) });
+  push({ ...rest, text: step.text ?? step.label, ...now });
   return lastStep();
 }
 

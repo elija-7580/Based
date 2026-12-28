@@ -62,7 +62,7 @@ export interface KeyLike {
  * Am Mac gehört ⌃ dem Text (⌃K löscht bis zum Zeilenende, ⌃N und ⌃P wechseln die Zeile): dort zählt nur ⌘. Ferngesteuerte
  * Browser geben sich als Mac aus, drücken aber die Tasten des Rechners, auf dem sie laufen (Linux: Strg).
  */
-const commandOnly = () => isApple() && !globalThis.navigator?.webdriver;
+export const commandOnly = () => isApple() && !globalThis.navigator?.webdriver;
 
 export function matchShortcut(e: KeyLike, { apple = commandOnly() }: { apple?: boolean } = {}): ShortcutAction | undefined {
   const mod = e.metaKey || (e.ctrlKey && !apple);
@@ -72,6 +72,8 @@ export function matchShortcut(e: KeyLike, { apple = commandOnly() }: { apple?: b
   // ⌥ verändert e.key auf dem Mac (⌥N → „˜“): für ⌥⌘N den physischen Code nehmen.
   if (e.altKey && !e.shiftKey && (code === "KeyN" || k === "n")) return { kind: "newPage" };
   if (e.altKey && e.shiftKey && (code === "KeyM" || k === "m")) return { kind: "voiceNote" };
+  // Belegungen, die „[“ und „]“ erst mit ⌥ schreiben: ⌘ und das Zeichen gelten auch dort (Astra, E16-027).
+  if (apple && e.altKey && !e.shiftKey && (k === "[" || k === "]")) return { kind: k === "[" ? "back" : "forward" };
   if (e.altKey) return undefined;
   if (e.shiftKey) {
     if (code === "KeyL" || k === "l") return { kind: "toggleTheme" };
