@@ -78,18 +78,20 @@ export function pasteValue(p: PropertySchema, raw: string): PropertyValue | null
   if (!pasteable(p)) return undefined;
   if (TEXT_TYPES.has(p.type)) return parseTextInput(p.type, raw, p.numberFormat);
   const s = raw.trim();
-  if (p.type === "checkbox") return pv("checkbox", /^(yes|true|1|✓|☑|x|checked)$/i.test(s));
+  if (p.type === "checkbox") return /^(yes|y|true|1|✓|✔|☑|✅|x|checked|ja|wahr)$/i.test(s) ? pv("checkbox", true)
+    : /^(|no|n|false|0|☐|✗|-|unchecked|nein|falsch)$/i.test(s) ? pv("checkbox", false) : undefined;
   if (s === "") return null;
   return parseCSVValue(s, p);
 }
 
 /**
  * Einfügen planen: Kopiertes Raster ab der linken oberen Zelle; ein einzelner Wert füllt einen gewählten Bereich ganz
- * (wie Notion). Liefert die Zellen-Änderungen; über das Ende der Zeilen/Spalten hinaus wird abgeschnitten.
+ * (wie Notion). Liefert die Zellen-Änderungen; über das Ende der Zeilen/Spalten hinaus wird abgeschnitten. `skipped`
+ * bekommt jede Zelle, die ihren Wert behält, weil der Text nicht passt.
  */
 export function planPaste(
   grid: readonly (readonly string[])[], target: { r0: number; r1: number; c0: number; c1: number },
-  order: readonly string[], props: readonly PropertySchema[],
+  order: readonly string[], props: readonly PropertySchema[], skipped?: (p: PropertySchema, raw: string) => void,
 ): { rowID: string; propertyID: string; value: PropertyValue | null }[] {
   if (!grid.length) return [];
   const single = grid.length === 1 && grid[0]!.length === 1;
@@ -106,6 +108,7 @@ export function planPaste(
       if (raw === undefined) continue;
       const value = pasteValue(p, raw);
       if (value !== undefined) out.push({ rowID, propertyID: p.id, value });
+      else skipped?.(p, raw);
     }
   }
   return out;

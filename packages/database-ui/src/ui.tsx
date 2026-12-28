@@ -8,7 +8,7 @@ import { optionTone } from "./logic/values.js";
 
 // MARK: Popover
 
-interface StackEntry { el: HTMLElement; anchor: Element | null; close: (by?: "escape") => void }
+interface StackEntry { el: HTMLElement; anchor: Element | null; close: (by?: "escape") => void | false }
 const stack: StackEntry[] = [];
 let listening = false;
 
@@ -36,16 +36,32 @@ export function dismissedPopover(): boolean {
 
 function onPointerDown(e: Event) {
   dismissed = false;
+  refused = false;
   if (held) return;
   const top = stack[stack.length - 1];
   const t = e.target as Node | null;
   if (!top || !t) return;
   if (top.el.contains(t) || top.anchor?.contains(t)) return;
   dismissed = true;
-  top.close();
+  // Bleibt das Feld offen (eine Zahl, die keine ist), gilt der Klick nur ihm: Er öffnet nicht nebenbei das nächste Feld,
+  // das diesem den Platz nähme.
+  if (top.close() !== false) return;
+  refused = true;
+  e.preventDefault();
+  e.stopPropagation();
 }
+let refused = false;
+function onClick(e: Event) {
+  if (!refused) return;
+  refused = false;
+  e.preventDefault();
+  e.stopPropagation();
+}
+/** Wird gerade ein Zeichen zusammengesetzt (Japanisch, Chinesisch, Akzente)? Dann gehören Enter und Escape der Eingabehilfe. */
+export const composing = (e: { keyCode: number; nativeEvent?: { isComposing: boolean }; isComposing?: boolean }): boolean =>
+  (e.nativeEvent ?? e).isComposing === true || e.keyCode === 229;
 function onKey(e: KeyboardEvent) {
-  if (e.key !== "Escape" || held) return;
+  if (e.key !== "Escape" || held || composing(e)) return;
   const top = stack[stack.length - 1];
   if (!top) return;
   e.stopPropagation();
@@ -56,6 +72,9 @@ function listen() {
   if (listening || typeof document === "undefined") return;
   listening = true;
   document.addEventListener("mousedown", onPointerDown, true);
+  document.addEventListener("click", onClick, true);
+  // Losgelassen, ohne dass ein Klick daraus wurde (Ziehen): Der nächste ist wieder ein gewöhnlicher.
+  document.addEventListener("mouseup", () => { setTimeout(() => { refused = false; }, 0); }, true);
   document.addEventListener("keydown", onKey, true);
 }
 
@@ -63,8 +82,8 @@ export type Anchor = HTMLElement | DOMRect | { x: number; y: number };
 
 export interface PopoverProps {
   anchor: Anchor;
-  /** `escape`: mit der Taste geschlossen; sonst durch einen Klick daneben. */
-  onClose: (by?: "escape") => void;
+  /** `escape`: mit der Taste geschlossen; sonst durch einen Klick daneben. `false`: Es bleibt offen, der Klick ist damit verbraucht. */
+  onClose: (by?: "escape") => void | false;
   children: ReactNode;
   label?: string;
   className?: string;
@@ -184,7 +203,7 @@ export function Popover({ anchor, onClose, children, label, className, matchWidt
       // sind. Ein Feld, das aus dem Dokument fällt, meldet keins, und das Getippte wäre weg.
       const field = document.activeElement;
       if (field instanceof HTMLElement && field.matches("input, textarea") && el.contains(field)) field.blur();
-      closeRef.current(by);
+      return closeRef.current(by);
     } };
     stack.push(entry);
     // ⇧F10 drückt den „⋯“-Knopf der Zeile, der Fokus stand aber auf Karte oder Raster: dorthin geht er zurück. Am Knopf
@@ -220,8 +239,8 @@ export function Popover({ anchor, onClose, children, label, className, matchWidt
 }
 
 /** Enter in einem Feld, das beim Verlassen speichert: speichern, das Menü bleibt offen. */
-export function leaveOnEnter(e: { key: string; currentTarget: HTMLElement; preventDefault(): void; nativeEvent: { isComposing: boolean } }) {
-  if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+export function leaveOnEnter(e: { key: string; keyCode: number; currentTarget: HTMLElement; preventDefault(): void; nativeEvent: { isComposing: boolean } }) {
+  if (e.key !== "Enter" || composing(e)) return;
   e.preventDefault();
   e.currentTarget.blur();
 }
