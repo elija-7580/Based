@@ -87,7 +87,7 @@ class BoardWriter(context: Context, val edit: BoardModel.Edit, private val k: Do
         filters = arrayOf(InputFilter { source, start, end, old, from, to ->
             val new = source.subSequence(start, end)
             if (closed) old.subSequence(from, to)
-            else if (edit.single != true || new.none { it == '\n' || it == '\r' }) null
+            else if (edit.single != true || new.none { it == '\n' || it == '\r' || it == '\u2028' || it == '\u2029' }) null
             // Return of a keyboard that knows no "Done". Not at once: the text is just being changed.
             else if (new.toString() == "\n") { post { done(false) }; old.subSequence(from, to) }
             else boardFlat(new)

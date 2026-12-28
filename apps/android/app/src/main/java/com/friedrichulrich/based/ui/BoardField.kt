@@ -230,6 +230,8 @@ class BoardField(context: Context, private val store: Store, private val doc: Bo
         if (old?.tool != next.tool || old.hand != next.hand || old.present != next.present || old.readOnly != next.readOnly) last = null
         // Nothing can be changed from here on: what the finger has begun ends.
         if (next.readOnly == true && old?.readOnly != true || next.present != null && old?.present == null) letGo()
+        // The field closes first, or the place to go to would still wait for it.
+        if (next.edit == null && writer != null) write(null)
         val look = next.look
         if (look != null) { if (look.rev != looked) go(look) else if (uncovers) report() }
         else if (looked != 0 || old == null) { looked = 0; greet() }
@@ -757,7 +759,7 @@ class BoardField(context: Context, private val store: Store, private val doc: Bo
                 val frame = doc.over.selection?.let(sight::place)
                 if (now.tool != "select" || !doc.over.handles || frame == null) return false
                 val inside = frame.holds(point)
-                val room = if (inside) min(22.0, min(frame.w, frame.h) / 5) else 22.0
+                val room = if (inside) min(22.0, min(frame.w, frame.h) / 5) else 24.0
                 // Those that are drawn, and they are drawn around it with a distance of 2.
                 val near = boardHandles(frame, min(frame.w, frame.h) >= 32).minBy { it.far(point) }
                 drag = if (near.far(point) <= room) Drag(near, near.x - point.x, near.y - point.y, grab = false, begun = false)
@@ -966,7 +968,7 @@ class BoardField(context: Context, private val store: Store, private val doc: Bo
     private fun tapped(point: BoardPoint) {
         // Beside the text it is done.
         if (writer != null) { hand(false); return }
-        if (looked == 0 || doc.renews) return
+        if (looked == 0 || !doc.whole || doc.renews) return
         val now = SystemClock.uptimeMillis()
         val first = last
         if (first != null && now - first.time < 350 && first.sight == sight && first.at.far(point) < 24 && model?.present == null) {

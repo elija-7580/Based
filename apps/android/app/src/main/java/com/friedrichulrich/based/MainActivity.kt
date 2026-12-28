@@ -144,7 +144,8 @@ class MainActivity : ComponentActivity() {
     }
     private fun held(id: String): InputStream? = picked.remove(id)?.let { runCatching { contentResolver.openInputStream(it) }.getOrNull() }
     private fun pick(body: JsonObject, reply: (Any?, String?) -> Unit) {
-        picking?.invoke(emptyList<Any>(), null)
+        // One choice at a time: the files of the first would land in the second field.
+        if (picking != null) { reply(emptyList<Any>(), null); return }
         picking = reply
         val kinds = body["accept"].text.orEmpty().split(",").map { it.trim().lowercase() }.filter { it.isNotEmpty() }
             .map { if (it.startsWith(".")) MimeTypeMap.getSingleton().getMimeTypeFromExtension(it.drop(1)) ?: "*/*" else it }.distinct()
@@ -175,7 +176,9 @@ class MainActivity : ComponentActivity() {
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
             val density = resources.displayMetrics.density
-            safe = floatArrayOf(bars.top / density, bars.right / density, bars.bottom / density, bars.left / density)
+            // Held sideways, the camera and the bar of Android lie at the sides. Everything of ours stands between them.
+            root.setPadding(bars.left, 0, bars.right, 0)
+            safe = floatArrayOf(bars.top / density, 0f, bars.bottom / density, 0f)
             keyboard = ime.bottom / density
             settle()
             insets
@@ -313,7 +316,7 @@ class MainActivity : ComponentActivity() {
         // A keyboard of one of our own screens is none of its business.
         val lifted = if (typing && !view.gives) (keyboard * density).toInt() else 0
         // The wide layout knows nothing of the clock and the bar of Android. There it lies between them.
-        shell.wide = bars == null && shell.ready && !shell.starts && isWide(root.width / density, root.height / density)
+        shell.wide = bars == null && shell.ready && !shell.starts && isWide((root.width - root.paddingLeft - root.paddingRight) / density, root.height / density)
         val edge = if (shell.wide) safe.map { (it * density).toInt() } else listOf(0, 0, 0, 0)
         val room = view.layoutParams as FrameLayout.LayoutParams
         val wants = listOf(edge[3], edge[0], edge[1], maxOf(edge[2], lifted))
@@ -378,8 +381,8 @@ class MainActivity : ComponentActivity() {
             "menu" -> {
                 val items = read<List<MenuItem>>(body["items"])
                 val at = read<BarsState.Rect>(body["at"])
-                if (items == null || at == null) reply(-1, null)
-                else { shell.menu?.done?.invoke(-1); shell.menu = Shell.MenuAsk(items, at) { reply(it, null) } }
+                if (items.isNullOrEmpty() || at == null) reply(-1, null)
+                else { shell.menu?.done?.invoke(-1); shell.menu = Shell.MenuAsk(items, at, once { reply(it, null) }) }
             }
             "confirm" -> {
                 val ask = read<Confirm>(body["ask"]) ?: return reply(false, null)
@@ -481,7 +484,7 @@ class MainActivity : ComponentActivity() {
         }
 
         override fun onShowFileChooser(view: WebView, done: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
-            chosen?.onReceiveValue(null)
+            if (chosen != null) return false
             chosen = done
             return try {
                 files.launch(params.createIntent().apply { if (params.mode == FileChooserParams.MODE_OPEN_MULTIPLE) putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true) })

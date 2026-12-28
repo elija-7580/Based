@@ -256,7 +256,7 @@ private fun Activity(shell: Shell, doc: PageDoc, model: TalkModel, ask: (Asked) 
                 Words(post.line + " · " + post.`when`, Modifier.weight(1f), Type.sub, palette.quiet)
                 SignView("chevron.right", size = 15.dp, color = palette.quiet)
             } else Row(led.padding(vertical = 10.dp), Arrangement.spacedBy(12.dp)) {
-                LetterMark(post.who.take(1).uppercase())
+                LetterMark(firstLetter(post.who))
                 Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
                     Row(Modifier.heightIn(min = 28.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
                         Words(post.who, style = Type.sub.semi(), lines = 1)

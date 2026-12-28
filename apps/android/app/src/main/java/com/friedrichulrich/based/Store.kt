@@ -81,6 +81,10 @@ class Turns {
 
     /** False when a message is missing that was never sent. */
     fun take(patch: TurnsPatch): Boolean {
+        // Checked before anything changes: a gap keeps what stands, and the words of another conversation never come along.
+        val come = patch.set.mapTo(HashSet()) { it.id }
+        if (patch.order.any { it !in come && (patch.chat != chat || it !in held) }) return false
+        if (patch.chat != chat) held.clear()
         for (next in patch.set) held[next.id]?.let { it.model = next } ?: run { held[next.id] = Turn(next) }
         val order = patch.order.mapNotNull { held[it] }
         held.keys.retainAll(patch.order.toSet())

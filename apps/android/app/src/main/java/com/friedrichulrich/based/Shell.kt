@@ -51,6 +51,8 @@ class Shell(val context: Context, val scope: CoroutineScope, val haptics: Haptic
     var scrolled by mutableStateOf(false)
     /** Grows when the open screen shall go to its top. */
     var tops by mutableIntStateOf(0); private set
+    /** What stands in the search field. */
+    var searched by mutableStateOf("")
     var menu by mutableStateOf<MenuAsk?>(null)
     var confirm by mutableStateOf<ConfirmAsk?>(null)
     /** The table a new phone shows until the first question can be read. */
@@ -89,8 +91,9 @@ class Shell(val context: Context, val scope: CoroutineScope, val haptics: Haptic
     fun show(next: BarsState?) {
         val old = bars
         bars = next
-        if (next == null) { slide = null; store.reset(); return }
+        if (next == null) { slide = null; searched = ""; store.reset(); return }
         haptics.enabled = next.still != true
+        if (next.screen != "search" && !next.covered) searched = ""
         next.room?.let { if (old?.room != it) store.enter(it) }
         if (heading == next.tab) heading = null
         next.screen?.let { store.mark(it, next.root == true); if (next.root == true && it != "search") firsts[next.tab] = it }
@@ -255,3 +258,6 @@ class Shell(val context: Context, val scope: CoroutineScope, val haptics: Haptic
         fun draws(screen: String?) = screen != null && (screen == "home" || screen == "inbox" || screen == "search" || isDeep(screen))
     }
 }
+
+/** A menu closes after a choice: only the first of the two answers counts. */
+internal fun <T> once(done: (T) -> Unit): (T) -> Unit { var open = true; return { if (open) { open = false; done(it) } } }

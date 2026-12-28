@@ -266,13 +266,20 @@ function useNativeTurns(input: TurnsInput) {
     return out;
   });
 
+  const sends = useRef(0), refused = useRef(0);
+  useEffect(() => { refused.current = 0; }, [chat]);
   const send = useEffectEvent(() => {
     const turns = build().map((t) => ({ ...t, id: turnKey(chat, t.id) })), next = JSON.stringify([chat, turns.map((t) => t.id)]), set = turns.filter((t) => { const text = JSON.stringify(t), same = sent.current.get(t.id) === text; sent.current.set(t.id, text); return !same; });
     if (next === order.current && !set.length) return;
     order.current = next;
     const here = new Set(turns.map((t) => t.id));
     for (const id of sent.current.keys()) if (!here.has(id)) sent.current.delete(id);
-    sendPart("turns", { page: PAGE, chat, order: turns.map((t) => t.id), set } satisfies TurnsPatch);
+    const now = ++sends.current;
+    // Nahm die Hülle es nicht an, fehlt ihr etwas: Dann bekommt sie den ganzen Verlauf noch einmal, höchstens dreimal hintereinander.
+    sendPart("turns", { page: PAGE, chat, order: turns.map((t) => t.id), set } satisfies TurnsPatch, () => {
+      sent.current.clear(); order.current = "";
+      if (now === sends.current && ++refused.current <= 3) setTimeout(() => { if (now === sends.current) send(); }, 300 * refused.current);
+    });
   });
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined), late = useRef(0);
   // Eine laufende Antwort ändert sich mit jedem Wort; die Hülle bekommt sie höchstens alle 80 ms.
@@ -291,7 +298,12 @@ function useNativeTurns(input: TurnsInput) {
     details,
     /** Die ganze Ausgabe eines Schritts, nicht nur ihr Anfang. */
     whole: (id: string, step: string) => setWhole((now) => new Set(now).add(id + "\n" + step)),
-    version: (id: string, at: number) => setVersions((now) => ({ ...now, [id]: at })),
+    // Auf der neuesten Fassung bleibt man auf der neuesten: Kommt nach „Regenerate“ eine weitere, ist sie zu sehen.
+    version: (id: string, at: number) => setVersions((now) => {
+      const item = find(id)?.item, next = { ...now, [id]: at };
+      if (item?.kind === "assistant" && at >= item.turn.variants.length) delete next[id];
+      return next;
+    }),
     /** Ein Werkzeug an einer Nachricht. Kopieren und Vorlesen übernimmt die Hülle. `drawn`: die Fassung, die dort zu sehen war, denn eine andere kommt bis zu 80 ms später an. */
     tool: (id: string, tool: string, drawn?: number): { copy: string } | { speak: string } | null => {
       const at = find(id);
@@ -380,6 +392,8 @@ export function NativeConversation(p: NativeConversationProps) {
   const field = useNativeDraft(client, p.draftKey), rows = nativeRows();
   const [picking, setPicking] = useState(false), [pending, setPending] = useState<ModelRow>(), [focus, setFocus] = useState<{ at: string; rev: number }>();
   const [answered, setAnswered] = useState<ReadonlySet<string>>(new Set()), extras = useRef<HTMLSpanElement>(null);
+  /** Gilt sofort, nicht erst nach dem nächsten Zeichnen: „Allow“ und „Deny“ dicht hintereinander sind eine Entscheidung. */
+  const decided = useRef(new Set<string>());
   const [shelfOpen, setShelfOpen] = useState(false), showArtifact = (a: Artifact) => shelf?.open(a, "preview");
   const chat = s.chatID ?? "", mind = useSyncExternalStore(brain?.subscribe ?? quiet, brain?.getState ?? nothing);
   const tell = useEffectEvent(p.onDraft);
@@ -479,7 +493,7 @@ export function NativeConversation(p: NativeConversationProps) {
     menu: (id: string, choice?: string) => menu.find((m) => m.id === id)?.run?.(choice ?? ""),
     chip: (id: string) => brain?.removeChip(id), now: (id: string) => controller.sendNow(id), drop: (id: string) => controller.removeQueued(id),
     // Ob erlaubt werden darf, entscheidet diese Seite; `read` sagt, worüber man in der Hülle gelesen hat.
-    answer: (read: string, allow: boolean) => { if (!ask || !approval || read !== approval.key || allow && !approval.checked) return; setAnswered((d) => new Set(d).add(read)); controller.answer(ask.key, allow); },
+    answer: (read: string, allow: boolean) => { if (!ask || !approval || read !== approval.key || allow && !approval.checked || decided.current.has(read)) return; decided.current.add(read); setAnswered((d) => new Set(d).add(read)); controller.answer(ask.key, allow); },
   });
   return <>
     {/* Ein offenes Artefakt zeigt weiter das Web: Es läuft in seinem eigenen, abgeschirmten Rahmen. Knöpfe und Name stehen in der Leiste von iOS (NativeArtifactBar.tsx). */}

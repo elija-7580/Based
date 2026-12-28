@@ -41,6 +41,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
@@ -214,7 +215,7 @@ fun BarsView(shell: Shell, retry: () -> Unit, escape: () -> Unit, wide: () -> Un
 /** The first thing one sees of Based: a figure on its table, as in the first start. */
 @Composable
 private fun Opening(shell: Shell, retry: () -> Unit) {
-    Box(Modifier.fillMaxSize().background(palette.ground).padding(32.dp), Alignment.Center) {
+    Box(Modifier.fillMaxSize().background(palette.ground).verticalScroll(rememberScrollState()).padding(32.dp), Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             FigureDesk("run", "sun", Modifier.widthIn(max = 300.dp), 132.dp)
             Spacer(Modifier.height(24.dp))
@@ -294,7 +295,7 @@ private fun Actions(shell: Shell, bars: BarsState) {
 private fun AskedMenu(shell: Shell, id: String, content: @Composable (() -> Unit) -> Unit) {
     var items by remember { mutableStateOf<List<MenuItem>?>(null) }
     Box {
-        content { shell.haptics.play(Haptics.Kind.Soft); shell.ask("menu", id) { items = read<List<MenuItem>>(it) ?: emptyList() } }
+        content { shell.haptics.play(Haptics.Kind.Soft); shell.ask("menu", id) { items = read<List<MenuItem>>(it)?.takeIf { all -> all.isNotEmpty() } } }
         EntryMenu(items != null, items.orEmpty().entries { shell.send("pick", id, it) }) { items = null }
     }
 }
@@ -328,7 +329,7 @@ private fun Capsules(shell: Shell, bars: BarsState, modifier: Modifier) {
     Row(if (large) modifier.horizontalScroll(roll) else modifier, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
         AskedMenu(shell, "places") { act ->
             Box(Modifier.padding(end = 6.dp).size(38.dp).clip(CircleShape).background(palette.desk("sun")).clickable(role = Role.Button, onClick = act)
-                .semantics { contentDescription = "$name, all places"; testTag = "native-places" }, Alignment.Center) { Words(name.take(1).uppercase().ifEmpty { "B" }, style = Type.body.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = palette.ink) }
+                .semantics { contentDescription = "$name, all places"; testTag = "native-places" }, Alignment.Center) { Words(firstLetter(name).ifEmpty { "B" }, style = Type.body.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = palette.ink) }
         }
         bars.tabs.forEach { tab ->
             val on = tab.id == open
@@ -349,12 +350,13 @@ private fun Capsules(shell: Shell, bars: BarsState, modifier: Modifier) {
 
 @Composable
 private fun SearchBar(shell: Shell) {
-    var words by remember { mutableStateOf("") }
+    // Kept by the shell: a dialog above the search takes this field away for a while.
+    val words = shell.searched
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
+    LaunchedEffect(Unit) { if (words.isEmpty()) focus.requestFocus() }
     val manager = LocalFocusManager.current
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        SearchLine(words, "Search", Modifier.weight(1f).semantics { testTag = "search-field" }, focus, go = { manager.clearFocus(); shell.store.act(Part.search, "go") }) { words = it; shell.store.act(Part.search, "query", it) }
+        SearchLine(words, "Search", Modifier.weight(1f).semantics { testTag = "search-field" }, focus, go = { manager.clearFocus(); shell.store.act(Part.search, "go") }) { shell.searched = it; shell.store.act(Part.search, "query", it) }
         TextButton("Cancel") { shell.haptics.play(Haptics.Kind.Soft); manager.clearFocus(); shell.store.act(Part.search, "close") }
     }
 }
@@ -383,11 +385,15 @@ private fun BottomRow(shell: Shell, bars: BarsState, modifier: Modifier) {
     val safe = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val asks = bars.recording != null || !bars.talks && (bars.ask != null || bars.speak != null)
     Row(modifier.padding(horizontal = 16.dp).padding(bottom = lift(safe)).widthIn(max = 560.dp).fillMaxWidth().height(RowHeight), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-        if (!bars.talks) Round("magnifyingglass", "Search", "native-search") { shell.haptics.play(Haptics.Kind.Soft); shell.send("tab", "search") }
+        // With large letters a recording needs the whole row for its name, its time and "Stop".
+        val alone = bars.recording != null && largeText()
+        if (!bars.talks && !alone) Round("magnifyingglass", "Search", "native-search") { shell.haptics.play(Haptics.Kind.Soft); shell.send("tab", "search") }
         if (asks) Box(Modifier.weight(1f).fillMaxHeight().floats()) { bars.recording?.let { Recording(shell, it) } ?: AskLine(shell, bars) } else Spacer(Modifier.weight(1f))
         val made = bars.actions.firstOrNull { it.create == true && it.disabled != true }
-        if (!bars.talks && (bars.creates == true || made != null)) {
+        if (!bars.talks && !alone && (bars.creates == true || made != null)) {
             if (made != null && made.menu != true) Round("square.and.pencil", made.label, "native-create") { shell.press(made.id) }
+            // A button with a menu of its own ("New project") opens that one.
+            else if (made != null) AskedMenu(shell, made.id) { Round("square.and.pencil", made.label, "native-create", it) }
             else AskedMenu(shell, "create") { Round("square.and.pencil", "New", "native-create", it) }
         }
     }

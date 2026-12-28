@@ -193,7 +193,7 @@ private fun Modifier.sheet(): Modifier = shadow(if (palette.dark) 0.dp else 8.dp
 
 @Composable
 private fun PageCard(store: Store, node: GraphModel.Node, most: Dp, modifier: Modifier, show: (RowModel) -> Unit) {
-    Column(modifier.fillMaxWidth().heightIn(max = most).sheet().semantics { testTag = "graph-card" }.verticalScroll(rememberScrollState()).padding(vertical = 16.dp), Arrangement.spacedBy(8.dp)) {
+    Column(modifier.fillMaxWidth().heightIn(max = most).sheet().semantics { testTag = "graph-card" }.verticalScroll(key(node.id) { rememberScrollState() }).padding(vertical = 16.dp), Arrangement.spacedBy(8.dp)) {
         Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp), Alignment.Top) {
             LeadView(node.lead)
             Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
@@ -259,6 +259,7 @@ private fun BoxScope.Found(search: GraphModel.Search, high: Dp, pick: (RowModel)
     val scroll = rememberScrollState()
     val keyboard = LocalSoftwareKeyboardController.current
     // Where hardly a row is left, looking further down takes the keyboard away.
+    LaunchedEffect(search.words) { scroll.scrollTo(0) }
     LaunchedEffect(scroll.isScrollInProgress) { if (scroll.isScrollInProgress && free < 150.dp) keyboard?.hide() }
     Column(Modifier.align(Alignment.TopCenter).padding(horizontal = 16.dp).fillMaxWidth().heightIn(max = free.coerceIn(72.dp, 260.dp)).sheet().verticalScroll(scroll).padding(bottom = if (empty) 0.dp else 8.dp)) {
         Words(search.text, Modifier.padding(horizontal = 16.dp).padding(top = 12.dp, bottom = if (empty) 12.dp else 2.dp), Type.foot, palette.quiet)

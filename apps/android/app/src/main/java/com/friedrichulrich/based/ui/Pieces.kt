@@ -119,6 +119,7 @@ import com.friedrichulrich.based.model.Note
 import com.friedrichulrich.based.model.Press
 import com.friedrichulrich.based.model.RowModel
 import com.friedrichulrich.based.model.Section
+import java.text.BreakIterator
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
@@ -346,6 +347,9 @@ fun CheckButton(store: Store, title: String, on: Boolean, done: (Boolean) -> Uni
         scope.launch { delay(2400); said = null }
     }.semantics { contentDescription = (if (ticked) "Reopen " else "Complete ") + title }, Alignment.Center) { StateDisc(if (ticked) "done" else "open", 23.dp) }
 }
+
+/** The first letter as one sees it: a rocket or a letter with its accent is more than one character. */
+fun firstLetter(name: String): String = BreakIterator.getCharacterInstance().run { setText(name); val end = next(); if (end == BreakIterator.DONE) "" else name.substring(0, end).uppercase() }
 
 // Rows
 
