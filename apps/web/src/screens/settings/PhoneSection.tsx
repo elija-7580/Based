@@ -21,6 +21,17 @@ const GUIDE: readonly [string, string][] = [
   ["Writing", "Swipe down on the toolbar to hide the keyboard."],
 ];
 
+/** In den Apps zeichnet das Handy selbst: Dort gelten die Gesten der Hülle (ScreenStage.swift, Shell.kt), nicht die der Leiste im Web. */
+const NATIVE_GUIDE: readonly [string, string][] = [
+  ["Ideas", "Tap the microphone to record. Touch and hold it to type instead."],
+  ["Switch places", "Swipe left or right on Home, Inbox or another place at the top."],
+  ["Back", "Swipe in from the edge."],
+  ["Rows", "In Mail and databases, swipe a row for its quick actions. Everywhere else they are in its menu."],
+  ["Touch and hold", "Opens the menu of a row, card or link."],
+];
+
+export const phoneGuide = (native: boolean) => (native ? NATIVE_GUIDE : GUIDE);
+
 /** Alles, was früher unter „More“ in der Leiste stand und kein Ort ist. */
 export function PhoneSection({ appearance }: SettingsSectionProps) {
   const ai = useSyncExternalStore(aiSetting.subscribe, aiSetting.get);
@@ -38,7 +49,7 @@ export function PhoneSection({ appearance }: SettingsSectionProps) {
     {nativePort() ? <Row label="Haptics" hint="A light tap you feel when you press, finish or approve">
       <BasedSwitcher label="Haptics" value={haptics ? "on" : "off"} items={[{ id: "on", label: "On" }, { id: "off", label: "Off" }]} onChange={phoneHaptics.set} />
     </Row> : null}
-    <dl className="phone-guide">{GUIDE.map(([name, text]) => <div key={name}><dt>{name}</dt><dd>{text}</dd></div>)}</dl>
+    <dl className="phone-guide">{phoneGuide(nativeScreens()).map(([name, text]) => <div key={name}><dt>{name}</dt><dd>{text}</dd></div>)}</dl>
     <Note>Slide back to where you started to cancel a gesture.</Note>
   </Group>;
 }
