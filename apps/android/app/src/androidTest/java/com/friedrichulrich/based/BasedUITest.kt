@@ -1190,7 +1190,10 @@ class BasedUITest {
         // An emulator may have no microphone: then the app has to say so. Nothing at all is a fault.
         press("native-speak", "the microphone")
         // Android asks once whether the app may listen, and whether it may show the sign of a recording.
-        tap(wait(By.res(Pattern.compile(".*:id/permission_allow_foreground_only_button")), 12), "the permission to record")
+        val allow = By.res(Pattern.compile(".*:id/permission_allow_foreground_only_button"))
+        tap(wait(allow, 12), "the permission to record")
+        // The question of Android swallows a tap while it is still coming up (seen on 28 December 2026).
+        if (!gone(allow, 3)) tap(wait(allow), "the permission to record, once more")
         wait(By.res(Pattern.compile(".*:id/permission_allow_button")), 6)?.let { tap(it, "the permission to notify") }
         val stop = By.text("Stop")
         val fault = By.text(Pattern.compile("(?s).*(Microphone unavailable|No audio recorded).*"))
