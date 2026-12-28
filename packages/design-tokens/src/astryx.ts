@@ -232,7 +232,6 @@ export function astryxThemeSpec(opts: { density?: Density } = {}): AstryxThemeSp
   }
 
   const pill = r("pill");
-  const control = r("control");
   // Knöpfe (22.12.2026, v13): helle Fläche mit einem Hauch Kante und kleinem Schatten, weich statt kantig.
   const raised = { backgroundColor: ld("surface-card"), boxShadow: "var(--shadow-control)" };
   // Das gewählte Segment liegt als helles Plättchen auf der Schiene; dunkel hebt es sich mit `selected` ab.
