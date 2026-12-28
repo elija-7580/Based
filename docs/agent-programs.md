@@ -84,6 +84,7 @@ ACP in a cell means the Based client implements the operation if the adapter sup
 | VT Code | ACP | `vtcode acp` | ACP | ACP | ACP inbox | Cancel | Handover | Adapter dependent | Events if offered | Registry only |
 | Hermes, custom commands | ACP | Owner enabled | ACP | ACP | ACP inbox | Cancel | Handover | Adapter dependent | Events if offered | Custom registration only |
 | Herdr 0.9.5 | Local JSON socket 22 | Task as start argument, optional worktree | When ready | Screen, every 3 s | In Herdr | Esc in Herdr | In Herdr | Program default | Unknown | Real Herdr 0.9.5 with Claude Code 2.1.358 and a scripted stand-in for the model |
+| T3 Code, source of 28 Dec 2026 | Its command `t3 thread …` | Task as first message, optional worktree | When ready, never while it waits | Last messages, every 3 s | In T3 Code | In T3 Code | In T3 Code | Provider and model, or default of the project | Unknown | Real T3 Code from source with Claude Code and a scripted stand-in for the model |
 | Any compatible tool client | MCP | Client starts based mcp | Client | Client | Client and Based permissions | Client | Client | Client | Client | Setup text only |
 
 The offline command index is a projection of [ACP registry metadata](https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json) ([Apache 2.0](https://github.com/agentclientprotocol/registry/blob/main/LICENSE)). Run `node scripts/update-agent-registry.mjs` and review the command names and arguments before release. Local executable names inferred from package names may differ by distribution. Packages, icons and launch scripts are excluded.
@@ -98,6 +99,17 @@ Turn on “Connect to Herdr” in Coding → Setup or in Agents → Runtimes. It
 - **Stop.** Sends Esc to a working agent. The pane stays open. When the pane is closed, the run at the task ends without a result.
 
 Herdr derives “working” and “ready” from the screen. Ready does not mean that the work succeeded.
+
+## T3 Code
+
+Turn on “Connect to T3 Code” in Coding → Setup or in Agents → Runtimes. It starts off. Based runs T3 Code's own command for scripts, `t3 thread`, as the user who runs the server. If the command is missing, run `npx t3 install` once on that computer. T3 Code has to be running there.
+
+- **What is shown.** Open threads of T3 Code projects that are a folder allowed for Coding, or a Git repository directly inside one. T3 Code's command has no list of projects, so Based asks folder by folder. Threads you settled in T3 Code are left out.
+- **Delay.** The command reports no changes by itself, so Based looks again: every few seconds while a thread works, every half minute when all are quiet, every ten minutes in folders without a project. Expect a new state after about 5 to 8 seconds.
+- **Start.** “Runs in: T3 Code” appears in the start form. A folder that is not a T3 Code project yet becomes one. You choose the default of the project or one of the listed models. Accounts and permission mode are those of T3 Code. A project there can be set to full access, and the agent then asks nothing.
+- **Questions.** You answer them in T3 Code. It would take a sent message as the answer to an open question, so Based refuses to send while a thread waits.
+- **Open.** “Open in T3 Code” brings up the project in its desktop app, not the single thread.
+- **Stop.** Only in T3 Code, because the command offers no way to interrupt.
 
 ## Coding worktrees
 

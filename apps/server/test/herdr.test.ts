@@ -101,6 +101,8 @@ test("local socket only, changes arrive on their own, blocked is for a person, r
     screen = "Done.";
     await hosts.act("herdr", { action: "send", agent: "t", text: "go on" });
     expect(calls).toContain("agent.prompt");
+    const { work: _, ...alone } = begin;
+    expect(await hosts.act("herdr", { ...alone, worktree: false })).toMatchObject({ id: "t", tracked: false });
     agent.terminal_id = "replacement";
     await expect(hosts.act("herdr", { action: "open", agent: "t" })).rejects.toThrow("changed");
     await hosts.act("herdr", { action: "enable", value: false });

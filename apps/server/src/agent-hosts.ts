@@ -7,7 +7,7 @@
 import { existsSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { WorkspaceStore } from "@based/core";
-import { AgentStore, cliRefusal, CodingError, followCodingRun, HOST_NAMES, hostSession, isHostID, isRunFinished, pathWithin, type CodingSessions, type CodingWork, type HostAgent, type HostID, type HostView } from "@based/brain";
+import { AgentStore, cliRefusal, CodingError, followCodingRun, HOST_NAMES, hostSession, isHostID, isRunFinished, pathWithin, type CodingSessions, type CodingWork, type HostAgent, type HostID, type HostProgram, type HostView } from "@based/brain";
 import { z } from "zod";
 import { workOf } from "./coding-work.js";
 import { ensureRuntimeDir, type RuntimeAccounts } from "./runtime-accounts.js";
@@ -18,7 +18,7 @@ export interface HostStart { program: string; folder: string; text: string; titl
 
 export interface HostConnector {
   readonly id: HostID;
-  programs(): { id: string; name: string }[];
+  programs(): HostProgram[];
   /** Agenten in freigegebenen Ordnern. Wirft einen `CodingError`, wenn das Programm nicht erreichbar ist. */
   list(): Promise<HostAgent[]>;
   /** Meldet Änderungen, bis die Verbindung endet. Ohne das wird regelmäßig nachgesehen. */
@@ -46,7 +46,7 @@ const request = z.discriminatedUnion("action", [
   z.object({ action: z.literal("enable"), value: z.boolean() }),
   z.object({ action: z.enum(["read", "open", "stop"]), agent }),
   z.object({ action: z.literal("send"), agent, text }),
-  z.object({ action: z.literal("start"), program: z.string().max(60), folder: z.string().max(2048), text, title: z.string().max(400), worktree: z.boolean(), work: z.unknown() }),
+  z.object({ action: z.literal("start"), program: z.string().max(60), folder: z.string().max(2048), text, title: z.string().max(400), worktree: z.boolean(), work: z.unknown().optional() }),
 ]);
 
 /** `title`: die Aufgabe, damit der Agent in der Liste nach ihr heißt. */
@@ -98,7 +98,7 @@ export class AgentHosts {
       version: this.version, ...(this.coding.workspace && { place: this.coding.workspace.place }),
       hosts: this.entries.map((e) => {
         const enabled = this.enabled(e), id = e.connector.id;
-        return { id, enabled, ...(enabled && e.problem ? { problem: e.problem } : {}), programs: enabled && !e.problem ? e.connector.programs() : [], agents: enabled ? e.agents.map((a) => this.linked(id, a)) : [] };
+        return { id, enabled, ...(enabled && e.problem ? { problem: e.problem } : {}), ...(e.connector.stop ? {} : { cannot: ["stop" as const] }), programs: enabled && !e.problem ? e.connector.programs() : [], agents: enabled ? e.agents.map((a) => this.linked(id, a)) : [] };
       }),
     };
   }
@@ -266,7 +266,10 @@ export class AgentHosts {
       if (!e.connector.open) throw new CodingError(`Open ${HOST_NAMES[host]} yourself: it offers no way to do that from here.`, 409);
       await e.connector.open(req.agent);
     } else if (req.action === "send") { await e.connector.send(req.agent, req.text); await this.refresh(e); }
-    else await e.connector.stop?.(req.agent);
+    else {
+      if (!e.connector.stop) throw new CodingError(`Stop it in ${HOST_NAMES[host]}: it offers no way to do that from here.`, 409);
+      await e.connector.stop(req.agent);
+    }
     return { ok: true };
   }
 

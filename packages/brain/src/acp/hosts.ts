@@ -28,13 +28,18 @@ export interface HostAgent {
   work?: CodingWork & { tracked: boolean };
 }
 
+/** `agent`: so heißt der Lauf an der Aufgabe, wenn der Name mehr sagt als den Agenten („Claude Code · Opus“). */
+export interface HostProgram { id: string; name: string; agent?: string }
+
 export interface HostView {
   id: HostID;
   enabled: boolean;
   /** Warum gerade nichts zu sehen ist, in einem Satz für den Nutzer. */
   problem?: string;
   /** Womit man dort eine Aufgabe beginnen kann. Leer, solange das Programm nicht erreichbar ist. */
-  programs: { id: string; name: string }[];
+  programs: HostProgram[];
+  /** Was man von Based aus nicht kann, weil das Programm keinen Weg dafür anbietet. */
+  cannot?: "stop"[];
   agents: HostAgent[];
 }
 

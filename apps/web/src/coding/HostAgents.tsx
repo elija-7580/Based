@@ -126,6 +126,7 @@ export function HostSession({ model, host, agent, client, onNavigate }: { model:
         <BasedButton variant={a.state === "needs" ? "primary" : "ghost"} label={`Open in ${program}`} disabled={busy} onClick={() => void act({ action: "open" })} />
       </div>
       {client && a.work ? <SessionTask key={a.work.runID} client={client} work={a.work} items={[]} busy={a.state === "working"} onNavigate={onNavigate} /> : null}
+      {a.state === "working" && host.cannot?.includes("stop") ? <p className="t-desc">To stop {a.name}, open the thread in {program}.</p> : null}
       {a.state === "needs" ? <p role="status">{a.name} waits for your answer. Give it in {program}.</p> : null}
       <pre className="coding-console coding-screen coding-mono" tabIndex={0} aria-label={`Screen of ${nameOf(a)} in ${program}`}>{screen.text ?? (screen.failed ? "" : "Loading…")}</pre>
       {error ?? screen.failed ? <p role="alert">{error ?? screen.failed}</p> : null}
@@ -133,7 +134,7 @@ export function HostSession({ model, host, agent, client, onNavigate }: { model:
         <BasedTextArea label="Message" labelHidden rows={2} value={text} onChange={setText}
           placeholder={a.state === "ready" ? `Ask ${a.name}…` : a.state === "needs" ? `Answer in ${program} first` : `${a.name} is working. You can write when it is ready.`}
           onKeyDown={(e: React.KeyboardEvent<HTMLTextAreaElement>) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void send(); } }} />
-        {a.state === "working" ? <BasedButton variant="secondary" label="Stop" disabled={busy} onClick={() => void act({ action: "stop" })} />
+        {a.state === "working" && !host.cannot?.includes("stop") ? <BasedButton variant="secondary" label="Stop" disabled={busy} onClick={() => void act({ action: "stop" })} />
           : <BasedButton variant={a.state === "ready" ? "primary" : "secondary"} label="Send" disabled={busy || !text.trim() || a.state !== "ready"} onClick={() => void send()} />}
       </div>
     </div>

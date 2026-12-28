@@ -120,7 +120,7 @@ export async function startInHost(hosts: HostsModel, host: HostID, input: { prog
   const s = await start(brief, on.title, { rowID, runID });
   // Erst der neue Stand, dann der Lauf: Sonst sähe es kurz so aus, als sei sein Agent schon wieder weg.
   await hosts.refresh().catch(() => undefined);
-  const name = hosts.getState().hosts.find((h) => h.id === host)?.programs.find((p) => p.id === input.program)?.name ?? HOST_NAMES[host];
+  const program = hosts.getState().hosts.find((h) => h.id === host)?.programs.find((p) => p.id === input.program), name = program?.agent ?? program?.name ?? HOST_NAMES[host];
   await client.agents({ op: "startCodingRun", runID, rowID, agentName: name, coding: { session: s.id, folder: s.folder, host, ...(s.place ? { place: s.place } : {}) }, instructions: message });
   followHostWork(client, hosts);
   return hostAddress(host, s.id);

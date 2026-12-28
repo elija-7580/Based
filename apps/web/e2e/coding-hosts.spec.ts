@@ -2,10 +2,10 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
 // Agenten in anderen Programmen (28.12.2026): ein nachgestelltes Herdr am Socket des Servers. Einschalten, eine Aufgabe
-// dort beginnen, die Rückfrage dort beantworten, weiterschreiben, geschlossen.
-import { expect, test } from "@playwright/test";
+// dort beginnen, die Rückfrage dort beantworten, weiterschreiben, geschlossen. Dazu ein nachgestelltes T3-Code-Kommando.
+import { expect, test, type Page } from "@playwright/test";
 import { spawn, type ChildProcess } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -63,6 +63,15 @@ class FakeHerdr {
   stop() { for (const s of this.subscribers) s.destroy(); this.server.close(); }
 }
 
+/** T3 Code: der Stand liegt neben dem Kommando. */
+const t3 = (file: string) => join(dir, "home", ".local", "bin", file);
+const inT3 = (change: Record<string, unknown>) => {
+  const s = JSON.parse(readFileSync(t3("state.json"), "utf8")) as { projects: Record<string, Record<string, unknown>[]> };
+  Object.assign(s.projects[root]!.find((x) => x.threadId === "mcp:new")!, change);
+  writeFileSync(t3("state.json"), JSON.stringify(s));
+};
+const t3Calls = () => readFileSync(t3("calls"), "utf8").trim().split("\n").map((l) => JSON.parse(l) as { args: string[]; input?: string });
+
 let server: ChildProcess, herdr: FakeHerdr, dir: string, root: string, serverURL: string;
 
 test.beforeAll(async ({ browserName }) => {
@@ -75,6 +84,10 @@ test.beforeAll(async ({ browserName }) => {
   mkdirSync(socketDir, { recursive: true });
   herdr = new FakeHerdr(join(socketDir, "herdr.sock"), root);
   herdr.panes = [{ terminal_id: "term_1", pane_id: "w1:p1", agent: "codex", agent_status: "working", cwd: root, terminal_title_stripped: "Clean up the build scripts" }];
+  mkdirSync(t3("."), { recursive: true });
+  writeFileSync(t3("t3"), `#!${process.execPath}\n` + readFileSync(join(serverDir, "test", "fake-t3.cjs"), "utf8"), { mode: 0o755 });
+  writeFileSync(t3("calls"), "");
+  writeFileSync(t3("state.json"), JSON.stringify({ running: true, projects: { [root]: [{ threadId: "old", title: "Rename the settings page", status: "completed", latestRunId: "run:0", providerInstanceId: "codex", model: "gpt-x", settled: false, updatedAt: "2026-12-27T10:00:00Z" }] } }));
   const agents = join(dir, "agents.json");
   // Nur die Programme zählen, die auch für Based eingeschaltet sind. Gestartet wird hier keines davon.
   writeFileSync(agents, JSON.stringify(["codex", "gemini", "opencode"].map((id) => ({ id, enabled: false }))));
@@ -95,8 +108,8 @@ test.afterAll(async () => {
   rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 });
 
-test("Herdr: einschalten, eine Aufgabe dort beginnen, Rückfrage dort, weiterschreiben", async ({ page, browserName }) => {
-  test.setTimeout(75_000);
+/** Verbunden, mit einer Aufgabe dieses Titels. Beide Tests teilen sich den Server. */
+async function open(page: Page, browserName: string, program: string, title: string) {
   const agents = <T,>(q: unknown) => page.evaluate((x) => {
     type Client = { agents: (a: unknown) => Promise<unknown> };
     return (globalThis as unknown as { __basedTasks: { runtime: { client: Client } } }).__basedTasks.runtime.client.agents(x);
@@ -109,7 +122,7 @@ test("Herdr: einschalten, eine Aufgabe dort beginnen, Rückfrage dort, weitersch
       for (const [w, h] of [[1728, 1000], [900, 600], [1280, 820]] as const) {
         await page.setViewportSize({ width: w, height: h });
         await page.waitForTimeout(250);
-        await page.screenshot({ path: join(screens, `web-coding-herdr-${name}-${theme}-${w}.png`) });
+        await page.screenshot({ path: join(screens, `web-coding-${program}-${name}-${theme}-${w}.png`) });
       }
     }
   };
@@ -124,13 +137,18 @@ test("Herdr: einschalten, eine Aufgabe dort beginnen, Rückfrage dort, weitersch
   await expect(page.getByTestId("sync-status")).toHaveAttribute("data-sync", "synced", { timeout: 20_000 });
   await page.evaluate(() => { location.hash = "#tasks"; });
   await page.getByRole("button", { name: "New task", exact: true }).first().click();
-  await page.keyboard.type("Fix the login button");
-  await page.waitForFunction(() => (document.activeElement as HTMLInputElement | null)?.value === "Fix the login button");
+  await page.keyboard.type(title);
+  await page.waitForFunction((x) => (document.activeElement as HTMLInputElement | null)?.value === x, title);
   await page.keyboard.press("Enter");
   await page.waitForFunction(() => "__basedTasks" in globalThis);
-  const found = () => agents<{ id: string }[]>({ op: "searchTasks", q: "Fix the login button" });
+  const found = () => agents<{ id: string }[]>({ op: "searchTasks", q: title });
   await expect.poll(async () => (await found()).length).toBe(1);
-  const rowID = (await found())[0]!.id;
+  return { rowID: (await found())[0]!.id, shot };
+}
+
+test("Herdr: einschalten, eine Aufgabe dort beginnen, Rückfrage dort, weiterschreiben", async ({ page, browserName }) => {
+  test.setTimeout(75_000);
+  const { rowID, shot } = await open(page, browserName, "herdr", "Fix the login button");
 
   // Einschalten: vorher fragt Based Herdr nichts
   await page.evaluate(() => { location.hash = "#coding"; });
@@ -203,4 +221,44 @@ test("Herdr: einschalten, eine Aufgabe dort beginnen, Rückfrage dort, weitersch
   await expect(session).toBeVisible();
   herdr.close("term_9");
   await expect(page.getByRole("heading", { name: "This agent is no longer open" })).toBeVisible();
+});
+
+test("T3 Code: eine Aufgabe dort beginnen, Rückfrage dort, weiterschreiben, anhalten nur dort", async ({ page, browserName }) => {
+  test.setTimeout(90_000);
+  const { rowID, shot } = await open(page, browserName, "t3", "Add a dark mode");
+  await page.evaluate(() => { location.hash = "#coding"; });
+  await page.getByTestId("coding-nav-setup").click();
+  await page.getByRole("checkbox", { name: "Connect to T3 Code" }).click();
+  await expect(page.getByTestId("coding-host-t3")).toContainText("Rename the settings page", { timeout: 15_000 });
+  await shot("setup");
+
+  await page.evaluate((id) => { location.hash = "#coding/task/" + id; }, rowID);
+  await expect(page.getByText("Task: Add a dark mode")).toBeVisible();
+  await page.getByRole("button", { name: /^Runs in/ }).click();
+  await page.getByRole("menuitemradio", { name: "T3 Code" }).or(page.getByRole("option", { name: "T3 Code" })).or(page.getByRole("menuitem", { name: "T3 Code" })).first().click();
+  await page.getByRole("button", { name: /^Agent:/ }).click();
+  await page.getByRole("menuitemradio", { name: "Codex · gpt-x" }).or(page.getByRole("option", { name: "Codex · gpt-x" })).or(page.getByRole("menuitem", { name: "Codex · gpt-x" })).first().click();
+  await page.getByLabel("Folder on the server").fill(root);
+  await shot("new");
+  await page.getByTestId("coding-start").click();
+  const session = page.getByTestId("coding-host-session");
+  await expect(session).toContainText("To stop Codex, open the thread in T3 Code.", { timeout: 15_000 });
+  await expect(session.getByRole("button", { name: "Stop" })).toHaveCount(0);
+  await shot("working");
+  const start = t3Calls().find((c) => c.args[1] === "start")!;
+  expect(start.args).toContain("--model=gpt-x");
+  expect(start.input).toContain("Add a dark mode");
+
+  // Den Stand holt der Server in Abständen
+  inT3({ waitingForInput: true });
+  await expect(session).toContainText("Codex waits for your answer. Give it in T3 Code.", { timeout: 20_000 });
+  await expect(session.getByRole("button", { name: "Send" })).toBeDisabled();
+  await shot("needs");
+  inT3({ waitingForInput: false, status: "completed" });
+  const message = session.getByLabel("Message", { exact: true });
+  await message.fill("Add a test, please");
+  await expect(session.getByRole("button", { name: "Send" })).toBeEnabled({ timeout: 20_000 });
+  await session.getByRole("button", { name: "Send" }).click();
+  await expect(message).toHaveValue("");
+  expect(t3Calls().find((c) => c.args[1] === "send")!.input).toBe("Add a test, please");
 });
