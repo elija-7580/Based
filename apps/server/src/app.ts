@@ -1111,6 +1111,7 @@ export function createApp(opts: AppOptions): App {
       clearTimeout(modelStart);
       brain.close();
       connections.close();
+      shared.close();
       await mail.close(); // offene Long-Polls antworten sofort, IMAP-Verbindungen schließen
       images.close();
       pages.dispose();

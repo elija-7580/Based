@@ -4,7 +4,7 @@
 // Die Verbindungen des Servers (shared-accounts.ts) als Werkzeuge für Agenten und Abo-Chats. Namen wie in der App
 // (`mcp__<verbindung>__<werkzeug>`), damit Regeln überall gleich greifen. Wer was darf, wird bei jedem Aufruf neu
 // geprüft: Schalter „Let agents use it“, Liste des Agenten, Liste des Projekts.
-import { AgentStore, companyCall, connectionsFor, defaultMainAgent, listConnections, MAIN_AGENT_ID, pagePathCandidates, Permissions, readsForeign, returnsForeign, startsForeign, touchedPages, type AgentData, type Connection, type ProjectData, type ToolHost, type ToolResult } from "@based/brain";
+import { addressOf, AgentStore, companyCall, connectionsFor, defaultMainAgent, listConnections, MAIN_AGENT_ID, pagePathCandidates, Permissions, readsForeign, returnsForeign, startsForeign, touchedPages, type AgentData, type Connection, type ProjectData, type ToolHost, type ToolResult } from "@based/brain";
 import { httpTransport, McpConnection, McpToolHost } from "@based/brain/mcp";
 import { trashedPages, type JSONValue, type WorkspaceStore } from "@based/core";
 import { drivePermits, driveReads } from "./google-drive.js";
@@ -111,7 +111,7 @@ export class SharedConnectionTools {
 
   /** Alle Verbindungen, deren Anmeldung hier liegt, in fester Reihenfolge (davon hängen die Namen ab). */
   private records(): Connection[] {
-    return listConnections(this.store).filter((c) => c.data.transport === "http" && this.shared.has(c));
+    return listConnections(this.store).filter((c) => (c.data.transport === "http" || c.data.service === "program") && this.shared.has(c));
   }
   private allowed(scope: ScopeNow, id: string): boolean {
     const now = scope();
@@ -129,11 +129,11 @@ export class SharedConnectionTools {
 
   private open(c: Connection): Live {
     const cur = this.live.get(c.id);
-    const stale = cur && (cur.url !== c.data.url || cur.name !== c.name || this.now() - cur.used > IDLE_MS || (cur.conn.status === "failed" && this.now() - cur.used > RETRY_MS));
+    const stale = cur && (cur.url !== addressOf(c) || cur.name !== c.name || this.now() - cur.used > IDLE_MS || (cur.conn.status === "failed" && this.now() - cur.used > RETRY_MS));
     if (cur && !stale) { if (cur.conn.status !== "failed") cur.used = this.now(); return cur; }
     if (cur) this.drop(c.id);
-    const conn = new McpConnection(c.name, () => httpTransport(c.data.url!, { fetch: this.shared.fetchFor(c.id) }), { timeoutMs: 60_000 });
-    const next: Live = { url: c.data.url!, name: c.name, conn, ready: conn.connect().catch(() => undefined), used: this.now(), waited: false };
+    const conn = new McpConnection(c.name, () => httpTransport(addressOf(c)!, { fetch: this.shared.fetchFor(c.id) }), { timeoutMs: 60_000 });
+    const next: Live = { url: addressOf(c)!, name: c.name, conn, ready: conn.connect().catch(() => undefined), used: this.now(), waited: false };
     this.live.set(c.id, next);
     return next;
   }
@@ -167,13 +167,15 @@ export class SharedConnectionTools {
       const id = idOf(name), access = id === undefined ? undefined : this.shared.driveAccess(id);
       return access === undefined || drivePermits(access, toolOf(name), !tools.isWrite(name));
     };
+    // Eigene Dienste kennt Based nicht: was dort etwas ändert, fragt auch, wenn der Agent sonst frei arbeitet.
+    const isOwn = (name: string) => { const id = idOf(name); return records.some((c) => c.id === id && c.data.service !== undefined); };
     const isWrite = (name: string) => tools.isWrite(name) && !(isDrive(name) && driveReads(toolOf(name), false));
     const specs = tools.specs.filter((s) => permitted(s.name));
     if (!specs.length) return undefined;
     return {
       specs,
       isWrite,
-      asks: (name) => isDrive(name) && isWrite(name),
+      asks: (name) => (isDrive(name) || isOwn(name)) && isWrite(name),
       call: async (name: string, input: JSONValue, signal?: AbortSignal) => {
         const id = idOf(name);
         if (!id) return { text: `Unknown tool ${name}`, isError: true };

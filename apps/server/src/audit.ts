@@ -49,6 +49,8 @@ export const AUDITED_ROUTES: Readonly<Record<string, RouteNote>> = {
   "POST /backups/:name/restore": ["backup_restored", undefined, "backup"],
   "POST /mail/v1/archive/export": ["mail_exported"],
   "PUT /connections/v1/mcp/:id": ["connection_added", "service", "connection"],
+  "PUT /connections/v1/own/:id": ["connection_added", "service", "connection"],
+  "PUT /connections/v1/own/:id/bridge": ["connection_added", "service", "connection"],
   "PUT /connections/v1/mcp/:id/access": ["connection_changed", "service", "connection"],
   "DELETE /connections/v1/mcp/:id": ["connection_removed", "service", "connection"],
   "PUT /connections/v1/models/:kind": ["connection_added", "model", "connection"],
