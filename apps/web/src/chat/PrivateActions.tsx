@@ -23,6 +23,8 @@ export function PrivateActions({ client }: { client: StoreClient }) {
     window.addEventListener("online", again);
     return () => window.removeEventListener("online", again);
   }, []);
+  // Nur die Rückkehr zählt: Neu zu fragen, während die Verbindung gerade wegbricht, sperrte den Knopf unter dem Finger.
+  useEffect(() => (away ? () => refresh(n => n + 1) : undefined), [away]);
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
@@ -37,7 +39,7 @@ export function PrivateActions({ client }: { client: StoreClient }) {
       if (!controller.signal.aborted) { setConnection(undefined); fail("Check your connection or server permissions."); }
     }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [client, revision, open, away]);
+  }, [client, revision, open]);
   if (!open && !connection?.catalog.actions.length) return null;
   const list = connection?.catalog.actions ?? [];
   const action = selected ? list.find(a => a.id === selected) : list.find(a => a.latest?.status === "pending") ?? list[0];
