@@ -54,6 +54,13 @@ export class YStateStore {
   save(name: string, state: Uint8Array) {
     this.db.run("INSERT OR REPLACE INTO yjs_documents(name, state, updated) VALUES(?, ?, ?)", [name, state, Date.now() / 1000]);
   }
+  /** Dokumente mit diesem Anfang, die seit `before` (Sekunden) niemand geschrieben hat. */
+  namesBefore(prefix: string, before: number): string[] {
+    return this.db.all("SELECT name FROM yjs_documents WHERE substr(name, 1, ?) = ? AND updated < ?", [prefix.length, prefix, before]).map((r) => String(r.name));
+  }
+  remove(name: string) {
+    this.db.run("DELETE FROM yjs_documents WHERE name = ?", [name]);
+  }
 }
 
 /** `who` unterscheidet Gäste (`ShareService.who`), `name` sehen die anderen auf der Seite. */
@@ -327,6 +334,23 @@ export class Collab {
         session?.close();
       },
     });
+  }
+
+  /**
+   * Text endgültig gelöschter Seiten auch hier entfernen. Erst wenn die Löschung ihre Aufbewahrung hinter sich hat (keine
+   * Seite, kein Tombstone mehr) und so lange auch niemand geschrieben hat: Kommt die Seite vorher von einem Gerät oder aus
+   * einer Sicherung zurück, passt ihr Zustand noch. Offene Dokumente und die alten `page:` bleiben. Gibt die Anzahl zurück.
+   */
+  forgetDeleted(days: number, nowMillis = Date.now()): number {
+    const { store, states } = this.opts;
+    let n = 0;
+    for (const name of states.namesBefore(TEXT_DOC_PREFIX, nowMillis / 1000 - days * 86_400)) {
+      const id = name.slice(TEXT_DOC_PREFIX.length);
+      if (store.blocks.has(id) || store.persistence?.tombstone(`block:${id}`) || this.hocuspocus.documents.has(name)) continue;
+      states.remove(name);
+      n++;
+    }
+    return n;
   }
 
   /** Vor jedem Push (`SyncService.beforePush`), siehe `TextSession.settle`. */

@@ -1032,6 +1032,12 @@ export function createApp(opts: AppOptions): App {
       log.warning("tombstone compaction failed", { error: e instanceof Error ? e.name : "unknown" });
     }
     try {
+      const n = collab.forgetDeleted(TOMBSTONE_RETENTION_DAYS);
+      if (n > 0) log.info("removed text of deleted pages", { count: n });
+    } catch (e) {
+      log.warning("collab clean-up failed", { error: e instanceof Error ? e.name : "unknown" });
+    }
+    try {
       const r = collectAssets();
       if (r.removed > 0 || r.partials > 0) log.info("collected unreferenced assets", { removed: r.removed, partials: r.partials, marked: r.marked });
     } catch (e) {

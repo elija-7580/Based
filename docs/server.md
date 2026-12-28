@@ -162,7 +162,9 @@ Server ab; ihr Inhalt steht in den Records, gespeicherte alte Zustände bleiben 
 Absätze unten zur `DocSession` beschreiben die frühere Brücke; für `text:` gelten dieselben Regeln mit der
 `TextSession`. Auth über die Hocuspocus-Auth-
 Nachricht (Provider-Option `token`), unbekannte Seiten werden abgewiesen. Speichern 2 s nach der letzten Änderung
-(spätestens 10 s) in `<db>.collab.sqlite`, Tabelle `yjs_documents(name, state, updated)`.
+(spätestens 10 s) in `<db>.collab.sqlite`, Tabelle `yjs_documents(name, state, updated)`. Den Zustand einer endgültig
+gelöschten Seite entfernt das stündliche Aufräumen, sobald ihre Löschung abgelaufen ist (90 Tage) und so lange auch
+niemand darin geschrieben hat; `page:<id>` bleibt.
 
 **Brücke Y.Doc ↔ Records (BSD-220, Teil 1):** Je geladenem Dokument läuft eine `DocSession` aus
 `@based/editor/headless` (kopfloser BlockNote-Konverter, läuft in Node ohne DOM). Regeln:

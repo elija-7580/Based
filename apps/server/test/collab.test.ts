@@ -259,6 +259,24 @@ describe("Hocuspocus /collab", () => {
     expect(app.collab.sessions.size).toBe(0);
   });
 
+  it("Text einer gelöschten Seite geht, sobald die Löschung abgelaufen ist; alles andere bleibt", async () => {
+    const app = await startApp({ compactEvery: 50 });
+    cleanup.push(() => app.close());
+    const { store } = app.sync, states = app.collab.opts.states;
+    const kept = createPage(store, { title: "Bleibt" }), gone = createPage(store, { title: "Weg" }), recent = createPage(store, { title: "Eben gelöscht" });
+    const stored = (updated: number, ...names: string[]) => { for (const n of names) { states.save(n, new Uint8Array([0, 0])); states.db.run("UPDATE yjs_documents SET updated = ? WHERE name = ?", [updated, n]); } };
+    const now = Date.now(), day = 86_400_000, old = (now - 100 * day) / 1000;
+    stored(old, `text:${kept}`, `text:${gone}`, `text:${recent}`, `page:${gone}`);
+    stored(now / 1000, "text:gerade-geschrieben");
+    const push = async (id: string, millis: number) => expect((await post(`${app.url}/sync/v2/push`, { records: [], deletions: [{ kind: "block", id, stamp: { millis, counter: 0, node: "dev" } }] })).status).toBe(200);
+    await push(gone, now + 1000);
+    expect(app.collab.forgetDeleted(90)).toBe(0); // die Löschung ist noch nicht abgelaufen
+    app.sync.compactTombstones(90, now + 91 * day);
+    await push(recent, now + 1000);
+    await expect.poll(() => states.load(`text:${gone}`), { timeout: 5000 }).toBeUndefined(); // regelmäßiges Aufräumen
+    for (const n of [`text:${kept}`, `text:${recent}`, `page:${gone}`, "text:gerade-geschrieben"]) expect(states.load(n), n).toBeDefined();
+  });
+
   it("andere WebSocket-Pfade: 404", async () => {
     const app = await startApp();
     cleanup.push(() => app.close());
