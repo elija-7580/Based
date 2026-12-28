@@ -1,0 +1,9 @@
+{"score": 6, "issues": [
+{"title": "Chat opens with header and close button off the top of the screen", "severity": "major", "screen": "Chat", "screens": ["51", "52", "53", "54"]},
+{"title": "Row side panel header and buttons run into the status bar", "severity": "major", "screen": "Database row panel", "screens": ["33", "34", "35"]},
+{"title": "Sort property dropdown opens twice, menus overlapping", "severity": "minor", "screen": "Database sort", "screens": ["26", "27", "31"]},
+{"title": "Search for 'Säge' also highlights 'page' and 'Pages' as best matches", "severity": "minor", "screen": "Search", "screens": ["44"]},
+{"title": "Column header 'Preis (€)' truncated", "severity": "cosmetic", "screen": "Database table", "screens": ["14", "15"]},
+{"title": "Inbox title truncated to 'Notifica...'", "severity": "cosmetic", "screen": "Inbox", "screens": ["50"]},
+{"title": "Onboarding mentions ⌘N on a touch iPad", "severity": "cosmetic", "screen": "Start", "screens": ["05"]}
+]}

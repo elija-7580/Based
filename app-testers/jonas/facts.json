@@ -1,0 +1,27 @@
+{
+  "schema": "mat.run-facts/0",
+  "persona": "jonas",
+  "platform": "ios",
+  "agent": {
+    "ended": "ok",
+    "status": "finished",
+    "turns": 111,
+    "costUsd": 0.7795430999999998
+  },
+  "screens": {
+    "taken": 54,
+    "distinct": 13,
+    "unread": 1,
+    "longestWithNothingNew": 11,
+    "actionsWithNoEffect": 25
+  },
+  "app": {
+    "crashes": 0,
+    "notResponding": 0,
+    "problems": []
+  },
+  "keptTraces": {
+    "replayed": 0,
+    "broken": 0
+  }
+}
