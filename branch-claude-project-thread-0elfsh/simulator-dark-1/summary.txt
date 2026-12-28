@@ -1,37 +1,26 @@
 ** TEST BUILD SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testAFirstStart]' started.
-Test Case '-[BasedUITests.BasedUITests testAFirstStart]' passed (64.004 seconds).
+Test Case '-[BasedUITests.BasedUITests testTyping]' started.
+Test Case '-[BasedUITests.BasedUITests testTyping]' passed (157.304 seconds).
 ** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testLanes]' started.
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:1434: error: -[BasedUITests.BasedUITests testLanes] : XCTAssertGreaterThan failed: ("523.6666666666666") is not greater than ("621.0") - The row did not move
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:1436: error: -[BasedUITests.BasedUITests testLanes] : XCTAssertEqual failed: ("Optional("Design")") is not equal to ("Optional("Code")") - The cell still says the group it came from
+Test Case '-[BasedUITests.BasedUITests testLanes]' failed (254.954 seconds).
+Test Suite 'BasedUITests' failed at 2026-12-28 10:03:11.512.
+Test Suite 'BasedUITests.xctest' failed at 2026-12-28 10:03:11.513.
+Test Suite 'Selected tests' failed at 2026-12-28 10:03:11.514.
+** TEST EXECUTE FAILED **
 Test Case '-[BasedUITests.BasedUITests testWalk]' started.
-Test Case '-[BasedUITests.BasedUITests testWalk]' passed (465.771 seconds).
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:482: error: -[BasedUITests.BasedUITests testWalk] : XCTAssertTrue failed - The swipe from the edge did not lead home
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:508: error: -[BasedUITests.BasedUITests testWalk] : XCTAssertTrue failed - Home did not come back
+Test Case '-[BasedUITests.BasedUITests testWalk]' failed (465.489 seconds).
+Test Suite 'BasedUITests' failed at 2026-12-28 10:11:43.652.
+Test Suite 'BasedUITests.xctest' failed at 2026-12-28 10:11:43.653.
+Test Suite 'Selected tests' failed at 2026-12-28 10:11:43.654.
+** TEST EXECUTE FAILED **
+Test Case '-[BasedUITests.BasedUITests testLooks]' started.
+Test Case '-[BasedUITests.BasedUITests testLooks]' passed (179.671 seconds).
 ** TEST EXECUTE SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testRow]' started.
-Test Case '-[BasedUITests.BasedUITests testRow]' passed (178.271 seconds).
-** TEST EXECUTE SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testSearchAgain]' started.
-Test Case '-[BasedUITests.BasedUITests testSearchAgain]' passed (90.399 seconds).
-** TEST EXECUTE SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testChat]' started.
-Test Case '-[BasedUITests.BasedUITests testChat]' passed (169.240 seconds).
-** TEST EXECUTE SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testPeers]' started.
-Test Case '-[BasedUITests.BasedUITests testPeers]' passed (66.281 seconds).
-** TEST EXECUTE SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testTable]' started.
-Test Case '-[BasedUITests.BasedUITests testTable]' passed (469.935 seconds).
-** TEST EXECUTE SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testThings]' started.
-Test Case '-[BasedUITests.BasedUITests testThings]' passed (346.269 seconds).
-** TEST EXECUTE SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testMailWriting]' started.
-Test Case '-[BasedUITests.BasedUITests testMailWriting]' passed (294.557 seconds).
-** TEST EXECUTE SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testTalk]' started.
-Test Case '-[BasedUITests.BasedUITests testTalk]' passed (352.824 seconds).
-** TEST EXECUTE SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testModels]' started.
-Test Case '-[BasedUITests.BasedUITests testModels]' passed (158.374 seconds).
-** TEST EXECUTE SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testArtifact]' started.
-Test Case '-[BasedUITests.BasedUITests testArtifact]' passed (113.500 seconds).
+Test Case '-[BasedUITests.BasedUITests testBegun]' started.
+Test Case '-[BasedUITests.BasedUITests testBegun]' passed (283.390 seconds).
 ** TEST EXECUTE SUCCEEDED **
