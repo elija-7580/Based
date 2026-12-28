@@ -2,7 +2,7 @@
 // ihn als Vollseite (Route #chat). Die Chat-Liste hält der Store-Worker aktuell (`chats`-Ereignis).
 import { guarded } from "../shell/ViewBoundary.js";
 import { MAIN_CONVERSATION, type ChatInfo } from "@based/brain";
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { History, Route } from "../shell/router.js";
 import { useIsPhone } from "../phone/usePhoneLayout.js";
 import type { StoreClient } from "../worker/client.js";
@@ -135,6 +135,16 @@ function ChatDockContent({ client, history, route }: { client: StoreClient; hist
     setWidth(v);
     write(WIDTH_KEY, String(v));
   };
+
+  // Listen lassen am Ende Platz für den Knopf zum Hauptagenten (chat.css): Die letzte Zeile lässt sich darüber hinaus rollen.
+  // Der Platz bleibt auch neben dem offenen Chat. Ginge er in dem Moment weg, in dem das Panel aufgeht, spränge der Inhalt,
+  // und eine Tabelle würde zugleich höher und schmaler: Safari meldet dann „ResizeObserver loop“.
+  useLayoutEffect(() => {
+    if (onPage || phone) return;
+    const root = document.documentElement;
+    root.dataset.agentButton = "";
+    return () => { delete root.dataset.agentButton; };
+  }, [onPage, phone]);
 
   if (onPage || phone) return null;
   // Geschlossen steht an seiner Stelle der Knopf zum Hauptagenten, auf jeder Seite (Elijá, 28.12.2026).
