@@ -2,7 +2,25 @@
 
 Open Settings → AI models → Agent programs. Discovery checks the executable on the server's PATH without running it. Install and sign in with the vendor yourself. Select Enable for an installed entry or enter a trusted custom command and plain arguments. Start a session in Coding. Removal only changes the list of saved programs. Legacy server overrides remain in force. The Mac app and server prefer `claude-agent-acp` and `codex-acp` when available on the server's PATH at startup. For each missing adapter, Based keeps the existing `npx` command below. The first launch through npx may download that package. No separate adapter installation is required.
 
-Copy setup supplies a local stdio connection. Claude Code and Codex receive a CLI command. For clients accepting the common mcpServers format use the supplied JSON. For other clients enter `based` as executable and `mcp` as its sole argument. Put the Based CLI on the client's PATH first. See [MCP configuration](mcp.md) for permissions and remote use.
+Copy setup supplies a local stdio connection. Claude Code, Codex and OpenCode receive `based connect …` (next section). For clients accepting the common mcpServers format use the supplied JSON. For other clients enter `based` as executable and `mcp` as its sole argument. Put the Based CLI on the client's PATH first. See [MCP configuration](mcp.md) for permissions and remote use.
+
+## Your own Claude Code, Codex or OpenCode takes tasks from Based
+
+Run `based connect claude`, `based connect codex` or `based connect opencode` on the computer where the program is installed. Then say in a new session, for example, “Take my next task from Based.” The program is the unmodified one with your own sign-in. Based never sees that sign-in.
+
+| Part | Claude Code | Codex | OpenCode 1.x |
+| --- | --- | --- | --- |
+| Access, written by the program's own `mcp add`, no token stored there | `~/.claude.json` | `~/.codex/config.toml` | `~/.config/opencode/opencode.jsonc` |
+| Instructions (skill) | `~/.claude/skills/based` | `~/.agents/skills/based` | `~/.config/opencode/skills/based` |
+| Automatic status | hooks in `~/.claude/settings.json` | hooks in `~/.codex/hooks.json`, after you trust them under `/hooks` | `~/.config/opencode/plugins/based.js` |
+
+The agent registers with `create_run` (`external`, `agent_name`, `taskID`), reports with `update_run` and files its result on the task, which then waits in review. It never closes the task. The hooks report what a model forgets: it waits for you, works again, or its session ended without a result. A run stopped in Based is noticed within about 30 seconds of work, and the agent is told to stop. Hooks do nothing while no session works on a run (`~/.config/based/agent-runs`), never decide about a permission, and always exit successfully.
+
+An existing `based` entry, a skill of your own and invalid settings files are left alone. `based connect … --no-hooks` skips the automatic status. `based disconnect …` removes instructions and hooks and names the command that removes the access.
+
+Checked on 28 December 2026 with Claude Code 2.1.358, Codex 0.180.0 and OpenCode 1.19.6 against a scripted stand-in for the model: take a task, report the result, stop with a question, stop from Based. Not checked with a real sign-in. The Codex hooks ran with their trust prompt bypassed. OpenCode 2 has a different plugin interface and gets access and instructions only. The first start of OpenCode 1.x with any plugin downloads files and took about 90 seconds in the test environment.
+
+Herdr, Orca and T3 Code start these same programs with your configuration, so sessions there should have the connection too. That was not checked.
 
 ## Capability and test matrix
 

@@ -144,6 +144,8 @@ export function ruleSuggestions(input: RuleInput, nowMs: number): SuggestionDraf
     const who = runActorName(d, input.agentName);
     const title = d.title || r.name || "Task";
     if (d.status === "needsYou") {
+      // Ein Agent von außen wartet in seinem Programm; dafür steht schon ein eigener Eintrag im Eingang.
+      if (d.external && !d.approval) continue;
       out.push(sug(["run-needs", r.id, d.approval?.callID ?? ""], {
         kind: "entity", source: "rules", action: "reply", importance: 90,
         title: short(`${who} is waiting for your approval`, SUGGESTION_TITLE_MAX), summary: d.approval?.name ? `${title} · w${approvalText(d.approval.name, d.approval.arguments).slice(1)}` : title,

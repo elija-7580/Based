@@ -65,6 +65,27 @@ describe("Freigaben", () => {
     expect(list(s).items).toEqual([]);
   });
 
+  it("ein Agent von außen fragt: ein Eintrag mit Namen und Frage, keine Freigabe; eine neue Frage meldet sich neu", () => {
+    const s = setup();
+    const r = s.agents.createRun({ kind: "subagent", status: "running", agentID: MAIN_AGENT_ID, title: "Fix login", external: true, externalAgent: "Codex", taskRowID: "row-1" });
+    s.inbox.sync();
+    expect(list(s).items).toEqual([]);
+    s.agents.updateRun(r.id, { status: "needsYou", result: "Which button?" });
+    s.inbox.sync();
+    const [item, ...rest] = list(s).items;
+    expect(rest).toEqual([]);
+    expect(item).toMatchObject({ id: `asks:${r.id}`, kind: "question", group: "decide", title: "Codex waits for you", body: "Which button?", actor: { name: "Codex" }, target: { type: "row", id: "row-1" }, actions: ["open", "read", "done"] });
+    expect(item!.decision).toBeUndefined();
+    s.inbox.done(inboxTargets(item!).notificationIDs);
+    expect(list(s).items.map((x) => x.done)).toEqual([]);
+    s.agents.updateRun(r.id, { result: "And which color?" });
+    s.inbox.sync();
+    expect(list(s).items).toMatchObject([{ body: "And which color?", done: false }]);
+    s.agents.updateRun(r.id, { status: "running" });
+    s.inbox.sync();
+    expect(list(s).items.filter((x) => x.kind === "question")).toEqual([]);
+  });
+
   it("stabile ID je Ereignis auf zwei Geräten", () => {
     const a = setup(), b = setup();
     const r = a.agents.assign({ agentID: MAIN_AGENT_ID }, "X");

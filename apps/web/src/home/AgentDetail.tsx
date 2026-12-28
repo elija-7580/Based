@@ -134,7 +134,7 @@ function AgentDetailScreenContent({ client, state, runID, onNavigate, onOpenPage
     client.agents({ op: "followUp", id: runID, text }).then((n) => { setAsk(""); onNavigate({ name: "agent", id: (n as { id: string }).id }); })
       .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))).finally(() => setAsking(false));
   };
-  const canFollowUp = finished && (r.kind === "subagent" || r.kind === "schedule");
+  const canFollowUp = finished && !r.external && (r.kind === "subagent" || r.kind === "schedule");
   // Läufe aus Home (mit Auftragskarte, Chat) kommen aus Home zurück, alle anderen vom Lauf-Board (Agents → Runs)
   const fromHome = !!d.task || r.kind === "chat" || r.kind === "request";
   const back = () => onNavigate(fromHome ? { name: "home" } : { name: "team", tab: "runs" }, { up: true });

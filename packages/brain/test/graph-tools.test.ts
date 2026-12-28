@@ -2,9 +2,9 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // Agenten-Graph als Werkzeuge: Pläne anlegen, starten, lesen, abbrechen; Läufe anlegen; externe Läufe (Claude Code,
 // Codex über MCP) melden sich selbst und werden vom Runner weder gestartet noch als unterbrochen gemeldet.
-import { MemoryPersistence, WorkspaceStore } from "@based/core";
+import { addRow, createPage, createTaskTracker, MemoryPersistence, pv, setValue, WorkspaceStore } from "@based/core";
 import { describe, expect, it } from "vitest";
-import { AgentRunner, AgentStore, fromMs, MAIN_AGENT_ID, ScriptedEngine, type AgentRunBackend } from "../src/index.js";
+import { AgentRunner, AgentStore, fromMs, MAIN_AGENT_ID, ScriptedEngine, TaskRowAgents, type AgentRunBackend } from "../src/index.js";
 import { WorkspaceTools } from "../src/tools.js";
 
 function setup() {
@@ -192,5 +192,59 @@ describe("create_run und update_run", () => {
     expect(agents.run(queued)!.data.status).toBe("queued");
     expect(agents.claimRun(ext, "someone")).toBe(false);
     expect(engine.requests).toHaveLength(1);
+  });
+});
+
+describe("Agenten von außen übernehmen eine Aufgabe (based connect)", () => {
+  function withTask() {
+    const x = setup();
+    const c = createTaskTracker(x.store, { parent: "w" });
+    const row = addRow(x.store, c.databaseID)!;
+    x.store.setText(row, "Fix the login button");
+    const link = new TaskRowAgents(x.store, x.agents, { remoteDelayMs: () => 0 });
+    x.store.observe((e) => link.noteChange(e));
+    const status = () => {
+      const p = x.store.databases.get(c.databaseID)!.properties.find((q) => q.id === c.properties.status)!;
+      const v = JSON.stringify(x.store.blocks.get(row)!.values?.[p.id] ?? "");
+      return p.options!.find((o) => v.includes(o.id))?.name;
+    };
+    const set = (name: string) => {
+      const p = x.store.databases.get(c.databaseID)!.properties.find((q) => q.id === c.properties.status)!;
+      setValue(x.store, row, p.id, pv("status", p.options!.find((o) => o.name === name)!.id));
+    };
+    const text = () => [...x.store.blocks.values()].filter((b) => b.parent === `b:${row}`).map((b) => JSON.stringify(b.text ?? "")).join("\n");
+    return { ...x, row, link, status, set, text };
+  }
+
+  it("die Antwort trägt die Aufgabe, der Status wechselt, das Ergebnis steht mit dem Namen des Programms an der Aufgabe", async () => {
+    const { agents, ok, row, link, status, text } = withTask();
+    const answer = ok("create_run", { title: "Fix login", external: true, agent_name: "  Claude   Code ", taskID: `based://page/${row}` });
+    expect(answer).toContain("The result is added to the task.");
+    expect(answer).toContain("Fix the login button");
+    const id = idIn(answer);
+    expect(agents.run(id)!.data).toMatchObject({ external: true, externalAgent: "Claude Code", taskRowID: row, status: "running" });
+    expect(status()).toBe("In progress");
+    const second = ok("create_run", { title: "Again", external: true, agent_name: "Codex", taskID: row });
+    expect(second).toContain(`Also open on this task: Claude Code, Running (run id: ${id})`);
+    agents.updateRun(idIn(second), { status: "cancelled" });
+
+    ok("update_run", { id, status: "done", result: "Changed the button on branch fix/login." });
+    await new Promise((r) => setTimeout(r, 0));
+    link.flush();
+    expect(status()).toBe("In review");
+    expect(text()).toContain("Result from Claude Code");
+    expect(text()).toContain("branch fix/login");
+  });
+
+  it("abgelehnt: ohne external, unbekannte, gewöhnliche Seite, geschlossene Aufgabe; dabei entsteht kein Lauf", () => {
+    const { store, agents, call, row, set, status } = withTask();
+    expect(call("create_run", { title: "X", taskID: row }).text).toContain("add external: true");
+    expect(call("create_run", { title: "X", agent_name: "Codex" }).text).toContain("add external: true");
+    expect(call("create_run", { title: "X", external: true, taskID: "nope" }).text).toContain("No task with id nope");
+    expect(call("create_run", { title: "X", external: true, taskID: createPage(store, { title: "Page" }) }).isError).toBe(true);
+    set("Completed");
+    expect(call("create_run", { title: "X", external: true, taskID: row }).text).toContain("already closed");
+    expect(status()).toBe("Completed");
+    expect(agents.runs()).toEqual([]);
   });
 });

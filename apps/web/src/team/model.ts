@@ -3,7 +3,7 @@
 //
 // Bereich „Team“ (Elija 11.12.2026): was die Listen zeigen – rein, ohne DOM. Agenten (der Hauptagent zuerst) mit
 // Rolle und dem, was gerade läuft; Squads mit Leitung und Mitgliedern; die letzten Aufgaben mit Agent und Status.
-import { isFinished, needsUser, dependencyState, agentName, isRunFinished, resultLine, MAIN_AGENT_ID, toMs, type AgentData, type AgentSnapshot, type Rec, type RunData, type RunStatus, type SquadData } from "@based/brain";
+import { isFinished, needsUser, dependencyState, agentName, isRunFinished, resultLine, runActorName, MAIN_AGENT_ID, toMs, type AgentData, type AgentSnapshot, type Rec, type RunData, type RunStatus, type SquadData } from "@based/brain";
 import { dayStart } from "@based/brain/home";
 
 /** Was ein Agent gerade tut: arbeitet, wartet auf dich, hat Wartendes, ruht. */
@@ -160,7 +160,7 @@ export function workRows(snap: AgentSnapshot, limit = 12, of?: "squads" | "routi
   return snap.runs.filter((r) => isWork(r) && r.data.loopGuard !== true && (of === "squads" ? !!r.data.squadID : of === "routines" ? r.data.kind === "schedule" : true)).sort((a, b) => b.data.startedAt - a.data.startedAt).slice(0, limit).map((r) => {
     const squad = typeof r.data.squadID === "string" ? squads.find((q) => q.id === r.data.squadID)?.name : undefined;
     return {
-      runID: r.id, ...(r.data.taskRowID ? { rowID: r.data.taskRowID } : {}), title: r.data.title || r.name || "Task", who: [agentName(r.data.agentID ?? MAIN_AGENT_ID, agents), squad].filter(Boolean).join(" · "),
+      runID: r.id, ...(r.data.taskRowID ? { rowID: r.data.taskRowID } : {}), title: r.data.title || r.name || "Task", who: [runActorName({ ...r.data, agentID: r.data.agentID ?? MAIN_AGENT_ID }, (id) => agentName(id, agents)), squad].filter(Boolean).join(" · "),
       status: r.data.status, label: statusLabel(r.data.status), ...(r.data.result ? { result: resultLine(r.data.result) } : {}),
     };
   });

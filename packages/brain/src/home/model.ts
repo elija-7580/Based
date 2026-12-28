@@ -637,7 +637,7 @@ export function liveEntries(run: Rec<RunData>, task: TaskView | undefined): Live
   out.push({ atMs: toMs(run.data.startedAt), verb: "Started", text: resultLine(run.data.instructions, 160) || run.data.title });
   // Das Ergebnis steht schon formatiert auf der Seite des Laufs; hier nur, wie lange es gedauert hat (Elija 25.12.2026).
   if (run.data.endedAt !== undefined) out.push({ atMs: toMs(run.data.endedAt), verb: run.data.status === "done" ? "Done" : run.data.status === "cancelled" ? "Stopped" : "Failed", text: `after ${duration(toMs(run.data.endedAt) - toMs(run.data.startedAt))}` });
-  else if (run.data.status === "needsYou") out.push({ atMs: toMs(run.data.startedAt), verb: "Ask", text: "waiting for your approval" });
+  else if (run.data.status === "needsYou") out.push({ atMs: toMs(run.data.startedAt), verb: "Ask", text: run.data.external && !run.data.approval ? "waiting for you" : "waiting for your approval" });
   return out.sort((a, b) => a.atMs - b.atMs);
 }
 

@@ -29,6 +29,7 @@ export const agentName = (id: string, agents: readonly Rec<AgentData>[]) => (id 
  * dem Workspace; im Eingang hieß sie deshalb „Removed agent“, auf der Freigabekarte aber „claude-code“.
  */
 export function runActorName(d: RunData, nameOf: (id: string) => string): string {
+  if (d.external === true && typeof d.externalAgent === "string" && d.externalAgent.trim()) return d.externalAgent.trim();
   if (d.kind !== "request") return nameOf(d.agentID);
   const by = (d.requestedBy as { name?: unknown } | undefined)?.name;
   if (typeof by === "string" && by.trim() && by !== "MCP client") return by.trim();

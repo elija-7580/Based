@@ -8,8 +8,9 @@ import { codingModelFor, useCodingConnection } from "./connection.js";
 type Entry={id:string;name:string;command:string;args:string[];installed?:boolean;enabled?:boolean};
 type Data={available:Entry[];added:Entry[]};
 export function mcpSetup(id:string){
-  if(id==="claude-acp")return "claude mcp add --scope user based -- based mcp";
-  if(id==="codex-acp")return "codex mcp add based -- based mcp";
+  if(id==="claude-acp")return "based connect claude";
+  if(id==="codex-acp")return "based connect codex";
+  if(id==="opencode"||id==="opencode-v2")return "based connect opencode";
   return JSON.stringify({mcpServers:{based:{command:"based",args:["mcp"]}}},null,2);
 }
 export function Programs(){
@@ -39,7 +40,7 @@ export function Programs(){
   return <section aria-label="Agent programs">
     <div className="ai-actions"><BasedButton label={data?"Hide agent programs":"Agent programs"} busy={busy} onClick={()=>data?set(undefined):void load()}/></div>
     {msg?<p role="status">{msg}</p>:null}
-    {data?<><p>Only add programs you trust on the server. Enabling one makes it available in Coding. Copy setup connects an MCP client to the local Based CLI. The based command must be on its PATH. For other client formats use based mcp as the command.</p>
+    {data?<><p>Only add programs you trust on the server. Enabling one makes it available in Coding. Copy setup lets a program take your tasks from Based and report back. Run it in Terminal where the based command is installed. For other client formats use based mcp as the command.</p>
       <BasedField label="Find a program" value={query} onChange={filter}/>
       <ul className="group lines">{data.available.filter(p=>(p.name+" "+p.command).toLowerCase().includes(query.toLowerCase())).sort((a,b)=>Number(b.installed)-Number(a.installed)).map(p=>row(p,false))}</ul>
       <h3>Custom ACP programs</h3>

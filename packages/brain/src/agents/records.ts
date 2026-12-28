@@ -124,6 +124,8 @@ export interface RunData {
    * Stand, Ergebnis und Kosten meldet der Agent mit `update_run`.
    */
   external?: boolean;
+  /** Wie sich dieser Agent nennt („Claude Code“). Nur mit `external`; ohne Angabe steht dort der Hauptagent (28.12.2026). */
+  externalAgent?: string;
   /**
    * Der Lauf hat Text gelesen, den andere geschrieben haben, oder wurde von so einem Lauf angelegt (foreignReads.ts).
    * Steht am Record, damit es Neustarts übersteht und an weitergegebene Läufe mitgeht.

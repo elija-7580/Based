@@ -2,17 +2,18 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // BSD-581: Schnipsel für „Connect AI apps“ – This Mac ohne Token (stdio über `based mcp`), Server mit eigenem Token.
 import { describe, expect, it } from "vitest";
-import { askedWhen, macSetup, serverSetup, serverTarget, tokenName, whereToPaste } from "./aiApps.js";
+import { askedWhen, macSetup, pasteTarget, serverSetup, serverTarget, tokenName, whereToPaste } from "./aiApps.js";
 
 describe("Connect AI apps (BSD-581)", () => {
   it("This Mac: der Client startet `based mcp`, kein Token im Schnipsel", () => {
-    expect(macSetup("claude-code", "/Users/e/.local/bin/based")).toBe("claude mcp add --scope user based -- /Users/e/.local/bin/based mcp");
-    expect(macSetup("claude-code", "/Users/e/My Tools/based")).toBe("claude mcp add --scope user based -- '/Users/e/My Tools/based' mcp");
+    expect(macSetup("claude-code", "/Users/e/.local/bin/based")).toBe("/Users/e/.local/bin/based connect claude");
+    expect(macSetup("claude-code", "/Users/e/My Tools/based")).toBe("'/Users/e/My Tools/based' connect claude");
+    expect(macSetup("opencode", "based")).toBe("based connect opencode");
     const desktop = JSON.parse(macSetup("claude-desktop", "/Users/e/.local/bin/based-beta")) as unknown;
     expect(desktop).toEqual({ mcpServers: { based: { command: "/Users/e/.local/bin/based-beta", args: ["mcp"] } } });
     expect(JSON.parse(macSetup("cursor", "based"))).toEqual({ mcpServers: { based: { command: "based", args: ["mcp"] } } });
     expect(macSetup("cursor", "based")).toContain('"args": ["mcp"]');
-    for (const c of ["claude-code", "claude-desktop", "cursor"] as const) expect(macSetup(c, "based")).not.toMatch(/token|bdo_/i);
+    for (const c of ["claude-code", "claude-desktop", "cursor", "codex", "opencode"] as const) expect(macSetup(c, "based")).not.toMatch(/token|bdo_/i);
   });
 
   it("Server: Streamable HTTP mit eigenem Token; Claude Desktop über `based mcp` mit Umgebung", () => {
@@ -23,9 +24,9 @@ describe("Connect AI apps (BSD-581)", () => {
   });
 
   it("Codex uses a local command or the remote MCP endpoint with a dedicated key", () => {
-    expect(macSetup("codex", "/Users/Some User/bin/based")).toBe('[mcp_servers.based]\ncommand = "/Users/Some User/bin/based"\nargs = ["mcp"]');
+    expect(macSetup("codex", "/Users/Some User/bin/based")).toBe("'/Users/Some User/bin/based' connect codex");
     expect(serverSetup("codex", "https://example.org/", "bdm_test", "ignored")).toBe('[mcp_servers.based]\nurl = "https://example.org/mcp"\nhttp_headers = { Authorization = "Bearer bdm_test" }');
-    expect(whereToPaste("codex")).toContain("~/.codex/config.toml");
+    expect(whereToPaste("codex", "server")).toContain("~/.codex/config.toml");
     expect(tokenName("codex", ["Codex"])).toBe("Codex 2");
   });
 
@@ -39,9 +40,16 @@ describe("Connect AI apps (BSD-581)", () => {
   });
 
   it("jeder Client sagt, wo das Schnipsel hingehört", () => {
-    expect(whereToPaste("claude-desktop")).toContain("claude_desktop_config.json");
-    expect(whereToPaste("cursor")).toContain("mcp.json");
-    expect(whereToPaste("claude-code")).toContain("Terminal");
+    expect(whereToPaste("claude-desktop", "mac")).toContain("claude_desktop_config.json");
+    expect(whereToPaste("cursor", "mac")).toContain("mcp.json");
+    expect(whereToPaste("claude-code", "server")).toContain("Terminal");
+    for (const c of ["claude-code", "codex", "opencode"] as const) {
+      expect(whereToPaste(c, "mac")).toContain("take your tasks");
+      expect(pasteTarget(c, "mac")).toBe("Terminal");
+    }
+    expect(pasteTarget("codex", "server")).toBe("Codex");
+    expect(whereToPaste("opencode", "server")).toContain("opencode.json");
+    expect(JSON.parse(serverSetup("opencode", "https://b.example/", "bdm_t", "based"))).toEqual({ mcp: { based: { type: "remote", url: "https://b.example/mcp", enabled: true, headers: { Authorization: "Bearer bdm_t" } } } });
   });
 });
 

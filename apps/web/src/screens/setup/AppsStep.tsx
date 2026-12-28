@@ -109,7 +109,7 @@ export function AppsStep({ client, steps, next, back, skip, onNavigate }: SetupP
         {target || mac ? AI_APP_CLIENTS.map((c) => {
           const { used, first } = own(c.id, c.name), setup = made[c.id], shown = open === c.id && setup;
           const text = first ? `It saved a memory: “${first.title}”` : used ? "It can look things up here and save what it learns."
-            : shown ? whereToPaste(c.id) : "It reads your workspace and saves memories. It can’t change your pages.";
+            : shown ? whereToPaste(c.id, target ? "server" : "mac") : "It reads your workspace and saves memories. It can’t change your pages.";
           return <SetupRow key={c.id} testID={`setup-app-${c.id}`} mark={<ModelLogo model={c.id} size={20} />} title={c.name} text={mac && !shown && !first ? "It works with Based while this app is open." : text}
             aside={used || first ? <Connected /> : <BasedButton label={shown ? "New setup" : "Connect"} ariaLabel={shown ? `New setup for ${c.name}` : `Connect ${c.name}`} variant={shown ? "ghost" : "secondary"} busy={busy === c.id} disabled={!!busy} onClick={() => void connect(c.id)} />}>
             {shown && !used ? <>

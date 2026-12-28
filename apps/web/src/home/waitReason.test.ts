@@ -40,4 +40,11 @@ describe("waitReason: warum ein eingereihter Lauf noch nicht läuft", () => {
     expect(waitReason({ status: "queued" }, now, { server: ok, running: 2 })).toBe("Starts when a running task finishes.");
     expect(waitReason({ status: "queued" }, now, { server: ok, running: 1 })).toBeUndefined();
   });
+
+  it("ein Agent von außen: seine Frage und wo man antwortet; ohne Frage nur das Warten", () => {
+    const d = { status: "needsYou", external: true, externalAgent: "Claude Code" } as const;
+    expect(waitReason({ ...d, result: "Which button do you mean?" }, now)).toBe("Claude Code asks: Which button do you mean? Answer in the program where it runs.");
+    expect(waitReason(d, now)).toBe("Claude Code waits for you. Answer in the program where it runs.");
+    expect(waitReason({ status: "needsYou", result: "x" }, now)).toBeUndefined();
+  });
 });
