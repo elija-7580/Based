@@ -290,7 +290,7 @@ export interface TurnHooks {
   about?: () => TurnAbout | undefined;
   prepare?: (text: string, ctx: TurnContext) => Promise<TurnPrep | undefined>;
   /** Nach dem Turn (gespeichert): weitere Ereignisse, die angehängt werden (Memory-Vorschläge). */
-  after?: (turn: readonly StoredChatEvent[], ctx: { chatID: string; complete: (system: string, prompt: string) => Promise<string> }) => Promise<StoredChatEvent[] | undefined>;
+  after?: (turn: readonly StoredChatEvent[], ctx: { chatID: string; /** Die Antwort davor (worauf sich „Ja“ bezieht). */ previous?: string; complete: (system: string, prompt: string) => Promise<string> }) => Promise<StoredChatEvent[] | undefined>;
   /** Schwärzt, was neben dem Turn an ein Modell außer Haus geht: `text` einer Recherche oder der Verlauf (`redacted`: darin wurde schon geschwärzt). */
   mask?: (o: MaskRequest) => Promise<Redactor | undefined>;
   /** Zusätzliche Werkzeuge (Agent Brain). */
@@ -1080,8 +1080,12 @@ export class ChatController {
     const cfg = this.o.config;
     if (!cfg || !choice) throw new Error(this.modelHint());
     if (cfg.needsApproval()) throw new Error("Review the server API before sending.");
-    // BSD-257: keine Codex-Sitzung je Nebenaufruf (Memory-Vorschläge) – der Hook überspringt das still.
-    if (viaSession(choice.kind)) throw new Error("Memory suggestions need an API model.");
+    // Abo (Codex, Claude Code): eine eigene kleine Sitzung im Plan-Modus, wie beim Namen des Chats.
+    if (viaSession(choice.kind)) {
+      const engine = await cfg.engine(choice, { policy: { mode: "plan" }, fetch: this.o.fetch, ownMask: !!prep?.wrapSide });
+      const limit = AbortSignal.timeout(COMPLETE_MS);
+      return this.oneShot(prep?.wrapSide ? prep.wrapSide(engine) : engine, system, prompt, stopped ? AbortSignal.any([stopped, limit]) : limit);
+    }
     let provider = await cfg.provider(choice, { fetch: this.o.fetch, ownMask: !!prep?.wrapProvider });
     if (prep?.wrapProvider) provider = prep.wrapProvider(provider);
     // Der Chat bleibt belegt, bis dieser Aufruf fertig ist: „Stop“ und ein Zeitlimit beenden ihn, auch wenn der Anbieter hängt.
@@ -1489,8 +1493,12 @@ export class ChatController {
     if (slot.unsaved || slot.gone) return;
     if (engine && !signal.aborted && !prior.some((e) => e.type === "userMessage")) void this.nameChat(id, text, turn, choice, prep).catch(() => undefined);
     if (engine && !signal.aborted && this.hooks.after) {
-      const more = await this.hooks.after(turn, { chatID: id, complete: (sys, p) => this.complete(sys, p, choice, prep, signal) }).catch(() => undefined);
-      if (more?.length && live()) await this.appendEvents(more, slot).catch(() => undefined);
+      const before = prior.findLast((e) => e.type === "result") as ChatEventOf<"result"> | undefined;
+      // Eine Abo-Sitzung braucht dafür einige Sekunden: solange soll der Chat nicht belegt aussehen.
+      const aside = !this.override && !!choice && viaSession(choice.kind);
+      const reading = this.hooks.after(turn, { chatID: id, ...(before ? { previous: before.text } : {}), complete: (sys, p) => this.complete(sys, p, choice, prep, aside ? undefined : signal) })
+        .then(async (more) => { if (more?.length && (aside ? !slot.gone : live())) await this.appendEvents(more, slot); }).catch(() => undefined);
+      if (!aside) await reading;
     }
   }
 }

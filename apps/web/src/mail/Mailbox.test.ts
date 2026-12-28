@@ -25,7 +25,8 @@ describe("Mail: Ziehen in einen Ordner", () => {
   it("nimmt die Auswahl mit, wenn die gezogene Zeile dazugehört, sonst nur sie", async () => {
     const { dragPayload, readDrag } = await import("./MailSidebar.js");
     const rows = [{ id: "1", accountId: "a" }, { id: "2", accountId: "a" }, { id: "3", accountId: "b" }];
-    expect(readDrag(dragPayload("1", "a", new Set(["1", "2", "3"]), rows))).toEqual({ accountId: "a", ids: ["1", "2"] });
+    expect(readDrag(dragPayload("1", "a", new Set(["1", "2", "3"]), rows))).toEqual({ accountId: "a", ids: ["1", "2", "3"], others: ["b"] });
+    expect(readDrag(dragPayload("1", "a", new Set(["1", "2"]), rows))).toEqual({ accountId: "a", ids: ["1", "2"] });
     expect(readDrag(dragPayload("1", "a", new Set(["2"]), rows))).toEqual({ accountId: "a", ids: ["1"] });
   });
 

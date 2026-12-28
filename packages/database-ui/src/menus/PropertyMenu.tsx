@@ -12,7 +12,7 @@ import {
 import { ShellSlots, useDB } from "../context.js";
 import { AUTOFILL_TYPES } from "../logic/autofill.js";
 import { addItem, conditionItem, EMPTY_FILTER, newCondition } from "../logic/filters.js";
-import { Confirm, Icon, MenuItem, MenuLabel, MenuSeparator, OptionPill, leaveOnEnter, PROPERTY_ICONS, Popover, type Anchor } from "../ui.js";
+import { composing, Confirm, Icon, MenuItem, MenuLabel, MenuSeparator, OptionPill, leaveOnEnter, PROPERTY_ICONS, Popover, type Anchor } from "../ui.js";
 import { useResultType } from "./FilterEditor.js";
 
 const DATE_FORMATS: [string, string][] = [["", "Full date"], ["MMM D, YYYY", "Month day, year"], ["MM/DD/YYYY", "Month/Day/Year"], ["DD/MM/YYYY", "Day/Month/Year"], ["YYYY/MM/DD", "Year/Month/Day"], ["YYYY-MM-DD", "ISO"]];
@@ -69,7 +69,7 @@ function OptionsConfig({ p }: { p: PropertySchema }) {
         </div>
       ))}
       <input className="dbui-input" placeholder="Add an option" aria-label="Add an option" value={name} onChange={(e) => setName(e.target.value)}
-        onKeyDown={(e) => { if (e.key === "Enter" && name.trim()) { addOption(store, db.id, p.id, name); setName(""); } }} />
+        onKeyDown={(e) => { if (e.key === "Enter" && !composing(e) && name.trim()) { addOption(store, db.id, p.id, name); setName(""); } }} />
       {asked && <Confirm anchor={asked.anchor} message={`Delete “${asked.name}”? ${asked.n} ${asked.n === 1 ? "page uses" : "pages use"} it and will lose the value.`} confirmLabel="Delete" onConfirm={() => deleteOption(store, db.id, p.id, asked.id)} onClose={() => setAsked(null)} />}
     </div>
   );
@@ -77,15 +77,18 @@ function OptionsConfig({ p }: { p: PropertySchema }) {
 
 function FormulaConfig({ p }: { p: PropertySchema }) {
   const { store, db, engine } = useDB();
-  const [src, setSrc] = useState(p.formula ?? "");
+  // Nur, was hier getippt wurde: sonst schriebe das Schließen die alte Formel über eine, die inzwischen von woanders kam.
+  const [typed, setSrc] = useState<string>();
+  const src = typed ?? p.formula ?? "";
   const first = engine.store.children("d:" + db.id)[0];
   // Ohne „Done“ verlassen (Klick daneben, Escape, anderes Menü): das Getippte bleibt, wie beim Namen der Property.
-  const last = useRef(src);
-  last.current = src;
+  const last = useRef(typed);
+  last.current = typed;
   const save = useRef(() => {});
   save.current = () => {
     const now = store.databases.get(db.id)?.properties.find((x) => x.id === p.id);
-    if (now?.type === "formula" && last.current !== (now.formula ?? "")) updateProperty(store, db.id, p.id, (x) => { x.formula = last.current; }, "Edit formula");
+    const next = last.current;
+    if (next !== undefined && now?.type === "formula" && next !== (now.formula ?? "")) updateProperty(store, db.id, p.id, (x) => { x.formula = next; }, "Edit formula");
   };
   useEffect(() => () => save.current(), []);
   const err = first ? (engine.valueById(first, p.id), engine.error(first, p.id))?.message : formulaSyntaxError(p.formula ?? "");
@@ -95,9 +98,9 @@ function FormulaConfig({ p }: { p: PropertySchema }) {
       <textarea className="dbui-input dbui-code" rows={4} aria-label="Formula" value={src} onChange={(e) => setSrc(e.target.value)} spellCheck={false} />
       <div className="dbui-row-actions">
         <span className="dbui-hint">{db.properties.filter((x) => x.id !== p.id).slice(0, 6).map((x) => `prop("${x.name}")`).join(" · ")}</span>
-        <button type="button" className="dbui-btn primary" onClick={() => save.current()}>Done</button>
+        <button type="button" className="dbui-btn primary" onClick={() => { save.current(); setSrc(undefined); }}>Done</button>
       </div>
-      {err && src === p.formula && <p className="dbui-hint danger" role="alert">{err}</p>}
+      {err && src === (p.formula ?? "") && <p className="dbui-hint danger" role="alert">{err}</p>}
     </div>
   );
 }
@@ -119,18 +122,31 @@ function RelationConfig({ p }: { p: PropertySchema }) {
   }, [databases]);
   const local = [...store.databases.values()].map((d) => ({ id: d.id, title: plainText(d.title) || titleOf(store, d.blockID) }));
   const choices = [...local, ...listed.filter((d) => !store.databases.has(d.id)).map((d) => ({ id: d.id, title: d.path ? `${d.title} — ${d.path}` : d.title }))];
+  // Es gilt die letzte Wahl, auch wenn die Datenbank einer früheren erst danach geladen ist.
+  const latest = useRef(0);
+  const [pending, setPending] = useState<string>();
+  const [failed, setFailed] = useState(false);
   const choose = async (id: string) => {
+    const mine = ++latest.current;
+    setFailed(false);
     // BSD-666: als Relationsziel nur den Datenbank-Record holen, nicht alle Zeilen (verknüpfte kommen beim Verknüpfen).
-    if (id && !store.databases.has(id) && (relations ? !(await relations.includeTarget(id)) : databases && !(await databases.include(id)))) return;
+    if (id && !store.databases.has(id) && (relations || databases)) {
+      setPending(id);
+      const got = await (relations ? relations.includeTarget(id) : databases!.include(id)).catch(() => false);
+      if (mine !== latest.current) return;
+      setPending(undefined);
+      if (!got) { setFailed(true); return; }
+    } else setPending(undefined);
     setRelationTarget(store, db.id, p.id, id || undefined);
   };
   return (
     <div className="dbui-config-section">
       <MenuLabel>Related database</MenuLabel>
-      <select className="dbui-select" aria-label="Related database" value={rel?.databaseID ?? ""} onChange={(e) => void choose(e.target.value)}>
+      <select className="dbui-select" aria-label="Related database" value={pending ?? rel?.databaseID ?? ""} onChange={(e) => void choose(e.target.value)}>
         <option value="">Choose…</option>
         {choices.map((d) => <option key={d.id} value={d.id}>{d.title}</option>)}
       </select>
+      {failed && <p className="dbui-hint danger" role="alert">Couldn’t load that database. Choose it again.</p>}
       {rel && (
         <>
           <label className="dbui-toggle"><input type="checkbox" checked={rel.limitOne === true} onChange={(e) => setRelationLimitOne(store, db.id, p.id, e.target.checked)} />Limit to 1 page</label>
@@ -220,7 +236,7 @@ export function PropertyConfig({ p }: { p: PropertySchema }) {
 
 /** Menü am Spaltenkopf bzw. in den Ansichts-Einstellungen. */
 export function PropertyMenu({ p, view, anchor, onClose, onAutofill }: { p: PropertySchema; view: DatabaseView; anchor: Anchor; onClose: () => void; onAutofill?: (() => void) | undefined }) {
-  const { store, db, locked } = useDB();
+  const { store, db, locked, readOnly } = useDB();
   const rt = useResultType();
   const [page, setPage] = useState<"main" | "type" | "config">("main");
   const [confirm, setConfirm] = useState<{ message: string; label: string; run: () => void } | null>(null);
@@ -257,17 +273,17 @@ export function PropertyMenu({ p, view, anchor, onClose, onAutofill }: { p: Prop
           <div className="dbui-option-field">
             <span className="dbui-menu-icon" aria-hidden><Icon name={PROPERTY_ICONS[p.type] ?? "text"} /></span>
             <input className="dbui-input bare" aria-label="Property name" value={name} disabled={locked} onChange={(e) => setName(e.target.value)}
-              onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); act(() => undefined)(); } }} />
+              onKeyDown={(e) => { if (e.key === "Enter" && !composing(e)) { e.preventDefault(); act(() => undefined)(); } }} />
           </div>
           {!locked && !isTitle && <MenuItem icon={<Icon name="settings" />} onClick={() => setPage("type")} hint={PROPERTY_TYPE_LABELS[p.type] ?? p.type} testID="property-type">Type</MenuItem>}
           {!locked && ["select", "multiSelect", "status", "formula", "relation", "rollup", "number", "date", "createdTime", "lastEditedTime", "uniqueID"].includes(p.type) &&
             <MenuItem icon={<Icon name="settings" />} onClick={() => setPage("config")} testID="property-edit">Edit property</MenuItem>}
-          <MenuSeparator />
+          {!readOnly && <><MenuSeparator />
           <MenuItem icon={<Icon name="arrowUp" />} onClick={act(() => { setSorts(store, view.id, [{ propertyID: p.id, ascending: true }]); })}>Sort ascending</MenuItem>
           <MenuItem icon={<Icon name="arrowDown" />} onClick={act(() => { setSorts(store, view.id, [{ propertyID: p.id, ascending: false }]); })}>Sort descending</MenuItem>
           <MenuItem icon={<Icon name="filter" />} onClick={() => { rename(); setFilter(store, view.id, addItem(view.filter ?? EMPTY_FILTER, [], conditionItem(newCondition(p, rt(p))))); onClose(); if (anchor instanceof Element) anchor.closest(".dbui-root")?.dispatchEvent(new Event("dbui:filter")); }}>Filter</MenuItem>
           {p.type !== "button" && <MenuItem icon={<Icon name="group" />} onClick={act(() => { setGroupBy(store, view.id, { propertyID: p.id }); })}>Group</MenuItem>}
-          {!isTitle && <MenuItem icon={<Icon name="eyeOff" />} onClick={act(() => { setPropertyVisible(store, view.id, p.id, false); })}>Hide in view</MenuItem>}
+          {!isTitle && <MenuItem icon={<Icon name="eyeOff" />} onClick={act(() => { setPropertyVisible(store, view.id, p.id, false); })}>Hide in view</MenuItem>}</>}
           {!locked && (
             <>
               <MenuSeparator />
@@ -342,7 +358,7 @@ function NewName({ id, onDone }: { id: string; onDone: () => void }) {
     <div className="dbui-option-field">
       <span className="dbui-menu-icon" aria-hidden><Icon name={PROPERTY_ICONS[p.type] ?? "text"} /></span>
       <input className="dbui-input bare" aria-label="Property name" value={typed ?? p.name} onFocus={(e) => e.currentTarget.select()} onChange={(e) => setTyped(e.target.value)}
-        onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); onDone(); } }} />
+        onKeyDown={(e) => { if (e.key === "Enter" && !composing(e)) { e.preventDefault(); onDone(); } }} />
     </div>
   ) : null;
 }

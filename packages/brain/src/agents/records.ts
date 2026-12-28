@@ -109,6 +109,11 @@ export interface RunData {
   resume?: RunApproval & { ok: boolean };
   /** Eben einzeln erlaubter Aufruf (22.12.2026): darf einmal auch außerhalb der Schreibziele schreiben. Nur während des Laufs. */
   grantedCall?: Pick<RunApproval, "name" | "arguments">;
+  /**
+   * 28.12.2026: Entscheidungen des Nutzers aus dem Gedächtnis, auf die sich der Lauf für ein Werkzeug beruft
+   * (`RunDecision[]`, memory/decisions.ts). Nur der Host schreibt sie, nachdem er sie geprüft hat.
+   */
+  decisions?: unknown;
   /** Agenten-Graph (11.12.2026, graph.ts): Läufe, die vorher fertig sein müssen. Der Runner startet erst danach. */
   dependsOn?: string[];
   /** Welle im Plan (ab 1), nur zur Anzeige; ohne Feld wird sie aus `dependsOn` gerechnet. */

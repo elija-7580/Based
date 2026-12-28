@@ -780,3 +780,107 @@ describe("choosing a folder or a filter", () => {
     expect(store.getState().accountDialog).toBeUndefined();
   });
 });
+
+describe("Astra, package 07: what comes late or from elsewhere", () => {
+  it("Undo leaves a flag another device recoloured in the meantime (015)", async () => {
+    const f = mailbox(five());
+    await ready(f);
+    await store.setFlagColor(["t1", "t2"], "blue");
+    f.db.messages = f.db.messages.map((m) => (m.id === "m2" ? { ...m, flagColor: "green" } : m));
+    f.db.flags.length = 0;
+    await store.undo();
+    expect(f.db.flags.flatMap((x) => x.ids)).toEqual(["m1"]);
+    expect(f.db.messages.find((m) => m.id === "m2")?.flagColor).toBe("green");
+  });
+
+  it("archiving in Inbox does not hide the sent half of the conversation in Sent (017)", async () => {
+    const f = mailbox([...five(), msg("s2", "t2", { folder: "Sent" })]);
+    await ready(f);
+    const answer = hold(f.api, "move"), done = store.archive("t2");
+    expect(ids()).not.toContain("t2");
+    store.select({ view: "sent" }); await settled();
+    expect(ids()).toEqual(["t2"]);
+    answer.open(); await done;
+    expect(ids()).toEqual(["t2"]);
+  });
+
+  it("an account removed on another device takes its selection, conversation and form with it (019)", async () => {
+    const accounts = [box("a"), box("b")], f = mailbox([...five(), msg("m9", "t9", { accountId: "b" })], accounts);
+    await ready(f);
+    store.select({ accountId: "a", view: "inbox" }); await settled();
+    await store.open("t1");
+    store.showAccountDialog({ mode: "edit", id: "a" });
+    accounts.shift();
+    const asked: (string | undefined)[] = [], real = f.api.threads;
+    f.api.threads = async (q, o) => { asked.push(q?.accountId); return real(q, o); };
+    await store.refresh(); await settled();
+    expect(store.getState()).toMatchObject({ selection: { accountId: undefined, view: "inbox" }, openId: undefined, accountDialog: undefined });
+    expect(ids()).toContain("t9");
+    expect(asked.at(-1)).toBeUndefined();
+    expect(toast()).toBe("a was removed on another device.");
+  });
+
+  it("a failed message that is open as a copy no longer offers Retry, although the refresh fails (020)", async () => {
+    const accounts = [{ ...box("a"), delivery: { pending: 0, attention: 1 } }], f = mailbox(five(), accounts);
+    const entry = { id: "d1", accountId: "a", state: "failed", subject: "S" };
+    const queue = { list: async () => [entry], copy: async () => ({ accountId: "a", to: [{ address: "k@x.example" }], subject: "S", text: "T" }), dismiss: async () => undefined } as Record<string, unknown>;
+    (f.api as { delivery?: unknown }).delivery = queue;
+    await ready(f); await settled();
+    expect(store.getState().deliveryIssues).toHaveLength(1);
+    f.api.accounts = async () => { throw new Error("Offline."); };
+    await store.copyDelivery("d1", true);
+    expect(store.getState().deliveryIssues).toBeUndefined();
+    // Ein Server, der nicht erledigen kann: das steht da, statt still zu bleiben.
+    store.closeComposer(true); store.dismissToast();
+    delete queue.dismiss;
+    await store.copyDelivery("d1", true);
+    expect(toast()).toContain("could not be dismissed");
+  });
+
+  it("read, then unread: the later choice stands, whichever answer comes first (021)", async () => {
+    const f = mailbox(five().map((m) => ({ ...m, unread: true })));
+    await ready(f);
+    const slow = hold(f.api, "setFlags"), read = store.setUnread("t1", false), unread = store.setUnread("t1", true);
+    await settled();
+    slow.open(); await Promise.all([read, unread]);
+    expect(f.db.messages.find((m) => m.id === "m1")?.unread).toBe(true);
+    expect(store.getState().threads.find((t) => t.id === "t1")?.unread).toBe(true);
+  });
+
+  it("one picked conversation can be undone as well (027)", async () => {
+    const f = mailbox(five());
+    await ready(f);
+    await store.archive("t1");
+    await store.setFlaggedMany(["t2"], true, true);
+    await store.undo();
+    expect(f.db.messages.find((m) => m.id === "m2")?.flagged).toBe(false);
+    expect(f.at("t1")).toEqual(["Archive"]);
+  });
+
+  it("Undo for several names messages that did not come back (028)", async () => {
+    const f = mailbox([msg("m1", "t1"), msg("n1", "t1"), msg("m2", "t2")]);
+    await ready(f);
+    await store.moveMany(["t1", "t2"], "archive", (n) => `Archived ${n}`);
+    const lost = f.db.messages.find((m) => m.from.address === "n1@x.example")!;
+    lost.folder = "Trash";
+    await store.undo();
+    expect(toast()).toBe("Moved 2 back. 1 message is no longer there.");
+  });
+
+  it("whoever asks for images again waits for the running request (029)", async () => {
+    const f = mailbox(five()), url = "https://n.example/a.png";
+    let calls = 0;
+    f.api.images = async () => { calls++; return [{ url, type: "image/png", data: "AAAA" }] as never; };
+    await ready(f);
+    await store.open("t1");
+    const answer = hold(f.api, "images"), html = `<img src="${url}" width="300" height="200">`;
+    const first = store.fetchImages("m1", html);
+    let printed = false;
+    const second = store.fetchImages("m1", html).then(() => { printed = true; });
+    await settled();
+    expect(printed).toBe(false);
+    answer.open(); await Promise.all([first, second]);
+    expect(calls).toBe(1);
+    expect(Object.keys(store.getState().fetched.get("m1") ?? {})).toEqual([url]);
+  });
+});

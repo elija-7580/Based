@@ -54,7 +54,7 @@ it("C07-8: ein geänderter Antwortvorschlag übersteht das Schließen des Fenste
   const account = { id: "a", name: "Me", email: "me@x.example" };
   const row = { messageId: "m1", subject: "Hi", text: "Suggested", source: "Q", date: 0, from: { address: "k@x.example" }, to: { address: "k@x.example" } };
   const state = { accounts: [account], selection: {} };
-  const store = { reviewEdits: new Map(), subscribe: () => () => {}, getState: () => state, mailApi: async () => ({ reviewBatch: async () => ({ rows: [row], more: false }) }) } as never;
+  const store = { reviewEdits: new Map(), reviewSlots: new Map(), reviewSends: new Map(), subscribe: () => () => {}, getState: () => state, mailApi: async () => ({ reviewBatch: async () => ({ rows: [row], more: false }) }) } as never;
   const open = <ReplyReviewDialog store={store} initialAccount="a" onClose={() => {}} />;
   view = mountView(open);
   const area = () => document.querySelector<HTMLTextAreaElement>("textarea")!;

@@ -77,7 +77,7 @@ for look in ${BASED_LOOKS:-light dark}; do
     # Was die Hülle selbst als Fehler festhält (ein Tipp kam nicht an, Tasten kamen beim Zeichnen), auch wenn der Test grün war.
     xcrun simctl spawn "$device" log show --style compact --last 10m --predicate 'subsystem == "com.friedrich-ulrich.based.next" AND messageType == fault' 2>/dev/null | grep ' F ' | cut -c1-300 > "$photos/$look-NOTES-$test.txt" || rm -f "$photos/$look-NOTES-$test.txt"
     # Nahm iOS einem Knopf den Tipp weg, sagt nur das volle Protokoll dieses Augenblicks, wer es war (App oder SpringBoard).
-    lost=$(grep -E 'Touch cancelled .*Button' "$photos/$look-NOTES-$test.txt" 2>/dev/null | head -n 1 | cut -c1-19 || true)
+    lost=$(grep -E 'Touch cancelled .*Button|Swipe cancelled' "$photos/$look-NOTES-$test.txt" 2>/dev/null | head -n 1 | cut -c1-19 || true)
     [ -z "$lost" ] || xcrun simctl spawn "$device" log show --style compact --info --debug --start "$(date -j -v-1S -f '%Y-%m-%d %H:%M:%S' "$lost" '+%Y-%m-%d %H:%M:%S')" --end "$(date -j -v+1S -f '%Y-%m-%d %H:%M:%S' "$lost" '+%Y-%m-%d %H:%M:%S')" --predicate 'process IN {"Based", "SpringBoard", "backboardd"} AND NOT subsystem BEGINSWITH "com.apple.network"' 2>/dev/null | cut -c1-400 | head -n 3000 > "$photos/$look-LOST-$test.txt" || true
   done
 done

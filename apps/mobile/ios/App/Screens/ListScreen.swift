@@ -3,7 +3,7 @@
 import SwiftUI
 
 /// Something written for a new row that has not arrived: where it was to go, in which view of the list, and when.
-struct UnsentRow: Equatable { let title: String; let place: String; let seat: String?; let at: Date }
+struct UnsentRow: Codable, Equatable { let title: String; let place: String; let seat: String?; let at: Date }
 
 /// The list of a database, tasks among them: tick off, swipe, hold, drag, write the next one.
 /// Each list has its own screen, so it stays where it was when a page above it goes away.
@@ -456,7 +456,7 @@ struct ListScreen: View {
     /// `field` is the group the field stands in, or `top` above all of them. Not where its row goes: that depends on the list.
     func entryField(_ create: ListModel.Create, at field: String) -> some View {
         // Another group may have the field by the time this one has lost the keyboard.
-        let words = Binding<String>(get: { entry == field ? draft : "" }, set: { if entry == field { draft = $0 } })
+        let words = Binding<String>(get: { entry == field ? draft : "" }, set: { if entry == field { draft = $0; remember() } })
         return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 12) {
                 Image(systemName: "circle.dashed").font(.title3).foregroundStyle(Palette.quiet).frame(width: 28, height: 28).accessibilityHidden(true)
@@ -513,7 +513,7 @@ struct ListScreen: View {
         let title = (words ?? draft).trimmingCharacters(in: .whitespacesAndNewlines), held = returned
         draft = ""
         returned = nil
-        if let held { unsent.removeAll { $0 == held } }
+        if let held { unsent.removeAll { $0 == held } } else { remember() }
         guard let entry, !title.isEmpty else { return nil }
         // Untouched it still belongs where it was written, even if the field had to stand somewhere else.
         if words == nil, let held, held.title == title { return held }
@@ -536,7 +536,18 @@ struct ListScreen: View {
 
     private var unsent: [UnsentRow] {
         get { store.unsent[page] ?? [] }
-        nonmutating set { store.unsent[page] = newValue.isEmpty ? nil : newValue }
+        nonmutating set { store.unsent[page] = newValue; remember() }
+    }
+
+    /// The app may end while a title stands in the field. Then it comes back with those that wait.
+    private func remember() {
+        let title = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        var rows = unsent
+        if let entry, !title.isEmpty {
+            rows.removeAll { $0 == returned }
+            rows.append(UnsentRow(title: title, place: entry, seat: opened, at: returned?.at ?? .now))
+        }
+        BegunTexts.keep(BegunTexts(rows: rows), of: "list:" + page)
     }
 
     /// Each one waits for itself, in the order they were written: two titles never become one.
@@ -547,6 +558,7 @@ struct ListScreen: View {
 
     /// The first one that waits goes back into the field: in its group, or above the list if that is gone.
     private func offer() {
+        if store.unsent[page] == nil, BegunTexts.room != nil { store.unsent[page] = BegunTexts.of("list:" + page).rows }
         guard entry == nil, list?.create != nil, let note = unsent.first else { return }
         draft = note.title
         returned = note
