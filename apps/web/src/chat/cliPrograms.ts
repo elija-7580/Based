@@ -11,6 +11,15 @@ export interface ProgramHost {
   runtime: ServerRuntime;
 }
 
+/** Refresh discovery without overriding the sync server's offline notification.
+ * Its normal reconnect, focus and retry checks still pick up recovery. The local
+ * sidecar can be checked independently of the network connection. */
+export async function refreshProgramHosts(hosts: ProgramHost[]): Promise<void> {
+  await Promise.all(hosts.filter(({ source, runtime }) =>
+    source === "local" || runtime.getState().reachable || runtime.serverModel()?.checking
+  ).map(host => host.runtime.refresh()));
+}
+
 export function programChoices(hosts: ProgramHost[], disabled: string[] = []): ModelChoice[] {
   return hosts.flatMap(host => {
     const location = host.source === "local" ? "This Mac" : "Your server";

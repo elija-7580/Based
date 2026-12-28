@@ -9,6 +9,7 @@ import { nativeScreens } from "../mobile/nativeScreens.js";
 import { ModelLogo } from "../connections/ConnectionIcon.js";
 import { Icon } from "../icons.js";
 import type { AiConfig, ModelChoice, ProviderKind } from "./aiConfig.js";
+import { refreshProgramHosts } from "./cliPrograms.js";
 import { applyRow, currentChoice, modelChoices, modelText, shortTitle, providerGroup, type ModelRow } from "./modelChoices.js";
 
 const efforts: Record<string, { description: string; search: string }> = {
@@ -135,7 +136,7 @@ export function ModelPicker({ config, fixed, short, testID, label = "Model", fal
         if (account && chosen) void load(chosen.ref, account);
         else void config.loadPlanModels();
         void config.loadCatalogs();
-        if (!fixed) for (const host of config.programHosts()) void host.runtime.refresh();
+        if (!fixed) void refreshProgramHosts(config.programHosts());
       }}
       footer={setup && <BasedButton label={setup.label} variant="ghost" icon={<Icon name="settings" size={16} />} onClick={() => setup.open()} />} />
     {!disabled && chosen && provider && (accounts.length > 1 || accounts.some(a => !a.original) || account) ? <BasedPicker label="Account"

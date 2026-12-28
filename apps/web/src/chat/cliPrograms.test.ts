@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { AiConfig } from "./aiConfig.js";
 import { ServerRuntime } from "./serverRuntime.js";
 import { applyRow, currentChoice, modelChoices } from "./modelChoices.js";
-import type { ProgramHost } from "./cliPrograms.js";
+import { refreshProgramHosts, type ProgramHost } from "./cliPrograms.js";
 
 function host(source: ProgramHost["source"]): ProgramHost {
   const server = { url: source === "local" ? "http://127.0.0.1:4820" : "https://example.test", token: source + "-mock-token" };
@@ -45,4 +45,24 @@ test("chat offers installed agents per computer without falling back after a dis
   await expect(config.engine(picked.choice!)).rejects.toThrow("unavailable");
   applyRow(config, rows[0]!, undefined);
   expect(config.activeModel()?.program?.source).toBe("local");
+});
+
+test("opening the model picker preserves a known offline server while refreshing the Mac", async () => {
+  const mac = host("local"), server = host("server");
+  const remoteRefresh = vi.spyOn(server.runtime, "refresh").mockResolvedValue(undefined);
+  const localRefresh = vi.spyOn(mac.runtime, "refresh").mockResolvedValue(undefined);
+  await refreshProgramHosts([mac, server]);
+  expect(remoteRefresh).toHaveBeenCalledTimes(1);
+  expect(localRefresh).toHaveBeenCalledTimes(1);
+
+  server.runtime.disconnect();
+  await refreshProgramHosts([mac, server]);
+  expect(remoteRefresh).toHaveBeenCalledTimes(1);
+  expect(localRefresh).toHaveBeenCalledTimes(2);
+  expect(server.runtime.getState().reachable).toBe(false);
+
+  server.runtime.note({ providers: [] });
+  await refreshProgramHosts([mac, server]);
+  expect(remoteRefresh).toHaveBeenCalledTimes(2);
+  expect(localRefresh).toHaveBeenCalledTimes(3);
 });
