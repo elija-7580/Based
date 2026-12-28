@@ -258,3 +258,7 @@ html:not([data-phone]) .home-needs-first .based-approval-details { grid-column: 
 html:not([data-phone]) .home-needs-first .based-approval-text { font-weight: inherit; }
 html:not([data-phone]) .home-needs-first :is(.based-review-fields, .based-review-body) { font-size: var(--type-ui-size); line-height: 1.45; }
 html:not([data-phone]) .home-needs-first .based-review-body { -webkit-line-clamp: 2; }
+@container needs (max-width: 26rem) {
+  html:not([data-phone]) .home .home-needs-first > .based-approval[data-details] { grid-template-columns: auto minmax(0, 1fr); }
+  html:not([data-phone]) .home .home-needs-first .based-approval-actions { grid-column: 2; grid-row: 3; }
+}

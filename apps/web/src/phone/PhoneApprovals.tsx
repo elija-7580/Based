@@ -193,7 +193,7 @@ function Approval({ client, snap, item, run, approvals, review, failed, reload, 
     open: (read: string) => { if (read === key) onOpen(); }, close: (read?: string) => { if (!read || read === key) onClose?.(); },
   });
   if (native) return null;
-  if (desk && needs) return <BasedApproval testID="home-approval" always={false} hold={card.busy || unread || !writable} checked={card.checked}
+  if (desk && needs) return <BasedApproval testID="home-approval-row" always={false} hold={card.busy || unread || !writable} checked={card.checked}
     text={<BasedApprovalText title={`${who} ${card.action}`} detail={item.title ? `For “${item.title}”` : undefined} wrap onOpen={onOpen} />}
     details={<>
       {fields.length ? <dl className="based-review-fields">{fields.map((f) => <div key={f.label}><dt>{f.label}</dt><dd>{f.value}</dd></div>)}</dl> : null}

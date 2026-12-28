@@ -243,7 +243,7 @@ export function astryxThemeSpec(opts: { density?: Density } = {}): AstryxThemeSp
     tokens,
     motion: { fast: parseFloat(plain(motion, "duration-fast")), medium: parseFloat(plain(motion, "duration")), ratio: 0.75, easing: plain(motion, "ease-out") },
     components: {
-      // Buttons: kleiner Radius (control); primär = Blau (kommt über --color-accent), sekundär und zerstörend = helle Fläche mit kleinem Schatten
+      // Buttons: Kapseln wie am iPhone (Elijá, 28.12.2026); primär = Blau (kommt über --color-accent), sekundär und zerstörend = helle Fläche mit kleinem Schatten
       button: {
         base: { borderRadius: pill, fontWeight: String(meta.fontWeight) },
         "variant:secondary": raised,
@@ -258,9 +258,9 @@ export function astryxThemeSpec(opts: { density?: Density } = {}): AstryxThemeSp
       "alert-dialog": { base: { borderRadius: group } },
       "dropdown-menu": { base: { borderRadius: group } },
       popover: { base: { borderRadius: group } },
-      "segmented-control": { base: { borderRadius: control, padding: plain(spacing, "space-half"), backgroundColor: ld("surface-raised"), "--based-segment": plate } },
+      "segmented-control": { base: { borderRadius: pill, padding: plain(spacing, "space-half"), backgroundColor: ld("surface-raised"), "--based-segment": plate } },
       "segmented-control-item": {
-        base: { borderRadius: r("sm") },
+        base: { borderRadius: pill },
         "size:sm": { height: `${sm - px(space(1))}px` },
         "size:md": { height: `${md - px(space(1))}px` },
         "size:lg": { height: `${lg - px(space(1))}px` },

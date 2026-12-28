@@ -65,14 +65,15 @@ export function NeedsYou({ items, writable, inInbox, agentName, openKey, detail:
   if (!items.length) return null;
   const rows = bundleRequests(items, (item) => (item.key !== openKey && item.needs?.kind === "approval" && inInbox(item) ? `${agentName(item)}\n${item.needs.tool}` : undefined));
   const shown = all ? rows : rows.filter((r, i) => i < SHOWN || r.item.key === openKey), rest = rows.length - shown.length;
-  const readable = (r: { item: HomeItem; count: number }) => !!first && !opened && r.count === 1 && r.item.needs?.kind === "approval";
-  const lead = shown.find((r) => r.item.key === chosen && readable(r)) ?? shown.find(readable);
+  const readable = (r: { item: HomeItem; count: number }) => !opened && r.count === 1 && r.item.needs?.kind === "approval" ? first?.(r.item) : undefined;
+  const lead = shown.find((r) => r.item.key === chosen && !!readable(r)) ?? shown.find((r) => !!readable(r));
   return <section className="home-needs" aria-labelledby="home-group-needs" data-testid="home-group" data-group="needs">
     <h2 id="home-group-needs" className="t-heading">Needs you</h2>
     <ul>{shown.map((entry) => {
       const { item, count } = entry;
       if (opened && item.key === openKey) return <li key={item.key} ref={openRow} className="home-needs-open" data-testid="home-row" data-open="" data-kind={item.kind} data-key={item.key}>{opened}</li>;
-      if (first && entry === lead) return <li key={item.key} className="home-needs-first" data-testid="home-row" data-kind={item.kind} data-key={item.key}>{first(item)}</li>;
+      if (entry === lead) return <li key={item.key} className="home-needs-first" data-testid="home-row" data-kind={item.kind} data-key={item.key}
+        onClick={(e) => { if (!(e.target as Element).closest("button")) onSelect(item.key); }}>{readable(entry)}</li>;
       const mail = item.key === MAIL_REVIEW, request = inInbox(item);
       const show = () => (mail ? onOpen(item) : onSelect(item.key));
       const ask = item.needs?.kind === "approval" ? approvalText(item.needs.tool, item.needs.args, askedPage(item.needs.args)) : item.context;

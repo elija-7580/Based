@@ -29,8 +29,6 @@
 
 /* Leerzustand (BasedEmpty): Icon-Kachel über dem Titel; Abstand nach oben, damit er nicht am Kopf klebt. */
 .based-empty { display: flex; justify-content: center; padding: var(--space-7) var(--space-3); user-select: none; }
-:root { --shadow-soft: 0 1px 2px rgba(0,0,0,.05), 0 4px 14px rgba(0,0,0,.07); --shadow-soft-hover: 0 1px 2px rgba(0,0,0,.06), 0 8px 22px rgba(0,0,0,.11); }
-:root[data-theme="dark"] { --shadow-soft: 0 1px 2px rgba(0,0,0,.4); --shadow-soft-hover: 0 4px 14px rgba(0,0,0,.5); }
 /* Die fünf Tische: Einstieg, leere Bereiche, „Jump back in“ und Gesichter der Agenten. */
 [data-tone="sun"] { --desk: var(--desk-sun); }
 [data-tone="mint"] { --desk: var(--desk-mint); }

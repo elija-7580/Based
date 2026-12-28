@@ -630,7 +630,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
                     {iconImageURL ? <img className="page-icon-img" src={iconImageURL} alt="" data-testid="page-icon-image" /> : null}
                   </button>
                 ) : (
-                  <button type="button" className="page-sign" data-tone={pageTone(pageID)} aria-label="Add icon" title="Add icon" onClick={() => setIconPicker(true)}><PageTile database={!!page?.props?.databaseID} /></button>
+                  <button type="button" className="page-sign" data-tone={pageTone(pageID)} data-theme="light" aria-label="Add icon" title="Add icon" onClick={() => setIconPicker(true)}><PageTile database={!!page?.props?.databaseID} /></button>
                 )}
                 {!readOnly && page && !page.props?.cover ? <button type="button" className="page-add-icon btn ghost" onClick={() => setCoverPicker((o) => !o)}>Add cover</button> : null}
                 {assign}
