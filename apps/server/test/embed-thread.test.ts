@@ -2,8 +2,9 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // Das Embedding-Modell rechnet in einem eigenen Thread (src/embed-thread.ts): der Server antwortet, während der Index
 // wächst, und ein abgebrochener Thread kostet weder Index noch Suche. Mit der echten Laufzeit und einem winzigen Modell.
+import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { Worker } from "node:worker_threads";
@@ -29,8 +30,8 @@ afterEach(async () => {
   cleanup = [];
 });
 
-/** Server, dessen Modellordner das winzige Modell enthält. `workers`: die Threads, denen er ein Modell gab. */
-function server(dir: string, retryMs = 20) {
+/** Server, dessen Modellordner das winzige Modell enthält. `workers`: die Threads, denen er ein Modell gab. `endAt`: Nachricht, nach der ihr Thread abbricht. */
+function server(dir: string, retryMs = 20, endAt = 0) {
   const files = { "model.onnx": MODEL, "tokenizer.json": TOKENIZER };
   const spec: localModels.LocalModelSpec = { id: "tiny", purpose: "embeddings", name: "tiny", version: "1", license: "-", files: Object.entries(files).map(([path, b]) => ({ path, size: b.length, sha256: createHash("sha256").update(b).digest("hex") })) };
   for (const [path, b] of Object.entries(files)) {
@@ -39,9 +40,11 @@ function server(dir: string, retryMs = 20) {
     writeFileSync(to, b);
   }
   const workers: Worker[] = [], post = Worker.prototype.postMessage;
+  let sent = 0;
   vi.spyOn(Worker.prototype, "postMessage").mockImplementation(function (this: Worker, ...a) {
     if ((a[0] as { model?: unknown }).model) workers.push(this);
     post.apply(this, a);
+    if (++sent === endAt) void this.terminate();
   });
   const app = createApp({ token: TOKEN, db: join(dir, "based.sqlite"), brain: { modelsDir: join(dir, "models"), indexFile: join(dir, "based.vectors"), pauseMs: 0, threads: 1, retryMs } });
   Object.assign(app.brain, { spec });
@@ -60,7 +63,7 @@ it("der Server antwortet, während der Index wächst", async () => {
   await app.brain.idle();
   await new Promise((r) => setTimeout(r, 10));
   clearInterval(timer);
-  expect(await app.brain.state()).toMatchObject({ ready: true, runtime: "wasm", pending: 0, sections: 12 });
+  expect(await app.brain.state()).toMatchObject({ ready: true, runtime: expect.stringMatching(/^(native|wasm)$/), pending: 0, sections: 12 });
   expect(stood / (last - begin)).toBeLessThan(0.5);
 }, 30_000);
 
@@ -97,3 +100,37 @@ it("Beenden mitten in der Rechnung: sofort, und der nächste Start rechnet nur d
   expect(had).toBeLessThan(10);
   await until(async () => (await app.brain.state()).sections === 10);
 }, 30_000);
+
+it("Entfernen, während das Modell lädt: es bleibt weg, samt Thread und Datei", async () => {
+  const dir = folder(), { app, workers } = server(dir);
+  cleanup.push(() => app.close());
+  createPage(app.pages.store, { title: "page" });
+  const starting = app.brain.start();
+  await until(() => workers.length === 1);
+  const ended = new Promise((r) => workers[0]!.once("exit", r));
+  await app.brain.remove();
+  await Promise.all([starting, ended]);
+  await new Promise((r) => setTimeout(r, 100));
+  expect(await app.brain.state()).toMatchObject({ installed: false, ready: false, sections: 0 });
+  expect(existsSync(join(dir, "based.vectors"))).toBe(false);
+  expect(workers).toHaveLength(1);
+}, 30_000);
+
+it.each([["beim Öffnen", 1], ["bei der ersten Probe", 2]])("bricht der Thread %s ab, kommt trotzdem ein neuer Versuch", async (_, message) => {
+  const { app, workers } = server(folder(), 20, message);
+  cleanup.push(() => app.close());
+  createPage(app.pages.store, { title: "page" });
+  await app.brain.start();
+  await until(async () => (await app.brain.state()).sections === 1);
+  expect(workers).toHaveLength(2);
+}, 30_000);
+
+it("der wartende Thread hält den Prozess nicht am Leben", async () => {
+  const src = new URL("../src/embed-thread.ts", import.meta.url).href;
+  const child = spawn(process.execPath, ["--import", "tsx", "--input-type=module", "-e", `const { openEmbedThread } = await import(${JSON.stringify(src)}); const wait = setInterval(() => {}, 1000); const t = await openEmbedThread(new Uint8Array(Buffer.from(${JSON.stringify(MODEL.toString("base64"))}, "base64")), { threads: 1 }); clearInterval(wait); console.log(t.kind);`], { cwd: new URL("..", import.meta.url), stdio: ["ignore", "pipe", "inherit"] });
+  cleanup.push(() => void child.kill());
+  let out = "";
+  child.stdout.on("data", (d) => { out += d; });
+  expect(await new Promise((r) => child.once("exit", r))).toBe(0);
+  expect(out).toMatch(/native|wasm/);
+}, 20_000);

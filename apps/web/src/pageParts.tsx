@@ -7,6 +7,7 @@ import { RowConnected } from "./components/Connected.js";
 import { connectLiveText } from "./editorView.js";
 import type { RowActivityProps } from "./slots.js";
 import { connectTaskActivity, TaskActivity } from "./tasks/TaskActivity.js";
+import { connectTaskCoding, TaskCoding } from "./tasks/TaskCoding.js";
 import { connectTaskGithub, TaskGithub } from "./tasks/TaskGithub.js";
 import { connectTaskSubtasks, TaskSubtasks } from "./tasks/TaskSubtasks.js";
 import { connectRunRow, RunRow } from "./team/RunRowSlot.js";
@@ -16,8 +17,8 @@ export { ShellDatabaseView } from "./databaseSlot.js";
 export { ShellPageEditor } from "./editorView.js";
 export { RunBody } from "./team/RunRowSlot.js";
 
-/** Unter einer Aufgabe: zuerst die Unteraufgaben, dann GitHub (nur bei einem gespiegelten Issue), Verbundenes (jede Zeile), dann Kommentare und Verlauf. */
-export function TaskRowExtras(p: RowActivityProps) { return <><RunRow {...p} /><TaskSubtasks {...p} /><TaskGithub {...p} /><RowConnected {...p} /><TaskActivity {...p} /></>; }
+/** Unter einer Aufgabe: zuerst die Unteraufgaben, dann GitHub (nur bei einem gespiegelten Issue), Coding, Verbundenes (jede Zeile), dann Kommentare und Verlauf. */
+export function TaskRowExtras(p: RowActivityProps) { return <><RunRow {...p} /><TaskSubtasks {...p} /><TaskGithub {...p} /><TaskCoding {...p} /><RowConnected {...p} /><TaskActivity {...p} /></>; }
 
 /** Einmal nach dem Laden, bevor ein Teil zeichnet. */
 export function connectPageParts(client: StoreClient) {
@@ -25,5 +26,6 @@ export function connectPageParts(client: StoreClient) {
   connectTaskActivity(client);
   connectRunRow(client);
   connectTaskGithub(client);
+  connectTaskCoding(client);
   connectTaskSubtasks(client);
 }

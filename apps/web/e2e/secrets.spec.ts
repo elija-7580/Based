@@ -15,16 +15,41 @@ const shots = process.env.BASED_SCREENSHOTS === "1";
 const ssh = { id: ASK, label: "Web server", via: "ssh", host: "web-01.example.com", port: 22, user: "deploy", reason: "Restart the website and check that it is back.", at: 1 };
 const api = { id: ASK2, label: "Hosting API", via: "https", host: "api.example.com", port: 443, signIn: "bearer", reason: "List your servers.", at: 2 };
 
-async function open(page: Page, o: { asks?: Row[]; saved?: Row[]; manage?: boolean; theme?: string; hash?: string; fail?: { error: string; field: string }[] } = {}) {
-  const state = { asks: o.asks ?? [], saved: o.saved ?? [] }, calls: { method: string; path: string; body: Record<string, unknown> & { value?: string; free?: boolean } }[] = [], fail = o.fail ?? [];
+const vault = { id: "aaaaaaaa-2222-4333-8444-555555555555", kind: "bitwarden", label: "Vaultwarden", url: "https://vault.example.com", account: "agents@example.com", savedAt: 1_798_000_000_000 };
+const entry = (id: string, name: string, more: Row | object = {}) => ({ id, name, places: [], ...more });
+const ENTRIES = [
+  entry("e1", "Backup storage", { user: "backup", places: [{ via: "https", host: "storage.example.net" }], where: "Servers" }),
+  entry("e2", "Hosting account", { user: "admin", places: [{ via: "https", host: "example.org" }] }),
+  entry("e3", "Web server key", { user: "deploy", places: [{ via: "ssh", host: "web-01.example.com" }], where: "Servers" }),
+  ...Array.from({ length: 60 }, (_, i) => entry(`more-${i}`, `Test account ${String(i + 1).padStart(2, "0")}`, { user: `user${i + 1}` })),
+];
+const FIELDS: Record<string, unknown> = {
+  e1: { user: "backup", places: [{ via: "https", host: "storage.example.net" }], fields: [{ id: "password", label: "Password" }, { id: "f0", label: "API token" }] },
+  e2: { places: [], fields: [] },
+  e3: { user: "deploy", places: [{ via: "ssh", host: "web-01.example.com", port: 2222 }], fields: [{ id: "password", label: "Password" }, { id: "ssh", label: "Private key", key: true }] },
+};
+
+async function open(page: Page, o: { vaults?: Row[]; asks?: Row[]; saved?: Row[]; manage?: boolean; theme?: string; hash?: string; fail?: { error: string; field: string }[] } = {}) {
+  const state = { asks: o.asks ?? [], saved: o.saved ?? [], ...(o.vaults ? { vaults: o.vaults } : {}) } as { asks: Row[]; saved: Row[]; vaults?: Row[] }, calls: { method: string; path: string; body: Record<string, unknown> & { value?: string; free?: boolean } }[] = [], fail = o.fail ?? [];
   // Der Server kennt hier nur die Zugänge; alles andere (Mail, Kalender, Geräte) gibt es nicht.
   await page.route(SERVER + "/**", async (route) => {
     const req = route.request();
     if (!new URL(req.url()).pathname.startsWith("/secrets/v1")) return route.fulfill({ status: 404, json: { error: "Not found" } });
     const path = new URL(req.url()).pathname.split("/secrets/v1")[1]!, method = req.method();
+    if (path.endsWith("/items")) return route.fulfill({ json: { entries: ENTRIES, cut: false } });
     if (method === "GET") return route.fulfill({ json: o.manage === false ? { manage: false, saved: [], asks: [] } : { manage: true, ...state } });
     const body = req.postData() ? req.postDataJSON() : undefined;
+    if (path.endsWith("/fields")) return route.fulfill({ json: FIELDS[body.item] ?? { places: [], fields: [{ id: "password", label: "Password" }] } });
     calls.push({ method, path, body });
+    if (path.startsWith("/vaults")) {
+      const id = path.split("/")[2], old = state.vaults!.find((v) => v.id === id);
+      if (method === "DELETE") { state.vaults = state.vaults!.filter((v) => v !== old); state.saved = state.saved.filter((s) => (s.from as { vault: string } | undefined)?.vault !== old!.label); return route.fulfill({ json: { ok: true } }); }
+      const no = fail.shift();
+      if (no) return route.fulfill({ status: 401, json: no });
+      const { signIn: _s, ...row } = old ?? { ...vault, kind: body.kind, label: body.label, ...(body.url ? { url: body.url } : {}) } as Row;
+      state.vaults = [...state.vaults!.filter((v) => v !== old), row as Row];
+      return route.fulfill({ json: row });
+    }
     if (method === "DELETE") { state.asks = state.asks.filter((a) => !path.endsWith(a.id)); state.saved = state.saved.filter((a) => !path.endsWith(a.id)); return route.fulfill({ json: { ok: true } }); }
     const no = path.endsWith("/free") ? undefined : fail.shift();
     if (no) return route.fulfill({ status: 400, json: no });
@@ -32,7 +57,8 @@ async function open(page: Page, o: { asks?: Row[]; saved?: Row[]; manage?: boole
     if (path.endsWith("/free")) { const row = state.saved.find((s) => s.id === id)!; row.free = body.free; return route.fulfill({ json: row }); }
     const ask = state.asks.find((a) => a.id === body.ask), old = state.saved.find((s) => s.id === id);
     const { reason: _r, at: _a, ...target } = (ask ?? old ?? { ...body.target, id: "" }) as Row & { reason?: string; at?: number };
-    const row: Row = { ...target, label: body.label ?? target.label, id: old?.id ?? "saved-" + (state.saved.length + 1), port: target.port ?? 22, kind: target.via === "ssh" ? "key" : "token", savedAt: 1_798_000_000_000, free: body.free === true, ...(target.via === "ssh" ? { fingerprint: "SHA256:pYwTq0B2gqOq8r5m3d1xKc7uJ9VhZfE4aLsN6tRiXQk" } : {}) };
+    const from = body.from && { vault: state.vaults!.find((v) => v.id === body.from.vault)!.label, item: ENTRIES.find((e) => e.id === body.from.item)!.name, field: "Password" };
+    const row: Row = { ...target, ...(from ? { from } : {}), label: body.label ?? target.label, id: old?.id ?? "saved-" + (state.saved.length + 1), port: target.port ?? 22, kind: target.via === "ssh" ? "key" : "token", savedAt: 1_798_000_000_000, free: body.free === true, ...(target.via === "ssh" ? { fingerprint: "SHA256:pYwTq0B2gqOq8r5m3d1xKc7uJ9VhZfE4aLsN6tRiXQk" } : {}) };
     state.asks = state.asks.filter((a) => a !== ask);
     state.saved = [...state.saved.filter((s) => s !== old), row];
     return route.fulfill({ json: row });
@@ -188,16 +214,132 @@ test("Einstellungen: hinzufügen, freigeben, ersetzen, entfernen", async ({ page
   await nowhere(page);
 });
 
+test("Tresor verbinden, neu anmelden, trennen", async ({ page }) => {
+  const { calls, state } = await open(page, { hash: "/#prefs-connections", vaults: [], fail: [{ error: "The master password is not right.", field: "password" }] });
+  const box = page.getByTestId("settings-section-vaults"), form = page.getByTestId("vault-form");
+  await expect(box).toContainText("No vault connected");
+  await box.getByRole("button", { name: "Connect vault…" }).click();
+  await form.getByLabel("Address").fill(vault.url);
+  await form.getByLabel("client_id").fill("user.1");
+  await form.getByLabel("client_secret").fill("client-secret");
+  await expect(form.getByRole("button", { name: "Connect" })).toBeDisabled();
+  await form.getByLabel("Master password").fill(VALUE);
+  await form.getByRole("button", { name: "Connect" }).click();
+  await expect(form).toContainText("The master password is not right.");
+  await form.getByRole("button", { name: "Connect" }).click();
+  await expect(form).toHaveCount(0);
+  await expect(box).toContainText("agents@example.com · vault.example.com");
+  expect(calls.at(-1)).toEqual({ method: "POST", path: "/vaults", body: { kind: "bitwarden", label: "Vaultwarden", url: vault.url, clientId: "user.1", clientSecret: "client-secret", password: VALUE } });
+  // Der Server meldet, dass die Anmeldung nicht mehr gilt: Ort und Art stehen fest, gefragt wird nur nach dem Neuen.
+  state.vaults![0]!.signIn = true;
+  state.saved = [{ ...ssh, id: "s1", kind: "key", savedAt: 1, free: false, from: { vault: "Vaultwarden", item: "Web server key", field: "Private key" } }];
+  await page.reload();
+  await expect(box).toContainText("No longer signed in");
+  await expect(page.getByTestId("settings-section-secrets")).toContainText("From Vaultwarden: Web server key");
+  await box.getByRole("button", { name: "Sign in to Vaultwarden again" }).click();
+  await expect(form.getByLabel("Address")).toHaveCount(0);
+  await form.getByLabel("client_id").fill("user.1");
+  await form.getByLabel("client_secret").fill("client-secret-2");
+  await form.getByLabel("Master password").fill(VALUE);
+  await form.getByRole("button", { name: "Sign in" }).click();
+  await expect(box).toContainText("1 sign-in for agents");
+  expect(calls.at(-1)).toMatchObject({ method: "PUT", path: "/vaults/" + vault.id, body: { clientSecret: "client-secret-2" } });
+  await box.getByRole("button", { name: "Manage Vaultwarden" }).click();
+  await page.getByRole("menuitem", { name: /Disconnect/ }).click();
+  await expect(page.getByRole("alertdialog")).toContainText("Agents also lose the sign-in from it: “Web server”.");
+  await page.getByRole("alertdialog").getByRole("button", { name: "Disconnect" }).click();
+  await expect(box).toContainText("No vault connected");
+  await expect(page.getByTestId("settings-section-secrets")).toContainText("Nothing saved yet");
+  await nowhere(page);
+});
+
+test("jede Art von Tresor fragt nur, was sie braucht, und Getipptes einer anderen geht nicht mit", async ({ page }) => {
+  const { calls } = await open(page, { hash: "/#prefs-connections", vaults: [] });
+  const form = page.getByTestId("vault-form"), kind = async (now: string, next: string) => { await form.getByRole("button", { name: `Vault: ${now}` }).click(); await page.getByRole("menuitem", { name: next, exact: true }).click(); };
+  await page.getByRole("button", { name: "Connect vault…" }).click();
+  await form.getByLabel("Master password").fill(VALUE);
+  await kind("Vaultwarden", "HashiCorp Vault or OpenBao, with AppRole");
+  await form.getByLabel("Address").fill("https://bao.example.com:8200");
+  await form.getByLabel("Role ID").fill("role");
+  await form.getByLabel("Secret ID").fill("secret-id");
+  await form.getByLabel("Folder (optional)").fill("agents");
+  await form.getByRole("button", { name: "Connect" }).click();
+  await expect(form).toHaveCount(0);
+  expect(calls.at(-1)!.body).toEqual({ kind: "kv", label: "HashiCorp Vault or OpenBao", url: "https://bao.example.com:8200", roleId: "role", secretId: "secret-id", path: "agents" });
+  await page.getByRole("button", { name: "Connect vault…" }).click();
+  await kind("Vaultwarden", "1Password");
+  await expect(form.getByLabel("Address")).toHaveCount(0);
+  await form.getByLabel("Service account token").fill("ops_1");
+  await form.getByRole("button", { name: "Connect" }).click();
+  await expect(form).toHaveCount(0);
+  expect(calls.at(-1)!.body).toEqual({ kind: "onepassword", label: "1Password", token: "ops_1" });
+});
+
+test("aus dem Tresor: für die Bitte eines Agenten steht der passende Eintrag vorn", async ({ page }) => {
+  const { calls } = await open(page, { asks: [ssh], vaults: [vault] });
+  await ask(page, [[...asking(ssh), { text: "I need access." }], [{ text: "The website is back." }]]);
+  await card(page).getByRole("button", { name: "Choose from vault…" }).click();
+  const pick = page.getByTestId("vault-pick"), find = pick.getByRole("searchbox", { name: "Search Vaultwarden" });
+  await expect(find).toBeFocused();
+  await expect(pick.getByRole("option").first()).toContainText("Web server key");
+  await expect(pick).toContainText("13 more. Type to narrow the list.");
+  await find.fill("hosting");
+  await find.press("Enter");
+  await expect(pick).toContainText("“Hosting account” has no password, key or token to use.");
+  await find.press("Escape");
+  await expect(pick).toHaveCount(0);
+  await expect(card(page).getByRole("button", { name: "Choose from vault…" })).toBeFocused();
+  await card(page).getByRole("button", { name: "Choose from vault…" }).press("Enter");
+  await find.press("Enter");
+  // Für SSH gilt der Schlüssel, nicht das Passwort daneben.
+  await expect(card(page).getByTestId("secret-picked")).toContainText("From Vaultwarden: Web server key");
+  await expect(card(page).getByRole("button", { name: "Field: Private key" })).toBeFocused();
+  await card(page).getByRole("button", { name: "Save and continue" }).click();
+  await expect(page.getByTestId("assistant-message").last()).toContainText("The website is back.");
+  expect(calls.at(-1)).toEqual({ method: "POST", path: "", body: { ask: ASK, from: { vault: vault.id, item: "e3", field: "ssh" } } });
+});
+
+test("aus dem Tresor: das freie Formular übernimmt, was der Eintrag weiß", async ({ page }) => {
+  const { calls } = await open(page, { hash: "/#prefs-connections", vaults: [vault] });
+  const box = page.getByTestId("settings-section-secrets"), form = page.getByTestId("secret-form"), pick = page.getByTestId("vault-pick");
+  await box.getByRole("button", { name: "Add password or key…" }).click();
+  await form.getByRole("button", { name: "Choose from vault…" }).click();
+  await pick.getByRole("searchbox", { name: "Search Vaultwarden" }).press("Escape");
+  await expect(form, "Escape schließt nur die Auswahl").toBeVisible();
+  await form.getByRole("button", { name: "Choose from vault…" }).click();
+  await pick.getByRole("option", { name: /Web server key/ }).click();
+  await expect(form.getByLabel("Name", { exact: true })).toHaveValue("Web server key");
+  await expect(form.getByLabel("Host")).toHaveValue("web-01.example.com");
+  await expect(form.getByLabel("Port")).toHaveValue("2222");
+  await expect(form.getByLabel("User name")).toHaveValue("deploy");
+  await form.getByRole("button", { name: "Choose from vault…" }).click();
+  await pick.getByRole("searchbox", { name: "Search Vaultwarden" }).fill("stor back");
+  await pick.getByRole("option").click();
+  await expect(form.getByRole("button", { name: /Service with user name and password/ })).toBeVisible();
+  await form.getByRole("button", { name: "Field: Password" }).click();
+  await page.getByRole("menuitem", { name: "API token" }).click();
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(box).toContainText("From Vaultwarden: Backup storage");
+  expect(calls.at(-1)!.body).toEqual({ from: { vault: vault.id, item: "e1", field: "f0" }, label: "Backup storage", target: { via: "https", host: "storage.example.net", user: "backup", signIn: "basic" } });
+});
+
 for (const [width, height] of [[900, 600], [1280, 820], [1728, 1000], [390, 844]] as const) for (const theme of ["light", "dark"]) {
   test(`Ansicht der Zugänge ${width} ${theme}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
-    await open(page, { asks: [ssh, { ...api, user: undefined }], theme, saved: [{ ...api, id: "s1", kind: "token", savedAt: 1_798_000_000_000, usedAt: 1_798_100_000_000, free: false }, { ...ssh, id: "s2", label: "Backup box", kind: "key", savedAt: 1_798_000_000_000, free: true, fingerprint: "SHA256:pYwTq0B2gqOq8r5m3d1xKc7uJ9VhZfE4aLsN6tRiXQk" }] });
+    await open(page, { asks: [ssh, { ...api, user: undefined }], theme, vaults: [vault, { ...vault, id: "v2", kind: "onepassword", label: "1Password", url: undefined, account: undefined, signIn: true }], saved: [{ ...api, id: "s1", kind: "token", savedAt: 1_798_000_000_000, usedAt: 1_798_100_000_000, free: false }, { ...ssh, id: "s2", label: "Backup box", kind: "key", savedAt: 1_798_000_000_000, free: true, from: { vault: "Vaultwarden", item: "Backup box", field: "Private key" }, fingerprint: "SHA256:pYwTq0B2gqOq8r5m3d1xKc7uJ9VhZfE4aLsN6tRiXQk" }] });
     const shot = async (name: string) => { if (shots) await page.screenshot({ path: `test-results/screens/secrets-${name}-${width}-${theme}.png` }); };
     const fits = async () => expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
     await ask(page, [[...asking(ssh), { text: "To restart the website I need to sign in to your server. Enter the key below; I only learn that it is saved." }]]);
     await expect(card(page)).toBeInViewport();
     await expect(card(page).getByRole("button", { name: "Save and continue" })).toBeInViewport({ ratio: 1 });
     await fits(); await shot("ask");
+    await card(page).getByRole("button", { name: "Choose from vault…" }).click();
+    await expect(page.getByTestId("vault-pick").getByRole("option").first()).toBeInViewport();
+    await expect(page.getByTestId("vault-pick").getByRole("button", { name: "Back" })).toBeInViewport({ ratio: 1 });
+    await fits(); await shot("pick");
+    await page.getByTestId("vault-pick").getByRole("option").first().click();
+    await expect(card(page).getByTestId("secret-picked")).toBeInViewport({ ratio: 1 });
+    await fits(); await shot("picked");
     await page.getByLabel("Ask Based").fill("Use ghp_" + "a1B2c3D4e5".repeat(4));
     await page.getByLabel("Ask Based").press("Enter");
     await expect(page.getByTestId("chat-pasted")).toBeInViewport();
@@ -212,6 +354,13 @@ for (const [width, height] of [[900, 600], [1280, 820], [1728, 1000], [390, 844]
     await fits(); await shot("settings");
     await box.getByTestId("secret-form").getByRole("button", { name: "Save" }).scrollIntoViewIfNeeded();
     await shot("form");
+    const vaults = page.getByTestId("settings-section-vaults");
+    await box.getByTestId("secret-form").getByRole("button", { name: "Cancel" }).click();
+    await vaults.getByRole("button", { name: "Connect vault…" }).scrollIntoViewIfNeeded();
+    await fits(); await shot("vaults");
+    await vaults.getByRole("button", { name: "Connect vault…" }).click();
+    await vaults.getByRole("button", { name: "Connect", exact: true }).scrollIntoViewIfNeeded();
+    await fits(); await shot("vault-form");
   });
 }
 
@@ -248,5 +397,27 @@ test.describe("iPhone-App", () => {
     await send("Use " + token);
     await expect.poll(notes).toContain("pasted");
     expect(JSON.stringify(await part(page, "turns"))).not.toContain(token);
+  });
+  test("aus dem Tresor wählen geht auch im Blatt", async ({ page }) => {
+    type Item = { id: string; kind: string; label: string }; type Form = { title: string; search?: { id: string }; save?: { disabled?: boolean }; sections: { items: Item[] }[] };
+    const form = () => part(page, "form") as unknown as Promise<Form | null>, items = async () => (await form())?.sections.flatMap((x) => x.items) ?? [];
+    const press = async (label: string) => { await expect.poll(async () => (await items()).map((i) => i.label)).toContain(label); await act(page, "form", "press", (await items()).find((i) => i.label === label)!.id); };
+    await installShell(page);
+    const { calls } = await open(page, { asks: [ssh], vaults: [vault] });
+    await page.evaluate((s) => (globalThis as unknown as Global).__basedChat.useScript(s as never), [[...asking(ssh), { text: "I need access." }], [{ text: "Restarted." }]]);
+    await act(page, "list", "clear");
+    await expect.poll(async () => (await bars(page))?.screen).toBe("chat:main");
+    await page.evaluate(() => { const s = (window as unknown as Shell).basedScreens!, t = "Restart my website"; s.act("chat", "type", t, t.length); s.act("chat", "send", t); });
+    await expect.poll(async () => JSON.stringify(await part(page, "chat"))).toContain("secret:" + ASK);
+    await act(page, "chat", "button", "secret:" + ASK, "enter");
+    await press("Choose from vault…");
+    await expect.poll(async () => !!(await form())?.search).toBe(true);
+    await act(page, "form", "search", "web server");
+    await expect.poll(async () => (await items()).filter((i) => i.kind === "row").map((i) => i.label)).toEqual(["Web server key"]);
+    await press("Web server key");
+    await expect.poll(async () => JSON.stringify(await form())).toContain("From Vaultwarden: Web server key");
+    await expect.poll(async () => (await form())?.save?.disabled ?? false).toBe(false);
+    await act(page, "form", "save");
+    await expect.poll(() => calls.at(-1)?.body).toEqual({ ask: ASK, from: { vault: vault.id, item: "e3", field: "ssh" } });
   });
 });

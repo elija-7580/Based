@@ -4,6 +4,7 @@
 // Chat in der iPhone-App: die Liste der Gespräche und ein Gespräch (Elijá, 25.12.2026: „Die gesamte iPhone App gehört
 // in Swift ui gebaut“). Was gesendet wird, was wartet und was ein Schritt getan hat, entscheiden weiter
 // chat/ChatView.tsx und chat/controller.ts; hier wird daraus, was die Hülle zeichnet (ChatScreen.swift, ListScreen.swift).
+import { deletesForever } from "@based/brain/home";
 import { citationTarget, isConversationTurn, isRunFinished, memorySuggestionsOf, REDACT_KIND_LABELS, renderCitations, SERVER_RESTARTED, toolSummary, type ChatInfo, type CliSession, type StoredChatEvent, type TranscriptItem } from "@based/brain";
 import { BasedButton, BasedConfirm, faceTone, type BasedMenuItem } from "@based/ui/astryx";
 import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
@@ -30,7 +31,7 @@ import { groupChats } from "../chat/projectThread.js";
 import { acpKind, approvalDetail, basedTool, plainOutput, stepLabel, stepPage, stepTarget, targetName, waitingTarget, type StepGroup } from "../chat/steps.js";
 import { useChatSearch } from "../chat/useChatSearch.js";
 import { routeOfView } from "../chat/viewContext.js";
-import { cliDetail, cliKey, useCliChats, useCliTranscript } from "../coding/CliChats.js";
+import { cliDetail, cliKey, cliTitle, useCliChats, useCliTranscript } from "../coding/CliChats.js";
 import type { CodingConnection } from "../coding/connection.js";
 import { logoSymbol } from "../connections/logoMarks.js";
 import { useApprovalDetails } from "../home/ApprovalDetails.js";
@@ -95,7 +96,7 @@ export function NativeChats({ client, chats, active, current, actions, onTalk, o
       ...(pinned.length ? [{ id: "pinned", title: "Pinned", rows: pinned.map(row) }] : []),
       ...(recent.length ? [{ id: "recent", ...(pinned.length || agent.length || coding.length ? { title: "Recent" } : {}), rows: recent.slice(0, limit).map(row) }] : []),
       ...(agent.length ? [{ id: "agent", title: "Agent transcripts", count: agent.length, open: !folded, rows: folded ? [] : agent.map(row) }] : []),
-      ...(coding.length ? [{ id: "coding", title: "Claude Code & Codex", rows: coding.slice(0, limit).map((x) => rows.row({ id: cliKey(x), title: x.title || "Untitled", detail: cliDetail(x), lead: { symbol: logoSymbol(x.tool) ?? "terminal" } }, () => onCli(x, connection!))) }] : []),
+      ...(coding.length ? [{ id: "coding", title: "Claude Code & Codex", rows: coding.slice(0, limit).map((x) => rows.row({ id: cliKey(x), title: cliTitle(x), detail: cliDetail(x), lead: { symbol: logoSymbol(x.tool) ?? "terminal" } }, () => onCli(x, connection!))) }] : []),
     ],
     ...(q ? { searching: true as const } : {}), ...(!q && (recent.length > limit || coding.length > limit) ? { more: true as const } : {}),
     ...(q ? hits.length ? {} : { empty: search.loading ? { title: "Searching…", text: "", symbol: "magnifyingglass" } : search.error ? { title: "Could not search", text: "Check your connection and try again.", symbol: "exclamationmark.triangle" } : { title: "No matches", text: `No chat matches “${q}”.`, symbol: "magnifyingglass" } }
@@ -259,7 +260,8 @@ function useNativeTurns(input: TurnsInput) {
           ...memories.filter((m) => m.state === "pending").map((m): NativeNote => ({ id: "memory:" + m.id, symbol: "bookmark", title: (m.suggestion.updates || m.suggestion.replaces ? "Update memory: " : "Remember: ") + m.suggestion.title, lines: [(m.suggestion.sensitive ? "Sensitive, saved only if you confirm. " : "") + m.suggestion.body], buttons: [{ id: "save", label: "Save", primary: true }, { id: "dismiss", label: "Dismiss", quiet: true }] })),
           ...memories.filter(undoable).map((m): NativeNote => ({ id: "memory:" + m.id, symbol: "bookmark", title: m.replacedID ? "Updated memory" : "Remembered", lines: [m.suggestion.body], buttons: [{ id: "undo", label: "Undo", quiet: true }] })),
         ],
-        tools: !turn.done || !n || (turn.error && !turn.stopped && !turn.text) ? [] : [
+        // Eine ältere Fassung ist ganz, auch wenn die neueste scheiterte.
+        tools: !turn.done || !n || (!viewing && turn.error && !turn.stopped && !turn.text) ? [] : [
           ...(answer ? [{ id: "copy", label: "Copy", symbol: "doc.on.doc" }] : []),
           ...(!actions ? [] : [
             { id: "again", label: "Regenerate", symbol: "arrow.clockwise", ...off }, ...(answer ? [{ id: "speak", label: "Read aloud", symbol: "speaker.wave.2" }, { id: "shorter", label: "Shorter", symbol: "text.badge.minus", ...off }, { id: "simpler", label: "Simpler", symbol: "lightbulb", ...off }] : []),
@@ -377,7 +379,7 @@ function useToolApproval(chat: string, ask: PendingApproval | undefined): Native
   return {
     key: chat + "|" + ask.key, who: "Based", action: "wants to " + label.toLowerCase(), title: target || label, fields, ...(body && body !== target ? { body } : {}),
     details: [...(details.memories ? [{ label: details.memories.length === 1 ? "Memory" : "Memories", value: details.memories.join("\n") }] : []), ...details.rows.map((r) => ({ label: upper(r.label), value: r.values.join("\n") }))],
-    busy: false, checked: !ask.checking && (!sends || !!envelope), decide: true, ...(sends && failed ? { error: MAIL_UNCHECKED } : !sends && ask.unchecked ? { error: PREVIEW_UNCHECKED } : {}),
+    busy: false, checked: !ask.checking && (!sends || !!envelope), decide: true, ...(deletesForever(tool) ? { forever: true as const } : {}), ...(sends && failed ? { error: MAIL_UNCHECKED } : !sends && ask.unchecked ? { error: PREVIEW_UNCHECKED } : {}),
   };
 }
 
@@ -444,8 +446,15 @@ export function NativeConversation(p: NativeConversationProps) {
     if (c.skill) brain?.swapChip(undefined, c.skill); else if (c.hint) field.put(`/${c.name} ${field.latest.current}`); else p.submit("/" + c.name);
   } })) }] } : undefined, () => setCommanding(false));
 
+  const [allSkills, setAllSkills] = useState<{ id: string; name: string; description: string }[]>();
+  useEffect(() => {
+    let live = true;
+    void brain?.client.skills().then((k) => { if (live) setAllSkills(k.filter((x) => x.enabled !== false)); }, () => undefined);
+    return () => { live = false; };
+  }, [brain]);
+
   const missing = p.settled && !s.ready && !p.model.checking, /* Nur ein eingetragener Server kann fehlen; ohne ihn führt der Knopf zu den Modellen und heißt auch so (Astra F149). */ offline = missing && config.serverModel() !== undefined && p.model.settings === "sync", check = mind?.privacyCheck, sensitive = mind?.sensitive.length ?? 0;
-  const redact = brain?.settings.getState(), chips = mind && ((redact?.skills.auto && (mind.routing?.candidates.length ?? 0) > 0) || mind.chips.length > 0) ? mind.chips : [], others = brain?.alternatives() ?? [];
+  const redact = brain?.settings.getState(), chips = mind && ((redact?.skills.auto && (mind.routing?.candidates.length ?? 0) > 0) || mind.chips.length > 0) ? mind.chips : [];
   const mask = (v: string) => (v.length <= 4 ? "•".repeat(v.length) : v.slice(0, 2) + "•".repeat(Math.min(8, v.length - 4)) + v.slice(-2));
   const plan = s.plan && s.plan.chatID === s.chatID && !s.running ? s.plan : undefined, few = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
   /** Die Antwort gilt dem Text, nach dem gefragt wurde. Steht inzwischen ein anderer im Feld, geht er nicht damit hinaus: Wer ihn sendet, wird neu gefragt. */
@@ -486,7 +495,11 @@ export function NativeConversation(p: NativeConversationProps) {
   const menu: (NativeChoice & { run?: (id: string) => void })[] = [
     { id: "permission", label: "Permission", symbol: "hand.raised", choices: p.permissions.map((x) => ({ id: x.name, label: x.name, on: x.name === p.permission })), run: p.onPermission },
     ...(p.projects.length ? [{ id: "project", label: "Project", symbol: "folder", choices: p.projects.map((x) => ({ id: x.id, label: x.name })), run: p.onProject }] : []),
-    ...(others.length ? [{ id: "skill", label: "Add a skill", symbol: "wand.and.stars", choices: others.map((a) => ({ id: a.id, label: a.name })), run: (id: string) => { const a = others.find((x) => x.id === id); if (a) brain!.swapChip(undefined, a); } }] : []),
+    // Alle eingeschalteten Skills, nicht nur die zum Text passenden: Sonst fehlte der Eintrag vor dem ersten Wort (Elijá, 28.12.2026).
+    ...(!brain || !allSkills ? [] : allSkills.length ? [{ id: "skill", label: "Skill", symbol: "wand.and.stars", choices: allSkills.map((k) => ({ id: k.id, label: k.name, ...(mind?.chips.some((c) => c.id === k.id) ? { on: true } : {}) })), run: (id: string) => {
+      const k = allSkills.find((x) => x.id === id);
+      if (mind?.chips.some((c) => c.id === id)) brain.removeChip(id); else if (k) brain.swapChip(undefined, { id: k.id, name: k.name, description: k.description });
+    } }] : [{ id: "skills", label: "Create a skill…", symbol: "wand.and.stars", run: () => go({ name: "team", tab: "skills" }) }]),
     ...(p.writable ? [{ id: "schedule", label: "Schedule…", symbol: "calendar", run: () => p.onSchedule(field.latest.current) }] : []),
     // Ist schon etwas geschrieben, kommen die Befehle in einem eigenen Blatt: Ein „/“ an seiner Stelle nähme den Entwurf mit.
     ...(s.loading ? [] : [{ id: "commands", label: "Commands", symbol: "command", run: () => { if (!field.latest.current.trim()) field.put("/"); else { setCommanding(true); void brain?.client.skills().then((k) => setSkills(skillCommands(k)), () => undefined); } } }]),

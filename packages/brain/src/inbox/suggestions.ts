@@ -17,7 +17,7 @@ import { parseSchedule } from "../agents/schedule.js";
 import { Permissions } from "../agents/permissions.js";
 import { approvalText } from "../agents/approvalText.js";
 import { runActorName } from "../agents/squads.js";
-import { needsUser } from "../agents/taskState.js";
+import { waitsForUser } from "../agents/taskState.js";
 import type { TaskSource } from "./notifications.js";
 
 export const SUGGESTION_TYPE = "suggestion";
@@ -129,7 +129,7 @@ export function ruleSuggestions(input: RuleInput, nowMs: number): SuggestionDraf
   const out: SuggestionDraft[] = [];
   const today = dayStart(nowMs);
   for (const t of input.tasks) {
-    if (!needsUser(t.data.state)) continue;
+    if (!waitsForUser(t.data)) continue;
     const question = t.data.state === "question";
     out.push(sug(["task", t.id, t.data.state, String(t.data.updatedAt)], {
       kind: "entity", source: "rules", action: "reply", importance: 95,
@@ -144,6 +144,8 @@ export function ruleSuggestions(input: RuleInput, nowMs: number): SuggestionDraf
     const who = runActorName(d, input.agentName);
     const title = d.title || r.name || "Task";
     if (d.status === "needsYou") {
+      // Ein Agent von außen wartet in seinem Programm; dafür steht schon ein eigener Eintrag im Eingang.
+      if (d.external && !d.approval) continue;
       out.push(sug(["run-needs", r.id, d.approval?.callID ?? ""], {
         kind: "entity", source: "rules", action: "reply", importance: 90,
         title: short(`${who} is waiting for your approval`, SUGGESTION_TITLE_MAX), summary: d.approval?.name ? `${title} · w${approvalText(d.approval.name, d.approval.arguments).slice(1)}` : title,

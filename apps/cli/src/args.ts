@@ -1,6 +1,8 @@
 // Argumente des `based`-Befehls (Swift `CLIArguments`, BSD-54). Geheimnisse nie auf der Kommandozeile: sie landen
 // in der Shell-History und in `ps`. Der Token kommt aus BASED_TOKEN, einer Datei oder `based login` (stdin).
 
+import { AGENT_PROGRAMS, type AgentProgram } from "./agent-programs.js";
+
 export type CLICommand =
   | { name: "help" }
   | { name: "version" }
@@ -21,7 +23,11 @@ export type CLICommand =
   /** BSD-30: Probelauf der Umstellung „Properties als eigene Records“ auf einem Based-Archiv. Liest nur, braucht keinen Server. */
   | { name: "check"; path: string }
   /** BSD-581: MCP über stdio für Claude Desktop, Claude Code, Cursor … – leitet an `POST /mcp` des Servers weiter. */
-  | { name: "mcp" };
+  | { name: "mcp" }
+  /** Coding-Agenten verbinden (agent-connect.ts) und ihre Hooks (agent-hook.ts), 28.12.2026. */
+  | { name: "connect"; program: AgentProgram; hooks: boolean }
+  | { name: "disconnect"; program: AgentProgram }
+  | { name: "hook"; program: AgentProgram };
 
 export interface CLIOptions {
   url?: string;
@@ -57,6 +63,8 @@ Usage:
   based config
   based reports [--limit N]                   (problem reports from ⇧⌘B, no server needed)
   based check <export.based.zip>              (dry run of the properties migration; reads only, no server)
+  based connect <claude | codex | opencode>   (lets it take tasks from Based and report back; --no-hooks: without automatic status)
+  based disconnect <claude | codex | opencode>
   based mcp                                   (MCP over stdio for Claude Desktop, Claude Code, Cursor …)
 
 Options (any command):
@@ -70,7 +78,7 @@ The token is never accepted as an argument. Use BASED_TOKEN, --token-file, or \`
 desktop app's local server when the app is running (~/.config/based/local.json).`;
 
 const VALUE_FLAGS = new Set(["--url", "--token-file", "--kind", "--project", "--status", "--limit", "--title", "--parent", "--timeout"]);
-const BOOL_FLAGS = new Set(["--local", "--json", "--running", "--help", "-h", "--version", "--wait"]);
+const BOOL_FLAGS = new Set(["--local", "--json", "--running", "--help", "-h", "--version", "--wait", "--no-hooks"]);
 const SECRET_FLAGS = new Set(["--token", "-t", "--password", "--secret", "--api-key"]);
 export const RUN_STATUSES = ["Queued", "Running", "Needs you", "Done", "Failed", "Cancelled"];
 
@@ -203,6 +211,15 @@ export function parseArgs(argv: string[]): { command: CLICommand; options: CLIOp
       only([]);
       if (args.length > 0) throw new CLIError(`\`based ${cmd}\` takes no arguments`, 2);
       return done({ name: cmd });
+    case "connect":
+    case "disconnect":
+    case "hook": {
+      only([]);
+      const program = AGENT_PROGRAMS.find((p) => p === args[0]?.toLowerCase());
+      if (!program || args.length !== 1) throw new CLIError(`\`based ${cmd}\` needs one of: ${AGENT_PROGRAMS.join(", ")}`, 2);
+      if (cmd !== "connect" && bools.has("--no-hooks")) throw new CLIError("--no-hooks only applies to `based connect`", 2);
+      return done(cmd === "connect" ? { name: cmd, program, hooks: !bools.has("--no-hooks") } : { name: cmd, program });
+    }
     case "check":
       only([]);
       return done({ name: "check", path: one("archive file (.based.zip or .based.jsonl)") });

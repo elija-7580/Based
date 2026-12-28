@@ -60,7 +60,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.getByTestId("customers-screen")).toContainText("Max Huber");
     await page.getByText("Anna Berger").first().click();
     await expect(page.getByTestId("customer-name")).toHaveText("Anna Berger");
-    await expect(page.getByTestId("customer-source")).toContainText("From Kontakte");
+    await expect(page.getByTestId("customer-source")).toContainText("Kontakte");
     await expect(page.getByTestId("customer-relations")).toHaveCount(0);
     await expect(page.getByTestId("customer-pipelines")).toHaveCount(0);
     await shots(page, "person", theme, browserName);

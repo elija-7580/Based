@@ -6,8 +6,10 @@
 name: android
 
 on:
-  push:
-    branches-ignore: [main, ci-logs]
+  # Bei Pull Requests zählt der Unterschied zu main. Mit „push“ zählte auch, was ein Branch nur von main übernahm:
+  # Am 27./28.12.2026 lief der Emulator so 18-mal für Pull Requests, die die App gar nicht ändern.
+  # Ohne Pull Request von Hand starten.
+  pull_request:
     paths:
       - "apps/android/**"
       - ".github/workflows/android.yml"
@@ -20,6 +22,7 @@ permissions:
 
 env:
   BASED_AI_DEFAULT: "on"
+  HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }} # für commit.txt auf ci-logs
 
 jobs:
   app:
@@ -54,7 +57,7 @@ jobs:
         with: { name: based-android, path: /tmp/Based.apk, if-no-files-found: error }
       - name: Protokoll
         if: always()
-        run: bash scripts/publish-logs.sh "branch-${GITHUB_REF_NAME}/android/app"
+        run: bash scripts/publish-logs.sh "branch-${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}/android/app"
 
   device:
     name: Im Emulator bedienen (${{ matrix.look }})
@@ -124,4 +127,4 @@ jobs:
         with: { name: "android-${{ matrix.look }}", path: /tmp/out }
       - name: Bilder und Protokoll
         if: always()
-        run: bash scripts/publish-logs.sh "branch-${GITHUB_REF_NAME}/android/${{ matrix.look }}"
+        run: bash scripts/publish-logs.sh "branch-${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}/android/${{ matrix.look }}"

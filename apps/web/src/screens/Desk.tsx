@@ -46,7 +46,7 @@ export function Desk({ tone, figure, children }: { tone: Tone; figure: FigureNam
 
 /** Farbe und Figur je Bereich, an einer Stelle: derselbe Bereich zeigt immer dieselbe. */
 const EMPTY = {
-  chat: ["sky", "call"], meetings: ["sky", "call"], inbox: ["mint", "run"], mail: ["sun", "plug"], people: ["peach", "crew"],
+  chat: ["sky", "call"], meetings: ["sky", "call"], inbox: ["mint", "wait"], mail: ["sun", "plug"], people: ["peach", "crew"],
   library: ["lilac", "move"], drive: ["mint", "safe"], projects: ["peach", "build"], agents: ["sun", "build"], squads: ["sun", "crew"], memory: ["mint", "safe"], skills: ["lilac", "build"],
 } as const satisfies Record<string, readonly [Tone, FigureName]>;
 
@@ -54,7 +54,7 @@ const EMPTY = {
     Treffer, bei einem Fehler oder neben Arbeit (docs/design/README.md, „Figuren in leeren Bereichen“). */
 export function EmptyDesk({ area }: { area: keyof typeof EMPTY }) {
   const [tone, figure] = EMPTY[area];
-  return <span className="based-empty-desk" data-tone={tone} data-theme="light" aria-hidden="true"><Figure name={figure} /></span>;
+  return <span className="based-empty-desk" data-tone={tone} aria-hidden="true"><Figure name={figure} /></span>;
 }
 
 const PEN = { "this device": thisDevice, "this Mac": thisMac, "a beta": aBeta, "no small print": noSmallPrint } as const;

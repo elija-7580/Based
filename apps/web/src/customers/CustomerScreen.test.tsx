@@ -5,12 +5,14 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { ShellState, StoreClient } from "../worker/client.js";
-import { CustomerScreen, rebase } from "./CustomerScreen.js";
+import { CustomerScreen } from "./CustomerScreen.js";
 
 vi.mock("../components/Embedded.js", () => ({ EmbeddedPage: () => null }));
 vi.mock("../components/Connected.js", () => ({ Connected: () => null }));
 vi.mock("../components/AssignSource.js", () => ({ AssignSource: () => null }));
 vi.mock("./MeetingTasks.js", () => ({ MeetingTasks: () => null }));
+vi.mock("./RecordLinked.js", () => ({ RecordLinked: () => null }));
+vi.mock("./RecordEmails.js", () => ({ RecordEmails: () => null }));
 vi.mock("./CustomersSidebar.js", () => ({ CustomersSidebar: () => null }));
 vi.mock("./Network.js", () => ({ NetworkView: () => null }));
 vi.mock("./PrivateNote.js", () => ({ PrivateNote: () => null }));
@@ -51,7 +53,7 @@ beforeEach(async () => {
   document.body.append(host);
   root = createRoot(host);
   flushSync(() => root.render(<CustomerScreen client={client as unknown as StoreClient} state={state} recordID="p1" onNavigate={navigate} onOpenPage={() => {}} />));
-  await vi.waitFor(() => expect(field("Phone")).toBeTruthy());
+  await vi.waitFor(() => expect(value("phone")).toBe("1"));
 });
 afterEach(() => {
   root.unmount();
@@ -59,38 +61,56 @@ afterEach(() => {
   Object.assign(proto, { showModal, close });
   vi.unstubAllGlobals();
 });
-const field = (label: string) => host.querySelector<HTMLInputElement>(`input[id="${[...host.querySelectorAll("label")].find((l) => l.textContent?.trim().startsWith(label))?.htmlFor}"]`)!;
-const type = (label: string, value: string) => flushSync(() => {
-  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field(label), value);
-  field(label).dispatchEvent(new Event("input", { bubbles: true }));
+const row = (id: string) => host.querySelector<HTMLElement>(`[data-testid="customer-${id}"]`)!;
+const value = (id: string) => row(id)?.querySelector(".based-editable")?.textContent;
+const field = (id: string) => row(id).querySelector("input")!;
+const edit = (id: string) => flushSync(() => row(id).querySelector<HTMLElement>(".based-editable")!.click());
+const type = (id: string, text: string) => flushSync(() => {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field(id), text);
+  field(id).dispatchEvent(new Event("input", { bubbles: true }));
 });
+const key = (id: string, name: string) => flushSync(() => { field(id).dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true })); });
 const press = (label: string) => flushSync(() => [...document.querySelectorAll("button")].filter((b) => b.textContent?.trim().startsWith(label)).at(-1)!.click());
 
-it("ein Feld lokal, ein anderes von außen geändert: „Save“ schreibt nur das eigene", async () => {
-  type("Phone", "2");
+it("Eigenschaft an der Stelle ändern: Enter schreibt nur sie, während eine andere von außen kommt", async () => {
+  edit("phone");
+  type("phone", "2");
   person.email = "new@example.org";
   client.objectRevision++;
   flushSync(() => { for (const fn of listeners) fn(); });
-  await vi.waitFor(() => expect(field("Email").value).toBe("new@example.org"));
-  expect(field("Phone").value).toBe("2");
-  press("Save");
-  await vi.waitFor(() => expect(updates).toEqual([{ phone: "2" }]));
+  await vi.waitFor(() => expect(value("email")).toBe("new@example.org"));
+  expect(field("phone").value).toBe("2");
+  key("phone", "Enter");
+  await vi.waitFor(() => expect(value("phone")).toBe("2"));
+  expect(updates).toEqual([{ phone: "2" }]);
 });
 
-it("scheitert das Löschen, bleiben die Eingaben und die Seite stehen", async () => {
-  type("Phone", "2");
+it("eine falsche Adresse bleibt mit der Meldung stehen, Escape verwirft sie", async () => {
+  edit("email");
+  type("email", "nope");
+  key("email", "Enter");
+  await vi.waitFor(() => expect(row("email").textContent).toContain("Enter an address like"));
+  key("email", "Escape");
+  expect(value("email")).toBe("old@example.org");
+  expect(updates).toEqual([]);
+});
+
+it("geht die Seite zu, während noch geschrieben wird, ist das Geschriebene gespeichert", async () => {
+  edit("phone");
+  type("phone", "3");
+  root.render(null);
+  await vi.waitFor(() => expect(updates).toEqual([{ phone: "3" }]));
+});
+
+it("scheitert das Löschen, bleibt die Seite stehen und sagt es", async () => {
   document.body.focus();
   document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Backspace", bubbles: true }));
   await vi.waitFor(() => expect(document.body.textContent).toContain("Delete this person?"));
   const ask = [...document.querySelectorAll("dialog")].find((d) => d.open && d.textContent?.includes("Delete this person?"))!;
   flushSync(() => [...ask.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Delete")!.click());
   await vi.waitFor(() => expect(document.body.textContent).toContain("could not be deleted. Storage is full."));
-  expect(field("Phone").value).toBe("2");
+  expect(value("phone")).toBe("1");
   expect(navigate).not.toHaveBeenCalled();
-});
-
-it("rebase: geänderte Felder bleiben, die übrigen folgen", () => {
-  expect(rebase({ a: "mine", b: "old" }, { a: "old", b: "old" }, { a: "theirs", b: "new" })).toEqual({ a: "mine", b: "new" });
 });
 
 it("scheitern „Log contact“ und Archivieren, sagt es der Hinweis; die Seite bleibt stehen", async () => {
@@ -100,7 +120,7 @@ it("scheitern „Log contact“ und Archivieren, sagt es der Hinweis; die Seite 
   document.body.focus();
   document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "e", bubbles: true }));
   await vi.waitFor(() => expect(document.body.textContent).toContain("Storage is full."));
-  expect(field("Phone").value).toBe("1");
+  expect(value("phone")).toBe("1");
   expect(navigate).not.toHaveBeenCalled();
 });
 

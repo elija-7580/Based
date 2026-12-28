@@ -91,3 +91,9 @@
 .task-github-pull .task-github-link{flex:1}
 .task-github-pull-state{flex:none;white-space:nowrap}
 .task-github-pull[data-checks=failing][data-state=open] .task-github-pull-state,.task-github-pull[data-checks=failing][data-state=draft] .task-github-pull-state{color:var(--danger)}
+/* Coding-Sitzungen an der Aufgabe (TaskCoding.tsx) */
+.task-coding-run{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);min-width:0}
+.task-coding-run > .coding-ask{flex:1 0 100%;min-width:0}
+.task-coding-line{display:flex;flex:1 1 16rem;align-items:center;gap:var(--space-2);min-width:0}
+.task-coding-line > *{flex:none}
+.task-coding-line > .task-coding-folder{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

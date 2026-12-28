@@ -691,7 +691,7 @@ export function createApp(opts: AppOptions): App {
   // Das Modell lädt an einem Stück; bis dahin sucht `recall` nach Wörtern und Nachbarn, wie ohne Modell.
   const modelStart = setTimeout(() => { void brain.start(); void images.start(); }, MODEL_DELAY_MS);
   modelStart.unref();
-  const disposeCoding = opts.coding && registerCodingRoutes(router, opts.coding, log, opts.codingLongPollMs, opts.codingHost);
+  const disposeCoding = opts.coding && registerCodingRoutes(router, opts.coding, log, opts.codingLongPollMs, opts.codingHost, sync.store);
   // Womit der Server Läufe ausführt (Abo-Anmeldungen, API-Keys): Zustand für die Verbindungen-Seite, nie ein Schlüssel.
   const ideas = registerCaptureIdeas(router, {
     assets, transcribe,
@@ -784,7 +784,7 @@ export function createApp(opts: AppOptions): App {
   // Weitere Konten (members.ts): ein Admin verwaltet wie ein angemeldetes Gerät des Besitzers.
   const mainOnly = canManage(account, (device) => members.isAdminDevice(device));
   registerSharedAccounts(router, shared, sync.store, mainOnly, canManage(account));
-  registerSecrets(router, shared.secrets, canManage(account));
+  registerSecrets(router, shared.secrets, shared.vaults, canManage(account));
   registerPairing(router, devices, opts.nowMillis, mainOnly, (device, by) => members.adopt(by, device), audit);
   const second = secondFactorCheck(router, twoFactor, opts.nowMillis, (id) => audit.failedSignIn(id === OWNER_ACCOUNT ? account.state().login : members.get(id)?.login, "second_factor"));
   const work = new PasswordWork();
@@ -1132,6 +1132,7 @@ export function createApp(opts: AppOptions): App {
       clearTimeout(modelStart);
       brain.close();
       connections.close();
+      shared.close();
       await mail.close(); // offene Long-Polls antworten sofort, IMAP-Verbindungen schließen
       images.close();
       pages.dispose();

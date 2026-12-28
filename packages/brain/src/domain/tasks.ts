@@ -18,7 +18,7 @@
 import { isTaskTracker, isTrashed, personRef, plainText, rowsOf, valueCase, type Block, type Database, type PropertySchema, type WorkspaceStore } from "@based/core";
 import { dueRule } from "../home/due.js";
 import { listRecordsOf, MAIN_AGENT_ID, RUN_TYPE, SQUAD_TYPE, AGENT_TYPE, toMs, type AgentData, type Rec, type RunData, type SquadData } from "../agents/records.js";
-import { TASK_TYPE, type TaskData, type TaskState as RequestState } from "../agents/task.js";
+import { TASK_TYPE, type TaskData, type TaskState as RequestState, untouchedIssue } from "../agents/task.js";
 import { statusProperty, taskResultBlockID, taskRowDatabase } from "../agents/taskRows.js";
 import { COMMENT_ASSIGNEE } from "../agents/taskComments.js";
 import { parseWorkflowAssignee, WORKFLOW_ASSIGNEE } from "../agents/taskWorkflow.js";
@@ -243,7 +243,7 @@ export function rowView(ix: TaskIndex, row: Block, db: Database): TaskView {
 
 export function requestView(ix: TaskIndex, t: Rec<TaskData>): TaskView {
   return {
-    ref: { kind: "request", id: t.id }, title: (t.data.input ?? t.name).trim(), phase: requestPhase(t.data.state), status: { id: t.data.state, name: t.data.state },
+    ref: { kind: "request", id: t.id }, title: (t.data.input ?? t.name).trim(), phase: untouchedIssue(t.data) ? "open" : requestPhase(t.data.state), status: { id: t.data.state, name: t.data.state },
     assignees: [{ value: `agent:${MAIN_AGENT_ID}`, kind: "agent", id: MAIN_AGENT_ID, name: "Main agent" }],
     ...(t.data.projectID ? { agentProjectID: t.data.projectID } : {}),
     executions: (ix.runsByRequest.get(t.id) ?? []).map((r) => execution(ix.store, r, true)).sort(byNewest),

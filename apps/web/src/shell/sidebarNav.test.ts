@@ -1,8 +1,8 @@
 // BSD-281: Einträge der Seitenleiste – Stammplätze, Coding nur im erweiterten Modus, anpinnen/lösen/ausblenden pro
 // Gerät, Säubern gespeicherter Werte, ⌘K-Befehle. Seit 22.12.2026 (eine beschriftete Leiste): oben Home, Inbox,
-// Tasks, Projects, Calendar, Mail, Chat, Agents, Library; unten Trash, Settings; Coding und Graph ohne Stammplatz.
+// Tasks, Projects, Calendar, Mail, Chat, Agents, Library, mit „Erweitert“ auch Coding; unten Trash, Settings; Graph ohne Stammplatz.
 import { describe, expect, it } from "vitest";
-import { cleanNavPrefs, EMPTY_NAV_PREFS, foldRail, hideNav, matchCommands, moveNav, NAV, NAV_COMMANDS, navAvailable, navLayout, navPlace, pinNav, shownLayout, showNav, unpinNav, type NavID } from "./sidebarNav.js";
+import { areaParent, cleanNavPrefs, EMPTY_NAV_PREFS, foldRail, hideNav, matchCommands, moveNav, NAV, NAV_COMMANDS, navAvailable, navLayout, navPlace, pinNav, shownLayout, showNav, unpinNav, type NavID } from "./sidebarNav.js";
 
 const basic = { advanced: false }, adv = { advanced: true };
 // Defaults without a custom order or personal shortcuts.
@@ -24,7 +24,11 @@ describe("Seitenleiste: Einträge", () => {
     expect(navPlace("coding", EMPTY_NAV_PREFS, basic)).toBe("none");
     expect(navPlace("graph", EMPTY_NAV_PREFS, adv)).toBe("none");
     expect(navLayout(pinNav(EMPTY_NAV_PREFS, "coding"), basic).top).not.toContain("coding");
-    expect(navLayout(pinNav(EMPTY_NAV_PREFS, "coding"), adv).top).toEqual([...TOP, "coding"]);
+    // mit „Erweitert“ ein eigener Bereich hinter Agents (Elijá 28.12.2026), keine Zeile in dessen Spalte
+    const withCoding = ["home", "notifications", "tasks", "calendar", "mail", "team", "coding", "library"];
+    expect(navLayout(EMPTY_NAV_PREFS, adv).top).toEqual(withCoding);
+    expect(navLayout(pinNav(EMPTY_NAV_PREFS, "coding"), adv).top).toEqual(withCoding);
+    expect(areaParent("coding")).toBe("coding");
   });
 
   it("anpinnen holt Einträge nach oben (auch aus dem Fuß), lösen bringt sie an den Stammplatz zurück", () => {
@@ -133,7 +137,7 @@ describe("AI-Schalter in der Seitenleiste und in ⌘K", () => {
   it("ohne AI keine Einträge Chat, Agents, Coding – auch nicht angepinnt; Library, Tasks und Calendar bleiben", () => {
     const p = pinNav(pinNav(EMPTY_NAV_PREFS, "graph"), "coding");
     expect(navLayout(p, off)).toEqual({ top: ["home", "notifications", "tasks", "calendar", "mail", "library", "graph"], footer: FOOT });
-    expect(navLayout(p, { advanced: true, ai: true }).top).toEqual([...TOP, "graph", "coding"]);
+    expect(navLayout(p, { advanced: true, ai: true }).top).toEqual([...TOP.filter((id) => id !== "library"), "coding", "library", "graph"]);
     expect(navAvailable("calendar", off)).toBe(true);
     for (const id of ["chat", "team", "projects", "coding", "foryou"] as const) expect(navAvailable(id, off), id).toBe(false);
     // 14.12.2026: der KI-Schalter blendet Tasks nicht mehr aus

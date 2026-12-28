@@ -59,9 +59,11 @@ export interface BasedCheckProps {
   checked: boolean;
   onChange: (checked: boolean) => void;
   disabled?: boolean;
+  /** Nur das Kästchen (Auswahl einer Zeile); das Label bleibt der Name für Vorlesehilfen. */
+  labelHidden?: boolean;
 }
 
 /** Ankreuzfeld mit Label: eine von mehreren unabhängigen Angaben (Mitglied ja/nein). Für „an/aus“ einer Einstellung: Schalter. */
-export function BasedCheck({ label, description, checked, onChange, disabled = false }: BasedCheckProps) {
-  return <CheckboxInput label={label} value={checked} onChange={(v) => onChange(v)} isDisabled={disabled} {...(description ? { description } : {})} />;
+export function BasedCheck({ label, description, checked, onChange, disabled = false, labelHidden = false }: BasedCheckProps) {
+  return <CheckboxInput label={label} isLabelHidden={labelHidden} size={labelHidden ? "sm" : "md"} value={checked} onChange={(v) => onChange(v)} isDisabled={disabled} {...(description ? { description } : {})} />;
 }

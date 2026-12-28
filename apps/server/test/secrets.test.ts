@@ -11,7 +11,9 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { AgentStore, answerToolRequest } from "@based/brain";
 import ssh from "ssh2";
 import { afterEach, describe, expect, it } from "vitest";
+import { scopedSecretTools } from "../src/secrets.js";
 import { SharedAccounts } from "../src/shared-accounts.js";
+import { runScope } from "../src/shared-tools.js";
 import { isPrivateKey, scrubber, secretURL, tidyKey } from "../src/secrets-net.js";
 import { startApp, TOKEN } from "./helpers.js";
 
@@ -20,8 +22,15 @@ afterEach(async () => { for (const f of cleanup.splice(0).reverse()) await f(); 
 const headers = { Authorization: `Bearer ${TOKEN}`, "Content-Type": "application/json" };
 
 const { utils } = ssh;
-const key = utils.generateKeyPairSync("ed25519"), locked = utils.generateKeyPairSync("ed25519", { passphrase: "open-sesame", cipher: "aes256-ctr", rounds: 4 });
-const hostKeys = [utils.generateKeyPairSync("ed25519").private, utils.generateKeyPairSync("ed25519").private];
+/** ssh2 1.17 schreibt rund jeden 150. Schlüssel so, dass es ihn selbst nicht mehr lesen kann. Dann noch einmal. */
+function pair(options?: { passphrase: string; cipher: string; rounds: number }) {
+  for (;;) {
+    const made = utils.generateKeyPairSync("ed25519", options);
+    if (!(utils.parseKey(made.private, options?.passphrase) instanceof Error)) return made;
+  }
+}
+const key = pair(), locked = pair({ passphrase: "open-sesame", cipher: "aes256-ctr", rounds: 4 });
+const hostKeys = [pair().private, pair().private];
 const PASSWORD = "correct-horse-battery";
 
 /** Führt nichts aus: „echo“ gibt den Befehl zurück, `cat` das, was hineinkam. */
@@ -173,6 +182,19 @@ describe("Zugänge: SSH", () => {
     expect(await add(key.public)).toMatchObject({ status: 400, body: { error: expect.stringContaining("public key") } });
     expect((await send("")).body.saved).toHaveLength(1);
   });
+});
+
+it("„Ohne Rückfrage“ gilt nicht für einen Lauf, den fremder Text gestartet hat", async () => {
+  const server = await sshServer();
+  cleanup.push(server.close);
+  const { shared, send, agents } = await setup();
+  await send("", "POST", { label: "Box", target: { via: "ssh", host: "127.0.0.1", port: server.port, user: "a" }, value: PASSWORD, free: true });
+  const free = (foreign: boolean) => {
+    const id = agents.say("Restart the website").id;
+    agents.updateRun(id, { status: "running", ...(foreign ? { foreign: true } : {}) });
+    return scopedSecretTools(shared.secrets, () => runScope(agents.store, id))!.preapproved!("secret_ssh", { access: "Box", command: "id" });
+  };
+  expect([free(false), free(true)]).toEqual([true, false]);
 });
 
 describe("Zugänge: Web-Dienste", () => {
