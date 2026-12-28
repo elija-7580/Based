@@ -182,6 +182,14 @@ overwritten). Google's CalDAV rules are followed: no `If-None-Match` on create, 
 
 Played through against a local fake (`apps/server/test/google-stack.ts`, `apps/web/e2e/google-kalender.spec.ts`).
 
+## Outlook and other contacts
+
+**Outlook Contacts** signs in with a code: the form shows the code and opens Microsoft's page, no redirect address and no
+secret. It needs one Microsoft Entra app registration (a client ID), either typed into the form or set once on the server
+as `BASED_MICROSOFT_CLIENT_ID`; then the form asks for nothing. **Other contacts (CardDAV)** takes a server address, a
+user name and an app password, over https only. Rules and steps: [contact-sync.md](contact-sync.md). Neither has been
+checked against a real account.
+
 ## Gmail and Google Contacts
 
 Choose **Gmail → Include Google Contacts** in the marketplace for one server sign-in. The optional People API

@@ -30,8 +30,8 @@
    Fokus und an allen Zeilen, sobald etwas gewählt ist. */
 .cust-list li.cust-row { position: relative; }
 .cust-pick { position: absolute; z-index: 1; inset-block: 0; inset-inline-start: 0; inline-size: calc(var(--space-3) * 2 + var(--icon-lg)); display: flex; align-items: center; justify-content: center; opacity: 0; }
-.cust-row:is(:hover, :focus-within) > .cust-pick, [data-picking] .cust-pick { opacity: 1; }
-.cust-row:is(:hover, :focus-within) .cust-tile, [data-picking] .cust-tile { visibility: hidden; }
+.cust-row:hover > .cust-pick, .cust-row:focus-within > .cust-pick, [data-picking] .cust-pick { opacity: 1; }
+.cust-row:hover > .row > .cust-tile, .cust-row:focus-within > .row > .cust-tile, [data-picking] .cust-tile { visibility: hidden; }
 .cust-row[data-picked] > .row { background: var(--selected); }
 .cust-picked-count { white-space: nowrap; }
 .cust-picked-clear { display: flex; margin-inline-end: auto; }
