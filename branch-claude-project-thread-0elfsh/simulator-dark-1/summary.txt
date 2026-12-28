@@ -1,41 +1,37 @@
 ** TEST BUILD SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testAFirstStart]' started.
-Test Case '-[BasedUITests.BasedUITests testAFirstStart]' passed (61.083 seconds).
+Test Case '-[BasedUITests.BasedUITests testAFirstStart]' passed (56.282 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testWalk]' started.
-Test Case '-[BasedUITests.BasedUITests testWalk]' passed (446.063 seconds).
+Test Case '-[BasedUITests.BasedUITests testWalk]' passed (447.007 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testRow]' started.
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:88: error: -[BasedUITests.BasedUITests testRow] : Failed to tap "native-back" Button: No matches found for first query match sequence: `Descendants matching type NavigationBar` -> `Descendants matching type Button` -> `Elements matching predicate '"native-back" IN identifiers'`, given input App element pid: 42451
-Test Case '-[BasedUITests.BasedUITests testRow]' failed (136.284 seconds).
-Test Suite 'BasedUITests' failed at 2026-12-28 01:34:03.271.
-Test Suite 'BasedUITests.xctest' failed at 2026-12-28 01:34:03.272.
-Test Suite 'Selected tests' failed at 2026-12-28 01:34:03.272.
-** TEST EXECUTE FAILED **
+Test Case '-[BasedUITests.BasedUITests testRow]' passed (197.195 seconds).
+** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testSearchAgain]' started.
-Test Case '-[BasedUITests.BasedUITests testSearchAgain]' passed (101.156 seconds).
+Test Case '-[BasedUITests.BasedUITests testSearchAgain]' passed (101.492 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testChat]' started.
-Test Case '-[BasedUITests.BasedUITests testChat]' passed (169.358 seconds).
+Test Case '-[BasedUITests.BasedUITests testChat]' passed (190.355 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testPeers]' started.
-Test Case '-[BasedUITests.BasedUITests testPeers]' passed (57.852 seconds).
+Test Case '-[BasedUITests.BasedUITests testPeers]' passed (79.722 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testTable]' started.
-Test Case '-[BasedUITests.BasedUITests testTable]' passed (453.917 seconds).
+Test Case '-[BasedUITests.BasedUITests testTable]' passed (468.433 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testThings]' started.
-Test Case '-[BasedUITests.BasedUITests testThings]' passed (326.451 seconds).
+Test Case '-[BasedUITests.BasedUITests testThings]' passed (347.775 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testMailWriting]' started.
-Test Case '-[BasedUITests.BasedUITests testMailWriting]' passed (298.827 seconds).
+Test Case '-[BasedUITests.BasedUITests testMailWriting]' passed (279.180 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testTalk]' started.
-Test Case '-[BasedUITests.BasedUITests testTalk]' passed (491.044 seconds).
+Test Case '-[BasedUITests.BasedUITests testTalk]' passed (340.518 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testModels]' started.
-Test Case '-[BasedUITests.BasedUITests testModels]' passed (139.452 seconds).
+Test Case '-[BasedUITests.BasedUITests testModels]' passed (140.483 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testArtifact]' started.
-Test Case '-[BasedUITests.BasedUITests testArtifact]' passed (106.776 seconds).
+Test Case '-[BasedUITests.BasedUITests testArtifact]' passed (106.552 seconds).
 ** TEST EXECUTE SUCCEEDED **
