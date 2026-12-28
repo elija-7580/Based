@@ -129,6 +129,12 @@ When the user clicks Allow – in any Based app, which has no mail tools itself 
 runs it (`runApprovedHostRequests`, packages/brain/src/tools/requests.ts). Test: `apps/server/test/mcp-mail.test.ts`.
 Not over stdio (`based-server --stdio` has no mail service).
 
+### Passwords and keys
+
+Runs and chats in Based also get `secret_list`, `secret_request`, `secret_get`, `secret_send` and `secret_ssh`: use a
+password, token or SSH key the user saved, without ever seeing it. Other MCP programs do not get them. See
+[connections.md](connections.md), "Passwords and keys for agents".
+
 ### Never without the user
 
 Trash, deletion, sharing, revocation and merging contacts require approval even in “Work freely”. They put a

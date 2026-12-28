@@ -5,7 +5,8 @@
 // dasselbe, am Server beantwortet, wenn einer verbunden ist. Hier steht nur die Ansicht; jede Nachricht ist ein Lauf,
 // ihre Mitschrift kommt aus dem Chat dieses Laufs. Aufträge im Hintergrund und die von Home stehen mit darin.
 import { CHECK_IN_ROLE, conversationEntries, deviceTimeZone, formatFire, isRunFinished, toMs, type AgentSnapshot, type ChatInfo, type ConversationEntry, type Rec, type RunData, type StoredChatEvent } from "@based/brain";
-import { BasedButton, BasedIconButton, BasedLinkRow } from "@based/ui/astryx";
+import { pastedSecret, type PastedSecret, type SavedSecret } from "@based/brain/secrets";
+import { BasedButton, BasedIconButton, BasedInlineStatus, BasedLinkRow } from "@based/ui/astryx";
 import { circleOf, StatusCircle } from "@based/ui";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Composer } from "../components/Composer.js";
@@ -16,6 +17,7 @@ import { RunWait } from "../home/RunWait.js";
 import { WrittenPages } from "../home/WrittenPages.js";
 import { Icon } from "../icons.js";
 import { useIsPhone } from "../phone/usePhoneLayout.js";
+import { SecretForm, useSecrets } from "../secrets/SecretForm.js";
 import { isGuest } from "../shell/guest.js";
 import type { Route } from "../shell/router.js";
 import { useSnapshot } from "../shell/useSnapshot.js";
@@ -26,6 +28,7 @@ import { askAbout } from "./askAbout.js";
 import { ArtifactText } from "./ArtifactWorkspace.js";
 import { unreadTalk } from "./AgentButton.js";
 import { AnswerMarkdown, ChatMessages, type MessageActions } from "./ChatMessages.js";
+import { fillComposer } from "./ChatTools.js";
 import { RequestEntry } from "./RequestEntry.js";
 import { useTranscript } from "./transcript.js";
 import { useChatScroll } from "./useChatScroll.js";
@@ -110,11 +113,30 @@ export function MainConversation({ client, chats, compact, inputID, autoFocus, c
   // Fragen zum Anfang passen zu dem, was offen ist, solange es mitgeht.
   const view = useSyncExternalStore(subscribeViewContext, viewContextState);
   const about = context && !view.dismissed ? view.context?.key : undefined;
+  // Ein Schlüssel im Klartext stünde für immer im Gespräch und beim Anbieter: einmal anhalten, dann entscheidet der Mensch (wie im Chat).
+  const secrets = useSecrets();
+  const [draft, setDraft] = useState("");
+  const [again, setAgain] = useState(0);
+  const allowed = useRef<string>(undefined);
+  const [pasted, setPasted] = useState<{ text: string; found: PastedSecret }>();
+  const [storing, setStoring] = useState(false);
+  const held = pasted?.text === draft ? pasted : undefined;
+  const stored = (saved: SavedSecret) => {
+    // Erst wenn er sicher liegt, verschwindet der Schlüssel aus dem Entwurf; an seiner Stelle steht sein Name.
+    if (pasted) fillComposer(inputID, pasted.text.replace(pasted.found.value, () => `“${saved.label}”`));
+    setPasted(undefined); setStoring(false);
+  };
   const say = async (text: string) => {
     setError(undefined);
+    const found = allowed.current === text ? undefined : pastedSecret(text);
+    if (found) { setPasted({ text, found }); return false; }
+    allowed.current = undefined; setPasted(undefined);
     const seen = context ? viewContextPrompt() : undefined;
     await client.agents({ op: "say", text, id: crypto.randomUUID(), ...(seen ? { context: seen } : {}) });
+    return true;
   };
+  const latestTurn = turns.at(-1)?.id;
+  const goOn = useCallback((names: readonly string[]) => { void client.agents({ op: "say", text: `${names.map((n) => `“${n}”`).join(" and ")} ${names.length === 1 ? "is" : "are"} saved. Go on.`, id: crypto.randomUUID() }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))); }, [client]);
   // Am Telefon passt die Modellwahl nicht neben die Knöpfe im Feld, dort steht sie darüber.
   const phone = useIsPhone();
   const model = writable && snap ? <PlannerControls ready={ui.ready} client={client} snap={snap} projectID="" setProject={none} hideProject setup={onSetup} onError={setError} onSaving={setSaving} /> : null;
@@ -132,7 +154,7 @@ export function MainConversation({ client, chats, compact, inputID, autoFocus, c
       {snap ? <div className="talk" role="log" aria-label="Conversation with the main agent" data-testid="main-conversation">
         {shown.map((e) => e.kind === "turn"
           ? <Turn key={e.id} run={e.run} client={client} snap={snap} approvals={ui.approvals} agents={rt.agents} info={chats.find((c) => c.id === e.run.data.chatID)}
-              waits={answering !== undefined && answering.id !== e.id} now={now} writable={writable} onGrow={grow} onNavigate={onNavigate} onError={setError} />
+              waits={answering !== undefined && answering.id !== e.id} now={now} writable={writable} onHandedOver={writable && e.id === latestTurn ? goOn : undefined} onGrow={grow} onNavigate={onNavigate} onError={setError} />
           : e.kind === "background"
           ? <Background key={e.id} run={e.run} client={client} snap={snap} approvals={ui.approvals} agents={rt.agents} now={now} onNavigate={onNavigate} onError={setError} />
           : <RequestEntry key={e.id} client={client} runner={rt.runner} projectName={projectName} writable={writable} disabled={!!pending} busy={pending === e.id} act={act} onNavigate={onNavigate}
@@ -151,10 +173,14 @@ export function MainConversation({ client, chats, compact, inputID, autoFocus, c
     <div className="chat-composer">
       {error ? <p className="chat-error t-desc" role="alert">{error}</p> : null}
       {phone && model ? <div className="chat-contexts">{model}</div> : null}
+      {held && !storing ? <div className="chat-elsewhere" role="alert"><BasedInlineStatus testID="chat-pasted" message={`This message contains ${held.found.kind === "API key" ? "an API key" : "a private key"}. The AI and the conversation would keep it.`} action={<span className="chat-pasted-actions">
+        <BasedButton variant="ghost" label="Send anyway" onClick={() => { allowed.current = held.text; setAgain((n) => n + 1); }} />
+        {secrets.available && secrets.manage && writable ? <BasedButton label="Store safely…" onClick={() => setStoring(true)} /> : null}</span>} /></div> : null}
+      {storing && pasted ? <div className="chat-handing"><SecretForm value={pasted.found.value} onClose={() => setStoring(false)} onSaved={stored} /></div> : null}
       <Composer client={client} inputID={inputID} draftKey={JSON.stringify(["main-conversation"])} label="Message the main agent" showDetails={false}
         autoFocus={autoFocus} disabled={!writable || saving} busy={!!answering} {...(answering ? { onStop: () => void rt.stopRun(answering.id).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))) } : {})}
         placeholder={!state.ready ? "Connecting…" : !writable ? "This workspace is read-only" : compact ? "Message your main agent" : "Ask, or hand over a task"}
-        notice={context}
+        notice={context} onDraftChange={setDraft} submitRequest={again}
         modelPicker={phone ? null : model}
         onSubmit={say} />
     </div>
@@ -194,8 +220,8 @@ function useTurnEvents(client: StoreClient, run: Rec<RunData>, revision: string)
   }, [loaded, status, instructions, result, startedAt, run.name]);
 }
 
-const Turn = memo(function Turn({ info, waits, writable, onGrow, ...p }: RunProps & {
-  info: ChatInfo | undefined; /** Eine frühere Nachricht wird noch beantwortet. */ waits: boolean; writable: boolean; onGrow: () => void;
+const Turn = memo(function Turn({ info, waits, writable, onHandedOver, onGrow, ...p }: RunProps & {
+  info: ChatInfo | undefined; /** Eine frühere Nachricht wird noch beantwortet. */ waits: boolean; writable: boolean; /** Der erbetene Zugang liegt bereit (nur an der letzten Antwort). */ onHandedOver: ((names: readonly string[]) => void) | undefined; onGrow: () => void;
 }) {
   const { run, client } = p, d = run.data;
   const events = useTurnEvents(client, run, info ? `${info.updatedAt}:${info.events}` : "");
@@ -204,9 +230,10 @@ const Turn = memo(function Turn({ info, waits, writable, onGrow, ...p }: RunProp
   const items = useMemo(() => all.filter((i) => i.kind !== "user" || !i.agentPrompt), [all]);
   useLayoutEffect(onGrow, [items, d.status, onGrow]);
   const queued = d.status === "queued";
+  const actions = useMemo<MessageActions>(() => onHandedOver ? { ...ACTIONS, handedOver: onHandedOver } : ACTIONS, [onHandedOver]);
   const retry = reviewRun(p.snap, run.id);
   return <div className="talk-turn" data-object={"run:" + run.id} data-status={d.status}>
-    <ChatMessages client={client} items={items} running={!isRunFinished(d.status) && d.status !== "needsYou" && !(queued && waits)} approvals={[]} onAnswer={none} empty={null} actions={ACTIONS}
+    <ChatMessages client={client} items={items} running={!isRunFinished(d.status) && d.status !== "needsYou" && !(queued && waits)} approvals={[]} onAnswer={none} empty={null} actions={actions}
       onRetry={() => { if (writable && retry?.retry) void client.agents({ op: "retryRun", id: run.id, attempt: retry.attempt }).catch((e: unknown) => p.onError(e instanceof Error ? e.message : String(e))); else p.onError(retry?.blocked ?? "This answer can’t be retried. Send the message again."); }} />
     {queued ? waits ? <p className="t-desc" role="status">Next, after the answer above.</p> : <RunWait run={d} now={p.now} /> : null}
     <Approvals {...p} />
