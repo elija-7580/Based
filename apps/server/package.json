@@ -41,6 +41,7 @@
   },
   "devDependencies": {
     "@hocuspocus/provider": "^4.8.0",
+    "@modelcontextprotocol/client": "2.6.0",
     "@types/node": "^22.10.2",
     "@types/pngjs": "6.0.5",
     "@types/sanitize-html": "^2.16.2",

@@ -6,6 +6,7 @@
 // durch – dazu die Berechtigungsregeln, der Autor des Clients, Prompts (Skills) und Ressourcen.
 import { createHash } from "node:crypto";
 import { AjvJsonSchemaValidator } from "@modelcontextprotocol/sdk/validation/ajv";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { McpServer, ResourceTemplate } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { CallToolRequestSchema, ListToolsRequestSchema, type CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
@@ -164,11 +165,12 @@ export function mcpRuleRefusal(store: WorkspaceStore, tool: string, args: unknow
 
 const unnamedClient = (): Author => ({ kind: "agent", name: "MCP client" });
 
-/** BSD-522: Autor für Schreibzugriffe über MCP – der Name, den der Client beim Verbinden nennt. */
-export function mcpActor(server: McpServer): Author {
-  const name = server.server.getClientVersion()?.name?.trim();
+/** BSD-522: Autor für Schreibzugriffe über MCP – der Name, den der Client nennt. */
+export function clientActor(given: string | undefined): Author {
+  const name = given?.trim();
   return name ? { kind: "agent", name: shortName(name) } : unnamedClient();
 }
+export const mcpActor = (server: McpServer): Author => clientActor(server.server.getClientVersion()?.name);
 
 /** `?tools=all` (HTTP) bzw. BASED_MCP_TOOLS=all (stdio); alles andere: die kurze Liste. */
 export const mcpToolList = (v: string | null | undefined): "compact" | "all" => (v?.trim().toLowerCase() === "all" ? "all" : "compact");
@@ -546,4 +548,21 @@ export function createMcpServer(pages: Pages, opts: McpServerOptions = {}, metho
   );
 
   return server;
+}
+
+/** Eine einzelne Anfrage an den Server oben, ohne HTTP (für mcp-modern.ts). Wirft seinen JSON-RPC-Fehler. */
+export async function askMcpServer(server: McpServer, method: string, params: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const [near, far] = InMemoryTransport.createLinkedPair();
+  try {
+    return await new Promise((resolve, reject) => {
+      near.onmessage = (m) => {
+        if ("error" in m) reject(Object.assign(new Error(m.error.message), { code: m.error.code, data: m.error.data }));
+        else if ("result" in m) resolve(m.result);
+      };
+      near.onclose = () => reject(new Error("The connection closed."));
+      near.start().then(() => server.connect(far)).then(() => near.send({ jsonrpc: "2.0", id: 1, method, params })).catch(reject);
+    });
+  } finally {
+    await server.close();
+  }
 }

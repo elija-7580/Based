@@ -18,8 +18,16 @@ client can do in the workspace what the user does in the app — and learn how B
 - **Transports**: `based-server --stdio --db …` (one JSON message per line; what desktop clients spawn) and
   Streamable HTTP `POST /mcp` on the server (JSON responses, `Authorization: Bearer <token>`).
   Coding sessions started by Based get `POST /mcp/session/<id>` (session-scoped; adds the `approval` tool).
-- **Protocol versions**: 2025-06-18, 2025-03-26, 2024-11-05. `initialize` answers with the client's version when it
-  is one of these, otherwise with the newest (2025-06-18); the client decides whether to continue.
+- **Protocol versions**: over HTTP 2026-07-28 and, next to it, the versions with `initialize` (2025-11-25 and older;
+  the SDK answers with the client's version when it knows it, otherwise with its newest). Over stdio only the older
+  ones; newer clients fall back by themselves. 2026-07-28 has no handshake: every request names its version, client
+  and capabilities in `_meta` and repeats version, method and tool name in headers. `apps/server/src/mcp-modern.ts`
+  checks that they match (errors `-32020`, `-32022`), answers `server/discover`, and hands tools, prompts and
+  resources to the same code as before, so rights and approvals are identical. Every answer is marked `ttlMs: 0`,
+  because rights and pages can change at any time. Not offered: `subscriptions/listen`, `input_required`, tasks.
+  Requests from a browser page are refused unless its origin is one of the server's own (`BASED_ALLOWED_ORIGINS`).
+  `test/mcp-modern.test.ts` drives it with the official 2.x client. Based's own MCP client (connections to other
+  services) still speaks the versions with `initialize`.
 - **Explanation for agents** (like Notion's MCP): the `instructions` in `initialize` (short how-to), the resources
   `based://docs/<topic>` and the tool `based_guide` (TypeScript server: overview, markdown, brain, safety).
 - **Answers are compact**: pages come back as Markdown, lists as one line per item; long lists are paged with
@@ -33,7 +41,7 @@ Cloud or your own based-server): each client gets its own revokable token (`bdo_
 shown once in the copied setup – Claude Code and Cursor over Streamable HTTP with an `Authorization` header, Claude
 Desktop via `based mcp` with `BASED_URL` / `BASED_TOKEN` in `env`. Not yet: read-only tokens (BSD-538).
 
-**Sign in from Claude (claude.ai, Claude Desktop, Claude on the phone, Claude Code; 24.12.2026):** these apps cannot
+**Sign in from Claude and ChatGPT (claude.ai, Claude Desktop, Claude on the phone, Claude Code; ChatGPT since 28.12.2026):** these apps cannot
 send a fixed token, so a based-server that is reachable over HTTPS also speaks OAuth 2.1 as the MCP specification
 asks (`apps/server/src/mcp-oauth.ts`, test `apps/server/test/mcp-oauth.test.ts`). In Claude: Settings → Connectors →
 Add custom connector, URL `https://<your server>/mcp` (without `?tools=…`, the address must match exactly). Claude
@@ -42,9 +50,17 @@ Allow. What happens:
 
 - `POST /mcp` without a valid token answers 401 with `WWW-Authenticate: Bearer resource_metadata="…"`; the documents
   are `/.well-known/oauth-protected-resource[/mcp]` (RFC 9728) and `/.well-known/oauth-authorization-server` (RFC 8414).
-- The app registers itself at `POST /oauth/register` (RFC 7591, public client). Return addresses are fixed: Claude's
-  `https://claude.ai/api/mcp/auth_callback` (and the same on claude.com) and loopback on any port (Claude Code).
-  Anything else is refused, at registration and again at sign-in. Registering grants nothing.
+- The app identifies itself with an https address that describes it (Client ID Metadata Document,
+  `apps/server/src/mcp-client-document.ts`; ChatGPT: `https://chatgpt.com/oauth/client.json`) or registers at
+  `POST /oauth/register` (RFC 7591, public client). The server loads the description itself: https only, never from a
+  private network, no redirects, 8 seconds, at most 30 new addresses a minute, kept for an hour. An app that was
+  allowed once keeps working when its description can't be loaded.
+- Return addresses are fixed: Claude's `https://claude.ai/api/mcp/auth_callback` (and the same on claude.com),
+  ChatGPT's `https://chatgpt.com/connector_platform_oauth_redirect` and `https://chatgpt.com/connector/oauth/<id>`,
+  and loopback on any port (Claude Code, Codex). Anything else is refused, at registration and again at sign-in.
+  Registering or describing itself grants an app nothing.
+- Every answer to the app carries `iss`, the address of this server exactly as in its metadata (RFC 9207). ChatGPT
+  needs that for its fixed return address, so `BASED_PUBLIC_URL` must be the address the app uses.
 - `GET/POST /oauth/authorize` is the sign-in page: email and password of the Based account on every connection, the
   same lock after wrong passwords as the account login, PKCE S256 required. Without an account the page says where
   to create one; the main token is never accepted there.

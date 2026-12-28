@@ -14,7 +14,8 @@ import { Collab, YStateStore } from "./collab.js";
 import { createLogger, type Logger } from "./log.js";
 import { RunOwners } from "./run-owners.js";
 import { EffectLedger } from "./effect-ledger.js";
-import { createMcpServer, mcpInventory, mcpRuleRefusal, mcpToolHandlers, mcpToolList, type McpServerOptions } from "./mcp.js";
+import { askMcpServer, clientActor, createMcpServer, INSTRUCTIONS, mcpInventory, mcpRuleRefusal, mcpToolHandlers, mcpToolList, SERVER_NAME, SERVER_VERSION, type McpServerOptions } from "./mcp.js";
+import { answerModern, modernRequest } from "./mcp-modern.js";
 import { answerDirect, directRequest } from "./mcp-direct.js";
 import { Pages } from "./pages.js";
 import { rankServerFacts } from "./memory-context.js";
@@ -25,6 +26,7 @@ import { registerCalendarRoutes } from "./calendar-routes.js";
 import { RunFolders } from "./cloud-agent-tools.js";
 import { sharedCalendarTools } from "./shared-calendar-tools.js";
 import { registerOAuthRoutes } from "./oauth-routes.js";
+import { ClientDocuments, type GetDocument } from "./mcp-client-document.js";
 import { mcpChallenge, McpGrants, registerMcpOAuth, requestOrigin } from "./mcp-oauth.js";
 import { mailToolHost, type MailApi } from "@based/brain/mail";
 import { pdfTextNode } from "./drive-tools.js";
@@ -174,6 +176,8 @@ export interface AppOptions extends SyncServiceOptions {
   shared?: SharedAccounts | undefined;
   /** Websuche und Seiten lesen (web-research.ts, /web/v1); `false` = keine Routen, kein Netz. */
   web?: WebResearchOptions | false | undefined;
+  /** Holt die Beschreibung einer App, die sich bei der Anmeldung mit einer Adresse ausweist (Tests: ohne Netz). */
+  clientDocument?: GetDocument | undefined;
   /** Bilder im Abruf (`ImageIndex`): Texterkennung und/oder Modell für Bildinhalt, Dateien der abgeleiteten Daten. */
   images?: Pick<ImageIndexOptions, "reader" | "embedder" | "textsFile" | "vectorsFile" | "pauseMs" | "retryMs"> | undefined;
 }
@@ -790,7 +794,7 @@ export function createApp(opts: AppOptions): App {
   registerAgentPolicy(router, sync.agentPolicy, account, withPassword, audit);
   // Offene Sitzungen von Claude Code und Codex liefen noch mit den alten Regeln: beenden, die nächste startet mit den neuen.
   sync.agentPolicy.onChange.add(() => opts.coding?.closeAll());
-  registerMcpOAuth(router, { account, grants, attempt, publicURL: opts.publicURL, audit, second, ...clock });
+  registerMcpOAuth(router, { account, grants, attempt, publicURL: opts.publicURL, audit, second, ...clock, documents: new ClientDocuments(opts.clientDocument, opts.nowMillis) });
   const ownAccount = {
     account, members, audit, isOwner: canManage(account), memberOf: (caller: Caller<unknown> | undefined) => memberOf(members, caller),
     ownerPassword: withPassword, memberPassword: otherAccounts.withPassword,
@@ -968,6 +972,18 @@ export function createApp(opts: AppOptions): App {
         appName: app ? app.name : undefined,
         registerEffect: (id, name, input) => ledger.record(id, device, name, effectInput(name, input)),
       };
+      // Fassung 2026-07-28 (mcp-modern.ts); alles andere geht den Weg der älteren Fassungen.
+      const modern = modernRequest(req.headers, parsed);
+      if (modern) {
+        const origin = req.headers.origin;
+        if (origin !== undefined && !origins.includes(origin)) return error("This origin is not allowed", 403);
+        await answerModern(res, modern, () => ({
+          info: { name: SERVER_NAME, version: SERVER_VERSION }, instructions: INSTRUCTIONS, toolsOnly: access.commands !== undefined,
+          tools: mcpToolHandlers(pages, access, () => clientActor(modern.kind === "request" ? modern.client : undefined)),
+          legacy: (method, params) => askMcpServer(createMcpServer(pages, access, new Set([method])), method, params),
+        }));
+        return undefined;
+      }
       // Gewöhnliche Werkzeugaufrufe ohne den Umweg über das SDK (mcp-direct.ts); Rechte und Aufrufer wie unten.
       const direct = directRequest(req.headers, parsed);
       if (direct) {
