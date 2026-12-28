@@ -518,7 +518,9 @@ describe("Agent-Parität: Dateien direkt in eine Seite, Bookmark mit Vorschau", 
 describe("MCP: Agent Brain (BSD-541)", () => {
   it("recall, related, about_me, remember – der Weg eines Agenten von der Frage bis zur gemerkten Tatsache", async () => {
     const { app, call, client } = await httpClient();
-    expect(client.getInstructions()).toContain("Start with `recall`");
+    // Eine verbundene App holt und speichert Gemerktes nur in Based, nicht daneben in ihrem eigenen Gedächtnis.
+    expect(client.getInstructions()).toContain("Start with `recall` at the beginning of every conversation");
+    expect(client.getInstructions()).toContain("do not also save it in your own memory");
     expect(textOf(await call("based_guide", { topic: "brain" }))).toContain("remember(fact");
     expect(textOf(await call("about_me"))).toBe("Nothing saved about the user yet.");
     expect(textOf(await call("recall", { query: "" }))).toContain("Give a query");
