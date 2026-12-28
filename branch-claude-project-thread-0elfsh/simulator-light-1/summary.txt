@@ -1,34 +1,37 @@
 ** TEST BUILD SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testAFirstStart]' started.
-Test Case '-[BasedUITests.BasedUITests testAFirstStart]' passed (101.531 seconds).
+Test Case '-[BasedUITests.BasedUITests testAFirstStart]' passed (86.136 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testWalk]' started.
-Test Case '-[BasedUITests.BasedUITests testWalk]' passed (426.129 seconds).
+Test Case '-[BasedUITests.BasedUITests testWalk]' passed (449.972 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testRow]' started.
-Test Case '-[BasedUITests.BasedUITests testRow]' passed (193.439 seconds).
+Test Case '-[BasedUITests.BasedUITests testRow]' passed (193.410 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testSearchAgain]' started.
-Test Case '-[BasedUITests.BasedUITests testSearchAgain]' passed (99.701 seconds).
+Test Case '-[BasedUITests.BasedUITests testSearchAgain]' passed (92.699 seconds).
 ** TEST EXECUTE SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testChatRolls]' started.
-Test Case '-[BasedUITests.BasedUITests testChatRolls]' passed (115.560 seconds).
+Test Case '-[BasedUITests.BasedUITests testChat]' started.
+Test Case '-[BasedUITests.BasedUITests testChat]' passed (183.957 seconds).
 ** TEST EXECUTE SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testRequests]' started.
-Test Case '-[BasedUITests.BasedUITests testRequests]' passed (174.165 seconds).
+Test Case '-[BasedUITests.BasedUITests testPeers]' started.
+Test Case '-[BasedUITests.BasedUITests testPeers]' passed (78.185 seconds).
 ** TEST EXECUTE SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testTableWhileWriting]' started.
-Test Case '-[BasedUITests.BasedUITests testTableWhileWriting]' passed (160.091 seconds).
+Test Case '-[BasedUITests.BasedUITests testTable]' started.
+Test Case '-[BasedUITests.BasedUITests testTable]' passed (467.732 seconds).
 ** TEST EXECUTE SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testDrawnViews]' started.
-Test Case '-[BasedUITests.BasedUITests testDrawnViews]' passed (352.568 seconds).
+Test Case '-[BasedUITests.BasedUITests testThings]' started.
+Test Case '-[BasedUITests.BasedUITests testThings]' passed (283.515 seconds).
 ** TEST EXECUTE SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testStart]' started.
-Test Case '-[BasedUITests.BasedUITests testStart]' passed (154.113 seconds).
+Test Case '-[BasedUITests.BasedUITests testMailWriting]' started.
+Test Case '-[BasedUITests.BasedUITests testMailWriting]' passed (242.175 seconds).
 ** TEST EXECUTE SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testBoard]' started.
-Test Case '-[BasedUITests.BasedUITests testBoard]' passed (206.978 seconds).
+Test Case '-[BasedUITests.BasedUITests testTalk]' started.
+Test Case '-[BasedUITests.BasedUITests testTalk]' passed (328.007 seconds).
 ** TEST EXECUTE SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testSheets]' started.
-Test Case '-[BasedUITests.BasedUITests testSheets]' passed (230.892 seconds).
+Test Case '-[BasedUITests.BasedUITests testModels]' started.
+Test Case '-[BasedUITests.BasedUITests testModels]' passed (138.900 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testArtifact]' started.
+Test Case '-[BasedUITests.BasedUITests testArtifact]' passed (99.874 seconds).
 ** TEST EXECUTE SUCCEEDED **
