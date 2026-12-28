@@ -79,6 +79,24 @@ describe("Termine", () => {
     expect(events(day({ location: "Café" }), day({ title: "Mit Anna" }), { ...series, ...day({}) }).exceptions).toEqual(day({ location: "Café", title: "Mit Anna" }).exceptions);
     expect(events({ exceptions: { "2027-01-04": null } }, day({ title: "Mit Anna" })).exceptions).toEqual(day({ title: "Mit Anna" }).exceptions);
   });
+  it("beide denselben Tag, den vorher niemand einzeln geändert hatte: verschoben hier, Ort oder Notiz dort", () => {
+    const WEEK = 168 * HOUR, on = (x: object) => ({ exceptions: { "2027-01-11": { ...occurrence, startMs: MON + WEEK, endMs: MON + WEEK + HOUR, ...x } } });
+    const moved = { startMs: MON + WEEK + 5 * HOUR, endMs: MON + WEEK + 6 * HOUR };
+    expect(events(on(moved), on({ location: "Room 4" })).exceptions).toEqual(on({ ...moved, location: "Room 4" }).exceptions);
+    expect(events(on({ location: "Room 4", notes: "Akte" }), on(moved)).exceptions).toEqual(on({ ...moved, location: "Room 4", notes: "Akte" }).exceptions);
+    expect(events(on({ location: "A" }), on({ location: "B", title: "Neu" })).exceptions).toEqual(on({ location: "B", title: "Neu" }).exceptions);
+    // Ältere Einträge ohne die leeren Felder
+    const { location: _l, notes: _n, ...short } = series;
+    expect(events(on({ location: "Room 4" }), on(moved), short).exceptions).toEqual(on({ ...moved, location: "Room 4" }).exceptions);
+    // Die Umstellung der Uhr: 9 Uhr bleibt 9 Uhr
+    const zone = "Europe/Vienna", at = (day: number, h: number) => ({ zone, startMs: Date.UTC(2027, 2, day, h), endMs: Date.UTC(2027, 2, day, h + 1) });
+    const summer = (x: object) => ({ exceptions: { "2027-03-29": { ...occurrence, ...at(29, 7), ...x } } });
+    expect(events(summer(at(29, 13)), summer({ notes: "Akte" }), { ...series, ...at(22, 8) }).exceptions).toEqual(summer({ ...at(29, 13), notes: "Akte" }).exceptions);
+    // Ganztägig
+    const all = { ...occurrence, allDay: true, day: "2027-01-11", endDay: "2027-01-12" }, days = (x: object) => ({ exceptions: { "2027-01-11": { ...all, ...x } } });
+    const two = { day: "2027-01-11", endDay: "2027-01-13" };
+    expect(events(days(two), days({ notes: "Akte" }), { ...series, allDay: true, day: "2027-01-04", endDay: "2027-01-05" }).exceptions).toEqual(days({ ...two, notes: "Akte" }).exceptions);
+  });
   it("beide verschieben: Beginn, Ende und Tage gehören zusammen", () => {
     const allDay = { allDay: true, startMs: Date.UTC(2027, 0, 4), endMs: Date.UTC(2027, 0, 5), day: "2027-01-04", endDay: "2027-01-05" };
     expect(events({ startMs: MON - HOUR }, allDay)).toMatchObject(allDay);

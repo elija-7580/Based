@@ -368,10 +368,31 @@ function repeats(e: Fields): boolean {
   return (typeof until !== "string" || day <= until) && (!Array.isArray(weekdays) || weekdays.includes(new Date(day + "T00:00:00Z").getUTCDay()));
 }
 
+/** Beginn und Länge, wie sie auf der Uhr in der Zone des Termins stehen: Beginn ohne den Tag. `undefined`: nicht zu sagen. */
+function clock(e: Fields, date: string): string | undefined {
+  try {
+    if (e.allDay) return e.day === date && typeof e.endDay === "string" ? `day ${(Date.parse(e.endDay) - Date.parse(date)) / 86_400_000}` : undefined;
+    if (firstDay(e) !== date) return undefined;
+    const time = new Intl.DateTimeFormat("en-GB", { timeZone: typeof e.zone === "string" ? e.zone : "UTC", hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(new Date(e.startMs as number));
+    return `${time} ${(e.endMs as number) - (e.startMs as number)}`;
+  } catch { return undefined; }
+}
+
+/**
+ * Ein Tag, den bis jetzt niemand einzeln geändert hatte: Beide gingen von dem aus, was die Serie für ihn sagt. Ohne das
+ * sähe jedes Feld auf beiden Seiten geändert aus, denn ein geänderter Tag trägt immer alle Felder.
+ */
+function dayOf(series: unknown, date: string, ours: unknown, theirs: unknown): Fields | undefined {
+  if (!isFields(series) || !isFields(series.recurrence)) return undefined;
+  const { v: _v, revision: _r, recurrence: _w, exceptions: _e, outside: _o, ...rest } = series;
+  const usual = clock(series, firstDay(series)), kept = [ours, theirs].find((x) => isFields(x) && usual !== undefined && clock(x, date) === usual);
+  return swap({ taskID: "", location: "", notes: "", url: "", free: false, ...rest }, WHEN, (kept ?? {}) as Fields);
+}
+
 /** Je Tag; denselben Tag haben beide geändert: dort je Feld, abgesagt oder geändert nach dem Späteren. */
-const days: Merge = (base, ours, theirs, mine) => {
+const days = (series: unknown): Merge => (base, ours, theirs, mine) => {
   if (![ours, theirs].every((x) => x === undefined || isFields(x))) return mine ? ours : theirs;
-  return mergeFields(isFields(base) ? base : {}, (ours ?? {}) as Fields, (theirs ?? {}) as Fields, (_, ...sides) => dated()(...sides, mine));
+  return mergeFields(isFields(base) ? base : {}, (ours ?? {}) as Fields, (theirs ?? {}) as Fields, (date, before, ...sides) => dated()(before === undefined ? dayOf(series, date, ...sides) : before, ...sides, mine));
 };
 
 /**
@@ -381,7 +402,7 @@ const days: Merge = (base, ours, theirs, mine) => {
  */
 const event: Merge = (base, ours, theirs, mine) => {
   if (!isFields(ours) || !isFields(theirs) || ours.v !== 1 || theirs.v !== 1) return mine ? ours : theirs;
-  let out = dated({ exceptions: days })(base, ours, theirs, mine) as Fields;
+  let out = dated({ exceptions: days(base) })(base, ours, theirs, mine) as Fields;
   if (!repeats(out)) out = swap(out, [...WHEN, "recurrence"], mine ? ours : theirs);
   const known = [mine ? ours : theirs, mine ? theirs : ours].find((side) => equal({ ...side, revision: 0 }, { ...out, revision: 0 }));
   const revision = known ? known.revision : derivedID("event-merge", ...[String(ours.revision), String(theirs.revision)].sort());
