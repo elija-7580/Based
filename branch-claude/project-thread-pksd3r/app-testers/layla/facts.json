@@ -3,17 +3,17 @@
   "persona": "layla",
   "platform": "android",
   "agent": {
-    "ended": "no screen",
+    "ended": "ok",
     "status": "finished",
-    "turns": 6,
-    "costUsd": 0.0433075
+    "turns": 88,
+    "costUsd": 0.5284427
   },
   "screens": {
-    "taken": 0,
-    "distinct": 0,
+    "taken": 44,
+    "distinct": 37,
     "unread": 0,
-    "longestWithNothingNew": 0,
-    "actionsWithNoEffect": 0
+    "longestWithNothingNew": 2,
+    "actionsWithNoEffect": 4
   },
   "app": {
     "crashes": 0,

@@ -1,1 +1,6 @@
-{"score": null, "issues": []}
+{"score": 6, "issues": [
+{"title": "No way found to add Amount or Date columns to a database table on the phone", "severity": "major", "screen": "Database table", "screens": ["14", "19", "25", "26", "27"]},
+{"title": "Right-to-left locale scrambles English menu text: ellipsis in front, word count moved to the end", "severity": "minor", "screen": "Page menu", "screens": ["23", "24", "27"]},
+{"title": "Sheet close area has an Arabic screen reader label among English labels", "severity": "cosmetic", "screen": "View settings", "screens": ["18", "19"]},
+{"title": "Several touch targets under 48 dp and unnamed controls", "severity": "cosmetic", "screen": "Page, Database, Calendar", "screens": ["06", "08", "12", "18", "44"]}
+]}
