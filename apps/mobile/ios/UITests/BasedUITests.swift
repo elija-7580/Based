@@ -360,8 +360,10 @@ final class BasedUITests: XCTestCase {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "Only on an iPad")
         try launch(pad: true)
         func word(_ text: String) -> XCUIElement { app.webViews.staticTexts[text].firstMatch }
-        func cell(_ row: String, _ column: String) -> XCUICoordinate {
-            app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: word(column).frame.midX, dy: word(row).frame.midY))
+        // The name of a column is a button: it opens the menu of the column.
+        func column(_ name: String) -> CGRect { app.webViews.buttons[name].firstMatch.frame }
+        func cell(_ row: String, _ name: String) -> XCUICoordinate {
+            app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: column(name).midX, dy: word(row).frame.midY))
         }
         XCTAssertTrue(word("Hammer").waitForExistence(timeout: 15), "The table does not open")
         photo("95-pad-table")
@@ -370,11 +372,17 @@ final class BasedUITests: XCTestCase {
         pause(0.8)
         photo("95-pad-cell")
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "One tap does not open the cell")
-        app.typeText("1250\n")
-        XCTAssertTrue(word("1250").waitForExistence(timeout: 5), "The number is not in its cell")
+        app.typeText("125\n")
+        XCTAssertTrue(word("125").waitForExistence(timeout: 5), "The number is not in its cell")
 
         press(app.webViews.buttons["Sort"].firstMatch, "Sort")
-        press(app.webViews.menuItems["Name"].firstMatch, "the field to sort by")
+        // The menu calls the field as the column does, so what stands elsewhere is meant.
+        pause(1)
+        let head = column("Name")
+        let field = app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Name")).allElementsBoundByIndex.last { abs($0.frame.midY - head.midY) > 20 && $0.isHittable }
+        photo("95-pad-sort-menu")
+        press(try XCTUnwrap(field, "No field to sort by"), "the field to sort by")
+        pause(1)
         photo("95-pad-sort")
         XCTAssertFalse(app.buttons["Descending"].exists, "The direction opens by itself")
         app.terminate()

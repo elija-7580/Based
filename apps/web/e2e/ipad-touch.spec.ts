@@ -84,6 +84,8 @@ test("In der Seitenleiste und auf einer Seite erscheint vor dem Klick nichts zum
   await page.evaluate(async () => { const { client } = (globalThis as unknown as { __based: Based }).__based; for (const title of ["First", "Second"]) location.hash = `page-${await client.command({ op: "createPage", title })}`; });
   const title = page.locator(".page-title textarea");
   await expect(title).toHaveValue("Second");
+  // Ohne Maus stehen die Knöpfe über dem Titel alle da, nicht nur der letzte.
+  for (const name of ["Add icon", "Add cover"]) await expect(page.getByRole("button", { name })).toHaveCSS("opacity", "1");
   await page.getByRole("button", { name: "Show sidebar" }).tap();
   const row = page.getByRole("treeitem", { name: /First/ }).first();
   await expect(row).toBeVisible();

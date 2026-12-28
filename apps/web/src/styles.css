@@ -866,6 +866,8 @@ html:not([data-shell="desktop"]) .shell:not([data-phone]):has(.sidebar-show) .to
 .page-icon:hover:not(:disabled) { background: var(--surface-raised); }
 .page-add-icon { opacity: 0; transition: opacity var(--duration-fast) var(--ease-out); color: var(--muted); }
 .page-head:hover .page-add-icon, .page-add-icon:focus-visible { opacity: 1; }
+/* Ohne Maus gibt es kein Überfahren: am iPad stand sonst nur „Assign to agent…“ da, mit einer Lücke davor. */
+@media (hover: none) { .page-add-icon { opacity: 1; } }
 .page-icon-picker { position: absolute; top: 100%; left: 0; z-index: 30; margin-top: var(--space-1); }
 .page-locked { display: flex; align-items: center; gap: var(--space-2); color: var(--muted); margin-bottom: var(--space-2); }
 .page[data-full-width] .page-grid { max-width: none; }
