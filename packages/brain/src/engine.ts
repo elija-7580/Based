@@ -53,6 +53,11 @@ export interface ToolHost {
   /** Fragt in jedem Modus, wie `mustAsk`, nur kennt der Host den Grund (Google Drive: apps/server/src/shared-tools.ts). */
   asks?(name: string): boolean;
   /**
+   * Der Mensch hat genau das schon ohne Rückfrage erlaubt (ein gespeicherter Zugang, secrets.ts). Hebt `asks` und den Modus
+   * „Ask before edits“ auf, nie eine Regel, die fragen will, nie `mustAsk` und nie den Modus „Ask every time“.
+   */
+  preapproved?(name: string, input: JSONValue): boolean;
+  /**
    * Reines Lesen über das Netz, dessen Ergebnis nicht davon abhängt, was gleichzeitig läuft: mehrere solche Aufrufe
    * derselben Antwort laufen zusammen (`ModelEngine`). Fehlt es oder sagt es nein, läuft alles nacheinander; `isWrite`
    * allein reicht nicht als Zusage. Nicht für Werkzeuge, die für spätere Aufrufe die Regeln ändern (Mail, GitHub und
@@ -177,7 +182,8 @@ export async function executeTool(host: ToolHost, given: ToolCall, policy: ToolP
   // in „Work freely“ nur mit ausdrücklicher allow-Regel ohne Rückfrage.
   const always = verdict === undefined && policy.mode === "free" && host.isWrite(call.name) && alwaysAsks({ tool: call.name }) !== undefined;
   // Mail senden fragt in jedem Modus, auch wenn eine Regel „allow“ sagt (`mustAsk`).
-  const needsAsk = always || company !== undefined || mustAsk(call.name) !== undefined || host.asks?.(call.name) === true || verdict === "ask" || (verdict !== "allow" && (policy.mode === "ask" || (policy.mode === "askEdits" && host.isWrite(call.name))));
+  const standing = host.preapproved?.(call.name, call.arguments as JSONValue) === true;
+  const needsAsk = (always && !standing) || company !== undefined || mustAsk(call.name) !== undefined || (host.asks?.(call.name) === true && !standing) || verdict === "ask" || (verdict !== "allow" && (policy.mode === "ask" || (policy.mode === "askEdits" && host.isWrite(call.name) && !standing)));
   if (needsAsk) {
     // Auch ein schon erlaubter Aufruf geht hier durch: Ist er inzwischen etwas anderes, wird neu gefragt.
     if (host.settle) {

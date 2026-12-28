@@ -20,6 +20,8 @@ export interface MenuOptions {
   /** Eintrag, der beim Öffnen markiert ist (Auswahlliste: der gewählte). */
   active?: number;
   minWidthOfAnchor?: boolean;
+  /** Das Menü darf so hoch werden wie das Fenster (Rechtsklick: Befehle sollen alle zu sehen sein); sonst scrollen lange Listen früher. */
+  tall?: boolean;
   scrollWith?: Element;
   /** Das Menü hängt an einem Textfeld: Getipptes gehört ins Feld, nicht in die Tippsuche der Liste. */
   typeInField?: boolean;
@@ -40,6 +42,7 @@ export function showMenu(entries: readonly MenuEntry[], anchor: LayerAnchor, opt
   const el = document.createElement("div");
   el.className = "nf-menu";
   el.setAttribute("role", role);
+  if (opts.tall) el.dataset.tall = "";
   if (opts.label) el.setAttribute("aria-label", opts.label);
   const withIcons = entries.some((e) => "label" in e && e.icon && iconRenderer);
   const rows: (HTMLElement | undefined)[] = entries.map((e, i) => {
