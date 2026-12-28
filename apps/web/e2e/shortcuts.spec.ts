@@ -16,9 +16,11 @@ test("⌘N öffnet „New…“: tippen filtert, Enter legt eine Datenbank an; �
   const palette = page.getByTestId("new-palette");
   await expect(palette).toBeVisible();
   // Seite, AI-Chat, Meeting, Datenbank, die Objektarten (Task, Person, Company, Event, File; 13.12.2026; Project seit 24.12.2026), Import,
-  // Board (BSD-264), Sprachnotiz, der Aufgaben-Tracker und die vier Startvorlagen (BSD-436)
+  // Board (BSD-264), Sprachnotiz, der Aufgaben-Tracker, die vier Startvorlagen (BSD-436)
+  // und der Weg in die Vorlagen-Sammlung (28.12.2026)
   const options = palette.getByRole("option");
-  await expect(options).toHaveCount(23);
+  await expect(options).toHaveCount(24);
+  await expect(palette.getByRole("option", { name: /Start from a template/ })).toHaveCount(1);
   await expect(options.nth(4)).toContainText("New idea");
   await expect(palette.getByRole("option", { name: /New event/ })).toHaveCount(1);
   await page.keyboard.type("datab");
