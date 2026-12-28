@@ -10,6 +10,7 @@ import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type
 import type { useModel } from "../ai/model.js";
 import { appearanceStore } from "../appearance.js";
 import { jumpToBlock } from "../brain/jump.js";
+import { memoryLine, undoable } from "../brain/memoryLine.js";
 import type { BrainChat } from "../brain/runtime.js";
 import { activityOf, blocksOf, requestsByTurn, shownSteps, STEP_STATE, versionLabel } from "../chat/answerView.js";
 import type { AiConfig } from "../chat/aiConfig.js";
@@ -246,12 +247,13 @@ function useNativeTurns(input: TurnsInput) {
         ...(seen && (actions || active) ? { activity: { label: seen.label, ...(active ? { live: true as const } : {}), ...(seen.pending ? { needs: true as const } : {}), ...(active && seen.count ? { count: seen.count } : {}), ...(active && since !== undefined ? { since } : {}), ...(seen.canExpand && actions ? { open: all } : {}) } } : {}),
         ...(meta && (all || viewing) ? { meta } : {}),
         lines: [...turn.notices, ...(!viewing && turn.error && turn.stopped ? ["Stopped."] : []), ...(!viewing && turn.error && !turn.stopped && !last ? ["This answer failed."] : []), ...(skills.length ? ["Skills: " + skills.join(", ")] : []), ...(hidden ? [`${hidden.count} detail${hidden.count === 1 ? "" : "s"} redacted. The provider saw placeholders.`] : []),
-          ...memories.filter((m) => m.state !== "pending").map((m) => (m.state === "saved" ? "Saved to memories: " : "Not saved: ") + m.suggestion.title)],
+          ...memories.filter((m) => m.state !== "pending" && !undoable(m)).map(memoryLine)],
         notes: [
           // Was scheiterte, war die neueste Fassung. Unter einer älteren stünde es an der falschen Antwort.
           ...(!viewing && turn.error && !turn.stopped && last ? [{ id: "error", symbol: "exclamationmark.triangle", danger: true as const, title: turn.error === SERVER_RESTARTED ? "The answer was interrupted" : "The answer failed", lines: [failureText(turn.error)], buttons: retry }] : []),
           ...(input.resumable && !s.running && !turn.done && end ? [{ id: "error", symbol: "arrow.clockwise", title: "This answer didn’t finish", lines: ["Based was closed or lost the connection while answering."], buttons: retry }] : []),
-          ...memories.filter((m) => m.state === "pending").map((m): NativeNote => ({ id: "memory:" + m.id, symbol: "bookmark", title: (m.suggestion.updates ? "Update memory: " : "Remember: ") + m.suggestion.title, lines: [(m.suggestion.sensitive ? "Sensitive, saved only if you confirm. " : "") + m.suggestion.body], buttons: [{ id: "save", label: "Save", primary: true }, { id: "dismiss", label: "Dismiss", quiet: true }] })),
+          ...memories.filter((m) => m.state === "pending").map((m): NativeNote => ({ id: "memory:" + m.id, symbol: "bookmark", title: (m.suggestion.updates || m.suggestion.replaces ? "Update memory: " : "Remember: ") + m.suggestion.title, lines: [(m.suggestion.sensitive ? "Sensitive, saved only if you confirm. " : "") + m.suggestion.body], buttons: [{ id: "save", label: "Save", primary: true }, { id: "dismiss", label: "Dismiss", quiet: true }] })),
+          ...memories.filter(undoable).map((m): NativeNote => ({ id: "memory:" + m.id, symbol: "bookmark", title: m.replacedID ? "Updated memory" : "Remembered", lines: [m.suggestion.body], buttons: [{ id: "undo", label: "Undo", quiet: true }] })),
         ],
         tools: !turn.done || !n || (turn.error && !turn.stopped && !turn.text) ? [] : [
           ...(answer ? [{ id: "copy", label: "Copy", symbol: "doc.on.doc" }] : []),
@@ -315,7 +317,7 @@ function useNativeTurns(input: TurnsInput) {
     note: (id: string, note: string, button: string) => {
       if (note === "error") { if (find(id)) input.onRetry(); return; }
       const n = find(id)?.n, m = memorySuggestionsOf(brainEvents?.get(n ?? -1) ?? []).find((x) => "memory:" + x.id === note);
-      if (m) void (button === "save" ? brain?.saveMemory(m) : brain?.dismissMemory(m));
+      if (m) void (button === "save" ? brain?.saveMemory(m) : button === "undo" ? brain?.undoMemory(m) : brain?.dismissMemory(m));
     },
     open: (id: string, step: string) => { const part = partOf(id, step), page = part && stepPage(part); if (page) go({ name: "page", id: page }); },
     undo: (id: string, step: string) => { const token = partOf(id, step)?.undo; if (token) input.onUndo(step, token); },

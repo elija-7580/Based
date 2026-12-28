@@ -54,5 +54,7 @@ export const STACK = [
   ["appflowy", "AppFlowy", "Self-hosted pages and databases, with AI where you type.", "/compare/appflowy/"],
   ["anytype", "Anytype", "Every device holds everything and works offline. Objects link to each other.", "/compare/anytype/"],
   ["obsidian", "Obsidian", "Your vault comes over with links and folders, and a graph shows what belongs together.", "/compare/obsidian/"],
+  ["evernote", "Evernote", "Each notebook becomes a database with tags and dates. There is no limit for notes.", "/compare/evernote/"],
+  ["fantastical", "Fantastical", "Calendar with entry by sentence, next to mail and tasks. No subscription.", "/compare/fantastical/"],
 ];
 export const crossout = () => `<div class="stk" data-stack><fieldset class="xos"><legend class="sr">Apps you use today</legend>${STACK.map(([id, n, , , on]) => `<label class="xo"><input type="checkbox" value="${id}"${on ? " checked" : ""}><span>${line(n)}</span></label>`).join("")}</fieldset><div class="stk-l">${STACK.map(([id, n, t, h]) => `<div data-lands="${id}"><strong>${n}</strong><p>${t}</p><a href="${h}">Compare</a></div>`).join("")}<p class="stk-n" data-stack-none hidden>Nothing crossed out. Click a name and read where its work goes.</p></div></div>`;

@@ -101,6 +101,7 @@ test("BSD-581: Server – eigenes Token je App, gilt für /mcp, widerrufbar", as
   await expect(dialog.getByTestId("ai-apps-server-url")).toHaveText(serverURL);
   await expect(dialog).toContainText("They cannot sync the workspace or administer the server.");
   await dialog.getByRole("button", { name: "Copy setup for Claude Code" }).click();
+  await expect(dialog.getByTestId("ai-apps-setup-claude-code")).toContainText("turn auto memory off");
   const snippet = (await dialog.getByTestId("ai-apps-setup-claude-code").locator(".settings-snippet").textContent())!;
   const token = /Bearer (bdm_[\w-]+)/.exec(snippet)?.[1];
   expect(token, snippet).toBeTruthy();
@@ -117,11 +118,11 @@ test("BSD-581: Server – eigenes Token je App, gilt für /mcp, widerrufbar", as
   const headers = { Authorization: "Bearer " + TOKEN };
   const devices = (await (await fetch(serverURL + "/devices", { headers })).json()).devices as { name: string; id: string }[];
   const endpoint = serverURL + "/devices/mcp/" + devices.find(d => d.name === "Claude Code")!.id + "/commands";
-  const permissions = async () => (await (await fetch(endpoint, { headers })).json()) as { restricted: boolean; commands: { enabled: boolean; write: boolean; available: boolean }[] };
+  const permissions = async () => (await (await fetch(endpoint, { headers })).json()) as { restricted: boolean; commands: { name: string; enabled: boolean; write: boolean; available: boolean }[] };
   const initial = await permissions();
   expect(initial.restricted).toBe(true);
   expect(initial.commands.some(c => c.enabled)).toBe(true);
-  expect(initial.commands.every(c => c.enabled === (!c.write && c.available))).toBe(true);
+  expect(initial.commands.every(c => c.enabled === (c.available && (!c.write || c.name === "remember")))).toBe(true);
   await tokens.getByRole("button", { name: "Edit access for Claude Code" }).click();
   const access = page.getByTestId("command-access");
   await expect(access.getByTestId("mcp-commands")).toContainText("Approval required");
@@ -138,7 +139,7 @@ test("BSD-581: Server – eigenes Token je App, gilt für /mcp, widerrufbar", as
   await expect(dialog).toContainText("No commands allowed");
   await dialog.getByRole("button", { name: "Copy setup for Cursor" }).click();
   await expect(tokens.getByText("Cursor", { exact: true })).toBeVisible();
-  await expect(dialog).toContainText("0 write");
+  await expect(dialog).toContainText("1 write");
   await tokens.getByRole("button", { name: "Edit access for Cursor" }).click();
   await expect(access).toContainText("No commands allowed");
   await access.getByRole("button", { name: "Cancel" }).click();

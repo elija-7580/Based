@@ -42,6 +42,20 @@ export function whereToPaste(client: AIAppClient, target: AIAppTarget): string {
 export const pasteTarget = (client: AIAppClient, target: AIAppTarget): string =>
   client === "claude-code" || (target === "mac" && CODING[client]) ? "Terminal" : AI_APP_CLIENTS.find((c) => c.id === client)!.name;
 
+/**
+ * Based ist das eine Gedächtnis; das eigene einer App kann Based nicht abschalten, nur sagen, wo es geht (Stand 28.12.2026:
+ * support.claude.com 11817273, code.claude.com/docs/en/memory, learn.chatgpt.com/docs/customization/memories).
+ * Cursor hat dafür keine verlässlich belegte Einstellung, dort steht nichts.
+ */
+export function ownMemoryOff(client: AIAppClient): string | undefined {
+  switch (client) {
+    case "claude-code": return "To remember things only in Based, type /memory in Claude Code and turn auto memory off.";
+    case "claude-desktop": return "To remember things only in Based, pause memory in Claude: Settings → Your Claude → Generate memory from chats.";
+    case "codex": return "To remember things only in Based, keep Codex memories off: Settings → Personalization. They are off by default.";
+    case "cursor": case "opencode": return undefined;
+  }
+}
+
 const shellQuote = (s: string) => (/^[\w@%+=:,./~-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`);
 /** JSON mit zwei Leerzeichen, kurze Listen in einer Zeile (`"args": ["mcp"]`) – passt ohne Rollen in den Dialog. */
 const json = (v: unknown) => JSON.stringify(v, null, 2).replace(/\[\s+([^[\]{}]*?)\s+\]/g, (_, inner: string) => `[${inner.split(/,\s+/).join(", ")}]`);
