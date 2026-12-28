@@ -250,6 +250,24 @@ in der Zeile. Ein Fenster gibt es nur für die Rückfrage vor dem Entfernen. Zei
 `docs/connections.md`, Abschnitt „Logos“ (Original nur, wo der Anbieter es erlaubt, sonst neutrales Zeichen oder
 Buchstabe). Tests: `e2e/connections.spec.ts` („Karten: nichts läuft über den Rand …“), `e2e/settings.spec.ts`.
 
+
+### Vorlagen (28.12.2026)
+
+Elijá: „So ähnlich wie Notion Templates“. Library → Templates (`apps/web/src/templates/`), ein Ort für alles, womit man anfangen kann.
+
+- **Karte mit Bild** (`BasedOfferCard` in `BasedOfferGrid`, `packages/ui/src/astryx/offer.tsx`): farbiger Tisch wie im Einstieg
+  (`data-tone`, auch in Dunkel hell), darauf eine kleine Zeichnung der Ansicht (`BasedShapePicture`: Board, Tabelle, Liste,
+  Kalender, Zeitachse, Galerie, Seite), darunter Name und ein Satz, nichts gekürzt. Keine Kante um die Karte. Gewählt trägt der
+  Tisch einen Ring in Tinte. Der Ton sagt die Gruppe: Work `sky`, Personal `sun`, Knowledge `mint`, eigene `lilac`.
+- Nur für Vorlagen. Arbeit, Listen und Objekte stehen weiter auf Weiß.
+- **Reihenfolge:** „Your templates“ zuerst, dann die Gruppen. Oben Chips für die Gruppe und die Suche.
+- **Vorschau** wie im Eingang rechts hinter einer Linie: was man bekommt, mit Spalten und ersten Einträgen. „Use template“ ist der eine
+  gefüllte Knopf; er legt die Seite oben unter Private an und öffnet sie. Unter 44 rem ersetzt die Vorschau die Karten.
+- **Eigene:** „Save as template…“ im Menü einer Seite (Kopf und Seitenleiste). Name, Satz und, wenn es Einträge gibt, ob sie
+  mitkommen, stehen als Formular auf der Seite, kein Fenster. Umbenennen, „Save as file“ und Löschen (mit Undo) im Menü der Vorschau;
+  „Add from file…“ unter „More“.
+- Pfeiltasten gehen über das Raster, Enter öffnet, Escape schließt die Vorschau und gibt den Fokus an die Karte zurück.
+
 ### Einrichtung beim Anbieter: „Copy setup prompt“ (seit 22. 12. 2026)
 
 Verlangt ein Formular vorher Schritte beim Anbieter (OAuth-Client, App-Passwort, Zugriffstoken), steht direkt über den

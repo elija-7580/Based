@@ -29,6 +29,7 @@ export function areaCrumbs(route: Route, /** Die offene Aufnahme ist eine Sprach
     case "foryou": return { area: name("notifications"), root: { name: "notifications" }, place: "For you" };
     case "home": return { area: name("home"), root: { name: "home" } };
     case "library": return { area: name("library"), root: { name: "library" } };
+    case "templates": return { area: name("library"), root: { name: "library" }, place: "Templates" };
     case "graph": return { area: name("library"), root: { name: "library" }, place: "Graph" };
     case "drive": return { area: name("library"), root: { name: "library" }, place: DRIVE_TABS.find(t => t.id === route.view)?.label ?? (route.source ? driveSources[route.source] : "Drive") };
     case "customers": {

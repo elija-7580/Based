@@ -8,6 +8,8 @@ export type Route =
   | { name: "home" }
   | { name: "graph" }
   | { name: "library" }
+  /** Vorlagen (28.12.2026). `from`: diese Seite wird gerade zur Vorlage („Save as template…“). */
+  | { name: "templates"; from?: string }
   /** BSD-281: Reiter „Meetings“ der Library. */
   | { name: "meetings" }
   | { name: "settings"; page?: string }
@@ -74,6 +76,7 @@ export function routeToHash(r: Route): string {
     case "home": return "home";
     case "graph": return "graph";
     case "library": return "library";
+    case "templates": return r.from ? "templates/" + enc(r.from) : "templates";
     case "meetings": return "meetings";
     case "settings": return r.page ? "prefs-" + enc(r.page) : "prefs";
     case "trash": return "trash";
@@ -123,6 +126,7 @@ export function routeFromHash(hash: string): Route {
   if (teamItem) return { name: "team", tab: teamItem[1]!, item: dec(teamItem[2]!) };
   if (h.startsWith("project-") && h.length > 8) return { name: "project", id: dec(h.slice(8)) };
   if (h.startsWith("tasks/") && h.length > 6) return { name: "tasks", request: dec(h.slice(6)) };
+  if (h.startsWith("templates/") && h.length > 10) return { name: "templates", from: dec(h.slice(10)) };
   if (h.startsWith("calendar/") && h.length > 9) return { name: "calendar", event: dec(h.slice(9)) };
   // Nur bekannte Reiter am Ende zählen; sonst gehört ein „/“ wie bisher zur Kennung.
   const transcript = /^call-(.+)\/transcript$/.exec(h);
@@ -141,6 +145,7 @@ export function routeFromHash(hash: string): Route {
   switch (h) {
     case "graph": return { name: "graph" };
     case "library": return { name: "library" };
+    case "templates": return { name: "templates" };
     case "meetings": return { name: "meetings" };
     case "prefs": case "settings": return { name: "settings" };
     // Bis 24.12.2026 die Adresse der Einstellungen ohne Seite; dort stand „Appearance“.
@@ -184,6 +189,7 @@ function isDetail(r: Route): boolean {
     case "mail": return !!r.thread;
     case "tasks": return !!r.request;
     case "calendar": return !!r.event;
+    case "templates": return !!r.from;
     case "chat": return !!(r.id || r.projectID);
     case "notifications": return !!r.request;
     case "drive": return !!r.file;

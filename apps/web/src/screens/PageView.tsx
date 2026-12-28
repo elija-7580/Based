@@ -33,7 +33,7 @@ import { CoverPicker, PageCoverBand, uploadPageIcon, useImageURL } from "../comp
 import { ShareButton, SharePanel } from "../components/Share.js";
 import { openPhoneAsk } from "../phone/phoneEvents.js";
 import { PageDiscussion, type PageTalk, type TalkRequest } from "../components/PageDiscussion.js";
-import { featureVisible } from "../shell/beta.js";
+import { commandVisible, featureVisible } from "../shell/beta.js";
 import { SYNC_LABEL } from "../shell/syncText.js";
 import { Icon, type IconName } from "../icons.js";
 import { PageTile } from "../components/PageTile.js";
@@ -477,6 +477,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
       openWindow: phone ? undefined : () => void openPageWindow(routeToHash({ name: "page", id: pageID }), title),
       // Die Kopie öffnen: von der Seite aus wäre sonst nicht zu sehen, dass etwas geschehen ist.
       duplicate: guestReadOnly ? undefined : () => void client.command<string[]>({ op: "duplicate", ids: [pageID] }).then(([copy]) => { if (copy) onNavigate({ name: "page", id: copy }); }),
+      template: guest || storeReadOnly || !commandVisible("templates") ? undefined : () => onNavigate({ name: "templates", from: pageID }),
       move: guestReadOnly ? undefined : () => setMoving(true),
       favorite: guest ? undefined : { on: favorite, toggle: () => void client.command({ op: "favorite", ids: [pageID], on: !favorite }) },
       // Ein Eintrag einer Datenbank steht nicht in der Seitenleiste und kann deshalb nicht Home sein.
@@ -812,6 +813,8 @@ interface PageActions {
   openWindow?: (() => void) | undefined;
   /** BSD-402: ohne Schreibrecht (Gast mit Nur-Lesen-Link) fehlen Duplizieren, Verschieben und Papierkorb. */
   duplicate?: (() => void) | undefined;
+  /** Seite als Vorlage behalten; nicht für Gäste. */
+  template?: (() => void) | undefined;
   move?: (() => void) | undefined;
   /** BSD-402: Gäste haben keine Favoriten (der Gast-Arbeitsbereich lebt nur im Speicher). */
   favorite?: { on: boolean; toggle: () => void } | undefined;
@@ -890,6 +893,7 @@ function pageCommands(actions: PageActions | undefined) {
     if (actions.assign) commands.push({ label: "Assign to agent…", icon: "agent", run: actions.assign });
     if (actions.jobs.includes("recall")) commands.push({ label: jobs.recall + "…", icon: "search", run: () => actions.run("recall") });
     if (actions.duplicate) commands.push({ label: "Duplicate", icon: "duplicate", run: actions.duplicate });
+    if (actions.template) commands.push({ label: "Save as template…", icon: "template", run: actions.template });
     if (actions.move) commands.push({ label: "Move to…", icon: "move", run: actions.move });
     if (actions.favorite) commands.push({ label: actions.favorite.on ? "Remove from Favorites" : "Add to Favorites", icon: "star", run: actions.favorite.toggle });
     if (actions.home) commands.push({ label: actions.home.on ? (actions.home.dashboard ? `Use ${TODAY_NAME} as Home` : "Remove as Home") : "Set as Home", icon: "home", run: actions.home.toggle });

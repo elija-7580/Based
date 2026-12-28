@@ -8,7 +8,7 @@ import { CHANNEL, commandVisible, type Channel } from "./beta.js";
 import { guestAllowsCommand } from "./guestScope.js";
 import type { Route } from "./router.js";
 
-export type NavID = "search" | "home" | "chat" | "tasks" | "projects" | "calendar" | "team" | "connections" | "mail" | "calls" | "customers" | "coding" | "graph" | "library" | "trash" | "settings" | "foryou" | "notifications" | "drive";
+export type NavID = "search" | "home" | "chat" | "tasks" | "projects" | "calendar" | "team" | "connections" | "mail" | "calls" | "customers" | "coding" | "graph" | "library" | "trash" | "settings" | "foryou" | "notifications" | "drive" | "templates";
 
 export interface NavDef {
   id: NavID;
@@ -49,6 +49,7 @@ export const NAV: readonly NavDef[] = [
   { id: "calls", name: "Meetings", home: "none" },
   { id: "drive", name: "Drive", home: "none", jump: "v" },
   { id: "graph", name: "Graph", home: "none", jump: "g" },
+  { id: "templates", name: "Templates", home: "none" },
   { id: "coding", name: "Coding", home: "none", jump: "k" },
 ];
 
@@ -60,7 +61,7 @@ export const AREA_FAMILY: readonly { parent: NavID; label: string; children: rea
   { parent: "tasks", label: "Tasks", children: ["projects"] },
   { parent: "calendar", label: "Calendar", children: ["calls"], own: true },
   { parent: "team", label: "Agents", children: ["chat", "coding"] },
-  { parent: "library", label: "Pages", children: ["customers", "drive", "graph"] },
+  { parent: "library", label: "Pages", children: ["customers", "drive", "templates", "graph"] },
 ];
 /** Der Eintrag der Leiste, zu dem ein Bereich gehört (er selbst, wenn er dort steht). */
 export const areaParent = (id: NavID): NavID =>
@@ -276,6 +277,7 @@ export const NAV_COMMANDS: readonly NavCommand[] = [
   { id: "drive", label: "Drive", keywords: ["files", "pdf", "documents", "folders", "upload"] },
   { id: "coding", label: "Coding", keywords: ["code", "agent", "terminal"] },
   { id: "graph", label: "Graph", keywords: ["links", "map"] },
+  { id: "templates", label: "Templates", keywords: ["starter", "gallery", "examples"] },
   { id: "meetings", label: "Meetings", keywords: ["meeting notes", "calls", "recordings", "transcripts", "voice notes", "summaries"] },
   { id: "meeting", label: "New meeting", keywords: ["meeting", "notes", "record", "transcribe"] },
   { id: "library", label: "Library", keywords: ["all pages", "pages", "databases"] },

@@ -26,6 +26,7 @@ describe("Adressen", () => {
       { name: "customer", id: "c%2F" },
       { name: "customer", id: "co/1", kind: "company" },
       { name: "mail", thread: "<id@host>/x" },
+      { name: "templates", from: "a/b%2F" },
     ];
     for (const r of routes) expect(routeFromHash("#" + routeToHash(r))).toEqual(r);
   });
