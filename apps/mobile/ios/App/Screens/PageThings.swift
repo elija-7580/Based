@@ -256,6 +256,7 @@ private struct ThingAudio: View {
                 Text(thing.title).font(.subheadline.weight(.semibold)).lineLimit(ThingRoom.large ? 2 : 1)
                 if mine { scale } else if let detail = thing.detail { Text(detail).font(.footnote).foregroundStyle(Palette.quiet).lineLimit(1) }
             }
+            .multilineTextAlignment(.leading)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, ThingRoom.pad)

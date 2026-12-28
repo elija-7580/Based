@@ -148,6 +148,8 @@ final class BasedUITests: XCTestCase {
     /// A card of "Jump back in" beside the screen can't be tapped. The finger pushes the shelf until it is there.
     private func shelf(to card: XCUIElement) {
         let width = app.frame.width
+        // With large text the shelf lies below the screen, and there no finger reaches it.
+        if card.exists, !(0..<width).contains(card.frame.midX) { free(card) }
         for _ in 0..<3 {
             guard card.exists, !(0..<width).contains(card.frame.midX) else { return }
             let left = card.frame.midX >= width, middle = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: width / 2, dy: card.frame.midY))
@@ -1084,6 +1086,8 @@ final class BasedUITests: XCTestCase {
         title.typeText("Flat viewing")
         press(place, "Location")
         place.typeText("Mill Street 4")
+        // WebKit writes to the disk a moment after the page asked. The app ended here 0.4 s after the last key; no finger is that fast.
+        pause(1.5)
         app.terminate()
 
         try launch(mail: true)
@@ -1420,8 +1424,14 @@ final class BasedUITests: XCTestCase {
         spot(0.5, 0.62).press(forDuration: 0.05, thenDragTo: spot(0.5, 0.42), withVelocity: .slow, thenHoldForDuration: 0.3)
         pause(1)
         let middle = CGVector(dx: 0.5, dy: 0.5)
-        // Not longer: once the menu stands there, the finger chooses in it ("Duplicate") and no row is dragged.
-        poster.coordinate(withNormalizedOffset: middle).press(forDuration: 1, thenDragTo: code.coordinate(withNormalizedOffset: middle), withVelocity: .slow, thenHoldForDuration: 1.6)
+        // Not longer: once the menu stands there, the finger chooses in it ("Duplicate") and no row is dragged. On a busy Mac a
+        // second takes longer than a second, and the menu is there after all. Then the finger tries again, shorter.
+        for hold in [1, 0.8, 0.65] {
+            poster.coordinate(withNormalizedOffset: middle).press(forDuration: hold, thenDragTo: code.coordinate(withNormalizedOffset: middle), withVelocity: .slow, thenHoldForDuration: 1.6)
+            guard app.buttons["Duplicate"].firstMatch.exists else { break }
+            print("The menu came before the finger moved, after \(hold) s")
+            dismissMenu("Duplicate")
+        }
         for _ in 0..<10 where group.value as? String != "Code" { pause(0.5) }
         // Below the heading of its new group, not only below the first row of the old one.
         XCTAssertGreaterThan(poster.frame.midY, named("Code").frame.midY, "The row did not move")

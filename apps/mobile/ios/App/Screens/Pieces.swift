@@ -214,6 +214,8 @@ struct RowLine: View {
                 .accessibilityLabel(said.map { "\(row.title), \($0)" } ?? row.title)
             if let detail = row.detail { Text(detail).font(.subheadline).foregroundStyle(Palette.quiet).lineLimit(limit) }
         }
+        // In a button a second line would stand in the middle.
+        .multilineTextAlignment(.leading)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -250,7 +252,7 @@ struct LetterLine: View {
                 if let detail = row.detail { Text(detail).font(.subheadline.weight(row.unread == true ? .medium : .regular)).lineLimit(limit) }
                 if let preview = row.preview { Text(preview).font(.subheadline).foregroundStyle(Palette.quiet).lineLimit(limit) }
             }
-            .foregroundStyle(.primary)
+            .foregroundStyle(.primary).multilineTextAlignment(.leading)
             .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
         }
         .padding(.vertical, 2)
