@@ -207,6 +207,110 @@ test("Coding ist ein eigener Bereich: eigene Spalte mit Sitzungen und Gespräche
   }
 });
 
+// 28.12.2026: Coding hängt an Aufgaben und Projekten
+test("„Start coding“ an der Aufgabe: Sitzung, Frage und Ergebnis stehen an ihr", async ({ page, browserName }) => {
+  test.setTimeout(60_000);
+  const agents = <T,>(q: unknown) => page.evaluate((x) => {
+    type Client = { agents: (a: unknown) => Promise<unknown> };
+    return (globalThis as unknown as { __basedTasks: { runtime: { client: Client } } }).__basedTasks.runtime.client.agents(x);
+  }, q) as Promise<T>;
+  const shot = async (name: string, ready: () => Promise<void>) => {
+    if (browserName !== "chromium") return;
+    for (const theme of ["dark", "light"] as const) {
+      await page.emulateMedia({ colorScheme: theme });
+      await page.waitForTimeout(400);
+      for (const [w, h] of [[1728, 1000], [900, 600], [1280, 820]] as const) {
+        await page.setViewportSize({ width: w, height: h });
+        await ready();
+        await page.waitForTimeout(150);
+        await page.screenshot({ path: join(screens, `web-coding-task-${name}-${theme}-${w}.png`) });
+      }
+    }
+  };
+  writeFileSync(join(root, "a.txt"), "old\n");
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto("/");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Sync & server" }).click();
+  await page.getByLabel("Server URL").fill(serverURL);
+  await page.getByLabel("Token").fill(TOKEN);
+  await page.getByRole("button", { name: "Connect", exact: true }).click();
+  await expect(page.getByTestId("sync-status")).toHaveAttribute("data-sync", "synced", { timeout: 20_000 });
+
+  // Aufgabe im Projekt „Login app“
+  await page.evaluate(() => { location.hash = "#tasks"; });
+  await page.getByRole("button", { name: "New task", exact: true }).first().click();
+  await page.keyboard.type("Fix the login button");
+  await page.waitForFunction(() => (document.activeElement as HTMLInputElement | null)?.value === "Fix the login button");
+  await page.keyboard.press("Enter");
+  const found = () => agents<{ id: string }[]>({ op: "searchTasks", q: "Fix the login button" });
+  await expect.poll(async () => (await found()).length).toBe(1);
+  const rowID = (await found())[0]!.id;
+  const project = await agents<{ id: string }>({ op: "createProject", name: "Login app" });
+  await page.evaluate((id) => { location.hash = "#page-" + id; }, rowID);
+  const coding = page.getByTestId("task-coding");
+  await expect(page.getByTestId("task-activity")).toBeVisible();
+  // Ohne Code-Ordner und ohne „Erweitert“ steht nichts von Coding an der Aufgabe
+  await expect(coding).toHaveCount(0);
+  await page.locator(".dbui-root, main").getByText("Empty", { exact: true }).nth(2).click();
+  await page.keyboard.type("Login app");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Escape");
+  await expect.poll(async () => (await agents<{ project?: { id: string } }>({ op: "codingTask", rowID })).project?.id).toBe(project.id);
+
+  // Der Ordner kommt über „Edit project“
+  await page.evaluate((id) => { location.hash = "#project-" + id; }, project.id);
+  await expect(page.getByTestId("project-detail")).toBeVisible();
+  await page.keyboard.press("F2");
+  await page.getByLabel("Code folder").fill(root);
+  await page.getByTestId("project-edit-dialog").getByRole("button", { name: /^Save/ }).click();
+  await expect(page.getByTestId("project-edit-dialog")).toHaveCount(0);
+
+  await page.evaluate((id) => { location.hash = "#page-" + id; }, rowID);
+  await coding.getByRole("button", { name: "Start coding" }).click();
+  await expect(page.getByText("Task: Fix the login button")).toBeVisible();
+  await expect(page.getByLabel("Folder on the server")).toHaveValue(root);
+  await page.getByLabel("Instructions").fill("Keep it small");
+  await shot("new", () => expect(page.getByTestId("coding-start")).toBeVisible());
+  await page.getByTestId("coding-start").click();
+  const head = page.getByTestId("coding-session-task");
+  await expect(head).toContainText("Working on");
+  // Der Agent bekam die Aufgabe, und die Werkzeuge des Workspaces
+  await expect(page.getByTestId("coding-console")).toContainText("Fix the login button", { timeout: 15_000 });
+  await expect(page.getByTestId("coding-console")).toContainText("Keep it small");
+  await expect(head.getByRole("button", { name: "Add result to task…" })).toBeEnabled({ timeout: 15_000 });
+  const send = async (text: string) => { await page.getByLabel("Message", { exact: true }).fill(text); await page.getByTestId("coding-send").click(); };
+  await send("mcp");
+  await expect(page.getByTestId("coding-console").getByText('["based"]')).toBeVisible({ timeout: 15_000 });
+  await send(`edit ${root}/a.txt`);
+  await expect(page.getByTestId("coding-permission")).toBeVisible();
+
+  // Die Frage lässt sich an der Aufgabe beantworten
+  await head.getByRole("button", { name: "Open task Fix the login button" }).click();
+  await expect(coding).toContainText("Fake Agent waits for you", { timeout: 15_000 });
+  const ask = coding.getByTestId("coding-permission");
+  await ask.scrollIntoViewIfNeeded();
+  await shot("ask", () => ask.scrollIntoViewIfNeeded());
+  await ask.getByRole("button", { name: "Allow" }).click();
+  await expect(ask).toHaveCount(0);
+  await expect.poll(() => readFileSync(join(root, "a.txt"), "utf8")).toBe("new\n");
+
+  // Ergebnis einreichen
+  await coding.getByRole("button", { name: "Open session" }).click();
+  await head.getByRole("button", { name: "Add result to task…" }).click();
+  const dialog = page.getByTestId("coding-hand-in");
+  await expect(dialog.getByLabel("Result")).toHaveValue("edited");
+  await dialog.getByLabel("Result").fill("The button works again.");
+  await shot("result", () => expect(dialog.getByLabel("Result")).toBeVisible());
+  await dialog.getByRole("button", { name: /^Add to task/ }).click();
+  await expect(coding).toContainText("Fake Agent added its result", { timeout: 15_000 });
+  await expect(page.getByText("The button works again.").first()).toBeVisible();
+  await expect(page.getByText("In review").first()).toBeVisible();
+  await expect(coding.getByRole("button", { name: "Start coding" })).toBeVisible();
+  await shot("done", () => coding.scrollIntoViewIfNeeded());
+});
+
 test("BSD-251: Gespräche aus Claude Code und Codex stehen im Chat, lassen sich lesen; Fortsetzen sagt ehrlich, was fehlt", async ({ page, browserName }) => {
   test.setTimeout(90_000);
   await page.setViewportSize({ width: 1280, height: 820 });
@@ -294,7 +398,7 @@ test("BSD-251: Gespräche aus Claude Code und Codex stehen im Chat, lassen sich 
 
 // BSD-313: Slash-Befehle des Agenten, @Dateien als Chip (resource_link), ⇧Tab schaltet die Modi des Agenten.
 test("BSD-313: / zeigt die Befehle, @ sucht Dateien im Ordner, ⇧Tab wechselt den Modus", async ({ page, browserName }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(60_000);
   mkdirSync(join(root, "src"), { recursive: true });
   writeFileSync(join(root, "src", "main.ts"), "export {};\n");
   await page.setViewportSize({ width: 1280, height: 820 });
@@ -392,7 +496,7 @@ test("BSD-313: / zeigt die Befehle, @ sucht Dateien im Ordner, ⇧Tab wechselt d
 
 // BSD-314: echtes Terminal je Sitzung (xterm.js + PTY auf dem Server), im Arbeitsordner der Sitzung.
 test("BSD-314: Terminal-Reiter – echo im Arbeitsordner, Farben hell/dunkel, Größe folgt dem Fenster", async ({ page, browserName }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(60_000);
   await page.setViewportSize({ width: 1280, height: 820 });
   await page.goto("/");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
@@ -456,7 +560,7 @@ test("BSD-314: Terminal-Reiter – echo im Arbeitsordner, Farben hell/dunkel, Gr
 
 // BSD-315: vom Handy (390 × 844) bedienbar – Sitzung starten, Freigabe mit großen Knöpfen, nichts läuft waagrecht heraus.
 test("BSD-315: #coding auf dem Handy (390 × 844)", async ({ page, browserName }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(60_000);
   // verbinden im großen Fenster, dann aufs Handy-Format
   await page.setViewportSize({ width: 1280, height: 820 });
   await page.goto("/");

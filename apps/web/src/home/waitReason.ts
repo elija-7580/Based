@@ -18,12 +18,12 @@ export interface ServerSeen {
 }
 
 /** Warum ein eingereihter Lauf noch nicht läuft; `undefined`, wenn es nichts zu sagen gibt. */
-export function waitReason(d: Pick<RunData, "status" | "retryAt" | "result" | "dependsOn" | "external" | "externalAgent">, nowMs: number, o: { server?: ServerSeen | undefined; running?: number } = {}): string | undefined {
+export function waitReason(d: Pick<RunData, "status" | "retryAt" | "result" | "dependsOn" | "external" | "externalAgent" | "coding">, nowMs: number, o: { server?: ServerSeen | undefined; running?: number } = {}): string | undefined {
   const last = resultLine(d.result);
   // Ein Agent von außen fragt in seinem eigenen Programm; hier steht, worauf er wartet und wo man antwortet.
   if (d.external && d.status === "needsYou") {
     const who = d.externalAgent?.trim() || "The agent";
-    return `${last ? `${who} asks: ${last}${/[.!?…]$/.test(last) ? "" : "."}` : `${who} waits for you.`} Answer in the program where it runs.`;
+    return `${last ? `${who} asks: ${last}${/[.!?…]$/.test(last) ? "" : "."}` : `${who} waits for you.`} ${d.coding ? "Answer in its coding session on the task." : "Answer in the program where it runs."}`;
   }
   if (d.status !== "queued") return undefined;
   if (retryWaits(d as RunData, nowMs)) return `${retryText(d as RunData)} on its own.${last ? ` Last attempt: ${last}` : ""}`;

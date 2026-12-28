@@ -21,6 +21,7 @@ export * from "./agentRunner.js";
 export * from "./foreignReads.js";
 export * from "./replay.js";
 export * from "./taskRows.js";
+export * from "./codingRuns.js";
 export * from "./runRows.js";
 export * from "./resultLine.js";
 export * from "./runOutcome.js";

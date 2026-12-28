@@ -707,7 +707,7 @@ export function App({ client, history }: { client: StoreClient; history: History
   } else if (route.name === "drive") {
     screen = live("drive", (state) => <DriveScreen client={client} state={state} route={route} onNavigate={navigate} onLibrary={() => navigate({ name: "library" })} onConnectGoogle={() => { connectIntent.set("tool:google-drive"); navigate({ name: "connections" }); }} />);
   } else if (route.name === "coding") {
-    screen = <CodingScreen />;
+    screen = <CodingScreen client={client} session={route.session} task={route.task} onNavigate={navigate} />;
   } else if (route.name === "agent") {
     const detail = live("agentDetail", (state) => <AgentDetailScreen key={route.id} client={client} state={state} runID={route.id} onNavigate={navigate} onOpenPage={openPage} />);
     screen = route.log ? detail : <RunRoute key={route.id} client={client} runID={route.id} onRow={(id) => history.navigate({ name: "page", id }, { replace: true })}>{detail}</RunRoute>;

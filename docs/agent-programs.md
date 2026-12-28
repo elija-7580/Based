@@ -22,6 +22,14 @@ Checked on 28 December 2026 with Claude Code 2.1.358, Codex 0.180.0 and OpenCode
 
 Herdr, Orca and T3 Code start these same programs with your configuration, so sessions there should have the connection too. That was not checked.
 
+## Coding on a task or a project
+
+A project can have a code folder (Edit project → Code folder). Its tasks then show “Start coding”. With “Show agent details” on in Settings, every task shows it. The new session gets the task with its notes, starts in the project's folder and stays linked to the task: the task shows whether the agent works or waits for you, and you can answer its permission requests there. If the server that runs the session also holds the workspace, the agent gets Based's own tools as well.
+
+A session never files a result by itself. “Add result to task…” in the session puts the agent's last answer in front of you to edit, adds it to the task and moves the task to In review. Ending a session without that leaves the task as it is. Stopping the run in Based stops the agent's current turn, and the session stays open.
+
+The folder is a path on the computer that runs the session. Agents that Based runs in the background do not use it yet.
+
 ## Capability and test matrix
 
 ACP in a cell means the Based client implements the operation if the adapter supports it. A detected file does not establish protocol support. A fake tests the Based path only. No real sign-in or vendor handshake was attempted. Native resume requires a compatible session owned by the same login. A handover starts another session with transcript context. Usage events are separate from subscription limits.

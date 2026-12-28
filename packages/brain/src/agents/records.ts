@@ -127,6 +127,11 @@ export interface RunData {
   /** Wie sich dieser Agent nennt („Claude Code“). Nur mit `external`; ohne Angabe steht dort der Hauptagent (28.12.2026). */
   externalAgent?: string;
   /**
+   * Sitzung im Bereich Coding, die an der Aufgabe arbeitet (28.12.2026, codingRuns.ts): Kennung der Sitzung, ihr Ordner
+   * und die Kennung des Servers, auf dem sie läuft. Nur mit `external`.
+   */
+  coding?: RunCoding;
+  /**
    * Der Lauf hat Text gelesen, den andere geschrieben haben, oder wurde von so einem Lauf angelegt (foreignReads.ts).
    * Steht am Record, damit es Neustarts übersteht und an weitergegebene Läufe mitgeht.
    */
@@ -134,6 +139,8 @@ export interface RunData {
   captureIdea?: { receiptID: string; sourceID: string; pageID?: string };
   [key: string]: unknown;
 }
+
+export interface RunCoding { session: string; folder: string; place?: string }
 
 export interface RunApproval {
   callID: string;
@@ -173,6 +180,8 @@ export interface ProjectData {
    * steht im Record (nicht aus der Zeitzone des Geräts gerechnet); `doneAt` in Unix-Millisekunden.
    */
   milestones?: { id: string; name: string; day: string; doneAt?: number }[];
+  /** 28.12.2026: Ordner des Codes auf dem Rechner, auf dem die Coding-Agenten laufen (absoluter Pfad). Vorschlag für „Start coding“. */
+  codeFolder?: string;
   [key: string]: unknown;
 }
 

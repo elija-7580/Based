@@ -1,7 +1,7 @@
 // BSD-223 Teil 4: Zustand der Coding-Ansicht (#coding). Spricht über `CodingClient` mit dem based-server:
 // Sitzungsliste, gewählte Sitzung (Ereignisse per Long-Poll), Freigabe-Inbox (Long-Poll auf die Version).
 // Läuft im Hauptthread; ein Modell je Server-Konfiguration.
-import { CodingAPIError, CodingClient, codingErrorMessage, foldTranscript, type CodingAgentInfo, type CodingSessionView, type FileMatch, type InboxItem, type StoredChatEvent, type TranscriptItem } from "@based/brain";
+import { CodingAPIError, CodingClient, codingErrorMessage, foldTranscript, type CodingAgentInfo, type CodingSessionView, type CodingWork, type FileMatch, type InboxItem, type StoredChatEvent, type TranscriptItem } from "@based/brain";
 
 export interface CodingUIState {
   agents: CodingAgentInfo[];
@@ -180,7 +180,7 @@ export class CodingModel {
     if (id) void this.runEvents(id);
   }
 
-  async create(input: { worktree?:boolean; account?:string; agent: string; cwd: string; mode?: string; resume?: string; handoffFrom?: string }): Promise<CodingSessionView | undefined> {
+  async create(input: { worktree?:boolean; account?:string; agent: string; cwd: string; mode?: string; resume?: string; handoffFrom?: string; work?: CodingWork }): Promise<CodingSessionView | undefined> {
     if (this.state.creating) return undefined;
     this.set({ creating: true });
     const s = await this.guard(() => this.client.create(input)).finally(() => this.set({ creating: false }));
