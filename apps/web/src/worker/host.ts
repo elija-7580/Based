@@ -86,7 +86,7 @@ import {
   type Stamp,
   isTaskTracker,
 } from "@based/core";
-import { AssetError, AssetSync, limitedFetch, MemoryAssetBlobStore, MemoryYDocStorage, pendingServerChange, PULLED_KEY, PUSH_ALL_KEY, PUSHED_KEY, SERVER_CONSENT_KEY, SERVER_RUNS_KEY, SERVER_CHANGE_PAUSED, SYNC_WAITING, recoverWrites, SyncClient, type WriteRecovery, type AssetBlobStore, type DeviceNodeStore, type SqlitePersistence, type YDocStorage } from "@based/sync";
+import { AssetError, AssetSync, limitedFetch, MemoryAssetBlobStore, MemoryYDocStorage, pendingServerChange, PULLED_KEY, PUSH_ALL_KEY, PUSHED_KEY, SERVER_CONSENT_KEY, SERVER_RUNS_KEY, SERVER_CHANGE_PAUSED, SYNC_RECEIVING, SYNC_WAITING, recoverWrites, SyncClient, type WriteRecovery, type AssetBlobStore, type DeviceNodeStore, type SqlitePersistence, type YDocStorage } from "@based/sync";
 import type { AssetStore, StoredAsset } from "./assets.js";
 import type { ImportSummary } from "./interop.js";
 import type { ImportPayload, PackedImportPayload } from "./importer.js";
@@ -2665,6 +2665,11 @@ export class StoreHost {
     } else if (s === SYNC_WAITING) {
       // Die Runde ist noch offen. Ein Fehler von vorhin bleibt stehen, bis sie endet.
       if (this.syncState !== "synced") return;
+      this.syncState = "syncing";
+      this.syncDetail = undefined;
+    } else if (s === SYNC_RECEIVING) {
+      // Der Rest kann noch Minuten dauern (neues Gerät). So lange ist „Offline“ nicht wahr.
+      if (this.syncState !== "offline") return;
       this.syncState = "syncing";
       this.syncDetail = undefined;
     } else if (s === SERVER_CHANGE_PAUSED) {

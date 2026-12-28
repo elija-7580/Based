@@ -141,6 +141,8 @@ export class SyncServerChangeError extends Error {
 /** `onStatus`, solange eine Runde schon länger offen ist: Der Server hat noch nicht geantwortet. */
 export const SYNC_WAITING = "Waiting for the server";
 const WAITING_AFTER_MS = 5000;
+/** `onStatus` nach einem Fehler, sobald ein Teil angekommen ist und noch mehr kommt: Der Server ist wieder da. */
+export const SYNC_RECEIVING = "Receiving changes";
 /** Eine Antwort, die nicht vom Server stammen kann (Anmeldeseite eines WLANs, Proxy). */
 export const NOT_FROM_SERVER = "Something else answered instead of the server. You may need to sign in to this Wi-Fi first.";
 /** Status, solange ein Serverwechsel auf die Zustimmung des Nutzers wartet. */
@@ -1378,6 +1380,7 @@ export class SyncClient {
       const waitingOrphans = orphans.length > 0 ? { [ORPHANS_WAITING_KEY]: JSON.stringify([...new Set([...this.waitingOrphans(), ...orphans])]) } : {};
       this.persistence.setMetas({ ...(fullPull ? {} : { [PULLED_KEY]: String(after) }), ...waitingOrphans, ...this.seenHistory(p.boot, after) });
       if (!p.more) break;
+      if (this.lastError !== undefined) this.opts.onStatus?.(SYNC_RECEIVING);
       if (started) {
         cursorSaved();
         await waitForEarly();

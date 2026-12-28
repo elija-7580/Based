@@ -5,7 +5,7 @@
 // Der Abgleich muss von selbst weiterlaufen.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { WorkspaceStore, WireRecord } from "@based/core";
-import { AssetSync, MemoryAssetBlobStore, openWorkspace, RequestTimeoutError, NOT_FROM_SERVER, SYNC_WAITING, SyncClient } from "../src/index.js";
+import { AssetSync, MemoryAssetBlobStore, openWorkspace, RequestTimeoutError, NOT_FROM_SERVER, SYNC_RECEIVING, SYNC_WAITING, SyncClient } from "../src/index.js";
 import { RequestLimits, withDeadline } from "../src/deadline.js";
 import { openNodeDatabase } from "../src/drivers/node.js";
 import { FakeServer } from "./fake-server.js";
@@ -124,6 +124,26 @@ describe("Was der Zustand sagt, während nichts ankommt", () => {
     go();
     await vi.waitFor(() => expect(states.at(-1)).toMatch(/^Synced/));
     expect(server.store.blocks.has("hier")).toBe(true);
+  });
+
+  it("reißt der erste Abgleich ab und geht weiter, heißt es das, sobald wieder etwas ankommt", async () => {
+    const server = new FakeServer(), d = openWorkspace(openNodeDatabase()), states: string[] = [];
+    for (let i = 0; i < 6; i++) add(server.store, "p" + i);
+    let pulls = 0;
+    const client = new SyncClient(d.store, d.persistence, {
+      baseURL: "https://based.test", token: server.token, pageSize: 2, onStatus: (s) => states.push(s),
+      fetch: async (input, init) => { if (new URL(String(input)).pathname === "/sync/v2/pull" && ++pulls === 2) throw new TypeError("fetch failed"); return server.fetch(input, init); },
+    });
+    running.push(client);
+    await client.syncNow();
+    expect(states).toEqual(["Sync error: fetch failed"]);
+    await client.syncNow();
+    expect(states[1]).toBe(SYNC_RECEIVING);
+    expect(states.at(-1)).toMatch(/^Synced/);
+    states.length = 0;
+    add(server.store, "danach");
+    await client.syncNow();
+    expect(states).toEqual([expect.stringMatching(/^Synced/)]);
   });
 
   it("eine Anmeldeseite statt einer Antwort wird benannt, nicht als kaputtes JSON gemeldet", async () => {
