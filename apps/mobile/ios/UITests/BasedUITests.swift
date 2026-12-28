@@ -486,8 +486,8 @@ final class BasedUITests: XCTestCase {
         // The screen may still be sliding in, and until it stands the edge moves nothing.
         pause(1.5)
         photo("07-database")
-        // From the edge, back to Home, which lies below.
-        XCTAssertTrue(drag(spot(0.005, 0.5), to: spot(0.85, 0.5), "home") { top.waitForExistence(timeout: 8) }, "The swipe from the edge did not lead home")
+        // From the edge, back to Home, which lies below. It may stand where one left it, its date rolled out of sight.
+        XCTAssertTrue(drag(spot(0.005, 0.5), to: spot(0.85, 0.5), "home") { capsule("Home").waitForExistence(timeout: 8) }, "The swipe from the edge did not lead home")
         pause(1.2)
         photo("07b-home-after-swipe")
         press(scroll(to: "Library"), "Library")
@@ -513,7 +513,7 @@ final class BasedUITests: XCTestCase {
         tab("Tasks")
         XCTAssertTrue(app.descendants(matching: .any)["list-view"].firstMatch.waitForExistence(timeout: 10), "Tasks did not open")
         tab("Home")
-        XCTAssertTrue(top.waitForExistence(timeout: 8), "Home did not come back")
+        XCTAssertTrue(capsule("Home").waitForExistence(timeout: 8), "Home did not come back")
         row("Launch plan")
         bar("native-Page menu")
         XCTAssertTrue(app.buttons["Version history"].waitForExistence(timeout: 5), "The page menu of iOS did not open")
