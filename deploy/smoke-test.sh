@@ -72,6 +72,33 @@ mcp create_page '{"title":"Written after the backup"}' >/dev/null
 has_page
 if mcp search '{"query":"Written after the backup"}' | grep -q "Written after the backup"; then echo "the restore kept a later page" >&2; exit 1; fi
 
+step "Verschlüsselt sichern, auf einem neuen Server zurückspielen"
+docker run --rm alpine:3.20 sh -c 'apk add -q --no-cache age && age-keygen 2>/dev/null' > ../key.txt
+docker run --rm alpine:3.20 sh -c 'apk add -q --no-cache age && age-keygen 2>/dev/null' > ../wrong.txt
+sed -i "s/^BASED_BACKUP_AGE_RECIPIENT=.*/BASED_BACKUP_AGE_RECIPIENT=$(sed -n 's/^# public key: //p' ../key.txt)/" .env
+grep -q '^BASED_BACKUP_AGE_RECIPIENT=age1' .env
+FILE=$(printf 'smoke test file' | sha256sum | cut -d' ' -f1)
+docker compose exec -T based sh -c "mkdir -p /data/based.assets/${FILE:0:2} && printf 'smoke test file' > /data/based.assets/${FILE:0:2}/$FILE"
+docker compose up -d backup
+encrypted() { docker compose exec -T backup sh -c "test -s /backup/based-\$(date +%F).tar.age && test -s /backup/based.assets.age/${FILE:0:2}/$FILE.age"; }
+wait_for 90 encrypted
+day=$(docker compose exec -T backup date +%F)
+# Nur das Verschlüsselte mitnehmen, dann alles löschen: der neue Server hat weder die alten Daten noch die offene Sicherung.
+docker compose exec -T backup tar -cf - -C /backup "based-$day.tar.age" based.assets.age > ../moved.tar
+if grep -aq "Smoke test page" ../moved.tar; then echo "the encrypted backup can be read without the key" >&2; exit 1; fi
+docker compose down -v --timeout 5
+docker compose up -d based backup
+wait_for 90 healthy
+if has_page; then echo "the new server is not empty" >&2; exit 1; fi
+docker compose stop -t 1 backup # sonst ersetzt die leere Sicherung des neuen Servers die mitgebrachte von heute
+docker run --rm -i -v based-server_based-backup:/backup alpine:3.20 tar -xf - -C /backup < ../moved.tar
+if ./restore.sh "$day"; then echo "restored without the key" >&2; exit 1; fi
+if ./restore.sh "$day" ../wrong.txt; then echo "restored with the wrong key" >&2; exit 1; fi
+healthy
+./restore.sh "$day" ../key.txt
+has_page
+[ "$(docker compose exec -T based cat "/data/based.assets/${FILE:0:2}/$FILE")" = "smoke test file" ]
+
 step "Auf eine neue Version, dann auf eine kaputte"
 # Eigene kleine Registry: upgrade.sh holt das Image wie von ghcr.io.
 docker run -d --name based-smoke-registry -p 127.0.0.1:5055:5000 registry:2 >/dev/null
