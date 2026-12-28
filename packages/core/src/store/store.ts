@@ -521,6 +521,8 @@ export class WorkspaceStore {
   workspace: Workspace;
   readonly clock: StampClock;
   readonly persistence: Persistence | undefined;
+  /** Unmittelbar bevor eine Transaktion gespeichert wird, gleich woher sie kommt: was sie anfasst, wie es vorher war. */
+  beforeWrite: ((before: ReadonlyMap<RecordKeyString, WireRecord | undefined>) => void) | undefined;
   now: () => number;
   userID: string | null;
   /**
@@ -1376,6 +1378,7 @@ export class WorkspaceStore {
     }
     if (upserts.length === 0 && deletions.length === 0) return true;
     try {
+      this.beforeWrite?.(tx.before);
       this.persistence?.write(upserts, deletions, tombstones, isLocalWrite(origin), origin === "derived");
     } catch (e) {
       // Speicher und Platte bleiben gleich: Transaktion im Speicher zurückdrehen, ab jetzt schreibgeschützt.
@@ -1437,7 +1440,18 @@ export class WorkspaceStore {
     this.redoStack = [];
   }
 
+  /** Schritte, die schon verlangt sind, aber noch auf etwas warten (`withRowContents`), der jüngste zuletzt. */
+  private readonly expected: object[] = [];
+
+  /** Ein Schritt kommt gleich. Nimmt ihn `undo` vorher zurück, sagt `arrived` nein, und er darf nicht mehr geschehen. */
+  expectStep(): { arrived(): boolean } {
+    const step = {};
+    this.expected.push(step);
+    return { arrived: () => { const at = this.expected.indexOf(step); if (at >= 0) this.expected.splice(at, 1); return at >= 0; } };
+  }
+
   undo(): UndoOutcome {
+    if (this.expected.pop()) return { name: null, applied: 0, skipped: 0, droppedSteps: 0 };
     return this.step(true);
   }
   redo(): UndoOutcome {

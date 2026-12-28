@@ -45,6 +45,9 @@ test("Zurück des Browsers und eine Adresse von Hand fragen; Keep editing behäl
 });
 
 test("Keep editing lässt Vor des Browsers stehen, auch nach zweimal schnell Zurück (E16-016)", async ({ page }) => {
+  // Zwei Schritte davor in der App: WebKit ginge beim zweiten Zurück sonst ganz hinaus, bevor die App antworten kann.
+  await page.goto("/#library");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
   await draft(page);
   await editor(page).press("ControlOrMeta+s");
   await page.getByTestId("rail").getByRole("button", { name: "Calendar" }).click();

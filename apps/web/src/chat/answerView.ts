@@ -5,7 +5,7 @@
 // iPhone-App (mobile/NativeChat.tsx).
 import type { ChatPart, ChatTurnBuilder, TranscriptItem } from "@based/brain";
 import type { CircleState } from "@based/ui";
-import { groupSteps, isReadStep, requestOf, stepLabel, type StepGroup } from "./steps.js";
+import { groupSteps, isReadStep, requestOf, secretAskOf, stepLabel, type StepGroup } from "./steps.js";
 
 export const STEP_STATE: Record<string, CircleState> = { running: "running", waiting: "needs", failed: "failed", done: "done" };
 
@@ -51,9 +51,13 @@ export const emptyAnswer = (turn: ChatTurnBuilder): boolean => turn.done && !tur
 export const requestIDs = (turn: ChatTurnBuilder): string[] =>
   [...new Set(turn.parts.flatMap((p) => (p.kind === "tool" ? requestOf(p)?.id ?? [] : [])))];
 
+/** Die Zugänge, um die eine Antwort gebeten hat (`secret_request`). */
+export const secretAskIDs = (turn: ChatTurnBuilder): string[] =>
+  [...new Set(turn.parts.flatMap((p) => (p.kind === "tool" ? secretAskOf(p) ?? [] : [])))];
+
 /** Rückfragen je Nachricht. Fragt eine spätere Antwort dasselbe noch einmal („Already asked“), steht die Freigabe nur dort. */
-export function requestsByTurn(items: readonly TranscriptItem[]): string[][] {
-  const claimed = new Set<string>(), all = items.map((item) => (item.kind === "assistant" ? requestIDs(item.turn) : []));
+export function requestsByTurn(items: readonly TranscriptItem[], ids: (turn: ChatTurnBuilder) => string[] = requestIDs): string[][] {
+  const claimed = new Set<string>(), all = items.map((item) => (item.kind === "assistant" ? ids(item.turn) : []));
   for (let i = all.length - 1; i >= 0; i--) all[i] = all[i]!.filter((id) => !claimed.has(id) && !!claimed.add(id));
   return all;
 }

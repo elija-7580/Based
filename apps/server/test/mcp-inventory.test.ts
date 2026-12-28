@@ -201,6 +201,20 @@ it("requires exact, one-time human consent for deletion in free mode, also after
   expect(isTrashed(store, id)).toBe(false);
 });
 
+it("builds, changes and deletes an app over MCP, deleting only with approval", async () => {
+  const call = await connect("apps");
+  const id = /\(id: ([^,)]+)/.exec(await call("app_create", { preset: "sales", name: "Studio CRM" }))![1]!;
+  const card = await call("app_get", { app: "Studio CRM" });
+  expect(card).toContain("Pipeline");
+  const page = /page id: ([^)]+)/.exec(card)![1]!;
+  expect(await call("app_edit", { app: id, edits: [{ do: "add_block", page, kind: "mail", title: "Emails" }] })).toContain("“Emails”");
+  await call("app_edit", { app: id, edits: [{ do: "add_block", page, kind: "weather" }] }, true);
+  const request = await call("app_delete", { app: id });
+  expect(await call("apps_list")).toContain("- Studio CRM");
+  expect(await approve(request)).toContain("Deleted");
+  expect(await call("app_delete", { app: id, restore: true })).toContain("Restored");
+});
+
 it("records a deal, reads the sales summary and merges duplicates only with approval", async () => {
   const call = await connect("crm");
   const keep = idIn(await call("crm_save", { kind: "person", name: "Alex" }));

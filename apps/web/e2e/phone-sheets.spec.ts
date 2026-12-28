@@ -24,6 +24,8 @@ async function item(page: Page, label: string | RegExp, name = "form") {
 const press = async (page: Page, label: string | RegExp) => act(page, "form", "press", (await item(page, label)).id);
 const titled = (page: Page, title: string) => expect.poll(async () => (await sheet(page))?.title).toBe(title);
 const closed = async (page: Page) => { await act(page, "form", "close"); await expect.poll(async () => (await sheet(page)) ?? null).toBeNull(); };
+/** Schließt nur das oberste Blatt. */
+const closed1 = (page: Page) => act(page, "form", "close");
 /** Eine Zeile aus dem Menü „…“ in der Leiste. */
 const more = async (page: Page, label: string) => {
   // Die Leiste der Seite kommt einen Augenblick nach ihrem Inhalt, in WebKit unter Last deutlich später.
@@ -95,7 +97,7 @@ test("View settings: jede Zeile führt eine Seite tiefer und der Pfeil zurück",
   await titled(page, "Properties");
   const due = await item(page, "Due");
   expect(due).toMatchObject({ kind: "toggle", on: true, detail: "Date" });
-  expect(due.row!.actions!.map((a) => a.label)).toEqual(["Move up", "Move down"]);
+  expect(due.row!.actions!.map((a) => a.label)).toEqual(["Edit", "Move up", "Move down"]);
   await act(page, "form", "set", due.id, false);
   await expect.poll(async () => (await item(page, "Due")).on).toBe(false);
   await act(page, "form", "press", (await sheet(page))!.back);
@@ -106,6 +108,36 @@ test("View settings: jede Zeile führt eine Seite tiefer und der Pfeil zurück",
   expect(layout.choices!.map((c) => c.label)).toEqual(expect.arrayContaining(["Table", "Board", "List", "Calendar"]));
   await act(page, "form", "set", layout.id, layout.choices!.find((c) => c.label === "Board")!.id);
   await expect.poll(async () => (await part(page, "list"))?.["layout"]).toBe("board");
+  await closed(page);
+});
+
+// Fund der KI-Tester (28. 12.): Ohne Tabellenkopf gab es am Telefon keinen Weg zu einer neuen Eigenschaft.
+test("View settings: Eigenschaft anlegen, benennen, umbenennen und löschen", async ({ page }) => {
+  await tasks(page);
+  await act(page, "list", "tool", "settings");
+  await press(page, "Properties");
+  await titled(page, "Properties");
+  await press(page, "New property");
+  await titled(page, "New property");
+  await press(page, "Number");
+  const name = await item(page, "Property name");
+  expect(name.value).toBe("Number");
+  await act(page, "form", "set", name.id, "Amount");
+  await closed1(page);
+  await titled(page, "Properties");
+  const amount = await item(page, "Amount");
+  expect(amount).toMatchObject({ kind: "toggle", on: true, detail: "Number" });
+  await act(page, "form", "press", amount.row!.actions!.find((a) => a.label === "Edit")!.id);
+  const again = await item(page, "Property name");
+  expect(again.value).toBe("Amount");
+  await act(page, "form", "set", again.id, "Price");
+  await closed1(page);
+  const price = await item(page, "Price");
+  await act(page, "form", "press", price.row!.actions!.find((a) => a.label === "Edit")!.id);
+  await press(page, "Delete property");
+  await titled(page, "Properties");
+  await expect.poll(async () => (await items(page)).some((x) => x.label === "Price")).toBe(false);
+  expect(await item(page, "Due")).toBeTruthy();
   await closed(page);
 });
 

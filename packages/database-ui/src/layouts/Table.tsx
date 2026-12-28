@@ -288,7 +288,10 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
     h.row = row;
     row?.setAttribute("data-hot", "");
   }, []);
-  const onHotMove = useCallback((e: { target: EventTarget; clientX: number; clientY: number }) => {
+  // Ein Finger schwebt nicht: Seine Zeile ist erst nach dem Tipp die heiße (`onClickCapture`). Erschienen Knöpfe schon beim
+  // Berühren, hielte iOS den Tipp für ein Überfahren, und die Zelle öffnete sich erst beim zweiten (Jonas, 28.12.2026).
+  const onHotMove = useCallback((e: { target: EventTarget; clientX: number; clientY: number; pointerType?: string }) => {
+    if (e.pointerType === "touch") return;
     hot.current.x = e.clientX;
     hot.current.y = e.clientY;
     setHot((e.target as Element).closest<HTMLElement>(".dbui-vrow"));
@@ -379,8 +382,9 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
   const available = room - GUTTER - TAIL;
   const tasks = noun?.[0] === "task" && !touchOnly() && room && props[status ? 1 : 2]?.type === "person"
     ? taskWidths(saved, available, status ? 192 : Math.min(260, Math.max(160, room - GUTTER - 280)), unused, true) : undefined;
-  const defaults = useMemo(() => touchOnly() ? fillWidths(saved, available, stored)
-    : fitColumns(saved, props.map(p => p.type), available, stored), [saved, available, stored, props]);
+  // Am Handy rollt sie zur Seite, am iPad ist Platz: Dort rücken die Spalten zusammen, damit „+“ ganz zu sehen ist.
+  const defaults = useMemo(() => touchOnly() && room < 480 ? fillWidths(saved, available, stored)
+    : fitColumns(saved, props.map(p => p.type), available, stored), [saved, room, available, stored, props]);
   const filledWidths = tasks ?? defaults;
   const widthKey = props.map((p, i) => liveWidths[p.id] ?? filledWidths[i]).join(",");
   const widths = useMemo(() => widthKey.split(",").map(Number), [widthKey]);
@@ -795,6 +799,8 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
     if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "a" && !locked) {
       // ⌘A: alle Zeilen wählen (wie Notion), für Sammelaktionen; auch ohne aktive Zelle
       e.preventDefault();
+      // Ein Feld geht gerade auf: Gemeint ist sein Text.
+      if (coming.current) return;
       setSelected(new Set(rowOrder));
       return;
     }
@@ -1114,7 +1120,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
       <BasedTableGrid className="dbui-table" aria-label={view.name} aria-rowcount={result.rows.length + 1} aria-colcount={props.length}
         aria-activedescendant={active && !editing ? activeCellID(active.rowID, active.col) : undefined}
         data-editing={editing ? "" : undefined} data-row-entry-start={startEntry ? "" : undefined}
-        tabIndex={0} ref={gridRef} onKeyDownCapture={wake} onPointerDownCapture={wake} onKeyDown={onKeyDown} onPointerDown={onGridPointerDown} onPointerMove={onHotMove} onPointerOver={onHotMove} onPointerLeave={() => setHot(null)} data-range={rect ? "" : undefined} onFocus={(e) => {
+        tabIndex={0} ref={gridRef} onKeyDownCapture={wake} onPointerDownCapture={wake} onKeyDown={onKeyDown} onPointerDown={onGridPointerDown} onPointerMove={onHotMove} onPointerOver={onHotMove} onClickCapture={onHotMove} onPointerLeave={(e) => { if (e.pointerType !== "touch") setHot(null); }} data-range={rect ? "" : undefined} onFocus={(e) => {
           if (e.target !== e.currentTarget || focusByPointer.current || editing || appending) return;
           setActive((a) => a ?? firstCell());
         }}

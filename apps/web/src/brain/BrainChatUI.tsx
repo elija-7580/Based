@@ -9,7 +9,7 @@ import { createContext, useContext, useMemo, useState, useSyncExternalStore, typ
 import { Icon } from "../icons.js";
 import { jumpToBlock } from "./jump.js";
 import { memoryLine, undoable } from "./memoryLine.js";
-import type { BrainChat, RedactionEvent, SkillsEvent } from "./runtime.js";
+import type { BrainChat, MemoryActions, RedactionEvent, SkillsEvent } from "./runtime.js";
 import "./brain.css";
 
 export const BrainChatContext = createContext<BrainChat | undefined>(undefined);
@@ -119,7 +119,7 @@ export function brainEventsByTurn(events: readonly StoredChatEvent[]): Map<numbe
   return out;
 }
 
-export function TurnBrainExtras({ events, brain }: { events: readonly StoredChatEvent[]; brain: BrainChat }) {
+export function TurnBrainExtras({ events, brain }: { events: readonly StoredChatEvent[]; brain: MemoryActions }) {
   const skills = events.filter((e): e is SkillsEvent => e.type === "skills").flatMap((e) => e.skills);
   const redaction = events.find((e): e is RedactionEvent => e.type === "redaction");
   const memories = memorySuggestionsOf(events);
@@ -151,7 +151,7 @@ function RedactionChip({ ev }: { ev: RedactionEvent }) {
   );
 }
 
-function MemoryCard({ m, brain }: { m: PendingMemory; brain: BrainChat }) {
+function MemoryCard({ m, brain }: { m: PendingMemory; brain: MemoryActions }) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string>();
   const s = m.suggestion;

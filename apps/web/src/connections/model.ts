@@ -60,11 +60,11 @@ export function toolProblem(raw: string): string {
 export const placeText = (place: "everywhere" | "device" | undefined): string | undefined =>
   place === "everywhere" ? "all devices" : place === "device" ? "this device only" : undefined;
 
-export function toolState(enabled: boolean, s: ToolStatusLike | undefined, forAgents: boolean): StateOf {
+export function toolState(enabled: boolean, s: ToolStatusLike | undefined, forAgents: boolean, own = false): StateOf {
   if (!enabled || s?.status === "disabled") return { state: "paused" };
   switch (s?.status) {
     case "ready": return { state: "connected", stateText: [plural(s.tools, "tool"), forAgents ? "" : "chat only", placeText(s.place)].filter(Boolean).join(" · ") };
-    case "failed": return { state: "reconnect", stateText: s.error ? toolProblem(s.error) : "The server did not answer." };
+    case "failed": return { state: "reconnect", stateText: s.error ? (own ? s.error : toolProblem(s.error)) : "The server did not answer." };
     case "unsupported": return { state: "unavailable", stateText: s.error ?? "Needs the desktop app." };
     default: return { state: "connecting" };
   }

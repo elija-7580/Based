@@ -10,7 +10,9 @@ import { AgentStore } from "../agents/store.js";
 import { computeWaves, dependencyState, PLAN_TEMPLATES, planProgress, runsByID, type AgentPlanData, type AgentPlanStatus, type PlanNode } from "../agents/graph.js";
 import { getRecord, MAIN_AGENT_ID, RUN_TYPE, type Rec, type RunData, type RunStatus } from "../agents/records.js";
 import { isRunFinished } from "../agents/basics.js";
-import { assignmentTitle } from "../agents/squads.js";
+import { assignmentTitle, runActorName } from "../agents/squads.js";
+import { startTaskRow, taskClosed, taskRowBrief, taskRowDatabase } from "../agents/taskRows.js";
+import { taskGrant } from "../agents/writeScope.js";
 import { bool, needStr, obj, optStr, str, ToolError, type Args, type ToolDef } from "./base.js";
 import type { ToolCtx } from "./context.js";
 import { RUN_STATUS_LABEL } from "./runs.js";
@@ -210,7 +212,7 @@ export function graphTools(ctx: ToolCtx): ToolDef[] {
       group: "team", write: true,
       spec: {
         name: "create_run",
-        description: "Add one run to the agent graph. Without external, Based queues it and runs it once the runs in depends_on are done. An agent outside Based (Claude Code, Codex …) registers its own work with external: true: the run shows as running in Based, Based never runs it, and the agent reports progress with update_run.",
+        description: "Add one run to the agent graph. Without external, Based queues it and runs it once the runs in depends_on are done. An agent outside Based (Claude Code, Codex …) registers its own work with external: true: the run shows as running in Based, Based never runs it, and the agent reports progress with update_run. With taskID it takes that task: the task moves to In progress, the answer contains the task's text, and the result is filed on the task.",
         inputSchema: obj({
           title: TEXT("Short title", 200),
           instructions: TEXT("What should be done, with everything the agent needs to know"),
@@ -221,6 +223,8 @@ export function graphTools(ctx: ToolCtx): ToolDef[] {
           project_id: str("Project id the work belongs to"),
           parent_run: str("Run id this one belongs to"),
           external: bool("true: you do this work yourself, outside Based; Based only tracks it"),
+          agent_name: TEXT("With external: what you are called, e.g. “Claude Code”", 60),
+          taskID: str("With external: id of the task (tracker row) you take on, from task_list or its based://page link"),
         }, ["title"]),
       },
       run: (a) => toolGuard(() => {
@@ -235,15 +239,28 @@ export function graphTools(ctx: ToolCtx): ToolDef[] {
         for (const d of deps) runOrFail(d, "run in depends_on");
         if (parentID) runOrFail(parentID, "parent run");
         const agent = optStr(a, "agent");
+        const self = optStr(a, "agent_name")?.replace(/\s+/g, " ").trim(), taskID = optStr(a, "taskID")?.trim();
+        if (a.external !== true && (self || taskID)) throw new ToolError("agent_name and taskID are for work you do yourself: add external: true. To give a task to a Based agent, use task_assign.");
         if (a.external === true) {
           if (agent?.trim()) throw new ToolError("agent is for Based's agents; leave it out with external (you do the work yourself).");
           if (projectID && !s.projects().some((p) => p.id === projectID)) throw new ToolError(`No project with id ${projectID}. Use list_projects.`);
+          const row = taskID ? store.blocks.get(taskID.replace(/^based:\/\/page\//, "")) : undefined;
+          const db = taskRowDatabase(store, row);
+          if (taskID && (!row || !db)) throw new ToolError(`No task with id ${taskID}. Use task_list.`);
+          if (row && db && taskClosed(row, db)) throw new ToolError("This task is already closed. Ask the user whether to reopen it (task_reopen).");
+          const others = row ? s.runs().filter((r) => r.data.taskRowID === row.id && !isRunFinished(r.data.status)) : [];
           const run = s.createRun({
             kind: "subagent", status: "running", agentID: MAIN_AGENT_ID, title: assignmentTitle(title), external: true,
             ...(instructions ? { instructions } : {}), ...(deps.length ? { dependsOn: deps } : {}), ...(wave !== undefined ? { wave } : {}),
             ...(role ? { role } : {}), ...(projectID ? { projectID } : {}), ...(parentID ? { parentID } : {}),
+            ...(self ? { externalAgent: self } : {}), ...(row ? { taskRowID: row.id } : {}),
           });
-          return `Registered your run (run id: ${run.id}). It shows as running in Based; report progress, result and cost with update_run, and set status done or failed when you finish.`;
+          const files = !!db && !!taskGrant(store, MAIN_AGENT_ID, db);
+          const brief = row && db ? taskRowBrief(store, row, db) : "";
+          if (row && db) startTaskRow(store, row, db, runActorName(run.data, (id) => s.agentName(id)));
+          return `Registered your run (run id: ${run.id}). It shows as running in Based; report progress, result and cost with update_run, and set status done or failed when you finish.${files ? " The result is added to the task." : row ? " Based doesn't write to this database itself, so add the result to the task with your own tools if the user wants it there." : ""}`
+            + (others.length ? `\nAlso open on this task: ${others.map((r) => `${runActorName(r.data, (id) => s.agentName(id))}, ${RUN_STATUS_LABEL[r.data.status] ?? r.data.status} (run id: ${r.id})`).join("; ")}. Tell the user before you do the same work twice.` : "")
+            + (brief ? `\n\nThe task:\n${brief}` : "");
         }
         const who = agent?.trim() ? agentByRef(s, agent) : { id: MAIN_AGENT_ID, name: "Main agent" };
         const run = s.assign({ agentID: who.id }, instructions || title, {

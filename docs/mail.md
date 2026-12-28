@@ -47,6 +47,9 @@ meldet sich der Server bei beiden an; lehnt einer ab, sagt die Meldung, welches 
 | iCloud | `imap.mail.me.com`, 993, TLS | `smtp.mail.me.com`, 587, STARTTLS | **App-spezifisches Passwort**: account.apple.com → Anmeldung und Sicherheit → App-spezifische Passwörter |
 | andere (Fastmail, mailbox.org, eigener Server …) | laut Anbieter, meist 993 mit TLS | meist 465 mit TLS oder 587 mit STARTTLS | laut Anbieter |
 
+**Nur Mail verbunden** (28.12.2026): Fehlt bei iCloud oder Fastmail der Kalender derselben Anmeldung, steht in der Zeile unter
+Connections „Calendar not connected“ mit dem Knopf „Connect calendar“. Ein dort gespeichertes App-Passwort verbindet ihn mit.
+
 **Ein Konto je Anbieter** (Etappe 2, 12.12.2026): Bei iCloud und Fastmail öffnet derselbe Login Mail und Kalender.
 Connections bietet sie deshalb als ein Konto an; `POST /accounts/v1` mit `{email, password, provider?}` legt mit einer
 Anmeldung das Mail-Konto und das CalDAV-Konto an (`accountPlan` in `packages/brain/src/mail/accounts.ts` sagt, was
@@ -70,6 +73,11 @@ geprüft (mindestens TLS 1.2); ein selbstsigniertes Zertifikat wird abgelehnt.
 
 - Nichts davon liegt im Workspace, nichts geht durch den Sync, nichts steht in Backups oder Exporten. Jeder Server
   (jedes Gerät mit lokalem Server) verbindet seine Konten selbst.
+- Ein Konto gilt auf allen Geräten, die mit demselben Based-Server abgleichen: Die App legt neue Konten dort an. Konten,
+  die vorher nur im lokalen Server der Mac-App lagen, stehen in Mail unter „Only on this Mac“ und unter Connections.
+  „Use on all devices“ legt sie am Based-Server an (`POST /mail/v1/accounts/:id/share` am lokalen Server, der das
+  Passwort direkt dorthin schickt). Danach ruht das Konto am Mac; warten dort noch geplante Mails, läuft es weiter.
+  Google-Anmeldungen lassen sich nicht übertragen, dort meldet man sich am Server neu an.
 - Bewahre `<db>.mail.sqlite` und `<db>.mail.key` auf. Das Löschen entfernt lokale Einstellungen und geplante
   Nachrichten. Bereits beim Anbieter gespeicherte Nachrichten kann Based nach erneutem Verbinden wieder abrufen.
 - Passwörter stehen mit AES-256-GCM verschlüsselt in der SQLite-Datei, an das Konto gebunden. Der Schlüssel liegt in
@@ -169,6 +177,8 @@ Adresszeile als Text.
 
 ### Empfänger, gescheiterte Zustellung, Verbinden
 
+- `GET /mail/v1/threads/:id?folder=junk` (additiv): aus Spam oder Papierkorb geöffnet, sind die Nachrichten dieses Ordners
+  dabei, auch wenn die Unterhaltung im Posteingang weitergeht. `mail_list` nennt für beide Ordner Nachrichten-Kennungen.
 - `MailThreadSummary.recipients` (additiv): An und Cc der neuesten Nachricht; Sent und Drafts zeigen „To: …“.
 - `POST /mail/v1/delivery/:id/retry` stellt eine gescheiterte Zustellung neu ein, `…/dismiss` nimmt sie aus der Liste
   (auch „unsicher“). Die App zeigt beides als Hinweis über der Liste: „Retry“, „Edit“ (Text zurück in den Entwurf),
@@ -318,6 +328,9 @@ Leiste in der Seitenleiste der Hülle (`<AreaSidebar>`, `shell/areaSidebar.tsx`)
   This week, Last week, dann der Monat; `dateGroup` in `body.ts`, Woche ab Montag, Ortszeit). Beim Überfahren und an
   der Zeile mit dem Tastatur-Zeiger stehen auf dem Platz der Zeit die Werkzeuge Archive, Trash, Read/Unread, Flag.
   Unter der Liste die Tastenhinweise (weg, wenn der Bereich schmaler als 36 rem ist oder die Liste leer).
+- **Rechtsklick auf eine Zeile** (`rowActions` in `MessageNotes.tsx`, `registerObjectLead` in `shell/objects.ts`): Reply,
+  Reply all, Forward; Archive, Move to Trash, Move to…, Move to Junk oder Not junk; gelesen, Flagge und Farbe, Remind me,
+  Mute. In Drafts steht „Edit draft“ vorn. Gehört die Zeile zur Auswahl, gilt der Befehl für alle Gewählten.
 - **Lesefläche:** ersetzt die Liste in jeder Breite – Leiste mit Back (Esc), Position („3 of 40“), Blättern (K/J) und
   den vier Werkzeugen, darunter die Lesespalte (höchstens 46 rem, in der Mitte): Betreff, frühere Nachrichten als je
   eine Zeile, die letzte offen auf einer weichen Fläche, darunter Reply / Reply all / Forward; die Antwort öffnet an
@@ -565,7 +578,8 @@ Für Oberflächen-Tests ohne Netz: `createApp({ mail: { transport: new FakeMailT
 - Kein Anspruch auf Funktionsgleichheit mit Apple Mail oder Gmail. Es fehlen unter anderem Kategorien, S/MIME und ein allgemeiner Rich-Text-Editor.
 
 - Microsoft 365 mit OAuth ist noch offen. Für Gmail unterstützt Based OAuth oder ein App-Passwort.
-- Speichern erstellt einen neuen IMAP-Entwurf. Nur einfache Einzelentwürfe ohne Anhänge, Cc oder Bcc lassen sich in der App als Textkopie weiterbearbeiten („Edit draft“). Wird die Kopie gesendet, geplant oder neu gesichert, geht das Original in den Papierkorb (`MailDraft.source`).
+- Speichern erstellt einen neuen IMAP-Entwurf. „Edit draft“ oben im Entwurf (auch Doppelklick oder Enter in „Drafts“) öffnet ihn mit Empfängern, Anhängen und Formatierung zum Schreiben. Wird er gesendet, geplant oder neu gesichert, geht der alte Stand in den Papierkorb (`MailDraft.savedAs`).
+- Hat der Entwurf eine andere Absenderadresse als das Konto (Alias, eigene Domain), geht er unter ihr hinaus (`MailSendInput.from`, nur wenn der Server `MailAccount.sendAs` meldet); „From“ lässt beides wählen. Ob die Adresse erlaubt ist, entscheidet der Mailanbieter.
 - Angefangene, nicht gesicherte Texte (Antwort, neue Nachricht) überstehen ein Neuladen im selben Tab (`mail/draftKeeper.ts`, IndexedDB, je Server und angemeldetem Konto). Ein anderer Tab oder ein anderes Gerät sieht sie nicht – dafür ist „Save draft“ da. Eine andere Art zu antworten oder eine andere Nachricht derselben Unterhaltung ersetzt Angefangenes nicht: Es wartet daneben und öffnet sich mit „Continue …“ wieder. Fehlt das Absenderkonto, wird erst nach einer neuen Wahl unter „From“ gesendet. Wechselt der Server während des Sendens, gehört das Ergebnis weiter zum alten.
 - Lehnt der Mailserver ausdrücklich ab, steht der Grund da: Postfach des Empfängers voll, Adresse unbekannt, Nachricht zu groß, Server nimmt gerade nichts an, eigenes Postfach voll (`MailTransportError.reason`, `describeFailure`). In der Warteschlange heißt das „failed“ mit Grund, nicht „uncertain“ (`definitelyNotSent`).
 - Die Suche auf dem Mailserver gilt dem gerade gewählten Ordner und liefert die 200 neuesten Treffer; in „All inboxes“ je Posteingang.

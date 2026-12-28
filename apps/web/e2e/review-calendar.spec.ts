@@ -37,10 +37,13 @@ const choose = async (page: Page, label: string, option: string) => {
 };
 
 test("28: eine andere Länge behält die gewählte Zeit, und was wegfällt, steht da", async ({ page }) => {
-  await calendar(page);
+  const screen = await calendar(page);
+  // Die nächste Woche: heute gibt es nach zehn Uhr keine Zeit um 10:00 mehr.
+  await screen.getByRole("button", { name: "Next week" }).click();
   const form = await share(page);
   await form.getByRole("button", { name: "Clear selection" }).click();
-  const day = form.locator("details").first();
+  // Der zweite Tag: Am ersten (heute) fehlt 10:00, sobald es später ist, und der Test wäre ab zehn Uhr rot.
+  const day = form.locator("details").nth(1);
   await day.locator("summary").click();
   // 63: dieselbe Uhr wie in „From: 09:00“
   await expect(form).not.toContainText(/\d [AP]M\b/);

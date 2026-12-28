@@ -53,8 +53,6 @@ let host: HTMLElement, root: Root, under: Element[];
 let frames: Map<number, FrameRequestCallback>, frameID = 0;
 /** Ein Bild weiter. */
 const frame = () => act(() => { const now = [...frames.values()]; frames.clear(); for (const f of now) f(performance.now()); });
-/** Nachgelagerte Effekte laufen im nächsten Takt. */
-const tick = async () => { await new Promise((done) => setTimeout(done, 0)); act(() => undefined); };
 const settle = () => { for (let i = 0; i < 6; i++) frame(); };
 beforeEach(() => {
   frames = new Map();
@@ -490,7 +488,7 @@ describe("Kalender, Karte, Diagramm", () => {
     const m = mapped();
     place(m);
     show(m);
-    await tick();
+    await vi.waitFor(() => expect(host.querySelector("[data-testid=map-cluster]")).toBeTruthy());
     const card = () => host.querySelector<HTMLElement>("[data-testid=map-card]");
     const count = () => card()?.querySelector(".dbui-data")?.textContent;
     for (let i = 0; i < 12 && !card(); i++) { click(host.querySelector("[data-testid=map-cluster]")!); settle(); }
@@ -517,8 +515,8 @@ describe("Kalender, Karte, Diagramm", () => {
     show(m);
     expect(host.querySelector(".dbui-map-canvas")).toBeNull();
     act(() => m.store.transact("mit", (tx) => tx.put({ kind: "database", data: full }), { undoable: false }));
-    await tick();
-    expect(host.querySelector("[data-testid=map-basemap]")).toBeTruthy();
+    // Messen und Einpassen sind zwei Durchgänge nach dem Zeichnen; auf vollen Rechnern reicht ein Takt dafür nicht.
+    await vi.waitFor(() => expect(host.querySelector("[data-testid=map-basemap]")).toBeTruthy());
   });
   it("Diagramm: negative Werte liegen unter null", () => {
     const pts = (...v: number[]) => v.map((x, i) => ({ key: String(i), label: String(i), value: x, color: null }));

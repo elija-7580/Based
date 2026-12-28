@@ -117,7 +117,7 @@ export function AppsStep({ client, steps, next, back, skip, onNavigate }: SetupP
           const { used, first } = own(c.id, c.name), setup = made[c.id], shown = open === c.id && setup;
           // Eine alte Erinnerung sagt nicht, dass die App noch verbunden ist (Astra, E14-020). Am Mac ist eine neue nach dem Einrichten das einzige Zeichen.
           const on = !!used || (!target && !!first && !!setup && (first.createdAt ?? 0) >= setup.at);
-          const text = shown && !on ? whereToPaste(c.id) : first ? `It saved a memory: “${first.title}”` : used ? "It can look things up here and save what it learns."
+          const text = shown && !on ? whereToPaste(c.id, target ? "server" : "mac") : first ? `It saved a memory: “${first.title}”` : used ? "It can look things up here and save what it learns."
             : "It reads your workspace and saves memories. It can’t change your pages.";
           return <SetupRow key={c.id} testID={`setup-app-${c.id}`} mark={<ModelLogo model={c.id} size={20} />} title={c.name} text={mac && !shown && !first ? "It works with Based while this app is open." : text}
             aside={on ? <Connected /> : <BasedButton label={shown ? "New setup" : "Connect"} ariaLabel={shown ? `New setup for ${c.name}` : `Connect ${c.name}`} variant={shown ? "ghost" : "secondary"} busy={busy === c.id} disabled={!!busy} onClick={() => void connect(c.id)} />}>

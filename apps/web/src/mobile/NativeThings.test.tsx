@@ -5,6 +5,7 @@ import { addMeetingContext, blockCommands as cmd, meetingInfo, MemoryPersistence
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { deviceNode } from "../shell/storage.js";
 import type { StoreClient } from "../worker/client.js";
 import type { NativeForm } from "./nativeForm.js";
 import { useNativeThings } from "./NativeThings.js";
@@ -280,6 +281,25 @@ it("vergisst einen Entwurf, den die Hand zurückgenommen hat", async () => {
   await lock();
   await t.tap("m");
   expect(t.value()).toBe("Kickoff");
+});
+
+it("ein Entwurf übersteht das Ende der App", async () => {
+  deviceNode.set("device");
+  const t = mount(), held = () => Object.keys(localStorage).map((k) => localStorage.getItem(k)).join();
+  await t.tap("m");
+  await t.act("set", "text", "Kickoff with Ada");
+  t.show(true);
+  await settle();
+  end();
+  // Der Tab ist weg, nur das Gerät weiß es noch.
+  sessionStorage.clear();
+  expect(held()).toContain("Kickoff with Ada");
+  const next = mount();
+  await next.tap("m");
+  expect(next.value()).toBe("Kickoff with Ada");
+  await next.act("save");
+  expect(next.text("m")).toBe("Kickoff with Ada");
+  expect(held()).not.toContain("Kickoff with Ada");
 });
 
 it("meldet erst nach der Antwort, dass es keine Datenbank gibt, und beginnt ohne die Treffer des vorigen Blatts", async () => {

@@ -1,6 +1,6 @@
 // BSD-155: kleine Bausteine der Datenbank-Oberfläche: Popover (mit Stapel, Escape, Klick außerhalb),
 // Menüeinträge, Icons (2-px-Strich, 24er-Raster, runde Enden), Options-Pillen.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { RUN_ROW_PROPERTIES, RUN_ROW_STATUSES, runRowStatusOption, type PropertySchema } from "@based/core";
 import { circleOf, PriorityIcon, priorityOf, StatusCircle, type CircleState } from "@based/ui";
@@ -284,7 +284,7 @@ export function usePopover(): [Anchor | null, (a: Anchor) => void, () => void] {
 }
 
 export function MenuItem({ icon, children, onClick, selected, danger, disabled, hint, testID, more, autoFocus, label }: {
-  icon?: ReactNode; children: ReactNode; onClick?: () => void; selected?: boolean; danger?: boolean; disabled?: boolean; hint?: ReactNode; testID?: string;
+  icon?: ReactNode; children: ReactNode; onClick?: (e: MouseEvent<HTMLButtonElement>) => void; selected?: boolean; danger?: boolean; disabled?: boolean; hint?: ReactNode; testID?: string;
   /** Die Zeile öffnet eine Unterseite: Pfeil am Ende. */
   more?: boolean;
   /** Fokus beim Einblenden (Wechsel zwischen Übersicht und Unterseite). */

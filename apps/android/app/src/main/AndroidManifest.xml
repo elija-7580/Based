@@ -17,6 +17,7 @@
 
     <queries>
         <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
+        <intent><action android:name="android.speech.RecognitionService" /></intent>
     </queries>
 
     <!-- allowBackup: the workspace belongs to its owner. Nothing of it goes to a cloud nobody asked for. -->

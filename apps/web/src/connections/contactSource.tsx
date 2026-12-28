@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
-import { BasedButton, BasedField, BasedPicker } from "@based/ui/astryx";
+import { BasedButton, BasedCheck, BasedField, BasedPicker } from "@based/ui/astryx";
 import { withOperation } from "@based/brain/mail";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { copyText } from "../shell/copyText.js";
-import { googleSetupPrompt, secretSetupPrompt } from "./setupPrompt.js";
+import { googleSetupPrompt, microsoftSetupPrompt, secretSetupPrompt } from "./setupPrompt.js";
 import { SetupPrompt } from "./SetupPromptButton.js";
 import { isTauri } from "../desktop.js";
 import { serverAccess } from "../mail/store.js";
@@ -13,8 +13,14 @@ import { ConnectionForm } from "./builtin.js";
 import { googleClientProblem, waitAtServer } from "./oauth.js";
 import type { ConnectionItem, ConnectionOffer, ConnectionSource } from "./sources.js";
 
-const providers = { google: "Google Contacts", icloud: "iCloud Contacts", infomaniak: "Infomaniak Contacts" };
+const providers = { google: "Google Contacts", icloud: "iCloud Contacts", microsoft: "Outlook Contacts", infomaniak: "Infomaniak Contacts", fastmail: "Fastmail Contacts", carddav: "Other contacts account" };
 type Provider = keyof typeof providers;
+/** Anbieter mit App-Passwort: wo man es anlegt. */
+const passwords = {
+  icloud: { provider: "Apple Account", url: "https://account.apple.com/" },
+  infomaniak: { provider: "Infomaniak Manager", url: "https://manager.infomaniak.com/" },
+  fastmail: { provider: "Fastmail", url: "https://app.fastmail.com/settings/security/apps" },
+} as const;
 type Server = NonNullable<Awaited<ReturnType<typeof serverAccess>>>;
 interface Account {
   id: string; provider?: Provider; gmailAccountID?: string; name: string; user: string; enabled: boolean;
@@ -35,22 +41,40 @@ async function request<T>(server: Server, path: string, method = "GET", payload?
   return await response.json() as T;
 }
 
-/** Hat der Server schon einen Google-Client hinterlegt (BASED_GMAIL_CLIENT_ID, derselbe wie für Gmail)? */
-export async function sharedGoogleClient(server: Pick<Server, "url" | "token">, fetcher: typeof fetch = (...a) => fetch(...a)): Promise<boolean> {
+/** Kennt der Server schon einen Client für diesen Anbieter (bei Google derselbe wie für Gmail)? */
+export async function sharedClient(server: Pick<Server, "url" | "token">, provider: "google" | "microsoft", fetcher: typeof fetch = (...a) => fetch(...a)): Promise<boolean> {
   try {
-    const response = await fetcher(server.url.replace(/\/+$/, "") + source + "google/client",
+    const response = await fetcher(server.url.replace(/\/+$/, "") + source + provider + "/client",
       { headers: { Authorization: "Bearer " + server.token }, redirect: "error", cache: "no-store" });
     return response.ok && ((await response.json()) as { configured?: unknown }).configured === true;
   } catch { return false; }
 }
 
-/** Client-ID und Secret nur abfragen, wenn der Server keinen Client hat oder ein anderer gewünscht ist. */
-export const needsGoogleClient = (google: boolean, configured: boolean, manual: boolean): boolean => google && (manual || !configured);
+/** Einen eigenen Client nur abfragen, wenn der Server keinen hat oder ein anderer gewünscht ist. */
+export const needsClient = (oauth: boolean, configured: boolean, manual: boolean): boolean => oauth && (manual || !configured);
 
-function ContactForm({ provider, onDone, onCancel }: {
-  provider: Provider; onDone(message?: string): void; onCancel(): void;
+/** Seite von Microsoft, auf der man den Code eingibt; eine andere Adresse öffnet Based nicht. */
+export function microsoftPage(url: string): string {
+  const u = URL.canParse(url) ? new URL(url) : undefined;
+  if (!u || u.protocol !== "https:" || !/(?:^|\.)(?:microsoft\.com|microsoftonline\.com|live\.com)$/.test(u.hostname)) throw new Error("Invalid Microsoft sign-in address.");
+  return u.href;
+}
+
+interface DeviceCode { state: string; code: string; url: string; intervalMs: number; expiresMs: number }
+
+async function openPage(url: string) {
+  if (isTauri()) await (await import("@tauri-apps/plugin-opener")).openUrl(url);
+  else window.open(url, "_blank", "noopener,noreferrer");
+}
+
+function ContactForm({ provider, first, onDone, onCancel }: {
+  provider: Provider; /** Es ist das erste Adressbuch: dann läuft der Abgleich gleich los. */ first: boolean; onDone(message?: string): void; onCancel(): void;
 }) {
-  const google = provider === "google";
+  const google = provider === "google", microsoft = provider === "microsoft", carddav = provider === "carddav";
+  const [address, setAddress] = useState("");
+  const [device, setDevice] = useState<DeviceCode>();
+  const [choice, setChoice] = useState<boolean>();
+  const start = choice ?? first;
   const [copied, setCopied] = useState(false);
   const [server, setServer] = useState<Server>();
   const [user, setUser] = useState("");
@@ -71,23 +95,56 @@ function ContactForm({ provider, onDone, onCancel }: {
       if (!s) return setFailure("Connect a Based server in Settings → Sync before adding an address book.");
       setServer(s);
       // Ältere Server kennen die Frage nicht (404): dann bleibt es beim Formular mit Client-ID und Secret.
-      if (google) void sharedGoogleClient(s).then(setConfigured);
+      if (google || microsoft) void sharedClient(s, google ? "google" : "microsoft").then(setConfigured);
     });
     return () => abort.current?.abort();
-  }, [google]);
-  const ask = needsGoogleClient(google, configured, manual);
+  }, [google, microsoft]);
+  const ask = needsClient(google || microsoft, configured, manual);
   const redirect = server ? server.url.replace(/\/+$/, "") + "/oauth/callback" : "";
-  const problem = ask ? googleClientProblem(user) : undefined;
+  const problem = ask && google ? googleClientProblem(user) : undefined;
+  /** Verbunden: auf Wunsch gleich einschalten. Scheitert das, steht die Verbindung trotzdem und die Zeile sagt, woran es liegt. */
+  const finish = async (added: Account, stop: AbortController) => {
+    if (!start || !server) return onDone("Address book connected. Sync is paused: choose Manage → Enable sync in its row when you’re ready.");
+    const on = await request<Account>(server, sync + "/" + encodeURIComponent(added.id), "PUT", { enabled: true }).catch(() => undefined);
+    if (stop.signal.aborted) return;
+    onDone(!on || on.error ? "Address book connected, but the first sync did not finish. Based tries again in a few minutes."
+      : `Address book connected. ${on.linked === 1 ? "1 person is" : `${on.linked} people are`} in step.`);
+  };
   const save = async () => {
-    if (!server || busy) return;
+    if (!server) return;
+    if (device) {
+      // Der Klick kopiert und öffnet zugleich: auf der Seite von Microsoft fehlt dann nur noch das Einfügen.
+      const opened = openPage(device.url);
+      setCopied(await copyText(device.code));
+      return void opened.catch(() => setFailure(`Open ${device.url} yourself and enter the code.`));
+    }
+    if (busy) return;
     setFailure(undefined);
     setBusy(true);
     const stop = new AbortController();
     abort.current = stop;
     let popup: Window | null = null;
     let look: ReturnType<typeof setInterval> | undefined;
+    let added: Account | { choices: Book[] };
     try {
-      if (google) {
+      if (microsoft) {
+        const code = await request<DeviceCode>(server, source + "microsoft/start", "POST", ask ? { clientID: user.trim() } : {});
+        code.url = microsoftPage(code.url);
+        if (stop.signal.aborted) return;
+        setDevice(code);
+        setBusy(false);
+        const until = Date.now() + code.expiresMs;
+        for (;;) {
+          await new Promise((next) => setTimeout(next, code.intervalMs));
+          if (stop.signal.aborted) return;
+          if (Date.now() > until) throw new Error("The code has expired. Start again.");
+          const answer = await request<Account | { pending: true }>(server, source + "microsoft/finish", "POST", { state: code.state })
+            // Ein Aussetzer im Netz beendet die Anmeldung nicht; eine Antwort des Servers schon.
+            .catch((e: Error & { status?: number }) => { if (e.status === undefined || e.status >= 500) return { pending: true as const }; throw e; });
+          if (!("pending" in answer)) { added = answer; break; }
+        }
+        setBusy(true);
+      } else if (google) {
         if (!isTauri()) {
           popup = window.open("about:blank", "_blank", "popup,width=520,height=720");
           if (!popup) throw new Error("Allow the Google sign-in window and try again.");
@@ -106,61 +163,87 @@ function ContactForm({ provider, onDone, onCancel }: {
         const code = await waitAtServer(server, grant.state, stop.signal);
         setWaits(false);
         if (stop.signal.aborted) return;
-        await request(server, source + "google/finish", "POST", { state: grant.state, code });
+        added = await request<Account>(server, source + "google/finish", "POST", { state: grant.state, code });
       } else {
-        const added = await request<Account | { choices: Book[] }>(server, source + "carddav", "POST",
-          { provider, user, password: secret, ...(book ? { book } : {}) });
+        added = await request<Account | { choices: Book[] }>(server, source + "carddav", "POST",
+          { provider, user, password: secret, ...(carddav ? { server: address } : {}), ...(book ? { book } : {}) });
         if ("choices" in added) {
           setBooks(added.choices);
           setBook(added.choices[0]?.id ?? "");
           return;
         }
       }
-      if (!stop.signal.aborted) onDone("Address book connected. Sync is paused: choose Manage → Enable sync in its row when you’re ready.");
+      popup?.close();
+      if (!stop.signal.aborted && !("choices" in added)) await finish(added, stop);
     } catch (e) {
+      if (!stop.signal.aborted) setDevice(undefined);
       if (!stop.signal.aborted) setFailure(e instanceof Error ? e.message : "Unable to connect this address book.");
     } finally { clearInterval(look); popup?.close(); setBusy(false); setWaits(false); setShut(false); }
   };
+  const other = (setter: (value: string) => void) => (value: string) => { setter(value); setFailure(undefined); setBooks(undefined); setBook(""); };
+  const hosted = provider === "icloud" || provider === "infomaniak" || provider === "fastmail" ? passwords[provider] : undefined;
+  const ready = google ? !ask || (!!secret && !!user.trim() && !problem) : microsoft ? !ask || !!user.trim()
+    : !!secret && (carddav ? !!user.trim() && !!address.trim() : user.includes("@"));
+  if (device) return (
+    <ConnectionForm submit={copied ? "Open Microsoft again" : "Copy code and open Microsoft"} busy={busy} onSubmit={() => void save()} onCancel={onCancel}>
+      <p className="t-desc">Enter this code on Microsoft’s page and sign in there. Based continues by itself.</p>
+      <BasedField label="Code" value={device.code} readOnly />
+      <p className="t-desc" role="status">{copied ? "Code copied. Waiting for you to finish at Microsoft…" : "Waiting for you to sign in at Microsoft…"}</p>
+      {failure ? <p className="t-desc" role="alert">{failure}</p> : null}
+    </ConnectionForm>
+  );
   return (
-    <ConnectionForm submit={google ? "Sign in with Google" : "Connect address book"} busy={busy} waits={waits}
-      disabled={!server || (google && !ask ? false : !secret || !user.trim() || (google ? !!problem : !user.includes("@")))}
-      onSubmit={() => void save()} onCancel={onCancel}>
+    <ConnectionForm submit={google ? "Sign in with Google" : microsoft ? "Sign in with Microsoft" : "Connect address book"} busy={busy} waits={waits}
+      disabled={!server || !ready} onSubmit={() => void save()} onCancel={onCancel}>
       {google ? <p className="t-desc">For Gmail and Contacts with one sign-in, connect Gmail instead and include Contacts there.</p>
-        : provider === "icloud" ? <p className="t-desc">Already connected iCloud Mail and Calendar? Then choose Manage → Enable contact sync in its row. No second password.</p> : null}
-      <p className="t-desc">Contacts only. Sync starts paused: turn it on in the row’s menu to sync with People. Your Based server stores the sign-in encrypted.</p>
-      {google && !ask ? <>
-        <p className="t-desc" data-testid="contacts-google-shared">Your Based server already has a Google client, the one Gmail uses. Sign in once; no client ID or secret needed here.</p>
-        <BasedButton variant="ghost" disabled={busy} label="Use a different Google client" onClick={() => setManual(true)} />
-      </> : google ? <>
+        : provider === "icloud" ? <p className="t-desc">Already connected iCloud Mail and Calendar? Then choose Manage → Enable contact sync in its row. No second password.</p>
+        : provider === "fastmail" ? <p className="t-desc">Already connected Fastmail Mail and Calendar? Then choose Manage → Enable contact sync in its row. No second password.</p>
+        : microsoft ? <p className="t-desc">For Outlook.com, Hotmail and Microsoft 365. Syncs your main contacts folder.</p>
+        : carddav ? <p className="t-desc">For Nextcloud, mailbox.org and any other server with CardDAV.</p> : null}
+      <p className="t-desc">Contacts only. Your Based server stores the sign-in encrypted. Deletions always wait for your approval.</p>
+      {(google || microsoft) && !ask ? <>
+        <p className="t-desc" data-testid={`contacts-${provider}-shared`}>{google ? "Your Based server already has a Google client, the one Gmail uses. Sign in once; no client ID or secret needed here."
+          : "You sign in on Microsoft’s own page with a short code. Based never sees your password."}</p>
+        <BasedButton variant="ghost" disabled={busy} label={google ? "Use a different Google client" : "Use your own Microsoft app"} onClick={() => setManual(true)} />
+      </> : google || microsoft ? <>
         {configured ? <BasedButton variant="ghost" disabled={busy} label="Use configured client" onClick={() => { setManual(false); setUser(""); setSecret(""); }} /> : null}
-        <p className="t-desc">Enable the People API in <a href="https://console.cloud.google.com/apis/library/people.googleapis.com" target="_blank" rel="noopener noreferrer">Google Cloud</a>. Create a web OAuth client and register this redirect address.</p>
-        <SetupPrompt disabled={busy} text={googleSetupPrompt({ app: "Based", redirect, scopes: ["https://www.googleapis.com/auth/contacts"], apis: ["People API"] })} />
-        {redirect ? <div>
-          <p className="t-desc" style={{ overflowWrap: "anywhere", userSelect: "text" }}>{redirect}</p>
-          <BasedButton variant="secondary" label={copied ? "Copied" : "Copy redirect address"} onClick={() => void copyText(redirect).then(setCopied)} />
-        </div> : null}
-      </> : <><p className="t-desc">Use your account email and an app password from {provider === "icloud" ?
-        <a href="https://account.apple.com/" target="_blank" rel="noopener noreferrer">Apple Account</a> :
-        <a href="https://manager.infomaniak.com/" target="_blank" rel="noopener noreferrer">Infomaniak Manager</a>}.</p>
-        <SetupPrompt disabled={busy} text={secretSetupPrompt({ kind: "app password", provider: provider === "icloud" ? "Apple Account" : "Infomaniak", url: provider === "icloud" ? "https://account.apple.com/" : "https://manager.infomaniak.com/" })} /></>}
-      {google && !ask ? null : <>
-        <BasedField label={google ? "Web client ID" : "Account email"} type={google ? "text" : "email"} value={user}
-          onChange={(value) => { setUser(value); setFailure(undefined); setBooks(undefined); setBook(""); }}
-          autoFocus autoComplete="off" required disabled={busy} {...(problem ? { error: problem } : {})} />
-        <BasedField label={google ? "Client secret" : "App password"} type="password" value={secret}
-          onChange={(value) => { setSecret(value); setFailure(undefined); }} autoComplete="off" required disabled={busy} />
+        {google ? <>
+          <p className="t-desc">Google asks every server for its own client. This is a one-time setup, and Gmail and Google Calendar can use it too. Enable the People API in <a href="https://console.cloud.google.com/apis/library/people.googleapis.com" target="_blank" rel="noopener noreferrer">Google Cloud</a>, create a web OAuth client and register this redirect address.</p>
+          <SetupPrompt disabled={busy} text={googleSetupPrompt({ app: "Based", redirect, scopes: ["https://www.googleapis.com/auth/contacts"], apis: ["People API"] })} />
+          {redirect ? <div>
+            <p className="t-desc" style={{ overflowWrap: "anywhere", userSelect: "text" }}>{redirect}</p>
+            <BasedButton variant="secondary" label={copied ? "Copied" : "Copy redirect address"} onClick={() => void copyText(redirect).then(setCopied)} />
+          </div> : null}
+          <p className="t-desc">Only need them once? Export a vCard from Google Contacts and choose Import people… in People. No setup needed.</p>
+        </> : <>
+          <p className="t-desc">Microsoft needs a one-time app registration for your server, without a secret. In <a href="https://entra.microsoft.com/" target="_blank" rel="noopener noreferrer">Microsoft Entra</a>, register an app for work, school and personal accounts, then turn on “Allow public client flows” under Authentication.</p>
+          <SetupPrompt disabled={busy} secret={false} text={microsoftSetupPrompt("Based")} />
+        </>}
+      </> : hosted ? <><p className="t-desc">Use your account email and an app password from <a href={hosted.url} target="_blank" rel="noopener noreferrer">{hosted.provider}</a>, not your normal password.</p>
+        <SetupPrompt disabled={busy} text={secretSetupPrompt({ kind: "app password", provider: hosted.provider, url: hosted.url })} /></> : null}
+      {carddav ? <BasedField label="Server address" value={address} onChange={other(setAddress)} placeholder="cloud.example.com" autoFocus autoComplete="off" required disabled={busy}
+        hint="The server name is enough for Nextcloud. Otherwise paste the CardDAV address from your provider." /> : null}
+      {(google || microsoft) && !ask ? null : <>
+        <BasedField label={google ? "Web client ID" : microsoft ? "Application (client) ID" : carddav ? "User name" : "Account email"} type={hosted ? "email" : "text"} value={user}
+          onChange={other(setUser)} autoFocus={!carddav} autoComplete="off" required disabled={busy} {...(problem ? { error: problem } : {})} />
+        {microsoft ? null : <BasedField label={google ? "Client secret" : "App password"} type="password" value={secret}
+          onChange={(value) => { setSecret(value); setFailure(undefined); }} autoComplete="off" required disabled={busy} />}
       </>}
       {books ? <BasedPicker label="Address book" value={book} onChange={setBook} disabled={busy} options={books.map((b) => ({ id: b.id, label: b.name }))} /> : null}
+      <BasedCheck label="Start syncing right away" checked={start} onChange={setChoice} disabled={busy}
+        description={first ? "People and this address book are kept in step, both ways." : "You already sync another address book. Its people would be uploaded here too, and the other way round."} />
       {waits ? <p className="t-desc" role="status">{shut ? "The sign-in window looks closed. If you finished signing in, this takes a moment. Otherwise cancel and start again." : "Finish signing in with Google in the other window."}</p> : null}
       {failure ? <p className="t-desc" role="alert">{failure}</p> : null}
     </ConnectionForm>
   );
 }
 
+const CALENDAR_LOGINS: ReadonlySet<string> = new Set(["account:icloud", "account:fastmail", "caldav:infomaniak", "caldav:other"]);
+
 export function contactsConnectionSource(): ConnectionSource & { withSharedContacts(item: ConnectionItem): ConnectionItem } {
   let version = 0, outstanding = 0;
   let accounts: Account[] = [];
-  let from: string | undefined, offline = false, unseen = false;
+  let from: string | undefined, offline = false, unseen = false, loaded = false;
   const listeners = new Set<() => void>();
   const refresh = async () => {
     const revision = ++outstanding;
@@ -174,6 +257,7 @@ export function contactsConnectionSource(): ConnectionSource & { withSharedConta
     unseen = failed;
     offline = failed && same;
     if (!offline) accounts = data?.accounts ?? [];
+    loaded = !!data;
     version++;
     for (const fn of listeners) fn();
   };
@@ -183,23 +267,28 @@ export function contactsConnectionSource(): ConnectionSource & { withSharedConta
     await request(server, path, method, payload);
     await refresh();
   };
+  const subscribe = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
+  // Nur wenn feststeht, dass noch kein Adressbuch abgleicht: ein zweites bekäme sonst ungefragt die Leute aus dem ersten.
+  const first = () => loaded && !accounts.some((a) => a.enabled || a.linked > 0);
+  const forms = Object.fromEntries((Object.keys(providers) as Provider[]).map((provider) => [provider, ({ onDone, onCancel }: { onDone(message?: string): void; onCancel(): void }) =>
+    <ContactForm provider={provider} first={useSyncExternalStore(subscribe, first)} onCancel={onCancel} onDone={(message) => { void refresh(); onDone(message); }} />])) as unknown as Record<Provider, ConnectionOffer["Form"]>;
   return {
-    id: "contacts", subscribe: (fn) => { listeners.add(fn); return () => { listeners.delete(fn); }; },
+    id: "contacts", subscribe,
     getVersion: () => version, refresh: () => { void refresh(); }, unreachable: () => (unseen ? "Address books" : undefined),
     offers: () => (Object.keys(providers) as Provider[]).map((provider): ConnectionOffer => ({
       id: "contacts:" + provider, group: "accounts", name: providers[provider], icon: "person",
       purpose: "Sync one address book with People in both directions. Review deletions before applying them.",
-      access: "write", how: provider === "google" ? "1 server sign-in" : provider === "icloud" ? "Standalone app password" : "App password", keywords: ["carddav", "contacts", "people", "phone"],
-      Form: ({ onDone, onCancel }) => <ContactForm provider={provider} onCancel={onCancel}
-        onDone={(message) => { void refresh(); onDone(message); }} />,
+      access: "write", how: provider === "google" ? "1 server sign-in" : provider === "microsoft" ? "Sign-in with a code" : provider === "icloud" ? "Standalone app password" : "App password", keywords: ["carddav", "contacts", "people", "phone"],
+      Form: forms[provider],
     })),
     // Link by server ID, never by an editable display name. No implicit two-way sync.
     withSharedContacts(item) {
       const google = item.offerID === "mail:google";
-      if (!google && item.offerID !== "account:icloud") return item;
+      // Jede Kalender-Anmeldung über CalDAV öffnet beim selben Anbieter auch das Adressbuch (contacts-sync.ts am Server).
+      if (!google && !CALENDAR_LOGINS.has(item.offerID ?? "")) return item;
       const account = google ? accounts.find(a => a.provider === "google" && a.gmailAccountID && "mail:" + a.gmailAccountID === item.id)
         : accounts.find(a => !a.provider && "caldav:" + a.id === item.id);
-      if (!account || (!google && !account.enabled && accounts.some(a => a.provider === "icloud" && a.user.toLowerCase() === account.user.toLowerCase()))) return item;
+      if (!account || (!google && !account.enabled && accounts.some(a => a.provider && !a.gmailAccountID && a.provider !== "google" && a.provider !== "microsoft" && a.user.toLowerCase() === account.user.toLowerCase()))) return item;
       const prefix = google ? "contacts-google-" : "contacts-";
       const path = sync + "/" + encodeURIComponent(account.id);
       const status = offline ? "Contacts: the server could not be reached" : !account.enabled ? "Contacts off" : account.report?.held ? "Review deletions in People" : account.error || "Contacts · " + account.linked + " linked";
@@ -210,7 +299,7 @@ export function contactsConnectionSource(): ConnectionSource & { withSharedConta
           ? { id: prefix + "pause", label: "Pause contact sync", run: () => run(path, "PUT", { enabled: false }) }
           : { id: prefix + "enable", label: "Enable contact sync", confirmTitle: "Enable contact sync for", danger: true,
               confirm: google ? "Sync People and Google Contacts in both directions. Contacts from other accounts can be uploaded. Deletions wait for your approval."
-                : "Use this calendar login to sync People and iCloud Contacts in both directions. This can upload contacts from other accounts and propagate changes and deletions.",
+                : "Use this calendar login to sync People and the contacts of this account in both directions. This can upload contacts from other accounts and propagate changes and deletions.",
               run: () => run(path, "PUT", { enabled: true }) }],
       };
     },

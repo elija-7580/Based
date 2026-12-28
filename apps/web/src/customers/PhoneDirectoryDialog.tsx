@@ -107,19 +107,20 @@ function PhoneDirectoryDialogContent({ onClose, onConnections }: { onClose: () =
   const connect = (id: string) => { connectIntent.set(id); onConnections(); };
 
   return (
-    <BasedDialog open onClose={onClose} title="Contacts on your phone" width={520} testID="phone-dialog"
-      subtitle="Keep the people in Based and the Contacts app on your iPhone and Mac in step, both ways. Nothing to set up on the phone."
+    <BasedDialog open onClose={onClose} title="Sync contacts" width={520} testID="phone-dialog"
+      subtitle="Keep the people in Based in step with your address book, both ways. With iCloud they also appear in the Contacts app on your iPhone and Mac."
       actions={<BasedButton label="Done" variant={accounts?.some((a) => a.enabled) || !accounts?.length ? "primary" : "secondary"} onClick={onClose} />}>
       {problem ? <p className="t-desc" role="alert">{problem}</p> : null}
       {unloaded ? <BasedButton label="Try again" onClick={() => void load()} /> : null}
 
       {accounts && !unloaded ? (
         <section className="phone-sync" data-testid={accounts.length ? "phone-sync-add" : "phone-sync-empty"}>
-          {accounts.length ? null : <p className="t-desc">Add your iCloud account under Connections, or choose Google or Infomaniak. Each address book starts paused.</p>}
+          {accounts.length ? null : <p className="t-desc">Choose where your contacts are. You sign in once, then Based keeps both sides in step.</p>}
           <span className="phone-sync-actions">
-            <BasedButton label="Add iCloud…" onClick={() => connect("contacts:icloud")} />
+            <BasedButton label="iCloud…" onClick={() => connect("contacts:icloud")} />
             <BasedButton label="Google…" onClick={() => connect("contacts:google")} />
-            <BasedButton label="Infomaniak…" onClick={() => connect("contacts:infomaniak")} />
+            <BasedButton label="Outlook…" onClick={() => connect("contacts:microsoft")} />
+            <BasedButton label="Other…" ariaLabel="Other contact providers…" onClick={() => connect("part:contacts")} />
           </span>
           <p className="t-desc">Turning on sync copies people in both directions. People with an email address or phone number can be uploaded to each enabled account.</p>
         </section>
@@ -148,7 +149,7 @@ function PhoneDirectoryDialogContent({ onClose, onConnections }: { onClose: () =
         </section>
       ))}
       {accounts?.length ? (
-        <p className="t-desc">New contacts on your phone appear in People; people you add here with a phone number or email appear on your phone. Edits go both ways; when both sides change the same field, the phone wins. Photos, addresses and extra numbers stay on the phone.</p>
+        <p className="t-desc">New contacts in your address book appear in People; people you add here with a phone number or email appear there. Edits go both ways; when both sides change the same field, the address book wins. Photos, addresses and extra numbers stay in the address book.</p>
       ) : null}
 
       {!readOnly ? (
@@ -195,12 +196,12 @@ function PhoneDirectoryDialogContent({ onClose, onConnections }: { onClose: () =
 export function reportLine(r: SyncReport): string {
   const parts: string[] = [];
   const n = (k: number, one: string, many: string) => (k === 1 ? one : many.replace("#", String(k)));
-  if (r.added) parts.push(n(r.added, "1 contact came from your phone", "# contacts came from your phone"));
-  if (r.addedOnPhone) parts.push(n(r.addedOnPhone, "1 person went to your phone", "# people went to your phone"));
+  if (r.added) parts.push(n(r.added, "1 contact came from your address book", "# contacts came from your address book"));
+  if (r.addedOnPhone) parts.push(n(r.addedOnPhone, "1 person went to your address book", "# people went to your address book"));
   if (r.updated + r.updatedOnPhone) parts.push(n(r.updated + r.updatedOnPhone, "1 edit carried over", "# edits carried over"));
-  if (r.archived) parts.push(n(r.archived, "1 person archived (deleted on your phone)", "# people archived (deleted on your phone)"));
-  if (r.deletedOnPhone) parts.push(n(r.deletedOnPhone, "1 contact removed from your phone", "# contacts removed from your phone"));
-  const waiting = [r.held?.inBased ? `${r.held.inBased} in Based` : "", r.held?.onPhone ? `${r.held.onPhone} on your phone` : ""].filter(Boolean).join(" and ");
+  if (r.archived) parts.push(n(r.archived, "1 person archived (deleted in your address book)", "# people archived (deleted in your address book)"));
+  if (r.deletedOnPhone) parts.push(n(r.deletedOnPhone, "1 contact removed from your address book", "# contacts removed from your address book"));
+  const waiting = [r.held?.inBased ? `${r.held.inBased} in Based` : "", r.held?.onPhone ? `${r.held.onPhone} in your address book` : ""].filter(Boolean).join(" and ");
   const done = parts.length ? `Last change: ${parts.join(", ")}.` : "";
   if (r.held) return [done, waiting ? `Deletions waiting for your OK: ${waiting}.` : "Deletions are waiting for your OK."].filter(Boolean).join(" ");
   return done || "Everything is in step.";

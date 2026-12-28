@@ -12,6 +12,7 @@ import "./home.css";
 import { useBackgroundWork } from "./BackgroundWork.js";
 import { keptForm } from "../shell/keptForm.js";
 import type { StoreClient } from "../worker/client.js";
+import { commandVisible } from "../shell/beta.js";
 import { changeProject } from "./projectChange.js";
 import { PROJECT_RULES, projectRuleError, toggleProjectRule } from "./projectPolicy.js";
 
@@ -51,6 +52,7 @@ function ProjectEditDialogContent({ client, project, onClose: closed }: { client
   const [status, setStatus] = useState<ProjectStatus>(project.data.status);
   const initialBudget = String(initial.data.budgetEUR ?? "");
   const [budget, setBudget] = useState(initialBudget);
+  const [folder, setFolder] = useState(initial.data.codeFolder ?? "");
   const [error, setError] = useState<string>();
   /** Speichern gescheitert. Nach einem Widerspruch gilt für den nächsten Versuch der Stand von jetzt: ersetzt wird erst mit dem zweiten „Save“. */
   const [problem, setProblem] = useState<string>();
@@ -65,6 +67,7 @@ function ProjectEditDialogContent({ client, project, onClose: closed }: { client
       ...(goal !== (initial.data.goal ?? "") ? { goal: goal.trim() } : {}),
       ...(status !== initial.data.status ? { status } : {}),
       ...(budget !== initialBudget && budgetValue !== undefined ? { budgetEUR: budgetValue } : {}),
+      ...(folder.trim() !== (initial.data.codeFolder ?? "") ? { codeFolder: folder.trim() } : {}),
       ...(backgroundChanged ? { backgroundTasks } : {}),
       ...(autoReview !== (initial.data.autoReview === true) ? { autoReview } : {}),
       ...(rulesChanged ? { permissions: rules } : {}),
@@ -81,6 +84,8 @@ function ProjectEditDialogContent({ client, project, onClose: closed }: { client
       <BasedField label="Budget (€)" value={budget} onChange={setBudget} inputMode="decimal" placeholder="No limit"
         hint="Monthly limit for the main agent and all specialists in this project. Enter 0 to stop paid runs or leave blank for no project limit."
         {...(budget !== initialBudget && budgetValue === undefined ? { error: "Enter an amount like 20 or 12.50, or leave it empty." } : {})} />
+      {commandVisible("coding") ? <BasedField label="Code folder" value={folder} onChange={setFolder} placeholder="/home/me/code/project"
+        hint="Where the project's code is on the computer your coding agents run on. Tasks in this project then offer “Start coding”." /> : null}
       <section className="panel-box" aria-label="Background work">
         <BasedCheck label="Run project requests on the server" checked={backgroundTasks} disabled={!backgroundTasks && !background.data?.enabled} onChange={setBackgroundTasks} />
         <span className="t-desc">{background.data?.enabled ? "The server handles new requests while this app is closed. Switching this off pauses pending server work." :

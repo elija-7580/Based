@@ -70,7 +70,7 @@ test("Plan-Modus: Änderung wird gesammelt, „Run plan“ führt sie aus und ke
   await page.keyboard.press(`${mod}+j`);
   const panel = page.getByTestId("chat-panel");
   await panel.getByRole("button", { name: /Ask before edits/ }).click();
-  await panel.getByRole("option", { name: /Plan first/ }).click();
+  await page.getByRole("menuitem", { name: /Plan first/ }).click();
   await ask(page, "Plane eine Reiseseite");
   const plan = panel.getByTestId("chat-plan");
   await expect(plan).toContainText("Plan ready: 1 change");

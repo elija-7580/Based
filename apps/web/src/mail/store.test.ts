@@ -5,7 +5,7 @@ import { syncConfig } from "../shell/storage.js";
 import { MailError, type MailAccount, type MailApi, type MailChanges, type MailEvent, type MailMessage, type MailThreadSummary } from "@based/brain/mail";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DraftsSessionOnly, type DraftKeeper, type KeptDraft } from "./draftKeeper.js";
-import { draftHasText, MailStore, NEW_DRAFT, PAGE_SIZE, pickServer, queryFor } from "./store.js";
+import { chooseSender, draftHasText, draftSender, MailStore, NEW_DRAFT, PAGE_SIZE, pickServer, queryFor, senderChoice } from "./store.js";
 
 const account: MailAccount = { id: "a", name: "Work", email: "ann@work.example", user: "ann@work.example", imap: { host: "imap", port: 993, secure: true }, smtp: { host: "smtp", port: 465, secure: true }, state: "connected", unread: 0 };
 
@@ -593,6 +593,27 @@ describe("Call follow-up from a draft", () => {
     await store.open("t1");
     store.reviewCopy(message(9, { threadId: "t1", date: 2_000_000, from: { address: account.email }, folder: "Drafts", to: [{ address: "dana@example.org" }, { address: "kim@example.org" }], cc: [{ address: "lee@example.org" }], hasAttachments: true, attachments: [file] }));
     expect(store.getState().drafts[NEW_DRAFT]).toMatchObject({ to: "dana@example.org, kim@example.org", cc: "lee@example.org", showCc: true, included: ["f1"], original: { id: "m9" }, replyTo: "m1", savedAs: "m9" });
+  });
+  it("opens a draft written under another own address and keeps that address, unless the server cannot send it", async () => {
+    for (const sendAs of [true, undefined] as const) {
+      const f = fake();
+      f.api.folders = async () => [{ accountId: "a", path: "Drafts", name: "Drafts", role: "drafts", unread: 0, total: 1 }];
+      f.api.accounts = async () => [{ ...account, ...(sendAs ? { sendAs } : {}) }];
+      const store = await ready(f);
+      store.reviewCopy(message(1, { from: { name: "Alex", address: "alex@own.example" }, folder: "Drafts", to: [] }));
+      const now = () => store.getState().drafts[NEW_DRAFT]!, accounts = store.getState().accounts;
+      expect(store.getState().composing).toBe(NEW_DRAFT);
+      expect(draftSender(now(), accounts)).toEqual(sendAs && { name: "Alex", address: "alex@own.example" });
+      const input = { accountId: "a", to: [], subject: now().subject, text: now().text };
+      // Ohne die Adresse, die unter „From“ steht, geht nichts hinaus.
+      if (sendAs) expect(await store.saveDraft(NEW_DRAFT, input)).toBe(false);
+      const choice = senderChoice(now(), accounts);
+      expect(choice).toMatchObject({ shown: true, options: sendAs ? [{ label: "alex@own.example" }, { id: "a" }] : [{ id: "a" }] });
+      store.updateDraft(NEW_DRAFT, chooseSender(now(), "a"));
+      expect(draftSender(now(), accounts)).toBeUndefined();
+      store.updateDraft(NEW_DRAFT, chooseSender(now(), choice.value));
+      expect(draftSender(now(), accounts)?.address).toBe(sendAs && "alex@own.example");
+    }
   });
   it("waits for confirmation, retains failed mail, and separates write-back errors from send errors", async () => {
     const f = fake(), store = await ready(f);
@@ -1419,4 +1440,13 @@ describe("a draft that could not be kept on this device", () => {
     expect(store.getState().drafts.new?.text).toBe("Kept");
     store.dispose();
   });
+});
+
+it("aus Junk und Trash geöffnet, fragt die App nach den Mails dieses Ordners", async () => {
+  const f = fake(2), asked: unknown[] = [], thread = f.api.thread;
+  const store = new MailStore({ api: { ...f.api, thread: (id, opts) => { asked.push(opts); return thread(id, opts); } } });
+  await store.init();
+  await store.open("t1");
+  for (const view of ["junk", "trash"]) { store.select({ view }); await store.open("t1"); }
+  expect(asked).toEqual([{ drafts: false }, { drafts: false, folder: "junk" }, { drafts: false, folder: "trash" }]);
 });

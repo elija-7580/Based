@@ -448,6 +448,8 @@
 
 /* Kommentar an einer Textstelle: Farbe wie ein Textmarker, Knopf am Ende der Zeile (nicht daneben, damit er auch am Handy Platz hat) */
 ::highlight(based-comment) { background-color: color-mix(in srgb, var(--marker) 45%, transparent); text-decoration: underline var(--marker-strong); }
+/* Markiertes, zu dem der Chat gerade gefragt wird: sieht aus wie die Markierung, die der Browser mit dem Fokus wegnimmt */
+[data-asked] .bx2-field::highlight(based-asked), [data-asked] .bx2-field *::highlight(based-asked) { background-color: var(--selection-bg); }
 .bx2-comment-mark { flex: none; align-self: flex-start; display: flex; align-items: center; height: var(--row-line); margin-inline-start: var(--space-1); color: var(--muted); user-select: none; -webkit-user-select: none; }
 .bx2-comment-mark .bx-menu-icon { width: var(--icon-sm); height: var(--icon-sm); }
 
@@ -538,13 +540,6 @@ pre.bx2-file-preview { font-family: var(--font-mono); font-size: var(--type-data
 .bx2-file-table th { color: var(--muted); font-weight: 600; }
 .bx2-file-table td { border-top: 1px solid var(--line); }
 .bx2-file-more { display: block; margin-top: var(--space-1); color: var(--muted); font-family: var(--font-ui); font-size: var(--type-meta-size); user-select: none; -webkit-user-select: none; }
-
-/* Einfache Tabelle (nur Anzeige) */
-.bx2-table-wrap { overflow-x: auto; }
-.bx2-table { border-collapse: collapse; font-size: var(--type-ui-size); }
-.bx2-table td, .bx2-table th { min-width: 120px; padding: var(--space-1) var(--space-2); border: 1px solid var(--line); text-align: start; vertical-align: top; }
-.bx2-table th { font-weight: 600; }
-.bx2-table th:not([class*="Background"]) { background: var(--surface-soft); }
 
 .bx2-toc { display: flex; flex-direction: column; gap: var(--space-half); }
 .bx2-toc-item { padding: var(--space-half) var(--space-1); border: 0; border-radius: var(--radius-xs); background: transparent; color: var(--ink-2); font: inherit; text-align: left; cursor: pointer; text-decoration: underline; text-decoration-color: var(--line); }
@@ -680,12 +675,6 @@ pre.bx2-file-preview { font-family: var(--font-mono); font-size: var(--type-data
 .bx2-caption:placeholder-shown { opacity: 0; }
 .bx2-image:hover .bx2-caption:placeholder-shown, .bx2-caption:focus { opacity: 1; }
 
-/* E6: Tabelle bearbeiten */
-.bx2-cell { display: block; min-height: 1.5em; outline: none; }
-.bx2-table-tools { display: flex; gap: var(--space-1); margin-top: var(--space-1); opacity: 0; transition: opacity var(--duration-fast) var(--ease-out); }
-.bx2-table-wrap:hover .bx2-table-tools, .bx2-table-wrap:focus-within .bx2-table-tools { opacity: 1; }
-.bx2-table-add { padding: 0 var(--space-2); border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted); font-family: var(--font-ui); font-size: var(--type-meta-size); cursor: pointer; }
-.bx2-table-add:hover { background: var(--selected); color: var(--ink-2); }
 .bx2-url { display: flex; }
 .bx2-url .bx2-link-input { flex: 1 1 auto; }
 

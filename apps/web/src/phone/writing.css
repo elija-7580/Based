@@ -139,5 +139,5 @@ html[data-phone] .panel .page .page-title textarea.title-input {
 html[data-phone] .panel .page:not(.page-database) .meta-line { margin-top: 0; }
 /* „Add icon“ und „Add cover“ erscheinen nur beim Überfahren, „Assign to agent…“ steht am Handy unter „More“: ohne Icon
    bliebe über dem Titel eine leere Zeile mit unsichtbaren Knöpfen. */
-html[data-phone] .page-icon-row :is(.page-assign, .page-add-icon) { display: none; }
+html[data-phone] .page-icon-row :is(.page-assign, .page-add-icon, .page-sign) { display: none; }
 html[data-phone] .page-icon-row:not(:has(.page-icon, .page-comment-jump, .page-icon-picker)) { display: none; }

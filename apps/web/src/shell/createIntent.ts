@@ -10,8 +10,8 @@ import { useContext, useEffect, useRef } from "react";
 import { PaneTab } from "./areaSidebar.js";
 
 export type CreateKind = "task" | "person" | "company" | "event" | "file" | "agent" | "squad" | "routine" | "plan" | "project";
-/** Dazu, was die Hülle ohne Eintrag in „New…“ wünscht: einen leeren Chat. */
-export type CreateWish = CreateKind | "chat";
+/** Dazu, was die Hülle selbst anbietet: einen leeren Chat, eine eigene App. */
+export type CreateWish = CreateKind | "chat" | "app";
 
 const EVENT = "based:create";
 /** `tab`: die Ansicht, die gemeint ist. In der geteilten Ansicht können zwei dieselbe Art anlegen (Astra, E15-009). */

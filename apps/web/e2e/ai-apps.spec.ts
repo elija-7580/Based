@@ -79,7 +79,7 @@ test("BSD-581: This Mac – ohne Mac-App ein Hinweis, mit lokalem Server Schnips
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(text);
   }
   await dialog.getByRole("button", { name: "Copy setup for Claude Code" }).click();
-  await expect(dialog.getByTestId("ai-apps-setup-claude-code")).toContainText("claude mcp add --scope user based -- /Users/tester/.local/bin/based mcp");
+  await expect(dialog.getByTestId("ai-apps-setup-claude-code")).toContainText("/Users/tester/.local/bin/based connect claude");
   await expect(dialog.getByTestId("ai-apps-setup-claude-desktop")).toHaveCount(0);
 
   // Ziel „Server“ ohne eingestellten Server: ehrlicher Hinweis mit dem Weg dorthin
@@ -206,13 +206,14 @@ test("BSD-630: MCP-Adresse kopierbar – lokal auf der Seite und im Dialog, Serv
 
   await page.getByRole("button", { name: "Connect…" }).click();
   const dialog = page.getByTestId("ai-apps-dialog");
-  // Vorgewählt ist der Server, mit dem dieser Workspace abgleicht (E9-009); der Mac sagt, dass er eigene Daten hat.
-  await expect(dialog.getByTestId("ai-apps-target").getByRole("radio", { name: "Server" })).toHaveAttribute("aria-checked", "true");
-  await dialog.getByTestId("ai-apps-target").getByRole("radio", { name: "This Mac" }).click();
-  await expect(dialog.getByTestId("ai-apps-mac-separate")).toContainText("separate data");
+  // Der Mac gleicht mit einem Server ab: dort liegen Mail und Seiten aller Geräte, also steht er zuerst da.
+  const target = dialog.getByTestId("ai-apps-target");
+  await expect(target.getByRole("radio", { name: "Server" })).toBeChecked();
+  await target.getByRole("radio", { name: "This Mac" }).click();
   await expect(dialog.getByTestId("ai-apps-local-mcp-value")).toHaveText("http://127.0.0.1:47822/mcp");
+  await expect(dialog.getByTestId("ai-apps-mac-elsewhere")).toBeVisible();
   await page.route("**/devices/mcp/commands", r => r.abort(), { times: 1 });
-  await dialog.getByTestId("ai-apps-target").getByRole("radio", { name: "Server" }).click();
+  await target.getByRole("radio", { name: "Server" }).click();
   const remote = dialog.getByTestId("ai-apps-server-mcp");
   await page.setViewportSize({ width: 900, height: 600 });
   await expect(remote.getByRole("button", { name: "Copy mcp address" })).toBeInViewport({ ratio: 1 });

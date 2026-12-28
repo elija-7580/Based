@@ -137,24 +137,28 @@ it("Datenbank-Ansicht einbinden: eine inzwischen gefüllte Zeile bleibt stehen",
   }
 });
 
-it("Tabelle: gelöscht wird die gewählte Zeile, auch wenn davor eine dazukommt; ohne Spalte kein Knopf", () => {
+it("Tabelle: gelöscht wird die gewählte Zeile, auch wenn davor eine dazukommt; ist eine Spalte weg, geht das Menü zu", () => {
   const m = make(["x"]);
   let table = "";
   act(() => { table = (cmd.insertTable(m.store, "t0", true) as { blockId: string }).blockId; });
   const cells = () => cmd.tableModel(m.store, table)!.rows.map((r) => r.cells.map((c) => plainText(c)).join("|"));
   act(() => { cmd.setTableCell(m.store, table, 0, 0, "head"); cmd.setTableCell(m.store, table, 1, 0, "mine"); });
   show(m);
-  act(() => host.querySelector<HTMLElement>("[data-cell='1:0']")!.focus());
+  const menuAt = (at: string) => {
+    const cell = host.querySelector<HTMLElement>(`[data-cell='${at}']`)!;
+    act(() => cell.focus());
+    press(cell, "/", { metaKey: true, code: "Slash" });
+  };
+  const row = (label: string) => [...host.querySelectorAll<HTMLElement>("[data-testid=table-menu] [role=menuitem]")].find((x) => x.textContent === label);
+  menuAt("1:0");
   act(() => m.store.transact("remote", (tx) => tx.put({ kind: "block", data: { id: "r0", type: "tableRow", parent: "b:" + table, sk: "0", props: { cells: ["first", ""] }, createdAt: 1, updatedAt: 1 } as never }), { undoable: false }));
   expect(cells()).toEqual(["first|", "head|", "mine|"]);
-  act(() => button("Delete row").click());
+  act(() => row("Delete row")!.click());
   expect(cells()).toEqual(["first|", "head|"]);
-  act(() => host.querySelector<HTMLElement>("[data-cell='0:0']")!.focus());
-  expect(button("Delete column")).toBeTruthy();
-  act(() => { cmd.addTableColumn(m.store, table); });
-  expect(button("Delete column")).toBeTruthy();
+  menuAt("0:0");
+  expect(row("Delete column")).toBeTruthy();
   act(() => { cmd.deleteTableColumn(m.store, table, 0); });
-  expect(button("Delete column")).toBeUndefined();
+  expect(row("Delete column")).toBeUndefined();
 });
 
 it("Ask AI: ersetzt die Auswahl dort, wo sie jetzt steht; ist sie eine andere, kommt die Antwort darunter", async () => {

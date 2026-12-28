@@ -178,7 +178,7 @@ it("E2-024, E2-025: die Karte zählt den Hauptagenten mit und nimmt bis zur Antw
     t("paid", { state: "done", result: "Done", usage: { costUSD: 1 } }),
     t("asks", { state: "proposal", proposal: ["Create a page"], plan: { actions: [{ id: "x", type: "create_page", title: "P" }] } }),
   ] });
-  await show(<TasksScreen request="asks" onSetup={() => undefined} client={c} state={state} onReview={() => undefined} />);
+  await show(<TasksScreen request="asks" client={c} state={state} onReview={() => undefined} />);
   expect(host.querySelector("[data-item=paid]")!.textContent).toMatch(/0[.,]50/);
   await click("Go ahead"); await click("Go ahead"); await click("File as note");
   expect(rt.confirm).toHaveBeenCalledOnce();

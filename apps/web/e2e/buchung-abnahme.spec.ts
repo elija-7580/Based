@@ -507,6 +507,9 @@ test("Dialog und Buchungsseite passen in 1280 × 820, 900 × 600 und 1728 × 100
       expect((await dialog.locator(".booking-days").boundingBox())!.height).toBeGreaterThanOrEqual(120);
       await expect(dialog.locator(".booking-grid").getByRole("checkbox").first()).toBeInViewport();
       for (const name of ["Done", "Copy times", "Create link"]) await expect(dialog.getByRole("button", { name })).toBeInViewport();
+      // Die Knöpfe schließen die Spalte ab: Darunter schauen keine Zeiten hervor (28.12.2026, Platz für den Hauptagenten).
+      const [foot, side] = [(await dialog.locator(".based-dialog-footer").first().boundingBox())!, (await page.locator(".cal-side").boundingBox())!];
+      expect(Math.abs(side.y + side.height - foot.y - foot.height)).toBeLessThanOrEqual(1);
     });
     await dialog.getByLabel("Public meeting title").fill("Intro call with Ann");
     await dialog.getByRole("button", { name: "Create link" }).click();

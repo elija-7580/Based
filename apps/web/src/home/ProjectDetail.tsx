@@ -9,7 +9,7 @@ import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { changeProject, type ProjectPatch } from "./projectChange.js";
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
-import { toMs, type domain, type ProjectStatus } from "@based/brain";
+import { toMs, untouchedIssue, type domain, type ProjectStatus } from "@based/brain";
 import { projectDetail, taskCard } from "@based/brain/home";
 import { ProgressCircle, StatusCircle, circleOf, type CircleState } from "@based/ui";
 import { useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -148,15 +148,15 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
   // Wie weit: eine Aussage aus den Aufgaben und dem nächsten Meilenstein. Läufe zählen nicht als Fortschritt.
   const total = tasks ? tasks.open + tasks.done : 0;
   const next = road?.milestones.find((m) => m.state !== "done");
-  const progress = [total ? `${tasks!.done} of ${total} tasks done` : tasks ? "No tasks yet" : tasksFailed ? "Tasks could not be loaded" : "Loading tasks…", next ? `${next.name} ${formatDay(next.day)}, ${MILESTONE[next.state]}` : undefined].filter(Boolean).join(" · ");
   const spent = d.metrics[3]!;
   const budget = p.data.budgetEUR !== undefined ? `${spent.value} of ${eur(p.data.budgetEUR)} in ${spent.label.slice(7)}` : spent.value === eur(0) ? "" : `${spent.value} in ${spent.label.slice(7)}`;
 
   // Now: was auf dich wartet zuerst, dann was läuft, eingereiht oder geplant ist; dazu Aufträge, die der Hauptagent noch liest.
-  const asked = snap.tasks.filter((t) => t.data.projectID === p.id && !["done", "filed", "undone", "delegated"].includes(t.data.state)).map((t) => ({ t, card: taskCard(t, snap.runs) }));
+  const asked = snap.tasks.filter((t) => t.data.projectID === p.id && !["done", "filed", "undone", "delegated"].includes(t.data.state) && !untouchedIssue(t.data)).map((t) => ({ t, card: taskCard(t, snap.runs) }));
   const order = (st: string) => st === "needsYou" ? 0 : st === "running" ? 1 : 2;
   const running = [...d.running].sort((a, b) => order(a.data.status) - order(b.data.status));
   const hasNow = asked.length + running.length + d.upNext.length > 0;
+  const progress = [total ? `${tasks!.done} of ${total} tasks done` : !tasks ? tasksFailed ? "Tasks could not be loaded" : "Loading tasks…" : hasNow ? undefined : "No tasks yet", next ? `${next.name} ${formatDay(next.day)}, ${MILESTONE[next.state]}` : undefined].filter(Boolean).join(" · ");
 
   // Verlauf: was hier gelandet ist und was Agenten fertig gemeldet haben, jedes einmal, Neuestes zuerst
   const activity = [
@@ -223,7 +223,7 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
                 ? <BasedMenu label={STATUS[p.data.status]} variant="ghost" items={(Object.keys(STATUS) as ProjectStatus[]).map((id) => ({ label: STATUS[id], disabled: id === p.data.status, onSelect: () => void update({ status: id }).catch(say) }))} />
                 : <span>{STATUS[p.data.status]}</span>}
             </BasedPropertyRow>
-            <BasedPropertyRow label="Progress" testID="project-progress"><ProgressCircle part={total ? tasks!.done / total : 0} size={18} /><span>{progress}</span></BasedPropertyRow>
+            <BasedPropertyRow label="Progress" testID="project-progress"><ProgressCircle part={total ? tasks!.done / total : 0} size={18} /><span>{progress || "In progress"}</span></BasedPropertyRow>
             <BasedPropertyRow label="Budget">
               {edit === "budget"
                 ? <BasedInlineName label="Monthly budget in euro" value={String(p.data.budgetEUR ?? "")} placeholder="No limit" inputMode="decimal" allowEmpty testID="project-budget" onClose={() => setEdit(undefined)}
@@ -300,14 +300,15 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
       </div>
       </div>
 
-      {editing ? null : (
+      {/* Am Rechner steht hier kein eigenes Feld mehr (Elijá, 28.12.2026): Der Hauptagent unten rechts kennt das offene Projekt. */}
+      {editing || (canAssign && !assigning && !phone) ? null : (
         <div className="project-page-dock" ref={ask} key={p.id}>
           {(canAssign || !writable) && assigning
             // Dasselbe Formular wie unter Agents, an der Stelle des Eingabefelds, mit diesem Projekt (Astra, 26.12.2026, Befund 13)
             ? <TaskAssignment client={client} snap={snap} projectID={p.id} requested={assigning} ready={ui.ready} readOnly={!writable} onNavigate={onNavigate}
                 onAssigned={() => setAssigning(undefined)} onCancel={() => setAssigning(undefined)} />
             : canAssign
-            ? <Composer client={client} showDetails={showDetails} hide={["agent", "compute", "permission"]} label={`Tell Based about ${p.name}`} inputID="project-ask" draftKey={"project-ask-" + p.id} placeholder="Give this project a next step…"
+            ? <Composer client={client} showDetails={showDetails} label={`Tell Based about ${p.name}`} inputID="project-ask" draftKey={"project-ask-" + p.id} placeholder="Give this project a next step…"
                 onSubmit={async (text) => { await rt.submit(text, { projectID: p.id }); }} />
             : writable ? <p className="project-page-closed t-desc">
                 <span>{p.data.status === "paused" ? `${p.name} is paused.` : `${p.name} is done.`}</span>

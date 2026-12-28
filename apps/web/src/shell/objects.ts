@@ -17,6 +17,8 @@ export type ObjectRef = ObjectLinkRef;
 export interface ObjectAction {
   label: string;
   icon?: string;
+  /** Taste oder kurzer Zusatz rechts. */
+  hint?: string;
   /** Löschen, Entfernen: steht immer am Ende. */
   destructive?: boolean;
   run: () => void;
@@ -141,6 +143,16 @@ export function registerObjectActions(type: string, provider: Provider): () => v
   return () => { set!.delete(provider); };
 }
 
+type LeadProvider = (ref: ObjectRef, el: HTMLElement) => ObjectAction[][];
+const leads = new Map<string, Set<LeadProvider>>();
+/** Befehle des Bereichs, in dem die Zeile steht (Mail: Reply, Archive …): eigene Gruppen gleich nach „Open“, vor dem, was für alle Dinge gilt. */
+export function registerObjectLead(type: string, provider: LeadProvider): () => void {
+  let set = leads.get(type);
+  if (!set) leads.set(type, (set = new Set()));
+  set.add(provider);
+  return () => { set!.delete(provider); };
+}
+
 // Review 3, Restarbeit 2: eigene Menüs der Bereiche (Drive, Datenbank-Zeilen …) zeigen dieselben Befehle wie der
 // Rechtsklick auf ein Ding. Die App setzt dafür einmal ihren Kontext (öffnen, kopieren).
 let shared: ObjectContext | undefined;
@@ -162,7 +174,8 @@ export const OBJECT_NOUN: Record<string, string> = {
 
 /**
  * Das Menü für ein Ding: Öffnen (mit Tab und Split, wenn es eine Seite hat), dann die Befehle der Art, dann „Copy
- * link“, Löschen zuletzt. „Open“ auf einem Link führt genau dorthin, wohin er zeigt (`route`; Astra, E16-024). Höchstens drei Gruppen (Apple HIG, Context menus).
+ * link“, Löschen zuletzt. „Open“ auf einem Link führt genau dorthin, wohin er zeigt (`route`; Astra, E16-024). Höchstens drei Gruppen (Apple HIG,
+ * Context menus), dazu die des Bereichs (`registerObjectLead`).
  */
 export function objectMenu(ref: ObjectRef, el: HTMLElement, ctx: ObjectContext, route = routeOfObject(ref)): Array<ObjectAction | { separator: true }> {
   const open: ObjectAction[] = route
@@ -176,6 +189,7 @@ export function objectMenu(ref: ObjectRef, el: HTMLElement, ctx: ObjectContext, 
   const safe = own.filter((a) => !a.destructive);
   const danger = own.filter((a) => a.destructive);
   const copy: ObjectAction = { label: "Copy link", icon: "link", run: () => ctx.copy(linkOf(ref)) };
-  const groups = [open, [...safe, copy], danger].filter((g) => g.length > 0);
+  const lead = [...(leads.get(ref.type) ?? [])].flatMap((p) => p(ref, el));
+  const groups = [open, ...lead, [...safe, copy], danger].filter((g) => g.length > 0);
   return groups.flatMap((g, i) => (i === 0 ? g : [{ separator: true as const }, ...g]));
 }

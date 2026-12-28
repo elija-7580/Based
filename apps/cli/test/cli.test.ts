@@ -329,6 +329,13 @@ describe("BSD-581: based mcp (stdio → POST /mcp)", () => {
     expect(errors).toEqual([]);
   });
 
+  it("ohne eingestellten Server steht der Hinweis auch in der Anleitung für das Modell", async () => {
+    const { withNotice } = await import("../src/mcp-proxy.js");
+    const reply = (instructions?: string) => ({ jsonrpc: "2.0" as const, id: 1, result: { protocolVersion: "x", serverInfo: {}, ...(instructions ? { instructions } : {}) } });
+    expect(withNotice(reply("Based."), "Local.")).toMatchObject({ id: 1, result: { protocolVersion: "x", instructions: "Based.\n\nLocal." } });
+    expect(withNotice(reply(), "Local.")).toMatchObject({ result: { instructions: "Local." } });
+  });
+
   it("falscher Token: Anfrage endet mit einem Fehler statt zu hängen", async () => {
     const { Client } = await import("@modelcontextprotocol/sdk/client/index.js");
     const { InMemoryTransport } = await import("@modelcontextprotocol/sdk/inMemory.js");

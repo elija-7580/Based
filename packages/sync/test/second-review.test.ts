@@ -335,20 +335,30 @@ describe("Datei auf dem Gerät", () => {
     expect(p.undecodable.map((u) => u.key)).toEqual(["block:a"]);
   });
 
-  it("E19-019: die Sicherung vor der Property-Umstellung ist bei jeder Umstellung der Stand von jetzt", () => {
+  it("E19-019: jede Property-Umstellung sichert den Stand von jetzt, und die erste Sicherung bleibt erhalten", () => {
     const db = openNodeDatabase();
     const { store, persistence } = openWorkspace(db, { node: "D", propertyRecords: false });
     createDatabase(store, { parent: "w", title: "Kosten" });
-    const current = () => db.all("SELECT data FROM records WHERE kind = 'database'")[0]!.data, saved = () => db.all("SELECT data FROM property_migration_backup")[0]!.data;
+    const current = () => db.all("SELECT data FROM records WHERE kind = 'database'")[0]!.data, saved = () => db.all("SELECT data FROM property_migration_backup ORDER BY length(id), id").map((r) => r.data);
+    const first = current();
     enablePropertyRecords(db);
-    expect(saved()).toEqual(current());
+    expect(saved()).toEqual([first]);
+    // Unverändert noch einmal: nichts Neues zu sichern.
+    revertPropertyRecords(db);
+    const again = current();
+    enablePropertyRecords(db);
+    const kept = saved();
+    expect(kept[0]).toEqual(first);
+    expect(kept).toContainEqual(again);
     revertPropertyRecords(db);
     const row = JSON.parse(new TextDecoder().decode(current() as Uint8Array)) as { properties: { name: string }[] };
     row.properties[0]!.name = "Budget";
     persistence.write([{ kind: "database", data: row } as unknown as WireRecord], [], new Map(), true);
     enablePropertyRecords(db);
-    expect(new TextDecoder().decode(saved() as Uint8Array)).toContain("Budget");
-    expect(saved()).toEqual(current());
+    // Die erste Sicherung bleibt stehen, der spätere Stand liegt daneben.
+    expect(saved()[0]).toEqual(first);
+    expect(saved()).toHaveLength(kept.length + 1);
+    expect(saved().filter((d) => new TextDecoder().decode(d as Uint8Array).includes("Budget"))).toEqual([current()]);
   });
 });
 

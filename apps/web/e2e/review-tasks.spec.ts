@@ -132,7 +132,7 @@ test("13, 58: Am Projekt öffnet „Assign task“ das Formular mit dem Projekt,
   await expect(form.locator("textarea").first()).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(form).toHaveCount(0);
-  await expect(page.locator("#project-ask")).toBeVisible();
+  await expect(page.locator("#project-ask")).toHaveCount(0);
   await page.getByRole("button", { name: "Assign task" }).click();
   await form.locator("textarea").first().fill("Order forty chairs");
   await page.keyboard.press("Enter");

@@ -29,7 +29,7 @@ await build({
   logLevel: "warning",
   legalComments: "linked",
   // BSD-314: node-pty (MIT) hat eine native Datei – nicht ins Bundle, sondern daneben (node_modules/…, Resource).
-  external: ["@homebridge/node-pty-prebuilt-multiarch"],
+  external: ["@homebridge/node-pty-prebuilt-multiarch", "@1password/sdk", "cpu-features", "*/sshcrypto.node"],
 });
 console.log(`bundled ${file}`);
 
@@ -43,6 +43,18 @@ mkdirSync(ptyOut, { recursive: true });
 for (const f of ["package.json", "LICENSE", "lib"]) cpSync(join(ptySrc, f), join(ptyOut, f), { recursive: true });
 for (const p of ["darwin-arm64", "darwin-x64", "linux-x64", "linux-arm64"]) cpSync(join(ptySrc, "prebuilds", p), join(ptyOut, "prebuilds", p), { recursive: true });
 console.log(`copied ${PTY} → ${ptyOut}`);
+
+// 1Password-SDK (MIT) für Tresore (apps/server/src/vault-onepassword.ts): JavaScript und eine WebAssembly-Datei (~15 MB,
+// nichts Natives), die es neben sich sucht. Geladen wird es erst, wenn jemand ein Service-Konto von 1Password verbindet.
+const sdkSrc = join(dirname(createRequire(join(desktop, "..", "server", "package.json")).resolve("@1password/sdk")), "..");
+const sdkCoreSrc = join(dirname(createRequire(join(sdkSrc, "package.json")).resolve("@1password/sdk-core")), "..");
+for (const [name, src] of [["sdk", sdkSrc], ["sdk-core", sdkCoreSrc]]) {
+  const to = join(out, "node_modules", "@1password", name);
+  rmSync(to, { recursive: true, force: true });
+  mkdirSync(to, { recursive: true });
+  cpSync(src, to, { recursive: true, dereference: true, filter: (f) => !f.slice(src.length).includes("node_modules") });
+}
+console.log("copied @1password/sdk");
 
 // BSD-541: ONNX-Laufzeit für die Suche nach Bedeutung (`recall` über MCP) neben das Bundle legen – onnxruntime-web
 // (MIT), nur die Node-Variante mit ihrer WebAssembly-Datei (~12 MB, keine native Datei, also nichts zu signieren).

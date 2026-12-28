@@ -6,10 +6,20 @@ import {mkdtemp,realpath,rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {cliRefusal,CodingError,pathWithin,type CodingSessions} from "@based/brain";
+import {workOf} from "./coding-work.js";
 import {error,json,type Router} from "./router.js";
 
 type Tree={cwd:string;root:string;branch:string;base:string};
 const conflict=(message:string)=>new CodingError(message,409);
+
+// Git reads the other entries under .git/worktrees while it adds one. Two at the same time can hit a half-written
+// entry ("failed to read .git/worktrees/…/commondir"), also from a linked checkout. So this server adds one at a time.
+let adding:Promise<unknown>=Promise.resolve();
+const oneAtATime=<T>(work:()=>Promise<T>):Promise<T>=>{
+  const next=adding.then(work,work);
+  adding=next.catch(()=>undefined);
+  return next;
+};
 
 /** Only trees registered by this server process may be removed. No branch deletion, force or implicit cleanup. */
 export class SessionGit{
@@ -28,7 +38,7 @@ export class SessionGit{
     const id=randomUUID(),branch="based/"+id;
     const parent=await worktreeDirectory(root);
     const cwd=join(parent,id);
-    await git(root,["worktree","add","--no-track","-b",branch,cwd,base]);
+    await oneAtATime(()=>git(root,["worktree","add","--no-track","-b",branch,cwd,base]));
     const tree={root,base,cwd,branch};
     this.created.set(cwd,tree);
     return tree;
@@ -79,7 +89,7 @@ export function registerSessionGit(router:Router,coding:CodingSessions){
       const account=typeof b.account==="string"?b.account:undefined;
       coding.profile?.(agent,account);
       const tree=await work.prepare(b.cwd);
-      const view=await coding.create({agentId:agent.id,cwd:tree.cwd,account});
+      const view=await coding.create({agentId:agent.id,cwd:tree.cwd,account,work:workOf(b.work)});
       return json(view,view.state==="failed"?502:201);
     }catch(e){return e instanceof CodingError?error(e.message,e.status):error("Check the project folder and permissions.",409);}
   },{bodyLimit:4096});

@@ -5,9 +5,9 @@
 // „allgemein popups reduzieren“, „eher so einzelne Felder“). Zwei Bausteine:
 // - BasedInlineForm: mehrere Angaben, steht im Seitenfluss dort, wo das Ergebnis erscheint. Gleiche Angaben wie BasedDialog.
 // - BasedInlineName: ein Name, direkt in der Zeile oder im Titel. Enter und Verlassen speichern, Escape verwirft.
-import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { useReturnFocus } from "../native/returnFocus.js";
-import { BasedDialog, BasedDialogFooter, BasedField } from "./index.js";
+import { BasedDialog, BasedDialogFooter, BasedField, BasedTextArea } from "./index.js";
 
 export interface BasedInlineFormProps {
   onClose: () => void;
@@ -146,16 +146,20 @@ export interface BasedInlineNameProps {
   /** So viele Zeichen sind markiert (bei Dateien ohne Endung), Standard: alle. */
   select?: number;
   /** Tastatur am Telefon, z. B. „decimal“ für einen Betrag. */
-  inputMode?: "text" | "decimal" | "numeric";
+  inputMode?: "text" | "decimal" | "numeric" | "tel" | "email" | "url";
   /** Leer ist erlaubt (Ziel, Budget): speichert den leeren Wert. */
   allowEmpty?: boolean;
+  /** Mehrere Zeilen (Beschreibung): Enter speichert, ⇧Enter bricht um. */
+  multiline?: boolean;
+  /** Geht die Ansicht zu, während noch geschrieben wird (Zurück, ⌘K), speichert auch das. */
+  saveOnUnmount?: boolean;
   testID?: string;
 }
 
-export function BasedInlineName({ label, value, onSave, onClose, placeholder, select, inputMode, allowEmpty, testID }: BasedInlineNameProps) {
+export function BasedInlineName({ label, value, onSave, onClose, placeholder, select, inputMode, allowEmpty, multiline, saveOnUnmount, testID }: BasedInlineNameProps) {
   const [name, setName] = useState(value);
   const [error, setError] = useState<string>();
-  const input = useRef<HTMLInputElement>(null);
+  const input = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
   const done = useRef(false);
   useReturnFocus();
   useEffect(() => {
@@ -173,18 +177,27 @@ export function BasedInlineName({ label, value, onSave, onClose, placeholder, se
     done.current = true;
     try { await onSave(next); onClose(); } catch (e) { done.current = false; setError(e instanceof Error ? e.message : String(e)); }
   };
+  const leave = useRef(() => {});
+  leave.current = () => {
+    const next = name.trim();
+    if (!saveOnUnmount || done.current || next === value.trim() || (!next && !allowEmpty)) return;
+    done.current = true;
+    void (async () => onSave(next))().catch(() => undefined);
+  };
+  useEffect(() => () => leave.current(), []);
+  const change = (v: string) => { setName(v); setError(undefined); };
+  const onKeyDown = (e: ReactKeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+    if (e.key === "Enter" && !(multiline && e.shiftKey)) { e.preventDefault(); e.stopPropagation(); void save(false); }
+    else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); }
+  };
+  const shared = { label, labelHidden: true, value: name, inputRef: input, onChange: change, onKeyDown, ...(placeholder ? { placeholder } : {}), ...(error ? { error } : {}) };
   return (
     <span className="based-inline-name" data-testid={testID}
       // Die Zeile darunter öffnet, zieht und wählt aus; im Feld tut sie nichts davon
       onClick={(e) => { e.stopPropagation(); }} onDoubleClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}
       onBlur={() => { requestAnimationFrame(() => { if (input.current && document.activeElement !== input.current && document.hasFocus()) void save(true); }); }}>
-      <BasedField label={label} labelHidden value={name} inputRef={input} onChange={(v) => { setName(v); setError(undefined); }}
-        {...(placeholder ? { placeholder } : {})} {...(error ? { error } : {})} {...(inputMode ? { inputMode } : {})}
-        onKeyDown={(e) => {
-          if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-          if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); void save(false); }
-          else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); }
-        }} />
+      {multiline ? <BasedTextArea {...shared} rows={3} /> : <BasedField {...shared} {...(inputMode ? { inputMode } : {})} />}
     </span>
   );
 }

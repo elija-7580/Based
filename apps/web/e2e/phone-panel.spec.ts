@@ -352,6 +352,8 @@ test("Einstellungen: jede Zeile hat ihre eigene Kennung, und das iPhone ist kein
 test("Drive führt am Telefon in den Papierkorb und zurück", async ({ page }) => {
   await go(page, "drive");
   await expect.poll(async () => (await bars(page))?.screen).toBe("panel:drive");
+  // Die Knöpfe der Leiste kommen einen Moment nach dem Namen des Schirms.
+  await expect.poll(async () => (await bars(page))!.actions.some((a) => /more/i.test(a.label))).toBe(true);
   await page.evaluate(() => {
     const s = window as unknown as Shell, id = s.bars!.actions.find((a) => /more/i.test(a.label))!.id;
     const all = s.basedBars!["menu"]!(id) as { label?: string }[];

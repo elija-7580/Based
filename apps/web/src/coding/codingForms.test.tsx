@@ -5,12 +5,12 @@
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { CodingSessionView } from "@based/brain";
-import type { StoreClient } from "../worker/client.js";
+import type { CodingSessionView, HostView } from "@based/brain";
 import { Changes } from "./Changes.js";
 import { CodingScreen } from "./CodingScreen.js";
 import { Composer } from "./Composer.js";
-import { HerdrSection } from "./HerdrSection.js";
+import { HostSession } from "./HostAgents.js";
+import type { HostsModel } from "./hosts.js";
 import type { CodingModel } from "./model.js";
 import { splitCommand } from "./Programs.js";
 import { TerminalView } from "./TerminalView.js";
@@ -190,25 +190,27 @@ it("E2-013: die Sitzung bietet einen nicht angekommenen Fortsetzungsauftrag wied
   expect(model.resumeWith).toHaveBeenCalledWith("a", "Go on");
 });
 
-it("E2-003, E2-004: jedes Terminal behält seinen Auftrag, und nur die verschickte Fassung geht weg", async () => {
-  const sent = later<{ json: unknown }>(), prompts: unknown[] = [];
-  const agent = (n: string) => ({ pane: "p" + n, terminal: "t" + n, name: n, state: "idle" });
-  now.conn = { connection: { url: "http://a", token: "t", fetch: server({ herdr: (b) => {
-    if (b.action === "prompt") { prompts.push([b.terminal, b.text]); return sent.p; }
-    return { json: b.action === "list" ? { agents: [agent("A"), agent("B")] } : { enabled: true } };
-  } }) } };
-  await show(<HerdrSection client={{} as StoreClient} />);
-  const prompt = () => field("Prompt to send to Herdr");
-  await click("Select pane", 0);
+it("E2-003, E2-004: jeder Agent behält seinen Auftrag, und nur die verschickte Fassung geht weg", async () => {
+  const sent = later<object>(), prompts: unknown[] = [];
+  const agent = (n: string) => ({ id: n, name: n, folder: "/code/" + n, state: "ready" as const });
+  const host = { id: "herdr", enabled: true, agents: [agent("A"), agent("B")], programs: [] } as unknown as HostView;
+  const model = { act: (_: string, b: { action: string; agent: string; text?: string }) => {
+    if (b.action !== "send") return Promise.resolve({ text: "" });
+    prompts.push([b.agent, b.text]);
+    return sent.p;
+  } } as unknown as HostsModel;
+  const open = (id: string) => show(<HostSession key={id} model={model} host={host} agent={id} client={undefined} onNavigate={undefined} />);
+  const prompt = () => field("Message");
+  await open("A");
   await type(prompt(), "For A");
-  await click("Select pane", 1);
+  await open("B");
   expect(prompt().value).toBe("");
   await type(prompt(), "For B");
-  await click("Send prompt");
+  await click("Send");
   await type(prompt(), "For B and more");
-  await act(async () => sent.done({ json: {} }));
-  expect(prompts).toEqual([["tB", "For B"]]);
+  await act(async () => sent.done({}));
+  expect(prompts).toEqual([["B", "For B"]]);
   expect(prompt().value).toBe("For B and more");
-  await click("Select pane", 0);
+  await open("A");
   expect(prompt().value).toBe("For A");
 });

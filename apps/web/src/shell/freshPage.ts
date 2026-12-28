@@ -29,7 +29,7 @@ export function takeFreshPage(id: string): boolean {
   return true;
 }
 
-/** Im Fenster Getipptes: Titel und – wenn Enter kam – die erste Zeile des Textes. */
+/** Im Fenster Getipptes: Titel und – wenn Enter kam – der Text, je weiterem Enter eine Zeile. */
 export interface TypedAhead {
   title: string;
   body?: string;
@@ -44,8 +44,8 @@ const MODIFIERS = new Set(["Shift", "Alt", "AltGraph", "Meta", "Control", "CapsL
 
 /**
  * Einen Tastendruck auf das Getippte anwenden. Zeichen und ⌫ gehen in die laufende Zeile, das erste Enter wechselt vom
- * Titel in den Text. Kürzel (⌘/Strg), Esc, Tab, Pfeile und ein zweites Enter beenden das Fenster –
- * dann gilt wieder, wo der Fokus ist.
+ * Titel in den Text, jedes weitere beginnt dort eine neue Zeile. Kürzel (⌘/Strg), Esc, Tab und Pfeile beenden das
+ * Fenster – dann gilt wieder, wo der Fokus ist.
  */
 export function typeAheadStep(t: TypedAhead, e: KeyLike): TypeAheadStep {
   // BSD-654: Tote Tasten (´ dann e) und Eingabemethoden: das alte Feld hat keinen Fokus mehr, also abwarten – was danach
@@ -59,8 +59,7 @@ export function typeAheadStep(t: TypedAhead, e: KeyLike): TypeAheadStep {
     return "take";
   }
   if (e.key === "Enter") {
-    if (line === "body") return "stop";
-    t.body = "";
+    t.body = t.body === undefined ? "" : t.body + "\n";
     return "take";
   }
   if ([...e.key].length !== 1) return "stop";
@@ -70,6 +69,8 @@ export function typeAheadStep(t: TypedAhead, e: KeyLike): TypeAheadStep {
 
 /** Länger wartet niemand auf eine neue Seite; danach gelten die Tasten wieder, wo der Fokus ist. */
 const WINDOW_MS = 3000;
+/** Wurde schon getippt, wartet es noch weiter auf seine Seite (langsames Gerät): sonst ginge verloren, was danach kommt. */
+const TYPED_MS = 12_000;
 
 const CAPTURE = { capture: true } as const;
 
@@ -85,6 +86,8 @@ interface Session {
 }
 
 let session: Session | undefined;
+/** Gerade tippt das Aufgefangene selbst (`letThrough`). */
+let own = false;
 let nextToken = 1;
 
 function stopCapture(s: Session | undefined = session): void {
@@ -139,6 +142,7 @@ export function beginFreshPage(target: Window = window): number {
   };
   const onComposed = () => { composed = ""; };
   const onInput = (e: Event) => {
+    if (own) return;
     const ie = e as InputEvent;
     if (!ie.cancelable) return;
     e.preventDefault();
@@ -160,7 +164,7 @@ export function beginFreshPage(target: Window = window): number {
     add(ie.inputType, ie.data);
   };
   const onPointer = () => stopCapture(s);
-  const timer = setTimeout(() => stopCapture(s), WINDOW_MS);
+  let timer = setTimeout(() => { if (t.title || t.body !== undefined) timer = setTimeout(() => stopCapture(s), TYPED_MS); else stopCapture(s); }, WINDOW_MS);
   target.addEventListener("keydown", onKey, CAPTURE);
   target.addEventListener("beforeinput", onInput, CAPTURE);
   target.addEventListener("pointerdown", onPointer, CAPTURE);
@@ -202,6 +206,12 @@ export function takeTypedAhead(id?: string): TypedAhead | undefined {
     session = undefined;
   } else s.typed = { title: "" }; // einmal hergeben; das Auffangen läuft bis stopTypedAhead weiter
   return t.title || t.body !== undefined ? t : undefined;
+}
+
+/** Was hier eingesetzt wird, fängt niemand auf, obwohl das Auffangen noch läuft. */
+export function letThrough<T>(run: () => T): T {
+  own = true;
+  try { return run(); } finally { own = false; }
 }
 
 /** Der Text der Seite hat die Schreibmarke: ab jetzt gehen die Tasten wieder dorthin, wo der Fokus ist. */

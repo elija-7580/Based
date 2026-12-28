@@ -10,6 +10,7 @@ import type { WorkspaceStore } from "@based/core";
 import type { SqlDatabase } from "@based/sync";
 import { atomically, type AuditLog } from "./audit.js";
 import { bookingPage } from "./booking-page.js";
+import { shareGateURL } from "./public-page.js";
 import type { Router } from "./router.js";
 
 interface Slot { startMs: number; endMs: number }
@@ -42,20 +43,12 @@ function parse(body: Buffer): Record<string, unknown> {
 function text(value: unknown, max: number) {
   return typeof value === "string" && value.length <= max && !/[\p{Cc}\p{Cf}<>]/u.test(value) ? value.trim() : "";
 }
-function baseURL(raw?: string) {
-  try {
-    const u = new URL(raw ?? "");
-    if (u.protocol === "https:" && !u.username && !u.password && !u.search && !u.hash)
-      return u.href.replace(/\/+$/, "");
-  } catch { /* Sharing is optional. Never infer a public host from an incoming Host header. */ }
-  return undefined;
-}
 function free(slot: Slot, busy: (Slot & { free?: boolean })[]) {
   return !busy.some((event) => !event.free && event.startMs < slot.endMs && slot.startMs < event.endMs);
 }
 
 export function registerBookingRoutes(router: Router, { db, store, providers, shareURL, audit, now = Date.now }: BookingSources) {
-  const base = baseURL(shareURL);
+  const base = shareGateURL(shareURL);
   db.exec(`CREATE TABLE IF NOT EXISTS booking_links (
     id TEXT PRIMARY KEY, hash TEXT UNIQUE NOT NULL, offer TEXT NOT NULL, expires INTEGER NOT NULL
   );

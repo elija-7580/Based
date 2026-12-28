@@ -146,11 +146,12 @@ export function PrivacySection({ client: store }: SettingsSectionProps) {
   const client = useRef(new BrainClient(store)).current;
   const settings = useSyncExternalStore(brainSettings().subscribe, brainSettings().getState);
   const r = settings.redact;
-  const [text, setNames] = useState(r.names.join("\n"));
-  // Hat ein anderes Fenster die Liste geändert, steht hier dessen Stand: Sonst ersetzte die nächste Eingabe ihn (Astra, E4-001).
-  const names = namesIn(text).join("\n") === r.names.join("\n") ? text : r.names.join("\n");
   const server = useSyncExternalStore(redactSync().subscribe, redactSync().getState);
   useEffect(() => { void redactSync().sync(); }, []);
+  const [text, setNames] = useState(r.names.join("\n"));
+  // Hat ein anderes Fenster oder Gerät die Liste geändert, steht hier dessen Stand: Sonst ersetzte die nächste Eingabe ihn
+  // (Astra, E4-001). Eigenes Tippen (auch eine leere letzte Zeile) bleibt stehen.
+  const names = namesIn(text).join("\n") === r.names.join("\n") ? text : r.names.join("\n");
   const [known, setKnown] = useState<string[]>([]);
   const [sample, setSample] = useState("Write to anna.schmidt@example.org, IBAN DE89 3704 0044 0532 0130 00, call +49 30 1234567.");
   useEffect(() => { void client.personNames().then(setKnown, () => undefined); }, [client]);

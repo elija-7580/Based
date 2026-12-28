@@ -222,6 +222,53 @@ describe("runBlockScript – ändern", () => {
     expect(run(`cell ${t} 9,9: x`).errors[0]).toContain("the table has 2 rows and 2 columns");
   });
 
+  it("Tabellen: mehrere Zeilen und Spalten an einer Stelle, verschieben, verdoppeln, löschen", () => {
+    const { ok, h, shape, run } = setup("| a | b | c |\n|---|---|---|\n| 1 | 2 | 3 |\n| 4 | 5 | 6 |");
+    const t = h("table"), rows = () => shape().split("\n").slice(1).map((l) => l.trim());
+    ok(`row ${t} move 3 to 2`);
+    expect(rows()).toEqual(["| a | b | c |", "| 4 | 5 | 6 |", "| 1 | 2 | 3 |"]);
+    ok(`row ${t} move 1-2 to 2`);
+    expect(rows()).toEqual(["| 1 | 2 | 3 |", "| a | b | c |", "| 4 | 5 | 6 |"]);
+    ok(`col ${t} move 1 to 3\ncol ${t} dup 1\nrow ${t} add 2 at 2`);
+    expect(rows()).toEqual(["| 2 | 2 | 3 | 1 |", "|  |  |  |  |", "|  |  |  |  |", "| b | b | c | a |", "| 5 | 5 | 6 | 4 |"]);
+    ok(`row ${t} del 2-3\ncol ${t} del 2-3`);
+    expect(rows()).toEqual(["| 2 | 1 |", "| b | a |", "| 5 | 4 |"]);
+    const bad = run(`row ${t} del 1-3\nrow ${t} move 1 to 9\nrow ${t} del 7\nrow ${t} add at 9\nrow ${t} del\nrow ${t} move 2 at 1`).errors;
+    expect(bad).toHaveLength(6);
+    expect(bad[0]).toContain("keeps at least one row");
+    expect(bad[1]).toContain("to must be 1 to 3");
+    expect(rows(), "falsche Zeilen ändern nichts").toEqual(["| 2 | 1 |", "| b | a |", "| 5 | 4 |"]);
+  });
+
+  it("Tabellen: Zellen mit Formatierung, ganze Bereiche, Farben, Breiten und Kopfspalte", () => {
+    const { ok, h, shape, run, store } = setup("| a | b |\n|---|---|\n| 1 | 2 |");
+    const t = h("table"), id = () => store.children([...store.blocks.values()].find((b) => b.type === "table")!.parent)[0]!;
+    ok(`cell ${t} 2,1: **bold** and \\| bar`);
+    expect(shape()).toContain("  | **bold** and \\| bar | 2 |");
+    const cells = store.blocks.get(store.children("b:" + id())[1]!)!.props!.cells!;
+    expect(plainText(cells[0])).toBe("bold and | bar");
+    expect(cells[0]).toEqual([{ t: "bold", m: { b: true } }, { t: " and | bar" }]);
+    ok(`cell ${t} 2,2: x | y\\nz | w {bg=yellow}`);
+    expect(shape().split("\n")).toEqual(["table 3x3", "  | a | b |  |", "  | **bold** and \\| bar | x | y | {2:bg=yellow 3:bg=yellow}", "  |  | z | w | {2:bg=yellow 3:bg=yellow}"]);
+    ok(`cell ${t} 1,1-3,3 {color=default}\ncell ${t} 2,1-3,3:\nrow ${t} set 1 {bg=gray}\ncol ${t} set 3 {color=red width=120}\nset ${t} {headercol}`);
+    expect(shape().split("\n")).toEqual(["table 3x3 {headercol widths=200,200,120}", "  | a | b |  | {1:bg=gray 2:bg=gray 3:color=red}", "  |  |  |  | {3:color=red}", "  |  |  |  | {3:color=red}"]);
+    ok(`set ${t} {widths=auto headercol=false}\ntable n: Name | Points\\nAda | 3 {headercol widths=300,100}`);
+    expect(shape()).toContain("table 3x3\n");
+    expect(shape()).toContain("table 2x2 {headercol widths=300,100}");
+    const bad = run(`set ${t} {widths=1,2}\ncell ${t} 1,1\ncell ${t} 1,1: x {size=3}\ncol ${t} set 1`).errors;
+    expect(bad).toHaveLength(4);
+    expect(bad[0]).toContain("widths needs 3 numbers");
+  });
+
+  it("Tabellen: ein Skript ist ein Undo-Schritt", () => {
+    const { ok, h, shape, store } = setup("| a | b |\n|---|---|\n| 1 | 2 |");
+    const t = h("table"), before = shape();
+    ok(`row ${t} add 3\ncell ${t} 5,1: x {bg=blue}\ncol ${t} move 1 to 2`);
+    expect(shape()).not.toBe(before);
+    store.undo();
+    expect(shape()).toBe(before);
+  });
+
   it("Code: Sprache, Umbruch, Anzeige des Ergebnisses bei HTML", () => {
     const { ok, h, shape } = setup("```html\n<b>hi</b>\n```");
     ok(`set ${h("code")} {show=result}`);

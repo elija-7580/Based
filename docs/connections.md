@@ -12,7 +12,7 @@ One rule for every provider, in one file (`apps/web/src/connections/providers.ts
 and the offer ids, which never change (deep links and `connectIntent` use them).
 
 - A provider with several parts (Google, iCloud, Infomaniak, Fastmail) is one group at the top of the marketplace, with
-  one sentence saying which sign-in covers what. Everything else follows under "Other mail & calendar", the tool
+  one sentence saying which sign-in covers what. Everything else follows under "Other mail & calendar", "Your own services", the tool
   categories, "Agent tools" and "AI models".
 - An entry is named provider + part ("Gmail", "Google Contacts", "iCloud Mail and Calendar", "Infomaniak Calendar").
   A calendar that is only subscribed by its link is called "… calendar link" and says "Read only"; it is never
@@ -57,13 +57,17 @@ issues and pull requests. A new form with a setup at the provider gets the butto
 ## Logos
 
 `apps/web/src/connections/logoMarks.ts` holds every mark, and `logoFor(id)` decides what an offer shows.
-`ConnectionIcon.tsx` only draws it. The rule (decided 22 December 2026, can be changed per provider in one line):
+`ConnectionIcon.tsx` only draws it. The rule (22 December 2026, changed on 28 December 2026):
 
-- **Original logo** only where the vendor allows it in a list of things an app connects to, unmodified and in its
-  own colour (or in the text colour for one-colour marks). Paths come from Simple Icons 16.41.0 (CC0-1.0); the
-  four-colour Google "G" follows Google's sign-in branding guidelines.
-- **Neutral sign or a letter** where the vendor does not allow it or asks for permission first: iCloud shows a plain
-  cloud (Apple does not let third parties use the Apple logo or its product icons, only the name), Slack (not in the catalogue yet) may only appear as text.
+- **Original logo** wherever there is one, unmodified and in its own colour, or in the text colour for one-colour marks
+  that would be hard to see on a light or dark page (Intercom, PayPal, Miro, PostHog). Sources: Simple Icons 16.41.0 and
+  13.0.0 for Canva (CC0-1.0), gilbarbara/logos for Slack and monday.com (CC0-1.0), theSVG 4.1.11 for Fastmail, Granola
+  and Attio (MIT); the four-colour Google "G" follows Google's sign-in branding guidelines.
+- **Neutral sign or a letter** where there is no mark: iCloud shows a plain cloud (Apple does not let third parties use
+  the Apple logo or its product icons, only the name), Fireflies its first letter.
+- **Vendors with their own terms** (their logos are shown by Elijá's decision of 28 December 2026): Atlassian, HubSpot and Cloudflare
+  ask for written permission, Asana allows its logo only to authorised partners, Slack allows only its name. Check this
+  again before a commercial release. If a vendor objects, remove its mark in `logoMarks.ts` and add a letter to `LETTERS`.
 - **AI providers** show their logo wherever a model, a subscription or an AI app is named (Elijá, 26 December 2026):
   `ModelLogo` / `ModelName` in `ConnectionIcon.tsx`, chosen by `modelMark(model)`: the maker of the model, else the
   service it runs on, nothing when unknown. Ollama models always show Ollama, because their names are free text.
@@ -72,11 +76,14 @@ issues and pull requests. A new form with a setup at the provider gets the butto
   a letter, remove `openai` from `MARKS`, `MAKERS`, `NAMES` and the list in `logoFor`.
   `openai`, `qwen` and `grok` come from Lobe Icons 1.107.0 (MIT), the others from Simple Icons.
 - **iPhone:** `node apps/mobile/ios/signs.mjs` writes the same marks to `LogoPaths.swift`; a sign named `logo.<id>` draws them.
+  Marks in `COLOR_MARKS` (Slack, monday.com, Fastmail, Granola, Attio) are not drawn there yet; the row shows its first letter.
 - Read on the vendors' pages on 22 December 2026: Apple, Slack, OpenAI, Google (product icons and Drive), GitHub.
   The other marks (Notion, Stripe, Linear, Sentry, Vercel, Supabase, Neon, Netlify, Airtable, Infomaniak, Claude,
   Ollama, OpenRouter) follow the common practice of naming a compatible product and were not read one by one.
+- Read on 28 December 2026: Atlassian, HubSpot, Cloudflare and Asana (see above). Not read: ClickUp, monday.com, Todoist,
+  GitLab, Intercom, Zapier, PayPal, Miro, Webflow, PostHog, Hugging Face, Box, Canva, Fastmail, Granola, Attio.
 - The marks are trademarks of their owners. They are not part of Based's AGPL licence and say nothing about a
-  partnership. A new provider gets a mark only after its usage rules were read; without one it shows a letter.
+  partnership. For a new provider read its usage rules first; if they forbid the logo, ask before adding it.
 - No mark is loaded from the network. Everything is an inline path in the bundle.
 
 ## Signing in with the browser (OAuth)
@@ -89,10 +96,21 @@ server (see "One sign-in for every device"). Nothing of it is in the record or s
 
 - Mac app: the sign-in page opens in the default browser and returns to the local Based server
   (`http://127.0.0.1:<port>/oauth/callback`, `apps/server/src/oauth-routes.ts`), which keeps code and state in memory
-  for ten minutes and hands them once to the owner (`GET /local/oauth/result`). The opener may only open the
-  providers' sign-in hosts (`apps/desktop/src-tauri/capabilities/default.json`); a new provider needs its host there.
+  for ten minutes and hands them once to the owner (`GET /local/oauth/result`). The page is
+  opened with `open_external`, the same way as every link in the app, and only over https. A new provider needs no
+  entry in the desktop app.
 - Browser: a small window returns to the app's own address; `connections/oauthReturn.ts` passes the code to the tab
   over a `BroadcastChannel` and closes the window.
+
+Some vendors accept no registration at run time: Slack, Asana, HubSpot, Box and Dropbox. Their catalog entries carry
+`ownApp`: the person creates an app at the vendor once (the form shows the redirect address and offers a setup prompt)
+and enters its client ID and secret. Both are kept with the sign-in under `mcp-oauth:<connection id>` (`own: true`),
+never in the record, and Based never replaces them by registering itself. A wrong secret means: remove and connect again.
+
+Not in the catalog, as of 28 December 2026: Figma, Shopify and Square only accept clients they approved. Calendly wants
+an https redirect address, which the Mac app does not have. Microsoft's own servers for Outlook and Teams are a preview
+for companies. Outlook and Teams actions are available through Zapier. The addresses come from the vendors' documentation;
+none of the services added on that day was tried with a real account.
 
 Tokens are renewed with the refresh token before each connect. Without a valid sign-in the row says "Not connected"
 and its action is "Sign in again".
@@ -146,6 +164,40 @@ there until **Manage → Use on all my devices**.
 Client: `apps/web/src/connections/shared.ts`, checkbox `ShareCheck.tsx`. Tests: `apps/server/test/shared-accounts.test.ts`,
 `connections/shared.test.ts`, `apps/web/e2e/shared-accounts.spec.ts` (two devices, one real server).
 
+## Your own services (28 December 2026)
+
+“Your own service” connects what you run yourself: an app on your server, a device in your home network or a program on
+your Mac. Code: `apps/web/src/connections/OwnServiceForm.tsx` and `ownServices.ts`, `apps/server/src/own-services.ts` and
+`bridge.ts`, `packages/brain/src/mcp/service.ts`.
+
+1. **Enter an address or a command and press “Check”.** Based looks for an MCP server or an OpenAPI/Swagger file (JSON or
+   YAML) at the address and in the usual places, and shows what it found, where requests go and which actions change data.
+   Nothing is saved before “Connect”.
+2. **Every service becomes MCP tools.** Up to 40 described actions become one tool each. Larger APIs get `find_actions`,
+   `read_action` and `change_action`; an API without a description gets `read` and `send`. Chat and agents use them like
+   any other connection.
+3. **Changes always ask,** in chat and for agents in the background, also with “Work freely”. An API can be set to read
+   only; then the tools that change something do not exist.
+
+**Where it runs.** *Based server:* the server calls the service. *This Mac:* address, sign-in and programs stay with the
+server inside the Mac app. The Mac asks the Based server for waiting calls over an outgoing connection, so nothing is
+opened to the outside. It works while Based is open on that Mac; otherwise the connection says which computer is missing.
+Programs run only on the Mac, with the rights of the person, and stop after ten minutes without a call.
+
+**Safety.**
+
+- Only the owner, on a signed-in device, can check, add or change a service.
+- An address in a private network works only after ticking “Allow this address in your own network”, for this one
+  service. The check uses the resolved address of every connection. Cloud metadata and link-local addresses never work.
+  `http://` works only in a private network. Redirects are never followed. All other network guards are unchanged.
+- Sign-ins are sealed on the server that uses them, go only to the service's own host, never reach another device and are
+  removed from answers. A saved sign-in is not used for another address.
+- The bridge between Based server and Mac needs a random key that both sides hold; the Mac answers only for services set
+  up for that key.
+
+Self-signed certificates are not accepted. Tests: `apps/server/test/own-services.test.ts`,
+`packages/brain/test/service.test.ts`, `apps/web/e2e/own-services.spec.ts`.
+
 ## Google Workspace
 
 Drive, Docs, Sheets, Slides, Gmail, Calendar and Tasks use Google's official remote MCP servers
@@ -181,6 +233,14 @@ overwritten). Google's CalDAV rules are followed: no `If-None-Match` on create, 
   "before a calendar event" trigger still sees these events, because it reads the same list the view shows.
 
 Played through against a local fake (`apps/server/test/google-stack.ts`, `apps/web/e2e/google-kalender.spec.ts`).
+
+## Outlook and other contacts
+
+**Outlook Contacts** signs in with a code: the form shows the code and opens Microsoft's page, no redirect address and no
+secret. It needs one Microsoft Entra app registration (a client ID), either typed into the form or set once on the server
+as `BASED_MICROSOFT_CLIENT_ID`; then the form asks for nothing. **Other contacts (CardDAV)** takes a server address, a
+user name and an app password, over https only. Rules and steps: [contact-sync.md](contact-sync.md). Neither has been
+checked against a real account.
 
 ## Gmail and Google Contacts
 
@@ -227,3 +287,61 @@ The [official MCP tool list](https://developers.notion.com/guides/mcp/mcp-suppor
 A change requires a single-use approval in the live view. A connected agent can propose one change, even in free mode. Review local or server proposals from Open Notion. Proposals are temporary and can expire on restart or disconnect. Before writing, Based reads the page again and compares the returned content and properties. MCP has no atomic compare-and-set. A simultaneous remote change between that read and the write remains possible.
 
 If Notion refuses a change, correct the draft and approve it again. A rate limit may require a wait. After an uncertain delivery, Based checks the current page and blocks further writes on that connection if the result is still unclear. Never retry a creation without checking its parent in Notion first.
+
+## Passwords and keys for agents
+
+An agent that needs a password, API key, token or SSH key asks for it with `secret_request`. The user types it into a
+protected field below the answer (or adds it under **Settings → Connections → Passwords and keys**), and only the Based
+server keeps it (`apps/server/src/secrets.ts`, sealed with AES-256-GCM). The agent names the saved sign-in and what it wants
+to do; the server signs in.
+
+| Tool | What it does | Asks the user |
+| --- | --- | --- |
+| `secret_list` | names, places and kinds, never a value | no |
+| `secret_request` | ask for one, for exactly one host | the field is the question |
+| `secret_get` | GET to the saved host over HTTPS | no |
+| `secret_send` | POST, PUT, PATCH, DELETE to the saved host | yes, unless allowed for this entry |
+| `secret_ssh` | one command on the saved server | yes, unless allowed for this entry |
+
+- A value is bound to its place (protocol, host, port, user). A tool cannot name another host, and redirects are not followed.
+- An SSH sign-in is tried before it is saved. The server's fingerprint is remembered then; if it changes, nothing is sent.
+  The first connection trusts the server it finds, so compare the fingerprint in the settings if that matters.
+- An approval covers the exact call and the exact version of the sign-in. Replacing the key voids open approvals.
+- Known values are removed from every output, also as Base64 or URL-encoded. This is a safety net, not a guarantee: whoever may
+  run commands on a server can print what is stored there in another form.
+- Chats with a plan, runs on the server and chats with an API key get the same tools. External MCP programs and agents with a
+  restricted list of connections do not. Values are never entered from a device that is only paired.
+- `SecretStore.reveal` is the only place a value comes out: from our own file, or fresh from a password vault (below).
+  `deploy/private-actions` (PR 287) stays the stricter, separate way with a passkey per action.
+
+### Password vaults
+
+**Settings → Connections → Password vaults** connects a vault to the Based server (`apps/server/src/vaults.ts`). The owner
+then picks single entries with "Choose from vault…", in the field an agent asked for or under "Add password or key…". Each
+becomes a normal saved sign-in, bound to one place. Agents get no tool for the vault and never see the names in it.
+
+| Vault | Signs in with | Checked against |
+| --- | --- | --- |
+| Vaultwarden, Bitwarden | personal API key and master password | a real Vaultwarden with items from the official CLI and web vault; Bitwarden's cloud not yet |
+| 1Password | token of a service account | stand-ins only, no real account yet |
+| 1Password Connect | address and access token | stand-ins only |
+| HashiCorp Vault, OpenBao | token or AppRole, KV version 1 and 2 | a real OpenBao |
+| Infisical | machine identity with Universal Auth | a real server; self-hosted ones must be recent (API v4) |
+
+- **The value is fetched for every use** and never saved. Change it in the vault and the next call uses the new one. If the
+  vault cannot be reached, the sign-in does not work.
+- **Based only reads.** It never writes to a vault.
+- **What the server can open:** For Bitwarden and Vaultwarden it keeps the API key and the account key, sealed, but not the master
+  password. That opens the whole account, so use a separate account for Based and share a collection with it. The other vaults limit
+  access themselves: a service account to its vaults, a token to its policy, an identity to its project.
+- Bitwarden items that ask for the master password again are not offered. Neither are cards, identities, deleted items or
+  keys with a passphrase.
+- 1Password counts requests: 1,000 per hour for service accounts and, by plan, 1,000 to 50,000 per day. Each use costs one or two.
+- When a vault refuses the sign-in, it says so in the settings. "Sign in again…" keeps the chosen entries;
+  "Disconnect…" removes them from Based.
+- Addresses need `https`, except inside a private network (loopback, private ranges, Tailscale, `.local`).
+- Not possible: Proton Pass, LastPass, Dashlane and Apple Passwords have no access for a server that we know of, and a KeePass
+  file would first have to reach the server. For these, enter the single value.
+
+`apps/server/test/vaults.test.ts` runs with stand-ins; `vaults-real.test.ts` runs against real programs when their addresses are
+set (`REAL_VAULTWARDEN`, `REAL_OPENBAO`, `REAL_INFISICAL`).

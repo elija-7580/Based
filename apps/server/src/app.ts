@@ -23,6 +23,7 @@ import { Pages } from "./pages.js";
 import { rankServerFacts } from "./memory-context.js";
 import { error, json, LARGE_BODY_LIMIT, requestURL, Router, tokenEquals, type Caller } from "./router.js";
 import type { AgentRunnerOptions, CodingSessions, PtyFactory, ToolHost } from "@based/brain";
+import { registerFormRoutes } from "./form-routes.js";
 import { bookingToolHost, registerBookingRoutes, type BookingApi } from "./booking-routes.js";
 import { registerCalendarRoutes } from "./calendar-routes.js";
 import { RunFolders } from "./cloud-agent-tools.js";
@@ -41,6 +42,8 @@ import { CalDavAccounts, caldavFiles, registerCalDavRoutes, type CalDavAccountsO
 import { SharedAccounts, sharedAccountFiles } from "./shared-accounts.js";
 import { approvedKDriveTools, kDrivePermits, kDriveTools } from "./kdrive-tools.js";
 import { registerSharedAccounts } from "./shared-routes.js";
+import { registerSecrets } from "./secret-routes.js";
+import { approvedSecretTools, scopedSecretTools } from "./secrets.js";
 import { RunRules, runScope, scopeRefusal, SharedConnectionTools, type ConnectionScope } from "./shared-tools.js";
 import { registerAccountRoutes } from "./accounts-routes.js";
 import { mailTriage } from "./mail/triage.js";
@@ -381,11 +384,11 @@ export function createApp(opts: AppOptions): App {
   const runRules = new RunRules(sync.store);
   // Läufe und Chats über ein Abo holen ihre Werkzeuge hier; sie sollen dasselbe können wie Läufe über einen API-Schlüssel.
   const planTools = async (runID: string | null, scope: () => ConnectionScope | undefined): Promise<ToolHost | undefined> => {
-    const on = [sharedCalendars, kDriveTools(shared, kDrivePermits(shared, scope)), ...(runID ? [github.tools, await runFolders?.host(runID)] : [])].filter((h) => h?.specs.length) as ToolHost[];
+    const on = [sharedCalendars, kDriveTools(shared, kDrivePermits(shared, scope)), scopedSecretTools(shared.secrets, scope), ...(runID ? [github.tools, await runFolders?.host(runID)] : [])].filter((h) => h?.specs.length) as ToolHost[];
     return on.length ? combineToolHosts(...on) : undefined;
   };
   // Zugestimmte Rückfragen: auch die aus Läufen über ein Abo.
-  const requestTools = combineToolHosts(...hostTools, github.tools, approvedKDriveTools(shared));
+  const requestTools = combineToolHosts(...hostTools, github.tools, approvedKDriveTools(shared), approvedSecretTools(shared.secrets));
   // Emptying the trash has no explicit arguments. Bind approval to the actual set of trash entries as well.
   const effectInput = (name: string, input: unknown) => name === "empty_trash"
     ? { input, ids: trashedPages(sync.store).map(b => b.id).sort() }
@@ -677,6 +680,7 @@ export function createApp(opts: AppOptions): App {
       },
     },
   });
+  registerFormRoutes(router, { db, store: sync.store, shareURL: opts.shareURL, now: opts.nowMillis, audit });
   registerOAuthRoutes(router);
   // MARK: Kalender mit Schreibrecht (CalDAV)
   if (opts.caldav !== false) registerCalDavRoutes(router, caldav);
@@ -699,7 +703,7 @@ export function createApp(opts: AppOptions): App {
   // Das Modell lädt an einem Stück; bis dahin sucht `recall` nach Wörtern und Nachbarn, wie ohne Modell.
   const modelStart = setTimeout(() => { void brain.start(); void images.start(); }, MODEL_DELAY_MS);
   modelStart.unref();
-  const disposeCoding = opts.coding && registerCodingRoutes(router, opts.coding, log, opts.codingLongPollMs, opts.codingHost);
+  const disposeCoding = opts.coding && registerCodingRoutes(router, opts.coding, log, opts.codingLongPollMs, opts.codingHost, sync.store);
   // Womit der Server Läufe ausführt (Abo-Anmeldungen, API-Keys): Zustand für die Verbindungen-Seite, nie ein Schlüssel.
   const ideas = registerCaptureIdeas(router, {
     assets, transcribe,
@@ -798,6 +802,7 @@ export function createApp(opts: AppOptions): App {
   // Weitere Konten (members.ts): ein Admin verwaltet wie ein angemeldetes Gerät des Besitzers.
   const mainOnly = canManage(account, (device) => members.isAdminDevice(device));
   registerSharedAccounts(router, shared, sync.store, mainOnly, canManage(account));
+  registerSecrets(router, shared.secrets, shared.vaults, canManage(account));
   registerPairing(router, devices, opts.nowMillis, mainOnly, (device, by) => members.adopt(by, device), audit);
   const second = secondFactorCheck(router, twoFactor, opts.nowMillis, (id) => audit.failedSignIn(id === OWNER_ACCOUNT ? account.state().login : members.get(id)?.login, "second_factor"));
   const work = new PasswordWork();
@@ -1135,6 +1140,7 @@ export function createApp(opts: AppOptions): App {
       clearTimeout(modelStart);
       brain.close();
       connections.close();
+      shared.close();
       await mail.close(); // offene Long-Polls antworten sofort, IMAP-Verbindungen schließen
       images.close();
       pages.dispose();

@@ -154,7 +154,7 @@ function AgentDetailScreenContent({ client, state, runID, onNavigate, onOpenPage
     })
       .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))).finally(() => setAsking(false));
   };
-  const canFollowUp = finished && (r.kind === "subagent" || r.kind === "schedule");
+  const canFollowUp = finished && !r.external && (r.kind === "subagent" || r.kind === "schedule");
   // Läufe aus Home (mit Auftragskarte, Chat) kommen aus Home zurück, alle anderen vom Lauf-Board (Agents → Runs)
   const fromHome = !!d.task || r.kind === "chat" || r.kind === "request";
   const back = () => onNavigate(fromHome ? { name: "home" } : { name: "team", tab: "runs" }, { up: true });
@@ -174,7 +174,7 @@ function AgentDetailScreenContent({ client, state, runID, onNavigate, onOpenPage
           </span>
           <Heading level={1}>{d.title}</Heading>
           {(info?.status === "failed" || info?.status === "cancelled") && info.blocked && <p className="t-desc" role="status" style={{ overflowWrap: "anywhere" }}>Retry blocked · {info.blocked}</p>}
-          {info && <span className="t-desc">{[info.trigger === "subagent" ? "" : info.trigger, info.attempt ? "Attempt " + (info.attempt + 1) : "", info.missed ? info.missed + " missed" : ""].filter(Boolean).join(" · ")}</span>}
+          {info && <span className="t-desc">{[info.trigger === "subagent" || r.external ? "" : info.trigger, info.attempt ? "Attempt " + (info.attempt + 1) : "", info.missed ? info.missed + " missed" : ""].filter(Boolean).join(" · ")}</span>}
           {reporting && <WorkspaceAction key={runID} client={client} id={runID} job="update_run" close={() => setReporting(false)} />}
           <span className="detail-tags">
             <span className="tag">{d.kindLabel}</span>

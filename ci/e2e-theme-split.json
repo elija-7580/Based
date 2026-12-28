@@ -117,6 +117,9 @@
   "control a connected browser 390 {theme}",
   "control a connected browser 900 {theme}"
  ],
+ "common-services.spec.ts": [
+  "Häufige Dienste ({theme}): eigene App bei Asana eintragen, falsches Geheimnis erklären, verbinden"
+ ],
  "connected-link.spec.ts": [
   "Connected: Person mit Projekt verbinden, lösen, rückgängig ({theme})"
  ],
@@ -192,6 +195,9 @@
   "Home: eine Mail wird in der Vorschau freigegeben, mit Empfängern (1728, {theme})",
   "Home: eine Mail wird in der Vorschau freigegeben, mit Empfängern (900, {theme})"
  ],
+ "main-conversation.spec.ts": [
+  "Main agent ({theme}): Eine Entscheidung merkt sich Based unter der Antwort, mit Undo; Unklares fragt es"
+ ],
  "meeting-follow-up.spec.ts": [
   "Meeting task returns to the original passage from a contact ({theme})"
  ],
@@ -206,6 +212,11 @@
  ],
  "people-database.spec.ts": [
   "Eigene Personen-Datenbank verknüpfen ({theme})"
+ ],
+ "people-list.spec.ts": [
+  "People: mehrere wählen, filtern, zusammenführen ({theme})",
+  "Person: Emails, Tasks und Files auf ihrer Seite ({theme})",
+  "Person: ein Agent schreibt den Verlauf, er steht lesbar im Text der Seite und in der Timeline ({theme})"
  ],
  "person-history.spec.ts": [
   "Person: private Notiz und Verlauf ({theme})"
@@ -246,9 +257,9 @@
   "Löschen passt in jedes Fenster ({theme})"
  ],
  "project-page.spec.ts": [
-  "Projektseite: eine Spalte, Eingabefeld unten, nichts läuft heraus (1280 × 820, {theme})",
-  "Projektseite: eine Spalte, Eingabefeld unten, nichts läuft heraus (1728 × 1000, {theme})",
-  "Projektseite: eine Spalte, Eingabefeld unten, nichts läuft heraus (900 × 600, {theme})"
+  "Projektseite: eine Spalte, nichts läuft heraus (1280 × 820, {theme})",
+  "Projektseite: eine Spalte, nichts läuft heraus (1728 × 1000, {theme})",
+  "Projektseite: eine Spalte, nichts läuft heraus (900 × 600, {theme})"
  ],
  "report.spec.ts": [
   "⇧⌘B → Report saved → Email report öffnet eine Mail an hello@basednotes.app ({theme})",
@@ -323,6 +334,9 @@
   "Team: Agent entfernen pausiert seine Routinen, bis jemand neu wählt ({theme})",
   "Team: Agenten, Squad, Aufgaben zuweisen ({theme})",
   "Team: Routinen aus Vorlage, pausieren, ändern, entfernen; Analytics ({theme})"
+ ],
+ "templates.spec.ts": [
+  "Nichts läuft über oder wird abgeschnitten, in drei Größen, {theme}"
  ],
  "ui-finish-list.spec.ts": [
   "Laufliste zeigt die Entscheidung unter dem Titel und hält die Agenten bündig ({theme})"

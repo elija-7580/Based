@@ -29,7 +29,8 @@ export interface BasedPickerProps {
 export function BasedPicker({ label, options, value, onChange, defaultValue, emptyLabel, brief, testID, disabled = false }: BasedPickerProps) {
   const active = defaultValue !== undefined && value !== defaultValue;
   const text = emptyLabel && value === defaultValue ? emptyLabel : pickerText(label, options, value);
-  const shown = brief ? options.find((o) => o.id === value)?.label : undefined;
+  const current = brief ? options.find((o) => o.id === value) : undefined;
+  const shown = current?.short ? <><span className="based-picker-full">{current.label}</span><span className="based-picker-short">{current.short}</span></> : current?.label;
   return (
     <span className="based-picker" data-active={active ? "" : undefined} data-testid={testID}>
       {systemUI() ? <SystemMenuButton label={text} variant="secondary" disabled={disabled}

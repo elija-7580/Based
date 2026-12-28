@@ -121,7 +121,9 @@
 /* Aufgeklappt: die Karte nimmt die ganze Zeile, darin stehen die Felder (kein Dialog). */
 .conn-card[data-open] { grid-column: 1 / -1; cursor: default; background: transparent; border-color: var(--line-strong, var(--line)); }
 .conn-inline { flex: 1 1 100%; min-width: 0; padding-inline: var(--space-1); margin-inline: calc(var(--space-1) * -1); max-width: var(--page-measure); display: flex; flex-direction: column; gap: var(--space-3); padding-top: var(--space-3); cursor: default; }
-.conn-row .conn-inline { padding: var(--space-2) 0 var(--space-2) calc(var(--icon-lg) + var(--space-3)); }
+/* Breite der Zeile, nicht die des längsten Satzes: sonst liefen die Felder in schmalen Fenstern über ihren Rand. */
+.conn-row > .conn-inline { flex: 0 1 100%; max-width: min(100%, var(--page-measure)); }
+.conn-row .conn-inline { box-sizing: border-box; margin-inline: 0; padding: var(--space-2) 0 var(--space-2) calc(var(--icon-lg) + var(--space-3)); }
 
 /* Eine Fluchtlinie: Gruppenname, Satz zum Anbieter und Leerhinweis beginnen an der Kante der Karten. */
 .conn [data-testid="connections-available"] .conn-title, .conn [data-testid="connections-available"] .conn-family-note { padding-inline: 0; }
@@ -139,3 +141,12 @@
 .setup-options > .row { flex: none; }
 .setup-options .setup-description { display: grid; min-width: 0; }
 .setup-options .setup-description > * { overflow-wrap: anywhere; }
+
+/* Eigener Dienst (OwnServiceForm.tsx): Wahl mit Namen darüber; das Gefundene hinter einer Linie, je Aktion eine Zeile. */
+.conn-choice { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); min-width: 0; }
+.conn-choice .t-label { user-select: none; }
+.conn-found { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; padding-top: var(--space-3); border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.conn-actions-list { list-style: none; margin: 0; padding: 0; }
+.conn-actions-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--space-3); align-items: baseline; padding-block: var(--space-2); border-bottom: 1px solid var(--line); }
+.conn-actions-list .t-desc { grid-column: 1 / -1; }
+.conn-action-name { font-family: var(--font-mono); font-size: var(--type-description-size); }

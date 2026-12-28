@@ -68,8 +68,11 @@ test("Mail mit Tasten gegen echten IMAP/SMTP: Leiste und Kopf fangen keine Taste
   // Kopf und Leiste nennen dieselbe Zahl Ungelesener – auch wenn erst 50 Zeilen geladen sind.
   const count = page.getByTestId("mail-unread-count");
   await expect(count).toBeVisible();
-  const unread = Number(/\d+/.exec(await count.innerText())![0]);
-  await expect(page.getByTestId("mail-view-inbox")).toContainText(String(unread));
+  // Der erste Abgleich kann noch laufen: Dann wachsen beide Zahlen, bis alles da ist.
+  await expect(async () => {
+    const unread = /\d+/.exec(await count.innerText())![0];
+    expect(/\d+/.exec(await page.getByTestId("mail-view-inbox").innerText())?.[0]).toBe(unread);
+  }).toPass({ timeout: 20_000 });
 
   // Klick auf den Ordner lässt den Fokus in der Leiste: j holt ihn auf die Zeile, Enter öffnet (vorher drückte Enter den Ordner).
   await page.getByTestId("mail-view-inbox").click();

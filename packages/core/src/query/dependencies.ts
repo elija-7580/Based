@@ -2,6 +2,7 @@
 // die eigene Datenbank (Schema, Zeilen, Ansichten) oder eine Datenbank ändert, aus der sie über Relationen
 // liest (Titel verknüpfter Seiten, Rollups, Formeln mit `prop("Rel")`).
 import type { StoreChange, WorkspaceStore } from "../store/store.js";
+import { showsRowContents } from "../store/row-contents.js";
 import { parseKey } from "../store/store.js";
 
 /** Die Datenbank selbst und alle, die sie über Relationen (transitiv) erreicht. */
@@ -23,6 +24,9 @@ export function databaseDependencies(store: WorkspaceStore, databaseID: string):
  * (ihr früherer Elternteil ist nicht mehr lesbar); Workspace-Änderungen nie.
  */
 export function changeAffects(store: WorkspaceStore, deps: Set<string>, change: StoreChange): boolean {
+  let previews: Set<string> | undefined;
+  /** Datenbanken darunter mit einer Ansicht, die den Anfang des Seiteninhalts zeigt. */
+  const showing = () => previews ??= new Set([...store.views.values()].flatMap((v) => (deps.has(v.databaseID) && showsRowContents(v) ? [v.databaseID] : [])));
   for (const key of change.keys) {
     const { kind, id } = parseKey(key);
     switch (kind) {
@@ -36,6 +40,8 @@ export function changeAffects(store: WorkspaceStore, deps: Set<string>, change: 
         const b = store.blocks.get(id);
         if (!b) return true;
         if (b.parent.startsWith("d:") && deps.has(b.parent.slice(2))) return true;
+        const row = b.parent.startsWith("b:") ? store.blocks.get(b.parent.slice(2)) : undefined;
+        if (row?.parent.startsWith("d:") && showing().has(row.parent.slice(2))) return true;
         const own = b.props?.databaseID;
         if (own && deps.has(own) && store.databases.get(own)?.blockID === b.id) return true;
         break;

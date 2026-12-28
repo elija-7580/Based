@@ -12,6 +12,7 @@ import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { CaptureDialog } from "../inbox/CaptureDialog.js";
 import { commandVisible } from "../shell/beta.js";
 import { reviewRun } from "../team/runReview.js";
+import { MAIL_TOOLS } from "../home/useMailEnvelope.js";
 import { MAIL_REVIEW, readSnoozed, setSnoozed, todayList } from "../home/today.js";
 import { FirstDays } from "../home/FirstDaysList.js";
 import { FinishedHistory } from "../home/FinishedHistory.js";
@@ -50,7 +51,7 @@ import { mailBriefLabel } from "../home/mailBrief.js";
 import { HomeBriefExport } from "../home/HomeBriefExport.js";
 
 import { BasedInlineForm, BasedSwitcher } from "@based/ui/astryx";
-import { derivedID, personRef } from "@based/core";
+import { derivedID, outlineNode, personRef } from "@based/core";
 import type { CalendarEvent } from "@based/brain/calendar";
 import { EventDialog } from "../calendar/EventDialog.js";
 import { hiddenCalendarIDs } from "../shell/storage.js";
@@ -76,7 +77,7 @@ import "../home/today.css";
 import "../home/overview.css";
 import { PhoneStart } from "../phone/PhoneStart.js";
 import { openPhoneAsk, PHONE_SECTION } from "../phone/phoneEvents.js";
-import { PhoneApprovals } from "../phone/PhoneApprovals.js";
+import { PhoneApprovals, PhoneRequest } from "../phone/PhoneApprovals.js";
 import { AreaActions } from "../shell/AreaActions.js";
 import { Icon } from "../icons.js";
 import { IconView } from "@based/editor";
@@ -171,8 +172,8 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     const o = state.outline;
     if (!o) return { recent: [], favorites: [] };
     const trashed = new Set(o.trash.map((t) => t.id));
-    const show = (id: string) => !!o.nodes[id] && !trashed.has(id);
-    const page = (id: string) => ({ id, kind: o.nodes[id]!.kind, icon: o.nodes[id]!.icon, title: state.titles.get(id)?.trim() || "Untitled" });
+    const show = (id: string) => !!outlineNode(o, id) && !trashed.has(id);
+    const page = (id: string) => ({ id, kind: outlineNode(o, id)!.kind, icon: outlineNode(o, id)!.icon, title: state.titles.get(id)?.trim() || "Untitled" });
     return {
       recent: recentList.filter(r => show(r.id)).slice(0, phone ? RECENT_SHOWN : RECENT_DESKTOP).map(r => page(r.id)),
       favorites: phone ? o.favorites.filter(show).slice(0, RECENT_SHOWN).map(page) : [],
@@ -1135,7 +1136,14 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
       ) : step && snap && !writing ? <StepView step={step} snap={snap} client={client} readOnly={state.status.state === "readonly"} onOpenPage={onOpenPage} onClose={() => setStep(undefined)} onStop={state.status.state === "readonly" ? undefined : (id) => { stopRun(id); setStep(undefined); }} onOpenRun={(id) => onNavigate({ name: "agent", id })} /> : (
           <section className="home-idle" aria-label="Your day">
             {writing}
-            <NeedsYouRows items={needsItems} writable={state.status.state !== "readonly"} inInbox={(it) => !!isRequest(it.runID)} agentName={agentOf} openKey={inline ? selected?.key : undefined} detail={inline ? preview : undefined} onSelect={setSelectedKey} onOpen={open} onAnswer={answerApproval} />
+            <NeedsYouRows items={needsItems} writable={state.status.state !== "readonly"} inInbox={(it) => !!isRequest(it.runID)} agentName={agentOf} openKey={inline ? selected?.key : undefined} detail={inline ? preview : undefined} onSelect={setSelectedKey} onOpen={open} onAnswer={answerApproval}
+              first={(it) => {
+                // Nur, was hier auch beantwortet werden kann: der Lauf wartet noch, und seine Angaben sind da.
+                // Eine Mail geht nach außen: sie wird ganz gelesen, mit allen Empfängern, bevor Allow dasteht (Review).
+                const run = snap?.runs.find((r) => r.id === it.runID);
+                if (!snap || !run || (it.needs?.kind === "approval" && MAIL_TOOLS.has(it.needs.tool)) || run.data.status !== "needsYou" || state.status.state === "readonly" || !(run.data.approval ?? ui.approvals.some((a) => a.runID === run.id))) return undefined;
+                return <PhoneRequest desk client={client} snap={snap} runID={run.id} writable approvals={ui.approvals} onOpen={() => setSelectedKey(it.key)} />;
+              }} />
             {phone ? null : <FirstDays client={client} state={state} ai ready={ui.ready} onOpenPage={onOpenPage} onNavigate={onNavigate} onChanged={() => setDueRev((n) => n + 1)}
               onDone={(id) => {
                 const it = allItems.items.find((x) => x.kind === "due" && x.pageID === id && x.canDone && !x.due?.todoID);

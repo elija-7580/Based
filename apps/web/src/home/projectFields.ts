@@ -19,6 +19,7 @@ export function projectBefore(p: Rec<ProjectData>, patch: ProjectPatch): Project
     ...(patch.backgroundTasks !== undefined ? { backgroundTasks: d.backgroundTasks ?? false } : {}),
     ...(patch.permissions !== undefined ? { permissions: d.permissions ?? "" } : {}),
     ...(patch.budgetEUR !== undefined ? { budgetEUR: d.budgetEUR ?? null } : {}),
+    ...(patch.codeFolder !== undefined ? { codeFolder: d.codeFolder ?? "" } : {}),
     ...(patch.contextPages !== undefined ? { contextPages: d.contextPages ?? null } : {}),
   };
 }
@@ -34,7 +35,7 @@ export function untouched(now: Rec<ProjectData>, from: ProjectPatch, to: Project
 
 const WORD: Record<keyof ProjectPatch, string> = {
   name: "name", goal: "goal", status: "status", permissions: "rules", autoReview: "review setting",
-  backgroundTasks: "background work setting", budgetEUR: "budget", contextPages: "pages",
+  backgroundTasks: "background work setting", budgetEUR: "budget", codeFolder: "code folder", contextPages: "pages",
 };
 
 /** Was seit `expected` jemand anders geändert hat (außer auf denselben neuen Wert), als Satz; sonst nichts. */

@@ -11,6 +11,7 @@ import { MAIL_FILE_COUNT, MAIL_FLAG_COLORS, MAIL_UNSURE, MailError, REVIEW_MAX, 
 import { json, type RouteResult, type Router } from "../router.js";
 import type { OnceRule } from "../once.js";
 import type { ContactsSync } from "../contacts-sync.js";
+import { shareMailAccount } from "./share.js";
 import type { MailService } from "./service.js";
 import { MAIL_ARCHIVE_COUNT } from "@based/brain/mail";
 import { workspaceRequest, workspaceSelection } from "./workspace.js";
@@ -48,6 +49,7 @@ const flagsInput = z.object({ ids, unread: z.boolean().optional(), flagged: z.bo
 const moveInput = z.object({ ids, to: z.string().trim().min(1).max(1000) });
 const sendInput = z.object({
   accountId: id,
+  from: address.optional(),
   to: z.array(address).max(200),
   cc: z.array(address).max(200).optional(),
   bcc: z.array(address).max(200).optional(),
@@ -177,6 +179,11 @@ export function registerMailRoutes(router: Router, mail: MailService, contacts?:
   router.add("DELETE", "/mail/v1/accounts/:id", async ({ params }) => {
     try { await mail.removeAccount(params.id!); return json({ ok: true }); } catch (e) { return failed(e); }
   });
+  router.add("POST", "/mail/v1/accounts/:id/share", async ({ body, params }) => {
+    const input = read(z.object({ url: z.string().max(2000).regex(/^https?:\/\//i, "is not a server address"), token: text(4096).min(1) }).strict(), body);
+    if (!input.ok) return input.reply;
+    try { return json(await shareMailAccount(mail, params.id!, input.value)); } catch (e) { return failed(e); }
+  });
   router.add("POST", "/mail/v1/accounts/:id/sync", async ({ params }) => {
     try { await mail.syncAccount(params.id!); return json({ ok: true }); } catch (e) { return failed(e); }
   });
@@ -223,7 +230,7 @@ export function registerMailRoutes(router: Router, mail: MailService, contacts?:
   // Änderung am Postfach fragt sie nach der offenen Unterhaltung, und die Texte sind fast alles daran.
   router.add("GET", "/mail/v1/threads/:id", async ({ params, url }) => {
     try {
-      const thread = await mail.thread(params.id!, { drafts: url.searchParams.get("drafts") === "1" });
+      const thread = await mail.thread(params.id!, { drafts: url.searchParams.get("drafts") === "1", folder: url.searchParams.get("folder") || undefined });
       const hash = createHash("sha256");
       for (const m of thread.messages) hash.update(JSON.stringify([m.id, m.text, m.html ?? null]));
       const texts = hash.digest("base64url").slice(0, 22);

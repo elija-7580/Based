@@ -347,6 +347,23 @@ describe("Store-Worker-Schnittstelle", () => {
     expect(o.favorites).toEqual([a]);
   });
 
+  it("Datenbankzeile als Favorit: kommt an, ihr Symbol auch, und geht mit ihr in den Papierkorb", async () => {
+    const { client } = setup();
+    await client.init({});
+    const db = await client.command<string>({ op: "createDatabase", rows: 1, title: "Runs" });
+    const page = await client.openPage(db);
+    const row = page.store.children("d:" + page.store.blocks.get(db)!.props!.databaseID!)[0]!;
+    await client.command({ op: "favorite", ids: [row], on: true });
+    await settle();
+    expect(client.getState().outline!.favorites).toEqual([row]);
+    page.store.transact("Icon", (tx) => tx.update(row, (b) => { b.props = { ...b.props, icon: "🙂" }; }));
+    await expect.poll(() => client.getState().outline!.starred?.[row]?.icon).toBe("🙂");
+    page.close();
+    await client.command({ op: "trash", ids: [row] });
+    await settle();
+    expect(client.getState().outline!.favorites).toEqual([]);
+  });
+
   it("Quick Find: Treffer mit Pfad; neuere Suche bricht ältere ab", async () => {
     const { client } = setup();
     await client.init({});

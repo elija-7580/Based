@@ -6,7 +6,7 @@
 // Modelle – deterministisch, ohne Netz.
 import { loadCompanyRules } from "./companyRules.js";
 import {
-  AgentRunner, MAIN_AGENT_ID, calendarFires, combineToolHosts, triggerOf, RulesPlannerEngine, ScriptedEngine, TaskRunner,
+  AgentRunner, asksInConversation, MAIN_AGENT_ID, MEMORY_EXTRACTOR_SYSTEM, calendarFires, combineToolHosts, triggerOf, RulesPlannerEngine, ScriptedEngine, TaskRunner,
   routineRunID, RUN_NEW, type AgentData, type AgentRunnerOptions, type AgentSnapshot, type AgentEngineRequest, type AgentRunBackend, type ChatEngine, type PlanningContext, type ScriptStep, type Rec, type RunData, type TaskBackend, type TaskView, type ToolHost,
 } from "@based/brain";
 import { BrainClient } from "../brain/client.js";
@@ -67,7 +67,7 @@ export function clientTaskBackend(client: StoreClient): TaskBackend {
 }
 
 export function clientRunBackend(client: StoreClient): AgentRunBackend {
-  const q = client.agents.bind(client);
+  const q = client.agents.bind(client), brain = new BrainClient(client);
   return {
     runs: () => q({ op: "runs" }),
     run: (id) => q({ op: "run", id }),
@@ -87,6 +87,8 @@ export function clientRunBackend(client: StoreClient): AgentRunBackend {
     projectUpdate: (id, markdown, runID) => q({ op: "projectUpdate", id, markdown, runID }),
     contextPack: (id) => q({ op: "contextPack", id }),
     plans: () => q({ op: "plans" }),
+    conversation: () => q({ op: "conversation" }),
+    memories: () => brain.memories(), saveOwn: (m) => brain.saveOwn(m),
   };
 }
 
@@ -104,7 +106,7 @@ export class TasksRuntime {
   readonly agents: AgentRunner;
   private plannerOverride: (() => ChatEngine) | undefined;
   /** Tests: Skript statt Modell, aber mit den Werkzeugen und Grenzen eines echten Laufs (Schreibziele, Merksätze). */
-  private runScript: { script: ScriptStep[]; delayMs: number } | undefined;
+  private runScript: { script: ScriptStep[] | ((r: { system?: string | undefined }) => ScriptStep[]); delayMs: number } | undefined;
   private agentOverride: ((policy: Parameters<ConstructorParameters<typeof AgentRunner>[0]["engine"]>[0]) => ChatEngine) | undefined;
   private onlineOverride: boolean | undefined;
   private catalog: Promise<ToolCatalog> | undefined;
@@ -324,6 +326,10 @@ export class TasksRuntime {
       isWrite: (n) => specs?.write.includes(n) ?? true,
       get listed() { return specs?.listed; },
       recordsWrites: name => !!runID && name !== "remember",
+      asks: (n) => {
+        const run = runID ? this.client.getState().agents?.runs.find((r) => r.id === runID) : undefined;
+        return !!run && asksInConversation(run.data) && n !== "remember" && specs?.write.includes(n) === true;
+      },
       call: (name, input) => runID ? this.client.agents({ op: "runWorkspaceTool", runID, name, input }) : this.client.chatTool(name, input),
     };
   }
@@ -331,6 +337,8 @@ export class TasksRuntime {
   private async agentEngine(req: AgentEngineRequest): Promise<ChatEngine | undefined> {
     await loadCompanyRules(this.client);
     if (this.agentOverride) return this.agentOverride(req);
+    // Ohne Lauf: das Lesen nach einer Antwort im Gespräch. Im Skript hat es keine Werkzeuge.
+    if (this.runScript && !req.runID) return new ScriptedEngine({ script: this.runScript.script });
     if (this.runScript && req.runID) {
       const host = this.toolHost(req.runID);
       await this.catalog?.catch(() => undefined);
@@ -398,6 +406,11 @@ export class TasksRuntime {
       useRunScript: (script: ScriptStep[], delayMs = 0) => {
         this.agentOverride = undefined;
         this.runScript = { script, delayMs };
+      },
+      /** Gespräch mit dem Hauptagenten: ein Skript für seine Antworten, eines für die Aufträge, die er daneben startet, und was danach zu merken ist. */
+      useTalkScript: (answer: ScriptStep[], background: ScriptStep[], delayMs = 0, memories: unknown[] = []) => {
+        this.agentOverride = undefined;
+        this.runScript = { script: (r) => (r.system === MEMORY_EXTRACTOR_SYSTEM ? [{ text: JSON.stringify({ memories }) }] : r.system?.includes("one continuous conversation") ? answer : background), delayMs };
       },
       /** Squads: ein Skript für die Leitung eines Squads, eines für alle anderen Läufe (sonst gäbe jedes Mitglied wieder weiter). */
       useSquadScript: (lead: ScriptStep[], member: ScriptStep[], delayMs = 0) => {

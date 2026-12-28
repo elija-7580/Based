@@ -9,7 +9,7 @@ import { type Box, fitGraph, overviewOf, placeLabel, projectOverview } from "./g
 import { BasedButton, BasedCheck, BasedField, BasedIconButton, BasedPicker, BasedShowMore, BasedSwitcher } from "@based/ui/astryx";
 import { graphStep } from "./graphKeys.js";
 import { useAreaSidebarShown } from "../shell/areaSidebar.js";
-import { LibraryTabs } from "../components/LibraryTabs.js";
+import { LibraryTabs, type LibraryPlace } from "../components/LibraryTabs.js";
 import { Switch } from "@astryxdesign/core/Switch";
 import { GRAPH_EDGE_KINDS, graphAdjacency, type GraphEdgeKind, type GraphFilter, type GraphNode, type PageGraph } from "@based/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -32,7 +32,7 @@ interface Props {
   state: ShellState;
   onOpenPage: (id: string) => void;
   /** BSD-281: Reiter Pages/Graph. */
-  onSwitch?: (to: "library" | "graph" | "meetings" | "customers") => void;
+  onSwitch?: (to: LibraryPlace) => void;
 }
 
 const ALL = "all";

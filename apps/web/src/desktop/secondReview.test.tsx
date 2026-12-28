@@ -110,7 +110,7 @@ it("E9-009: vorgewählt ist der Server, mit dem dieser Workspace abgleicht, auch
   ui = mount(dialog());
   await vi.waitFor(() => expect(document.querySelector('[data-testid="ai-apps-server-url"]')?.textContent).toBe(remote.url));
   ui.press("This Mac");
-  await vi.waitFor(() => expect(document.querySelector('[data-testid="ai-apps-mac-separate"]')?.textContent).toContain("work.example"));
+  await vi.waitFor(() => expect(document.querySelector('[data-testid="ai-apps-mac-elsewhere"]')?.textContent).toContain("work.example"));
 });
 
 it("E9-034: wird ein Zugang widerrufen, verschwindet nur seine Einrichtung", async () => {

@@ -297,7 +297,7 @@ function Preview({ client, snap, now, rt, ui, readOnly, item, asking, onAsk, onO
   const approvals = ui.approvals.filter((a) => a.runID === d.run.id);
   const ended = r.status === "done" || r.status === "failed" || r.status === "cancelled";
   const retry = !readOnly && review?.retry && canRetry({ status: r.status, kind: r.kind, retryBlocked: !review.retry });
-  const canFollow = !readOnly && ended && (r.kind === "subagent" || r.kind === "schedule");
+  const canFollow = !readOnly && ended && !r.external && (r.kind === "subagent" || r.kind === "schedule");
   const send = () => act(async () => {
     const sent = await follow.send();
     if (!sent || sent.more || !shown.current) return;

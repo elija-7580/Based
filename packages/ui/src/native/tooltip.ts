@@ -5,6 +5,8 @@ import { place, tipPlan } from "./logic.js";
 const SHOW_MS = 450;
 /** Kurz nach einem Tooltip erscheint der nächste sofort (Leiste mit vielen Knöpfen). */
 const WARM_MS = 400;
+/** So lange nach einer Berührung gehört eine Maus noch zu ihr. */
+const TOUCH_MS = 1000;
 
 function convert(el: Element) {
   const title = el.getAttribute("title");
@@ -45,6 +47,7 @@ export function installTooltips(doc: Document = document): () => void {
   let owner: Element | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let lastHidden = 0;
+  let touched = -Infinity;
 
   const hide = () => {
     if (timer !== undefined) { clearTimeout(timer); timer = undefined; }
@@ -75,7 +78,10 @@ export function installTooltips(doc: Document = document): () => void {
     const wait = immediate || Date.now() - lastHidden < WARM_MS ? 0 : SHOW_MS;
     timer = setTimeout(() => { timer = undefined; if (owner === el) show(el); }, wait);
   };
+  // Nach jeder Berührung spielt iOS eine Maus nach. Ein Hinweis darauf hin käme statt des Tipps: Erst der zweite drückte den Knopf.
+  const onDown = (e: Event) => { touched = (e as PointerEvent).pointerType === "touch" ? Date.now() : -Infinity; };
   const onOver = (e: Event) => {
+    if (Date.now() - touched < TOUCH_MS) return;
     const el = e.target instanceof Element ? e.target.closest("[data-tip]") : null;
     if (el) arm(el, false); else hide();
   };
@@ -86,7 +92,7 @@ export function installTooltips(doc: Document = document): () => void {
     if (el && visible) arm(el, true);
   };
   const events: [string, EventListener, boolean][] = [
-    ["mouseover", onOver, false], ["focusin", onFocus, false], ["focusout", hide, false], ["mousedown", hide, true], ["keydown", hide, true],
+    ["pointerdown", onDown, true], ["pointerup", onDown, true], ["mouseover", onOver, false], ["focusin", onFocus, false], ["focusout", hide, false], ["mousedown", hide, true], ["keydown", hide, true],
     ["scroll", hide, true], ["wheel", hide, true], ["contextmenu", hide, true],
   ];
   for (const [type, fn, capture] of events) doc.addEventListener(type, fn, { capture, passive: true });

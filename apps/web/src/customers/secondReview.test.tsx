@@ -100,7 +100,7 @@ it("E8-035: ein Ausfall ist kein altes Programm, und die anderen Wege bleiben", 
   view.press("Without iCloud: read-only address book…");
   await vi.waitFor(() => expect(text()).toContain("The server could not be reached"));
   expect(text()).not.toContain("Update it");
-  expect(button("Add iCloud…")).toBeTruthy();
+  expect(button("iCloud…")).toBeTruthy();
   up = true;
   view.press("Try again");
   await vi.waitFor(() => expect(document.querySelector("[data-testid=phone-readonly]")).toBeTruthy());
@@ -109,8 +109,8 @@ it("E8-035: ein Ausfall ist kein altes Programm, und die anderen Wege bleiben", 
 it("E8-036: wartende Löschungen stehen mit Zahl und Seite da", () => {
   const none = { added: 0, updated: 0, archived: 0, addedOnPhone: 0, updatedOnPhone: 0, deletedOnPhone: 0, linked: 5 };
   expect(reportLine(none)).toBe("Everything is in step.");
-  expect(reportLine({ ...none, held: { inBased: 2, onPhone: 1 } })).toBe("Deletions waiting for your OK: 2 in Based and 1 on your phone.");
-  expect(reportLine({ ...none, added: 1, held: { inBased: 2, onPhone: 0 } })).toBe("Last change: 1 contact came from your phone. Deletions waiting for your OK: 2 in Based.");
+  expect(reportLine({ ...none, held: { inBased: 2, onPhone: 1 } })).toBe("Deletions waiting for your OK: 2 in Based and 1 in your address book.");
+  expect(reportLine({ ...none, added: 1, held: { inBased: 2, onPhone: 0 } })).toBe("Last change: 1 contact came from your address book. Deletions waiting for your OK: 2 in Based.");
 });
 
 // MARK: Gleichnamige
@@ -170,16 +170,21 @@ it("E8-004: ohne die Übersicht wird niemand neu angelegt", async () => {
 
 // MARK: Seite einer Person
 
-const screen = (tab?: "timeline" | "calls") => <CustomerScreen client={client} state={{ ready: true, titles: new Map() } as unknown as ShellState} recordID="p1" tabID={tab} onNavigate={() => {}} onOpenPage={() => {}} />;
+const screen = () => <CustomerScreen client={client} state={{ ready: true, titles: new Map() } as unknown as ShellState} recordID="p1" onNavigate={() => {}} onOpenPage={() => {}} />;
 const extras = { timeline: [], relations: [], duplicates: [], network: { nodes: [], edges: [], more: 0 } };
 const record = (p: object = {}) => answers.set("record", () => ({ kind: "person", person: person("p1", "Kim", p), entries: [] }));
 
 it("E8-004: eine Firma eintragen, bevor die Übersicht da ist, legt keine an", async () => {
   record(); answers.set("extras", () => extras); answers.set("note", () => ({ body: "", agents: false }));
   mount(screen());
-  await vi.waitFor(() => expect(view.maybeField("Company")).toBeTruthy());
-  view.type("Company", "Nord");
-  view.press(/^Save changes/);
+  const field = () => document.querySelector<HTMLElement>("[data-testid=customer-company]")!;
+  await vi.waitFor(() => expect(field()).toBeTruthy());
+  view.key(field().querySelector("[role=button]")!, { key: "Enter" });
+  const input = await vi.waitFor(() => { const el = field().querySelector("input"); expect(el).toBeTruthy(); return el!; });
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "Nord");
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+  await settle();
+  view.key(input, { key: "Enter" });
   await vi.waitFor(() => expect(text()).toContain("Your companies are still loading"));
   expect(sent("createCompany")).toEqual([]);
   expect(sent("update")).toEqual([]);
@@ -191,40 +196,21 @@ it("E8-005: die Durchwahl hängt nicht an der Hauptnummer", () => {
   expect(dialNumber("unknown")).toBe("");
 });
 
-it("E8-007: ein begonnenes Formular übersteht den Wechsel des Reiters", async () => {
-  record(); answers.set("extras", () => extras); answers.set("note", () => ({ body: "", agents: false }));
-  server.overview.data = { people: [], companies: [], pipelines: [] };
-  mount(screen());
-  await vi.waitFor(() => expect(button("Add relationship")).toBeTruthy());
-  view.press(/^Add relationship/);
-  view.type("Person", "Lena");
-  view.type("Note", "Met in Krems");
-  const tab = (label: string) => [...document.querySelectorAll<HTMLElement>("[data-testid=customer-tabs] [role=radio], [data-testid=customer-tabs] [role=tab], [data-testid=customer-tabs] button")].find((b) => b.textContent?.trim() === label)!.click();
-  tab("Timeline");
-  await vi.waitFor(() => expect(document.querySelector("[data-testid=customer-timeline]")).toBeTruthy());
-  expect(document.querySelector("[data-testid=customers-add-relation]")!.closest("[hidden]")).toBeTruthy();
-  tab("Overview");
-  await settle();
-  expect(view.field("Note").value).toBe("Met in Krems");
-  expect(view.field("Person").closest("[hidden]")).toBeNull();
-});
-
 it("E8-020: gescheiterte Zusatzdaten und Aufnahmen sehen nicht leer aus und lassen sich nachladen", async () => {
   record(); answers.set("note", () => ({ body: "", agents: false })); answers.set("extras", down);
   mount(screen());
   await vi.waitFor(() => expect(text()).toContain("Could not load relationships"));
-  expect(text()).not.toContain("No relationships yet");
+  expect(text()).toContain("Could not load calls, deals and relationships");
   answers.set("extras", () => extras);
   view.press("Try again");
-  await vi.waitFor(() => expect(text()).toContain("No relationships yet"));
+  await vi.waitFor(() => expect(text()).not.toContain("Could not load"));
   view.close();
   calls.mockRejectedValue(new Error("offline"));
-  mount(screen("calls"));
+  mount(screen());
   await vi.waitFor(() => expect(text()).toContain("Could not load your meetings"));
-  expect(text()).not.toContain("No meetings linked yet");
   calls.mockResolvedValue([]);
   view.press("Try again");
-  await vi.waitFor(() => expect(text()).toContain("No meetings linked yet"));
+  await vi.waitFor(() => expect(text()).not.toContain("Could not load"));
 });
 
 // MARK: Private Notiz
@@ -315,15 +301,15 @@ it("E8-022: antwortet nur ein Teil, wird die Lücke genannt", async () => {
 
 it("E8-023: „noch nie“ steht erst da, wenn alle geantwortet haben", async () => {
   const slow = later<unknown[]>();
-  const last = (email: string) => <LastContact lastMs={undefined} company={false} emails={[email]} now={Date.now()} />;
+  const last = (email: string) => <LastContact lastMs={undefined} emails={[email]} now={Date.now()} />;
   server.mail = () => slow.promise;
   mount(last("a@example.org"));
-  expect(text()).toContain("Checking last contact");
+  expect(text()).toContain("Checking…");
   slow.done([]);
-  await vi.waitFor(() => expect(text()).toContain("Not contacted yet"));
+  await vi.waitFor(() => expect(text()).toContain("Not yet"));
   server.mail = async () => down();
   view.render(last("b@example.org"));
-  await vi.waitFor(() => expect(text()).toContain("Last contact unknown"));
+  await vi.waitFor(() => expect(text()).toContain("Unknown: mail or calendar"));
 });
 
 it("E8-024: ein Termin erscheint, sobald er gewesen ist", () => {

@@ -1,5 +1,7 @@
 // BSD-155: Werte zwischen Zellen-Editoren und dem Speicherformat umwandeln (rein, ohne React).
-import { mentionSource, mentionValue, percentShown, personRef, plainDecimal, plainText, pv, valueCase, values, type Block, type DateValue, type PropertySchema, type PropertyValue } from "@based/core";
+import { numberAnswer, mentionSource, mentionValue, percentShown, personRef, plainText, pv, valueCase, values, type Block, type DateValue, type PropertySchema, type PropertyValue } from "@based/core";
+
+export { parseNumberInput } from "@based/core";
 
 const { fromJSDate, toJSDate } = values;
 
@@ -18,18 +20,6 @@ export function fromInputValue(s: string): number | undefined {
   if (!m) return undefined;
   const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4] ?? 0), Number(m[5] ?? 0));
   return Number.isNaN(d.getTime()) ? undefined : fromJSDate(d);
-}
-
-/**
- * Zahl aus einer Eingabe („1,234.5“, „12 %“, „€ 3“); `undefined` wenn keine Zahl.
- * 26. 12.: Auch wie auf Deutsch getippt: „2,5“ ist 2.5 und „1.234,50“ ist 1234.5 (vorher wurde aus „2,5“ still 25).
- * Dreiergruppen ohne Punkt („1,234“) bleiben Tausender, so zeigt Based die Zahl auch an.
- */
-export function parseNumberInput(s: string): number | undefined {
-  const t = s.replace(/[\s€$£¥₹₩₽₺%]|CHF|CN|R\$/g, "");
-  if (!t) return undefined;
-  const n = Number(plainDecimal(t));
-  return Number.isFinite(n) ? n : undefined;
 }
 
 export const TEXT_LIKE = new Set(["title", "text", "url", "email", "phone", "place", "number"]);
@@ -58,15 +48,7 @@ export function editText(row: Block, p: PropertySchema): string {
 export function parseTextInput(type: string, s: string, numberFormat?: string): PropertyValue | null | undefined {
   const t = type === "text" || type === "title" ? s : s.trim();
   if (t === "") return null;
-  if (type === "number") {
-    if (numberFormat === "percent") {
-      // „25“ und „25 %“ sind 25 % (Anteil 0.25)
-      const n = parseNumberInput(t.replace(/\s*%$/, ""));
-      return n === undefined ? undefined : pv("number", Number((n / 100).toPrecision(12)));
-    }
-    const n = parseNumberInput(t);
-    return n === undefined ? undefined : pv("number", n);
-  }
+  if (type === "number") return numberAnswer(t, numberFormat);
   // Text mit Erwähnung wird Rich Text mit Link (vorhandene Form); ohne bleibt es der String wie bisher.
   if (type === "text") return pv("text", mentionValue(t));
   return pv(type === "title" ? "text" : type, t);

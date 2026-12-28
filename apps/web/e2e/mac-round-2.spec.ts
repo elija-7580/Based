@@ -126,8 +126,13 @@ test("M211: in „Scheduled“ schließt Escape nach einer Aktion den Dialog, ni
 test("M225: solange ein Import läuft, bleibt der Dialog bei „Zurück“ stehen; danach schließt „Zurück“ ihn", async ({ page }) => {
   await ready(page, "tasks");
   await page.evaluate(() => {
-    const c = (globalThis as unknown as { __based: { client: { commitImport(p: unknown): Promise<unknown> } } }).__based.client, run = c.commitImport.bind(c);
-    c.commitImport = async (p) => { await new Promise<void>((go) => { (globalThis as unknown as { go(): void }).go = go; }); return run(p); };
+    type Run = { commit(p: unknown): Promise<unknown> };
+    const c = (globalThis as unknown as { __based: { client: { importRun(): Run } } }).__based.client, start = c.importRun.bind(c);
+    c.importRun = () => {
+      const run = start(), commit = run.commit.bind(run);
+      run.commit = async (p) => { await new Promise<void>((go) => { (globalThis as unknown as { go(): void }).go = go; }); return commit(p); };
+      return run;
+    };
   });
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "General", exact: true }).click();
@@ -138,6 +143,7 @@ test("M225: solange ein Import läuft, bleibt der Dialog bei „Zurück“ stehe
   await page.keyboard.press("ControlOrMeta+BracketLeft");
   await page.keyboard.press("ControlOrMeta+BracketLeft");
   await expect(dialog).toContainText("Adding to your workspace");
+  await page.waitForFunction(() => "go" in globalThis);
   await page.evaluate(() => (globalThis as unknown as { go(): void }).go());
   await expect(dialog.getByTestId("import-summary")).toContainText("Imported 1 page");
   await page.keyboard.press("ControlOrMeta+BracketLeft");

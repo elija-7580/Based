@@ -209,7 +209,7 @@ html[data-phone][data-sidebar] .shell > .main:not(:has(> .tabbar)) { padding-top
      out of this rule. Compact text buttons can shrink to the available width. */
   html body :is(.astryx-button, .astryx-tab, .astryx-segmented-control-item, .astryx-dropdown-menu-item,
     .astryx-tab-menu-item, .nf-item, .nav-row, .backlink, .based-row-line, .composer-bar button,
-    .composer .option, .topbar .icon-btn, .based-row-actions button, dialog .icon-btn) {
+    .topbar .icon-btn, .based-row-actions button, dialog .icon-btn) {
     min-inline-size: var(--touch-hit);
     min-block-size: var(--touch-hit);
     touch-action: manipulation;
@@ -249,7 +249,6 @@ html[data-phone][data-sidebar] .shell > .main:not(:has(> .tabbar)) { padding-top
   }
   html body .based-switcher .astryx-segmented-control { flex-shrink: 0; }
   html body .composer-bar { flex-wrap: wrap; row-gap: var(--space-1); }
-  html body .composer-bar > .pill { min-inline-size: var(--touch-hit); max-inline-size: 100%; }
   html body :is(.based-button-keys, .astryx-dropdown-menu-item .astryx-kbd) { display: none; }
 
   /* Before focus, so Safari doesn't zoom in and displace the active field. Pinch zoom stays on. */
@@ -262,7 +261,7 @@ html[data-phone][data-sidebar] .shell > .main:not(:has(> .tabbar)) { padding-top
     max-inline-size: calc(100dvw - 2 * var(--touch-side));
     max-block-size: calc(var(--phone-viewport, 100dvh) - 2 * max(var(--touch-top), var(--touch-bottom)));
   }
-  html body :is(.nf-layer, .astryx-dialog > .astryx-stack, .qf, .popover) {
+  html body :is(.nf-layer, .astryx-dialog > .astryx-stack, .qf) {
     scroll-padding-block: var(--space-3);
     overscroll-behavior-block: contain;
   }
@@ -519,7 +518,7 @@ html[data-phone] .nf-menu .nf-item[data-active] { background: var(--selected); }
 
 /* „/“ und „@“ in einem Eingabefeld (components/useComposeCommands.tsx, useComposeMention.tsx): dieselbe Liste wie in
    Seiten, so breit wie das Feld und direkt darüber, Zeilen in Fingergröße, ohne Tastenhinweise. */
-html[data-phone] .mention-list {
+html[data-phone] .based-field-list {
   max-width: none;
   max-height: min(calc(var(--phone-viewport) * .42), calc(var(--phone-hit) * 5));
   padding: 0;
@@ -527,7 +526,7 @@ html[data-phone] .mention-list {
   overscroll-behavior: contain;
   scrollbar-width: none;
 }
-html[data-phone] .mention-row { flex: none; min-height: var(--phone-hit); gap: var(--space-3); padding-inline: var(--space-4); border-radius: 0; font-size: 1rem; }
-html[data-phone] .mention-icon svg { width: var(--space-5); height: var(--space-5); }
-html[data-phone] .mention-empty { padding: var(--space-3) var(--space-4); }
-html[data-phone] .mention-foot { display: none; }
+html[data-phone] .based-field-row { flex: none; min-height: var(--phone-hit); gap: var(--space-3); padding-inline: var(--space-4); border-radius: 0; font-size: 1rem; }
+html[data-phone] .based-field-row-icon svg { width: var(--space-5); height: var(--space-5); }
+html[data-phone] .based-field-list-empty { padding: var(--space-3) var(--space-4); }
+html[data-phone] .based-field-list-foot { display: none; }

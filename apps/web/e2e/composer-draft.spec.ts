@@ -26,7 +26,7 @@ test("Home-Composer: keine Schein-Pillen; Fehler beim Senden behält den Text", 
   const field = page.getByLabel("Tell Based", { exact: true });
   await expect(field).toBeVisible();
   const composer = page.locator(".home-dock .composer");
-  await expect(composer.locator(".pill")).toHaveCount(0);
+  await expect(composer.locator(".composer-permission")).toHaveCount(0);
   await field.fill("Book the venue");
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("composer-error")).toContainText("Disk full.");

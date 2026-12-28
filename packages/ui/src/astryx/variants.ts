@@ -72,6 +72,8 @@ export interface BasedPickerOption {
   id: string;
   label: string;
   description?: string;
+  /** Kurzfassung für die Pille mit `brief`, wo der Platz knapp wird („Ask first“); wann sie gilt, sagt das CSS der Stelle. */
+  short?: string;
   /** Zeichen vor dem Namen (Logo des Anbieters). */
   icon?: ReactNode;
   /** Steht da, lässt sich gerade nicht wählen (ausgegraut); `description` sagt warum. */
