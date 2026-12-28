@@ -1240,6 +1240,7 @@ export class MailService implements MailApi {
       delivery: this.delivery.counts(a.id),
       reminders: this.marks.waiting(a.id),
       followUps: this.followUps(a.id),
+      sendAs: true,
       id: a.id, name: a.name, ...(a.senderName ? { senderName: a.senderName } : {}), email: a.email, user: a.user, imap: a.imap, smtp: a.smtp,
       ...(a.signature ? { signature: a.signature } : {}),
       ...(a.replySignature ? { replySignature: a.replySignature } : {}),
@@ -2436,8 +2437,8 @@ export class MailService implements MailApi {
     // HTML-Fassung (Signatur mit Branding): wie fremdes HTML bereinigen – sie kommt aus der App oder von einem Agenten.
     const html = input.html?.trim() ? sanitizeMailHtml(input.html, { httpsImagesOnly: true }).html.trim() : "";
     const compose = {
-      from: account.senderName ? { name: account.senderName, address: account.email } : { address: account.email },
-      to, cc, bcc, attachments: input.attachments, subject: input.subject, text: input.text, ...(html ? { html } : {}), messageId: newMessageId(account.email), date: new Date(this.now()),
+      from: input.from ?? (account.senderName ? { name: account.senderName, address: account.email } : { address: account.email }),
+      to, cc, bcc, attachments: input.attachments, subject: input.subject, text: input.text, ...(html ? { html } : {}), messageId: newMessageId(input.from?.address ?? account.email), date: new Date(this.now()),
       ...(original?.messageId ? { inReplyTo: original.messageId, references: [...original.references.filter((r) => r.toLowerCase() !== original!.messageId), original.messageId].slice(-30) } : {}),
     };
     return { compose, original, recipients: [...new Set([...to, ...cc, ...bcc].map((a) => a.address.trim()).filter(Boolean))] };
@@ -2484,7 +2485,7 @@ export class MailService implements MailApi {
     begin?.();
     let rejected: string[] = [];
     try {
-      const result = await this.transport.sendMail(creds, { from: account.email, to: recipients, raw });
+      const result = await this.transport.sendMail(creds, { from: compose.from.address, to: recipients, raw });
       if (result) rejected = result.rejected;
     } catch (e) {
       this.log.warning("mail: send failed", { kind: e instanceof MailTransportError ? e.kind : "other" });

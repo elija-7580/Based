@@ -48,6 +48,7 @@ const flagsInput = z.object({ ids, unread: z.boolean().optional(), flagged: z.bo
 const moveInput = z.object({ ids, to: z.string().trim().min(1).max(1000) });
 const sendInput = z.object({
   accountId: id,
+  from: address.optional(),
   to: z.array(address).max(200),
   cc: z.array(address).max(200).optional(),
   bcc: z.array(address).max(200).optional(),

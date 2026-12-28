@@ -17,6 +17,8 @@
 /* Menü und Auswahlliste – Zeilen wie .menu-item */
 /* Lange Listen (Uhrzeiten, viele Optionen) scrollen in der Liste, statt das Fenster zu füllen. */
 .nf-menu { display: flex; flex-direction: column; min-width: calc(var(--sidebar-width) - var(--space-5)); max-height: min(calc(var(--space-6) * 10 + var(--space-2)), calc(100vh - var(--space-4))); }
+/* Rechtsklick: alle Befehle auf einen Blick, erst am Fensterrand wird gescrollt. */
+.nf-menu[data-tall] { max-height: calc(100vh - var(--space-4)); }
 .nf-menu[role="listbox"] { min-width: calc(var(--space-8) * 3); }
 .nf-menu > * { flex: none; }
 .nf-item { display: flex; align-items: center; gap: var(--space-2); min-height: var(--space-6); padding: 0 var(--space-3); border-radius: var(--radius-md); white-space: nowrap; }

@@ -158,8 +158,8 @@ export const MailSidebar = memo(function MailSidebar({ s, store }: { s: MailStat
       <MacAccounts store={store} />
       <AreaSection label={several ? "Manage" : "Account"}>
         <BasedNavRow label="Add account" icon={icon("plus")} onClick={() => openForm(store, { accountDialog: { mode: "add" } })} testID="mail-add-account" />
-        {editable.map((a) => <BasedNavRow key={`settings-${a.id}`} label={named ? `${a.name} settings` : "Account settings"} icon={icon("settings")} onClick={() => openForm(store, { accountDialog: { mode: "edit", id: a.id } })} />)}
-        {editable.map((a) => <BasedNavRow key={`signature-${a.id}`} label={named ? `${a.name} signature…` : "Signature…"} icon={icon("edit")} onClick={() => openForm(store, { signatureDialog: a.id })} />)}
+        {editable.map((a) => <BasedNavRow key={`settings-${a.id}`} label={named ? `Settings: ${a.name}` : "Account settings"} icon={icon("settings")} onClick={() => openForm(store, { accountDialog: { mode: "edit", id: a.id } })} />)}
+        {editable.map((a) => <BasedNavRow key={`signature-${a.id}`} label={named ? `Signature: ${a.name}` : "Signature…"} icon={icon("edit")} onClick={() => openForm(store, { signatureDialog: a.id })} />)}
       </AreaSection>
     </AreaSidebar>
   );
