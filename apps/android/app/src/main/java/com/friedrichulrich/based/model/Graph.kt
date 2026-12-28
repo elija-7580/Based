@@ -189,7 +189,8 @@ class GraphNaming(
         val tags = ArrayList<GraphTag>()
         fun name(node: Int, forced: Boolean) {
             val strong = node == picked || net.more[node] > 0 || net.kinds[node] == 2
-            val limit = font * (if (strong) 18 else 14)
+            // Never wider than the screen, or it finds no place at all.
+            val limit = min(font * (if (strong) 18 else 14), max(40f, (still ?: area).width - 14))
             val end = if (net.more[node] > 0) "  +${net.more[node]}" else ""
             var title = short(net.titles[node])
             // The count keeps its room, only the title gives way.

@@ -31,9 +31,25 @@ export interface RichBodyProps {
   onChange: (next: { html: string; text: string }) => void;
   disabled?: boolean;
   autoFocus?: boolean;
+  /** Ein Bild wird umgerechnet: so lange geht der Entwurf nicht hinaus. Antwort: fertig. */
+  onImage?: (() => () => void) | undefined;
 }
 
-export function RichBody({ html, onChange, disabled = false, autoFocus = false }: RichBodyProps) {
+const IMAGES_FULL = "The images in this message are too large together. Attach more as files instead.";
+const NOT_IN_TEXT = "This image can’t be placed in the text. Attach it as a file instead.";
+/** Eingebettete Bilder in diesem HTML: Zeichen zusammen und Anzahl. */
+function imagesIn(html: string) {
+  const all = [...new DOMParser().parseFromString(html, "text/html").querySelectorAll("img")].map((i) => i.getAttribute("src")?.trim() ?? "").filter((src) => src.startsWith("data:"));
+  return { count: all.length, chars: all.reduce((n, src) => n + src.length, 0) };
+}
+/** Passt das Eingefügte ganz in die Mail? Sonst kommt nur sein Text an, und es steht dabei: nie ein Bild zeigen, das der Entwurf nicht hält (Astra E7-008). */
+export function pasteRich(now: string, pasted: string): { html: string; problem?: string } {
+  const html = sanitizeRich(pasted), fits = imagesIn(html), room = imagesIn(now).chars + fits.chars <= RICH_IMAGES_CHARS;
+  const problem = !room ? IMAGES_FULL : fits.count < imagesIn(pasted).count ? NOT_IN_TEXT : undefined;
+  return { html: room ? html : html.replace(/<img\b[^>]*>/gi, ""), ...(problem ? { problem } : {}) };
+}
+
+export function RichBody({ html, onChange, disabled = false, autoFocus = false, onImage }: RichBodyProps) {
   const box = useRef<HTMLDivElement>(null);
   const shown = useRef<string | undefined>(undefined);
   const range = useRef<Range | undefined>(undefined);
@@ -102,14 +118,19 @@ export function RichBody({ html, onChange, disabled = false, autoFocus = false }
     if (disabled || !list.length) return;
     setProblem(undefined);
     let issue: string | undefined;
-    for (const file of list) {
-      const image = await imageForText(file).catch(() => undefined);
-      if (!image) { issue = "This image can’t be placed in the text. Attach it as a file instead."; continue; }
-      if ((box.current?.innerHTML.length ?? 0) + image.src.length > RICH_IMAGES_CHARS) { issue = "The images in this message are too large together. Attach more as files instead."; continue; }
-      const alt = file.name.replace(/[&<>"]/g, "");
-      applyAt("insertHTML", `<img src="${image.src}" alt="${alt}" width="${image.width}">`);
-    }
-    setProblem(issue);
+    const ready = onImage?.();
+    try {
+      for (const file of list) {
+        const image = await imageForText(file).catch(() => undefined);
+        // Inzwischen geschlossen oder auf reinen Text gestellt: dann nichts in ein fremdes Feld schreiben.
+        if (!box.current) return;
+        if (!image) { issue = NOT_IN_TEXT; continue; }
+        if (box.current.innerHTML.length + image.src.length > RICH_IMAGES_CHARS) { issue = IMAGES_FULL; continue; }
+        const alt = file.name.replace(/[&<>"]/g, "");
+        applyAt("insertHTML", `<img src="${image.src}" alt="${alt}" width="${image.width}">`);
+      }
+      setProblem(issue);
+    } finally { ready?.(); }
   };
   const saveLink = () => {
     const raw = (link ?? "").trim();
@@ -136,9 +157,8 @@ export function RichBody({ html, onChange, disabled = false, autoFocus = false }
         <BasedIconButton label="Remove formatting" tooltip="Remove formatting" icon={<Icon name="clearFormat" size={16} />} disabled={disabled} onClick={() => apply("removeFormat")} testID="mail-format-clear" />
       </div>
       {link !== undefined ? (
-        <div className="mail-rich-link" data-testid="mail-format-link-row">
-          <BasedField label="Link address" labelHidden value={link} onChange={(v) => { setLink(v); setLinkError(undefined); }} placeholder="https://… or name@example.com" autoComplete="off" autoFocus onEnter={saveLink}
-            onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setLink(undefined); restore(); } }} {...(linkError ? { error: linkError } : {})} />
+        <div className="mail-rich-link" data-testid="mail-format-link-row" onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setLink(undefined); restore(); } }}>
+          <BasedField label="Link address" labelHidden value={link} onChange={(v) => { setLink(v); setLinkError(undefined); }} placeholder="https://… or name@example.com" autoComplete="off" autoFocus onEnter={saveLink} {...(linkError ? { error: linkError } : {})} />
           <BasedButton label={link.trim() ? "Apply" : "Remove link"} variant="secondary" onClick={saveLink} />
         </div>
       ) : null}
@@ -150,8 +170,10 @@ export function RichBody({ html, onChange, disabled = false, autoFocus = false }
           const images = [...e.clipboardData.files].filter((f) => f.type.startsWith("image/"));
           if (images.length && !e.clipboardData.getData("text/plain")) { void addImages(images); return; }
           const rich = e.clipboardData.getData("text/html"), plain = e.clipboardData.getData("text/plain");
-          if (rich) run("insertHTML", sanitizeRich(rich)); else if (plain) run("insertText", plain);
+          const paste = rich ? pasteRich(box.current?.innerHTML ?? "", rich) : undefined;
+          if (paste?.html) run("insertHTML", paste.html); else if (!paste && plain) run("insertText", plain);
           emit();
+          if (paste?.problem) setProblem(paste.problem);
         }}
         onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) e.preventDefault(); }}
         onDrop={(e) => {

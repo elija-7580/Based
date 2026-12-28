@@ -45,9 +45,9 @@ describe("⌘K findet jede Funktion", () => {
     const hit = find("dark mode")[0]!;
     expect(hit).toMatchObject({ label: "Dark mode", noun: "Setting", where: "Appearance" });
     const target = parseQuickCommand(hit.id)!;
-    expect(target).toEqual({ route: { name: "settings", page: "appearance" }, section: "appearance" });
+    expect(target).toEqual({ route: { name: "settings", page: "appearance" }, section: { section: "appearance", row: "Dark mode" } });
     requestSettingsSection("appearance");
-    expect(takeSettingsSection()).toBe("appearance");
+    expect(takeSettingsSection()).toEqual({ section: "appearance" });
     expect(takeSettingsSection()).toBeUndefined();
   });
 

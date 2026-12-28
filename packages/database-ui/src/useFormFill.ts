@@ -5,7 +5,7 @@
 // iPhone-App (layouts/SystemViews.tsx) füllen es mit demselben Zustand aus.
 import { useMemo, useRef, useState } from "react";
 import type { Database, DatabaseView, WorkspaceStore } from "@based/core";
-import { formQuestions, submitForm, validateAnswer, type FormAnswer, type FormAnswers, type FormQuestion } from "./logic/form.js";
+import { answerFits, formQuestions, submitForm, validateAnswer, type FormAnswer, type FormAnswers, type FormQuestion } from "./logic/form.js";
 
 export interface FormFill {
   questions: FormQuestion[]; answers: FormAnswers; errors: Record<string, string>;
@@ -39,10 +39,12 @@ export function useFormFill(store: WorkspaceStore, db: Database, view: DatabaseV
     setAnswers(next);
     if (Object.keys(next).length) begun.set(view.id, next); else begun.delete(view.id);
   };
+  // Eine Antwort, die nicht mehr zur Frage passt, steht nicht im Feld; beim Absenden sagt die Frage, warum sie noch einmal kommt.
+  const shown = useMemo(() => Object.fromEntries(Object.entries(answers).filter(([id, a]) => answerFits(questions.find((q) => q.prop.id === id)?.prop.type ?? "text", a))), [answers, questions]);
   return {
-    questions, answers, errors, submitted, refused,
+    questions, answers: shown, errors, submitted, refused,
     set: (q, next) => {
-      const value = typeof next === "function" ? next(now.current[q.prop.id]) : next;
+      const value = typeof next === "function" ? next(answerFits(q.prop.type, now.current[q.prop.id]) ? now.current[q.prop.id] : undefined) : next;
       keep({ ...now.current, [q.prop.id]: value });
       // Fehler verschwindet, sobald die Antwort passt (geprüft wird erst beim Absenden).
       if (errors[q.prop.id] && !validateAnswer(q, value)) setErrors((e) => { const n = { ...e }; delete n[q.prop.id]; return n; });
