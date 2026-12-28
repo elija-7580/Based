@@ -58,12 +58,25 @@ applies in both directions:
   The TypeScript client keeps what the block looked like before its own edit (`meta sync.base.<id>`, see
   `docs/data-format.md`). With such edits waiting it pulls before it pushes and merges both changes against that version
   (`mergeConcurrentBlock`): text keeps what both sides wrote, table values and block properties merge one by one, anything
-  that can hold only one value takes the later one. A calendar event merges field by field too (27 Dec 2026): its time
-  (start, end, zone, days, repeat) comes from one side as a whole, changed days of a series merge per day, and a result
-  neither side had gets a new revision, the same on every device. The result is a new local edit. The same happens when a push reply or
+  that can hold only one value takes the later one (cells with several entries and events: next point). The result is a new local edit. The same happens when a push reply or
   a pull brings a version the other device wrote before it could have seen this one. A change that reaches the server
   between that pull and the push is caught by `seen` (see `POST /sync/v2/push`). An older client keeps last writer
   wins on its side; if it pushes a stale edit that is older than the server's version, that edit is still lost.
+- **Cells with several entries, and events** (27 Dec 2026): both are part of that merge; nothing on the wire changes and
+  the server takes no part. A client from before keeps taking the later cell or event as a whole.
+  - Tags, people, files and linked rows merge by entry: additions of both sides stay, an entry is gone if one side removed
+    it. Files are told apart by asset ID, else link, else name. A relation with "Limit to 1 page" takes the later one.
+  - The two sides of a two-way relation lie in different rows and merge separately. After the pull the client compares
+    them for the rows it merged (`agreeRelations`): if only one side names the other, the missing link is added, unless
+    that row may name only one and already names another; then the link is dropped. The other row may arrive with a later
+    push, so the client keeps comparing for a day (`sync.v2.relationsWaiting`), and stops after ten corrections of one row
+    in half a day. If the line breaks between the two halves of an unlinking, the link can come back.
+  - An event (`props.calendarEvent`) merges field by field. Start, end, all-day and time zone are one value, the repeat
+    rule another; if the merged start no longer fits the merged rule, both come from the later side. Changed and skipped
+    days (`exceptions`) merge by date, and the same day changed on both sides again field by field. The merged event gets a
+    revision of its own, the same on every device, so an open editor can't undo the other change.
+  - A series deleted on one device while a day of it was edited on the other follows the rule for every record that is
+    deleted for good: the later of the two counts.
 - **Two devices edited the same column, database or workspace record** (27 Dec 2026): the client merges these the same way
   (`mergeConcurrentRecord`), against the version from before its own edit. Nothing on the wire changes and the server
   takes no part.
@@ -204,7 +217,7 @@ server versions it knows. The reply then may carry `unseen`:
 - **Which servers:** `GET /sync/v2/info` says `sync.seen: true`. The client sends `seen` only then, and remembers it in
   `meta sync.v2.server-seen` for rounds in which `info` fails.
 - **What a version contains:** push and pull replies may carry `had` and `blind`, each `{ "<blockID>": [stamp, …] }` for
-  blocks in that reply. `had` lists versions contained in the returned one, `blind` versions that a push without `seen`
+  blocks in that reply. `had` lists versions contained in the returned one (including those the push named in `seen`), `blind` versions that a push without `seen`
   replaced. The client merges against its last own version listed in `had`. Without one (the server restarted, or the
   text came through the real-time document) it takes the last confirmed version, a later one whose reply got lost, or for
   real-time text one from the 15 seconds before (the server confirms typing before it is on disk), whichever text is
@@ -391,6 +404,13 @@ ignore them.
   e.g. a mistyped address). A confirmed observation of a server rollback is stored in
   `sync.v2.restorePending` until a valid sequence proves the server caught up or the reset is approved and applied.
   An unavailable info endpoint does not release a pending rollback decision.
+  Until everything has been pushed again, no new `sync.base.*` entry is made: the server may not have that version yet.
+- **After the same server was restored** (`behind`, not `address`) the kept versions (`sync.base.*`) stay, marked `before`.
+  What the restored server holds is not automatically based on them, so for blocks one counts only when `had` names it
+  (devices send theirs in `seen`; the server adds those stamps to `had`), or once the server has confirmed a new one.
+  For columns, databases and the workspace record, entries the server's version lacks count as never known there, not as
+  removed. An entry one device removed can therefore come back. If neither can be told, the later version wins whole.
+  While marked versions go out, a push holds at most 200 records, because the server does not track larger ones.
 - **Stopping.** After `stop()` (also: switching the server) a reply that is still on its way is dropped before it
   reaches the clock, the store, the cursors or the status.
 

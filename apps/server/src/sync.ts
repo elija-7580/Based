@@ -402,7 +402,9 @@ export class SyncService {
       if (r.kind !== "block" || !stamp) continue;
       const id = r.data.id, old = this.lineage.get(id), at = before.get(id), now = this.store.blocks.get(id)?.stamp;
       if ((!old && p.records.length > LINEAGE_PUSH) || !now || compareStamps(now, stamp) !== 0 || (at && compareStamps(at, now) === 0)) continue;
-      const had = old?.had ?? [], blind = old?.blind ?? [];
+      // Auch, was das Gerät kennt und dieser Server nicht: Er kann aus einer Sicherung zurückgespielt sein
+      const own = p.seen?.get(id)?.filter((s) => compareStamps(s, stamp) !== 0 && !old?.had.some((h) => compareStamps(h, s) === 0)) ?? [];
+      const had = [...own, ...(old?.had ?? [])], blind = old?.blind ?? [];
       this.lineage.delete(id); // ans Ende
       this.lineage.set(id, !at || p.seen?.has(id)
         ? { had: [...had, ...(at && !had.some((s) => compareStamps(s, at) === 0) ? [at] : []), stamp].slice(-LINEAGE_STAMPS), blind }

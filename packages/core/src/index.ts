@@ -12,7 +12,7 @@ export { AUTHOR_KINDS, PAGE_ORIGINS, ProvenanceError, authorID, authorKindOf, ch
 export { AGENT_PERSON, SQUAD_PERSON, agentPerson, personLabel, personRef, setPersonDirectory, squadPerson, type PersonRef } from "./model/people.js";
 export { mergeBlockEdit, mergeText } from "./store/merge-edit.js";
 export { arrivedText, mergeConcurrentBlock, mergeConcurrentText, textDistance } from "./store/merge-concurrent.js";
-export { listedIDs, mergeConcurrentRecord } from "./store/merge-records.js";
+export { listedIDs, mergeConcurrentRecord, sharedBase } from "./store/merge-records.js";
 export { applyProvenance, setPageOrigin } from "./store/provenance-ops.js";
 export * as propertyRecords from "./model/property-records.js";
 export type { DatabaseCore, MigrationReport, PropertyDiff, SchemaIssue } from "./model/property-records.js";
@@ -42,7 +42,7 @@ export { ClipboardHTMLImporter, importedJSON, notionColor } from "./interop/clip
 export type { ImportedBlock } from "./interop/clipboard.js";
 export { HTMLExporter, escapeAttribute, escapeText } from "./interop/export.js";
 export type { HTMLExporterOptions } from "./interop/export.js";
-export { relationLimitViolations, setRelation } from "./store/relations.js";
+export { agreeRelations, relationLimitViolations, relationsBetween, setRelation, singleRelations } from "./store/relations.js";
 export { PRIVATE, topmost, createPage, createTeamspace, deleteForever, deleteTeamspace, duplicatePages, renameTeamspace, setTeamspaceIcon, dropPages, emptyTrash, hasPageTitle, insertPage, isDescendant, isPageLike, movePages, renamePage, restorePages, sameSection, sectionOf, setFavorite, sortKeys, subtree, trashPages, trashedPages } from "./store/pages.js";
 export { renameWorkspace, setWorkspaceIcon } from "./store/pages.js";
 export { breakCycles, cyclicBlocks, nestedPages, orphanCandidates, orphanedBlocks, RECOVERED_BLOCKS_PAGE_ID, rescueOrphans } from "./store/orphans.js";

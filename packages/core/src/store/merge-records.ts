@@ -7,72 +7,8 @@
 // zusammenführt.
 import { compareStamps, ZERO_STAMP, type Stamp } from "../hlc.js";
 import type { WireRecord } from "../model/records.js";
-import { sameJSON as equal } from "../same-json.js";
 import { mergeConcurrentBlock } from "./merge-concurrent.js";
-
-type Fields = Record<string, unknown>;
-/** Beide Seiten haben den Wert verschieden geändert. `mine`: `ours` ist die spätere Änderung. */
-type Merge = (base: unknown, ours: unknown, theirs: unknown, mine: boolean) => unknown;
-
-const isFields = (v: unknown): v is Fields => typeof v === "object" && v !== null && !Array.isArray(v);
-const own = (x: Fields, key: string): unknown => (Object.hasOwn(x, key) ? x[key] : undefined);
-const later: Merge = (_, ours, theirs, mine) => (mine ? ours : theirs);
-
-/** Je Feld; `how`: Felder, die bei einem Widerspruch selbst zusammengeführt werden. */
-const fields = (how: Readonly<Record<string, Merge>> = {}): Merge => (base, ours, theirs, mine) => {
-  if (![ours, theirs].every((x) => x === undefined || isFields(x))) return mine ? ours : theirs;
-  const b = isFields(base) ? base : {}, o = (ours ?? {}) as Fields, t = (theirs ?? {}) as Fields, out: Fields = {};
-  for (const key of new Set([...Object.keys(t), ...Object.keys(o)])) {
-    const x = own(b, key), y = own(o, key), z = own(t, key);
-    const v = equal(y, z) || equal(z, x) ? y : equal(y, x) ? z : (Object.hasOwn(how, key) ? how[key]! : later)(x, y, z, mine);
-    // Nicht `out[key] =`: Ein Schlüssel darf auch „__proto__“ heißen
-    if (v !== undefined) Object.defineProperty(out, key, { value: v, writable: true, enumerable: true, configurable: true });
-  }
-  return out;
-};
-
-/** Einträge nach ID in ihrer Reihenfolge; `undefined`: keine solche Liste (oder eine ID steht zweimal darin). */
-function entries(v: unknown): Map<string, unknown> | undefined {
-  if (v === undefined) return new Map();
-  if (!Array.isArray(v)) return undefined;
-  const out = new Map<string, unknown>();
-  for (const x of v as unknown[]) {
-    const id = isFields(x) ? x.id : x;
-    if (typeof id !== "string" || out.has(id)) return undefined;
-    out.set(id, x);
-  }
-  return out;
-}
-
-/** Liste aus Einträgen mit `id` oder aus IDs. `each`: derselbe Eintrag, auf beiden Seiten geändert. */
-const list = (each: Merge = later): Merge => (base, ours, theirs, mine) => {
-  const b = entries(base) ?? new Map<string, unknown>(), o = entries(ours), t = entries(theirs);
-  if (!o || !t) return mine ? ours : theirs;
-  const kept = new Map<string, unknown>();
-  for (const id of new Set([...o.keys(), ...t.keys()])) {
-    const x = b.get(id), y = o.get(id), z = t.get(id);
-    if (y !== undefined && z !== undefined) kept.set(id, equal(y, z) || equal(z, x) ? y : equal(y, x) ? z : each(x, y, z, mine));
-    // Fehlt hier oder dort: neu angelegt bleibt. Entfernt und zugleich geändert: was später war
-    else if (x === undefined || (!equal(y ?? z, x) && (y !== undefined) === mine)) kept.set(id, y ?? z);
-  }
-  // Reihenfolge der Seite, die umsortiert hat, sonst der späteren; was nur die andere hat, steht dort hinter demselben Nachbarn
-  const moved = (side: Map<string, unknown>) => !equal([...b.keys()].filter((id) => side.has(id)), [...side.keys()].filter((id) => b.has(id)));
-  const first = moved(o) === moved(t) ? mine : moved(o);
-  const [lead, rest] = first ? [o, t] : [t, o];
-  const order = [...lead.keys()].filter((id) => kept.has(id));
-  const placed = new Set(order);
-  let before: string | undefined;
-  for (const id of rest.keys()) {
-    if (!kept.has(id)) continue;
-    if (!placed.has(id)) {
-      order.splice(before === undefined ? 0 : order.indexOf(before) + 1, 0, id);
-      placed.add(id);
-    }
-    before = id;
-  }
-  if (order.length === 0 && (mine ? ours : theirs) === undefined) return undefined;
-  return order.map((id) => kept.get(id));
-};
+import { entries, fields, isFields, later, list, own, type Fields, type Merge } from "./merge-lists.js";
 
 /** Nach dem Zusammenführen steht jede Option in genau einer Statusgruppe (vorher eigens entfernte in keiner). */
 function tidyGroups(schema: Fields, sides: readonly Fields[]): Fields {
@@ -113,16 +49,31 @@ const HOW: Partial<Record<WireRecord["kind"], Merge>> = {
 /**
  * Ein Record, den `ours` und `theirs` unabhängig voneinander von `base` aus geändert haben; `undefined`: Für diese Art gilt
  * weiter der spätere Stand ganz. Ohne `base` haben ihn beide selbst angelegt. Stempel und Zeit sind die des späteren
- * Stands; wer das Ergebnis speichert, stempelt neu.
+ * Stands; wer das Ergebnis speichert, stempelt neu. `single`: wie bei `mergeConcurrentBlock`.
  */
-export function mergeConcurrentRecord(base: WireRecord | undefined, ours: WireRecord, theirs: WireRecord): WireRecord | undefined {
-  if (ours.kind === "block") return base && mergeConcurrentBlock(base, ours, theirs);
+export function mergeConcurrentRecord(base: WireRecord | undefined, ours: WireRecord, theirs: WireRecord, single?: (propertyID: string) => boolean): WireRecord | undefined {
+  if (ours.kind === "block") return base && mergeConcurrentBlock(base, ours, theirs, single);
   const how = HOW[ours.kind];
   if (!how || theirs.kind !== ours.kind || (base && base.kind !== ours.kind)) return undefined;
   const mine = compareStamps((ours.data.stamp as Stamp | undefined) ?? ZERO_STAMP, (theirs.data.stamp as Stamp | undefined) ?? ZERO_STAMP) > 0;
   const data = how(base?.data, ours.data, theirs.data, mine) as Fields, last = (mine ? ours : theirs).data as unknown as Fields;
   for (const key of ["stamp", "updatedAt"]) if (last[key] !== undefined) data[key] = last[key];
   return { kind: ours.kind, data } as unknown as WireRecord;
+}
+
+/**
+ * Der gemeinsame Stand, wenn offen ist, ob `theirs` auf `base` beruht (Server aus einer Sicherung zurückgespielt): ohne die
+ * Einträge, die `theirs` nicht hat. Vielleicht kannte es sie nie; als dort entfernt gelten sie deshalb nicht.
+ */
+export function sharedBase(base: WireRecord, theirs: WireRecord): WireRecord {
+  const shared = (b: unknown, t: unknown): unknown => {
+    if (Array.isArray(b)) {
+      const x = entries(b), y = entries(t ?? []);
+      return x && y ? [...x].filter(([id]) => y.has(id)).map(([id, v]) => shared(v, y.get(id))) : b;
+    }
+    return isFields(b) && isFields(t) ? Object.fromEntries(Object.entries(b).map(([k, v]) => [k, shared(v, own(t, k))])) : b;
+  };
+  return { ...base, data: shared(base.data, theirs.data) } as WireRecord;
 }
 
 /** IDs der Einträge, die irgendwo eigens angelegt wurden (Optionen, Spalten, Teamspaces): Wer eine davon hat, hat den Stand gesehen. */

@@ -158,7 +158,7 @@ Bisher war ein Datum ohne Uhrzeit nur ein Zeitpunkt: Mitternacht in der Zeitzone
 
 ## Workspace-Kalender und Inbox-Übertragungen (16.12.2026)
 
-- Ein `calendarEvent` ist ein synchronisierter Record mit Formatversion 1. `startMs` und `endMs` sind Unix-Millisekunden mit exklusivem Ende. Der Datensatz enthält Titel, Ort, Ganztagsmerkmal, eine Revision und optional `taskID` für eine Aufgabenzeile. Den offenen Editor gegen die inzwischen geladene Revision prüfen. Gleichzeitige Änderungen zweier noch getrennter Geräte führt der Merge der Workspace-Records Feld für Feld zusammen (seit 27. 12. 2026, vorher galt der spätere Termin als Ganzes); die Zeit samt Wiederholung kommt als Ganzes von einer Seite. Am Format ändert das nichts.
+- Ein `calendarEvent` ist ein synchronisierter Record mit Formatversion 1. `startMs` und `endMs` sind Unix-Millisekunden mit exklusivem Ende. Der Datensatz enthält Titel, Ort, Ganztagsmerkmal, eine Revision und optional `taskID` für eine Aufgabenzeile. Den offenen Editor gegen die inzwischen geladene Revision prüfen. Gleichzeitige Änderungen zweier noch getrennter Geräte führt der Abgleich je Feld und je Tag zusammen (`docs/sync-protocol.md`).
 - Optional enthält der Termin Notizen (`notes`), einen HTTP- oder HTTPS-Link (`url`), die IANA-Zeitzone (`zone`) und die Verfügbarkeit (`free`). Nur `free: true` gibt den Zeitraum für Buchungen frei. Bei neuen ganztägigen Terminen bestimmen `day` und `endDay` die Kalendertage in der jeweiligen Anzeigezone. Das Ende ist exklusiv. Ältere Einträge behalten ihre gespeicherten Zeiten bis zur nächsten Bearbeitung.
 - Eigene Erinnerung (23. 12. 2026): optional trägt der Termin `remind`, ganze Minuten vor dem Beginn (0 bis 40 320), `-1` heißt keine Erinnerung. Fehlt das Feld, gilt die Einstellung des Geräts (`based.calendar.remind`, steht nicht im Workspace). Das Feld wird nur geschrieben, wenn jemand im Termin eine eigene Zeit wählt; „Default“ nimmt es wieder weg. Bestehende Termine werden nicht umgeschrieben, ältere Apps lassen das Feld stehen und erinnern nach ihrer Geräte-Einstellung. Ein bearbeiteter Einzeltermin einer Serie (`exceptions`) kann seinen eigenen Wert tragen. Verbundene Kalender (CalDAV) bekommen das Feld nicht.
 - Herkunft (26. 12. 2026): optional trägt der Termin `outside: true`, wenn ihn jemand anderes geschrieben hat (Buchung über einen Link, importierte Kalenderdatei). Das Feld entsteht nur beim Anlegen und bleibt beim Bearbeiten stehen. Agenten behandeln solche Termine als fremden Text. Bestehende Termine werden nicht umgeschrieben: ältere Buchungen erkennt Based am Titel („… · Name (Adresse)“), ältere Importe gelten weiter als eigene. Ältere Apps lassen das Feld stehen.
@@ -440,6 +440,24 @@ zusammen, statt den ganzen Record zu ersetzen (Regeln: `docs/sync-protocol.md`).
 Tabelle ändert sich, in keinem der beiden Datenformate; vorhandene Dateien werden nicht umgeschrieben. Eine ältere
 Version lässt die neuen Einträge ungelesen stehen, und bei ihr gilt weiter der spätere Stand. Eine Änderung von vor dem
 Update hat keinen Ausgangsstand: Auch für sie gilt der spätere Stand.
+
+### 27.12.2026 · Zellen mit mehreren Einträgen und Terminserien von zwei Geräten
+
+Tags, Personen, Dateien und Relationen in einer Zelle führt der Abgleich jetzt je Eintrag zusammen, einen `calendarEvent`
+je Feld und `exceptions` je Tag (Regeln: `docs/sync-protocol.md`). Kein Record, kein Feld und keine Tabelle ändert sich,
+in keinem der beiden Datenformate. Ein zusammengeführter Termin bekommt eine `revision`, die aus den beiden Revisionen
+abgeleitet ist (`derivedID("calendarEvent", …)`), damit alle Geräte dieselbe schreiben. Neu ist nur der `meta`-Wert
+`sync.v2.relationsWaiting` der lokalen Datei (Zeile → [Zeitpunkt ms, Zahl der Angleichungen], höchstens 500): Zeilen,
+deren zweite Relationsseite noch verglichen wird. Er gehört dem Gerät, geht nicht in den Sync und darf verloren gehen;
+ältere Versionen lesen ihn nicht. Vorhandene Zellen werden nicht umgeschrieben, auch keine, deren beide Seiten schon
+vorher nicht übereinstimmten; erst wenn zwei Geräte eine davon zugleich ändern.
+
+### 27.12.2026 · Ausgangsstände nach dem Zurückspielen des Servers
+
+Ein Eintrag in `sync.base.*` der lokalen Datei kann zusätzlich `before: true` tragen: Er stammt aus der Zeit, bevor
+derselbe Server aus einer Sicherung zurückkam. Bisher wurden alle Ausgangsstände dabei vergessen. Das Feld gehört dem
+Gerät und geht nicht in den Sync. Eine ältere Version liest es nicht und behandelt den Eintrag wie einen gewöhnlichen
+Ausgangsstand. Kein Record und keine Tabelle ändert sich, keine Migration.
 
 ### Benannte Abo-Konten · 26.12.2026
 
