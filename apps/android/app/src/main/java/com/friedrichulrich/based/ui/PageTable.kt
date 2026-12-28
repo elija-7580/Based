@@ -109,6 +109,7 @@ import com.friedrichulrich.based.model.PageLine
 import com.friedrichulrich.based.model.PageTableRow
 import java.util.IdentityHashMap
 import kotlin.math.max
+import kotlin.math.min
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -156,6 +157,8 @@ class PageTables internal constructor(private val haptics: Haptics, private val 
     var want by mutableStateOf<Pair<PageCell, Long>?>(null); private set
     /** A command asked where writing goes on, and nobody has gone elsewhere since. */
     private var waits = false
+    /** Until then a cell that goes away went with our "Undo". */
+    private var undone = 0L
     /** Rows and columns that come or go have no answer yet. What is typed meanwhile already names its cell as it stands after them. */
     private var asked = emptyList<TableMove>()
     /** Our last edit when the hand left a cell. Where writing goes on after an edit up to there no longer counts. */
@@ -225,6 +228,9 @@ class PageTables internal constructor(private val haptics: Haptics, private val 
         // Another cell may stand in its place now. With the place to go on already said, the keyboard stays, and what is typed until
         // then goes there.
         if (spot == null) {
+            // Our own "Undo" took it away: the hand goes on in the cell that is there now. Without one the keyboard would look for the
+            // next field, and what is typed then would land in the title.
+            if (System.currentTimeMillis() < undone && sheet.rows.isNotEmpty() && sheet.cols > 0) { begin(old.id, min(old.row, sheet.rows.size - 1), min(old.col, sheet.cols - 1), null, true); return }
             if (want?.first?.id != old.id) drop()
             // It doesn't wait for it forever.
             else scope.launch { delay(2000); if (at == old && doc.tables[old.id]?.find(old) == null) drop() }
@@ -258,6 +264,7 @@ class PageTables internal constructor(private val haptics: Haptics, private val 
     private fun begin(id: String, row: Int, col: Int, letter: Int?, heir: Boolean) {
         val sheet = doc.tables[id] ?: return
         if (field.readOnly || !sheet.has(row, col) || sheet.rows[row].id == null && asked.any { it.id == id && (it.what == "row" || it.what == "deleteRow") }) return
+        if (!heir) undone = 0
         val here = at != null
         val typed = value.takeIf { heir && it.text != sent && at?.let { old -> doc.tables[old.id]?.find(old) } == null }
         val said = sent
@@ -374,7 +381,7 @@ class PageTables internal constructor(private val haptics: Haptics, private val 
             "up" -> if (spot.row > 0) begin(spot.id, spot.row - 1, spot.col) else field.front(spot.id)?.let(::out)
             "below" -> if (spot.row < last) begin(spot.id, spot.row + 1, spot.col) else field.behind(spot.id)?.let(::out)
             "row", "column" -> run(tool, spot)
-            "undo" -> { say(); field.edit("op" to "undo") }
+            "undo" -> { say(); undone = System.currentTimeMillis() + 2000; field.edit("op" to "undo") }
             "close" -> end()
         }
     }
@@ -577,7 +584,7 @@ private class TableMeasure(private val sheet: TableSheet, private val measurer: 
 /** A table over its room in the page. It rolls sideways inside itself, out to the edge of the screen, and only has the cells
  *  that can be seen. `screen` is as wide as the page, `seen` says which part of its height is on the screen. */
 @Composable
-fun PageTableView(tables: PageTables, sheet: TableSheet, place: ThingPlace, screen: Int, seen: () -> IntRange, tall: (Int) -> Unit) {
+fun PageTableView(tables: PageTables, sheet: TableSheet, place: ThingPlace, field: PageField, screen: Int, seen: () -> IntRange, tall: (Int) -> Unit) {
     val density = LocalDensity.current
     val colors = palette
     val measurer = rememberTextMeasurer(0)
@@ -611,6 +618,10 @@ fun PageTableView(tables: PageTables, sheet: TableSheet, place: ThingPlace, scre
                     key(sheet.rows[row].id ?: row, col) { TableCell(tables, sheet, measure, plan, row, col) }
                 }
                 if (spot != null && sheet.has(spot.row, spot.col) && spot.row + 1 < plan.tops.size && spot.col + 1 < plan.lefts.size) key("field") { CellField(tables, sheet, plan, measure.edge, spot, wide) }
+                field.hits.forEachIndexed { index, it ->
+                    val (id, row, col) = it.cell ?: return@forEachIndexed
+                    if (id == sheet.id && sheet.has(row, col) && row + 1 < plan.tops.size && col + 1 < plan.lefts.size && (index == field.hit || row in rows && col in cols)) key("hit", row, col) { CellHit(plan, row, col, if (index == field.hit) field.leads else null) }
+                }
             }, Modifier.clip(shape).background(colors.raised).border(if (place.chosen) 2.dp else 1.dp, if (place.chosen) colors.accent else colors.raised, shape)) { all, _ ->
                 val cells = all.map { it.measure(Constraints()) }
                 layout(plan.width, plan.height) { cells.forEach { it.placeRelative(0, 0) } }
@@ -646,6 +657,19 @@ private fun TableCell(tables: PageTables, sheet: TableSheet, measure: TableMeasu
         BasicText(words, Modifier.padding(Pad), cellType(colors, sheet, row, col))
         menu?.let { entries -> EntryMenu(true, entries, held) { menu = null } }
     }
+}
+
+/** "Find in page" has found it. `leads`: it is the one to look at, and comes into sight each time this changes. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun CellHit(plan: TablePlan, row: Int, col: Int, leads: Int?) {
+    val density = LocalDensity.current
+    val reach = remember { BringIntoViewRequester() }
+    val width = plan.lefts[col + 1] - plan.lefts[col]
+    val height = plan.tops[row + 1] - plan.tops[row]
+    val top = LocalRoom.current.top
+    LaunchedEffect(leads) { if (leads != null) reach.bringIntoView(with(density) { Rect(-12.dp.toPx(), -(top + 12.dp).toPx(), width + 12.dp.toPx(), height + 84.dp.toPx()) }) }
+    Box(Modifier.offset { IntOffset(plan.lefts[col], plan.tops[row]) }.size(with(density) { width.toDp() }, with(density) { height.toDp() }).bringIntoViewRequester(reach).background(palette.accent.copy(alpha = if (leads != null) 0.5f else 0.2f)))
 }
 
 /** The text of one cell while it is written. It goes from cell to cell, so the keyboard stays. */

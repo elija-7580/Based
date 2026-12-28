@@ -425,7 +425,7 @@ fun ThingsLayer(shell: Shell, things: PageThings, tables: PageTables, field: Pag
     for (place in near) key(size, place.id) {
         val card = place.thing.card
         val sheet = if (place.thing.table == true) doc.tables[place.id] else null
-        if (sheet != null) PageTableView(tables, sheet, place, screen, { val from = scroll.value - top() - place.y; from..from + high }) { field.tall(place.id, it) }
+        if (sheet != null) PageTableView(tables, sheet, place, field, screen, { val from = scroll.value - top() - place.y; from..from + high }) { field.tall(place.id, it) }
         else if (card != null) ThingCardView(shell, things, field, place, card)
     }
 }
@@ -483,7 +483,7 @@ private fun ThingLine(thing: PageLine.Thing, modifier: Modifier, quiet: Boolean 
         Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
             val large = LocalDensity.current.fontScale > 1.4f
             Words(thing.title, style = if (thing.detail == null) Type.body else Type.sub.semi(), color = if (quiet && thing.detail == null) palette.quiet else palette.text, lines = if (thing.detail == null || large) 2 else 1)
-            thing.detail?.let { Words(it, style = Type.foot, color = palette.quiet, lines = 2) }
+            thing.detail?.let { Words(it, style = Type.foot, color = palette.quiet, lines = if (large) 6 else 2) }
         }
         end()
     }
