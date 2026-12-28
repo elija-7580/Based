@@ -113,7 +113,7 @@ export function Axis({ map, now, onStep, onOpen }: { onOpen: (project: MapProjec
       {at >= 0 && at <= 100 ? <i className="axis-now" aria-hidden="true" /> : null}
       {groups.length ? groups.map(({ p, rows }) => <section key={p.id || "none"} aria-label={p.name} data-testid="home-project">
         <h3 className="t-label axis-name"><Part p={p} />
-          <BasedButton variant="ghost" size="sm" label={p.name} ariaLabel={`Open project ${p.name}`} onClick={() => onOpen(p)} />
+          <BasedButton variant="ghost" label={p.name} ariaLabel={`Open project ${p.name}`} onClick={() => onOpen(p)} />
           <span className="t-meta">{p.done}/{p.total}</span></h3>
         <ol>{rows.map(({ step, from: x, to: end, after }, i) => <li key={step.id}>
           {after.map((n) => <i key={n} className="axis-dep" aria-hidden="true" style={{ "--x": `${rows[n]!.from}%`, "--w": `${x - rows[n]!.from}%`, "--rows": i - n } as CSSProperties} />)}

@@ -34,7 +34,7 @@ export function RequestView({ card, asked, work, projectName, testID, ...h }: {
   return <article className="stage-item request-view" data-testid={testID} data-phase={p} data-task-id={card.id} aria-label="Task card" aria-live="polite">
     <header><h2 className="stage-title">{card.input}</h2>
       <p className="t-desc stage-sub"><span data-testid="home-task-head">{card.head}</span>{project ?
-        <BasedButton variant="ghost" size="sm" label={project} ariaLabel={`Open project ${project}`} onClick={() => h.onOpenProject(card.projectID!)} /> : null}</p></header>
+        <BasedButton variant="ghost" label={project} ariaLabel={`Open project ${project}`} onClick={() => h.onOpenProject(card.projectID!)} /> : null}</p></header>
     <ol className="stage-moments">
       <BasedMoment state="done" title="You asked" time={clock(asked)} />
       {work.map((s) => <BasedMoment key={s.id} state={s.state} title={s.title} who={s.who} time={s.state === "queued" ? "Next" : clock(s.atMs)}
