@@ -1,0 +1,2 @@
+2026-12-28 08:29:25.366 F  Based[19940:fac3] [com.friedrich-ulrich.based.next:still] The app stood still for 3.2 s
+2026-12-28 08:29:32.712 F  Based[19940:fac3] [com.friedrich-ulrich.based.next:still] The app stood still for 2.2 s

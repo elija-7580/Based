@@ -1,0 +1,40 @@
+    t =      nans Interface orientation changed to Portrait
+    t =     0.00s Start Test at 2026-12-28 08:28:28.742
+    t =     2.21s Set Up
+    t =     2.23s Open com.friedrich-ulrich.based.next
+    t =     2.23s     Launch com.friedrich-ulrich.based.next
+    t =    14.82s         Setting up automation session
+    t =    42.41s         Wait for com.friedrich-ulrich.based.next to idle
+    t =    48.74s Waiting 120.0s for "Examples ready" Image to exist
+    t =    49.78s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    49.82s         Checking existence of `"Examples ready" Image`
+    t =    52.30s         Capturing element debug description
+    t =    52.79s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    52.80s         Checking existence of `"Examples ready" Image`
+    t =    57.24s         Capturing element debug description
+    t =    57.76s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    57.76s         Checking existence of `"Examples ready" Image`
+    t =    58.08s         Capturing element debug description
+    t =    58.79s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    58.80s         Checking existence of `"Examples ready" Image`
+    t =    59.06s         Capturing element debug description
+    t =    59.83s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    59.83s         Checking existence of `"Examples ready" Image`
+    t =    60.18s         Capturing element debug description
+    t =    60.81s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    60.82s         Checking existence of `"Examples ready" Image`
+    t =    62.66s Waiting 15.0s for "Hammer" StaticText to exist
+    t =    63.69s     Checking `Expect predicate `existsNoRetry == 1` for object "Hammer" StaticText`
+    t =    63.69s         Checking existence of `"Hammer" StaticText`
+    t =    71.03s Find the "Hammer" StaticText
+    t =    71.26s Find the "Price" StaticText
+    t =    72.38s     Find the "Price" StaticText (retry 1)
+    t =    73.49s     Find the "Price" StaticText (retry 2)
+    t =    73.61s     Collecting debug information to assist test failure triage
+    t =    73.61s         Requesting snapshot of accessibility hierarchy for app with pid 19940
+    t =    73.80s     Requesting snapshot of accessibility hierarchy for app with pid 19940
+    t =    74.01s     Requesting snapshot of accessibility hierarchy for app with pid 19940
+    t =    74.55s     Requesting snapshot of accessibility hierarchy for app with pid 19940
+    t =    75.51s     Requesting snapshot of accessibility hierarchy for app with pid 19940
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:362: error: -[BasedUITests.BasedUITests testPad] : Failed to get matching snapshot: No matches found for first query match sequence: `Descendants 
+    t =    76.73s Tear Down

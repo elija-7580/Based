@@ -1,0 +1,158 @@
+Failed to get matching snapshot: No matches found for first query match sequence: `Descendants matching type WebView` -> `Descendants matching type StaticText` -> `Elements matching predicate '"Price" IN identifiers'`, given input App element pid: 19940
+Possibly caused by runtime issues:
+Automation type mismatch: computed Other from legacy attributes vs WebView from modern attribute. Input attributes and values: {
+    "XC_kAXXCAttributeAutomationType" = 58;
+    "XC_kAXXCAttributeElementBaseType" = UIView;
+    "XC_kAXXCAttributeElementType" = "Based.BasedWebView";
+    "XC_kAXXCAttributeTraits" = 146028888064;
+}
+Automation type mismatch: computed Other from legacy attributes vs WebView from modern attribute. Input attributes and values: {
+    "XC_kAXXCAttributeAutomationType" = 58;
+    "XC_kAXXCAttributeElementBaseType" = UIView;
+    "XC_kAXXCAttributeElementType" = WKContentView;
+    "XC_kAXXCAttributeTraits" = 146028888064;
+}
+See test report attachments for more detail.
+Attributes: Application, 0x10864c8c0, pid: 19940, label: 'Based'
+Element subtree:
+ →Application, 0x10864c8c0, pid: 19940, label: 'Based'
+    Window (Main), 0x10864ca00, {{0.0, 0.0}, {820.0, 1180.0}}
+      Other, 0x10864cb40, {{0.0, 0.0}, {820.0, 1180.0}}
+        Other, 0x10864cc80, {{0.0, 0.0}, {820.0, 1180.0}}
+          Other, 0x10864cdc0, {{0.0, 0.0}, {820.0, 1180.0}}
+            Other, 0x10864cf00, {{0.0, 0.0}, {820.0, 1180.0}}
+              WebView, 0x10864d040, {{0.0, 0.0}, {820.0, 1180.0}}
+                WebView, 0x10864d180, {{0.0, 0.0}, {820.0, 1180.0}}
+                  WebView, 0x10864d2c0, {{0.0, 0.0}, {820.0, 1180.0}}
+                    Other, 0x10864d400, {{0.0, 0.0}, {820.0, 1180.0}}
+                      Other, 0x10864d540, {{0.0, 0.0}, {820.0, 1180.0}}
+                        Other, 0x10864d680, {{0.0, 0.0}, {820.0, 1180.0}}
+                          Other, 0x10864d7c0, {{0.0, 0.0}, {820.0, 1180.0}}, label: 'Based'
+                            Other, 0x10864d900, {{0.0, 0.0}, {820.0, 1180.0}}
+                              Other, 0x10864da40, {{0.0, 0.0}, {48.0, 1180.0}}, label: 'Workspace, navigation'
+                                Button, 0x10864db80, {{5.0, 44.0}, {37.0, 36.0}}, label: 'Show sidebar'
+                                Button, 0x10864dcc0, {{5.0, 84.0}, {37.0, 36.0}}, label: 'Create'
+                                Button, 0x10864de00, {{5.0, 132.0}, {37.0, 36.0}}, label: 'Home'
+                                Button, 0x10864df40, {{5.0, 172.0}, {37.0, 36.0}}, label: 'Inbox'
+                                Button, 0x10864e080, {{5.0, 212.0}, {37.0, 36.0}}, label: 'Tasks'
+                                Button, 0x10864e1c0, {{5.0, 252.0}, {37.0, 36.0}}, label: 'Calendar'
+                                Button, 0x10864e300, {{5.0, 292.0}, {37.0, 36.0}}, label: 'Mail'
+                                Button, 0x10864e440, {{5.0, 332.0}, {37.0, 36.0}}, label: 'Agents'
+                                Button, 0x10864e580, {{5.0, 372.0}, {37.0, 36.0}}, label: 'Library'
+                                Other, 0x10864e6c0, {{1.0, 412.0}, {45.0, 44.0}}, label: 'More areas'
+                                Other, 0x10864e800, {{5.0, 1052.0}, {37.0, 116.0}}, label: 'Workspace tools'
+                                  Button, 0x10864e940, {{5.0, 1052.0}, {37.0, 36.0}}, label: 'Search'
+                                  Button, 0x10864ea80, {{5.0, 1092.0}, {37.0, 36.0}}, label: 'Trash'
+                                  Button, 0x10864ebc0, {{5.0, 1132.0}, {37.0, 36.0}}, label: 'Settings'
+                              Other, 0x10864ed00, {{48.0, 0.0}, {772.0, 1180.0}}, label: 'main'
+                                Other, 0x10864ee40, {{48.0, 32.0}, {772.0, 1148.0}}
+                                  Other, 0x10864ef80, {{48.0, 32.0}, {772.0, 1148.0}}, Focused
+                                    Other, 0x10864f0c0, {{48.0, 32.0}, {772.0, 45.0}}, label: 'section header', Focused
+                                      Other, 0x10864f200, {{56.0, 32.0}, {89.0, 44.0}}, label: 'History', Focused
+                                        Button, 0x10864f340, {{56.0, 32.0}, {44.0, 44.0}}, label: 'Back', Focused
+                                        Button, 0x10864f480, {{101.0, 32.0}, {44.0, 44.0}}, label: 'Forward', Focused, Disabled
+                                      Other, 0x10864f5c0, {{153.0, 44.0}, {109.0, 20.0}}, label: 'Breadcrumb, navigation', Focused
+                                        Other, 0x10864f700, {{149.0, 44.0}, {54.0, 20.0}}, label: 'Private', Focused
+                                        Other, 0x10864f840, {{218.0, 44.0}, {44.0, 20.0}}, Focused
+                                          Link, 0x10864f980, {{222.0, 44.0}, {36.0, 19.0}}, label: 'Tools', Focused
+                                            StaticText, 0x10864fac0, {{222.0, 44.0}, {36.0, 19.0}}, label: 'Tools', value: Tools, Focused
+                                      StaticText, 0x10864fc00, {{431.0, 45.0}, {95.0, 17.0}}, label: 'Edited just now', value: Edited just now, Focused
+                                      Switch, 0x10864fd40, {{533.0, 32.0}, {45.0, 44.0}}, label: 'Add to Favorites', value: 0, Focused
+                                      Button, 0x10864fe80, {{585.0, 32.0}, {63.0, 44.0}}, label: 'Share', Focused
+                                      Switch, 0x10867c000, {{656.0, 32.0}, {44.0, 44.0}}, label: 'AI chat', value: 0, Focused
+                                      Other, 0x10867c140, {{708.0, 32.0}, {44.0, 44.0}}, label: 'Split view', Focused
+                                      Other, 0x10867c280, {{760.0, 32.0}, {44.0, 44.0}}, label: 'Page menu', Focused
+                                    Other, 0x10867c3c0, {{48.0, 77.0}, {772.0, 1168.0}}, label: 'Page title, article', Focused
+                                      Button, 0x10867c500, {{136.0, 115.0}, {90.0, 32.0}}, label: 'Add icon', Focused
+                                      Button, 0x10867c640, {{225.0, 115.0}, {100.0, 32.0}}, label: 'Add cover', Focused
+                                      Button, 0x10867c780, {{324.0, 109.0}, {139.0, 44.0}}, label: 'Assign to agent…', Focused
+                                      Other, 0x10867c8c0, {{136.0, 161.0}, {652.0, 18.0}}, label: 'Page title', value: 1, Focused
+                                        TextView, 0x10867ca00, {{136.0, 161.0}, {652.0, 18.0}}, label: 'Page title', placeholderValue: 'Untitled', value: 1, Focused
+                                          Other, 0x10867cb40, {{136.0, 160.0}, {652.0, 20.0}}, value: 1, Focused
+                                            StaticText, 0x10867cc80, {{136.0, 160.0}, {38.0, 20.0}}, label: 'Tools', value: Tools, Focused
+                                          StaticText, 0x10867cdc0, {{136.0, 160.0}, {38.0, 20.0}}, label: 'Tools', value: Tools, Focused
+                                      StaticText, 0x10867cf00, {{136.0, 187.0}, {53.0, 17.0}}, label: 'Created', value: Created , Focused
+                                      StaticText, 0x10867d040, {{188.0, 187.0}, {82.0, 17.0}}, label: '28 Dec 2026', value: 28 Dec 2026, Focused
+                                      Other, 0x10867d180, {{126.0, 257.0}, {662.0, 53.0}}, label: 'Database tools', Focused
+                                        Other, 0x10867d2c0, {{126.0, 259.0}, {75.0, 51.0}}, label: 'Views', Focused
+                                          Button, 0x10867d400, {{128.0, 261.0}, {71.0, 44.0}}, label: 'Table', Focused, Selected
+                                        Button, 0x10867d540, {{202.0, 261.0}, {45.0, 44.0}}, label: 'Add view', Focused
+                                        Button, 0x10867d680, {{527.0, 261.0}, {45.0, 44.0}}, label: 'Filter', Focused
+                                        Button, 0x10867d7c0, {{575.0, 261.0}, {45.0, 44.0}}, label: 'Sort', Focused
+                                        Button, 0x10867d900, {{623.0, 261.0}, {45.0, 44.0}}, label: 'Search', Focused
+                                        Button, 0x10867da40, {{671.0, 261.0}, {45.0, 44.0}}, label: 'View settings', Focused
+                                        Button, 0x10867db80, {{719.0, 261.0}, {46.0, 44.0}}, label: 'New', Focused
+                                        Other, 0x10867dcc0, {{766.0, 261.0}, {22.0, 44.0}}, label: 'New page templates', Focused
+                                      Other, 0x10867de00, {{80.0, 309.0}, {708.0, 880.0}}, label: 'Table, tab panel', Focused
+                                        Other, 0x10867df40, {{80.0, 309.0}, {708.0, 224.0}}, label: 'Table', Focused
+                                          Other, 0x10867e080, {{80.0, 309.0}, {708.0, 32.0}}, Focused
+                                            Other, 0x10867e1c0, {{80.0, 309.0}, {48.0, 32.0}}, Focused
+                                              Switch, 0x10867e300, {{108.0, 317.0}, {16.0, 16.0}}, label: 'Select all', value: 0, Focused
+                                            Other, 0x10867e440, {{128.0, 309.0}, {280.0, 32.0}}, Focused
+                                              Button, 0x10867e580, {{128.0, 309.0}, {280.0, 32.0}}, label: 'Name', Focused
+                                              Other, 0x10867e6c0, {{405.0, 309.0}, {6.0, 32.0}}, label: 'Resize Name', value: 280 pixels, Focused
+                                            Other, 0x10867e800, {{408.0, 309.0}, {167.0, 32.0}}, Focused
+                                              Button, 0x10867e940, {{408.0, 309.0}, {167.0, 32.0}}, label: 'Tags', Focused
+                                              Other, 0x10867ea80, {{572.0, 309.0}, {6.0, 32.0}}, label: 'Resize Tags', value: 167 pixels, Focused
+                                            Other, 0x10867ebc0, {{575.0, 309.0}, {148.0, 32.0}}, Focused
+                                              Button, 0x10867ed00, {{575.0, 309.0}, {148.0, 32.0}}, label: 'Price', Focused
+                                              Other, 0x10867ee40, {{720.0, 309.0}, {6.0, 32.0}}, label: 'Resize Price', value: 148 pixels, Focused
+                                            Other, 0x10867ef80, {{723.0, 309.0}, {40.0, 32.0}}, Focused
+                                              Button, 0x10867f0c0, {{723.0, 309.0}, {40.0, 32.0}}, label: 'Add property', Focused
+                                          Other, 0x10867f200, {{80.0, 341.0}, {708.0, 64.0}}, Focused
+                                            Other, 0x10867f340, {{80.0, 341.0}, {48.0, 56.0}}, label: 'Row controls', Focused
+                                              Switch, 0x10867f480, {{90.0, 349.0}, {16.0, 16.0}}, label: 'Select Saw', value: 0, Focused
+                                              Button, 0x10867f5c0, {{110.0, 350.0}, {14.0, 14.0}}, label: 'Row actions', Focused
+                                            Other, 0x10867f700, {{128.0, 341.0}, {280.0, 32.0}}, Focused
+                                              StaticText, 0x10867f840, {{136.0, 348.0}, {28.0, 18.0}}, label: 'Saw', value: Saw, Focused
+                                            Other, 0x10867f980, {{408.0, 341.0}, {167.0, 32.0}}, Focused
+                                            Other, 0x10867fac0, {{575.0, 341.0}, {148.0, 32.0}}, Focused
+                                          Other, 0x10867fc00, {{80.0, 373.0}, {708.0, 96.0}}, Focused
+                                            Other, 0x10867fd40, {{80.0, 373.0}, {48.0, 88.0}}, label: 'Row controls', Focused
+                                              Switch, 0x10867fe80, {{90.0, 381.0}, {16.0, 16.0}}, label: 'Select Hammer', value: 0, Focused
+                                              Button, 0x108684000, {{110.0, 382.0}, {14.0, 14.0}}, label: 'Row actions', Focused
+                                            Other, 0x108684140, {{128.0, 373.0}, {280.0, 32.0}}, Focused
+                                              StaticText, 0x108684280, {{136.0, 380.0}, {57.0, 18.0}}, label: 'Hammer', value: Hammer, Focused
+                                            Other, 0x1086843c0, {{408.0, 373.0}, {167.0, 32.0}}, Focused
+                                            Other, 0x108684500, {{575.0, 373.0}, {148.0, 32.0}}, Focused
+                                          Other, 0x108684640, {{80.0, 405.0}, {708.0, 128.0}}, Focused
+                                            Other, 0x108684780, {{80.0, 405.0}, {48.0, 120.0}}, label: 'Row controls', Focused
+                                              Switch, 0x1086848c0, {{90.0, 413.0}, {16.0, 16.0}}, label: 'Select Drill', value: 0, Focused
+                                              Button, 0x108684a00, {{110.0, 414.0}, {14.0, 14.0}}, label: 'Row actions', Focused
+                                            Other, 0x108684b40, {{128.0, 405.0}, {280.0, 32.0}}, Focused
+                                              StaticText, 0x108684c80, {{136.0, 412.0}, {27.0, 18.0}}, label: 'Drill', value: Drill, Focused
+                                            Other, 0x108684dc0, {{408.0, 405.0}, {167.0, 32.0}}, Focused
+                                            Other, 0x108684f00, {{575.0, 405.0}, {148.0, 32.0}}, Focused
+                                          Other, 0x108685040, {{80.0, 437.0}, {708.0, 160.0}}, Focused
+                                            Other, 0x108685180, {{80.0, 437.0}, {48.0, 152.0}}, label: 'Row controls', Focused
+                                              Switch, 0x1086852c0, {{90.0, 445.0}, {16.0, 16.0}}, label: 'Select Oil can', value: 0, Focused
+                                              Button, 0x108685400, {{110.0, 446.0}, {14.0, 14.0}}, label: 'Row actions', Focused
+                                            Other, 0x108685540, {{128.0, 437.0}, {280.0, 32.0}}, Focused
+                                              StaticText, 0x108685680, {{136.0, 444.0}, {46.0, 18.0}}, label: 'Oil can', value: Oil can, Focused
+                                            Other, 0x1086857c0, {{408.0, 437.0}, {167.0, 32.0}}, Focused
+                                            Other, 0x108685900, {{575.0, 437.0}, {148.0, 32.0}}, Focused
+                                          Other, 0x108685a40, {{80.0, 469.0}, {708.0, 32.0}}, Focused
+                                            Other, 0x108685b80, {{80.0, 469.0}, {708.0, 32.0}}, Focused
+                                              Button, 0x108685cc0, {{80.0, 469.0}, {708.0, 32.0}}, label: 'New', Focused
+                                        Other, 0x108685e00, {{80.0, 533.0}, {708.0, 32.0}}, label: 'Calculations', Focused
+                                          Button, 0x108685f40, {{108.0, 533.0}, {280.0, 32.0}}, label: 'Calculate Name', Focused
+                                          Button, 0x108686080, {{388.0, 533.0}, {167.0, 32.0}}, label: 'Calculate Tags', Focused
+                                          Button, 0x1086861c0, {{555.0, 533.0}, {148.0, 32.0}}, label: 'Calculate Price', Focused
+                            Other, 0x108686300, {{0.0, -1.0}, {1.0, 1.0}}, label: 'application status'
+                            Other, 0x108686440, {{0.0, -1.0}, {1.0, 1.0}}, label: 'alert'
+                            Image, 0x108686580, {{0.0, 590.0}, {1.0, 1.0}}, label: 'Examples ready'
+                  Other, 0x1086866c0, {{787.0, 32.0}, {30.0, 1116.0}}, label: 'Vertical scroll bar, 1 page', value: 0%
+                    Other, 0x108686800, {{814.0, 1145.0}, {3.0, 7.0}}
+                  Other, 0x108686940, {{32.0, 1147.0}, {756.0, 30.0}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+                    Other, 0x108686a80, {{785.5, 1174.0}, {7.0, 3.0}}
+                  Other, 0x108686bc0, {{787.0, 32.0}, {30.0, 1116.0}}, label: 'Vertical scroll bar, 1 page', value: 0%
+                    Other, 0x108686d00, {{814.0, 1145.0}, {3.0, 7.0}}
+                  Other, 0x108686e40, {{32.0, 1147.0}, {756.0, 30.0}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+                    Other, 0x108686f80, {{785.5, 1174.0}, {7.0, 3.0}}
+Path to element:
+ →Application, 0x10864c8c0, pid: 19940, label: 'Based'
+Query chain:
+ →Find: Target Application 'com.friedrich-ulrich.based.next'
+  Output: {
+    Application, 0x1086870c0, pid: 19940, label: 'Based'
+  }

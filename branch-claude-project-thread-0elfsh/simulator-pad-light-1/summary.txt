@@ -1,0 +1,8 @@
+** TEST BUILD SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testPad]' started.
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:362: error: -[BasedUITests.BasedUITests testPad] : Failed to get matching snapshot: No matches found for first query match sequence: `Descendants matching type WebView` -> `Descendants matching type StaticText` -> `Elements matching predicate '"Price" IN identifiers'`, given input App element pid: 19940
+Test Case '-[BasedUITests.BasedUITests testPad]' failed (77.649 seconds).
+Test Suite 'BasedUITests' failed at 2026-12-28 08:29:46.390.
+Test Suite 'BasedUITests.xctest' failed at 2026-12-28 08:29:46.391.
+Test Suite 'Selected tests' failed at 2026-12-28 08:29:46.391.
+** TEST EXECUTE FAILED **

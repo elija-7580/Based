@@ -1,0 +1,9 @@
+Timestamp               Ty Process[PID:TID]
+2026-12-28 08:26:58.680 F  Based[16422:c55b] [com.apple.renderbox:error] building pipeline stroke_lines-oaca5pa8feba4 took 0.552830 seconds
+2026-12-28 08:26:58.996 F  Based[16422:c55b] [com.apple.WebKit:Process] WebContent process (0x1100d80c0) took 1.312186 seconds to launch
+2026-12-28 08:26:59.243 F  Based[16422:c55b] [com.apple.WebKit:Process] GPU process (0x1101201e0) took 1.505552 seconds to launch
+2026-12-28 08:29:15.478 F  Based[19940:ec0e] [com.apple.renderbox:error] building pipeline stroke_lines-oaca5pa8feba4 took 0.953298 seconds
+2026-12-28 08:29:16.034 F  Based[19940:ec0e] [com.apple.WebKit:Process] GPU process (0x1101281e0) took 2.046610 seconds to launch
+2026-12-28 08:29:16.039 F  Based[19940:ec0e] [com.apple.WebKit:Process] WebContent process (0x1100e00c0) took 2.158382 seconds to launch
+2026-12-28 08:29:25.366 F  Based[19940:fac3] [com.friedrich-ulrich.based.next:still] The app stood still for 3.2 s
+2026-12-28 08:29:32.712 F  Based[19940:fac3] [com.friedrich-ulrich.based.next:still] The app stood still for 2.2 s
