@@ -40,4 +40,13 @@ describe("Unverlinkte Erwähnungen (BSD-90)", () => {
     // Stelle passt nicht (mitten in eine Erwähnung): nichts passiert
     expect(linkUnlinkedMention(store, "n2", 9, 7, "target")).toBe(false);
   });
+
+  it("sucht nicht nach „Untitled“: eine leere Seite hat keinen Titel, den jemand erwähnen könnte", () => {
+    const store = new WorkspaceStore({ persistence: new MemoryPersistence([
+      block("empty", "w", "a0", "page"),
+      block("other", "w", "a1", "page", "Notes"),
+      block("n1", "b:other", "a0", "text", "Untitled board, untitled draft"),
+    ]), node: "n", now: () => 1000 });
+    expect(unlinkedMentions(store, "empty")).toEqual([]);
+  });
 });

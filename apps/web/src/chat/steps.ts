@@ -33,6 +33,7 @@ const LABELS: Record<string, string> = {
   crm_search: "Search customers", crm_get: "Read customer", crm_summary: "Read customers",
   drive_list: "List files", drive_read: "Read file", computer_list: "List folder", computer_read: "Read file",
   cloud_drive_list: "List cloud files", cloud_drive_read_text: "Read cloud file", cloud_drive_create_text: "Create cloud file", cloud_drive_edit_text: "Change cloud file",
+  secret_list: "List saved sign-ins", secret_request: "Ask for a sign-in", secret_get: "Read from a service", secret_send: "Send to a service", secret_ssh: "Run on a server",
   ...BRAIN_TOOL_LABELS,
 };
 
@@ -162,6 +163,12 @@ export function requestOf(part: Pick<ChatPart, "output" | "toolName" | "input">)
   if (!part.output?.includes("(request ") || !basedTool(part.toolName) || isCommand(part) || isReadStep(part)) return undefined;
   const m = /^(?:Asked the user in [^\n(]{1,120}|Already asked) \(request ([\w-]{8,64})\)(?:: “([^\n]*?)”\. The request waits)?/.exec(plainOutput(part.output));
   return m ? { id: m[1]!, title: m[2] ?? "" } : undefined;
+}
+
+/** Bat der Schritt um einen Zugang (`secret_request`)? Dann die Kennung der Bitte; was gefragt ist, sagt der Server. */
+export function secretAskOf(part: Pick<ChatPart, "output" | "toolName" | "input">): string | undefined {
+  if (!part.output?.includes("(secret ") || toolOf(part.toolName, part.input).tool !== "secret_request") return undefined;
+  return /^(?:Asked|Already asked) the user \(secret ([\w-]{36})\)/.exec(plainOutput(part.output))?.[1];
 }
 
 /** Ein Befehl in der Shell, kein Werkzeug von Based. */
