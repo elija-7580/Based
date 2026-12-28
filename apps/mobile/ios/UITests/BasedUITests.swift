@@ -48,10 +48,15 @@ final class BasedUITests: XCTestCase {
     /// One finger from here to there. A slow simulator hands over a drag in one piece now and then, and then nothing moves.
     /// What the app got stands in NOTES ("Touch … after n moves"). A second try has to do; its picture says that one got lost.
     private func drag(_ from: XCUICoordinate, to end: XCUICoordinate, _ name: String, velocity: XCUIGestureVelocity = .default, until done: () -> Bool) -> Bool {
-        for turn in 1...2 {
+        var tries = 0
+        for turn in 1...4 {
+            let lost = XCTDarwinNotificationExpectation(notificationName: "com.friedrich-ulrich.based.next.finger-lost")
             from.press(forDuration: 0.05, thenDragTo: end, withVelocity: velocity, thenHoldForDuration: 0.1)
             if done() { return true }
             photo("LOST-\(name)-\(turn)")
+            // A finger that Xcode took away doesn't count (`tap`).
+            if XCTWaiter().wait(for: [lost], timeout: 0.1) != .completed { tries += 1 }
+            if tries == 2 { return false }
         }
         return false
     }
@@ -939,6 +944,102 @@ final class BasedUITests: XCTestCase {
         press(app.buttons["Remind me…"].firstMatch, "Remind me")
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Tomorrow")).firstMatch.waitForExistence(timeout: 5), "No times to choose")
         photo("67-remind")
+    }
+
+    /// iOS ends an app whenever it likes. What was begun stands there again: a comment, a new task, an event, an answer to a mail
+    /// (Astra F161, F162).
+    func testBegun() throws {
+        try launch(mail: true)
+        let any = { (id: String) in self.app.descendants(matching: .any)[id].firstMatch }
+        let open = {
+            self.tab("Search")
+            self.app.searchFields.firstMatch.typeText("Schmid")
+            self.pause(1.5)
+            self.row("Schmid Removals")
+            let page = self.app.textViews["page-text"].firstMatch, comment = any("row-comment")
+            XCTAssertTrue(page.waitForExistence(timeout: 15), "The row is not a page of iOS")
+            self.pause(1.5)
+            for _ in 0..<6 where !(comment.exists && comment.isHittable) { page.swipeUp(velocity: .slow); self.pause(0.6) }
+            self.press(comment, "Write a comment")
+        }
+        open()
+        let write = any("row-write")
+        XCTAssertTrue(write.waitForExistence(timeout: 5), "No field for the comment")
+        write.typeText("Ask about the piano")
+        app.terminate()
+
+        try launch(mail: true)
+        open()
+        XCTAssertTrue(write.waitForExistence(timeout: 5), "No field for the comment after a new start")
+        XCTAssertEqual(write.value as? String, "Ask about the piano", "The comment is gone")
+        photo("32-comment-again")
+        press(app.buttons["Cancel"].firstMatch, "Cancel")
+        tab("Tasks")
+        create()
+        let entry = app.textFields["list-entry"].firstMatch
+        XCTAssertTrue(entry.waitForExistence(timeout: 8), "No field for a new task")
+        entry.typeText("Return the keys")
+        app.terminate()
+
+        try launch(mail: true)
+        tab("Tasks")
+        XCTAssertTrue(entry.waitForExistence(timeout: 10), "The task begun is gone")
+        XCTAssertEqual(entry.value as? String, "Return the keys")
+        photo("32b-task-again")
+        press(entry, "the task begun")
+        entry.typeText("\n")
+        pause(0.8)
+        entry.typeText("\n")
+        XCTAssertTrue(find("Return the keys").waitForExistence(timeout: 8), "The task was not added")
+        tab("Search")
+        row("Calendar")
+        XCTAssertTrue(any("calendar-view").waitForExistence(timeout: 15), "The calendar is not drawn by SwiftUI")
+        create()
+        let title = any("form-title"), place = any("form-location")
+        XCTAssertTrue(title.waitForExistence(timeout: 8), "No form for a new event")
+        pause(0.8)
+        title.typeText("Flat viewing")
+        press(place, "Location")
+        place.typeText("Mill Street 4")
+        app.terminate()
+
+        try launch(mail: true)
+        tab("Search")
+        row("Calendar")
+        XCTAssertTrue(any("calendar-view").waitForExistence(timeout: 15), "The calendar is not drawn by SwiftUI")
+        create()
+        XCTAssertTrue(title.waitForExistence(timeout: 8), "No form for a new event after a new start")
+        pause(1)
+        photo("32c-event-again")
+        XCTAssertEqual(title.value as? String, "Flat viewing", "The title is gone")
+        XCTAssertEqual(place.value as? String, "Mill Street 4", "The place is gone")
+        press(any("form-save"), "Add")
+        XCTAssertTrue(any("form-save").waitForNonExistence(timeout: 8), "The form stayed")
+
+        let named = { (words: String) in self.app.buttons.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch }
+        tab("Search")
+        row("Mail")
+        press(named("Offsite planning"), "the conversation")
+        press(any("thread-reply"), "Reply")
+        let text = any("compose-text")
+        XCTAssertTrue(text.waitForExistence(timeout: 8), "No sheet to write in")
+        pause(1)
+        text.typeText("Hi Mara, I bring the")
+        pause(1)
+        app.terminate()
+
+        try launch(mail: true)
+        tab("Search")
+        row("Mail")
+        press(named("Offsite planning"), "the conversation")
+        // The answer opens by itself where it was left; on a slow simulator that takes a moment.
+        if !text.waitForExistence(timeout: 5) { press(any("thread-reply"), "Reply") }
+        XCTAssertTrue(text.waitForExistence(timeout: 8), "The answer does not open again")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "No keyboard for the answer")
+        pause(0.8)
+        text.typeText(" markers.")
+        photo("32d-answer-again")
+        XCTAssertTrue((text.value as? String ?? "").hasPrefix("Hi Mara, I bring the markers."), "What is written on stands elsewhere: \(text.value as? String ?? "")")
     }
 
     /// Chats: the list, a conversation with steps and a table, a request, an answer that runs and is stopped.
