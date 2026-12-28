@@ -1280,7 +1280,10 @@ wie die Kopfzeile daneben, die Linien treffen sich. Im Kopf: Titel, Verlauf, neu
 „Open as side panel“, Taste Shift+Mod+J) und Schließen. Der Griff für die Breite liegt auf der Linie und zeigt sich erst unter
 dem Zeiger. Er endet, wo der Hauptspalte 480 px bleiben; das Panel springt beim Ziehen nie über den Inhalt (dafür gibt es
 „Open full size“). Schweben tut es nur, wenn daneben nicht einmal 360 px frei sind. Direkt über dem Eingabefeld steht eine Zeile: links „Looking at“ mit Art und Namen des Geöffneten
-(„Mail “Betreff”“, `useViewDetail` in `chat/viewContext.ts`), ohne Aktionen daneben. „Schedule“ ist ein Symbol in der Werkzeugzeile neben „@“. Das Eingabefeld hat einen Rahmen wie auf Home;
+(„Mail “Betreff”“, `useViewDetail` in `chat/viewContext.ts`), ohne Aktionen daneben. Ist auf der Seite Text markiert oder sind Blöcke ausgewählt, steht dort der Anfang davon („“a key to the shed.”“,
+„“…” and 2 more blocks“) und der Wortlaut geht mit der Nachricht mit; „Ask in chat“ (Formatleiste, Leseleiste, Blockmenü, Mod+J) führt
+mit der Markierung ins Eingabefeld. Solange der Chat sie bekommt, bleibt die Stelle auf der Seite in `--selection-bg` gefärbt; ein
+Klick auf die Seite lässt sie los. „Schedule“ ist ein Symbol in der Werkzeugzeile neben „@“. Das Eingabefeld hat einen Rahmen wie auf Home;
 Modell und Erlaubnis sind Knöpfe ohne eigene Fläche, Senden ist der eine gefüllte runde Knopf, Stop sein leeres Gegenstück.
 Im schmalen Panel steht die Erlaubnis als kurzes Wort neben dem Schild („Ask first“), nie nur als Symbol. Unter einer
 Nachricht steht „About Mail “Betreff”“, wenn etwas Bestimmtes offen war und es sich gegenüber der Nachricht davor geändert hat;

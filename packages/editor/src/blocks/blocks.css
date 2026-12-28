@@ -448,6 +448,8 @@
 
 /* Kommentar an einer Textstelle: Farbe wie ein Textmarker, Knopf am Ende der Zeile (nicht daneben, damit er auch am Handy Platz hat) */
 ::highlight(based-comment) { background-color: color-mix(in srgb, var(--marker) 45%, transparent); text-decoration: underline var(--marker-strong); }
+/* Markiertes, zu dem der Chat gerade gefragt wird: sieht aus wie die Markierung, die der Browser mit dem Fokus wegnimmt */
+[data-asked] .bx2-field::highlight(based-asked), [data-asked] .bx2-field *::highlight(based-asked) { background-color: var(--selection-bg); }
 .bx2-comment-mark { flex: none; align-self: flex-start; display: flex; align-items: center; height: var(--row-line); margin-inline-start: var(--space-1); color: var(--muted); user-select: none; -webkit-user-select: none; }
 .bx2-comment-mark .bx-menu-icon { width: var(--icon-sm); height: var(--icon-sm); }
 

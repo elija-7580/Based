@@ -87,7 +87,7 @@ function ViewContextBar() {
       <span className="t-meta chat-context-lead">Looking at</span>
       <BasedChip
         label={s.context.label} pressed={!s.dismissed} testID="chat-context-chip"
-        tooltip={s.dismissed ? "Not sent with your message. Press to include it again." : "Based knows what you have open. Press to leave it out."}
+        tooltip={s.dismissed ? "Not sent with your message. Press to include it again." : s.context.key.startsWith("text:") ? "Based gets the text you marked. Press to leave it out." : "Based knows what you have open. Press to leave it out."}
         onChange={(on) => (on ? restoreViewContext() : dismissViewContext())}
       />
     </div>
