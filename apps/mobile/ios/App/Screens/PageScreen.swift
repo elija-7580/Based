@@ -42,6 +42,11 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
     private var known: NSString = ""
     /// Where the caret stood in that text: keys iOS writes down without a word begin here.
     private var stood = 0
+    /// Where keys were written down while a state was put in, one piece after the other as they were pressed. Nil when
+    /// something else than letters came in.
+    private var struck: [NSRange]? = []
+    /// Our own change of the text is under way, not a key.
+    private var placing = false
     /// Bold and the like, switched on without a selection: they hold for what is typed next.
     private var marks: String?
     /// The selection right after the last edit went out. If it has moved since, the answer must not pull it back.
@@ -354,7 +359,7 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
     func textStorage(_ storage: NSTextStorage, didProcessEditing mask: NSTextStorage.EditActions, range: NSRange, changeInLength delta: Int) {
         guard mask.contains(.editedCharacters) else { return }
         peers.moved()
-        guard !applying else { return }
+        guard !applying else { if !placing { strike(range.location, delta) }; return }
         strokes += 1
         let from = range.location, now = range.upperBound, before = now - delta
         guard var held = pending else { pending = (from, before, now); return }
@@ -362,6 +367,18 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         if before > held.end { held.to += before - held.end; held.end = before }
         held.end += delta
         pending = held
+    }
+
+    /// Remembers a key that comes in while a state is put in. Letters and an Enter often fit in front of a break and behind
+    /// it, and only here it is certain where iOS wrote them.
+    private func strike(_ at: Int, _ count: Int) {
+        guard count > 0, var pieces = struck else { struck = nil; return }
+        let next = pieces.last?.upperBound == at
+        for each in pieces.indices where !(next && each == pieces.count - 1) {
+            if pieces[each].location >= at { pieces[each].location += count } else if pieces[each].upperBound > at { struck = nil; return }
+        }
+        if next { pieces[pieces.count - 1].length += count } else { pieces.append(NSRange(location: at, length: count)) }
+        struck = pieces
     }
 
     func textViewDidChange(_ view: UITextView) { flush(); field.follow() }
@@ -410,6 +427,7 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         if caret != held.end {
             // The caret stands behind them. More may be written down as it is put there: `gather` takes that along.
             applying = true
+            struck = []
             strokes = 0
             _ = gather(at: held.end, in: now)
             applying = false
@@ -571,6 +589,8 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         let write = {
             // Lines on one ground ask for its depth only once: a long one would be walked back to its top from each.
             var ground: (box: String, depth: Int)?
+            self.placing = true
+            defer { self.placing = false }
             storage.beginEditing()
             if out.length > 0 || into.length > 0 { storage.replaceCharacters(in: out, with: (whole as NSString).substring(with: into)) }
             for at in span {
@@ -584,6 +604,7 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
             storage.endEditing()
         }
         if let content { content.performEditingTransaction(write) } else { write() }
+        struck = []
         known = whole as NSString
         base = known
 
@@ -624,12 +645,20 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
     private func gather(at place: Int, in start: NSString? = nil) -> Int {
         var place = place, seen = start ?? known
         let text = { [field] () -> NSString in (field.textStorage.string as NSString).copy() as? NSString ?? "" }
-        // Letters that end with a new line fit in front of a break and behind it. So first counts where iOS had its caret.
+        // Letters that end with a new line fit in front of a break and behind it. So first counts where iOS wrote them, and if
+        // that is not known, where it had its caret.
         let take = { (spot: (Int) -> Int, old: Int?) -> Bool in
             let now = text(), count = now.length - seen.length
             if count == 0 { return now.isEqual(to: seen as String) }
             // Something else than letters that came in, at one place: what differs goes out as it is.
             guard count > 0, place <= seen.length else { return false }
+            let pieces = self.struck ?? []
+            self.struck = []
+            if !pieces.isEmpty, self.gather(pieces, at: place, from: now, to: seen) {
+                place += count
+                seen = text()
+                return true
+            }
             let typed = { (at: Int) -> Bool in at >= 0 && at + count <= now.length && now.replacingCharacters(in: NSRange(location: at, length: count), with: "") == seen as String }
             guard let from = [spot(count), old ?? place, place, Self.change(seen, now).from].first(where: typed) else { return false }
             if from != place { self.move(NSRange(location: from, length: count), to: place) }
@@ -650,8 +679,30 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         return min(place, field.textStorage.length)
     }
 
+    /// Puts the pieces iOS wrote down to `place`, in the order they were typed. False when they are not the whole difference.
+    private func gather(_ pieces: [NSRange], at place: Int, from now: NSString, to seen: NSString) -> Bool {
+        let rest = NSMutableString(string: now), last = pieces.sorted { $0.location > $1.location }
+        for piece in last {
+            guard piece.upperBound <= rest.length else { return false }
+            rest.deleteCharacters(in: piece)
+        }
+        guard rest.isEqual(to: seen as String) else { return false }
+        if pieces.count == 1, pieces[0].location == place { return true }
+        let storage = field.textStorage, typed = NSMutableAttributedString()
+        for piece in pieces { typed.append(storage.attributedSubstring(from: piece)) }
+        placing = true
+        defer { placing = false }
+        storage.beginEditing()
+        for piece in last { storage.deleteCharacters(in: piece) }
+        storage.insert(typed, at: place)
+        storage.endEditing()
+        return true
+    }
+
     private func move(_ range: NSRange, to place: Int) {
         let storage = field.textStorage, piece = storage.attributedSubstring(from: range)
+        placing = true
+        defer { placing = false }
         storage.beginEditing()
         storage.deleteCharacters(in: range)
         storage.insert(piece, at: place)

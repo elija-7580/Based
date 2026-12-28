@@ -452,7 +452,7 @@ final class BasedUITests: XCTestCase {
         let read = find("Book the studio for 14 January")
         if read.waitForExistence(timeout: 5) {
             // Sideways lies the next place, so what the row can do comes with a long press.
-            read.press(forDuration: 0.9)
+            read.press(forDuration: Self.long)
             XCTAssertTrue(app.buttons["Hide"].waitForExistence(timeout: 5), "The menu of the row has no Hide")
             photo("04b-inbox-menu")
             press(app.buttons["Hide"].firstMatch, "Hide")
@@ -1020,7 +1020,7 @@ final class BasedUITests: XCTestCase {
         // The list is still where the newsletter was read; rows far above it are not there to be touched.
         let held = named("Quarterly numbers are in")
         for _ in 0..<4 where !(held.exists && held.isHittable) { app.swipeDown(velocity: .slow); pause(0.6) }
-        held.press(forDuration: 0.9)
+        held.press(forDuration: Self.long)
         press(app.buttons["Remind me…"].firstMatch, "Remind me")
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Tomorrow")).firstMatch.waitForExistence(timeout: 5), "No times to choose")
         photo("67-remind")
@@ -1417,24 +1417,21 @@ final class BasedUITests: XCTestCase {
         show("Teams")
         press(any("list-options"), "the options")
         press(app.buttons["Show as table"].firstMatch, "Show as table")
-        let poster = named("Poster for the launch"), code = named("Faster first start"), group = app.buttons["Team, Poster for the launch"].firstMatch
-        XCTAssertTrue(poster.waitForExistence(timeout: 8) && code.waitForExistence(timeout: 5), "The table has no groups")
+        let moving = named("Choose the colours"), code = named("Faster first start"), group = app.buttons["Team, Choose the colours"].firstMatch
+        XCTAssertTrue(moving.waitForExistence(timeout: 8) && code.waitForExistence(timeout: 5), "The table has no groups")
         XCTAssertEqual(group.value as? String, "Design")
-        // The row to drop on lay half under the bottom row, and there the list rolls away below the finger.
-        spot(0.5, 0.62).press(forDuration: 0.05, thenDragTo: spot(0.5, 0.42), withVelocity: .slow, thenHoldForDuration: 0.3)
-        pause(1)
-        let middle = CGVector(dx: 0.5, dy: 0.5)
-        // Not longer: once the menu stands there, the finger chooses in it ("Duplicate") and no row is dragged. On a busy Mac a
-        // second takes longer than a second, and the menu is there after all. Then the finger tries again, shorter.
-        for hold in [1, 0.8, 0.65] {
-            poster.coordinate(withNormalizedOffset: middle).press(forDuration: hold, thenDragTo: code.coordinate(withNormalizedOffset: middle), withVelocity: .slow, thenHoldForDuration: 1.6)
-            guard app.buttons["Duplicate"].firstMatch.exists else { break }
-            print("The menu came before the finger moved, after \(hold) s")
-            dismissMenu("Duplicate")
+        // As a hand does it: the way down is free. Too far up, the menu of the held row opens below it, and a finger that goes
+        // down chooses in it instead of dragging the row. Too far down, the list rolls away below the finger at its end.
+        let high = (moving.frame.midY - app.frame.minY) / app.frame.height, up = high - 0.59
+        if up > 0.02 {
+            spot(0.5, 0.7).press(forDuration: 0.05, thenDragTo: spot(0.5, 0.7 - up - 0.012), withVelocity: .slow, thenHoldForDuration: 0.3)
+            pause(1)
         }
+        let middle = CGVector(dx: 0.5, dy: 0.5)
+        moving.coordinate(withNormalizedOffset: middle).press(forDuration: 1, thenDragTo: code.coordinate(withNormalizedOffset: middle), withVelocity: .slow, thenHoldForDuration: 1.6)
         for _ in 0..<10 where group.value as? String != "Code" { pause(0.5) }
         // Below the heading of its new group, not only below the first row of the old one.
-        XCTAssertGreaterThan(poster.frame.midY, named("Code").frame.midY, "The row did not move")
+        XCTAssertGreaterThan(moving.frame.midY, named("Code").frame.midY, "The row did not move")
         photo("82c-table-moved")
         XCTAssertEqual(group.value as? String, "Code", "The cell still says the group it came from")
         show("Sheet")
@@ -1469,14 +1466,14 @@ final class BasedUITests: XCTestCase {
         photo("06c-task-done")
         tap { undo.tap() }
         XCTAssertTrue(app.buttons["Complete Order the paper samples"].waitForExistence(timeout: 5), "Undo did nothing")
-        find("Pick a cover for January").press(forDuration: 0.9)
+        find("Pick a cover for January").press(forDuration: Self.long)
         XCTAssertTrue(app.buttons["Due"].waitForExistence(timeout: 5), "The menu of the row has no Due")
         press(app.buttons["Due"].firstMatch, "Due")
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Tomorrow")).firstMatch.waitForExistence(timeout: 5), "No sheet for the day")
         photo("06d-task-day")
         press(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Tomorrow")).firstMatch, "Tomorrow")
         pause(1)
-        find("Pick a cover for January").press(forDuration: 0.9)
+        find("Pick a cover for January").press(forDuration: Self.long)
         XCTAssertTrue(app.buttons["Priority"].waitForExistence(timeout: 5), "The menu of the row has no Priority")
         photo("06e-task-menu")
         dismissMenu("Priority")
@@ -1486,6 +1483,10 @@ final class BasedUITests: XCTestCase {
         pause(1)
         photo("06f-task-board")
     }
+
+    /// How long a finger lies on something for its menu. On a busy Mac the app stood still while it built the first one, and
+    /// after 0.9 s the end of the touch was there before the menu: iOS took it for a tap.
+    private static let long: TimeInterval = 2
 
     /// `item` stands in the open menu. Without one the tap would land on whatever lies below, once on "Deny".
     private func dismissMenu(_ item: String) {
@@ -1561,7 +1562,7 @@ final class BasedUITests: XCTestCase {
         XCTAssertEqual(cell(1, 2).value as? String, "Mia")
         XCTAssertEqual(cell(2, 2).value as? String, "Lift", "The new row does not hold its words")
         photo("85d-table-changed")
-        cell(2, 1).press(forDuration: 0.9)
+        cell(2, 1).press(forDuration: Self.long)
         XCTAssertTrue(app.buttons["Delete row"].waitForExistence(timeout: 5), "A long press has no menu")
         photo("85e-table-menu")
         press(app.buttons["Delete row"].firstMatch, "Delete row")
@@ -1758,7 +1759,7 @@ final class BasedUITests: XCTestCase {
         photo("112-things-database")
         press(named("Add a box"), "the button")
         XCTAssertTrue((text.value as? String ?? "").contains("One more box"), "The button did nothing")
-        named("Add a box").press(forDuration: 0.9)
+        named("Add a box").press(forDuration: Self.long)
         XCTAssertTrue(app.buttons["Duplicate"].waitForExistence(timeout: 5), "A block has no menu")
         photo("112b-things-menu")
         dismissMenu("Duplicate")
@@ -1920,7 +1921,7 @@ final class BasedUITests: XCTestCase {
         press(any("graph-close"), "Close")
         XCTAssertTrue(any("graph-open").waitForNonExistence(timeout: 5), "The card stays")
 
-        page("Launch plan").press(forDuration: 0.9)
+        page("Launch plan").press(forDuration: Self.long)
         XCTAssertTrue(app.buttons["Show neighbourhood"].waitForExistence(timeout: 5), "No menu at a page")
         photo("96b-graph-menu")
         press(app.buttons["Show neighbourhood"].firstMatch, "Show neighbourhood")
