@@ -31,6 +31,8 @@
 .coding-main { flex: 1 1 0; min-width: 0; }
 .coding-console, .coding-terminal { min-height: calc(var(--space-8) * 2); height: 0; flex: 1 1 0; border-top: 1px solid var(--line); }
 .coding-console { overflow: auto; }
+.coding-screen { margin: 0; padding-block: var(--space-3); white-space: pre-wrap; user-select: text; }
+.coding-hosts p { margin: 0; }
 .coding-mono { font-family: var(--font-mono); overflow-wrap: anywhere; }
 .coding-ask { overflow-wrap: anywhere; padding-block: var(--space-3); border-block: 1px solid var(--line); }
 .coding-ask .coding-mono { white-space: pre-wrap; }

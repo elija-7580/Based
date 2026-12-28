@@ -46,6 +46,7 @@ describe("waitReason: warum ein eingereihter Lauf noch nicht läuft", () => {
     expect(waitReason({ ...d, result: "Which button do you mean?" }, now)).toBe("Claude Code asks: Which button do you mean? Answer in the program where it runs.");
     expect(waitReason(d, now)).toBe("Claude Code waits for you. Answer in the program where it runs.");
     expect(waitReason({ ...d, coding: { session: "s", folder: "/x" } }, now)).toBe("Claude Code waits for you. Answer in its coding session on the task.");
+    expect(waitReason({ ...d, coding: { session: "t", folder: "/x", host: "herdr" } }, now)).toBe("Claude Code waits for you. Answer in Herdr.");
     expect(waitReason({ status: "needsYou", result: "x" }, now)).toBeUndefined();
   });
 });

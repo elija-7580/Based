@@ -15,6 +15,8 @@ import type { AgentStore } from "./store.js";
 import { startTaskRow, taskClosed, taskRowBrief, taskRowDatabase } from "./taskRows.js";
 
 const CLOSING = "Work in the folder this session was opened in. Based already tracks this session at the task, so don't register a run for it. When you are finished, answer with a short summary of what you changed and how you checked it: the user hands it in as the result of the task.";
+/** In einem anderen Programm läuft der Agent mit den Einstellungen des Nutzers: Ist er mit Based verbunden, meldet er sein Ergebnis selbst. */
+const closingElsewhere = (runID: string) => `Work in the folder this session was opened in. Based already tracks this session at the task as run ${runID}, so don't register another one. When you are finished, sum up in a few sentences what you changed and how you checked it. If you have the Based tools, call update_run with that id, status done and the summary as the result. Otherwise answer with the summary.`;
 export const CODING_ENDED = "The session ended without a result.";
 
 export interface CodingTaskRun { id: string; status: RunStatus; who: string; startedAtMs: number; coding: RunCoding; result?: string }
@@ -57,12 +59,18 @@ function projectOfRow(store: WorkspaceStore, rowID: string): string | undefined 
   return undefined;
 }
 
-/** Die Sitzung als Lauf an der Aufgabe eintragen. Rückgabe: ihre erste Nachricht an den Agenten. */
-export function startCodingRun(agents: AgentStore, o: { runID: string; rowID: string; agentName: string; coding: RunCoding; instructions?: string }): { brief: string } {
+/** Die erste Nachricht an den Agenten: die Aufgabe mit ihren Notizen und was der Nutzer dazuschreibt. */
+export function codingBrief(agents: AgentStore, o: { runID: string; rowID: string; elsewhere?: boolean; instructions?: string }): string {
   const store = agents.store, row = store.blocks.get(o.rowID), db = taskRowDatabase(store, row);
   if (!row || !db) throw new Error("This task no longer exists.");
-  const brief = taskRowBrief(store, row, db, CLOSING);
-  const text = o.instructions?.trim() ? `${brief}\n\nWhat the user adds:\n${o.instructions.trim()}` : brief;
+  const brief = taskRowBrief(store, row, db, o.elsewhere ? closingElsewhere(o.runID) : CLOSING);
+  return o.instructions?.trim() ? `${brief}\n\nWhat the user adds:\n${o.instructions.trim()}` : brief;
+}
+
+/** Die Sitzung als Lauf an der Aufgabe eintragen. Rückgabe: ihre erste Nachricht an den Agenten. */
+export function startCodingRun(agents: AgentStore, o: { runID: string; rowID: string; agentName: string; coding: RunCoding; instructions?: string }): { brief: string } {
+  const brief = codingBrief(agents, { ...o, elsewhere: !!o.coding.host });
+  const store = agents.store, row = store.blocks.get(o.rowID)!, db = taskRowDatabase(store, row)!;
   if (!agents.run(o.runID)) {
     const projectID = projectOfRow(store, o.rowID);
     agents.createRun({
@@ -71,7 +79,7 @@ export function startCodingRun(agents: AgentStore, o: { runID: string; rowID: st
     }, o.runID);
     startTaskRow(store, row, db, o.agentName);
   }
-  return { brief: text };
+  return { brief };
 }
 
 /** Was von einer Sitzung zählt (`CodingSessionView`); `asking`: eine Freigabe ist offen. */

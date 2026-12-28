@@ -8,7 +8,8 @@ import { stat } from "node:fs/promises";
 import type { CliSession } from "@based/brain";
 import type { Logger } from "./log.js";
 import { registerSessionGit } from "./session-git.js";
-import { registerHerdr } from "./herdr.js";
+import { AgentHosts, registerAgentHosts } from "./agent-hosts.js";
+import { Herdr } from "./herdr.js";
 import { registerPrograms } from "./agent-programs.js";
 import { trackCodingWork, workOf, workPlace } from "./coding-work.js";
 import { ResetQueue } from "./runtime-resume.js";
@@ -67,9 +68,12 @@ function waitParam(url: URL, max: number): number {
 export function registerCodingRoutes(router: Router, coding: CodingSessions, log: Logger, longPollMs = CODING_LONG_POLL_MS, host?: CodingHost, store?: WorkspaceStore) {
   const profiles=host && registerAccounts(router,coding,host);
   registerSessionGit(router,coding);
-  if(profiles)registerHerdr(router,coding,profiles);
   if(profiles && host)registerPrograms(router,coding,host,profiles.root);
-  const untrack = store && trackCodingWork(coding, store, workPlace(profiles?.root), log);
+  const place = workPlace(profiles?.root);
+  const untrack = store && trackCodingWork(coding, store, place, log);
+  const hosts = profiles && new AgentHosts(coding, profiles, [new Herdr(coding, profiles)], log);
+  if (hosts) registerAgentHosts(router, hosts, longPollMs);
+  const untrackHosts = store && hosts?.track(store);
   const resets = profiles && new ResetQueue(coding, profiles.root, message => log.warning(message));
   router.add("GET", "/coding/agents", () =>
     json({ agents: coding.agents().map((a) => ({ id: a.id, name: a.name, icon: a.icon, note: a.note })) }));
@@ -238,5 +242,5 @@ export function registerCodingRoutes(router: Router, coding: CodingSessions, log
     log.info("coding agent test", { agent: agent.id, ok: r.ok });
     return json(r);
   });
-  return () => { untrack?.(); resets?.dispose(); };
+  return () => { untrackHosts?.(); hosts?.dispose(); untrack?.(); resets?.dispose(); };
 }

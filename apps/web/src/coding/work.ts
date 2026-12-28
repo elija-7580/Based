@@ -72,7 +72,7 @@ export function followCodingWork(client: StoreClient, model: CodingModel): void 
     // Der Server wurde neu gestartet: seine früheren Sitzungen gibt es nicht mehr.
     const place = model.client.place;
     if (place) for (const r of runs) {
-      if (r.data.coding?.place === place && !isRunFinished(r.data.status) && !sessions.some((s) => s.id === r.data.coding!.session || s.work?.runID === r.id)) put(r.id);
+      if (r.data.coding?.place === place && !r.data.coding.host && !isRunFinished(r.data.status) && !sessions.some((s) => s.id === r.data.coding!.session || s.work?.runID === r.id)) put(r.id);
     }
     const busy = working.some((s) => s.state !== "closed" && s.state !== "failed");
     if (busy) release ??= model.watch();

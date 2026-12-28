@@ -20,7 +20,7 @@ An existing `based` entry, a skill of your own and invalid settings files are le
 
 Checked on 28 December 2026 with Claude Code 2.1.358, Codex 0.180.0 and OpenCode 1.19.6 against a scripted stand-in for the model: take a task, report the result, stop with a question, stop from Based. Not checked with a real sign-in. The Codex hooks ran with their trust prompt bypassed. OpenCode 2 has a different plugin interface and gets access and instructions only. The first start of OpenCode 1.x with any plugin downloads files and took about 90 seconds in the test environment.
 
-Herdr, Orca and T3 Code start these same programs with your configuration, so sessions there should have the connection too. That was not checked.
+Herdr, Orca and T3 Code start these same programs with your configuration, so sessions there should have the connection too. That was not checked with a real sign-in.
 
 ## Coding on a task or a project
 
@@ -83,16 +83,21 @@ ACP in a cell means the Based client implements the operation if the adapter sup
 | Stakpak | ACP | `stakpak acp` | ACP | ACP | ACP inbox | Cancel | Handover | Adapter dependent | Events if offered | Registry only |
 | VT Code | ACP | `vtcode acp` | ACP | ACP | ACP inbox | Cancel | Handover | Adapter dependent | Events if offered | Registry only |
 | Hermes, custom commands | ACP | Owner enabled | ACP | ACP | ACP inbox | Cancel | Handover | Adapter dependent | Events if offered | Custom registration only |
-| Herdr 0.9.5 | Local JSON socket 22 | Task and optional worktree | Explicit | Recent 60 lines | In Herdr | In Herdr | In Herdr | Program default | Unknown | Fake socket |
+| Herdr 0.9.5 | Local JSON socket 22 | Task as start argument, optional worktree | When ready | Screen, every 3 s | In Herdr | Esc in Herdr | In Herdr | Program default | Unknown | Real Herdr 0.9.5 with Claude Code 2.1.358 and a scripted stand-in for the model |
 | Any compatible tool client | MCP | Client starts based mcp | Client | Client | Client and Based permissions | Client | Client | Client | Client | Setup text only |
 
 The offline command index is a projection of [ACP registry metadata](https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json) ([Apache 2.0](https://github.com/agentclientprotocol/registry/blob/main/LICENSE)). Run `node scripts/update-agent-registry.mjs` and review the command names and arguments before release. Local executable names inferred from package names may differ by distribution. Packages, icons and launch scripts are excluded.
 
 ## Herdr
 
-Agents → Runtimes has one switch. It starts off. Based checks the [default Unix socket](https://herdr.dev/tui/docs/socket-api/) and [Herdr 0.9.5 protocol](https://github.com/herdrdev/herdr/blob/v0.9.5/docs/next/api/herdr-api.schema.json) for each operation. Only agents reporting an allowed coding folder appear. There is no remote socket selector. The new-task flow uses the server user's existing program setup. Separate Based login profiles require using Coding for launches.
+Turn on “Connect to Herdr” in Coding → Setup or in Agents → Runtimes. It starts off. Based talks to the [default Unix socket](https://herdr.dev/tui/docs/socket-api/) of the user who runs the server and expects protocol 22 ([Herdr 0.9.5](https://github.com/herdrdev/herdr/blob/v0.9.5/docs/next/api/herdr-api.schema.json)). Only agents in folders allowed for Coding are shown. Changes arrive by themselves. If Herdr is closed, Coding says so and connects again when it is back.
 
-Select a task, choose a folder and write the prompt. After inspecting the result, add the displayed text to the task as a comment if appropriate. This association lasts while Runtimes stays open. Nothing marks the task done. Herdr estimates activity from the screen. A blocked agent needs a person in Herdr. A lost connection requires checking the pane before sending again.
+- **Start.** “Runs in: Herdr” appears in the start form, with or without a task. Based opens a workspace, or a worktree, and passes the task as a start argument of the program. The program uses the sign-in of the user who runs the server. With separate Based login profiles, start in Based instead. Line breaks become Unicode line separators, because Herdr takes no control characters there. The text therefore also lands in the shell history of that pane.
+- **At the task.** The task shows whether the agent works or waits. The server keeps this up to date when it holds the workspace, otherwise the open app does. If the agent is connected to Based (see above), it can file its result itself. Otherwise use “Add result to task…”.
+- **Questions.** You answer them in Herdr. “Open in Herdr” brings the pane to the front on the computer where Herdr runs. Based never answers a question and refuses to send text while the screen shows one, also when Herdr reports the agent as idle.
+- **Stop.** Sends Esc to a working agent. The pane stays open. When the pane is closed, the run at the task ends without a result.
+
+Herdr derives “working” and “ready” from the screen. Ready does not mean that the work succeeded.
 
 ## Coding worktrees
 

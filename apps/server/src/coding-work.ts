@@ -67,7 +67,7 @@ export function trackCodingWork(coding: CodingSessions, store: WorkspaceStore, p
   });
   // Sitzungen von vor dem Neustart gibt es nicht mehr.
   safely(() => {
-    for (const r of agents.runs()) if (r.data.coding?.place === place && !isRunFinished(r.data.status) && !coding.get(r.data.coding.session)) followCodingRun(agents, r.id, undefined);
+    for (const r of agents.runs()) if (r.data.coding?.place === place && !r.data.coding.host && !isRunFinished(r.data.status) && !coding.get(r.data.coding.session)) followCodingRun(agents, r.id, undefined);
   });
   return () => { coding.onChanged.delete(follow); unsubscribe(); unobserve(); delete coding.workspace; };
 }

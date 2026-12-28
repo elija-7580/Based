@@ -140,7 +140,8 @@ export interface RunData {
   [key: string]: unknown;
 }
 
-export interface RunCoding { session: string; folder: string; place?: string }
+/** `host`: Die Sitzung läuft in einem anderen Programm („herdr“, „t3“, „orca“; acp/hosts.ts), `session` ist ihre Kennung dort. */
+export interface RunCoding { session: string; folder: string; place?: string; host?: string }
 
 export interface RunApproval {
   callID: string;
