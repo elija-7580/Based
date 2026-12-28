@@ -96,6 +96,13 @@ export function useAccountForm({ account, onDone, provider: given }: Pick<Accoun
     return moved ? "moved" : "same";
   };
 
+  /** Der Kalender, den dieselbe Anmeldung mit verbindet: nur mit den vorgeschlagenen Servern und ohne eigene Angaben. Der Hinweis im Formular fragt dasselbe. */
+  const calendarWith = (i: MailServerSettings | undefined, s: MailServerSettings | undefined) => {
+    const plan = accountPlan(email.trim());
+    const same = (a: MailServerSettings | undefined, b: MailServerSettings) => a?.host === b.host && a.port === b.port && a.secure === b.secure;
+    return plan?.calendar && same(i, plan.mail.imap) && same(s, plan.mail.smtp) && !user.trim() && !senderName.trim() ? plan.calendar : undefined;
+  };
+
   const submit = async () => {
     if (busy) return;
     if (step === 1) { applyEmail(); return; }
@@ -125,9 +132,7 @@ export function useAccountForm({ account, onDone, provider: given }: Pick<Accoun
       } else {
         // iCloud, Fastmail: derselbe Login öffnet auch den Kalender. Mit den vorgeschlagenen Serverdaten geht das Konto
         // denselben Weg wie in Connections (eine Anmeldung für Mail und Kalender, F19); eigene Angaben bleiben bei Mail allein.
-        const plan = accountPlan(email.trim());
-        const same = (a: MailServerSettings, b: MailServerSettings) => a.host === b.host && a.port === b.port && a.secure === b.secure;
-        if (plan?.calendar && same(i.value, plan.mail.imap) && same(s.value, plan.mail.smtp) && !user.trim() && !senderName.trim()) {
+        if (calendarWith(i.value, s.value)) {
           onDone(addedMessage(await addAccount({ email: email.trim(), password, provider: "auto" })));
           return;
         }
@@ -147,7 +152,7 @@ export function useAccountForm({ account, onDone, provider: given }: Pick<Accoun
   const sameServer = (a: ServerText, b: ServerText) => a.host === b.host && a.port === b.port && a.secure === b.secure;
   const changed = !!account && (senderName !== (account.senderName ?? "") || user !== (account.user !== account.email ? account.user : "") || password !== "" || !sameServer(imap, toText(account.imap)) || !sameServer(smtp, toText(account.smtp)));
   /** Kalender, den dieselbe Anmeldung mit verbindet (iCloud, Fastmail) – nur beim Anlegen. */
-  const linkedCalendar = !editing && step === 2 ? accountPlan(email.trim())?.calendar : undefined;
+  const linkedCalendar = !editing && step === 2 ? calendarWith(readServer(imap, "IMAP").value, readServer(smtp, "SMTP").value) : undefined;
   const offerGoogle = account ? supportsGmailLabels(account) && account.user.toLowerCase() === account.email.toLowerCase()
     : step === 1 || /^(?:imap|imap4)\.(?:gmail|googlemail)\.com$/i.test(imap.host);
   return {
