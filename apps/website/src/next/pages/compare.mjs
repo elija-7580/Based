@@ -14,7 +14,7 @@ const OURS = { price: PRICE.line, host: "Your own server with Docker. There is n
 
 const C = [
   {
-    id: "notion", name: "Notion", title: "Based vs Notion: a self-hosted, open source alternative",
+    id: "notion", name: "Notion", date: "2026-12-28", title: "Based vs Notion: a self-hosted, open source alternative",
     description: "How Based differs from Notion: hosting, offline use, AI cost, history and export. With sources, prices and the cases where Notion is the better choice.",
     h1: "Based and Notion", lead: "Notion showed that notes, documents and databases belong together, and Based copies that idea openly. The difference is where your data lives, how the AI is paid for and how much mail and calendar sit in the same app.",
     rows: [
@@ -26,6 +26,7 @@ const C = [
       ["Source code", "Closed.", OURS.licence],
       ["Teams and integrations", "Made for teams of any size, with a large gallery of integrations and templates.", "Sharing with rights per page. Few integrations and no template gallery."],
       ["Price", "Free, Plus $10, Business $20 per seat and month with monthly billing. Enterprise on request.", OURS.price]],
+    heard: [40, ["bugs", 16, "A beta. Expect bugs here too."], ["redesign", 11, "Based still changes a lot from month to month, so this can happen to you here as well."], ["ai", 8, "The AI features are off until you switch them on, on each device."], ["price", 7, "Free, with every feature."], ["phone", 5, "The iPhone app isn't out yet. Notion is ahead here."]],
     them: ["You work with many people who have to start today", "You need the template gallery or an integration Based doesn't have", "Nobody wants to look after a server"],
     us: ["Your data should be on your own machine", "You need all rows of a database without internet", "You already pay for Claude or ChatGPT and don't want to pay for AI twice", "Mail, calendar and tasks should live next to your notes"],
     took: "Blocks, the slash menu, databases with relations and views, and the feeling that a page can become anything.",
@@ -178,7 +179,7 @@ const C = [
     next: [["/import/", "Import", "What comes over from a vault."], ["/notes/", "Notes and docs", "Links, history, blocks."], ["/compare/notion/", "Based and Notion", "The other end of the scale."]],
   },
   {
-    id: "superhuman", name: "Superhuman Mail", title: "Based vs Superhuman Mail: fast email, any account",
+    id: "superhuman", name: "Superhuman Mail", date: "2026-12-28", title: "Based vs Superhuman Mail: fast email, any account",
     description: "Superhuman is the faster mail client for Gmail and Microsoft 365. Based works with any IMAP account on your own server. Compared, with sources.",
     h1: "Based and Superhuman Mail", lead: "Superhuman made mail from the keyboard popular, and it is still better at it. Based gives you the same basic moves with any account, next to your tasks and calendar.",
     rows: [
@@ -189,6 +190,7 @@ const C = [
       ["AI", "Drafts and summaries in the plans.", "Agents draft a reply with context from your notes and calendar, and ask before sending."],
       ["Where mail is processed", "Superhuman's cloud.", "Your own server."],
       ["Price", "Starter $25, Business $33 per member and month, billed yearly.", OURS.price]],
+    heard: [33, ["bugs", 13, "A beta. Expect bugs here too."], ["redesign", 13, "Based still changes a lot from month to month, so this can happen to you here as well."], ["price", 5, "Free. The mail part has no paid plan."], ["ai", 4, "The AI features are off until you switch them on. Mail works without them."]],
     them: ["Mail is most of your day and every second counts", "You use Microsoft 365", "You want a polished phone app today"],
     us: ["Your mail isn't at Google or Microsoft", "A mail should become a task without copying it", "You don't want another company to read your mail"],
     took: "One key to finish a mail, and that the next one opens by itself.",
@@ -217,7 +219,7 @@ const C = [
     next: [["/calendar/", "Calendar", "Try the sentence field."], ["/compare/things/", "Based and Things", "Tasks for one person."], ["/meetings/", "Meetings", "From the event to the transcript."]],
   },
   {
-    id: "things", name: "Things", title: "Based vs Things 3: personal to-dos or shared work",
+    id: "things", name: "Things", date: "2026-12-28", title: "Based vs Things 3: personal to-dos or shared work",
     description: "Things 3 is a calm to-do app for Apple devices. Based has tasks you can share, group and hand to AI agents. Compare both honestly, with sources.",
     h1: "Based and Things", lead: "Things is a to-do app for one person, and hard to beat at that. Tasks in Based are rows in a database that people and agents share.",
     rows: [
@@ -228,6 +230,7 @@ const C = [
       ["Sync", "Things Cloud, free.", "Through your own server."],
       ["Outside tools", "MCP support.", "MCP in both directions, mail, calendar and GitHub built in."],
       ["Price", "$49.99 once for the Mac.", OURS.price]],
+    heard: [23, ["feature", 11, "Your own fields, views and shared lists are there. A calm app for one person is what Things does better."], ["price", 7, "Free, on every device."]],
     them: ["You only want to manage your own day", "You live on Apple devices and care about every detail", "You don't want a server"],
     us: ["Tasks come from mail, calls and GitHub", "Somebody else, or an agent, does part of them", "You need your own fields and views"],
     took: "Calm. Few colours, much space, and a today list that isn't a dashboard.",
@@ -236,12 +239,57 @@ const C = [
     sources: [["https://apps.apple.com/app/things-3/id904280696", "Things 3 on the Mac App Store"], ["https://culturedcode.com/things/", "culturedcode.com/things"]],
     next: [["/tasks/", "Tasks and projects", "What a task can do in Based."], ["/mobile/", "iPhone and Watch", "Where the apps stand."], ["/compare/busycal/", "Based and BusyCal", "The calendar next to it."]],
   },
+  {
+    id: "evernote", name: "Evernote", date: "2026-12-28", checked: "28 December 2026", title: "Based vs Evernote: an alternative without note limits",
+    description: "Evernote's free plan ends at 50 notes and Starter at 1,000. Compare prices, limits, AI and export with Based, and see how .enex files come over.",
+    h1: "Based and Evernote", lead: "Evernote is a finished notes app for every platform, and the most common complaint in its bad reviews is the price. Based is free and has no limit for notes, but it is a beta, and for a second device you run your own server.",
+    rows: [
+      ["Limits", "Free: 50 notes, 1 notebook, 1 device. Starter: 1,000 notes, 20 notebooks, 3 devices. Advanced: no limit.", "None for notes, databases or devices. A single file can have up to 100 MB."],
+      ["What it holds", "Notes, notebooks, spaces, tags, tasks and a calendar.", "Pages, databases with ten views, tasks, mail, calendar, files and contacts."],
+      ["Capture", "Web clipper, meeting recorder, mail into Evernote.", "Notes, recordings with transcript, forms, quick entry. No web clipper."],
+      ["AI", "Assistant, semantic search and meeting recorder, on by default. Each can be turned off.", "Off by default. Then your own Claude or ChatGPT subscription, a key or a local model."],
+      ["Offline", "Offline notes in every plan.", OURS.offline],
+      ["Export", "ENEX, HTML or PDF from the desktop app, 100 notes or one whole notebook at a time. Also in the free plan.", "Markdown, HTML, PDF, Word, CSV, and a lossless archive that Based reads back."],
+      ["Platforms", "iOS, Android, web, Windows and Mac.", "Web and Mac. iPhone in testing."],
+      ["Hosting", "Evernote's servers.", OURS.host],
+      ["Price", "Free. Starter $14.99 a month or $99 a year, Advanced $24.99 a month or $249.99 a year.", OURS.price]],
+    heard: [40, ["price", 25, "Free, with every feature and without a limit for notes."], ["bugs", 9, "A beta. Expect bugs here too."], ["phone", 5, "The iPhone app isn't out yet. Evernote is ahead here."], ["sync", 4, "Every device keeps its own full copy of the pages, and the server makes daily backups."]],
+    them: ["You need Windows, Android and iPhone apps today", "You clip a lot of web pages", "You don't want to look after a server"],
+    us: ["You have more than 1,000 notes and don't want to pay for each step up", "Your notes should have fields, views and relations", "The AI should stay off until you say so"],
+    better: "Evernote runs on iPhone, Android, Windows and Mac, and its web clipper has no match in Based.",
+    move: `In the Evernote desktop app, right-click a notebook, choose Export and take ENEX. Drop the file into Based. Each notebook becomes a database with tags, dates and source, and pictures, PDFs and to-dos stay in the notes. Encrypted passages stay locked and are marked. <a href="/import/">Import</a> has the details.`,
+    faq: [["What happens to my notes if I stop paying Evernote?", "According to Evernote you can still view, edit, share and export them above the free limit. You can't create new ones until you are back under 50 notes."], ["Can I export from Evernote without a paid plan?", "Yes, as ENEX, HTML or PDF, in the desktop app for Mac or Windows."], ["Is Based a free Evernote alternative?", "It is free, and it reads Evernote's export. It isn't open to everyone yet, and it has no web clipper and no app for Windows or Android."]],
+    sources: [["https://evernote.com/compare-plans", "evernote.com/compare-plans"], ["https://help.evernote.com/hc/en-us/articles/46317642175763", "Evernote help: plans and prices"], ["https://help.evernote.com/hc/en-us/articles/23565231682323", "Evernote help: limits of the free plan"], ["https://help.evernote.com/hc/articles/209005557", "Evernote help: export notes"], ["https://help.evernote.com/hc/en-us/articles/45353174499475", "Evernote help: AI features"]],
+    next: [["/notes/", "Notes and docs", "The editor, links and history."], ["/import/", "Import", "Evernote and 14 other sources."], ["/guides/apps-without-subscription/", "Apps without a subscription", "Six of them, with prices."]],
+  },
+  {
+    id: "fantastical", name: "Fantastical", prices: "Prices in euros, as its page shows them in Europe.", date: "2026-12-28", checked: "28 December 2026", title: "Based vs Fantastical: a calendar without a subscription",
+    description: "Fantastical is the more polished calendar, with most extras in a subscription. Based has a free calendar next to mail and tasks. Compared, with sources.",
+    h1: "Based and Fantastical", lead: "Fantastical is the more polished calendar, on more devices and with more accounts. The most common complaint in its bad reviews is the price. The calendar in Based is free and sits next to your mail, tasks and notes.",
+    rows: [
+      ["Entry", "Natural language, in several languages.", "Natural language, English and German."],
+      ["Accounts", "iCloud, Google, Exchange, Microsoft 365 and CalDAV.", "iCloud, Google, Fastmail, Infomaniak and CalDAV. No Exchange."],
+      ["Tasks", "iCloud Reminders, Todoist and Google Tasks.", "Tasks from any Based database, and GitHub issues."],
+      ["Finding a time", "Openings and Proposals, in Premium.", "A booking link with the times you are free, or an agent that suggests one by mail and asks you before it sends."],
+      ["In the free plan", "Calendar, tasks and three days of weather.", "Everything. There is no paid plan for people."],
+      ["Beyond the calendar", "Cardhop for contacts, in the same subscription.", "Mail, tasks, notes, databases, contacts, agents."],
+      ["Platforms", "Mac, iPhone, iPad, Watch, Vision Pro and Windows.", "Web and Mac. iPhone in testing."],
+      ["Price", "Free, or Premium at €5.84 a month with yearly billing. Family €8.34 for up to five people.", OURS.price]],
+    heard: [36, ["price", 16, "Free. The calendar has no paid part."], ["bugs", 9, "A beta. Expect bugs here too."], ["redesign", 6, "Based still changes a lot from month to month, so this can happen to you here as well."]],
+    them: ["You use Exchange or Microsoft 365", "You need the calendar on your phone, watch and Windows PC today", "You plan meetings with polls, or a team shares one booking page"],
+    us: ["You don't want a subscription for a calendar", "Events, mails and tasks should know each other", "You want the calendar in the browser too"],
+    better: "Fantastical is on every Apple device and on Windows, and it knows Exchange. It has had many years to get the details right.",
+    move: "Connect the same iCloud, Google or CalDAV account in Based. Your events are there, and Fantastical can stay installed next to it.",
+    faq: [["Can I use Fantastical without a subscription?", "Yes. The free plan has the calendar, tasks and a short weather forecast. Flexibits lists scheduling and the other extras under Premium."], ["Is there a calendar like Fantastical that you buy once?", `<a href="/compare/busycal/">BusyCal</a> costs $49.99 once for the Mac, with 18 months of updates.`], ["Does Based have a booking page?", "Yes. You share your free times as a link or as text, and a booking lands in your calendar. It doesn't send a confirmation mail by itself yet."]],
+    sources: [["https://flexibits.com/pricing", "flexibits.com/pricing"], ["https://flexibits.com/fantastical/help/getting-started", "Fantastical help: getting started"], ["https://apps.apple.com/gb/app/id975937182", "Fantastical in the Mac App Store"]],
+    next: [["/calendar/", "Calendar", "Try the sentence field."], ["/compare/busycal/", "Based and BusyCal", "The calendar you buy once."], ["/guides/apps-without-subscription/", "Apps without a subscription", "Six of them, with prices."]],
+  },
 ];
 
 /** Where each product lives, for the structured data. */
 const SITE_OF = {
   notion: "https://www.notion.com/", macro: "https://macro.com/", linear: "https://linear.app/", multica: "https://github.com/multica-ai/multica", plane: "https://plane.so/", appflowy: "https://appflowy.com/",
-  anytype: "https://anytype.io/", obsidian: "https://obsidian.md/", superhuman: "https://superhuman.com/", busycal: "https://www.busymac.com/busycal/", things: "https://culturedcode.com/things/",
+  anytype: "https://anytype.io/", obsidian: "https://obsidian.md/", superhuman: "https://superhuman.com/", busycal: "https://www.busymac.com/busycal/", things: "https://culturedcode.com/things/", evernote: "https://evernote.com/", fantastical: "https://flexibits.com/fantastical",
 };
 
 /** The part of the demo that shows what the comparison is about. */
@@ -250,27 +298,32 @@ const TRY = {
   multica: ["agents", "", "Press Allow, or Y, and watch the run move."], plane: ["tasks", "gantt", "Keys 1, 2 and 3 switch the view."], appflowy: ["database", "gallery", "Switch the views. The rows stay the same."],
   anytype: ["page", "", "Click into the empty line and type / for blocks."], obsidian: ["page", "", "Click into the empty line and type / for blocks."], superhuman: ["mail", "", "J and K move, E archives. Search with from:lena."],
   busycal: ["calendar", "", "Type \"Dinner with Mara Friday 7pm\" and press Enter."], things: ["tasks", "list", "Click a circle to complete a task."],
+  evernote: ["page", "", "Click into the empty line and type / for blocks."], fantastical: ["calendar", "", "Type \"Dinner with Mara Friday 7pm\" and press Enter."],
 };
 const tryIt = (c) => { const [s, view, line] = TRY[c.id]; return sec("Try this part of Based", line, `<div>${demo(s, { bare: s !== "home", view, short: s !== "home" && s !== "calendar" && s !== "mail", label: `Based demo next to ${c.name}, sample data` })}</div>`); };
+/** What the newest one- and two-star reviews in the App Store are about: [how many were read, ...[topic, count, where Based stands]].
+ *  Counts from the reading of 27 December 2026; no review is quoted. Only for apps with at least 20 reviews. */
+const TOPIC = { price: "Price and subscription", bugs: "Bugs and crashes", redesign: "An update made it worse", ai: "AI nobody asked for", phone: "The phone app does less", sync: "Sync, lost data, notifications", feature: "One feature is missing" };
+const heard = ({ name, heard: h }) => h ? sec(`What unhappy ${name} users write`, `Counted in ${h[0]} App Store reviews with one or two stars, from the 12 months before 27 December 2026. They show what annoys people and say nothing about how many are happy.`, table(["Complaint", "Reviews", "Where Based stands"], h.slice(1).map(([t, n, b]) => [TOPIC[t], `${n} of ${h[0]}`, b]), { cmp: true }) + `<p class="cap">An AI model read and sorted the reviews. <a href="/guides/app-complaints/">How they were counted, and the result for all 19 apps.</a></p>`) : "";
 const list = (l) => `<ul>${l.map((x) => `<li>${x}</li>`).join("")}</ul>`;
 export const compare = [
   {
-    path: "/compare/", name: "Compare", date: D, title: "Based compared with Notion, Macro, Linear and others",
-    description: "Eleven honest comparisons: Notion, Macro, Linear, Multica, Plane, AppFlowy, Anytype, Obsidian, Superhuman, BusyCal and Things, with sources.",
-    body: open("Based next to the apps you know.", "Based took something from each of these. Every page says where the other one is better and links to where the facts come from.") +
+    path: "/compare/", name: "Compare", date: "2026-12-28", title: "Based compared with Notion, Macro, Linear and others",
+    description: "Thirteen honest comparisons, from Notion, Evernote and Obsidian to Linear, Superhuman and Fantastical, with prices, limits and sources.",
+    body: open("Based next to the apps you know.", "Based took something from most of these. Every page says where the other one is better and links to where the facts come from.") +
       sec("What do you use today?", "Cross it out and read where its work would go.", crossout()) +
-      desk("The short version", `One reason for each side. Facts checked on ${CHECKED}.`, matrix(["", "Take the other one if", "Take Based if"], C.map((c) => [`<a href="/compare/${c.id}/">${c.name}</a>`, `${c.them[0]}.`, `${c.us[0]}.`]))),
+      desk("The short version", `One reason for each side. Facts checked between ${CHECKED} and 28 December 2026.`, matrix(["", "Take the other one if", "Take Based if"], C.map((c) => [`<a href="/compare/${c.id}/">${c.name}</a>`, `${c.them[0]}.`, `${c.us[0]}.`]))),
     faq: [["Are you affiliated with any of these products?", "No. The names belong to their owners, and nobody paid for or approved these pages."], ["Something is wrong or out of date. What now?", `Write to <a href="mailto:hello@basednotes.app">hello@basednotes.app</a> with a link and I will correct it.`]],
     next: [["/inspirations/", "Inspirations", "What I learned from whom."], ["/import/", "Import", "How to bring your data."], ["/pricing/", "Pricing", "What the tools cost together."]],
   },
   ...C.map((c) => ({
     path: `/compare/${c.id}/`, name: c.name, crumbs: [["/compare/", "Compare"]], date: c.date ?? D, article: true, about: { name: c.name, url: SITE_OF[c.id] }, title: c.title, description: c.description,
     body: open(c.h1, c.lead) +
-      sec("Side by side", `Facts about ${c.name} are from its own pages, checked on ${CHECKED}. Prices without tax.`, table(["", c.name, "Based"], c.rows, { cls: "vs" }), { cls: "flush" }) +
-      sec("Which one fits", "", `<div class="verdict"><div><h3>Take ${c.name} if</h3>${list(c.them)}</div><div data-yes><h3>Take Based if</h3>${list(c.us)}</div></div><p class="cap">${OURS.maturity}</p>`) + tryIt(c) +
-      desk("Between the two", "", facing({ h: "What I took", inner: `<p>${c.took}</p>`, foot: `Thank you, ${c.name}.` }, { h: "If you move", inner: `<p>${c.move}</p>` })) +
+      sec("Side by side", `Facts about ${c.name} are from its own pages, checked on ${c.checked ?? CHECKED}. ${c.prices ?? "Prices without tax."}`, table(["", c.name, "Based"], c.rows, { cls: "vs" }), { cls: "flush" }) +
+      sec("Which one fits", "", `<div class="verdict"><div><h3>Take ${c.name} if</h3>${list(c.them)}</div><div data-yes><h3>Take Based if</h3>${list(c.us)}</div></div><p class="cap">${OURS.maturity}</p>`) + heard(c) + tryIt(c) +
+      desk("Between the two", "", facing(c.took ? { h: "What I took", inner: `<p>${c.took}</p>`, foot: `Thank you, ${c.name}.` } : { h: `What ${c.name} does better`, inner: `<p>${c.better}</p>` }, { h: "If you move", inner: `<p>${c.move}</p>` })) +
       `<section class="band part"><div class="wrap"><h2>Sources</h2><ul class="src">${c.sources.map(([h, t]) => `<li><a href="${h}" rel="noopener">${t}</a></li>`).join("")}<li>${c.name} is a trademark or product name of its owner. Based is not affiliated with it.</li></ul></div></section>`,
     faq: c.faq, next: c.next,
   })),
 ];
-export const TOOK = C.map((c) => [c.name, c.took, `/compare/${c.id}/`]);
+export const TOOK = C.filter((c) => c.took).map((c) => [c.name, c.took, `/compare/${c.id}/`]);
