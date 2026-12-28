@@ -89,6 +89,7 @@ ersetzt sie die Liste.
 Block liegt ganz in einem Kasten mit runden Ecken (`radius-sm`, 7 % `ink`), nie nur eine Linie links. Menüs am Desktop
 sind auf Apple-Systemen Glas: `glass-fill` deckt 60 %, dahinter Unschärfe; die Seite scheint durch. Mehrere
 ausgewählte Blöcke hintereinander bilden einen Kasten. Tests: `e2e/marquee.spec.ts`, `e2e/page-work.spec.ts`.
+Ein Rechtsklick-Menü zeigt alle Befehle auf einmal und scrollt erst am Fensterrand (`tall`); Auswahllisten scrollen früher.
 
 **12 · Eine beschriftete Leiste mit festen Plätzen.** Links steht eine einzige Leiste (`sidebar`, der einzige getönte
 Streifen) mit sieben Bereichen in Worten: Home, Inbox, Tasks, Calendar, Mail, Agents, Library (Elija, 24. 12. 2026:
