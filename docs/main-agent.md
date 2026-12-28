@@ -5,8 +5,8 @@ Aber halt Open Source und mit den eigenen Agents und mit dem eigenen privaten Ko
 Gespräch, das auf jedem Gerät weitergeht, und Arbeit, die daneben läuft. Ansicht: Chat → „Main agent“ (`#chat/main`), auch
 im Panel (⌘J).
 
-- **Überall unten rechts** (`apps/web/src/chat/AgentButton.tsx`). Der Knopf öffnet das Gespräch neben dem, was offen ist. Was
-  das ist, steht über dem Feld („Looking at …“, abwählbar) und geht mit der Nachricht mit (`chat/viewContext.ts`). Die eigenen
+- **Überall unten rechts** (`apps/web/src/chat/AgentButton.tsx`). Der Reiter sagt, worum es geht (`chat/askAbout.ts`), und öffnet das Gespräch neben dem, was offen ist. Was
+  das ist, steht im Feld über dem Text („Looking at …“, abwählbar) und geht mit der Nachricht mit (`chat/viewContext.ts`). Die eigenen
   Felder unter Tasks → Requests und auf der Projektseite (am Rechner) sind dafür weg; Requests bleibt als Liste. Ein Auftrag aus
   einem offenen Projekt trägt dessen Kennung (`project_id`) und steht damit auch auf der Projektseite. Am Telefon führen Chat →
   „Main agent“ und „Ask Based“ dorthin, wo sie es vorher taten.

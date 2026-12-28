@@ -357,6 +357,12 @@ html[data-phone] .chat-view :is(.chat-activity, .chat-actions, .chat-latest) but
 
 /* Das Feld selbst steht in styles.css („Ein Eingabefeld überall“); hier nur, was das Panel eigen hat. */
 .chat-view .composer-bar .pill-icon, .chat-view .composer-bar .pill[aria-expanded="true"] .pill-icon { width: auto; height: auto; background: none; color: inherit; }
+/* Im Gespräch mit dem Hauptagenten steht im Feld selbst, was mitgeht: über dem Text, durch eine Linie getrennt. */
+.composer-field > .chat-context { margin-bottom: var(--space-2); padding: 0 var(--space-2) var(--space-1); border-bottom: 1px solid var(--line); }
+.talk-first { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); min-height: 100%; box-sizing: border-box; justify-content: flex-end; }
+.talk-first > :is(h2, p) { margin: 0; }
+.talk-first > p { max-width: 34rem; margin-bottom: var(--space-3); }
+.talk-first > button { margin-inline-start: calc(-1 * var(--space-3)); }
 /* „Looking at“ und „Schedule“ stehen in einer Zeile direkt über dem Feld: links, was mitgeht, rechts die Aktion. */
 .chat-contexts { flex-wrap: nowrap; }
 /* Am Telefon passen Projekt, Zeitplan und Modell nicht in eine Zeile. */
@@ -364,10 +370,14 @@ html[data-phone] .project-chat .chat-contexts { flex-wrap: wrap; }
 .chat-contexts > .chat-context ~ .astryx-button, .chat-contexts > .chat-context ~ button { flex: none; }
 .chat-contexts > .chat-context + * { margin-inline-start: auto; }
 
-/* Der Hauptagent unten rechts (AgentButton.tsx): auf jeder Seite an derselben Stelle, unter allem, was sich darüber öffnet. */
-.agent-button { position: fixed; right: var(--space-5); bottom: var(--space-5); z-index: 15; display: grid; border-radius: var(--radius-pill); box-shadow: var(--shadow-float); }
-.agent-button button { width: calc(var(--control-md) + var(--space-3)); height: calc(var(--control-md) + var(--space-3)); border-radius: var(--radius-pill); }
-.agent-button-state { position: absolute; top: calc(-1 * var(--space-1)); right: calc(-1 * var(--space-1)); display: grid; padding: 1px; border-radius: var(--radius-pill); background: var(--bg); pointer-events: none; }
+/* Der Hauptagent unten rechts (AgentButton.tsx): ein Reiter, der am unteren Rand sitzt wie ein Blatt, das darunter steckt.
+   Auf jeder Seite an derselben Ecke, unter allem, was sich darüber öffnet. */
+.agent-tab {
+  position: fixed; right: var(--space-5); bottom: 0; z-index: 15; display: flex; padding: var(--space-half); padding-bottom: 0;
+  background: var(--bg); border: 1px solid var(--control-edge); border-bottom: 0; border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+}
+.agent-tab button { border-radius: var(--radius-md) var(--radius-md) 0 0; }
+.agent-tab[data-state="needs"] { background: var(--accent-soft); }
 html[data-agent-button] :is(.content, .home-side, .home-beside, .inbox-list, .inbox-preview, .foryou-main, .mail-fill, .mail-reader-scroll, .lib-list, .agents-col, .gx-side, .cal-tasks, .cal-side,
-  .drive-file-side, .project-page-scroll, .page-database .dbui-scroll, .page-database .dbui-board-scroll) { padding-bottom: calc(var(--control-md) + var(--space-3) + 2 * var(--space-5)); }
-@media print { .agent-button { display: none; } }
+  .drive-file-side, .project-page-scroll, .page-database .dbui-scroll, .page-database .dbui-board-scroll) { padding-bottom: calc(var(--control-md) + var(--space-6)); }
+@media print { .agent-tab { display: none; } }

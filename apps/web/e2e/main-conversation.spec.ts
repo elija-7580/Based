@@ -52,7 +52,7 @@ async function shots(page: Page, name: string, theme: string, browserName: strin
 for (const theme of ["light", "dark"]) {
   test(`Main agent (${theme}): ein Gespräch, ein Auftrag läuft daneben und kommt mit Ergebnis zurück`, async ({ page, browserName }) => {
     await open(page, theme);
-    await expect(page.getByText("Your main agent", { exact: true })).toBeVisible();
+    await expect(page.getByText("What can I take off your hands?", { exact: true })).toBeVisible();
     await shots(page, "empty", theme, browserName);
     await script(page, [
       { tool: "start_background_task", input: { task: "Compare the prices of the three competitors", title: "Compare competitor prices" } },

@@ -650,7 +650,13 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
   const resumable = !!agents && !ownedByRun && writable;
   const messageActions: MessageActions = { ...(writable ? { schedule } : {}), busy: s.running || !!s.compacting || !writable, edit: startEdit, rewrite: (n, kind, shown) => { if (held(n)) report(controller.rewrite(n, kind, shown)); },
     ...(writable ? { fork: (n: number) => { if (held(n)) report(controller.fork(n)); }, savePage: (n: number, shown?: string) => { if (held(n)) report(saveAsPage(n, shown)); }, ...(brain ? { saveSkill: (n: number, shown?: string) => { if (held(n)) report(draftSkill(n, shown)); } } : {}) } : {}) };
+  // Neben dem Inhalt steht über dem Gespräch mit dem Hauptagenten nur, was dazu gehört; die anderen Chats führt „More“.
+  const inTalk = talk && mode === "panel" && !showHistory;
   const moreItems: BasedMenuItem[] = [
+    ...(inTalk ? [
+      { label: "Other chats", onSelect: () => setPane("history") },
+      { label: "New chat", onSelect: startNew },
+    ] : []),
     ...(!cli && !talk && pane === "chat" ? [
       { label: "Compare models…", description: "One question, two answers side by side", disabled: s.loading || s.running, onSelect: () => setComparing(true) },
       { label: "Open GitHub link…", description: "Read an issue or pull request here", onSelect: () => { setGithub((g) => ({ ...g, text: draft })); setGithubOpen((n) => n + 1); } },
@@ -726,13 +732,13 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
         <span className="chat-head-actions">
           <ArtifactMenu />
           {pane === "chat" && !talk && <GithubReview text={draft} request={githubOpen} />}
-          {historyToggle && !showSettings ? (
+          {historyToggle && !showSettings && !inTalk ? (
             <IconButton variant="ghost" label={showHistory ? "Back to chat" : "Chats"} icon={<Icon name={showHistory ? "back" : "history"} size={18} />} onClick={() => setPane(pane === "history" ? "chat" : "history")} />
           ) : null}
           {/* Dieselbe Ordnung wie in jedem Bereich (docs/design/elements.md): anlegen, dann „More“. */}
           {/* BSD-300: Im leeren neuen Chat gibt es nichts neu anzufangen – Knopf aus statt ohne Wirkung. */}
           {showSettings ? <BasedButton label="Back to chat" variant="ghost" icon={<Icon name="back" size={16} />} onClick={() => setPane("chat")} />
-            : compact ? <BasedIconButton label="New chat" tooltip="New chat" icon={<Icon name="plus" size={18} />} disabled={nothingNew} onClick={startNew} />
+            : inTalk ? null : compact ? <BasedIconButton label="New chat" tooltip="New chat" icon={<Icon name="plus" size={18} />} disabled={nothingNew} onClick={startNew} />
             : <BasedButton label="New chat" icon={<Icon name="plus" size={16} />} disabled={nothingNew} onClick={startNew} />}
           {showSettings ? null : <BasedMenu label="More" icon={<Icon name="more" size={18} />} variant="ghost" align="end" items={moreItems} />}
           {onToggleMode && !showSettings && (mode === "panel" || !compact) ? <BasedIconButton variant="ghost" testID="chat-size"
