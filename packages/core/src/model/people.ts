@@ -27,9 +27,16 @@ export function setPersonDirectory(lookup: ((value: string) => string | undefine
   directory = lookup;
 }
 
+/**
+ * `createdBy` einer Zeile, die jemand über den öffentlichen Link eines Formulars geschickt hat: ein Gast ohne Konto
+ * (Präfix `g-` wie jeder Gast, docs/data-format.md). Daran erkennen auch Agenten fremden Text (brain/foreignReads.ts).
+ */
+export const formGuest = "g-form";
+
 /** Anzeigename eines Personen-Werts. */
 export function personLabel(value: string): string {
   if (value === "me") return "Me";
+  if (value === formGuest) return "Form response";
   const ref = personRef(value);
   if (!ref) return value;
   return directory?.(value) ?? (ref.kind === "agent" ? "Agent" : "Squad");

@@ -241,7 +241,7 @@ const text = (v: JSONValue | undefined) => (typeof v === "string" ? v : "");
 const ok = (s: string): ToolResult => ({ isError: false, text: s.length <= TEXT_MAX ? s : `${s.slice(0, TEXT_MAX * 0.6)}\n[… ${s.length - TEXT_MAX} characters left out …]\n${s.slice(-TEXT_MAX * 0.4)}` });
 
 /** Werkzeuge für einen Lauf oder Chat. `scope` wird bei jedem Aufruf neu gefragt; `undefined`: hier ist nichts erlaubt. */
-export function scopedSecretTools(store: SecretStore, scope: () => ConnectionScope | undefined): ToolHost | undefined {
+export function scopedSecretTools(store: SecretStore, scope: () => (ConnectionScope & { foreign?: boolean }) | undefined): ToolHost | undefined {
   const permitted = () => {
     const now = scope();
     return !!now && [now.agent?.connections, now.project?.connections].every((list) => !list || list.includes(SECRETS_ID));
@@ -249,7 +249,8 @@ export function scopedSecretTools(store: SecretStore, scope: () => ConnectionSco
   if (!permitted()) return undefined;
   const refused: ToolResult = { text: "This agent may not use saved sign-ins.", isError: true };
   return secretTools({
-    saved: () => (permitted() ? store.saved() : []),
+    // „Ohne Rückfrage“ hat der Mensch für eigene Aufträge erlaubt, nicht für einen Lauf, den fremder Text gestartet hat.
+    saved: () => (permitted() ? scope()?.foreign ? store.saved().map((x) => ({ ...x, free: false })) : store.saved() : []),
     settle: async (name, input) => { if (!permitted()) throw new SecretError(refused.text, 403); return store.settle(name, input); },
     call: async (name, input, signal) => (permitted() ? store.call(name, input, signal) : refused),
   });

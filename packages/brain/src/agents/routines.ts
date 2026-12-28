@@ -14,6 +14,7 @@ import { isTrashed, WORKSPACE_RUNS_DATABASE_ID, meetingTranscript, authorKindOf,
 import type { CalendarEvent } from "../calendar/ics.js";
 import { calendarLine } from "../calendar/untrusted.js";
 import { P } from "../crm/customers.js";
+import { formNote } from "../formText.js";
 import type { NotificationData } from "../inbox/notifications.js";
 import { dataOf, SCHEDULE_TYPE, toMs, type Rec, type RunData, type ScheduleData } from "./records.js";
 
@@ -520,7 +521,7 @@ export class RoutineWatcher {
       if (t.titleContains && !title.toLocaleLowerCase().includes(t.titleContains.toLocaleLowerCase())) continue;
       const db = databaseOfRow(this.store, b.id);
       const cause: RunCause = { kind: "event", event: p.event, subjectID: b.id, ...(title ? { subjectTitle: title } : {}), key: `${p.event}:${b.id}` };
-      if (db && isRow(b)) cause.detail = `The row is in the database “${plainText(db.title) || "Untitled"}”.`;
+      if (db && isRow(b)) cause.detail = `The row is in the database “${plainText(db.title) || "Untitled"}”.${formNote(b)}`;
       if (p.event === "row.changed") {
         const after = rowPrint(this.store, b, t);
         if (after === p.before) continue; // zurückgeändert

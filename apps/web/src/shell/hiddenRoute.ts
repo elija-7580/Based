@@ -5,7 +5,7 @@ import { commandVisible } from "./beta.js";
 import { guestAllowsRoute } from "./guestScope.js";
 import type { Route } from "./router.js";
 
-const GATED = new Set<Route["name"]>(["graph", "meetings", "coding", "calendar", "calls", "call", "customers", "customer", "connections", "mail", "foryou", "notifications", "drive", "tasks"]);
+const GATED = new Set<Route["name"]>(["graph", "meetings", "coding", "calendar", "calls", "call", "customers", "customer", "connections", "mail", "foryou", "notifications", "drive", "tasks", "templates"]);
 const AI_ROUTES = new Set<Route["name"]>(["chat", "team", "coding", "agent", "project", "foryou"]);
 
 /**

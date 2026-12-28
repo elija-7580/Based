@@ -5,7 +5,7 @@
 // Was iOS von einer Fläche des Webs abliest und was ein Tipp dort bewirkt (Funde von Astra Pro, 26.12.2026).
 import { registerSystemMenu } from "@based/ui/native";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { mirrorHandlers, readMirror, without, type PanelItem, type Pressed } from "./nativeMirror.js";
+import { mirrorHandlers, numberText, readMirror, without, type PanelItem, type Pressed } from "./nativeMirror.js";
 
 // jsdom misst nichts: Alles gilt als gezeichnet.
 beforeEach(() => { vi.spyOn(Element.prototype, "getClientRects").mockReturnValue([{}] as unknown as DOMRectList); });
@@ -63,6 +63,12 @@ it("ein Formular, das in der Fläche aufgeht, sagt, wo es beginnt (F129)", () =>
   document.body.innerHTML = form;
   const sheet = readMirror($(".based-form"), pressed)!;
   expect(sheet.sections.some((s) => s.form) || itemsOf(sheet).some((x) => "focus" in x)).toBe(false);
+});
+
+it("was in einem Knopf nebeneinander steht, klebt im Namen nicht zusammen", () => {
+  const view = read(`<button style="display:flex"><span>#131</span><span>Export button</span></button>
+    <button><div>Design</div><div>3 pages</div></button><button style="display:flex"><span>Sort</span><span>: Name</span></button><button><span>Un</span><b>do</b></button>`);
+  expect(itemsOf(view).map((x) => x.label)).toEqual(["#131 Export button", "Design 3 pages", "Sort: Name", "Undo"]);
 });
 
 it("mehrere Antworten bleiben mehrere", () => {
@@ -215,6 +221,19 @@ it("Tag und Uhrzeit sind die Räder von iOS, auch in den Feldern von Based", () 
 it("eine Zahl mit Komma kommt an, eine halbe löscht nicht, was dasteht", () => {
   const view = read(`<label for="a">Hours</label><input id="a" type="number" step="any" value="2">`), set = (value: string) => { on.set(named(view, "Hours").id, value); return $<HTMLInputElement>("#a").value; };
   expect(["1", "1,", "1,5", "-", "", "3."].map(set)).toEqual(["1", "1", "1.5", "1.5", "", "3"]);
+});
+
+it("eine Zahl mit Punkt und Komma kommt ganz an; was keine ist, speichert nicht die alte", () => {
+  expect(["1.234,56", "1,234.56", "1.234.567", "1 234,5", "1’234.50", "-0,5", "1.234,", "12,"].map(numberText)).toEqual(["1234.56", "1234.56", "1234567", "1234.5", "1234.50", "-0.5", "1234", "12"]);
+  const view = read(`<label for="a">Cost</label><input id="a" type="number" step="any" value="2">`), id = named(view, "Cost").id, entered = vi.fn();
+  $("#a").addEventListener("keydown", entered);
+  on.set(id, "1.234,56");
+  expect($<HTMLInputElement>("#a").value).toBe("1234.56");
+  on.submit(id, "12 pcs");
+  expect(entered).not.toHaveBeenCalled();
+  on.submit(id, "7,5");
+  expect($<HTMLInputElement>("#a").value).toBe("7.5");
+  expect(entered).toHaveBeenCalled();
 });
 
 it("eine Wahl, die es nicht mehr gibt, ändert nichts", () => {
