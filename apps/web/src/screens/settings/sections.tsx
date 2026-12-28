@@ -42,6 +42,7 @@ import { weekStartForLocale } from "@based/core";
 import { Group, Note, Row, Value } from "./parts.js";
 import { BackupStatusRow } from "./BackupStatusRow.js";
 import { AccountGroup } from "./AccountGroup.js";
+import { useTwoFactorSetup } from "./TwoFactorSetup.js";
 import { sessionKey } from "./SignInSecurity.js";
 import { MembersGroup } from "./MembersGroup.js";
 import { CompanyLoginGroup } from "./CompanyLoginGroup.js";
@@ -127,7 +128,9 @@ const isCurrent = (config: { url: string; token: string }) => {
 /** Sync-Server (Sync v2): URL und Token; leer = nur auf diesem Gerät. */
 function SyncSection({ client, state, navigate }: SettingsSectionProps) {
   const status = state.status;
+  /** Firmen-Login oder die Pflicht zum zweiten Faktor geändert: das eigene Konto fragt neu, was es anbietet. */
   const [companyRevision, setCompanyRevision] = useState(0);
+  const [accountRevision, setAccountRevision] = useState(0);
   const saved = useSyncExternalStore(syncConfig.subscribe, syncConfig.get);
   // Der eigene lokale Server der Mac-App: Kopplung und Geräte stehen dort unter „This computer“, nicht zweimal.
   const own = useSyncExternalStore(localServer().subscribe, localServer().getState);
@@ -174,6 +177,7 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
   const typed = !connected && linkLike(url);
   const signingIn = byAccount && !ticket && !typed && !connected;
   const second = useSecondFactor();
+  const setup = useTwoFactorSetup((pass) => connect(false, pass));
   const companyName = useCompanyLabel(url, signingIn && !recover);
   const signedIn = (device: { url: string; token: string }) => {
     forgetCredentials();
@@ -196,6 +200,7 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
     setCode("");
     setRecover(false);
     second.reset();
+    setup.cancel();
     company.cancel();
   };
   useEffect(() => forgetCredentials(), [saved]);
@@ -294,7 +299,7 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
       setError(input === "local" ? "Could not connect to the local server. Check its status below." : checking && error instanceof Error ? error.message : "Could not apply sync settings. Check device storage and reload to see the saved connection.");
     } finally { setSaving(false); }
   };
-  const connect = (confirmed = false) => {
+  const connect = (confirmed = false, pass?: string) => {
     if (connected || saving) return;
     if (linkLike(url)) return changeAddress(url);
     if (!signingIn && isInvitation(token) && !confirmed) {
@@ -311,8 +316,9 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
       // Erst die Adresse prüfen (HTTPS oder Tailnet), dann das Passwort schicken; verbunden wird mit dem Geräte-Token.
       void (async () => {
         const server = joinTarget(form.config).url;
-        return recover ? recoverAccount(server, login, code, password, undefined, second.value) : signIn(server, login, password, undefined, second.value);
-      })().then((device) => { setSaving(false); signedIn(device); }, (e: unknown) => { setSaving(false); setError(second.explain(e, "Could not sign in.") || undefined); });
+        const proof = pass ?? second.value;
+        return recover ? recoverAccount(server, login, code, password, undefined, proof) : signIn(server, login, password, undefined, proof);
+      })().then((device) => { setSaving(false); signedIn(device); }, (e: unknown) => { setSaving(false); if (setup.begin(form.config.url, e)) return; setError(second.explain(e, "Could not sign in.") || undefined); });
       return;
     }
     const r = validateSyncForm({ url, token });
@@ -363,7 +369,7 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
           {pairing.code ? <PairingCode {...pairing} /> : null}
           {company.waiting ? company.panel() : signingIn && url.trim() ? <>
             <BasedField label="Email" type="email" inputMode="email" autoComplete="username" value={login} disabled={saving} onChange={setLogin} />
-            {recover ? <BasedField label="Recovery code" autoComplete="off" value={code} disabled={saving} onChange={setCode} placeholder="xxxx-xxxx-xxxx" hint="One of the codes you saved when you created the account. Each code works once." /> : null}
+            {recover ? <BasedField label="Recovery code" autoComplete="off" value={code} disabled={saving} onChange={setCode} placeholder="xxxx-xxxx-xxxx" hint="One of the codes you saved when you created the account. Each code works once. All other devices are signed out, and your company sign-in is disconnected." /> : null}
             <BasedField label={recover ? "New password" : "Password"} type="password" autoComplete={recover ? "new-password" : "current-password"} value={password} disabled={saving} onChange={setPassword} {...(recover ? { hint: "At least 12 characters." } : {})} />
             {second.field({ disabled: saving })}
           </> : null}
@@ -396,10 +402,11 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
             actionLabel="Review pairing code" onConfirm={() => { setReview(false); connect(true); }} />
         </VStack>
       </form>
+      {setup.dialogs}
       {/* Stand der Sicherungen (26.12.2026): gleich unter der Verbindung, damit ein Fehlschlag auffällt. Der eigene lokale
           Server zeigt seine Sicherungen unter „This computer“. */}
       {saved && !denied && !ownLocal && (!/^bd[omulr]_/.test(saved.token) || (account?.session && account.manage)) ? <BackupStatusRow key={"backups" + saved.url + saved.token} server={saved} /> : null}
-      {saved && !/^bd[mulr]_/.test(saved.token) ? <AccountGroup key={saved.url} server={saved} companyRevision={companyRevision} onInfo={(info, from) => setKnown({ session: sessionKey(from), info })} denied={denied}
+      {saved && !/^bd[mulr]_/.test(saved.token) ? <AccountGroup key={saved.url} server={saved} companyRevision={companyRevision} onInfo={(info, from) => { setKnown({ session: sessionKey(from), info }); setAccountRevision((n) => n + 1); }} denied={denied}
         onSession={async (token) => {
           // Die Antwort gilt der Anmeldung, aus der heraus gefragt wurde: nicht zu einem getrennten Server zurückkehren und
           // keine neuere Anmeldung am selben ersetzen.
@@ -413,7 +420,7 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
         {ownLocal ? null : <WebDevices key={saved.url + saved.token} server={saved} />}
         <SyncAgentActions server={saved} onModels={() => navigate({ name: "settings", page: "agents" })} />
         {/* Mitglieder (24.12.2026): weitere Konten am Server; zeigt nichts, wenn der Server sie nicht kennt. */}
-        {account?.members ? <MembersGroup key={"members" + saved.url + saved.token} server={saved} self={account.admin ? account.login : undefined} /> : null}
+        {account?.members ? <MembersGroup key={"members" + saved.url + saved.token} server={saved} self={account.admin ? account.login : undefined} accountRevision={accountRevision} onRulesChanged={() => setCompanyRevision((n) => n + 1)} /> : null}
         {/* Firmen-Login (24.12.2026): richtet nur der Besitzer mit seinem Konto ein. */}
         {account?.session && !account.admin ? <CompanyLoginGroup key={"company" + saved.url + saved.token} server={saved} onChanged={() => setCompanyRevision((n) => n + 1)} /> : null}
       </> : null}

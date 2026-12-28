@@ -1,7 +1,7 @@
 // BSD-243 Teil 2: Modell für Läufe auf dem Server (Zeitpläne bei geschlossener App). Eingerichtet über
 // BASED_ANTHROPIC_API_KEY (+ optional BASED_AGENT_MODEL); Werkzeuge: die Workspace-Werkzeuge über den Server-Store.
 // MCP-Verbindungen laufen mit, sobald ihre Anmeldung am Server liegt (shared-accounts.ts, shared-tools.ts).
-import { agentSignIn, AnthropicProvider, claudePlanAgent, CodexChatEngine, ModelEngine, OpenAIProvider, planSessionChoice, WorkspaceTools, type AgentRunnerOptions, type AIProvider, type CodingSessions, type FetchLike } from "@based/brain";
+import { agentSignIn, AnthropicProvider, claudePlanAgent, CodexChatEngine, ModelEngine, OpenAIProvider, planSessionChoice, RedactingEngine, RedactingProvider, WorkspaceTools, type ChatEngine, type AgentRunnerOptions, type AIProvider, type CodingSessions, type FetchLike } from "@based/brain";
 import { AgentStore, isConversationTurn, attributeMemories, combineToolHosts, MAIN_AGENT_ID, type ToolHost } from "@based/brain";
 import { mailToolHost, type MailApi } from "@based/brain/mail";
 import { pdfTextNode } from "./drive-tools.js";
@@ -15,6 +15,7 @@ import type { CloudSource } from "./cloud-folders.js";
 import { LocalRunTools } from "./local-run-tools.js";
 import { planMemory } from "./plan-memory.js";
 import type { SharedAccounts } from "./shared-accounts.js";
+import { isLocalModel, type RunRedaction } from "./run-redaction.js";
 import { runScope, type SharedConnectionTools } from "./shared-tools.js";
 import { which } from "@based/brain/acp-node";
 import { chatgptStatusOf, claudeStatusOf, CONTAINER_CLAUDE, localPlanBackend, type CodingHost } from "./plan-backend.js";
@@ -117,6 +118,8 @@ export interface ServerAgentConfig {
   shared?: SharedAccounts | undefined;
   /** Verbindungen, deren Anmeldung am Server liegt. */
   connections?: SharedConnectionTools | undefined;
+  /** Persönliche Angaben schwärzen, bevor sie an ein Modell außer Haus gehen. */
+  redaction?: RunRedaction | undefined;
   /** GitHub (github.ts): Issue lesen; kommentieren, Labels setzen und schließen brauchen eine Freigabe. */
   github?: ToolHost | undefined;
 }
@@ -285,29 +288,34 @@ export class ServerAgents {
       const choice = asked && this.usable(asked.kind) ? asked : await this.defaultChoice();
       if (!choice || !this.usable(choice.kind)) return undefined;
       const plan = this.plan;
+      // Einmal je Lauf: dieselbe Angabe bekommt darin überall denselben Platzhalter.
+      const mask = isLocalModel(choice.kind) ? undefined : this.c.redaction?.redactor();
+      const backendOf = (p: NonNullable<typeof plan>) => { const b = localPlanBackend(p.coding, p.host); return mask ? this.c.redaction!.backend(b, mask) : b; };
+      const masked = (engine: ChatEngine): ChatEngine => (mask ? new RedactingEngine(engine, mask) : engine);
       // Nur ein Lauf mit Kennung bekommt Verbindungen. Sortieren von Mails und Ähnliches arbeitet auf fremdem Text
       // und läuft ohne sie.
       const via = req.runID ? { connections: { run: req.runID } } : {};
       // Die CLI fragt gleich über `/mcp?run=` nach ihnen: schon verbinden, während sie startet.
       const connect = () => { if (req.runID) void this.c.connections?.host(() => runScope(this.store, req.runID!)).catch(() => undefined); };
       if ((choice.kind === "claude" || choice.kind === "chatgpt") && plan) {
-        const backend = localPlanBackend(plan.coding, plan.host);
+        const backend = backendOf(plan);
         connect();
         // Ohne Schlüssel: jede Engine eine eigene Sitzung, die nach dem Lauf endet.
         // „<modell>@<stufe>“: Modell und Denkstufe des Abos, wie die CLI sie nennt (packages/brain plan-models.ts).
         // Am Budget (forceLow) gilt wie bisher das Modell der CLI mit niedriger Stufe.
         const claude = choice.kind === "claude";
         const wish = planSessionChoice(req.forceLow ? "low" : choice.model, !claude);
-        return planMemory(Object.assign(new CodexChatEngine({ backend, ...wish, ...(req.account && { account: req.account }), sessions: new Map(), ...via, policy: req.policy, ...(claude ? { plan: claudePlanAgent(backend) } : {}) }), { modelRef: choice.kind + "/" + choice.model }), req, this.store, workspace);
+        return planMemory(Object.assign(masked(new CodexChatEngine({ backend, ...wish, ...(req.account && { account: req.account }), sessions: new Map(), ...via, policy: req.policy, ...(claude ? { plan: claudePlanAgent(backend) } : {}) })), { modelRef: choice.kind + "/" + choice.model }), req, this.store, workspace);
       }
       const cli = plan ? this.cliAgents().find((a) => a.id === choice.kind) : undefined;
       if (cli && plan && !this.keyed().includes(choice.kind)) {
-        const backend = localPlanBackend(plan.coding, plan.host);
+        const backend = backendOf(plan);
         connect();
-        return planMemory(Object.assign(new CodexChatEngine({ backend, level: "auto", sessions: new Map(), ...via, policy: req.policy, plan: { name: cli.name, label: `${cli.name} (your plan)`, status: () => this.cliStatus(cli.id) } }), { modelRef: choice.kind + "/" + choice.model }), req, this.store, workspace);
+        return planMemory(Object.assign(masked(new CodexChatEngine({ backend, level: "auto", sessions: new Map(), ...via, policy: req.policy, plan: { name: cli.name, label: `${cli.name} (your plan)`, status: () => this.cliStatus(cli.id) } })), { modelRef: choice.kind + "/" + choice.model }), req, this.store, workspace);
       }
-      const provider = this.provider(choice.kind);
-      if (!provider) return undefined;
+      const bare = this.provider(choice.kind);
+      if (!bare) return undefined;
+      const hiding = mask && new RedactingProvider(bare, mask), provider = hiding ?? bare;
       const low = (this.c.env.BASED_AGENT_LOW_MODEL ?? "").trim();
       const lowRef = splitRef(low);
       const model = req.forceLow && low && (!lowRef || lowRef.kind === choice.kind) ? (lowRef?.model ?? low) : choice.model;
@@ -329,7 +337,8 @@ export class ServerAgents {
         ...(this.c.calendar ? [this.c.calendar] : []), ...(this.c.web ? [this.c.web] : []), ...(this.c.github ? [this.c.github] : []), ...(folders ? [folders] : []), ...(linked ? [linked] : []));
       const local = this.localTools.forRun(agents, req, this.c.env);
       const host = local.length ? combineToolHosts(tools, ...local) : tools;
-      return Object.assign(new ModelEngine({ provider, model, tools: attributeMemories(host, { id, name, runID: req.runID }), policy: req.policy }), { modelRef: choice.kind + "/" + model });
+      const own = attributeMemories(host, { id, name, runID: req.runID });
+      return Object.assign(new ModelEngine({ provider, model, tools: hiding ? hiding.guard(own) : own, policy: req.policy }), { modelRef: choice.kind + "/" + model });
     };
   }
 

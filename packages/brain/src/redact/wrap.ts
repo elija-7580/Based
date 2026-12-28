@@ -53,7 +53,7 @@ export function redactMessages(r: Redactor, messages: readonly ChatMessage[]): C
   });
 }
 
-const STRAY = "Nothing was saved or run. The call contains a placeholder that stands for no detail in this chat. Don't guess the value; ask the user for it.";
+export const STRAY_PLACEHOLDER = "Nothing was saved or run. The call contains a placeholder that stands for no detail in this chat. Don't guess the value; ask the user for it.";
 
 export class RedactingProvider implements AIProvider {
   constructor(private readonly inner: AIProvider, private readonly redactor: Redactor) {}
@@ -72,17 +72,18 @@ export class RedactingProvider implements AIProvider {
       get specs() { return host.specs; },
       get listed() { return host.listed; },
       isWrite: (name) => host.isWrite(name),
+      ...(host.asks ? { asks: (name: string) => host.asks!(name) } : {}),
       ...(host.recordsWrites ? { recordsWrites: (name: string) => host.recordsWrites!(name) } : {}),
       ...(host.parallel ? { parallel: (name: string) => host.parallel!(name) } : {}),
       ...(host.settle ? { settle: async (name: string, input: JSONValue, signal?: AbortSignal) => {
-        if (r.hasStray(JSON.stringify(input) ?? "")) throw new Error(STRAY);
+        if (r.hasStray(JSON.stringify(input) ?? "")) throw new Error(STRAY_PLACEHOLDER);
         const settled = await host.settle!(name, input, signal);
         // Was dabei dazukommt (Betreff der beantworteten Mail), schrieb nicht das Modell.
         r.reserve(JSON.stringify(settled) ?? "", true);
         return settled;
       } } : {}),
       call: async (name, input, signal) => r.hasStray(JSON.stringify(input) ?? "")
-        ? { text: STRAY, isError: true }
+        ? { text: STRAY_PLACEHOLDER, isError: true }
         : host.call(name, input, signal),
     };
   }

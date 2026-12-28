@@ -10,13 +10,16 @@ import { useCompanySignIn } from "../../components/CompanySignIn.js";
 import { useSecondFactor } from "../../components/SecondFactor.js";
 import { companySelf, disconnectCompany, startCompanyConnect, type CompanySelf } from "../../shell/companySignIn.js";
 import { copyText } from "../../shell/copyText.js";
-import { confirmTwoFactor, newTwoFactorCodes, readableSecret, startTwoFactor, stopTwoFactor, twoFactorState, type TwoFactorState } from "../../shell/twoFactor.js";
+import { confirmTwoFactor, dueDay, newTwoFactorCodes, readableSecret, startTwoFactor, stopTwoFactor, twoFactorState, type TwoFactorState } from "../../shell/twoFactor.js";
 import type { SyncConfig } from "../../worker/protocol.js";
 import "../pairing.css";
 import { Snippet } from "./parts.js";
 
 /** Kennung einer Anmeldung: Server und Token. */
 export const sessionKey = (server: SyncConfig): string => server.url + "\n" + server.token;
+
+/** Der Besitzer hat keine Frist: er wird nie ausgesperrt. */
+const dueText = (two: TwoFactorState) => (two.deadline ? `Required by ${dueDay(two.deadline)}` : "Required for everyone in this workspace");
 
 type Step = "on" | "scan" | "off" | "codes" | "connect" | "disconnect";
 
@@ -54,7 +57,33 @@ export function RecoveryCodes({ codes, twoFactor, onClose }: { codes: string[]; 
   );
 }
 
+/** Der QR-Rechner (~20 kB) kommt erst hier. Ohne Bild bleibt der Schlüssel zum Abtippen. */
+export const setupImage = (uri: string): Promise<string | undefined> => import("../../shell/qr.js").then((qr) => qr.qrDataURL(uri)).catch(() => undefined);
+
+/** QR und Schlüssel für die Authenticator-App, dazu der erste Code. Auch beim Anmelden (TwoFactorSetup.tsx). */
+export function ScanSetup({ secret, qr, subtitle, action, code, onCode, busy, error, onClose, onSubmit }: { secret: string; qr: string | undefined; subtitle?: string; action: string; code: string; onCode: (code: string) => void; busy: boolean; error: string; onClose: () => void; onSubmit: () => void }) {
+  return (
+    <BasedDialog open form busy={busy} onClose={onClose} onSubmit={onSubmit} title="Scan this with your authenticator app" testID="security-scan" width={520}
+      subtitle={subtitle ?? "Use the app you already have, for example Apple Passwords, Google Authenticator or 1Password. Then enter the six digits it shows."}
+      actions={<>
+        <BasedButton label="Cancel" variant="ghost" disabled={busy} onClick={onClose} />
+        <BasedButton label={action} variant="primary" busy={busy} disabled={!code.trim()} onClick={onSubmit} keys="Mod+Enter" />
+      </>}>
+      <div className="security-scan">
+        {qr ? <img className="tailnet-qr security-qr" src={qr} alt="Setup code for your authenticator app" width={176} height={176} /> : null}
+        <div>
+          <Snippet testID="security-secret">{readableSecret(secret)}</Snippet>
+          <BasedField label="Code" autoComplete="one-time-code" inputMode="numeric" autoFocus value={code} onChange={onCode} disabled={busy} placeholder="123456" onEnter={onSubmit} hint="No camera? Type the key above into the app." />
+        </div>
+      </div>
+      {error ? <p role="alert" className="dialog-error">{error}</p> : null}
+    </BasedDialog>
+  );
+}
+
 export interface SignInSecurity {
+  /** Ist der zweite Faktor Pflicht und fehlt hier noch: bis wann, und der Weg dorthin. */
+  due: { text: string; /** „Jan 11“ */ day?: string; start: () => void } | undefined;
   two: TwoFactorState | undefined;
   company: CompanySelf | undefined;
   items: BasedMenuItem[];
@@ -130,11 +159,8 @@ export function useSignInSecurity(server: SyncConfig, { ownCodes = false, onChan
     if (step === "scan") return void run(async () => { const r = await confirmTwoFactor(server, code); setCodes(r.recoveryCodes); return async () => { setStep(undefined); setSetup(undefined); await changed(); }; }, "Could not turn on two-step sign-in.");
     if (!current || second.missing) return;
     if (step === "on") return void run(async () => {
-      // Der QR-Rechner (~20 kB) kommt erst hier, zugleich mit der Antwort des Servers: das Bild steht mit dem Dialog da.
-      const [next, qr] = await Promise.all([startTwoFactor(server, current, second.value), import("../../shell/qr.js").catch(() => undefined)]);
-      let image: string | undefined;
-      try { image = qr?.qrDataURL(next.uri); } catch { image = undefined; }
-      return () => { setSetup({ ...next, qr: image }); setStep("scan"); setCurrent(""); };
+      const next = await startTwoFactor(server, current, second.value), qr = await setupImage(next.uri);
+      return () => { setSetup({ ...next, qr }); setStep("scan"); setCurrent(""); };
     }, "Could not start the setup.");
     if (step === "off") return void run(async () => { await stopTwoFactor(server, current, second.value); return async () => { setStep(undefined); await changed(); }; }, "Could not turn off two-step sign-in.");
     if (step === "codes") return void run(async () => { const r = await newTwoFactorCodes(server, current, second.value); setCodes(r.recoveryCodes); return async () => { setStep(undefined); await changed(); }; }, "Could not create recovery codes.");
@@ -144,14 +170,13 @@ export function useSignInSecurity(server: SyncConfig, { ownCodes = false, onChan
       browser.start(server.url, () => startCompanyConnect(server, current, second.value), (e) => setError(second.explain(e, "Could not start the company sign-in.")));
     }
   };
-  const qr = setup?.qr;
 
   // Wer nur den Firmen-Login hat, kennt kein Passwort hier: der zweite Schritt ist dort Sache der Firma.
   const items: BasedMenuItem[] = company?.only ? [] : [
     ...(!two?.available ? [] : two.enabled ? [
       ...(ownCodes ? [] : [{ label: "New recovery codes…", description: `${two.recoveryCodes ?? 0} left`, onSelect: () => open("codes") }]),
-      { label: "Turn off two-step sign-in…", description: "On: password and a code", onSelect: () => open("off") },
-    ] : [{ label: "Turn on two-step sign-in…", description: "Password and a code from your phone", onSelect: () => open("on") }]),
+      ...(two.required ? [] : [{ label: "Turn off two-step sign-in…", description: "On: password and a code", onSelect: () => open("off") }]),
+    ] : [{ label: "Turn on two-step sign-in…", description: two.required ? dueText(two) : "Password and a code from your phone", onSelect: () => open("on") }]),
     ...(!company?.configured || !company.account ? [] : company.connected
       ? [{ label: `Disconnect ${name}…`, ...(company.email ? { description: company.email } : {}), onSelect: () => open("disconnect") }]
       : [{ label: `Connect ${name}…`, description: "Sign in with your company account", onSelect: () => open("connect") }]),
@@ -169,6 +194,7 @@ export function useSignInSecurity(server: SyncConfig, { ownCodes = false, onChan
 
   return {
     two, company, items,
+    due: two?.available && two.required && !two.enabled && !company?.only ? { text: dueText(two), ...(two.deadline ? { day: dueDay(two.deadline, false) } : {}), start: () => open("on") } : undefined,
     dialogs: <>
       {shown ? (
         <BasedDialog open form busy={waiting} onClose={close} onSubmit={submit} title={shown.title} subtitle={shown.subtitle} testID="security-dialog"
@@ -183,23 +209,7 @@ export function useSignInSecurity(server: SyncConfig, { ownCodes = false, onChan
           {error || browser.error ? <p role="alert" className="dialog-error">{error || browser.error}</p> : null}
         </BasedDialog>
       ) : null}
-      {step === "scan" && setup ? (
-        <BasedDialog open form busy={busy} onClose={close} onSubmit={submit} title="Scan this with your authenticator app" testID="security-scan" width={520}
-          subtitle="Use the app you already have, for example Apple Passwords, Google Authenticator or 1Password. Then enter the six digits it shows."
-          actions={<>
-            <BasedButton label="Cancel" variant="ghost" disabled={busy} onClick={close} />
-            <BasedButton label="Turn on" variant="primary" busy={busy} disabled={!code.trim()} onClick={submit} keys="Mod+Enter" />
-          </>}>
-          <div className="security-scan">
-          {qr ? <img className="tailnet-qr security-qr" src={qr} alt="Setup code for your authenticator app" width={176} height={176} /> : null}
-          <div>
-          <Snippet testID="security-secret">{readableSecret(setup.secret)}</Snippet>
-          <BasedField label="Code" autoComplete="one-time-code" inputMode="numeric" autoFocus value={code} onChange={setCode} disabled={busy} placeholder="123456" onEnter={submit} hint="No camera? Type the key above into the app." />
-          </div>
-          </div>
-          {error ? <p role="alert" className="dialog-error">{error}</p> : null}
-        </BasedDialog>
-      ) : null}
+      {step === "scan" && setup ? <ScanSetup {...setup} action="Turn on" code={code} onCode={setCode} busy={busy} error={error} onClose={close} onSubmit={submit} /> : null}
       {codes ? <RecoveryCodes codes={codes} twoFactor onClose={() => setCodes(undefined)} /> : null}
     </>,
   };
