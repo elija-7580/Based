@@ -6,7 +6,7 @@
 // Modelle – deterministisch, ohne Netz.
 import { loadCompanyRules } from "./companyRules.js";
 import {
-  AgentRunner, MAIN_AGENT_ID, calendarFires, combineToolHosts, triggerOf, RulesPlannerEngine, ScriptedEngine, TaskRunner,
+  AgentRunner, asksInConversation, MAIN_AGENT_ID, calendarFires, combineToolHosts, triggerOf, RulesPlannerEngine, ScriptedEngine, TaskRunner,
   type AgentData, type AgentSnapshot, type AgentEngineRequest, type AgentRunBackend, type ChatEngine, type PlanningContext, type ScriptStep, type Rec, type RunData, type TaskBackend, type TaskView, type ToolHost,
 } from "@based/brain";
 import { BrainClient } from "../brain/client.js";
@@ -85,6 +85,7 @@ export function clientRunBackend(client: StoreClient): AgentRunBackend {
     projectUpdate: (id, markdown, runID) => q({ op: "projectUpdate", id, markdown, runID }),
     contextPack: (id) => q({ op: "contextPack", id }),
     plans: () => q({ op: "plans" }),
+    conversation: () => q({ op: "conversation" }),
   };
 }
 
@@ -102,7 +103,7 @@ export class TasksRuntime {
   readonly agents: AgentRunner;
   private plannerOverride: (() => ChatEngine) | undefined;
   /** Tests: Skript statt Modell, aber mit den Werkzeugen und Grenzen eines echten Laufs (Schreibziele, Merksätze). */
-  private runScript: { script: ScriptStep[]; delayMs: number } | undefined;
+  private runScript: { script: ScriptStep[] | ((r: { system?: string | undefined }) => ScriptStep[]); delayMs: number } | undefined;
   private agentOverride: ((policy: Parameters<ConstructorParameters<typeof AgentRunner>[0]["engine"]>[0]) => ChatEngine) | undefined;
   private onlineOverride: boolean | undefined;
   private catalog: Promise<ToolCatalog> | undefined;
@@ -276,6 +277,10 @@ export class TasksRuntime {
       isWrite: (n) => specs?.write.includes(n) ?? true,
       get listed() { return specs?.listed; },
       recordsWrites: name => !!runID && name !== "remember",
+      asks: (n) => {
+        const run = runID ? this.client.getState().agents?.runs.find((r) => r.id === runID) : undefined;
+        return !!run && asksInConversation(run.data) && n !== "remember" && specs?.write.includes(n) === true;
+      },
       call: (name, input) => runID ? this.client.agents({ op: "runWorkspaceTool", runID, name, input }) : this.client.chatTool(name, input),
     };
   }
@@ -350,6 +355,11 @@ export class TasksRuntime {
       useRunScript: (script: ScriptStep[], delayMs = 0) => {
         this.agentOverride = undefined;
         this.runScript = { script, delayMs };
+      },
+      /** Gespräch mit dem Hauptagenten: ein Skript für seine Antworten, eines für die Aufträge, die er daneben startet. */
+      useTalkScript: (answer: ScriptStep[], background: ScriptStep[], delayMs = 0) => {
+        this.agentOverride = undefined;
+        this.runScript = { script: (r) => (r.system?.includes("one continuous conversation") ? answer : background), delayMs };
       },
       /** Squads: ein Skript für die Leitung eines Squads, eines für alle anderen Läufe (sonst gäbe jedes Mitglied wieder weiter). */
       useSquadScript: (lead: ScriptStep[], member: ScriptStep[], delayMs = 0) => {

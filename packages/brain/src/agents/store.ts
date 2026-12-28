@@ -4,6 +4,7 @@
 import { COMPANY_POLICY_TYPE, companyPolicyRecord, companyVerdictIn, type CompanyPolicyData } from "./companyPolicy.js";
 import { startsForeign, startsRuns } from "./foreignReads.js";
 import { cleanScope, mayAppend, writeScope, type AgentWriteScope } from "./writeScope.js";
+import { BACKGROUND_TASKS_MAX, busyConversations, conversationEntries, isConversationTurn, MAIN_CONVERSATION, type ConversationEntry } from "./conversation.js";
 import type { AutoRetry } from "./recovery.js";
 import { retryBlock, runActivity, taskRetryBlock } from "./activity.js";
 import { AgentBrain } from "../agentbrain/store.js";
@@ -71,6 +72,8 @@ export interface AgentSnapshot {
   notifications?: Rec<NotificationData>[];
   suggestions?: Rec<SuggestionData>[];
   inboxPrefs?: InboxPrefs;
+  /** Mitschriften der Antworten im Gespräch mit dem Hauptagenten, auch älterer als `runs`: sie stehen dort, nicht einzeln unter „Chats“. */
+  turnChats?: string[];
 }
 
 export interface AgentInput {
@@ -127,6 +130,8 @@ export interface AssignOptions {
   planNodeID?: string;
   /** Auftrag des Hauptagenten, aus dem der Lauf entstand (plan_graph → Karte zeigt ihn als übergeben). */
   taskID?: string;
+  /** Der Lauf entstand im Gespräch mit dem Hauptagenten; sein Ergebnis kommt dorthin zurück (conversation.ts). */
+  conversation?: string;
 }
 
 /** Felder des Agenten-Graphen für einen neuen Lauf (nur gesetzte). */
@@ -252,6 +257,7 @@ export interface RunPatch {
 export type NewRun = Pick<RunData, "kind" | "status" | "agentID" | "title"> & Partial<Omit<RunData, "v" | "startedAt" | "kind" | "status" | "agentID" | "title">>;
 
 const TASK_LIMIT = 200;
+const CONVERSATION_LIMIT = 60;
 const MAX_EXAMPLES = 20;
 
 export class AgentStore {
@@ -786,7 +792,7 @@ export class AgentStore {
     if (opts.projectID && !getRecord<ProjectData>(this.store, PROJECT_TYPE, opts.projectID)) throw new Error("This project no longer exists.");
     const agents = this.agents();
     const graph = { ...graphFields(opts), ...(opts.deviceID !== undefined ? { deviceID: opts.deviceID } : {}) };
-    const base = { kind: "subagent" as const, status: "queued" as const, title: opts.title?.trim() || assignmentTitle(text), instructions: text, ...(opts.projectID ? { projectID: opts.projectID } : {}), ...(opts.parentID ? { parentID: opts.parentID } : {}), ...(opts.taskRowID ? { taskRowID: opts.taskRowID } : {}), ...(opts.orderSource ? { orderSource: opts.orderSource } : {}), ...(opts.assignee ? { assignee: opts.assignee } : {}), ...(opts.fromPersonField ? { fromPersonField: true } : {}), ...(opts.foreign ? { foreign: true } : {}), ...graph };
+    const base = { kind: "subagent" as const, status: "queued" as const, title: opts.title?.trim() || assignmentTitle(text), instructions: text, ...(opts.projectID ? { projectID: opts.projectID } : {}), ...(opts.parentID ? { parentID: opts.parentID } : {}), ...(opts.taskRowID ? { taskRowID: opts.taskRowID } : {}), ...(opts.orderSource ? { orderSource: opts.orderSource } : {}), ...(opts.assignee ? { assignee: opts.assignee } : {}), ...(opts.fromPersonField ? { fromPersonField: true } : {}), ...(opts.foreign ? { foreign: true } : {}), ...(opts.conversation ? { conversation: opts.conversation } : {}), ...graph };
     const modelFor = (data?: AgentData) => {
       const choice = opts.selection ?? data;
       if (!choice?.model) return {};
@@ -875,6 +881,34 @@ export class AgentStore {
       putRecord(this.store, tx, RUN_TYPE, id, data.title, run);
     }, { undoable: false });
     return this.run(id)!;
+  }
+
+  /**
+   * Eine Nachricht im Gespräch mit dem Hauptagenten (conversation.ts): ein wartender Lauf, den der AgentRunner (Server
+   * oder App) mit dem bisherigen Gespräch ausführt. `context`: was der Nutzer gerade offen hat, für das Modell.
+   * `id` vergibt der Aufrufer, wenn ein Wiederholen nichts verdoppeln darf.
+   */
+  say(text: string, opts: { id?: string; context?: string } = {}): Rec<RunData> {
+    const said = text.trim();
+    if (!said) throw new Error("Write a message first.");
+    const known = opts.id && this.run(opts.id);
+    if (known) return known;
+    const context = opts.context?.trim();
+    return this.createRun({ kind: "chat", status: "queued", agentID: MAIN_AGENT_ID, title: assignmentTitle(said), instructions: said, conversation: MAIN_CONVERSATION, ...(context ? { system: context.slice(0, 4000) } : {}) }, opts.id);
+  }
+
+  /** Das Gespräch mit dem Hauptagenten in zeitlicher Folge. */
+  conversation(): ConversationEntry[] {
+    return conversationEntries(this.runs(), this.tasks());
+  }
+
+  /** Einen Auftrag neben dem Gespräch starten (`start_background_task`). `turnID`: die Nachricht, aus der er kommt. */
+  startBackground(turnID: string, to: Assignee, task: string, title?: string, projectID?: string): Rec<RunData> {
+    const turn = this.run(turnID);
+    if (!turn || turn.data.status !== "running" || !isConversationTurn(turn.data)) throw new Error("Background tasks start only from the conversation with the user. Do the work in this run.");
+    const started = this.runs().filter((r) => r.data.parentID === turnID).length;
+    if (started >= BACKGROUND_TASKS_MAX) throw new Error(`This message already started ${started} background tasks. Continue with what is there.`);
+    return this.assign(to, task, { parentID: turnID, conversation: MAIN_CONVERSATION, ...(projectID ? { projectID } : {}), ...(title?.trim() ? { title: assignmentTitle(title) } : {}) });
   }
 
   /**
@@ -1025,6 +1059,7 @@ export class AgentStore {
   private startStop(r: Rec<RunData>): { result?: string } | undefined {
     const gone = (id: string) => this.store.persistence?.tombstone(`block:${id}`) !== undefined;
     if (r.data.agentID && !this.agentExists(r.data.agentID)) return gone(r.data.agentID) ? { result: RUN_AGENT_GONE } : {};
+    if (isConversationTurn(r.data)) return busyConversations(this.runs(), this.nowMs()).size ? {} : undefined;
     const id = r.data.scheduleID;
     if (r.data.kind !== "schedule" || !id) return undefined;
     if (isAutomaticRun(r.data)) {
@@ -1742,8 +1777,11 @@ export class AgentStore {
     ));
     const company = companyPolicyRecord(this.store);
     const gone = this.trashedProjects();
-    const visible = runs.filter((r, i) => i < TASK_LIMIT || r.data.status === "needsYou" || linked.has(r.id));
-    return { tasks, runs: visible, devices: this.devices(), projects: this.projects(), schedules: this.schedules(), main: this.main(), spentEUR: spentThisMonth(runs, MAIN_AGENT_ID, this.nowMs()), agents: this.agents(), squads: this.squads(), plans: this.plans(), ...(company ? { company } : {}), ...(gone.length ? { trashedProjects: gone } : {}) };
+    // Nachrichten an den Hauptagenten zählen für sich: ein langes Gespräch verdrängt keine Läufe aus der Übersicht.
+    let turns = 0, others = 0;
+    const turnChats = runs.flatMap((r) => (isConversationTurn(r.data) && r.data.chatID ? [r.data.chatID] : []));
+    const visible = runs.filter((r) => (isConversationTurn(r.data) ? turns++ < CONVERSATION_LIMIT : others++ < TASK_LIMIT) || r.data.status === "needsYou" || linked.has(r.id));
+    return { tasks, runs: visible, devices: this.devices(), projects: this.projects(), schedules: this.schedules(), main: this.main(), spentEUR: spentThisMonth(runs, MAIN_AGENT_ID, this.nowMs()), agents: this.agents(), squads: this.squads(), plans: this.plans(), ...(company ? { company } : {}), ...(gone.length ? { trashedProjects: gone } : {}), ...(turnChats.length ? { turnChats } : {}) };
   }
 }
 

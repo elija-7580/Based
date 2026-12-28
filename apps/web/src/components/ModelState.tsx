@@ -14,7 +14,6 @@ const messages = {
   summary: "No summary yet. Connect a model to summarize the transcript.",
   team: "No model connected. Agents need a model to run.",
   assignment: "No model is set up yet. Tasks are saved. If a run fails, open it and choose Retry after setup.",
-  request: "No model set up: tasks are saved and wait.",
   feed: "Connect a model to get agent suggestions.",
   suggestion: "This run needs a model and may fail without one.",
   planner: "New requests will wait.",

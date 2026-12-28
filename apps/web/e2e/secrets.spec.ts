@@ -125,6 +125,29 @@ test("ein eingefügter Schlüssel wird angehalten und lässt sich stattdessen si
   await nowhere(page, token);
 });
 
+test("im Gespräch mit dem Hauptagenten hält ein eingefügter Schlüssel genauso an", async ({ page }) => {
+  const { calls } = await open(page, { hash: "/#chat/main" });
+  const token = "ghp_" + "a1B2c3D4e5".repeat(4), field = page.getByRole("textbox", { name: "Message the main agent" });
+  await field.fill(`Use ${token} for my repo`);
+  await field.press("Enter");
+  await expect(page.getByTestId("chat-pasted")).toContainText("contains an API key");
+  await expect(page.getByTestId("user-message")).toHaveCount(0);
+  if (shots) await page.screenshot({ path: "test-results/screens/secrets-main-agent-1280-light.png" });
+  await page.getByRole("button", { name: "Store safely…" }).click();
+  const form = page.getByTestId("secret-form");
+  await form.getByLabel("Name", { exact: true }).fill("GitHub");
+  await form.getByLabel("Host").fill("api.github.com");
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(field).toHaveValue("Use “GitHub” for my repo");
+  await expect(page.getByTestId("chat-pasted")).toHaveCount(0);
+  expect(calls[0]!.body).toMatchObject({ value: token, label: "GitHub" });
+  // Wer ihn doch senden will, kann das.
+  await field.fill(`Test key ${token}`);
+  await field.press("Enter");
+  await page.getByRole("button", { name: "Send anyway" }).click();
+  await expect(page.getByTestId("user-message")).toContainText("Test key");
+});
+
 test("wer den Schlüssel trotzdem senden will, kann das", async ({ page }) => {
   await open(page, { manage: false });
   await page.evaluate(() => (globalThis as unknown as Global).__basedChat.useScript([{ text: "Done." }]));

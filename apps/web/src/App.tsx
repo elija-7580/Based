@@ -682,7 +682,7 @@ export function App({ client, history }: { client: StoreClient; history: History
   } else if (route.name === "chat") {
     screen = <ChatPage client={client} history={history} route={route} />;
   } else if (route.name === "tasks") {
-    screen = live("tasks", (state) => <TasksScreen request={route.request} onSetup={navigate} client={client} state={state} onReview={request => navigate({ name: "notifications", request })} onOpenProject={(id) => navigate({ name: "project", id })} />);
+    screen = live("tasks", (state) => <TasksScreen request={route.request} client={client} state={state} onReview={request => navigate({ name: "notifications", request })} onOpenProject={(id) => navigate({ name: "project", id })} />);
   } else if (route.name === "team" && route.tab === "projects") {
     screen = live("projects", (state) => <Projects client={client} state={state} onNavigate={navigate} />);
   } else if (route.name === "team") {

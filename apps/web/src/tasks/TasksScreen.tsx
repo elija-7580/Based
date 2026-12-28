@@ -4,8 +4,6 @@
 // („Received“), dann Plan, Rückfrage-Knöpfe, Vorschlag bestätigen, Undo, Try again; Unteragenten mit Kosten und
 // Freigaben. Die eigentliche Startseite (Zeitbogen, fliegende Karten; BSD-162/197) baut darauf auf.
 import { settleApproval } from "../home/settleApproval.js";
-import { composerDraft } from "../shell/composerDraft.js";
-import { ModelState, type ModelSetup } from "../components/ModelState.js";
 import { askedPage } from "../home/ApprovalDetails.js";
 import { ApprovalRequest } from "../home/ApprovalRequest.js";
 import { openApprovals } from "../home/openApprovals.js";
@@ -19,14 +17,13 @@ import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { StatusDot } from "@astryxdesign/core/StatusDot";
 import { Text } from "@astryxdesign/core/Text";
-import { useComposeMention } from "../components/useComposeMention.js";
 import { AgentQuestion, AgentText } from "../components/AgentText.js";
 import { MentionText } from "../components/MentionText.js";
 import { actionLabel, budgetLevel, resultLine, graphWaves, formatEUR, INBOX_PAGE_ID, isTrashPlan, type Decision, type domain, type Rec, type RunData, type TaskState, type TaskView } from "@based/brain";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useContext } from "react";
 import { ActivePane } from "../shell/areaSidebar.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
-import { BasedButton, BasedTextArea, BasedNavRow, BasedSwitcher } from "@based/ui/astryx";
+import { BasedButton, BasedNavRow, BasedSwitcher } from "@based/ui/astryx";
 import { WorkflowDialog } from "./WorkflowDialog.js";
 import { ownsPlainKeys } from "../shell/goKeys.js";
 import { Icon } from "../icons.js";
@@ -51,10 +48,10 @@ type Tab = "tasks" | "issues" | "requests";
 const asTab = (id: string | undefined): Tab => (id === "requests" || id === "issues" ? id : "tasks");
 const PROJECT = "project/";
 
-export function TasksScreen({ request, client, state, onReview, onSetup, onOpenProject }: {
+export function TasksScreen({ request, client, state, onReview, onOpenProject }: {
   /** Dieser Auftrag aus der Adresse (#tasks/<id>): „Requests“ geht auf, seine Karte ist markiert. */
   request?: string | undefined;
-  onSetup: ModelSetup; onReview: (id: string) => void; client: StoreClient; state: ShellState;
+  onReview: (id: string) => void; client: StoreClient; state: ShellState;
   /** Zur Projektseite (Home) eines Projekts, das auch hier als Option „Project“ steht. */
   onOpenProject?: (id: string) => void;
 }) {
@@ -168,7 +165,7 @@ export function TasksScreen({ request, client, state, onReview, onSetup, onOpenP
             ? <TaskTracker creating={creating} onCreated={() => setCreating(false)} client={client} state={state} onCount={setCount} onNav={setNav} scope={scope} native={native} />
             : tab === "issues" && state.agents
             ? <IssuesBoard client={client} snap={state.agents} writable={state.status.state !== "readonly"} />
-            : <div className="tasks-requests"><Requests target={request} onSetup={onSetup} client={client} state={state} onReview={onReview} /></div>}
+            : <div className="tasks-requests"><Requests target={request} client={client} state={state} onReview={onReview} /></div>}
           </div></ActivePane.Provider>
         </div>
       </article>
@@ -187,15 +184,9 @@ const DOT: Record<TaskState, "success" | "warning" | "error" | "accent" | "neutr
 
 const DECISION_LABEL: Record<Decision, string> = { auto: "", propose: "needs OK", ask: "", deny: "blocked" };
 
-function Requests({ target, client, state, onReview, onSetup }: { target: string | undefined; onSetup: ModelSetup; onReview: (id: string) => void; client: StoreClient; state: ShellState }) {
+function Requests({ target, client, state, onReview }: { target: string | undefined; onReview: (id: string) => void; client: StoreClient; state: ShellState }) {
   const rt = tasksRuntime(client);
   const ui = useSyncExternalStore(rt.subscribe, rt.getState);
-  const draft = composerDraft("requests");
-  const [text, setText] = useState(draft.read);
-  const write = (value: string) => { draft.write(value); setText(value); };
-  const mention = useComposeMention(client, write);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string>();
   const snap = state.agents;
 
   const loadError = useSnapshot(client, "agents", state.ready && !snap);
@@ -213,23 +204,7 @@ function Requests({ target, client, state, onReview, onSetup }: { target: string
     return () => cancelAnimationFrame(frame);
   }, [found, target]);
 
-  const send = async () => {
-    const t = text.trim();
-    if (!t || busy || !state.ready) return;
-    setBusy(true);
-    setError(undefined);
-    try {
-      await rt.submit(t);
-      draft.acknowledge(text);
-      setText(value => value === text ? "" : value);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  // Je Karte: oben am Eingabefeld sähe man die Antwort weiter unten in der Liste nicht.
+  // Je Karte: oben sähe man die Antwort weiter unten in der Liste nicht.
   const [problems, setProblems] = useState<Record<string, string>>({});
   const act = (id: string, f: () => Promise<void>) => () => {
     setProblems(({ [id]: _, ...rest }) => rest);
@@ -256,7 +231,7 @@ function Requests({ target, client, state, onReview, onSetup }: { target: string
         <VStack gap={5}>
           <VStack gap={1}>
             <Text type="supporting" color="secondary">
-              Everything you send becomes a card. It stays here until Based knows where it belongs.
+              What you asked for on Home and in projects, with its steps and costs.
             </Text>
             {snap ? (
               <Text type="code" color="secondary" data-testid="tasks-budget">
@@ -264,23 +239,6 @@ function Requests({ target, client, state, onReview, onSetup }: { target: string
               </Text>
             ) : null}
           </VStack>
-
-          <Card>
-            {mention.dialog}
-            <form onInput={mention.onInput} onKeyDown={e => {
-              if (e.target instanceof HTMLTextAreaElement && e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void send(); }
-            }} onSubmit={(e) => { e.preventDefault(); void send(); }}>
-              <VStack gap={3}>
-                <BasedTextArea label="Tell the main agent" value={text} onChange={write} rows={2} placeholder="Buy milk tomorrow · Research competitors for Publit · Remind me daily at 7:30 …" />
-                <HStack gap={3} vAlign="center" hAlign="between" wrap="wrap">
-                  {ui.ready ? <Text type="supporting" color="secondary">Saved first, then planned — also offline.</Text> :
-                    busy ? null : <ModelState context="request" ready={ui.ready} onSetup={onSetup} />}
-                  <Button type="submit" variant="primary" label="Send" isDisabled={!text.trim() || busy || !state.ready} />
-                </HStack>
-                {error ? <Text type="supporting" className="task-error" role="alert">{error}</Text> : null}
-              </VStack>
-            </form>
-          </Card>
 
           {waiting.length > 0 ? (
             <VStack gap={3}>
@@ -302,7 +260,7 @@ function Requests({ target, client, state, onReview, onSetup }: { target: string
           ) : null}
 
           {!snap ? loadError ?? <Skeleton height={80} /> : snap.tasks.length === 0 ? (
-            <EmptyState title="No tasks yet" description="Write what's on your mind. Based files it as a task, page, project update, reminder or agent." isCompact />
+            <EmptyState title="No requests yet" description="What you ask for on Home appears here, with its steps and costs." isCompact />
           ) : (
             <VStack ref={list} gap={3} as="ul" className="task-list" aria-label="Tasks">
               {snap.tasks.map((t) => (

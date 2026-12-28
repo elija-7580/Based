@@ -2,7 +2,7 @@
 // BASED_ANTHROPIC_API_KEY (+ optional BASED_AGENT_MODEL); Werkzeuge: die Workspace-Werkzeuge über den Server-Store.
 // MCP-Verbindungen laufen mit, sobald ihre Anmeldung am Server liegt (shared-accounts.ts, shared-tools.ts).
 import { agentSignIn, AnthropicProvider, claudePlanAgent, CodexChatEngine, ModelEngine, OpenAIProvider, planSessionChoice, RedactingEngine, RedactingProvider, WorkspaceTools, type ChatEngine, type AgentRunnerOptions, type AIProvider, type CodingSessions, type FetchLike } from "@based/brain";
-import { AgentStore, attributeMemories, combineToolHosts, MAIN_AGENT_ID, type ToolHost } from "@based/brain";
+import { AgentStore, isConversationTurn, attributeMemories, combineToolHosts, MAIN_AGENT_ID, type ToolHost } from "@based/brain";
 import { mailToolHost, type MailApi } from "@based/brain/mail";
 import { pdfTextNode } from "./drive-tools.js";
 import { kDrivePermits, kDriveTools } from "./kdrive-tools.js";
@@ -277,8 +277,11 @@ export class ServerAgents {
     // Dieselben Werkzeuge wie über MCP; ohne „agents“ (ein Lauf vergibt keine Aufträge an den Hauptagenten). Mit „team“:
     // die Leitung eines Squads verteilt mit `delegate_task` (nur sie, siehe `WorkspaceTools.callForRun`).
     const workspaceTools = new WorkspaceTools(this.store, { groups: ["pages", "blocks", "boards", "files", "databases", "brain", "team"] });
+    // Im Gespräch mit dem Nutzer (conversation.ts) hat der Hauptagent alles, was auch der Chat in der App hat.
+    let talkTools: WorkspaceTools | undefined;
     return async (req) => {
-      const workspace = workspaceTools.host(req.runID);
+      const talk = req.runID ? new AgentStore(this.store).run(req.runID)?.data : undefined;
+      const workspace = (talk && isConversationTurn(talk) ? (talkTools ??= new WorkspaceTools(this.store)) : workspaceTools).host(req.runID);
       const asked = splitRef(req.model) ?? (req.model?.startsWith("claude-") ? { kind: "anthropic", model: req.model } : undefined);
       // A run pinned to a subscription must never silently spend API credit on retry.
       if (req.runID && asked && !this.usable(asked.kind)) throw new Error(`Selected provider ${asked.kind} unavailable. Reconnect it on the server, then retry.`);

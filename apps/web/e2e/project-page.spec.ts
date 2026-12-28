@@ -56,14 +56,14 @@ test("Projektseite: Name, Ziel, Stand und Budget ändert man an ihrer Stelle", a
   await page.keyboard.press("Enter");
   await expect(d.getByTestId("project-budget-text")).toContainText("of 20.00 €");
 
-  // Stand: pausiert nimmt das Eingabefeld weg und bietet „Reopen“ an
+  // Stand: pausiert bietet „Reopen“ an; ein eigenes Eingabefeld hat die Seite am Rechner nicht (der Hauptagent unten rechts)
   const props = d.getByRole("region", { name: "Properties" });
   await props.getByRole("button", { name: "Active" }).click();
   await page.getByRole("menuitem", { name: "Paused" }).click();
   await expect(props.getByRole("button", { name: "Paused" })).toBeVisible();
   await expect(d.getByRole("textbox", { name: /Tell Based about/ })).toHaveCount(0);
   await d.getByRole("button", { name: "Reopen" }).click();
-  await expect(d.getByRole("textbox", { name: /Tell Based about Reservations/ })).toBeVisible();
+  await expect(d.getByRole("button", { name: "Reopen" })).toHaveCount(0);
 
   const p = await stored(page, id);
   expect(p.name).toBe("Reservations");
@@ -94,19 +94,16 @@ test("Projektseite: der Text lässt sich direkt schreiben, die Seite entsteht er
   await expect(page.getByTestId("project-write")).toHaveCount(0);
 });
 
-test("Projektseite: Auftrag aus dem Eingabefeld steht ohne „For …:“ unter „Now“", async ({ page }) => {
-  await openProject(page, "Launch");
+test("Projektseite: ein Auftrag steht ohne „For …:“ unter „Now“", async ({ page }) => {
+  const id = await openProject(page, "Launch");
   const d = page.getByTestId("project-detail");
   await expect(d.getByTestId("project-now")).toHaveCount(0);
-  // Die Taste des Kopfs öffnet das Formular zum Vergeben (Befund 13), Escape führt zurück zum Eingabefeld
+  // Die Taste des Kopfs öffnet das Formular zum Vergeben (Befund 13), Escape schließt es
   await page.keyboard.press("n");
   await expect(d.getByTestId("team-assignment")).toBeVisible();
   await page.keyboard.press("Escape");
-  const ask = d.getByRole("textbox", { name: "Tell Based about Launch" });
-  await ask.click();
-  await expect(ask).toBeFocused();
-  await page.keyboard.type("Draft the press release");
-  await page.keyboard.press("Enter");
+  await expect(d.getByTestId("team-assignment")).toHaveCount(0);
+  await page.evaluate((projectID) => (globalThis as unknown as { __basedTasks: { runtime: { submit(text: string, at: { projectID: string }): Promise<unknown> } } }).__basedTasks.runtime.submit("Draft the press release", { projectID }), id);
   await expect(d.getByTestId("project-now")).toContainText("Draft the press release");
   await expect(d.getByTestId("project-now")).not.toContainText("For Launch:");
 });
@@ -122,12 +119,12 @@ test("Projektseite: Escape schließt das Formular zum Vergeben auch, bevor sein 
   await page.keyboard.press("n");
   await expect(d.getByTestId("team-assignment")).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(d.getByRole("textbox", { name: "Tell Based about Launch" })).toBeVisible();
+  await expect(d.getByTestId("team-assignment")).toHaveCount(0);
 });
 
 for (const theme of ["light", "dark"] as const) {
   for (const [width, height] of [[1280, 820], [900, 600], [1728, 1000]] as const) {
-    test(`Projektseite: eine Spalte, Eingabefeld unten, nichts läuft heraus (${width} × ${height}, ${theme})`, async ({ page, browserName }) => {
+    test(`Projektseite: eine Spalte, nichts läuft heraus (${width} × ${height}, ${theme})`, async ({ page, browserName }) => {
       await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
       await page.setViewportSize({ width, height });
       const id = await openProject(page, "Reservations", "Take reservations for the restaurant online, with a confirmation by mail");
@@ -142,13 +139,6 @@ for (const theme of ["light", "dark"] as const) {
       await expect(d.getByTestId("project-roadmap").getByTestId("roadmap-milestone")).toHaveCount(2);
       await expect(d.getByTestId("project-progress")).toContainText("Beta is out");
 
-      // Eingabefeld: unten im Fenster, mit denselben Kanten wie die Spalte darüber
-      const ask = await d.locator(".project-page-dock .composer-field").boundingBox();
-      const column = await d.getByTestId("project-properties").boundingBox();
-      expect(ask!.y + ask!.height).toBeLessThanOrEqual(height);
-      expect(ask!.y + ask!.height).toBeGreaterThan(height - 48);
-      expect(Math.abs(ask!.x - column!.x)).toBeLessThanOrEqual(1);
-      expect(Math.abs(ask!.x + ask!.width - (column!.x + column!.width))).toBeLessThanOrEqual(1);
       // kein waagrechter Rollbalken, keine erklärenden Absätze, keine Seitenspalte
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
       expect(await d.locator(".project-page-scroll").evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
