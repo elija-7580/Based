@@ -181,6 +181,20 @@ it("leitet ein Fenster seinen Text ab, bevor es die Änderungen kennt, bleiben s
   expect(apart.within("x", "one two")).toBe("one two");
 });
 
+// 28.12.2026: In einer neuen Zeile getippt, bevor ihr Echtzeit-Text da war. Das Fenster schrieb es beim Binden selbst ins
+// Y.Doc, übernahm es danach noch einmal von hier, und es stand doppelt da.
+it("Getipptes in einer neuen Zeile gilt als erledigt, sobald dasselbe Fenster dafür Echtzeit-Text hat, das andere nicht", () => {
+  let window = 1;
+  store.observe((c) => apart.note(c, new Set(), { window, soon: ["x"] }));
+  type("one two O");
+  type("one two Ow");
+  window = 2;
+  type("zero one two Ow");
+  apart.bound({ window: 1, bound: ["x"] });
+  expect(apart.within("x", "one two opens Ow t")).toBe("zero one two opens Ow t");
+  expect(apart.take(offered).map((e) => e.after)).toEqual(["zero one two Ow"]);
+});
+
 it("gelöschte Buchstaben kommen dabei nicht zurück", () => {
   observe();
   type("one tw");

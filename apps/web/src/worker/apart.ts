@@ -16,6 +16,8 @@ interface Entry extends ApartEdit {
   taken?: ReturnType<typeof setTimeout> | undefined;
   /** Vor dem Senden kam der Text aus dem Y.Doc ohne sie: Über Yjs geht sie erst hinaus, wenn ein Fenster sie übernimmt. Tut es keines, schickt der Worker sie. */
   lost?: ReturnType<typeof setTimeout> | true;
+  /** Getippt in diesem Fenster, das den Block gleich selbst über Yjs schickt. */
+  window?: number | undefined;
 }
 
 /** So lange kann ein Fenster eine Änderung noch übernehmen; danach war keines verbunden. */
@@ -38,8 +40,8 @@ export class ApartText {
   /** `offer`: Fenster fragen, wer die Änderungen übernimmt. `isOpen`: Steht der Block auf einer offenen Seite? */
   constructor(private readonly store: WorkspaceStore, private readonly sync: PushedUpTo, private readonly offer: (edits: { key: number; id: string }[]) => void, private readonly isOpen: (id: string) => boolean = () => true) {}
 
-  /** Eine Änderung in diesem Worker. `live`: Blöcke, deren Text ein Fenster selbst über Yjs schickt. */
-  note(change: StoreChange, live: ReadonlySet<string>) {
+  /** Eine Änderung in diesem Worker. `live`: Blöcke, deren Text ein Fenster selbst über Yjs schickt, `soon`: gleich (`bound`). */
+  note(change: StoreChange, live: ReadonlySet<string>, soon?: { window?: number | undefined; soon?: readonly string[] | undefined }) {
     // Zusammengeführt und neu vorgemerkt: Bis das hinausgeht, ist auch die Änderung darin noch nicht beim Server. Außer
     // sie war es schon vorher: Lehnt er einen Stand ab, wird erst zusammengeführt und dann der Sendestand gespeichert.
     if (change.name === "Merge") {
@@ -55,13 +57,22 @@ export class ApartText {
       const before = key.startsWith("block:") ? change.before?.get(key) : undefined;
       const after = before && this.store.record(key);
       if (before?.kind !== "block" || after?.kind !== "block" || live.has(after.data.id) || sameText(before.data.text, after.data.text)) continue;
-      found.push({ key: this.next++, id: after.data.id, before: before.data.text, after: after.data.text, at: now, seq: this.sync.seqOf(after.data.id) });
+      found.push({ key: this.next++, id: after.data.id, before: before.data.text, after: after.data.text, at: now, seq: this.sync.seqOf(after.data.id), ...(soon?.soon?.includes(after.data.id) ? { window: soon.window } : {}) });
     }
     if (found.length > MAX) found = found.filter((e) => this.isOpen(e.id)); // „Ersetzen“ in vielen Seiten
     if (found.length === 0) return;
     for (const [key, e] of this.entries) if (!e.taken && !e.lost && (this.entries.size + found.length > MAX || now - e.at > KEEP_MS)) this.entries.delete(key);
     for (const e of found) this.entries.set(e.key, e);
     this.ask(found);
+  }
+
+  /** Das Fenster hat jetzt Echtzeit-Text für diese Blöcke, und was dort getippt wurde, steht darin: Noch einmal übernommen stünde es doppelt da. */
+  bound({ window, bound }: { window?: number | undefined; bound?: readonly string[] | undefined }) {
+    if (!bound || window === undefined) return;
+    for (const [key, e] of this.entries) if (e.window === window && bound.includes(e.id)) {
+      this.stop(e);
+      this.entries.delete(key);
+    }
   }
 
   private ask(edits: readonly Entry[]) {

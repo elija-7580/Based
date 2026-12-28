@@ -479,7 +479,7 @@ export class StoreHost {
           break;
         }
         case "ydocLoad": reply(this.ydocs.get(msg.rootID) ?? null); break;
-        case "apartTake": reply(this.apart?.take(msg.keys) ?? []); break;
+        case "apartTake": this.apart?.bound(msg); reply(this.apart?.take(msg.keys) ?? []); break;
         case "apartDone": this.apart?.done(msg.keys); reply(true); break;
         case "liveTextSent":
           this.ws?.persistence.sentLive(msg.texts, msg.confirmed);
@@ -627,6 +627,7 @@ export class StoreHost {
   private apart: ApartText | undefined;
   /** Während `applyLocal`: Blöcke, deren Text das Fenster selbst über Yjs schickt. */
   private fromLiveText: ReadonlySet<string> = new Set();
+  private typedIn: { window?: number | undefined; soon?: readonly string[] | undefined } | undefined;
   private liveTextSettled: (() => void) | undefined;
 
   /** Vor dem Push: jeder Tab gleicht seinen Echtzeit-Text zuerst ab oder verwirft ihn. */
@@ -695,7 +696,7 @@ export class StoreHost {
       pushed: () => this.ws?.persistence.metaInt(PUSHED_KEY) ?? 0,
     }, (edits) => this.opts.post({ type: "apartEdits", edits }), (id) => [...this.openPages.values()].some((keys) => keys.has(`block:${id}` as RecordKeyString))));
     store.observe((c) => {
-      if (this.liveTextUsed) apart.note(c, this.fromLiveText);
+      if (this.liveTextUsed) apart.note(c, this.fromLiveText, this.typedIn);
       if ((c.origin !== "remote" && c.name !== "Merge") || c.keys.length > 200) return;
       const now = Date.now();
       for (const [id, at] of this.fromSync) if (now - at > SYNC_JUST_NOW_MS) this.fromSync.delete(id);
@@ -1977,6 +1978,16 @@ export class StoreHost {
   }
 
   private write(msg: Extract<RequestMessage, { type: "applyLocal" }>): boolean {
+    this.apart?.bound(msg);
+    this.typedIn = msg;
+    try {
+      return this.writeNow(msg);
+    } finally {
+      this.typedIn = undefined;
+    }
+  }
+
+  private writeNow(msg: Extract<RequestMessage, { type: "applyLocal" }>): boolean {
     msg = this.takenOver(msg);
     // Validate the entire edit before committing any of its records.
     const merged = new Map<RecordKeyString, WireRecord>();

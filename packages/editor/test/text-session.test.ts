@@ -273,6 +273,83 @@ describe("Echtzeit-Text: Server und zwei Geräte", () => {
     });
   });
 
+  // 28.12.2026: Zwei tippen in dieselbe neue Zeile. Der Text der anderen kam als Record schneller an als über Yjs, und wer
+  // seine Zeile daran band, schrieb ihn noch einmal hinein.
+  describe("neue Zeile, ihr Y.Text kommt spät", () => {
+    const setup = () => {
+      const server = new Y.Doc(), doc = new Y.Doc(), carets: number[] = [];
+      const store = new WorkspaceStore({ persistence: new MemoryPersistence([blk("P", "page", "w:root", "a0"), blk("n", "text", "b:P", "a0")]), node: "device" });
+      let caret = 0, stamp = 9e12;
+      const session = new TextSession(store, "P", { doc, role: "device", onRemoteEdit: (_, delta) => { let at = 0; for (const op of delta) { if (op.retain) at += op.retain; else if (typeof op.insert === "string") { if (at < caret) caret += op.insert.length; at += op.insert.length; } } carets.push(caret); } });
+      return {
+        store, session, carets,
+        /** Der Server legt es an, so wie der Record bei ihm gerade steht. */
+        create: (text = "") => { const yt = new Y.Text(); server.transact(() => { server.getMap<Y.Text>(TEXTS).set("n", yt); if (text) yt.insert(0, text); }); return yt; },
+        type: (text: string) => { store.transact("Typing", (tx) => tx.update("n", (b) => { b.text = text; })); caret = text.length; },
+        record: (text: string) => store.applyRemote([{ kind: "block", data: { ...store.blocks.get("n")!, text, stamp: { millis: ++stamp, counter: 0, node: "other" } } }]),
+        /** Ein anderes Gerät tippt über Yjs. */
+        other: (at: number, text: string) => { const o = new Y.Doc(); Y.applyUpdate(o, Y.encodeStateAsUpdate(server)); o.getMap<Y.Text>(TEXTS).get("n")!.insert(at, text); Y.applyUpdate(server, Y.encodeStateAsUpdate(o)); },
+        arrive: async () => { Y.applyUpdate(doc, Y.encodeStateAsUpdate(server, Y.encodeStateVector(doc))); await Promise.resolve(); },
+        both: () => { Y.applyUpdate(server, Y.encodeStateAsUpdate(doc)); return [richTextOf(server.getMap<Y.Text>(TEXTS).get("n")!), plainText(store.blocks.get("n")?.text)]; },
+      };
+    };
+
+    it("Der Text der anderen steht schon im Record: Er kommt über Yjs kein zweites Mal", async () => {
+      const { create, type, record, other, arrive, both, session } = setup();
+      create();
+      type("Owner ope");
+      record("AnaOwner ope");
+      type("AnaOwner opens");
+      await arrive();
+      other(0, "Ana");
+      await arrive();
+      expect(both()).toEqual(["AnaOwner opens", "AnaOwner opens"]);
+      session.close();
+    });
+
+    it("Über Yjs ist sie schon weiter: Ihre neuen Buchstaben bleiben, die Schreibmarke bleibt hinter dem Eigenen", async () => {
+      const { create, type, record, other, arrive, both, session, carets } = setup();
+      create();
+      record("Ana");
+      type("AnaOwner");
+      other(0, "Ana brings");
+      await arrive();
+      expect(both()).toEqual(["Ana bringsOwner", "Ana bringsOwner"]);
+      expect(carets.at(-1)).toBe("Ana bringsOwner".length);
+      session.close();
+    });
+
+    it("Der Server legte es mit einem Stand von hier an: Es kommt nur dazu, was seither getippt wurde", async () => {
+      const { create, type, record, other, arrive, both, session } = setup();
+      type("Owner");
+      record("AnaOwner");
+      type("AnaOwner opens");
+      create("AnaOwner");
+      other(3, " b");
+      await arrive();
+      expect(both()).toEqual(["Ana bOwner opens", "Ana bOwner opens"]);
+      session.close();
+    });
+
+    it("Kommt der Text der anderen gar nicht mehr, geht das Eigene nach einer Weile trotzdem hinein", async () => {
+      vi.useFakeTimers();
+      try {
+        const { create, type, record, arrive, both, session } = setup();
+        create();
+        record("Ana");
+        type("AnaOwner");
+        await arrive();
+        type("AnaOwner opens");
+        expect(both()[0]).toBeUndefined();
+        await vi.advanceTimersByTimeAsync(5000);
+        expect(both()).toEqual(["Owner opens", "Owner opens"]);
+        session.close();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
+
   it("gelöschter Block verliert sein Y.Text; Undo auf A bringt Text und Y zurück", () => {
     const c = cluster(page());
     cmd.replaceText(c.a.store, { blockId: "h", from: 5, to: 5 }, " 2");
