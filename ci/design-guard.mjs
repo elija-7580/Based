@@ -5,6 +5,9 @@
 //   px      – keine festen px in CSS außer 0, 1 und 3 px (Tokens aus tokens.css nehmen)
 //   sm      – kein size="sm" in apps/web und packages/editor (docs/design/elements.md: Standardgröße ist md = 32 px;
 //             sm nur in dichten Daten, also in packages/database-ui)
+//   popup   – kein von Hand gebautes Menü, Popover oder Fenster (28.12.2026): in TSX ein HTML-Element mit role="menu",
+//             "dialog" oder "alertdialog" ("listbox" nicht: so heißen auch Listen auf der Seite), in CSS eine eigene Fläche mit --shadow-menu. BasedMenu, BasedPicker,
+//             BasedPopover, BasedFieldList und BasedDialog nehmen. Das alte Rechte-Menü im Chat war so ein Rest.
 //   screens – kein Test schreibt nach docs/design/screens (dort liegen nur ausgewählte Bilder, docs/design/screens/README.md);
 //             diese Regel hat keinen Bestand
 // Bestand steht in ci/design-allowlist.json (je Datei und Regel eine Höchstzahl) und darf nur schrumpfen:
@@ -13,7 +16,7 @@
 //   node ci/design-guard.mjs --rebaseline  Liste auf den Ist-Stand setzen (nur beim ersten Einführen bzw. auf Anweisung;
 //                                       die CI prüft mit --base, dass sie gegenüber main nicht wächst)
 //   --base <git-ref>                    zusätzlich rot, wenn die Liste gegenüber <ref> gewachsen ist (CI: origin/main)
-// packages/ui (die Bausteine selbst) zählt nur für px.
+// packages/ui (die Bausteine selbst) zählt nur für px. Eine Glas-Fassung derselben Fläche ([data-material="glass"]) zählt nicht extra.
 import { readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { join, relative, sep } from "node:path";
@@ -51,6 +54,25 @@ export function stripTSComments(src, file = "x.tsx") {
   return printer.printFile(ts.createSourceFile(file, src, ts.ScriptTarget.Latest, false, kind));
 }
 
+const POPUP_ROLES = new Set(["menu", "dialog", "alertdialog"]);
+/** HTML-Elemente (keine Bausteine), die selbst Menü oder Fenster sind; auch `role={x ? "menu" : …}`. */
+export function handMadePopups(src, file = "x.tsx") {
+  let n = 0;
+  const names = (node) => ts.isStringLiteralLike(node) ? POPUP_ROLES.has(node.text) : ts.forEachChild(node, names) ?? false;
+  const visit = (node) => {
+    if ((ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) && /^[a-z]/.test(node.tagName.getText())
+      && node.attributes.properties.some((p) => ts.isJsxAttribute(p) && p.name.getText() === "role" && p.initializer && names(p.initializer))) n++;
+    ts.forEachChild(node, visit);
+  };
+  visit(ts.createSourceFile(file, src, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX));
+  return n;
+}
+/** Eigene Menüflächen im CSS: Regeln mit --shadow-menu, ohne die Glas-Fassung derselben Fläche. */
+export function popupSurfaces(css) {
+  return [...stripCSSComments(css).matchAll(/([^{}]*)\{([^{}]*)\}/g)]
+    .filter(([, selector, body]) => /box-shadow\s*:[^;]*var\(\s*--shadow-menu\b/.test(body) && !selector.includes('[data-material="glass"]')).length;
+}
+
 export function scan(root = ROOT) {
   const counts = {};
   const add = (file, rule, n) => { if (n > 0) (counts[file] ??= {})[rule] = n; };
@@ -62,11 +84,13 @@ export function scan(root = ROOT) {
         const src = stripTSComments(readFileSync(abs, "utf8"), file);
         if (file.endsWith(".tsx") && !file.startsWith("packages/ui/")) add(file, "button", (src.match(/<button\b/g) ?? []).length);
         if (file.endsWith(".tsx") && SM_SCOPES.some((sc) => file.startsWith(sc))) add(file, "sm", (src.match(/\bsize\s*=\s*(?:"sm"|\{\s*"sm"\s*\})/g) ?? []).length);
+        if (file.endsWith(".tsx") && !file.startsWith("packages/ui/")) add(file, "popup", handMadePopups(src, file));
         if (!file.startsWith("packages/ui/") && !ASTRYX_OK.has(file)) add(file, "astryx", (src.match(/(?:from\s*|import\s*\(\s*|import\s+)["']@astryxdesign\/core[^"']*["']/g) ?? []).length);
       } else if (file.endsWith(".css")) {
         const src = stripCSSComments(readFileSync(abs, "utf8"));
         const px = [...src.matchAll(/(?<![\w.-])(\d*\.?\d+)px\b/g)].filter((m) => !["0", "1", "3"].includes(String(Number(m[1]))));
         add(file, "px", px.length);
+        if (!file.startsWith("packages/ui/")) add(file, "popup", popupSurfaces(src));
       }
     }
   }
@@ -142,7 +166,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   if (shrink.length) console.log(`design-guard: ${shrink.length} Stelle(n) besser als die Liste – mit --shrink festhalten.`);
   if (errors.length) {
     console.error("design-guard: neue Verstöße gegen die Design-Regeln (docs/design/astryx.md, docs/design/elements.md):\n  " + errors.join("\n  "));
-    console.error("Statt <button> → BasedButton, statt @astryxdesign/core → @based/ui/astryx, statt px → var(--…) aus tokens.css, statt size=\"sm\" → Standardgröße md (docs/design/elements.md).");
+    console.error("Statt <button> → BasedButton, statt @astryxdesign/core → @based/ui/astryx, statt px → var(--…) aus tokens.css, statt eines eigenen Menüs oder Fensters → BasedMenu, BasedPicker, BasedPopover, BasedFieldList, BasedDialog, statt size=\"sm\" → Standardgröße md (docs/design/elements.md).");
     process.exit(1);
   }
   console.log("design-guard OK", JSON.stringify(totals(actual)));

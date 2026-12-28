@@ -855,6 +855,7 @@ Jede Zeile ist ein Element, das es genau einmal gibt. „Baustein“ ist der Nam
 | **Filter, Auswahl** | `BasedPicker` (neu) | wie `secondary`, `md`, Text „Type: All types“ + Pfeil (`emptyLabel`: beim Standardwert stattdessen etwa „No project“). Öffnet ein Menü. Gesetzter Filter: `selected` |
 | **Menü** | `BasedMenu` | Fläche `surface-card`, Radius `radius-xl`, `shadow-menu`, Innenabstand `space-1`. Zeile: Höhe `md`, Radius `radius-md`, optional Icon-Kachel 24 (Icon 16), Text `ui`, rechts Häkchen, Tastenkappe oder Pfeil. Wählt die Liste eine Farbe (Flagge einer Mail), trägt das gefüllte Icon sie (`tone`, nur Tokens) und der Name steht daneben. Mit Beschreibung: zweizeilig, 44 px. Gruppenüberschrift `meta`. Aktive Zeile `surface-raised`, gewählter Eintrag mit Häkchen. Breiten 240 oder 320 px, höchstens 10 Zeilen hoch, dann rollen. Suchfeld ab 9 Einträgen, oben, als Feld (siehe oben). Jede Liste, aus der man wählt, ist dieses Menü: Slash, @, Blockmenü, „Turn into“, Sprache im Code-Block, Filter, Sortierung, Spaltenmenü, Kontextmenü, `<select>` |
 | **Seiten-Zeichen** | `PageTile` / `.page-tile` (Seitenleiste, Pfad über der Seite samt Menü, „Recent“ auf Home) | Seite oder Datenbank ohne eigenes Icon: Strichzeichen 16 in `muted`, ohne Fläche (seit 22. 12. 2026; vorher getönte Kachel). Ein eigenes Icon (Emoji, Phosphor) ersetzt es |
+| **Liste am Feld** | `BasedFieldList` (`packages/ui/src/astryx/fieldlist.tsx`, seit 28. 12. 2026) | Für „/“ und „@“ in jedem Eingabefeld (Home, Projektseite, Chat, Coding). Fläche, Radius und Schatten wie das Menü, `space-1` über dem Feld; höchstens so breit wie das Feld und 26rem, mit Erklärungen 40rem. Zeile Höhe `md`: Icon 16 in `muted`, Name, dahinter Zusatz und Erklärung in `muted` (gekürzt), rechts die Art in `meta`. Gewählte Zeile `selected`. Höchstens acht Zeilen und das halbe Fenster, dann rollen. Der Fokus bleibt im Text; Tasten im Fuß erst beim Halten von ⌘. Am Telefon Zeilen 44 px, so breit wie das Feld |
 | **Popover** | `BasedPopover` | Fläche und Schatten wie das Menü, Innenabstand `space-3`. Für kleine Formulare am Auslöser (Link, Farbe, Datum) |
 | **Formular an der Stelle** | `BasedInlineForm` (`packages/ui/src/astryx/inline.tsx`, seit 22. 12. 2026) | Steht im Seitenfluss, wo das Ergebnis erscheint: anstelle der Liste, unter dem Kopf eines Objekts oder in der Spalte daneben. Titel `t-section`, ab 34rem Breite Beschriftung links und Feld rechts, sonst übereinander. Haarlinie über den Aktionen, primäre ganz rechts. Kein Kasten, keine Abdunklung. Höchstbreite 46rem. Escape schließt; steht Getipptes in einem Feld, sagt das erste „Not saved yet. Press Esc again to discard.“ über den Aktionen und erst das zweite verwirft (`guard`, seit 26. 12. 2026; Cancel verwirft sofort). ⌘↵ speichert, der Fokus geht ins erste Feld und danach zurück. Einzeltasten des Bereichs ruhen darin |
 | **Name an der Stelle** | `BasedInlineName` (`packages/ui/src/astryx/inline.tsx`, seit 22. 12. 2026) | Ein Feld genau dort, wo der Name steht (Zeile oder Titel). Der alte Name ist markiert, bei Dateien ohne Endung. Enter und Verlassen speichern, Escape verwirft. Ein Fehler steht am Feld |
@@ -1031,7 +1032,7 @@ In der Planung auf Home nennt die Zeile auch bei ausgeblendeten Details, dass ne
   Adressen, eingefügter Text und laufende Zeicheneingabe per IME lösen keine Auswahl aus.
 - Seit 24. 12. 2026 (Elijá: „dann öffnet sich so eine Seite“) gilt im Eingabefeld von Home und Chat
   (`components/Composer.tsx`): kein Dialog. Das @ öffnet eine kleine Liste direkt über dem Feld
-  (`useComposeMention(…, "inline")`, Klassen `.mention-list` und `.mention-row`, Einblendung „Menü/Popover“). Der
+  (`useComposeMention(…, "inline")`, Baustein `BasedFieldList`, Einblendung „Menü/Popover“). Der
   Fokus bleibt im Text, was nach dem @ steht, filtert, ↑/↓ wählt, Eingabe oder Tab fügt ein, Esc schließt und lässt
   den Text stehen; die Zeile mit den Tasten erscheint erst beim Halten von ⌘. Ein „@“, das der Knopf geschrieben hat, nimmt Esc oder ein Klick daneben wieder mit. Der Knopf „@“ schreibt das Zeichen und öffnet dieselbe Liste. Kommentar, Auftrag und Mailtext
   öffnen bis zur Umstellung weiter den ObjectPicker; neue Klartextfelder nehmen die Liste.
@@ -1084,7 +1085,7 @@ Bei weniger als 150 CSS-Pixeln sichtbarer Höhe nimmt die offene Auswahlliste ku
 
 ### „/“ im Eingabefeld (24. 12. 2026)
 
-Auf Home öffnet „/“ am Anfang des Felds eine Liste (`useComposeCommands.tsx`): was „New“ anlegt, dann die eingeschalteten Skills als Anfang des Auftrags („Use the skill …: “). Sie sieht aus wie die Liste von „@“ und gehorcht denselben Tasten (↑/↓, ↩ oder Tab, Esc), der Fokus bleibt im Text. Höchstens acht Treffer; passt nichts, geht der Text wie jeder andere hinaus. Der Chat behält seine eigenen Befehle in `SlashMenu`, nie zwei Listen zugleich. Am Telefon sind beide Listen so breit wie das Feld, Zeilen 44 px, ohne Tastenhinweise; beim Tippen klebt das Feld auf der Tastatur, Modellwahl und Hinweis treten solange zurück.
+Auf Home öffnet „/“ am Anfang des Felds eine Liste (`useComposeCommands.tsx`): was „New“ anlegt, dann die eingeschalteten Skills als Anfang des Auftrags („Use the skill …: “). Sie sieht aus wie die Liste von „@“ und gehorcht denselben Tasten (↑/↓, ↩ oder Tab, Esc), der Fokus bleibt im Text. Höchstens acht Treffer; passt nichts, geht der Text wie jeder andere hinaus. Der Chat behält seine eigenen Befehle (`SlashMenu`), zeigt sie aber in derselben Liste, nie zwei zugleich. Am Telefon sind beide Listen so breit wie das Feld, Zeilen 44 px, ohne Tastenhinweise; beim Tippen klebt das Feld auf der Tastatur, Modellwahl und Hinweis treten solange zurück.
 
 ### Netzstatus am Telefon
 
@@ -1239,6 +1240,9 @@ Form in `styles.css` „Ein Eingabefeld überall“); die runde Zeile mit Knöpf
 - **Oben der Text** über die ganze Breite, **darunter die Knöpfe**: links „@“ und Weiteres, dann Projekt, Modell und Denkstufe,
   am rechten Ende immer Diktat, Stop und Senden. Reicht eine Zeile nicht, brechen die Auswahlen um, kein Name wird dafür gekürzt.
 - Alle Auswahlen darin sind ruhige Knöpfe ohne Rand und Fläche in `muted`; Senden ist der eine gefüllte.
+- Das Feld zeichnet keine eigenen Menüs (28. 12. 2026): Modell, Denkstufe und Rechte sind `BasedPicker` und `BasedQuickPicker` von
+  außen, „/“ und „@“ `BasedFieldList`. Die Rechte („Permission“) zeigen Name und Erklärung je Zeile; wird der Chat schmal, steht auf
+  dem Knopf die Kurzfassung (`short` der Option, „Ask first“).
 - Radius `radius-xl`, feine Kante, auf Home und Projektseite dazu `shadow-float`. Der Fokusrahmen gehört dem Text; hat ein Knopf
   den Fokus, trägt nur er ihn.
 - Das Feld wächst bis acht Zeilen, höchstens 28 % der Fensterhöhe, immer auf ganze Zeilen; danach rollt der Text. Ändert sich die

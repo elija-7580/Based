@@ -129,3 +129,5 @@ html body .theme-choice :is(.based-switcher, .astryx-segmented-control) { overfl
 .theme-pane-lines > i { block-size: 3px; border-radius: var(--radius-pill); background: var(--muted); }
 .theme-pane-lines > i:first-child { inline-size: 55%; background: var(--ink); }
 .theme-pane-lines > i:last-child { inline-size: 75%; }
+/* Design-Kit: Die Liste am Feld steht sonst frei über einem Textfeld, hier hält ein leerer Platz ihre drei Zeilen. */
+.kit-field-list { position: relative; padding-top: calc(var(--control-md) * 3 + var(--space-4)); }

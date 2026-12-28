@@ -158,8 +158,8 @@ for (const size of [{ width: 1280, height: 820 }, { width: 900, height: 600 }, {
       const bars = await panel(page).evaluate((root) => [...root.querySelectorAll<HTMLElement>("*")].filter((e) => /auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 1).length);
       expect(bars, "eine senkrechte Bildlaufleiste").toBe(1);
       // Rechte sind als Wort lesbar, die Werkzeugzeile läuft nicht über
-      const permission = panel(page).locator('.pill[data-option="permission"]');
-      await expect(permission.locator(".pill-short, .pill-label").filter({ visible: true })).toHaveText(/Ask (first|before edits)/);
+      const permission = panel(page).getByTestId("chat-permission");
+      await expect(permission.locator(".based-picker-short, .based-picker-full").filter({ visible: true })).toHaveText(/Ask (first|before edits)/);
       const bar = panel(page).locator(".composer-bar");
       expect(await bar.evaluate((e) => e.scrollWidth <= e.clientWidth + 1)).toBe(true);
       const right = await panel(page).getByRole("button", { name: "Send", exact: true }).boundingBox();

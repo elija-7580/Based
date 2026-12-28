@@ -29,7 +29,7 @@ import { HStack } from "@astryxdesign/core/Layout";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { List, ListItem } from "@astryxdesign/core/List";
 import type { ChatInfo, CliSession, PermissionMode } from "@based/brain";
-import { BasedInlineName, BasedInlineStatus, BasedMenu, type BasedMenuItem, BasedButton, BasedChip, BasedField, BasedIconButton, BasedShowMore } from "@based/ui/astryx";
+import { BasedInlineName, BasedInlineStatus, BasedMenu, type BasedMenuItem, BasedButton, BasedChip, BasedField, BasedIconButton, BasedPicker, BasedShowMore } from "@based/ui/astryx";
 import { drawEverything, StatusCircle } from "@based/ui";
 import { showMenu } from "@based/ui/native";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
@@ -39,7 +39,7 @@ import { EditingBar, fillComposer, SaveSkillDialog, SlashMenu, useChatToast, use
 import { jumpToBlock } from "../brain/jump.js";
 import { CliChatList, CliChatView, cliKey } from "../coding/CliChats.js";
 import type { CodingConnection } from "../coding/connection.js";
-import { Composer, type ComposerOption } from "../components/Composer.js";
+import { Composer } from "../components/Composer.js";
 import { BasedEmpty } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
 import { keyLabel } from "../shell/keyHints.js";
@@ -552,7 +552,7 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
   };
   const preferred = (ai.settings.model ? splitModelRef(ai.settings.model)?.kind : undefined)
     ?? (!modelState.ready && /codex/i.test(modelState.fix) ? "chatgpt" : !modelState.ready && /claude/i.test(modelState.fix) ? "claude" : undefined);
-  const permissionOptions: ComposerOption[] = PERMISSIONS.map((p) => ({ name: p.name, short: p.short, desc: p.desc, icon: p.mode === "free" ? "free" : p.mode === "ask" || p.mode === "plan" ? "ask" : "perm" }));
+  const permissionOptions = PERMISSIONS.map((p) => ({ id: p.mode, label: p.name, short: p.short, description: p.desc, icon: <Icon name={p.mode === "free" ? "free" : p.mode === "ask" || p.mode === "plan" ? "ask" : "perm"} size={16} /> }));
   const pickPermission = (name: string) => { const p = PERMISSIONS.find((x) => x.name === name); if (p) config.setPermission(p.mode as PermissionMode); };
   const permissionName = PERMISSIONS.find((p) => p.mode === ai.settings.permission)?.name ?? "Ask before edits";
 
@@ -816,7 +816,6 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
                 </div> : <ModelState context="chat" ready={s.ready} config={config} onSetup={openModelSettings} />}
                 {config.needsApproval() && <BasedInlineStatus message="The server default uses a separately billed API."
                   action={<BasedButton variant="ghost" label="Review model" onClick={openModelPicker} />} />}
-                <SlashMenu items={slash.items} active={slash.active} onPick={pickCommand} />
                 <Composer client={client} key={draftKey} draftKey={draftKey}
                   onDraftChange={onDraft}
                   showDetails={false}
@@ -830,16 +829,12 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
                   onStop={() => controller.stop()}
                   disabled={s.loading}
                   sendDisabled={(!s.ready || config.needsApproval()) && !worksWithoutModel(draft)}
-                  hide={["agent"]}
+                  list={<SlashMenu items={slash.items} active={slash.active} onPick={pickCommand} />}
                   modelPicker={<ModelPicker config={config} testID="chat-model" short={compact ? "thinking" : undefined}
                     fallback={s.ready ? "Scripted" : modelState.checking ? "Checking…" : offline ? "Server offline" : "No model"}
                     setup={{ label: offline ? "Sync & server…" : models.length ? "Manage models…" : serverMissing ? "Check sign-in…" : "Set up a model…", open: (kind) => { if (kind && !offline) setSetupKind(kind); openModelSettings(); } }} />}
-                  options={{ permission: permissionOptions }}
-                  foot={{ permission: "Every change by Based is one undo step." }}
-                  picked={{ permission: permissionName }}
-                  onPick={(key, name) => {
-                    if (key === "permission") pickPermission(name);
-                  }}
+                  permission={<BasedPicker label="Permission" brief testID="chat-permission" options={permissionOptions} value={ai.settings.permission ?? "askEdits"}
+                    onChange={(mode) => config.setPermission(mode as PermissionMode)} />}
                 />
               </div>
             </>

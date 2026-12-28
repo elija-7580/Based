@@ -9,7 +9,7 @@
 .coding .coding-session-list .backlink { min-height: var(--control-md); }
 .coding-actions .coding-mono { flex: 1 1 12ch; min-width: 0; }
 .coding .backlink { width: 100%; margin-inline: 0; }
-.coding .group li[aria-current="true"] .backlink, .coding-menu [aria-selected="true"] { background: var(--accent-soft); }
+.coding .group li[aria-current="true"] .backlink { background: var(--accent-soft); }
 .coding-side .group { list-style: none; padding: 0; }
 @media (min-width: 761px) {
   .coding-side .coding-session-list { flex: 1 1 0; height: 0; min-height: calc(var(--control-md) * 2); overflow-y: auto; }
@@ -35,7 +35,6 @@
 .coding-composer > button { flex-shrink: 0; }
 /* BSD-313: Slash-/Datei-Menü über der Eingabe */
 .coding-composer-wrap { position: relative; }
-.coding-menu { padding: var(--space-1); background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius-md); position: absolute; left: 0; right: 0; bottom: calc(100% + var(--space-1)); max-height: calc(var(--space-8) * 5); overflow: auto; z-index: 5; box-shadow: var(--shadow-float); }
 /* BSD-314: Terminal (xterm.js) – gleiche Fläche wie die Konsole */
 .coding-terminal { background: var(--bg); padding: var(--space-2); box-sizing: border-box; overflow: hidden; }
 .coding-changes { padding: var(--space-3); box-sizing: border-box; overflow-wrap: anywhere; }
