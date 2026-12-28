@@ -144,6 +144,12 @@ async function math(tex: string): Promise<Painted> {
   try {
     const root = host.querySelector<HTMLElement>(".katex-html");
     if (!root) throw new Error("This formula could not be drawn.");
+    // Lädt daneben noch ein anderes Stylesheet, meldet Safari das von KaTeX als geladen, bevor es gilt: Die Formel wurde ein
+    // Strich von mehreren tausend Punkten (Astra C4-004). Gemalt wird erst, wenn die Regeln da sind.
+    for (let tries = 0; getComputedStyle(root.querySelector(".base") ?? root).position !== "relative"; tries++) {
+      if (tries === 100) throw new Error("This formula could not be drawn.");
+      await new Promise((go) => setTimeout(go, 50));
+    }
     const words: { node: Text; el: Element }[] = [];
     const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     for (let n = walk.nextNode(); n; n = walk.nextNode()) if (/[^\s\u200b]/.test(n.nodeValue ?? "") && n.parentElement && !n.parentElement.closest("svg")) words.push({ node: n as Text, el: n.parentElement });

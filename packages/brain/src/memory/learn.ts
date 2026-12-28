@@ -1,35 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-// Das Gedächtnis lernt von selbst (opt-in): nicht nur aus Chats (suggestions.ts), sondern aus dem, was der Nutzer
-// schreibt und einspricht. Liegt eine geänderte Seite ein paar Minuten ruhig, liest das Chat-Modell sie einmal und
-// legt höchstens drei dauerhafte Tatsachen als Memories ab; Heikles (Gesundheit, Geld) landet als „To review“ und
-// zählt erst nach Freigabe. Dazu eine Memory „Writing style“ aus Schreibproben, und `personalContext`: was ein
-// Schreib-Aufruf (Ask AI, ein Tastendruck im Text) über den Nutzer wissen soll.
+// Schreibstil (opt-in): die Memory „Writing style“ aus Schreibproben, und `personalContext`: was ein Schreib-Aufruf
+// (Ask AI, ein Tastendruck im Text) über den Nutzer wissen soll. Aus normalen Seiten werden seit 28.12.2026 keine
+// Memories mehr gelernt: Seiten sind Quellen und werden durchsucht, gemerkt wird, was der Nutzer sagt (decisions.ts).
+// Früher Gelerntes (Zeile „Learned from: …“) bleibt, zählt aber weniger als seine eigenen Worte.
 // Hier nur reine Logik (Prompts, Auswahl, Budget, Zustand); der Ablauf steht in apps/web/src/brain/learner.ts.
 import type { MemoryRecord } from "./suggestions.js";
-import { normalizedWords } from "./suggestions.js";
+import { factText, normalizedWords } from "./suggestions.js";
 
-/** Kürzere Seiten tragen nichts Dauerhaftes (Einkaufszettel, leere Vorlagen). */
-export const LEARN_MIN_CHARS = 200;
-/** So viel einer Seite geht höchstens an das Modell. */
-export const LEARN_PAGE_CHARS = 6000;
-/** Erst lernen, wenn die Seite so lange nicht mehr geändert wurde (niemand tippt mehr daran). */
-export const LEARN_SETTLE_MS = 3 * 60_000;
-/** Kam die Änderung über Sync, hat das Gerät, auf dem geschrieben wurde, zuerst Zeit zu lernen. */
-export const LEARN_REMOTE_SETTLE_MS = 20 * 60_000;
 /** Höchstens so viele Modellaufrufe je Stunde auf diesem Gerät (Kosten). */
 export const LEARN_MAX_PER_HOUR = 12;
 const HOUR = 3_600_000;
-const MAX_PAGES = 500;
 
-export const LEARN_SYSTEM = `You maintain the user's long-term memories for a notes app. Below is a note the USER wrote or dictated. Extract only durable facts about the user: who they are, their projects and goals, people they work with, their preferences and recurring routines. Skip one-off tasks, shopping lists, quotes, copied reference material and anything already in the existing memories. One topic per memory; title the topic, not the fact (e.g. "Project Based", "Morning routine"). Reuse an existing title when the fact extends it. Write each body in the language of the note. Mark health, medical, financial, legal or similarly private facts with "sensitive": true. At most 3. Reply with JSON only: {"memories": [{"title": "…", "type": "Profile|Preference|Work|People|Notes", "body": "one or two sentences", "sensitive": false}]} — or {"memories": []} when there is nothing worth keeping.`;
-
-export function learnPrompt(page: { title: string; text: string }, existing: readonly MemoryRecord[]): string {
-  const titles = existing.slice(0, 60).map((m) => `- ${m.title} (${m.kind})`).join("\n");
-  return `Existing memories:\n${titles || "(none)"}\n\nNote “${page.title || "Untitled"}”:\n${page.text.slice(0, LEARN_PAGE_CHARS)}`;
-}
-
-/** FNV-1a (32 Bit) – nur um zu erkennen, ob sich der Text einer Seite seit dem letzten Lernen geändert hat. */
+/** FNV-1a (32 Bit) – nur um zu erkennen, ob sich die Schreibproben seit dem letzten Lesen geändert haben. */
 export function learnHash(s: string): string {
   let h = 0x811c9dc5;
   for (let i = 0; i < s.length; i++) {
@@ -39,64 +22,28 @@ export function learnHash(s: string): string {
   return (h >>> 0).toString(36);
 }
 
-export interface LearnCandidate {
-  id: string;
-  title: string;
-  text: string;
-  /** Letzte Änderung am Inhalt (ms). */
-  editedAt: number;
-  /** Die Änderung kam von einem anderen Gerät. */
-  remote?: boolean;
-}
-
-/** Zustand des Lernens auf diesem Gerät (localStorage): welche Fassung welcher Seite schon gelesen wurde. */
+/** Zustand auf diesem Gerät (localStorage). Felder des früheren Lernens aus Seiten werden beim Lesen übergangen. */
 export interface LearnState {
   v: 1;
-  pages: Record<string, { hash: string; at: number }>;
   /** Zeitpunkte der letzten Modellaufrufe (fürs Stundenbudget). */
   runs: number[];
-  /** Die zuletzt bearbeiteten Seiten wurden beim Einschalten einmal vorgemerkt. */
-  seeded?: boolean;
   style?: { hash: string; at: number };
 }
 
-export const emptyLearnState = (): LearnState => ({ v: 1, pages: {}, runs: [] });
+export const emptyLearnState = (): LearnState => ({ v: 1, runs: [] });
 
 export function parseLearnState(v: unknown): LearnState {
   if (v === null || typeof v !== "object") return emptyLearnState();
   const o = v as Partial<LearnState>;
-  const pages: LearnState["pages"] = {};
-  if (o.pages && typeof o.pages === "object") {
-    for (const [id, p] of Object.entries(o.pages)) if (p && typeof p.hash === "string" && typeof p.at === "number") pages[id] = { hash: p.hash, at: p.at };
-  }
   const style = o.style && typeof o.style.hash === "string" && typeof o.style.at === "number" ? { hash: o.style.hash, at: o.style.at } : undefined;
-  return { v: 1, pages, runs: Array.isArray(o.runs) ? o.runs.filter((n): n is number => typeof n === "number") : [], ...(o.seeded === true ? { seeded: true } : {}), ...(style ? { style } : {}) };
+  return { v: 1, runs: Array.isArray(o.runs) ? o.runs.filter((n): n is number => typeof n === "number") : [], ...(style ? { style } : {}) };
 }
 
 export const learnBudgetLeft = (state: LearnState, now: number): number => LEARN_MAX_PER_HOUR - state.runs.filter((t) => now - t < HOUR).length;
 
-/** Die nächste Seite, aus der gelernt wird: ruhig, lang genug, seit dem letzten Lesen geändert – die älteste zuerst. */
-export function nextLearnPage(candidates: readonly LearnCandidate[], state: LearnState, now: number): LearnCandidate | undefined {
-  if (learnBudgetLeft(state, now) <= 0) return undefined;
-  return candidates
-    .filter((c) => c.text.trim().length >= LEARN_MIN_CHARS && now - c.editedAt >= (c.remote ? LEARN_REMOTE_SETTLE_MS : LEARN_SETTLE_MS) && state.pages[c.id]?.hash !== learnHash(c.text))
-    .sort((a, b) => a.editedAt - b.editedAt)[0];
-}
-
-/** Seiten, die nichts hergeben (zu kurz), als gelesen merken – sonst kämen sie jede Minute wieder. */
-export function markLearned(state: LearnState, id: string, text: string, now: number, called = true): LearnState {
-  const pages = { ...state.pages, [id]: { hash: learnHash(text), at: now } };
-  const ids = Object.keys(pages);
-  if (ids.length > MAX_PAGES) for (const old of ids.sort((a, b) => pages[a]!.at - pages[b]!.at).slice(0, ids.length - MAX_PAGES)) delete pages[old];
-  return { ...state, pages, runs: called ? [...state.runs.filter((t) => now - t < HOUR), now] : state.runs };
-}
-
 /** So beginnt die Zeile, die eine gelernte Memory mit ihrer Seite verknüpft. */
 export const LEARNED_PREFIX = "Learned from:";
 export const isLearned = (body: string): boolean => body.split("\n").some((l) => l.trim().startsWith(LEARNED_PREFIX));
-/** Seiten, aus denen eine Memory gelernt wurde. */
-export const learnedPageIDs = (body: string): string[] =>
-  body.split("\n").filter((l) => l.trim().startsWith(LEARNED_PREFIX)).flatMap((l) => [...l.matchAll(/\(based:\/\/page\/([^)\s]+)\)/g)].map((m) => m[1]!));
 
 // MARK: Schreibstil
 
@@ -148,9 +95,6 @@ export function relevantMemories(memories: readonly MemoryRecord[], query: strin
     .slice(0, limit)
     .map((x) => x.m);
 }
-
-/** Zeilen wie „About: …“/„Source: …“ sind Verknüpfungen, kein Wissen. */
-const factText = (body: string) => body.split("\n").filter((l) => !/^(About|Source|Replaces|Learned from):\s/.test(l.trim())).join("\n").trim();
 
 /**
  * Zusatz zum System-Prompt eines Schreib-Aufrufs: wer der Nutzer ist („About me“), wie er schreibt („Writing

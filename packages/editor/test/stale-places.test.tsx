@@ -368,8 +368,8 @@ it("Zwei Formeln im Text: die zweite öffnet mit ihrem eigenen Wert, die erste i
   act(() => input().focus());
   fill(input(), "a+123");
   press_(1);
-  await later();
-  expect(input().value).toBe("b");
+  // Das Feld öffnet ein Zeitgeber, gezeichnet wird danach: auf einem langsamen Rechner reicht feste Zeit nicht.
+  await vi.waitFor(() => expect(input()?.value).toBe("b"));
   press(input(), "Enter");
   await later();
   expect(cmd.runsOf(m.store.blocks.get("t0")?.text).map((r) => (r as { eq?: string }).eq ?? r.t)).toEqual(["a+123", " und ", "b"]);

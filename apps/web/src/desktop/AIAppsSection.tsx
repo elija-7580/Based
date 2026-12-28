@@ -14,7 +14,7 @@ import { registerSettingsSection, type SettingsSectionProps } from "../screens/s
 import { settingsPageVisible } from "../shell/beta.js";
 import { relative } from "../shell/format.js";
 import { syncConfig } from "../shell/storage.js";
-import { AI_APP_CLIENTS, macSetup, serverSetup, serverTarget, tokenName, whereToPaste, type AIAppClient, type AIAppTarget } from "./aiApps.js";
+import { AI_APP_CLIENTS, macSetup, ownMemoryOff, serverSetup, serverTarget, tokenName, whereToPaste, type AIAppClient, type AIAppTarget } from "./aiApps.js";
 import { localServer, PLACES } from "./localServer.js";
 import { SemanticSearchSetup } from "./SemanticSearchSetup.js";
 
@@ -95,6 +95,7 @@ function ClientRows({ make, disabled }: { make: (c: AIAppClient) => Promise<stri
             <Lines gap={1} testID={`ai-apps-setup-${c.id}`}>
               <Snippet>{shown.text}</Snippet>
               <Note>{shown.copied ? `Copied. Paste it into ${c.name}.` : "Select the text above and copy it."}</Note>
+              {ownMemoryOff(c.id) ? <Note>{ownMemoryOff(c.id)}</Note> : null}
             </Lines>
           ) : null}
         </Lines>
@@ -148,6 +149,8 @@ export interface CommandRight {
 }
 interface Catalog { restricted?: boolean; commands: CommandRight[] }
 export const readable = (commands: CommandRight[]) => commands.filter(c => c.available && !c.write).map(c => c.name);
+/** Womit eine neue App beginnt: lesen und Memories ablegen, sonst nichts schreiben. Ohne `remember` bliebe Gemerktes bei ihr. */
+export const startingAccess = (commands: CommandRight[]) => commands.filter(c => c.available && (!c.write || c.name === "remember")).map(c => c.name);
 function accessSummary(catalog: Catalog, names: string[]) {
   if (!names.length) return "No commands allowed";
   const chosen = catalog.commands.filter(c => names.includes(c.name));
@@ -266,7 +269,7 @@ function ServerApps({ target, command, missing }: { target: Target; command: str
   useEffect(() => {
     let live = true;
     void serverCall<Catalog>({ url, token }, "GET", "/devices/mcp/commands").then(data => {
-      if (live) { setCatalog(data); setNames(readable(data.commands)); }
+      if (live) { setCatalog(data); setNames(startingAccess(data.commands)); }
     }).catch(e => { if (live) setError(message(e)); });
     return () => { live = false; };
   }, [url, token, attempt]);
@@ -281,7 +284,7 @@ function ServerApps({ target, command, missing }: { target: Target; command: str
       throw new Error("The server did not issue an MCP-only token.");
     }
     void load();
-    if (catalog) setNames(prev => prev === names ? readable(catalog.commands) : prev);
+    if (catalog) setNames(prev => prev === names ? startingAccess(catalog.commands) : prev);
     return serverSetup(c, target.url, r.token, command);
   };
   return (
@@ -369,5 +372,5 @@ function IdeasAndSearchSection({ navigate, client }: SettingsSectionProps) {
 }
 
 // In der Beta gibt es Models nicht; dort bleiben beide Zeilen auf der MCP-Seite erreichbar.
-registerSettingsSection({ id: "ideas-search", page: settingsPageVisible("agents") ? "agents" : "ai-apps", title: "Ideas and search", order: 60, component: IdeasAndSearchSection, keywords: ["Ideas", "Idea filing", "File ideas", "Inbox", "Ablage", "whisper", "Voice model", "Search by meaning", "Semantic search"] });
-registerSettingsSection({ id: "ai-apps", page: "ai-apps", title: "AI apps", order: 10, component: AIAppsSection, keywords: ["Apps with access", "Connected apps", "MCP", "MCP server", "Claude Code", "Claude Desktop", "Cursor", "Codex", "Connect AI apps", "based mcp", "Berechtigungen"] });
+registerSettingsSection({ id: "ideas-search", page: settingsPageVisible("agents") ? "agents" : "ai-apps", title: "Ideas and search", order: 60, component: IdeasAndSearchSection, keywords: [["Ideas", "File ideas automatically"], ["Idea filing", "File ideas automatically"], "File ideas", ["Inbox", "File ideas automatically"], ["Ablage", "File ideas automatically"], ["whisper", "File ideas automatically"], ["Voice model", "File ideas automatically"], "Search by meaning", ["Semantic search", "Search by meaning"]] });
+registerSettingsSection({ id: "ai-apps", page: "ai-apps", title: "AI apps", order: 10, component: AIAppsSection, keywords: ["Apps with access", "Connected apps", "MCP", "MCP server", "Claude Code", "Claude Desktop", "Cursor", "Codex", ["Connect AI apps", "Claude Code, Claude Desktop, Cursor, Codex"], "based mcp", "Berechtigungen"] });

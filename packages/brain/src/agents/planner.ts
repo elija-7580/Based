@@ -9,6 +9,8 @@ import { runTurn, type ChatEngine, type ChatRequest } from "../engine.js";
 import type { ChatEvent } from "../events.js";
 import { ACTION_CATALOG, parsePlan, type PlanAction, type PlanParse, type ValidPlan } from "./plan.js";
 import { parseSchedule } from "./schedule.js";
+import { standingContext } from "../memory/decisions.js";
+import type { MemoryRecord } from "../memory/suggestions.js";
 
 export interface PlannerProject {
   id: string;
@@ -36,6 +38,8 @@ export interface PlannerContext {
   agents?: readonly { name: string; role?: string | undefined }[] | undefined;
   /** Projekt, in dem die Nachricht geschrieben wurde: „the project“ meint dieses. */
   currentProjectID?: string | undefined;
+  /** Was der Nutzer selbst entschieden hat oder mag (memory/decisions.ts); mitgegeben wird, was zur Eingabe passt. */
+  decisions?: readonly MemoryRecord[] | undefined;
   /** Pausierte und fertige Projekte: nur ändern und löschen. */
   inactive?: readonly PlannerProject[] | undefined;
 }
@@ -73,6 +77,8 @@ export function plannerPrompt(input: string, ctx: PlannerContext): string {
   if (current) parts.push(`CURRENT PROJECT: ${JSON.stringify(known(current))}`);
   if (ctx.inactive?.length) parts.push(`PAUSED OR FINISHED PROJECTS (only for update_project and trash_project): ${JSON.stringify(ctx.inactive.map(known))}`);
   if (ctx.agents?.length) parts.push(`AGENTS: ${JSON.stringify(ctx.agents.map((a) => ({ name: a.name, ...(a.role ? { role: a.role } : {}) })))}`);
+  const decided = ctx.decisions?.length ? standingContext({ memories: ctx.decisions, query: input }) : "";
+  if (decided) parts.push(decided);
   if (ctx.examples?.length) parts.push("CORRECTIONS (the user corrected earlier plans like this):\n" + ctx.examples.slice(0, 8).map((e) => `- "${e.input}" → ${e.correction}`).join("\n"));
   if (ctx.answers?.length) parts.push(`ANSWERS TO YOUR QUESTIONS: ${JSON.stringify(ctx.answers)}`);
   if (ctx.previousError) parts.push(`YOUR LAST REPLY WAS INVALID: ${ctx.previousError}. Reply with valid JSON only.`);
