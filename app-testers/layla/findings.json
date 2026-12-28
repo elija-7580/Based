@@ -1,0 +1,13 @@
+{"score": 7, "issues": [
+{"title": "Database table title 'Untitled' could not be renamed (tap does nothing, no Rename in menu)", "severity": "minor", "screen": "Database", "screens": ["11", "32", "33", "34"]},
+{"title": "Block labelled 'Table' opens as a 'List' view without columns", "severity": "minor", "screen": "Database", "screens": ["10", "11", "16"]},
+{"title": "Adding a column is buried in View options > View settings > Properties", "severity": "minor", "screen": "Database", "screens": ["17", "18", "19", "20"]},
+{"title": "Week starts on Monday in the date picker and Saturday in the calendar", "severity": "minor", "screen": "Calendar", "screens": ["29", "41"]},
+{"title": "Date picker days are labelled 'not loaded yet' for screen readers", "severity": "minor", "screen": "Date picker", "screens": ["29"]},
+{"title": "Several touch targets are under 48 dp", "severity": "minor", "screen": "Page, database, sheets, calendar", "screens": ["06", "08", "17", "18", "27", "29", "41"]},
+{"title": "Editor fields and a page menu item have no accessible name", "severity": "minor", "screen": "Page", "screens": ["08", "09", "10", "15", "34"]},
+{"title": "New property sheet runs into the status bar and cuts the clock", "severity": "cosmetic", "screen": "New property", "screens": ["22"]},
+{"title": "New table columns are off-screen with no clear hint", "severity": "cosmetic", "screen": "Database", "screens": ["25", "26"]},
+{"title": "'Save as template' menu item has no icon and is misaligned", "severity": "cosmetic", "screen": "Page menu", "screens": ["34"]},
+{"title": "Status bar stays lilac after the tour header scrolls away", "severity": "cosmetic", "screen": "Start", "screens": ["05"]}
+]}

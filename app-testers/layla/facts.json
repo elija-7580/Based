@@ -1,0 +1,27 @@
+{
+  "schema": "mat.run-facts/0",
+  "persona": "layla",
+  "platform": "android",
+  "agent": {
+    "ended": "ok",
+    "status": "finished",
+    "turns": 75,
+    "costUsd": 0.4708509
+  },
+  "screens": {
+    "taken": 41,
+    "distinct": 38,
+    "unread": 0,
+    "longestWithNothingNew": 1,
+    "actionsWithNoEffect": 2
+  },
+  "app": {
+    "crashes": 0,
+    "notResponding": 0,
+    "problems": []
+  },
+  "keptTraces": {
+    "replayed": 0,
+    "broken": 0
+  }
+}

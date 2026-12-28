@@ -1,0 +1,131 @@
+0	screen	results/layla/01.xml	1080	2400
+1798486632	adb	shell	input	tap	540	934
+0	screen	results/layla/02.xml	1080	2400
+0	screen	results/layla/03.xml	1080	2400
+1798486652	adb	shell	input	tap	540	2263
+0	screen	results/layla/04.xml	1080	2400
+1798486662	adb	shell	input	swipe	540	2000	540	800	400
+0	screen	results/layla/05.xml	1080	2400
+1798486671	adb	shell	input	tap	450	540
+0	screen	results/layla/06.xml	1080	2400
+1798486681	adb	shell	input	tap	969	2257
+0	screen	results/layla/07.xml	1080	2400
+1798486690	adb	shell	input	tap	701	1476
+0	screen	results/layla/08.xml	1080	2400
+1798486697	adb	shell	input	tap	540	461
+0	type	Medicines
+1798486703	tree	/home/runner/work/Based/Based/results/layla/tree-16.xml
+1798486703	adb	shell	input	tap	540	650
+1798486704	adb	shell	input	text	/table
+0	screen	results/layla/09.xml	1080	2400
+1798486712	adb	shell	input	tap	252	1296
+0	screen	results/layla/10.xml	1080	2400
+1798486721	adb	shell	input	tap	540	584
+0	screen	results/layla/11.xml	1080	2400
+1798486730	adb	shell	input	tap	969	2257
+0	screen	results/layla/12.xml	1080	2400
+0	type	Paracetamol
+1798486738	adb	shell	input	keyevent	KEYCODE_ENTER
+0	screen	results/layla/13.xml	1080	2400
+1798486746	adb	shell	input	text	Ibuprofen
+1798486747	adb	shell	input	keyevent	KEYCODE_ENTER
+1798486748	adb	shell	input	text	Amoxicillin
+1798486749	adb	shell	input	keyevent	KEYCODE_ENTER
+1798486751	adb	shell	input	text	Metformin
+1798486751	adb	shell	input	keyevent	KEYCODE_ENTER
+1798486753	adb	shell	input	text	Omeprazole
+1798486753	adb	shell	input	keyevent	KEYCODE_ENTER
+0	screen	results/layla/14.xml	1080	2400
+1798486760	keyboard	shown
+1798486760	adb	shell	input	keyevent	KEYCODE_BACK
+1798486763	tree	/home/runner/work/Based/Based/results/layla/tree-40.xml
+1798486763	adb	shell	input	tap	217	795
+0	screen	results/layla/15.xml	1080	2400
+1798486772	keyboard	hidden
+1798486772	adb	shell	input	keyevent	KEYCODE_BACK
+1798486776	tree	/home/runner/work/Based/Based/results/layla/tree-45.xml
+1798486776	adb	shell	input	tap	996	468
+0	screen	results/layla/16.xml	1080	2400
+1798486782	adb	shell	input	tap	759	1114
+0	screen	results/layla/17.xml	1080	2400
+1798486790	adb	shell	input	tap	996	468
+1798486794	tree	/home/runner/work/Based/Based/results/layla/tree-51.xml
+1798486794	adb	shell	input	tap	752	988
+0	screen	results/layla/18.xml	1080	2400
+1798486800	adb	shell	input	tap	828	708
+0	screen	results/layla/19.xml	1080	2400
+1798486806	adb	shell	input	tap	322	2163
+0	screen	results/layla/20.xml	1080	2400
+1798486812	adb	shell	input	tap	266	529
+0	screen	results/layla/21.xml	1080	2400
+1798486819	adb	shell	input	tap	540	440
+0	type	Amount
+0	screen	results/layla/22.xml	1080	2400
+1798486831	adb	shell	input	tap	983	188
+0	screen	results/layla/23.xml	1080	2400
+1798486838	adb	shell	input	tap	322	2163
+1798486842	tree	/home/runner/work/Based/Based/results/layla/tree-66.xml
+1798486842	adb	shell	input	tap	230	1077
+1798486846	tree	/home/runner/work/Based/Based/results/layla/tree-68.xml
+1798486846	adb	shell	input	tap	540	440
+0	type	Expiry
+1798486854	tree	/home/runner/work/Based/Based/results/layla/tree-71.xml
+1798486854	adb	shell	input	tap	983	188
+0	screen	results/layla/24.xml	1080	2400
+1798486861	adb	shell	input	tap	983	244
+0	screen	results/layla/25.xml	1080	2400
+1798486868	adb	shell	input	swipe	1000	915	200	915	400
+0	screen	results/layla/26.xml	1080	2400
+1798486875	adb	shell	input	tap	620	749
+0	screen	results/layla/27.xml	1080	2400
+1798486881	adb	shell	input	tap	540	663
+0	screen	results/layla/28.xml	1080	2400
+1798486888	adb	shell	input	text	500
+1798486891	tree	/home/runner/work/Based/Based/results/layla/tree-83.xml
+1798486891	adb	shell	input	tap	986	1385
+1798486895	tree	/home/runner/work/Based/Based/results/layla/tree-85.xml
+1798486895	adb	shell	input	tap	540	784
+0	screen	results/layla/29.xml	1080	2400
+1798486903	adb	shell	input	tap	541	1897
+1798486906	tree	/home/runner/work/Based/Based/results/layla/tree-89.xml
+1798486906	adb	shell	input	tap	983	966
+0	screen	results/layla/30.xml	1080	2400
+1798486913	adb	shell	input	tap	110	2257
+1798486915	adb	shell	input	text	Parac
+0	screen	results/layla/31.xml	1080	2400
+1798486923	adb	shell	input	tap	966	202
+1798486927	tree	/home/runner/work/Based/Based/results/layla/tree-96.xml
+1798486927	adb	shell	input	tap	90	202
+0	screen	results/layla/32.xml	1080	2400
+1798486934	adb	shell	input	tap	185	334
+0	screen	results/layla/33.xml	1080	2400
+1798486941	adb	shell	input	tap	185	334
+1798486945	tree	/home/runner/work/Based/Based/results/layla/tree-102.xml
+1798486945	adb	shell	input	tap	1001	202
+0	screen	results/layla/34.xml	1080	2400
+1798486954	keyboard	hidden
+1798486954	adb	shell	input	keyevent	KEYCODE_BACK
+1798486957	tree	/home/runner/work/Based/Based/results/layla/tree-107.xml
+1798486957	adb	shell	input	tap	90	202
+1798486961	tree	/home/runner/work/Based/Based/results/layla/tree-109.xml
+1798486961	adb	shell	input	tap	90	202
+1798486965	tree	/home/runner/work/Based/Based/results/layla/tree-111.xml
+1798486965	adb	shell	input	tap	90	202
+0	screen	results/layla/35.xml	1080	2400
+1798486971	adb	shell	input	tap	504	202
+0	screen	results/layla/36.xml	1080	2400
+1798486978	adb	shell	input	tap	620	202
+0	screen	results/layla/37.xml	1080	2400
+1798486984	adb	shell	input	tap	753	202
+0	screen	results/layla/38.xml	1080	2400
+1798486991	adb	shell	input	tap	82	202
+0	screen	results/layla/39.xml	1080	2400
+1798486997	adb	shell	input	tap	254	1875
+0	screen	results/layla/40.xml	1080	2400
+1798487005	keyboard	hidden
+1798487005	adb	shell	input	keyevent	KEYCODE_BACK
+1798487009	tree	/home/runner/work/Based/Based/results/layla/tree-126.xml
+1798487009	adb	shell	input	tap	82	202
+1798487013	tree	/home/runner/work/Based/Based/results/layla/tree-128.xml
+1798487013	adb	shell	input	tap	263	212
+0	screen	results/layla/41.xml	1080	2400
