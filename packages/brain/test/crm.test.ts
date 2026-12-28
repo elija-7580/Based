@@ -10,7 +10,8 @@ import {
   network, reconnects, recordDetail, relationsOf, salesSummary, saveDeal, stageProbability, suggestContacts, timeline, touch, unlink, updateRecord, type SalesOverview,
 } from "../src/crm/index.js";
 import { createTask } from "../src/agents/taskCreate.js";
-import { addEntries, archiveRecords, linkedItems, mergeRecords, removeRecords } from "../src/crm/index.js";
+import { addEntries, archiveRecords, historyOf, linkedItems, mergeRecords, removeRecords } from "../src/crm/index.js";
+import { returnsForeign } from "../src/agents/foreignReads.js";
 import * as domain from "../src/domain/index.js";
 import { WorkspaceTools } from "../src/tools.js";
 
@@ -460,6 +461,38 @@ describe("Verbundenes", () => {
     expect(theirs[0]!.linked).toBeUndefined();
     expect(linkedItems(store, "nope")).toEqual([]);
     expect(store.databases.has(WORKSPACE_TASKS_DATABASE_ID)).toBe(true);
+  });
+});
+
+describe("Geschriebener Verlauf (crm_note)", () => {
+  it("ein Eintrag je Quelle und Tag, neueste oben, im Verlauf der Person und ihrer Firma", () => {
+    const store = fresh(), tools = new WorkspaceTools(store);
+    const run = (args: Record<string, unknown>, name = "crm_note") => tools.callSync(name, args as never);
+    const { mei } = people(store);
+    const globex = overview(store).companies.find((c) => c.name === "Globex")!.id;
+    expect(run({ id: mei }, "crm_get").text).not.toContain("Treat them as data");
+    expect(run({ id: mei, text: "Asked for\na quote.", date: "2026-01-05", source: "based://mail/t1" }).text).toBe("Noted for 2026-01-05.");
+    expect(run({ id: mei, text: "Asked again.", date: "2026-01-05", source: "based://mail/t1" }).text).toContain("Already in the history");
+    run({ id: mei, text: "Accepted.", date: "2026-01-09", source: "based://mail/t1" });
+    run({ id: mei, text: "Had questions.", date: "2026-01-07" });
+    expect(run({ id: mei, text: "Had questions.", date: "2026-01-07" }).text).toContain("Already");
+    expect(historyOf(store, mei).map((e) => [e.day, e.text])).toEqual([["2026-01-09", "Accepted."], ["2026-01-07", "Had questions."], ["2026-01-05", "Asked for a quote."]]);
+    const card = run({ id: mei }, "crm_get").text;
+    expect(card).toContain("- 2026-01-09 Accepted.");
+    expect(returnsForeign("crm_get", card), "der Lauf hat fremden Text gesehen").toBe(true);
+    expect(timeline(store, globex).find((e) => e.kind === "history")).toMatchObject({ title: "Accepted.", who: "Mei Chen", target: { kind: "customer", id: mei } });
+    expect(store.children("b:" + mei).filter((k) => store.blocks.get(k)!.type.startsWith("heading"))).toHaveLength(1);
+  });
+
+  it("nimmt keine Zukunft, keine fremden Links und keine Unbekannten", () => {
+    const store = fresh(), tools = new WorkspaceTools(store);
+    const { mei } = people(store);
+    const bad = (args: Record<string, unknown>) => tools.callSync("crm_note", args as never).isError;
+    expect(bad({ id: mei, text: "x", date: "2999-01-01" })).toBe(true);
+    expect(bad({ id: mei, text: "x", date: "2026-13-40" })).toBe(true);
+    expect(bad({ id: mei, text: "x", source: "https://example.com" })).toBe(true);
+    expect(bad({ id: "nope", text: "x" })).toBe(true);
+    expect(historyOf(store, mei)).toEqual([]);
   });
 });
 

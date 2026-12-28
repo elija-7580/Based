@@ -222,6 +222,7 @@ sub-pages and databases.
 | `crm_link` | Record how two people are connected (“from reports to to”); one record covers both directions |
 | `crm_deal` | Add or change a deal: stage, outcome, amount, close date, next step and its date |
 | `crm_pipeline` | Create a pipeline for companies or people, with your own stages if you like |
+| `crm_note` | One dated line in the history of a person or company (what happened, the impression), once per source and day |
 | `crm_bulk` | One change for up to 200 records at once: archive, restore, add to a pipeline, log contact; one undo step |
 | `crm_merge` | Join two duplicates; the kept record wins, deals and relationships move over |
 

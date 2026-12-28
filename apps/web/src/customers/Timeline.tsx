@@ -12,7 +12,7 @@ import { conversationsWith, type Conversation } from "./conversations.js";
 import { dateLabel, fullDate, relativeTime } from "./model.js";
 import { RowLink } from "./parts.js";
 
-const EVENT_ICON: Record<TimelineEvent["kind"], IconName> = { call: "phone", deal: "board", relation: "teamspace", contact: "chat", added: "plus" };
+const EVENT_ICON: Record<TimelineEvent["kind"], IconName> = { call: "phone", deal: "board", relation: "teamspace", contact: "chat", added: "plus", history: "edit" };
 const CHANNEL_ICON: Record<string, IconName> = { mail: "mail", calendar: "calendar" };
 const CHANNEL_LABEL: Record<string, string> = { mail: "Mail", calendar: "Calendar" };
 
@@ -23,6 +23,8 @@ export interface TimelineRow {
   title: string;
   detail?: string | undefined;
   to?: Route | undefined;
+  /** Geschriebener Eintrag: ein, zwei ganze Sätze, die umbrechen statt abzuschneiden. */
+  written?: boolean;
 }
 
 const eventRoute = (e: TimelineEvent): Route | undefined =>
@@ -38,7 +40,7 @@ function talkRoute(c: Conversation): Route | undefined {
 export function timelineRows(events: readonly TimelineEvent[], talks: readonly Conversation[], now: number): TimelineRow[] {
   // Das Datum des letzten Kontakts kommt oft von genau der Mail, die darunter steht: dann ist „In contact“ dieselbe Zeile noch einmal.
   const said = (e: TimelineEvent) => e.kind === "contact" && talks.some((c) => c.channel === "mail" && Math.abs(c.atMs - e.atMs) < 60_000);
-  const rows: TimelineRow[] = events.filter((e) => !said(e)).map((e, i) => ({ key: `e${i}`, atMs: e.atMs, icon: EVENT_ICON[e.kind], title: e.title, detail: [e.who, e.detail].filter(Boolean).join(" · ") || undefined, to: eventRoute(e) }));
+  const rows: TimelineRow[] = events.filter((e) => !said(e)).map((e, i) => ({ key: `e${i}`, atMs: e.atMs, icon: EVENT_ICON[e.kind], title: e.title, detail: [e.who, e.detail].filter(Boolean).join(" · ") || undefined, to: eventRoute(e), ...(e.kind === "history" ? { written: true } : {}) }));
   talks.forEach((c, i) => {
     if (c.upcoming || c.atMs > now) return;
     rows.push({ key: `c${i}`, atMs: c.atMs, icon: CHANNEL_ICON[c.channel] ?? "chat", title: c.title, detail: [CHANNEL_LABEL[c.channel] ?? c.channel, c.detail].filter(Boolean).join(" · "), to: talkRoute(c) });
@@ -85,7 +87,7 @@ export function Timeline({ events, emails, name, now, onNavigate }: { events: re
             <>
               <span className="tile"><Icon name={r.icon} /></span>
               <span className="grow cust-text">
-                <strong>{r.title}</strong>
+                {r.written ? <span className="cust-written">{r.title}</span> : <strong>{r.title}</strong>}
                 {r.detail ? <span className="t-desc">{r.detail}</span> : null}
               </span>
               <time className="t-meta cust-col-time" dateTime={new Date(r.atMs).toISOString()} title={fullDate(r.atMs)}>{dateLabel(r.atMs, now)}</time>
@@ -95,7 +97,7 @@ export function Timeline({ events, emails, name, now, onNavigate }: { events: re
         })}
       </ul>
       <p className="t-desc">
-        Calls, deals, relationships, logged contact, mail and calendar, newest first. Nothing is copied: mail and events are looked up by email address when you open this.
+        Calls, deals, relationships, written history, mail and calendar, newest first. Mail and events are looked up by email address when you open this.
         {talks === undefined ? " Looking up mail and calendar…" : talks.failed.length ? ` ${talks.failed.join(" and ")} could not be reached.` : ""}
       </p>
     </>

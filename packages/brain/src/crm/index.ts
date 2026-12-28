@@ -20,6 +20,7 @@ export * from "./sales.js";
 export * from "./bulk.js";
 export * from "./linked.js";
 export * from "./notes.js";
+export * from "./history.js";
 export * from "./peopleSource.js";
 export * from "./contacts-vcard.js";
 export * from "./contacts-carddav.js";

@@ -179,4 +179,26 @@ for (const theme of ["light", "dark"] as const) {
     await page.goBack();
     await expect(page.getByTestId("customer-emails")).toBeVisible();
   });
+
+  test(`Person: ein Agent schreibt den Verlauf, er steht lesbar unter Timeline und Notes (${theme})`, async ({ page, browserName }) => {
+    await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
+    await page.setViewportSize({ width: 1280, height: 820 });
+    await ready(page, "customers");
+    const mia = await customers<{ id: string }>(page, { op: "createContact", name: "Mia Brandt", email: "mia@northwind.example" });
+    const text = "Asked for a fixed price for twelve months and wants an answer before the board meets in January. Friendly, but in a hurry, and comparing us with one other offer.";
+    const note = (t: string, source: string) => page.evaluate(([id, words, from]) =>
+      (globalThis as unknown as { __based: { client: { chatTool: (n: string, a: unknown) => Promise<{ text: string; isError: boolean }> } } }).__based.client.chatTool("crm_note", { id, text: words, source: from }), [mia.id, t, source]);
+    expect((await note(text, "based://mail/t1")).isError).toBe(false);
+    expect((await note(text, "based://mail/t1")).text).toContain("Already in the history");
+    await ready(page, "customer-" + mia.id, "customer-screen");
+    const tabs = page.getByTestId("customer-tabs");
+    await tabs.getByRole("radio", { name: "Timeline" }).click();
+    const line = page.getByTestId("customer-timeline-list").getByText(text);
+    await expect(line).toBeVisible();
+    expect(await line.evaluate((e) => e.scrollWidth <= e.clientWidth + 1), "der ganze Satz ist zu lesen").toBe(true);
+    await fits(page, "history", theme, browserName);
+    await tabs.getByRole("radio", { name: "Notes" }).click();
+    await expect(page.getByTestId("customer-notes").getByText("Asked for a fixed price")).toBeVisible();
+    await fits(page, "history-notes", theme, browserName);
+  });
 }

@@ -5,11 +5,11 @@
 // Sparsam im Kontext: erst suchen (eine Zeile je Treffer, höchstens 25), dann EINEN Record als Karte lesen;
 // `crm_summary` liefert die Zahlen des Vertriebs fertig gerechnet, damit kein Agent durch Deals blättern muss.
 import {
-  ATTENTION_MAX, COMPANIES_DB_ID, addEntries, archiveRecords, createPipeline, isSourceRow, linkedItems, peopleSource, PEOPLE_DB_ID, RELATION_CHOICES, RHYTHMS, createCompany, createContact, deals, duplicatesOf, hasSpace, link, listPipelines, merge, overview, personVCard,
+  addHistory, ATTENTION_MAX, COMPANIES_DB_ID, addEntries, archiveRecords, createPipeline, isSourceRow, linkedItems, peopleSource, PEOPLE_DB_ID, RELATION_CHOICES, RHYTHMS, createCompany, createContact, deals, duplicatesOf, hasSpace, HISTORY_NOTICE, link, listPipelines, merge, overview, personVCard,
   reconnects, recordDetail, relationsOf, salesSummary, saveDeal, timeline, touch, unlink, updateRecord, type DealItem, type DealPatch, type RecordPatch,
 } from "../crm/index.js";
 import { normalizeEmail } from "../crm/domains.js";
-import { heldBacklinks, isTrashed } from "@based/core";
+import { heldBacklinks, isTrashed, objectLink, parseObjectLink } from "@based/core";
 import { privateNote } from "../crm/notes.js";
 import { needStr, obj, offsetSchema, optNum, optStr, str, ToolError, type Args, type ToolDef } from "./base.js";
 import type { ToolCtx } from "./context.js";
@@ -140,6 +140,7 @@ export function crmTools(ctx: ToolCtx): ToolDef[] {
         const n = Math.min(MAX, optNum(a, "events", 8));
         const events = n ? timeline(store, id, n) : [];
         if (events.length) lines.push("", "Timeline:", ...events.map((e) => `- ${day(e.atMs)} ${e.title}${e.who ? ` (${e.who})` : ""}${e.detail ? ` — ${e.detail}` : ""}${e.target?.kind === "call" ? ` (meeting id: ${e.target.id})` : ""}`));
+        if (events.some((e) => e.kind === "history")) lines.push(HISTORY_NOTICE);
         const dup = duplicatesOf(store, id);
         if (dup.length) lines.push("", `Possible duplicates: ${dup.map((x) => `${x.name} (id: ${x.id})`).join(", ")} — crm_merge joins two records.`);
         lines.push("", "Notes are the record's page: read_page with this id.");
@@ -335,6 +336,33 @@ export function crmTools(ctx: ToolCtx): ToolDef[] {
         const p = listPipelines(store).find((x) => x.id === q) ?? listPipelines(store).find((x) => x.name.toLowerCase() === q.toLowerCase());
         if (!p) throw new ToolError(`No pipeline “${q}”. Pipelines: ${listPipelines(store).map((x) => x.name).join(", ") || "none yet, crm_pipeline adds one"}.`);
         return said(`Added to ${p.name}`, addEntries(store, p.id, ids), `already in it, or not a ${p.tracks === "company" ? "company" : "person"}`);
+      },
+    },
+    {
+      group: "databases", write: true,
+      spec: {
+        name: "crm_note",
+        description: "Add one dated line to the history of a person or company in Customers: what happened and the impression it leaves (tone, what they want, what is open). It shows in their timeline and on their Notes page, where the user can edit it. Write one or two sentences in your own words; never copy whole messages. Pass source so the same mail or event is not noted twice. Changes nothing else.",
+        inputSchema: obj({ id: str("Person or company id from crm_search"), text: { type: "string", minLength: 1, maxLength: 600, description: "One or two sentences" }, date: str("Day it happened as YYYY-MM-DD (default: today)"),
+          source: str("Where it comes from: based://mail/<thread id>, based://event/<id>, based://call/<id> or based://page/<id>") }, ["id", "text"]),
+      },
+      run: (a: Args) => {
+        const id = needStr(a, "id");
+        if (!kindOf(id) || isTrashed(store, id)) throw new ToolError(`No person or company with id ${id} (crm_search finds them).`);
+        ctx.writable(id);
+        const text = needStr(a, "text").replace(/\s+/g, " ").trim();
+        if (!text) throw new ToolError("Pass a sentence as text.");
+        const now = new Date();
+        // Der Kalendertag des schreibenden Geräts steht als Text im Eintrag
+        const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+        const date = optStr(a, "date")?.trim() || today;
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date))) throw new ToolError("date must look like 2026-12-31.");
+        if (date > today) throw new ToolError("The history is for things that already happened. Use a task for something planned.");
+        const ref = optStr(a, "source")?.trim();
+        const source = ref ? parseObjectLink(ref) : undefined;
+        if (ref && !source) throw new ToolError("source must be a based:// link, for example based://mail/<thread id>.");
+        const added = addHistory(store, id, { day: date, text, ...(source ? { source: objectLink(source) } : {}) }, ctx.markdown);
+        return added ? `Noted for ${date}.` : "Already in the history. Nothing was added.";
       },
     },
     {
