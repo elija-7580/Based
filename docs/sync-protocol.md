@@ -221,6 +221,10 @@ older clients see the reply they know:
   cannot be checked without its content, so the guest learns no key, only that something is missing. A client must
   not conclude from such a page that anything is gone.
 
+With `boot=1` a reply also carries `oldestSeq`. If it rises during a pull and passes the requested cursor, the server may
+have removed deletions this device has not read yet: the TypeScript client then owes itself a full pull, stored together
+with the cursor.
+
 `bytes=<n>` (only if `info.sync.pageBytes`): the page also ends once its records add up to about `n` bytes of JSON
 (server cap 8 MiB). At least one entry is always returned, so a single large record never blocks the cursor. The
 TypeScript client asks for `limit=5000&bytes=2097152`: few requests for many small records, and still a bounded
@@ -232,19 +236,32 @@ Off by default since 28 Dec 2026 (`firstPull` in the server options): the server
 client uses the plain pull.
 
 Only if `info.sync.first`, only for the owner's own devices. Records a new device needs first, ahead of the pull:
-`{"records": […]}`, plus `had`/`blind`/`boot` as in `pull`. No cursor, no deletions.
+`{"records": […], "seq": n}`, plus `boot` as in `pull`. `seq` is the server's sequence at that moment. No cursor, no
+deletions. `info` lists `first` only for callers that may use it.
 
 - Without `page`: the outline, i.e. workspace, databases with their properties and views, and every page except database
-  rows, each after the blocks it sits in. No page text.
+  rows, each after the blocks it sits in. No page text. A database row that has a page inside it does come along, because
+  that page sits in it.
 - With `page`: that page with its blocks and everything it sits in; for a database its first 1,000 rows. Pages inside it
   come as their own record only. An unknown id gives an empty list.
-- The reply is capped at about 4 MiB. Whatever is missing comes with the pull.
+- The records add up to at most 4 MiB of UTF-8 JSON. A record that no longer fits is left out with everything after it;
+  whatever is missing comes with the pull.
 
 The TypeScript client asks when more than 10,000 log entries are missing: outline and open page in parallel, later any
 page the user opens during that pull. These are the same records the pull delivers again, so last writer wins makes the
-second copy a no-op. Two rules keep an interrupted first sync safe: records are applied only once a cursor above 0 is
-stored (a one-entry pull goes first; otherwise the device could never notice `oldestSeq`), and records the running pull
-has already reported as deleted are dropped. If the request fails, the pull runs as before.
+second copy a no-op. If the request fails, the pull runs as before. Rules that keep it safe:
+
+- Records are applied only once a cursor above 0 is stored (a one-entry pull goes first; otherwise the device could never
+  notice `oldestSeq`), and records the running pull has already reported as deleted are dropped.
+- A block edited on this device is left to the pull. The reply may be older than a deletion the pull has yet to deliver;
+  merging would give the result a new stamp, which beats that deletion and brings the block back everywhere.
+- `seq` is stored as seen history before the records are applied. The cursor is far behind at that point, and a server
+  restored from an older backup would otherwise go unnoticed.
+- Pages deleted forever on this device while their content was still on its way are remembered. Content that arrives later
+  and dates from before the catch-up is deleted too instead of being recovered as orphaned blocks. Anything written by
+  others since then is still recovered.
+- Duplicating a page waits for the running round, so the copy has the content. If the round fails (offline), the copy
+  holds what this device has.
 
 ### `GET /sync/v2/wait?after=<seq>&timeout=<seconds>`
 

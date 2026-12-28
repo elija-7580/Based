@@ -4,7 +4,7 @@
 // Erster Abgleich eines neuen Geräts: Gliederung und offene Seite kommen vor dem Rest (`GET /sync/v2/first`). Alte App
 // mit neuem Server, neue App mit altem Server und ein Abbruch mittendrin enden beim gleichen Stand wie immer.
 import { afterEach, describe, expect, it } from "vitest";
-import { createDatabase, keyOf, recordKey, WorkspaceStore, type WireRecord } from "@based/core";
+import { createDatabase, deleteForever, keyOf, recordKey, WorkspaceStore, type WireRecord } from "@based/core";
 import { PULLED_KEY, SqlitePersistence, SyncClient, type SyncClientOptions } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
 import { get, startApp, TOKEN } from "./helpers.js";
@@ -134,6 +134,12 @@ describe("Erster Abgleich: zuerst Gliederung und offene Seite", () => {
   it("nur für Geräte des Besitzers", async () => {
     const { app } = await start(10);
     expect((await fetch(`${app.url}/sync/v2/first`)).status).toBe(401);
+    // Ein Gast bekommt es nicht angekündigt und nicht beantwortet
+    const { token } = app.share.acceptInvite(app.share.createLink("invite", "top", "edit", { kind: "owner" }).secret!, "Bob");
+    const guest = { Authorization: `Bearer ${token}` };
+    expect((await get(`${app.url}/sync/v2/info`)).body!.sync).toMatchObject({ first: true });
+    expect((await get(`${app.url}/sync/v2/info`, guest)).body!.sync).not.toHaveProperty("first");
+    expect((await get(`${app.url}/sync/v2/first`, guest)).status).toBe(403);
   });
 
   it("die offene Seite ist da, bevor der Rest geholt wird; am Ende fehlt nichts", async () => {
@@ -223,5 +229,128 @@ describe("Erster Abgleich: zuerst Gliederung und offene Seite", () => {
     expect(r.pushed).toBe(0);
     expect(again.store.blocks.has("inner")).toBe(false);
     expect(differences(again.store, store)).toEqual([]);
+  });
+});
+
+/** Antworten, die auf ein Zeichen warten. `held`: die Anfrage ist beim Server angekommen. */
+function gate(match: (url: string) => boolean) {
+  let release = () => {}, arrived = () => {};
+  const open = new Promise<void>((r) => { release = r; }), held = new Promise<void>((r) => { arrived = r; });
+  let used = false;
+  const via = async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+    const reply = await fetch(input, init);
+    if (used || !match(String(input))) return reply;
+    used = true;
+    arrived();
+    await open;
+    return reply;
+  };
+  return { via, release, held };
+}
+const pause = (ms = 300) => new Promise((r) => setTimeout(r, ms));
+
+describe("Erster Abgleich, während andere weiterarbeiten", () => {
+  it.each([["vor", true], ["nach", false]])("endgültig gelöscht bleibt gelöscht, auch hier verschoben; alte Antwort kommt %s der Löschung", async (_, before) => {
+    const { app, store, put } = await start(14_000);
+    const rest = gate((u) => u.includes("after=1&")), late = gate((u) => u.includes("page=open"));
+    const d = device(app.url, { openPage: () => undefined, fetch: (i, o) => (String(i).includes("page=open") ? late.via(i, o) : rest.via(i, o)) });
+    const round = d.client.syncOnce();
+    await rest.held;
+    await pause(); // die Gliederung ist da
+    store.transact("Rename", (tx) => tx.update("open", (b) => { b.text = "renamed elsewhere"; }), { undoable: false });
+    d.client.want("open");
+    await late.held;
+    d.store.transact("Move", (tx) => tx.update("open", (b) => { b.parent = "w"; b.sk = "zz"; }));
+    deleteForever(store, ["open"]);
+    put([block("later", "page", "w", "a5")]);
+    if (before) { late.release(); await pause(); }
+    rest.release();
+    await round;
+    late.release();
+    await pause();
+    await d.client.syncOnce();
+    await d.client.syncOnce();
+    expect([store.blocks.has("open"), d.store.blocks.has("open")]).toEqual([false, false]);
+    expect(differences(d.store, store)).toEqual([]);
+  }, 30_000);
+
+  it("hier endgültig gelöscht, bevor der Inhalt kam: er geht mit, auch nach einem Abbruch; Neues von anderen wird gerettet", async () => {
+    const { app, store, put, db } = await start(14_000);
+    const rest = gate((u) => u.includes("after=1&"));
+    let cut = false;
+    const d = device(app.url, { openPage: () => undefined, fetch: (i, o) => (cut ? Promise.reject(new TypeError("fetch failed")) : rest.via(i, o)) });
+    const round = d.client.syncOnce();
+    await rest.held;
+    await pause();
+    expect([d.store.blocks.has("open"), d.store.blocks.has("line"), d.store.blocks.has(db.blockID), d.store.blocks.has("row")]).toEqual([true, false, true, false]);
+    const gone = ["open", db.blockID, "old"];
+    d.client.purging(gone);
+    deleteForever(d.store, gone);
+    put([block("fresh", "text", "b:old", "zz")]);
+    cut = true;
+    rest.release();
+    await expect(round).rejects.toThrow("fetch failed");
+    const again = device(app.url, { openPage: () => undefined }, d.file);
+    for (let i = 0; i < 3; i++) await again.client.syncOnce();
+    for (const s of [store, again.store]) {
+      expect(["open", "line", "inner", "child", "child-text", "row", "row-text", "fill-0", "fill-13999"].filter((id) => s.blocks.has(id))).toEqual([]);
+      expect(s.blocks.get("fresh")!.parent).toMatch(/^b:/);
+      expect(s.blocks.has("top")).toBe(true);
+    }
+    expect(differences(again.store, store)).toEqual([]);
+    expect(again.persistence.meta("sync.v2.catchUp")).toBeUndefined();
+  }, 60_000);
+
+  it("entfernt der Server Löschungen mitten in der Runde, holt das Gerät alles noch einmal", async () => {
+    const { app, store, put } = await start();
+    const cut = device(app.url, { openPage: () => "open", fetch: (i, o) => (String(i).includes("limit=5000") ? Promise.reject(new TypeError("fetch failed")) : fetch(i, o)) });
+    await expect(cut.client.syncOnce()).rejects.toThrow();
+    deleteForever(store, ["open"]);
+    put([block("later", "page", "w", "a5")]);
+    let done = false;
+    const d = device(app.url, {
+      openPage: () => undefined,
+      fetch: (i, o) => {
+        if (String(i).includes("limit=5000") && !done) { done = true; app.sync.compactTombstones(-1); } // `info` ist schon gelesen
+        return fetch(i, o);
+      },
+    }, cut.file);
+    expect(d.store.blocks.has("open")).toBe(true);
+    await d.client.syncNow();
+    expect(done).toBe(true);
+    expect(d.store.blocks.has("open")).toBe(false);
+    expect(differences(d.store, store)).toEqual([]);
+    d.calls.length = 0;
+    await d.client.syncNow();
+    expect(d.calls.some((c) => c.includes("after=0&"))).toBe(false);
+  }, 30_000);
+
+  it("die Antwort sagt, wie weit der Server war: eine ältere Sicherung fällt trotz kleinem Cursor auf", async () => {
+    const { app } = await start();
+    const seq = app.sync.seq;
+    const d = device(app.url, { openPage: () => "open", fetch: (i, o) => (String(i).includes("limit=5000") ? Promise.reject(new TypeError("fetch failed")) : fetch(i, o)) });
+    await expect(d.client.syncOnce()).rejects.toThrow();
+    expect(d.persistence.metaInt(PULLED_KEY)).toBeLessThan(10);
+    if (app.sync.boot) expect(JSON.parse(d.persistence.meta("sync.v2.history")!)).toEqual({ boot: app.sync.boot, seq });
+    expect((await get(`${app.url}/sync/v2/first`)).body).toMatchObject({ seq });
+  });
+});
+
+describe("Grenzen von `first`", () => {
+  it("Blöcke im Kreis halten den Server nicht an", async () => {
+    const { app, store } = await start(10);
+    store.transact("Cycle", (tx) => { tx.put(block("c1", "toggle", "b:c2")); tx.put(block("c2", "toggle", "b:c1")); }, { undoable: false });
+    expect(ids(await first(app.url, "c1")).filter((id) => id.startsWith("c")).sort()).toEqual(["c1", "c2"]);
+  });
+
+  it("zählt Bytes, nicht Zeichen, und nimmt nichts mit, was darüber geht", async () => {
+    const { app, put } = await start(10);
+    put([block("wide", "page", "w", "a7"), ...Array.from({ length: 3072 }, (_, n) => { const b = block(`w${n}`, "text", "b:wide", "a" + String(n).padStart(6, "0")); (b.data as { text: string }).text = "漢".repeat(1024); return b; })]);
+    const got = await first(app.url, "wide");
+    expect(got.length).toBeGreaterThan(1000);
+    expect(Buffer.byteLength(JSON.stringify(got))).toBeLessThanOrEqual(4 * 1024 * 1024 + 1);
+    put([block("huge", "page", "w", "a8"), block("h1", "text", "b:huge", "a0"), (() => { const b = block("h2", "text", "b:huge", "a1"); (b.data as { text: string }).text = "x".repeat(5 * 1024 * 1024); return b; })()]);
+    expect(ids(await first(app.url, "huge"))).toEqual(expect.arrayContaining(["huge", "h1"]));
+    expect(ids(await first(app.url, "huge"))).not.toContain("h2");
   });
 });

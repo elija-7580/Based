@@ -374,7 +374,12 @@ export class StoreHost {
     try {
       switch (msg.type) {
         case "init": reply(await this.init(msg.device, msg.sync, msg.opfs, msg.propertyRecords, msg.lazy, msg.userID, msg.syncUnread)); void this.loadFeatures().catch(() => undefined); break;
-        case "command": this.history?.finishOpened(); reply(this.command(msg.command)); break;
+        case "command":
+          // Eine Kopie nimmt nur mit, was da ist: Beim ersten Abgleich steht mancher Titel schon ohne seinen Inhalt da.
+          if (msg.command.op === "duplicate") await this.sync?.catchingUp?.catch(() => undefined);
+          this.history?.finishOpened();
+          reply(this.command(msg.command));
+          break;
         case "search": this.queueSearch(msg.id, msg.query, msg.limit ?? 30, msg.filters, msg.sort, msg.habits); break;
         // Quick Find geht auf: der Index hat jetzt Vorrang, aber weiter in Stücken (die Liste fragt daneben schon nach).
         case "warmSearch": this.whenPrepared(() => reply(true)); break;
@@ -802,11 +807,12 @@ export class StoreHost {
         return store.atomic("Move to Trash", () => trashPages(store, this.brain.guardDelete([c.id]).allowed).length > 0, { undoable: false });
       case "restoreUntouched": return isClearedPage(store, c.id) ? restorePages(store, [c.id]) : undefined;
       case "restore": return restorePages(store, c.ids);
-      case "deleteForever": { const ids = this.guardDelete(c.trashedOnly ? c.ids.filter((id) => store.blocks.get(id)?.trashedAt !== undefined) : c.ids, true); this.history?.forget(ids); return deleteForever(store, ids); }
+      case "deleteForever": { const ids = this.guardDelete(c.trashedOnly ? c.ids.filter((id) => store.blocks.get(id)?.trashedAt !== undefined) : c.ids, true); this.history?.forget(ids); this.sync?.purging(ids); return deleteForever(store, ids); }
       case "emptyTrash": {
         const only = c.ids && new Set(c.ids);
         const ids = trashedPages(store).map((b) => b.id).filter((id) => !only || only.has(id));
         this.history?.forget(ids);
+        this.sync?.purging(ids);
         return deleteForever(store, ids);
       }
       case "drop": return dropPages(store, c.ids, c.target, c.zone);

@@ -46,7 +46,7 @@ export const MAX_PAGE_BYTES = 8 * 1024 * 1024;
 /** So viele Einträge des Change-Logs liest eine Seite mit Byte-Grenze auf einmal. */
 const PULL_LOG_CHUNK = 1024;
 export const MAX_WAIT_SECONDS = 55;
-/** `first`: Gliederung höchstens so groß (als JSON), eine Seite ebenso; Zeilen einer Datenbank darin höchstens so viele. */
+/** `first`: Die Records der Gliederung höchstens so groß (als JSON in Bytes), die einer Seite ebenso; Zeilen einer Datenbank darin höchstens so viele. */
 const FIRST_BYTES = 4 * 1024 * 1024;
 const FIRST_ROWS = 1_000;
 
@@ -325,7 +325,8 @@ export class SyncService {
   info() {
     // ADR 0017 A2: was dieser Server zusätzlich kann. Ein Client nutzt es nur, wenn es hier steht; ohne das Feld
     // (ältere Server, Swift) schickt er dieselben Anfragen wie bisher.
-    return { protocol: this.protocol, seq: this.seq, oldestSeq: this.oldestSeq, ...(this.boot ? { boot: this.boot } : {}), sync: { maxPage: MAX_PAGE, pageBytes: true, gzip: true, runs: true, seen: true, ...(this.firstPull ? { first: true } : {}) } };
+    const can: { maxPage: number; pageBytes: true; gzip: true; runs: true; seen: true; first?: true } = { maxPage: MAX_PAGE, pageBytes: true, gzip: true, runs: true, seen: true, ...(this.firstPull ? { first: true as const } : {}) };
+    return { protocol: this.protocol, seq: this.seq, oldestSeq: this.oldestSeq, ...(this.boot ? { boot: this.boot } : {}), sync: can };
   }
 
   /** Push zusammenführen (Last-Writer-Wins). Ungestempelte Löschungen stempelt der Server beim Empfang. */
@@ -643,11 +644,11 @@ export class SyncService {
     let bytes = 0;
     const add = (key: RecordKeyString): boolean => {
       if (done.has(key)) return true;
-      const r = bytes < FIRST_BYTES ? store.record(key) : undefined;
-      if (!r) return false;
+      const r = store.record(key), size = r ? Buffer.byteLength(JSON.stringify(r)) + 1 : 0;
+      if (!r || bytes + size > FIRST_BYTES) return false;
       done.add(key);
       out.push(r);
-      bytes += JSON.stringify(r).length;
+      bytes += size;
       return true;
     };
     const database = (id: string) => {
@@ -681,7 +682,8 @@ export class SyncService {
     }
     if (!store.blocks.has(page) || !within(page)) return [];
     // Seiten darin nur mit ihrem Titel; was in ihnen steht, kommt, wenn jemand sie öffnet.
-    const open = [page];
+    // Liegt der Block in einem Kreis (zwei Geräte haben Blöcke ineinander geschoben), endet der Weg am schon Gesehenen.
+    const open = [page], seen = new Set(open);
     for (let id = open.pop(); id !== undefined; id = open.pop()) {
       const db = store.blocks.get(id)?.props?.databaseID;
       if (db) {
@@ -690,7 +692,7 @@ export class SyncService {
       }
       const kids = store.children("b:" + id);
       for (const kid of kids) if (!add(keyOf("block", kid))) return out;
-      for (let i = kids.length - 1; i >= 0; i--) if (!isPageLike(store.blocks.get(kids[i]!))) open.push(kids[i]!);
+      for (let i = kids.length - 1; i >= 0; i--) if (!isPageLike(store.blocks.get(kids[i]!)) && !seen.has(kids[i]!)) { seen.add(kids[i]!); open.push(kids[i]!); }
     }
     return out;
   }
