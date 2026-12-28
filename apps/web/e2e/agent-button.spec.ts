@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { expect, test as base, type Page } from "@playwright/test";
+import { seedRows } from "./editor-helpers.js";
 
 // WebKit bietet OPFS nur mit einem persistenten Profil. Playwright legt für "" pro Test ein temporäres Profil an.
 const test = base.extend({
@@ -102,6 +103,25 @@ for (const theme of ["light", "dark"]) {
     await shot(page, `open-${theme}`, browserName);
   });
 }
+
+test("Tabelle mit Summenzeile: sie bleibt am Ende der Tabelle und über dem Hauptagenten", async ({ page, browserName }) => {
+  await page.setViewportSize({ width: 900, height: 600 });
+  await open(page, "home");
+  await page.keyboard.press("ControlOrMeta+n");
+  await expect(page.getByTestId("new-palette")).toBeVisible();
+  await page.keyboard.type("datab");
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".shell-database.full")).toBeVisible();
+  await seedRows(page, 24);
+  const table = page.locator(".page-database .dbui-scroll").first(), foot = table.locator(".dbui-tfoot");
+  await expect(foot).toBeVisible();
+  await table.evaluate((el) => { el.scrollTop = 0; });
+  const [t, f, tab] = [(await table.boundingBox())!, (await foot.boundingBox())!, (await page.locator(".agent-tab").boundingBox())!];
+  expect(await table.evaluate((el) => el.scrollHeight - el.clientHeight), "Tabelle rollt").toBeGreaterThan(0);
+  expect(Math.abs(t.y + t.height - f.y - f.height)).toBeLessThanOrEqual(1);
+  expect(f.y + f.height).toBeLessThanOrEqual(tab.y);
+  await shot(page, "table-900", browserName);
+});
 
 test("Tasks → Requests zeigt nur noch die Liste, kein Feld", async ({ page, browserName }) => {
   await page.setViewportSize({ width: 1280, height: 820 });
