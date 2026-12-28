@@ -63,7 +63,8 @@ const pickAccount = async (page: Page, item: string | RegExp) => {
   await expect.poll(async () => (await side(page).isVisible()) || (await page.getByTestId("mail-views").isVisible())).toBe(true);
   if (!(await side(page).isVisible())) { await accountMenu(page).click(); await page.getByRole("menuitem", { name: item }).click(); return; }
   if (String(item).includes("All accounts")) await sideRow(page, "mail-account-all").click();
-  else await side(page).getByRole("button", { name: item }).first().click();
+  // Die Leiste ist schmal, dort steht das Konto hinten: „Signature: Work“ statt „Work signature…“.
+  else await side(page).getByRole("button", { name: typeof item === "string" ? item.replace(/^(\S+) signature…$/, "Signature: $1").replace(/^(?!Account)(\S+) settings$/, "Settings: $1") : item }).first().click();
 };
 const calls = (page: Page, method: string) => control(page, ({ c, arg }) => c.calls.filter((x) => x.method === arg).map((x) => x.args), method);
 
