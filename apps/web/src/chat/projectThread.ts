@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
-import type { AgentSnapshot, ChatInfo } from "@based/brain";
+import { MAIN_CONVERSATION, type AgentSnapshot, type ChatInfo } from "@based/brain";
 
 type Run = AgentSnapshot["runs"][number];
 type Request = AgentSnapshot["tasks"][number];
@@ -31,14 +31,19 @@ export function projectThread(snap: Pick<AgentSnapshot, "tasks" | "runs">, proje
   return [...entries.values()].sort((a, b) => Number(b.needsYou) - Number(a.needsYou) || b.updatedAt - a.updatedAt);
 }
 
+/** Führt die Kennung ins Gespräch mit dem Hauptagenten: es selbst oder die Mitschrift einer seiner Antworten. */
+export const isTalk = (id: string | undefined, turnChats: readonly string[] = []): boolean => id !== undefined && (id === MAIN_CONVERSATION || turnChats.includes(id));
+
 /** A run transcript is distinct from a conversation. Preserve manually pinned conversations
  *  and the currently open chat even if they originated in a run. */
-export function groupChats(chats: readonly ChatInfo[], runs: readonly Run[], current?: string) {
+export function groupChats(chats: readonly ChatInfo[], runs: readonly Run[], current?: string, /** Antworten des Hauptagenten: sie stehen in seinem Gespräch. */ turnChats: readonly string[] = []) {
+  const said = new Set(turnChats);
   const transcripts = new Set(runs.flatMap(({ data }) => data.kind !== "chat" && data.chatID ? [data.chatID] : []));
   const pinned: ChatInfo[] = [];
   const recent: ChatInfo[] = [];
   const agent: ChatInfo[] = [];
   for (const c of chats) {
+    if (said.has(c.id)) continue;
     if (c.pinned) pinned.push(c);
     else if (c.id !== current && transcripts.has(c.id)) agent.push(c);
     else recent.push(c);

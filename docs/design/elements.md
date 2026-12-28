@@ -1208,6 +1208,14 @@ und eine halbe Sekunde danach. HTML in einer Antwort erscheint als verkleinertes
 Bildlaufleiste (`ArtifactThumb`), ein Klick öffnet die Vorschau. Zeichnet ein Skript mit, steht zuerst nur die Zeile mit „Show“ da,
 weil Skripte erst in der geöffneten Vorschau laufen; danach zeigt der Chat das Bild, das dort zu sehen war (`chat/stills.ts`).
 
+### Gespräch mit dem Hauptagenten (28.12.2026)
+
+„Main agent“ ist die oberste Zeile über den Chats (`BasedNavRow`, rechts der Kreis, solange er arbeitet oder fragt). Das
+Gespräch (`chat/MainConversation.tsx`) sieht aus wie ein Chat; was gesagt ist, lässt sich kopieren und vorlesen, nicht
+umschreiben. Ein Auftrag im Hintergrund ist eine Zeile mit Kreis, Name und Stand (`BasedLinkRow`, der Klick öffnet den Lauf),
+darunter sein Ergebnis. Freigaben stehen unter der Antwort (`RunApproval`), Aufträge von Home wie im Chat eines Projekts
+(`RequestEntry`). Eine zweite Nachricht sagt „Next, after the answer above.“ Alles trennt nur Abstand.
+
 ### Rückfragen im Chat (26.12.2026)
 
 Fragt ein Agent am Server um Erlaubnis (`tools/requests.ts`), steht der Schritt als „Asked for approval“ da, mehrere als eine

@@ -4,7 +4,7 @@
 // Chat in der iPhone-App: die Liste der Gespräche und ein Gespräch (Elijá, 25.12.2026: „Die gesamte iPhone App gehört
 // in Swift ui gebaut“). Was gesendet wird, was wartet und was ein Schritt getan hat, entscheiden weiter
 // chat/ChatView.tsx und chat/controller.ts; hier wird daraus, was die Hülle zeichnet (ChatScreen.swift, ListScreen.swift).
-import { citationTarget, memorySuggestionsOf, REDACT_KIND_LABELS, renderCitations, SERVER_RESTARTED, toolSummary, type ChatInfo, type CliSession, type StoredChatEvent, type TranscriptItem } from "@based/brain";
+import { citationTarget, isConversationTurn, isRunFinished, memorySuggestionsOf, REDACT_KIND_LABELS, renderCitations, SERVER_RESTARTED, toolSummary, type ChatInfo, type CliSession, type StoredChatEvent, type TranscriptItem } from "@based/brain";
 import { BasedButton, BasedConfirm, faceTone, type BasedMenuItem } from "@based/ui/astryx";
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { useModel } from "../ai/model.js";
@@ -60,16 +60,17 @@ const FACES = 8;
 /** Swift-Datum (Sekunden seit 2001) → ms seit 1970. */
 const fromSwift = (t: number) => (t + 978_307_200) * 1000;
 
-export function NativeChats({ client, chats, active, current, actions, onOpen, onRename, onDelete, onNew, onImport, onCli }: {
+export function NativeChats({ client, chats, active, current, actions, onTalk, onOpen, onRename, onDelete, onNew, onImport, onCli }: {
   client: StoreClient; chats: readonly ChatInfo[]; active: ChatViewState["active"]; current: string | undefined; actions: ChatRowActions;
-  onOpen: (id: string, message?: string) => void; onRename: (name: string, id: string) => Promise<unknown>; onDelete: (id: string) => void; onNew: () => void; onImport?: (() => void) | undefined; onCli: (session: CliSession, connection: CodingConnection) => void;
+  /** Das Gespräch mit dem Hauptagenten: steht immer ganz oben. */ onTalk: () => void; onOpen: (id: string, message?: string) => void; onRename: (name: string, id: string) => Promise<unknown>; onDelete: (id: string) => void; onNew: () => void; onImport?: (() => void) | undefined; onCli: (session: CliSession, connection: CodingConnection) => void;
 }) {
   const [query, setQuery] = useState(""), [limit, setLimit] = useState(STEP), [folded, setFolded] = useState(true);
   const [naming, setNaming] = useState<ChatInfo>();
   const search = useChatSearch(client, query);
   const team = useSyncExternalStore(client.subscribe, client.getState).agents, runs = team?.runs;
   const cli = useCliChats(), rows = nativeRows(), q = query.trim();
-  const { pinned, recent, agent } = groupChats(chats, runs ?? [], current);
+  const { pinned, recent, agent } = groupChats(chats, runs ?? [], current, team?.turnChats);
+  const talking = runs?.find((r) => isConversationTurn(r.data) && !isRunFinished(r.data.status))?.data.status;
   const row = (c: ChatInfo) => rows.row({ id: c.id, title: c.title || "New chat", ...(active[c.id] === "needs" ? { detail: "Needs approval", tone: "needs" as const } : active[c.id] ? { detail: "Working…" } : c.summary ? { detail: c.summary } : {}),
     end: relative(new Date(fromSwift(c.updatedAt))), lead: active[c.id] ? { state: active[c.id]! } : symbolLead("chat") }, () => onOpen(c.id), [
     { id: "pin", label: c.pinned ? "Unpin" : "Pin to top", symbol: c.pinned ? "pin.slash" : "pin", edge: "leading", run: () => actions.pin?.(c) },
@@ -86,6 +87,7 @@ export function NativeChats({ client, chats, active, current, actions, onOpen, o
     page: "chats", title: "Chats", ...(chats.length && !q ? { detail: chats.length === 1 ? "1 chat" : `${chats.length} chats` } : {}), views: [], tools: onImport ? [{ id: "import", label: "Import old chats", symbol: "square.and.arrow.down" }] : [],
     // Die Agenten als Gesichter über den Gesprächen (Vorbild Notion, 25.12.2026). Wer gerade arbeitet, trägt den Kreis.
     sections: q ? hits.length ? [{ id: "hits", rows: hits }] : [] : [
+      { id: "main", rows: [rows.row({ id: "main-agent", title: "Main agent", detail: talking === "needsYou" ? "Needs approval" : talking ? "Working…" : "One conversation on all your devices", lead: talking ? { state: talking === "needsYou" ? "needs" : "running" } : symbolLead("agent") }, onTalk)] },
       ...(faces.length ? [{ id: "faces", title: "Agents", faces: true as const, rows: [...faces, rows.row({ id: "face:more", title: "All agents", lead: symbolLead("more") }, () => go({ name: "team" }))] }] : []),
       ...(pinned.length ? [{ id: "pinned", title: "Pinned", rows: pinned.map(row) }] : []),
       ...(recent.length ? [{ id: "recent", ...(pinned.length || agent.length || coding.length ? { title: "Recent" } : {}), rows: recent.slice(0, limit).map(row) }] : []),
@@ -299,7 +301,7 @@ function useNativeTurns(input: TurnsInput) {
       if (at.item.kind === "user") {
         const text = researchQuestion(at.item.text) ?? at.item.text;
         if (tool === "copy") return { copy: text };
-        if (tool === "edit" && !actions?.busy) actions?.edit(at.n); else if (tool === "schedule") actions?.schedule?.(at.item.text); else if (tool === "github") input.onGithub(at.item.text);
+        if (tool === "edit" && !actions?.busy) actions?.edit?.(at.n); else if (tool === "schedule") actions?.schedule?.(at.item.text); else if (tool === "github") input.onGithub(at.item.text);
         return null;
       }
       const { turn } = at.item, shown = drawn ?? versions[id] ?? turn.variants.length;
@@ -309,7 +311,7 @@ function useNativeTurns(input: TurnsInput) {
       if (tool === "speak") return { speak: speakableText(text) };
       if (tool === "details") details(id); else if (tool === "page") actions?.savePage?.(at.n, earlier);
       else if (!actions || actions.busy) return null;
-      else if (tool === "skill") actions.saveSkill?.(at.n, earlier); else if (tool === "fork") actions.fork?.(at.n); else if (tool === "again" || tool === "shorter" || tool === "simpler") actions.rewrite(at.n, tool, earlier);
+      else if (tool === "skill") actions.saveSkill?.(at.n, earlier); else if (tool === "fork") actions.fork?.(at.n); else if (tool === "again" || tool === "shorter" || tool === "simpler") actions.rewrite?.(at.n, tool, earlier);
       return null;
     },
     note: (id: string, note: string, button: string) => {

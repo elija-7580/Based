@@ -7,6 +7,8 @@
 // Jede Aufgabe wird ein wartender Lauf; ausgeführt wird er von Based (App oder Server mit Modellzugang).
 import { findAgent } from "../agents/squads.js";
 import { AgentStore } from "../agents/store.js";
+import { START_BACKGROUND_TASK } from "../agents/conversation.js";
+import type { JSONValue, WorkspaceStore } from "@based/core";
 import { getRecord, MAIN_AGENT_ID, RUN_TYPE, type RunData } from "../agents/records.js";
 import { needStr, obj, optStr, str, ToolError, type ToolDef } from "./base.js";
 import type { ToolCtx } from "./context.js";
@@ -19,6 +21,25 @@ export function agentByRef(s: AgentStore, ref: string): { id: string; name: stri
   const a = findAgent(s.agents(), ref);
   if (!a) throw new ToolError(`No agent named “${ref}”. Agents: ${["Main agent", ...s.agents().map((x) => x.name)].join(", ")}`);
   return { id: a.id, name: a.name };
+}
+
+function squadByRef(s: AgentStore, ref: string) {
+  const k = ref.trim();
+  const q = s.squads().find((x) => x.id === k) ?? s.squads().find((x) => x.name.toLowerCase() === k.toLowerCase());
+  if (!q) throw new ToolError(`No squad named “${ref}”. Squads: ${s.squads().map((x) => x.name).join(", ") || "none"}`);
+  return q;
+}
+
+/** `start_background_task` für die Nachricht `turnID` (conversation.ts). */
+export function startBackgroundTask(store: WorkspaceStore, turnID: string, a: Record<string, JSONValue>): string {
+  return toolGuard(() => {
+    const s = new AgentStore(store);
+    const agent = optStr(a, "agent"), squad = optStr(a, "squad");
+    if (agent !== undefined && squad !== undefined) throw new ToolError("Pass either agent or squad.");
+    const q = squad === undefined ? undefined : squadByRef(s, squad), who = q ? undefined : agentByRef(s, agent ?? "main");
+    const run = s.startBackground(turnID, q ? { squadID: q.id } : { agentID: who!.id }, needStr(a, "task"), optStr(a, "title"));
+    return `Started “${run.data.title}” in the background with ${q ? `the squad ${q.name}` : who!.name} (run id: ${run.id}). Its result appears in this conversation when it is done.`;
+  });
 }
 
 /** Fehler aus dem AgentStore als ToolError (die Meldung geht so an das Modell). */
@@ -69,13 +90,22 @@ export function teamTools(ctx: ToolCtx): ToolDef[] {
           if (duplicate) return `Already assigned (run id: ${run.id}, status: ${run.data.status}).`;
           return `Assigned to ${who.name} (run id: ${run.id}). It is queued and runs in Based.`;
         }
-        const k = squad!.trim();
-        const q = s.squads().find((x) => x.id === k) ?? s.squads().find((x) => x.name.toLowerCase() === k.toLowerCase());
-        if (!q) throw new ToolError(`No squad named “${squad}”. Squads: ${s.squads().map((x) => x.name).join(", ") || "none"}`);
+        const q = squadByRef(s, squad!);
         const { run, duplicate } = assign({ squadID: q.id });
         if (duplicate) return `Already assigned (run id: ${run.id}, status: ${run.data.status}).`;
         return `Assigned to the squad ${q.name}; its lead ${s.agentName(q.data.leaderID)} hands out the parts (run id: ${run.id}).`;
       }),
+    },
+    {
+      // Kein „write“, aus demselben Grund wie `delegate_task`: der gestartete Lauf fragt für seine Änderungen selbst.
+      // Ausgeführt wird es nur über `callForRun` (tools.ts), das die Nachricht kennt, zu der der Auftrag gehört.
+      group: "team", write: false,
+      spec: {
+        name: START_BACKGROUND_TASK,
+        description: "In the conversation with the user: hand over work that takes long or can run on its own. It runs beside the conversation, cannot see it, and its result appears there when done.",
+        inputSchema: obj({ task: TASK, title: str("Short title the user sees"), agent: str("Agent name or id (default: the main agent)"), squad: str("Squad name or id, instead of agent") }, ["task"]),
+      },
+      run: () => { throw new ToolError("Background tasks start only from the conversation with the user in Based. Use assign_task instead."); },
     },
     {
       // Kein „write“: die Weitergabe ändert keinen Inhalt des Nutzers – jeder weitergegebene Lauf fragt für seine

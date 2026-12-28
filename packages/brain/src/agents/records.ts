@@ -130,6 +130,8 @@ export interface RunData {
    */
   foreign?: boolean;
   captureIdea?: { receiptID: string; sourceID: string; pageID?: string };
+  /** Das Gespräch, zu dem der Lauf gehört (28.12.2026, conversation.ts): eine Nachricht (`kind: chat`) oder ein Auftrag daneben. */
+  conversation?: string;
   [key: string]: unknown;
 }
 

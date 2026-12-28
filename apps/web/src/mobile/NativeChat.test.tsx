@@ -37,7 +37,7 @@ afterEach(() => { flushSync(() => root.unmount()); });
 it("„Mehr“ holt auch die Gespräche aus Claude Code und Codex", async () => {
   cli.list = Array.from({ length: 41 }, (_, i) => session(i));
   const state = {}, client = { subscribe: () => nothing, getState: () => state } as unknown as StoreClient;
-  flushSync(() => root.render(<NativeChats client={client} chats={[]} active={{}} current={undefined} actions={{} as never} onOpen={nothing} onRename={async () => {}} onDelete={nothing} onNew={nothing} onCli={nothing} />));
+  flushSync(() => root.render(<NativeChats client={client} chats={[]} active={{}} current={undefined} actions={{} as never} onTalk={nothing} onOpen={nothing} onRename={async () => {}} onDelete={nothing} onNew={nothing} onCli={nothing} />));
   const rows = () => list!.sections.find((s) => s.id === "coding")!.rows;
   await vi.waitFor(() => expect(rows()).toHaveLength(40));
   expect(list!.more).toBe(true);
