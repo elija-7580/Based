@@ -6,13 +6,15 @@
 // chat/ChatView.tsx und chat/controller.ts; hier wird daraus, was die Hülle zeichnet (ChatScreen.swift, ListScreen.swift).
 import { citationTarget, isConversationTurn, isRunFinished, memorySuggestionsOf, REDACT_KIND_LABELS, renderCitations, SERVER_RESTARTED, toolSummary, type ChatInfo, type CliSession, type StoredChatEvent, type TranscriptItem } from "@based/brain";
 import { BasedButton, BasedConfirm, faceTone, type BasedMenuItem } from "@based/ui/astryx";
-import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { useModel } from "../ai/model.js";
 import { appearanceStore } from "../appearance.js";
 import { jumpToBlock } from "../brain/jump.js";
 import { memoryLine, undoable } from "../brain/memoryLine.js";
 import type { BrainChat } from "../brain/runtime.js";
-import { activityOf, blocksOf, requestsByTurn, shownSteps, STEP_STATE, versionLabel } from "../chat/answerView.js";
+import { activityOf, blocksOf, requestsByTurn, secretAskIDs, shownSteps, STEP_STATE, versionLabel } from "../chat/answerView.js";
+import { secretsClient } from "../secrets/client.js";
+import { secretPlace, type SecretAsk } from "@based/brain/secrets";
 import type { AiConfig } from "../chat/aiConfig.js";
 import { formatLabel, splitArtifacts, type Artifact } from "../chat/artifacts.js";
 import { ArtifactDock, useShelf, useShelfOpen } from "../chat/ArtifactWorkspace.js";
@@ -388,7 +390,9 @@ export interface NativeConversationProps {
   /** Sendet, was im Feld steht. `false`: Es bleibt stehen. */ submit: (text: string) => false | void; /** Wechselt es, geht der Entwurf jetzt hinaus (nach der Rückfrage zu privaten Angaben). */ again: number;
   models: number; onDraft: (text: string) => void; onRetry: () => void; onOpen: (id: string) => void; onSettings: () => void; onSchedule: (text: string) => void; onCancelEdit: () => void;
   onNew: (() => void) | undefined; onChats: () => void; /** Aus der Liste geöffnet: Zurück führt dorthin. */ fromList: boolean; onProject: (id: string) => void;
-  /** Treffer der Suche: die Nachricht, zu der es geht. */ jump: string | undefined; onJumped: () => void; /** Bausteine mit eigenen Blättern (Geräte, private Aktionen). */ extras: ReactNode; onGithub: (text: string) => void;
+  /** Treffer der Suche: die Nachricht, zu der es geht. */ jump: string | undefined; onJumped: () => void; /** Bausteine mit eigenen Blättern (Geräte, private Aktionen). */ extras: ReactNode;
+  /** Im Entwurf steht ein Schlüssel im Klartext. */ pasted: { text: string; onSend: () => void; onStore: (() => void) | undefined } | undefined;
+  /** Was Agenten gerade brauchen; hier zählt nur, worum dieses Gespräch bat. */ secretAsks: readonly SecretAsk[]; onSecret: (ask: SecretAsk) => void; onNoSecret: (ask: SecretAsk) => void; onGithub: (text: string) => void;
 }
 
 export function NativeConversation(p: NativeConversationProps) {
@@ -417,6 +421,9 @@ export function NativeConversation(p: NativeConversationProps) {
     onUndo: (_step, token) => void controller.undoTool(token), onOpenArtifact: showArtifact, onGithub: p.onGithub });
 
   const wanted = s.loading ? [] : requestsByTurn(p.items).flatMap((ids, i) => { const item = p.items[i]!; return ids.length && item.kind === "assistant" ? [{ turn: turnKey(chat, item.id), ids, live: s.running && !item.turn.done && i === p.items.length - 1 }] : []; });
+
+  const asksHere = useMemo(() => new Set(s.loading ? [] : requestsByTurn(p.items, secretAskIDs).flat()), [p.items, s.loading, s.running]), asking = [...asksHere].join(" ");
+  useEffect(() => { if (asking && !s.running) void secretsClient().refresh(); }, [asking, s.running]);
 
   const choices = modelChoices(config, undefined, true), value = currentChoice(config, choices), selected = choices.find((r) => r.id === value);
   const active = value === "server" || selected?.level ? undefined : config.activeModel(), thinking = config.thinking(active);
@@ -451,6 +458,9 @@ export function NativeConversation(p: NativeConversationProps) {
   const notes: (NativeNote & { press: Record<string, () => void> })[] = [
     ...(p.loadError ? [{ id: "agents", symbol: "exclamationmark.triangle", lines: ["Agents could not be loaded. Check your connection."], buttons: [], press: {} }] : []),
     ...(p.elsewhere ? [{ /* Je Gespräch eine: Ein später Tipp meint das, das dastand. */ id: "elsewhere:" + p.elsewhere.id, symbol: "hand.raised", lines: [`“${p.elsewhere.title || "Another chat"}” needs your approval.`], buttons: [{ id: "open", label: "Open chat" }], press: { open: () => p.onOpen(p.elsewhere!.id) } }] : []),
+    ...(s.running ? [] : p.secretAsks.filter((a) => asksHere.has(a.id)).map((a) => ({ id: "secret:" + a.id, symbol: "key", title: `Sign-in needed: ${a.label}`, lines: [a.reason, `Used only for ${secretPlace(a)}. The AI never sees it.`],
+      buttons: [{ id: "enter", label: "Enter…", primary: true as const }, { id: "no", label: "Not now", quiet: true as const }], press: { enter: () => p.onSecret(a), no: () => p.onNoSecret(a) } }))),
+    ...(p.pasted ? [{ id: "pasted", symbol: "key", lines: [p.pasted.text], buttons: [...(p.pasted.onStore ? [{ id: "store", label: "Store safely…" }] : []), { id: "send", label: "Send anyway", quiet: true as const }], press: { ...(p.pasted.onStore ? { store: p.pasted.onStore } : {}), send: p.pasted.onSend } }] : []),
     ...(plan ? [{ id: "plan:" + serial(plan), symbol: "list.bullet.clipboard", title: `Plan ready: ${few(plan.steps.length, "change")}`, lines: plan.steps.map((x, i) => `${i + 1}. ${stepLabel(x.name)}`), buttons: [{ id: "run", label: "Run plan", primary: true as const }, { id: "dismiss", label: "Dismiss", quiet: true as const }], press: { run: () => void controller.runPlan(), dismiss: () => controller.dismissPlan() } }] : []),
     ...(s.compacting ? [{ id: "compacting", lines: ["Summarizing earlier messages…"], buttons: [], press: {} }] : []),
     ...(check ? [{ id: "privacy:" + serial(check), symbol: "lock", title: few(check.hits.length, "sensitive detail"), lines: [check.hits.slice(0, 4).map((h) => `${REDACT_KIND_LABELS[h.kind] ?? h.kind} ${mask(h.value)}`).join(", ") + (check.hits.length > 4 ? " …" : "")],

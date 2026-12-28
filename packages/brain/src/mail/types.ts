@@ -69,6 +69,8 @@ export interface MailAccount {
   delivery?: { pending: number; attention: number } | undefined;
   /** Unterhaltungen, an die Based noch erinnert. Fehlt die Zahl, kennt der Server weder Erinnerungen noch Absender-Regeln. */
   reminders?: number | undefined;
+  /** Der Server kennt `MailSendInput.from`. Fehlt es, ginge ein Entwurf mit anderer Adresse still unter der des Kontos hinaus. */
+  sendAs?: true | undefined;
   /** Schlägt Based hier vor, bei gesendeten Fragen ohne Antwort nachzufassen? Fehlt es, kennt der Server das nicht. */
   followUps?: boolean | undefined;
   /** Signatur, die App und Werkzeuge unter den eigenen Text und über das Zitat setzen. */
@@ -300,6 +302,8 @@ export type OutgoingAttachment = { filename: string; contentType: string; base64
 export interface MailSendInput {
   attachments?: readonly OutgoingAttachment[] | undefined;
   accountId: string;
+  /** Andere eigene Adresse als die des Kontos (Alias, eigene Domain); nur mit `MailAccount.sendAs`. Ob sie erlaubt ist, entscheidet der Anbieter. */
+  from?: MailAddress | undefined;
   to: MailAddress[];
   cc?: MailAddress[] | undefined;
   bcc?: MailAddress[] | undefined;

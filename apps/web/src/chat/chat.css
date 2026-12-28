@@ -43,7 +43,7 @@
 .chat-main { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; }
 .chat-scroll { flex: 1; min-height: 0; overflow: auto; padding: var(--space-2) var(--space-5) var(--space-4); }
 .chat-page { --chat-measure: calc(var(--page-measure) + var(--space-7) * 2); }
-.chat-page .chat-composer, .chat-page .chat-queue { width: 100%; max-width: var(--chat-measure); margin-inline: auto; }
+.chat-page .chat-composer, .chat-page .chat-queue, .chat-page .chat-handing, .chat-page .chat-elsewhere { width: 100%; max-width: var(--chat-measure); margin-inline: auto; }
 /* Der Verlauf rollt über die ganze Breite: die Bildlaufleiste liegt am Rand der Fläche, nicht mitten im Fenster. */
 .chat-page .chat-scroll { padding-inline: max(var(--space-5), calc((100% - var(--chat-measure)) / 2 + var(--space-5))); }
 .chat-error { color: var(--danger); padding-block: var(--space-2); }
@@ -392,3 +392,12 @@ html[data-agent-button] :is(.home-beside, .inbox-list, .inbox-preview, .foryou-m
 html[data-agent-button] .page-database .dbui-scroll:has(.dbui-tfoot) { margin-bottom: calc(var(--control-md) + var(--space-2)); }
 @container home (max-width: 38rem) { html[data-agent-button]:not([data-phone]) .home .home-bottom { padding-bottom: calc(var(--control-md) + var(--space-2)); } }
 @media print { .agent-tab { display: none; } }
+
+/* Zugang im Chat (secrets/): das Feld steht unter dem Wunsch, eingerückt wie die Liste der Rückfragen. */
+.secret-ask { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.secret-ask-body { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; padding-left: calc(var(--space-4) + var(--space-2)); }
+.secret-ask-body p { margin: 0; }
+.secret-place { overflow-wrap: anywhere; }
+.secret-file { display: flex; }
+.chat-handing { padding: 0 var(--space-4) var(--space-3); overflow-y: auto; }
+.chat-pasted-actions { display: inline-flex; gap: var(--space-2); }
