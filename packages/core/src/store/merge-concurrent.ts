@@ -285,10 +285,10 @@ export function textDistance(base: RichText | undefined, next: RichText | undefi
 
 /**
  * Vom Stand `sent`, der vielleicht nur zum Teil ankam: was schon in `known` stand oder in `theirs` steht. Wer mit dem
- * Rest als gemeinsamem Stand zusammenführte, hielte nie Angekommenes für dort gelöscht.
+ * Rest als gemeinsamem Stand zusammenführte, hielte nie Angekommenes für dort gelöscht. `whole`: nur ganze Wörter.
  */
-export function arrivedText(known: RichText | undefined, sent: RichText | undefined, theirs: RichText | undefined): RichText {
-  const x = units(sent), k = units(known), t = units(theirs), split = x.length + Math.max(k.length, t.length) <= 2 * EXACT_DISTANCE ? (u: readonly Run[]) => u.map((r) => [r]) : words;
+export function arrivedText(known: RichText | undefined, sent: RichText | undefined, theirs: RichText | undefined, whole = false): RichText {
+  const x = units(sent), k = units(known), t = units(theirs), split = !whole && x.length + Math.max(k.length, t.length) <= 2 * EXACT_DISTANCE ? (u: readonly Run[]) => u.map((r) => [r]) : words;
   const pieces = split(x), inKnown = align(pieces, split(k)), inTheirs = align(pieces, split(t));
   return toRichText(normalize(pieces.filter((_, i) => inKnown[i]! >= 0 || inTheirs[i]! >= 0).flat()));
 }

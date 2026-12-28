@@ -628,6 +628,7 @@ export class SqlitePersistence implements Persistence {
       const record = { kind: "block", data: text === undefined ? rest : { ...rest, text } } as WireRecord;
       if (confirmed) {
         this.confirmedLive.set(id, Date.now());
+        this.unsaved.delete(id);
         next.set(id, [{ at: 0, record }, ...list.slice(sure + 1)]);
         const [first, ...later] = this.duringRequest.get(id) ?? list;
         this.duringRequest.set(id, [first!, ...later.slice(-LIVE_KEPT), { at: 0, record, open: true }]);
@@ -643,6 +644,11 @@ export class SqlitePersistence implements Persistence {
 
   /** Wann der Server zuletzt Echtzeit-Text dieses Blocks bestätigte. */
   private readonly confirmedLive = new Map<string, number>();
+  /** Blöcke, deren bestätigter Echtzeit-Text einen Neustart vielleicht nicht überstand (`liveUnsaved`). */
+  private readonly unsaved = new Set<string>();
+  isUnsaved(id: string): boolean {
+    return this.unsaved.has(id);
+  }
 
   /**
    * Der Server ist neu gestartet (bemerkt um `at`). Was er vorher über Yjs bestätigte, stand vielleicht nur in seinem
@@ -658,6 +664,7 @@ export class SqlitePersistence implements Persistence {
       if (!sure || sure.open || sure.before || !live(sure) || from < 0) continue;
       next.set(id, [{ at: 0, record: later[from]!.record }, ...later.filter((_, i) => i !== from), { ...sure, open: true }]);
       this.confirmedLive.set(id, Date.now());
+      this.unsaved.add(id);
       this.duringRequest.delete(id);
     }
     this.saveBases(next);
@@ -696,7 +703,10 @@ export class SqlitePersistence implements Persistence {
   /** `write` speichert auch diese Ausgangsstände, in derselben Transaktion: beides oder nichts. */
   withBases(all: ReadonlyMap<string, readonly BlockBase[]>, write: () => void): void {
     this.stagedBases = all;
-    for (const id of all.keys()) this.duringRequest.delete(id);
+    for (const id of all.keys()) {
+      this.duringRequest.delete(id);
+      this.unsaved.delete(id);
+    }
     try {
       write();
     } finally {

@@ -300,8 +300,18 @@ function includesEdit(base: WireRecord | undefined, edit: WireRecord, theirs: Wi
  * Kam einer der späteren Stände beim anderen an? Dann liegt dessen Text näher an ihm als an `known`, auch wenn der
  * andere mitten darin weitergeschrieben hat. Ist der Text gleich weit weg (Häkchen, Ort), zählen die übrigen Felder.
  */
-function nearest(theirs: WireRecord, known: BlockBase, later: readonly BlockBase[], first: BlockBase): BlockBase {
+function nearest(theirs: WireRecord, known: BlockBase, later: readonly BlockBase[], first: BlockBase, unsaved = false): BlockBase {
   const text = (r: WireRecord) => (r.kind === "block" ? r.data.text : undefined);
+  if (unsaved) {
+    // Der Server startete neu und hat vielleicht nur einzelne Wörter davon: Es zählt, welche von ihnen dort stehen
+    let best = known, least = textDistance(text(known.record), text(theirs));
+    for (const b of later) {
+      if (b.record.kind !== "block") continue;
+      const part = arrivedText(text(known.record), b.record.data.text, text(theirs), true), d = textDistance(part, text(theirs));
+      if (d < least) [best, least] = [{ ...b, record: { ...b.record, data: { ...b.record.data, text: part } } }, d];
+    }
+    return best;
+  }
   let best = known, least = later.length > 0 ? textDistance(text(known.record), text(theirs)) : 0;
   for (const b of later) {
     const d = textDistance(text(b.record), text(theirs));
@@ -1585,7 +1595,7 @@ export class SyncClient {
     if (contained >= 0) return nearest(theirs, all[contained]!, all.slice(contained + 1).filter((b) => !b.record.data.stamp && !b.before), all[contained]!);
     const bases = all.filter((b) => !b.before), sure = Math.max(0, bases.findLastIndex((b) => !b.open)), last = bases[sure];
     if (!last || (bases.length < all.length && last.open)) return undefined;
-    if (this.namesSeen && !among(blind, last)) return nearest(theirs, last, bases.slice(sure + 1), last);
+    if (this.namesSeen && !among(blind, last)) return nearest(theirs, last, bases.slice(sure + 1), last, this.persistence.isUnsaved(theirs.data.id));
     // Ein älterer Server oder ein älteres Gerät: der letzte Stand, den es damals haben konnte. Im Zweifel hat es ihn
     // gesehen, sonst führten zwei Geräte ihre Ergebnisse immer wieder zusammen. Gehen die Uhren auseinander, zeigt der
     // Inhalt, dass es ein späterer war.
