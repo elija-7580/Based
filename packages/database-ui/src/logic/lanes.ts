@@ -17,12 +17,13 @@ export function laneProperty(db: Database, view: DatabaseView): PropertySchema |
 /** Gruppen der Bahn-Property (aus der Engine, wie Spalten) mit den Zeilen des Ergebnisses, leere fallen weg. */
 export function boardLanes(engine: QueryEngine, view: DatabaseView, scope: FilterGroup | undefined, prop: PropertySchema, groups: readonly RowGroup[]): BoardLane[] {
   const byLane = engine.run({ ...scoped(view, scope), groupBy: { propertyID: prop.id }, sorts: view.sorts ?? [] }, "").groups ?? [];
-  const laneOf = new Map<string, string>();
-  for (const g of byLane) for (const r of g.rows) if (!laneOf.has(r.id)) laneOf.set(r.id, g.id);
+  // Mit zwei Tags steht eine Karte in beiden Bahnen, wie in den Spalten auch.
+  const lanesOf = new Map<string, string[]>();
+  for (const g of byLane) for (const r of g.rows) { const at = lanesOf.get(r.id); if (at) at.push(g.id); else lanesOf.set(r.id, [g.id]); }
   // Je Spalte einmal durchgehen: 20 Bahnen × 6 Spalten × 1.000 Zeilen wären sonst 120.000 Vergleiche bei jeder Änderung.
   const columns = groups.filter((g) => g.id !== "" || g.rows.length > 0).map((column) => {
     const rows = new Map<string, Block[]>();
-    for (const r of column.rows) { const lane = laneOf.get(r.id); if (lane !== undefined) { const at = rows.get(lane); if (at) at.push(r); else rows.set(lane, [r]); } }
+    for (const r of column.rows) for (const lane of lanesOf.get(r.id) ?? []) { const at = rows.get(lane); if (at) at.push(r); else rows.set(lane, [r]); }
     return { column, rows };
   });
   return byLane.map((group) => ({ group, columns: columns.map(({ column, rows }) => ({ ...column, rows: rows.get(group.id) ?? [] })) }))
