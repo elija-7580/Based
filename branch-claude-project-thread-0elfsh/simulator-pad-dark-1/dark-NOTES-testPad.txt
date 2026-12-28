@@ -1,0 +1,8 @@
+2026-12-28 11:21:36.951 F  Based[22735:103db] [com.friedrich-ulrich.based.next:touch] Touch began at 649,389 after 0 moves on WKChildScrollView
+2026-12-28 11:21:36.993 F  Based[22735:103db] [com.friedrich-ulrich.based.next:touch] Touch ended at 649,389 after 0 moves on nothing
+2026-12-28 11:21:46.565 F  Based[22735:103db] [com.friedrich-ulrich.based.next:touch] Touch began at 598,283 after 0 moves on WKChildScrollView
+2026-12-28 11:21:46.645 F  Based[22735:103db] [com.friedrich-ulrich.based.next:touch] Touch ended at 598,283 after 0 moves on nothing
+2026-12-28 11:21:51.639 F  Based[22735:103db] [com.friedrich-ulrich.based.next:touch] Touch began at 688,362 after 0 moves on UIView
+2026-12-28 11:21:51.717 F  Based[22735:103db] [com.friedrich-ulrich.based.next:touch] Touch ended at 688,362 after 0 moves on nothing
+2026-12-28 11:22:12.905 F  Based[24189:112cc] [com.friedrich-ulrich.based.next:touch] Touch began at 661,418 after 0 moves on WKChildScrollView
+2026-12-28 11:22:12.984 F  Based[24189:112cc] [com.friedrich-ulrich.based.next:touch] Touch ended at 661,418 after 0 moves on nothing
