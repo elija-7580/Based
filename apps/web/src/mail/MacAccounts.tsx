@@ -21,7 +21,7 @@ export const shareText = (a: Pick<MailAccount, "email">, store: Pick<MailStore, 
 export async function shareMacAccount(a: MailAccount, store: MailStore): Promise<void> {
   try {
     await macMailAccounts().share(a.id);
-    store.notify(`${a.email} is now on all your devices.`);
+    store.notify("Now on all your devices.");
   } catch (e) { store.notify(e instanceof Error ? e.message : String(e), "error"); }
 }
 
