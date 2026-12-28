@@ -287,7 +287,7 @@ const atEnd = async (page: Page) => { await page.bringToFront(); await firstLine
 
 test("Dieselbe Seite in zwei Tabs, der Server ist weg: Getipptes steht in beiden, übersteht das Neuladen und kommt einmal an", async ({ browser, baseURL, browserName }) => {
   test.setTimeout(150_000);
-  const port = 20_000 + webPort + 7000 + (browserName === "webkit" ? 100 : 0);
+  const port = 20_000 + webPort + 7400 + (browserName === "webkit" ? 100 : 0);
   const serverURL = `http://127.0.0.1:${port}`;
   const first = await startServer(port), dir = first.dir;
   let proc = first.proc;
