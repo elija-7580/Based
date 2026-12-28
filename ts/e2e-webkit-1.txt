@@ -1,61 +1,61 @@
-success 935e14f58647de46cf7cd03f3ffa2d3329f30567
-    +       "right": 1696,
-    +       "top": 1192,
-    +     },
-    +     "height": 40,
-    +     "id": "t-17",
-    +     "names": 504,
-    +     "subject": 696,
-    +     "subjectTop": 1202,
-    +     "time": 1696,
-    +     "timeFits": true,
-    +     "top": 1192,
-    +   },
-    +   Object {
-    +     "end": Object {
-    +       "left": 1568,
-    +       "right": 1696,
-    +       "top": 1234,
-    +     },
-    +     "height": 40,
-    +     "id": "t-18",
-    +     "names": 504,
-    +     "subject": 696,
-    +     "subjectTop": 1244,
-    +     "time": 1696,
-    +     "timeFits": true,
-    +     "top": 1234,
-    +   },
-    +   Object {
-    +     "end": Object {
-    +       "left": 1568,
-    +       "right": 1696,
-    +       "top": 1276,
-    +     },
-    +     "height": 40,
-    +     "id": "t-19",
-    +     "names": 504,
-    +     "subject": 696,
-    +     "subjectTop": 1286,
-    +     "time": 1696,
-    +     "timeFits": true,
-    +     "top": 1276,
-    +   },
-      ]
+success 3430a7d30b2389b272850357b9f70eb4cfc870c3
+(node:35092) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  395 [webkit] › e2e/shell-layout.spec.ts:99:1 › Letzten Tab schließen (⌘W) führt zur selbst gewählten Startseite (4.5s)
+  ✓  397 [webkit] › e2e/shell-layout.spec.ts:119:1 › Rad über einer Inline-Datenbank scrollt die Seite weiter (Elija 11.11.) (5.8s)
+  ✓  396 [webkit] › e2e/shared-accounts.spec.ts:129:3 › API-Schlüssel: am ersten Gerät eingetragen, der Chat am zweiten antwortet damit (dark) (12.2s)
+  ✓  398 [webkit] › e2e/sidebar-inline-db.spec.ts:10:1 › Seitenleiste: Inline-Datenbank steht unter ihrer Seite und öffnet sich als ganze Seite (5.0s)
+(node:35365) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  400 [webkit] › e2e/sidebar-steady.spec.ts:44:1 › Leiste ohne Private: Favorites und Recent, alle Seiten über die Library (8.0s)
+  ✓  399 [webkit] › e2e/shared-accounts.spec.ts:164:1 › Kalender-Link: am ersten Gerät verbunden, am zweiten in der Liste, die Adresse bleibt am Server (10.4s)
+(node:35738) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  401 [webkit] › e2e/sidebar-steady.spec.ts:79:1 › Recent hält seine Plätze: Öffnen ordnet die Liste nicht um (4.5s)
+  ✓  403 [webkit] › e2e/sidebar-steady.spec.ts:98:1 › Jeder Eintrag bleibt in jedem Bereich an seinem Platz (7.8s)
+  ✓  402 [webkit] › e2e/shared-accounts.spec.ts:186:3 › Google Drive am Server: Dateien ohne Anmeldung am Gerät, Zugriff der Agenten für alle Geräte (light) (11.5s)
+(node:36111) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  404 [webkit] › e2e/sidebar-steady.spec.ts:138:1 › Recent zeigt eine neu geöffnete Seite sofort, auch mit langem Verlauf (4.4s)
+  ✓  406 [webkit] › e2e/sidebar-steady.spec.ts:150:1 › Ein Bereich im Fuß hat dieselbe Spalte: → hinein, ← zurück, Esc in die Seite (4.0s)
+  ✓  405 [webkit] › e2e/shared-accounts.spec.ts:186:3 › Google Drive am Server: Dateien ohne Anmeldung am Gerät, Zugriff der Agenten für alle Geräte (dark) (11.5s)
+(node:36503) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  407 [webkit] › e2e/sidebar-steady.spec.ts:169:1 › Ausgeblendet, aber erreichbar: Today ohne Home, For you ohne Inbox, Library bleibt stehen (5.1s)
+  ✓  409 [webkit] › e2e/sidebar-steady.spec.ts:191:1 › „Restore defaults“ lässt den Seitenbaum, wie er eingestellt ist (5.2s)
+  ✓  408 [webkit] › e2e/shared-accounts.spec.ts:224:3 › kDrive: einmal angemeldet, am zweiten Gerät da, für Agenten erst nach dem Schalter (light) (10.9s)
+(node:36877) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  410 [webkit] › e2e/sidebar-steady.spec.ts:207:3 › Chat und Projects lassen die Spalte ihres Bereichs stehen (1280×820) (6.1s)
+  ✓  412 [webkit] › e2e/sidebar-steady.spec.ts:207:3 › Chat und Projects lassen die Spalte ihres Bereichs stehen (1728×1000) (5.0s)
+  ✓  413 [webkit] › e2e/smoke.spec.ts:12:1 › Shell mit Seitenleiste und Home @smoke (3.5s)
+  ✓  411 [webkit] › e2e/shared-accounts.spec.ts:224:3 › kDrive: einmal angemeldet, am zweiten Gerät da, für Agenten erst nach dem Schalter (dark) (11.4s)
+  ✓  414 [webkit] › e2e/smoke.spec.ts:25:1 › Composer zeigt nur Wahlen, die etwas bewirken @smoke (2.0s)
+(node:37250) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  415 [webkit] › e2e/shared-accounts.spec.ts:264:1 › kDrive nur an diesem Gerät zieht erst auf Klick zum Server um (5.6s)
+  ✓  416 [webkit] › e2e/smoke.spec.ts:30:1 › Theme-, Stil- und Calm-Umschalter ändern die Wurzel-Attribute @smoke (5.5s)
+  ✓  418 [webkit] › e2e/smoke.spec.ts:60:1 › Show agent details lässt das Eingabefeld auf Home ohne Technik-Zeile @smoke (3.1s)
+  ✓  419 [webkit] › e2e/storage.spec.ts:55:1 › Versionsverlauf übersteht das Neuladen; keine Speicher-Warnung (6.2s)
+  ✓  420 [webkit] › e2e/storage.spec.ts:76:1 › erzwungener Speicher-Fallback von history.sqlite ist sichtbar, nicht nur in der Konsole (3.1s)
+  ✓  421 [webkit] › e2e/sweep-findings.spec.ts:10:1 › Kein „to navigate“ von Astryx: Tastenhinweise zeigt Based nur beim Halten von ⌘ (1.3s)
+  ✓  417 [webkit] › e2e/start-hang.spec.ts:48:1 › IndexedDB antwortet nie: die App zeichnet sofort, öffnet die Daten und nennt es nicht „kein Server“ (15.8s)
+  ✓  422 [webkit] › e2e/sweep-findings.spec.ts:23:1 › 900 px mit Seitenleiste: Titel des Bereichs ist neben den Reitern ganz zu lesen (3.0s)
+  ✓  423 [webkit] › e2e/start-hang.spec.ts:64:1 › Der Code der Leiste am Handy bleibt im Netz hängen: die App zeichnet trotzdem und ist bedienbar (3.2s)
+  ✓  424 [webkit] › e2e/sweep-findings.spec.ts:47:1 › Voice notes: eigener Leerzustand statt „No meetings yet“ (1.6s)
+(node:38277) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  425 [webkit] › e2e/start-hang.spec.ts:76:1 › Allererster Start, und das Netz bricht mitten im Laden ab: der Workspace öffnet, nach dem Neuladen geht alles (3.5s)
+  ✓  427 [webkit] › e2e/start-hang.spec.ts:89:1 › Neuladen, während ein Teil des Store-Workers noch lädt: wartende Anfragen melden keinen Fehler (4.8s)
+  -  428 [webkit] › e2e/start-hang.spec.ts:106:1 › Ein Teil des Store-Workers bricht beim Laden ab: ein wartender Befehl gelingt trotzdem
+  -  429 [webkit] › e2e/start-hang.spec.ts:126:1 › Der Store-Worker lädt beim ersten Mal nicht: ein zweiter startet, die Daten sind da
+  ✓  426 [webkit] › e2e/sync-assets.spec.ts:104:1 › Bild auf Gerät A → auf Gerät B sichtbar, Bytes identisch; Platzhalter, wenn die Datei nicht ladbar ist (16.9s)
+  ✓  431 [webkit] › e2e/sync-assets.spec.ts:169:1 › komprimierter Push aus dem Browser: Preflight erlaubt Content-Encoding, Server nimmt gzip an und antwortet gepackt (1.3s)
+  ✓  430 [webkit] › e2e/start-hang.spec.ts:141:1 › Dateien noch von einem endenden Fenster gehalten: warten statt leer im Speicher beginnen (12.5s)
+  ✓  432 [webkit] › e2e/team-links.spec.ts:12:1 › Links auf Agent, Squad und Routine wählen genau dieses Ding (2.7s)
+  ✓  434 [webkit] › e2e/ui-finish-team.spec.ts:9:3 › Kennzahlen und Vorlagen ohne Kacheln oder Rahmen (light) (6.5s)
+  ✓  433 [webkit] › e2e/team-skills.spec.ts:11:1 › Skills: importieren, ausschalten, öffnen (7.7s)
+  ✓  435 [webkit] › e2e/ui-finish-team.spec.ts:9:3 › Kennzahlen und Vorlagen ohne Kacheln oder Rahmen (dark) (4.7s)
 
-      1154 |   await expect.poll(() => target.getByTestId("mail-row-actions").evaluate((e) => getComputedStyle(e).opacity)).toBe("1");
-      1155 |   expect(await target.locator(".mail-row-time").evaluate((e) => getComputedStyle(e).visibility)).toBe("hidden");
-    > 1156 |   expect(await geometry()).toEqual(before);
-           |                            ^
-      1157 |   const end = (await target.locator(".mail-row-end").boundingBox())!;
-      1158 |   for (const b of await target.getByTestId("mail-row-actions").getByRole("button").all()) {
-      1159 |     const box = (await b.boundingBox())!;
-        at /home/runner/work/Based/Based/apps/web/e2e/mail.spec.ts:1156:28
-
-    Error Context: test-results/mail-Mail-Liste-eine-Zeile-bb39d-ante-nichts-verschiebt-sich-webkit/error-context.md
-
-  2 flaky
-    [webkit] › e2e/mail-real.spec.ts:56:1 › Mail mit Tasten gegen echten IMAP/SMTP: Leiste und Kopf fangen keine Tasten, Entwurf übersteht Neuladen, volles Postfach steht da 
-    [webkit] › e2e/mail.spec.ts:1114:1 › Mail-Liste: eine Zeile je Unterhaltung – gleiche Höhe, Zeit auf einer Kante, nichts verschiebt sich 
-  54 skipped
-  429 passed (20.7m)
+  8 skipped
+  427 passed (18.7m)

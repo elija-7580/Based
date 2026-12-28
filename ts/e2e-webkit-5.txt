@@ -1,61 +1,61 @@
-success 935e14f58647de46cf7cd03f3ffa2d3329f30567
-  ✓  435 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1512×940) (7.8s)
-  ✓  436 [webkit] › e2e/two-factor-company.spec.ts:221:1 › Frisches Gerät: Kollegin tritt über die Firma bei und sieht nur Freigegebenes (retry #1) (9.2s)
-  ✓  438 [webkit] › e2e/two-factor-company.spec.ts:280:1 › Seite des Servers mit dem Code zum Abtippen (Mac- und iPhone-App) (retry #1) (556ms)
-  -  439 [webkit] › e2e/phone-native-talk.spec.ts:36:1 › Notizen einer Besprechung schreibt man wie jeden Absatz, und nichts Aufgenommenes geht mit einer Auswahl verloren
-  -  440 [webkit] › e2e/phone-native-talk.spec.ts:64:1 › Aufnehmen läuft weiter, wenn man die Seite verlässt; danach stehen Transkript und Wiedergabe da
-  -  441 [webkit] › e2e/phone-native-talk.spec.ts:93:1 › Das Transkript steht mit Sprechern da, und ein Name gilt überall
-  -  442 [webkit] › e2e/phone-native-talk.spec.ts:109:1 › Wird die Seite gesperrt, während ein Blatt offen ist, schließt es, und nichts davon kommt noch an
-  -  443 [webkit] › e2e/phone-native-talk.spec.ts:124:1 › Ein Transkript ohne Besprechung zeigt weiter das Web
-  -  444 [webkit] › e2e/phone-native-talk.spec.ts:130:1 › Eine schnelle Notiz: Entwurf bleibt über das Schließen und das Ende der App, mit Datei gespeichert
-  -  445 [webkit] › e2e/phone-native-talk.spec.ts:159:1 › Eine Aufnahme, die nicht gesichert wurde, bleibt auch nach dem Wegwischen erreichbar
-  ✓  437 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1728×1000) (6.4s)
+success 3430a7d30b2389b272850357b9f70eb4cfc870c3
+  ✓  401 [webkit] › e2e/shortcuts.spec.ts:225:1 › Neue Seite: ⌘K gleich danach – Quick Find behält den Fokus, Esc schließt (2.8s)
+  ✓  402 [webkit] › e2e/sidebar-multi.spec.ts:45:1 › Esc und normaler Klick heben die Auswahl auf (3.2s)
+  ✓  403 [webkit] › e2e/shortcuts.spec.ts:245:1 › Neue Seite: sofort Getipptes geht nicht verloren (⌥⌘N, ⌘N, „+“), Enter und Weitertippen auch (4.2s)
+  ✓  404 [webkit] › e2e/sidebar-multi.spec.ts:59:1 › Eingeklappt: Zeiger auf „Show sidebar“ zeigt die Leiste des Bereichs schwebend (4.2s)
+  ✓  405 [webkit] › e2e/shortcuts.spec.ts:286:1 › Neue Seite: 20 Zeichen gleich nach ⌥⌘N kommen alle an (1.7s)
+  ✓  406 [webkit] › e2e/sidebar-multi.spec.ts:81:1 › Sammelmenü am unteren Rand (900 × 600) bleibt im Fenster (3.5s)
+  ✓  407 [webkit] › e2e/shortcuts.spec.ts:295:1 › Neue Seite: é ohne Tastendruck geht nie in die vorige Seite; zweimal ⌥⌘N – Text in der angezeigten Seite (3.7s)
+  ✓  408 [webkit] › e2e/squad-map.spec.ts:7:40 › Squad handoffs follow live work (light) (3.1s)
+  ✓  409 [webkit] › e2e/shortcuts.spec.ts:323:1 › Customize Create reorders by drag, assigns a direct action and resets (5.6s)
+  ✓  410 [webkit] › e2e/squad-map.spec.ts:7:40 › Squad handoffs follow live work (dark) (3.1s)
+  ✓  412 [webkit] › e2e/start-cost.spec.ts:35:1 › Start: Home fragt jeden Stand einmal ab, nicht nach jeder Nachricht neu (2.6s)
+  ✓  411 [webkit] › e2e/shortcuts.spec.ts:352:1 › Customize Create supports keyboard movement, free digits, cancellation and touch (3.4s)
+  ✓  413 [webkit] › e2e/start-cost.spec.ts:49:1 › Sync-Stand und Hinweise zeichnen Home nicht neu (2.8s)
+  -  415 [webkit] › e2e/start-cost.spec.ts:66:1 › Viele Wechsel zwischen den Bereichen lassen keine Knoten und Listener liegen
+  ✓  414 [webkit] › e2e/tabs.spec.ts:32:1 › zwei Browser-Tabs: Änderungen sofort im anderen, Store-Tab schließen, der andere speichert weiter (6.4s)
+  ✓  416 [webkit] › e2e/task-tracker.spec.ts:11:3 › Aufgaben-Tracker anlegen: Ansichten und Spalten (light) (4.2s)
+  ✓  418 [webkit] › e2e/task-tracker.spec.ts:11:3 › Aufgaben-Tracker anlegen: Ansichten und Spalten (dark) (4.0s)
+  ✓  417 [webkit] › e2e/tabs.spec.ts:77:1 › Tabs in der Shell: öffnen, wechseln, eigener Verlauf, umsortieren, schließen, nach dem Neuladen noch da @smoke (5.8s)
+  ✓  420 [webkit] › e2e/tabs.spec.ts:158:1 › Sync-Token nicht im Klartext: alter localStorage-Eintrag wird verschlüsselt übernommen (3.5s)
+(node:37332) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+{"t":"2026-12-28T12:42:23.567Z","level":"warning","category":"server","message":"access denied","client":"device 89a3acc4-f2ef-48b2-96a8-6348e9e6858b","path":"/two-factor/v1/start","attempts":1}
+  ✓  419 [webkit] › e2e/tasks.spec.ts:42:1 › Eingabe → Received → Plan → ausgeführt → Undo; Rückfrage; Neuladen (11.0s)
+  ✓  422 [webkit] › e2e/tasks.spec.ts:120:1 › Budget und Regeln in den Einstellungen; Unteragent über Budget → Vorschlag (2.7s)
+  ✓  423 [webkit] › e2e/tasks.spec.ts:153:1 › Plan-Graph: Vorschlag mit Wellen, Go ahead startet je Schritt einen Lauf (1.7s)
+  ✓  424 [webkit] › e2e/ui-finish-navigation.spec.ts:8:3 › Mail markiert nur den Ordner mit einer Fläche, Tasks richtet die Ziele an den Symbolen aus (light) (1.9s)
+  ✓  421 [webkit] › e2e/two-factor-company.spec.ts:105:1 › Besitzer: zweiten Faktor einschalten und Firmen-Login einrichten (13.2s)
+  ✓  425 [webkit] › e2e/ui-finish-navigation.spec.ts:8:3 › Mail markiert nur den Ordner mit einer Fläche, Tasks richtet die Ziele an den Symbolen aus (dark) (2.3s)
+{"t":"2026-12-28T12:43:36.293Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":1}
+  ✓  426 [webkit] › e2e/two-factor-company.spec.ts:187:1 › Frisches Gerät: Besitzer braucht den Code (6.6s)
+  ✓  427 [webkit] › e2e/home-scrollbar.spec.ts:9:1 › Voller Home mit sichtbarer Laufleiste: Inhalt und Eingabefeld teilen beide Kanten (5.9s)
+  ✓  428 [webkit] › e2e/two-factor-company.spec.ts:221:1 › Frisches Gerät: Kollegin tritt über die Firma bei und sieht nur Freigegebenes (5.7s)
+  ✓  429 [webkit] › e2e/two-factor-company.spec.ts:280:1 › Seite des Servers mit dem Code zum Abtippen (Mac- und iPhone-App) (335ms)
 
 
-  1) [webkit] › e2e/two-factor-company.spec.ts:221:1 › Frisches Gerät: Kollegin tritt über die Firma bei und sieht nur Freigegebenes 
+  1) [webkit] › e2e/daily-flows.spec.ts:466:1 › Home: Pfeile und D gelten sofort nach dem Wechsel hierher 
 
-    TimeoutError: locator.click: Timeout 15000ms exceeded.
-    Call log:
-      - waiting for getByRole('menuitem', { name: 'Sign out' })
-        - locator resolved to <div tabindex="-1" data-size="md" role="menuitem" data-align="center" data-density="balanced" data-astryx-pressable="" data-variant="destructive" class="astryx-item x78zum5 x6s0dn4 x1txdalj xw1s368 x1n2onr6 x15406qy xkvfbh3 xlr8y92 x11z29ks xli5ek3 xem8lmn xogcwkh x1t1ddl7 xziyay6 xz2mauf x1l7afqf x7ngsy6 x10ogxw0 xubczrd x18xnkjv x14e4jsf x6su2wr xif6eam x1ocadqd x1ukh9kf xrkptjy xjscm90 x1kec4ew x13r5q6d x1dn949c xw7rim2 xr9xsjc x1bxn267 x1osot8d xbkwwzw x10t12yn x1dn5vsf x1k57tk5 x1vidyx5 x1t137…>…</div>
-      - attempting click action
-        - waiting for element to be visible, enabled and stable
-        - element is not stable
-      - retrying click action
-        - waiting for element to be visible, enabled and stable
-        - element is visible, enabled and stable
-        - scrolling into view if needed
-        - done scrolling
-        - performing click action
-        - <div role="tree" class="tree" aria-label="Pages">…</div> intercepts pointer events
-      - retrying click action
-        - waiting 20ms
-        2 × waiting for element to be visible, enabled and stable
-          - element is not visible
-        - retrying click action
-          - waiting 100ms
-        27 × waiting for element to be visible, enabled and stable
-           - element is not visible
-         - retrying click action
-           - waiting 500ms
+    Error: expect(received).toBe(expected) // Object.is equality
 
+    Expected: 2
+    Received: 3
 
-      272 |     await shots(page, "member-page", browserName);
-      273 |     await page.getByTestId("member-account").getByRole("button").click();
-    > 274 |     await page.getByRole("menuitem", { name: "Sign out" }).click();
-          |                                                            ^
-      275 |     await page.getByRole("alertdialog").getByRole("button", { name: "Sign out" }).click();
-      276 |     await expect(page.getByRole("button", { name: "Open an existing workspace" })).toBeVisible({ timeout: 30_000 });
-      277 |   });
-        at /home/runner/work/Based/Based/apps/web/e2e/two-factor-company.spec.ts:274:60
-        at fresh (/home/runner/work/Based/Based/apps/web/e2e/two-factor-company.spec.ts:98:5)
-        at /home/runner/work/Based/Based/apps/web/e2e/two-factor-company.spec.ts:223:3
+    Call Log:
+    - Timeout 5000ms exceeded while waiting on the predicate
 
-    Error Context: test-results/two-factor-company-Frische-f9406-und-sieht-nur-Freigegebenes-webkit/error-context.md
+      476 |   await expect(page.getByTestId("home-approval")).toBeVisible();
+      477 |   await page.keyboard.press("d");
+    > 478 |   await expect.poll(() => waiting(page)).toBe(2);
+          |                                          ^
+      479 | });
+      480 |
+      481 | test("Calendar: die Pfeile blättern sofort nach dem Öffnen", async ({ page }) => {
+        at /home/runner/work/Based/Based/apps/web/e2e/daily-flows.spec.ts:478:42
 
-    Error Context: test-results/two-factor-company-Frische-f9406-und-sieht-nur-Freigegebenes-webkit/error-context.md
+    Error Context: test-results/daily-flows-Home-Pfeile-un-8ecb1-rt-nach-dem-Wechsel-hierher-webkit/error-context.md
 
   1 flaky
-    [webkit] › e2e/two-factor-company.spec.ts:221:1 › Frisches Gerät: Kollegin tritt über die Firma bei und sieht nur Freigegebenes 
-  17 skipped
-  423 passed (16.6m)
+    [webkit] › e2e/daily-flows.spec.ts:466:1 › Home: Pfeile und D gelten sofort nach dem Wechsel hierher 
+  9 skipped
+  418 passed (15.7m)
