@@ -91,7 +91,20 @@ function hiddenWords(el: Element): string {
   for (const x of copy.querySelectorAll(KEYS)) x.remove();
   return tidy(copy.textContent ?? "");
 }
-export const nameOf = (el: Element) => tidy(wordsOf(el)) || el.getAttribute("aria-label") || hiddenWords(el) || el.getAttribute("title") || "";
+/** Der Name samt Zwischenraum, wo Teile nebeneinander oder untereinander stehen: „#131 Export button“, nicht „#131Export button“. */
+function spaced(el: Element): string {
+  const kids = [...el.children].filter((x) => !x.matches(skip()) && !x.matches(FIELD));
+  if (!kids.length) return wordsOf(el);
+  const apart = /flex|grid|table-row/.test(getComputedStyle(el).display);
+  let out = "";
+  for (const node of el.childNodes) {
+    if (node.nodeType === Node.TEXT_NODE) out += node.nodeValue ?? "";
+    else if (node instanceof Element && node.tagName === "BR") out += "\n";
+    else if (node instanceof Element && kids.includes(node)) out += apart || !inline(node) ? ` ${spaced(node)} ` : spaced(node);
+  }
+  return out;
+}
+export const nameOf = (el: Element) => tidy(spaced(el)).replace(/ (?=[,;:)])/g, "") || el.getAttribute("aria-label") || hiddenWords(el) || el.getAttribute("title") || "";
 /** Angaben mit „·“ dazwischen. Nach einem ganzen Satz steht keiner: Dort begann sonst eine Zeile mit dem Punkt. */
 const joined = (texts: string[]) => texts.reduce((all, x) => all + (/[.!?…]$/.test(all) ? " " : " · ") + x);
 /** Der volle Name, wo der kurze allein nichts sagt („Connect“ in einer Liste von Diensten). */

@@ -3,7 +3,7 @@
 //
 // Whiteboard-Seite in der iPhone-App (BoardScreen.swift, BoardField.swift). Hier steht, was die Leisten zeigen: dieselben
 // Werkzeuge, Farben und Befehle wie in BoardView.tsx. Was auf der Fläche liegt, schickt boardFeed.ts daneben her.
-import { boardPagesWithoutCard, insertBoardPageCards, isShape, pageFormat, type WorkspaceStore } from "@based/core";
+import { boardPagesWithoutCard, insertBoardPageCards, isShape, type WorkspaceStore } from "@based/core";
 import {
   BOARD_TOOLS, boardCameras, boardInks, BoardPdfCache, BoardSession, BoardTextCache, boardTaskAt, COLOR_NAMES, FILL_COLORS, HIGHLIGHT_WIDTHS, highlightPalette, isEditTool, LINE_SHAPES, loadPresets,
   namedTheme, PDF_SOURCE, PEN_COLORS, PEN_WIDTHS, PRESETS_MAX, readBoardFiles, readBoardTheme, ROW_LABEL, samePreset, saveBoardFile, shellFonts, STROKE_COLORS, storePresets, watchAppearance, WIDTH_NAMES,
@@ -61,7 +61,7 @@ function hexes(inks: Record<string, string>): Record<string, string> {
   }));
 }
 
-/** Unübernommener Text eines gesperrten Boards, nur auf diesem Gerät: je Kennung des Geräts wie die angefangene Notiz (phone/noteDraft.ts). */
+/** Text eines Boards, den noch niemand übernommen hat, nur auf diesem Gerät: je Kennung des Geräts wie die angefangene Notiz (phone/noteDraft.ts). */
 export function boardDrafts(pageID: string): BoardDrafts | undefined {
   const device = isGuest() ? undefined : deviceNode.get(), at = `based:unsent-board:${device}:${pageID}`;
   if (!device) return undefined;
@@ -212,13 +212,13 @@ function Surface({ store, pageID, title, titles, onWeb, hand, place }: Props & {
       if (ctl.presenting === undefined) seen.current = at();
     },
     fit: () => { ctl.fit(); ctl.refresh(); },
-    // `null`: jetzt nicht (es lässt sich gerade nichts speichern), die Hülle behält ihn und fragt wieder. `undone`: Er lag da und wurde zurückgenommen.
+    // `null`: jetzt nicht (gesperrt, oder es lässt sich gerade nichts speichern), die Hülle behält ihn und fragt wieder. `undone`: Er lag da und wurde zurückgenommen.
     stroke: (s: BoardStroke) => {
       if (s.page !== pageID) return null;
       const saved = hand.stroke(s);
       if (saved === null) return null;
       feed.current?.flush();
-      if (!saved) return session.readOnly && !pageFormat(store, pageID).locked ? null : false;
+      if (!saved) return session.readOnly ? null : false;
       return session.byID.has(s.id) || "undone";
     },
     shape: (points: number[]) => hand.shape(points),

@@ -65,6 +65,12 @@ it("ein Formular, das in der Fläche aufgeht, sagt, wo es beginnt (F129)", () =>
   expect(sheet.sections.some((s) => s.form) || itemsOf(sheet).some((x) => "focus" in x)).toBe(false);
 });
 
+it("was in einem Knopf nebeneinander steht, klebt im Namen nicht zusammen", () => {
+  const view = read(`<button style="display:flex"><span>#131</span><span>Export button</span></button>
+    <button><div>Design</div><div>3 pages</div></button><button style="display:flex"><span>Sort</span><span>: Name</span></button><button><span>Un</span><b>do</b></button>`);
+  expect(itemsOf(view).map((x) => x.label)).toEqual(["#131 Export button", "Design 3 pages", "Sort: Name", "Undo"]);
+});
+
 it("mehrere Antworten bleiben mehrere", () => {
   const view = read(`<label for="a">Tags</label><select id="a" multiple><option value="x" selected>X</option><option value="y">Y</option><option value="z" selected>Z</option></select>`);
   const tags = named(view, "Tags");
