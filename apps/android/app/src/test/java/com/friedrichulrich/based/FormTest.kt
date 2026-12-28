@@ -8,7 +8,7 @@ import com.friedrichulrich.based.model.FormModel
 import com.friedrichulrich.based.model.PropertyModel
 import com.friedrichulrich.based.model.QrCode
 import com.friedrichulrich.based.model.Reader
-import com.friedrichulrich.based.ui.Draft
+import com.friedrichulrich.based.ui.ChatLine
 import com.friedrichulrich.based.ui.Spots
 import com.friedrichulrich.based.ui.Told
 import com.friedrichulrich.based.ui.dayTime
@@ -74,11 +74,11 @@ class FormTest {
         assertEquals("Other", merged("Other", "", listOf("Hello")))
         assertEquals("Other", merged("Other", "@Anna ", listOf("@An")))
         assertEquals("@Anna ", merged("@An", "@Anna ", listOf("@An")))
-        val told = ArrayList<String>(); val draft = Draft("Hello and")
-        draft.follow("", 5000, { text, at -> told += "$text|$at" }, listOf("Hello"))
-        assertEquals(" and", draft.text); assertEquals(listOf(" and|4"), told)
-        draft.follow("", 5000, { text, _ -> told += text }, listOf(" and"))
-        assertEquals("", draft.text); assertEquals("Only one's own words are told", 1, told.size)
+        val told = ArrayList<String>(); val line = ChatLine("Hello and")
+        line.follow("", listOf("Hello")) { text, at -> told += "$text|$at" }
+        assertEquals(" and", line.text); assertEquals(listOf(" and|4"), told)
+        line.follow("", listOf(" and")) { text, _ -> told += text }
+        assertEquals("", line.text); assertEquals("Only one's own words are told", 1, told.size)
     }
 
     @Test fun aRequestWithoutStateStandsThereToo() {

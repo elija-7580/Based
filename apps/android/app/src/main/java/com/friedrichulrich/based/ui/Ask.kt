@@ -137,58 +137,14 @@ class Draft(start: String = "") {
     val text: String get() = value.text
     val empty: Boolean get() = text.isBlank()
 
-    private var once = Once()
-    private var sent: String? = null
-    private var sentAt = 0L
-
-    fun put(next: String) { sent = null; once = Once(); if (next != text) value = TextFieldValue(next, TextRange(next.length)) }
-    /** True when this text may go. It stands here until the workspace has emptied the field, and a second tap would send it again. */
-    fun send(now: Long = SystemClock.uptimeMillis()): Boolean {
-        if (!once.may(text, now)) return false
-        sent = text
-        sentAt = now
-        return true
-    }
-    /** A text went a moment ago. "Stop" then stands where "Send" was, and the second tap of a double one must not end the answer. */
-    fun justSent(now: Long = SystemClock.uptimeMillis()) = now - sentAt < 600
-    /** As `put`, but what the hand wrote behind a text just sent stays when the workspace empties the field for that one.
-     *  `over`: what the workspace knew to stand here (`merged`). */
-    fun follow(next: String, now: Long = SystemClock.uptimeMillis(), typed: (String, Int) -> Unit, over: List<String>? = null) {
-        if (over != null) {
-            val left = merged(text, next, over)
-            if (left == next) { put(next); return }
-            sent = null
-            once = Once()
-            // What is left of one's own words the workspace has yet to hear.
-            val gone = text.length - left.length
-            if (gone > 0) type(TextFieldValue(left, TextRange((value.selection.start - gone).coerceAtLeast(0), (value.selection.end - gone).coerceAtLeast(0))), typed)
-            return
-        }
-        val old = sent
-        val rest = if (next.isEmpty() && old != null && now - sentAt < 2000 && text.startsWith(old)) text.substring(old.length) else ""
-        put(next)
-        if (rest.isNotEmpty()) type(TextFieldValue(rest, TextRange(rest.length)), typed)
-    }
+    fun put(next: String) { if (next != text) value = TextFieldValue(next, TextRange(next.length)) }
     /** `typed` gets the text and where the hand is, counted as JavaScript counts. */
     fun type(next: TextFieldValue, typed: (String, Int) -> Unit) {
         val changed = next.text != text
         value = next
         if (changed) typed(next.text, next.selection.end)
     }
-    /** Words that were spoken. They count as typed. */
-    fun dictate(next: String, hand: Int, typed: (String, Int) -> Unit) = type(TextFieldValue(next, TextRange(hand.coerceIn(0, next.length))), typed)
-    fun insert(more: String, typed: (String, Int) -> Unit) {
-        val at = value.selection.min
-        val before = text.substring(0, at)
-        val gap = if (before.isEmpty() || before.last().isWhitespace()) "" else " "
-        type(TextFieldValue(before + gap + more + text.substring(value.selection.max), TextRange(at + gap.length + more.length)), typed)
-    }
 }
-
-/** What stands in a field after the workspace has put something into it. `over` is what it knew to stand there. If it is
- *  something else, that was written meanwhile and stays; only what was sent goes from its beginning. */
-internal fun merged(text: String, put: String, over: List<String>): String =
-    if (text in over) put else if (put.isNotEmpty()) text else text.removePrefix(over.filter { text.startsWith(it) }.maxByOrNull { it.length }.orEmpty())
 
 /** A field without a frame of its own; it grows with its text. */
 @Composable
@@ -213,16 +169,16 @@ fun SendButton(enabled: Boolean, busy: Boolean = false, symbol: String = "arrow.
 @Composable
 fun ColumnScope.AskSheet(shell: Shell, model: AskModel) {
     val store = shell.store
-    val draft = remember { Draft(model.draft.text) }
-    val dictation = rememberDictation(shell, draft)
+    val line = remember { ChatLine(model.draft.text) }
+    val dictation = rememberDictation(shell, line)
     val once = remember { Once() }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { if (!model.asked && model.writable) { delay(200); runCatching { focus.requestFocus() } } }
     val typed = { text: String, cursor: Int -> store.act(Part.ask, "type", text, cursor) }
     /** What the field has taken over last. */
     val rev = remember { intArrayOf(model.draft.rev) }
-    LaunchedEffect(model.draft.rev) { if (rev[0] != model.draft.rev) { rev[0] = model.draft.rev; draft.follow(model.draft.text, over = model.draft.over, typed = typed) } }
-    SheetHead(if (model.asked) "" else model.title) { store.act(Part.ask, "close", model.key) }
+    LaunchedEffect(model.draft.rev) { if (rev[0] != model.draft.rev) { rev[0] = model.draft.rev; line.follow(model.draft.text, model.draft.over, typed) } }
+    SheetHead(if (model.asked) "" else model.title) { line.tell(typed); store.act(Part.ask, "close", model.key) }
     CompositionLocalProvider(LocalOpen provides { url ->
         // Everything else is a thing of Based or nothing at all, as in a conversation. The workspace knows which.
         if (leaves(url)) MainActivity.visit(shell.context, url.toUri()) else store.act(Part.ask, "link", url)
@@ -239,7 +195,7 @@ fun ColumnScope.AskSheet(shell: Shell, model: AskModel) {
                 }
                 if (model.sources.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Words("Sources", style = Type.sub.semi(), color = palette.quiet); Group(store, Part.ask, model.sources) }
             } else {
-                if (draft.text.isEmpty()) FigureDesk("call", "sky", height = 96.dp)
+                if (line.state.text.isEmpty()) FigureDesk("call", "sky", height = 96.dp)
                 Column(Modifier.alpha(if (model.writable) 1f else 0.4f)) { model.ideas.forEach { row -> RowLine(row, Modifier.press(model.writable && !model.sending) { store.tap(Part.ask, row) }.heightIn(min = 48.dp)) } }
             }
         }
@@ -257,10 +213,10 @@ fun ColumnScope.AskSheet(shell: Shell, model: AskModel) {
                 }
             }
             model.chips?.takeIf { it.isNotEmpty() }?.let { FieldChips(store, Part.ask, it) }
-            Field(draft, if (dictation.on) "Listening…" else model.placeholder, Modifier.padding(top = 9.dp, bottom = 5.dp).semantics { testTag = "native-ask-field" }, model.writable, focus = focus, typed = typed)
+            ChatLineField(line, if (dictation.on) "Listening…" else model.placeholder, Modifier.weight(1f, false).padding(top = 9.dp, bottom = 5.dp).semantics { testTag = "native-ask-field" }, model.writable, 6, focus, typed)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 model.menu?.takeIf { it.isNotEmpty() }?.let { FieldMenu(store, Part.ask, it) }
-                SignButton("at", "Mention", size = 21.dp, modifier = Modifier.padding(end = 2.dp), enabled = model.writable) { store.haptics.play(Haptics.Kind.Soft); draft.insert("@", typed); focus.requestFocus() }
+                SignButton("at", "Mention", size = 21.dp, modifier = Modifier.padding(end = 2.dp), enabled = model.writable) { store.haptics.play(Haptics.Kind.Soft); line.insert("@", typed); focus.requestFocus() }
                 Box(Modifier.weight(1f)) { model.about?.let { about ->
                     Box(Modifier.press(role = Role.Switch) { store.haptics.play(Haptics.Kind.Selection); store.act(Part.ask, "about") }.heightIn(min = 44.dp).clearAndSetSemantics { contentDescription = "About this page"; stateDescription = if (about.on) "On" else "Off"; role = Role.Switch; onClick { store.act(Part.ask, "about"); true } }, Alignment.Center) { Row(Modifier.heightIn(min = 36.dp).clip(CircleShape).background(if (about.on) palette.raised else Color.Transparent).padding(horizontal = 12.dp),
                         Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
@@ -268,8 +224,8 @@ fun ColumnScope.AskSheet(shell: Shell, model: AskModel) {
                         SignView(if (about.on) "doc.text.fill" else "doc.text", size = 17.dp, color = color); Words(about.title, style = Type.sub, color = color, lines = 1)
                     } }
                 } }
-                DictateButton(shell, dictation, draft, model.writable && !model.sending, typed = typed)
-                SendButton(!draft.empty && model.writable, model.sending) { dictation.stop(); if (draft.send()) store.act(Part.ask, "send", draft.text, rev[0]) }
+                DictateButton(shell, dictation, line, model.writable && !model.sending, typed = typed)
+                SendButton(!line.empty && model.writable, model.sending) { dictation.stop(); line.tell(typed); if (line.send()) store.act(Part.ask, "send", line.text, rev[0]) }
             }
         }
     }

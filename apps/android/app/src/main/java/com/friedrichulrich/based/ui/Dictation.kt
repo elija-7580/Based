@@ -232,7 +232,7 @@ class Dictation(private val context: Context, private val scope: CoroutineScope)
 
 /** Belongs to one field and ends with it, in the background, and when a recording takes the microphone. */
 @Composable
-fun rememberDictation(shell: Shell, draft: Draft): Dictation {
+fun rememberDictation(shell: Shell, line: ChatLine): Dictation {
     val scope = rememberCoroutineScope()
     val dictation = remember { Dictation(shell.context, scope) }
     DisposableEffect(dictation) {
@@ -249,16 +249,16 @@ fun rememberDictation(shell: Shell, draft: Draft): Dictation {
         app.registerActivityLifecycleCallbacks(watch)
         onDispose { app.unregisterActivityLifecycleCallbacks(watch); dictation.stop() }
     }
-    LaunchedEffect(draft.text) { dictation.changed(draft.text) }
+    LaunchedEffect(line.text) { dictation.changed(line.text) }
     LaunchedEffect(RecordingService.on) { if (RecordingService.on) dictation.stop() }
     return dictation
 }
 
 /** The microphone at a field one writes in. */
 @Composable
-fun DictateButton(shell: Shell, dictation: Dictation, draft: Draft, enabled: Boolean, start: () -> Unit = {}, typed: (String, Int) -> Unit) {
+fun DictateButton(shell: Shell, dictation: Dictation, line: ChatLine, enabled: Boolean, start: () -> Unit = {}, typed: (String, Int) -> Unit) {
     val context = shell.context
-    val go = { start(); dictation.toggle(draft.text, draft.value.selection.end) { text, hand -> draft.dictate(text, hand, typed) } }
+    val go = { start(); dictation.toggle(line.text, line.hand) { text, hand -> line.dictate(text, hand, typed) } }
     val allowed = rememberLauncherForActivityResult(RequestPermission()) { if (it) go() else dictation.refused() }
     Box(Modifier.size(44.dp).press(enabled) {
         shell.haptics.play(if (dictation.on) Haptics.Kind.Soft else Haptics.Kind.Medium)

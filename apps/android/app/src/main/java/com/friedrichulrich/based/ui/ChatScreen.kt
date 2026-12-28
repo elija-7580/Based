@@ -60,7 +60,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -388,12 +387,11 @@ fun QuietButton(label: String, modifier: Modifier = Modifier, color: Color = pal
 @Composable
 private fun Composer(shell: Shell, field: ChatModel.Field, hush: () -> Unit, sent: () -> Unit) {
     val store = shell.store
-    val draft = remember { Draft(field.draft.text) }
-    val dictation = rememberDictation(shell, draft)
+    val line = remember { ChatLine(field.draft.text) }
+    val dictation = rememberDictation(shell, line)
     var from by remember { mutableStateOf(field.draft) }
     val focus = remember { FocusRequester() }
     val manager = LocalFocusManager.current
-    var writing by remember { mutableStateOf(false) }
     // To the chat it was written in, even if another one opens at this moment.
     val typed = { text: String, cursor: Int -> store.act(Part.chat, "type", text, cursor, seat = from.id) }
     // Also with the same number: back from another screen the workspace counts from the start again.
@@ -402,43 +400,41 @@ private fun Composer(shell: Shell, field: ChatModel.Field, hush: () -> Unit, sen
         if (next == from) return@LaunchedEffect
         // Put in while one is writing ("Edit message", a command): the hand goes on from there.
         if (from.id == next.id && from.rev != next.rev && next.text.isNotEmpty()) runCatching { focus.requestFocus() }
-        val same = from.id == next.id
-        // Another chat: what is said now was not meant for it.
-        if (!same) dictation.stop()
+        if (from.id == next.id) { from = next; line.follow(next.text, next.over, typed); return@LaunchedEffect }
+        // Another chat: what is said now was not meant for it, and the last letters belong to the one before.
+        dictation.stop()
+        line.tell(typed)
         from = next
-        if (!same) draft.put(next.text)
-        else if (next.over == null) draft.follow(next.text, typed = typed)
-        else {
-            val known = draft.text in next.over
-            // Only a hand that is in the field has written on. If the workspace heard something else, it hears now what stands here.
-            val text = if (writing && next.over != null) merged(draft.text, next.text, next.over) else next.text
-            if (text != draft.text) { draft.put(text); if (!known) typed(text, text.length) } else if (known) draft.put(text)
-        }
+        line.other(next.text)
     }
+    // A letter typed just before leaving is told as well.
+    DisposableEffect(Unit) { onDispose { line.tell(typed) } }
     Column(Modifier.background(palette.ground).padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
-        if (field.suggest.isNotEmpty()) Column(Modifier.heightIn(max = 260.dp).card().verticalScroll(rememberScrollState()).semantics { testTag = "chat-suggestions" }) {
+        // The field below gets its height first.
+        if (field.suggest.isNotEmpty()) Column(Modifier.weight(1f, false).heightIn(max = 260.dp).card().verticalScroll(rememberScrollState()).semantics { testTag = "chat-suggestions" }) {
             field.suggest.forEach { row -> RowLine(row, Modifier.press { store.tap(Part.chat, row) }.heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 8.dp)) }
         }
         DictateFault(shell, dictation)
         Column(Modifier.background(palette.card, RoundedCornerShape(26.dp)).border(1.dp, palette.raised, RoundedCornerShape(26.dp)).padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 4.dp)) {
             if (field.chips.isNotEmpty()) FieldChips(store, Part.chat, field.chips)
-            Field(draft, if (dictation.on) "Listening…" else field.placeholder, Modifier.padding(vertical = 8.dp).onFocusChanged { writing = it.isFocused }.semantics { testTag = "chat-field" }, field.write, 7, focus = focus, typed = typed)
+            ChatLineField(line, if (dictation.on) "Listening…" else field.placeholder, Modifier.weight(1f, false).padding(vertical = 8.dp).semantics { testTag = "chat-field" }, field.write, 7, focus, typed)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (field.menu.isNotEmpty()) FieldMenu(store, Part.chat, field.menu)
-                SignButton("at", "Mention", size = 21.dp, enabled = field.write) { store.haptics.play(Haptics.Kind.Soft); draft.insert("@", typed); focus.requestFocus() }
+                SignButton("at", "Mention", size = 21.dp, enabled = field.write) { store.haptics.play(Haptics.Kind.Soft); line.insert("@", typed); focus.requestFocus() }
                 // The box takes the free room, so that a long name may use all of it.
                 Box(Modifier.weight(1f)) { field.model?.let { model ->
                     Row(Modifier.press(label = "Model") { store.haptics.play(Haptics.Kind.Soft); manager.clearFocus(); store.act(Part.chat, "model") }.heightIn(min = 44.dp).padding(horizontal = 4.dp).semantics { testTag = "chat-model" }, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
                         field.logo?.let { SignView(it, size = 18.dp) }; Words(model, Modifier.weight(1f, false), Type.sub, palette.quiet, 1); SignView("chevron.down", size = 13.dp, color = palette.quiet)
                     }
                 } }
-                DictateButton(shell, dictation, draft, field.write, hush, typed)
+                DictateButton(shell, dictation, line, field.write, hush, typed)
                 // While Based answers and nothing is written, it stops the answer.
-                if (field.running == true && draft.empty) Box(Modifier.size(44.dp).press { if (!draft.justSent()) { store.haptics.play(Haptics.Kind.Medium); store.act(Part.chat, "stop", seat = field.draft.id) } }.semantics { contentDescription = "Stop"; testTag = "chat-send" }, Alignment.Center) {
+                if (field.running == true && line.empty) Box(Modifier.size(44.dp).press { if (!line.justSent()) { store.haptics.play(Haptics.Kind.Medium); store.act(Part.chat, "stop", seat = field.draft.id) } }.semantics { contentDescription = "Stop"; testTag = "chat-send" }, Alignment.Center) {
                     Box(Modifier.size(36.dp).background(palette.text, CircleShape), Alignment.Center) { SignView("stop.fill", size = 17.dp, color = palette.ground) }
                 } else Box(Modifier.semantics { testTag = "chat-send" }) {
-                    SendButton(!draft.empty && field.send && field.write, label = if (field.running == true) "Queue message" else "Send") {
-                        if (draft.send()) { dictation.stop(); store.haptics.play(Haptics.Kind.Soft); store.act(Part.chat, "send", draft.text, from.rev, seat = from.id); manager.clearFocus(); sent() }
+                    SendButton(!line.empty && field.send && field.write, label = if (field.running == true) "Queue message" else "Send") {
+                        line.tell(typed)
+                        if (line.send()) { dictation.stop(); store.haptics.play(Haptics.Kind.Soft); store.act(Part.chat, "send", line.text, from.rev, seat = from.id); manager.clearFocus(); sent() }
                     }
                 }
             }
