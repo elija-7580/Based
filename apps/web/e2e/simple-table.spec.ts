@@ -305,3 +305,33 @@ test("Gelöscht wird die letzte Zeile nur mit der ganzen Tabelle", async ({ page
   await expect(page.locator(".bx2-table")).toHaveCount(1);
   expect((await text(page, id)).length).toBe(4);
 });
+
+test("Gesperrte Seite: lesen und kopieren geht, ändern nicht", async ({ page }) => {
+  const id = await open(page);
+  await page.evaluate(async (id) => {
+    const { store } = await (globalThis as unknown as { __based: Based }).__based.client.openPage(id);
+    const b = store.blocks.get(id)!;
+    store.transact("Lock page", (tx) => tx.put({ kind: "block", data: { ...b, props: { ...b.props, format: { locked: true } } } }));
+  }, id);
+  await expect(page.locator('[data-cell][contenteditable="true"]')).toHaveCount(0);
+  const before = await saved(page, id);
+  await cell(page, 2, 1).click();
+  await expect(grip(page, "row")).toHaveCount(0);
+  await expect(page.locator(".bx2-table-plus")).toHaveCount(0);
+  await page.keyboard.type("no");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press(mod("Backspace"));
+  expect(await saved(page, id)).toEqual(before);
+});
+
+test.describe("Touch", () => {
+  test.use({ hasTouch: true });
+  test("Tippen auf eine Zelle zeigt die Griffe, der Griff öffnet das Menü", async ({ page }) => {
+    const id = await open(page);
+    await cell(page, 2, 1).tap();
+    await grip(page, "row").tap();
+    await menu(page).getByRole("menuitem", { name: "Insert below" }).tap();
+    await expect.poll(async () => (await text(page, id)).length).toBe(5);
+    expect((await text(page, id))[3]).toEqual(["", "", "", ""]);
+  });
+});
