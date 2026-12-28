@@ -107,7 +107,8 @@ function Checklist({ client, state, ai, ready, onOpenPage, onNavigate, onChanged
       setText("");
     });
   };
-  const prepare = () => act("prepare", () => assignWithUndo(client, taskID!, { agentID: MAIN_AGENT_ID }, agentName(MAIN_AGENT_ID, state.agents?.agents ?? []), PREPARE));
+  // Ein gescheiterter oder zurückgenommener Lauf wird wiederholt: noch einmal zuweisen gälte als doppelt und täte nichts.
+  const prepare = () => act("prepare", () => run && !handed ? client.agents({ op: "retryRun", id: run.id, attempt: run.data.retryCount ?? 0 }) : assignWithUndo(client, taskID!, { agentID: MAIN_AGENT_ID }, agentName(MAIN_AGENT_ID, state.agents?.agents ?? []), PREPARE));
   const markDone = () => act("finish", async () => {
     const settled = onDone?.(taskID!);
     if (settled) await settled;
@@ -137,20 +138,24 @@ function Checklist({ client, state, ai, ready, onOpenPage, onNavigate, onChanged
     prepare: {
       title: "Let Based prepare it",
       detail: planned && prepared ? "The draft is in the task." : handed ? (run!.data.status === "needsYou" ? "Based has a question for you. Answer it above, under Needs you." : "Based is on it. The draft will be in the task.")
-        : run?.data.status === "failed" ? "That did not work. Open the run to see why and try again." : "Your main agent collects what it knows and writes a first draft into the task.",
+        : run?.data.status === "failed" ? "That did not work. Try again, or open the run to see why." : "Based collects what your workspace says about it and writes a first draft into the task.",
       aside: !planned || finished ? undefined
         : run?.data.status === "needsYou" ? undefined // beantwortet wird die Frage direkt über der Liste (NeedsYouRows)
         : prepared || handed ? (view.open ? undefined : <BasedButton label="Open task" variant="ghost" onClick={() => onOpenPage(taskID!)} />)
-        : run?.data.status === "failed" ? <BasedButton label="Open run" onClick={() => onNavigate({ name: "agent", id: run.id })} />
+        : run?.data.status === "failed" ? <>
+          <BasedButton label="Open run" variant="ghost" onClick={() => onNavigate({ name: "agent", id: run.id })} />
+          {ready ? <BasedButton label="Try again" busy={busy === "prepare"} onClick={() => void prepare()} /> : null}
+        </>
         : ready ? <BasedButton label="Prepare it" busy={busy === "prepare"} onClick={() => void prepare()} />
         : <BasedButton label="Set up a model" onClick={() => onNavigate({ name: "settings", page: "agents" })} />,
     },
     finish: {
-      title: view.open ? "Finish it today" : "Finish it the next day",
-      detail: finished ? undefined : view.open ? task?.title : ai ? "Read the draft, make it yours, tick it off." : "Open it, do it, tick it off.",
+      title: view.open || finished ? "Finish it today" : "Finish it the next day",
+      detail: finished ? undefined : view.open ? (ai && prepared ? "The draft is ready. Read it, make it yours, tick it off." : task?.title) : ai && run?.data.status !== "failed" ? "Read the draft, make it yours, tick it off." : "Open it, do it, tick it off.",
       aside: finished ? undefined : view.open ? <>
-        <BasedButton label="Open task" variant="ghost" onClick={() => onOpenPage(taskID!)} />
-        <BasedButton label="Mark done" busy={busy === "finish"} onClick={() => void markDone()} />
+        {/* Mit Entwurf ist zuerst er dran, abgehakt wird danach. */}
+        <BasedButton label="Open task" variant={ai && prepared ? "secondary" : "ghost"} onClick={() => onOpenPage(taskID!)} />
+        <BasedButton label="Mark done" variant={ai && prepared ? "ghost" : "secondary"} busy={busy === "finish"} onClick={() => void markDone()} />
       </> : <span className="t-meta">{view.opensAt === undefined || view.opensAt === dayStart(now, 1) ? "Tomorrow" : dayText.format(view.opensAt)}</span>,
     },
   };

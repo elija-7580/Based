@@ -158,6 +158,10 @@ test("noch am selben Tag erledigt oder gelöscht: neu planen; am nächsten Tag z
     await plan(page);
     await scripted(page, { text: "Draft: goals, open points, next steps." });
     await step(page, "prepare").getByRole("button", { name: "Prepare it" }).click();
+    // Mit Undo zurückgenommen, geht es noch einmal
+    await expect(page.getByText("Assigned to Main agent")).toBeVisible();
+    await page.getByRole("button", { name: "Undo" }).last().click();
+    await step(page, "prepare").getByRole("button", { name: "Prepare it" }).click();
     await expect(step(page, "prepare")).toHaveAttribute("data-done", "", { timeout: 15_000 });
     // Am selben Tag erledigt: der Worker stempelt mit der echten Uhr, also gilt hier „geplant heute“.
     const id = await taskID(page);
@@ -214,6 +218,12 @@ test("scheitert der Lauf, steht das da und der Weg zu ihm; der nächste Tag blei
     await expect(step(page, "finish").getByRole("button", { name: "Mark done" })).toBeVisible();
     await step(page, "prepare").getByRole("button", { name: "Open run" }).click();
     await expect(page.getByText("The model is out of credit.").first()).toBeVisible();
+    // Gleich hier noch einmal versuchen, ohne Umweg
+    await page.goto("/#home");
+    await scripted(page, { text: "Draft: goals, open points, next steps." });
+    await step(page, "prepare").getByRole("button", { name: "Try again" }).click();
+    await expect(step(page, "prepare")).toHaveAttribute("data-done", "", { timeout: 15_000 });
+    await expect(step(page, "finish")).toContainText("The draft is ready.");
   } finally { await close(); }
 });
 
