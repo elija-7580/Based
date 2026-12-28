@@ -182,6 +182,8 @@ const EFFECTS: Readonly<Record<string, string>> = {
   browser_handoff: "Take over the browser, do your part, then allow. The agent goes on from there.",
   calendar_invite: "Allowing sends calendar invitations to the guests.",
   workspace_calendar_delete_event: "Allowing deletes this event from Based Calendar. Any linked task stays.",
+  secret_ssh: "Allowing runs this command on the server with your saved sign-in. Based can't undo it.",
+  secret_send: "Allowing sends this request with your saved sign-in. Based can't undo it.",
   calendar_delete_event: "Allowing deletes the event from your calendar.",
 };
 

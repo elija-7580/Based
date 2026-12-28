@@ -187,7 +187,7 @@ export function installContextMenu(opts: ContextMenuOptions = {}, target: Window
     const info: ContextInfo = { target: el, editable, selection: selectionIn(editable), link: el.closest<HTMLAnchorElement>("a[href]") };
     const entries = contextEntries(info, clipboard);
     const at = { x: e.clientX, y: e.clientY };
-    const show = (list: MenuEntry[]) => { const all = tidyEntries(list); if (all.length) showMenu(all, at, { label: "Context menu", scrollWith: el }); };
+    const show = (list: MenuEntry[]) => { const all = tidyEntries(list); if (all.length) showMenu(all, at, { label: "Context menu", scrollWith: el, tall: true }); };
     // BSD-357: Wort unter dem Zeiger in einem bearbeitbaren Bereich – die Hülle prüft es (kurz, sonst ohne Vorschläge)
     const spot = opts.spelling && editable && !info.selection && !(editable instanceof HTMLInputElement && editable.type === "password") ? wordUnder(e.clientX, e.clientY, editable) : undefined;
     if (!spot || !opts.spelling) { show(entries); return; }

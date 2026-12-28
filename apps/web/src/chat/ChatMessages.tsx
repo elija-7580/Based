@@ -20,8 +20,9 @@ import { createContext, memo, useSyncExternalStore, useContext, useEffect, useMe
 import { BasedButton, BasedApproval, BasedIconButton } from "@based/ui/astryx";
 import { showMenu } from "@based/ui/native";
 import { StatusCircle, useSlices } from "@based/ui";
-import { activityOf, blocksOf, requestsByTurn, shownSteps, STEP_STATE, versionLabel } from "./answerView.js";
+import { activityOf, blocksOf, requestsByTurn, secretAskIDs, shownSteps, STEP_STATE, versionLabel } from "./answerView.js";
 import { ChatRequests } from "./ChatRequests.js";
+import { SecretAsks } from "../secrets/SecretAsks.js";
 import type { StoreClient } from "../worker/client.js";
 import { acpKind, approvalDetail, basedTool, isCommand, plainOutput, stepPage, stepTarget, targetName, waitingTarget, type StepGroup } from "./steps.js";
 import { Icon } from "../icons.js";
@@ -111,6 +112,8 @@ interface TurnActions {
   /** `shown`: der Text der Fassung, die gerade zu sehen ist, wenn es nicht die neueste ist. */
   rewrite?: ((ordinal: number, kind: RewriteKind, shown?: string) => void) | undefined;
   fork?: ((ordinal: number) => void) | undefined;
+  /** Um diese Zugänge hatte die letzte Antwort gebeten, jetzt sind sie da: der Agent kann weitermachen. */
+  handedOver?: ((names: readonly string[]) => void) | undefined;
   /** Antwort als Seite im Workspace ablegen (Recherche-Berichte, Entwürfe). */
   savePage?: ((ordinal: number, shown?: string) => void) | undefined;
   /** Aus diesem Austausch einen Skill machen (Vorlage für später, nach Odysseus' Skill-Extraktion). */
@@ -347,7 +350,7 @@ function MessageAbout({ about }: { about: { key: string; label: string } }) {
   return <a className="t-meta chat-about" href={`#${routeToHash(route)}`} title={about.label} data-testid="message-about">About {about.label}</a>;
 }
 
-const AssistantTurn = memo(function AssistantTurn({ item, active, reconnecting, interrupted, start, last, approvals, onAnswer, onRetry, ordinal, undo, actions, client, requests, onGrow }: { onGrow: () => void; client: StoreClient | undefined; /** Rückfragen dieser Antwort, die noch oder zuletzt hier stehen, durch Leerzeichen getrennt (als Text, damit `memo` greift). */ requests: string; item: Extract<TranscriptItem, { kind: "assistant" }>; active: boolean; reconnecting: boolean; interrupted: boolean; start: number | undefined; last: boolean; approvals: readonly PendingApproval[]; undo: ToolUndo | undefined; onAnswer: (id: string, ok: boolean) => void; onRetry: () => void; ordinal: number; actions: TurnActions | undefined }) {
+const AssistantTurn = memo(function AssistantTurn({ item, active, reconnecting, interrupted, start, last, approvals, onAnswer, onRetry, ordinal, undo, actions, client, requests, secrets, onGrow }: { /** Bitten um einen Zugang, wie `requests`. */ secrets: string; onGrow: () => void; client: StoreClient | undefined; /** Rückfragen dieser Antwort, die noch oder zuletzt hier stehen, durch Leerzeichen getrennt (als Text, damit `memo` greift). */ requests: string; item: Extract<TranscriptItem, { kind: "assistant" }>; active: boolean; reconnecting: boolean; interrupted: boolean; start: number | undefined; last: boolean; approvals: readonly PendingApproval[]; undo: ToolUndo | undefined; onAnswer: (id: string, ok: boolean) => void; onRetry: () => void; ordinal: number; actions: TurnActions | undefined }) {
   const turn = item.turn;
   const render = (text: string) => <AnswerMarkdown text={text} streaming={false} />;
   const { turnExtras } = useContext(AnswerHooksContext);
@@ -362,7 +365,7 @@ const AssistantTurn = memo(function AssistantTurn({ item, active, reconnecting, 
   const usage = usageLine({ ...turn.usage, costUSD: turn.usage.costUSD || turn.costUSD || 0 });
   const meta = viewing ? viewing.model ?? "" : [turn.model, usage].filter(Boolean).join(" · ");
   const plain = turn.done && !viewing && turn.parts.every(p => p.kind === "text");
-  const nothing = turn.done && !viewing && !turn.error && !turn.stopped && !interrupted && !requests && !turn.notices.length && turn.parts.every((p) => p.kind === "thinking" || (p.kind === "text" && !p.text.trim()));
+  const nothing = turn.done && !viewing && !turn.error && !turn.stopped && !interrupted && !requests && !secrets && !turn.notices.length && turn.parts.every((p) => p.kind === "thinking" || (p.kind === "text" && !p.text.trim()));
   return (
     <ChatMessage sender="assistant">
       <div className="chat-answer" data-testid="assistant-message" data-done={turn.done ? "" : undefined} data-last={last ? "" : undefined}>
@@ -385,6 +388,7 @@ const AssistantTurn = memo(function AssistantTurn({ item, active, reconnecting, 
               : <AnswerMarkdown text={p.text} streaming={p.status === "running"} />}</div> : null;
           })}
           {client && requests ? <ChatRequests client={client} ids={requests.split(" ")} live={active} onShown={last ? onGrow : undefined} /> : null}
+          {secrets && !active ? <SecretAsks ids={secrets.split(" ")} onShown={last ? onGrow : undefined} onDone={last ? actions?.handedOver : undefined} /> : null}
           {!actions && !turn.done && turn.parts.length === 0 ? <span className="t-meta chat-pending" role="status">Based is thinking…</span> : null}
           {turn.notices.map((n, i) => <p key={i} className="t-meta">{n}</p>)}
           {turn.error && turn.stopped ? <p className="t-meta" data-testid="stopped">Stopped.</p> : null}
@@ -436,16 +440,17 @@ function useSteady(p: { onGrow: (() => void) | undefined; actions: MessageAction
   now.current = p;
   const calls = useMemo(() => ({ onAnswer: (id: string, ok: boolean) => now.current.onAnswer(id, ok), onRetry: () => now.current.onRetry(), onGrow: () => now.current.onGrow?.(), run: (token: string) => now.current.undo?.run(token) }), []);
   const { actions: a, undo } = p;
-  const any = !!a, edit = !!a?.edit, rewrite = !!a?.rewrite, schedule = !!a?.schedule, fork = !!a?.fork, savePage = !!a?.savePage, saveSkill = !!a?.saveSkill;
+  const any = !!a, edit = !!a?.edit, rewrite = !!a?.rewrite, schedule = !!a?.schedule, fork = !!a?.fork, savePage = !!a?.savePage, handedOver = !!a?.handedOver, saveSkill = !!a?.saveSkill;
   const actions = useMemo<TurnActions | undefined>(() => any ? {
     current: () => now.current.actions,
     ...(edit ? { edit: (n: number) => now.current.actions?.edit?.(n) } : {}),
     ...(rewrite ? { rewrite: (n: number, kind: RewriteKind, shown?: string) => now.current.actions?.rewrite?.(n, kind, shown) } : {}),
     ...(schedule ? { schedule: (text: string) => now.current.actions?.schedule?.(text) } : {}),
+    ...(handedOver ? { handedOver: (names: readonly string[]) => now.current.actions?.handedOver?.(names) } : {}),
     ...(fork ? { fork: (n: number) => now.current.actions?.fork?.(n) } : {}),
     ...(savePage ? { savePage: (n: number, shown?: string) => now.current.actions?.savePage?.(n, shown) } : {}),
     ...(saveSkill ? { saveSkill: (n: number, shown?: string) => now.current.actions?.saveSkill?.(n, shown) } : {}),
-  } : undefined, [any, edit, rewrite, schedule, fork, savePage, saveSkill]);
+  } : undefined, [any, edit, rewrite, schedule, handedOver, fork, savePage, saveSkill]);
   const results = undo?.results, session = undo?.session;
   const steadyUndo = useMemo<ToolUndo | undefined>(() => results && { results, session, run: calls.run }, [results, session, calls]);
   return { ...calls, actions, undo: steadyUndo };
@@ -505,7 +510,7 @@ export function ChatMessages({ chat, items, running, reconnecting = false, resum
     ordinals.push(m);
     return m;
   }, 0);
-  const requests = client ? requestsByTurn(items) : [];
+  const requests = client ? requestsByTurn(items) : [], secrets = client ? requestsByTurn(items, secretAskIDs) : [];
   // Ein langes Gespräch steht zuerst mit den neuesten Nachrichten da; die älteren kommen gleich danach darüber dazu,
   // ohne dass sich das Sichtbare bewegt (WebKit hält die Rollstelle nicht selbst).
   const list = useRef<HTMLDivElement>(null);
@@ -522,7 +527,7 @@ export function ChatMessages({ chat, items, running, reconnecting = false, resum
         const active = running && !item.turn.done && end;
         return <AssistantTurn key={item.id} item={item} active={active} reconnecting={reconnecting && active} interrupted={resumable && !running && !item.turn.done && end} start={active ? lastPrompt?.at : undefined} last={i === lastAssistant && end}
           approvals={end && approvals.some((a) => item.turn.parts.some((p) => p.id === a.call.id)) ? approvals : NO_APPROVALS} onAnswer={steady.onAnswer} onRetry={steady.onRetry} ordinal={ordinals[i]!} undo={steady.undo} actions={steady.actions}
-          client={client} requests={requests[i]?.join(" ") ?? ""} onGrow={steady.onGrow} />;
+          client={client} requests={requests[i]?.join(" ") ?? ""} secrets={secrets[i]?.join(" ") ?? ""} onGrow={steady.onGrow} />;
       })}
     </ChatMessageList>
     </StepTitles>
