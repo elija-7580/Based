@@ -14,7 +14,8 @@ const PHOTOS = process.env.BASED_SCREENSHOTS === "1";
 
 const whole = async (page: Page, el: Locator) => {
   await expect(el).toBeVisible();
-  await expect(el).toBeInViewport({ ratio: 1 });
+  // WebKit rundet halbe Pixel am Rand (0,9996).
+  await expect(el).toBeInViewport({ ratio: 0.99 });
   expect(await el.evaluate((x) => x.scrollWidth <= x.clientWidth + 1)).toBe(true);
   await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))));
 };
