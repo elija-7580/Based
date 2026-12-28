@@ -3,6 +3,7 @@
 //
 // Einfache Tabelle, bedient wie in Notion: schreiben mit Formatierung, wählen, ziehen, Breiten, Menüs, Zwischenablage.
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { test as stored } from "./replay/fixture.js"; // WebKit behält Daten beim Neuladen nur mit eigenem Profil
 
 const ROWS: unknown[][] = [
   ["Title", "Author", "Mood", "Notes"],
@@ -72,7 +73,7 @@ async function clip(page: Page, type: "copy" | "cut" | "paste", data: Record<str
   }, [type, data] as const);
 }
 
-test("Schreiben: Formatierung bleibt, ⌘B, Inline-Markdown, Rückgängig und Neuladen", async ({ page }) => {
+stored("Schreiben: Formatierung bleibt, ⌘B, Inline-Markdown, Rückgängig und Neuladen", async ({ page }) => {
   const id = await open(page);
   // Fett und Link stehen auch beim Bearbeiten da
   await expect(cell(page, 2, 3).locator(".bx2-b")).toHaveText("map");
@@ -201,7 +202,7 @@ test("Griffe: Klick öffnet das Menü, Ziehen verschiebt Zeile und Spalte", asyn
   expect((await text(page, id))[0]).toEqual(["Author", "Mood", "Title", "Notes"]);
 });
 
-test("Spaltenbreite ziehen und zurücksetzen, Kopfspalte über das Blockmenü", async ({ page }) => {
+stored("Spaltenbreite ziehen und zurücksetzen, Kopfspalte über das Blockmenü", async ({ page }) => {
   const id = await open(page);
   const before = (await cell(page, 0, 1).boundingBox())!.width;
   await cell(page, 1, 1).hover();

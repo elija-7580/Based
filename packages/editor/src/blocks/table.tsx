@@ -459,14 +459,20 @@ export function TableBlock({ block: b, store, ctrl, props, editable, notify, ato
     if (!el.contains(t)) { e.preventDefault(); focusCell(row, col); }
     let cells = false;
     const mine = corner(row, col);
+    // WebKit zieht seine Textauswahl beim Ziehen weiter und setzt damit die Schreibmarke zurück in eine Zelle, die Auswahl wäre
+    // weg (preventDefault hält es nicht auf). Solange gewählt wird, sind die Zellen deshalb nicht beschreibbar.
+    const picking = (on: boolean) => {
+      wrap.current?.toggleAttribute("data-picking", on);
+      table.current?.querySelectorAll<HTMLElement>("[data-cell]").forEach((c) => { c.contentEditable = String(!on); });
+    };
     const pick = ({ x, y }: { x: number; y: number }) => {
       const over = cellUnder(doc().elementFromPoint(x, y));
       if (!over || !table.current!.contains(over.el) || (!cells && over.row === row && over.col === col)) return;
-      if (!cells) wrap.current!.setAttribute("data-picking", "");
+      if (!cells) picking(true);
       cells = true;
       choose("cells", mine, corner(over.row, over.col));
     };
-    startDrag(e, { scroll: scroll.current, move: pick, end: () => wrap.current?.removeAttribute("data-picking") });
+    startDrag(e, { scroll: scroll.current, move: pick, end: () => { if (cells) picking(false); } });
   };
   // Links im Text: ⌘-Klick öffnet sie, ein einfacher Klick setzt beim Schreiben die Schreibmarke
   const onClick = (e: React.MouseEvent) => {
