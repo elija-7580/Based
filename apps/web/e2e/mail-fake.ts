@@ -31,6 +31,8 @@ export interface MailFakeOptions {
   correspondents?: boolean;
   /** Server mit Erinnerungen, VIP, Blockieren und Abbestellen; dazu eine Mail mit Bild, Tabelle und PDF zum Ansehen. */
   marks?: boolean;
+  /** In „Drafts“ liegt ein Entwurf unter einer anderen eigenen Adresse, und einer mit unfertigem Empfänger. */
+  otherAddress?: boolean;
   /** Termineinladungen: eine offene, die `cancelInvite` absagt, und die Antwort eines Gasts. */
   invites?: boolean;
   /** Das HTML dazu (die Funktion kommt ohne äußere Namen aus – der Test reicht `SIGNATURE_HTML` herein). */
@@ -127,6 +129,11 @@ export function installMailFake(opts: MailFakeOptions) {
   add({ threadId: "t-news", from: p("The Weekly Brief", "hello@weeklybrief.example"), subject: "This week: five ideas for calmer mornings", date: now - 9 * HOUR, accountId: "home", remoteImages: true,
     text: "View in browser https://weeklybrief.example/v/8841?utm=mail\nFive ideas https://weeklybrief.example/c/1?utm=mail\nRead more https://weeklybrief.example/c/2?utm=mail\nUnsubscribe https://weeklybrief.example/u/8841",
     html: "<table width=\"100%\" bgcolor=\"#f4f1ea\"><tr><td align=\"center\"><table width=\"560\" style=\"background:#ffffff;color:#222222\"><tr><td><img src=\"https://weeklybrief.example/head.png\" width=\"560\" height=\"120\" alt=\"The Weekly Brief\"></td></tr><tr><td style=\"padding:24px;font-family:Georgia,serif\"><h1 style=\"margin:0 0 12px\">Five ideas for calmer mornings</h1><p>Start with the window open. Leave the phone in the hall. Write three lines before reading anything.</p><p><a href=\"https://weeklybrief.example/c/1\">Read the whole piece</a></p><img src=\"https://weeklybrief.example/photo.jpg\" width=\"512\" height=\"240\" alt=\"A desk by a window\"><img src=\"https://weeklybrief.example/open.gif?u=8841\" width=\"1\" height=\"1\" alt=\"\"></td></tr></table></td></tr></table>" });
+  if (opts.otherAddress) {
+    const own = { name: "Ann", address: "ann@own.example" };
+    add({ threadId: "t-own", from: own, to: [], subject: "Workshop in spring", date: now - 5 * HOUR, folder: "Drafts", text: "Hello,\n\nI would like to join the workshop in spring. Is there still a place?\n\nAnn" });
+    add({ threadId: "t-unfinished", from: own, to: [{ address: "dana" }], subject: "Unfinished address", date: now - 6 * HOUR, folder: "Drafts", text: "Hi Dana" });
+  }
   if (opts.marks) {
     messages[messages.length - 1]!.unsubscribe = { how: "request", to: "weeklybrief.example" };
     add({ threadId: "t-plans", from: mara, subject: "Floor plan and room list", date: now - 1 * HOUR, text: "Hi Ann,\n\nhere is the floor plan, the list of rooms and the contract. Tell me which room you would like.\n\nMara",
@@ -247,7 +254,7 @@ export function installMailFake(opts: MailFakeOptions) {
     dismissReply: () => { reviewWaiting = false; bump(); },
     sendReviewed: () => { reviewWaiting = false; bump(); },
     accounts: () => withUnread().map((a, index) => ({
-      ...a, ...(opts.marks ? { followUps: !noFollowUps.has(a.id), reminders: messages.filter((m, i) => m.accountId === a.id && reminders.get(m.threadId)?.due === false && messages.findIndex((x) => x.threadId === m.threadId) === i).length } : {}), ...(index === 0 && reviewWaiting ? { replyReviewCount: 1 } : {}),
+      ...a, ...(opts.otherAddress ? { sendAs: true } : {}), ...(opts.marks ? { followUps: !noFollowUps.has(a.id), reminders: messages.filter((m, i) => m.accountId === a.id && reminders.get(m.threadId)?.due === false && messages.findIndex((x) => x.threadId === m.threadId) === i).length } : {}), ...(index === 0 && reviewWaiting ? { replyReviewCount: 1 } : {}),
       ...(opts.scheduled ? { delivery: {
         pending: Array.from(jobs.values()).filter(j => j.entry.accountId === a.id && j.entry.state === "queued").length, attention: 0,
       } } : {}),
@@ -335,16 +342,16 @@ export function installMailFake(opts: MailFakeOptions) {
       for (const m of messages) if (chosen.includes(m.id)) { const old = m.id; m.folder = path(to); m.id = `m${++n}`; aliases.set(old, m.id); }
       bump();
     },
-    send: (input: { accountId: string; to: Addr[]; cc?: Addr[]; subject: string; text: string; html?: string; replyTo?: string }) => {
+    send: (input: { accountId: string; from?: Addr; to: Addr[]; cc?: Addr[]; subject: string; text: string; html?: string; replyTo?: string }) => {
       control.sent.push(input);
       const re = messages.find((m) => m.id === input.replyTo);
       if (re) re.answered = true;
       add({ threadId: re?.threadId ?? `t-sent-${n}`, accountId: input.accountId, from: me[input.accountId] ?? me.work!, to: input.to, cc: input.cc ?? [], subject: input.subject, text: input.text, date: Date.now(), folder: "Sent" });
       bump();
     },
-    saveDraft: (input: { accountId: string; to: Addr[]; subject: string; text: string; html?: string; replyTo?: string }) => {
+    saveDraft: (input: { accountId: string; from?: Addr; to: Addr[]; subject: string; text: string; html?: string; replyTo?: string }) => {
       control.drafts.push(input);
-      add({ threadId: messages.find((m) => m.id === input.replyTo)?.threadId ?? `t-draft-${n}`, accountId: input.accountId, from: me[input.accountId] ?? me.work!, to: input.to, subject: input.subject, text: input.text, ...(input.html ? { html: input.html } : {}), date: Date.now(), folder: "Drafts" });
+      add({ threadId: messages.find((m) => m.id === input.replyTo)?.threadId ?? `t-draft-${n}`, accountId: input.accountId, from: input.from ?? me[input.accountId] ?? me.work!, to: input.to, subject: input.subject, text: input.text, ...(input.html ? { html: input.html } : {}), date: Date.now(), folder: "Drafts" });
       bump();
     },
   };

@@ -227,3 +227,29 @@ The [official MCP tool list](https://developers.notion.com/guides/mcp/mcp-suppor
 A change requires a single-use approval in the live view. A connected agent can propose one change, even in free mode. Review local or server proposals from Open Notion. Proposals are temporary and can expire on restart or disconnect. Before writing, Based reads the page again and compares the returned content and properties. MCP has no atomic compare-and-set. A simultaneous remote change between that read and the write remains possible.
 
 If Notion refuses a change, correct the draft and approve it again. A rate limit may require a wait. After an uncertain delivery, Based checks the current page and blocks further writes on that connection if the result is still unclear. Never retry a creation without checking its parent in Notion first.
+
+## Passwords and keys for agents
+
+An agent that needs a password, API key, token or SSH key asks for it with `secret_request`. The user types it into a
+protected field below the answer (or adds it under **Settings → Connections → Passwords and keys**), and only the Based
+server keeps it (`apps/server/src/secrets.ts`, sealed with AES-256-GCM). The agent names the saved sign-in and what it wants
+to do; the server signs in.
+
+| Tool | What it does | Asks the user |
+| --- | --- | --- |
+| `secret_list` | names, places and kinds, never a value | no |
+| `secret_request` | ask for one, for exactly one host | the field is the question |
+| `secret_get` | GET to the saved host over HTTPS | no |
+| `secret_send` | POST, PUT, PATCH, DELETE to the saved host | yes, unless allowed for this entry |
+| `secret_ssh` | one command on the saved server | yes, unless allowed for this entry |
+
+- A value is bound to its place (protocol, host, port, user). A tool cannot name another host, and redirects are not followed.
+- An SSH sign-in is tried before it is saved. The server's fingerprint is remembered then; if it changes, nothing is sent.
+  The first connection trusts the server it finds, so compare the fingerprint in the settings if that matters.
+- An approval covers the exact call and the exact version of the sign-in. Replacing the key voids open approvals.
+- Known values are removed from every output, also as Base64 or URL-encoded. This is a safety net, not a guarantee: whoever may
+  run commands on a server can print what is stored there in another form.
+- Chats with a plan, runs on the server and chats with an API key get the same tools. External MCP programs and agents with a
+  restricted list of connections do not. Values are never entered from a device that is only paired.
+- `SecretStore.reveal` is the only place a value comes out. A vault such as Vaultwarden would be a second source there.
+  `deploy/private-actions` (PR 287) stays the stricter, separate way with a passkey per action.

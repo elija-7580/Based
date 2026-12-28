@@ -385,6 +385,18 @@ describe("MailService: Aktionen", () => {
     expect(box.sent).toEqual([]);
     expect((await service.threads({ folder: "drafts" })).threads.map((t) => [t.subject, t.snippet])).toEqual([["Idea", "to be continued"]]);
   });
+
+  it("andere eigene Adresse: steht in Kopf und Umschlag, im Entwurf wie beim Senden; ohne Angabe gilt das Konto", async () => {
+    const { service, box, account } = track(await connected({}, seed));
+    expect((await service.accounts())[0]!.sendAs).toBe(true);
+    const from = { name: "Alex", address: "alex@own.example" }, to = [{ address: "ann@example.org" }];
+    await service.saveDraft({ accountId: account.id, from, to: [], subject: "Idea", text: "later" });
+    expect(box.folder("Drafts").messages[0]!.raw.toString("utf8")).toMatch(/^From: "?Alex"? <alex@own\.example>$/m);
+    await service.send({ accountId: account.id, from, to, subject: "Idea", text: "now" });
+    await service.send({ accountId: account.id, to, subject: "Plain", text: "now" });
+    expect(box.sent.map((m) => m.from)).toEqual(["alex@own.example", account.email]);
+    expect(box.sent[0]!.raw.toString("utf8")).toMatch(/^From: "?Alex"? <alex@own\.example>$/m);
+  });
 });
 
 describe("MailService: Verbindung", () => {

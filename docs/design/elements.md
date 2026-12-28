@@ -89,6 +89,7 @@ ersetzt sie die Liste.
 Block liegt ganz in einem Kasten mit runden Ecken (`radius-sm`, 7 % `ink`), nie nur eine Linie links. Menüs am Desktop
 sind auf Apple-Systemen Glas: `glass-fill` deckt 60 %, dahinter Unschärfe; die Seite scheint durch. Mehrere
 ausgewählte Blöcke hintereinander bilden einen Kasten. Tests: `e2e/marquee.spec.ts`, `e2e/page-work.spec.ts`.
+Ein Rechtsklick-Menü zeigt alle Befehle auf einmal und scrollt erst am Fensterrand (`tall`); Auswahllisten scrollen früher.
 
 **12 · Eine beschriftete Leiste mit festen Plätzen.** Links steht eine einzige Leiste (`sidebar`, der einzige getönte
 Streifen) mit sieben Bereichen in Worten: Home, Inbox, Tasks, Calendar, Mail, Agents, Library (Elija, 24. 12. 2026:
@@ -987,6 +988,8 @@ Die Tabellenzeile verwendet am Ende für die Tastatureingabe ein `BasedField` mi
 
 Die Leiste verteilt ihre Orte gleichmäßig. Search öffnet dieselbe Suche wie ⌘K und zeigt dort die übrigen Orte (siehe „Telefon“ Punkt 6). Home, Inbox, Mikrofon, Tasks sofern verfügbar und Search erhalten jeweils mindestens die Berührungsfläche `--phone-hit`, auch auf kleinen Telefonen. Bestehende Schriftwahl und Sicherheitsabstände gelten weiter.
 
+Quick Find lernt wie Alfred (28. 12. 2026): Was man zu einer Eingabe öffnet, steht beim nächsten Mal zu derselben Eingabe oben, vier Wochen lang und nur auf diesem Gerät (`shell/searchHabits.ts`). Oft Geöffnetes rückt vor, aber nie vor einen genau so heißenden Titel. Befehle, die Agenten beauftragen, lernt es nicht. Anfangsbuchstaben finden Titel („bkf“) und werden markiert. Zwischen zwei Buchstaben wird die Liste nie leer: Das Vorige bleibt höchstens 200 ms ganz stehen, danach nur, was noch passt. Enter wartet auf die Treffer der Eingabe.
+
 Quick Find verwendet auf dem Telefon einen `BasedIconButton` „Close search“ neben dem Suchfeld. Die Tastenerklärungen gehören zur Desktopansicht. Esc und der Tipp auf den Hintergrund bleiben verfügbar. Die Fläche zum Schließen verwendet dasselbe Mindestmaß wie die Navigation.
 
 ### 17.12. · Aufnahme und Ablage (J3, O03)
@@ -1228,6 +1231,24 @@ immer da, bei Einzelnem auch, was das Erlauben auslöst. Endgültig löschen, se
 dem Text des Agenten, und die Antwort gilt nur der Fassung, die zu sehen war (`revision`). Danach steht je Ergebnis eine Zeile
 („Allowed“, „Denied“, „Didn’t work“). Dieselbe Rückfrage steht nur unter der letzten Antwort, die sie nennt.
 Der Verlauf rollt über die ganze Breite der Fläche; die Bildlaufleiste liegt an ihrem Rand, nicht mitten im Fenster.
+
+### Zugang im Chat (28.12.2026)
+
+Braucht ein Agent ein Passwort, einen Token oder einen SSH-Schlüssel, bittet er mit `secret_request`. Unter seiner fertigen
+Antwort steht dann das geschützte Feld (`SecretAskCard` in `secrets/SecretForm.tsx`), ohne Kasten und ohne den Fokus zu nehmen:
+
+- `StatusCircle` „needs“, „Sign-in needed: Name“, darunter der Grund des Agenten. **Wofür der Zugang gilt, kommt vom Server**
+  und steht halbfett über den Knöpfen, nie nur im Text des Agenten.
+- Ein `BasedField` vom Typ `password` nimmt Schlüssel und Passwort; bei SSH darunter „Choose key file…“. Die Passphrase
+  erscheint erst, wenn der Schlüssel eine hat. Fehler stehen am Feld, das Getippte bleibt.
+- Haken „Use without asking me each time“, aus. Die Folge steht dabei.
+- Rechts „Not now“, dann als einziger blauer Knopf „Save and continue“ (der Agent macht gleich weiter) oder „Save“. Danach
+  bleibt eine Zeile: „Saved Web server“ oder „Not shared“.
+- Selbst hinterlegen: „More → Hand over a password or key…“ öffnet dasselbe Formular über dem Eingabefeld
+  (`BasedInlineForm`), in der iPhone-App als Blatt. Verwaltet wird unter Settings → Connections → Passwords and keys.
+- Steht in einer Nachricht ein Schlüssel im Klartext, hält der Chat einmal an: „Send anyway“ oder „Store safely…“. Erst wenn
+  er sicher liegt, ersetzt sein Name ihn im Entwurf.
+- Kein Wert erscheint je wieder: kein „anzeigen“, kein „kopieren“, auch nicht in den Einstellungen.
 
 ### Unterbrochen und gescheitert (24.12.2026)
 
