@@ -32,22 +32,22 @@ async function open(from: Record<string, string> = {}, now?: number, guest = fal
   vi.resetModules();
   sessionStorage.clear();
   for (const [k, v] of Object.entries(from)) sessionStorage.setItem(k, v);
-  const own = await import("./draftsOnDevice.js"), { composerDraft } = await import("./composerDraft.js");
+  const own = await import("./draftsOnDevice.js"), { composerDraft, deviceDraft } = await import("./composerDraft.js");
   if (guest) (await import("./guest.js")).setGuestAccess(undefined);
   const { copied } = await own.takeDrafts({ locks, rows: table, ...(now ? { now } : {}) });
   const store = () => Object.fromEntries(Object.keys(sessionStorage).map((k) => [k, sessionStorage.getItem(k)!]));
   let saved = store();
   /** In diesem Tab arbeiten (alle Tabs des Tests teilen sich das eine sessionStorage von jsdom). */
-  const at = async <T,>(work: (d: typeof composerDraft) => T): Promise<T> => {
+  const at = async <T,>(work: (d: typeof composerDraft, phone: typeof deviceDraft) => T): Promise<T> => {
     sessionStorage.clear();
     for (const [k, v] of Object.entries(saved)) sessionStorage.setItem(k, v);
-    const r = work(composerDraft);
+    const r = work(composerDraft, deviceDraft);
     await own.draftsKept();
     saved = store();
     return r;
   };
   const lock = "based-drafts-" + saved["based:draft-tab"];
-  return { copied, read: (s: string) => at((d) => d(s).read()), write: (s: string, t: string) => at((d) => d(s).write(t)), session: () => saved, kill: () => { held.delete(lock); return saved; } };
+  return { copied, at, read: (s: string) => at((d) => d(s).read()), write: (s: string, t: string) => at((d) => d(s).write(t)), session: () => saved, kill: () => { held.delete(lock); return saved; } };
 }
 
 beforeEach(() => { slow = 0; slowOnes = Infinity; rows = new Map(); held = new Set(); localStorage.clear(); device("one"); });
@@ -207,4 +207,75 @@ it("no room left in the tab: the newest text is still there after a reload, also
   expect(await (await open(b.kill())).read("home")).toBe("");
   full.mockRestore();
   now.mockRestore();
+});
+
+// Die Handy-Apps: Mit der App endet der Tab. Was in localStorage steht, kommt nach einem Absturz womöglich älter zurück.
+const NOTE = "phone-inbox", old = { note: "based:unsent-note:one", chat: 'based:unsent:one:["chat","c"]' };
+const before = (state: Record<string, string>) => { localStorage.clear(); device("one"); for (const [k, v] of Object.entries(state)) localStorage.setItem(k, v); };
+
+it("phone: a begun note is back after the app was killed, a sent message is not", async () => {
+  const a = await open();
+  await a.at((_, phone) => phone(NOTE).write("Buy lemons"));
+  await a.at((_, phone) => phone("phone-ask").write("Sent"));
+  await a.at((_, phone) => phone("phone-ask").acknowledge("Sent"));
+  before({});
+  a.kill();
+  const b = await open();
+  expect(await b.at((_, phone) => [phone(NOTE).read(), phone("phone-ask").read()])).toEqual(["Buy lemons", ""]);
+  await b.at((_, phone) => phone(NOTE).acknowledge("Something else"));
+  await b.at((_, phone) => phone(NOTE).acknowledge("Buy lemons"));
+  b.kill();
+  expect(await (await open()).at((_, phone) => phone(NOTE).read())).toBe("");
+});
+
+it("phone: what an older version left on the device comes back once, not again after it was sent", async () => {
+  before({ [old.note]: "Buy lemons", [old.chat]: "Tomorrow at 2", "based:unsent:two:phone-ask": "private" });
+  const a = await open();
+  expect(await a.at((_, phone) => [phone(NOTE).read(), phone('["chat","c"]').read(), phone("phone-ask").read()])).toEqual(["Buy lemons", "Tomorrow at 2", ""]);
+  expect(Object.keys(localStorage).sort()).toEqual(["based.device", "based:unsent:two:phone-ask"]);
+  await a.at((_, phone) => phone(NOTE).acknowledge("Buy lemons"));
+  await a.at((_, phone) => phone('["chat","c"]').write("Tomorrow at 3"));
+  a.kill();
+  before({ [old.note]: "Buy lemons", [old.chat]: "Tomorrow at 2" });
+  const b = await open();
+  expect(await b.at((_, phone) => [phone(NOTE).read(), phone('["chat","c"]').read()])).toEqual(["", "Tomorrow at 3"]);
+  b.kill();
+  before({ [old.note]: "Buy lemons" });
+  expect(await (await open()).at((_, phone) => phone(NOTE).read())).toBe("");
+});
+
+it("phone: an older draft next to a newer one waits until that is sent", async () => {
+  const a = await open();
+  await a.write(NOTE, "newer");
+  a.kill();
+  before({ [old.note]: "older" });
+  const now = Date.now() + 1000, b = await open({}, now);
+  const first = await b.read(NOTE);
+  await b.write(NOTE, "");
+  b.kill();
+  const second = await (await open({}, now)).read(NOTE);
+  expect([first, second].sort()).toEqual(["newer", "older"]);
+});
+
+it("phone: a deleted chat leaves nothing on the device, the open app keeps it for Undo; without room it says so", async () => {
+  const a = await open(), key = '["chat","c"]';
+  await a.at((_, phone) => phone(key).write("Unsent"));
+  expect(await a.at((_, phone) => phone(key).kept())).toBe(true);
+  await a.at((_, phone) => phone(key).leaveDevice());
+  expect(await a.read(key)).toBe("Unsent");
+  expect([...rows.values()].map((r) => r.text)).toEqual([""]);
+  const change = vi.spyOn(table, "change").mockRejectedValue(new DOMException("", "QuotaExceededError"));
+  await a.at((_, phone) => phone(key).write("Unsent, and more"));
+  expect(await a.at((_, phone) => phone(key).kept())).toBe(false);
+  change.mockRestore();
+  await a.at((_, phone) => phone(key).write("Unsent, and more!"));
+  expect(await a.at((_, phone) => phone(key).kept())).toBe(true);
+  a.kill();
+  expect(await (await open()).read(key)).toBe("Unsent, and more!");
+});
+
+it("phone: a guest leaves nothing", async () => {
+  const g = await open({}, undefined, true);
+  await g.at((_, phone) => phone(NOTE).write("guest"));
+  expect([rows.size, Object.keys(localStorage)]).toEqual([0, ["based.device"]]);
 });

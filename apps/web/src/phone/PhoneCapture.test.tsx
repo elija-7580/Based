@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // @vitest-environment jsdom
+import { fakeDrafts } from "../shell/draftsOnDevice.fake.js";
 import { derivedID } from "@based/core";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
@@ -30,11 +31,12 @@ const say = (name: string, ...values: unknown[]) => shell.basedScreens.act("form
 let root: Root | undefined, sent: NativeForm | undefined;
 const items = () => sent?.sections.flatMap((s) => s.items) ?? [], text = () => (items().find((i) => i.id === "text") as { value?: string } | undefined)?.value, file = () => items().find((i) => i.id === "file")?.label;
 const settle = () => new Promise((r) => setTimeout(r, 0));
-/** Wie nach einem Neustart der App: Der Tab ist weg, was auf dem Gerät liegt, bleibt. */
 const draw = (writable = true) => flushSync(() => root!.render(<PhoneCapture inbox={false} openRecording={false} writable={writable} notifications={[]} openPage={() => {}} openInbox={() => {}} />));
+let app = fakeDrafts();
+/** Wie nach einem Neustart der App: Der Tab ist weg, was auf dem Gerät liegt, bleibt. */
 async function start() {
   if (root) flushSync(() => root!.unmount());
-  sessionStorage.clear();
+  await app.restart();
   sent = undefined;
   root = createRoot(document.createElement("div"));
   draw();
@@ -46,6 +48,7 @@ const attach = async (name: string) => { await say("take", "attach", name, "text
 
 beforeEach(() => {
   localStorage.clear();
+  app = fakeDrafts();
   localStorage.setItem("based.device", JSON.stringify("one"));
   Object.assign(disk, { slot: undefined, wait: undefined, keep: undefined });
   saveCapture.mockReset().mockImplementation(async (_: unknown, item: { source: string; id: string }) => derivedID("capture-page-v1", item.source, item.id));

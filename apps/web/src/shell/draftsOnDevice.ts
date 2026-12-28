@@ -8,6 +8,7 @@
 // Zwei Tabs nehmen einander nichts weg: Jeder Tab hat eine Kennung und hält dazu eine Sperre, solange er lebt. Beim Start
 // übernimmt ein Tab nur, was Tabs ohne Sperre hinterlassen haben. Jede Zeile gehört zur Kennung des Geräts, ein neu
 // angelegter Workspace sieht also nichts vom alten. Gäste haben hier nichts, und nichts davon wird synchronisiert.
+// Die Handy-Apps nehmen dasselbe (`deviceDraft`); ihre früheren Entwürfe in localStorage kommen beim ersten Start hierher.
 import { isGuest } from "./guest.js";
 import { idbMissing } from "./idbMissing.js";
 import { LEFTOVER_MS, whenReleased } from "./leftoverLock.js";
@@ -20,6 +21,8 @@ const TAB = "based:draft-tab";
 const DEVICE = "based:draft-device";
 /** Wann dieser Tab zuletzt etwas an seinen Entwürfen geändert hat: entscheidet, ob er oder die Kopie neuer ist. */
 const CHANGED = "based:draft-changed";
+/** Zeile je Gerät: Die Entwürfe früherer Versionen sind übernommen. Ihr Löschen in localStorage kann ein Absturz zurücknehmen. */
+const MOVED = "based:moved";
 /** Liegen gebliebenes, das niemand mehr geöffnet hat. */
 const KEEP_MS = 30 * 86_400_000;
 const TAKE_MS = 1000;
@@ -115,6 +118,18 @@ async function flush({ tab, rows }: NonNullable<typeof mine>): Promise<void> {
 /** Erfüllt, sobald alles bis hierher auf dem Gerät liegt (Tests). */
 export const draftsKept = async (): Promise<void> => { while (writing) await writing; };
 
+/** Liegt der letzte Stand von `scope` auf dem Gerät? `false`: kein Platz. Vor der eigenen Kennung weiß es noch niemand. */
+export const draftKept = async (scope: string): Promise<boolean> => { await draftsKept(); return !mine || !pending.has(scope); };
+
+/** Was frühere Versionen der Handy-Apps in localStorage ablegten: Entwürfe unter der Kennung des Geräts und die angefangene Notiz. */
+function earlierDrafts(device: string): { key: string; scope: string; text: string }[] {
+  const at = DRAFT_PREFIX + device + ":", note = "based:unsent-note:" + device;
+  try {
+    return Object.keys(localStorage).filter((key) => key === note || key.startsWith(at))
+      .map((key) => ({ key, scope: key === note ? "phone-inbox" : key.slice(at.length), text: localStorage.getItem(key) ?? "" }));
+  } catch { return []; }
+}
+
 /**
  * Diese Kennung so lange halten, wie der Tab lebt. Gleich nach dem Neuladen hält sie der Vorgänger noch einen Augenblick.
  * `false`: Ein anderer Tab hält sie. Ist sie nach `wait` frei und trotzdem nicht hier, ist nur der Start langsam.
@@ -178,9 +193,16 @@ export async function takeDrafts(o: { locks?: Locks | undefined; rows?: DraftTab
     const alive = new Set((await locks.query()).held?.map((l) => l.name));
     const put: DraftRow[] = [], drop: DraftRow[] = [], taken: DraftRow[] = [];
     const changed = Number(read(CHANGED) ?? 0);
+    // Wie von einem geschlossenen Tab, aber nur einmal: Sonst käme ein gesendeter Text aus localStorage wieder.
+    const earlier = o.own ? [] : earlierDrafts(device);
+    if (earlier.length && !all.some((r) => r.device === device && r.scope === MOVED)) {
+      const moved = earlier.filter((e) => e.text).map(({ scope, text }) => ({ device, tab: MOVED, scope, text, at: now - 1 }));
+      put.push({ device, tab: "", scope: MOVED, text: "", at: now }, ...moved);
+      all.push(...moved);
+    }
     for (const r of all.sort((a, b) => b.at - a.at)) {
       if (now - r.at > KEEP_MS) { drop.push(r); continue; }
-      if (r.device !== device) continue;
+      if (r.device !== device || r.scope === MOVED) continue;
       const here = read(DRAFT_PREFIX + r.scope);
       if (r.tab === own) {
         // Der Tab selbst ist meist mindestens so neu: Fehlt der Text hier, ist er gesendet oder verworfen.
@@ -196,7 +218,10 @@ export async function takeDrafts(o: { locks?: Locks | undefined; rows?: DraftTab
       else if (newer.includes(r.text)) drop.push(r);
     }
     if (late()) return;
-    if (put.length || drop.length) await rows.change(put, drop);
+    const gone = new Set(drop.map((r) => JSON.stringify([r.device, r.tab, r.scope])));
+    const left = put.filter((r) => r.tab !== MOVED || !gone.has(JSON.stringify([r.device, r.tab, r.scope])));
+    if (left.length || drop.length) await rows.change(left, drop);
+    try { for (const e of earlier) localStorage.removeItem(e.key); } catch { /* Beim nächsten Start noch einmal. */ }
     const stored = taken.map((r) => keepInTab(r.scope, r.text));
     if (taken.length && stored.every(Boolean)) sessionStorage.setItem(CHANGED, String(Math.max(changed, ...taken.map((r) => r.at))));
   }).catch(() => undefined));
