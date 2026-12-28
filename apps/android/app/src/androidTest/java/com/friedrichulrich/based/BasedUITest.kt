@@ -786,11 +786,12 @@ class BasedUITest {
         check(until(5) { if (keyboard()) true else null } == true, "No keyboard for the page")
         quick("First line one.\nSecond line two.\nThird line three.\nFourth line four.")
         photo("32c-quick-page")
-        says("First line one.|Second line two.|Third line three.|Fourth line four.")
+        // An empty line always waits below the last one.
+        says("First line one.|Second line two.|Third line three.|Fourth line four.|")
         press("native-back", "back")
         search("Interview questions")
         check(wait(id("page_text"), 15) != null, "The page does not open again")
-        says("First line one.|Second line two.|Third line three.|Fourth line four.")
+        says("First line one.|Second line two.|Third line three.|Fourth line four.|")
     }
 
     @Test fun row() {
