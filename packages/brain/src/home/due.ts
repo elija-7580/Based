@@ -57,8 +57,12 @@ export function dueRule(db: Database): Rule | undefined {
 /** Elija 24.12.2026: je Datenbank abschaltbar, ob ihre Zeilen auf Home (und im Überblick der Agenten) als fällig zählen. */
 export const hiddenOnHome = (store: WorkspaceStore, db: Database): boolean => store.blocks.get(db.blockID)?.props?.format?.hideOnHome === true;
 
-/** Fällige, offene Zeilen mit Datum in [fromMs, toMs], nach Fälligkeit sortiert (höchstens `limit`). */
-export function dueItems(store: WorkspaceStore, fromMs: number, toMs_: number, limit = 50): DueItem[] {
+/**
+ * Fällige, offene Zeilen mit Datum in [fromMs, toMs], nach Fälligkeit sortiert. Alle, außer man gibt `limit` an: Ein
+ * stiller Schnitt nimmt immer die spätesten Tage weg. `cuts` (aufsteigend) teilt das Fenster in Abschnitte; `limit`
+ * gilt dann je Abschnitt, damit ein voller Tag die folgenden nicht verdrängt.
+ */
+export function dueItems(store: WorkspaceStore, fromMs: number, toMs_: number, limit = Infinity, cuts: readonly number[] = []): DueItem[] {
   const found: { row: Block; dueMs: number; allDay: boolean; db: Database }[] = [];
   for (const db of store.databases.values()) {
     if (!store.blocks.has(db.blockID) || isTrashed(store, db.blockID)) continue;
@@ -85,11 +89,14 @@ export function dueItems(store: WorkspaceStore, fromMs: number, toMs_: number, l
   // Titel erst nach dem Sortieren, nur bis `limit` voll ist: ein großer Tracker hat tausende fällige Zeilen.
   found.sort((a, b) => a.dueMs - b.dueMs || (a.row.id < b.row.id ? -1 : 1));
   const out: DueItem[] = [];
+  let part = 0, taken = 0;
   for (const { row, dueMs, allDay, db } of found) {
-    if (out.length >= limit) break;
+    while (part < cuts.length && dueMs >= cuts[part]!) { part++; taken = 0; }
+    if (taken >= limit) { if (part >= cuts.length) break; continue; }
     const title = titleOf(store, row.id) || "Untitled";
     if (isDayTitle(title)) continue;
     out.push({ rowID: row.id, title, databaseID: db.id, databaseTitle: plainText(db.title) || "Untitled", dueMs, allDay });
+    taken++;
   }
   return out;
 }
@@ -113,6 +120,29 @@ export function openTasks(store: WorkspaceStore, limit = 8): DueItem[] {
     out.push({ rowID: row.id, title: titleOf(store, row.id) || "Untitled", databaseID: db.id, databaseTitle: dbTitle, dueMs: 0, allDay: true, undated: true });
   }
   return out;
+}
+
+/**
+ * Offene Aufgaben für eine eigene App (28.12.2026): ohne `ids` alle aus dem Tracker des Bereichs Tasks, sonst genau
+ * diese Zeilen, soweit sie offen sind. Mit Datum zuerst (das früheste oben), danach die ohne, neueste zuerst.
+ */
+export function openTaskList(store: WorkspaceStore, ids?: readonly string[], limit = 200): DueItem[] {
+  const rows = ids ? ids.map((id) => store.blocks.get(id)).filter((b): b is Block => b !== undefined && b.parent.startsWith("d:") && b.trashedAt === undefined)
+    : [...rowsOf(store, WORKSPACE_TASKS_DATABASE_ID)].reverse();
+  const rules = new Map<string, Rule | undefined>();
+  const dated: DueItem[] = [], undated: DueItem[] = [];
+  for (const row of rows) {
+    const db = store.databases.get(row.parent.slice(2));
+    if (!db || row.props?.isTemplate) continue;
+    if (!rules.has(db.id)) rules.set(db.id, isTrashed(store, db.blockID) ? undefined : dueRule(db));
+    const rule = rules.get(db.id);
+    if (!rule || rule.isDone(row)) continue;
+    const at = (row.values?.[rule.date.id] as { date?: { _0?: { start: number; includeTime: boolean } } } | undefined)?.date?._0;
+    const item = { rowID: row.id, title: titleOf(store, row.id) || "Untitled", databaseID: db.id, databaseTitle: plainText(db.title) || "Tasks" };
+    if (at) dated.push({ ...item, dueMs: toMs(at.start), allDay: !at.includeTime });
+    else if (undated.length < limit) undated.push({ ...item, dueMs: 0, allDay: true, undated: true });
+  }
+  return [...dated.sort((a, b) => a.dueMs - b.dueMs), ...undated].slice(0, limit);
 }
 
 /** Titel der Seite, die ein neuer Workspace mitbringt (apps/web worker/host.ts `createWelcome`). */

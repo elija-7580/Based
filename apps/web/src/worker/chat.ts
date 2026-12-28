@@ -15,7 +15,7 @@ export type ChatAction =
   | { op: "create"; title?: string }
   | { op: "load"; id: string }
   /** Ereignisse ab `base` ersetzen (der laufende Turn schreibt nur seinen eigenen Teil neu). */
-  | { op: "save"; id: string; base: number; events: StoredChatEvent[]; meta?: ChatMeta; expectedEvents?: number }
+  | { op: "save"; id: string; base: number; events: StoredChatEvent[]; meta?: ChatMeta; expectedEvents?: number; /** Fassung, die das Fenster kennt (`ChatLoaded.revision`) */ revision?: string }
   | { op: "rename"; id: string; title: string }
   /** Oben anheften oder lösen. */
   | { op: "pin"; id: string; pinned: boolean }
@@ -36,6 +36,7 @@ export type ChatAction =
 export interface ChatLoaded {
   info: ChatInfo;
   events: StoredChatEvent[];
+  revision?: string;
 }
 
 /** Gelöschter Chat: Kennung des Schritts, mit der `undoStep` ihn zurückholt. */
@@ -55,7 +56,7 @@ export interface ToolCatalog {
 
 export class ChatHost {
   readonly chats: ChatStore;
-  private manual?: Promise<WorkspaceTools>;
+  private manual: Promise<WorkspaceTools> | undefined;
   private toolsLoad: Promise<WorkspaceTools> | undefined;
   private ids = new Set<string>();
   private dirty = false;
@@ -80,7 +81,10 @@ export class ChatHost {
    * geladen – auf der Beta (Chat und Agenten ausgeblendet) nie.
    */
   tools(): Promise<WorkspaceTools> {
-    return (this.toolsLoad ??= import("@based/brain/tools").then((m) => this.makeTools(m.WorkspaceTools)));
+    return (this.toolsLoad ??= import("@based/brain/tools").then((m) => this.makeTools(m.WorkspaceTools)).catch((e: unknown) => {
+      this.toolsLoad = undefined; // beim nächsten Aufruf neu versuchen
+      throw e;
+    }));
   }
 
   handle(a: ChatAction): unknown {
@@ -91,14 +95,15 @@ export class ChatHost {
       case "load": {
         const info = this.chats.get(a.id);
         if (!info) throw new Error("This chat no longer exists.");
-        return { info, events: this.chats.load(a.id) } satisfies ChatLoaded;
+        return { info, events: this.chats.load(a.id), revision: this.chats.revision(a.id) } satisfies ChatLoaded;
       }
       case "save": return this.checked(() => {
         // save replaces the entire tail. Check in the same worker action so a synced turn cannot be truncated.
-        if (a.expectedEvents !== undefined && this.chats.get(a.id)?.events !== a.expectedEvents) {
+        if (a.expectedEvents !== undefined && (this.chats.get(a.id)?.events !== a.expectedEvents || (a.revision !== undefined && this.chats.revision(a.id) !== a.revision))) {
           throw new Error("Chat changed elsewhere. Reopen it before saving another answer.");
         }
-        return this.chats.save(a.id, a.base, a.events, a.meta);
+        const saved = this.chats.save(a.id, a.base, a.events, a.meta);
+        return { ...saved, revision: this.chats.revision(a.id) };
       });
       case "rename": return this.checked(() => this.chats.rename(a.id, a.title));
       case "pin": return this.checked(() => this.chats.setPinned(a.id, a.pinned));
@@ -119,7 +124,10 @@ export class ChatHost {
         // Separate catalog and undo session. Never grant the model additional tools.
         this.manual ??= import("@based/brain/tools").then(m => new m.WorkspaceTools(this.store, {
           groups: ["brain", "team", "databases"], actor: { kind: "user", name: "You" },
-        }));
+        })).catch((e: unknown) => {
+          this.manual = undefined;
+          throw e;
+        });
         return this.manual.then(t => {
           if (a.undo) return t.undoByToken(a.undo);
           if (a.preview) return { text: t.preview(a.job, a.input) ?? "", isError: false };

@@ -19,6 +19,15 @@ export function canAlwaysAllow(run: Rec<RunData> | undefined, tool: string, work
   return !errors.length && !rules.some((r) => globMatch(r.tool, `based.${tool}`));
 }
 
+/** „Always allow“ an die Regeln anhängen, wie sie jetzt stehen. Wirft, wenn sie das Werkzeug inzwischen selbst regeln. */
+export function withAllowed(rules: string, tool: string): string {
+  const line = `allow based.${tool}`, now = rules.trim();
+  if (now.split("\n").includes(line)) return rules;
+  const { errors, rules: list } = now.startsWith("{") ? { errors: ["json"], rules: [] } : parseLayer(now);
+  if (errors.length || list.some((r) => globMatch(r.tool, `based.${tool}`))) throw new Error("The rules changed in the meantime. Check them in Settings.");
+  return now ? `${now}\n${line}` : line;
+}
+
 export const PROJECT_RULES = [
   { label: "Ask before starting a specialist", line: "ask based.spawn_agent" },
   { label: "Ask before reading files in Based Drive", line: "ask based.drive_read" },

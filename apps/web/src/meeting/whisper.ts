@@ -9,11 +9,14 @@ export interface ServerAccess { url: string; token: string }
 
 const base = (cfg: ServerAccess) => cfg.url.replace(/\/+$/, "");
 
+/** So lange darf die Frage nach dem Stand dauern; ein Server, der nie antwortet, hielte sonst jeden Import auf. */
+const STATUS_MS = 10_000;
+
 /** Bietet der Server Transkription an? (Fehler, 404, Gast → nein.) */
 export async function whisperReady(cfg: ServerAccess | undefined, fetcher: typeof fetch = (...a) => fetch(...a)): Promise<boolean> {
   if (!cfg?.url) return false;
   try {
-    const r = await fetcher(`${base(cfg)}/local/transcribe`, { headers: { Authorization: `Bearer ${cfg.token}` } });
+    const r = await fetcher(`${base(cfg)}/local/transcribe`, { headers: { Authorization: `Bearer ${cfg.token}` }, signal: AbortSignal.timeout(STATUS_MS) });
     return r.ok && ((await r.json()) as { ready?: boolean }).ready === true;
   } catch {
     return false;
@@ -85,7 +88,7 @@ export function modelLabel(m: Pick<TranscribeModelChoice, "id" | "name" | "size"
 export async function transcribeStatus(cfg: ServerAccess | undefined, fetcher: typeof fetch = (...a) => fetch(...a)): Promise<TranscribeStatus | undefined> {
   if (!cfg?.url) return undefined;
   try {
-    const r = await fetcher(`${base(cfg)}/local/transcribe`, { headers: { Authorization: `Bearer ${cfg.token}` } });
+    const r = await fetcher(`${base(cfg)}/local/transcribe`, { headers: { Authorization: `Bearer ${cfg.token}` }, signal: AbortSignal.timeout(STATUS_MS) });
     if (!r.ok) return undefined;
     const b = (await r.json()) as { ready?: boolean; engineInstalled?: boolean; model?: Partial<TranscribeModelState>; models?: Partial<TranscribeModelChoice>[] };
     const model: TranscribeModelState = { source: "none", installed: false, ...b.model };

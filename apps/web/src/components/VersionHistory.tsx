@@ -113,7 +113,9 @@ export function VersionHistory({ client, pageID, current, onClose, onRestored }:
     };
     walk(pageID);
     const then = blocks.blocks.slice(1);
-    let n = 0;
+    // Der Titel gehört zur Version: nur er geändert ist auch ein Unterschied.
+    const [was, is] = [blocks.blocks[0], current.blocks.get(pageID)];
+    let n = was && is && canonicalStringify(was.text ?? "") !== canonicalStringify(is.text ?? "") ? 1 : 0;
     for (const b of then) {
       const cur = now.get(b.id);
       if (!cur || content(cur) !== content(b)) n += 1;
@@ -123,6 +125,8 @@ export function VersionHistory({ client, pageID, current, onClose, onRestored }:
     return n;
   }, [blocks, current, pageID]);
 
+  /** Während des Wiederherstellens bleibt das Fenster offen: ein Fehler hätte sonst keinen Platz mehr. */
+  const close = () => { if (!busy) onClose(); };
   const days: [string, HistoryVersion[]][] = [];
   for (const v of versions) {
     const label = dayLabel(when(v));
@@ -150,13 +154,13 @@ export function VersionHistory({ client, pageID, current, onClose, onRestored }:
 
   if (nativeScreens()) return <NativeHistory loading={!list && !failed} failed={failed} unsaved={list?.error} selected={selected} latest={isLatest} preview={preview} page={title} missing={blocks?.missing.length ?? 0} changed={changed} busy={busy}
     lines={versions.map((v) => ({ version: v, day: dayLabel(when(v)), time: time(when(v)), detail: [wordsOf(v), ...(deltaOf(v) ? [(deltaOf(v) > 0 ? "+" : "") + deltaOf(v)] : []), ...(reasonOf(v) ? [reasonOf(v)] : [])].join(" · ") }))}
-    onSelect={select} onRestore={(id) => void restore(id)} onClose={onClose} />;
+    onSelect={select} onRestore={(id) => void restore(id)} onClose={close} />;
   return (
-    <div className="qf-backdrop vh-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div className="qf-backdrop vh-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }}>
       <div ref={root} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Version history" className="vh" data-testid="version-history">
         <section className="vh-main">
           <header className="vh-head">
-            <BasedIconButton label="Close" tooltip="Close (Esc)" icon={<Icon name="close" size={18} />} onClick={onClose} />
+            <BasedIconButton label="Close" tooltip="Close (Esc)" icon={<Icon name="close" size={18} />} disabled={busy} onClick={close} />
             <strong className="vh-when">{version ? `${dayLabel(when(version))}, ${time(when(version))}` : "Version history"}</strong>
             {isLatest ? <span className="t-desc">Latest</span> : null}
             <span className="spacer" />
@@ -174,7 +178,7 @@ export function VersionHistory({ client, pageID, current, onClose, onRestored }:
             {preview && title ? (
               <>
                 <h1 className="t-title vh-title">{plainText(title.text) || "Untitled"}</h1>
-                <BlockView store={preview} pageID={title.id} readOnly onOpenPage={() => undefined} />
+                <BlockView store={preview} pageID={title.id} readOnly />
               </>
             ) : null}
           </div>

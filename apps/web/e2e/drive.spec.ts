@@ -670,3 +670,46 @@ test("viele Dateien: Rollen und Tasten erreichen jede Zeile, ohne dass alle im D
   await expect(row(page, "Scan 399.zip").locator("a.drive-open")).toBeFocused();
   await expect(row(page, "Scan 399.zip")).toBeInViewport();
 });
+
+test("PDF: genau passende Breite, schnelles Zoomen und eine Seite, die scheitert (E9-011, 022, 023)", async ({ page, browserName }) => {
+  await page.addInitScript(() => {
+    // Lässt sich von außen scharf stellen: dann scheitert das Zeichnen genau einmal.
+    const real = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, ...a: unknown[]) {
+      const w = window as unknown as { failOnce?: boolean };
+      if (w.failOnce && this.width > 300) { w.failOnce = false; throw new Error("no canvas"); }
+      return (real as (...x: unknown[]) => unknown).apply(this, a);
+    } as typeof real;
+  });
+  await open(page);
+  await upload(page, "pdf");
+  const openFile = () => row(page, "Offer 2026.pdf").locator("a.drive-open").click();
+  const zoom = page.getByTestId("drive-pdf-zoom"), first = page.locator('.drive-pdf [data-page="1"]');
+  await openFile();
+  await expect(first.locator(".textLayer")).toContainText("First page of the offer", { timeout: 20_000 });
+  // Das Fenster so breit, dass die Seite bei 100 % genau passt; dann neu öffnen.
+  const wide = (await first.boundingBox())!.width;
+  await page.setViewportSize({ width: 1280 - Math.round(wide - 612), height: 820 });
+  await expect(zoom).toHaveText("100%");
+  await page.getByTestId("drive-file-back").click();
+  await openFile();
+  await expect(zoom).toHaveText("100%");
+  await expect(first.locator(".textLayer")).toContainText("First page of the offer", { timeout: 20_000 });
+
+  await page.evaluate(() => {
+    const press = (id: string) => document.querySelector<HTMLElement>(`[data-testid=${id}]`)!.click();
+    press("drive-pdf-zoom-in");
+    return new Promise<void>((done) => requestAnimationFrame(() => { press("drive-pdf-zoom-out"); done(); }));
+  });
+  await expect(zoom).toHaveText("100%");
+  await expect(first.locator(".textLayer")).toContainText("First page of the offer");
+
+  await page.evaluate(() => { (window as unknown as { failOnce: boolean }).failOnce = true; });
+  await page.getByTestId("drive-pdf-zoom-in").click();
+  const broken = first.getByRole("alert");
+  await expect(broken).toContainText("Page 1 couldn't be displayed.");
+  if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") await page.screenshot({ path: "test-results/screens/web-drive-pdf-broken.png" });
+  await broken.getByRole("button", { name: "Try again" }).click();
+  await expect(broken).toHaveCount(0);
+  await expect(first.locator(".textLayer")).toContainText("First page of the offer");
+});

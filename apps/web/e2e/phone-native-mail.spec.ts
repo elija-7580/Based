@@ -140,6 +140,8 @@ test("Mit Google: Die Hülle öffnet das Anmeldeblatt, schließen beendet den Ve
     if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers });
     if (url.endsWith("/gmail/config")) return route.fulfill({ headers, json: { configured: true } });
     if (url.endsWith("/gmail/start")) return route.fulfill({ headers, json: { url: "https://accounts.google.com/o/oauth2/v2/auth?x=1", state: "s1" } });
+    // Wie der echte Server: Solange niemand zugestimmt hat, ist die Anmeldung offen.
+    if (url.includes("/local/oauth/result")) return route.fulfill({ headers, json: { pending: true } });
     if (url.endsWith("/mail/v1/accounts")) return route.fulfill({ headers, json: { accounts: [] } });
     return route.fulfill({ status: 503, headers, json: {} });
   });
@@ -445,7 +447,7 @@ test("„Redirect“ leitet die gewählte Nachricht um, auch wenn inzwischen ein
   await page.evaluate(() => (window as unknown as { __mailFake: MailFakeControl }).__mailFake.receive("Re: Quarterly numbers are in", "t-numbers"));
   await expect.poll(async () => (await shown()).at(-1)).not.toBe(chosen);
   await act(page, "form", "save");
-  await expect.poll(() => calls(page, "redirect")).toEqual([[chosen, [{ address: "carl@example.org" }]]]);
+  await expect.poll(() => calls(page, "redirect")).toEqual([[chosen, [{ address: "carl@example.org" }], expect.any(String)]]);
 });
 
 test("Eine offene Nachricht bleibt offen, wenn eine neue dazukommt", async ({ page }) => {

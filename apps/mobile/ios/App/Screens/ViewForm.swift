@@ -11,7 +11,7 @@ struct QuestionsModel: Decodable, Equatable {
         /// Answers as rows with a tick, in place of `items`.
         let options: Options?; let items: [FormModel.Item]
     }
-    struct Done: Decodable, Equatable { let title: String; let text: String; let button: String }
+    struct Done: Decodable, Equatable { let title: String; let text: String; let button: String; let symbol: String? }
     let title: String; let description: String?; let error: String?
     /// How often sending was refused. The errors here belong to that try.
     let tries: Int?
@@ -54,7 +54,7 @@ struct QuestionScreen<Head: View>: View {
 
     private func thanks(_ done: QuestionsModel.Done) -> some View {
         Section {
-            EmptyScreen(model: EmptyModel(title: done.title, text: done.text, symbol: "checkmark.circle", button: done.button), symbol: "checkmark.circle") { store.act(.list, seat: seat, "press", "again") }
+            EmptyScreen(model: EmptyModel(title: done.title, text: done.text, symbol: done.symbol ?? "checkmark.circle", button: done.button), symbol: "checkmark.circle") { store.act(.list, seat: seat, "press", "again") }
         }
     }
 

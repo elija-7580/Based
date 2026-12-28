@@ -5,7 +5,7 @@
 // Aufgaben nicht in einer Liste). Links wählt man den Agenten, in der Mitte stehen seine Aufgaben in Gruppen, rechts
 // die Vorschau: Freigabe, Schritte, Ergebnis und die Knöpfe dazu mit ihrer Taste. Das Eingabefeld ist zu und öffnet
 // sich in der Vorschau. Schmal liegt die Vorschau über den Aufgaben. Gerechnet wird in ./agentWork.ts und ./model.ts.
-import { useKeptDraft } from "../shell/useKeptDraft.js";
+import { useFollowUp } from "./followUp.js";
 import { composerDraft } from "../shell/composerDraft.js";
 import { EmptyDesk } from "../screens/Desk.js";
 import { circleOf, StatusCircle } from "@based/ui";
@@ -63,7 +63,7 @@ interface Props {
 }
 
 /** Das Formular „Assign a task“ stand offen, als man den Bereich verließ (nur dieser Tab). */
-const assignmentOpen = composerDraft("assign-open");
+const assignmentOpen = composerDraft("assign-open", { tabOnly: true });
 
 const TONE = { working: "active", needsYou: "danger", queued: "muted", idle: "muted" } as const;
 /** `data-status` wie an den anderen Listen der Läufe. */
@@ -199,7 +199,7 @@ export function AgentsView(p: Props) {
                 <BasedIconButton label={`What ${agent.name} remembers`} tooltip="Memory" icon={<Icon name="bulb" size={16} />} onClick={() => p.onMemory(agent.id)} />
                 {agent.main
                   ? <BasedIconButton label="Main agent settings" tooltip="Settings" icon={<Icon name="settings" size={16} />} onClick={() => onNavigate({ name: "settings", page: "agent-work" })} />
-                  : <BasedIconButton label={`Edit ${agent.name}`} tooltip="Edit agent" icon={<Icon name="settings" size={16} />} onClick={() => p.onEdit(agent.id)} />}
+                  : readOnly ? null : <BasedIconButton label={`Edit ${agent.name}`} tooltip="Edit agent" icon={<Icon name="settings" size={16} />} onClick={() => p.onEdit(agent.id)} />}
                 {readOnly ? null : <BasedButton label="Assign" {...(approving ? {} : { keys: ACTION_KEYS.assign })} ariaLabel={`Assign a task to ${agent.name}`} onClick={assign} />}
               </span>
             </> : null}
@@ -265,7 +265,10 @@ function Preview({ client, snap, now, rt, ui, readOnly, item, asking, onAsk, onO
 }) {
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
-  const [next, setNext] = useKeptDraft("follow:" + (item.runID ?? item.id));
+  const follow = useFollowUp(client, item.runID ?? item.id);
+  // Die Vorschau hängt an der gewählten Aufgabe: Ist sie weg, gehört die Auswahl jemand anderem (Astra Runde 2, E5-007).
+  const shown = useRef(false);
+  useEffect(() => { shown.current = true; return () => { shown.current = false; }; }, []);
   const act = (f: () => Promise<unknown>) => {
     if (busy) return;
     setBusy(true);
@@ -294,13 +297,12 @@ function Preview({ client, snap, now, rt, ui, readOnly, item, asking, onAsk, onO
   const approvals = ui.approvals.filter((a) => a.runID === d.run.id);
   const ended = r.status === "done" || r.status === "failed" || r.status === "cancelled";
   const retry = !readOnly && review?.retry && canRetry({ status: r.status, kind: r.kind, retryBlocked: !review.retry });
-  const follow = !readOnly && ended && !r.external && (r.kind === "subagent" || r.kind === "schedule");
+  const canFollow = !readOnly && ended && !r.external && (r.kind === "subagent" || r.kind === "schedule");
   const send = () => act(async () => {
-    if (!next.trim()) return;
-    const run = await client.agents<{ id: string }>({ op: "followUp", id: d.run.id, text: next.trim() });
-    setNext("");
+    const sent = await follow.send();
+    if (!sent || sent.more || !shown.current) return;
     onAsk(false);
-    onRun(run.id);
+    onRun(sent.id);
   });
   const origin = [typeof r.squadID === "string" ? snap.squads?.find((q) => q.id === r.squadID)?.name : undefined, d.project?.name].filter(Boolean).join(" · ");
   const same = r.instructions?.trim() === item.title.trim();
@@ -320,21 +322,21 @@ function Preview({ client, snap, now, rt, ui, readOnly, item, asking, onAsk, onO
     {error ? <p role="alert" className="routine-error t-desc">{error}</p> : null}
     <span className="agents-actions">
       <BasedButton label="Open run" keys="Enter" onClick={onOpen} />
-      {follow ? <span data-key="follow"><BasedButton label="Follow up" keys="F" onClick={() => onAsk(true)} /></span> : null}
+      {canFollow ? <span data-key="follow"><BasedButton label="Follow up" keys="F" onClick={() => onAsk(true)} /></span> : null}
       {retry ? <span data-key="retry"><BasedButton label="Try again" keys="R" busy={busy} onClick={() => act(() => client.agents({ op: "retryRun", id: d.run.id, attempt: review!.attempt }))} /></span> : null}
       {!readOnly && canStop({ status: r.status }) ? <span data-key="stop"><BasedButton label="Stop" keys="Shift+Backspace" busy={busy}
         onClick={() => act(() => rt.stopRun(d.run.id))} /></span> : null}
       {r.taskRowID ? <BasedButton label="Open task" variant="ghost" onClick={() => onNavigate({ name: "page", id: r.taskRowID! })} /> : null}
       {ended && !written?.pageOnly ? <WrittenPages client={client} run={d.run} skip={r.taskRowID} onOpen={(id) => onNavigate({ name: "page", id })} /> : null}
     </span>
-    {asking && follow ? <form className="agents-follow" aria-label="Follow up" onSubmit={(e) => { e.preventDefault(); send(); }}
+    {asking && canFollow ? <form className="agents-follow" aria-label="Follow up" onSubmit={(e) => { e.preventDefault(); send(); }}
       onKeyDown={(e) => {
         if (e.nativeEvent.isComposing) return;
         if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onAsk(false); }
         if (e.key === "Enter" && !e.shiftKey && e.target instanceof HTMLTextAreaElement) { e.preventDefault(); send(); }
       }}>
-      <BasedTextArea label="Next step" value={next} onChange={setNext} rows={3} autoFocus placeholder={r.status === "done" ? "Now turn this into a short summary" : "Try again with only the first part"} />
-      <span className="agents-actions"><BasedButton label="Send" variant="primary" keys="Enter" busy={busy} disabled={!next.trim()} onClick={send} /><BasedButton label="Cancel" variant="ghost" keys="Escape" onClick={() => onAsk(false)} /></span>
+      <BasedTextArea label="Next step" value={follow.text} onChange={follow.setText} rows={3} autoFocus placeholder={r.status === "done" ? "Now turn this into a short summary" : "Try again with only the first part"} />
+      <span className="agents-actions"><BasedButton label="Send" variant="primary" keys="Enter" busy={busy || follow.busy} disabled={!follow.text.trim()} onClick={send} /><BasedButton label="Cancel" variant="ghost" keys="Escape" onClick={() => onAsk(false)} /></span>
     </form> : null}
     {r.instructions && !same ? <section aria-label="Task text"><h3 className="t-label">Task</h3><TaskText text={r.instructions} /></section> : null}
     <Steps client={client} run={d.run} now={now} />

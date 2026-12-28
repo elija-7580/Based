@@ -6,16 +6,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const calls: string[] = [];
 let next: ArrayBuffer[] = [];
+let refuse = false;
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: async (cmd: string) => {
     calls.push(cmd);
     if (cmd === "system_audio_start") return 16_000;
+    if (cmd === "system_audio_take" && refuse) throw new Error("gone");
     if (cmd === "system_audio_take") return next.shift() ?? new ArrayBuffer(0);
     return undefined;
   },
 }));
 
-const { SILENT_HINT, SILENT_HINT_AFTER, PIECE_SECONDS, startNativeSystemAudio, wavBlob, wavPieces } = await import("./nativeSystemAudio.js");
+const { LOST_HINT, SILENT_HINT, SILENT_HINT_AFTER, PIECE_SECONDS, startNativeSystemAudio, wavBlob, wavPieces } = await import("./nativeSystemAudio.js");
 
 const pcm = (n: number, v: number) => new Int16Array(n).fill(v).buffer;
 
@@ -64,6 +66,7 @@ describe("startNativeSystemAudio", () => {
     vi.useFakeTimers();
     calls.length = 0;
     next = [];
+    refuse = false;
   });
   afterEach(() => vi.useRealTimers());
 
@@ -109,6 +112,34 @@ describe("startNativeSystemAudio", () => {
       await vi.advanceTimersByTimeAsync(1000);
     }
     expect(warnings).toEqual([]);
+    await t.stop();
+  });
+
+  it.each([false, true])("kommt gar nichts mehr an (Fehler: %s), warnt es nach 20 s, in der Pause nicht (E6-013)", async (error) => {
+    const warnings: string[] = [];
+    let now = 0;
+    const t = await startNativeSystemAudio({ seconds: () => now, onChunk: () => undefined, onWarning: (w) => warnings.push(w) });
+    const run = async (seconds: number, clock = true) => { for (let i = 0; i < seconds; i++) { if (clock) now++; await vi.advanceTimersByTimeAsync(1000); } };
+    next = [pcm(16_000, 300)];
+    await run(1);
+    refuse = error;
+    t.pause();
+    await run(40, false); // die Uhr der Aufnahme steht in der Pause
+    t.resume();
+    await run(SILENT_HINT_AFTER - 1);
+    expect(warnings).toEqual([]);
+    await run(6);
+    expect(warnings).toEqual([LOST_HINT]);
+    refuse = false;
+    expect(await t.stop()).toHaveLength(1);
+  });
+
+  it("kam von Anfang an nichts, fehlt wohl die Freigabe (E6-013)", async () => {
+    const warnings: string[] = [];
+    let now = 0;
+    const t = await startNativeSystemAudio({ seconds: () => now, onChunk: () => undefined, onWarning: (w) => warnings.push(w) });
+    for (let i = 0; i < 25; i++) { now++; await vi.advanceTimersByTimeAsync(1000); }
+    expect(warnings).toEqual([SILENT_HINT]);
     await t.stop();
   });
 });

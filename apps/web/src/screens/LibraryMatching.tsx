@@ -40,6 +40,8 @@ export function LibraryMatching({ item, sources, client, busy, onBack, onSave }:
     databaseID: source.databaseID, sourceID, targetDatabaseID: targetID, targetID: fieldID, mode,
     ...(relation ? { relationID } : {}),
   };
+  /** Die Seite, der ein passendes Feld fehlt: Ohne sie gäbe es nie eine Vorschau (Astra, 27.12.2026, E14-025). */
+  const lacking = !target ? undefined : !sourceID ? item : !fieldID ? target : undefined;
   // Changes to the proposed column name do not invalidate the preview.
   const key = JSON.stringify(draft);
   useEffect(() => {
@@ -71,26 +73,26 @@ export function LibraryMatching({ item, sources, client, busy, onBack, onSave }:
   return (
     <>
       <div className="lib-source-info"><strong>{item.title}</strong></div>
-      {source.relations.length ? <BasedPicker label="Relation" value={relationID} onChange={chooseRelation}
+      {source.relations.length ? <BasedPicker label="Relation" disabled={busy} value={relationID} onChange={chooseRelation}
         options={[{ id: "", label: "New relation" }, ...source.relations.map(r => ({ id: r.id, label: r.label, description: r.rule ? "Automatic" : "Manual" }))]} /> : null}
       <div className="lib-type-controls">
-        <BasedPicker label="Match by" value={mode} options={modes} onChange={id => {
+        <BasedPicker label="Match by" disabled={busy} value={mode} options={modes} onChange={id => {
           setMode(id === "domain" ? "domain" : "exact");
           if (id === "domain" && !source.fields.some(f => f.id === from && f.domain)) setFrom("");
           if (id === "domain" && !target?.source?.fields.some(f => f.id === to && f.domain)) setTo("");
         }} />
-        <BasedPicker label="From" value={sourceID} options={fromFields} onChange={setFrom} />
+        <BasedPicker label="From" disabled={busy} value={sourceID} options={fromFields} onChange={setFrom} />
       </div>
       {mode === "domain" ? <span className="t-desc">Use a work email, website or domain. Personal email providers are skipped.</span> : null}
       {!relation && targets.length > 12 ? <BasedField label="Find a database" type="search" value={search} onChange={setSearch} /> : null}
       <div className="lib-type-controls">
         {relation ? <strong>{target?.title ?? "Database unavailable"}</strong>
-          : options.length ? <BasedPicker label={target ? "Database" : "Choose database"} options={options} value={targetID} onChange={id => {
+          : options.length ? <BasedPicker label={target ? "Database" : "Choose database"} disabled={busy} options={options} value={targetID} onChange={id => {
             setTargetID(id); setTo(""); setSearch("");
           }} /> : <span className="t-desc">{targets.length ? "No matching databases." : "Create another database to match rows."}</span>}
-        {target ? <BasedPicker label="To" value={fieldID} options={toFields} onChange={setTo} /> : null}
+        {target ? <BasedPicker label="To" disabled={busy} value={fieldID} options={toFields} onChange={setTo} /> : null}
       </div>
-      {target && !relation ? <BasedField label="New relation" value={name} placeholder={suggested} onChange={setName}
+      {target && !relation ? <BasedField label="New relation" disabled={busy} value={name} placeholder={suggested} onChange={setName}
         {...(duplicate ? { error: "Choose a new name or select an existing relation." } : {})} /> : null}
       <div className="lib-source-info" role="status">
         {result?.value ? <>
@@ -98,7 +100,9 @@ export function LibraryMatching({ item, sources, client, busy, onBack, onSave }:
           <span className="t-desc">{result.value.unmatched} unmatched · {result.value.ambiguous} ambiguous · {result.value.manual} manual</span>
           {result.value.examples.map((pair, i) => <span key={i}>{pair.from} → {pair.to}</span>)}
           <span className="t-desc">Only unique matches appear. They update as rows change.</span>
-        </> : result?.error ?? (target ? "Checking matches…" : "")}
+        </> : lacking ? <span className="t-desc">{lacking.title} has no {mode === "domain" ? "email, website or domain field" : "field to match"}.{mode === "domain" ? " Match by the same value instead, or add one." : ""}</span>
+          : result?.error ?? (target ? "Checking matches…" : "")}
+        {lacking && mode === "domain" ? <span><BasedButton label="Use same value" disabled={busy} onClick={() => setMode("exact")} /></span> : null}
       </div>
       <div className="lib-type-controls">
         <BasedButton label="Back" variant="ghost" disabled={busy} onClick={onBack} />

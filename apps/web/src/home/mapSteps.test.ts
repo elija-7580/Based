@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { describe, expect, it } from "vitest";
 import type { AgentSnapshot } from "@based/brain";
-import { lineSteps, onAxis, projectMap, type MapStep } from "./mapSteps.js";
+import { inWindow, lineSteps, onAxis, projectMap, type MapStep } from "./mapSteps.js";
 
 const sec = (ms: number) => ms / 1000 - 978_307_200;
 const NOW = Date.UTC(2026, 11, 21, 12);
@@ -68,4 +68,16 @@ it("onAxis: eine Aufgabe ohne Lauf steht nur mit Termin im Fenster auf der Achse
   const rows = onAxis([t("none"), t("far", { fromMs: NOW + 20 * D, toMs: NOW + 21 * D }), t("past", { fromMs: NOW - 9 * D, toMs: NOW - 8 * D }), t("soon", { fromMs: NOW + 2 * D, toMs: NOW + 4 * D })], from, to, NOW);
   expect(rows.map((r) => r.step.id)).toEqual(["soon"]);
   expect([rows[0]!.from, rows[0]!.to]).toEqual([50, 75]);
+});
+
+it("E1-031, E1-022: der Zeitraum entscheidet zuerst: heute Fertiges fehlt in der Vorwoche, Überlappendes bleibt", () => {
+  const D = 86_400_000, s = (state: MapStep["state"], startMs: number, atMs: number): MapStep => ({ id: "x", runID: "x", title: "x", who: "", state, startMs, atMs });
+  const from = NOW - 9 * D, to = NOW - D;
+  expect(inWindow(s("done", NOW - 60_000, NOW), from, to, NOW)).toBe(false);
+  expect(inWindow(s("running", NOW - 60_000, NOW), from, to, NOW)).toBe(false);
+  expect(inWindow(s("done", NOW - 2 * D, NOW), from, to, NOW)).toBe(true);
+  expect(inWindow(s("queued", NOW - 5 * D, NOW), from, to, NOW)).toBe(false);
+  const task = (id: string, day: number): MapStep => ({ id, rowID: id, state: "queued", atMs: NOW - 10 + day, title: id, who: "", span: { fromMs: NOW + day * D, toMs: NOW + (day + 1) * D } });
+  const steps = [...[31, 32, 33, 34, 35, 36].map((d) => task("m" + d, d)), task("today", 0)];
+  expect(lineSteps(steps.filter((x) => inWindow(x, NOW - 2 * D, NOW + 6 * D, NOW)), 6).map((x) => x.id)).toEqual(["today"]);
 });

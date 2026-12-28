@@ -25,9 +25,10 @@ afterEach(async () => { vi.restoreAllMocks(); await app?.close(); });
 function fixture(shareURL = "https://share.example") {
   let now = startMs - 86400000;
   app = createApp({ token: TOKEN, db: ":memory:", compactEvery: false, scheduleEvery: false, log: silentLogger, shareURL, nowMillis: () => now });
-  const call = async (method: string, url: string, value?: object, scope: "owner" | "none" | "public" = "owner") => {
+  const call = async (method: string, url: string, value?: object, scope: "owner" | "none" | "public" = "owner", from = "") => {
     const req = Object.assign(Readable.from([Buffer.from(JSON.stringify(value ?? {}))]), {
-      method, url, headers: scope === "owner" ? { authorization: "Bearer " + TOKEN } : {},
+      method, url, headers: scope === "owner" ? { authorization: "Bearer " + TOKEN } : from ? { "x-forwarded-for": from } : {},
+      socket: { remoteAddress: "127.0.0.1" },
     });
     let status = 0, body = "";
     const headers: Record<string, string> = {};
@@ -45,7 +46,7 @@ function fixture(shareURL = "https://share.example") {
     const data = result.data();
     return { id: data.id, url: data.url, secret: new URL(data.url).hash.slice(1) };
   };
-  const reserve = (secret: string, opts = {}) => call("POST", path + "/reserve", { ...visitor, secret, ...opts }, "public");
+  const reserve = (secret: string, opts = {}, from = "") => call("POST", path + "/reserve", { ...visitor, secret, ...opts }, "public", from);
   const slots = (secret: string) => call("POST", path + "/slots", { secret }, "public");
   return { create, reserve, slots, call, advance: (ms: number) => { now += ms; } };
 }
@@ -294,4 +295,23 @@ it("the app's tools stop where the owner's rules say so, the user's own links do
     expect((await call("POST", root + "/tool", { name: "booking_link_list", input: {} })).data().isError).toBe(false);
     expect((await create()).id).toBeTruthy();
   } finally { off(); }
+});
+
+it("limits one visitor, not everyone who books on the same link", async () => {
+  const { call, reserve, advance } = fixture();
+  const slots = Array.from({ length: 200 }, (_, i) => ({ startMs: startMs + i * 1800000, endMs: startMs + (i + 1) * 1800000 }));
+  const made = (await call("POST", root, { ...input, slots, singleUse: false })).data();
+  const secret = new URL(made.url).hash.slice(1);
+  let at = 0;
+  const book = async (from: string) => (await reserve(secret, { startMs: slots[at++]!.startMs }, from)).status;
+  for (let i = 0; i < 20; i++) expect(await book("203.0.113." + i)).toBe(201);
+  const one = [];
+  for (let i = 0; i < 14; i++) one.push(await book("203.0.113.99"));
+  expect(one).toEqual([...Array(12).fill(201), 429, 429]);
+  expect(await book("203.0.113.98")).toBe(201);
+  // A proxy that does not name the visitor stands for everyone: only the limit of the link counts.
+  for (let i = 0; i < 87; i++) expect(await book("")).toBe(201);
+  expect(await book("")).toBe(429);
+  advance(60_000);
+  expect(await book("")).toBe(201);
 });

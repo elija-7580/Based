@@ -4,6 +4,7 @@
 // Welche Werkzeuge Text holen, den andere geschrieben haben. Ein Lauf, der solchen Text gesehen hat, fragt danach vor
 // jedem Abruf im Web und vor jeder neuen Routine (agentRunner.ts, für Läufe über ein Abo apps/server/src/app.ts).
 // Auch Namen zählen: Datei- und Terminnamen kommen ebenso von außen. Ein neues lesendes Werkzeug gehört hierher.
+import { HISTORY_NOTICE } from "../crm/history.js";
 import { FORM_TEXT } from "../formText.js";
 import { MAIL_EVENT } from "./routines.js";
 
@@ -47,6 +48,7 @@ export function returnsForeign(name: string, output: string): boolean {
   const n = bare(name);
   if (n.startsWith("workspace_calendar_")) return output.includes('"outside":true');
   if (n.startsWith("browser_")) return output.startsWith(SIGNED_IN_PAGE);
+  if (n === "crm_get" || n === "person_context") return output.includes(HISTORY_NOTICE);
   if (n === "get_run") return output.includes(FOREIGN_RUN);
   return n === "get_project" && output.includes(" · untrusted title: ");
 }

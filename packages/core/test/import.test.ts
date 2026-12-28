@@ -70,6 +70,7 @@ describe("ZIP", () => {
 
   it("kaputte Daten und Abbruch", () => {
     expect(() => readZipEntries(enc.encode("not a zip at all, definitely"))).toThrow(/not a ZIP/);
+    expect(() => readZipEntries(sample.slice(0, 60))).toThrow("The ZIP archive is damaged (its end is missing, download it again).");
     const bad = sample.slice();
     bad[40] = bad[40]! ^ 0xff; // Bytes in a.md (gespeichert) → CRC passt nicht
     // BSD-82: nur der beschädigte Eintrag fehlt, der Rest kommt an.

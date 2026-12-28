@@ -4,7 +4,7 @@ import { useState } from "react";
 import { MAIN_AGENT_ID } from "@based/brain";
 import { BasedButton, BasedDialog, BasedPicker, BasedSwitcher } from "@based/ui/astryx";
 import type { StoreClient } from "../worker/client.js";
-import { agentKey, CHAT, computerBinding, grants, sameComputer, setGrant, type AccessMode } from "./computerAccess.js";
+import { agentKey, CHAT, computerBinding, grants, sameComputer, setGrants, type AccessMode } from "./computerAccess.js";
 import { computerRoots } from "./computer.js";
 
 const providerNames = new Map([["icloud", "iCloud Drive"], ["google", "Google Drive"], ["kdrive", "kDrive"]]);
@@ -55,9 +55,9 @@ export function ComputerAccessPanel({ client }: { client: StoreClient }) {
         if (open.some((c) => !known.has(c.root))) throw new Error();
       }
       if (!await sameComputer(binding.server) || client.getState().status.state === "readonly") throw new Error();
-      for (const c of changes.values()) setGrant(binding.key, c.user, c.root, c.mode);
+      setGrants(binding.key, changes.values());
       show(false);
-    } catch { setError("Could not update permissions. Reopen folder access and check your server."); }
+    } catch { setError("Could not update permissions. Nothing was changed. Reopen folder access and check your server."); }
     finally { setBusy(false); }
   };
   return <>

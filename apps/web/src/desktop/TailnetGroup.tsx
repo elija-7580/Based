@@ -6,7 +6,7 @@ import { Switch } from "@astryxdesign/core/Switch";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/Layout";
 import { BasedButton, BasedConfirm } from "@based/ui/astryx";
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Group, Row, Value } from "../screens/settings/parts.js";
 import { relative } from "../shell/format.js";
 import { AddDevice, ownerRequest } from "./AddDevice.js";
@@ -21,12 +21,17 @@ export function TailnetGroup({ syncing = true }: { syncing?: boolean } = {}) {
   const running = s.status === "running";
   const [removing, setRemoving] = useState<string>();
   const [revoke, setRevoke] = useState<Device>();
+  // Nur die jüngste Abfrage gilt: eine alte Antwort brächte ein eben entferntes Gerät zurück.
+  const asked = useRef(0);
   const load = useCallback(async () => {
+    const mine = ++asked.current;
     if (!running) return;
-    try { setDevices(await ls.devices()); setError(""); } catch { setError("Could not load devices. Check the local server and try again."); }
+    try { const next = await ls.devices(); if (mine === asked.current) { setDevices(next); setError(""); } }
+    catch { if (mine === asked.current) setError("Could not load devices. Check the local server and try again."); }
   }, [ls, running]);
   useEffect(() => { void load(); }, [load]);
   const remove = async (device: Device) => {
+    ++asked.current;
     setRemoving(device.id);
     setError("");
     try { await ls.removeDevice(device.id); await load(); }
@@ -111,19 +116,23 @@ function ServerDevices({ server }: { server: SyncConfig }) {
   const [revoke, setRevoke] = useState<Device>();
   const [error, setError] = useState("");
   const access = useCallback(async () => server, [server]);
+  const asked = useRef(0);
   const load = useCallback(async () => {
+    const mine = ++asked.current;
     try {
       setError("");
       const response = await ownerRequest(access, "/devices");
       if (!response.ok) throw new Error();
       const data = await response.json() as { devices: (Device & { scope?: string })[]; current?: string };
+      if (mine !== asked.current) return;
       setDevices(data.devices.filter((d) => !d.scope && !d.id.startsWith("mcp-")));
       setCurrent(typeof data.current === "string" ? data.current : undefined);
-    } catch { setError("Could not load devices. Check the connection and try again."); }
+    } catch { if (mine === asked.current) setError("Could not load devices. Check the connection and try again."); }
   }, [access]);
   // Die Liste steht gleich da: wer ein Gerät verloren hat, soll nicht erst einen Knopf suchen müssen.
   useEffect(() => { void load(); }, [load]);
   const remove = async (device: Device) => {
+    ++asked.current;
     try {
       const response = await ownerRequest(access, "/devices/" + encodeURIComponent(device.id), { method: "DELETE" });
       if (!response.ok && response.status !== 404) throw new Error();

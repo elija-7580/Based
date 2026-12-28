@@ -169,7 +169,23 @@ for (const theme of ["light", "dark"] as const) {
     // Anhalten nimmt die Termine von der Startseite, die Verbindung bleibt; Fortsetzen holt sie wieder
     await manage(work, "Pause");
     await expect(work.getByTestId("connection-state")).toHaveText("Paused");
-    await manage(work, "Resume");
+    // Der Kalender nennt ihn beim Namen, statt „could not be checked“ zu melden, und setzt ihn dort fort.
+    await page.goto("/#calendar");
+    const calendar = page.getByTestId("calendar-screen");
+    await expect(calendar).toContainText("“Work” is paused.");
+    await expect(calendar.getByRole("button", { name: "Retry" })).toHaveCount(0);
+    if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") {
+      for (const size of SIZES) {
+        await page.setViewportSize(size);
+        await page.waitForTimeout(300);
+        expect(await noSideScroll(page)).toBe(true);
+        await page.screenshot({ path: `test-results/screens/web-calendar-paused-${theme}-${size.width}.png` });
+      }
+      await page.setViewportSize({ width: 1280, height: 820 });
+    }
+    await calendar.getByRole("button", { name: "Resume" }).click();
+    await expect(calendar.getByText("“Work” is paused.")).toHaveCount(0);
+    await openSettings(page);
     await expect(work.getByTestId("connection-state")).toHaveText("Connected");
     // Entfernen fragt nach
     for (const row of [work, priv]) {

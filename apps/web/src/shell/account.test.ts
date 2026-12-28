@@ -2,7 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import { expect, it, vi } from "vitest";
-import { accountConfigured, newRecoveryCodes, passwordHint, recoverAccount, SecondFactorNeeded, signIn, thisDeviceName } from "./account.js";
+import { accountConfigured, CodesLost, createAccount, newRecoveryCodes, passwordHint, recoverAccount, SecondFactorNeeded, signIn, thisDeviceName } from "./account.js";
+import { joinWithCode } from "./members.js";
 
 it("names this device for the device list", () => {
   expect(thisDeviceName("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15", false)).toBe("Safari on Mac");
@@ -76,5 +77,60 @@ it("confirms new recovery codes once they have arrived", async () => {
     seen.length = 0; answer = { recoveryCodes: ["c-d"] };
     await newRecoveryCodes(server, "pw");
     expect(seen).toHaveLength(1);
+  } finally { vi.unstubAllGlobals(); }
+});
+
+/** Der Server führt aus, die Antwort geht verloren (`lost`); danach antwortet er wieder. */
+function forgetful(did: { recover?: boolean; setup?: boolean; join?: boolean }) {
+  const net = { lost: false };
+  const request = (async (url: string, init: RequestInit) => {
+    const path = new URL(url).pathname, body = init.body ? JSON.parse(String(init.body)) as Record<string, string> : {};
+    const answer = () => {
+      if (path === "/account/v1/status") return Response.json({ configured: did.setup === true });
+      if (path === "/account/v1/login") return did.recover && body.password === "the new password" ? Response.json({ token: "bdo_new" }) : Response.json({ error: "Wrong email or password" }, { status: 401 });
+      const step = path.endsWith("/recover") ? "recover" : path.endsWith("/setup") ? "setup" : "join";
+      if (did[step]) return Response.json({ error: { recover: "Wrong email or recovery code", setup: "This server already has an account", join: "This code is wrong or has expired" }[step] }, { status: 409 });
+      did[step] = true;
+      return Response.json({});
+    };
+    const r = answer();
+    if (net.lost) throw new TypeError("Failed to fetch");
+    return r;
+  }) as unknown as typeof fetch;
+  return { net, request };
+}
+
+it("recovery code: the answer got lost, the new password works, so the next try signs in", async () => {
+  const { net, request } = forgetful({}), again = () => recoverAccount("https://a.example", "me@example.org", "code-1", "the new password", request);
+  net.lost = true;
+  await expect(again()).rejects.toThrow(/Could not reach the server/);
+  net.lost = false;
+  expect(await again()).toEqual({ url: "https://a.example", token: "bdo_new" });
+});
+
+it("recovery code: without a lost answer a refusal stays a refusal and nothing else is tried", async () => {
+  const request = vi.fn(async () => Response.json({ error: "Wrong email or recovery code" }, { status: 401 }));
+  await expect(recoverAccount("https://b.example", "me@example.org", "code-2", "the new password", request as unknown as typeof fetch)).rejects.toThrow("Wrong email or recovery code");
+  expect(request).toHaveBeenCalledTimes(1);
+});
+
+it("invite code: after a lost answer it says how to go on", async () => {
+  const { net, request } = forgetful({}), again = () => joinWithCode("https://c.example", "bdi_1", "the new password", request);
+  net.lost = true;
+  await expect(again()).rejects.toThrow(/Could not reach the server/);
+  net.lost = false;
+  await expect(again()).rejects.toThrow(/Your first try may have worked/);
+  await expect(joinWithCode("https://c.example", "bdi_other", "the new password", request)).rejects.toThrow("This code is wrong or has expired");
+});
+
+it("new account: after a lost answer it says that the codes are missing", async () => {
+  const { net, request } = forgetful({});
+  vi.stubGlobal("fetch", request);
+  try {
+    const again = () => createAccount({ url: "https://d.example", token: "t" }, "me@example.org", "the new password");
+    net.lost = true;
+    await expect(again()).rejects.toThrow(/Could not reach the server/);
+    net.lost = false;
+    await expect(again()).rejects.toBeInstanceOf(CodesLost);
   } finally { vi.unstubAllGlobals(); }
 });

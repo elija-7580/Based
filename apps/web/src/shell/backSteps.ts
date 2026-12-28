@@ -16,6 +16,8 @@ export interface BackStep {
 
 const steps: BackStep[] = [];
 const listeners = new Set<() => void>();
+/** Was am Telefon im Browser gerade über allem liegt (phone/phoneBack.ts). */
+let cover: (() => BackStep | undefined) | undefined;
 const emit = () => listeners.forEach((f) => f());
 
 export const backSteps = {
@@ -33,6 +35,12 @@ export const backSteps = {
     for (let i = steps.length - 1; i >= 0; i -= 1) if (steps[i]!.covers?.() ?? true) return steps[i];
     return undefined;
   },
+  cover(find: () => BackStep | undefined): () => void {
+    cover = find;
+    return () => { if (cover === find) cover = undefined; };
+  },
+  /** Menü oder Blatt über der Ansicht, das Zurück des Browsers vor jeder Ebene schließt. */
+  covering: (): BackStep | undefined => cover?.(),
   /** Wie viele Ebenen gerade etwas verdecken. */
   count(): number { return steps.filter((s) => s.covers?.() ?? true).length; },
   subscribe(fn: () => void): () => void {

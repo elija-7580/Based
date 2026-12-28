@@ -8,7 +8,7 @@ import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
-import { createPage, plainText, type WorkspaceStore } from "@based/core";
+import { createPage, plainText, type WireRecord, type WorkspaceStore } from "@based/core";
 import { openWorkspace, SyncClient } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
 import { createApp, type App } from "../src/app.js";
@@ -34,10 +34,15 @@ async function stop() { await running?.close(); running = undefined; }
 
 function device(name: string) {
   const ws = openWorkspace(openNodeDatabase(":memory:"), { node: name });
-  const open = () => new SyncClient(ws.store, ws.persistence, { baseURL: `http://127.0.0.1:${port}`, token: TOKEN });
+  /** So viele Pushs gehen unterwegs verloren. */
+  const line = { lose: 0 };
+  const open = () => new SyncClient(ws.store, ws.persistence, { baseURL: `http://127.0.0.1:${port}`, token: TOKEN, fetch: async (input, init) => {
+    if (line.lose > 0 && String(input).includes("/push")) { line.lose--; throw new TypeError("request lost"); }
+    return fetch(input, init);
+  } });
   let client: SyncClient | undefined;
   const sync = () => (client ??= open()).syncOnce();
-  return { store: ws.store, sync, reopen: () => { client = undefined; }, approve: () => client!.approveServerChange() };
+  return { store: ws.store, line, sync, reopen: () => { client = undefined; }, approve: () => client!.approveServerChange() };
 }
 const titles = (s: WorkspaceStore) => [...s.blocks.values()].filter((b) => b.type === "page").map((b) => plainText(b.text)).sort();
 const add = (s: WorkspaceStore, title: string) => createPage(s, { title });
@@ -83,6 +88,71 @@ it.each([0, 40])("ein Gerät merkt die zurückgespielte Sicherung (%i Änderunge
   await stop();
   await start(join(dirs[0]!, "based.sqlite"));
   for (const d of [a, b]) { d.reopen(); await d.sync(); }
+});
+
+it.each([false, true])("reißt die Verbindung nach der Zustimmung ab, bleibt trotzdem der neuere Stand der Geräte (danach geändert: %s)", async (edited) => {
+  port = 0;
+  const dir = temp(), db = join(dir, "based.sqlite"), backup = join(dir, "yesterday.sqlite");
+  await start(db);
+  const a = device("AAAA"), page = add(a.store, "Yesterday");
+  await a.sync();
+  await stop();
+  copyFileSync(db, backup);
+  await start(db);
+  a.store.setText(page, "Today");
+  await a.sync();
+  await stop();
+  rmSync(db + "-wal", { force: true }); rmSync(db + "-shm", { force: true });
+  copyFileSync(backup, db);
+  const app = await start(db);
+  a.reopen();
+  await expect(a.sync()).rejects.toThrow(/behind/);
+  a.approve();
+  a.line.lose = 1;
+  await expect(a.sync()).rejects.toThrow("request lost");
+  if (edited) a.store.transact("Link", (tx) => { const b = a.store.blocks.get(page)!; tx.put({ kind: "block", data: { ...b, props: { ...b.props, url: "A" } } } as WireRecord); });
+  await a.sync();
+  for (const store of [a.store, app.sync.store]) {
+    expect(titles(store)).toEqual(["Today"]);
+    expect(store.blocks.get(page)?.props?.url).toBe(edited ? "A" : undefined);
+  }
+});
+
+it("eine Änderung, bevor alles wieder beim Server ist, bringt nicht den alten Stand zurück", async () => {
+  port = 0;
+  const dir = temp(), db = join(dir, "based.sqlite"), backup = join(dir, "yesterday.sqlite");
+  await start(db);
+  const a = device("AAAA"), b = device("BBBB"), c = device("CCCC"), page = add(a.store, "Yesterday");
+  const link = (store: WorkspaceStore, url: string) => store.transact("Link", (tx) => {
+    const block = store.blocks.get(page)!;
+    tx.put({ kind: "block", data: { ...block, props: { ...block.props, url } } } as WireRecord);
+  });
+  await a.sync();
+  await c.sync();
+  await stop();
+  copyFileSync(db, backup);
+  await start(db);
+  a.store.setText(page, "Today");
+  await a.sync();
+  await b.sync();
+  await stop();
+  rmSync(db + "-wal", { force: true }); rmSync(db + "-shm", { force: true });
+  copyFileSync(backup, db);
+  const app = await start(db);
+  // Dieses Gerät war seit gestern nicht verbunden und schreibt auf dem Stand von gestern weiter
+  link(c.store, "C");
+  await c.sync();
+  await expect(b.sync()).rejects.toThrow(/behind/);
+  b.approve();
+  b.line.lose = 1;
+  await expect(b.sync()).rejects.toThrow("request lost");
+  link(b.store, "B");
+  await b.sync();
+  await c.sync();
+  for (const store of [b.store, c.store, app.sync.store]) {
+    expect(titles(store)).toEqual(["Today"]);
+    expect(store.blocks.get(page)?.props?.url).toBe("B");
+  }
 });
 
 it("gewöhnliche Neustarts des Servers lösen keine Rückfrage aus", async () => {

@@ -25,7 +25,8 @@ export async function recordNote(signal: AbortSignal, finished: (file: File, sec
     const elapsed = () => ((held ?? performance.now()) - start - waited) / 1000;
     const paused = () => held !== undefined;
     const id = crypto.randomUUID();
-    const journal = journalRecording(isGuest() ? undefined : deviceNode.get(), id, Date.now());
+    let unkept = false;
+    const journal = journalRecording(isGuest() ? undefined : deviceNode.get(), id, Date.now(), undefined, () => { unkept = true; });
     const deliver = () => {
       if (delivered) return;
       delivered = true;
@@ -73,7 +74,7 @@ export async function recordNote(signal: AbortSignal, finished: (file: File, sec
     recorder.addEventListener("stop", () => { quiet(); deliver(); }, { once: true });
     recorder.addEventListener("error", () => { quiet(); release(); }, { once: true });
     recorder.start(1000);
-    return { stop, elapsed, paused };
+    return { stop, elapsed, paused, unkept: () => unkept };
   } catch (error) {
     release();
     throw error;

@@ -27,6 +27,7 @@ const FORMER: Readonly<Record<string, readonly string[]>> = {
   "Create one by typing / in a page. On a computer, ⌘N offers it too.": ["Create one with ⌘N, then choose Database."],
   "Find all your pages in the Library": ["Drag pages in the sidebar to reorder or nest them"],
   "People and files, next to your pages in the Library. Meetings are in the Calendar.": ["People, calls and files, under More in the sidebar."],
+  "Backups every hour with the local server (Settings → Sync & server), and of your pages before every update.": ["Backups every hour with the local server (Settings → Sync & server), and a full copy before every update."],
   "Based works without an account. Your workspace lives in a file on this device and nothing leaves it unless you ask.":
     ["Based works without an account. Your workspace lives in a file on this Mac and nothing leaves it unless you ask."],
 };
@@ -53,8 +54,9 @@ function untouched(store: WorkspaceStore, id: string, title: string, lines: read
 
 export function untouchedWelcome(store: WorkspaceStore): string | undefined {
   const id = store.children("w").find((c) => store.blocks.get(c)?.text === WELCOME_TITLE && untouched(store, c, WELCOME_TITLE, LINES, true));
-  if (!id || store.workspace.favorites.includes(id)) return undefined;
+  if (!id) return undefined;
   const own = new Set([id, ...subtree(store, id)]);
+  if (store.workspace.favorites.some((f) => own.has(f))) return undefined;
   let mentioned = false;
   // Voll geladene Stores filtern nicht vor, deshalb hier selbst nachsehen.
   store.scanBlocks([...own], (b) => {

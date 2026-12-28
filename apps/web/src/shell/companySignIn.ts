@@ -83,15 +83,19 @@ export async function showCompanyPage(f: CompanyFlow, popup: Window | undefined)
  */
 export function waitForCompanyCode(state: string, signal: AbortSignal): Promise<string> {
   return new Promise((resolve, reject) => {
+    const cancelled = () => new DOMException("Cancelled", "AbortError");
+    // Schon abgebrochen: Ein Abbruch von vorhin meldet sich nicht noch einmal (Astra, E15-017).
+    if (signal.aborted) return reject(cancelled());
     const channel = new BroadcastChannel(OAUTH_CHANNEL);
-    const end = () => { channel.close(); rememberPending(state, false); };
+    const stop = () => { end(); reject(cancelled()); };
+    const end = () => { channel.close(); rememberPending(state, false); signal.removeEventListener("abort", stop); };
     rememberPending(state, true);
     channel.onmessage = (e: MessageEvent<OAuthReturn>) => {
       if (e.data?.state !== state) return;
       end();
       if (e.data.code) resolve(e.data.code); else reject(new Error(e.data.error ?? "The sign-in was cancelled."));
     };
-    signal.addEventListener("abort", () => { end(); reject(new DOMException("Cancelled", "AbortError")); }, { once: true });
+    signal.addEventListener("abort", stop, { once: true });
   });
 }
 

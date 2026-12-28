@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { deviceTimeZone, MAIN_AGENT_ID, type AgentSnapshot } from "@based/brain";
-import { BasedButton, BasedCheck, BasedInlineForm, BasedField, BasedPicker, BasedTextArea } from "@based/ui/astryx";
-import { useRef, useState, useSyncExternalStore } from "react";
+import { BasedButton, BasedCheck, BasedConfirm, BasedInlineForm, BasedField, BasedPicker, BasedTextArea } from "@based/ui/astryx";
+import { useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { useNow } from "../home/hooks.js";
 import { useNativeForm } from "../mobile/nativeForm.js";
 import { isGuest } from "../shell/guest.js";
@@ -19,6 +19,30 @@ interface Props {
   projectID?: string;
   close: () => void;
   manage: (id?: string) => void;
+  /** Was im Formular steht, für den, der es ersetzen will (`useScheduleForm`). */
+  held?: RefObject<Held> | undefined;
+}
+
+interface Held { dirty: boolean; busy: boolean }
+
+/**
+ * Das offene Formular „Schedule task“. Eine andere Nachricht planen ersetzt es; steht schon eine Änderung darin, erst nach
+ * einer Rückfrage, und während es speichert gar nicht. `n` ist je Aufruf neu: ein frisches Formular, auch zum selben Text.
+ */
+export function useScheduleForm() {
+  const [form, setForm] = useState<{ text: string; n: number }>();
+  const held = useRef<Held>({ dirty: false, busy: false }), count = useRef(0);
+  const [next, setNext] = useState<{ text: string; then: (() => void) | undefined }>();
+  const put = (text: string, then?: () => void) => { held.current = { dirty: false, busy: false }; setForm({ text, n: ++count.current }); then?.(); };
+  const open = (text: string, then?: () => void) => {
+    if (form && held.current.busy) return;
+    if (form && held.current.dirty) setNext({ text, then });
+    else put(text, then);
+  };
+  const close = () => { held.current = { dirty: false, busy: false }; setForm(undefined); };
+  const confirm = <BasedConfirm open={!!next} title="Replace the task you’re scheduling?" description="It isn’t scheduled yet. Your changes to it would be lost." actionLabel="Replace"
+    onClose={() => setNext(undefined)} onConfirm={() => { if (next) put(next.text, next.then); }} />;
+  return { form, held, open, close, confirm };
 }
 
 function useSchedule({ client, snap, initial, projectID }: Pick<Props, "client" | "snap" | "initial" | "projectID">) {
@@ -79,8 +103,10 @@ function useSchedule({ client, snap, initial, projectID }: Pick<Props, "client" 
 
 const LATER = "Find results in Agents → Runs. Your chat draft stays here.";
 
-export function ChatSchedule({ close, manage, ...given }: Props) {
-  const s = useSchedule(given), { timing, change, next, saved, busy } = s;
+export function ChatSchedule({ close, manage, held, ...given }: Props) {
+  const s = useSchedule(given), { timing, change, next, saved, busy } = s, dirty = s.dirty && !saved;
+  const [leaving, setLeaving] = useState(false);
+  useLayoutEffect(() => { if (held) held.current = { dirty, busy }; }, [held, dirty, busy]);
   if (saved) return <BasedInlineForm title="Task scheduled" onClose={close} testID="chat-scheduled"
     actions={<><BasedButton label="Manage schedule" variant="ghost" onClick={() => manage(saved.id)} />
       <BasedButton label="Done" variant="primary" onClick={close} /></>}>
@@ -89,14 +115,14 @@ export function ChatSchedule({ close, manage, ...given }: Props) {
   </BasedInlineForm>;
   return <BasedInlineForm title="Schedule task" onClose={close} busy={busy} onSubmit={() => void s.submit()} testID="chat-schedule"
     actions={<>
-      <BasedButton label="All routines" variant="ghost" disabled={busy} onClick={() => manage()} />
+      <BasedButton label="All routines" variant="ghost" disabled={busy} onClick={() => (dirty ? setLeaving(true) : manage())} />
       <BasedButton label="Cancel" variant="ghost" disabled={busy} onClick={close} />
       <BasedButton label="Schedule" keys="Mod+Enter" variant="primary" busy={busy}
         disabled={!s.ready} onClick={() => void s.submit()} />
     </>}>
     <BasedTextArea label="Task" value={s.prompt} onChange={s.setPrompt} rows={2}
       placeholder="Summarize my meetings for the day" hint="The agent receives the task without chat history." />
-    <section className="chat-timing">
+    <section className="chat-timing form-stacked">
       <BasedPicker label="Repeat" options={[...repeats]} value={timing.repeat} onChange={repeat => change({ repeat: repeat as Timing["repeat"] })} />
       {timing.repeat === "weekly" && <BasedPicker label="Day" options={weekdays} value={timing.day} onChange={day => change({ day })} />}
       {timing.repeat === "once" && <BasedField label="Date" value={timing.date} placeholder="YYYY-MM-DD" onChange={date => change({ date })} />}
@@ -111,6 +137,8 @@ export function ChatSchedule({ close, manage, ...given }: Props) {
     </section>
     {s.billed && <BasedCheck checked={s.allowed} label="Allow possible API charges for each run" onChange={s.allow} />}
     {s.error && <p className="chat-error t-desc" role="alert">{s.error}</p>}
+    <BasedConfirm open={leaving} title="Leave without scheduling?" description="This task isn’t scheduled yet. Your changes to it would be lost." actionLabel="Leave"
+      onClose={() => setLeaving(false)} onConfirm={() => manage()} />
   </BasedInlineForm>;
 }
 

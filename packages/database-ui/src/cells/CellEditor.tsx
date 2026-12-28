@@ -89,7 +89,7 @@ function TextEditor({ row, prop, anchor, onClose, onCommitNext, onTab, initialTe
   const finish = useRef<(now?: string) => void>(() => {});
   // Abnahme G-3: „@“ an einer Wortgrenze öffnet die Objekt-Auswahl der Shell. Sie liegt als Dialog über dem Feld;
   // Escape und Klicks gehören ihr (holdPopovers), das Feld bleibt offen und bekommt danach den Fokus zurück.
-  const mentions = useContext(ShellSlots).mentions;
+  const { mentions, cellDrafts } = useContext(ShellSlots);
   const [picking, setPicking] = useState<{ text: string; start: number; range: [number, number] }>();
   const isPicking = picking !== undefined;
   useEffect(() => (isPicking ? holdPopovers() : undefined), [isPicking]);
@@ -136,6 +136,8 @@ function TextEditor({ row, prop, anchor, onClose, onCommitNext, onTab, initialTe
     return () => el.removeEventListener("focus", take);
   }, []);
   const taskTitle = prop.type === "title" && !!onCommitNext && isTaskTracker(store.blocks.get(db.blockID));
+  /** Was dieses Feld selbst schon geschrieben hat, als der Tab ging: keine fremde Änderung. */
+  const written = useRef<string>(undefined);
   const commit = (now?: string, leaving = false) => {
     if (done.current) return true;
     // Buffered input and Enter can arrive together, before React has rendered the new title.
@@ -144,7 +146,7 @@ function TextEditor({ row, prop, anchor, onClose, onCommitNext, onTab, initialTe
     if (!mayWrite() || (value === opened && initialText === undefined) || value === stored) { done.current = true; return true; }
     const v = parseTextInput(prop.type, value, format);
     if (v === undefined) { refused.current = "unreadable"; setInvalid(true); return false; }
-    if (!leaving && !keepMine.current && stored !== opened) { refused.current = "conflict"; setTheirs(stored); return false; }
+    if (!leaving && !keepMine.current && stored !== opened && stored !== written.current) { refused.current = "conflict"; setTheirs(stored); return false; }
     done.current = true;
     if (prop.type === "title") store.setText(row.id, value);
     else setValue(store, row.id, prop.id, v);
@@ -160,6 +162,18 @@ function TextEditor({ row, prop, anchor, onClose, onCommitNext, onTab, initialTe
     done.current = false;
     return () => { if (typed.current && !store.isReadOnly) commitNow.current(undefined, true); };
   }, [store]);
+  useLayoutEffect(() => { if (typed.current || initialText !== undefined) cellDrafts?.keep(row.id, prop.id, opened, text); }, [text, cellDrafts]);
+  useLayoutEffect(() => () => cellDrafts?.drop(row.id, prop.id), [cellDrafts]);
+  // Der Tab geht zu, die Zelle steht noch offen: Getipptes gleich in die Zeile, vor dem Sichern des Rests (`capture`). Kommt
+  // der Tab zurück, gilt das Feld weiter. Steht nichts darin, geht die eben angelegte Aufgabe mit (wie bei Escape).
+  useEffect(() => {
+    const leaving = (e: PageTransitionEvent) => {
+      if (typed.current && !store.isReadOnly && !done.current) { if (commitNow.current(undefined, true)) written.current = editText(store.blocks.get(row.id) ?? row, asOpened); done.current = false; }
+      if (!e.persisted && prop.type === "title" && !field.current?.value.trim()) dropDraft(store, row.id);
+    };
+    window.addEventListener("pagehide", leaving, true);
+    return () => window.removeEventListener("pagehide", leaving, true);
+  }, [store, row.id, prop.type]);
   /** Eine neue Aufgabe ohne Namen und ohne Angaben bleibt nicht stehen (logic/draftRow.ts). */
   const leave = () => { if (prop.type === "title") dropDraft(store, row.id); };
   finish.current = (now) => { if (commit(now)) { leave(); onClose(); onCommitNext?.(); } };

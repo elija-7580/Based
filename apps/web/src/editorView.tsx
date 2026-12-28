@@ -3,6 +3,7 @@
 
 // Der Block-Editor im PageEditor-Steckplatz (Anschluss und Verzeichnisse: editorSlot.tsx). Eigener Teil, damit
 // @based/editor, Yjs und die Verbindung für Echtzeit-Text nicht zum Startskript gehören.
+import { guestIDFromSearch } from "./shell/guest.js";
 import { copyWithNote } from "./components/CopyNote.js";
 import { aiSetting } from "./shell/ai.js";
 import { routeToHash } from "./shell/router.js";
@@ -12,10 +13,11 @@ import { assets } from "./assetBridge.js";
 import { EmbeddedBoard } from "./components/Embedded.js";
 import { Connected } from "./components/Connected.js";
 import { Backlinks } from "./components/Backlinks.js";
-import { Equation, loadTeX, renderTeX, texReady } from "./equation.js";
+import { Equation, renderTeX, texReady, whenTeX } from "./equation.js";
 import { hiddenBlockTypes } from "./shell/beta.js";
 import { BrainClient } from "./brain/client.js";
 import { chatCanWrite, chatWrite } from "./chat/load.js";
+import { useAskChat } from "./chat/askMarked.js";
 import { editorAI } from "./editorAI.js";
 import { editorClient, meetingHost, objectSearch, pageDirectory } from "./editorSlot.js";
 import { embedSource } from "./embedSource.js";
@@ -24,7 +26,7 @@ import { slots, type PageEditorProps } from "./slots.js";
 import type { StoreClient } from "./worker/client.js";
 import { LIVE_TEXT_WAIT_MS, liveTextOn } from "./worker/protocol.js";
 import { WorkerYDocStore } from "./worker/ydocStore.js";
-import { createCollab, pageCollab, prefixedDocStore } from "./collab.js";
+import { createCollab, otherWindows, pageCollab, prefixedDocStore } from "./collab.js";
 import { syncConfig } from "./shell/storage.js";
 import { usePresenceMe } from "./shell/presenceMe.js";
 
@@ -41,13 +43,14 @@ export function connectLiveText(client: StoreClient) {
   let repeat: ReturnType<typeof setTimeout> | undefined;
   textCollab = createCollab(prefixedDocStore(docStore, "text:"), () => syncConfig.get(), (rootID) => client.pendingLocal(rootID), textDocName, (waiting) => {
     clearTimeout(repeat);
+    if (waiting) client.onLiveTextLost?.();
     // Wiederholen: stößt den Sync an, sobald der Server zurück ist, und erreicht auch einen neuen Store-Tab.
     const report = (wait: number) => {
       client.liveTextWaiting(tab, waiting).catch(() => undefined);
       if (waiting) repeat = setTimeout(() => report(Math.min(wait * 2, 15_000)), wait);
     };
     report(1000);
-  }, (texts, confirmed) => { client.liveTextSent(texts, confirmed).catch(() => undefined); });
+  }, (texts, confirmed) => { client.liveTextSent(texts, confirmed).catch(() => undefined); }, otherWindows(guestIDFromSearch(location.search)));
   const collab = textCollab;
   client.onLiveText = (discard, at) => {
     const left = LIVE_TEXT_WAIT_MS - 1000 - (Date.now() - at);
@@ -70,7 +73,7 @@ function useRootTheme(): "light" | "dark" {
 const renderEquation = (p: EquationRenderProps) => <Equation expression={p.expression} displayMode={p.displayMode} />;
 // BSD-407: Inline-Gleichungen im neuen Editor als KaTeX-HTML (KaTeX lädt erst bei der ersten Gleichung)
 const renderEquationHTML = (tex: string, onReady: () => void): string | undefined => {
-  if (!texReady()) { void loadTeX().then(onReady, () => undefined); return undefined; }
+  if (!texReady()) { whenTeX(onReady); return undefined; }
   const r = renderTeX(tex, false);
   return "html" in r ? r.html : undefined;
 };
@@ -111,7 +114,7 @@ export function ShellPageEditor({ store, pageID, readOnly, onOpenPage, focusBloc
   const resolveFileUrl = useMemo(() => (files ? (u: string) => files.resolveFileUrl(u) : undefined), [files]);
   const keepOpen = useMemo(() => (client ? () => client.holdPage(pageID) : undefined), [client, pageID]);
   const linkToBlock = useMemo(() => blockLink(pageID), [pageID]);
-  const loadSynced = useMemo(() => (client ? (source: string) => client.includeSynced(pageID, source) : undefined), [client, pageID]);
+  const loadSynced = useMemo(() => (client ? (source: string) => client.includeSynced(pageID, source, store) : undefined), [client, pageID, store]);
   const databases = useMemo(() => (client ? {
     list: async (q: string) => (await client.listDatabases(q)).map((d) => ({ id: d.id, title: d.title, path: d.path })),
     include: (id: string) => client.includeDatabase(pageID, id),
@@ -122,14 +125,15 @@ export function ShellPageEditor({ store, pageID, readOnly, onOpenPage, focusBloc
   // AI-Schalter (shell/ai.ts): ohne AI kein „Ask AI“ (Slash, Leertaste, Formatleiste).
   const aiOn = useSyncExternalStore(aiSetting.subscribe, aiSetting.get);
   const ai = useMemo(() => (client && aiOn ? editorAI((system, prompt, signal, onText) => chatWrite(client, system, prompt, signal, onText), () => chatCanWrite(client), (query) => new BrainClient(client).personal(query)) : undefined), [client, aiOn]);
+  const marked = useAskChat(pageID, client, aiOn);
   const copyPages = useMemo(() => (client ? (ids: string[]) => client.command({ op: "duplicate", ids }) : undefined), [client]);
   const hideBacklinks = store.blocks.get(pageID)?.props?.format?.hideBacklinks === true;
   const fetchLinkPreview = useMemo(() => linkPreviewFetcher(), []);
   const frames = useMemo(() => embedSource(), []);
   return (
-    <div className="shell-editor">
+    <div className="shell-editor" data-asked={marked?.asked || undefined}>
       <Editor store={store} pageID={pageID} editable={!readOnly} onOpenPage={onOpenPage} blockLink={linkToBlock} onCopy={copyWithNote} focusBlock={focusBlock} comments={comments} onComment={onComment} onOpenComments={onOpenComments} theme={theme} renderDatabase={renderDatabase} {...(renderBoard ? { renderBoard } : {})} renderEquation={renderEquation} renderEquationHTML={renderEquationHTML}
-        {...(directory ? { pages: directory } : {})} {...(objects ? { objects } : {})} {...(loadSynced ? { loadSynced } : {})} {...(meeting ? { meeting } : {})} {...(HIDDEN_BLOCKS.size ? { hiddenBlocks: HIDDEN_BLOCKS } : {})} {...(pageCollabSource ? { collab: pageCollabSource, me, onPeers } : {})} {...(copyPages ? { duplicatePages: copyPages } : {})} {...(databases ? { databases } : {})} {...(ai ? { ai } : {})} {...(fetchLinkPreview ? { fetchLinkPreview } : {})} {...(frames ? { embedSource: frames } : {})}
+        {...(directory ? { pages: directory } : {})} {...(objects ? { objects } : {})} {...(loadSynced ? { loadSynced } : {})} {...(meeting ? { meeting } : {})} {...(HIDDEN_BLOCKS.size ? { hiddenBlocks: HIDDEN_BLOCKS } : {})} {...(pageCollabSource ? { collab: pageCollabSource, me, onPeers } : {})} {...(copyPages ? { duplicatePages: copyPages } : {})} {...(databases ? { databases } : {})} {...(ai ? { ai } : {})} {...(marked ? { onPickText: marked.onPickText, onAskChat: marked.onAskChat } : {})} {...(fetchLinkPreview ? { fetchLinkPreview } : {})} {...(frames ? { embedSource: frames } : {})}
         {...(uploadFile && resolveFileUrl ? { uploadFile, resolveFileUrl } : {})} {...(keepOpen ? { keepOpen } : {})} />
       {client && !hideBacklinks && !embedded ? <div className="shell-backlinks">
         <Backlinks client={client} pageID={pageID} onOpenPage={onOpenPage} />

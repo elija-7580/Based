@@ -133,7 +133,8 @@ export function readZipEntries(input: Uint8Array | ByteSource): ZipEntry[] {
   for (let i = tail.length - 22; i >= 0; i--) {
     if (sig(tail, i, 5, 6)) { eocd = i; break; }
   }
-  if (eocd < 0) throw new ZipError("notAZip");
+  // Fängt sie wie ein ZIP an, ist sie eins, dem das Ende fehlt: ein abgebrochener Download.
+  if (eocd < 0) throw sig(src.read(0, 4), 0, 3, 4) ? new ZipError("corrupt", "its end is missing, download it again") : new ZipError("notAZip");
   const r = new Reader(tail, eocd + 4);
   r.u16(); r.u16(); r.u16();
   let total = r.u16();

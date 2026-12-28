@@ -12,6 +12,9 @@ declare const __BASED_LAZY_SHELL__: boolean;
 const lazyShell = () => typeof __BASED_LAZY_SHELL__ !== "undefined" && __BASED_LAZY_SHELL__ && "userAgentData" in navigator
   && (globalThis as { __basedFullShell?: boolean }).__basedFullShell !== true;
 
+// Same reason: a page without a worker keeps the routes of a test working in WebKit until its first reload.
+const claimAllowed = () => (navigator as Navigator).webdriver !== true || (globalThis as { __basedFullShell?: boolean }).__basedFullShell === true;
+
 let state: WebAppState = { shell: "installing" };
 const listeners = new Set<() => void>();
 export const webApp = {
@@ -32,8 +35,10 @@ function set(patch: Partial<WebAppState>) {
   listeners.forEach((f) => f());
 }
 
-function observeRegistration(registration: ServiceWorkerRegistration) {
+/** `first`: no version was active here before. A page that skipped its worker on purpose (forced reload) keeps going without. */
+function observeRegistration(registration: ServiceWorkerRegistration, first: boolean) {
   const observed = new WeakSet<ServiceWorker>();
+  let claimed = !first || !claimAllowed();
   const update = () => {
     const { active, waiting, installing } = registration;
     for (const worker of [active, waiting, installing]) {
@@ -43,6 +48,10 @@ function observeRegistration(registration: ServiceWorkerRegistration) {
       }
     }
     const ready = active?.state === "activated";
+    if (ready && !claimed) {
+      claimed = true;
+      if (!navigator.serviceWorker.controller) active.postMessage("based-claim");
+    }
     set({ shell: ready && waiting ? "waiting" : ready ? "ready" : installing || waiting || active ? "installing" : "unavailable" });
   };
   registration.addEventListener("updatefound", update);
@@ -68,7 +77,7 @@ export function installWebApp() {
       const existing = await workers.getRegistration(base.href);
       if (existing?.scope === base.href && [existing.active, existing.waiting, existing.installing]
         .some((worker) => worker && worker.scriptURL !== script.href)) return set({ shell: "unavailable" });
-      observeRegistration(await workers.register(script, { scope: base.href, updateViaCache: "none" }));
+      observeRegistration(await workers.register(script, { scope: base.href, updateViaCache: "none" }), !existing?.active);
     } catch {
       // Private browsing, storage policy or a blocked worker must not prevent the editor opening.
       set({ shell: "unavailable" });

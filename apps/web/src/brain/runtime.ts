@@ -8,9 +8,9 @@
 //   merkt sich Based seine eigenen, eindeutigen Entscheidungen von selbst (mit Undo); Unklares wird eine Karte.
 // - BSD-163: weitere Memory-Vorschläge nach dem Turn (opt-in), gespeichert erst nach „Save“; Zitate werden aufgelöst.
 import {
-  BRAIN_TOOL_SPECS, CITATION_INSTRUCTION, citationMarkers, CLI_REDACT_WARNING, PLAN_REDACT_WARNING, detectSensitive, exchangeText, MEMORY_EXTRACTOR_SYSTEM, memoryExtractorPrompt,
-  MIN_MEMORY_USER_CHARS, parseMemorySuggestions, privacyGate, RedactingEngine, RedactingProvider, redactionPlan, Redactor, settled, skillsPrompt, worthReading,
-  type ChatEvent, type Detection, type MemorySuggestion, type PendingMemory, type SkillMatch, type SkillRouting, type StoredChatEvent, type ToolHost,
+  BRAIN_TOOL_SPECS, CITATION_INSTRUCTION, citationMarkers, CLI_REDACT_WARNING, PLAN_REDACT_WARNING, detectSensitive, KEEPS_DECISIONS,
+  privacyGate, readMemories, RedactingEngine, RedactingProvider, redactionPlan, Redactor, skillsPrompt, withChat,
+  type ChatEvent, type Detection, type PendingMemory, type SkillMatch, type SkillRouting, type StoredChatEvent, type ToolHost,
 } from "@based/brain";
 import type { ChatController, TurnContext, TurnPrep, TurnReach } from "../chat/controller.js";
 import type { ResolvedCitation } from "../worker/brain.js";
@@ -28,6 +28,8 @@ export interface BrainChatState {
   /** Text, für den die Chips gelten. */
   draft: string;
   routing: SkillRouting | undefined;
+  /** Für diesen Text wurde gesucht. Steht inzwischen ein anderer da, gelten die Treffer nicht mehr (Astra, E4-005). */
+  routedFor?: string | undefined;
   /** Gewählte Skills (Chips). */
   chips: SkillChip[];
   /** Der Nutzer hat die Chips verändert (Korrektur). */
@@ -57,13 +59,22 @@ export interface SendChoice {
 }
 
 /** Sonst merkt sich das Modell mit `remember` dasselbe noch einmal. */
-const KEEPS_DECISIONS = "After your answer Based saves decisions and preferences the user states here, on its own. Only call remember if the user asks you to remember something.";
 
-const withChat = (body: string, id: string | undefined) => (id ? body + "\n\nChat: [Open chat](based://chat/" + encodeURIComponent(id) + ")" : body);
+const CITE_RETRY_MS = 10_000;
 const chip = (m: Pick<SkillMatch, "id" | "name" | "description">): SkillChip => ({ id: m.id, name: m.name, description: m.description });
 const userText = (turn: readonly StoredChatEvent[]) => (turn.find((e) => e.type === "userMessage") as Extract<ChatEvent, { type: "userMessage" }> | undefined)?.text ?? "";
 
-export class BrainChat {
+/** Was der Nutzer mit einer Memory unter einer Antwort tun kann. */
+export interface MemoryActions {
+  saveMemory(m: PendingMemory): Promise<void>;
+  /** Schon gespeichert, nur der Vermerk im Gespräch fehlt noch. */
+  memorySaved(m: Pick<PendingMemory, "id">): boolean;
+  dismissMemory(m: PendingMemory): Promise<void>;
+  /** Von selbst Gemerktes zurücknehmen; was es ersetzt hatte, gilt wieder. */
+  undoMemory(m: PendingMemory): Promise<void>;
+}
+
+export class BrainChat implements MemoryActions {
   private state: BrainChatState = { draft: "", routing: undefined, chips: [], edited: false, sensitive: [], redactOnce: false, citations: new Map() };
   private listeners = new Set<() => void>();
   private redactors = new Map<string, Redactor>();
@@ -145,7 +156,7 @@ export class BrainChat {
     try {
       const routing = await this.client.route(text, this.settings.corrections());
       if (seq !== this.routeSeq) return routing;
-      this.set(this.state.edited ? { routing } : { routing, chips: routing.selected.map(chip) });
+      this.set({ routing, routedFor: text, ...(this.state.edited ? {} : { chips: routing.selected.map(chip) }) });
       return routing;
     } catch {
       return undefined;
@@ -214,7 +225,8 @@ export class BrainChat {
   /** Beim Senden aufrufen und mitgeben: Chips und Redact-Wahl gehören zu dieser Nachricht (der Turn startet später). */
   captureSend(text: string): SendChoice {
     const st = this.state;
-    const same = st.draft.trim() === text.trim();
+    // Von Hand Gewähltes gilt der Nachricht; automatische Treffer nur dem Text, für den gesucht wurde. Sonst sucht `prepare` neu.
+    const same = st.draft.trim() === text.trim() && (st.edited || st.routedFor?.trim() === text.trim());
     const raw = this.raw;
     this.raw = [];
     return { routing: same ? st.routing : undefined, chips: same ? st.chips : [], edited: same && st.edited, redactOnce: st.redactOnce, raw };
@@ -288,7 +300,10 @@ export class BrainChat {
       const full = chips.length > 0 ? await this.client.skillsByID(chips.map((c) => c.id)).catch(() => []) : [];
       const ordered = chips.map((c) => full.find((f) => f.id === c.id)).filter((x) => x !== undefined);
       system = skillsPrompt(ordered, routing?.candidates ?? []);
-      if (chips.length > 0) events.push({ type: "skills", skills: chips, ...(st.edited ? { corrected: true } : {}) } satisfies SkillsEvent);
+      // Vermerkt wird, was das Modell wirklich bekommt (Astra, E4-011).
+      const given = chips.filter((c) => ordered.some((f) => f.id === c.id)), missing = chips.filter((c) => !given.includes(c));
+      if (given.length > 0) events.push({ type: "skills", skills: given, ...(st.edited ? { corrected: true } : {}) } satisfies SkillsEvent);
+      if (missing.length > 0) events.push({ type: "notice", text: `${missing.map((c) => `“${c.name}”`).join(" and ")} could not be loaded and ${missing.length === 1 ? "was" : "were"} not used for this answer.` });
     }
     const remembered = await this.client.chatContext(text).catch(() => "");
     const keeps = s.memories.decide !== false ? KEEPS_DECISIONS : "";
@@ -325,31 +340,18 @@ export class BrainChat {
 
   private async after(turn: readonly StoredChatEvent[], ctx: { chatID: string; previous?: string; complete: (system: string, prompt: string) => Promise<string> }): Promise<StoredChatEvent[] | undefined> {
     const { suggest, decide } = this.settings.getState().memories;
-    const user = userText(turn);
-    const decisions = decide !== false && worthReading(user, ctx.previous);
-    if (!decisions && !(suggest && user.trim().length >= MIN_MEMORY_USER_CHARS)) return undefined;
     const result = turn.find((e) => e.type === "result") as Extract<ChatEvent, { type: "result" }> | undefined;
     if (!result) return undefined;
-    const existing = await this.client.memories();
-    const answer = await (this.extractor ?? ctx.complete)(MEMORY_EXTRACTOR_SYSTEM, memoryExtractorPrompt(exchangeText(user, result.text, undefined, ctx.previous), existing));
-    const events: StoredChatEvent[] = [];
-    for (const suggestion of parseMemorySuggestions(answer, existing)) {
-      const own = decisions && (suggestion.kind === "Decision" || suggestion.kind === "Preference");
-      if (!own && !suggest) continue;
-      const id = crypto.randomUUID();
-      const card: StoredChatEvent = { type: "memorySuggestion", id, suggestion };
-      // `updates` ohne `replaces`: Das Modell hat den Widerspruch zur vorhandenen Memory nicht geklärt, also fragen.
-      if (!own || suggestion.updates || !settled(suggestion, user)) { events.push(card); continue; }
-      const kept = await this.keep(suggestion, ctx.chatID).catch(() => undefined);
-      if (!kept) events.push(card);
-      else if (!kept.duplicate) events.push(card, { type: "memoryDecision", id, decision: "saved", auto: true, memoryID: kept.id, ...(kept.replacedID ? { replacedID: kept.replacedID } : {}) });
-    }
-    return events;
+    return readMemories({
+      user: userText(turn), answer: result.text, previous: ctx.previous, decide: decide !== false, suggest,
+      existing: () => this.client.memories(), complete: this.extractor ?? ctx.complete,
+      keep: (m) => this.client.saveOwn({ ...m, body: withChat(m.body, ctx.chatID) }),
+    });
   }
 
-  private keep(s: MemorySuggestion, chatID: string) {
-    return this.client.saveOwn({ title: s.title, kind: s.kind, body: withChat(s.body, chatID), replaces: s.replaces });
-  }
+  /** Schon gespeichert, nur der Vermerk im Chat fehlt noch: Ein neuer Versuch speichert nicht doppelt (Astra, E4-003). */
+  private saved = new Map<string, string>();
+  memorySaved = (p: Pick<PendingMemory, "id">): boolean => this.saved.has(p.id);
 
   /** Vorschlag bestätigen: erst jetzt wird die Memory geschrieben. */
   memoryWithSource(body: string) {
@@ -358,8 +360,10 @@ export class BrainChat {
 
   async saveMemory(p: PendingMemory, edited?: { title: string; body: string }) {
     const s = { ...p.suggestion, ...(edited ?? {}) };
-    const memoryID = await this.client.saveMemory({ title: s.title, kind: s.kind, body: this.memoryWithSource(s.body), updates: s.updates, replaces: s.replaces });
+    const memoryID = this.saved.get(p.id) ?? await this.client.saveMemory({ title: s.title, kind: s.kind, body: this.memoryWithSource(s.body), updates: s.updates, replaces: s.replaces });
+    this.saved.set(p.id, memoryID);
     await this.controller.appendEvents([{ type: "memoryDecision", id: p.id, decision: "saved", memoryID }]);
+    this.saved.delete(p.id);
     void this.refreshNames();
   }
 
@@ -384,18 +388,24 @@ export class BrainChat {
     };
   }
 
-  /** Zitate in Antworten nachschlagen (einmal je Marker). */
+  /** Wann eine Quelle fehlte. Vielleicht kommt sie erst mit dem Abgleich, deshalb gilt das nicht für immer (Astra, E4-012). */
+  private missing = new Map<string, number>();
+
+  /** Zitate in Antworten nachschlagen (einmal je Marker, fehlende nach einer Weile wieder). */
   resolveCitations(texts: readonly string[]) {
     const want = new Map<string, { kind: "block" | "page"; id: string }>();
     for (const t of texts) for (const m of citationMarkers(t)) {
       const key = `${m.kind}:${m.id}`;
-      if (!this.state.citations.has(key) && !this.resolving.has(key)) want.set(key, m);
+      if ((!this.state.citations.has(key) || Date.now() - (this.missing.get(key) ?? Infinity) > CITE_RETRY_MS) && !this.resolving.has(key)) want.set(key, m);
     }
     if (want.size === 0) return;
     for (const k of want.keys()) this.resolving.add(k);
     void this.client.resolveCitations([...want.values()]).then((r) => {
       const next = new Map(this.state.citations);
-      for (const [k, v] of Object.entries(r)) next.set(k, v);
+      for (const [k, v] of Object.entries(r)) {
+        next.set(k, v);
+        if (v) this.missing.delete(k); else this.missing.set(k, Date.now());
+      }
       for (const k of want.keys()) this.resolving.delete(k);
       this.set({ citations: next });
     }, () => {

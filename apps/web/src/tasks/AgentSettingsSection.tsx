@@ -13,7 +13,7 @@ import { Switch } from "@astryxdesign/core/Switch";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { budgetLevel, CHECK_IN_HOURS, checkInSettings, deviceTimeZone, formatEUR, formatFire, parseLayer, toMs, type AgentData, type CheckInSettings, type PermissionMode } from "@based/brain";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
 import { aiConfig } from "../chat/aiConfig.js";
 import { PERMISSIONS } from "../chat/AiSettingsSection.js";
 import { AgentMailRow } from "./AgentMailRow.js";
@@ -36,6 +36,16 @@ export function readAmount(text: string): number | null | undefined {
 }
 const shown = (n: number | undefined) => (n === undefined ? "" : String(n));
 
+type Field = "rules" | "budget" | "perTask" | "rate";
+const FIELD_NAME: Record<Field, string> = { rules: "rules", budget: "monthly budget", perTask: "budget per task", rate: "exchange rate" };
+const stored = (main: AgentData): Record<Field, string> => ({ rules: main.permissions.rules, budget: shown(main.monthlyBudgetEUR), perTask: shown(main.perTaskEUR), rate: shown(main.eurPerUSD) });
+/**
+ * Was hier getippt ist und der Stand, auf dem es begann (`from`; nach einem Speichern auch der gespeicherte). Unberührte
+ * Felder folgen dem Workspace (Astra, E2-005). `saved`: bestätigt, der neue Stand ist nur noch nicht hier angekommen.
+ */
+type Edits = Partial<Record<Field, { text: string; from: string[]; saved?: true }>>;
+const same = (f: Field, a: string, b: string) => a === b || (f !== "rules" && readAmount(a) !== undefined && readAmount(a) === readAmount(b));
+
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 const HOURS: readonly string[] = ["8-20", "7-22", "8-18", "0-0"];
@@ -51,25 +61,14 @@ export function AgentSettingsSection({ client, state, navigate }: SettingsSectio
   const config = aiConfig();
   const ai = useSyncExternalStore(config.subscribe, config.getState);
   const main = snap?.main;
-  const [rules, setRules] = useState("");
-  const [budget, setBudget] = useState("");
-  const [perTask, setPerTask] = useState("");
-  const [rate, setRate] = useState("");
+  const [edits, setEdits] = useState<Edits>({});
+  const latest = useRef(edits);
+  latest.current = edits;
+  const attempt = useRef(0);
   const [status, setStatus] = useState<string>();
   const [problem, setProblem] = useState<string>();
-  const [loadedFor, setLoadedFor] = useState<AgentData | undefined>();
 
   const loadError = useSnapshot(client, "agents", state.ready && !snap);
-  // Formular einmal aus dem gespeicherten Stand füllen (spätere Sync-Änderungen überschreiben keine Eingabe)
-  useEffect(() => {
-    if (!main || loadedFor) return;
-    setLoadedFor(main);
-    setRules(main.permissions.rules);
-    setBudget(shown(main.monthlyBudgetEUR));
-    setPerTask(shown(main.perTaskEUR));
-    setRate(shown(main.eurPerUSD));
-  }, [main, loadedFor]);
-
   if (loadError) return loadError;
   if (!snap || !main) return <Text type="supporting" color="secondary">Loading…</Text>;
   void ai;
@@ -78,7 +77,11 @@ export function AgentSettingsSection({ client, state, navigate }: SettingsSectio
   const send = (patch: Record<string, unknown>, clear: string[] = []) => client.agents({ op: "saveMain", patch, clear: clear as (keyof AgentData)[] });
   // Was oben steht, gilt sofort. „Saved“ neben dem Knopf meint nur Regeln und Budget (C02-14).
   const save = (patch: Record<string, unknown>, clear: string[] = []) => send(patch, clear).then(() => setProblem(undefined), (e: unknown) => setProblem(message(e)));
-  const typed = <T,>(set: (v: T) => void) => (v: T) => { set(v); setStatus(undefined); };
+  const now = stored(main);
+  const open = (f: Field) => { const e = latest.current[f]; return e && !(e.saved && !e.from.includes(now[f])) ? e : undefined; };
+  const { rules, budget, perTask, rate } = Object.fromEntries(Object.entries(now).map(([k, v]) => [k, open(k as Field)?.text ?? v])) as Record<Field, string>;
+  const change = (next: Edits) => { latest.current = next; setEdits(next); };
+  const typed = (f: Field) => (text: string) => { change({ ...latest.current, [f]: { text, from: open(f)?.from ?? [now[f]] } }); setStatus(undefined); };
   const parsed = parseLayer(rules);
   // Getippt gilt sofort: Ein Feld, das eine Eingabe verwirft und „Saved“ meldet, ließ die Grenze offen (M204).
   const amounts = { budget: readAmount(budget), perTask: readAmount(perTask), rate: readAmount(rate) };
@@ -126,26 +129,45 @@ export function AgentSettingsSection({ client, state, navigate }: SettingsSectio
       <CompanyRulesGroup synced={snap.company} openSync={() => navigate({ name: "settings", page: "sync" })} />
 
       <Group>
-        <TextArea label="Rules" width="100%" rows={4} value={rules} onChange={typed(setRules)}
+        <TextArea label="Rules" width="100%" rows={4} value={rules} onChange={typed("rules")}
           placeholder={"allow based.create_page\nask based.spawn_agent\ndeny based.*(path:Private/**)"}
           description={parsed.errors.length > 0 ? `Can't read: ${parsed.errors.join(" · ")}` : "One rule per line: allow, ask or deny, then a tool like based.spawn_agent (based.* for all), optionally with (pattern). (path:Projects/**) matches pages by their place: titles from the top, ** for any depth, Private/ or a teamspace name in front. Deny wins over ask, ask over allow. The rules apply to the chat too."} />
         <Row label="This month" hint={level === "exhausted" ? "Budget used up: new agents and scheduled runs need your OK." : level === "warning" ? "Over 80 % of the budget." : "API costs of the main agent and its sub-agents."}>
           <Text type="code" color="secondary" data-testid="agent-spent">{`${formatEUR(snap.spentEUR)}${main.monthlyBudgetEUR !== undefined ? ` of ${formatEUR(main.monthlyBudgetEUR)}` : ""}`}</Text>
         </Row>
         <HStack gap={3} wrap="wrap">
-          <BasedField label="Monthly budget (€)" value={budget} onChange={typed(setBudget)} inputMode="decimal" placeholder="No limit" {...wrong(amounts.budget, "20 or 12.50")} />
-          <BasedField label="Without asking, per task (€)" value={perTask} onChange={typed(setPerTask)} inputMode="decimal" placeholder="No limit" {...wrong(amounts.perTask, "0.50")} />
-          <BasedField label="€ per US dollar" value={rate} onChange={typed(setRate)} inputMode="decimal" placeholder="0.92" {...wrongRate} />
+          <BasedField label="Monthly budget (€)" value={budget} onChange={typed("budget")} inputMode="decimal" placeholder="No limit" {...wrong(amounts.budget, "20 or 12.50")} />
+          <BasedField label="Without asking, per task (€)" value={perTask} onChange={typed("perTask")} inputMode="decimal" placeholder="No limit" {...wrong(amounts.perTask, "0.50")} />
+          <BasedField label="€ per US dollar" value={rate} onChange={typed("rate")} inputMode="decimal" placeholder="0.92" {...wrongRate} />
         </HStack>
         <Text type="supporting" color="secondary">Providers bill in dollars; Based converts with this rate. Subscriptions used through a CLI are not counted in euros.</Text>
         <HStack gap={3} vAlign="center" className="settings-save">
           <Button variant="primary" label="Save" isDisabled={parsed.errors.length > 0 || unreadable} onClick={() => {
-            const patch: Record<string, unknown> = { rules };
+            const changed = (Object.keys(edits) as Field[]).filter((f) => open(f) && !edits[f]!.saved && !same(f, edits[f]!.text, now[f]));
+            const elsewhere = changed.filter((f) => !edits[f]!.from.some((v) => same(f, v, now[f])));
+            if (elsewhere.length) {
+              // Einmal sagen; der zweite Klick meint den neuen Stand und ersetzt ihn.
+              change({ ...edits, ...Object.fromEntries(elsewhere.map((f) => [f, { text: edits[f]!.text, from: [now[f]] }])) });
+              return setStatus(`Changed elsewhere in the meantime: ${elsewhere.map((f) => f === "rules" ? "the rules" : `${FIELD_NAME[f]}, now ${now[f] || "no limit"}`).join("; ")}. Save again to replace it with yours.`);
+            }
+            const patch: Record<string, unknown> = changed.includes("rules") ? { rules } : {};
             const clear: string[] = [];
-            if (amounts.budget === null) clear.push("monthlyBudgetEUR"); else patch.monthlyBudgetEUR = amounts.budget;
-            if (amounts.perTask === null) clear.push("perTaskEUR"); else patch.perTaskEUR = amounts.perTask;
-            if (amounts.rate === null) clear.push("eurPerUSD"); else patch.eurPerUSD = amounts.rate;
-            void send(patch, clear).then(() => setStatus("Saved"), (e: unknown) => setStatus(message(e)));
+            for (const [f, key] of [["budget", "monthlyBudgetEUR"], ["perTask", "perTaskEUR"], ["rate", "eurPerUSD"]] as const) {
+              if (!changed.includes(f)) continue;
+              if (amounts[f] === null) clear.push(key); else patch[key] = amounts[f];
+            }
+            const mine = ++attempt.current;
+            setStatus(undefined);
+            void send(patch, clear).then(() => {
+              // Nur die gespeicherte Fassung ist fertig. Was seither getippt wurde, ist noch nicht gespeichert (Astra, E2-006).
+              const next: Edits = { ...latest.current };
+              for (const f of Object.keys(edits) as Field[]) {
+                const e = next[f], sent = edits[f]!.text;
+                if (e) next[f] = e.text === sent ? { ...e, saved: true } : { text: e.text, from: [...e.from, sent] };
+              }
+              change(next);
+              if (mine === attempt.current && Object.values(next).every((e) => e.saved)) setStatus("Saved");
+            }, (e: unknown) => { if (mine === attempt.current) setStatus(message(e)); });
           }} />
           {examples > 0 ? <Button variant="ghost" label={`Forget ${examples} learned correction${examples === 1 ? "" : "s"}`} onClick={() => void client.agents({ op: "clearExamples" })} /> : null}
           {status ? <Text type="supporting" color="secondary" role="status" data-testid="agent-settings-status">{status}</Text> : null}

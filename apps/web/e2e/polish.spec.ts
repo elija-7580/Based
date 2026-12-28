@@ -162,6 +162,25 @@ test("Leiste des Bereichs ausgeblendet: „Show sidebar“ steht oben in der Ico
   expect(tab.x).toBeGreaterThanOrEqual(80);
 });
 
+// Astra, 28.12.2026, M305: bei 640 × 480 lag der rote Knopf der Mac-App über dem Pfeil zurück, ein Klick schloss das Fenster.
+test("M305: im kleinsten Fenster der Mac-App liegt nichts Anklickbares unter der Ampel", async ({ page }) => {
+  await page.setViewportSize({ width: 640, height: 480 });
+  await fresh(page);
+  await page.evaluate(() => { document.documentElement.dataset.shell = "desktop"; });
+  await expect(page.locator("html")).toHaveAttribute("data-phone", "");
+  const under = () => page.evaluate(() => [...document.querySelectorAll<HTMLElement>("button, a, input, [role=button]")]
+    .filter((el) => el.checkVisibility({ visibilityProperty: true, opacityProperty: true }))
+    .filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.left < 76 && r.top < 36 && r.right > 0 && r.bottom > 0; })
+    .map((el) => el.getAttribute("aria-label") ?? el.textContent));
+  for (const [name, hash] of [["home", "#home"], ["library", "#library"], ["settings", "#settings"], ["calendar", "#calendar"], ["chat", "#chat"], ["drive", "#drive"]] as const) {
+    await page.evaluate((h) => { location.hash = h; }, hash);
+    // Erst messen, wenn der Ort steht: außer Home und Chat hat jeder oben links den Pfeil zurück, um den es geht.
+    await expect(name === "home" || name === "chat" ? page.locator(".panel button:visible").first() : page.getByRole("button", { name: /^Back/ }).first()).toBeVisible();
+    if (process.env.BASED_SCREENSHOTS) await page.screenshot({ path: `test-results/screens/mac-small-${name}-640.png`, animations: "disabled" });
+    expect(await under(), name).toEqual([]);
+  }
+});
+
 test("Gliederung: die Markierung folgt dem Scrollen; am Seitenende gilt die letzte Überschrift", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 820 });
   await fresh(page);

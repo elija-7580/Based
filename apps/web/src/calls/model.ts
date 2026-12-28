@@ -131,8 +131,11 @@ export function rowTime(atMs: number, bucket: Bucket): string {
   return dateText(d, { day: "numeric", month: "short", ...(bucket === "Older" ? { year: "numeric" } : {}) });
 }
 
-/** Trägt die Aufnahme noch den Titel, den Based beim Anlegen vergibt („Meeting notes — …“, „Voice note — …“)? */
-export const isDefaultTitle = (title: string) => /^(meeting notes|voice note) — /i.test(title.trim()) || title.trim() === "" || title.trim() === "Meeting";
+/**
+ * Trägt die Aufnahme noch den Titel, den Based beim Anlegen vergibt („Meeting notes — Dec 11, 2026, 15:00“)? Nur mit genau
+ * diesem Datum dahinter: „Meeting notes — Budget Wien“ hat jemand selbst geschrieben. Früher stand die Zeit mit AM/PM da.
+ */
+export const isDefaultTitle = (title: string) => /^(meeting notes|voice note) — [a-z]{3,4} \d{1,2}(, \d{4})?, \d{1,2}:\d{2}(\s?[ap]m)?$/i.test(title.trim()) || title.trim() === "" || title.trim() === "Meeting";
 
 export const TITLE_SYSTEM = "You name recordings. Answer with the title only.";
 

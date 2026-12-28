@@ -5,9 +5,9 @@
 // „allgemein popups reduzieren“, „eher so einzelne Felder“). Zwei Bausteine:
 // - BasedInlineForm: mehrere Angaben, steht im Seitenfluss dort, wo das Ergebnis erscheint. Gleiche Angaben wie BasedDialog.
 // - BasedInlineName: ein Name, direkt in der Zeile oder im Titel. Enter und Verlassen speichern, Escape verwirft.
-import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { useReturnFocus } from "../native/returnFocus.js";
-import { BasedDialog, BasedDialogFooter, BasedField } from "./index.js";
+import { BasedDialog, BasedDialogFooter, BasedField, BasedTextArea } from "./index.js";
 
 export interface BasedInlineFormProps {
   onClose: () => void;
@@ -23,6 +23,11 @@ export interface BasedInlineFormProps {
   /** Steht Getipptes in einem Feld, fragt das erste Escape nach, erst das zweite verwirft. Standard: an, wo `onSubmit`
    *  speichert. `false`, wenn `onClose` selbst nachfragt. */
   guard?: boolean | undefined;
+  /** Das Formular geht mit einem früher begonnenen Text auf: Er zählt als getippt, Escape und Verlassen fragen. */
+  restored?: boolean | undefined;
+  /** Weiß das Formular selbst, ob etwas ungespeichert ist (auch eine Auswahl oder ein gerade nicht gezeigtes Feld), sagt es
+   *  das hier. Sonst zählt, ob jemand getippt hat und ein Feld Text trägt. */
+  unsaved?: boolean | undefined;
   testID?: string;
 }
 
@@ -41,19 +46,20 @@ const TEXT = "input:not([type=checkbox], [type=radio], [type=file], [hidden]), t
 const holdsText = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>(TEXT)].some((f) =>
   (f instanceof HTMLInputElement || f instanceof HTMLTextAreaElement ? (f.type === "search" ? "" : f.value) : f.textContent ?? "").trim() !== "");
 
-export function BasedInlineForm({ onClose, title, subtitle, children, actions, busy, onSubmit, guard = !!onSubmit, testID }: BasedInlineFormProps) {
+export function BasedInlineForm({ onClose, title, subtitle, children, actions, busy, onSubmit, guard = !!onSubmit, restored = false, unsaved, testID }: BasedInlineFormProps) {
   const root = useRef<HTMLElement>(null);
   const heading = useId();
   const [asked, setAsked] = useState(false);
-  const typed = useRef(false);
-  const now = useRef({ onClose, onSubmit, busy, guard, asked });
-  now.current = { onClose, onSubmit, busy, guard, asked };
-  const busyUntil = useRef(0);
+  const typed = useRef(restored);
+  const now = useRef({ onClose, onSubmit, busy, guard, unsaved, asked });
+  now.current = { onClose, onSubmit, busy, guard, unsaved, asked };
+  const holds = (el: HTMLElement) => now.current.unsaved ?? (typed.current && holdsText(el));
+  const busyUntil = useRef(-Infinity); // 0 hieße: in der ersten Sekunde nach dem Laden gilt nichts als ungespeichert
   useEffect(() => { if (busy) return () => { busyUntil.current = performance.now(); }; }, [busy]);
   // Navigation, Zurück und Schließen gingen am Escape vorbei und nahmen Getipptes mit (Prüfung 26.12.2026, C05-4)
   useContext(FormDrafts)({
     label: title,
-    dirty: () => guard && !busy && typed.current && performance.now() - busyUntil.current > SAVED_MS && !!root.current && holdsText(root.current),
+    dirty: () => guard && !busy && performance.now() - busyUntil.current > SAVED_MS && !!root.current && holds(root.current),
     save: async () => {
       if (!onSubmit) return false;
       const el = root.current;
@@ -89,7 +95,7 @@ export function BasedInlineForm({ onClose, title, subtitle, children, actions, b
         e.stopPropagation();
         if (now.current.busy) return;
         // Astra, 26.12.2026: Escape nahm Getipptes ohne ein Wort mit
-        if (now.current.guard && !now.current.asked && typed.current && holdsText(el)) { setAsked(true); return; }
+        if (now.current.guard && !now.current.asked && holds(el)) { setAsked(true); return; }
         now.current.onClose();
         return;
       }
@@ -125,7 +131,7 @@ export function BasedInlineForm({ onClose, title, subtitle, children, actions, b
 }
 
 /** Dieselben Angaben als Fenster: nur für ein Formular, das auch ohne eigene Stelle geöffnet wird (⌘K, Menü einer Zeile). */
-export function BasedFormDialog({ subtitle, onSubmit, guard: _guard, ...props }: BasedInlineFormProps) {
+export function BasedFormDialog({ subtitle, onSubmit, guard: _guard, restored: _restored, unsaved: _unsaved, ...props }: BasedInlineFormProps) {
   return <BasedDialog open form {...props} {...(subtitle ? { subtitle } : {})} {...(onSubmit ? { onSubmit } : {})} />;
 }
 
@@ -140,16 +146,20 @@ export interface BasedInlineNameProps {
   /** So viele Zeichen sind markiert (bei Dateien ohne Endung), Standard: alle. */
   select?: number;
   /** Tastatur am Telefon, z. B. „decimal“ für einen Betrag. */
-  inputMode?: "text" | "decimal" | "numeric";
+  inputMode?: "text" | "decimal" | "numeric" | "tel" | "email" | "url";
   /** Leer ist erlaubt (Ziel, Budget): speichert den leeren Wert. */
   allowEmpty?: boolean;
+  /** Mehrere Zeilen (Beschreibung): Enter speichert, ⇧Enter bricht um. */
+  multiline?: boolean;
+  /** Geht die Ansicht zu, während noch geschrieben wird (Zurück, ⌘K), speichert auch das. */
+  saveOnUnmount?: boolean;
   testID?: string;
 }
 
-export function BasedInlineName({ label, value, onSave, onClose, placeholder, select, inputMode, allowEmpty, testID }: BasedInlineNameProps) {
+export function BasedInlineName({ label, value, onSave, onClose, placeholder, select, inputMode, allowEmpty, multiline, saveOnUnmount, testID }: BasedInlineNameProps) {
   const [name, setName] = useState(value);
   const [error, setError] = useState<string>();
-  const input = useRef<HTMLInputElement>(null);
+  const input = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
   const done = useRef(false);
   useReturnFocus();
   useEffect(() => {
@@ -167,18 +177,27 @@ export function BasedInlineName({ label, value, onSave, onClose, placeholder, se
     done.current = true;
     try { await onSave(next); onClose(); } catch (e) { done.current = false; setError(e instanceof Error ? e.message : String(e)); }
   };
+  const leave = useRef(() => {});
+  leave.current = () => {
+    const next = name.trim();
+    if (!saveOnUnmount || done.current || next === value.trim() || (!next && !allowEmpty)) return;
+    done.current = true;
+    void (async () => onSave(next))().catch(() => undefined);
+  };
+  useEffect(() => () => leave.current(), []);
+  const change = (v: string) => { setName(v); setError(undefined); };
+  const onKeyDown = (e: ReactKeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+    if (e.key === "Enter" && !(multiline && e.shiftKey)) { e.preventDefault(); e.stopPropagation(); void save(false); }
+    else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); }
+  };
+  const shared = { label, labelHidden: true, value: name, inputRef: input, onChange: change, onKeyDown, ...(placeholder ? { placeholder } : {}), ...(error ? { error } : {}) };
   return (
     <span className="based-inline-name" data-testid={testID}
       // Die Zeile darunter öffnet, zieht und wählt aus; im Feld tut sie nichts davon
       onClick={(e) => { e.stopPropagation(); }} onDoubleClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}
       onBlur={() => { requestAnimationFrame(() => { if (input.current && document.activeElement !== input.current && document.hasFocus()) void save(true); }); }}>
-      <BasedField label={label} labelHidden value={name} inputRef={input} onChange={(v) => { setName(v); setError(undefined); }}
-        {...(placeholder ? { placeholder } : {})} {...(error ? { error } : {})} {...(inputMode ? { inputMode } : {})}
-        onKeyDown={(e) => {
-          if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-          if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); void save(false); }
-          else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); }
-        }} />
+      {multiline ? <BasedTextArea {...shared} rows={3} /> : <BasedField {...shared} {...(inputMode ? { inputMode } : {})} />}
     </span>
   );
 }

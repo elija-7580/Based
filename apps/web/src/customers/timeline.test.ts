@@ -18,7 +18,7 @@ describe("Gesprächsschicht (Etappe 5)", () => {
     const r = await conversationsWith({ emails: ["lena@example.com"], names: ["Lena"] });
     expect(r.items.map((c) => c.title)).toEqual(["Chat", "Offer"]);
     expect(r.failed).toEqual(["Calendar"]);
-    expect(await conversationsWith({ emails: [], names: [] })).toEqual({ items: [], failed: [] });
+    expect(await conversationsWith({ emails: [], names: [] })).toEqual({ items: [], failed: [], partial: [] });
     offs.forEach((o) => o());
   });
 
@@ -37,5 +37,10 @@ describe("Gesprächsschicht (Etappe 5)", () => {
     const mail = { atMs: 1_000_000, channel: "mail", title: "Offer" };
     expect(timelineRows([{ atMs: 1_000_400, kind: "contact", title: "In contact" }], [mail], 2_000_000).map((r) => r.title)).toEqual(["Offer"]);
     expect(timelineRows([{ atMs: 1_500_000, kind: "contact", title: "In contact" }], [mail], 2_000_000).map((r) => r.title)).toEqual(["In contact", "Offer"]);
+  });
+
+  it("ein geschriebener Eintrag steht als eigene Zeile da, bei einer Firma mit Namen und Weg zur Person", () => {
+    const [row] = timelineRows([{ atMs: 1_000, kind: "history", title: "Asked for a quote.", who: "Mei Chen", target: { kind: "customer", id: "mei" } }], [], 2_000);
+    expect(row).toMatchObject({ icon: "edit", title: "Asked for a quote.", detail: "Mei Chen", to: { name: "customer", id: "mei" } });
   });
 });

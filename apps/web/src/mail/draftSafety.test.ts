@@ -304,7 +304,7 @@ it("scheitert das Senden am alten Server, bleibt der Entwurf dort, und am neuen 
   store.compose("new");
   store.updateDraft(NEW_DRAFT, { to: "anna@x.example", text: "Draft at A" });
   const release = hold(A, "/mail/v1/send"), real = fetch;
-  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => { const r = await real(url, init); return url.endsWith("/mail/v1/send") ? new Response("{}", { status: 502 }) : r; });
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => { const r = await real(url, init); return url.includes("/mail/v1/send?") ? new Response("{}", { status: 502 }) : r; });
   const going = store.send(NEW_DRAFT, inputOf(draft(NEW_DRAFT)));
   await connect(B);
   await store.init(); await settled();

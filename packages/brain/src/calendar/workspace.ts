@@ -315,6 +315,8 @@ export function changeWorkspaceEvent(store: WorkspaceStore, change: EventChange)
     if (fields.remind === undefined) delete updated.remind;
     if (change.fields.recurrence === null) delete updated.recurrence;
     else if (change.fields.recurrence) updated.recurrence = structuredClone(change.fields.recurrence);
+    // Another device moved the series while a day was edited here: that day is already gone and must not block this edit.
+    for (const day of Object.keys(updated.exceptions ?? {})) if (!data.recurrence || !occurs(data.recurrence, firstWall(data), dayMs(day))) delete updated.exceptions![day];
     validateSeries(updated);
     store.transact("Edit event", (tx) => {
       updateRecord<EventData>(tx, WORKSPACE_EVENT, id, (current) => {

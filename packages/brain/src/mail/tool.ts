@@ -612,7 +612,7 @@ export function mailToolHost(api: MailApi, opts: { now?: () => number; /** Text 
         }
       } catch (e) {
         const why = e instanceof Error ? e.message : String(e);
-        return fail(name === MAIL_SEND_TOOL ? `Sending failed: ${why} Check the Sent folder before you try again.` : `Mail failed: ${why}`);
+        return fail(name === MAIL_SEND_TOOL ? `Sending failed: ${why}${/Check Sent/.test(why) ? "" : " Check the Sent folder before you try again."}` : `Mail failed: ${why}`);
       }
     },
   };

@@ -125,6 +125,15 @@ export function PdfView({ bytes, name, startPage }: { bytes: ArrayBuffer; name: 
 
   // MARK: Seiten rechnen (außerhalb von React: Canvas und Textebene hängen direkt an den Blättern)
 
+  /** Seiten, die sich nicht zeichnen ließen: mit Hinweis und „Try again“ statt einer leeren Fläche (E9-023). */
+  const [broken, setBroken] = useState<ReadonlySet<number>>(new Set());
+  const mark = useCallback((n: number, on: boolean) => setBroken((all) => {
+    if (all.has(n) === on) return all;
+    const next = new Set(all);
+    if (on) next.add(n); else next.delete(n);
+    return next;
+  }), []);
+
   const painted = useRef(new Map<number, Painted>());
   const wanted = useRef(new Set<number>());
   const work = useRef<{ zoom: number; doc?: PdfDoc; running: boolean; task?: RenderTask; gen: number }>({ zoom: 1, running: false, gen: 0 });
@@ -177,6 +186,7 @@ export function PdfView({ bytes, name, startPage }: { bytes: ArrayBuffer; name: 
           sheet.append(canvas, text);
           sheet.setAttribute("data-rendered", "");
           painted.current.set(n, { zoom: z, canvas, text, layer });
+          mark(n, false);
           // Die Textebene darf scheitern oder abgebrochen werden – das Bild steht dann trotzdem.
           await layer.render().catch(() => undefined);
           // Inzwischen außer Reichweite gerollt: wieder abgeben.
@@ -184,13 +194,18 @@ export function PdfView({ bytes, name, startPage }: { bytes: ArrayBuffer; name: 
         } catch (e) {
           delete w.task;
           // Abgebrochen (Zoomwechsel, Schließen): die Schleife nimmt den neuen Stand. Sonst: diese Seite auslassen.
-          if ((e as { name?: string } | undefined)?.name !== "RenderingCancelledException" && w.gen === gen) wanted.current.delete(n);
+          if ((e as { name?: string } | undefined)?.name !== "RenderingCancelledException" && w.gen === gen) {
+            wanted.current.delete(n);
+            release(n);
+            sheet.removeAttribute("data-rendered");
+            mark(n, true);
+          }
         }
       }
     } finally {
       w.running = false;
     }
-  }, [release]);
+  }, [release, mark]);
 
   // Neues Dokument oder neuer Zoom: laufendes Rechnen abbrechen. Alte Bilder bleiben gestreckt stehen, bis das neue da ist.
   useLayoutEffect(() => {
@@ -219,13 +234,16 @@ export function PdfView({ bytes, name, startPage }: { bytes: ArrayBuffer; name: 
         p.text?.remove();
         delete p.text;
         delete p.layer;
+        // Auch zurück auf dem alten Zoom neu zeichnen, sonst bliebe das Bild ohne Text zum Markieren (E9-022).
+        p.zoom = 0;
       }
     }
     void pump();
   }, [doc, zoom, pump]);
 
-  // Dokument gewechselt oder Ansicht geschlossen: alles abgeben.
-  useEffect(() => {
+  // Dokument gewechselt oder Ansicht geschlossen: alles abgeben. Als Layout-Effekt: das Aufräumen muss vor dem Effekt
+  // oben laufen, der das neue Dokument einträgt, sonst nähme es ihm dieses gleich wieder weg (E9-011).
+  useLayoutEffect(() => {
     const all = painted.current, want = wanted.current, w = work.current;
     return () => {
       w.gen++;
@@ -233,6 +251,7 @@ export function PdfView({ bytes, name, startPage }: { bytes: ArrayBuffer; name: 
       delete w.doc;
       for (const n of [...all.keys()]) release(n);
       want.clear();
+      setBroken(new Set());
     };
   }, [doc, release]);
 
@@ -292,7 +311,12 @@ export function PdfView({ bytes, name, startPage }: { bytes: ArrayBuffer; name: 
         <div ref={scroller} className="drive-pdf-scroll" tabIndex={0} role="document" aria-label={`${name}, PDF`} onScroll={onScroll} data-testid="drive-pdf-scroll">
           {sizes.map((s, i) => (
             <div key={i} className="drive-pdf-page" data-page={i + 1} role="group" aria-label={`Page ${i + 1}`}
-              style={{ width: Math.floor(s.width * zoom), height: Math.floor(s.height * zoom), ["--total-scale-factor" as string]: String(zoom) }} />
+              style={{ width: Math.floor(s.width * zoom), height: Math.floor(s.height * zoom), ["--total-scale-factor" as string]: String(zoom) }}>
+              {broken.has(i + 1) ? <div className="drive-pdf-broken" role="alert">
+                <p className="t-desc">Page {i + 1} couldn't be displayed.</p>
+                <BasedButton label="Try again" onClick={() => { mark(i + 1, false); wanted.current.add(i + 1); void pump(); }} />
+              </div> : null}
+            </div>
           ))}
         </div>
       ) : null}

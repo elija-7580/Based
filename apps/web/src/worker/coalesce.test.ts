@@ -6,7 +6,7 @@
 // ihm etwas geändert hat.
 import { createPage, sectionKey, type WireRecord } from "@based/core";
 import { AgentStore } from "@based/brain";
-import { openWorkspace } from "@based/sync";
+import { openWorkspace, SYNC_RECEIVING, SYNC_WAITING } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
 import { afterEach, describe, expect, it } from "vitest";
 import { StoreHost } from "./host.js";
@@ -88,6 +88,16 @@ describe("Store-Worker: Nachrichten während eines Pulls", () => {
     const outline = events.findIndex((e) => e.type === "outline" && !pages(e).includes("R2"));
     expect(outline).toBeGreaterThanOrEqual(0);
     expect(gone).toBeGreaterThan(outline);
+  });
+
+  it("„Offline“ endet, sobald wieder etwas ankommt, nicht erst am Ende der Runde", async () => {
+    const { host } = await setup();
+    const status = (s: string) => { (host as unknown as { onSyncStatus(s: string): void }).onSyncStatus(s); return host.status().sync ?? host.status().state; };
+    expect(status("Sync error: fetch failed")).toBe("offline");
+    expect(status(SYNC_WAITING)).toBe("offline");
+    expect(status(SYNC_RECEIVING)).toBe("syncing");
+    expect(status("Sync error: The server can't save changes. Check its free disk space.")).toBe("error");
+    expect(status(SYNC_RECEIVING)).toBe("error");
   });
 
   it("„Synced“ kommt nie vor der Gliederung der Runde", async () => {

@@ -7,6 +7,7 @@ import type { RunData } from "@based/brain";
 import { useEffect, useSyncExternalStore } from "react";
 import { serverRuntime } from "../chat/serverRuntime.js";
 import { syncConfig } from "../shell/storage.js";
+import { runsHere } from "../tasks/runtime.js";
 import { waitReason } from "./waitReason.js";
 
 export function RunWait({ run, now, running }: { run: RunData; now: number; running?: number }) {
@@ -22,6 +23,7 @@ export function RunWait({ run, now, running }: { run: RunData; now: number; runn
   }, [rt, queued]);
   const text = waitReason(run, now, {
     server: { configured: !!syncConfig.get(), checked: s.checkedAt !== undefined, reachable: s.reachable, executes: s.executes, ready: s.ready },
+    here: runsHere(run),
     ...(running !== undefined ? { running } : {}),
   });
   return text ? <p className="t-desc run-wait" role="status" data-testid="run-wait">{text}</p> : null;

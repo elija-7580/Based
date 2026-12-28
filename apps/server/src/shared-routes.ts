@@ -78,11 +78,45 @@ const bridgeBody = z.object({ url, key: bridgeKey, computer: shownName, service:
 const answerBody = z.object({ key: bridgeKey, call: z.uuid(), status: z.number().int().min(200).max(599), type: short.optional(), session: short.optional(), body: z.string().optional(), error: z.string().max(2000).optional(), signIn: z.boolean().optional() });
 const relayBody = z.object({ message: z.unknown(), session: short.optional(), version: short.optional() });
 
-/** Die Antwort der Gegenseite an die App weitergeben. */
-async function pass(reply: Response, limit: number, res: ServerResponse, signal: AbortSignal): Promise<undefined> {
+/** Liest einen Ereignisstrom mit und sagt, wann die Antworten auf `message` (JSON-RPC, einzeln oder als Liste) da sind. */
+function answerIn(message: unknown): ((chunk: Uint8Array) => boolean) | undefined {
+  const open = new Set<unknown>((Array.isArray(message) ? message : [message]).flatMap((m: unknown) => { const { id, method } = (m ?? {}) as { id?: unknown; method?: unknown }; return method !== undefined && id !== undefined ? [id] : []; }));
+  if (!open.size) return undefined;
+  const text = new TextDecoder();
+  let line = "", data: string[] = [];
+  return (chunk) => {
+    const lines = (line + text.decode(chunk, { stream: true })).split(/\r?\n/);
+    line = lines.pop()!;
+    for (const l of lines) {
+      if (l.startsWith("data:")) { data.push(l.slice(5)); continue; }
+      if (l || !data.length) continue;
+      try {
+        const said: unknown = JSON.parse(data.join("\n"));
+        for (const m of (Array.isArray(said) ? said : [said]) as ({ id?: unknown; method?: unknown } | null)[]) if (m && m.method === undefined) open.delete(m.id);
+      } catch { /* kein JSON: gehört nicht dazu */ }
+      data = [];
+    }
+    return !open.size;
+  };
+}
+
+/** Die Antwort der Gegenseite an die App weitergeben. `keep`: gesammelt statt Stück für Stück, damit once.ts sie behalten kann. */
+async function pass(reply: Response, limit: number, res: ServerResponse, signal: AbortSignal, keep = false, message?: unknown): Promise<RouteResult> {
   // Status und Kopfzeilen der Gegenseite stehen in einer ersten Zeile, der Rest ist ihr Körper: so bleiben ihre
   // Fehler von denen dieses Servers unterscheidbar, und ein Browser braucht keine weiteren CORS-Freigaben.
   const head = { status: reply.status, retryAfter: reply.headers.get("retry-after") ?? undefined, type: reply.headers.get("content-type") ?? undefined, session: reply.headers.get("mcp-session-id") ?? undefined };
+  if (keep) {
+    const parts: Uint8Array[] = [Buffer.from(JSON.stringify(head) + "\n")];
+    // Manche Gegenseiten lassen den Ereignisstrom nach der Antwort offen: Mit ihr ist die Sammlung fertig.
+    const answered = /^text\/event-stream\b/i.test(head.type ?? "") ? answerIn(message) : undefined;
+    let bytes = 0;
+    if (reply.body) for await (const chunk of reply.body as unknown as AsyncIterable<Uint8Array>) {
+      if ((bytes += chunk.byteLength) > limit) throw new Error("The answer is too large.");
+      parts.push(chunk);
+      if (answered?.(chunk)) break;
+    }
+    return { status: 200, body: Buffer.concat(parts), headers: { "Content-Type": "application/octet-stream", "Cache-Control": "no-store" } };
+  }
   res.writeHead(200, { "Content-Type": "application/octet-stream", "Cache-Control": "no-store" });
   res.write(JSON.stringify(head) + "\n");
   let size = 0;
@@ -182,7 +216,7 @@ export function registerSharedAccounts(router: Router, shared: SharedAccounts, s
     const {key}=parse(z.object({key:z.string().uuid().optional()}),body);
     return json(shared.notionProposals(params.id!,key));
   })(),{bodyLimit:1024});
-  router.add("POST", "/connections/v1/mcp/:id/relay", ({ params, body, signal, res, caller }) => guarded(async () => {
+  router.add("POST", "/connections/v1/mcp/:id/relay", ({ params, body, signal, res, caller, once }) => guarded(async () => {
     const row = shared.connections().find((c) => c.id === params.id);
     if (!row) return error("This connection is not on the server.", 404);
     if (notion(row.url) && !owner(caller)) return denied();
@@ -197,10 +231,10 @@ export function registerSharedAccounts(router: Router, shared: SharedAccounts, s
       if (e instanceof SharedAccountError || signal.aborted) throw e;
       return error("The server of this connection could not be reached. Try again.", 502);
     }
-    return pass(reply, RELAY_BYTES, res, signal);
-  })(), { bodyLimit: RELAY_BYTES });
+    return pass(reply, RELAY_BYTES, res, signal, once, message);
+  })(), { bodyLimit: RELAY_BYTES, once: { unsure: "It may already have happened. Check there before you try again." } });
 
-  const driveFile: Parameters<Router["add"]>[2] = ({ params, url, req, body, signal, res }) => guarded(async () => {
+  const driveFile: Parameters<Router["add"]>[2] = ({ params, url, req, body, signal, res, once }) => guarded(async () => {
     const upload = req.method === "POST" ? { body, type: String(req.headers["content-type"] ?? "") } : undefined;
     if (upload && !/^multipart\/related; boundary=[A-Za-z0-9_-]{1,100}$/.test(upload.type)) return error("Check the file.", 400);
     let reply: Response;
@@ -209,10 +243,10 @@ export function registerSharedAccounts(router: Router, shared: SharedAccounts, s
       if (e instanceof SharedAccountError || signal.aborted) throw e;
       return error("Google Drive could not be reached. Try again.", 502);
     }
-    return pass(reply, FILE_BYTES, res, signal);
+    return pass(reply, FILE_BYTES, res, signal, once);
   })();
   router.add("GET", "/connections/v1/mcp/:id/files", driveFile);
-  router.add("POST", "/connections/v1/mcp/:id/files", driveFile, { bodyLimit: FILE_BYTES });
+  router.add("POST", "/connections/v1/mcp/:id/files", driveFile, { bodyLimit: FILE_BYTES, once: { unsure: "The file may already be in Google Drive. Check there before you try again." } });
 
   router.add("PUT", "/connections/v1/models/:kind", ({ caller, params, body }) => guarded(() => {
     if (!manage(caller)) return denied();

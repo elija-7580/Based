@@ -8,7 +8,11 @@ import { CHECK_IN_ROLE, conversationEntries, deviceTimeZone, formatFire, isRunFi
 import { pastedSecret, type PastedSecret, type SavedSecret } from "@based/brain/secrets";
 import { BasedButton, BasedIconButton, BasedInlineStatus, BasedLinkRow } from "@based/ui/astryx";
 import { circleOf, StatusCircle } from "@based/ui";
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { TurnBrainExtras } from "../brain/BrainChatUI.js";
+import { conversationMemory } from "../brain/conversationMemory.js";
+import type { MemoryActions } from "../brain/runtime.js";
+import { brainSettings } from "../brain/settings.js";
 import { Composer } from "../components/Composer.js";
 import { useNow } from "../home/hooks.js";
 import { PlannerControls } from "../home/PlannerControls.js";
@@ -27,7 +31,7 @@ import type { StoreClient } from "../worker/client.js";
 import { askAbout } from "./askAbout.js";
 import { ArtifactText } from "./ArtifactWorkspace.js";
 import { unreadTalk } from "./AgentButton.js";
-import { AnswerMarkdown, ChatMessages, type MessageActions } from "./ChatMessages.js";
+import { AnswerHooksContext, AnswerMarkdown, ChatMessages, type AnswerHooks, type MessageActions } from "./ChatMessages.js";
 import { fillComposer } from "./ChatTools.js";
 import { RequestEntry } from "./RequestEntry.js";
 import { useTranscript } from "./transcript.js";
@@ -132,7 +136,7 @@ export function MainConversation({ client, chats, compact, inputID, autoFocus, c
     if (found) { setPasted({ text, found }); return false; }
     allowed.current = undefined; setPasted(undefined);
     const seen = context ? viewContextPrompt() : undefined;
-    await client.agents({ op: "say", text, id: crypto.randomUUID(), ...(seen ? { context: seen } : {}) });
+    await client.agents({ op: "say", text, id: crypto.randomUUID(), ...(seen ? { context: seen } : {}), ...(brainSettings().getState().memories.decide !== false ? { keepDecisions: true } : {}) });
     return true;
   };
   const latestTurn = turns.at(-1)?.id;
@@ -198,7 +202,7 @@ function Approvals({ run, client, snap, approvals, agents, onNavigate, onError }
 }
 
 /** Die Mitschrift einer Antwort. Sie wächst, während der Agent schreibt, auch wenn er das am Server tut. */
-function useTurnEvents(client: StoreClient, run: Rec<RunData>, revision: string): readonly StoredChatEvent[] {
+function useTurnEvents(client: StoreClient, run: Rec<RunData>, revision: string): readonly [events: readonly StoredChatEvent[], setLoaded: (events: readonly StoredChatEvent[]) => void] {
   const [loaded, setLoaded] = useState<readonly StoredChatEvent[]>([]);
   const { chatID, status, instructions, result, startedAt } = run.data;
   useEffect(() => {
@@ -207,7 +211,7 @@ function useTurnEvents(client: StoreClient, run: Rec<RunData>, revision: string)
     client.chatLoad(chatID).then((c) => { if (live) setLoaded(c.events as StoredChatEvent[]); }, () => undefined);
     return () => { live = false; };
   }, [client, chatID, revision, status]);
-  return useMemo(() => {
+  const events = useMemo(() => {
     const finished = isRunFinished(status);
     // Schon bevor (oder ohne dass) die Mitschrift da ist: Frage und Ergebnis stehen im Lauf selbst.
     const events: StoredChatEvent[] = loaded.length ? [...loaded] : [{ type: "userMessage", text: instructions ?? run.name, at: (startedAt + 978_307_200) * 1000 }];
@@ -218,27 +222,37 @@ function useTurnEvents(client: StoreClient, run: Rec<RunData>, revision: string)
     }
     return events;
   }, [loaded, status, instructions, result, startedAt, run.name]);
+  return [events, setLoaded];
 }
 
 const Turn = memo(function Turn({ info, waits, writable, onHandedOver, onGrow, ...p }: RunProps & {
   info: ChatInfo | undefined; /** Eine frühere Nachricht wird noch beantwortet. */ waits: boolean; writable: boolean; /** Der erbetene Zugang liegt bereit (nur an der letzten Antwort). */ onHandedOver: ((names: readonly string[]) => void) | undefined; onGrow: () => void;
 }) {
   const { run, client } = p, d = run.data;
-  const events = useTurnEvents(client, run, info ? `${info.updatedAt}:${info.events}` : "");
+  const [events, setEvents] = useTurnEvents(client, run, info ? `${info.updatedAt}:${info.events}` : "");
   // „Setze nach der Freigabe fort“ sagt der Runner dem Modell, nicht der Nutzer.
   const all = useTranscript(events).items;
   const items = useMemo(() => all.filter((i) => i.kind !== "user" || !i.agentPrompt), [all]);
-  useLayoutEffect(onGrow, [items, d.status, onGrow]);
+  useLayoutEffect(onGrow, [items, events, d.status, onGrow]);
   const queued = d.status === "queued";
   const actions = useMemo<MessageActions>(() => onHandedOver ? { ...ACTIONS, handedOver: onHandedOver } : ACTIONS, [onHandedOver]);
   const retry = reviewRun(p.snap, run.id);
-  return <div className="talk-turn" data-object={"run:" + run.id} data-status={d.status}>
+  const memory = useMemo(() => {
+    if (!d.chatID) return undefined;
+    const act = conversationMemory(client, d.chatID, setEvents), { onError } = p;
+    const told = (doing: Promise<void>) => doing.catch((e: unknown) => onError(e instanceof Error ? e.message : String(e)));
+    return { memorySaved: act.memorySaved, saveMemory: (m) => told(act.saveMemory(m)), dismissMemory: (m) => told(act.dismissMemory(m)), undoMemory: (m) => told(act.undoMemory(m)) } satisfies MemoryActions;
+  }, [client, d.chatID, setEvents, p.onError]);
+  // Wie im Chat: Was sich Based gemerkt hat, steht unter der Antwort.
+  const plain = useContext(AnswerHooksContext);
+  const hooks = useMemo<AnswerHooks>(() => (memory ? { ...plain, turnExtras: () => <TurnBrainExtras events={events} brain={memory} /> } : plain), [plain, memory, events]);
+  return <AnswerHooksContext.Provider value={hooks}><div className="talk-turn" data-object={"run:" + run.id} data-status={d.status}>
     {d.via === "mail" ? <p className="t-meta talk-via">By mail</p> : null}
     <ChatMessages client={client} items={items} running={!isRunFinished(d.status) && d.status !== "needsYou" && !(queued && waits)} approvals={[]} onAnswer={none} empty={null} actions={actions}
       onRetry={() => { if (writable && retry?.retry) void client.agents({ op: "retryRun", id: run.id, attempt: retry.attempt }).catch((e: unknown) => p.onError(e instanceof Error ? e.message : String(e))); else p.onError(retry?.blocked ?? "This answer can’t be retried. Send the message again."); }} />
     {queued ? waits ? <p className="t-desc" role="status">Next, after the answer above.</p> : <RunWait run={d} now={p.now} /> : null}
     <Approvals {...p} />
-  </div>;
+  </div></AnswerHooksContext.Provider>;
 });
 
 const Background = memo(function Background(p: RunProps) {

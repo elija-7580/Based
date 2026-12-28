@@ -126,6 +126,7 @@ export function caldavConnectionSource(): ConnectionSource {
       // eigenes Gerätepasswort je Adresse, deshalb zwei Einträge statt eines gemeinsamen Kontos wie bei iCloud.
       { id: "caldav:infomaniak", group: "accounts", name: "Infomaniak Calendar", purpose: "Your Infomaniak calendars (kSuite, my kSuite), read and write, over CalDAV.", icon: "calendar", keywords: ["infomaniak", "ksuite", "calendar", "caldav", "write", "ik.me"], Form: (p) => <CalDavForm preset="infomaniak" {...p} /> },
     ] satisfies ConnectionOffer[],
+    problem: () => { const { accounts, unread } = store.getState(); return accounts.length ? undefined : unread; },
     refresh: () => void store.load(true),
   };
 }

@@ -6,11 +6,12 @@
 // Modelle – deterministisch, ohne Netz.
 import { loadCompanyRules } from "./companyRules.js";
 import {
-  AgentRunner, asksInConversation, MAIN_AGENT_ID, calendarFires, combineToolHosts, triggerOf, RulesPlannerEngine, ScriptedEngine, TaskRunner,
-  type AgentData, type AgentSnapshot, type AgentEngineRequest, type AgentRunBackend, type ChatEngine, type PlanningContext, type ScriptStep, type Rec, type RunData, type TaskBackend, type TaskView, type ToolHost,
+  AgentRunner, asksInConversation, MAIN_AGENT_ID, MEMORY_EXTRACTOR_SYSTEM, calendarFires, combineToolHosts, triggerOf, RulesPlannerEngine, ScriptedEngine, TaskRunner,
+  routineRunID, RUN_NEW, type AgentData, type AgentRunnerOptions, type AgentSnapshot, type AgentEngineRequest, type AgentRunBackend, type ChatEngine, type PlanningContext, type ScriptStep, type Rec, type RunData, type TaskBackend, type TaskView, type ToolHost,
 } from "@based/brain";
 import { BrainClient } from "../brain/client.js";
 import { maskPeople } from "../brain/mask.js";
+import { startRedactSync } from "../brain/redactSync.js";
 import { aiConfig, type AiConfig } from "../chat/aiConfig.js";
 import type { StoreClient } from "../worker/client.js";
 import { reuse } from "../worker/reuse.js";
@@ -23,6 +24,8 @@ import { connectedTools } from "../chat/stations.js";
 import { computerTools } from "../drive/computerTools.js";
 import { cloudStorageTools } from "../drive/cloudTools.js";
 import { mcpRuntime } from "../chat/mcp.js";
+import { syncConfig } from "../shell/storage.js";
+import { claimOnServer } from "./runClaims.js";
 import { serverRuntime, type ServerRuntime } from "../chat/serverRuntime.js";
 import type { ToolCatalog } from "../worker/chat.js";
 
@@ -65,7 +68,7 @@ export function clientTaskBackend(client: StoreClient): TaskBackend {
 }
 
 export function clientRunBackend(client: StoreClient): AgentRunBackend {
-  const q = client.agents.bind(client);
+  const q = client.agents.bind(client), brain = new BrainClient(client);
   return {
     runs: () => q({ op: "runs" }),
     run: (id) => q({ op: "run", id }),
@@ -86,6 +89,7 @@ export function clientRunBackend(client: StoreClient): AgentRunBackend {
     contextPack: (id) => q({ op: "contextPack", id }),
     plans: () => q({ op: "plans" }),
     conversation: () => q({ op: "conversation" }),
+    memories: () => brain.memories(), saveOwn: (m) => brain.saveOwn(m),
   };
 }
 
@@ -111,10 +115,17 @@ export class TasksRuntime {
   private state: TasksUiState = { active: [], approvals: [], ready: false };
   private timer: ReturnType<typeof setInterval> | undefined;
   private started = false;
+  /** Uhr dieses Geräts, nach der des Servers korrigiert (BSD-286). */
+  private readonly now = (): number => Date.now() + (this.client.getState?.().status?.clockSkew ?? 0) * 1000;
+  /** Zählt Start und Stopp. Was davor begann und noch wartet, löst danach nichts mehr aus (Astra, E2-009, E2-010). */
+  private epoch = 0;
+  /** AI ist aus: kein wartender Lauf beginnt. Vor dem ersten `start()` gilt das nicht (Tests rufen die Takte selbst). */
+  private paused = false;
+  private claimed: Promise<string> | undefined;
   /** Was `start()` angemeldet hat; `stop()` meldet es ab. */
   private undo: (() => void)[] = [];
 
-  constructor(private readonly client: StoreClient, private readonly config: AiConfig = aiConfig(), private readonly server: () => ServerRuntime | undefined = () => serverRuntime()) {
+  constructor(private readonly client: StoreClient, private readonly config: AiConfig = aiConfig(), private readonly server: () => ServerRuntime | undefined = () => serverRuntime(), private readonly claimAt: AgentRunnerOptions["reserve"] & {} = claimOnServer(syncConfig.get)) {
     maskPeople(() => new BrainClient(client).personNames());
     const online = () => this.onlineOverride ?? (typeof navigator === "undefined" ? true : navigator.onLine !== false);
     const owner = tabOwner();
@@ -123,6 +134,9 @@ export class TasksRuntime {
       backend: clientRunBackend(client), engine: (req) => this.agentEngine(req), owner: owner + "-agents", autoRetry: true, onChange: () => this.refresh(),
       onFree: () => { if (this.started) void this.agentsTick(); },
       pathOf: (id) => client.chatPagePaths(id), // BSD-245: Pfad-Regeln
+      reserve: (runID, step, owner) => this.reserve(runID, step, owner),
+      canStart: (run) => !this.paused && this.canRun(run.data),
+      now: this.now,
     });
     this.state = { ...this.state, ready: this.isReady() };
     config.subscribe(() => {
@@ -152,16 +166,29 @@ export class TasksRuntime {
     return this.plannerOverride !== undefined || !!this.config.taskModel(this.client.getState?.().agents?.main.model);
   }
 
+  /**
+   * Hat dieses Gerät ein Modell für den Lauf? Sonst bleibt er eingereiht, für ein Gerät, das eines hat. Ohne Server gibt es
+   * kein anderes: Dann endet er mit dem Grund, außer es ist gerade ein Aufruf erlaubt worden (der ginge verloren).
+   */
+  canRun(run: RunData): boolean {
+    return this.agentOverride !== undefined || this.runScript !== undefined || !!this.config.taskModel(run.modelRef ?? run.model, run.account)
+      || (!run.resume && !syncConfig.get());
+  }
+
   /** Einmal nach dem Start des Stores: Stand laden, offene Aufträge fortsetzen, Zeitpläne/Unteragenten prüfen. */
   start() {
     if (this.started) return;
     this.started = true;
-    const claim = claimTabOwner();
-    if (!claim) return this.begin();
-    void claim.then((owner) => {
+    this.paused = false;
+    const epoch = ++this.epoch;
+    // Die Kennung gehört dem Tab: AI aus und wieder an wartet auf dieselbe Antwort.
+    this.claimed ??= claimTabOwner();
+    if (!this.claimed) return this.begin();
+    void this.claimed.then((owner) => {
+      if (this.epoch !== epoch) return;
       this.runner.rename(owner);
       this.agents.rename(owner + "-agents");
-      if (this.started) this.begin();
+      this.begin();
     });
   }
 
@@ -175,6 +202,7 @@ export class TasksRuntime {
     rt?.start();
     const off = rt?.subscribe(() => { if (this.started) void this.agentsTick(); });
     if (off) this.undo.push(off);
+    this.undo.push(startRedactSync());
     void this.agentsTick();
     // abgelaufene Leases (anderer Tab geschlossen) und fällige Zeitpläne
     this.timer = setInterval(() => {
@@ -209,28 +237,48 @@ export class TasksRuntime {
 
   /** Unteragenten und Zeitpläne in diesem Tab ausführen, außer der Server tut es (Etappe 2b). */
   async agentsTick(): Promise<void> {
-    const server = this.server();
+    const server = this.server(), epoch = this.epoch;
     await server?.ownsAfterCheck();
+    if (this.epoch !== epoch) return;
     if (server?.reservesQueue()) {
       // Auch ältere offene Rückfragen laden, die im Schnappschuss der letzten 200 Läufe fehlen.
       return this.client.agents<AgentSnapshot["runs"]>({ op: "runs" }).then((runs) => this.agents.syncStored(runs));
     }
-    return this.agents.tick();
+    await this.agents.tick();
+    // Mitten im Übernehmen ausgeschaltet: was dabei noch anlief, endet wie bei `stop()`.
+    if (this.paused) this.cancelActive();
   }
+
+  private cancelActive() { for (const id of this.agents.activeRuns) this.agents.cancel(id); }
 
   /**
    * Routinen mit Auslösern: Ereignisse im Workspace feuert der Store-Worker, sobald ihr Gegenstand ruhig ist; Termine
    * kennt nur dieses Gerät (calendar/store.ts), also prüft sie der Hauptthread. Doppelte Läufe verhindert der Worker.
    */
-  async routinesTick(nowMs = Date.now()): Promise<void> {
-    const q = this.client.agents.bind(this.client);
+  async routinesTick(nowMs = this.now()): Promise<void> {
+    const q = this.client.agents.bind(this.client), epoch = this.epoch;
     await q({ op: "routinesFlush" }).catch(() => undefined);
     const schedules = (this.client.getState().agents?.schedules ?? []).filter((x) => x.data.enabled && triggerOf(x.data)?.event === "calendar.event");
     if (schedules.length === 0) return;
     await calendarStore().refresh().catch(() => undefined); // holt nur, wenn der Stand älter als zehn Minuten ist
+    if (this.epoch !== epoch) return;
     const events = calendarStore().getState().events;
     const fires = deviceCalendarFires(schedules, events, nowMs);
-    for (const f of fires) await q({ op: "fireRoutine", id: f.routineID, cause: f.cause }).catch(() => undefined);
+    for (const f of fires) {
+      if (this.epoch !== epoch) return;
+      const runID = f.cause.key ? routineRunID(f.routineID, f.cause.key) : undefined;
+      // Andere Geräte sehen denselben Termin: Nur eines legt den Lauf an.
+      if (runID && !(await q({ op: "run", id: runID }).catch(() => undefined)) && (await this.reserve(runID, RUN_NEW, this.agents.id)) !== true) continue;
+      if (this.epoch !== epoch) return;
+      await q({ op: "fireRoutine", id: f.routineID, cause: f.cause }).catch(() => undefined);
+    }
+  }
+
+  private async reserve(runID: string, step: string, owner: string): Promise<boolean | "uncertain"> {
+    const epoch = this.epoch;
+    const granted = await this.claimAt(runID, step, owner);
+    // Währenddessen ausgeschaltet: nichts mehr beginnen.
+    return this.epoch === epoch && granted;
   }
 
   /**
@@ -239,10 +287,13 @@ export class TasksRuntime {
    */
   stop() {
     if (this.timer) clearInterval(this.timer);
+    this.timer = undefined;
     this.started = false;
+    this.paused = true;
+    this.epoch++;
     for (const off of this.undo.splice(0)) off();
     this.runner.stop();
-    for (const id of this.agents.activeRuns) this.agents.cancel(id);
+    this.cancelActive();
   }
 
   /** „Stop“ an einem Lauf, gleich ob ein Agent oder der Hauptagent ihn führt. */
@@ -287,6 +338,8 @@ export class TasksRuntime {
   private async agentEngine(req: AgentEngineRequest): Promise<ChatEngine | undefined> {
     await loadCompanyRules(this.client);
     if (this.agentOverride) return this.agentOverride(req);
+    // Ohne Lauf: das Lesen nach einer Antwort im Gespräch. Im Skript hat es keine Werkzeuge.
+    if (this.runScript && !req.runID) return new ScriptedEngine({ script: this.runScript.script });
     if (this.runScript && req.runID) {
       const host = this.toolHost(req.runID);
       await this.catalog?.catch(() => undefined);
@@ -356,10 +409,10 @@ export class TasksRuntime {
         this.agentOverride = undefined;
         this.runScript = { script, delayMs };
       },
-      /** Gespräch mit dem Hauptagenten: ein Skript für seine Antworten, eines für die Aufträge, die er daneben startet. */
-      useTalkScript: (answer: ScriptStep[], background: ScriptStep[], delayMs = 0) => {
+      /** Gespräch mit dem Hauptagenten: ein Skript für seine Antworten, eines für die Aufträge, die er daneben startet, und was danach zu merken ist. */
+      useTalkScript: (answer: ScriptStep[], background: ScriptStep[], delayMs = 0, memories: unknown[] = []) => {
         this.agentOverride = undefined;
-        this.runScript = { script: (r) => (r.system?.includes("one continuous conversation") ? answer : background), delayMs };
+        this.runScript = { script: (r) => (r.system === MEMORY_EXTRACTOR_SYSTEM ? [{ text: JSON.stringify({ memories }) }] : r.system?.includes("one continuous conversation") ? answer : background), delayMs };
       },
       /** Squads: ein Skript für die Leitung eines Squads, eines für alle anderen Läufe (sonst gäbe jedes Mitglied wieder weiter). */
       useSquadScript: (lead: ScriptStep[], member: ScriptStep[], delayMs = 0) => {
@@ -388,6 +441,8 @@ export class TasksRuntime {
 const OWNER_KEY = "based.tasks.owner";
 const freshOwner = () => "tab-" + Math.random().toString(36).slice(2, 10);
 
+const reloaded = () => (globalThis.performance?.getEntriesByType?.("navigation")[0] as PerformanceNavigationTiming | undefined)?.type === "reload";
+
 /** Kennung dieses Browser-Tabs für Leases: überlebt Neuladen (sessionStorage), damit ein Auftrag, der beim Neuladen
  *  mitten in der Arbeit war, sofort weiterläuft statt auf das Ablaufen der eigenen Lease zu warten. */
 function tabOwner(): string {
@@ -395,7 +450,9 @@ function tabOwner(): string {
   try {
     const s = globalThis.sessionStorage;
     const v = s?.getItem(OWNER_KEY);
-    if (v) return v;
+    // Ohne Web Locks verrät nichts, ob ein anderer Tab diese Kennung hält. Sicher die eigene ist sie nur nach dem
+    // Neuladen; ein verdoppelter Tab nimmt eine frische (Astra, E2-026).
+    if (v && (globalThis.navigator?.locks || reloaded())) return v;
     s?.setItem(OWNER_KEY, fresh);
   } catch {
     // ohne sessionStorage: neue Kennung je Start
@@ -431,6 +488,8 @@ export function claimTabOwner(locks: Locks | undefined = globalThis.navigator?.l
 const held = new Set<string>();
 
 let shared: TasksRuntime | undefined;
+/** Für die Auskunft an einem wartenden Lauf: `false`, wenn dieses Gerät kein Modell dafür hat. */
+export const runsHere = (run: RunData): boolean => shared?.canRun(run) !== false;
 export function tasksRuntime(client: StoreClient): TasksRuntime {
   if (!shared) {
     shared = new TasksRuntime(client);

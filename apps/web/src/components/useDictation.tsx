@@ -3,15 +3,30 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { BasedButton, BasedIconButton } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
+import { isTauri } from "../desktop.js";
+import { deniedForDictation, openMacSettings, type MacAccessKind } from "../desktop/macAccess.js";
 import { insertSpeech, listen, speechInput } from "./dictation.js";
 import "./dictation.css";
 
 let explained = false;
 
+/** Darf das Feld den Fokus zurückholen? Nur, wenn er noch im Eingabebereich steht oder nirgends: wer schon anderswo tippt, schreibt dort weiter. */
+export function mayRefocus(el: HTMLElement | null): boolean {
+  const now = document.activeElement;
+  return !!el && (!now || now === document.body || !!(el.closest(".composer") ?? el.closest("form") ?? el).contains(now));
+}
+
+const DENIED: Partial<Record<MacAccessKind, string>> = {
+  microphone: "macOS doesn't let Based use the microphone. Turn on Based under Microphone, then try again.",
+  speech: "macOS doesn't let Based use speech recognition. Turn on Based under Speech Recognition, then try again.",
+};
+
 export function useDictation(field: RefObject<HTMLTextAreaElement | null>, update: (text: string) => void, disabled: boolean, scope?: string) {
   const session = useRef<ReturnType<typeof listen> | undefined>(undefined);
   const [state, setState] = useState<"idle" | "explain" | "active" | "stopping" | "help">("idle");
   const [message, setMessage] = useState("");
+  // Mac-App: die Freigabe, die macOS verweigert. Dann führt ein Knopf in genau diese Liste der Systemeinstellungen.
+  const [denied, setDenied] = useState<MacAccessKind>();
   const active = state === "active" || state === "stopping";
   const cancel = () => {
     session.current?.abort();
@@ -42,8 +57,10 @@ export function useDictation(field: RefObject<HTMLTextAreaElement | null>, updat
     const Recognition = speechInput(window);
     const help = (reason: string) => {
       setMessage(reason);
+      setDenied(undefined);
       setState("help");
-      el.focus();
+      if (isTauri()) void deniedForDictation().then(setDenied);
+      if (mayRefocus(el)) el.focus();
     };
     if (!Recognition) return help("This browser cannot start dictation.");
     if (!explained) return setState("explain");
@@ -64,7 +81,7 @@ export function useDictation(field: RefObject<HTMLTextAreaElement | null>, updat
             const next = el.value === draft ? insertSpeech(draft, startAt, endAt, words) : insertSpeech(el.value, el.value.length, el.value.length, words);
             update(next.text);
             requestAnimationFrame(() => {
-              if (field.current === el && el.value === next.text) {
+              if (field.current === el && el.value === next.text && mayRefocus(el)) {
                 el.focus();
                 el.setSelectionRange(next.cursor, next.cursor);
               }
@@ -85,11 +102,13 @@ export function useDictation(field: RefObject<HTMLTextAreaElement | null>, updat
       onClick={() => { if (active) { setState("stopping"); session.current?.stop(); } else start(); }} />,
     status: state !== "idle" ? <div className="dictation-status" data-testid="dictation-status">
       <span className="t-desc" role="status">
-        {state === "explain" ? "Your browser may send audio to its speech service. Review the text before sending."
+        {state === "explain" ? (isTauri() ? "Apple may process what you say to turn it into text." : "Your browser may send audio to its speech service.") + " Review the text before sending."
+          : state === "help" && denied ? DENIED[denied]
           : state === "help" ? message + " Use the microphone on your keyboard or your device’s dictation shortcut."
           : state === "stopping" ? "Finishing dictation…" : message}
       </span>
       {state === "explain" && <BasedButton label="Start dictation" onClick={() => { explained = true; start(); }} />}
+      {state === "help" && denied && <BasedButton label="Open System Settings" onClick={() => void openMacSettings(denied)} />}
       <BasedButton label={state === "help" ? "Dismiss" : "Cancel"} variant="ghost" onClick={cancel} />
     </div> : null,
   };

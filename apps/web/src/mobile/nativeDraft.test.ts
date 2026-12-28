@@ -5,6 +5,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { StoreClient } from "../worker/client.js";
+import { fakeDrafts } from "../shell/draftsOnDevice.fake.js";
 import { useNativeDraft } from "./nativeDraft.js";
 
 vi.mock("../components/ObjectPicker.js", () => ({ OBJECT_ICON: {}, useObjectHits: () => ({ hits: [] }) }));
@@ -47,12 +48,14 @@ it("schlägt nach einer fertigen Erwähnung für einen Namen, der gleich beginnt
   expect(field.mentions(rows)).toEqual([]);
 });
 
-it("behält einen Entwurf über das Ende der App, und nach dem Senden bleibt nichts liegen (F111)", () => {
-  const restart = () => { act(() => root.unmount()); sessionStorage.clear(); root = createRoot(document.createElement("div")); act(() => root.render(createElement(Field))); };
+it("behält einen Entwurf über das Ende der App, und nach dem Senden bleibt nichts liegen (F111)", async () => {
+  const app = fakeDrafts();
+  await app.restart();
+  const restart = async () => { act(() => root.unmount()); await app.restart(); root = createRoot(document.createElement("div")); act(() => root.render(createElement(Field))); };
   act(() => { field.type("Tomorrow at 2", 13); });
-  restart();
+  await restart();
   expect(field.given).toEqual({ text: "Tomorrow at 2", rev: 0 });
   act(() => { field.put(""); });
-  restart();
+  await restart();
   expect(field.text).toBe("");
 });

@@ -37,6 +37,19 @@ it("checks a server once a minute, and a new one right away", async () => {
   expect(web.webApiNow()).toBeUndefined();
 });
 
+it("E4-015: asks again right after a hiccup, and gives up on a server that never answers", async () => {
+  access.server = A;
+  const ok = globalThis.fetch;
+  vi.stubGlobal("fetch", async () => new Response("", { status: 503 }));
+  expect((await web.loadWebAccess()).reason).toContain("503");
+  let limit: AbortSignal | null | undefined;
+  vi.stubGlobal("fetch", (_: string, init: RequestInit) => { limit = init.signal; return Promise.reject(new DOMException("", "TimeoutError")); });
+  expect((await web.loadWebAccess()).reason).toContain("can't be reached");
+  expect(limit).toBeInstanceOf(AbortSignal);
+  vi.stubGlobal("fetch", ok);
+  expect((await web.loadWebAccess()).provider).toBe("duck");
+});
+
 it("stops a running turn from using the server it started with once another is connected", async () => {
   access.server = A;
   await web.loadWebAccess();

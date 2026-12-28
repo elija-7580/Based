@@ -486,6 +486,26 @@ test("Tasks: Unteraufgaben in der Aufgabe anlegen und öffnen", async ({ page })
   await expect(subs.getByTestId("task-subtask")).toHaveCount(2);
   await expect(subs).toContainText("0/2");
   if (process.env.BASED_SCREENSHOTS === "1") await page.screenshot({ path: "test-results/screens/web-tasks-subtasks-light-1280.png" });
+  // Nicht angelegt (Astra, E2-002): der Name steht mit „Retry“ da und verdrängt nicht, was als Nächstes getippt wird.
+  await page.evaluate(() => {
+    const c = (globalThis as unknown as { __based: { client: { agents(q: { op: string }): Promise<unknown> } } }).__based.client;
+    const ask = c.agents.bind(c);
+    let once = true;
+    c.agents = (q) => { if (q.op !== "addSubtask" || !once) return ask(q); once = false; return Promise.reject(new Error("busy")); };
+  });
+  await field.fill("Send the newsletter");
+  await field.press("Enter");
+  await field.fill("Next one");
+  await expect(subs.getByRole("alert")).toContainText("“Send the newsletter” was not added.");
+  if (process.env.BASED_SCREENSHOTS === "1") for (const theme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: theme });
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: `test-results/screens/web-tasks-subtask-lost-${theme}-1280.png` });
+  }
+  await subs.getByRole("button", { name: "Add “Send the newsletter” again" }).click();
+  await expect(subs.getByTestId("task-subtask")).toHaveCount(3);
+  await expect(subs.getByRole("alert")).toHaveCount(0);
+  await expect(field).toHaveValue("Next one");
   await subs.getByRole("button", { name: "Open sub-task: Write the post" }).click();
   await expect(page.locator("main")).toContainText("Write the post");
 });

@@ -1,6 +1,6 @@
 // ADR 0016 (E7): Echtzeit-Text des neuen Editors – Y.Text je Block. Server + zwei Geräte im Speicher: Yjs-Updates
 // und Records (Sync v2) werden direkt weitergereicht, Verbindungen lassen sich anhalten (gleichzeitiges Tippen).
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { blockCommands as cmd, MemoryPersistence, plainText, WorkspaceStore, type Block, type RecordKeyString, type WireRecord } from "@based/core";
 import * as Y from "yjs";
 import { richTextOf, TEXTS, TextSession, writeRuns } from "../src/yjs/text-session.js";
@@ -127,6 +127,31 @@ describe("Echtzeit-Text: Server und zwei Geräte", () => {
     return { store, doc, session, y: () => doc.getMap<Y.Text>(TEXTS).get("t"), text: () => plainText(store.blocks.get("t")?.text) };
   };
 
+  it("Gerät: Nach dem Ende nennt es auch die Texte vor dem zuletzt bestätigten, der Server hat vielleicht nur sie gespeichert", () => {
+    vi.useFakeTimers();
+    try {
+      const { store, doc, session } = lone(), sent: [string, boolean][] = [];
+      session.close();
+      const device = new TextSession(store, "P", { doc, role: "device", onSent: (texts, confirmed) => { for (const [, text] of texts) sent.push([plainText(text), confirmed]); } });
+      const type = (text: string) => { store.transact("t", (tx) => tx.update("t", (b) => { b.text = text; })); device.confirmed(); };
+      type("milk 1");
+      vi.advanceTimersByTime(60_000);
+      type("milk 1 2");
+      type("milk 1 2 3");
+      expect(sent.splice(0)).toEqual([["milk 1", true], ["milk 1 2", true], ["milk 1 2 3", true]]);
+      device.close();
+      expect(sent).toEqual([["milk 1", false], ["milk 1 2", false], ["milk 1 2 3", false]]);
+      // Lange nichts getippt: Was bestätigt ist, ist auch gespeichert
+      sent.length = 0;
+      const later = new TextSession(store, "P", { doc, role: "device", onSent: (texts, confirmed) => { for (const [, text] of texts) sent.push([plainText(text), confirmed]); } });
+      vi.advanceTimersByTime(60_000);
+      later.close();
+      expect(sent).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("Block wird auf eine andere Seite gezogen, während Getipptes wartet: Es steht danach im Record", () => {
     const { store, doc, session, y, text } = lone();
     doc.transact(() => y()!.insert(4, " tea"), "device");
@@ -245,6 +270,83 @@ describe("Echtzeit-Text: Server und zwei Geräte", () => {
       expect(c.text(c.server, g.blockId)).toBe("typed early");
       expect(c.text(c.b, g.blockId)).toBe("typed early");
       expect(c.text(c.a, g.blockId)).toBe("typed early");
+    });
+  });
+
+  // 28.12.2026: Zwei tippen in dieselbe neue Zeile. Der Text der anderen kam als Record schneller an als über Yjs, und wer
+  // seine Zeile daran band, schrieb ihn noch einmal hinein.
+  describe("neue Zeile, ihr Y.Text kommt spät", () => {
+    const setup = () => {
+      const server = new Y.Doc(), doc = new Y.Doc(), carets: number[] = [];
+      const store = new WorkspaceStore({ persistence: new MemoryPersistence([blk("P", "page", "w:root", "a0"), blk("n", "text", "b:P", "a0")]), node: "device" });
+      let caret = 0, stamp = 9e12;
+      const session = new TextSession(store, "P", { doc, role: "device", onRemoteEdit: (_, delta) => { let at = 0; for (const op of delta) { if (op.retain) at += op.retain; else if (typeof op.insert === "string") { if (at < caret) caret += op.insert.length; at += op.insert.length; } } carets.push(caret); } });
+      return {
+        store, session, carets,
+        /** Der Server legt es an, so wie der Record bei ihm gerade steht. */
+        create: (text = "") => { const yt = new Y.Text(); server.transact(() => { server.getMap<Y.Text>(TEXTS).set("n", yt); if (text) yt.insert(0, text); }); return yt; },
+        type: (text: string) => { store.transact("Typing", (tx) => tx.update("n", (b) => { b.text = text; })); caret = text.length; },
+        record: (text: string) => store.applyRemote([{ kind: "block", data: { ...store.blocks.get("n")!, text, stamp: { millis: ++stamp, counter: 0, node: "other" } } }]),
+        /** Ein anderes Gerät tippt über Yjs. */
+        other: (at: number, text: string) => { const o = new Y.Doc(); Y.applyUpdate(o, Y.encodeStateAsUpdate(server)); o.getMap<Y.Text>(TEXTS).get("n")!.insert(at, text); Y.applyUpdate(server, Y.encodeStateAsUpdate(o)); },
+        arrive: async () => { Y.applyUpdate(doc, Y.encodeStateAsUpdate(server, Y.encodeStateVector(doc))); await Promise.resolve(); },
+        both: () => { Y.applyUpdate(server, Y.encodeStateAsUpdate(doc)); return [richTextOf(server.getMap<Y.Text>(TEXTS).get("n")!), plainText(store.blocks.get("n")?.text)]; },
+      };
+    };
+
+    it("Der Text der anderen steht schon im Record: Er kommt über Yjs kein zweites Mal", async () => {
+      const { create, type, record, other, arrive, both, session } = setup();
+      create();
+      type("Owner ope");
+      record("AnaOwner ope");
+      type("AnaOwner opens");
+      await arrive();
+      other(0, "Ana");
+      await arrive();
+      expect(both()).toEqual(["AnaOwner opens", "AnaOwner opens"]);
+      session.close();
+    });
+
+    it("Über Yjs ist sie schon weiter: Ihre neuen Buchstaben bleiben, die Schreibmarke bleibt hinter dem Eigenen", async () => {
+      const { create, type, record, other, arrive, both, session, carets } = setup();
+      create();
+      record("Ana");
+      type("AnaOwner");
+      other(0, "Ana brings");
+      await arrive();
+      expect(both()).toEqual(["Ana bringsOwner", "Ana bringsOwner"]);
+      expect(carets.at(-1)).toBe("Ana bringsOwner".length);
+      session.close();
+    });
+
+    it("Der Server legte es mit einem Stand von hier an: Es kommt nur dazu, was seither getippt wurde", async () => {
+      const { create, type, record, other, arrive, both, session } = setup();
+      type("Owner");
+      record("AnaOwner");
+      type("AnaOwner opens");
+      create("AnaOwner");
+      other(3, " b");
+      await arrive();
+      expect(both()).toEqual(["Ana bOwner opens", "Ana bOwner opens"]);
+      session.close();
+    });
+
+    it("Kommt der Text der anderen gar nicht mehr, geht das Eigene nach einer Weile trotzdem hinein", async () => {
+      vi.useFakeTimers();
+      try {
+        const { create, type, record, arrive, both, session } = setup();
+        create();
+        record("Ana");
+        type("AnaOwner");
+        await arrive();
+        type("AnaOwner opens");
+        expect(both()[0]).toBeUndefined();
+        await vi.advanceTimersByTimeAsync(5000);
+        expect(both()).toEqual(["Owner opens", "Owner opens"]);
+        session.close();
+      } finally {
+        vi.useRealTimers();
+      }
     });
   });
 

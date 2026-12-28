@@ -43,21 +43,24 @@ const NO_TRACKS: readonly MeetingTrack[] = [];
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const noop = () => () => undefined;
 
-type Found = { pageID: string; kind: "meeting" | "voiceNote" } | "missing" | undefined;
+type Found = { pageID: string; kind: "meeting" | "voiceNote" } | "missing" | "failed" | undefined;
 
-function useReplica(client: StoreClient, pageID: string | undefined): WorkspaceStore | undefined {
+/** `false`: die Seite ließ sich nicht öffnen (`attempt` hochzählen versucht es erneut). */
+function useReplica(client: StoreClient, pageID: string | undefined, attempt: number): WorkspaceStore | false | undefined {
   const [store, setStore] = useState<WorkspaceStore>();
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
+    setFailed(false);
     if (!pageID) return;
     let alive = true;
     let opened: PageReplica | undefined;
     client.openPage(pageID).then((r) => {
       if (alive) { opened = r; setStore(r.store); } else r.close();
-    }, () => undefined);
+    }, () => { if (alive) setFailed(true); });
     return () => { alive = false; opened?.close(); setStore(undefined); };
-  }, [client, pageID]);
+  }, [client, pageID, attempt]);
   useSyncExternalStore(store ? (fn) => store.observe(() => fn()) : noop, () => store?.revision ?? -1);
-  return store;
+  return store ?? (failed ? false : undefined);
 }
 
 /** Ist der Inhalt breit genug für das Transkript neben der Zusammenfassung? */
@@ -76,26 +79,32 @@ function useWide(): [(el: HTMLDivElement | null) => void, boolean] {
 export const CallScreen = guarded("CallScreen", CallScreenContent);
 function CallScreenContent({ client, state, callID, viewID, onSettle, onNavigate, onOpenPage }: { client: StoreClient; state: ShellState; callID: string; /** Offener Reiter aus der Adresse: „Zurück“ landet wieder auf ihm. */ viewID?: "transcript" | undefined; onSettle?: ((r: Route) => void) | undefined; onNavigate: Navigate; onOpenPage: (id: string) => void }) {
   const [found, setFound] = useState<Found>();
+  const [attempt, setAttempt] = useState(0);
   const revision = useObjectRevision(client);
   useEffect(() => {
     if (!state.ready) return;
     let live = true;
-    client.calls<Exclude<Found, "missing">>({ op: "get", id: callID }).then((r) => { if (!live) return; if (r) setCallKind(callID, r.kind); setFound(r ?? "missing"); }, () => { if (live) setFound("missing"); });
+    client.calls<Exclude<Found, string>>({ op: "get", id: callID }).then((r) => { if (!live) return; if (r) setCallKind(callID, r.kind); setFound(r ?? "missing"); }, () => { if (live) setFound((known) => (typeof known === "object" ? known : "failed")); });
     return () => { live = false; };
-  }, [client, callID, state.ready, state.titles, revision]);
+  }, [client, callID, state.ready, state.titles, revision, attempt]);
   const pageID = typeof found === "object" ? found.pageID : undefined;
-  const store = useReplica(client, pageID);
+  const store = useReplica(client, pageID, attempt);
   const [ref, wide] = useWide();
   const voice = useCallKind(callID) === "voiceNote";
   const back = () => onNavigate(listRoute(voice ? "voice" : "meetings"), { up: true });
-  const block = store?.blocks.get(callID);
+  const block = store ? store.blocks.get(callID) : undefined;
+  const backButton = <BasedButton label={voice ? "Back to Voice notes" : "Back to Meetings"} variant="ghost" onClick={back} />;
 
   return (
     <div className="content" data-testid="call-screen" ref={ref}>
       <CallsSidebar client={client} state={state} currentID={callID} onNavigate={onNavigate} />
       {found === "missing" || (store && block?.type !== "meeting") ? (
         <div className="call">
-          <p className="t-desc call-note" data-testid="call-missing">This recording no longer exists. It may be in the Trash. <BasedButton label={voice ? "Back to Voice notes" : "Back to Meetings"} variant="ghost" onClick={back} /></p>
+          <p className="t-desc call-note" data-testid="call-missing">This recording no longer exists. It may be in the Trash. {backButton}</p>
+        </div>
+      ) : found === "failed" || store === false ? (
+        <div className="call">
+          <p className="t-desc call-note" role="alert" data-testid="call-failed">Couldn’t load this recording. <BasedButton label="Retry" onClick={() => { setFound((known) => (known === "failed" ? undefined : known)); setAttempt((n) => n + 1); }} /> {backButton}</p>
         </div>
       ) : !store || !pageID ? (
         <div className="call"><p className="t-desc" aria-busy="true">Loading recording…</p></div>
@@ -122,6 +131,8 @@ function Call({ voice, viewID, onSettle, client, store, id, pageID, readOnly, wi
   const startMs = info?.startedAt !== undefined ? info.startedAt * 1000 + SWIFT_EPOCH_MS : undefined;
   const endMs = info?.endedAt !== undefined ? info.endedAt * 1000 + SWIFT_EPOCH_MS : startMs !== undefined && info?.duration ? startMs + info.duration * 1000 : undefined;
   const recordingHere = hs?.meetingID === id && hs.recording;
+  /** Gerade nimmt ein anderes Meeting auf: hier ginge „Start recording“ ins Leere. */
+  const otherRecording = hs?.recording && hs.meetingID !== id ? hs.meetingID : undefined;
   const summarizing = hs?.summarizing.includes(id) ?? false;
   const processing = (hs?.processing.includes(id) ?? false) || info?.status === "processing";
 
@@ -214,19 +225,22 @@ function Call({ voice, viewID, onSettle, client, store, id, pageID, readOnly, wi
   const notesOnly = (!info || info.status === "ready") && !recordingHere && !processing && !hasRecording && !segments.length && !summary.length;
   const notes = useMemo(() => meetingNotesText(store, id), [store, id, store.revision]);
   const [error, setError] = useState<string>();
+  /** Laden der Tondatei: steht am Kopf, der in jedem Reiter zu sehen ist. */
+  const [fileError, setFileError] = useState<string>();
   const aiOn = aiEnabled() && host?.summaryAvailable?.() !== false;
   const generate = async () => {
     if (!host || readOnly) return;
     setError(undefined);
+    const before = plainText(store.blocks.get(id)?.text);
     try {
       await host.summarize(store, id);
       const failed = host.errorFor(id);
       if (failed) { setError(failed); return; }
       // Trägt die Aufnahme noch den Titel vom Anlegen, bekommt sie einen nach ihrem Inhalt – nie über einen eigenen hinweg.
       const text = meetingSummaryTexts(store, id).join("\n");
-      if (!text || !isDefaultTitle(plainText(store.blocks.get(id)?.text))) return;
+      if (!text || !isDefaultTitle(before) || plainText(store.blocks.get(id)?.text) !== before) return;
       const named = cleanTitle(await chatWrite(client, TITLE_SYSTEM, titlePrompt(text), new AbortController().signal).catch(() => ""));
-      if (named && isDefaultTitle(plainText(store.blocks.get(id)?.text))) await client.calls({ op: "rename", id, title: named });
+      if (named && plainText(store.blocks.get(id)?.text) === before) await client.calls({ op: "rename", id, title: named, from: before });
     } catch (e) {
       setError(message(e));
     }
@@ -250,9 +264,10 @@ function Call({ voice, viewID, onSettle, client, store, id, pageID, readOnly, wi
     onBack();
   };
   const download = async () => {
+    setFileError(undefined);
     for (const t of tracks) {
-      const r = await client.assetGet(t.asset.id);
-      if (!r.ok) { setError(r.message); return; }
+      const r = await client.assetGet(t.asset.id).catch((e: unknown) => ({ ok: false as const, message: message(e) }));
+      if (!r.ok) { setFileError(`Couldn’t download the recording. ${r.message}`); return; }
       const a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob([r.bytes], { type: t.asset.mime ?? "audio/webm" }));
       a.download = t.asset.name || `${title}.webm`;
@@ -394,6 +409,7 @@ function Call({ voice, viewID, onSettle, client, store, id, pageID, readOnly, wi
           onSave={(name) => client.calls({ op: "rename", id, title: name })} />
           : <h1 className="t-heading" data-testid="call-title">{title}</h1>}
         <p className="t-desc" data-testid="call-meta">{notesOnly ? (voice ? "Voice note" : "Meeting notes") : [speakers.join(", "), startMs !== undefined ? rangeLabel(startMs, endMs) : importedMs !== undefined ? "Imported " + dateTimeLabel(importedMs) : ""].filter(Boolean).join(" · ") || "Not recorded yet"}</p>
+        {fileError ? <p className="t-desc" role="alert">{fileError}</p> : null}
         {transcriptionError ? <p className="t-desc" role="alert">{transcriptionError}</p> : null}
         {missingSource ? <p className="t-desc" role="status">The original passage could not be verified. Review the notes or transcript.</p> : null}
       </header>
@@ -404,6 +420,7 @@ function Call({ voice, viewID, onSettle, client, store, id, pageID, readOnly, wi
           <span className="t-label">{hs?.paused ? "Paused" : "Recording"} · {timecode(hs?.elapsed ?? 0)}</span>
           <BasedButton label="Stop" variant="primary" keys="R" onClick={() => void host?.stop()} />
           <BasedButton label="Open notes" variant="ghost" keys="O" onClick={() => onOpenPage(pageID)} />
+          {hs?.warning ? <span className="t-desc" role="status" data-testid="call-warning">{hs.warning}</span> : null}
         </p>
       ) : hasRecording ? (
         <div className="call-player" role="group" aria-label="Recording" data-testid="call-player">
@@ -421,9 +438,12 @@ function Call({ voice, viewID, onSettle, client, store, id, pageID, readOnly, wi
           {notePreview ?? <p className="t-desc">Add an agenda or take notes. Recording is optional.</p>}
           <p className="call-note">
             <BasedButton label="Open notes" variant="primary" keys="O" onClick={() => onOpenPage(pageID)} />
-            {!readOnly && host?.canRecord() ? <BasedButton label="Start recording" variant="ghost" keys="R" onClick={() => void host.start(store, id, { systemAudio: host.systemAudioByDefault?.() ?? false })} /> : null}
+            {!readOnly && host?.canRecord() && !otherRecording ? <BasedButton label="Start recording" variant="ghost" keys="R" onClick={() => void host.start(store, id, { systemAudio: host.systemAudioByDefault?.() ?? false })} /> : null}
             {editAttendees}
           </p>
+          {!readOnly && otherRecording ? (
+            <p className="t-desc call-note" data-testid="call-other-recording">Another meeting is being recorded. Stop it before you record this one. <BasedButton label="Show recording" variant="ghost" onClick={() => onNavigate({ name: "call", id: otherRecording })} /></p>
+          ) : null}
           {info?.attendees?.length ? <p className="t-desc call-result">Attendees · {info.attendees.join(", ")}</p> : null}
         </section>
       ) : info?.error ? null : (

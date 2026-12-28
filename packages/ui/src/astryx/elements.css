@@ -4,8 +4,32 @@
 .astryx-segmented-control { min-height: var(--control-md); }
 .astryx-segmented-control-item[aria-checked="true"] { background: var(--based-segment); box-shadow: var(--shadow-control); }
 .based-picker[data-active] .astryx-button { background: var(--selected); }
+.based-picker-short { display: none; }
+
+/* Liste am Feld (BasedFieldList): „/“ und „@“ direkt über einem Textfeld. Fläche und Zeilen wie das Menü, so breit wie das
+   Feld, höchstens acht Zeilen; steht im Elternteil mit `position: relative`. Tasten erst beim Halten von ⌘. */
+.based-field-list {
+  position: absolute; inset-inline: 0; bottom: calc(100% + var(--space-1)); z-index: 6; display: flex; flex-direction: column; box-sizing: border-box;
+  max-width: 26rem; max-height: min(50vh, calc(var(--control-md) * 8 + var(--space-1) * 2)); overflow-y: auto; overscroll-behavior: contain; padding: var(--space-1);
+  background: var(--surface-card); color: var(--ink); border-radius: var(--radius-xl); box-shadow: var(--shadow-menu); font-size: var(--type-ui-size); user-select: none;
+  --rise: calc(-1 * var(--overlay-gap, var(--space-1))); animation: rise-in var(--duration-fast) var(--ease-out);
+}
+.based-field-list[data-wide] { max-width: 40rem; }
+[data-material="glass"] .based-field-list { background: var(--chrome-bg); backdrop-filter: var(--chrome-filter); -webkit-backdrop-filter: var(--chrome-filter); box-shadow: var(--shadow-menu), var(--chrome-edge); }
+.based-field-row { flex: none; display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-md); padding: 0 var(--space-3); border-radius: var(--radius-md); cursor: pointer; }
+.based-field-row[data-active], .based-field-row:hover { background: var(--selected); }
+.based-field-row-icon { flex: none; display: inline-flex; color: var(--muted); }
+.based-field-row-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.based-field-list[data-wide] .based-field-row-title { flex: 0 1 auto; max-width: 60%; }
+.based-field-row-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.based-field-row-quiet { color: var(--muted); }
+.based-field-row-kind { flex: none; margin-inline-start: auto; }
+.based-field-list-empty { margin: 0; padding: var(--space-2) var(--space-3); }
+.based-field-list-foot { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-3) 0; color: var(--muted); }
+:root:not([data-show-keys]) .based-field-list-foot { display: none; }
 
 /* Seitenblatt: Inhalt auf derselben Linie wie der Titel im Kopf. */
+.based-ask-inline { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .based-sheet, .based-sheet-body { display: block; }
 .based-sheet-body { padding-inline: var(--space-4); }
 
@@ -29,6 +53,8 @@
 
 /* Leerzustand (BasedEmpty): Icon-Kachel über dem Titel; Abstand nach oben, damit er nicht am Kopf klebt. */
 .based-empty { display: flex; justify-content: center; padding: var(--space-7) var(--space-3); user-select: none; }
+/* Auf sehr schmalen Telefonen schrumpft der Tisch, statt Titel und Satz an den Rand zu drücken. */
+.based-empty > * { min-width: 0; }
 /* Die fünf Tische: Einstieg, leere Bereiche, „Jump back in“ und Gesichter der Agenten. */
 [data-tone="sun"] { --desk: var(--desk-sun); }
 [data-tone="mint"] { --desk: var(--desk-mint); }
@@ -37,7 +63,13 @@
 [data-tone="lilac"] { --desk: var(--desk-lilac); }
 .desk-figure { display: block; flex: 0 1 auto; min-width: 0; width: calc(var(--figure) * var(--unit)); max-width: 100%; height: auto; user-select: none; pointer-events: none; }
 /* Tisch mit Figur im Leerzustand: derselbe wie im Einstieg und am iPhone. */
-.based-empty-desk { display: flex; align-items: flex-end; justify-content: center; box-sizing: border-box; width: 20rem; max-width: 100%; height: 9rem; border-radius: var(--radius-lg); background: var(--desk); --unit: 0.032rem; }
+.based-empty-desk { position: relative; display: flex; align-items: flex-end; justify-content: center; width: 20rem; max-width: 100%; height: 9rem; --unit: 0.034rem; }
+/* Der Boden in der Farbe des Bereichs: die Figur steht auf der Seite, nicht in einem Kasten. */
+.based-empty-desk::before { content: ""; position: absolute; inset-block-end: calc(-1 * var(--space-1)); width: 13rem; max-width: 100%; height: var(--space-3); border-radius: 50%; background: var(--desk); }
+.based-empty [class*="description"], .based-empty p { text-wrap: balance; }
+.based-empty-desk > .desk-figure { position: relative; }
+:root[data-theme="dark"] .based-empty-desk > .desk-figure { filter: invert(.88) hue-rotate(180deg); }
+:root[data-theme="dark"] .based-empty-desk::before { opacity: .35; }
 .based-empty-icon { width: var(--control-lg); height: var(--control-lg); display: inline-flex; align-items: center; justify-content: center; border-radius: var(--radius-md); background: var(--surface-raised); color: var(--ink-2); }
 
 /* Tastenkappe an einem Knopf (`keys`): erst solange ⌘ gehalten wird (24.12.2026), dann halb über der unteren rechten Ecke.
@@ -387,9 +419,9 @@
 .based-menu-source { display: contents; }
 .based-jump { position: relative; flex: none; display: flex; flex-direction: column; box-sizing: border-box; width: 8.75rem; height: 5.75rem; padding: 2.625rem var(--space-3) var(--space-2); overflow: hidden; border: 0; border-radius: .875rem; background: var(--surface-card); box-shadow: var(--shadow-card, var(--shadow-panel)); color: var(--ink); font: inherit; text-align: start; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 /* Mit Farbe: oben ihre Fläche, das Zeichen halb darauf, darunter Name und Zeit (wie „Jump back in“ am iPhone). */
-.based-jump[data-tone] { width: auto; min-width: 0; height: auto; min-height: 7rem; padding-top: 3.5rem; background: linear-gradient(var(--desk) 2.25rem, var(--surface-card) 0); box-shadow: inset 0 0 0 1px var(--line); cursor: pointer; }
-.based-jump[data-tone]:hover { box-shadow: inset 0 0 0 1px var(--control-border); }
-.based-jump[data-tone] > .based-jump-icon { inset-block-start: 1.25rem; width: var(--control-md); height: var(--control-md); border-radius: var(--radius-md); background: var(--surface-card); }
+.based-jump[data-tone] { width: auto; min-width: 0; height: auto; min-height: 7rem; padding-top: 4rem; border-radius: 1.25rem; background: linear-gradient(var(--desk) 2.75rem, var(--surface-card) 0); box-shadow: var(--shadow-soft); cursor: pointer; }
+.based-jump[data-tone]:hover { box-shadow: var(--shadow-soft-hover); }
+.based-jump[data-tone] > .based-jump-icon { inset-block-start: 1.5rem; width: var(--control-md); height: var(--control-md); border-radius: var(--radius-md); background: var(--surface-card); }
 .based-jump[data-tone] > .based-jump-icon svg { width: 1.125rem; height: 1.125rem; }
 .based-jump[data-tone] > .based-jump-icon > * { font-size: 1.125rem; }
 /* Zwei Zeilen Titel, die Zeit steht in allen Karten der Reihe auf derselben Höhe (Astra, 26. 12. 2026, Befund 69). */

@@ -60,6 +60,8 @@ interface Track {
   recorder: MediaRecorder;
   parts: Blob[];
   lastEnd: number;
+  /** Aufnahmezeit, zu der die Spur von selbst endete (Kopfhörer weg, Teilen beendet). */
+  endedAt?: number;
   /** Der Rekorder ist fertig und hat sein letztes Stück geliefert (auch wenn der Browser ihn anhält). */
   closed: Promise<void>;
 }
@@ -87,6 +89,7 @@ class BrowserCapture implements AudioCapture {
     this.tracks.forEach((t) => {
       for (const audio of t.recorder.stream?.getAudioTracks() ?? []) audio.addEventListener("ended", () => {
         if (this.stopped || !live.delete(t.role)) return;
+        t.endedAt = this.clock.seconds();
         if (live.size === 0) { this.clock.pause(); onEnded?.(); }
         else onWarning?.(t.role === "microphone" ? "The microphone was disconnected. Only the other people are recorded from now on." : "Sharing ended, so only your microphone is recorded from now on.");
       });
@@ -121,10 +124,10 @@ class BrowserCapture implements AudioCapture {
     const system = this.native?.stop();
     await Promise.all(done);
     for (const s of this.streams) for (const tr of s.getTracks()) tr.stop();
-    const seconds = Math.round(duration * 100) / 100;
+    const round = (seconds: number) => Math.round(seconds * 100) / 100;
     const out: CapturedTrack[] = this.tracks.map((t) => {
       const mime = (t.recorder.mimeType || "audio/webm").split(";")[0]!;
-      return { role: t.role, data: new Blob(t.parts, { type: mime }), mime, duration: seconds, name: trackName(t.role, mime) };
+      return { role: t.role, data: new Blob(t.parts, { type: mime }), mime, duration: round(t.endedAt ?? duration), name: trackName(t.role, mime) };
     });
     if (system) {
       for (const p of await system) out.push({ role: "system", data: p.data, mime: p.mime, offset: p.start, duration: p.duration, name: trackName("system", p.mime) });

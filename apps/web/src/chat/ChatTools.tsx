@@ -5,7 +5,7 @@
 // über dem Eingabefeld, Hinweis „Editing a message“, Umbenennen-Dialog, Kurzmeldung. Das Eingabefeld selbst
 // (components/Composer.tsx) bleibt unverändert: Text kommt über `onDraftChange` herein und über `fillComposer` hinaus.
 import { guarded } from "../shell/ViewBoundary.js";
-import { BasedButton, BasedDialog, BasedField, BasedKeys, BasedTextArea, BasedToast } from "@based/ui/astryx";
+import { BasedButton, BasedDialog, BasedField, BasedFieldList, BasedTextArea, BasedToast } from "@based/ui/astryx";
 import { useEffect, useRef, useState } from "react";
 import { CHAT_COMMANDS, filterChatCommands, slashQuery, type ChatCommand, type SkillDraft } from "./commands.js";
 
@@ -30,6 +30,8 @@ export function useSlashMenu(draft: string, skills: readonly ChatCommand[] = [])
   const query = slashQuery(draft);
   const items: ChatCommand[] = query === undefined || dismissed === draft ? [] : filterChatCommands(query, [...CHAT_COMMANDS, ...skills]);
   useEffect(() => setActive(0), [query]);
+  // Escape gilt dem Text, der da steht. Nach einer Änderung ist auch derselbe Text wieder ein neuer.
+  if (dismissed !== undefined && dismissed !== draft) setDismissed(undefined);
   return {
     items,
     active: Math.min(active, Math.max(0, items.length - 1)),
@@ -38,30 +40,11 @@ export function useSlashMenu(draft: string, skills: readonly ChatCommand[] = [])
   };
 }
 
-/** Die Befehle als Auswahlliste über dem Feld (Aussehen wie das Menü; der Fokus bleibt im Feld). */
+/** Die Befehle als Liste am Feld, dieselbe wie „/“ auf Home; der Fokus bleibt im Text. */
 export function SlashMenu({ items, active, onPick }: { items: readonly ChatCommand[]; active: number; onPick: (c: ChatCommand) => void }) {
-  const list = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = list.current;
-    const row = el?.children[active] as HTMLElement | undefined;
-    if (!el || !row) return;
-    if (row.offsetTop < el.scrollTop) el.scrollTop = row.offsetTop;
-    else if (row.offsetTop + row.offsetHeight > el.scrollTop + el.clientHeight) el.scrollTop = row.offsetTop + row.offsetHeight - el.clientHeight;
-  }, [active, items.length]);
   if (items.length === 0) return null;
-  return (
-    <div ref={list} className="chat-slash" role="listbox" aria-label="Commands" data-testid="chat-commands">
-      {items.map((c, i) => (
-        <div key={c.name} role="option" aria-selected={i === active} className="chat-slash-row" data-active={i === active ? "" : undefined}
-          onMouseDown={(e) => { e.preventDefault(); onPick(c); }}>
-          <span className="chat-slash-name">/{c.name}{c.hint ? <span className="chat-slash-hint"> {c.hint}</span> : null}</span>
-          <span className="chat-slash-desc">{c.description}</span>
-          {c.skill ? <span className="chat-slash-kind t-meta">Skill</span> : null}
-        </div>
-      ))}
-      <div className="chat-slash-foot t-meta"><BasedKeys keys="ArrowUp / ArrowDown" /> move <BasedKeys keys="Tab" /> complete <BasedKeys keys="Escape" /> close</div>
-    </div>
-  );
+  return <BasedFieldList label="Commands" testID="chat-commands" active={active} onPick={(i) => onPick(items[i]!)} accept={{ keys: "Tab", label: "complete" }}
+    items={items.map((c) => ({ id: c.name, title: `/${c.name}`, description: c.description, ...(c.hint ? { hint: c.hint } : {}), ...(c.skill ? { kind: "Skill" } : {}) }))} />;
 }
 
 /** Über dem Feld, solange eine frühere Nachricht bearbeitet wird: Senden ersetzt sie und alles danach. */

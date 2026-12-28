@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { matchCalendar, parseQuickEntry } from "./quickEntry.js";
 
 // Dienstag, 22. Dezember 2026, 10:30 Ortszeit.
@@ -142,4 +142,18 @@ describe("Durchsicht vom 26.12.2026", () => {
     expect(read("Party 22:00-2")).toMatchObject(night);
     expect(read("Workshop tomorrow 9-5")).toMatchObject({ startMs: at(2026, 12, 23, 9), endMs: at(2026, 12, 23, 17) });
   });
+});
+
+it("„Uhr“ und „h“ gelten für beide Zahlen (E6-019)", () => {
+  expect(read("Laufen morgen 6-7 Uhr")).toMatchObject({ startMs: at(2026, 12, 23, 6), endMs: at(2026, 12, 23, 7) });
+  expect(read("Laufen morgen 6 Uhr - 7")).toMatchObject({ startMs: at(2026, 12, 23, 6), endMs: at(2026, 12, 23, 7) });
+});
+
+it("eine Dauer vergeht wirklich, auch in der Nacht der Zeitumstellung (E6-020)", () => {
+  vi.stubEnv("TZ", "Europe/Vienna");
+  for (const [m, day] of [[3, 28], [10, 31]] as const) {
+    const e = read(`Nachtlauf 2027-${String(m).padStart(2, "0")}-${day} 01:30 [3h]`);
+    expect(e.endMs - e.startMs).toBe(3 * 3_600_000);
+  }
+  vi.unstubAllEnvs();
 });

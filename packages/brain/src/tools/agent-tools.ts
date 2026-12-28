@@ -304,9 +304,10 @@ export function agentTools(ctx: ToolCtx): ToolDef[] {
           return t;
         };
         const now = Date.now();
-        const items = dueItems(store, at("from", now - 365 * 86_400_000), at("to", now + 7 * 86_400_000) + 86_399_999, limit(a) ?? 50);
+        const max = limit(a) ?? 50, all = dueItems(store, at("from", now - 365 * 86_400_000), at("to", now + 7 * 86_400_000) + 86_399_999), items = all.slice(0, max);
         if (items.length === 0) return "Nothing due in that range.";
-        return items.map((d) => `- ${new Date(d.dueMs).toISOString().slice(0, d.allDay ? 10 : 16).replace("T", " ")}${d.dueMs < now ? " (overdue)" : ""} — ${d.title || "Untitled"} (id: ${d.rowID}) in “${d.databaseTitle}”`).join("\n");
+        return items.map((d) => `- ${new Date(d.dueMs).toISOString().slice(0, d.allDay ? 10 : 16).replace("T", " ")}${d.dueMs < now ? " (overdue)" : ""} — ${d.title || "Untitled"} (id: ${d.rowID}) in “${d.databaseTitle}”`).join("\n")
+          + (all.length > max ? `\n… ${all.length - max} more, all due later. Narrow the dates or raise limit.` : "");
       },
     },
     {

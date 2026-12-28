@@ -62,7 +62,7 @@ export interface KeyLike {
  * Am Mac gehört ⌃ dem Text (⌃K löscht bis zum Zeilenende, ⌃N und ⌃P wechseln die Zeile): dort zählt nur ⌘. Ferngesteuerte
  * Browser geben sich als Mac aus, drücken aber die Tasten des Rechners, auf dem sie laufen (Linux: Strg).
  */
-const commandOnly = () => isApple() && !globalThis.navigator?.webdriver;
+export const commandOnly = () => isApple() && !globalThis.navigator?.webdriver;
 
 export function matchShortcut(e: KeyLike, { apple = commandOnly() }: { apple?: boolean } = {}): ShortcutAction | undefined {
   const mod = e.metaKey || (e.ctrlKey && !apple);
@@ -72,6 +72,8 @@ export function matchShortcut(e: KeyLike, { apple = commandOnly() }: { apple?: b
   // ⌥ verändert e.key auf dem Mac (⌥N → „˜“): für ⌥⌘N den physischen Code nehmen.
   if (e.altKey && !e.shiftKey && (code === "KeyN" || k === "n")) return { kind: "newPage" };
   if (e.altKey && e.shiftKey && (code === "KeyM" || k === "m")) return { kind: "voiceNote" };
+  // Belegungen, die „[“ und „]“ erst mit ⌥ schreiben: ⌘ und das Zeichen gelten auch dort (Astra, E16-027).
+  if (apple && e.altKey && !e.shiftKey && (k === "[" || k === "]")) return { kind: k === "[" ? "back" : "forward" };
   if (e.altKey) return undefined;
   if (e.shiftKey) {
     if (code === "KeyL" || k === "l") return { kind: "toggleTheme" };
@@ -82,6 +84,7 @@ export function matchShortcut(e: KeyLike, { apple = commandOnly() }: { apple?: b
     if (code === "KeyE" || k === "e") return { kind: "focusSidebar" };
     // ⇧ macht aus „/“ ein „?“ (US) bzw. je nach Belegung etwas anderes: die physische Taste zählt
     if (code === "Slash" || k === "?") return { kind: "shortcuts" };
+    if (k === "ö" || k === "ä") return { kind: "cycleTab", delta: k === "ä" ? 1 : -1 };
     if (code === "BracketLeft" || code === "BracketRight") return { kind: "cycleTab", delta: code === "BracketRight" ? 1 : -1 };
     return undefined;
   }
@@ -93,8 +96,9 @@ export function matchShortcut(e: KeyLike, { apple = commandOnly() }: { apple?: b
   if (k === "l") return { kind: "copyLink" };
   if (k === "f") return { kind: "find" };
   if (k === "g") return { kind: "findStep", delta: 1 };
-  if (k === "[") return { kind: "back" };
-  if (k === "]") return { kind: "forward" };
+  // Deutsche Tastatur: „[“ und „]“ brauchen dort ⌥, macOS nimmt ⌘Ö und ⌘Ä (keys.ts, setKeyboardLayout).
+  if (k === "[" || k === "ö") return { kind: "back" };
+  if (k === "]" || k === "ä") return { kind: "forward" };
   const digit = /^Digit([1-9])$/.exec(code)?.[1] ?? (/^[1-9]$/.test(k) ? k : undefined);
   if (digit) return { kind: "tab", index: digit === "9" ? -1 : Number(digit) - 1 };
   return undefined;

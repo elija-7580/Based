@@ -32,6 +32,7 @@ import { EditorController, isEmptyLine, ownsInput, rebaseRange, scrollParent, sh
 import { caretOnEdgeLine, caretX, dateRunAt, fillMention, fillObjectMention, followLink, linkIn, menuAnchor, objectMenuIcon, offsetAt, offsetOf, renderRich, selectionIn, typedLink, type MentionInfo } from "./dom.js";
 import { SLASH_ITEMS, filterSlash, slashItemsFor, type SlashItem } from "./slash.js";
 import { BlockIcon } from "./icons.js";
+import { followSteps } from "./stepKeys.js";
 import { SELECTION_ACTIONS, WRITE_ACTIONS, readableDiff, type AIAction, type AITurn, type EditorAI } from "../ui/ai.js";
 import { findMentions, placeMention, type MentionItem } from "./mentions.js";
 import { PresenceLayer, usePeers, useRealtime } from "./realtime.js";
@@ -40,6 +41,7 @@ import { MeetingBlock } from "./meeting.js";
 import { BLOCK_COLORS, keyHint, MenuRow } from "./menuRow.js";
 import { followPointer } from "./pointer.js";
 import { TableBlock, tableOptions, type CellTools } from "./table.js";
+import { selectedField, selectedText, usePickedText } from "./picked.js";
 import { anchorAt, CommentMark, CommentPlaces, useCommentPlaces } from "./comments.js";
 import { attachBlockEditorProbe } from "../ui/probe.js";
 import "../styles.css";
@@ -148,23 +150,6 @@ const PLACEHOLDER: Record<string, string> = {
   heading1: "Heading 1", heading2: "Heading 2", heading3: "Heading 3", heading4: "Heading 4", bulletedList: "List", numberedList: "List",
   todo: "To-do", toggle: "Toggle", quote: "Empty quote", callout: "Callout", code: "Code",
 };
-
-/** Textfeld der Auswahl. Beim Lesen hat es keinen Fokus; dort zählt, wo die Auswahl beginnt. */
-function selectedField(doc: Document, editable: boolean): HTMLElement | null | undefined {
-  if (editable) return doc.activeElement as HTMLElement | null;
-  const sel = doc.getSelection();
-  const node = sel?.rangeCount ? sel.getRangeAt(0).startContainer : undefined;
-  return (node instanceof Element ? node : node?.parentElement)?.closest<HTMLElement>("[data-editable-id]");
-}
-
-/** Auswahl im Feld. Beim Lesen reicht sie oft darüber hinaus (Doppelklick auf das letzte Wort); dann zählt der Teil im Feld. */
-function selectedText(field: HTMLElement, editable: boolean): { from: number; to: number } | undefined {
-  if (editable) return selectionIn(field);
-  const sel = field.ownerDocument.getSelection();
-  if (!sel?.rangeCount) return undefined;
-  const r = sel.getRangeAt(0);
-  return { from: offsetOf(field, r.startContainer, r.startOffset), to: offsetOf(field, r.endContainer, r.endOffset) };
-}
 
 // MARK: Editor
 
@@ -582,7 +567,12 @@ export function BlockEditor(props: PageEditorProps) {
         after = f.blockId;
         const release = props.keepOpen?.();
         void props.uploadFile?.(file, f.blockId)
-          .then((url) => cmd.setBlockProps(store, [f.blockId], uploadedProps(url, file), type === "image" ? "Add image" : "Upload"))
+          .then((url) => {
+            // Inzwischen von Hand ein anderes gewählt: Das spätere gilt, auch wenn dieses hier länger lud (Astra, R8-007).
+            const now = store.blocks.get(f.blockId)?.props;
+            if (now?.asset || now?.url) return;
+            cmd.setBlockProps(store, [f.blockId], uploadedProps(url, file), type === "image" ? "Add image" : "Upload");
+          })
           .catch((e: unknown) => notify(notAdded(file, e)))
           .finally(release);
       }
@@ -1349,6 +1339,10 @@ export function BlockEditor(props: PageEditorProps) {
     return () => win?.removeEventListener("keydown", key, true);
   }, []);
 
+  // MARK: Markiertes im Chat fragen
+
+  const askChat = usePickedText(ctrl, store, rootEl, editable, props.onPickText, props.onAskChat);
+
   // MARK: Zeiger: Hover, Ziehen am Griff, Rechteck-Auswahl, Ziehen über Blöcke
 
   useEffect(() => {
@@ -1861,7 +1855,7 @@ export function BlockEditor(props: PageEditorProps) {
       {props.outline === false ? null : <PageOutline store={store} pageID={pageID} container={rootEl} />}
       {slash && (slashItems.length || slash.query) ? <SlashMenu items={slashItems} state={slash} onChoose={chooseSlash} onHover={(i) => setSlash({ ...slash, index: i })} /> : null}
       {eqEdit ? <EquationPopover key={eqEdit.key} x={eqEdit.x} y={eqEdit.y} initial={eqEdit.value} onDone={commitEquation} /> : null}
-      {menu ? <BlockMenu id={menu.id} x={menu.x} y={menu.y} view0={menu.view} onClose={closeMenu} onMove={props.pages ? setMoving : undefined} /> : null}
+      {menu ? <BlockMenu id={menu.id} x={menu.x} y={menu.y} view0={menu.view} askChat={askChat} onClose={closeMenu} onMove={props.pages ? setMoving : undefined} /> : null}
       {moving && props.pages ? (
         <MovePicker pages={props.pages} selfID={pageID} moving={moving} onClose={() => setMoving(undefined)}
           onPick={(page) => void (async () => {
@@ -1883,12 +1877,14 @@ export function BlockEditor(props: PageEditorProps) {
         onEquation={() => { const c = ctrl.caret; if (c && c.from !== c.to) openEquation(c.id, c.from, c.to, plainText(store.blocks.get(c.id)?.text).slice(c.from, c.to)); }}
         onTurn={() => { const c = ctrl.caret; if (!c || !toolbar) return; setMenu({ id: c.id, x: Math.max(8, toolbar.x - 160), y: toolbar.y + 4, view: "turn" }); }}
         onComment={comment}
+        onAskChat={askChat}
         onAI={props.ai ? () => { const c = ctrl.caret; if (c && c.from !== c.to) openAI(c.id, c); } : undefined}
         onColor={(color) => { const c = ctrl.caret; if (c && c.from !== c.to) run(cmd.formatText(store, [R(c)], "color", color ?? false)); }} /> : null}
-      {toolbar && !editable && comment ? (
-        <div className="bx2-menu bx2-formatbar" role="toolbar" aria-label="Selected text" data-testid="read-bar" style={{ left: toolbar.x, top: Math.max(8, toolbar.y - 48) }} onPointerDown={(e) => e.preventDefault()}>
-          <BasedButton variant="ghost" label="Comment" icon={<MenuIcon name="comment" />} onClick={comment} />
-        </div>
+      {toolbar && !editable && (comment || askChat) ? (
+        <SelectionBar x={toolbar.x} y={toolbar.y} label="Selected text" testID="read-bar">
+          {askChat ? <BasedButton variant="ghost" label="Ask in chat" icon={<MenuIcon name="askChat" />} onClick={askChat} /> : null}
+          {comment ? <BasedButton variant="ghost" label="Comment" icon={<MenuIcon name="comment" />} onClick={comment} /> : null}
+        </SelectionBar>
       ) : null}
       {notice ? (
         <div className="bx-notice" role="status" data-testid="editor-notice">
@@ -2430,6 +2426,8 @@ function ImageBlock({ block: b }: { block: Block }) {
   const input = useRef<HTMLInputElement>(null);
   const replaceInput = useRef<HTMLInputElement>(null);
   const captionRef = useRef<HTMLInputElement>(null);
+  /** Wird gerade beschriftet, bleibt das Feld auch, solange ein anderswo getauschtes Bild lädt (Astra, S8-002). */
+  const [captioning, setCaptioning] = useState(false);
   const fig = useRef<HTMLElement>(null);
   const [busy, setBusy] = useState(false);
   const [live, setLive] = useState<number | undefined>();
@@ -2526,8 +2524,8 @@ function ImageBlock({ block: b }: { block: Block }) {
           ) : null}
         </span>
       )}
-      {src && (caption !== undefined || editable) ? (
-        <DraftInput ref={captionRef} className="bx2-caption" aria-label="Caption" placeholder={editable ? "Add a caption" : ""} readOnly={!editable} value={caption ?? ""}
+      {(src || captioning) && (caption !== undefined || editable) ? (
+        <DraftInput ref={captionRef} onHeld={setCaptioning} className="bx2-caption" aria-label="Caption" placeholder={editable ? "Add a caption" : ""} readOnly={!editable} value={caption ?? ""}
           onCommit={(v) => { cmd.setBlockProps(store, [b.id], { caption: v || undefined }, "Caption"); }}
           onKeyDown={(e) => { if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); (e.target as HTMLInputElement).blur(); } }} />
       ) : null}
@@ -2912,6 +2910,16 @@ function ButtonBlock({ block: b, depth }: { block: Block; depth: number }) {
 let wanted: string | undefined;
 export function openButtonSetup(id: string | undefined) { wanted = id; }
 
+/** Je Schritt ein fester Schlüssel: Nimmt ein anderes Gerät einen Schritt davor weg, zieht ein angefangenes Feld mit (Astra, S8-001). */
+function useStepKeys(steps: readonly ButtonAction[]): readonly number[] {
+  const texts = steps.map((st) => JSON.stringify(st)), now = texts.join("\n");
+  const [held, setHeld] = useState(() => ({ now, texts, keys: texts.map((_, i) => i), next: texts.length }));
+  if (held.now === now) return held.keys;
+  const { keys, next } = followSteps(held.texts, held.keys, texts, held.next);
+  setHeld({ now, texts, keys, next });
+  return keys;
+}
+
 function ButtonSetup({ block: b, depth, led, onDone }: { block: Block; depth: number; /** Aus der iPhone-App hierher geführt. */ led: boolean; onDone: () => void }) {
   const { store, props, ctrl, notify } = useLiveCtx();
   const name = useRef<HTMLInputElement>(null);
@@ -2922,8 +2930,10 @@ function ButtonSetup({ block: b, depth, led, onDone }: { block: Block; depth: nu
     show();
     return () => clearTimeout(later);
   }, [led]);
-  const [label, setLabel] = useState(b.props?.buttonLabel ?? "");
+  /** Nur Getipptes: Solange hier niemand schreibt, gilt der Name aus dem Block (Astra, S8-007). */
+  const [label, setLabel] = useState<string>();
   const steps = effectiveButtonActions(b.props);
+  const keys = useStepKeys(steps);
   const [picking, setPicking] = useState<{ step: number; /** Die Schritte beim Öffnen: Sie haben keine Kennung, nur ihren Platz. */ steps: string; kind: "database" | "page" } | undefined>();
   const [dbTitles, setDbTitles] = useState<Record<string, string>>({});
   const kids = useKids(store, b.id);
@@ -2951,14 +2961,15 @@ function ButtonSetup({ block: b, depth, led, onDone }: { block: Block; depth: nu
     <div className="bx2-btn-setup" role="group" aria-label="Button settings" onKeyDown={(e) => { if (e.key !== "Escape" && !(e.target as Element).closest(".bx2-btn-template")) e.stopPropagation(); }}>
       <label className="bx2-btn-field">
         <span className="bx2-btn-caption">Button name</span>
-        <input className="bx2-link-input" value={label} placeholder="Button" aria-label="Button name" ref={name} autoFocus
+        <input className="bx2-link-input" value={label ?? b.props?.buttonLabel ?? ""} placeholder="Button" aria-label="Button name" ref={name} autoFocus
+          onBlur={() => setLabel(undefined)}
           onChange={(e) => { setLabel(e.target.value); setButton(store, b.id, { label: e.target.value }, "button-label:" + b.id); }}
           onKeyDown={(e) => { if (e.key === "Enter") onDone(); }} />
       </label>
       <span className="bx2-btn-caption">When clicked</span>
       <ol className="bx2-btn-steps">
         {steps.map((st, i) => (
-          <li key={i} className="bx2-btn-step" data-kind={st.kind}>
+          <li key={keys[i]} className="bx2-btn-step" data-kind={st.kind}>
             {isKnownButtonAction(st.kind) ? (
               <select className="bx2-link-input bx2-btn-kind" aria-label={`Step ${i + 1}`} value={st.kind} onChange={(e) => save(steps.map((x, n) => (n === i ? ({ kind: e.target.value } as ButtonAction) : x)))}>
                 {BUTTON_ACTION_KINDS.map((k) => <option key={k} value={k}>{buttonActionName(k)}</option>)}
@@ -3020,10 +3031,10 @@ function ButtonSetup({ block: b, depth, led, onDone }: { block: Block; depth: nu
 }
 
 /** Eingabefeld, das beim Verlassen speichert. Kommt vorher ein neuer Stand (anderes Gerät), bleibt das Getippte stehen. */
-function DraftInput({ value, onCommit, ref, ...rest }: Omit<ComponentProps<"input">, "value" | "defaultValue" | "onChange" | "onBlur"> & { value: string; onCommit: (value: string) => void }) {
+function DraftInput({ value, onCommit, onHeld, ref, ...rest }: Omit<ComponentProps<"input">, "value" | "defaultValue" | "onChange" | "onFocus" | "onBlur"> & { value: string; onCommit: (value: string) => void; /** Der Cursor steht darin. */ onHeld?: (held: boolean) => void }) {
   const [draft, setDraft] = useState<string>();
   return <input ref={ref} {...rest} value={draft ?? value} onChange={(e) => setDraft(e.target.value)}
-    onBlur={() => { setDraft(undefined); if (draft !== undefined && draft !== value) onCommit(draft); }} />;
+    onFocus={() => onHeld?.(true)} onBlur={() => { onHeld?.(false); setDraft(undefined); if (draft !== undefined && draft !== value) onCommit(draft); }} />;
 }
 
 // Feld für eine Inline-Gleichung: Enter übernimmt, Escape bricht ab, leer + Enter entfernt sie.
@@ -3559,7 +3570,7 @@ export function blockTypeLabel(b: Pick<Block, "type" | "props"> | undefined): st
 /** Sekunden seit 2001-01-01 (Swift) → Datum. */
 const SWIFT_EPOCH = 978307200;
 
-function BlockMenu({ id, x, y, view0, onClose, onMove }: { id: string; x: number; y: number; view0?: "turn" | undefined; onClose: () => void; onMove?: ((ids: string[]) => void) | undefined }) {
+function BlockMenu({ id, x, y, view0, onClose, onMove, askChat }: { id: string; x: number; y: number; view0?: "turn" | undefined; onClose: () => void; askChat?: (() => void) | undefined; onMove?: ((ids: string[]) => void) | undefined }) {
   const { store, ctrl, editable, props } = useLiveCtx();
   const ref = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<"main" | "color" | "turn">(view0 ?? "main");
@@ -3697,6 +3708,8 @@ function BlockMenu({ id, x, y, view0, onClose, onMove }: { id: string; x: number
       { group: "edit", label: "Delete", icon: "trash", hint: keyHint("Backspace"), danger: true, run: () => { const f = cmd.deleteBlocks(store, ids); ctrl.clearSelection(); ctrl.apply(f); } },
     );
   }
+  // Ausgewählt ist der Block erst mit dem Menü über den Griff; im Chat soll immer stehen, worum es geht.
+  if (askChat) actions.push({ group: "copy", label: "Ask in chat", icon: <MenuIcon name="askChat" />, hint: keyHint("Mod+J"), run: () => { ctrl.select(ids); askChat(); } });
   actions.push({ group: "copy", label: "Copy as Markdown", icon: "export", run: () => copyOut(blocksMarkdown(store, ids), "Copied as Markdown.") });
   if (editable) {
     // BSD-407: „Copy and sync“ – Blöcke werden zum Original eines Synced Blocks, der Verweis kommt in die Zwischenablage
@@ -3762,16 +3775,31 @@ function BlockMenuFoot({ block: b }: { block: Block | undefined }) {
 
 export type FormatMark = "b" | "i" | "u" | "s" | "c";
 
+/** Leiste mittig über markiertem Text, am Rand so weit verschoben, dass sie ganz im Fenster steht. */
+function SelectionBar({ x, y, label, testID, children }: { x: number; y: number; label: string; testID: string; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  // Ohne Abhängigkeiten: Die Breite ändert sich mit dem, was in der Leiste steht (Blocktyp, Farben).
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const half = el.offsetWidth / 2 + 8;
+    el.style.left = Math.max(half, Math.min(x, window.innerWidth - half)) + "px";
+  });
+  return (
+    <div ref={ref} className="bx2-menu bx2-formatbar" role="toolbar" aria-label={label} data-testid={testID} style={{ left: x, top: Math.max(8, y - 48) }} onPointerDown={(e) => { if (!(e.target as HTMLElement).closest("input")) e.preventDefault(); }}>{children}</div>
+  );
+}
+
 /**
  * Formatleiste über markiertem Text (BSD-407 Teil 2g): Fläche wie die anderen Editor-Menüs, Knöpfe als Based-Icon-
  * Knöpfe mit Namen, Tooltip mit Kürzel und gedrücktem Zustand. Links der Blocktyp mit „Turn into“ (heißt wie im
- * Blockmenü, BSD-341), dann Ask AI, Fett/Kursiv/Unterstrichen/Durchgestrichen, Inline-Code und Inline-Gleichung
+ * Blockmenü, BSD-341), dann Ask AI, Frage im Chat, Kommentar, Fett/Kursiv/Unterstrichen/Durchgestrichen, Inline-Code und Inline-Gleichung
  * (BSD-342), Link, Textfarbe.
  */
-function FormatBar({ x, y, caret, text, onMark, onColor, onAI, onComment, onLink, onEquation, onTurn }: {
+function FormatBar({ x, y, caret, text, onMark, onColor, onAI, onAskChat, onComment, onLink, onEquation, onTurn }: {
   /** `text`: Inhalt einer Tabellenzelle statt des Blocks `caret.id`. */
   x: number; y: number; caret: Caret; text?: RichText | undefined;
-  onMark: (m: FormatMark) => void; onColor: (color: string | undefined) => void; onAI?: (() => void) | undefined; onComment?: (() => void) | undefined;
+  onMark: (m: FormatMark) => void; onColor: (color: string | undefined) => void; onAI?: (() => void) | undefined; onAskChat?: (() => void) | undefined; onComment?: (() => void) | undefined;
   onLink: () => void; onEquation: () => void; onTurn?: (() => void) | undefined;
 }) {
   const { store } = useLiveCtx();
@@ -3787,11 +3815,12 @@ function FormatBar({ x, y, caret, text, onMark, onColor, onAI, onComment, onLink
   ];
   const turnable = onTurn && cmd.isTextBlock(b);
   return (
-    <div className="bx2-menu bx2-formatbar" role="toolbar" aria-label="Format" data-testid="format-bar" style={{ left: x, top: Math.max(8, y - 48) }} onPointerDown={(e) => { if (!(e.target as HTMLElement).closest("input")) e.preventDefault(); }}>
+    <SelectionBar x={x} y={y} label="Format" testID="format-bar">
       {turnable ? (
         <BasedButton variant="ghost" label={blockTypeLabel(b)} ariaLabel={"Turn into · " + blockTypeLabel(b)} icon={<MenuIcon name="turn" />} onClick={onTurn} />
       ) : null}
       {onAI ? <BasedButton variant="ghost" label="Ask AI" onClick={onAI} /> : null}
+      {onAskChat ? <BasedIconButton label="Ask in chat" tooltip={`Ask in chat (${keyHint("Mod+J")})`} icon={<MenuIcon name="askChat" />} onClick={onAskChat} testID="format-ask-chat" /> : null}
       {onComment ? <BasedIconButton label="Comment" tooltip={`Comment (${keyHint("Mod+Shift+M")})`} icon={<MenuIcon name="comment" />} onClick={onComment} testID="format-comment" /> : null}
       <span className="bx2-format-sep" aria-hidden="true" />
       {items.map((it) => <BasedIconButton key={it.m} label={it.label} tooltip={`${it.label} (${it.key})`} pressed={on(it.m)} icon={<MenuIcon name={it.icon} />} onClick={() => onMark(it.m)} testID={"format-" + it.m} />)}
@@ -3813,7 +3842,7 @@ function FormatBar({ x, y, caret, text, onMark, onColor, onAI, onComment, onLink
           ))}
         </div>
       ) : null}
-    </div>
+    </SelectionBar>
   );
 }
 

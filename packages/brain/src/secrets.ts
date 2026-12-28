@@ -35,10 +35,33 @@ export interface SavedSecret extends SecretTarget {
   free: boolean;
   /** Nur SSH: Fingerabdruck des Servers, an dem sich Based zuerst angemeldet hat. */
   fingerprint?: string;
+  /** Kommt bei jedem Gebrauch frisch aus einem Tresor; hier liegt nur, wo er dort steht. */
+  from?: { vault: string; item: string; field: string };
 }
+
+/** Passwort-Tresore. `onepassword`: Service Account, `onepassword-connect`: eigener Connect-Server, `kv`: HashiCorp Vault und OpenBao. */
+export const VAULT_KINDS = ["bitwarden", "onepassword", "onepassword-connect", "kv", "infisical"] as const;
+export type VaultKind = (typeof VAULT_KINDS)[number];
+/** Ein verbundener Tresor. Die Anmeldung dafür kennt nur der Server. */
+export interface SavedVault {
+  id: string;
+  kind: VaultKind;
+  label: string;
+  url?: string;
+  /** Welches Konto dort. */
+  account?: string;
+  savedAt: number;
+  /** Der Tresor nimmt die Anmeldung nicht mehr an. */
+  signIn?: true;
+}
+export interface VaultPlace { via: "ssh" | "https"; host: string; port?: number }
+/** Ein Eintrag in der Auswahl, ohne Wert. `where`: Ordner, Sammlung oder Tresor. */
+export interface VaultEntry { id: string; name: string; user?: string; places: VaultPlace[]; where?: string }
+/** Welche Felder eines Eintrags als Zugang taugen, wieder ohne Wert. `key`: ein privater Schlüssel. */
+export interface VaultEntryFields { user?: string; places: VaultPlace[]; fields: { id: string; label: string; key?: true }[] }
 /** Ein Agent wartet auf einen Zugang. */
 export interface SecretAsk extends SecretTarget { id: string; label: string; reason: string; at: number }
-export interface SecretsState { manage: boolean; saved: SavedSecret[]; asks: SecretAsk[] }
+export interface SecretsState { manage: boolean; saved: SavedSecret[]; asks: SecretAsk[]; /** Fehlt bei Servern vor dem 28.12.2026. */ vaults?: SavedVault[] }
 
 /** „deploy@example.com“, „https://api.example.com“: so steht das Ziel überall. */
 export function secretPlace(t: SecretTarget): string {

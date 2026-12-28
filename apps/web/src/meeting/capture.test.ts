@@ -87,3 +87,15 @@ it("läuft noch eine andere Spur, geht die Aufnahme mit einem Hinweis weiter", a
   expect(onEnded).toHaveBeenCalledOnce();
   await capture.stop();
 });
+
+it("jede Spur bekommt ihre eigene Länge: das Mikrofon endete früher (E6-012)", async () => {
+  const { mic } = live();
+  let now = 0;
+  const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
+  const capture = await startBrowserCapture({ systemAudio: true, onChunk: () => {} });
+  now = 10_000;
+  mic.track.dispatchEvent(new Event("ended"));
+  now = 60_000;
+  expect((await capture.stop()).map((t) => [t.role, t.duration])).toEqual([["microphone", 10], ["system", 60]]);
+  clock.mockRestore();
+});

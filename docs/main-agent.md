@@ -18,6 +18,11 @@ im Panel (⌘J).
   braucht. Eine Nachricht wartet nie auf Hintergrundarbeit (eigener Platz im `AgentRunner`).
 - **Was er weiß.** `conversationHistory` gibt das Neueste bis 40 000 Zeichen mit: die letzten zwei Antworten mit ihren
   Schritten, davor Frage und Antwort, dazu die Ergebnisse der Hintergrundaufträge und Aufträge von Home ohne Projekt.
+- **Was er sich merkt.** Entscheidet der Nutzer in einer Nachricht etwas, merkt es sich Based nach der Antwort wie im Chat: Eindeutiges von
+  selbst mit „Undo“ unter der Antwort, Unklares als Karte mit „Save“ und „Dismiss“ (`AgentRunner.remember`, `memory/reading.ts`). Das
+  geschieht dort, wo die Antwort entsteht, und hält die nächste Nachricht nicht auf. Es zählt nur, was er geschrieben hat, nicht was offen war. Hängt
+  eine Antwort (oder die davor) von fremdem Text ab, liest das Modell sie nicht mit; ein bloßes „Ja“ darauf wird dann nicht
+  gemerkt. Der Schalter „Remember what I decide“ gilt je Gerät und reist als `keepDecisions` mit der Nachricht.
 - **Hintergrund.** Das Werkzeug `start_background_task` legt einen gewöhnlichen Lauf an (Hauptagent, eigener Agent oder
   Squad), höchstens acht je Nachricht. Er steht im Gespräch und bringt dort sein Ergebnis zurück. Außerhalb einer Antwort
   lehnt das Werkzeug ab; andere MCP-Apps sehen es nicht.

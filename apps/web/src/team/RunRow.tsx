@@ -5,12 +5,11 @@
 // Zeile der Datenbank „Runs“ ist eine gewöhnliche Seite: Titel, Eigenschaften, das Ergebnis als Inhalt. Darunter
 // steht, was nur ein Lauf hat: worauf er wartet, die Freigabe, Stop und Retry, die Nachfrage an den Agenten und die
 // Schritte. Im Peek und auf der ganzen Seite (Steckplatz `RowActivity`, wie tasks/TaskActivity.tsx).
-import { useKeptDraft } from "../shell/useKeptDraft.js";
 import { isRunFinished } from "@based/brain";
 import { agentDetail } from "@based/brain/home";
 import { circleOf, StatusCircle } from "@based/ui";
 import { BasedButton, BasedTextArea } from "@based/ui/astryx";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ModelName } from "../connections/ConnectionIcon.js";
 import { chatController, openChatPanel } from "../chat/runtime.js";
 import { AgentText } from "../components/AgentText.js";
@@ -22,6 +21,8 @@ import { routeToHash, type Route } from "../shell/router.js";
 import "../tasks/tasks.css";
 import { tasksRuntime } from "../tasks/runtime.js";
 import type { StoreClient } from "../worker/client.js";
+import { useSnapshot } from "../shell/useSnapshot.js";
+import { useFollowUp } from "./followUp.js";
 import { reviewRun } from "./runReview.js";
 
 const noSub = () => () => undefined;
@@ -34,13 +35,18 @@ export function RunRowBody({ client, runID, readOnly }: { client: StoreClient; r
   const rt = tasksRuntime(client);
   const ui = useSyncExternalStore(snap ? rt.subscribe : noSub, rt.getState);
   const now = useNow(1000);
-  const [ask, setAsk] = useKeptDraft("follow:" + runID);
-  const [asking, setAsking] = useState(false);
+  const follow = useFollowUp(client, runID);
+  const [busy, setBusy] = useState(false);
+  const pending = useRef(false);
+  // Was noch zu sehen ist, wenn die Antwort kommt (Astra Runde 2, E5-007)
+  const shown = useRef<string | undefined>(undefined);
+  useEffect(() => { shown.current = runID; return () => { shown.current = undefined; }; }, [runID]);
   const [error, setError] = useState<string>();
-  useEffect(() => { if (state.ready && !snap) void client.agentSnapshot().catch(() => undefined); }, [state.ready, snap, client]);
+  const loadError = useSnapshot(client, "agents", state.ready && !snap);
 
   const d = snap ? agentDetail(runID, snap, now, (id) => state.titles.get(id)) : undefined;
-  if (!snap || !d) return null;
+  if (!snap) return loadError;
+  if (!d) return null;
   const r = d.run.data;
   const finished = isRunFinished(r.status);
   const info = reviewRun(snap, runID);
@@ -50,26 +56,29 @@ export function RunRowBody({ client, runID, readOnly }: { client: StoreClient; r
   const canFollowUp = writable && finished && !r.external && (r.kind === "subagent" || r.kind === "schedule");
   const approvals = ui.approvals.filter((a) => a.runID === runID);
   const act = (f: () => Promise<unknown> | unknown) => {
+    if (pending.current) return;
+    pending.current = true;
+    setBusy(true);
     setError(undefined);
-    Promise.resolve().then(f).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
+    Promise.resolve().then(f).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)))
+      .finally(() => { pending.current = false; setBusy(false); });
   };
   const retry = () => act(() => client.agents({ op: "retryRun", id: runID, attempt: info!.attempt }));
   const stop = () => act(() => rt.stopRun(runID));
   const transcript = () => act(async () => { await chatController(client).open(r.chatID!); openChatPanel(); });
   const followUp = () => {
-    const text = ask.trim();
-    if (!text || asking) return;
-    setAsking(true);
+    const from = location.hash;
     setError(undefined);
-    client.agents<{ id: string }>({ op: "followUp", id: runID, text })
+    follow.send()
       .then(async (n) => {
-        setAsk("");
+        if (!n || n.more) return;
         // Die Nachfrage läuft schon: findet sich ihre Zeile nicht, öffnet sich der Lauf selbst, statt einen Fehler zu zeigen
         // (wer dann noch einmal schickt, startet sie doppelt).
         const row = await client.agents<string | undefined>({ op: "rowOfRun", id: n.id }).catch(() => undefined);
+        if (shown.current !== runID || location.hash !== from) return;
         go(row ? { name: "page", id: row } : { name: "agent", id: n.id });
       })
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))).finally(() => setAsking(false));
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
   };
   const label = r.status === "running" && ui.active.includes(runID) ? "Running in this tab" : d.status.charAt(0).toUpperCase() + d.status.slice(1);
 
@@ -91,8 +100,8 @@ export function RunRowBody({ client, runID, readOnly }: { client: StoreClient; r
         </section>
       ))}
       <span className="task-actions">
-        {retryable ? <BasedButton label="Retry" variant="secondary" onClick={retry} /> : null}
-        {!finished && writable ? <BasedButton label="Stop" variant="secondary" onClick={stop} /> : null}
+        {retryable ? <BasedButton label="Retry" variant="secondary" busy={busy} onClick={retry} /> : null}
+        {!finished && writable ? <BasedButton label="Stop" variant="secondary" busy={busy} onClick={stop} /> : null}
         {r.chatID && finished ? <BasedButton label="Open transcript" variant="ghost" onClick={transcript} /> : null}
         {r.planID ? <BasedButton label="Open plan" variant="ghost" onClick={() => go({ name: "team", plan: r.planID! })} /> : null}
         <BasedButton label="Full log" variant="ghost" ariaLabel="Open the full log of this run" onClick={() => go({ name: "agent", id: runID, log: true })} />
@@ -101,9 +110,9 @@ export function RunRowBody({ client, runID, readOnly }: { client: StoreClient; r
       {canFollowUp ? (
         <form className="agent-follow-up" aria-label="Follow up" data-testid="run-row-follow-up" onSubmit={(e) => { e.preventDefault(); followUp(); }}
           onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); e.stopPropagation(); followUp(); } }}>
-          <BasedTextArea label="Follow up" value={ask} onChange={setAsk} rows={2}
+          <BasedTextArea label="Follow up" value={follow.text} onChange={follow.setText} rows={2}
             placeholder={r.status === "done" ? "Give the agent a next step. It gets this task and its result." : "Tell the agent what to do differently."} />
-          <span className="task-actions"><BasedButton label="Send follow-up" variant="primary" keys="Mod+Enter" busy={asking} disabled={!ask.trim()} onClick={followUp} /></span>
+          <span className="task-actions"><BasedButton label="Send follow-up" variant="primary" keys="Mod+Enter" busy={follow.busy} disabled={!follow.text.trim()} onClick={followUp} /></span>
         </form>
       ) : null}
       {d.live.length ? (

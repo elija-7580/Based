@@ -20,7 +20,7 @@ it("connects via the Based mailbox only, keeps secrets off sync and refuses a ch
   const runtime = new McpRuntime(backend, () => vault, direct);
   const selected = { service: "google-docs", key: crypto.randomUUID() };
   const request = vi.fn<typeof fetch>(async (url, init) => {
-    expect(String(url)).toBe("https://based.example/mail/v1/gmail/workspace");
+    expect(String(url).replace(/\?op=.*/, "")).toBe("https://based.example/mail/v1/gmail/workspace");
     expect(new Headers(init?.headers).get("authorization")).toBe("Bearer owner-fixture");
     const payload = JSON.parse(String(init?.body));
     expect(payload).toMatchObject({ ...selected, accountID: "mail" });

@@ -9,7 +9,7 @@ describe("Suche im Inhalt", () => {
   it("findet die erste Stelle je Seite, Groß/klein egal, über Zeilenwechsel hinweg", () => {
     const hits = contentHits(pages, "Payment");
     expect(hits.map((h) => h.page)).toEqual([2, 4]);
-    expect(hits[0]).toEqual({ page: 2, before: "Terms: ", match: "payment", after: " within 30 days. Payment by transfer." });
+    expect(hits[0]).toEqual({ count: 2, page: 2, before: "Terms: ", match: "payment", after: " within 30 days. Payment by transfer." });
     expect(contentHits(pages, "within 30").map((h) => h.page)).toEqual([2]);
   });
 

@@ -14,16 +14,19 @@ import { BasedIconButton, BasedNavRow } from "@based/ui/astryx";
 import { commandVisible as navCommandVisible, featureVisible } from "../shell/beta.js";
 import "./teamspaces.css";
 import { Icon, type IconName } from "../icons.js";
+import { appIcon } from "../apps/look.js";
+import { requestCreate } from "../shell/createIntent.js";
 import { WorkspaceMenu } from "./WorkspaceMenu.js";
 import { DeleteTeamspaceDialog, MemberAccount, MoveDialog, TeamspaceDialog } from "./viewParts.js";
 import type { TeamspaceEdit } from "./TeamspaceDialog.js";
 import { routeToHash, type Route } from "../shell/router.js";
+import { clockSkewText } from "../screens/settings/clockSkew.js";
 import { SYNC_LABEL, syncText } from "../shell/syncText.js";
 import { openPageWindow } from "../desktop.js";
 import { asNewTabs, asSplit } from "../shell/newTabIntent.js";
 import { download } from "../shell/download.js";
 import { outlineNode } from "@based/core";
-import { ancestorsInOutline, dropZone, flattenSidebar, mayDrop, openPages, pickRows, recentRows, rowIndexOf, type SidebarRow } from "../shell/sidebarModel.js";
+import { APPS, ancestorsInOutline, dropZone, flattenSidebar, mayDrop, openPages, pickRows, recentRows, rowIndexOf, type SidebarRow } from "../shell/sidebarModel.js";
 import { mailUnread } from "../mail/alerts.js";
 import { isMemberSession } from "../shell/members.js";
 import { guestKeepsTrash, guestMayEdit, guestWorkspaceName, isGuest, leaveGuest } from "../shell/guest.js";
@@ -48,7 +51,8 @@ import { beginDock } from "../shell/docking.js";
 import { noteDragStart, releasedAsClick } from "../shell/clickSlop.js";
 import { openOverlay } from "@based/ui/native";
 import { linkOf } from "../shell/objects.js";
-import { copyWithNote } from "./CopyNote.js";
+import { composing } from "../shell/composing.js";
+import { copyNote, copyWithNote } from "./CopyNote.js";
 
 /** Nur geschlossene Formen werden im aktiven Zustand gefüllt (Lupe und Zahnrad nicht). */
 const FILLABLE = new Set<IconName>(["home", "graph", "trash", "chat", "settings", "library", "search", "bulb", "bell", "inbox", "template"]);
@@ -282,9 +286,12 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
   // Gelöschte oder nicht mehr sichtbare Seiten fallen aus der Auswahl.
   useEffect(() => {
     if (!picked.size || !outline) return;
-    const live = [...picked].filter((id) => outlineNode(outline, id) && !outline.trash.some((t) => t.id === id));
+    // Auch was in einem zugeklappten Ast liegt: eine Sammelaktion träfe sonst Seiten, die man nicht mehr sieht.
+    const shown = new Set(rows.flatMap((r) => (r.kind === "page" ? [r.id] : [])));
+    const live = [...picked].filter((id) => shown.has(id) && outlineNode(outline, id) && !outline.trash.some((t) => t.id === id));
+    if (pickAnchor.current && !shown.has(pickAnchor.current.id)) pickAnchor.current = undefined;
     if (live.length !== picked.size) setPicked(new Set(live));
-  }, [outline, picked]);
+  }, [outline, picked, rows]);
   // BSD-398: Die aktive Seite wird nur beim Wechsel der Seite in Sicht gerollt (oder sobald ihre Zeile erstmals da
   // ist) – nicht, wenn sich nur ihr Index verschiebt, weil man oberhalb etwas auf- oder zuklappt. Sonst sprang die
   // Liste beim Aufklappen zur aktiven Seite.
@@ -396,6 +403,7 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
     if (row.kind === "header") {
       const add = row.group === "teamspaces"
         ? { label: "New teamspace", run: () => setEditTeamspace({ name: "" }) }
+        : row.group === APPS ? { label: "New app", run: () => { onNavigate({ name: "apps" }); requestCreate("app"); } }
         : row.section ? { label: `New page in ${row.label}`, run: () => void onNewPage({ section: row.section! }) } : undefined;
       return (
         // BSD-443: im role=tree sind nur Treeitems erlaubt – der Abschnittskopf ist selbst ein (aufklappbarer) Eintrag,
@@ -468,6 +476,7 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
         </div>
       );
     }
+    if (row.kind === "app") return <AppRow key={row.key} row={row} style={style} active={route.name === "app" && route.id === row.id} onOpen={() => onNavigate({ name: "app", id: row.id })} />;
     if (row.kind === "empty") {
       return <div className="tree-empty t-desc" style={{ ...style, paddingLeft: indent(row.depth) }}>No pages inside</div>;
     }
@@ -511,6 +520,7 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
     mail: { id: "mail", name: "Mail", icon: "mail", active: route.name === "mail", ...(mailCount ? { badge: unreadLabel(mailCount), badgeLabel: `${mailCount} unread` } : {}), go: () => onNavigate({ name: "mail" }) },
     calendar: { id: "calendar", name: "Calendar", icon: "calendar", active: route.name === "calendar", go: () => onNavigate({ name: "calendar" }) },
     calls: { id: "calls", name: "Meetings", icon: "phone", active: route.name === "calls" || route.name === "call", go: () => onNavigate({ name: "meetings" }) },
+    apps: { id: "apps", name: "Apps", icon: "apps", active: route.name === "apps" || (route.name === "app" && !outline?.apps?.some((a) => a.id === route.id)), go: () => onNavigate({ name: "apps" }) },
     customers: { id: "customers", name: "People", icon: "teamspace", active: route.name === "customers" || route.name === "customer", go: () => onNavigate({ name: "customers" }) },
     team: { id: "team", name: "Agents", icon: "agent", active: (route.name === "team" && route.tab !== "projects") || route.name === "agent", go: () => onNavigate({ name: "team" }) },
     connections: { id: "connections", name: "Connections", icon: "link", active: route.name === "connections", go: () => onNavigate({ name: "connections" }) },
@@ -546,7 +556,7 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
   const secondary: NavEntry[] = [
     ...(["projects", "chat"] as const).filter((id) => listed(id) && orphan(id)).map((id) => entries[id]),
     ...(meetings && orphan("calls") ? [meetings] : []),
-    ...(["customers", "drive", "templates", "graph", "connections"] as const).filter((id) => listed(id) && orphan(id)).map((id) => entries[id]),
+    ...(["customers", "drive", "apps", "templates", "graph", "connections"] as const).filter((id) => listed(id) && orphan(id)).map((id) => entries[id]),
     // For you ist eine Unterseite der Inbox; ist die ausgeblendet, bleibt es hier erreichbar.
     ...(listed("foryou") && !direct("notifications") ? [entries.foryou] : []),
   ];
@@ -564,7 +574,7 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
   const familyHead = !!familyOf && !subFilled && !ownPlaces && navAvailable(familyOf.parent, { advanced, ai });
   // Highlight the parent unless the destination has its own row.
   for (const [child, parent] of [
-    ["drive", "library"], ["graph", "library"], ["templates", "library"], ["customers", "library"], ["projects", "tasks"],
+    ["drive", "library"], ["apps", "library"], ["graph", "library"], ["templates", "library"], ["customers", "library"], ["projects", "tasks"],
     ["calls", "calendar"], ["foryou", "notifications"], ["chat", "team"], ["connections", "settings"],
   ] as const) {
     if (entries[child].active && !direct(child) && (rail || !secondary.some((n) => n.id === child))) entries[parent].active = true;
@@ -677,16 +687,18 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
   // Klick öffnet Einstellungen → Sync.
   // Wer mit eigenem Zugang da ist, hat keinen Link geöffnet.
   const guestLabel = memberServer ? "Shared with you" : "Shared link";
+  const waitingForServer = status.unsent && status.sync === "syncing";
+  const statusLabel = guest && status.state === "memory" ? (waitingForServer ? SYNC_LABEL.syncing : guestLabel) : SYNC_LABEL[status.state];
   const syncLines = syncDetails(status, syncConfig.get()?.url, isGuest());
   const syncStatus = (
     <div className="synced t-meta" data-testid="sync-status" data-state={status.state} data-sync={status.sync ?? status.state} data-assets={assetsLabel(status.assets) || undefined}
-      role={guest ? "note" : "link"} tabIndex={0} aria-describedby="sync-card" aria-label={`Sync status: ${guest && status.state === "memory" ? guestLabel : SYNC_LABEL[status.state]}`}
+      role={guest ? "note" : "link"} tabIndex={0} aria-describedby="sync-card" aria-label={`Sync status: ${statusLabel}`}
       // Ein Gast hat keine Einstellungen: der Stand steht nur da (die Karte daneben nennt den Server).
       onClick={guest ? undefined : () => onNavigate({ name: "settings", page: "sync" })}
       onKeyDown={guest ? undefined : (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onNavigate({ name: "settings", page: "sync" }); } }}>
       <span className={`dot ${status.state === "synced" ? "synced-dot" : status.state === "error" || status.state === "readonly" ? "error-dot" : ""}`} aria-hidden="true" />
       <span className="synced-text">
-        {guest && status.state === "memory" ? guestLabel : SYNC_LABEL[status.state]}
+        {statusLabel}
         {status.assets ? <span data-testid="sync-assets"> · {assetsLabel(status.assets)}</span> : null}
       </span>
     </div>
@@ -846,7 +858,7 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
       ) : null}
       {/* Mitglied mit eigenem Konto (24.12.2026): Passwort, zweiter Faktor, abmelden. Gäste über einen Link sehen nichts davon.
           Eigene Zeile: neben „Open Based“ kürzten sich beide gegenseitig. */}
-      {memberServer ? <div><MemberAccount server={memberServer} onSignedOut={() => leaveGuest()} /></div> : null}
+      {memberServer ? <div><MemberAccount server={memberServer} unsent={() => (client.getState().status.unsent ? client.unsentText() : undefined)} onSignedOut={() => leaveGuest()} /></div> : null}
       {onImportStatus && !guest ? <HybridImportPill onOpen={onImportStatus} /> : null}
       <div className="sidebar-foot">
         <div className="synced-row">{syncStatus}{syncCard}</div>
@@ -900,7 +912,7 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
           onOpenTab={() => asNewTabs(() => onOpenPage(menu.id))}
           onOpenSplit={() => asSplit(() => onOpenPage(menu.id))}
           onCopyLink={() => void copyPageLinks([menu.id])}
-          onExport={(format) => void client.exportPage(menu.id, format).then(download).catch(() => undefined)}
+          onExport={(format) => void exportFromMenu(client, menu.id, format)}
           isHome={homePage === menu.id}
           mayBeHome={outline?.nodes[menu.id] !== undefined}
           onHome={(on) => {
@@ -1003,8 +1015,34 @@ function useUnread(client: StoreClient): number {
   });
 }
 
+/** Export aus dem Seitenmenü: es ist da schon zu, also sagt der Hinweis, wenn nichts oder nicht alles kam. */
+export async function exportFromMenu(client: Pick<StoreClient, "exportPage">, id: string, format: "markdown" | "html"): Promise<void> {
+  try {
+    const file = await client.exportPage(id, format);
+    if (file.missingAttachments) copyNote(`Not exported. ${file.summary} Open the page and choose Export… to download it anyway.`);
+    else download(file);
+  } catch (e) { copyNote(`Couldn’t export this page. ${e instanceof Error ? e.message : String(e)}`); }
+}
+
+/** Eine eigene App: öffnet ihre erste Seite. Umbenennen, ordnen und löschen stehen in der App selbst und unter „Apps“. */
+function AppRow({ row, style, active, onOpen }: { row: Extract<SidebarRow, { kind: "app" }>; style: CSSProperties; active: boolean; onOpen: () => void }) {
+  return (
+    <div role="treeitem" aria-level={1} aria-selected={active} aria-label={row.name} tabIndex={active ? 0 : -1} data-row="" data-testid="sidebar-app"
+      className={"tree-row" + (active ? " active" : "")} style={{ ...style, paddingLeft: indent(0) }}
+      onClick={onOpen} onKeyDown={(e) => { if (e.target === e.currentTarget && e.key === "Enter") onOpen(); }}>
+      <span className="twisty" aria-hidden="true" />
+      <span className="tree-icon" aria-hidden="true"><Icon name={appIcon(row.icon)} size={16} /></span>
+      <span className="tree-title">{row.name}</span>
+    </div>
+  );
+}
+
 const PageRow = memo(function PageRow(p: RowProps) {
   const { row } = p, title = useTitle(p.client, row.id) ?? "Untitled";
+  // Womit das Umbenennen begann: unverändert verlassen schreibt nichts, auch wenn die Seite inzwischen anders heißt.
+  const before = useRef<string | undefined>(undefined);
+  if (!p.renaming) before.current = undefined;
+  else before.current ??= title === "Untitled" ? "" : title;
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.target !== e.currentTarget) return;
     if (e.key === "Enter") p.act.current.open(row.id);
@@ -1058,13 +1096,14 @@ const PageRow = memo(function PageRow(p: RowProps) {
         <input
           className="tree-rename"
           aria-label="Page name"
-          defaultValue={title === "Untitled" ? "" : title}
+          defaultValue={before.current}
           autoFocus
           onClick={(e) => e.stopPropagation()}
           onFocus={(e) => e.currentTarget.select()}
-          onBlur={(e) => p.act.current.rename(row.id, e.currentTarget.value)}
+          onBlur={(e) => { if (e.currentTarget.value === before.current) p.act.current.cancelRename(); else p.act.current.rename(row.id, e.currentTarget.value); }}
           onKeyDown={(e) => {
             e.stopPropagation();
+            if (composing(e)) return;
             if (e.key === "Enter") e.currentTarget.blur();
             else if (e.key === "Escape") p.act.current.cancelRename();
           }}
@@ -1411,11 +1450,13 @@ export function syncDetails(status: ShellState["status"], serverURL: string | un
   const out: { label: string; value: string }[] = [];
   let host: string | undefined;
   try { host = serverURL ? new URL(serverURL).host : undefined; } catch { host = serverURL; }
-  out.push({ label: "Stored", value: status.state === "memory" ? (guest ? "On the server, not on this device" : "In memory only (not saved)") : host ? `This device and ${host}` : "This device only" });
-  out.push({ label: "Status", value: syncText(status) });
-  if (status.sync && status.sync !== status.state) out.push({ label: "Sync", value: SYNC_LABEL[status.sync] });
+  out.push({ label: "Stored", value: status.state === "memory" || (!status.persistent && status.state !== "starting") ? (status.unsent && host ? "Not on the server yet. Keep this window open." : guest ? "On the server, not on this device" : "In memory only (not saved)") : host ? `This device and ${host}` : "This device only" });
+  // Dass beim Gast nichts auf dem Gerät liegt, steht in der Zeile darüber; hier zählt nur der Abgleich.
+  const shared = guest && !status.persistent;
+  out.push({ label: "Status", value: shared ? syncText({ state: status.sync ?? status.state, ...(status.detail && status.state !== "memory" ? { detail: status.detail.replace(/ · [^·]*$/, "") } : {}) }) : syncText(status) });
+  if (!shared && status.sync && status.sync !== status.state) out.push({ label: "Sync", value: SYNC_LABEL[status.sync] });
   if (status.assets) out.push({ label: "Files", value: assetsLabel(status.assets) || "Up to date" });
-  if (status.clockSkew) out.push({ label: "Clock", value: `This device is ${Math.abs(Math.round(status.clockSkew))} s ${status.clockSkew > 0 ? "behind" : "ahead of"} the server` });
+  if (status.clockSkew) out.push({ label: "Clock", value: clockSkewText(status.clockSkew) });
   for (const w of status.storageWarnings ?? []) out.push({ label: "Warning", value: w });
   return out;
 }

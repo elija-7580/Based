@@ -130,13 +130,24 @@ export function beginFreshPage(target: Window = window): number {
       e.stopImmediatePropagation();
     } else if (step === "stop") stopCapture(s);
   };
+  /** Was die laufende Zusammensetzung der Eingabehilfe schon beigetragen hat: Jeder Zwischenstand ersetzt den vorigen (Astra, E15-010). */
+  let composed = "";
+  const add = (kind: string | undefined, data: string | null) => {
+    const line = t.body === undefined ? "title" : "body", part = composed;
+    composed = "";
+    if (part && /[cC]omposition/.test(kind ?? "") && t[line]!.endsWith(part)) t[line] = t[line]!.slice(0, -part.length);
+    if (!kind?.startsWith("insert") || !data) return;
+    t[line] += data;
+    if (kind === "insertCompositionText") composed = data;
+  };
+  const onComposed = () => { composed = ""; };
   const onInput = (e: Event) => {
     if (own) return;
     const ie = e as InputEvent;
     if (!ie.cancelable) return;
     e.preventDefault();
     e.stopImmediatePropagation();
-    if (ie.inputType === "insertText" && ie.data) t[t.body === undefined ? "title" : "body"] += ie.data;
+    if (ie.inputType === "insertText" || /[cC]omposition/.test(ie.inputType ?? "")) add(ie.inputType, ie.data);
   };
   // Chromium gibt dem Feld mit der alten Auswahl bei Text aus einer Eingabemethode den Fokus zurück: gleich wieder weg.
   const onFocus = (e: Event) => {
@@ -150,7 +161,7 @@ export function beginFreshPage(target: Window = window): number {
     e.stopImmediatePropagation();
     el.value = s.beforeValue;
     const ie = e as InputEvent;
-    if (ie.inputType?.startsWith("insert") && ie.data) t[t.body === undefined ? "title" : "body"] += ie.data;
+    add(ie.inputType, ie.data);
   };
   const onPointer = () => stopCapture(s);
   let timer = setTimeout(() => { if (t.title || t.body !== undefined) timer = setTimeout(() => stopCapture(s), TYPED_MS); else stopCapture(s); }, WINDOW_MS);
@@ -159,6 +170,7 @@ export function beginFreshPage(target: Window = window): number {
   target.addEventListener("pointerdown", onPointer, CAPTURE);
   target.addEventListener("focusin", onFocus, CAPTURE);
   target.addEventListener("input", onChanged, CAPTURE);
+  target.addEventListener("compositionstart", onComposed, CAPTURE);
   s.release = () => {
     clearTimeout(timer);
     target.removeEventListener("keydown", onKey, CAPTURE);
@@ -166,6 +178,7 @@ export function beginFreshPage(target: Window = window): number {
     target.removeEventListener("pointerdown", onPointer, CAPTURE);
     target.removeEventListener("focusin", onFocus, CAPTURE);
     target.removeEventListener("input", onChanged, CAPTURE);
+    target.removeEventListener("compositionstart", onComposed, CAPTURE);
   };
   return s.token;
 }

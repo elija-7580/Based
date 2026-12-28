@@ -8,8 +8,8 @@ import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore, us
 import { keepSame, onTitles } from "../shell/shellState.js";
 import type { StoreClient } from "../worker/client.js";
 import { deviceZone, LOCAL_CALENDAR, type CalDavProblem, type CalendarEvent } from "@based/brain/calendar";
-import { calendarViewPref, calendarExtraZone, calendarRolling, calendarDays, calendarWeeks, calendarWeekends, calendarWorkHours, calendarZoom, ZOOM_MAX, ZOOM_MIN, calendarPageSources, calendarDueTasks, calendarRemind, calendarSets, hiddenCalendarIDs, weekStartPref } from "../shell/storage.js";
-import { derivedID, weekStartForLocale } from "@based/core";
+import { calendarViewPref, calendarExtraZone, calendarRolling, calendarDays, calendarWeeks, calendarWeekends, calendarWorkHours, calendarZoom, ZOOM_MAX, ZOOM_MIN, calendarPageSources, calendarDueTasks, calendarRemind, calendarSets, hiddenCalendarIDs, knownCalendars, weekStartPref } from "../shell/storage.js";
+import { weekStartForLocale } from "@based/core";
 import { CalendarFiles } from "./CalendarFiles.js";
 import { BookingDialog } from "./BookingDialog.js";
 import { useIsPhone } from "../phone/usePhoneLayout.js";
@@ -19,7 +19,7 @@ import { commandVisible } from "../shell/beta.js";
 import { ActivePane, AreaSection, AreaSidebar } from "../shell/areaSidebar.js";
 import type { Route } from "../shell/router.js";
 import { useNow } from "../home/hooks.js";
-import { calendarStore } from "./store.js";
+import { calendarStore, type CalendarInfo } from "./store.js";
 import { caldavStore } from "./caldav.js";
 import { addGoogleCalendar } from "./googleCalendar.js";
 import { EventActions, EventDialog } from "./EventDialog.js";
@@ -27,12 +27,13 @@ import { ownsPlainKeys } from "../shell/goKeys.js";
 import { idleFocus } from "../shell/idleFocus.js";
 import { changeEventUndoable, changeEventsUndoable, offerUndo } from "../shell/pageUndo.js";
 import { useCreateIntent } from "../shell/createIntent.js";
+import { calendarKey, missingCalendars } from "./known.js";
 import { inCalendar, type CalendarPick } from "./view.js";
 import { availableSlots } from "./availability.js";
 import { ClashLine } from "./ClashLine.js";
-import { between, deltaOf, deltaText, NO_DELTA, nudgeDelta, shiftBy, type Delta, nudgeEvent, nudgeView, movable, remoteTimes, adjacentStop, matchesEvent, clashes, clock, swipeDays, changeTime, eventKey, when, shiftedEnd, atMinutes, nextDay, gridDays, onDays, range, shift, startOfDay, titleFor, tooTight, views, type View, type Editor, type Task } from "./planner.js";
+import { createdID, isCreated, nudges, type Created, between, deltaOf, deltaText, NO_DELTA, nudgeDelta, shiftBy, type Delta, nudgeEvent, nudgeView, movable, remoteTimes, adjacentStop, matchesEvent, clashes, clock, swipeDays, changeTime, eventKey, when, shiftedEnd, atMinutes, nextDay, gridDays, onDays, range, shift, startOfDay, titleFor, tooTight, views, type View, type Editor, type Task } from "./planner.js";
 import { CalendarGrid, MiniMonth } from "./CalendarGrid.js";
-import { QuickEntry } from "./QuickEntryLine.js";
+import { QuickEntry, useQuickDraft } from "./QuickEntryLine.js";
 import type { DatedPage, DatedSource, DueItem } from "@based/brain/home";
 import { dueDate, listStops, taskKey, tasksByDay, type DayTask } from "./dayTasks.js";
 import { useFinishTasks } from "./finishTasks.js";
@@ -43,6 +44,7 @@ import "./planner.css";
 
 const EMPTY: CalendarEvent[] = [];
 const NO_TASKS: DayTask[] = [];
+const EMPTY_PAUSED: readonly CalendarInfo[] = [];
 const NOBODY: ReadonlySet<string> = new Set();
 /** Stufen für ⌥+ und ⌥−; am Trackpad und an den Stunden geht es stufenlos. */
 const ZOOMS = [ZOOM_MIN, 0.75, 1, 1.25, 1.5, 2, 2.5, ZOOM_MAX];
@@ -54,6 +56,35 @@ const copyOf = (item:CalendarEvent,startMs:number,endMs:number) => {
   const {title,allDay,location="",notes="",url="",free=false,zone,remind}=item;
   return {kind:"create" as const,fields:{title,allDay,startMs,endMs,location,notes,url,free,taskID:"",zone:zone??deviceZone(),...(typeof remind==="number"?{remind}:{})}};
 };
+/**
+ * Kopien in verbundenen Kalendern. Zurück heißt: genau die angelegten wieder löschen, aber nur, solange sie noch so
+ * dastehen; was jemand daran geändert hat, geht nicht mit ⌘Z verloren.
+ */
+function remoteCopies(changed:()=>void) {
+  const dav=caldavStore();
+  let made:{from:CalendarEvent;startMs:number;endMs:number;id:string}[]=[];
+  const make=async(from:CalendarEvent,startMs:number,endMs:number)=>{
+    const answer=await dav.run("calendar_create_event",{title:from.title,location:from.location??"",notes:from.notes??"",url:from.url??"",free:from.free??false,calendar:from.calendarID??"",...remoteTimes(from.allDay,startMs,endMs)});
+    made.push({from,startMs,endMs,id:createdID(from.calendarID??"",answer).id??""});
+    return answer;
+  };
+  const undo=async()=>{
+    try {
+      for(const m of [...made]) {
+        const now=(await dav.eventsBetween(m.startMs,m.endMs)).find(e=>isCreated(e,{title:m.from.title,startMs:m.startMs,calendarID:m.from.calendarID??"",id:m.id}));
+        if(!m.id || !now?.ref) throw new Error("This copy could not be found. Delete it in the calendar.");
+        if(now.title!==m.from.title || now.startMs!==m.startMs || now.endMs!==m.endMs || (now.notes??"")!==(m.from.notes??"") || (now.location??"")!==(m.from.location??"")) throw new Error("It has changed since.");
+        await dav.run("calendar_delete_event",{id:now.ref,...(now.etag?{ifVersion:now.etag}:{})});
+        made=made.filter(x=>x!==m);
+      }
+    } finally {changed();}
+  };
+  const redo=async()=>{ const again=wanted; try { for(const m of again) if(!made.some(x=>x.from===m.from)) await make(m.from,m.startMs,m.endMs); } finally {changed();} };
+  let wanted:typeof made=[];
+  /** Erst wenn alle Kopien da sind. */
+  const way=()=>{ wanted=[...made]; return {undo,redo}; };
+  return {make,way};
+}
 // Seiten mit Datum stehen als Termine im Raster: Kennung der Seite bzw. ihrer Datenbank hinter diesen Vorsätzen.
 const PAGE_EVENT = "page:", PAGE_CALENDAR = "based:pages:";
 type Draft = { event: CalendarEvent; startMs: number; endMs: number };
@@ -93,30 +124,34 @@ function useCalendarRange(client:StoreClient, fromMs:number, toMs:number, reload
       const events=Array.from(map.values()).sort((a,b)=>a.startMs-b.startMs||a.title.localeCompare(b.title));
       setResult({key,events,failed,problems:[...missing],done:open===0,full:open===0||before.size>0});
     };
-    const held=new Set(["based","links"]);
+    let own=false;
     for(const [id,part] of parts) void part.then(rows=>{if(Array.isArray(rows)) now.set(id,rows); else failed=true;},()=>{failed=true;}).then(()=>{
       if(!active) return;
-      open-=1; held.delete(id);
+      open-=1; own||=id==="based";
       if(open===0) last.current={range,parts:now};
-      // Eigene und abonnierte Termine kommen zusammen ins Bild, was der Server hat, danach Stück für Stück.
-      if(open===0 || !held.size) show();
+      // Die eigenen Termine warten auf niemanden; Abos und Server kommen Stück für Stück dazu.
+      if(open===0 || own) show();
     });
     return ()=>{active=false;};
   },[client,store,dav,remote.accounts,s.events,fromMs,toMs,zone,range,key]);
   const current=result?.key===key?result:undefined;
-  const incomplete=!current?.done || current.failed || current.problems.length>0 || !!s.unreadable || s.loading || !s.loaded || !remote.loaded || !!remote.failed || remote.problems.length>0 ||
-    s.calendars.some(c=>!!c.error || c.paused || !c.fetchedAt);
+  const broken=!current?.done || current.failed || current.problems.length>0 || !!s.unreadable || s.loading || !s.loaded || !remote.loaded || !!remote.failed || remote.problems.length>0 ||
+    s.calendars.some(c=>!c.paused && (!!c.error || !c.fetchedAt));
+  // Angehaltenes holt kein „Retry“: es wird genannt und lässt sich fortsetzen.
+  const paused=useMemo(()=>s.calendars.filter(c=>c.paused),[s.calendars]);
+  const incomplete=broken || paused.length>0;
   // Ein Konto, das der Server nicht lesen kann, nennt seinen Grund (Google: „Sign in again“) statt nur „Retry“.
   const problem=remote.problems[0]??current?.problems[0];
   const mailbox=problem?.signIn?remote.accounts.find(a=>a.id===problem.account)?.mailbox:undefined;
-  const shown=current??(keep?result:undefined);
+  // Beim Aktualisieren steht derselbe Zeitraum weiter da, bis die neue Antwort kommt.
+  const shown=current??(result && (keep || (JSON.parse(result.key) as [string])[0]===range)?result:undefined);
   // Beim Blättern gehören die Termine noch zum Zeitraum davor: Außerhalb davon heißt „nichts da“ nicht „frei“.
   const known=useMemo(()=>{ if(!shown?.full) return undefined; const [a,b]=JSON.parse((JSON.parse(shown.key) as [string])[0]) as [number,number]; return {from:a,to:b}; },[shown]);
   return {s,known,events:shown?.events??EMPTY,// Solange noch jemand antworten kann, heißt „nichts da“ nicht „keine Termine“.
-    loading:!shown||!s.loaded||(!!current && !current.done && !current.events.length),checking:!current?.done,incomplete,problem,mailbox};
+    loading:!shown||!s.loaded||(!!current && !current.done && !current.events.length),checking:!current?.done,incomplete,problem,mailbox,paused:broken?EMPTY_PAUSED:paused};
 }
 
-type ClashProps = { client:StoreClient; known:{events:readonly CalendarEvent[];from:number;to:number;ready:boolean}; range:{startMs:number;endMs:number}; event?:CalendarEvent|undefined;
+type ClashProps = { client:StoreClient; known:{events:readonly CalendarEvent[];from:number;to:number;ready:boolean}; range:{startMs:number;endMs:number}; event?:CalendarEvent|undefined; whole:boolean;
   shown:(e:CalendarEvent)=>boolean; use:(startMs:number,endMs:number)=>void };
 /** Liegt der Tag im geladenen Zeitraum, reicht, was da ist; sonst werden seine Termine geholt. */
 function EventClash(p:ClashProps) {
@@ -174,7 +209,7 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
   const {from,to}=native?nativeRange(day,view,first,drawn,pagesShown,search):drawn;
   const cells=view==="day"?1:view==="month"?7*(weeksShown||6):view==="week"?daysShown||7:7;
   const offerStart=view==="week"||view==="list"?from:day;
-  const {s,known:answered,events,loading,checking,incomplete,problem,mailbox}=useCalendarRange(client,from,Math.max(to,nextDay(offerStart,7)),reload,native);
+  const {s,known:answered,events,loading,checking,incomplete,problem,mailbox,paused}=useCalendarRange(client,from,Math.max(to,nextDay(offerStart,7)),reload,native);
   const [signInError,setSignInError]=useState<string>();
   const [panel,setPanel]=useState<"filters"|"booking"|"files">();
   const [tasks,setTasks]=useState<Task[]>();
@@ -205,7 +240,8 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
   const [picked,setPicked]=useState<ReadonlySet<string>>(NOBODY);
   const setSel=(key:string|undefined)=>{setGroup(NOBODY);setPicked(NOBODY);setShiftAll(undefined);setCursor(key);};
   // Der eben angelegte Termin: auswählen, sobald er geladen ist. Das Raster rollt dann zu ihm.
-  const [fresh,setFresh]=useState<{title:string;startMs:number}>();
+  const [fresh,setFresh]=useState<Created>();
+  const quickDraft=useQuickDraft();
   const [moving,setMoving]=useState(false);
   const [draft,setDraft]=useState<Draft>();
   const notesPending = useRef(false);
@@ -241,30 +277,35 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
     void client.agents<Task[]>({op:"calendarTasks"}).then(rows=>{if(active)setTasks(rows);},()=>{if(active)setTaskError(true);});
     return ()=>{active=false;};
   },[client,showTasks,reload]);
+  const { finish: finishTasks, asking: askTasks, finished, count: justDone, undo: undoTasks, close: closeDone } = useFinishTasks(client,()=>refresh(n=>n+1),showToast);
   // Neu holen wie Home: jede Minute und wenn sich Titel im Workspace ändern (Aufgabe angelegt, umbenannt).
   // Neue Titel laden nur nach (onTitles); neu gezeichnet wird erst, wenn sich im Kalender etwas ändert.
   useEffect(()=>{
     if(!dueOn || view==="year") {setDue([]);return;}
     let round=0;
-    // Zwei Fenster, damit altes Überfälliges die Tage im Blick nicht verdrängt. „Alle erledigen“ meint wirklich alle,
-    // deshalb kommt das Überfällige nicht in Stücken zu 50.
+    // Ohne Grenze: Der Schnitt nähme die späteren Tage weg, und „Alle erledigen“ meint wirklich alle.
     const load=()=>{
-      const mine=++round, parts=[client.dueItems(from,to-1)];
-      if(today>=from && today<to) parts.push(client.dueItems(nextDay(today,-366),today-1,500));
-      void Promise.all(parts).then(rows=>{if(mine===round)setDue(keepSame(rows.flat()));},()=>{if(mine===round)setDue([]);});
+      const mine=++round, settle=askTasks(), parts=[client.dueItems(from,to-1)];
+      if(today>=from && today<to) parts.push(client.dueItems(nextDay(today,-366),today-1));
+      void Promise.all(parts).then(rows=>{if(mine===round){setDue(keepSame(rows.flat()));settle();}},()=>{if(mine===round)setDue([]);});
     };
     load();
     const off=onTitles(client,load);
     return ()=>{round=-1;off();};
   },[client,dueOn,from,to,today,view,reload,now]);
-  const { finish: finishTasks, finished, count: justDone, undo: undoTasks, close: closeDone } = useFinishTasks(client,()=>refresh(n=>n+1),showToast);
   const dayTasks=useMemo(()=>tasksByDay(due.filter(t=>!finished.has(t.rowID)),today),[due,finished,today]);
   const hidden = useSyncExternalStore(hiddenCalendarIDs.subscribe, hiddenCalendarIDs.get);
   const choices: CalendarPick[] = useMemo(() => [...s.writable, ...s.calendars].map(({ id, name }) => ({ id, name })), [s.writable, s.calendars]);
-  const included = useMemo(() => choices.filter((c) => !hidden.includes(derivedID("visible-calendar", c.id))), [choices, hidden]);
+  const included = useMemo(() => choices.filter((c) => !hidden.includes(calendarKey(c.id))), [choices, hidden]);
   const only = included.length === 1 ? included[0] : undefined;
+  // Ein verbundener Kalender, der gerade fehlt: „New event“ sagt es, statt still in einen anderen zu schreiben.
+  const remembered = useSyncExternalStore(knownCalendars.subscribe, knownCalendars.get);
+  const dav = useSyncExternalStore(caldavStore().subscribe, caldavStore().getState);
+  const missing = useMemo(() => (dav.server || !dav.loaded ? missingCalendars(remembered, s.writable, hidden, !!dav.failed || dav.problems.some((p) => !p.pending)) : undefined), [remembered, s.writable, hidden, dav]);
+  /** Statt des Rasters steht „All calendars hidden“: dann gelten auch die Tasten nichts Unsichtbarem. */
+  const allHidden = s.loaded && count > 0 && !included.length;
   const toggle = (id: string) => {
-    const key = derivedID("visible-calendar", id);
+    const key = calendarKey(id);
     // Der Stand von jetzt, nicht der gezeichnete: Zwei Tipps am iPhone können vor dem nächsten Bild kommen.
     const hidden = hiddenCalendarIDs.get();
     hiddenCalendarIDs.set(hidden.includes(key) ? hidden.filter((x) => x !== key) : [...hidden, key]);
@@ -308,9 +349,9 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
   },[events,from,to,query,included,choices,pageEvents]);
   // Auswählen, Verschieben und Löschen gelten nur dem, was das Raster zeigt: ohne Wochenenden blieben Samstag und Sonntag
   // sonst unsichtbar in ⌘A und gingen mit. Die Ausfuhr (.ics) nimmt weiter den ganzen Zeitraum.
-  const visible=useMemo(()=>view==="week" && !weekends && !native ? onDays(inRange,gridDays(from,cells,view,weekends)) : inRange,[inRange,view,weekends,native,from,cells]);
+  const visible=useMemo(()=>allHidden ? EMPTY : view==="week" && !weekends && !native ? onDays(inRange,gridDays(from,cells,view,weekends)) : inRange,[allHidden,inRange,view,weekends,native,from,cells]);
   useEffect(()=>{
-    const made=fresh && visible.find(e=>e.title===fresh.title && e.startMs===fresh.startMs);
+    const made=fresh && visible.find(e=>isCreated(e,fresh));
     if(made) {setSel(eventKey(made));setFresh(undefined);}
   },[fresh,visible]);
   const current = sel ? visible.find(e => eventKey(e) === sel) : undefined;
@@ -322,8 +363,8 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
   const many=useMemo(()=>group.size?visible.filter(e=>group.has(eventKey(e))):EMPTY,[group,visible]);
   // Zeilen, durch die J und K gehen. In der Liste gehören die Aufgaben dazu, im Raster nur die Termine.
   const listDays=useMemo(()=>{const out:number[]=[];for(let d=from;d<to;d=nextDay(d)) out.push(d);return out;},[from,to]);
-  const taskRows=useMemo(()=>view==="list"?listDays.flatMap(d=>dayTasks.get(d)??[]):NO_TASKS,[view,listDays,dayTasks]);
-  const stops=useMemo(()=>view==="list"?listStops(listDays,dayTasks,visible.map(e=>({key:eventKey(e),startMs:e.startMs}))):visible.map(eventKey),[view,listDays,dayTasks,visible]);
+  const taskRows=useMemo(()=>view==="list" && !allHidden?listDays.flatMap(d=>dayTasks.get(d)??[]):NO_TASKS,[view,allHidden,listDays,dayTasks]);
+  const stops=useMemo(()=>allHidden?[]:view==="list"?listStops(listDays,dayTasks,visible.map(e=>({key:eventKey(e),startMs:e.startMs}))):visible.map(eventKey),[allHidden,view,listDays,dayTasks,visible]);
   const currentTask=sel?taskRows.find(t=>taskKey(t)===sel):undefined;
   const manyTasks=useMemo(()=>picked.size?taskRows.filter(t=>picked.has(t.rowID)):NO_TASKS,[picked,taskRows]);
   const pickTasks=(ids:Iterable<string>,at?:string)=>{
@@ -395,6 +436,16 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
   const showList=(d:number)=>{ const from={day,view}; go(d,"list"); setCameFrom(from); };
   /** Bringt einen Tag in Sicht. Am iPhone sind mehr Tage geladen, als zu sehen sind. */
   const reveal=(ms:number,mode:View=view)=>{ const d=startOfDay(ms); if(ms<from || ms>=to || (native && view!=="list" && d!==day)) go(d,mode); };
+  /** Nach dem Anlegen: hinspringen und auswählen. Was vorher gewählt war, gilt nicht mehr (⌫ träfe sonst den falschen Termin). */
+  const showCreated=(made:Created,mode?:View)=>{
+    setSel(undefined);
+    reveal(made.startMs,mode);
+    const place=choices.find(c=>c.id===made.calendarID);
+    if(!place || included.includes(place)) { setFresh(made); return false; }
+    setFresh(undefined);
+    showToast(`Event created in ${place.name}, which is hidden right now.`);
+    return true;
+  };
   const pick=(event:CalendarEvent)=>{
     if(event.id.startsWith(PAGE_EVENT)) {onNavigate({name:"page",id:event.id.slice(PAGE_EVENT.length)});return;}
     setDraft(undefined);
@@ -433,7 +484,7 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
     const own=able.filter(e=>e.calendarID===LOCAL_CALENDAR.id), away=able.filter(e=>e.calendarID!==LOCAL_CALENDAR.id);
     const run:ReturnType<typeof caldavStore>["run"]=(tool,args)=>caldavStore().run(tool,args);
     const put=(e:CalendarEvent,a:number,b:number,seen?:string)=>run("calendar_update_event",{id:e.ref!,...remoteTimes(e.allDay,a,b),...(seen?{ifVersion:seen}:{})});
-    const done:CalendarEvent[]=[];
+    const done:CalendarEvent[]=[], copies=remoteCopies(()=>refresh(n=>n+1));
     const reload=()=>refresh(n=>n+1);
     const back=async()=>{ try { for(const e of done) await put(e,e.startMs,e.endMs); } finally {reload();} };
     const again=async()=>{ try { for(const e of done) {const t=shiftBy(e,by);await put(e,t.startMs,t.endMs);} } finally {reload();} };
@@ -443,7 +494,7 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
         const t=shiftBy(e,by);
         try {
           if(kind==="move") await put(e,t.startMs,t.endMs,e.etag);
-          else await run("calendar_create_event",{title:e.title,location:e.location??"",notes:e.notes??"",url:e.url??"",free:e.free??false,calendar:e.calendarID??"",...remoteTimes(e.allDay,t.startMs,t.endMs)});
+          else await copies.make(e,t.startMs,t.endMs);
           done.push(e);
         } catch(error) {failed=error instanceof Error?error.message:"The calendar did not accept the change.";break;}
       }
@@ -453,7 +504,7 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
         return kind==="copy"?copyOf(e,t.startMs,t.endMs):changeTime(e,t.startMs,t.endMs);
       });
       const n=own.length+done.length, verb=kind==="move"?"moved":kind==="copy"?"duplicated":"deleted";
-      const also=kind==="move" && done.length?{undo:back,redo:again}:undefined;
+      const also=!done.length?undefined:kind==="move"?{undo:back,redo:again}:copies.way();
       try { if(changes.length || also) await changeEventsUndoable(client,changes,counted(n)+" "+verb,also); }
       catch(error) { if(also) await back().catch(()=>undefined); throw error; }
       showToast(failed?`${n} of ${able.length} events ${verb}. ${failed}`:`${counted(n)} ${verb}.${left}`);
@@ -472,9 +523,15 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
     setDraft(undefined);
     try {
       const local=item.calendarID===LOCAL_CALENDAR.id;
-      const {title,allDay,location="",notes="",url="",free=false}=item;
-      if(copy && local) await changeEventUndoable(client,copyOf(item,a,b),"Event duplicated",true);
-      else if(copy) await caldavStore().run("calendar_create_event",{title,location,notes,url,free,calendar:item.calendarID??"",...remoteTimes(allDay,a,b)});
+      const {title,allDay}=item;
+      let answer:unknown;
+      if(copy && local) answer=await changeEventUndoable(client,copyOf(item,a,b),"Event duplicated",true);
+      else if(copy) {
+        const copies=remoteCopies(()=>refresh(n=>n+1));
+        answer=await copies.make(item,a,b);
+        const way=copies.way();
+        offerUndo(undefined,way.undo,{label:"Event duplicated",redo:way.redo});
+      }
       else if(local) await changeEventUndoable(client,changeTime(item,a,b),item.seriesID?"Occurrence moved":"Event moved");
       else {
         const put=(x:number,y:number,seen?:string)=>caldavStore().run("calendar_update_event",{id:item.ref!,...remoteTimes(allDay,x,y),...(seen?{ifVersion:seen}:{})});
@@ -483,7 +540,7 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
         offerUndo(undefined,()=>put(item.startMs,item.endMs).finally(()=>refresh(n=>n+1)),{label:"Event moved",redo:()=>put(a,b).finally(()=>refresh(n=>n+1))});
       }
       if (a < from || a >= to) go(startOfDay(a), view);
-      if(copy) {setFresh({title,startMs:a});showToast("Event duplicated.");}
+      if(copy) {const calendarID=item.calendarID??"";setFresh({title,startMs:a,calendarID,...createdID(calendarID,answer)});showToast("Event duplicated.");}
       else if(!local) showToast("Event moved.");
       refresh(n=>n+1);
     } catch (error) {showToast(error instanceof Error?error.message:"Could not move event");refresh(n=>n+1);}
@@ -581,7 +638,7 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
         if(next) calendarZoom.set(next);
         return;
       }
-      if(e.altKey && (e.metaKey || e.ctrlKey) && !e.shiftKey && (e.key==="ArrowLeft" || e.key==="ArrowRight") && !typing && (view==="week" || view==="month")) {
+      if(e.altKey && (e.metaKey || e.ctrlKey) && !e.shiftKey && (e.key==="ArrowLeft" || e.key==="ArrowRight") && !typing && nudges(view,rolling,span)) {
         e.preventDefault();
         go(nudgeView(day,view,e.key==="ArrowRight"?1:-1,span),view);
         return;
@@ -729,6 +786,9 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
   const freeLabel=nextSlot&&"Free "+(startOfDay(nextSlot.startMs)===today?"today":new Date(nextSlot.startMs).toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"}))+" · "+clock(nextSlot.startMs)+"–"+clock(nextSlot.endMs);
   const signIn=()=>{setSignInError(undefined);void addGoogleCalendar(mailbox!).then(()=>refresh(n=>n+1),(e:unknown)=>{setSignInError(e instanceof Error?e.message:"Google sign-in failed. Try again.");});};
   const retry=()=>{void calendarStore().refresh(true);void caldavStore().load(true);refresh(n=>n+1);};
+  const halted=paused.length?{names:new Intl.ListFormat("en-GB").format(paused.map(c=>`“${c.name}”`))+(paused.length===1?" is":" are"),
+    resume:()=>void Promise.all(paused.map(c=>calendarStore().setPaused(c.id,false))).catch((e:unknown)=>showToast(e instanceof Error?e.message:"Could not resume the calendar."))}:undefined;
+  const unchecked=problem?.message??(halted?halted.names+" paused.":"Some calendars could not be checked.");
   const actions=<AreaActions main={canWrite ? { label: "New event", onClick: () => create() } : undefined}
     more={[
       { label: "Share availability…", description: "A booking link, or free times as text", onSelect: () => setPanel("booking"), disabled: loading },
@@ -736,38 +796,38 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
     ]} />;
   // Überschneidungen stehen schon beim Bearbeiten da, auch für Tage, die der Kalender gerade nicht zeigt.
   const known=useMemo(()=>({events,from,to:Math.max(to,nextDay(offerStart,7)),ready:!checking}),[events,from,to,offerStart,checking]);
-  const clash=(range:{startMs:number;endMs:number},use:(startMs:number,endMs:number)=>void)=><EventClash {...{client,known,range,use}} event={dialog?.event} shown={e=>included.some(c=>inCalendar(e,c))} />;
-  const editor=dialog?<EventDialog client={client} clash={clash} onMeetingNotes={dialog.event && notesEnabled ? () => openNotes(dialog.event!) : undefined} {...dialog} dirty={dirty} key={JSON.stringify([dialog.event?.id,dialog.defaultStart,dialog.defaultEnd,dialog.defaultAllDay,dialog.scheduleTask,dialog.defaultTask?.id])} preferred={dialog.scheduleTask?LOCAL_CALENDAR.id:only?.id} calendars={s.writable} onClose={(m,created)=>{
+  const clash=(range:{startMs:number;endMs:number},use:(startMs:number,endMs:number)=>void,whole:boolean)=><EventClash {...{client,known,range,use,whole}} event={dialog?.event} shown={e=>included.some(c=>inCalendar(e,c))} />;
+  const editor=dialog?<EventDialog client={client} clash={clash} onMeetingNotes={dialog.event && notesEnabled ? () => openNotes(dialog.event!) : undefined} {...dialog} dirty={dirty} key={JSON.stringify([dialog.event?.id,dialog.defaultStart,dialog.defaultEnd,dialog.defaultAllDay,dialog.scheduleTask,dialog.defaultTask?.id])} preferred={dialog.scheduleTask?LOCAL_CALENDAR.id:only?.id} missing={missing} calendars={s.writable} onClose={(m,created)=>{
           setDialog(undefined);
-          if(created) { reveal(created.startMs); setFresh(created); }
-          if(m){showToast(m);refresh(n=>n+1);}
+          const elsewhere=!!created && showCreated(created);
+          if(m){if(!elsewhere) showToast(m);refresh(n=>n+1);}
         }}/>:null;
-  const quickEntry=quick && canWrite?<QuickEntry client={client} calendars={s.writable} preferred={only?.id} now={now} day={day!==today?day:undefined}
+  const quickEntry=quick && canWrite?<QuickEntry client={client} held={quickDraft} onFailed={showToast} calendars={s.writable} preferred={only?.id} missing={missing} now={now} day={day!==today?day:undefined}
         onJump={d=>go(d,view==="year"?"month":view)} onClose={()=>{setQuick(false);body.current?.focus();}}
-        onCreated={created=>{ reveal(created.startMs,view==="year"?"month":view); setFresh(created); refresh(n=>n+1); }}
+        onCreated={created=>{ showCreated(created,view==="year"?"month":view); refresh(n=>n+1); }}
         onTask={due=>{ if(due!==undefined) reveal(due,view==="year"?"month":view); refresh(n=>n+1); }}/>:null;
-  const booking=panel==="booking"?<BookingDialog events={events} fromMs={offerStart} incomplete={incomplete} onClose={()=>setPanel(undefined)}/>:null;
+  const booking=panel==="booking"?<BookingDialog events={events} fromMs={offerStart} incomplete={incomplete} paused={halted} onClose={()=>setPanel(undefined)}/>:null;
   const files=panel==="files"?<CalendarFiles client={client} visible={inRange} year={new Date(day).getFullYear()} writable={hasLocal}
           close={msg=>{setPanel(undefined);if(msg){showToast(msg);refresh(n=>n+1);}}}/>:null;
   const toast=<BasedToast key={justDone||"note"} open={notice!==undefined||justDone>0} onClose={()=>{showToast(undefined);closeDone();}} testID="calendar-toast"
     action={justDone && notice===undefined?<BasedButton label="Undo" keys={ACTION_KEYS.undo} variant="ghost" onClick={undoTasks} />:undefined}>{notice??(justDone===1?"Task done.":justDone+" tasks done.")}</BasedToast>;
   if(native) {
     const shownCalendars=choices.map(c=>({id:c.id,label:c.name,on:included.includes(c),readOnly:!s.writable.some(w=>w.id===c.id&&!w.readOnly)}));
-    const none=s.loaded && count===0, allHidden=s.loaded && count>0 && !included.length;
+    const none=s.loaded && count===0;
     return <div className="content cal-planner" data-testid="calendar-screen" ref={body}>
       {actions}{editor}{quickEntry}{booking}{toast}
       {files ? <aside aria-label="Calendar details" data-native-dialog="">{files}</aside> : null}
       <NativeCalendar {...{view,day,today,now,first,from,to,loading,known:answered,conflicts,canWrite,go}} pages={pagesShown} events={visible} tasks={dayTasks} several={choices.length>1} searching={search} color={calendarColor}
         calendars={shownCalendars.map(({readOnly:_,...c})=>c)} sets={sets.length?[{id:"",label:"All calendars",on:!hidden.length},...sets.map(x=>({id:x.name,label:x.name,on:sameSet(x.hidden)}))]:[]}
         free={nextSlot && freeLabel?{label:freeLabel,...nextSlot}:undefined} canSchedule={hasLocal}
-        note={!loading && !checking && incomplete && !s.loading && !none?{text:signInError??problem?.message??"Some calendars could not be checked.",button:mailbox?"Sign in":"Retry"}:undefined}
+        note={!loading && !checking && incomplete && !s.loading && !none?{text:signInError??unchecked,button:mailbox?"Sign in":halted?"Resume":"Retry"}:undefined}
         empty={none?{title:"No calendars connected",text:"Connect a calendar to see events here and on Home.",symbol:"calendar",button:"Connect a calendar"}:allHidden?{title:"All calendars hidden",text:"Your time stays reserved when you hide a calendar.",symbol:"eye.slash",button:"Show all"}:undefined}
         movable={canMove} removable={e=>e.calendarID===LOCAL_CALENDAR.id && !!e.ref && canWriteTo(LOCAL_CALENDAR.id)}
         onOpen={pick} onTask={openTask} onFinish={readOnly?undefined:t=>finish([t])} onCreate={create} onRemove={remove}
         onMove={(e,start)=>void move(e,start,shiftedEnd(e,start))} onCopy={e=>void move(e,e.startMs,e.endMs,true)}
         onNotes={notesEnabled?e=>void openNotes(e).catch((error:unknown)=>showToast(error instanceof Error?error.message:"Could not open meeting notes.")):undefined}
         onSearch={words=>{setQuery(words);setSearch(!!words.trim());}} onCalendar={toggle} onSet={name=>hiddenCalendarIDs.set([...(sets.find(x=>x.name===name)?.hidden??[])])}
-        onQuick={()=>setQuick(true)} onSchedule={()=>create({scheduleTask:true})} onNote={mailbox?signIn:retry} onClear={()=>{if(none) settings(); else hiddenCalendarIDs.set([]);}}
+        onQuick={()=>setQuick(true)} onSchedule={()=>create({scheduleTask:true})} onNote={mailbox?signIn:halted?halted.resume:retry} onClear={()=>{if(none) settings(); else hiddenCalendarIDs.set([]);}}
         onMore={()=>setPagesShown(n=>n+1)} onRefresh={()=>Promise.all([calendarStore().refresh(true),caldavStore().load(true)]).then(()=>refresh(n=>n+1))} />
       {panel==="filters"?<NativeCalendarOptions calendars={shownCalendars} sources={sources} connected={external>0} meetings={commandVisible("calls")} onCalendar={toggle} onFiles={()=>setPanel("files")}
         onManage={()=>{setPanel(undefined);settings();}} onMeetings={()=>onNavigate({name:"meetings"})} onClose={()=>setPanel(undefined)} />:null}
@@ -776,7 +836,7 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
   const unit=view==="list"?"week":view==="week"&&daysShown?daysShown+" days":view==="month"&&weeksShown?(weeksShown===1?"week":weeksShown+" weeks"):view;
   const title=titleFor(view,day,from,to,weeksShown);
   return <div className="content cal-planner" data-testid="calendar-screen">
-    <AreaKeys testID="calendar-keys" hints={[{keys:"1–5",label:"view"},{keys:ACTION_KEYS.search,label:"search"},{keys:"J / K",label:"move"},{keys:"Enter",label:preview||shiftAll?"apply":"open"},...(current && notesEnabled && !preview?[{keys:"Shift+Enter",label:"notes"}]:[]),...(current||currentTask||many.length?[{keys:ACTION_KEYS.select,label:"select"}]:[]),...(taskRows.length&&!current&&!many.length&&!readOnly?[{keys:ACTION_KEYS.selectAll,label:"all tasks"}]:[]),...((currentTask||manyTasks.length)&&!readOnly?[{keys:ACTION_KEYS.done,label:"mark done"}]:[]),...(many.length?[{keys:"Shift+Arrows",label:"move all"}]:canNudge?[{keys:"Shift+Arrows",label:"move event"}]:[]),{keys:"N",label:"new event"},...(canWrite?[{keys:"Q",label:"quick entry"}]:[]),...(canNudge||many.length?[{keys:"Mod+D",label:"duplicate"}]:[]),...(view==="week"||view==="month"?[{keys:"Mod+Alt+ArrowLeft / Mod+Alt+ArrowRight",label:view==="week"?"one day":"one week"}]:[]),...(sets.length?[{keys:"Alt+1–9",label:"set"}]:[]),{keys:"[ / ]",label:unit},{keys:"T",label:"today"}]} />
+    <AreaKeys testID="calendar-keys" hints={[{keys:"1–5",label:"view"},{keys:ACTION_KEYS.search,label:"search"},{keys:"J / K",label:"move"},{keys:"Enter",label:preview||shiftAll?"apply":"open"},...(current && notesEnabled && !preview?[{keys:"Shift+Enter",label:"notes"}]:[]),...(current||currentTask||many.length?[{keys:ACTION_KEYS.select,label:"select"}]:[]),...(taskRows.length&&!current&&!many.length&&!readOnly?[{keys:ACTION_KEYS.selectAll,label:"all tasks"}]:[]),...((currentTask||manyTasks.length)&&!readOnly?[{keys:ACTION_KEYS.done,label:"mark done"}]:[]),...(many.length?[{keys:"Shift+Arrows",label:"move all"}]:canNudge?[{keys:"Shift+Arrows",label:"move event"}]:[]),{keys:"N",label:"new event"},...(canWrite?[{keys:"Q",label:"quick entry"}]:[]),...(canNudge||many.length?[{keys:"Mod+D",label:"duplicate"}]:[]),...(nudges(view,rolling,span)?[{keys:"Mod+Alt+ArrowLeft / Mod+Alt+ArrowRight",label:view==="week"?"one day":"one week"}]:[]),...(sets.length?[{keys:"Alt+1–9",label:"set"}]:[]),{keys:"[ / ]",label:unit},{keys:"T",label:"today"}]} />
     <AreaSidebar label="Calendar">
       <MiniMonth day={day} first={first} now={now} onSelect={d=>go(d,view==="year" || view==="month"?"day":view)} />
         <AreaSection label="Calendars">
@@ -831,8 +891,9 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
       </div>
       {search?<div className="cal-controls-search"><BasedField label="Search visible dates" value={query} onChange={value=>{setQuery(value);setSel(undefined);setDraft(undefined);}} placeholder="Title, guest, location, calendar or link" autoFocus /></div>:null}
       {quickEntry}
-      {!loading && !checking && incomplete && !s.loading?<div className="cal-warning"><span className="t-desc" role={signInError?"alert":undefined}>{signInError??problem?.message??"Some calendars could not be checked."}</span>
+      {!loading && !checking && incomplete && !s.loading?<div className="cal-warning"><span className="t-desc" role={signInError?"alert":undefined}>{signInError??unchecked}</span>
         {mailbox?<BasedButton label="Sign in again" variant="ghost" onClick={signIn} />
+          :halted?<BasedButton label="Resume" variant="ghost" onClick={halted.resume} />
           :<BasedButton label="Retry" variant="ghost" onClick={retry} />}</div>:null}
       <div className="cal-body" ref={body} tabIndex={-1}
         onKeyDown={e => { if (e.target === e.currentTarget) arrow(e.nativeEvent); }}
@@ -846,7 +907,7 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
         const delta=swipeDays(end.clientX-start.x,end.clientY-start.y);
         if(delta) go(shift(day,view,delta,span),view);
       }}>
-        {s.loaded && count>0 && !included.length ? <BasedEmpty icon={<Icon name="calendar" />} title="All calendars hidden" description="Your time stays reserved when you hide a calendar." action={{label:"Show all",onClick:()=>hiddenCalendarIDs.set([])}} /> :
+        {allHidden ? <BasedEmpty icon={<Icon name="calendar" />} title="All calendars hidden" description="Your time stays reserved when you hide a calendar." action={{label:"Show all",onClick:()=>hiddenCalendarIDs.set([])}} /> :
           s.loaded && count===0?<BasedEmpty icon={<Icon name="calendar" />} title="No calendars connected" description="Connect a calendar to see events here and on Home." action={{label:"Connect a calendar",onClick:settings}} testID="calendar-empty" />:
           <CalendarGrid weekends={weekends} narrow={!!(dialog || panel) && view !== "day"} {...{loading,day,first,from,now,view,zone,task,go,showList,move,conflicts}} tasks={dayTasks} several={choices.length>1} finish={readOnly?undefined:t=>finish([t])} openTask={openTask} pickedTasks={picked} markTask={readOnly?undefined:markTask} count={cells} flow={!!weeksShown} movable={canMove} events={visible} selected={sel} group={group} mark={mark} work={work} zoom={zoom} setZoom={calendarZoom.set} writable={canWrite&&!moving} open={pick} edit={setDialog}
             color={calendarColor} />}

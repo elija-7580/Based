@@ -11,13 +11,14 @@ import { qrReader } from "../shell/qrScan.js";
 import type { SyncConfig } from "../worker/protocol.js";
 import "./pairing.css";
 
-export function useInvitation(onLink: (link: Invitation) => void) {
+/** `busy`: Ein Versuch läuft noch. Die Einladung wartet dann im Eingang, statt verloren zu gehen (Astra, 27.12.2026, E14-023). */
+export function useInvitation(onLink: (link: Invitation) => void, busy: boolean) {
   const incoming = useSyncExternalStore(pairingInbox.subscribe, pairingInbox.get);
   useEffect(() => {
-    if (!incoming || incoming !== pairingInbox.get()) return;
+    if (busy || !incoming || incoming !== pairingInbox.get()) return;
     pairingInbox.clear();
     onLink(incoming);
-  }, [incoming, onLink]);
+  }, [incoming, onLink, busy]);
 }
 
 /** No claim survives a screen change. A ticket can never turn into an unrelated server login. */
@@ -65,13 +66,15 @@ export function PairingCode({ code, cancel }: { code: string; cancel(): void }) 
 }
 
 /** Decode on-device only (shell/qrScan.ts). Never request a camera until Scan has been pressed. */
-export function ScanPairing({ onLink, disabled }: { onLink(value: string): void; disabled: boolean }) {
+export function ScanPairing({ onLink, disabled, form }: { onLink(value: string): void; disabled: boolean; /** Was im Formular steht: Hat es sich geändert, während der Browser fragte, gilt das Getippte (E14-024). */ form: string }) {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState("");
   const [reading, setReading] = useState(false);
   const video = useRef<HTMLVideoElement>(null);
   const receive = useRef(onLink);
   receive.current = onLink;
+  const typed = useRef(form);
+  typed.current = form;
   useEffect(() => {
     if (!open || disabled || !video.current) return;
     const element = video.current;
@@ -118,6 +121,7 @@ export function ScanPairing({ onLink, disabled }: { onLink(value: string): void;
   // The camera starts only after a press on Scan, so it must not come back by itself when a failed attempt ends.
   useEffect(() => { if (disabled) setOpen(false); }, [disabled]);
   const paste = async () => {
+    const before = form;
     setReading(true);
     setError("");
     try {
@@ -126,6 +130,7 @@ export function ScanPairing({ onLink, disabled }: { onLink(value: string): void;
         setError("Copy a single-use pairing link from your other device first.");
         return;
       }
+      if (typed.current !== before) return setError("The link wasn’t pasted because you typed something meanwhile. Paste it again to use it.");
       receive.current(value);
     } catch { setError("Paste the link into the address field."); }
     finally { setReading(false); }

@@ -3,10 +3,13 @@
 // Projekt-Detail (BSD-133).
 import { RunRoute } from "./team/RunRoute.js";
 import { ViewBoundary } from "./shell/ViewBoundary.js";
+import { tryAgain } from "./shell/chunkReload.js";
+import { BasedButton } from "@based/ui/astryx";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { appearanceStore, applyAppearance, effectiveTheme, onSystemThemeChange, type AppFont } from "./appearance.js";
 import { basedFontsReady, loadBasedFonts } from "./fonts.js";
+import { GoneOnServerDialog } from "./components/GoneOnServerDialog.js";
 import { ServerChangeDialog } from "./components/ServerChangeDialog.js";
 import { DevOverlay, EventReminders, IdeaFilingHost, ImportDialog, NativeDialogs, NativeGuest, NativePanel, PageView, PhoneBar, ReportProblemDialog } from "./components/viewParts.js";
 import { hybridImport } from "./worker/notionHybridClient.js";
@@ -25,8 +28,10 @@ import { ShortcutHud } from "./components/ShortcutHud.js";
 import { ShortcutSheet } from "./components/ShortcutSheet.js";
 import { focusRenderedRoute, installArrowNav } from "./shell/arrowNav.js";
 import { COMMAND_EVENT, installCommands } from "./shell/commands.js";
+import { isIdeaWindow } from "./capture/ideaWindow.js";
 import { bringToFront, hasAddressBar, isPageWindow, isTauri, REPORT_PROBLEM_EVENT } from "./desktop.js";
 import { meetingHost } from "./editorSlot.js";
+import { spotKeeper } from "./shell/sameSpot.js";
 import { startMeetingDetection } from "./meeting/detect.js";
 import { startReport } from "./shell/reportUI.js";
 import { nativeScreens } from "./mobile/nativeScreens.js";
@@ -55,9 +60,11 @@ import { featureVisible } from "./shell/beta.js";
 import { guestHome, isGuest } from "./shell/guest.js";
 import { guestAllowsCommand, guestAllowsShortcut } from "./shell/guestScope.js";
 import { GuestEmpty } from "./shell/GuestEmpty.js";
+import { StorageAlert } from "./shell/StorageAlert.js";
 import { SyncDenied } from "./shell/SyncDenied.js";
 import { PaneDivider } from "./shell/PaneDivider.js";
 import { dockHandlers } from "./shell/docking.js";
+import { appLooks } from "./apps/look.js";
 import { TabBar } from "./components/TabBar.js";
 import { HomePlain } from "./screens/HomePlain.js";
 import { loadChatRuntime, needsModelSetup } from "./chat/load.js";
@@ -104,6 +111,8 @@ const Trash = lazy(() => import("./screens/Trash.js").then((m) => ({ default: m.
 const TasksScreen = lazyView(() => import("./tasks/TasksScreen.js").then((m) => m.TasksScreen));
 const CallsScreen = lazyView(() => import("./calls/CallsScreen.js").then((m) => m.CallsScreen));
 const CallScreen = lazy(() => import("./calls/CallScreen.js").then((m) => ({ default: m.CallScreen })));
+const AppsScreen = lazyView(() => import("./apps/AppsScreen.js").then((m) => m.AppsScreen));
+const AppScreen = lazyView(() => import("./apps/AppScreen.js").then((m) => m.AppScreen));
 const CustomersScreen = lazyView(() => import("./customers/CustomersScreen.js").then((m) => m.CustomersScreen));
 const CustomerScreen = lazy(() => import("./customers/CustomerScreen.js").then((m) => ({ default: m.CustomerScreen })));
 const MailScreen = lazyView(() => import("./mail/MailScreen.js").then((m) => m.MailScreen));
@@ -164,6 +173,8 @@ export function App({ client, history }: { client: StoreClient; history: History
   const ready = useShell(client, (s) => s.ready);
   const failure = useShell(client, (s) => s.error);
   const readOnly = useShell(client, (s) => s.status.state === "readonly");
+  // Tab-Leiste und Pfad nennen eine App beim Namen (apps/look.ts).
+  useEffect(() => { const take = () => appLooks.set(client.getState().outline?.apps ?? []); take(); return client.subscribe(take); }, [client]);
   const syncState = useShell(client, (s) => s.status.sync ?? s.status.state);
   const notice = useShell(client, (s) => s.notice);
   /** Ein älteres Fenster hält den Workspace: es liefert die Termine noch nicht mit. */
@@ -201,7 +212,7 @@ export function App({ client, history }: { client: StoreClient; history: History
   useEffect(() => {
     if (!ready || !ai) return;
     // BSD-595: Chat-Code vorab laden, damit „Ask AI“ und Autofill sofort wissen, ob ein Modell eingerichtet ist.
-    void loadChatRuntime();
+    loadChatRuntime().catch(() => undefined);
     let stop: (() => void) | undefined, gone = false;
     void import("./tasks/runtime.js").then(({ tasksRuntime }) => {
       if (gone) return;
@@ -377,57 +388,68 @@ export function App({ client, history }: { client: StoreClient; history: History
   }), [history]);
 
 
+  const spot = useMemo(() => spotKeeper(history), [history]);
+  /** Fertig angelegt: öffnen, wenn man noch dort ist, wo man angefangen hat; sonst sagen, wo es liegt. `false`: nicht geöffnet. */
+  const openMade = useCallback((id: string | undefined, here: () => boolean): boolean => {
+    if (!id) return false;
+    if (!here()) { client.showNotice("Your new page is ready. You’ll find it in the Library."); return false; }
+    spot.opening(id);
+    openPage(id);
+    return true;
+  }, [client, openPage, spot]);
   /** Anlegen ging nicht: sagen, warum. Die Aufrufer warten nicht auf das Ergebnis. */
   const notMade = useCallback((e: unknown): undefined => { client.showNotice(e instanceof Error && e.message ? e.message : "Couldn’t create this. Try again."); }, [client]);
   const newPage = useCallback(async (opts: { parent?: string; section?: string } = {}) => {
     // BSD-645: was man tippt, bevor der neue Titel den Fokus hat, fängt freshPage auf und gibt es dem Titel
-    const token = beginFreshPage();
+    const token = beginFreshPage(), here = spot.mark();
     const id = await client.command<string | undefined>({ op: "createPage", ...opts, format: newPageFormat.get() }).catch((e: unknown) => {
       cancelFreshPage(token);
       return notMade(e);
     });
-    if (id) {
-      markFreshPage(id, token);
-      noteNewPage(id);
-      openPage(id);
-    } else cancelFreshPage(token);
+    if (id) noteNewPage(id);
+    if (id && here()) markFreshPage(id, token);
+    else cancelFreshPage(token);
+    openMade(id, here);
     return id;
-  }, [client, openPage, notMade]);
+  }, [client, spot, openMade, notMade]);
 
   const newDatabase = useCallback(async () => {
-    const token = beginFreshPage();
+    const token = beginFreshPage(), here = spot.mark();
     const id = await client.command<string | undefined>({ op: "createDatabase", title: "Untitled database" }).catch((e: unknown) => {
       cancelFreshPage(token);
       return notMade(e);
     });
     // BSD-617: wie eine neue Seite (BSD-482) – die Schreibmarke steht im Titel, wer gleich tippt, benennt sie.
-    if (id) {
-      markFreshPage(id, token);
-      openPage(id);
-    } else cancelFreshPage(token);
-  }, [client, openPage, notMade]);
+    if (id && here()) markFreshPage(id, token);
+    else cancelFreshPage(token);
+    openMade(id, here);
+  }, [client, spot, openMade, notMade]);
   useEffect(() => (ready && !isGuest() ? watchNewPages(client, history) : undefined), [ready, client, history]);
 
   // Aufgaben-Tracker (Elija 11.12.2026): Datenbank „Tasks“ mit Status, Priorität, Fälligkeit und Projekt, fertig eingerichtet.
   const newTaskTracker = useCallback(async () => {
+    const here = spot.mark();
     const id = await client.command<string | undefined>({ op: "createDatabase", title: "Tasks", template: "tasks" }).catch(notMade);
-    if (id) openPage(id);
-  }, [client, openPage, notMade]);
+    openMade(id, here);
+  }, [client, spot, openMade, notMade]);
 
   const newFromTemplate = useCallback(async (template: StarterTemplateID) => {
+    const here = spot.mark();
     const id = await client.command<string | undefined>({ op: "addStarterTemplate", template }).catch(notMade);
-    if (id) openPage(id);
-  }, [client, openPage, notMade]);
+    openMade(id, here);
+  }, [client, spot, openMade, notMade]);
 
   const newBoard = useCallback(async () => {
+    const here = spot.mark();
     const id = await client.command<string | undefined>({ op: "createBoard" }).catch(notMade);
-    if (id) openPage(id);
-  }, [client, openPage, notMade]);
+    openMade(id, here);
+  }, [client, spot, openMade, notMade]);
 
   const newMeeting = useCallback(async () => {
+    const here = spot.mark();
     const id = await client.command<string | undefined>({ op: "createMeetingPage" }).catch(notMade);
-    if (id) openPage(id);
-  }, [client, openPage, notMade]);
+    openMade(id, here);
+  }, [client, spot, openMade, notMade]);
   // „Write anywhere“ (Mac-App, opt-in): Tastenkürzel in jedem Programm; geschrieben wird hier, mit Modell und
   // Gedächtnis. Eigener Chunk – der Browser und die Handy-Hülle laden ihn nie.
   useEffect(() => {
@@ -447,18 +469,23 @@ export function App({ client, history }: { client: StoreClient; history: History
   // oben rechts, ob Based transkribieren soll. „Start transcribing“: neues Meeting, Fenster nach vorn, Aufnahme läuft.
   useEffect(() => {
     if (!isTauri() || isPageWindow() || !meetingHost()) return;
-    return startMeetingDetection({
+    // Endet das Gespräch, während die Seite noch entsteht, beginnt danach keine Aufnahme mehr.
+    let attempt = 0;
+    const stop = startMeetingDetection({
       enabled: () => meetingDetectPref.get(),
       recording: () => meetingHost()?.getState().recording === true,
       onStart: () => void (async () => {
+        const mine = ++attempt;
         await bringToFront();
+        if (mine !== attempt) return;
         const id = await client.command<string | undefined>({ op: "createMeetingPage" });
-        if (!id) return;
+        if (!id || mine !== attempt) return;
         openPage(id);
         await meetingHost()?.startOnPage(id);
       })(),
-      onCallEnded: () => { if (meetingAutoStopPref.get()) void meetingHost()?.stop(); },
+      onCallEnded: () => { if (!meetingAutoStopPref.get()) return; attempt++; void meetingHost()?.stop(); },
     });
+    return () => { attempt++; stop(); };
   }, [client, openPage]);
 
   // Etappe 1: based://-Links von außen (Mac-App) öffnen das Ding.
@@ -482,7 +509,7 @@ export function App({ client, history }: { client: StoreClient; history: History
     if (info.target.closest(".wb-root")) return [];
     const hit = objectAt(info.target);
     if (hit) {
-      return objectMenu(hit.ref, hit.el, objectCtx).map((a) => ("separator" in a ? a : { label: a.label, ...(a.icon ? { icon: a.icon } : {}), ...(a.hint ? { hint: a.hint } : {}), ...(a.destructive ? { danger: true } : {}), run: a.run }));
+      return objectMenu(hit.ref, hit.el, objectCtx, hit.route).map((a) => ("separator" in a ? a : { label: a.label, ...(a.icon ? { icon: a.icon } : {}), ...(a.hint ? { hint: a.hint } : {}), ...(a.destructive ? { danger: true } : {}), run: a.run }));
     }
     const mod = shortcutLabel;
     const apple = /Mac|iPhone|iPad/.test(navigator.platform);
@@ -512,6 +539,8 @@ export function App({ client, history }: { client: StoreClient; history: History
       const a = matchShortcut(e);
       // Gast-Tab: nur suchen, lesen, sich bewegen (shell/guestScope.ts); der Rest bleibt beim Browser.
       if (!a || !guestAllowsShortcut(a.kind)) return;
+      // ⌥⌘5 kann eine Klammer schreiben und im Text zugleich eine Überschrift setzen: Dann hat der Editor sie genommen.
+      if (e.altKey && e.defaultPrevented && (a.kind === "back" || a.kind === "forward")) return;
       // BSD-310: ⌘W in der Desktop-App ans Menü durchlassen (kein preventDefault), sonst kommt „Close Tab“ nie an.
       if (menuOwnsShortcut(a, isTauri())) return;
       if (browserOwnsShortcut(a, hasAddressBar())) return;
@@ -575,7 +604,10 @@ export function App({ client, history }: { client: StoreClient; history: History
           const parent = parentPage(client.getState().outline, r.id);
           if (parent) navigate({ name: "page", id: parent });
           // Datenbank-Zeilen stehen nicht in der Seitenleisten-Struktur: der Worker kennt ihre Datenbankseite.
-          else void client.command<string[]>({ op: "pageAncestors", id: r.id }).then((up) => { const p = up.at(-1); if (p) navigate({ name: "page", id: p }); });
+          else {
+            const here = spot.mark();
+            void client.command<string[]>({ op: "pageAncestors", id: r.id }).then((up) => { const p = up.at(-1); if (p && here()) navigate({ name: "page", id: p }); }, () => undefined);
+          }
           break;
         }
       }
@@ -588,19 +620,20 @@ export function App({ client, history }: { client: StoreClient; history: History
       window.removeEventListener("keydown", onKey);
       window.removeEventListener(REPORT_PROBLEM_EVENT, onReport);
     };
-  }, [history, newPage, setAppearance, navigate, client]);
+  }, [history, newPage, setAppearance, navigate, client, spot]);
 
   // BSD-256: Standardreihenfolge, Ziffern 1–9 wählen direkt (1 Page, 2 AI chat, 3 Meeting notes, 4 Database).
   // Ein Gast legt über die Hülle nichts an (shell/guestScope.ts): die Liste ist leer, „Create“ und ⌘N gibt es nicht.
   const commands: PaletteCommand[] = !guestAllowsCommand("create") ? [] : [
     { id: "page", title: "New page", hint: "Mod+Alt+N", icon: "page", keywords: "document note", run: () => void newPage() },
-    ...(ai ? [{ id: "chat", title: "New AI chat", hint: "Mod+J", icon: "chat", keywords: "ai agent ask", run: () => navigate({ name: "chat" }, { then: () => requestCreate("chat") }) } satisfies PaletteCommand] : []),
+    ...(ai ? [{ id: "chat", title: "New AI chat", hint: "Mod+J", icon: "chat", keywords: "ai agent ask", run: () => navigate({ name: "chat" }, { then: () => requestCreate("chat", history.activeID) }) } satisfies PaletteCommand] : []),
     ...(commandVisible("meeting") ? [{ id: "meeting", title: "New meeting notes", icon: "mic", keywords: "meeting record transcribe notes", run: () => void newMeeting() } satisfies PaletteCommand] : []),
     { id: "database", title: "New database", icon: "database", keywords: "table board", run: () => void newDatabase() },
     // Jede Objektart, nicht nur Seiten (Elijá, 13.12.2026): der Bereich öffnet und legt dort an (shell/createIntent.ts).
     // Nach den festen Ziffern 1–4, damit sie bleiben.
     ...(inboxOn ? [{ id: "capture", title: "New idea", icon: "edit", keywords: "save to inbox file photo idea record clipboard capture screenshot link", run: () => { holdTyping(); setCaptureOpen(true); } } satisfies PaletteCommand] : []),
-    ...createCommands(ai, (r, kind) => { navigate(r, { then: () => { if (kind !== "file") holdTyping(); requestCreate(kind); } }); }),
+    ...createCommands(ai, (r, kind) => { navigate(r, { then: () => { if (kind !== "file") holdTyping(); requestCreate(kind, history.activeID); } }); }),
+    ...(commandVisible("apps") ? [{ id: "app", title: "New app", icon: "apps", keywords: "builder crm sales team custom", run: () => navigate({ name: "apps" }, { then: () => requestCreate("app") }) } satisfies PaletteCommand] : []),
     { id: "import", title: "Import…", icon: "library", keywords: "markdown notion html csv", run: () => setImporting("pick") },
     // BSD-264: Board-Seite (auf beta ausgeblendet, solange es nur die Fläche gibt); nach „Import…“, damit die Ziffern 1–5 bleiben
     ...(commandVisible("board") ? [{ id: "board", title: "New board", icon: "board", keywords: "whiteboard canvas draw sticky", run: () => void newBoard() } satisfies PaletteCommand] : []),
@@ -663,6 +696,7 @@ export function App({ client, history }: { client: StoreClient; history: History
       <div className="content"><div className="column">
         <h1 className="t-title">Based couldn't open your workspace</h1>
         <p className="t-desc">{failure}</p>
+        <p><RetryOpen /></p>
       </div></div>
     );
   } else if (tourOpen && main) {
@@ -698,6 +732,10 @@ export function App({ client, history }: { client: StoreClient; history: History
     screen = live("calls", (state) => <CallsScreen key="recordings" initialFilter={route.voice ? "voice" : "meetings"} client={client} state={state} onNavigate={navigate} onOpenPage={openPage} />);
   } else if (route.name === "call") {
     screen = live("call", (state) => <CallScreen key={route.id} client={client} state={state} callID={route.id} viewID={route.view} onSettle={settle} onNavigate={navigate} onOpenPage={openPage} />);
+  } else if (route.name === "apps") {
+    screen = live("apps", (state) => <AppsScreen client={client} state={state} onNavigate={navigate} />);
+  } else if (route.name === "app") {
+    screen = live("app", (state) => <AppScreen key={route.id} client={client} state={state} appID={route.id} pageID={route.page} rowID={route.row} onSettle={settle} onNavigate={navigate} onOpenPage={openPage} />);
   } else if (route.name === "customers") {
     screen = live("customers", (state) => <CustomersScreen client={client} state={state} view={route.view} onNavigate={navigate} onOpenPage={openPage} />);
   } else if (route.name === "customer") {
@@ -768,6 +806,7 @@ export function App({ client, history }: { client: StoreClient; history: History
         {outdated ?
           <div role="alert" className="t-desc">An older Based window is managing this workspace. Save your work, close the other Based windows and reload to finish updating.</div> : null}
         {live("syncDenied", ({ status }) => <SyncDenied status={status} route={route} onNavigate={navigate} />)}
+        {live("storageAlert", ({ status }) => <StorageAlert client={client} status={status} onNavigate={navigate} onImport={() => setImporting("pick")} />)}
         <div className={"panes" + (split ? " split" : "")} data-testid={split ? "split" : undefined}>
           {(split ? [split.left, split.right] : [{ id: activeTab, route }]).map((t, i) => {
             const side = i === 0 ? "left" : "right";
@@ -794,7 +833,7 @@ export function App({ client, history }: { client: StoreClient; history: History
           <span className="swipe-forward"><Icon name="forward" size={18} /></span>
         </div>
       </main>
-      {phone && !guest ? (
+      {phone && !guest && !failure ? (
         live("phoneBar", ({ agents }) => <PhoneBar client={client} writable={ready && !readOnly && !isGuest()} history={history} route={route} ai={ai} advanced={appearance.agentDetails}
           notifications={agents?.notifications} onHome={goHome} onNavigate={navigate} onSearch={() => setQuickFind(true)}
           create={readOnly ? undefined : commands} />)
@@ -803,13 +842,14 @@ export function App({ client, history }: { client: StoreClient; history: History
       {!guest ? <PhoneAskSheet client={client} phone={phone} ai={ai} route={route} create={readOnly ? undefined : commands} onNavigate={navigate} /> : null}
       {!guest ? live("captureHost", ({ agents }) => <PhoneCaptureHost inbox={route.name === "notifications"} openRecording={false} writable={ready && !readOnly} notifications={agents?.notifications}
         openPage={openPage} openInbox={() => navigate({ name: "notifications" })} />) : null}
-      <VoiceNote client={client} enabled={ready && !readOnly && !isGuest()} recover={!phone} onSaved={openPage} />
+      <VoiceNote client={client} enabled={ready && !readOnly && !isGuest()} recover={!phone && !isIdeaWindow()} onSaved={openPage} />
       {ai ? <ViewBoundary area="Chat"><Suspense fallback={null}><ChatDock client={client} history={history} route={route} /></Suspense></ViewBoundary> : null}
       <Notice notice={assignmentError ?? notice} onDismiss={assignmentError ? dismissAssignmentError : client.dismissNotice} />
       <PromptHost />
       {phone && nativeScreens() ? <NativeDialogs /> : null}
       {ready && !isGuest() ? <EventReminders client={client} enabled onOpen={(event) => navigate({ name: "calendar", event: event.id })} /> : null}
       {live("serverChange", ({ status }) => <ServerChangeDialog client={client} status={status} />)}
+      {live("goneOnServer", ({ status }) => <GoneOnServerDialog client={client} status={status} onOpen={(id) => navigate({ name: "page", id })} />)}
       {captureOpen ? <CaptureDialog client={client} onClose={(id) => { setCaptureOpen(false); if (id) navigate({ name: "notifications" }); }} /> : null}
       <Shown when={palette}>{() => <NewPalette commands={commands} onClose={() => setPalette(false)} />}</Shown>
       {devView ? <DevOverlay /> : null}
@@ -862,7 +902,7 @@ export function App({ client, history }: { client: StoreClient; history: History
           else if (id === "ideaFiling") ideaFiling.open();
           else if (id === "welcomeTour") welcomeTour.show();
           else if (id === "projects") navigate(navRoute(id));
-          else if (id === "chat" || id === "tasks" || id === "team" || id === "calendar" || id === "connections" || id === "drive" || id === "calls" || id === "customers" || id === "mail" || id === "foryou" || id === "notifications" || id === "coding" || id === "graph" || id === "templates" || id === "meetings" || id === "library" || id === "trash" || id === "settings") navigate({ name: id });
+          else if (id === "chat" || id === "tasks" || id === "team" || id === "calendar" || id === "connections" || id === "drive" || id === "apps" || id === "calls" || id === "customers" || id === "mail" || id === "foryou" || id === "notifications" || id === "coding" || id === "graph" || id === "templates" || id === "meetings" || id === "library" || id === "trash" || id === "settings") navigate({ name: id });
         }} />)}</Shown>
     </div>
   );
@@ -870,6 +910,12 @@ export function App({ client, history }: { client: StoreClient; history: History
 
 /** Die Inhaltsfläche rollt nur senkrecht: ein seitlicher Versatz (Trackpad, scrollIntoView, Code) wird sofort,
  *  noch vor dem Zeichnen, zurückgesetzt. */
+/** Der Workspace ging nicht auf: noch einmal öffnen. Bleibt der Knopf stehen, ist noch keine Verbindung da. */
+function RetryOpen() {
+  const [busy, setBusy] = useState(false);
+  return <BasedButton label="Try again" variant="primary" busy={busy} testID="open-again" onClick={() => { setBusy(true); void tryAgain().finally(() => setBusy(false)); }} />;
+}
+
 function keepPanelStill(e: { currentTarget: HTMLElement }) {
   if (e.currentTarget.scrollLeft !== 0) e.currentTarget.scrollLeft = 0;
 }

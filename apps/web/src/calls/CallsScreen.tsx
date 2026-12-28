@@ -29,6 +29,7 @@ import { useObjectRevision } from "../shell/useObjectRevision.js";
 import "./calls.css";
 
 const SEARCH_DELAY_MS = 150;
+const NOT_CREATED = "Could not create the notes. Check your workspace access.";
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** Länge einer Audiodatei in Sekunden (0, wenn der Browser sie nicht lesen kann). */
@@ -57,8 +58,13 @@ function CallsScreenContent({ client, state, onNavigate, initialFilter = "meetin
     if (value !== filter) onNavigate(listRoute(value));
   };
   const [query, setQuery] = useState("");
-  const [hits, setHits] = useState<{ query: string; hits: CallSearchHit[] }>();
+  const [hits, setHits] = useState<{ query: string; hits: CallSearchHit[]; failed?: boolean }>();
+  /** Die Liste ließ sich nicht laden: das ist keine leere Liste. */
+  const [listFailed, setListFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState<string>();
+  /** „Record“, während schon etwas aufnimmt: führt zu dieser Aufnahme. */
+  const [busyWith, setBusyWith] = useState<string>();
   const picker = useRef<HTMLInputElement>(null);
   const root = useRef<HTMLDivElement>(null);
   const now = useNow(60_000);
@@ -67,22 +73,23 @@ function CallsScreenContent({ client, state, onNavigate, initialFilter = "meetin
   useEffect(() => {
     if (!state.ready) return;
     let live = true;
-    client.calls<CallListItem[]>({ op: "list" }).then((c) => { if (live) setCalls(c); }, () => { if (live) setCalls([]); });
+    client.calls<CallListItem[]>({ op: "list" }).then((c) => { if (live) { setCalls(c); setListFailed(false); } }, () => { if (live) setListFailed(true); });
     return () => { live = false; };
-  }, [client, state.ready, state.titles, state.outline, revision]);
+  }, [client, state.ready, state.titles, state.outline, revision, attempt]);
 
   const q = query.trim();
   useEffect(() => {
     if (!q) return;
     let live = true;
     const timer = setTimeout(() => {
-      client.calls<CallSearchHit[]>({ op: "search", query: q }).then((h) => { if (live) setHits({ query: q, hits: h }); }, () => { if (live) setHits({ query: q, hits: [] }); });
+      client.calls<CallSearchHit[]>({ op: "search", query: q }).then((h) => { if (live) setHits({ query: q, hits: h }); }, () => { if (live) setHits({ query: q, hits: [], failed: true }); });
     }, SEARCH_DELAY_MS);
     return () => { live = false; clearTimeout(timer); };
-  }, [client, q, calls]);
+  }, [client, q, calls, attempt]);
 
   const searching = q !== "";
   const pending = searching && hits?.query !== q;
+  const failed = listFailed || (searching && !pending && hits?.failed === true);
   const rows = useMemo(() => callRows(calls ?? [], filter, searching ? hits?.hits ?? [] : undefined), [calls, filter, searching, hits]);
   const groups = useMemo(() => groupCalls(rows, now), [rows, now]);
 
@@ -95,19 +102,28 @@ function CallsScreenContent({ client, state, onNavigate, initialFilter = "meetin
   // Wer inzwischen woanders ist, wird nicht zurückgeholt, und es geht kein Mikrofon mehr an.
   const here = useRef(false);
   useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
+  // Doppelt geklickt, während die erste Notiz noch entsteht: es bleibt bei einer.
+  const creating = useRef(false);
   const create = useCallback(async (voiceNote: boolean, record: boolean) => {
+    if (creating.current) return undefined;
     setError(undefined);
+    setBusyWith(undefined);
+    // Aufnehmen geht nur einmal zugleich. Vor dem Anlegen, sonst bliebe eine leere Notiz ohne Aufnahme zurück.
+    const running = record ? meetingHost()?.getState() : undefined;
+    if (running?.recording && running.meetingID) { setBusyWith(running.meetingID); return undefined; }
+    creating.current = true;
     try {
       const made = await client.calls<{ id: string; pageID: string } | undefined>({ op: "create", voiceNote });
-      if (!made) { setError("Could not create the notes. Check your workspace access."); return undefined; }
+      if (!made) { setError(NOT_CREATED); return undefined; }
       if (!here.current) return made;
       onNavigate({ name: "call", id: made.id });
-      if (record) await meetingHost()?.startOnPage(made.pageID);
+      // Warum es nicht losging (kein Mikrofon, gesperrt), steht am Meeting; ohne Grund sagt es der Hinweis.
+      if (record && (await meetingHost()?.startOnPage(made.pageID)) === false && !meetingHost()?.errorFor(made.id)) client.showNotice("The recording didn’t start. Choose Start recording to try again.");
       return made;
     } catch (e) {
       setError(message(e));
       return undefined;
-    }
+    } finally { creating.current = false; }
   }, [client, onNavigate]);
 
   const importFile = useCallback(async (file: File) => {
@@ -117,7 +133,7 @@ function CallsScreenContent({ client, state, onNavigate, initialFilter = "meetin
       // Vor dem Anlegen prüfen: sonst öffnet sich eine leere Notiz und niemand sagt, dass die Datei nicht lesbar war.
       if (duration <= 0) { setError(`“${file.name}” can’t be read as audio. Choose another file.`); return; }
       const made = await client.calls<{ id: string; pageID: string } | undefined>({ op: "create" });
-      if (!made) return;
+      if (!made) { setError(NOT_CREATED); return; }
       const ok = await meetingHost()?.importOnPage(made.pageID, { data: file, mime: file.type || "audio/mpeg", duration, name: file.name });
       if (!ok) {
         await client.calls({ op: "delete", id: made.id });
@@ -170,8 +186,18 @@ function CallsScreenContent({ client, state, onNavigate, initialFilter = "meetin
         <input ref={picker} type="file" accept="audio/*,video/mp4,video/webm" hidden data-testid="calls-file"
           onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void importFile(f); }} />
         {error ? <p className="t-desc" role="alert">{error}</p> : null}
+        {busyWith ? (
+          <p className="t-desc calls-empty" role="alert">Another meeting is being recorded. Stop it before you record a new one.{" "}
+            <BasedButton label="Show recording" variant="ghost" onClick={() => onNavigate({ name: "call", id: busyWith })} />
+          </p>
+        ) : null}
+        {failed ? (
+          <p className="t-desc calls-empty" role="alert" data-testid="calls-failed">{listFailed ? `Couldn’t load your ${meetings ? "meetings" : "voice notes"}.` : `Couldn’t search your ${meetings ? "meetings" : "voice notes"}.`}{" "}
+            <BasedButton label="Retry" variant="ghost" onClick={() => setAttempt((n) => n + 1)} />
+          </p>
+        ) : null}
 
-        {!calls ? (
+        {failed && !rows.length ? null : !calls ? (
           <p className="t-desc" aria-busy="true">{meetings ? "Loading meetings…" : "Loading voice notes…"}</p>
         ) : meetings && !rows.length && !searching && !pending ? (
           <BasedEmpty testID="calls-empty" figure={<EmptyDesk area="meetings" />} title="No meetings yet"
@@ -188,7 +214,9 @@ function CallsScreenContent({ client, state, onNavigate, initialFilter = "meetin
             <BasedButton label="Clear search" variant="ghost" onClick={() => setQuery("")} />
           </p>
         ) : (
-          <div className="calls-list" data-testid="calls-list" aria-busy={pending || undefined}>
+          // Bis die Antwort da ist, gehören die Zeilen noch zur vorigen Suche: sie lassen sich so lange nicht öffnen.
+          <div className="calls-list" data-testid="calls-list" aria-busy={pending || undefined} inert={pending}>
+            {pending && !rows.length ? <p className="t-desc">Searching…</p> : null}
             {groups.map((g) => (
               <section key={g.bucket} className="calls-group" aria-label={g.bucket}>
                 <h2 className="t-meta calls-group-title">{g.bucket}</h2>

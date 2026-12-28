@@ -76,6 +76,8 @@ export interface HomeGroup {
   id: HomeGroupID;
   label: string;
   items: HomeItem[];
+  /** Tage dieser Gruppe, von denen nicht alles geladen ist: ihre Anzahl heißt „50+“, nicht „50“. */
+  cut?: readonly number[];
 }
 
 export interface HomeList {
@@ -92,6 +94,8 @@ export interface HomeListInput {
   model?: Pick<HomeModel, "needsYou" | "running" | "queued" | "done"> | undefined;
   /** Offene Zeilen mit Datum (überfällig bis Tag 7). */
   due?: readonly DueItem[];
+  /** Beginn der Tage, von denen `due` nur die ersten enthält (für Überfälliges ein Zeitpunkt vor heute). */
+  cutDays?: readonly number[];
   /** Offene Aufgaben ohne Datum (`openTasks`), Gruppe „No date“. */
   open?: readonly DueItem[];
   /** Offene Kästchen aus den Seiten (`openTodos`, BSD-686). Seit 24.12.2026 (Elija: „was ist der Unterschied zwischen
@@ -296,7 +300,8 @@ export function homeList(i: HomeListInput): HomeList {
     // ganztägig zuerst, dann nach Uhrzeit; Fertiges neueste zuerst
     if (id === "finished" || id === "earlier") items.sort((a, b) => b.atMs - a.atMs || (a.key < b.key ? -1 : 1));
     else if (id !== "needs" && id !== "open") items.sort((a, b) => (id === "today" || id === "tomorrow" ? Number(!!b.allDay) - Number(!!a.allDay) : 0) || a.atMs - b.atMs || (a.key < b.key ? -1 : 1));
-    groups.push({ id, label: HOME_GROUP_LABEL[id], items });
+    const cut = i.cutDays?.filter((at) => dayGroup(at, nowMs) === id);
+    groups.push({ id, label: HOME_GROUP_LABEL[id], items, ...(cut?.length ? { cut } : {}) });
   }
   const items = groups.flatMap((g) => g.items);
   return { groups, items, waiting: items.filter((it) => it.group === "needs" || it.group === "overdue").length };
@@ -324,8 +329,9 @@ export function selectionAfterDone(items: readonly Pick<HomeItem, "key">[], done
 export function homeListSummary(l: HomeList): string {
   if (!l.items.length) return "You are all caught up";
   const count = (id: HomeGroupID) => l.items.filter((it) => it.group === id).length;
+  const cut = l.groups.filter((g) => g.cut), late = cut.some((g) => g.id === "overdue") ? "+" : "";
   const needs = count("needs"), review = count("review"), overdue = count("overdue");
-  return [needs ? `${needs} ${needs === 1 ? "needs" : "need"} you` : "", review ? `${review} to review` : "", overdue ? `${overdue} overdue` : "", `${l.items.filter((it) => it.kind !== "more").length} in your list`].filter(Boolean).join(" · ");
+  return [needs ? `${needs} ${needs === 1 ? "needs" : "need"} you` : "", review ? `${review} to review` : "", overdue ? `${overdue}${late} overdue` : "", `${l.items.filter((it) => it.kind !== "more").length}${cut.length ? "+" : ""} in your list`].filter(Boolean).join(" · ");
 }
 
 /** Zeit rechts an der Zeile: Uhrzeit heute/morgen, sonst „Fri 12 Dec“; ganztägig ohne Uhrzeit. */

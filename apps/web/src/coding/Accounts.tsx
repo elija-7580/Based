@@ -7,6 +7,7 @@ import type { CodingClient } from "@based/brain";
 import { ChatGPTLogin } from "../chat/ChatGPTLogin.js";
 import { ClaudeLogin, ownClaudeSignIn } from "../chat/ClaudeLogin.js";
 import { resetText, type UsageWindow } from "../team/planUsage.js";
+import { LoadProblem, useRetry } from "../components/LoadProblem.js";
 import { useCodingConnection } from "./connection.js";
 
 type Target = CodingClient["opts"];
@@ -19,21 +20,25 @@ export async function runtimeRequest<T>(target: Target, path: string, data?: unk
     headers: { Authorization: "Bearer " + target.token, ...(data !== undefined ? { "Content-Type": "application/json" } : {}) },
     ...(data !== undefined && { body: JSON.stringify(data) }),
   });
-  const result = await response.json();
-  if (!response.ok) throw new Error(result.error || "Check the connection and try again.");
+  const result = await response.json().catch((e: unknown) => { if (response.ok) throw e; return {}; });
+  if (!response.ok) throw Object.assign(new Error(result.error || "Check the connection and try again."), { status: response.status });
   return result;
 }
 
-interface AccountSettings { accounts: Account[]; claudeSignIn?: string; projectFolder?: string; projectFolderLabel?: string }
+interface AccountSettings { accounts: Account[]; /** Welche Konten es gibt, ist geklärt (auch: keine). Vorher startet nichts (Astra, E2-015). */ known: boolean; failed: boolean; retry: () => void; claudeSignIn?: string; projectFolder?: string; projectFolderLabel?: string }
 
 export function useAccountSettings(target: Target | undefined, revision = 0) {
-  const [settings, set] = useState<AccountSettings>({ accounts: [] });
+  const [{ of: _of, ...settings }, set] = useState<Omit<AccountSettings, "retry"> & { of?: string }>({ accounts: [], known: !target, failed: false });
+  const { attempt, retry } = useRetry();
   useEffect(() => {
     let live = true;
-    set({ accounts: [] });
+    const of = target ? target.url + "\n" + target.token : "";
+    // Nach einer Änderung bleibt die Liste stehen, bis die neue da ist.
+    set((now) => now.of === of ? { ...now, failed: false } : { of, accounts: [], known: !target, failed: false });
     if (target) void runtimeRequest<AccountSettings>(target, "accounts").then(({ accounts, projectFolder, projectFolderLabel, claudeSignIn }) => {
-      if (live && Array.isArray(accounts)) set({
-        accounts,
+      if (live) set({
+        of, known: true, failed: false,
+        accounts: Array.isArray(accounts) ? accounts : [],
         ...(typeof claudeSignIn === "string" && { claudeSignIn }),
         ...(typeof projectFolder === "string" && projectFolder.startsWith("/") && {
           projectFolder,
@@ -41,10 +46,13 @@ export function useAccountSettings(target: Target | undefined, revision = 0) {
             projectFolder.endsWith(projectFolderLabel.slice(1)) && { projectFolderLabel }),
         }),
       });
-    }).catch(() => {});
+    }).catch((e: { status?: number }) => {
+      // Ein Server ohne getrennte Konten, oder sie gehören jemand anderem: dann gibt es keine zu wählen.
+      if (live) set((now) => e.status === 404 || e.status === 403 ? { of, accounts: [], known: true, failed: false } : { ...now, failed: true });
+    });
     return () => { live = false; };
-  }, [target?.url, target?.token, revision]);
-  return settings;
+  }, [target?.url, target?.token, revision, attempt]);
+  return { ...settings, retry };
 }
 
 export function useAccounts(target: Target | undefined, revision = 0) {
@@ -89,7 +97,7 @@ function AccountRow({ target, row, change, local, ownLogin }: { target: Target; 
 export function AccountList() {
   const { connection } = useCodingConnection();
   const [rev, setRev] = useState(0);
-  const { accounts, claudeSignIn } = useAccountSettings(connection,rev);
+  const { accounts, claudeSignIn, failed, retry } = useAccountSettings(connection,rev);
   const ownLogin = (provider: string) => provider === "claude" && ownClaudeSignIn(claudeSignIn);
   // Ein weiteres Claude-Konto ließe sich nur über Based anmelden.
   const programs = accounts.filter(a => a.original && !ownLogin(a.provider));
@@ -97,6 +105,7 @@ export function AccountList() {
   const [name, setName] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  if (connection && failed && !accounts.length) return <LoadProblem what="your accounts" retry={retry} />;
   if (!connection || !accounts.length) return null;
   const change = (action: string, id: string, name?: string) => {
     if (saving) return;
@@ -111,6 +120,7 @@ export function AccountList() {
       {!provider && programs[0] && <BasedButton label="Add account" onClick={()=>setProvider(programs[0]!.provider)} />}</header>
     <p className="t-desc">Only you can choose these accounts. Disconnecting stops Based from using the account and keeps its history on this computer.</p>
     {error && <p role="alert">{error}</p>}
+    {failed && <LoadProblem what="the latest accounts" retry={retry} />}
     {provider && <section className="ai-actions">
       <BasedPicker label="Program" value={provider} onChange={setProvider} options={programs.map(a=>({id:a.provider,label:a.provider === "codex" ? "ChatGPT" : "Claude"}))} />
       <BasedField label="Account name" placeholder="Work" value={name} onChange={setName} autoFocus />

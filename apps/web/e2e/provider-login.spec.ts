@@ -200,6 +200,8 @@ test(`OpenRouter: anmelden statt API-Key kopieren (${theme})`, async ({ page, br
   const login = section.getByTestId("openrouter-login");
   await shoot(page, "openrouter-login-start", theme, browserName);
   await login.getByRole("button", { name: "Sign in with OpenRouter" }).click();
+  // Die Adresse entsteht erst nach dem Klick (SHA-256): auf das Fenster warten statt sofort nachsehen.
+  await expect.poll(async () => (await opened(page)).length).toBe(1);
   const [href] = await opened(page);
   const url = new URL(href!);
   expect(url.origin + url.pathname).toBe("https://openrouter.ai/auth");

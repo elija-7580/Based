@@ -5,12 +5,14 @@
 // Management-Plattform). „Starts“ wählt die Uhr oder ein Ereignis; je nach Wahl kommen die Felder dazu (Datenbank,
 // Property, „Becomes“, Minuten vor einem Termin). Beim Ändern zeigt der zweite Reiter die letzten Läufe mit ihrem
 // Anlass. Geprüft und in den Record übersetzt wird in ./routines.ts (rein, getestet).
+import type { Outline } from "@based/core";
 import { runUndoable } from "../shell/pageUndo.js";
 import { circleOf, StatusCircle } from "@based/ui";
 import { guarded } from "../shell/ViewBoundary.js";
 import { DevicePicker } from "./DevicePicker.js";
 import { MAIL_EVENT, MAIN_AGENT_ID, type AgentSnapshot } from "@based/brain";
 import { BasedButton, BasedCheck, BasedConfirm, BasedField, BasedInlineForm, BasedPicker, BasedSwitcher, BasedTextArea } from "@based/ui/astryx";
+import { keptForm } from "../shell/keptForm.js";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { aiConfig } from "../chat/aiConfig.js";
 import { modelText } from "../chat/modelChoices.js";
@@ -20,11 +22,21 @@ import { useNow } from "../home/hooks.js";
 import { mailStore } from "../mail/store.js";
 import type { Route } from "../shell/router.js";
 import type { StoreClient } from "../worker/client.js";
+import { compareEdit, useClash } from "./edits.js";
 import { listRoutineDatabases, loadRoutineProperties, type RoutineDatabase } from "./databases.js";
 import {
-  ANY, becomesInput, NEW_RESULT_PAGE, RESULT_TALK, NO_RESULT_PAGE, OTHER_START, routineCreate, routineForm, routineHistory, routinePatch, routineProblem, START_OPTIONS,
-  type RoutineForm, type RoutinePreset, type RoutineProperty, type StartKind,
+  ANY, becomesInput, NEW_RESULT_PAGE, RESULT_TALK, NO_RESULT_PAGE, OTHER_START, routineCreate, routineForm, routineEdit, routineHistory, routineParts, routineProblem, START_OPTIONS,
+  type RoutineForm, type RoutinePart, type RoutinePreset, type RoutineProperty, type StartKind,
 } from "./routines.js";
+
+/** So viele Seiten zeigt die Suche zuerst. */
+const PAGES = 6;
+/** Wo die Seite liegt: die Titel darüber, von oben nach unten. */
+function pagePath(outline: Outline, titles: ReadonlyMap<string, string>, id: string): string {
+  const path: string[] = [];
+  for (let at = outline.nodes[id]?.parent, n = 0; at && n < 12; at = outline.nodes[at]?.parent, n++) if (titles.get(at)) path.unshift(titles.get(at)!);
+  return path.join(" / ");
+}
 
 type View = "setup" | "runs";
 const VIEWS: readonly { id: View; label: string }[] = [{ id: "setup", label: "Setup" }, { id: "runs", label: "Recent runs" }];
@@ -42,19 +54,30 @@ export interface RoutineEditorProps {
 }
 
 export const RoutineEditor = guarded("RoutineEditor", RoutineEditorContent);
-function RoutineEditorContent({ client, snap, id, preset, onClose, onNavigate }: RoutineEditorProps) {
+function RoutineEditorContent({ client, snap, id, preset, onClose: closed, onNavigate }: RoutineEditorProps) {
   const cur = id ? snap.schedules.find((x) => x.id === id) : undefined;
-  const [deviceID, setDeviceID] = useState(cur?.data.deviceID ?? "");
-  const [form, setForm] = useState<RoutineForm>(() => routineForm(cur, preset));
+  const [start] = useState(() => ({ form: routineForm(cur, preset), deviceID: cur?.data.deviceID ?? "" }));
+  const [deviceID, setDeviceID] = useState(start.deviceID);
+  const [kept] = useState(() => keptForm("routine:" + (id ?? ""), start.form));
+  const [form, setForm] = useState<RoutineForm>(() => kept.begun ?? start.form);
+  useEffect(() => kept.keep(form), [kept, form]);
+  const onClose = () => { kept.drop(); closed(); };
+  const clash = useClash();
+  const parts = (f: RoutineForm, device: string) => ({ ...routineParts(f), Device: device });
+  const edit = compareEdit(parts(start.form, start.deviceID), parts(form, deviceID), cur ? parts(routineForm(cur), cur.data.deviceID ?? "") : parts(start.form, start.deviceID));
   const [error, setError] = useState<{ field: string; message: string }>();
   const [busy, setBusy] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [view, setView] = useState<View>("setup");
   const [choosingPage, setChoosingPage] = useState(false);
   const [pageQuery, setPageQuery] = useState("");
+  const [pageLimit, setPageLimit] = useState(PAGES);
   const { outline, titles } = useSyncExternalStore(client.subscribe, client.getState);
   const [databases, setDatabases] = useState<readonly RoutineDatabase[]>();
   const [properties, setProperties] = useState<{ databaseID: string; list: readonly RoutineProperty[] }>();
+  // „Nicht geladen“ ist nicht „gibt es nicht mehr“ (Astra Runde 2, E5-023)
+  const [unread, setUnread] = useState<{ databases?: boolean; properties?: boolean }>({});
+  const [attempt, retry] = useState(0);
   const now = useNow(60_000);
   const cal = calendarStore();
   const rt = serverRuntime();
@@ -101,17 +124,19 @@ function RoutineEditorContent({ client, snap, id, preset, onClose, onNavigate }:
   useEffect(() => {
     if (!rowEvent || databases) return;
     let live = true;
-    void listRoutineDatabases(client).then((list) => { if (live) setDatabases(list); }, () => { if (live) setDatabases([]); });
+    setUnread((u) => ({ ...u, databases: false }));
+    void listRoutineDatabases(client).then((list) => { if (live) setDatabases(list); }, () => { if (live) setUnread((u) => ({ ...u, databases: true })); });
     return () => { live = false; };
-  }, [rowEvent, databases, client]);
+  }, [rowEvent, databases, client, attempt]);
   const watched = form.start === "row.changed" ? form.databaseID : ANY;
   useEffect(() => {
     if (!watched) return;
     let live = true;
-    void loadRoutineProperties(client, watched).then((list) => { if (live) setProperties({ databaseID: watched, list: list ?? [] }); }, () => { if (live) setProperties({ databaseID: watched, list: [] }); });
+    setUnread((u) => ({ ...u, properties: false }));
+    void loadRoutineProperties(client, watched).then((list) => { if (live) setProperties({ databaseID: watched, list: list ?? [] }); }, () => { if (live) setUnread((u) => ({ ...u, properties: true })); });
     return () => { live = false; };
     // die Gliederung ändert sich bei jeder Eingabe im Workspace; die Properties einer Datenbank hängen nicht daran
-  }, [watched, client]);
+  }, [watched, client, attempt]);
 
   const props = properties && properties.databaseID === watched ? properties.list : undefined;
   const property = props?.find((p) => p.id === form.propertyID);
@@ -123,13 +148,13 @@ function RoutineEditorContent({ client, snap, id, preset, onClose, onNavigate }:
     { id: ANY, label: "Any database" },
     ...(databases ?? []).map((d) => ({ id: d.id, label: d.title })),
     ...(form.databaseID && databases && !databases.some((d) => d.id === form.databaseID) ? [{ id: form.databaseID, label: "Removed database" }] : []),
-    ...(form.databaseID && !databases ? [{ id: form.databaseID, label: "…" }] : []),
+    ...(form.databaseID && !databases ? [{ id: form.databaseID, label: unread.databases ? "Selected database" : "…" }] : []),
   ];
   const propertyOptions = [
     { id: ANY, label: "Any property" },
     ...(props ?? []).map((p) => ({ id: p.id, label: p.name })),
     ...(form.propertyID && props && !property ? [{ id: form.propertyID, label: "Removed property" }] : []),
-    ...(form.propertyID && !props ? [{ id: form.propertyID, label: "…" }] : []),
+    ...(form.propertyID && !props ? [{ id: form.propertyID, label: unread.properties ? "Selected property" : "…" }] : []),
   ];
   const becomesOptions = becomes.kind === "options"
     ? [{ id: ANY, label: "Any value" }, ...becomes.options.map((o) => ({ id: o, label: o })), ...(form.equals && !becomes.options.some((o) => o.toLocaleLowerCase() === form.equals.toLocaleLowerCase()) ? [{ id: form.equals, label: form.equals }] : [])]
@@ -147,18 +172,20 @@ function RoutineEditorContent({ client, snap, id, preset, onClose, onNavigate }:
     ...(chosen ? [{ id: chosen, label: chosenGone ? "Removed page" : titles.get(chosen) || "Untitled" }] : []),
     { id: CHOOSE, label: "Choose a page…" },
   ];
+  // Gleichnamige Seiten unterscheidet, wo sie liegen; alle sind erreichbar (Astra Runde 2, E5-022).
   const pageMatches = useMemo(() => {
-    if (!choosingPage || !outline) return [];
+    if (!choosingPage || !outline) return { list: [], more: false };
     const needle = pageQuery.trim().toLocaleLowerCase();
-    const out: { id: string; title: string }[] = [];
+    const out: { id: string; title: string; path: string }[] = [];
     for (const pid of Object.keys(outline.nodes)) {
       if (outline.nodes[pid]?.kind !== "page" || pid === chosen) continue;
       const title = titles.get(pid) || "Untitled";
-      if (title.toLocaleLowerCase().includes(needle)) out.push({ id: pid, title });
-      if (out.length === 6) break;
+      if (!title.toLocaleLowerCase().includes(needle)) continue;
+      if (out.length === pageLimit) return { list: out, more: true };
+      out.push({ id: pid, title, path: pagePath(outline, titles, pid) });
     }
-    return out;
-  }, [choosingPage, outline, titles, pageQuery, chosen]);
+    return { list: out, more: false };
+  }, [choosingPage, outline, titles, pageQuery, chosen, pageLimit]);
 
   // Zweimal Enter kommt an, bevor der Knopf gesperrt gezeichnet ist: ohne die Sperre entstünden zwei Routinen.
   const saving = useRef(false);
@@ -169,17 +196,33 @@ function RoutineEditorContent({ client, snap, id, preset, onClose, onNavigate }:
       setView("setup");
       return setError(problem);
     }
+    // Die Suche steht noch offen: Gespeichert würde still die vorige Wahl (Astra Runde 2, E5-005).
+    if (choosingPage && showsResult) {
+      setView("setup");
+      return setError({ field: "resultPage", message: "Press Use on a page, or choose another result page." });
+    }
+    // Woanders gelöscht: Speichern legte sonst eine neue an (E5-003).
+    if (id && !cur) {
+      setView("setup");
+      return setError({ field: "form", message: "This routine was removed. Copy what you need, then close this form." });
+    }
+    const both = cur && clash(edit.clashes, parts(routineForm(cur), cur.data.deviceID ?? ""));
+    if (both) {
+      setView("setup");
+      return setError({ field: "form", message: both });
+    }
+    if (cur && !edit.changed.length) return onClose();
     saving.current = true;
     setBusy(true);
     const done = cur
-      ? client.agents({ op: "updateSchedule", id: cur.id, patch: { ...routinePatch(form, cur, withAgent), ...(deviceID !== (cur.data.deviceID ?? "") ? { deviceID: deviceID || null } : {}) } })
+      ? client.agents({ op: "updateSchedule", id: cur.id, patch: { ...routineEdit(form, cur, withAgent, edit.changed.filter((p): p is RoutinePart => p !== "Device")), ...(edit.changed.includes("Device") ? { deviceID: deviceID || null } : {}) } })
       : client.agents({ op: "createSchedule", ...routineCreate(form, withAgent), ...(deviceID ? { deviceID } : {}) });
     done.then(onClose, (e: unknown) => { saving.current = false; setBusy(false); setView("setup"); setError({ field: fieldOfError(message(e)), message: message(e) }); });
   };
 
   return (
     <>
-      <BasedInlineForm onClose={onClose} title={id ? "Edit routine" : "New routine"} busy={busy} testID="team-routine-form" onSubmit={save}
+      <BasedInlineForm onClose={onClose} title={id ? "Edit routine" : "New routine"} busy={busy} unsaved={edit.changed.length > 0} testID="team-routine-form" restored={!!kept.begun} onSubmit={save}
         actions={<>
           {id ? <BasedButton label="Remove routine" variant="danger" onClick={() => setRemoving(true)} disabled={busy} /> : null}
           <BasedButton label="Cancel" variant="ghost" onClick={onClose} disabled={busy} />
@@ -198,7 +241,7 @@ function RoutineEditorContent({ client, snap, id, preset, onClose, onNavigate }:
                     <strong title={h.why}>{h.why}</strong>
                     <span className="t-desc" title={h.result}>{h.label} · {h.when}{h.result ? ` · ${h.result}` : ""}</span>
                   </span>
-                  <BasedButton label="Open" variant="ghost" ariaLabel={`Open run: ${h.why}`} onClick={() => { onClose(); onNavigate({ name: "agent", id: h.runID }); }} />
+                  <BasedButton label="Open" variant="ghost" ariaLabel={`Open run: ${h.why}`} onClick={() => onNavigate({ name: "agent", id: h.runID })} />
                 </li>
               ))}
             </ul>
@@ -216,6 +259,10 @@ function RoutineEditorContent({ client, snap, id, preset, onClose, onNavigate }:
               {form.start === "row.changed" && form.databaseID ? <BasedPicker label="Property" options={propertyOptions} value={form.propertyID} onChange={(v) => set({ propertyID: v, equals: "" })} defaultValue={ANY} testID="routine-property" /> : null}
               {form.start === "row.changed" && form.propertyID && becomes.kind === "options" ? <BasedPicker label="Becomes" options={becomesOptions} value={becomesValue} onChange={(v) => set({ equals: v })} defaultValue={ANY} testID="routine-becomes" /> : null}
             </div>
+            {(rowEvent && unread.databases) || (watched && unread.properties) ? <p className="t-desc routine-text" role="alert">
+              Could not load {rowEvent && unread.databases ? "the databases" : "the properties"}. What is chosen stays.{" "}
+              <BasedButton label="Try again" variant="ghost" onClick={() => retry((n) => n + 1)} />
+            </p> : null}
             {form.start === "other" ? <p className="t-desc routine-text">This routine starts on an event from a newer version of Based. You can change everything else here; what starts it stays as it is.</p> : null}
             {form.start === "row.changed" && !form.databaseID ? <p className="t-desc routine-text">It starts when any value or the title of a row changes. Choose a database to watch one property.</p> : null}
             {form.start === "schedule" ? (
@@ -234,7 +281,7 @@ function RoutineEditorContent({ client, snap, id, preset, onClose, onNavigate }:
                 {calendars.loaded && calendars.calendars.length === 0 ? (
                   <p className="t-desc team-note routine-text" data-testid="routine-no-calendar">
                     To include events from an external calendar, connect it on this device.{" "}
-                    <BasedButton label="Connect a calendar" variant="ghost" onClick={() => { onClose(); onNavigate({ name: "settings", page: "my-connections" }); }} />
+                    <BasedButton label="Connect a calendar" variant="ghost" onClick={() => onNavigate({ name: "settings", page: "my-connections" })} />
                   </p>
                 ) : null}
               </>
@@ -255,7 +302,7 @@ function RoutineEditorContent({ client, snap, id, preset, onClose, onNavigate }:
                 {mailAccounts === 0 ? (
                   <p className="t-desc team-note routine-text" data-testid="routine-no-mail">
                     No mail account is connected, so this routine does not start yet.{" "}
-                    <BasedButton label="Connect mail" variant="ghost" onClick={() => { onClose(); onNavigate({ name: "settings", page: "my-connections" }); }} />
+                    <BasedButton label="Connect mail" variant="ghost" onClick={() => onNavigate({ name: "settings", page: "my-connections" })} />
                   </p>
                 ) : null}
               </>
@@ -277,19 +324,20 @@ function RoutineEditorContent({ client, snap, id, preset, onClose, onNavigate }:
               <>
                 <div className="routine-pickers">
                   <BasedPicker label="Result" options={resultOptions} value={choosingPage ? CHOOSE : form.resultPage} defaultValue={NO_RESULT_PAGE} testID="routine-result-page"
-                    onChange={(v) => { if (v === CHOOSE) setChoosingPage(true); else { setChoosingPage(false); set({ resultPage: v }); } }} />
+                    onChange={(v) => { setError(undefined); if (v === CHOOSE) setChoosingPage(true); else { setChoosingPage(false); set({ resultPage: v }); } }} />
                 </div>
                 {choosingPage ? (
                   <>
-                    <BasedField label="Find a page" type="search" value={pageQuery} onChange={setPageQuery} autoFocus />
+                    <BasedField label="Find a page" type="search" value={pageQuery} onChange={(v) => { setPageQuery(v); setPageLimit(PAGES); setError(undefined); }} autoFocus {...err("resultPage")} />
                     <ul className="group routine-runs" aria-label="Pages" data-testid="routine-result-pages">
-                      {pageMatches.map((pg) => (
+                      {pageMatches.list.map((pg) => (
                         <li key={pg.id} className="row">
-                          <span className="grow team-text"><strong title={pg.title}>{pg.title}</strong></span>
-                          <BasedButton label="Use" variant="ghost" ariaLabel={`Use page ${pg.title}`} onClick={() => { setChoosingPage(false); setPageQuery(""); set({ resultPage: pg.id }); }} />
+                          <span className="grow team-text"><strong title={pg.title}>{pg.title}</strong>{pg.path ? <span className="t-desc" title={pg.path}>{pg.path}</span> : null}</span>
+                          <BasedButton label="Use" variant="ghost" ariaLabel={`Use page ${pg.title}${pg.path ? ` in ${pg.path}` : ""}`} onClick={() => { setChoosingPage(false); setPageQuery(""); set({ resultPage: pg.id }); }} />
                         </li>
                       ))}
-                      {pageMatches.length === 0 ? <li className="row"><span className="t-desc">No page matches.</span></li> : null}
+                      {pageMatches.more ? <li className="row"><BasedButton label="Show more pages" variant="ghost" onClick={() => setPageLimit((n) => n * 4)} /></li> : null}
+                      {pageMatches.list.length === 0 ? <li className="row"><span className="t-desc">No page matches.</span></li> : null}
                     </ul>
                   </>
                 ) : (

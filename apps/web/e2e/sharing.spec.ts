@@ -76,6 +76,27 @@ async function newPage(page: Page, title: string, text: string) {
   await page.keyboard.type(text);
 }
 
+/** Ein Browser, der die Zwischenablage nicht hergibt. */
+const noClipboard = (page: Page) => page.evaluate(() => {
+  const no = () => Promise.reject(new Error("denied"));
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: no, write: no } });
+  document.execCommand = () => false;
+});
+
+/** Dann steht die ganze Adresse zum Markieren da, in jeder Größe. */
+async function copyByHand(page: Page, theme: "light" | "dark", browserName: string) {
+  const link = page.getByRole("dialog").getByTestId("share-copy-by-hand");
+  await expect(link).toHaveText(/\/s\/bdl_/);
+  expect(await link.evaluate((el) => getComputedStyle(el).userSelect)).not.toBe("none");
+  const before = page.viewportSize()!;
+  for (const [width, height] of [[1280, 820], [900, 600], [1728, 1000]] as const) {
+    await page.setViewportSize({ width, height });
+    await expect(link).toBeInViewport({ ratio: 1 });
+    if (browserName === "chromium") await page.screenshot({ path: join(screens, `web-share-by-hand-${theme}-${width}.png`) });
+  }
+  await page.setViewportSize(before);
+}
+
 test("Veröffentlichen → /p/<id> ohne Token lesbar → zurückziehen → 404", async ({ browser, baseURL, browserName }) => {
   test.setTimeout(120_000);
   const a = await deviceOn(browser, baseURL!);
@@ -114,6 +135,9 @@ test("Veröffentlichen → /p/<id> ohne Token lesbar → zurückziehen → 404",
   await a.keyboard.press("ControlOrMeta+Enter");
   await expect(dialog.getByTestId("share-status")).toHaveText(/Link copied|link/i);
   if (browserName === "chromium") await a.screenshot({ path: join(screens, "web-share-light.png") });
+  await noClipboard(a);
+  await dialog.getByRole("button", { name: /^Copy link/ }).click();
+  await copyByHand(a, "light", browserName);
 
   await dialog.getByRole("radio", { name: "Publish" }).click();
   await dialog.getByRole("button", { name: "Publish", exact: true }).click();
@@ -168,6 +192,15 @@ test("dunkel: Panel und veröffentlichte Seite; ohne Server ein ehrlicher Hinwei
   await dialog.getByRole("button", { name: "Publish", exact: true }).click();
   const published = (await dialog.getByTestId("share-published-url").textContent({ timeout: 10_000 }))!.trim();
   if (browserName === "chromium") await d.screenshot({ path: join(screens, "web-share-dark.png") });
+  // Unter „Publish“ steht die Adresse schon da, unter „Share“ kommt sie dazu.
+  await noClipboard(d);
+  await dialog.getByRole("button", { name: /^Copy link/ }).click();
+  await expect(dialog.getByTestId("share-status")).toHaveText(/Couldn't copy/);
+  await expect(dialog.getByText(published, { exact: true })).toHaveCount(1);
+  await dialog.getByRole("radio", { name: "Share", exact: true }).click();
+  await dialog.getByRole("button", { name: /^Copy link/ }).click();
+  await d.getByRole("button", { name: "Create and copy link" }).click();
+  await copyByHand(d, "dark", browserName);
 
   const guest = await browser.newContext({ viewport: { width: 1024, height: 700 }, colorScheme: "dark" });
   const g = await guest.newPage();

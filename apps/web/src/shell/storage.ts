@@ -66,6 +66,8 @@ let syncCache: SyncConfig | undefined;
 /** BSD-235: im Gast-Tab nie den Klartext-Eintrag des Besitzers aus localStorage übernehmen (und dort löschen). */
 let noMigrate = false;
 let syncWrite: Promise<void> = Promise.resolve();
+/** Zählt jede Änderung: Ein Lesen, das davor begann, gilt danach nicht mehr (Astra, E16-007). */
+let syncRev = 0;
 const syncListeners = new Set<() => void>();
 /**
  * Merkzettel (kein Geheimnis, nur ja/nein): In der verschlüsselten Ablage liegt ein Sync-Server. Lässt sie sich beim
@@ -89,6 +91,7 @@ export const syncConfig = {
   /** Erst nach dem Speichern im Tresor gilt die Wahl und erfahren es die Abonnenten (beide Stände, 12.12.2026). */
   save: (c: SyncConfig | undefined): Promise<void> => {
     const value = c ? { ...c } : undefined;
+    syncRev += 1;
     const write = syncWrite.then(async () => {
       await secretStore().setSync(value);
       noteSync(value);
@@ -102,6 +105,7 @@ export const syncConfig = {
   set: (c: SyncConfig | undefined) => {
     const value: SyncConfig | undefined = c?.url ? { url: c.url, token: c.token, ...(c.collab === undefined ? {} : { collab: c.collab }) } : undefined;
     syncCache = value;
+    syncRev += 1;
     syncWrite = syncWrite.then(async () => { await secretStore().setSync(value); noteSync(value); syncUnread = false; }).catch(() => undefined);
   },
   /** Wartet, bis die letzte Änderung verschlüsselt in IndexedDB liegt (vor dem Verbinden: sonst kann ein schnelles
@@ -109,14 +113,18 @@ export const syncConfig = {
   flush: (): Promise<void> => syncWrite,
   /** Aus IndexedDB lesen (beim Start und wenn dieser Tab den Store übernimmt – ein anderer Tab kann ihn geändert haben). */
   async load(): Promise<SyncConfig | undefined> {
+    await syncWrite;
+    const rev = syncRev;
     try {
-      await syncWrite;
       const s = secretStore();
       if (!noMigrate) await s.migrate(storage());
-      syncCache = await s.getSync();
+      const read = await s.getSync();
+      if (rev !== syncRev) return this.load();
+      syncCache = read;
       syncUnread = false;
       noteSync(syncCache);
     } catch {
+      if (rev !== syncRev) return this.load();
       // IndexedDB nicht nutzbar (manche privaten Fenster): alter Eintrag gilt für diese Sitzung
       const v = read<Partial<SyncConfig> | undefined>("based.sync", undefined);
       syncCache = v?.url ? { url: v.url, token: v.token ?? "" } : syncCache;
@@ -320,10 +328,19 @@ export const weekStartPref = {
   },
 };
 
+// Ein anderes Fenster hat eine Einstellung geändert: neu lesen und zeichnen, sonst überschriebe die nächste Änderung
+// hier die von dort (Astra, E16-015: zwei ausgeblendete Kalender).
+const devicePrefs = new Map<string, () => void>();
+globalThis.window?.addEventListener?.("storage", (e) => {
+  if (e.key === null) devicePrefs.forEach((again) => again());
+  else devicePrefs.get(e.key)?.();
+});
+
 /** Einfache Einstellung pro Gerät mit Benachrichtigung (für useSyncExternalStore). */
 function devicePref<T>(key: string, fallback: T, valid: (v: unknown) => v is T) {
   const listeners = new Set<() => void>();
   let cache: { v: T } | undefined;
+  devicePrefs.set(key, () => { cache = undefined; listeners.forEach((fn) => fn()); });
   return {
     get: (): T => {
       if (!cache) {
@@ -454,6 +471,10 @@ export const devViewPref = {
 /** Only opaque ids here. Feed URLs and account settings remain in the credential vault. */
 export const hiddenCalendarIDs = devicePref<string[]>("based.calendar.hidden", [],
   (v): v is string[] => Array.isArray(v) && v.every((id) => typeof id === "string"));
+
+/** Verbundene Kalender mit Schreibrecht, wie sie zuletzt da waren: fehlt einer, sagt „New event“ es, statt still einen anderen zu nehmen. */
+export const knownCalendars = devicePref<{ id: string; name: string }[]>("based.calendar.known", [],
+  (v): v is { id: string; name: string }[] => Array.isArray(v) && v.every((c) => typeof (c as { id?: unknown } | null)?.id === "string" && typeof (c as { name?: unknown }).name === "string"));
 
 export const calendarViewPref = devicePref<string>("based.calendar.view", "", (v): v is string =>
   typeof v === "string" && ["day","week","month","year","list"].includes(v));

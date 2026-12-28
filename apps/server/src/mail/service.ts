@@ -1082,6 +1082,13 @@ export class MailService implements MailApi {
     return configuredClient();
   }
 
+  /** Für Google Contacts: der Client des Servers, sonst der eines schon verbundenen Gmail-Kontos. Nur im Server. */
+  knownGoogleClient() {
+    if (this.closed) return configuredClient();
+    const grant = configuredClient() ? undefined : this.store.accounts().map((a) => this.grantOf(a)).find((g) => g !== undefined);
+    return grant ? { client_id: grant.client_id, client_secret: grant.client_secret } : configuredClient();
+  }
+
   gmailConfigured(accountID?: string): boolean {
     return !!this.googleClient(accountID);
   }
@@ -1792,7 +1799,7 @@ export class MailService implements MailApi {
       await this.submit(account, compose, recipients, undefined);
       asked = true;
     }
-    if (!asked) throw new MailError("The list did not accept the request. Try again later, or use the link in the message.", 502);
+    if (!asked) throw Object.assign(new MailError("The list did not accept the request. Try again later, or use the link in the message.", 502), { notSent: true });
     this.marks.noteUnsubscribed(m.accountId, list.id);
     this.bump();
     return this.unsubscribeInfo(m.accountId, list)!;
@@ -1846,6 +1853,9 @@ export class MailService implements MailApi {
       return { ...info, answer };
     }
   }
+
+  /** Stand einer Einladung, wie `answerInvite` ihn zuletzt gab. */
+  async invite(messageId: string): Promise<MailInvite> { return (await this.inviteOf(messageId)).info; }
 
   async linkInvite(messageId: string, eventId: string | null): Promise<MailInvite> {
     const { m, invite, key } = await this.inviteOf(messageId);
@@ -2486,7 +2496,7 @@ export class MailService implements MailApi {
       await this.transport.sendMail(creds, { from: account.email, to: recipients, raw: Buffer.concat([Buffer.from(head.join("\r\n") + "\r\n"), source]) });
     } catch (e) {
       this.log.warning("mail: redirect failed", { kind: e instanceof MailTransportError ? e.kind : "other" });
-      throw describeFailure(e, account, 502);
+      throw Object.assign(describeFailure(e, account, 502), definitelyNotSent(e) ? { notSent: true } : {});
     }
     this.log.info("mail: redirected", { recipients: recipients.length });
   }

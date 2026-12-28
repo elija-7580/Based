@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ASSET_URL_PREFIX } from "@based/editor";
 import { COVER_GRADIENT_COUNT, COVER_HEIGHT_MAX, COVER_HEIGHT_MIN, coverHeight, setCoverHeight, pageCover, setCoverPosition, setPageCover, setPageIconImage, type CoverAsset, type PageCoverValue, type WorkspaceStore } from "@based/core";
 import { assets } from "../assetBridge.js";
-import { BasedButton } from "@based/ui/astryx";
+import { BasedButton, BasedField } from "@based/ui/astryx";
 
 /** Farben fürs Cover: nur Töne, für die es Tokens gibt (Status-Tönungen); weitere Farben/Verläufe sind eine Designfrage. */
 export const COVER_COLORS: { id: string; label: string; css: string }[] = [
@@ -35,15 +35,15 @@ export function coverBackground(c: PageCoverValue): string | undefined {
 /** Bild-URL für ein Asset bzw. einen Link (Assets werden lokal aufgelöst). */
 export function useImageURL(src: { asset: CoverAsset } | { url: string } | undefined): string | undefined {
   const key = src ? ("asset" in src ? "a:" + src.asset.id : "u:" + src.url) : "";
-  const [url, setURL] = useState<string | undefined>();
+  const [loaded, setLoaded] = useState<{ key: string; url: string }>();
   useEffect(() => {
-    if (!src) { setURL(undefined); return; }
-    if ("url" in src) { setURL(src.url); return; }
+    if (!src || "url" in src) return;
     let alive = true;
-    void assets()?.resolveFileUrl(ASSET_URL_PREFIX + src.asset.id).then((u) => { if (alive) setURL(u); }, () => undefined);
+    void assets()?.resolveFileUrl(ASSET_URL_PREFIX + src.asset.id).then((u) => { if (alive && u) setLoaded({ key, url: u }); }, () => undefined);
     return () => { alive = false; };
   }, [key]); // src steckt vollständig in key
-  return url;
+  // Solange das neue Bild fehlt (oder nicht kommt), steht nie das vorige da.
+  return src && "url" in src ? src.url : loaded?.key === key ? loaded.url : undefined;
 }
 
 async function uploadImage(file: File): Promise<CoverAsset | undefined> {
@@ -56,44 +56,59 @@ async function uploadImage(file: File): Promise<CoverAsset | undefined> {
 export function CoverPicker({ store, pageID, onClose, hasCover }: { store: WorkspaceStore; pageID: string; onClose: () => void; hasCover: boolean }) {
   const [link, setLink] = useState("");
   const file = useRef<HTMLInputElement>(null);
-  const set = (c: PageCoverValue | undefined) => { setPageCover(store, pageID, c); onClose(); };
+  const box = useRef<HTMLDivElement>(null);
+  /** Zählt jede Wahl: ein Bild, das noch hochlädt, überschreibt keine spätere und kommt nach dem Schließen nicht mehr. */
+  const choice = useRef(0);
+  useEffect(() => () => { choice.current++; }, []);
+  const set = (c: PageCoverValue | undefined) => { choice.current++; setPageCover(store, pageID, c); onClose(); };
   const [upload, setUpload] = useState<"busy" | "failed">();
   useEffect(() => {
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    // Ein Klick daneben schließt wie bei jedem Menü; der Knopf, der es öffnet, steht im selben Bereich und schaltet selbst um.
+    const outside = (e: PointerEvent) => { if (!box.current?.parentElement?.contains(e.target as Node)) onClose(); };
     window.addEventListener("keydown", esc);
-    return () => window.removeEventListener("keydown", esc);
+    document.addEventListener("pointerdown", outside);
+    return () => { window.removeEventListener("keydown", esc); document.removeEventListener("pointerdown", outside); };
   }, [onClose]);
   return (
-    <div className="cover-picker menu" role="dialog" aria-label="Cover" data-testid="cover-picker">
-      <p className="menu-foot t-meta">Color</p>
-      <div className="cover-swatches">
-        {COVER_COLORS.map((c) => <button key={c.id} type="button" className="cover-swatch" aria-label={c.label} style={{ background: c.css }} onClick={() => set({ color: { _0: c.id } })} />)}
+    <div ref={box} className="cover-picker menu" role="dialog" aria-label="Cover" data-testid="cover-picker">
+      <div className="cover-group">
+        <p className="t-meta">Color</p>
+        <div className="cover-swatches">
+          {COVER_COLORS.map((c) => <button key={c.id} type="button" className="cover-swatch" aria-label={c.label} style={{ background: c.css }} onClick={() => set({ color: { _0: c.id } })} />)}
+        </div>
       </div>
-      <p className="menu-foot t-meta">Gradient</p>
-      <div className="cover-swatches cover-gallery" role="group" aria-label="Gradients">
-        {Array.from({ length: COVER_GRADIENT_COUNT }, (_, i) => (
-          <button key={i} type="button" className="cover-swatch" aria-label={`Gradient ${i + 1}`} style={{ background: gradientCss(i) }} onClick={() => set({ gradient: { _0: i } })} />
-        ))}
+      <div className="cover-group">
+        <p className="t-meta">Gradient</p>
+        <div className="cover-swatches cover-gallery" role="group" aria-label="Gradients">
+          {Array.from({ length: COVER_GRADIENT_COUNT }, (_, i) => (
+            <button key={i} type="button" className="cover-swatch" aria-label={`Gradient ${i + 1}`} style={{ background: gradientCss(i) }} onClick={() => set({ gradient: { _0: i } })} />
+          ))}
+        </div>
       </div>
-      <button type="button" className="menu-item" onClick={() => file.current?.click()}>Upload image…</button>
       <input ref={file} type="file" accept="image/*" hidden data-testid="cover-file" onChange={async (e) => {
         const input = e.currentTarget, f = input.files?.[0];
         if (!f) return;
+        const mine = ++choice.current;
         setUpload("busy");
         try {
           const a = await uploadImage(f);
-          setUpload(undefined);
+          if (mine !== choice.current) return;
+          setUpload(a ? undefined : "failed");
           if (a) set({ asset: { _0: a } });
-        } catch { setUpload("failed"); }
+        } catch { if (mine === choice.current) setUpload("failed"); }
         // Sonst meldet der Browser dieselbe Datei beim nächsten Versuch nicht.
         finally { input.value = ""; }
       }} />
-      {upload ? <p className="menu-foot t-desc" role={upload === "failed" ? "alert" : "status"}>{upload === "failed" ? "Couldn’t save this image. Try again." : "Uploading…"}</p> : null}
+      {upload ? <p className="t-desc" role={upload === "failed" ? "alert" : "status"}>{upload === "failed" ? "Couldn’t save this image. Try again." : "Uploading…"}</p> : null}
       <form className="cover-link" onSubmit={(e) => { e.preventDefault(); if (/^https?:\/\//.test(link.trim())) set({ url: { _0: link.trim() } }); }}>
-        <input className="field" aria-label="Image link" placeholder="Paste an image link…" value={link} onChange={(e) => setLink(e.target.value)} />
+        <BasedField label="Image link" labelHidden placeholder="Paste an image link…" value={link} onChange={setLink} />
         <BasedButton type="submit" variant="ghost" label="Apply" />
       </form>
-      {hasCover ? <button type="button" className="menu-item danger" onClick={() => set(undefined)}>Remove cover</button> : null}
+      <div className="cover-actions">
+        <BasedButton label="Upload image…" onClick={() => file.current?.click()} />
+        {hasCover ? <BasedButton variant="ghost" label="Remove cover" onClick={() => set(undefined)} /> : null}
+      </div>
     </div>
   );
 }
@@ -113,18 +128,23 @@ export function PageCoverBand({ store, pageID, readOnly, position }: { store: Wo
   useEffect(() => {
     if (!editing) return;
     const key = (e: KeyboardEvent) => {
+      // Enter auf „Cancel“ drückt „Cancel“, nicht „Save position“.
+      if (e.defaultPrevented || (e.key === "Enter" && e.target instanceof Element && e.target.closest("button"))) return;
       if (e.key === "Escape") { e.preventDefault(); cancel(); }
       else if (e.key === "Enter") { e.preventDefault(); save(); }
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   });
-  const cancel = () => { setEditing(false); setDraft(undefined); setLiveHeight(undefined); };
+  /** Ein noch laufender Zug endet mit: sonst käme die verworfene Stelle beim Weiterziehen zurück. */
+  const letGo = () => { drag.current = undefined; resize.current = undefined; };
+  const cancel = () => { letGo(); setEditing(false); setDraft(undefined); setLiveHeight(undefined); };
   if (!cover) return null;
   const pos = draft ?? position;
   const scale = liveHeight ?? coverHeight(store, pageID);
   // Position und Höhe gehören zum Bearbeiten-Modus: „Save position“ speichert beides, „Cancel“ verwirft beides.
   const save = () => {
+    letGo();
     if (draft !== undefined) setCoverPosition(store, pageID, draft);
     if (liveHeight !== undefined) setCoverHeight(store, pageID, liveHeight);
     setEditing(false); setDraft(undefined); setLiveHeight(undefined);

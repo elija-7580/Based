@@ -355,7 +355,12 @@ export class BrainHost {
     for (const key of change.keys) {
       const { kind, id } = parseKey(key);
       if (kind !== "block") continue;
-      if (this.index) this.indexDirty.add(containingPage(this.store, id) ?? id);
+      if (this.index) {
+        this.indexDirty.add(containingPage(this.store, id) ?? id);
+        // Verschoben oder gelöscht: Auch die Seite, auf der er stand, enthält ihn nicht mehr.
+        const from = change.before?.get(key), was = from?.kind === "block" ? containingPage(this.store, id, change.before) : undefined;
+        if (was) this.indexDirty.add(was);
+      }
       // Ein Brain kommt über Sync oder Import dazu.
       if (!this.active && (this.store.blocks.get(id)?.props as { brain?: string } | undefined)?.brain) this.active = true;
     }
@@ -376,13 +381,17 @@ export function refusedDeleteNotice(titles: readonly string[], forever = false):
   return `${what}: the Agent Brain (About me, Memories, Skills) can't be ${forever ? "deleted" : "moved to the Trash"}. Its pages keep what your agents know.`;
 }
 
-/** Die Seite, auf der ein Block steht (die Seite selbst, wenn es eine ist). */
-function containingPage(store: WorkspaceStore, id: string): string | undefined {
-  let cur = store.blocks.get(id);
+/** Die Seite, auf der ein Block steht (die Seite selbst, wenn es eine ist); mit `before`: stand. */
+function containingPage(store: WorkspaceStore, id: string, before?: StoreChange["before"]): string | undefined {
+  const block = (at: string) => {
+    const old = before?.get(`block:${at}`);
+    return old?.kind === "block" ? old.data : store.blocks.get(at);
+  };
+  let cur = block(id);
   for (let i = 0; cur && i < 200; i++) {
     if (isPageLike(cur)) return cur.id;
     if (!cur.parent.startsWith("b:")) return undefined;
-    cur = store.blocks.get(cur.parent.slice(2));
+    cur = block(cur.parent.slice(2));
   }
   return undefined;
 }

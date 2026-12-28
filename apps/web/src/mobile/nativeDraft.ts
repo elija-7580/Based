@@ -43,7 +43,7 @@ export function useNativeDraft(client: StoreClient, key: string) {
     /** Der Tipp kam aus einem Feld, in dem noch steht, was hier schon ersetzt ist: ein zweites „Send“, bevor sich das Feld geleert hat. */
     stale: (from: number | undefined) => from !== undefined && from !== rev.current,
     /** Was die Hülle meldet: Text des Felds und wo die Hand steht. Zurück kommt die Nachricht mit Links. */
-    type: (value: string, to?: number) => { there.current = [value]; const next = editShownMentions(latest.current, value).text; write(next); if (to !== undefined) setCursor(to); return next; },
+    type: (value: string, to?: number) => { there.current = [value]; const next = editShownMentions(latest.current, value, to).text; write(next); if (to !== undefined) setCursor(to); return next; },
     /** Vorschläge für „@“, sonst nichts. */
     mentions: (rows: ReturnType<typeof nativeRows>): NativeRow[] | undefined => at === undefined ? undefined
       : found.hits.map((h) => rows.row({ id: `${h.type}:${h.id}`, title: h.title, detail: h.type === "run" ? "Agent run" : objectNoun(h.type), lead: symbolLead(OBJECT_ICON[h.type] ?? "link") },

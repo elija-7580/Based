@@ -19,9 +19,14 @@ describe("BSD-251 Verbindung für Coding und CLI-Verlauf", () => {
     expect(chooseConnection({ status: "running", url }, undefined, sync)).toEqual(waiting);
     expect(chooseConnection({ status: "running", url }, { url: "http://127.0.0.1:1", config: { url: "http://127.0.0.1:1", token: "old" } }, sync)).toEqual(waiting);
     expect(chooseConnection({ status: "running", url }, { url, config: { url, token: "l" } }, sync)).toEqual({ connection: { url, token: "l", source: "local" }, pending: false });
-    // Lokal aus oder Token nicht lesbar: dann gilt der Sync-Server
-    for (const [local, access] of [[{ status: "off" as const, url: undefined }, undefined], [{ status: "running" as const, url }, { url, config: undefined }]] as const) {
-      expect(chooseConnection(local, access, sync)).toEqual({ connection: { ...sync, source: "server" }, pending: false });
-    }
+    // Lokal aus: dann gilt der Sync-Server
+    expect(chooseConnection({ status: "off", url: undefined }, undefined, sync)).toEqual({ connection: { ...sync, source: "server" }, pending: false });
+  });
+
+  it("E2-007: ist der Zugang zum lokalen Server nicht lesbar, geht es nur auf Wunsch zum Sync-Server", () => {
+    const url = "http://127.0.0.1:47821", sync = { url: "https://based.example", token: "s" };
+    const local = { status: "running" as const, url }, access = { url, config: undefined };
+    expect(chooseConnection(local, access, sync)).toEqual({ connection: undefined, pending: false, unreachable: true });
+    expect(chooseConnection(local, access, sync, true)).toEqual({ connection: { ...sync, source: "server" }, pending: false });
   });
 });

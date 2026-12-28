@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Commit /tmp/out/* to the `ci-logs` branch (folder = $1) so build results can be read without the Actions UI.
 set -u
+# In Pull Requests ist GITHUB_SHA der Merge-Commit von GitHub; HEAD_SHA nennt den Stand des Branches.
+sha="${HEAD_SHA:-${GITHUB_SHA:-local}}"
 job="$1"
 git config user.name "ci-bot"
 git config user.email "ci-bot@users.noreply.github.com"
@@ -14,10 +16,10 @@ fi
 mkdir -p "$work/$job"
 rm -f "$work/$job"/*
 cp /tmp/out/* "$work/$job/" 2>/dev/null || true
-echo "${GITHUB_SHA:-local} $(date -u +%FT%TZ) run ${GITHUB_RUN_ID:-0}" > "$work/$job/commit.txt"
+echo "$sha $(date -u +%FT%TZ) run ${GITHUB_RUN_ID:-0}" > "$work/$job/commit.txt"
 cd "$work"
 git add -A
-git commit -qm "logs($job): ${GITHUB_SHA:-local}" || true
+git commit -qm "logs($job): $sha" || true
 for i in 1 2 3; do
   git push -q origin HEAD:ci-logs && break
   git pull -q --rebase origin ci-logs || true

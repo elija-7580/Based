@@ -3,7 +3,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { toMs, type NotificationData } from "@based/brain";
 import { BasedButton, BasedConfirm } from "@based/ui/astryx";
-import { ideaProgress, ideaRoute } from "../capture/filing.js";
+import { ideaProgress, ideaRoute, ideaRuleChanged } from "../capture/filing.js";
 import { syncConfig } from "../shell/storage.js";
 import { workspaceAPI } from "../home/BackgroundWork.js";
 import { meetingHost } from "../editorSlot.js";
@@ -89,12 +89,13 @@ export function ideaHint(data: NotificationData, connected: boolean, rule: IdeaR
 }
 
 // One request per server for rows opened in quick succession. Not longer: the rule may just have been set up.
-const rules = new WeakMap<NonNullable<ReturnType<typeof syncConfig.get>>, { at: number; rule: Promise<IdeaRuleState | undefined> }>();
+const rules = new WeakMap<NonNullable<ReturnType<typeof syncConfig.get>>, { at: number; rev: number; rule: Promise<IdeaRuleState | undefined> }>();
 function ideaRule(target: NonNullable<ReturnType<typeof syncConfig.get>>) {
   const hit = rules.get(target);
-  if (hit && Date.now() - hit.at < 2_000) return hit.rule;
+  const rev = ideaRuleChanged.get();
+  if (hit?.rev === rev && Date.now() - hit.at < 2_000) return hit.rule;
   const rule = workspaceAPI<IdeaRuleState>(target, ideaRoute).catch(() => undefined);
-  rules.set(target, { at: Date.now(), rule });
+  rules.set(target, { at: Date.now(), rev, rule });
   return rule;
 }
 
@@ -105,13 +106,14 @@ const accepted = new WeakMap<NonNullable<ReturnType<typeof syncConfig.get>>, Map
 export function IdeaStatus({ id, data, writable, revision, onFiling }: { id: string; data: NotificationData; writable: boolean; revision: number; onFiling?: () => void }) {
   const target = useSyncExternalStore(syncConfig.subscribe, syncConfig.get);
   const [rule, setRule] = useState<{ target: typeof target; rule: IdeaRuleState | undefined }>();
+  const ruleRev = useSyncExternalStore(ideaRuleChanged.subscribe, ideaRuleChanged.get);
   const unclaimed = !data.captureIdea?.runID && data.captureIdea?.status === "waiting";
   useEffect(() => {
     if (!target || !unclaimed) return;
     let live = true;
     void ideaRule(target).then(value => { if (live) setRule({ target, rule: value }); });
     return () => { live = false; };
-  }, [target, unclaimed]);
+  }, [target, unclaimed, ruleRev]);
   const hint = ideaHint(data, !!target, rule?.target === target ? rule?.rule : undefined);
   const [checking, setChecking] = useState<typeof target>();
   const [busy, setBusy] = useState(false);

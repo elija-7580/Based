@@ -21,6 +21,19 @@ function outline() {
 const isolatedTabs: TabsStorage = { load: () => undefined, save: () => undefined };
 
 describe("Seitenleisten-Zeilen", () => {
+  it("eigene Apps stehen ganz oben, klappen zu, fehlen beim Gast und ohne Apps", () => {
+    const o = { ...outline().o, apps: [{ id: "x1", name: "Sales", icon: "chart" }, { id: "x2", name: "Team", icon: "people" }] };
+    const kinds = (...a: Parameters<typeof flattenSidebar> extends [unknown, ...infer R] ? R : never) => flattenSidebar(o, ...a).map((r) => r.kind);
+    expect(kinds(new Set()).slice(0, 4)).toEqual(["header", "app", "app", "header"]);
+    expect(kinds(new Set(), new Set(["apps"])).slice(0, 2)).toEqual(["header", "header"]);
+    expect(kinds(new Set(), new Set(), { guest: true })).not.toContain("app");
+    expect(flattenSidebar({ ...o, apps: [] }, new Set())[0]).toMatchObject({ label: "Favorites" });
+  });
+
+  it("Adressen eigener Apps: App, Seite und gewählte Zeile kommen unverändert zurück", () => {
+    for (const r of [{ name: "apps" }, { name: "app", id: "a-1/x" }, { name: "app", id: "a", page: "p" }, { name: "app", id: "a", page: "p", row: "r ö" }] as Route[]) expect(routeFromHash("#" + routeToHash(r))).toEqual(r);
+  });
+
   it("zugeklappt: Abschnitte und oberste Seiten", () => {
     const { o, a, b, d } = outline();
     const rows = flattenSidebar(o, new Set());
@@ -307,6 +320,7 @@ function fakeWindow(hash = "") {
       pushState: (s: unknown, _: string, h: string) => { entries.splice(i + 1); entries.push({ state: s, hash: h }); i++; },
       back: () => { i--; listeners.forEach((f) => f()); },
       forward: () => { i++; listeners.forEach((f) => f()); },
+      go: (d: number) => { i += d; listeners.forEach((f) => f()); },
     },
     addEventListener: (_: string, f: () => void) => listeners.push(f),
   } as unknown as Window;
@@ -431,6 +445,34 @@ describe("Zurück führt dorthin, wo man herkam (22.12.2026)", () => {
     expect(h.route).toEqual({ name: "home" });
     expect(closed).toBe(2);
     over();
+  });
+
+  it("Zurück am Telefon schließt, was über der Ansicht liegt, auch vor dem ersten Eintrag; ohne etwas Offenes geht es hinaus", () => {
+    const { win, entries, popTo } = fakeWindow();
+    const h = new History(win, isolatedTabs);
+    let open = true, asked = 0;
+    const off = backSteps.cover(() => open ? { close: () => { open = false; } } : undefined);
+    h.setLeaveGuard({ needs: () => { asked += 1; return true; }, ask: () => undefined } as never);
+    h.keepOneBehind();
+    h.keepOneBehind();
+    expect(entries.map((e) => (e.state as { b: number }).b)).toEqual([0, 1]);
+    popTo(0);
+    expect(open).toBe(false);
+    expect(asked).toBe(0);
+    expect(h.route).toEqual({ name: "home" });
+    expect(entries).toHaveLength(2);
+    // Nichts mehr offen: der Halt hält nicht auf.
+    let left = 0;
+    win.history.back = () => { left += 1; };
+    popTo(0);
+    expect(left).toBe(1);
+    h.setLeaveGuard(undefined);
+    h.navigate(page("a"));
+    open = true;
+    popTo(0);
+    expect(h.route).toEqual(page("a"));
+    popTo(0);
+    off();
   });
 
   it("nach einem Neustart bleiben Tabs und Seite, aber nicht der Weg aus der vorigen Sitzung", () => {

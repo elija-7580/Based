@@ -96,15 +96,15 @@ function Playback({ client, file }: { client: StoreClient; file: File | NonNulla
 }
 
 function RecordingBar({ session, onStop }: { session: Recording; onStop: () => void }) {
-  const [now, setNow] = useState({ seconds: 0, paused: false });
+  const [now, setNow] = useState({ seconds: 0, paused: false, unkept: false });
   useEffect(() => {
-    const timer = setInterval(() => setNow({ seconds: Math.floor(session.elapsed()), paused: session.paused() }), 250);
+    const timer = setInterval(() => setNow({ seconds: Math.floor(session.elapsed()), paused: session.paused(), unkept: session.unkept() }), 250);
     return () => clearInterval(timer);
   }, [session]);
   // On the iPhone the same three parts stand on the Lock Screen while Based is hidden; its Stop ends up here.
   const stopFromPhone = useEffectEvent(onStop);
   useEffect(() => mirrorRecording(session, () => stopFromPhone()), [session]);
-  return <BasedRecordingBar testID="phone-recording" label={now.paused ? "Paused" : "Recording"} tone={now.paused ? "quiet" : "live"}
+  return <BasedRecordingBar testID="phone-recording" label={now.unkept ? "Only in memory. Stop to save" : now.paused ? "Paused" : "Recording"} tone={now.paused ? "quiet" : "live"}
     time={Math.floor(now.seconds / 60) + ":" + String(now.seconds % 60).padStart(2, "0")}
     action={<BasedButton variant="primary" label="Stop" icon={<Icon name="stop" />} onClick={onStop} />} />;
 }
@@ -134,7 +134,10 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
   const { text } = note, now = useRef(note);
   now.current = note;
   const [unkept, setUnkept] = useState({ text: false, file: false });
-  const keepText = (value: string) => { const lost = !unsent.write(value); setUnkept((is) => (is.text === lost ? is : { ...is, text: lost })); };
+  const keepText = (value: string) => {
+    unsent.write(value);
+    void unsent.kept().then((kept) => setUnkept((is) => (is.text === !kept ? is : { ...is, text: !kept })));
+  };
   const [picked, setPicked] = useState<File>();
   const mark = useRef(markOf(first));
   // Die Datei von vorhin kommt später als der Text. Bis dahin wartet „Save“, sonst ginge die Notiz ohne sie hinaus.
@@ -437,7 +440,7 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
     {slot ? createPortal(line, slot) : voice ? <div className="phone-capture-free">{line}</div> : null}
     <BasedToast open={filed && !voice} onClose={() => setFiled(false)} testID="phone-voice-saved"
       action={<BasedButton variant="ghost" label="Open" onClick={() => { setFiled(false); openInbox(); }} />}>Voice note saved to Inbox</BasedToast>
-    {panel && !native ? <BasedDialog open testID="phone-note" busy={busy} form title={panel === "text" ? (status?.persistent ? "Quick note" : "Temporary note") : panel === "queue" ? queueTitle : "Inbox"}
+    {panel && !native ? <BasedDialog open testID="phone-note" busy={busy} form title={panel === "text" ? (status?.persistent ? "Quick note" : "Temporary note") : panel === "queue" ? queueTitle : panel === "error" ? "No recording" : panel === "retry" ? "Not saved yet" : panel === "discard" ? "Discard note" : "Inbox"}
       onClose={close} {...(panel === "text" ? { onSubmit: submit } : {})}
       actions={panel === "text" ? <BasedButton variant="primary" label="Save" disabled={!text.trim()} onClick={submit} />
         : panel === "discard" ? <>
@@ -447,6 +450,10 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
         : panel === "retry" ? <>
             <BasedButton variant="ghost" label="Discard…" onClick={() => show("discard")} />
             <BasedButton variant="primary" label="Retry" onClick={() => void save(draft.current!)} />
+          </>
+        : panel === "error" ? <>
+            <BasedButton variant="secondary" label="Write a note" onClick={() => show("text")} />
+            <BasedButton variant="primary" label="Done" onClick={close} />
           </>
         : !busy ? <BasedButton variant="primary" label="Done" onClick={close} /> : null}>
       {temporary && panel !== "text" ? <span role="alert">Temporary storage. Notes may disappear on reload.</span> : null}

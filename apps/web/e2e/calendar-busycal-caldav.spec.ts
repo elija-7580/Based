@@ -88,6 +88,13 @@ test("An event in a connected calendar moves with the keyboard, duplicates with 
   await expect(page.getByTestId("calendar-toast")).toContainText("Event duplicated");
   await expect(planning).toHaveCount(2);
   expect((await files(page)).filter((ics) => ics.includes("SUMMARY:Planning"))).toHaveLength(2);
+  // Auch die Kopie im verbundenen Kalender geht mit ⌘Z wieder weg, der erste Termin bleibt; ⇧⌘Z holt sie zurück.
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(starts).toEqual([stamp(at(1, 10, 30))]);
+  await expect(planning).toHaveCount(1);
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await expect.poll(async () => (await starts()).length).toBe(2);
+  await expect(planning).toHaveCount(2);
 
   // Der Termin mit Wiederholung bleibt stehen: Umschalt+Pfeil zeigt keine Vorschau.
   // Nach dem Duplizieren lädt der Kalender neu: erst wenn die Serie wieder dasteht, zählt „End“ sie mit.

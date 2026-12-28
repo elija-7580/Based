@@ -5,7 +5,7 @@
 // des Besitzers. Admins arbeiten wie der Besitzer, Mitglieder sehen nur Freigegebenes. Der Server verschickt keine
 // Mail: Einladen und Zurücksetzen geben einen Einmal-Code, den man selbst weitergibt.
 import type { SyncConfig } from "../worker/protocol.js";
-import { call, failure, sessionFrom, thisDeviceName } from "./account.js";
+import { call, failure, NoAnswer, once, SecondFactorNeeded, sessionFrom, thisDeviceName } from "./account.js";
 import { rememberGuest } from "./guest.js";
 import { secretVault } from "./storage.js";
 
@@ -16,6 +16,8 @@ export interface Member { id: string; login: string; name: string; role: MemberR
   /** Adresse des Admins, mit dessen Einmal-Code dieses Konto zuletzt sein Passwort bekam. */
   codeBy?: string;
   twoFactor?: boolean;
+  /** Der zweite Faktor ist Pflicht und fehlt hier noch: Zeitpunkt, ab dem es ohne nicht mehr geht. */
+  twoFactorDue?: number;
   /** Mit dem Firmen-Login verbunden; `companyOnly`: hat gar kein eigenes Passwort. */
   companySignIn?: boolean; companyOnly?: boolean }
 export interface MemberInvite { id: string; kind: "invite" | "reset"; login: string; name: string; role: MemberRole; expiresAt: number }
@@ -48,7 +50,7 @@ export async function listMembers(server: SyncConfig): Promise<MemberList | unde
     members: rows(data.members).filter((m) => typeof m.id === "string" && typeof m.login === "string").map((m) => ({
       id: m.id as string, login: m.login as string, name: typeof m.name === "string" && m.name ? m.name : m.login as string, role: role(m.role),
       signedIn: typeof m.signedIn === "number" ? m.signedIn : 0, ...(typeof m.pages === "number" ? { pages: m.pages } : {}), ...(typeof m.shareUser === "string" && m.shareUser ? { shareUser: m.shareUser } : {}), ...(typeof m.codeBy === "string" && m.codeBy ? { codeBy: m.codeBy } : {}),
-      ...(m.twoFactor === true ? { twoFactor: true } : {}), ...(m.companySignIn === true ? { companySignIn: true } : {}), ...(m.companyOnly === true ? { companyOnly: true } : {}),
+      ...(m.twoFactor === true ? { twoFactor: true } : typeof m.twoFactorDue === "number" ? { twoFactorDue: m.twoFactorDue } : {}), ...(m.companySignIn === true ? { companySignIn: true } : {}), ...(m.companyOnly === true ? { companyOnly: true } : {}),
     })),
     invites: rows(data.invites).filter((c) => typeof c.id === "string" && typeof c.login === "string").map((c) => ({
       id: c.id as string, kind: c.kind === "reset" ? "reset" as const : "invite" as const, login: c.login as string, name: typeof c.name === "string" ? c.name : "",
@@ -61,12 +63,29 @@ export const inviteMember = (server: SyncConfig, login: string, as: MemberRole, 
   send<MemberCode>(server, "/members/v1/invites", { body: { login, role: as, ...(name?.trim() ? { name: name.trim() } : {}) } }, "Could not create the invitation.");
 export const revokeInvite = (server: SyncConfig, id: string) =>
   send<{ ok: true }>(server, "/members/v1/invites/" + encodeURIComponent(id), { method: "DELETE" }, "Could not withdraw the invitation.");
-export const setMemberRole = (server: SyncConfig, id: string, as: MemberRole) =>
-  send<{ signedOut: number }>(server, "/members/v1/accounts/" + encodeURIComponent(id) + "/role", { body: { role: as } }, "Could not change the role.");
+/** Was ein Konto anderen gegeben hat und ohne eigenen Schritt weiter gilt, wenn es entfernt wird oder die Rolle wechselt. */
+export interface Given {
+  accounts: { id: string; login: string; name: string; role: MemberRole }[];
+  /** `from`: das Recht gab es vorher schon, dieses Konto hat es nur erhöht. */
+  access: { person: string; login?: string; page: string; role: string; from?: string }[];
+}
+export interface EndGiven { accounts: string[]; access: boolean }
+/** `undefined`: ein älterer Server, der das nicht weiß. */
+export async function memberGiven(server: SyncConfig, id: string): Promise<Given | undefined> {
+  const r = await call(server.url, "/members/v1/accounts/" + encodeURIComponent(id) + "/given", { token: server.token });
+  if (r.status === 404 || r.status === 405) return undefined;
+  if (!r.ok) throw await failure(r, "Could not check what this person gave others.");
+  const data = await r.json() as { accounts?: Given["accounts"]; access?: Given["access"] };
+  return { accounts: Array.isArray(data.accounts) ? data.accounts : [], access: Array.isArray(data.access) ? data.access : [] };
+}
+const ending = (end: EndGiven | undefined) => (end ? { endAccounts: end.accounts, endAccess: end.access } : {});
+export const setMemberRole = (server: SyncConfig, id: string, as: MemberRole, end?: EndGiven) =>
+  send<{ signedOut: number }>(server, "/members/v1/accounts/" + encodeURIComponent(id) + "/role", { body: { role: as, ...ending(end) } }, "Could not change the role.");
 export const resetMemberPassword = (server: SyncConfig, id: string) =>
   send<MemberCode>(server, "/members/v1/accounts/" + encodeURIComponent(id) + "/reset", { body: {} }, "Could not create a reset code.");
-export const removeMember = (server: SyncConfig, id: string) =>
-  send<{ ok: true }>(server, "/members/v1/accounts/" + encodeURIComponent(id), { method: "DELETE" }, "Could not remove the member.");
+/** `end` nur, wenn etwas mitenden soll: ältere Server kennen allein DELETE. */
+export const removeMember = (server: SyncConfig, id: string, end?: EndGiven) =>
+  send<{ ok: true }>(server, "/members/v1/accounts/" + encodeURIComponent(id) + (end ? "/remove" : ""), end ? { body: ending(end) } : { method: "DELETE" }, "Could not remove the member.");
 
 export const changeOwnPassword = (server: SyncConfig, current: string, password: string, signOutOthers: boolean, secondFactor?: string) =>
   send<{ signedOut: number }>(server, "/members/v1/me/password", { body: { current, password, signOutOthers, secondFactor } }, "Could not change the password.");
@@ -85,14 +104,19 @@ const leaving = new Set<string>();
  * vor der Antwort aufs Abmelden – das ist dann kein entzogener Zugang.
  */
 export const signedOutHere = (token: string): boolean => leaving.has(token);
+const signedOut = new Set<string>();
+/** Hat sich die Person hier selbst abgemeldet? Was dabei verloren geht, stand schon in der Rückfrage (MemberAccount.tsx). */
+export const agreedToSignOut = (token: string): boolean => signedOut.has(token);
 /** Abmelden am Server. Kennt er die Anmeldung schon nicht mehr (401), ist das Ziel erreicht. */
 export async function signOutMember(server: SyncConfig): Promise<void> {
   leaving.add(server.token);
+  signedOut.add(server.token);
   try {
     const r = await call(server.url, "/members/v1/me/logout", { token: server.token, body: {} });
     if (!r.ok && r.status !== 401) throw await failure(r, "Could not sign out.");
   } catch (e) {
     leaving.delete(server.token);
+    signedOut.delete(server.token);
     throw e;
   }
 }
@@ -111,9 +135,15 @@ export async function deleteOwnAccount(server: SyncConfig, proof: { current: str
 
 /** Einladung oder Zurücksetzen einlösen: die Person setzt ihr Passwort, dieses Gerät ist danach angemeldet. */
 export async function joinWithCode(url: string, code: string, password: string, request?: typeof fetch, secondFactor?: string): Promise<SyncConfig> {
-  const r = await call(url, "/members/v1/join", { body: { code: code.trim(), password, device: thisDeviceName(), secondFactor }, ...(request ? { request } : {}) });
-  if (!r.ok) throw await failure(r, "Could not use this code.");
-  return sessionFrom(url, await r.json().catch(() => undefined));
+  return once(["join", url, code.trim()].join("\n"), async () => {
+    const r = await call(url, "/members/v1/join", { body: { code: code.trim(), password, device: thisDeviceName(), secondFactor }, ...(request ? { request } : {}) });
+    if (!r.ok) throw await failure(r, "Could not use this code.");
+    return sessionFrom(url, await r.json().catch(() => undefined));
+  }, async (e) => {
+    // Die Adresse steckt im Code, nur die Person kennt sie: Anmelden kann hier niemand für sie.
+    if (e instanceof NoAnswer || e instanceof SecondFactorNeeded) return undefined;
+    throw new Error("Your first try may have worked. Go back to sign in and use your email and the password you just chose.");
+  });
 }
 
 /** Tokens eines Mitglieds (`bdu_`): es sieht nur Freigegebenes, also kein Token für den Arbeitsbereich dieses Geräts. */

@@ -18,20 +18,23 @@ const TICK = 20_000;
 const RELOAD = 5 * 60_000;
 const STAY = 30_000;
 
-/** `localOnly`: die Erinnerung des Geräts ist aus, dann zählen nur Based-Termine mit eigener Zeit; verbundene Kalender werden dafür nicht geladen. */
-async function upcoming(client: StoreClient, fromMs: number, toMs: number, localOnly: boolean): Promise<CalendarEvent[]> {
+/** Je Quelle eine Antwort. `localOnly`: die Erinnerung des Geräts ist aus, dann zählen nur Based-Termine mit eigener Zeit; verbundene Kalender werden dafür nicht geladen. */
+function upcoming(client: StoreClient, fromMs: number, toMs: number, localOnly: boolean): Promise<CalendarEvent[]>[] {
   const store = calendarStore(), dav = caldavStore();
-  const parts = await Promise.allSettled([
+  return [
     client.agents<CalendarEvent[]>({ op: "calendarRange", fromMs, toMs, zone: deviceZone() }),
     ...(localOnly ? [] : [
       store.eventsBetween(fromMs, toMs).then((rows) => rows.filter((e) => e.calendarID !== LOCAL_CALENDAR.id)),
       dav.load().then(() => (dav.getState().accounts.length ? dav.eventsBetween(fromMs, toMs) : [])),
     ]),
-  ]);
+  ];
+}
+
+function shownOf(parts: Iterable<CalendarEvent[]>): CalendarEvent[] {
   const hidden = hiddenCalendarIDs.get();
   const map = new Map<string, CalendarEvent>();
-  for (const part of parts) if (part.status === "fulfilled" && Array.isArray(part.value)) {
-    for (const e of part.value) if (!e.calendarID || !hidden.includes(derivedID("visible-calendar", e.calendarID))) map.set(eventKey(e), e);
+  for (const part of parts) {
+    for (const e of part) if (!e.calendarID || !hidden.includes(derivedID("visible-calendar", e.calendarID))) map.set(eventKey(e), e);
   }
   return [...map.values()];
 }
@@ -51,20 +54,17 @@ export function EventReminders({ client, enabled, onOpen }: { client: StoreClien
   useEffect(() => {
     if (!enabled) return;
     let live = true;
-    let events: CalendarEvent[] = [];
+    /** Zuletzt gute Antwort je Quelle: eine langsame hält die eigenen Termine nicht auf. */
+    const parts = new Map<number, CalendarEvent[]>();
+    let round = 0;
     let loadedAt = 0;
     let since = Date.now() - TICK;
     const fired = new Set<string>();
-    const tick = async () => {
+    /** `from`: ab wann Fälliges zählt. Eine späte Antwort prüft ab ihrem Abruf; was schon gemeldet ist, steht in `fired`. */
+    const check = (from: number) => {
       const now = Date.now();
-      if (stale.current || now - loadedAt >= RELOAD) {
-        stale.current = false;
-        loadedAt = now;
-        events = await upcoming(client, now - 60_000, now + Math.max(lead, LONGEST_REMIND_MINUTES) * 60_000 + RELOAD + 2 * TICK, lead < 0).catch(() => events);
-        if (!live) return;
-      }
-      const due = dueReminders(events, lead, since, now, fired);
-      since = now;
+      const due = dueReminders(shownOf(parts.values()), lead, from, now, fired);
+      since = Math.max(since, now);
       for (const event of due) {
         fired.add(eventKey(event));
         const text = reminderText(event, now);
@@ -80,8 +80,22 @@ export function EventReminders({ client, enabled, onOpen }: { client: StoreClien
         }
       }
     };
-    void tick();
-    const timer = setInterval(() => void tick(), TICK);
+    const tick = () => {
+      const now = Date.now();
+      if (stale.current || now - loadedAt >= RELOAD) {
+        stale.current = false;
+        loadedAt = now;
+        const mine = ++round, from = since;
+        upcoming(client, now - 60_000, now + Math.max(lead, LONGEST_REMIND_MINUTES) * 60_000 + RELOAD + 2 * TICK, lead < 0).forEach((part, i) => void part.then((rows) => {
+          // Nur der jüngste Abruf zählt: eine alte Antwort kennt den eben angelegten Termin nicht.
+          if (!live || mine !== round || !Array.isArray(rows)) return;
+          parts.set(i, rows);
+          check(from);
+        }, () => undefined));
+      } else check(since);
+    };
+    tick();
+    const timer = setInterval(tick, TICK);
     return () => { live = false; clearInterval(timer); };
   }, [client, enabled, lead]);
   // Länger als ein gewöhnlicher Hinweis (4 s): eine Erinnerung soll man nicht verpassen, nur weil man gerade tippt.

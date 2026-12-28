@@ -150,7 +150,6 @@ function ComputerToolsSection({ client }: SettingsSectionProps) {
   if (s.status === "unavailable") {
     return <Group><Row label="Terminal command and connected folders" hint="Available in the Based desktop app." /></Group>;
   }
-  const chosen = target.trim() === "" || target === s.cli.target ? undefined : target.trim();
   return (
     <VStack gap={0}>
       <ToolCard
@@ -158,8 +157,8 @@ function ComputerToolsSection({ client }: SettingsSectionProps) {
         title="Terminal command"
         description={s.cli.installed ? `Type \`${PLACES.cliName}\` in Terminal to search, read and write pages.` : `Adds \`${PLACES.cliName}\` to Terminal: search, read and write pages from scripts and the command line.`}
         control={s.cli.installed
-          ? <BasedButton label="Uninstall" variant="ghost" disabled={s.cli.busy} onClick={() => void ls.uninstallCli(chosen ?? s.cli.target)} />
-          : <BasedButton label="Install…" disabled={s.cli.busy} onClick={() => void ls.installCli(chosen)} />}
+          ? <BasedButton label="Uninstall" variant="ghost" disabled={s.cli.busy} onClick={() => void ls.uninstallCli(s.cli.target)} />
+          : <BasedButton label="Install…" disabled={s.cli.busy} onClick={() => void ls.installCli(target.trim() || undefined)} />}
         details={
           <>
             {s.cli.installed

@@ -19,6 +19,7 @@ import { BUILD } from "../../shell/bugReport.js";
 import { connectionRefused, SYNC_LABEL, syncText } from "../../shell/syncText.js";
 import { appIdentity, appShellName, appShellPort, checkForUpdates, isMobileShell, isPhoneApp, isTauri, openExternal, type AppIdentity } from "../../desktop.js";
 import { GIVE_ONCE_URL, SPONSOR_URL } from "../../shell/support.js";
+import { goneReview } from "../../shell/goneOnServer.js";
 import { connectSync } from "../../shell/serverChange.js";
 import { liveTextOn } from "../../worker/protocol.js";
 import { anyDirtyDraft } from "../../shell/draftGuard.js";
@@ -30,6 +31,9 @@ import { localServer } from "../../desktop/localServer.js";
 import { WebDevices } from "../../desktop/TailnetGroup.js";
 import { isInvitation, linkLike, parsePairingLink, typingLink } from "../../shell/pairing.js";
 import { deviceDenied } from "../../shell/syncProblem.js";
+import { emptyTrashItems, trashItems, type TrashItem } from "../../shell/trashItems.js";
+import { useSnapshot } from "../../shell/useSnapshot.js";
+import { MacAccessSection } from "../../desktop/MacAccessSection.js";
 import { NotifyAboutSection, NotifyDeviceSection, NotifyMoreSection } from "./NotificationsSection.js";
 import { TriageSettings } from "../../inbox/TriageSettings.js";
 import { BackgroundWork } from "../../home/BackgroundWork.js";
@@ -41,6 +45,7 @@ import { weekStartForLocale } from "@based/core";
 import { Group, Note, Row, Value } from "./parts.js";
 import { BackupStatusRow } from "./BackupStatusRow.js";
 import { AccountGroup } from "./AccountGroup.js";
+import { useTwoFactorSetup } from "./TwoFactorSetup.js";
 import { sessionKey } from "./SignInSecurity.js";
 import { MembersGroup } from "./MembersGroup.js";
 import { CompanyLoginGroup } from "./CompanyLoginGroup.js";
@@ -126,7 +131,9 @@ const isCurrent = (config: { url: string; token: string }) => {
 /** Sync-Server (Sync v2): URL und Token; leer = nur auf diesem Gerät. */
 function SyncSection({ client, state, navigate }: SettingsSectionProps) {
   const status = state.status;
+  /** Firmen-Login oder die Pflicht zum zweiten Faktor geändert: das eigene Konto fragt neu, was es anbietet. */
   const [companyRevision, setCompanyRevision] = useState(0);
+  const [accountRevision, setAccountRevision] = useState(0);
   const saved = useSyncExternalStore(syncConfig.subscribe, syncConfig.get);
   // Der eigene lokale Server der Mac-App: Kopplung und Geräte stehen dort unter „This computer“, nicht zweimal.
   const own = useSyncExternalStore(localServer().subscribe, localServer().getState);
@@ -173,6 +180,7 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
   const typed = !connected && linkLike(url);
   const signingIn = byAccount && !ticket && !typed && !connected;
   const second = useSecondFactor();
+  const setup = useTwoFactorSetup((pass) => connect(false, pass));
   const companyName = useCompanyLabel(url, signingIn && !recover);
   const signedIn = (device: { url: string; token: string }) => {
     forgetCredentials();
@@ -195,11 +203,12 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
     setCode("");
     setRecover(false);
     second.reset();
+    setup.cancel();
     company.cancel();
   };
   useEffect(() => forgetCredentials(), [saved]);
   useInvitation((invitation) => {
-    if (saving || isGuest()) return;
+    if (isGuest()) return;
     setReview(false);
     if (connected || syncConfig.get()) {
       setError("This device is already connected. Nothing changed. To switch servers, disconnect first and create a new link.");
@@ -210,7 +219,7 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
     setURL("config" in invitation ? invitation.config.url : "");
     setToken("config" in invitation ? invitation.config.token : "");
     setByHand(false);
-  });
+  }, saving);
   const typeAddress = (input: string) => {
     if (!typingLink(url, input)) return changeAddress(input);
     forgetCredentials(); setToken(""); setURL(input); setError(undefined);
@@ -293,7 +302,7 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
       setError(input === "local" ? "Could not connect to the local server. Check its status below." : checking && error instanceof Error ? error.message : "Could not apply sync settings. Check device storage and reload to see the saved connection.");
     } finally { setSaving(false); }
   };
-  const connect = (confirmed = false) => {
+  const connect = (confirmed = false, pass?: string) => {
     if (connected || saving) return;
     if (linkLike(url)) return changeAddress(url);
     if (!signingIn && isInvitation(token) && !confirmed) {
@@ -310,8 +319,9 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
       // Erst die Adresse prüfen (HTTPS oder Tailnet), dann das Passwort schicken; verbunden wird mit dem Geräte-Token.
       void (async () => {
         const server = joinTarget(form.config).url;
-        return recover ? recoverAccount(server, login, code, password, undefined, second.value) : signIn(server, login, password, undefined, second.value);
-      })().then((device) => { setSaving(false); signedIn(device); }, (e: unknown) => { setSaving(false); setError(second.explain(e, "Could not sign in.") || undefined); });
+        const proof = pass ?? second.value;
+        return recover ? recoverAccount(server, login, code, password, undefined, proof) : signIn(server, login, password, undefined, proof);
+      })().then((device) => { setSaving(false); signedIn(device); }, (e: unknown) => { setSaving(false); if (setup.begin(form.config.url, e)) return; setError(second.explain(e, "Could not sign in.") || undefined); });
       return;
     }
     const r = validateSyncForm({ url, token });
@@ -349,6 +359,11 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
           <Value testID="sync-storage-warning">{status.storageWarnings.join(" ")}</Value>
         </Row>
       ) : null}
+      {status.goneOnServer?.length ? (
+        <Row label="Deleted on the server" hint="You changed this here while this device was offline. It stays only on this device until you decide.">
+          <BasedButton label={`Review ${status.goneOnServer.length}`} onClick={goneReview.open} testID="sync-gone-review" />
+        </Row>
+      ) : null}
       {status.clockSkew !== undefined ? (
         <Row label="Clock" hint="Using server time. Enable automatic date and time on this device.">
           <Value testID="sync-clock-skew">{clockSkewText(status.clockSkew)}</Value>
@@ -362,7 +377,7 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
           {pairing.code ? <PairingCode {...pairing} /> : null}
           {company.waiting ? company.panel() : signingIn && url.trim() ? <>
             <BasedField label="Email" type="email" inputMode="email" autoComplete="username" value={login} disabled={saving} onChange={setLogin} />
-            {recover ? <BasedField label="Recovery code" autoComplete="off" value={code} disabled={saving} onChange={setCode} placeholder="xxxx-xxxx-xxxx" hint="One of the codes you saved when you created the account. Each code works once." /> : null}
+            {recover ? <BasedField label="Recovery code" autoComplete="off" value={code} disabled={saving} onChange={setCode} placeholder="xxxx-xxxx-xxxx" hint="One of the codes you saved when you created the account. Each code works once. All other devices are signed out, and your company sign-in is disconnected." /> : null}
             <BasedField label={recover ? "New password" : "Password"} type="password" autoComplete={recover ? "new-password" : "current-password"} value={password} disabled={saving} onChange={setPassword} {...(recover ? { hint: "At least 12 characters." } : {})} />
             {second.field({ disabled: saving })}
           </> : null}
@@ -388,17 +403,18 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
                 {ticket ? <BasedButton label="Discard link" variant="ghost" type="button" disabled={saving} onClick={() => changeAddress("")} /> : null}
               </> : null
             )}
-            {!connected && !ticket ? <ScanPairing disabled={saving} onLink={changeAddress} /> : null}
+            {!connected && !ticket ? <ScanPairing disabled={saving} form={[url, token, login, password, code].join("\n")} onLink={changeAddress} /> : null}
           </HStack>
           <BasedConfirm open={review} onClose={() => setReview(false)} title="Sync this workspace?"
             description={"Your existing pages, changes and files can be uploaded to " + url + ". Continue only if you created the link and want to sync this workspace."}
             actionLabel="Review pairing code" onConfirm={() => { setReview(false); connect(true); }} />
         </VStack>
       </form>
+      {setup.dialogs}
       {/* Stand der Sicherungen (26.12.2026): gleich unter der Verbindung, damit ein Fehlschlag auffällt. Der eigene lokale
           Server zeigt seine Sicherungen unter „This computer“. */}
       {saved && !denied && !ownLocal && (!/^bd[omulr]_/.test(saved.token) || (account?.session && account.manage)) ? <BackupStatusRow key={"backups" + saved.url + saved.token} server={saved} /> : null}
-      {saved && !/^bd[mulr]_/.test(saved.token) ? <AccountGroup key={saved.url} server={saved} companyRevision={companyRevision} onInfo={(info, from) => setKnown({ session: sessionKey(from), info })} denied={denied}
+      {saved && !/^bd[mulr]_/.test(saved.token) ? <AccountGroup key={saved.url} server={saved} companyRevision={companyRevision} onInfo={(info, from) => { setKnown({ session: sessionKey(from), info }); setAccountRevision((n) => n + 1); }} denied={denied}
         onSession={async (token) => {
           // Die Antwort gilt der Anmeldung, aus der heraus gefragt wurde: nicht zu einem getrennten Server zurückkehren und
           // keine neuere Anmeldung am selben ersetzen.
@@ -412,7 +428,7 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
         {ownLocal ? null : <WebDevices key={saved.url + saved.token} server={saved} />}
         <SyncAgentActions server={saved} onModels={() => navigate({ name: "settings", page: "agents" })} />
         {/* Mitglieder (24.12.2026): weitere Konten am Server; zeigt nichts, wenn der Server sie nicht kennt. */}
-        {account?.members ? <MembersGroup key={"members" + saved.url + saved.token} server={saved} self={account.admin ? account.login : undefined} /> : null}
+        {account?.members ? <MembersGroup key={"members" + saved.url + saved.token} server={saved} self={account.admin ? account.login : undefined} accountRevision={accountRevision} onRulesChanged={() => setCompanyRevision((n) => n + 1)} /> : null}
         {/* Firmen-Login (24.12.2026): richtet nur der Besitzer mit seinem Konto ein. */}
         {account?.session && !account.admin ? <CompanyLoginGroup key={"company" + saved.url + saved.token} server={saved} onChanged={() => setCompanyRevision((n) => n + 1)} /> : null}
       </> : null}
@@ -509,9 +525,12 @@ const count = (n: number, one: string) => `${n} ${n === 1 ? one : one + "s"}`;
 // seit 25.12.2026 nur noch an einer Stelle: „Import & export“ darunter auf derselben Seite.
 function WorkspaceSection({ client, state, navigate }: SettingsSectionProps) {
   // Die Frage gilt für genau diese Seiten (wie im Papierkorb selbst); was währenddessen dazukommt, bleibt liegen.
-  const [confirm, setConfirm] = useState<string[]>();
+  const [confirm, setConfirm] = useState<TrashItem[]>();
+  // Projekte im Papierkorb kennt erst dieser Stand; ohne ihn zählte „Empty Trash…“ das Falsche.
+  const unread = useSnapshot(client, "agents", state.ready && !state.agents);
   const nodes = Object.values(state.outline?.nodes ?? {});
-  const trash = state.outline?.trash.length ?? 0;
+  const waiting = trashItems(state), trash = waiting.length;
+  const kind = (list: readonly TrashItem[]) => (list.some((e) => e.project) ? "item" : "page");
   const icon = state.outline?.workspaceIcon;
   const setIcon = (next?: string) => void client.command({ op: "setWorkspaceIcon", ...(next ? { icon: next } : {}) }).catch(() => client.showNotice("Couldn’t change the icon. Try again."));
   return (
@@ -539,14 +558,15 @@ function WorkspaceSection({ client, state, navigate }: SettingsSectionProps) {
         </Row>
       </Group>
       <Group>
-        <Row label="Trash" hint={trash ? `${count(trash, "page")} waiting in the Trash` : "The Trash is empty"}>
+        <Row label="Trash" hint={trash ? `${count(trash, kind(waiting))} waiting in the Trash` : "The Trash is empty"}>
           <HStack gap={2}>
             <BasedButton label="Open Trash" variant="ghost" onClick={() => navigate({ name: "trash" })} />
-            {mayDeleteForever() ? <BasedButton label="Empty Trash…" variant="danger" disabled={trash === 0} onClick={() => setConfirm((state.outline?.trash ?? []).map((t) => t.id))} /> : null}
+            {mayDeleteForever() ? <BasedButton label="Empty Trash…" variant="danger" disabled={trash === 0 || !state.agents} onClick={() => setConfirm(waiting)} /> : null}
           </HStack>
         </Row>
+        {trash ? unread : null}
       </Group>
-      <BasedConfirm open={!!confirm} onClose={() => setConfirm(undefined)} title="Empty the Trash?" description={`${count(confirm?.length ?? 0, "page")} will be deleted for good. This can't be undone.`} actionLabel="Empty Trash" onConfirm={async () => { if (confirm) await client.command({ op: "emptyTrash", ids: confirm }); }} />
+      <BasedConfirm open={!!confirm} onClose={() => setConfirm(undefined)} title="Empty the Trash?" description={`${count(confirm?.length ?? 0, kind(confirm ?? []))} will be deleted for good. This can't be undone.`} actionLabel="Empty Trash" onConfirm={async () => { if (confirm) await emptyTrashItems(client, confirm); }} />
     </VStack>
   );
 }
@@ -989,6 +1009,8 @@ export function registerBuiltinSettings() {
     keywords: ["Default font", "Serif", "Mono", "Small text", "Full width", "Spell-check", ["Spelling", "Spell-check"]] });
   if (featureVisible("meetings")) registerSettingsSection({ id: "meetings", page: "meetings", title: "Meeting notes", order: 10, component: MeetingsSection,
     keywords: ["Transcribe recordings", "Transcription", ["Whisper model", "Transcription"], ["Recording", "Transcribe recordings"], "Battery"] });
+  if (isTauri()) registerSettingsSection({ id: "mac-access", page: "mac-access", title: "On this Mac", order: 10, component: MacAccessSection,
+    keywords: ["Permissions", "Privacy", "Access", "Microphone", "Speech recognition", ["Dictation", "Speech recognition"], "System audio", "Accessibility", "System Settings"] });
   registerSettingsSection({ id: "language", page: "language", title: "Week", order: 30, component: LanguageSection, provides: ["Start week on Monday"], keywords: ["Start week on", ["Monday", "Start week on"], ["Sunday", "Start week on"], ["Calendar", "Start week on"]] });
   registerSettingsSection({ id: "workspace", page: "workspace", title: "Workspace", order: 10, component: WorkspaceSection, provides: ["Workspace icon"],
     keywords: ["Workspace name", ["Rename workspace", "Workspace name"], ["Workspace icon", "Name and icon"], ["Export all content", "Contents"], "Trash", "Empty trash"] });

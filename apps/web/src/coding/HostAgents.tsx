@@ -99,7 +99,7 @@ export function HostSession({ model, host, agent, client, onNavigate }: { model:
   const program = HOST_NAMES[host.id];
   const a = host.agents.find((x) => x.id === agent);
   const screen = useScreen(model, host.id, a);
-  const [text, setText] = useKeptDraft(`coding-host:${host.id}:${agent}`);
+  const [text, setText, clearSent] = useKeptDraft(`coding-host:${host.id}:${agent}`);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   if (!a) return host.problem
@@ -115,7 +115,8 @@ export function HostSession({ model, host, agent, client, onNavigate }: { model:
   };
   const send = async () => {
     if (!text.trim() || a.state !== "ready") return;
-    if (await act({ action: "send", text })) setText("");
+    // Nur die verschickte Fassung geht weg, nicht was seither dazukam (Astra, E2-004).
+    if (await act({ action: "send", text })) clearSent(text);
   };
   return (
     <div className="coding-main coding-stack" data-testid="coding-host-session">

@@ -62,16 +62,16 @@ it("ein zweites Adressbuch: erst fragen, Abbrechen lädt nichts hoch", async () 
 });
 
 it("die Einleitung steht nur ohne Konto da, die Knöpfe zum Hinzufügen immer", async () => {
-  const add = () => [...document.querySelectorAll("button")].some((b) => b.textContent?.trim() === "Add iCloud…");
+  const add = () => [...document.querySelectorAll("button")].some((b) => b.textContent?.trim() === "iCloud…");
   accounts = [{ id: "one", name: "iCloud", user: "ann@example.org", enabled: true, linked: 1 }];
   await open(async () => {
     expect(document.querySelector("[data-testid=phone-sync-empty]")).toBeNull();
-    expect(document.body.textContent).not.toContain("Each address book starts paused");
+    expect(document.body.textContent).not.toContain("Choose where your contacts are");
     expect(add()).toBe(true);
   });
   accounts = [];
   await open(async () => {
-    await vi.waitFor(() => expect(document.querySelector("[data-testid=phone-sync-empty]")?.textContent).toContain("Add your iCloud account under Connections"));
+    await vi.waitFor(() => expect(document.querySelector("[data-testid=phone-sync-empty]")?.textContent).toContain("Choose where your contacts are"));
     expect(add()).toBe(true);
   });
 });

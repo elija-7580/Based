@@ -83,3 +83,27 @@ it("private note: what could not be saved when leaving comes back and is saved a
   host.remove();
   vi.unstubAllGlobals();
 });
+
+it("private note: typing without a pause is saved on the way", async () => {
+  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+  let stored = "";
+  const client = { objectRevision: 0, subscribeObjects: () => () => {}, customers: async (q: { op: string; body?: string }) => { if (q.op === "saveNote" && q.body !== undefined) stored = q.body; return { body: stored, agents: false }; } };
+  const host = document.body.appendChild(document.createElement("main")), root = createRoot(host);
+  flushSync(() => root.render(<PrivateNote client={client as unknown as StoreClient} personID="p1" name="Anna" />));
+  await vi.waitFor(() => expect(host.querySelector("textarea")).toBeTruthy());
+  vi.useFakeTimers();
+  try {
+    let text = "";
+    for (let i = 0; i < 30; i++) {
+      text += "word ";
+      flushSync(() => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(host.querySelector("textarea"), text);
+        host.querySelector("textarea")!.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await vi.advanceTimersByTimeAsync(100);
+    }
+    expect(stored.length).toBeGreaterThan(80);
+    await vi.advanceTimersByTimeAsync(800);
+    expect(stored).toBe(text);
+  } finally { vi.useRealTimers(); root.unmount(); host.remove(); vi.unstubAllGlobals(); }
+});

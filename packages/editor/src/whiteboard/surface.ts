@@ -82,13 +82,14 @@ export async function readBoardFiles(list: readonly File[], upload: (file: File)
   return done;
 }
 
-/** Öffnen heißt sichern: eine Datei (etwa HTML) läuft nie im Fenster der App. */
-export function saveBoardFile(o: WBShape, resolve: ((ref: string) => Promise<string>) | undefined) {
-  if (!o.ref || !resolve) return;
+/** Öffnen heißt sichern: eine Datei (etwa HTML) läuft nie im Fenster der App. `failed`: sie kam nicht (mit einem Satz dazu). */
+export function saveBoardFile(o: WBShape, resolve: ((ref: string) => Promise<string>) | undefined, failed?: (text: string) => void) {
+  const name = String(o.style?.name ?? "file"), sorry = () => failed?.(`“${name}” couldn’t be loaded. Try again in a moment.`);
+  if (!o.ref || !resolve) { sorry(); return; }
   void resolve(o.ref).then((url) => {
     const a = document.createElement("a");
     a.href = url;
-    a.download = String(o.style?.name ?? "file");
+    a.download = name;
     a.click();
-  }).catch(() => undefined);
+  }).catch(sorry);
 }

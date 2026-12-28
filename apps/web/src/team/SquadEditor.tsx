@@ -12,12 +12,13 @@ import { Icon } from "../icons.js";
 import { runUndoable, runUndoableResult } from "../shell/pageUndo.js";
 import type { StoreClient } from "../worker/client.js";
 import type { Blueprint } from "./agentBlueprint.js";
+import { compareEdit, useClash } from "./edits.js";
 import { draftText } from "./draftText.js";
 import { agentRows } from "./model.js";
 import { seatMenu } from "./seatMenu.js";
 import { useSeatDrag, type SeatDrag } from "./seatDrag.js";
 import { isFull, moveSeat, seated, type SeatTarget } from "./squadSeats.js";
-import { draftOf, mergeSuggestion, parseSquad, SQUAD_SYSTEM, squadPrompt, suggestAgents, teamInput, type SquadDraft, type SquadSuggestion } from "./squadSuggest.js";
+import { draftOf, mergeSuggestion, parseSquad, SQUAD_SYSTEM, squadParts, squadPrompt, suggestAgents, teamInput, undoSuggestion, type SquadDraft, type SquadSuggestion } from "./squadSuggest.js";
 import "./squadEditor.css";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -52,12 +53,15 @@ export function SquadEditor({ client, snap, id, preset, onClose, onCreated }: {
 }) {
   const cur = id ? snap.squads?.find((q) => q.id === id) : undefined;
   const everyone = useMemo(() => agentRows(snap), [snap]);
-  const [draft, setDraft] = useState<SquadDraft>(() => {
+  const read = (): SquadDraft => {
     if (!cur) return preset ? draftOf(preset) : { name: "", how: "", seats: { leaderID: MAIN_AGENT_ID, memberIDs: [] }, fresh: {} };
     const known = (a: string) => everyone.some((e) => e.id === a);
     const leaderID = known(cur.data.leaderID) ? cur.data.leaderID : MAIN_AGENT_ID;
     return { name: cur.name, how: cur.data.instructions ?? "", seats: { leaderID, memberIDs: cur.data.memberIDs.filter((m) => m !== leaderID && known(m)) }, fresh: {} };
-  });
+  };
+  const [start] = useState(read);
+  const [draft, setDraft] = useState(start);
+  const clash = useClash();
   const { name, how, seats, fresh } = draft;
   const [editing, setEditing] = useState<string>();
   const [error, setError] = useState<{ at: "name" | "agent" | "form"; text: string }>();
@@ -101,15 +105,25 @@ export function SquadEditor({ client, snap, id, preset, onClose, onCreated }: {
     if (!name.trim()) return setError({ at: "name", text: "Give the squad a name." });
     const nameless = [seats.leaderID, ...seats.memberIDs].find((p) => fresh[p] && !fresh[p].name.trim());
     if (nameless) { setEditing(nameless); return setError({ at: "agent", text: "Give the agent a name." }); }
+    // Nur was hier geändert wurde: Was inzwischen woanders gespeichert ist, bleibt (Astra Runde 2, E5-010).
+    const edit = cur ? compareEdit(squadParts(start), squadParts(draft), squadParts(read())) : undefined;
+    const stop = edit && clash(edit.clashes, squadParts(read()));
+    if (stop) return setError({ at: "form", text: stop });
+    if (edit && !edit.changed.length) return onClose();
     setBusy(true);
-    runUndoableResult<TeamResult | undefined>(client, { op: "agents", q: { op: "saveTeam", input: teamInput(draft, id) } }, () => (id ? `Saved ${name.trim()}` : `Created ${name.trim()}`)).then(({ value }) => {
+    runUndoableResult<TeamResult | undefined>(client, { op: "agents", q: { op: "saveTeam", input: teamInput(draft, id, edit?.changed) } }, () => (id ? `Saved ${name.trim()}` : `Created ${name.trim()}`)).then(({ value }) => {
       if (!value) throw new Error("An older Based window is managing this workspace. Close the other Based windows and reload.");
       onClose();
       if (!id) onCreated(value.squadIDs[0]!);
     }).catch((e: unknown) => { setBusy(false); setError({ at: "form", text: message(e) }); });
   };
 
-  const ai = useSquadDraft(client, snap, draft, names, (s) => { setDraft((d) => mergeSuggestion(d, s, everyone.map((a) => a.name))); setError(undefined); });
+  const ai = useSquadDraft(client, snap, draft, names, (s, before) => {
+    const after = mergeSuggestion(before, s, everyone.map((a) => a.name));
+    setDraft(after);
+    setError(undefined);
+    return after;
+  });
   const full = isFull(seats);
   const menu = (pid: string) => seatMenu(seats, pid, (to) => move(pid, to), fresh[pid] ? () => setEditing(pid) : undefined);
 
@@ -128,7 +142,7 @@ export function SquadEditor({ client, snap, id, preset, onClose, onCreated }: {
             <h3 className="t-section">Agents</h3>
             {ai.busy ? <><span role="status" className="t-desc">Drafting with {ai.model}…</span><BasedButton label="Stop" onClick={ai.stop} /></>
               : <>
-                {ai.previous ? <BasedButton label="Undo draft" variant="ghost" onClick={() => { setDraft(ai.previous!); ai.forget(); }} /> : null}
+                {ai.previous ? <BasedButton label="Undo draft" variant="ghost" onClick={() => { const { before, after } = ai.previous!; setDraft((d) => undoSuggestion(d, before, after)); ai.forget(); }} /> : null}
                 {ai.model ? <BasedButton label="Draft with AI" disabled={!name.trim() && !how.trim()} onClick={ai.start} /> : null}
                 <BasedButton label="New agent" disabled={full} onClick={addNew} />
               </>}
@@ -167,14 +181,17 @@ export function SquadEditor({ client, snap, id, preset, onClose, onCreated }: {
 }
 
 /** „Draft with AI“: ein Aufruf des gewählten Modells ohne Werkzeuge; das Ergebnis landet nur im Entwurf. */
-function useSquadDraft(client: StoreClient, snap: AgentSnapshot, draft: SquadDraft, current: readonly string[], apply: (s: SquadSuggestion) => void) {
+function useSquadDraft(client: StoreClient, snap: AgentSnapshot, draft: SquadDraft, current: readonly string[], apply: (s: SquadSuggestion, before: SquadDraft) => SquadDraft) {
   const config = aiConfig();
   useSyncExternalStore(config.subscribe, config.getState);
   const active = config.activeModel();
   const choice = active?.usable ? active : config.models().find((m) => m.usable);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
-  const [previous, setPrevious] = useState<SquadDraft>();
+  const [previous, setPrevious] = useState<{ before: SquadDraft; after: SquadDraft }>();
+  // Der Stand, wenn die Antwort kommt: Während das Modell schreibt, kann man weiterarbeiten.
+  const latest = useRef(draft);
+  latest.current = draft;
   const request = useRef<AbortController | undefined>(undefined);
   useEffect(() => () => request.current?.abort(), []);
   const start = async () => {
@@ -188,8 +205,8 @@ function useSquadDraft(client: StoreClient, snap: AgentSnapshot, draft: SquadDra
       const data = squadPrompt({ snap, name: draft.name, how: draft.how, current });
       const answer = await draftText({ client, config, choice, data, system: SQUAD_SYSTEM, signal: controller.signal, maxTokens: 4000 });
       const s = parseSquad(answer, snap);
-      setPrevious(draft);
-      apply(s);
+      const before = latest.current;
+      setPrevious({ before, after: apply(s, before) });
     } catch (e) {
       setNote(controller.signal.aborted ? "Draft canceled." : message(e));
     } finally {

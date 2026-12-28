@@ -23,6 +23,15 @@ const reply = (...pages: object[][]) => {
 };
 
 describe("Willkommensseite beim Verbinden", () => {
+  it("Astra E18-030: auch eine Anleitung unter den Favoriten hält den ganzen Baum", () => {
+    const { store, id } = fresh();
+    addWelcomeGuides(store, id);
+    const guide = store.children("b:" + id).find((c) => store.blocks.get(c)?.type === "page")!;
+    expect(untouchedWelcome(store)).toBe(id);
+    setFavorite(store, [guide], true);
+    expect(untouchedWelcome(store)).toBeUndefined();
+  });
+
   it("fällt weg, wenn auf dem Server schon Seiten liegen, samt unberührten Anleitungen", async () => {
     const { store, id } = fresh();
     addWelcomeGuides(store, id);

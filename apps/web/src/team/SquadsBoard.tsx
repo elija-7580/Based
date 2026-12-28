@@ -3,11 +3,11 @@
 
 // Die Squads-Seite als Bild zum Anfassen (Elija 25.12.2026: „grafisch herumschieben“): oben alle Agenten, darunter je
 // Squad das Organigramm mit dem, was gerade läuft (SquadMap). Ein Zug speichert sofort und lässt sich zurücknehmen.
-import { useMemo, useState } from "react";
-import type { AgentSnapshot } from "@based/brain";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { AgentSnapshot, TeamResult } from "@based/brain";
 import { BasedButton, BasedListRow } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
-import { runUndoable } from "../shell/pageUndo.js";
+import { runUndoable, runUndoableResult } from "../shell/pageUndo.js";
 import type { Route } from "../shell/router.js";
 import type { TasksUiState } from "../tasks/runtime.js";
 import type { StoreClient } from "../worker/client.js";
@@ -32,24 +32,51 @@ export function SquadsBoard({ client, snap, now, readOnly, approvals, decide, on
   }])), [squads, people]);
   const nameOf = (id: string) => people.find((p) => p.id === id)?.name ?? "Agent";
   const squadName = (id: string) => squads.find((q) => q.id === id)?.name ?? "the squad";
-  const run = (input: ReturnType<typeof teamInput>, text: string) => {
+  // Ein zweiter Zug kommt oft, bevor der erste im Bild ist: Er baut auf dem Abgeschickten auf (Astra Runde 2, E5-011).
+  const ahead = useRef(new Map<string, { seats: Seats; open: number }>());
+  const shown = useRef(seats);
+  shown.current = seats;
+  const settle = () => { for (const [id, a] of ahead.current) if (!a.open || JSON.stringify(a.seats) === JSON.stringify(shown.current.get(id))) ahead.current.delete(id); };
+  useEffect(settle, [seats]);
+  const latest = () => new Map([...shown.current].map(([id, s]) => [id, ahead.current.get(id)?.seats ?? s]));
+  /** `result`: die Besetzung, sobald gespeichert ist (neue Agenten haben erst dann ihre Kennung). */
+  const run = (input: ReturnType<typeof teamInput>, text: string, next: ReadonlyMap<string, Seats>, result = (_: TeamResult | undefined) => next) => {
     setError(undefined);
-    runUndoable(client, { op: "agents", q: { op: "saveTeam", input } }, text).catch((e: unknown) => setError(message(e)));
+    for (const [id, s] of next) ahead.current.set(id, { seats: s, open: (ahead.current.get(id)?.open ?? 0) + 1 });
+    return runUndoableResult<TeamResult | undefined>(client, { op: "agents", q: { op: "saveTeam", input } }, () => text)
+      .then(({ value }) => {
+        const saved = result(value);
+        for (const id of next.keys()) {
+          const a = ahead.current.get(id), s = saved.get(id);
+          if (!s) ahead.current.delete(id); else if (a?.open === 1) a.seats = s;
+        }
+      },
+        (e: unknown) => { for (const id of next.keys()) ahead.current.delete(id); setError(message(e)); })
+      .finally(() => { for (const id of next.keys()) { const a = ahead.current.get(id); if (a) a.open--; } });
   };
+  /** Solange ein neuer Agent entsteht, kennt die Reihe seine Kennung noch nicht: Weitere Züge warten so lange. */
+  const adding = useRef<Promise<unknown>>(undefined);
   const move = (m: Move) => {
     if (readOnly) return;
-    const out = planMove(seats, m);
+    if (adding.current) { void adding.current.then(() => move(m)); return; }
+    const out = planMove(latest(), m);
     if (!out.size) return;
     const who = nameOf(m.id);
     const text = m.to.at === "out" ? `Removed ${who} from ${squadName(m.from!)}` : m.to.at === "lead" ? `${who} leads ${squadName(m.squad!)}`
       : m.from === m.squad ? `Moved ${who}` : `Added ${who} to ${squadName(m.squad!)}`;
-    run({ squads: [...out].map(([id, s]) => ({ id, patch: { leaderID: s.leaderID, memberIDs: [...s.memberIDs] } })) }, text);
+    void run({ squads: [...out].map(([id, s]) => ({ id, patch: { leaderID: s.leaderID, memberIDs: [...s.memberIDs] } })) }, text, out);
   };
   const drag = useSeatDrag((id, from, d) => move({ id, from, to: d.to, squad: d.squad }), readOnly);
   const addSuggested = (squad: string, a: AgentSuggestion) => {
     if (a.id) return move({ id: a.id, squad, to: { at: "member" } });
-    const s = seats.get(squad)!;
-    run({ newAgents: [{ key: a.key, input: a.draft }], squads: [{ id: squad, patch: { memberIDs: [...s.memberIDs, a.key] } }] }, `Added ${a.draft.name} to ${squadName(squad)}`);
+    if (adding.current) { void adding.current.then(() => addSuggested(squad, a)); return; }
+    const s = latest().get(squad)!;
+    if (isFull(s)) return;
+    const to = (id: string) => new Map([[squad, { ...s, memberIDs: [...s.memberIDs, id] }]]);
+    const made = run({ newAgents: [{ key: a.key, input: a.draft }], squads: [{ id: squad, patch: { memberIDs: [...s.memberIDs, a.key] } }] }, `Added ${a.draft.name} to ${squadName(squad)}`,
+      to(a.key), (value) => (value ? to(value.agentIDs[0]!) : new Map()));
+    adding.current = made;
+    void made.finally(() => { if (adding.current === made) adding.current = undefined; });
   };
   const editFor = (id: string): SquadEdit | undefined => {
     const s = seats.get(id), q = squads.find((x) => x.id === id);
@@ -76,7 +103,7 @@ export function SquadsBoard({ client, snap, now, readOnly, approvals, decide, on
       </ul>
     </section>}
     {error ? <p role="alert" className="routine-error">{error}</p> : null}
-    {squads.map((q) => <SquadMap key={q.id} client={client} approvals={approvals} decide={decide} snap={snap} squadID={q.id} now={now} onNavigate={onNavigate} edit={editFor(q.id)} />)}
+    {squads.map((q) => <SquadMap key={q.id} client={client} approvals={approvals} decide={decide} readOnly={readOnly} snap={snap} squadID={q.id} now={now} onNavigate={onNavigate} edit={editFor(q.id)} />)}
     {drag.ghost}
   </>;
 }

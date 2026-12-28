@@ -34,9 +34,38 @@ export class EffectLedger {
       ON CONFLICT(id) DO NOTHING RETURNING id`, [id, tool, fingerprint(tool, id), at, at]).length === 1;
   }
 
+  isDone(id: string): boolean {
+    return this.db.all("SELECT 1 FROM server_effects WHERE id=? AND state='done'", [id]).length === 1;
+  }
+
   /** Release a one-shot reservation only when the provider definitively rejected the write. */
   rejectedOnce(id: string, tool: string) {
     this.db.run("DELETE FROM server_effects WHERE id=? AND tool=? AND digest=? AND state='running'", [id, tool, fingerprint(tool, id)]);
+  }
+
+  /**
+   * Eine Anfrage mit Kennung (once.ts): nur `new` darf ausgeführt werden. `running` und `uncertain`: begonnen, Ausgang
+   * unbekannt; `other`: dieselbe Kennung mit anderem Inhalt. `again`: eine begonnene (oder jede) darf noch einmal laufen.
+   */
+  beginRequest(id: string, tool: string, args: unknown, again?: "begun" | "any"): "new" | "running" | "done" | "uncertain" | "other" {
+    const at = this.now(), digest = fingerprint(tool, args);
+    if (this.db.all(`INSERT INTO server_effects VALUES (?, NULL, ?, ?, ?, 'running', ?)
+      ON CONFLICT(id) DO NOTHING RETURNING id`, [id, tool, digest, at, at]).length) return "new";
+    const row = this.db.all("SELECT digest, state FROM server_effects WHERE id=?", [id])[0];
+    if (row?.digest !== digest) return "other";
+    if (row.state === "done" && again !== "any") return "done";
+    if (again) { this.db.run("UPDATE server_effects SET state='running', changed=? WHERE id=?", [at, id]); return "new"; }
+    return row.state === "running" ? "running" : "uncertain";
+  }
+
+  /** Sicher nichts geschehen: dieselbe Kennung darf es noch einmal versuchen. */
+  releaseRequest(id: string) {
+    this.db.run("DELETE FROM server_effects WHERE id=? AND state='running'", [id]);
+  }
+
+  /** Anfragen mit Kennung, nach denen niemand mehr fragt (so lange wie erledigte Zustellungen, mail/delivery.ts). */
+  pruneRequests(prefix: string, days = 366) {
+    this.db.run("DELETE FROM server_effects WHERE substr(id, 1, ?)=? AND requested<=?", [prefix.length, prefix, this.now() - days * 86_400_000]);
   }
 
   record(id: string, device: string | undefined, tool: string, args: unknown) {

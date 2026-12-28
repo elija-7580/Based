@@ -165,3 +165,20 @@ test("Home and End wait for the outermost row of a virtual list", () => {
   expect(reachesEnd("last", { top: 100, bottom: 132 }, content)).toBe(false);
   expect(reachesEnd("last", { top: 660, bottom: 692 }, content)).toBe(true);
 });
+
+test("E15-026: Ein verspäteter Sprung ans Ende holt den Fokus nicht aus der Suche", async () => {
+  const rects = vi.spyOn(HTMLElement.prototype, "getClientRects").mockReturnValue([new DOMRect()] as unknown as DOMRectList);
+  HTMLElement.prototype.scrollIntoView ??= () => {};
+  document.body.innerHTML = `<nav class="sidebar"><div role="tree">${["1", "2", "3"].map((id) => `<div role="treeitem" tabindex="-1" data-row="${id}"></div>`).join("")}</div></nav><input>`;
+  const rows = [...document.querySelectorAll<HTMLElement>("[role=treeitem]")], search = document.querySelector("input")!;
+  const end = () => { rows[0]!.focus(); rows[0]!.dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true, cancelable: true })); };
+  const off = installArrowNav(window);
+  try {
+    end();
+    search.focus();
+    await new Promise((r) => setTimeout(r, 300));
+    expect(document.activeElement).toBe(search);
+    end();
+    await vi.waitFor(() => expect(document.activeElement).toBe(rows[2]));
+  } finally { off(); rects.mockRestore(); document.body.replaceChildren(); }
+});

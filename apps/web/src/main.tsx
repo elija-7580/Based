@@ -2,6 +2,7 @@ import { serverUsesPropertyRecords } from "./worker/workspaceMode.js";
 import { ObjectActions } from "./components/ObjectActionsHost.js";
 import { authorID } from "@based/core";
 import { askUser } from "./shell/prompts.js";
+import { copyText } from "./shell/copyText.js";
 import "./startStyles.js";
 // BSD-153: Start der Web-Shell. Der Store läuft in einem Dedicated Worker (SQLite-WASM auf OPFS); die UI spricht mit
 // ihm über StoreClient. Mehrere Browser-Tabs: nur ein Tab startet den Worker, die anderen reden über ihn
@@ -16,8 +17,8 @@ import { installShareLinks, resolveShare } from "./shell/shareLinks.js";
 import { aiSetting } from "./shell/ai.js";
 import { deviceNode, guestDeviceNode, lazyStoreSetting, propertyRecordsSetting, recentPages, secretVault, startPage, syncConfig, watchInboxLedger } from "./shell/storage.js";
 import type { SyncConfig } from "./worker/protocol.js";
-import { memberSelf, signedOutHere } from "./shell/members.js";
-import { fetchGuestMe, guestAccessChange, guestHasNothing, guestIDFromSearch, guestStartPage, keepGuestNotice, leaveGuest, loadGuest, parseShareFragment, rememberGuest, setGuestAccess, takeGuestNotice, watchGuestRevocation, type GuestConfig, type GuestMe } from "./shell/guest.js";
+import { agreedToSignOut, memberSelf, signedOutHere } from "./shell/members.js";
+import { guestAccessChange, guestHasNothing, guestIDFromSearch, guestPageFromSearch, guestSearch, guestStartPage, keepGuestNotice, leaveGuest, loadGuest, parseShareFragment, rememberGuest, setGuestAccess, takeGuestNotice, watchGuestRevocation, type GuestConfig, type GuestMe } from "./shell/guest.js";
 import { memoryKV, SecretStore } from "./shell/secrets.js";
 import { firstRun, welcomeAllowed } from "./shell/firstRun.js";
 import { handleOAuthReturn } from "./connections/oauthReturn.js";
@@ -27,6 +28,7 @@ import { WebAppSection } from "./screens/settings/WebAppSection.js";
 import { capturePairingFragment, pairingInbox } from "./shell/pairing.js";
 import { nativePort } from "./mobile/nativeInbox.js";
 import { installSystemUI } from "./mobile/nativeBars.js";
+import { StartFailed } from "./shell/startFailed.js";
 import { holdNativeStart } from "./mobile/nativeStart.js";
 import { subscribeNativePairing } from "./mobile/nativePairing.js";
 import { installWebApp } from "./shell/webApp.js";
@@ -76,8 +78,13 @@ import { registerSettingsSection } from "./screens/settings/registry.js";
 import { bootMark, diagnosticsLog, installDiagnostics, noteActivity } from "./shell/diagnostics.js";
 import { armHangWatch, installHangMonitor, noteStoreBusy, noteStoreRequest } from "./shell/hangs.js";
 import { installUnloadGuard } from "./shell/unloadGuard.js";
-import { installChunkReload } from "./shell/chunkReload.js";
+import { memoryAlertsAllowed, onlyInWindow, storageAlertKind, workspaceMark } from "./shell/storageLoss.js";
+import { installChunkReload, reloadWhenBack } from "./shell/chunkReload.js";
+import { watchKeyboardLayout } from "./shell/keyboardLayout.js";
 import { FormDrafts } from "@based/ui/astryx";
+import { returnWaiting } from "./chat/waitingDraft.js";
+import { openCells, restoreCells } from "./shell/cellDrafts.js";
+import { takeDrafts } from "./shell/draftsOnDevice.js";
 import { anyDirtyDraft, confirmLeave, dirtyDraft, useDraftOwner } from "./shell/draftGuard.js";
 import { exposeReplayHooks, installBugRecorder } from "./shell/bugReport.js";
 import { installReportOutbox } from "./shell/reportSend.js";
@@ -99,6 +106,8 @@ const isPromptWindow = (): boolean => isMeetingPromptWindow() || isAnywhereWindo
 installSystemUI();
 // BSD-374: Scroll-Gesten bleiben am Bereich, in dem sie begonnen haben (innere Felder fangen sie nicht ab).
 installWheelLatch();
+// Deutsche Tastatur: die Hilfe nennt ⌘Ö und ⌘Ä statt ⌘[ und ⌘].
+watchKeyboardLayout();
 installStylesLoading();
 // Das Meeting-Fenster (Feedback 18. 11.) bekommt keine eigene Diagnose: es würde die Sitzungs-Marke des Hauptfensters
 // überschreiben, und sein Schließen sähe wie ein Absturz aus.
@@ -124,7 +133,7 @@ const fontsBeforeFirstPaint = appearanceStore.get().font === "based" ? waitForBa
 
 // BSD-235 Teil 2: Gast-Modus. `#/share/<Share-URL>` → Konfiguration verschlüsselt ablegen, auf `?guest=<id>` umleiten;
 // `?guest=<id>` → eigener Store (Speicher), Sync mit dem Link-Geheimnis, Start auf der geteilten Seite.
-interface GuestBoot { id: string; config: GuestConfig; me: GuestMe | undefined; start: string | undefined }
+interface GuestBoot { id: string; config: GuestConfig; me: GuestMe; start: string | undefined }
 
 const share = parseShareFragment(location.hash);
 if (handleOAuthReturn()) {
@@ -148,7 +157,7 @@ if (handleOAuthReturn()) {
         history.replaceState(null, "", location.pathname);
         return start(undefined);
       }
-      const me = await fetchGuestMe(config);
+      const me = await reachGuest(config);
       if (me === "revoked") {
         // BSD-235 Teil 3: widerrufen/entfernt → Hinweis statt leerem Gast-Arbeitsbereich
         diagnosticsLog.add("warning", "guest link no longer works");
@@ -167,7 +176,7 @@ if (handleOAuthReturn()) {
       // Echtzeit-Text wie beim Besitzer (27.12.2026); wo ihn der Server Gästen nicht gibt, bleibt es beim Sync.
       syncConfig.set({ url: config.server, token: config.secret });
       document.title = "Shared · Based";
-      start({ id, config, me, start: guestStartPage(config, me) });
+      start({ id, config, me, start: guestStartPage({ ...config, page: guestPageFromSearch(location.search) ?? config.page }, me) });
     });
   }
 }
@@ -175,9 +184,24 @@ if (handleOAuthReturn()) {
 /** In den Gast-Modus für diesen Link: Konfiguration verschlüsselt ablegen, den Tab unter `?guest=<id>` neu laden. */
 function enterGuest(config: GuestConfig) {
   void rememberGuest(secretVault(), config).then(
-    (id) => location.replace(`${location.pathname}?guest=${id}`),
+    (id) => location.replace(location.pathname + guestSearch(id, config.page)),
     () => location.replace(location.pathname),
   );
+}
+
+/** Wer der Gast ist; bis der Server antwortet, steht da, dass er nicht zu erreichen ist (shell/GuestWaiting.tsx). */
+async function reachGuest(config: GuestConfig): Promise<GuestMe | "revoked"> {
+  const { GuestWaiting, reachGuestServer } = await import("./shell/GuestWaiting.js");
+  let root: ReturnType<typeof createRoot> | undefined;
+  const appearance = appearanceStore.get();
+  const me = await reachGuestServer(config, ({ away, busy, retry }) => {
+    if (away && !root) diagnosticsLog.add("warning", "guest link: the server does not answer");
+    document.title = "Shared · Based";
+    root ??= createRoot(document.getElementById("root")!);
+    root.render(<Theme theme={astryxThemes[appearance.density]} mode={effectiveTheme(appearance)}><GuestWaiting away={away} busy={busy} onRetry={retry} /></Theme>);
+  });
+  root?.unmount();
+  return me;
 }
 
 /**
@@ -211,9 +235,14 @@ async function startOwner() {
   }
   if ((!welcomeAllowed() && !pairingInbox.get()) || isPageWindow() || deviceNode.get() || firstRun.get() || await watchStep("server settings", syncConfig.load()) || syncConfig.unread()) return start(undefined);
   const element = document.getElementById("root")!;
-  const { WorkspaceStart } = await import("./screens/WorkspaceStart.js");
   const root = createRoot(element);
   const appearance = appearanceStore.get();
+  const WorkspaceStart = await import("./screens/WorkspaceStart.js").then((m) => m.WorkspaceStart, () => undefined);
+  if (!WorkspaceStart) {
+    diagnosticsLog.add("error", "the first screen could not be loaded");
+    root.render(<Theme theme={astryxThemes[appearance.density]} mode={effectiveTheme(appearance)}><StartFailed retry={() => location.reload()} /></Theme>);
+    return;
+  }
   const begin = () => {
     holdNativeStart();
     root.unmount();
@@ -280,10 +309,12 @@ function start(guest: GuestBoot | undefined) {
   // dann hinter dem ersten Zeichnen (rund 100 ms, in denen der Worker auf `init` wartete).
   let firstSync: ReturnType<typeof syncConfig.load> | undefined = syncConfig.load();
   const settings = firstSync.catch(() => undefined);
+  const drafts = guest ? undefined : takeDrafts({ own: isPageWindow() }).then(({ copied }) => { returnWaiting(copied); return openCells(copied); }).catch(() => []);
   const link = new StoreLink({
     ...browserLinkOptions(guest ? `based-guest-${guest.id}` : undefined),
     ...(guest ? { lockName: `based-guest-${guest.id}` } : {}),
     onWait: noteBootWait,
+    ...(isTauri() || nativePort() || appShellPort() ? {} : { onUnloaded: () => reloadWhenBack(() => unsaved() > 0) }),
     startStore(attempt) {
       // BSD-330 (Test-Haken): ?based-fail-store=history|ydocs lässt diese Nebendatei absichtlich in den Speicher fallen.
       const fail = new URLSearchParams(location.search).get("based-fail-store");
@@ -291,7 +322,7 @@ function start(guest: GuestBoot | undefined) {
       return {
         endpoint: worker as unknown as Endpoint<Event, RequestMessage>,
         terminate: () => worker.terminate(),
-        onFailed: (fn) => worker.addEventListener("error", (e) => fn(e.message ? `script error: ${e.message.slice(0, 120)}` : "its script did not load")),
+        onFailed: (fn) => worker.addEventListener("error", (e) => fn(e.message ? `script error: ${e.message.slice(0, 120)}` : "its script did not load", !e.message)),
       };
     },
     async initParams() {
@@ -333,20 +364,34 @@ function start(guest: GuestBoot | undefined) {
   // BSD-235 Teil 3: Widerruf wirkt auch, während der Gast die Seite offen hat (Neuladen zeigt dann den Hinweis).
   // Dasselbe für die Rolle: nimmt der Besitzer dem Link das Bearbeiten, lädt der Tab neu und sagt es dem Gast –
   // sonst tippt er weiter in einen Store, den der Server nicht mehr annimmt.
+  /**
+   * Der Zugang hat sich geändert, der Tab lädt neu, und mit ihm geht der Speicher des Gastes. Was der Server bis dahin
+   * nicht angenommen hat, bietet der Tab vorher zum Kopieren an.
+   */
+  let leaving = false, asking = false;
+  const leaveChanged = async (go: () => void) => {
+    const text = await client.unsentText();
+    if (text && await askUser("Your access changed before it reached the server. Copy it to keep it.", { title: "Some of your text wasn’t sent", okLabel: "Copy text", cancelLabel: "Don’t copy" })) await copyText(text);
+    leaving = true;
+    go();
+  };
   const revocation = guest ? watchGuestRevocation(guest.config, () => {
     if (signedOutHere(guest.config.secret)) return leaveGuest();
     diagnosticsLog.add("warning", "guest link revoked while open");
-    location.reload();
+    void leaveChanged(() => location.reload());
   }, {
     onAccess(me) {
       const changed = guestAccessChange(me);
-      if (!changed) return;
+      if (!changed || asking) return;
+      asking = true;
       diagnosticsLog.add("info", "guest role changed while open");
       // Nichts mehr geteilt: das Neuladen zeigt den Satz dazu selbst (showGuestRevoked), ein Hinweis bliebe liegen.
       if (!guestHasNothing(me)) keepGuestNotice(changed);
-      location.reload();
+      void leaveChanged(() => location.reload());
     },
   }) : undefined;
+  // Der Server nimmt den Echtzeit-Text nicht mehr an: vielleicht gilt der Zugang nicht mehr. Nicht bis zur nächsten Runde warten.
+  if (guest) client.onLiveTextLost = () => revocation?.poke();
   if (guest) { const kept = takeGuestNotice(); if (kept) client.showNotice(kept); }
   // BSD-227: Wechsel des Sync-/Speicherzustands ins Diagnose-Log (Zustand und Fehlertext, geschwärzt).
   {
@@ -367,9 +412,16 @@ function start(guest: GuestBoot | undefined) {
   }
   // BSD-336: Neuladen/Schließen fragt nur nach, solange eine Änderung noch nicht beim Store-Tab gespeichert ist.
   // Eine laufende Aufnahme liegt bis „Stop“ nur im Speicher (die schnelle Sprachnotiz fragt schon selbst).
-  const unsaved = () => client.unsavedWrites + (anyDirtyDraft() ? 1 : 0) + (meetingHost()?.getState().recording ? 1 : 0);
-  installUnloadGuard(window, unsaved);
-  installChunkReload(() => unsaved() > 0);
+  // Nur im Speicher (Gast): Was der Server noch nicht hat, ist mit dem Fenster weg.
+  const unsaved = () => leaving || (guest && agreedToSignOut(guest.config.secret)) ? 0 : client.unsavedWrites + (client.getState().status.unsent ? 1 : 0) + (anyDirtyDraft() ? 1 : 0) + (meetingHost()?.getState().recording || meetingHost()?.getState().unsaved?.length ? 1 : 0);
+  // Speichert dieses Fenster gar nicht (kein Platz, Speicher vom Browser gelöscht), nähme jedes Neuladen alles mit.
+  const onlyHere = () => {
+    if (guest || !memoryAlertsAllowed()) return false;
+    const { status } = client.getState();
+    return onlyInWindow(storageAlertKind(status, workspaceMark.get(), !!syncConfig.get()?.url || syncConfig.unread()), status);
+  };
+  installUnloadGuard(window, () => unsaved() + (onlyHere() ? 1 : 0));
+  installChunkReload(() => unsaved() > 0 || onlyHere());
   installSelectAll(window);
   connectEditor(client);
   connectSlotParts(client);
@@ -423,7 +475,7 @@ function start(guest: GuestBoot | undefined) {
   void startDesktop({ close: () => history.close(), count: () => history.tabs.length }).catch(() => undefined);
   // BSD-456: Sicherung vor App-Updates = Based-Archiv des ganzen Workspaces (nicht im Gast-Tab).
   if (isTauri() && !guest) void import("./desktop/preUpdate.js").then((m) => {
-    m.setPreUpdateArchive(async () => (await client.exportWorkspace("pre-update")).data);
+    m.setPreUpdateArchive(() => client.exportWorkspace("pre-update"));
     m.setUpdateNotice((text) => client.showNotice(text));
     m.setRestartCheck(async () => {
       if (meetingHost()?.getState().recording) return "A meeting is being recorded. Stop the recording first.";
@@ -439,11 +491,22 @@ function start(guest: GuestBoot | undefined) {
     .init({})
     .then((r) => {
       // Ohne dauerhaften Speicher bleibt das Journal liegen: es holte die Zeichen nur in den Arbeitsspeicher und wäre dann gelöscht.
-      if (!guest && r.persistent) void client.replayJournal(journalStorage()).then((n) => { if (n > 0) diagnosticsLog.add("info", `restored ${n} unsaved change${n === 1 ? "" : "s"} from the last session`); }, () => undefined);
+      if (!guest && r.persistent) void client.replayJournal(journalStorage()).then((n) => { if (n > 0) diagnosticsLog.add("info", `restored ${n} unsaved change${n === 1 ? "" : "s"} from the last session`); }, () => undefined)
+        .then(async () => restoreCells(client, await drafts ?? [], !!syncConfig.get()?.url || syncConfig.unread())).catch(() => undefined);
       if (r.created && r.homePageID) recentPages.touch(r.homePageID);
       if (!guest && syncConfig.unread()) followSync(client);
       // BSD-275: frischer Workspace → Willkommensbildschirm an Stelle von Home (nicht für Gäste, nicht in E2E-Browsern)
-      if (!guest) firstRun.noteInit(r);
+      // War hier schon ein Workspace, ist das kein erster Besuch: dann der Hinweis (shell/StorageAlert.tsx) statt „Welcome“.
+      if (!guest && !workspaceMark.noteInit(r, !!syncConfig.get()?.url || syncConfig.unread())) firstRun.noteInit(r);
+      // Ab der ersten eigenen Änderung (oder mehr als der Willkommensseite) gibt es hier etwas zu verlieren.
+      if (!guest) {
+        const note = () => {
+          const { status, outline } = client.getState();
+          if (status.persistent && (status.canUndo || Object.keys(outline?.nodes ?? {}).length > 1)) workspaceMark.noteContent();
+        };
+        client.subscribe(note);
+        note();
+      }
       // Native transfers remain queued if this device cannot persist the workspace.
       if (!guest && r.persistent && !isPageWindow()) {
         void Promise.all([import("./mobile/nativeInbox.js"), import("./inbox/capture.js")]).then(([native, inbox]) => {
@@ -496,7 +559,8 @@ function start(guest: GuestBoot | undefined) {
   bootMark("shell started");
   // Bleibt die Antwort aus, zeichnet die App ohne sie (statt eines leeren Fensters) und zeichnet nach, wenn sie kommt.
   // Dasselbe für die Leiste am Handy: Hängt ihr Code im Netz, kommt sie nach.
-  void Promise.all([atMost(settings, 1500), fontsBeforeFirstPaint, phone && !guest ? atMost(PhoneBar.preload(), 1500) : undefined]).then(([read]) => {
+  // Begonnene Texte müssen da sein, bevor ein Feld sie liest; `takeDrafts` wartet selbst nie lange.
+  void Promise.all([atMost(settings, 1500), fontsBeforeFirstPaint, phone && !guest ? atMost(PhoneBar.preload(), 1500) : undefined, drafts]).then(([read]) => {
     firstSync = undefined;
     bootMark(read === "late" ? "settings late" : "settings read");
     if (read === "late") void settings.then((c) => { if (c) syncConfig.announce(); });

@@ -51,11 +51,11 @@ export function registerAccountRoutes(router: Router, deps: { mail?: MailService
       : undefined;
     const [m, c] = await Promise.all([mail, calendar]);
     const result = { provider: plan.provider, ...(m ? { mail: m } : {}), ...(c ? { calendar: c } : {}) };
-    if (!m && !c) return json({ ...result, error: "Mail and calendar are turned off on this server." }, 503);
+    if (!m && !c) return { status: 503, json: { ...result, error: "Mail and calendar are turned off on this server." }, undone: true };
     const ok = [m, c].some((x) => x?.ok);
     // Schon verbunden (Mail meldet 409) zählt nicht als Fehler, wenn der Kalender dazukam.
     return json({ ...result, ...(ok ? { account: (await list()).find((a) => a.key === plan.user.toLowerCase()) } : { error: [m, c].flatMap((x) => (x && !x.ok ? [x.error] : []))[0] }) }, ok ? 201 : 422);
-  });
+  }, { once: { unsure: "The account may already be connected. Check Connections before you try again.", again: true } });
 
   router.add("DELETE", "/accounts/v1/:key", async ({ params }) => {
     const hit = (await list()).find((a) => a.key === decodeURIComponent(params.key!).toLowerCase());

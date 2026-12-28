@@ -61,21 +61,25 @@ export function previewInputs(result?: string, state?: Snapshot, ticket?: string
       !/password|secret|token|credit|card|cvc|cc-|api.key|pin|otp/i.test(el.id+" "+el.name));
     const key = el => JSON.stringify([el.type,el.id,el.name,el.type==="radio" || el.type==="checkbox" ? el.value : ""]);
     const keyed = () => { const seen = Object.create(null); return fields().map(el => { const k = key(el), n = seen[k] = (seen[k] || 0) + 1; return [n > 1 ? k + "#" + n : k, el]; }); };
-    let queued = false;
-    const send = () => {
-      if (queued) return;
-      queued = true;
-      setTimeout(() => {
-        queued = false;
+    let timer = 0, last = 0;
+    // What the person types goes out at once: the page may be closed with the next click. Saves of the app itself, which
+    // can come with every frame, are spaced out.
+    const send = wait => {
+      if (timer && wait) return;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        timer = 0;
+        last = Date.now();
         const controls = Object.create(null);
         for (const [k, el] of keyed()) controls[k] = /^(checkbox|radio)$/.test(el.type) ? el.checked : el.value;
         let raw;
         try { raw = JSON.stringify({controls,value:window.basedState}); } catch {}
         parent.postMessage({ticket,raw:raw && raw.length<=${STATE_LIMIT} ? raw : null}, "*");
-      }, 80);
+      }, wait);
     };
+    const typed = () => send(0);
     window.basedState = saved.value;
-    window.saveBasedState = value => { window.basedState = value; send(); };
+    window.saveBasedState = value => { window.basedState = value; send(Math.max(0, 80 - (Date.now() - last))); };
     addEventListener("DOMContentLoaded", () => {
       for (const [k, el] of keyed()) {
         const value = saved.controls[k];
@@ -85,8 +89,8 @@ export function previewInputs(result?: string, state?: Snapshot, ticket?: string
         el.dispatchEvent(new Event("input",{bubbles:true}));
         el.dispatchEvent(new Event("change",{bubbles:true}));
       }
-      document.addEventListener("input",send,true);
-      document.addEventListener("change",send,true);
+      document.addEventListener("input",typed,true);
+      document.addEventListener("change",typed,true);
     },{once:true});
   })()</script>`;
 }

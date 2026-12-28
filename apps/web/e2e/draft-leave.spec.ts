@@ -44,6 +44,32 @@ test("Zurück des Browsers und eine Adresse von Hand fragen; Keep editing behäl
   await expect(page.locator("a.drive-open", { hasText: "notes.txt" })).toBeVisible();
 });
 
+test("Keep editing lässt Vor des Browsers stehen, auch nach zweimal schnell Zurück (E16-016)", async ({ page }) => {
+  // Zwei Schritte davor in der App: WebKit ginge beim zweiten Zurück sonst ganz hinaus, bevor die App antworten kann.
+  await page.goto("/#library");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  await draft(page);
+  await editor(page).press("ControlOrMeta+s");
+  await page.getByTestId("rail").getByRole("button", { name: "Calendar" }).click();
+  if (await ask(page).isVisible()) await ask(page).getByRole("button", { name: "Discard" }).click();
+  await expect(page).toHaveURL(/#calendar$/);
+  await page.evaluate(() => history.back());
+  await expect(page.getByTestId("drive-text")).toBeVisible();
+  const url = page.url();
+  if (await page.getByRole("button", { name: "Edit" }).isVisible()) await page.getByRole("button", { name: "Edit" }).click();
+  await editor(page).press("ControlOrMeta+End");
+  await editor(page).pressSequentially(" More");
+  await page.evaluate(() => { history.back(); setTimeout(() => history.back(), 0); });
+  await expect(ask(page)).toBeVisible();
+  await ask(page).getByRole("button", { name: "Keep editing" }).click();
+  await expect(ask(page)).toBeHidden();
+  await expect(editor(page)).toHaveValue(/ More$/);
+  expect(page.url()).toBe(url);
+  await page.evaluate(() => history.forward());
+  await ask(page).getByRole("button", { name: "Discard" }).click();
+  await expect(page).toHaveURL(/#calendar$/);
+});
+
 test("der Entwurf der nicht aktiven Hälfte: Auflösen der geteilten Ansicht und ein neuer Tab fragen", async ({ page }) => {
   await draft(page);
   await page.getByTestId("rail").getByRole("button", { name: "Calendar" }).click({ modifiers: ["Alt"] });

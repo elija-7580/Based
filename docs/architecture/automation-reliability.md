@@ -8,7 +8,7 @@ Test `packages/brain/test/routines-reliability.test.ts`.
 | Thema | Befund vorher | Jetzt |
 |---|---|---|
 | Doppelte Ausführung, ein Gerät | `claimSchedule` schiebt `nextAt` synchron weiter; Ereignisse je `cause.key` höchstens einmal | unverändert |
-| Doppelte Ausführung, zwei Geräte | Beide konnten denselben Termin übernehmen, bevor sie abgeglichen hatten: zwei Läufe mit zufälligen IDs | `fireDueSchedule` und `fireRoutine` vergeben eine feste Lauf-ID aus Routine + Termin bzw. Ereignis (`scheduleRunID`, `routineRunID`). Beide Geräte schreiben denselben Record, der Sync führt zusammen |
+| Doppelte Ausführung, zwei Geräte | Beide konnten denselben Termin übernehmen, bevor sie abgeglichen hatten: zwei Läufe mit zufälligen IDs | `fireDueSchedule` und `fireRoutine` vergeben eine feste Lauf-ID aus Routine + Termin bzw. Ereignis (`scheduleRunID`, `routineRunID`). Beide Geräte schreiben denselben Record, der Sync führt zusammen. Das macht nur den Eintrag einmalig, nicht die Arbeit; seit 27.12.2026 siehe „Ein Lauf, ein Gerät“ |
 | Neustart | Verpasste Termine laufen einmal nach (`nextAt` auf den nächsten künftigen Termin) | unverändert, jetzt mit Test über drei Starts |
 | Zeitzone | „daily 07:00“ wurde in der Zone des **ausführenden** Geräts gerechnet. Der Server (UTC) startete eine Berliner 07:00-Routine um 08:00 bzw. 09:00 Ortszeit | Neues optionales Feld `ScheduleData.timeZone` (IANA). Neue und neu getaktete Routinen halten die Zone fest; `claimSchedule` rechnet in ihr. Ohne Feld wie bisher |
 | Sommerzeit | `Date.setHours` des Geräts | Mit Zone: Uhrzeit in der Lücke (02:30 im März) eine Stunde später, doppelte Stunde (Oktober) einmal, beim ersten Auftreten. 07:00 bleibt über die Umstellung 07:00 |
@@ -18,6 +18,29 @@ Test `packages/brain/test/routines-reliability.test.ts`.
 | Abbruch und Wiederaufnahme | Lease je Lauf (5 min), Freigaben überstehen Neustart (`resume`) | unverändert |
 | Endlosschleifen | 20 Läufe je Routine und Stunde. Zwei Routinen mit `by: "anyone"`, die einander auslösen, kamen zusammen auf 40 und mehr | Zusätzlich höchstens 60 Ereignis-Läufe aller Routinen zusammen je Stunde (`ROUTINE_MAX_EVENT_RUNS_PER_HOUR`), danach ein Vermerk je Routine |
 | Rechte | Routinen laufen mit den Regeln ihres Agenten; Außenwirkungen gehen über Freigaben | unverändert. Siehe offene Risiken |
+
+## Ein Lauf, ein Gerät (27.12.2026)
+
+Führt der Server selbst nichts aus, laufen Routinen in den offenen Apps. Die Lease am Lauf steht zuerst nur auf dem eigenen
+Gerät; zwei Geräte mit demselben Takt begannen deshalb beide, und das spätere überschrieb beim Abgleich die Lease des
+früheren. Darum fragt die App vor dem Anlegen, vor jedem Schritt und vor der Übernahme eines verlassenen Laufs den Server
+(`AgentRunnerOptions.reserve`, `apps/web/src/tasks/runClaims.ts`, `apps/server/src/run-claims.ts`). Wer die Zusage nicht
+hat, schreibt nichts. Die Regel steht in `packages/brain/src/agents/recovery.ts` bei `RUN_NEW`.
+
+| Fall | Verhalten |
+|---|---|
+| Kein Server verbunden | wie bisher, das Gerät beginnt selbst |
+| Server antwortet nicht oder langsam (10 s) | nichts beginnt, der nächste Takt (30 s) fragt wieder. Dieselbe Regel wie bei `reservesQueue` |
+| Antwort verloren, Zusage erteilt | dieselbe Kennung bekommt sie beim nächsten Fragen wieder |
+| App nach der Zusage beendet | die Zusage endet nach fünf Minuten wie eine Lease, dann übernimmt ein anderes Gerät |
+| Gerät ohne Modell für den Lauf | es legt ihn an, führt ihn aber nicht aus. Er wartet auf ein Gerät, das ein Modell hat, und sagt das. Ganz ohne Server endet er wie bisher mit „No model is set up“ |
+| Freigabe (`resume`) | ein eigener Schritt: Auch hier bekommt nur ein Gerät die Zusage. Meldet es sich fünf Minuten nicht, endet der Lauf mit „no confirmed result“, statt den erlaubten Aufruf zu wiederholen |
+| Gerät mit altem Stand | ein älterer Versuch als der bekannte wird nicht vergeben |
+| Uhr eines Geräts geht falsch | Lease und Termine zählen nach der Uhr des Servers; einen fremden Lauf übernimmt ein Gerät erst, wenn der Server die Lease für abgelaufen hält |
+| Termin eines fremden Kalenders, Server führt selbst aus | die App legt den Lauf an (Zusage `new`), der Server führt ihn aus |
+| Älterer Server (404) | wie bisher; zwei offene Geräte können dort doppelt laufen |
+| Ältere App neben neuer | die ältere fragt nicht und kann denselben Lauf beginnen |
+| Server startet zwischen Zusage und Abgleich neu | die Zusage ist weg (sie steht im Speicher); ein zweites Gerät kann in diesen ein, zwei Sekunden beginnen |
 
 ## Läufe erholen sich selbst (22.12.2026)
 

@@ -5,6 +5,7 @@
 // und Anweisungen, Squads aus Agenten mit einer Leitung, und „Assign task“ – die Aufgabe wird ein Lauf, den Based im
 // Hintergrund abarbeitet (bei einem Squad verteilt die Leitung). Darunter die letzten Aufgaben mit Stand; ein Klick
 // öffnet den Lauf. Alles liegt als Records im Workspace (synct); gerechnet wird in ./model.ts und @based/brain.
+import { keptForm } from "../shell/keptForm.js";
 import { settleApproval } from "../home/settleApproval.js";
 import { dateText } from "@based/core";
 import { runUndoable } from "../shell/pageUndo.js";
@@ -46,7 +47,8 @@ import { PlansView } from "./PlansView.js";
 import { AgentsView } from "./AgentsView.js";
 import { RunsDatabase } from "./RunsDatabase.js";
 import { TeamSidebar } from "./TeamSidebar.js";
-import { usageWarnings, usePlanUsage, warningText } from "./planUsage.js";
+import { compareEdit, useClash } from "./edits.js";
+import { refreshPlanUsage, usageWarnings, usePlanUsage, warningText } from "./planUsage.js";
 import { TAB_KEYS, TABS, type Tab } from "./tabs.js";
 import { MemoryView } from "./MemoryView.js";
 import { NewPlanForm } from "./PlanForms.js";
@@ -84,9 +86,12 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
   const root = useRef<HTMLDivElement>(null);
   // Link auf einen Agenten, Squad oder eine Routine: deren Zeile wird sichtbar, bekommt den Fokus und ist markiert
   const [target, setTarget] = useState<string | undefined>(itemID);
+  const found = useRef<string | undefined>(undefined);
   useEffect(() => { setTarget(itemID); }, [itemID]);
   useEffect(() => {
-    if (!target) return;
+    // Einmal je Link: Jeder neue Stand der Läufe holte sonst den Fokus aus dem Feld, in dem man schreibt (Astra Runde 2, E5-025).
+    if (!target) { found.current = undefined; return; }
+    if (found.current === target) return;
     let tries = 0;
     let frame = 0;
     const find = () => {
@@ -94,6 +99,7 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
       if (!el) { if (tries++ < 60) frame = requestAnimationFrame(find); return; }
       el.scrollIntoView({ block: "nearest" });
       el.focus({ preventScroll: true });
+      found.current = target;
     };
     find();
     return () => cancelAnimationFrame(frame);
@@ -106,22 +112,18 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
   // Etappe 7: Reiter „Memory“ auf einen Agenten beschränkt (Knopf „Memory“ an seiner Zeile)
   const [memoryOf, setMemoryOf] = useState<string>();
   // Als Objekt: derselbe Empfänger zweimal hintereinander öffnet das Formular wieder
-  const [recipient, setRecipient] = useState<{ to: Assignee | "auto" }>();
-  // Was unter Squads vergeben wurde, öffnet nicht unter Agents noch einmal ein Formular.
-  const asked = useRef<{ tab: Tab; to: typeof recipient }>({ tab, to: recipient });
-  useEffect(() => {
-    const before = asked.current;
-    asked.current = { tab, to: recipient };
-    if (before.tab === "squads" && tab !== "squads" && recipient && before.to === recipient) setRecipient(undefined);
-  }, [tab, recipient]);
+  // Mit dem Reiter, für den er gilt: Was unter Squads vergeben wurde, öffnet nicht unter Agents noch einmal ein Formular (E5-016).
+  const [wish, setRecipient] = useState<{ to: Assignee | "auto"; at: "agents" | "squads" }>();
+  const recipient = wish?.at === tab ? wish : undefined;
+  useEffect(() => { if (tab !== "squads") setRecipient((w) => (w?.at === "squads" ? undefined : w)); }, [tab]);
   const readOnly = state.status.state === "readonly";
   // Ausgefüllt wird an der Stelle der Liste, nicht in einem Fenster (Elija 22.12.2026); ein Wechsel des Reiters schließt es.
   useEffect(() => { setEditing(undefined); }, [tab]);
   const form = snap && editing && FORM_TAB[editing.kind] === tab ? editing : undefined;
   const closeForm = () => setEditing(undefined);
-  const assign = useCallback((to: Assignee | "auto") => {
+  const assign = useCallback((to: Assignee | "auto", at: "agents" | "squads" = "agents") => {
     setTarget(undefined);
-    setRecipient({ to });
+    setRecipient({ to, at });
   }, []);
   // ⌘K, Tastatur und Zeilenaktionen fokussieren dasselbe Feld.
   useEffect(() => {
@@ -130,7 +132,7 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
     return onAssignRequest(take);
   }, [assign]);
   // „Create“ öffnet das Formular der Art selbst, nicht den Knopf im Kopf: der steht beim ersten Einhängen noch nicht.
-  const canCreate = useContext(ActivePane) && !!snap;
+  const canCreate = useContext(ActivePane) && !!snap && state.status.state !== "readonly";
   useCreateIntent("agent", () => setEditing({ kind: "agent" }), canCreate && tab === "agents");
   useCreateIntent("squad", () => setEditing({ kind: "squad" }), canCreate && tab === "squads");
   useCreateIntent("routine", () => setEditing({ kind: "routine" }), canCreate && tab === "routines");
@@ -173,7 +175,7 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
       <TeamSidebar current={tab} onTab={setTab} />
       <div className="column">
         {/* Titel und Aktionen stehen in der einen Kopfzeile der Fläche (AreaTopbar); „N“ drückt die Hauptaktion. */}
-        {tab === "skills" ? null : <AreaActions main={!snap || form || (readOnly && (tab === "agents" || tab === "runs")) ? undefined
+        {tab === "skills" ? null : <AreaActions main={!snap || form || readOnly ? undefined
           // Agents und Runs zeigen Aufgaben: dort vergibt man eine. Einen neuen Agenten legt man am Ende der Agentenliste an.
           : tab === "agents" ? { label: "Assign task", icon: null, onClick: () => assign(chosen.current ? { agentID: chosen.current } : "auto") }
           : tab === "runs" ? { label: "Assign task", icon: null, onClick: () => { setTab("agents"); assign("auto"); } }
@@ -182,7 +184,7 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
           : tab === "plans" ? { label: "New plan", onClick: () => setEditing({ kind: "plan" }) } : undefined} />}
         {!snap || !form ? null
           : form.kind === "agent" ? <AgentForm key={form.id ?? "new"} client={client} snap={snap} id={form.id} onClose={closeForm} />
-          : form.kind === "squad" ? <SquadEditor key={form.id ?? "new"} client={client} snap={snap} id={form.id} preset={form.preset} onClose={closeForm} onCreated={id => assign({ squadID: id })} />
+          : form.kind === "squad" ? <SquadEditor key={form.id ?? "new"} client={client} snap={snap} id={form.id} preset={form.preset} onClose={closeForm} onCreated={id => assign({ squadID: id }, "squads")} />
           : form.kind === "routine" ? <RoutineEditor key={form.id ?? "new"} client={client} snap={snap} id={form.id} preset={form.preset} onClose={closeForm} onNavigate={onNavigate} />
           : <NewPlanForm client={client} snap={snap} onClose={closeForm} onCreated={(id) => onNavigate({ name: "team", plan: id })} />}
         {/* Die Liste bleibt darunter stehen (Auswahl, Rollstand, Fokus), hört solange aber auf keine Taste. */}
@@ -196,6 +198,7 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
           <p className="t-desc team-note team-usage-warning" data-testid="team-usage-warning">
             <StatusCircle state="needs" />
             <span>{usageWarn.map((w) => warningText(w, now)).join(" · ")}</span>
+            {usageWarn.some((w) => w.stale) ? <BasedButton label="Check again" variant="ghost" onClick={refreshPlanUsage} /> : null}
             {tab === "runtimes" ? null : <BasedButton label="See usage" variant="ghost" onClick={() => setTab("runtimes")} />}
           </p>
         ) : null}
@@ -204,23 +207,25 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
           snap ? <AgentsView client={client} snap={snap} now={now} agents={agents} rt={rt} ui={ui} readOnly={readOnly} target={target} request={recipient} onAssign={assign} onAssignDone={() => setRecipient(undefined)}
             keys={agentKeys} chosen={chosen} onNavigate={onNavigate} onNewAgent={() => setEditing({ kind: "agent" })} onEdit={(id) => setEditing({ kind: "agent", id })} onMemory={(id) => { setMemoryOf(id); setTab("memory"); }} />
             : loadError ?? <p className="t-desc" role="status">Loading agents…</p>
+        ) : !snap && (tab === "routines" || tab === "plans" || tab === "squads") ? (
+          loadError ?? <p className="t-desc" role="status">Loading {tab}…</p>
         ) : tab === "memory" ? (
           <MemoryView client={client} snap={snap} only={memoryOf} onShowAll={() => setMemoryOf(undefined)} onNavigate={onNavigate} />
         ) : tab === "skills" ? (
           <SkillsView client={client} state={state} readOnly={readOnly} onNavigate={onNavigate} />
         ) : tab === "routines" ? (
-          <RoutinesView target={target} client={client} snap={snap} onEdit={(t) => setEditing({ kind: "routine", ...t })} />
+          <RoutinesView readOnly={readOnly} target={target} client={client} snap={snap} onEdit={(t) => setEditing({ kind: "routine", ...t })} />
         ) : tab === "runtimes" ? (
           <RuntimesView rows={runtimes} now={now} usage={usage} onSetup={() => onNavigate({ name: "settings", page: "agents" })} />
         ) : tab === "runs" ? (
           <RunsDatabase client={client} state={state} native={{ page: "runs", title: "Runs", tabs: TABS.map((t) => ({ id: t.id, label: t.label })), tab, onTab: (id) => setTab(id as Tab) }} />
         ) : tab === "plans" ? (
-          <PlansView client={client} snap={snap} planID={planID} titles={state.titles} onNavigate={onNavigate} onNewPlan={() => setEditing({ kind: "plan" })} />
+          <PlansView readOnly={readOnly} client={client} snap={snap} planID={planID} titles={state.titles} onNavigate={onNavigate} onNewPlan={() => setEditing({ kind: "plan" })} />
         ) : tab === "analytics" ? (
           stats && heat ? <AnalyticsView a={stats} heat={heat} period={period} onPeriod={setPeriod} metric={metric} onMetric={setMetric} /> : null
         ) : squads.length === 0 ? (
           <BasedEmpty testID="team-squads-empty" figure={<EmptyDesk area="squads" />} title="No squads yet" description="A squad is a group of agents with a lead. Give it a task and the lead shares it out."
-            action={{ label: "New squad", keys: "N", onClick: () => setEditing({ kind: "squad" }) }} />
+            {...(readOnly ? {} : { action: { label: "New squad", keys: "N", onClick: () => setEditing({ kind: "squad" }) } })} />
         ) : (
           <ul className="team-rows" aria-label="Squads" data-testid="team-squads">
             {squads.map((q) => (
@@ -232,14 +237,14 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
                     {q.members.map((m) => <span key={m.id} title={`${m.name}${m.lead ? " (lead)" : ""}: ${PRESENCE_LABEL[m.presence]}`}><PresenceDot presence={m.presence} /></span>)}
                   </span>
                   {open(q.open)}
-                </>} actionsShown="always" actions={<>
-                  <BasedButton label="Assign task" variant="ghost" ariaLabel={`Assign a task to ${q.name}`} onClick={() => assign({ squadID: q.id })} />
+                </>} actionsShown="always" actions={readOnly ? undefined : <>
+                  <BasedButton label="Assign task" variant="ghost" ariaLabel={`Assign a task to ${q.name}`} onClick={() => assign({ squadID: q.id }, "squads")} />
                   <BasedButton label="Edit" variant="ghost" ariaLabel={`Edit ${q.name}`} onClick={() => setEditing({ kind: "squad", id: q.id })} />
                 </>} />
             ))}
           </ul>
         )}
-        {tab === "squads" && snap ? <SquadsBoard client={client} snap={snap} now={now} readOnly={readOnly} approvals={ui.approvals} decide={(run, call, tool, ok) => settleApproval(client, rt.agents, { runID: run, callID: call, tool }, ok ? "allow" : "deny", "")}
+        {tab === "squads" && snap ? <SquadsBoard client={client} snap={snap} now={now} readOnly={readOnly} approvals={ui.approvals} decide={(run, call, tool, ok) => settleApproval(client, rt.agents, { runID: run, callID: call, tool }, ok ? "allow" : "deny")}
           onNavigate={onNavigate} onEdit={(id) => setEditing({ kind: "squad", id })} /> : null}
         {tab === "squads" && snap && !readOnly ? <SquadSuggestions client={client} snap={snap} onReview={(preset) => setEditing({ kind: "squad", preset })} /> : null}
 
@@ -277,13 +282,21 @@ function PresenceDot({ presence }: { presence: Presence }) {
   return <span className="team-presence" data-presence-dot={presence}><StatusCircle state={circleOf(presence)} size={16} /></span>;
 }
 
-function AgentForm({ client, snap, id, onClose }: { client: StoreClient; snap: AgentSnapshot; id?: string | undefined; onClose: () => void }) {
+export function AgentForm({ client, snap, id, onClose: closed }: { client: StoreClient; snap: AgentSnapshot; id?: string | undefined; onClose: () => void }) {
   const cur = id ? snap.agents?.find((a) => a.id === id) : undefined;
-  const [name, setName] = useState(cur?.name ?? "");
+  const read = (a: typeof cur) => ({ Name: a?.name ?? "", Role: a?.data.role ?? "", Instructions: a?.data.instructions ?? "", Model: { ref: a?.data.model ?? SAME, account: a?.data.account },
+    Skills: a?.data.skills ?? [], Connections: a ? a.data.connections ?? null : [] });
+  const [start] = useState(() => read(cur));
+  const clash = useClash();
+  const [opened] = useState({ name: cur?.name ?? "", role: cur?.data.role ?? "", instructions: cur?.data.instructions ?? "" });
+  const [kept] = useState(() => keptForm("agent:" + (id ?? ""), opened));
+  const onClose = () => { kept.drop(); closed(); };
+  const [name, setName] = useState((kept.begun ?? opened).name);
   const [originalScope] = useState(cur?.data.writeScope);
   const [scope, setScope] = useState(originalScope);
-  const [role, setRole] = useState(cur?.data.role ?? "");
-  const [instructions, setInstructions] = useState(cur?.data.instructions ?? "");
+  const [role, setRole] = useState((kept.begun ?? opened).role);
+  const [instructions, setInstructions] = useState((kept.begun ?? opened).instructions);
+  useEffect(() => kept.keep({ name, role, instructions }), [kept, name, role, instructions]);
   const [model, setModel] = useState(cur?.data.model ?? SAME);
   const [account, setAccount] = useState(cur?.data.account);
   // Skills und Verbindungen je Agent (11.12.2026): feste Skills gehen in jeden Lauf; Verbindungen schränken ein (leer = alle freigegebenen).
@@ -291,28 +304,43 @@ function AgentForm({ client, snap, id, onClose }: { client: StoreClient; snap: A
   const [conns, setConns] = useState<string[] | null>(cur ? cur.data.connections ?? null : []);
   const [skillList, setSkillList] = useState<SkillRecord[]>([]);
   const [connList, setConnList] = useState<Connection[]>([]);
+  // Nicht geladen ist nicht „keine“ (Astra Runde 2, E5-024)
+  const [unread, setUnread] = useState<{ skills?: boolean; connections?: boolean }>({});
+  const [attempt, retry] = useState(0);
   useEffect(() => {
     let alive = true;
-    void new BrainClient(client).skills().then((l) => { if (alive) setSkillList(l.filter((x) => x.enabled)); }, () => undefined);
-    void client.agents<Connection[]>({ op: "connections" }).then((l) => { if (alive) setConnList(l.filter((c) => c.data.enabled && c.data.exposeToAgents)); }, () => undefined);
+    setUnread({});
+    void new BrainClient(client).skills().then((l) => { if (alive) setSkillList(l.filter((x) => x.enabled)); }, () => { if (alive) setUnread((u) => ({ ...u, skills: true })); });
+    void client.agents<Connection[]>({ op: "connections" }).then((l) => { if (alive) setConnList(l.filter((c) => c.data.enabled && c.data.exposeToAgents)); }, () => { if (alive) setUnread((u) => ({ ...u, connections: true })); });
     return () => { alive = false; };
-  }, [client]);
+  }, [client, attempt]);
+  const notLoaded = (what: string) => <p className="t-desc" role="alert">Could not load the {what}. What is chosen stays. <BasedButton label="Try again" variant="ghost" onClick={() => retry((n) => n + 1)} /></p>;
   const toggle = (list: readonly string[], id: string, on: boolean) => (on ? [...list.filter((x) => x !== id), id] : list.filter((x) => x !== id));
   const [error, setError] = useState<string>();
+  const [clashed, setClashed] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [designing, setDesigning] = useState(false);
   const [removing, setRemoving] = useState(false);
   const save = () => {
     if (busy || designing) return;
     if (!name.trim()) return setError("Give the agent a name.");
-    setBusy(true);
     const changed = JSON.stringify(scope) !== JSON.stringify(originalScope);
+    // Nur was hier geändert wurde: Modell oder Rolle, die inzwischen woanders gesetzt sind, bleiben (E5-010).
+    const mine = { Name: name.trim(), Role: role, Instructions: instructions, Model: { ref: model, account }, Skills: skills, Connections: conns };
+    const edit = compareEdit(start, mine, read(cur)), stop = cur && clash(edit.clashes, read(cur));
+    if (stop) return setClashed(stop);
+    if (cur && !changed && !edit.changed.length) return onClose();
+    const has = (k: keyof typeof mine) => edit.changed.includes(k);
+    const patch = { ...(has("Name") ? { name } : {}), ...(has("Role") ? { role } : {}), ...(has("Instructions") ? { instructions } : {}),
+      ...(has("Model") ? { model: model === SAME ? "" : model, account: account ?? null } : {}), ...(has("Skills") ? { skills } : {}), ...(has("Connections") ? { connections: conns } : {}),
+      ...(changed ? { writeScope: scope ?? null } : {}) };
+    setBusy(true);
     const input = { ...(changed ? { writeScope: scope ?? null } : {}), name, role, instructions, model: model === SAME ? "" : model, account: account ?? null, skills, connections: conns };
-    client.agents(id ? { op: "updateAgent", id, patch: input, ...(changed ? { expectedScope: originalScope ?? null } : {}) } : { op: "createAgent", input }).then(onClose, (e: unknown) => { setBusy(false); setError(message(e)); });
+    client.agents(id ? { op: "updateAgent", id, patch, ...(changed ? { expectedScope: originalScope ?? null } : {}) } : { op: "createAgent", input }).then(onClose, (e: unknown) => { setBusy(false); setError(message(e)); });
   };
   return (
     <>
-      <BasedInlineForm onClose={onClose} title={id ? "Edit agent" : "New agent"} busy={busy || designing} testID="team-agent-form" onSubmit={save}
+      <BasedInlineForm onClose={onClose} title={id ? "Edit agent" : "New agent"} busy={busy || designing} testID="team-agent-form" restored={!!kept.begun} onSubmit={save}
         actions={<>
           {id ? <BasedButton label="Remove agent" variant="danger" onClick={() => setRemoving(true)} disabled={busy || designing} /> : null}
           <BasedButton label="Cancel" variant="ghost" onClick={onClose} disabled={busy} />
@@ -334,7 +362,8 @@ function AgentForm({ client, snap, id, onClose }: { client: StoreClient; snap: A
           <legend className="t-meta">Skills</legend>
           {skillList.length
             ? skillList.map((x) => <BasedCheck key={x.id} label={x.name} {...(x.description ? { description: x.description } : {})} checked={skills.includes(x.id)} onChange={(on) => setSkills((l) => toggle(l, x.id, on))} />)
-            : <p className="t-meta">None available</p>}
+            : unread.skills ? null : <p className="t-meta">None available</p>}
+          {unread.skills ? notLoaded("skills") : null}
         </fieldset>
         <fieldset className="team-members" data-testid="team-agent-connections">
           <legend className="t-meta">Connections</legend>
@@ -343,10 +372,12 @@ function AgentForm({ client, snap, id, onClose }: { client: StoreClient; snap: A
               <BasedCheck label="All connections shared with agents" checked={conns === null} onChange={(on) => setConns(on ? null : connList.map((c) => c.id))} />
               {conns !== null ? connList.map((c) => <BasedCheck key={c.id} label={c.name} checked={conns.includes(c.id)} onChange={(on) => setConns((l) => toggle(l ?? [], c.id, on))} />) : null}
             </>
-          ) : <p className="t-meta">None shared</p>}
+          ) : unread.connections ? null : <p className="t-meta">None shared</p>}
+          {unread.connections ? notLoaded("connections") : null}
         </fieldset>
         <WriteTargets client={client} value={scope} change={setScope} />
         </fieldset>
+        {clashed ? <p className="t-desc routine-error" role="alert">{clashed}</p> : null}
       </BasedInlineForm>
       <BasedConfirm open={removing} onClose={() => setRemoving(false)} title={`Remove ${cur?.name ?? "agent"}?`}
         description="Completed tasks stay. Its routines are paused until you choose who runs them. The main agent takes over any squads this agent leads." actionLabel="Remove agent"
@@ -355,10 +386,11 @@ function AgentForm({ client, snap, id, onClose }: { client: StoreClient; snap: A
   );
 }
 
-function AnalyticsTable({ title, rows, testID, metric, models }: { models?: boolean; title: string; rows: readonly AnalyticsRow[]; testID: string; metric: Metric }) {
+export function AnalyticsTable({ title, rows, testID, metric, models }: { models?: boolean; title: string; rows: readonly AnalyticsRow[]; testID: string; metric: Metric }) {
   if (!rows.length) return null;
   const ranked = [...rows].sort((a, b) => metricOf(b, metric) - metricOf(a, metric) || a.name.localeCompare(b.name));
-  const peak = Math.max(...ranked.map((r) => metricOf(r, metric)), 0) || 1;
+  // „Share“ ist der Anteil an allem, nicht am größten (Astra Runde 2, E5-032)
+  const sum = ranked.reduce((n, r) => n + metricOf(r, metric), 0) || 1;
   return (
     <section className="team-stats-table" aria-label={title} data-testid={testID}>
       <h2 className="t-section">{title}</h2>
@@ -368,7 +400,7 @@ function AnalyticsTable({ title, rows, testID, metric, models }: { models?: bool
           {ranked.map((r) => (
             <tr key={r.key}>
               <th scope="row">{models ? <ModelName model={r.key}>{r.name}</ModelName> : r.name}</th>
-              <td className="team-rank"><span className="team-rank-track" aria-hidden="true"><span className="team-rank-bar" style={{ width: `${Math.round((metricOf(r, metric) / peak) * 100)}%` }} /></span></td>
+              <td className="team-rank" title={`${Math.round((metricOf(r, metric) / sum) * 100)} %`}><span className="team-rank-track" aria-hidden="true"><span className="team-rank-bar" style={{ width: `${Math.round((metricOf(r, metric) / sum) * 100)}%` }} /></span></td>
               <td>{r.runs}</td><td>{r.done}</td><td>{r.failed}</td><td>{compact(r.tokens)}</td><td>{euro(r.costEUR)}</td>
             </tr>
           ))}

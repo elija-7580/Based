@@ -16,7 +16,7 @@
 // Antwort ging mit dem Tab unter“ doppelt laufen; das ist sichtbar und rückgängig zu machen, verliert aber nichts.
 // Danach holt sich jede offene Seiten-Replik ihren Stand neu (StoreClient.resync).
 import type { Outline } from "@based/core";
-import { bootSteps, type BootWait } from "./bootSteps.js";
+import { answerWithin, bootSteps, NoAnswer, type BootWait } from "./bootSteps.js";
 import type { Endpoint, Event, InitResult, Request, RequestMessage, StatusInfo, SyncConfig } from "./protocol.js";
 
 /** Teil der Web Locks API, den wir brauchen (Tests: simuliert). */
@@ -37,8 +37,8 @@ export interface ChannelLike {
 export interface StartedStore {
   endpoint: Endpoint<Event, RequestMessage>;
   terminate(): void;
-  /** Ruft `fn`, wenn der Worker nicht startet (sein Skript lädt nicht oder wirft beim Auswerten). */
-  onFailed?(fn: (reason: string) => void): void;
+  /** Ruft `fn`, wenn der Worker nicht startet (sein Skript lädt nicht: `unloaded`, oder wirft beim Auswerten). */
+  onFailed?(fn: (reason: string, unloaded?: boolean) => void): void;
 }
 
 export interface InitParams {
@@ -66,6 +66,11 @@ export interface StoreLinkOptions {
   lockName?: string;
   /** Ein Schritt des Starts wartet ungewöhnlich lange, kam doch noch oder wurde neu begonnen (Diagnose-Log). */
   onWait?: (w: BootWait) => void;
+  /**
+   * Das Skript des Workers ließ sich nach allen Versuchen nicht laden (Netz weg): die App versucht es weiter, sobald es
+   * geht, und der Fehler sagt es. Fehlt in Hüllen, die ihr Skript selbst mitbringen.
+   */
+  onUnloaded?: (() => void) | undefined;
   /** Tests: kürzere Fristen. */
   timing?: Partial<typeof LINK_TIMING>;
 }
@@ -73,12 +78,17 @@ export interface StoreLinkOptions {
 export const LINK_TIMING = {
   /** Ab hier steht ein wartender Schritt im Log. */
   noteMs: 3000,
-  /** So lange darf der Worker ganz ohne Lebenszeichen bleiben (Skript laden und auswerten), bevor er neu startet. */
+  /**
+   * So lange darf der Worker ganz ohne Lebenszeichen bleiben (Skript laden und auswerten), bevor er neu startet, mal Zahl
+   * der Versuche: Auf einer sehr langsamen Leitung beginnt das Laden sonst jedes Mal von vorn und wird nie fertig.
+   */
   aliveMs: 20_000,
   /** Pause vor dem nächsten Worker, wenn sein Skript nicht lud (mal Zahl der Versuche). */
   retryMs: 700,
   /** Abstand, in dem ein Tab ohne Store-Tab noch einmal nachfragt. */
   askMs: 4000,
+  /** So lange dürfen die Einstellungen (Server, Schlüssel) brauchen; am Mac kann dabei eine Rückfrage des Systems offen sein. */
+  paramsMs: 90_000,
 };
 /** So oft startet der Worker höchstens, bevor die App den Fehler zeigt. */
 const WORKER_ATTEMPTS = 3;
@@ -91,6 +101,8 @@ type Wire =
   | { k: "bye"; from: string }
   | { k: "leader"; leader: string }
   | { k: "welcome"; to: string; leader: string }
+  /** Ein Tab, der schon verbunden war, holt nach einem Wechsel den ganzen Stand (Struktur, Titel, Status). */
+  | { k: "state"; from: string; to: string }
   | { k: "req"; from: string; to: string; msg: RequestMessage }
   | { k: "evt"; leader: string; to?: string; ev: Event };
 
@@ -155,7 +167,7 @@ export class Relay {
   }
 
   /** Was ein neu verbundener Tab braucht, bevor er loslegt. */
-  private snapshot(client: string) {
+  snapshot(client: string) {
     if (this.outline) this.deliver(client, { type: "outline", outline: this.outline });
     if (this.titleChanges.size) {
       const all = { ...this.titles };
@@ -177,9 +189,12 @@ export class Relay {
         try {
           const r = await this.start({});
           if (client !== LOCAL) this.snapshot(client);
+          const { newFile, ...rest } = r;
           const created = r.created && !this.createdAnswered;
+          // Später geöffnete Tabs treffen auf einen Workspace, in dem inzwischen etwas steht: für sie ist nichts neu.
+          const fresh = newFile && !this.createdAnswered;
           this.createdAnswered = true;
-          this.deliver(client, { type: "reply", id: msg.id, ok: true, result: { ...r, created } });
+          this.deliver(client, { type: "reply", id: msg.id, ok: true, result: { ...rest, created, ...(fresh ? { newFile: true } : {}) } });
         } catch (e) {
           this.deliver(client, { type: "reply", id: msg.id, ok: false, error: e instanceof Error ? e.message : String(e) });
         }
@@ -202,6 +217,9 @@ export class Relay {
         this.pages.delete(msg.pageID);
         break;
       }
+      case "search":
+        this.forward(client, { ...msg, tab: client });
+        return;
     }
     this.forward(client, msg);
   }
@@ -273,6 +291,8 @@ export class StoreLink implements Endpoint<Event, RequestMessage> {
   private relay: Relay | undefined;
   private store: StartedStore | undefined;
   private relayReady = false;
+  /** Warum der Store hier nicht aufging. */
+  private lost: string | undefined;
   private closed = false;
   private release: (() => void) | undefined;
   private readonly timing: typeof LINK_TIMING;
@@ -424,7 +444,9 @@ export class StoreLink implements Endpoint<Event, RequestMessage> {
     const had = this.connected;
     this.connected = true;
     for (const msg of [...this.unacked.values()].sort((a, b) => a.id - b.id)) this.send(msg);
-    if (had) this.onReconnect?.();
+    if (!had) return;
+    if (this.role === "follower" && this.leader) this.wire({ k: "state", from: this.id, to: this.leader });
+    this.onReconnect?.();
   }
 
   /**
@@ -440,6 +462,8 @@ export class StoreLink implements Endpoint<Event, RequestMessage> {
       this.leader = undefined;
       this.setRole("connecting");
       for (const msg of [...this.unacked.values()]) if (msg.type === "init") this.send(msg);
+      // Die Seiten stehen noch da, gespeichert wird hier aber erst wieder, wenn ein anderes Fenster den Store öffnet.
+      if (this.connected) this.emit({ type: "notice", message: `Based couldn’t reopen your workspace in this window. Keep it open and copy anything you just typed, then reload. ${this.lost ?? ""}`.trim() });
       return false;
     }
     this.leader = this.id;
@@ -472,12 +496,14 @@ export class StoreLink implements Endpoint<Event, RequestMessage> {
    */
   private async openStore(): Promise<boolean> {
     const watch = bootSteps((w) => this.opts.onWait?.(w), this.timing.noteMs);
-    const params = watch("server settings", this.opts.initParams());
+    const params = watch("server settings", answerWithin("server settings", this.opts.initParams(), this.timing.paramsMs).catch((e: unknown) => {
+      throw e instanceof NoAnswer ? new Error("The settings on this device aren’t answering, so Based couldn’t open your workspace. Quit Based (or the browser) and open it again. Your data is safe and unchanged.") : e;
+    }));
     params.catch(() => undefined);
     for (let attempt = 1; !this.closed; attempt++) {
       const t0 = Date.now();
       let alive = false;
-      let lost!: (reason: string) => void;
+      let lost!: (reason: string) => void, unloaded = false;
       const failed = new Promise<string>((resolve) => (lost = resolve));
       const store = this.startWorker(attempt);
       const relay = new Relay(store.endpoint, (client, ev) => {
@@ -498,30 +524,35 @@ export class StoreLink implements Endpoint<Event, RequestMessage> {
       this.relay = relay;
       const sign = () => { alive = true; };
       store.endpoint.addEventListener("message", sign);
-      store.onFailed?.((reason) => { if (!alive) lost(reason); });
+      store.onFailed?.((reason, script) => { if (!alive) { unloaded = script === true; lost(reason); } });
       // Das Lebenszeichen kann schon da sein und nur warten, weil dieser Thread selbst hing: erst nach einer weiteren
       // Runde durch die Ereignisse gilt der Worker als tot.
-      const timer = setTimeout(() => setTimeout(() => { if (!alive) lost("no sign of life"); }, 500), this.timing.aliveMs);
+      const timer = setTimeout(() => setTimeout(() => { if (!alive) lost("no sign of life"); }, 500), this.timing.aliveMs * attempt);
       // Ein großer Workspace braucht zum Laden selbst einige Sekunden: hier später melden als bei den anderen Schritten.
       const opened = watch("store worker", (async () => relay.start(await params))(), this.timing.noteMs * 3);
-      const reason = await Promise.race([opened.then(() => undefined, () => undefined), failed]);
+      let refused: Error | undefined;
+      const reason = await Promise.race([opened.then(() => undefined, (e: unknown) => { refused = e instanceof Error ? e : new Error(String(e)); return undefined; }), failed]);
       clearTimeout(timer);
       store.endpoint.removeEventListener("message", sign);
       if (this.closed) return false;
       if (reason === undefined) {
         // Startwerte nicht lesbar: den Fehler zeigen. Ein Start ohne sie öffnete einen leeren Workspace im Speicher.
-        const unread = await params.then(() => undefined, (e: unknown) => (e instanceof Error ? e : new Error(String(e))));
-        if (!unread) return true;
+        // Ebenso, wenn der Worker läuft, die Datei aber nicht aufgeht: Das Lock geht weiter, ein anderer Tab versucht es.
+        if (!refused) return true;
         relay.dispose();
         store.terminate();
-        relay.fail(unread);
+        this.lost = refused.message;
+        relay.fail(refused);
         return false;
       }
       relay.dispose();
       store.terminate();
       this.opts.onWait?.({ step: "store worker", state: "failed", ms: Date.now() - t0, detail: `${reason}, ${attempt < WORKER_ATTEMPTS ? "starting it again" : "giving up"}` });
       if (attempt >= WORKER_ATTEMPTS) {
-        relay.fail(new Error("Based couldn't start the part that reads your workspace. Reload this window, or quit Based and open it again. Your data is safe and unchanged."));
+        if (unloaded && this.opts.onUnloaded) {
+          relay.fail(new Error("Based couldn't be loaded completely. Check your connection. Based opens by itself as soon as it can."));
+          this.opts.onUnloaded();
+        } else relay.fail(new Error("Based couldn't start the part that reads your workspace. Reload this window, or quit Based and open it again. Your data is safe and unchanged."));
         return false;
       }
       await new Promise((r) => setTimeout(r, this.timing.retryMs * attempt));
@@ -542,7 +573,7 @@ export class StoreLink implements Endpoint<Event, RequestMessage> {
   private onWire = (e: { data: unknown }) => {
     const w = e.data as Wire;
     if (this.closed) return;
-    if (w.k === "hello" || w.k === "req") this.tabs.add(w.from);
+    if (w.k === "hello" || w.k === "req" || w.k === "state") this.tabs.add(w.from);
     else if (w.k === "bye") {
       this.tabs.delete(w.from);
       // Das Lock gibt der Browser erst beim Abbau der Seite frei: etwas später nachzählen.
@@ -555,7 +586,8 @@ export class StoreLink implements Endpoint<Event, RequestMessage> {
         if (w.k === "evt" && w.to === this.id && w.ev.type === "reply" && this.unacked.has(w.ev.id)) this.emit(w.ev);
         return;
       }
-      if (w.k === "hello") this.wire({ k: "welcome", to: w.from, leader: this.id });
+      if (w.k === "state" && w.to === this.id) this.relay!.snapshot(w.from);
+      else if (w.k === "hello") this.wire({ k: "welcome", to: w.from, leader: this.id });
       else if (w.k === "req" && w.to === this.id) void this.relay!.handle(w.from, w.msg);
       else if (w.k === "bye") this.relay!.drop(w.from);
       return;

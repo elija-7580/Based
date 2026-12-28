@@ -66,8 +66,8 @@ export class BrainIndex {
   private starting: Promise<void> | undefined;
   private closed = false;
   private lastSave = 0;
-  /** Thread des Modells beenden. */
-  private closeModel: (() => void) | undefined;
+  /** Der laufende Start samt Thread des Modells: Abbrechen beendet beides, ein überholter Start richtet nichts mehr ein. */
+  private run: AbortController | undefined;
   private again: ReturnType<typeof setTimeout> | undefined;
 
   constructor(private readonly o: BrainIndexOptions) {
@@ -142,13 +142,13 @@ export class BrainIndex {
   /** Modell und Index entfernen; `recall` läuft danach wieder über Wörter und Nachbarn. */
   async remove(): Promise<void> {
     this.cancel();
+    this.installed = false;
     this.forget();
     if (this.manager && this.spec) await this.manager.remove(this.spec);
-    this.installed = false;
     if (this.o.indexFile) rmSync(this.o.indexFile, { force: true });
   }
 
-  private async loadEmbedder(): Promise<TextEmbedder | undefined> {
+  private async loadEmbedder(signal: AbortSignal): Promise<TextEmbedder | undefined> {
     if (this.o.embedder) return this.o.embedder();
     if (!this.manager || !this.spec) return undefined;
     const spec = this.spec;
@@ -157,13 +157,12 @@ export class BrainIndex {
     const bytes = model && (await this.manager.file(spec, model.path));
     if (!tokenizer || !bytes) return undefined;
     const threads = Math.max(1, this.o.threads ?? Math.min(4, Math.ceil(availableParallelism() / 2)));
-    const thread = await openEmbedThread(bytes, { threads, ended: (e) => this.lost(e) });
+    const thread = await openEmbedThread(bytes, { threads, signal, ended: (e) => { if (!signal.aborted) this.lost(e); } });
     if (!thread) {
       this.lastError = "no ONNX runtime (onnxruntime-node or onnxruntime-web) next to the server";
       return undefined;
     }
-    this.closeModel = thread.close;
-    this.runtimeKind = thread.kind;
+    if (!signal.aborted) this.runtimeKind = thread.kind;
     return new localModels.E5Embedder(new localModels.UnigramTokenizer(new TextDecoder().decode(tokenizer)), thread.runner, { id: `${spec.id}@${spec.version}` });
   }
 
@@ -180,8 +179,8 @@ export class BrainIndex {
 
   private forget(): void {
     this.halt();
-    this.closeModel?.();
-    this.closeModel = undefined;
+    this.run?.abort();
+    this.run = undefined;
     this.embedder = undefined;
     this.index = undefined;
     this.indexer = undefined;
@@ -190,18 +189,19 @@ export class BrainIndex {
 
   /** Modell in den Speicher holen, Index laden bzw. anlegen, dem Workspace folgen. Ohne Modell passiert nichts. */
   start(): Promise<void> {
-    return (this.starting ??= (async () => {
-      if (this.closed || !(await this.isInstalled())) {
-        this.starting = undefined;
-        return;
-      }
+    if (this.starting) return this.starting;
+    if (this.closed) return Promise.resolve();
+    const run = (this.run = new AbortController()), { signal } = run;
+    return (this.starting = (async () => {
       try {
-        const embedder = await this.loadEmbedder();
-        if (!embedder || this.closed) {
+        const embedder = (await this.isInstalled()) && !signal.aborted ? await this.loadEmbedder(signal) : undefined;
+        if (signal.aborted) return;
+        if (!embedder) {
           this.forget();
           return;
         }
         const probe = (await embedder.embed(["ok"], undefined, "query"))[0];
+        if (signal.aborted) return;
         const dim = probe?.length ?? EMBEDDING_DIM;
         let index: VectorIndex | undefined;
         if (this.o.indexFile && existsSync(this.o.indexFile)) index = VectorIndex.deserialize(new Uint8Array(readFileSync(this.o.indexFile)), { dim, model: embedder.id });
@@ -217,6 +217,7 @@ export class BrainIndex {
         this.o.log.info("brain index started", { model: embedder.id, runtime: this.runtimeKind ?? "custom", sections: index.size, pending: indexer.pending });
         this.kick();
       } catch (e) {
+        if (signal.aborted) return; // entfernt, geschlossen oder der Thread ist weg: `lost` versucht es später
         this.forget();
         this.lastError = e instanceof Error ? e.message : String(e);
         this.o.log.warning("brain index failed to start", { message: this.lastError });
@@ -251,7 +252,7 @@ export class BrainIndex {
     } finally {
       this.running = false;
     }
-    if (indexer.pending > 0) this.kick();
+    if (this.indexer && this.indexer.pending > 0) this.kick();
   }
 
   /** Warten, bis nichts mehr vorgemerkt ist (Tests, Kommandozeile). */

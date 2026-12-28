@@ -1,12 +1,16 @@
 // Teilen (docs/sharing.md): Rollen und Vererbung, gefilterter Pull/Push, Löschung beim Herausbewegen, gehashte
 // Geheimnisse, Widerruf, Einladungen, Publish to web (ohne Token lesbar, privater Bereich nicht).
 import { createHash } from "node:crypto";
-import { request } from "node:http";
+import { request, type IncomingHttpHeaders } from "node:http";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { gunzipSync } from "node:zlib";
 import { dbops, keyOf, renameWorkspace } from "@based/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AgentStore } from "@based/brain";
 import { ShareAPI } from "@based/sync";
-import { META_KEY } from "../src/share.js";
+import { JOIN_REPEAT_MS, META_KEY } from "../src/share.js";
 import { auth, get, post, protocolHeader, startApp } from "./helpers.js";
 
 let apps: { close: () => Promise<void> }[] = [];
@@ -259,6 +263,35 @@ describe("Geheimnisse, Widerruf, Einladungen, Zugriff auf Owner-Routen", () => {
     const list = await get(`${app.url}/share/v1/pages/${shared}`);
     expect(JSON.stringify(list.body)).not.toContain("secretHash");
     expect((list.body!.people as { name: string; role: string }[])[0]).toMatchObject({ name: "Grace", role: "comment" });
+  });
+
+  it("dieselbe Einladung noch einmal geschickt: ein Link, nicht zwei; ohne Kennung (ältere App) legt jede einen an", async () => {
+    const { app, shared } = await setup();
+    const ask = (op?: string, label = "Mia") => post(`${app.url}/share/v1/links${op ? "?op=" + op : ""}`, { pageID: shared, kind: "invite", role: "view", label, uses: 1 }, auth) as Promise<{ status: number; body: Record<string, string> }>;
+    const invites = async () => ((await get(`${app.url}/share/v1/pages/${shared}`)).body!.links as unknown[]).length;
+    const op = "4f0c1c1e-0000-4000-8000-000000000001";
+    const [first, second] = await Promise.all([ask(op), ask(op)]);
+    expect(first).toMatchObject({ status: 200, body: { label: "Mia" } });
+    expect(second.body).toEqual(first.body);
+    expect(await invites()).toBe(1);
+    await ask(); await ask();
+    expect(await invites()).toBe(3);
+  });
+
+  it("eine angenommene Einladung sagt, dass sie benutzt ist, eine widerrufene, dass sie nicht mehr gilt", async () => {
+    const { app, shared } = await setup();
+    const make = async () => (await post(`${app.url}/share/v1/links`, { pageID: shared, kind: "invite", role: "view", label: "Mia", uses: 1 }, auth)).body as { id: string; secret: string };
+    const form = (secret: string) => fetch(`${app.url}/s/${secret}`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: "name=Mia" });
+    const used = await make(), revoked = await make();
+    expect((await form(used.secret)).status).toBe(200);
+    await post(`${app.url}/share/v1/links/${revoked.id}/revoke`, {}, auth);
+    for (const [secret, says] of [[used.secret, "This invitation was already used."], [revoked.secret, "This link has expired or was revoked."]] as const) {
+      expect(await text(`${app.url}/s/${secret}`)).toMatchObject({ status: 404, body: expect.stringContaining(says) as string });
+      expect(await (await form(secret)).text()).toContain(says);
+    }
+    const accept = async (secret: string) => (await post(`${app.url}/share/v1/invites/accept`, { secret, name: "Mia" }, {})).body!.error;
+    expect(await accept(used.secret)).toMatch(/^This invitation was already used/);
+    expect(await accept(revoked.secret)).toBe("This invite has expired or was revoked.");
   });
 
   it("/share/v1/me nennt dem Gast den Namen des Workspace – den selbst gewählten, nicht den Standardnamen", async () => {
@@ -627,4 +660,189 @@ it("does not take changes that were still arriving when the access ended", async
   });
   expect(status).toBe(401);
   expect(app.sync.store.blocks.get(shared)?.text).not.toBe("changed");
+});
+
+describe("Veröffentlichte Seiten mit vielen Lesern", () => {
+  const raw = (url: string, headers: Record<string, string> = {}) => new Promise<{ status: number; headers: IncomingHttpHeaders; body: Buffer }>((resolve, reject) => {
+    request(url, { headers }, (r) => { const c: Buffer[] = []; r.on("data", (x: Buffer) => c.push(x)); r.on("end", () => resolve({ status: r.statusCode!, headers: r.headers, body: Buffer.concat(c) })); }).on("error", reject).end();
+  });
+
+  it("gepackt, einmal erzeugt, und jede Änderung ist sofort zu sehen", async () => {
+    let now = Date.now();
+    const app = await startApp({ nowMillis: () => now });
+    apps.push(app);
+    const id = app.pages.create({ title: "Launch", markdown: Array.from({ length: 200 }, (_, i) => `Paragraph ${i} of the announcement`).join("\n\n") });
+    const other = app.pages.create({ title: "Elsewhere", markdown: "x" });
+    const { body: link } = await createLink(app.url, id, "publish", "view");
+    const url = `${app.url}${link.path}`, zip = { "Accept-Encoding": "gzip" };
+    const renders = vi.spyOn(app.sync.store, "children");
+    const plain = await raw(url), first = renders.mock.calls.length;
+    expect(plain.headers["content-encoding"]).toBeUndefined();
+    const packed = await raw(url, zip);
+    expect(packed.headers).toMatchObject({ "content-encoding": "gzip", vary: "Accept-Encoding", "cache-control": "no-store", "content-security-policy": plain.headers["content-security-policy"] });
+    expect(packed.body.length).toBeLessThan(plain.body.length / 4);
+    expect(gunzipSync(packed.body).equals(plain.body)).toBe(true);
+    await raw(url, { ...zip, ...auth });
+    expect(first).toBeGreaterThan(0);
+    expect(renders.mock.calls.length).toBe(first);
+    // Was von der Uhr abhängt, holt nach kurzer Zeit auf.
+    now += 10_000;
+    await raw(url, zip);
+    expect(renders.mock.calls.length).toBeGreaterThan(first);
+    renders.mockRestore();
+
+    const read = async (u = url) => { const r = await raw(u, zip); return { status: r.status, text: (r.headers["content-encoding"] ? gunzipSync(r.body) : r.body).toString() }; };
+    app.sync.store.transact("Edit", (tx) => tx.update(id, (b) => { b.text = "Launch day"; }));
+    expect((await read()).text).toContain("Launch day");
+    // Zieht eine Unterseite weg, verschwindet sie samt Verweis.
+    const sub = app.pages.create({ title: "Details", parent: id, markdown: "Inside" });
+    expect((await read()).text).toContain("Details");
+    expect((await read(`${url}/${sub}`)).text).toContain("Inside");
+    app.sync.store.transact("Move", (tx) => tx.update(sub, (b) => { b.parent = "b:" + other; }));
+    expect((await read(`${url}/${sub}`)).status).toBe(404);
+    expect((await read()).text).not.toContain("Details");
+    await post(`${app.url}/share/v1/links/${link.id}/revoke`, {});
+    expect((await read()).status).toBe(404);
+  });
+
+  it("eine Datei wird nach Ablauf nur nachgefragt; nach dem Widerruf ist sie weg", async () => {
+    const { app, shared } = await setup();
+    const bytes = Buffer.from("89504e470d0a1a0a", "hex"), hash = createHash("sha256").update(bytes).digest("hex");
+    await fetch(`${app.url}/sync/v2/asset/${hash}?offset=0&total=${bytes.length}`, { method: "PUT", headers: auth, body: bytes });
+    const now = app.sync.store.now();
+    app.sync.store.transact("Image", (tx) => tx.put({ kind: "block", data: { id: "img", type: "image", parent: "b:" + shared, sk: "z0", createdAt: now, updatedAt: now, props: { asset: { id: hash, name: "a.png", mime: "image/png", size: bytes.length } } } as never }));
+    const { body: link } = await createLink(app.url, shared, "publish", "view");
+    const url = `${app.url}/p/${link.id}/asset/${hash}`;
+    const r = await raw(url), etag = r.headers.etag!;
+    expect([r.status, etag]).toEqual([200, `"${hash}"`]);
+    const again = await raw(url, { "If-None-Match": etag });
+    expect([again.status, again.body.length]).toEqual([304, 0]);
+    await post(`${app.url}/share/v1/links/${link.id}/revoke`, {});
+    expect((await raw(url, { "If-None-Match": etag })).status).toBe(404);
+  });
+});
+
+it("Einladung ohne Grenze an Plätzen: Eine Adresse nimmt sie höchstens 60-mal in der Minute an", async () => {
+  let now = Date.now();
+  const app = await startApp({ nowMillis: () => now });
+  apps.push(app);
+  const page = app.pages.create({ title: "Class" });
+  const { body } = await createLink(app.url, page, "invite", "view");
+  const join = (name: string, from: string) => post(`${app.url}/share/v1/invites/accept`, { secret: body.secret, name }, { "X-Forwarded-For": from });
+  for (let i = 0; i < 60; i++) expect((await join("Guest " + i, "203.0.113.1")).status).toBe(200);
+  expect(await join("One more", "203.0.113.1")).toMatchObject({ status: 429, body: { error: "Too many requests. Try again in one minute." } });
+  expect((await join("Someone else", "203.0.113.2")).status).toBe(200);
+  now += 60_000;
+  expect((await join("One more", "203.0.113.1")).status).toBe(200);
+});
+
+describe("Beitritt wiederholen, wenn die Antwort ausblieb", () => {
+  const mine = "a".repeat(43), other = "b".repeat(43);
+  const start = async (opts: Parameters<typeof startApp>[0] = {}) => {
+    const app = await startApp(opts);
+    apps.push(app);
+    const page = app.pages.create({ title: "Garden plan" });
+    const invite = (uses?: number) => app.share.createLink("invite", page, "view", { kind: "owner" }, { uses });
+    const accept = async (secret: string, name: string, attempt?: string) => {
+      const r = await post(`${app.url}/share/v1/invites/accept`, { secret, name, attempt }, {});
+      return { status: r.status, token: r.body?.token as string, error: r.body?.error };
+    };
+    const me = async (token: string) => (await get(`${app.url}/share/v1/me`, bearer(token))).status;
+    return { app, page, invite, accept, me };
+  };
+
+  it("dieselbe Kennung führt zu demselben Gast, bis sein Link benutzt ist; eine andere wird abgelehnt", async () => {
+    const { app, invite, accept, me } = await start();
+    const { secret } = invite(1);
+    const lost = await accept(secret!, "Ana", mine);
+    for (const attempt of [other, undefined, "a", "a".repeat(42)]) expect(await accept(secret!, "Ana", attempt)).toMatchObject({ status: 403, error: expect.stringMatching(/already used/) as string });
+    expect((await accept(secret!, "Ben", mine)).status).toBe(403);
+    const again = await accept(secret!, " Ana ", mine);
+    expect(again.status).toBe(200);
+    expect(app.share.state.users.map((u) => [u.name, u.tokenHashes.length])).toEqual([["Ana", 1]]);
+    expect(app.share.persistence.db.all("SELECT seq FROM audit_log WHERE action = 'share_invite_accepted'")).toHaveLength(1);
+    expect(await me(lost.token)).toBe(401);
+    expect(await me(again.token)).toBe(200);
+    expect((await accept(secret!, "Ana", mine)).status).toBe(403);
+    expect(await me(again.token)).toBe(200);
+  });
+
+  it("gilt wenige Minuten und nicht nach Widerruf, Ablauf oder Entfernen; Kennungen stehen nur gehasht in der Datei", async () => {
+    let now = Date.now();
+    const { app, page, invite, accept } = await start({ nowMillis: () => now });
+    for (const end of ["late", "revoked", "removed", "no access"]) {
+      const { secret, link } = invite(1);
+      const attempt = secret!.slice(4) + "0123456789a";
+      expect((await accept(secret!, end, attempt)).status).toBe(200);
+      const user = app.share.state.users.find((u) => u.name === end)!;
+      expect(JSON.stringify(app.share.persistence.db.all("SELECT * FROM share_joins"))).not.toContain(attempt);
+      if (end === "late") {
+        now += JOIN_REPEAT_MS - 1;
+        expect((await accept(secret!, end, attempt)).status).toBe(200);
+        now += 1;
+      }
+      if (end === "revoked") app.share.revokeLink(link.id, { kind: "owner" });
+      if (end === "removed") app.share.deleteUser(user.id);
+      if (end === "no access") app.share.setGrant(user.id, page, null, { kind: "owner" });
+      expect((await accept(secret!, end, attempt)).status, end).toBe(403);
+    }
+  });
+
+  it("eine Einladung für mehrere: dieselbe Kennung mit demselben Namen belegt keinen zweiten Platz, ein anderer Name schon", async () => {
+    const { app, invite, accept } = await start();
+    const { secret, link } = invite(3);
+    for (const name of ["Ana", "Ana", "Ben", "Ana"]) expect((await accept(secret!, name, mine)).status).toBe(200);
+    expect(app.share.state.users.map((u) => u.name)).toEqual(["Ana", "Ben"]);
+    expect(app.share.state.links.find((l) => l.id === link.id)!.usesLeft).toBe(1);
+  });
+
+  it("übersteht einen Neustart des Servers, und ein benutzter Link bleibt danach gültig", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "based-join-")), db = join(dir, "w.sqlite");
+    apps.push({ close: async () => rmSync(dir, { recursive: true, force: true }) });
+    let run = await start({ db });
+    const a = run.invite(1), b = run.invite(1);
+    await run.accept(a.secret!, "Ana", mine);
+    const used = await run.accept(b.secret!, "Ben", mine);
+    expect(await run.me(used.token)).toBe(200);
+    await apps.pop()!.close();
+    run = await start({ db });
+    const again = await run.accept(a.secret!, "Ana", mine);
+    expect(await run.me(again.token)).toBe(200);
+    expect((await run.accept(b.secret!, "Ben", mine)).status).toBe(403);
+    expect(await run.me(used.token)).toBe(200);
+    await apps.pop()!.close(); // vor dem Ordner
+  });
+
+  it("im Browser: noch einmal Join oder den Link noch einmal öffnen führt hinein, in einem anderen Browser nicht", async () => {
+    const { app, invite, me } = await start();
+    const { secret } = invite(1), url = `${app.url}/s/${secret}`;
+    const open = await text(url), set = open.headers.get("set-cookie")!;
+    expect(set).toMatch(new RegExp(`^based_join=[\\w-]{43}; Path=/s/${secret}; Max-Age=86400; HttpOnly; SameSite=Lax$`));
+    expect((await text(url, { "X-Forwarded-Proto": "https" })).headers.get("set-cookie")).toMatch(/; Secure$/);
+    const Cookie = set.split(";")[0]!;
+    expect(open.body).not.toContain(Cookie.split("=")[1]);
+    const join = async (headers: Record<string, string>, name = "Ana & Co") => {
+      const r = await fetch(url, { method: "POST", headers, body: new URLSearchParams({ name }) });
+      const body = await r.text();
+      return { status: r.status, body, token: /bdu_[\w-]{43}/.exec(body)?.[0] };
+    };
+    const token = async (r: ReturnType<typeof join>) => (await r).token!;
+    await token(join({ Cookie }));
+    // Der Browser wiederholt die Anfrage von selbst.
+    const second = await token(join({ Cookie }));
+    expect(second).toBeDefined();
+    for (const headers of [{}, { Cookie: "based_join=" + other }] as Record<string, string>[]) {
+      expect(await text(url, headers)).toMatchObject({ status: 404, body: expect.stringContaining("This invitation was already used.") as string });
+      expect(await join(headers)).toMatchObject({ status: 404, token: undefined });
+    }
+    const back = await text(url, { Cookie });
+    expect(back.body).toContain("You already joined as Ana &amp; Co");
+    expect(back.body).toContain(`<input type="hidden" name="name" value="Ana &amp; Co">`);
+    expect(back.headers.get("set-cookie")).toContain(Cookie);
+    expect((await join({ Cookie }, "Ben")).body).toContain("You already joined as Ana &amp; Co");
+    const last = await token(join({ Cookie }));
+    expect([await me(second), await me(last)]).toEqual([401, 200]);
+    expect((await text(url, { Cookie })).status).toBe(404);
+    expect((await join({ Cookie })).status).toBe(404);
+  });
 });

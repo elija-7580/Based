@@ -12,7 +12,7 @@ import { useRowWindow } from "../shell/rowWindow.js";
 import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { useSnapshot } from "../shell/useSnapshot.js";
-import { DEFAULT_MAX_ASSET_BYTES, driveIndex, driveParent, driveTrashed, formatBytes, splitExtension, type DriveItem, type DriveSnapshot } from "@based/core";
+import { DEFAULT_MAX_ASSET_BYTES, driveIndex, driveParent, drivePath, driveTrashed, formatBytes, splitExtension, type DriveItem, type DriveSnapshot } from "@based/core";
 import { BasedButton, BasedConfirm, BasedInlineName, BasedEmpty, BasedToolbar, BasedField, BasedIconButton, BasedPicker, BasedToast } from "@based/ui/astryx";
 import { showMenu, type MenuEntry } from "@based/ui/native";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent, type MouseEvent, useContext } from "react";
@@ -51,6 +51,8 @@ const hasFiles = (e: DragEvent) => [...e.dataTransfer.types].includes("Files");
 const hasItems = (e: DragEvent) => [...e.dataTransfer.types].includes(DRAG_TYPE);
 
 type Editing = { kind: "folder" } | { kind: "rename"; item: DriveItem };
+/** So viele Seiten einer Datei stehen gleich da, der Rest auf Wunsch. */
+const HIT_PAGES = 3;
 interface Toast { id: number; text: string; undo?: () => void }
 
 /**
@@ -143,12 +145,16 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
   };
   const inTrash = tab === "trash";
   // „Neu… → File“ aus der Hülle (shell/createIntent.ts): Dateiauswahl wie „Upload files“.
-  useCreateIntent("file", () => picker.current?.click(), !inTrash);
-  const folderID = tab === "drive" && !listing?.missing ? route.folder : undefined;
+  // Ein Ordner, den es nicht mehr gibt, nimmt nichts an: sonst landete alles ohne Rückfrage oben in „My Drive“ (E9-012).
+  const closed = inTrash || !!listing?.missing;
+  useCreateIntent("file", () => picker.current?.click(), !closed);
+  const folderID = tab === "drive" ? route.folder : undefined;
 
   // Suche im Inhalt (PDF, Text): über das ganze Drive, nicht nur den offenen Ordner; läuft Datei für Datei.
   const [found, setFound] = useState<{ query: string; scanning: boolean; files: { file: DriveItem & { kind: "file" }; hits: ContentHit[] }[] }>();
   const needle = tab === "trash" ? "" : query.trim();
+  // Welche Dateien mit welchem Inhalt: Umbenennen und Sterne ändern daran nichts, ein neuer Inhalt und der Papierkorb schon.
+  const contents = useMemo(() => (snap && ix ? snap.files.filter((f) => !driveTrashed(ix, f)).map((f) => f.id + ":" + f.asset.id).join(" ") : ""), [snap, ix]);
   useEffect(() => {
     if (!snap || !ix || needle.length < CONTENT_QUERY_MIN) { setFound(undefined); return; }
     let alive = true;
@@ -165,9 +171,18 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
       setFound({ query: needle, scanning: false, files: [...files] });
     })(), 250);
     return () => { alive = false; clearTimeout(wait); };
-    // Nur bei neuer Suche oder neuen Dateien, nicht bei jedem Stern oder Umbenennen.
-  }, [client, needle, snap?.files.length]);
-  const matches = found?.files.reduce((n, f) => n + f.hits.length, 0) ?? 0;
+  }, [client, needle, contents]);
+  // Nur was zur jetzigen Suche und zum jetzigen Inhalt gehört (E9-016); der Name kommt aus dem neuesten Stand.
+  const hitFiles = !found || !ix || found.query !== needle ? [] : found.files.flatMap(({ file, hits }) => {
+    const now = ix.byID.get(file.id);
+    return now?.kind === "file" && now.asset.id === file.asset.id && !driveTrashed(ix, now) ? [{ file: now, hits }] : [];
+  });
+  const scanning = !!found && found.query === needle && found.scanning;
+  const matches = hitFiles.reduce((n, f) => n + f.hits.reduce((m, h) => m + h.count, 0), 0);
+  /** Dateien, deren Treffer alle dastehen; sonst die ersten Seiten. */
+  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
+  useEffect(() => { setUnfolded(new Set()); }, [needle]);
+  const placeOf = (it: DriveItem) => ["My Drive", ...(ix ? drivePath(ix, driveParent(ix.byID, it)).map((f) => f.name) : [])].join(" / ");
 
   // Der Rückweg steht auch in der gemeinsamen Liste (shell/pageUndo.ts), damit ⌘Z hier dasselbe zurücknimmt.
   const say = useCallback((text: string, undo?: () => Promise<unknown>, redo?: () => Promise<unknown>) => {
@@ -182,12 +197,19 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
 
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  // Eine Warteschlange: was dazukommt, während noch geladen wird, reiht sich ein. Ein Fortschritt, ein Ergebnis (E9-018).
+  const queue = useRef<{ file: File; into: string | undefined }[]>([]);
+  const adding = useRef(false);
   const addFiles = useCallback(async (files: readonly File[], into: string | undefined) => {
-    if (files.length === 0) return;
-    let done = 0;
+    queue.current.push(...files.map((file) => ({ file, into })));
+    if (files.length === 0 || adding.current) return;
+    adding.current = true;
+    let done = 0, tried = 0;
     const failed: string[] = [];
-    for (const [i, f] of files.entries()) {
-      setBusy(files.length === 1 ? `Adding “${f.name}”…` : `Adding ${i + 1} of ${files.length}…`);
+    for (let next = queue.current.shift(); next; next = queue.current.shift()) {
+      const { file: f, into } = next;
+      const total = ++tried + queue.current.length;
+      setBusy(total === 1 ? `Adding “${f.name}”…` : `Adding ${tried} of ${total}…`);
       if (f.size > DEFAULT_MAX_ASSET_BYTES) { failed.push(`“${f.name}” is larger than ${formatBytes(DEFAULT_MAX_ASSET_BYTES)}.`); continue; }
       try {
         const bytes = await f.arrayBuffer();
@@ -199,27 +221,30 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
         failed.push(e instanceof DOMException ? `“${f.name}” couldn't be read. Folders can't be dropped yet.` : `“${f.name}” couldn't be added: ${message(e)}`);
       }
     }
+    adding.current = false;
     // Inzwischen eine Datei geöffnet: diese Liste gibt es nicht mehr, ein Fehler muss trotzdem ankommen.
     if (!alive.current) { if (failed.length) await showMessage(failed.join("\n"), { title: failed.length === 1 ? "1 file was not added" : `${failed.length} files were not added` }); return; }
     setBusy(undefined);
     say(uploadSummary(done, failed));
   }, [client, say]);
 
+  /** Nur was bearbeitet wurde, fällt aus der Auswahl; inzwischen Gewähltes bleibt (E9-019). */
+  const unpick = (ids: readonly string[]) => setSelected((s) => { const n = new Set(s); for (const id of ids) n.delete(id); return n.size === s.size ? s : n; });
   const trash = (ids: readonly string[]) => run(async () => {
     const n = await client.drive<number>({ op: "trash", ids: [...ids] });
-    setSelected(new Set());
+    unpick(ids);
     if (n > 0) say(n === 1 ? "Moved to Trash" : `Moved ${n} items to Trash`, () => client.drive({ op: "restore", ids: [...ids] }), () => client.drive({ op: "trash", ids: [...ids] }));
   });
   const restore = (ids: readonly string[]) => run(async () => {
     const n = await client.drive<number>({ op: "restore", ids: [...ids] });
-    setSelected(new Set());
+    unpick(ids);
     if (n > 0) say(n === 1 ? "Restored" : `Restored ${n} items`, () => client.drive({ op: "trash", ids: [...ids] }), () => client.drive({ op: "restore", ids: [...ids] }));
   });
   const move = (ids: readonly string[], to: string | undefined, label: string) => run(async () => {
     if (!ix) return;
     const before = new Map(ids.map((id) => [id, ix.byID.get(id) ? driveParent(ix.byID, ix.byID.get(id)!) : undefined] as const));
     const n = await client.drive<number>({ op: "move", ids: [...ids], ...(to ? { folderID: to } : {}) });
-    setSelected(new Set());
+    unpick(ids);
     if (n === 0) return;
     say(`Moved to ${label}`, async () => {
       const groups = new Map<string | undefined, string[]>();
@@ -320,7 +345,7 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
       case "End": if (links) { done(); focusAt(links - 1); } return;
       case "Escape": if (picked.length) { done(); setSelected(new Set()); } else if (up()) done(); return;
       case "h": if (up()) done(); return;
-      case "N": if (!inTrash) { done(); setEditing({ kind: "folder" }); } return;
+      case "N": if (!closed) { done(); setEditing({ kind: "folder" }); } return;
       case "1": case "2": case "3": case "4": {
         done();
         const v = (["drive", "recent", "starred", "trash"] as const)[Number(e.key) - 1]!;
@@ -384,12 +409,13 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
     },
   });
   const screenDrop = {
-    onDragOver: (e: DragEvent) => { if (!inTrash && tab === "drive" && hasFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; setDropping(true); } },
+    onDragOver: (e: DragEvent) => { if (!closed && tab === "drive" && hasFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; setDropping(true); } },
     onDragLeave: (e: DragEvent) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false); },
     onDrop: (e: DragEvent) => {
       if (inTrash || tab !== "drive" || !hasFiles(e)) return;
       e.preventDefault();
       setDropping(false);
+      if (closed) return;
       void addFiles([...e.dataTransfer.files], folderID);
     },
   };
@@ -404,12 +430,12 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
   return (
     <div ref={root} className="content drive" data-testid="drive-screen" data-dropping={dropping ? "" : undefined} {...screenDrop}>
       <AreaKeys testID="drive-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: ACTION_KEYS.create, label: "upload" }, { keys: "Shift+N", label: "new folder" }, ...(inTrash ? [{ keys: "R", label: "restore" }] : [{ keys: ACTION_KEYS.edit, label: "rename" }]), { keys: ACTION_KEYS.search, label: "search" }, { keys: ACTION_KEYS.more, label: "actions" }]} />
-      <DriveSidebar snap={snap} route={route} onNavigate={onNavigate} onLibrary={onLibrary} google={google} {...(inTrash ? {} : { onNewFolder: () => setEditing({ kind: "folder" }) })} />
+      <DriveSidebar snap={snap} route={route} onNavigate={onNavigate} onLibrary={onLibrary} google={google} {...(closed ? {} : { onNewFolder: () => setEditing({ kind: "folder" }) })} />
       <div className="column drive-column">
-        <AreaActions count={<p className="t-meta area-count" data-head-count="" data-testid="drive-count">{listing ? [rows.length || !found?.files.length ? countLabel(rows.length) : "", found?.files.length ? `${found.files.length === 1 ? "1 document" : `${found.files.length.toLocaleString("en-US")} documents`} by content` : ""].filter(Boolean).join(" · ") : ""}</p>}
-          main={inTrash ? undefined : { label: "Upload files", onClick: () => picker.current?.click() }}
+        <AreaActions count={<p className="t-meta area-count" data-head-count="" data-testid="drive-count">{listing ? [rows.length || !hitFiles.length ? countLabel(rows.length) : "", hitFiles.length ? `${hitFiles.length === 1 ? "1 document" : `${hitFiles.length.toLocaleString("en-US")} documents`} by content` : ""].filter(Boolean).join(" · ") : ""}</p>}
+          main={closed ? undefined : { label: "Upload files", onClick: () => picker.current?.click() }}
           more={inTrash ? undefined : [
-            { label: "New folder…", description: "Also with ⇧N", onSelect: () => setEditing({ kind: "folder" }) },
+            ...(closed ? [] : [{ label: "New folder…", description: "Also with ⇧N", onSelect: () => setEditing({ kind: "folder" as const }) }]),
             // Am Telefon gibt es keine Seitenleiste: Ohne diese Zeilen kam man an Gelöschtes nicht mehr heran.
             ...(phone ? [{}, ...(["recent", "starred", "trash"] as const).filter((v) => v !== tab).map((v) => ({ label: { recent: "Recent", starred: "Starred", trash: "Trash" }[v], onSelect: () => onNavigate({ name: "drive", view: v }) }))] : []),
             ...(tab !== "drive" || route.folder || isGuest() ? [] : [{}, { label: "iCloud Drive access…", description: "Mac folders agents may use", onSelect: () => setSources("icloud" as const) },
@@ -470,7 +496,7 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
 
         {!listing ? (
           <div className="screen-loading" role="status" aria-label="Loading" />
-        ) : listing.empty && listing.filtered && matches > 0 ? null : listing.empty && !newFolder ? (
+        ) : listing.empty && listing.filtered && matches > 0 && !newFolder ? null : listing.empty && !newFolder ? (
           // Gleicher Leerzustand wie in jedem Bereich (BasedEmpty, 14.12.2026), statt einer eigenen Fläche.
           <BasedEmpty testID="drive-empty" {...(tab === "drive" && !listing.filtered && !listing.missing ? { figure: <EmptyDesk area="drive" /> } : {})} icon={<Icon name={inTrash ? "trash" : tab === "starred" ? "star" : listing.filtered ? "search" : "drive"} />}
             title={listing.empty.title} description={listing.empty.text}
@@ -508,23 +534,25 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
             </ul>
           </div>
         )}
-        {found && (matches > 0 || found.scanning) ? (
-          <section className="drive-content" aria-label="Found inside documents" data-testid="drive-content" data-scanning={found.scanning ? "" : undefined}>
-            <h2 className="t-label drive-content-head">Inside documents <span className="t-meta" role="status" data-testid="drive-content-count">{contentSummary(matches, found.files.length, found.scanning)}</span></h2>
+        {matches > 0 || scanning ? (
+          <section className="drive-content" aria-label="Found inside documents" data-testid="drive-content" data-scanning={scanning ? "" : undefined}>
+            <h2 className="t-label drive-content-head">{route.folder ? "Inside documents, all of My Drive" : "Inside documents"} <span className="t-meta" role="status" data-testid="drive-content-count">{contentSummary(matches, hitFiles.length, scanning)}</span></h2>
             {matches > 0 ? (
               <ul className="group drive-hits" data-arrow-nav="off">
-                {found.files.flatMap(({ file, hits }) => hits.map((h) => (
+                {hitFiles.flatMap(({ file, hits }) => [...(unfolded.has(file.id) ? hits : hits.slice(0, HIT_PAGES)).map((h) => (
                   <li key={`${file.id}:${h.page}`} className="drive-hit" data-drive-hit={file.id} data-name={file.name} data-page={h.page}>
                     <a className="drive-open" href={"#" + driveRouteToHash({ name: "drive", file: file.id, ...(h.page > 1 ? { page: h.page } : {}) })}
                       onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); onNavigate({ name: "drive", file: file.id, ...(h.page > 1 ? { page: h.page } : {}) }); }}>
                       <span className="tile drive-tile" data-kind={driveKind(file)}><Icon name={kindIcon(driveKind(file))} /></span>
                       <span className="drive-hit-text">
-                        <span className="drive-hit-name">{file.name}{h.page > 0 ? <span className="t-meta"> · Page {h.page}</span> : null}</span>
+                        <span className="drive-hit-name">{file.name}{h.page > 0 ? <span className="t-meta"> · Page {h.page}</span> : null}{h.count > 1 ? <span className="t-meta"> · {h.count} matches</span> : null}<span className="t-meta"> · {placeOf(file)}</span></span>
                         <span className="t-desc drive-snippet">{h.before}<mark>{h.match}</mark>{h.after}</span>
                       </span>
                     </a>
                   </li>
-                )))}
+                )), ...(hits.length > HIT_PAGES && !unfolded.has(file.id) ? [
+                  <li key={file.id + ":more"}><BasedButton label={hits.length - HIT_PAGES === 1 ? "Show 1 more page" : `Show ${hits.length - HIT_PAGES} more pages`} ariaLabel={`Show all pages of ${file.name} that match`} variant="ghost"
+                    onClick={() => setUnfolded((all) => new Set(all).add(file.id))} /></li>] : [])])}
               </ul>
             ) : null}
           </section>
@@ -545,7 +573,7 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
         onConfirm={async () => {
           if (!confirm) return;
           await run(() => client.drive({ op: "deleteForever", ids: confirm.ids }));
-          setSelected(new Set());
+          unpick(confirm.ids);
         }} />
 
       <BasedToast key={busy ? "busy" : toast?.id} open={busy !== undefined || toast !== undefined} {...(busy ? {} : { onClose: () => setToast(undefined) })} testID="drive-toast"

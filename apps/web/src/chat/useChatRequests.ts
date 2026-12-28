@@ -54,6 +54,8 @@ export function useChatRequests(client: StoreClient, ids: readonly string[]) {
   const answer = (r: Asked, ok: boolean) => client.agents({ op: "reviewRequest", id: r.id, revision: r.revision, ok });
   return {
     found: found ?? [], ...requestGroups(found ?? []), readOnly, busy, refused, answer, unread,
+    /** Eben hat sich etwas verschoben: Auch ein Link nimmt dann keinen Klick an, der dem Knopf davor galt. */
+    moving: !settled,
     /** Gerade nimmt nichts eine Antwort an: Es hat sich eben etwas geändert, oder der Stand ist nicht der gefragte. */
     hold: !settled || unread || loaded?.ids !== wanted,
     retry: () => setRefresh((n) => n + 1),

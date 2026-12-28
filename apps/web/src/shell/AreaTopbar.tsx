@@ -19,6 +19,7 @@ import { TABS } from "../team/tabs.js";
 import { DRIVE_TABS } from "../drive/tabs.js";
 import { driveSources } from "../drive/cloudTypes.js";
 import { useCallKind } from "../calls/kind.js";
+import { appLook, appLooks } from "../apps/look.js";
 import { CALENDAR_PLACES, calendarPlace } from "./areaPlaces.js";
 
 /** Bereich der Icon-Leiste und Ort darin, für den Pfad. Rein, getestet. */
@@ -32,6 +33,8 @@ export function areaCrumbs(route: Route, /** Die offene Aufnahme ist eine Sprach
     case "templates": return { area: name("library"), root: { name: "library" }, place: "Templates" };
     case "graph": return { area: name("library"), root: { name: "library" }, place: "Graph" };
     case "drive": return { area: name("library"), root: { name: "library" }, place: DRIVE_TABS.find(t => t.id === route.view)?.label ?? (route.source ? driveSources[route.source] : "Drive") };
+    case "apps": return { area: name("library"), root: { name: "library" }, place: "Apps" };
+    case "app": return { area: "Apps", root: { name: "apps" }, place: appLook(route.id)?.name ?? "App" };
     case "customers": {
       const list = route.view?.startsWith("pipeline") ? "Pipelines" : route.view === "companies" ? "Companies" : route.view === "sales" ? "Follow-ups" : "People";
       return { area: name("library"), root: { name: "library" }, place: list,
@@ -64,13 +67,19 @@ export function areaCrumbs(route: Route, /** Die offene Aufnahme ist eine Sprach
 const ownTitle = new Set(["home", "project", "agent", "customer", "call"]);
 const titled = (route: Route) => !ownTitle.has(route.name) && !(route.name === "team" && !!route.plan) && !(route.name === "drive" && !!route.file);
 
+/** Zeigen beide denselben Ort? Projects und Agents, Meetings und Voice notes teilen sich nur die Ansicht (Astra, E15-019). */
+function samePlace(a: Route, b: Route): boolean {
+  const [x, y] = [areaCrumbs(a), areaCrumbs(b)];
+  return routeToHash(a) === routeToHash(b) || (!!x && !!y && x.area === y.area && x.place === y.place && x.mid?.label === y.mid?.label);
+}
+
 export function SplitMenu({ route, ai, homePage, onSplit }: {
   route: Route; ai: boolean; homePage: string | undefined; onSplit: (r: Route) => void;
 }) {
   const items = NAV.flatMap(({ id, name }) => {
     if (id !== "tasks" && id !== "home" && id !== "team" && id !== "library" && id !== "notifications" && id !== "calendar" && id !== "mail" && id !== "customers" && id !== "calls") return [];
     const dest: Route = id === "calls" ? { name: "meetings" } : id === "home" && homePage ? { name: "page", id: homePage } : { name: id };
-    if ((id === "calls" && hiddenRoute({ name: "calls" }, ai)) || route.name === id || routeToHash(route) === routeToHash(dest) || hiddenRoute(dest, ai)) return [];
+    if ((id === "calls" && hiddenRoute({ name: "calls" }, ai)) || samePlace(route, dest) || hiddenRoute(dest, ai)) return [];
     return [{ label: id === "calls" ? "Meetings" : name, onSelect: () => onSplit(dest) }];
   });
   if (ai && !(route.name === "team" && route.tab === "projects")) items.unshift({ label: "Projects", onSelect: () => onSplit({ name: "team", tab: "projects" }) });
@@ -96,6 +105,7 @@ export function AreaTopbar({ route, history, onNavigate, splitMenu }: {
   // Steht der Bereich schon als Kopf über seiner Spalte daneben, nennt der Pfad ihn nicht noch einmal (Elijá 26.12.2026).
   const named = useSyncExternalStore(areaSlot.subscribe, areaSlot.name, () => "") === areaCrumbs(route)?.area;
   const voice = useCallKind(route.name === "call" ? route.id : undefined) === "voiceNote";
+  useSyncExternalStore(appLooks.subscribe, appLooks.get);
   const crumbs = areaCrumbs(route, voice);
   if (!crumbs) return null;
   // Am Telefon heißt der Eingang im Kopf wie in der Leiste darunter.

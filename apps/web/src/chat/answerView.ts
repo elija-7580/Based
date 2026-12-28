@@ -33,6 +33,20 @@ export function blocksOf(parts: readonly ChatPart[]): (ChatPart | ChatPart[])[] 
 export const shownSteps = (block: readonly ChatPart[], all: boolean, waits: (p: ChatPart) => boolean): StepGroup[] =>
   groupSteps(all ? block : block.filter((p) => p.status !== "done" || !!p.undo || !isReadStep(p) || waits(p)), waits);
 
+/** Der Schritt lief noch, als die Antwort abbrach: ob er etwas getan hat, weiß hier niemand. */
+export const NOT_CONFIRMED = "Not confirmed";
+/** Auch ein Schritt, der zuletzt auf ein Ja wartete: Ob es noch kam, steht nicht im Verlauf. */
+export const unfinished = (p: ChatPart): boolean => p.status === "running" || p.status === "waiting";
+/** Der Satz über „Retry“ an einer Antwort ohne Ende. Blieb ein Schritt offen, der etwas ändert oder verschickt, steht er dabei. */
+export function cutOffText(turn: ChatTurnBuilder): string {
+  const open = turn.parts.find((p) => p.kind === "tool" && unfinished(p) && !isReadStep(p));
+  return "Based was closed or lost the connection while answering." + (open ? ` “${stepLabel(open.toolName, open.input)}” may already be done. Check before you retry.` : "");
+}
+
+/** Fertig, ohne Fehler und ohne ein Wort: Dann sagt die Antwort, dass es am Modell lag (Astra, 27.12.2026, M221). */
+export const emptyAnswer = (turn: ChatTurnBuilder): boolean => turn.done && !turn.error && !turn.stopped && !turn.notices.length
+  && turn.parts.every((p) => p.kind === "thinking" || (p.kind === "text" && !p.text.trim()));
+
 /** Die Rückfragen, die eine Antwort gestellt hat, jede einmal und in ihrer Reihenfolge. */
 export const requestIDs = (turn: ChatTurnBuilder): string[] =>
   [...new Set(turn.parts.flatMap((p) => (p.kind === "tool" ? requestOf(p)?.id ?? [] : [])))];

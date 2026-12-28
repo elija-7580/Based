@@ -5,10 +5,10 @@
 // er starten, und nur, solange er antwortet.
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { AgentStore, CHECK_IN_ID, fromMs } from "@based/brain";
+import { AgentBrain, AgentRunner, AgentStore, CHECK_IN_ID, ChatStore, fromMs, MEMORY_EXTRACTOR_SYSTEM, memorySuggestionsOf, ScriptedEngine } from "@based/brain";
 import { MemoryPersistence, WorkspaceStore } from "@based/core";
-import { afterEach, expect, it } from "vitest";
-import { Scheduler } from "../src/scheduler.js";
+import { afterEach, expect, it, vi } from "vitest";
+import { Scheduler, storeRunBackend } from "../src/scheduler.js";
 import { startApp, TOKEN } from "./helpers.js";
 
 const cleanup: (() => unknown)[] = [];
@@ -78,4 +78,19 @@ it("der Server sieht nur nach, wenn etwas dazukam", () => {
   mail = "2";
   expect(step()).toBe(1);
   expect(step()).toBe(0);
+});
+
+it("eine Entscheidung im Gespräch landet am Server im Gedächtnis und in der Mitschrift", async () => {
+  const app = await startApp({ scheduleEvery: false });
+  cleanup.push(() => app.close());
+  const { store } = app.sync, agents = new AgentStore(store), chats = new ChatStore(store);
+  const memories = [{ title: "Server provider", type: "Decision", body: "Servers run at Hetzner.", quote: "from now on we use Hetzner", clear: true }];
+  const runner = new AgentRunner({
+    backend: storeRunBackend(agents, chats), approvals: "defer",
+    engine: () => new ScriptedEngine({ script: (r) => [{ text: r.system === MEMORY_EXTRACTOR_SYSTEM ? JSON.stringify({ memories }) : "Noted." }] }),
+  });
+  const run = agents.say("Servers: from now on we use Hetzner.", { keepDecisions: true });
+  await runner.tick(false);
+  await vi.waitFor(() => expect(memorySuggestionsOf(chats.load(agents.run(run.id)!.data.chatID!))).toMatchObject([{ state: "saved", auto: true }]), { timeout: 5000 });
+  expect(new AgentBrain(store).memories()).toMatchObject([{ title: "Server provider", kind: "Decision", own: true }]);
 });

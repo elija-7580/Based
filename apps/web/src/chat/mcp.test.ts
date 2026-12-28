@@ -285,6 +285,42 @@ describe("where a saved token goes", () => {
     await rt.close();
   });
 
+  it("E4-007: when the server has the new address but the workspace refused it, the next refresh catches up", async () => {
+    const store = new WorkspaceStore({ node: "t", persistence: new MemoryPersistence() });
+    const host = new AgentHost(store);
+    let refuse = false;
+    const backend = { agents: async (a: AgentAction) => {
+      if (refuse && a.op === "updateConnection" && Object.keys(a.patch).length) throw new Error("busy");
+      return structuredClone(await host.handle(a));
+    } } as unknown as ConnectionsBackend;
+    const there: { id: string; url: string; auth: string }[] = [];
+    const shared = { canShare: () => true, subscribe: () => () => undefined, refresh: async () => undefined, getState: () => ({ available: true, connections: there }), url: () => "https://server.example", fetchFor: () => fakeMcp().fetch,
+      find: (c: { id: string; data: { url?: string } }) => there.find((x) => x.id === c.id && x.url === c.data.url),
+      putConnection: vi.fn(async (id: string, next: string) => { there.splice(0, there.length, { id, url: next, auth: "none" }); }) };
+    const rt = new McpRuntime(backend, () => new SecretStore(memoryKV()), undefined, undefined, shared as never);
+    const c = await rt.add({ name: "Tracker", transport: "http", url }, undefined, true);
+    refuse = true;
+    await expect(rt.update(c.id, { url: other })).rejects.toThrow("could not save it yet");
+    expect(there[0]!.url).toBe(other);
+    refuse = false;
+    await rt.refresh();
+    expect(rt.getState().connections[0]!.data.url).toBe(other);
+    await rt.close();
+  });
+
+  it("E4-016: refresh and connecting share one time limit", async () => {
+    let hold = false;
+    const { rt } = watched();
+    const slow = rt as unknown as { doRefresh: () => Promise<void> }, real = slow.doRefresh.bind(rt);
+    slow.doRefresh = () => (hold ? new Promise(() => undefined) : real());
+    await rt.refresh();
+    hold = true;
+    void rt.refresh();
+    const from = Date.now();
+    await rt.ready(40);
+    expect(Date.now() - from).toBeLessThan(1000);
+  });
+
   it("forgets a browser sign-in when its address changes", async () => {
     const { rt, secrets, seen } = watched();
     const c = await rt.add({ name: "Notes", transport: "http", url, auth: "oauth" });

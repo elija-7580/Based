@@ -6,19 +6,21 @@
 //   GET  /p/<id>/asset/<hash>             Bild/Datei einer veröffentlichten Seite
 //   GET  /s/<secret>[/<pageID>]           Access-Link: Seite lesen · Einladung: Beitrittsformular · Publish: Weiterleitung
 //   POST /s/<secret>                      Einladung annehmen (Formular) → Geräte-Token
-//   POST /share/v1/invites/accept         {secret, name} → {token, user, pageID}
+//   POST /share/v1/invites/accept         {secret, name, attempt?} → {token, user, pageID}
 //   GET  /share/v1/me · /share/v1/snapshot · /share/v1/pages/<pageID>
 //   POST /share/v1/links · /share/v1/links/<id>/revoke · /share/v1/links/<id>/role · /share/v1/grants
 import { isTrashed, titleOf } from "@based/core";
 import { changePageComment, commentOwner, pageDiscussion, postPageComment, type CommentViewer } from "@based/brain";
 import type { AssetStore } from "./assets.js";
 import { ASSET_HASH, sendFile } from "./assets.js";
+import { clientAddress } from "./auth-guard.js";
+import { PerMinute } from "./per-minute.js";
 import { atomically, type AuditLog } from "./audit.js";
 import type { Logger } from "./log.js";
 import type { SyncService } from "./sync.js";
-import { htmlBlockResponse, htmlBlockSource, htmlResponse, invitePage, joinedPage, linkGone, notPublished, renderShared, renderSharedPage } from "./publish.js";
+import { htmlBlockResponse, htmlBlockSource, htmlResponse, invitePage, joinedPage, linkGone, notPublished, PublishedPages, renderSharedPage } from "./publish.js";
 import { error, json, type Caller, type RouteContext, type RouteResult, type Router } from "./router.js";
-import { isRole, linkJSON, OWNER, ShareError, type LinkKind, type SharePrincipal, type ShareService, type SharingLink } from "./share.js";
+import { attemptID, isRole, linkJSON, OWNER, secureToken, ShareError, type LinkKind, type SharePrincipal, type ShareService, type SharingLink } from "./share.js";
 
 /** Principal einer Anfrage auf einer `shared`-Route. */
 export const principalOf = (caller: Caller<unknown> | undefined): SharePrincipal => (caller?.kind === "shared" ? (caller.principal as SharePrincipal) : OWNER);
@@ -52,6 +54,17 @@ const guarded = (f: () => RouteResult): RouteResult => {
 };
 
 const LINK_KINDS = new Set<LinkKind>(["access", "invite", "publish"]);
+
+/**
+ * Die Beitrittsseite kommt ohne Skript aus, darum merkt sich der Browser die Kennung seines Versuchs in einem Cookie: nur
+ * für diese eine Einladung, für Skripte unsichtbar, nach einem Tag weg. Sie öffnet nichts allein; mit ihr darf derselbe
+ * Browser denselben Beitritt wiederholen, wenn die Antwort ausblieb (share.ts `joined`).
+ */
+const JOIN_COOKIE = "based_join";
+const attemptOf = (ctx: RouteContext) => attemptID(new RegExp(`(?:^|;\\s*)${JOIN_COOKIE}=([^;]*)`).exec(ctx.req.headers.cookie ?? "")?.[1]);
+const encrypted = (ctx: RouteContext) => (ctx.req.headers["x-forwarded-proto"] as string | undefined)?.split(",")[0]?.trim() === "https";
+const remembered = (ctx: RouteContext, page: RouteResult): RouteResult => page && { ...page, headers: { ...page.headers,
+  "Set-Cookie": `${JOIN_COOKIE}=${attemptOf(ctx) ?? secureToken("", 32)}; Path=/s/${encodeURIComponent(ctx.params.secret!)}; Max-Age=86400; HttpOnly; SameSite=Lax${encrypted(ctx) ? "; Secure" : ""}` } };
 
 /** Wie ein Server-Pfad als vollständige URL aussieht (für die Beitrittsseite). */
 function serverURL(ctx: RouteContext, publicURL: string | undefined): string {
@@ -95,21 +108,26 @@ const escapeAttr = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;
 export function registerShareRoutes(router: Router, { share, sync, assets, log, serverURL: publicURL, webURL, account, audit }: ShareRouteOptions) {
   const store = share.store;
 
-  const accept = (secret: string, name: string) => atomically(audit, () => {
-    const r = share.acceptInvite(secret, name), link = share.link(secret);
-    audit?.add("share_invite_accepted", { actor: { kind: "guest", id: r.user.id, label: r.user.name }, target: { kind: "page", id: r.pageID }, detail: { role: link?.role, link: link?.id } });
-    return r;
-  });
+  // Jede Annahme schreibt die Liste aller Gäste neu. Eine Klasse hinter einer Adresse kommt durch, ein Skript nicht.
+  const joins = new PerMinute(60, share.nowMillis);
+  const accept = (ctx: RouteContext, secret: string, name: string, attempt: string | undefined) => {
+    if (!joins.take(clientAddress(ctx.req))) throw new ShareError(429, "Too many requests. Try again in one minute.");
+    return atomically(audit, () => {
+      const r = share.acceptInvite(secret, name, attempt), link = share.link(secret);
+      if (!r.again) audit?.add("share_invite_accepted", { actor: { kind: "guest", id: r.user.id, label: r.user.name }, target: { kind: "page", id: r.pageID }, detail: { role: link?.role, link: link?.id } });
+      return r;
+    });
+  };
 
   /** Freigabe ändern: gilt nur zusammen mit ihrem Protokolleintrag. */
   const change = (run: () => RouteResult) => guarded(() => atomically(audit, run));
 
   // MARK: Veröffentlichte Seiten
+  const pages = new PublishedPages(share, share.nowMillis);
   const published = (id: string, target: string | undefined) => {
     const link = share.publishedLink(id);
     if (!link) return notPublished();
-    const r = renderShared(share, link, target ?? link.pageID, `/p/${encodeURIComponent(link.id)}`);
-    return r === undefined ? notPublished() : htmlResponse(r.html, 200, r.csp);
+    return pages.get(link, target ?? link.pageID) ?? notPublished();
   };
   router.add("GET", "/p/:id", ({ params }) => published(params.id!, undefined), { access: "public" });
   router.add("GET", "/p/:id/:page", ({ params }) => published(params.id!, params.page), { access: "public" });
@@ -125,6 +143,9 @@ export function registerShareRoutes(router: Router, { share, sync, assets, log, 
     if (!found) return error("not found", 404);
     // Typ aus dem Verweis; nur Rasterbilder/Medien inline, alles andere als Download (nie als HTML/SVG).
     const mime = mimeFor(share, hash);
+    // Der Name ist der Inhalt: Nach Ablauf reicht die Nachfrage, ob die Datei hier noch zu sehen ist.
+    const etag = `"${hash}"`;
+    if (ctx.req.headers["if-none-match"] === etag) return { status: 304, headers: { ETag: etag, "Cache-Control": "private, max-age=300" } };
     const inline = mime !== undefined && /^(image\/(png|jpeg|gif|webp|avif|bmp)|video\/|audio\/)/.test(mime);
     ctx.res.writeHead(200, {
       "Content-Type": inline ? mime! : "application/octet-stream",
@@ -132,6 +153,7 @@ export function registerShareRoutes(router: Router, { share, sync, assets, log, 
       "X-Content-Type-Options": "nosniff",
       "Content-Security-Policy": "default-src 'none'; sandbox",
       "Cache-Control": "private, max-age=300",
+      ETag: etag,
       ...(inline ? {} : { "Content-Disposition": "attachment" }),
     });
     if (found.size === 0) ctx.res.end();
@@ -143,10 +165,13 @@ export function registerShareRoutes(router: Router, { share, sync, assets, log, 
   // MARK: Link-Landeseiten (/s/<secret>)
   const landing = (ctx: RouteContext, secret: string, target: string | undefined) => {
     const link = share.link(secret);
-    if (!link || !share.isActive(link)) return linkGone();
+    if (!link || !share.isActive(link)) {
+      const back = link && share.joined(link, attemptOf(ctx));
+      return back ? remembered(ctx, invitePage(titleOf(store, link.pageID), link, { joined: back.name })) : linkGone(link && share.isUsedUp(link));
+    }
     switch (link.kind) {
       case "publish": return { status: 302, headers: { Location: `/p/${encodeURIComponent(link.id)}` } };
-      case "invite": return invitePage(titleOf(store, link.pageID), link);
+      case "invite": return remembered(ctx, invitePage(titleOf(store, link.pageID), link));
       case "access": {
         // Lesend im Browser; bearbeiten geht mit dem Geheimnis als Token in Based (Settings → Sync & server).
         const html = renderSharedPage(share, link, target ?? link.pageID, `/s/${encodeURIComponent(secret)}`);
@@ -171,22 +196,24 @@ export function registerShareRoutes(router: Router, { share, sync, assets, log, 
   router.add("POST", "/s/:secret", (ctx) => {
     const secret = ctx.params.secret!;
     const link = share.link(secret);
-    if (!link || link.kind !== "invite" || !share.isActive(link)) return linkGone();
-    const name = new URLSearchParams(ctx.body.toString("utf8")).get("name") ?? "";
+    const attempt = attemptOf(ctx), name = new URLSearchParams(ctx.body.toString("utf8")).get("name") ?? "";
+    const back = link && !share.isActive(link) ? share.joined(link, attempt)?.name : undefined;
+    if (!link || link.kind !== "invite" || (!share.isActive(link) && back === undefined)) return linkGone(link && share.isUsedUp(link));
+    if (back !== undefined && back !== name.trim()) return invitePage(titleOf(store, link.pageID), link, { joined: back });
     try {
-      const r = accept(secret, name);
+      const r = accept(ctx, secret, name, attempt);
       log.info("share: invite accepted", { role: link.role });
       const base = serverURL(ctx, publicURL);
       // Der Gast-Modus des Web-Clients nimmt auch den Personen-Token: `<web>/#/share/<Server>/s/<Token>`.
       return joinedPage(titleOf(store, r.pageID), r.token, base, webURL ? guestURL(webURL, `${base}/s/${encodeURIComponent(r.token)}`) : undefined);
     } catch (e) {
-      if (e instanceof ShareError) return invitePage(titleOf(store, link.pageID), link, e.message);
+      if (e instanceof ShareError) return invitePage(titleOf(store, link.pageID), link, { error: e.message, joined: back });
       throw e;
     }
   }, { access: "public", bodyLimit: 4096 });
   router.add("POST", "/share/v1/invites/accept", (ctx) => guarded(() => {
     const b = body(ctx);
-    const r = accept(String(b.secret ?? ""), String(b.name ?? ""));
+    const r = accept(ctx, String(b.secret ?? ""), String(b.name ?? ""), attemptID(b.attempt));
     return json({ token: r.token, user: r.user.name, pageID: r.pageID });
   }), { access: "public", bodyLimit: 4096 });
 
@@ -296,7 +323,7 @@ export function registerShareRoutes(router: Router, { share, sync, assets, log, 
     // Das Geheimnis gibt es nur in dieser Antwort; gespeichert ist allein sein Hash.
     const path = kind === "publish" ? `/p/${created.link.id}` : created.secret ? `/s/${created.secret}` : undefined;
     return json({ ...linkJSON(created.link, true), ...(path ? { path } : {}), ...(created.secret && kind !== "publish" ? { secret: created.secret } : {}) });
-  }), { access: "shared", bodyLimit: 4096 });
+  }), { access: "shared", bodyLimit: 4096, once: { unsure: "The link may already have been made. Check who has access before you try again." } });
   // BSD-236: fremde Embeds auf der veröffentlichten Seite erlauben / verbieten.
   router.add("POST", "/share/v1/links/:id/embeds", (ctx) => change(() => {
     const b = body(ctx);
@@ -326,7 +353,7 @@ export function registerShareRoutes(router: Router, { share, sync, assets, log, 
     if (typeof b.userID !== "string" || typeof b.pageID !== "string") return error("userID, pageID", 400);
     const role = b.role === null || b.role === undefined ? null : b.role;
     if (role !== null && !isRole(role)) return error("role must be view, comment, edit, full or null", 400);
-    if (share.setGrant(b.userID, b.pageID, role, principalOf(ctx.caller))) audit?.add(role === null ? "share_access_removed" : "share_access_set", { target: { kind: "page", id: b.pageID }, detail: { person: share.userName(b.userID), role: role ?? undefined } });
+    if (share.setGrant(b.userID, b.pageID, role, principalOf(ctx.caller), account?.(ctx.caller))) audit?.add(role === null ? "share_access_removed" : "share_access_set", { target: { kind: "page", id: b.pageID }, detail: { person: share.userName(b.userID), role: role ?? undefined } });
     return json({ ok: true });
   }), { access: "shared", bodyLimit: 4096 });
 

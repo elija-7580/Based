@@ -8,7 +8,8 @@ export { RowProperties } from "./RowProperties.js";
 export { OPEN_MODE_LABELS, openModeOf, parsePeek, peekPosition, peekShortcut, restorePeek, rowOrder, serializePeek } from "./logic/peek.js";
 export type { OpenMode, PeekPosition, PeekState } from "./logic/peek.js";
 export { ViewBody, useQuery } from "./ViewBody.js";
-export type { Assignable, DatabaseSource, MentionHost, RelationSource } from "./context.js";
+export { restoreCell } from "./logic/cellDraft.js";
+export type { Assignable, CellDrafts, DatabaseSource, MentionHost, RelationSource } from "./context.js";
 export { DBContext, ShellSlots, useDatabaseContext, useDatabaseVersion, useDB } from "./context.js";
 export type { DBContextValue, FileHost, FormRenderProps, RowActions } from "./context.js";
 export {
@@ -25,3 +26,4 @@ export { SystemFields } from "./layouts/SystemFields.js";
 export type { SystemDate, SystemField, SystemFieldsProps, SystemFound } from "./layouts/SystemFields.js";
 export { defaultIsAgentEdit } from "./logic/values.js";
 export { firstRows, type FirstRow } from "./logic/firstRows.js";
+export { newRowValues } from "./layouts/shared.js";

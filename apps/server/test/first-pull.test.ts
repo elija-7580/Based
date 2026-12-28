@@ -4,7 +4,7 @@
 // Erster Abgleich eines neuen Geräts: Gliederung und offene Seite kommen vor dem Rest (`GET /sync/v2/first`). Alte App
 // mit neuem Server, neue App mit altem Server und ein Abbruch mittendrin enden beim gleichen Stand wie immer.
 import { afterEach, describe, expect, it } from "vitest";
-import { createDatabase, keyOf, recordKey, WorkspaceStore, type WireRecord } from "@based/core";
+import { createDatabase, createPage, keyOf, recordKey, WorkspaceStore, type WireRecord } from "@based/core";
 import { PULLED_KEY, SqlitePersistence, SyncClient, type SyncClientOptions } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
 import { get, startApp, TOKEN } from "./helpers.js";
@@ -177,6 +177,59 @@ describe("Erster Abgleich: zuerst Gliederung und offene Seite", () => {
     expect(d.calls).toEqual([]);
   });
 
+  it("bricht die Leitung nach der Gliederung, weiß das Gerät auch nach einem Neustart, welchen Seiten der Text fehlt", async () => {
+    const { app, put } = await start();
+    put([{ kind: "block", data: { ...block("empty", "page", "w", "a2").data, text: "" } } as WireRecord]);
+    let cut = true, told = 0;
+    const file = openNodeDatabase();
+    const slow: Partial<SyncClientOptions> = {
+      openPage: () => "open",
+      onArriving: () => { told++; },
+      fetch: (input, init) => (cut && String(input).includes("limit=5000") && !String(input).includes("after=0") ? Promise.reject(new TypeError("fetch failed")) : fetch(input, init)),
+    };
+    const a = device(app.url, slow, file);
+    put([block("before", "page", "w", "a3")]);
+    a.store.transact("Mine", (tx) => tx.put(block("was-here", "page", "w", "a4")));
+    expect(a.client.arriving).toBeUndefined();
+    expect(a.client.textArriving("was-here")).toBe(false);
+    await expect(a.client.syncOnce()).rejects.toThrow();
+    expect(told).toBeGreaterThan(0);
+    expect(a.client.arriving).toBeDefined();
+    expect(["top", "open", "child", "empty", "was-here", "nothing"].filter((id) => a.client.textArriving(id))).toEqual(["child", "empty"]);
+    // Neustart ohne Leitung. Eine Seite von hier ist leer, weil sie neu ist; eine umbenannte wartet weiter auf ihren Text.
+    const b = device(app.url, slow, file);
+    const mine = createPage(b.store, { title: "Mine" });
+    b.store.transact("Rename", (tx) => tx.update("child", (x) => { x.text = "Renamed"; }));
+    expect(["child", "empty", mine].filter((id) => b.client.textArriving(id))).toEqual(["child", "empty"]);
+    // Der Rest ist da: Nichts steht mehr aus.
+    cut = false;
+    await b.client.syncOnce();
+    expect(b.client.arriving).toBeUndefined();
+    expect(b.client.textArriving("empty")).toBe(false);
+    expect(b.store.blocks.has("child-text")).toBe(true);
+  }, 20_000);
+
+  it("eine Seite, die der Server ganz geschickt hat, ist wirklich leer", async () => {
+    const { app, put } = await start(14_000);
+    put([block("empty", "page", "w", "a2")]);
+    const seen: (boolean | number | undefined)[] = [];
+    const d = device(app.url, {
+      openPage: () => undefined,
+      fetch: async (input, init) => {
+        const url = String(input);
+        if (url.includes("limit=5000") && url.includes("after=1&")) {
+          seen.push(d.client.textArriving("empty"), d.client.arriving);
+          d.client.want("empty");
+          await new Promise((r) => setTimeout(r, 300));
+          seen.push(d.client.textArriving("empty"), d.client.arriving);
+        }
+        return fetch(input, init);
+      },
+    });
+    await d.client.syncOnce();
+    expect(seen).toEqual([true, 0, false, 1]);
+  }, 20_000);
+
   it("neue App mit altem Server, und umgekehrt: dieselben Anfragen wie bisher", async () => {
     const { app, store } = await start();
     const old = device(app.url, {
@@ -224,4 +277,75 @@ describe("Erster Abgleich: zuerst Gliederung und offene Seite", () => {
     expect(again.store.blocks.has("inner")).toBe(false);
     expect(differences(again.store, store)).toEqual([]);
   });
+
+  /** Neues Gerät, offene Seite schon da, dann bricht die Leitung; jemand tippt hier und inzwischen auch woanders in dieselbe Zeile. */
+  async function typedEarly() {
+    const { app, store, put } = await start(24_000);
+    let left = 0, bytes = 0;
+    const d = device(app.url, { openPage: () => "open", fetch: async (input, init) => {
+      if (String(input).includes("limit=5000") && left-- <= 0) throw new TypeError("fetch failed");
+      const r = await fetch(input, init);
+      if (String(input).includes("limit=5000")) bytes += (await r.clone().text()).length;
+      return r;
+    } });
+    await expect(d.client.syncOnce()).rejects.toThrow("fetch failed");
+    d.store.transact("Typing", (tx) => tx.update("line", (b) => { b.text = "text of line, typed here"; }));
+    store.transact("Typing", (tx) => tx.update("line", (b) => { b.text = "there: text of line"; }), { undoable: false });
+    return { app, store, put, d, allow: (n: number) => { left = n; }, bytes: () => bytes };
+  }
+  const both = "there: text of line, typed here";
+
+  it("schon getippt, und die Leitung bricht immer wieder: jeder Versuch kommt weiter, am Ende steht beides da", async () => {
+    const { store, d, allow } = await typedEarly();
+    let tries = 0;
+    for (let done = false; !done && tries < 10; tries++) {
+      allow(2);
+      done = await d.client.syncOnce().then(() => true, () => false);
+    }
+    expect(tries).toBeLessThan(6);
+    expect([d.store, store].map((s) => s.blocks.get("line")?.text)).toEqual([both, both]);
+    expect(differences(d.store, store)).toEqual([]);
+  }, 20_000);
+
+  it("schon getippt, Leitung hält: nichts kommt doppelt, eine Runde genügt", async () => {
+    const { app, store, d, allow, bytes } = await typedEarly();
+    allow(100);
+    expect(await d.client.syncOnce()).toMatchObject({ pushed: 1 });
+    const alone = device(app.url, { openPage: () => "open" });
+    let whole = 0;
+    alone.client = new SyncClient(alone.store, alone.persistence, { baseURL: app.url, token: TOKEN, fetch: async (i, o) => { const r = await fetch(i, o); if (String(i).includes("limit=5000")) whole += (await r.clone().text()).length; return r; } });
+    await alone.client.syncOnce();
+    expect(bytes()).toBeLessThan(whole * 1.2);
+    expect(store.blocks.get("line")?.text).toBe(both);
+    expect(differences(d.store, store)).toEqual([]);
+  }, 20_000);
+
+  it("schon getippt, und der Server nimmt nichts an: Der Rest kommt trotzdem, das Getippte später", async () => {
+    const { store, d, allow } = await typedEarly();
+    allow(100);
+    const inner = d.client as unknown as { request: (method: string, ...rest: unknown[]) => Promise<unknown> }, request = inner.request.bind(d.client);
+    let full = true;
+    inner.request = (method, ...rest) => (method === "POST" && full ? Promise.reject(new Error("The server can't save changes right now.")) : request(method, ...rest));
+    await expect(d.client.syncOnce()).rejects.toThrow("can't save");
+    expect(d.store.blocks.size).toBeGreaterThanOrEqual(store.blocks.size);
+    expect(d.store.blocks.get("line")?.text).toBe(both);
+    full = false;
+    await d.client.syncOnce();
+    expect(differences(d.store, store)).toEqual([]);
+  }, 20_000);
+
+  it("ein Server, der alte Löschungen schon entfernt hat: Nach einem Abbruch geht es weiter statt von vorn", async () => {
+    const { app, store } = await start(24_000);
+    store.transact("Delete", (tx) => tx.remove(keyOf("block", "fill-23999")), { undoable: false });
+    app.sync.compactTombstones(-1);
+    let left = 0;
+    const d = device(app.url, { openPage: () => "open", fetch: (input, init) => (String(input).includes("limit=5000") && left-- <= 0 ? Promise.reject(new TypeError("fetch failed")) : fetch(input, init)) });
+    let tries = 0;
+    for (let done = false; !done && tries < 10; tries++) {
+      done = await d.client.syncOnce().then(() => true, () => false);
+      left = 2;
+    }
+    expect(tries).toBeLessThan(6);
+    expect(differences(d.store, store)).toEqual([]);
+  }, 20_000);
 });

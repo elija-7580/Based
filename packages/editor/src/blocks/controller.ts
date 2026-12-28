@@ -169,23 +169,24 @@ export class EditorController {
 
   /**
    * ADR 0016 (E7): Ein anderer hat den Text eines Blocks geändert (Delta wie Y.Text). Steht die eigene Schreibmarke
-   * darin, wird sie mitverschoben und nach dem Neuzeichnen wieder gesetzt.
+   * darin, wird sie mitverschoben und nach dem Neuzeichnen wieder gesetzt. Zurück kommt, wo sie davor stand.
    */
-  shiftCaret(id: string, delta: TextDelta, stay = false) {
+  shiftCaret(id: string, delta: TextDelta, stay = false): Caret | undefined {
     const start = this.composeStart;
     if (start && this.composing === id) {
       // Das Feld zeigt noch den alten Text samt Entwurf der Eingabemethode: nur die gemerkte Stelle rückt mit.
       const from = shiftOffset(start.from, delta, stay && start.from === start.to);
       this.composeStart = { id, from, to: start.from === start.to ? from : Math.max(from, shiftOffset(start.to, delta, true)) };
-      return;
+      return undefined;
     }
     const el = this.editables.get(id);
     const focused = el && el.ownerDocument.activeElement === el;
     const c = focused ? this.readCaret(id) : this.caret?.id === id ? this.caret : undefined;
-    if (!c) return;
+    if (!c) return undefined;
     const map = (pos: number) => shiftOffset(pos, delta, stay);
     this.caret = { id, from: map(c.from), to: map(c.to) };
     if (focused) this.pending = true;
+    return c;
   }
 
   /** Zuletzt gezeichneter Text je Feld: Ausgangsstand, wenn eine fremde Änderung ankommt. */
@@ -199,9 +200,22 @@ export class EditorController {
     const old = this.shown.get(id);
     if (this.caret?.id !== id || old === undefined || old === next) return;
     // `stay`: schreiben beide am selben Ende, bleiben zwei Wörter – sonst wechselten sich die Buchstaben ab
-    this.shiftCaret(id, textDelta(old, next), true);
+    const gone = this.gone, delta = textDelta(old, next), before = this.shiftCaret(id, delta, true);
     this.shown.set(id, next);
+    this.gone = undefined;
+    const from = delta[0]!.retain!, cut = delta[1]!.delete!, added = delta[2]!.insert as string, at = this.caret.from;
+    if (!before || before.from !== before.to) return;
+    // Kam ein älterer Stand dazwischen, fehlt das eben hier Getippte für einen Augenblick. Kommt es wieder, war es kein
+    // anderer: Die Schreibmarke steht danach wieder dahinter, sonst käme der nächste Buchstabe davor.
+    const back = gone?.id === id && gone.at === before.from ? gone.text : "";
+    if (back && from === before.from && cut === 0 && added.startsWith(back)) this.caret = { id, from: at + back.length, to: at + back.length };
+    else {
+      const lost = added === "" && from < before.from && before.from <= from + cut ? old.slice(from, before.from) : "";
+      if (lost || back) this.gone = { id, at, text: lost + back };
+    }
   }
+  /** Text unmittelbar vor der Schreibmarke, der ohne eigenes Zutun verschwand. */
+  private gone: { id: string; at: number; text: string } | undefined;
 
   /** Cursor aus der DOM-Auswahl lesen (vor jedem Befehl). */
   readCaret(id: string): Caret | undefined {

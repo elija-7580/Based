@@ -1,11 +1,11 @@
 // BSD-163: Hinweise aus dem Worker (z. B. „bleibt: der Agent Brain ist geschützt“). Verschwindet nach 8 s oder per
-// „Dismiss“; ein neuer Hinweis ersetzt den alten.
+// „Dismiss“; ein neuer Hinweis ersetzt den alten. `lasting` (es wird gerade nicht gespeichert) bleibt stehen.
 import { useEffect } from "react";
 import "./notice.css";
 
-export function Notice({ notice, onDismiss }: { notice: { id: number; message: string } | undefined; onDismiss: () => void }) {
+export function Notice({ notice, onDismiss }: { notice: { id: number; message: string; lasting?: boolean } | undefined; onDismiss: () => void }) {
   useEffect(() => {
-    if (!notice) return;
+    if (!notice || notice.lasting) return;
     const t = setTimeout(onDismiss, 8000);
     return () => clearTimeout(t);
   }, [notice, onDismiss]);

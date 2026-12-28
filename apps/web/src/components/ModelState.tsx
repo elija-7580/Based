@@ -6,8 +6,8 @@ import { useEffect } from "react";
 import { useModel } from "../ai/model.js";
 import { aiConfig, type AiConfig } from "../chat/aiConfig.js";
 
-const settings = { name: "settings", page: "agents" } as const;
-export type ModelSetup = (target: typeof settings) => void;
+const settings = { name: "settings", page: "agents" } as const, sync = { name: "settings", page: "sync" } as const;
+export type ModelSetup = (target: typeof settings | typeof sync) => void;
 
 const messages = {
   chat: "Draft now. Connect a model to send.",
@@ -47,7 +47,7 @@ export function ModelState({ ready, config = aiConfig(), ...notice }: NoticeProp
   if (notice.context === "chat" && !model.ready && config.serverModel() !== undefined) {
     const offline = !config.serverReachable() && !config.needsDeviceModel();
     return <BasedInlineStatus message={offline ? "Server unavailable. Your draft is saved." : "Model unavailable. Check your connection or sign-in."}
-      action={<BasedButton label={offline ? "Sync & server…" : "Check model settings"} variant="ghost" onClick={() => notice.onSetup(settings)} />} />;
+      action={<BasedButton label={offline ? "Sync & server…" : "Check model settings"} variant="ghost" onClick={() => notice.onSetup(offline ? sync : settings)} />} />;
   }
   if (notice.context === "assignment" && !model.ready && config.serverModel() !== undefined) {
     return <BasedInlineStatus testID={notice.testID} message="Server model unavailable. You can still save tasks."

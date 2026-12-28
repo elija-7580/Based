@@ -123,3 +123,29 @@ test("a sign-in that waits for the browser can be cancelled and does not hold up
     aiSetting.set(prev);
   }
 });
+
+test("a list that could not be loaded is not an empty one", () => {
+  const proto = Element.prototype as { scrollIntoView?: unknown };
+  proto.scrollIntoView ??= () => {};
+  const refresh = vi.fn();
+  let problem: string | undefined = "Your Based server could not be reached.", version = 1, changed = () => {};
+  const dispose = registerConnectionSource({ id: "away", subscribe: (fn) => { changed = fn; return () => {}; }, getVersion: () => version, items: () => [], offers: () => [], problem: () => problem, refresh });
+  const status = { state: "local" };
+  const client = { subscribe: () => () => {}, getState: () => ({ status }) } as unknown as StoreClient;
+  const host = document.createElement("main");
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    flushSync(() => root.render(<ConnectionsScreen client={client} embedded />));
+    expect(host.textContent).toContain("Your connections could not be loaded. Your Based server could not be reached.");
+    expect(host.querySelector("[data-testid=connections-count]")?.textContent).toBe("Could not be loaded");
+    expect(host.textContent).not.toMatch(/No connections yet|Nothing is connected yet/);
+    refresh.mockClear();
+    flushSync(() => [...host.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Try again")!.click());
+    expect(refresh).toHaveBeenCalledOnce();
+    problem = undefined; version++;
+    flushSync(() => changed());
+    expect(host.textContent).toContain("Nothing is connected yet.");
+    expect(host.textContent).not.toContain("could not be");
+  } finally { root.unmount(); host.remove(); dispose(); }
+});

@@ -226,8 +226,9 @@ it("keeps the code field while a pairing code is typed, clears codes between way
     view.press("Open an existing workspace");
     view.type("Code or device token", "bdp_");
     expect(view.field("Code or device token").value).toBe("bdp_");
-    view.type("Code or device token", "");
+    // S8-009: Der Knopf wechselt auch, während „bdp_“ noch im Feld steht.
     view.press("Sign in with email");
+    expect(view.field("Password").value).toBe("");
     view.press("Have a code?");
     view.type("Invite or reset code", "bdi_demo");
     view.press("Use a code");

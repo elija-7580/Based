@@ -73,11 +73,17 @@ export class Learner {
     });
   }
 
+  /** Seit dem Merken nicht pausiert und nicht vergessen, auch nicht in einem anderen Fenster (Astra, E4-002). */
+  private stillWanted(noted: (s: LearnState) => boolean): boolean {
+    return this.o.settings.getState().memories.learn === true && noted(parseLearnState(this.storage.get()));
+  }
+
   /** Ein Modellaufruf; ist Privacy-Redact an, gehen nur Platzhalter raus und die Antwort bekommt die Werte zurück. */
-  private async ask(system: string, prompt: string): Promise<string> {
+  private async ask(system: string, prompt: string, wanted: () => boolean): Promise<string | undefined> {
     const r = this.o.settings.getState().redact;
-    if (!r.enabled) return this.o.write(system, prompt, this.abort.signal);
+    if (!r.enabled) return wanted() ? this.o.write(system, prompt, this.abort.signal) : undefined;
     const names = await this.o.client.personNames().catch(() => [] as string[]);
+    if (!wanted()) return undefined;
     const redactor = new Redactor({ names: [...names, ...r.names], kinds: new Set(r.kinds) });
     return redactor.restore(await this.o.write(system, redactor.redact(prompt).text, this.abort.signal));
   }
@@ -92,8 +98,12 @@ export class Learner {
       if (state.style && this.now() - state.style.at < STYLE_REFRESH_MS) return "idle";
       const samples = await this.o.client.styleSamples();
       if (styleDue(state, samples, this.now())) {
-        this.storage.set(markStyle(state, samples, this.now()));
-        const style = parseStyle(await this.ask(STYLE_SYSTEM, stylePrompt(samples)));
+        const marked = markStyle(state, samples, this.now());
+        this.storage.set(marked);
+        const wanted = () => this.stillWanted((s) => s.style !== undefined && s.style.at === marked.style?.at);
+        const answer = await this.ask(STYLE_SYSTEM, stylePrompt(samples), wanted);
+        if (answer === undefined || !wanted()) return "off";
+        const style = parseStyle(answer);
         if (style) await this.o.client.saveStyle(style);
         return "style";
       }

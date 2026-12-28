@@ -71,8 +71,10 @@ export interface FolderSyncOptions {
 
 /** BSD-431: der Teil von `SqlitePersistence`, den der Ordner-Sync liest. */
 export interface FolderChangeLog {
-  changes(after: number, limit: number): { seq: number; key: RecordKeyString; deleted: boolean; local: boolean; derived: boolean; deletedStamp: Stamp | undefined }[];
+  changes(after: number, limit: number): { seq: number; key: RecordKeyString; deleted: boolean; local: boolean; derived: boolean; deletedStamp: Stamp | undefined; stampUnreadable?: true }[];
   maxSeq(): number;
+  /** Nur der Weg ohne `changeLog` fragt danach (ob der Zeitpunkt einer Löschung beschädigt ist). */
+  change?(key: RecordKeyString): { deletedStamp: Stamp | undefined; stampUnreadable?: true } | undefined;
 }
 
 export interface FolderSyncState {
@@ -84,6 +86,8 @@ export interface FolderSyncState {
   pushedSeq?: number;
   /** BSD-431: Log-Bereiche, die aus dem Ordner kamen (nicht zurückschreiben), [von, bis] einschließlich. */
   skip?: [number, number][];
+  /** Eigene Änderungen vor `pushedSeq`, die diese Version noch nicht lesen konnte: Sie gehen hinaus, sobald sie es kann. */
+  unread?: RecordKeyString[];
 }
 
 export interface FolderRoundResult {
@@ -110,11 +114,12 @@ export function isNewerSegment(bytes: Uint8Array): boolean {
   const lines = text.split("\n");
   try {
     const head = JSON.parse(lines[0] ?? "") as { format?: unknown; v?: unknown };
-    if (head.format !== "based-folder-sync") return false;
-    if (typeof head.v === "number" && head.v > FOLDER_FORMAT_VERSION) return true;
+    if (head?.format !== "based-folder-sync") return false;
+    if (typeof head?.v === "number" && head.v > FOLDER_FORMAT_VERSION) return true;
     for (const line of lines.slice(1)) {
       if (!line) continue;
-      const v = JSON.parse(line) as { op?: unknown; record?: { kind?: unknown }; key?: unknown };
+      const v = JSON.parse(line) as { op?: unknown; record?: { kind?: unknown }; key?: unknown } | null;
+      if (!v) return false;
       const kind = v.op === "put" ? v.record?.kind : v.op === "del" && typeof v.key === "string" ? v.key.split(":")[0] : undefined;
       if (typeof kind === "string" && !KINDS.has(kind as RecordKind)) return true;
     }
@@ -156,6 +161,15 @@ function parseCursor(bytes: Uint8Array | undefined): Record<string, number> | un
 
 type Parsed = { puts: WireRecord[]; dels: RecordKeyString[]; stamps: Map<RecordKeyString, Stamp> };
 
+const isObject = (v: unknown): v is object => typeof v === "object" && v !== null;
+
+/**
+ * Zeile einer Löschung. Ist ihr Zeitpunkt beschädigt, bekommt sie den ältesten: Ganz ohne gälte sie bei den anderen immer,
+ * auch gegen neueren Text.
+ */
+const deletionLine = (key: RecordKeyString, stamp: Stamp | undefined, unreadable: boolean | undefined) =>
+  JSON.stringify(stamp || unreadable ? { op: "del", key, stamp: stamp ?? { millis: 0, counter: 0, node: "" } } : { op: "del", key });
+
 /** Ein Segment lesen; `undefined` = unvollständig oder kaputt (später noch einmal versuchen). */
 export function parseSegment(bytes: Uint8Array, device: string, seq: number): Parsed | undefined {
   let text: string;
@@ -166,6 +180,7 @@ export function parseSegment(bytes: Uint8Array, device: string, seq: number): Pa
   let head: { format?: unknown; v?: unknown; device?: unknown; seq?: unknown; count?: unknown };
   let end: { end?: unknown; count?: unknown };
   try { head = JSON.parse(lines[0]!) as typeof head; end = JSON.parse(lines[lines.length - 1]!) as typeof end; } catch { return undefined; }
+  if (!isObject(head) || !isObject(end)) return undefined;
   if (head.format !== "based-folder-sync" || head.v !== FOLDER_FORMAT_VERSION || head.device !== device || head.seq !== seq) return undefined;
   const body = lines.slice(1, -1);
   if (end.end !== true || end.count !== body.length || head.count !== body.length) return undefined;
@@ -173,6 +188,7 @@ export function parseSegment(bytes: Uint8Array, device: string, seq: number): Pa
   for (const line of body) {
     let v: { op?: unknown; record?: unknown; key?: unknown; stamp?: unknown };
     try { v = JSON.parse(line) as typeof v; } catch { return undefined; }
+    if (!isObject(v)) return undefined; // auch „null“ ist gültiges JSON
     if (v.op === "put") {
       const r = safeParseRecord(v.record);
       if (!r.ok) return undefined; // nie still verwerfen: das ganze Segment wartet
@@ -204,6 +220,7 @@ export class FolderSync {
     this.st = o.state ? { nextSeq: o.state.nextSeq, seen: { ...o.state.seen } } : { nextSeq: 1, seen: {} };
     if (o.state?.pushedSeq !== undefined) this.st.pushedSeq = o.state.pushedSeq;
     if (o.state?.skip?.length) this.st.skip = o.state.skip.map(([a, b]) => [a, b]);
+    if (o.state?.unread?.length) this.st.unread = [...o.state.unread];
     if (o.enabled) {
       this.unobserve = o.store.observe((c) => {
         // nur eigene Änderungen; was per Sync/Ordner kam, nicht zurückschreiben
@@ -220,6 +237,7 @@ export class FolderSync {
     const out: FolderSyncState = { nextSeq: this.st.nextSeq, seen: { ...this.st.seen } };
     if (this.st.pushedSeq !== undefined) out.pushedSeq = this.st.pushedSeq;
     if (this.st.skip?.length) out.skip = this.st.skip.map(([a, b]) => [a, b]);
+    if (this.st.unread?.length) out.unread = [...this.st.unread];
     return out;
   }
   private save() { try { this.o.saveState?.(this.state()); } catch (e) { this.o.log?.(`folder sync: couldn't save state (${e instanceof Error ? e.message : String(e)})`); } }
@@ -249,16 +267,28 @@ export class FolderSync {
     let cursor = from;
     const lines: string[] = [];
     let bytes = 0;
+    // Zuerst, was früher nicht lesbar war und es jetzt ist (nach einem Update).
+    const unread = new Set(this.st.unread), before = unread.size;
+    for (const key of unread) {
+      const r = this.o.store.record(key);
+      if (!r) continue;
+      unread.delete(key);
+      lines.push(JSON.stringify({ op: "put", record: r }));
+      bytes += enc.encode(lines.at(-1)!).length + 1;
+    }
     const skipped = (seq: number) => (this.st.skip ?? []).some(([a, b]) => seq >= a && seq <= b);
     batches: for (let batch = log.changes(cursor, 2000); batch.length > 0; batch = log.changes(cursor, 2000)) {
       for (const e of batch) {
         cursor = e.seq;
+        // Eine neuere Änderung ersetzt die gemerkte, auch wenn sie von einem anderen Gerät kam.
+        unread.delete(e.key);
         if (e.derived || skipped(e.seq) || (!e.local && !this.o.exportRemote)) continue;
         const count = lines.length;
-        if (e.deleted) lines.push(JSON.stringify(e.deletedStamp ? { op: "del", key: e.key, stamp: e.deletedStamp } : { op: "del", key: e.key }));
+        if (e.deleted) lines.push(deletionLine(e.key, e.deletedStamp, e.stampUnreadable));
         else {
           const r = this.o.store.record(e.key);
-          if (r) lines.push(JSON.stringify({ op: "put", record: r })); // ohne Record: unlesbare Zeile – nie als Löschung
+          if (r) lines.push(JSON.stringify({ op: "put", record: r }));
+          else unread.add(e.key); // unlesbare Zeile: nie als Löschung, und nicht vergessen, wenn der Zähler weitergeht
         }
         if (this.o.segmentBytes !== undefined && lines.length > count) {
           bytes += enc.encode(lines[count]!).length + 1;
@@ -278,7 +308,9 @@ export class FolderSync {
       }
       this.st.nextSeq = seq + 1;
     }
-    if (cursor !== from || lines.length > 0) {
+    if (cursor !== from || lines.length > 0 || unread.size !== before) {
+      if (unread.size > 0) this.st.unread = [...unread];
+      else delete this.st.unread;
       this.st.pushedSeq = cursor;
       if (this.st.skip) { this.st.skip = this.st.skip.filter(([, b]) => b > cursor); if (this.st.skip.length === 0) delete this.st.skip; }
       this.save();
@@ -302,8 +334,8 @@ export class FolderSync {
       const r = this.o.store.record(key);
       if (r) lines.push(JSON.stringify({ op: "put", record: r }));
       else {
-        const stamp = this.o.store.persistence?.tombstone(key);
-        lines.push(JSON.stringify(stamp ? { op: "del", key, stamp } : { op: "del", key }));
+        const e = (this.o.store.persistence as Partial<Pick<FolderChangeLog, "change">> | undefined)?.change?.(key);
+        lines.push(deletionLine(key, e?.deletedStamp ?? this.o.store.persistence?.tombstone(key), e?.stampUnreadable));
       }
     }
     const seq = this.st.nextSeq;
@@ -312,6 +344,8 @@ export class FolderSync {
       await this.o.target.write(`devices/${this.o.device}/${segmentName(seq)}`, enc.encode(text));
     } catch (e) {
       for (const k of keys) this.pending.add(k);
+      // Wie oben: Vielleicht liegt die Datei schon da, und jemand hat sie gelesen. Dann braucht der Rest eine neue Nummer.
+      this.seqChecked = false;
       throw e;
     }
     this.st.nextSeq = seq + 1;
@@ -330,10 +364,11 @@ export class FolderSync {
         this.o.log?.(`folder sync: ${device}/${name} was written by a newer version of Based – waiting for an update on this device`);
       } else this.o.log?.(`folder sync: ${device}/${name} is not complete yet`);
     };
-    const devices = (await this.o.target.list("devices").catch(() => [])).filter((d) => d !== this.o.device);
+    const devices = (await this.o.target.list("devices")).filter((d) => d !== this.o.device);
     for (const device of devices) {
       if (!DEVICE.test(device)) { result.ignored.push(`devices/${device}`); continue; }
-      const names = await this.o.target.list(`devices/${device}`).catch(() => []);
+      const names = await this.o.target.list(`devices/${device}`).catch(() => undefined);
+      if (!names) { result.waiting++; this.o.log?.(`folder sync: devices/${device} can't be read right now`); continue; }
       const seqs: number[] = [];
       const snapshots: number[] = [];
       for (const n of names) {
@@ -407,26 +442,30 @@ export class FolderSync {
     const target = this.o.target;
     if (!this.enabled || !target.remove) return 0;
     const me = this.o.device;
-    const others = (await target.list("devices").catch(() => [])).filter((d) => d !== me && DEVICE.test(d));
+    // Scheitert die Liste, endet es hier mit dem Fehler: Eine leere hieße „niemand sonst“, und es verschwände, was andere
+    // noch nicht gelesen haben.
+    const others = (await target.list("devices")).filter((d) => d !== me && DEVICE.test(d));
     // Wie weit haben alle anderen gelesen? Ein Gerät ohne lesbaren Cursor hält alles auf.
     let safe = this.st.nextSeq - 1;
     for (const d of others) {
       const cursor = parseCursor(await target.read(`devices/${d}/${CURSOR}`).catch(() => undefined));
       safe = Math.min(safe, cursor?.[me] ?? 0);
     }
-    const names = await target.list(`devices/${me}`).catch(() => []);
-    const mine = names.map((n) => SEGMENT.exec(n)).filter((m): m is RegExpExecArray => m !== null).map((m) => Number(m[1])).filter((n) => n <= safe).sort((a, b) => a - b);
+    const names = await target.list(`devices/${me}`);
+    const own = names.map((n) => SEGMENT.exec(n)).filter((m): m is RegExpExecArray => m !== null).map((m) => Number(m[1])).filter((n) => n <= safe).sort((a, b) => a - b);
     const oldSnapshots = names.map((n) => SNAPSHOT.exec(n)).filter((m): m is RegExpExecArray => m !== null).map((m) => Number(m[1])).sort((a, b) => a - b);
-    if (mine.length < 2 && !(mine.length === 1 && oldSnapshots.length > 0)) return 0;
+    const prev = oldSnapshots[oldSnapshots.length - 1];
+    // Was der Schnappschuss schon enthält, ist älter als er: nie wieder einmischen, nur aufräumen.
+    const mine = own.filter((n) => n > (prev ?? 0)), stale = own.filter((n) => n <= (prev ?? 0));
+    if (stale.length === 0 && mine.length < 2 && !(mine.length === 1 && prev !== undefined)) return 0;
     // Fehlt eines dazwischen (z. B. nur in der Cloud), fehlte sein Inhalt im Schnappschuss für immer.
-    let covered = oldSnapshots[oldSnapshots.length - 1] ?? 0;
+    let covered = prev ?? 0;
     for (const n of mine) {
       if (n > covered + 1) { this.o.log?.(`folder sync: not compacting, ${segmentName(covered + 1)} is missing`); return 0; }
       covered = Math.max(covered, n);
     }
     // Letzte Änderung je Schlüssel aus altem Schnappschuss + Segmenten (in Reihenfolge).
     const last = new Map<string, string>();
-    const prev = oldSnapshots[oldSnapshots.length - 1];
     const sources: { name: string; seq: number }[] = [...(prev !== undefined ? [{ name: snapshotName(prev), seq: prev }] : []), ...mine.map((n) => ({ name: segmentName(n), seq: n }))];
     for (const src of sources) {
       const bytes = await target.read(`devices/${me}/${src.name}`).catch(() => undefined);
@@ -438,10 +477,10 @@ export class FolderSync {
         last.set(k, JSON.stringify(stamp ? { op: "del", key: k, stamp } : { op: "del", key: k }));
       }
     }
-    const upTo = mine[mine.length - 1]!;
-    await target.write(`devices/${me}/${snapshotName(upTo)}`, enc.encode(segmentText(me, upTo, [...last.values()], true)));
+    const upTo = mine[mine.length - 1] ?? prev!;
+    if (mine.length > 0) await target.write(`devices/${me}/${snapshotName(upTo)}`, enc.encode(segmentText(me, upTo, [...last.values()], true)));
     let removed = 0;
-    for (const n of mine) { await target.remove(`devices/${me}/${segmentName(n)}`); removed++; }
+    for (const n of [...stale, ...mine]) { await target.remove(`devices/${me}/${segmentName(n)}`); removed++; }
     for (const n of oldSnapshots) if (n < upTo) { await target.remove(`devices/${me}/${snapshotName(n)}`); removed++; }
     return removed;
   }

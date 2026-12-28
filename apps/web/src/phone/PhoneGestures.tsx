@@ -8,6 +8,7 @@ import { barsPort } from "../mobile/nativeBars.js";
 import { installFeel } from "../mobile/nativeFeel.js";
 import type { History } from "../shell/router.js";
 import { lockGesture, progress, type Origin, type Zone } from "./gesture.js";
+import { installPhoneBack } from "./phoneBack.js";
 import { installPageSlide, type PageSlide } from "./pageSlide.js";
 import { installSheetDrag } from "./sheetDrag.js";
 import { PHONE_PLUS, PLUS_HOLD_MS } from "./phoneNew.js";
@@ -92,6 +93,7 @@ export function PhoneGestures({ history, onSearch, onCreate, quickNote, enabled 
     const uninstallType = installHold(document, "[data-testid=phone-speak]", { open: type, delay: PLUS_HOLD_MS * 2 });
     return () => { uninstallFeel(); uninstall(); uninstallPlus(); uninstallType(); };
   }, []);
+  useEffect(() => installPhoneBack(history), [history]);
   // In der iPhone-App bewegen sich Seiten und Blätter; im Browser am Handy macht das der Browser oder niemand.
   const slide = useRef<PageSlide>(undefined);
   useEffect(() => {

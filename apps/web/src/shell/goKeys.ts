@@ -86,6 +86,9 @@ export const chordHint = {
   subscribe(f: () => void) { hintListeners.add(f); return () => { hintListeners.delete(f); }; },
 };
 
+/** „g“ und „s“ gehalten sind ein Druck, nicht zwei: sonst wechselte ein langes „S“ die Hälfte (Astra, E15-020). */
+const heldPrefix = (e: KeyboardEvent) => e.repeat && ["g", "s"].includes(e.key.toLowerCase());
+
 export function installGoKeys(win: Window, run: (a: GoAction) => void, visible: (id: JumpTarget) => boolean = () => true): () => void {
   let state: GoState = {};
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -106,7 +109,7 @@ export function installGoKeys(win: Window, run: (a: GoAction) => void, visible: 
     // Retargeted keyboard events can report a custom element instead of its inner input.
     const origin = e.composedPath()[0] ?? e.target;
     if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.isComposing || (!idleGridJump && (ownsPlainKeys(origin) || (origin !== e.target && ownsPlainKeys(e.target)))) || modalOpen(win.document)) { state = {}; show(undefined); return; }
-    if (e.key === "Shift" || (e.repeat && e.key.toLowerCase() === "g")) return;
+    if (e.key === "Shift" || heldPrefix(e)) return;
     const r = goKeyStep(state, e.key.toLowerCase(), visible);
     state = r.state;
     clearTimeout(timer);
@@ -119,7 +122,7 @@ export function installGoKeys(win: Window, run: (a: GoAction) => void, visible: 
   // Liste „Zeile auswählen“ und „g l“ bei den Agenten „nächster Agent“. Auch ein Buchstabe ohne Ziel endet hier.
   const onFollow = (e: KeyboardEvent) => {
     if (!state.prefix) return;
-    const plain = e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey && !(e.repeat && e.key.toLowerCase() === "g");
+    const plain = e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey;
     const before = e.defaultPrevented;
     onKey(e);
     // Die Hülle hat sie genommen, oder sie war frei (kein Textfeld) und ohne Ziel.
@@ -128,7 +131,11 @@ export function installGoKeys(win: Window, run: (a: GoAction) => void, visible: 
       e.stopImmediatePropagation();
     }
   };
+  // Klick und Fensterwechsel beenden die Folge: „S“, Klick in die andere Hälfte, „C“ heißt Create (Astra, E15-021).
+  const drop = () => { if (!state.prefix) return; state = {}; clearTimeout(timer); show(undefined); };
   win.addEventListener("keydown", onFollow, true);
   win.addEventListener("keydown", onKey);
-  return () => { win.removeEventListener("keydown", onFollow, true); win.removeEventListener("keydown", onKey); clearTimeout(timer); show(undefined); };
+  win.addEventListener("pointerdown", drop, true);
+  win.addEventListener("blur", drop);
+  return () => { win.removeEventListener("pointerdown", drop, true); win.removeEventListener("blur", drop); win.removeEventListener("keydown", onFollow, true); win.removeEventListener("keydown", onKey); clearTimeout(timer); show(undefined); };
 }

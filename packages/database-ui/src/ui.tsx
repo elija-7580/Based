@@ -1,9 +1,10 @@
 // BSD-155: kleine Bausteine der Datenbank-Oberfläche: Popover (mit Stapel, Escape, Klick außerhalb),
 // Menüeinträge, Icons (2-px-Strich, 24er-Raster, runde Enden), Options-Pillen.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { RUN_ROW_PROPERTIES, RUN_ROW_STATUSES, runRowStatusOption, type PropertySchema } from "@based/core";
 import { circleOf, PriorityIcon, priorityOf, StatusCircle, type CircleState } from "@based/ui";
+import { useAskGuard } from "@based/ui/astryx";
 import { optionTone } from "./logic/values.js";
 
 // MARK: Popover
@@ -283,7 +284,7 @@ export function usePopover(): [Anchor | null, (a: Anchor) => void, () => void] {
 }
 
 export function MenuItem({ icon, children, onClick, selected, danger, disabled, hint, testID, more, autoFocus, label }: {
-  icon?: ReactNode; children: ReactNode; onClick?: () => void; selected?: boolean; danger?: boolean; disabled?: boolean; hint?: ReactNode; testID?: string;
+  icon?: ReactNode; children: ReactNode; onClick?: (e: MouseEvent<HTMLButtonElement>) => void; selected?: boolean; danger?: boolean; disabled?: boolean; hint?: ReactNode; testID?: string;
   /** Die Zeile öffnet eine Unterseite: Pfeil am Ende. */
   more?: boolean;
   /** Fokus beim Einblenden (Wechsel zwischen Übersicht und Unterseite). */
@@ -414,12 +415,14 @@ export function OptionPill({ name, color, of, onRemove }: { name: string; color:
 
 /** Bestätigungsdialog (z. B. Datenverlust beim Typwechsel). */
 export function Confirm({ anchor, message, confirmLabel, onConfirm, onClose }: { anchor: Anchor; message: string; confirmLabel: string; onConfirm: () => void; onClose: () => void }) {
+  // Fokus auf der Absage: ein gehaltenes oder zweites Enter nahm sonst gleich die Werte mit
+  const guard = useAskGuard();
   return (
     <Popover anchor={anchor} onClose={onClose} label="Confirm" role="alertdialog" className="dbui-confirm">
       <p className="dbui-confirm-text">{message}</p>
-      <div className="dbui-confirm-actions">
-        <button type="button" className="dbui-btn ghost" onClick={onClose}>Cancel</button>
-        <button type="button" className="dbui-btn danger" data-autofocus onClick={() => { onConfirm(); onClose(); }}>{confirmLabel}</button>
+      <div className="dbui-confirm-actions" role="group" {...guard}>
+        <button type="button" className="dbui-btn ghost" data-autofocus onClick={onClose}>Cancel</button>
+        <button type="button" className="dbui-btn danger" onClick={() => { onConfirm(); onClose(); }}>{confirmLabel}</button>
       </div>
     </Popover>
   );

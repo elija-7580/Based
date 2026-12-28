@@ -8,7 +8,7 @@ import { CHANNEL, commandVisible, type Channel } from "./beta.js";
 import { guestAllowsCommand } from "./guestScope.js";
 import type { Route } from "./router.js";
 
-export type NavID = "search" | "home" | "chat" | "tasks" | "projects" | "calendar" | "team" | "connections" | "mail" | "calls" | "customers" | "coding" | "graph" | "library" | "trash" | "settings" | "foryou" | "notifications" | "drive" | "templates";
+export type NavID = "search" | "home" | "chat" | "tasks" | "projects" | "calendar" | "team" | "connections" | "mail" | "calls" | "customers" | "coding" | "graph" | "library" | "trash" | "settings" | "foryou" | "notifications" | "drive" | "templates" | "apps";
 
 export interface NavDef {
   id: NavID;
@@ -48,6 +48,7 @@ export const NAV: readonly NavDef[] = [
   { id: "foryou", name: "For you", home: "none", jump: "f" },
   { id: "calls", name: "Meetings", home: "none" },
   { id: "drive", name: "Drive", home: "none", jump: "v" },
+  { id: "apps", name: "Apps", home: "none" },
   { id: "graph", name: "Graph", home: "none", jump: "g" },
   { id: "templates", name: "Templates", home: "none" },
   // Ein eigener Bereich, sobald der erweiterte Agenten-Modus an ist (Elijá 28.12.2026: „bei Coding draufgegangen, aber
@@ -63,7 +64,7 @@ export const AREA_FAMILY: readonly { parent: NavID; label: string; children: rea
   { parent: "tasks", label: "Tasks", children: ["projects"] },
   { parent: "calendar", label: "Calendar", children: ["calls"], own: true },
   { parent: "team", label: "Agents", children: ["chat"] },
-  { parent: "library", label: "Pages", children: ["customers", "drive", "templates", "graph"] },
+  { parent: "library", label: "Pages", children: ["customers", "drive", "apps", "templates", "graph"] },
 ];
 /** Der Eintrag der Leiste, zu dem ein Bereich gehört (er selbst, wenn er dort steht). */
 export const areaParent = (id: NavID): NavID =>
@@ -232,6 +233,17 @@ export function showNav(prefs: NavPrefs, id: NavID): NavPrefs {
   return NAV.find((n) => n.id === id)?.home === "none" ? pinNav(next, id) : next;
 }
 
+/** Die neue Reihe mit dem, was gerade fehlt: jedes wieder hinter dem, hinter dem es stand. */
+function withAway(shown: readonly NavID[], old: readonly NavID[] | undefined, away: (x: NavID) => boolean): NavID[] {
+  const out = [...shown];
+  (old ?? []).forEach((x, i) => {
+    if (!away(x) || out.includes(x)) return;
+    const before = old!.slice(0, i).reverse().find((y) => out.includes(y));
+    out.splice(before ? out.indexOf(before) + 1 : 0, 0, x);
+  });
+  return out;
+}
+
 /**
  * Ziehen: `id` nach oben oder in den Fuß, vor `before` (ohne `before` ans Ende). Legt die Reihenfolge beider Listen
  * fest und merkt, was dadurch seinen Stammplatz verlassen hat.
@@ -249,8 +261,11 @@ export function moveNav(prefs: NavPrefs, id: NavID, to: "top" | "footer", before
   const pinned = top.filter((x) => home(x) !== "top");
   const lowered = footer.filter((x) => home(x) !== "footer");
   // Angepinntes, das gerade nicht erscheinen darf (Coding ohne Agenten-Modus), bleibt angepinnt.
-  for (const x of prefs.pinned) if (x !== id && !pinned.includes(x) && !top.includes(x) && !footer.includes(x) && !shownPrefs.hidden.includes(x)) pinned.push(x);
-  return { pinned, hidden: shownPrefs.hidden, ...(lowered.length ? { lowered } : {}), order: top, footerOrder: footer };
+  const away = (x: NavID) => x !== id && !top.includes(x) && !footer.includes(x) && !shownPrefs.hidden.includes(x);
+  for (const x of prefs.pinned) if (away(x) && !pinned.includes(x)) pinned.push(x);
+  // Ebenso, was im Fuß lag, und sein Platz in beiden Reihen (Agents bei ausgeschalteter AI; Astra, E16-028).
+  for (const x of prefs.lowered ?? []) if (away(x)) lowered.push(x);
+  return { pinned, hidden: shownPrefs.hidden, ...(lowered.length ? { lowered } : {}), order: withAway(top, prefs.order, away), footerOrder: withAway(footer, prefs.footerOrder, away) };
 }
 
 // MARK: ⌘K – alles bleibt erreichbar
@@ -276,6 +291,7 @@ export const NAV_COMMANDS: readonly NavCommand[] = [
   { id: "mail", label: "Mail", keywords: ["email", "inbox", "gmail", "icloud"] },
   { id: "connections", label: "Connections", keywords: ["integrations", "accounts", "mcp", "tools", "api key", "models"] },
   { id: "foryou", label: "For you", keywords: ["suggestions", "to do", "next", "ideas"] },
+  { id: "apps", label: "Apps", keywords: ["builder", "crm", "sales", "custom"] },
   { id: "drive", label: "Drive", keywords: ["files", "pdf", "documents", "folders", "upload"] },
   { id: "coding", label: "Coding", keywords: ["code", "agent", "terminal"] },
   { id: "graph", label: "Graph", keywords: ["links", "map"] },
@@ -304,7 +320,8 @@ const AI_COMMANDS = new Set(["chat", "team", "projects", "coding", "dashboard", 
  * solange AI an ist; mit `ai: false` fallen Chat, Tasks, Coding und Dashboard weg.
  */
 export function matchCommands(query: string, opts: { ai?: boolean; channel?: Channel; guest?: boolean } = {}): NavCommand[] {
-  const q = query.trim().toLowerCase();
+  // „create meeting“, „add meeting“: dasselbe wie „new …“, wie bei den Befehlen zum Anlegen (Astra, E16-025).
+  const q = query.trim().toLowerCase().replace(/^(?:create|add)\s+(?=\S)/, "new ");
   if (!q) return [];
   const starts = (s: string) => s.toLowerCase().split(/\s+/).some((w) => w.startsWith(q)) || s.toLowerCase().startsWith(q);
   const channel = opts.channel ?? CHANNEL;

@@ -124,8 +124,19 @@ export class McpRuntime {
     return this.refreshing;
   }
 
+  /** Am Server schon geändert, im Arbeitsbereich noch nicht: Jeder Abgleich holt es nach (Astra, E4-007). */
+  private readonly halfway = new Map<string, { from: string | undefined; patch: ConnectionPatch & { withSecret?: boolean } }>();
+
   private async doRefresh() {
-    const list = await this.backend.agents<Connection[]>({ op: "connections" });
+    let list = await this.backend.agents<Connection[]>({ op: "connections" });
+    for (const [id, { from, patch }] of this.halfway) {
+      // Inzwischen anders geändert oder entfernt: Dann gilt das.
+      if (list.find((c) => c.id === id)?.data.url !== from) { this.halfway.delete(id); continue; }
+      await this.backend.agents({ op: "updateConnection", id, patch }).then(async () => {
+        this.halfway.delete(id);
+        list = await this.backend.agents<Connection[]>({ op: "connections" });
+      }, () => undefined);
+    }
     // Was entfernt, pausiert oder enger freigegeben wurde, gilt sofort, nicht erst nach der Antwort des Servers.
     const now = new Map(list.map((c) => [c.id, c]));
     if (this.state.connections.some((c) => JSON.stringify(now.get(c.id)?.data) !== JSON.stringify(c.data))) this.set({ connections: this.state.connections.flatMap((c) => now.get(c.id) ?? []) });
@@ -281,9 +292,12 @@ export class McpRuntime {
   /** Wartet höchstens `ms`, bis laufende Verbindungsaufbauten fertig sind (vor einem Turn). */
   async ready(ms = 4000): Promise<void> {
     if ([...this.live].some(([id, l]) => this.worthRetrying(id, l))) void this.refresh().catch(() => undefined);
-    if (this.refreshing) await this.refreshing.catch(() => undefined);
-    const all = Promise.all([...this.live.values()].map((l) => l.ready));
-    await Promise.race([all, new Promise((r) => setTimeout(r, ms))]);
+    // Eine Frist für beides: Abgleich und Aufbau (Astra, E4-016).
+    const all = async () => {
+      if (this.refreshing) await this.refreshing.catch(() => undefined);
+      await Promise.all([...this.live.values()].map((l) => l.ready));
+    };
+    await Promise.race([all(), new Promise((r) => setTimeout(r, ms))]);
   }
 
   private permitted(scope: Scope) {
@@ -472,7 +486,14 @@ export class McpRuntime {
       // Nimmt der Arbeitsbereich gerade nichts an, scheitert schon dieser leere Schritt; er ändert nichts.
       await this.backend.agents({ op: "updateConnection", id, patch: {} });
       await this.shared!.putConnection(id, patch.url ?? remote.url, withToken ? { auth: "token", token: token.trim(), headerName: before.data.headerName } : { auth: "none" });
-      await this.backend.agents({ op: "updateConnection", id, patch: withToken ? { ...patch, withSecret: true } : patch });
+      const change = withToken ? { ...patch, withSecret: true } : patch;
+      this.halfway.delete(id);
+      try { await this.backend.agents({ op: "updateConnection", id, patch: change }); }
+      catch {
+        this.halfway.set(id, { from: before.data.url, patch: change });
+        void this.refresh().catch(() => undefined);
+        throw new Error("Your Based server has the change, but this workspace could not save it yet. Based tries again while it is open.");
+      }
       return this.refresh();
     }
     if (moved && before) {

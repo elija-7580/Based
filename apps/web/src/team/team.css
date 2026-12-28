@@ -352,6 +352,16 @@ a.plan-tile:hover { background: var(--surface-raised); }
   .agents-view[data-front] .agents-preview { display: flex; }
   .agents-back { display: block; margin-inline-start: calc(-1 * var(--space-2)); }
 }
+/* Zwei Reihen brauchen Höhe: In einem niedrigen Fenster (Telefon quer) liegt die Vorschau wie im schmalen über den Aufgaben. */
+@media (max-height: 37.5rem) {
+  @container agents (50rem < width <= 62rem) {
+    .agents-grid { grid-template-rows: minmax(0, 1fr); }
+    .agents-col.agents-preview { display: none; border-top: 0; }
+    .agents-view[data-front] .agents-tasks { display: none; }
+    .agents-view[data-front] .agents-col.agents-preview { display: flex; }
+    .agents-back { display: block; margin-inline-start: calc(-1 * var(--space-2)); }
+  }
+}
 /* Der auslaufende Rand gehört zur Zeile zum Schieben, nicht zur Liste daneben (breites Telefon). */
 @container agents (min-width: 36.01rem) { .shell[data-phone] .agents-view .agents-grid .agents-col.agents-who { mask-image: none; } }
 @container agents (max-width: 36rem) {

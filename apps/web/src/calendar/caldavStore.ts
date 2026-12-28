@@ -12,14 +12,16 @@
 // Nur die Daten, ohne Oberfläche: `calendarStore()` holt dieses Modul schon beim Start (Termine auf Home, Routinen
 // „vor einem Termin“). Formular und Eintrag für Connections stehen in ./caldav.tsx; läge beides zusammen, lüde der
 // Start das Verbinden-Formular und mit ihm den Chat-Code (e2e/beta-build.spec.ts: „laden keinen Chat- oder Agenten-Code“).
-import { agendaWindow, httpCalDavTools, type CalDavAccountInfo, type CalDavProblem, type CalendarEvent } from "@based/brain/calendar";
+import { agendaWindow, CALENDAR_UNSURE, httpCalDavTools, markUnanswered, noReply, OpenOperations, withOperation, type CalDavAccountInfo, type CalDavProblem, type CalendarEvent } from "@based/brain/calendar";
 import type { ToolHost } from "@based/brain";
 import { mailStore, serverAccess } from "../mail/store.js";
+import { knownCalendars } from "../shell/storage.js";
 import { calendarStore, type CalendarState } from "./store.js";
+import { rememberCalendars } from "./known.js";
 
 type Server = { url: string; token: string };
 interface State {
-  failed?: boolean; server?: Server | undefined; accounts: CalDavAccountInfo[]; loaded: boolean;
+  failed?: boolean; /** Warum die Liste der Konten fehlt: sie ist dann unbekannt, nicht leer. */ unread?: string | undefined; server?: Server | undefined; accounts: CalDavAccountInfo[]; loaded: boolean;
   /** Konten, deren Kalender der Server gerade nicht lesen kann, mit dem Grund (die anderen Konten zeigen ihre Termine). */
   problems: readonly CalDavProblem[];
 }
@@ -32,10 +34,14 @@ const problemsOf = (e: unknown): readonly CalDavProblem[] => {
   return Array.isArray(list) ? list.filter((p): p is CalDavProblem => typeof p?.account === "string" && typeof p?.message === "string") : NONE;
 };
 
+const told = (text: string) => text.replace(/^Calendar failed: /, "");
+
 class CalDavStore {
   private state: State = { accounts: [], loaded: false, problems: NONE };
   private readonly listeners = new Set<() => void>();
   private generation = 0;
+  /** Zählt die Abrufe der nächsten Tage: nur die Antwort auf den jüngsten gilt. */
+  private round = 0;
   private loading: Promise<void> | undefined;
   /** Laufende Abfragen von Terminen: dieselbe Frage wird nicht zugleich zweimal gestellt (Kalender öffnen, nach dem Speichern). */
   private readonly asking = new Map<string, Promise<unknown>>();
@@ -46,14 +52,22 @@ class CalDavStore {
   subscribe = (fn: () => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; };
   private set(p: Partial<State>) { this.state = { ...this.state, ...p }; for (const fn of this.listeners) fn(); }
 
+  private readonly operations = new OpenOperations();
+  /** Etwas anlegen oder ändern: noch einmal gedrückt, bevor eine Antwort kam, ist es für den Server dieselbe Handlung. */
+  private write<T>(path: string, body: object, check?: (r: T) => void): Promise<T> {
+    return this.operations.run([this.state.server?.url, path, body], async (op) => { const r = await this.call<T>("POST", withOperation(path, op), body); check?.(r); return r; });
+  }
+
   private async call<T>(method: string, path: string, body?: unknown): Promise<T> {
     const server = this.state.server ?? (await serverAccess());
     if (!server) throw new Error("Calendar writing needs a Based server (the Mac app or your own). Connect one under Settings → Sync.");
     // Lesen hat eine Frist: ein Server, der nie antwortet, hielte den Kalender sonst für immer im Laden. Schreiben nicht –
     // nach einem Abbruch wüsste niemand, ob der Termin angelegt ist.
-    const res = await fetch(server.url.replace(/\/+$/, "") + path, { method, ...(method === "GET" ? { signal: AbortSignal.timeout(READ_MS) } : {}), headers: { Authorization: `Bearer ${server.token}`, ...(body !== undefined ? { "Content-Type": "application/json" } : {}) }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
+    const lost = () => markUnanswered(new Error(method === "GET" ? "Your Based server could not be reached." : `Your Based server did not answer. ${path.startsWith("/calendar/v1/tool") ? CALENDAR_UNSURE : "Try again."}`));
+    const res = await fetch(server.url.replace(/\/+$/, "") + path, { method, ...(method === "GET" ? { signal: AbortSignal.timeout(READ_MS) } : {}), headers: { Authorization: `Bearer ${server.token}`, ...(body !== undefined ? { "Content-Type": "application/json" } : {}) }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) }).catch(() => { throw lost(); });
     const data = (await res.json().catch(() => ({}))) as { error?: string; problems?: unknown } & T;
-    if (!res.ok) throw Object.assign(new Error(res.status === 404 && !data.error ? "Your Based server is too old for this. Update it and try again." : (data.error ?? `HTTP ${res.status}`)), { problems: data.problems });
+    if (method !== "GET" && noReply(res.status, data)) throw lost();
+    if (!res.ok) throw Object.assign(new Error(res.status === 404 && !data.error ? "Your Based server is too old for this. Update it and try again." : (data.error ?? `HTTP ${res.status}`)), { problems: data.problems, status: res.status });
     return data;
   }
 
@@ -88,17 +102,21 @@ class CalDavStore {
     this.loading = (async () => {
       const server = await serverAccess().catch(() => undefined);
       if (generation !== this.generation) return;
-      if (!server) { calendarStore().setWritable([], []); this.set({ server: undefined, accounts: [], loaded: true, problems: NONE }); return; }
+      if (!server) { calendarStore().setWritable([], []); this.set({ server: undefined, accounts: [], loaded: true, unread: undefined, problems: NONE }); return; }
       if (server.url !== this.state.server?.url || server.token !== this.state.server?.token) {
         calendarStore().setWritable([], []);
+        // Ein anderer Server hat andere Kalender; beim Start ist es derselbe wie beim letzten Mal.
+        if (this.state.server && server.url !== this.state.server.url) knownCalendars.set([]);
         this.set({ server, accounts: [], loaded: false, failed: false, problems: NONE });
       }
       try {
         const { accounts } = await this.call<{ accounts: CalDavAccountInfo[] }>("GET", "/calendar/v1/accounts");
         if (generation !== this.generation) return;
-        this.set({ accounts, loaded: true, failed: false });
-      } catch {
-        if (generation === this.generation) this.set({ loaded: true, failed: true });
+        this.set({ accounts, loaded: true, failed: false, unread: undefined });
+      } catch (e) {
+        // Ein älterer Server oder ein Zugang ohne Konten antwortet mit 4xx: dann gibt es hier keine.
+        const { status = 0 } = e as { status?: number };
+        if (generation === this.generation) this.set({ loaded: true, failed: true, unread: status >= 400 && status < 500 ? undefined : e instanceof Error ? e.message : String(e) });
         return;
       }
       await this.loadEvents();
@@ -108,16 +126,20 @@ class CalDavStore {
 
   /** Termine der nächsten Tage in die Kalender-Ansicht und auf Home legen (über calendarStore). */
   async loadEvents(): Promise<void> {
-    if (!this.state.accounts.length) { calendarStore().setWritable([], []); if (this.state.problems.length) this.set({ problems: NONE }); return; }
+    const round = ++this.round;
+    if (!this.state.accounts.length) { if (!this.state.failed) knownCalendars.set([]); calendarStore().setWritable([], []); if (this.state.problems.length) this.set({ problems: NONE }); return; }
     const generation = this.generation;
     const { fromMs, toMs } = agendaWindow(Date.now());
+    const old = () => generation !== this.generation || round !== this.round;
     try {
       const r = await this.events<{ calendars: CalendarState["writable"]; events: CalendarEvent[]; problems?: CalDavProblem[] }>(fromMs, toMs, true);
-      if (generation !== this.generation) return;
+      if (old()) return;
       this.set({ failed: false, problems: problemsOf(r) });
-      calendarStore().setWritable([...r.calendars].sort((a, b) => Number(a.readOnly) - Number(b.readOnly)), r.events);
+      const calendars = [...r.calendars].sort((a, b) => Number(a.readOnly) - Number(b.readOnly));
+      knownCalendars.set(rememberCalendars(knownCalendars.get(), calendars, this.state.problems.length > 0));
+      calendarStore().setWritable(calendars, r.events);
     } catch (e) {
-      if (generation !== this.generation) return;
+      if (old()) return;
       // Antwortet kein Konto, nennt der Server trotzdem je Konto den Grund. Termine eines Kontos, dessen Anmeldung
       // nicht mehr gilt, bleiben nicht stehen (sie ließen sich weder prüfen noch ändern).
       const problems = problemsOf(e);
@@ -151,23 +173,24 @@ class CalDavStore {
   async run(name: string, input: Record<string, string | boolean>): Promise<string> {
     // `view`: aus der Ansicht, von einem Menschen – der Server lässt dann auch Google Calendar zu (für Agenten nicht).
     // Was vorher oder währenddessen gefragt wurde, kennt die Änderung womöglich nicht: danach neu fragen statt mitlesen.
-    const r = await this.call<{ text: string; isError: boolean }>("POST", "/calendar/v1/tool", { name, input, view: true }).finally(() => { this.asking.clear(); });
+    // Weiß auch der Server nicht, ob der Anbieter schrieb, bleibt die Kennung: noch einmal angelegt ist es derselbe Termin.
+    const r = await this.write<{ text: string; isError: boolean }>("/calendar/v1/tool", { name, input, view: true },
+      (x) => { if (x?.isError === true && x.text?.includes(CALENDAR_UNSURE)) throw markUnanswered(new Error(told(x.text))); })
+      .catch((e: unknown) => { void this.loadEvents().catch(() => undefined); throw e; }).finally(() => { this.asking.clear(); });
     // Auch nach einem Fehler neu laden: wurde der Termin woanders geändert, steht danach die neue Fassung im Kalender.
     // Eine Antwort ohne klares „ging“ (abgeschnitten, fremde Seite eines Proxys) ist kein gespeicherter Termin.
     if (typeof r?.text !== "string" || typeof r.isError !== "boolean") {
       void this.loadEvents().catch(() => undefined);
       throw new Error("The server did not confirm the change. Check your calendar before you try again.");
     }
-    if (r.isError) { void this.loadEvents().catch(() => undefined); throw new Error(r.text.replace(/^Calendar failed: /, "")); }
+    if (r.isError) { void this.loadEvents().catch(() => undefined); throw new Error(told(r.text)); }
     await this.loadEvents();
     return r.text;
   }
 
   async add(input: { name?: string; server: string; user: string; password: string }): Promise<{ account: CalDavAccountInfo; calendars: number }> {
-    const r = await this.call<{ account: CalDavAccountInfo; calendars: number }>("POST", "/calendar/v1/accounts", input);
-    this.asking.clear();
-    this.set({ accounts: [...this.state.accounts.filter((a) => a.id !== r.account.id), r.account] });
-    void this.loadEvents();
+    const r = await this.write<{ account: CalDavAccountInfo; calendars: number }>("/calendar/v1/accounts", input);
+    void this.changed([...this.state.accounts.filter((a) => a.id !== r.account.id), r.account]);
     return r;
   }
 
@@ -182,9 +205,17 @@ class CalDavStore {
       const { accounts } = await this.call<{ accounts: CalDavAccountInfo[] }>("GET", "/calendar/v1/accounts");
       if (accounts.some((a) => a.id === id)) throw e;
     }
+    await this.changed(this.state.accounts.filter((a) => a.id !== id));
+  }
+
+  /** Andere Konten: was noch unterwegs ist, kennt sie nicht und darf nichts Getrenntes zurückbringen. */
+  private changed(accounts: CalDavAccountInfo[]): Promise<void> {
+    this.generation += 1;
     this.asking.clear();
-    this.set({ accounts: this.state.accounts.filter((a) => a.id !== id) });
-    await this.loadEvents();
+    // Wurde die Liste noch geholt, ist sie hier nicht vollständig.
+    if (!this.state.loaded) return this.load(true);
+    this.set({ accounts });
+    return this.loadEvents();
   }
 
   /** Werkzeuge für den Chat – nur mit Server und mindestens einem Konto. */

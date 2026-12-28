@@ -138,6 +138,70 @@ test("Der Store-Worker lädt beim ersten Mal nicht: ein zweiter startet, die Dat
   expect(asked).toBeGreaterThan(1);
 });
 
+test("Allererster Start, und das Netz ist mehrere Sekunden weg: die Seite nennt die Verbindung, danach öffnet Based von selbst", async ({ browserName }) => {
+  test.skip(browserName !== "chromium", "Playwright fängt Worker-Skripte nur in Chromium ab");
+  const page = await tab();
+  await page.setViewportSize({ width: 390, height: 844 });
+  let gone = false;
+  await ctx.route("**/*", (route) => {
+    if (/store\.worker-/.test(route.request().url())) gone = true;
+    return gone ? route.abort("internetdisconnected") : route.continue();
+  });
+  await page.goto("/", { waitUntil: "commit" });
+  await expect(page.getByText("Check your connection.")).toBeVisible({ timeout: 15_000 });
+  // Ohne Verbindung führt der Knopf nicht auf die Fehlerseite des Browsers.
+  await page.getByTestId("open-again").click();
+  await expect(page.getByTestId("open-again")).toBeVisible();
+  await ctx.unroute("**/*");
+  await ready(page, 20_000);
+  await expect(page.getByTestId("open-again")).toHaveCount(0);
+});
+
+test("Allererster Start auf langsamer Leitung: „Opening…“ statt einer leeren Seite, bis das Startskript da ist", async () => {
+  const page = await tab();
+  let go: () => void = () => undefined;
+  const wait = new Promise<void>((r) => { go = r; });
+  await ctx.route(/\/assets\/index-[^/]*\.js/, async (route) => { await wait; await route.continue(); });
+  await page.goto("/", { waitUntil: "commit" });
+  await expect(page.locator("[data-before-app]")).toHaveText("Opening…", { timeout: 10_000 });
+  go();
+  await ready(page);
+  await expect(page.locator("[data-before-app]")).toHaveCount(0);
+});
+
+test("Der Store-Worker braucht lange: Am Handy steht „Opening…“ auf der sonst leeren Fläche", async ({ browserName }) => {
+  test.skip(browserName !== "chromium", "Playwright fängt Worker-Skripte nur in Chromium ab");
+  const page = await tab();
+  await page.setViewportSize({ width: 390, height: 844 });
+  let go: () => void = () => undefined;
+  const wait = new Promise<void>((r) => { go = r; });
+  await ctx.route(/store\.worker-[^/]*\.js/, async (route) => { await wait; await route.continue(); });
+  await page.goto("/", { waitUntil: "commit" });
+  const empty = page.locator(".screen-loading").first();
+  await expect(empty).toBeAttached({ timeout: 15_000 });
+  await expect.poll(() => empty.evaluate((e) => { const s = getComputedStyle(e, "::after"); return s.content + " " + s.opacity; }), { timeout: 8_000 }).toBe('"Opening…" 1');
+  go();
+  await ready(page);
+});
+
+test("Allererster Start, und schon das Startskript kommt nicht an: ein Satz statt einer leeren Seite, danach öffnet Based von selbst", async () => {
+  const page = await tab();
+  await page.setViewportSize({ width: 390, height: 844 });
+  let gone = false;
+  await ctx.route("**/*", (route) => {
+    if (/\/assets\/index-[^/]*\.js/.test(route.request().url())) gone = true;
+    return gone ? route.abort("internetdisconnected") : route.continue();
+  });
+  await page.goto("/", { waitUntil: "commit" });
+  const said = page.getByTestId("not-loaded");
+  await expect(said).toContainText("Check your connection.", { timeout: 15_000 });
+  await said.getByRole("button", { name: "Try again" }).click();
+  await expect(said).toBeVisible();
+  await ctx.unroute("**/*");
+  await ready(page, 20_000);
+  await expect(said).toHaveCount(0);
+});
+
 test("Dateien noch von einem endenden Fenster gehalten: warten statt leer im Speicher beginnen", async () => {
   const page = await tab();
   await seed(page);
@@ -165,4 +229,27 @@ test("Dateien noch von einem endenden Fenster gehalten: warten statt leer im Spe
   await ready(page, 30_000);
   await expectMine(page);
   await expect.poll(() => logOf(page), { timeout: 15_000 }).toContain("still waiting for workspace files");
+});
+
+test("Astra E18-029: der allererste Schirm lädt nicht: eine Meldung mit „Try again“, kein leerer Workspace", async () => {
+  const page = await tab();
+  await page.addInitScript(() => { (globalThis as { __basedWelcome?: boolean }).__basedWelcome = true; });
+  let gone = true;
+  await page.route(/\/assets\/WorkspaceStart-|\/WorkspaceStart\.tsx/, (r) => (gone ? r.abort() : r.continue()));
+  for (const scheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.goto("/");
+    const failed = page.getByTestId("start-failed");
+    await expect(failed).toBeVisible();
+    for (const [width, height] of [[1280, 820], [900, 600], [1728, 1000]] as const) {
+      await page.setViewportSize({ width, height });
+      await expect(failed.getByRole("button", { name: "Try again" })).toBeInViewport({ ratio: 0.99 });
+      if (process.env.BASED_SCREENSHOTS === "1") await page.screenshot({ path: `test-results/screens/web-start-failed-${scheme}${width === 1280 ? "" : `-${width}`}.png` });
+    }
+  }
+  expect(await page.evaluate(() => localStorage.getItem("based.welcome"))).toBeNull();
+  await expect(page.getByTestId("based-root")).toHaveCount(0);
+  gone = false;
+  await page.getByTestId("start-failed").getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByTestId("workspace-start")).toBeVisible();
 });

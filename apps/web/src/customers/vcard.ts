@@ -5,17 +5,23 @@
 // Contacts, macOS „Kontakte“ und Outlook). Rein, ohne DOM. Gelesen wird, was Customers speichert: Name, erste
 // Adresse, erste Nummer, Firma, Rolle, LinkedIn. Fotos, Anschriften und Geburtstage bleiben draußen.
 import type { ImportContact } from "../worker/customers.js";
-import type { Parsed } from "./csv.js";
+import { decodeText, type Parsed } from "./csv.js";
 
 const unescape = (s: string) => s.replace(/\\([nN,;:\\])/g, (_, c: string) => (c === "n" || c === "N" ? " " : c)).trim();
 
-function decodeQuotedPrintable(s: string): string {
+/** Der Zeichensatz der Zeile; ohne Angabe oder unbekannt: UTF-8, und wenn es das nicht ist, wie Outlook es schreibt. */
+function decoded(bytes: Uint8Array, charset: string | undefined): string {
+  if (charset) try { return new TextDecoder(charset).decode(bytes); } catch { /* unbekannter Name */ }
+  return decodeText(bytes);
+}
+
+function decodeQuotedPrintable(s: string, charset: string | undefined): string {
   const bytes: number[] = [];
   for (let i = 0; i < s.length; i++) {
     if (s[i] === "=" && /^[0-9A-Fa-f]{2}$/.test(s.slice(i + 1, i + 3))) { bytes.push(parseInt(s.slice(i + 1, i + 3), 16)); i += 2; }
     else bytes.push(...new TextEncoder().encode(s[i]!));
   }
-  return new TextDecoder().decode(new Uint8Array(bytes));
+  return decoded(new Uint8Array(bytes), charset);
 }
 
 /** Zeilen entfalten (Fortsetzung beginnt mit Leerzeichen oder Tab; Quoted-Printable endet mit „=“). */
@@ -42,7 +48,7 @@ export function contactsFromVCard(text: string): Parsed<ImportContact> {
     // „item1.EMAIL;type=INTERNET“ (Apple) → EMAIL
     const key = (params[0] ?? "").replace(/^[^.]*\./, "");
     let value = line.slice(colon + 1);
-    if (params.some((p) => p.includes("QUOTED-PRINTABLE"))) value = decodeQuotedPrintable(value);
+    if (params.some((p) => p.includes("QUOTED-PRINTABLE"))) value = decodeQuotedPrintable(value, params.find((p) => p.startsWith("CHARSET="))?.slice(8).replace(/"/g, ""));
     if (key === "BEGIN" && /^VCARD$/i.test(value.trim())) { card = {}; continue; }
     if (!card) continue;
     if ((key === "KIND" || key === "X-ADDRESSBOOKSERVER-KIND") && /^group$/i.test(value.trim())) { skipped++; card = undefined; continue; }

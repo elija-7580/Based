@@ -14,6 +14,7 @@ const raw = (id: string, group: ConnectionOffer["group"], name: string, more: Pa
 const SOURCES: ConnectionOffer[] = [
   raw("account:icloud", "accounts", "iCloud"), raw("account:fastmail", "accounts", "Fastmail"),
   raw("contacts:google", "accounts", "Google Contacts"), raw("contacts:icloud", "accounts", "iCloud Contacts"), raw("contacts:infomaniak", "accounts", "Infomaniak Contacts"),
+  raw("contacts:microsoft", "accounts", "Outlook"), raw("contacts:fastmail", "accounts", "Fastmail"), raw("contacts:carddav", "accounts", "CardDAV"),
   raw("calendar:google", "accounts", "Google Calendar"), raw("calendar:icloud", "accounts", "iCloud Calendar"), raw("calendar:ics", "accounts", "Other calendar"),
   raw("caldav:other", "accounts", "CalDAV calendar"), raw("caldav:infomaniak", "accounts", "Infomaniak Calendar"), raw("caldav:google", "accounts", "Google Calendar (CalDAV)"),
   raw(GOOGLE_WORKSPACE, "tools", "Google Workspace tools"),
@@ -63,12 +64,13 @@ describe("Ordnung nach Anbieter", () => {
 
   it("dieselbe Regel für iCloud, Infomaniak und Fastmail: eine Gruppe je Anbieter, Mail vor Kalender vor Kontakten, der Link zuletzt", () => {
     const sections = marketplace(all);
-    expect(sections.map((g) => g.title)).toEqual(["Google", "iCloud", "Infomaniak", "Fastmail", "Other mail & calendar", "Docs & notes", "AI models"]);
+    expect(sections.map((g) => g.title)).toEqual(["Google", "iCloud", "Outlook", "Infomaniak", "Fastmail", "Other mail & calendar", "Docs & notes", "AI models"]);
     const by = (title: string) => names(sections.find((g) => g.title === title)!.items);
     expect(by("iCloud")).toEqual(["iCloud Mail and Calendar", "iCloud Contacts", "iCloud calendar link"]);
     expect(by("Infomaniak")).toEqual(["Infomaniak Mail", "Infomaniak Calendar", "Infomaniak Contacts"]);
-    expect(by("Fastmail")).toEqual(["Fastmail Mail and Calendar"]);
-    expect(by("Other mail & calendar")).toEqual(["Other email account", "Other calendar account", "Calendar link"]);
+    expect(by("Fastmail")).toEqual(["Fastmail Mail and Calendar", "Fastmail Contacts"]);
+    expect(by("Outlook")).toEqual(["Outlook Contacts"]);
+    expect(by("Other mail & calendar")).toEqual(["Other email account", "Other calendar account", "Other contacts account", "Calendar link"]);
     // Jeder Eintrag eines Anbieters trägt dessen Namen, sagt, was er verbindet und wo er wirkt.
     for (const family of PROVIDER_FAMILIES) {
       const mine = Object.values(LISTINGS).filter((l) => l.provider === family.id);
@@ -101,7 +103,7 @@ describe("Ordnung nach Anbieter", () => {
     expect(marketCategories(all).map((c) => c.label)).toEqual(["All", "Mail", "Calendar", "Contacts", "Docs & notes", "AI models"]);
     const calendar = marketplace(all, { category: partCategory("calendar") }).flatMap((g) => g.items);
     expect(names(calendar)).toEqual(["Google Calendar", "Google Workspace tools", "Google calendar link", "iCloud Mail and Calendar", "iCloud calendar link", "Infomaniak Calendar", "Fastmail Mail and Calendar", "Other calendar account", "Calendar link"]);
-    expect(names(marketplace(all, { category: partCategory("contacts") }).flatMap((g) => g.items))).toEqual(["Gmail", "Google Contacts", "iCloud Mail and Calendar", "iCloud Contacts", "Infomaniak Contacts"]);
+    expect(names(marketplace(all, { category: partCategory("contacts") }).flatMap((g) => g.items))).toEqual(["Gmail", "Google Contacts", "iCloud Mail and Calendar", "iCloud Contacts", "Outlook Contacts", "Infomaniak Contacts", "Fastmail Mail and Calendar", "Fastmail Contacts", "Other contacts account"]);
     expect(names(marketplace(all, { category: partCategory("mail") }).flatMap((g) => g.items))).toEqual(["Gmail", "iCloud Mail and Calendar", "Infomaniak Mail", "Fastmail Mail and Calendar", "Other email account"]);
     // Die Suche nach „calendar“ zeigt kein reines Google-Adressbuch mehr (vorher traf der Gruppentitel „Mail & calendar“).
     expect(names(searchOffers(all, "calendar"))).not.toContain("Google Contacts");

@@ -188,3 +188,44 @@ test("Einstieg mit KI: Modell, Team, Kontext und eine KI-App am echten Server", 
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("Kontext: abgebrochene Antwort nur mit ganzen Einträgen, mehr als 200 in zwei Runden", async ({ playwright, browserName, baseURL }) => {
+  test.setTimeout(90_000);
+  const dir = mkdtempSync(join(tmpdir(), "based-ai-context-"));
+  const ctx: BrowserContext = await playwright[browserName].launchPersistentContext(dir, { baseURL: baseURL!, viewport: SIZES[0]! });
+  await ctx.addInitScript(() => { (globalThis as { __basedWelcome?: boolean }).__basedWelcome = true; });
+  const page = ctx.pages()[0] ?? (await ctx.newPage());
+  try {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Start on this device" }).click();
+    await at(page, "welcome");
+    for (const next of ["data", "models", "team", "context"]) {
+      await button(page, next === "data" ? "Continue tour" : "Continue").click();
+      await at(page, next);
+    }
+    const answer = page.getByLabel("Answer");
+    await answer.fill('{"from": "ChatGPT", "memories": [\n{"type": "Preference", "body": "Prefers short answers."},\n{"type": "Profile", "body": "Sleeps badly.", "sensitive": true},\n{"type": "Work", "body": "Builds a notes');
+    await button(page, "Look at 2 things").click();
+    await expect(step(page)).toContainText("The answer is incomplete.");
+    await expect(page.getByTestId("setup-facts").getByRole("listitem")).toHaveCount(1);
+    await expect(page.getByTestId("setup-private")).toContainText("1 private detail");
+    await look(page, "review-incomplete", browserName);
+    await button(page, "Back").click();
+
+    await answer.fill(JSON.stringify({ from: "ChatGPT", memories: Array.from({ length: 230 }, (_, i) => ({ type: "Work", body: `Project p${i} belongs to customer c${i}.` })) }));
+    await button(page, "Look at 200 things").click();
+    await expect(step(page)).toContainText("These are the first 200 of 230. The rest follows after you save.");
+    await look(page, "review-more", browserName);
+    await button(page, "Leave out: Project p0 belongs to customer c0.").click();
+    await button(page, "Save 199 memories").click();
+    await expect(page.getByTestId("setup-memories")).toContainText("Saved 199 memories from ChatGPT. 30 more to look at.");
+    await button(page, "Look at 30 things").click();
+    await expect(page.getByTestId("setup-facts")).toContainText("Project p200 belongs");
+    await button(page, "Save 30 memories").click();
+    await expect(page.getByTestId("setup-memories")).toContainText("Saved 30 memories from ChatGPT. Ask the next assistant");
+    await expect(answer).toHaveValue("");
+  } finally {
+    await ctx.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

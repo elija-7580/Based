@@ -41,6 +41,9 @@ export function ActivityLogSection({ state }: SettingsSectionProps) {
     } catch (e) { if (mine === asked.current) setError(message(e, "Could not load the activity log.")); } finally { if (mine === asked.current) setBusy(false); }
   }, [url, token, category]);
   useEffect(() => { void load(); }, [load]);
+  // Der Export selbst steht auch im Protokoll: danach neu laden, mit dem Filter von jetzt (Astra, 27.12.2026, E14-019).
+  const latest = useRef(load);
+  latest.current = load;
 
   const save = async (format: "csv" | "json") => {
     if (!url || !token || busy) return;
@@ -48,7 +51,7 @@ export function ActivityLogSection({ state }: SettingsSectionProps) {
     setError("");
     try {
       download(await exportActivity({ url, token }, format, category));
-      await load();
+      await latest.current();
     } catch (e) { setError(message(e, "Could not export the activity log.")); setBusy(false); }
   };
 

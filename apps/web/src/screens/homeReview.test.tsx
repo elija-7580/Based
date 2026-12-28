@@ -1,0 +1,141 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+// @vitest-environment jsdom
+// Astras Durchsicht von Home (E14, 27.12.2026): späte Antworten, Erledigen und das Laden der Arbeit.
+import type { AgentSnapshot } from "@based/brain";
+import { flushSync } from "react-dom";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { HomePreview } from "../home/HomePreview.js";
+import { doneItems } from "../home/hooks.js";
+import { later, mount, settle } from "../shell/testDom.js";
+import type { ShellState, StoreClient } from "../worker/client.js";
+import { Home } from "./Home.js";
+
+const seen = vi.hoisted(() => ({ preview: undefined as unknown, submit: undefined as unknown, assign: vi.fn() }));
+vi.mock("../tasks/runtime.js", () => { const ui = { ready: true, approvals: [], active: [] }; return { tasksRuntime: () => ({ getState: () => ui, subscribe: () => () => undefined, agents: {} }) }; });
+vi.mock("../home/HomePreview.js", async (load) => ({ ...(await load<object>()), HomePreview: (p: unknown) => { seen.preview = p; return null; } }));
+vi.mock("../components/Composer.js", () => ({ Composer: (p: { onSubmit: unknown; placeholder: string }) => { seen.submit = p.onSubmit; return <textarea id="home-ask" placeholder={p.placeholder} />; } }));
+vi.mock("../home/PlannerControls.js", () => ({ PlannerControls: () => null }));
+vi.mock("../components/ModelState.js", () => ({ ModelState: () => null }));
+vi.mock("../home/WorkStage.js", async (load) => ({ ...(await load<object>()), WorkStage: () => null }));
+vi.mock("../home/HomeAgenda.js", () => ({ HomeAgenda: () => null }));
+vi.mock("../home/HomeBriefExport.js", () => ({ HomeBriefExport: () => null }));
+vi.mock("../home/HomeMailReview.js", () => ({ useHomeMail: () => ({ count: 0, action: null, review: () => undefined }) }));
+vi.mock("../shell/AreaActions.js", () => ({ AreaActions: () => null }));
+vi.mock("../shell/AreaFootKeys.js", () => ({ AreaKeys: () => null }));
+vi.mock("../shell/ai.js", async (load) => ({ ...(await load<object>()), aiSetting: { get: () => true, subscribe: () => () => undefined } }));
+vi.mock("../team/unassign.js", () => ({ assignTaskTo: seen.assign, assignSteps: () => ({ undo: async () => undefined, redo: async () => undefined }), unassignTask: async () => undefined }));
+
+type Preview = Parameters<typeof HomePreview>[0];
+const preview = () => seen.preview as Preview;
+const row = (id: string, title: string) => ({ rowID: id, title, databaseID: "db", dueMs: 0 });
+const snap = { agents: [{ id: "A", name: "Ada", data: {} }], squads: [], projects: [], runs: [], tasks: [], schedules: [], notifications: [], main: { permissions: { rules: [] } } } as unknown as AgentSnapshot;
+let ops: Record<string, (c: Record<string, unknown>) => unknown>, open: object[], fails: Set<string>, view: ReturnType<typeof mount>;
+const state = (agents = snap) => ({ ready: true, status: { state: "local" }, titles: new Map(), agents, outline: { workspaceName: "W", sections: [], nodes: {}, trash: [], favorites: [] } }) as unknown as ShellState;
+const load = (name: string, value: () => unknown) => vi.fn(async () => { if (fails.has(name)) throw new Error("offline"); return value(); });
+const client = () => ({
+  getState: () => state(), subscribe: () => () => undefined, request: async () => [], dueItems: load("due", () => []), openTasks: load("tasks", () => open), openTodos: load("todos", () => ({ items: [], total: 0 })),
+  completeDue: async () => true, completeTodo: async () => true, calls: async () => undefined, agentSnapshot: async () => ({}),
+  agents: async (c: Record<string, unknown>) => ops[c["op"] as string]?.(c), command: async (c: Record<string, unknown>) => ops[c["op"] as string]?.(c),
+}) as unknown as StoreClient;
+const show = async (agents = snap) => {
+  const c = client();
+  view = mount(<Home client={c} state={state(agents)} showDetails={false} onOpenPage={() => undefined} onNavigate={() => undefined} onNewPage={() => undefined} />);
+  await settle();
+};
+const rowOf = (title: string) => [...document.querySelectorAll<HTMLElement>("[data-testid=home-row]")].find((el) => el.textContent?.includes(title));
+const click = (title: string) => flushSync(() => rowOf(title)!.click());
+const placeholder = () => document.querySelector<HTMLTextAreaElement>("#home-ask")!.placeholder;
+const press = (key: string) => flushSync(() => { document.body.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })); });
+
+beforeEach(() => {
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} unobserve() {} });
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }));
+  open = [row("r1", "Angebot schreiben"), row("r2", "Reise buchen"), row("r3", "Rechnung prüfen")];
+  fails = new Set();
+  ops = { taskAssignees: () => ({ assignable: true, assignees: [] }), undoable: () => ({ ok: true, step: "s" }) };
+});
+afterEach(() => { view.unmount(); for (const k of [...doneItems.get()]) doneItems.remove(k as string); vi.unstubAllGlobals(); });
+
+it("E14-003: eine Zuweisung, die spät ankommt, zieht die Auswahl nicht vom Auftrag weg, dem man gerade schreibt", async () => {
+  const run = (id: string, status: string, more: object) => ({ id, data: { kind: "subagent", status, title: id, agentID: "A", createdAt: Date.now() - 60_000, updatedAt: Date.now() - 30_000, startedAt: Date.now() - 60_000, finishedAt: status === "done" ? Date.now() - 30_000 : undefined, ...more } });
+  const agents = { ...snap, runs: [run("fertig", "done", {}), run("neu", "queued", { taskRowID: "r1" })] } as unknown as AgentSnapshot;
+  const assigned = later<unknown>(), sent: unknown[] = [];
+  seen.assign.mockReturnValue(assigned.promise);
+  ops["followUp"] = (c) => { sent.push(c["id"]); return { id: "danach" }; };
+  await show(agents);
+  click("Angebot");
+  await settle();
+  flushSync(() => preview().assign!.onAssign(preview().assign!.options[0]!.value));
+  click("fertig");
+  press("f");
+  expect(placeholder()).toContain("Follow up");
+  assigned.resolve({ status: "assigned", run: { id: "neu" } });
+  await settle();
+  expect(placeholder()).toContain("Follow up");
+  await (seen.submit as (t: string) => Promise<boolean>)("Bitte kürzer");
+  expect(sent).toEqual(["fertig"]);
+  // Ohne andere Auswahl steht der neue Lauf danach gewählt da.
+  click("Angebot");
+  await settle();
+  seen.assign.mockResolvedValue({ status: "assigned", run: { id: "neu" } });
+  flushSync(() => preview().assign!.onAssign(preview().assign!.options[0]!.value));
+  await settle();
+  expect(document.querySelector("[aria-selected=true]")?.getAttribute("data-key")).toContain("neu");
+});
+
+it("E14-015: hakt ein älteres Based-Fenster ab, sagt Undo, dass die Aufgabe erledigt bleibt", async () => {
+  ops["undoable"] = () => ({ ok: true });
+  await show();
+  click("Angebot");
+  press("e");
+  await settle();
+  expect(view.text()).toContain("Marked done");
+  press("z");
+  await settle();
+  expect(view.text()).toContain("“Angebot schreiben” stays done");
+});
+
+it("E14-016: nach einem anderen Hinweis meldet sich ein langsames Erledigen nicht mehr an dessen Stelle", async () => {
+  const slow = later<unknown>();
+  ops["undoable"] = () => slow.promise;
+  await show();
+  click("Angebot");
+  press("e");
+  press("h");
+  expect(view.text()).toContain("Snoozed for 1 hour");
+  slow.resolve({ ok: true, step: "s" });
+  await settle();
+  expect(view.text()).toContain("Snoozed for 1 hour");
+  press("z");
+  await settle();
+  expect(rowOf("Reise")).toBeDefined();
+});
+
+it("E14-017: nimmt der Eingang „Done“ nicht an, steht kein „Done“ mit einem Undo ohne Wirkung da", async () => {
+  ops["inboxDone"] = () => { throw new Error("The inbox did not answer."); };
+  const agents = { ...snap, notifications: [{ id: "n1", data: { kind: "info", title: "Bericht liegt bereit", createdAt: Date.now() - 1000 } }] } as unknown as AgentSnapshot;
+  await show(agents);
+  click("Bericht liegt bereit");
+  press("e");
+  await settle();
+  expect(view.text()).toContain("The inbox did not answer.");
+  expect(rowOf("Bericht liegt bereit")).toBeDefined();
+  expect(view.button("Undo")).toBeUndefined();
+});
+
+it("E14-030: lädt eine Abfrage nicht, steht der Rest da und oben, was fehlt; „Try again“ holt es nach", async () => {
+  fails.add("todos");
+  await show();
+  expect(rowOf("Angebot")).toBeDefined();
+  expect(view.text()).toContain("the to-dos in your pages");
+  fails.clear();
+  view.press("Try again");
+  await settle();
+  expect(view.text()).not.toContain("the to-dos in your pages");
+  view.unmount();
+  for (const f of ["due", "tasks", "todos"]) fails.add(f);
+  await show();
+  expect(view.text()).toContain("your tasks and to-dos");
+  expect(document.querySelector("[data-testid=home-empty]")).toBeNull();
+});

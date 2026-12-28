@@ -3,7 +3,7 @@
 // HTML-Blöcke als eigenes Dokument mit `sandbox` (opaque Origin). Strenge CSP auf jeder Antwort.
 import { embedTarget, escapeAttribute, escapeText, exportHTMLPage, HTMLExporter, isPageLike, isTrashed, titleOf, type WorkspaceStore } from "@based/core";
 import { exportStylesheet } from "@based/design-tokens/export-css";
-import type { RouteResult } from "./router.js";
+import { GZIP_MIN_BYTES, pack, type RouteResult } from "./router.js";
 import { ROLE_LABEL, type SharingLink, type ShareService } from "./share.js";
 
 /** Seiten: nur eigene Bilder/Medien, eigene Rahmen (HTML-Blöcke), kein Skript, kein Formularziel außer sich selbst. */
@@ -108,6 +108,48 @@ export function renderShared(share: ShareService, link: SharingLink, target: str
   return { html, csp: link.allowEmbeds === true ? pageCSP(embedHosts(store, target)) : PAGE_CSP };
 }
 
+/** So lange darf eine Seite aus dem Speicher kommen, auch wenn sich nichts geändert hat: Filter wie „heute“ hängen an der Uhr. */
+const RENDER_MS = 10_000;
+/** Zeichen aller gemerkten Seiten zusammen. */
+const RENDER_CHARS = 32 << 20;
+
+/**
+ * Fertige veröffentlichte Seiten, damit eine Seite mit vielen Lesern nicht für jeden neu entsteht. Sie hängen nur an
+ * Link und Seite, nie am Leser. Jede Änderung im Workspace oder an einer Freigabe macht alle ungültig; ob der Link noch
+ * gilt, prüft der Aufrufer vorher. Browser speichern weiter nichts (`no-store`).
+ */
+export class PublishedPages {
+  private readonly pages = new Map<string, { at: number; size: number; result: NonNullable<RouteResult> }>();
+  private stand = "";
+  private size = 0;
+
+  constructor(private readonly share: ShareService, private readonly now: () => number = Date.now) {}
+
+  get(link: SharingLink, target: string): RouteResult {
+    const stand = `${this.share.store.revision} ${this.share.revision}`, now = this.now(), key = `${link.id} ${target}`;
+    if (stand !== this.stand) this.clear();
+    this.stand = stand;
+    const kept = this.pages.get(key);
+    if (kept && now >= kept.at && now - kept.at < RENDER_MS) return kept.result;
+    if (kept) this.size -= kept.size;
+    this.pages.delete(key);
+    const r = renderShared(this.share, link, target, `/p/${encodeURIComponent(link.id)}`);
+    if (!r) return undefined;
+    let packed: Buffer | Promise<Buffer> | undefined;
+    const result = { ...htmlResponse(r.html, 200, r.csp)!, ...(r.html.length >= GZIP_MIN_BYTES ? { gzip: () => (packed ??= pack(Buffer.from(r.html))) } : {}) };
+    if (this.size + r.html.length > RENDER_CHARS) this.clear();
+    if (r.html.length > RENDER_CHARS) return result;
+    this.pages.set(key, { at: now, size: r.html.length, result });
+    this.size += r.html.length;
+    return result;
+  }
+
+  private clear() {
+    this.pages.clear();
+    this.size = 0;
+  }
+}
+
 /** Quelltext eines HTML-Blocks im Bereich des Links (Code-Block mit Sprache „html“). */
 export function htmlBlockSource(share: ShareService, link: SharingLink, blockID: string): string | undefined {
   const b = share.store.blocks.get(blockID);
@@ -120,14 +162,17 @@ export function htmlBlockResponse(source: string): RouteResult {
   return htmlResponse(source, 200, HTML_BLOCK_CSP);
 }
 
-/** Beitrittsseite einer Einladung (ein Formular, kein Skript). */
-export function invitePage(title: string, link: SharingLink, error?: string): RouteResult {
+/**
+ * Beitrittsseite einer Einladung (ein Formular, kein Skript). `joined`: Dieser Browser ist schon beigetreten, hat seinen
+ * Link aber noch nicht benutzt; Join gibt ihn noch einmal.
+ */
+export function invitePage(title: string, link: SharingLink, { error, joined }: { error?: string | undefined; joined?: string | undefined } = {}): RouteResult {
   const t = title === "" ? "Untitled" : title;
   return messagePage(
     `You're invited to “${t}”`,
-    `<p class="muted">${escapeText(ROLE_LABEL[link.role])}. Enter your name so others know who made changes.</p>
+    `<p class="muted">${escapeText(ROLE_LABEL[link.role])}. ${joined === undefined ? "Enter your name so others know who made changes." : `You already joined as ${escapeText(joined)}. Press Join to get your personal link.`}</p>
 <form method="post">
-<input name="name" placeholder="Your name" aria-label="Your name" maxlength="80" required autofocus>
+${joined === undefined ? `<input name="name" placeholder="Your name" aria-label="Your name" maxlength="80" required autofocus>` : `<input type="hidden" name="name" value="${escapeAttribute(joined)}">`}
 <button type="submit">Join</button>
 </form>
 ${error ? `<p class="muted" role="alert">${escapeText(error)}</p>` : ""}`,
@@ -161,6 +206,9 @@ export function joinedPage(title: string, token: string, serverURL: string, open
   );
 }
 
-export const linkGone = () => messagePage("Link unavailable", `<p class="muted">This link has expired or was revoked.</p>`, 404);
+/** `used`: Die Einladung galt noch, war aber schon angenommen, vielleicht von demselben Gast, dessen Antwort verloren ging. */
+export const linkGone = (used?: boolean) => used
+  ? messagePage("Invitation already used", `<p class="muted">This invitation was already used. If that was you and the page didn't open, ask the person who invited you for a new one.</p>`, 404)
+  : messagePage("Link unavailable", `<p class="muted">This link has expired or was revoked.</p>`, 404);
 
 export { escapeAttribute };

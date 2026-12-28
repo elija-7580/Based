@@ -10,7 +10,7 @@ import { useNativeForm, type NativeForm, type NativeFormHandlers, type NativeIte
 const shell = window as unknown as { basedShell?: unknown; webkit?: unknown; basedScreens: { act(part: string, name: string, ...values: unknown[]): unknown } };
 let root: Root, sent: NativeForm | null | undefined;
 const send = (name: string, ...values: unknown[]) => shell.basedScreens.act("form", name, ...values);
-const stored = () => Object.keys(localStorage).filter((k) => k.includes("form:"));
+const stored = () => Object.keys(sessionStorage).filter((k) => k.includes("form:"));
 
 /** Ein Formular wie das für Termine: „Every“ gibt es erst, wenn sich etwas wiederholt. */
 function Event({ title = "New event", id = "event", first = "", start = "2026-12-28", secret, more, onSave = () => undefined }: { title?: string; id?: string; first?: string; start?: string; secret?: boolean; more?: Partial<NativeFormHandlers>; onSave?: () => void }) {
@@ -28,12 +28,12 @@ function Event({ title = "New event", id = "event", first = "", start = "2026-12
 }
 const show = (at: React.ReactNode) => flushSync(() => root.render(at));
 const value = (id: string) => sent?.sections.flatMap((s) => s.items).filter((x) => x.id === id).map((x) => ("value" in x ? x.value : undefined))[0];
-/** iOS beendet die App: Niemand schließt etwas, das Fenster ist einfach weg. */
+/** iOS beendet die App: Niemand schließt etwas, das Fenster ist einfach weg. Beim Start holt `takeDrafts` alles in den Tab zurück (draftsOnDevice.test.ts). */
 const killed = () => {
-  const lay = { ...localStorage };
+  const lay = { ...sessionStorage };
   root.unmount();
-  localStorage.clear(); sessionStorage.clear();
-  for (const [k, v] of Object.entries(lay)) localStorage.setItem(k, v as string);
+  sessionStorage.clear();
+  for (const [k, v] of Object.entries(lay)) sessionStorage.setItem(k, v as string);
   sent = undefined;
   root = createRoot(document.createElement("div"));
 };

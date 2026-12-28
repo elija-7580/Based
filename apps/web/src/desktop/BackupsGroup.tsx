@@ -14,7 +14,7 @@ import { Group, Row, Value } from "../screens/settings/parts.js";
 import { isTauri } from "../desktop.js";
 import { relative } from "../shell/format.js";
 import { syncConfig } from "../shell/storage.js";
-import { localServer, PLACES } from "./localServer.js";
+import { localServer, PLACES, UnclearAnswer } from "./localServer.js";
 import { damagedBackupText, restoredMessage } from "./backupText.js";
 
 type Preview = Awaited<ReturnType<ReturnType<typeof localServer>["backupPreview"]>>;
@@ -61,7 +61,7 @@ export function BackupsGroup() {
   const now = async () => {
     setBusy(true); setMessage(undefined);
     try { const r = await ls.backupNow(); setMessage(r.snapshot ? "Backed up." : "Nothing changed since the last backup."); load(); }
-    catch (e) { setMessage(e instanceof Error ? e.message : String(e)); }
+    catch (e) { setMessage(e instanceof UnclearAnswer ? "The local server's answer was incomplete, so it isn't clear whether a backup was made. The list below shows the backups there are." : e instanceof Error ? e.message : String(e)); load(); }
     finally { setBusy(false); }
   };
   const ask = async (x: { name: string; at: number }) => {
@@ -95,6 +95,7 @@ export function BackupsGroup() {
   const restore = async () => {
     if (!confirm) return;
     const c = confirm;
+    let restoring = false;
     setConfirm(undefined); setBusy(true); setMessage(undefined);
     try {
       // Wiederhergestellt wird genau das, was in der Rückfrage stand: derselbe Ordner, derselbe Stand, dieselbe Folge.
@@ -104,8 +105,9 @@ export function BackupsGroup() {
       if (placeOf(ls.getState()) !== place) throw new Error("The local server changed. Nothing was restored. Choose a backup again.");
       if (!samePreview(p, c)) throw new Error("The workspace changed since the preview. Nothing was restored. Choose Restore… again to see what changes now.");
       // Zwischen dieser Prüfung und dem Einspielen sieht nur der Server selbst noch einmal nach (ältere nennen keine Kennung).
+      restoring = true;
       const r = await (c.id ? ls.backupRestore(c.name, c.id) : ls.backupRestore(c.name)); setMessage(restoredMessage(c.at, r.missing?.length)); load();
-    } catch (e) { setMessage(e instanceof Error ? e.message : String(e)); load(); }
+    } catch (e) { setMessage(restoring && e instanceof UnclearAnswer ? "The local server's answer was incomplete, so it isn't clear whether the backup was restored. Check your pages. If they changed, the newest backup below has the state before." : e instanceof Error ? e.message : String(e)); load(); }
     finally { setBusy(false); }
   };
   return (

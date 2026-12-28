@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { lastStep } from "../shell/pageUndo.js";
 import type { StoreClient } from "../worker/client.js";
 import { changeProject, projectBefore } from "./projectChange.js";
+import { projectConflict } from "./projectFields.js";
 
 const project = (data: Partial<ProjectData>) => ({ id: "p", name: "Website", data: { status: "active", ...data } }) as unknown as Rec<ProjectData>;
 
@@ -55,4 +56,27 @@ describe("changeProject", () => {
     await expect((step.undo as () => Promise<unknown>)()).rejects.toThrow("changed since");
     expect(now.data).toMatchObject({ goal: "Again", budgetEUR: 1 });
   });
+});
+
+it("E1-012: ⇧⌘Z setzt nur wieder, was ⌘Z zurücknahm", async () => {
+  let now = { ...project({ budgetEUR: 0 }), name: "Alt" };
+  const agents = vi.fn(async (q: { op: string; patch?: { name?: string; budgetEUR?: number } }) => {
+    if (q.op === "projects") return [now];
+    const { name, ...data } = q.patch!;
+    now = { ...now, name: name ?? now.name, data: { ...now.data, ...data } as ProjectData };
+    return undefined;
+  });
+  await changeProject({ agents } as unknown as StoreClient, now, { name: "Neu", budgetEUR: 30 });
+  now = { ...now, data: { ...now.data, budgetEUR: 0 } };
+  const step = lastStep()!;
+  await (step.undo as () => Promise<unknown>)();
+  await step.redo!();
+  expect(agents).toHaveBeenLastCalledWith({ op: "updateProject", id: "p", patch: { name: "Neu" } });
+  expect([now.name, now.data.budgetEUR]).toEqual(["Neu", 0]);
+});
+
+it("E1-011: ein Feld, das inzwischen jemand anders änderte, ist ein Widerspruch; derselbe neue Wert nicht", () => {
+  expect(projectConflict(project({ budgetEUR: 0 }), { budgetEUR: 20 }, { budgetEUR: 30 })).toContain("budget changed elsewhere");
+  expect(projectConflict(project({ budgetEUR: 30 }), { budgetEUR: 20 }, { budgetEUR: 30 })).toBeUndefined();
+  expect(projectConflict(project({ budgetEUR: 20, goal: "x" }), { budgetEUR: 20 }, { budgetEUR: 30 })).toBeUndefined();
 });

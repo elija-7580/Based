@@ -145,9 +145,10 @@ test("Einstellungen: einladen, Code weitergeben, Rolle ändern, zurücksetzen, e
   await expect(page.getByRole("menuitem", { name: /Make admin/ })).toBeVisible();
   await shots(page, "menu", browserName, ["light"]);
   await page.getByRole("menuitem", { name: /Make admin/ }).click();
-  await expect(page.getByRole("alertdialog")).toContainText("Make Noah an admin?");
+  await expect(page.getByTestId("end-member")).toContainText("Make Noah an admin?");
+  await expect(page.getByTestId("given-none")).toHaveText("Noah gave no one else access.");
   await shots(page, "confirm", browserName, ["light"]);
-  await page.getByRole("alertdialog").getByRole("button", { name: "Make admin" }).click();
+  await page.getByTestId("end-member").getByRole("button", { name: "Make admin" }).click();
   await expect(list).toContainText(`${ADMIN} · Admin · not signed in`);
 
   // Passwort zurücksetzen gibt einen neuen Code; zurückziehen entfernt ihn.
@@ -258,11 +259,15 @@ test("Frisches Gerät: Admin meldet sich an und verwaltet Mitglieder, aber nicht
     const invited = await (await fetch(serverURL + "/members/v1/invites", { method: "POST", headers: { Authorization: `Bearer ${adminToken}` }, body: JSON.stringify({ login: "lea@example.org", role: "member", name: "Lea" }) })).json() as { code: string };
     expect((await api("/members/v1/join", { code: invited.code, password: ADMIN_PASSWORD })).status).toBe(201);
 
+    // Er gibt Lea auch eine Seite frei.
+    const lea = ((await api("/members/v1")).json!.members as { login: string; shareUser: string }[]).find((m) => m.login === "lea@example.org")!;
+    expect((await api("/share/v1/grants", { userID: lea.shareUser, pageID: "aaaaaaaa-1111-4111-8111-111111111111", role: "edit" }, adminToken)).status).toBeLessThan(300);
+
     // Entfernen: mit Rückfrage; danach ist das Mitglied weg und sein Zugang beendet.
     await list.getByRole("button", { name: "Manage" }).click();
     await page.getByRole("menuitem", { name: /Remove/ }).click();
-    await expect(page.getByRole("alertdialog")).toContainText("Remove Mia?");
-    await page.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
+    await expect(page.getByTestId("end-member")).toContainText("Remove Mia?");
+    await page.getByTestId("end-member").getByRole("button", { name: "Remove" }).click();
     await expect(list).not.toContainText(MEMBER);
     expect(((await api("/members/v1")).json!.members as { codeBy?: string }[]).map((m) => m.codeBy ?? "").sort()).toEqual(["", ADMIN]);
   } finally {
@@ -271,22 +276,33 @@ test("Frisches Gerät: Admin meldet sich an und verwaltet Mitglieder, aber nicht
   }
 });
 
-test("Admin entfernen: die Rückfrage nennt Konten, die ihren Code von ihm haben", async ({ page, browserName }) => {
+test("Admin entfernen: Based zeigt, was er anderen gegeben hat, und beendet, was man auswählt", async ({ page, browserName }) => {
+  test.setTimeout(120_000);
+  // Ein zweites Konto über denselben Admin bleibt stehen, wenn niemand es ankreuzt.
+  const adminToken = (await api("/account/v1/login", { login: ADMIN, password: ADMIN_PASSWORD })).json!.token as string;
+  const invited = (await api("/members/v1/invites", { login: "kim@example.org", role: "member", name: "Kim" }, adminToken)).json as { code: string };
+  expect((await api("/members/v1/join", { code: invited.code, password: ADMIN_PASSWORD })).status).toBe(201);
   await connect(page);
   const list = page.getByTestId("members-list");
-  await expect(list).toContainText("lea@example.org · Member · nothing shared yet · signed in on 1 device · code from " + ADMIN);
+  await expect(list).toContainText("lea@example.org · Member · 1 page shared · signed in on 1 device · code from " + ADMIN);
   await list.evaluate((el) => el.scrollIntoView({ block: "center" }));
   await shots(page, "code-from", browserName);
-  // Noah steht vor Lea; sein Menü ist das erste.
+  // Noah steht vor den anderen; sein Menü ist das erste.
   await list.getByRole("button", { name: "Manage" }).first().click();
   await page.getByRole("menuitem", { name: /Remove/ }).click();
-  const confirm = page.getByRole("alertdialog");
+  const confirm = page.getByTestId("end-member");
   await expect(confirm).toContainText("Remove Noah?");
-  await expect(confirm).toContainText("they keep access: lea@example.org");
+  await expect(page.getByTestId("given-access")).toContainText("lea@example.org · Team Wiki · can edit");
+  const lea = confirm.getByRole("checkbox", { name: /Also remove Lea/ }), kim = confirm.getByRole("checkbox", { name: /Also remove Kim/ }), access = confirm.getByRole("checkbox", { name: /End the page access/ });
+  // Beenden ist ein Angebot: nichts ist vorgewählt.
+  for (const box of [lea, kim, access]) await expect(box).not.toBeChecked();
+  await lea.check();
   await shots(page, "remove-admin", browserName);
-  await confirm.getByRole("button", { name: "Remove" }).click();
+  await confirm.getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(confirm).toHaveCount(0);
   await expect(list).not.toContainText("Noah");
-  await expect(list).toContainText("lea@example.org");
+  await expect(list).not.toContainText("lea@example.org");
+  await expect(list).toContainText("kim@example.org");
 });
 
 test("Mitglied löscht das eigene Konto in seinem Menü und steht wieder am Anfang", async ({ playwright, browserName, baseURL }) => {

@@ -9,7 +9,7 @@ const NOW = 10_000_000_000;
 const NOTE = "I am building Based, a notes app that should replace Notion for me. Anna (anna@example.org) designs the website. ".repeat(20);
 const STYLE = "- Short sentences.\n- German.";
 
-function setup(opts: { learn?: boolean; canWrite?: boolean; redact?: boolean; samples?: string; answer?: string } = {}) {
+function setup(opts: { learn?: boolean; canWrite?: boolean; redact?: boolean; samples?: string; answer?: string; during?: () => void } = {}) {
   const settings: BrainSettings = { ...DEFAULT_BRAIN_SETTINGS, redact: { ...DEFAULT_BRAIN_SETTINGS.redact, enabled: opts.redact === true }, memories: { suggest: false, learn: opts.learn !== false } };
   const calls: { system: string; prompt: string }[] = [];
   const styles: string[] = [];
@@ -22,6 +22,7 @@ function setup(opts: { learn?: boolean; canWrite?: boolean; redact?: boolean; sa
     storage: { get: () => state, set: (v: LearnState) => { state = JSON.parse(JSON.stringify(v)); } },
     write: async (system, prompt) => {
       calls.push({ system, prompt });
+      opts.during?.();
       return opts.answer ?? STYLE;
     },
     client: {
@@ -30,7 +31,7 @@ function setup(opts: { learn?: boolean; canWrite?: boolean; redact?: boolean; sa
       personNames: async () => [],
     },
   });
-  return { learner, calls, styles, reads: () => reads };
+  return { settings, forget: () => { state = undefined; }, learner, calls, styles, reads: () => reads };
 }
 
 describe("Learner (writing style)", () => {
@@ -49,6 +50,18 @@ describe("Learner (writing style)", () => {
     expect(t.styles).toEqual([STYLE]);
     expect(await t.learner.tick()).toBe("idle");
     expect(t.calls).toHaveLength(1);
+  });
+
+  it("E4-002: an answer that arrives after Pause or Forget is not saved", async () => {
+    const during: { act?: () => void } = {};
+    const t = setup({ during: () => during.act?.() });
+    during.act = t.forget;
+    expect(await t.learner.tick()).toBe("off");
+    expect(t.calls).toHaveLength(1);
+    during.act = () => { t.settings.memories.learn = false; };
+    expect(await t.learner.tick()).toBe("off");
+    expect(t.calls).toHaveLength(2);
+    expect(t.styles).toEqual([]);
   });
 
   it("does not retry a failed call every minute", async () => {

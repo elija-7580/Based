@@ -7,17 +7,16 @@
 // Zustimmung, der Server, der die Anfrage angelegt hat, führt sie aus. Liste und Sätze: openToolRequests (@based/brain).
 import { BasedButton } from "@based/ui/astryx";
 import { agentName, openToolRequests } from "@based/brain";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Group, Lines, Note, Row } from "../screens/settings/parts.js";
 import { registerSettingsSection, type SettingsSectionProps } from "../screens/settings/registry.js";
 import { CHANNEL } from "../shell/beta.js";
+import { useSnapshot } from "../shell/useSnapshot.js";
 import { askedWhen } from "./aiApps.js";
 
 export function AIRequestsSection({ client, state }: SettingsSectionProps) {
   const snap = state.agents;
-  useEffect(() => {
-    if (state.ready && !snap) void client.agentSnapshot().catch(() => undefined);
-  }, [state.ready, snap, client]);
+  const failed = useSnapshot(client, "agents", state.ready && !snap);
   // Beantwortet heißt weg, auch bevor der Worker den neuen Stand meldet; jede Anfrage bekommt genau eine Antwort.
   const [answered, setAnswered] = useState<ReadonlySet<string>>(new Set());
   const sending = useRef(false);
@@ -38,7 +37,9 @@ export function AIRequestsSection({ client, state }: SettingsSectionProps) {
 
   return (
     <Group>
-      {requests.length === 0 ? (
+      {failed ?? (!snap ? (
+        <Note testID="ai-requests-loading">Loading requests…</Note>
+      ) : requests.length === 0 ? (
         <Note testID="ai-requests-empty">When an AI app asks before it deletes or shares something, the request waits here.</Note>
       ) : (
         <Lines gap={4} testID="ai-requests">
@@ -51,7 +52,7 @@ export function AIRequestsSection({ client, state }: SettingsSectionProps) {
             </Lines>
           ))}
         </Lines>
-      )}
+      ))}
       {status ? <Note testID="ai-requests-status">{status}</Note> : null}
     </Group>
   );

@@ -80,7 +80,7 @@ export async function saveRetention(server: SyncConfig, years: number, password:
 
 const ROLE: Record<string, string> = { view: "can view", comment: "can comment", edit: "can edit", full: "full access" };
 const LINK: Record<string, string> = { access: "a link", invite: "an invitation", publish: "a public page" };
-const CONNECTED: Record<string, string> = { service: "a service", model: "an AI provider", calendar: "a calendar", mail: "a mail account", github: "GitHub", secret: "a saved password or key" };
+const CONNECTED: Record<string, string> = { service: "a service", model: "an AI provider", calendar: "a calendar", mail: "a mail account", github: "GitHub", secret: "a saved password or key", vault: "a password vault" };
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** Ein Satz ohne den Handelnden (der steht darunter). `titleOf` löst Seiten auf: das Protokoll kennt nur ihre Kennung. */
@@ -108,6 +108,9 @@ export function activityText(e: ActivityEntry, titleOf: (id: string) => string |
     case "two_factor_enabled": return "Turned on two-step sign-in";
     case "two_factor_disabled": return "Turned off two-step sign-in";
     case "member_two_factor_removed": return `Turned off two-step sign-in for ${name ?? "someone"}`;
+    case "two_factor_policy_changed": return d.required ? "Required two-step sign-in for everyone" : "Made two-step sign-in optional";
+    case "two_factor_sign_out": return `Signed out ${name ?? "someone"} because two-step sign-in is not set up${and}`;
+    case "run_redaction_changed": return d.enabled ? "Turned on redaction for agent runs on the server" : "Turned off redaction for agent runs on the server";
     case "company_sign_in_changed": return `Set up the company sign-in${d.issuer ? ` at ${d.issuer}` : ""}${d.autoJoin ? ", people can join on their own" : ""}`;
     case "company_sign_in_removed": return "Removed the company sign-in";
     case "company_sign_in_connected": return "Connected their account to the company sign-in";

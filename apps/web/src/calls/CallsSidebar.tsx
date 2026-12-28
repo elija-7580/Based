@@ -29,7 +29,7 @@ export function CallsSidebar({ client, state, calls: given, currentID, onNavigat
   useEffect(() => {
     if (!load || !state.ready) return;
     let live = true;
-    client.calls<CallListItem[]>({ op: "list" }).then((c) => { if (live) setOwn(c); }, () => { if (live) setOwn([]); });
+    client.calls<CallListItem[]>({ op: "list" }).then((c) => { if (live) setOwn(c); }, () => undefined); // die letzte Liste bleibt stehen
     return () => { live = false; };
   }, [client, load, state.ready, state.titles, state.outline, revision]);
   const calls = given ?? own ?? [];

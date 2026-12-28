@@ -5,7 +5,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
-import { contactsConnectionSource, needsGoogleClient, sharedGoogleClient } from "./contactSource.js";
+import { contactsConnectionSource, microsoftPage, needsClient, sharedClient } from "./contactSource.js";
 import { mergeAccounts } from "./model.js";
 import type { ConnectionItem } from "./sources.js";
 
@@ -14,7 +14,7 @@ vi.mock(import("../mail/store.js"), async (original) => ({
 }));
 afterEach(() => { vi.unstubAllGlobals(); });
 
-test("three contact-only sign-ins open their own credential form without sending any data", async () => {
+test("contact-only sign-ins open their own credential form without sending any data", async () => {
   const source = contactsConnectionSource();
   // Das Google-Formular fragt den Server nur, ob er schon einen Google-Client hat (GET ohne Inhalt); ältere Server: 404.
   const request = vi.fn(async (_url: string, _init?: RequestInit) => new Response(null, { status: 404 }));
@@ -23,18 +23,22 @@ test("three contact-only sign-ins open their own credential form without sending
   document.body.append(host);
   const root = createRoot(host);
   try {
-    expect(source.offers().map((o) => o.name)).toEqual(["Google Contacts", "iCloud Contacts", "Infomaniak Contacts"]);
+    expect(source.offers().map((o) => o.name)).toEqual(["Google Contacts", "iCloud Contacts", "Outlook Contacts", "Infomaniak Contacts", "Fastmail Contacts", "Other contacts account"]);
     for (const o of source.offers()) {
       flushSync(() => root.render(<o.Form key={o.id} onDone={() => {}} onCancel={() => {}} />));
-      expect(host.textContent).toContain("Sync starts paused");
-      expect(host.querySelector("input[type=password]")).toBeTruthy();
+      // Solange offen ist, ob schon ein Adressbuch abgleicht, ist „gleich abgleichen“ nicht vorgewählt.
+      expect(host.querySelector<HTMLInputElement>("input[type=checkbox]")?.checked).toBe(false);
+      expect(!!host.querySelector("input[type=password]"), "Outlook braucht kein Geheimnis").toBe(o.id !== "contacts:microsoft");
       expect(host.querySelector<HTMLButtonElement>("button[type=submit]")?.disabled).toBe(true);
       if (o.id === "contacts:google") {
         await vi.waitFor(() => expect(host.textContent).toContain("https://based.test/oauth/callback"));
         expect(host.textContent).toContain("People API");
-      } else expect(host.textContent).toContain("App password");
+      } else if (o.id === "contacts:microsoft") expect(host.textContent).toContain("Allow public client flows");
+      else expect(host.textContent).toContain("App password");
+      if (o.id === "contacts:carddav") expect(host.textContent).toContain("Server address");
     }
-    expect(request.mock.calls.map(([url, init]) => [url, init?.method ?? "GET", init?.body])).toEqual([["https://based.test/contacts/v1/sources/google/client", "GET", undefined]]);
+    await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+    expect(request.mock.calls.map(([url, init]) => [url, init?.method ?? "GET", init?.body])).toEqual(["google", "microsoft"].map((p) => [`https://based.test/contacts/v1/sources/${p}/client`, "GET", undefined]));
   } finally { root.unmount(); host.remove(); }
 });
 
@@ -48,7 +52,7 @@ test("Google Contacts reuses the Google client the server already has instead of
     const google = source.offers().find((o) => o.id === "contacts:google")!;
     flushSync(() => root.render(<google.Form onDone={() => {}} onCancel={() => {}} />));
     await vi.waitFor(() => expect(host.querySelector("[data-testid=contacts-google-shared]")).toBeTruthy());
-    expect(host.querySelector("input")).toBeNull();
+    expect(host.querySelector("input:not([type=checkbox])")).toBeNull();
     expect(host.querySelector<HTMLButtonElement>("button[type=submit]")?.disabled).toBe(false);
     // Ein eigener Client bleibt möglich
     const other = [...host.querySelectorAll("button")].find((b) => b.textContent?.includes("Use a different Google client"))!;
@@ -60,14 +64,14 @@ test("Google Contacts reuses the Google client the server already has instead of
 });
 
 test("asks for a Google client only when the server has none or another one is wanted", async () => {
-  expect(needsGoogleClient(true, false, false)).toBe(true);
-  expect(needsGoogleClient(true, true, false)).toBe(false);
-  expect(needsGoogleClient(true, true, true)).toBe(true);
-  expect(needsGoogleClient(false, true, false)).toBe(false);
-  expect(await sharedGoogleClient({ url: "https://s/", token: "t" }, async () => Response.json({ configured: true }))).toBe(true);
-  expect(await sharedGoogleClient({ url: "https://s/", token: "t" }, async () => Response.json({ configured: "yes" }))).toBe(false);
-  expect(await sharedGoogleClient({ url: "https://s/", token: "t" }, async () => new Response(null, { status: 404 }))).toBe(false);
-  expect(await sharedGoogleClient({ url: "https://s/", token: "t" }, async () => { throw new TypeError("offline"); })).toBe(false);
+  expect(needsClient(true, false, false)).toBe(true);
+  expect(needsClient(true, true, false)).toBe(false);
+  expect(needsClient(true, true, true)).toBe(true);
+  expect(needsClient(false, true, false)).toBe(false);
+  expect(await sharedClient({ url: "https://s/", token: "t" }, "google", async () => Response.json({ configured: true }))).toBe(true);
+  expect(await sharedClient({ url: "https://s/", token: "t" }, "google", async () => Response.json({ configured: "yes" }))).toBe(false);
+  expect(await sharedClient({ url: "https://s/", token: "t" }, "google", async () => new Response(null, { status: 404 }))).toBe(false);
+  expect(await sharedClient({ url: "https://s/", token: "t" }, "google", async () => { throw new TypeError("offline"); })).toBe(false);
 });
 
 test("lists paused dedicated accounts and calls the owner server only after an action", async () => {
@@ -150,4 +154,67 @@ test("Gmail exposes one contact action only for the mailbox that granted access"
   expect(pause.id).toBe("contacts-google-pause");
   await pause.run();
   expect(enabled).toBe(false);
+});
+
+test("das erste Adressbuch gleicht nach dem Verbinden sofort ab, ein weiteres erst auf Wunsch", async () => {
+  for (const others of [0, 1]) {
+    const source = contactsConnectionSource();
+    const calls: { path: string; body: unknown }[] = [];
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      const path = new URL(url).pathname;
+      if (init?.body) calls.push({ path, body: JSON.parse(String(init.body)) });
+      if (path.endsWith("/sources/carddav")) return Response.json({ id: "new", linked: 0, enabled: false });
+      if (init?.method === "PUT") return Response.json({ id: "new", linked: 12, enabled: true });
+      return Response.json({ accounts: others ? [{ id: "one", name: "iCloud Contacts", provider: "icloud", enabled: true, user: "a@b.co", linked: 3 }] : [] });
+    });
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host), done = vi.fn();
+    try {
+      source.refresh?.();
+      await vi.waitFor(() => expect(source.getVersion()).toBeGreaterThan(0));
+      const { Form } = source.offers().find((o) => o.id === "contacts:carddav")!;
+      flushSync(() => root.render(<Form onDone={done} onCancel={() => {}} />));
+      expect(host.querySelector<HTMLInputElement>("input[type=checkbox]")!.checked).toBe(!others);
+      const set = (input: HTMLInputElement, value: string) => flushSync(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      const [address, user, password] = [...host.querySelectorAll<HTMLInputElement>("input:not([type=checkbox])")];
+      set(address!, "cloud.example.org"); set(user!, "ann"); set(password!, "pw");
+      await vi.waitFor(() => expect(host.querySelector<HTMLButtonElement>("button[type=submit]")!.disabled).toBe(false));
+      flushSync(() => host.querySelector<HTMLButtonElement>("button[type=submit]")!.click());
+      await vi.waitFor(() => expect(done).toHaveBeenCalled());
+      expect(calls[0]).toEqual({ path: "/contacts/v1/sources/carddav", body: { provider: "carddav", user: "ann", password: "pw", server: "cloud.example.org" } });
+      expect(calls.slice(1)).toEqual(others ? [] : [{ path: "/contacts/v1/sync/new", body: { enabled: true } }]);
+      expect(done.mock.calls[0]![0]).toContain(others ? "Sync is paused" : "12 people are in step");
+    } finally { root.unmount(); host.remove(); }
+  }
+});
+
+test("Outlook: Code zeigen, warten, verbinden; geöffnet wird nur eine Seite von Microsoft", async () => {
+  expect(microsoftPage("https://www.microsoft.com/link")).toBe("https://www.microsoft.com/link");
+  for (const bad of ["https://microsoft.com.evil.test/", "http://microsoft.com/link", "javascript:alert(1)", "https://evilmicrosoft.com/"]) expect(() => microsoftPage(bad), bad).toThrow();
+  const source = contactsConnectionSource();
+  let polls = 0;
+  vi.stubGlobal("fetch", async (address: string) => {
+    const url = address.split("?")[0]!; // die Kennung der Anfrage (`?op=`) steht dahinter
+    if (url.endsWith("/microsoft/client")) return Response.json({ configured: true });
+    if (url.endsWith("/microsoft/start")) return Response.json({ state: "s", code: "ABCD1234", url: "https://www.microsoft.com/link", intervalMs: 5, expiresMs: 60_000 });
+    if (url.endsWith("/microsoft/finish")) { polls++; if (polls === 2) throw new TypeError("offline"); return Response.json(polls < 4 ? { pending: true } : { id: "o", linked: 0, enabled: false }); }
+    return Response.json({ accounts: [{ id: "one", name: "x", provider: "icloud", enabled: true, user: "a@b.co", linked: 3 }] });
+  });
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host), done = vi.fn();
+  try {
+    const { Form } = source.offers().find((o) => o.id === "contacts:microsoft")!;
+    flushSync(() => root.render(<Form onDone={done} onCancel={() => {}} />));
+    await vi.waitFor(() => expect(host.querySelector("[data-testid=contacts-microsoft-shared]")).toBeTruthy());
+    flushSync(() => host.querySelector<HTMLButtonElement>("button[type=submit]")!.click());
+    await vi.waitFor(() => expect(host.querySelector<HTMLInputElement>("input")?.value).toBe("ABCD1234"));
+    expect(host.textContent).toContain("Copy code and open Microsoft");
+    await vi.waitFor(() => expect(done).toHaveBeenCalledOnce());
+    expect(polls, "ein Aussetzer im Netz beendet die Anmeldung nicht").toBe(4);
+  } finally { root.unmount(); host.remove(); }
 });

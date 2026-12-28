@@ -112,6 +112,15 @@ export function useCliTranscript(session: CliSession, connection: CodingConnecti
     setItems(undefined);
     setError(undefined);
     setLive(false);
+    // „Live“, solange in den letzten zwei Minuten geschrieben wurde. Öffnen ist kein Schreiben (Astra, E2-031).
+    let quiet: ReturnType<typeof setTimeout> | undefined;
+    let wroteAt = session.updatedAt;
+    const show = () => {
+      clearTimeout(quiet);
+      const left = wroteAt + 120_000 - Date.now();
+      setLive(left > 0);
+      if (left > 0) quiet = setTimeout(() => setLive(false), left);
+    };
     void (async () => {
       let size: number | undefined;
       try {
@@ -124,32 +133,32 @@ export function useCliTranscript(session: CliSession, connection: CodingConnecti
         return;
       }
       if (size === undefined) return; // älterer Server ohne Live
-      let quietSince = Date.now();
       while (!stop.signal.aborted) {
         try {
           const r = await model.client.watchTranscript(session.tool, session.id, size, 25_000, stop.signal);
           if (stop.signal.aborted) return;
           if (!r.unchanged) {
             setItems(foldTranscript(r.events).items);
-            quietSince = Date.now();
+            wroteAt = Date.now();
           }
           size = r.size;
-          // „Live“, solange in den letzten zwei Minuten geschrieben wurde
-          setLive(Date.now() - quietSince < 120_000 && quietSince !== 0);
+          show();
         } catch {
           if (stop.signal.aborted) return;
+          clearTimeout(quiet);
+          setLive(false);
           await new Promise((res) => setTimeout(res, 3000));
         }
       }
     })();
-    return () => stop.abort();
+    return () => { stop.abort(); clearTimeout(quiet); };
   }, [model, session.tool, session.id, attempt]);
 
   const resume = async () => {
     setBusy(true);
     setError(undefined);
     try {
-      await model.start();
+      if (!(await model.start())) { setError(model.getState().error ?? "Couldn't reach the coding agents. Try again."); return; }
       const agent = model.getState().agents.find((a) => a.id === session.tool);
       if (!agent) { setError(`${TOOL[session.tool]} isn't set up as a coding agent here. Check Coding → Setup.`); return; }
       const created = await model.create({ agent: agent.id, cwd: session.cwd, resume: session.id });

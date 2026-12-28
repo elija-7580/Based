@@ -3,6 +3,7 @@
 // @vitest-environment jsdom
 //
 // Durchsicht des Codes am 26. 12. 2026, Datenbanken: je schwerem Fehler ein Test.
+import { ASK_SETTLE_MS } from "@based/ui/astryx";
 import { createRoot, type Root } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -272,6 +273,22 @@ describe("Tabelle", () => {
     expect(left).toEqual([m.rows[0], m.rows[3]]);
   });
 
+  it.each([["Delete", {}], ["Backspace", { ctrlKey: true }]] as const)("%s löscht mit dem Kästchen gewählte Zeilen, solange der Fokus noch auf ihm liegt", async (key, mods) => {
+    const m = make(["R1", "R2", "R3", "R4"]);
+    show(m);
+    await vi.waitFor(() => expect(cell(m.rows[0]!, 0)).toBeTruthy());
+    const check = (id: string) => host.querySelector<HTMLInputElement>(`.dbui-vrow[data-row-id="${id}"] .dbui-row-check`)!;
+    const left = () => m.rows.filter((r) => m.store.blocks.get(r)?.trashedAt === undefined);
+    act(() => check(m.rows[0]!).focus());
+    press(check(m.rows[0]!), key, mods);
+    expect(left()).toEqual(m.rows);
+    for (const id of [m.rows[1]!, m.rows[2]!]) act(() => { check(id).focus(); check(id).click(); });
+    press(check(m.rows[2]!), key, { ...mods, repeat: true });
+    expect(left()).toEqual(m.rows);
+    press(check(m.rows[2]!), key, mods);
+    expect(left()).toEqual([m.rows[0], m.rows[3]]);
+  });
+
   it("⇧-Klick wählt in der gezeigten Reihenfolge der Gruppen", async () => {
     const m = make(["R1", "R2", "R3", "R4"]);
     m.rows.forEach((r, i) => setValue(m.store, r, "s", pv("select", i % 2 ? "o2" : "o1")));
@@ -373,7 +390,7 @@ describe("Durchsicht vom 26.12.2026, mittlere Befunde, zweiter Teil", () => {
     expect(host.textContent).toContain("Sort by hand");
   });
 
-  it("C11-14: eine benutzte Option zu löschen fragt nach und nennt die Zahl; eine unbenutzte geht gleich", () => {
+  it("C11-14: eine benutzte Option zu löschen fragt nach und nennt die Zahl; eine unbenutzte geht gleich", async () => {
     const m = make();
     for (const r of m.rows) setValue(m.store, r, "s", pv("select", "o1"));
     const view = m.store.views.get(m.viewID)!;
@@ -383,6 +400,11 @@ describe("Durchsicht vom 26.12.2026, mittlere Befunde, zweiter Teil", () => {
     del("Progress");
     const ask = document.querySelector<HTMLElement>("[role=alertdialog]")!;
     expect(ask.textContent).toContain("3 pages use it");
+    // Ein Klick gleich nach dem Öffnen gehört noch zum Knopf davor: Er löscht nicht, die Frage bleibt stehen.
+    act(() => [...ask.querySelectorAll("button")].find((b) => b.textContent !== "Cancel")!.click());
+    expect(document.querySelector("[role=alertdialog]")).not.toBeNull();
+    expect(m.rows.map((r) => text(m, r, "s"))).toEqual(["o1", "o1", "o1"]);
+    await new Promise((done) => setTimeout(done, ASK_SETTLE_MS + 50));
     act(() => [...ask.querySelectorAll("button")].find((b) => b.textContent === "Cancel")!.click());
     expect(m.rows.map((r) => text(m, r, "s"))).toEqual(["o1", "o1", "o1"]);
     del("Two");

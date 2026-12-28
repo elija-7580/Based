@@ -34,6 +34,9 @@ export type Route =
   | { name: "customers"; view?: string }
   /** Codex-Review F14: `kind: "company"` gibt Firmen eine eigene Adresse (`#company-<id>`), Personen bleiben `#customer-<id>`. */
   | { name: "customer"; id: string; kind?: "company"; tab?: CustomerTab }
+  /** Eigene Apps (28.12.2026): alle Apps; eine App mit ihrer Seite und dem gewählten Eintrag der Liste. */
+  | { name: "apps" }
+  | { name: "app"; id: string; page?: string; row?: string }
   | { name: "connections"; setup?: "welcome" | "guided" | `notion/${string}` }
   | { name: "mail"; thread?: string; at?: string }
   /** Eingang (11.12.2026): Vorschläge („For you“) und Benachrichtigungen. */
@@ -52,7 +55,7 @@ export type Route =
   | { name: "page"; id: string; block?: string };
 
 /** Reiter einer Person oder Firma, die in der Adresse stehen („overview“ ist der erste und fehlt). */
-const CUSTOMER_TABS = ["people", "timeline", "calls", "notes"] as const;
+const CUSTOMER_TABS = ["people", "timeline", "emails", "tasks", "files", "calls", "notes"] as const;
 export type CustomerTab = (typeof CUSTOMER_TABS)[number];
 
 /**
@@ -89,6 +92,8 @@ export function routeToHash(r: Route): string {
     case "call": return "call-" + enc(r.id) + (r.view ? "/" + r.view : "");
     case "customers": return r.view ? "customers-" + enc(r.view) : "customers";
     case "customer": return (r.kind === "company" ? "company-" : "customer-") + enc(r.id) + (r.tab ? "/" + r.tab : "");
+    case "apps": return "apps";
+    case "app": return "app-" + [r.id, ...(r.page ? [r.page, ...(r.row ? [r.row] : [])] : [])].map(enc).join("/");
     case "connections": return r.setup?.startsWith("notion/") ? r.setup : r.setup === "welcome" ? "connections/welcome" : r.setup ? "connections/setup" : "connections";
     case "mail": return r.thread ? "mail/" + enc(r.thread) : withPlace("mail", r.at);
     case "foryou": return withPlace("foryou", r.at);
@@ -110,6 +115,10 @@ export function routeFromHash(hash: string): Route {
   if (projectChat) return { name: "chat", projectID: dec(projectChat[1]!) };
   const chat = /^chat\/([^/]+)(?:\/([^/]+))?$/.exec(h);
   if (chat) return { name: "chat", id: dec(chat[1]!), ...(chat[2] ? { message: dec(chat[2]) } : {}) };
+  if (h.startsWith("app-") && h.length > 4) {
+    const [id, page, row] = h.slice(4).split("/").map(dec);
+    return { name: "app", id: id!, ...(page ? { page, ...(row ? { row } : {}) } : {}) };
+  }
   if (h.startsWith("page-") && h.length > 5) {
     const [id, block] = h.slice(5).split("/");
     return { name: "page", id: dec(id!), ...(block ? { block: dec(block) } : {}) };
@@ -162,6 +171,7 @@ export function routeFromHash(hash: string): Route {
     case "voice-notes": return { name: "calls", voice: true };
     case "calls": return { name: "calls" };
     case "customers": return { name: "customers" };
+    case "apps": return { name: "apps" };
     case "connections/setup": return { name: "connections", setup: "guided" };
     case "connections/welcome": return { name: "connections", setup: "welcome" };
     case "connections": return { name: "connections" };
@@ -183,13 +193,15 @@ export const sameRoute = (a: Route, b: Route) => routeToHash(a) === routeToHash(
 const sameStop = (a: Route, b: Route) => (a.name === "settings" && b.name === "settings")
   // Ein Reiter von Agents ist ein Halt (25.12.2026, vorher alle zusammen: Zurück verließ gleich den Bereich). Was in ihm
   // gewählt ist (Agent, Squad, Plan), schreibt nur die Adresse fort.
-  || (a.name === "team" && b.name === "team" && teamTab(a) === teamTab(b));
+  || (a.name === "team" && b.name === "team" && teamTab(a) === teamTab(b))
+  // Eine Seite einer App ist ein Halt; welche Firma in ihrer Liste gewählt ist, schreibt nur die Adresse fort.
+  || (a.name === "app" && b.name === "app" && a.id === b.id && a.page === b.page);
 const teamTab = (r: Route & { name: "team" }) => (r.plan ? "plans" : r.tab ?? "agents");
 
 /** Eine einzelne Sache (Seite, Lauf, Anruf, Datei, Mail …) im Unterschied zu einem Bereich mit seiner Liste. */
 function isDetail(r: Route): boolean {
   switch (r.name) {
-    case "page": case "agent": case "project": case "call": case "customer": case "settings": return true;
+    case "page": case "agent": case "project": case "call": case "customer": case "app": case "settings": return true;
     case "mail": return !!r.thread;
     case "tasks": return !!r.request;
     case "calendar": return !!r.event;
@@ -203,7 +215,7 @@ function isDetail(r: Route): boolean {
 
 /** Der Bereich, in dessen Liste eine Sache steht. */
 const areaOf = (r: Route): Route["name"] =>
-  r.name === "call" ? "calls" : r.name === "customer" ? "customers" : r.name === "agent" ? "team" : r.name;
+  r.name === "call" ? "calls" : r.name === "customer" ? "customers" : r.name === "agent" ? "team" : r.name === "app" ? "apps" : r.name;
 
 /**
  * Wohin im Verlauf „Back“ oder Escape einer Ansicht gehört (`up`, 22.12.2026): zurück auf ihre Liste, damit man nicht
@@ -341,6 +353,9 @@ function validSaved(s: SavedTabs | undefined): s is SavedTabs {
   return !!s && s.v === 1 && Array.isArray(s.tabs) && s.tabs.length > 0 && s.tabs.every((t) => typeof t?.id === "string" && Array.isArray(t.entries) && t.entries.length > 0);
 }
 
+/** So lange darf der Browser für einen Schritt brauchen, und so lange muss er ruhig sein, wenn mehrere zusammenkamen. */
+const RETURN_MS = 500, QUIET_MS = 150;
+
 /**
  * Tabs mit je eigenem Verlauf (wie Notion/Browser). `route`, `navigate`, `back`, `forward` betreffen den aktiven Tab.
  *
@@ -353,6 +368,8 @@ export class History {
   private list: TabState[];
   private activeIndex = 0;
   private pos = 0;
+  /** Der Eintrag vor unserem ersten ist nur ein Halt (`keepOneBehind`): Dort angekommen geht es gleich weiter hinaus. */
+  private stop = false;
   private listeners = new Set<() => void>();
   private snapshot: readonly TabInfo[] = [];
   private pair: [string, string] | undefined;
@@ -382,26 +399,36 @@ export class History {
     this.refresh();
     win.addEventListener("popstate", () => {
       const s = win.history.state as { b?: number } | null;
+      if (typeof s?.b === "number" && this.settling(s.b)) return;
+      if (this.returning) { clearTimeout(this.returning.timer); this.returning = undefined; } // eine Adresse von Hand geht vor
+      const allowed = this.allowed;
+      this.allowed = false;
       const tab = this.active;
-      const layer = typeof s?.b === "number" && s.b < this.pos ? backSteps.top() : undefined;
+      const back = !allowed && typeof s?.b === "number" && s.b < this.pos;
+      const over = back ? backSteps.covering() : undefined, layer = back ? over ?? backSteps.top() : undefined;
       if (layer) {
         // Der Browser ist schon einen Eintrag zurück; geschlossen wird nur die Ebene, die Ansicht bleibt.
-        this.win.history.pushState({ b: this.pos }, "", "#" + routeToHash(this.route));
-        return this.guarded([this.activeID], () => layer.close());
+        // Menü und Blatt fragen selbst nach ungesicherten Eingaben; die der Ansicht dahinter bleiben offen.
+        return this.returnFrom(s!.b!, () => (over ? over.close() : this.guarded([this.activeID], () => layer.close())));
+      }
+      if (this.stop && s?.b === 0 && tab.index === 0) {
+        this.pos = 0;
+        this.stop = false;
+        return this.win.history.back();
       }
       const manual = typeof s?.b !== "number" ? routeFromHash(win.location.hash) : undefined;
       const d = typeof s?.b !== "number" || s.b === this.pos ? 0 : s.b < this.pos ? -1 : 1;
       const to = manual ?? tab.entries[tab.index + d] ?? this.route, lost = this.leaving(to);
-      if (!sameRoute(to, this.route) && this.leaveGuard?.needs(lost)) {
-        // Der Browser ist schon gegangen: erst die Adresse der offenen Ansicht zurückholen, dann fragen. Ohne
-        // `history.go`, damit kein zweites popstate kommt; „Keep editing“ lässt alles, wie es war.
-        if (d < 0) this.win.history.pushState({ b: this.pos }, "", "#" + routeToHash(this.route));
-        else {
-          this.pos = s?.b ?? this.pos + 1;
-          this.syncURL();
+      if (!allowed && !sameRoute(to, this.route) && this.leaveGuard?.needs(lost)) {
+        // Der Browser ist schon gegangen: erst zur Adresse der offenen Ansicht zurück, dann fragen. Ein neuer Eintrag an
+        // ihrer Stelle schnitte ab, was danach kam, und Vor ginge nicht mehr (Astra, E16-016).
+        if (!manual) {
+          const by = s!.b! - this.pos;
+          return this.returnFrom(s!.b!, () => this.guarded(lost, () => { this.allowed = true; this.win.history.go(by); }));
         }
+        this.pos += 1;
+        this.syncURL();
         return this.guarded(lost, () => {
-          if (!manual) return this.step(d < 0 ? -1 : 1);
           this.push(this.active, manual);
           this.syncURL();
           this.changed();
@@ -425,6 +452,53 @@ export class History {
     });
   }
 
+  // MARK: Browserverlauf zurückholen
+
+  /** Unterwegs zur Stelle der offenen Ansicht. `straight`: bisher kam nichts dazwischen, die nächste Meldung ist die Ankunft. */
+  private returning: { straight: boolean; then: () => void; timer?: ReturnType<typeof setTimeout> } | undefined;
+  /** Der nächste Schritt des Browsers ist beantwortet und fragt nicht noch einmal. */
+  private allowed = false;
+
+  /** Den Browser von `at` zur offenen Ansicht zurückschicken; `then`, sobald er dort steht (er geht erst nach diesem Ereignis). */
+  private returnFrom(at: number, then: () => void) {
+    this.returning = { straight: true, then };
+    this.win.history.go(this.pos - at);
+    this.checkReturn(RETURN_MS);
+  }
+  /**
+   * Gehört das Ereignis noch zum Zurückholen? Drückt jemand dabei noch einmal Zurück, zählt auch das nicht als Schritt.
+   * Der Browser lässt dann Schritte aus: Es gilt, wo er steht, sobald er Ruhe gibt.
+   */
+  private settling(at: number): boolean {
+    const r = this.returning;
+    if (!r) return false;
+    if (r.straight && at === this.pos) this.returned();
+    else {
+      r.straight = false;
+      this.checkReturn(QUIET_MS);
+    }
+    return true;
+  }
+  private checkReturn(ms: number) {
+    const r = this.returning;
+    if (!r) return;
+    clearTimeout(r.timer);
+    r.timer = setTimeout(() => {
+      if (this.returning !== r) return;
+      const at = (this.win.history.state as { b?: number } | null)?.b;
+      if (typeof at !== "number" || at === this.pos) return this.returned();
+      r.straight = false;
+      this.win.history.go(this.pos - at);
+      this.checkReturn(RETURN_MS);
+    }, ms);
+  }
+  private returned() {
+    const r = this.returning;
+    this.returning = undefined;
+    clearTimeout(r?.timer);
+    r?.then();
+  }
+
   // MARK: aktiver Tab
 
   private get active(): TabState {
@@ -434,6 +508,14 @@ export class History {
   get route(): Route {
     const t = this.active;
     return t.entries[t.index]!;
+  }
+
+  /** Legt vor die erste Ansicht einen Halt, damit Zurück dort noch etwas schließen kann, statt die App zu verlassen. */
+  keepOneBehind() {
+    if (this.pos > 0) return;
+    this.pos = 1;
+    this.stop = true;
+    this.win.history.pushState({ b: 1 }, "", "#" + routeToHash(this.route));
   }
 
   get canBack() {
@@ -601,11 +683,15 @@ export class History {
 
   /** Tab schließen; nach dem letzten öffnet ein neuer Tab mit der Startseite – die App bleibt offen. */
   close(id: string = this.activeID) {
-    const i = this.list.findIndex((t) => t.id === id);
-    const shown = this.shown;
-    // Rückt nach der aktiven Hälfte ein dritter Tab nach, verschwindet auch die andere.
-    const next = (this.list[i + 1] ?? this.list[i - 1])?.id;
-    this.guarded(!shown.includes(id) ? [] : id === this.activeID && next !== this.opposite?.id ? shown : [id], () => this.closeNow(id));
+    const leaving = () => {
+      const i = this.list.findIndex((t) => t.id === id), shown = this.shown;
+      // Rückt nach der aktiven Hälfte ein dritter Tab nach, verschwindet auch die andere.
+      const next = (this.list[i + 1] ?? this.list[i - 1])?.id;
+      return !shown.includes(id) ? [] : id === this.activeID && next !== this.opposite?.id ? shown : [id];
+    };
+    const asked = leaving();
+    // Kam während der Frage ein Tab dazwischen, verschwände auch die andere Hälfte: Dann wird für sie gefragt (Astra, E16-010).
+    this.guarded(asked, () => leaving().every((t) => asked.includes(t)) ? this.closeNow(id) : this.close(id));
   }
   private closeNow(id: string) {
     const i = this.list.findIndex((t) => t.id === id);

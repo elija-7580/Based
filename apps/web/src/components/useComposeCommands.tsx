@@ -5,8 +5,8 @@
 // (useComposeMention.tsx, elements.md J7). Der Fokus bleibt im Text, Tippen filtert, ↑/↓ wählt, ↩ oder Tab nimmt,
 // Esc schließt. Der Chat hat eigene Befehle und sein eigenes Menü (chat/ChatTools.tsx) und gibt hier nichts mit.
 import { composing } from "../shell/composing.js";
-import { BasedKeys } from "@based/ui/astryx";
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { BasedFieldList } from "@based/ui/astryx";
+import { useEffect, useId, useState, type KeyboardEvent } from "react";
 import { Icon, type IconName } from "../icons.js";
 import { filterCommands, type PaletteCommand } from "./NewPalette.js";
 
@@ -51,9 +51,8 @@ export function useComposeCommands(text: string, commands: readonly ComposeComma
   const hits = !commands || disabled || !focused || dismissed === text ? [] : composeCommandHits(text, commands);
   const at = Math.min(active, Math.max(0, hits.length - 1));
   const id = useId();
-  const list = useRef<HTMLDivElement>(null);
-  useEffect(() => setActive(0), [text]);
-  useEffect(() => { list.current?.querySelector("[data-active]")?.scrollIntoView({ block: "nearest" }); }, [at]);
+  // Esc gilt nur, bis sich der Text ändert: löschen und „/“ neu tippen öffnet die Liste wieder.
+  useEffect(() => { setActive(0); setDismissed((was) => (was === text ? was : undefined)); }, [text]);
   const pick = (c: ComposeCommand) => {
     write(c.insert ?? "");
     c.run?.();
@@ -64,7 +63,7 @@ export function useComposeCommands(text: string, commands: readonly ComposeComma
     if (e.key === "ArrowDown") setActive((at + 1) % hits.length);
     else if (e.key === "ArrowUp") setActive((at + hits.length - 1) % hits.length);
     else if (e.key === "Escape") setDismissed(text);
-    else if ((e.key === "Enter" && !e.shiftKey) || e.key === "Tab") pick(hits[at]!);
+    else if ((e.key === "Enter" && !e.shiftKey) || (e.key === "Tab" && !e.shiftKey)) pick(hits[at]!);
     else return false;
     e.preventDefault();
     e.stopPropagation();
@@ -76,17 +75,8 @@ export function useComposeCommands(text: string, commands: readonly ComposeComma
     onBlur: () => setFocused(false),
     controls: hits.length ? id : undefined,
     list: hits.length ? (
-      <div ref={list} className="mention-list" role="listbox" id={id} aria-label="Commands" data-testid="compose-commands">
-        {hits.map((c, i) => (
-          <div key={c.id} role="option" aria-selected={i === at} className="mention-row" data-active={i === at ? "" : undefined}
-            onMouseDown={(e) => { e.preventDefault(); pick(c); }}>
-            <span className="mention-icon" aria-hidden="true"><Icon name={c.icon} size={16} /></span>
-            <span className="mention-title">{c.title}</span>
-            {c.kind ? <span className="t-meta mention-kind">{c.kind}</span> : null}
-          </div>
-        ))}
-        <div className="mention-foot t-meta"><BasedKeys keys="ArrowUp / ArrowDown" /> move <BasedKeys keys="Enter" /> choose <BasedKeys keys="Escape" /> close</div>
-      </div>
+      <BasedFieldList label="Commands" id={id} testID="compose-commands" active={at} onPick={(i) => pick(hits[i]!)}
+        items={hits.map((c) => ({ id: c.id, title: c.title, icon: <Icon name={c.icon} size={16} />, ...(c.kind ? { kind: c.kind } : {}) }))} />
     ) : null,
   };
 }

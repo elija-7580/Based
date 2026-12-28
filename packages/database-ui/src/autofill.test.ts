@@ -226,3 +226,22 @@ describe("Übernehmen prüft den Stand von jetzt", () => {
     }
   });
 });
+
+it("gelöscht oder weggezogen, während der Inhalt der Zeile kam: ihr Text geht an kein Modell", async () => {
+  const store = new WorkspaceStore({ node: "t", persistence: new MemoryPersistence() });
+  const made = createDatabase(store, { parent: "w", title: "Tasks", sampleRows: 3, undoable: false });
+  const db0 = structuredClone(store.databases.get(made.databaseID)!);
+  db0.properties.push(sel);
+  store.transact("schema", (tx) => tx.put({ kind: "database", data: db0 }), { undoable: false });
+  const db = store.databases.get(made.databaseID)!, rows = [...store.children("d:" + db.id)];
+  let asked = 0;
+  const ai = { available: () => true, write: async () => { asked++; return "Work"; } }, signal = new AbortController().signal;
+  const change = (id: string, f: (b: { parent: string; trashedAt?: number }) => void) => store.transact("x", (tx) => tx.update(id, f as never));
+  const one = autoFillCell(store, sel, rows[0]!, ai, signal);
+  change(rows[0]!, (b) => { b.trashedAt = 1; });
+  expect(await one).toBe(false);
+  const all = proposeAutofill(store, db, sel, ai, signal);
+  change(rows[1]!, (b) => { b.parent = "w"; });
+  expect((await all).map((p) => p.rowID)).toEqual([rows[2]]);
+  expect(asked).toBe(1);
+});

@@ -8,7 +8,7 @@
 import { secretSetupPrompt } from "./setupPrompt.js";
 import { SetupPrompt } from "./SetupPromptButton.js";
 import { BasedButton, BasedCheck, BasedField, BasedPicker } from "@based/ui/astryx";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { githubApi, type GithubConnection, type GithubRepository, type GithubServer, type GithubStatus, type GithubWebhook } from "../brain/github.js";
 import { serverAccess } from "../mail/store.js";
 import { copyText } from "../shell/copyText.js";
@@ -51,7 +51,8 @@ export function githubItem(connection: GithubConnection, status: GithubStatus | 
     id: GITHUB_OFFER, offerID: GITHUB_OFFER, group: "tools", name: "GitHub", icon: "branch",
     detail: [who, repos.length ? repos.length === 1 ? repos[0]!.repo : reposText(repos.length) : "No repository chosen yet"].filter(Boolean).join(" · "),
     state: problem ? "reconnect" : repos.length ? "connected" : "configured",
-    stateText: problem ?? (repos.length ? `${plural(issues, "issue")} in Tasks · ${connection.webhook ? "webhook or check every 15 min" : "checks every 15 min"}` : "Open to choose repositories"),
+    // Ohne Antwort auf die Statusfrage ist die Zahl unbekannt, nicht null (E8-028)
+    stateText: problem ?? (repos.length ? `${status ? `${plural(issues, "issue")} in Tasks` : "Issue count not available right now"} · ${connection.webhook ? "webhook or check every 15 min" : "checks every 15 min"}` : "Open to choose repositories"),
     ...extra,
   };
 }
@@ -77,12 +78,24 @@ export function GithubSetup({ deps, onDone, onCancel, onSaved }: { deps: GithubD
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string>();
   const projects = deps.projects();
+  /** Nur das jüngste Laden zählt: die Antwort des ersetzten Kontos kann nach der des neuen kommen (E8-014). */
+  const turn = useRef(0);
+  /** Hier angelegte Projekte: der Server kennt sie vielleicht noch nicht, auch nicht beim zweiten „Save“. */
+  const created = useRef(false);
 
   const load = async (s: GithubServer, c: GithubConnection) => {
+    const mine = ++turn.current;
     setConnection(c);
+    setRepos(undefined);
+    setWebhook(undefined);
+    setFilter("");
     setChoices(Object.fromEntries(c.repositories.map((r) => [r.repo, { projectID: r.projectID, write: r.write }])));
     if (!c.token || c.error) return;
-    const [list, hook] = await Promise.all([deps.api.repositories(s), c.source === "connection" ? deps.api.webhook(s).catch(() => undefined) : undefined]);
+    const [list, hook] = await Promise.all([
+      deps.api.repositories(s).catch((e: unknown) => { if (mine !== turn.current) return { repositories: [] }; throw e; }),
+      c.source === "connection" ? deps.api.webhook(s).catch(() => undefined) : undefined,
+    ]);
+    if (mine !== turn.current) return;
     setRepos(list.repositories);
     setWebhook(hook);
   };
@@ -103,9 +116,11 @@ export function GithubSetup({ deps, onDone, onCancel, onSaved }: { deps: GithubD
     if (!server) return;
     setBusy(true); setFailure(undefined);
     try {
-      await load(server, await deps.api.save(server, { token: token.trim() }));
-      setToken(""); setReplace(false);
+      const saved = await deps.api.save(server, { token: token.trim() });
+      // Gleich melden: das Token gilt, auch wenn die Liste danach nicht lädt (E8-026)
       onSaved?.();
+      setToken(""); setReplace(false);
+      await load(server, saved);
     } catch (e) { setFailure(message(e)); } finally { setBusy(false); }
   };
   const save = async () => {
@@ -114,21 +129,23 @@ export function GithubSetup({ deps, onDone, onCancel, onSaved }: { deps: GithubD
     try {
       const final = { ...choices };
       for (const [repo, c] of Object.entries(choices)) {
-        if (c.projectID === NEW) final[repo] = { ...c, projectID: await deps.createProject(repo.split("/")[1] ?? repo) };
+        if (c.projectID !== NEW) continue;
+        final[repo] = { ...c, projectID: await deps.createProject(repo.split("/")[1] ?? repo) };
+        created.current = true;
+        setChoices({ ...final }); // sofort: scheitert das nächste, legt „Save“ dieses kein zweites Mal an (E8-013)
       }
-      setChoices(final);
       // Ein eben angelegtes Projekt muss erst beim Server ankommen (Sync): kurz warten statt mit „unbekannt“ zu scheitern.
-      const created = Object.values(choices).some((c) => c.projectID === NEW);
       const put = async (tries: number): Promise<GithubConnection> => {
         try { return await deps.api.save(server, { repositories: chosenRepositories(final, connection.repositories) }); }
         catch (e) {
-          if (!created || tries <= 0 || !message(e).startsWith("Choose an existing project")) throw e;
+          if (!created.current || tries <= 0 || !message(e).startsWith("Choose an existing project")) throw e;
           await new Promise((r) => setTimeout(r, 500));
           return put(tries - 1);
         }
       };
       const next = await put(20);
       setConnection(next);
+      onSaved?.();
       setWebhook(await deps.api.webhook(server).catch(() => undefined));
       setSaved(true);
     } catch (e) { setFailure(message(e)); } finally { setBusy(false); }
@@ -179,7 +196,7 @@ export function GithubSetup({ deps, onDone, onCancel, onSaved }: { deps: GithubD
         return <li key={r.repo} className="gh-repo" aria-label={r.repo} data-testid="github-repo">
           <span className="gh-repo-main">
             <strong title={r.repo}>{r.repo}</strong>
-            <BasedPicker label="Project" value={c.projectID} defaultValue="" onChange={(projectID) => set({ projectID })}
+            <BasedPicker label="Project" disabled={busy} value={c.projectID} defaultValue="" onChange={(projectID) => set({ projectID })}
               options={[{ id: "", label: "Not synced" }, ...projects.map((p) => ({ id: p.id, label: p.name || "Untitled" })), { id: NEW, label: "New project", description: `Creates “${r.repo.split("/")[1] ?? r.repo}”` }]} />
           </span>
           {c.projectID ? <BasedCheck label="Allow changes" description="Comment, label and close from Based. Every change asks you first." checked={c.write} onChange={(write) => set({ write })} disabled={busy} /> : null}
@@ -203,7 +220,7 @@ function WebhookHelp({ webhook }: { webhook: GithubWebhook | undefined }) {
 }
 
 export function githubConnectionSource(deps: GithubDeps): ConnectionSource {
-  let version = 0, asked = 0, offline = false;
+  let version = 0, asked = 0, offline = false, unseen = false;
   let from: string | undefined;
   let connection: GithubConnection | undefined, status: GithubStatus | undefined;
   const listeners = new Set<() => void>();
@@ -215,6 +232,7 @@ export function githubConnectionSource(deps: GithubDeps): ConnectionSource {
     let failed = false;
     const [c, s] = server ? await Promise.all([deps.api.connection(server).catch((e: { status?: number }) => { failed = e?.status !== 404; return undefined; }), deps.api.status(server).catch(() => undefined)]) : [undefined, undefined];
     if (mine !== asked) return;
+    unseen = failed;
     offline = failed && !!connection && server?.url === from;
     from = server?.url;
     if (!offline) { connection = c; status = s; }
@@ -229,7 +247,7 @@ export function githubConnectionSource(deps: GithubDeps): ConnectionSource {
   const Edit = ({ onDone }: { onDone(message?: string): void }) => <GithubSetup deps={deps} onSaved={() => void refresh()} onDone={(m) => { void refresh(); onDone(m); }} />;
   return {
     id: "github", subscribe: (fn) => { listeners.add(fn); return () => { listeners.delete(fn); }; },
-    getVersion: () => version, refresh: () => { void refresh(); },
+    getVersion: () => version, refresh: () => { void refresh(); }, unreachable: () => (unseen ? "GitHub" : undefined),
     items: () => {
       if (!connection) return [];
       const item = githubItem(connection, status, { Edit, actions: [

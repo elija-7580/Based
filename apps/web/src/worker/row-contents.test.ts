@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 // Eine geöffnete Datenbank bringt ihre Zeilen ohne deren Inhalt in den Hauptthread; wer ihn braucht, bekommt ihn vorher.
-import { dbops, loadRowContents, plainText, subtree, withRowContents, type Block, type WireRecord } from "@based/core";
+import { blockCommands, dbops, loadRowContents, plainText, subtree, withRowContents, type Block, type WireRecord } from "@based/core";
 import { openWorkspace } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
 import { afterEach, describe, expect, it } from "vitest";
@@ -87,7 +87,7 @@ describe("Zeilen ohne Inhalt", () => {
   it("kommt der Inhalt nicht, entsteht keine leere Kopie", async () => {
     const { host, client, store, made } = await setup();
     const page = await client.openPage(made.blockID);
-    host.rowContents = () => { throw new Error("gone"); };
+    host.rowContents = host.openPage = () => { throw new Error("gone"); };
     withRowContents(page.store, ["R1"], () => dbops.duplicateRow(page.store, "R1"));
     await settle(); await settle();
     expect(store.children("d:" + made.databaseID)).toEqual(["R1", "R2"]);
@@ -165,6 +165,149 @@ describe("Zeilen ohne Inhalt", () => {
     expect(inside(a.store, "R1")).toEqual(["inside R1"]);
     await loadRowContents(b.store, ["R2"]);
     expect(inside(b.store, "R2")).toEqual(["inside R2", "deeper R2"]);
+  });
+
+  it("⌘Z, bevor der Inhalt da ist, nimmt das Duplizieren zurück und nicht den Schritt davor", async () => {
+    const { client, store, made } = await setup();
+    const page = await client.openPage(made.blockID);
+    page.store.setText("R1", "Renamed");
+    await settle();
+    withRowContents(page.store, ["R1"], () => dbops.duplicateRow(page.store, "R1"));
+    page.store.undo();
+    await settle(); await settle();
+    expect(store.children("d:" + made.databaseID)).toEqual(["R1", "R2"]);
+    expect(plainText(store.blocks.get("R1")!.text)).toBe("Renamed");
+    page.store.undo();
+    await settle();
+    expect(plainText(store.blocks.get("R1")!.text)).toBe("Row R1");
+    page.store.redo();
+    await settle();
+    expect(plainText(store.blocks.get("R1")!.text)).toBe("Renamed");
+  });
+
+  it("eine alte Antwort nimmt nichts weg, was hier zurückgeholt oder nicht gespeichert ist", async () => {
+    const { client, host, store, made } = await setup();
+    const page = await client.openPage(made.blockID);
+    await loadRowContents(page.store, ["R1"]);
+    const answer = host.rowContents.bind(host);
+    host.rowContents = (p, ids) => answer(p, ids).filter((r) => !["R1a", "R1b"].includes((r.data as Block).id));
+    withRowContents(page.store, ["R1"], () => dbops.duplicateRow(page.store, "R1"));
+    await settle(); await settle();
+    const copy = store.children("d:" + made.databaseID).find((id) => !/^R\d$/.test(id))!;
+    expect(inside(page.store, "R1")).toEqual(["inside R1", "deeper R1"]);
+    expect(inside(store, copy)).toEqual(["inside R1", "deeper R1"]);
+  });
+
+  it("wer die Datenbank gleich verlässt, bekommt die Kopie trotzdem", async () => {
+    const { client, store, made } = await setup();
+    const page = await client.openPage(made.blockID);
+    withRowContents(page.store, ["R1"], () => dbops.duplicateRow(page.store, "R1"));
+    page.close();
+    await settle(); await settle(); await settle();
+    const copy = store.children("d:" + made.databaseID).find((id) => !/^R\d$/.test(id))!;
+    expect(inside(store, copy)).toEqual(["inside R1", "deeper R1"]);
+    expect(await client.openPage(made.blockID)).not.toBe(page);
+  });
+
+  it("kennt der Store-Tab die Frage nicht oder die Seite noch nicht, kommt alles, und die Kopie entsteht", async () => {
+    for (const how of ["schweigt", "kennt die Seite nicht"]) {
+      const { client, host, store, made } = await setup();
+      const page = await client.openPage(made.blockID);
+      const handle = host.handle.bind(host);
+      host.handle = async (m) => { if (m.type !== "rowContents" || how !== "schweigt") return handle(m); };
+      if (how !== "schweigt") (host as unknown as { openPages: Map<string, unknown> }).openPages.clear();
+      withRowContents(page.store, ["R1"], () => dbops.duplicateRow(page.store, "R1"));
+      if (how === "schweigt") await client.resync();
+      await settle(); await settle(); await settle();
+      const copy = store.children("d:" + made.databaseID).find((id) => !/^R\d$/.test(id));
+      expect(copy, how).toBeDefined();
+      expect(inside(store, copy!), how).toEqual(["inside R1", "deeper R1"]);
+    }
+  });
+
+  it("eine Zeile kommt ganz oder gar nicht: Ändert ein anderer etwas darin, kommt kein einzelner Block", async () => {
+    const { client, store, made, put } = await setup();
+    const page = await client.openPage(made.blockID);
+    store.transact("t", (tx) => tx.update("R1a", (b) => { b.text = "changed"; }));
+    await settle();
+    expect(page.store.blocks.has("R1a")).toBe(false);
+    // Hineingezogen, was die Replik schon hatte: dann die ganze Zeile
+    await loadRowContents(page.store, ["R2"]);
+    store.transact("t", (tx) => tx.update("R2a", (b) => { b.parent = "b:R1"; b.sk = "z"; }));
+    await settle();
+    expect(inside(page.store, "R1")).toEqual(["changed", "inside R2", "deeper R1", "deeper R2"]);
+    // Hineingeschrieben aus diesem Fenster ebenso
+    put("R3", "d:" + made.databaseID, "Row R3", { type: "page" });
+    put("R3a", "b:R3", "inside R3");
+    await settle();
+    page.store.transact("t", (tx) => tx.put({ kind: "block", data: { id: "R3z", parent: "b:R3", type: "text", text: "mine", sk: "z", createdAt: 1, updatedAt: 1 } as Block }));
+    await settle(); await settle();
+    expect(inside(page.store, "R3")).toEqual(["inside R3", "mine"]);
+  });
+
+  it("eine hier angelegte Zeile läuft weiter mit, auch was andere darin schreiben", async () => {
+    const { client, store, made, put } = await setup();
+    const page = await client.openPage(made.blockID);
+    const row = dbops.addRow(page.store, made.databaseID)!;
+    await settle();
+    put("new-a", "b:" + (typeof row === "string" ? row : (row as { id: string }).id), "by someone else");
+    await settle();
+    expect(page.store.blocks.has("new-a")).toBe(true);
+    expect(store.blocks.has("new-a")).toBe(true);
+  });
+
+  it("zwei Tabs: Öffnet der zweite, haben beide alles, auch Originale aus anderen Zeilen und von anderen Seiten", async () => {
+    for (const old of [false, true]) {
+      const { client, connect, host, made, put } = await setup();
+      const other = host.command({ op: "createPage", title: "Other" }) as string;
+      put("orig", "b:" + other, "", { type: "syncedBlock" });
+      put("shared", "b:orig", "shared text");
+      put("copy", "b:R1", "", { type: "syncedBlock", props: { syncSource: "orig" } });
+      put("own", "b:R1", "", { type: "syncedBlock" });
+      put("own-text", "b:own", "own text");
+      put("own-copy", "b:R2", "", { type: "syncedBlock", props: { syncSource: "own" } });
+      const a = await client.openPage(made.blockID);
+      const second = connect();
+      const b = old ? undefined : await second.openPage(made.blockID);
+      if (old) await second.request({ type: "openPage", pageID: made.blockID });
+      await settle();
+      for (const s of [a, b]) if (s) for (const id of ["R1b", "R2b", "shared", "own-text", "own-copy"]) expect(s.store.blocks.has(id), id).toBe(true);
+    }
+  });
+
+  it("aus einer Zeile herausgezogen, kommt auch das Original einer Kopie darin mit", async () => {
+    const { client, store, host, made, put } = await setup();
+    const other = host.command({ op: "createPage", title: "Other" }) as string;
+    put("orig", "b:" + other, "", { type: "syncedBlock" });
+    put("shared", "b:orig", "shared text");
+    put("copy", "b:R1a", "", { type: "syncedBlock", props: { syncSource: "orig" } });
+    const page = await client.openPage(made.blockID);
+    await loadRowContents(page.store, ["R2"]);
+    store.transact("t", (tx) => tx.update("R1a", (b) => { b.parent = "b:R2"; }));
+    await settle();
+    expect(page.store.blocks.has("copy")).toBe(true);
+    expect(page.store.blocks.has("shared")).toBe(true);
+  });
+
+  it("„Paste synced block“ im Peek findet ein Original in einer anderen Zeile", async () => {
+    const { client, made, put } = await setup();
+    put("own", "b:R1", "", { type: "syncedBlock" });
+    put("own-text", "b:own", "own text");
+    const page = await client.openPage(made.blockID);
+    expect(await client.includeSynced("R2", "own", page.store)).toBe(true);
+    expect(page.store.blocks.has("own-text")).toBe(true);
+    expect(inside(page.store, "R1")).toContain("deeper R1");
+  });
+
+  it("aus der Zwischenablage kommt ein Block mit allem, was in ihm steht", async () => {
+    const { client, store, made } = await setup();
+    const page = await client.openPage(made.blockID);
+    await loadRowContents(page.store, ["R2"]);
+    // Der Replik ist nur der äußere Block bekannt (z. B. als Vorfahr eines Synced-Originals).
+    page.receive([{ kind: "block", data: store.blocks.get("R1a")! }], []);
+    const records = ["R1a", "R1b"].map((id): WireRecord => ({ kind: "block", data: store.blocks.get(id)! }));
+    blockCommands.insertContentAfter(page.store, "R2a", { based: { roots: ["R1a"], records } } as never);
+    expect(inside(page.store, "R2")).toEqual(["inside R2", "inside R1", "deeper R2", "deeper R1"]);
   });
 
   it("ein älterer Store-Tab schickt alles, ein älteres Fenster bekommt alles", async () => {
