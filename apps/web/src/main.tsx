@@ -78,6 +78,7 @@ import { bootMark, diagnosticsLog, installDiagnostics, noteActivity } from "./sh
 import { armHangWatch, installHangMonitor, noteStoreBusy, noteStoreRequest } from "./shell/hangs.js";
 import { installUnloadGuard } from "./shell/unloadGuard.js";
 import { installChunkReload } from "./shell/chunkReload.js";
+import { watchKeyboardLayout } from "./shell/keyboardLayout.js";
 import { FormDrafts } from "@based/ui/astryx";
 import { anyDirtyDraft, confirmLeave, dirtyDraft, useDraftOwner } from "./shell/draftGuard.js";
 import { exposeReplayHooks, installBugRecorder } from "./shell/bugReport.js";
@@ -100,6 +101,8 @@ const isPromptWindow = (): boolean => isMeetingPromptWindow() || isAnywhereWindo
 installSystemUI();
 // BSD-374: Scroll-Gesten bleiben am Bereich, in dem sie begonnen haben (innere Felder fangen sie nicht ab).
 installWheelLatch();
+// Deutsche Tastatur: die Hilfe nennt ⌘Ö und ⌘Ä statt ⌘[ und ⌘].
+watchKeyboardLayout();
 installStylesLoading();
 // Das Meeting-Fenster (Feedback 18. 11.) bekommt keine eigene Diagnose: es würde die Sitzungs-Marke des Hauptfensters
 // überschreiben, und sein Schließen sähe wie ein Absturz aus.

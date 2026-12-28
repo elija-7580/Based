@@ -7,6 +7,7 @@ mod anywhere;
 #[cfg(target_os = "macos")]
 mod capture;
 mod menu;
+mod print;
 mod player;
 mod system_audio;
 use menu::{CHECK_UPDATES, CLOSE_TAB, CLOSE_WINDOW, INSTALL_CLI, REPORT_PROBLEM};
@@ -25,6 +26,10 @@ fn take_open_links(state: tauri::State<PendingLinks>) -> Vec<String> {
 }
 
 fn show_main(app: &tauri::AppHandle) {
+    // Ging das Fenster doch einmal ganz zu, läuft die App weiter (RunEvent::ExitRequested unten): dann ein neues.
+    if app.get_webview_window("main").is_none() {
+        let _ = create_main_window(app);
+    }
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
         let _ = window.set_focus();
@@ -149,10 +154,10 @@ fn open_external(app: tauri::AppHandle, url: String) -> Result<(), String> {
 }
 
 /// Hauptfenster aus tauri.conf.json („create“: false), auf dem Mac mit eigener WebView-Konfiguration (BSD-390).
-fn create_main_window(app: &tauri::App) -> tauri::Result<()> {
+fn create_main_window(app: &tauri::AppHandle) -> tauri::Result<()> {
     let Some(cfg) = app.config().app.windows.iter().find(|w| w.label == "main").cloned() else { return Ok(()) };
-    let handle = app.handle().clone();
-    let builder = tauri::WebviewWindowBuilder::from_config(app.handle(), &cfg)?.on_new_window(move |url, _features| {
+    let handle = app.clone();
+    let builder = tauri::WebviewWindowBuilder::from_config(app, &cfg)?.on_new_window(move |url, _features| {
         use tauri_plugin_opener::OpenerExt;
         if opens_outside(&url) {
             let _ = handle.opener().open_url(url.as_str(), None::<&str>);
@@ -532,13 +537,13 @@ pub fn run() {
         // Hinweise des Systems: `window.Notification` in der WKWebView (neue Mail, Erinnerungen, Eingang)
         .plugin(tauri_plugin_notification::init())
         .invoke_handler(tauri::generate_handler![
-            register_voice_note, open_external, video_player_address, take_open_links, power_on_battery, mic_users, clipboard_html, spell_check, spell_learn, spell_ignore,
+            register_voice_note, open_external, video_player_address, take_open_links, power_on_battery, mic_users, clipboard_html, spell_check, spell_learn, spell_ignore, print::print_html,
             anywhere::anywhere_trusted, anywhere::anywhere_context, anywhere::anywhere_insert, anywhere::anywhere_enable,
             anywhere::anywhere_request_access, anywhere::anywhere_dismiss,
             system_audio_status, system_audio_start, system_audio_take, system_audio_stop
         ])
         .setup(|app| {
-            create_main_window(app)?;
+            create_main_window(app.handle())?;
             #[cfg(target_os = "macos")]
             capture::register(app.handle());
             Ok(())
@@ -600,6 +605,12 @@ pub fn run() {
                 if !has_visible_windows {
                     show_main(app);
                 }
+            }
+            // Am Mac beendet nur Beenden die App (⌘Q), nie das Schließen des letzten Fensters (Astra, 28.12.2026, M306).
+            // `code` steht nur bei einem gewollten Ende, etwa dem Neustart nach einem Update.
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::ExitRequested { code: None, api, .. } = &event {
+                api.prevent_exit();
             }
             // based://<art>/<id> von außen: Fenster nach vorn, Link an die Oberfläche (oder merken, bis sie fragt).
             #[cfg(target_os = "macos")]

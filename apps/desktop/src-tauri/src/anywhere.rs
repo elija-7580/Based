@@ -7,8 +7,8 @@
 //! - Gelesen wird NUR im Moment des Tastendrucks, und nur das Feld mit dem Cursor im vordersten Programm (Text,
 //!   Markierung, Name des Programms, Fenstertitel) über die Bedienungshilfen von macOS. Kein Mitlesen im
 //!   Hintergrund, keine Bildschirmfotos, keine Passwortfelder (`AXSecureTextField`).
-//! - Eingefügt wird über die Zwischenablage und ⌘V im Programm von vorher; der alte Text der Zwischenablage kommt
-//!   danach zurück.
+//! - Eingefügt wird über die Zwischenablage und ⌘V im Programm von vorher; ihr ganzer alter Inhalt (auch Bilder und
+//!   Dateien) kommt danach zurück.
 //! - Ohne die Freigabe „Bedienungshilfen“ wird nichts gelesen; das kleine Fenster sagt, was fehlt, und führt an die
 //!   richtige Stelle der Systemeinstellungen. Der Tastendruck selbst braucht die Freigabe nicht.
 //! Ablauf und Oberfläche: apps/web/src/desktop/anywhere.ts und AnywherePanel.tsx.
@@ -49,7 +49,7 @@ pub struct AnywhereState {
 #[cfg(target_os = "macos")]
 mod mac {
     use super::{AnywhereContext, MAX_TEXT};
-    use objc2::rc::autoreleasepool;
+    use objc2::rc::{autoreleasepool, Retained};
     use objc2::runtime::AnyObject;
     use objc2::{class, msg_send};
     use std::ffi::{c_char, c_void, CStr, CString};
@@ -186,26 +186,37 @@ mod mac {
         })
     }
 
-    unsafe fn pasteboard_text() -> Option<String> {
-        let board: *mut AnyObject = msg_send![class!(NSPasteboard), generalPasteboard];
-        if board.is_null() {
-            return None;
-        }
-        let s: *mut AnyObject = msg_send![board, stringForType: ns("public.utf8-plain-text")];
-        if s.is_null() {
-            None
-        } else {
-            Some(text_of(s))
-        }
+    unsafe fn pasteboard() -> *mut AnyObject {
+        msg_send![class!(NSPasteboard), generalPasteboard]
     }
 
-    unsafe fn set_pasteboard_text(text: &str) {
-        let board: *mut AnyObject = msg_send![class!(NSPasteboard), generalPasteboard];
-        if board.is_null() {
-            return;
+    /// Kopie von allem, was in der Zwischenablage liegt: jeder Eintrag mit allen Formaten (Text, Bild, Datei …).
+    /// Eigene Einträge, weil die der Zwischenablage nach `clearContents` nicht mehr gelten. Liste gehört dem Aufrufer.
+    unsafe fn saved_pasteboard(board: *mut AnyObject) -> Option<Retained<AnyObject>> {
+        let copies: Retained<AnyObject> = msg_send![class!(NSMutableArray), new];
+        let items: *mut AnyObject = msg_send![board, pasteboardItems];
+        if items.is_null() {
+            return None;
         }
-        let _: isize = msg_send![board, clearContents];
-        let _: bool = msg_send![board, setString: ns(text), forType: ns("public.utf8-plain-text")];
+        let count: usize = msg_send![items, count];
+        for i in 0..count {
+            let item: *mut AnyObject = msg_send![items, objectAtIndex: i];
+            let copy: Retained<AnyObject> = msg_send![class!(NSPasteboardItem), new];
+            let types: *mut AnyObject = msg_send![item, types];
+            if types.is_null() {
+                continue;
+            }
+            let kinds: usize = msg_send![types, count];
+            for k in 0..kinds {
+                let kind: *mut AnyObject = msg_send![types, objectAtIndex: k];
+                let data: *mut AnyObject = msg_send![item, dataForType: kind];
+                if !data.is_null() {
+                    let _: bool = msg_send![&*copy, setData: data, forType: kind];
+                }
+            }
+            let _: () = msg_send![&*copies, addObject: &*copy];
+        }
+        Some(copies)
     }
 
     /// Programm `pid` nach vorn holen; `false`, wenn es nicht mehr läuft.
@@ -227,11 +238,19 @@ mod mac {
         if !activate(pid) {
             return false;
         }
-        let before = autoreleasepool(|_| unsafe {
-            let before = pasteboard_text();
-            set_pasteboard_text(text);
-            before
-        });
+        let Some((before, ours)) = autoreleasepool(|_| unsafe {
+            let board = pasteboard();
+            if board.is_null() {
+                return None;
+            }
+            let before = saved_pasteboard(board);
+            let _: isize = msg_send![board, clearContents];
+            let _: bool = msg_send![board, setString: ns(text), forType: ns("public.utf8-plain-text")];
+            let ours: isize = msg_send![board, changeCount];
+            Some((before, ours))
+        }) else {
+            return false;
+        };
         std::thread::sleep(std::time::Duration::from_millis(220));
         unsafe {
             // kCGEventSourceStateCombinedSessionState = 0, Taste V = 9, kCGEventFlagMaskCommand = 1 << 20, kCGHIDEventTap = 0
@@ -248,11 +267,23 @@ mod mac {
                 CFRelease(source);
             }
         }
-        // Das Programm liest die Zwischenablage erst beim Einfügen – kurz warten, dann den alten Text zurück.
+        // Das Programm liest die Zwischenablage erst beim Einfügen – kurz warten, dann kommt der alte Inhalt zurück. War sie
+        // leer, wird sie es wieder; hat inzwischen jemand etwas kopiert, gilt das Neue.
         std::thread::sleep(std::time::Duration::from_millis(700));
-        if let Some(old) = before {
-            autoreleasepool(|_| unsafe { set_pasteboard_text(&old) });
-        }
+        autoreleasepool(|_| unsafe {
+            let board = pasteboard();
+            let now: isize = msg_send![board, changeCount];
+            if now != ours {
+                return;
+            }
+            let _: isize = msg_send![board, clearContents];
+            if let Some(old) = &before {
+                let count: usize = msg_send![&**old, count];
+                if count > 0 {
+                    let _: bool = msg_send![board, writeObjects: &**old];
+                }
+            }
+        });
         true
     }
 }

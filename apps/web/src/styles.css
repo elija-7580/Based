@@ -828,6 +828,12 @@ html:not([data-phone]) {
 /* ohne Seitenleiste und ohne Tabs ist die ganze Zeile über der Seite Zugfläche */
 [data-shell="desktop"][data-sidebar="hidden"]:not(:has(.main > .tabbar)) .titlebar-drag-top { height: var(--titlebar-row); }
 
+/* Kleines Fenster (Astra, 28.12.2026, M305): Dann gilt der Aufbau des Telefons, und die Ampel lag über dem Pfeil zurück;
+   ein Klick schloss das Fenster. Der Platz für sie ist hier, was am Telefon die Uhrzeit ist, und zugleich Zugfläche. */
+html[data-shell="desktop"][data-phone]:not([data-fullscreen]) { --safe-top: var(--titlebar-row); }
+[data-shell="desktop"][data-phone]:not([data-fullscreen]) .titlebar-drag-top { height: var(--titlebar-row); }
+[data-shell="desktop"][data-phone] .titlebar-drag-sidebar { display: none; }
+
 /* Tabs der Shell (components/TabBar.tsx): ab dem zweiten Tab über der Seite, wie die Navigation auf canvas. */
 .main { flex-direction: column; gap: var(--space-2); }
 /* Hinweis der Hülle über jeder Ansicht (shell/SyncDenied.tsx): ein Satz, eine Aktion, auf der Fläche der Hülle. */

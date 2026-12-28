@@ -11,6 +11,13 @@ describe("Tastaturkürzel (BSD-204)", () => {
     expect(matchShortcut(key("k"), { apple: true })).toEqual({ kind: "quickFind" });
     expect(matchShortcut(key("k", { meta: false, ctrl: true }), { apple: false })).toEqual({ kind: "quickFind" });
   });
+  it("M304: auf einer deutschen Tastatur gelten ⌘Ö und ⌘Ä wie ⌘[ und ⌘], mit ⇧ für die Tabs", () => {
+    expect(matchShortcut(key("ö", { code: "Semicolon" }))).toEqual({ kind: "back" });
+    expect(matchShortcut(key("ä", { code: "Quote" }))).toEqual({ kind: "forward" });
+    expect(matchShortcut(key("Ä", { shift: true, code: "Quote" }))).toEqual({ kind: "cycleTab", delta: 1 });
+    expect(matchShortcut(key("Ö", { shift: true, code: "Semicolon" }))).toEqual({ kind: "cycleTab", delta: -1 });
+    expect(matchShortcut(key("ö", { meta: false, code: "Semicolon" }))).toBeUndefined();
+  });
   it("ordnet ⌘-Kürzel Aktionen zu (Strg gilt wie ⌘)", () => {
     expect(matchShortcut(key("k"))).toEqual({ kind: "quickFind" });
     expect(matchShortcut(key("p"))).toEqual({ kind: "quickFind" });

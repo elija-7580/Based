@@ -1,12 +1,21 @@
 // „Als PDF“: die Druckansicht einer Seite (eigenständiges HTML aus dem Exporter, mit Druck-Regeln) in einen
 // unsichtbaren Rahmen laden und dessen `print()` rufen – der Druckdialog des Systems bietet „Als PDF sichern“.
-// Derselbe Weg im Browser und in der Tauri-Hülle (kein Plugin). Der Rahmen bekommt nur `srcdoc`, lädt also nichts nach.
+// In der Mac-App tut `print()` nichts (Astra, 28.12.2026, M302 und M303): dort druckt die Hülle dasselbe Blatt
+// (apps/desktop/src-tauri/src/print.rs) und meldet, ob der Dialog wirklich aufging. Der Rahmen bekommt nur `srcdoc`, lädt also nichts nach.
+
+import { isPhoneApp, isTauri } from "../desktop.js";
 
 /**
  * Lädt `html` in einen unsichtbaren Rahmen und öffnet den Druckdialog. Löst auf, sobald der Dialog angefordert ist.
  * `sandbox`: Rechte des Rahmens für fremden Inhalt (Mail); `allow-same-origin allow-modals` reicht zum Drucken.
  */
-export function printHTML(html: string, title: string, doc: Document = document, sandbox?: string): Promise<void> {
+export async function printHTML(html: string, title: string, doc: Document = document, sandbox?: string): Promise<void> {
+  if (isTauri() && !isPhoneApp()) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    // Ein Befehl der Hülle scheitert mit einem Text, nicht mit einem Error.
+    await invoke("print_html", { html, title }).catch((e: unknown) => { throw e instanceof Error ? e : new Error(String(e)); });
+    return;
+  }
   return new Promise((resolve, reject) => {
     doc.querySelectorAll("iframe[data-based-print]").forEach((f) => f.remove());
     const frame = doc.createElement("iframe");
