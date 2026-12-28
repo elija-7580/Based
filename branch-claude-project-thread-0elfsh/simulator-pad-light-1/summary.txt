@@ -1,8 +1,4 @@
 ** TEST BUILD SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testPad]' started.
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:393: error: -[BasedUITests.BasedUITests testPad] : XCTAssertGreaterThan failed: ("19.0") is not greater than ("20.7") - The text does not grow
-Test Case '-[BasedUITests.BasedUITests testPad]' failed (120.931 seconds).
-Test Suite 'BasedUITests' failed at 2026-12-28 10:35:27.472.
-Test Suite 'BasedUITests.xctest' failed at 2026-12-28 10:35:27.473.
-Test Suite 'Selected tests' failed at 2026-12-28 10:35:27.474.
-** TEST EXECUTE FAILED **
+Test Case '-[BasedUITests.BasedUITests testPad]' passed (91.123 seconds).
+** TEST EXECUTE SUCCEEDED **
