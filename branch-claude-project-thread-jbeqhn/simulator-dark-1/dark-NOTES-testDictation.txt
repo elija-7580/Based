@@ -1,0 +1,19 @@
+2026-12-28 03:34:02.339 F  Based[20119:f4f0] [com.friedrich-ulrich.based.next:still] The app stood still for 2.1 s
+2026-12-28 03:34:14.663 F  Based[20119:ec13] [com.friedrich-ulrich.based.next:touch] Touch began at 173,824 after 0 moves on UIButton native-ask
+2026-12-28 03:34:14.786 F  Based[20119:ec13] [com.friedrich-ulrich.based.next:touch] Touch ended at 173,824 after 0 moves on UIButton native-ask
+2026-12-28 03:34:23.407 F  Based[20119:f4f0] [com.friedrich-ulrich.based.next:still] The app stood still for 3.4 s
+2026-12-28 03:34:32.523 F  Based[20119:ec13] [com.friedrich-ulrich.based.next:touch] Touch began at 312,501 after 0 moves on HostingView
+2026-12-28 03:34:45.790 F  Based[20119:ec13] [com.friedrich-ulrich.based.next:touch] Touch began at 312,501 after 0 moves on HostingView
+2026-12-28 03:34:53.834 F  Based[20119:ec13] [com.friedrich-ulrich.based.next:touch] Touch began at 40,501 after 0 moves on HostingUIButton
+2026-12-28 03:34:53.919 F  Based[20119:ec13] [com.friedrich-ulrich.based.next:touch] Touch ended at 40,501 after 0 moves on HostingUIButton
+2026-12-28 03:35:02.389 F  Based[20119:ec13] [com.friedrich-ulrich.based.next:touch] Touch began at 143,441 after 0 moves on _UIContextMenuCellContentView
+2026-12-28 03:35:09.074 F  Based[20119:ec13] [com.friedrich-ulrich.based.next:touch] Touch began at 143,465 after 0 moves on UIStackView
+2026-12-28 03:35:15.886 F  Based[20119:ec13] [com.friedrich-ulrich.based.next:touch] Touch began at 364,100 after 0 moves on _UIButtonBarButton
+2026-12-28 03:35:15.954 F  Based[20119:ec13] [com.friedrich-ulrich.based.next:touch] Touch ended at 364,100 after 0 moves on _UIButtonBarButton
+2026-12-28 03:35:21.849 F  Based[20119:ec13] [com.friedrich-ulrich.based.next:touch] Touch began at 294,84 after 0 moves on CapsuleButton tab-chat
+2026-12-28 03:35:21.937 F  Based[20119:ec13] [com.friedrich-ulrich.based.next:touch] Touch ended at 294,84 after 0 moves on CapsuleButton tab-chat
+2026-12-28 03:35:31.124 F  Based[20119:ec13] [com.friedrich-ulrich.based.next:touch] Touch began at 201,418 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2026-12-28 03:35:31.202 F  Based[20119:ec13] [com.friedrich-ulrich.based.next:touch] Touch ended at 201,418 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2026-12-28 03:35:34.216 F  Based[20119:f4f0] [com.friedrich-ulrich.based.next:still] The app stood still for 2.3 s
+2026-12-28 03:35:39.314 F  Based[20119:ec13] [com.friedrich-ulrich.based.next:touch] Touch began at 314,806 after 0 moves on _UIHostingView<ChatScreen>
+2026-12-28 03:35:44.010 F  Based[20119:ec13] [com.friedrich-ulrich.based.next:touch] Touch began at 362,806 after 0 moves on _UIHostingView<ChatScreen>

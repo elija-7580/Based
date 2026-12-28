@@ -1,0 +1,4 @@
+** TEST BUILD SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testDictation]' started.
+Test Case '-[BasedUITests.BasedUITests testDictation]' passed (155.163 seconds).
+** TEST EXECUTE SUCCEEDED **
