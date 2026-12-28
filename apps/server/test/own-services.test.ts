@@ -8,7 +8,8 @@ import type { AddressInfo } from "node:net";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { addConnection, AgentStore, MAIN_AGENT_ID, type NewConnection } from "@based/brain";
@@ -177,7 +178,8 @@ describe("Eigener Dienst am Based-Server", () => {
   });
 });
 
-const program = { command: process.execPath, args: ["--import", "tsx", fileURLToPath(new URL("./own-program.ts", import.meta.url))], env: { GARDEN: "roses" } };
+// tsx mit vollem Pfad: die CI startet die Tests im Hauptordner, und dort gibt es das Paket nicht.
+const program = { command: process.execPath, args: ["--import", pathToFileURL(createRequire(import.meta.url).resolve("tsx")).href, fileURLToPath(new URL("./own-program.ts", import.meta.url))], env: { GARDEN: "roses" } };
 
 describe("Über den Mac", () => {
   const key = "bridge-key-".padEnd(43, "x");
