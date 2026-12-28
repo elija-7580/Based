@@ -14,6 +14,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,6 +34,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -91,6 +95,7 @@ import com.friedrichulrich.based.model.MenuItem
 import com.friedrichulrich.based.model.read
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.abs
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 val BarHeight = 56.dp
@@ -315,7 +320,12 @@ private fun Way(shell: Shell, back: String?) {
 private fun Capsules(shell: Shell, bars: BarsState, modifier: Modifier) {
     val open = shell.heading ?: bars.tab
     val name = bars.workspace ?: "Workspace"
-    Row(modifier, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+    // With large text they don't fit beside each other. Then the row rolls instead of pressing the open one to a line.
+    val large = largeText()
+    val roll = rememberScrollState()
+    val seen = remember { BringIntoViewRequester() }
+    if (large) LaunchedEffect(open) { delay(300); seen.bringIntoView() }
+    Row(if (large) modifier.horizontalScroll(roll) else modifier, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
         AskedMenu(shell, "places") { act ->
             Box(Modifier.padding(end = 6.dp).size(38.dp).clip(CircleShape).background(palette.desk("sun")).clickable(role = Role.Button, onClick = act)
                 .semantics { contentDescription = "$name, all places"; testTag = "native-places" }, Alignment.Center) { Words(name.take(1).uppercase().ifEmpty { "B" }, style = Type.body.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = palette.ink) }
@@ -324,7 +334,7 @@ private fun Capsules(shell: Shell, bars: BarsState, modifier: Modifier) {
             val on = tab.id == open
             val back by animateColorAsState(if (on) palette.chosen else palette.chosen.copy(alpha = 0f), label = "capsule")
             // The open one takes the room its name needs, the others never share it.
-            Box(if (on) Modifier.weight(1f, false) else Modifier) {
+            Box(if (!on) Modifier else if (large) Modifier.bringIntoViewRequester(seen) else Modifier.weight(1f, false)) {
                 Row(Modifier.shadow(if (on) 5.dp else 0.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.25f), spotColor = Color.Black.copy(alpha = 0.25f)).background(back, CircleShape).clip(CircleShape).clickable(role = Role.Tab) { shell.choose(tab.id) }
                     .semantics { contentDescription = tab.label; selected = on; testTag = "tab-" + tab.id; tab.badge?.let { stateDescription = "$it new" } }
                     .height(38.dp).animateContentSize().padding(horizontal = if (on) 13.dp else 9.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) {

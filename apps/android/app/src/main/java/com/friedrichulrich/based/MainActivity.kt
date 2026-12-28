@@ -325,7 +325,13 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Without bars of ours the workspace goes back as in a browser, and at its beginning Android shows what was there before. */
-    private fun wide() { browser?.takeIf { it.canGoBack() }?.goBack() ?: moveTaskToBack(true) }
+    private fun wide() {
+        val view = browser ?: return
+        // A menu or a dialog goes first, as with the Escape key. One that doesn't listen to it holds nobody.
+        view.evaluateJavascript(TopThing) { open ->
+            if (open == "true") escape() else if (view.canGoBack()) view.goBack() else moveTaskToBack(true)
+        }
+    }
 
     private fun escape() {
         val view = browser ?: return
@@ -485,6 +491,12 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
+        /** Whether a menu, a popover or a dialog lies over the wide workspace. The same one twice in a row doesn't count: it stayed open. */
+        private const val TopThing = "(() => { const all = [...document.querySelectorAll('dialog[open], [popover]:popover-open, [role=menu], [role=dialog], .dbui-popover')]" +
+            ".filter(x => !x.matches('[role=tooltip], [role=status], [role=alert]') && !x.querySelector(':scope > [role=status], :scope > [role=alert]') && x.getClientRects().length);" +
+            "const top = all.at(-1), last = window.__basedBack; window.__basedBack = top && [top, Date.now()];" +
+            "return !!top && !(last && last[0] === top && Date.now() - last[1] < 2000) })()"
+
         fun visit(context: Context, url: Uri) { opens(context, url) }
         /** The same. False when no app took it. */
         fun opens(context: Context, url: Uri): Boolean {

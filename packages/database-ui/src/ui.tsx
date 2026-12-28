@@ -107,6 +107,22 @@ export function Popover({ anchor, onClose, children, label, className, matchWidt
   const host = useMemo(() => topLayerHost(anchor), [anchor]);
   const placed = useRef<{ anchor: Anchor; top: number } | null>(null);
 
+  // 28. 12.: Geht am Tablet die Tastatur auf, wird das Fenster niedriger. Das Popover blieb, wo es war, und die Auswahl
+  // stand hinter der Tastatur (Astra, N024). Jetzt kommt es mit seinem Anker wieder ins Fenster.
+  const [room, setRoom] = useState(0);
+  useEffect(() => {
+    let high = window.innerHeight;
+    const moved = () => {
+      if (window.innerHeight === high) return;
+      high = window.innerHeight;
+      if (anchor instanceof HTMLElement && anchor.isConnected && anchor.getBoundingClientRect().bottom > high) anchor.scrollIntoView({ block: "nearest", inline: "nearest" });
+      placed.current = null;
+      setRoom((n) => n + 1);
+    };
+    window.addEventListener("resize", moved);
+    return () => window.removeEventListener("resize", moved);
+  }, [anchor]);
+
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -139,7 +155,7 @@ export function Popover({ anchor, onClose, children, label, className, matchWidt
     if (left + w > vw - m) left = r.right - w >= m ? r.right - w : Math.max(m, vw - m - w);
     placed.current = { anchor, top };
     setStyle({ top, left, ...(maxHeight !== undefined ? { maxHeight } : {}), ...(matchWidth ? { minWidth: Math.max(r.width, 200) } : {}) });
-  }, [anchor, cover, matchWidth, host, layoutKey]);
+  }, [anchor, cover, matchWidth, host, layoutKey, room]);
 
   // 26. 12.: Wird der Inhalt später breiter (Liste der Datenbanken einer Relation kommt nach), rückt es nach links,
   // statt aus dem Fenster zu ragen.

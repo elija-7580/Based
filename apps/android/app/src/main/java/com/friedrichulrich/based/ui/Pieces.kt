@@ -355,6 +355,8 @@ fun toneOf(colors: Palette, row: RowModel) = when { row.tone == "danger" -> colo
 @Composable
 fun RowLine(row: RowModel, modifier: Modifier = Modifier, lines: Int = 1, lead: Boolean = true, chosen: Boolean = false) {
     val said = if (lead) stateWord(row) else null
+    // Two words fit on a line of large text: three requests all said "Move to Trash: …".
+    val lines = if (largeText()) maxOf(lines, 3) else lines
     Row(modifier, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         if (lead && row.lead != null) LeadView(row.lead)
         row.tint?.let { Box(Modifier.width(4.dp).height(34.dp).background(palette.inks[it] ?: palette.quiet, CircleShape)) }

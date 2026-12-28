@@ -17,7 +17,7 @@ import { PagePickerDialog } from "../../components/MoveDialog.js";
 import { assetsLabel } from "../../assetBridge.js";
 import { BUILD } from "../../shell/bugReport.js";
 import { connectionRefused, SYNC_LABEL, syncText } from "../../shell/syncText.js";
-import { appIdentity, appShellPort, checkForUpdates, isMobileShell, isPhoneApp, isTauri, openExternal, type AppIdentity } from "../../desktop.js";
+import { appIdentity, appShellName, appShellPort, checkForUpdates, isMobileShell, isPhoneApp, isTauri, openExternal, type AppIdentity } from "../../desktop.js";
 import { GIVE_ONCE_URL, SPONSOR_URL } from "../../shell/support.js";
 import { connectSync } from "../../shell/serverChange.js";
 import { liveTextOn } from "../../worker/protocol.js";
@@ -720,7 +720,7 @@ function UpdatesSection() {
   if (!isTauri()) {
     return (
       <Group>
-        {appShellPort() ? <Row label="Based for iPhone" hint="New versions come through TestFlight or the App Store."><Value>{BUILD.version || "Development build"}</Value></Row>
+        {appShellPort() ? <Row label={`Based for ${appShellName()}`} hint={appShellName() === "Android" ? "This is a test version. Install a newer file to update it." : "New versions come through TestFlight or the App Store."}><Value>{BUILD.version || "Development build"}</Value></Row>
           : <Row label="Web app" hint="Reload to get the latest version." />}
       </Group>
     );
