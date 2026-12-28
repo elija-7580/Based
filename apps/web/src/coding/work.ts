@@ -26,9 +26,23 @@ export function useCodingTask(client: StoreClient | undefined, rowID: string | u
   return got && got.rowID === rowID ? got.task : undefined;
 }
 
+/** So lange wartet der Beginn höchstens auf den Abgleich. Ohne Verbindung geht es ohne ihn weiter. */
+const ARRIVE_MS = 5_000;
+
+/**
+ * Lokale Änderungen gehen erst nach einer kurzen Pause hinaus. Der Server gibt dem Agenten die Werkzeuge des Workspaces
+ * aber nur für eine Aufgabe, die er schon kennt, und entscheidet das beim Anlegen der Sitzung für ihre ganze Dauer.
+ */
+async function taskArrives(client: StoreClient): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([client.syncNow().catch(() => undefined), new Promise<void>((r) => { timer = setTimeout(r, ARRIVE_MS); })]);
+  clearTimeout(timer);
+}
+
 /** Sitzung anlegen, an der Aufgabe eintragen und mit ihrem Text beginnen. Rückgabe: Kennung der Sitzung, wenn sie läuft. */
 export async function startCodingOnTask(client: StoreClient, model: CodingModel, input: { agent: string; cwd: string; worktree?: boolean; account?: string }, rowID: string, instructions: string): Promise<string | undefined> {
   const runID = makeRecordID();
+  await taskArrives(client);
   const s = await model.create({ ...input, work: { rowID, runID } });
   if (!s || s.state === "failed") return undefined;
   const { brief } = await client.agents<{ brief: string }>({
