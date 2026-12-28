@@ -725,6 +725,17 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    // Nach einem Klick liegt der Fokus auf dem Kästchen der Zeile: Löschen und Duplizieren gelten auch von dort der Auswahl.
+    if (selected.size && !locked && (e.target as HTMLElement).matches(".dbui-row-check") && !e.altKey && !e.shiftKey
+      && (["Delete", "Backspace"].includes(e.key) || ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "d"))) {
+      e.preventDefault();
+      if (!e.repeat) rowAction.current("", e.key.toLowerCase() === "d" ? "duplicate" : "delete", true);
+      // Das Kästchen geht mit seiner Zeile: weiter in der Tabelle, ohne dass eine Zelle aktiv wird.
+      focusByPointer.current = true;
+      e.currentTarget.focus({ preventScroll: true });
+      focusByPointer.current = false;
+      return;
+    }
     if (e.target !== e.currentTarget) return;
     if (startEntry && e.key === "Enter" && !e.metaKey && !e.ctrlKey && !e.altKey) {
       e.preventDefault();

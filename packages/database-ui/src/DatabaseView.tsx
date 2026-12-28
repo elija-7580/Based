@@ -719,7 +719,7 @@ function Inner({ startView, historyEntry, createRowRef, blockID, viewID, onViewC
       <div ref={body} className="dbui-body" role="tabpanel" aria-label={active.name} data-view-type={shown.type} data-phone-rows={phone ? "" : undefined}>
         {setup === active.id && !system && <span data-native-back=""><BasedButton label="Done" variant="primary" onClick={() => setSetup(undefined)} /></span>}
         <TableHistoryContext.Provider value={!inline && shown.type === "table" ? history : null}>
-          <RowNoun.Provider value={noun}><ClearSearch.Provider value={clearSearch}><PhoneRows.Provider value={!!phone}>{system ? <SystemView key={active.id} view={shown} search={search} onSearch={setSearch} entry={entry} onView={select} place={place} onPlace={setPlace}
+          <RowNoun.Provider value={noun}><ClearSearch.Provider value={search ? clearSearch : undefined}><PhoneRows.Provider value={!!phone}>{system ? <SystemView key={active.id} view={shown} search={search} onSearch={setSearch} entry={entry} onView={select} place={place} onPlace={setPlace}
             views={views.map((v) => ({ id: v.id, name: phoneViewName(v, active, shown.type), type: v.id === active.id ? shown.type : v.type, on: v.id === active.id }))}
             tools={[
               // Fragen und Widgets legt man im Web an und ordnet sie dort; „Done“ führt zurück.
