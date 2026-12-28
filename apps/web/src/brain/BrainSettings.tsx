@@ -174,22 +174,30 @@ function MemoriesSection({ client: store, state, navigate }: SettingsSectionProp
     reload();
   };
   const learnedHint = learned.count === 0
-    ? "Nothing yet. What Based learns shows up here and in the Memories database, each with the page it came from."
+    ? "Nothing yet. Your writing style shows up here once there is enough text you wrote yourself."
     : `${learned.review > 0 ? `${learned.review} private ${learned.review === 1 ? "topic waits" : "topics wait"} as “To review” and ${learned.review === 1 ? "is" : "are"} not used yet. ` : ""}Each memory links the page it came from.`;
   return (
     <Group>
       {ai ? (
         <Switch
-          label="Suggest memories from chats"
-          description="After an answer, the chat model proposes up to three facts you stated about yourself. Nothing is saved until you click Save. Costs one short model call per answer."
+          label="Remember what I decide"
+          description="When you decide something in a chat or say how you want it, Based saves it and tells you, with Undo. Chats and agents then follow it instead of asking again. If you change your mind, the new decision replaces the old one. Costs one short model call per message that sounds like a decision."
+          value={settings.memories.decide !== false} onChange={(on) => brainSettings().update((s) => ({ ...s, memories: { ...s.memories, decide: on } }))}
+          labelPosition="start" labelSpacing="spread" width="100%"
+        />
+      ) : null}
+      {ai ? (
+        <Switch
+          label="Suggest other facts from chats"
+          description="After an answer, the chat model also proposes facts about you, your work and people. Nothing is saved until you click Save. Costs one short model call per answer."
           value={settings.memories.suggest} onChange={(on) => brainSettings().update((s) => ({ ...s, memories: { ...s.memories, suggest: on } }))}
           labelPosition="start" labelSpacing="spread" width="100%"
         />
       ) : null}
       {ai ? (
         <Switch
-          label="Learn from my notes"
-          description="Based reads pages and voice notes a few minutes after you stop editing them and remembers who you are, what you work on and how you write. Ask AI then writes in your voice. Private topics wait in Memories as “To review”. Costs one short model call per edited page, at most 12 an hour. Turn it off to pause."
+          label="Learn how I write"
+          description="Once a week, Based reads samples of what you wrote and notes your style, so Ask AI writes in your voice. It does not save facts from your pages; chats and agents find those by searching. Costs one short model call a week."
           value={settings.memories.learn === true} onChange={(on) => brainSettings().update((s) => ({ ...s, memories: { ...s.memories, learn: on } }))}
           labelPosition="start" labelSpacing="spread" width="100%"
         />
@@ -268,4 +276,4 @@ function AnywhereSection(_: SettingsSectionProps) {
 registerSettingsSection({ id: "brain-skills", page: "agent-skills", title: "Skills", order: 20, component: SkillsSection, provides: ["Skills"], keywords: ["Import skills", "Agent Brain"] });
 registerSettingsSection({ id: "brain-privacy", page: "agent-privacy", title: "Privacy", order: 30, ai: true, component: PrivacySection, keywords: ["Redact", "What to redact"] });
 if (anywhereAvailable()) registerSettingsSection({ id: "brain-anywhere", page: "agents", title: "Write anywhere", order: 45, ai: true, component: AnywhereSection, keywords: ["Write anywhere on this Mac", "Shortcut", "Accessibility"] });
-registerSettingsSection({ id: "brain-memories", page: "agent-memories", title: "Memories", order: 40, component: MemoriesSection, keywords: ["Saved memories", "Learn from my notes", "Writing style"] });
+registerSettingsSection({ id: "brain-memories", page: "agent-memories", title: "Memories", order: 40, component: MemoriesSection, keywords: ["Saved memories", "Remember what I decide", "Decisions", "Learn how I write", "Writing style"] });

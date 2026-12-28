@@ -83,54 +83,44 @@ function DailySchedule({ client, account }: Pick<Props, "client" | "account">) {
 
 function ReviewPanel({ client, store, account }: Props) {
   const [tab, setTab] = useState("batch");
-  const [rows, setRows] = useState<ReplyReview[]>([]);
+  const [loaded, setRows] = useState<ReplyReview[]>([]);
   const [more, setMore] = useState(false);
-  const [index, setIndex] = useState(0);
-  const [busy, setBusy] = useState(true);
-  const [error, setError] = useState("");
+  const [at, setIndex] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [failure, setError] = useState("");
   const [info, setInfo] = useState("");
   const [refresh, setRefresh] = useState(0);
   const [confirm, setConfirm] = useState(false);
   // Die Änderungen liegen im Mail-Speicher: Schließen und Kontowechsel bauen dieses Fenster neu auf.
   const [edits, setEdits] = useState<Record<string, string>>(() => Object.fromEntries(store.reviewEdits));
-  const [slots, setSlots] = useState<Record<string, ReviewSend["signature"]>>({});
+  const [slots, setSlots] = useState<Record<string, ReviewSend["signature"]>>(() => Object.fromEntries(store.reviewSlots));
+  useSyncExternalStore(store.subscribe, store.getState);
   const defaultSlot = signatureSlot(account, "reply");
-  const item = rows[index];
+  // Was schon hinausging, bietet auch eine ältere Antwort des Servers nicht noch einmal an.
+  const rows = loaded.filter(r => !store.reviewSends.get(r.messageId)?.sent), index = Math.max(0, Math.min(at, rows.length - 1));
+  const item = rows[index], going = item && store.reviewSends.get(item.messageId);
+  const busy = loading || !!going?.busy, uncertain = !!(item?.uncertain || going?.uncertain), error = failure || going?.error;
   const signature = item && slots[item.messageId] || (account[defaultSlot] ? defaultSlot : "none");
   const sign = signature !== "none" ? account[signature] : undefined;
   const text = item ? edits[item.messageId] ?? item.text : "";
   useEffect(() => {
     let live = true;
-    setBusy(true); setError("");
+    setLoading(true); setError("");
     void store.mailApi().then(async api => {
       if (!api?.reviewBatch) throw new Error(upgrade);
       const batch = await api.reviewBatch(account.id);
       if (live) { setRows(batch.rows); setMore(batch.more); setIndex(0); }
     }).catch(e => { if (live) setError((e as { status?: number })?.status === 404 ? upgrade : reason(e)); })
-      .finally(() => { if (live) setBusy(false); });
+      .finally(() => { if (live) setLoading(false); });
     return () => { live = false; };
   }, [account.id, store, refresh]);
 
   async function finish(send: boolean) {
     if (!item || busy) return;
-    setConfirm(false); setBusy(true); setError(""); setInfo("");
-    try {
-      const api = await store.mailApi();
-      if (!api?.sendReviewed || !api.dismissReply) throw new Error(upgrade);
-      if (send) {
-        await api.sendReviewed({ messageId: item.messageId, text, signature });
-        setInfo("Sent to " + item.to.address + ".");
-      } else {
-        await api.dismissReply(item.messageId);
-        setInfo("Suggestion dismissed. Your email is unchanged.");
-      }
-      store.reviewEdits.delete(item.messageId);
-      setRows(rows.filter(r => r !== item));
-      setIndex(Math.max(0, Math.min(index, rows.length - 2)));
-    } catch (e) {
-      setError(reason(e) + (send ? " Check Sent before trying again." : ""));
-      if (send) setRows(rows.map(r => r === item ? { ...r, uncertain: true } : r));
-    } finally { setBusy(false); }
+    setConfirm(false); setError(""); setInfo("");
+    if (!await store.finishReview(item.messageId, send ? { text, signature } : undefined)) return;
+    setInfo(send ? "Sent to " + item.to.address + "." : "Suggestion dismissed. Your email is unchanged.");
+    setRows(rs => rs.filter(r => r !== item));
   }
 
   return <>
@@ -149,15 +139,15 @@ function ReviewPanel({ client, store, account }: Props) {
           <h3 className="t-section">{item.subject}</h3>
           <p className="t-desc">{item.from.address} · {new Date(item.date).toLocaleString()}</p>
           <blockquote className="mail-review-source" tabIndex={0}>{item.source}</blockquote>
-          <BasedTextArea label={"Reply to " + item.to.address} rows={6} maxLength={REVIEW_MAX} disabled={busy || item.uncertain}
+          <BasedTextArea label={"Reply to " + item.to.address} rows={6} maxLength={REVIEW_MAX} disabled={busy || uncertain}
             value={text} onChange={value => { store.reviewEdits.set(item.messageId, value); setEdits({ ...edits, [item.messageId]: value }); }} />
           <BasedPicker label="Signature" value={signature} options={[{ id: "none", label: "No signature" }, ...SIGNATURE_CONTEXTS.filter(({ id }) => account[id])]}
-            onChange={id => { if (!busy) setSlots({ ...slots, [item.messageId]: id as ReviewSend["signature"] }); }} />
+            onChange={id => { if (busy) return; store.reviewSlots.set(item.messageId, id as ReviewSend["signature"]); setSlots({ ...slots, [item.messageId]: id as ReviewSend["signature"] }); }} />
           {sign?.html ? <SignatureFrame title="Signature" html={sign.html} /> : sign && <p className="mail-signature-text">{sign.text}</p>}
-          {item.uncertain && <p role="alert">Delivery is uncertain. Check Sent before replying manually. Automatic retry is disabled.</p>}
+          {uncertain && <p role="alert">Delivery is uncertain. Check Sent before replying manually. Automatic retry is disabled.</p>}
           <div className="mail-review-tools">
             <BasedButton label="Dismiss" variant="ghost" disabled={busy} onClick={() => void finish(false)} />
-            <BasedButton label="Send reply…" variant="primary" disabled={busy || !text.trim() || item.uncertain} onClick={() => setConfirm(true)} />
+            <BasedButton label="Send reply…" variant="primary" disabled={busy || !text.trim() || uncertain} onClick={() => setConfirm(true)} />
           </div>
           <BasedConfirm open={confirm} onClose={() => setConfirm(false)} title={"Send to " + item.to.address + "?"}
             description={"From " + account.email + " · " + item.subject + ". Only this reply will be sent."}

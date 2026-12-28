@@ -1,5 +1,5 @@
 // BSD-163: das „Agent Brain“ als echte Based-Datenbanken im Workspace (wie Swift `BrainStore`): eine Seite
-// „Agent Brain“ mit „About me“, der Datenbank „Memories“ (Type: Profile/Preference/Work/People/Notes) und „Skills“
+// „Agent Brain“ mit „About me“, der Datenbank „Memories“ (Type: Decision/Profile/Preference/Work/People/Notes) und „Skills“
 // (Description, Enabled, Frontmatter; Rumpf = SKILL.md-Anweisungen, weitere Dateien = Unterseiten mit einem
 // Codeblock). Synct wie alles andere. Die Teile sind gegen Löschen geschützt („Agent Brain can't be deleted“):
 // `protectedIDs` für Papierkorb/Endgültig-Löschen und `repair()`, das Weggeräumtes zurückholt.
@@ -13,7 +13,8 @@ import {
   type Block, type BlockProps, type MarkdownBlock, type PropertyValue, type Tx, type WorkspaceStore,
 } from "@based/core";
 import { decodeSkill, encodeSkill, isTextData, skillFileLanguage, type SkillDocument, type SkillFolder } from "../skills/codec.js";
-import { MEMORY_KINDS, MEMORY_STATUSES, normalizedWords, similarTitles, type MemoryKind, type MemoryRecord, type MemoryStatus, type MemorySuggestion } from "../memory/suggestions.js";
+import { MEMORY_KINDS, MEMORY_STATUSES, factText, normalizedWords, similarTitles, type MemoryKind, type MemoryRecord, type MemoryStatus } from "../memory/suggestions.js";
+import { isStanding } from "../memory/decisions.js";
 import { isLearned, LEARNED_PREFIX, STYLE_TITLE } from "../memory/learn.js";
 import { tokenize } from "../semantic/text.js";
 
@@ -552,7 +553,27 @@ export class AgentBrain {
     const author = row.props?.memoryAgentID;
     const by = typeof author === "string" ? author : savedByID(body);
     const app = row.props?.memoryApp;
-    return { id: row.id, title: titleOf(this.store, row.id), kind, body, status: this.statusOf(row, db), ...(about.length ? { about } : {}), ...(by ? { by } : {}), ...(typeof app === "string" && app ? { app } : {}) };
+    const own = !by && !app && this.isOwn(row, body);
+    return { id: row.id, title: titleOf(this.store, row.id), kind, body, status: this.statusOf(row, db), ...(about.length ? { about } : {}), ...(by ? { by } : {}), ...(typeof app === "string" && app ? { app } : {}), ...(own ? { own } : {}), createdAt: row.createdAt };
+  }
+
+  /**
+   * Eigene Worte des Nutzers? Neue Zeilen sagen es selbst (`memoryOrigin`). Ältere: vom Nutzer angelegt oder im Chat
+   * bestätigt, also ohne `memoryAgentID` (die setzt nur `remember`) und nicht aus einer Seite gelernt. Hat ein Agent den
+   * Text geschrieben oder geändert (`origin`), ist es nicht mehr das Wort des Nutzers.
+   */
+  private isOwn(row: Block, body: string): boolean {
+    if (row.origin === "ai" || row.origin === "mixed") return false;
+    if (row.props?.memoryOrigin !== undefined) return row.props.memoryOrigin === "user";
+    return row.props?.memoryAgentID === undefined && !isLearned(body);
+  }
+
+  /** Was der Nutzer selbst entschieden hat oder mag und noch gilt (memory/decisions.ts). */
+  standing(): MemoryRecord[] {
+    const db = this.find()?.memoriesDB;
+    const page = db && this.store.databases.get(db)?.blockID;
+    if (!page || isTrashed(this.store, page)) return [];
+    return this.memories().filter(isStanding);
   }
 
   /** Status je Memory, ohne ihre Texte zu lesen (Abruf: die Texte braucht er nur für die gefundenen). */
@@ -678,46 +699,67 @@ export class AgentBrain {
     return { id, outcome: "saved", status, title };
   }
 
-  /** Memory speichern – NUR nach Bestätigung des Nutzers aufrufen. Ähnlicher Titel → an diese Memory anhängen. */
-  saveMemory(m: { title: string; kind: MemoryKind; body: string; updates?: string | undefined; source?: string | undefined }): string {
+  /**
+   * Das Wort des Nutzers ablegen: eine Zeile je Entscheidung, nie an eine andere angehängt. `replaces` ist damit überholt
+   * und bleibt als „Superseded“ stehen. Steht dieselbe Aussage schon als seine da, kommt nichts dazu; hatte sie ein Agent
+   * notiert, tritt sein eigenes Wort an ihre Stelle.
+   */
+  saveOwn(m: { title: string; kind: MemoryKind; body: string; replaces?: string | undefined }): { id: string; replacedID?: string; duplicate?: boolean } {
+    const db = this.ensure().memoriesDB;
+    const text = factText(m.body);
+    const active = this.activeMemories();
+    // Doppelt ist nur derselbe Wortlaut: „immer“ und „nie“ unterscheiden sich in einem Wort.
+    const known = active.find((x) => x.own && x.id !== m.replaces && normalizedWords(factText(x.body)) === normalizedWords(text));
+    const old = active.find((x) => x.id === m.replaces) ?? (known ? undefined : active.find((x) => !x.own && !x.by && sameFact(factText(x.body) || x.title, text)));
+    const retire = () => { if (old) this.setMemoryStatus(old.id, "Superseded"); };
+    if (known) {
+      retire();
+      return { id: known.id, duplicate: true, ...(old ? { replacedID: old.id } : {}) };
+    }
+    const values = { ...this.selectValue(db, "Type", m.kind, MEMORY_KINDS), ...this.selectValue(db, "Status", "Active", MEMORY_STATUSES) };
+    const id = addRow(this.store, db, { title: m.title, values })!;
+    this.store.transact("New memory", (tx) => {
+      tx.update(id, (row) => { row.props = { ...row.props, memoryAgentID: "", memoryOrigin: "user" } as BlockProps; });
+      this.putMarkdown(tx, id, m.body, "end", true);
+    });
+    retire();
+    return { id, ...(old ? { replacedID: old.id } : {}) };
+  }
+
+  /** Eine ungefragt gemerkte Entscheidung zurücknehmen: sie geht in den Papierkorb, was sie überholt hat, gilt wieder. */
+  undoOwn(id: string, replacedID?: string): boolean {
+    if (!this.isMemory(id)) return false;
+    const gone = trashPages(this.store, [id]).length > 0;
+    if (replacedID && this.isMemory(replacedID)) this.setMemoryStatus(replacedID, "Active");
+    return gone;
+  }
+
+  /**
+   * Memory speichern – NUR nach Bestätigung des Nutzers aufrufen. Ähnlicher Titel → an diese Memory anhängen;
+   * eine Entscheidung bekommt immer ihre eigene Zeile, und mit `replaces` ist die alte überholt.
+   */
+  saveMemory(m: { title: string; kind: MemoryKind; body: string; updates?: string | undefined; replaces?: string | undefined }): string {
+    if (m.replaces !== undefined || m.kind === "Decision") return this.saveOwn(m).id;
     const ids = this.ensure();
     const db = ids.memoriesDB;
     const existing = (m.updates && this.memories().find((x) => x.id === m.updates)) || this.memories().find((x) => similarTitles(x.title, m.title));
-    // `source` (gelernt aus einer Seite): Verknüpfung, damit man sieht, woher es kommt – und es wieder vergessen kann.
-    const from = m.source ? this.learnedLine(m.source) : undefined;
-    const body = from ? `${m.body}\n\n${from}` : m.body;
     if (existing) {
-      this.store.transact("Update memory", (tx) => this.putMarkdown(tx, existing.id, body, "end", true));
+      this.store.transact("Update memory", (tx) => this.putMarkdown(tx, existing.id, m.body, "end", true));
       return existing.id;
     }
-    const values: Record<string, PropertyValue> = {};
-    const pid = this.propID(db, "Type");
-    if (pid) {
-      const opt = this.store.databases.get(db)?.properties.find((p) => p.id === pid)?.options?.find((o) => o.name === m.kind)?.id ?? addOption(this.store, db, pid, m.kind);
-      if (opt) values[pid] = { select: { _0: opt } } as PropertyValue;
-    }
+    const values = this.selectValue(db, "Type", m.kind, MEMORY_KINDS);
     const id = addRow(this.store, db, { title: m.title, values })!;
-    this.store.transact("New memory", (tx) => this.putMarkdown(tx, id, body, "end", true));
+    this.store.transact("New memory", (tx) => {
+      tx.update(id, (row) => { row.props = { ...row.props, memoryOrigin: "user" } as BlockProps; });
+      this.putMarkdown(tx, id, m.body, "end", true);
+    });
     return id;
   }
 
   /**
-   * Aus Notizen Gelerntes ablegen (memory/learn.ts) – ohne Nachfrage, deshalb: Heikles nur als „To review“ (zählt
-   * erst nach Freigabe), alles andere wie `saveMemory`, mit der Seite als Quelle.
+   * Memories, die das Lernen aus Notizen angelegt oder ergänzt hat (Zeile „Learned from: …“, bis 28.12.2026), dazu der
+   * Schreibstil.
    */
-  saveLearned(m: MemorySuggestion, source?: string): string {
-    if (!m.sensitive) return this.saveMemory({ title: m.title, kind: m.kind, body: m.body, updates: m.updates, source });
-    const from = source ? this.learnedLine(source) : undefined;
-    return this.remember({ fact: `${m.title}: ${m.body}`, kind: m.kind, review: true, detail: from ?? LEARNED_PREFIX + " your notes" }).id;
-  }
-
-  private learnedLine(source: string): string | undefined {
-    const src = this.store.blocks.get(source);
-    if (!src || (src.type !== "page" && src.type !== "databasePage")) return undefined;
-    return `${LEARNED_PREFIX} [${(titleOf(this.store, src.id) || "Untitled").replace(/[[\]]/g, "")}](${PAGE_LINK}${src.id})`;
-  }
-
-  /** Memories, die das Lernen aus Notizen angelegt oder ergänzt hat (Zeile „Learned from: …“), dazu der Schreibstil. */
   learnedMemories(): MemoryRecord[] {
     return this.memories().filter((m) => m.status !== "Superseded" && (isLearned(m.body) || normalizedWords(m.title) === normalizedWords(STYLE_TITLE)));
   }
