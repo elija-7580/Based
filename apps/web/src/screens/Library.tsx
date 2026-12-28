@@ -27,6 +27,7 @@ import { BasedConfirm, BasedEmpty, BasedIconButton, BasedToolbar, BasedField, Sy
 import { systemUI, type MenuEntry } from "@based/ui/native";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import { MoveDialog } from "../components/MoveDialog.js";
+import { LoadFailure } from "../shell/useSnapshot.js";
 import { Icon, type IconName } from "../icons.js";
 import { keepItems, lastItems } from "./libraryItems.js";
 import { lastStep, subscribeSteps, trashedOf } from "../shell/pageUndo.js";
@@ -94,6 +95,9 @@ interface Props {
   onSwitch?: (to: "drive" | "customers" | "library" | "graph" | "meetings") => void;
 }
 
+/** Alle Sammelaktionen teilen sich einen Platz: Zwei zugleich gälten derselben Auswahl. */
+const BULK = "bulk";
+
 export const Library = guarded("Library", LibraryContent);
 function LibraryContent({ client, state, onOpenPage, onSwitch, onNewPage }: Props) {
   const sideShown = useAreaSidebarShown();
@@ -119,6 +123,7 @@ function LibraryContent({ client, state, onOpenPage, onSwitch, onNewPage }: Prop
   const [notice, setNotice] = useState<string | undefined>();
   const anchor = useRef<string | undefined>(undefined);
   const height = useMemo(rowHeight, []);
+  const readOnly = state.status.state === "readonly";
 
   // Einträge laden und bei Änderungen der Struktur oder der Titel nachladen (kurz gesammelt).
   useEffect(() => {
@@ -164,7 +169,7 @@ function LibraryContent({ client, state, onOpenPage, onSwitch, onNewPage }: Prop
     setSection(undefined);
     setSameTitle(false);
     setFavoritesOnly(false);
-    setSelected(new Set());
+    clearSelection();
   };
   useEffect(() => { if (items && type.startsWith("type:") && !custom) setType(DEFAULT_TYPE); }, [custom, type, items]);
 
@@ -181,9 +186,9 @@ function LibraryContent({ client, state, onOpenPage, onSwitch, onNewPage }: Prop
   const filtered = text.trim() !== "" || type !== DEFAULT_TYPE || activeSection !== undefined || favoritesOnly || sameTitle;
 
   const toggle = useCallback((id: string, range: boolean) => {
+    const a = anchor.current;
     setSelected((prev) => {
       const next = new Set(prev);
-      const a = anchor.current;
       if (range && a !== undefined && a !== id) {
         const i = rows.findIndex((r) => r.id === a), j = rows.findIndex((r) => r.id === id);
         if (i >= 0 && j >= 0) {
@@ -198,6 +203,9 @@ function LibraryContent({ client, state, onOpenPage, onSwitch, onNewPage }: Prop
     anchor.current = id;
   }, [rows]);
 
+  /** Auch der Ausgangspunkt für Umschalt ist weg (Astra, E14-026). */
+  const clearSelection = () => { anchor.current = undefined; setSelected(new Set()); };
+
   const clearFilters = () => {
     setType(DEFAULT_TYPE);
     setSection(undefined);
@@ -207,19 +215,24 @@ function LibraryContent({ client, state, onOpenPage, onSwitch, onNewPage }: Prop
 
   // Läuft eine Sammelaktion, steht das sofort da (bei Tausenden Seiten dauert sie spürbar); Knöpfe sind solange aus.
   const [working, setWorking] = useState<string | undefined>();
-  const run = async (label: string, f: () => Promise<unknown>, keepSelection = false, progress?: string) => {
-    if (working) return;
+  /** Was gerade läuft. Dasselbe geht nicht zweimal hinaus, auch nicht im selben Augenblick (Astra, 27.12.2026, E14-008). */
+  const going = useRef(new Set<string>());
+  const once = async (key: string, f: () => Promise<void>) => {
+    if (readOnly || going.current.has(key)) return;
+    going.current.add(key);
+    try { await f(); } finally { going.current.delete(key); }
+  };
+  const run = (key: string, label: string, f: () => Promise<unknown>, progress?: string) => once(key, async () => {
     if (progress) setWorking(progress);
     try {
       await f();
       setNotice(label);
-      if (!keepSelection) setSelected(new Set());
     } catch (e) {
       setNotice(e instanceof Error ? e.message : String(e));
     } finally {
       if (progress) setWorking(undefined);
     }
-  };
+  });
   const n = ids.length;
   // Audit A04: Ausgewähltes, das der Filter gerade versteckt, wird genannt – Aktionen gelten sonst unbemerkt auch dafür.
   const hidden = n - selectedRows.length;
@@ -231,14 +244,14 @@ function LibraryContent({ client, state, onOpenPage, onSwitch, onNewPage }: Prop
   const [confirmHidden, setConfirmHidden] = useState(false);
   const trash = () => (hidden > 0 ? setConfirmHidden(true) : void trashNow());
   // Die Meldung zählt, was wirklich ging: Geschütztes oder ein Fehler bleibt ausgewählt, den Grund sagt der Hinweis dazu.
-  const moveToTrash = async (list: readonly string[]) => {
-    if (working) return;
+  const moveToTrash = (list: readonly string[], key = BULK) => once(key, async () => {
     setWorking(`Moving ${things(list.length)} to Trash…`);
     const done = await trashedOf(client, list);
     setNotice(done.length ? `Moved ${things(done.length)} to Trash.` : undefined);
-    if (done.length) setSelected((prev) => new Set(done.length < list.length ? [...prev].filter((id) => !done.includes(id)) : []));
+    // Nur das Verschobene: Was man inzwischen neu gewählt hat, bleibt gewählt (Astra, E14-027).
+    if (done.length) setSelected((prev) => new Set([...prev].filter((id) => !done.includes(id))));
     setWorking(undefined);
-  };
+  });
   const trashNow = () => moveToTrash(ids);
 
   const typeItems: DropdownMenuOption[] = TYPE_FILTERS.map((t) => ({ id: t.id, label: t.label, icon: type === t.id ? check : none, onClick: () => setType(t.id) }));
@@ -264,7 +277,7 @@ function LibraryContent({ client, state, onOpenPage, onSwitch, onNewPage }: Prop
     rows,
     open: i => onOpenPage(rows[i]!.id),
     select: (i, range) => toggle(rows[i]!.id, range),
-    clear: () => { anchor.current = undefined; setSelected(new Set()); },
+    clear: clearSelection,
   });
   const now = new Date();
   const renderRow = (i: number, style: CSSProperties) => {
@@ -277,8 +290,9 @@ function LibraryContent({ client, state, onOpenPage, onSwitch, onNewPage }: Prop
     };
     return (
       <div role="listitem" aria-label={item.title} className={"lib-row" + (isSelected ? " selected" : "")} style={style} data-id={item.id} data-object={objectAttr("page", item.id)} onClick={onRowClick}>
-        <span className="lib-check" onClick={(e) => { if (e.shiftKey) { e.preventDefault(); toggle(item.id, true); } }}>
-          <CheckboxInput label={`Select ${item.title}`} isLabelHidden value={isSelected} onChange={() => toggle(item.id, false)} />
+        {/* Umschalt = Bereich. Nur hier: Ein eigener Klick daneben schaltete die Zeile zweimal, sie blieb ungewählt (E14-026). */}
+        <span className="lib-check">
+          <CheckboxInput label={`Select ${item.title}`} isLabelHidden value={isSelected} onChange={(_, e) => toggle(item.id, (e.nativeEvent as unknown as globalThis.MouseEvent).shiftKey === true)} />
         </span>
         <span className="lib-icon" aria-hidden="true"><IconView icon={item.icon} fallback={<Icon name={KIND_ICON[item.kind]} size={16} />} /></span>
         <button {...keys.titleProps(i)} type="button" className="lib-title link-button" title={item.parentID ? `${item.title} (in ${item.location})` : item.title} onClick={() => onOpenPage(item.id)}>
@@ -298,7 +312,6 @@ function LibraryContent({ client, state, onOpenPage, onSwitch, onNewPage }: Prop
   };
 
   const total = filtered ? items?.length ?? 0 : rows.length;
-  const readOnly = state.status.state === "readonly";
   const system = nativeScreens();
   // Das Suchfeld von iOS fängt leer an: eine gemerkte Suche bliebe dort unsichtbar.
   useEffect(() => { if (system) setText(""); }, [system]);
@@ -328,13 +341,13 @@ function LibraryContent({ client, state, onOpenPage, onSwitch, onNewPage }: Prop
     {managing ? <LibraryTypes client={client} sources={sources} readOnly={readOnly}
       onClose={() => setManaging(false)} onOpen={onOpenPage} onFilter={filterType}
       onChange={() => setRevision(r => r + 1)} /> : null}
-    <BasedConfirm open={confirmHidden && n > 0} title={`Move ${things(n)} to Trash?`}
+    <BasedConfirm open={confirmHidden && n > 0 && !readOnly} title={`Move ${things(n)} to Trash?`}
       description={`${hidden === n ? "All of them are" : `${hidden} of them ${hidden === 1 ? "is" : "are"}`} hidden by your search or filter right now. You can restore them from the Trash.`}
       actionLabel="Move to Trash" onClose={() => setConfirmHidden(false)} onConfirm={() => { setConfirmHidden(false); void trashNow(); }} />
-    {moving && state.outline ? (
-      <MoveDialog client={client} state={state} ids={ids} onClose={() => { setMoving(false); if (system) setSelected(new Set()); }} onMoved={(t) => {
+    {moving && !readOnly && state.outline ? (
+      <MoveDialog client={client} state={state} ids={ids} onClose={() => { setMoving(false); if (system) clearSelection(); }} onMoved={(t) => {
         setNotice(`Moved ${things(n)} to ${t.label}.`);
-        setSelected(new Set());
+        clearSelection();
       }} />
     ) : null}
   </>;
@@ -348,10 +361,10 @@ function LibraryContent({ client, state, onOpenPage, onSwitch, onNewPage }: Prop
           type={pick(type, typeItems)} place={pick(activeSection ?? "any", locationItems)} sort={pick(sort, sortItems.slice(0, SORTS.length))} order={pick(ascending ? "asc" : "desc", sortItems.slice(SORTS.length))}
           favorites={{ on: favoritesOnly, toggle: () => setFavoritesOnly(!favoritesOnly) }} onArea={onSwitch}
           onSearch={setText} onOpen={onOpenPage} onClear={() => { setText(""); clearFilters(); }} onRefresh={() => client.syncNow()}
-          onFavorite={(i) => void run(i.favorite ? "Removed from Favorites." : "Added to Favorites.", () => client.command({ op: "favorite", ids: [i.id], on: !i.favorite }))}
-          onDuplicate={(id) => void run("Duplicated 1 item.", () => client.command({ op: "duplicate", ids: [id] }))}
+          onFavorite={(i) => void run("favorite " + i.id, i.favorite ? "Removed from Favorites." : "Added to Favorites.", () => client.command({ op: "favorite", ids: [i.id], on: !i.favorite }))}
+          onDuplicate={(id) => void run("duplicate " + id, "Duplicated 1 item.", () => client.command({ op: "duplicate", ids: [id] }))}
           onMove={(id) => { setSelected(new Set([id])); setMoving(true); }}
-          onTrash={(id) => void moveToTrash([id])} />
+          onTrash={(id) => void moveToTrash([id], "trash " + id)} />
         {dialogs}
       </div>
     );
@@ -394,16 +407,16 @@ function LibraryContent({ client, state, onOpenPage, onSwitch, onNewPage }: Prop
           className="lib-bulk"
           startContent={
             <>
-              <IconButton label="Clear selection" variant="ghost" icon={<Icon name="close" size={16} />} onClick={() => setSelected(new Set())} />
+              <IconButton label="Clear selection" variant="ghost" icon={<Icon name="close" size={16} />} onClick={clearSelection} />
               <strong data-testid="library-selected">{working ?? (hidden > 0 ? `${n} selected · ${hidden} hidden by filter` : `${n} selected`)}</strong>
               {hidden > 0 && !working ? <Button label="Only visible" variant="ghost" onClick={() => setSelected(new Set(selectedRows.map((r) => r.id)))} /> : null}
             </>
           }
-          endContent={
+          endContent={readOnly ? undefined :
             <>
-              <Button label="Move to…" variant="ghost" icon={<Icon name="move" size={16} />} onClick={() => setMoving(true)} />
-              <Button label="Duplicate" variant="ghost" icon={<Icon name="duplicate" size={16} />} onClick={() => void run(`Duplicated ${things(n)}.`, () => client.command({ op: "duplicate", ids }), true)} />
-              <Button label={allFavorite ? "Remove from Favorites" : "Add to Favorites"} variant="ghost" icon={<Icon name="star" size={16} />} onClick={() => void run(allFavorite ? `Removed ${things(n)} from Favorites.` : `Added ${things(n)} to Favorites.`, () => client.command({ op: "favorite", ids, on: !allFavorite }), true)} />
+              <Button label="Move to…" variant="ghost" icon={<Icon name="move" size={16} />} isDisabled={working !== undefined} onClick={() => setMoving(true)} />
+              <Button label="Duplicate" variant="ghost" icon={<Icon name="duplicate" size={16} />} isDisabled={working !== undefined} onClick={() => void run(BULK, `Duplicated ${things(n)}.`, () => client.command({ op: "duplicate", ids }), `Duplicating ${things(n)}…`)} />
+              <Button label={allFavorite ? "Remove from Favorites" : "Add to Favorites"} variant="ghost" icon={<Icon name="star" size={16} />} isDisabled={working !== undefined} onClick={() => void run(BULK, allFavorite ? `Removed ${things(n)} from Favorites.` : `Added ${things(n)} to Favorites.`, () => client.command({ op: "favorite", ids, on: !allFavorite }))} />
               <Button label="Move to Trash" variant="ghost" icon={<Icon name="trash" size={16} />} isDisabled={working !== undefined} onClick={() => trash()} />
             </>
           }
@@ -423,9 +436,11 @@ function LibraryContent({ client, state, onOpenPage, onSwitch, onNewPage }: Prop
           <span className="lib-date">Edited</span>
           <span className="lib-date">Created</span>
         </div>
+        {/* Die Zeilen von vorhin bleiben stehen: Ausgewähltes ist sonst nicht zu sehen (Astra, E14-004). */}
         {failed ? (
-          <p role="alert" className="dialog-error lib-empty">Couldn't load the library: {failed}</p>
-        ) : items !== undefined && rows.length === 0 ? (
+          <div className="lib-failed"><LoadFailure label={items === undefined ? "the library" : "the latest changes"} retry={() => setRevision((r) => r + 1)} /></div>
+        ) : null}
+        {failed && items === undefined ? null : items !== undefined && rows.length === 0 ? (
           <div className="lib-empty">
             <BasedEmpty
               {...(total === 0 ? { figure: <EmptyDesk area="library" /> } : { icon: <Icon name="search" /> })}

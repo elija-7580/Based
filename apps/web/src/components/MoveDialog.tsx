@@ -10,7 +10,7 @@ import { List, ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { createFuzzyIndex, PRIVATE_SECTION, type Outline } from "@based/core";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../icons.js";
 import { movedText, runUndoable } from "../shell/pageUndo.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
@@ -33,7 +33,7 @@ function blocked(outline: Outline, ids: readonly string[]): Set<string> {
 
 /** Ziele für „Move to…“: Abschnitte zuerst, dann Seiten (keine Datenbanken, nichts unterhalb der bewegten Seiten). */
 export function moveTargets(outline: Outline, titles: ReadonlyMap<string, string>, ids: readonly string[], query: string, limit = MAX_PAGES): { sections: MoveTarget[]; pages: MoveTarget[]; more: number } {
-  const q = query.trim().toLowerCase();
+  const q = query.trim().toLowerCase(), words = q.split(/\s+/).filter(Boolean);
   const sections: MoveTarget[] = [];
   for (const s of outline.sections) {
     if (q && !s.name.toLowerCase().includes(q)) continue;
@@ -43,21 +43,28 @@ export function moveTargets(outline: Outline, titles: ReadonlyMap<string, string
   }
   const no = blocked(outline, ids);
   const sectionName = new Map(outline.sections.map((s) => [s.id, s.name]));
-  const pages: MoveTarget[] = [];
+  const pages: MoveTarget[] = [], inside: MoveTarget[] = [];
   let more = 0;
   for (const [id, node] of Object.entries(outline.nodes)) {
     if (node.kind !== "page" || no.has(id)) continue;
     const label = titles.get(id) ?? "Untitled";
-    if (q && !label.toLowerCase().includes(q)) continue;
-    if (pages.length >= limit) { more += 1; continue; }
+    const named = !q || label.toLowerCase().includes(q);
+    if (named && pages.length >= limit) { more += 1; continue; }
     const chain: string[] = [];
     for (let p = node.parent, n = 0; p && n < 50; p = outline.nodes[p]?.parent, n++) chain.unshift(titles.get(p) ?? "Untitled");
+    // Gleichnamige Seiten trennt nur ihr Ordner: er zählt mit, nach den Treffern im Titel.
+    if (!named) {
+      const place = [...chain, label].join(" ").toLowerCase();
+      if (!words.every((w) => place.includes(w))) continue;
+      if (inside.length >= limit) { more += 1; continue; }
+    }
     const t: MoveTarget = { kind: "page", id, label, path: [sectionName.get(node.section) ?? "Private", ...chain].join(" / ") };
     if (node.icon) t.icon = node.icon;
-    pages.push(t);
+    (named ? pages : inside).push(t);
   }
-  pages.sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: "base", numeric: true }));
-  return { sections, pages, more };
+  const byName = (a: MoveTarget, b: MoveTarget) => a.label.localeCompare(b.label, undefined, { sensitivity: "base", numeric: true });
+  const shown = [...pages.sort(byName), ...inside.sort(byName)];
+  return { sections, pages: shown.slice(0, limit), more: more + Math.max(0, shown.length - limit) };
 }
 
 export const MoveDialog = guarded("MoveDialog", MoveDialogContent);
@@ -65,6 +72,8 @@ function MoveDialogContent({ client, state, ids, onClose, onMoved }: { client: S
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
   useReturnFocus(); // BSD-304
+  const open = useRef(true);
+  useEffect(() => { open.current = true; return () => { open.current = false; }; }, []);
   const [error, setError] = useState<string | undefined>();
   const outline = state.outline;
   const targets = useMemo(() => (outline ? moveTargets(outline, state.titles, ids, query) : { sections: [], pages: [], more: 0 }), [outline, state.titles, ids, query]);
@@ -78,6 +87,7 @@ function MoveDialogContent({ client, state, ids, onClose, onMoved }: { client: S
       const ok = t.kind === "section"
         ? await runUndoable(client, { op: "moveToSection", ids: [...ids], section: t.id }, movedText(ids.length, t.label))
         : await runUndoable(client, { op: "moveInto", ids: [...ids], parent: t.id }, movedText(ids.length, t.label));
+      if (!open.current) return; // eine späte Antwort schließt nie das nächste Fenster
       if (!ok) {
         setError("Nothing to move there — a page can't go inside itself.");
         setBusy(false);
@@ -99,8 +109,8 @@ function MoveDialogContent({ client, state, ids, onClose, onMoved }: { client: S
 
   return (
     // BSD-352: Hülle und Knopf aus @based/ui/astryx.
-    <BasedDialog open onClose={onClose} title={`Move ${what} to`} width={480} testID="move-dialog"
-      actions={<BasedButton label="Cancel" variant="ghost" onClick={onClose} />}>
+    <BasedDialog open busy={busy} onClose={onClose} title={`Move ${what} to`} width={480} testID="move-dialog"
+      actions={<BasedButton label="Cancel" variant="ghost" disabled={busy} onClick={onClose} />}>
       <VStack gap={3}>
               <TextInput type="search" label="Find a page or teamspace" isLabelHidden placeholder="Find a page or teamspace" value={query} onChange={setQuery} hasAutoFocus hasClear />
               {error ? <p role="alert" className="dialog-error">{error}</p> : null}

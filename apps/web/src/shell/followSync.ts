@@ -10,12 +10,20 @@ import { syncConfig } from "./storage.js";
  */
 export function followSync(client: Pick<StoreClient, "setSync" | "showNotice">, everyMs = 5000): void {
   client.showNotice("Based couldn't read your server settings yet, so nothing syncs right now. It keeps trying.");
-  const look = async () => {
+  let failed = "";
+  const look = async (): Promise<boolean> => {
     const sync = await syncConfig.load();
-    if (syncConfig.unread()) { setTimeout(() => void look(), everyMs); return; }
-    diagnosticsLog.add("info", `boot: server settings readable again${sync ? "" : " (none saved)"}`);
+    if (syncConfig.unread()) return false;
     if (sync) await client.setSync(sync);
+    diagnosticsLog.add("info", `boot: server settings readable again${sync ? "" : " (none saved)"}`);
     syncConfig.announce();
+    return true;
   };
-  setTimeout(() => void look().catch(() => undefined), everyMs);
+  // Auch ein gescheitertes Einschalten zählt als „noch nicht“: Der Hinweis verspricht, dass es weiter versucht wird (Astra, E15-014).
+  const again = () => setTimeout(() => void look().catch((e: unknown) => {
+    const why = e instanceof Error ? e.message : String(e);
+    if (why !== failed) diagnosticsLog.add("warning", `boot: sync could not start yet: ${failed = why}`);
+    return false;
+  }).then((done) => { if (!done) again(); }), everyMs);
+  again();
 }

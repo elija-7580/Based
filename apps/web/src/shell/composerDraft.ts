@@ -4,6 +4,9 @@
 import { DRAFT_PREFIX, draftKept, keepInTab, keepOnDevice, noRoom } from "./draftsOnDevice.js";
 import { isGuest } from "./guest.js";
 
+// Every change counts, also one that ends in the same words again. Kept per tab, next to the text in its session.
+const changes = new Map<string, number>();
+
 // Per tab. Never put a guest's prompts in the owner's session or sync unsent text.
 // A copy on this device outlives the app (draftsOnDevice.ts). `tabOnly`: the caller keeps its own copy, or needs none.
 export function composerDraft(scope: string | undefined, { tabOnly = false }: { tabOnly?: boolean } = {}) {
@@ -15,13 +18,16 @@ export function composerDraft(scope: string | undefined, { tabOnly = false }: { 
   }
   function write(text: string) {
     if (!enabled) return;
+    if (text !== read()) changes.set(key, revision() + 1);
     const inTab = keepInTab(scope, text); // The live field still works in private mode.
     if (!tabOnly) keepOnDevice(scope, text, inTab);
   }
-  function acknowledge(sent: string) {
-    if (read() === sent) write("");
+  const revision = () => changes.get(key) ?? 0;
+  /** `at`: the `revision` that was sent. Written anew in the same words, it is the next message and stays. */
+  function acknowledge(sent: string, at = revision()) {
+    if (at === revision() && read() === sent) write("");
   }
-  return { read, write, acknowledge };
+  return { read, write, acknowledge, revision };
 }
 
 // In the phone apps the tab ends with the app, so what was begun also lies on the device (draftsOnDevice.ts), by the id of

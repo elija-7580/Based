@@ -214,6 +214,9 @@ export interface QuickFindHit {
   approx?: true;
 }
 
+/** Was ⌘K auf diesem Gerät gelernt hat (shell/searchHabits.ts), auf Seiten und Zeilen beschränkt. */
+export type SearchHabits = Pick<import("@based/core").SearchOptions, "boost" | "first">;
+
 export interface SearchResult {
   query: string;
   hits: QuickFindHit[];
@@ -313,6 +316,9 @@ export interface DatabaseInfo {
 }
 
 /** Meldet sich ein Fenster nach `apartTake` so lange nicht (geschlossen, eingefroren), darf ein anderes. */
+/** Vorläufige Kennung einer Datei im Import → Hash der abgelegten. Kommt mit jedem Schritt mit: Der Store-Tab kann unterwegs wechseln. */
+export type ImportedAssets = ReadonlyMap<string, string>;
+
 export const APART_TAKE_MS = 5000;
 /** Eine Textänderung im Worker, die ein Fenster mit Echtzeit-Text nachholt (apart.ts). */
 export interface ApartEdit { key: number; id: string; before: RichText | undefined; after: RichText | undefined }
@@ -320,7 +326,7 @@ export interface ApartEdit { key: number; id: string; before: RichText | undefin
 export type Request =
   | { type: "init"; device?: string; sync?: SyncConfig; opfs?: string; propertyRecords?: boolean; lazy?: boolean; /** BSD-579: wer hier schreibt, wenn es nicht der Besitzer ist (Gast: `g-…`); ohne Angabe „me“. */ userID?: string; /** Ein Sync-Server ist gespeichert, ließ sich aber nicht lesen (InitParams). */ syncUnread?: boolean }
   | { type: "command"; command: Command }
-  | { type: "search"; query: string; limit?: number; filters?: SearchFilters; sort?: SearchSort }
+  | { type: "search"; query: string; limit?: number; filters?: SearchFilters; sort?: SearchSort; habits?: SearchHabits; /** Fenster, das sucht (setzt leader.ts): Eine neue Suche löst nur seine eigene ab. */ tab?: string }
   | { type: "warmSearch" }
   /** `flat`: Zeilen einer Datenbankseite ohne ihren Inhalt (Antwort: `PageRecords.flat`). Ein älterer Store-Tab überliest es und schickt alles. */
   | { type: "openPage"; pageID: string; flat?: boolean }
@@ -328,22 +334,22 @@ export type Request =
   | { type: "rowContents"; pageID: string; ids: string[] }
   | { type: "closePage"; pageID: string }
   /** Änderungen aus einer Seiten-Replik (Editor) übernehmen. */
-  | { type: "applyLocal"; pageID: string; expected?: WireRecord[]; upserts: WireRecord[]; deletions: RecordKeyString[]; derived?: boolean; /** Blöcke, deren Text dieses Fenster selbst über Echtzeit-Text schickt */ live?: string[]; /** Blöcke, deren Text es gleich selbst schickt (ihr Echtzeit-Text kommt noch vom Server) */ soon?: string[]; /** Von `soon` seither so weit: Das Getippte steht im Y.Doc */ bound?: string[]; /** Welches Fenster (zu `soon`, `bound`) */ window?: number; /** Dabei übernommene Änderungen aus `apartTake` */ apart?: number[]; /** BSD-416: nur übernehmen, was neuer ist (Nachholen aus dem Journal) */ lww?: boolean; /** Nur mit `lww`: wann `deletions` gelöscht wurden (Date.now()). Ohne Angabe bleiben sie liegen. */ at?: number }
+  | { type: "applyLocal"; pageID: string; expected?: WireRecord[]; upserts: WireRecord[]; deletions: RecordKeyString[]; derived?: boolean; /** Blöcke, deren Text dieses Fenster selbst über Echtzeit-Text schickt */ live?: string[]; /** Blöcke, deren Text es gleich selbst schickt (ihr Echtzeit-Text kommt noch vom Server) */ soon?: string[]; /** Von `soon` seither so weit: Das Getippte steht im Y.Doc */ bound?: string[]; /** Welches Fenster (zu `soon`, `bound`) */ window?: number; /** Dabei übernommene Änderungen aus `apartTake` */ apart?: number[]; /** BSD-416: nur übernehmen, was neuer ist (Nachholen aus dem Journal) */ lww?: boolean; /** Mit `seen`: wann `deletions` gelöscht wurden (Date.now()). So viel zählen sie beim Abgleich, nicht wie eben erst gelöscht. */ at?: number; /** Mit `lww`: Stempel der eigenen Fassungen; gilt nur, wo inzwischen nichts anderes geschah (unsaved.ts) */ seen?: string[] }
   | { type: "setSync"; sync?: SyncConfig; decline?: string }
   | { type: "syncNow" }
   /** Zustimmung zu `StatusInfo.serverChange`: `to` muss die dort genannte Adresse sein. Antwort: ob sie galt. */
   | { type: "confirmServerChange"; to: string }
   /** Im Import-Worker vorbereiteten Import schreiben (Antwort: ImportSummary). */
   /** BSD-665: meist verpackt (Records als Bytes, `unpackImportPayload` im Store-Worker). */
-  | { type: "commitImport"; payload: ImportPayload | PackedImportPayload; parent?: string }
-  /** BSD-254: eine Datei eines laufenden Imports sofort ablegen (vorläufige ID → Hash; `commitImport` schreibt um). */
-  | { type: "importAsset"; assetID: string; name: string; mime?: string; bytes: Uint8Array; hybrid?: boolean }
+  | { type: "commitImport"; payload: ImportPayload | PackedImportPayload; parent?: string; run?: string; assets?: ImportedAssets }
+  /** BSD-254: eine Datei eines laufenden Imports sofort ablegen (Antwort: ihr Hash). `run`: Mehrere Fenster können zugleich importieren. */
+  | { type: "importAsset"; name: string; mime?: string; bytes: Uint8Array; run: string }
   /** BSD-283: abgebrochener Import – schon abgelegte Dateien wieder entfernen (nur neue, nur unbenutzte). */
-  | { type: "discardImport" }
+  | { type: "discardImport"; run: string }
   /** BSD-317: Hybrid-Notion-Import – Struktur schreiben, Warteschlange lesen, Seiteninhalt einsetzen (packages/core, notion-hybrid). */
-  | { type: "hybridStructure"; wire: HybridStructureWire; parent?: string }
+  | { type: "hybridStructure"; wire: HybridStructureWire; parent?: string; assets?: ImportedAssets }
   | { type: "hybridPending" }
-  | { type: "hybridContent"; batch: HybridPageContent[] }
+  | { type: "hybridContent"; batch: HybridPageContent[]; assets?: ImportedAssets }
   /** Exporte (Antwort: ExportFile). */
   | { type: "exportPage"; pageID: string; format: PageExportFormat; html?: HTMLExportChoice }
   | { type: "exportWorkspace"; format: WorkspaceExportFormat; html?: HTMLExportChoice }

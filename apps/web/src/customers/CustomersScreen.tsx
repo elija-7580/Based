@@ -272,7 +272,10 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
   const companies = useMemo(() => (data ? sortCompanies(filterCompanies(data.companies, { query, archived }), sort) : []), [data, query, archived, sort]);
   const people = useMemo(() => (data ? sortPeople(filterPeople(data.people, { query, archived }), sort) : []), [data, query, archived, sort]);
   const pipelines = data?.pipelines ?? [];
-  const pipeline = pipelines.find((p) => p.id === at.pipelineID) ?? pipelines[0];
+  // Ein Link auf eine entfernte Pipeline öffnet keine andere: deren Karten und „New deal“ wären nicht gemeint (E8-016).
+  const pipeline = at.pipelineID ? pipelines.find((p) => p.id === at.pipelineID) : pipelines[0];
+  const made = useRef<string>(undefined);
+  const pipelineGone = !!at.pipelineID && !pipeline && pipelines.length > 0;
   // Die Zahl gehört zu dem, was die Liste zeigt: im Archiv die archivierten.
   const total = !data ? "" : at.list === "companies" ? countLabel(data.companies.filter((c) => c.archived === archived).length, archived ? "archived company" : "company", archived ? "archived companies" : "companies")
     : at.list === "people" ? countLabel(data.people.filter((p) => p.archived === archived).length, archived ? "archived person" : "person", archived ? "archived people" : "people")
@@ -284,9 +287,9 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
   };
   const onFile = async (file: File | undefined) => {
     if (!file) return;
+    const kind = importing.current; // gleich: während des Lesens kann schon der nächste Import gewählt sein (E8-006)
     try {
       const text = decodeText(new Uint8Array(await file.arrayBuffer()));
-      const kind = importing.current;
       // Adressbuch-Export (vCard) erkennt man am Inhalt, nicht an der Endung.
       const parsed = kind === "companies" ? companiesFromCSV(text) : /^\s*BEGIN:VCARD/i.test(text) ? contactsFromVCard(text) : contactsFromCSV(text);
       if ("error" in parsed) return setNotice(parsed.error);
@@ -434,7 +437,7 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
       <AreaKeys testID="people-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" },
         ...(at.list === "people" || at.list === "companies" ? [{ keys: ACTION_KEYS.done, label: archived ? "restore" : "archive" }, { keys: "M", label: "email" }, { keys: ACTION_KEYS.search, label: "search" }] : []),
         { keys: "1–4", label: "people, companies, follow-ups, pipelines" }]} />
-      <CustomersSidebar data={data} titles={state.titles} list={at.list} pipelineID={pipeline?.id} followUps={followUps} onNavigate={(to) => { setEditing(undefined); onNavigate(to); }} onNewPipeline={() => setEditing({ kind: "pipeline" })} />
+      <CustomersSidebar data={data} titles={state.titles} list={at.list} pipelineID={pipeline?.id ?? (pipelineGone ? at.pipelineID : undefined)} followUps={followUps} onNavigate={(to) => { setEditing(undefined); onNavigate(to); }} onNewPipeline={() => setEditing({ kind: "pipeline" })} />
       <div className={at.list === "pipelines" && pipeline ? "column cust-wide" : "column"}>
         <AreaActions count={<>
             {/* Eigener Name der Datenbank oder Pipeline; der Pfad links nennt nur die Liste. */}
@@ -466,7 +469,7 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
         {/* Anlegen steht anstelle der Liste (elements.md, „Fenster nur im Notfall“); sie bleibt dahinter, wie sie war. */}
         {editing?.kind === "company" ? <NewCompanyDialog data={data} client={client} onClose={() => setEditing(undefined)} onDone={(r) => { setEditing(undefined); reload(); onNavigate({ name: "customer", id: r.id, kind: "company" }); }} /> : null}
         {editing?.kind === "contact" ? <NewContactDialog data={data} client={client} onClose={() => setEditing(undefined)} onDone={(r) => { setEditing(undefined); reload(); onNavigate({ name: "customer", id: r.id }); }} /> : null}
-        {editing?.kind === "pipeline" ? <NewPipelineDialog client={client} onClose={() => setEditing(undefined)} onDone={(p) => { setEditing(undefined); reload(); go("pipelines", p.id); }} /> : null}
+        {editing?.kind === "pipeline" ? <NewPipelineDialog client={client} onClose={() => setEditing(undefined)} onDone={(p) => { made.current = p.id; setEditing(undefined); reload(); go("pipelines", p.id); }} /> : null}
         {editing?.kind === "entry" && data ? <AddEntryDialog client={client} pipeline={editing.pipeline} data={data} onClose={() => setEditing(undefined)} onDone={(text) => { setEditing(undefined); setNotice(text); reload(); }} /> : null}
         <div className="form-behind" hidden={!!editing}>
         <BasedToolbar label="Contacts tools" className="based-tools based-tools-filters cust-bar">
@@ -496,6 +499,11 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
             <section className="cust-pipeline" aria-label={pipeline.name} data-testid="customers-pipeline">
               <PipelineBoard key={pipeline.id} client={client} pipeline={pipeline} onOpenPage={onOpenPage} />
             </section>
+          ) : pipelineGone && at.pipelineID === made.current ? <p className="t-desc" aria-busy="true">Loading…</p> : pipelineGone ? (
+            <div className="cust-empty" data-testid="customers-pipeline-gone">
+              <p className="t-desc">This pipeline isn't here anymore. It may have been deleted; look in Trash to restore it.</p>
+              <BasedPicker label="Pipeline" emptyLabel="Choose another pipeline" defaultValue="" options={pipelines.map((p) => ({ id: p.id, label: p.name }))} value="" onChange={(id) => go("pipelines", id)} />
+            </div>
           ) : (
             <div className="cust-empty" data-testid="customers-empty">
               <p className="t-desc">No pipelines yet. A pipeline is a board that moves companies or contacts through stages, from a first conversation to a customer.</p>

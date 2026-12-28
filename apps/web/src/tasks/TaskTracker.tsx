@@ -189,9 +189,7 @@ function trackerKeys(e: KeyboardEvent, root: HTMLElement, store: WorkspaceStore,
     const tab = root.querySelectorAll<HTMLElement>("[role=tab]")[Number(key) - 1];
     if (!tab) return;
     done();
-    if (tab.getAttribute("aria-selected") !== "true") tab.click();
-    // Die neue Ansicht bekommt den Fokus, sobald sie gezeichnet ist: j/k gehen sofort weiter.
-    requestAnimationFrame(() => requestAnimationFrame(() => focusView(root)));
+    openTab(root, tab);
   }
 }
 
@@ -214,6 +212,16 @@ function followRow(root: HTMLElement, row: string, from: HTMLElement) {
     else requestAnimationFrame(look);
   };
   requestAnimationFrame(look);
+}
+
+/** Ansicht wechseln. Sie bekommt den Fokus, sobald sie gezeichnet ist (j/k gehen sofort weiter), außer jemand ist inzwischen woanders (Astra, E2-032). */
+export function openTab(root: HTMLElement, tab: HTMLElement) {
+  const from = document.activeElement;
+  if (tab.getAttribute("aria-selected") !== "true") tab.click();
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    const now = document.activeElement;
+    if (now === from || now === tab || idleFocus(now)) focusView(root);
+  }));
 }
 
 /** Fokus in die Ansicht: das Raster der Tabelle (die erste Zelle wird aktiv) oder der erste Eintrag. */
@@ -331,8 +339,7 @@ export function TaskTracker({ client, state, onCount, onNav, scope, creating, on
       const root = body.current;
       const tab = root?.querySelector<HTMLElement>(`[role=tab][data-view-id="${viewID}"]`);
       if (!root || !tab) return;
-      if (tab.getAttribute("aria-selected") !== "true") tab.click();
-      requestAnimationFrame(() => requestAnimationFrame(() => focusView(root)));
+      openTab(root, tab);
     };
     const projectProperty = store.databases.get(databaseID)?.properties.find((p) => p.type === "select" && p.name === "Project")?.id;
     return { views, current, projects: projectCounts(store, databaseID), projectProperty, show };

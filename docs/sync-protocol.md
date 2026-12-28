@@ -156,7 +156,7 @@ client adds `boot=1` to `push` and `pull`; only then do those replies carry `boo
 they come from the start it just checked. Clients that don't send it get the same replies as before.
 
 `sync` (ADR 0017 A2, optional): what the server can do beyond the base protocol –
-`{"maxPage": 5000, "pageBytes": true, "gzip": true, "runs": true, "first": true}`. A client uses a capability only when it is listed here; a
+`{"maxPage": 5000, "pageBytes": true, "gzip": true, "runs": true}`. A client uses a capability only when it is listed here; a
 server without the field (older TypeScript servers, the Swift server) gets exactly the base requests
 (`limit=500`, no `bytes`, uncompressed bodies). Clients treat a failing `info` as "no capabilities".
 
@@ -186,7 +186,10 @@ Reply:
 deletion lost against a newer edit). `deleted` (optional, may be missing from older servers) lists pushed
 records the server keeps deleted because its tombstone is newer. The client applies both. Push in batches of about 500 records. When
 `info.sync` lists `pageBytes` and `gzip`, the TypeScript client sends up to 2,000 records or about 1 MiB of JSON per push,
-compressed; after a `413` (a proxy with a smaller limit) it goes back to 500 for the session.
+compressed; after a `413` (a proxy with a smaller limit) it goes back to 500 for the session. If 500 are still too much,
+it halves the batch until it passes; a single change that is too large on its own stays on the device, is offered again
+later and shows up in the status. If a copy in `newer` can't be read by this version, the pushed change is not counted as
+accepted and is offered again.
 
 `restamped` (optional, TS server, BSD-427) lists pushed records (`{kind, id}`) whose stamp was more than an hour in
 the future; the server stored them with its own receive stamp (BSD-279) and sends that copy in `newer`. The client
@@ -262,6 +265,9 @@ its cursor and asks again. After a server restart the client also no longer coun
 ground, unless the window never named an earlier version.
 
 ### `GET /sync/v2/first?page=<block id>`
+
+Off by default since 28 Dec 2026 (`firstPull` in the server options): the server neither lists nor answers it, and every
+client uses the plain pull.
 
 Only if `info.sync.first`, only for the owner's own devices. Records a new device needs first, ahead of the pull:
 `{"records": […]}`, plus `had`/`blind`/`boot` as in `pull`. No cursor, no deletions.

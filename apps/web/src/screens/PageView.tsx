@@ -12,11 +12,11 @@ import { WorkspaceAction } from "../components/WorkspaceAction.js";
 import { jobs, type Job } from "../shell/workspaceJobs.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { BasedIconButton } from "@based/ui/astryx";
-import { BOARD_BACKGROUNDS, boardBackground, setBoardBackground, importPendingSource, WORKSPACE_RUNS_DATABASE_ID, isBoardPage, pageBlocks, pageFormat, pageTextStats, rowsOf, sectionKey, setPageFormat, setPageIcon, subtree, type Outline, type PageFont, type BoardBackground, type PageFormatPatch, type WorkspaceStore } from "@based/core";
+import { blockCommands, BOARD_BACKGROUNDS, boardBackground, setBoardBackground, importPendingSource, WORKSPACE_RUNS_DATABASE_ID, isBoardPage, pageBlocks, pageFormat, pageTextStats, rowsOf, sectionKey, setPageFormat, setPageIcon, subtree, type Outline, type PageFont, type BoardBackground, type PageFormatPatch, type WorkspaceStore } from "@based/core";
 import { drawEverything } from "@based/ui";
 import { EmojiPicker, IconView, openButtonSetup, type BoardFind, placeThreads, isDrawableIcon, isEmojiIcon, isOutlineHidden, setOutlineHidden, type PagePeer } from "@based/editor";
 import { dueRule } from "@based/brain/home";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode, type RefObject } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { isChatPanelOpen, subscribeChatPanel, toggleChatPanel } from "../chat/panel.js";
 import { BlockView } from "../components/BlockView.js";
@@ -25,6 +25,7 @@ import { EmbeddedPage } from "../components/Embedded.js";
 import { pickPage } from "../shell/pagePick.js";
 import { aiSetting } from "../shell/ai.js";
 import { startPage } from "../shell/storage.js";
+import { firstDaysOn } from "../home/firstDays.js";
 import { hasAddressBar, openPageWindow } from "../desktop.js";
 import { FindBar } from "../components/FindBar.js";
 import { BoardView, ExportDialog, MoveDialog, VersionHistory } from "../components/viewParts.js";
@@ -64,6 +65,9 @@ import { LiveState, useShell, useTitle, useTitles } from "../shell/shellState.js
 import type { PageReplica, ShellState, StoreClient } from "../worker/client.js";
 import type { HistoryRestoreResult } from "../worker/protocol.js";
 
+// Nachgeladen: Die Liste zieht Agenten-Code mit, den die Beta nie laden darf (BSD-595, e2e/beta-build.spec.ts).
+const FirstDays = lazy(() => import("../home/FirstDaysList.js").then((m) => ({ default: m.FirstDays })));
+
 interface Props {
   splitMenu?: React.ReactNode;
   client: StoreClient;
@@ -85,6 +89,7 @@ function useRevision(store: WorkspaceStore | undefined) {
 
 /** Höchstens so oft wird „Edited …“ neu gerechnet, solange sich die Seite ändert (die Anzeige ist minutengenau). */
 const EDITED_REFRESH_MS = 1000;
+const NOT_RESTORED = "This page could not be restored. Try again.";
 
 /**
  * „Edited …“ der Seite. `lastEdited` läuft über den ganzen Teilbaum der Replik – bei einer Seite mit 2 000 Unterseiten
@@ -357,8 +362,9 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   const created = useMemo(() => (page ? longDate(fromSwift(page.createdAt)) : ""), [page?.createdAt]);
 
   const board = isBoardPage(page);
-  const canAssign = !!page && !parentID && !readOnly && !guest && ai && state.ready;
-  const assigning = canAssign && assignment === pageID;
+  const mayAssign = !!page && !parentID && !guest && ai && state.ready, canAssign = mayAssign && !readOnly;
+  // Schon offen bleibt das Formular auch im Schreibschutz stehen, sonst wäre der Text weg.
+  const assigning = mayAssign && assignment === pageID;
   const closeAssignment = () => {
     setAssignment(undefined);
     requestAnimationFrame(() => assignTrigger.current?.querySelector("button")?.focus({ preventScroll: true }));
@@ -391,7 +397,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   };
   const onNote = async (note: string, pressed: string) => {
     const deed = noteDeed(standing(), note, pressed);
-    if (deed === "restore") void restoreTargets(client, [pageID], outline?.trash ?? []).then((ids) => client.command({ op: "restore", ids }));
+    if (deed === "restore") void restoreTargets(client, [pageID], outline?.trash ?? []).then((ids) => client.command({ op: "restore", ids })).catch(() => client.showNotice(NOT_RESTORED));
     else if (deed === "forever") {
       const yes = await systemUI()?.confirm({ title: "Delete this page forever?", message: "This can't be undone.", action: "Delete forever", danger: true }).catch(() => false);
       if (!yes || noteDeed(standing(), note, pressed) !== "forever") return;
@@ -460,6 +466,8 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
     );
   }
 
+  /** Nichts, was hier etwas ändert: Der Gast darf es nicht, oder die Daten sind gerade nur lesbar (Astra, 27.12.2026, E14-028). */
+  const fixed = guestReadOnly || storeLocked;
   const pageMenu = (): PageMenuContent => ({
     onHistory: () => { setMenu(undefined); setHistoryOpen(true); },
     outline: store && page && !dbID && !board && !readOnly ? { hidden: isOutlineHidden(store, pageID), toggle: () => { setMenu(undefined); setOutlineHidden(store, pageID, !isOutlineHidden(store, pageID)); } } : undefined,
@@ -473,9 +481,9 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
       copyLink: () => void copyWithNote(linkOf({ type: "page", id: pageID })),
       openWindow: phone ? undefined : () => void openPageWindow(routeToHash({ name: "page", id: pageID }), title),
       // Die Kopie öffnen: von der Seite aus wäre sonst nicht zu sehen, dass etwas geschehen ist.
-      duplicate: guestReadOnly ? undefined : () => void client.command<string[]>({ op: "duplicate", ids: [pageID] }).then(([copy]) => { if (copy) onNavigate({ name: "page", id: copy }); }),
-      move: guestReadOnly ? undefined : () => setMoving(true),
-      favorite: guest ? undefined : { on: favorite, toggle: () => void client.command({ op: "favorite", ids: [pageID], on: !favorite }) },
+      duplicate: fixed ? undefined : () => void client.command<string[]>({ op: "duplicate", ids: [pageID] }).then(([copy]) => { if (copy) onNavigate({ name: "page", id: copy }); }),
+      move: fixed ? undefined : () => setMoving(true),
+      favorite: guest || storeLocked ? undefined : { on: favorite, toggle: () => void client.command({ op: "favorite", ids: [pageID], on: !favorite }) },
       // Ein Eintrag einer Datenbank steht nicht in der Seitenleiste und kann deshalb nicht Home sein.
       home: guest || (outsideOutline && !isHome) ? undefined : { on: isHome, dashboard: ai, toggle: () => startPage.set(isHome ? undefined : pageID) },
       share: phone && !guest && featureVisible("sharing") ? () => setSharing(true) : undefined,
@@ -484,7 +492,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
       find: () => setFind((f) => ({ focus: (f?.focus ?? 0) + 1, step: f?.step ?? { n: 0, delta: 1 } })),
       stats: store && !dbID && !board ? pageTextStats(store, pageID) : undefined,
       board,
-      trash: guestReadOnly ? undefined : () => { void trashPages(client, [pageID], pageID).then((gone) => { if (!gone) onOpenPage(pageID); }); onNavigate({ name: "home" }); },
+      trash: fixed ? undefined : () => { void trashPages(client, [pageID], pageID).then((gone) => { if (!gone) onOpenPage(pageID); }); onNavigate({ name: "home" }); },
       edited,
     } : undefined,
   });
@@ -575,7 +583,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
       ) : null}
       {sharing ? <SharePanel pageID={pageID} title={title} onNavigate={onNavigate} onClose={() => setSharing(false)} /> : null}
       {job && page && !guest && !readOnly ? <WorkspaceAction key={pageID} job={job} id={pageID} client={client} close={() => setJob(undefined)} onNavigate={onNavigate} /> : null}
-      {moving && outline ? (
+      {moving && outline && !fixed ? (
         <MoveDialog client={client} state={state} ids={[pageID]} onClose={() => setMoving(false)} />
       ) : null}
       {historyOpen ? (
@@ -611,6 +619,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
         data-full-width={format.fullWidth ? "" : undefined} data-locked={format.locked ? "" : undefined}>
         {store && page && page.props?.cover ? <PageCoverBand store={store} pageID={pageID} readOnly={readOnly} position={typeof page.props?.format?.coverPosition === "number" ? page.props.format.coverPosition : 0.5} /> : null}
         <div className="page-grid">
+          {isHome && !ai && !phone && !dbID && firstDaysOn() ? <Suspense fallback={null}><FirstDays client={client} state={state} ai={false} onOpenPage={onOpenPage} onNavigate={onNavigate} /></Suspense> : null}
           <div className="page-head" data-object={"page:" + pageID}>
             {/* Solange die Seite lädt, hält eine leere Zeile den Platz frei – sonst springt der Titel beim Öffnen.
                 Beim Gast auch, wenn er nur lesen darf: sein Titel steht dann dort, wo er mit „Can edit“ steht, statt
@@ -660,7 +669,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
               </div>
             ) : null}
             <BasedDetailPanel title={<PhoneTitle ring={phone && store && !dbID ? <TodoRing store={store} pageID={pageID} /> : null} on={phone}>
-              <TitleField key={pageID} loading={loading} id={pageID} title={title} readOnly={readOnly || !page} onRename={(t, expectedTitle) => client.command<boolean>({ op: "rename", id: pageID, title: t, expectedTitle })} />
+              <TitleField key={pageID} loading={loading} id={pageID} title={title} readOnly={readOnly || !page} {...(store && !dbID && !board ? { onBody: (text: string) => { blockCommands.insertBlock(store, { inside: pageID, at: "start" }, "text", { text }); } } : {})} onRename={(t, expectedTitle) => client.command<boolean>({ op: "rename", id: pageID, title: t, expectedTitle })} />
             </PhoneTitle>} fields={parentID && Properties && store && (
               parentDB ? <Properties key={"properties-" + pageID} rowID={pageID} databaseID={parentDB.id} blockID={parentDB.blockID}
                 store={store} readOnly={readOnly} onOpenPage={onOpenPage} />
@@ -685,17 +694,25 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
 }
 
 /** Eine Seite im Papierkorb. Wie dort (BSD-505) fragt „Delete forever“ an Ort und Stelle nach: ein Klick löscht nichts. */
-function TrashedBanner({ client, pageID, trash, onDeleted }: { client: StoreClient; pageID: string; trash: readonly { id: string }[]; onDeleted: () => void }) {
+export function TrashedBanner({ client, pageID, trash, onDeleted }: { client: StoreClient; pageID: string; trash: readonly { id: string }[]; onDeleted: () => void }) {
   const [asking, setAsking] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  // Erst die Antwort, dann der Papierkorb: Scheitert es, bleibt die Seite mit der Frage stehen (Astra, E14-029).
+  const remove = async () => {
+    if (deleting) return;
+    setDeleting(true);
+    try { await client.command({ op: "deleteForever", ids: [pageID], trashedOnly: true }); }
+    catch { client.showNotice("Couldn’t delete this page. Try again."); setDeleting(false); return; }
+    onDeleted();
+  };
   return (
     <div className="trash-banner" role="status">
       <span>This page is in the Trash.</span>
       {asking ? (
-        <BasedAsk label="Delete forever" ariaLabel="Delete this page forever" onCancel={() => setAsking(false)}
-          onConfirm={() => { void client.command({ op: "deleteForever", ids: [pageID], trashedOnly: true }); onDeleted(); }} />
+        <BasedAsk label="Delete forever" ariaLabel="Delete this page forever" onCancel={() => { if (!deleting) setAsking(false); }} onConfirm={() => void remove()} />
       ) : (
         <>
-          <BasedButton label="Restore" onClick={() => void restoreTargets(client, [pageID], trash).then((ids) => client.command({ op: "restore", ids }))} />
+          <BasedButton label="Restore" onClick={() => void restoreTargets(client, [pageID], trash).then((ids) => client.command({ op: "restore", ids })).catch(() => client.showNotice(NOT_RESTORED))} />
           {mayDeleteForever() ? <BasedButton label="Delete forever" variant="ghost" onClick={() => setAsking(true)} /> : null}
         </>
       )}
@@ -991,20 +1008,36 @@ function PhoneTitle({ on, ring, children }: { on: boolean; ring: ReactNode; chil
   return on ? <div className="page-title-line">{children}{ring}</div> : children;
 }
 
-function TitleField({ id, title, readOnly, onRename, loading }: { loading: boolean; id: string; title: string; readOnly: boolean; onRename: (t: string, expected: string) => Promise<boolean> }) {
+export function TitleField({ id, title, readOnly, onRename, onBody, loading }: {
+  loading: boolean; id: string; title: string; readOnly: boolean; onRename: (t: string, expected: string) => Promise<boolean>;
+  /** Text für die erste Zeile der Seite, wenn die Schreibmarke dort nicht hinkam. */
+  onBody?: (text: string) => void;
+}) {
   const [conflict, setConflict] = useState(false);
+  /** Noch nicht bestätigte Umbenennungen: Bis dahin gilt, was hier steht, kein Zwischenstand vom Worker (Astra, E14-002). */
+  const waiting = useRef(0);
+  const saved = useRef(title);
+  saved.current = title;
   const rename = (next: string, expected: string) => {
-    void onRename(next, expected).then(ok => { if (!ok) setConflict(true); }, () => setConflict(true));
+    waiting.current += 1;
+    void onRename(next, expected).catch(() => false).then((ok) => {
+      waiting.current -= 1;
+      if (!ok) setConflict(true);
+      // Alles bestätigt, und inzwischen steht ein Titel da, den niemand hier getippt hat: Er gilt.
+      else if (!waiting.current && !focused.current && !ours.current.has(saved.current)) setValue(saved.current === "Untitled" ? "" : saved.current);
+    });
   };
   const [value, setValue] = useState(title === "Untitled" ? "" : title);
   const focused = useRef(false);
   /** Seit dem Fokus etwas geändert? */
   const typed = useRef(false);
+  /** Titel, die seit dem Fokus von hier kamen: Jeder andere stammt von woanders (Astra, R8-005). */
+  const ours = useRef(new Set<string>());
   const selectFresh = useRef(false);
   const field = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
     // Steht hier nur die Schreibmarke, gilt der neue Titel auch jetzt: Enter schriebe sonst den alten zurück.
-    if (!(focused.current && typed.current) && !conflict) setValue(title === "Untitled" ? "" : title);
+    if (!(typed.current && (focused.current || waiting.current)) && !conflict) setValue(title === "Untitled" ? "" : title);
   }, [title, id]);
   // BSD-482: eben angelegte Seite → Schreibmarke in den Titel (sobald das Feld bearbeitbar ist)
   // – außer man ist schon im Text der Seite (Klick in die Seite, bevor der Titel bearbeitbar wurde)
@@ -1021,14 +1054,17 @@ function TitleField({ id, title, readOnly, onRename, loading }: { loading: boole
       setValue(ahead.title);
       rename(ahead.title, title);
     }
+    // Kommt die Schreibmarke nicht in den Text dieser Seite, steht das Getippte trotzdem dort, genau einmal (Astra, E14-012).
+    const keepBody = () => { stopTypedAhead(id); if (ahead?.body) onBody?.(ahead.body); };
     const busy = document.activeElement?.closest(".page-body, [role=dialog], [role=menu], [role=listbox]");
     if (busy || !el) {
-      stopTypedAhead(id);
+      keepBody();
       focused.current = document.activeElement === el;
       return;
     }
     selectFresh.current = !ahead;
     el.focus();
+    if (ahead) ours.current.add(ahead.title);
     if (ahead) {
       const end = ahead.title.length;
       el.setSelectionRange(end, end);
@@ -1043,13 +1079,13 @@ function TitleField({ id, title, readOnly, onRename, loading }: { loading: boole
           const waiting = !body?.contains(now) && (now === el || !editable(now));
           if (el.isConnected && waiting && ++tries < 60) return void requestAnimationFrame(typeRest);
           stopTypedAhead(id);
-          if (ahead.body) typeInto(body, ahead.body);
+          if (ahead.body && !typeInto(body, ahead.body)) onBody?.(ahead.body);
         };
         const into = () => {
-          if (document.activeElement !== el) return stopTypedAhead(id); // inzwischen woanders hin geklickt
+          if (document.activeElement !== el) return keepBody(); // inzwischen woanders hin geklickt
           if (intoBody(el, { at: "start", insert: true })) return typeRest();
           if (++tries < 60) requestAnimationFrame(into);
-          else stopTypedAhead(id);
+          else keepBody();
         };
         into();
       }
@@ -1090,7 +1126,7 @@ function TitleField({ id, title, readOnly, onRename, loading }: { loading: boole
         rows={1}
         value={value}
         readOnly={readOnly}
-        onFocus={() => { focused.current = true; typed.current = false; }}
+        onFocus={() => { focused.current = true; if (!waiting.current) typed.current = false; ours.current = new Set([title, value, "Untitled"]); }}
         onBlur={() => {
           focused.current = false;
           selectFresh.current = false;
@@ -1101,6 +1137,7 @@ function TitleField({ id, title, readOnly, onRename, loading }: { loading: boole
           const next = e.target.value.replace(/[\r\n]+/g, " ");
           selectFresh.current = false;
           typed.current = true;
+          ours.current.add(next);
           setValue(next);
           if (!conflict) rename(next, value);
         }}
@@ -1115,12 +1152,16 @@ function TitleField({ id, title, readOnly, onRename, loading }: { loading: boole
             if (table && !table.dispatchEvent(new Event("dbui:enter", { cancelable: true }))) return;
             const before = value.slice(0, el.selectionStart), after = readOnly ? "" : value.slice(el.selectionEnd);
             const split = !readOnly && before !== value;
-            const detail: Parameters<typeof intoBody>[1] = { at: "start", insert: true, text: after, ...(split && !conflict ? { title: { full: value, before } } : {}) };
+            // Woanders umbenannt, seit hier getippt wurde: Enter fragt, statt den fremden Titel zu überschreiben.
+            const foreign = conflict || (typed.current && !ours.current.has(title));
+            if (foreign) setConflict(true);
+            const detail: Parameters<typeof intoBody>[1] = { at: "start", insert: true, text: after, ...(split && !foreign ? { title: { full: value, before } } : {}) };
             if (!intoBody(el, detail)) el.blur();
             else if (split) {
               typed.current = true;
+              ours.current.add(before);
               setValue(before);
-              if (!conflict && !detail.titled) rename(before, value);
+              if (!foreign && !detail.titled) rename(before, value);
             }
           } else if (e.key === "ArrowDown" && !e.shiftKey && onLastLine(el) && intoBody(el, { at: "start" })) e.preventDefault();
         }}

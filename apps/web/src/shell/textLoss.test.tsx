@@ -63,6 +63,10 @@ it("C01-2: aus einer Tabelle eingefügt zählt der Text, eine kopierte Datei und
   expect(pasted("image.png", "image/png", "")).toBe("image.png");
   expect(pasted("trip.png", "image/png", "trip.png")).toBe("trip.png");
   expect(pasted("offer.pdf", "application/pdf", "something")).toBe("offer.pdf");
+  expect(pasted("trip.png", "image/png", "/Users/ann/My trips/trip.png")).toBe("trip.png");
+  // Ein Satz, der den Namen nur nennt, ist Text (E1-006)
+  expect(pasted("image.png", "image/png", "Bitte prüfen: image.png\nFrist Freitag")).toBeUndefined();
+  expect(pasted("image.png", "image/png", "Bitte prüfen: image.png")).toBeUndefined();
 });
 
 it("C01-7: Zusammenfassungen ausschalten fragt nach, wenn dabei Ablage-Regeln gelöscht würden", async () => {

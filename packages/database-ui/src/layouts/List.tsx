@@ -6,7 +6,7 @@ import { dbops, withRowContents, deleteRows, isCompleted, isTaskTracker, plainTe
 import { CellView, Check } from "../cells/CellView.js";
 import { CellEditor } from "../cells/CellEditor.js";
 import { canEdit, checkable, hasAppRows, isAppProperty } from "../logic/appRows.js";
-import { InlineView, PhoneRows, TypeToEdit, useDB } from "../context.js";
+import { ShellSlots, InlineView, PhoneRows, TypeToEdit, useDB } from "../context.js";
 import { dueLabel } from "../logic/due.js";
 import { scoped } from "../logic/filters.js";
 import { rowTitle } from "../logic/rowTitle.js";
@@ -342,6 +342,18 @@ const previewOf = (store: WorkspaceStore, db: Database, row: Block, view: Databa
   return cover && "text" in cover ? cover.text : "";
 };
 
+/** Hochgeladenes Bild: Die Adresse kommt aus dem Speicher der App. Bis dahin, oder wenn es nicht geht, bleibt die Fläche leer. */
+function AssetImage({ id }: { id: string }) {
+  const { files } = useContext(ShellSlots);
+  const [src, setSrc] = useState<string>();
+  useEffect(() => {
+    let live = true;
+    files?.open(id, () => live).then((u) => { if (live) setSrc(u); }, () => undefined);
+    return () => { live = false; };
+  }, [files, id]);
+  return src ? <img src={src} alt="" loading="lazy" /> : null;
+}
+
 /** Vorschau oben auf der Karte (logic/cover.ts). */
 function Cover({ row, view }: { row: Block; view: DatabaseView }) {
   const { store, db } = useDB();
@@ -350,6 +362,7 @@ function Cover({ row, view }: { row: Block; view: DatabaseView }) {
   if ("text" in cover) return <div className="dbui-cover content">{cover.text}</div>;
   if ("emoji" in cover) return <div className="dbui-cover icon">{cover.emoji ?? <Icon name="file" size={28} />}</div>;
   if ("color" in cover) return <div className={`dbui-cover tone-${cover.color}`} />;
+  if ("asset" in cover) return <div className="dbui-cover"><AssetImage key={cover.asset} id={cover.asset} /></div>;
   return <div className="dbui-cover">{cover.image ? <img src={cover.image} alt="" loading="lazy" /> : null}</div>;
 }
 

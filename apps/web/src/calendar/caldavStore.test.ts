@@ -11,6 +11,7 @@ vi.mock("../mail/store.js", () => ({
   mailStore: () => ({ getState: () => ({ accounts: [], availability: "ready" }), subscribe: () => () => {} }),
 }));
 const { caldavStore } = await import("./caldavStore.js");
+const { calendarStore } = await import("./store.js");
 
 const ACCOUNT = { id: "a", name: "iCloud", user: "ann", server: "https://caldav.icloud.com/" };
 let asked: string[] = [];
@@ -155,4 +156,22 @@ it("sind die Konten nicht zu lesen, steht der Grund da, und nach dem nächsten L
     await store.load(true);
     expect(source.problem!(), String(s)).toBe(reason);
   }
+});
+
+it("eine späte Antwort bringt weder ein getrenntes Konto noch einen alten Stand zurück (E6-008)", async () => {
+  const store = caldavStore(), shown = vi.spyOn(calendarStore(), "setWritable");
+  await store.load(true);
+  let open = () => {};
+  gate = new Promise((r) => { open = r; });
+  answer = () => ({ calendars: [{ id: "old", name: "Old", readOnly: false }], events: [{ id: "old" }] });
+  const late = store.loadEvents();
+  await vi.waitFor(() => expect(asked.at(-1)).toContain("events"));
+  gate = undefined;
+  answer = () => ({ calendars: [], events: [] });
+  shown.mockClear();
+  await store.remove("a");
+  open();
+  await late;
+  expect(store.getState().accounts).toEqual([]);
+  expect(shown.mock.calls.flatMap(([, events]) => events)).toEqual([]);
 });

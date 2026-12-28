@@ -64,7 +64,7 @@ const type = (el: HTMLInputElement | HTMLTextAreaElement, value: string) => act(
   Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el) as object, "value")!.set!.call(el, value);
   el.dispatchEvent(new Event("input", { bubbles: true }));
 });
-const clickAway = () => act(() => { document.body.dispatchEvent(new MouseEvent("mousedown", { bubbles: true })); });
+const clickAway = () => act(() => { for (const kind of ["mousedown", "mouseup", "click"]) document.body.dispatchEvent(new MouseEvent(kind, { bubbles: true, cancelable: true })); });
 
 type Slots = Parameters<typeof ShellSlots.Provider>[0]["value"];
 function Bench({ m, slots = {}, children }: { m: Made; slots?: Slots; children: React.ReactNode }) {

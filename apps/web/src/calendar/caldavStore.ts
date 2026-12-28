@@ -40,6 +40,8 @@ class CalDavStore {
   private state: State = { accounts: [], loaded: false, problems: NONE };
   private readonly listeners = new Set<() => void>();
   private generation = 0;
+  /** Zählt die Abrufe der nächsten Tage: nur die Antwort auf den jüngsten gilt. */
+  private round = 0;
   private loading: Promise<void> | undefined;
   /** Laufende Abfragen von Terminen: dieselbe Frage wird nicht zugleich zweimal gestellt (Kalender öffnen, nach dem Speichern). */
   private readonly asking = new Map<string, Promise<unknown>>();
@@ -124,18 +126,20 @@ class CalDavStore {
 
   /** Termine der nächsten Tage in die Kalender-Ansicht und auf Home legen (über calendarStore). */
   async loadEvents(): Promise<void> {
+    const round = ++this.round;
     if (!this.state.accounts.length) { if (!this.state.failed) knownCalendars.set([]); calendarStore().setWritable([], []); if (this.state.problems.length) this.set({ problems: NONE }); return; }
     const generation = this.generation;
     const { fromMs, toMs } = agendaWindow(Date.now());
+    const old = () => generation !== this.generation || round !== this.round;
     try {
       const r = await this.events<{ calendars: CalendarState["writable"]; events: CalendarEvent[]; problems?: CalDavProblem[] }>(fromMs, toMs, true);
-      if (generation !== this.generation) return;
+      if (old()) return;
       this.set({ failed: false, problems: problemsOf(r) });
       const calendars = [...r.calendars].sort((a, b) => Number(a.readOnly) - Number(b.readOnly));
       knownCalendars.set(rememberCalendars(knownCalendars.get(), calendars, this.state.problems.length > 0));
       calendarStore().setWritable(calendars, r.events);
     } catch (e) {
-      if (generation !== this.generation) return;
+      if (old()) return;
       // Antwortet kein Konto, nennt der Server trotzdem je Konto den Grund. Termine eines Kontos, dessen Anmeldung
       // nicht mehr gilt, bleiben nicht stehen (sie ließen sich weder prüfen noch ändern).
       const problems = problemsOf(e);
@@ -186,9 +190,7 @@ class CalDavStore {
 
   async add(input: { name?: string; server: string; user: string; password: string }): Promise<{ account: CalDavAccountInfo; calendars: number }> {
     const r = await this.write<{ account: CalDavAccountInfo; calendars: number }>("/calendar/v1/accounts", input);
-    this.asking.clear();
-    this.set({ accounts: [...this.state.accounts.filter((a) => a.id !== r.account.id), r.account] });
-    void this.loadEvents();
+    void this.changed([...this.state.accounts.filter((a) => a.id !== r.account.id), r.account]);
     return r;
   }
 
@@ -203,9 +205,17 @@ class CalDavStore {
       const { accounts } = await this.call<{ accounts: CalDavAccountInfo[] }>("GET", "/calendar/v1/accounts");
       if (accounts.some((a) => a.id === id)) throw e;
     }
+    await this.changed(this.state.accounts.filter((a) => a.id !== id));
+  }
+
+  /** Andere Konten: was noch unterwegs ist, kennt sie nicht und darf nichts Getrenntes zurückbringen. */
+  private changed(accounts: CalDavAccountInfo[]): Promise<void> {
+    this.generation += 1;
     this.asking.clear();
-    this.set({ accounts: this.state.accounts.filter((a) => a.id !== id) });
-    await this.loadEvents();
+    // Wurde die Liste noch geholt, ist sie hier nicht vollständig.
+    if (!this.state.loaded) return this.load(true);
+    this.set({ accounts });
+    return this.loadEvents();
   }
 
   /** Werkzeuge für den Chat – nur mit Server und mindestens einem Konto. */

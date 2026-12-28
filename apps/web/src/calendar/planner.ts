@@ -166,6 +166,32 @@ export function movable(e:CalendarEvent, writable:(id:string)=>boolean) {
 }
 export function eventKey(e:CalendarEvent) {return JSON.stringify([e.calendarID,e.id]);}
 
+/** Ein eben angelegter Termin: der Kalender, in dem er steht, und die Kennung, die dieser bestätigt hat. */
+export interface Created { title:string; startMs:number; calendarID:string; id?:string }
+/** Kennung aus der Antwort: der Workspace nennt sie, die CalDAV-Werkzeuge schreiben sie ans Ende ihrer Zeile. */
+export function createdID(calendarID:string, answer:unknown):{id?:string} {
+  if (typeof answer!=="string" || !answer) return {};
+  if (calendarID===LOCAL_CALENDAR.id) return {id:"workspace:"+answer};
+  const id=/ id: (\S+)\s*$/.exec(answer)?.[1];
+  return id ? {id} : {};
+}
+const plain=(address:string)=>{ try { return decodeURIComponent(address); } catch { return address; } };
+/** Titel und Beginn allein genügen nicht: derselbe Termin kann auch in einem anderen Kalender stehen (Astra, E6-001). */
+export function isCreated(e:CalendarEvent, made:Created) {
+  if (e.calendarID!==made.calendarID) return false;
+  if (!made.id) return e.title===made.title && e.startMs===made.startMs;
+  return e.id===made.id || (e.id.startsWith(made.id+"@") && e.startMs===made.startMs) || (!!e.ref && plain(e.ref)===plain(made.id));
+}
+
+/** Wo ein gezogener Termin beginnt: `grabbed` sind die Minuten vom Beginn bis zum Griff, auch über Mitternacht. */
+export function droppedStart(e:CalendarEvent, day:number, minute:number, grabbed:number) {
+  // Am eigenen ersten Tag gegriffen, rutscht er oben nicht in den Tag davor.
+  const sameDay=minutes(e.startMs)+grabbed<1440;
+  return atMinutes(day,sameDay ? Math.max(0,minute-grabbed) : minute-grabbed);
+}
+/** Zeigen ⌘⌥← und → etwas Neues? Eine feste Woche und „One month“ springen immer auf ihren Anfang zurück. */
+export const nudges=(view:View, rolling:boolean, span:Span={}) => view==="week" ? rolling || !!span.days : view==="month" && !!span.weeks;
+
 /**
  * Busy overlaps, including ones hidden by a source filter. Never expose the other event's name. A whole day (a trip, a
  * team week) says where someone is, not when: it would mark every meeting of that day and hide the real overlaps.

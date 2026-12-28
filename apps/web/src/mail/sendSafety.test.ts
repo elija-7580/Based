@@ -847,7 +847,7 @@ it("Undo pressed and the app closed before the server answered: the text is on t
   write();
   expect(await plan()).toBe(true);
   const id = (sent(A, "POST delivery")[0] as { id: string }).id;
-  hold(A, `DELETE delivery/${id}`);
+  const release = hold(A, `DELETE delivery/${id}`);
   void store.undo();
   await settled();
   expect([...rows.values()].map((r) => [r.draft.text, r.order])).toEqual([["Hello", expect.objectContaining({ id, undo: true })]]);
@@ -856,6 +856,7 @@ it("Undo pressed and the app closed before the server answered: the text is on t
   await reload();
   expect(store.getState().toast?.text).toMatch(/^Sending cancelled/);
   expect(draft().text).toBe("Hello");
+  await release(); // „Undo“ läuft der Reihe nach: Das hängende hielte sonst die nächsten auf
 });
 
 it("Undo too late: the text put back for the question goes away again", async () => {

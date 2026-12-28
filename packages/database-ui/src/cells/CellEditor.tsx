@@ -1,6 +1,6 @@
 // BSD-155: Zellen-Editoren für alle bearbeitbaren Property-Typen. Jede Änderung geht über eine
 // Store-Transaktion (setValue/setRelation/addOption); Text wird beim Schließen übernommen (wie Notion).
-import { BasedField } from "@based/ui/astryx";
+import { BasedButton, BasedField } from "@based/ui/astryx";
 import { DateCalendar, DateField, TimeField, type CalendarKeys } from "@based/ui/native";
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
@@ -14,7 +14,7 @@ import {
 } from "../logic/values.js";
 import { canEdit } from "../logic/appRows.js";
 import { dropDraft } from "../logic/draftRow.js";
-import { holdPopovers, Icon, OptionPill, Popover, type Anchor } from "../ui.js";
+import { composing, holdPopovers, Icon, OptionPill, Popover, type Anchor } from "../ui.js";
 import { PlaceEditor } from "./PlaceEditor.js";
 
 export interface CellEditorProps {
@@ -76,8 +76,14 @@ function TextEditor({ row, prop, anchor, onClose, onCommitNext, onTab, initialTe
   const { store, db } = useDB();
   // Was beim Öffnen dastand: ein unberührtes Feld schreibt nichts, auch wenn der Wert inzwischen von woanders neu ist.
   const [opened] = useState(() => editText(row, prop));
+  // So wurde die Zahl getippt: Stellt jemand die Spalte währenddessen auf Prozent um, wird aus 25 nicht 0.25.
+  const [asOpened] = useState(prop), format = asOpened.numberFormat;
   const [text, setText] = useState(initialText ?? opened);
   const [invalid, setInvalid] = useState(false);
+  // Anderswo geändert, während hier getippt wurde: Beide Fassungen stehen da, bis eine gewählt ist.
+  const [theirs, setTheirs] = useState<string>();
+  const keepMine = useRef(false);
+  const refused = useRef<"unreadable" | "conflict">(undefined);
   const done = useRef(false);
   const field = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
   const finish = useRef<(now?: string) => void>(() => {});
@@ -130,13 +136,17 @@ function TextEditor({ row, prop, anchor, onClose, onCommitNext, onTab, initialTe
     return () => el.removeEventListener("focus", take);
   }, []);
   const taskTitle = prop.type === "title" && !!onCommitNext && isTaskTracker(store.blocks.get(db.blockID));
-  const commit = (now?: string) => {
+  /** Was dieses Feld selbst schon geschrieben hat, als der Tab ging: keine fremde Änderung. */
+  const written = useRef<string>(undefined);
+  const commit = (now?: string, leaving = false) => {
     if (done.current) return true;
     // Buffered input and Enter can arrive together, before React has rendered the new title.
     const value = now !== undefined ? now : taskTitle ? field.current?.value ?? text : text;
-    if (!mayWrite() || (value === opened && initialText === undefined) || value === editText(store.blocks.get(row.id) ?? row, prop)) { done.current = true; return true; }
-    const v = parseTextInput(prop.type, value, prop.numberFormat);
-    if (v === undefined) { setInvalid(true); return false; }
+    const stored = editText(store.blocks.get(row.id) ?? row, asOpened);
+    if (!mayWrite() || (value === opened && initialText === undefined) || value === stored) { done.current = true; return true; }
+    const v = parseTextInput(prop.type, value, format);
+    if (v === undefined) { refused.current = "unreadable"; setInvalid(true); return false; }
+    if (!leaving && !keepMine.current && stored !== opened && stored !== written.current) { refused.current = "conflict"; setTheirs(stored); return false; }
     done.current = true;
     if (prop.type === "title") store.setText(row.id, value);
     else setValue(store, row.id, prop.id, v);
@@ -150,7 +160,7 @@ function TextEditor({ row, prop, anchor, onClose, onCommitNext, onTab, initialTe
   commitNow.current = commit;
   useLayoutEffect(() => {
     done.current = false;
-    return () => { if (typed.current && !store.isReadOnly) commitNow.current(); };
+    return () => { if (typed.current && !store.isReadOnly) commitNow.current(undefined, true); };
   }, [store]);
   useLayoutEffect(() => { if (typed.current || initialText !== undefined) cellDrafts?.keep(row.id, prop.id, opened, text); }, [text, cellDrafts]);
   useLayoutEffect(() => () => cellDrafts?.drop(row.id, prop.id), [cellDrafts]);
@@ -158,7 +168,7 @@ function TextEditor({ row, prop, anchor, onClose, onCommitNext, onTab, initialTe
   // der Tab zurück, gilt das Feld weiter. Steht nichts darin, geht die eben angelegte Aufgabe mit (wie bei Escape).
   useEffect(() => {
     const leaving = (e: PageTransitionEvent) => {
-      if (typed.current && !store.isReadOnly && !done.current) { commitNow.current(); done.current = false; }
+      if (typed.current && !store.isReadOnly && !done.current) { if (commitNow.current(undefined, true)) written.current = editText(store.blocks.get(row.id) ?? row, asOpened); done.current = false; }
       if (!e.persisted && prop.type === "title" && !field.current?.value.trim()) dropDraft(store, row.id);
     };
     window.addEventListener("pagehide", leaving, true);
@@ -168,6 +178,13 @@ function TextEditor({ row, prop, anchor, onClose, onCommitNext, onTab, initialTe
   const leave = () => { if (prop.type === "title") dropDraft(store, row.id); };
   finish.current = (now) => { if (commit(now)) { leave(); onClose(); onCommitNext?.(); } };
   const multiline = prop.type === "text";
+  const choice = theirs !== undefined && <div className="dbui-conflict" role="alert">
+    <p className="dbui-hint">{theirs ? `This changed to “${theirs.length > 80 ? theirs.slice(0, 80) + "…" : theirs}” while you were typing.` : "This was cleared while you were typing."}</p>
+    <div className="dbui-row-actions">
+      <BasedButton size="sm" label="Keep mine" onClick={() => { keepMine.current = true; finish.current(); }} />
+      <BasedButton size="sm" variant="ghost" label="Use the other one" onClick={() => { done.current = true; onClose(); }} />
+    </div>
+  </div>;
   const common = {
     className: "dbui-input" + (invalid ? " invalid" : ""),
     value: text,
@@ -175,13 +192,13 @@ function TextEditor({ row, prop, anchor, onClose, onCommitNext, onTab, initialTe
     "aria-invalid": invalid || undefined,
     onChange: (e: { target: { value: string } }) => { typed.current = true; setText(e.target.value); setInvalid(false); },
     onKeyDown: (e: React.KeyboardEvent) => {
-      if (taskTitle && (e.nativeEvent.isComposing || e.keyCode === 229)) return;
+      if (composing(e)) return;
       if (e.key === "Enter" && !(multiline && e.shiftKey)) {
         e.preventDefault();
         finish.current();
         return;
       }
-      if (e.key === "Tab" && onTab && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      if (e.key === "Tab" && onTab && theirs === undefined && !e.metaKey && !e.ctrlKey && !e.altKey) {
         e.preventDefault();
         if (commit()) { onClose(); onTab(e.shiftKey ? -1 : 1); }
       }
@@ -191,9 +208,11 @@ function TextEditor({ row, prop, anchor, onClose, onCommitNext, onTab, initialTe
   return (
     <Popover anchor={anchor} onClose={(by) => {
       // Ein Klick daneben mit einer Zahl, die keine ist: einmal offen bleiben und es sagen. Escape und ein zweiter Klick verwerfen.
-      if (!commit() && !by && !invalid) { setTimeout(() => field.current?.focus({ preventScroll: true }), 0); return; }
+      // Wurde die Zelle inzwischen anderswo geändert, auch: Escape und ein zweiter Klick lassen dann die andere Fassung stehen.
+      if (!commit() && (refused.current === "conflict" ? theirs === undefined : !by && !invalid)) { setTimeout(() => field.current?.focus({ preventScroll: true }), 0); return false; }
+      done.current = true;
       /* Tabelle: ein Klick kann noch derselben Zeile gelten */ if (by || !onTab) leave(); onClose();
-    }} cover matchWidth className={"dbui-cell-editor" + (isPicking ? " picking" : "")} label={`Edit ${prop.name}`}>
+    }} cover matchWidth className={"dbui-cell-editor" + (isPicking ? " picking" : "")} label={`Edit ${prop.name}`} layoutKey={theirs !== undefined}>
       {multiline
         ? <><textarea rows={3} {...common} onInput={onInput} />{invalid && <p className="dbui-hint danger">Enter a number</p>}
             {/* Am <body>, nicht im Feld: sonst nähmen die Regeln der Zelle dem Suchfeld Rahmen und Fokusring. */}
@@ -214,6 +233,7 @@ function TextEditor({ row, prop, anchor, onClose, onCommitNext, onTab, initialTe
               if (el && taskTitle) el.dataset.taskTitleRow = row.id;
               else if (el) delete el.dataset.taskTitleRow;
             }} onKeyDown={common.onKeyDown} />}
+      {choice}
     </Popover>
   );
 }
@@ -259,8 +279,8 @@ function OptionsEditor({ row, prop, anchor, onClose }: CellEditorProps) {
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter") {
+              if (composing(e)) return;
               e.preventDefault();
-              if (e.nativeEvent.isComposing) return;
               // Ohne Eingabe ist man fertig. Sonst die Option dieses Namens, dann die, die so anfängt, erst dann eine neue.
               const hit = matches.find((o) => o.name.toLocaleLowerCase() === q) ?? matches.find((o) => o.name.toLocaleLowerCase().startsWith(q));
               if (!q) onClose();
@@ -308,12 +328,17 @@ function DateEditor({ row, prop, anchor, onClose }: CellEditorProps) {
   const shown = d?.[editing] !== undefined ? toInputValue(d[editing]!, true) : "";
   // Das andere Ende rückt mit, wenn der Zeitraum sonst rückwärts liefe (withDate). Beim Tippen ist „2026-12-1“ schon ein
   // Datum: gerechnet wird deshalb immer vom Ende, wie es war, bevor man diese Seite anfasste.
-  const other = useRef<{ of: "start" | "end"; at: number | undefined }>(undefined);
+  const other = useRef<{ of: "start" | "end"; at: number | undefined; wrote?: DateValue }>(undefined);
   const move = (which: "start" | "end", s: number) => {
     const opposite = which === "start" ? "end" : "start";
-    if (other.current?.of !== which) other.current = { of: which, at: d?.[opposite] };
-    const at = other.current.at;
-    save(withDate(d && at !== undefined ? { ...d, [opposite]: at } : d, which === "start" ? { start: s } : { end: s }));
+    const now = storedDate(store.blocks.get(row.id) ?? row, prop), last = other.current;
+    // Steht inzwischen etwas anderes da, als hier zuletzt geschrieben wurde, gilt das andere Ende von dort.
+    const foreign = !!last?.wrote && (last.wrote.start !== now?.start || last.wrote.end !== now?.end);
+    if (last?.of !== which || foreign) other.current = { of: which, at: now?.[opposite] };
+    const at = other.current!.at;
+    const next = withDate(now && at !== undefined ? { ...now, [opposite]: at } : now, which === "start" ? { start: s } : { end: s });
+    other.current!.wrote = next;
+    save(next);
   };
   const toggle = (patch: Parameters<typeof withDate>[1]) => { other.current = undefined; save(withDate(d, patch)); };
   const pick = (day: string) => {
@@ -328,10 +353,10 @@ function DateEditor({ row, prop, anchor, onClose }: CellEditorProps) {
       if (s !== undefined) move(which, s);
     };
     return (
-      <div className="dbui-field">
+      <div className="dbui-field" onFocus={() => setSide(which)}>
         <span className="dbui-field-label">{label}</span>
         <span className="dbui-date-fields">
-          <DateField bare onFocus={() => setSide(which)} className="dbui-input" aria-label={`${prop.name} ${which}`} value={day} onChange={(v) => { if (v) put(v, clock || "00:00"); }} />
+          <DateField bare className="dbui-input" aria-label={`${prop.name} ${which}`} value={day} onChange={(v) => { if (v) put(v, clock || "00:00"); }} />
           {time ? <TimeField className="dbui-input" aria-label={`${prop.name} ${which} time`} value={clock} onChange={(v) => { if (v) put(day || toInputValue(Date.now() / 1000 - 978_307_200, false), v); }} /> : null}
         </span>
       </div>
@@ -376,9 +401,13 @@ function ListEditor({ row, prop, anchor, onClose, kind }: CellEditorProps & { ki
   const suggestions = useMemo(() => personSuggestions(rowsOf(store, db.id), db.properties, known, text, ids), [store, db, known, text, ids]);
   const save = (next: string[]) => setValue(store, row.id, prop.id, next.length ? pv(kind, next) : null);
   const add = (id: string) => { const t = id.trim(); if (t && !ids.includes(t)) save([...ids, t]); setText(""); };
+  /** Steht schon da, auch wenn die Kennung anders lautet als der Name. */
+  const named = (id: string) => (assignees?.().find((a) => a.value === id)?.name ?? personLabel(id)).toLowerCase() === q;
+  const chosen = !!q && ids.some(named);
   /** Enter: wer genau so heißt wie ein Vorschlag, ist dieser Vorschlag (Agent, „Me“, bekannte Person), kein neuer Name. */
   const enter = () => {
     if (!q) return onClose();
+    if (chosen) return setText("");
     if (q === "me") return add("me");
     add(agents.find((a) => a.name.toLowerCase() === q)?.value ?? suggestions.find((n) => n.toLowerCase() === q) ?? text);
   };
@@ -387,13 +416,13 @@ function ListEditor({ row, prop, anchor, onClose, kind }: CellEditorProps & { ki
       <div className="dbui-option-field">
         {ids.map((id) => <OptionPill key={id} name={personLabel(id)} color="gray" onRemove={() => save(ids.filter((x) => x !== id))} />)}
         <input className="dbui-input bare" value={text} placeholder="Add a person" aria-label="Add a person" onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); enter(); } }} />
+          onKeyDown={(e) => { if (e.key === "Enter" && !composing(e)) { e.preventDefault(); enter(); } }} />
       </div>
       {!ids.includes("me") && <button type="button" className="dbui-menu-item" onClick={() => add("me")}><Icon name="person" />Me</button>}
       {[...agents.map((a) => ({ value: a.value, label: a.name, testID: "person-agent" })), ...suggestions.map((n) => ({ value: n, label: n, testID: "person-suggestion" }))].map((o) => (
         <button key={o.value} type="button" className="dbui-menu-item" data-testid={o.testID} onClick={() => add(o.value)}><Icon name="person" />{o.label}</button>
       ))}
-      {text.trim() && !suggestions.some((n) => n.toLowerCase() === text.trim().toLowerCase()) ? (
+      {text.trim() && !chosen && !suggestions.some((n) => n.toLowerCase() === text.trim().toLowerCase()) ? (
         <button type="button" className="dbui-menu-item" onClick={() => add(text)}><Icon name="plus" />{`Add “${text.trim()}”`}</button>
       ) : null}
     </Popover>
@@ -409,6 +438,8 @@ function FilesEditor({ row, prop, anchor, onClose, mayWrite }: CellFieldProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | undefined>();
   const input = useRef<HTMLInputElement>(null);
+  const open = useRef(true);
+  useEffect(() => { open.current = true; return () => { open.current = false; }; }, []);
   const save = (next: StoredFile[]) => setValue(store, row.id, prop.id, next.length ? pv("files", next) : null);
   // BSD-208: hochladen → Asset-Speicher der Shell; im Wert wie Swift `{name, asset: {id, name, size, mime}}`.
   const upload = async (list: File[]) => {
@@ -422,7 +453,9 @@ function FilesEditor({ row, prop, anchor, onClose, mayWrite }: CellFieldProps) {
         added.push({ name: f.name, asset: { id, name: f.name, size: f.size, ...(f.type ? { mime: f.type } : {}) } });
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      const reason = e instanceof Error ? e.message : String(e), left = list.slice(added.length).map((f) => f.name);
+      setError(reason);
+      if (!open.current) host.failed?.(`Couldn’t upload ${left.length === 1 ? `“${left[0]}”` : `${left.length} files`}. ${reason}`);
     } finally {
       // Auch nach einem Fehler: was schon oben ist, bleibt. Inzwischen kann gesperrt oder das Feld weg sein.
       if (added.length && mayWrite()) save([...storedFiles(store.blocks.get(row.id) ?? row, prop), ...added]);
@@ -443,8 +476,8 @@ function FilesEditor({ row, prop, anchor, onClose, mayWrite }: CellFieldProps) {
           <button type="button" className="dbui-icon-btn" aria-label={`Remove ${f.name}`} onClick={() => save(files.filter((_, j) => j !== i))}><Icon name="trash" size={14} /></button>
         </div>
       ))}
-      <input className="dbui-input" placeholder="Paste a link" aria-label="File link" value={url} onChange={(e) => setURL(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") add(); }} />
-      <input className="dbui-input" placeholder="Name (optional)" aria-label="File name" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") add(); }} />
+      <input className="dbui-input" placeholder="Paste a link" aria-label="File link" value={url} onChange={(e) => setURL(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !composing(e)) add(); }} />
+      <input className="dbui-input" placeholder="Name (optional)" aria-label="File name" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !composing(e)) add(); }} />
       <button type="button" className="dbui-btn" onClick={add} disabled={!url.trim()}>Add link</button>
       {host ? (
         <>
@@ -475,11 +508,11 @@ function RelationEditor({ row, prop, anchor, onClose }: CellEditorProps) {
   // BSD-666: Der Store der Seite führt von der Ziel-Datenbank nur die verknüpften Zeilen; die Shell sucht die übrigen
   // (im Worker) und holt die Treffer vorher in den Store. Ohne Shell: der Store selbst.
   const { relations } = useContext(ShellSlots);
-  const [remote, setRemote] = useState<string[] | null>(null);
+  const [remote, setRemote] = useState<{ target: string; query: string; ids: string[] | "failed" }>();
   // Enter gilt der getippten Suche. Sind ihre Treffer noch unterwegs, wird der erste verknüpft, sobald sie da sind;
   // vorher verknüpfte Enter den ersten Treffer der vorigen Suche.
-  const answered = useRef<string | null>(null);
   const waiting = useRef<string | null>(null);
+  const answered = remote?.target === target?.id && remote?.query === query;
   const link = (id: string) => { waiting.current = null; setRelation(store, row.id, live.id, [...ids, id]); setQuery(""); };
   const linkNow = useRef(link);
   linkNow.current = link;
@@ -489,17 +522,24 @@ function RelationEditor({ row, prop, anchor, onClose }: CellEditorProps) {
     let live = true;
     relations.candidates(target.id, query, RELATION_LIMIT, idsKey ? idsKey.split(",") : []).then((r) => {
       if (!live) return;
-      answered.current = query;
-      setRemote(r);
+      setRemote({ target: target.id, query, ids: r });
       if (waiting.current === query && r[0]) linkNow.current(r[0]);
       waiting.current = null;
-    }, () => undefined);
+    }, () => {
+      if (!live) return;
+      waiting.current = null;
+      setRemote({ target: target.id, query, ids: "failed" });
+    });
     return () => { live = false; };
   }, [relations, target, query, idsKey]);
   const candidates = useMemo(() => {
     if (!target) return [];
-    if (relations) return (remote ?? []).flatMap((id) => { const b = store.blocks.get(id); return b && !ids.includes(id) ? [b] : []; });
     const q = query.trim().toLocaleLowerCase();
+    if (relations) {
+      // Bis die Antwort da ist, bleiben von der vorigen Suche nur Treffer stehen, die auch zur neuen passen.
+      const found = remote?.target === target.id && remote.ids !== "failed" ? remote.ids : [];
+      return found.flatMap((id) => { const b = store.blocks.get(id); return b && !ids.includes(id) && (remote!.query === query || titleOf(store, id).toLocaleLowerCase().includes(q)) ? [b] : []; });
+    }
     const out: Block[] = [];
     for (const r of rowsOf(store, target.id)) {
       if (r.props?.isTemplate || ids.includes(r.id)) continue;
@@ -519,12 +559,12 @@ function RelationEditor({ row, prop, anchor, onClose }: CellEditorProps) {
   return (
     <Popover anchor={anchor} onClose={onClose} matchWidth className="dbui-relation-editor" label={`Edit ${live.name}`}>
       <input className="dbui-input" placeholder={`Link a page in ${titleOf(store, target.blockID)}`} aria-label="Search pages" value={query}
-        onChange={(e) => setQuery(e.target.value)}
+        onChange={(e) => { waiting.current = null; setQuery(e.target.value); }}
         onKeyDown={(e) => {
-          if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+          if (e.key !== "Enter" || composing(e)) return;
           e.preventDefault();
           if (!query.trim()) onClose();
-          else if (relations && answered.current !== query) waiting.current = query;
+          else if (relations && !answered) waiting.current = query;
           else if (candidates[0]) link(candidates[0].id);
         }} />
       {live.relation?.rowMatch ? <p className="dbui-hint">{ids.length
@@ -534,17 +574,18 @@ function RelationEditor({ row, prop, anchor, onClose }: CellEditorProps) {
       {ids.map((id) => (
         <div key={id} className="dbui-menu-item static">
           <Icon name="open" /><span className="dbui-menu-label">{titleOf(store, id)}</span>
-          <button type="button" className="dbui-icon-btn" aria-label={`Unlink ${titleOf(store, id)}`} onClick={() => setRelation(store, row.id, live.id, ids.filter((x) => x !== id))}><Icon name="close" size={14} /></button>
+          <button type="button" className="dbui-icon-btn" aria-label={`Unlink ${titleOf(store, id)}`} onClick={() => { waiting.current = null; setRelation(store, row.id, live.id, ids.filter((x) => x !== id)); }}><Icon name="close" size={14} /></button>
         </div>
       ))}
       <div className="dbui-menu-heading">{live.relation?.limitOne ? "Pick one page" : "Pages"}</div>
       <div className="dbui-menu-scroll" role="listbox" aria-label="Pages">
         {candidates.map((r) => (
-          <button key={r.id} type="button" role="option" aria-selected={false} className="dbui-menu-item" onClick={() => setRelation(store, row.id, live.id, [...ids, r.id])}>
+          <button key={r.id} type="button" role="option" aria-selected={false} className="dbui-menu-item" onClick={() => { waiting.current = null; setRelation(store, row.id, live.id, [...ids, r.id]); }}>
             <Icon name="plus" /><span className="dbui-menu-label">{titleOf(store, r.id)}</span>
           </button>
         ))}
-        {candidates.length === 0 && (!relations || remote) && <p className="dbui-hint">No pages</p>}
+        {relations && answered && remote?.ids === "failed" ? <p className="dbui-hint danger" role="alert">Couldn’t search. Change the text to try again.</p>
+          : candidates.length === 0 && (!relations || answered) && <p className="dbui-hint">No pages</p>}
       </div>
     </Popover>
   );

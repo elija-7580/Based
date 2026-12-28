@@ -17,7 +17,9 @@ import "./booking.css";
 
 interface Link { id: string; title: string; expiresMs: number; singleUse: boolean; bookings: number }
 interface Created extends Link { url: string; count: number }
-interface Options { onClose(): void; events: readonly Slot[]; fromMs: number; incomplete?: boolean | undefined }
+interface Options { onClose(): void; events: readonly Slot[]; fromMs: number; incomplete?: boolean | undefined;
+  /** Fehlt nur, was jemand selbst angehalten hat: „“Team” is“ und der Weg zurück. */
+  paused?: { names: string; resume(): void } | undefined }
 // Tag und Uhrzeit wie im Kalender daneben, nicht in der Schreibweise des Geräts (Befund 63: „From: 09:00“ über „09:00 AM“).
 const day = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short" });
 const hours = Array.from({ length: 24 }, (_, n) => ({ id: String(n), label: String(n).padStart(2, "0") + ":00" }));
@@ -67,14 +69,14 @@ async function owner<T>(server: SyncConfig, path = "", init: RequestInit = {}): 
 
 const operations = new OpenOperations();
 
-export function BookingDialog({ events, fromMs, incomplete, onClose }: Options) {
+export function BookingDialog({ events, fromMs, incomplete, paused, onClose }: Options) {
   const saved = useSyncExternalStore(syncConfig.subscribe, syncConfig.get);
   const server = isGuest() ? undefined : saved;
   // Never carry a returned URL or a pending request across a workspace switch.
-  return <BookingForm key={server?.url ?? "offline"} {...{ events, fromMs, incomplete, onClose, server }} />;
+  return <BookingForm key={server?.url ?? "offline"} {...{ events, fromMs, incomplete, paused, onClose, server }} />;
 }
 
-function BookingForm({ server, events, fromMs, incomplete, onClose }: Options & { server: SyncConfig | undefined }) {
+function BookingForm({ server, events, fromMs, incomplete, paused, onClose }: Options & { server: SyncConfig | undefined }) {
   const [title, setTitle] = useState("Meeting");
   const [duration, setDuration] = useState(30);
   const [start, setStart] = useState(9);
@@ -93,8 +95,16 @@ function BookingForm({ server, events, fromMs, incomplete, onClose }: Options & 
   const [configured, setConfigured] = useState<boolean>();
   const [revoke, setRevoke] = useState<string>();
   const zone = day.resolvedOptions().timeZone;
-  const slots = useMemo(() => availableSlots(events, fromMs, duration, start, end, 7, Date.now(), weekend),
-    [events, fromMs, duration, start, end, weekend]);
+  const [at, setAt] = useState(() => Date.now());
+  const slots = useMemo(() => availableSlots(events, fromMs, duration, start, end, 7, Math.max(at, Date.now()), weekend),
+    [events, fromMs, duration, start, end, weekend, at]);
+  // Beginnt die erste angebotene Zeit, ist sie vorbei: das Formular kann lange offen stehen.
+  const soonest = slots[0]?.startMs;
+  useEffect(() => {
+    if (soonest === undefined) return;
+    const timer = setTimeout(() => setAt(Date.now()), Math.min(Math.max(0, soonest - Date.now()), 3_600_000));
+    return () => clearTimeout(timer);
+  }, [soonest, at]);
   const selected = slots.filter((slot) => !omit.has(slot.startMs));
   // Andere Länge, andere Uhrzeiten: was gewählt war und noch passt, bleibt gewählt; was wegfällt, steht unter der Anzahl.
   // Dasselbe gilt, wenn der Kalender daneben auf eine andere Woche geht oder sich seine Termine ändern.
@@ -130,11 +140,21 @@ function BookingForm({ server, events, fromMs, incomplete, onClose }: Options & 
     if (await copyText(value)) setNote(label + " copied.");
     else { setManual(value); setNote("Select and copy the text below."); }
   };
+  /** Was von der Auswahl jetzt noch in der Zukunft liegt (nach dem Ruhezustand läuft kein Wecker nach). */
+  const upcoming = () => {
+    const left = selected.filter((s) => s.startMs > Date.now());
+    if (left.length < selected.length) setAt(Date.now());
+    if (!left.length && selected.length) setError("These times have passed. Choose others.");
+    return left;
+  };
+  const copyTimes = () => { setError(""); const left = upcoming(); if (left.length) void copy(availabilityText(left, duration, zone), "Times"); };
   const create = async () => {
     if (!server || busy || !configured || !selected.length || incomplete) return;
+    const left = upcoming();
+    if (!left.length) return;
     setBusy(true); setError(""); setNote(""); setManual("");
     try {
-      const body = JSON.stringify({ title, singleUse, slots: selected, zone });
+      const body = JSON.stringify({ title, singleUse, slots: left, zone });
       const link = await operations.run([server.url, body], (op) => owner<Created>(server, withOperation("", op), { method: "POST", body }));
       setCreated(link);
       setLinks((current) => [link, ...current]);
@@ -156,7 +176,7 @@ function BookingForm({ server, events, fromMs, incomplete, onClose }: Options & 
   const canCreate = !!title.trim() && !incomplete && !!selected.length && selected.length <= 256 && !busy;
   const none = "No free times this week. Adjust your hours or choose a later week.";
   const gone = lost ? lost === 1 ? "1 chosen time no longer fits. Choose another one." : lost + " chosen times no longer fit. Choose others." : "";
-  const unsure = "Some calendars could not be checked. Review copied times yourself. Refresh the calendar before creating a link.";
+  const unsure = paused ? paused.names + " paused, so events there are unknown. Resume to create a link, or review copied times yourself." : "Some calendars could not be checked. Review copied times yourself. Refresh the calendar before creating a link.";
   const offline = "Connect your workspace in Sync & server to create a booking link. You can still copy times as text.";
   const open = "Anyone with the link can see your title and available times and book in Based. Based and CalDAV are checked again at booking. Calendar subscriptions reflect the current snapshot. No email is sent.";
   const setup = configured === false ? "To create a booking link, turn on the public share gate on your Based server and set its HTTPS address (BASED_SHARE_URL)." : "Checking booking access…";
@@ -174,7 +194,7 @@ function BookingForm({ server, events, fromMs, incomplete, onClose }: Options & 
           { kind: "pick" as const, id: "until", label: "Until", value: String(end), choices: hours.slice(start + 1) }, { kind: "toggle" as const, id: "weekend", label: "Include weekends", on: weekend }] },
         { id: "times", title: `${selected.length} of ${slots.length} times`, ...(incomplete ? { note: unsure } : !slots.length ? { note: none } : gone ? { note: gone } : {}),
           items: grouped(slots).map(([label, items]) => ({ kind: "chips" as const, id: "day", label, choices: items.map((s) => ({ id: String(s.startMs), label: clock(s.startMs), on: !omit.has(s.startMs) })) })).map((it, i) => ({ ...it, id: "day" + i })) },
-        { id: "text", items: [{ kind: "button" as const, id: "times", label: "Share times as text", symbol: "text.bubble", ...(selected.length ? {} : { disabled: true as const }) }] },
+        { id: "text", items: [...(paused ? [{ kind: "button" as const, id: "resume", label: "Resume", symbol: "play" }] : []), { kind: "button" as const, id: "times", label: "Share times as text", symbol: "text.bubble", ...(selected.length ? {} : { disabled: true as const }) }] },
         ...(server && configured ? [{ id: "public", title: "Booking link", note: selected.length > 256 ? "Narrow your selection to 256 times or fewer." : open, items: [
           { kind: "text" as const, id: "title", label: "Public meeting title", value: title, placeholder: "Meeting" }, { kind: "toggle" as const, id: "single", label: "Close after the first booking", on: singleUse },
           { kind: "button" as const, id: "create", label: "Create link", symbol: "link", role: "primary" as const, ...(canCreate ? {} : { disabled: true as const }) }] }] : error ? [] : [{ id: "public", note: server ? setup : offline, items: [] }])]),
@@ -185,8 +205,9 @@ function BookingForm({ server, events, fromMs, incomplete, onClose }: Options & 
     close: onClose,
     press: (id) => {
       if (id === "share" && created) return { share: created.url };
-      if (id === "times") return { share: availabilityText(selected, duration, zone) };
+      if (id === "times") { const left = upcoming(); return left.length ? { share: availabilityText(left, duration, zone) } : undefined; }
       if (id === "create") void create();
+      else if (id === "resume") paused?.resume();
       else if (id.startsWith("revoke:")) setRevoke(id.slice(7));
     },
     set: (id, value, on) => {
@@ -206,7 +227,7 @@ function BookingForm({ server, events, fromMs, incomplete, onClose }: Options & 
     actions={<>
       <BasedButton label="Done" variant="ghost" onClick={onClose} disabled={busy} />
       {created ? <BasedButton label="Copy link" variant="primary" onClick={() => void copy(created.url, "Link")} /> : <>
-        <BasedButton label="Copy times" disabled={busy || !selected.length} onClick={() => void copy(availabilityText(selected, duration, zone), "Times")} />
+        <BasedButton label="Copy times" disabled={busy || !selected.length} onClick={copyTimes} />
         {configured ? <BasedButton label="Create link" variant="primary" busy={busy} onClick={() => void create()}
           disabled={!canCreate && !busy} /> : null}
       </>}
@@ -237,6 +258,7 @@ function BookingForm({ server, events, fromMs, incomplete, onClose }: Options & 
         {!slots.length ? <span className="t-desc">{none}</span> : null}
       </div>
       {incomplete ? <span className="t-desc" role="alert">{unsure}</span> : null}
+      {incomplete && paused ? <BasedButton label="Resume" onClick={paused.resume} /> : null}
       {selected.length > 256 ? <span role="alert">Narrow your selection to 256 times or fewer.</span> : null}
       {!server ? <span className="t-desc">{offline}</span>
         : configured ? <>

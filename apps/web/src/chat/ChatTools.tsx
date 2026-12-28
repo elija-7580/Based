@@ -30,6 +30,8 @@ export function useSlashMenu(draft: string, skills: readonly ChatCommand[] = [])
   const query = slashQuery(draft);
   const items: ChatCommand[] = query === undefined || dismissed === draft ? [] : filterChatCommands(query, [...CHAT_COMMANDS, ...skills]);
   useEffect(() => setActive(0), [query]);
+  // Escape gilt dem Text, der da steht. Nach einer Änderung ist auch derselbe Text wieder ein neuer.
+  if (dismissed !== undefined && dismissed !== draft) setDismissed(undefined);
   return {
     items,
     active: Math.min(active, Math.max(0, items.length - 1)),

@@ -13,6 +13,7 @@ import { isTauri } from "../desktop.js";
 import { startBrowserCapture } from "../meeting/capture.js";
 import type { StoreClient } from "../worker/client.js";
 import { Filing } from "./filing.js";
+import { discardRecording, journalRecording, recoverRecordings } from "./recordingJournal.js";
 import "./window.css";
 
 type Draft = { id: string; at: number; text: string; submitted?: boolean };
@@ -44,6 +45,17 @@ function CaptureWindow({ client, node }: { client: StoreClient; node: string }) 
   const [mic, setMic] = useState<AudioCapture>();
   const [audio, setAudio] = useState<Blob>();
   const locked = useRef(false);
+  const journal = useRef<ReturnType<typeof journalRecording>>(undefined);
+  /** Der Entwurf ließ sich nicht sichern: Schließen fragt dann einmal nach (Astra, E1-023). */
+  const unkept = useRef<"typed" | "warned">(undefined);
+  function leave() {
+    if (unkept.current === "typed" && !saved && item.text.trim()) {
+      unkept.current = "warned";
+      return setProblem("This idea is not backed up. Save it, or close again to discard it.");
+    }
+    unkept.current = undefined;
+    void closePanel().catch(() => undefined);
+  }
 
   const available = status?.persistent && status.state !== "readonly" && !error;
   const blocked = !available || !!busy || saved;
@@ -56,8 +68,9 @@ function CaptureWindow({ client, node }: { client: StoreClient; node: string }) 
     const next = { ...item, id: crypto.randomUUID(), text };
     setItem(next);
     setProblem("");
+    unkept.current = undefined;
     try { localStorage.setItem(key, JSON.stringify(next)); }
-    catch { setProblem("Draft not backed up. Save the idea before you close."); }
+    catch { unkept.current = "typed"; setProblem("Draft not backed up. Save the idea before you close."); }
   }
 
   async function start() {
@@ -66,9 +79,14 @@ function CaptureWindow({ client, node }: { client: StoreClient; node: string }) 
     setProblem("");
     setBusy("Waiting for microphone access…");
     try {
-      const capture = await startBrowserCapture({ systemAudio: false, onChunk() {} });
+      const id = crypto.randomUUID(), at = Date.now();
+      // Wie bei der Sprachnotiz: jedes Stück geht sofort auf die Platte, der nächste Start von Based bietet es an (Astra, E1-007).
+      const tape = journalRecording(node, id, at);
+      const capture = await startBrowserCapture({ systemAudio: false, onChunk: (c) => tape.append(c.data as Blob, c.end) })
+        .catch((e: unknown) => { void tape.discard(); throw e; });
+      journal.current = tape;
       setMic(capture);
-      setItem({ id: crypto.randomUUID(), at: Date.now(), text: "" });
+      setItem({ id, at, text: "" });
     } catch { setProblem("Microphone unavailable. Allow access for Based and try again."); }
     finally { locked.current = false; setBusy(""); }
   }
@@ -82,9 +100,13 @@ function CaptureWindow({ client, node }: { client: StoreClient; node: string }) 
     try {
       if (mic) {
         setMic(undefined);
-        const [track] = await mic.stop();
-        if (!(track?.data instanceof Blob) || !track.data.size) throw new Error("Empty audio");
-        recording = track.data;
+        const [track] = await mic.stop().catch(() => []);
+        if (track?.data instanceof Blob && track.data.size) recording = track.data;
+        else {
+          await journal.current?.close();
+          recording = (await recoverRecordings(node).catch(() => [])).find((r) => r.id === item.id)?.file;
+        }
+        if (!recording) throw new Error("Empty audio");
         setAudio(recording);
       }
       if (!available) throw new Error("No persistent workspace");
@@ -97,7 +119,10 @@ function CaptureWindow({ client, node }: { client: StoreClient; node: string }) 
           if (JSON.parse(localStorage.getItem(key) ?? "null")?.id === item.id) localStorage.setItem(key, JSON.stringify(submitted));
         } catch { /* IndexedDB still persists the submission before delivery. */ }
       }
-      await submitIdea(client, { node, id: item.id, at, ...entry });
+      await submitIdea(client, { node, id: item.id, at, ...entry }, () => {
+        // Der Ausgang hält die Aufnahme jetzt selbst. Bliebe die Sicherung, böte Based dieselbe Idee zweimal an.
+        if (recording) void (journal.current?.discard() ?? discardRecording(item.id));
+      });
       setSaved(true);
       setAudio(undefined);
       setTimeout(() => { void closePanel().catch(() => undefined); }, 400);
@@ -126,9 +151,9 @@ function CaptureWindow({ client, node }: { client: StoreClient; node: string }) 
       e.stopPropagation();
       if (filing) setFiling(false);
       else if (mic) void save();
-      else void closePanel().catch(() => undefined);
+      else leave();
     }
-    function warn(e: BeforeUnloadEvent) { if (!saved && (mic || audio || busy)) e.preventDefault(); }
+    function warn(e: BeforeUnloadEvent) { if (!saved && (mic || audio || busy || unkept.current)) e.preventDefault(); }
     window.addEventListener("keydown", keydown, true);
     window.addEventListener("beforeunload", warn);
     return () => {
@@ -157,7 +182,7 @@ function CaptureWindow({ client, node }: { client: StoreClient; node: string }) 
           <footer>
             <BasedButton label="Record" onClick={() => void start()} disabled={blocked || !!item.text.trim()} />
             <BasedButton label="Filing" variant="ghost" disabled={!!busy} onClick={() => setFiling(true)} />
-            <BasedButton label="Close" keys="Esc" variant="ghost" disabled={!!busy} onClick={() => void closePanel().catch(() => undefined)} />
+            <BasedButton label="Close" keys="Esc" variant="ghost" disabled={!!busy} onClick={leave} />
             <BasedButton label={item.submitted ? "Save again" : "Save"} keys={item.submitted ? undefined : "Enter"} variant="primary" disabled={blocked || !item.text.trim()} onClick={() => void save()} />
           </footer>
         </>}

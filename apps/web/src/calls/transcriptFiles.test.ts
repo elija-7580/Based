@@ -62,3 +62,16 @@ describe("transcript interchange", () => {
     }
   });
 });
+
+it("zwei Stimmen in einem Zeitblock bleiben zwei (E6-010)", () => {
+  const block = (text: string) => parseTranscript("a.vtt", "WEBVTT\n\n00:01.000 --> 00:03.000\n" + text);
+  expect(block("<v Eva>Ja</v>\n<v Tom>Nein</v>")).toEqual([{ start: 1, end: 3, speaker: "Eva", text: "Ja" }, { start: 1, end: 3, speaker: "Tom", text: "Nein" }]);
+  expect(block("<v.loud Eva>Ja\n<v Tom>Nein <i>nie</i>")).toMatchObject([{ speaker: "Eva", text: "Ja" }, { speaker: "Tom", text: "Nein nie" }]);
+});
+
+it("eine Zeile mit nur einer Startzeit behält sie über Export und Import (E6-025)", () => {
+  const read = parseTranscript("a.txt", "[00:02:15] Eva: Ja\nOhne Zeit");
+  const text = exportTranscript("txt", read.map((c, i) => ({ id: String(i), s: c.start, e: c.end, t: c.text, ...(c.speaker ? { sp: c.speaker } : {}) })));
+  expect(text).toBe("[00:02:15.000] Eva: Ja\nOhne Zeit\n");
+  expect(parseTranscript("b.txt", text)).toEqual(read);
+});

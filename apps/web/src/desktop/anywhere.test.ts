@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { describe, expect, it, vi } from "vitest";
-import { actionsFor, answerAnywhere, ANYWHERE_OFF, ANYWHERE_SHORTCUTS, ANYWHERE_SYSTEM, anywherePrompt, anywhereShortcut, anywhereShortcutError, applyShortcut, EMPTY_CONTEXT, isAnywhereWindow, type AnywhereService } from "./anywhere.js";
+import { actionsFor, answerAnywhere, ANYWHERE_OFF, ANYWHERE_SHORTCUTS, ANYWHERE_SYSTEM, anywherePrompt, anywhereShortcut, anywhereShortcutError, applyShortcut, EMPTY_CONTEXT, isAnywhereWindow, type AnywhereContext, type AnywhereService } from "./anywhere.js";
 
 const ctx = (p: Partial<typeof EMPTY_CONTEXT>) => ({ ...EMPTY_CONTEXT, ...p });
 
@@ -64,9 +64,29 @@ describe("write anywhere: answering a request", () => {
       expect(actionsFor(context)).toEqual([]);
     }
     const long = "a".repeat(5_000_000) + "the end";
-    for (const c of [ctx({ text: long }), ctx({ selection: long }), ctx({ title: long })]) expect(anywherePrompt("Continue", c).length).toBeLessThan(4200);
+    for (const c of [ctx({ text: long }), ctx({ title: long })]) expect(anywherePrompt("Continue", c).length).toBeLessThan(4200);
     expect(anywherePrompt("Continue", ctx({ text: long }))).toContain("the end");
   });
+
+  it("E9-001: a selection goes to the model whole or is never replaced", () => {
+    const whole = "START" + "ü".repeat(5000) + "ENDE";
+    const p = anywherePrompt("Improve", ctx({ selection: whole }));
+    expect(p).toContain(whole);
+    expect(p).toContain("your answer replaces it");
+    // Von der Hülle gekürzt oder erst hier: keine Schnellwahl, und das Modell weiß, dass nichts ersetzt wird
+    for (const c of [ctx({ selection: "the end", selection_cut: true }), ctx({ selection: "a".repeat(30_000) })]) {
+      expect(actionsFor(c)).toEqual([]);
+      expect(anywherePrompt("Improve", c)).toContain("does not replace it");
+    }
+  });
+
+  it("E9-029: white space around the selection stays, once", async () => {
+    const say = (selection: string, more: Partial<AnywhereContext> = {}) =>
+      answerAnywhere({ id: "1", instruction: "Improve", context: ctx({ selection, ...more }) }, service({ write: async () => "  schönes\n" }), new AbortController().signal);
+    expect((await say("altes ")).text).toBe("schönes ");
+    expect((await say("\t altes\n")).text).toBe("\t schönes\n");
+    expect((await say("altes ", { selection_cut: true })).text).toBe("schönes");
+    expect((await say("   ")).text).toBe("schönes");  });
 
   it("stopped or turned off while preparing: the model is never called", async () => {
     for (const how of ["stop", "off"] as const) {

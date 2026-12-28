@@ -9,6 +9,10 @@ import { limitedFetch } from "./deadline.js";
 export const ASSET_HASH = /^[0-9a-f]{64}$/;
 /** Ist die `id` einer AssetRef ein Inhalts-Hash (über den Server übertragbar)? Die Swift-App vergibt UUIDs. */
 export const isAssetHash = (id: string): boolean => ASSET_HASH.test(id);
+/** Laufender Download und die Servereinstellung (`generation`), zu der er gehört. */
+type Download = { generation: number; bytes: Promise<Uint8Array> };
+/** So viele Dateien hintereinander dürfen beim Hochladen scheitern, dann liegt es wohl am Server: Pause. */
+const STUCK_IN_A_ROW = 3;
 export const ASSET_QUEUE_KEY = "assets.uploads";
 export const DEFAULT_ASSET_CHUNK = 1 << 20; // 1 MiB
 
@@ -153,7 +157,7 @@ export class AssetSync {
   /** Zählt mit jedem `configure` hoch: Antworten des vorigen Servers gelten nicht für den neuen. */
   private generation = 0;
   private limits: ServerLimits | null | undefined; // null = Server kennt keine Assets
-  private readonly downloads = new Map<string, Promise<Uint8Array>>();
+  private readonly downloads = new Map<string, Download>();
   /** Angefangene Downloads (Stücke im Speicher): der nächste Versuch setzt dort fort. */
   private readonly partial = new Map<string, { chunks: Uint8Array[]; received: number }>();
   private uploadedBytes = 0;
@@ -165,7 +169,7 @@ export class AssetSync {
     private readonly opts: AssetSyncOptions = {},
   ) {
     this.server = opts.server ? { baseURL: opts.server.baseURL.replace(/\/+$/, ""), token: opts.server.token } : undefined;
-    this.fetcher = limitedFetch(opts.fetch ?? ((...a) => fetch(...a)), opts.requestLimitMs);
+    this.fetcher = limitedFetch(opts.fetch ?? ((...a) => fetch(...a)), opts.requestLimitMs, (method, url) => (/\/(status|info)$/.test(url) ? `${method} state` : `${method} data`));
     this.chunkSize = opts.chunkSize ?? DEFAULT_ASSET_CHUNK;
     this.backoff = opts.backoff ?? { minMs: 2_000, maxMs: 300_000 };
     this.retryDelay = this.backoff.minMs;
@@ -336,7 +340,10 @@ export class AssetSync {
 
   /** Alles, was auf diesem Gerät liegt, noch einmal anbieten; was der Server schon hat, kostet je Datei eine Nachfrage. */
   async enqueueAll() {
+    const generation = this.generation;
     const local = await this.blobs.list();
+    // Inzwischen beendet: Die gespeicherte Liste gehört vielleicht schon einem Nachfolger, der darin eigene Dateien hat.
+    if (this.stopped && generation !== this.generation) throw new AssetError("http", "sync stopped while the files were listed");
     const before = this.queue;
     const known = new Set(before.map((q) => q.hash));
     const more = local.filter((h) => !known.has(h));
@@ -408,16 +415,35 @@ export class AssetSync {
       const limits = await this.serverLimits();
       if (switched()) return;
       if (limits === null) throw new AssetError("unsupported", "This sync server doesn't store files");
+      /** Der erste Fehler, der nur eine Datei betraf: Die übrigen kommen trotzdem an die Reihe. */
+      let stuck: { error: unknown } | undefined;
+      let inARow = 0;
       for (const item of [...this.queue]) {
-        if (item.failed) continue;
-        const outcome = await this.upload(item, limits, switched);
+        if (item.failed || !this.queue.includes(item)) continue;
+        let outcome: Awaited<ReturnType<AssetSync["upload"]>>;
+        try {
+          outcome = await this.upload(item, limits, switched);
+        } catch (e) {
+          if (switched()) return;
+          // Keine Verbindung oder kein Zugang trifft jede Datei: Pause.
+          if (e instanceof AssetError && e.code !== "http") throw e;
+          stuck ??= { error: e };
+          // Ans Ende: Beim nächsten Versuch sind zuerst die anderen dran, auch wenn mehrere dauerhaft scheitern.
+          this.queue = [...this.queue.filter((q) => q !== item), item];
+          this.saveQueue();
+          if (++inARow >= STUCK_IN_A_ROW) break;
+          continue;
+        }
         if (switched()) return;
+        inARow = 0;
         if (outcome === "done") this.queue = this.queue.filter((q) => q.hash !== item.hash);
         else item.failed = outcome;
         this.uploadedBytes = 0;
         this.saveQueue();
         this.emit();
       }
+      this.uploadedBytes = 0;
+      if (stuck) throw stuck.error;
       this.lastError = undefined;
       this.retryDelay = this.backoff.minMs;
     } catch (e) {
@@ -498,20 +524,34 @@ export class AssetSync {
     if (!isAssetHash(hash)) throw new AssetError("not-addressable", "This file is only stored on the device it was added on");
     const local = await this.blobs.get(hash);
     if (local) return local;
+    const generation = this.generation;
     const running = this.downloads.get(hash);
-    if (running) return running;
-    const p = this.download(hash, onProgress).finally(() => {
-      this.downloads.delete(hash);
-      this.emit();
-    });
-    this.downloads.set(hash, p);
+    // Nur teilen, was denselben Server fragt: Der vorige sagt nichts darüber, was der neue hat.
+    if (running?.generation === generation) return running.bytes;
+    const own: Download = {
+      generation,
+      bytes: this.download(hash, onProgress).catch((e: unknown) => {
+        // Der Server wechselte, während sie lud: Es zählt, was der neue dazu sagt.
+        if (generation === this.generation || this.stopped) throw e;
+        return this.get(hash, onProgress);
+      }).finally(() => {
+        if (this.downloads.get(hash) === own) this.downloads.delete(hash);
+        this.emit();
+      }),
+    };
+    this.downloads.set(hash, own);
     this.emit();
-    return p;
+    return own.bytes;
   }
 
   private async download(hash: string, onProgress?: (received: number, total: number) => void): Promise<Uint8Array> {
+    const generation = this.generation;
+    const alive = () => {
+      if (generation !== this.generation) throw new AssetError("http", "sync server changed during the download");
+    };
     const path = `sync/v2/asset/${hash}`;
     const statusRes = await this.http("GET", `${path}/status`);
+    alive();
     if (statusRes.status === 404) throw new AssetError("unsupported", "This sync server doesn't store files", 404);
     if (!statusRes.ok) throw new AssetError("http", `HTTP ${statusRes.status} on asset status`, statusRes.status);
     const status = (await statusRes.json()) as { complete?: boolean; size?: number };
@@ -521,6 +561,7 @@ export class AssetSync {
     this.partial.set(hash, state);
     while (state.received < total) {
       const end = Math.min(state.received + this.chunkSize, total) - 1;
+      alive();
       const res = await this.http("GET", path, { headers: { Range: `bytes=${state.received}-${end}` } });
       if (res.status === 404) throw new AssetError("missing", "This file is no longer on the sync server", 404);
       if (res.status !== 206 && res.status !== 200) throw new AssetError("http", `HTTP ${res.status} on asset download`, res.status);
@@ -530,6 +571,7 @@ export class AssetSync {
       } catch {
         throw new AssetError("offline", "The download was interrupted");
       }
+      alive();
       if (res.status === 200) {
         // Server ohne Range: die ganze Datei auf einmal.
         state.chunks = [chunk];

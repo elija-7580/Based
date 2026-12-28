@@ -6,7 +6,7 @@
 // Das Formular liegt in ./RoutineEditor.tsx, gerechnet wird in ./routines.ts.
 import { triggerOf, type AgentSnapshot, type RoutineTrigger } from "@based/brain";
 import { BasedButton } from "@based/ui/astryx";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { calendarStore } from "../calendar/store.js";
 import { useNow } from "../home/hooks.js";
 import { Icon, type IconName } from "../icons.js";
@@ -16,6 +16,7 @@ import { openPresets, routineRows, type RoutinePreset, type RoutineProperty, typ
 
 const ICON: Record<StartKind, IconName> = { schedule: "history", "page.created": "page", "row.created": "database", "row.changed": "database", "calendar.event": "calendar", "call.transcribed": "history", "mail.received": "mail", other: "history" };
 const presetIcon = (p: RoutinePreset): IconName => ICON[(p.trigger?.event as StartKind | undefined) ?? "schedule"] ?? "history";
+const RETRY_MS = 5000;
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** Namen der Datenbanken und Properties, auf die die Auslöser zeigen (für den Satz in der Zeile). */
@@ -32,15 +33,18 @@ function useTriggerNames(client: StoreClient, snap: AgentSnapshot | undefined) {
   }, [snap]);
   const [titles, setTitles] = useState<ReadonlyMap<string, string>>();
   const [props, setProps] = useState<ReadonlyMap<string, readonly RoutineProperty[]>>();
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!wanted.dbs) return;
-    let live = true;
-    void listRoutineDatabases(client).then((list) => { if (live) setTitles(new Map(list.map((d) => [d.id, d.title]))); }, () => { if (live) setTitles(new Map()); });
-    void Promise.all(wanted.withProps.map(async (id) => [id, (await loadRoutineProperties(client, id).catch(() => undefined)) ?? []] as const))
-      .then((list) => { if (live) setProps(new Map(list)); });
-    return () => { live = false; };
+    let live = true, again: ReturnType<typeof setTimeout> | undefined;
+    // Nicht geladen heißt nicht gelöscht: Es bleibt beim „…“, und ein neuer Versuch folgt (Astra Runde 2, E5-023).
+    const failed = () => { if (live) again ??= setTimeout(() => setAttempt((n) => n + 1), RETRY_MS); };
+    void listRoutineDatabases(client).then((list) => { if (live) setTitles(new Map(list.map((d) => [d.id, d.title]))); }, failed);
+    void Promise.all(wanted.withProps.map(async (id) => [id, (await loadRoutineProperties(client, id)) ?? []] as const))
+      .then((list) => { if (live) setProps(new Map(list)); }, failed);
+    return () => { live = false; clearTimeout(again); };
     // nur neu holen, wenn andere Datenbanken gemeint sind – nicht bei jeder Änderung der Gliederung
-  }, [wanted.key, client]);
+  }, [wanted.key, client, attempt]);
   // solange noch geladen wird, steht „…“ statt „a removed database“
   return useMemo(() => (t: RoutineTrigger) => ({
     database: t.databaseID ? (titles ? titles.get(t.databaseID) : "…") : undefined,
@@ -55,9 +59,10 @@ export interface RoutinesViewProps {
   onEdit: (target: { id?: string; preset?: RoutinePreset }) => void;
   /** Routine aus einem Link (#team-routines/<id>): Zeile markiert und mit Fokus. */
   target?: string | undefined;
+  readOnly: boolean;
 }
 
-export function RoutinesView({ client, snap, onEdit, target }: RoutinesViewProps) {
+export function RoutinesView({ client, snap, onEdit, target, readOnly }: RoutinesViewProps) {
   const now = useNow(60_000);
   const names = useTriggerNames(client, snap);
   const cal = calendarStore();
@@ -68,17 +73,21 @@ export function RoutinesView({ client, snap, onEdit, target }: RoutinesViewProps
   }, [hasCalendarRoutine, cal]);
   const routines = useMemo(() => (snap ? routineRows(snap, now, { names, ...(calendars.loaded ? { calendar: calendars.calendars.length + calendars.writable.length > 0 } : {}) }) : []), [snap, now, names, calendars]);
   const presets = useMemo(() => (snap ? openPresets(snap) : []), [snap]);
-  const [starting, setStarting] = useState<string>();
+  // Je Routine: Während A startet, geht B (Astra Runde 2, E5-017).
+  const [starting, setStarting] = useState<ReadonlySet<string>>(new Set());
+  const started = useRef(new Set<string>());
   const [error, setError] = useState<string>();
 
   // Der wartende Lauf startet von selbst (tasks/runtime.ts); solange die Anfrage läuft, nimmt der Knopf keinen zweiten Klick.
   const runNow = (id: string) => {
-    if (starting) return;
-    setStarting(id);
+    if (readOnly || started.current.has(id)) return;
+    const mark = (on: boolean) => { if (on) started.current.add(id); else started.current.delete(id); setStarting(new Set(started.current)); };
+    mark(true);
     setError(undefined);
-    client.agents({ op: "runSchedule", id }).then(() => setStarting(undefined), (e: unknown) => { setStarting(undefined); setError(message(e)); });
+    client.agents({ op: "runSchedule", id }).catch((e: unknown) => setError(message(e))).finally(() => mark(false));
   };
   const toggle = (id: string, enabled: boolean) => {
+    if (readOnly) return;
     setError(undefined);
     client.agents({ op: "updateSchedule", id, patch: { enabled } }).catch((e: unknown) => setError(message(e)));
   };
@@ -97,14 +106,14 @@ export function RoutinesView({ client, snap, onEdit, target }: RoutinesViewProps
                 <span className="t-desc" title={r.detail}>{r.detail}</span>
                 {r.last ? <span className="t-desc routine-last" data-status={r.last.status}>{r.last.text}</span> : null}
               </span>
-              <BasedButton label="Run now" ariaLabel={`Run ${r.name} now`} onClick={() => runNow(r.id)} busy={starting === r.id} />
+              {readOnly ? null : <><BasedButton label="Run now" ariaLabel={`Run ${r.name} now`} onClick={() => runNow(r.id)} busy={starting.has(r.id)} />
               <BasedButton label={r.enabled ? "Pause" : "Resume"} ariaLabel={`${r.enabled ? "Pause" : "Resume"} ${r.name}`} variant="ghost" onClick={() => toggle(r.id, !r.enabled)} />
-              <BasedButton label="Edit" variant="ghost" ariaLabel={`Edit ${r.name}`} onClick={() => onEdit({ id: r.id })} />
+              <BasedButton label="Edit" variant="ghost" ariaLabel={`Edit ${r.name}`} onClick={() => onEdit({ id: r.id })} /></>}
             </li>
           ))}
         </ul>
       ) : null}
-      {presets.length ? (
+      {presets.length && !readOnly ? (
         <>
           <h2 className="t-section">Start from a template</h2>
           <ul className="group lines" aria-label="Templates" data-testid="team-routine-presets">

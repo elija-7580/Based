@@ -233,7 +233,7 @@ export function SystemList({ view, search, onSearch, views, onView, tools, entry
     if (!locked) commands.push(...(appRows ? [] : [{ id: "duplicate", label: "Duplicate", run: () => { withRowContents(store, [row.id], () => duplicateRow(store, row.id)); } }]),
       { id: "delete", label: "Delete", danger: true, leaves: true, ...(completion ? {} : { edge: "trailing" as const }), run: () => { deleteRows(store, [row.id]); undoable("Deleted"); } });
     return { id: row.id, title: rowTitle(row), ...(emoji ? { icon: emoji } : {}), ...(detail ? { detail } : {}), ...(when && completion ? { due: dueLabel(when, date) } : {}), ...(span ? spanned(span) : {}),
-      ...(cover && Object.values(cover)[0] ? { cover: cover as NonNullable<SystemRow["cover"]> } : {}), ...(done === undefined ? {} : { done, ...(locked ? { fixed: true as const } : {}) }),
+      ...(cover && !("asset" in cover) && Object.values(cover)[0] ? { cover: cover as NonNullable<SystemRow["cover"]> } : {}), ...(done === undefined ? {} : { done, ...(locked ? { fixed: true as const } : {}) }),
       ...(layout === "table" ? { cells: fields.map((p) => tableCell(engine, db, row, p, locked || isAppProperty(store, db, p.id))) } : {}), commands };
   };
 

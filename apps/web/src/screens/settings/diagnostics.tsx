@@ -9,7 +9,7 @@ import type { DiagnosticsEntry, DiagnosticsLevel } from "@based/core";
 import { BasedButton, BasedConfirm, BasedField, BasedSwitcher } from "@based/ui/astryx";
 import { useEffect, useMemo, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { syncText } from "../../shell/syncText.js";
-import { appShellPort, isTauri } from "../../desktop.js";
+import { appShellName, appShellPort, isTauri } from "../../desktop.js";
 import { copyReportHint, reportSendingHint } from "../../shell/beta.js";
 import { BUILD, recorder } from "../../shell/bugReport.js";
 import { copyText } from "../../shell/copyText.js";
@@ -20,6 +20,7 @@ import { bundleFile, onReportsChanged, reportsChanged, reportStore, type SavedRe
 import { reportUI, startReport } from "../../shell/reportUI.js";
 import { crashConsentPref, crashPrompt, previousCrashReport } from "../../shell/crashReport.js";
 import { devViewPref, deviceNode } from "../../shell/storage.js";
+import { LoadFailure } from "../../shell/useSnapshot.js";
 import { Group, Note, Row, Value } from "./parts.js";
 import { HangsSection } from "./hangs.js";
 import type { SettingsSectionProps } from "./registry.js";
@@ -39,7 +40,7 @@ function reportFacts(state: SettingsSectionProps["state"]) {
     storage: (s.persistent ? "persistent" : "memory") + (s.storageWarnings?.length ? ` (${s.storageWarnings.join(" ")})` : ""),
     clock: s.clockSkew !== undefined ? clockSkewText(s.clockSkew) : undefined,
     device: deviceNode.get() ?? "-",
-    shell: isTauri() ? "desktop" : appShellPort() ? "ios" : "web",
+    shell: isTauri() ? "desktop" : appShellPort() ? (appShellName() === "Android" ? "android" : "ios") : "web",
     pages: Object.keys(state.outline?.nodes ?? {}).length,
     trash: state.outline?.trash.length ?? 0,
   };
@@ -85,7 +86,7 @@ export function OverviewSection({ state }: SettingsSectionProps) {
         <Row label="Sync"><Value>{syncText(s)}</Value></Row>
         <Row label="Storage"><Value testID="diagnostics-storage">{s.persistent ? "Persistent (OPFS)" : "Memory only"}{s.storageWarnings?.length ? ` · ${s.storageWarnings.join(" ")}` : ""}</Value></Row>
         {s.clockSkew !== undefined ? <Row label="Clock"><Value>{clockSkewText(s.clockSkew)}</Value></Row> : null}
-        <Row label="Shell"><Value>{isTauri() ? "Desktop app" : appShellPort() ? "iPhone app" : "Web browser"}</Value></Row>
+        <Row label="Shell"><Value>{isTauri() ? "Desktop app" : appShellPort() ? `${appShellName()} app` : "Web browser"}</Value></Row>
         <Row label="Pages"><Value testID="diagnostics-pages">{`${plural(nodes.filter((n) => n.kind === "page").length, "page")} · ${plural(nodes.filter((n) => n.kind === "database").length, "database")}`}</Value></Row>
       </Group>
     </VStack>
@@ -100,7 +101,8 @@ export function DetailsSection(props: SettingsSectionProps) {
   const [tab, setTab] = useState<DetailTab>("hangs");
   return (
     <VStack gap={3}>
-      <BasedSwitcher label="Details" value={tab} onChange={(v) => setTab(v as DetailTab)} items={DETAIL_TABS.map((t) => ({ id: t.id, label: t.label }))} />
+      {/* Ein Suchtreffer („Crash reports“) öffnet gleich seinen Reiter: reveal.ts. */}
+      <span data-reveal-opens=""><BasedSwitcher label="Details" value={tab} onChange={(v) => setTab(v as DetailTab)} items={DETAIL_TABS.map((t) => ({ id: t.id, label: t.label }))} /></span>
       <div data-testid={`diagnostics-tab-${tab}`}>
         {tab === "hangs" ? <HangsSection {...props} /> : tab === "log" ? <LogSection {...props} /> : tab === "crash" ? <CrashReportsSection {...props} /> : <ReportsSection {...props} />}
       </div>
@@ -130,23 +132,26 @@ export function CrashReportsSection(_: SettingsSectionProps) {
 function useReports() {
   const [reports, setReports] = useState<SavedReport[] | undefined>();
   const [canReveal, setCanReveal] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let alive = true;
+    // Was schon dasteht, bleibt stehen: Ein gescheiterter Abruf heißt nicht „keine Berichte“ (Astra, 27.12.2026, E14-032).
     const load = () => void reportStore().then(async (s) => {
       if (alive) setCanReveal(!!s.reveal);
-      const list = await s.list().catch(() => []);
-      if (alive) setReports(list);
-    });
+      const list = await s.list();
+      if (alive) { setReports(list); setFailed(false); }
+    }).catch(() => { if (alive) setFailed(true); });
     load();
     const off = onReportsChanged(load);
     return () => { alive = false; off(); };
-  }, []);
-  return { reports, canReveal };
+  }, [attempt]);
+  return { reports, canReveal, failed, retry: () => setAttempt((n) => n + 1) };
 }
 
 /** Berichte: neuen anlegen, gespeicherte mit Datum und Satz, im Finder zeigen bzw. als Datei sichern, löschen. */
 export function ReportsSection(_: SettingsSectionProps) {
-  const { reports, canReveal } = useReports();
+  const { reports, canReveal, failed, retry } = useReports();
   const [deleting, setDeleting] = useState<SavedReport | undefined>();
   const reveal = async (id: string) => (await reportStore()).reveal?.(id).catch(() => undefined);
   const download = async (id: string) => {
@@ -167,12 +172,13 @@ export function ReportsSection(_: SettingsSectionProps) {
         <BasedButton label={preparing ? "Preparing report…" : "Report a problem…"} disabled={preparing} busy={preparing} onClick={() => void startReport()} />
       </Row>
       <VStack gap={4} data-testid="diagnostics-reports">
+        {failed ? <LoadFailure label="your reports" retry={retry} /> : null}
         {reports === undefined ? null : reports.length === 0 ? (
           <Row label="No reports yet" hint={canReveal ? "Reports are saved in ~/.config/based/reports — agents list them with `based reports`." : `Reports are kept ${appShellPort() ? "on this device" : "in this browser"}.`} />
         ) : reports.map((r) => (
-          <Row key={r.id} label={r.note || "No description"} hint={`${when(r.createdAt)} · ${plural(r.events, "event")}${r.issues ? ` · ${plural(r.issues, "layout issue")}` : ""}${r.screenshot ? " · screenshot" : ""}`}>
+          <Row key={r.id} label={r.broken ? "This report can’t be read" : r.note || "No description"} hint={r.broken ? `${r.id} · Its file is damaged, so it can’t be sent.` : `${when(r.createdAt)} · ${plural(r.events, "event")}${r.issues ? ` · ${plural(r.issues, "layout issue")}` : ""}${r.screenshot ? " · screenshot" : ""}`}>
             <HStack gap={2}>
-              {canReveal ? <BasedButton label="Show in Finder" variant="ghost" onClick={() => void reveal(r.id)} /> : <BasedButton label="Save as file…" variant="ghost" onClick={() => void download(r.id)} />}
+              {canReveal ? r.broken ? null : <BasedButton label="Show in Finder" variant="ghost" onClick={() => void reveal(r.id)} /> : <BasedButton label="Save as file…" variant="ghost" onClick={() => void download(r.id)} />}
               <BasedButton label="Delete" variant="ghost" onClick={() => setDeleting(r)} />
             </HStack>
           </Row>
@@ -201,8 +207,11 @@ export function LogSection(_: SettingsSectionProps) {
     return log.filter((e) => (level === "all" || e.level === level) && (!q || e.message.toLowerCase().includes(q)));
   }, [log, level, query]);
   // Nur die gezeigten Zeilen (Filter und Suche gelten) – fürs schnelle Weitergeben eines Ausschnitts.
-  const [logCopied, setLogCopied] = useState<"" | "ok" | "failed">("");
-  const copyLog = () => { void copyText(shown.map(logLine).join("\n")).then((ok) => setLogCopied(ok ? "ok" : "failed")); };
+  // „Copied“ gilt dem Ausschnitt, der kopiert wurde, nicht dem, den ein anderer Filter danach zeigt (Astra, E14-033).
+  const cut = level + "\n" + query;
+  const [copy, setCopy] = useState<{ cut: string; state: "ok" | "failed" }>();
+  const logCopied = copy?.cut === cut ? copy.state : undefined;
+  const copyLog = () => { void copyText(shown.map(logLine).join("\n")).then((ok) => setCopy({ cut, state: ok ? "ok" : "failed" })); };
   // ⌘A im Log markiert nur das Log (nicht die ganze Einstellungsseite)
   const selectLog = (e: KeyboardEvent<HTMLDivElement>) => {
     if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== "a") return;

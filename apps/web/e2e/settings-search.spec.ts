@@ -60,7 +60,14 @@ test("Suche: findet einzelne Einstellungen, verzeiht Tippfehler, Tastatur öffne
   await expect(page.getByTestId("settings-page")).toHaveAttribute("data-page", "editor");
   await expect(search(page)).toHaveValue("");
   await expect(nav(page).getByRole("button", { name: "Sync & server" })).toBeVisible();
-  await expect(page.getByTestId("settings-section-writing")).toBeFocused();
+  // Elijá, 28.12.2026: der Treffer führt zur Zeile selbst, nicht nur zum Abschnitt
+  const spell = page.getByTestId("settings-section-writing").locator("[data-found]");
+  await expect(spell).toHaveText(/^\s*Spell-check/);
+  await expect(spell).toBeFocused();
+  await expect(spell).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("Tab");
+  await expect(spell).toHaveCount(0);
+  await expect(page.getByRole("switch", { name: "Spell-check" })).toBeFocused();
 
   // Tippfehler und mehrere Wörter
   await search(page).fill("apearance");
@@ -83,7 +90,7 @@ test("Suche: findet einzelne Einstellungen, verzeiht Tippfehler, Tastatur öffne
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("settings-page")).toHaveAttribute("data-page", "diagnostics");
   expect(label).toContain("Diagnostics");
-  const focused = page.locator(".settings-section:focus");
+  const focused = page.locator(":is(.settings-section, [data-found]):focus");
   await expect(focused).toBeInViewport();
 
   // nichts gefunden; Escape leert und bleibt in den Einstellungen
@@ -95,6 +102,41 @@ test("Suche: findet einzelne Einstellungen, verzeiht Tippfehler, Tastatur öffne
   await expect(nav(page).getByRole("button", { name: "Appearance", exact: true })).toBeVisible();
 });
 
+test("Suche: „GitHub“ führt zur Karte GitHub, auch wenn Connections schon offen und gefiltert ist", async ({ page }) => {
+  await open(page);
+  await search(page).fill("github");
+  await expect(results(page).first()).toContainText("GitHub");
+  await expect(results(page).first()).toContainText("Connections · Not connected");
+  const name = (await page.getByTestId("settings-results").getByText(/^GitHub/).first().textContent())!;
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("settings-page")).toHaveAttribute("data-page", "connections");
+  const found = page.locator("[data-found]");
+  await expect(found).toHaveAttribute("aria-label", name);
+  await expect(found).toBeInViewport({ ratio: 1 });
+  await expect(found).toHaveAttribute("aria-current", "true");
+  await expect(found).toBeFocused();
+
+  await page.getByRole("searchbox", { name: "Search connections" }).fill("notion");
+  await search(page).fill("linear");
+  await page.keyboard.press("Enter");
+  await expect(found).toHaveAttribute("aria-label", "Linear");
+  await expect(found).toBeInViewport({ ratio: 1 });
+  // wie jede gewählte Zeile: Enter öffnet sie
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("connection-dialog")).toBeVisible();
+});
+
+test("Suche: ein Treffer in einem Reiter öffnet den Reiter; ein übliches Wort führt zur gemeinten Zeile", async ({ page }) => {
+  await open(page);
+  await search(page).fill("crash reports");
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("diagnostics-tab-crash")).toBeVisible();
+  await search(page).fill("dark mode");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("[data-found]")).toContainText("Theme");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", /.*/);
+});
+
 // Dass AI-Abschnitte ohne AI und Beta-ausgeblendete Seiten nicht gefunden werden, prüfen shell/settings.test.ts und
 // beta-build.spec.ts.
 test("⌘K findet auch Einstellungen und nennt ihre Seite", async ({ page }) => {
@@ -103,7 +145,9 @@ test("⌘K findet auch Einstellungen und nennt ihre Seite", async ({ page }) => 
   const quick = page.getByRole("combobox", { name: "Search pages" });
   await expect(quick).toBeVisible();
   await quick.fill("Spell-check");
-  await expect(page.getByRole("dialog").getByText("Home & pages · New pages")).toBeVisible();
+  await page.getByRole("dialog").getByText("Home & pages · New pages").click();
+  await expect(page.locator("[data-found]")).toHaveText(/^\s*Spell-check/);
+  await expect(page.locator("[data-found]")).toBeInViewport({ ratio: 1 });
 });
 
 test("eine Seite mit nur einem gleichnamigen Abschnitt nennt ihren Namen einmal", async ({ page }) => {

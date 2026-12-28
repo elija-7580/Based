@@ -58,6 +58,9 @@ function ContactForm({ provider, onDone, onCancel }: {
   const [books, setBooks] = useState<Book[]>();
   const [book, setBook] = useState("");
   const [busy, setBusy] = useState(false);
+  /** Die Anmeldung läuft im Browser: „Cancel“ geht, und ein geschlossenes Fenster wird genannt (E8-030). */
+  const [waits, setWaits] = useState(false);
+  const [shut, setShut] = useState(false);
   const [failure, setFailure] = useState<string>();
   const abort = useRef<AbortController | undefined>(undefined);
   /** Der Server hat schon einen Google-Client (derselbe wie für Gmail): dann hier nicht noch einmal eintragen. */
@@ -82,6 +85,7 @@ function ContactForm({ provider, onDone, onCancel }: {
     const stop = new AbortController();
     abort.current = stop;
     let popup: Window | null = null;
+    let look: ReturnType<typeof setInterval> | undefined;
     try {
       if (google) {
         if (!isTauri()) {
@@ -95,7 +99,12 @@ function ContactForm({ provider, onDone, onCancel }: {
         if (new URL(grant.url).origin !== "https://accounts.google.com") throw new Error("Invalid Google sign-in address.");
         if (popup) popup.location.replace(grant.url);
         else await (await import("@tauri-apps/plugin-opener")).openUrl(grant.url);
+        setWaits(true);
+        // Nur ein Hinweis, kein Abbruch: manche Browser melden ein Fenster als geschlossen, sobald es bei Google ist.
+        const opened = popup;
+        if (opened) look = setInterval(() => setShut(opened.closed), 1000);
         const code = await waitAtServer(server, grant.state, stop.signal);
+        setWaits(false);
         if (stop.signal.aborted) return;
         await request(server, source + "google/finish", "POST", { state: grant.state, code });
       } else {
@@ -110,10 +119,10 @@ function ContactForm({ provider, onDone, onCancel }: {
       if (!stop.signal.aborted) onDone("Address book connected. Sync is paused: choose Manage → Enable sync in its row when you’re ready.");
     } catch (e) {
       if (!stop.signal.aborted) setFailure(e instanceof Error ? e.message : "Unable to connect this address book.");
-    } finally { popup?.close(); setBusy(false); }
+    } finally { clearInterval(look); popup?.close(); setBusy(false); setWaits(false); setShut(false); }
   };
   return (
-    <ConnectionForm submit={google ? "Sign in with Google" : "Connect address book"} busy={busy}
+    <ConnectionForm submit={google ? "Sign in with Google" : "Connect address book"} busy={busy} waits={waits}
       disabled={!server || (google && !ask ? false : !secret || !user.trim() || (google ? !!problem : !user.includes("@")))}
       onSubmit={() => void save()} onCancel={onCancel}>
       {google ? <p className="t-desc">For Gmail and Contacts with one sign-in, connect Gmail instead and include Contacts there.</p>
@@ -141,7 +150,8 @@ function ContactForm({ provider, onDone, onCancel }: {
         <BasedField label={google ? "Client secret" : "App password"} type="password" value={secret}
           onChange={(value) => { setSecret(value); setFailure(undefined); }} autoComplete="off" required disabled={busy} />
       </>}
-      {books ? <BasedPicker label="Address book" value={book} onChange={setBook} options={books.map((b) => ({ id: b.id, label: b.name }))} /> : null}
+      {books ? <BasedPicker label="Address book" value={book} onChange={setBook} disabled={busy} options={books.map((b) => ({ id: b.id, label: b.name }))} /> : null}
+      {waits ? <p className="t-desc" role="status">{shut ? "The sign-in window looks closed. If you finished signing in, this takes a moment. Otherwise cancel and start again." : "Finish signing in with Google in the other window."}</p> : null}
       {failure ? <p className="t-desc" role="alert">{failure}</p> : null}
     </ConnectionForm>
   );
@@ -150,7 +160,7 @@ function ContactForm({ provider, onDone, onCancel }: {
 export function contactsConnectionSource(): ConnectionSource & { withSharedContacts(item: ConnectionItem): ConnectionItem } {
   let version = 0, outstanding = 0;
   let accounts: Account[] = [];
-  let from: string | undefined, offline = false, unread = false;
+  let from: string | undefined, offline = false, unseen = false;
   const listeners = new Set<() => void>();
   const refresh = async () => {
     const revision = ++outstanding;
@@ -161,8 +171,8 @@ export function contactsConnectionSource(): ConnectionSource & { withSharedConta
     if (revision !== outstanding) return;
     const same = server?.url === from;
     from = server?.url;
+    unseen = failed;
     offline = failed && same;
-    unread = failed && !accounts.length;
     if (!offline) accounts = data?.accounts ?? [];
     version++;
     for (const fn of listeners) fn();
@@ -175,8 +185,7 @@ export function contactsConnectionSource(): ConnectionSource & { withSharedConta
   };
   return {
     id: "contacts", subscribe: (fn) => { listeners.add(fn); return () => { listeners.delete(fn); }; },
-    getVersion: () => version, refresh: () => { void refresh(); },
-    problem: () => (unread ? "Your Based server could not be reached." : undefined),
+    getVersion: () => version, refresh: () => { void refresh(); }, unreachable: () => (unseen ? "Address books" : undefined),
     offers: () => (Object.keys(providers) as Provider[]).map((provider): ConnectionOffer => ({
       id: "contacts:" + provider, group: "accounts", name: providers[provider], icon: "person",
       purpose: "Sync one address book with People in both directions. Review deletions before applying them.",
@@ -193,7 +202,7 @@ export function contactsConnectionSource(): ConnectionSource & { withSharedConta
       if (!account || (!google && !account.enabled && accounts.some(a => a.provider === "icloud" && a.user.toLowerCase() === account.user.toLowerCase()))) return item;
       const prefix = google ? "contacts-google-" : "contacts-";
       const path = sync + "/" + encodeURIComponent(account.id);
-      const status = !account.enabled ? "Contacts off" : account.report?.held ? "Review deletions in People" : account.error || "Contacts · " + account.linked + " linked";
+      const status = offline ? "Contacts: the server could not be reached" : !account.enabled ? "Contacts off" : account.report?.held ? "Review deletions in People" : account.error || "Contacts · " + account.linked + " linked";
       const actions = item.actions.map(a => google && a.id === "remove"
         ? { ...a, confirm: "Remove this Google sign-in and stop mail and contact sync. Existing Google mail and contacts stay in Google." } : a);
       return { ...item, stateText: item.state === "reconnect" && item.stateText ? item.stateText + " · " + status : status,

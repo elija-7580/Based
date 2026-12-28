@@ -31,7 +31,7 @@ function onDisk(disk: { full: boolean }, db: SqlDatabase = openNodeDatabase()): 
 async function setup(full: "both" | "live text only" | "records only") {
   const texts = { full: false }, records = { full: false };
   const fill = (on: boolean) => { if (full !== "records only") texts.full = on; if (full !== "live text only") records.full = on; };
-  const app = await startApp({ collabDebounce: 50, collabRetryMs: 100, db: onDisk(records), collabDb: onDisk(texts) });
+  const app = await startApp({ collabDebounce: 50, collabRetryMs: 100, firstPull: true, db: onDisk(records), collabDb: onDisk(texts) });
   cleanup.push(() => { fill(false); return app.close(); });
   const store = app.sync.store, page = createPage(store, { title: "Offer" }), now = store.now();
   store.transact("t", (tx) => tx.put({ kind: "block", data: { id: "h", type: "text", parent: "b:" + page, sk: "a0", text: "alpha", createdAt: now, updatedAt: now } as Block }));

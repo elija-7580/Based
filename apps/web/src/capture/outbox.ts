@@ -49,8 +49,10 @@ async function deliver(client: StoreClient, entry: Entry) {
   } catch { /* The stable ID still protects a replay if storage is unavailable. */ }
 }
 
-export async function submitIdea(client: StoreClient, entry: Entry) {
+/** `kept` läuft, sobald das Original im Ausgang liegt: ab da stellt es der nächste Start von selbst zu. */
+export async function submitIdea(client: StoreClient, entry: Entry, kept?: () => void) {
   await transaction(table => table.put(entry));
+  kept?.();
   await deliver(client, entry);
 }
 

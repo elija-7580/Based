@@ -15,3 +15,10 @@ it("ein Termin aus Based kommt auch ohne verbundenen Kalender in den Eingang", a
   await ticker.tick();
   expect(agents.mock.lastCall![0]).toMatchObject({ op: "inboxSync", extra: { events: [{ id: "e1", title: "Dentist" }] } });
 });
+
+it("E1-035: ein gescheiterter Abgleich sagt es dem, der ihn wollte", async () => {
+  const agents = vi.fn().mockRejectedValueOnce(new Error("busy")).mockResolvedValue({ created: [] });
+  const ticker = new InboxTicker({ agents } as unknown as StoreClient);
+  expect(await ticker.tick()).toBe(false);
+  expect(await ticker.tick()).toBe(true);
+});

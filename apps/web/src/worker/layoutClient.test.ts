@@ -1,5 +1,5 @@
 // BSD-262 Teil 1: gemerktes Graph-Layout – deckt es alle Knoten ab, startet das Layout ruhend.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { coversAll, forgetPositions, recalledPositions, rememberPositions, startLayout } from "./layoutClient.js";
 
 describe("Graph-Layout merken (BSD-262)", () => {
@@ -48,5 +48,38 @@ describe("Graph-Layout merken (BSD-262)", () => {
     expect(running.settled).toBe(false);
     const next = startLayout(["a", "b"], [[0, 1]], running, false);
     expect(next.settled).toBe(false);
+  });
+});
+
+describe("Worker fällt aus, zweiter Graph (Astra E18-026, E18-027)", () => {
+  class FakeWorker {
+    static made: FakeWorker[] = [];
+    sent: { type: string; generation: number }[] = [];
+    private on = new Map<string, (e: unknown) => void>();
+    constructor() { FakeWorker.made.push(this); }
+    addEventListener(t: string, f: (e: unknown) => void) { this.on.set(t, f); }
+    postMessage(m: { type: string; generation: number }) { this.sent.push(m); }
+    terminate() {}
+    fire(t: string, e: unknown = {}) { this.on.get(t)?.(e); }
+  }
+  const settleOf = (l: { settled: boolean; tick(ms: number): void }) => { for (let i = 0; i < 400 && !l.settled; i++) l.tick(5); return l.settled; };
+
+  it("ein zweiter Graph nimmt dem ersten den Worker nicht weg; ohne Worker rechnet der erste hier weiter", () => {
+    vi.stubGlobal("Worker", FakeWorker);
+    forgetPositions();
+    const first = startLayout(["a", "b"], [[0, 1]], undefined);
+    const w = FakeWorker.made.at(-1)!;
+    expect(w.sent).toHaveLength(1);
+    const beside = startLayout(["a", "c"], [[0, 1]], undefined);
+    expect(w.sent).toHaveLength(1);
+    expect(settleOf(beside)).toBe(true);
+    const generation = w.sent[0]!.generation;
+    w.fire("message", { data: { type: "positions", generation, x: Float32Array.from([1, 2]), y: Float32Array.from([3, 4]), settled: false, steps: 1 } });
+    expect([...first.x]).toEqual([1, 2]);
+    w.fire("error");
+    expect(settleOf(first)).toBe(true);
+    expect(first.positions().x.every(Number.isFinite)).toBe(true);
+    first.dispose();
+    vi.unstubAllGlobals();
   });
 });

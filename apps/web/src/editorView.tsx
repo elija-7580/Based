@@ -13,7 +13,7 @@ import { assets } from "./assetBridge.js";
 import { EmbeddedBoard } from "./components/Embedded.js";
 import { Connected } from "./components/Connected.js";
 import { Backlinks } from "./components/Backlinks.js";
-import { Equation, loadTeX, renderTeX, texReady } from "./equation.js";
+import { Equation, renderTeX, texReady, whenTeX } from "./equation.js";
 import { hiddenBlockTypes } from "./shell/beta.js";
 import { BrainClient } from "./brain/client.js";
 import { chatCanWrite, chatWrite } from "./chat/load.js";
@@ -72,7 +72,7 @@ function useRootTheme(): "light" | "dark" {
 const renderEquation = (p: EquationRenderProps) => <Equation expression={p.expression} displayMode={p.displayMode} />;
 // BSD-407: Inline-Gleichungen im neuen Editor als KaTeX-HTML (KaTeX lädt erst bei der ersten Gleichung)
 const renderEquationHTML = (tex: string, onReady: () => void): string | undefined => {
-  if (!texReady()) { void loadTeX().then(onReady, () => undefined); return undefined; }
+  if (!texReady()) { whenTeX(onReady); return undefined; }
   const r = renderTeX(tex, false);
   return "html" in r ? r.html : undefined;
 };

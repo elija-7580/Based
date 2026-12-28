@@ -85,10 +85,12 @@ export interface AutofillOptions {
   scope: "empty" | "all";
   /** Eigene Anweisung (z. B. „Translate into German“); bei Auswahl-Spalten zusätzliche Richtschnur. */
   instruction?: string | undefined;
+  /** Nur diese Zeilen (die beim Bestätigen genannten); fehlt es, alle der Datenbank. */
+  rowIDs?: readonly string[] | undefined;
 }
 
 /** Ein Vorschlag für eine Zeile: Wert vorher und nachher als Text (für die Vorschau) und der neue Wert. `was`: was dabei gespeichert war; `databaseID`: für welche Datenbank gefragt wurde. */
-export interface AutofillProposal { rowID: string; databaseID: string; title: string; before: string; after: string; value: PropertyValue | null; was: PropertyValue | undefined }
+export interface AutofillProposal { rowID: string; databaseID: string; title: string; before: string; after: string; value: PropertyValue | null; was: PropertyValue | undefined; /** Text der Zeile, für den gefragt wurde. */ context: string }
 
 /** Wert einer Zelle als Text (Optionsnamen, ja/nein); leer = kein Wert. */
 export function valueText(p: PropertySchema, v: PropertyValue | null | undefined): string {
@@ -117,6 +119,15 @@ function writable(store: WorkspaceStore, databaseID: string, p: PropertySchema, 
   return ids.every((id) => live.options?.some((o) => o.id === id));
 }
 
+/**
+ * Steht in der Zeile noch, wonach gefragt wurde? Den Seiteninhalt führt der Store einer Datenbank nur auf Abruf: Ist er
+ * nicht mehr da, zählt der Titel.
+ */
+function sameSource(store: WorkspaceStore, rowID: string, context: string): boolean {
+  const now = rowContext(store, rowID);
+  return now === context || (!store.children("b:" + rowID).length && context.startsWith((titleOf(store, rowID) || "Untitled") + "\n"));
+}
+
 const isEmpty = (p: PropertySchema, v: PropertyValue | undefined) => valueText(p, v).trim() === "" && !(p.type === "checkbox" && v);
 
 /**
@@ -124,7 +135,8 @@ const isEmpty = (p: PropertySchema, v: PropertyValue | undefined) => valueText(p
  * Gleiche Werte (Modell sagt, was schon drin steht) sind kein Vorschlag.
  */
 export async function proposeAutofill(store: WorkspaceStore, db: Database, p: PropertySchema, ai: AutofillWriter, signal: AbortSignal, opts: AutofillOptions = { scope: "all" }, onProgress?: (s: AutofillProgress) => void): Promise<AutofillProposal[]> {
-  const rows = rowsOf(store, db.id).filter((r) => r.props?.isTemplate !== true && (opts.scope === "all" || isEmpty(p, r.values?.[p.id])));
+  const wanted = opts.rowIDs && new Set(opts.rowIDs);
+  const rows = rowsOf(store, db.id).filter((r) => r.props?.isTemplate !== true && (!wanted || wanted.has(r.id)) && (opts.scope === "all" || isEmpty(p, r.values?.[p.id])));
   const out: AutofillProposal[] = [];
   const s: AutofillProgress = { done: 0, total: rows.length, filled: 0 };
   onProgress?.({ ...s });
@@ -132,10 +144,18 @@ export async function proposeAutofill(store: WorkspaceStore, db: Database, p: Pr
     if (signal.aborted) break;
     try {
       await loadRowContents(store, [r.id]);
-      const v = autofillValue(p, await ai.write(AUTOFILL_SYSTEM, autofillPrompt(p, rowContext(store, r.id), opts.instruction), signal));
-      const before = valueText(p, r.values?.[p.id]);
-      const after = valueText(p, v);
-      if (v !== undefined && after !== before) out.push({ rowID: r.id, databaseID: db.id, title: titleOf(store, r.id) || "Untitled", before, after, value: v, was: r.values?.[p.id] });
+      // Ändert jemand die Zeile während der Anfrage, gilt die Antwort dem alten Text: noch einmal fragen.
+      for (let ask = 0; ask < 3; ask++) {
+        const was = store.blocks.get(r.id)?.values?.[p.id], context = rowContext(store, r.id);
+        const v = autofillValue(p, await ai.write(AUTOFILL_SYSTEM, autofillPrompt(p, context, opts.instruction), signal));
+        if (rowContext(store, r.id) !== context) {
+          if (ask < 2) continue;
+          throw new Error("The row kept changing.");
+        }
+        const before = valueText(p, was), after = valueText(p, v);
+        if (v !== undefined && after !== before) out.push({ rowID: r.id, databaseID: db.id, title: titleOf(store, r.id) || "Untitled", before, after, value: v, was, context });
+        break;
+      }
     } catch (e) {
       if (signal.aborted) break;
       s.failed = (s.failed ?? 0) + 1;
@@ -148,9 +168,9 @@ export async function proposeAutofill(store: WorkspaceStore, db: Database, p: Pr
 }
 
 /** Übernimmt die gewählten Vorschläge in EINEM Undo-Schritt; gibt zurück, wie viele Zeilen geändert wurden. Eine Zelle,
- * die seit dem Vorschlag jemand geändert hat, behält ihren Wert. */
+ * die seit dem Vorschlag jemand geändert hat, behält ihren Wert, ebenso eine Zeile, deren Text jetzt ein anderer ist. */
 export function applyAutofill(store: WorkspaceStore, p: PropertySchema, proposals: readonly AutofillProposal[]): number {
-  const live = proposals.filter((x) => writable(store, x.databaseID, p, x.rowID, x.value)
+  const live = proposals.filter((x) => writable(store, x.databaseID, p, x.rowID, x.value) && sameSource(store, x.rowID, x.context)
     && JSON.stringify(store.blocks.get(x.rowID)?.values?.[p.id] ?? null) === JSON.stringify(x.was ?? null));
   if (!live.length) return 0;
   store.transact("Autofill with AI", (tx) => {
@@ -204,13 +224,20 @@ export function autoFillCandidates(store: WorkspaceStore, db: Database, now: num
 }
 
 /** Füllt eine Zelle (ein Undo-Schritt); `true`, wenn ein Wert geschrieben wurde. Überschreibt nie einen Wert, der
- *  inzwischen jemand eingetragen hat. */
-export async function autoFillCell(store: WorkspaceStore, p: PropertySchema, rowID: string, ai: AutofillWriter, signal: AbortSignal): Promise<boolean> {
+ *  inzwischen jemand eingetragen hat, und nichts mehr, wenn die Spalte neue Zeilen nicht mehr selbst füllt.
+ *  `"changed"`: Die Zeile wurde währenddessen geändert, die Antwort gilt nicht mehr. */
+export async function autoFillCell(store: WorkspaceStore, p: PropertySchema, rowID: string, ai: AutofillWriter, signal: AbortSignal): Promise<boolean | "changed"> {
   const asked = store.blocks.get(rowID)?.parent ?? "";
   await loadRowContents(store, [rowID]);
-  const answer = await ai.write(AUTOFILL_SYSTEM, autofillPrompt(p, rowContext(store, rowID), p.autofill?.instruction), signal);
+  const context = rowContext(store, rowID), was = JSON.stringify(store.blocks.get(rowID)?.values?.[p.id] ?? null);
+  const answer = await ai.write(AUTOFILL_SYSTEM, autofillPrompt(p, context, p.autofill?.instruction), signal);
   const v = autofillValue(p, answer);
   const row = store.blocks.get(rowID);
+  const live = store.databases.get(asked.slice(2))?.properties.find((x) => x.id === p.id);
+  if (p.autofill?.auto && (!live?.autofill?.auto || live.autofill.instruction !== p.autofill.instruction)) return live?.autofill?.auto ? "changed" : false;
+  // Der Rohwert zählt, nicht sein Text: Eine eben erst angelegte Option kennt `p` noch nicht.
+  if (JSON.stringify(row?.values?.[p.id] ?? null) !== was) return false;
+  if (row && !signal.aborted && rowContext(store, rowID) !== context) return "changed";
   if (v === undefined || v === null || signal.aborted || !row || !asked.startsWith("d:") || !writable(store, asked.slice(2), p, rowID, v) || !isEmpty(p, row.values?.[p.id])) return false;
   store.transact(`Fill ${p.name} with AI`, (tx) => {
     tx.update(rowID, (x) => { x.values = { ...(x.values ?? {}), [p.id]: v }; });

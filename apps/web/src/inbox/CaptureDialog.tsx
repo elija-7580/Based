@@ -13,7 +13,7 @@ import "./capture.css";
 
 /** `inline`: schreibt auf der Seite, dort wo sie geöffnet wurde (Home, Inbox). Sonst als Fläche am Rand (⌘K) oder Blatt (Telefon). */
 export function CaptureDialog({ client, initial, inline, onClose: closed }: {
-  client: StoreClient; inline?: boolean; initial?: { text?: string; file?: File }; onClose: (page?: string) => void;
+  client: StoreClient; inline?: boolean; initial?: { text?: string; file?: File }; /** `next`: eine Datei, die beim Speichern dazukam und die nächste Idee wird. */ onClose: (page?: string, next?: File) => void;
 }) {
   const [file, setFile] = useState<File | undefined>(initial?.file);
   // Eine begonnene Idee wartet, bis sie gesichert oder verworfen ist. Kommt der Text von außen, bleibt sie unberührt liegen.
@@ -21,7 +21,7 @@ export function CaptureDialog({ client, initial, inline, onClose: closed }: {
   const [begun] = useState(() => kept.read());
   const [text, setTyped] = useState(initial?.text || begun);
   const setText = (next: string) => { setTyped(next); kept.write(next); };
-  const onClose = (page?: string) => { kept.write(""); closed(page); };
+  const onClose = (page?: string, after?: File) => { kept.write(""); closed(page, after); };
   const [preview, setPreview] = useState("");
   const picker = useRef<HTMLInputElement>(null);
   const camera = useRef<HTMLInputElement>(null);
@@ -31,7 +31,10 @@ export function CaptureDialog({ client, initial, inline, onClose: closed }: {
   const submitting = useRef(false);
   // Eine Datei, die bei offenem Formular auf die Inbox gezogen wird, hängt sich hier an; der Text bleibt.
   const given = initial?.file;
-  useEffect(() => { if (given) { setFile(given); setError(""); } }, [given]);
+  /** Während des Speicherns abgelegt: gehört nicht mehr zu dieser Idee und darf nicht mit ihr verschwinden (Astra, E1-005). */
+  const next = useRef<File>(undefined);
+  const attach = (f: File) => { if (submitting.current) { next.current = f; return; } setFile(f); setError(""); };
+  useEffect(() => { if (given && given !== file) attach(given); }, [given]);
   useEffect(() => {
     if (!file?.type.startsWith("image/") || file.type === "image/svg+xml") { setPreview(""); return; }
     const url = URL.createObjectURL(file);
@@ -51,17 +54,20 @@ export function CaptureDialog({ client, initial, inline, onClose: closed }: {
     setBusy(true);
     try {
       const page = await saveCapture(client, { id, source: "inbox", at: Date.now(), text, ...(file ? { file } : {}) });
-      onClose(page);
+      onClose(page, next.current);
       return true;
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not save. Your note is still here.");
+      const late = next.current;
+      next.current = undefined;
       submitting.current = false;
+      if (late && !file) setFile(late);
+      setError((e instanceof Error ? e.message : "Could not save. Your note is still here.") + (late && file ? ` “${late.name}” was not added. Save this first, then drop it again.` : ""));
       setBusy(false);
       return false;
     }
   };
   const choose = (input: HTMLInputElement) => {
-    if (input.files?.[0]) { setFile(input.files[0]); setError(""); }
+    if (input.files?.[0]) attach(input.files[0]);
     input.value = "";
   };
   const pick = <BasedButton label={file ? "Replace file" : "Choose file"} icon={<Icon name="plus" size={16} />} disabled={busy} onClick={() => picker.current?.click()} />;
@@ -72,9 +78,9 @@ export function CaptureDialog({ client, initial, inline, onClose: closed }: {
   </>;
   const fields = <div className={inline ? "capture-fields form-stacked" : "capture-fields"} onPaste={(e) => {
       const image = pastedFile(e.clipboardData);
-      if (image && !busy) { e.preventDefault(); setFile(image); setError(""); }
+      if (image && !busy) { e.preventDefault(); attach(image); }
     }}>
-      <BasedTextArea autoFocus label="Note or link" placeholder="Paste a screenshot or write a note…" rows={inline ? 3 : 4} value={text} onChange={setText} />
+      <BasedTextArea autoFocus label="Note or link" placeholder="Paste a screenshot or write a note…" rows={inline ? 3 : 4} disabled={busy} value={text} onChange={setText} />
       {preview && <img src={preview} alt="Attachment preview" />}
       {file ? <div className="capture-tools"><span>{file.name}</span><BasedButton label="Remove" variant="ghost" onClick={() => setFile(undefined)} /></div> : null}
       <div className={inline ? undefined : "capture-tools"} hidden={inline}>

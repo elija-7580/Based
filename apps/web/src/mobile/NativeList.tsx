@@ -7,7 +7,9 @@
 import type { SystemCommand, SystemGroup, SystemListProps } from "@based/database-ui";
 import { BasedButton } from "@based/ui/astryx";
 import { useDelivery } from "../database/useDelivery.js";
+import { flushSync } from "react-dom";
 import { editorClient } from "../editorSlot.js";
+import { formScope, keptAnswers, useFormKeeper } from "./formDraft.js";
 import { FIELD } from "./NativeFields.js";
 import { picture } from "./nativePicture.js";
 import { nativeRows, tickRow, useNativePart, type NativeAction, type NativeChoice, type NativeNote, type NativeSection } from "./nativeScreens.js";
@@ -53,7 +55,9 @@ export function NativeList({ frame: around, list }: { frame: NativeListFrame; li
   const { noun, note, choose, within } = list;
   // Ein Widget ist ein Schirm für sich: Er schiebt sich über sein Dashboard und behält seinen Rollstand.
   const frame: NativeListFrame = within ? { page: `${around.page}/${within.id}`, title: within.title } : around;
-  const drawn = nativeViews(list, rows, useDelivery(list.form?.submitted ?? 0));
+  const drawn = nativeViews(list, rows, useDelivery(list.form?.submitted ?? 0)), form = drawn.model.form?.submit && !drawn.model.form.done ? drawn.model.form : undefined;
+  const answer = drawn.on["set"] as ((id: string, value: string | boolean, on?: boolean) => unknown) | undefined;
+  const keeper = useFormKeeper(() => (form ? keptAnswers(formScope(form.title, frame.page), form.questions, (...v) => flushSync(() => { answer?.(...v); })) : []));
   const [one, many] = noun;
   const section = (g: SystemGroup): NativeSection => ({ id: g.id, ...(g.title === undefined ? {} : { title: g.title }), ...(g.state ? { state: g.state } : {}), count: g.count, open: g.open, rows: g.rows.map((r) => rows.row({
     id: r.id, title: r.title, ...(r.detail ? { detail: r.detail } : {}),
@@ -89,7 +93,7 @@ export function NativeList({ frame: around, list }: { frame: NativeListFrame; li
     day: (day: number) => list.month?.onDay(day), month: (day: number) => list.month?.onMonth(day), image: picture,
     refresh: () => editorClient()?.syncNow(),
     // Zuletzt: Die Karte lädt mit `more` ihre Zeilen ohne Ort nach.
-    ...drawn.on,
+    ...drawn.on, ...(form ? { set: (id: string, value: string | boolean, on?: boolean) => { keeper.hand(id); return answer?.(id, value, on); } } : {}),
   });
   return <><div hidden data-native-page={"list:" + frame.page} />{within ? <span data-native-back=""><BasedButton label={`Back to ${within.back}`} onClick={within.onBack} /></span> : null}</>;
 }

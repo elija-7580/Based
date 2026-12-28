@@ -13,8 +13,12 @@ export interface BrainSettings {
     check?: boolean;
   };
   skills: { auto: boolean };
-  /** `learn`: von selbst aus Notizen und Sprachnotizen lernen (opt-in, ein Modellaufruf je geänderter Seite). */
-  memories: { suggest: boolean; learn?: boolean };
+  /**
+   * `decide`: eigene, eindeutige Entscheidungen und Vorlieben aus dem Chat ohne Nachfrage merken (ab Werk an, nur `false`
+   * steht im Speicher). `suggest`: dazu weitere Tatsachen vorschlagen (opt-in). `learn`: den Schreibstil aus Notizen
+   * ablesen (opt-in; bis 28.12.2026 auch Tatsachen aus Seiten).
+   */
+  memories: { suggest: boolean; decide?: boolean; learn?: boolean };
   /** Mac-App: Tastenkürzel, das in jedem Programm das kleine Based-Fenster öffnet (opt-in, desktop/anywhere.ts). */
   anywhere?: boolean;
   /** Anderes Tastenkürzel dafür (desktop/anywhere.ts, ANYWHERE_SHORTCUTS); fehlt es, gilt das erste. */
@@ -41,11 +45,13 @@ function read<T>(key: string): T | undefined {
   }
 }
 
-function write(key: string, v: unknown) {
+/** `false`: der Speicher nahm es nicht an, es gilt nur für diese Sitzung. */
+function write(key: string, v: unknown): boolean {
   try {
     globalThis.localStorage?.setItem(key, JSON.stringify(v));
+    return true;
   } catch {
-    // nur für diese Sitzung
+    return false;
   }
 }
 
@@ -63,7 +69,7 @@ export function parseBrainSettings(v: unknown): BrainSettings {
       ...(o.redact?.check === true ? { check: true } : {}),
     },
     skills: { auto: o.skills?.auto !== false },
-    memories: { suggest: o.memories?.suggest === true, ...(o.memories?.learn === true ? { learn: true } : {}) },
+    memories: { suggest: o.memories?.suggest === true, ...(o.memories?.decide === false ? { decide: false } : {}), ...(o.memories?.learn === true ? { learn: true } : {}) },
     ...(o.anywhere === true ? { anywhere: true } : {}),
     ...(typeof o.anywhereShortcut === "string" && o.anywhereShortcut ? { anywhereShortcut: o.anywhereShortcut } : {}),
   };
@@ -72,6 +78,8 @@ export function parseBrainSettings(v: unknown): BrainSettings {
 export class BrainSettingsStore {
   private state: BrainSettings;
   private listeners = new Set<() => void>();
+  /** Die letzte Änderung steht nur hier, nicht im Speicher: Bis sie gespeichert ist, gilt dieser Stand (Astra, E4-008). */
+  unsaved = false;
 
   constructor() {
     this.state = parseBrainSettings(read(KEY));
@@ -80,6 +88,7 @@ export class BrainSettingsStore {
   }
 
   private reread() {
+    if (this.unsaved) return;
     this.state = parseBrainSettings(read(KEY));
     for (const fn of this.listeners) fn();
   }
@@ -92,8 +101,8 @@ export class BrainSettingsStore {
   };
 
   update(f: (s: BrainSettings) => BrainSettings) {
-    this.state = parseBrainSettings(f(parseBrainSettings(read(KEY) ?? this.state))); // vom gespeicherten Stand, nicht vom eigenen: sonst fiele zurück, was ein anderes Fenster änderte
-    write(KEY, this.state);
+    this.state = parseBrainSettings(f(parseBrainSettings((this.unsaved ? undefined : read(KEY)) ?? this.state))); // vom gespeicherten Stand, nicht vom eigenen: sonst fiele zurück, was ein anderes Fenster änderte
+    this.unsaved = !write(KEY, this.state);
     for (const fn of this.listeners) fn();
   }
 

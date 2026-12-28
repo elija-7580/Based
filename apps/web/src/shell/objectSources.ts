@@ -10,6 +10,7 @@ import type { CallListItem } from "../worker/calls.js";
 import type { StoreClient } from "../worker/client.js";
 import type { CustomersOverview } from "../worker/customers.js";
 import { objectsChanged, registerObjectSource, type ObjectEntry } from "./objectDirectory.js";
+import { readDeadline } from "./readDeadline.js";
 
 const day = (ms: number) => new Date(ms).toLocaleDateString(undefined, { day: "numeric", month: "short" });
 /** Records zählen Sekunden seit 2001 (Astra, 27.12.2026, M207: der Lauf von heute stand mit „10 Jan“ da). */
@@ -25,7 +26,8 @@ export function registerBuiltinObjectSources(client: StoreClient): () => void {
   let crm: Promise<CustomersOverview> | undefined;
   const overview = () => {
     if (!crm) {
-      const pending = client.customers<CustomersOverview>({ op: "overview" });
+      // Die Frist hängt an der gemeinsamen Anfrage: Bleibt sie hängen, fragt die nächste Suche neu (Astra, E16-023).
+      const pending = readDeadline(client.customers<CustomersOverview>({ op: "overview" }));
       crm = pending;
       // Nur gleichzeitig laufende Anfragen bündeln. Über die Gültigkeit entscheidet das Verzeichnis.
       const clear = () => { if (crm === pending) crm = undefined; };
@@ -36,7 +38,7 @@ export function registerBuiltinObjectSources(client: StoreClient): () => void {
   const agents = async () => client.getState().agents ?? await client.agentSnapshot();
   // Dateien und Ordner fragen gleichzeitig: ein Schnappschuss für beide, denn jeder zeichnet die App einmal neu.
   let driving: Promise<DriveSnapshot> | undefined;
-  const drive = async () => client.getState().drive ?? await (driving ??= client.driveSnapshot().finally(() => { driving = undefined; }));
+  const drive = async () => client.getState().drive ?? await (driving ??= readDeadline(client.driveSnapshot()).finally(() => { driving = undefined; }));
   const offs = [
     registerObjectSource({
       type:"notion",

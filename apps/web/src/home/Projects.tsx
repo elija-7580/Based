@@ -16,7 +16,7 @@ import { EmptyDesk } from "../screens/Desk.js";
 import { useIsPhone } from "../phone/usePhoneLayout.js";
 import { useListPreference } from "../shell/batchSelection.js";
 import { useCreateIntent } from "../shell/createIntent.js";
-import { useSnapshot } from "../shell/useSnapshot.js";
+import { LoadFailure, useSnapshot } from "../shell/useSnapshot.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import type { Route } from "../shell/router.js";
 import { tasksRuntime } from "../tasks/runtime.js";
@@ -56,14 +56,16 @@ function ProjectsContent({ client, state, onNavigate }: Props) {
   const writable = state.status.state !== "readonly";
   useCreateIntent("project", () => setAdding(true), writable && !!snap);
   // Aufgaben je Projekt aus dem Tracker (22.12.2026, ein Projekt): dieselben Zahlen wie auf der Projektseite und Home.
-  const [work, setWork] = useState<ProjectsWork>({});
+  const [work, setWork] = useState<ProjectsWork>();
+  const [workFailed, setWorkFailed] = useState(false);
+  const [workRev, setWorkRev] = useState(0);
   const projects = snap?.projects;
   useEffect(() => {
     if (!state.ready || !projects?.length) return;
     let live = true;
-    client.agents<ProjectsWork>({ op: "projectsWork" }).then((w) => { if (live) setWork(w); }, () => undefined);
+    client.agents<ProjectsWork>({ op: "projectsWork" }).then((w) => { if (live) { setWork(w); setWorkFailed(false); } }, () => { if (live) setWorkFailed(true); });
     return () => { live = false; };
-  }, [state.ready, client, projects, state.titles, state.outline]);
+  }, [state.ready, client, projects, state.titles, state.outline, workRev]);
   const overview = useMemo(() => {
     if (!snap) return;
     const model = homeModel({ snapshot: snap, approvals: openApprovals(snap, ui.approvals), active: ui.active, frame: "week", nowMs: now });
@@ -91,15 +93,16 @@ function ProjectsContent({ client, state, onNavigate }: Props) {
   const needle = search.trim().toLocaleLowerCase();
   const rows = overview?.rows.filter(({ p, needs, steps }) =>
     (filter === "all" || (filter === "decide" ? needs > 0 : p.data.status === filter))
-    && (!needle || [p.name, p.data.goal, ...steps.map((s) => s.detail), ...(work[p.id]?.open ?? []).flatMap((t) => [t.title, ...t.assignees])].some((v) => v?.toLocaleLowerCase().includes(needle))));
+    && (!needle || [p.name, p.data.goal, ...steps.map((s) => s.detail), ...(work?.[p.id]?.open ?? []).flatMap((t) => [t.title, ...t.assignees])].some((v) => v?.toLocaleLowerCase().includes(needle))));
   const chat = (p: AgentSnapshot["projects"][number]) => onNavigate({ name: "chat", projectID: p.id });
   return <div className="content portfolio" data-testid="projects">
     <section className="portfolio-inner">
       {deleteConfirm}
       <AreaActions main={writable && !adding && !editing ? { label: "New project", onClick: () => setAdding(true) } : undefined} />
-      {editing && writable ? <ProjectEditDialog key={editing.id} client={client} project={editing} onClose={() => setEdit("")} />
-        : adding && writable ? <NewProject client={client} onClose={() => setAdding(false)} onOpen={(id) => { setAdding(false); onNavigate({ name: "project", id }); }} /> : null}
-      <div className="form-behind" hidden={writable && (adding || !!editing)}>
+      {/* Auch wenn das Schreiben kurz gesperrt ist, bleibt das Formular stehen: darin steht Getipptes (Astra, E1-001). */}
+      {editing ? <ProjectEditDialog key={editing.id} client={client} project={editing} onClose={() => setEdit("")} />
+        : adding ? <NewProject client={client} onClose={() => setAdding(false)} onOpen={(id) => { setAdding(false); onNavigate({ name: "project", id }); }} /> : null}
+      <div className="form-behind" hidden={adding || !!editing}>
       {/* In der iPhone-App sagen es die Karten selbst. */}
       <p className="t-desc portfolio-summary" data-native-skip="">{overview && overview.rows.some((r) => r.needs)
         ? "Start with the projects waiting for a decision." : "Track goals, follow the work and set limits for each project."}</p>
@@ -116,11 +119,12 @@ function ProjectsContent({ client, state, onNavigate }: Props) {
           <p className="t-desc">No matching projects.</p>
           <BasedButton label="Show all projects" onClick={() => { setSearch(""); setFilter("all"); }} />
         </section> : null}
+        {workFailed ? <LoadFailure label="the tasks of your projects" retry={() => setWorkRev((n) => n + 1)} /> : null}
         <BasedShowMore items={rows ?? []} limit={24} noun="projects">
           {(shown) => <>
             <div className="portfolio-cols t-meta" aria-hidden="true"><span>Project</span><span>Next</span><span>People</span><span>Progress</span></div>
             <ol className="portfolio-list">{shown.map(({ p, steps, needs, status, spent }) => {
-              const tasks = work[p.id];
+              const tasks = work?.[p.id];
               const open = tasks?.open ?? [], done = tasks?.doneIDs.length ?? 0, total = open.length + done;
               const people = [...new Set(open.flatMap((t) => t.assignees))];
               const milestone = (p.data.milestones ?? []).filter((m) => m.doneAt === undefined).sort((a, b) => a.day.localeCompare(b.day))[0];
@@ -135,8 +139,8 @@ function ProjectsContent({ client, state, onNavigate }: Props) {
                 open: () => onNavigate({ name: "page", id: task.id }),
               } : undefined;
               // „Ready“ und „Done“ sagen neben den Zahlen nichts Neues: dann bleibt die Zeile still.
-              const quiet = status === "Ready" ? "No tasks" : status === "Done" ? "Done" : "";
-              const budget = p.data.budgetEUR ? `${money.format(spent)} of ${money.format(p.data.budgetEUR)}` : spent > 0 ? money.format(spent) + " this month" : "";
+              const quiet = status === "Ready" ? work ? "No tasks" : workFailed ? "Unknown" : "Loading…" : status === "Done" ? "Done" : "";
+              const budget = p.data.budgetEUR !== undefined ? `${money.format(spent)} of ${money.format(p.data.budgetEUR)}` : spent > 0 ? money.format(spent) + " this month" : "";
               return <li key={p.id} data-waiting={needs ? "" : undefined} className="portfolio-row" data-testid="project-row">
                 <div className="portfolio-name">
                   <BasedLinkRow label={p.name} icon={<ProgressCircle part={total ? done / total : p.data.status === "done" ? 1 : 0} size={16} />} onClick={() => onNavigate({ name: "project", id: p.id })} />

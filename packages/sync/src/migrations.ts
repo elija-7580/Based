@@ -141,7 +141,8 @@ export function enablePropertyRecords(db: SqlDatabase): void {
   db.exec("BEGIN IMMEDIATE");
   try {
     db.exec("CREATE TABLE IF NOT EXISTS property_migration_backup (id TEXT PRIMARY KEY, data BLOB NOT NULL, at REAL NOT NULL)");
-    db.run("INSERT OR IGNORE INTO property_migration_backup(id, data, at) SELECT id, data, ? FROM records WHERE kind = 'database'", [Date.now() / 1000]);
+    // REPLACE: Nach einem Rückweg liegt hier noch der Stand von damals, die Kopie muss aber den von jetzt enthalten.
+    db.run("INSERT OR REPLACE INTO property_migration_backup(id, data, at) SELECT id, data, ? FROM records WHERE kind = 'database'", [Date.now() / 1000]);
     db.exec(`PRAGMA user_version = ${PROPERTY_RECORDS_SCHEMA_VERSION}`);
     if (backupName) setMeta(db, "propertyRecords.backup", backupName);
     setMeta(db, "propertyRecords.log", `v${from} → v${PROPERTY_RECORDS_SCHEMA_VERSION} at ${new Date().toISOString()}`);

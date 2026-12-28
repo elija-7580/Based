@@ -152,9 +152,16 @@ export function AccountGroup({ server, onSession, onSignedOut, onInfo, denied = 
   const viaCompany = company && (step === "again" || step === "signin") && !browser.waiting
     ? <BasedButton label={`Sign in with ${company}`} type="button" disabled={busy || browser.busy} onClick={() => browser.start(server.url, () => startCompanySignIn(server.url))} /> : null;
   const problem = error || browser.error;
+  // Diese Listen gibt es nur einmal: Sie bleiben bis „I saved them“ stehen, auch wenn der Kontostand danach nicht mehr kommt
+  // (Astra, 27.12.2026, E14-007).
+  const kept = <>
+    {codes ? <RecoveryCodes codes={codes} twoFactor={security.two?.enabled === true} onClose={() => setCodes(undefined)} /> : null}
+    {security.dialogs}
+  </>;
   if (denied) {
     // Ohne Zugang gibt es keinen Kontostand mehr. Mit Konto: neu anmelden. Ohne: neu koppeln.
     return <>
+      {kept}
       <Row label="Access" hint={hasAccount
         ? "This device was signed out or its key was revoked. Sign in again to keep syncing. Pages stored here stay."
         : hasAccount === false ? "The server no longer accepts this device. Disconnect, then connect again with a new pairing link or the server token. Pages stored here stay."
@@ -178,7 +185,7 @@ export function AccountGroup({ server, onSession, onSignedOut, onInfo, denied = 
       ) : null}
     </>;
   }
-  if (!info || (!info.configured && !info.manage)) return null;
+  if (!info || (!info.configured && !info.manage)) return <>{kept}</>;
   const few = info.configured && info.recoveryCodes < 3;
   const dialog = step && step !== "signout" && step !== "still-in" && step !== "again" ? {
     create: { title: "Create your Based account", subtitle: "The account lives on your server. Nothing is sent anywhere else.", action: "Create account" },
@@ -190,6 +197,7 @@ export function AccountGroup({ server, onSession, onSignedOut, onInfo, denied = 
   }[step] : undefined;
 
   return <>
+    {kept}
     {!info.configured ? (
       <Row label="Based account" hint="Sign in with email and password instead of the server token.">
         <BasedButton label="Create account…" onClick={() => { setLogin(""); open("create"); }} />
@@ -240,8 +248,6 @@ export function AccountGroup({ server, onSession, onSignedOut, onInfo, denied = 
       </BasedDialog>
     ) : null}
 
-    {codes ? <RecoveryCodes codes={codes} twoFactor={security.two?.enabled === true} onClose={() => setCodes(undefined)} /> : null}
-    {security.dialogs}
     {deleting && info.login ? <DeleteAccount server={server} login={info.login} role={info.admin ? "admin" : "owner"} companyOnly={security.company?.only === true} onClose={() => setDeleting(false)} onDeleted={onSignedOut} /> : null}
 
     <BasedConfirm open={step === "signout"} title="Sign out on this device?" actionLabel="Sign out" busy={busy}

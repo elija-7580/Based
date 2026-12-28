@@ -4,7 +4,7 @@
 // Wiedergabe einer Aufnahme auf der Call-Seite: Start/Pause, Springen, Tempo, Position. Spielt wie meeting/player.ts
 // alle Spuren der Stelle gleichzeitig (Mikrofon + geteilter Ton) und geht am Ende einer Teilaufnahme zur nächsten.
 import type { MeetingTrack } from "@based/core";
-import { followPieces, tracksAt, type Voice } from "../meeting/player.js";
+import { followPieces, joinLater, stillRunning, tracksAt, type Voice } from "../meeting/player.js";
 
 export interface CallPlayerState {
   position: number;
@@ -92,11 +92,17 @@ export class CallPlayer {
           return { el, track: t };
         });
         const lead = this.audios[0]!;
-        for (const a of this.audios) followPieces(a, lead, this.tracks, this.url, (from, to) => {
+        const swap = (from: Voice, to: Voice) => {
           if (this.audios[0] !== lead || !this.audios.includes(from)) return false;
           this.audios = this.audios.map((x) => (x === from ? to : x));
           return true;
-        });
+        };
+        for (const a of this.audios) followPieces(a, lead, this.tracks, this.url, swap);
+        joinLater(lead, seconds, this.tracks, this.url, (voice) => {
+          if (this.audios[0] !== lead) return false;
+          this.audios = [...this.audios, voice];
+          return true;
+        }, swap);
         lead.el.addEventListener("timeupdate", () => {
           if (this.audios[0] === lead && this.state.playing) this.set({ position: lead.track.offset + lead.el.currentTime });
         });
@@ -117,6 +123,8 @@ export class CallPlayer {
 
   /** Teilaufnahme zu Ende: mit der nächsten weiter, sonst anhalten. */
   private ended(lead: MeetingTrack) {
+    const at = stillRunning(this.tracks, lead);
+    if (at !== undefined) { void this.play(at); return; }
     // Dateien, die neben der führenden Spur lagen, sind schon gelaufen.
     const from = lead.offset + Math.max(0, (lead.duration ?? 0) - 1);
     const next = Math.min(...this.tracks.map((t) => t.offset).filter((o) => o > lead.offset && o >= from));

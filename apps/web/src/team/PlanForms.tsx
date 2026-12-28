@@ -7,8 +7,9 @@
 import { guarded } from "../shell/ViewBoundary.js";
 import { PLAN_TEMPLATES, type AgentPlanData, type AgentSnapshot, type PlanNode, type Rec } from "@based/brain";
 import { BasedButton, BasedCheck, BasedField, BasedInlineForm, BasedPicker, BasedSwitcher, BasedTextArea } from "@based/ui/astryx";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { StoreClient } from "../worker/client.js";
+import { useClash } from "./edits.js";
 import { parseEuro, planNameFromGoal } from "./planGraph.js";
 
 const NONE = "none";
@@ -137,37 +138,88 @@ export function nodesFromSteps(steps: readonly StepDraft[], before: readonly Pla
 /** Anweisungen ohne Titel: kein leerer Schritt, er fiele sonst beim Speichern still weg (Prüfung 26.12.2026, C05-5). */
 export const isUnnamed = (s: StepDraft) => !s.title.trim() && !!s.instructions.trim();
 
-/** Neue, im Plan freie Kennung „step-N“. */
-export function nextStepID(steps: readonly StepDraft[]): string {
+/** Neue Kennung „step-N“, frei im Plan und nicht unter `used`: Die eines entfernten Schritts trüge dessen Rolle und Welle weiter. */
+export function nextStepID(steps: readonly StepDraft[], used: ReadonlySet<string> = new Set()): string {
   let n = steps.length + 1;
-  while (steps.some((s) => s.id === `step-${n}`)) n += 1;
+  while (used.has(`step-${n}`) || steps.some((s) => s.id === `step-${n}`)) n += 1;
   return `step-${n}`;
+}
+
+/**
+ * Die eigenen Änderungen auf den Stand legen, der inzwischen woanders gespeichert wurde (Astra Runde 2, E5-009): Neue Schritte
+ * kommen dazu, fremde Änderungen an unberührten Angaben gelten. `clashes`: was beide verschieden geändert haben (eigenes gilt).
+ */
+export function mergeSteps(start: readonly StepDraft[], latest: readonly StepDraft[], own: readonly StepDraft[]): { steps: StepDraft[]; clashes: string[] } {
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  const by = (list: readonly StepDraft[], id: string) => list.find((s) => s.id === id);
+  // Derselbe freie Name „step-N“ kann inzwischen auch woanders vergeben sein: dann heißt der eigene anders.
+  const taken = new Set([...latest, ...own].map((s) => s.id)), renamed = new Map<string, string>();
+  for (const s of own) if (!by(start, s.id) && by(latest, s.id)) {
+    const id = nextStepID(own, taken);
+    taken.add(id);
+    renamed.set(s.id, id);
+  }
+  const mine = own.map((s) => ({ ...s, id: renamed.get(s.id) ?? s.id, dependsOn: s.dependsOn.map((d) => renamed.get(d) ?? d) }));
+  const clashes: string[] = [];
+  const steps: StepDraft[] = [];
+  mine.forEach((s, i) => {
+    const old = by(start, s.id), now = by(latest, s.id);
+    if (!old) { steps.push(s); return; }
+    if (!now) {
+      if (same(old, s)) return;
+      clashes.push(`Step ${i + 1}`);
+      steps.push(s);
+      return;
+    }
+    const pick = <K extends keyof StepDraft>(k: K): StepDraft[K] => {
+      if (same(s[k], old[k])) return now[k];
+      if (!same(now[k], old[k]) && !same(now[k], s[k])) clashes.push(`Step ${i + 1}`);
+      return s[k];
+    };
+    steps.push({ id: s.id, title: pick("title"), instructions: pick("instructions"), agentID: pick("agentID"), dependsOn: pick("dependsOn") });
+  });
+  for (const now of latest) {
+    const old = by(start, now.id);
+    if (by(mine, now.id)) continue;
+    if (!old) steps.push(now);
+    else if (!same(old, now)) clashes.push(now.title || "A removed step");
+  }
+  return { steps, clashes: [...new Set(clashes)] };
 }
 
 export const PlanStepsForm = guarded("PlanStepsForm", PlanStepsFormContent);
 function PlanStepsFormContent({ client, snap, plan, onClose }: { client: StoreClient; snap: AgentSnapshot; plan: Rec<AgentPlanData>; onClose: () => void }) {
-  const [steps, setSteps] = useState<StepDraft[]>(() => (plan.data.nodes.length ? stepsFromNodes(plan.data.nodes) : [{ id: "step-1", title: "", instructions: "", agentID: MAIN, dependsOn: [] }]));
+  const [start] = useState(() => stepsFromNodes(plan.data.nodes));
+  const [steps, setSteps] = useState<StepDraft[]>(() => (start.length ? start : [{ id: "step-1", title: "", instructions: "", agentID: MAIN, dependsOn: [] }]));
+  /** Jede Kennung, die es in diesem Formular schon gab (Astra Runde 2, E5-028). */
+  const used = useRef(new Set(steps.map((s) => s.id)));
+  const clash = useClash();
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const agents = [{ id: MAIN, label: "Main agent" }, ...(snap.agents ?? []).map((a) => ({ id: a.id, label: a.name }))];
   const change = (i: number, patch: Partial<StepDraft>) => { setSteps((all) => all.map((s, k) => (k === i ? { ...s, ...patch } : s))); setError(undefined); };
-  const add = () => setSteps((all) => {
-    const prev = all[all.length - 1];
+  const add = () => {
+    const id = nextStepID(steps, used.current);
+    used.current.add(id);
     // Ein neuer Schritt wartet zunächst auf den letzten (häufigster Fall: nacheinander); abwählbar
-    return [...all, { id: nextStepID(all), title: "", instructions: "", agentID: MAIN, dependsOn: prev ? [prev.id] : [] }];
-  });
+    setSteps((all) => [...all, { id, title: "", instructions: "", agentID: MAIN, dependsOn: all.length ? [all[all.length - 1]!.id] : [] }]);
+  };
   const remove = (i: number) => setSteps((all) => all.filter((_, k) => k !== i).map((s) => ({ ...s, dependsOn: s.dependsOn.filter((d) => d !== all[i]!.id) })));
   const save = () => {
     if (busy) return;
     const unnamed = steps.findIndex(isUnnamed);
     if (unnamed >= 0) return setError(`Step ${unnamed + 1} needs a title.`);
-    const nodes = nodesFromSteps(steps, plan.data.nodes);
-    if (!nodes.length) return setError("Give at least one step a title.");
+    if (!steps.some((s) => s.title.trim())) return setError("Give at least one step a title.");
+    const latest = stepsFromNodes(plan.data.nodes);
+    const merged = mergeSteps(start, latest, steps);
+    const both = clash(merged.clashes, latest);
+    if (both) return setError(both);
+    const nodes = nodesFromSteps(merged.steps, plan.data.nodes);
     setBusy(true);
     client.agents({ op: "updatePlan", id: plan.id, patch: { nodes } }).then(onClose, (e: unknown) => { setBusy(false); setError(message(e)); });
   };
   return (
-    <BasedInlineForm onClose={onClose} title="Edit steps" subtitle={`${plan.name} · A step starts when the steps it waits for are done.`} busy={busy} testID="team-plan-steps-form" onSubmit={save}
+    <BasedInlineForm onClose={onClose} title="Edit steps" subtitle={`${plan.name} · A step starts when the steps it waits for are done.`} busy={busy} unsaved={JSON.stringify(nodesFromSteps(steps)) !== JSON.stringify(nodesFromSteps(start)) || steps.some(isUnnamed)} testID="team-plan-steps-form" onSubmit={save}
       actions={<>
         <BasedButton label="Add step" variant="ghost" onClick={add} disabled={busy} />
         <BasedButton label="Cancel" variant="ghost" onClick={onClose} disabled={busy} />

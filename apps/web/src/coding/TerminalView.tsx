@@ -61,7 +61,8 @@ export function TerminalView({ model, sessionId }: { model: CodingModel; session
       // Hell/dunkel umgeschaltet: Farben neu aus den Tokens
       const mo = new MutationObserver(() => { term.options.theme = themeFromTokens(el); });
       mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "class"] });
-      term.focus();
+      // Wer beim Laden schon in ein Feld schreibt, bleibt dort (Astra, E2-014).
+      if (!document.activeElement?.matches("input, textarea, [contenteditable]:not([contenteditable=false])")) term.focus();
       cleanup = () => { ro.disconnect(); mo.disconnect(); input.dispose(); resize.dispose(); ws.close(1000); term.dispose(); };
     })().catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
     return () => { disposed = true; cleanup(); };

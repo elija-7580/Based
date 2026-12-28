@@ -19,7 +19,7 @@ const block = (id: string, type: string, parent: string, sk = "a0", props?: obje
 
 /** 12 000 lose Blöcke auf einer alten Seite, danach (am Ende des Logs) die Seite, die jemand öffnen will. */
 async function start(filler = 12_000) {
-  const app = await startApp();
+  const app = await startApp({ firstPull: true });
   apps.push(app);
   const store = app.sync.store;
   const put = (records: WireRecord[]) => store.transact("Seed", (tx) => { for (const r of records) tx.put(r); }, { undoable: false });
@@ -74,7 +74,7 @@ describe("Erster Abgleich: zuerst Gliederung und offene Seite", () => {
   });
 
   it("der unberührte Standard-Workspace des Servers kommt nicht mit (der `pull` nennt ihn auch nicht)", async () => {
-    const app = await startApp();
+    const app = await startApp({ firstPull: true });
     apps.push(app);
     expect(await first(app.url)).toEqual([]);
   });
@@ -119,6 +119,16 @@ describe("Erster Abgleich: zuerst Gliederung und offene Seite", () => {
     const { sync } = app, live = sync.beforeReply;
     sync.beforeReply = () => { live?.(); sync.store.transact("Live", (tx) => tx.update("line", (b) => { b.text = "just typed"; }), { undoable: false }); };
     expect((await first(app.url, "open")).find((r) => r.data.id === "line")!.data).toMatchObject({ text: "just typed" });
+  });
+
+  it("ohne den Schalter bietet der Server es nicht an, und ein Gerät fragt nicht danach", async () => {
+    const app = await startApp();
+    apps.push(app);
+    expect((await get(`${app.url}/sync/v2/info`)).body!.sync).not.toHaveProperty("first");
+    expect((await get(`${app.url}/sync/v2/first`)).status).toBe(404);
+    const d = device(app.url, { openPage: () => "open", firstMissing: -1 });
+    await d.client.syncOnce();
+    expect(d.calls.some((c) => c.includes("/first"))).toBe(false);
   });
 
   it("nur für Geräte des Besitzers", async () => {

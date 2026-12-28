@@ -43,6 +43,8 @@ export function isMobileShell(g: object = globalThis): boolean {
 interface AppShellPort { postMessage(message: unknown): Promise<unknown> }
 export const appShellPort = (): AppShellPort | undefined =>
   (globalThis as { webkit?: { messageHandlers?: { basedBars?: AppShellPort } } }).webkit?.messageHandlers?.basedBars;
+/** Dieselbe Brücke hat die Android-App (apps/android). Wo eine Zeile das Gerät beim Namen nennt, muss es das richtige sein. */
+export const appShellName = (agent: string = navigator.userAgent): "iPhone" | "Android" => (/\bAndroid\b/.test(agent) ? "Android" : "iPhone");
 /** Eine der Apps fürs Telefon, egal in welcher Hülle: dort gelten die Regeln der App Stores. */
 export const isPhoneApp = (): boolean => isMobileShell() || appShellPort() !== undefined;
 
@@ -171,7 +173,7 @@ export async function checkForUpdates(opts: { interactive: boolean }) {
       return;
     }
     diagnosticsLog.add("info", `pre-update backup: ${saved.name} (${saved.records} records, ${saved.bytes} bytes)`);
-    updateNotice("Installing the update. Based restarts by itself.");
+    updateNotice(["Installing the update. Based restarts by itself.", saved.gap].filter(Boolean).join(" "));
     await update.downloadAndInstall();
     // Das Laden dauert, und inzwischen lässt sich weiterarbeiten.
     const still = await readyToRestart();
@@ -179,8 +181,14 @@ export async function checkForUpdates(opts: { interactive: boolean }) {
     // Neustart nach dem Update ist ein gewolltes Ende – sonst meldete der nächste Start „didn't close normally“.
     const { markSessionEnd } = await import("./shell/diagnostics.js");
     markSessionEnd();
-    const { relaunch } = await import("@tauri-apps/plugin-process");
-    await relaunch();
+    // Ab hier ist das Update installiert: scheitert nur der Neustart, ist das kein gescheitertes Update.
+    try {
+      const { relaunch } = await import("@tauri-apps/plugin-process");
+      await relaunch();
+    } catch (e) {
+      diagnosticsLog.add("error", `restart after the update failed: ${e instanceof Error ? e.message : String(e)}`);
+      await showMessage("The update is installed, but Based could not restart by itself. Quit Based and open it again to use the new version.", { title: "Update installed" });
+    }
   } catch (e) {
     // Ohne Netz oder ohne signiertes Release still bleiben; nur auf ausdrückliche Nachfrage melden.
     // Wer „Install and Restart“ gedrückt hat, erfährt es auch bei der stillen Suche.
@@ -291,7 +299,7 @@ export async function startDesktop(tabs?: { close: () => void; count: () => numb
 
 /** BSD-138: „Install Command Line Tool…“ – zeigt, wo das geht (Opt-in in den Einstellungen). */
 async function showCliInstall() {
-  await showMessage("Open Settings → Sync & server → “Local server & command line” and choose Install… there. It needs Node.js 22 or newer on this Mac; Based doesn't download anything.", { title: "Install Command Line Tool" });
+  await showMessage("Open Settings → Sync & server → Advanced. Under This computer, choose Install… next to Terminal command.", { title: "Install Command Line Tool" });
 }
 
 /** Feedback 18. 11. (Meeting erkannt): Hauptfenster zeigen und nach vorn holen – auch wenn es ausgeblendet war. */

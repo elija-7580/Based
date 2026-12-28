@@ -317,6 +317,9 @@ html:not([data-shell="desktop"]) .shell:not([data-phone]) {
 .column { max-width: calc(var(--page-measure) + var(--space-7)); margin: 0 auto; display: flex; flex-direction: column; gap: var(--space-6); }
 
 /* Gruppen sind Flächen */
+/* Etwas ließ sich nicht laden: ein Satz und daneben „Try again“, kein Kasten */
+.load-failure { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
+.load-failure p { margin: 0; }
 .group { border: 1px solid var(--line); border-radius: var(--radius-lg); padding: var(--space-1); display: flex; flex-direction: column; }
 /* Liste mit Haarlinien statt Kasten (21.12.2026): eine Zeile je Eintrag, wie Library und Tasks. */
 .group.lines { border: 0; border-radius: 0; padding: 0; margin: 0; list-style: none; }
@@ -664,6 +667,7 @@ html:not([data-phone]) {
 .block-divider { border: 0; border-top: 1px solid var(--line); width: 100%; margin: var(--space-2) 0; }
 .block-toggle summary { cursor: pointer; }
 .block-page { display: inline-flex; align-items: center; gap: var(--space-2); border: 0; background: transparent; padding: var(--space-1) 0; color: var(--ink); text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; text-align: left; }
+.block-page.still { text-decoration: none; }
 .block-media { background: var(--surface-soft); border-radius: var(--radius-sm); padding: var(--space-3) var(--space-4); }
 .mention { border: 0; background: transparent; padding: 0; color: var(--ink); text-decoration: underline; text-decoration-color: var(--line); }
 .empty-page { padding: var(--space-2) 0; }
@@ -826,6 +830,12 @@ html:not([data-phone]) {
 .titlebar-drag-top { right: 0; height: var(--space-3); }
 /* ohne Seitenleiste und ohne Tabs ist die ganze Zeile über der Seite Zugfläche */
 [data-shell="desktop"][data-sidebar="hidden"]:not(:has(.main > .tabbar)) .titlebar-drag-top { height: var(--titlebar-row); }
+
+/* Kleines Fenster (Astra, 28.12.2026, M305): Dann gilt der Aufbau des Telefons, und die Ampel lag über dem Pfeil zurück;
+   ein Klick schloss das Fenster. Der Platz für sie ist hier, was am Telefon die Uhrzeit ist, und zugleich Zugfläche. */
+html[data-shell="desktop"][data-phone]:not([data-fullscreen]) { --safe-top: var(--titlebar-row); }
+[data-shell="desktop"][data-phone]:not([data-fullscreen]) .titlebar-drag-top { height: var(--titlebar-row); }
+[data-shell="desktop"][data-phone] .titlebar-drag-sidebar { display: none; }
 
 /* Tabs der Shell (components/TabBar.tsx): ab dem zweiten Tab über der Seite, wie die Navigation auf canvas. */
 .main { flex-direction: column; gap: var(--space-2); }
@@ -1296,6 +1306,7 @@ html:not([data-phone]) .sidebar .menu { background: var(--surface-card); }
 
 /* Eine Ansicht ist abgestürzt (shell/ViewBoundary.tsx): steht mittig in ihrer Fläche statt lose in der Ecke. */
 .view-error { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-2); min-height: calc(var(--space-8) * 4); padding: var(--space-6); text-align: center; }
+.view-error.is-start { box-sizing: border-box; min-height: 100dvh; }
 .view-error-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2); margin-top: var(--space-2); }
 
 /* Logo eines KI-Anbieters vor dem Namen eines Modells (connections/ConnectionIcon.tsx) */

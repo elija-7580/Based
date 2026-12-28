@@ -36,7 +36,9 @@ export function IssuesBoard({ client, snap, writable }: { client: StoreClient; s
   const [repo, setRepo] = useState(ALL);
   const [picked, setPicked] = useState<string>();
   const [opened, setOpened] = useState<string>();
-  const [error, setError] = useState<string>();
+  // Je Issue seine Meldung: eine späte zu A steht nicht im Blatt von B (Astra, E2-023).
+  const [error, setError] = useState<{ id: string; text: string }>();
+  const attempt = useRef(0);
   const board = useRef<HTMLDivElement>(null);
   const search = useRef<HTMLInputElement>(null);
   const assign = useRef<HTMLSpanElement>(null);
@@ -82,11 +84,13 @@ export function IssuesBoard({ client, snap, writable }: { client: StoreClient; s
   };
   const github = (c: IssueCard) => { void openExternal(issueURL(c)); };
   const give = (c: IssueCard, to: Assignee) => {
+    const mine = ++attempt.current;
+    const say = (text: string) => { if (mine === attempt.current) setError({ id: c.taskID, text }); };
     setError(undefined);
     client.agents<{ duplicate: boolean }>({ op: "assignIssue", id: c.taskID, to }).then((r) => {
       // Je Stand des Issues ein Lauf pro Agent: nicht still nichts tun.
-      if (r.duplicate) setError(`#${c.number} already went to this agent. Open the run to continue, or choose another agent.`);
-    }).catch((e: unknown) => setError(e instanceof Error ? e.message : "Couldn’t assign the issue."));
+      if (r.duplicate) say(`#${c.number} already went to this agent. Open the run to continue, or choose another agent.`);
+    }).catch((e: unknown) => say(`#${c.number} was not assigned. ${e instanceof Error ? e.message : "Try again."}`));
   };
   const targets = (c: IssueCard) => assignmentOptions(snap, "auto", c.title).options.slice(1);
   const assignItems = (c: IssueCard) => targets(c).map((t) => ({
@@ -136,7 +140,7 @@ export function IssuesBoard({ client, snap, writable }: { client: StoreClient; s
           <BasedButton label="Open on GitHub" variant="ghost" keys="O" onClick={() => github(selected)} />
         </span> : null}
       </div>
-      {error && !detail ? <p className="t-desc plan-error" role="alert">{error}</p> : null}
+      {error && !detail ? <p className="t-desc plan-error" role="alert">{error.text}</p> : null}
       <div className="runs-board" ref={board} role="group" aria-label="Issues by state" data-arrow-nav="off" onKeyDown={onBoardKey}>
         {cols.map((col) => (
           <section key={col.id} className="runs-col" aria-label={`${col.label}: ${col.total}`} data-testid={`issues-${col.id}`}>
@@ -147,9 +151,12 @@ export function IssuesBoard({ client, snap, writable }: { client: StoreClient; s
                 tabIndex={selected?.taskID === c.taskID ? 0 : -1} aria-current={selected?.taskID === c.taskID ? "true" : undefined} aria-label={`${c.repo} #${c.number}: ${c.title}, ${labelOf(c)}, ${c.state}${c.people.length ? `, ${c.people.join(", ")}` : ""}`}
                 onFocus={() => setPicked(c.taskID)} onClick={() => open(c)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); open(c); } }}>
                 <span className="t-meta runs-card-who"><span className="runs-card-agent">{repos.length > 1 ? `${c.repo} ` : ""}#{c.number}</span></span>
+                {/* Am Handy steht die Karte in einer Zeile: Ohne diese Punkte hieße sie „#131Export button“. */}
+                <span className="issue-dot"> · </span>
                 <span className="runs-card-title">{c.title}</span>
+                <span className="issue-dot"> · </span>
                 {c.preview ? <span className="runs-card-preview t-desc">{c.preview}</span> : null}
-                <span className="runs-card-foot"><span className="t-meta runs-card-state">{c.state}</span>{c.people.length ? <BasedFaces names={c.people} /> : null}</span>
+                <span className="runs-card-foot"><span className="t-meta runs-card-state">{c.state}</span>{c.people.length ? <><span className="issue-dot"> · </span><BasedFaces names={c.people} /></> : null}</span>
               </div>
             ))}
           </section>
@@ -160,7 +167,7 @@ export function IssuesBoard({ client, snap, writable }: { client: StoreClient; s
           {result ? <AgentText text={result} testID="issue-result" /> : null}
           {detail.people.length ? <span className="t-desc">{detail.column === "working" ? "Working on it: " : "Worked on by "}{detail.people.join(", ")}</span> : <span className="t-desc">Nobody works on this yet.</span>}
           {/* Das Board liegt hinter dem Blatt: die Meldung gehört dorthin, wo geklickt wurde. */}
-          {error ? <span className="t-desc plan-error" role="alert">{error}</span> : null}
+          {error?.id === detail.taskID ? <span className="t-desc plan-error" role="alert">{error.text}</span> : null}
           <span className="task-actions">
             {canAssign(detail) ? <BasedMenu label="Assign" variant={detail.runID ? "secondary" : "primary"} items={assignItems(detail)} /> : null}
             {detail.runID ? <BasedButton label="Open run" onClick={() => { location.hash = "agent-" + detail.runID; }} /> : null}

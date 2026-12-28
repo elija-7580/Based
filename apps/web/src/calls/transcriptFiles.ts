@@ -43,7 +43,7 @@ export function exportTranscript(format: TranscriptFormat, segments: readonly Tr
   if (!cues.length) throw new Error("No finalized transcript to export.");
   if (format === "json") return JSON.stringify({ version: 1, segments: cues }, null, 2) + "\n";
   if (format === "txt") return cues.map(cue => {
-    const timing = cue.end > cue.start ? "[" + stamp(cue.start) + " --> " + stamp(cue.end) + "] " : "";
+    const timing = cue.end > cue.start ? "[" + stamp(cue.start) + " --> " + stamp(cue.end) + "] " : cue.start > 0 ? "[" + stamp(cue.start) + "] " : "";
     return timing + (cue.speaker ? cue.speaker + ": " : "") + cue.text.replace(/\r?\n/g, " ");
   }).join("\n") + "\n";
   const srt = format === "srt";
@@ -63,6 +63,12 @@ function speech(raw: string, markup: boolean): Pick<Cue, "text" | "speaker"> {
   if (voice) return { speaker: decode(voice[1]!).trim(), text: payload };
   const named = /^([\p{L}][\p{L}\p{N} .'’-]{0,70}):\s+([\s\S]+)$/u.exec(payload);
   return named ? { speaker: named[1]!, text: named[2]! } : { text: payload };
+}
+
+/** Sprechen in einem Zeitblock mehrere (`<v Eva>Ja</v>`, darunter `<v Tom>Nein</v>`), bekommt jede Stimme ihren eigenen Eintrag. */
+function voices(raw: string): string[] {
+  const parts = raw.split(/(?=<v[.\s])|<\/v>/i).map(part => part.trim()).filter(part => decode(part).trim());
+  return parts.length ? parts : [raw];
 }
 
 export function parseTranscript(name: string, source: string): Cue[] {
@@ -91,7 +97,7 @@ export function parseTranscript(name: string, source: string): Cue[] {
       if (!timing) throw new Error("Invalid timing in cue " + (cues.length + 1) + ".");
       const start = time(timing[1]!), end = time(timing[2]!);
       if (end <= start) throw new Error("A subtitle must end after it starts.");
-      cues.push({ start, end, ...speech(lines.slice(row + 1).join("\n").trim(), true) });
+      for (const part of voices(lines.slice(row + 1).join("\n").trim())) cues.push({ start, end, ...speech(part, true) });
     }
   } else throw new Error("Choose a TXT, SRT, WebVTT or JSON transcript.");
   if (cues.length < 1 || cues.length > 30_000) throw new Error("A transcript needs between 1 and 30,000 segments.");

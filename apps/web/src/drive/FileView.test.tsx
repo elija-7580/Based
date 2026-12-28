@@ -12,7 +12,11 @@ import { FileView } from "./FileView.js";
 
 const asked = vi.hoisted(() => ({ answer: "cancel" as "ok" | "alt" | "cancel", count: 0 }));
 vi.mock("../shell/prompts.js", async (load) => ({ ...(await load<object>()), askThree: async () => { asked.count++; return asked.answer; } }));
-vi.mock("./files.js", () => ({ loadFile: async () => ({ ok: true, bytes: new TextEncoder().encode("one").buffer }), downloadFile: async () => undefined }));
+const disk = vi.hoisted(() => ({ missing: "", saved: [] as string[] }));
+vi.mock("./files.js", () => ({
+  loadFile: async (_: unknown, f: { asset: { id: string } }) => (f.asset.id === disk.missing ? { ok: false, message: "Not here yet" } : { ok: true, bytes: new TextEncoder().encode("one").buffer }),
+  downloadFile: async (_: unknown, _f: unknown, bytes?: ArrayBuffer) => { disk.saved.push(new TextDecoder().decode(bytes)); },
+}));
 vi.mock("./DriveSidebar.js", () => ({ DriveSidebar: () => null }));
 vi.mock("./FilePreview.js", () => ({ FilePreview: () => null, TEXT_LIMITS: { maxBytes: 1e6 } }));
 vi.mock("../components/Connected.js", () => ({ Connected: () => null }));
@@ -68,6 +72,29 @@ it("kam inzwischen ein anderer Inhalt, bleibt er stehen und der Entwurf wird ein
   await show();
   await click("Save");
   expect(files.map((f) => [f.name, f.asset.id])).toEqual([["notes.txt", "h:theirs"], ["notes (your edit).txt", "h:mine"]]);
+});
+
+it("E9-013: fehlt die neue Fassung hier noch, bleibt der eigene Text lesbar und bearbeitbar", async () => {
+  await edit("mine");
+  disk.missing = "h:theirs";
+  files = [{ ...file(), asset: { ...file().asset, id: "h:theirs" } }];
+  await show();
+  expect(host.querySelector("textarea")!.value).toBe("mine");
+  expect(host.querySelector('[data-testid="drive-file-newer"]')).not.toBeNull();
+  disk.missing = "";
+});
+
+it("E9-014: mit ungespeichertem Text fragt der Download, welche Fassung gemeint ist", async () => {
+  disk.saved = [];
+  await click("Download");
+  expect(disk.saved).toEqual(["one"]);
+  await edit("mine");
+  for (const label of ["Your text, not saved yet", "The saved file"]) {
+    await click("Download");
+    const item = [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find((b) => b.textContent?.includes(label))!;
+    await act(async () => { item.click(); await new Promise((r) => setTimeout(r, 20)); });
+  }
+  expect(disk.saved).toEqual(["one", "mine", "one"]);
 });
 
 it("ist die Datei weg, bleibt der Entwurf da und lässt sich als neue Datei sichern", async () => {

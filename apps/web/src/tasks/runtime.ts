@@ -113,6 +113,11 @@ export class TasksRuntime {
   private started = false;
   /** Uhr dieses Geräts, nach der des Servers korrigiert (BSD-286). */
   private readonly now = (): number => Date.now() + (this.client.getState?.().status?.clockSkew ?? 0) * 1000;
+  /** Zählt Start und Stopp. Was davor begann und noch wartet, löst danach nichts mehr aus (Astra, E2-009, E2-010). */
+  private epoch = 0;
+  /** AI ist aus: kein wartender Lauf beginnt. Vor dem ersten `start()` gilt das nicht (Tests rufen die Takte selbst). */
+  private paused = false;
+  private claimed: Promise<string> | undefined;
   /** Was `start()` angemeldet hat; `stop()` meldet es ab. */
   private undo: (() => void)[] = [];
 
@@ -126,7 +131,7 @@ export class TasksRuntime {
       onFree: () => { if (this.started) void this.agentsTick(); },
       pathOf: (id) => client.chatPagePaths(id), // BSD-245: Pfad-Regeln
       reserve: (runID, step, owner) => this.reserve(runID, step, owner),
-      canStart: (run) => this.canRun(run.data),
+      canStart: (run) => !this.paused && this.canRun(run.data),
       now: this.now,
     });
     this.state = { ...this.state, ready: this.isReady() };
@@ -170,12 +175,16 @@ export class TasksRuntime {
   start() {
     if (this.started) return;
     this.started = true;
-    const claim = claimTabOwner();
-    if (!claim) return this.begin();
-    void claim.then((owner) => {
+    this.paused = false;
+    const epoch = ++this.epoch;
+    // Die Kennung gehört dem Tab: AI aus und wieder an wartet auf dieselbe Antwort.
+    this.claimed ??= claimTabOwner();
+    if (!this.claimed) return this.begin();
+    void this.claimed.then((owner) => {
+      if (this.epoch !== epoch) return;
       this.runner.rename(owner);
       this.agents.rename(owner + "-agents");
-      if (this.started) this.begin();
+      this.begin();
     });
   }
 
@@ -223,40 +232,48 @@ export class TasksRuntime {
 
   /** Unteragenten und Zeitpläne in diesem Tab ausführen, außer der Server tut es (Etappe 2b). */
   async agentsTick(): Promise<void> {
-    const server = this.server();
+    const server = this.server(), epoch = this.epoch;
     await server?.ownsAfterCheck();
+    if (this.epoch !== epoch) return;
     if (server?.reservesQueue()) {
       // Auch ältere offene Rückfragen laden, die im Schnappschuss der letzten 200 Läufe fehlen.
       return this.client.agents<AgentSnapshot["runs"]>({ op: "runs" }).then((runs) => this.agents.syncStored(runs));
     }
-    return this.agents.tick();
+    await this.agents.tick();
+    // Mitten im Übernehmen ausgeschaltet: was dabei noch anlief, endet wie bei `stop()`.
+    if (this.paused) this.cancelActive();
   }
+
+  private cancelActive() { for (const id of this.agents.activeRuns) this.agents.cancel(id); }
 
   /**
    * Routinen mit Auslösern: Ereignisse im Workspace feuert der Store-Worker, sobald ihr Gegenstand ruhig ist; Termine
    * kennt nur dieses Gerät (calendar/store.ts), also prüft sie der Hauptthread. Doppelte Läufe verhindert der Worker.
    */
   async routinesTick(nowMs = this.now()): Promise<void> {
-    const q = this.client.agents.bind(this.client);
+    const q = this.client.agents.bind(this.client), epoch = this.epoch;
     await q({ op: "routinesFlush" }).catch(() => undefined);
     const schedules = (this.client.getState().agents?.schedules ?? []).filter((x) => x.data.enabled && triggerOf(x.data)?.event === "calendar.event");
     if (schedules.length === 0) return;
     await calendarStore().refresh().catch(() => undefined); // holt nur, wenn der Stand älter als zehn Minuten ist
+    if (this.epoch !== epoch) return;
     const events = calendarStore().getState().events;
     const fires = deviceCalendarFires(schedules, events, nowMs);
     for (const f of fires) {
+      if (this.epoch !== epoch) return;
       const runID = f.cause.key ? routineRunID(f.routineID, f.cause.key) : undefined;
       // Andere Geräte sehen denselben Termin: Nur eines legt den Lauf an.
       if (runID && !(await q({ op: "run", id: runID }).catch(() => undefined)) && (await this.reserve(runID, RUN_NEW, this.agents.id)) !== true) continue;
+      if (this.epoch !== epoch) return;
       await q({ op: "fireRoutine", id: f.routineID, cause: f.cause }).catch(() => undefined);
     }
   }
 
   private async reserve(runID: string, step: string, owner: string): Promise<boolean | "uncertain"> {
-    const started = this.started;
+    const epoch = this.epoch;
     const granted = await this.claimAt(runID, step, owner);
     // Währenddessen ausgeschaltet: nichts mehr beginnen.
-    return this.started === started && granted;
+    return this.epoch === epoch && granted;
   }
 
   /**
@@ -265,10 +282,13 @@ export class TasksRuntime {
    */
   stop() {
     if (this.timer) clearInterval(this.timer);
+    this.timer = undefined;
     this.started = false;
+    this.paused = true;
+    this.epoch++;
     for (const off of this.undo.splice(0)) off();
     this.runner.stop();
-    for (const id of this.agents.activeRuns) this.agents.cancel(id);
+    this.cancelActive();
   }
 
   /** „Stop“ an einem Lauf, gleich ob ein Agent oder der Hauptagent ihn führt. */
@@ -404,6 +424,8 @@ export class TasksRuntime {
 const OWNER_KEY = "based.tasks.owner";
 const freshOwner = () => "tab-" + Math.random().toString(36).slice(2, 10);
 
+const reloaded = () => (globalThis.performance?.getEntriesByType?.("navigation")[0] as PerformanceNavigationTiming | undefined)?.type === "reload";
+
 /** Kennung dieses Browser-Tabs für Leases: überlebt Neuladen (sessionStorage), damit ein Auftrag, der beim Neuladen
  *  mitten in der Arbeit war, sofort weiterläuft statt auf das Ablaufen der eigenen Lease zu warten. */
 function tabOwner(): string {
@@ -411,7 +433,9 @@ function tabOwner(): string {
   try {
     const s = globalThis.sessionStorage;
     const v = s?.getItem(OWNER_KEY);
-    if (v) return v;
+    // Ohne Web Locks verrät nichts, ob ein anderer Tab diese Kennung hält. Sicher die eigene ist sie nur nach dem
+    // Neuladen; ein verdoppelter Tab nimmt eine frische (Astra, E2-026).
+    if (v && (globalThis.navigator?.locks || reloaded())) return v;
     s?.setItem(OWNER_KEY, fresh);
   } catch {
     // ohne sessionStorage: neue Kennung je Start

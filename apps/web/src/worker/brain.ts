@@ -1,17 +1,14 @@
 // BSD-163 / BSD-198: Agent-Brain-Seite des Store-Hosts (Muster wie worker/chat.ts). Skills und Memories liegen als
 // echte Datenbanken im Store (AgentBrain), der Skill-Router und der lokale Index laufen hier neben den Daten; der
 // Hauptthread bekommt nur Ergebnisse. Schützt die Brain-Seiten vor dem Löschen und repariert nach Änderungen.
-import { changedSinceImport, decodeEntities, importFingerprint, isPageLike, isTrashed, meetingInfo, meetingTranscript, parseKey, plainText, runAtOnce, titleOf, transcriptText, type RecordKeyString, type StoreChange, type Work, type WorkspaceStore } from "@based/core";
+import { isPageLike, isTrashed, parseKey, plainText, runAtOnce, titleOf, type StoreChange, type Work, type WorkspaceStore } from "@based/core";
 import {
-  AgentBrain, BrainTools, CHAT_TYPE, chunkTexts, deletableIDs, LEARN_PAGE_CHARS, learnedPageIDs, LocalSemanticIndex, personalContext, protectedIDs, SkillCodecError, skillFoldersFromZip, skillFoldersToZip, SkillRouter,
+  AgentBrain, BrainTools, CHAT_TYPE, chatMemories, chunkTexts, deletableIDs, LocalSemanticIndex, personalContext, protectedIDs, SkillCodecError, skillFoldersFromZip, skillFoldersToZip, SkillRouter,
   E5_CALIBRATION, STYLE_SAMPLE_CHARS,
-  type localModels, type Citation, type LearnCandidate, type MemoryKind, type MemoryRecord, type MemorySuggestion, type SemanticHit, type SkillCorrection, type SkillFolder, type SkillRecord, type SkillRouting, type TextEmbedder, type ToolResult, type ToolSpec,
+  type localModels, type Citation, type MemoryKind, type MemoryRecord, type SemanticHit, type SkillCorrection, type SkillFolder, type SkillRecord, type SkillRouting, type TextEmbedder, type ToolResult, type ToolSpec,
 } from "@based/brain";
 import type { JSONValue } from "@based/core";
 import { nextMessage } from "./nextMessage.js";
-
-/** Blöcke, deren Worte (auch) in den Eigenschaften stehen, nicht nur im Text. */
-const SPOKEN_TYPES: ReadonlySet<string> = new Set(["meeting", "transcript"]);
 
 export type BrainAction =
   | { op: "status" }
@@ -26,13 +23,16 @@ export type BrainAction =
   | { op: "route"; query: string; corrections?: SkillCorrection[] }
   | { op: "skillsByID"; ids: string[] }
   | { op: "memories" }
-  | { op: "saveMemory"; title: string; kind: MemoryKind; body: string; updates?: string }
+  | { op: "saveMemory"; title: string; kind: MemoryKind; body: string; updates?: string; replaces?: string }
+  /** Eigenes, eindeutiges Wort des Nutzers ohne Nachfrage merken, und das zurücknehmen. */
+  | { op: "saveOwn"; title: string; kind: MemoryKind; body: string; replaces?: string }
+  | { op: "undoOwn"; id: string; replacedID?: string }
+  /** Gedächtnis für eine Chat-Nachricht: Entscheidungen, Vorlieben und was sonst zur Frage passt. */
+  | { op: "chatContext"; query: string }
   /** Aus einem anderen Assistenten übernommen und einzeln geprüft; `from` steht als Herkunft an jeder Memory. */
   | { op: "importMemories"; facts: { fact: string; kind: MemoryKind }[]; from?: string }
   | { op: "personNames" }
-  /** Lernen aus Notizen (brain/learner.ts): geänderte Seiten; `seed` nimmt einmal die zuletzt bearbeiteten dazu. */
-  | { op: "learnCandidates"; seed?: boolean }
-  | { op: "learnSave"; pageID: string; suggestions: MemorySuggestion[] }
+  /** Schreibstil (brain/learner.ts). */
   | { op: "styleSamples" }
   | { op: "saveStyle"; body: string }
   /** Wie viel gelernt wurde und was auf Freigabe wartet (Einstellungen → Memories). */
@@ -75,8 +75,6 @@ export class BrainHost {
   private indexDirty = new Set<string>();
   private router: { revision: number; router: SkillRouter } | undefined;
   private repairQueued = false;
-  /** Seiten, deren Inhalt sich geändert hat, seit zuletzt daraus gelernt wurde (`remote` = Änderung kam über Sync). */
-  private learnDirty = new Map<string, { remote: boolean }>();
   /** Gibt es (oder gab es) einen Brain? Ohne wird nach Änderungen nichts geprüft (große Workspaces, Importe). */
   private active = false;
   readonly tools: BrainTools;
@@ -101,10 +99,13 @@ export class BrainHost {
   }
 
   private personal(query: string) {
+    return this.remembered(query, (memories, ranked) => personalContext({ about: this.brain.about(), memories, query, ranked }));
+  }
+
+  private remembered(query: string, build: (memories: MemoryRecord[], ranked: readonly string[]) => string) {
     const b = this.brain;
     if (!b.exists) return "";
-    const render = (ranked: readonly string[] = []) => b.exists
-      ? personalContext({ about: b.about(), memories: b.activeMemories(), query, ranked }) : "";
+    const render = (ranked: readonly string[] = []) => b.exists ? build(b.activeMemories(), ranked) : "";
     if (!this.allowMemoryEmbeddings?.() || !query.trim()) return render();
     const user = this.store.userID;
     const eligible = new Set(b.activeMemories().map(m => m.id));
@@ -121,7 +122,6 @@ export class BrainHost {
    */
   work(a: BrainAction): Work<unknown> | undefined {
     switch (a.op) {
-      case "learnCandidates": return this.learnCandidates(a.seed === true);
       case "styleSamples": return this.styleSamples();
       case "related": return this.withIndex(a);
       case "tool": return a.name === "semantic_search" || a.name === "related_pages" ? this.withIndex(a) : undefined;
@@ -136,7 +136,7 @@ export class BrainHost {
 
   handle(a: BrainAction): unknown {
     const b = this.brain;
-    if (a.op === "ensure" || a.op === "saveSkill" || a.op === "importSkills" || a.op === "saveMemory" || a.op === "importMemories" || a.op === "learnSave" || a.op === "saveStyle") this.active = true;
+    if (a.op === "ensure" || a.op === "saveSkill" || a.op === "importSkills" || a.op === "saveMemory" || a.op === "saveOwn" || a.op === "importMemories" || a.op === "saveStyle") this.active = true;
     switch (a.op) {
       case "status": {
         const ids = b.find();
@@ -157,14 +157,12 @@ export class BrainHost {
       case "memories": return (b.memories() satisfies MemoryRecord[]).map(m => ({
         ...m, createdAt: this.store.blocks.get(m.id)?.createdAt, pinned: this.store.workspace.favorites.includes(m.id),
       }));
-      case "saveMemory": return b.saveMemory({ title: a.title, kind: a.kind, body: a.body, updates: a.updates });
+      case "saveMemory": return b.saveMemory({ title: a.title, kind: a.kind, body: a.body, updates: a.updates, replaces: a.replaces });
+      case "saveOwn": return b.saveOwn({ title: a.title, kind: a.kind, body: a.body, replaces: a.replaces });
+      case "undoOwn": return b.undoOwn(a.id, a.replacedID);
+      case "chatContext": return this.remembered(a.query, (memories, ranked) => chatMemories({ memories, query: a.query, ranked }));
       case "importMemories": return a.facts.filter((f) => b.remember({ fact: f.fact, kind: f.kind, app: a.from }).outcome === "saved").length;
       case "personNames": return b.personNames();
-      case "learnCandidates": return runAtOnce(this.learnCandidates(a.seed === true)) satisfies LearnCandidate[];
-      case "learnSave": {
-        this.learnDirty.delete(a.pageID);
-        return a.suggestions.map((s) => b.saveLearned(s, a.pageID));
-      }
       case "styleSamples": return runAtOnce(this.styleSamples());
       case "saveStyle": return b.setStyle(a.body);
       case "learned": {
@@ -285,9 +283,9 @@ export class BrainHost {
     return (await this.tools.relatedPages(pageID, limit)).filter((h) => !isTrashed(this.store, h.pageID)).map((h) => ({ ...h, title: titleOf(this.store, h.pageID) }));
   }
 
-  // MARK: Lernen aus Notizen
+  // MARK: Schreibstil
 
-  /** Darf aus dieser Seite gelernt werden? Nicht aus dem Brain selbst, Vorlagen, Papierkorb und reinen KI-Seiten. */
+  /** Darf der Schreibstil aus dieser Seite gelesen werden? Nicht aus dem Brain selbst, Vorlagen, Papierkorb und reinen KI-Seiten. */
   private learnable(id: string): boolean {
     const s = this.store;
     const b = s.blocks.get(id);
@@ -297,86 +295,40 @@ export class BrainHost {
     return !protectedIDs(s).has(id) && b.parent !== "d:" + ids.memoriesDB && b.parent !== "d:" + ids.skillsDB;
   }
 
-  /**
-   * Steht nach der Änderung etwas anderes da? Verschieben, Formatieren, Abhaken und aufgelöste HTML-Zeichen
-   * („&uuml;“ → „ü“) sind keine neuen Notizen. Neu Angekommenes zählt nicht, wenn ein Import auf einem anderen Gerät es
-   * geschrieben hat und seitdem niemand etwas daran geändert hat: über Sync sieht es sonst aus wie selbst geschrieben.
-   */
-  private newWords(key: RecordKeyString, change: StoreChange): boolean {
-    const { id } = parseKey(key);
-    const now = this.store.blocks.get(id);
-    const prev = change.before?.get(key);
-    const was = prev?.kind === "block" ? prev.data : undefined;
-    if (!now) return false;
-    if (!was) return !(change.origin === "remote" && importFingerprint(now) !== undefined && !changedSinceImport(now));
-    if ((was.trashedAt === undefined) !== (now.trashedAt === undefined)) return true;
-    if (SPOKEN_TYPES.has(now.type)) return JSON.stringify([was.text, was.props]) !== JSON.stringify([now.text, now.props]);
-    return decodeEntities(plainText(was.text)) !== decodeEntities(plainText(now.text));
-  }
-
-  /** Text einer Seite: ihre Blöcke und, bei Sprachnotizen und Meetings, das Transkript. Unterseiten zählen selbst. */
-  private pageText(id: string, limit: number, transcripts = true): { text: string; editedAt: number } {
+  /** Text einer Seite ohne Unterseiten, Chats und Transkripte (Gesprochenes ist kein Schreibstil). */
+  private pageText(id: string, limit: number): string {
     const s = this.store;
     const texts: string[] = [];
-    let editedAt = s.blocks.get(id)?.updatedAt ?? 0, size = 0;
+    let size = 0;
     const visit = (parent: string) => {
       for (const k of s.children(parent)) {
+        if (size >= limit) return;
         const c = s.blocks.get(k);
-        if (!c || isPageLike(c) || c.type === CHAT_TYPE || c.trashedAt !== undefined) continue;
-        editedAt = Math.max(editedAt, c.updatedAt);
-        if (size < limit) {
-          const t = c.type === "meeting"
-            ? (transcripts ? transcriptText(meetingTranscript(s, c.id, false), meetingInfo(s, c.id), false) : "")
-            : plainText(c.text);
-          if (t.trim()) {
-            texts.push(t.trim());
-            size += t.length + 1;
-          }
+        if (!c || isPageLike(c) || c.type === CHAT_TYPE || c.type === "meeting" || c.trashedAt !== undefined) continue;
+        const t = plainText(c.text).trim();
+        if (t) {
+          texts.push(t);
+          size += t.length + 1;
         }
-        if (c.type !== "meeting" || transcripts) visit("b:" + k);
+        visit("b:" + k);
       }
     };
     visit("b:" + id);
-    return { text: texts.join("\n").slice(0, limit), editedAt };
+    return texts.join("\n").slice(0, limit);
   }
 
-  /** Die zuletzt bearbeiteten Seiten, aus denen gelernt werden darf. */
+  /** Die zuletzt bearbeiteten Seiten, die der Nutzer selbst geschrieben hat. */
   private recentPages(limit: number): string[] {
     const pages = [...this.store.skeletonBlocks()].filter((b) => isPageLike(b) && this.learnable(b.id));
     return pages.sort((a, b) => b.updatedAt - a.updatedAt).slice(0, limit).map((b) => b.id);
   }
 
-  private *learnCandidates(seed: boolean): Work<LearnCandidate[]> {
-    if (seed) for (const id of this.recentPages(15)) if (!this.learnDirty.has(id)) this.learnDirty.set(id, { remote: false });
-    // Memories, die schon auf eine Seite verweisen: ein anderes Gerät hat daraus gelernt (kein zweiter Aufruf).
-    const linked = new Map<string, number>();
-    if (this.learnDirty.size > 0) {
-      for (const m of this.brain.memories()) {
-        const sources = learnedPageIDs(m.body);
-        if (sources.length === 0) continue;
-        let at = this.store.blocks.get(m.id)?.updatedAt ?? 0;
-        for (const k of this.store.children("b:" + m.id)) at = Math.max(at, this.store.blocks.get(k)?.updatedAt ?? 0);
-        for (const pid of sources) linked.set(pid, Math.max(linked.get(pid) ?? 0, at));
-        yield;
-      }
-    }
-    const out: LearnCandidate[] = [];
-    for (const [id, d] of [...this.learnDirty]) {
-      if (!this.learnable(id)) { this.learnDirty.delete(id); continue; }
-      const { text, editedAt } = this.pageText(id, LEARN_PAGE_CHARS);
-      if (d.remote && (linked.get(id) ?? 0) >= editedAt) { this.learnDirty.delete(id); continue; }
-      out.push({ id, title: titleOf(this.store, id), text, editedAt, ...(d.remote ? { remote: true } : {}) });
-      yield;
-    }
-    return out;
-  }
-
-  /** Schreibproben: eigener Text der zuletzt bearbeiteten Seiten (ohne Transkripte – Gesprochenes ist kein Schreibstil). */
+  /** Schreibproben: eigener Text der zuletzt bearbeiteten Seiten. */
   private *styleSamples(): Work<string> {
     const parts: string[] = [];
     let size = 0;
     for (const id of this.recentPages(12)) {
-      const { text } = this.pageText(id, 1200, false);
+      const text = this.pageText(id, 1200);
       yield;
       if (text.length < 200) continue;
       parts.push(text);
@@ -403,14 +355,11 @@ export class BrainHost {
     for (const key of change.keys) {
       const { kind, id } = parseKey(key);
       if (kind !== "block") continue;
-      if (this.index) this.indexDirty.add(containingPage(this.store, id) ?? id);
-      // Lernen aus Notizen: nur, was jemand geschrieben hat (hier oder auf einem anderen Gerät) – kein Import, kein Laden.
-      if ((change.origin === "local" || change.origin === "undo" || change.origin === "redo" || change.origin === "remote") && this.newWords(key, change)) {
-        const page = containingPage(this.store, id);
-        if (page && this.learnDirty.size < 300) {
-          const was = this.learnDirty.get(page);
-          this.learnDirty.set(page, { remote: change.origin === "remote" && was?.remote !== false });
-        }
+      if (this.index) {
+        this.indexDirty.add(containingPage(this.store, id) ?? id);
+        // Verschoben oder gelöscht: Auch die Seite, auf der er stand, enthält ihn nicht mehr.
+        const from = change.before?.get(key), was = from?.kind === "block" ? containingPage(this.store, id, change.before) : undefined;
+        if (was) this.indexDirty.add(was);
       }
       // Ein Brain kommt über Sync oder Import dazu.
       if (!this.active && (this.store.blocks.get(id)?.props as { brain?: string } | undefined)?.brain) this.active = true;
@@ -432,13 +381,17 @@ export function refusedDeleteNotice(titles: readonly string[], forever = false):
   return `${what}: the Agent Brain (About me, Memories, Skills) can't be ${forever ? "deleted" : "moved to the Trash"}. Its pages keep what your agents know.`;
 }
 
-/** Die Seite, auf der ein Block steht (die Seite selbst, wenn es eine ist). */
-function containingPage(store: WorkspaceStore, id: string): string | undefined {
-  let cur = store.blocks.get(id);
+/** Die Seite, auf der ein Block steht (die Seite selbst, wenn es eine ist); mit `before`: stand. */
+function containingPage(store: WorkspaceStore, id: string, before?: StoreChange["before"]): string | undefined {
+  const block = (at: string) => {
+    const old = before?.get(`block:${at}`);
+    return old?.kind === "block" ? old.data : store.blocks.get(at);
+  };
+  let cur = block(id);
   for (let i = 0; cur && i < 200; i++) {
     if (isPageLike(cur)) return cur.id;
     if (!cur.parent.startsWith("b:")) return undefined;
-    cur = store.blocks.get(cur.parent.slice(2));
+    cur = block(cur.parent.slice(2));
   }
   return undefined;
 }

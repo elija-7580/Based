@@ -60,10 +60,20 @@ const PLAIN_KEY: Record<string, string> = {
   arrowup: "↑", arrowdown: "↓", arrowleft: "←", arrowright: "→", home: "Home", end: "End", pageup: "PgUp", pagedown: "PgDn",
 };
 
+/**
+ * Tastatur mit Ö und Ä (deutsch, QWERTZ): „[“ und „]“ liegen dort auf ⌥5 und ⌥6. macOS legt ⌘[ und ⌘] deshalb auf ⌘Ö und
+ * ⌘Ä, so stehen sie im Menü, und so müssen sie auch hier heißen (Astra, 28.12.2026, M304). Wer die Belegung kennt,
+ * meldet sie (apps/web/src/shell/keyboardLayout.ts); ohne Meldung gilt die amerikanische.
+ */
+export type KeyboardLayout = "us" | "qwertz";
+let layout: KeyboardLayout = "us";
+export const setKeyboardLayout = (next: KeyboardLayout): void => { layout = next; };
+const QWERTZ_KEY: Record<string, string> = { "[": "Ö", "]": "Ä" };
+
 /** Einzelne Tastenkappen für die Anzeige: ["⇧", "⌘", "K"] bzw. ["Ctrl", "Shift", "K"]. */
 export function comboKeys(text: string, apple: boolean): string[] {
   const c = parseCombo(text);
-  const name = (c.key === "arrows" ? "↑↓←→" : undefined) ?? (apple ? APPLE_KEY : PLAIN_KEY)[c.key] ?? (/^f\d+$/.test(c.key) ? c.key.toUpperCase() : c.key.length === 1 ? c.key.toUpperCase() : c.key);
+  const name = (c.mod && layout === "qwertz" ? QWERTZ_KEY[c.key] : undefined) ?? (c.key === "arrows" ? "↑↓←→" : undefined) ?? (apple ? APPLE_KEY : PLAIN_KEY)[c.key] ?? (/^f\d+$/.test(c.key) ? c.key.toUpperCase() : c.key.length === 1 ? c.key.toUpperCase() : c.key);
   // ⇧⌘/ liest sich als ⌘? – so steht es auch auf der Taste
   if (apple) return [...(c.ctrl ? ["⌃"] : []), ...(c.alt ? ["⌥"] : []), ...(c.shift ? ["⇧"] : []), ...(c.mod ? ["⌘"] : []), name];
   return [...(c.mod || c.ctrl ? ["Ctrl"] : []), ...(c.alt ? ["Alt"] : []), ...(c.shift ? ["Shift"] : []), name];

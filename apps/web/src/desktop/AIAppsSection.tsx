@@ -14,7 +14,7 @@ import { registerSettingsSection, type SettingsSectionProps } from "../screens/s
 import { settingsPageVisible } from "../shell/beta.js";
 import { relative } from "../shell/format.js";
 import { syncConfig } from "../shell/storage.js";
-import { AI_APP_CLIENTS, macSetup, serverSetup, serverTarget, tokenName, whereToPaste, type AIAppClient, type AIAppTarget } from "./aiApps.js";
+import { AI_APP_CLIENTS, macSetup, ownMemoryOff, serverSetup, serverTarget, tokenName, whereToPaste, type AIAppClient, type AIAppTarget } from "./aiApps.js";
 import { localServer, PLACES } from "./localServer.js";
 import { SemanticSearchSetup } from "./SemanticSearchSetup.js";
 
@@ -66,9 +66,13 @@ function CopyAddress({ label, hint, address, testID, serverURL }: { serverURL?: 
   );
 }
 
-/** Eine Zeile je Client: Name, wo man es einfügt, „Copy setup“; darunter das kopierte Schnipsel. */
-function ClientRows({ make, disabled }: { make: (c: AIAppClient) => Promise<string>; disabled: boolean }) {
-  const [shown, setShown] = useState<{ client: AIAppClient; text: string; copied: boolean }>();
+/** Was eingefügt wird, und der Zugang, für den es gilt (nur am Server). */
+interface Setup { text: string; access?: string | undefined }
+
+/** Eine Zeile je Client: Name, wo man es einfügt, „Copy setup“; darunter das kopierte Schnipsel, solange sein Zugang gilt. */
+function ClientRows({ make, disabled, revoked }: { make: (c: AIAppClient) => Promise<Setup>; disabled: boolean; revoked?: ReadonlySet<string> }) {
+  const [made, setShown] = useState<Setup & { client: AIAppClient; copied: boolean }>();
+  const shown = made?.access && revoked?.has(made.access) ? undefined : made;
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState<AIAppClient>();
   const run = async (client: AIAppClient) => {
@@ -76,8 +80,8 @@ function ClientRows({ make, disabled }: { make: (c: AIAppClient) => Promise<stri
     setError(undefined);
     setBusy(client);
     try {
-      const text = await make(client);
-      setShown({ client, text, copied: await copy(text) });
+      const setup = await make(client);
+      setShown({ ...setup, client, copied: await copy(setup.text) });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -95,6 +99,7 @@ function ClientRows({ make, disabled }: { make: (c: AIAppClient) => Promise<stri
             <Lines gap={1} testID={`ai-apps-setup-${c.id}`}>
               <Snippet>{shown.text}</Snippet>
               <Note>{shown.copied ? `Copied. Paste it into ${c.name}.` : "Select the text above and copy it."}</Note>
+              {ownMemoryOff(c.id) ? <Note>{ownMemoryOff(c.id)}</Note> : null}
             </Lines>
           ) : null}
         </Lines>
@@ -118,6 +123,7 @@ function LocalMcpAddress({ url, inDialog = false }: { url: string; inDialog?: bo
 }
 
 function MacTarget() {
+  const sync = useSyncExternalStore(syncConfig.subscribe, syncConfig.get);
   const ls = localServer();
   const s = useSyncExternalStore(ls.subscribe, ls.getState);
   useEffect(() => { void ls.cliStatus(); }, [ls]);
@@ -125,8 +131,10 @@ function MacTarget() {
     return <Note testID="ai-apps-mac-unavailable">Open Based on your Mac to connect apps there. The Mac app runs Based for them while it is open.</Note>;
   }
   const command = s.cli.target ?? PLACES.cliName;
+  const elsewhere = serverTarget(sync, s.url);
   return (
     <Lines gap={4}>
+      {elsewhere ? <Note testID="ai-apps-mac-separate">{`This workspace syncs with ${hostOf(elsewhere.url)}. Apps set up here work with the separate data of this Mac’s local server instead.`}</Note> : null}
       <Row label="Local server" hint={localHint(s.enabled, s.status, s.error)}>
         {s.enabled
           ? <BasedButton label="Turn off" variant="ghost" onClick={() => void ls.setEnabled(false)} />
@@ -136,7 +144,7 @@ function MacTarget() {
         {s.cli.installed ? null : <BasedButton label="Install…" disabled={s.cli.busy} onClick={() => void ls.installCli()} />}
       </Row>
       {s.cli.message ? <Note>{s.cli.message}</Note> : null}
-      <ClientRows disabled={!s.cli.installed} make={async (c) => macSetup(c, command)} />
+      <ClientRows disabled={!s.cli.installed} make={async (c) => ({ text: macSetup(c, command) })} />
       {s.status === "running" && s.url ? <LocalMcpAddress url={s.url} inDialog /> : null}
     </Lines>
   );
@@ -148,6 +156,8 @@ export interface CommandRight {
 }
 interface Catalog { restricted?: boolean; commands: CommandRight[] }
 export const readable = (commands: CommandRight[]) => commands.filter(c => c.available && !c.write).map(c => c.name);
+/** Womit eine neue App beginnt: lesen und Memories ablegen, sonst nichts schreiben. Ohne `remember` bliebe Gemerktes bei ihr. */
+export const startingAccess = (commands: CommandRight[]) => commands.filter(c => c.available && (!c.write || c.name === "remember")).map(c => c.name);
 function accessSummary(catalog: Catalog, names: string[]) {
   if (!names.length) return "No commands allowed";
   const chosen = catalog.commands.filter(c => names.includes(c.name));
@@ -235,14 +245,16 @@ function ServerTarget({ onOpenSync }: { onOpenSync: () => void }) {
       </Lines>
     );
   }
-  return <ServerApps key={session.version} target={target} command={s.cli.target ?? PLACES.cliName} missing={s.status !== "unavailable" && !s.cli.installed} />;
+  return <ServerApps key={session.version} target={target} command={s.cli.target ?? PLACES.cliName}
+    missing={s.status === "unavailable" ? "browser" : s.cli.installed ? undefined : "command"} />;
 }
 
-function ServerApps({ target, command, missing }: { target: Target; command: string; /** Am Mac: der Befehl ist nicht installiert. */ missing: boolean }) {
+function ServerApps({ target, command, missing }: { target: Target; command: string; /** Warum der Pfad des Befehls fehlt: im Browser kennt ihn niemand, am Mac ist er nicht installiert. */ missing: "browser" | "command" | undefined }) {
   const [tokens, setTokens] = useState<ServerToken[]>([]);
   /** Das Gerät, mit dem diese App selbst angemeldet ist: es kann sich hier nicht den eigenen Zugang nehmen. */
   const [current, setCurrent] = useState<string>();
   const [revoking, setRevoking] = useState<string>();
+  const [revoked, setRevoked] = useState<ReadonlySet<string>>(new Set());
   const [asked, setAsked] = useState<ServerToken>();
   const [error, setError] = useState<string>();
   const [names, setNames] = useState<string[]>();
@@ -261,16 +273,17 @@ function ServerApps({ target, command, missing }: { target: Target; command: str
   const revoke = (id: string) => {
     setError(undefined);
     setRevoking(id);
-    void serverCall(target, "DELETE", `/devices/${encodeURIComponent(id)}`).then(load, (e: unknown) => setError(message(e))).finally(() => setRevoking(undefined));
+    void serverCall(target, "DELETE", `/devices/${encodeURIComponent(id)}`).then(() => { setRevoked((ids) => new Set(ids).add(id)); return load(); }, (e: unknown) => setError(message(e))).finally(() => setRevoking(undefined));
   };
   useEffect(() => {
     let live = true;
     void serverCall<Catalog>({ url, token }, "GET", "/devices/mcp/commands").then(data => {
-      if (live) { setCatalog(data); setNames(readable(data.commands)); }
+      if (live) { setCatalog(data); setNames(startingAccess(data.commands)); }
     }).catch(e => { if (live) setError(message(e)); });
     return () => { live = false; };
   }, [url, token, attempt]);
   const make = async (c: AIAppClient) => {
+    if (c === "claude-desktop" && missing === "browser") throw new Error("Claude Desktop starts the Based command on your computer. Open the Based app there, install the command (Sync & server → Advanced) and copy this setup from the app.");
     if (c === "claude-desktop" && missing) throw new Error("Install the Based command first (Sync & server → Advanced). Claude Desktop starts it.");
     if (!names) throw new Error("Load command access before creating a token.");
     const r = await serverCall<{ token: string; device?: { id: string } }>(target, "POST", "/devices/mcp", { commands: names, name: tokenName(c, tokens.map((t) => t.name)) });
@@ -281,8 +294,8 @@ function ServerApps({ target, command, missing }: { target: Target; command: str
       throw new Error("The server did not issue an MCP-only token.");
     }
     void load();
-    if (catalog) setNames(prev => prev === names ? readable(catalog.commands) : prev);
-    return serverSetup(c, target.url, r.token, command);
+    if (catalog) setNames(prev => prev === names ? startingAccess(catalog.commands) : prev);
+    return { text: serverSetup(c, target.url, r.token, command), access: r.device?.id };
   };
   return (
     <Lines gap={3}>
@@ -303,7 +316,7 @@ function ServerApps({ target, command, missing }: { target: Target; command: str
         <BasedButton label="Edit access" disabled={!names} onClick={() => setEdit("new")} />
       </Row>
       <Note>Copy setup creates a separate token per app. They cannot sync the workspace or administer the server.</Note>
-      <ClientRows disabled={!names} make={make} />
+      <ClientRows disabled={!names} make={make} revoked={revoked} />
       {tokens.length > 0 ? (
         <Lines gap={2} testID="ai-apps-tokens">
           <Note>Apps and devices with their own token</Note>
@@ -328,7 +341,7 @@ export const ConnectAIAppsDialog = guarded("ConnectAIAppsDialog", ConnectAIAppsD
 function ConnectAIAppsDialogContent({ open, onClose, onOpenSync, initialTarget }: { initialTarget?: AIAppTarget; open: boolean; onClose: () => void; onOpenSync: () => void }) {
   const [target, setTarget] = useState<AIAppTarget>(() => {
     const local = localServer().getState();
-    return initialTarget ?? (local.status !== "running" && serverTarget(syncConfig.get(), local.url) ? "server" : "mac");
+    return initialTarget ?? (serverTarget(syncConfig.get(), local.url) ? "server" : "mac");
   });
   return (
     <BasedDialog open={open} onClose={onClose} title="Connect AI apps" subtitle="Use Based from Claude Code, Claude Desktop, Cursor or Codex." width={640} testID="ai-apps-dialog"
@@ -369,5 +382,5 @@ function IdeasAndSearchSection({ navigate, client }: SettingsSectionProps) {
 }
 
 // In der Beta gibt es Models nicht; dort bleiben beide Zeilen auf der MCP-Seite erreichbar.
-registerSettingsSection({ id: "ideas-search", page: settingsPageVisible("agents") ? "agents" : "ai-apps", title: "Ideas and search", order: 60, component: IdeasAndSearchSection, keywords: ["Ideas", "Idea filing", "File ideas", "Inbox", "Ablage", "whisper", "Voice model", "Search by meaning", "Semantic search"] });
-registerSettingsSection({ id: "ai-apps", page: "ai-apps", title: "AI apps", order: 10, component: AIAppsSection, keywords: ["Apps with access", "Connected apps", "MCP", "MCP server", "Claude Code", "Claude Desktop", "Cursor", "Codex", "Connect AI apps", "based mcp", "Berechtigungen"] });
+registerSettingsSection({ id: "ideas-search", page: settingsPageVisible("agents") ? "agents" : "ai-apps", title: "Ideas and search", order: 60, component: IdeasAndSearchSection, keywords: [["Ideas", "File ideas automatically"], ["Idea filing", "File ideas automatically"], "File ideas", ["Inbox", "File ideas automatically"], ["Ablage", "File ideas automatically"], ["whisper", "File ideas automatically"], ["Voice model", "File ideas automatically"], "Search by meaning", ["Semantic search", "Search by meaning"]] });
+registerSettingsSection({ id: "ai-apps", page: "ai-apps", title: "AI apps", order: 10, component: AIAppsSection, keywords: ["Apps with access", "Connected apps", "MCP", "MCP server", "Claude Code", "Claude Desktop", "Cursor", "Codex", ["Connect AI apps", "Claude Code, Claude Desktop, Cursor, Codex"], "based mcp", "Berechtigungen"] });

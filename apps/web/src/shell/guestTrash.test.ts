@@ -34,9 +34,9 @@ describe("Papierkorb eines Gastes", () => {
     expect(await restoreTargets(client, ["leaf"], trash, true)).toEqual(["leaf", "mid"]);
     expect(await restoreTargets(client, ["lone"], trash, true)).toEqual(["lone"]);
     expect(await restoreTargets(client, ["leaf"], trash, false)).toEqual(["leaf"]);
-    // Kennt ein älteres Fenster den Befehl nicht, bleibt es bei der Auswahl.
+    // Lassen sich die Seiten darüber nicht ermitteln, scheitert es, statt eine halbe Auswahl zu melden (Astra, E15-015).
     const failing = { command: async <T,>(): Promise<T> => { throw new Error("unknown op"); } };
-    expect(await restoreTargets(failing, ["leaf"], trash, true)).toEqual(["leaf"]);
+    await expect(restoreTargets(failing, ["leaf"], trash, true)).rejects.toThrow("unknown op");
   });
 });
 

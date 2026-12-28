@@ -13,6 +13,7 @@ import { STARTER_TEMPLATES, type StarterTemplateID } from "@based/core";
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore, type Ref } from "react";
 import { Icon } from "../icons.js";
 import type { Route } from "../shell/router.js";
+import { firstDays } from "../home/firstDays.js";
 import { PHONE_LAYOUT_QUERY } from "../phone/usePhoneLayout.js";
 import { firstRun, type WelcomePending } from "../shell/firstRun.js";
 import { keyLabel } from "../shell/keyHints.js";
@@ -95,7 +96,13 @@ export function Welcome(props: Props) {
   // Merker aus 0.2.x (ohne Schritt) und ein Schritt, den es hier nicht gibt, landen bei der Wahl bzw. am Anfang.
   const at = pending.step && steps.includes(pending.step) ? pending.step : pending.step ? steps[0]! : "start";
 
-  const guides = () => client.command<string[]>({ op: "addWelcomeGuides", parent: pending.page }).catch(() => [] as string[]);
+  /** Schon angelegt: Ein zweiter Versuch mit einer Vorlage legt die Anleitungen nicht noch einmal an. */
+  const guided = useRef(false);
+  const guides = async () => {
+    if (guided.current) return;
+    await client.command<string[]>({ op: "addWelcomeGuides", parent: pending.page })
+      .then(() => { guided.current = true; }, () => client.showNotice("Couldn’t add the short guides. Everything else is ready."));
+  };
 
   const choose = async (how: Way) => {
     if (busy) return;
@@ -103,10 +110,20 @@ export function Welcome(props: Props) {
     // 26.12.2026, Befund 34).
     if (how === "notion") return onImport();
     setBusy(true);
+    // Kam die Vorlage nicht, bleibt die Wahl offen, statt still auf der leeren Seite zu enden (Astra, 27.12.2026, E14-021).
+    let made: string | undefined;
+    if (how !== "empty") {
+      made = await client.command<string | undefined>({ op: "addStarterTemplate", template: how }).catch(() => undefined);
+      if (!made) {
+        client.showNotice(`Couldn’t create ${STARTER_TEMPLATES.find((t) => t.id === how)?.title ?? "this template"}. Choose it again or start empty.`);
+        setBusy(false);
+        return;
+      }
+    }
     await guides();
-    const made = how === "empty" ? undefined
-      : await client.command<string | undefined>({ op: "addStarterTemplate", template: how }).catch(() => undefined);
     firstRun.done();
+    // Mit der Checkliste (home/firstDays.ts) endet „Start empty“ auf Home, wo sie steht, statt auf der Willkommensseite.
+    if (firstDays.start() && how === "empty" && aiSetting.get()) return;
     onOpenPage(made ?? pending.page);
   };
   const setup = (id: string) => onNavigate(id === "connections" ? { name: "connections", setup: "welcome" } : { name: "settings", page: "agents" });

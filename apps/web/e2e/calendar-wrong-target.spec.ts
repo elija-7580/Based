@@ -61,3 +61,43 @@ test("Meeting notes that arrive late do not discard an event edited in the meant
   await expect(title).toHaveValue("Review with Nora");
   await expect(page).toHaveURL(/#calendar/);
 });
+
+test("With every calendar hidden, keys touch nothing unseen, and a new event says where it went", async ({ page }) => {
+  const { screen, event } = await open(page, { Standup: 14 });
+  await expect(event("Standup")).toBeVisible();
+  await page.getByTestId("area-sidebar").getByRole("checkbox", { name: "Based" }).uncheck();
+  await expect(screen).toContainText("All calendars hidden");
+  await screen.locator(".cal-body").focus().catch(() => undefined);
+  await page.keyboard.press("ControlOrMeta+a");
+  await expect(screen.getByTestId("calendar-group")).toHaveCount(0);
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("q");
+  const field = screen.getByRole("textbox", { name: "Quick entry" });
+  await field.fill("Review tomorrow 15:00");
+  await field.press("Enter");
+  await expect(page.getByTestId("calendar-toast")).toContainText("Event created in Based, which is hidden right now.");
+  await field.press("Escape");
+  await page.keyboard.press("Backspace");
+  await screen.getByRole("button", { name: "Show all" }).click();
+  await expect(event("Standup")).toBeVisible();
+  await expect(event("Review")).toBeVisible();
+});
+
+test("An event that runs past midnight stays under the pointer when it is dragged on its second day", async ({ page }) => {
+  const { screen, event } = await open(page, {});
+  await page.evaluate(async () => {
+    const startMs = new Date(2027, 0, 13, 23).getTime();
+    await (window as unknown as Based).__based.client.agents({ op: "calendarChange", change: { kind: "create", fields: { title: "Night train", startMs, endMs: startMs + 4 * 3600000, allDay: false, zone: Intl.DateTimeFormat().resolvedOptions().timeZone } } });
+  });
+  // Die Woche beginnt heute, am Donnerstag: zu sehen ist nur das Stück bis 03:00.
+  await expect(event("Night train")).toHaveCount(1);
+  const second = event("Night train");
+  await second.scrollIntoViewIfNeeded();
+  const box = (await second.boundingBox())!;
+  const hour = box.height / 3;
+  // Um 00:30 gegriffen, zwei Stunden tiefer abgelegt: 01:00 bis 05:00.
+  await second.dragTo(second, { sourcePosition: { x: box.width / 2, y: hour / 2 }, targetPosition: { x: box.width / 2, y: hour * 2.5 } });
+  await expect(event("Night train")).toHaveCount(1);
+  await expect(event("Night train")).toContainText("01:00");
+  await expect(screen.getByTestId("calendar-group")).toHaveCount(0);
+});

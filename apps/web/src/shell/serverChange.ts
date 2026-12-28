@@ -28,6 +28,8 @@ export async function connectSync(client: StoreClient, cfg: SyncConfig): Promise
     const change = client.getState().status.serverChange;
     if (change) return false;
     await syncConfig.save(candidate);
+    // Inzwischen eine andere Verbindung begonnen: Ihre Wahl bleibt stehen (Astra, E16-008).
+    if (staged.get(client) !== candidate) return false;
     staged.delete(client);
     return true;
   } catch (e) {
@@ -51,6 +53,7 @@ export async function decideServerChange(client: StoreClient, change: Change, ap
   if (approve) {
     if (!canConfirm(client, change) || !await client.confirmServerChange(change.to)) return false;
   } else if (!await client.declineServerChange(change.to)) return false;
+  if (staged.get(client) !== cfg) return false;
   staged.delete(client);
   try {
     if (!approve) await syncConfig.save(undefined);

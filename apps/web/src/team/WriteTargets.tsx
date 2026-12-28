@@ -11,14 +11,18 @@ type Choice = { id: string; title: string; path?: string };
 
 function ResultField({ client, grant, change }: { client: StoreClient; grant: Grant; change: (next: Grant) => void }) {
   const [options, setOptions] = useState<{ id: string; name: string; type: string }[]>();
+  const [failed, setFailed] = useState(false);
+  const [attempt, retry] = useState(0);
   useEffect(() => {
     let active = true;
+    setFailed(false);
     void client.agents<typeof options>({ op: "databaseProperties", id: grant.id }).then(properties => {
       if (active) setOptions((properties ?? []).filter(p => p.type === "text"));
-    }, () => { if (active) setOptions([]); });
+    }, () => { if (active) setFailed(true); });
     return () => { active = false; };
-  }, [client, grant.id]);
+  }, [client, grant.id, attempt]);
   const current = grant.resultPropertyID;
+  if (failed) return <span className="t-desc" role="alert">Could not load text fields. <BasedButton label="Try again" variant="ghost" onClick={() => retry(n => n + 1)} /></span>;
   if (!options) return <span className="t-desc">Loading text fields…</span>;
   if (!current && !options.length) return <span className="t-desc">Append to assigned rows only</span>;
   const missing = current && !options.some(p => p.id === current);
@@ -34,6 +38,7 @@ export function WriteTargets({ client, value, change }: { client: StoreClient; v
   const [query, setQuery] = useState("");
   const [dbs, setDbs] = useState<Choice[]>([]);
   const [error, setError] = useState(false);
+  const [attempt, retry] = useState(0);
   const enabled = !!value;
   useEffect(() => {
     if (!enabled) return;
@@ -43,7 +48,7 @@ export function WriteTargets({ client, value, change }: { client: StoreClient; v
       if (active) { setDbs(list); setError(false); }
     }, () => { if (active) setError(true); });
     return () => { active = false; };
-  }, [enabled, client, outline]);
+  }, [enabled, client, outline, attempt]);
   const databases = useMemo(() => new Map(dbs.map(d => [d.id, d])), [dbs]);
   const dbOptions = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase();
@@ -79,7 +84,7 @@ export function WriteTargets({ client, value, change }: { client: StoreClient; v
         <ResultField client={client} grant={grant} change={next => change({ ...value, databases: value.databases.map(d => d.id === grant.id ? next : d) })} />
       </section>)}
       <BasedField label="Find a page or database" type="search" value={query} onChange={setQuery} />
-      {error && <p role="alert" className="t-desc">Could not load databases. Try another search.</p>}
+      {error && <p role="alert" className="t-desc">Could not load databases. <BasedButton label="Try again" variant="ghost" onClick={() => retry(n => n + 1)} /></p>}
       {pages.map(p =>
         <BasedCheck key={p.id} label={p.title} description={describe("Page", p.id, parent(p.id))} checked={false}
           onChange={() => change({ ...value, pages: [...value.pages, p.id] })} />)}

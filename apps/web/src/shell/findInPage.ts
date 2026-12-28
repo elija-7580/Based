@@ -98,14 +98,29 @@ export function clearMatches() {
   reg?.delete("based-find-current");
 }
 
-/** Aktuelle Fundstelle in den sichtbaren Bereich holen (nur wenn sie außerhalb liegt). */
+const SCROLLS = /auto|scroll|overlay/;
+
+/**
+ * Aktuelle Fundstelle in den sichtbaren Bereich holen: in jeder Fläche, die rollt, und nur in der Richtung, in der sie
+ * außerhalb liegt. Es zählt die Stelle selbst, nicht ihr Absatz: Der kann höher sein als das Fenster (Astra, E15-018).
+ */
 export function revealRange(r: Range, scroller: Element | null) {
-  const rect = r.getBoundingClientRect();
-  const box = scroller?.getBoundingClientRect() ?? { top: 0, bottom: globalThis.innerHeight };
-  const margin = 96;
-  if (rect.top >= box.top + margin && rect.bottom <= box.bottom - margin) return;
-  const el = r.startContainer.parentElement;
-  el?.scrollIntoView({ block: "center", inline: "nearest" });
+  const root = scroller ?? r.startContainer.ownerDocument?.scrollingElement ?? null;
+  for (let el = r.startContainer.parentElement as Element | null; el; el = el === root ? null : el.parentElement) {
+    const css = getComputedStyle(el);
+    const down = el === root || SCROLLS.test(css.overflowY), across = SCROLLS.test(css.overflowX);
+    if (!down && !across) continue;
+    const rect = r.getBoundingClientRect(), box = el.getBoundingClientRect();
+    const top = scroller || el !== root ? box.top : 0;
+    if (down && el.scrollHeight > el.clientHeight) el.scrollTop += offBy(rect.top - top, rect.height, el.clientHeight, 96);
+    if (across && el.scrollWidth > el.clientWidth) el.scrollLeft += offBy(rect.left - box.left, rect.width, el.clientWidth, 24);
+  }
+}
+
+/** Wie weit rollen, damit die Stelle in der Mitte steht; 0, wenn sie mit Abstand zum Rand schon zu sehen ist. */
+function offBy(at: number, size: number, room: number, margin: number): number {
+  const edge = Math.min(margin, Math.max(0, (room - size) / 2));
+  return at >= edge && at + size <= room - edge ? 0 : at - Math.max(0, (room - size) / 2);
 }
 
 /** Index der ersten Fundstelle ab der Bildschirmmitte abwärts – ⌘F springt nicht an den Seitenanfang. */

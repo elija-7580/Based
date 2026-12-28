@@ -132,8 +132,8 @@ export function createMeetingHost(client: StoreClient): WebMeetingHost {
   let left = false;
   /** Spuren je Meeting, die weder der Workspace noch der Mitschnitt hat (Platte voll): nur dieses Fenster hält sie noch. */
   const unsaved = new Map<string, RecoveredTrack[]>();
-  let again: ReturnType<typeof setTimeout> | undefined;
-  const tryLater = () => { clearTimeout(again); again = setTimeout(retry, 15_000); };
+  let retryTimer: ReturnType<typeof setTimeout> | undefined;
+  const tryLater = () => { clearTimeout(retryTimer); retryTimer = setTimeout(retry, 15_000); };
   const putAudio = async (name: string, blob: Blob, mime: string) => {
     const bytes = await blob.arrayBuffer();
     const size = bytes.byteLength;
@@ -200,12 +200,21 @@ export function createMeetingHost(client: StoreClient): WebMeetingHost {
       void client.agents({ op: "callTranscribed", id }).catch(() => undefined);
     }
   };
+  /** Wartezeit bis zum nächsten Versuch, wenn eine Seite sich nicht öffnen ließ (verdoppelt sich, höchstens 15 min). */
+  let again = 30_000;
+  let waiting: ReturnType<typeof setTimeout> | undefined;
+  const later = () => {
+    if (waiting !== undefined) return;
+    waiting = setTimeout(() => { waiting = undefined; void drain(); }, again);
+    again = Math.min(again * 2, 15 * 60_000);
+  };
   const drain = async (force = false) => {
     if (draining || recorder.getState().recording) return;
     const list = pendingTranscripts.get();
     if (!list.length || !activeTranscriber()) return;
     if (!force && meetingTranscribePref.get() === "plugged-in" && (await battery()) !== false) return;
     draining = true;
+    let kept = false;
     try {
       for (const p of list) {
         let r: PageReplica | undefined;
@@ -215,13 +224,16 @@ export function createMeetingHost(client: StoreClient): WebMeetingHost {
           if (info?.transcribePending) { await recorder.finalize(r.store, p.meeting, { force: true }); completed(r.store, p.meeting); }
           if (!meetingInfo(r.store, p.meeting)?.transcribePending) queue(undefined, p.meeting, false);
         } catch {
-          queue(undefined, p.meeting, false);
+          // Ausgetragen wird nur, was es sicher nicht mehr gibt; sonst käme das Transkript nie.
+          const gone = await client.calls({ op: "get", id: p.meeting }).then((found) => found === undefined, () => false);
+          if (gone) queue(undefined, p.meeting, false); else kept = true;
         } finally {
           r?.close();
         }
       }
     } finally {
       draining = false;
+      if (kept) later(); else again = 30_000;
     }
   };
   let unwatch: (() => void) | undefined;
@@ -425,13 +437,16 @@ export function createMeetingHost(client: StoreClient): WebMeetingHost {
         const store = r.store;
         const meetingID = store.descendants(pageID).find((id) => store.blocks.get(id)?.type === "meeting");
         if (!meetingID) return false;
-        // Vor dem Transkribieren: das kann dauern, und die Zeile in Calls steht so lange schon da.
-        await probeServer().catch(() => undefined);
+        // Der Ton geht vor: antwortet der Server nicht gleich, wird erst gespeichert und das Transkript nachgeholt.
+        await Promise.race([probeServer().catch(() => undefined), new Promise((done) => setTimeout(done, 3000))]);
+        const waits = !activeTranscriber() && (await transcriptionServers()).length > 0;
         if (!meetingInfo(store, meetingID)?.tracks?.length) nameImportedMeeting(store, meetingID, file.name);
         const done = holdMeeting({ page: pageID, meeting: meetingID });
         try {
           const ok = await recorder.importRecording(store, meetingID, file);
+          if (ok && waits && !meetingTranscript(store, meetingID).length) updateMeeting(store, meetingID, (m) => { m.transcribePending = true; }, { name: "Transcribe later", undoable: false });
           if (ok) remember(store, meetingID);
+          if (waits && activeTranscriber()) void drain();
           return ok;
         } finally { done(); }
       } finally {

@@ -7,13 +7,13 @@ import type {
   HybridErrorKind, HybridImportReport, HybridImportState, HybridMode, HybridPageContent, HybridProgress, HybridStructureWire, NotionTransport,
 } from "@based/core";
 import type { StreamedAsset } from "./importer.js";
-import type { StoreClient } from "./client.js";
+import type { ImportRun, StoreClient } from "./client.js";
 
 export type HybridWorkerRequest =
   | { type: "start"; token: string; mode: HybridMode; zips?: Blob[]; zipName?: string; baseURL?: string; downloadFiles?: boolean; requestsPerSecond?: number }
   | { type: "http"; id: number; status?: number; headers?: Record<string, string>; body?: Uint8Array; error?: string }
   | { type: "rpc"; id: number; result?: unknown; error?: string }
-  | { type: "ack"; id: number }
+  | { type: "ack"; id: number; error?: string }
   | { type: "prioritize"; pageID: string }
   | { type: "cancel" };
 
@@ -81,6 +81,10 @@ export class HybridImportManager {
   private listeners = new Set<() => void>();
   private worker: HybridWorkerLike | undefined;
   private abort: AbortController | undefined;
+  /** Abgelegte Dateien aller Läufe dieser Sitzung. */
+  private files: { client: StoreClient; run: ImportRun } | undefined;
+  /** Zählt Starts und Verwerfen: Eine späte Antwort von davor gilt nicht mehr. */
+  private turn = 0;
   status: HybridStatus = { k: "idle", structureReady: false, remaining: 0, waitingForZip: 0 };
 
   constructor(private readonly storage: () => HybridStateStorage | undefined = safeStorage) {}
@@ -103,6 +107,7 @@ export class HybridImportManager {
 
   /** Den gemerkten Stand vergessen (die Seiten bleiben; wartende Seiten bleiben gesperrt, bis ein Lauf sie lädt). */
   forget() {
+    this.turn += 1;
     try { this.storage()?.removeItem(HYBRID_STATE_KEY); } catch { /* nichts zu tun */ }
     if (!this.running) this.set({ k: "idle", structureReady: false, remaining: 0, waitingForZip: 0 });
   }
@@ -112,8 +117,14 @@ export class HybridImportManager {
   /** Nach dem Start der App: gibt es einen unfertigen Lauf? Dann zeigt die Oberfläche „Continue“. */
   async restore(client: StoreClient): Promise<void> {
     if (this.running) return;
-    const state = this.savedState();
-    const pending = await client.hybridPending().catch(() => []);
+    const state = this.savedState(), turn = this.turn;
+    const pending = await client.hybridPending().catch(() => undefined);
+    if (turn !== this.turn) return;
+    if (pending === undefined) {
+      // Nicht zu erfahren, was fehlt: „Continue“ fragt noch einmal nach. Den Stand nie als fertig ablegen.
+      if (state && state.phase === "content") this.set({ k: "paused", structureReady: true, remaining: Math.max(1, state.totals.content - state.done.fromZip - state.done.viaApi), waitingForZip: 0, state });
+      return;
+    }
     if (pending.length === 0) {
       if (state && state.phase !== "done" && state.phase !== "structure") this.saveState({ ...state, phase: "done" });
       return;
@@ -123,6 +134,9 @@ export class HybridImportManager {
 
   start(s: HybridStart): void {
     if (this.running) return;
+    this.turn += 1;
+    if (this.files?.client !== s.client) this.files = { client: s.client, run: s.client.importRun() };
+    const files = this.files.run;
     const worker = (s.make ?? createHybridWorker)();
     const abort = new AbortController();
     this.worker = worker;
@@ -164,9 +178,9 @@ export class HybridImportManager {
           break;
         case "rpc":
           switch (m.method) {
-            case "commitStructure": reply(m.id, s.client.hybridStructure(m.arg as HybridStructureWire)); break;
+            case "commitStructure": reply(m.id, files.structure(m.arg as HybridStructureWire)); break;
             case "pending": reply(m.id, s.client.hybridPending()); break;
-            case "commitContent": reply(m.id, s.client.hybridContent(m.arg as HybridPageContent[])); break;
+            case "commitContent": reply(m.id, files.content(m.arg as HybridPageContent[])); break;
             case "loadState": reply(m.id, Promise.resolve(this.savedState())); break;
             case "saveState": {
               const state = m.arg as HybridImportState;
@@ -178,8 +192,10 @@ export class HybridImportManager {
           }
           break;
         case "asset":
-          // Erst bestätigen, wenn die Datei abgelegt ist (oder nicht ablegbar war) – der Schritt, der auf sie zeigt, wartet darauf.
-          void s.client.importAsset(m.asset, true).then(() => true, () => false).then(() => { if (this.worker === worker) worker.postMessage({ type: "ack", id: m.id }); });
+          // Erst bestätigen, wenn die Datei abgelegt ist – der Schritt, der auf sie zeigt, wartet darauf. Ging es nicht,
+          // hält der Import an: Die Seite wartet weiter und kommt mit „Continue“ samt Datei.
+          void files.asset(m.asset).then(() => undefined, (e: unknown) => `“${m.asset.name}” couldn’t be saved (${e instanceof Error ? e.message : String(e)}). Free up some space, then continue.`)
+            .then((error) => { if (this.worker === worker) worker.postMessage({ type: "ack", id: m.id, ...(error ? { error } : {}) }); });
           break;
         case "progress":
           if (this.status.k === "running" || this.status.k === "stopping") {

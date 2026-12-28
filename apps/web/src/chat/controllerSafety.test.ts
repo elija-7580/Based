@@ -7,7 +7,7 @@ import { Redactor, ScriptedEngine, type ChatRequest, type ScriptStep, type Store
 import { describe, expect, it } from "vitest";
 import { ChatHost, type ChatLoaded, type ToolCatalog } from "../worker/chat.js";
 import type { AiConfig } from "./aiConfig.js";
-import { ChatController, type ChatBackend, type ChatControllerOptions } from "./controller.js";
+import { ChatController, EditLost, type ChatBackend, type ChatControllerOptions } from "./controller.js";
 import { turnOutcome } from "./runtime.js";
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -301,7 +301,7 @@ describe("Deleting a chat", () => {
     expect(said(host.chats.load(id))).toEqual(["first", "One.", "second", "Two.", "third", "Three."]);
   });
 
-  it("holds back a new message until it is certain: it goes on when the chat stays, and never starts when it is gone", async () => {
+  it("holds back a new message until it is certain: it goes on when the chat stays, and in a new chat when it is gone", async () => {
     for (const fails of [true, false]) {
       const { c, backend, host, idle, say, seen } = setup([[{ text: "One." }], [{ text: "Two." }]]);
       const id = await say("first");
@@ -311,15 +311,19 @@ describe("Deleting a chat", () => {
       const removing = c.remove(id).catch(() => undefined);
       await until(() => !!decide);
       c.send("second");
-      await expect(c.rewrite(1, "again")).resolves.toBeUndefined();
+      expect(c.deleting).toBe(true);
+      await expect(c.rewrite(1, "again")).rejects.toThrow("being deleted");
       await wait(20);
       expect(seen).toHaveLength(1);
       decide();
       await removing;
       await idle();
-      expect(seen).toHaveLength(fails ? 2 : 1);
+      expect(seen).toHaveLength(2);
       if (fails) expect(said(host.chats.load(id))).toEqual(["first", "One.", "second", "Two."]);
-      else expect(host.chats.get(id)).toBeUndefined();
+      else {
+        expect(host.chats.get(id)).toBeUndefined();
+        expect(said(host.chats.load(c.getState().chatID!))).toEqual(["second", "Two."]);
+      }
       expect(c.getState()).toMatchObject({ running: false, error: undefined });
     }
   });
@@ -693,6 +697,228 @@ describe("A chat that went on elsewhere (review 26.12.2026)", () => {
     expect(JSON.stringify(seen.at(-1)!.history)).toContain("and one more");
     expect(c.getState().error).toBeUndefined();
     expect(said(host.chats.load(id))).toEqual(["first", "One.", "from the phone", "Sure.", "and one more", "Sure.", "second", "Two."]);
+  });
+});
+
+describe("A chat that went on elsewhere (Astra E3, 28.12.2026)", () => {
+  const turn = (text: string, answer: string, at?: number): StoredChatEvent[] => [{ type: "userMessage", text, ...(at ? { at } : {}) }, { type: "text", text: answer }, { type: "result", text: "", isError: false }];
+  const add = (host: ChatHost, id: string, events: StoredChatEvent[], base = host.chats.load(id).length) => host.handle({ op: "save", id, base, events });
+  /** Der zweite Turn beginnt an dieser Stelle. */
+  const second = (host: ChatHost, id: string) => host.chats.load(id).findLastIndex((e) => e.type === "userMessage");
+
+  it("E3-001: an edit written before the change is held back once, and never when its message is gone", async () => {
+    const { c, host, idle, say, backend } = setup([[{ text: "One." }], [{ text: "Two." }], [{ text: "New." }]]);
+    const id = await say("first");
+    await say("second");
+    c.edit(2);
+    add(host, id, turn("third, from the phone", "Sure."));
+    c.follow(await backend.chatList());
+    await until(() => said(c.getState().events).includes("third, from the phone"));
+    const before = said(host.chats.load(id));
+    await expect(c.sendEdit("second, sharper")).rejects.toThrow("went on while you were editing");
+    expect(said(host.chats.load(id))).toEqual(before);
+    expect(c.getState().editing).toBe(2);
+    expect(c.editedMessage?.text).toBe("second");
+    // Das zweite Senden ist die Antwort auf die Rückfrage.
+    await c.sendEdit("second, sharper");
+    await idle();
+    expect(said(host.chats.load(id))).toEqual(["first", "One.", "second, sharper", "New."]);
+
+    c.edit(2);
+    add(host, id, [...turn("replaced elsewhere", "Yes."), ...turn("and more", "Yes.")], second(host, id));
+    c.follow(await backend.chatList());
+    await until(() => said(c.getState().events).includes("and more"));
+    const gone = said(host.chats.load(id));
+    await expect(c.sendEdit("lost?")).rejects.toBeInstanceOf(EditLost);
+    await expect(c.sendEdit("lost?")).rejects.toBeInstanceOf(EditLost);
+    expect(said(host.chats.load(id))).toEqual(gone);
+  });
+
+  it("E3-001: the same when the change only comes in while the edit is being sent", async () => {
+    const { c, host, say } = setup([[{ text: "One." }], [{ text: "Two." }]]);
+    const id = await say("first");
+    c.edit(1);
+    add(host, id, turn("from the phone", "Sure."));
+    await expect(c.sendEdit("sharper")).rejects.toThrow(/went on while|changed on another device/);
+    expect(said(host.chats.load(id))).toEqual(["first", "One.", "from the phone", "Sure."]);
+    expect(c.getState().editing).toBe(1);
+  });
+
+  it("E3-005: a plan does not run under a question it does not answer", async () => {
+    for (const shown of [true, false]) {
+      const { c, host, say, titles, backend } = setup([[page("One"), { text: "The plan." }]], { permission: "plan" });
+      const id = await say("plan it");
+      expect(c.getState().plan).toBeDefined();
+      add(host, id, turn("something else", "Sure."));
+      if (shown) {
+        c.follow(await backend.chatList());
+        await until(() => said(c.getState().events).includes("something else"));
+        expect(c.getState().plan).toBeUndefined();
+        c.newChat();
+        await c.open(id);
+        expect(c.getState().plan).toBeUndefined();
+      } else {
+        await c.runPlan();
+        expect(c.getState()).toMatchObject({ plan: undefined, error: "This chat went on elsewhere, so the plan was not run." });
+      }
+      expect(titles()).not.toContain("One");
+    }
+  });
+
+  it("E3-006: an answer rewritten elsewhere with as many events is shown and goes to the model", async () => {
+    const { c, host, say, seen, backend } = setup([[{ text: "Old answer." }], [{ text: "Two." }], [{ text: "Three." }]]);
+    const id = await say("first");
+    c.follow(await backend.chatList());
+    await wait(5);
+    const swap = (from: string, to: string) => {
+      const saved = structuredClone(host.chats.load(id)) as StoredChatEvent[];
+      add(host, id, saved.map((e) => (e.type === "text" && e.text === from ? { ...e, text: to } : e)), 0);
+      expect(host.chats.load(id)).toHaveLength(saved.length);
+    };
+    await wait(2);
+    swap("Old answer.", "New answer.");
+    c.follow(await backend.chatList());
+    await until(() => said(c.getState().events).includes("New answer."));
+    swap("New answer.", "Newest answer.");
+    await say("second");
+    expect(JSON.stringify(seen.at(-1)!.history)).toContain("Newest answer.");
+  });
+
+  it("E3-007: an answer whose last save failed goes back to its question, not behind a later one", async () => {
+    const { c, host, say, backend } = setup([[{ text: "One." }], [{ text: "Two, complete." }], [{ text: "Three." }]]);
+    const id = await say("first");
+    const save = backend.chatSave;
+    backend.chatSave = async (...args) => {
+      if (args[2].some((e) => e.type === "result")) throw new Error("disk full");
+      return save(...args);
+    };
+    await say("second");
+    expect(host.chats.load(id).findLast((e) => e.type === "userMessage")).toMatchObject({ text: "second" });
+    add(host, id, turn("from the phone", "Sure."));
+    backend.chatSave = save;
+    await say("third");
+    expect(said(host.chats.load(id))).toEqual(["first", "One.", "second", "Two, complete.", "from the phone", "Sure.", "third", "Three."]);
+    expect(said(c.getState().events)).toEqual(said(host.chats.load(id)));
+  });
+
+  it("E3-022: exporting a chat that is still loading asks the store", async () => {
+    const { c, host, say, backend } = setup([[{ text: "One." }]]);
+    const id = await say("first");
+    c.newChat();
+    const load = backend.chatLoad;
+    let release = () => {};
+    backend.chatLoad = async (x) => { await new Promise<void>((r) => { release = r; }); return load(x); };
+    const opening = c.open(id);
+    await until(() => c.getState().loading === true);
+    backend.chatLoad = load;
+    expect(said(await c.eventsOf(id))).toEqual(["first", "One."]);
+    release();
+    await opening;
+    expect(said(await c.eventsOf(id))).toEqual(said(host.chats.load(id)));
+  });
+
+  it("E3-023: a copy that is ready late does not take the person away from where they are", async () => {
+    const { c, host, say, backend } = setup([[{ text: "One." }]]);
+    const id = await say("first");
+    let release = () => {};
+    backend.chatFork = async (from, upTo) => { await new Promise<void>((r) => { release = r; }); return structuredClone(await host.handle({ op: "fork", id: from, upTo })) as Awaited<ReturnType<NonNullable<ChatBackend["chatFork"]>>>; };
+    const copy = c.fork();
+    await wait(10);
+    c.newChat();
+    release();
+    expect(await copy).toEqual({ opened: false });
+    expect(c.getState().chatID).toBeUndefined();
+    await c.open(id);
+    const again = c.fork();
+    await wait(10);
+    release();
+    expect(await again).toEqual({ opened: true });
+    expect(c.getState().chatID).not.toBe(id);
+  });
+});
+
+describe("Nothing is lost when a new try cannot start (Astra E3, 28.12.2026)", () => {
+  it("E3-002: without a model, or with one still to be approved, Regenerate leaves the chat as it is", async () => {
+    let approval = false;
+    const { c, host, say } = setup([[{ text: "One." }], [{ text: "Two." }], [{ text: "Three." }]], { config: { needsApproval: () => approval } });
+    const id = await say("first");
+    await say("second");
+    await say("third");
+    const before = structuredClone(host.chats.load(id));
+    c.setEngineFactory(undefined);
+    await expect(c.rewrite(1, "again")).rejects.toThrow("Nothing was changed.");
+    expect(host.chats.load(id)).toEqual(before);
+    approval = true;
+    await expect(c.rewrite(1, "again")).rejects.toThrow("Review the server API");
+    expect(host.chats.load(id)).toEqual(before);
+    expect(said(c.getState().events)).toEqual(said(before));
+  });
+
+  it("E3-008: a new chat that could not be made is still there after a look at another one", async () => {
+    const { c, host, say, backend } = setup([[{ text: "One." }], [{ text: "Two." }]]);
+    const id = await say("first");
+    c.newChat();
+    const create = backend.chatCreate;
+    backend.chatCreate = async () => { throw new Error("disk full"); };
+    await say("a long question");
+    await c.open(id);
+    c.freshChat();
+    expect(said(c.getState().events)).toContain("a long question");
+    expect(c.getState().chatID).toBeUndefined();
+    backend.chatCreate = create;
+    await say("and another");
+    const now = c.getState().chatID!;
+    expect(now).not.toBe(id);
+    expect(said(host.chats.load(now))).toContain("a long question");
+    // Ohne Fehlgeschlagenes ist es ein leerer neuer Chat.
+    c.freshChat();
+    expect(c.getState().events).toEqual([]);
+  });
+
+  it("E3-010: Retry pressed twice asks the model once", async () => {
+    const { c, host, say, idle, seen, backend } = setup([[{ fail: "overloaded" }], [{ text: "Better." }], [{ text: "Too many." }]]);
+    const id = await say("first");
+    const load = backend.chatLoad;
+    backend.chatLoad = async (x) => { await wait(20); return load(x); };
+    const both = [c.retry(), wait(5).then(() => c.retry())];
+    await Promise.all(both);
+    await idle();
+    expect(seen).toHaveLength(2);
+    expect(said(host.chats.load(id))).toEqual(["first", "Better."]);
+  });
+
+  it("E3-011: stopping the summary lets the answer go on, and the other way round", async () => {
+    const { c, say, idle } = setup([[{ text: "One." }], [{ hold: true }]]);
+    await say("first");
+    let signal: AbortSignal | undefined;
+    c.maskedWrite = async () => async (_s, _p, sig) => { signal = sig; return new Promise<string>((_, no) => sig.addEventListener("abort", () => no(new Error("stopped")))); };
+    const both = async () => {
+      signal = undefined;
+      const compacting = c.compact().catch(() => undefined);
+      await until(() => !!signal);
+      c.send("next");
+      await until(() => c.getState().running);
+      return compacting;
+    };
+    const first = both();
+    await until(() => c.getState().running);
+    c.stop();
+    await until(() => !c.getState().running);
+    expect(signal!.aborted).toBe(false);
+    expect(c.getState().compacting).toBe(true);
+    // Allein übrig hält derselbe Knopf die Zusammenfassung an.
+    c.stop();
+    expect(signal!.aborted).toBe(true);
+    await first;
+    await idle();
+    const second = both();
+    await until(() => c.getState().running);
+    c.stopCompacting();
+    expect(signal!.aborted).toBe(true);
+    await second;
+    expect(c.getState().running).toBe(true);
+    c.stop();
+    await idle();
   });
 });
 

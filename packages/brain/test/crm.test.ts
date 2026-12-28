@@ -6,7 +6,7 @@
 import { MemoryPersistence, WorkspaceStore, createPage, dbops, isTrashed, makeBlock, plainText, setRelation } from "@based/core";
 import { describe, expect, it } from "vitest";
 import {
-  LINKS_DB_ID, P, PEOPLE_DB_ID, addEntry, createCompany, createContact, createPipeline, customersRequest, deals, importContacts, duplicatesOf, ensureSpace, link, merge, overview, privateNote, setPrivateNote,
+  LINKS_DB_ID, P, PEOPLE_DB_ID, addEntry, createCompany, createContact, createPipeline, customersRequest, deals, importCompanies, importContacts, duplicatesOf, ensureSpace, link, merge, overview, privateNote, setPrivateNote,
   network, reconnects, recordDetail, relationsOf, salesSummary, saveDeal, stageProbability, suggestContacts, timeline, touch, unlink, updateRecord, type SalesOverview,
 } from "../src/crm/index.js";
 import * as domain from "../src/domain/index.js";
@@ -145,6 +145,15 @@ describe("Adressbuch importieren", () => {
     const o = overview(store);
     expect(o.companies.map((c) => [c.name, c.domains, c.people]).sort()).toEqual([["Acme, Inc.", ["acme.com"], 1], ["Globex", [], 1], ["Initech", [], 2]]);
     expect(o.people.find((p) => p.name === "Jane Doe")).toMatchObject({ title: "Head of Sales", companyName: "Acme, Inc.", linkedin: "https://www.linkedin.com/in/jane" });
+  });
+
+  it("E8-017: Beschreibung, Archiv und letzter Kontakt aus dem eigenen Export bleiben erhalten", () => {
+    const store = fresh(), lastMs = Date.UTC(2026, 0, 2);
+    importCompanies(store, [{ name: "Nord", domains: ["nord-ships.com"], description: "Ships", archived: true, lastMs }]);
+    importContacts(store, [{ name: "Anna", email: "anna@gmail.com", archived: true, lastMs }]);
+    const o = overview(store);
+    expect(o.companies.find((c) => c.name === "Nord")).toMatchObject({ description: "Ships", archived: true, lastMs });
+    expect(o.people.find((p) => p.name === "Anna")).toMatchObject({ archived: true, lastMs });
   });
 });
 

@@ -230,3 +230,26 @@ test("Dateien noch von einem endenden Fenster gehalten: warten statt leer im Spe
   await expectMine(page);
   await expect.poll(() => logOf(page), { timeout: 15_000 }).toContain("still waiting for workspace files");
 });
+
+test("Astra E18-029: der allererste Schirm lädt nicht: eine Meldung mit „Try again“, kein leerer Workspace", async () => {
+  const page = await tab();
+  await page.addInitScript(() => { (globalThis as { __basedWelcome?: boolean }).__basedWelcome = true; });
+  let gone = true;
+  await page.route(/\/assets\/WorkspaceStart-|\/WorkspaceStart\.tsx/, (r) => (gone ? r.abort() : r.continue()));
+  for (const scheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.goto("/");
+    const failed = page.getByTestId("start-failed");
+    await expect(failed).toBeVisible();
+    for (const [width, height] of [[1280, 820], [900, 600], [1728, 1000]] as const) {
+      await page.setViewportSize({ width, height });
+      await expect(failed.getByRole("button", { name: "Try again" })).toBeInViewport({ ratio: 0.99 });
+      if (process.env.BASED_SCREENSHOTS === "1") await page.screenshot({ path: `test-results/screens/web-start-failed-${scheme}${width === 1280 ? "" : `-${width}`}.png` });
+    }
+  }
+  expect(await page.evaluate(() => localStorage.getItem("based.welcome"))).toBeNull();
+  await expect(page.getByTestId("based-root")).toHaveCount(0);
+  gone = false;
+  await page.getByTestId("start-failed").getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByTestId("workspace-start")).toBeVisible();
+});

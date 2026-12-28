@@ -87,7 +87,7 @@ it.each(GUESTS.flatMap((guests) => (WINDOWS === undefined ? (guests ? [false] : 
   let ahead = 0;
   const boot = async () => {
     const by = { gone: false };
-    const server = createApp({ token: TOKEN, log: silentLogger, compactEvery: false, collabDebounce: 200, collabRetryMs: 500, db: onDisk(files[0], disks[0], by), collabDb: onDisk(files[1], disks[1], by) });
+    const server = createApp({ token: TOKEN, log: silentLogger, compactEvery: false, collabDebounce: 200, collabRetryMs: 500, firstPull: FIRST, db: onDisk(files[0], disks[0], by), collabDb: onDisk(files[1], disks[1], by) });
     const { first } = server.sync;
     server.sync.first = (page) => { if (page) ahead++; return first.call(server.sync, page); };
     return { server, port: (await server.listen(0, "127.0.0.1")).port, kill: async () => { by.gone = true; await server.close().catch(() => undefined); } };

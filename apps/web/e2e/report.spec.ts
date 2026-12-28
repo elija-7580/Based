@@ -391,3 +391,32 @@ test("⇧⌘B öffnet den Dialog mit Foto in unter 1,5 s", { tag: "@perf" }, asy
   expectFaster(info, "⇧⌘B bis Dialog mit Foto", ms, 1500);
   expect(await page.evaluate(() => /\[native code\]/.test(String(window.getComputedStyle)))).toBe(true);
 });
+
+for (const scheme of ["light", "dark"] as const) test(`weder gesendet noch vorgemerkt: der Dialog sagt es und sendet auf Wunsch noch einmal (${scheme}, E16-006)`, async ({ page }) => {
+  await page.emulateMedia({ colorScheme: scheme });
+  await page.setViewportSize({ width: 900, height: 600 });
+  await ready(page);
+  await page.route("**/api/report", (r) => r.abort());
+  // Der Speicher nimmt den Bericht, aber nicht mehr den Vermerk „noch zu senden“.
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (value: { bundle?: unknown; outbox?: true }, key?: IDBValidKey) {
+      if (this.name === "reports" && value.bundle) delete value.outbox;
+      return key === undefined ? put.call(this, value) : put.call(this, value, key);
+    };
+    const get = IDBObjectStore.prototype.get;
+    IDBObjectStore.prototype.get = function (key: IDBValidKey) {
+      if (this.name === "reports" && this.transaction.mode === "readwrite") throw new DOMException("full", "QuotaExceededError");
+      return get.call(this, key);
+    };
+  });
+  await page.keyboard.press("ControlOrMeta+Shift+b");
+  const dialog = page.getByRole("dialog", { name: "Report a problem" });
+  await dialog.getByRole("textbox", { name: "What did you do, and what happened?" }).fill("Offline");
+  await dialog.getByRole("button", { name: "Send to Based" }).click();
+  const saved = page.getByRole("dialog", { name: "Report saved" });
+  await expect(saved).toContainText("it won’t be sent on its own");
+  await expect(saved.getByRole("button", { name: "Send again" })).toBeVisible();
+  expect(await overflows(page)).toEqual([]);
+  if (process.env.BASED_SCREENSHOTS === "1") await page.screenshot({ path: `test-results/screens/runde-2-paket-16-bericht-${scheme}.png` });
+});

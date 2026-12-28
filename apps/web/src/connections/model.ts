@@ -120,6 +120,21 @@ export const searchOffers = (offers: readonly ConnectionOffer[], query: string):
     ...(o.group === "accounts" && o.connects ? o.connects.map((p) => PART_LABEL[p]) : [GROUPS.find((g) => g.id === o.group)?.title]),
     o.category, o.access === "write" ? "write edit" : o.access === "read" ? "read only" : undefined]));
 
+/**
+ * Einträge für die Suche der Einstellungen: die Verbindungen so, wie die Seite sie zeigt, dann was noch nicht verbunden
+ * ist. Gefunden wird eine Verbindung auch unter dem Namen ihres Angebots („GitHub“ für ein Konto mit eigenem Namen).
+ */
+export function searchItems(rows: readonly ConnectionItem[], offers: readonly ConnectionOffer[], connected: (o: ConnectionOffer) => boolean, opts: { ai?: boolean } = {}): { id: string; label: string; state: string; keywords: string[] }[] {
+  const words = (o: ConnectionOffer) => [o.name, ...(o.keywords ?? []), ...(familyOf(o) ? [familyOf(o)!.name] : [])];
+  return [
+    ...grouped(sortConnections(mergeAccounts([...rows])), opts).flatMap((g) => g.items).map((i) => {
+      const ids = i.offerIDs ?? (i.offerID === undefined ? [] : [i.offerID]);
+      return { id: i.id, label: i.name, state: STATE_LABEL[i.state], keywords: [...offers.filter((o) => ids.includes(o.id)).flatMap(words), ...(i.account ? [i.account] : [])] };
+    }),
+    ...grouped(offers.filter((o) => !connected(o)), opts).flatMap((g) => g.items).map((o) => ({ id: "add:" + o.id, label: o.name, state: "Not connected", keywords: words(o) })),
+  ];
+}
+
 /** Gruppen in fester Reihenfolge, leere fallen weg; ohne AI nur „Mail & calendar“. */
 export function grouped<T extends { group: ConnectionGroup }>(list: readonly T[], opts: { ai?: boolean } = {}): { id: ConnectionGroup; title: string; items: T[] }[] {
   return GROUPS.filter((g) => opts.ai !== false || !g.ai)
@@ -174,7 +189,7 @@ export function mergeAccounts(items: readonly ConnectionItem[]): ConnectionItem[
     out.push({
       ...(offerID ? { offerID } : {}), ...(offerIDs.length > 1 ? { offerIDs } : {}),
       id: `account:${i.account}`, group: "accounts", account: i.account, name: parts[0]!.name,
-      detail: [i.account, services.join(" and ")].join(" · "), icon: parts[0]!.icon, state,
+      detail: [i.account, services.join(" and ")].join(" · "), icon: parts[0]!.icon, state, serves: parts.map((p) => (p.icon === "calendar" ? "calendar" : "mail")),
       ...(text.length ? { stateText: text.join(" · ") } : {}),
       actions: [
         ...parts.flatMap((p) => p.actions.filter((a) => !removes.includes(a))),
@@ -241,7 +256,7 @@ export function primaryAction(item: Pick<ConnectionItem, "state" | "actions" | "
   if (item.fixInEdit && item.Edit) return { kind: "edit" };
   if (item.state === "reconnect" && fix) return { kind: "action", id: fix.id };
   if (item.Edit) return { kind: "edit" };
-  const resume = item.actions.find((a) => a.id === "resume");
+  const resume = item.actions.find((a) => a.id === "resume" || a.id === "enable");
   return fix ? { kind: "action", id: fix.id } : resume ? { kind: "action", id: resume.id } : undefined;
 }
 

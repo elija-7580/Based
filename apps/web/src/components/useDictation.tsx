@@ -8,6 +8,12 @@ import "./dictation.css";
 
 let explained = false;
 
+/** Darf das Feld den Fokus zurückholen? Nur, wenn er noch im Eingabebereich steht oder nirgends: wer schon anderswo tippt, schreibt dort weiter. */
+export function mayRefocus(el: HTMLElement | null): boolean {
+  const now = document.activeElement;
+  return !!el && (!now || now === document.body || !!(el.closest(".composer") ?? el.closest("form") ?? el).contains(now));
+}
+
 export function useDictation(field: RefObject<HTMLTextAreaElement | null>, update: (text: string) => void, disabled: boolean, scope?: string) {
   const session = useRef<ReturnType<typeof listen> | undefined>(undefined);
   const [state, setState] = useState<"idle" | "explain" | "active" | "stopping" | "help">("idle");
@@ -43,7 +49,7 @@ export function useDictation(field: RefObject<HTMLTextAreaElement | null>, updat
     const help = (reason: string) => {
       setMessage(reason);
       setState("help");
-      el.focus();
+      if (mayRefocus(el)) el.focus();
     };
     if (!Recognition) return help("This browser cannot start dictation.");
     if (!explained) return setState("explain");
@@ -64,7 +70,7 @@ export function useDictation(field: RefObject<HTMLTextAreaElement | null>, updat
             const next = el.value === draft ? insertSpeech(draft, startAt, endAt, words) : insertSpeech(el.value, el.value.length, el.value.length, words);
             update(next.text);
             requestAnimationFrame(() => {
-              if (field.current === el && el.value === next.text) {
+              if (field.current === el && el.value === next.text && mayRefocus(el)) {
                 el.focus();
                 el.setSelectionRange(next.cursor, next.cursor);
               }

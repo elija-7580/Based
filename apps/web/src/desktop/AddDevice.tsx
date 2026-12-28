@@ -15,6 +15,8 @@ import "../screens/pairing.css";
 
 export type Access = () => Promise<SyncConfig | undefined>;
 const LIFETIME = 120;
+/** So lange fragt die App nach dem Ablauf noch nach, was aus einem bestätigten Gerät wurde. */
+const GRACE_MS = 15_000;
 /** So oft kommt von selbst ein neuer Code, solange die Seite offen und sichtbar ist (zusammen zehn Minuten). */
 const RENEWALS = 4;
 
@@ -52,6 +54,8 @@ export function AddDevice({ address, access, onChange }: { address: string; acce
   const [left, setLeft] = useState(LIFETIME);
   const panel = useRef<HTMLDivElement>(null);
   const renewals = useRef(0);
+  /** Die Freigabe ist unterwegs, oder ihre Antwort kam nie an: ob das Gerät hereinkam, weiß dann nur der Server. */
+  const approval = useRef<"sent" | "unclear" | undefined>(undefined);
   const gone = useRef(false);
   const actions = useRef({ access, onChange });
   actions.current = { access, onChange };
@@ -70,6 +74,7 @@ export function AddDevice({ address, access, onChange }: { address: string; acce
       if (typeof data?.ticket !== "string" || !/^bdp_[\w-]+$/.test(data.ticket)) throw new Error("The server sent an invalid answer. Try again.");
       // Seite schon verlassen: ein Code, den niemand sieht, gilt nicht.
       if (gone.current) return void post("cancel", { ticket: data.ticket }).catch(() => undefined);
+      approval.current = undefined;
       setClaim(undefined);
       setApproved(false);
       setTyped("");
@@ -96,12 +101,15 @@ export function AddDevice({ address, access, onChange }: { address: string; acce
     if (busy || !invite) return;
     setBusy(true);
     setNote("");
+    approval.current = "sent";
     try {
       const r = await post("approve", { ticket: invite.ticket, code, ...(picked ? { picked } : {}) });
+      // Bei „ja“ bleibt sie stehen: die Uhr darf nicht dazwischenkommen, bevor „Connecting…“ gezeichnet ist.
+      if (!r.ok) approval.current = undefined;
       if (r.ok) setApproved(true);
       else if (r.status === 400) setNote("That is not the number on the new device. Check it and try again.");
       else end(r.status === 409 ? "That number was not on the new device, so nothing was connected. Try again with a new code." : "This code is no longer active. Nothing was connected.");
-    } catch (e) { setNote(e instanceof Error ? e.message : "Could not connect the device."); }
+    } catch (e) { approval.current = "unclear"; setNote(e instanceof Error ? e.message : "Could not connect the device."); }
     finally { setBusy(false); }
   };
 
@@ -130,8 +138,11 @@ export function AddDevice({ address, access, onChange }: { address: string; acce
     const tick = setInterval(() => {
       const seconds = Math.max(0, Math.ceil((invite.until - Date.now()) / 1000));
       setLeft(seconds);
-      if (seconds || done) return;
-      if (approved) return finish("The device did not finish connecting. Check the list below and try again.");
+      if (seconds || done || (approval.current === "sent" && !approved)) return;
+      const look = (message: string) => { actions.current.onChange?.(); finish(message); };
+      // Nach der Freigabe entscheidet der Server, was daraus wurde; die Uhr nur, wenn er gar nicht mehr antwortet.
+      if (approved) { if (Date.now() - invite.until > GRACE_MS) look("The device did not finish connecting. Check the list below and try again."); return; }
+      if (approval.current === "unclear") return look("The server did not confirm the device. Check the list below to see whether it is connected.");
       if (claim || blind || document.hidden || renewals.current >= RENEWALS) return finish("The code expired. Nothing was connected.");
       done = true;
       renewals.current += 1;
@@ -147,7 +158,7 @@ export function AddDevice({ address, access, onChange }: { address: string; acce
         }
         if (r.status === 404) return setBlind(true);
         // Abgelaufen meldet auch die Uhr oben, sie holt dann einen neuen Code.
-        if (r.status === 410 && approved) return finish("Check the list below to see whether the device is connected.");
+        if (r.status === 410 && approved) { actions.current.onChange?.(); return finish("Check the list below to see whether the device is connected."); }
         if (r.status === 410 && invite.until - Date.now() > 3000) return finish("This code is no longer active. Nothing was connected.");
         const data = r.ok ? await r.json() as { state?: string; name?: unknown; choices?: unknown } : undefined;
         if (done) return;
@@ -161,13 +172,13 @@ export function AddDevice({ address, access, onChange }: { address: string; acce
         }
         // Bestätigt, aber die Antwort darauf ging verloren.
         if ((data?.state === "approved" || data?.state === "issued") && !approved) return setApproved(true);
-        if (data?.state === "issued" || data?.state === "connected") {
-          if (!issued) actions.current.onChange?.();
+        if (data?.state === "connected") {
+          actions.current.onChange?.();
+          return finish(`${name} is connected.`);
+        }
+        if (data?.state === "issued" && !issued) {
           issued = true;
-          if (data.state === "connected") {
-            actions.current.onChange?.();
-            return finish(`${name} is connected.`);
-          }
+          actions.current.onChange?.();
         }
       } catch { /* Eine kurze Unterbrechung beendet die Verbindung des anderen Geräts nicht. */ }
       if (!done) timer = setTimeout(() => void progress(), 1500);

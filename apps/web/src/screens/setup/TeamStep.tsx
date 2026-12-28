@@ -31,7 +31,8 @@ export function TeamStep({ client, steps, next, back, skip }: SetupProps) {
   const request = useRef<AbortController | undefined>(undefined);
   useEffect(() => { if (!ai.loaded) void config.load(); }, [config, ai.loaded]);
   useEffect(() => { void client.agentSnapshot().catch(() => setError("Couldn’t read your agents. Go back and try again.")); }, [client]);
-  useEffect(() => () => request.current?.abort(), []);
+  const here = useRef(true);
+  useEffect(() => { here.current = true; return () => { here.current = false; request.current?.abort(); }; }, []);
 
   // Bis jemand etwas ändert, folgt der Vorschlag den verbundenen Modellen.
   const rows = edited ?? firstTeam(snap, models.map((m) => ({ ref: m.ref, plan: providerInfo(m.kind).viaServer === true })));
@@ -81,14 +82,15 @@ export function TeamStep({ client, steps, next, back, skip }: SetupProps) {
       }
       for (const u of changes.updates) await client.agents({ op: "updateAgent", ...u });
       if (changes.main !== undefined) await client.agents({ op: "saveMain", patch: changes.main ? { model: changes.main } : {}, clear: changes.main ? [] : ["model"] });
-      if (firstRun.get()?.step === "team") next();
+      // Nur das Formular, das gespeichert hat, blättert weiter: Ein später neu geöffnetes behält seine Eingabe (Astra, E14-009).
+      if (here.current && firstRun.get()?.step === "team") next();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally { setBusy(undefined); }
   };
 
   return (
-    <SetupFrame step="team" steps={steps} title="Meet your team" back={back}
+    <SetupFrame step="team" steps={steps} title="Meet your team" back={back} busy={busy === "saving"}
       lead={models.length ? "Your main agent suggests who does what. Nobody starts before you hand them a task." : "They are still waiting for a brain. Connect a model first, then your main agent suggests a team."}
       leave={count && models.length ? { label: "Not now", onClick: next, disabled: busy === "saving" } : { label: "Skip", onClick: skip }}
       {...(count && models.length ? {} : { forward: next })}

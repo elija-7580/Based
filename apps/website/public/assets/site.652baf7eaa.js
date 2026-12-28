@@ -677,8 +677,10 @@ function findTime(text        , datedAt = -1)                                   
   if (range) {
     const [, h1, m1, s1, h2, m2, s2] = range;
     // „2-3pm“: die Angabe am Ende gilt für beide; „9-5“: das Ende liegt nach dem Beginn.
-    const end = clock(h2, m2, s2);
-    let start = clock(h1, m1, s1 ?? (/[ap]/i.test(s2 ?? "") && +h1  <= +h2  ? s2 : undefined));
+    // „6–7 Uhr“: die Einheit gilt für beide Zahlen, sonst würde aus der 6 der Abend.
+    const unit = /^(?:uhr|h)$/i;
+    const end = clock(h2, m2, s2 ?? (unit.test(s1 ?? "") && +h2  > +h1  ? s1 : undefined));
+    let start = clock(h1, m1, s1 ?? (unit.test(s2 ?? "") || (/[ap]/i.test(s2 ?? "") && +h1  <= +h2 ) ? s2 : undefined));
     if (!s1 && !s2 && start && h1 .length === 1 && +h1  > +h2 ) start = { minute: +h1  * 60 + (m1 ? +m1 : 0), meridiem: true };
     // Zwei Zahlen ohne Doppelpunkt und Einheit sind keine Zeit („Room 2-3“).
     // Direkt nach einem Datum zählen sie doch: „tomorrow 12-1“, „Freitag 9-5“.
@@ -834,7 +836,8 @@ function parseQuickEntry(input        , nowMs        , fallbackDay         )    
   const p = parts(base);
   const allDay = !time;
   const startMs = allDay ? base : new Date(p.y, p.m, p.d, 0, time.start).getTime();
-  const endMs = allDay ? addDays(base, 1) : new Date(p.y, p.m, p.d, 0, time.end ?? time.start + (duration || 60)).getTime();
+  // Eine Dauer vergeht ab dem Beginn, auch über die Zeitumstellung; nur ein genanntes Ende ist eine Uhrzeit.
+  const endMs = allDay ? addDays(base, 1) : time.end !== undefined ? new Date(p.y, p.m, p.d, 0, time.end).getTime() : startMs + (duration || 60) * 60_000;
   return {
     kind: "event", title, startMs, endMs, allDay,
     ...(location ? { location } : {}), ...(url ? { url } : {}), ...(calendar ? { calendar } : {}), ...(recurrence ? { recurrence } : {}),

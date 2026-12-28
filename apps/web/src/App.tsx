@@ -27,8 +27,10 @@ import { ShortcutHud } from "./components/ShortcutHud.js";
 import { ShortcutSheet } from "./components/ShortcutSheet.js";
 import { focusRenderedRoute, installArrowNav } from "./shell/arrowNav.js";
 import { COMMAND_EVENT, installCommands } from "./shell/commands.js";
+import { isIdeaWindow } from "./capture/ideaWindow.js";
 import { bringToFront, hasAddressBar, isPageWindow, isTauri, REPORT_PROBLEM_EVENT } from "./desktop.js";
 import { meetingHost } from "./editorSlot.js";
+import { spotKeeper } from "./shell/sameSpot.js";
 import { startMeetingDetection } from "./meeting/detect.js";
 import { startReport } from "./shell/reportUI.js";
 import { nativeScreens } from "./mobile/nativeScreens.js";
@@ -76,6 +78,7 @@ import { cycleRegion, toggleSidebarFocus } from "./shell/regions.js";
 import { browserOwnsShortcut, FIND_EVENT, matchShortcut, menuOwnsShortcut, parentPage } from "./shell/shortcuts.js";
 import { sameRoute, type History, type PaneHistory, type Navigate, type Route } from "./shell/router.js";
 import { firstRun, welcomeTour } from "./shell/firstRun.js";
+import { firstDays } from "./home/firstDays.js";
 import { ideaFiling } from "./capture/filingOpen.js";
 import { aiSetting } from "./shell/ai.js";
 import { CHANNEL, commandVisible } from "./shell/beta.js";
@@ -202,7 +205,7 @@ export function App({ client, history }: { client: StoreClient; history: History
   useEffect(() => {
     if (!ready || !ai) return;
     // BSD-595: Chat-Code vorab laden, damit „Ask AI“ und Autofill sofort wissen, ob ein Modell eingerichtet ist.
-    void loadChatRuntime();
+    loadChatRuntime().catch(() => undefined);
     let stop: (() => void) | undefined, gone = false;
     void import("./tasks/runtime.js").then(({ tasksRuntime }) => {
       if (gone) return;
@@ -378,57 +381,68 @@ export function App({ client, history }: { client: StoreClient; history: History
   }), [history]);
 
 
+  const spot = useMemo(() => spotKeeper(history), [history]);
+  /** Fertig angelegt: öffnen, wenn man noch dort ist, wo man angefangen hat; sonst sagen, wo es liegt. `false`: nicht geöffnet. */
+  const openMade = useCallback((id: string | undefined, here: () => boolean): boolean => {
+    if (!id) return false;
+    if (!here()) { client.showNotice("Your new page is ready. You’ll find it in the Library."); return false; }
+    spot.opening(id);
+    openPage(id);
+    return true;
+  }, [client, openPage, spot]);
   /** Anlegen ging nicht: sagen, warum. Die Aufrufer warten nicht auf das Ergebnis. */
   const notMade = useCallback((e: unknown): undefined => { client.showNotice(e instanceof Error && e.message ? e.message : "Couldn’t create this. Try again."); }, [client]);
   const newPage = useCallback(async (opts: { parent?: string; section?: string } = {}) => {
     // BSD-645: was man tippt, bevor der neue Titel den Fokus hat, fängt freshPage auf und gibt es dem Titel
-    const token = beginFreshPage();
+    const token = beginFreshPage(), here = spot.mark();
     const id = await client.command<string | undefined>({ op: "createPage", ...opts, format: newPageFormat.get() }).catch((e: unknown) => {
       cancelFreshPage(token);
       return notMade(e);
     });
-    if (id) {
-      markFreshPage(id, token);
-      noteNewPage(id);
-      openPage(id);
-    } else cancelFreshPage(token);
+    if (id) noteNewPage(id);
+    if (id && here()) markFreshPage(id, token);
+    else cancelFreshPage(token);
+    openMade(id, here);
     return id;
-  }, [client, openPage, notMade]);
+  }, [client, spot, openMade, notMade]);
 
   const newDatabase = useCallback(async () => {
-    const token = beginFreshPage();
+    const token = beginFreshPage(), here = spot.mark();
     const id = await client.command<string | undefined>({ op: "createDatabase", title: "Untitled database" }).catch((e: unknown) => {
       cancelFreshPage(token);
       return notMade(e);
     });
     // BSD-617: wie eine neue Seite (BSD-482) – die Schreibmarke steht im Titel, wer gleich tippt, benennt sie.
-    if (id) {
-      markFreshPage(id, token);
-      openPage(id);
-    } else cancelFreshPage(token);
-  }, [client, openPage, notMade]);
+    if (id && here()) markFreshPage(id, token);
+    else cancelFreshPage(token);
+    openMade(id, here);
+  }, [client, spot, openMade, notMade]);
   useEffect(() => (ready && !isGuest() ? watchNewPages(client, history) : undefined), [ready, client, history]);
 
   // Aufgaben-Tracker (Elija 11.12.2026): Datenbank „Tasks“ mit Status, Priorität, Fälligkeit und Projekt, fertig eingerichtet.
   const newTaskTracker = useCallback(async () => {
+    const here = spot.mark();
     const id = await client.command<string | undefined>({ op: "createDatabase", title: "Tasks", template: "tasks" }).catch(notMade);
-    if (id) openPage(id);
-  }, [client, openPage, notMade]);
+    openMade(id, here);
+  }, [client, spot, openMade, notMade]);
 
   const newFromTemplate = useCallback(async (template: StarterTemplateID) => {
+    const here = spot.mark();
     const id = await client.command<string | undefined>({ op: "addStarterTemplate", template }).catch(notMade);
-    if (id) openPage(id);
-  }, [client, openPage, notMade]);
+    openMade(id, here);
+  }, [client, spot, openMade, notMade]);
 
   const newBoard = useCallback(async () => {
+    const here = spot.mark();
     const id = await client.command<string | undefined>({ op: "createBoard" }).catch(notMade);
-    if (id) openPage(id);
-  }, [client, openPage, notMade]);
+    openMade(id, here);
+  }, [client, spot, openMade, notMade]);
 
   const newMeeting = useCallback(async () => {
+    const here = spot.mark();
     const id = await client.command<string | undefined>({ op: "createMeetingPage" }).catch(notMade);
-    if (id) openPage(id);
-  }, [client, openPage, notMade]);
+    openMade(id, here);
+  }, [client, spot, openMade, notMade]);
   // „Write anywhere“ (Mac-App, opt-in): Tastenkürzel in jedem Programm; geschrieben wird hier, mit Modell und
   // Gedächtnis. Eigener Chunk – der Browser und die Handy-Hülle laden ihn nie.
   useEffect(() => {
@@ -448,18 +462,23 @@ export function App({ client, history }: { client: StoreClient; history: History
   // oben rechts, ob Based transkribieren soll. „Start transcribing“: neues Meeting, Fenster nach vorn, Aufnahme läuft.
   useEffect(() => {
     if (!isTauri() || isPageWindow() || !meetingHost()) return;
-    return startMeetingDetection({
+    // Endet das Gespräch, während die Seite noch entsteht, beginnt danach keine Aufnahme mehr.
+    let attempt = 0;
+    const stop = startMeetingDetection({
       enabled: () => meetingDetectPref.get(),
       recording: () => meetingHost()?.getState().recording === true,
       onStart: () => void (async () => {
+        const mine = ++attempt;
         await bringToFront();
+        if (mine !== attempt) return;
         const id = await client.command<string | undefined>({ op: "createMeetingPage" });
-        if (!id) return;
+        if (!id || mine !== attempt) return;
         openPage(id);
         await meetingHost()?.startOnPage(id);
       })(),
-      onCallEnded: () => { if (meetingAutoStopPref.get()) void meetingHost()?.stop(); },
+      onCallEnded: () => { if (!meetingAutoStopPref.get()) return; attempt++; void meetingHost()?.stop(); },
     });
+    return () => { attempt++; stop(); };
   }, [client, openPage]);
 
   // Etappe 1: based://-Links von außen (Mac-App) öffnen das Ding.
@@ -483,7 +502,7 @@ export function App({ client, history }: { client: StoreClient; history: History
     if (info.target.closest(".wb-root")) return [];
     const hit = objectAt(info.target);
     if (hit) {
-      return objectMenu(hit.ref, hit.el, objectCtx).map((a) => ("separator" in a ? a : { label: a.label, ...(a.icon ? { icon: a.icon } : {}), ...(a.destructive ? { danger: true } : {}), run: a.run }));
+      return objectMenu(hit.ref, hit.el, objectCtx, hit.route).map((a) => ("separator" in a ? a : { label: a.label, ...(a.icon ? { icon: a.icon } : {}), ...(a.destructive ? { danger: true } : {}), run: a.run }));
     }
     const mod = shortcutLabel;
     const apple = /Mac|iPhone|iPad/.test(navigator.platform);
@@ -513,6 +532,8 @@ export function App({ client, history }: { client: StoreClient; history: History
       const a = matchShortcut(e);
       // Gast-Tab: nur suchen, lesen, sich bewegen (shell/guestScope.ts); der Rest bleibt beim Browser.
       if (!a || !guestAllowsShortcut(a.kind)) return;
+      // ⌥⌘5 kann eine Klammer schreiben und im Text zugleich eine Überschrift setzen: Dann hat der Editor sie genommen.
+      if (e.altKey && e.defaultPrevented && (a.kind === "back" || a.kind === "forward")) return;
       // BSD-310: ⌘W in der Desktop-App ans Menü durchlassen (kein preventDefault), sonst kommt „Close Tab“ nie an.
       if (menuOwnsShortcut(a, isTauri())) return;
       if (browserOwnsShortcut(a, hasAddressBar())) return;
@@ -576,7 +597,10 @@ export function App({ client, history }: { client: StoreClient; history: History
           const parent = parentPage(client.getState().outline, r.id);
           if (parent) navigate({ name: "page", id: parent });
           // Datenbank-Zeilen stehen nicht in der Seitenleisten-Struktur: der Worker kennt ihre Datenbankseite.
-          else void client.command<string[]>({ op: "pageAncestors", id: r.id }).then((up) => { const p = up.at(-1); if (p) navigate({ name: "page", id: p }); });
+          else {
+            const here = spot.mark();
+            void client.command<string[]>({ op: "pageAncestors", id: r.id }).then((up) => { const p = up.at(-1); if (p && here()) navigate({ name: "page", id: p }); }, () => undefined);
+          }
           break;
         }
       }
@@ -589,19 +613,19 @@ export function App({ client, history }: { client: StoreClient; history: History
       window.removeEventListener("keydown", onKey);
       window.removeEventListener(REPORT_PROBLEM_EVENT, onReport);
     };
-  }, [history, newPage, setAppearance, navigate, client]);
+  }, [history, newPage, setAppearance, navigate, client, spot]);
 
   // BSD-256: Standardreihenfolge, Ziffern 1–9 wählen direkt (1 Page, 2 AI chat, 3 Meeting notes, 4 Database).
   // Ein Gast legt über die Hülle nichts an (shell/guestScope.ts): die Liste ist leer, „Create“ und ⌘N gibt es nicht.
   const commands: PaletteCommand[] = !guestAllowsCommand("create") ? [] : [
     { id: "page", title: "New page", hint: "Mod+Alt+N", icon: "page", keywords: "document note", run: () => void newPage() },
-    ...(ai ? [{ id: "chat", title: "New AI chat", hint: "Mod+J", icon: "chat", keywords: "ai agent ask", run: () => navigate({ name: "chat" }, { then: () => requestCreate("chat") }) } satisfies PaletteCommand] : []),
+    ...(ai ? [{ id: "chat", title: "New AI chat", hint: "Mod+J", icon: "chat", keywords: "ai agent ask", run: () => navigate({ name: "chat" }, { then: () => requestCreate("chat", history.activeID) }) } satisfies PaletteCommand] : []),
     ...(commandVisible("meeting") ? [{ id: "meeting", title: "New meeting notes", icon: "mic", keywords: "meeting record transcribe notes", run: () => void newMeeting() } satisfies PaletteCommand] : []),
     { id: "database", title: "New database", icon: "database", keywords: "table board", run: () => void newDatabase() },
     // Jede Objektart, nicht nur Seiten (Elijá, 13.12.2026): der Bereich öffnet und legt dort an (shell/createIntent.ts).
     // Nach den festen Ziffern 1–4, damit sie bleiben.
     ...(inboxOn ? [{ id: "capture", title: "New idea", icon: "edit", keywords: "save to inbox file photo idea record clipboard capture screenshot link", run: () => { holdTyping(); setCaptureOpen(true); } } satisfies PaletteCommand] : []),
-    ...createCommands(ai, (r, kind) => { navigate(r, { then: () => { if (kind !== "file") holdTyping(); requestCreate(kind); } }); }),
+    ...createCommands(ai, (r, kind) => { navigate(r, { then: () => { if (kind !== "file") holdTyping(); requestCreate(kind, history.activeID); } }); }),
     { id: "import", title: "Import…", icon: "library", keywords: "markdown notion html csv", run: () => setImporting("pick") },
     // BSD-264: Board-Seite (auf beta ausgeblendet, solange es nur die Fläche gibt); nach „Import…“, damit die Ziffern 1–5 bleiben
     ...(commandVisible("board") ? [{ id: "board", title: "New board", icon: "board", keywords: "whiteboard canvas draw sticky", run: () => void newBoard() } satisfies PaletteCommand] : []),
@@ -802,7 +826,7 @@ export function App({ client, history }: { client: StoreClient; history: History
       {!guest ? <PhoneAskSheet client={client} phone={phone} ai={ai} route={route} create={readOnly ? undefined : commands} onNavigate={navigate} /> : null}
       {!guest ? live("captureHost", ({ agents }) => <PhoneCaptureHost inbox={route.name === "notifications"} openRecording={false} writable={ready && !readOnly} notifications={agents?.notifications}
         openPage={openPage} openInbox={() => navigate({ name: "notifications" })} />) : null}
-      <VoiceNote client={client} enabled={ready && !readOnly && !isGuest()} recover={!phone} onSaved={openPage} />
+      <VoiceNote client={client} enabled={ready && !readOnly && !isGuest()} recover={!phone && !isIdeaWindow()} onSaved={openPage} />
       {ai ? <ViewBoundary area="Chat"><Suspense fallback={null}><ChatDock client={client} history={history} route={route} /></Suspense></ViewBoundary> : null}
       <Notice notice={assignmentError ?? notice} onDismiss={assignmentError ? dismissAssignmentError : client.dismissNotice} />
       <PromptHost />
@@ -819,7 +843,7 @@ export function App({ client, history }: { client: StoreClient; history: History
       <CopyNote />
       {importing ? <ImportDialog client={client} initial={importing} onClose={() => setImporting(false)} onOpenPage={openPage}
         // Aus dem Schritt „context“ geöffnet, geht der Einstieg danach weiter; er endet nur mit der Wahl am Ende.
-        onImported={welcome && (welcome.step ?? "start") === "start" ? () => { void client.command({ op: "addWelcomeGuides", parent: welcome.page }).catch(() => undefined); firstRun.done(); } : undefined} /> : null}
+        onImported={welcome && (welcome.step ?? "start") === "start" ? () => { void client.command({ op: "addWelcomeGuides", parent: welcome.page }).catch(() => undefined); firstRun.done(); firstDays.start(); } : undefined} /> : null}
       {filingOpen && !isGuest() ? <IdeaFilingHost client={client} /> : null}
       {pick ? live("pick", ({ titles, outline }) => <QuickFind client={client} titles={titles} outline={outline} recent={recent} onOpen={(id) => pick.resolve(id)} onClose={() => pick.resolve(undefined)} />) : null}
       <Shown when={quickFind}>{() => live("quickFind", (state) => <QuickFind desktop={!phone} places={phone && !guest ? phonePlaces(phoneNavigation({ ai, advanced: appearance.agentDetails }, phoneShortcut.get()).places, homePage, state.titles) : undefined} client={client} titles={state.titles} outline={state.outline} recent={recent} currentPage={route.name === "page" ? { id: route.id, title: state.titles.get(route.id) || "Untitled" } : undefined} onOpen={(id, block) => { setQuickFind(false); navigate({ name: "page", id, ...(block ? { block } : {}) }); }} onClose={() => setQuickFind(false)}

@@ -10,13 +10,14 @@ import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type
 import type { useModel } from "../ai/model.js";
 import { appearanceStore } from "../appearance.js";
 import { jumpToBlock } from "../brain/jump.js";
+import { memoryLine, undoable } from "../brain/memoryLine.js";
 import type { BrainChat } from "../brain/runtime.js";
 import { cutOffText, emptyAnswer, NOT_CONFIRMED, unfinished, activityOf, blocksOf, requestsByTurn, shownSteps, STEP_STATE, versionLabel } from "../chat/answerView.js";
 import type { AiConfig } from "../chat/aiConfig.js";
 import { formatLabel, splitArtifacts, type Artifact } from "../chat/artifacts.js";
 import { ArtifactDock, useShelf, useShelfOpen } from "../chat/ArtifactWorkspace.js";
 import { PREVIEW_UNCHECKED, usageLine, type MessageActions } from "../chat/ChatMessages.js";
-import type { ChatRowActions } from "../chat/ChatView.js";
+import type { ChatListState, ChatRowActions } from "../chat/ChatView.js";
 import { CHAT_COMMANDS, skillCommands, speakableText, type ChatCommand, type SkillDraft } from "../chat/commands.js";
 import { researchQuestion, type ChatController, type ChatViewState, type PendingApproval } from "../chat/controller.js";
 import { failureText } from "../chat/failureText.js";
@@ -60,8 +61,8 @@ const FACES = 8;
 /** Swift-Datum (Sekunden seit 2001) → ms seit 1970. */
 const fromSwift = (t: number) => (t + 978_307_200) * 1000;
 
-export function NativeChats({ client, chats, active, current, actions, onOpen, onRename, onDelete, onNew, onImport, onCli }: {
-  client: StoreClient; chats: readonly ChatInfo[]; active: ChatViewState["active"]; current: string | undefined; actions: ChatRowActions;
+export function NativeChats({ client, chats, list, active, current, actions, onOpen, onRename, onDelete, onNew, onImport, onCli }: {
+  client: StoreClient; chats: readonly ChatInfo[]; /** Warum noch keine dastehen (noch nicht geladen, `retry`: gescheitert). */ list?: ChatListState | undefined; active: ChatViewState["active"]; current: string | undefined; actions: ChatRowActions;
   onOpen: (id: string, message?: string) => void; onRename: (name: string, id: string) => Promise<unknown>; onDelete: (id: string) => void; onNew: () => void; onImport?: (() => void) | undefined; onCli: (session: CliSession, connection: CodingConnection) => void;
 }) {
   const [query, setQuery] = useState(""), [limit, setLimit] = useState(STEP), [folded, setFolded] = useState(true);
@@ -94,9 +95,9 @@ export function NativeChats({ client, chats, active, current, actions, onOpen, o
     ],
     ...(q ? { searching: true as const } : {}), ...(!q && (recent.length > limit || coding.length > limit) ? { more: true as const } : {}),
     ...(q ? hits.length ? {} : { empty: search.loading ? { title: "Searching…", text: "", symbol: "magnifyingglass" } : search.error ? { title: "Could not search", text: "Check your connection and try again.", symbol: "exclamationmark.triangle" } : { title: "No matches", text: `No chat matches “${q}”.`, symbol: "magnifyingglass" } }
-      : chats.length || coding.length ? {} : { empty: { title: "No chats yet", text: "Ask about your workspace, draft a page or schedule a task.", symbol: "bubble.left", button: "New chat" } }),
+      : chats.length || coding.length ? {} : list ? { empty: list.retry ? { title: "Couldn’t load your chats", text: "Check your connection and try again.", symbol: "exclamationmark.triangle", button: "Try again" } : { title: "Loading…", text: "", symbol: "bubble.left" } } : { empty: { title: "No chats yet", text: "Ask about your workspace, draft a page or schedule a task.", symbol: "bubble.left", button: "New chat" } }),
   }, {
-    ...rows.on, search: setQuery, more: () => setLimit((n) => n + STEP), clear: onNew, toggle: () => setFolded(!folded), tool: () => onImport?.(),
+    ...rows.on, search: setQuery, more: () => setLimit((n) => n + STEP), clear: () => (list?.retry ?? onNew)(), toggle: () => setFolded(!folded), tool: () => onImport?.(),
   });
   return <>
     <div hidden data-native-page="list:chats" /><AreaActions main={{ label: "New chat", onClick: onNew }} />
@@ -246,13 +247,14 @@ function useNativeTurns(input: TurnsInput) {
         ...(seen && (actions || active) ? { activity: { label: seen.label, ...(active ? { live: true as const } : {}), ...(seen.pending ? { needs: true as const } : {}), ...(active && seen.count ? { count: seen.count } : {}), ...(active && since !== undefined ? { since } : {}), ...(seen.canExpand && actions ? { open: all } : {}) } } : {}),
         ...(meta && (all || viewing) ? { meta } : {}),
         lines: [...turn.notices, ...(!viewing && turn.error && turn.stopped ? ["Stopped."] : []), ...(!viewing && turn.error && !turn.stopped && !last ? ["This answer failed."] : []), ...(empty && !(last && actions) ? ["The model sent an empty answer."] : []), ...(skills.length ? ["Skills: " + skills.join(", ")] : []), ...(hidden ? [`${hidden.count} detail${hidden.count === 1 ? "" : "s"} redacted. The provider saw placeholders.`] : []),
-          ...memories.filter((m) => m.state !== "pending").map((m) => (m.state === "saved" ? "Saved to memories: " : "Not saved: ") + m.suggestion.title)],
+          ...memories.filter((m) => m.state !== "pending" && !undoable(m)).map(memoryLine)],
         notes: [
           // Was scheiterte, war die neueste Fassung. Unter einer älteren stünde es an der falschen Antwort.
           ...(!viewing && turn.error && !turn.stopped && last ? [{ id: "error", symbol: "exclamationmark.triangle", danger: true as const, title: turn.error === SERVER_RESTARTED ? "The answer was interrupted" : "The answer failed", lines: [failureText(turn.error)], buttons: retry }] : []),
           ...(input.resumable && !s.running && !turn.done && end ? [{ id: "error", symbol: "arrow.clockwise", title: "This answer didn’t finish", lines: [cutOffText(turn)], buttons: retry }] : []),
           ...(empty && last && actions ? [{ id: "error", symbol: "info.circle", title: "The model sent an empty answer", lines: ["Try again, or choose another model."], buttons: retry }] : []),
-          ...memories.filter((m) => m.state === "pending").map((m): NativeNote => ({ id: "memory:" + m.id, symbol: "bookmark", title: (m.suggestion.updates ? "Update memory: " : "Remember: ") + m.suggestion.title, lines: [(m.suggestion.sensitive ? "Sensitive, saved only if you confirm. " : "") + m.suggestion.body], buttons: [{ id: "save", label: "Save", primary: true }, { id: "dismiss", label: "Dismiss", quiet: true }] })),
+          ...memories.filter((m) => m.state === "pending").map((m): NativeNote => ({ id: "memory:" + m.id, symbol: "bookmark", title: (m.suggestion.updates || m.suggestion.replaces ? "Update memory: " : "Remember: ") + m.suggestion.title, lines: [(m.suggestion.sensitive ? "Sensitive, saved only if you confirm. " : "") + m.suggestion.body], buttons: [{ id: "save", label: "Save", primary: true }, { id: "dismiss", label: "Dismiss", quiet: true }] })),
+          ...memories.filter(undoable).map((m): NativeNote => ({ id: "memory:" + m.id, symbol: "bookmark", title: m.replacedID ? "Updated memory" : "Remembered", lines: [m.suggestion.body], buttons: [{ id: "undo", label: "Undo", quiet: true }] })),
         ],
         tools: !turn.done || !n || (turn.error && !turn.stopped && !turn.text) || (empty && last) ? [] : [
           ...(answer ? [{ id: "copy", label: "Copy", symbol: "doc.on.doc" }] : []),
@@ -267,13 +269,20 @@ function useNativeTurns(input: TurnsInput) {
     return out;
   });
 
+  const sends = useRef(0), refused = useRef(0);
+  useEffect(() => { refused.current = 0; }, [chat]);
   const send = useEffectEvent(() => {
     const turns = build().map((t) => ({ ...t, id: turnKey(chat, t.id) })), next = JSON.stringify([chat, turns.map((t) => t.id)]), set = turns.filter((t) => { const text = JSON.stringify(t), same = sent.current.get(t.id) === text; sent.current.set(t.id, text); return !same; });
     if (next === order.current && !set.length) return;
     order.current = next;
     const here = new Set(turns.map((t) => t.id));
     for (const id of sent.current.keys()) if (!here.has(id)) sent.current.delete(id);
-    sendPart("turns", { page: PAGE, chat, order: turns.map((t) => t.id), set } satisfies TurnsPatch);
+    const now = ++sends.current;
+    // Nahm die Hülle es nicht an, fehlt ihr etwas: Dann bekommt sie den ganzen Verlauf noch einmal, höchstens dreimal hintereinander.
+    sendPart("turns", { page: PAGE, chat, order: turns.map((t) => t.id), set } satisfies TurnsPatch, () => {
+      sent.current.clear(); order.current = "";
+      if (now === sends.current && ++refused.current <= 3) setTimeout(() => { if (now === sends.current) send(); }, 300 * refused.current);
+    });
   });
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined), late = useRef(0);
   // Eine laufende Antwort ändert sich mit jedem Wort; die Hülle bekommt sie höchstens alle 80 ms.
@@ -292,7 +301,12 @@ function useNativeTurns(input: TurnsInput) {
     details,
     /** Die ganze Ausgabe eines Schritts, nicht nur ihr Anfang. */
     whole: (id: string, step: string) => setWhole((now) => new Set(now).add(id + "\n" + step)),
-    version: (id: string, at: number) => setVersions((now) => ({ ...now, [id]: at })),
+    // Auf der neuesten Fassung bleibt man auf der neuesten: Kommt nach „Regenerate“ eine weitere, ist sie zu sehen.
+    version: (id: string, at: number) => setVersions((now) => {
+      const item = find(id)?.item, next = { ...now, [id]: at };
+      if (item?.kind === "assistant" && at >= item.turn.variants.length) delete next[id];
+      return next;
+    }),
     /** Ein Werkzeug an einer Nachricht. Kopieren und Vorlesen übernimmt die Hülle. `drawn`: die Fassung, die dort zu sehen war, denn eine andere kommt bis zu 80 ms später an. */
     tool: (id: string, tool: string, drawn?: number): { copy: string } | { speak: string } | null => {
       const at = find(id);
@@ -316,7 +330,7 @@ function useNativeTurns(input: TurnsInput) {
     note: (id: string, note: string, button: string) => {
       if (note === "error") { if (find(id)) input.onRetry(); return; }
       const n = find(id)?.n, m = memorySuggestionsOf(brainEvents?.get(n ?? -1) ?? []).find((x) => "memory:" + x.id === note);
-      if (m) void (button === "save" ? brain?.saveMemory(m) : brain?.dismissMemory(m));
+      if (m) void (button === "save" ? brain?.saveMemory(m) : button === "undo" ? brain?.undoMemory(m) : brain?.dismissMemory(m));
     },
     open: (id: string, step: string) => { const part = partOf(id, step), page = part && stepPage(part); if (page) go({ name: "page", id: page }); },
     undo: (id: string, step: string) => { const token = partOf(id, step)?.undo; if (token) input.onUndo(step, token); },
@@ -381,6 +395,8 @@ export function NativeConversation(p: NativeConversationProps) {
   const field = useNativeDraft(client, p.draftKey), rows = nativeRows();
   const [picking, setPicking] = useState(false), [pending, setPending] = useState<ModelRow>(), [focus, setFocus] = useState<{ at: string; rev: number }>();
   const [answered, setAnswered] = useState<ReadonlySet<string>>(new Set()), extras = useRef<HTMLSpanElement>(null);
+  /** Gilt sofort, nicht erst nach dem nächsten Zeichnen: „Allow“ und „Deny“ dicht hintereinander sind eine Entscheidung. */
+  const decided = useRef(new Set<string>());
   const [shelfOpen, setShelfOpen] = useState(false), showArtifact = (a: Artifact) => shelf?.open(a, "preview");
   const chat = s.chatID ?? "", mind = useSyncExternalStore(brain?.subscribe ?? quiet, brain?.getState ?? nothing);
   const tell = useEffectEvent(p.onDraft);
@@ -480,7 +496,7 @@ export function NativeConversation(p: NativeConversationProps) {
     menu: (id: string, choice?: string) => menu.find((m) => m.id === id)?.run?.(choice ?? ""),
     chip: (id: string) => brain?.removeChip(id), now: (id: string) => controller.sendNow(id), drop: (id: string) => controller.removeQueued(id),
     // Ob erlaubt werden darf, entscheidet diese Seite; `read` sagt, worüber man in der Hülle gelesen hat.
-    answer: (read: string, allow: boolean) => { if (!ask || !approval || read !== approval.key || allow && !approval.checked) return; setAnswered((d) => new Set(d).add(read)); controller.answer(ask.key, allow); },
+    answer: (read: string, allow: boolean) => { if (!ask || !approval || read !== approval.key || allow && !approval.checked || decided.current.has(read)) return; decided.current.add(read); setAnswered((d) => new Set(d).add(read)); controller.answer(ask.key, allow); },
   });
   return <>
     {/* Ein offenes Artefakt zeigt weiter das Web: Es läuft in seinem eigenen, abgeschirmten Rahmen. Knöpfe und Name stehen in der Leiste von iOS (NativeArtifactBar.tsx). */}

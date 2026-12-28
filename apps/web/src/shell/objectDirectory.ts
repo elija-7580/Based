@@ -73,12 +73,25 @@ function notify() {
   for (const l of listeners) l();
 }
 
+/** Zählt die Änderungen je Art, auch während eine Liste unterwegs ist. */
+const changes = new Map<string, number>();
+/** Kommt ständig etwas dazu, gilt nach so vielen Versuchen der letzte. */
+const REREADS = 3;
+
 async function listOf(source: ObjectSource, since = 0): Promise<ObjectEntry[]> {
   if (!source.list) return [];
   const hit = cache.get(source.type);
   if (hit && hit.at >= since && Date.now() - hit.at < FRESH_MS) return hit.entries;
   if (hit?.loading) return hit.loading;
-  const loading = readDeadline(source.list()).catch((error) => { cache.delete(source.type); throw error; });
+  const read = async () => {
+    for (let n = 1; ; n++) {
+      const before = changes.get(source.type);
+      const entries = await readDeadline(source.list!());
+      // Während des Lesens umbenannt: Die Antwort ist von vorher (Astra, E16-022).
+      if (changes.get(source.type) === before || n >= REREADS) return entries;
+    }
+  };
+  const loading = read().catch((error) => { cache.delete(source.type); throw error; });
   cache.set(source.type, { at: hit?.at ?? 0, entries: hit?.entries ?? [], loading });
   const entries = await loading;
   cache.set(source.type, { at: Date.now(), entries });
@@ -98,6 +111,7 @@ let reload: ReturnType<typeof setTimeout> | undefined;
  */
 export function objectsChanged(types: readonly string[]) {
   for (const type of types) {
+    changes.set(type, (changes.get(type) ?? 0) + 1);
     const hit = cache.get(type);
     if (!hit) continue;
     hit.at = 0;

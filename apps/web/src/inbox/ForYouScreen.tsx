@@ -21,6 +21,7 @@ import { BasedButton, BasedEmpty, BasedDialog, BasedIconButton, BasedNavRow, Bas
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { clock, useNow } from "../home/hooks.js";
 import { Icon, type IconName } from "../icons.js";
+import { useSnapshot } from "../shell/useSnapshot.js";
 import { useAreaView } from "../shell/areaView.js";
 import { AreaSection, AreaSidebar } from "../shell/areaSidebar.js";
 import type { Route } from "../shell/router.js";
@@ -60,11 +61,8 @@ function ForYouScreenContent({ client, state, onNavigate }: { client: StoreClien
   // Der Bereich nimmt den Fokus, damit die Tasten ohne Klick gelten.
   useEffect(() => { rootRef.current?.focus({ preventScroll: true }); }, []);
 
-  useEffect(() => {
-    if (!state.ready) return;
-    if (!snap) void client.agentSnapshot().catch(() => undefined);
-    void inboxTicker(client).tick();
-  }, [state.ready, snap === undefined, client]);
+  const loadError = useSnapshot(client, "agents", state.ready && !snap);
+  useEffect(() => { if (state.ready) void inboxTicker(client).tick(); }, [state.ready, snap === undefined, client]);
 
   const all = snap?.suggestions ?? [];
   const counts = useMemo(() => suggestionCounts(all, now), [all, now]);
@@ -80,9 +78,9 @@ function ForYouScreenContent({ client, state, onNavigate }: { client: StoreClien
     const askAgent = ui.ready && wait === 0;
     void (async () => {
       try {
-        await inboxTicker(client).tick();
+        const fresh = await inboxTicker(client).tick();
         if (askAgent) await client.agents({ op: "suggestionsRefresh" });
-        setToast({ text: askAgent ? "Looking through your workspace. New suggestions show up here in a moment." : !ui.ready ? "Local suggestions are up to date." : refreshWaitLabel(wait) });
+        setToast({ text: askAgent ? "Looking through your workspace. New suggestions show up here in a moment." : !fresh ? "Couldn’t refresh suggestions. Try again." : !ui.ready ? "Local suggestions are up to date." : refreshWaitLabel(wait) });
       } catch (e) {
         setToast({ text: message(e) });
       } finally {
@@ -109,8 +107,8 @@ function ForYouScreenContent({ client, state, onNavigate }: { client: StoreClien
         next.scrollIntoView({ block: "nearest" });
         break;
       }
-      case "done": if (waiting && focused.data.kind !== "routine") settle(focused, "done"); else return; break;
-      case "dismiss": if (waiting) settle(focused, "dismissed"); else return; break;
+      case "done": if (waiting && !e.repeat && focused.data.kind !== "routine") settle(focused, "done"); else return; break;
+      case "dismiss": if (waiting && !e.repeat) settle(focused, "dismissed"); else return; break;
       case "undo": if (lastSettled.current) undo(lastSettled.current.id); else return; break;
       case "list": setList(k.list); break;
       case "refresh": if (snap && !refreshing) refresh(); else return; break;
@@ -142,7 +140,7 @@ function ForYouScreenContent({ client, state, onNavigate }: { client: StoreClien
               more={[{ label: refreshing ? "Refreshing…" : "Refresh suggestions", onSelect: refresh, disabled: !snap || refreshing }]} />
             <h2 className="t-label foryou-title">{title}</h2>
             {snap && !opened && <ModelState context="feed" ready={ui.ready} onSetup={onNavigate} />}
-            {!snap ? null : rows.length === 0 ? (
+            {!snap ? loadError ?? <p className="t-desc" role="status">Loading…</p> : rows.length === 0 ? (
               list === "today" && !topic ? (
                 <div className="inbox-empty">
                   <BasedEmpty testID="foryou-empty" figure={<EmptyDesk area="inbox" />} title="You're all caught up"
@@ -203,9 +201,14 @@ export function useSuggestionActions(client: StoreClient, onNavigate: (r: Route)
     const text = as === "done" ? "Marked done" : "Dismissed";
     const run = () => client.agents({ op: "suggestionSettle", id: s.id, as });
     const job = run();
+    let failed = false;
+    const settled = job.catch(() => { failed = true; if (lastSettled.current === mine) lastSettled.current = undefined; setHeld((h) => new Set([...h].filter((id) => id !== s.id))); });
     // Sofort anmelden, nicht erst mit der Antwort: Z oder ⌘Z direkt danach geht so nicht verloren.
-    lastSettled.current = { id: s.id, back: offerUndo(undefined, async () => { await job.catch(() => undefined); await takeBack(s.id); }, { label: text, redo: run }) };
-    act(() => job, () => setToast({ text: as === "dismissed" && s.data.kind === "routine" && s.data.source === "agent" ? "Dismissed. It won't be suggested again." : text, action: { label: "Undo", run: () => undo(s.id) } }));
+    // Ging es nicht, gibt es auch nichts zurückzunehmen (Astra, E1-017).
+    const mine = { id: s.id, back: offerUndo(undefined, async () => { await settled; if (!failed) await takeBack(s.id); }, { label: text, redo: run, valid: () => !failed }) };
+    lastSettled.current = mine;
+    // Der Hinweis gehört zum jüngsten Schritt: sonst nähme sein Knopf etwas anderes zurück als Z (Astra, E1-016).
+    act(() => job, () => lastSettled.current === mine && setToast({ text: as === "dismissed" && s.data.kind === "routine" && s.data.source === "agent" ? "Dismissed. It won't be suggested again." : text, action: { label: "Undo", run: () => undo(s.id) } }));
   };
   const primary = (s: Rec<SuggestionData>) => {
     const d = s.data;
@@ -271,7 +274,12 @@ export function SuggestionQueue({ client, state, onNavigate, frame }: { client: 
     ...(rows.length ? {} : { empty: { title: "No suggestions right now", text: "New suggestions show up here as agents finish, tasks come due and meetings approach." } }),
   } : undefined, { ...native.on, view: frame?.onView ?? (() => undefined), refresh: frame?.onRefresh ?? (() => undefined) });
   const listRef = useRef<HTMLUListElement>(null);
-  useEffect(() => { listRef.current?.querySelector<HTMLElement>(".foryou-row")?.focus({ preventScroll: true }); }, [rows.length > 0]);
+  useEffect(() => {
+    // Wer gerade schreibt (Q), behält die Schreibmarke, wenn der erste Vorschlag eintrifft (Astra, E1-033).
+    const at = document.activeElement;
+    if (at?.matches("textarea, [contenteditable=true], input:not([type=radio], [type=checkbox])") || at?.closest(".based-form, dialog")) return;
+    listRef.current?.querySelector<HTMLElement>(".foryou-row")?.focus({ preventScroll: true });
+  }, [rows.length > 0]);
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     const el = e.target as HTMLElement;
     if (el.closest("input, textarea, [contenteditable=true], [role=dialog], [role=menu]")) return;
@@ -289,8 +297,8 @@ export function SuggestionQueue({ client, state, onNavigate, frame }: { client: 
         next.scrollIntoView({ block: "nearest" });
         break;
       }
-      case "done": if (waiting && focused.data.kind !== "routine") settle(focused, "done"); else return; break;
-      case "dismiss": if (waiting) settle(focused, "dismissed"); else return; break;
+      case "done": if (waiting && !e.repeat && focused.data.kind !== "routine") settle(focused, "done"); else return; break;
+      case "dismiss": if (waiting && !e.repeat) settle(focused, "dismissed"); else return; break;
       case "undo": if (lastSettled.current) undo(lastSettled.current.id); else return; break;
     }
     e.preventDefault();

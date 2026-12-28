@@ -1,6 +1,7 @@
 // BSD-155: Datenbank-Operationen (portiert aus DatabaseOps.swift / RelationIntegrity.swift): je ein Undo-Schritt,
 // Reparaturen an Ansichten, Spiegeln und Rollups; Dashboard-Layout; Diagrammdaten; gefilterte Beobachtung.
 import { describe, expect, it } from "vitest";
+import { fromJSDate } from "../src/query/value.js";
 import {
   MemoryPersistence, QueryEngine, WorkspaceStore, keyOf, addDashboardWidget, addOption, addProperty, addRow, addView, calculationOptions,
   calculationText, changeAffects, changePropertyType, chartNumber, chartPoints, conversionLoss, createDatabase, createTaskTracker, dashboardInsert, dependencyProperty, ensureWorkspaceTasks, subtasksProperty, isTaskTracker, setDatabaseTitle, WORKSPACE_TASKS_BLOCK_ID, WORKSPACE_TASKS_DATABASE_ID,
@@ -500,6 +501,12 @@ describe("Diagramm, Berechnungen, Anzeige", () => {
     const spread = rows.map((r, i) => ({ ...r, values: { note: pv("text", "abc"[i]!), est: pv("number", [1, 10, 30][i]!) } }));
     for (const [aggregate, value] of [["average", 20], ["median", 20], ["min", 10], ["max", 30], ["sum", 40], ["count", 2]] as const)
       expect(chartPoints(new QueryEngine(s), spread, db, { ...base, xPropertyID: "note", yPropertyID: "est", aggregate, limit: 1 }).at(-1), aggregate).toMatchObject({ label: "Other", value });
+    // Dieselbe Woche in zwei Jahren ist unterscheidbar; in einem Jahr bleibt die Beschriftung kurz (S8-008).
+    const due = (iso: string, id: string) => ({ ...rows[0]!, id, values: { when: pv("date", { start: fromJSDate(new Date(iso)), includeTime: false } as never) } });
+    const dated = { ...db, properties: [...db.properties.filter((p) => p.id !== "when"), { id: "when", name: "When", type: "date" } as never] };
+    const weeks = (...iso: string[]) => chartPoints(e, iso.map((d, i) => due(d, "w" + i)), dated, { ...base, xPropertyID: "when", dateBucket: "week" }).map((p) => p.label);
+    expect(weeks("2020-01-06T12:00:00", "2025-01-06T12:00:00")).toEqual(["Wk 6 Jan 2020", "Wk 6 Jan 2025"]);
+    expect(weeks("2025-01-06T12:00:00")).toEqual(["Wk 6 Jan"]);
     // Gibt es die gewählte Spalte nicht mehr, zählen Balken und Einzelzahl beide die Zeilen.
     expect(chartPoints(e, rows, db, { ...base, yPropertyID: "gone", aggregate: "average" }).map((p) => p.value)).toEqual([3]);
     expect(chartNumber(e, rows, db, { ...base, kind: "number" })).toBe(3);

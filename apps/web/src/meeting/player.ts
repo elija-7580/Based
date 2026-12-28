@@ -27,9 +27,10 @@ export function tracksAt(tracks: readonly MeetingTrack[], seconds: number): Meet
   if (tracks.length === 0) return [];
   const longestFirst = (list: MeetingTrack[]) => list.sort((a, b) => (endOf(a) === endOf(b) ? 0 : endOf(b) - endOf(a)));
   const started = tracks.filter((t) => t.offset <= seconds);
-  const inside = started.filter((t) => seconds < endOf(t) + 0.5
-    // An der Naht zweier Dateien nur die, die gerade beginnt
-    && !(seconds >= endOf(t) && started.some((n) => n.role === t.role && n.offset > t.offset)));
+  // An der Naht zweier Dateien nur die, die gerade läuft; eine, die eben zu Ende ging, finge sonst von vorn an.
+  const running = started.filter((t) => seconds < endOf(t));
+  if (running.length) return longestFirst(running);
+  const inside = started.filter((t) => seconds < endOf(t) + 0.5);
   if (inside.length) return longestFirst(inside);
   if (!started.length) {
     const first = Math.min(...tracks.map((t) => t.offset));
@@ -63,6 +64,42 @@ export function followPieces(voice: Voice, lead: Voice, tracks: readonly Meeting
     followPieces(to, lead, tracks, url, swap);
     if (!lead.el.paused) await to.el.play();
   })().catch(() => undefined), { once: true }); // nicht ladbar: die führende Spur läuft weiter
+}
+
+/**
+ * Rollen, die erst nach dem Start der Wiedergabe beginnen (der Systemton oft eine Sekunde nach dem Mikrofon), setzen an
+ * ihrer Stelle ein. `add` trägt sie ein und antwortet `false`, wenn inzwischen etwas anderes läuft.
+ */
+export function joinLater(lead: Voice, seconds: number, tracks: readonly MeetingTrack[], url: (assetID: string) => Promise<string>, add: (voice: Voice) => boolean, swap: (from: Voice, to: Voice) => boolean): void {
+  const now = new Set(tracksAt(tracks, seconds).map((t) => t.role));
+  const next = new Map<string, MeetingTrack>();
+  for (const t of tracks) {
+    if (now.has(t.role) || t.offset <= seconds || t.offset >= endOf(lead.track) - 0.5) continue;
+    if (t.offset < (next.get(t.role)?.offset ?? Infinity)) next.set(t.role, t);
+  }
+  for (const track of next.values()) {
+    void url(track.asset.id).catch(() => undefined);
+    const due = () => {
+      if (lead.track.offset + lead.el.currentTime < track.offset) return;
+      lead.el.removeEventListener("timeupdate", due);
+      void (async () => {
+        const voice: Voice = { el: new Audio(await url(track.asset.id)), track };
+        if (!add(voice)) return;
+        voice.el.playbackRate = lead.el.playbackRate;
+        voice.el.currentTime = Math.max(0, lead.track.offset + lead.el.currentTime - track.offset);
+        followPieces(voice, lead, tracks, url, swap);
+        if (!lead.el.paused) await voice.el.play();
+      })().catch(() => undefined);
+    };
+    lead.el.addEventListener("timeupdate", due);
+  }
+}
+
+/** Wo es weitergeht, wenn die führende Spur endet, eine andere derselben Aufnahme aber noch läuft (Mikrofon abgezogen). */
+export function stillRunning(tracks: readonly MeetingTrack[], lead: MeetingTrack): number | undefined {
+  if (lead.duration === undefined) return undefined;
+  const at = endOf(lead);
+  return tracks.some((t) => t.offset < at && endOf(t) > at + 0.5) ? at : undefined;
 }
 
 export class MeetingPlayer {
@@ -99,17 +136,27 @@ export class MeetingPlayer {
         return { el, track: t };
       });
       const lead = this.audios[0]!;
-      for (const a of this.audios) followPieces(a, lead, tracks, (id) => this.source.url(id), (from, to) => {
+      const url = (id: string) => this.source.url(id);
+      const swap = (from: Voice, to: Voice) => {
         if (token !== this.token || !this.audios.includes(from)) return false;
         this.audios = this.audios.map((x) => (x === from ? to : x));
         return true;
-      });
+      };
+      for (const a of this.audios) followPieces(a, lead, tracks, url, swap);
+      joinLater(lead, seconds, tracks, url, (voice) => {
+        if (token !== this.token) return false;
+        this.audios = [...this.audios, voice];
+        return true;
+      }, swap);
       lead.el.addEventListener("timeupdate", () => {
         if (token === this.token && this.state) this.set({ ...this.state, position: lead.track.offset + lead.el.currentTime });
       });
       lead.el.addEventListener("ended", () => {
         // Zu Ende heißt wieder am Anfang: Es bietet sich „Play recording“ an, nichts zum Anhalten.
-        if (token === this.token) this.stop();
+        if (token !== this.token) return;
+        const at = stillRunning(tracks, lead.track);
+        if (at === undefined) this.stop();
+        else void this.play(meetingID, tracks, at);
       });
       await Promise.all(this.audios.map(async ({ el, track }) => {
         el.currentTime = Math.max(0, seconds - track.offset);

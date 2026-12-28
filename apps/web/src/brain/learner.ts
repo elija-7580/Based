@@ -1,14 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-// Das Gedächtnis lernt von selbst (Einstellungen → Skills & memories → „Learn from my notes“, opt-in).
-// Einmal je Minute: gibt es eine geänderte Seite, die seit ein paar Minuten ruht, liest das Chat-Modell sie und die
-// Tatsachen landen als Memories (Heikles als „To review“); sonst wird, höchstens wöchentlich, der Schreibstil aus
-// Schreibproben abgelesen. Regeln, Prompts und Budget: packages/brain/src/memory/learn.ts. Was schon gelesen wurde,
-// steht auf diesem Gerät (localStorage). Mehrere Tabs: nur einer lernt (Web Lock).
-import {
-  learnPrompt, LEARN_MIN_CHARS, LEARN_SYSTEM, markLearned, markStyle, nextLearnPage, parseLearnState, parseMemorySuggestions, parseStyle, Redactor, styleDue, stylePrompt,
-  STYLE_REFRESH_MS, STYLE_SYSTEM, learnHash, type LearnState,
-} from "@based/brain";
+// Schreibstil (Einstellungen → Memories → „Learn how I write“, opt-in): höchstens wöchentlich liest das Chat-Modell
+// Schreibproben und beschreibt den Stil. Regeln, Prompt und Budget: packages/brain/src/memory/learn.ts. Der Stand steht
+// auf diesem Gerät (localStorage). Mehrere Tabs: nur einer liest (Web Lock). Tatsachen werden aus Seiten nicht gelernt.
+import { markStyle, parseLearnState, parseStyle, Redactor, styleDue, stylePrompt, STYLE_REFRESH_MS, STYLE_SYSTEM, type LearnState } from "@based/brain";
 import type { BrainClient } from "./client.js";
 import type { BrainSettingsStore } from "./settings.js";
 
@@ -16,7 +11,7 @@ const KEY = "based.brain.learn";
 export const LEARN_TICK_MS = 60_000;
 
 export interface LearnerOptions {
-  client: Pick<BrainClient, "learnCandidates" | "learnSave" | "styleSamples" | "saveStyle" | "memories" | "personNames">;
+  client: Pick<BrainClient, "styleSamples" | "saveStyle" | "personNames">;
   settings: Pick<BrainSettingsStore, "getState">;
   /** Ein Aufruf des Chat-Modells ohne Werkzeuge. */
   write: (system: string, prompt: string, signal: AbortSignal) => Promise<string>;
@@ -78,44 +73,37 @@ export class Learner {
     });
   }
 
+  /** Seit dem Merken nicht pausiert und nicht vergessen, auch nicht in einem anderen Fenster (Astra, E4-002). */
+  private stillWanted(noted: (s: LearnState) => boolean): boolean {
+    return this.o.settings.getState().memories.learn === true && noted(parseLearnState(this.storage.get()));
+  }
+
   /** Ein Modellaufruf; ist Privacy-Redact an, gehen nur Platzhalter raus und die Antwort bekommt die Werte zurück. */
-  private async ask(system: string, prompt: string): Promise<string> {
+  private async ask(system: string, prompt: string, wanted: () => boolean): Promise<string | undefined> {
     const r = this.o.settings.getState().redact;
-    if (!r.enabled) return this.o.write(system, prompt, this.abort.signal);
+    if (!r.enabled) return wanted() ? this.o.write(system, prompt, this.abort.signal) : undefined;
     const names = await this.o.client.personNames().catch(() => [] as string[]);
+    if (!wanted()) return undefined;
     const redactor = new Redactor({ names: [...names, ...r.names], kinds: new Set(r.kinds) });
     return redactor.restore(await this.o.write(system, redactor.redact(prompt).text, this.abort.signal));
   }
 
   /** Ein Schritt: höchstens ein Modellaufruf. Gibt zurück, was getan wurde (für Tests). */
-  async tick(): Promise<"off" | "idle" | "page" | "style"> {
+  async tick(): Promise<"off" | "idle" | "style"> {
     if (this.busy || this.o.settings.getState().memories.learn !== true || !this.o.canWrite()) return "off";
     this.busy = true;
     try {
-      let state = parseLearnState(this.storage.get());
-      const candidates = await this.o.client.learnCandidates(!state.seeded);
-      if (!state.seeded) this.storage.set((state = { ...state, seeded: true }));
-      // Was zu kurz ist, gilt als gelesen (ohne Aufruf).
-      for (const c of candidates) {
-        if (c.text.trim().length < LEARN_MIN_CHARS && state.pages[c.id]?.hash !== learnHash(c.text)) state = markLearned(state, c.id, c.text, this.now(), false);
-      }
-      const page = nextLearnPage(candidates, state, this.now());
-      if (page) {
-        const existing = await this.o.client.memories();
-        // Erst merken, dann rufen: schlägt der Aufruf fehl, wird dieselbe Fassung nicht jede Minute neu versucht.
-        this.storage.set((state = markLearned(state, page.id, page.text, this.now())));
-        const answer = await this.ask(LEARN_SYSTEM, learnPrompt(page, existing));
-        const found = parseMemorySuggestions(answer, existing);
-        await this.o.client.learnSave(page.id, found);
-        return "page";
-      }
-      this.storage.set(state);
+      const state = parseLearnState(this.storage.get());
       // Schreibproben nur holen, wenn der Stil überhaupt fällig sein kann (noch nie oder eine Woche her).
       if (state.style && this.now() - state.style.at < STYLE_REFRESH_MS) return "idle";
       const samples = await this.o.client.styleSamples();
       if (styleDue(state, samples, this.now())) {
-        this.storage.set(markStyle(state, samples, this.now()));
-        const style = parseStyle(await this.ask(STYLE_SYSTEM, stylePrompt(samples)));
+        const marked = markStyle(state, samples, this.now());
+        this.storage.set(marked);
+        const wanted = () => this.stillWanted((s) => s.style !== undefined && s.style.at === marked.style?.at);
+        const answer = await this.ask(STYLE_SYSTEM, stylePrompt(samples), wanted);
+        if (answer === undefined || !wanted()) return "off";
+        const style = parseStyle(answer);
         if (style) await this.o.client.saveStyle(style);
         return "style";
       }

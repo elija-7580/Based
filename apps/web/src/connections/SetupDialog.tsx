@@ -6,7 +6,7 @@ import { BasedButton, BasedDialog } from "@based/ui/astryx";
 import { AI_OPTION, aiSetting } from "../shell/ai.js";
 import { ConnectionIcon } from "./ConnectionIcon.js";
 import { STATE_LABEL } from "./model.js";
-import { setupStep, setupSteps, type SetupStep } from "./setup.js";
+import { servesStep, setupStep, setupSteps, type SetupStep } from "./setup.js";
 import type { ConnectionOffer, ConnectionItem } from "./sources.js";
 
 const titles = { mail: "Mail", calendar: "Calendar", models: "AI models" };
@@ -35,7 +35,7 @@ function SetupDialogContent({ items, offers, ai, state, onState, onPick, onClose
   const next = steps[index + 1];
   const previous = steps[index - 1];
   const enabled = step !== "models" || ai;
-  const existing = items.filter(item => setupStep(item) === step);
+  const existing = items.filter(item => servesStep(item, step));
   const available = offers.filter(item => setupStep(item) === step);
 
   return <BasedDialog key={step} open title={`${titles[step]} · ${index + 1} of ${steps.length}`}

@@ -16,7 +16,7 @@ function setup(turns: ScriptStep[][]) {
     chatList: () => call({ op: "list" }),
     chatCreate: (title) => call(title ? { op: "create", title } : { op: "create" }),
     chatLoad: (id) => call<ChatLoaded>({ op: "load", id }),
-    chatSave: (id, base, events: StoredChatEvent[], meta?: ChatMeta) => call(meta ? { op: "save", id, base, events, meta } : { op: "save", id, base, events }),
+    chatSave: (id, base, events: StoredChatEvent[], meta?: ChatMeta, expectedEvents?: number, revision?: string) => call({ op: "save", id, base, events, ...(meta ? { meta } : {}), ...(expectedEvents !== undefined ? { expectedEvents } : {}), ...(revision ? { revision } : {}) }),
     chatDelete: (id) => call({ op: "delete", id }),
     chatToolSpecs: () => call<ToolCatalog>({ op: "toolSpecs" }),
     chatTool: (name, input: JSONValue) => call({ op: "tool", name, input }),
@@ -525,6 +525,32 @@ describe("Modell und Sitzung eines Chats", () => {
     c.send("a private question");
     await until(() => asked.length > 0);
     expect(asked).toEqual(["local"]);
+  });
+
+  it("ein Abo-Modell liest nach dem Turn mit, ohne den Chat zu belegen, und bekommt die Antwort davor", async () => {
+    const { backend } = setup([[]]);
+    const choice: Choice = { kind: "chatgpt", model: "plan", ref: "chatgpt/plan" };
+    const seen: { previous: string | undefined; text: string }[] = [];
+    let release!: () => void;
+    const hold = new Promise<void>((r) => { release = r; });
+    backend.chatRename = async () => undefined as never;
+    const c = new ChatController({ backend, saveEveryMs: 1, config: config({
+      activeModel: () => choice, modelFor: () => ({ choice }), isLocal: () => false,
+      engine: async (_m: Choice, o: { policy: { mode: string } }) => new ScriptedEngine({ script: (r) => [{ text: r.system === "read" ? `${o.policy.mode}: found` : "Use Hetzner?" }] }),
+    }) });
+    c.hooks = { after: async (_turn, ctx) => {
+      if (seen.length) await hold;
+      seen.push({ previous: ctx.previous, text: await ctx.complete("read", "x") });
+      return [{ type: "memorySuggestion", id: "s" + seen.length }];
+    } };
+    c.send("Which server?");
+    await until(() => seen.length === 1);
+    c.send("Yes");
+    await until(() => c.answerText(2) !== undefined && !c.getState().running);
+    expect(seen).toEqual([{ previous: undefined, text: "plan: found" }]);
+    release();
+    await until(() => c.getState().events.filter((e) => e.type === "memorySuggestion").length === 2);
+    expect(seen[1]).toEqual({ previous: "Use Hetzner?", text: "plan: found" });
   });
 
   it("nach dem Bearbeiten beginnt die Sitzung eines Abo-Modells neu, sonst kennt es die verworfene Nachricht noch", async () => {

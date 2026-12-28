@@ -7,7 +7,7 @@ import { openNodeDatabase } from "@based/sync/node";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { StoreClient } from "./client.js";
 import { StoreHost } from "./host.js";
 import "./features.js"; // schon übersetzt, bevor die Uhr eines Tests läuft (der Host lädt ihn sonst erst im Test)
@@ -331,5 +331,55 @@ describe("Mehrere Tabs: ein Store-Tab, die anderen verbunden", () => {
     expect(out.some(([c, e]) => c === undefined && e.type === "outline")).toBe(true);
     relay.dispose();
     s.terminate();
+  });
+});
+
+describe("Mehrere Tabs: Wechsel und Suche (Astra E18)", () => {
+  it("E18-012: wer schon verbunden war, holt nach dem Wechsel den ganzen Stand", async () => {
+    const env = { locks: new FakeLocks(), bus: new FakeBus() };
+    const a = tab(env, "A");
+    const { homePageID } = await a.client.init({});
+    const b = tab(env, "B");
+    await b.client.init({});
+    const c = tab(env, "C");
+    await c.client.init({});
+    // Was A zuletzt schickte, erreicht C nicht mehr.
+    await a.client.command({ op: "rename", id: homePageID!, title: "Renamed late" });
+    (c.client as unknown as { set(p: object): void }).set({ titles: new Map(), outline: undefined });
+    a.link.close();
+    await settle(60);
+    expect(b.link.role).toBe("leader");
+    expect(c.link.role).toBe("follower");
+    expect(c.client.title(homePageID!)).toBe("Renamed late");
+    expect(pagesIn(c.client)).toContain(homePageID);
+  });
+
+  it("E18-020: eine Suche in einem Fenster bricht die im anderen nicht ab, nur die eigene ältere", async () => {
+    const env = { locks: new FakeLocks(), bus: new FakeBus() };
+    const a = tab(env, "A");
+    await a.client.init({});
+    const b = tab(env, "B");
+    await b.client.init({});
+    await a.client.command({ op: "createPage", title: "Garden plan" });
+    const old = a.client.search("gar");
+    const [inA, inB] = await Promise.all([a.client.search("garden"), b.client.search("garden")]);
+    expect(await old).toBeUndefined();
+    expect(inA?.hits.map((h) => h.title)).toEqual(["Garden plan"]);
+    expect(inB?.hits.map((h) => h.title)).toEqual(["Garden plan"]);
+  });
+
+  it("E18-021: nach dem Wechsel folgen Drive und Chatliste weiter", async () => {
+    const env = { locks: new FakeLocks(), bus: new FakeBus() };
+    const a = tab(env, "A");
+    await a.client.init({});
+    const b = tab(env, "B");
+    await b.client.init({});
+    await b.client.driveSnapshot();
+    await b.client.chatList();
+    const asked = vi.spyOn(b.client, "driveSnapshot"), chats = vi.spyOn(b.client, "chatList");
+    a.link.close();
+    await settle(60);
+    expect(b.link.role).toBe("leader");
+    expect([asked.mock.calls.length, chats.mock.calls.length]).toEqual([1, 1]);
   });
 });

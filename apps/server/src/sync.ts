@@ -182,6 +182,8 @@ const wireDeletion = (key: RecordKeyString, stamp: Stamp | undefined): WireDelet
 };
 
 export interface SyncServiceOptions {
+  /** `first` anbieten (docs/sync-protocol.md). Zurzeit aus: Geräte holen den ersten Abgleich wie vorher nur über `pull`. */
+  firstPull?: boolean;
   /** Speichern scheitert bzw. geht wieder (Protokoll). */
   onReadOnly?: ((readOnly: boolean) => void) | undefined;
   executesTasks?: boolean;
@@ -235,6 +237,7 @@ export class SyncService {
   private closed = false;
   /** Kennung dieses Starts (siehe `recordBoot`); fehlt, wenn die Datei beim Start nicht beschreibbar war. */
   readonly boot: string | undefined;
+  readonly firstPull: boolean;
   private readonly executesTasks: boolean;
   private readonly agentDeviceID: string | undefined;
   private readonly agentPinnedOnly: boolean;
@@ -263,6 +266,7 @@ export class SyncService {
   readonly writes: WriteRecovery;
 
   constructor(readonly db: SqlDatabase, opts: SyncServiceOptions = {}) {
+    this.firstPull = opts.firstPull === true;
     const ws = openWorkspace(db, { node: opts.node ?? "server", ...(opts.propertyRecords === undefined ? {} : { propertyRecords: opts.propertyRecords }) });
     this.executesTasks = !!opts.executesTasks;
     this.agentDeviceID = opts.agentDeviceID;
@@ -325,7 +329,7 @@ export class SyncService {
   info() {
     // ADR 0017 A2: was dieser Server zusätzlich kann. Ein Client nutzt es nur, wenn es hier steht; ohne das Feld
     // (ältere Server, Swift) schickt er dieselben Anfragen wie bisher.
-    return { protocol: this.protocol, seq: this.seq, oldestSeq: this.oldestSeq, ...(this.boot ? { boot: this.boot } : {}), sync: { maxPage: MAX_PAGE, pageBytes: true, gzip: true, runs: true, seen: true, first: true } };
+    return { protocol: this.protocol, seq: this.seq, oldestSeq: this.oldestSeq, ...(this.boot ? { boot: this.boot } : {}), sync: { maxPage: MAX_PAGE, pageBytes: true, gzip: true, runs: true, seen: true, ...(this.firstPull ? { first: true } : {}) } };
   }
 
   /** Push zusammenführen (Last-Writer-Wins). Ungestempelte Löschungen stempelt der Server beim Empfang. */

@@ -15,7 +15,7 @@ import type { Route } from "../shell/router.js";
 import type { StoreClient } from "../worker/client.js";
 import { useDeleteProject } from "./deleteProject.js";
 import { NewProject } from "./NewProject.js";
-import { lineSteps, onAxis, projectMap, type MapProject, type MapStep, type ProjectsWork } from "./mapSteps.js";
+import { inWindow, lineSteps, onAxis, projectMap, type MapProject, type MapStep, type ProjectsWork } from "./mapSteps.js";
 import "./workStage.css";
 
 export type StageView = "overview" | "timeline";
@@ -54,15 +54,11 @@ export function WorkStage({ client, snap, work, now, writable, view, focus, omit
   // Offen steht, wo etwas passiert; Ruhendes ist eine Zeile.
   const isOpen = (p: MapProject) => (p.status === "needs" || p.status === "running" || p.status === "queued") !== flipped.has(p.id);
   const all = (p: MapProject) => onNavigate(p.id ? { name: "project", id: p.id } : { name: "team", tab: "runs" });
-  // Der Schlüssel hält das Formular über den Moment, in dem das erste Projekt erscheint: neu aufgebaut fragte es nach ungesichertem Text.
   const form = adding ? <NewProject key="new-project" client={client} onClose={() => setAdding(false)} onOpen={(id) => { setAdding(false); onNavigate({ name: "project", id }); }} /> : null;
-  if (!map.length) return <section className="work-stage" aria-label="Projects" data-testid="home-flow">
-    {form}
-    {form ? null : <BasedEmpty title="No projects yet" description="Create one, or tell the main agent below what you want to get done."
-      {...(writable ? { action: { label: "New project", onClick: () => setAdding(true) } } : {})} />}
-  </section>;
   return <section className="work-stage" aria-label="Projects" data-testid="home-flow">
-    {view === "timeline" ? <Axis map={map} now={now} onStep={onStep} /> : <>
+    {/* Das Formular steht mit und ohne Projekte an derselben Stelle, sonst finge es beim ersten Projekt leer von vorn an (Astra, E1-003). */}
+    {!map.length ? form ? null : <BasedEmpty title="No projects yet" description="Create one, or tell the main agent below what you want to get done."
+      {...(writable ? { action: { label: "New project", onClick: () => setAdding(true) } } : {})} /> : view === "timeline" ? <Axis map={map} now={now} onStep={onStep} /> : <>
       <ul className="stage-tree">
         {map.map((p) => {
           // Ohne Projekt wächst die Liste sonst mit jedem Lauf: Offenes und nur das zuletzt Fertige (Elija 24.12.2026).
@@ -102,7 +98,7 @@ export function Axis({ map, now, onStep }: { map: readonly MapProject[]; now: nu
   const shown = (ms: number) => dateText(ms, { day: "numeric", month: "short" });
   const at = ((now - from) / (to - from)) * 100;
   // Elija 24.12.2026: Auf die Zeitachse gehören Projekte. Einzelne Läufe und Fragen ohne Projekt stehen in den Runs.
-  const groups = map.filter((p) => p.id).map((p) => ({ p, rows: onAxis(lineSteps(p.steps.filter((s) => !s.rowID || !!s.runID || !!s.span), 6), from, to, now) })).filter((g) => g.rows.length);
+  const groups = map.filter((p) => p.id).map((p) => ({ p, rows: onAxis(lineSteps(p.steps.filter((s) => inWindow(s, from, to, now)), 6), from, to, now) })).filter((g) => g.rows.length);
   return <div className="axis" data-testid="home-axis" style={{ "--days": DAYS, "--now": `${at}%` } as CSSProperties}>
     <div className="axis-nav" role="group" aria-label="Timeline range">
       <span className="t-meta" data-testid="axis-range">{shown(from)} – {shown(days[days.length - 1]!)}</span>

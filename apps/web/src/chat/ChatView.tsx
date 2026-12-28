@@ -4,7 +4,7 @@
 import { deviceDraft } from "../shell/composerDraft.js";
 import { composing } from "../shell/composing.js";
 import { EmptyDesk } from "../screens/Desk.js";
-import { ChatSchedule, NativeSchedule, NativeScheduleWait } from "./ChatSchedule.js";
+import { ChatSchedule, NativeSchedule, NativeScheduleWait, useScheduleForm } from "./ChatSchedule.js";
 import { useChatScroll } from "./useChatScroll.js";
 import { isGuest } from "../shell/guest.js";
 import { useModel } from "../ai/model.js";
@@ -28,7 +28,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { HStack } from "@astryxdesign/core/Layout";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { List, ListItem } from "@astryxdesign/core/List";
-import type { ChatInfo, CliSession, PermissionMode } from "@based/brain";
+import { soundsDecisive, type ChatInfo, type CliSession, type PermissionMode } from "@based/brain";
 import { BasedInlineName, BasedInlineStatus, BasedMenu, type BasedMenuItem, BasedButton, BasedChip, BasedField, BasedIconButton, BasedShowMore } from "@based/ui/astryx";
 import { drawEverything, StatusCircle } from "@based/ui";
 import { showMenu } from "@based/ui/native";
@@ -50,7 +50,7 @@ import { aiConfig, splitModelRef, type AiConfig, type ProviderKind } from "./aiC
 import { BrainChatContext, BrainComposerBar, brainEventsByTurn, CitationLink, TurnBrainExtras, useCitedText } from "../brain/BrainChatUI.js";
 import { brainChatOf } from "../brain/setup.js";
 import { AnswerHooksContext, AnswerMarkdown, ChatMessages, usageLine, type AnswerHooks, type MessageActions } from "./ChatMessages.js";
-import { RESEARCH_PREFIX, researchQuestion, type ChatController } from "./controller.js";
+import { EditLost, RESEARCH_PREFIX, researchQuestion, type ChatController } from "./controller.js";
 import { sameList, sameLists, useSame, useTranscript } from "./transcript.js";
 import { dismissViewContext, restoreViewContext, subscribeViewContext, viewContextState } from "./viewContext.js";
 import { keptDraft, keptEdit, useKeptDraft } from "./keptDraft.js";
@@ -117,6 +117,9 @@ export interface ChatRowActions {
   exportChat?: (c: ChatInfo) => void;
 }
 
+/** Die Chats sind noch nicht da: Sie laden, oder das ist gescheitert (`retry`). */
+export interface ChatListState { retry?: (() => void) | undefined }
+
 /** Suche über Titel und Kurzfassung (Odysseus durchsucht auch Inhalte; hier reicht, was die Liste schon hat). */
 export function matchChats(chats: readonly ChatInfo[], query: string): ChatInfo[] {
   const q = query.trim().toLowerCase();
@@ -124,7 +127,7 @@ export function matchChats(chats: readonly ChatInfo[], query: string): ChatInfo[
   return chats.filter((c) => (c.title || "New chat").toLowerCase().includes(q) || (c.summary ?? "").toLowerCase().includes(q));
 }
 
-export function ChatHistoryList({ client, chats, active = {}, current, onOpen, onDelete, onImport, extra, actions = {} }: { client: StoreClient; chats: readonly ChatInfo[]; /** Chats, in denen gerade gearbeitet wird. */ active?: Readonly<Record<string, "running" | "needs">>; current: string | undefined; onOpen: (id: string, message?: string) => void; /** Ohne: nur lesen. */ onDelete?: ((id: string) => void) | undefined; onImport?: () => Promise<number>; /** Weitere Gruppen unter den Chats (BSD-251: Gespräche aus Claude Code und Codex). */ extra?: React.ReactNode; actions?: ChatRowActions }) {
+export function ChatHistoryList({ client, chats, list, active = {}, current, onOpen, onDelete, onImport, extra, actions = {} }: { client: StoreClient; chats: readonly ChatInfo[]; list?: ChatListState | undefined; /** Chats, in denen gerade gearbeitet wird. */ active?: Readonly<Record<string, "running" | "needs">>; current: string | undefined; onOpen: (id: string, message?: string) => void; /** Ohne: nur lesen. */ onDelete?: ((id: string) => void) | undefined; onImport?: () => Promise<number>; /** Weitere Gruppen unter den Chats (BSD-251: Gespräche aus Claude Code und Codex). */ extra?: React.ReactNode; actions?: ChatRowActions }) {
   const [query, setQuery] = useState("");
   // Die Suche ist ein Zeichen in der ersten Überschrift; das Feld kommt erst, wenn man sucht (Elijá 26.12.2026).
   const [searching, setSearching] = useState(false);
@@ -140,7 +143,7 @@ export function ChatHistoryList({ client, chats, active = {}, current, onOpen, o
   const search = useChatSearch(client, query, false, undefined, attempt);
   const runs = useSyncExternalStore(client.subscribe, client.getState).agents?.runs;
   const importer = <>{extra}{onImport ? <ImportOldChats onImport={onImport} /> : null}</>;
-  if (chats.length === 0) return <><p className="t-desc chat-history-empty">No chats yet.</p>{importer}</>;
+  if (chats.length === 0) return <>{list?.retry ? <LoadProblem what="your chats" retry={list.retry} /> : <p className="t-desc chat-history-empty" role={list ? "status" : undefined}>{list ? "Loading chats…" : "No chats yet."}</p>}{importer}</>;
   const { pinned, recent, agent } = groupChats(held.current ? chats.map((c) => (c.id === held.current!.id ? { ...c, updatedAt: held.current!.updatedAt, pinned: held.current!.pinned } : c)) : chats, runs ?? [], current);
   // Der offene Chat steht immer in der Liste, auch wenn er weiter hinten liegt
   const reach = (list: readonly ChatInfo[], least: number) => Math.max(least, list.findIndex((c) => c.id === current) + 1);
@@ -216,6 +219,7 @@ export interface ChatViewProps {
   /** Alte Transkripte übernehmen; gibt die Zahl neuer Chats zurück. */
   onImport?: () => Promise<number>;
   chats: readonly ChatInfo[];
+  list?: ChatListState | undefined;
   mode: "panel" | "page";
   /** Das Panel ist von selbst da (Bereichswechsel, Start): das Eingabefeld holt sich den Fokus erst, wenn man hier etwas anfasst. */
   quiet?: boolean;
@@ -227,7 +231,7 @@ export interface ChatViewProps {
 /** iPhone-App: was im Bereich Chat dastand, als man ihn zuletzt verließ, und zu welchem Eintrag im Verlauf es gehört. */
 let left: { route: Route; pane: ChatPane; fromList: boolean } | undefined;
 
-export function ChatView({ client, history, controller, chats, mode, quiet = false, onClose, onToggleMode, onImport, config = aiConfig() }: ChatViewProps) {
+export function ChatView({ client, history, controller, chats, list, mode, quiet = false, onClose, onToggleMode, onImport, config = aiConfig() }: ChatViewProps) {
   const s = useSyncExternalStore(controller.subscribe, controller.getState);
   const ai = useSyncExternalStore(config.subscribe, config.getState);
   const [comparing, setComparing] = useState(false);
@@ -247,9 +251,7 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
   const [cli, setCli] = useState<{ session: CliSession; connection: CodingConnection }>();
   const t = useTranscript(s.events);
   const sources = useSame(useMemo(() => answerSources(t.items), [t]), sameList);
-  const [scheduled, setScheduled] = useState<string>(), [scheduledIn, setScheduledIn] = useState<string>();
-  /** Je Aufruf ein frisches Formular, sonst stünde noch der Text der vorigen Nachricht darin. */
-  const asked = useRef(0);
+  const planner = useScheduleForm(), scheduled = planner.form, [scheduledIn, setScheduledIn] = useState<string>();
   const [jump, setJump] = useState<{ id: string; message?: string }>();
   const reading = pane === "chat" && !cli && !s.loading;
   const { messages, away, latest, settle } = useChatScroll(s.chatID, reading, !!jump?.message, t.items, s.approvals.length > 0);
@@ -285,7 +287,7 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
     if (!ready || !destination) return;
     if (!destination.id) {
       // Zurück auf einen Schritt, in dem noch kein Chat offen war.
-      if (from?.id && !destination.projectID && controller.getState().chatID) controller.newChat();
+      if (from?.id && !destination.projectID && controller.getState().chatID) controller.freshChat();
       return;
     }
     // Zurück und Vor führen auf den Chat aus der Adresse; steht er schon da, bleibt er, wie er ist.
@@ -375,10 +377,12 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
     return false;
   };
   /** Die Änderung, die gerade gespeichert wird: was im Feld davon abweicht, kam danach. */
-  const sent = useRef<{ chatID: string | undefined; text: string }>(undefined);
+  const sent = useRef<{ chatID: string | undefined; text: string; /** Die Nachricht gibt es nicht mehr: Der ganze Text bleibt. */ lost?: boolean }>(undefined);
+  /** Beim Löschen des Chats gesendet: Der Text gehört danach in den neuen. */
+  const orphan = useRef("");
   const onDraft = (text: string) => {
     typed.current = text; setDraft(text); brain?.setDraft(text);
-    const n = controller.getState().editing, asked = n !== undefined && controller.getState().chatID === s.chatID ? askedAt(n, true) : undefined;
+    const asked = controller.getState().chatID === s.chatID ? controller.editedMessage : undefined;
     if (asked) keptEdit(s.chatID, asked).write(text === asked.text ? "" : text);
   };
   // Skills als Vorlagen im Slash-Menü: bei jedem Öffnen frisch aus dem Agent Brain.
@@ -397,14 +401,14 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
   const schedule = (text: string) => {
     if (isGuest() || status.state === "readonly") return toast.show("Scheduling needs a writable workspace.");
     const command = parseChatCommand(text);
-    asked.current++;
-    setScheduledIn(s.chatID);
-    setScheduled(command?.name === "schedule" ? command.arg : researchQuestion(text) ?? text.trim());
+    planner.open(command?.name === "schedule" ? command.arg : researchQuestion(text) ?? text.trim(), () => setScheduledIn(s.chatID));
   };
   /** Das Formular ist offen und gehört hierher. Sonst wartet es verborgen: Was darin steht, ginge mit ihm verloren. */
   const scheduling = scheduled !== undefined && scheduledIn === s.chatID;
   // Die Rückfrage zu privaten Angaben gilt dem Chat, in dem sie gestellt wurde.
   useEffect(() => () => brain?.dismissPrivacyCheck(), [brain, s.chatID]);
+  /** Die letzte Antwort ist gescheitert: „/retry“ geht denselben Weg wie der Knopf daneben und behält, was schon getan ist. */
+  const lastFailed = lastItem?.kind === "assistant" && ((!!lastItem.turn.error && !lastItem.turn.stopped) || unfinished);
   const lastUser = t.items.filter((i) => i.kind === "user").length;
   const exportChat = useCallback(async (c: { id: string; title: string }) => {
     const events = await controller.eventsOf(c.id);
@@ -429,10 +433,14 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
   const cancelEdit = () => { sent.current = undefined; fillComposer(inputID, ""); controller.cancelEdit(); };
   // Was vor dem Bearbeiten im Feld stand, kommt danach zurück.
   useKeptDraft(s.chatID, inputID, s.editing !== undefined || s.loading, cli ? "cli" : pane,
-    () => sent.current && sent.current.chatID === s.chatID && typed.current !== sent.current.text ? typed.current.trim() : "");
+    () => sent.current && sent.current.chatID === s.chatID && (sent.current.lost || typed.current !== sent.current.text) ? typed.current.trim() : "");
   const report = (p: Promise<unknown>) => void p.catch((e: unknown) => toast.show(e instanceof Error ? e.message : String(e)));
   const deleteChat = (id: string) => report(controller.remove(id).then(({ step, open }) => {
     deviceDraft(draftKeyOf(id)).leaveDevice();
+    const text = orphan.current;
+    orphan.current = "";
+    // Das Feld des neuen Chats gibt es erst nach dem nächsten Zeichnen.
+    if (open && text) requestAnimationFrame(() => { if (!controller.getState().chatID && !typed.current.trim()) fillComposer(inputID, text); });
     if (step) chatDeleted(step, open ? () => void controller.open(id) : undefined, async () => (await controller.remove(id)).step);
   }));
   const rowActions: ChatRowActions = {
@@ -454,18 +462,22 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
   };
   /** „Save as skill…“: das Modell schreibt einen Entwurf, der Mensch prüft ihn im Dialog. */
   const skillRun = useRef(0);
+  const [skillIn, setSkillIn] = useState<string>();
   const draftSkill = async (ordinal: number, shown?: string) => {
     // Zwei Entwürfe zugleich: Der zuletzt verlangte zählt, ein später Rest überschreibt ihn nicht.
-    const run = ++skillRun.current;
+    const run = ++skillRun.current, chat = s.chatID;
     const user = controller.userText(ordinal) ?? "";
     const answer = shown ?? controller.answerText(ordinal) ?? "";
     toast.show("Drafting a skill from this answer…");
     const write = await controller.maskedWrite({ redacted: controller.getState().events.some((e) => e.type === "redaction") });
     const text = await write(SKILL_DRAFT_SYSTEM, skillDraftPrompt(researchQuestion(user) ?? user, answer), new AbortController().signal).catch((e: unknown) => { if (run !== skillRun.current) return undefined; throw e; });
     if (run !== skillRun.current || text === undefined) return;
-    toast.show(undefined);
+    // Wer inzwischen woanders schreibt, bekommt kein Fenster darüber: Der Entwurf wartet in seinem Chat.
+    toast.show(controller.getState().chatID === chat ? undefined : "Your skill draft is ready in the chat it came from.");
+    setSkillIn(chat);
     setSkillDraft(parseSkillDraft(text, researchQuestion(user) ?? user));
   };
+  const fork = (ordinal?: number) => report(controller.fork(ordinal).then((r) => { if (r && !r.opened) toast.show("The copy is in your chats."); }));
   const saveAsPage = async (ordinal: number, shown?: string) => {
     const r = await controller.saveAnswerAsPage(ordinal, shown);
     toast.show(`Saved as page “${r.title}” in Private.`);
@@ -483,13 +495,13 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
         if (cmd.arg) return false; // Normal submit path, including approval and privacy checks.
         toast.show("Describe what to build after /artifact, for example /artifact a travel budget calculator.");
         break;
-      case "new": step({ name: "chat" }); controller.newChat(); setCli(undefined); setPane("chat"); break;
-      case "retry": if (lastUser) report(controller.rewrite(lastUser, "again")); else toast.show("No answer to write again."); break;
+      case "new": step({ name: "chat" }); controller.freshChat(); setCli(undefined); setPane("chat"); break;
+      case "retry": if (lastUser) report(lastFailed ? controller.retry() : controller.rewrite(lastUser, "again")); else toast.show("No answer to write again."); break;
       case "shorter": case "simpler": if (lastUser) report(controller.rewrite(lastUser, cmd.name)); else toast.show("No answer to rewrite."); break;
       // Das Feld leert sich nach dem Befehl; die Nachricht kommt danach hinein.
       case "edit": if (lastUser) setTimeout(() => startEdit(lastUser), 0); else toast.show("No message to edit."); break;
       case "compact": needsChat(() => report(controller.compact().then((n) => toast.show(n ? `Summarized ${n} ${n === 1 ? "turn" : "turns"}. Based now works from the summary.` : "Nothing new to summarize.")))); break;
-      case "fork": needsChat(() => report(controller.fork())); break;
+      case "fork": needsChat(() => fork()); break;
       case "rename": needsChat(() => (cmd.arg ? report(controller.rename(cmd.arg)) : setRenaming({ id: s.chatID!, title: info?.title ?? title, at: "title" }))); break;
       case "pin": needsChat(() => report(controller.setPinned(!info?.pinned).then(() => toast.show(info?.pinned ? "Unpinned." : "Pinned to the top of your chats.")))); break;
       case "export": needsChat(() => report(exportChat({ id: s.chatID!, title }))); break;
@@ -512,7 +524,7 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
       case "remember":
         if (!brain) toast.show("Memories need the Agent Brain. Turn it on in Settings → Skills & memories.");
         else if (!cmd.arg) toast.show("Write what Based should remember after /remember.");
-        else brain.client.saveMemory({ title: memoryTitle(cmd.arg), kind: "Notes", body: brain.memoryWithSource(cmd.arg) }).then(() => toast.show("Remembered. Based uses this in every chat."), (e: unknown) => {
+        else brain.client.saveOwn({ title: memoryTitle(cmd.arg), kind: soundsDecisive(cmd.arg) ? "Decision" : "Notes", body: brain.memoryWithSource(cmd.arg) }).then(() => toast.show("Remembered. Based uses this in every chat."), (e: unknown) => {
           toast.show(e instanceof Error ? e.message : String(e));
           // Nicht gespeichert: der Text kommt zurück, wenn inzwischen nichts anderes dasteht.
           if (!typed.current && controller.getState().chatID === s.chatID) fillComposer(inputID, text);
@@ -599,10 +611,11 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
     const cmd = parseChatCommand(written);
     const text = cmd?.name === "research" && cmd.arg ? RESEARCH_PREFIX + cmd.arg : written;
     if (parseChatCommand(text)?.name === "schedule") { slash.dismiss(); schedule(text); return false; }
-    const editing = s.editing === undefined ? undefined : askedAt(s.editing);
+    const editing = s.editing === undefined ? undefined : controller.editedMessage ?? askedAt(s.editing);
     if (runCommand(text)) { if (editing) keptEdit(s.chatID, editing).write(""); return; }
     if (status.state === "readonly") { toast.show("This workspace is read-only."); return false; }
     if (config.needsApproval()) return false;
+    if (controller.deleting) { orphan.current = written; toast.show("This chat is being deleted. Your text moves to a new one."); return false; }
     if (s.editing !== undefined && s.running) { toast.show("Based is still answering. Send your edit when it’s done."); return false; }
     // BSD-184: Privacy-Check (opt-in) – mit Treffern erst wählen lassen.
     // Eine Recherche läuft immer über das eingestellte Modell, nicht über das je Aufgabe gewählte.
@@ -610,28 +623,36 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
     // Eine bearbeitete Nachricht bleibt im Feld, bis die neue Fassung gespeichert ist.
     if (s.editing !== undefined) {
       sent.current = { chatID: s.chatID, text: written };
-      return controller.sendEdit(text, brain?.captureSend(text)).then(() => { if (editing) keptEdit(s.chatID, editing).write(""); });
+      return controller.sendEdit(text, brain?.captureSend(text)).then(() => { if (editing) keptEdit(s.chatID, editing).write(""); }, (e: unknown) => {
+        // Die Nachricht gibt es nicht mehr. Der Text bleibt im Feld und geht beim nächsten Senden als neue hinaus.
+        if (e instanceof EditLost && sent.current) {
+          sent.current.lost = true;
+          if (editing) keptEdit(s.chatID, editing).write("");
+          controller.cancelEdit();
+        }
+        throw e;
+      });
     }
     void controller.send(text, brain?.captureSend(text));
   };
   /** Das Feld der iPhone-App leert sich sofort: Scheitert das Bearbeiten, kommt der Text zurück. Steht dort schon anderes, holt ihn „Edit message“. */
   const submitNative = (text: string): false | void => {
-    const editing = s.editing, asked = editing === undefined ? undefined : askedAt(editing);
+    const editing = s.editing, asked = editing === undefined ? undefined : controller.editedMessage ?? askedAt(editing);
     const job = submit(text);
     if (!(job instanceof Promise)) return job;
     report(job.catch((e: unknown) => {
-      if (asked) keptEdit(s.chatID, asked).write(text);
-      const now = controller.getState();
-      if (now.chatID === s.chatID && now.editing === editing && !typed.current.trim()) fillComposer(inputID, text);
+      const now = controller.getState(), lost = e instanceof EditLost;
+      if (asked && !lost) keptEdit(s.chatID, asked).write(text);
+      if (now.chatID === s.chatID && (lost || now.editing === editing || controller.editedMessage?.at === asked?.at) && !typed.current.trim()) fillComposer(inputID, text);
       throw e;
     }));
   };
-  const startNew = () => { step({ name: "chat" }); controller.newChat(); setCli(undefined); setPane("chat"); };
+  const startNew = () => { step({ name: "chat" }); controller.freshChat(); setCli(undefined); setPane("chat"); };
   // Create → „New AI chat“ fängt immer einen neuen an, statt im letzten weiterzuschreiben (Astra, 27.12.2026, M209).
   useCreateIntent("chat", () => { if (!nothingNew) startNew(); }, ready && mode === "page");
   const resumable = !!agents && !ownedByRun && writable;
   const messageActions: MessageActions = { ...(writable ? { schedule } : {}), busy: s.running || !!s.compacting || !writable, edit: startEdit, rewrite: (n, kind, shown) => { if (held(n)) report(controller.rewrite(n, kind, shown)); },
-    ...(writable ? { fork: (n: number) => { if (held(n)) report(controller.fork(n)); }, savePage: (n: number, shown?: string) => { if (held(n)) report(saveAsPage(n, shown)); }, ...(brain ? { saveSkill: (n: number, shown?: string) => { if (held(n)) report(draftSkill(n, shown)); } } : {}) } : {}) };
+    ...(writable ? { fork: (n: number) => { if (held(n)) fork(n); }, savePage: (n: number, shown?: string) => { if (held(n)) report(saveAsPage(n, shown)); }, ...(brain ? { saveSkill: (n: number, shown?: string) => { if (held(n)) report(draftSkill(n, shown)); } } : {}) } : {}) };
   const moreItems: BasedMenuItem[] = [
     ...(!cli && pane === "chat" ? [
       { label: "Compare models…", description: "One question, two answers side by side", disabled: s.loading || s.running, onSelect: () => setComparing(true) },
@@ -647,7 +668,7 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
   };
   const extras = client.getState().status.state !== "readonly" ? <><ConnectedDevices /><PrivateActions client={client} /></> : null;
   const manageSchedule = (id?: string) => {
-    setScheduled(undefined);
+    planner.close();
     onClose?.();
     const target = { name: "team", tab: "routines", ...(id ? { item: id } : {}) } as const;
     if (history) history.navigate(target);
@@ -658,7 +679,7 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
     <BrainChatContext.Provider value={brain}>
     <ArtifactWorkspace history={history} markdown={text => <AnswerMarkdown text={text} streaming={false} />} client={client} scope={s.chatID ?? ""} sources={showHistory || cli || s.loading ? [] : sources} inputID={s.editing === undefined ? inputID : undefined}>
     <section ref={view} className="chat-view chat-page" aria-label="Chat with Based" data-testid="chat-page">
-      {showHistory ? <NativeChats client={client} chats={chats} active={s.active} current={s.chatID} actions={rowActions} onOpen={(id, message) => { setFromList(true); openHit(id, message); }} onRename={(name, id) => controller.rename(name, id)} onDelete={deleteChat}
+      {showHistory ? <NativeChats client={client} chats={chats} list={list} active={s.active} current={s.chatID} actions={rowActions} onOpen={(id, message) => { setFromList(true); openHit(id, message); }} onRename={(name, id) => controller.rename(name, id)} onDelete={deleteChat}
         onNew={() => { setFromList(true); startNew(); }} onImport={onImport && (() => report(onImport().then((n) => toast.show(n === 0 ? "No old chats found." : `Imported ${n} chat${n === 1 ? "" : "s"}.`))))} onCli={(session, connection) => { setCli({ session, connection }); setPane("chat"); }} />
         : cli ? <NativeCliChat session={cli.session} connection={cli.connection} onBack={() => { setCli(undefined); setPane("history"); }} />
         : <NativeConversation key={draftKey} client={client} controller={controller} config={config} s={s} items={t.items} title={title} draftKey={draftKey} inputID={inputID} brain={brain} brainEvents={brainEvents} actions={messageActions} resumable={resumable} writable={writable} model={modelState} settled={ai.loaded}
@@ -666,12 +687,13 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
           more={[...(info ? [{ label: "Rename…", onSelect: () => setRenaming({ id: info.id, title, at: "title" }) }, { label: info.pinned ? "Unpin" : "Pin to top", onSelect: () => rowActions.pin?.(info) }, { label: "Copy link", onSelect: () => rowActions.copyLink?.(info) }, { label: "Export as Markdown", onSelect: () => rowActions.exportChat?.({ ...info, title }) }, {}] : []), ...moreItems, ...(info ? [{}, { label: "Delete chat", danger: true, onSelect: () => { deleteChat(info.id); if (fromList) setPane("history"); } }] : [])]}
           submit={submitNative} again={submitRequest} onDraft={onDraft} onRetry={() => report(controller.retry())} onOpen={openHit} onSettings={openModelSettings} onSchedule={schedule} onCancelEdit={cancelEdit} onNew={nothingNew ? undefined : startNew} onChats={() => { setFromList(true); setPane("history"); }} fromList={fromList}
           onProject={(projectID) => history?.navigate({ name: "chat", projectID })} jump={jump?.message && jump.id === s.chatID && !s.loading ? jump.message : undefined} onJumped={() => setJump(undefined)} onGithub={(text) => setGithub((g) => ({ text, n: g.n + 1 }))} extras={extras} />}
-      {scheduling && !agents && !loadError ? <NativeScheduleWait close={() => setScheduled(undefined)} /> : null}
-      {scheduling && agents ? <NativeSchedule client={client} writable={writable} snap={agents} initial={scheduled} close={() => setScheduled(undefined)} manage={manageSchedule} /> : null}
+      {scheduling && !agents && !loadError ? <NativeScheduleWait close={planner.close} /> : null}
+      {scheduling && agents ? <NativeSchedule client={client} writable={writable} snap={agents} initial={scheduled.text} close={planner.close} manage={manageSchedule} /> : null}
       {renaming?.at === "title" ? <NativeChatName title={renaming.title} onSave={saveName} onClose={endRename} /> : null}
-      {skillDraft ? <NativeSkill draft={skillDraft} onSave={saveSkill} onClose={() => setSkillDraft(undefined)} /> : null}
+      {skillDraft && skillIn === s.chatID ? <NativeSkill draft={skillDraft} onSave={saveSkill} onClose={() => setSkillDraft(undefined)} /> : null}
       {comparing && <CompareDialog controller={controller} config={config} close={() => setComparing(false)} settings={() => { setComparing(false); chatSettings(); }} />}
       <GithubReview text={github.text} request={github.n + githubOpen} />
+      {planner.confirm}
       {toast.node}
     </section>
     </ArtifactWorkspace>
@@ -706,9 +728,9 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
         </span>
       </header>
       {scheduling && !agents && !loadError && <BasedInlineStatus message="Loading routines…"
-        action={<BasedButton variant="ghost" label="Cancel" onClick={() => setScheduled(undefined)} />} />}
-      {scheduled !== undefined && agents && <div className={scheduling && writable ? "chat-fill" : undefined} hidden={!scheduling || !writable}><ChatSchedule key={asked.current} client={client} snap={agents} initial={scheduled}
-        close={() => setScheduled(undefined)} manage={manageSchedule} /></div>}
+        action={<BasedButton variant="ghost" label="Cancel" onClick={planner.close} />} />}
+      {scheduled !== undefined && agents && <div className={scheduling && writable ? "chat-fill" : undefined} hidden={!scheduling || !writable}><ChatSchedule key={scheduled.n} held={planner.held} client={client} snap={agents} initial={scheduled.text}
+        close={planner.close} manage={manageSchedule} /></div>}
       {comparing && <CompareDialog controller={controller} config={config} close={() => setComparing(false)} settings={() => { setComparing(false); chatSettings(); }} />}
       <div className="chat-body">
         {mode === "page" && !showSettings && !historyToggle ? (
@@ -717,12 +739,12 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
           sideShown ? (
             <AreaSidebar label="Chats">
               <div className="chat-side chat-side-area" data-testid="chat-side">
-                <ChatHistoryList client={client} chats={chats} active={s.active} current={cli ? undefined : s.chatID} onOpen={openHit} onDelete={writable ? deleteChat : undefined} extra={cliList()} actions={rowActions} {...(onImport ? { onImport } : {})} />
+                <ChatHistoryList client={client} chats={chats} list={list} active={s.active} current={cli ? undefined : s.chatID} onOpen={openHit} onDelete={writable ? deleteChat : undefined} extra={cliList()} actions={rowActions} {...(onImport ? { onImport } : {})} />
               </div>
             </AreaSidebar>
           ) : (
             <aside className="chat-side" aria-label="Chats" data-testid="chat-side">
-              <ChatHistoryList client={client} chats={chats} active={s.active} current={cli ? undefined : s.chatID} onOpen={openHit} onDelete={writable ? deleteChat : undefined} extra={cliList()} actions={rowActions} {...(onImport ? { onImport } : {})} />
+              <ChatHistoryList client={client} chats={chats} list={list} active={s.active} current={cli ? undefined : s.chatID} onOpen={openHit} onDelete={writable ? deleteChat : undefined} extra={cliList()} actions={rowActions} {...(onImport ? { onImport } : {})} />
             </aside>
           )
         ) : null}
@@ -731,7 +753,7 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
             <div className="chat-scroll" tabIndex={-1} role="region" aria-label="Chat settings"><AiSettingsSection config={config} compact={compact} {...(setupKind ? { initialKind: setupKind } : serverMissing && preferred ? { initialKind: preferred } : {})} /></div>
           ) : showHistory ? (
             <div className="chat-scroll">
-              <ChatHistoryList client={client} chats={chats} active={s.active} current={cli ? undefined : s.chatID} onOpen={openHit} onDelete={writable ? deleteChat : undefined} extra={cliList(() => setPane("chat"))} actions={rowActions} {...(onImport ? { onImport } : {})} />
+              <ChatHistoryList client={client} chats={chats} list={list} active={s.active} current={cli ? undefined : s.chatID} onOpen={openHit} onDelete={writable ? deleteChat : undefined} extra={cliList(() => setPane("chat"))} actions={rowActions} {...(onImport ? { onImport } : {})} />
             </div>
           ) : cli ? (
             <CliChatView session={cli.session} connection={cli.connection} />
@@ -779,7 +801,7 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
               ) : null}
               {loadError}
               {brain ? <BrainComposerBar brain={brain} onDecided={() => setSubmitRequest((n) => n + 1)} onUseLocal={useLocal} /> : null}
-              {s.compacting ? <BasedInlineStatus message="Summarizing earlier messages…" action={<BasedButton variant="ghost" label="Stop" onClick={() => controller.stop()} />} /> : null}
+              {s.compacting ? <BasedInlineStatus message="Summarizing earlier messages…" action={<BasedButton variant="ghost" label="Stop" onClick={() => controller.stopCompacting()} />} /> : null}
             </>
           )}
           {!cli && (
@@ -847,7 +869,8 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
         </div>
         <ArtifactDock />
       </div>
-      <SaveSkillDialog draft={skillDraft} onClose={() => setSkillDraft(undefined)} onSave={saveSkill} />
+      <SaveSkillDialog draft={skillIn === s.chatID ? skillDraft : undefined} onClose={() => setSkillDraft(undefined)} onSave={saveSkill} />
+      {planner.confirm}
       {toast.node}
     </section>
     </ArtifactWorkspace>
