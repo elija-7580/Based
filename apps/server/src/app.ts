@@ -491,7 +491,7 @@ export function createApp(opts: AppOptions): App {
 
   // MARK: Sync v2 (docs/sync-protocol.md). Gäste (Geräte-Token, Access-Link) sehen nur ihren Bereich (docs/sharing.md).
   // BSD-243: `agents.runsOnServer` – Zeitpläne laufen auch bei geschlossener App (Modell auf dem Server eingerichtet).
-  router.add("GET", "/sync/v2/info", ({ url }) => json({ ...sync.info(), ...(url.searchParams.has("boot") && sync.restoredSince(url.searchParams.get("boot")!, intParam(url, "at", 0)) ? { restored: true } : {}), assets: { maxBytes: assets.maxBytes, chunkBytes: ASSET_CHUNK_LIMIT }, agents: { runsOnServer: scheduler.executes || !!opts.agentPinnedOnly } }), { access: "shared" });
+  router.add("GET", "/sync/v2/info", ({ url, caller }) => json({ ...sync.info(isOwner(caller)), ...(url.searchParams.has("boot") && sync.restoredSince(url.searchParams.get("boot")!, intParam(url, "at", 0)) ? { restored: true } : {}), assets: { maxBytes: assets.maxBytes, chunkBytes: ASSET_CHUNK_LIMIT }, agents: { runsOnServer: scheduler.executes || !!opts.agentPinnedOnly } }), { access: "shared" });
   /** Kennung des Serverstarts, nur auf Wunsch (`boot=1`): ältere Clients bekommen dieselbe Antwort wie immer. */
   const bootFor = (url: URL) => sync.boot && url.searchParams.get("boot") === "1" ? { boot: sync.boot } : {};
   router.add("GET", "/sync/v2/pull", ({ url, caller, req }) =>
@@ -918,27 +918,11 @@ export function createApp(opts: AppOptions): App {
     return json({ ok: true });
   });
 
-  // MARK: Sync v1 (nur für sehr alte Apps)
-  router.add("GET", "/sync/pull", ({ url, req }) =>
-    handle(() => {
-      sameProtocol(req);
-      const raw = url.searchParams.get("since");
-      let since;
-      if (raw) {
-        const v = (() => {
-          try {
-            return JSON.parse(raw) as unknown;
-          } catch {
-            throw new BadRequest("since must be a JSON stamp");
-          }
-        })() as { millis?: unknown; counter?: unknown; node?: unknown };
-        if (typeof v?.millis !== "number" || typeof v.counter !== "number" || typeof v.node !== "string") throw new BadRequest("since must be a JSON stamp");
-        since = { millis: v.millis, counter: v.counter, node: v.node };
-      }
-      return json(sync.pullV1(since));
-    }),
-  );
-  router.add("POST", "/sync/push", ({ body, req }) => handle(() => (sameProtocol(req), json(sync.pushV1(parseJSON(body))))), { bodyLimit: LARGE_BODY_LIMIT });
+  // MARK: Sync v1 (abgeschaltet)
+  // Kannte weder Löschstempel noch die Prüfungen von v2. Die Pfade bleiben, damit eine sehr alte App erfährt, was zu tun ist.
+  const tooOld = () => error("This version of Based is too old to sync with this server. Update Based to keep syncing.", 426);
+  router.add("GET", "/sync/pull", tooOld);
+  router.add("POST", "/sync/push", tooOld);
 
   // MARK: MCP (Streamable HTTP, zustandslos: pro Anfrage ein Server + Transport, JSON-Antworten)
   router.add(

@@ -115,7 +115,7 @@ push, like on a `426`: nothing is sent or pulled, cursors stay, local changes wa
 
 `seq` is the server's latest change number. `oldestSeq` (BSD-104, 0 or missing = nothing compacted): tombstones
 up to this number may have been removed. A client whose `pulled` is above 0 but below `oldestSeq` pulls everything
-again (`after=0`) after pushing its own changes, and then deletes the records the server no longer has (except
+again (`after=0`) after pushing its own changes (except those in something deleted meanwhile, see below), and then deletes the records the server no longer has (except
 ones changed locally during that sync and rows it can't decode). Clients treat a failing `info` as `oldestSeq = 0`, unless they already know a `boot` of this server (see below).
 
 `boot` (optional, TS server, 22 Dec 2026) names the current start of the server. Every start adds a row
@@ -131,6 +131,8 @@ they come from the start it just checked. Clients that don't send it get the sam
 server without the field (older TypeScript servers, the Swift server) gets exactly the base requests
 (`limit=500`, no `bytes`, uncompressed bodies). Clients treat a failing `info` as "no capabilities".
 
+- `whole` (28 Dec 2026): this access sees the whole workspace, so what a full pull lacks is gone on the server. Guests
+  and members with single shares don't get it (see "Deleted while a device was away").
 - `pageBytes`: `pull` accepts `bytes=<n>`. `maxPage`: the largest `limit` the server honours.
 - `runs`: the server knows the "Runs" database, so its routines ignore those rows. Without it the app writes no run rows
   (an older server would treat each row as a new database row and fire "a row is created" routines); it adds them
@@ -165,6 +167,10 @@ takes those copies even though its own stamp is larger (same content, server sta
 future stamp and ignore later edits of other devices to that record. Clients that don't know the field ignore it.
 The server remembers the receive stamp it gave (own table `server_restamped`): if the same change arrives again because
 the reply got lost, it gets the same stamp and doesn't override what others wrote in between.
+Since 28 Dec 2026 this includes deletions: `restamped` names the key and `deleted` carries the server's stamp. The
+client writes that stamp into its own tombstone (only if it is still the deletion it sent), otherwise it would refuse
+every later edit of that record until its future stamp has passed. If the deletion lost, `newer` has the server's
+version and the client takes it. Older clients ignore both.
 
 `seen` (optional, 26 Dec 2026) is a third field of the body: for a block changed on this device, the stamps of the
 server versions it knows. The reply then may carry `unseen`:
@@ -333,6 +339,17 @@ ignore them.
   `meta sync.v2.fullPullOwed = 1` is set, and each session repeats the full pull once until one arrives completely
   readable. After a full pull `pulled` is never below `oldestSeq` (the server's newest change may have been a
   tombstone that is gone by now).
+- **Deleted while a device was away.** The server forgets deletions after 90 days. When `pulled` is below `oldestSeq`
+  and own changes wait, the client first reads the keys the server still has (`pull?after=0`, nothing is applied), if
+  `info.sync.whole` is set. A waiting change is held back when it is, or lies inside, something the server once had
+  and no longer has. "Once had" means: its log entry came from the server or was already pushed, or its base state
+  was confirmed. The topmost such page, database or text is one question; everything in it stays on the device, is
+  not pushed and is not removed by the full pull (`meta sync.v2.goneOnServer`, tests in
+  `apps/server/test/long-away.test.ts`). The app asks after the full pull is complete: keep (everything in it is
+  stamped anew and pushed) or delete here. If another device brings a page back in the meantime, the question goes
+  away and last writer wins as usual. New pages and edits elsewhere are pushed as always. Limits: a changed view or
+  column that was deleted while its database still exists counts as new, and so do blocks from a single change of more
+  than 2,000 records; without `whole` or with an incomplete reply the old behavior stays (push, then full pull).
 - **Normal pull: what could not be read is fetched again.** If a page has an entry the device can't read, or
   `unreadable`/`incomplete` from the server, the cursor still moves on, but the range `{after, next}` of that page
   is kept in `meta sync.v2.pullSkipped` (merged, at most 200 ranges). The first round of every session (so: after an
@@ -397,7 +414,7 @@ and then hourly the server removes deletion rows whose stamp is older than 90 da
 `/sync/v2/info`). Share guests (`ShareService` pulls) don't check `oldestSeq` yet; clients don't compact their own
 logs. The TypeScript server does this in two steps: a run raises `oldestSeq`, and only the next run (an hour later)
 removes those rows, so a device that read `info` just before still gets every deletion while it pulls. While peer sync
-is set up, deletions its log doesn't have yet stay. v1 endpoints (`/sync/push`, `/sync/pull`) remain for older apps. The TypeScript server (`apps/server`, `docs/server.md`) implements the same endpoints and rules.
+is set up, deletions its log doesn't have yet stay. The Swift server still has the v1 endpoints (`/sync/push`, `/sync/pull`); the TypeScript server answers them with 426 and asks to update Based. The TypeScript server (`apps/server`, `docs/server.md`) implements the same endpoints and rules.
 
 ## Channels
 
@@ -423,5 +440,5 @@ channel ("Server", "iCloud", "Server + iCloud", "Local only").
 | macOS / iOS (Swift)    | `ServerSync` in BasedBrain; v2 with automatic fallback to v1               |
 | Linux (Swift)          | BasedCore + BasedBrain build and test on Linux; `based-server` runs there |
 | TypeScript (`packages/sync`) | v2 only (BSD-152): `SqlitePersistence` (same file format and migrations as the Swift app), `SyncClient`; drivers `@based/sync/node` (node:sqlite) and `@based/sync/wasm` (SQLite-WASM + OPFS in a worker). Tested against an in-process server. Orphan rescue (BSD-104) not ported yet |
-| TypeScript server (`apps/server`) | v2 + v1 (BSD-158) on the same file format; assets (BSD-78); long poll event-driven; tested with `SyncClient` and the unchanged Swift `ServerSync` (`ci/server/swift-client-compat.sh`). See `docs/server.md` |
+| TypeScript server (`apps/server`) | v2 (v1 switched off, 426) on the same file format; assets (BSD-78); long poll event-driven; tested with `SyncClient` and the unchanged Swift `ServerSync` (`ci/server/swift-client-compat.sh`). See `docs/server.md` |
 | Web / Windows / Linux UI | planned. See `docs/platforms.md`                                         |

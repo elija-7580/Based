@@ -2,7 +2,7 @@
 // auf OPFS braucht einen Dedicated Worker); die UI bekommt Snapshots und Änderungen und schickt Befehle, die der
 // Worker als Transaktionen ausführt. Alles hier ist strukturiert klonbar (keine Klassen, keine Funktionen).
 import type { Block, DriveSnapshot, DropZone, GraphFilter, HistoryStats, HistoryVersion, HybridPageContent, HybridStructureWire, Outline, PageGraph, RecordKeyString, RichText, SearchFilters, SearchSort, StarterTemplateID, WireRecord } from "@based/core";
-import type { LiveText } from "@based/sync";
+import type { GoneItem, LiveText } from "@based/sync";
 import type { ImportPayload, PackedImportPayload } from "./importer.js";
 import type { PageExportFormat, HTMLExportChoice, WorkspaceExportFormat } from "./interop.js";
 import type { ChatAction } from "./chat.js";
@@ -58,6 +58,8 @@ export interface StatusInfo {
    * an diesen Server und kommt nichts von ihm.
    */
   serverChange?: { from?: string; to: string; reason: "address" | "behind" };
+  /** Hier geändert, am Server vor so langer Zeit gelöscht, dass er es nicht mehr sagen kann: wartet auf `decideGone`. */
+  goneOnServer?: GoneItem[];
   /** BSD-286: Uhr dieses Geräts weicht von der Server-Uhr ab (Sekunden, Server minus Gerät); nur über der Grenze. */
   clockSkew?: number;
   /** BSD-330: Nebendateien, die nur im Speicher liegen, obwohl der Workspace dauerhaft ist (je ein Satz). */
@@ -321,6 +323,8 @@ export type Request =
   | { type: "syncNow" }
   /** Zustimmung zu `StatusInfo.serverChange`: `to` muss die dort genannte Adresse sein. Antwort: ob sie galt. */
   | { type: "confirmServerChange"; to: string }
+  /** Entscheidung zu `StatusInfo.goneOnServer`: `keep` bringt es für alle Geräte zurück, sonst wird es auch hier gelöscht. */
+  | { type: "decideGone"; keys: RecordKeyString[]; keep: boolean }
   /** Im Import-Worker vorbereiteten Import schreiben (Antwort: ImportSummary). */
   /** BSD-665: meist verpackt (Records als Bytes, `unpackImportPayload` im Store-Worker). */
   | { type: "commitImport"; payload: ImportPayload | PackedImportPayload; parent?: string }

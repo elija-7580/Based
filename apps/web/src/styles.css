@@ -1297,3 +1297,11 @@ html:not([data-phone]) .sidebar .menu { background: var(--surface-card); }
 .model-logo { display: inline-block; flex: none; vertical-align: text-bottom; }
 .model-name > .model-logo { margin-inline-end: var(--space-1); }
 .chat-meta > .model-logo { margin-inline-end: var(--space-1); }
+
+/* Am Server gelöscht, hier geändert (components/GoneOnServerDialog.tsx) */
+.gone-list { list-style: none; margin: 0; padding: 0; min-width: 0; border-block: 1px solid var(--line); }
+.gone-list li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding-block: var(--space-2); min-width: 0; }
+.gone-list li + li { border-top: 1px solid var(--line); }
+.gone-list li > :first-child { min-width: 0; overflow-wrap: anywhere; }
+.gone-list li > button { flex: none; }
+.gone-item p { margin: 0; }
