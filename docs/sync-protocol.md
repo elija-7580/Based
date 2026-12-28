@@ -273,6 +273,12 @@ second copy a no-op. Two rules keep an interrupted first sync safe: records are 
 stored (a one-entry pull goes first; otherwise the device could never notice `oldestSeq`), and records the running pull
 has already reported as deleted are dropped. If the request fails, the pull runs as before.
 
+A round normally looks at what is new, pushes, then pulls. That look keeps no cursor, so with this much missing and an own
+change waiting, the client pulls first (it merges the same way and saves its cursor after every page) and pushes in a
+second pass of the same round. After switching to another or a restored server the own state still goes first. A first
+download that breaks off goes on at its cursor even if that lies below `oldestSeq`, as long as `oldestSeq` is still the
+one it began with (`meta sync.v2.pullStart`): what the server had dropped by then, this device never received.
+
 ### `GET /sync/v2/wait?after=<seq>&timeout=<seconds>`
 
 ```json

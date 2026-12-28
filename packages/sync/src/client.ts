@@ -42,6 +42,11 @@ export const SERVER_RUNS_KEY = "sync.v2.server-runs";
 const SERVER_SEEN_KEY = "sync.v2.server-seen";
 /** "1": ein Voll-Pull kam mit unlesbaren Einträgen an und wird je Sitzung einmal wiederholt, bis er ganz lesbar ist. */
 export const FULL_PULL_OWED_KEY = "sync.v2.fullPullOwed";
+/**
+ * `oldestSeq` des Servers, als der Pull von vorn begann. Was er bis dahin schon entfernt hatte, war dort weg, bevor dieses
+ * Gerät etwas holte: Bricht der erste Abgleich ab, geht er weiter, statt als Voll-Pull neu zu beginnen.
+ */
+const PULL_START_KEY = "sync.v2.pullStart";
 /** JSON-Liste von Record-Schlüsseln: lokale Änderungen, die beim Push nicht lesbar waren und nachgereicht werden. */
 export const PUSH_DEFERRED_KEY = "sync.v2.pushDeferred";
 
@@ -142,7 +147,7 @@ export const NOT_FROM_SERVER = "Something else answered instead of the server. Y
 export const SERVER_CHANGE_PAUSED = "Sync paused: this is a different sync server. Confirm before this device's data is sent to it.";
 
 const serverAddress = (baseURL: string) => baseURL.replace(/\/+$/, "");
-const SERVER_CURSOR_KEYS = [PUSHED_KEY, PULLED_KEY, FULL_PULL_OWED_KEY, PUSH_DEFERRED_KEY, PULL_SKIPPED_KEY, SERVER_CONSENT_KEY, RESTORE_PENDING_KEY, HISTORY_KEY, PUSH_ALL_KEY, PUSH_ALL_LATE_KEY, FILES_OWED_KEY];
+const SERVER_CURSOR_KEYS = [PUSHED_KEY, PULLED_KEY, FULL_PULL_OWED_KEY, PUSH_DEFERRED_KEY, PULL_SKIPPED_KEY, SERVER_CONSENT_KEY, RESTORE_PENDING_KEY, HISTORY_KEY, PUSH_ALL_KEY, PUSH_ALL_LATE_KEY, FILES_OWED_KEY, PULL_START_KEY];
 
 /** Die Datei gehört zu einer anderen Adresse, mit der schon etwas ausgetauscht wurde (ohne Blick auf eine Zustimmung). */
 function addressChange(persistence: SqlitePersistence, to: string): ServerChange | undefined {
@@ -792,7 +797,8 @@ export class SyncClient {
     }
   }
 
-  private async round(): Promise<SyncRoundResult> {
+  /** `pullFirst`: Fehlt sehr viel und wartet hier eine Änderung, erst holen, dann (in einer zweiten Runde) schicken. */
+  private async round(pullFirst = true): Promise<SyncRoundResult> {
     const result: SyncRoundResult = { pushed: 0, received: 0, fullPull: false };
     const log = this.opts.log;
     // Alles, was nach einem `await` Store, Cursor oder Status anfasst, gehört zu dieser Sitzung – oder unterbleibt.
@@ -1008,7 +1014,15 @@ export class SyncClient {
       result.pushed += records.length + deletions.length;
     };
 
-    await this.mergeBeforePush(info, asked, `limit=${caps.pullLimit}${caps.pullBytes ? `&bytes=${caps.pullBytes}` : ""}`, signal, epoch);
+    // Der Blick vor dem Push liest alles, was fehlt, und merkt sich keinen Cursor: Auf einer Leitung, die immer wieder
+    // bricht, käme ein neues Gerät nie weiter. Der Pull führt genauso zusammen und merkt sich jede Seite.
+    const start = this.pullStart(info);
+    /** Sehr viel fehlt, und es geht dort weiter, wo der Cursor steht. */
+    const farBehind = !start.fullPull && typeof info?.seq === "number" && info.seq - start.after > (this.opts.firstMissing ?? FIRST_MISSING);
+    // Nach einem Serverwechsel (`PUSH_ALL_KEY`) geht wie immer erst der eigene Stand hinaus.
+    pullFirst &&= farBehind && this.persistence.metaInt(PUSH_ALL_KEY) === 0 && this.persistence.waitingEdits(this.persistence.metaInt(PUSHED_KEY)).length > 0;
+
+    if (!pullFirst) await this.mergeBeforePush(info, asked, `limit=${caps.pullLimit}${caps.pullBytes ? `&bytes=${caps.pullBytes}` : ""}`, signal, epoch);
 
     // Push: jede lokale Änderung nach `pushed`.
     let pushed = this.persistence.metaInt(PUSHED_KEY);
@@ -1035,7 +1049,7 @@ export class SyncClient {
       return out;
     };
     // Zuerst, was frühere Runden zurückstellen mussten (Record war nicht lesbar) und jetzt lesbar ist.
-    const waiting = this.deferredKeys();
+    const waiting = pullFirst ? [] : this.deferredKeys();
     /** Bis hierhin gehen auch zurückgestellte Einträge hinaus, die von einem früheren Server kamen. */
     const late = Math.max(pushAll, this.persistence.metaInt(PUSH_ALL_LATE_KEY));
     const fromBefore = (e: ChangeEntry) => !e.local && !e.derived && e.seq <= late;
@@ -1075,7 +1089,7 @@ export class SyncClient {
     let saved = pushed;
     /** Aus dem letzten Stück ging nichts hinaus: in großen Schritten weiter (nach einem Pull liegt hier alles Angekommene). */
     let skipping = false;
-    for (;;) {
+    while (!pullFirst) {
       const large = !this.largePushRefused && !this.gzipRefused;
       const limit = large ? caps.pushLimit : this.pageSize;
       const read = skipping ? Math.max(limit, PULL_PAGE_MAX) : limit;
@@ -1143,17 +1157,14 @@ export class SyncClient {
 
     // Pull. Hat der Server Tombstones jenseits unseres Cursors entfernt (BSD-104), alles neu holen und
     // löschen, was der Server nicht mehr hat.
-    let after = this.persistence.metaInt(PULLED_KEY);
-    const oldest = typeof info?.oldestSeq === "number" ? info.oldestSeq : 0;
-    const behind = after > 0 && after < oldest;
-    // Ein früherer Voll-Pull kam mit unlesbaren Einträgen an: je Sitzung einmal wiederholen (z. B. nach einem Update).
-    const owed = this.persistence.meta(FULL_PULL_OWED_KEY) === "1";
-    const fullPull = behind || (after > 0 && owed && !this.owedTried);
+    const { oldest, behind, fullPull } = start;
+    let after = start.after;
     result.fullPull = fullPull;
     if (fullPull) {
       log?.("info", behind ? `Sync: pulled ${after} < server oldestSeq ${oldest}: full pull` : "Sync: repeating a full pull that had unreadable entries");
       after = 0;
     }
+    if (after === 0 && !fullPull) this.persistence.setMeta(PULL_START_KEY, oldest > 0 ? String(oldest) : undefined);
     const seen = new Set<RecordKeyString>();
     /** Voll-Pull: Schlüssel, die der Server hat, die diese Version aber nicht lesen kann – nie als „weg“ behandeln. */
     const unreadable = new Set<RecordKeyString>();
@@ -1252,7 +1263,7 @@ export class SyncClient {
     const skippedBefore = fullPull ? [] : this.skippedRanges();
     const fresh: SkippedRange[] = [];
     /** Sehr viel fehlt: Gliederung und offene Seite kommen vor dem Rest. */
-    const muchMissing = this.opts.openPage && caps.first && !fullPull && typeof info?.seq === "number" && info.seq - after > (this.opts.firstMissing ?? FIRST_MISSING);
+    const muchMissing = this.opts.openPage && caps.first && farBehind;
     let started: Promise<unknown> | undefined, cursorSaved = () => {};
     if (muchMissing) {
       // Angewendet wird erst mit einem Cursor über 0: Nur dann merkt ein abgebrochener erster Abgleich später, dass der
@@ -1362,7 +1373,20 @@ export class SyncClient {
     this.tidyTree(candidates);
     // Ein Server ohne `info` hat die Runde trotzdem bedient: spätestens jetzt gehört die Datei zu ihm.
     if (this.persistence.meta(SERVER_KEY) !== this.baseURL) this.persistence.setMeta(SERVER_KEY, this.baseURL);
-    return result;
+    if (!pullFirst) return result;
+    this.early = undefined;
+    const sent = await this.round(false);
+    return { ...sent, received: result.received + sent.received };
+  }
+
+  /** Wo der Pull beginnt. `behind`: Der Server hat Löschungen entfernt, die dieses Gerät noch nicht kennt. */
+  private pullStart(info: ServerInfo | undefined): { after: number; oldest: number; behind: boolean; fullPull: boolean } {
+    const after = this.persistence.metaInt(PULLED_KEY);
+    const oldest = typeof info?.oldestSeq === "number" ? info.oldestSeq : 0;
+    const behind = after > 0 && after < oldest && oldest !== this.persistence.metaInt(PULL_START_KEY);
+    // Ein früherer Voll-Pull kam mit unlesbaren Einträgen an: je Sitzung einmal wiederholen (z. B. nach einem Update).
+    const owed = this.persistence.meta(FULL_PULL_OWED_KEY) === "1";
+    return { after, oldest, behind, fullPull: behind || (after > 0 && owed && !this.owedTried) };
   }
 
   // MARK: Zwei Geräte ändern denselben Block

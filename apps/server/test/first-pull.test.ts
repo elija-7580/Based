@@ -214,4 +214,75 @@ describe("Erster Abgleich: zuerst Gliederung und offene Seite", () => {
     expect(again.store.blocks.has("inner")).toBe(false);
     expect(differences(again.store, store)).toEqual([]);
   });
+
+  /** Neues Gerät, offene Seite schon da, dann bricht die Leitung; jemand tippt hier und inzwischen auch woanders in dieselbe Zeile. */
+  async function typedEarly() {
+    const { app, store, put } = await start(24_000);
+    let left = 0, bytes = 0;
+    const d = device(app.url, { openPage: () => "open", fetch: async (input, init) => {
+      if (String(input).includes("limit=5000") && left-- <= 0) throw new TypeError("fetch failed");
+      const r = await fetch(input, init);
+      if (String(input).includes("limit=5000")) bytes += (await r.clone().text()).length;
+      return r;
+    } });
+    await expect(d.client.syncOnce()).rejects.toThrow("fetch failed");
+    d.store.transact("Typing", (tx) => tx.update("line", (b) => { b.text = "text of line, typed here"; }));
+    store.transact("Typing", (tx) => tx.update("line", (b) => { b.text = "there: text of line"; }), { undoable: false });
+    return { app, store, put, d, allow: (n: number) => { left = n; }, bytes: () => bytes };
+  }
+  const both = "there: text of line, typed here";
+
+  it("schon getippt, und die Leitung bricht immer wieder: jeder Versuch kommt weiter, am Ende steht beides da", async () => {
+    const { store, d, allow } = await typedEarly();
+    let tries = 0;
+    for (let done = false; !done && tries < 10; tries++) {
+      allow(2);
+      done = await d.client.syncOnce().then(() => true, () => false);
+    }
+    expect(tries).toBeLessThan(6);
+    expect([d.store, store].map((s) => s.blocks.get("line")?.text)).toEqual([both, both]);
+    expect(differences(d.store, store)).toEqual([]);
+  }, 20_000);
+
+  it("schon getippt, Leitung hält: nichts kommt doppelt, eine Runde genügt", async () => {
+    const { app, store, d, allow, bytes } = await typedEarly();
+    allow(100);
+    expect(await d.client.syncOnce()).toMatchObject({ pushed: 1 });
+    const alone = device(app.url, { openPage: () => "open" });
+    let whole = 0;
+    alone.client = new SyncClient(alone.store, alone.persistence, { baseURL: app.url, token: TOKEN, fetch: async (i, o) => { const r = await fetch(i, o); if (String(i).includes("limit=5000")) whole += (await r.clone().text()).length; return r; } });
+    await alone.client.syncOnce();
+    expect(bytes()).toBeLessThan(whole * 1.2);
+    expect(store.blocks.get("line")?.text).toBe(both);
+    expect(differences(d.store, store)).toEqual([]);
+  }, 20_000);
+
+  it("schon getippt, und der Server nimmt nichts an: Der Rest kommt trotzdem, das Getippte später", async () => {
+    const { store, d, allow } = await typedEarly();
+    allow(100);
+    const inner = d.client as unknown as { request: (method: string, ...rest: unknown[]) => Promise<unknown> }, request = inner.request.bind(d.client);
+    let full = true;
+    inner.request = (method, ...rest) => (method === "POST" && full ? Promise.reject(new Error("The server can't save changes right now.")) : request(method, ...rest));
+    await expect(d.client.syncOnce()).rejects.toThrow("can't save");
+    expect(d.store.blocks.size).toBeGreaterThanOrEqual(store.blocks.size);
+    expect(d.store.blocks.get("line")?.text).toBe(both);
+    full = false;
+    await d.client.syncOnce();
+    expect(differences(d.store, store)).toEqual([]);
+  }, 20_000);
+
+  it("ein Server, der alte Löschungen schon entfernt hat: Nach einem Abbruch geht es weiter statt von vorn", async () => {
+    const { app, store } = await start(24_000);
+    store.transact("Delete", (tx) => tx.remove(keyOf("block", "fill-23999")), { undoable: false });
+    app.sync.compactTombstones(-1);
+    let left = 0;
+    const d = device(app.url, { openPage: () => "open", fetch: (input, init) => (String(input).includes("limit=5000") && left-- <= 0 ? Promise.reject(new TypeError("fetch failed")) : fetch(input, init)) });
+    let tries = 0;
+    for (let done = false; !done && tries < 10; tries++) {
+      done = await d.client.syncOnce().then(() => true, () => false);
+      left = 2;
+    }
+    expect(tries).toBeLessThan(6);
+    expect(differences(d.store, store)).toEqual([]);
+  }, 20_000);
 });
