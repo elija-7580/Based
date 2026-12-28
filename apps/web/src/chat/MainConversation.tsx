@@ -4,8 +4,8 @@
 // Das eine Gespräch mit dem Hauptagenten (28.12.2026, packages/brain/src/agents/conversation.ts): auf jedem Gerät
 // dasselbe, am Server beantwortet, wenn einer verbunden ist. Hier steht nur die Ansicht; jede Nachricht ist ein Lauf,
 // ihre Mitschrift kommt aus dem Chat dieses Laufs. Aufträge im Hintergrund und die von Home stehen mit darin.
-import { CHECK_IN_ID, CHECK_IN_ROLE, conversationEntries, deviceTimeZone, formatFire, isRunFinished, toMs, type AgentSnapshot, type ChatInfo, type ConversationEntry, type Rec, type RunData, type StoredChatEvent } from "@based/brain";
-import { BasedButton, BasedEmpty, BasedIconButton, BasedLinkRow } from "@based/ui/astryx";
+import { CHECK_IN_ROLE, conversationEntries, deviceTimeZone, formatFire, isRunFinished, toMs, type AgentSnapshot, type ChatInfo, type ConversationEntry, type Rec, type RunData, type StoredChatEvent } from "@based/brain";
+import { BasedButton, BasedIconButton, BasedLinkRow } from "@based/ui/astryx";
 import { circleOf, StatusCircle } from "@based/ui";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Composer } from "../components/Composer.js";
@@ -15,19 +15,21 @@ import { RunApproval } from "../home/RunApproval.js";
 import { RunWait } from "../home/RunWait.js";
 import { WrittenPages } from "../home/WrittenPages.js";
 import { Icon } from "../icons.js";
+import { useIsPhone } from "../phone/usePhoneLayout.js";
 import { isGuest } from "../shell/guest.js";
 import type { Route } from "../shell/router.js";
 import { useSnapshot } from "../shell/useSnapshot.js";
 import { tasksRuntime, type TasksRuntime, type TasksUiState } from "../tasks/runtime.js";
 import { reviewRun } from "../team/runReview.js";
 import type { StoreClient } from "../worker/client.js";
+import { askAbout } from "./askAbout.js";
 import { ArtifactText } from "./ArtifactWorkspace.js";
 import { unreadTalk } from "./AgentButton.js";
 import { AnswerMarkdown, ChatMessages, type MessageActions } from "./ChatMessages.js";
 import { RequestEntry } from "./RequestEntry.js";
 import { useTranscript } from "./transcript.js";
 import { useChatScroll } from "./useChatScroll.js";
-import { viewContextPrompt } from "./viewContext.js";
+import { subscribeViewContext, viewContextPrompt, viewContextState } from "./viewContext.js";
 
 /** So viele Einträge stehen beim Öffnen da; „Show earlier“ holt je so viele dazu. */
 const STEP = 20;
@@ -37,7 +39,7 @@ const none = () => undefined;
 
 export function MainConversation({ client, chats, compact, inputID, autoFocus, context, onNavigate, onSetup }: {
   client: StoreClient; chats: readonly ChatInfo[]; compact: boolean; inputID: string; autoFocus: boolean;
-  /** „Looking at …“ im Panel: geht mit der Nachricht mit. */
+  /** „Looking at …“ im Panel: steht im Feld und geht mit der Nachricht mit. */
   context?: ReactNode; onNavigate: (r: Route) => void; onSetup: () => void;
 }) {
   const state = useSyncExternalStore(client.subscribe, client.getState);
@@ -102,17 +104,31 @@ export function MainConversation({ client, chats, compact, inputID, autoFocus, c
     if (unread && writable && !document.hidden) void client.agents({ op: "inboxSeen", ids: unread.split(" ") }).catch(() => undefined);
   }, [client, unread, writable, now]);
   // Einmal anbieten; ein „Not now“ gilt auf allen Geräten, danach steht der Schalter in den Einstellungen.
-  const offer = writable && !!snap && ui.ready && !answering && !snap.schedules.some((s) => s.id === CHECK_IN_ID);
+  const offer = writable && !!snap && ui.ready && !answering && !snap.checkIn;
   const checkIn = (enabled: boolean) => act("check-in", () => client.agents({ op: "setCheckIn", patch: { enabled }, timeZone: deviceTimeZone() }));
 
+  // Fragen zum Anfang passen zu dem, was offen ist, solange es mitgeht.
+  const view = useSyncExternalStore(subscribeViewContext, viewContextState);
+  const about = context && !view.dismissed ? view.context?.key : undefined;
+  const say = async (text: string) => {
+    setError(undefined);
+    const seen = context ? viewContextPrompt() : undefined;
+    await client.agents({ op: "say", text, id: crypto.randomUUID(), ...(seen ? { context: seen } : {}) });
+  };
+  // Am Telefon passt die Modellwahl nicht neben die Knöpfe im Feld, dort steht sie darüber.
+  const phone = useIsPhone();
+  const model = writable && snap ? <PlannerControls ready={ui.ready} client={client} snap={snap} projectID="" setProject={none} hideProject setup={onSetup} onError={setError} onSaving={setSaving} /> : null;
   const status = !state.ready ? "Connecting…" : !snap ? "Loading…" : undefined;
 
   return <>
     <div ref={messages} className="chat-scroll" data-testid="chat-messages">
       {loadError ?? (status ? <p className="t-meta" role="status">{status}</p> : null)}
       {snap && more ? <div className="talk-earlier"><BasedButton label="Show earlier" variant="ghost" onClick={() => void earlier()} /></div> : null}
-      {snap && !entries.length ? <BasedEmpty icon={<Icon name="mainAgent" />} headingLevel={2} title="Your main agent"
-        description="One conversation that goes on across all your devices. Ask, or hand over work: it runs in the background and the result comes back here." /> : null}
+      {snap && !entries.length ? <section className="talk-first">
+        <h2 className="t-section">What can I take off your hands?</h2>
+        <p className="t-desc">Ask, or hand over work. It runs in the background, the result comes back here, and the conversation goes on across your devices.</p>
+        {writable ? askAbout(about).questions.map((q) => <BasedButton key={q} label={q} variant="ghost" onClick={() => void say(q).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)))} />) : null}
+      </section> : null}
       {snap ? <div className="talk" role="log" aria-label="Conversation with the main agent" data-testid="main-conversation">
         {shown.map((e) => e.kind === "turn"
           ? <Turn key={e.id} run={e.run} client={client} snap={snap} approvals={ui.approvals} agents={rt.agents} info={chats.find((c) => c.id === e.run.data.chatID)}
@@ -124,8 +140,8 @@ export function MainConversation({ client, chats, compact, inputID, autoFocus, c
       </div> : null}
       {offer ? <aside className="talk-offer" data-testid="check-in-offer">
         <p className="t-desc">It can also look at your mail, calendar and tasks every few hours, and write here only when something needs you.</p>
-        <BasedButton label="Turn on" variant="secondary" onClick={() => checkIn(true)} disabled={!!pending} />
-        <BasedButton label="Not now" variant="ghost" onClick={() => checkIn(false)} disabled={!!pending} />
+        <span><BasedButton label="Turn on" variant="secondary" onClick={() => checkIn(true)} disabled={!!pending} />
+          <BasedButton label="Not now" variant="ghost" onClick={() => checkIn(false)} disabled={!!pending} /></span>
       </aside> : null}
     </div>
     {away && ready ? <aside className="chat-latest">
@@ -134,18 +150,13 @@ export function MainConversation({ client, chats, compact, inputID, autoFocus, c
     </aside> : null}
     <div className="chat-composer">
       {error ? <p className="chat-error t-desc" role="alert">{error}</p> : null}
-      <div className="chat-contexts">
-        {context}
-        {writable && snap ? <PlannerControls ready={ui.ready} client={client} snap={snap} projectID="" setProject={none} hideProject setup={onSetup} onError={setError} onSaving={setSaving} /> : null}
-      </div>
+      {phone && model ? <div className="chat-contexts">{model}</div> : null}
       <Composer client={client} inputID={inputID} draftKey={JSON.stringify(["main-conversation"])} label="Message the main agent" showDetails={false}
         autoFocus={autoFocus} disabled={!writable || saving} busy={!!answering} {...(answering ? { onStop: () => void rt.stopRun(answering.id).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))) } : {})}
         placeholder={!state.ready ? "Connecting…" : !writable ? "This workspace is read-only" : compact ? "Message your main agent" : "Ask, or hand over a task"}
-        onSubmit={async (text) => {
-          setError(undefined);
-          const seen = context ? viewContextPrompt() : undefined;
-          await client.agents({ op: "say", text, id: crypto.randomUUID(), ...(seen ? { context: seen } : {}) });
-        }} />
+        notice={context}
+        modelPicker={phone ? null : model}
+        onSubmit={say} />
     </div>
   </>;
 }

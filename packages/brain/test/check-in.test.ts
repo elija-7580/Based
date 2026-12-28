@@ -4,7 +4,7 @@
 import { MemoryPersistence, WorkspaceStore } from "@based/core";
 import { describe, expect, it } from "vitest";
 import {
-  afterQuiet, AgentRunner, AgentStore, ChatStore, CHECK_IN_ID, checkInSettings, fromMs, inHours, InboxStore, saysNothing, ScriptedEngine, toMs,
+  afterQuiet, AgentRunner, AgentStore, ChatStore, CHECK_IN_ID, checkInSettings, fromMs, hasRunRow, inHours, InboxStore, saysNothing, ScriptedEngine, toMs,
   type AgentRunBackend, type ChatRequest, type ScriptStep,
 } from "../src/index.js";
 import { WorkspaceTools } from "../src/tools.js";
@@ -55,6 +55,17 @@ describe("Von selbst nachsehen", () => {
     expect(t.requests).toHaveLength(1);
   });
 
+  it("andere Stunden gelten sofort, nicht erst am Morgen", async () => {
+    const t = setup();
+    t.pass(14 * HOUR); // 23:00
+    t.agents.setCheckIn({ enabled: true }, TZ);
+    await t.cycle();
+    expect(t.requests).toHaveLength(0);
+    t.agents.setCheckIn({ from: 0, to: 0 });
+    await t.cycle();
+    expect(t.requests).toHaveLength(1);
+  });
+
   it("findet er nichts, steht nichts im Gespräch und nichts im Eingang", async () => {
     const t = setup();
     t.agents.setCheckIn({ enabled: true }, TZ);
@@ -62,6 +73,9 @@ describe("Von selbst nachsehen", () => {
     expect(t.agents.runs()[0]!.data).toMatchObject({ status: "done", quiet: true, conversation: "main" });
     expect(t.agents.conversation()).toEqual([]);
     expect(t.inbox.sync().created).toEqual([]);
+    // Er ist keine Routine unter den eigenen und legt keine Zeile unter „Runs“ an.
+    expect(t.agents.snapshot()).toMatchObject({ schedules: [], checkIn: { id: CHECK_IN_ID } });
+    expect(t.agents.runs().some(hasRunRow)).toBe(false);
   });
 
   it("braucht etwas den Nutzer, steht es im Gespräch und einmal im Eingang", async () => {

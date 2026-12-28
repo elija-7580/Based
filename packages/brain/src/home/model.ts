@@ -6,6 +6,7 @@
 //   • Agent-Detail und Projekt-Detail (Kennzahlen, Timeline je Beteiligtem, Protokoll)
 import { dateText } from "@based/core";
 import { dependencyState } from "../agents/graph.js";
+import { isCheckIn } from "../agents/checkIn.js";
 import { retryText, retryWaits } from "../agents/recovery.js";
 import { BUDGET_BUSY, projectSpentThisMonth } from "../agents/budget.js";
 import { actionLabel, graphWaves, isTrashPlan, type GraphStepView, type PlannedAction } from "../agents/plan.js";
@@ -323,7 +324,7 @@ export function completedCards(s: Pick<AgentSnapshot, "tasks" | "runs">, compose
   }
   for (const r of s.runs) {
     const d = r.data;
-    if (d.kind === "chat" || d.kind === "main" || !isRunFinished(d.status)) continue;
+    if (d.kind === "chat" || d.kind === "main" || isCheckIn(d) || !isRunFinished(d.status)) continue;
     const atMs = toMs(d.endedAt ?? d.startedAt);
     if (atMs < sinceMs) continue;
     const c: ArcCard = {
@@ -366,7 +367,8 @@ export function homeModel(i: HomeInput): HomeModel {
   const asking = (r: Rec<RunData>) => i.approvals.some((a) => a.runID === r.id) || (r.data.taskID !== undefined && askingTasks.has(r.data.taskID) && r.data.kind === "main");
   for (const r of s.runs) {
     const d = r.data;
-    if (d.kind === "chat") continue;
+    // Von selbst nachgesehen: Was er findet, steht im Gespräch und im Eingang, nicht noch einmal hier.
+    if (d.kind === "chat" || isCheckIn(d)) continue;
     if (d.kind === "main") {
       // Hauptagent: nur, solange er einen Auftrag versteht, der nicht am Composer steht
       if (d.status === "running" && !tracking.has(r.id) && d.taskID !== i.composerID && !asking(r)) running.push(ringCard(r));
@@ -415,7 +417,7 @@ export function homeModel(i: HomeInput): HomeModel {
     done: inDone.sort((a, b) => b.atMs - a.atMs), planned: inPlanned.sort((a, b) => a.atMs - b.atMs), running, queued, needsYou,
     earlier: done.filter((c) => c.atMs < nowMs - span).length, later: planned.length - inPlanned.length,
     costEUR: Math.round(costEUR * 10_000) / 10_000,
-    empty: s.tasks.length === 0 && s.runs.filter((r) => r.data.kind !== "chat").length === 0 && s.schedules.length === 0 && (i.due?.length ?? 0) === 0,
+    empty: s.tasks.length === 0 && s.runs.filter((r) => r.data.kind !== "chat" && !isCheckIn(r.data)).length === 0 && s.schedules.length === 0 && (i.due?.length ?? 0) === 0,
   };
   const sub = (s.main as AgentData).subscription;
   if (sub?.share !== undefined) m.subscription = { name: sub.name, share: sub.share };

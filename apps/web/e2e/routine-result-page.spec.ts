@@ -27,7 +27,7 @@ async function shots(page: Page, name: string, theme: string) {
 }
 
 for (const theme of ["light", "dark"] as const) {
-  test(`Routine mit Zielseite: Vorlage wählt „New page“, Lauf hängt ohne Rückfrage an (${theme})`, async ({ page }) => {
+  test(`Routine mit Zielseite: „New page“ gewählt, der Lauf hängt ohne Rückfrage an (${theme})`, async ({ page }) => {
     test.setTimeout(90_000);
     await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
     await page.setViewportSize(SIZES[0]!);
@@ -41,6 +41,10 @@ for (const theme of ["light", "dark"] as const) {
     await page.getByTestId("team-routine-presets").getByRole("button", { name: "Add Morning briefing" }).click();
     const picker = dialog.getByTestId("routine-result-page");
     await picker.scrollIntoViewIfNeeded();
+    // Seit 28.12.2026 geht das Briefing ins Gespräch mit dem Hauptagenten; eine Seite steht weiter zur Wahl.
+    await expect(picker).toContainText("Main agent chat");
+    await picker.getByRole("button").click();
+    await page.getByRole("menuitem", { name: /^New page/ }).click();
     await expect(picker).toContainText("New page");
     await expect(dialog.getByTestId("routine-result-hint")).toContainText("without asking");
     await expect(dialog.getByRole("textbox", { name: /^What to do/ })).not.toContainText("Create one page");

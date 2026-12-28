@@ -29,7 +29,7 @@ async function open(page: Page, hash: string, theme = "light") {
 }
 /** Was der Knopf gerade verdeckt und selbst anklickbar ist. */
 const covered = (page: Page) => page.evaluate(() => {
-  const at = document.querySelector(".agent-button")!.getBoundingClientRect();
+  const at = document.querySelector(".agent-tab")!.getBoundingClientRect();
   return [...document.querySelectorAll<HTMLElement>("main button, main a[href], main input, main textarea")].filter((el) => {
     const r = el.getBoundingClientRect();
     return r.width > 0 && el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && r.width < 600 && r.left < at.right && r.right > at.left && r.top < at.bottom && r.bottom > at.top;
@@ -50,8 +50,10 @@ for (const [width, height] of [[1280, 820], [900, 600], [1728, 1000]] as const) 
       await expect(button(page)).toBeVisible();
       await expect(page.locator(".screen-loading")).toHaveCount(0);
       const box = await button(page).boundingBox();
-      place ??= box;
-      expect(box, area).toEqual(place);
+      // Die Ecke bleibt dieselbe, das Wort darauf richtet sich nach dem Bereich.
+      const corner = { right: box!.x + box!.width, bottom: box!.y + box!.height };
+      place ??= corner;
+      expect(corner, area).toEqual(place);
       await shot(page, `${area}-${width}`, browserName);
       expect.soft(await covered(page), area).toEqual([]);
     }
@@ -74,14 +76,17 @@ for (const theme of ["light", "dark"]) {
     // Das eigene Feld des Projekts ist dafür weg.
     await expect(page.getByRole("textbox", { name: /Tell Based about/ })).toHaveCount(0);
     await shot(page, `project-${theme}`, browserName);
+    await expect(button(page)).toHaveText("Ask about this project");
     await button(page).click();
     const dock = page.getByTestId("chat-dock"), field = dock.getByRole("textbox", { name: "Message the main agent" });
     await expect(field).toBeFocused();
     await expect(button(page)).toHaveCount(0);
     await expect(dock.getByTestId("chat-context-chip")).toContainText("Project “Reservations”");
+    // Im leeren Gespräch stehen die ersten Fragen zu dem, was offen ist; im Kopf nur, was dazu gehört.
+    await shot(page, `first-${theme}`, browserName);
+    await expect(dock.getByRole("button", { name: "New chat" })).toHaveCount(0);
     await page.evaluate(() => (globalThis as unknown as { __basedTasks: { useTalkScript(a: unknown, b: unknown, d: number): void } }).__basedTasks.useTalkScript([{ wait: 2500 }, { text: "Next step: pick a date for the test evening." }], [], 0));
-    await page.keyboard.type("What is the next step here?");
-    await page.keyboard.press("Enter");
+    await dock.getByRole("button", { name: "What is the next step here?" }).click();
     await expect(dock.getByTestId("user-message")).toHaveText("What is the next step here?");
     await expect.poll(() => page.evaluate(async () => {
       const rt = (globalThis as unknown as { __basedTasks: { runtime: { client: { agents(a: unknown): Promise<{ runs: { data: { conversation?: string } }[] }> } } } }).__basedTasks.runtime;
@@ -89,9 +94,9 @@ for (const theme of ["light", "dark"]) {
     })).toContain(id);
     // Das Panel schließen: Der Knopf ist wieder da und trägt den Kreis, bis die Antwort steht.
     await page.keyboard.press("ControlOrMeta+j");
-    await expect(page.getByRole("button", { name: "Main agent, working" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Main agent is working" })).toBeVisible();
     await shot(page, `working-${theme}`, browserName);
-    await expect(page.getByRole("button", { name: "Main agent", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Ask about this project" })).toBeVisible();
     await button(page).click();
     await expect(dock.getByText("Next step: pick a date for the test evening.")).toBeVisible();
     await shot(page, `open-${theme}`, browserName);

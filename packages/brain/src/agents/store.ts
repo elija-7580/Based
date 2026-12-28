@@ -54,6 +54,8 @@ export interface AgentSnapshot {
   runs: Rec<RunData>[];
   projects: Rec<ProjectData>[];
   schedules: Rec<ScheduleData>[];
+  /** Der Hauptagent sieht von selbst nach (checkIn.ts). Steht nicht unter den Routinen: Der Schalter ist in den Einstellungen. */
+  checkIn?: Rec<ScheduleData>;
   main: AgentData;
   /** € des Hauptagenten in diesem Monat. */
   spentEUR: number;
@@ -1751,8 +1753,10 @@ export class AgentStore {
     const hours = { from: next.from, to: next.to };
     const now = this.nowMs();
     const starts = next.enabled && !cur?.data.enabled;
+    // Andere Stunden gelten sofort: Wer nachts „rund um die Uhr“ wählt, wartet nicht bis zum Morgen.
+    const moved = !!cur?.data.checkIn && (cur.data.checkIn.from !== next.from || cur.data.checkIn.to !== next.to);
     const every = `every ${next.everyHours}h`;
-    const nextAt = fromMs(afterQuiet(hours, starts || !cur ? now : Math.min(now + next.everyHours * 3_600_000, Math.max(now, toMs(cur.data.nextAt ?? 0))), tz));
+    const nextAt = fromMs(afterQuiet(hours, starts || !cur || moved ? now : Math.min(now + next.everyHours * 3_600_000, Math.max(now, toMs(cur.data.nextAt ?? 0))), tz));
     this.store.transact("Check-in", (tx) => {
       if (!cur) {
         putRecord(this.store, tx, SCHEDULE_TYPE, CHECK_IN_ID, CHECK_IN_NAME, {
@@ -1801,7 +1805,8 @@ export class AgentStore {
     let turns = 0, others = 0;
     const turnChats = runs.flatMap((r) => (isConversationTurn(r.data) && r.data.chatID ? [r.data.chatID] : []));
     const visible = runs.filter((r) => (isConversationTurn(r.data) ? turns++ < CONVERSATION_LIMIT : others++ < TASK_LIMIT) || r.data.status === "needsYou" || linked.has(r.id));
-    return { tasks, runs: visible, devices: this.devices(), projects: this.projects(), schedules: this.schedules(), main: this.main(), spentEUR: spentThisMonth(runs, MAIN_AGENT_ID, this.nowMs()), agents: this.agents(), squads: this.squads(), plans: this.plans(), ...(company ? { company } : {}), ...(gone.length ? { trashedProjects: gone } : {}), ...(turnChats.length ? { turnChats } : {}) };
+    const schedules = this.schedules(), checkIn = schedules.find((s) => s.id === CHECK_IN_ID);
+    return { tasks, runs: visible, devices: this.devices(), projects: this.projects(), schedules: checkIn ? schedules.filter((s) => s !== checkIn) : schedules, ...(checkIn ? { checkIn } : {}), main: this.main(), spentEUR: spentThisMonth(runs, MAIN_AGENT_ID, this.nowMs()), agents: this.agents(), squads: this.squads(), plans: this.plans(), ...(company ? { company } : {}), ...(gone.length ? { trashedProjects: gone } : {}), ...(turnChats.length ? { turnChats } : {}) };
   }
 }
 

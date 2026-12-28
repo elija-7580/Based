@@ -12,7 +12,7 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { Switch } from "@astryxdesign/core/Switch";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
-import { budgetLevel, CHECK_IN_HOURS, CHECK_IN_ID, checkInSettings, deviceTimeZone, formatEUR, formatFire, parseLayer, toMs, type AgentData, type CheckInSettings, type PermissionMode } from "@based/brain";
+import { budgetLevel, CHECK_IN_HOURS, checkInSettings, deviceTimeZone, formatEUR, formatFire, parseLayer, toMs, type AgentData, type CheckInSettings, type PermissionMode } from "@based/brain";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { aiConfig } from "../chat/aiConfig.js";
 import { PERMISSIONS } from "../chat/AiSettingsSection.js";
@@ -71,7 +71,7 @@ export function AgentSettingsSection({ client, state, navigate }: SettingsSectio
   if (loadError) return loadError;
   if (!snap || !main) return <Text type="supporting" color="secondary">Loading…</Text>;
   void ai;
-  const checks = checkInSettings(snap.schedules.find((s) => s.id === CHECK_IN_ID));
+  const checks = checkInSettings(snap.checkIn);
   const check = (patch: Partial<CheckInSettings>) => void client.agents({ op: "setCheckIn", patch, timeZone: deviceTimeZone() }).then(() => setProblem(undefined), (e: unknown) => setProblem(message(e)));
   const send = (patch: Record<string, unknown>, clear: string[] = []) => client.agents({ op: "saveMain", patch, clear: clear as (keyof AgentData)[] });
   // Was oben steht, gilt sofort. „Saved“ neben dem Knopf meint nur Regeln und Budget (C02-14).
@@ -150,8 +150,8 @@ export function AgentSettingsSection({ client, state, navigate }: SettingsSectio
       <Group>
         <strong className="settings-subhead">Schedules</strong>
         <Text type="supporting" color="secondary" data-testid="schedules-where">{scheduleHint(serverRuns)}</Text>
-        {snap.schedules.every((s) => s.id === CHECK_IN_ID) ? <Text type="supporting" color="secondary">None yet — ask the main agent, e.g. “daily brief every morning at 6:30”.</Text> : null}
-        {snap.schedules.filter((s) => s.id !== CHECK_IN_ID).map((s) => (
+        {snap.schedules.length === 0 ? <Text type="supporting" color="secondary">None yet — ask the main agent, e.g. “daily brief every morning at 6:30”.</Text> : null}
+        {snap.schedules.map((s) => (
           <Row key={s.id} label={s.name} hint={`${s.data.when}${s.data.nextAt !== undefined ? ` · next ${formatFire(toMs(s.data.nextAt), Date.now())}` : " · no next time"}`}>
             <HStack gap={2} vAlign="center">
               <Switch label="On" isLabelHidden value={s.data.enabled} onChange={(on) => void client.agents({ op: "updateSchedule", id: s.id, patch: { enabled: on } })} />

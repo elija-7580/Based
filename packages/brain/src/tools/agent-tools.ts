@@ -7,6 +7,7 @@ import { NOTIFICATION_TYPE, type NotificationData } from "../inbox/notifications
 import { triggerOf, type RoutineTrigger } from "../agents/routines.js";
 import { scheduleActivity } from "../agents/activity.js";
 import { workspaceEvents } from "../calendar/workspace.js";
+import { CHECK_IN_ID } from "../agents/checkIn.js";
 import { AgentStore } from "../agents/store.js";
 import { AGENT_TYPE, defaultMainAgent, getRecord, MAIN_AGENT_ID, toMs, type AgentData, type ProjectStatus } from "../agents/records.js";
 import { dueItems } from "../home/due.js";
@@ -200,7 +201,7 @@ export function agentTools(ctx: ToolCtx): ToolDef[] {
       spec: { name: "list_schedules", description: "Scheduled agent runs: when, what, next run, on or off.", inputSchema: obj({}) },
       run: () => {
         const agents = new AgentStore(store);
-        const all = agents.schedules();
+        const all = agents.schedules().filter((s) => s.id !== CHECK_IN_ID); // steht in den Einstellungen
         const defaultBudget = agents.main().perTaskEUR ?? 0.5;
         if (all.length === 0) return "No schedules.";
         const runs = agents.runs(), now = Date.now();
@@ -269,7 +270,7 @@ export function agentTools(ctx: ToolCtx): ToolDef[] {
       run: (a) => {
         const agents = new AgentStore(store);
         const id = needStr(a, "id");
-        const schedule = agents.schedules().find((s) => s.id === id);
+        const schedule = agents.schedules().find((s) => s.id === id && s.id !== CHECK_IN_ID);
         if (!schedule) throw new ToolError(`No schedule ${id} (list_schedules shows them).`);
         if (triggerOf(schedule.data) && (a.when !== undefined || a.timeZone !== undefined)) throw new ToolError("Event routines have no clock time or time zone.");
         if (a.delete === true) { agents.deleteSchedule(id); return "Deleted the schedule."; }
