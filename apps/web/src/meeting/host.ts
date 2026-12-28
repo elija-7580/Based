@@ -160,7 +160,7 @@ export function createMeetingHost(client: StoreClient): WebMeetingHost {
         if (only) {
           unsaved.set(only.meeting, [...(unsaved.get(only.meeting) ?? []), only]);
           tryLater();
-          throw new Error("this device can't store it right now. It is only in this window. Make room and try again, or download it.");
+          throw new Error("this device can't store it right now. It is only in this window. Make room and try again.");
         }
         throw new Error((e instanceof Error ? e.message : String(e)).replace(/\.?$/, ".") + " Based keeps it on this device and tries again.");
       }
