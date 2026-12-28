@@ -272,7 +272,7 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
     return {
       step,
       go,
-      open: () => { const id = store.getState().cursor ?? store.moveCursor(1); if (id) void store.open(id); },
+      open: () => { const id = store.getState().cursor ?? store.moveCursor(1); if (id) void (store.inDrafts() ? store.editDraft(id) : store.open(id)); },
       archive: (which?: string) => {
         const many = picked(which);
         if (many) void store.moveMany(many, "archive", (n) => (n === 1 ? "Archived" : `Archived ${n} conversations`));
@@ -758,7 +758,7 @@ const MailRow = memo(function MailRow({ t, from, time, remindAt, noReply, cursor
         if (e.metaKey || e.ctrlKey) { e.preventDefault(); store.togglePick(t.id); store.setCursor(t.id); return; }
         if (e.shiftKey) { e.preventDefault(); window.getSelection()?.removeAllRanges(); store.pickRange(t.id); store.setCursor(t.id); return; }
         void store.open(t.id);
-      }} onFocus={() => store.setCursor(t.id)} onMouseEnter={() => onHover(t.id)}>
+      }} onDoubleClick={() => { if (store.inDrafts()) void store.editDraft(t.id); }} onFocus={() => store.setCursor(t.id)} onMouseEnter={() => onHover(t.id)}>
       <span role="gridcell" className="mail-row-select" onClick={e => e.stopPropagation()}>
         <span className="mail-row-dot" aria-hidden="true" />
         <BasedIconButton label={(picked ? "Deselect " : "Select ") + (t.subject || "conversation")} pressed={picked}
@@ -1084,6 +1084,8 @@ function Reader({ client, s, quiet, store, act, covered, native = false }: { /**
   const saved = thread?.messages.filter((m) => store.canReview(m)).at(-1);
   const many = !!last && new Set([...last.to, ...last.cc, last.from].map((a) => a.address.toLowerCase()).filter((a) => !self.has(a))).size > 1;
   const draft = s.drafts[id];
+  // Ein Entwurf wird geschrieben, nicht beantwortet.
+  const onlyDrafts = !!thread?.messages.length && thread.messages.every((m) => store.isDraft(m));
   // Eine angefangene Antwort an alle braucht ihren Knopf, auch wenn die letzte Nachricht nur einen Absender hat.
   const toAll = many || store.unfinished(id, "replyAll");
   const marks = store.knowsMarks();
@@ -1099,7 +1101,7 @@ function Reader({ client, s, quiet, store, act, covered, native = false }: { /**
     return <>
       <NativeThread key={id} s={s} store={store} client={client} thread={thread} title={subject} frame={frame} acts={{ ...act, remind: act.remindAt }} menu={menu}
         buttons={[
-          ...(saved ? [{ id: "review", label: "Continue draft", primary: true as const }] : []),
+          ...(saved ? [{ id: "review", label: "Edit draft", primary: true as const }] : []),
           { id: "reply", label: continues("reply", "reply", "Reply"), symbol: "arrowshape.turn.up.left" }, ...(toAll ? [{ id: "replyAll", label: continues("replyAll", "reply all", "Reply all"), symbol: "arrowshape.turn.up.left.2" }] : []),
           { id: "forward", label: continues("forward", "forward", "Forward"), symbol: "arrowshape.turn.up.right" },
         ]} onButton={(b) => { if (b === "review") { if (saved) store.reviewCopy(saved); } else act.compose(b as ComposeMode); }} />
@@ -1134,8 +1136,14 @@ function Reader({ client, s, quiet, store, act, covered, native = false }: { /**
         <div className="mail-reader-col">
           <div className="mail-reader-head">
             <h2 className="mail-reader-subject" tabIndex={-1} title={subject}>{subject}</h2>
+            {saved ? <BasedButton label="Edit draft" variant="primary" icon={<Icon name="edit" size={16} />} onClick={() => store.reviewCopy(saved)} testID="mail-edit-draft" /> : null}
             {client && thread && <AssignSource key={thread.id} client={client} source={{ type: "mail", accountID: thread.accountId, id: thread.id, store }} variant="secondary" keys={ACTION_KEYS.assign} />}
           </div>
+          {onlyDrafts && !saved ? (
+            <p className="t-desc mail-note" data-testid="mail-draft-locked">
+              <span className="mail-note-text">This draft can’t be edited in Based: a recipient’s address is not complete, or its attachments are missing. Open it in the app it was written in.</span>
+            </p>
+          ) : null}
           {thread?.reminder ? <ReminderNote id={id} reminder={thread.reminder} store={store} onFollowUp={() => act.compose("replyAll")} /> : null}
           {s.openError ? (
             <div className="mail-list-empty" role="alert" data-testid="mail-reader-error">
@@ -1159,9 +1167,8 @@ function Reader({ client, s, quiet, store, act, covered, native = false }: { /**
                 <Composer key={draft?.uid} client={client} draftKey={id} store={store} onClose={() => undefined} />
               ) : (
                 <div className="mail-reply" data-testid="mail-reply">
-                  {saved ? <BasedButton label="Continue draft" onClick={() => store.reviewCopy(saved)} /> : null}
-                  <span data-mail-compose="reply"><BasedButton label={store.unfinished(id, "reply") ? "Continue reply" : "Reply"} keys="R" icon={<Icon name="reply" size={16} />} onClick={() => act.compose("reply")} /></span>
-                  {toAll ? <span data-mail-compose="replyAll"><BasedButton label={store.unfinished(id, "replyAll") ? "Continue reply all" : "Reply all"} keys="Shift+R" icon={<Icon name="replyAll" size={16} />} onClick={() => act.compose("replyAll")} /></span> : null}
+                  {onlyDrafts ? null : <span data-mail-compose="reply"><BasedButton label={store.unfinished(id, "reply") ? "Continue reply" : "Reply"} keys="R" icon={<Icon name="reply" size={16} />} onClick={() => act.compose("reply")} /></span>}
+                  {toAll && !onlyDrafts ? <span data-mail-compose="replyAll"><BasedButton label={store.unfinished(id, "replyAll") ? "Continue reply all" : "Reply all"} keys="Shift+R" icon={<Icon name="replyAll" size={16} />} onClick={() => act.compose("replyAll")} /></span> : null}
                   <span data-mail-compose="forward"><BasedButton label={store.unfinished(id, "forward") ? "Continue forward" : "Forward"} variant="ghost" keys="F" icon={<Icon name="forwardMail" size={16} />} onClick={() => act.compose("forward")} /></span>
                   {summary && at >= 0 && <MoveMenu s={s} store={store} rows={[summary]} />}
                 </div>

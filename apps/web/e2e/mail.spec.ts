@@ -335,7 +335,7 @@ test("Mail: eigene Leiste in der Seitenleiste – Konten, Ansichten, Zahlen, Kon
   await expect(page.getByTestId("mail-more")).toHaveCount(0);
   await expect(page.getByTestId("mail-filter")).toBeVisible();
   const labels = () => side(page).locator(".nav-row-label").allTextContents();
-  await expect.poll(labels).toEqual(["All inboxes", "Work", "Private", "Inbox", "Flagged", "Drafts", "Sent", "Archive", "Trash", "Add account", "Work settings", "Private settings", "Work signature…", "Private signature…"]);
+  await expect.poll(labels).toEqual(["All inboxes", "Work", "Private", "Inbox", "Flagged", "Drafts", "Sent", "Archive", "Trash", "Add account", "Settings: Work", "Settings: Private", "Signature: Work", "Signature: Private"]);
   const count = (id: string, text?: string) => (text ? sideRow(page, id).filter({ hasText: text }) : sideRow(page, id)).locator(".nav-row-count");
   // Zahlen: Ungelesene je Konto und im Posteingang
   await expect(count("mail-account-all")).toHaveText("1");
@@ -391,11 +391,11 @@ test("Mail: eigene Leiste in der Seitenleiste – Konten, Ansichten, Zahlen, Kon
   await expect(dialog.getByRole("heading", { name: "Add email account" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
-  await side(page).getByRole("button", { name: "Work settings" }).click();
+  await side(page).getByRole("button", { name: "Settings: Work" }).click();
   await expect(dialog.getByRole("heading", { name: "Edit Work" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
-  await side(page).getByRole("button", { name: "Private signature…" }).click();
+  await side(page).getByRole("button", { name: "Signature: Private" }).click();
   await expect(page.getByTestId("mail-signature-dialog")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("mail-signature-dialog")).toBeHidden();
@@ -1968,7 +1968,7 @@ for (const theme of ["light", "dark"] as const) test(`Formatierter Text: Größe
   await composer.getByRole("button", { name: "Save draft" }).click();
   await page.getByTestId("mail-view-drafts").click();
   await page.getByTestId("mail-row").filter({ hasText: "Colours" }).click();
-  await page.getByRole("button", { name: "Continue draft" }).click();
+  await page.getByRole("button", { name: "Edit draft" }).click();
   await expect(rich.locator("font[color='#d44c47']")).toHaveText("Plan");
   await expect(image).toBeVisible();
   await page.keyboard.press(`${MOD}+Enter`);
@@ -2031,6 +2031,59 @@ test("Eine Antwort als Entwurf: steht nicht in der Unterhaltung und lässt sich 
   await back(page);
   await openView(page, "Drafts");
   await row(page, "Offsite planning").click();
-  await page.getByRole("button", { name: "Continue draft" }).first().click();
+  await page.getByRole("button", { name: "Edit draft" }).first().click();
   await expect(page.getByTestId("mail-composer").getByLabel("Message")).toContainText("Half an answer");
+});
+
+for (const theme of ["light", "dark"] as const) {
+  test(`Entwurf unter anderer eigener Adresse: „Edit draft“ steht oben, Doppelklick und Enter öffnen ihn auch (${theme})`, async ({ page, browserName }) => {
+    await start(page, { accounts: 1, otherAddress: true }, { theme, layout: "split" });
+    await openView(page, "Drafts");
+    await row(page, "Workshop in spring").click();
+    const edit = page.getByTestId("mail-edit-draft");
+    await expect(edit).toBeInViewport();
+    // Ein Entwurf wird geschrieben, nicht beantwortet.
+    await expect(pane(page).getByRole("button", { name: "Reply", exact: true })).toHaveCount(0);
+    const shots = async (name: string) => {
+      if (process.env.BASED_SCREENSHOTS !== "1" || browserName !== "chromium") return;
+      for (const size of [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }]) {
+        await page.setViewportSize(size);
+        await page.waitForTimeout(300);
+        await page.screenshot({ path: `test-results/screens/web-mail-${name}-${theme}-${size.width}.png` });
+      }
+      await page.setViewportSize({ width: 1280, height: 820 });
+    };
+    await shots("draft-read");
+    await edit.click();
+    const composer = page.getByTestId("mail-composer");
+    await expect(composer.getByLabel("Message")).toHaveValue(/^Hello,/);
+    await expect(composer.getByTestId("mail-composer-from")).toContainText("ann@own.example");
+    await shots("draft-edit");
+    // Der angefangene Text bleibt; weiter geht es mit Doppelklick und mit Enter öffnen.
+    await composer.getByLabel("Message").fill("Hello,\n\nnew words");
+    await openView(page, "Inbox");
+    await openView(page, "Drafts");
+    await row(page, "Workshop in spring").dblclick();
+    await expect(composer.getByLabel("Message")).toHaveValue("Hello,\n\nnew words");
+    await composer.getByRole("button", { name: "Save draft" }).click();
+    await expect(composer).toHaveCount(0);
+    await expect(rows(page).filter({ hasText: "Workshop in spring" })).toHaveCount(1);
+    expect(await control(page, ({ c }) => (c.drafts[0] as { from?: unknown }).from, null)).toEqual({ name: "Ann", address: "ann@own.example" });
+    await row(page, "Workshop in spring").focus();
+    await page.keyboard.press("Enter");
+    await expect(composer.getByLabel("Message")).toHaveValue("Hello,\n\nnew words");
+    await composer.getByRole("combobox", { name: "To", exact: true }).fill("dana@example.org");
+    await page.keyboard.press("Tab");
+    await page.keyboard.press(`${MOD}+Enter`);
+    await expect(page.getByTestId("mail-toast")).toHaveText("Sent");
+    expect(await control(page, ({ c }) => (c.sent[0] as { from?: unknown }).from, null)).toEqual({ name: "Ann", address: "ann@own.example" });
+  });
+}
+
+test("Entwurf mit unfertiger Adresse: sagt, warum er sich nicht bearbeiten lässt", async ({ page }) => {
+  await start(page, { accounts: 1, otherAddress: true });
+  await openView(page, "Drafts");
+  await row(page, "Unfinished address").click();
+  await expect(page.getByTestId("mail-draft-locked")).toBeVisible();
+  await expect(page.getByTestId("mail-edit-draft")).toHaveCount(0);
 });
