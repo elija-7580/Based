@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { useState,useEffect } from "react";
+import { useState,useEffect,useRef } from "react";
 import { BasedButton,BasedCheck,BasedField,BasedPicker,BasedTextArea } from "@based/ui/astryx";
 import type { StoreClient } from "../worker/client.js";
 import { runtimeRequest } from "./Accounts.js";
 import { useCodingConnection } from "./connection.js";
+import { composerDraft } from "../shell/composerDraft.js";
+import { useKeptDraft } from "../shell/useKeptDraft.js";
 type Agent={pane:string;terminal:string;name:string;state:string};
 type Task={id:string;title:string};
 type Result={projectFolder?:string;enabled?:boolean;agents?:Agent[];text?:string;pane?:string;terminal?:string;task?:string};
@@ -14,7 +16,6 @@ export function HerdrSection({client}:{client:StoreClient}){
   const [enabled,set]=useState<boolean>();
   const [agents,list]=useState<Agent[]>([]);
   const [pane,select]=useState("");
-  const [text,write]=useState("");
   const [output,show]=useState("");
   const [note,notify]=useState("");
   const [busy,wait]=useState(false);
@@ -27,6 +28,11 @@ export function HerdrSection({client}:{client:StoreClient}){
   const [linked,link]=useState<Record<string,Task>>({});
   const current=agents.find(a=>a.terminal===pane);
   const target=pane?linked[pane]:undefined;
+  // Je Terminal und je Aufgabe ein eigener Entwurf: sonst ginge der Auftrag für A an B (Astra, E2-003).
+  const scope="herdr:"+JSON.stringify([connection?.url,pane||undefined,pane?undefined:task?.id]);
+  const [text,write]=useKeptDraft(scope);
+  const latest=useRef({scope,text,output});
+  latest.current={scope,text,output};
   useEffect(()=>{
     let active=true;
     set(undefined);select("");list([]);show("");link({});
@@ -43,7 +49,7 @@ export function HerdrSection({client}:{client:StoreClient}){
       try{
         const r=await runtimeRequest<Result>(connection,"herdr",{action:"list"});
         if(active){list(r.agents??[]);if(pane && !r.agents?.some(a=>a.terminal===pane)){show("");select("");}}
-      }catch(e){if(active){list([]);show("");notify(String(e));}}
+      }catch(e){if(active){list([]);notify(String(e));}}
     };
     void refresh();
     const timer=setInterval(()=>{if(!document.hidden)void refresh();},5000);
@@ -59,11 +65,17 @@ export function HerdrSection({client}:{client:StoreClient}){
   const act=async(action:string,extra?:object)=>{
     if(busy)return;
     wait(true);notify("");
+    const sent={scope,text};
     try{
       const data=await runtimeRequest<Result>(connection,"herdr",{action,pane:current?.pane,terminal:current?.terminal,...extra});
       if(action==="enable"){set(data.enabled);list([]);show("");select("");link({});}
       if(action==="read")show(data.text??"");
-      if(action==="prompt"||action==="start"){notify("Prompt submitted. Check the result in Herdr.");write("");}
+      if(action==="prompt"||action==="start"){
+        notify("Prompt submitted. Check the result in Herdr.");
+        // Nur die verschickte Fassung geht weg, nicht was seither dazukam (Astra, E2-004).
+        if(latest.current.scope!==sent.scope)composerDraft(sent.scope).acknowledge(sent.text);
+        else if(latest.current.text===sent.text)write("");
+      }
       if(data.terminal && task && data.task===task.id){
         link({...linked,[data.terminal]:task});select(data.terminal);show("");choose(undefined);
       }
@@ -86,7 +98,7 @@ export function HerdrSection({client}:{client:StoreClient}){
         {output?<><BasedTextArea label="Recent terminal text" value={output} onChange={show}/>
           {target?<BasedButton label={"Add this text to "+target.title+" as a comment"} disabled={busy} onClick={()=>{
             wait(true);
-            void client.agents({op:"taskComment",rowID:target.id,body:output}).then(()=>{show("");notify("Comment saved. Task status unchanged.");},()=>notify("Check the task before retrying.")).finally(()=>wait(false));
+            void client.agents({op:"taskComment",rowID:target.id,body:output}).then(()=>{if(latest.current.output===output)show("");notify("Comment saved. Task status unchanged.");},()=>notify("Check the task before retrying.")).finally(()=>wait(false));
           }}/>:null}</>:null}
       </>:<>
         <h3>Start for a Based task</h3>

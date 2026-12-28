@@ -22,7 +22,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { useComposeMention } from "../components/useComposeMention.js";
 import { AgentQuestion, AgentText } from "../components/AgentText.js";
 import { MentionText } from "../components/MentionText.js";
-import { actionLabel, budgetLevel, resultLine, graphWaves, formatEUR, INBOX_PAGE_ID, isTrashPlan, type Decision, type domain, type Rec, type RunData, type TaskState, type TaskView } from "@based/brain";
+import { actionLabel, budgetLevel, usdToEUR, resultLine, graphWaves, formatEUR, INBOX_PAGE_ID, isTrashPlan, type Decision, type domain, type Rec, type RunData, type TaskState, type TaskView } from "@based/brain";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useContext } from "react";
 import { ActivePane } from "../shell/areaSidebar.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
@@ -231,9 +231,15 @@ function Requests({ target, client, state, onReview, onSetup }: { target: string
 
   // Je Karte: oben am Eingabefeld sähe man die Antwort weiter unten in der Liste nicht.
   const [problems, setProblems] = useState<Record<string, string>>({});
+  // Bis zur Antwort nimmt eine Karte keine zweite Entscheidung an (Astra, E2-025).
+  const pending = useRef(new Set<string>());
+  const [waiting, setWaiting] = useState<ReadonlySet<string>>(new Set());
   const act = (id: string, f: () => Promise<void>) => () => {
+    if (pending.current.has(id)) return;
+    const mark = (on: boolean) => { if (on) pending.current.add(id); else pending.current.delete(id); setWaiting(new Set(pending.current)); };
+    mark(true);
     setProblems(({ [id]: _, ...rest }) => rest);
-    f().catch((e: unknown) => setProblems((all) => ({ ...all, [id]: e instanceof Error ? e.message : String(e) })));
+    f().catch((e: unknown) => setProblems((all) => ({ ...all, [id]: e instanceof Error ? e.message : String(e) }))).finally(() => mark(false));
   };
   const projects = useMemo(() => new Map(snap?.projects.map((p) => [p.id, p.name])), [snap?.projects]);
   const projectName = (id: string) => projects.get(id);
@@ -250,6 +256,8 @@ function Requests({ target, client, state, onReview, onSetup }: { target: string
   }, [snap?.runs]);
   // Wie auf Home: Eine Anfrage steht da, sobald der Workspace sie kennt.
   const waiting = openApprovals(snap, ui.approvals);
+  /** Was der Hauptagent selbst gekostet hat: aus seinem Lauf, sonst aus dem Verbrauch des Auftrags (Astra, E2-024). */
+  const mainCost = (t: TaskView) => (t.data.runID ? snap?.runs.find((r) => r.id === t.data.runID && r.data.kind === "main")?.data.costEUR : undefined) ?? usdToEUR(t.data.usage?.costUSD ?? 0, snap?.main);
   const level = snap ? budgetLevel(snap.spentEUR, snap.main.monthlyBudgetEUR) : "ok";
 
   return (
@@ -306,7 +314,7 @@ function Requests({ target, client, state, onReview, onSetup }: { target: string
           ) : (
             <VStack ref={list} gap={3} as="ul" className="task-list" aria-label="Tasks">
               {snap.tasks.map((t) => (
-                <TaskCard key={t.id} task={t} target={t.id === target} runs={runsByTask.get(t.id) ?? []} problem={problems[t.id]} projectName={projectName}
+                <TaskCard key={t.id} task={t} target={t.id === target} runs={runsByTask.get(t.id) ?? []} mainCost={mainCost(t)} busy={waiting.has(t.id)} problem={problems[t.id]} projectName={projectName}
                   onAnswer={(o) => act(t.id, () => rt.runner.answer(t.id, o))()} onConfirm={act(t.id, () => rt.runner.confirm(t.id))} onDismiss={act(t.id, () => rt.runner.dismiss(t.id))}
                   onUndo={act(t.id, () => rt.runner.undo(t.id))} onRetry={act(t.id, () => rt.runner.retry(t.id))} onOpen={(id) => { location.hash = "page-" + id; }} />
               ))}
@@ -326,6 +334,8 @@ interface CardProps {
   target: boolean;
   problem: string | undefined;
   runs: Rec<RunData>[];
+  mainCost: number;
+  busy: boolean;
   projectName: (id: string) => string | undefined;
   onAnswer: (option: string) => void;
   onConfirm: () => void;
@@ -335,12 +345,12 @@ interface CardProps {
   onOpen: (pageID: string) => void;
 }
 
-function TaskCard({ task, target, problem, runs, projectName, onAnswer, onConfirm, onDismiss, onUndo, onRetry, onOpen }: CardProps) {
+function TaskCard({ task, target, problem, runs, mainCost, busy, projectName, onAnswer, onConfirm, onDismiss, onUndo, onRetry, onOpen }: CardProps) {
   const d = task.data;
   const blocked = taskRetryBlock(d);
   const working = d.state === "understanding" || d.state === "executing" || runs.some((r) => r.data.status === "running" && r.data.kind !== "main");
   const plan = d.plan?.actions.filter((a) => a.type !== "ask" && a.type !== "answer") ?? [];
-  const cost = (d.usage?.costUSD ?? 0) > 0 || runs.some((r) => r.data.costEUR > 0) ? runs.reduce((n, r) => n + r.data.costEUR, 0) : undefined;
+  const cost = runs.reduce((n, r) => n + r.data.costEUR, mainCost);
   const firstPage = d.targets && d.plan?.actions.find((a) => a.type === "create_page") ? d.targets[d.plan.actions.find((a) => a.type === "create_page")!.id] : undefined;
   const madeTask = d.plan?.actions.find((a) => a.type === "create_task" && d.applied?.includes(a.id));
   const firstTask = madeTask ? d.targets?.[madeTask.id] : undefined;
@@ -394,7 +404,7 @@ function TaskCard({ task, target, problem, runs, projectName, onAnswer, onConfir
             <VStack gap={2} className="task-ask">
               <AgentQuestion text={d.question.text} />
               <HStack gap={2} wrap="wrap">
-                {d.question.options.map((o) => <Button key={o} variant="secondary" label={o} onClick={() => onAnswer(o)} />)}
+                {d.question.options.map((o) => <Button key={o} variant="secondary" label={o} isDisabled={busy} onClick={() => onAnswer(o)} />)}
               </HStack>
             </VStack>
           ) : null}
@@ -403,8 +413,8 @@ function TaskCard({ task, target, problem, runs, projectName, onAnswer, onConfir
             <VStack gap={2} className="task-ask">
               {(d.proposal ?? []).map((r) => <Text key={r} type="supporting" color="secondary">{r}</Text>)}
               <HStack gap={2} wrap="wrap">
-                {plan.some((a) => d.decisions?.[a.id] !== "deny") ? <BasedButton variant={isTrashPlan(d.plan) ? "danger" : "primary"} label={isTrashPlan(d.plan) ? "Delete project" : "Go ahead"} onClick={onConfirm} /> : null}
-                <Button variant="secondary" label={isTrashPlan(d.plan) ? "Keep project" : "File as note"} onClick={onDismiss} />
+                {plan.some((a) => d.decisions?.[a.id] !== "deny") ? <BasedButton variant={isTrashPlan(d.plan) ? "danger" : "primary"} label={isTrashPlan(d.plan) ? "Delete project" : "Go ahead"} disabled={busy} onClick={onConfirm} /> : null}
+                <Button variant="secondary" label={isTrashPlan(d.plan) ? "Keep project" : "File as note"} isDisabled={busy} onClick={onDismiss} />
               </HStack>
             </VStack>
           ) : null}
@@ -416,12 +426,12 @@ function TaskCard({ task, target, problem, runs, projectName, onAnswer, onConfir
 
           {d.state === "done" || d.state === "failed" || d.state === "filed" ? (
             <HStack gap={2} wrap="wrap" vAlign="center">
-              {d.state === "done" && (d.undo?.length ?? 0) > 0 ? <Button variant="secondary" label="Undo" onClick={onUndo} /> : null}
+              {d.state === "done" && (d.undo?.length ?? 0) > 0 ? <Button variant="secondary" label="Undo" isDisabled={busy} onClick={onUndo} /> : null}
               {d.state === "done" && firstPage ? <Button variant="ghost" label="Open page" onClick={() => onOpen(firstPage)} /> : null}
               {d.state === "done" && firstTask ? <Button variant="ghost" label="Open task" onClick={() => onOpen(firstTask)} /> : null}
               {d.state === "filed" && d.noteID ? <Button variant="ghost" label="Open Inbox" onClick={() => onOpen(INBOX_PAGE_ID)} /> : null}
-              {d.state === "done" ? null : blocked ? <Text type="supporting" color="secondary" data-testid="task-retry-block">{blocked}</Text> : <Button variant="secondary" label="Try again" onClick={onRetry} />}
-              {cost !== undefined ? <Text type="code" color="secondary">{formatEUR(cost)}</Text> : null}
+              {d.state === "done" ? null : blocked ? <Text type="supporting" color="secondary" data-testid="task-retry-block">{blocked}</Text> : <Button variant="secondary" label="Try again" isDisabled={busy} onClick={onRetry} />}
+              {cost > 0 ? <Text type="code" color="secondary">{formatEUR(cost)}</Text> : null}
             </HStack>
           ) : null}
           {problem ? <Text type="supporting" className="task-error" role="alert">{problem}</Text> : null}

@@ -9,13 +9,14 @@ import { circleOf, StatusCircle } from "@based/ui";
 import { AssignForm, AssignSource, useMayAssign } from "../components/AssignSource.js";
 import type { ActivityItem } from "@based/brain";
 import { useKeptDraft } from "../shell/useKeptDraft.js";
+import { LoadProblem } from "../components/LoadProblem.js";
 import "./tasks.css";
 import { commentBody, commentText } from "../shell/composeMention.js";
 import { useComposeMention } from "../components/useComposeMention.js";
 import { AgentText } from "../components/AgentText.js";
 import { MentionText } from "../components/MentionText.js";
 import { BasedFaces, BasedButton, BasedConfirm, BasedDialog, BasedMenu, BasedTextArea, BasedToolbar } from "@based/ui/astryx";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { mentionMarkdown } from "../mobile/NativeFields.js";
 import { picture } from "../mobile/nativePicture.js";
 import { useNativePart } from "../mobile/nativeScreens.js";
@@ -48,16 +49,30 @@ export function TaskActivity({ rowID, readOnly, focusPost, drawn }: RowActivityP
   const [draft, setDraft] = useKeptDraft("task:" + rowID);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
-  const [editing, setEditing] = useState<{ id: string; body: string }>();
+  // Je Kommentar ein eigener Entwurf: der nächste „Edit“ oder ein Löschen nimmt keinem anderen den Text (Astra, E2-001).
+  const [kept, keep] = useKeptDraft("task-edits:" + rowID);
+  const edits = useMemo(() => (kept ? JSON.parse(kept) as Record<string, string> : {}), [kept]);
+  const latestEdits = useRef(edits);
+  latestEdits.current = edits;
+  const setEdit = (id: string, body?: string) => {
+    const { [id]: _, ...rest } = latestEdits.current;
+    latestEdits.current = body === undefined ? rest : { ...rest, [id]: body };
+    keep(Object.keys(latestEdits.current).length ? JSON.stringify(latestEdits.current) : "");
+  };
+  const [failed, setFailed] = useState(false);
   const [removing, setRemoving] = useState<string>();
   const now = useNow(30_000);
+  const asked = useRef(0);
   const load = useCallback(() => {
     if (!c) return;
-    void c.agents<ActivityItem[] | undefined>({ op: "taskActivity", rowID }).then(setItems, () => setItems(undefined));
+    const mine = ++asked.current;
+    // Scheitert es, bleibt der letzte Stand samt Feld stehen (Astra, E2-021).
+    void c.agents<ActivityItem[] | undefined>({ op: "taskActivity", rowID }).then((next) => { if (mine === asked.current) { setItems(next); setFailed(false); } }, () => { if (mine === asked.current) setFailed(true); });
   }, [c, rowID]);
+  useEffect(() => { setItems(null); setFailed(false); }, [rowID]);
   useEffect(load, [load, agents]);
-  const edits = useRef(0);
-  const edit = useCallback((value: string) => { edits.current++; setDraft(value); }, [setDraft]);
+  const typed = useRef(0);
+  const edit = useCallback((value: string) => { typed.current++; setDraft(value); }, [setDraft]);
   const mention = useComposeMention(c, edit);
   const target = useRef<HTMLLIElement>(null);
   const composer = useRef<HTMLFormElement>(null);
@@ -87,23 +102,23 @@ export function TaskActivity({ rowID, readOnly, focusPost, drawn }: RowActivityP
   /** `false`: nicht gesendet, der Text bleibt im Feld. */
   const post = async (body: string, clear: boolean): Promise<boolean> => {
     if (!c || !body.trim() || busy || readOnly) return false;
-    const submitted = edits.current;
+    const submitted = typed.current;
     setBusy(true);
     setError(undefined);
     try {
       await c.agents({ op: "taskComment", rowID, body });
-      if (clear && edits.current === submitted) setDraft("");
+      if (clear && typed.current === submitted) setDraft("");
       load();
       return true;
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); return false; } finally { setBusy(false); }
   };
   /** `false`: nicht geändert, der Text bleibt, wo er geschrieben wurde. */
-  const change = (id: string, body?: string): Promise<boolean> => {
+  const change = (id: string, body?: string, written = latestEdits.current[id]): Promise<boolean> => {
     if (!c || busy) return Promise.resolve(false);
     setBusy(true);
     setError(undefined);
     return (body === undefined ? runUndoable(c, { op: "agents", q: { op: "changeTaskComment", id } }, "Comment deleted", load) : c.agents({ op: "changeTaskComment", id, body }))
-      .then(() => { setEditing(undefined); setBusy(false); load(); return true; }, (e: unknown) => { setBusy(false); setError(e instanceof Error ? e.message : String(e)); return false; });
+      .then(() => { if (latestEdits.current[id] === written) setEdit(id); setBusy(false); load(); return true; }, (e: unknown) => { setBusy(false); setError(e instanceof Error ? e.message : String(e)); return false; });
   };
   const send = () => void post(commentBody(draft), true);
   const runLine = (it: ActivityItem & { kind: "run" }) => `${it.who} ${STATUS[it.status] ?? it.status}${it.viaComment ? " (asked in a comment)" : ""}`;
@@ -121,7 +136,7 @@ export function TaskActivity({ rowID, readOnly, focusPost, drawn }: RowActivityP
     run: (id: string) => { location.hash = "agent-" + id; },
     assign: () => setAssigning(true),
   });
-  if (!c || items === null || items === undefined) return null;
+  if (!c || items === null || items === undefined) return failed && !drawn ? <LoadProblem what="the comments" retry={load} /> : null;
   // Auch ein geschlossener Dialog trägt `aria-modal`; die Hülle hielte die Seite darunter für verdeckt (mobile/nativeBars.ts).
   if (drawn) return assigning ? <BasedDialog open onClose={() => setAssigning(false)} title="Assign to agent">
     <AssignForm client={c} source={{ type: "task", id: rowID }} close={() => setAssigning(false)} />
@@ -130,6 +145,7 @@ export function TaskActivity({ rowID, readOnly, focusPost, drawn }: RowActivityP
     <section className="task-activity" aria-label="Activity" data-testid="task-activity">
       {!readOnly && <AssignSource client={c} source={{ type: "task", id: rowID }} />}
       <h3 className="t-label">Activity</h3>
+      {failed ? <LoadProblem what="the latest comments" retry={load} /> : null}
       {items.length ? (
         <ol className="task-activity-list">
           {items.map((it) => it.kind === "comment" ? (
@@ -137,16 +153,16 @@ export function TaskActivity({ rowID, readOnly, focusPost, drawn }: RowActivityP
               <span className="task-activity-avatar" aria-hidden="true"><BasedFaces names={[it.who]} /></span>
               <span className="task-activity-main">
                 <span className="task-activity-head"><strong>{it.who}</strong><span className="t-meta">{ago(now, it.atMs)}{it.edited ? " · edited" : ""}</span>
-                  {it.own && !readOnly && editing?.id !== it.id && <span className="task-activity-more"><BasedMenu label="Comment actions" icon={<Icon name="more" size={16} />} variant="ghost" align="end" items={[
-                    { label: "Edit", onSelect: () => setEditing({ id: it.id, body: commentText(it.body) }) },
+                  {it.own && !readOnly && edits[it.id] === undefined && <span className="task-activity-more"><BasedMenu label="Comment actions" icon={<Icon name="more" size={16} />} variant="ghost" align="end" items={[
+                    { label: "Edit", onSelect: () => setEdit(it.id, commentText(it.body)) },
                     { label: "Delete", danger: true, onSelect: () => setRemoving(it.id) },
                   ]} /></span>}
                 </span>
-                {editing?.id === it.id ? <>
-                  <BasedTextArea label="Edit comment" value={editing.body} onChange={(body) => setEditing({ id: it.id, body })} rows={2} />
+                {edits[it.id] !== undefined && !readOnly ? <>
+                  <BasedTextArea label="Edit comment" value={edits[it.id]!} onChange={(body) => setEdit(it.id, body)} rows={2} />
                   <span className="task-activity-edit">
-                    <BasedButton label="Cancel" variant="ghost" disabled={busy} onClick={() => setEditing(undefined)} />
-                    <BasedButton label="Save" variant="secondary" disabled={busy || !editing.body.trim()} onClick={() => void change(it.id, commentBody(editing.body))} />
+                    <BasedButton label="Cancel" variant="ghost" disabled={busy} onClick={() => setEdit(it.id)} />
+                    <BasedButton label="Save" variant="secondary" disabled={busy || !edits[it.id]!.trim()} onClick={() => void change(it.id, commentBody(edits[it.id]!))} />
                   </span>
                 </> : it.author === "me" ? <span className="task-activity-body"><MentionText text={commentText(it.body)} /></span>
                   // Agenten und GitHub schreiben Markdown, eigene Kommentare sind Klartext mit Erwähnungen

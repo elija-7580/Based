@@ -10,6 +10,7 @@ import { BasedButton, BasedDialog, BasedField, BasedMenu, BasedTextArea, BasedTo
 import { githubTaskOfRow, issueURL, pullLine, pullURL, type AgentSnapshot } from "@based/brain";
 import type { CircleState } from "@based/ui";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { LoadProblem, useRetry } from "../components/LoadProblem.js";
 import { useKeptDraft } from "../shell/useKeptDraft.js";
 import { githubApi, reviewGitHubTask, type GithubIssueInfo, type GithubServer } from "../brain/github.js";
 import { Icon } from "../icons.js";
@@ -62,12 +63,15 @@ function IssuePanel({ task, readOnly, server, drawnFor }: { task: Task; readOnly
   // Nicht abgeschickt ist nicht verworfen: der Kommentar steht beim nächsten Öffnen wieder da.
   const [comment, setComment] = useKeptDraft("github-comment:" + JSON.stringify([server?.url, task.id, issue.repo, issue.number]));
   const [requestID, setRequestID] = useState(() => crypto.randomUUID());
+  // Ohne Antwort fehlen die Aktionen: das sagt die Fläche, und sie fragt noch einmal, sobald das Netz zurück ist (Astra, E2-022).
+  const { attempt, failed, setFailed, retry } = useRetry();
   useEffect(() => {
     let live = true;
     setInfo(undefined);
-    if (server) void githubApi.issue(server, task.id).then((i) => { if (live) setInfo(i); }, () => undefined);
+    setFailed(false);
+    if (server) void githubApi.issue(server, task.id).then((i) => { if (live) setInfo(i); }, () => { if (live) setFailed(true); });
     return () => { live = false; };
-  }, [server?.url, server?.token, task.id, issue.updatedAt, issue.state]);
+  }, [server?.url, server?.token, task.id, issue.updatedAt, issue.state, attempt]);
 
   const closing = issue.state === "open" && issue.closeRequestedFor === issue.updatedAt;
   const canWrite = !readOnly && !!server && info?.write === true;
@@ -167,6 +171,7 @@ function IssuePanel({ task, readOnly, server, drawnFor }: { task: Task; readOnly
           ))}
         </ul>
       ) : <p className="t-meta">{noPull}</p>}
+      {failed && !readOnly && issue.state === "open" ? <LoadProblem what="what you can do on GitHub" retry={retry} /> : null}
       {mayNot ? <p className="t-meta" data-testid="task-github-readonly">{mayNot}</p> : null}
       {note ? <p className="t-meta" role="status" data-testid="task-github-note">{note}</p> : null}
       {dialogs}

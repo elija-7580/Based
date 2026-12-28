@@ -18,8 +18,8 @@ test("Auftrag und Routine synchronisieren, nur den sicheren Fehlschlag am Server
       for (const [width, height] of [[1280, 820], [900, 600], [1728, 1000], [390, 844]] as const) {
         await page.setViewportSize({ width, height });
         await page.waitForTimeout(220);
-        await control.scrollIntoViewIfNeeded();
-        await expect(control).toBeInViewport();
+        // Nach einem Breitenwechsel hält die Seite ihre Stelle noch kurz fest (phone/keepPlace.ts); danach gilt das Rollen.
+        await expect(async () => { await control.scrollIntoViewIfNeeded(); await page.waitForTimeout(220); await expect(control).toBeInViewport({ timeout: 100 }); }).toPass();
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
         await page.screenshot({ path: `test-results/screens/web-accept-${name}-${theme}-${width}.jpg`, quality: 85 });
       }

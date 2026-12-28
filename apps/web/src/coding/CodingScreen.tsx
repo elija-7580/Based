@@ -26,7 +26,7 @@ const noop = () => {};
 
 export const CodingScreen = guarded("CodingScreen", CodingScreenContent);
 function CodingScreenContent() {
-  const { connection, local, pending, turnOnLocal } = useCodingConnection();
+  const { connection, local, pending, turnOnLocal, unreachable, retryLocal, switchToSync } = useCodingConnection();
   // Je Server ein eigener Stand: ein offenes CLI-Gespräch (und seine Kennung zum Fortsetzen) gehört nur dorthin.
   if (connection) return <CodingBody key={`${connection.url}\n${connection.token}`} model={codingModelFor(connection)} />;
   // BSD-251: in der Desktop-App genügt der lokale Server – ein Klick, kein eigener Server nötig.
@@ -34,7 +34,13 @@ function CodingScreenContent() {
   const problem = local.error ?? (local.node && !local.node.ok ? local.node.message : undefined);
   return (
     <div className="coding coding-stack">
-      {pending ? <span className="t-desc" role="status">Starting the local server…</span> : desktop ? (
+      {pending ? <span className="t-desc" role="status">Starting the local server…</span> : unreachable ? (
+        <>
+          <LoadProblem what="the access to the local server on this Mac" retry={retryLocal} />
+          {switchToSync ? <div className="coding-actions"><span className="t-desc">Or run agents on the server you sync with. They work with the files there, not on this Mac.</span>
+            <BasedButton label="Use the sync server" onClick={switchToSync} /></div> : null}
+        </>
+      ) : desktop ? (
         <>
           <BasedEmpty title="Turn on the local server" description="Coding agents (Claude Code, Codex …) and your CLI conversations run through a small Based server on this Mac. It only listens on this computer and needs Node.js 22 or newer."
             action={{label:"Turn on",onClick:()=>void turnOnLocal()}} testID="coding-local-on" />
@@ -60,7 +66,7 @@ function CodingBody({ model }: { model: CodingModel }) {
       </div>
       {s.error ? <p role="alert"><strong>Coding agents</strong> {s.error}</p> : null}
       {s.inbox.length > 0 ? <Inbox items={s.inbox} onAnswer={(id, opt) => model.answer(id, opt)} /> : null}
-      {pane === "sessions" ? <Sessions model={model} /> : pane === "history" ? <History model={model} onOpened={() => setPane("sessions")} /> : <Setup model={model} />}
+      {pane === "sessions" ? <Sessions model={model} /> : pane === "history" ? <History model={model} onOpened={() => setPane((now) => (now === "history" ? "sessions" : now))} /> : <Setup model={model} />}
     </div>
   );
 }
@@ -131,13 +137,22 @@ interface ScheduledReset { id: string; agentId: string; at: number; failed?: boo
 function ScheduledRuns({ model, revision }: { model: CodingModel; revision: number }) {
   const [runs, setRuns] = useState<ScheduledReset[]>([]);
   const pending = useRef(new Set<string>());
-  const [error, setError] = useState("");
+  // Je Sitzung ihre Meldung. `asked`: eine Liste von vor der letzten Aktion zeigt Angehaltenes noch einmal (Astra, E2-019).
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const asked = useRef(0);
+  const act = (id: string, action: "retry" | "stop", problem: string) => {
+    const mine = ++asked.current;
+    setErrors(({ [id]: _, ...rest }) => rest);
+    void runtimeRequest<ScheduledReset[]>(model.client.opts, "resets/" + id, { action })
+      .then((next) => { if (mine === asked.current) { asked.current++; setRuns(next); } }, () => setErrors((all) => ({ ...all, [id]: problem })));
+  };
   useEffect(() => {
     if (!model.client?.opts) return;
     let live = true;
     const load = () => {
+      const mine = asked.current;
       void runtimeRequest<ScheduledReset[]>(model.client.opts, "resets").then(result => {
-        if (!live || !Array.isArray(result)) return;
+        if (!live || !Array.isArray(result) || mine !== asked.current) return;
         const remaining = new Set(result.map(run => run.id));
         if ([...pending.current].some(id => !remaining.has(id))) void model.refreshSessions();
         pending.current = remaining;
@@ -153,16 +168,10 @@ function ScheduledRuns({ model, revision }: { model: CodingModel; revision: numb
     <strong>Scheduled sessions</strong>
     {runs.map(run => <div key={run.id} className="coding-actions">
       <span>{run.agentId} · {run.failed ? "Could not resume" : "Waiting for a reset"} · {new Date(run.at).toLocaleString()}</span>
-      {run.failed && <BasedButton label="Try again" onClick={() => {
-        void runtimeRequest<ScheduledReset[]>(model.client.opts, "resets/" + run.id, { action: "retry" })
-          .then(setRuns, () => setError("Could not resume this session. Check the connection."));
-      }} />}
-      <BasedButton label="Stop" onClick={() => {
-        void runtimeRequest<ScheduledReset[]>(model.client.opts, "resets/" + run.id, { action: "stop" })
-          .then(setRuns, () => setError("Could not stop the scheduled session. Check the connection."));
-      }} />
+      {run.failed && <BasedButton label="Try again" onClick={() => act(run.id, "retry", "Could not resume this session. Check the connection.")} />}
+      <BasedButton label="Stop" onClick={() => act(run.id, "stop", "Could not stop the scheduled session. Check the connection.")} />
+      {errors[run.id] && <p role="alert">{errors[run.id]}</p>}
     </div>)}
-    {error && <p role="alert">{error}</p>}
   </section>;
 }
 
@@ -210,6 +219,10 @@ function Sessions({ model }: { model: CodingModel }) {
               <SwitchAgent onUpdate={() => setRevision(n => n + 1)} key={current.id} model={model} from={current.id} cwd={current.cwd} />
               <BasedButton variant="ghost" onClick={() => void model.close(current.id)} disabled={current.state === "closed"} label="End session" />
             </div>
+            {s.unsent?.id === current.id ? <div className="coding-actions" role="alert">
+              <span>This session is open, but the previous request was not passed on.</span>
+              <BasedButton label="Continue the request" disabled={current.state !== "idle"} onClick={() => void model.resumeWith(current.id, s.unsent!.text)} />
+            </div> : null}
             <BasedSwitcher label="Console view" value={view} onChange={(v) => setView(v as "transcript" | "terminal" | "changes")}
               items={[{ id: "transcript", label: "Transcript" }, { id: "terminal", label: "Terminal" },{ id:"changes",label:"Changes" }]} />
             {view==="changes" ? <Changes key={current.id} session={current} model={model}/> : view === "terminal" ? <Suspense fallback={<span className="t-desc">Loading terminal…</span>}><TerminalView key={current.id} model={model} sessionId={current.id} /></Suspense> : <Console items={s.items} running={running} />}
@@ -248,7 +261,7 @@ function NewSession({ model }: { model: CodingModel }) {
   const profiles = settings.accounts.filter(a => a.provider === chosen);
   const accounts = profiles.filter(a => !a.disconnected);
   const selected = accounts.find(a => account ? a.id === account : a.original);
-  const needsAccount = profiles.length > 0 && !selected;
+  const needsAccount = !settings.known || (profiles.length > 0 && !selected);
   const start = async () => {
     if (busy || needsAccount || !chosen || !cwd) return;
     setBusy(true);
@@ -260,7 +273,8 @@ function NewSession({ model }: { model: CodingModel }) {
       <div className="coding-stack">
         <BasedPicker label="Agent" value={chosen ?? ""} options={s.agents.map((a) => ({ id:a.id,label:a.name }))} onChange={(v) => { if (v) { setAgent(v); setAccount(undefined); } }} />
         {accounts.some(a=>!a.original)?<BasedPicker label="Account" value={selected?.id ?? ""} emptyLabel="Choose an account" options={accounts.map(a=>({id:a.id,label:a.name}))} onChange={setAccount}/>:null}
-        {needsAccount && !accounts.length && <span className="t-desc">Reconnect an account in Agents → Runtimes.</span>}
+        {settings.failed ? <LoadProblem what="your accounts" retry={settings.retry} /> : null}
+        {settings.known && needsAccount && !accounts.length && <span className="t-desc">Reconnect an account in Agents → Runtimes.</span>}
         <BasedField label="Folder on the server" placeholder="/home/me/code/project" value={folder} onChange={setCwd} onEnter={() => void start()} />
         <BasedCheck label="Use a separate Git worktree" checked={worktree} onChange={isolate}/>
         <BasedButton variant="secondary" onClick={() => void start()} disabled={busy || s.creating || needsAccount || !chosen || !cwd} testID="coding-start" label={busy ? "Starting…" : "Start session"} />
@@ -286,8 +300,8 @@ function SwitchAgent({ model, from, cwd, onUpdate }: { model: CodingModel; from:
     wait(true);
     try{
       const next=await model.create({agent:row?.provider??id,...(row && !row.original && {account:id}),cwd,handoffFrom:from});
-      if (session.limit && next?.state === "idle") onUpdate();
-      if(session.limit && next?.state==="idle")await model.client.prompt(next.id,"Continue the previous request. Check the current work first, and do not repeat completed actions.");
+      // Das Modell führt die Fortsetzung: diese Ansicht verschwindet, sobald die neue Sitzung aufgeht (Astra, E2-013).
+      if(session.limit && next && next.state!=="failed"){onUpdate();await model.resumeWith(next.id,"Continue the previous request. Check the current work first, and do not repeat completed actions.");}
     }catch {setNote("Could not continue. Check the session and try again.");}finally{wait(false);}
   };
   const reset=session.limit?.reset;
@@ -369,15 +383,24 @@ function History({ model, onOpened }: { model: CodingModel; onOpened: () => void
 function Setup({ model }: { model: CodingModel }) {
   const [doc, setDoc] = useState<{ tools: DoctorTool[]; agents: AgentStatus[] }>();
   const [failed, setFailed] = useState(false);
-  const [tests, setTests] = useState<Record<string, string>>({});
-  const load = useCallback(() => { setFailed(false); model.client.doctor().then(setDoc, () => setFailed(true)); }, [model]);
+  // Ein Testergebnis gilt bis zum nächsten gelungenen „Check again“, sonst widerspricht es dem Kreis daneben (Astra, E2-028).
+  const [tests, setTests] = useState<Record<string, { text: string; at: number }>>({});
+  const turn = useRef(0);
+  const load = useCallback(() => {
+    const at = ++turn.current;
+    setFailed(false);
+    model.client.doctor().then((next) => {
+      if (at !== turn.current) return;
+      setDoc(next);
+      setTests((all) => Object.fromEntries(Object.entries(all).filter(([, t]) => t.at >= at)));
+    }, () => { if (at === turn.current) setFailed(true); });
+  }, [model]);
   useEffect(load, [load]);
   const test = async (id: string) => {
-    setTests((t) => ({ ...t, [id]: "Testing…" }));
-    try {
-      const r = await model.client.testAgent(id);
-      setTests((t) => ({ ...t, [id]: r.message }));
-    } catch (e) { setTests((t) => ({ ...t, [id]: codingErrorMessage(e) })); }
+    const mine = { text: "Testing…", at: turn.current };
+    setTests((t) => ({ ...t, [id]: mine }));
+    const text = await model.client.testAgent(id).then((r) => r.message, codingErrorMessage);
+    setTests((t) => (t[id] === mine ? { ...t, [id]: { ...mine, text } } : t));
   };
   // Scheitert „Check again“, bleibt der letzte Stand stehen.
   const problem = failed ? <LoadProblem what="the setup" retry={load} /> : null;
@@ -392,7 +415,7 @@ function Setup({ model }: { model: CodingModel }) {
         </div>
         <ul className="group lines" aria-label="Agents">
           {doc.agents.map((a) => (
-            <BasedListRow as="li" lines={2} key={a.id} title={a.name} description={tests[a.id] ?? a.summary} icon={<StatusCircle state={a.state==="ready"?"done":a.state==="needsLogin"?"needs":"open"}/>}
+            <BasedListRow as="li" lines={2} key={a.id} title={a.name} description={tests[a.id]?.text ?? a.summary} icon={<StatusCircle state={a.state==="ready"?"done":a.state==="needsLogin"?"needs":"open"}/>}
               actionsShown="always" actions={<BasedButton variant="secondary" onClick={() => void test(a.id)} label="Test" />} />
           ))}
         </ul>
