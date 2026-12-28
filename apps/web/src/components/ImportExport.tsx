@@ -92,13 +92,14 @@ function ImportDialogContent({ client, onClose, onOpenPage, onDone, onImported, 
       const read = await readFiles(Array.from(list));
       if (!alive.current) return;
       setPhase({ k: "preparing", fraction: 0 });
-      const job = prepareInWorker(read, (fraction) => alive.current && setPhase({ k: "preparing", fraction }), undefined, (a) => client.importAsset(a), () => client.discardImport());
+      const stored = client.importRun();
+      const job = prepareInWorker(read, (fraction) => alive.current && setPhase({ k: "preparing", fraction }), undefined, (a) => stored.asset(a), () => stored.discard());
       running.current = job;
       const payload = await job.result;
       running.current = undefined;
       if (!alive.current) return;
       setPhase({ k: "writing" });
-      const summary = await client.commitImport(payload);
+      const summary = await stored.commit(payload);
       if (alive.current) setPhase({ k: "done", summary });
     } catch (e) {
       running.current = undefined;

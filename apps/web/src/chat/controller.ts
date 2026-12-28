@@ -24,7 +24,7 @@ export interface ChatBackend {
   chatList(): Promise<ChatInfo[]>;
   chatCreate(title?: string): Promise<ChatInfo>;
   chatLoad(id: string): Promise<ChatLoaded>;
-  chatSave(id: string, base: number, events: StoredChatEvent[], meta?: undefined, expectedEvents?: number): Promise<{ events: number }>;
+  chatSave(id: string, base: number, events: StoredChatEvent[], meta?: undefined, expectedEvents?: number, revision?: string): Promise<{ events: number; revision?: string }>;
   /** Mit `step` lässt sich das Löschen zurücknehmen (Worker-Befehl `undoStep`). */
   chatDelete(id: string): Promise<{ step: string } | void>;
   chatToolSpecs(): Promise<ToolCatalog>;
@@ -361,6 +361,13 @@ export class ChatController {
   private view = 0;
   /** Gespeicherte Ereignisse je Chat (verdichtet – nicht dasselbe wie die angezeigten mit allen Deltas). */
   private stored = new Map<string, number>();
+  /** Fassung dazu (worker/chat.ts): Gleich lang heißt nicht unverändert. */
+  private readonly revisions = new Map<string, string>();
+  private knows(id: string, events: number, revision?: string) {
+    this.stored.set(id, events);
+    if (revision === undefined) this.revisions.delete(id);
+    else this.revisions.set(id, revision);
+  }
   /** Nicht ausgeführte Pläne verlassener Chats, wie lang der Chat da war und die letzte Frage darin: Ging er woanders weiter, gilt der Plan nicht mehr. */
   private readonly plans = new Map<string, { plan: NonNullable<ChatViewState["plan"]>; events: number | undefined; asked: StoredChatEvent | undefined }>();
   /** Chats, die gerade gelöscht werden: Neue Arbeit darin beginnt erst, wenn feststeht, ob es sie noch gibt. */
@@ -519,7 +526,7 @@ export class ChatController {
     this.stored.delete(id);
     const opening = this.o.backend.chatLoad(id).then((loaded) => {
       if (v !== this.view && !slot.queue.isBusy) return;
-      this.stored.set(id, loaded.events.length);
+      this.knows(id, loaded.events.length, loaded.revision);
       const kept = this.plans.get(id);
       this.plans.delete(id);
       // Eine neu geschriebene Antwort kann genauso lang sein, ihre Frage hat aber eine neue Zeit.
@@ -722,14 +729,14 @@ export class ChatController {
     return this.chain(async () => {
       const left = slot.unsaved, id = slot.chatID;
       if (!left || !id || slot.gone) return;
-      const now = (await this.o.backend.chatLoad(id)).events;
+      const { events: now, revision } = await this.o.backend.chatLoad(id);
       // Ein Anfang davon kann schon gespeichert sein, auch wenn die Antwort des Workers ausblieb. Ersetzt wird nur der.
       const same = left.base !== undefined && (now.length === left.base ? this.stored.get(id) === left.base : earlierSave(now.slice(left.base), left.events));
       const part = same ? undefined : storedPart(now, left.events);
       const start = same ? left.base! : part?.start ?? now.length;
       const tail = part ? [...left.events, ...part.extra, ...now.slice(part.end)] : left.events;
-      const r = await this.o.backend.chatSave(id, start, tail, undefined, now.length);
-      this.stored.set(id, r.events);
+      const r = await this.o.backend.chatSave(id, start, tail, undefined, now.length, revision);
+      this.knows(id, r.events, r.revision);
       slot.unsaved = undefined;
       // Inzwischen kam von einem anderen Gerät etwas dazu: Das bleibt, und unseres steht dahinter oder an seiner alten Stelle.
       this.patch(slot, { error: undefined, ...(same ? {} : { events: [...now.slice(0, start), ...tail] }) });
@@ -819,7 +826,7 @@ export class ChatController {
     const at = await this.storedIndex(id, upTo, events);
     const info = await fork.call(this.o.backend, id, at);
     if (this.view !== view) return { opened: false };
-    this.stored.set(info.id, info.events);
+    this.knows(info.id, info.events);
     await this.open(info.id);
     return { opened: true };
   }
@@ -1217,16 +1224,16 @@ export class ChatController {
         ...(redaction?.count ? [{ type: "redaction", count: redaction.count, kinds: redaction.kinds }] : []),
       ];
       const created = expected === undefined ? await this.o.backend.chatCreate() : undefined;
-      if (created) this.stored.set(created.id, created.events);
+      if (created) this.knows(created.id, created.events);
       const id = expected ?? created!.id;
       try {
         goOn();
         await this.append(slot, id, events);
       } catch (e) {
-        const now = await this.o.backend.chatLoad(id).then((l) => l.events, () => undefined);
+        const loaded = await this.o.backend.chatLoad(id).catch(() => undefined), now = loaded?.events;
         // Blieb nur die Antwort des Workers aus, steht alles schon da: Gespeichert wird in einem Schritt.
         if (now?.some((x) => canonicalEqual(x, events[0]))) {
-          this.stored.set(id, now.length);
+          this.knows(id, now.length, loaded?.revision);
           this.patch(slot, { events: now });
         } else {
           // Ein leerer, eben angelegter Chat bliebe sonst in der Liste, und der nächste Versuch legte noch einen an.
@@ -1257,8 +1264,8 @@ export class ChatController {
       if (slot.add) return false;
       await this.load(slot, id);
       const base = this.stored.get(id)!;
-      const r = await this.o.backend.chatSave(id, base, [...events], undefined, base);
-      this.stored.set(id, r.events);
+      const r = await this.o.backend.chatSave(id, base, [...events], undefined, base, this.revisions.get(id));
+      this.knows(id, r.events, r.revision);
       this.patch(slot, { events: [...slot.events, ...events] });
       return true;
     });
@@ -1277,11 +1284,11 @@ export class ChatController {
     return this.chain(async () => {
       const known = this.stored.get(id);
       if (known === undefined || slot.unsaved || slot.gone || (idle && slot.queue.isBusy)) return;
-      const now = (await this.o.backend.chatLoad(id)).events;
+      const { events: now, revision } = await this.o.backend.chatLoad(id);
       if (idle && slot.queue.isBusy) return;
       const other = gist(now) !== gist(slot.events);
+      this.knows(id, now.length, revision);
       if (now.length === known && !other) return;
-      this.stored.set(id, now.length);
       // Ein Plan gehört zur letzten Antwort, wie sie hier stand.
       this.patch(slot, { events: now, ...(other && slot.plan ? { plan: undefined } : {}) });
     });
@@ -1290,8 +1297,8 @@ export class ChatController {
   /** Den Verlauf holen, falls er fehlt (das Öffnen ist gescheitert). */
   private async load(slot: Slot, id: string): Promise<void> {
     if (this.stored.get(id) !== undefined) return;
-    const loaded = (await this.o.backend.chatLoad(id)).events;
-    this.stored.set(id, loaded.length);
+    const { events: loaded, revision } = await this.o.backend.chatLoad(id);
+    this.knows(id, loaded.length, revision);
     this.patch(slot, { events: loaded, error: undefined });
   }
 
@@ -1323,8 +1330,8 @@ export class ChatController {
       return this.chain(async () => {
         if (slot.gone) return;
         try {
-          const r = await this.o.backend.chatSave(id, start, snapshot, undefined, this.stored.get(id));
-          this.stored.set(id, r.events);
+          const r = await this.o.backend.chatSave(id, start, snapshot, undefined, this.stored.get(id), this.revisions.get(id));
+          this.knows(id, r.events, r.revision);
           if (!slot.unsaved) return;
           slot.unsaved = undefined;
           this.patch(slot, { error: undefined });
@@ -1440,7 +1447,7 @@ export class ChatController {
     try {
       if (!slot.chatID) {
         const info = await this.o.backend.chatCreate();
-        this.stored.set(info.id, info.events);
+        this.knows(info.id, info.events);
         this.patch(slot, { chatID: info.id });
       }
       id = slot.chatID!;
@@ -1472,9 +1479,9 @@ export class ChatController {
     await save();
     if (req.replaces) {
       // Nur die Antwort des Workers blieb aus: Die neue Fassung steht schon im Speicher, die alte gibt es nicht mehr.
-      if (slot.unsaved) await this.o.backend.chatLoad(id).then(({ events }) => {
+      if (slot.unsaved) await this.o.backend.chatLoad(id).then(({ events, revision }) => {
         if (!earlierSave(events.slice(start), turn)) return;
-        this.stored.set(id, events.length);
+        this.knows(id, events.length, revision);
         slot.unsaved = undefined;
         this.patch(slot, { error: undefined });
       }, () => undefined);

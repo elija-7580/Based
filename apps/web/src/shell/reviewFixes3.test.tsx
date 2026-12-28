@@ -118,8 +118,8 @@ describe("C18-5: das Programm des Imports lädt nicht", () => {
     await expect(job.result).rejects.toThrow("couldn’t run");
   });
   it("Notion: Fehler statt „Connecting…“, und ein neuer Start geht", () => {
-    const w = broken(), m = new HybridImportManager();
-    const start = () => m.start({ client: {}, transport: {}, token: "t", mode: "full", make: () => w.worker } as never);
+    const w = broken(), m = new HybridImportManager(), client = { importRun: () => ({}) };
+    const start = () => m.start({ client, transport: {}, token: "t", mode: "full", make: () => w.worker } as never);
     start();
     m.cancel();
     w.fail();

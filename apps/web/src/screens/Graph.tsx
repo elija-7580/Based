@@ -501,10 +501,9 @@ export function Graph({ client, state, onOpenPage, onSwitch }: Props) {
   const arrange = () => {
     if (!result) return;
     forgetPositions();
-    const prev = scene.current?.layout;
+    scene.current?.layout.dispose();
     scene.current = buildScene(result, undefined);
     setHover(-1);
-    prev?.dispose();
     settledRef.current = scene.current.layout.settled;
     setSettled(settledRef.current);
     autoFit.current = true;

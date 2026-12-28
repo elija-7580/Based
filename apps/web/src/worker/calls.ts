@@ -142,10 +142,10 @@ function deleteCall(store: WorkspaceStore, id: string): "page" | "block" | undef
   const page = store.containingPage(id);
   if (page && pageHoldsOnly(store, page, id)) {
     trashPages(store, [page]);
-    return "page";
+    return store.isReadOnly ? undefined : "page";
   }
   store.deleteBlocks([id]);
-  return "block";
+  return store.isReadOnly ? undefined : "block";
 }
 
 function renameCall(store: WorkspaceStore, id: string, title: string, from: string | undefined): boolean {
@@ -153,7 +153,7 @@ function renameCall(store: WorkspaceStore, id: string, title: string, from: stri
   const name = title.trim();
   if (!b || b.type !== "meeting" || !name || (from !== undefined && plainText(b.text) !== from)) return false;
   setMeetingTitle(store, id, name);
-  return true;
+  return !store.isReadOnly;
 }
 
 const day = (d: Date) => d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) + ", " + d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });

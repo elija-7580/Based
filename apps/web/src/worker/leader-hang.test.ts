@@ -8,7 +8,7 @@ import { StoreClient } from "./client.js";
 import { StoreLink, type InitParams, type LockManagerLike, type StartedStore, type StoreLinkOptions } from "./leader.js";
 import type { Event, RequestMessage } from "./protocol.js";
 
-type Behaviour = "ok" | "silent" | "script" | "stuck" | "slow";
+type Behaviour = "ok" | "silent" | "script" | "stuck" | "slow" | "refused";
 type Fn<T> = (e: { data: T }) => void;
 
 /** Gestellte Worker; `alive` zählt, wie viele zugleich leben (nie mehr als einer). */
@@ -36,6 +36,7 @@ class Workers {
           if (m.type !== "init") return;
           this.inits.push(m);
           if (how === "stuck") { post({ type: "boot", wait: { step: "workspace files", state: "failed", ms: 1, detail: "no answer" }, restart: true }); return; }
+          if (how === "refused") { post({ type: "reply", id: m.id, ok: false, error: "The workspace file is damaged." }); return; }
           post({ type: "reply", id: m.id, ok: true, result: { node: "n", persistent: true, created: false } }, how === "slow" ? 120 : 0);
         },
         addEventListener: (_t, f) => listeners.add(f),
@@ -108,6 +109,12 @@ describe("Startwerte", () => {
     const { client } = open(workers, { initParams: async (): Promise<InitParams> => { throw new Error("settings unreadable"); } });
     await expect(client.init({})).rejects.toThrow("settings unreadable");
     expect(workers.inits).toEqual([]);
+  });
+
+  it("Astra E18-013: antworten sie nie, endet der Start mit einem Satz statt nie", async () => {
+    const workers = new Workers([]);
+    const { client } = open(workers, { initParams: () => new Promise(() => undefined), timing: { noteMs: 15, aliveMs: 40, retryMs: 2, askMs: 20, paramsMs: 40 } });
+    await expect(client.init({})).rejects.toThrow("The settings on this device aren’t answering");
   });
 
   it("kommen sie spät, wartet der Start darauf und sagt es im Log", async () => {
@@ -193,6 +200,18 @@ describe("Web Lock", () => {
     expect([broken.started, broken.alive, fine.started]).toEqual([3, 0, 1]);
     await until(() => a.link.role === "follower");
     expect(b.link.role).toBe("leader");
+  });
+
+  it("Astra E18-011: läuft der Worker, die Datei geht aber nicht auf, gibt das Fenster den Platz frei und ein anderes öffnet sie", async () => {
+    const env = browser();
+    const refused = new Workers(["refused"]), fine = new Workers([]);
+    const a = open(refused, env);
+    const failed = expect(a.client.init({})).rejects.toThrow("The workspace file is damaged.");
+    const b = open(fine, { ...env, id: "B" });
+    expect((await b.client.init({})).persistent).toBe(true);
+    await failed;
+    expect([refused.alive, fine.started]).toEqual([0, 1]);
+    await until(() => a.link.role === "follower");
   });
 
   it("scheitert der Start ganz, bekommt auch ein späteres `init` den Fehler, und es bleibt bei drei Versuchen", async () => {

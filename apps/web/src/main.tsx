@@ -27,6 +27,7 @@ import { WebAppSection } from "./screens/settings/WebAppSection.js";
 import { capturePairingFragment, pairingInbox } from "./shell/pairing.js";
 import { nativePort } from "./mobile/nativeInbox.js";
 import { installSystemUI } from "./mobile/nativeBars.js";
+import { StartFailed } from "./shell/startFailed.js";
 import { holdNativeStart } from "./mobile/nativeStart.js";
 import { subscribeNativePairing } from "./mobile/nativePairing.js";
 import { installWebApp } from "./shell/webApp.js";
@@ -211,9 +212,14 @@ async function startOwner() {
   }
   if ((!welcomeAllowed() && !pairingInbox.get()) || isPageWindow() || deviceNode.get() || firstRun.get() || await watchStep("server settings", syncConfig.load()) || syncConfig.unread()) return start(undefined);
   const element = document.getElementById("root")!;
-  const { WorkspaceStart } = await import("./screens/WorkspaceStart.js");
   const root = createRoot(element);
   const appearance = appearanceStore.get();
+  const WorkspaceStart = await import("./screens/WorkspaceStart.js").then((m) => m.WorkspaceStart, () => undefined);
+  if (!WorkspaceStart) {
+    diagnosticsLog.add("error", "the first screen could not be loaded");
+    root.render(<Theme theme={astryxThemes[appearance.density]} mode={effectiveTheme(appearance)}><StartFailed retry={() => location.reload()} /></Theme>);
+    return;
+  }
   const begin = () => {
     holdNativeStart();
     root.unmount();
@@ -423,7 +429,7 @@ function start(guest: GuestBoot | undefined) {
   void startDesktop({ close: () => history.close(), count: () => history.tabs.length }).catch(() => undefined);
   // BSD-456: Sicherung vor App-Updates = Based-Archiv des ganzen Workspaces (nicht im Gast-Tab).
   if (isTauri() && !guest) void import("./desktop/preUpdate.js").then((m) => {
-    m.setPreUpdateArchive(async () => (await client.exportWorkspace("pre-update")).data);
+    m.setPreUpdateArchive(() => client.exportWorkspace("pre-update"));
     m.setUpdateNotice((text) => client.showNotice(text));
     m.setRestartCheck(async () => {
       if (meetingHost()?.getState().recording) return "A meeting is being recorded. Stop the recording first.";

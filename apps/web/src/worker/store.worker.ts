@@ -116,7 +116,7 @@ function created<T>(db: SqlDatabase, make: (db: SqlDatabase) => T): T {
 async function openHistory(warnings: string[]) {
   try {
     if (forced("history")) throw new Error("forced by test");
-    return { history: created(await openWasmDatabase({ opfs: "history.sqlite" }), (db) => new SqliteHistoryStorage(db)) };
+    return { history: created(await openWasmDatabase({ opfs: "history.sqlite", answerMs: patience(12_000) }), (db) => new SqliteHistoryStorage(db)) };
   } catch (e) {
     warnings.push(`Version history is kept in memory only (history.sqlite: ${reason(e)}).`);
     return {};
@@ -127,7 +127,7 @@ async function openHistory(warnings: string[]) {
 async function openYDocs(warnings: string[]) {
   try {
     if (forced("ydocs")) throw new Error("forced by test");
-    return { ydocs: new SqliteYDocStorage(await openWasmDatabase({ opfs: "ydocs.sqlite" })) };
+    return { ydocs: new SqliteYDocStorage(await openWasmDatabase({ opfs: "ydocs.sqlite", answerMs: patience(12_000) })) };
   } catch (e) {
     warnings.push(`Live editing state is kept in memory only (ydocs.sqlite: ${reason(e)}).`);
     return {};

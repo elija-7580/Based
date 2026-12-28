@@ -3,11 +3,13 @@
 // je App getrennt, Based Beta und Based Next kommen sich nicht in die Quere). Rechte: capabilities/default.json
 // ($APPDATA/pre-update). Geschrieben wird atomar (.tmp, dann umbenennen).
 import { PRE_UPDATE_DIR, type BackupTarget, type PreUpdateResult, writePreUpdateBackup } from "@based/core";
+import type { ExportFile } from "../worker/interop.js";
 import { nextMessage } from "../worker/nextMessage.js";
 
 /** Archiv des ganzen Workspaces (main.tsx setzt es: Store-Tab → „Export → Based archive“). */
-let archiveSource: (() => Promise<Uint8Array>) | undefined;
-export function setPreUpdateArchive(source: (() => Promise<Uint8Array>) | undefined): void {
+type Copy = Pick<ExportFile, "data" | "name" | "missingAttachments">;
+let archiveSource: (() => Promise<Copy>) | undefined;
+export function setPreUpdateArchive(source: (() => Promise<Copy>) | undefined): void {
   archiveSource = source;
 }
 
@@ -47,12 +49,22 @@ export async function tauriPreUpdateTarget(): Promise<BackupTarget> {
   };
 }
 
+/** Was der Sicherung fehlt, in einem Satz; `undefined`: Seiten und Dateien sind drin (Astra E18-031). */
+export function copyGap(copy: Copy): string | undefined {
+  if (copy.name.endsWith(".jsonl")) return "The copy made before this update has all your pages. Your files aren’t in it, they stay in the app.";
+  const n = copy.missingAttachments ?? 0;
+  return n ? `The copy made before this update has all your pages. ${n === 1 ? "1 file isn’t" : `${n} files aren’t`} in it, because ${n === 1 ? "it isn’t" : "they aren’t"} on this device.` : undefined;
+}
+
 /** Vor dem Installieren: Sicherung schreiben. Ohne Archivquelle (z. B. Gast-Tab) gilt das als Fehler. */
-export async function backupBeforeUpdate(from: string, to: string, target?: BackupTarget): Promise<PreUpdateResult> {
+export async function backupBeforeUpdate(from: string, to: string, target?: BackupTarget): Promise<PreUpdateResult & { gap?: string }> {
   const source = archiveSource;
   if (!source) return { ok: false, message: "The workspace isn't open in this window" };
   try {
-    return await writePreUpdateBackup(target ?? (await tauriPreUpdateTarget()), { archive: source, from, to, steps: { pause: nextMessage } });
+    let gap: string | undefined;
+    const archive = async () => { const copy = await source(); gap = copyGap(copy); return copy.data; };
+    const saved = await writePreUpdateBackup(target ?? (await tauriPreUpdateTarget()), { archive, from, to, steps: { pause: nextMessage } });
+    return gap ? { ...saved, gap } : saved;
   } catch (e) {
     return { ok: false, message: e instanceof Error ? e.message : String(e) };
   }

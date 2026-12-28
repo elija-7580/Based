@@ -171,7 +171,7 @@ export async function checkForUpdates(opts: { interactive: boolean }) {
       return;
     }
     diagnosticsLog.add("info", `pre-update backup: ${saved.name} (${saved.records} records, ${saved.bytes} bytes)`);
-    updateNotice("Installing the update. Based restarts by itself.");
+    updateNotice(["Installing the update. Based restarts by itself.", saved.gap].filter(Boolean).join(" "));
     await update.downloadAndInstall();
     // Das Laden dauert, und inzwischen lässt sich weiterarbeiten.
     const still = await readyToRestart();

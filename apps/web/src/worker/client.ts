@@ -4,6 +4,7 @@
 // (der sie speichert und synct), Änderungen aus dem Worker kommen als `pageChanges` zurück.
 import { AwayClock } from "./awayClock.js";
 import {
+  recordKey,
   type GraphFilter,
   type LibraryItem,
   type Outline,
@@ -26,6 +27,8 @@ import type { DriveAction } from "./drive.js";
 import type { DriveSnapshot, HybridContentResult, HybridPageContent, HybridPendingPage, HybridStructureResult, HybridStructureWire, JSONValue, SearchFilters, SearchSort } from "@based/core";
 import type { ChatDeleted, ChatLoaded, ToolCatalog } from "./chat.js";
 import type { AssetGetResult, AssetInfo, Command, LocalModelAction, LocalModelInfo, LocalModelPurpose, DatabaseInfo, Endpoint, Event, GraphResult, HistoryContent, HistoryList, HistoryRestoreResult, InitResult, PageInfo, ConnectedItem, LinkObjectsResult, PageRecords, RelationCandidates, Request, RequestMessage, SearchResult, StatusInfo, SyncConfig, SyncedRecords } from "./protocol.js";
+
+import { unsavedEdits, type UnsavedEdit } from "./unsaved.js";
 
 export interface ShellState {
   ready: boolean;
@@ -65,11 +68,11 @@ const AGENT_READS = new Set<AgentAction["op"]>(["snapshot", "finishedSince", "ru
   "taskSubtasks", "callTasks", "databaseProperties", "connections",
   // Läuft von selbst alle paar Minuten und kommt beim nächsten Start wieder.
   "inboxSync", "routinesFlush", "reconcileDelegations", "suggestionsRefresh"]);
-const CHAT_WRITES = new Set(["create", "save", "rename", "pin", "fork", "delete", "undoTool", "importLegacy"]);
-const BRAIN_WRITES = new Set(["saveSkill", "setSkillEnabled", "importSkills", "saveMemory", "saveOwn", "undoOwn", "saveStyle", "forgetLearned"]);
+const CHAT_WRITES = new Set(["create", "save", "rename", "pin", "fork", "delete", "undoTool", "importLegacy", "tool"]);
+const BRAIN_WRITES = new Set(["saveSkill", "setSkillEnabled", "importSkills", "saveMemory", "saveOwn", "undoOwn", "saveStyle", "forgetLearned", "importMemories", "ensure", "tool"]);
 function isWrite(req: Request): boolean {
   if (req.type === "agents") return req.action.op === "pageDiscussion" ? !!req.action.message : !AGENT_READS.has(req.action.op);
-  if (req.type === "chat") return CHAT_WRITES.has(req.action.op);
+  if (req.type === "chat") return req.action.op === "human" ? !req.action.preview : CHAT_WRITES.has(req.action.op);
   if (req.type === "brain") return BRAIN_WRITES.has(req.action.op);
   if (req.type === "drive") return req.action.op !== "snapshot";
   if (req.type === "history") return req.action.op === "restore";
@@ -78,6 +81,37 @@ function isWrite(req: Request): boolean {
   if (!WRITE_TYPES.has(req.type)) return false;
   const op = (req as { op?: unknown; command?: { op?: unknown } }).command?.op ?? (req as { op?: unknown }).op;
   return !(req.type === "command" && typeof op === "string" && READ_COMMANDS.has(op));
+}
+
+/**
+ * BSD-254: Import mit vorab abgelegten Dateien. Welche Datei wohin gehört, merkt sich das Fenster: Mehrere Importe zugleich
+ * stören sich nicht, und ein Wechsel des Store-Tabs verliert keine Zuordnung.
+ */
+export class ImportRun {
+  private readonly id = crypto.randomUUID();
+  private readonly hashes = new Map<string, string>();
+  constructor(private readonly request: <T>(req: Request) => Promise<T>) {}
+
+  /** Eine Datei ablegen; danach dürfen Seiten auf sie zeigen. */
+  async asset(a: { id: string; name: string; mime?: string; data: Uint8Array }): Promise<void> {
+    this.hashes.set(a.id, await this.request<string>({ type: "importAsset", run: this.id, name: a.name, ...(a.mime ? { mime: a.mime } : {}), bytes: a.data }));
+  }
+  /** BSD-283: abgebrochen – schon abgelegte, unbenutzte Dateien wieder entfernen. */
+  discard(): Promise<number> {
+    this.hashes.clear();
+    return this.request<number>({ type: "discardImport", run: this.id });
+  }
+  /** Vorbereiteten Import (Import-Worker) schreiben. */
+  commit(payload: ImportPayload | PackedImportPayload): Promise<ImportSummary> {
+    return this.request<ImportSummary>({ type: "commitImport", payload, run: this.id, assets: this.hashes });
+  }
+  /** BSD-317: Schritte des Hybrid-Notion-Imports. */
+  structure(wire: HybridStructureWire): Promise<HybridStructureResult> {
+    return this.request<HybridStructureResult>({ type: "hybridStructure", wire, assets: this.hashes });
+  }
+  content(batch: HybridPageContent[]): Promise<HybridContentResult> {
+    return this.request<HybridContentResult>({ type: "hybridContent", batch, assets: this.hashes });
+  }
 }
 
 /** Die Einträge mit Titel, ohne Zwischenliste (beim Start sind es alle des Workspace). */
@@ -156,23 +190,24 @@ export class StoreClient {
    * BSD-416: Beim Verlassen (pagehide) noch unbestätigte Editor-Änderungen (`applyLocal`) synchron sichern. WebKit
    * arbeitet die Warteschlange des Store-Workers langsamer ab; nach „sofort neu laden“ (und in der Tauri-Hülle, die
    * nicht nachfragt) gingen die letzten getippten Zeichen mit dem Worker unter. Die Records tragen ihre Stempel – der
-   * nächste Start holt sie per `replayJournal` nach (nur wo neuer). Befehle (Seite anlegen …) kommen nicht ins
+   * nächste Start holt sie per `replayJournal` nach (unsaved.ts: nur wo inzwischen nichts anderes geschah). Befehle (Seite anlegen …) kommen nicht ins
    * Journal; sie doppelt auszuführen wäre schlimmer. Gibt die Zahl der gesicherten Records zurück.
    */
   journalUnsaved(storage: JournalStorage | undefined, key = `${JOURNAL_PREFIX}${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`): number {
     if (!storage) return 0;
-    const byKey = new Map<string, WireRecord>();
-    for (const id of [...this.writes].sort((a, b) => a - b)) {
+    const edits = unsavedEdits([...this.writes].sort((a, b) => a - b).flatMap((id) => {
       const req = this.pending.get(id)?.req;
-      if (req?.type !== "applyLocal" || req.derived) continue;
-      for (const r of req.upserts) byKey.set(`${r.kind}:${r.data.id}`, r);
-      for (const k of req.deletions) byKey.delete(k); // danach gelöscht: nicht beim nächsten Start zurückholen
+      return req?.type === "applyLocal" && !req.derived ? [req] : [];
+    }));
+    const upserts = edits.flatMap((e) => e.upserts), n = upserts.length + edits.reduce((sum, e) => sum + e.deletions.length, 0);
+    if (n === 0) return 0;
+    // `upserts` liest auch eine ältere Fassung der App; `edits` nennt davon nur die Schlüssel.
+    // Passt der Ausgangsstand nicht mehr dazu, wenigstens das Geschriebene.
+    for (const saved of [{ v: 1, at: Date.now(), upserts, edits: edits.map((e) => ({ ...e, upserts: e.upserts.map(recordKey) })) }, { v: 1, at: Date.now(), upserts }]) {
+      const text = JSON.stringify(saved);
+      if (text.length <= JOURNAL_MAX_CHARS) try { storage.setItem(key, text); return n; } catch { /* kein Platz */ }
     }
-    if (byKey.size === 0) return 0;
-    const text = JSON.stringify({ v: 1, at: Date.now(), upserts: [...byKey.values()] });
-    if (text.length > JOURNAL_MAX_CHARS) return 0;
-    try { storage.setItem(key, text); } catch { return 0; }
-    return byKey.size;
+    return 0;
   }
 
   /** BSD-416: Gesicherte Änderungen früherer Sitzungen nachholen (nach `init`), dann löschen. */
@@ -182,14 +217,23 @@ export class StoreClient {
     const keys: string[] = [];
     try { for (let i = 0; i < storage.length; i++) { const k = storage.key(i); if (k?.startsWith(JOURNAL_PREFIX)) keys.push(k); } } catch { return 0; }
     for (const k of keys.sort()) {
-      let upserts: WireRecord[] = [];
+      let left: UnsavedEdit[] = [];
       try {
-        const v = JSON.parse(storage.getItem(k) ?? "null") as { v?: unknown; upserts?: unknown } | null;
-        if (v?.v === 1 && Array.isArray(v.upserts)) upserts = v.upserts as WireRecord[];
+        const v = JSON.parse(storage.getItem(k) ?? "null") as { v?: unknown; upserts?: unknown; edits?: unknown } | null;
+        if (v?.v === 1 && Array.isArray(v.upserts)) {
+          const upserts = v.upserts as WireRecord[], byKey = new Map(upserts.map((r) => [recordKey(r) as string, r]));
+          left = Array.isArray(v.edits)
+            ? (v.edits as (Omit<UnsavedEdit, "upserts"> & { upserts: string[] })[]).map((e) => ({ ...e, upserts: e.upserts.flatMap((key) => byKey.get(key) ?? []) }))
+            : upserts.length ? [{ expected: [], upserts, deletions: [], seen: [] }] : [];
+        }
       } catch { /* kaputt: verwerfen */ }
-      if (upserts.length) {
-        await this.request({ type: "applyLocal", pageID: "", upserts, deletions: [], lww: true });
-        n += upserts.length;
+      while (left.length) {
+        const { seen, expected, upserts, deletions } = left[0]!;
+        // Scheitert es (auch: der Store-Tab hat inzwischen keinen dauerhaften Speicher), bleibt der Rest für den nächsten Start.
+        await this.request({ type: "applyLocal", pageID: "", upserts, deletions, lww: true, ...(seen.length ? { expected, seen } : {}) });
+        n += upserts.length + deletions.length;
+        left = left.slice(1);
+        if (left.length) try { storage.setItem(k, JSON.stringify({ v: 1, at: Date.now(), upserts: left.flatMap((e) => e.upserts), edits: left.map((e) => ({ ...e, upserts: e.upserts.map(recordKey) })) })); } catch { /* bleibt vollständig; zweimal nachholen schadet nicht */ }
       }
       try { storage.removeItem(k); } catch { /* gesperrt */ }
     }
@@ -612,8 +656,8 @@ export class StoreClient {
     return this.request<ChatLoaded>({ type: "chat", action: { op: "load", id } });
   }
 
-  chatSave(id: string, base: number, events: StoredChatEvent[], meta?: ChatMeta, expectedEvents?: number): Promise<{ events: number }> {
-    return this.request<{ events: number }>({ type: "chat", action: { op: "save", id, base, events, ...(meta ? { meta } : {}), ...(expectedEvents !== undefined ? { expectedEvents } : {}) } });
+  chatSave(id: string, base: number, events: StoredChatEvent[], meta?: ChatMeta, expectedEvents?: number, revision?: string): Promise<{ events: number; revision?: string }> {
+    return this.request<{ events: number; revision?: string }>({ type: "chat", action: { op: "save", id, base, events, ...(meta ? { meta } : {}), ...(expectedEvents !== undefined ? { expectedEvents } : {}), ...(revision !== undefined ? { revision } : {}) } });
   }
 
   chatRename(id: string, title: string): Promise<void> {
@@ -668,26 +712,13 @@ export class StoreClient {
   }
 
   /** Vorbereiteten Import (Import-Worker) im Store schreiben. */
-  /** BSD-254: eine Datei eines laufenden Imports ablegen (vor `commitImport`). */
-  /** `hybrid`: gehört zum Notion-Import, der im Hintergrund weiterläuft (eigene Liste im Worker, C18-4). */
-  importAsset(a: { id: string; name: string; mime?: string; data: Uint8Array }, hybrid = false): Promise<boolean> {
-    return this.request<boolean>({ type: "importAsset", assetID: a.id, name: a.name, ...(a.mime ? { mime: a.mime } : {}), bytes: a.data, ...(hybrid ? { hybrid } : {}) });
+  /** Ein Import dieses Fensters: Dateien vorab ablegen, dann schreiben oder verwerfen. */
+  importRun(): ImportRun {
+    return new ImportRun((req) => this.request(req));
   }
 
-  /** BSD-283: abgebrochener Import – schon abgelegte, unbenutzte Dateien wieder entfernen. */
-  discardImport(): Promise<number> {
-    return this.request<number>({ type: "discardImport" });
-  }
-
-  /** BSD-317: Schritte des Hybrid-Notion-Imports im Store-Worker (Dateien vorher über `importAsset`). */
-  hybridStructure(wire: HybridStructureWire, parent?: string): Promise<HybridStructureResult> {
-    return this.request<HybridStructureResult>(parent ? { type: "hybridStructure", wire, parent } : { type: "hybridStructure", wire });
-  }
   hybridPending(): Promise<HybridPendingPage[]> {
     return this.request<HybridPendingPage[]>({ type: "hybridPending" });
-  }
-  hybridContent(batch: HybridPageContent[]): Promise<HybridContentResult> {
-    return this.request<HybridContentResult>({ type: "hybridContent", batch });
   }
 
   commitImport(payload: ImportPayload | PackedImportPayload, parent?: string): Promise<ImportSummary> {
@@ -815,6 +846,8 @@ export class StoreClient {
         // Seite weg oder Store nicht bereit: die Replik behält ihren Stand
       }
     }));
+    // Geladene Listen hält der neue Host erst wieder aktuell, wenn er einmal gefragt wurde.
+    await Promise.all([this.state.drive && this.driveSnapshot(), this.state.chats && this.chatList()]).catch(() => undefined);
   }
 
   /** Wann (ms) der Schritt entstand, den eine offene Seite als Nächstes zurücknähme bzw. wiederholte. */

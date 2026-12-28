@@ -24,7 +24,7 @@ const submit = () => flushSync(() => { document.querySelector("form.notion-impor
 beforeEach(async () => {
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   t.connect = []; t.runs = 0; commits = 0; done = 0;
-  const client = { hybridPending: async () => [], commitImport: async () => { commits++; return {}; } } as unknown as StoreClient;
+  const client = { hybridPending: async () => [], importRun: () => ({ asset: async () => undefined, discard: async () => 0, commit: async () => { commits++; return {}; } }) } as unknown as StoreClient;
   view = mountView(<NotionImport client={client} onBack={() => undefined} onBusy={() => undefined} onClose={() => undefined} onDone={() => { done++; }} />);
   await settle();
 });

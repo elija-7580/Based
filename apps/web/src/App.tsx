@@ -27,6 +27,7 @@ import { focusRenderedRoute, installArrowNav } from "./shell/arrowNav.js";
 import { COMMAND_EVENT, installCommands } from "./shell/commands.js";
 import { bringToFront, hasAddressBar, isPageWindow, isTauri, REPORT_PROBLEM_EVENT } from "./desktop.js";
 import { meetingHost } from "./editorSlot.js";
+import { spotKeeper } from "./shell/sameSpot.js";
 import { startMeetingDetection } from "./meeting/detect.js";
 import { startReport } from "./shell/reportUI.js";
 import { nativeScreens } from "./mobile/nativeScreens.js";
@@ -375,57 +376,68 @@ export function App({ client, history }: { client: StoreClient; history: History
   }), [history]);
 
 
+  const spot = useMemo(() => spotKeeper(history), [history]);
+  /** Fertig angelegt: öffnen, wenn man noch dort ist, wo man angefangen hat; sonst sagen, wo es liegt. `false`: nicht geöffnet. */
+  const openMade = useCallback((id: string | undefined, here: () => boolean): boolean => {
+    if (!id) return false;
+    if (!here()) { client.showNotice("Your new page is ready. You’ll find it in the Library."); return false; }
+    spot.opening(id);
+    openPage(id);
+    return true;
+  }, [client, openPage, spot]);
   /** Anlegen ging nicht: sagen, warum. Die Aufrufer warten nicht auf das Ergebnis. */
   const notMade = useCallback((e: unknown): undefined => { client.showNotice(e instanceof Error && e.message ? e.message : "Couldn’t create this. Try again."); }, [client]);
   const newPage = useCallback(async (opts: { parent?: string; section?: string } = {}) => {
     // BSD-645: was man tippt, bevor der neue Titel den Fokus hat, fängt freshPage auf und gibt es dem Titel
-    const token = beginFreshPage();
+    const token = beginFreshPage(), here = spot.mark();
     const id = await client.command<string | undefined>({ op: "createPage", ...opts, format: newPageFormat.get() }).catch((e: unknown) => {
       cancelFreshPage(token);
       return notMade(e);
     });
-    if (id) {
-      markFreshPage(id, token);
-      noteNewPage(id);
-      openPage(id);
-    } else cancelFreshPage(token);
+    if (id) noteNewPage(id);
+    if (id && here()) markFreshPage(id, token);
+    else cancelFreshPage(token);
+    openMade(id, here);
     return id;
-  }, [client, openPage, notMade]);
+  }, [client, spot, openMade, notMade]);
 
   const newDatabase = useCallback(async () => {
-    const token = beginFreshPage();
+    const token = beginFreshPage(), here = spot.mark();
     const id = await client.command<string | undefined>({ op: "createDatabase", title: "Untitled database" }).catch((e: unknown) => {
       cancelFreshPage(token);
       return notMade(e);
     });
     // BSD-617: wie eine neue Seite (BSD-482) – die Schreibmarke steht im Titel, wer gleich tippt, benennt sie.
-    if (id) {
-      markFreshPage(id, token);
-      openPage(id);
-    } else cancelFreshPage(token);
-  }, [client, openPage, notMade]);
+    if (id && here()) markFreshPage(id, token);
+    else cancelFreshPage(token);
+    openMade(id, here);
+  }, [client, spot, openMade, notMade]);
   useEffect(() => (ready && !isGuest() ? watchNewPages(client, history) : undefined), [ready, client, history]);
 
   // Aufgaben-Tracker (Elija 11.12.2026): Datenbank „Tasks“ mit Status, Priorität, Fälligkeit und Projekt, fertig eingerichtet.
   const newTaskTracker = useCallback(async () => {
+    const here = spot.mark();
     const id = await client.command<string | undefined>({ op: "createDatabase", title: "Tasks", template: "tasks" }).catch(notMade);
-    if (id) openPage(id);
-  }, [client, openPage, notMade]);
+    openMade(id, here);
+  }, [client, spot, openMade, notMade]);
 
   const newFromTemplate = useCallback(async (template: StarterTemplateID) => {
+    const here = spot.mark();
     const id = await client.command<string | undefined>({ op: "addStarterTemplate", template }).catch(notMade);
-    if (id) openPage(id);
-  }, [client, openPage, notMade]);
+    openMade(id, here);
+  }, [client, spot, openMade, notMade]);
 
   const newBoard = useCallback(async () => {
+    const here = spot.mark();
     const id = await client.command<string | undefined>({ op: "createBoard" }).catch(notMade);
-    if (id) openPage(id);
-  }, [client, openPage, notMade]);
+    openMade(id, here);
+  }, [client, spot, openMade, notMade]);
 
   const newMeeting = useCallback(async () => {
+    const here = spot.mark();
     const id = await client.command<string | undefined>({ op: "createMeetingPage" }).catch(notMade);
-    if (id) openPage(id);
-  }, [client, openPage, notMade]);
+    openMade(id, here);
+  }, [client, spot, openMade, notMade]);
   // „Write anywhere“ (Mac-App, opt-in): Tastenkürzel in jedem Programm; geschrieben wird hier, mit Modell und
   // Gedächtnis. Eigener Chunk – der Browser und die Handy-Hülle laden ihn nie.
   useEffect(() => {
@@ -445,18 +457,23 @@ export function App({ client, history }: { client: StoreClient; history: History
   // oben rechts, ob Based transkribieren soll. „Start transcribing“: neues Meeting, Fenster nach vorn, Aufnahme läuft.
   useEffect(() => {
     if (!isTauri() || isPageWindow() || !meetingHost()) return;
-    return startMeetingDetection({
+    // Endet das Gespräch, während die Seite noch entsteht, beginnt danach keine Aufnahme mehr.
+    let attempt = 0;
+    const stop = startMeetingDetection({
       enabled: () => meetingDetectPref.get(),
       recording: () => meetingHost()?.getState().recording === true,
       onStart: () => void (async () => {
+        const mine = ++attempt;
         await bringToFront();
+        if (mine !== attempt) return;
         const id = await client.command<string | undefined>({ op: "createMeetingPage" });
-        if (!id) return;
+        if (!id || mine !== attempt) return;
         openPage(id);
         await meetingHost()?.startOnPage(id);
       })(),
-      onCallEnded: () => { if (meetingAutoStopPref.get()) void meetingHost()?.stop(); },
+      onCallEnded: () => { if (!meetingAutoStopPref.get()) return; attempt++; void meetingHost()?.stop(); },
     });
+    return () => { attempt++; stop(); };
   }, [client, openPage]);
 
   // Etappe 1: based://-Links von außen (Mac-App) öffnen das Ding.
@@ -573,7 +590,10 @@ export function App({ client, history }: { client: StoreClient; history: History
           const parent = parentPage(client.getState().outline, r.id);
           if (parent) navigate({ name: "page", id: parent });
           // Datenbank-Zeilen stehen nicht in der Seitenleisten-Struktur: der Worker kennt ihre Datenbankseite.
-          else void client.command<string[]>({ op: "pageAncestors", id: r.id }).then((up) => { const p = up.at(-1); if (p) navigate({ name: "page", id: p }); });
+          else {
+            const here = spot.mark();
+            void client.command<string[]>({ op: "pageAncestors", id: r.id }).then((up) => { const p = up.at(-1); if (p && here()) navigate({ name: "page", id: p }); }, () => undefined);
+          }
           break;
         }
       }
@@ -586,7 +606,7 @@ export function App({ client, history }: { client: StoreClient; history: History
       window.removeEventListener("keydown", onKey);
       window.removeEventListener(REPORT_PROBLEM_EVENT, onReport);
     };
-  }, [history, newPage, setAppearance, navigate, client]);
+  }, [history, newPage, setAppearance, navigate, client, spot]);
 
   // BSD-256: Standardreihenfolge, Ziffern 1–9 wählen direkt (1 Page, 2 AI chat, 3 Meeting notes, 4 Database).
   // Ein Gast legt über die Hülle nichts an (shell/guestScope.ts): die Liste ist leer, „Create“ und ⌘N gibt es nicht.

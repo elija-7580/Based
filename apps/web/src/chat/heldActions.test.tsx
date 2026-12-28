@@ -29,7 +29,7 @@ async function open(mode: "panel" | "page" = "panel") {
   const call = <T,>(a: Parameters<ChatHost["handle"]>[0]) => Promise.resolve(host.handle(a)).then((r) => structuredClone(r) as T);
   const backend: ChatBackend = {
     chatList: () => call({ op: "list" }), chatCreate: (title) => call(title ? { op: "create", title } : { op: "create" }), chatLoad: (id) => call<ChatLoaded>({ op: "load", id }),
-    chatSave: (id, base, events: StoredChatEvent[], meta?: ChatMeta) => call(meta ? { op: "save", id, base, events, meta } : { op: "save", id, base, events }),
+    chatSave: (id, base, events: StoredChatEvent[], meta?: ChatMeta, expectedEvents?: number, revision?: string) => call({ op: "save", id, base, events, ...(meta ? { meta } : {}), ...(expectedEvents !== undefined ? { expectedEvents } : {}), ...(revision ? { revision } : {}) }),
     chatDelete: (id) => call({ op: "delete", id }), chatToolSpecs: () => call<ToolCatalog>({ op: "toolSpecs" }), chatTool: (name, input: JSONValue) => call({ op: "tool", name, input }),
     chatFork: (id, upTo) => call({ op: "fork", id, upTo }),
   };

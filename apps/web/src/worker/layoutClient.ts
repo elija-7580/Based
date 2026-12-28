@@ -28,14 +28,26 @@ export interface GraphLayout {
 let worker: Worker | undefined;
 let generation = 0;
 const listeners = new Map<number, (e: LayoutWorkerEvent) => void>();
+const onWorkerLost = new Map<number, () => void>();
+/** Das Layout, das der Worker gerade rechnet, solange sein Graph offen ist. */
+let workerLayout: GraphLayout | undefined;
 
 function sharedWorker(): Worker | undefined {
   if (worker) return worker;
   if (typeof Worker === "undefined") return undefined;
   try {
-    worker = new Worker(new URL("./layout.worker.ts", import.meta.url), { type: "module", name: "based-graph-layout" });
-    worker.addEventListener("message", (e: MessageEvent<LayoutWorkerEvent>) => listeners.get(e.data.generation)?.(e.data));
-    return worker;
+    const made = new Worker(new URL("./layout.worker.ts", import.meta.url), { type: "module", name: "based-graph-layout" });
+    made.addEventListener("message", (e: MessageEvent<LayoutWorkerEvent>) => listeners.get(e.data.generation)?.(e.data));
+    const lost = () => {
+      if (worker !== made) return;
+      made.terminate();
+      worker = workerLayout = undefined; // der nächste Graph versucht es mit einem neuen
+      listeners.clear();
+      for (const [gen, fn] of [...onWorkerLost]) { onWorkerLost.delete(gen); fn(); }
+    };
+    made.addEventListener("error", lost);
+    made.addEventListener("messageerror", lost);
+    return (worker = made);
   } catch {
     return undefined;
   }
@@ -119,10 +131,32 @@ function knownPositions(ids: readonly string[], previous: GraphLayout | undefine
   return { ids: out.ids, x: out.x.slice(0, out.ids.length), y: out.y.slice(0, out.ids.length) };
 }
 
+/** Im Hauptthread gerechnet, je Frame ein Stück (`tick`). */
+function localLayout(ids: string[], links: [number, number][], initial: Positions | undefined, opts: { alpha?: number; keepKnown?: boolean }): GraphLayout {
+  const map = new Map<string, { x: number; y: number }>();
+  if (initial) initial.ids.forEach((id, i) => map.set(id, { x: initial.x[i]!, y: initial.y[i]! }));
+  const l = new ForceLayout(ids, links, opts, map.size ? map : undefined);
+  let changed = true;
+  return {
+    ids,
+    get x() { return l.x; },
+    get y() { return l.y; },
+    get settled() { return l.settled; },
+    takeChanged() { const c = changed; changed = false; return c; },
+    tick(budget) { if (!l.settled) { l.advance(budget); changed = true; } },
+    pin(index, x, y) { if (index >= 0) { l.drag(index, x, y); changed = true; } else l.drop(); },
+    bounds: () => l.bounds(),
+    nodeAt: (px, py, r) => l.nodeAt(px, py, r),
+    positions: () => ({ ids: [...ids], x: l.x.slice(), y: l.y.slice() }),
+    dispose() {},
+  };
+}
+
 /**
  * Startet ein Layout für `ids`/`links`. Bekannte Knoten behalten ihren Platz (aus `previous`, sonst aus dem
  * Gemerkten): sind alle bekannt, startet es ruhend; kommen Knoten dazu, bewegen sich nur die neuen. Ein Layout, das
- * noch nicht zur Ruhe gekommen war, rechnet weiter.
+ * noch nicht zur Ruhe gekommen war, rechnet weiter. Der Worker rechnet eines zur Zeit: Ein zweiter Graph daneben (Split)
+ * rechnet im Hauptthread.
  */
 export function startLayout(ids: string[], links: [number, number][], previous: GraphLayout | undefined, useWorker = true): GraphLayout {
   const initial = knownPositions(ids, previous);
@@ -130,27 +164,10 @@ export function startLayout(ids: string[], links: [number, number][], previous: 
   const still = rested && coversAll(ids, initial);
   const keepKnown = rested && !still && initial !== undefined;
   const w = useWorker ? sharedWorker() : undefined;
-  if (!w) {
-    const map = new Map<string, { x: number; y: number }>();
-    if (initial) initial.ids.forEach((id, i) => map.set(id, { x: initial.x[i]!, y: initial.y[i]! }));
-    const l = new ForceLayout(ids, links, still ? { alpha: 0 } : { keepKnown }, map.size ? map : undefined);
-    let changed = true;
-    return {
-      ids,
-      get x() { return l.x; },
-      get y() { return l.y; },
-      get settled() { return l.settled; },
-      takeChanged() { const c = changed; changed = false; return c; },
-      tick(budget) { if (!l.settled) { l.advance(budget); changed = true; } },
-      pin(index, x, y) { if (index >= 0) { l.drag(index, x, y); changed = true; } else l.drop(); },
-      bounds: () => l.bounds(),
-      nodeAt: (px, py, r) => l.nodeAt(px, py, r),
-      positions: () => ({ ids: [...ids], x: l.x.slice(), y: l.y.slice() }),
-      dispose() {},
-    };
-  }
+  if (!w || (workerLayout && workerLayout !== previous)) return localLayout(ids, links, initial, still ? { alpha: 0 } : { keepKnown });
   // Der Worker rechnet immer nur das neueste Layout; ältere Zuhörer (auch geparkte, s. dispose) sind damit hinfällig.
   listeners.clear();
+  onWorkerLost.clear();
   const gen = ++generation;
   // bis die ersten Positionen kommen: bekannte Plätze, sonst Ursprung (der Worker meldet sofort nach dem Start)
   let x: Float32Array = new Float32Array(ids.length), y: Float32Array = new Float32Array(ids.length);
@@ -165,27 +182,38 @@ export function startLayout(ids: string[], links: [number, number][], previous: 
   // Nachricht hinterher – ohne das hier zittert der Knoten unter dem Zeiger.
   let held: { index: number; x: number; y: number } | undefined;
   listeners.set(gen, (e) => {
+    heard = true;
     x = e.x;
     y = e.y;
     if (held) { x[held.index] = held.x; y[held.index] = held.y; }
     settled = e.settled;
     changed = true;
   });
+  // Fällt der Worker aus (sein Skript lädt nicht), geht es von hier an im Hauptthread weiter.
+  let local: GraphLayout | undefined, heard = false;
+  onWorkerLost.set(gen, () => {
+    local = localLayout(ids, links, heard ? { ids: [...ids], x: x.slice(), y: y.slice() } : initial, settled ? { alpha: 0 } : heard ? {} : { keepKnown });
+    if (held) local.pin(held.index, held.x, held.y);
+    changed = false;
+  });
   const layout: GraphLayout = {
     ids,
-    get x() { return x; },
-    get y() { return y; },
-    get settled() { return settled; },
-    takeChanged() { const c = changed; changed = false; return c; },
-    tick() {},
+    get x() { return local?.x ?? x; },
+    get y() { return local?.y ?? y; },
+    get settled() { return local?.settled ?? settled; },
+    takeChanged() { if (local) return local.takeChanged(); const c = changed; changed = false; return c; },
+    tick(budget) { local?.tick(budget); },
     pin(index, px, py) {
+      if (local) return local.pin(index, px, py);
       if (index >= 0) { held = { index, x: px, y: py }; x[index] = px; y[index] = py; settled = false; changed = true; }
       w.postMessage({ type: "pin", generation: gen, index, x: px, y: py } satisfies LayoutWorkerRequest);
     },
-    bounds: () => layoutBounds(x, y, ids.length),
-    nodeAt: (px, py, r) => nodeAtPoint(x, y, ids.length, px, py, r),
-    positions: () => ({ ids: [...ids], x: x.slice(), y: y.slice() }),
+    bounds: () => local?.bounds() ?? layoutBounds(x, y, ids.length),
+    nodeAt: (px, py, r) => local?.nodeAt(px, py, r) ?? nodeAtPoint(x, y, ids.length, px, py, r),
+    positions: () => local?.positions() ?? { ids: [...ids], x: x.slice(), y: y.slice() },
     dispose() {
+      onWorkerLost.delete(gen);
+      if (workerLayout === layout) workerLayout = undefined;
       // Graph verlassen, bevor das Layout ruht: der Worker rechnet zu Ende, das Ergebnis wird gemerkt – beim
       // nächsten Öffnen steht das fertige Bild da, statt von vorn zu beginnen.
       if (settled || gen !== generation) { listeners.delete(gen); return; }
@@ -198,5 +226,6 @@ export function startLayout(ids: string[], links: [number, number][], previous: 
   };
   const req: LayoutWorkerRequest = { type: "start", generation: gen, ids, links, ...(initial ? { initial } : {}), ...(still ? { alpha: 0 } : {}), ...(keepKnown ? { keepKnown } : {}) };
   w.postMessage(req);
+  workerLayout = layout;
   return layout;
 }

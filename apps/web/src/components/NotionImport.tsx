@@ -148,11 +148,12 @@ export function NotionImport({ client, onBack, onDone, onBusy, onClose }: Props)
       }
       const transport = await notionTransport();
       if (run.stopped) return;
+      const stored = client.importRun();
       const running = runNotionImport({
         token: t, targets, transport, baseURL: base, requestsPerSecond: notionTestRate(),
         options: { subpages, downloadFiles: files, rowContent },
         onProgress: (fraction, message) => alive.current && setPhase({ k: "running", fraction, message }),
-        onAsset: (a) => client.importAsset(a),
+        onAsset: (a) => stored.asset(a),
       });
       job.current = running;
       const done = await running.result;
@@ -160,7 +161,7 @@ export function NotionImport({ client, onBack, onDone, onBusy, onClose }: Props)
       report = done.report;
       if (!alive.current) return;
       setPhase({ k: "writing" });
-      const summary = await client.commitImport(done.payload);
+      const summary = await stored.commit(done.payload);
       if (alive.current) onDone(summary, done.report);
     } catch (e) {
       job.current = undefined;

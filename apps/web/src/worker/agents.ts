@@ -188,7 +188,10 @@ export class AgentHost {
 
   private memoryTools() {
     return this.memoryHost ??= import("@based/brain/tools").then(({ WorkspaceTools }) =>
-      new WorkspaceTools(this.store, { groups: ["brain"] }));
+      new WorkspaceTools(this.store, { groups: ["brain"] })).catch((e: unknown) => {
+      this.memoryHost = undefined; // beim nächsten Aufruf neu versuchen
+      throw e;
+    });
   }
   /** Aufgaben-Tracker: Agent oder Squad als Zuständiger wird ein Lauf, das Ergebnis kommt in die Aufgabe (11.12.2026). */
   private readonly taskRows: TaskRowAgents;

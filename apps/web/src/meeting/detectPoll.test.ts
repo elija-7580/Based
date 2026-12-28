@@ -37,3 +37,16 @@ it("drei Fehler beenden nichts, drei echte Antworten ohne Zoom genau einmal; lan
   expect(ended).toHaveBeenCalledTimes(1);
   stop();
 });
+
+it("Astra E18-023: endet das Gespräch, bevor die Aufnahme läuft, meldet es das auch", async () => {
+  const ended = vi.fn();
+  shell.answer = undefined;
+  const stop = startMeetingDetection({ enabled: () => true, recording: () => false, onStart: () => {}, onCallEnded: ended });
+  await vi.waitFor(() => expect(shell.answer).toBeTruthy());
+  await ticks(2);
+  shell.answer!({ payload: "start" });
+  shell.users = [];
+  await ticks(4);
+  expect(ended).toHaveBeenCalledExactlyOnceWith("Zoom");
+  stop();
+});

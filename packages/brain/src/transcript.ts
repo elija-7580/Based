@@ -8,7 +8,7 @@
 // der Stelle, die sich geändert hat – im laufenden Turn also nur der letzte Chunk (wie Meeting-Transkripte), ältere
 // Chunks bleiben byte-gleich und erzeugen keine Sync-Last. Der Chat-Block trägt eine lesbare Kurzfassung.
 // Transkript-Schreiben ist kein Undo-Schritt (⌘Z nimmt keine Chat-Nachrichten zurück), nur das Löschen eines Chats.
-import { keyOf, makeBlock, makeRecordID, plainText, sortKeys, type Block, type JSONValue, type WorkspaceStore } from "@based/core";
+import { compareStamps, keyOf, makeBlock, makeRecordID, plainText, sortKeys, stampToString, type Block, type JSONValue, type Stamp, type WorkspaceStore } from "@based/core";
 import { compactEvents, parseChatEvents, type StoredChatEvent } from "./events.js";
 import { foldTranscript, ZERO_USAGE, type TurnUsage } from "./turn.js";
 
@@ -212,6 +212,14 @@ export class ChatStore {
     let events = this.parsed.get(raw);
     if (!events) this.parsed.set(raw, (events = parseChatEvents(raw)));
     return events;
+  }
+
+  /** Fassung des Verlaufs: Sie wechselt, sobald jemand ihn schreibt, auch bei gleicher Länge (Titel und Anheften zählen nicht). */
+  revision(id: string): string {
+    const chunks = this.chunks(id);
+    let last: Stamp | undefined;
+    for (const c of chunks) if (c.stamp && (!last || compareStamps(c.stamp, last) > 0)) last = c.stamp;
+    return `${chunks.length}:${last ? stampToString(last) : ""}`;
   }
 
   /** Das ganze Transkript in Reihenfolge. */

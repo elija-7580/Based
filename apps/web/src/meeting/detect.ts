@@ -154,6 +154,12 @@ export function startMeetingDetection(o: DetectionOptions): () => void {
           call.missed = r.missed;
           if (r.ended && !stopped) { const { app } = call; call = undefined; o.onCallEnded(app); }
         } else if (call.sawRecording || ++call.waited > 10) call = undefined; // von Hand gestoppt, oder die Aufnahme kam nie zustande
+        else {
+          // Die Aufnahme entsteht noch: Legt man jetzt auf, soll sie gar nicht erst beginnen (Astra E18-023).
+          const users = await micUsers();
+          const r = users && call ? callEndedStep(call.missed, { app: call.app, apps: meetingApps(users) }) : undefined;
+          if (r && call) { call.missed = r.missed; if (r.ended && !stopped) { const { app } = call; call = undefined; o.onCallEnded(app); } }
+        }
       }
       const ids = ask ? await micUsers() : [];
       if (!stopped && ids) apply(detectStep(state, { app: meetingApp(ids), recording: o.recording(), enabled: o.enabled() }));
