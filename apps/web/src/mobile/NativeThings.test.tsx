@@ -27,8 +27,9 @@ beforeEach(() => {
 });
 afterEach(() => { end(); end = () => undefined; delete shell.webkit; delete shell.basedShell; });
 
-/** React führt seine Effekte aus, und die Hülle hört davon. */
-const settle = () => new Promise((r) => setTimeout(r, 25));
+/** React führt seine Effekte aus, und die Hülle hört davon. Mehrere kurze Runden statt einer langen: Unter Last ist eine
+ *  einzelne Wartezeit abgelaufen, bevor React an der Reihe war. */
+const settle = async () => { for (let i = 0; i < 8; i++) await new Promise((r) => setTimeout(r, 4)); };
 
 function mount(client: Partial<StoreClient> = {}) {
   let now = 1000, out: ReturnType<typeof useNativeThings>;
