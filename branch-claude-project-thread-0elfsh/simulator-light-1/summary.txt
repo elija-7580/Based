@@ -1,21 +1,7 @@
 ** TEST BUILD SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testTyping]' started.
-Test Case '-[BasedUITests.BasedUITests testTyping]' passed (127.923 seconds).
-** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testLanes]' started.
-Test Case '-[BasedUITests.BasedUITests testLanes]' passed (195.050 seconds).
+Test Case '-[BasedUITests.BasedUITests testLanes]' passed (260.547 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testWalk]' started.
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:482: error: -[BasedUITests.BasedUITests testWalk] : XCTAssertTrue failed - The swipe from the edge did not lead home
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:508: error: -[BasedUITests.BasedUITests testWalk] : XCTAssertTrue failed - Home did not come back
-Test Case '-[BasedUITests.BasedUITests testWalk]' failed (422.817 seconds).
-Test Suite 'BasedUITests' failed at 2026-12-28 10:05:11.362.
-Test Suite 'BasedUITests.xctest' failed at 2026-12-28 10:05:11.363.
-Test Suite 'Selected tests' failed at 2026-12-28 10:05:11.363.
-** TEST EXECUTE FAILED **
-Test Case '-[BasedUITests.BasedUITests testLooks]' started.
-Test Case '-[BasedUITests.BasedUITests testLooks]' passed (149.911 seconds).
-** TEST EXECUTE SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testBegun]' started.
-Test Case '-[BasedUITests.BasedUITests testBegun]' passed (270.189 seconds).
+Test Case '-[BasedUITests.BasedUITests testWalk]' passed (445.439 seconds).
 ** TEST EXECUTE SUCCEEDED **
