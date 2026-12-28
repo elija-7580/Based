@@ -1,25 +1,25 @@
-success 3880502b817ae399a7d21f1eff993104cbd2347f (nicht blockierend)
-BSD-215 chromium: 100000 Zeilen öffnen 1020 ms, ans Ende scrollen 45 ms, Zelle ändern 138 ms
-perf 5000: {"mapOpen":[],"idleBeforePan":[],"firstMove":[],"mapPanLong":[],"mapPanZoomMs":3888,"mapDom":{"pins":0,"clusters":112,"zoom":"5.30"},"mapPanZoomLong":[],"mapClusterLong":[],"peekStepMs":12.45,"peekLong":[],"formSubmitMs":98,"formLong":[]}
-[chromium] Start mit 100 000 Records: 1411/1452, 1123/1130, 1808/1831 ms (bereit/Seitenleiste)
-[chromium] Quick Find (Hin und zurück zum Worker, ms): 2.1, 2.4, 4.8, 6.2, 11.3
-  ✓  12 [chromium] › e2e/shell.spec.ts:150:1 › Quick Find über 5.000 Seiten antwortet in < 50 ms @perf (3.2s)
-  ✓  10 [chromium] › e2e/scale-perf.spec.ts:13:35 › Start mit 100 000 Records: bereit und Seitenleiste in wenigen Sekunden @perf (13.7s)
-[chromium] Start mit 5.000 Seiten: Seitenleiste nach 733 ms, längste Aufgabe 58 ms
-  ✓  15 [chromium] › e2e/startup-perf.spec.ts:13:1 › Start mit 5.000 Seiten: Seitenleiste schnell da, kein langer Hänger im Hauptthread @perf (4.2s)
-[chromium] Start mit 100 000 Records: 1937/1941, 1709/1719, 1910/1917 ms (bereit/Seitenleiste)
-[chromium] Seitenwechsel (300 Blöcke): 341, 472, 484, 510 ms · Tastendruck p50 6 p95 17 max 18 ms (45 Tasten)
-  ✓  16 [chromium] › e2e/startup-perf.spec.ts:78:1 › Seitenwechsel und Tippen auf großen Seiten bleiben flüssig @perf (5.8s)
-  ✓  14 [chromium] › e2e/scale-perf.spec.ts:13:35 › Start mit 100 000 Records, nach Bedarf geladen (Fast start): bereit und Seitenleiste in wenigen Sekunden @perf (16.9s)
-BSD-215 webkit: 100000 Zeilen öffnen 2070 ms, ans Ende scrollen 103 ms, Zelle ändern 346 ms
-[webkit] Quick Find (Hin und zurück zum Worker, ms): 2, 3, 4, 8, 14
-[webkit] Start mit 100 000 Records: 1777/1782, 1779/1787, 1995/2011 ms (bereit/Seitenleiste)
-  ✓  28 [webkit] › e2e/shell.spec.ts:150:1 › Quick Find über 5.000 Seiten antwortet in < 50 ms @perf (3.7s)
-  ✓  26 [webkit] › e2e/scale-perf.spec.ts:13:35 › Start mit 100 000 Records: bereit und Seitenleiste in wenigen Sekunden @perf (15.7s)
-[webkit] Start mit 100 000 Records: 2264/2274, 1721/1727, 1755/1765 ms (bereit/Seitenleiste)
-  ✓  30 [webkit] › e2e/scale-perf.spec.ts:13:35 › Start mit 100 000 Records, nach Bedarf geladen (Fast start): bereit und Seitenleiste in wenigen Sekunden @perf (20.0s)
-[webkit] Start mit 5.000 Seiten: Seitenleiste nach 1421 ms, längste Aufgabe 0 ms
-  ✓  31 [webkit] › e2e/startup-perf.spec.ts:13:1 › Start mit 5.000 Seiten: Seitenleiste schnell da, kein langer Hänger im Hauptthread @perf (5.5s)
-[webkit] Seitenwechsel (300 Blöcke): 464, 575, 576, 586 ms · Tastendruck p50 12 p95 19 max 63 ms (44 Tasten)
-  ✓  32 [webkit] › e2e/startup-perf.spec.ts:78:1 › Seitenwechsel und Tippen auf großen Seiten bleiben flüssig @perf (6.4s)
-  29 passed (3.5m)
+success b8ce013cd372552b6dc6fecaa0e0972e0573ec1c (nicht blockierend)
+perf 5000: {"mapOpen":[],"idleBeforePan":[77],"firstMove":[],"mapPanLong":[],"mapPanZoomMs":3871,"mapDom":{"pins":0,"clusters":112,"zoom":"5.30"},"mapPanZoomLong":[],"mapClusterLong":[],"peekStepMs":14.85,"peekLong":[],"formSubmitMs":108,"formLong":[]}
+BSD-215 chromium: 100000 Zeilen öffnen 1379 ms, ans Ende scrollen 70 ms, Zelle ändern 171 ms
+[chromium] Start mit 100 000 Records: 1880/1896, 1493/1537, 2498/2514 ms (bereit/Seitenleiste)
+[chromium] Quick Find (Hin und zurück zum Worker, ms): 3, 3.8, 4.6, 5.3, 14.9
+  ✓  12 [chromium] › e2e/shell.spec.ts:150:1 › Quick Find über 5.000 Seiten antwortet in < 50 ms @perf (4.3s)
+  ✓  10 [chromium] › e2e/scale-perf.spec.ts:13:35 › Start mit 100 000 Records: bereit und Seitenleiste in wenigen Sekunden @perf (18.7s)
+[chromium] Start mit 5.000 Seiten: Seitenleiste nach 1085 ms, längste Aufgabe 75 ms
+  ✓  15 [chromium] › e2e/startup-perf.spec.ts:13:1 › Start mit 5.000 Seiten: Seitenleiste schnell da, kein langer Hänger im Hauptthread @perf (5.1s)
+[chromium] Start mit 100 000 Records: 3474/3489, 2618/2662, 2308/2314 ms (bereit/Seitenleiste)
+[chromium] Seitenwechsel (300 Blöcke): 296, 619, 638, 639 ms · Tastendruck p50 10 p95 21 max 25 ms (45 Tasten)
+  ✓  16 [chromium] › e2e/startup-perf.spec.ts:78:1 › Seitenwechsel und Tippen auf großen Seiten bleiben flüssig @perf (7.3s)
+  ✓  14 [chromium] › e2e/scale-perf.spec.ts:13:35 › Start mit 100 000 Records, nach Bedarf geladen (Fast start): bereit und Seitenleiste in wenigen Sekunden @perf (24.6s)
+BSD-215 webkit: 100000 Zeilen öffnen 2115 ms, ans Ende scrollen 136 ms, Zelle ändern 439 ms
+[webkit] Quick Find (Hin und zurück zum Worker, ms): 2, 3, 4, 6, 74
+  ✓  28 [webkit] › e2e/shell.spec.ts:150:1 › Quick Find über 5.000 Seiten antwortet in < 50 ms @perf (4.6s)
+[webkit] Start mit 100 000 Records: 2015/2035, 2525/2546, 2613/2626 ms (bereit/Seitenleiste)
+  ✓  26 [webkit] › e2e/scale-perf.spec.ts:13:35 › Start mit 100 000 Records: bereit und Seitenleiste in wenigen Sekunden @perf (22.3s)
+[webkit] Start mit 100 000 Records: 4083/4100, 2906/2917, 3104/3112 ms (bereit/Seitenleiste)
+  ✓  30 [webkit] › e2e/scale-perf.spec.ts:13:35 › Start mit 100 000 Records, nach Bedarf geladen (Fast start): bereit und Seitenleiste in wenigen Sekunden @perf (27.9s)
+[webkit] Start mit 5.000 Seiten: Seitenleiste nach 1641 ms, längste Aufgabe 0 ms
+  ✓  31 [webkit] › e2e/startup-perf.spec.ts:13:1 › Start mit 5.000 Seiten: Seitenleiste schnell da, kein langer Hänger im Hauptthread @perf (7.1s)
+[webkit] Seitenwechsel (300 Blöcke): 542, 565, 575, 1177 ms · Tastendruck p50 14 p95 20 max 32 ms (44 Tasten)
+  ✓  32 [webkit] › e2e/startup-perf.spec.ts:78:1 › Seitenwechsel und Tippen auf großen Seiten bleiben flüssig @perf (8.3s)
+  29 passed (4.5m)

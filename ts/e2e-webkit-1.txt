@@ -1,61 +1,61 @@
-success 3880502b817ae399a7d21f1eff993104cbd2347f
-    +       "left": 1568,
-    +       "right": 1696,
-    +       "top": 1192,
-    +     },
-    +     "height": 40,
-    +     "id": "t-17",
-    +     "names": 504,
-    +     "subject": 696,
-    +     "subjectTop": 1202,
-    +     "time": 1696,
-    +     "timeFits": true,
-    +     "top": 1192,
-    +   },
-    +   Object {
-    +     "end": Object {
-    +       "left": 1568,
-    +       "right": 1696,
-    +       "top": 1234,
-    +     },
-    +     "height": 40,
-    +     "id": "t-18",
-    +     "names": 504,
-    +     "subject": 696,
-    +     "subjectTop": 1244,
-    +     "time": 1696,
-    +     "timeFits": true,
-    +     "top": 1234,
-    +   },
-    +   Object {
-    +     "end": Object {
-    +       "left": 1568,
-    +       "right": 1696,
-    +       "top": 1276,
-    +     },
-    +     "height": 40,
-    +     "id": "t-19",
-    +     "names": 504,
-    +     "subject": 696,
-    +     "subjectTop": 1286,
-    +     "time": 1696,
-    +     "timeFits": true,
-    +     "top": 1276,
-    +   },
-      ]
+success b8ce013cd372552b6dc6fecaa0e0972e0573ec1c
+  ✓  186 [webkit] › e2e/runs-database.spec.ts:81:3 › Agents → Runs: Datenbank, Ergebnis als Seite, Nachfrage und Retry (light) (9.8s)
+  ✓  187 [webkit] › e2e/phone-properties.spec.ts:87:5 › Zeilenseite, Auswahl und Relation per Touch · 932 · dark (8.9s)
+  ✓  188 [webkit] › e2e/runs-database.spec.ts:81:3 › Agents → Runs: Datenbank, Ergebnis als Seite, Nachfrage und Retry (dark) (9.9s)
+(node:22795) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:22854) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+{"t":"2026-12-28T19:02:51.337Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/sync/v2/info","attempts":1}
+  ✓  190 [webkit] › e2e/tailnet.spec.ts:39:1 › BSD-315: im Tailnet erreichbar – Adresse, Gerät koppeln (QR, eigenes Token), widerrufen (8.5s)
+  ✓  191 [webkit] › e2e/tailnet.spec.ts:116:1 › Device pairing belongs to Settings and returns to the same place (4.7s)
+  ✓  189 [webkit] › e2e/same-line.spec.ts:61:107 › Zwei Geräte ändern dieselbe Zeile, eines ohne Netz: beides bleibt (Voreinstellung) (22.0s)
+  ✓  192 [webkit] › e2e/tailnet.spec.ts:144:1 › The pairing code stays in view when rows above it arrive late (5.1s)
+(node:23303) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  194 [webkit] › e2e/tailnet.spec.ts:178:3 › Pair from workspace with no typing on the phone · 390 (14.2s)
+  ✓  193 [webkit] › e2e/same-line.spec.ts:61:107 › Zwei Geräte ändern dieselbe Zeile, eines ohne Netz: beides bleibt (Echtzeit-Text aus) (23.6s)
+  ✓  195 [webkit] › e2e/tailnet.spec.ts:178:3 › Pair from workspace with no typing on the phone · 430 (13.2s)
+  ✓  196 [webkit] › e2e/unlinked.spec.ts:10:1 › unverlinkte Erwähnung finden und verlinken (5.4s)
+  ✓  197 [webkit] › e2e/tailnet.spec.ts:255:1 › Sync opens the local workspace and its matching AI app setup without copying credentials (3.8s)
+  ✓  198 [webkit] › e2e/unlinked.spec.ts:57:1 › [[Titel]] fertig getippt wird zur Erwähnung – vorhandene Seite oder neu angelegt (BSD-90 Teil 2) (5.3s)
+  ✓  199 [webkit] › e2e/tailnet.spec.ts:274:1 › Pasting a pairing link accepts only invitations and still requires review (3.3s)
+(node:24479) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  201 [webkit] › e2e/workspace-overview.spec.ts:13:1 › Shortcuts and work sections persist independently across reload (10.8s)
+{"t":"2026-12-28T19:03:51.963Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/sync/v2/info","attempts":1}
+  ✓  202 [webkit] › e2e/workspace-overview.spec.ts:44:1 › Home and Chat both expose model search and setup (5.6s)
+{"t":"2026-12-28T19:03:53.365Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":2}
+  ✓  200 [webkit] › e2e/verbindungen-abnahme.spec.ts:87:1 › Konto, Geräteliste, Kopplung per Link und Code, Widerruf und wieder anmelden (15.7s)
+  ✓  203 [webkit] › e2e/workspace-overview.spec.ts:61:1 › Personal Home and agent overview remain separate (4.8s)
+  ✓  205 [webkit] › e2e/workspace-overview.spec.ts:79:1 › People opens from More, and calls and meetings share the calendar header (6.1s)
+  ✓  206 [webkit] › e2e/workspace-overview.spec.ts:98:1 › The overview header fits a small laptop without a separate menu row (3.4s)
+  ✓  204 [webkit] › e2e/verbindungen-abnahme.spec.ts:177:1 › Teilen: Rechte ändern lässt den Link bestehen; Einladung öffnet die Seite in Based (13.3s)
+  ✓  207 [webkit] › e2e/workspace-overview.spec.ts:110:1 › Memory matching is opt-in and an unavailable model keeps text search usable (4.1s)
+{"t":"2026-12-28T19:04:12.349Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mcp","attempts":3}
+  ✓  208 [webkit] › e2e/verbindungen-abnahme.spec.ts:242:1 › Verbindungen: ein MCP-Server mit falschem Token sagt in einem Satz, was fehlt, und verbindet nach der Korrektur (6.5s)
+  ✓  209 [webkit] › e2e/workspace-overview.spec.ts:151:1 › A phone keeps the squad lead readable and the run accessible without hover (4.8s)
 
-      1155 |   await expect.poll(() => target.getByTestId("mail-row-actions").evaluate((e) => getComputedStyle(e).opacity)).toBe("1");
-      1156 |   expect(await target.locator(".mail-row-time").evaluate((e) => getComputedStyle(e).visibility)).toBe("hidden");
-    > 1157 |   expect(await geometry()).toEqual(before);
-           |                            ^
-      1158 |   const end = (await target.locator(".mail-row-end").boundingBox())!;
-      1159 |   for (const b of await target.getByTestId("mail-row-actions").getByRole("button").all()) {
-      1160 |     const box = (await b.boundingBox())!;
-        at /home/runner/work/Based/Based/apps/web/e2e/mail.spec.ts:1157:28
 
-    Error Context: test-results/mail-Mail-Liste-eine-Zeile-bb39d-ante-nichts-verschiebt-sich-webkit/error-context.md
+  1) [webkit] › e2e/mail.spec.ts:1227:1 › Mail-Liste: Datumsgruppen Today, Yesterday, This week, Last week, dann der Monat 
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: true
+    Received: false
+
+      1255 |   for (const d of under["This week"]!) { expect(local(d) >= local("2026-12-07")).toBe(true); expect(local(d) <= local("2026-12-09")).toBe(true); }
+      1256 |   for (const d of under["Last week"]!) { expect(local(d) >= local("2026-11-30")).toBe(true); expect(local(d) <= local("2026-12-06")).toBe(true); }
+    > 1257 |   for (const d of under.November!) expect(d < "2026-11-30").toBe(true);
+           |                                                             ^
+      1258 |   // j/k überspringen die Überschriften
+      1259 |   await page.locator(".mail-rows").evaluate((el) => { el.scrollTop = 0; });
+      1260 |   // warten, bis die Liste wieder oben steht (WebKit zeichnet die Zeilen nach dem Rollen später)
+        at /home/runner/work/Based/Based/apps/web/e2e/mail.spec.ts:1257:61
+
+    Error Context: test-results/mail-Mail-Liste-Datumsgrup-ebb9b-ek-Last-week-dann-der-Monat-webkit/error-context.md
 
   1 flaky
-    [webkit] › e2e/mail.spec.ts:1115:1 › Mail-Liste: eine Zeile je Unterhaltung – gleiche Höhe, Zeit auf einer Kante, nichts verschiebt sich 
-  21 skipped
-  405 passed (22.2m)
+    [webkit] › e2e/mail.spec.ts:1227:1 › Mail-Liste: Datumsgruppen Today, Yesterday, This week, Last week, dann der Monat 
+  3 skipped
+  204 passed (12.3m)

@@ -1,61 +1,61 @@
-success 3880502b817ae399a7d21f1eff993104cbd2347f
-  ✓  388 [webkit] › e2e/shell.spec.ts:117:1 › Drop ohne vorheriges dragover auf dieselbe Zeile: Zone aus der Drop-Position (4.0s)
-  ✓  389 [webkit] › e2e/sidebar-multi.spec.ts:59:1 › Eingeklappt: Zeiger auf „Show sidebar“ zeigt die Leiste des Bereichs schwebend (5.0s)
-  ✓  390 [webkit] › e2e/shell.spec.ts:131:1 › Klick mit leichtem Zittern öffnet die Seite und die Suche (4.2s)
-  ✓  391 [webkit] › e2e/sidebar-multi.spec.ts:81:1 › Sammelmenü am unteren Rand (900 × 600) bleibt im Fenster (5.7s)
-  ✓  392 [webkit] › e2e/shell.spec.ts:219:1 › Neuladen behält Daten (OPFS) @smoke (11.1s)
-  ✓  393 [webkit] › e2e/sidebar-nav.spec.ts:19:1 › Leiste: eine beschriftete Zeile je Bereich; unten Trash und Settings; Graph und Coding bleiben über More und ⌘K erreichbar @smoke (10.3s)
-  ✓  394 [webkit] › e2e/shell.spec.ts:247:1 › Sync-Server in den Einstellungen: Status in der Seitenleiste (5.9s)
-  ✓  395 [webkit] › e2e/sidebar-nav.spec.ts:91:1 › Rechtsklick: oben anpinnen, ausblenden, wieder zeigen – bleibt nach Neuladen @smoke (8.7s)
-  ✓  396 [webkit] › e2e/shell.spec.ts:263:1 › Verschieben und Umbenennen in der Seitenleiste: Undo am Hinweis und mit ⌘Z (5.8s)
-  ✓  398 [webkit] › e2e/shell.spec.ts:297:1 › Hinweis mit langem Titel: „Undo“ bleibt ganz lesbar, auch schmal (4.5s)
-  ✓  397 [webkit] › e2e/sidebar-nav.spec.ts:118:3 › Hülle: Leiste und Calendar in drei Größen (light) (8.1s)
-  ✓  400 [webkit] › e2e/sidebar-nav.spec.ts:118:3 › Hülle: Leiste und Calendar in drei Größen (dark) (6.4s)
-  ✓  399 [webkit] › e2e/shell.spec.ts:317:1 › Move to Trash: Hinweis mit Undo, ⌘Z holt die Seite zurück (13.2s)
-  ✓  401 [webkit] › e2e/sidebar-nav.spec.ts:157:1 › Einträge ziehen: oben umsortieren, in den Fuß und zurück; bleibt nach Neuladen; Reset (6.6s)
-  ✓  402 [webkit] › e2e/split.spec.ts:23:1 › ⌥-Klick öffnet daneben; jede Hälfte hat ihren Verlauf; Leisten wirken auf die aktive Hälfte (5.6s)
-  ✓  403 [webkit] › e2e/sidebar-nav.spec.ts:202:3 › Rechtsklick auf die Fußzeile: Menü bleibt im Fenster (1280 × 820) (4.8s)
-  ✓  404 [webkit] › e2e/split.spec.ts:77:1 › Rechtsklick → Open in split view; zweites Ziel ersetzt die andere Hälfte; Tab schließen löst auf (6.0s)
-  ✓  405 [webkit] › e2e/sidebar-nav.spec.ts:202:3 › Rechtsklick auf die Fußzeile: Menü bleibt im Fenster (900 × 600) (4.4s)
-  ✓  406 [webkit] › e2e/split.spec.ts:99:3 › Geteilte Ansicht in drei Größen (light): nichts ragt hinaus; im kleinen Fenster weicht die Seitenleiste (5.7s)
-  ✓  407 [webkit] › e2e/sidebar-nav.spec.ts:222:1 › A personalized rail still compacts and can be unpinned across reload (7.9s)
-  ✓  408 [webkit] › e2e/split.spec.ts:99:3 › Geteilte Ansicht in drei Größen (dark): nichts ragt hinaus; im kleinen Fenster weicht die Seitenleiste (5.1s)
-  ✓  409 [webkit] › e2e/start-cost.spec.ts:35:1 › Start: Home fragt jeden Stand einmal ab, nicht nach jeder Nachricht neu (3.2s)
-  ✓  410 [webkit] › e2e/split.spec.ts:122:1 › Library in der halben Fläche: der Name bekommt den Platz, Art und Ort fallen weg (4.0s)
-  ✓  411 [webkit] › e2e/start-cost.spec.ts:49:1 › Sync-Stand und Hinweise zeichnen Home nicht neu (4.1s)
-  -  413 [webkit] › e2e/start-cost.spec.ts:66:1 › Viele Wechsel zwischen den Bereichen lassen keine Knoten und Listener liegen
-  ✓  412 [webkit] › e2e/split.spec.ts:141:1 › Geteilt: Tasten eines Bereichs wirken nur in der aktiven Hälfte (4.9s)
-  ✓  414 [webkit] › e2e/sweep-findings.spec.ts:10:1 › Kein „to navigate“ von Astryx: Tastenhinweise zeigt Based nur beim Halten von ⌘ (2.9s)
-  ✓  416 [webkit] › e2e/sweep-findings.spec.ts:23:1 › 900 px mit Seitenleiste: Titel des Bereichs ist neben den Reitern ganz zu lesen (4.3s)
-  ✓  415 [webkit] › e2e/split.spec.ts:160:1 › drag Tasks beside Home, resize, close and pair the existing tabs again (6.5s)
-  ✓  417 [webkit] › e2e/sweep-findings.spec.ts:47:1 › Voice notes: eigener Leerzustand statt „No meetings yet“ (2.8s)
-  ✓  418 [webkit] › e2e/split.spec.ts:185:1 › Split view menu opens Tasks next to a page (5.4s)
-  ✓  420 [webkit] › e2e/split.spec.ts:195:1 › Split view menu stays open while the page is still loading (3.5s)
-  ✓  421 [webkit] › e2e/split.spec.ts:216:1 › Escape returns to Split view after keyboard navigation on Home, Library and People (4.0s)
-  ✓  419 [webkit] › e2e/tasks.spec.ts:41:1 › Eingabe → Received → Plan → ausgeführt → Undo; Rückfrage; Neuladen (14.8s)
-  ✓  423 [webkit] › e2e/tasks.spec.ts:117:1 › Budget und Regeln in den Einstellungen; Unteragent über Budget → Vorschlag (5.5s)
-  ✓  422 [webkit] › e2e/ui-finish-list.spec.ts:9:3 › Laufliste zeigt die Entscheidung unter dem Titel und hält die Agenten bündig (light) (8.7s)
-  ✓  424 [webkit] › e2e/tasks.spec.ts:150:1 › Plan-Graph: Vorschlag mit Wellen, Go ahead startet je Schritt einen Lauf (3.5s)
-(node:39825) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+success b8ce013cd372552b6dc6fecaa0e0972e0573ec1c
+  ✓  175 [webkit] › e2e/shell-parity.spec.ts:192:1 › Import eines ZIPs mit Bild: der Bildblock zeigt das Bild aus dem Asset-Speicher (5.5s)
+  ✓  174 [webkit] › e2e/shell.spec.ts:219:1 › Neuladen behält Daten (OPFS) @smoke (8.5s)
+  ✓  176 [webkit] › e2e/shell-parity.spec.ts:217:1 › Graph zeigt echte Seiten; Suche, Hervorheben, Klick öffnet (5.0s)
+  ✓  177 [webkit] › e2e/shell.spec.ts:247:1 › Sync-Server in den Einstellungen: Status in der Seitenleiste (5.2s)
+  ✓  178 [webkit] › e2e/sidebar-look.spec.ts:14:3 › Seitenleiste: Workspace-Menü ohne Logo, Pfeil erst beim Überfahren (light) (5.1s)
+  ✓  179 [webkit] › e2e/shell.spec.ts:263:1 › Verschieben und Umbenennen in der Seitenleiste: Undo am Hinweis und mit ⌘Z (4.7s)
+  ✓  180 [webkit] › e2e/sidebar-look.spec.ts:14:3 › Seitenleiste: Workspace-Menü ohne Logo, Pfeil erst beim Überfahren (dark) (4.8s)
+  ✓  181 [webkit] › e2e/shell.spec.ts:297:1 › Hinweis mit langem Titel: „Undo“ bleibt ganz lesbar, auch schmal (3.8s)
+  ✓  182 [webkit] › e2e/sidebar-multi.spec.ts:22:1 › ⇧-Klick wählt mehrere Seiten; Sammelaktionen Favorit und Papierkorb (4.6s)
+  ✓  184 [webkit] › e2e/sidebar-multi.spec.ts:45:1 › Esc und normaler Klick heben die Auswahl auf (2.9s)
+  ✓  185 [webkit] › e2e/sidebar-multi.spec.ts:59:1 › Eingeklappt: Zeiger auf „Show sidebar“ zeigt die Leiste des Bereichs schwebend (3.6s)
+  ✓  183 [webkit] › e2e/shell.spec.ts:317:1 › Move to Trash: Hinweis mit Undo, ⌘Z holt die Seite zurück (11.5s)
+  ✓  186 [webkit] › e2e/sidebar-multi.spec.ts:81:1 › Sammelmenü am unteren Rand (900 × 600) bleibt im Fenster (4.3s)
+  ✓  188 [webkit] › e2e/store-worker.spec.ts:9:1 › Store worker: files can still be added after the chat tools have loaded (2.4s)
+(node:20774) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  425 [webkit] › e2e/ui-finish-list.spec.ts:9:3 › Laufliste zeigt die Entscheidung unter dem Titel und hält die Agenten bündig (dark) (7.8s)
-  ✓  427 [webkit] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · compact (4.9s)
-  ✓  428 [webkit] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · comfortable (4.9s)
-  ✓  429 [webkit] › e2e/work-pieces.spec.ts:74:1 › Geschützte Felder bleiben auf der ganzen Seite geschützt (4.0s)
-{"t":"2026-12-28T16:59:52.179Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/sync/v2/info","attempts":1}
-{"t":"2026-12-28T16:59:53.562Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":2}
-  ✓  426 [webkit] › e2e/verbindungen-abnahme.spec.ts:87:1 › Konto, Geräteliste, Kopplung per Link und Code, Widerruf und wieder anmelden (20.3s)
-  ✓  430 [webkit] › e2e/work-pieces.spec.ts:84:1 › Design-Kit · Aktionen im Fokus, eine Leeraktion und Dialogfuß (6.2s)
-  -  432 [webkit] › e2e/phone-native-talk.spec.ts:36:1 › Notizen einer Besprechung schreibt man wie jeden Absatz, und nichts Aufgenommenes geht mit einer Auswahl verloren
-  -  433 [webkit] › e2e/phone-native-talk.spec.ts:64:1 › Aufnehmen läuft weiter, wenn man die Seite verlässt; danach stehen Transkript und Wiedergabe da
-  -  434 [webkit] › e2e/phone-native-talk.spec.ts:93:1 › Das Transkript steht mit Sprechern da, und ein Name gilt überall
-  -  435 [webkit] › e2e/phone-native-talk.spec.ts:109:1 › Wird die Seite gesperrt, während ein Blatt offen ist, schließt es, und nichts davon kommt noch an
-  -  436 [webkit] › e2e/phone-native-talk.spec.ts:124:1 › Ein Transkript ohne Besprechung zeigt weiter das Web
-  -  437 [webkit] › e2e/phone-native-talk.spec.ts:130:1 › Eine schnelle Notiz: Entwurf bleibt über das Schließen und das Ende der App, mit Datei gespeichert
-  -  438 [webkit] › e2e/phone-native-talk.spec.ts:159:1 › Eine Aufnahme, die nicht gesichert wurde, bleibt auch nach dem Wegwischen erreichbar
-  ✓  431 [webkit] › e2e/verbindungen-abnahme.spec.ts:177:1 › Teilen: Rechte ändern lässt den Link bestehen; Einladung öffnet die Seite in Based (9.7s)
-{"t":"2026-12-28T17:00:07.450Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mcp","attempts":3}
-  ✓  439 [webkit] › e2e/verbindungen-abnahme.spec.ts:242:1 › Verbindungen: ein MCP-Server mit falschem Token sagt in einem Satz, was fehlt, und verbindet nach der Korrektur (3.8s)
+  ✓  187 [webkit] › e2e/storage.spec.ts:55:1 › Versionsverlauf übersteht das Neuladen; keine Speicher-Warnung (8.5s)
+  ✓  190 [webkit] › e2e/storage.spec.ts:76:1 › erzwungener Speicher-Fallback von history.sqlite ist sichtbar, nicht nur in der Konsole (4.9s)
+  ✓  191 [webkit] › e2e/ui-finish-tools.spec.ts:6:1 › Die Suche sitzt rechts neben den Filtern und bleibt mit Tab erreichbar (7.2s)
+  ✓  192 [webkit] › e2e/ui-finish-tools.spec.ts:60:1 › Wird das Fenster beim Suchen in der Library schmaler oder breiter, geht das Tippen weiter (2.5s)
+  ✓  193 [webkit] › e2e/ui-finish-tools.spec.ts:76:1 › Library und Drive zeigen nur den Filterwert und behalten den vollständigen Namen (4.9s)
+(node:21412) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:21547) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:21561) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  194 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 390 light (15.0s)
+(node:21736) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  195 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 390 dark (13.6s)
+  ✓  189 [webkit] › e2e/two-devices.spec.ts:135:1 › Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielte Sicherung (58.8s)
+  ✓  196 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 430 light (16.6s)
+  ✓  197 [webkit] › e2e/screen-review.spec.ts:26:1 › Freigaben: wer fragt und um welche Seite es geht, auf Home und unter Agents (8.6s)
+  ✓  199 [webkit] › e2e/screen-review.spec.ts:47:1 › Tasks: Suche ohne Treffer nennt den Suchtext, der Hinweis am Feld bleibt weg (6.4s)
+  ✓  200 [webkit] › e2e/screen-review.spec.ts:61:49 › Analytics: Balken auf einer Linie, Kacheln in vollen Reihen, Reiter ohne Laufleiste · light (4.5s)
+  ✓  198 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 430 dark (16.0s)
+  ✓  201 [webkit] › e2e/screen-review.spec.ts:61:49 › Analytics: Balken auf einer Linie, Kacheln in vollen Reihen, Reiter ohne Laufleiste · dark (5.0s)
+  ✓  203 [webkit] › e2e/screen-review.spec.ts:83:1 › Graph: alle Linkarten aus sagt, was zu tun ist (5.3s)
+  ✓  204 [webkit] › e2e/screen-review.spec.ts:91:1 › Seite: Elternseite behält ihren Namen im Kopf, Erwähnungen beginnen an der Textkante (4.9s)
+  ✓  202 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 900 light (13.5s)
+  ✓  205 [webkit] › e2e/screen-review.spec.ts:112:1 › Home: die Vorschau einer Aufgabe hat höchstens eine Laufleiste (5.1s)
+  ✓  207 [webkit] › e2e/screen-review.spec.ts:123:1 › 1, 3, 10: Freigabe zeigt Seite, Ort und Anfang; Home und Eingang zählen gleich (5.7s)
+  ✓  206 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 900 dark (12.6s)
+  ✓  208 [webkit] › e2e/screen-review.spec.ts:143:1 › 4, 13: leere Suche lässt sich leeren, was nicht passt, steht unter „More views“ (5.0s)
+  ✓  210 [webkit] › e2e/screen-review.spec.ts:168:1 › 6, 7: Sprachnotiz ist die Hauptaktion, Benachrichtigungen haben eine eigene Seite (4.4s)
+  ✓  211 [webkit] › e2e/screen-review.spec.ts:179:1 › 8, 9: das ruhige Eingabefeld verdeckt keine Entscheidung, Knöpfe stehen bei ihrer Bitte (5.8s)
+  ✓  209 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1280 light (14.1s)
+  ✓  212 [webkit] › e2e/screen-review.spec.ts:196:1 › 11, 12: Woche schneidet keinen Tag ab, Runs rollt im schmalen Fenster nur nach unten (4.3s)
+  ✓  214 [webkit] › e2e/screen-review.spec.ts:214:1 › 14, 17, 18: nächste Schritte ganz, Prozent mit Nenner, ein Umschalter bei People (4.4s)
+  ✓  215 [webkit] › e2e/screen-review.spec.ts:228:1 › 15: Eingang ohne Auswahl breit, mit Auswahl teilbar und gemerkt (4.3s)
+  ✓  213 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1280 dark (15.4s)
+  ✓  216 [webkit] › e2e/screen-review.spec.ts:252:1 › 15: Doppelklick öffnet die Meldung, auch wenn die Vorschau unter dem Zeiger aufgeht (7.2s)
+  ✓  218 [webkit] › e2e/screen-review.spec.ts:264:1 › 19: ohne Modell steht die Einrichtung einmal, am Eingabefeld (4.3s)
+  ✓  217 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1728 light (14.1s)
+  ✓  219 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1728 dark (13.2s)
+  -  220 [webkit] › e2e/voice.spec.ts:209:1 › Voice note survives the window closing before Stop
 
-  8 skipped
-  431 passed (23.8m)
+  4 skipped
+  216 passed (10.4m)

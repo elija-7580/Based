@@ -1,61 +1,61 @@
-failure 3880502b817ae399a7d21f1eff993104cbd2347f
-    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+success b8ce013cd372552b6dc6fecaa0e0972e0573ec1c
+  ✓  167 [webkit] › e2e/phone-native-table.spec.ts:204:1 › „/2 columns“ legt Spalten an, und geschrieben wird in der ersten (2.2s)
+  ✓  168 [webkit] › e2e/phone-native-table.spec.ts:215:1 › Steht in einer Spalte etwas, das iOS nicht zeichnet, bleibt die ganze Seite im Web (2.1s)
+  ✓  166 [webkit] › e2e/phone-lookup.spec.ts:108:5 › Handy · Nachschlagen und zurück zur Lesestelle · 320×640 dark (9.1s)
+  ✓  169 [webkit] › e2e/phone-native.spec.ts:31:1 › schickt Orte, Titel und Knöpfe, zeichnet sie selbst nicht mehr (2.2s)
+  ✓  170 [webkit] › e2e/phone-lookup.spec.ts:177:1 › Handy · lesbare Suche über Text bei doppelter Schriftgröße (4.5s)
+  ✓  171 [webkit] › e2e/phone-native.spec.ts:44:1 › Tab, Menü und Zurück gehen durch die Seite (3.3s)
+  ✓  173 [webkit] › e2e/phone-native.spec.ts:72:1 › ein Blatt nimmt die Leisten weg und gibt sie zurück (2.7s)
+  ✓  174 [webkit] › e2e/phone-native.spec.ts:80:1 › eine angetippte Zeile bleibt nicht markiert, und unter der Uhr läuft kein Text (2.5s)
+  ✓  172 [webkit] › e2e/phone-lookup.spec.ts:201:1 › Pull to search respects the editor, scroll position, other gestures and overlays (7.5s)
+  ✓  175 [webkit] › e2e/phone-native.spec.ts:95:1 › ein Projekt hat sein eigenes Eingabefeld, darunter steht kein zweites (3.0s)
+  ✓  176 [webkit] › e2e/phone-row.spec.ts:31:1 › Eigenschaften einer Aufgabe: lesen, wählen, Datum mit Uhrzeit, nichts doppelt (3.1s)
+  ✓  177 [webkit] › e2e/phone-sheets.spec.ts:47:1 › Filter: Feld wählen, Bedingung einstellen, wieder weg @smoke (3.8s)
+  ✓  178 [webkit] › e2e/phone-row.spec.ts:45:1 › Person suchen, hinzufügen und wieder abwählen (2.6s)
+  ✓  179 [webkit] › e2e/phone-sheets.spec.ts:72:1 › Sort und Group sind Blätter, das Gewählte gilt sofort (3.0s)
+  ✓  180 [webkit] › e2e/phone-row.spec.ts:55:1 › Unteraufgabe anlegen und öffnen, Kommentar schreiben, ändern und löschen (3.2s)
+  ✓  181 [webkit] › e2e/phone-sheets.spec.ts:90:1 › View settings: jede Zeile führt eine Seite tiefer und der Pfeil zurück (3.3s)
+  ✓  182 [webkit] › e2e/phone-row.spec.ts:79:1 › Verbinden öffnet die Auswahl über der Seite (3.5s)
+  ✓  183 [webkit] › e2e/phone-sheets.spec.ts:115:1 › View settings: Eigenschaft anlegen, benennen, umbenennen und löschen (4.5s)
+  ✓  185 [webkit] › e2e/phone-sheets.spec.ts:153:1 › Kommentare einer Seite: schreiben, antworten, erledigen, ohne die Seite zu verlassen (3.4s)
+  ✓  186 [webkit] › e2e/phone-sheets.spec.ts:173:1 › Versionsverlauf: erst die Versionen, dann was dastand, dann Restore (2.9s)
+  ✓  184 [webkit] › e2e/property-records.spec.ts:18:1 › Umstellen in Sync & server: Datenbank bleibt gleich, Spalten weiter bearbeitbar, übersteht Neuladen (10.4s)
+  ✓  187 [webkit] › e2e/phone-sheets.spec.ts:192:1 › Agenda von Home: Tage als Reiter, Gruppen, und zurück (3.5s)
+  ✓  189 [webkit] › e2e/phone-sheets.spec.ts:213:1 › Home anpassen und Kalenderdateien sind Blätter, der Schirm darunter bleibt (3.7s)
+  ✓  188 [webkit] › e2e/property-records.spec.ts:87:1 › neuer Workspace: Spalten sind von Anfang an eigene Records, Datenbank übersteht Neuladen (7.3s)
+  ✓  190 [webkit] › e2e/phone-sheets.spec.ts:248:1 › Was auf die Ablage wartet, ist eine Zeile der Inbox (2.4s)
+  ✓  191 [webkit] › e2e/review-library.spec.ts:24:1 › Library: Suche, Filter und Sortierung bleiben beim Öffnen und Zurück; gleiche Titel zählen in der Liste, die man sieht (4.4s)
+  ✓  192 [webkit] › e2e/phone-sheets.spec.ts:264:1 › Workflow der Aufgaben ist ein Blatt über der Liste und speichert (3.6s)
+  ✓  194 [webkit] › e2e/phone-sheets.spec.ts:283:1 › Seiten um eine Seite herum sind ein Blatt, ein Tipp öffnet die Seite (2.6s)
+  ✓  193 [webkit] › e2e/review-library.spec.ts:42:1 › Library: die Meldung im Kopf verschwindet, wenn man den Schritt zurücknimmt (3.4s)
+  ✓  196 [webkit] › e2e/review-library.spec.ts:56:1 › Library: ohne Spalte „Location“ steht die Herkunft am Namen, und die Leiste braucht höchstens zwei Zeilen (2.9s)
+  ✓  195 [webkit] › e2e/phone-sheets.spec.ts:303:1 › Open run zeigt den Lauf mit seinen Schritten (3.7s)
+  ✓  198 [webkit] › e2e/phone-sheets.spec.ts:318:1 › Der Chat eines Projekts hat seinen Namen in der Leiste statt der Kapseln (2.4s)
+  ✓  197 [webkit] › e2e/review-library.spec.ts:73:1 › People: der Zähler folgt dem Archiv, der Name wird nicht gekürzt, solange Platz ist (4.7s)
+(node:21802) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  199 [webkit] › e2e/schedules-server.spec.ts:39:1 › BSD-243: Hinweis unter Schedules – ohne Server nur bei offener App, mit Server mit Modellzugang auch geschlossen (4.7s)
+  ✓  200 [webkit] › e2e/review-library.spec.ts:96:1 › Neue Seite: unberührt verlassen räumt sie weg, Zurück holt sie wieder; mit Titel bleibt sie (6.7s)
+  ✓  201 [webkit] › e2e/select-all.spec.ts:21:1 › ⌘A neben dem Text wählt alle Blöcke der Seite – keinen Titel, keine Metazeile, nichts von der Oberfläche @smoke (3.8s)
+  ✓  202 [webkit] › e2e/review-library.spec.ts:122:1 › Papierkorb: „Empty Trash“ sieht aus wie in den Einstellungen (4.4s)
+  ✓  203 [webkit] › e2e/select-all.spec.ts:34:1 › im Titel: erstes ⌘A markiert den Titel, das zweite die Blöcke (4.7s)
+  ✓  204 [webkit] › e2e/review-library.spec.ts:133:1 › Neu laden gilt nicht als unerwartetes Ende (5.8s)
+  ✓  205 [webkit] › e2e/select-all.spec.ts:45:1 › im Text bleibt es wie bisher: erst der Block, dann alle Blöcke (4.6s)
+  ✓  206 [webkit] › e2e/review-library.spec.ts:143:1 › Einstellungen: „Import“ landet auf dem Knopf, „MCP“ und „Language“ führen dorthin, wo sie versprechen (3.6s)
+  ✓  207 [webkit] › e2e/select-all.spec.ts:54:1 › ohne Seite (Home, Einstellungen) markiert ⌘A nichts; Felder behalten ihr ⌘A (4.3s)
+  ✓  208 [webkit] › e2e/review-library.spec.ts:158:1 › Connections: das Formular bekommt den Fokus und gibt ihn zurück; die Einrichtung übersteht das Neuladen (6.6s)
+  ✓  209 [webkit] › e2e/select-all.spec.ts:71:1 › im Dialog markiert ⌘A weder den Dialog noch die Seite dahinter (3.7s)
+  ✓  210 [webkit] › e2e/review-library.spec.ts:176:1 › Drive und Projekte: die Suche steht nach Weg und Zurück noch da (4.8s)
+  ✓  211 [webkit] › e2e/select-all.spec.ts:84:1 › Kopfzeile, Metazeile und Backlinks lassen sich nicht markieren (Ziehen, Doppelklick) (5.4s)
+  ✓  212 [webkit] › e2e/sidebar-inline-db.spec.ts:10:1 › Seitenleiste: Inline-Datenbank steht unter ihrer Seite und öffnet sich als ganze Seite (6.6s)
+  ✓  213 [webkit] › e2e/squad-builder.spec.ts:40:40 › Squad bauen: Vorschläge, neuer Agent und Ziehen im Editor (light) (6.6s)
+  ✓  214 [webkit] › e2e/task-tracker.spec.ts:11:3 › Aufgaben-Tracker anlegen: Ansichten und Spalten (light) (5.2s)
+  ✓  215 [webkit] › e2e/squad-builder.spec.ts:40:40 › Squad bauen: Vorschläge, neuer Agent und Ziehen im Editor (dark) (6.8s)
+  ✓  216 [webkit] › e2e/task-tracker.spec.ts:11:3 › Aufgaben-Tracker anlegen: Ansichten und Spalten (dark) (5.6s)
+  ✓  218 [webkit] › e2e/team-links.spec.ts:12:1 › Links auf Agent, Squad und Routine wählen genau dieses Ding (3.4s)
+  ✓  217 [webkit] › e2e/squad-builder.spec.ts:89:40 › Squads-Seite: Agenten zwischen Squads ziehen, Menü und Undo (light) (7.6s)
+  ✓  219 [webkit] › e2e/squad-builder.spec.ts:89:40 › Squads-Seite: Agenten zwischen Squads ziehen, Menü und Undo (dark) (5.2s)
+  ✓  220 [webkit] › e2e/squad-builder.spec.ts:130:1 › Fertiger Squad: mit einem Klick anlegen oder erst ansehen (2.6s)
+  ✓  221 [webkit] › e2e/squad-builder.spec.ts:147:1 › „Draft with AI“ füllt den Entwurf, gespeichert wird erst mit Create (2.7s)
 
-    Error: Konsolenfehler
-
-    expect(received).toEqual(expected) // deep equality
-
-    - Expected  - 1
-    + Received  + 3
-
-    - Array []
-    + Array [
-    +   "pageerror: ResizeObserver loop completed with undelivered notifications.",
-    + ]
-
-      75 |   expect(total).toBeGreaterThan(min);
-      76 |   expect(dead, "tote Knöpfe").toEqual([]);
-    > 77 |   expect(errors, "Konsolenfehler").toEqual([]);
-         |                                    ^
-      78 | });
-      79 |
-      80 | test("Start in einem frischen Profil ohne Konsolenfehler (OPFS-Pool nur einmal je Worker)", async ({ page }) => {
-        at /home/runner/work/Based/Based/apps/web/e2e/crawl.spec.ts:77:36
-
-    Error Context: test-results/crawl-Klick-Durchlauf-Date-7e42d--Knopf-keine-Konsolenfehler-webkit-retry1/error-context.md
-
-  2) [webkit] › e2e/ipad-native.spec.ts:30:1 › Wird das Fenster am iPad schmal wie ein iPhone, übernimmt die Hülle, und breit gibt sie wieder ab 
-
-    Error: expect(received).toEqual(expected) // deep equality
-
-    - Expected  - 1
-    + Received  + 3
-
-    - Array []
-    + Array [
-    +   "calendar",
-    + ]
-
-    Call Log:
-    - Timeout 5000ms exceeded while waiting on the predicate
-
-      35 |   await expect.poll(async () => !!(await part(page, "calendar"))).toBe(true);
-      36 |   await page.setViewportSize({ width: 1024, height: 1366 });
-    > 37 |   await expect.poll(() => sent(page)).toEqual([]);
-         |                                       ^
-      38 | });
-      39 |
-      40 | // Astra F160: Unter Uhrzeit und Batterie nimmt iOS die Tipps weg. Dort steht nichts, was man antippen kann.
-        at /home/runner/work/Based/Based/apps/web/e2e/ipad-native.spec.ts:37:39
-
-    Error Context: test-results/ipad-native-Wird-das-Fenst-a7595-nd-breit-gibt-sie-wieder-ab-webkit/error-context.md
-
-  1 failed
-    [webkit] › e2e/crawl.spec.ts:34:40 › Klick-Durchlauf Datenbank, Library, Trash, Chat: jeder Screen, kein toter Knopf, keine Konsolenfehler 
-  1 flaky
-    [webkit] › e2e/ipad-native.spec.ts:30:1 › Wird das Fenster am iPad schmal wie ein iPhone, übernimmt die Hülle, und breit gibt sie wieder ab 
-  51 skipped
-  409 passed (24.7m)
-undefined
-/home/runner/work/Based/Based/apps/web:
- ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --workers=2 --grep-invert @perf /e2e/crawl\.spec\.ts$ /e2e/editor-parity\.spec\.ts$ /e2e/key-hints\.spec\.ts$ /e2e/voice\.spec\.ts$ /e2e/welcome\.spec\.ts$ /e2e/tasks-area\.spec\.ts$ /e2e/a11y\.spec\.ts$ /e2e/phone-joining\.spec\.ts$ /e2e/report\.spec\.ts$ /e2e/connections\.spec\.ts$ /e2e/go-keys\.spec\.ts$ /e2e/home-tasks-acceptance\.spec\.ts$ /e2e/html-block-file\.spec\.ts$ /e2e/buchung-abnahme\.spec\.ts$ /e2e/coding\.spec\.ts$ /e2e/editor-menus\.spec\.ts$ /e2e/database-speed\.spec\.ts$ /e2e/a11y-axe\.spec\.ts$ /e2e/marquee\.spec\.ts$ /e2e/database-polish\.spec\.ts$ /e2e/shell-parity\.spec\.ts$ /e2e/phone-rows\.spec\.ts$ /e2e/inline-forms\.spec\.ts$ /e2e/calls\.spec\.ts$ /e2e/phone-contacts\.spec\.ts$ /e2e/private-actions\.spec\.ts$ /e2e/admin\.spec\.ts$ /e2e/app-pass\.spec\.ts$ /e2e/beta-requests\.spec\.ts$ /e2e/composer-height\.spec\.ts$ /e2e/editor-leak\.spec\.ts$ /e2e/first-days\.spec\.ts$ /e2e/ipad-native\.spec\.ts$ /e2e/mac-round-2\.spec\.ts$ /e2e/no-center-windows\.spec\.ts$ /e2e/phone-fold\.spec\.ts$ /e2e/phone-native-graph\.spec\.ts$ /e2e/phone-native-still\.spec\.ts$ /e2e/phone-page\.spec\.ts$ /e2e/project-delete\.spec\.ts$ /e2e/review-tasks\.spec\.ts$ /e2e/secrets\.spec\.ts$ /e2e/sweep\.spec\.ts$ /e2e/text-direction\.spec\.ts$ /e2e/ui-finish-tools\.spec\.ts$ /e2e/project-one\.spec\.ts$ /e2e/company-rules\.spec\.ts$ /e2e/editor-ai\.spec\.ts$ /e2e/claude-plan\.spec\.ts$ /e2e/scrollbars\.spec\.ts$ /e2e/phone-gestures\.spec\.ts$ /e2e/peek-resize\.spec\.ts$ /e2e/database-create\.spec\.ts$ /e2e/run-memories\.spec\.ts$ /e2e/empty-page\.spec\.ts$ /e2e/routine-result-page\.spec\.ts$ /e2e/settings-rows\.spec\.ts$ /e2e/agent-activity\.spec\.ts$ /e2e/chat-compare\.spec\.ts$ /e2e/google-contacts\.spec\.ts$ /e2e/sidebar-look\.spec\.ts$ /e2e/mcp-rights\.spec\.ts$ /e2e/server-runs\.spec\.ts$ /e2e/object-mention\.spec\.ts$ /e2e/activity-log\.spec\.ts$ /e2e/board-markdown\.spec\.ts$ /e2e/semantic-search\.spec\.ts$ /e2e/unlinked\.spec\.ts$ /e2e/scroll-latch\.spec\.ts$ /e2e/paper-brief\.spec\.ts$ /e2e/sidebar-scroll\.spec\.ts$ /e2e/team-links\.spec\.ts$
+  221 passed (12.8m)
