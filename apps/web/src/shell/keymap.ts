@@ -358,6 +358,12 @@ export const KEYMAP: readonly KeyEntry[] = [
   on("calls.rename", "edit", "Rename the recording", "Meetings"),
   on("calls.delete", "remove", "Delete the recording (asks first)", "Meetings"),
   // MARK: People (customers/, shell/screenKeys.ts)
+  on("apps.new", "create", "New app; in an app with a list: new entry", "Apps", { hud: true }),
+  on("apps.edit", "edit", "Edit the app, or finish editing", "Apps", { hud: true }),
+  { id: "apps.pages", label: "Pages of the app", keys: "1 / 2 / 3 / 4 / 5", scope: "area", area: "Apps", group: "Apps", hud: true },
+  { id: "apps.rows", label: "Next or previous entry in the list", keys: "J / K", scope: "area", area: "Apps", group: "Apps" },
+  { id: "apps.moveBlock", label: "While editing: move the block up or down", keys: "Alt+Up / Alt+Down", scope: "area", area: "Apps", group: "Apps" },
+  on("apps.removeBlock", "remove", "While editing: remove the block", "Apps"),
   on("people.new", "create", "New person, company, deal or pipeline; on a page: a task (person) or a person (company)", "People", { hud: true }),
   { id: "people.move", label: "Next or previous row", keys: "J / K", scope: "area", area: "People", group: "People" },
   { id: "people.open", label: "Open the row", keys: "Enter", scope: "area", area: "People", group: "People" },

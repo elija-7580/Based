@@ -2,6 +2,8 @@
 // als Transaktionen aus und schickt der UI nur, was sie braucht: Seitenleisten-Struktur (nur bei Strukturänderungen),
 // Titel (nur geänderte), Status und die Records offener Seiten. Ohne Worker-Globals, damit er in Node testbar ist
 // (die Worker-Datei `store.worker.ts` verbindet ihn nur mit `self`).
+import type { Outline } from "@based/core";
+import { APP_TYPE, listApps } from "@based/brain/apps/model";
 import {
   buildOutline,
   createPage,
@@ -57,7 +59,6 @@ import {
   MemoryHistoryStorage,
   VersionHistory,
   type Block,
-  type Outline,
   type Work,
   type GraphFilter,
   type HistoryStorage,
@@ -420,6 +421,11 @@ export class StoreHost {
           if (msg.q.op === "list" || msg.q.op === "search") answer(this.afterScans(() => this.f.callsRequest(this.store, msg.q)));
           else reply(this.f.callsRequest(this.store, msg.q));
           break;
+        case "apps":
+          if (msg.q.op === "tasks" && msg.q.rowID) {
+            const { rowID } = msg.q;
+            answer(this.afterScans(() => this.f.appsRequest(this.store, { op: "tasks", ids: this.connected(rowID).filter((c) => c.type === "task").map((c) => c.id) })));
+          } else reply(this.f.appsRequest(this.store, msg.q)); break;
         case "customers": reply(await this.f.customersRequest(this.store, msg.q)); break;
         // ADR 0017 Stufe B: Mit Laden nach Bedarf müsste jede Seitenöffnung die ganze Datei absuchen (gemessen 1 s bei
         // 520 000 Records). Bis die Suche über einen Index in SQLite läuft, gibt es dort keine unverlinkten Erwähnungen.
@@ -683,7 +689,7 @@ export class StoreHost {
       if (!store.isReadOnly) void this.sync?.syncNow();
     });
     this.rebuildTracking();
-    this.postOutline(store);
+    this.postOutline();
     this.opts.post({ type: "titles", titles: Object.fromEntries(this.titles), full: true });
     this.syncState = this.ws.persistent ? "local" : "memory";
     this.syncDetail = this.ws.note;
@@ -840,6 +846,7 @@ export class StoreHost {
       case "setTeamspaceIcon": return setTeamspaceIcon(store, c.id, c.icon);
       case "deleteTeamspace": return deleteTeamspace(store, c.id);
       case "crm": return this.f.customersRequest(store, c.q);
+      case "app": return this.f.changeApp(store, c.change);
       case "call": return this.f.callsRequest(store, c.q) !== undefined;
       case "calendar": return this.f.changeWorkspaceEvent(store, c.change);
       case "calendarBatch": return this.f.changeWorkspaceEvents(store, c.changes);
@@ -1182,8 +1189,16 @@ export class StoreHost {
     this.scheduleFlush();
   }
 
-  private postOutline(store: WorkspaceStore) {
-    const outline = buildOutline(store);
+  /** Gliederung samt eigenen Apps: beides kommt zusammen, damit die Leiste beim Laden nicht springt. */
+  private outline(): Outline {
+    const outline = buildOutline(this.store);
+    const apps = listApps(this.store);
+    for (const a of apps) this.signatures.set(a.id, structureSignature(this.store.blocks.get(a.id)));
+    return apps.length ? { ...outline, apps: apps.map(({ id, name, icon }) => ({ id, name, icon })) } : outline;
+  }
+
+  private postOutline() {
+    const outline = this.outline();
     this.starred = outline.starred;
     this.opts.post({ type: "outline", outline });
   }
@@ -1194,10 +1209,10 @@ export class StoreHost {
     // Seiten, Zeilen und Inline-Datenbanken (stehen seit BSD-377 in der Seitenleiste: eine in den Papierkorb gelegte
     // blieb dort sonst bis zur nächsten anderen Strukturänderung stehen). Eine gelöschte Zeile hatte keine Signatur –
     // ihr Titel muss trotzdem aus der Tabelle.
-    if (hasPageTitle(b) || this.signatures.has(id) || (!b && this.titles.has(id))) {
+    if (hasPageTitle(b) || b?.type === APP_TYPE || this.signatures.has(id) || (!b && this.titles.has(id))) {
       const sig = structureSignature(b);
       if (sig !== (this.signatures.get(id) ?? "")) this.structureDirty = true;
-      if (b && hasPageTitle(b) && sig) this.signatures.set(id, sig);
+      if (b && (hasPageTitle(b) || b.type === APP_TYPE) && sig) this.signatures.set(id, sig);
       else this.signatures.delete(id);
       // Zeilen haben keine Signatur; als Favorit steht eine aber in der Leiste: ihr Symbol und ihr Eintreffen zählen.
       if (b && !sig && this.store.workspace.favorites.includes(id) && (!this.starred?.[id] || this.starred[id]!.icon !== iconText(b))) this.structureDirty = true;
@@ -1231,7 +1246,7 @@ export class StoreHost {
     if (!this.ws) return;
     if (this.structureDirty && this.outlineLane.open()) {
       this.structureDirty = false;
-      this.postOutline(this.store);
+      this.postOutline();
     }
     if (this.titleDelta.size) {
       // Steht eine gelöschte Seite noch in der letzten Gliederung, geht ihr Titel erst mit der nächsten (sonst „Untitled“).

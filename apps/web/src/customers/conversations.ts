@@ -27,6 +27,8 @@ export interface Conversation {
   sent?: boolean;
   /** Liegt in der Zukunft (Termin). */
   upcoming?: boolean;
+  /** Kennung des Termins: ein Klick öffnet genau ihn. */
+  eventID?: string;
 }
 
 /** Wer: alle Adressen und Namen einer Person (bei einer Firma: ihrer Personen). */
@@ -88,7 +90,7 @@ export const calendarAdapter: ConversationAdapter = {
     if (!events.size && past.some((p) => p.status === "rejected")) throw new Error("The calendar could not be read.");
     return [...events.values()]
       .filter((e) => e.people?.some((p) => addresses.has(p.email.toLowerCase())))
-      .map((e) => ({ atMs: e.startMs, channel: "calendar", title: e.title || "Event", ...(e.location ? { detail: e.location } : {}), ...(e.startMs > now ? { upcoming: true } : {}) }));
+      .map((e) => ({ atMs: e.startMs, channel: "calendar", eventID: e.id, title: e.title || "Event", ...(e.location ? { detail: e.location } : {}), ...(e.startMs > now ? { upcoming: true } : {}) }));
   },
 };
 

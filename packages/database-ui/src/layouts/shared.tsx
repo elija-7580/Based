@@ -30,6 +30,11 @@ export function newRowValues(db: Database, view: DatabaseView, groupProp: Proper
         const wanted = v[1] as string[], have = (valueCase(out[p.id])?.[1] as string[] | undefined) ?? [];
         if (!wanted.some((id) => have.includes(id))) out[p.id] = pv("multiSelect", [...have, wanted[0]!]);
       }
+      // „Company contains Acme“ (auch die gewählte Firma einer App): die neue Zeile gehört dazu, sonst verschwände sie sofort.
+      else if (p.type === "relation" && v[0] === "options" && (v[1] as string[]).length >= 1) {
+        const have = (valueCase(out[p.id])?.[1] as string[] | undefined) ?? [], first = (v[1] as string[])[0]!;
+        if (!have.length || (!p.relation?.limitOne && !have.includes(first))) out[p.id] = pv("relation", [...have, first]);
+      }
       else if (p.type === "checkbox" && v[0] === "bool") out[p.id] = pv("checkbox", v[1]);
       else if (["text", "url", "email", "phone"].includes(p.type) && v[0] === "text" && c.op === "equals") out[p.id] = pv(p.type, v[1]);
     }

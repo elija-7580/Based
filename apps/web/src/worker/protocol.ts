@@ -95,7 +95,7 @@ export type AssetGetResult =
 /** Fertige Vorlage der Sammlung oder eine eigene (Kennung ihres Records). */
 export type TemplateSource = { gallery: import("@based/core").GalleryTemplateID } | { saved: string };
 
-export type UndoableCommand = Extract<Command, { op: "deleteTemplate" | "editTemplate" | "rename" | "drop" | "moveToSection" | "moveInto" | "deleteTeamspace" | "crm" | "call" | "calendar" | "calendarBatch" | "newTask" | "agents" | "completeDue" | "completeDueMany" | "completeTodo" | "todoToTask" }>;
+export type UndoableCommand = Extract<Command, { op: "deleteTemplate" | "editTemplate" | "rename" | "drop" | "moveToSection" | "moveInto" | "deleteTeamspace" | "crm" | "app" | "call" | "calendar" | "calendarBatch" | "newTask" | "agents" | "completeDue" | "completeDueMany" | "completeTodo" | "todoToTask" }>;
 
 export type Command =
   | { op: "createPage"; parent?: string; section?: string; title?: string; after?: string; format?: { font?: "default" | "serif" | "mono"; smallText?: boolean; fullWidth?: boolean } }
@@ -165,6 +165,8 @@ export type Command =
   | { op: "deleteTeamspace"; id: string }
   /** Löschen und Zusammenführen in People bzw. Calls als Befehl, damit `undoable` ihre Schrittkennung mitgeben kann. */
   | { op: "crm"; q: Extract<import("./customers.js").CustomersQuery, { op: "update" | "remove" | "merge" | "unlink" | "importCompanies" | "importContacts" | "archiveMany" | "removeMany" | "addEntries" | "mergeMany" }> }
+  /** Eigene Apps (28.12.2026): anlegen, umbauen, ordnen, löschen; Antwort `{ id }`. */
+  | { op: "app"; change: import("@based/brain/apps").AppChange }
   | { op: "call"; q: Extract<import("./calls.js").CallsQuery, { op: "delete" }> }
   /** Termin des Based-Kalenders löschen oder verschieben (auch eine Serie oder einen Termin daraus) mit Schrittkennung. */
   | { op: "calendar"; change: import("@based/brain/calendar").EventChange }
@@ -394,6 +396,8 @@ export type Request =
   | { type: "meetings" }
   /** Bereich Calls (worker/calls.ts) und Bereich Customers (worker/customers.ts): je eine Anfrage mit eigener Aktion. */
   | { type: "calls"; q: import("./calls.js").CallsQuery }
+  /** Eigene Apps: Liste, Datenbanken zur Wahl, Kontakt einer Zeile (@based/brain/apps). */
+  | { type: "apps"; q: import("@based/brain/apps").AppsQuery }
   | { type: "customers"; q: import("./customers.js").CustomersQuery }
   /** BSD-90: Stellen, an denen der Titel der Seite als reiner Text vorkommt (Antwort: UnlinkedMentionInfo[]). */
   | { type: "unlinkedMentions"; pageID: string }

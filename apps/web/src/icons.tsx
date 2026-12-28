@@ -77,6 +77,9 @@ const P = {
   database: "M4 6.5A1.5 1.5 0 0 1 5.5 5h13A1.5 1.5 0 0 1 20 6.5v11a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5zM4 10h16M10 10v9",
   template: "M4.5 4.5h6v15h-6zM14 4.5h5.5V10H14zM14 13.5h5.5v6H14z",
   library: "M4.5 4.5h3.5v15H4.5zM10 4.5h3.5v15H10zM15.3 5.4l2.9-.8 3.6 14-2.9.8z",
+  chart: "M5 19.5V11M12 19.5V4.5M19 19.5v-6",
+  form: "M4.5 4.5h15v15h-15zM8 9h8M8 13h5",
+  apps: "M4.5 4.5h6v6h-6zM13.5 4.5h6v6h-6zM4.5 13.5h6v6h-6zM13.5 13.5h6v6h-6z",
   teamspace: "M9 5a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM3.5 19.5a5.5 5.5 0 0 1 11 0M16 5.5a2.5 2.5 0 0 1 0 5M17.5 14.5a4.5 4.5 0 0 1 3 5",
   duplicate: "M9.5 8h9A1.5 1.5 0 0 1 20 9.5v9a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 8 18.5v-9A1.5 1.5 0 0 1 9.5 8zM16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8",
   move: "M4 12h13M12 6l6 6-6 6M20.5 5v14",
@@ -128,6 +131,8 @@ const P = {
 } as const;
 
 export type IconName = keyof typeof P;
+/** Namen aller Zeichen, zum Prüfen gespeicherter Namen (eigene Apps). */
+export const ICON_NAMES: ReadonlySet<string> = new Set(Object.keys(P));
 
 export function Icon({ name, size = 20, filled = false, cut }: { name: IconName; size?: number; filled?: boolean; cut?: IconName }) {
   return (

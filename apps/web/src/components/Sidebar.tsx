@@ -14,6 +14,8 @@ import { BasedIconButton, BasedNavRow } from "@based/ui/astryx";
 import { commandVisible as navCommandVisible, featureVisible } from "../shell/beta.js";
 import "./teamspaces.css";
 import { Icon, type IconName } from "../icons.js";
+import { appIcon } from "../apps/look.js";
+import { requestCreate } from "../shell/createIntent.js";
 import { WorkspaceMenu } from "./WorkspaceMenu.js";
 import { DeleteTeamspaceDialog, MemberAccount, MoveDialog, TeamspaceDialog } from "./viewParts.js";
 import type { TeamspaceEdit } from "./TeamspaceDialog.js";
@@ -23,7 +25,7 @@ import { openPageWindow } from "../desktop.js";
 import { asNewTabs, asSplit } from "../shell/newTabIntent.js";
 import { download } from "../shell/download.js";
 import { outlineNode } from "@based/core";
-import { ancestorsInOutline, dropZone, flattenSidebar, mayDrop, openPages, pickRows, recentRows, rowIndexOf, type SidebarRow } from "../shell/sidebarModel.js";
+import { APPS, ancestorsInOutline, dropZone, flattenSidebar, mayDrop, openPages, pickRows, recentRows, rowIndexOf, type SidebarRow } from "../shell/sidebarModel.js";
 import { mailUnread } from "../mail/alerts.js";
 import { isMemberSession } from "../shell/members.js";
 import { guestKeepsTrash, guestMayEdit, guestWorkspaceName, isGuest, leaveGuest } from "../shell/guest.js";
@@ -396,6 +398,7 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
     if (row.kind === "header") {
       const add = row.group === "teamspaces"
         ? { label: "New teamspace", run: () => setEditTeamspace({ name: "" }) }
+        : row.group === APPS ? { label: "New app", run: () => { onNavigate({ name: "apps" }); requestCreate("app"); } }
         : row.section ? { label: `New page in ${row.label}`, run: () => void onNewPage({ section: row.section! }) } : undefined;
       return (
         // BSD-443: im role=tree sind nur Treeitems erlaubt – der Abschnittskopf ist selbst ein (aufklappbarer) Eintrag,
@@ -468,6 +471,7 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
         </div>
       );
     }
+    if (row.kind === "app") return <AppRow key={row.key} row={row} style={style} active={route.name === "app" && route.id === row.id} onOpen={() => onNavigate({ name: "app", id: row.id })} />;
     if (row.kind === "empty") {
       return <div className="tree-empty t-desc" style={{ ...style, paddingLeft: indent(row.depth) }}>No pages inside</div>;
     }
@@ -511,6 +515,7 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
     mail: { id: "mail", name: "Mail", icon: "mail", active: route.name === "mail", ...(mailCount ? { badge: unreadLabel(mailCount), badgeLabel: `${mailCount} unread` } : {}), go: () => onNavigate({ name: "mail" }) },
     calendar: { id: "calendar", name: "Calendar", icon: "calendar", active: route.name === "calendar", go: () => onNavigate({ name: "calendar" }) },
     calls: { id: "calls", name: "Meetings", icon: "phone", active: route.name === "calls" || route.name === "call", go: () => onNavigate({ name: "meetings" }) },
+    apps: { id: "apps", name: "Apps", icon: "apps", active: route.name === "apps" || (route.name === "app" && !outline?.apps?.some((a) => a.id === route.id)), go: () => onNavigate({ name: "apps" }) },
     customers: { id: "customers", name: "People", icon: "teamspace", active: route.name === "customers" || route.name === "customer", go: () => onNavigate({ name: "customers" }) },
     team: { id: "team", name: "Agents", icon: "agent", active: (route.name === "team" && route.tab !== "projects") || route.name === "agent", go: () => onNavigate({ name: "team" }) },
     connections: { id: "connections", name: "Connections", icon: "link", active: route.name === "connections", go: () => onNavigate({ name: "connections" }) },
@@ -546,7 +551,7 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
   const secondary: NavEntry[] = [
     ...(["projects", "chat"] as const).filter((id) => listed(id) && orphan(id)).map((id) => entries[id]),
     ...(meetings && orphan("calls") ? [meetings] : []),
-    ...(["customers", "drive", "templates", "graph", "connections"] as const).filter((id) => listed(id) && orphan(id)).map((id) => entries[id]),
+    ...(["customers", "drive", "apps", "templates", "graph", "connections"] as const).filter((id) => listed(id) && orphan(id)).map((id) => entries[id]),
     // For you ist eine Unterseite der Inbox; ist die ausgeblendet, bleibt es hier erreichbar.
     ...(listed("foryou") && !direct("notifications") ? [entries.foryou] : []),
   ];
@@ -564,7 +569,7 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
   const familyHead = !!familyOf && !subFilled && !ownPlaces && navAvailable(familyOf.parent, { advanced, ai });
   // Highlight the parent unless the destination has its own row.
   for (const [child, parent] of [
-    ["drive", "library"], ["graph", "library"], ["templates", "library"], ["customers", "library"], ["projects", "tasks"],
+    ["drive", "library"], ["apps", "library"], ["graph", "library"], ["templates", "library"], ["customers", "library"], ["projects", "tasks"],
     ["calls", "calendar"], ["foryou", "notifications"], ["chat", "team"], ["connections", "settings"],
   ] as const) {
     if (entries[child].active && !direct(child) && (rail || !secondary.some((n) => n.id === child))) entries[parent].active = true;
@@ -1001,6 +1006,19 @@ function useUnread(client: StoreClient): number {
     if (list !== seen.current.list) seen.current = { list, count: unreadCount(list ?? []) };
     return seen.current.count;
   });
+}
+
+/** Eine eigene App: öffnet ihre erste Seite. Umbenennen, ordnen und löschen stehen in der App selbst und unter „Apps“. */
+function AppRow({ row, style, active, onOpen }: { row: Extract<SidebarRow, { kind: "app" }>; style: CSSProperties; active: boolean; onOpen: () => void }) {
+  return (
+    <div role="treeitem" aria-level={1} aria-selected={active} aria-label={row.name} tabIndex={active ? 0 : -1} data-row="" data-testid="sidebar-app"
+      className={"tree-row" + (active ? " active" : "")} style={{ ...style, paddingLeft: indent(0) }}
+      onClick={onOpen} onKeyDown={(e) => { if (e.target === e.currentTarget && e.key === "Enter") onOpen(); }}>
+      <span className="twisty" aria-hidden="true" />
+      <span className="tree-icon" aria-hidden="true"><Icon name={appIcon(row.icon)} size={16} /></span>
+      <span className="tree-title">{row.name}</span>
+    </div>
+  );
 }
 
 const PageRow = memo(function PageRow(p: RowProps) {

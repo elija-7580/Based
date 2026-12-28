@@ -233,6 +233,11 @@ sub-pages and databases.
 | `crm_note` | One dated line in the history of a person or company (what happened, the impression), once per source and day |
 | `crm_bulk` | One change for up to 200 records at once: archive, restore, add to a pipeline, log contact; one undo step |
 | `crm_merge` | Join two duplicates; the kept record wins, deals and relationships move over |
+| `apps_list` | The user's own apps (sidebar → Apps) with their pages |
+| `app_get` | One app in full: pages, the list each page follows, every block with its database, view and ids |
+| `app_create` | New app from the presets `sales` or `team`, blank, or from your own pages and blocks |
+| `app_edit` | Change an app in one undo step: rename, icon, pages (add, change, move, remove), blocks (add, change, move, remove) |
+| `app_delete` | Delete an app or bring it back; databases, rows, mail and events stay either way |
 
 ### Agent brain (BSD-541)
 
