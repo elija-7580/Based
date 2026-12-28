@@ -200,6 +200,8 @@ test("Herdr: einschalten, eine Aufgabe dort beginnen, Rückfrage dort, weitersch
   // Kleines Fenster: die Eingabe bleibt im Bild
   await page.setViewportSize({ width: 900, height: 600 });
   await expect(session.getByRole("button", { name: "Send" })).toBeInViewport({ ratio: 1 });
+  // … und nichts liegt über „Send“, auch nicht der Reiter des Hauptagenten
+  await expect.poll(() => session.getByRole("button", { name: "Send" }).evaluate((x) => x.getBoundingClientRect().bottom <= document.querySelector(".agent-tab")!.getBoundingClientRect().top)).toBe(true);
   await page.setViewportSize({ width: 1280, height: 820 });
   await shot("needs");
   await session.getByRole("button", { name: "Open in Herdr" }).click();
