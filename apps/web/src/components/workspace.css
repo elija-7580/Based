@@ -17,7 +17,7 @@
 .sidebar-view .workspace-head :is(.sidebar-search, .sidebar-hide) { width: var(--control-sm); height: var(--control-sm); margin: 0; opacity: 1; color: var(--muted); }
 .sidebar-create {
   display: flex; align-items: center; justify-content: center; gap: var(--space-2); flex: none; min-height: var(--control-md); margin-bottom: var(--space-2);
-  border: 0; border-radius: var(--radius-control); background: var(--surface-card); box-shadow: var(--shadow-control); color: var(--ink);
+  border: 0; border-radius: var(--radius-pill); background: var(--surface-card); box-shadow: var(--shadow-control); color: var(--ink);
   font: var(--weight-heading) var(--type-ui-size)/1 var(--font-ui); cursor: pointer; user-select: none;
 }
 .sidebar-create[data-size="compact"] { min-height: var(--control-sm); }
@@ -176,3 +176,7 @@ html[data-shell="desktop"]:has(.shell[data-settings] > .main) .titlebar-drag-top
 [data-shell="desktop"][data-sidebar="rail"]:has(.shell:not([data-settings]) .panes:not(.split) > .panel > .page-topbar:first-child) .titlebar-drag-top {
   height: var(--space-2);
 }
+
+/* Das gelbe Zeichen des Workspace, dasselbe wie oben links am iPhone. */
+.workspace-name { display: inline-flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.workspace-mark { flex: none; display: grid; place-items: center; width: var(--space-5); height: var(--space-5); border-radius: var(--radius-sm); background: var(--desk); color: #1D1D1F; font-size: var(--type-meta-size); font-weight: var(--weight-heading); }

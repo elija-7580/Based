@@ -245,11 +245,11 @@ export function astryxThemeSpec(opts: { density?: Density } = {}): AstryxThemeSp
     components: {
       // Buttons: kleiner Radius (control); primär = Blau (kommt über --color-accent), sekundär und zerstörend = helle Fläche mit kleinem Schatten
       button: {
-        base: { borderRadius: control, fontWeight: String(meta.fontWeight) },
+        base: { borderRadius: pill, fontWeight: String(meta.fontWeight) },
         "variant:secondary": raised,
         "variant:destructive": { ...raised, color: "var(--color-text-error)" },
       },
-      "icon-button": { base: { borderRadius: control } },
+      "icon-button": { base: { borderRadius: pill } },
       badge: { base: { borderRadius: pill } },
       // Gruppen: weiße Fläche mit Haarlinie, keine graue Füllung
       card: { base: { borderRadius: group, padding: space(4) } },

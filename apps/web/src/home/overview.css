@@ -250,3 +250,11 @@ html:not([data-phone]) .home .home-preview[data-inline] > :not(.home-preview-hea
 .task-bare, .task-bare .phase { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
 .task-bare { max-width: 46rem; overflow-wrap: anywhere; }
 .task-bare .task-actions { flex-wrap: wrap; }
+
+/* Die erste Freigabe wie am iPhone, auf der weißen Fläche ohne eigenen Kasten. */
+html:not([data-phone]) .home .home-needs > ul > .home-needs-first { cursor: auto; max-width: 46rem; padding-block: var(--space-2) var(--space-5); }
+html:not([data-phone]) .home-needs-first > .based-review { padding: 0; border-radius: 0; background: none; box-shadow: none; --ink: inherit; --muted: inherit; color: var(--ink); gap: var(--space-2); }
+html:not([data-phone]) .home-needs-first .based-review-mark { width: var(--space-6); height: var(--space-6); background: var(--desk-sun); color: #1D1D1F; }
+html:not([data-phone]) .home-needs-first :is(.based-review-fields, .based-review-body, .based-review-all, .based-review-more) { font-size: var(--type-body-size); }
+html:not([data-phone]) .home-needs-first .based-review-actions { margin-block-start: var(--space-1); }
+html:not([data-phone]) .home-needs-first .based-review-actions .astryx-button { min-width: 7rem; }

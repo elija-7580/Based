@@ -28,6 +28,8 @@ export interface NeedsYouProps {
   onSelect: (key: string) => void;
   onOpen: (item: HomeItem) => void;
   onAnswer: (item: HomeItem, allow: boolean) => Promise<unknown>;
+  /** Die erste Freigabe liegt offen da wie am iPhone: wer, was, die Angaben, Deny und Allow. */
+  first?: ((item: HomeItem) => ReactNode) | undefined;
 }
 
 function actionLabel(item: HomeItem): string {
@@ -55,7 +57,7 @@ export function bundleRequests(items: readonly HomeItem[], bundles: (item: HomeI
   });
 }
 
-export function NeedsYou({ items, writable, inInbox, agentName, openKey, detail: opened, onSelect, onOpen, onAnswer }: NeedsYouProps) {
+export function NeedsYou({ items, writable, inInbox, agentName, openKey, detail: opened, onSelect, onOpen, onAnswer, first }: NeedsYouProps) {
   const [all, setAll] = useState(false);
   const openRow = useRef<HTMLLIElement>(null);
   useEffect(() => { openRow.current?.scrollIntoView({ block: "nearest" }); }, [openKey]);
@@ -64,8 +66,9 @@ export function NeedsYou({ items, writable, inInbox, agentName, openKey, detail:
   const shown = all ? rows : rows.filter((r, i) => i < SHOWN || r.item.key === openKey), rest = rows.length - shown.length;
   return <section className="home-needs" aria-labelledby="home-group-needs" data-testid="home-group" data-group="needs">
     <h2 id="home-group-needs" className="t-heading">Needs you</h2>
-    <ul>{shown.map(({ item, count }) => {
+    <ul>{shown.map(({ item, count }, i) => {
       if (opened && item.key === openKey) return <li key={item.key} ref={openRow} className="home-needs-open" data-testid="home-row" data-open="" data-kind={item.kind} data-key={item.key}>{opened}</li>;
+      if (first && i === 0 && !opened && count === 1 && item.needs?.kind === "approval") return <li key={item.key} className="home-needs-first" data-testid="home-row" data-kind={item.kind} data-key={item.key}>{first(item)}</li>;
       const mail = item.key === MAIL_REVIEW, request = inInbox(item);
       const show = () => (mail ? onOpen(item) : onSelect(item.key));
       const ask = item.needs?.kind === "approval" ? approvalText(item.needs.tool, item.needs.args, askedPage(item.needs.args)) : item.context;

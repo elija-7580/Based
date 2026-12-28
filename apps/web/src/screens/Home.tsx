@@ -75,7 +75,7 @@ import "../home/today.css";
 import "../home/overview.css";
 import { PhoneStart } from "../phone/PhoneStart.js";
 import { openPhoneAsk, PHONE_SECTION } from "../phone/phoneEvents.js";
-import { PhoneApprovals } from "../phone/PhoneApprovals.js";
+import { PhoneApprovals, PhoneRequest } from "../phone/PhoneApprovals.js";
 import { AreaActions } from "../shell/AreaActions.js";
 import { Icon } from "../icons.js";
 import { IconView } from "@based/editor";
@@ -1110,7 +1110,8 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
       ) : step && snap && !writing ? <StepView step={step} snap={snap} client={client} readOnly={state.status.state === "readonly"} onOpenPage={onOpenPage} onClose={() => setStep(undefined)} onStop={state.status.state === "readonly" ? undefined : (id) => { stopRun(id); setStep(undefined); }} onOpenRun={(id) => onNavigate({ name: "agent", id })} /> : (
           <section className="home-idle" aria-label="Your day">
             {writing}
-            <NeedsYouRows items={needsItems} writable={state.status.state !== "readonly"} inInbox={(it) => !!isRequest(it.runID)} agentName={agentOf} openKey={inline ? selected?.key : undefined} detail={inline ? preview : undefined} onSelect={setSelectedKey} onOpen={open} onAnswer={answerApproval} />
+            <NeedsYouRows items={needsItems} writable={state.status.state !== "readonly"} inInbox={(it) => !!isRequest(it.runID)} agentName={agentOf} openKey={inline ? selected?.key : undefined} detail={inline ? preview : undefined} onSelect={setSelectedKey} onOpen={open} onAnswer={answerApproval}
+              first={snap ? (it) => <PhoneRequest client={client} snap={snap} runID={it.runID!} writable={state.status.state !== "readonly"} approvals={ui.approvals} onOpen={() => open(it)} /> : undefined} />
             {prefs.recent && !phone ? recentCards : null}
             {projects && requestCard ? <section className="home-request" aria-label="Your request" data-testid="home-request-section">
               <header className="home-section-head"><h2 className="t-heading">Your request</h2></header>
