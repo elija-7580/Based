@@ -49,4 +49,9 @@ Weitere Angaben zu [MCP](mcp.md) und [Verbindungen](workspace-connect.md).
 dieses Agenten mit ID und `agent_id`. Die Seitenzählung gilt für die gefilterte Liste. Ohne Filter bleiben
 die gemeinsamen Einträge und alle Autoren sichtbar. `saved_by` ist der Based-Laufzeit vorbehalten.
 Externe Clients speichern mit `remember` im gemeinsamen Gedächtnis. Eine Ersetzung braucht denselben Autor.
+Die Anleitung des Servers sagt jeder App: zu Beginn jedes Gesprächs `recall`, Dauerhaftes nur mit `remember`, nicht
+zusätzlich im eigenen Gedächtnis. Erzwingen kann Based das nicht. Abschalten geht in der App selbst (Stand 28.12.2026):
+Claude „Settings → Your Claude → Generate memory from chats → Pause memory“, Claude Code `/memory`, ChatGPT
+„Settings → Personalization → Memory“, Codex „Settings → Personalization“ (ab Werk aus).
+Neue Apps dürfen am Server lesen und `remember` benutzen; alles Weitere erlaubt man unter „Edit access“.
 Über Vergessen entscheidet der Besitzer in Based.

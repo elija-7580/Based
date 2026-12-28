@@ -215,6 +215,7 @@ export class WorkspaceTools implements ToolHost {
       const args = input !== null && typeof input === "object" && !Array.isArray(input) ? input : {};
       return this.handOut(runID, name, { ...args, parent_run: runID }, signal);
     }
+    if (name === "use_decision") return this.useDecision(runID, input);
     if (!def?.write) return this.call(name, input, signal);
     const run = getRecord<RunData>(this.store, RUN_TYPE, runID)?.data;
     if (signal?.aborted || run?.status !== "running" || !run.lease || run.lease.until <= this.store.now())
@@ -245,6 +246,15 @@ export class WorkspaceTools implements ToolHost {
       } catch (e) { return this.failed(name, e); }
     }
     return { text: run.taskRowID ? OUTSIDE_SCOPE_ROW : OUTSIDE_SCOPE, isError: true };
+  }
+
+  /** `use_decision` im Lauf eines Agenten; am Server auch für Abo-Sitzungen über `/mcp?run=`. */
+  useDecision(runID: string, input: JSONValue): ToolResult {
+    try {
+      const a = checkArgs(this.def("use_decision")!, input);
+      const title = new AgentStore(this.store).useDecision(runID, String(a.decision), String(a.tool));
+      return { text: `Noted: “${title}” covers ${String(a.tool)}. Make the change now.`, isError: false };
+    } catch (e) { return this.failed("use_decision", e); }
   }
 
   /** Ein Aufruf, der für diesen Lauf andere Läufe anlegen kann: sein Vermerk über fremden Text geht mit. */

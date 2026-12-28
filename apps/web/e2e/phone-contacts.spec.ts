@@ -149,9 +149,8 @@ test.describe("Kontakte auf dem Telefon", () => {
       await expect(field).toBeFocused();
       const close = page.getByRole("button", { name: "Close search" });
       await expect(close).toBeInViewport({ ratio: 1 });
-      const target = await close.boundingBox();
-      expect(target?.width).toBeGreaterThanOrEqual(44);
-      expect(target?.height).toBeGreaterThanOrEqual(44);
+      // Während der Einblendung (Skalierung) misst der Browser 43,99999 px: die Größe gilt, sobald sie steht.
+      await expect.poll(async () => { const b = await close.boundingBox(); return b ? Math.min(b.width, b.height) : 0; }).toBeGreaterThanOrEqual(44);
       await close.tap();
       await expect(field).toHaveCount(0);
       await expect(people).toBeVisible();

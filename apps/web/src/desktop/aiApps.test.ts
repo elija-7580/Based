@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // BSD-581: Schnipsel für „Connect AI apps“ – This Mac ohne Token (stdio über `based mcp`), Server mit eigenem Token.
 import { describe, expect, it } from "vitest";
-import { askedWhen, macSetup, serverSetup, serverTarget, tokenName, whereToPaste } from "./aiApps.js";
+import { askedWhen, macSetup, ownMemoryOff, serverSetup, serverTarget, tokenName, whereToPaste } from "./aiApps.js";
 
 describe("Connect AI apps (BSD-581)", () => {
   it("This Mac: der Client startet `based mcp`, kein Token im Schnipsel", () => {
@@ -27,6 +27,13 @@ describe("Connect AI apps (BSD-581)", () => {
     expect(serverSetup("codex", "https://example.org/", "bdm_test", "ignored")).toBe('[mcp_servers.based]\nurl = "https://example.org/mcp"\nhttp_headers = { Authorization = "Bearer bdm_test" }');
     expect(whereToPaste("codex")).toContain("~/.codex/config.toml");
     expect(tokenName("codex", ["Codex"])).toBe("Codex 2");
+  });
+
+  it("Eigenes Gedächtnis der App: sagt, wo man es abschaltet, nur wo es belegt ist", () => {
+    expect(ownMemoryOff("claude-code")).toContain("/memory");
+    expect(ownMemoryOff("claude-desktop")).toContain("pause memory");
+    expect(ownMemoryOff("codex")).toContain("off by default");
+    expect(ownMemoryOff("cursor")).toBeUndefined();
   });
 
   it("Token-Namen eindeutig, Ziel Server nur mit eigenem (nicht dem lokalen) Server", () => {

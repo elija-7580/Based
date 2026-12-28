@@ -203,7 +203,7 @@ describe("WorkspaceTools – Seiten", () => {
       "workspace_calendar_create_event", "workspace_calendar_delete_event", "workspace_calendar_update_event",
     ]);
     expect(tools.specs.map((s) => s.name).filter((n) => !tools.isWrite(n)).sort()).toEqual([
-      "about_me", "add_suggestion", "app_get", "apps_list", "backlinks", "based_guide", "crm_get", "crm_search", "crm_summary", "database_schema", "delegate_task", "drive_list", "due", "get_capture", "get_project", "get_run", "get_workspace", "inbox", "list_connections", "list_databases", "list_files", "list_meetings", "list_pages", "list_plans", "list_projects", "list_runs", "list_schedules", "list_skills", "list_suggestions", "list_team", "list_trash", "list_views", "load_skill", "notify_user", "open_link", "overview", "person_context", "query_database", "read_blocks", "read_board", "read_meeting", "read_page", "read_plan", "read_skill_file", "recall", "related", "search", "update_run", "workspace_calendar_find", "workspace_calendar_free",
+      "about_me", "add_suggestion", "app_get", "apps_list", "backlinks", "based_guide", "crm_get", "crm_search", "crm_summary", "database_schema", "delegate_task", "drive_list", "due", "get_capture", "get_project", "get_run", "get_workspace", "inbox", "list_connections", "list_databases", "list_files", "list_meetings", "list_pages", "list_plans", "list_projects", "list_runs", "list_schedules", "list_skills", "list_suggestions", "list_team", "list_trash", "list_views", "load_skill", "notify_user", "open_link", "overview", "person_context", "query_database", "read_blocks", "read_board", "read_meeting", "read_page", "read_plan", "read_skill_file", "recall", "related", "search", "update_run", "use_decision", "workspace_calendar_find", "workspace_calendar_free",
     ]);
     // was etwas verwerfen kann, ist als solches markiert
     expect(tools.specs.map((s) => s.name).filter((n) => tools.isDestructive(n)).sort()).toEqual(["app_delete", "delete_forever", "delete_teamspace", "delete_view", "drive_delete_forever", "empty_trash", "replace_page_content", "trash_page", "trash_project", "update_database", "update_schedule", "workspace_calendar_delete_event"]);
@@ -667,8 +667,8 @@ describe("Agent-Parität: Regeln für alle Werkzeuge", () => {
     expect(call("append_markdown", { id }).text).toBe("Missing argument markdown.");
     expect(call("list_pages", { limit: "many" }).text).toBe("Argument limit must be a number.");
     expect(call("list_pages", { limit: 0 }).text).toBe("Argument limit must be at least 1.");
-    expect(call("remember", { fact: "x", type: "Secret" }).text).toBe("Argument type must be one of: Profile, Preference, Work, People, Notes.");
-    expect(call("remember", { fact: "x", type: "prefrence" }).text).toBe("Argument type must be one of: Profile, Preference, Work, People, Notes. Did you mean Preference?");
+    expect(call("remember", { fact: "x", type: "Secret" }).text).toBe("Argument type must be one of: Decision, Profile, Preference, Work, People, Notes.");
+    expect(call("remember", { fact: "x", type: "prefrence" }).text).toBe("Argument type must be one of: Decision, Profile, Preference, Work, People, Notes. Did you mean Preference?");
     expect(call("set_favorite", { id, favorite: "maybe" }).text).toBe("Argument favorite must be true or false.");
     expect(snapshot(store)).toBe(before);
     // Was Modelle gern falsch schreiben, wird angenommen: Zahl als Text, Wahrheitswert als Text, null = weggelassen
