@@ -48,12 +48,18 @@ export async function findMentions(store: WorkspaceStore, pageID: string, query:
   return items;
 }
 
-/** Die Wahl in den Text setzen, an die Stelle von „@…“. */
-export function placeMention(store: WorkspaceStore, pageID: string, range: EditorTextRange, item: MentionItem): EditorFocus | undefined {
-  if (item.kind === "page") return cmd.insertMention(store, range, { page: { _0: item.ref.id } }, item.ref.title || "Untitled");
-  if (item.kind === "object") return cmd.insertMention(store, range, { link: { _0: item.ref.link } }, item.ref.title || "Untitled");
-  if (item.kind === "date") return cmd.insertMention(store, range, { date: { _0: dateMentionValue(item.date, item.remind === true) } }, "@" + item.label);
+/** Was die Wahl in den Text schreibt; „New page“ legt die Seite dabei an. */
+export function mentionOf(store: WorkspaceStore, pageID: string, item: MentionItem): { mention: NonNullable<cmd.Run["mention"]>; label: string } | undefined {
+  if (item.kind === "page") return { mention: { page: { _0: item.ref.id } }, label: item.ref.title || "Untitled" };
+  if (item.kind === "object") return { mention: { link: { _0: item.ref.link } }, label: item.ref.title || "Untitled" };
+  if (item.kind === "date") return { mention: { date: { _0: dateMentionValue(item.date, item.remind === true) } }, label: "@" + item.label };
   let id: string | undefined;
   store.transact("New page", (tx) => { id = insertPage(store, tx, { parent: pageID, title: item.title }); });
-  return id ? cmd.insertMention(store, range, { page: { _0: id } }, item.title) : undefined;
+  return id ? { mention: { page: { _0: id } }, label: item.title } : undefined;
+}
+
+/** Die Wahl in den Text setzen, an die Stelle von „@…“. */
+export function placeMention(store: WorkspaceStore, pageID: string, range: EditorTextRange, item: MentionItem): EditorFocus | undefined {
+  const m = mentionOf(store, pageID, item);
+  return m && cmd.insertMention(store, range, m.mention, m.label);
 }
