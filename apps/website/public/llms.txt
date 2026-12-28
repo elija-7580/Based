@@ -17,7 +17,10 @@ Private beta. Built by one person in Vienna. Licence: AGPL-3.0. Code: https://gi
 - Based Notes connects to Gmail, iCloud, Fastmail and other accounts with IMAP. Microsoft 365 with modern sign-in doesn't work yet.
 - Agents in Based Notes read and draft on their own. Sending a mail always needs a person's approval.
 - Agents in Based Notes run on your own Claude or ChatGPT subscription, on API keys or on local models through Ollama.
-- Based Notes imports pages, databases, relations, views and most formulas from Notion.
+- The AI features of Based Notes are off until you turn them on, on each device. Mail, calendar, tasks, notes and databases work without them.
+- Based Notes has no limit for notes, databases or devices. A single file can have up to 100 MB.
+- Based Notes exports to Markdown, HTML, PDF, Word, CSV and a lossless archive, and export is free.
+- Based Notes imports pages, databases, relations, views and most formulas from Notion, and reads Obsidian vaults, Evernote notebooks and 12 other sources.
 
 ## Product
 
@@ -37,7 +40,7 @@ Private beta. Built by one person in Vienna. Licence: AGPL-3.0. Code: https://gi
 
 ## Comparisons
 
-- [Based compared with Notion, Macro, Linear and others](https://basednotes.app/compare/): Eleven honest comparisons: Notion, Macro, Linear, Multica, Plane, AppFlowy, Anytype, Obsidian, Superhuman, BusyCal and Things, with sources.
+- [Based compared with Notion, Macro, Linear and others](https://basednotes.app/compare/): Thirteen honest comparisons, from Notion, Evernote and Obsidian to Linear, Superhuman and Fantastical, with prices, limits and sources.
 - [Based vs Notion: a self-hosted, open source alternative](https://basednotes.app/compare/notion/): How Based differs from Notion: hosting, offline use, AI cost, history and export. With sources, prices and the cases where Notion is the better choice.
 - [Based vs Macro: two open source all-in-one workspaces](https://basednotes.app/compare/macro/): Macro and Based both put mail, tasks, docs and agents in one open source app. Compare hosting, mail accounts, prices and maturity, with sources.
 - [Based vs Linear: self-hosted tasks, docs and agents](https://basednotes.app/compare/linear/): Linear is the sharper issue tracker for product teams. Based adds mail, calendar, notes and self-hosting. Compare both, with prices and sources.
@@ -49,11 +52,16 @@ Private beta. Built by one person in Vienna. Licence: AGPL-3.0. Code: https://gi
 - [Based vs Superhuman Mail: fast email, any account](https://basednotes.app/compare/superhuman/): Superhuman is the faster mail client for Gmail and Microsoft 365. Based works with any IMAP account on your own server. Compared, with sources.
 - [Based vs BusyCal: a Mac calendar or a workspace](https://basednotes.app/compare/busycal/): BusyCal is a mature calendar for Mac and iPhone. Based has a calendar with sentence entry next to tasks and notes. Compare both, with sources.
 - [Based vs Things 3: personal to-dos or shared work](https://basednotes.app/compare/things/): Things 3 is a calm to-do app for Apple devices. Based has tasks you can share, group and hand to AI agents. Compare both honestly, with sources.
+- [Based vs Evernote: an alternative without note limits](https://basednotes.app/compare/evernote/): Evernote's free plan ends at 50 notes and Starter at 1,000. Compare prices, limits, AI and export with Based, and see how .enex files come over.
+- [Based vs Fantastical: a calendar without a subscription](https://basednotes.app/compare/fantastical/): Fantastical is the more polished calendar, with most extras in a subscription. Based has a free calendar next to mail and tasks. Compared, with sources.
 
 ## Guides
 
-- [Guides: AI in the inbox, local models and self-hosting](https://basednotes.app/guides/): Guides on too many apps, AI email agents that ask first, local AI, self-hosted Notion alternatives and open source workspaces. With sources and prices.
+- [Guides: app complaints, prices, AI and self-hosting](https://basednotes.app/guides/): Guides on what people hate about work apps, apps without a subscription, notes without AI, local models and self-hosted alternatives. With sources and prices.
+- [528 bad app reviews: what people hate about work apps](https://basednotes.app/guides/app-complaints/): What 528 one- and two-star reviews of Notion, Evernote, Outlook and 16 more apps complain about, as numbers, and what to check before you pick your next one.
 - [Too many apps at work: what it costs and four ways out](https://basednotes.app/guides/too-many-apps/): Office workers switch between apps nearly 1,200 times a day. How to count your own week on paper, and four ways out, with what each of them costs you.
+- [Notes, tasks and calendar apps without a subscription](https://basednotes.app/guides/apps-without-subscription/): Which apps for notes, tasks and calendar you can still buy once or use for free, what they cost in December 2026, and what "pay once" leaves out.
+- [Notes apps without AI, and how to turn it off elsewhere](https://basednotes.app/guides/notes-without-ai/): Which notes apps have no AI built in, where the switch is in Evernote, OneNote, Outlook and Notion, and what stays on after you flip it. With sources.
 - [AI email agents that ask before sending: what to check](https://basednotes.app/guides/ai-email-approval/): An AI agent in your inbox reads what strangers write. How an approval step has to be built so that it holds, what Gmail's permissions allow, and five questions.
 - [Local AI for mail and notes: hardware, setup and limits](https://basednotes.app/guides/local-ai/): Run AI over your mail and notes without a cloud model: what hardware Ollama needs, the setting most people miss, which jobs work and which don't.
 - [Self-hosted Notion alternatives: six apps compared (2026)](https://basednotes.app/guides/self-hosted-notion-alternatives/): AFFiNE, AppFlowy, Docmost, Outline, Anytype and Based on your own server: what the free version allows, which licence applies and when each one fits.
@@ -79,4 +87,4 @@ Private beta. Built by one person in Vienna. Licence: AGPL-3.0. Code: https://gi
 - [Run agents on your server with your own AI plan](https://basednotes.app/docs/agents/): Agent runs while the app is closed: sign in with a Claude or ChatGPT plan, use an API key or your own model server, and know the limits.
 - [Back up, restore and update your Based server](https://basednotes.app/docs/backups/): What the daily backup of a Based server contains, how to copy it off the machine, how to restore a day, how to update and which settings exist.
 - [Imprint and media disclosure for basednotes.app](https://basednotes.app/imprint/): Who is behind Based: media owner, contact and the disclosure required by Austrian media law, plus licence, links and trademark notes.
-- [Privacy policy for basednotes.app and the waitlist](https://basednotes.app/privacy/): How basednotes.app handles your data: no cookies, no ads, no scripts from other companies. Waitlist addresses stay on our own server in Germany.
+- [Privacy policy for basednotes.app and the Based Notes app](https://basednotes.app/privacy/): How basednotes.app handles your data: no cookies, no ads, no scripts from other companies. Waitlist addresses stay on our own server in Germany.

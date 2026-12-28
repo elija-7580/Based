@@ -28,7 +28,7 @@ export interface NeedsYouProps {
   onSelect: (key: string) => void;
   onOpen: (item: HomeItem) => void;
   onAnswer: (item: HomeItem, allow: boolean) => Promise<unknown>;
-  /** Die erste Freigabe liegt offen da wie am iPhone: wer, was, die Angaben, Deny und Allow. */
+  /** Eine Freigabe zeigt ihre Angaben gleich in der Zeile, mit Deny und Allow am Ende; „Review“ holt eine andere an ihre Stelle. */
   first?: ((item: HomeItem) => ReactNode) | undefined;
 }
 
@@ -59,16 +59,20 @@ export function bundleRequests(items: readonly HomeItem[], bundles: (item: HomeI
 
 export function NeedsYou({ items, writable, inInbox, agentName, openKey, detail: opened, onSelect, onOpen, onAnswer, first }: NeedsYouProps) {
   const [all, setAll] = useState(false);
+  const [chosen, setChosen] = useState<string>();
   const openRow = useRef<HTMLLIElement>(null);
   useEffect(() => { openRow.current?.scrollIntoView({ block: "nearest" }); }, [openKey]);
   if (!items.length) return null;
   const rows = bundleRequests(items, (item) => (item.key !== openKey && item.needs?.kind === "approval" && inInbox(item) ? `${agentName(item)}\n${item.needs.tool}` : undefined));
   const shown = all ? rows : rows.filter((r, i) => i < SHOWN || r.item.key === openKey), rest = rows.length - shown.length;
+  const readable = (r: { item: HomeItem; count: number }) => !!first && !opened && r.count === 1 && r.item.needs?.kind === "approval";
+  const lead = shown.find((r) => r.item.key === chosen && readable(r)) ?? shown.find(readable);
   return <section className="home-needs" aria-labelledby="home-group-needs" data-testid="home-group" data-group="needs">
     <h2 id="home-group-needs" className="t-heading">Needs you</h2>
-    <ul>{shown.map(({ item, count }, i) => {
+    <ul>{shown.map((entry) => {
+      const { item, count } = entry;
       if (opened && item.key === openKey) return <li key={item.key} ref={openRow} className="home-needs-open" data-testid="home-row" data-open="" data-kind={item.kind} data-key={item.key}>{opened}</li>;
-      if (first && i === 0 && !opened && count === 1 && item.needs?.kind === "approval") return <li key={item.key} className="home-needs-first" data-testid="home-row" data-kind={item.kind} data-key={item.key}>{first(item)}</li>;
+      if (first && entry === lead) return <li key={item.key} className="home-needs-first" data-testid="home-row" data-kind={item.kind} data-key={item.key}>{first(item)}</li>;
       const mail = item.key === MAIL_REVIEW, request = inInbox(item);
       const show = () => (mail ? onOpen(item) : onSelect(item.key));
       const ask = item.needs?.kind === "approval" ? approvalText(item.needs.tool, item.needs.args, askedPage(item.needs.args)) : item.context;
@@ -92,7 +96,7 @@ export function NeedsYou({ items, writable, inInbox, agentName, openKey, detail:
         {item.needs?.kind === "approval" && writable && !request && !opened && !MAIL_TOOLS.has(item.needs.tool)
           ? <BasedApproval always={false} text={text} onAnswer={(choice) => onAnswer(item, choice !== "deny")} />
           : <BasedApproval text={text} onAnswer={() => undefined}
-              action={<BasedButton label={request ? "Review in Inbox" : actionLabel(item)} ariaLabel={`${request ? "Review in Inbox" : actionLabel(item)}: ${item.title}`} onClick={request || mail ? () => onOpen(item) : show} />} />}
+              action={readable(entry) ? <BasedButton label="Review" ariaLabel={`Review: ${item.title}`} onClick={() => setChosen(item.key)} /> : <BasedButton label={request ? "Review in Inbox" : actionLabel(item)} ariaLabel={`${request ? "Review in Inbox" : actionLabel(item)}: ${item.title}`} onClick={request || mail ? () => onOpen(item) : show} />} />}
       </li>;
     })}</ul>
     {rest > 0 ? <span className="home-needs-more"><BasedButton label={`${rest} more`} ariaLabel={`Show ${rest} more that need you`} variant="ghost" onClick={() => setAll(true)} /></span> : null}

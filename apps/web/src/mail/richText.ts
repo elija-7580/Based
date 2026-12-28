@@ -39,12 +39,33 @@ export function safeHref(raw: string | null): string | undefined {
   return /^(https?:\/\/|mailto:)/i.test(href) ? href : undefined;
 }
 
+const TABLE = new Set(["TABLE", "THEAD", "TBODY", "TFOOT", "COLGROUP"]);
+/** Eine Tabellenzeile wird eine Textzeile, ihre Zellen trennt ein Tabulator: sonst wird aus 12 und 34 die Zahl 1234 (Astra E7-009). */
+function tableRow(row: Element, doc: Document, room: { chars: number }): Node[] {
+  const isBlock = (n: Node) => n.nodeType === 1 && BLOCK.has((n as Element).tagName.toUpperCase());
+  const line = doc.createElement("div");
+  let inline = false;
+  for (const [at, cell] of [...row.children].entries()) {
+    let kids = clean(cell, doc, room).filter((n, i, all) => n.nodeType !== 3 || n.textContent!.trim() || (i > 0 && i < all.length - 1));
+    // Tabellenprogramme packen den Inhalt einer Zelle in einen Absatz.
+    while (kids.length === 1 && ["DIV", "P"].includes((kids[0] as Element).tagName?.toUpperCase())) kids = [...kids[0]!.childNodes];
+    const text = !kids.some(isBlock);
+    if (at > 0 && inline && text) line.append("\t");
+    line.append(...kids);
+    inline = text;
+  }
+  return line.childNodes.length ? [line] : [];
+}
+
 function clean(node: Node, doc: Document, room: { chars: number }): Node[] {
   if (node.nodeType === 3) return [doc.createTextNode(node.textContent ?? "")];
   if (node.nodeType !== 1) return [];
   const el = node as Element, tag = el.tagName.toUpperCase();
   if (DROP.has(tag)) return [];
-  const kids = [...el.childNodes].flatMap((c) => clean(c, doc, room));
+  if (tag === "TR") return tableRow(el, doc, room);
+  // Zwischen den Zeilen einer Tabelle steht nur Einrückung.
+  const own = TABLE.has(tag) ? [...el.childNodes].filter((c) => c.nodeType !== 3 || c.textContent!.trim()) : [...el.childNodes];
+  const kids = own.flatMap((c) => clean(c, doc, room));
   if (!KEEP.has(tag)) return kids;
   if (tag === "A") {
     const href = safeHref(el.getAttribute("href"));

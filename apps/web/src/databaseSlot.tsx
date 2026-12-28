@@ -17,7 +17,7 @@ import { linkOf, routeOfObject } from "./shell/objects.js";
 import { routeToHash } from "./shell/router.js";
 import { ObjectPicker } from "./components/ObjectPicker.js";
 import { mentionTypes } from "./components/useComposeMention.js";
-import { copyWithNote } from "./components/CopyNote.js";
+import { copyNote, copyWithNote } from "./components/CopyNote.js";
 import { asNewTabs, wantsNewTab } from "./shell/newTabIntent.js";
 import { assets } from "./assetBridge.js";
 import { chatCanWrite, chatWrite } from "./chat/load.js";
@@ -50,6 +50,8 @@ const lastView = {
   get(blockID: string) { try { return localStorage.getItem("based.lastView." + blockID) ?? undefined; } catch { return undefined; } },
   set(blockID: string, viewID: string) { try { localStorage.setItem("based.lastView." + blockID, viewID); } catch { /* nur für diese Sitzung */ } },
 };
+/** Dasselbe am Handy, nur bis die App neu lädt. */
+const visited = new Map<string, string>();
 
 /** Abnahme G-3: „@“ in einer Textzelle öffnet dieselbe Auswahl wie in Kommentaren; ein erwähntes Ding öffnet seine Heimat. */
 const mentions: MentionHost = {
@@ -90,7 +92,7 @@ export function ShellDatabaseView({ store, blockID, rowID, databaseID, readOnly,
   }), [onOpenPage]);
   const files = useMemo(() => {
     const a = assets();
-    return a ? { upload: async (f: File) => (await a.uploadFile(f)).slice(ASSET_URL_PREFIX.length), open: (id: string) => a.resolveFileUrl(ASSET_URL_PREFIX + id) } : undefined;
+    return a ? { upload: async (f: File) => (await a.uploadFile(f)).slice(ASSET_URL_PREFIX.length), open: (id: string, wanted?: () => boolean) => a.resolveFileUrl(ASSET_URL_PREFIX + id, wanted), failed: copyNote } : undefined;
   }, []);
   // BSD-225 Teil 2: „Autofill with AI“ im Property-Menü über das eingestellte Modell (wie „Ask AI“ im Editor)
   const aiOn = useSyncExternalStore(aiSetting.subscribe, aiSetting.get);
@@ -126,12 +128,16 @@ export function ShellDatabaseView({ store, blockID, rowID, databaseID, readOnly,
   const listed = !!native && pushed && !nested && fullPage;
   const wrap = useRef<HTMLDivElement>(null);
   // Audit A20: die Tastenleiste folgt der gezeigten Ansicht (Board öffnet mit Enter, Tabelle bearbeitet)
-  const keepView = fullPage && !nested && !phone && (tracker || runs);
-  const [viewID, setViewID] = useState(() => (keepView ? lastView.get(blockID) : undefined));
+  // Am Handy beginnt eine Datenbank mit ihrer ersten Ansicht. Wer aus einem Eintrag zurückkommt, steht aber wieder in der
+  // gewählten (Astra, 28.12.2026, N022): gemerkt nur, bis die App neu lädt.
+  const kept = fullPage && !nested && (tracker || runs);
+  const keepView = kept && !phone;
+  const [viewID, setViewID] = useState(() => (keepView ? lastView.get(blockID) : kept ? visited.get(blockID) : undefined));
   const onViewChange = useCallback((id: string) => {
     setViewID(id);
     if (keepView) lastView.set(blockID, id);
-  }, [keepView, blockID]);
+    else if (kept) visited.set(blockID, id);
+  }, [keepView, kept, blockID]);
   const shownView = (viewID ? store.views.get(viewID) : undefined)
     ?? viewsForBlock(store, blockID)[0] ?? [...store.views.values()].find((v) => v.databaseID === databaseID && v.widgetOf === undefined);
   const keyHints = fullPage && !tracker && !nested ? viewKeyHints(shownView?.type) : [];
@@ -145,7 +151,7 @@ export function ShellDatabaseView({ store, blockID, rowID, databaseID, readOnly,
   return (
     <>
     <div ref={wrap} data-view-keys={keyHints.length ? "" : undefined} className={fullPage ? "shell-database full" : "shell-database inline"}>
-      <DatabaseView historyEntry={historyEntry} createRowRef={createRowRef} key={tracker || runs ? version : ""} {...(tracker ? { noun: ["task", "tasks"] as const, typeToEdit: !fullPage } : runs ? { noun: ["run", "runs"] as const } : {})} phone={phone && !nested} narrowList={narrowList} store={store} databaseID={databaseID} blockID={blockID} readOnly={readOnly} onOpenPage={onOpenPage} showTitle={!fullPage} inline={!fullPage && !nested} {...(fullPage || !nested ? {} : { height: "calc(var(--space-8) * 7)" })} peek={peek} renderForm={renderForm} renderSystemList={listed ? (p: SystemListProps) => <NativeList frame={native!} list={p} /> : undefined} files={files} weekStart={weekStart} rowActions={rowActions} ai={ai} databases={databases} people={people} assignees={assignees} relations={relations} mentions={mentions} scope={scope} startView={keepView ? viewID : undefined} onViewChange={onViewChange} />
+      <DatabaseView historyEntry={historyEntry} createRowRef={createRowRef} key={tracker || runs ? version : ""} {...(tracker ? { noun: ["task", "tasks"] as const, typeToEdit: !fullPage } : runs ? { noun: ["run", "runs"] as const } : {})} phone={phone && !nested} narrowList={narrowList} store={store} databaseID={databaseID} blockID={blockID} readOnly={readOnly} onOpenPage={onOpenPage} showTitle={!fullPage} inline={!fullPage && !nested} {...(fullPage || !nested ? {} : { height: "calc(var(--space-8) * 7)" })} peek={peek} renderForm={renderForm} renderSystemList={listed ? (p: SystemListProps) => <NativeList frame={native!} list={p} /> : undefined} files={files} weekStart={weekStart} rowActions={rowActions} ai={ai} databases={databases} people={people} assignees={assignees} relations={relations} mentions={mentions} scope={scope} startView={kept ? viewID : undefined} onViewChange={onViewChange} />
     </div>
     {/* Die Tasten der Datenbank, sichtbar unter einer ganzen Seite (Tasks hat eine eigene Leiste) */}
       {keyHints.length ? <AreaKeys testID="database-keys" hints={keyHints} /> : null}

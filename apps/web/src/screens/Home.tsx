@@ -13,6 +13,7 @@ import { CaptureDialog } from "../inbox/CaptureDialog.js";
 import { commandVisible } from "../shell/beta.js";
 import { reviewRun } from "../team/runReview.js";
 import { MAIL_REVIEW, readSnoozed, setSnoozed, todayList } from "../home/today.js";
+import { FirstDays } from "../home/FirstDaysList.js";
 import { FinishedHistory } from "../home/FinishedHistory.js";
 import { flushSync } from "react-dom";
 import { isGuest } from "../shell/guest.js";
@@ -1111,7 +1112,14 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
           <section className="home-idle" aria-label="Your day">
             {writing}
             <NeedsYouRows items={needsItems} writable={state.status.state !== "readonly"} inInbox={(it) => !!isRequest(it.runID)} agentName={agentOf} openKey={inline ? selected?.key : undefined} detail={inline ? preview : undefined} onSelect={setSelectedKey} onOpen={open} onAnswer={answerApproval}
-              first={snap ? (it) => <PhoneRequest client={client} snap={snap} runID={it.runID!} writable={state.status.state !== "readonly"} approvals={ui.approvals} onOpen={() => open(it)} /> : undefined} />
+              first={snap ? (it) => <PhoneRequest desk client={client} snap={snap} runID={it.runID!} writable={state.status.state !== "readonly"} approvals={ui.approvals} onOpen={() => setSelectedKey(it.key)} /> : undefined} />
+            {phone ? null : <FirstDays client={client} state={state} ai ready={ui.ready} onOpenPage={onOpenPage} onNavigate={onNavigate} onChanged={() => setDueRev((n) => n + 1)}
+              onDone={(id) => {
+                const it = allItems.items.find((x) => x.kind === "due" && x.pageID === id && x.canDone && !x.due?.todoID);
+                if (!it) return undefined;
+                doneMany([it]);
+                return streak.current?.work;
+              }} />}
             {prefs.recent && !phone ? recentCards : null}
             {projects && requestCard ? <section className="home-request" aria-label="Your request" data-testid="home-request-section">
               <header className="home-section-head"><h2 className="t-heading">Your request</h2></header>
