@@ -13,7 +13,7 @@ import { isChatPanelOpen, openChatPanel, subscribeChatPanel } from "./panel.js";
 import { markedContext, setViewDetail, subscribeViewContext, viewContextState } from "./viewContext.js";
 
 /** Ein Klick hier meint noch das Markierte: der Chat selbst und alles, was über der Seite liegt. */
-const KEEPS = ".chat-dock, .bx2-menu, [data-testid=topbar-ai], [role=menu], [role=dialog], [role=listbox], .nf-layer";
+const KEEPS = ".chat-dock, .agent-tab, .bx2-menu, [data-testid=topbar-ai], [role=menu], [role=dialog], [role=listbox], .nf-layer";
 
 const clear = () => setViewDetail("text", undefined);
 
