@@ -63,7 +63,7 @@ import { NativeMailAccount } from "../mobile/NativeMailAccount.js";
 import { NativeSignature } from "../mobile/NativeMailSignature.js";
 import { appShellPort } from "../desktop.js";
 import { NativeSavedSearch } from "../mobile/NativeSavedSearch.js";
-import { MacAccounts, shareMacAccount, shareText, useMacAccounts } from "./MacAccounts.js";
+import { MacAccounts, shareMacAccount, shareText, useMacAccounts } from "./MacAccountsSection.js";
 import { NativeMailBlank, NativeMailbox, NativeMailList, NativeThread } from "../mobile/NativeMail.js";
 import { useWebDraft } from "../mobile/mailText.js";
 import { nativeScreens, type NativeNote } from "../mobile/nativeScreens.js";

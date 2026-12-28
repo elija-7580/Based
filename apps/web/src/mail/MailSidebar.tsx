@@ -11,7 +11,7 @@ import { BasedIconButton, BasedNavRow, type BasedNavRowDrop } from "@based/ui/as
 import { Icon, type IconName } from "../icons.js";
 import { AreaSection, AreaSidebar } from "../shell/areaSidebar.js";
 import { confirmLeave } from "../shell/draftGuard.js";
-import { MacAccounts } from "./MacAccounts.js";
+import { MacAccounts } from "./MacAccountsSection.js";
 import type { MailSelection, MailState, MailStore } from "./store.js";
 
 export const MAIL_VIEWS: readonly { id: string; label: string; icon: IconName }[] = [
