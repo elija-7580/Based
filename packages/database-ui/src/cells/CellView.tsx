@@ -62,8 +62,11 @@ function ComputedValue({ v, prop, wrap }: { v: Value; prop: PropertySchema; wrap
 }
 
 /** BSD-208: hochgeladene Datei öffnen (Blob-URL aus dem Asset-Speicher der Shell) in einem neuen Fenster. */
-function openAsset(host: FileHost, id: string) {
-  void host.open(id).then((u) => globalThis.open?.(u, "_blank"), () => { /* nicht ladbar: nichts zu öffnen */ });
+function openAsset(host: FileHost, id: string, name: string) {
+  // Liegt die Datei noch auf einem anderen Gerät, kommt keine Antwort. Dann sagt es ein Hinweis, und es geht kein Fenster mehr auf.
+  let over = false;
+  const late = setTimeout(() => { over = true; host.failed?.(`“${name}” isn’t on this device yet. Try again in a moment.`); }, 8000);
+  void host.open(id).then((u) => { if (!over) globalThis.open?.(u, "_blank"); }, () => { if (!over) host.failed?.(`Couldn’t open “${name}”. Try again.`); }).finally(() => clearTimeout(late));
 }
 
 function CellViewInner({ row, prop, wrap, onToggleCheckbox, onButton, blankEmptyTitle }: CellViewProps): ReactNode {
@@ -121,7 +124,7 @@ function CellViewInner({ row, prop, wrap, onToggleCheckbox, onButton, blankEmpty
           {files.map((f, i) => f.url
             ? <a key={i} className="dbui-file dbui-link" href={hrefOf(f.url)} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}><Icon name="file" size={12} />{f.name}</a>
             : f.asset && fileHost
-              ? <button key={i} type="button" className="dbui-file dbui-link" onClick={(e) => { e.stopPropagation(); openAsset(fileHost, f.asset!.id); }}><Icon name="file" size={12} />{f.name}</button>
+              ? <button key={i} type="button" className="dbui-file dbui-link" onClick={(e) => { e.stopPropagation(); openAsset(fileHost, f.asset!.id, f.name); }}><Icon name="file" size={12} />{f.name}</button>
               : <span key={i} className="dbui-file"><Icon name="file" size={12} />{f.name}</span>)}
         </span>
       ) : null;

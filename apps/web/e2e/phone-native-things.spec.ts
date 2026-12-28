@@ -56,6 +56,21 @@ const drawn = (page: Page, source: string) => page.evaluate(async (s) => {
 const keep = (name: string, data: string) => { if (process.env["THINGS_OUT"]) writeFileSync(`${process.env["THINGS_OUT"]}/${name}.png`, Buffer.from(data, "base64")); };
 const TEX = "\\int_0^1 \\frac{x^2 + \\sqrt{x}}{\\left(1 + x\\right)^2}\\,dx = \\sum_{n=1}^{\\infty} \\frac{(-1)^n}{n}";
 
+test("Eine Formel wird erst gemalt, wenn ihre Regeln gelten, nicht als Strich (C4-004)", async ({ page }) => {
+  // Safari meldet ein Stylesheet als geladen, während es noch auf ein anderes wartet. Hier gilt es erst nach einer Weile.
+  await page.evaluate(() => {
+    const add = Node.prototype.appendChild;
+    Node.prototype.appendChild = function <T extends Node>(this: Node, el: T): T {
+      if (el instanceof HTMLLinkElement && /katex.*\.css/.test(el.href)) { el.media = "print"; setTimeout(() => { el.media = "all"; }, 2500); }
+      return add.call(this, el) as T;
+    };
+  });
+  await open(page, "Late", [{ id: "q", type: "equation", props: { expression: TEX } }]);
+  await expect.poll(async () => (await card(page, "q"))?.card?.look, { timeout: 15000 }).toBe("picture");
+  const [width, height] = (await card(page, "q"))!.card!.size!;
+  expect(width / height).toBeLessThan(8);
+});
+
 test("Formel, Diagramm, Verlauf und Zeichen kommen als Bild, hell und dunkel", async ({ page }) => {
   await open(page, "Drawn", [
     { id: "q", type: "equation", props: { expression: TEX } }, { id: "m", type: "code", text: "graph TD\n  Draft --> Review\n  Review --> Print", props: { language: "mermaid" } },
@@ -68,6 +83,7 @@ test("Formel, Diagramm, Verlauf und Zeichen kommen als Bild, hell und dunkel", a
   expect(await card(page, "bad")).toMatchObject({ card: { look: "words", taps: true } });
   const formula = (await card(page, "q"))!.card!, graph = (await card(page, "m"))!.card!, light = await drawn(page, formula.image!);
   expect(formula.size![0]).toBeGreaterThan(150);
+  expect(formula.size![0]).toBeLessThan(600);
   expect(light!.width / light!.height).toBeCloseTo(formula.size![0] / formula.size![1], 1);
   expect(light!.full).toBeGreaterThan(0.02);
   keep("formula-light", light!.data);

@@ -48,6 +48,8 @@ struct BarsState: Decodable, Equatable {
     let root: Bool?
     /// Something new can be made (menu "create").
     let creates: Bool?
+    /// The workspace on this device: what was begun belongs to it (BegunTexts).
+    let room: String?
 }
 
 struct BarsMenuItem: Decodable, Equatable {
@@ -738,6 +740,7 @@ final class NativeBars: NSObject, WKScriptMessageHandlerWithReply {
                 guard let state = BarsController.decode(BarsState.self, body["state"]), !state.tabs.isEmpty else { reply(nil, "Unreadable bars."); return }
                 // On the root, so the status bar, alerts and menus follow a look chosen in Settings. Otherwise iOS decides.
                 host?.overrideUserInterfaceStyle = state.look == "dark" ? .dark : state.look == "light" ? .light : .unspecified
+                BegunTexts.room = state.room
                 install().show(state)
                 covered = state.covered
                 searches = state.screen == "search"
