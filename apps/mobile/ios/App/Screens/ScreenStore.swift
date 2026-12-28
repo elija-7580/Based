@@ -156,6 +156,8 @@ extension EnvironmentValues {
     /// Which list, form or conversation a view was drawn from, as the workspace named it. Every tap that changes something
     /// takes it along: on the way it may have become another one.
     @Entry var seat: String?
+    /// Rows here don't move sideways (`ScreenStore.swipesRows`).
+    @Entry var firm = false
 }
 
 /// The screens SwiftUI draws, always as the workspace last described them.
@@ -372,6 +374,10 @@ final class ScreenStore {
         guard screen != "search", roots.contains(screen) != root else { return }
         if root { roots.insert(screen) } else { roots.remove(screen) }
     }
+
+    /// Whether a finger sideways moves a row. At the start of a place it changes the place instead (Elijá, 28.12.2026), and what the
+    /// row can do stands in its menu. Mail keeps its swipes: there they are the quickest way.
+    func swipesRows(_ screen: String) -> Bool { !roots.contains(screen) || screen == "list:mail" }
 
     /// What stands large on the screen, for the bar once that has gone under it. Mail names itself "Mail" everywhere.
     func heading(_ screen: String?) -> String? {

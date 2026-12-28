@@ -36,6 +36,7 @@ struct HomeScreen: View {
             }
         }
         .screenList()
+        .environment(\.firm, !store.swipesRows("home"))
         .refreshable { await store.refresh(.home) }
     }
 

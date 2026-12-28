@@ -354,11 +354,23 @@ final class BasedUITests: XCTestCase {
         tab("Home")
         XCTAssertTrue(atTop(), "The capsule did not lead to the top")
 
-        // The places lie beside each other: a swipe over the capsules, and one from the right edge.
+        // The places lie beside each other: a swipe over the capsules, one from the right edge and one right across the screen.
         app.navigationBars.firstMatch.swipeLeft()
         pause(1.2)
         XCTAssertTrue(capsule("Inbox").isSelected, "The swipe over the capsules did not lead to the inbox")
         XCTAssertTrue(drag(spot(0.995, 0.5), to: spot(0.2, 0.5), "beside") { capsule("Tasks").wait(for: \.isSelected, toEqual: true, timeout: 5) }, "The swipe from the edge did not lead to the next place")
+        // Across the screen, on the rows, there and back. The first place has none before it.
+        for (from, to, place) in [(0.25, 0.8, "Inbox"), (0.25, 0.8, "Home"), (0.8, 0.25, "Inbox"), (0.8, 0.25, "Tasks"), (0.8, 0.25, "Chat"), (0.25, 0.8, "Tasks")] {
+            pause(1.2)
+            XCTAssertTrue(drag(spot(from, 0.5), to: spot(to, 0.5), "across-\(place)") { capsule(place).wait(for: \.isSelected, toEqual: true, timeout: 5) }, "The swipe across the screen did not lead to \(place)")
+            XCTAssertFalse(app.navigationBars.buttons["native-back"].exists, "The swipe opened what lay under the finger")
+        }
+        pause(1)
+        photo("02c-across")
+        // Not far enough: the place comes back.
+        spot(0.6, 0.5).press(forDuration: 0.05, thenDragTo: spot(0.42, 0.5), withVelocity: .slow, thenHoldForDuration: 0.4)
+        pause(1.2)
+        XCTAssertTrue(capsule("Tasks").isSelected, "A short pull already changed the place")
         tab("Home")
         press(app.buttons["native-places"].firstMatch, "the sign of the workspace")
         XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 5), "The other places are missing")
@@ -374,9 +386,10 @@ final class BasedUITests: XCTestCase {
         photo("04-inbox")
         let read = find("Book the studio for 14 January")
         if read.waitForExistence(timeout: 5) {
-            // Held halfway the actions stay open, a full swipe would finish the row.
-            XCTAssertTrue(drag(spot(0.9, 0.5, of: read), to: spot(0.55, 0.5, of: read), "inbox", velocity: .slow) { app.buttons["Hide"].waitForExistence(timeout: 3) }, "The swipe shows no action")
-            photo("04b-inbox-swipe")
+            // Sideways lies the next place, so what the row can do comes with a long press.
+            read.press(forDuration: 0.9)
+            XCTAssertTrue(app.buttons["Hide"].waitForExistence(timeout: 5), "The menu of the row has no Hide")
+            photo("04b-inbox-menu")
             press(app.buttons["Hide"].firstMatch, "Hide")
             photo("04c-inbox-done")
         } else { XCTFail("Missing: the second request in the inbox") }
@@ -1368,8 +1381,8 @@ final class BasedUITests: XCTestCase {
         photo("06c-task-done")
         tap { undo.tap() }
         XCTAssertTrue(app.buttons["Complete Order the paper samples"].waitForExistence(timeout: 5), "Undo did nothing")
-        let task = find("Pick a cover for January")
-        XCTAssertTrue(drag(spot(0.15, 0.5, of: task), to: spot(0.5, 0.5, of: task), "task", velocity: .slow) { app.buttons["Due"].waitForExistence(timeout: 3) }, "The swipe shows no action")
+        find("Pick a cover for January").press(forDuration: 0.9)
+        XCTAssertTrue(app.buttons["Due"].waitForExistence(timeout: 5), "The menu of the row has no Due")
         press(app.buttons["Due"].firstMatch, "Due")
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Tomorrow")).firstMatch.waitForExistence(timeout: 5), "No sheet for the day")
         photo("06d-task-day")

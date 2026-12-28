@@ -463,7 +463,10 @@ beibehältst.“ Quelle: `App/NativeRow.swift`, `App/NativeBars.swift`; was dari
 
 - **Oben die Orte.** Links das Zeichen des Workspace (38 pt, Buchstabe auf `desk-sun`), daneben Home, Inbox, der gewählte
   dritte Ort und Chat als Kapseln (38 pt hoch, Tippfläche 44). Nur die offene zeigt ihren Namen; sie ist zugleich der Titel,
-  ein großer entfällt. Neues ist ein blauer Punkt, keine Zahl. Wischen über die Kapseln oder vom rechten Rand: der Ort daneben.
+  ein großer entfällt. Neues ist ein blauer Punkt, keine Zahl. Wischen über die Kapseln oder quer über den Schirm: der Ort
+  daneben (Elijá, 28. 12. 2026: „einfach quer am Bildschirm links, rechts swipen“). Beide Orte folgen dem Finger; ab gut
+  einem Drittel oder mit Schwung wechselt er. Was selbst quer rollt (Tabelle, Bahnen, Kacheln) behält den Finger, außer er
+  beginnt in den 24 pt am Rand.
 - **Alles Übrige hinter dem Zeichen des Workspace** (Menü `places`), Settings und Trash zuletzt. Kein „More“, kein zweiter Weg.
 - **Eine Ebene tiefer** steht an Stelle der Kapseln der Weg zurück; gehalten führt er nach Home.
 - **Unten genau eine Zeile:** Suche, „Ask Based…“ mit Mikrofon, Neu (52 pt, Glas ab iOS 26, davor Material mit Schatten).
@@ -534,7 +537,7 @@ Wer eine Seite nur liest, darf Abschnitte auf- und zuklappen; die Seite selbst �
 | Home | der Tag als leise Zeile, was auf dich wartet, zuletzt Geöffnetes als Karten zum Schieben, Heute, die Orte als Kacheln zu zweit, mit sehr großer Schrift untereinander |
 | Agenten in „Chats“ | unter der Überschrift „Agents“ runde Gesichter (56 pt, `desk-*`) in einer Reihe zum Schieben; ein Ring in `button` heißt: arbeitet gerade |
 | Zustand | `StateDisc`: ein Kreis, der sich füllt; für Aufgabe, Lauf und Schritt derselbe |
-| Zeile wischen, halten | `swipeActions`, `contextMenu`. Settings > Appearance > Phone > „Gestures“ aus: nur das Wischen entfällt |
+| Zeile wischen, halten | `swipeActions`, `contextMenu`. Auf der ersten Ebene eines Orts wischt keine Zeile, dort wechselt der Finger den Ort (`ScreenStore.swipesRows`); alles, was eine Zeile kann, steht im Menü beim Halten. Mail wischt weiter. Settings > Appearance > Phone > „Gestures“ aus: nur das Wischen entfällt |
 | Nach unten ziehen | aktualisiert (im Browser öffnet es die Suche; dafür gibt es hier den eigenen Tab) |
 | Ansichten und Filter der Inbox | eine Zeile: Ansicht als Kapsel (`Menu`), Filter rechts |
 | „Ask Based…“, Anfrage in der Inbox | Blatt (`UISheetPresentationController`), halb oder ganz; eine Antwort öffnet es ganz |

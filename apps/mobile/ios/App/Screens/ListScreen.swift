@@ -5,7 +5,7 @@ import SwiftUI
 /// Something written for a new row that has not arrived: where it was to go, in which view of the list, and when.
 struct UnsentRow: Codable, Equatable { let title: String; let place: String; let seat: String?; let at: Date }
 
-/// The list of a database, tasks among them: tick off, swipe, hold, drag, write the next one.
+/// The list of a database, tasks among them: tick off, swipe (not at the start of a place), hold, drag, write the next one.
 /// Each list has its own screen, so it stays where it was when a page above it goes away.
 struct ListScreen: View {
     let store: ScreenStore
@@ -67,6 +67,7 @@ struct ListScreen: View {
             .onChange(of: list.map(findable) == true) { _, now in if !now, list != nil, words.isEmpty { closeSearch() } }
             // Last, so that the bar below and the sheet have it too.
             .environment(\.seat, list?.seat)
+            .environment(\.firm, !store.swipesRows("list:" + page))
     }
 
     @ViewBuilder private var content: some View {

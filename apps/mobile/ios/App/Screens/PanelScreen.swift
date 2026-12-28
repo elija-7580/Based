@@ -49,6 +49,7 @@ struct PanelScreen: View {
             }
         }
         .screenList()
+        .environment(\.firm, !store.swipesRows("panel:" + page))
         .scrollDismissesKeyboard(.interactively)
         // A name or an amount turns into a field where it stands: the hand writes on.
         .onChange(of: writes) { _, field in if let field { focus = field } }

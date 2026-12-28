@@ -255,7 +255,7 @@ struct LetterLine: View {
     }
 }
 
-/// A row in a list of iOS with what it can do: tap, swipe, hold.
+/// A row in a list of iOS with what it can do: tap, swipe, hold. Whatever a swipe does stands in the menu, too.
 struct ListRow: View {
     let store: ScreenStore
     let part: ScreenStore.Part
@@ -264,6 +264,7 @@ struct ListRow: View {
     var letter = false
     var chosen = false
     @Environment(\.seat) private var seat
+    @Environment(\.firm) private var firm
 
     var body: some View {
         Group {
@@ -287,7 +288,7 @@ struct ListRow: View {
     }
 
     @ViewBuilder private func buttons(on edge: String) -> some View {
-        ForEach((row.actions ?? []).filter { $0.edge == edge }) { action in
+        ForEach((firm ? [] : row.actions ?? []).filter { $0.edge == edge }) { action in
             Button { store.run(action, on: row, in: part, seat: seat) } label: { Label(action.label, sign: action.symbol ?? "circle") }
                 .tint(action.danger == true ? Palette.danger : edge == "leading" || action.quiet == true ? Palette.swipeQuiet : Palette.action)
         }
