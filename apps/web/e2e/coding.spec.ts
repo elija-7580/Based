@@ -123,8 +123,88 @@ test("Sitzung starten, Prompt, Freigabe aus der Inbox → Datei geändert", asyn
   await expect(page.getByTestId("coding-inbox")).toHaveCount(0);
   expect(readFileSync(join(root, "a.txt"), "utf8")).toBe("new\n");
 
-  await page.getByRole("radio", { name: "Setup" }).click();
+  await page.getByTestId("coding-nav-setup").click();
   await expect(page.getByTestId("coding-setup").getByText("Fake Agent")).toBeVisible({ timeout: 20_000 });
+});
+
+// Elijá 28.12.2026: „bei Coding draufgegangen, aber dann öffnet sich der Agents-Tab“
+test("Coding ist ein eigener Bereich: eigene Spalte mit Sitzungen und Gesprächen, nicht die von Agents", async ({ page, browserName }) => {
+  test.setTimeout(90_000);
+  // Ein Gespräch ohne erkennbaren Inhalt und die Mitschrift eines Unteragenten
+  const dir = join(home, ".claude", "projects", "-p-web");
+  const at = "2026-11-01T09:00:00.000Z";
+  writeFileSync(join(dir, "bare-1.jsonl"), j({ type: "user", sessionId: "bare-1", cwd: root, timestamp: at, message: { role: "user", content: "<job>timer</job>" } }));
+  writeFileSync(join(dir, "agent-9.jsonl"), j({ type: "user", isSidechain: true, sessionId: "abc-1", cwd: root, timestamp: at, message: { role: "user", content: "Search the repo" } }));
+  try {
+    await page.setViewportSize({ width: 1280, height: 820 });
+    await page.addInitScript(() => { if (!localStorage.getItem("based.appearance")) localStorage.setItem("based.appearance", JSON.stringify({ theme: "system", agentDetails: true })); });
+    await page.goto("/");
+    await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+    await page.getByRole("button", { name: "Settings" }).click();
+    await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Sync & server" }).click();
+    await page.getByLabel("Server URL").fill(serverURL);
+    await page.getByLabel("Token").fill(TOKEN);
+    await page.getByRole("button", { name: "Connect", exact: true }).click();
+    await expect(page.getByTestId("sync-status")).toHaveAttribute("data-sync", "synced", { timeout: 20_000 });
+
+    // Agents führt Coding nicht mehr
+    await page.evaluate(() => { location.hash = "#team"; });
+    const column = page.getByTestId("area-column");
+    await expect(column.getByTestId("team-tab-agents")).toBeVisible();
+    await column.getByTestId("team-more").click();
+    await expect(column.getByText("Coding", { exact: true })).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Coding", exact: true }).click();
+    await expect(page.getByTestId("area-column-head")).toHaveText("Coding");
+    await expect(column.getByTestId("team-tab-agents")).toHaveCount(0);
+    const history = column.getByTestId("coding-history");
+    await expect(history.getByText("Fix the login bug")).toBeVisible({ timeout: 15_000 });
+    await expect(history.getByRole("listitem")).toHaveCount(3);
+    await expect(history.getByText("Claude Code session")).toHaveCount(0);
+    await expect(history.getByText(/^Started 1 Nov/)).toBeVisible();
+
+    await page.getByLabel("Folder on the server").fill(root);
+    await page.getByTestId("coding-start").click();
+    await page.getByLabel("Message", { exact: true }).fill("hello");
+    await page.getByTestId("coding-send").click();
+    await expect(page.getByTestId("coding-console").getByText("Hi there")).toBeVisible({ timeout: 15_000 });
+    // Die Sitzung heißt nach dem, worum es geht
+    await expect(column.getByTestId("coding-sessions").getByRole("button", { name: /^hello/ }).first()).toBeVisible({ timeout: 10_000 });
+    const shot = async (name: string) => {
+      if (browserName !== "chromium") return;
+      for (const theme of ["light", "dark"] as const) {
+        await page.emulateMedia({ colorScheme: theme });
+        await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+        await page.waitForTimeout(400); // die Farben blenden über
+        for (const [w, h] of [[1280, 820], [900, 600], [1728, 1000]] as const) {
+          await page.setViewportSize({ width: w, height: h });
+          await expect(page.getByTestId("coding-screen")).toBeVisible();
+          expect(await page.getByTestId("coding-screen").evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+          await page.screenshot({ path: join(screens, `web-coding-area-${name}-${theme}-${w}.png`) });
+        }
+      }
+      await page.setViewportSize({ width: 1280, height: 820 });
+    };
+    // Die offene Zeile ist markiert
+    await expect(column.getByTestId("coding-sessions").locator('li[aria-current="true"]')).toHaveCount(1);
+    await shot("session");
+    await history.getByText("Fix the login bug").click();
+    await expect(page.getByTestId("cli-chat-messages").getByText("The token expired.")).toBeVisible();
+    await expect(page.getByTestId("coding-console")).toHaveCount(0);
+    await shot("cli");
+    await column.getByTestId("coding-sessions").getByRole("button", { name: /^hello/ }).first().click();
+    await expect(page.getByTestId("coding-console")).toBeVisible();
+    await column.getByTestId("coding-nav-new").click();
+    await expect(page.getByTestId("coding-start")).toBeVisible();
+    await shot("new");
+
+    // Dieselben Gespräche stehen dann nicht noch einmal unter den Chats
+    await page.evaluate(() => { location.hash = "#chat"; });
+    await expect(page.getByTestId("chat-page")).toBeVisible();
+    await expect(page.getByTestId("cli-chats")).toHaveCount(0);
+  } finally {
+    rmSync(join(dir, "bare-1.jsonl")); rmSync(join(dir, "agent-9.jsonl"));
+  }
 });
 
 test("BSD-251: Gespräche aus Claude Code und Codex stehen im Chat, lassen sich lesen; Fortsetzen sagt ehrlich, was fehlt", async ({ page, browserName }) => {

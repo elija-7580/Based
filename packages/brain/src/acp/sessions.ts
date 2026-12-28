@@ -19,6 +19,7 @@ import type { ComputeLevel } from "../routing.js";
 import { PermissionInbox, type InboxItem } from "./inbox.js";
 import type { PlanEffort, PlanModel, PlanModels } from "./plan-models.js";
 import { placeholdersIn } from "../redact/session.js";
+import { cliPromptTitle } from "./history.js";
 
 export type CodingSessionState = "starting" | "idle" | "running" | "failed" | "closed";
 
@@ -39,6 +40,8 @@ export interface CodingSessionView {
   agentId: string;
   account?: string;
   agentName: string;
+  /** Erste Nachricht der Sitzung in einer Zeile; fehlt, solange nichts gesagt wurde. */
+  title?: string;
   cwd: string;
   state: CodingSessionState;
   /** Sitzungs-ID beim Agenten (zum Fortsetzen). */
@@ -576,7 +579,10 @@ export class CodingSessions {
   }
 
   private view(s: Session): CodingSessionView {
+    const first = s.events.find((e) => e.type === "userMessage");
+    const title = typeof first?.text === "string" ? cliPromptTitle(first.text).title : undefined;
     return {
+      ...(title && { title }),
       id: s.id,
       agentId: s.agent.id,
       ...(s.account && { account: s.account }),

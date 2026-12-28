@@ -8,7 +8,7 @@
 // Kein Code übernommen. Rein, ohne DOM.
 import { approvalText } from "@based/brain/home";
 import { askedPage } from "../home/ApprovalDetails.js";
-import { resultLine, retryText, retryWaits, runActivity, needsUser, openToolRequests, agentName, runActorName, runOwnerID, MAIN_AGENT_ID, toMs, type AgentSnapshot, type Rec, type RunData, type RunStatus } from "@based/brain";
+import { resultLine, retryText, retryWaits, runActivity, needsUser, openToolRequests, agentName, runActorName, runOwnerID, toMs, type AgentSnapshot, type Rec, type RunData, type RunStatus } from "@based/brain";
 import { elapsed, mainActivity } from "./model.js";
 
 export type BoardColumnID = "needsYou" | "working" | "done" | "failed";

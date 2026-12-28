@@ -331,7 +331,7 @@ function ConnectAIAppsDialogContent({ open, onClose, onOpenSync, initialTarget }
     return initialTarget ?? (local.status !== "running" && serverTarget(syncConfig.get(), local.url) ? "server" : "mac");
   });
   return (
-    <BasedDialog open={open} onClose={onClose} title="Connect AI apps" subtitle="Use Based from Claude Code, Claude Desktop, Cursor or Codex." width={640} testID="ai-apps-dialog"
+    <BasedDialog open={open} onClose={onClose} title="Connect AI apps" subtitle="Use Based from Claude Code, Claude Desktop, Cursor, Codex or OpenCode." width={640} testID="ai-apps-dialog"
       actions={<BasedButton label="Done" variant="primary" onClick={onClose} />}>
       <BasedSwitcher label="Where Based runs for the app" items={TARGETS} value={target} onChange={(v) => setTarget(v as AIAppTarget)} testID="ai-apps-target" />
       {target === "mac" ? <MacTarget /> : <ServerTarget onOpenSync={onOpenSync} />}
@@ -346,7 +346,7 @@ function AIAppsSection({ navigate }: SettingsSectionProps) {
   const local = useSyncExternalStore(ls.subscribe, ls.getState);
   return (
     <Group>
-      <Row label="Claude Code, Claude Desktop, Cursor, Codex"
+      <Row label="Claude Code, Claude Desktop, Cursor, Codex, OpenCode"
         hint={`Apps read and edit this workspace through the Based MCP server.${rules ? " Writing follows the permission rules under Agents." : ""}`}>
         <BasedButton label="Connect…" variant="primary" onClick={() => setOpen(true)} />
       </Row>

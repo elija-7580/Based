@@ -10,6 +10,18 @@
 .coding-actions .coding-mono { flex: 1 1 12ch; min-width: 0; }
 .coding .backlink { width: 100%; margin-inline: 0; }
 .coding .group li[aria-current="true"] .backlink, .coding-menu [aria-selected="true"] { background: var(--accent-soft); }
+/* Spalte des Bereichs: Sitzungen und Gespräche, je Projekt ein Abschnitt (gleiche Zeilen wie unter den Chats) */
+.area-sidebar .coding-session-list, .coding-projects .group { list-style: none; padding: 0; margin: 0; }
+.coding-projects { display: flex; flex-direction: column; gap: var(--space-3); }
+.area-sidebar .coding-session-list .backlink, .area-sidebar .coding-projects .backlink { width: 100%; margin-inline: 0; }
+.area-sidebar .coding-session-list li[aria-current="true"] .backlink, .area-sidebar .coding-projects li[aria-current="true"] .backlink { background: var(--selected); }
+.coding-title-row { flex-wrap: nowrap; }
+.coding-title-row > button { flex: none; }
+.coding-name { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.coding-new .coding-stack { align-items: flex-start; }
+.coding-new .coding-stack > .field, .coding-new .coding-stack > label { align-self: stretch; }
+.coding-new { width: 100%; max-width: calc(var(--page-measure) / 1.5); }
+.coding-cli { display: flex; flex-direction: column; min-height: 0; }
 .coding-side .group { list-style: none; padding: 0; }
 @media (min-width: 761px) {
   .coding-side .coding-session-list { flex: 1 1 0; height: 0; min-height: calc(var(--control-md) * 2); overflow-y: auto; }

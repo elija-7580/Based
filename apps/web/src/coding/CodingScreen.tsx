@@ -4,7 +4,7 @@
 import { LoadProblem } from "../components/LoadProblem.js";
 import { ModelLogo } from "../connections/ConnectionIcon.js";
 import { guarded } from "../shell/ViewBoundary.js";
-import { cliResumeCommand, cliSessionsByProject, codingErrorMessage, foldTranscript, type AgentStatus, type CliSession, type CodingSessionView, type DoctorTool, type InboxItem, type TranscriptItem } from "@based/brain";
+import { cliSessionsByProject, codingErrorMessage, type AgentStatus, type CliSession, type CodingSessionView, type DoctorTool, type InboxItem, type TranscriptItem } from "@based/brain";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ChatMessages } from "../chat/ChatMessages.js";
 import { PERMISSIONS } from "../chat/AiSettingsSection.js";
@@ -12,15 +12,15 @@ import { Composer } from "./Composer.js";
 import { when } from "../home/hooks.js";
 // BSD-314: xterm.js erst laden, wenn das Terminal aufgeht (nicht im Start-Bundle).
 const TerminalView = lazy(() => import("./TerminalView.js").then((m) => ({ default: m.TerminalView })));
-import { codingModelFor, useCodingConnection } from "./connection.js";
+import { codingModelFor, useCodingConnection, type CodingConnection } from "./connection.js";
 import type { CodingModel } from "./model.js";
 import "./coding.css";
 import { useAccounts, useAccountSettings, runtimeRequest } from "./Accounts.js";
+import { CliChatView, cliKey, cliTitle, useCliChats } from "./CliChats.js";
+import { AreaSection, AreaSidebar, useAreaSidebarShown } from "../shell/areaSidebar.js";
 import { Changes } from "./Changes.js";
 import { StatusCircle,circleOf } from "@based/ui";
-import { BasedEmpty,BasedLinkRow,BasedListRow,BasedField,BasedButton, BasedCheck, BasedPicker, BasedSwitcher } from "@based/ui/astryx";
-
-type Pane = "sessions" | "history" | "setup";
+import { BasedEmpty,BasedLinkRow,BasedListRow,BasedField,BasedButton, BasedCheck, BasedNavRow, BasedPicker, BasedShowMore, BasedSwitcher } from "@based/ui/astryx";
 
 const noop = () => {};
 
@@ -28,7 +28,7 @@ export const CodingScreen = guarded("CodingScreen", CodingScreenContent);
 function CodingScreenContent() {
   const { connection, local, pending, turnOnLocal } = useCodingConnection();
   // Je Server ein eigener Stand: ein offenes CLI-Gespräch (und seine Kennung zum Fortsetzen) gehört nur dorthin.
-  if (connection) return <CodingBody key={`${connection.url}\n${connection.token}`} model={codingModelFor(connection)} />;
+  if (connection) return <CodingBody key={`${connection.url}\n${connection.token}`} model={codingModelFor(connection)} connection={connection} />;
   // BSD-251: in der Desktop-App genügt der lokale Server – ein Klick, kein eigener Server nötig.
   const desktop = local.status !== "unavailable";
   const problem = local.error ?? (local.node && !local.node.ok ? local.node.message : undefined);
@@ -47,20 +47,91 @@ function CodingScreenContent() {
   );
 }
 
-function CodingBody({ model }: { model: CodingModel }) {
-  const s = useSyncExternalStore(model.subscribe, model.getState);
-  const [pane, setPane] = useState<Pane>("sessions");
-  useEffect(() => model.watch(), [model]);
+type Place = { at: "new" | "setup" | "session" | "history" } | { at: "cli"; session: CliSession };
+/** So viele Gespräche zeigt ein Projekt in der Spalte, bevor man es aufklappt. */
+const PER_PROJECT = 6;
 
+/**
+ * Breites Fenster: Sitzungen und Gespräche stehen in der Spalte des Bereichs, rechts steht, was man gewählt hat.
+ * Ohne Platz für die Spalte stehen sie im Inhalt, hinter einem Umschalter. Die offene Sitzung bleibt beim Wechsel
+ * dieselbe Ansicht: Terminal und angefangene Nachricht gehen nicht verloren, wenn man das Fenster kleiner zieht.
+ */
+function CodingBody({ model, connection }: { model: CodingModel; connection: CodingConnection }) {
+  const s = useSyncExternalStore(model.subscribe, model.getState);
+  useEffect(() => model.watch(), [model]);
+  const side = useAreaSidebarShown();
+  const current = s.sessions.find((x) => x.id === s.selected);
+  const [chosen, setChosen] = useState<Place>();
+  // Eine neue oder fortgesetzte Sitzung wählt sich selbst: Dann steht sie da und nicht mehr, was vorher offen war.
+  useEffect(() => setChosen(undefined), [s.selected]);
+  const wanted = chosen ?? { at: "session" };
+  // „New session“ und die Übersicht der Gespräche gibt es je nur in einer der beiden Aufteilungen.
+  const place: Place = wanted.at === "session" || (side ? wanted.at === "history" : wanted.at === "new") ? { at: current ? "session" : "new" } : wanted;
+  const pane = place.at === "setup" ? "setup" : place.at === "history" || place.at === "cli" ? "history" : "sessions";
+  const [revision, setRevision] = useState(0);
+  const cli = useCliChats(side || pane === "history");
+  const openCli = (session: CliSession) => setChosen({ at: "cli", session });
+  const conversations = <Conversations list={cli.list ?? []} current={place.at === "cli" ? cliKey(place.session) : undefined} onOpen={openCli} />;
+  const select = (id: string) => { model.select(id); setChosen({ at: "session" }); };
+  const problem = cli.failed ? <LoadProblem what="the CLI history" retry={cli.retry} /> : null;
   return (
     <div className="coding coding-stack" data-testid="coding-screen">
-      <div className="coding-actions coding-tabs">
-        <BasedSwitcher label="View" value={pane} onChange={(v) => setPane(v as Pane)}
-          items={[{ id: "sessions", label: "Sessions" }, { id: "history", label: "CLI history" }, { id: "setup", label: "Setup" }]} />
-      </div>
+      {side ? (
+        <AreaSidebar label="Coding" sub={<>
+          <BasedNavRow label="New session" current={place.at === "new"} onClick={() => setChosen({ at: "new" })} testID="coding-nav-new" />
+          <BasedNavRow label="Setup" current={place.at === "setup"} onClick={() => setChosen({ at: "setup" })} testID="coding-nav-setup" />
+        </>}>
+          {s.sessions.length ? <AreaSection label="Open in Based"><SessionList sessions={s.sessions} current={place.at === "session" ? s.selected : undefined} onOpen={select} /></AreaSection> : null}
+          {problem}
+          {cli.list?.length ? conversations : null}
+        </AreaSidebar>
+      ) : (
+        <div className="coding-actions coding-tabs">
+          <BasedSwitcher label="View" value={pane} onChange={(v) => setChosen({ at: v === "sessions" ? "session" : v as "history" | "setup" })}
+            items={[{ id: "sessions", label: "Sessions" }, { id: "history", label: "CLI history" }, { id: "setup", label: "Setup" }]} />
+        </div>
+      )}
       {s.error ? <p role="alert"><strong>Coding agents</strong> {s.error}</p> : null}
       {s.inbox.length > 0 ? <Inbox items={s.inbox} onAnswer={(id, opt) => model.answer(id, opt)} /> : null}
-      {pane === "sessions" ? <Sessions model={model} /> : pane === "history" ? <History model={model} onOpened={() => setPane("sessions")} /> : <Setup model={model} />}
+      <ScheduledRuns model={model} revision={revision} />
+      {place.at === "setup" ? <Setup model={model} /> : (
+        <div className="coding-split">
+          {side ? null : pane === "sessions" ? (
+            <div className="coding-side coding-stack" key="sessions">
+              <NewSession model={model} />
+              <SessionList sessions={s.sessions} current={s.selected} onOpen={select} />
+            </div>
+          ) : problem ?? (!cli.list ? <span className="t-desc">Loading…</span> : cli.list.length ? <div className="coding-side coding-stack" key="history">{conversations}</div>
+            : <BasedEmpty title="No CLI conversations" description="Conversations from Claude Code (~/.claude/projects) and Codex (~/.codex/sessions) on the server appear here." />)}
+          {place.at === "session" && current ? <OpenSession key="open" model={model} current={current} onUpdate={() => setRevision((n) => n + 1)} />
+            : place.at === "cli" ? <div key="cli" className="coding-main coding-cli chat-page"><CliChatView key={cliKey(place.session)} session={place.session} connection={connection} /></div>
+            : side ? <div key="new" className="coding-new"><NewSession model={model} /></div>
+            : pane === "sessions" ? <div key="none" className="coding-main coding-stack"><BasedEmpty title="No session open" description="Start a new session, or continue a conversation from the CLI history." /></div>
+            : cli.list?.length ? <div key="none" className="coding-main coding-stack"><BasedEmpty title="Pick a conversation" description="Read it here, continue it in Based, or copy the command to resume it in a terminal." /></div> : null}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Gespräche aus Claude Code und Codex, je Projekt ein Abschnitt. */
+function Conversations({ list, current, onOpen }: { list: readonly CliSession[]; current: string | undefined; onOpen: (x: CliSession) => void }) {
+  const groups = useMemo(() => cliSessionsByProject(list), [list]);
+  return (
+    <div className="coding-projects" data-testid="coding-history">
+      {groups.map((g) => (
+        <AreaSection key={g.cwd} label={g.project}>
+          <BasedShowMore items={g.sessions} limit={PER_PROJECT} noun="conversations">{(shown) => (
+            <ul className="group lines" aria-label={g.project}>
+              {shown.map((x) => (
+                <li key={cliKey(x)} aria-current={current === cliKey(x) ? "true" : undefined}>
+                  <BasedLinkRow label={cliTitle(x)} icon={<ModelLogo model={x.tool} />} onClick={() => onOpen(x)} />
+                </li>
+              ))}
+            </ul>
+          )}</BasedShowMore>
+        </AreaSection>
+      ))}
     </div>
   );
 }
@@ -166,7 +237,8 @@ function ScheduledRuns({ model, revision }: { model: CodingModel; revision: numb
   </section>;
 }
 
-const sessionName = (x: CodingSessionView) => x.agentName + " · " + (x.cwd.split("/").pop() || x.cwd);
+const folderOf = (x: CodingSessionView) => x.cwd.split("/").pop() || x.cwd;
+const sessionName = (x: CodingSessionView) => x.title ?? x.agentName + " · " + folderOf(x);
 
 /** Zwei Sitzungen mit demselben Agenten im selben Ordner: Erst der Beginn sagt, welche welche ist (Astra F137). */
 export function startOf(x: CodingSessionView, all: readonly CodingSessionView[]): string | undefined {
@@ -176,47 +248,44 @@ export function startOf(x: CodingSessionView, all: readonly CodingSessionView[])
   return "Started " + (same.some((y) => short(y) === at) ? new Date(x.createdAt).toLocaleTimeString("en-GB") : at);
 }
 
-function Sessions({ model }: { model: CodingModel }) {
+function SessionList({ sessions, current, onOpen }: { sessions: readonly CodingSessionView[]; current: string | undefined; onOpen: (id: string) => void }) {
+  return (
+    <ul className="group lines coding-session-list" aria-label="Sessions" data-testid="coding-sessions">
+      {sessions.map((x) => {
+        const detail = startOf(x, sessions);
+        return (
+          <li key={x.id} aria-current={x.id===current?"true":undefined}>
+            <BasedLinkRow label={sessionName(x)} {...(detail ? { snippet: detail } : {})} meta={x.limit ? "Limit reached" : x.state === "idle" ? "Ready" : x.state[0]!.toUpperCase()+x.state.slice(1)}
+              icon={<StatusCircle state={x.limit?"needs":x.state==="closed"?"stopped":circleOf(x.state)}/>} onClick={()=>onOpen(x.id)}/>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** Die offene Sitzung: Kopf, Transkript, Terminal oder Änderungen, darunter die Eingabe. */
+function OpenSession({ model, current, onUpdate }: { model: CodingModel; current: CodingSessionView; onUpdate: () => void }) {
   const s = useSyncExternalStore(model.subscribe, model.getState);
-  const current = s.sessions.find((x) => x.id === s.selected);
   // BSD-314: Transkript oder echtes Terminal im Arbeitsordner der Sitzung
   const [view, setView] = useState<"transcript" | "terminal" | "changes">("transcript");
-  const running = current?.state === "running";
-  const [revision, setRevision] = useState(0);
+  const running = current.state === "running";
   return (
-    <div className="coding-split">
-      <div className="coding-side coding-stack">
-        <NewSession model={model} />
-        <ScheduledRuns model={model} revision={revision} />
-        <ul className="group lines coding-session-list" aria-label="Sessions" data-testid="coding-sessions">
-          {s.sessions.map((x) => (
-            <li key={x.id} aria-current={x.id===s.selected?"true":undefined}>
-              <BasedLinkRow label={sessionName(x)} {...(startOf(x, s.sessions) ? { snippet: startOf(x, s.sessions)! } : {})} meta={x.limit ? "Limit reached" : x.state === "idle" ? "Ready" : x.state[0]!.toUpperCase()+x.state.slice(1)}
-                icon={<StatusCircle state={x.limit?"needs":x.state==="closed"?"stopped":circleOf(x.state)}/>} onClick={()=>model.select(x.id)}/>
-            </li>
-          ))}
-        </ul>
+    <div className="coding-main coding-stack">
+      <div className="coding-actions coding-title-row">
+        <strong className="coding-name" title={current.title}>{current.title ?? current.agentName}</strong>
+        <span className="t-desc coding-mono coding-folder" title={current.cwd}>{current.title ? current.agentName + " · " : ""}{current.cwd}</span>
+        <BasedButton variant="ghost" onClick={() => void model.close(current.id)} disabled={current.state === "closed"} label="End session" />
       </div>
-      <div className="coding-main coding-stack">
-        {!current ? (
-          <BasedEmpty title="No session open" description="Start a new session, or continue a conversation from the CLI history." />
-        ) : (
-          <>
-            <div className="coding-actions">
-              <strong>{current.agentName}</strong>
-              <span className="t-desc coding-mono coding-folder" title={current.cwd}>{current.cwd}</span>
-              <BasedPicker label="Permissions" value={current.mode}
-                options={PERMISSIONS.map((p) => ({ id: p.mode, label: p.name }))} onChange={(v) => v && void model.setMode(v)} />
-              <SwitchAgent onUpdate={() => setRevision(n => n + 1)} key={current.id} model={model} from={current.id} cwd={current.cwd} />
-              <BasedButton variant="ghost" onClick={() => void model.close(current.id)} disabled={current.state === "closed"} label="End session" />
-            </div>
-            <BasedSwitcher label="Console view" value={view} onChange={(v) => setView(v as "transcript" | "terminal" | "changes")}
-              items={[{ id: "transcript", label: "Transcript" }, { id: "terminal", label: "Terminal" },{ id:"changes",label:"Changes" }]} />
-            {view==="changes" ? <Changes key={current.id} session={current} model={model}/> : view === "terminal" ? <Suspense fallback={<span className="t-desc">Loading terminal…</span>}><TerminalView key={current.id} model={model} sessionId={current.id} /></Suspense> : <Console items={s.items} running={running} />}
-            <Composer key={current.id} model={model} session={current} />
-          </>
-        )}
+      <div className="coding-actions">
+        <BasedSwitcher label="Console view" value={view} onChange={(v) => setView(v as "transcript" | "terminal" | "changes")}
+          items={[{ id: "transcript", label: "Transcript" }, { id: "terminal", label: "Terminal" },{ id:"changes",label:"Changes" }]} />
+        <BasedPicker label="Permissions" value={current.mode}
+          options={PERMISSIONS.map((p) => ({ id: p.mode, label: p.name }))} onChange={(v) => v && void model.setMode(v)} />
+        <SwitchAgent onUpdate={onUpdate} key={current.id} model={model} from={current.id} cwd={current.cwd} />
       </div>
+      {view==="changes" ? <Changes key={current.id} session={current} model={model}/> : view === "terminal" ? <Suspense fallback={<span className="t-desc">Loading terminal…</span>}><TerminalView key={current.id} model={model} sessionId={current.id} /></Suspense> : <Console items={s.items} running={running} />}
+      <Composer key={current.id} model={model} session={current} />
     </div>
   );
 }
@@ -299,72 +368,6 @@ function SwitchAgent({ model, from, cwd, onUpdate }: { model: CodingModel; from:
       {note}</section>:null}
   </>;
 }
-
-function History({ model, onOpened }: { model: CodingModel; onOpened: () => void }) {
-  const s = useSyncExternalStore(model.subscribe, model.getState);
-  const [list, setList] = useState<CliSession[]>();
-  const [open, setOpen] = useState<{ session: CliSession; items: TranscriptItem[] }>();
-  const [error, setError] = useState<string>();
-  const [failed, setFailed] = useState(false);
-  const load = useCallback(() => { setFailed(false); model.client.history().then(setList, () => setFailed(true)); }, [model]);
-  useEffect(load, [load]);
-  // Nur die Antwort auf den letzten Klick zählt.
-  const asked = useRef(0);
-  const groups = useMemo(() => cliSessionsByProject(list ?? []), [list]);
-  const show = async (x: CliSession) => {
-    const n = ++asked.current;
-    setError(undefined);
-    try {
-      const r = await model.client.historyTranscript(x.tool, x.id);
-      if (n !== asked.current) return;
-      setOpen({ session: r.session, items: foldTranscript(r.events).items });
-    } catch (e) { if (n === asked.current) setError(codingErrorMessage(e)); }
-  };
-  const resume = async (x: CliSession) => {
-    setError(undefined);
-    const agent = s.agents.find((a) => a.id === x.tool);
-    if (!agent) { setError(`No ${x.tool} agent is enabled on the server.`); return; }
-    const created = await model.create({ agent: agent.id, cwd: x.cwd, resume: x.id });
-    if (created) onOpened();
-  };
-  if (failed) return <LoadProblem what="the CLI history" retry={load} />;
-  if (!list) return <span className="t-desc">Loading…</span>;
-  if (list.length === 0) return <BasedEmpty title="No CLI conversations" description="Conversations from Claude Code (~/.claude/projects) and Codex (~/.codex/sessions) on the server appear here." />;
-  return (
-    <div className="coding-stack">
-    {error ? <p role="alert"><strong>CLI history</strong> {error}</p> : null}
-    <div className="coding-split">
-      <div className="coding-side coding-stack" data-testid="coding-history">
-        {groups.map((g) => (
-          <div className="coding-stack" key={g.cwd}>
-            <strong>{g.project}</strong>
-            <ul className="group lines" aria-label={g.project}>
-              {g.sessions.map((x) => (
-                <li key={x.tool+x.id} aria-current={open?.session.id===x.id?"true":undefined}>
-                  <BasedLinkRow label={x.title} icon={<ModelLogo model={x.tool}/>} snippet={(x.tool==="codex"?"Codex":"Claude Code")+" · "+new Date(x.updatedAt).toLocaleString()} onClick={()=>void show(x)}/>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ))}
-      </div>
-      <div className="coding-main coding-stack">
-        {open ? (
-          <>
-            <div className="coding-actions">
-              <strong>{open.session.title}</strong>
-              <BasedButton variant="primary" disabled={s.creating} onClick={() => void resume(open.session)} label={s.creating ? "Opening…" : "Continue in Based"} />
-            </div>
-            <code className="coding-mono">{cliResumeCommand(open.session)}</code>
-            <Console items={open.items} running={false} />
-          </>
-        ) : <BasedEmpty title="Pick a conversation" description="Read it here, continue it in Based, or copy the command to resume it in a terminal." />}
-      </div>
-    </div>
-    </div>
-  );
-}
-
 
 function Setup({ model }: { model: CodingModel }) {
   const [doc, setDoc] = useState<{ tools: DoctorTool[]; agents: AgentStatus[] }>();
