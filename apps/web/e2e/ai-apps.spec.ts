@@ -79,7 +79,7 @@ test("BSD-581: This Mac – ohne Mac-App ein Hinweis, mit lokalem Server Schnips
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(text);
   }
   await dialog.getByRole("button", { name: "Copy setup for Claude Code" }).click();
-  await expect(dialog.getByTestId("ai-apps-setup-claude-code")).toContainText("claude mcp add --scope user based -- /Users/tester/.local/bin/based mcp");
+  await expect(dialog.getByTestId("ai-apps-setup-claude-code")).toContainText("/Users/tester/.local/bin/based connect claude");
   await expect(dialog.getByTestId("ai-apps-setup-claude-desktop")).toHaveCount(0);
 
   // Ziel „Server“ ohne eingestellten Server: ehrlicher Hinweis mit dem Weg dorthin

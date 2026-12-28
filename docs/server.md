@@ -804,7 +804,7 @@ Kommandozeile eines Agenten werden abgelehnt. Eigene oder geänderte Agenten: `-
 | Route | Zweck |
 |---|---|
 | `GET /coding/agents` | eingeschaltete Agenten |
-| `GET/POST /coding/sessions` | Neue Sitzung mit `{agent, cwd, account?, mode?, resume?, handoffFrom?, carryTranscript?, model?, thinking?}`. Eine Übergabe mit `handoffFrom` startet eine neue Sitzung mit dem bisherigen Kontext. Mit `carryTranscript: true` zeigt auch die neue Sitzung den bisherigen Verlauf an. Die Auswahl für `model` und `thinking` liefert `GET /coding/models`. |
+| `GET/POST /coding/sessions` | Neue Sitzung mit `{agent, cwd, account?, mode?, resume?, handoffFrom?, carryTranscript?, model?, thinking?}`. Eine Übergabe mit `handoffFrom` startet eine neue Sitzung mit dem bisherigen Kontext. Mit `carryTranscript: true` zeigt auch die neue Sitzung den bisherigen Verlauf an. Die Auswahl für `model` und `thinking` liefert `GET /coding/models`. Mit `work: {rowID, runID}` gehört die Sitzung zu einer Aufgabe: Hält der Server den Arbeitsbereich, führt er den Stand am Lauf nach und gibt der Sitzung die Based-Werkzeuge. Die Liste nennt mit `place` die dauerhafte Kennung des Servers. |
 | `GET /coding/models?agent=<id>[&refresh=1]` | Modelle und Denkstufen, die die angemeldete CLI anbietet: `{agent, models: [{id, name, description?, efforts?: [{id, name}], effort?}], current, at}`. Der Server startet dafür eine kurze Sitzung ohne Prompt und merkt sich das Ergebnis 30 Minuten; meldet die CLI keine Auswahl, ist die Liste leer |
 | `GET /coding/sessions/:id/events?since=N&wait=ms` | ChatEvents ab N, Long-Poll bis 25 s |
 | `POST /coding/sessions/:id/prompt` `{prompt}` | Turn starten (202; läuft schon einer: 409) |
@@ -814,6 +814,8 @@ Kommandozeile eines Agenten werden abgelehnt. Eigene oder geänderte Agenten: `-
 | `GET /coding/chatgpt`, `GET /coding/claude` | Abo über die CLI auf diesem Rechner: ist Codex mit ChatGPT bzw. Claude Code angemeldet? (`ready`, `summary`, `fix`; Based liest keine Token) |
 | `POST /coding/chatgpt/login`, `POST /coding/claude/login` | Anmeldung des Abos aus der App, nur für den Besitzer, nur wenn noch kein Login da ist. ChatGPT: `start` gibt den Einmal-Code. Claude: `start` gibt die Anmeldeseite von claude.ai (nur `claude.ai/oauth/authorize`), `code` reicht den dort gezeigten Code an `claude auth login` weiter. `poll`, `cancel`. Die CLI speichert das Login selbst; Based sieht kein Token. |
 | `POST /coding/inbox/:id` `{optionId}` | Freigabe beantworten (`null` = abbrechen) |
+| `GET /coding/hosts?since=V&wait=ms` | Agenten in anderen Programmen (Herdr, T3 Code, Orca), nur für den Besitzer: je Programm `{id, enabled, problem?, programs, cannot?, agents}`, Long-Poll auf die Version |
+| `POST /coding/hosts/:id` `{action}` | `enable` (`value`), `start` (`program`, `folder`, `text`, `title`, `worktree`, `work?`), `read`, `send`, `open`, `stop` (je `agent`). Freigaben beantwortet man im Programm |
 | `GET /coding/history`, `GET /coding/history/:tool/:id` | CLI-Verlauf des Server-Rechners (`~/.claude/projects`, `~/.codex/sessions`, nur lesend; Transkript als ChatEvents) |
 | `GET /coding/doctor`, `POST /coding/doctor/:agent/test` | Setup-Doctor: CLIs (Pfad, Version), Login, Befehl zum Beheben; Test = Agent starten + ACP-Handshake |
 

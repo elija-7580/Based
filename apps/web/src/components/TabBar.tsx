@@ -44,7 +44,7 @@ export function routeTitle(r: Route, titles: ReadonlyMap<string, string>): strin
     case "foryou": return "For you";
     case "notifications": return "Notifications";
     case "drive": return "Drive";
-    case "coding": return "Coding agents";
+    case "coding": return "Coding";
     case "library": return "Library";
     case "meetings": return "Meetings";
     case "agent": return "Agent";

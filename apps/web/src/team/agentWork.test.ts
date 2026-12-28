@@ -30,6 +30,12 @@ describe("Agents: Aufgaben in Gruppen", () => {
     expect(ids("a1")).toEqual([["wait"], ["runs", "step"], ["done"]]);
     expect(ids(MAIN_AGENT_ID)).toEqual([["task:q"], [], ["failed"]]);
   });
+  it("ein Programm von außen steht mit Namen und Frage bei allen, nicht beim Hauptagenten", () => {
+    const ask = run("ask", { agentID: MAIN_AGENT_ID, status: "needsYou", external: true, externalAgent: "Codex", result: "Which branch?" });
+    const with_ = { ...snap, runs: [ask] };
+    expect(agentWork(with_, NOW)[0]!.items.find((x) => x.id === "ask")).toMatchObject({ agent: "Codex", note: "Which branch?" });
+    expect(agentWork(with_, NOW, MAIN_AGENT_ID)[0]!.items.map((x) => x.id)).toEqual(["task:q"]);
+  });
   it("hinter dem Titel steht nur, was die Gruppe nicht schon sagt", () => {
     const all = agentWork(snap, NOW).flatMap((g) => g.items);
     expect(Object.fromEntries(all.map((x) => [x.id, [x.tone, x.note]]))).toMatchObject({

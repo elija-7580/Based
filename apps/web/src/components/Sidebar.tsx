@@ -528,7 +528,8 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
   // Sieben Bereiche (Elija 24.12.2026): was zu einem Bereich gehört, steht in seiner Spalte daneben. Nur wo für die
   // Spalte kein Platz ist (Icon-Leiste, schmales Fenster) und für Gäste führt weiter „More“ dorthin.
   const familyMode = !rail && !guest && columnRoom;
-  const layout = shownLayout(navPrefs, { advanced, ai, workspace: !railOnly, pageTree: options.pageTree || guest });
+  // Coding führt „Erweitert“ in der Leiste; über ⌘K oder G K kommt man auch ohne hin, dann steht die Zeile, solange man dort ist.
+  const layout = shownLayout(navPrefs, { advanced: advanced || route.name === "coding", ai, workspace: !railOnly, pageTree: options.pageTree || guest });
   const direct = (id: NavID) => layout.top.includes(id) || layout.footer.includes(id);
   // Home ist die frei gewählte Seite, „Today“ (früher Overview) steht daneben: unter dem einen Eintrag Home, in dessen
   // Spalte. Ist Home ausgeblendet, bleibt die eigene Zeile oben, sonst gäbe es keinen Weg dorthin.
@@ -544,13 +545,15 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
   const secondary: NavEntry[] = [
     ...(["projects", "chat"] as const).filter((id) => listed(id) && orphan(id)).map((id) => entries[id]),
     ...(meetings && orphan("calls") ? [meetings] : []),
-    ...(["customers", "drive", "templates", "graph", "connections", "coding"] as const).filter((id) => listed(id) && orphan(id)).map((id) => entries[id]),
+    ...(["customers", "drive", "templates", "graph", "connections"] as const).filter((id) => listed(id) && orphan(id)).map((id) => entries[id]),
     // For you ist eine Unterseite der Inbox; ist die ausgeblendet, bleibt es hier erreichbar.
     ...(listed("foryou") && !direct("notifications") ? [entries.foryou] : []),
   ];
   // Familie des offenen Bereichs für seine Spalte: der Bereich selbst (wenn er keine eigenen Unterseiten zeigt) und was dazugehört.
   const openChild = AREA_FAMILY.flatMap((f) => f.children).map((id) => (id === "calls" && meetings ? meetings : entries[id])).find((n) => n.active);
-  const openTop = openChild ? areaParent(openChild.id) : [...layout.top, ...layout.footer].find((id) => entries[id].active);
+  const openTop = openChild ? areaParent(openChild.id) : [...layout.top, ...layout.footer].find((id) => entries[id].active)
+    // In den Einstellungen ausgeblendet: Die Spalte nennt trotzdem den Bereich.
+    ?? (entries.coding.active ? "coding" : undefined);
   const familyOf = familyMode ? AREA_FAMILY.find((f) => f.parent === openTop) : undefined;
   const familyRows = (familyOf?.own ? [] : familyOf?.children ?? []).flatMap((id) => (id === "calls" ? (meetings ? [meetings] : []) : listed(id) ? [entries[id]] : []));
   // Die Zeile zurück zum Bereich nur, wenn es ihn auf diesem Kanal und mit diesen Einstellungen gibt.
@@ -560,7 +563,7 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
   const familyHead = !!familyOf && !subFilled && !ownPlaces && navAvailable(familyOf.parent, { advanced, ai });
   // Highlight the parent unless the destination has its own row.
   for (const [child, parent] of [
-    ["drive", "library"], ["graph", "library"], ["templates", "library"], ["customers", "library"], ["coding", "team"], ["projects", "tasks"],
+    ["drive", "library"], ["graph", "library"], ["templates", "library"], ["customers", "library"], ["projects", "tasks"],
     ["calls", "calendar"], ["foryou", "notifications"], ["chat", "team"], ["connections", "settings"],
   ] as const) {
     if (entries[child].active && !direct(child) && (rail || !secondary.some((n) => n.id === child))) entries[parent].active = true;
@@ -801,7 +804,7 @@ export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavi
         </AreaFamily>
       ) : null}
       {openTop ? <AreaName name={entries[openTop].name} /> : null}
-      {familyOf?.parent === "team" ? <LiveState key="team" client={client}>{({ agents }) => <TeamPlaces snap={agents} route={route} onNavigate={onNavigate} lead={familyRows.filter((n) => n.id === "chat").map(plainRow)} rest={familyRows.filter((n) => n.id !== "chat").map(plainRow)} />}</LiveState>
+      {familyOf?.parent === "team" ? <LiveState key="team" client={client}>{({ agents }) => <TeamPlaces snap={agents} route={route} onNavigate={onNavigate} lead={familyRows.filter((n) => n.id === "chat").map(plainRow)} />}</LiveState>
         : familyOf?.parent === "tasks" ? <LiveState key="tasks" client={client}>{({ agents }) => <TasksPlaces snap={agents} route={route} onNavigate={onNavigate} ai={ai} />}</LiveState>
         : calendarPlaces ? <CalendarPlaces route={route} onNavigate={onNavigate} /> : null}
       {familyOf && familyOf.parent !== "team" && !calendarPlaces && (familyRows.length || (familyOf.own && openChild && familyHead)) ? (

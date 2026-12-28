@@ -8,7 +8,7 @@
 // Kein Code übernommen. Rein, ohne DOM.
 import { approvalText } from "@based/brain/home";
 import { askedPage } from "../home/ApprovalDetails.js";
-import { resultLine, retryText, retryWaits, runActivity, needsUser, openToolRequests, agentName, runActorName, MAIN_AGENT_ID, toMs, type AgentSnapshot, type Rec, type RunData, type RunStatus } from "@based/brain";
+import { resultLine, retryText, retryWaits, runActivity, needsUser, openToolRequests, agentName, runActorName, runOwnerID, toMs, type AgentSnapshot, type Rec, type RunData, type RunStatus } from "@based/brain";
 import { elapsed, mainActivity } from "./model.js";
 
 export type BoardColumnID = "needsYou" | "working" | "done" | "failed";
@@ -70,7 +70,7 @@ function ago(ms: number): string {
 
 function card(r: Rec<RunData>, snap: AgentSnapshot, nowMs: number, unread: ReadonlyMap<string, string[]>): BoardCard {
   const d = r.data;
-  const agentID = d.agentID ?? MAIN_AGENT_ID;
+  const agentID = runOwnerID(d);
   const started = toMs(d.startedAt), ended = d.endedAt !== undefined ? toMs(d.endedAt) : undefined;
   const squad = typeof d.squadID === "string" ? snap.squads?.find((q) => q.id === d.squadID)?.name : undefined;
   const plan = typeof d.planID === "string" ? snap.plans?.find((p) => p.id === d.planID)?.name : undefined;
@@ -85,7 +85,7 @@ function card(r: Rec<RunData>, snap: AgentSnapshot, nowMs: number, unread: Reado
     : `Failed · ${ago(nowMs - (ended ?? started))}`;
   const preview =
     d.status === "needsYou" && d.approval ? approvalText(d.approval.name, d.approval.arguments, askedPage(d.approval.arguments))
-    : (d.status === "done" || d.status === "failed" || d.status === "cancelled" || retryWaits(d, nowMs)) && d.result ? resultLine(d.result)
+    : (d.status === "done" || d.status === "failed" || d.status === "cancelled" || (d.external && d.status === "needsYou") || retryWaits(d, nowMs)) && d.result ? resultLine(d.result)
     : resultLine(d.instructions) || (d.status === "failed" ? "No reason given" : "");
   const title = d.title || r.name || "Task";
   // Der Auftrag ist oft nur der Titel noch einmal: dann keine Vorschau

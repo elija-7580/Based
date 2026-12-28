@@ -21,6 +21,7 @@ export function projectBefore(p: Rec<ProjectData>, patch: ProjectPatch): Project
     ...(patch.backgroundTasks !== undefined ? { backgroundTasks: d.backgroundTasks ?? false } : {}),
     ...(patch.permissions !== undefined ? { permissions: d.permissions ?? "" } : {}),
     ...(patch.budgetEUR !== undefined ? { budgetEUR: d.budgetEUR ?? null } : {}),
+    ...(patch.codeFolder !== undefined ? { codeFolder: d.codeFolder ?? "" } : {}),
     ...(patch.contextPages !== undefined ? { contextPages: d.contextPages ?? null } : {}),
   };
 }

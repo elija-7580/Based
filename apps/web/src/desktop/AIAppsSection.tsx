@@ -14,7 +14,7 @@ import { registerSettingsSection, type SettingsSectionProps } from "../screens/s
 import { settingsPageVisible } from "../shell/beta.js";
 import { relative } from "../shell/format.js";
 import { syncConfig } from "../shell/storage.js";
-import { AI_APP_CLIENTS, macSetup, ownMemoryOff, serverSetup, serverTarget, tokenName, whereToPaste, type AIAppClient, type AIAppTarget } from "./aiApps.js";
+import { AI_APP_CLIENTS, macSetup, ownMemoryOff, pasteTarget, serverSetup, serverTarget, tokenName, whereToPaste, type AIAppClient, type AIAppTarget } from "./aiApps.js";
 import { localServer, PLACES } from "./localServer.js";
 import { SemanticSearchSetup } from "./SemanticSearchSetup.js";
 
@@ -67,7 +67,7 @@ function CopyAddress({ label, hint, address, testID, serverURL }: { serverURL?: 
 }
 
 /** Eine Zeile je Client: Name, wo man es einfügt, „Copy setup“; darunter das kopierte Schnipsel. */
-function ClientRows({ make, disabled }: { make: (c: AIAppClient) => Promise<string>; disabled: boolean }) {
+function ClientRows({ target, make, disabled }: { target: AIAppTarget; make: (c: AIAppClient) => Promise<string>; disabled: boolean }) {
   const [shown, setShown] = useState<{ client: AIAppClient; text: string; copied: boolean }>();
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState<AIAppClient>();
@@ -88,13 +88,13 @@ function ClientRows({ make, disabled }: { make: (c: AIAppClient) => Promise<stri
     <Lines gap={3} testID="ai-apps-clients">
       {AI_APP_CLIENTS.map((c) => (
         <Lines key={c.id} gap={2}>
-          <Row label={c.name} icon={<ModelLogo model={c.id} />} hint={whereToPaste(c.id)}>
+          <Row label={c.name} icon={<ModelLogo model={c.id} />} hint={whereToPaste(c.id, target)}>
             <BasedButton label="Copy setup" ariaLabel={`Copy setup for ${c.name}`} disabled={disabled || busy !== undefined} busy={busy === c.id} onClick={() => void run(c.id)} />
           </Row>
           {shown?.client === c.id ? (
             <Lines gap={1} testID={`ai-apps-setup-${c.id}`}>
               <Snippet>{shown.text}</Snippet>
-              <Note>{shown.copied ? `Copied. Paste it into ${c.name}.` : "Select the text above and copy it."}</Note>
+              <Note>{shown.copied ? `Copied. Paste it into ${pasteTarget(c.id, target)}.` : "Select the text above and copy it."}</Note>
               {ownMemoryOff(c.id) ? <Note>{ownMemoryOff(c.id)}</Note> : null}
             </Lines>
           ) : null}
@@ -140,7 +140,7 @@ function MacTarget() {
         {s.cli.installed ? null : <BasedButton label="Install…" disabled={s.cli.busy} onClick={() => void ls.installCli()} />}
       </Row>
       {s.cli.message ? <Note>{s.cli.message}</Note> : null}
-      <ClientRows disabled={!s.cli.installed} make={async (c) => macSetup(c, command)} />
+      <ClientRows target="mac" disabled={!s.cli.installed} make={async (c) => macSetup(c, command)} />
       {s.status === "running" && s.url ? <LocalMcpAddress url={s.url} inDialog /> : null}
     </Lines>
   );
@@ -309,7 +309,7 @@ function ServerApps({ target, command, missing }: { target: Target; command: str
         <BasedButton label="Edit access" disabled={!names} onClick={() => setEdit("new")} />
       </Row>
       <Note>Copy setup creates a separate token per app. They cannot sync the workspace or administer the server.</Note>
-      <ClientRows disabled={!names} make={make} />
+      <ClientRows target="server" disabled={!names} make={make} />
       {tokens.length > 0 ? (
         <Lines gap={2} testID="ai-apps-tokens">
           <Note>Apps and devices with their own token</Note>
@@ -339,7 +339,7 @@ function ConnectAIAppsDialogContent({ open, onClose, onOpenSync, initialTarget }
     return initialTarget ?? (serverTarget(syncConfig.get(), local.url) ? "server" : "mac");
   });
   return (
-    <BasedDialog open={open} onClose={onClose} title="Connect AI apps" subtitle="Use Based from Claude Code, Claude Desktop, Cursor or Codex." width={640} testID="ai-apps-dialog"
+    <BasedDialog open={open} onClose={onClose} title="Connect AI apps" subtitle="Use Based from Claude Code, Claude Desktop, Cursor, Codex or OpenCode." width={640} testID="ai-apps-dialog"
       actions={<BasedButton label="Done" variant="primary" onClick={onClose} />}>
       <BasedSwitcher label="Where Based runs for the app" items={TARGETS} value={target} onChange={(v) => setTarget(v as AIAppTarget)} testID="ai-apps-target" />
       {target === "mac" ? <MacTarget /> : <ServerTarget onOpenSync={onOpenSync} />}
@@ -354,7 +354,7 @@ function AIAppsSection({ navigate }: SettingsSectionProps) {
   const local = useSyncExternalStore(ls.subscribe, ls.getState);
   return (
     <Group>
-      <Row label="Claude Code, Claude Desktop, Cursor, Codex"
+      <Row label="Claude Code, Claude Desktop, Cursor, Codex, OpenCode"
         hint={`Apps read and edit this workspace through the Based MCP server.${rules ? " Writing follows the permission rules under Agents." : ""}`}>
         <BasedButton label="Connect…" variant="primary" onClick={() => setOpen(true)} />
       </Row>
