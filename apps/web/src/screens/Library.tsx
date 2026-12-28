@@ -13,7 +13,7 @@ import { LibraryTypes } from "./LibraryTypes.js";
 import { AreaActions } from "../shell/AreaActions.js";
 import { useListPreference } from "../shell/batchSelection.js";
 import { useAreaSidebarShown } from "../shell/areaSidebar.js";
-import { LibraryTabs } from "../components/LibraryTabs.js";
+import { LibraryTabs, type LibraryPlace } from "../components/LibraryTabs.js";
 import { IconView } from "@based/editor";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
@@ -91,7 +91,7 @@ interface Props {
   /** BSD-281: Reiter Pages/Graph. */
   /** Legt eine Seite in „Private“ an und öffnet sie (Kopfzeile, Taste N). */
   onNewPage?: () => void;
-  onSwitch?: (to: "drive" | "customers" | "library" | "graph" | "meetings" | "apps") => void;
+  onSwitch?: (to: "drive" | LibraryPlace) => void;
 }
 
 export const Library = guarded("Library", LibraryContent);

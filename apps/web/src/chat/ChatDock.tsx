@@ -1,12 +1,14 @@
 // BSD-159: ⌘J öffnet den Chat als rechtes Panel (Breite ziehbar, gemerkt) bzw. schließt es; „Open as page“ zeigt
 // ihn als Vollseite (Route #chat). Die Chat-Liste hält der Store-Worker aktuell (`chats`-Ereignis).
 import { guarded } from "../shell/ViewBoundary.js";
-import type { ChatInfo } from "@based/brain";
+import { MAIN_CONVERSATION, type ChatInfo } from "@based/brain";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { History, Route } from "../shell/router.js";
 import { useIsPhone } from "../phone/usePhoneLayout.js";
 import type { StoreClient } from "../worker/client.js";
+import { AgentButton } from "./AgentButton.js";
 import { dockWidth, sidebarSpace, useChatDock } from "./dockLayout.js";
+import { mainInPanel, setMainInPanel } from "./panel.js";
 import { chatController, onOpenChatPanel, openChatPanel, restoreLastChat, setChatPanelOpen } from "./runtime.js";
 import { openOverlay } from "@based/ui/native";
 // BSD-280: die Chat-Ansicht (Markdown, Code) erst laden, wenn der Chat aufgeht – nicht im Start-Bundle.
@@ -47,6 +49,10 @@ function useChats(client: StoreClient): readonly ChatInfo[] {
   }, [client, state.ready, state.chats]);
   return state.chats ?? [];
 }
+
+const onMain = (r: Route) => r.name === "chat" && r.id === MAIN_CONVERSATION;
+/** Was das Panel zeigt, als ganze Seite. */
+const fullSize = (): Route => (mainInPanel() ? { name: "chat", id: MAIN_CONVERSATION } : { name: "chat" });
 
 export const ChatDock = guarded("ChatDock", ChatDockContent);
 function ChatDockContent({ client, history, route }: { client: StoreClient; history: History; route: Route }) {
@@ -97,8 +103,8 @@ function ChatDockContent({ client, history, route }: { client: StoreClient; hist
       if (mod && e.shiftKey && !e.altKey && e.key.toLowerCase() === "j") {
         e.preventDefault();
         // Das Panel kennt nur den allgemeinen Chat: aus dem Chat eines Projekts ginge sonst ein fremdes Gespräch auf.
-        if (onPage) { if (!(route.name === "chat" && route.projectID)) setOpenSaved(true); history.leaveArea("chat"); }
-        else { setOpenSaved(false); history.navigate({ name: "chat" }); }
+        if (onPage) { if (!(route.name === "chat" && route.projectID)) { setMainInPanel(onMain(route)); setOpenSaved(true); } history.leaveArea("chat"); }
+        else { setOpenSaved(false); history.navigate(fullSize()); }
       }
     };
     window.addEventListener("keydown", onKey);
@@ -130,7 +136,9 @@ function ChatDockContent({ client, history, route }: { client: StoreClient; hist
     write(WIDTH_KEY, String(v));
   };
 
-  if (onPage || phone || !open) return null;
+  if (onPage || phone) return null;
+  // Geschlossen steht an seiner Stelle der Knopf zum Hauptagenten, auf jeder Seite (Elijá, 28.12.2026).
+  if (!open) return <AgentButton client={client} onOpen={() => { setMainInPanel(true); setOpenSaved(true); }} />;
   return (
     <aside className="chat-dock" style={{ width: shown }} data-testid="chat-dock" data-floating={floats || undefined}>
       <div
@@ -156,7 +164,7 @@ function ChatDockContent({ client, history, route }: { client: StoreClient; hist
         }}
       />
       <Suspense fallback={<div className="screen-loading" role="status" aria-label="Loading chat" />}>
-        <ChatView client={client} controller={controller} chats={chats} onImport={() => client.chatImportLegacy().then((r) => r.length)} mode="panel" quiet={!asked} onClose={() => setOpenSaved(false)} onToggleMode={() => { setOpenSaved(false); history.navigate({ name: "chat" }); }} />
+        <ChatView client={client} controller={controller} chats={chats} onImport={() => client.chatImportLegacy().then((r) => r.length)} mode="panel" quiet={!asked} onClose={() => setOpenSaved(false)} onToggleMode={() => { setOpenSaved(false); history.navigate(fullSize()); }} />
       </Suspense>
     </aside>
   );
@@ -171,7 +179,7 @@ function ChatPageContent({ client, history, route = history.route }: { client: S
   return (
     <Suspense fallback={<div className="screen-loading" role="status" aria-label="Loading chat" />}>
       {projectID ? <ProjectChat key={projectID} client={client} history={history} projectID={projectID} /> :
-        <ChatView client={client} controller={controller} chats={chats} onImport={() => client.chatImportLegacy().then((r) => r.length)} mode="page" history={history} onToggleMode={() => { openChatPanel(); history.leaveArea("chat"); }} />}
+        <ChatView client={client} controller={controller} chats={chats} onImport={() => client.chatImportLegacy().then((r) => r.length)} mode="page" history={history} onToggleMode={() => { openChatPanel(onMain(route)); history.leaveArea("chat"); }} />}
     </Suspense>
   );
 }

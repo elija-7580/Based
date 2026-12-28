@@ -5,7 +5,11 @@
 <plist version="1.0">
 <dict>
   <key>NSMicrophoneUsageDescription</key>
-  <string>Based records ideas and meetings you start. With sync on, recordings are also saved on your own server.</string>
+  <string>Based uses the microphone to dictate messages and record ideas and meetings. With sync on, idea and meeting recordings are also saved on your own server.</string>
+  <!-- Diktieren im Chat: Die Spracherkennung der WebView braucht neben dem Mikrofon diese zweite Freigabe. Fehlt der
+       Satz, lehnt WebKit ohne Rückfrage ab (SpeechRecognitionPermissionManager, 28.12.2026). -->
+  <key>NSSpeechRecognitionUsageDescription</key>
+  <string>Based turns your dictation into a draft message for you to review. Audio may be sent to Apple for speech recognition.</string>
   <key>NSAudioCaptureUsageDescription</key>
   <string>Based records the other participants of a call for meeting notes when you choose to include system audio.</string>
   <!-- Etappe 1 (12.12.2026): Links based://<art>/<id> öffnen Based Next (lib.rs, RunEvent::Opened). -->

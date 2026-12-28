@@ -22,6 +22,9 @@ export interface Conversation {
   detail?: string | undefined;
   /** Adresse des Dings (`based://mail/<thread>`); ohne: nur Anzeige. */
   link?: string | undefined;
+  /** Mail: ungelesen; nur in „Gesendet“ gefunden, also von dir. */
+  unread?: boolean;
+  sent?: boolean;
   /** Liegt in der Zukunft (Termin). */
   upcoming?: boolean;
   /** Kennung des Termins: ein Klick öffnet genau ihn. */
@@ -120,7 +123,7 @@ export const mailAdapter: ConversationAdapter = {
         // Absender stehen in `participants`; in „Gesendet“ ist das man selbst, dort reicht der Treffer der Suche
         if (seen.has(t.id) || (folder !== "sent" && !t.participants.some((p) => p.address.toLowerCase() === address))) continue;
         seen.add(t.id);
-        out.push({ atMs: t.date, channel: "mail", title: t.subject || "(no subject)", detail: t.snippet, link: objectLink({ type: "mail", id: t.id }) });
+        out.push({ atMs: t.date, channel: "mail", title: t.subject || "(no subject)", detail: t.snippet, link: objectLink({ type: "mail", id: t.id }), ...(t.unread ? { unread: true } : {}), ...(folder === "sent" ? { sent: true } : {}) });
       }
     }
     return out;

@@ -27,7 +27,7 @@ export interface NativeGraphProps {
   kinds: readonly GraphEdgeKind[]; connectedOnly: boolean; focus: string | undefined; depth: number;
   query: string; matches: readonly GraphNode[]; selected: string | undefined; visit: number; fit: number; goal: { id: string; rev: number } | undefined;
   favorites: readonly string[]; readOnly: boolean;
-  onArea?: ((to: "library" | "customers" | "graph" | "meetings" | "apps") => void) | undefined;
+  onArea?: ((to: "library" | "customers" | "graph" | "meetings" | "templates" | "apps") => void) | undefined;
   onSelect: (id: string | undefined) => void; /** Wählt und rückt in die Mitte. */ onShow: (id: string) => void; onOpen: (id: string) => void; onAround: (id: string | undefined) => void;
   onQuery: (text: string) => void; onFull: (full: boolean) => void; onSection: (id: string) => void; /** Schaltet um, was dann gilt: Zwei Tipps können vor dem nächsten Bild kommen. */ onConnected: () => void; onKind: (kind: GraphEdgeKind) => void;
   onDepth: (depth: number) => void; onArrange: () => void; onClear: () => void; onRetry: () => void;

@@ -1,6 +1,6 @@
 // Formular-Ansicht (Notion „Forms“) aus Astryx-Formkomponenten. Zwei Modi: „Edit form“ (Fragen aus den Properties
 // ein-/ausblenden, ordnen, Pflicht, Hilfetext, Titel/Beschreibung) und „Fill out“ (ausfüllen, absenden → neue Zeile).
-// Logik und Speicherformat: @based/database-ui logic/form.ts.
+// Logik und Speicherformat: @based/core store/forms.ts. Öffentlicher Link: FormShare.tsx.
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -24,7 +24,9 @@ import {
 } from "@based/database-ui";
 import { Icon } from "../icons.js";
 import "./form.css";
-import { BasedSwitcher } from "@based/ui/astryx";
+import { BasedButton, BasedSwitcher } from "@based/ui/astryx";
+import { isGuest } from "../shell/guest.js";
+import { FormShare } from "./FormShare.js";
 
 /** Eingabe, die lokal tippt und an den Store schreibt (ohne dass Store-Echos den Cursor springen lassen). Beim Verlassen endet
  *  das Tippen: Dann gilt wieder der Stand des Stores, auch was inzwischen woanders geändert wurde. */
@@ -155,14 +157,19 @@ function Filler({ p }: { p: FormRenderProps }) {
 
 export function FormView(p: FormRenderProps) {
   const [mode, setMode] = useState<"edit" | "fill">(p.locked ? "fill" : "edit");
+  const [sharing, setSharing] = useState(false);
   const shown = p.locked || p.fill ? "fill" : p.fill === false ? "edit" : mode;
   return (
     <div className="db-form-scroll">
     <div className="db-form" data-testid="form-view" data-mode={shown}>
-      {!p.locked && p.fill === undefined && (
-        <BasedSwitcher label="Form mode" value={shown} onChange={(v) => setMode(v === "fill" ? "fill" : "edit")}
-          items={[{ id: "edit", label: "Edit form" }, { id: "fill", label: "Fill out" }]} />
-      )}
+      <div className="db-form-head">
+        {!p.locked && p.fill === undefined && (
+          <BasedSwitcher label="Form mode" value={shown} onChange={(v) => setMode(v === "fill" ? "fill" : "edit")}
+            items={[{ id: "edit", label: "Edit form" }, { id: "fill", label: "Fill out" }]} />
+        )}
+        {!isGuest() && <span className="db-form-head-share"><BasedButton label="Share form" expanded={sharing} onClick={() => setSharing((on) => !on)} /></span>}
+      </div>
+      {sharing && <FormShare viewID={p.view.id} />}
       {shown === "edit" ? <Editor p={p} /> : <Filler key={p.view.id} p={p} />}
     </div>
     </div>

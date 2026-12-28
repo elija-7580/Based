@@ -29,7 +29,7 @@ async function open(page: Page, hash = "#connections") {
   await expect(page.getByTestId("connection-offer").first()).toBeVisible();
 }
 
-const CONTACT_OFFERS = ["Gmail", "Google Contacts", "iCloud Mail and Calendar", "iCloud Contacts", "Infomaniak Contacts"];
+const CONTACT_OFFERS = ["Gmail", "Google Contacts", "iCloud Mail and Calendar", "iCloud Contacts", "Outlook Contacts", "Infomaniak Contacts", "Fastmail Mail and Calendar", "Fastmail Contacts", "Other contacts account"];
 const offers = (page: Page) => page.getByTestId("connection-offer");
 const names = (page: Page) => offers(page).evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
 const search = (page: Page) => page.getByRole("searchbox", { name: "Search connections" });
@@ -71,11 +71,12 @@ test("Suche „Google“: sechs Einträge, die sagen, was sie verbinden; der Lin
 test("Dieselbe Ordnung für jeden Anbieter: Gruppen zuerst, Namen = Anbieter + Teil, Teil-Filter", async ({ page }) => {
   await open(page);
   const groups = page.getByTestId("connections-provider");
-  expect(await groups.evaluateAll((els) => els.map((e) => e.getAttribute("data-provider")))).toEqual(["google", "icloud", "infomaniak", "fastmail"]);
+  expect(await groups.evaluateAll((els) => els.map((e) => e.getAttribute("data-provider")))).toEqual(["google", "icloud", "microsoft", "infomaniak", "fastmail"]);
   const inGroup = (id: string) => page.locator(`[data-testid=connections-provider][data-provider=${id}] [data-testid=connection-offer]`).evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
   expect(await inGroup("icloud")).toEqual(["iCloud Mail and Calendar", "iCloud Contacts", "iCloud calendar link"]);
   expect(await inGroup("infomaniak")).toEqual(["Infomaniak Mail", "Infomaniak Calendar", "Infomaniak Contacts"]);
-  expect(await inGroup("fastmail")).toEqual(["Fastmail Mail and Calendar"]);
+  expect(await inGroup("fastmail")).toEqual(["Fastmail Mail and Calendar", "Fastmail Contacts"]);
+  expect(await inGroup("microsoft")).toEqual(["Outlook Contacts"]);
   // Die Menüs „Apple services“ / „Google services“ über der Liste gibt es nicht mehr: ein Weg, nicht zwei.
   await expect(page.getByRole("button", { name: "Google services" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Apple services" })).toHaveCount(0);
@@ -131,7 +132,7 @@ test("Tasten: aus der Suche in die Liste, Enter öffnet, Esc schließt und leert
   await expect(page.getByTestId("connections-keys")).toContainText("move");
   await expect(page.getByTestId("connections-keys")).toContainText("open");
   await search(page).fill("fastmail");
-  await expect(offers(page)).toHaveCount(1);
+  await expect(offers(page)).toHaveCount(2);
   await page.keyboard.press("ArrowDown");
   const row = page.locator('[data-row="add:account:fastmail"]');
   await expect(row).toHaveAttribute("aria-current", "true");

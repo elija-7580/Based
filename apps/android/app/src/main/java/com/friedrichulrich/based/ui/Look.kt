@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -107,7 +108,9 @@ val palette: Palette @Composable @ReadOnlyComposable get() = LocalPalette.curren
 
 /** The sizes of Based on the phone. They follow the text size of the system. */
 object Type {
-    private fun of(size: Int, line: Int, weight: FontWeight = FontWeight.Normal) = TextStyle(fontSize = size.sp, lineHeight = line.sp, fontWeight = weight)
+    /** The words of Based are English, whatever the phone speaks: on an Arabic one "Share…" stood there as "…Share". What someone
+     *  wrote goes by its own first letter. */
+    private fun of(size: Int, line: Int, weight: FontWeight = FontWeight.Normal) = TextStyle(fontSize = size.sp, lineHeight = line.sp, fontWeight = weight, textDirection = TextDirection.ContentOrLtr)
     val huge = of(32, 38, FontWeight.Bold)
     val title = of(28, 34, FontWeight.Bold)
     val head = of(22, 28, FontWeight.Bold)

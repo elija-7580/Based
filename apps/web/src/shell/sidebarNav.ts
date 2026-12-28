@@ -8,7 +8,7 @@ import { CHANNEL, commandVisible, type Channel } from "./beta.js";
 import { guestAllowsCommand } from "./guestScope.js";
 import type { Route } from "./router.js";
 
-export type NavID = "search" | "home" | "chat" | "tasks" | "projects" | "calendar" | "team" | "connections" | "mail" | "calls" | "customers" | "coding" | "graph" | "library" | "trash" | "settings" | "foryou" | "notifications" | "drive" | "apps";
+export type NavID = "search" | "home" | "chat" | "tasks" | "projects" | "calendar" | "team" | "connections" | "mail" | "calls" | "customers" | "coding" | "graph" | "library" | "trash" | "settings" | "foryou" | "notifications" | "drive" | "templates" | "apps";
 
 export interface NavDef {
   id: NavID;
@@ -50,7 +50,10 @@ export const NAV: readonly NavDef[] = [
   { id: "drive", name: "Drive", home: "none", jump: "v" },
   { id: "apps", name: "Apps", home: "none" },
   { id: "graph", name: "Graph", home: "none", jump: "g" },
-  { id: "coding", name: "Coding", home: "none", jump: "k" },
+  { id: "templates", name: "Templates", home: "none" },
+  // Ein eigener Bereich, sobald der erweiterte Agenten-Modus an ist (Elijá 28.12.2026: „bei Coding draufgegangen, aber
+  // dann öffnet sich der Agents-Tab“). Vorher stand er in der Spalte von Agents.
+  { id: "coding", name: "Coding", home: "top", jump: "k" },
 ];
 
 /**
@@ -60,8 +63,8 @@ export const NAV: readonly NavDef[] = [
 export const AREA_FAMILY: readonly { parent: NavID; label: string; children: readonly NavID[]; /** Der Bereich listet sie selbst in seiner Spalte; von dort führt nur die Zeile zurück. */ own?: true }[] = [
   { parent: "tasks", label: "Tasks", children: ["projects"] },
   { parent: "calendar", label: "Calendar", children: ["calls"], own: true },
-  { parent: "team", label: "Agents", children: ["chat", "coding"] },
-  { parent: "library", label: "Pages", children: ["customers", "drive", "apps", "graph"] },
+  { parent: "team", label: "Agents", children: ["chat"] },
+  { parent: "library", label: "Pages", children: ["customers", "drive", "apps", "templates", "graph"] },
 ];
 /** Der Eintrag der Leiste, zu dem ein Bereich gehört (er selbst, wenn er dort steht). */
 export const areaParent = (id: NavID): NavID =>
@@ -148,7 +151,7 @@ export function navLayout(prefs: NavPrefs, opts: NavOpts): NavLayout {
   const footer = NAV.filter((n) => (n.home === "footer" || lowered.includes(n.id)) && shown(n.id) && !top.includes(n.id)).map((n) => n.id);
   // Keep destinations in place when the user folds the sidebar. Search moves
   // into the quick actions on expansion without losing its saved rail position.
-  const order: NavID[] = ["home", "notifications", "tasks", "calendar", "mail", "team", "library"];
+  const order: NavID[] = ["home", "notifications", "tasks", "calendar", "mail", "team", "coding", "library"];
   const visible = (id: NavID) => !opts.workspace || id !== "search";
   return {
     top: sorted(top.filter(visible), prefs.order?.length ? prefs.order : order),
@@ -224,7 +227,7 @@ export function hideNav(prefs: NavPrefs, id: NavID): NavPrefs {
   return { pinned: without(prefs.pinned, id), hidden: [...without(prefs.hidden, id), id], ...keep(prefs, without(prefs.lowered, id)) };
 }
 
-/** Wieder zeigen: an seinem Stammplatz, bzw. oben angepinnt, wenn er keinen hat (Graph, Coding). */
+/** Wieder zeigen: an seinem Stammplatz, bzw. oben angepinnt, wenn er keinen hat (Graph). */
 export function showNav(prefs: NavPrefs, id: NavID): NavPrefs {
   const next: NavPrefs = { pinned: prefs.pinned, hidden: without(prefs.hidden, id), ...keep(prefs, prefs.lowered ?? []) };
   return NAV.find((n) => n.id === id)?.home === "none" ? pinNav(next, id) : next;
@@ -278,6 +281,7 @@ export const NAV_COMMANDS: readonly NavCommand[] = [
   { id: "drive", label: "Drive", keywords: ["files", "pdf", "documents", "folders", "upload"] },
   { id: "coding", label: "Coding", keywords: ["code", "agent", "terminal"] },
   { id: "graph", label: "Graph", keywords: ["links", "map"] },
+  { id: "templates", label: "Templates", keywords: ["starter", "gallery", "examples"] },
   { id: "meetings", label: "Meetings", keywords: ["meeting notes", "calls", "recordings", "transcripts", "voice notes", "summaries"] },
   { id: "meeting", label: "New meeting", keywords: ["meeting", "notes", "record", "transcribe"] },
   { id: "library", label: "Library", keywords: ["all pages", "pages", "databases"] },

@@ -18,6 +18,7 @@ import { busyRoutines, causeOf, routineInstructions } from "./routines.js";
 import { BUDGET_BUSY, budgetForceLow, budgetLevel, projectSpentThisMonth, scheduleBudgetStop } from "./budget.js";
 import type { AgentReplays } from "./replay.js";
 import { autoRetry, interruptedText, retryWaits } from "./recovery.js";
+import { busyConversations, CONVERSATION_RESULT_CHARS, CONVERSATION_SYSTEM, conversationHistory, inConversation, isConversationTurn, MAIN_CONVERSATION, START_BACKGROUND_TASK, type ConversationEntry } from "./conversation.js";
 import { meteredEngine } from "./meteredEngine.js";
 import { alwaysAsks, globMatch, mustAsk, Permissions, touchedPages } from "./permissions.js";
 import { basedTool, toolOf } from "../tools/toolNames.js";
@@ -71,6 +72,8 @@ export interface AgentRunBackend {
   plans?(): Promise<Rec<AgentPlanData>[]>;
   /** Agenten-Graph: Kontext-Paket des Laufs (Seiten des Projekts bzw. Plan-Knotens als Text), siehe AgentStore.contextPack. */
   contextPack?(runID: string): Promise<string>;
+  /** Das Gespräch mit dem Hauptagenten: der Verlauf, den eine Nachricht mitbekommt. Ohne: jede steht für sich. */
+  conversation?(): Promise<ConversationEntry[]>;
   /** Update auf die Projektseite (Hauptagent schreibt Ergebnisse ins Projekt). */
   projectUpdate?(projectID: string, markdown: string, runID: string): Promise<void>;
 }
@@ -312,7 +315,16 @@ export class AgentRunner {
     });
     // Je Routine höchstens ein Lauf zur Zeit; ein wartender belegt keinen Platz, den ein anderer nutzen könnte.
     const busy = busyRoutines(runs, this.now());
-    const ready = queued.filter(({ data }) => {
+    // Im Gespräch antwortet der Hauptagent der Reihe nach, sonst fehlte der nächsten Nachricht die Antwort davor. Wer
+    // gerade schreibt, wartet nicht auf Hintergrundarbeit: seine Nachricht kommt zuerst dran und hat einen eigenen Platz.
+    const talking = busyConversations(runs, this.now());
+    const turns = queued.filter(({ data }) => isConversationTurn(data));
+    const ready = [...turns, ...queued.filter((r) => !turns.includes(r))].filter(({ data }) => {
+      if (isConversationTurn(data)) {
+        if (talking.has(MAIN_CONVERSATION)) return false;
+        talking.add(MAIN_CONVERSATION);
+        return true;
+      }
       if (!data.scheduleID) return true;
       if (busy.has(data.scheduleID)) return false;
       busy.add(data.scheduleID);
@@ -322,7 +334,7 @@ export class AgentRunner {
     // Projekt, Agent noch nicht abgeglichen), hält die dahinter nicht auf.
     let taken = 0;
     for (const r of ready) {
-      if (this.stopped || this.running.size + this.claiming.size >= (this.o.concurrency ?? 2)) break;
+      if (this.stopped || this.running.size + this.claiming.size >= (this.o.concurrency ?? 2) + (isConversationTurn(r.data) ? 1 : 0)) break;
       const work = await this.take(r.id);
       if (!work) continue;
       taken += 1;
@@ -407,6 +419,7 @@ export class AgentRunner {
       if (!saved) abort.abort();
       return saved;
     };
+    let showing: ReturnType<typeof setTimeout> | undefined;
     const renew = setInterval(() => {
       void update({ lease: { owner: this.owner, until: fromMs(this.now()) + 300 } }).catch(() => abort.abort());
     }, 60_000);
@@ -590,6 +603,10 @@ export class AgentRunner {
       }
       // Ihre Ergebnisse stehen gleich im Auftrag (`dependencyContext`).
       if (before.some((d) => startsForeign(d.data))) await noteForeign();
+      // Eine Nachricht im Gespräch kennt, was davor gesagt wurde, auch von anderen Geräten (conversation.ts).
+      const turnOfTalk = isConversationTurn(run.data);
+      const talk = turnOfTalk && b.conversation && !memoriesResume ? await conversationHistory(await b.conversation(), runID, b.chatLoad?.bind(b)) : undefined;
+      if (talk?.foreign) await noteForeign();
       const agentID = run.data.agentID ?? MAIN_AGENT_ID;
       // Die ganze Vergangenheit nur lesen, wenn eine Grenze gesetzt ist, die daran gemessen wird.
       const limited = main.monthlyBudgetEUR !== undefined || main.dailyTokenBudget !== undefined || project?.data.budgetEUR !== undefined || !!run.data.planID;
@@ -622,7 +639,7 @@ export class AgentRunner {
         : resume
         ? `The user approved ${resume.name} once. Run the pending call with exactly this input: ${JSON.stringify(resume.arguments)}. Then finish the task. Do not repeat completed actions.`
         : run.data.instructions ?? run.name;
-      events.push({ type: "userMessage", text: prompt, at: this.now(), agentPrompt: true });
+      events.push({ type: "userMessage", text: prompt, at: this.now(), ...(turnOfTalk && !resume ? {} : { agentPrompt: true }) });
       let cost = run.data.costEUR, final = "", failed: string | undefined;
       const meter = meteredEngine(engine, (patch) => update(patch), async (addUsage, _model, settled) => {
         const updated = await update({ addUsage, ...(settled ? { reserveUSD: null } : {}) });
@@ -631,12 +648,21 @@ export class AgentRunner {
       });
       const pack = b.contextPack ? await b.contextPack(runID).catch(() => "") : "";
       const graph = [dependencyContext(run.data, runsByID(before)), pack].filter(Boolean).join("\n");
-      const instructions = [SUBAGENT_SYSTEM, typeof run.data.system === "string" ? run.data.system : "", project ? `Project: ${project.name}${project.data.goal ? ` — goal: ${project.data.goal}` : ""}` : "", graph].filter(Boolean).join("\n");
-      const history = prior.length ? historyFromEvents(prior) : undefined;
+      const instructions = [turnOfTalk ? CONVERSATION_SYSTEM : SUBAGENT_SYSTEM, typeof run.data.system === "string" ? run.data.system : "", project ? `Project: ${project.name}${project.data.goal ? ` — goal: ${project.data.goal}` : ""}` : "", graph].filter(Boolean).join("\n");
+      const past = [...(talk?.messages ?? []), ...(prior.length ? historyFromEvents(prior) : [])];
+      const history = past.length ? past : undefined;
       // Zeitachse des Laufs (Multica-Abgleich): fertige Ereignisse tragen ihre Uhrzeit (`at`, ms seit 1970; zusätzliches
       // Feld, die Ereignisse sind „loose“). Nach jedem Werkzeug-Ergebnis wird das Transkript gesichert, damit die
       // Lauf-Seite die Schritte schon während des Laufs zeigt (höchstens alle zwei Sekunden).
       let savedAt = 0;
+      // Höchstens einmal je Sekunde, aber immer auch das Letzte: Danach denkt der Agent vielleicht lange nach oder wartet auf ein Ja.
+      const showSoon = () => {
+        showing ??= setTimeout(() => {
+          showing = undefined;
+          savedAt = Date.now();
+          void b.chatSave(chat.id, 0, transcript()).catch(() => undefined);
+        }, Math.max(0, savedAt + 1000 - Date.now()));
+      };
       const request = { prompt, system: instructions, ...(history ? { history } : {}) };
       const capture = this.o.replays?.capture(runID, meter.engine, request);
       const active = capture?.engine ?? meter.engine;
@@ -653,6 +679,8 @@ export class AgentRunner {
         for await (const raw of runTurn(turn, asked, abort.signal)) {
           if (expired) return;
           if (deferred && !abort.signal.aborted && (raw.type === "failed" || raw.type === "result")) break;
+          // Jede Antwort im Gespräch ist beim Abo eine neue Sitzung; das ist hier nichts, was der Nutzer lesen muss.
+          if (turnOfTalk && raw.type === "notice" && raw.text.startsWith("Started a new ")) continue;
           if (!finishing) capture?.push(raw);
           const e = STAMPED.has(raw.type) ? ({ ...raw, at: this.now() } as typeof raw) : raw;
           events.push(e);
@@ -670,7 +698,9 @@ export class AgentRunner {
               pause?.abort();
             }
           }
-          if (e.type === "toolResult" && this.now() - savedAt >= 2000) {
+          // Im Gespräch liest jemand mit, während die Antwort entsteht, auch auf einem anderen Gerät.
+          if (turnOfTalk) showSoon();
+          else if (e.type === "toolResult" && this.now() - savedAt >= 2000) {
             savedAt = this.now();
             void b.chatSave(chat.id, 0, transcript()).catch(() => undefined);
           }
@@ -680,6 +710,8 @@ export class AgentRunner {
         if (finishing || expired || staleApproval || invalidApproval || uncertain || claimed || deferred || failed !== undefined || abort.signal.aborted
           || memoriesResume || preApproved?.server || meter.state.refusal || plan.steps.length || !lacksResult(final)) break;
         if (runPages(transcript()).some((p) => p.created)) break;
+        // „Ich sehe mir das an“ ist im Gespräch eine ganze Antwort, wenn die Arbeit daneben schon begonnen hat.
+        if (turnOfTalk && final.trim() && transcript().some((e) => e.type === "toolUse" && typeof e.name === "string" && toolOf(e.name, e.input as JSONValue).tool === START_BACKGROUND_TASK)) break;
         // Kein Text, aber etwas geändert: die Arbeit ist getan, wie bisher.
         if (!final.trim() && (await this.run(runID))?.data.writeAttempt) break;
         finishing = true;
@@ -720,7 +752,7 @@ export class AgentRunner {
       const answer = (page?.text ?? final).trim();
       const summary = run.data.taskRowID && answer.length > 20_000
         ? answer.slice(0, 19_900) + "\n\nFull response in run chat " + chat.id
-        : answer.slice(0, run.data.taskRowID ? 20_000 : 280);
+        : answer.slice(0, run.data.taskRowID ? 20_000 : inConversation(run.data) ? CONVERSATION_RESULT_CHARS : 280);
       // Nach der Freigabe der Merksätze bleibt das Ergebnis der eigentlichen Arbeit stehen.
       const earlier = memoriesResume && typeof run.data.result === "string" && run.data.result ? run.data.result : undefined;
       const result = earlier !== undefined
@@ -759,6 +791,7 @@ export class AgentRunner {
       await b.updateRun(runID, { requireOwner: this.owner, ...(current ? this.outcome(current.data, message) : { status: "failed" as const, result: message }), durationMs: Math.max(0, this.now() - started), lease: null }).catch(() => undefined);
     } finally {
       clearTimeout(timer);
+      clearTimeout(showing);
       clearInterval(renew);
       this.running.delete(runID);
       for (const a of this.approvals.filter((x) => x.runID === runID)) a.resolve(false);

@@ -41,8 +41,7 @@ test("Herdr worktrees are already ignored when the local socket receives worktre
     git("add", "-A");
     git("commit", "-qm", "fixture");
     await new Promise<void>(resolve => server.listen(socketPath, resolve));
-    await api.act({ action: "enable", value: true });
-    await api.act({ action: "start", kind: "codex", cwd, worktree: true, task: "a", text: "Check" });
+    await api.start({ program: "codex", folder: cwd, worktree: true, title: "a", text: "Check" });
     expect(observations).toEqual(["", ""]);
   } finally {
     if (server.listening) await new Promise<void>(resolve => server.close(() => resolve()));

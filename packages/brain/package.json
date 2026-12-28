@@ -9,6 +9,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./private-actions": "./src/private-actions.ts",
+    "./secrets": "./src/secrets.ts",
     "./stations": "./src/stations.ts",
     "./home": "./src/home/index.ts",
     "./calendar": "./src/calendar/index.ts",

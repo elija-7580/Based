@@ -15,7 +15,7 @@ import { matchCommands, NAV, NAV_COMMANDS, navAvailable, navLayout } from "./sid
 const AREAS: Route[] = [
   { name: "home" }, { name: "tasks" }, { name: "calendar" }, { name: "mail" }, { name: "notifications" }, { name: "library" }, { name: "team" },
   { name: "chat" }, { name: "meetings" }, { name: "customers" }, { name: "apps" }, { name: "app", id: "a" }, { name: "drive" }, { name: "graph" }, { name: "connections" }, { name: "settings" },
-  { name: "foryou" }, { name: "calls" }, { name: "coding" },
+  { name: "foryou" }, { name: "templates" }, { name: "calls" }, { name: "coding" },
 ];
 
 describe("Gast-Tab: nur das Geteilte", () => {

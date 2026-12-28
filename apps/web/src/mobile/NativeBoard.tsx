@@ -3,7 +3,7 @@
 //
 // Whiteboard-Seite in der iPhone-App (BoardScreen.swift, BoardField.swift). Hier steht, was die Leisten zeigen: dieselben
 // Werkzeuge, Farben und Befehle wie in BoardView.tsx. Was auf der Fläche liegt, schickt boardFeed.ts daneben her.
-import { boardPagesWithoutCard, insertBoardPageCards, isShape, pageFormat, type WorkspaceStore } from "@based/core";
+import { boardPagesWithoutCard, insertBoardPageCards, isShape, type WorkspaceStore } from "@based/core";
 import {
   BOARD_TOOLS, boardCameras, boardInks, BoardPdfCache, BoardSession, BoardTextCache, boardTaskAt, COLOR_NAMES, FILL_COLORS, HIGHLIGHT_WIDTHS, highlightPalette, isEditTool, LINE_SHAPES, loadPresets,
   namedTheme, PDF_SOURCE, PEN_COLORS, PEN_WIDTHS, PRESETS_MAX, readBoardFiles, readBoardTheme, ROW_LABEL, samePreset, saveBoardFile, shellFonts, STROKE_COLORS, storePresets, watchAppearance, WIDTH_NAMES,
@@ -27,7 +27,7 @@ export interface NativeBoardModel {
   pen?: { color: string; ink: string; width: number; colors: NativeInk[]; widths: { id: number; label: string; size: number }[]; saved: { /** Werkzeug, Farbe und Stärke: Der Listenplatz kann beim Tipp schon einem anderen gehören. */ id: string; label: string; ink: string; width: number; marker?: true; on?: true }[]; saves?: true; snap?: boolean };
   /** Auswahl: Farbreihen und was sich mit ihr tun lässt. */
   chosen?: { /** Wechselt mit der Auswahl und kommt mit jedem Befehl für sie zurück. */ key: number; title: string; rows: { id: string; label: string; colors: NativeInk[] }[]; actions: NativeAction[] };
-  undo?: true; redo?: true; /** So viele Folien (Frames) gibt es. */ slides?: number; present?: { at: number; of: number; title: string };
+  undo?: true; redo?: true; /** So viele Folien (Frames) gibt es. */ slides?: number; present?: { at: number; of: number; title: string; /** x, y, Breite und Höhe des Frames: Was daneben liegt, bleibt weg. */ box?: number[] };
   edit?: ReturnType<typeof editOf>; /** Wechselt `rev`, fährt die Hülle dorthin. */ look?: { x: number; y: number; zoom: number; rev: number };
   /** Dateien, die gerade in den Speicher gehen. */ busy?: number;
 }
@@ -61,7 +61,7 @@ function hexes(inks: Record<string, string>): Record<string, string> {
   }));
 }
 
-/** Unübernommener Text eines gesperrten Boards, nur auf diesem Gerät: je Kennung des Geräts wie die angefangene Notiz (phone/noteDraft.ts). */
+/** Text eines Boards, den noch niemand übernommen hat, nur auf diesem Gerät: je Kennung des Geräts wie die angefangene Notiz (phone/noteDraft.ts). */
 export function boardDrafts(pageID: string): BoardDrafts | undefined {
   const device = isGuest() ? undefined : deviceNode.get(), at = `based:unsent-board:${device}:${pageID}`;
   if (!device) return undefined;
@@ -162,7 +162,7 @@ function Surface({ store, pageID, title, titles, onWeb, hand, place }: Props & {
   const meant = (key?: number) => key === undefined || (key === picks.current.key && picks.current.of === ctl.selection);
   const edit = editOf(ctl, edits.current.key), locked = session.readOnly, size = ctl.selection.size;
   const drawing = ctl.tool === "pen" || ctl.tool === "highlighter", now = presetOf(ctl), marker = ctl.tool === "highlighter";
-  const slides = ctl.slides(), files = assets();
+  const slides = ctl.slides(), slide = ctl.presenting === undefined ? undefined : slides[ctl.presenting], files = assets();
   const only = size === 1 ? session.get([...ctl.selection][0]!) : undefined;
   const save = (next: InkPreset[]) => { setPresets(next); storePresets(next); };
 
@@ -201,7 +201,7 @@ function Surface({ store, pageID, title, titles, onWeb, hand, place }: Props & {
       actions: actions.map(({ run: _, ...a }) => a),
     } } : {}),
     ...(!locked && session.canUndo ? { undo: true as const } : {}), ...(!locked && session.canRedo ? { redo: true as const } : {}),
-    ...(slides.length ? { slides: slides.length } : {}), ...(ctl.presenting === undefined ? {} : { present: { at: ctl.presenting + 1, of: slides.length, title: slides[ctl.presenting]?.text ?? "Frame" } }),
+    ...(slides.length ? { slides: slides.length } : {}), ...(ctl.presenting === undefined ? {} : { present: { at: ctl.presenting + 1, of: slides.length, title: slide?.text ?? "Frame", ...(slide ? { box: [slide.x, slide.y, slide.w, slide.h] } : {}) } }),
     ...(edit ? { edit } : {}), ...(look.current ? { look: look.current } : {}), ...(busy ? { busy } : {}),
   }, {
     // Die Hülle sagt, welchen Ausschnitt sie zeigt. Beim ersten Mal zählt nur die Größe: Den Anfang bestimmt der Controller.
@@ -212,13 +212,13 @@ function Surface({ store, pageID, title, titles, onWeb, hand, place }: Props & {
       if (ctl.presenting === undefined) seen.current = at();
     },
     fit: () => { ctl.fit(); ctl.refresh(); },
-    // `null`: jetzt nicht (es lässt sich gerade nichts speichern), die Hülle behält ihn und fragt wieder. `undone`: Er lag da und wurde zurückgenommen.
+    // `null`: jetzt nicht (gesperrt, oder es lässt sich gerade nichts speichern), die Hülle behält ihn und fragt wieder. `undone`: Er lag da und wurde zurückgenommen.
     stroke: (s: BoardStroke) => {
       if (s.page !== pageID) return null;
       const saved = hand.stroke(s);
       if (saved === null) return null;
       feed.current?.flush();
-      if (!saved) return session.readOnly && !pageFormat(store, pageID).locked ? null : false;
+      if (!saved) return session.readOnly ? null : false;
       return session.byID.has(s.id) || "undone";
     },
     shape: (points: number[]) => hand.shape(points),

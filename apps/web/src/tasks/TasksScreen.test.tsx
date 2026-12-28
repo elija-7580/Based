@@ -42,7 +42,7 @@ async function withTracker(tab: string, run: (host: HTMLElement, rows: () => str
   const scroll = HTMLElement.prototype.scrollIntoView;
   HTMLElement.prototype.scrollIntoView = vi.fn();
   const render = (active: boolean) => flushSync(() => root.render(
-    <ActivePane.Provider value={active}><TasksScreen {...(tab === "requests" ? { request: "x" } : {})} onSetup={vi.fn()} client={client} state={state} onReview={vi.fn()} /></ActivePane.Provider>
+    <ActivePane.Provider value={active}><TasksScreen {...(tab === "requests" ? { request: "x" } : {})} client={client} state={state} onReview={vi.fn()} /></ActivePane.Provider>
   ));
   try {
     render(false);

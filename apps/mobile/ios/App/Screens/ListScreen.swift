@@ -5,7 +5,7 @@ import SwiftUI
 /// Something written for a new row that has not arrived: where it was to go, in which view of the list, and when.
 struct UnsentRow: Codable, Equatable { let title: String; let place: String; let seat: String?; let at: Date }
 
-/// The list of a database, tasks among them: tick off, swipe, hold, drag, write the next one.
+/// The list of a database, tasks among them: tick off, swipe (not at the start of a place), hold, drag, write the next one.
 /// Each list has its own screen, so it stays where it was when a page above it goes away.
 struct ListScreen: View {
     let store: ScreenStore
@@ -67,6 +67,7 @@ struct ListScreen: View {
             .onChange(of: list.map(findable) == true) { _, now in if !now, list != nil, words.isEmpty { closeSearch() } }
             // Last, so that the bar below and the sheet have it too.
             .environment(\.seat, list?.seat)
+            .environment(\.firm, !store.swipesRows("list:" + page))
     }
 
     @ViewBuilder private var content: some View {
@@ -198,7 +199,7 @@ struct ListScreen: View {
         else if section.title != nil || !rows.isEmpty {
             Section {
                 ForEach(rows) { row in
-                    if let picks = list.picks { PickRow(store: store, row: row, on: picks.ids.contains(row.id), letter: page == "mail") } else { ListRow(store: store, part: .list, row: row, letter: page == "mail") }
+                    if let picks = list.picks { PickRow(store: store, row: row, on: picks.ids.contains(row.id), letter: page == "mail") } else { ListRow(store: store, part: .list, row: row, lines: 2, letter: page == "mail") }
                 }
                     .onMove(perform: list.sortable == true ? { move(rows, from: $0, to: $1, in: section.id) } : nil)
                 if let create = list.create, section.open != false {
@@ -493,9 +494,10 @@ struct ListScreen: View {
     private func close() {
         guard entry != nil else { return }
         refused = nil
-        let note = take()
+        let back = returned, note = take()
         withAnimation(.snappy) { entry = nil }
-        if let note { hand(note) }
+        // As in `write(in:)`: untouched, it waits on.
+        if let note { if note == back { park(note) } else { hand(note) } }
         offer()
     }
 

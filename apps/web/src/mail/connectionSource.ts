@@ -8,11 +8,12 @@ import type { MailAccount } from "@based/brain/mail";
 import { createElement, type ComponentType } from "react";
 import { AddMailConnection } from "./AddMailConnection.js";
 import { AccountForm } from "./AccountForm.js";
+import { macMailAccounts, type MacMailAccounts } from "./macAccounts.js";
 import { mailStore, type MailStore } from "./store.js";
 
 const InfomaniakMail = (props: { onDone(message?: string): void; onCancel(): void }) => createElement(AddMailConnection, { ...props, provider: "Infomaniak" });
 
-export function createMailConnectionSource(store: () => MailStore = mailStore): ConnectionSource {
+export function createMailConnectionSource(store: () => MailStore = mailStore, mac: () => MacMailAccounts = macMailAccounts): ConnectionSource {
   let version = 0;
   let seen: readonly MailAccount[] | undefined;
   /** Je Konto dieselbe Komponente, solange das Konto dasselbe ist – sonst verlöre ein offenes Formular seinen Zustand. */
@@ -36,13 +37,20 @@ export function createMailConnectionSource(store: () => MailStore = mailStore): 
         version++;
         fn();
       });
+      const offMac = mac().subscribe(() => { version++; fn(); });
       void s.init();
-      return off;
+      return () => { off(); offMac(); };
     },
     getVersion: () => version,
     items() {
       const s = store();
-      return s.getState().accounts.map((a): ConnectionItem => ({
+      // Konten, die nur im lokalen Server dieser Mac-App liegen: hier steht der eine Schritt, der sie überall verfügbar macht.
+      const stranded = mac().getState().map((a): ConnectionItem => ({
+        id: `mail-mac:${a.id}`, group: "accounts", name: a.name, detail: a.email, icon: "mail", state: "reconnect", stateText: "Only on this Mac",
+        ...(a.imap?.host === "imap.mail.me.com" ? { offerID: "account:icloud" } : {}),
+        actions: [{ id: "reconnect", label: "Use on all devices", run: () => mac().share(a.id) }],
+      }));
+      return [...stranded, ...s.getState().accounts.map((a): ConnectionItem => ({
         id: `mail:${a.id}`,
         ...(a.auth === "google" ? { offerID: "mail:google" } : a.imap?.host === "imap.mail.me.com" ? { offerID: "account:icloud" } : {}),
         account: a.user.toLowerCase(),
@@ -60,7 +68,7 @@ export function createMailConnectionSource(store: () => MailStore = mailStore): 
           { id: "remove", label: "Remove", danger: true, run: () => s.removeAccount(a.id) },
         ],
         Edit: editor(a),
-      }));
+      }))];
     },
     offers() {
       return [{ id: "mail", group: "accounts", name: "Email (IMAP)", purpose: "Read and answer your mail in Based. Sign in with Google for Gmail or use a password for iCloud and other IMAP accounts.", icon: "mail", keywords: ["gmail", "icloud", "outlook", "imap", "mail"], Form: AddMailConnection },

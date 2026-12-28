@@ -51,6 +51,10 @@ export interface MailDraft {
   included?: readonly string[];
   mode: ComposeMode;
   accountId: string;
+  /** Der Entwurf kam unter einer anderen Adresse dieses Kontos (Alias, eigene Domain). Gilt, solange `ownAddress` fehlt. */
+  from?: { accountId: string; name?: string | undefined; address: string } | undefined;
+  /** Unter „From“ das Konto selbst gewählt statt `from`. */
+  ownAddress?: boolean | undefined;
   to: string;
   cc: string;
   bcc: string;
@@ -918,7 +922,7 @@ export class MailStore {
     if (!this.api || !id || this.state.openLoading) return;
     const run = this.openRun;
     try {
-      const thread = await this.api.thread(id, { drafts: this.inDrafts() });
+      const thread = await this.api.thread(id, this.openFrom());
       if (run === this.openRun && this.state.openId === id) { this.openRaw = thread; this.set({ open: this.withOverlay(thread) }); }
     } catch { /* die offene Unterhaltung bleibt, wie sie ist */ }
   }
@@ -1067,9 +1071,15 @@ export class MailStore {
 
   // MARK: Unterhaltung
 
+  /** Aus Spam oder Papierkorb geöffnet: sonst ließe der Server gerade die angeklickte Mail weg. */
+  private openFrom() {
+    const { view } = this.state.selection;
+    return { drafts: this.inDrafts(), ...(view === "junk" || view === "trash" ? { folder: view } : {}) };
+  }
+
   /** Unterhaltung öffnen; sie gilt damit als gelesen. */
   /** Liegt die Liste gerade im Ordner Drafts? Dann gehören die Entwürfe zur geöffneten Unterhaltung. */
-  private inDrafts(): boolean {
+  inDrafts(): boolean {
     const { view, accountId } = this.state.selection;
     return view === "drafts" || this.state.folders.some((f) => f.role === "drafts" && f.path === view && f.accountId === accountId);
   }
@@ -1086,7 +1096,7 @@ export class MailStore {
     const drafts = stale ? this.dropDraft(id) : this.state.drafts;
     this.set({ openId: id, cursor: id, picked: undefined, preview: undefined, open: keep, openLoading: !keep, openError: undefined, drafts, composing: drafts[id] ? id : undefined, sendError: undefined });
     try {
-      const thread = await this.api.thread(id, { drafts: this.inDrafts() });
+      const thread = await this.api.thread(id, this.openFrom());
       if (run !== this.openRun) return;
       this.openRaw = thread;
       this.set({ open: this.withOverlay(thread), openLoading: false });
@@ -1915,20 +1925,33 @@ export class MailStore {
 
   /** Die Nachricht, auf die „Reply“ antwortet: die letzte, die kein eigener Entwurf ist. */
   answerable(messages: readonly MailMessage[]): MailMessage | undefined {
-    const draft = (m: MailMessage) => this.state.folders.some((f) => f.accountId === m.accountId && f.role === "drafts" && f.path === m.folder);
-    return messages.filter((m) => !draft(m)).at(-1) ?? messages.at(-1);
+    return messages.filter((m) => !this.isDraft(m)).at(-1) ?? messages.at(-1);
   }
 
-  /** Entwurf des eigenen Kontos aus dem Ordner Drafts, auch auf einem anderen Gerät angefangen. */
+  /** Liegt die Nachricht im Ordner Drafts ihres Kontos? */
+  isDraft(m: MailMessage): boolean {
+    return this.state.folders.some((f) => f.accountId === m.accountId && f.role === "drafts" && f.path === m.folder);
+  }
+
+  /** Entwurf aus dem Ordner Drafts, auch in einer anderen App oder unter einer anderen eigenen Adresse angefangen. */
   canReview(m: MailMessage): boolean {
-    return this.state.folders.some((f) => f.accountId === m.accountId && f.role === "drafts" && f.path === m.folder)
-      && this.state.accounts.some((a) => a.id === m.accountId && a.email.toLowerCase() === m.from.address.toLowerCase())
+    return this.isDraft(m) && this.state.accounts.some((a) => a.id === m.accountId)
       && (!m.hasAttachments || m.attachments.length > 0)
       && [...m.to, ...m.cc, ...m.bcc].every((a) => /^[^\s<>,;@"\\]+@[^\s<>,;@"\\]+$/u.test(a.address));
   }
 
+  /** Doppelklick und Enter in „Drafts“: den Entwurf gleich zum Schreiben öffnen. Lässt er sich nicht ändern, bleibt er offen zum Lesen. */
+  async editDraft(threadId: string): Promise<void> {
+    if (this.state.open?.id !== threadId) await this.open(threadId);
+    const thread = this.state.openId === threadId ? this.state.open : undefined;
+    const m = thread?.messages.filter((x) => this.canReview(x)).at(-1);
+    if (m) this.reviewCopy(m);
+  }
+
   reviewCopy(m: MailMessage) {
     if (!this.canReview(m) || sendingAt(this.state, NEW_DRAFT)) return;
+    // Derselbe Entwurf ist schon angefangen: dort weiter, statt auf die „andere“ Nachricht zu verweisen.
+    if (this.state.drafts[NEW_DRAFT]?.savedAs === m.id) { this.set({ composing: NEW_DRAFT, sendError: undefined }); return; }
     if (draftHasText(this.state.drafts[NEW_DRAFT])) { this.notify("Finish the current message first."); return; }
     const files = m.attachments.filter((f) => !f.inline);
     // Entwurf einer Antwort: weiter an die Nachricht seiner Unterhaltung hängen, deren Absender er antwortet (die jüngste
@@ -1937,7 +1960,9 @@ export class MailStore {
     const before = thread.some((x) => x.id === m.id) ? thread.filter((x) => x.folder !== m.folder && x.date <= m.date) : [];
     const answered = before.filter((x) => (x.replyTo.length ? x.replyTo : [x.from]).some((a) => asked.has(a.address.toLowerCase()))).at(-1) ?? before.at(-1);
     const rich = reopenRich(m.html, m.text);
+    const own = this.state.accounts.find((a) => a.id === m.accountId)!.email.toLowerCase(), address = m.from.address.trim();
     const draft: MailDraft = {
+      ...(address && address.toLowerCase() !== own ? { from: { accountId: m.accountId, ...(m.from.name ? { name: m.from.name } : {}), address } } : {}),
       uid: crypto.randomUUID(), mode: "new", accountId: m.accountId, to: addressText(m.to), cc: addressText(m.cc), bcc: addressText(m.bcc), showCc: m.cc.length + m.bcc.length > 0,
       subject: m.subject, text: rich?.text ?? m.text, ...(rich ? { html: rich.html, quoted: draftParts(rich).quoted } : {}), initial: "", signature: false, savedAs: m.id,
       ...(files.length ? { original: { id: m.id, files }, included: files.map((f) => f.id) } : {}), ...(answered ? { replyTo: answered.id } : {}),
@@ -2085,7 +2110,7 @@ export class MailStore {
     if (this.state.sending) { this.set({ sendError: STILL_SENDING }); return undefined; }
     const problem = this.addingImages(draft.uid) ? "An image is still being added. Try again in a moment."
       : !this.state.accounts.some((a) => a.id === draft.accountId) ? "The account for this message is no longer connected. Choose another one under From."
-      : badAddress(draft) || (sameEnvelope(draft, input) ? undefined : "The message changed in the meantime. Check the recipients and try again.");
+      : badAddress(draft) || (sameEnvelope(draft, input) && (input.from?.address ?? "") === (draftSender(draft, this.state.accounts)?.address ?? "") ? undefined : "The message changed in the meantime. Check the recipients and try again.");
     if (problem) { this.set({ sendError: problem }); return undefined; }
     this.set({ sending: true, sendingKey: key, sendError: undefined });
     return { key, draft, api, session: this.session, scope: this.keptFor };
@@ -2517,6 +2542,24 @@ export class MailStore {
     this.holders = 0;
   }
 }
+
+/** Die andere Absenderadresse, unter der dieser Entwurf hinausgeht; `undefined`: die des Kontos. */
+export function draftSender(d: MailDraft, accounts: readonly MailAccount[]): MailAddress | undefined {
+  if (!d.from || d.ownAddress || d.from.accountId !== d.accountId || !accounts.find((a) => a.id === d.accountId)?.sendAs) return undefined;
+  return { ...(d.from.name ? { name: d.from.name } : {}), address: d.from.address };
+}
+const OTHER_ADDRESS = "other-address";
+/** Auswahl unter „From“. Bei einem einzigen Konto ohne andere Adresse gibt es nichts zu wählen. */
+export function senderChoice(d: MailDraft, accounts: readonly MailAccount[]) {
+  const via = d.from && accounts.find((a) => a.id === d.from!.accountId && a.sendAs);
+  return {
+    shown: accounts.length > 1 || !!d.from || !accounts.some((a) => a.id === d.accountId),
+    value: draftSender(d, accounts) ? OTHER_ADDRESS : d.accountId,
+    options: [...(via ? [{ id: OTHER_ADDRESS, label: d.from!.address, description: `Through ${via.name}` }] : []), ...accounts.map((a) => ({ id: a.id, label: a.email }))],
+  };
+}
+export const chooseSender = (d: MailDraft, id: string): Partial<MailDraft> =>
+  id === OTHER_ADDRESS && d.from ? { accountId: d.from.accountId, ownAddress: undefined, signatureSlot: undefined } : { accountId: id, ...(d.from ? { ownAddress: true } : {}), signatureSlot: undefined };
 
 const addressText = (a: readonly { name?: string | undefined; address: string }[]) => a.map(formatAddress).join(", ");
 /** Steht im Entwurf etwas, das verloren ginge? (Die vorbereitete Anrede oder das Zitat zählt mit, sobald Text da ist.) */

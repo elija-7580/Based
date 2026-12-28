@@ -99,6 +99,7 @@ const ProjectDetailScreen = lazy(() => import("./home/ProjectDetail.js").then((m
 const Meetings = lazy(() => import("./screens/Meetings.js").then((m) => ({ default: m.Meetings })));
 const Graph = lazyView(() => import("./screens/Graph.js").then((m) => m.Graph));
 const Library = lazyView(() => import("./screens/Library.js").then((m) => m.Library));
+const TemplatesScreen = lazyView(() => import("./templates/TemplatesScreen.js").then((m) => m.TemplatesScreen));
 const Settings = lazyView(() => import("./screens/Settings.js").then((m) => m.Settings));
 const Trash = lazy(() => import("./screens/Trash.js").then((m) => ({ default: m.Trash })));
 const TasksScreen = lazyView(() => import("./tasks/TasksScreen.js").then((m) => m.TasksScreen));
@@ -486,7 +487,7 @@ export function App({ client, history }: { client: StoreClient; history: History
     if (info.target.closest(".wb-root")) return [];
     const hit = objectAt(info.target);
     if (hit) {
-      return objectMenu(hit.ref, hit.el, objectCtx).map((a) => ("separator" in a ? a : { label: a.label, ...(a.icon ? { icon: a.icon } : {}), ...(a.destructive ? { danger: true } : {}), run: a.run }));
+      return objectMenu(hit.ref, hit.el, objectCtx).map((a) => ("separator" in a ? a : { label: a.label, ...(a.icon ? { icon: a.icon } : {}), ...(a.hint ? { hint: a.hint } : {}), ...(a.destructive ? { danger: true } : {}), run: a.run }));
     }
     const mod = shortcutLabel;
     const apple = /Mac|iPhone|iPad/.test(navigator.platform);
@@ -613,6 +614,8 @@ export function App({ client, history }: { client: StoreClient; history: History
     // Aufgaben-Tracker: fertige Datenbank mit Status, Priorität, Fälligkeit, Projekt (nach den festen Ziffern 1–5; nicht
     // auf beta, dort bleibt die Liste, wie sie ist). Heißt „project tracker“, damit „tasks“ + Enter die Vorlage Tasks trifft.
     ...(CHANNEL !== "beta" ? [{ id: "task-tracker", title: "New project tracker", icon: "database", keywords: "priorities kanban roadmap todo", run: () => void newTaskTracker() } satisfies PaletteCommand] : []),
+    // Alle Vorlagen, auch die eigenen (28.12.2026); darunter wie bisher die vier Startvorlagen ohne Umweg.
+    ...(commandVisible("templates") ? [{ id: "templates", title: "Start from a template…", icon: "template", keywords: "gallery starter example", run: () => navigate({ name: "templates" }) } satisfies PaletteCommand] : []),
     // BSD-436: Startvorlagen auch später (wie im Willkommensbildschirm), oben unter Private
     ...STARTER_TEMPLATES.map((t) => ({ id: "template-" + t.id, title: `${t.title} template`, icon: t.icon as IconName, keywords: "template starter", run: () => void newFromTemplate(t.id) }) satisfies PaletteCommand),
   ];
@@ -688,7 +691,7 @@ export function App({ client, history }: { client: StoreClient; history: History
   } else if (route.name === "chat") {
     screen = <ChatPage client={client} history={history} route={route} />;
   } else if (route.name === "tasks") {
-    screen = live("tasks", (state) => <TasksScreen request={route.request} onSetup={navigate} client={client} state={state} onReview={request => navigate({ name: "notifications", request })} onOpenProject={(id) => navigate({ name: "project", id })} />);
+    screen = live("tasks", (state) => <TasksScreen request={route.request} client={client} state={state} onReview={request => navigate({ name: "notifications", request })} onOpenProject={(id) => navigate({ name: "project", id })} />);
   } else if (route.name === "team" && route.tab === "projects") {
     screen = live("projects", (state) => <Projects client={client} state={state} onNavigate={navigate} />);
   } else if (route.name === "team") {
@@ -718,7 +721,7 @@ export function App({ client, history }: { client: StoreClient; history: History
   } else if (route.name === "drive") {
     screen = live("drive", (state) => <DriveScreen client={client} state={state} route={route} onNavigate={navigate} onLibrary={() => navigate({ name: "library" })} onConnectGoogle={() => { connectIntent.set("tool:google-drive"); navigate({ name: "connections" }); }} />);
   } else if (route.name === "coding") {
-    screen = <CodingScreen />;
+    screen = <CodingScreen client={client} session={route.session} task={route.task} onNavigate={navigate} />;
   } else if (route.name === "agent") {
     const detail = live("agentDetail", (state) => <AgentDetailScreen key={route.id} client={client} state={state} runID={route.id} onNavigate={navigate} onOpenPage={openPage} />);
     screen = route.log ? detail : <RunRoute key={route.id} client={client} runID={route.id} onRow={(id) => history.navigate({ name: "page", id }, { replace: true })}>{detail}</RunRoute>;
@@ -726,6 +729,8 @@ export function App({ client, history }: { client: StoreClient; history: History
     screen = live("projectDetail", (state) => <ProjectDetailScreen key={route.id} client={client} state={state} projectID={route.id} showDetails={appearance.agentDetails} onNavigate={navigate} onOpenPage={openPage} />);
   } else if (route.name === "library") {
     screen = live("library", (state) => <Library onNewPage={() => void newPage()} client={client} state={state} onOpenPage={openPage} onSwitch={(to) => navigate(to === "customers" ? { name: "customers", view: "pipelines" } : { name: to })} />);
+  } else if (route.name === "templates") {
+    screen = live("templates", (state) => <TemplatesScreen client={client} state={state} page={route.from} onNavigate={navigate} onOpenPage={openPage} />);
   } else if (route.name === "graph") {
     screen = live("graph", (state) => <Graph client={client} state={state} onOpenPage={openPage} onSwitch={(to) => navigate(to === "customers" ? { name: "customers", view: "pipelines" } : { name: to })} />);
   } else if (route.name === "meetings" && commandVisible("calls")) {
@@ -867,7 +872,7 @@ export function App({ client, history }: { client: StoreClient; history: History
           else if (id === "ideaFiling") ideaFiling.open();
           else if (id === "welcomeTour") welcomeTour.show();
           else if (id === "projects") navigate(navRoute(id));
-          else if (id === "chat" || id === "tasks" || id === "team" || id === "calendar" || id === "connections" || id === "drive" || id === "apps" || id === "calls" || id === "customers" || id === "mail" || id === "foryou" || id === "notifications" || id === "coding" || id === "graph" || id === "meetings" || id === "library" || id === "trash" || id === "settings") navigate({ name: id });
+          else if (id === "chat" || id === "tasks" || id === "team" || id === "calendar" || id === "connections" || id === "drive" || id === "apps" || id === "calls" || id === "customers" || id === "mail" || id === "foryou" || id === "notifications" || id === "coding" || id === "graph" || id === "templates" || id === "meetings" || id === "library" || id === "trash" || id === "settings") navigate({ name: id });
         }} />)}</Shown>
     </div>
   );

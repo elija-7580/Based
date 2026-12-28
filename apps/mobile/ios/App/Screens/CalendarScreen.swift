@@ -145,7 +145,7 @@ struct CalendarScreen: View {
                 }
                 if model.more == true {
                     ProgressView().frame(maxWidth: .infinity).listRowBackground(Color.clear).listRowSeparator(.hidden)
-                        .id("more-\(model.days.count)-\(model.days.last?.day ?? 0)").onAppear { store.act(.calendar, "more") }
+                        .id("more-\(model.days.count)-\(model.range?.last ?? 0)").onAppear { store.act(.calendar, "more") }
                 }
             }
         }

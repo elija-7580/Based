@@ -10,6 +10,7 @@ import { E5_CALIBRATION } from "../recall/recall.js";
 import { MemoryVectors, type MemoryVectorStore } from "../memory/vectors.js";
 import type { MemoryRecord } from "../memory/suggestions.js";
 import type { AgentBrain } from "./store.js";
+import { formNote } from "../formText.js";
 
 const obj = (properties: Record<string, JSONValue>, required: string[] = []): JSONValue => ({ type: "object", properties, required, additionalProperties: false });
 
@@ -98,7 +99,7 @@ export class BrainTools {
     if (name === "related_pages" && this.embedder) {
       const a = (input !== null && typeof input === "object" && !Array.isArray(input) ? input : {}) as Record<string, JSONValue>;
       const hits = await this.relatedPages(typeof a.page_id === "string" ? a.page_id : "", typeof a.limit === "number" ? Math.max(1, Math.floor(a.limit)) : 5);
-      return { text: hits.length ? hits.map((h) => `- ${titleOf(this.store, h.pageID)} (id: ${h.pageID})`).join("\n") : "No related pages found.", isError: false };
+      return { text: hits.length ? hits.map((h) => `- ${titleOf(this.store, h.pageID)} (id: ${h.pageID})${formNote(this.store.blocks.get(h.pageID))}`).join("\n") : "No related pages found.", isError: false };
     }
     if (name !== "semantic_search" || !this.embedder) return this.call(name, input);
     const a = (input !== null && typeof input === "object" && !Array.isArray(input) ? input : {}) as Record<string, JSONValue>;
@@ -137,7 +138,7 @@ export class BrainTools {
           const id = str("page_id");
           const page = this.store.blocks.get(id);
           if (!page || !isPageLike(page) || isTrashed(this.store, id)) return { text: `No page with id ${id}`, isError: true };
-          return { text: `# ${titleOf(this.store, id)}\n\n${pageWithBlockIDs(this.store, id)}`, isError: false };
+          return { text: `# ${titleOf(this.store, id)}${formNote(page)}\n\n${pageWithBlockIDs(this.store, id)}`, isError: false };
         }
         case "semantic_search": {
           const hits = this.semantic().search(str("query"), num("limit", 8)).filter((h) => this.live(h.pageID));
@@ -145,7 +146,7 @@ export class BrainTools {
         }
         case "related_pages": {
           const hits = this.semantic().related(str("page_id"), num("limit", 5)).filter((h) => this.live(h.pageID));
-          return { text: hits.length ? hits.map((h) => `- ${titleOf(this.store, h.pageID)} (id: ${h.pageID})`).join("\n") : "No related pages found.", isError: false };
+          return { text: hits.length ? hits.map((h) => `- ${titleOf(this.store, h.pageID)} (id: ${h.pageID})${formNote(this.store.blocks.get(h.pageID))}`).join("\n") : "No related pages found.", isError: false };
         }
         case "recall_memories": return this.memoryResult(this.memoryMatches(str("query")).words);
       }
@@ -156,7 +157,7 @@ export class BrainTools {
   }
 
   private searchResult(hits: readonly SemanticHit[]): ToolResult {
-    return { text: hits.length ? hits.map((h) => `- ${titleOf(this.store, h.pageID)} (id: ${h.pageID}, score ${h.score.toFixed(2)})\n  ${h.snippet}`).join("\n") : "No pages found.", isError: false };
+    return { text: hits.length ? hits.map((h) => `- ${titleOf(this.store, h.pageID)} (id: ${h.pageID}, score ${h.score.toFixed(2)})${formNote(this.store.blocks.get(h.pageID))}\n  ${h.snippet}`).join("\n") : "No pages found.", isError: false };
   }
 
   private memoryMatches(query: string) {
@@ -208,6 +209,7 @@ export function combineToolHosts(...hosts: readonly ToolHost[]): ToolHost {
     },
     isWrite: (name) => owner(name)?.isWrite(name) ?? true,
     asks: (name) => owner(name)?.asks?.(name) ?? false,
+    preapproved: (name, input) => owner(name)?.preapproved?.(name, input) ?? false,
     recordsWrites: (name) => owner(name)?.recordsWrites?.(name) ?? false,
     parallel: (name) => owner(name)?.parallel?.(name) ?? false,
     settle: async (name, input, signal) => await owner(name)?.settle?.(name, input, signal) ?? input,

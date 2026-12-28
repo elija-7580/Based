@@ -30,6 +30,7 @@ import { settingsRegistry } from "./settings/registry.js";
 import { registerBuiltinSettings } from "./settings/sections.js";
 import "../brain/BrainSettings.js";
 import "../connections/settingsSection.js";
+import "../secrets/settingsSection.js";
 import "../desktop/LocalServerSection.js";
 import "../desktop/AIAppsSection.js";
 import "../desktop/AIRequestsSection.js";
@@ -55,7 +56,7 @@ export interface SettingsProps {
 const navIcons: Record<string, IconName> = {
   overview: "home", workspace: "buildings", sync: "sync", connections: "link", people: "person", teamspaces: "teamspace", security: "lock",
   agents: "model", "agent-work": "agent", "agent-skills": "tutor", "ai-apps": "terminal",
-  appearance: "palette", sidebar: "sidebar", editor: "page", meetings: "mic", notifications: "bell", about: "bulb",
+  appearance: "palette", sidebar: "sidebar", editor: "page", "mac-access": "lock", meetings: "mic", notifications: "bell", about: "bulb",
   activity: "history", account: deviceIcon(), "sync-advanced": "settings", "agent-privacy": "perm", diagnostics: "auto",
 };
 

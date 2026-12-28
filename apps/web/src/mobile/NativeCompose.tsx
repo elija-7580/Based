@@ -17,7 +17,7 @@ import type { DeliveryChoice } from "../mail/delivery.js";
 import { begunAddress, changeRecipients, recipientChoices, suggestRecipients } from "../mail/RecipientField.js";
 import { deliveryNote, DELIVERY_OPTIONS } from "../mail/ScheduledMail.js";
 import { draftParts, richToText } from "../mail/richText.js";
-import { draftHasText, type MailStore } from "../mail/store.js";
+import { chooseSender, draftHasText, senderChoice, type MailStore } from "../mail/store.js";
 import { mentionAt } from "../phone/askCard.js";
 import { insertMention } from "../shell/composeMention.js";
 import { objectNoun } from "../shell/objectDirectory.js";
@@ -90,10 +90,11 @@ export function NativeCompose({ draftKey, store, client }: { draftKey: string; s
     return bad[0]?.[0];
   };
   const save = () => { const line = settle(); if (line) return { wrong: line }; live.current?.save(); return true; };
+  const sender = form && d ? senderChoice(d, form.s.accounts) : undefined;
   useNativePart("compose", form && d && own !== undefined ? {
     // Mit `uid`: zwei Antworten derselben Unterhaltung sind zwei Blätter, sonst stünde der Text der einen über den Empfängern der anderen.
     id: [draftKey, d.mode, ...(d.uid ? [d.uid] : [])].join(":"), title: TITLE[d.mode], focus: d.mode === "new" || d.mode === "forward" ? "to" : "text",
-    ...(form.s.accounts.length > 1 || !form.account ? { from: { value: d.accountId, choices: form.s.accounts.map((a) => ({ id: a.id, label: a.email })) } } : {}),
+    ...(sender?.shown ? { from: { value: sender.value, choices: sender.options.map(({ id, label }) => ({ id, label })) } } : {}),
     to: recipientChoices(d.to), cc: recipientChoices(d.cc), bcc: recipientChoices(d.bcc), copies: d.showCc, subject: d.subject, text: own, body: { lines, rev: held.rev }, ...(quoted ? { quoted } : {}),
     ...(at !== undefined && hits.length ? { suggest: { note: MAIL_MENTION_NOTE, rows: hits.map((h) => ({ id: `${h.type}:${h.id}`, title: h.title, detail: h.type === "run" ? "Agent run" : objectNoun(h.type), lead: symbolLead(OBJECT_ICON[h.type] ?? "link") })) } } : {}),
     files: files.map((f) => ({ id: fileID(f), name: f.name, size: fileSize(f.size), symbol: fileSymbol(f.name, f.type) })), ...(files.length + kept.length ? { weight: Math.ceil([...files, ...kept].reduce((n, f) => n + f.size, 0) / (1 << 20) * 10) / 10 + " of 15 MiB" } : {}),
@@ -111,7 +112,7 @@ export function NativeCompose({ draftKey, store, client }: { draftKey: string; s
       // Am Text, der keine Adresse war, wird weitergeschrieben: Der Hinweis dazu gilt nicht mehr.
       else if (name === "typed") { setWrong(({ [value as Line]: _, ...rest }) => rest); setOpen((now) => ({ ...now, [value]: typeof on === "string" ? on : "" })); }
       else if (name === "subject") form.set({ subject: value });
-      else if (name === "from") form.set({ accountId: value, signatureSlot: undefined });
+      else if (name === "from") form.set(chooseSender(d, value));
       else if (name === "copies") form.set({ showCc: true });
       else if (name === "original") form.set({ included: on ? [...(d.included ?? []), value] : (d.included ?? []).filter((x) => x !== value) });
       else if (name === "signature") form.set({ signature: !!on });

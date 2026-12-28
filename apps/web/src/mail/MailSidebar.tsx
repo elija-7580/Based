@@ -11,6 +11,7 @@ import { BasedIconButton, BasedNavRow, type BasedNavRowDrop } from "@based/ui/as
 import { Icon, type IconName } from "../icons.js";
 import { AreaSection, AreaSidebar } from "../shell/areaSidebar.js";
 import { confirmLeave } from "../shell/draftGuard.js";
+import { MacAccounts } from "./MacAccountsSection.js";
 import type { MailSelection, MailState, MailStore } from "./store.js";
 
 export const MAIL_VIEWS: readonly { id: string; label: string; icon: IconName }[] = [
@@ -154,10 +155,11 @@ export const MailSidebar = memo(function MailSidebar({ s, store }: { s: MailStat
           })}
         </AreaSection>
       ) : null}
+      <MacAccounts store={store} />
       <AreaSection label={several ? "Manage" : "Account"}>
         <BasedNavRow label="Add account" icon={icon("plus")} onClick={() => openForm(store, { accountDialog: { mode: "add" } })} testID="mail-add-account" />
-        {editable.map((a) => <BasedNavRow key={`settings-${a.id}`} label={named ? `${a.name} settings` : "Account settings"} icon={icon("settings")} onClick={() => openForm(store, { accountDialog: { mode: "edit", id: a.id } })} />)}
-        {editable.map((a) => <BasedNavRow key={`signature-${a.id}`} label={named ? `${a.name} signature…` : "Signature…"} icon={icon("edit")} onClick={() => openForm(store, { signatureDialog: a.id })} />)}
+        {editable.map((a) => <BasedNavRow key={`settings-${a.id}`} label={named ? `Settings: ${a.name}` : "Account settings"} icon={icon("settings")} onClick={() => openForm(store, { accountDialog: { mode: "edit", id: a.id } })} />)}
+        {editable.map((a) => <BasedNavRow key={`signature-${a.id}`} label={named ? `Signature: ${a.name}` : "Signature…"} icon={icon("edit")} onClick={() => openForm(store, { signatureDialog: a.id })} />)}
       </AreaSection>
     </AreaSidebar>
   );

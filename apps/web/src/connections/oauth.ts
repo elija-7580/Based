@@ -6,8 +6,8 @@
 // dort ab. Browser: ein kleines Fenster, das nach der Rückkehr auf dieselbe Adresse wie die App den Code über einen
 // BroadcastChannel an den Tab gibt und sich schließt (handleOAuthReturn, sehr früh in main.tsx).
 // Tokens, registrierter Client und Google-Client liegen nur im verschlüsselten Gerätespeicher.
-import { beginSignIn, finishSignIn, GOOGLE_AUTH_PARAMS, type FetchLike, type StaticClient } from "@based/brain/mcp";
-import { oauthRefFor, type Connection } from "@based/brain";
+import { beginSignIn, finishSignIn, GOOGLE_AUTH_PARAMS, hasOwnApp, type FetchLike, type StaticClient } from "@based/brain/mcp";
+import { catalogEntry, oauthRefFor, type Connection } from "@based/brain";
 import { trustedGoogleService } from "./googleWorkspace.js";
 import { isTauri } from "../desktop.js";
 import { localServer } from "../desktop/localServer.js";
@@ -124,6 +124,11 @@ export async function signIn(c: Connection, hooks: SignInHooks = {}): Promise<vo
   const redirectUrl = redirectFor(server);
   const client = c.data.oauthClient === "google" ? await googleClient.get() : undefined;
   if (c.data.oauthClient === "google" && !client) throw new Error("Add your Google client first.");
+  // Anbieter ohne Registrierung zur Laufzeit (Slack, Asana …): ohne die eigene App des Nutzers liefe die Anmeldung ins Leere.
+  const entry = catalogEntry(c.data.catalogID);
+  if (entry?.ownApp && entry.url === c.data.url && !(await hasOwnApp(secretVault(), oauthRefFor(c.id)))) {
+    throw new Error(`The client ID of your ${entry.name} app is not on this device. Remove ${c.name} and connect it again.`);
+  }
   const fetchFn = await oauthFetch();
   const begun = await beginSignIn(c.data.url, {
     key: oauthRefFor(c.id), name: c.name, vault: secretVault(), redirectUrl, scopes: c.data.scopes, client,
@@ -134,8 +139,11 @@ export async function signIn(c: Connection, hooks: SignInHooks = {}): Promise<vo
   let code: string;
   if (open) code = await open(begun.url, begun.state);
   else if (server) {
-    const { openUrl } = await import("@tauri-apps/plugin-opener");
-    await openUrl(begun.url.href);
+    // Über denselben Weg wie jeder Link der App (nur https nach außen, lib.rs): wohin ein Anbieter zur Anmeldung
+    // schickt, steht erst in seinen Metadaten und lässt sich nicht vorab je Host freigeben.
+    if (begun.url.protocol !== "https:") throw new Error("The sign-in page is not encrypted (https).");
+    const { invoke } = await import("@tauri-apps/api/core");
+    await invoke("open_external", { url: begun.url.href });
     code = await waitAtServer(server, begun.state, hooks.signal);
   } else {
     const popup = hooks.popup ?? reserveSignInWindow();

@@ -52,11 +52,11 @@ for (const theme of ["light", "dark"] as const) {
     await page.goto("/#customers-people");
     await expect(page.getByTestId("customers-screen")).toHaveAttribute("data-loaded", "");
     await areaMore(page);
-    await page.getByRole("menuitem", { name: /Contacts on your phone/ }).click();
+    await page.getByRole("menuitem", { name: /Sync contacts/ }).click();
     const dialog = page.getByTestId("phone-dialog");
     // Abgleich mit iCloud (14.12.): ohne Konto unter Connections ein Weg dorthin
-    await expect(dialog.getByTestId("phone-sync-empty")).toContainText("Add your iCloud account under Connections");
-    await expect(dialog.getByRole("button", { name: "Add iCloud…" })).toBeVisible();
+    await expect(dialog.getByTestId("phone-sync-empty")).toContainText("Choose where your contacts are");
+    await expect(dialog.getByRole("button", { name: "iCloud…" })).toBeVisible();
     // das nur lesbare Adressbuch über Tailscale liegt eingeklappt darunter
     await dialog.getByRole("button", { name: "Without iCloud: read-only address book…" }).click();
     await expect(dialog.getByTestId("phone-qr")).toBeVisible();
@@ -75,7 +75,7 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
-test("Kontakte-Abgleich: „Add iCloud…“ öffnet Connections mit dem iCloud-Formular", async ({ page }) => {
+test("Kontakte-Abgleich: „iCloud…“ öffnet Connections mit dem iCloud-Formular", async ({ page }) => {
   test.setTimeout(90_000);
   await page.addInitScript(([url, token]) => {
     if (!sessionStorage.getItem("phone-init")) { localStorage.setItem("based.sync", JSON.stringify({ url, token })); sessionStorage.setItem("phone-init", "1"); }
@@ -83,8 +83,8 @@ test("Kontakte-Abgleich: „Add iCloud…“ öffnet Connections mit dem iCloud-
   await page.goto("/#customers-people");
   await expect(page.getByTestId("customers-screen")).toHaveAttribute("data-loaded", "");
   await areaMore(page);
-  await page.getByRole("menuitem", { name: /Contacts on your phone/ }).click();
-  await page.getByTestId("phone-dialog").getByRole("button", { name: "Add iCloud…" }).click();
+  await page.getByRole("menuitem", { name: /Sync contacts/ }).click();
+  await page.getByTestId("phone-dialog").getByRole("button", { name: "iCloud…" }).click();
   await expect(page.getByTestId("phone-dialog")).toHaveCount(0);
   // Die Felder für iCloud stehen auf der Seite Connections, kein Fenster.
   await expect(page.getByTestId("connection-dialog")).toHaveAccessibleName(/iCloud/);
@@ -110,12 +110,12 @@ for (const theme of ["light", "dark"] as const) {
     await page.goto("/#customers-people");
     await expect(page.getByTestId("customers-screen")).toHaveAttribute("data-loaded", "");
     await areaMore(page);
-    await page.getByRole("menuitem", { name: /Contacts on your phone/ }).click();
+    await page.getByRole("menuitem", { name: /Sync contacts/ }).click();
     const dialog = page.getByTestId("phone-dialog");
     await expect(dialog.getByTestId("phone-sync-status")).toHaveText("Off");
     await dialog.getByRole("button", { name: "Turn on" }).click();
     await expect(dialog.getByTestId("phone-sync-status")).toHaveText(/^214 people in step · synced just now$/);
-    await expect(dialog.getByTestId("phone-sync-report")).toHaveText("Last change: 187 contacts came from your phone, 26 people went to your phone.");
+    await expect(dialog.getByTestId("phone-sync-report")).toHaveText("Last change: 187 contacts came from your address book, 26 people went to your address book.");
     if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") {
       for (const size of [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }]) {
         await page.setViewportSize(size);
@@ -149,8 +149,11 @@ test.describe("Kontakte auf dem Telefon", () => {
       await expect(field).toBeFocused();
       const close = page.getByRole("button", { name: "Close search" });
       await expect(close).toBeInViewport({ ratio: 1 });
-      // Während der Einblendung (Skalierung) misst der Browser 43,99999 px: die Größe gilt, sobald sie steht.
-      await expect.poll(async () => { const b = await close.boundingBox(); return b ? Math.min(b.width, b.height) : 0; }).toBeGreaterThanOrEqual(44);
+      // Erst messen, wenn die Suche steht: beim Hereinfahren liegt sie auf Bruchteilen eines Pixels, und aus 44 wird 43,999998.
+      await close.evaluate((button) => Promise.all(button.closest(".quick-find")!.getAnimations().map((animation) => animation.finished)));
+      const target = await close.boundingBox();
+      expect(target?.width).toBeGreaterThanOrEqual(44);
+      expect(target?.height).toBeGreaterThanOrEqual(44);
       await close.tap();
       await expect(field).toHaveCount(0);
       await expect(people).toBeVisible();
@@ -182,7 +185,7 @@ test.describe("Kontakte auf dem Telefon", () => {
     const head = page.getByTestId("customer-screen");
     await expect(head).toContainText("+43 (664) 555 01-23");
     // Die Nummer bleibt beisammen: sie rückt als Ganzes in die nächste Zeile, statt nach „+43“ umzubrechen.
-    const number = await head.locator(".cust-phone").evaluate((el) => ({ height: el.getBoundingClientRect().height, line: parseFloat(getComputedStyle(el).lineHeight) }));
+    const number = await head.getByTestId("customer-phone").locator(".based-editable").evaluate((el) => ({ height: el.getBoundingClientRect().height, line: parseFloat(getComputedStyle(el).lineHeight) }));
     expect(number.height).toBeLessThan(number.line * 1.5);
     const call = head.getByRole("button", { name: "Call Lena Hofer" });
     await expect(call).toBeInViewport({ ratio: 1 });

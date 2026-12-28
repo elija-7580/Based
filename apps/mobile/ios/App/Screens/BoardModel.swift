@@ -20,7 +20,12 @@ struct BoardModel: Decodable, Equatable {
     struct Row: Decodable, Equatable, Identifiable { let id: String; let label: String; let colors: [Ink] }
     /// Another `key`: something else is chosen.
     struct Chosen: Decodable, Equatable { let key: Int; let title: String; let rows: [Row]; let actions: [RowModel.Action] }
-    struct Slide: Decodable, Equatable { let at: Int; let of: Int; let title: String }
+    struct Slide: Decodable, Equatable {
+        let at: Int; let of: Int; let title: String
+        /// x, y, width and height of the frame on the board.
+        let box: [Double]?
+        var frame: CGRect? { box.flatMap { $0.count == 4 ? CGRect(x: $0[0], y: $0[1], width: $0[2], height: $0[3]) : nil } }
+    }
     /// The text being written. `at` is x, y, width and height on the board, all sizes are those at zoom 1.
     struct Edit: Decodable, Equatable {
         let key: Int; let kind: String; let at: [Double]; let text: String; let size: Double; let weight: Int; let leading: Double; let pad: Double; let ink: String
