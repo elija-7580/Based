@@ -1,1 +1,10 @@
-{"score": null, "issues": []}
+{"score": 8, "issues": [
+{"title": "Selected tab names cut to 'Ho…', 'In…', 'Ta…' at 200 % font", "severity": "major", "screen": "Home, Inbox, Tasks", "screens": ["14", "15", "16", "20"]},
+{"title": "More menu rows run into each other with no spacing", "severity": "minor", "screen": "Home More menu", "screens": ["21"]},
+{"title": "Floating bottom bar covers text and rows", "severity": "minor", "screen": "Page, Settings, Appearance", "screens": ["06", "22", "26"]},
+{"title": "Ask Based picture and keyboard leave suggestions sliced", "severity": "minor", "screen": "Ask Based", "screens": ["23", "24"]},
+{"title": "Calendar hour and weekday labels do not follow the font size", "severity": "minor", "screen": "Calendar", "screens": ["29"]},
+{"title": "24-hour times shown on an en-US phone using a 12-hour clock", "severity": "cosmetic", "screen": "Calendar, New event", "screens": ["28", "29"]},
+{"title": "Formatting toolbar hides buttons with no scroll hint", "severity": "cosmetic", "screen": "Page editor", "screens": ["09", "11"]},
+{"title": "Clipped blue fragment on Tasks View options icon", "severity": "cosmetic", "screen": "Tasks", "screens": ["16"]}
+]}

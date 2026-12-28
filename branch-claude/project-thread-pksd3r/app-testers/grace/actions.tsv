@@ -1,0 +1,69 @@
+0	screen	results/grace/01.xml	1080	2400
+1798431023	adb	shell	input	tap	540	1985
+0	screen	results/grace/02.xml	1080	2400
+1798431033	adb	shell	input	swipe	540	1900	540	700	400
+0	screen	results/grace/03.xml	1080	2400
+1798431042	adb	shell	input	tap	540	2262
+0	screen	results/grace/04.xml	1080	2400
+1798431050	adb	shell	input	swipe	540	1900	540	500	400
+0	screen	results/grace/05.xml	1080	2400
+1798431057	adb	shell	input	tap	440	830
+0	screen	results/grace/06.xml	1080	2400
+1798431066	adb	shell	input	tap	969	2257
+0	screen	results/grace/07.xml	1080	2400
+1798431073	adb	shell	input	tap	760	1450
+0	screen	results/grace/08.xml	1080	2400
+0	type	Shopping list
+1798431084	adb	shell	input	keyevent	KEYCODE_ENTER
+0	screen	results/grace/09.xml	1080	2400
+1798431093	adb	shell	input	tap	352	1443
+1798431095	adb	shell	input	text	Milk
+1798431095	adb	shell	input	keyevent	KEYCODE_ENTER
+1798431095	adb	shell	input	text	Brown%sbread
+1798431097	adb	shell	input	keyevent	KEYCODE_ENTER
+1798431097	adb	shell	input	text	Apples
+0	screen	results/grace/10.xml	1080	2400
+1798431106	adb	shell	input	swipe	850	1443	200	1443	400
+0	screen	results/grace/11.xml	1080	2400
+1798431114	adb	shell	input	tap	80	612
+0	screen	results/grace/12.xml	1080	2400
+1798431121	adb	shell	am	force-stop	com.friedrichulrich.based.next.test
+1798431124	tree	/home/runner/work/Based/Based/results/grace/tree-30.xml
+1798431124	adb	shell	monkey	-p	com.friedrichulrich.based.next.test	-c	android.intent.category.LAUNCHER	1
+0	screen	results/grace/13.xml	1080	2400
+1798431135	adb	shell	input	tap	90	210
+0	screen	results/grace/14.xml	1080	2400
+1798431144	adb	shell	input	tap	571	210
+0	screen	results/grace/15.xml	1080	2400
+1798431151	adb	shell	input	tap	722	210
+0	screen	results/grace/16.xml	1080	2400
+1798431158	adb	shell	input	tap	870	210
+0	screen	results/grace/17.xml	1080	2400
+1798431166	adb	shell	input	tap	110	2257
+0	screen	results/grace/18.xml	1080	2400
+1798431174	adb	shell	input	tap	926	210
+1798431178	tree	/home/runner/work/Based/Based/results/grace/tree-44.xml
+1798431178	adb	shell	input	tap	1001	210
+0	screen	results/grace/19.xml	1080	2400
+1798431188	adb	shell	input	tap	229	210
+0	screen	results/grace/20.xml	1080	2400
+1798431194	adb	shell	input	tap	1001	210
+0	screen	results/grace/21.xml	1080	2400
+1798431202	adb	shell	input	tap	619	1234
+0	screen	results/grace/22.xml	1080	2400
+1798431209	adb	shell	input	tap	385	2222
+0	screen	results/grace/23.xml	1080	2400
+1798431219	adb	shell	input	swipe	540	900	540	600	400
+0	screen	results/grace/24.xml	1080	2400
+1798431226	adb	shell	input	tap	79	512
+1798431230	tree	/home/runner/work/Based/Based/results/grace/tree-58.xml
+1798431230	adb	shell	input	swipe	540	1800	540	700	400
+0	screen	results/grace/25.xml	1080	2400
+1798431237	adb	shell	input	tap	385	1310
+0	screen	results/grace/26.xml	1080	2400
+1798431246	adb	shell	input	tap	969	2257
+0	screen	results/grace/27.xml	1080	2400
+1798431252	adb	shell	input	tap	768	1702
+0	screen	results/grace/28.xml	1080	2400
+1798431260	adb	shell	input	tap	79	190
+0	screen	results/grace/29.xml	1080	2400
