@@ -453,3 +453,15 @@ Tabelle ändert sich, keine Migration.
 Die optionale Kennung `account` in der Coding-Sitzung bezeichnet ein lokales Konto. Ohne Kennung gelten die bisherigen Ordner. Namen und Verbindungszustand stehen nur in der privaten Datei `~/.based-agent-accounts/accounts.json` (v1), die erst bei Änderungen entsteht. Die Anmeldung bleibt im jeweiligen Programm. Weder Workspace-Datei noch Exportformat ändern sich.
 
 Das von Elijá am 26.12. freigegebene optionale Feld `account` steht neben `model` in den lokalen Chat-Einstellungen und auf dem Agenten. Beim Zuweisen übernimmt der Lauf die Kennung. `model` und `modelRef` behalten das bisherige Format einschließlich Denkstufe. Ohne Feld gilt die bisherige Anmeldung. Ältere Apps lesen die Modellwahl unverändert und kennen nur das ursprüngliche Konto. Die Kennung ist eine servergebundene UUID ohne Namen, Pfad oder Anmeldedaten. Es werden keine Records umgeschrieben.
+
+### Eigene Dienste · 28.12.2026
+
+Verbindungen (`mcpConnection`) bekommen zwei optionale Felder: `service` (`mcp`, `api` oder `program`) und `computer` (Name
+des Rechners, wenn der Dienst nur über ihn läuft). Sie stehen nur an Diensten, die unter „Your own service“ entstanden
+sind; vorhandene Records ändern sich nicht. Ein Programm steht mit `transport: "stdio"`, `command` und `args` im Record.
+Schlüssel, Passwörter und Variablen stehen nie darin. Ältere Apps erreichen Dienste mit Adresse weiter über den
+Based-Server und zeigen Programme als „Not available here“.
+
+`<db>.connections.json` bleibt bei `v: 1`: Einträge in `connections` haben zusätzlich `own` (Art, Zahl der Aktionen, Art
+der Anmeldung, Freigabe für das eigene Netz, nur Lesen, Rechner) und am Mac `bridgeKey` (versiegelt); `auth` kennt neu
+`own`, `program` und `bridge`. Ein älterer Server kann diese Einträge nicht bedienen, löscht sie aber nicht.
