@@ -1,7 +1,7 @@
 // BSD-163 / BSD-198: Agent-Brain-Seite des Store-Hosts (Muster wie worker/chat.ts). Skills und Memories liegen als
 // echte Datenbanken im Store (AgentBrain), der Skill-Router und der lokale Index laufen hier neben den Daten; der
 // Hauptthread bekommt nur Ergebnisse. Schützt die Brain-Seiten vor dem Löschen und repariert nach Änderungen.
-import { isPageLike, isTrashed, meetingInfo, meetingTranscript, parseKey, plainText, runAtOnce, titleOf, transcriptText, type StoreChange, type Work, type WorkspaceStore } from "@based/core";
+import { changedSinceImport, decodeEntities, importFingerprint, isPageLike, isTrashed, meetingInfo, meetingTranscript, parseKey, plainText, runAtOnce, titleOf, transcriptText, type RecordKeyString, type StoreChange, type Work, type WorkspaceStore } from "@based/core";
 import {
   AgentBrain, BrainTools, CHAT_TYPE, chunkTexts, deletableIDs, LEARN_PAGE_CHARS, learnedPageIDs, LocalSemanticIndex, personalContext, protectedIDs, SkillCodecError, skillFoldersFromZip, skillFoldersToZip, SkillRouter,
   E5_CALIBRATION, STYLE_SAMPLE_CHARS,
@@ -9,6 +9,9 @@ import {
 } from "@based/brain";
 import type { JSONValue } from "@based/core";
 import { nextMessage } from "./nextMessage.js";
+
+/** Blöcke, deren Worte (auch) in den Eigenschaften stehen, nicht nur im Text. */
+const SPOKEN_TYPES: ReadonlySet<string> = new Set(["meeting", "transcript"]);
 
 export type BrainAction =
   | { op: "status" }
@@ -294,6 +297,23 @@ export class BrainHost {
     return !protectedIDs(s).has(id) && b.parent !== "d:" + ids.memoriesDB && b.parent !== "d:" + ids.skillsDB;
   }
 
+  /**
+   * Steht nach der Änderung etwas anderes da? Verschieben, Formatieren, Abhaken und aufgelöste HTML-Zeichen
+   * („&uuml;“ → „ü“) sind keine neuen Notizen. Neu Angekommenes zählt nicht, wenn ein Import auf einem anderen Gerät es
+   * geschrieben hat und seitdem niemand etwas daran geändert hat: über Sync sieht es sonst aus wie selbst geschrieben.
+   */
+  private newWords(key: RecordKeyString, change: StoreChange): boolean {
+    const { id } = parseKey(key);
+    const now = this.store.blocks.get(id);
+    const prev = change.before?.get(key);
+    const was = prev?.kind === "block" ? prev.data : undefined;
+    if (!now) return false;
+    if (!was) return !(change.origin === "remote" && importFingerprint(now) !== undefined && !changedSinceImport(now));
+    if ((was.trashedAt === undefined) !== (now.trashedAt === undefined)) return true;
+    if (SPOKEN_TYPES.has(now.type)) return JSON.stringify([was.text, was.props]) !== JSON.stringify([now.text, now.props]);
+    return decodeEntities(plainText(was.text)) !== decodeEntities(plainText(now.text));
+  }
+
   /** Text einer Seite: ihre Blöcke und, bei Sprachnotizen und Meetings, das Transkript. Unterseiten zählen selbst. */
   private pageText(id: string, limit: number, transcripts = true): { text: string; editedAt: number } {
     const s = this.store;
@@ -385,7 +405,7 @@ export class BrainHost {
       if (kind !== "block") continue;
       if (this.index) this.indexDirty.add(containingPage(this.store, id) ?? id);
       // Lernen aus Notizen: nur, was jemand geschrieben hat (hier oder auf einem anderen Gerät) – kein Import, kein Laden.
-      if (change.origin === "local" || change.origin === "undo" || change.origin === "redo" || change.origin === "remote") {
+      if ((change.origin === "local" || change.origin === "undo" || change.origin === "redo" || change.origin === "remote") && this.newWords(key, change)) {
         const page = containingPage(this.store, id);
         if (page && this.learnDirty.size < 300) {
           const was = this.learnDirty.get(page);
