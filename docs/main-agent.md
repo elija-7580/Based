@@ -36,3 +36,5 @@ im Panel (⌘J).
 Code: `packages/brain/src/agents/conversation.ts`, `checkIn.ts`, `apps/web/src/chat/MainConversation.tsx`. Tests:
 `packages/brain/test/conversation.test.ts`, `apps/server/test/main-conversation.test.ts`, `apps/web/e2e/main-conversation.spec.ts`,
 `apps/web/e2e/agent-button.spec.ts`, `packages/brain/test/check-in.test.ts`, `apps/web/e2e/check-in.spec.ts`.
+
+Webseiten bedient er mit dem Browser am Server, wenn der eingeschaltet ist: [Agent browser](agent-browser.md).

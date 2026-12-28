@@ -163,6 +163,12 @@ plan: for a shared server or anything you sell, use API keys. Plan runs happen i
 Without Docker: install the CLIs (`npm i -g @anthropic-ai/claude-code @openai/codex`), sign in as the user that
 runs the server, and start it with `--coding-root <folder>`.
 
+### A browser for agents
+
+Agents can open websites, read and click, and hand over to you for sign-ins. Add `COMPOSE_PROFILES=browser` to `.env`, run
+`docker compose up -d --build`, then turn on “Browser for agents” under Settings → Agents. It takes about 1 GB of memory while pages
+are open. Details and limits: [Agent browser](../docs/agent-browser.md).
+
 ## Sandbox for coding agents
 
 `--sandbox docker` (or `BASED_SANDBOX=docker`) gives every run its own container; build the image with

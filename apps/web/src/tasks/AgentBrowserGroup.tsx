@@ -3,13 +3,12 @@
 
 // „Browser for agents“ unter Settings → Agents: ein Schalter für den eingebauten Browser am Server (docs/agent-browser.md).
 import { agentName, type AgentSnapshot } from "@based/brain";
-import { BasedButton, BasedConfirm } from "@based/ui/astryx";
+import { BasedButton, BasedConfirm, BasedSwitch } from "@based/ui/astryx";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { AgentBrowserPanel, siteName } from "../chat/AgentBrowserPanel.js";
 import { Group, Row } from "../screens/settings/parts.js";
 import { changeAgentBrowser, loadAgentBrowser, type AgentBrowserState } from "../shell/agentBrowser.js";
 import { syncConfig } from "../shell/storage.js";
-import { Switch } from "@astryxdesign/core/Switch";
 
 const INSTALL = "This server has no browser yet. See “Agent browser” in the Based docs: one line in the server’s settings adds it.";
 
@@ -32,7 +31,7 @@ export function AgentBrowserGroup({ agents }: { agents: AgentSnapshot["agents"] 
   return (
     <Group>
       <Row label="Browser for agents" hint={!state.available ? INSTALL : `Agents open websites on your server, read and click. They ask before anything is sent, bought or deleted, and you do the sign-ins.${state.canChange ? "" : " Only the owner of this server can change this."}`}>
-        <Switch label="Browser for agents" isLabelHidden value={state.enabled && state.available} isDisabled={!state.canChange || (!state.available && !state.enabled)} onChange={(enabled) => change({ enabled })} />
+        <BasedSwitch label="Browser for agents" on={state.enabled && state.available} disabled={!state.canChange || (!state.available && !state.enabled)} onChange={(enabled) => change({ enabled })} />
       </Row>
       {state.canChange ? state.sessions.map((s) => (
         <Row key={s.agent} label={nameOf(s.agent)} hint={`${s.waiting ? "Waits for you on" : s.manual ? "You are in control of" : "Working on"} ${siteName(s.site)}`}>

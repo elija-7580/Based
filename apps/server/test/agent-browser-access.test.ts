@@ -57,7 +57,7 @@ const textOf = (r: unknown) => (r as { content: { text?: string }[] }).content.m
 const ALL = ["browser_go", "browser_page", "browser_type", "browser_send", "browser_handoff"];
 
 it("ist ab Werk aus; der Schalter gibt ihn Abo-Läufen und dem Chat, nie einer verbundenen App", async () => {
-  const { at, run, client, app, state } = await setup();
+  const { at, run, client, state } = await setup();
   expect((await get(at)).body).toEqual({ available: true, enabled: false, canChange: true, sessions: [] });
   const mine = await client(`?run=${run()}`), chat = await client("?connections=chat"), app0 = await client("");
   expect(await tools(mine)).toEqual([]);
