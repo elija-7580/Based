@@ -570,5 +570,6 @@ for (let digit = 1; digit <= 9; digit++) {
 }
 (KEYMAP as KeyEntry[]).push(
   { id: "page.backlinks", label: "Focus backlinks", keys: "Mod+Alt+B", scope: "editor", group: "Writing" },
+  { id: "page.askChat", label: "Ask in chat about the selected text", keys: "Mod+J", scope: "editor", group: "Writing", ai: true },
   { id: "page.comment", label: "Comment on the selected text, page or task", keys: "Mod+Shift+M", scope: "editor", group: "Writing" },
 );

@@ -60,6 +60,7 @@ neuen Editor auf dem Mac abgenommen hat.
 | Titel ↔ erste Zeile | must | ja | |
 | Platzhalter je Blocktyp | should | ja | |
 | Ask AI in der Formatleiste | — | ja | Teil 6.6: Leertaste auf leerer Zeile (mit Modell), Slash „Ask AI“, Formatleiste „Ask AI“ (Improve, Fix, Shorter, Summarize); Insert/Replace je ein Undo-Schritt; nur mit AI-Schalter an |
+| Markierten Text im Chat fragen | — | ja | 28.12.: „Ask in chat“ in Formatleiste, Leseleiste und Blockmenü, ⌘J; Zeile „Looking at“ nennt die Stelle, `blocks/picked.ts`; nur mit AI-Schalter an, nicht am Telefon |
 | Echtzeit-Text, Präsenz | — | ja | E7, Dokument `text:<seite>` |
 
 ## Nächste Schritte bis E8

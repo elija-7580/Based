@@ -8,6 +8,7 @@ import type { DatabaseRenderProps, EquationRenderProps, ObjectDirectory, PageDir
 import type { MeetingHost } from "./meetingHost.js";
 import type { DatabaseSource } from "./MovePicker.js";
 import type { EditorAI } from "./ai.js";
+import type { PickedText } from "../blocks/picked.js";
 import type { AnchoredThread, TextAnchor } from "../blocks/comments.js";
 
 export interface PageEditorProps {
@@ -92,6 +93,10 @@ export interface PageEditorProps {
   onComment?: ((at: TextAnchor) => void) | undefined;
   /** Knopf am Block: diese Gespräche zeigen. */
   onOpenComments?: ((threadIDs: string[]) => void) | undefined;
+  /** Was gerade markiert ist (Text oder ganze Blöcke); `undefined`, sobald nichts mehr markiert ist. Bleibt, wenn der Fokus den Editor verlässt. */
+  onPickText?: ((picked: PickedText | undefined) => void) | undefined;
+  /** Zum Markierten im Chat fragen (Formatleiste, Blockmenü, ⌘J). Ohne: kein Knopf. */
+  onAskChat?: (() => void) | undefined;
   /** Beta-Gate: Blocktypen, die das Slash-Menü nicht anbietet (vorhandene Blöcke bleiben sichtbar). */
   hiddenBlocks?: ReadonlySet<string>;
 }
