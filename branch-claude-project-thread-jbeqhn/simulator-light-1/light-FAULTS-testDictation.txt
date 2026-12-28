@@ -1,0 +1,15 @@
+Timestamp               Ty Process[PID:TID]
+2026-12-28 10:31:22.744 F  Based[18403:d906] [com.apple.renderbox:error] building pipeline stroke_lines-oaca5pa8feba4 took 1.105321 seconds
+2026-12-28 10:31:23.447 F  Based[18403:d906] [com.apple.WebKit:Process] WebContent process (0x1100d40c0) took 2.427537 seconds to launch
+2026-12-28 10:31:23.640 F  Based[18403:d906] [com.apple.WebKit:Process] GPU process (0x11011c1e0) took 2.480326 seconds to launch
+2026-12-28 10:31:24.334 F  Based[18403:d906] [com.apple.WebKit:Process] Networking process (0x110140190) took 1.223791 seconds to launch
+2026-12-28 10:33:44.998 F  Based[23350:10bcb] [com.apple.renderbox:error] building pipeline stroke_lines-oaca5pa8feba4 took 1.725172 seconds
+2026-12-28 10:33:46.492 F  Based[23350:10bcb] [com.apple.WebKit:Process] GPU process (0x1131141e0) took 4.652954 seconds to launch
+2026-12-28 10:33:46.531 F  Based[23350:10bcb] [com.apple.WebKit:Process] WebContent process (0x1130cc0c0) took 5.622561 seconds to launch
+2026-12-28 10:33:58.081 F  Based[23350:11ae9] [com.friedrich-ulrich.based.next:still] The app stood still for 4.1 s
+2026-12-28 10:34:00.440 F  Based[23350:10bcb] [com.apple.runtime-issues:SwiftUI] Adding 'ScreenEdge' as a subview of UIHostingController.view is not supported and may result in a broken view hierarchy. Add your view above UIHostingController.view in a common superview or insert it into your SwiftUI content in a UIViewRepresentable instead.
+2026-12-28 10:34:08.119 F  Based[23350:10bcb] [com.apple.runtime-issues:SwiftUI] Adding 'ScreenEdge' as a subview of UIHostingController.view is not supported and may result in a broken view hierarchy. Add your view above UIHostingController.view in a common superview or insert it into your SwiftUI content in a UIViewRepresentable instead.
+2026-12-28 10:34:18.132 F  Based[23350:10bcb] [com.friedrich-ulrich.based.next:touch] Touch began at 173,824 after 0 moves on UIButton native-ask
+2026-12-28 10:34:18.161 F  Based[23350:10bcb] [com.friedrich-ulrich.based.next:touch] Touch ended at 173,824 after 0 moves on UIButton native-ask
+2026-12-28 10:34:28.955 F  Based[23350:11ae9] [com.friedrich-ulrich.based.next:still] The app stood still for 5.9 s
+2026-12-28 10:35:10.625 F  Based[23350:11ae9] [com.friedrich-ulrich.based.next:still] The app stood still for 3.1 s

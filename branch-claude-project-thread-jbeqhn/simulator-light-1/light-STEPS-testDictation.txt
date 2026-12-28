@@ -1,0 +1,137 @@
+    t =      nans Interface orientation changed to Portrait
+    t =     0.00s Start Test at 2026-12-28 10:33:10.789
+    t =     1.52s Set Up
+    t =     1.55s Open com.friedrich-ulrich.based.next
+    t =     1.55s     Launch com.friedrich-ulrich.based.next
+    t =    10.74s         Setting up automation session
+    t =    22.17s         Wait for com.friedrich-ulrich.based.next to idle
+    t =    37.20s Waiting 120.0s for "Examples ready" Image to exist
+    t =    38.21s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    38.26s         Checking existence of `"Examples ready" Image`
+    t =    39.61s         Capturing element debug description
+    t =    40.24s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    40.24s         Checking existence of `"Examples ready" Image`
+    t =    40.64s         Capturing element debug description
+    t =    41.28s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    41.28s         Checking existence of `"Examples ready" Image`
+    t =    41.76s         Capturing element debug description
+    t =    42.26s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    42.26s         Checking existence of `"Examples ready" Image`
+    t =    42.46s         Capturing element debug description
+    t =    43.21s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    43.21s         Checking existence of `"Examples ready" Image`
+    t =    47.52s         Capturing element debug description
+    t =    48.21s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    48.21s         Checking existence of `"Examples ready" Image`
+    t =    48.80s         Capturing element debug description
+    t =    49.23s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    49.23s         Checking existence of `"Examples ready" Image`
+    t =    49.43s         Capturing element debug description
+    t =    54.31s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    54.31s         Checking existence of `"Examples ready" Image`
+    t =    57.37s         Capturing element debug description
+    t =    58.22s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    58.23s         Checking existence of `"Examples ready" Image`
+    t =    59.00s         Capturing element debug description
+    t =    59.21s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    59.21s         Checking existence of `"Examples ready" Image`
+    t =    59.41s         Capturing element debug description
+    t =    60.21s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    60.21s         Checking existence of `"Examples ready" Image`
+    t =    60.39s         Capturing element debug description
+    t =    61.25s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    61.25s         Checking existence of `"Examples ready" Image`
+    t =    61.76s Waiting 8.0s for "tab-home" Button to exist
+    t =    62.80s     Checking `Expect predicate `existsNoRetry == 1` for object "tab-home" Button`
+    t =    62.80s         Checking existence of `"tab-home" Button`
+    t =    64.45s Waiting 8.0s for "native-ask" Button to exist
+    t =    65.47s     Checking `Expect predicate `existsNoRetry == 1` for object "native-ask" Button`
+    t =    65.47s         Checking existence of `"native-ask" Button`
+    t =    65.56s Tap "native-ask" Button
+    t =    65.56s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    65.56s     Find the "native-ask" Button
+    t =    65.65s     Check for interrupting elements affecting "native-ask" Button
+    t =    66.99s     Synthesize event
+    t =    67.61s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    69.83s Waiting 5.0s for "native-ask-field" Any to exist
+    t =    70.91s     Checking `Expect predicate `existsNoRetry == 1` for object "native-ask-field" Any`
+    t =    71.06s         Checking existence of `"native-ask-field" Any`
+    t =    75.13s         Capturing element debug description
+    t =    75.13s     Checking existence of `"native-ask-field" Any`
+    t =    81.62s Type 'Look at the launch...' into "native-ask-field" Any
+    t =    81.62s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    81.63s     Find the "native-ask-field" Any
+    t =    84.10s     Check for interrupting elements affecting "native-ask-field" TextField
+    t =    84.49s     Synthesize event
+    t =    84.49s         Get number of matches for: Elements containing elements matching predicate 'hasKeyboardFocus == 1'
+    t =    86.11s         Requesting snapshot of accessibility hierarchy for app with pid 23350
+    t =    86.63s         Requesting snapshot of accessibility hierarchy for app with pid 23350
+    t =    86.86s         Requesting snapshot of accessibility hierarchy for app with pid 23350
+    t =    87.05s         Find: Descendants matching type Any
+    t =    87.05s         Find: Elements matching predicate '"native-ask-field" IN identifiers'
+    t =    87.06s         Requesting snapshot of accessibility hierarchy for app with pid 23350
+    t =    87.30s         Find: Descendants matching type Any
+    t =    87.32s         Requesting snapshot of accessibility hierarchy for app with pid 23350
+    t =    93.55s         Requesting snapshot of accessibility hierarchy for app with pid 23350
+    t =    94.02s         Requesting snapshot of accessibility hierarchy for app with pid 23350
+    t =    94.19s         Requesting snapshot of accessibility hierarchy for app with pid 23350
+    t =    94.39s         Find: Descendants matching type Any
+    t =    94.39s         Find: Elements matching predicate '"native-ask-field" IN identifiers'
+    t =    94.41s         Requesting snapshot of accessibility hierarchy for app with pid 23350
+    t =    94.64s         Find: Descendants matching type Any
+    t =    94.66s         Requesting snapshot of accessibility hierarchy for app with pid 23350
+    t =   100.33s         Failed: Neither element nor any descendant has keyboard focus. Event dispatch snapshot: TextField, {{34.9, 743.1}, {332.2, 21.1}}, identifier: 'native-ask-field', label: 'Ask Based…', placeholde
+    t =   100.49s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   101.50s     Retrying `Type 'Look at the launch...' into "native-ask-field" Any` (attempt #2)
+    t =   101.50s         Wait for com.friedrich-ulrich.based.next to idle
+    t =   101.51s         Find the "native-ask-field" TextField
+    t =   102.09s         Check for interrupting elements affecting "native-ask-field" TextField
+    t =   103.28s         Synthesize event
+    t =   103.28s             Get number of matches for: Elements containing elements matching predicate 'hasKeyboardFocus == 1'
+    t =   103.67s             Requesting snapshot of accessibility hierarchy for app with pid 23350
+    t =   103.99s             Requesting snapshot of accessibility hierarchy for app with pid 23350
+    t =   104.28s             Requesting snapshot of accessibility hierarchy for app with pid 23350
+    t =   104.48s             Find: Descendants matching type Any
+    t =   104.48s             Find: Elements matching predicate '"native-ask-field" IN identifiers'
+    t =   104.49s             Requesting snapshot of accessibility hierarchy for app with pid 23350
+    t =   104.64s             Find: Descendants matching type Any
+    t =   104.65s             Requesting snapshot of accessibility hierarchy for app with pid 23350
+    t =   108.46s             Requesting snapshot of accessibility hierarchy for app with pid 23350
+    t =   109.44s             Requesting snapshot of accessibility hierarchy for app with pid 23350
+    t =   109.76s             Requesting snapshot of accessibility hierarchy for app with pid 23350
+    t =   109.93s             Find: Descendants matching type Any
+    t =   109.93s             Find: Elements matching predicate '"native-ask-field" IN identifiers'
+    t =   109.95s             Requesting snapshot of accessibility hierarchy for app with pid 23350
+    t =   110.23s             Find: Descendants matching type Any
+    t =   110.24s             Requesting snapshot of accessibility hierarchy for app with pid 23350
+    t =   114.82s             Failed: Neither element nor any descendant has keyboard focus. Event dispatch snapshot: TextField, {{34.9, 743.1}, {332.2, 21.1}}, identifier: 'native-ask-field', label: 'Ask Based…', placeh
+    t =   114.97s         Wait for com.friedrich-ulrich.based.next to idle
+    t =   115.98s     Retrying `Type 'Look at the launch...' into "native-ask-field" Any` (attempt #3)
+    t =   115.98s         Wait for com.friedrich-ulrich.based.next to idle
+    t =   115.99s         Find the "native-ask-field" TextField
+    t =   116.50s         Check for interrupting elements affecting "native-ask-field" TextField
+    t =   116.77s         Synthesize event
+    t =   116.77s             Get number of matches for: Elements containing elements matching predicate 'hasKeyboardFocus == 1'
+    t =   120.50s             Requesting snapshot of accessibility hierarchy for app with pid 23350
+    t =   121.43s             Requesting snapshot of accessibility hierarchy for app with pid 23350
+    t =   121.76s             Requesting snapshot of accessibility hierarchy for app with pid 23350
+    t =   122.01s             Find: Descendants matching type Any
+    t =   122.01s             Find: Elements matching predicate '"native-ask-field" IN identifiers'
+    t =   122.02s             Requesting snapshot of accessibility hierarchy for app with pid 23350
+    t =   122.21s             Find: Descendants matching type Any
+    t =   122.23s             Requesting snapshot of accessibility hierarchy for app with pid 23350
+    t =   125.42s             Requesting snapshot of accessibility hierarchy for app with pid 23350
+    t =   125.81s             Requesting snapshot of accessibility hierarchy for app with pid 23350
+    t =   126.03s             Requesting snapshot of accessibility hierarchy for app with pid 23350
+    t =   126.25s             Find: Descendants matching type Any
+    t =   126.25s             Find: Elements matching predicate '"native-ask-field" IN identifiers'
+    t =   126.27s             Requesting snapshot of accessibility hierarchy for app with pid 23350
+    t =   126.46s             Find: Descendants matching type Any
+    t =   126.47s             Requesting snapshot of accessibility hierarchy for app with pid 23350
+    t =   129.75s             Failed: Neither element nor any descendant has keyboard focus. Event dispatch snapshot: TextField, {{34.9, 743.1}, {332.2, 21.1}}, identifier: 'native-ask-field', label: 'Ask Based…', placeh
+    t =   129.84s         Wait for com.friedrich-ulrich.based.next to idle
+    t =   129.85s     Requesting snapshot of accessibility hierarchy for app with pid 23350
+    t =   138.34s     Requesting snapshot of accessibility hierarchy for app with pid 23350
+    t =   139.34s     Requesting snapshot of accessibility hierarchy for app with pid 23350
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:1151: error: -[BasedUITests.BasedUITests testDictation] : Failed to synthesize event: Neither element nor any descendant has keyboard focus. Event
+    t =   141.22s Tear Down

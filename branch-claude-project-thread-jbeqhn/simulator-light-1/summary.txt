@@ -1,4 +1,11 @@
 ** TEST BUILD SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testDictation]' started.
-Test Case '-[BasedUITests.BasedUITests testDictation]' passed (176.737 seconds).
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:1151: error: -[BasedUITests.BasedUITests testDictation] : Failed to synthesize event: Neither element nor any descendant has keyboard focus. Event dispatch snapshot: TextField, {{34.9, 743.1}, {332.2, 21.1}}, identifier: 'native-ask-field', label: 'Ask Based…', placeholderValue: 'Ask Based…'
+Test Case '-[BasedUITests.BasedUITests testDictation]' failed (142.031 seconds).
+Test Suite 'BasedUITests' failed at 2026-12-28 10:35:32.820.
+Test Suite 'BasedUITests.xctest' failed at 2026-12-28 10:35:32.820.
+Test Suite 'Selected tests' failed at 2026-12-28 10:35:32.821.
+** TEST EXECUTE FAILED **
+Test Case '-[BasedUITests.BasedUITests testFieldsLargest]' started.
+Test Case '-[BasedUITests.BasedUITests testFieldsLargest]' passed (77.157 seconds).
 ** TEST EXECUTE SUCCEEDED **

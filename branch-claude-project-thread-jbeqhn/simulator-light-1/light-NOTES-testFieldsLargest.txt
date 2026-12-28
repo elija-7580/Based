@@ -1,0 +1,14 @@
+2026-12-28 10:33:58.081 F  Based[23350:11ae9] [com.friedrich-ulrich.based.next:still] The app stood still for 4.1 s
+2026-12-28 10:34:18.132 F  Based[23350:10bcb] [com.friedrich-ulrich.based.next:touch] Touch began at 173,824 after 0 moves on UIButton native-ask
+2026-12-28 10:34:18.161 F  Based[23350:10bcb] [com.friedrich-ulrich.based.next:touch] Touch ended at 173,824 after 0 moves on UIButton native-ask
+2026-12-28 10:34:28.955 F  Based[23350:11ae9] [com.friedrich-ulrich.based.next:still] The app stood still for 5.9 s
+2026-12-28 10:35:10.625 F  Based[23350:11ae9] [com.friedrich-ulrich.based.next:still] The app stood still for 3.1 s
+2026-12-28 10:37:46.099 F  Based[32815:16d69] [com.friedrich-ulrich.based.next:touch] Touch began at 173,824 after 0 moves on UIButton native-ask
+2026-12-28 10:37:46.213 F  Based[32815:16d69] [com.friedrich-ulrich.based.next:touch] Touch ended at 173,824 after 0 moves on UIButton native-ask
+2026-12-28 10:37:56.100 F  Based[32815:16d69] [com.friedrich-ulrich.based.next:touch] Touch began at 364,100 after 0 moves on _UIButtonBarButton
+2026-12-28 10:37:56.180 F  Based[32815:16d69] [com.friedrich-ulrich.based.next:touch] Touch ended at 364,100 after 0 moves on _UIButtonBarButton
+2026-12-28 10:38:02.043 F  Based[32815:16d69] [com.friedrich-ulrich.based.next:touch] Touch began at 294,84 after 0 moves on CapsuleButton tab-chat
+2026-12-28 10:38:02.111 F  Based[32815:16d69] [com.friedrich-ulrich.based.next:touch] Touch ended at 294,84 after 0 moves on CapsuleButton tab-chat
+2026-12-28 10:38:06.884 F  Based[32815:16ee3] [com.friedrich-ulrich.based.next:still] The app stood still for 2.7 s
+2026-12-28 10:38:12.661 F  Based[32815:16d69] [com.friedrich-ulrich.based.next:touch] Touch began at 201,784 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2026-12-28 10:38:12.728 F  Based[32815:16d69] [com.friedrich-ulrich.based.next:touch] Touch ended at 201,784 after 0 moves on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
