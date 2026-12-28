@@ -45,14 +45,35 @@ old one comes back on its own. Copies are not deleted for you.
 
 ## Backups
 
-The `backup` service writes a copy once a day and keeps 7 days. Set `BASED_BACKUP_AGE_RECIPIENT` in `.env` to encrypt them;
-only then they include your mail, calendar and contact accounts. The copies are on the same machine: copy the volume
-`based-server_based-backup` somewhere else from time to time.
+The `backup` service writes a copy once a day and keeps 7 days.
 
 ```bash
 ./restore.sh                          # lists the days
 ./restore.sh 2027-01-15               # brings one back
+./restore.sh 2027-01-15 key.txt       # brings back an encrypted one
 ./restore.sh "$PWD/backups/<folder>"  # brings back the copy from before an update
+```
+
+**Encrypt them.** Only encrypted copies include your mail, calendar and contact accounts. Install
+[age](https://age-encryption.org) on your own computer and run `age-keygen -o key.txt`. Put the public key it prints
+(`age1…`) into `.env` as `BASED_BACKUP_AGE_RECIPIENT`, then run `docker compose up -d backup`. Keep `key.txt` off the
+server and in a safe place: without it nobody can open these copies, not even you.
+
+**Copy them off the machine.** If its disk dies, the copies on it are gone too. Do this from time to time and move the
+file somewhere else:
+
+```bash
+docker run --rm -v based-server_based-backup:/backup -v "$PWD":/out alpine tar czf /out/based-backup.tar.gz -C /backup .
+```
+
+**Bring them back on a new machine.** Set up the new server as under "Start" with the same `.env`, put
+`based-backup.tar.gz` (and `key.txt`, delete it afterwards) into this folder, then:
+
+```bash
+docker compose stop backup            # restore.sh starts it again
+docker run --rm -v based-server_based-backup:/backup -v "$PWD":/in alpine tar xzf /in/based-backup.tar.gz -C /backup
+./restore.sh                          # pick a day from the list
+./restore.sh 2027-01-15 key.txt
 ```
 
 ## Agents with your own plan
