@@ -5,9 +5,13 @@
 // Based liest und speichert dabei keine Token: es fragt nur die offizielle CLI, ob sie angemeldet ist, und startet sie.
 // Aufbau nach dem Vorbild von Orca (stablyai/orca, MIT): jeder Agent ist die unveränderte CLI des Anbieters mit
 // der Anmeldung ihres Besitzers. Kein Code von dort übernommen.
+import { statSync } from "node:fs";
+import { isAbsolute } from "node:path";
+import { AgentStore, getRecord, PROJECT_TYPE, type AgentEngineRequest, type ProjectData } from "@based/brain";
 import { chatgptStatus, claudePlanStatus, CodingError, toolCatalog, type ChatGPTStatus, type ClaudePlanStatus, type CodexChatBackend, type CodexLogin, type CodingSessions } from "@based/brain";
-import { desktopChannel } from "@based/core";
+import { desktopChannel, type WorkspaceStore } from "@based/core";
 import { claudeLoggedIn, which } from "@based/brain/acp-node";
+import { allowedFolder } from "./agent-hosts.js";
 import { accountStatus } from "./runtime-account-routes.js";
 import { CliChecks } from "./cli-checks.js";
 
@@ -72,7 +76,32 @@ export async function claudeStatusOf(coding: CodingSessions, host: CodingHost): 
 }
 
 /** `CodexChatBackend` direkt über die Sitzungen dieses Prozesses (was die App über /coding per HTTP tut). */
-export function localPlanBackend(coding: CodingSessions, host: CodingHost): CodexChatBackend & { claude(): Promise<ClaudePlanStatus> } {
+export function localPlanBackend(
+  coding: CodingSessions, host: CodingHost, store: WorkspaceStore, req: AgentEngineRequest, projectID: string | undefined,
+): CodexChatBackend & { claude(): Promise<ClaudePlanStatus> } {
+  // The account check can finish long after the run was selected. Re-read its binding at session creation.
+  const sessionFolder = (fallback: string) => {
+    if (req.runID) {
+      const run = new AgentStore(store).run(req.runID)?.data;
+      if (!run || run.status !== "running" || run.projectID !== projectID || run.agentID !== req.agentID) {
+        throw new CodingError("This agent run is no longer active with the same project. Start it again.", 409);
+      }
+    }
+    if (projectID === undefined && !req.project) return fallback;
+    const project = projectID ? getRecord<ProjectData>(store, PROJECT_TYPE, projectID)?.data : undefined;
+    if (!req.runID || !project || project.status !== "active" || project.codeFolder !== req.project?.codeFolder) {
+      throw new CodingError("The project is unavailable or its folder has changed. Check the project and retry.", 409);
+    }
+    const folder = project.codeFolder;
+    if (typeof folder !== "string" || !isAbsolute(folder)) {
+      throw new CodingError("Set an absolute code folder for this project on the selected computer.", 400);
+    }
+    const cwd = allowedFolder(coding, folder);
+    if (!cwd || !statSync(cwd, { throwIfNoEntry: false })?.isDirectory()) {
+      throw new CodingError("The project folder is missing or not approved on this computer. Check its location and access.", 403);
+    }
+    return cwd;
+  };
   const need = (id: string) => {
     const v = coding.get(id);
     if (!v) throw new CodingError("session not found", 404);
@@ -82,7 +111,7 @@ export function localPlanBackend(coding: CodingSessions, host: CodingHost): Code
     chatgpt: () => chatgptStatusOf(coding, host),
     claude: () => claudeStatusOf(coding, host),
     accountStatus: id=>accountStatus(coding,id),
-    create: (i) => coding.create({ account:i.account, agentId: i.agent, cwd: i.cwd, mode: i.mode, effort: i.effort, model: i.model, thinking: i.thinking, purpose: i.purpose, connections: i.connections }),
+    create: async (i) => coding.create({ account: i.account, agentId: i.agent, cwd: sessionFolder(i.cwd), mode: i.mode, effort: i.effort, model: i.model, thinking: i.thinking, purpose: i.purpose, connections: i.connections }),
     session: async (id) => need(id),
     prompt: async (id, prompt) => coding.prompt(id, prompt),
     events: (id, since, waitMs, signal) => coding.events(id, since, waitMs, signal),
