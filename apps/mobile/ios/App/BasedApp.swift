@@ -157,7 +157,36 @@ final class BasedViewController: UIViewController, WKNavigationDelegate, WKUIDel
             browser.leadingAnchor.constraint(equalTo: view.leadingAnchor), browser.trailingAnchor.constraint(equalTo: view.trailingAnchor)
         ])
         NotificationCenter.default.addObserver(self, selector: #selector(wake), name: UIApplication.willEnterForegroundNotification, object: nil)
+        registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (shell: BasedViewController, _: UITraitCollection) in shell.grow() }
         start()
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        grow()
+    }
+
+    /// A wide iPad shows the workspace itself, and a web page knows nothing of the text size of the system. So it grows as a
+    /// whole, as far as its layout for wide windows lasts: below that the screens for a phone would come up
+    /// (phone/usePhoneLayout.ts). Those are drawn here and follow the text size by themselves.
+    private func grow() {
+        let room = min(view.bounds.width / 660, view.bounds.height / 530)
+        let most = UIDevice.current.userInterfaceIdiom == .pad ? max(room, 1) : 1
+        let zoom = (min(Self.growth(traitCollection.preferredContentSizeCategory), most) * 20).rounded(.down) / 20
+        if browser.pageZoom != zoom { browser.pageZoom = zoom }
+    }
+
+    /// About as much as the body text of iOS grows, and never smaller than the design.
+    private static func growth(_ size: UIContentSizeCategory) -> CGFloat {
+        switch size {
+        case .extraLarge: 1.1
+        case .extraExtraLarge: 1.2
+        case .extraExtraExtraLarge: 1.35
+        case .accessibilityMedium: 1.5
+        case .accessibilityLarge: 1.7
+        case .accessibilityExtraLarge, .accessibilityExtraExtraLarge, .accessibilityExtraExtraExtraLarge: 1.9
+        default: 1
+        }
     }
 
     /// While the app slept, iOS may have closed the door the workspace loads its parts through.

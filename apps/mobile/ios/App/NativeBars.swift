@@ -829,7 +829,9 @@ final class NativeBars: NSObject, WKScriptMessageHandlerWithReply {
     }
 
     private func choose(_ items: [BarsMenuItem], at: BarsRect, in webView: WKWebView, done: @escaping (Int) -> Void) {
-        let rect = CGRect(x: at.x, y: at.y, width: max(at.width, 1), height: max(at.height, 1))
+        // The page counts in its own points. On an iPad with large text they are larger (BasedViewController.grow).
+        let zoom = webView.pageZoom
+        let rect = CGRect(x: at.x * zoom, y: at.y * zoom, width: max(at.width * zoom, 1), height: max(at.height * zoom, 1))
         guard #available(iOS 17.4, *) else {
             // Before 17.4 no app can open a menu by itself; the action sheet is the element for that.
             let sheet = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)
