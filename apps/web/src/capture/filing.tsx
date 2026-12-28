@@ -10,12 +10,24 @@ import type { StoreClient } from "../worker/client.js";
 export const ideaRoute = "/agents/v1/capture-ideas";
 export type IdeaRule = { enabled: boolean; parentID?: string; voiceParentID?: string; dailyLimit?: number; model?: string };
 
+/** Zählt hoch, sobald hier eine Ablage-Regel gespeichert wurde: offene Hinweise an Ideen sehen dann neu nach (Astra, E1-025). */
+let ruleRev = 0;
+const ruleListeners = new Set<() => void>();
+export const ideaRuleChanged = {
+  get: () => ruleRev,
+  subscribe: (fn: () => void) => { ruleListeners.add(fn); return () => { ruleListeners.delete(fn); }; },
+  say: () => { ruleRev += 1; for (const fn of ruleListeners) fn(); },
+};
+
 export function ideaProgress(data: NotificationData) {
   const idea = data.captureIdea;
   const pageID = idea?.status === "filed" && idea.pageID !== data.target?.id ? idea.pageID : undefined;
   const state = pageID ? "filed" : idea?.stage ?? "saved";
   return { state, pageID, reason: idea?.runID ? idea.reason : undefined };
 }
+
+/** So viele Seiten stehen auf einmal zur Wahl; der Rest über den Filter. */
+const CHOICES = 50, MORE = "more";
 
 export function Filing({ client, back }: { client: StoreClient; back: () => void }) {
   const target = useSyncExternalStore(syncConfig.subscribe, syncConfig.get);
@@ -46,6 +58,7 @@ export function Filing({ client, back }: { client: StoreClient; back: () => void
     try {
       await workspaceAPI(target, ideaRoute, { enabled, parentID: rule.parentID, voiceParentID: rule.voiceParentID ?? "",
         dailyLimit: rule.dailyLimit ?? 10, model: rule.model ?? "subscription" });
+      ideaRuleChanged.say();
       back();
     } catch {
       setMessage("Change not confirmed. Check the connection and the destination pages.");
@@ -54,21 +67,29 @@ export function Filing({ client, back }: { client: StoreClient; back: () => void
 
   function picker(field: "parentID" | "voiceParentID", label: string) {
     const selected = rule?.[field] ?? "";
-    const options = [{ id: "", label: field === "parentID" ? "Choose page" : "Transcripts only" }];
+    const options: { id: string; label: string; description?: string }[] = [{ id: "", label: field === "parentID" ? "Choose page" : "Transcripts only" }];
     const name = (id: string) => {
       const title = client.title(id);
       const parent = outline?.nodes[id]?.parent;
       return { id, label: title.length > 21 ? title.slice(0, 20) + "…" : title, description: parent ? client.title(parent) + " / " + title : title.length > 21 ? title : "" };
     };
     if (selected) options.push(name(selected));
-    const query = filter.trim().toLowerCase();
+    const words = filter.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    // Gesucht wird im ganzen Pfad: gleich benannte Seiten unterscheidet nur, worunter sie liegen (Astra, E1-026).
+    const path = (id: string) => {
+      const names: string[] = [];
+      for (let at: string | undefined = id, i = 0; at && i < 20; at = outline?.nodes[at]?.parent ?? undefined, i++) names.push(client.title(at));
+      return names.join(" ").toLowerCase();
+    };
+    let more = 0;
     for (const [id, node] of Object.entries(outline?.nodes ?? {})) {
-      if (node.kind !== "page" || id === selected || !client.title(id).toLowerCase().includes(query)) continue;
-      options.push(name(id));
-      if (options.length >= 10) break;
+      if (node.kind !== "page" || id === selected) continue;
+      if (words.length) { const at = path(id); if (!words.every((w) => at.includes(w))) continue; }
+      if (options.length < CHOICES) options.push(name(id)); else more += 1;
     }
+    if (more) options.push({ id: MORE, label: `${more} more`, description: "Type a page or its parent above to narrow this down" });
     return <BasedPicker label={label} value={selected} options={options} onChange={id => {
-      if (rule) { setMessage(""); setChoice({ server: target, rule: { ...rule, [field]: id } }); }
+      if (rule && id !== MORE) { setMessage(""); setChoice({ server: target, rule: { ...rule, [field]: id } }); }
     }} />;
   }
 

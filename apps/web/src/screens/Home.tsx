@@ -349,7 +349,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
         return;
       }
       if (how === "always" && !canRemember(n)) return;
-      await settleApproval(client, rt.agents, n, how === "no" ? "deny" : how, snap?.main.permissions.rules ?? "");
+      await settleApproval(client, rt.agents, n, how === "no" ? "deny" : how);
     });
 
   const stopRun = (runID: string) =>
@@ -866,7 +866,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   const answerApproval = async (it: HomeItem, allow: boolean) => {
     if (it.needs?.kind !== "approval") return;
     setError(undefined);
-    try { await settleApproval(client, rt.agents, it.needs, allow ? "allow" : "deny", ""); }
+    try { await settleApproval(client, rt.agents, it.needs, allow ? "allow" : "deny"); }
     catch (e) { setError(e instanceof Error ? e.message : String(e)); throw e; }
   };
   const summary = homeListSummary(today);

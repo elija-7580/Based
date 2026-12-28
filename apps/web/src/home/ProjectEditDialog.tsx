@@ -48,6 +48,8 @@ function ProjectEditDialogContent({ client, project, onClose }: { client: StoreC
   const initialBudget = String(initial.data.budgetEUR ?? "");
   const [budget, setBudget] = useState(initialBudget);
   const [error, setError] = useState<string>();
+  /** Speichern gescheitert. Nach einem Widerspruch gilt für den nächsten Versuch der Stand von jetzt: ersetzt wird erst mit dem zweiten „Save“. */
+  const [problem, setProblem] = useState<string>();
   const budgetValue = parseBudget(budget);
   const invalid = (backgroundChanged && backgroundTasks && !background.data?.enabled) || (budget !== initialBudget && budgetValue === undefined) || ruleError !== undefined;
   const save = () => {
@@ -63,7 +65,8 @@ function ProjectEditDialogContent({ client, project, onClose }: { client: StoreC
       ...(autoReview !== (initial.data.autoReview === true) ? { autoReview } : {}),
       ...(rulesChanged ? { permissions: rules } : {}),
     };
-    changeProject(client, initial, patch).then(onClose, (e: unknown) => { setBusy(false); setError(e instanceof Error ? e.message : String(e)); });
+    setProblem(undefined);
+    changeProject(client, problem ? project : initial, patch).then(onClose, (e: unknown) => { setBusy(false); setProblem(e instanceof Error ? e.message : String(e)); });
   };
   return (
     <BasedInlineForm onClose={onClose} title="Edit project" subtitle={project.name} busy={busy} onSubmit={save} testID="project-edit-dialog"
@@ -97,6 +100,7 @@ function ProjectEditDialogContent({ client, project, onClose }: { client: StoreC
             {...(ruleError ? { error: ruleError } : {})} />
         ) : null}
       </section>
+      {problem ? <p role="alert" className="t-desc">{problem}</p> : null}
     </BasedInlineForm>
   );
 }

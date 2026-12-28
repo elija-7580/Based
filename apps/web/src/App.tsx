@@ -25,6 +25,7 @@ import { ShortcutHud } from "./components/ShortcutHud.js";
 import { ShortcutSheet } from "./components/ShortcutSheet.js";
 import { focusRenderedRoute, installArrowNav } from "./shell/arrowNav.js";
 import { COMMAND_EVENT, installCommands } from "./shell/commands.js";
+import { isIdeaWindow } from "./capture/ideaWindow.js";
 import { bringToFront, hasAddressBar, isPageWindow, isTauri, REPORT_PROBLEM_EVENT } from "./desktop.js";
 import { meetingHost } from "./editorSlot.js";
 import { spotKeeper } from "./shell/sameSpot.js";
@@ -817,7 +818,7 @@ export function App({ client, history }: { client: StoreClient; history: History
       {!guest ? <PhoneAskSheet client={client} phone={phone} ai={ai} route={route} create={readOnly ? undefined : commands} onNavigate={navigate} /> : null}
       {!guest ? live("captureHost", ({ agents }) => <PhoneCaptureHost inbox={route.name === "notifications"} openRecording={false} writable={ready && !readOnly} notifications={agents?.notifications}
         openPage={openPage} openInbox={() => navigate({ name: "notifications" })} />) : null}
-      <VoiceNote client={client} enabled={ready && !readOnly && !isGuest()} recover={!phone} onSaved={openPage} />
+      <VoiceNote client={client} enabled={ready && !readOnly && !isGuest()} recover={!phone && !isIdeaWindow()} onSaved={openPage} />
       {ai ? <ViewBoundary area="Chat"><Suspense fallback={null}><ChatDock client={client} history={history} route={route} /></Suspense></ViewBoundary> : null}
       <Notice notice={assignmentError ?? notice} onDismiss={assignmentError ? dismissAssignmentError : client.dismissNotice} />
       <PromptHost />

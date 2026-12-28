@@ -2,6 +2,8 @@
 // links Needs you, Ergebnis, Nachfrage, Live-Protokoll, Timeline je Beteiligtem und Schritte (Werkzeug-Aufrufe aus dem
 // Transkript); der Pfad steht in der Kopfzeile. Rechts „Who works here“, „Result lands in“ und „Started from“ (die ursprüngliche Auftragskarte). Alles aus den
 // Records; Pause gibt es im Kern nicht und fehlt deshalb.
+import { useSnapshot } from "../shell/useSnapshot.js";
+import { composerDraft } from "../shell/composerDraft.js";
 import { useKeptDraft } from "../shell/useKeptDraft.js";
 import { circleOf, StatusCircle } from "@based/ui";
 import { ModelName } from "../connections/ConnectionIcon.js";
@@ -53,10 +55,15 @@ function AgentDetailScreenContent({ client, state, runID, onNavigate, onOpenPage
   /** Nachfrage an den beendeten Lauf (Vorbild Orca): Text und ob sie gerade abgeschickt wird. */
   const [ask, setAsk] = useKeptDraft("follow:" + runID);
   const [asking, setAsking] = useState(false);
+  /** Abgeschickt, während schon der nächste Text entstand: man bleibt beim Text, der neue Lauf ist einen Klick entfernt. */
+  const [followed, setFollowed] = useState<string>();
+  const typed = useRef(ask);
+  typed.current = ask;
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  const opening = useRef(false);
 
-  useEffect(() => {
-    if (state.ready && !snap) void client.agentSnapshot().catch(() => undefined);
-  }, [state.ready, snap, client]);
+  const loadError = useSnapshot(client, "agents", state.ready && !snap);
 
   const [reporting, setReporting] = useState(false);
   const d = snap ? agentDetail(runID, snap, now, (id) => state.titles.get(id)) : undefined;
@@ -93,7 +100,7 @@ function AgentDetailScreenContent({ client, state, runID, onNavigate, onOpenPage
     return () => document.removeEventListener("keydown", onKey);
   }, [paneActive]);
 
-  if (!snap) return <div className="detail"><p className="t-desc">Loading…</p></div>;
+  if (!snap) return <div className="detail">{loadError ?? <p className="t-desc">Loading…</p>}</div>;
   if (!d) {
     return (
       <div className="detail"><div className="detail-inner">
@@ -114,14 +121,19 @@ function AgentDetailScreenContent({ client, state, runID, onNavigate, onOpenPage
   const here = ui.active.includes(runID);
   const waiting = r.kind === "main" && r.status === "running" && d.task?.data.state === "delegated";
   const approvals = ui.approvals.filter((a) => a.runID === runID);
-  const openChat = (id: string) => act(async () => { await chatController(client).open(id); openChatPanel(); });
+  const showChat = async (id: string) => { await chatController(client).open(id); openChatPanel(); };
+  const openChat = (id: string) => act(() => showChat(id));
   const continueInChat = () => act(async () => {
-    if (!d.task) return;
-    const chat = await client.chatCreate(d.task.title.slice(0, 80));
-    const events: StoredChatEvent[] = [{ type: "userMessage", text: d.task.data.input, at: Date.now() }];
-    if (r.result) events.push({ type: "text", text: r.result }, { type: "result", text: r.result, isError: false });
-    await client.chatSave(chat.id, 0, events);
-    openChat(chat.id);
+    // Ein zweiter Klick, während der erste noch öffnet, legte sonst eine zweite Unterhaltung an (Astra, E1-021).
+    if (!d.task || opening.current) return;
+    opening.current = true;
+    try {
+      const chat = await client.chatCreate(d.task.title.slice(0, 80));
+      const events: StoredChatEvent[] = [{ type: "userMessage", text: d.task.data.input, at: Date.now() }];
+      if (r.result) events.push({ type: "text", text: r.result }, { type: "result", text: r.result, isError: false });
+      await client.chatSave(chat.id, 0, events);
+      await showChat(chat.id);
+    } finally { opening.current = false; }
   });
 
   const info = reviewRun(snap, runID);
@@ -129,9 +141,17 @@ function AgentDetailScreenContent({ client, state, runID, onNavigate, onOpenPage
   const followUp = () => {
     const text = ask.trim();
     if (!text || asking) return;
+    const sent = ask;
     setAsking(true);
     setError(undefined);
-    client.agents({ op: "followUp", id: runID, text }).then((n) => { setAsk(""); onNavigate({ name: "agent", id: (n as { id: string }).id }); })
+    setFollowed(undefined);
+    client.agents<{ id: string }>({ op: "followUp", id: runID, text }).then((n) => {
+      // Nur die abgeschickte Fassung verschwindet; was seither getippt wurde, bleibt samt der Ansicht (Astra, E1-004).
+      if (!mounted.current) return composerDraft("follow:" + runID).acknowledge(sent);
+      if (typed.current !== sent) return setFollowed(n.id);
+      setAsk("");
+      onNavigate({ name: "agent", id: n.id });
+    })
       .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))).finally(() => setAsking(false));
   };
   const canFollowUp = finished && (r.kind === "subagent" || r.kind === "schedule");
@@ -210,7 +230,8 @@ function AgentDetailScreenContent({ client, state, runID, onNavigate, onOpenPage
                 <h2 className="t-section">Follow up</h2>
                 <span className="t-desc">{r.status === "done" ? "Give the agent a next step. It gets this task and its result as context." : "Tell the agent what to do differently. It gets this task and what went wrong."}</span>
                 <BasedTextArea label="Next step" value={ask} onChange={setAsk} rows={3} placeholder={r.status === "done" ? "Now turn this into a short summary for the team" : "Try again with only the first part"} />
-                <span className="task-actions"><BasedButton label="Send follow-up" variant="primary" keys="Mod+Enter" busy={asking} disabled={!ask.trim()} onClick={followUp} /></span>
+                <span className="task-actions"><BasedButton label="Send follow-up" variant="primary" keys="Mod+Enter" busy={asking} disabled={!ask.trim()} onClick={followUp} />
+                  {followed ? <><span className="t-desc" role="status">Sent. Your new text is still here.</span><BasedButton label="Open follow-up" variant="ghost" onClick={() => onNavigate({ name: "agent", id: followed })} /></> : null}</span>
               </form>
             ) : null}
             <section aria-label="Live" className="detail-part">

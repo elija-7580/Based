@@ -26,6 +26,7 @@ import type { ShellState, StoreClient } from "../worker/client.js";
 import { Connected } from "../components/Connected.js";
 import { AreaActions } from "../shell/AreaActions.js";
 import { BasedButton, BasedEditableText, BasedInlineName, BasedLinkRow, BasedMenu, BasedPropertyRow, BasedShowMore } from "@based/ui/astryx";
+import { LoadFailure, useSnapshot } from "../shell/useSnapshot.js";
 import { showTasksOfProject } from "../tasks/projectIntent.js";
 import { RestoreProject, useDeleteProject } from "./deleteProject.js";
 import { parseBudget, ProjectEditDialog } from "./ProjectEditDialog.js";
@@ -83,25 +84,24 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
     return () => window.removeEventListener("keydown", onKey);
   }, [active, writable]);
 
-  useEffect(() => {
-    if (state.ready && !snap) void client.agentSnapshot().catch(() => undefined);
-  }, [state.ready, snap, client]);
+  const loadError = useSnapshot(client, "agents", state.ready && !snap);
 
   // Aufgaben des Projekts aus dem Tracker: seine Option „Project“ – ausdrücklich verbunden oder mit eindeutig gleichem
   // Namen, ohne „Connect“ (22.12.2026, ein Projekt). Neu geholt, wenn sich Seiten, Zeilen oder das Projekt selbst
   // ändern; `tasksRev` nach „Choose…“ (nur bei mehreren Kandidaten).
   const [tasks, setTasks] = useState<domain.ProjectTasks>();
+  const [tasksFailed, setTasksFailed] = useState(false);
   const [tasksRev, setTasksRev] = useState(0);
   const [linkError, setLinkError] = useState<string>();
   const projectRecord = snap?.projects.find((x) => x.id === projectID);
   useEffect(() => {
     if (!state.ready) return;
     let live = true;
-    client.agents<domain.ProjectTasks | undefined>({ op: "projectTasks", id: projectID }).then((t) => { if (live) setTasks(t); }, () => undefined);
+    client.agents<domain.ProjectTasks | undefined>({ op: "projectTasks", id: projectID }).then((t) => { if (live) { setTasks(t); setTasksFailed(false); } }, () => { if (live) setTasksFailed(true); });
     return () => { live = false; };
   }, [state.ready, client, projectID, state.titles, state.outline, projectRecord, tasksRev]);
 
-  if (!snap) return <div className="detail"><p className="t-desc">Loading…</p></div>;
+  if (!snap) return <div className="detail">{loadError ?? <p className="t-desc">Loading…</p>}</div>;
   const d = projectDetail(projectID, snap, now);
   if (!d) {
     const trashed = snap.trashedProjects?.find((x) => x.id === projectID);
@@ -148,7 +148,7 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
   // Wie weit: eine Aussage aus den Aufgaben und dem nächsten Meilenstein. Läufe zählen nicht als Fortschritt.
   const total = tasks ? tasks.open + tasks.done : 0;
   const next = road?.milestones.find((m) => m.state !== "done");
-  const progress = [total ? `${tasks!.done} of ${total} tasks done` : "No tasks yet", next ? `${next.name} ${formatDay(next.day)}, ${MILESTONE[next.state]}` : undefined].filter(Boolean).join(" · ");
+  const progress = [total ? `${tasks!.done} of ${total} tasks done` : tasks ? "No tasks yet" : tasksFailed ? "Tasks could not be loaded" : "Loading tasks…", next ? `${next.name} ${formatDay(next.day)}, ${MILESTONE[next.state]}` : undefined].filter(Boolean).join(" · ");
   const spent = d.metrics[3]!;
   const budget = p.data.budgetEUR !== undefined ? `${spent.value} of ${eur(p.data.budgetEUR)} in ${spent.label.slice(7)}` : spent.value === eur(0) ? "" : `${spent.value} in ${spent.label.slice(7)}`;
 
@@ -166,15 +166,24 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
 
   const pageID = p.data.pageID && state.titles.has(p.data.pageID) ? p.data.pageID : undefined;
   const write = () => {
+    // Wer inzwischen woanders schreibt, behält dort die Schreibmarke (Astra, E1-032).
+    let moved = false;
+    const typing = () => { moved = true; };
+    window.addEventListener("beforeinput", typing, true);
+    window.addEventListener("pointerdown", typing, true);
+    const done = () => { window.removeEventListener("beforeinput", typing, true); window.removeEventListener("pointerdown", typing, true); };
     client.agents<string>({ op: "ensureProjectPage", id: p.id }).then(() => {
       // Der Editor erscheint mit der Seite; der Fokus folgt, sobald er da ist
       const take = (tries: number) => {
         // Die leere Seite hat noch keinen Block: ein Klick auf ihr Ende legt die erste Zeile an und setzt den Cursor
         const el = body.current?.querySelector<HTMLElement>("[contenteditable=true], [data-testid=block-editor-tail]");
-        if (el) { el.click(); el.focus(); } else if (tries > 0) setTimeout(() => take(tries - 1), 80);
+        if (moved || !body.current) done();
+        else if (el) { done(); el.click(); el.focus(); }
+        else if (tries > 0) setTimeout(() => take(tries - 1), 80);
+        else done();
       };
       take(25);
-    }, say);
+    }, (e: unknown) => { done(); say(e); });
   };
   const openTasks = (tasks?.tasks ?? []).filter((t) => t.phase !== "done" && t.phase !== "cancelled");
   const doneTasks = (tasks?.tasks ?? []).filter((t) => t.phase === "done" || t.phase === "cancelled");
@@ -194,8 +203,9 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
             ...(writable ? [{}, { label: "Delete project…", danger: true, onSelect: () => askDelete(p) }] : []),
           ]} />
         {deleteConfirm}
-        {editing && writable ? <ProjectEditDialog client={client} project={p} onClose={() => setEditing(false)} /> : null}
-        <div className="form-behind project-page-flow" hidden={editing && writable}>
+        {/* Bleibt stehen, auch wenn das Schreiben kurz gesperrt ist: darin steht Getipptes (Astra, E1-001). */}
+        {editing ? <ProjectEditDialog client={client} project={p} onClose={() => setEditing(false)} /> : null}
+        <div className="form-behind project-page-flow" hidden={editing}>
           <header className="project-page-head">
             <span className="project-page-title">
               {edit === "name"
@@ -256,6 +266,7 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
                 <BasedEditableText label="Notes" value="" empty="Write something…" onEdit={write} testID="project-write" />
               </section> : null}
 
+          {tasksFailed ? <LoadFailure label="the tasks of this project" retry={() => setTasksRev((n) => n + 1)} /> : null}
           {tasks && (option || candidates.length) ? <section className="project-page-section" aria-label="Tasks" data-testid="project-tasks">
             <span className="project-page-sectionhead">
               <h2 className="t-section">Tasks</h2>
@@ -289,9 +300,9 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
       </div>
       </div>
 
-      {editing && writable ? null : (
+      {editing ? null : (
         <div className="project-page-dock" ref={ask} key={p.id}>
-          {canAssign && assigning
+          {(canAssign || !writable) && assigning
             // Dasselbe Formular wie unter Agents, an der Stelle des Eingabefelds, mit diesem Projekt (Astra, 26.12.2026, Befund 13)
             ? <TaskAssignment client={client} snap={snap} projectID={p.id} requested={assigning} ready={ui.ready} readOnly={!writable} onNavigate={onNavigate}
                 onAssigned={() => setAssigning(undefined)} onCancel={() => setAssigning(undefined)} />

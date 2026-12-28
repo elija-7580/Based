@@ -2,6 +2,7 @@
 // React (`subscribe`/`getState`, passend zu useSyncExternalStore) und Seiten-Repliken: ein kleiner WorkspaceStore
 // pro offener Seite, auf dem Editor und Lese-Ansicht arbeiten. Lokale Änderungen der Replik gehen an den Worker
 // (der sie speichert und synct), Änderungen aus dem Worker kommen als `pageChanges` zurück.
+import { isIdeaWindow } from "../capture/ideaWindow.js";
 import { AwayClock } from "./awayClock.js";
 import {
   recordKey,
@@ -395,7 +396,7 @@ export class StoreClient {
 
   async init(opts: { device?: string; sync?: SyncConfig; opfs?: string } = {}): Promise<InitResult> {
     const params = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : undefined;
-    const idea = params?.get("window") === "page" && params.get("capture") === "idea" && !params.has("guest");
+    const idea = !!params && isIdeaWindow(window.location.search);
     const shell = idea ? document.getElementById("root") : null;
     if (shell) { shell.inert = true; shell.hidden = true; }
     const mount = shell ? import("../capture/window.js") : undefined;

@@ -60,12 +60,33 @@ export function VoiceNote({ client, enabled, recover = true, onSaved }: {
       return;
     }
     // Neither navigation nor transcription can make a receipt unconfirmed.
-    void discardRecording(draft.id);
+    const gone = settled(draft.id);
     transcribeCapture(page, draft.item);
     change(undefined);
     try { onSaved(page); }
     catch { change({ kind: "error", message: "Saved to Inbox. Open the recording there." }); }
+    void gone.then(offerNext);
   }
+
+  /** Entschieden (gespeichert oder verworfen): die Sicherung geht weg und wird in diesem Fenster nicht noch einmal angeboten. */
+  const handled = useRef(new Set<string>());
+  const settled = (id: string) => { handled.current.add(id); return discardRecording(id); };
+  const device = () => isGuest() ? undefined : deviceNode.get();
+  const offers = useRef(false);
+  /** Die nächste abgerissene Aufnahme anbieten; jede Entscheidung führt zur nächsten (Astra, E1-024). */
+  const offerNext = async () => {
+    if (!offers.current) return;
+    const cut = (await recoverRecordings(device()).catch(() => [])).find((r) => !handled.current.has(r.id));
+    if (!offers.current || !cut || current.current) return;
+    change({ kind: "error", draft: cut, message: "A recording was interrupted before it was saved. Save it to Inbox or download it." });
+  };
+  /** Der Rekorder endete leer oder mit einem Fehler: was bis dahin gesichert ist, bleibt und wird gleich angeboten (Astra, E1-008). */
+  const salvage = async (live: Extract<State, { kind: "recording" }>) => {
+    await live.journal.close();
+    const cut = (await recoverRecordings(device()).catch(() => [])).find((r) => r.id === live.id);
+    change(cut ? { kind: "error", draft: cut, message: "The recording ended with an error. Save what was recorded to Inbox or download it." }
+      : { kind: "error", message: "No audio was saved. Check your microphone and try again." });
+  };
 
   async function stop() {
     const live = current.current;
@@ -73,7 +94,7 @@ export function VoiceNote({ client, enabled, recover = true, onSaved }: {
     change({ kind: "saving" });
     try {
       const [track] = await live.capture.stop();
-      if (!(track?.data instanceof Blob) || !track.data.size) { void live.journal.discard(); throw new Error("Empty audio"); }
+      if (!(track?.data instanceof Blob) || !track.data.size) throw new Error("Empty audio");
       void live.journal.close();
       const at = Date.now();
       const suffix = track.name.split(".").pop();
@@ -82,7 +103,7 @@ export function VoiceNote({ client, enabled, recover = true, onSaved }: {
       const file = new File([track.data], "Voice note " + stamp + "." + suffix, { type: track.mime });
       return save({ id: live.id, at, file, duration: Math.max(track.duration, 0.01) });
     } catch {
-      change({ kind: "error", message: "No audio was saved. Check your microphone and try again." });
+      await salvage(live);
     }
   }
 
@@ -99,7 +120,7 @@ export function VoiceNote({ client, enabled, recover = true, onSaved }: {
     try {
       // Jedes Stück geht sofort auf die Platte: wird die App vor „Stop“ beendet, ist die Aufnahme beim nächsten Start da.
       const id = crypto.randomUUID();
-      const journal = journalRecording(isGuest() ? undefined : deviceNode.get(), id, Date.now());
+      const journal = journalRecording(device(), id, Date.now());
       const capture = await startBrowserCapture({ systemAudio: false, onChunk: (c) => journal.append(c.data as Blob, c.end) })
         .catch((e: unknown) => { void journal.discard(); throw e; });
       if (current.current !== request) { await capture.stop(); void journal.discard(); return; }
@@ -123,12 +144,9 @@ export function VoiceNote({ client, enabled, recover = true, onSaved }: {
   // On the phone the capture sheet offers the same recording (phone/PhoneCapture.tsx). One offer, not two dialogs.
   useEffect(() => {
     if (!enabled || !recover) return;
-    let cancelled = false;
-    void recoverRecordings(isGuest() ? undefined : deviceNode.get()).then(([cut]) => {
-      if (cancelled || !cut || current.current) return;
-      change({ kind: "error", draft: cut, message: "A recording was interrupted before it was saved. Save it to Inbox or download it." });
-    }).catch(() => undefined);
-    return () => { cancelled = true; };
+    offers.current = true;
+    void offerNext();
+    return () => { offers.current = false; };
   }, [enabled, recover]);
   // Keep Stop available even if the workspace loses write access mid-recording.
   useEffect(() => {
@@ -145,7 +163,8 @@ export function VoiceNote({ client, enabled, recover = true, onSaved }: {
       window.removeEventListener("beforeunload", warn);
       const s = current.current;
       current.current = undefined;
-      if (s?.kind === "recording") void s.capture.stop();
+      // Die Sperre geht auf, damit der nächste Start die Aufnahme anbieten kann.
+      if (s?.kind === "recording") void s.capture.stop().catch(() => undefined).then(() => s.journal.close());
     };
   }, []);
 
@@ -163,7 +182,7 @@ export function VoiceNote({ client, enabled, recover = true, onSaved }: {
     {draft && <>
       <Download file={draft.file} />
       {draft.file.size <= 64 * 1024 * 1024 && <BasedButton label="Retry saving" variant="primary" onClick={() => void save(draft)} />}
-      <Discard key={draft.id} onDiscard={() => { void discardRecording(draft.id); change(undefined); }} />
+      <Discard key={draft.id} onDiscard={() => { change(undefined); void settled(draft.id).then(offerNext); }} />
     </>}
   </BasedDialog>;
 }

@@ -294,7 +294,7 @@ function Requests({ target, client, state, onReview, onSetup }: { target: string
                       ? <><Text type="body" display="block">{run.data.title || approvalSentence(who, a.name, a.input, askedPage(a.input))}</Text><Text type="supporting" color="secondary">{`Asked by ${who}`}</Text>
                         <BasedButton label="Review in Inbox" onClick={() => onReview(a.runID)} /></>
                       : <ApprovalRequest tool={a.name} input={a.input} always={false} text={approvalSentence(who, a.name, a.input, askedPage(a.input))}
-                      onAnswer={(c) => settleApproval(client, rt.agents, { runID: a.runID, callID: a.callID, tool: a.name }, c === "deny" ? "deny" : "allow", "")} />}
+                      onAnswer={(c) => settleApproval(client, rt.agents, { runID: a.runID, callID: a.callID, tool: a.name }, c === "deny" ? "deny" : "allow")} />}
                   </VStack>
                 </Card>;
               })}
