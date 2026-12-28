@@ -50,7 +50,8 @@
     for (let i = 0; i < 300 && !document.querySelector("[data-testid=based-root][data-ready]"); i++) await wait(100);
     if (!document.querySelector("[data-testid=based-root][data-ready]")) return;
     await asks();
-    location.hash = "home";
+    // Die Tabelle am iPad (testPad) steht nach dem zweiten Start noch offen.
+    if (!window.basedPad) location.hash = "home";
     await wait(500);
     ready(); return;
   }
@@ -60,6 +61,22 @@
     await wait(200);
   }
   localStorage.setItem("based-ui-test", "1");
+  // Nur eine Tabelle, für die breite Fassung am iPad (testPad).
+  if (window.basedPad) {
+    const { client } = window.__based, page = await client.command({ op: "createDatabase", rows: 4, title: "Tools" }), { store } = await client.openPage(page);
+    const id = store.blocks.get(page).props.databaseID, db = store.databases.get(id), names = ["Saw", "Hammer", "Drill", "Oil can"];
+    store.transact("Seed", (tx) => {
+      tx.put({ kind: "database", data: { ...db, properties: [{ id: "title", name: "Name", type: "title" }, { id: "tags", name: "Tags", type: "multiSelect", options: [] }, { id: "price", name: "Price", type: "number" }] } });
+      store.children("d:" + id).forEach((row, i) => tx.put({ kind: "block", data: { ...store.blocks.get(row), text: names[i] } }));
+    });
+    for (let i = 0; i < 20 && document.querySelector("[data-testid=welcome]"); i++) {
+      for (const name of ["Skip", "Start empty"]) [...document.querySelectorAll(".welcome button")].find((b) => b.textContent.trim().startsWith(name))?.click();
+      await wait(400);
+    }
+    location.hash = "page-" + page;
+    await wait(1500);
+    ready(); return;
+  }
   const c = window.__based.client, o = {};
     const day = new Date(); day.setHours(0, 0, 0, 0); const at = (n) => (new Date(day.getFullYear(), day.getMonth(), day.getDate() + n).getTime() - 978307200000) / 1000;
     const seed = async (title, props, rows, views) => {

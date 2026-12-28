@@ -404,6 +404,10 @@ in `phone/skin.css`, Gesten in `phone/rows.css`, Tastatur in `phone/writing.css`
    - *Hinweis* (`GestureNote`): dunkle Kapsel über der Leiste mit genau einer Aktion, verschwindet nach 6 Sekunden.
    - „Gestures“ aus: keine Zeile wischt, langes Drücken bleibt. Der Rand (20 px) gehört Zurück und Vorwärts.
    - Jede Geste hat denselben Weg auch ohne Geste (Kästchen, Menü der Zeile).
+   - *Ein Tipp genügt* (28. 12. 2026). iOS hält einen Tipp für ein Überfahren, wenn dabei etwas zum Drücken erscheint, und
+     schluckt ihn. Was `:hover` zeigt, kommt darum erst nach dem Klick: Das richtet der Bau für jede Regel selbst ein
+     (`apps/web/scripts/tap-first.ts`, `:root[data-finger]` aus `packages/ui/src/native/finger.ts`). Was Code beim Überfahren
+     zeigt, lässt `pointerType === "touch"` aus. Eine Auswahl bekommt auf Touch nie von selbst den Fokus, sie klappte auf.
 9. **Aufgaben wie bei Things** (Elija: „sehr geil“). Kästchen 26 px mit runden Ecken und 2-px-Strich, Fläche für den
    Daumen 44 px; Name 1rem kräftig, darunter klein das Übrige, rechts die Fälligkeit („Today“ kräftig, vorbei in
    `--danger`). In Seiten: To-dos in Daumenhöhe, eine Linie unter der Überschrift davor, neben dem Titel ein Ring mit
@@ -469,7 +473,10 @@ beibehältst.“ Quelle: `App/NativeRow.swift`, `App/NativeBars.swift`; was dari
 
 - **Oben die Orte.** Links das Zeichen des Workspace (38 pt, Buchstabe auf `desk-sun`), daneben Home, Inbox, der gewählte
   dritte Ort und Chat als Kapseln (38 pt hoch, Tippfläche 44). Nur die offene zeigt ihren Namen; sie ist zugleich der Titel,
-  ein großer entfällt. Neues ist ein blauer Punkt, keine Zahl. Wischen über die Kapseln oder vom rechten Rand: der Ort daneben.
+  ein großer entfällt. Neues ist ein blauer Punkt, keine Zahl. Wischen über die Kapseln oder quer über den Schirm: der Ort
+  daneben (Elijá, 28. 12. 2026: „einfach quer am Bildschirm links, rechts swipen“). Beide Orte folgen dem Finger; ab gut
+  einem Drittel oder mit Schwung wechselt er. Was selbst quer rollt (Tabelle, Bahnen, Kacheln) behält den Finger, außer er
+  beginnt in den 24 pt am Rand.
 - **Alles Übrige hinter dem Zeichen des Workspace** (Menü `places`), Settings und Trash zuletzt. Kein „More“, kein zweiter Weg.
 - **Eine Ebene tiefer** steht an Stelle der Kapseln der Weg zurück; gehalten führt er nach Home.
 - **Unten genau eine Zeile:** Suche, „Ask Based…“ mit Mikrofon, Neu (52 pt, Glas ab iOS 26, davor Material mit Schatten).
@@ -540,7 +547,7 @@ Wer eine Seite nur liest, darf Abschnitte auf- und zuklappen; die Seite selbst �
 | Home | der Tag als leise Zeile, was auf dich wartet, zuletzt Geöffnetes als Karten zum Schieben, Heute, die Orte als Kacheln zu zweit, mit sehr großer Schrift untereinander |
 | Agenten in „Chats“ | unter der Überschrift „Agents“ runde Gesichter (56 pt, `desk-*`) in einer Reihe zum Schieben; ein Ring in `button` heißt: arbeitet gerade |
 | Zustand | `StateDisc`: ein Kreis, der sich füllt; für Aufgabe, Lauf und Schritt derselbe |
-| Zeile wischen, halten | `swipeActions`, `contextMenu`. Settings > Appearance > Phone > „Gestures“ aus: nur das Wischen entfällt |
+| Zeile wischen, halten | `swipeActions`, `contextMenu`. Auf der ersten Ebene eines Orts wischt keine Zeile, dort wechselt der Finger den Ort (`ScreenStore.swipesRows`); alles, was eine Zeile kann, steht im Menü beim Halten. Mail wischt weiter. Settings > Appearance > Phone > „Gestures“ aus: nur das Wischen entfällt |
 | Nach unten ziehen | aktualisiert (im Browser öffnet es die Suche; dafür gibt es hier den eigenen Tab) |
 | Ansichten und Filter der Inbox | eine Zeile: Ansicht als Kapsel (`Menu`), Filter rechts |
 | „Ask Based…“, Anfrage in der Inbox | Blatt (`UISheetPresentationController`), halb oder ganz; eine Antwort öffnet es ganz |
@@ -588,6 +595,7 @@ Wer eine Seite nur liest, darf Abschnitte auf- und zuklappen; die Seite selbst �
 | „/“ und „@“ | Liste über der Leiste auf `phone-panel`, Radius 16, Rand `phone-panel-raised`, hell mit Schatten (das Papier darunter ist genauso weiß). Zeilen 48 pt, mit großer Schrift höher (`SuggestionList.row`), höchstens viereinhalb sichtbar; sie filtert beim Tippen. In „Ask Based“ und im Chat `SuggestRows`: Die Zeilen sind so hoch wie ihr Text, zusammen höchstens 260 pt; wird es eng, gibt die Liste nach und rollt, nie das Feld |
 | Backlinks | Zeilen unter dem Text |
 | Tabelle in einer Seite | liegt über ihrem Platz im Text, Radius 8, Linien 1 pt in `separator`, Zellen mindestens 44 pt hoch, 12 pt Rand, Schrift `subheadline`. Spalten so breit wie ihre Wörter (88 bis 240 pt, wächst mit der Schrift), eingestellte Breiten gelten; ist Platz übrig, teilen sie ihn. Breiter als der Schirm rollt sie in sich zur Seite. Kopfzeile und Kopfspalte halbfett auf `phone-panel-well` |
+| Zeichen bei großer Schrift | wachsen mit bis zum 1,6-Fachen (`SignGrowth.most`), danach wächst nur noch die Schrift. Der Name der Ansicht steht in den Bedienungshilfen-Größen ohne Zeichen, die festen Knöpfe im Einstieg bleiben bei „Bedienungshilfen 1“ |
 | In eine Zelle schreiben | ein Tipp setzt die Schreibmarke in die Zelle (Rand 2 pt `accent`). Return geht eine Zeile tiefer, unter der letzten geht der Text weiter. Leiste über der Tastatur: vorige, nächste Zelle, Zeile, Spalte, Undo, Optionen, „Hide keyboard“. „Nächste“ in der letzten Zelle legt eine Zeile an. Mit einer Tastatur führen die Pfeile am Rand des Textes in die Nachbarzelle, oben und unten in den Text ringsum. Darf man nur lesen, öffnet ein Tipp den Link unter dem Finger, einen einzigen überall in der Zelle |
 | Menü der Tabelle | Zelle halten oder „Table options“: Zeile, Spalte dazu, Color (Whole row, Whole column, dann die Farben mit ihrer Tinte als Rand), Header row, Header column, Zeile, Spalte oder Tabelle löschen. Menüs über der Tastatur behalten ihre Reihenfolge (`preferredMenuElementOrder = .fixed`), iOS drehte sie sonst um |
 | Spalten | am Telefon untereinander, von links nach rechts, ohne eigenes Zeichen. Text verlässt seine Spalte nicht durch Löschen am Rand |
@@ -600,7 +608,7 @@ Wer eine Seite nur liest, darf Abschnitte auf- und zuklappen; die Seite selbst �
 | GitHub-Issue einer Zeile | Abschnitt „GitHub“ zwischen Unteraufgaben und Connected: Issue und Pull Requests als Zeilen mit Kreis, ein Tipp öffnet GitHub; Labels als graue Marken, Hinweise leise. Kommentieren, Labels und Schließen stehen unter „…“ und öffnen ein Blatt |
 | Eigenschaften | Name links (132 pt, leise), Wert rechts, Zeilen 44 pt; bei sehr großer Schrift untereinander. Auswahl als farbige Marke (Radius 7), Status mit Kreis, leer steht „Empty“. Ab neun Feldern stecken leere hinter „n empty properties“ |
 | Name und Wert (`NameAndValue`: Einstellungen, Blätter, Zeilen mit Angabe rechts) | Nebeneinander, solange der Wert ganz in einer Zeile steht und dem Namen 120 pt (mit der Schrift wachsend) oder 40 % der Breite bleiben. Sonst steht der Wert darunter. Keiner von beiden wird gekürzt |
-| Breites iPad | Zeigt die Fassung vom Rechner. Alles beginnt unter der Statuszeile (`--safe-top`), die Flächen der Spalten reichen bis oben |
+| Breites iPad | Zeigt die Fassung vom Rechner. Alles beginnt unter der Statuszeile (`--safe-top`), die Flächen der Spalten reichen bis oben. Mit der Schriftgröße des Systems wächst sie als Ganzes (`BasedViewController.grow`), höchstens so weit, dass der Aufbau für breite Fenster bleibt |
 | Wert ändern | Status und Auswahl: `Menu`; Kästchen: ein Tipp; Datum: Blatt mit `DatePicker`, Time, End date, Clear; mehrere Optionen, Personen, Relationen: Blatt mit Suche und Haken; Text, Zahl, Link: Blatt mit Feld und Tastatur der Art; Dateien: Fenster aus dem Web |
 | Bereich Kalender | vier Ansichten: Day, „3 days“ (2 bis 7 unter „Calendars and display“), Month, List. Titel ist der Monat; „Today“ steht nur da, wenn ein anderer Tag gewählt ist |
 | Tag, mehrere Tage | Über dem Tag die Woche (Kreis 38 pt, Punkt: da ist etwas; seitlich wischen: andere Woche), ganztägig und Fälliges in höchstens zwei Zeilen, dann die Stunden (60 pt mal Zoom) auf einer Karte (`phone-card`, oben Radius 22, bis zum unteren Rand); außerhalb der Arbeitszeit `phone-ground`. Seitlich wischen: nächster Tag. Jetzt ist eine Linie in `danger` |

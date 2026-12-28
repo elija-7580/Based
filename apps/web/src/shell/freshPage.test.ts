@@ -25,12 +25,14 @@ describe("Tippen vor dem Fokus im neuen Titel (BSD-645)", () => {
     for (const k of [..."Helo", "Backspace", ..."lo", "Shift", "Ä", " ", "Enter", ..."ok"]) expect(typeAheadStep(t, key(k))).not.toBe("stop");
     expect(t).toEqual({ title: "HelloÄ ", body: "ok" });
   });
-  it("Kürzel, Esc, Pfeile und ein zweites Enter beenden das Auffangen", () => {
+  it("Kürzel, Esc und Pfeile beenden das Auffangen, ein weiteres Enter beginnt eine Zeile", () => {
     expect(typeAheadStep({ title: "" }, key("k", { meta: true }))).toBe("stop");
     expect(typeAheadStep({ title: "" }, key("k", { ctrl: true }))).toBe("stop");
     expect(typeAheadStep({ title: "" }, key("Escape"))).toBe("stop");
     expect(typeAheadStep({ title: "" }, key("ArrowDown"))).toBe("stop");
-    expect(typeAheadStep({ title: "x", body: "" }, key("Enter"))).toBe("stop");
+    const t: TypedAhead = { title: "x", body: "one" };
+    for (const k of ["Enter", ..."two", "Enter", "Backspace"]) expect(typeAheadStep(t, key(k))).toBe("take");
+    expect(t.body).toBe("one\ntwo");
     expect(typeAheadStep({ title: "x", body: "" }, key("Backspace"))).toBe("stop");
     expect(typeAheadStep({ title: "" }, key("Meta"))).toBe("pass");
   });

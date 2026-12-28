@@ -35,4 +35,4 @@ export * from "./taskWorkflow.js";
 export * from "./taskSubtasks.js";
 export * from "./writeScope.js";
 export { routeAssignment } from "./routing.js";
-export { approvalSentence, approvalText, memoryFacts, MEMORIES_CALL } from "./approvalText.js";
+export { approvalSentence, approvalText, deletesForever, memoryFacts, MEMORIES_CALL } from "./approvalText.js";

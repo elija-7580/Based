@@ -148,7 +148,6 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
   // Wie weit: eine Aussage aus den Aufgaben und dem nächsten Meilenstein. Läufe zählen nicht als Fortschritt.
   const total = tasks ? tasks.open + tasks.done : 0;
   const next = road?.milestones.find((m) => m.state !== "done");
-  const progress = [total ? `${tasks!.done} of ${total} tasks done` : "No tasks yet", next ? `${next.name} ${formatDay(next.day)}, ${MILESTONE[next.state]}` : undefined].filter(Boolean).join(" · ");
   const spent = d.metrics[3]!;
   const budget = p.data.budgetEUR !== undefined ? `${spent.value} of ${eur(p.data.budgetEUR)} in ${spent.label.slice(7)}` : spent.value === eur(0) ? "" : `${spent.value} in ${spent.label.slice(7)}`;
 
@@ -157,6 +156,7 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
   const order = (st: string) => st === "needsYou" ? 0 : st === "running" ? 1 : 2;
   const running = [...d.running].sort((a, b) => order(a.data.status) - order(b.data.status));
   const hasNow = asked.length + running.length + d.upNext.length > 0;
+  const progress = [total ? `${tasks!.done} of ${total} tasks done` : hasNow ? undefined : "No tasks yet", next ? `${next.name} ${formatDay(next.day)}, ${MILESTONE[next.state]}` : undefined].filter(Boolean).join(" · ");
 
   // Verlauf: was hier gelandet ist und was Agenten fertig gemeldet haben, jedes einmal, Neuestes zuerst
   const activity = [
@@ -213,7 +213,7 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
                 ? <BasedMenu label={STATUS[p.data.status]} variant="ghost" items={(Object.keys(STATUS) as ProjectStatus[]).map((id) => ({ label: STATUS[id], disabled: id === p.data.status, onSelect: () => void update({ status: id }).catch(say) }))} />
                 : <span>{STATUS[p.data.status]}</span>}
             </BasedPropertyRow>
-            <BasedPropertyRow label="Progress" testID="project-progress"><ProgressCircle part={total ? tasks!.done / total : 0} size={18} /><span>{progress}</span></BasedPropertyRow>
+            <BasedPropertyRow label="Progress" testID="project-progress"><ProgressCircle part={total ? tasks!.done / total : 0} size={18} /><span>{progress || "In progress"}</span></BasedPropertyRow>
             <BasedPropertyRow label="Budget">
               {edit === "budget"
                 ? <BasedInlineName label="Monthly budget in euro" value={String(p.data.budgetEUR ?? "")} placeholder="No limit" inputMode="decimal" allowEmpty testID="project-budget" onClose={() => setEdit(undefined)}

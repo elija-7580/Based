@@ -50,5 +50,8 @@ export function approvalText(tool: string, args?: unknown, page?: string): strin
   return VERBS.has(words.split(" ")[0]!) ? `Wants to ${words}` : `Wants to use ${words}`;
 }
 
+/** Erlauben löscht hier endgültig: Der Knopf dafür sieht anders aus als bei allem, was sich zurückholen lässt. */
+export const deletesForever = (tool: string | undefined): boolean => ["delete forever", "drive delete forever", "empty trash"].includes((tool ?? "").replace(/_+/g, " ").trim());
+
 /** Derselbe Text als ganzer Satz über den Knöpfen: „Writer wants to create a page.“ */
 export const approvalSentence = (who: string, tool: string, args?: unknown, page?: string): string => `${who} w${approvalText(tool, args, page).slice(1)}.`;

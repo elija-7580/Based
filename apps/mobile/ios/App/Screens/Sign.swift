@@ -105,11 +105,15 @@ import SwiftUI
     }
 }
 
-/// A sign in SwiftUI. It grows with the text beside it.
+/// How far signs grow with the text. Beyond that they would lie over each other and take the room the words need.
+enum SignGrowth { static let most: CGFloat = 1.6 }
+
+/// A sign in SwiftUI. It grows with the text beside it, up to `SignGrowth.most`.
 struct SignView: View {
     let name: String
     var size: CGFloat = 22
-    @ScaledMetric(relativeTo: .body) private var scale = 1.0
+    @ScaledMetric(relativeTo: .body) private var grown: CGFloat = 1
+    private var scale: CGFloat { min(grown, SignGrowth.most) }
     var body: some View {
         Group {
             // A logo without a colour is black, on dark white, also where signs are grey.
